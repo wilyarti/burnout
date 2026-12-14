@@ -1,0 +1,4 @@
+tests/test_core
+*.o
+screenshots-review/
+node_modules/

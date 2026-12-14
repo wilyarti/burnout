@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#05060B">
+<meta name="description" content="BURNOUT: an EMP fried the computer. Become each burnt-out part and learn how a CPU works.">
+<title>BURNOUT · EMP repair</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<canvas id="bloom" aria-hidden="true"></canvas>
+<main id="app">
+  <header class="top">
+    <div class="brand"><span class="logo">BURNOUT</span><span class="sub">EMP repair log · RV32I</span>
+      <button id="settings" class="icon" aria-label="Settings">⚙</button></div>
+    <ol id="board" class="board" aria-label="Computer parts"></ol>
+  </header>
+
+  <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
+
+  <section id="brief" class="card brief">
+    <h1 id="p-title">Booting…</h1>
+    <details id="p-introbox" class="intro" open><summary>Briefing</summary><p id="p-intro"></p></details>
+    <p id="p-goal" class="goal"></p>
+    <p id="p-bonus" class="bonus"></p>
+    <details id="p-hintbox" class="hint"><summary>Hint</summary><p id="p-hint"></p></details>
+    <div id="p-stars" class="stars"></div>
+    <div id="tutor" class="tutor" hidden>
+      <button id="tutor-ask" class="btn ghost">Ask tutor</button>
+      <p id="tutor-reply" class="tutor-reply" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="regcard" class="card">
+    <div class="cardhead"><h2>Registers</h2><span id="pcinfo" class="dim mono small"></span></div>
+    <div id="sets" class="sets"></div>
+    <div id="regs" class="regs"></div>
+    <p id="status" class="status" aria-live="polite"></p>
+  </section>
+
+  <section id="progcard" class="card">
+    <div class="cardhead"><h2>Program</h2><button id="restore" class="btn ghost small">Restore</button></div>
+    <ol id="prog" class="prog"></ol>
+    <button id="add" class="btn add">+ add instruction</button>
+  </section>
+
+  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause</p>
+</main>
+
+<footer class="controls">
+  <button id="b-reset" class="ctl">⟲<span>Reset</span></button>
+  <button id="b-step" class="ctl">▸<span>Step</span></button>
+  <button id="b-run" class="ctl">▶▶<span>Run</span></button>
+  <button id="b-test" class="ctl test">✓<span>Test</span></button>
+</footer>
+
+<div id="sheet" class="sheet" hidden>
+  <div id="scrim" class="scrim"></div>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <h3 id="sheet-title"></h3>
+    <div id="sheet-body" class="sheet-body"></div>
+    <button id="sheet-close" class="btn ghost wide">Close</button>
+  </div>
+</div>
+
+<template id="tpl-reg"><div class="reg"><span class="rname"></span><span class="rtag"></span><span class="rdec mono"></span><span class="rhex mono"></span><span class="rbin mono"></span><span class="rwant mono"></span></div></template>
+<template id="tpl-line"><li class="line"><span class="lno mono"></span><button class="mn mono"></button><span class="args"></span><span class="real mono"></span></li></template>
+<template id="tpl-arg"><button class="arg mono"></button></template>
+<template id="tpl-op"><button class="op"><span class="opn mono"></span><span class="opf mono"></span><span class="opd"></span></button></template>
+<template id="tpl-chip"><button class="chip"><span class="cn"></span><span class="ct"></span><span class="cs"></span></button></template>
+<template id="tpl-star"><span class="star"><span class="si">★</span><span class="sl"></span></span></template>
+</body>
+</html>

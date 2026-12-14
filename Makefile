@@ -1,0 +1,30 @@
+# BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+CLANG ?= clang
+CC    ?= cc
+SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c
+HDRS  := $(wildcard core/*.h)
+
+WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
+  -mbulk-memory -Wall -Wextra -Wpedantic -ffile-prefix-map=$(CURDIR)=. \
+  -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
+  -Wl,--initial-memory=131072 -Wl,--max-memory=131072 -Wl,-z,stack-size=16384
+
+all: web/core.wasm
+
+web/core.wasm: $(SRC) $(HDRS)
+	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
+
+tests/test_core: tests/test_core.c $(SRC) $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) -o $@
+
+test: tests/test_core web/core.wasm
+	./tests/test_core
+	node tests/smoke.mjs
+
+serve: web/core.wasm
+	cd web && python3 -m http.server 8080
+
+clean:
+	rm -f tests/test_core
+
+.PHONY: all test serve clean
