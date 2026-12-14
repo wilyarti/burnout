@@ -1,14 +1,15 @@
 <!doctype html>
 <!-- BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
-<html lang="en">
+<html lang="en" data-theme="soft" data-calm="1">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#05060B">
+<meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT: an EMP fried the computer. Become each burnt-out part and learn how a CPU works.">
 <title>BURNOUT · EMP repair</title>
 <link rel="icon" href="data:,">
+<script src="theme-init.js"></script>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -17,12 +18,12 @@
 <main id="app">
   <header class="top">
     <div class="brand"><span class="logo">BURNOUT</span><span class="sub">EMP repair log · RV32I</span>
-      <button id="settings" class="icon" aria-label="Settings">⚙</button></div>
+      <button id="details" class="pill" aria-pressed="false">Show details</button><button id="settings" class="icon" aria-label="Settings">⚙</button></div>
     <ol id="board" class="board" aria-label="Computer parts"></ol>
   </header>
 
   <nav id="chapters" class="chapters" aria-label="Chapters">
-    <button id="ch-0" class="chtab">0 · Boot camp</button><button id="ch-1" class="chtab">1 · Registers</button>
+    <button id="ch-0" class="chtab">0 · Boot camp</button><button id="ch-1" class="chtab">1 · Registers</button><button id="ch-2" class="chtab">2 · Bits ⚡</button>
   </nav>
   <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
 
@@ -34,6 +35,8 @@
     <div id="boxes" class="boxes"></div>
     <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
   </section>
+
+  <section id="bitscard" class="card bits" hidden></section>
 
   <section id="brief" class="card brief">
     <h1 id="p-title">Booting…</h1>
@@ -64,7 +67,7 @@
     <button id="add" class="btn add">+ add instruction</button>
   </section>
 
-  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause</p>
+  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause<br>Bits ⚡ mini game logic based on Hexa by Wilyarti Howard</p>
 </main>
 
 <footer id="controls" class="controls">

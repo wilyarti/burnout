@@ -52,6 +52,35 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
   if (ex.prog_insert(0, ops.li)) bad++;
   if (bad || passes) { console.log('times four regression: bad', bad, 'one-instruction passes', passes); fail++; }
 }
+// Bits bonus round through the exports: pop packets by tapping their bits, a power of two included
+{
+  let bad = 0; const tickMs = (ms) => { for (let t = 0; t < ms; t += 10) ex.bits_tick(10); };
+  ex.bits_start(0, 12345);
+  if (!ex.bits_running() || ex.bits_speed() !== 28 || ex.bits_range() !== 8) bad++;
+  const pop = (i, want) => {
+    const v = ex.bits_pkt_value(i); if (want !== undefined && v !== want) return false;
+    for (let b = 7; b >= 0; b--) if ((v >> b) & 1) { if (!ex.bits_toggle(b)) return false; if (ex.bits_pkt_state(i) === 2) break; }
+    tickMs(300); return ex.bits_pkt_state(i) === 0;
+  };
+  let popped = 0;
+  for (let n = 0; n < 3; n++) {
+    for (let t = 0; t < 60000 && !(ex.bits_pkt_state(0) === 1 && ex.bits_pkt_y(0) >= 0); t += 10) ex.bits_tick(10);
+    if (pop(0)) popped++;
+    if (ex.bits_paused()) ex.bits_resume();
+  }
+  if (popped !== 3 || ex.bits_score() !== 3) bad++;
+  // a power of two can be built: with a packet of 8 on the field, switch 3 works and 4..7 are disabled
+  ex.bits_start(0, 99); let found = -1;
+  for (let seed = 1; seed < 400 && found < 0; seed++) { ex.bits_start(0, seed); if (ex.bits_pkt_value(0) === 4 || ex.bits_pkt_value(0) === 2 || ex.bits_pkt_value(0) === 1) found = seed; }
+  if (found < 0 || ex.bits_needed(8) !== 4 || ex.bits_needed(128) !== 8 || ex.bits_needed(1) !== 1) bad++;
+  if (ex.bits_mask() > 7) bad++;
+  ex.bits_start(1, 7); if (ex.bits_speed() !== 0) bad++;      // calm: nothing falls
+  if (bad) { console.log('bits regression: bad', bad); fail++; } else console.log('bits ok: popped', popped, 'packets through the exports');
+}
+if (ex.theme_get() !== 0 || ex.details_get() !== 0) { console.log('default theme is not Soft / details not off'); fail++; }
+ex.theme_set(2); if (ex.theme_get() !== 2) { console.log('theme_set(2) failed'); fail++; }
+ex.theme_set(9); if (ex.theme_get() !== 0) { console.log('theme_set(9) should fall back to Soft'); fail++; }
+ex.details_set(1); if (ex.details_get() !== 1) { console.log('details_set failed'); fail++; } ex.details_set(0);
 if (ex.memory.buffer.byteLength !== 131072) { console.log('unexpected memory size', ex.memory.buffer.byteLength); fail++; }
 const imports = WebAssembly.Module.imports(new WebAssembly.Module(readFileSync(new URL('../web/core.wasm', import.meta.url))));
 if (imports.length) { console.log('unexpected imports', imports); fail++; }

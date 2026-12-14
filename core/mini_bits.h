@@ -1,0 +1,47 @@
+/* BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd.
+ * SPDX-License-Identifier: BSD-2-Clause (see LICENSE) */
+/* Bonus round "Bits": corrupted values fall toward the CPU. Build the matching value in a register, bit by bit.
+ * Mini game logic based on Hexa by Wilyarti Howard (logic only; no assets). Flat C99, fixed arrays, no heap.
+ * The whole game is one MiniBits struct, owned by g_machine in machine.c. The caller supplies the seed and the
+ * time step; this file never reads a clock or a global RNG, so a run is reproducible from (mode, seed, taps). */
+#ifndef BURNOUT_MINI_BITS_H
+#define BURNOUT_MINI_BITS_H
+#include "util.h"
+
+#define MB_PACKETS    5
+#define MB_BITS       8
+#define MB_FIELD      1000u     /* field height in units; a falling packet reaching it ends the game */
+#define MB_RESPAWN_MS 1000u
+#define MB_MISSILE_MS 220u
+#define MB_MAX_DT_MS  100u      /* a stalled tab must not drop packets onto the CPU */
+#define MB_TEACH_POPS 3u        /* timed mode pauses on the column sums for this many pops */
+#define MB_EVQ        16u
+
+enum { MB_TIMED = 0, MB_CALM = 1, MB_MODES };      /* later: hex pairs, two's complement */
+enum { MBP_DEAD = 0, MBP_FALLING = 1, MBP_LOCKED = 2 };
+enum { MBE_NONE = 0, MBE_FLIP, MBE_REJECT, MBE_FIRE, MBE_POP, MBE_SPAWN, MBE_OVER };
+
+typedef struct { u32 state, value; i32 y_m; u32 timer_ms; } MbPacket;   /* y in 1/1000 units */
+typedef struct { u32 type, a, b; } MbEvent;
+
+typedef struct {
+    u32 rng;                    /* xorshift32 state */
+    u32 mode, running, over, paused;
+    u32 score, teach_left, reg, elapsed_ms;
+    MbPacket p[MB_PACKETS];
+    MbEvent  q[MB_EVQ];
+    u32 q_head, q_n;
+} MiniBits;
+
+u32  mb_bits_needed(u32 max);            /* bits to write max: floor(log2(max)) + 1; 1 for max = 0 */
+u32  mb_range(u32 score);                /* spawn modulus: 8 + 5 * score, capped at 256 */
+u32  mb_speed(u32 score);                /* units per second, from a table walked highest score first */
+u32  mb_level(u32 score);                /* index of that table row */
+u32  mb_rand(MiniBits *m);
+void mb_start(MiniBits *m, u32 mode, u32 seed);
+u32  mb_enabled_mask(const MiniBits *m); /* bit i set = switch of weight 1 << i is usable */
+u32  mb_toggle(MiniBits *m, u32 bit);    /* 1 if the switch flipped */
+void mb_resume(MiniBits *m);
+void mb_tick(MiniBits *m, u32 dt_ms);
+u32  mb_event(MiniBits *m, MbEvent *out);/* pops one queued event, 0 when empty */
+#endif

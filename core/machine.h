@@ -6,6 +6,7 @@
 #ifndef BURNOUT_MACHINE_H
 #define BURNOUT_MACHINE_H
 #include "isa.h"
+#include "mini_bits.h"
 #include <stdint.h>
 
 #define EXPORT __attribute__((visibility("default")))
@@ -119,6 +120,38 @@ EXPORT uintptr_t json_ptr(void);
 EXPORT u32   export_json(void);
 const char  *json_str(void);                  /* native tests */
 float        bkt_update(float p, u32 correct);
+
+/* Look: Soft (default: pastel, rounded, friendly), Focus (calm dark, flat) or Neon (RING palette + bloom).
+ * One setting, kept in g_machine, plus the "Show details" switch (binary/hex/pc/cycles/machine code). */
+enum { THEME_SOFT = 0, THEME_FOCUS = 1, THEME_NEON = 2, THEME_COUNT };
+EXPORT u32  theme_get(void);
+EXPORT void theme_set(u32 t);   /* unknown values select Soft */
+EXPORT u32  details_get(void);
+EXPORT void details_set(u32 on);
+
+/* Bonus round "Bits" (core/mini_bits.c). bits_event() pops one event (MBE_*); bits_ev_a/b describe it. */
+EXPORT void bits_start(u32 mode, u32 seed);
+EXPORT void bits_tick(u32 dt_ms);
+EXPORT u32  bits_toggle(u32 bit);
+EXPORT void bits_resume(void);
+EXPORT u32  bits_event(void);
+EXPORT u32  bits_ev_a(void);
+EXPORT u32  bits_ev_b(void);
+EXPORT u32  bits_reg(void);
+EXPORT u32  bits_mask(void);
+EXPORT u32  bits_score(void);
+EXPORT u32  bits_mode(void);
+EXPORT u32  bits_running(void);
+EXPORT u32  bits_over(void);
+EXPORT u32  bits_paused(void);
+EXPORT u32  bits_speed(void);
+EXPORT u32  bits_level(void);
+EXPORT u32  bits_range(void);
+EXPORT u32  bits_pkt_state(u32 i);
+EXPORT u32  bits_pkt_value(u32 i);
+EXPORT i32  bits_pkt_y(u32 i);
+EXPORT u32  bits_pkt_timer(u32 i);
+EXPORT u32  bits_needed(u32 max);
 
 /* Grading */
 EXPORT u32 check(void);

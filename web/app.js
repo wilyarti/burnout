@@ -3,14 +3,18 @@
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { loadCore } from './core.js';
 import { createBloom } from './bloom.js';
-import { css, classRgb, regRgb, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js';
+import { createFx } from './theme.js';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js';
 import { createBoxes } from './boot.js';
+import { createBits } from './bits.js';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 const STORE = 'burnout.v1';
+const THEMES = ['soft', 'focus', 'neon'];       // index = THEME_* in C
+const CHROME = ['#FFF8EF', '#11141B', '#05060B'];
 const HISTORY_CAP = 2000;          // persisted events
 const PARTS = ['REG', 'PC', 'DEC', 'ALU', 'RAM', 'SIMD', 'CACHE', 'IRQ', 'BOOT'];
 const RES_WORKS = 1, RES_LINES = 2, RES_CYCLES = 4, RES_BONUS = 8;
@@ -23,9 +27,11 @@ const FORM = { 1: 'rd ← imm', 2: 'rd ← rs1 + imm', 4: 'rd ← rs1 + rs2', 8:
 const STEP_MS = 380;
 
 let C, ex, bloom;
-let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions' } };
+let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions' }, theme: 'soft', details: false,
+  bits: { sound: false, best: [0, 0], mode: 1, unlocked: false, calmPops: 0, timedOpen: false } };
 let regEls = [], lineEls = [], endEl = null;
 let running = false, runTimer = 0;
+let bits, bitsOn = false;          // bonus round view (its game state is in C too)
 let boxes, boot = false, passed = false, hintShown = false;   // chapter 0 view state (all game state is in C)
 let animSeq = 0, demoSeq = 0, animP = Promise.resolve(), demoClicking = false, guideEl = null;
 let sheetKind = '', sheetCtx = null, keypadGet = null, shownSet = 0;
@@ -45,6 +51,9 @@ function loadSave() {
     if (s && typeof s === 'object') save = Object.assign(save, s, { tutor: Object.assign(save.tutor, s.tutor || {}) });
   } catch (e) { /* corrupt or blocked storage: start fresh */ }
   if (!Array.isArray(save.history)) save.history = [];
+  save.theme = THEMES.includes(save.theme) ? save.theme : 'soft'; save.details = !!save.details;
+  const bs = save.bits && typeof save.bits === 'object' ? save.bits : {};
+  save.bits = { sound: !!bs.sound, best: [0, 1].map((m) => (Array.isArray(bs.best) ? bs.best[m] | 0 : 0)), timedOpen: !!bs.timedOpen, mode: bs.mode === 0 && bs.timedOpen ? 0 : 1, calmPops: bs.calmPops | 0, unlocked: !!bs.unlocked };
 }
 function drainLog() {
   // append new C events to the persisted history (capped), oldest dropped
@@ -70,7 +79,7 @@ function persist() {
 // ---------- boot ----------
 async function main() {
   loadSave();
-  bloom = createBloom($('bloom'));
+  bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
     C = await loadCore('core.wasm');
   } catch (e) {
@@ -80,6 +89,7 @@ async function main() {
   }
   ex = C.ex;
   now(); ex.init();
+  ex.theme_set(THEMES.indexOf(save.theme)); ex.details_set(save.details ? 1 : 0); mirrorTheme();
   for (let i = 0; i < ex.puzzle_count(); i++) ex.stars_set(i, save.stars[i] | 0);
   for (let s = 0; s < ex.skill_count(); s++) if (typeof save.mastery[s] === 'number') ex.mastery_set(s, save.mastery[s]);
   delete save.seenSession; delete save.sessionBase;
@@ -87,11 +97,33 @@ async function main() {
     if (ex.puzzle_chapter(i) === 0) { if (!nLessons) bootFirst = i; nLessons = Math.max(nLessons, ex.puzzle_lesson(i) + 1); }
     else ch1Last = i;
   }
-  boxes = createBoxes($('boxes'), bloom);
+  boxes = createBoxes($('boxes'), bloom, () => ex.theme_get());
+  bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get() });
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
   selectPuzzle(startIndex());
 }
+
+// the theme lives in C (g_machine.theme); the page just mirrors it onto <html data-theme> and the browser chrome colour
+function mirrorTheme() {
+  const t = ex.theme_get(), de = document.documentElement;
+  de.dataset.theme = THEMES[t];
+  if (t === 2) delete de.dataset.calm; else de.dataset.calm = '1';
+  if (ex.details_get()) de.dataset.details = '1'; else delete de.dataset.details;
+  $('details').setAttribute('aria-pressed', ex.details_get() ? 'true' : 'false');
+  $('details').textContent = ex.details_get() ? 'Hide details' : 'Show details';
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = CHROME[t];
+  save.theme = THEMES[t]; save.details = !!ex.details_get();
+  setLook(t);
+  bloom.apply();
+  if (bits) bits.restyle();
+}
+function setTheme(t) {
+  ex.theme_set(t); ex.details_set(t === 0 ? 0 : 1);     // Focus and Neon keep their technical look; Soft hides the details
+  mirrorTheme(); persist();
+  if (!bitsOn) selectPuzzle(ex.puzzle_index());          // rebuild so the register colours follow the theme
+}
+function setDetails(on) { ex.details_set(on ? 1 : 0); mirrorTheme(); persist(); }
 
 function bind() {
   $('b-reset').addEventListener('click', () => { stopRun(); now(); ex.log_event(EV_RESET, ex.dbg_set(), 0); ex.dbg_reset(ex.dbg_set()); updateDebug(); setStatus('Reset. Inputs reloaded.'); persist(); });
@@ -101,13 +133,15 @@ function bind() {
   $('add').addEventListener('click', () => openPalette('Add instruction', (op) => { now(); ex.prog_insert(ex.prog_len(), op); edited(ex.prog_len() - 1); }));
   $('restore').addEventListener('click', confirmRestore);
   $('settings').addEventListener('click', openSettings);
+  $('details').addEventListener('click', () => setDetails(!ex.details_get()));
   $('scrim').addEventListener('click', closeSheet);
   $('sheet-close').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
   $('p-hintbox').addEventListener('toggle', () => { if ($('p-hintbox').open) { now(); ex.hint_use(); persist(); } });
   $('p-show').addEventListener('click', onHint);
-  $('ch-0').addEventListener('click', () => { if (!boot) selectPuzzle(firstUnsolved(bootFirst, ex.puzzle_count() - 1, bootFirst)); });
-  $('ch-1').addEventListener('click', () => { if (boot) { save.pickedCh1 = true; selectPuzzle(firstUnsolved(0, ch1Last, 0)); } });
+  $('ch-0').addEventListener('click', () => { if (!boot || bitsOn) selectPuzzle(firstUnsolved(bootFirst, ex.puzzle_count() - 1, bootFirst)); });
+  $('ch-2').addEventListener('click', openBits);
+  $('ch-1').addEventListener('click', () => { if (boot || bitsOn) { save.pickedCh1 = true; selectPuzzle(firstUnsolved(0, ch1Last, 0)); } });
   $('b0-reset').addEventListener('click', () => selectPuzzle(ex.puzzle_index()));
   $('b0-hint').addEventListener('click', onHint);
   $('b0-check').addEventListener('click', bootCheck);
@@ -128,18 +162,21 @@ function startIndex() {
 }
 function syncBar() {
   const bar = document.querySelector('.controls:not([hidden])');
-  document.documentElement.style.setProperty('--bar-h', (bar ? bar.offsetHeight : 74) + 'px');
+  document.documentElement.style.setProperty('--bar-h', (bar && !bitsOn ? bar.offsetHeight : bitsOn ? 0 : 74) + 'px');
 }
 addEventListener('resize', () => syncBar());
 function applyChapter() {
   document.body.classList.toggle('ch0', boot);
+  document.body.classList.toggle('bits', bitsOn);
+  $('bitscard').hidden = !bitsOn; $('ch-2').classList.toggle('on', bitsOn);
   $('bootcard').hidden = !boot; $('brief').hidden = boot; $('regcard').hidden = boot;
-  $('controls').hidden = boot; $('controls0').hidden = !boot;
-  $('ch-0').classList.toggle('on', boot); $('ch-1').classList.toggle('on', !boot);
+  $('controls').hidden = boot || bitsOn; $('controls0').hidden = !boot || bitsOn;
+  $('ch-0').classList.toggle('on', boot && !bitsOn); $('ch-1').classList.toggle('on', !boot && !bitsOn);
   syncBar();
 }
 function selectPuzzle(p) {
   stopRun(); cancelBoot(); closeSheet();
+  if (bitsOn) { bitsOn = false; bits.hide(); }
   now();
   ex.puzzle_select(p);
   boot = ex.puzzle_chapter(p) === 0;
@@ -173,6 +210,7 @@ function renderAll() {
 // ---------- header / board ----------
 function allSolved() { for (let i = 0; i <= ch1Last; i++) if (!(ex.stars_get(i) & RES_WORKS)) return false; return true; }
 function renderBoard() {
+  renderTabs();
   const ol = $('board'); ol.replaceChildren();
   const fixed = allSolved();
   PARTS.forEach((name, i) => {
@@ -306,7 +344,7 @@ function renderProg() {
     }
     const text = C.s('line_text', i), real = C.s('line_real', i);
     li.querySelector('.real').textContent = (real !== text ? '= ' + real + '   ' : '') + hex(ex.line_word(i));
-    if (boot) li.append(h('span', 'sym mono', symText(i)));
+    li.append(h('span', 'sym mono', symText(i)));
     ol.append(li); lineEls.push(li);
   }
   endEl = h('li', 'line end mono', '— end of program —');
@@ -388,7 +426,7 @@ function runTest() {
   const ok = !!(r & RES_WORKS);
   if (ok) {
     setStatus(msg, 'good');
-    bloom.pulse($('brief'), ACID, { amp: 1.2, dur: 1100 });
+    bloom.pulse($('brief'), ACID, { amp: 1.2, dur: 1100, ok: true });
     bloom.pulse($('progcard'), ramp('rainbow', 0.84), { amp: 0.9, dur: 1100 });
   } else {
     setStatus(msg, 'bad');
@@ -417,7 +455,7 @@ function showResult(r, msg, before) {
   requestAnimationFrame(() => stars.forEach(([bit, el], i) => {
     if (!(r & bit)) return;
     const fresh = !(before & bit);
-    setTimeout(() => bloom.pulse(el, bit === RES_BONUS ? HOTPINK : GOLD, { amp: fresh ? 2.0 : 1.0, dur: 900 }), 120 * i);
+    setTimeout(() => bloom.pulse(el, bit === RES_BONUS ? HOTPINK : GOLD, { amp: fresh ? 2.0 : 1.0, dur: 900, ok: fresh }), 120 * i);
   }));
 }
 
@@ -530,6 +568,27 @@ function confirmRestore() {
 }
 
 // ---------- settings, export, local tutor ----------
+// ---------- bonus round: Bits ----------
+function bitsUnlocked() {
+  if (save.bits.unlocked) return true;
+  let camp = nLessons > 0;
+  for (let i = bootFirst; camp && i < ex.puzzle_count(); i++) if (!(ex.stars_get(i) & RES_WORKS)) camp = false;
+  if (camp) return true;
+  for (let i = 0; i <= ch1Last; i++) if (ex.stars_get(i) & RES_WORKS) return true;   // moved on to chapter 1: it is a bonus, never a gate
+  return false;
+}
+function renderTabs() { $('ch-2').textContent = (bitsUnlocked() ? '' : '🔒 ') + '2 · Bits ⚡'; }
+function openBits() {
+  if (bitsOn) return;
+  if (!bitsUnlocked()) {
+    const go = h('button', 'btn wide', 'Unlock now'); go.addEventListener('click', () => { save.bits.unlocked = true; persist(); closeSheet(); renderTabs(); openBits(); });
+    openSheet('Bits ⚡ · bonus round', [h('p', null, 'A bonus round on binary: build numbers one bit switch at a time. It unlocks when you finish Boot camp or solve any Chapter 1 puzzle. It is never required.'), go], 'Close');
+    return;
+  }
+  stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
+  boot = false; bitsOn = true;
+  applyChapter(); bits.show(); persist();
+}
 function openSettings() {
   const on = h('input'); on.type = 'checkbox'; on.checked = !!save.tutor.on; on.id = 'tutor-on';
   const lab = h('label', 'check'); lab.append(on, h('span', null, 'Local tutor (llama.cpp, OpenAI-compatible). Off by default; only sends when you tap Ask tutor.'));
@@ -537,10 +596,22 @@ function openSettings() {
   const f = h('label', 'field'); f.append(h('span', null, 'Tutor endpoint'), url);
   const apply = () => { save.tutor.on = on.checked; save.tutor.url = url.value.trim() || 'http://localhost:8080/v1/chat/completions'; persist(); renderBrief(); };
   on.addEventListener('change', apply); url.addEventListener('change', apply);
+  const th = h('div', 'themes');
+  [['Soft', 'pastel, friendly (default)'], ['Focus', 'dark, flat, quiet'], ['Neon', 'glowing, original']].forEach(([label, sub], t) => {
+    const tb = h('button', 'btn themebtn' + (ex.theme_get() === t ? ' on' : ' ghost')); tb.type = 'button';
+    tb.append(h('b', null, label), h('small', null, sub));
+    tb.addEventListener('click', () => { setTheme(t); openSettings(); });
+    th.append(tb);
+  });
+  const thl = h('p', 'dim small', 'Look. Soft hides the technical details by default (binary rows, hex, pc and cycle counters, machine code); Focus and Neon show them. "Show details" at the top switches them on or off any time.');
+  const snd = h('input'); snd.type = 'checkbox'; snd.checked = bits.sound; snd.id = 'bits-sound';
+  const slab = h('label', 'check'); slab.append(snd, h('span', null, 'Bits ⚡ sound (synthesised in your browser). Off by default.'));
+  snd.addEventListener('change', () => bits.setSound(snd.checked));
   const exp = h('button', 'btn ghost wide', 'Export session (JSON)');
   exp.addEventListener('click', exportSession);
   const note = h('p', 'dim small', 'Session data (events, skill mastery, stars) stays on this device unless you export it. Stored events: ' + save.history.length + '/' + HISTORY_CAP + '.');
-  openSheet('Settings', [lab, f, exp, note], 'Done');
+  const about = h('p', 'dim small', 'About: Bits ⚡ mini game logic based on Hexa by Wilyarti Howard. All visuals and sounds are generated in code; no third-party assets.');
+  openSheet('Settings', [thl, th, slab, lab, f, exp, note, about], 'Done');
 }
 function sessionJson() {
   persist();

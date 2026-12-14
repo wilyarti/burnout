@@ -3,6 +3,7 @@
 /* Game state, puzzle table, editor, debugger and grading.
  * All logical state lives in the single static g_machine struct. No heap. */
 #include "machine.h"
+#include "mini_bits.h"
 
 #define MAX_LINES   24
 #define MAX_PUZZLES 32
@@ -162,6 +163,9 @@ typedef struct {
     u32   now_ms, log_n, log_muted;
     Event log[LOG_CAP];
     float mastery[SK_COUNT];
+    MiniBits mb;              /* bonus round "Bits" (core/mini_bits.c) */
+    u32  theme;               /* THEME_*: the one look setting; JS mirrors it onto <html data-theme> */
+    u32  details;             /* 1 = show binary rows, hex, pc and cycle counters (off by default) */
 } Machine;
 
 static Machine g_machine;
@@ -633,3 +637,33 @@ u32 export_json(void) {
     buf_s(&b, "]}");
     return b.n;
 }
+
+u32  theme_get(void) { return g_machine.theme; }
+void theme_set(u32 t) { g_machine.theme = t < THEME_COUNT ? t : THEME_SOFT; }
+u32  details_get(void) { return g_machine.details; }
+void details_set(u32 on) { g_machine.details = on ? 1u : 0u; }
+
+/* ---------- bonus round: Bits (logic in mini_bits.c; these are the JS-facing exports) ---------- */
+static MbEvent g_mbe;   /* last event handed out by bits_event() */
+void bits_start(u32 mode, u32 seed) { mb_start(&g_machine.mb, mode, seed); }
+void bits_tick(u32 dt_ms) { mb_tick(&g_machine.mb, dt_ms); }
+u32  bits_toggle(u32 bit) { return mb_toggle(&g_machine.mb, bit); }
+void bits_resume(void) { mb_resume(&g_machine.mb); }
+u32  bits_event(void) { return mb_event(&g_machine.mb, &g_mbe); }
+u32  bits_ev_a(void) { return g_mbe.a; }
+u32  bits_ev_b(void) { return g_mbe.b; }
+u32  bits_reg(void) { return g_machine.mb.reg; }
+u32  bits_mask(void) { return mb_enabled_mask(&g_machine.mb); }
+u32  bits_score(void) { return g_machine.mb.score; }
+u32  bits_mode(void) { return g_machine.mb.mode; }
+u32  bits_running(void) { return g_machine.mb.running; }
+u32  bits_over(void) { return g_machine.mb.over; }
+u32  bits_paused(void) { return g_machine.mb.paused; }
+u32  bits_speed(void) { return g_machine.mb.mode == MB_CALM ? 0u : mb_speed(g_machine.mb.score); }
+u32  bits_level(void) { return mb_level(g_machine.mb.score); }
+u32  bits_range(void) { return mb_range(g_machine.mb.score); }
+u32  bits_pkt_state(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].state : 0; }
+u32  bits_pkt_value(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].value : 0; }
+i32  bits_pkt_y(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].y_m : 0; }          /* 1/1000 units, field = 1000 units */
+u32  bits_pkt_timer(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].timer_ms : 0; }
+u32  bits_needed(u32 max) { return mb_bits_needed(max); }

@@ -289,6 +289,158 @@ static void test_times_four(void) {
     CHECK(check() == 0 && check_fail_set() == 1, "li x3, 5 passes Adder set 1 (2+3) but fails set 2");
 }
 
+
+/* ---------- Bits bonus round (core/mini_bits.c) ---------- */
+static void mb_set(MiniBits *m, u32 i, u32 value, i32 y_units) { m->p[i].state = MBP_FALLING; m->p[i].value = value; m->p[i].y_m = y_units * 1000; m->p[i].timer_ms = 0; }
+static void mb_only(MiniBits *m, u32 value) {          /* one visible packet; the rest dead and waiting */
+    mb_start(m, MB_TIMED, 7);
+    for (u32 i = 0; i < MB_PACKETS; ++i) { m->p[i].state = MBP_DEAD; m->p[i].timer_ms = 100000; }
+    mb_set(m, 0, value, 100);
+    MbEvent e; while (mb_event(m, &e)) {}
+}
+static void mb_run(MiniBits *m, u32 ms) { while (ms) { u32 d = ms > 10 ? 10 : ms; mb_tick(m, d); ms -= d; } }
+static u32 mb_build(MiniBits *m, u32 value) { u32 ok = 1; for (u32 b = 0; b < MB_BITS; ++b) if ((value >> b) & 1u) ok &= mb_toggle(m, b); return ok; }
+static u32 mb_drain_type(MiniBits *m, u32 type) { MbEvent e; u32 n = 0, t; while ((t = mb_event(m, &e))) n += t == type; return n; }
+
+static void test_bits_math(void) {
+    /* bits needed = floor(log2(max)) + 1. Hexa used 8 - ceil(log2(max)) switches' worth, which drops the top bit for powers of two. */
+    struct { u32 max, bits; } t[] = { {0, 1}, {1, 1}, {2, 2}, {3, 2}, {4, 3}, {7, 3}, {8, 4}, {15, 4}, {16, 5}, {63, 6}, {64, 7}, {127, 7}, {128, 8}, {255, 8} };
+    for (u32 i = 0; i < sizeof t / sizeof t[0]; ++i) CHECK(mb_bits_needed(t[i].max) == t[i].bits, "bits_needed(%u) = %u want %u", t[i].max, mb_bits_needed(t[i].max), t[i].bits);
+    CHECK(bits_needed(8) == 4 && bits_needed(128) == 8, "export agrees");
+    MiniBits m;
+    u32 pw[] = {1, 2, 8, 64, 128};
+    for (u32 i = 0; i < 5; ++i) {                      /* the bit of a power-of-two maximum is enabled, and nothing above it is */
+        mb_only(&m, pw[i]);
+        u32 mask = mb_enabled_mask(&m), top = 1u << (mb_bits_needed(pw[i]) - 1);
+        CHECK((mask & top) && top == pw[i] && !(mask >> mb_bits_needed(pw[i])), "mask 0x%x for max %u", mask, pw[i]);
+        CHECK(mb_build(&m, pw[i]), "can toggle the bit for %u", pw[i]);
+    }
+    mb_only(&m, 5); CHECK(mb_enabled_mask(&m) == 7u, "max 5 enables 4,2,1");
+    CHECK(!mb_toggle(&m, 3) && !mb_toggle(&m, 7) && m.reg == 0, "disabled switches do not flip");
+    CHECK(mb_drain_type(&m, MBE_REJECT) == 2, "rejects are reported");
+    mb_set(&m, 1, 200, 100);   CHECK(mb_enabled_mask(&m) == 0xFFu, "a 200 on the field opens all 8 switches");
+    /* speed table, highest score first */
+    CHECK(mb_speed(0) == 28 && mb_speed(9) == 28 && mb_speed(10) == 35 && mb_speed(49) == 35 && mb_speed(50) == 47, "speed rows 0..50");
+    CHECK(mb_speed(99) == 47 && mb_speed(100) == 70 && mb_speed(249) == 70 && mb_speed(250) == 140 && mb_speed(499) == 140 && mb_speed(500) == 168, "speed rows 100..500");
+    u32 prev = 0, lvl = 0, mono = 1;
+    for (u32 s = 0; s < 700; ++s) { u32 v = mb_speed(s); mono &= v >= prev; prev = v; lvl = mb_level(s); }
+    CHECK(mono && lvl == 5, "speed never decreases and reaches the top row (Hexa stopped at level 1)");
+    CHECK(mb_level(10) == 1 && mb_level(50) == 2 && mb_level(100) == 3 && mb_level(250) == 4, "levels advance");
+    CHECK(mb_range(0) == 8 && mb_range(1) == 13 && mb_range(10) == 58 && mb_range(50) == 256 && mb_range(4000000000u) == 256, "range 8 + 5 * score, capped at 256");
+}
+
+static void test_bits_play(void) {
+    MiniBits m;
+    /* a match fires a missile, resets the bits at once, and the hit scores after the flight */
+    mb_only(&m, 42);
+    CHECK(mb_toggle(&m, 5) && mb_toggle(&m, 3) && m.reg == 40, "32 + 8 = 40 is not 42");
+    CHECK(m.p[0].state == MBP_FALLING && mb_drain_type(&m, MBE_FIRE) == 0, "no fire at 40");
+    CHECK(mb_toggle(&m, 1), "flip the 2");
+    CHECK(m.reg == 0 && m.p[0].state == MBP_LOCKED, "42 fires and the register resets");
+    mb_run(&m, MB_MISSILE_MS - 20);   CHECK(m.score == 0 && m.p[0].state == MBP_LOCKED, "still in flight");
+    mb_run(&m, 20);                   CHECK(m.score == 1 && m.p[0].state == MBP_DEAD, "popped");
+    CHECK(m.paused && m.teach_left == MB_TEACH_POPS - 1, "first pops pause on the column sums");
+    mb_tick(&m, 5000); CHECK(m.p[0].timer_ms > 0 && m.p[0].state == MBP_DEAD, "paused: nothing moves");
+    CHECK(!mb_toggle(&m, 0), "paused: taps ignored");
+    mb_resume(&m);
+    mb_run(&m, 900); CHECK(m.p[0].state == MBP_DEAD, "respawns after one second, not before");
+    mb_run(&m, 100); CHECK(m.p[0].state == MBP_FALLING, "respawned");
+    /* an off-screen packet cannot be hit, but a held register fires once it comes into view */
+    mb_only(&m, 3); mb_set(&m, 0, 3, -50);
+    CHECK(mb_build(&m, 3) && m.reg == 3 && m.p[0].state == MBP_FALLING, "3 held, packet above the field");
+    for (u32 i = 0; i < 60 && m.p[0].state == MBP_FALLING; ++i) mb_tick(&m, 100);
+    CHECK(m.p[0].state == MBP_LOCKED && m.reg == 0, "fires when it enters the field");
+    /* power of two values are reachable and pop: 8 and 64 */
+    u32 vals[] = {8, 64, 1, 128};
+    for (u32 i = 0; i < 4; ++i) {
+        mb_only(&m, vals[i]); mb_set(&m, 1, 200, 500);
+        CHECK(mb_build(&m, vals[i]) && m.p[0].state == MBP_LOCKED, "value %u pops", vals[i]);
+    }
+    /* values are unique among live packets, heights are spaced, across seeds and score ranges */
+    u32 dup = 0, close = 0, zero = 0, spawns = 0;
+    for (u32 seed = 1; seed <= 60; ++seed) {
+        mb_start(&m, MB_TIMED, seed * 2654435761u);
+        m.score = (seed % 6) * 12;                     /* 0 (range 8: values 1..7, five live) .. 60 */
+        for (u32 step = 0; step < 400; ++step) {
+            for (u32 i = 0; i < MB_PACKETS; ++i) {
+                if (m.p[i].state == MBP_FALLING && m.p[i].y_m > 300000 && m.p[i].y_m < 700000 && !m.paused) {   /* pop one now and then */
+                    if (mb_build(&m, m.p[i].value)) {}
+                    break;
+                }
+            }
+            m.teach_left = 0; m.paused = 0; m.over = 0; m.running = 1;
+            mb_tick(&m, 100);
+            for (u32 i = 0; i < MB_PACKETS; ++i) for (u32 j = i + 1; j < MB_PACKETS; ++j)
+                if (m.p[i].state && m.p[j].state && m.p[i].value == m.p[j].value) ++dup;
+            for (u32 i = 0; i < MB_PACKETS; ++i) if (m.p[i].state && (!m.p[i].value || m.p[i].value >= mb_range(m.score))) ++zero;
+            MbEvent e; while (mb_event(&m, &e)) if (e.type == MBE_SPAWN) {
+                ++spawns;
+                for (u32 j = 0; j < MB_PACKETS; ++j) {
+                    if (j == e.a || !m.p[j].state) continue;
+                    i32 d = m.p[j].y_m - m.p[e.a].y_m; if (d < 0) d = -d;
+                    if (d < 100000 && m.p[e.a].y_m == m.p[j].y_m) ++close;   /* identical heights only; spacing is best-effort */
+                }
+            }
+        }
+    }
+    CHECK(spawns > 100 && dup == 0 && zero == 0 && close == 0, "spawns %u, duplicate values %u, bad values %u, same-height %u", spawns, dup, zero, close);
+    /* spawn spacing at the start: five distinct heights at least 100 units apart */
+    u32 spaced = 1;
+    for (u32 seed = 1; seed <= 200; ++seed) {
+        mb_start(&m, MB_TIMED, seed);
+        for (u32 i = 0; i < MB_PACKETS; ++i) for (u32 j = i + 1; j < MB_PACKETS; ++j) { i32 d = m.p[i].y_m - m.p[j].y_m; if (d < 0) d = -d; if (d < 100000) spaced = 0; }
+    }
+    CHECK(spaced, "initial heights distinct and 100+ units apart");
+}
+
+static void test_bits_modes(void) {
+    MiniBits m;
+    /* game over: a falling packet reaching the bottom ends a timed run */
+    mb_only(&m, 5); m.p[0].y_m = 990000;
+    for (u32 i = 0; i < 20 && !m.over; ++i) mb_tick(&m, 100);
+    CHECK(m.over && !m.running && mb_drain_type(&m, MBE_OVER) == 1, "game over at the bottom");
+    u32 sc = m.score; mb_tick(&m, 100); CHECK(m.score == sc && !mb_toggle(&m, 0), "dead game ignores ticks and taps");
+    /* a locked packet is safe: it stops falling while the missile flies */
+    mb_only(&m, 5); m.p[0].y_m = 999000; CHECK(mb_build(&m, 5), "5 fires"); mb_tick(&m, 100);
+    CHECK(!m.over, "a packet that has been hit does not end the game");
+    /* calm mode: no falling, no game over, nothing pauses, packets all visible */
+    mb_start(&m, MB_CALM, 99);
+    u32 vis = 1; for (u32 i = 0; i < MB_PACKETS; ++i) if (m.p[i].y_m < 0) vis = 0;
+    CHECK(vis && m.teach_left == 0, "calm: all packets in view");
+    i32 y0 = m.p[2].y_m; for (u32 i = 0; i < 1000; ++i) mb_tick(&m, 100);
+    CHECK(!m.over && m.p[2].y_m == y0, "calm never falls");
+    for (u32 i = 0; i < MB_PACKETS; ++i) if (i != 2) m.p[i].value = 250 + i;   /* so no partial value hits another packet */
+    u32 v = m.p[2].value; CHECK(mb_build(&m, v) && m.p[2].state == MBP_LOCKED, "calm still pops");
+    mb_run(&m, MB_MISSILE_MS); CHECK(m.score == 1 && !m.paused, "calm does not pause");
+    /* the same (mode, seed, taps) gives the same run */
+    MiniBits a, b; mb_start(&a, MB_TIMED, 1234); mb_start(&b, MB_TIMED, 1234);
+    for (u32 i = 0; i < 300; ++i) { mb_tick(&a, 16); mb_tick(&b, 16); }
+    CHECK(memcmp(&a, &b, sizeof a) == 0, "deterministic from the seed");
+    mb_start(&b, MB_TIMED, 1235); CHECK(memcmp(a.p, b.p, sizeof a.p) != 0, "a different seed differs");
+    /* a stalled tab: one huge dt is clamped */
+    mb_only(&m, 5); m.p[0].y_m = 0; mb_tick(&m, 60000); CHECK(!m.over && m.p[0].y_m == (i32)(28 * MB_MAX_DT_MS), "dt clamped to 100 ms");
+    /* the exported wrappers drive the same struct */
+    bits_start(MB_TIMED, 5);
+    CHECK(bits_running() && bits_mode() == MB_TIMED && bits_pkt_state(0) == MBP_FALLING && bits_speed() == 28 && bits_range() == 8, "exports: start");
+    u32 val = bits_pkt_value(0), ok = 1;
+    for (u32 bit = 0; bit < 8; ++bit) if ((val >> bit) & 1u) ok &= bits_toggle(bit);
+    CHECK(ok && bits_pkt_state(0) == MBP_LOCKED && bits_reg() == 0, "exports: toggle pops");
+    u32 fire = 0, t; while ((t = bits_event())) if (t == MBE_FIRE) { fire = 1; CHECK(bits_ev_a() == 0 && bits_ev_b() == val, "fire event carries index and value"); }
+    CHECK(fire, "exports: fire event");
+    for (u32 k = 0; k < MB_MISSILE_MS; k += 10) bits_tick(10);
+    CHECK(bits_score() == 1 && bits_paused(), "exports: pop"); bits_resume(); CHECK(!bits_paused(), "resume");
+}
+
+static void test_theme(void) {
+    CHECK(theme_get() == THEME_SOFT && details_get() == 0, "Soft is the default theme, details off");
+    theme_set(THEME_NEON); CHECK(theme_get() == THEME_NEON, "Neon selectable");
+    theme_set(THEME_FOCUS); CHECK(theme_get() == THEME_FOCUS, "Focus selectable");
+    theme_set(77); CHECK(theme_get() == THEME_SOFT, "unknown values fall back to Soft");
+    theme_set(THEME_NEON); details_set(5); puzzle_select(2);
+    CHECK(theme_get() == THEME_NEON && details_get() == 1, "theme and details survive puzzle changes");
+    theme_set(THEME_SOFT); details_set(0);
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -298,6 +450,10 @@ int main(void) {
     test_telemetry();
     test_bootcamp();
     test_times_four();
+    test_bits_math();
+    test_bits_play();
+    test_bits_modes();
+    test_theme();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

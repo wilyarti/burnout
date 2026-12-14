@@ -7,7 +7,7 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
 const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
 
-export function createBoxes(root, bloom) {
+export function createBoxes(root, bloom, look = () => 2) {   // look(): 0 Soft (hop), 1 Focus (quick), 2 Neon (original)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sleep = (ms) => new Promise((r) => setTimeout(r, reduced ? Math.min(ms, 30) : ms));
   let els = [], count = 0;
@@ -52,10 +52,19 @@ export function createBoxes(root, bloom) {
     e.box.classList.toggle('bad', state === 'bad');
     e.ghost.textContent = (state === 'ok' ? '✓ ' : 'target ') + (e.want | 0);
     if (state === 'bad') restart(e.box, 'shake');
-    if (e.ok && !was) { restart(e.box, 'snap'); bloom.pulse(e.box, ACID, { amp: 1.4, dur: 700 }); }
+    if (e.ok && !was) { restart(e.box, 'snap'); bloom.pulse(e.box, ACID, { amp: 1.4, dur: 700, ok: true }); }
   }
   function clearTokens() { document.querySelectorAll('.flytok, .spark').forEach((t) => t.remove()); }
 
+  const dur = (o) => (look() === 0 ? 520 : look() === 1 ? 250 : (o.dur || 640));
+  const arc = () => (look() === 0 ? 62 : look() === 1 ? 14 : 46);
+  // arrival: Soft lands with a small squash (a hop); into x0 the pebble shrinks away like water down a drain
+  const end = (dx, dy, drain) => {
+    const at = 'translate(' + dx + 'px,' + dy + 'px) ';
+    if (look() !== 0) return [{ transform: at + 'scale(.92)', opacity: 1, offset: 1 }];
+    if (drain) return [{ transform: at + 'scale(1)', opacity: 1, offset: 0.8 }, { transform: at + 'scale(.05)', opacity: 0, offset: 1 }];
+    return [{ transform: at + 'scale(1)', opacity: 1, offset: 0.8 }, { transform: at + 'scale(1.14,.86)', opacity: 1, offset: 0.9 }, { transform: at + 'scale(1)', opacity: 1, offset: 1 }];
+  };
   async function fly(fromEl, toEl, text, color, o = {}) {
     const a = centre(fromEl), b = centre(toEl), dx0 = o.dx || 0;
     const t = h('div', 'flytok', text);
@@ -66,15 +75,16 @@ export function createBoxes(root, bloom) {
     const anim = t.animate([
       { transform: 'translate(0,0) scale(.5)', opacity: 0, offset: 0 },
       { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0.14 },
-      { transform: 'translate(' + dx / 2 + 'px,' + (dy / 2 - 46) + 'px) scale(1.12)', opacity: 1, offset: 0.58 },
-      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.92)', opacity: 1, offset: 1 },
-    ], { duration: reduced ? 20 : (o.dur || 640), delay: reduced ? 0 : (o.delay || 0), easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'both' });
+      { transform: 'translate(' + dx / 2 + 'px,' + (dy / 2 - arc()) + 'px) scale(' + (look() === 2 ? 1.12 : 1) + ')', opacity: 1, offset: 0.58 },
+      ...end(dx, dy, o.drain),
+    ], { duration: reduced ? 20 : dur(o), delay: reduced ? 0 : look() === 2 ? (o.delay || 0) : (o.delay || 0) / 2, easing: 'cubic-bezier(.35,.1,.25,1)', fill: 'both' });
     try { await anim.finished; } catch (e) { /* cancelled */ }
     return t;
   }
   function fizzle(r) {
     const e = els[r], c = centre(e.box);
     restart(e.box, 'fizzle');
+    if (look() === 0) return;   // Soft: the pebble already shrank into the drain
     for (let k = 0; k < 7; k++) {
       const s = h('div', 'spark');
       s.style.left = c.x + 'px'; s.style.top = c.y + 'px';
@@ -90,7 +100,7 @@ export function createBoxes(root, bloom) {
   // info: { rd, srcs: [{ el, val, text, color }], result, discarded }  (all sources fly in; the destination updates on arrival)
   async function play(info, alive) {
     const dest = box(info.rd), many = info.srcs.length > 1;
-    const flights = info.srcs.map((s, i) => fly(s.el, dest, s.text != null ? s.text : String(s.val | 0), s.color, { delay: i * 120, dx: many ? (i ? 14 : -14) : 0 }));
+    const flights = info.srcs.map((s, i) => fly(s.el, dest, s.text != null ? s.text : String(s.val | 0), s.color, { delay: i * 120, dx: many ? (i ? 14 : -14) : 0, drain: info.discarded }));
     const toks = await Promise.all(flights);
     toks.forEach((t) => t.remove());
     if (!alive()) return;

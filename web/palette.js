@@ -28,5 +28,11 @@ export const GOLD = RAMPS.sunset[3].slice(0, 3);
 export const FAULT = RAMPS.sunset[1].slice(0, 3);
 // ISA-neutral op classes (OPC_* in core/isa.h) -> colour.
 const CLASS = { 1: RAMPS.cyber[0], 2: RAMPS.acid[0], 4: RAMPS.plasma[1], 8: RAMPS.sunset[2], 16: RAMPS.cyber[2] };
-export const classRgb = (cls) => (CLASS[cls] || RAMPS.cyber[1]).slice(0, 3);
-export const regRgb = (r, n) => (r === 0 ? DIM : ramp('rainbow', (r - 1) / Math.max(1, n - 2)));
+export const classRgb = (cls) => (look === 0 ? SOFT_CLASS[cls] || PASTEL[3] : CLASS[cls] || RAMPS.cyber[1]).slice(0, 3);
+// Look: 0 Soft (pastel), 1 Focus (dark, flat), 2 Neon. Soft swaps the rainbow for pastel fills; Focus/Neon keep the ramps.
+let look = 0;
+export const setLook = (v) => { look = v; };
+const PASTEL = [[189, 235, 211], [255, 211, 182], [217, 204, 245], [191, 224, 255], [255, 240, 168], [255, 201, 217], [189, 239, 239], [221, 240, 176]];
+const SOFT_CLASS = { 1: [191, 224, 255], 2: [189, 235, 211], 4: [217, 204, 245], 8: [255, 211, 182], 16: [255, 240, 168] };
+export const regRgb = (r, n) => (look === 0 ? (r === 0 ? [222, 225, 231] : PASTEL[(r - 1) % PASTEL.length]) : r === 0 ? DIM : ramp('rainbow', (r - 1) / Math.max(1, n - 2)));
+export const PASTELS = PASTEL;

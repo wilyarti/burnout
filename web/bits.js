@@ -1,0 +1,443 @@
+// BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+// Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
+// handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
+// Mini game logic based on Hexa by Wilyarti Howard.
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js';
+
+const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
+const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
+const NPK = 5, NBITS = 8, MISSILE_MS = 220;
+const FIELD_H = 290, CPU_H = 26, CHIP_W = 58, CHIP_H = 44;
+const UNLOCK_POPS = 5;                         // calm pops before the optional timed round opens
+const MODES = ['Timed', 'Calm'];               // index = MB_TIMED, MB_CALM in C
+const SOFT_INK = '#2E3440';
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
+const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');
+function sums(v) {
+  const parts = [];
+  for (let b = NBITS - 1; b >= 0; b--) if ((v >> b) & 1) parts.push(1 << b);
+  return parts.length > 1 ? parts.join(' + ') + ' = ' + v : (parts.length ? 'only the ' + v + ' column is on = ' + v : '0');
+}
+
+// ---------- WebAudio synth: a click for a flip, a zap, a burst, a game-over fall. Off until the player turns it on. ----------
+// Soft uses sine/triangle (kind, bell-like); the other themes use the sharper square/saw voices.
+function createAudio() {
+  let ctx = null, master = null, noise = null, on = false, soft = true;
+  const ensure = () => {
+    if (!on) return null;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.2; master.connect(ctx.destination);
+      noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
+      const d = noise.getChannelData(0); let x = 1;
+      for (let i = 0; i < d.length; i++) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; d[i] = ((x >>> 0) / 4294967296) * 2 - 1; }
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  };
+  const tone = (type, f0, f1, dur, vol, delay = 0) => {
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
+  };
+  const hiss = (dur, f, vol) => {
+    const c = ensure(); if (!c) return;
+    const t = c.currentTime, s = c.createBufferSource(), flt = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = noise; flt.type = 'bandpass'; flt.frequency.setValueAtTime(f, t); flt.frequency.exponentialRampToValueAtTime(f / 6, t + dur); flt.Q.value = 0.8;
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(flt); flt.connect(g); g.connect(master); s.start(t); s.stop(t + dur + 0.02);
+  };
+  return {
+    set(v) { on = !!v; if (on) ensure(); },
+    get on() { return on; },
+    soft(v) { soft = !!v; },
+    flip(bitOn) { if (soft) tone('sine', bitOn ? 660 : 494, bitOn ? 700 : 470, 0.09, 0.4); else tone('square', bitOn ? 1040 : 620, bitOn ? 1240 : 480, 0.045, 0.35); },
+    reject() { if (soft) tone('triangle', 220, 190, 0.12, 0.3); else tone('sawtooth', 150, 100, 0.09, 0.3); },
+    zap() { if (soft) { tone('sine', 523, 1047, 0.18, 0.35); } else { tone('sawtooth', 1800, 160, 0.2, 0.4); tone('square', 900, 90, 0.2, 0.15); } },
+    burst() {
+      if (soft) { tone('sine', 784, 784, 0.25, 0.4); tone('sine', 988, 988, 0.3, 0.35, 0.07); tone('sine', 1319, 1319, 0.4, 0.3, 0.14); hiss(0.12, 4000, 0.15); }
+      else { hiss(0.38, 3200, 0.9); tone('sine', 190, 45, 0.3, 0.7); tone('triangle', 660, 990, 0.12, 0.25, 0.05); }
+    },
+    over() { if (soft) { tone('sine', 392, 330, 0.3, 0.35); tone('sine', 330, 262, 0.5, 0.3, 0.25); } else { tone('sawtooth', 330, 120, 0.5, 0.45); tone('square', 247, 70, 0.7, 0.35, 0.18); hiss(0.6, 900, 0.5); } },
+  };
+}
+
+// ---------- the view ----------
+export function createBits({ ex, bloom, root, store, persist, look }) {
+  const audio = createAudio();
+  audio.set(store().sound);
+  let active = false, raf = 0, lastTs = 0, started = false;
+  let overlay = 'intro';                       // intro | teach | over | paused | none
+  let popMsg = '', popUntil = 0;
+  const parts = [], rings = [];                // particles and shock rings (view only)
+  const lastPx = [];                           // last drawn centre of each packet, for the burst
+  let flash = 0, lastPop = 0, lastHit = 0, newBest = false;
+  let seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' };
+  const cache = {};
+  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const noun = () => (look() === 0 ? 'balloon' : 'packet');
+  const fontFamily = () => (look() === 0 ? 'Nunito, ui-rounded, system-ui, sans-serif' : 'ui-monospace, Menlo, monospace');
+
+  // DOM
+  const hud = h('div', 'bhud');
+  const hScore = h('span', 'bscore mono'), hBest = h('span', 'bbest mono'), hInfo = h('span', 'binfo mono');
+  hud.append(hScore, hBest, hInfo);
+  const stage = h('div', 'bstage');
+  const canvas = h('canvas', 'bfield'); canvas.setAttribute('aria-hidden', 'true');
+  const ov = h('div', 'bov');
+  stage.append(canvas, ov);
+  const live = h('ul', 'sr-only'); live.id = 'bits-packets'; live.setAttribute('aria-label', 'Numbers on the field');
+  const regrow = h('div', 'bregrow');
+  const rname = h('span', 'rname mono', 'x5'), rdec = h('span', 'brdec mono', '0'), rhex = h('span', 'brhex mono', '0x00'), rbin = h('span', 'brbin mono', '0000 0000');
+  regrow.append(rname, rdec, rhex, rbin);
+  const sumline = h('p', 'bsum mono'); sumline.setAttribute('aria-live', 'polite');
+  const sw = h('div', 'bswitches');
+  const swEl = [], swHex = [];
+  for (let nib = 1; nib >= 0; nib--) {
+    const row = h('div', 'bnib');
+    for (let k = 3; k >= 0; k--) {
+      const b = nib * 4 + k;
+      const btn = h('button', 'bsw'); btn.type = 'button'; btn.dataset.bit = String(b);
+      btn.append(h('span', 'bw mono', String(1 << b)), h('span', 'bv mono', '0'));
+      btn.style.setProperty('--c', css(ramp('cyber', b / 7)));
+      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(b); });
+      btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(b); } });
+      swEl[b] = btn; row.append(btn);
+    }
+    const hx = h('span', 'bhex mono', '0'); swHex[nib] = hx; row.append(hx);
+    sw.append(row);
+  }
+  const ctl = h('div', 'bctl');
+  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
+  for (const b of [bRestart, bMode, bSound]) b.type = 'button';
+  ctl.append(bRestart, bMode, bSound);
+  const legend = h('p', 'legend', 'Each switch adds its weight to register x5. When x5 equals a number on the field, it pops and the switches reset. Switches above the biggest number are off, because it never needs them.');
+  root.replaceChildren(hud, stage, live, regrow, sumline, sw, ctl, legend);
+
+  const ctx2d = canvas.getContext('2d');
+  let W = 340, dpr = 1;
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    if (!r.width) return;
+    W = Math.round(r.width); dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.style.height = FIELD_H + 'px';
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(FIELD_H * dpr);
+  }
+
+  // ---------- game control ----------
+  const mode = () => (store().mode === 0 && store().timedOpen ? 0 : 1);      // calm unless the player opened the timed round
+  const best = () => store().best[mode()] | 0;
+  function seedNow() {
+    const q = new URLSearchParams(location.search).get('seed');
+    return q ? (parseInt(q, 10) >>> 0) || 1 : (Date.now() ^ ((Math.random() * 4294967296) >>> 0)) >>> 0 || 1;
+  }
+  function begin() {
+    ex.bits_start(mode(), seedNow());
+    started = true; newBest = false; overlay = 'none'; popMsg = ''; flash = 0; parts.length = 0; rings.length = 0;
+    seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' }; cache.line = null;
+    renderOverlay(); labels(); wake();
+  }
+  function tap(b) {
+    if (!started || overlay !== 'none') return;
+    ex.bits_toggle(b);                          // flips, rejects (disabled switch) and fires are events
+    wake();
+  }
+  function setMode(m) { store().mode = m; persist(); labels(); }
+  function note(text) { popMsg = text; popUntil = performance.now() + 4500; cache.line = null; syncDom(performance.now()); }
+  function toMenu() { overlay = 'intro'; started = false; renderOverlay(); resetDom(); wake(); }
+
+  // ---------- overlays ----------
+  function btn(label, fn, cls = 'btn') { const b = h('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  function renderOverlay() {
+    ov.replaceChildren(); ov.hidden = overlay === 'none'; ov.dataset.kind = overlay;
+    if (overlay === 'none') return;
+    const st = store();
+    if (overlay === 'intro') {
+      ov.append(h('h3', null, look() === 0 ? 'Bits' : 'BITS ⚡'),
+        h('p', null, look() === 0
+          ? 'Numbers are floating down in ' + noun() + 's. Make the same number in register x5 by flipping bit switches. Each switch adds its weight. Match a number and it pops!'
+          : 'Corrupted values are falling toward the CPU. Build the same number in register x5, one bit switch at a time, to fix each one before it lands.'),
+        h('p', 'dim small', 'Best: Calm ' + (st.best[1] | 0) + (st.timedOpen ? ' · Timed ' + (st.best[0] | 0) : '')));
+      const row = h('div', 'brow');
+      row.append(btn('▶ Play', () => { setMode(1); begin(); }));
+      if (st.timedOpen) row.append(btn('Ready for speed?', () => { setMode(0); begin(); }, 'btn ghost'));
+      else row.append(h('p', 'dim small blocked', 'Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'));
+      ov.append(row);
+    } else if (overlay === 'teach') {
+      const v = lastPop;
+      ov.append(h('h3', null, 'Fixed: ' + v));
+      const g = h('div', 'bcols');
+      for (let b = NBITS - 1; b >= 0; b--) { const c = h('div', 'bcol' + (((v >> b) & 1) ? ' on' : '')); c.append(h('span', 'mono', String(1 << b)), h('b', 'mono', String((v >> b) & 1))); g.append(c); }
+      ov.append(g, h('p', 'bsums mono', sums(v)), h('p', 'dim small', 'Every switch that is on adds its column. Binary is just that sum.'),
+        btn('Tap to continue', () => { ex.bits_resume(); overlay = 'none'; renderOverlay(); wake(); }));
+    } else if (overlay === 'over') {
+      ov.append(h('h3', 'bad', 'Landed!'), h('p', null, 'Number ' + lastHit + ' reached the CPU.'),
+        h('p', 'bsums mono', 'Score ' + ex.bits_score() + (newBest ? ' · new best!' : ' · best ' + best())));
+      const row = h('div', 'brow'); row.append(btn('Again', begin), btn('Back to calm', () => { setMode(1); begin(); }, 'btn ghost')); ov.append(row);
+    } else if (overlay === 'paused') {
+      ov.append(h('h3', null, 'Paused'), btn('Resume', () => { overlay = 'none'; renderOverlay(); wake(); }));
+    }
+  }
+
+  // ---------- events from C ----------
+  const lane = (i) => (look() === 0 ? PASTELS[i % PASTELS.length] : look() === 1 ? [111, 177, 255] : ramp('rainbow', 0.28 + i * 0.14));
+  function onEvents(now) {
+    let t;
+    while ((t = ex.bits_event())) {
+      const a = ex.bits_ev_a(), b = ex.bits_ev_b();
+      if (t === MBE_FLIP) { audio.flip(b); bloom.pulse(swEl[a], ramp('cyber', a / 7), { dur: 320, amp: 1.1 }); }
+      else if (t === MBE_REJECT) { audio.reject(); const el = swEl[a]; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 500); }
+      else if (t === MBE_FIRE) { audio.zap(); popMsg = sums(b) + (look() === 0 ? '   go!' : '   fired!'); popUntil = now + 3000; }
+      else if (t === MBE_POP) {
+        audio.burst(); lastPop = b;
+        burst(lastPx[a] || [W / 2, 60], lane(a));
+        bloom.pulse(rdec, ACID, { dur: 600, amp: 1.2, ok: true, confetti: false });
+        popMsg = '✓ ' + sums(b); popUntil = now + 4000;
+        if (ex.bits_score() > best()) { store().best[mode()] = ex.bits_score(); newBest = true; }
+        if (mode() === 1) {
+          const st = store(); st.calmPops = (st.calmPops | 0) + 1;
+          if (st.calmPops >= UNLOCK_POPS && !st.timedOpen) { st.timedOpen = true; popMsg = 'Nice! Open the Menu for an optional timed round: "Ready for speed?"'; popUntil = now + 7000; labels(); }
+        }
+        persist();
+      } else if (t === MBE_OVER) {
+        audio.over(); lastHit = ex.bits_pkt_value(a); flash = now; persist();
+        overlay = 'over'; renderOverlay();
+      }
+    }
+    if (ex.bits_paused() && overlay === 'none') { overlay = 'teach'; renderOverlay(); }
+  }
+  function burst(p, rgb) {
+    if (reducedMotion()) return;
+    const l = look(), n = l === 0 ? 22 : l === 1 ? 8 : 26;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2 + (i % 3) * 0.2, sp = 50 + ((i * 37) % 90);
+      const rgbi = l === 0 ? PASTELS[(i + 2) % PASTELS.length] : l === 1 ? [160, 170, 190] : (i % 4 === 0 ? [255, 255, 255] : (i % 2 ? rgb : ramp('rainbow', (i % 7) / 7)));
+      parts.push({ x: p[0], y: p[1], vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 20, life: 0, max: (l === 1 ? 0.35 : 0.55) + (i % 5) * 0.08, rgb: rgbi, round: l === 0 && i % 2 === 0 });
+    }
+    if (l !== 1) rings.push({ x: p[0], y: p[1], life: 0, max: 0.45, rgb });
+    while (parts.length > 160) parts.shift();
+  }
+
+  // ---------- DOM sync (only when C state changed) ----------
+  function syncDom(now) {
+    const reg = ex.bits_reg(), mask = started ? ex.bits_mask() : 0xff, score = ex.bits_score(), lvl = ex.bits_level();
+    if (reg !== seen.reg || mask !== seen.mask) {
+      for (let b = 0; b < NBITS; b++) {
+        const on = (reg >> b) & 1, ok = (mask >> b) & 1, el = swEl[b];
+        el.classList.toggle('on', !!on); el.classList.toggle('off', !ok);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.setAttribute('aria-disabled', ok ? 'false' : 'true');
+        el.querySelector('.bv').textContent = on ? '1' : '0';
+        el.setAttribute('aria-label', 'bit ' + b + ', weight ' + (1 << b) + (ok ? '' : ', not needed'));
+        bloom.steady('bsw' + b, on ? el : null, ramp('cyber', b / 7), 0.7);
+      }
+      rdec.textContent = String(reg); rhex.textContent = hex2(reg); rbin.textContent = bin8(reg);
+      swHex[1].textContent = ((reg >> 4) & 15).toString(16).toUpperCase(); swHex[0].textContent = (reg & 15).toString(16).toUpperCase();
+      seen.reg = reg; seen.mask = mask;
+    }
+    if (score !== seen.score || lvl !== seen.level) {
+      hScore.textContent = 'Score ' + score; hBest.textContent = 'Best ' + best();
+      seen.score = score; seen.level = lvl;
+    }
+    const range = ex.bits_range(), nb = ex.bits_needed(range - 1);
+    hInfo.textContent = (mode() === 1 ? 'Calm' : 'Lv ' + (lvl + 1)) + ' · 1–' + (range - 1) + ' · ' + nb + ' bits';
+    let line;
+    if (reg) line = sums(reg).replace(/ = \d+$/, '') + ' = ' + reg;
+    else if (popMsg && now < popUntil) line = popMsg;
+    else line = started ? 'Flip switches to build a number' : '';
+    if (line !== cache.line) { sumline.textContent = line; sumline.classList.toggle('ok', !reg && !!popMsg && now < popUntil); cache.line = line; }
+    const items = [];
+    for (let i = 0; started && i < NPK; i++) if (ex.bits_pkt_state(i) === PK_FALLING && ex.bits_pkt_y(i) >= 0) items.push(ex.bits_pkt_value(i));
+    const key = items.join(',');
+    if (key !== seen.list) {
+      live.replaceChildren(...items.map((v) => h('li', null, 'Number ' + v)));
+      live.dataset.values = key; seen.list = key;
+    }
+  }
+
+  // ---------- drawing ----------
+  const rr = (c, x, y, w, hh, r) => { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + hh, r); c.arcTo(x + w, y + hh, x, y + hh, r); c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+  const col = (rgb, a = 1) => 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a + ')';
+  const shade = (rgb, k) => [Math.round(rgb[0] * k), Math.round(rgb[1] * k), Math.round(rgb[2] * k)];
+
+  function drawCpu(c, L, hot) {
+    c.save();
+    if (L === 0) {
+      c.shadowColor = 'rgba(60,50,30,.18)'; c.shadowBlur = 8; c.shadowOffsetY = 2;
+      c.fillStyle = '#FFFFFF'; c.strokeStyle = hot ? '#E0902B' : '#CDBBA0'; c.lineWidth = 3;
+      rr(c, 6, FIELD_H - CPU_H + 3, W - 12, CPU_H - 5, 12); c.fill(); c.shadowColor = 'transparent'; c.stroke();
+      c.fillStyle = '#CDBBA0'; for (let x = 24; x < W - 20; x += 16) c.fillRect(x, FIELD_H - 3, 8, 3);
+      c.fillStyle = SOFT_INK; c.font = '800 13px ' + fontFamily();
+    } else if (L === 1) {
+      c.fillStyle = '#1D222D'; c.strokeStyle = hot ? '#F2706B' : '#8892A5'; c.lineWidth = 2;
+      rr(c, 6, FIELD_H - CPU_H + 4, W - 12, CPU_H - 6, 6); c.fill(); c.stroke();
+      c.fillStyle = '#8892A5'; for (let x = 22; x < W - 14; x += 14) c.fillRect(x, FIELD_H - 4, 6, 4);
+      c.fillStyle = '#E8EBF2'; c.font = '700 12px ' + fontFamily();
+    } else {
+      const rgb = hot ? [255, Math.round(255 - 225 * hot), Math.round(245 - 200 * hot)] : CYBER;
+      c.shadowColor = col(rgb, 0.9); c.shadowBlur = 10 + 10 * hot; c.strokeStyle = col(rgb, 0.9); c.fillStyle = col(rgb, 0.08); c.lineWidth = 2;
+      rr(c, 6, FIELD_H - CPU_H + 4, W - 12, CPU_H - 6, 6); c.fill(); c.stroke();
+      c.fillStyle = col(rgb, 0.9); for (let x = 22; x < W - 14; x += 14) c.fillRect(x, FIELD_H - 4, 6, 4);
+      c.font = '700 12px ' + fontFamily();
+    }
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('CPU  x5 ← ?', W / 2, FIELD_H - CPU_H / 2 + 1);
+    c.restore();
+  }
+
+  function drawPacket(c, L, i, cx, cy, w, locked, now) {
+    const rgb = lane(i), v = String(ex.bits_pkt_value(i));
+    if (L === 0) {                                   // a pastel balloon with a knot and a string
+      const rx = Math.min(27, w / 2 + 1), ry = 28;
+      c.save();
+      c.strokeStyle = 'rgba(46,52,64,.35)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, cy + ry + 5); c.quadraticCurveTo(cx - 6, cy + ry + 11, cx + 1, cy + ry + 16); c.stroke();
+      c.shadowColor = 'rgba(60,50,30,.2)'; c.shadowBlur = 8; c.shadowOffsetY = 3;
+      c.fillStyle = locked ? '#FFFFFF' : col(rgb); c.strokeStyle = col(shade(rgb, 0.78)); c.lineWidth = 2;
+      c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, 7); c.fill(); c.shadowColor = 'transparent'; c.stroke();
+      c.fillStyle = col(shade(rgb, 0.85)); c.beginPath(); c.moveTo(cx, cy + ry - 1); c.lineTo(cx - 5, cy + ry + 6); c.lineTo(cx + 5, cy + ry + 6); c.closePath(); c.fill();
+      c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(cx - rx * 0.42, cy - ry * 0.42, rx * 0.2, ry * 0.3, -0.5, 0, 7); c.fill();
+      c.fillStyle = SOFT_INK; c.font = '800 21px ' + fontFamily(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v, cx, cy + 1);
+      c.restore(); return;
+    }
+    const x = cx - w / 2, yy = cy - CHIP_H / 2;
+    c.save();
+    if (L === 1) {
+      c.fillStyle = '#232937'; c.strokeStyle = locked ? '#6FB1FF' : '#8892A5'; c.lineWidth = locked ? 3 : 1.5;
+      rr(c, x, yy, w, CHIP_H, 8); c.fill(); c.stroke();
+      c.fillStyle = '#8892A5'; for (let k = 0; k < 3; k++) { c.fillRect(x - 4, yy + 8 + k * 13, 4, 5); c.fillRect(x + w, yy + 8 + k * 13, 4, 5); }
+      c.fillStyle = '#E8EBF2';
+    } else {
+      c.shadowColor = col(rgb, 0.95); c.shadowBlur = locked ? 26 : 14;
+      c.fillStyle = locked ? col([255, 255, 255], 0.9) : 'rgba(8,12,24,0.94)'; c.strokeStyle = col(locked ? [255, 255, 255] : rgb, 1); c.lineWidth = 2;
+      rr(c, x, yy, w, CHIP_H, 8); c.fill(); c.stroke();
+      c.shadowBlur = 0; c.fillStyle = col(rgb, 0.9);
+      for (let k = 0; k < 3; k++) { c.fillRect(x - 5, yy + 8 + k * 13, 5, 5); c.fillRect(x + w, yy + 8 + k * 13, 5, 5); }
+      const g = Math.floor(now / 140 + i * 3) % 11;
+      if (!locked && g === 0) { c.fillStyle = col(FAULT, 0.7); c.fillRect(x + 4, yy + 12 + (i % 3) * 8, w - 8, 3); }
+      c.fillStyle = locked ? '#05060B' : '#EAF2FF';
+    }
+    c.font = '800 22px ' + fontFamily(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v, cx, cy + 1);
+    c.restore();
+  }
+
+  function drawBeam(c, L, i, cx, cy, laneH) {
+    const t = 1 - ex.bits_pkt_timer(i) / MISSILE_MS, y0 = FIELD_H - CPU_H, y1 = cy + (L === 0 ? 30 : CHIP_H / 2), head = y0 + (y1 - y0) * Math.min(1, t * 1.15), tail = Math.min(y0, head + (L === 1 ? 50 : 70));
+    c.save(); c.lineCap = 'round';
+    if (L === 0) {                                   // a soft dotted ribbon with a star at the tip
+      c.strokeStyle = '#4A8DF0'; c.lineWidth = 4; c.setLineDash([2, 9]); c.beginPath(); c.moveTo(cx, tail); c.lineTo(cx, head); c.stroke(); c.setLineDash([]);
+      c.fillStyle = '#FFD84D'; c.strokeStyle = '#E0A92B'; c.lineWidth = 1.5; c.beginPath();
+      for (let k = 0; k < 10; k++) { const r = k % 2 ? 4 : 9, a = -Math.PI / 2 + k * Math.PI / 5; c.lineTo(cx + Math.cos(a) * r, head + Math.sin(a) * r); }
+      c.closePath(); c.fill(); c.stroke();
+    } else if (L === 1) {
+      c.strokeStyle = '#6FB1FF'; c.lineWidth = 3; c.beginPath(); c.moveTo(cx, tail); c.lineTo(cx, head); c.stroke();
+      c.fillStyle = '#E8EBF2'; c.beginPath(); c.arc(cx, head, 4, 0, 7); c.fill();
+    } else {
+      const gr = c.createLinearGradient(0, tail, 0, head); gr.addColorStop(0, col(HOTPINK, 0)); gr.addColorStop(1, 'rgba(255,255,255,1)');
+      c.shadowColor = col(HOTPINK, 1); c.shadowBlur = 16; c.strokeStyle = gr; c.lineWidth = 4;
+      c.beginPath(); c.moveTo(cx, tail); c.lineTo(cx, head); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(cx, head, 4.5, 0, 7); c.fill();
+    }
+    c.restore();
+  }
+
+  function draw(now, dt) {
+    const L = look(), c = ctx2d; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.clearRect(0, 0, W, FIELD_H);
+    const laneW = W / NPK, top = CHIP_H / 2, span = FIELD_H - CPU_H - CHIP_H;
+    c.lineWidth = 1; c.strokeStyle = L === 0 ? 'rgba(46,52,64,0.09)' : 'rgba(130,140,165,0.12)'; c.setLineDash([2, 6]);
+    for (let i = 1; i < NPK; i++) { c.beginPath(); c.moveTo(i * laneW, 0); c.lineTo(i * laneW, FIELD_H - CPU_H); c.stroke(); }
+    c.setLineDash([]);
+    let danger = 0;
+    if (started && mode() === 0) for (let i = 0; i < NPK; i++) if (ex.bits_pkt_state(i) === PK_FALLING) danger = Math.max(danger, ex.bits_pkt_y(i) / 1000);
+    const hot = danger > 0.7 ? (danger - 0.7) / 0.3 : 0;
+    drawCpu(c, L, L === 2 ? hot : hot > 0.05 ? 1 : 0);
+    if (started) {
+      for (let i = 0; i < NPK; i++) {
+        const st = ex.bits_pkt_state(i), y = ex.bits_pkt_y(i) / 1000, cx = laneW * (i + 0.5);
+        if (st === PK_DEAD) continue;
+        if (y < 0) {                                       // above the field: a marker when it is about to enter
+          if (y > -90 && st === PK_FALLING) {
+            const a = L === 2 ? 0.35 + 0.35 * Math.sin(now / 120) : 0.5;
+            c.fillStyle = L === 0 ? col(lane(i), 0.9) : col(lane(i), a); c.beginPath(); c.moveTo(cx - 7, 4); c.lineTo(cx + 7, 4); c.lineTo(cx, 14); c.fill();
+          }
+          continue;
+        }
+        const cy = top + (Math.min(y, 1000) / 1000) * span;
+        lastPx[i] = [cx, cy];
+        drawPacket(c, L, i, cx, cy, Math.min(CHIP_W, laneW - 8), st === PK_LOCKED, now);
+        if (st === PK_LOCKED) drawBeam(c, L, i, cx, cy);
+      }
+    }
+    c.save(); if (L === 2) c.globalCompositeOperation = 'lighter';
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i]; r.life += dt;
+      if (r.life >= r.max) { rings.splice(i, 1); continue; }
+      const u = r.life / r.max; c.strokeStyle = L === 0 ? col([255, 255, 255], 0.9 * (1 - u)) : col(r.rgb, 1 - u); c.lineWidth = 3 * (1 - u) + 1;
+      if (L === 2) { c.shadowColor = col(r.rgb, 1); c.shadowBlur = 12; }
+      c.beginPath(); c.arc(r.x, r.y, 8 + u * 46, 0, 7); c.stroke();
+    }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i]; p.life += dt;
+      if (p.life >= p.max) { parts.splice(i, 1); continue; }
+      p.vy += 180 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      const u = 1 - p.life / p.max; c.fillStyle = col(p.rgb, u);
+      if (L === 2) { c.shadowColor = col(p.rgb, 1); c.shadowBlur = 8; }
+      if (p.round) { c.beginPath(); c.arc(p.x, p.y, 3 * u + 1.5, 0, 7); c.fill(); } else c.fillRect(p.x - 2, p.y - 2, 4 * u + 1.5, 4 * u + 1.5);
+    }
+    c.restore();
+    if (flash) {                                           // game over: a short tint, then it settles
+      const u = (now - flash) / (L === 0 ? 500 : 700);
+      if (u < 1) { c.fillStyle = L === 0 ? 'rgba(224,144,43,' + 0.22 * (1 - u) + ')' : col(FAULT, 0.35 * (1 - u)); c.fillRect(0, 0, W, FIELD_H); } else flash = 0;
+    }
+  }
+
+  // ---------- loop (runs only while something moves) ----------
+  function needsFrame() { return active && (started && overlay === 'none' || parts.length || rings.length || flash); }
+  function frame(ts) {
+    raf = 0;
+    if (!active) return;
+    const dtMs = lastTs ? Math.min(100, ts - lastTs) : 0; lastTs = ts;
+    if (started && overlay === 'none') ex.bits_tick(Math.round(dtMs));
+    onEvents(ts);
+    syncDom(ts);
+    draw(ts, dtMs / 1000);
+    if (needsFrame()) raf = requestAnimationFrame(frame); else lastTs = 0;
+  }
+  function wake() { if (active && !raf) raf = requestAnimationFrame(frame); }
+
+  bRestart.addEventListener('click', toMenu);
+  bMode.addEventListener('click', () => {
+    const st = store();
+    if (!st.timedOpen) { note('Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'); return; }
+    setMode(mode() ? 0 : 1); if (started) begin(); else { renderOverlay(); }
+  });
+  bSound.addEventListener('click', () => { api.setSound(!audio.on); });
+  function labels() {
+    bMode.textContent = store().timedOpen ? 'Mode: ' + MODES[mode()] : '🔒 Timed round';
+    bSound.textContent = audio.on ? 'Sound on' : 'Sound off';
+  }
+  function resetDom() { seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' }; cache.line = null; popMsg = ''; }
+
+  const api = {
+    show() {
+      active = true; resize(); audio.soft(look() === 0); labels(); wake();
+      if (started && overlay === 'none' && !ex.bits_over()) { overlay = 'paused'; }   // coming back mid-run: wait for the player
+      renderOverlay(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0);
+      if (!started) { for (let b = 0; b < NBITS; b++) swEl[b].classList.remove('on', 'off'); }
+    },
+    hide() {
+      active = false; if (raf) cancelAnimationFrame(raf); raf = 0; lastTs = 0;
+      for (let b = 0; b < NBITS; b++) bloom.steady('bsw' + b, null, CYBER);
+    },
+    restyle() { audio.soft(look() === 0); if (active) { renderOverlay(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); wake(); } },
+    setSound(v) { audio.set(v); store().sound = !!v; persist(); labels(); },
+    get sound() { return audio.on; },
+    resize() { if (active) { resize(); wake(); draw(performance.now(), 0); } },
+  };
+  window.addEventListener('resize', () => api.resize());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && started && overlay === 'none') { overlay = 'paused'; renderOverlay(); } });
+  return api;
+}

@@ -114,3 +114,13 @@ appended after chapter 1, so saved indices stay valid. The UI shows the real nam
 Everything the code-running area shows (program, CPU, debugger, result line, hint level) lives in one `Run` struct inside g_machine and is
 wiped and rebuilt in a single place, run_reset(), on every puzzle change. Nothing carries over between puzzles; only stars (per puzzle) and telemetry persist.
 The result line shows the current run only ("All 4 tests pass. 1 instruction, 1 cycle.").
+
+## Bonus round: Bits (core/mini_bits.c, web/bits.js)
+Mini game logic based on Hexa by Wilyarti Howard (logic only; all visuals and sounds are generated in code).
+- 5 numbers (balloons in Soft, chips elsewhere) in 5 lanes. The player toggles 8 bit switches (128..1) to build register x5; a visible number that equals x5 is locked, a missile flies 220 ms, it pops, the switches reset, score +1, respawn after 1 s.
+- Switches above the biggest live number are disabled: bits needed = floor(log2(max)) + 1 (Hexa used 8 - ceil(log2(max)), which disabled the needed bit for powers of two).
+- Spawn range 8 + 5 * score (cap 256), values unique among live numbers, heights >= 100 units apart.
+- Speed table walked from the highest score down (Hexa tested >= 10 first and never got past level 1): 0:28, 10:35, 50:47, 100:70, 250:140, 500:168 units/s (field = 1000 units). Speed is state-free: derived from score, no mutable global.
+- Modes: Calm (default, nothing falls, no game over, sums line after every pop) and Timed (unlocks after 5 calm pops; pauses on the column sums for the first 3 pops). High score per mode.
+- Next: hex mode (two nibbles), two's complement mode.
+- Look: Soft / Focus / Neon variants of the same canvas drawing; WebAudio synthesis, muted by default.
