@@ -562,3 +562,7 @@ body.bits #worldcard, body.bits #mgcard, body.bits #specialcard { display: none 
 :root[data-theme="soft"] .f-f3  { background: #EEE6FF; border-color: #AE95E6; }
 :root[data-theme="soft"] .f-rd  { background: #E3F2FF; border-color: #7BB6EB; }
 :root[data-theme="soft"] .f-op  { background: #FFE8D9; border-color: #E5A078; }
+
+.mainnav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 6px; }
+.mainnav .chtab { padding: 0 4px; text-align: center; }
+#sound-btn[aria-pressed="true"] { color: var(--cyber); }

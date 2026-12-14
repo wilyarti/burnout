@@ -18,13 +18,17 @@
 <main id="app">
   <header class="top">
     <div class="brand"><span class="logo">BURNOUT</span><span class="sub">EMP repair log · RV32I</span>
-      <button id="details" class="pill" aria-pressed="false">Show details</button><button id="settings" class="icon" aria-label="Settings">⚙</button></div>
+      <button id="details" class="pill" aria-pressed="false">Show details</button><button id="sound-btn" class="icon" aria-label="Toggle sound" aria-pressed="false">🔇</button><button id="settings" class="icon" aria-label="Settings">⚙</button></div>
     <ol id="board" class="board" aria-label="Computer parts"></ol>
   </header>
 
-  <nav id="chapters" class="chapters" aria-label="Chapters">
-    <button id="ch-map" class="chtab">Map</button>
+  <nav class="mainnav" aria-label="Modes">
+    <button id="ch-map" class="chtab">🗺 Map</button>
     <button id="ch-0" class="chtab">0 · Boot</button>
+    <button id="ch-bits" class="chtab">Bits ⚡</button>
+    <button id="ch-mg" class="chtab">🎮 Mini</button>
+  </nav>
+  <nav id="chapters" class="chapters" aria-label="Chapters">
     <button id="ch-1" class="chtab">1 · Regs</button>
     <button id="ch-2" class="chtab">2 · PC</button>
     <button id="ch-3" class="chtab">3 · Dec</button>
@@ -34,8 +38,6 @@
     <button id="ch-7" class="chtab">7 · Cache</button>
     <button id="ch-8" class="chtab">8 · IRQ</button>
     <button id="ch-9" class="chtab">9 · Boot</button>
-    <button id="ch-bits" class="chtab">Bits ⚡</button>
-    <button id="ch-mg" class="chtab">Bonus</button>
   </nav>
   <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
 

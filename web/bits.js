@@ -72,7 +72,7 @@ function createAudio() {
 }
 
 // ---------- the view ----------
-export function createBits({ ex, bloom, root, store, persist, look }) {
+export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   const audio = createAudio();
   audio.set(store().sound);
   let active = false, raf = 0, lastTs = 0, started = false;
@@ -428,7 +428,7 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
     setMode(mode() ? 0 : 1); if (started) begin(); else { renderOverlay(); }
   });
   bFmt.addEventListener('click', () => { ex.bits_set_format(isHex() ? 0 : 1); labels(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); });
-  bSound.addEventListener('click', () => { api.setSound(!audio.on); });
+  bSound.addEventListener('click', () => { const v = !audio.on; api.setSound(v); if (onSound) onSound(v); });
   function labels() {
     bMode.textContent = store().timedOpen ? 'Mode: ' + MODES[mode()] : '🔒 Timed round';
     bFmt.textContent = isHex() ? 'Format: Hex' : 'Format: Dec';

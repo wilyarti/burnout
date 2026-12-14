@@ -102,9 +102,9 @@ async function main() {
     if (ch === 0) { if (!nLessons) bootFirst = i; nLessons = Math.max(nLessons, ex.puzzle_lesson(i) + 1); }
     else if (ch === 1) ch1Last = i;
   }
-  sfx = createSfx({ ex, look: () => ex.theme_get(), store: () => save.bits, persist });
+  sfx = createSfx({ ex, look: () => ex.theme_get(), store: () => save.bits, persist, onChange: syncSoundBtn });
   boxes = createBoxes($('boxes'), bloom, () => ex.theme_get());
-  bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get() });
+  bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get(), onSound: (v) => sfx.set(v, true) });
   world = createWorld({ ex, root: $('worldcard'), onSelectChapter: (ch) => openChapter(ch), onSelectBoot: () => openChapter(0), look: () => ex.theme_get() });
   plat = createPlatformer($('plat'), () => ex.theme_get());
   mg = createMiniGames({ C, ex, root: $('mgcard'), sfx });
@@ -143,6 +143,8 @@ function bind() {
   $('add').addEventListener('click', () => openPalette('Add instruction', (op) => { now(); ex.prog_insert(ex.prog_len(), op); edited(ex.prog_len() - 1); }));
   $('restore').addEventListener('click', confirmRestore);
   $('settings').addEventListener('click', openSettings);
+  $('sound-btn').addEventListener('click', () => { const next = !sfx.on; sfx.set(next); bits.setSound(next); });
+  syncSoundBtn(sfx.on);
   $('details').addEventListener('click', () => setDetails(!ex.details_get()));
   $('scrim').addEventListener('click', closeSheet);
   $('sheet-close').addEventListener('click', closeSheet);
@@ -445,7 +447,7 @@ function renderProg() {
 function edited(focusLine = -1) {
   stopRun();
   renderProg();
-  if (boot) { passed = false; renderBootBar(); liveRun(focusLine); applyGuide(); persist(); return; }
+  if (boot) { passed = false; sfx.drain(); renderBootBar(); liveRun(focusLine); applyGuide(); persist(); return; }
   updateDebug();
   if (focusLine >= 0 && lineEls[focusLine]) bloom.pulse(lineEls[focusLine], CYBER, { amp: 0.9 });
   persist();
@@ -529,6 +531,7 @@ function runTest() {
     flicker($('progcard')); flicker($('regcard'));
     if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
   }
+  sfx.drain();
   showResult(r, msg, before);
 }
 function showResult(r, msg, before) {
@@ -714,14 +717,11 @@ function bitsUnlocked() {
   for (let i = 0; i <= ch1Last; i++) if (ex.stars_get(i) & RES_WORKS) return true;   // moved on to chapter 1: it is a bonus, never a gate
   return false;
 }
-function renderTabs() { $('ch-bits').textContent = (bitsUnlocked() ? '' : '🔒 ') + 'Bits ⚡'; }
+function syncSoundBtn(on) { const b = $('sound-btn'); if (!b) return; b.textContent = on ? '🔊' : '🔇'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+function renderTabs() { $('ch-bits').textContent = 'Bits ⚡'; }
 function openBits() {
   if (bitsOn) return;
-  if (!bitsUnlocked()) {
-    const go = h('button', 'btn wide', 'Unlock now'); go.addEventListener('click', () => { save.bits.unlocked = true; persist(); closeSheet(); renderTabs(); openBits(); });
-    openSheet('Bits ⚡ · bonus round', [h('p', null, 'A bonus round on binary: build numbers one bit switch at a time. It unlocks when you finish Boot camp or solve any Chapter 1 puzzle. It is never required.'), go], 'Close');
-    return;
-  }
+
   stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
   if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; bitsOn = true;
   applyChapter(); bits.show(); persist();
@@ -955,7 +955,7 @@ function matchMarks() {
 function afterRun() {
   if (!matchMarks() || !ex.prog_len()) return;
   now();
-  const res = ex.check();                 // C grades every input set; a hard-coded answer fails the other one
+  const res = ex.check(); sfx.drain();    // C grades every input set; a hard-coded answer fails the other one
   persist();
   if (res & RES_WORKS) bootPassed(); else showMismatch(ex.check_fail_set());
 }
@@ -973,7 +973,7 @@ function showMismatch(set) {
 function bootCheck() {
   now();
   animSeq++; boxes.clearTokens();         // settle any animation, then grade what is on screen
-  const res = ex.check(); persist();
+  const res = ex.check(); sfx.drain(); persist();
   if (res & RES_WORKS) { ex.log_mute(1); ex.dbg_reset(0); while (ex.dbg_status() === RUN_READY) ex.dbg_step(); ex.log_mute(0); boxes.setAll(readRegs()); matchMarks(); bootPassed(); }
   else showMismatch(ex.check_fail_set());
 }
