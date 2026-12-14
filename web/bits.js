@@ -3,6 +3,7 @@
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
 import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js';
+import { drawRobot } from './world.js';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -14,7 +15,11 @@ const SOFT_INK = '#2E3440';
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
 const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');
-function sums(v) {
+function sums(v, isHex = false) {
+  if (isHex) {
+    const hi = (v >> 4) & 15, lo = v & 15;
+    return hi + ' × 16 + ' + lo + ' = ' + v + ' = ' + hex2(v);
+  }
   const parts = [];
   for (let b = NBITS - 1; b >= 0; b--) if ((v >> b) & 1) parts.push(1 << b);
   return parts.length > 1 ? parts.join(' + ') + ' = ' + v : (parts.length ? 'only the ' + v + ' column is on = ' + v : '0');
@@ -112,9 +117,9 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
     sw.append(row);
   }
   const ctl = h('div', 'bctl');
-  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
-  for (const b of [bRestart, bMode, bSound]) b.type = 'button';
-  ctl.append(bRestart, bMode, bSound);
+  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
+  for (const b of [bRestart, bMode, bFmt, bSound]) b.type = 'button';
+  ctl.append(bRestart, bMode, bFmt, bSound);
   const legend = h('p', 'legend', 'Each switch adds its weight to register x5. When x5 equals a number on the field, it pops and the switches reset. Switches above the biggest number are off, because it never needs them.');
   root.replaceChildren(hud, stage, live, regrow, sumline, sw, ctl, legend);
 
@@ -129,7 +134,8 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
   }
 
   // ---------- game control ----------
-  const mode = () => (store().mode === 0 && store().timedOpen ? 0 : 1);      // calm unless the player opened the timed round
+  const mode = () => (store().mode === 0 && store().timedOpen ? 0 : 1);
+  const isHex = () => ex.bits_format() === 1;      // calm unless the player opened the timed round
   const best = () => store().best[mode()] | 0;
   function seedNow() {
     const q = new URLSearchParams(location.search).get('seed');
@@ -162,17 +168,23 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
           ? 'Numbers are floating down in ' + noun() + 's. Make the same number in register x5 by flipping bit switches. Each switch adds its weight. Match a number and it pops!'
           : 'Corrupted values are falling toward the CPU. Build the same number in register x5, one bit switch at a time, to fix each one before it lands.'),
         h('p', 'dim small', 'Best: Calm ' + (st.best[1] | 0) + (st.timedOpen ? ' · Timed ' + (st.best[0] | 0) : '')));
+      const frow = h('div', 'brow');
+      frow.append(
+        btn('Decimal (128..1)', () => { ex.bits_set_format(0); labels(); renderOverlay(); }, isHex() ? 'btn ghost small' : 'btn small'),
+        btn('Hex pairs (0x2A)', () => { ex.bits_set_format(1); labels(); renderOverlay(); }, isHex() ? 'btn small' : 'btn ghost small')
+      );
+      if (isHex()) ov.append(h('p', 'dim small', 'Hex pairs: split 8 bits into two 4-bit nibbles (A=10, B=11, C=12, D=13, E=14, F=15).'));
       const row = h('div', 'brow');
       row.append(btn('▶ Play', () => { setMode(1); begin(); }));
       if (st.timedOpen) row.append(btn('Ready for speed?', () => { setMode(0); begin(); }, 'btn ghost'));
       else row.append(h('p', 'dim small blocked', 'Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'));
-      ov.append(row);
+      ov.append(frow, row);
     } else if (overlay === 'teach') {
       const v = lastPop;
-      ov.append(h('h3', null, 'Fixed: ' + v));
+      ov.append(h('h3', null, 'Fixed: ' + (isHex() ? hex2(v) : v)));
       const g = h('div', 'bcols');
       for (let b = NBITS - 1; b >= 0; b--) { const c = h('div', 'bcol' + (((v >> b) & 1) ? ' on' : '')); c.append(h('span', 'mono', String(1 << b)), h('b', 'mono', String((v >> b) & 1))); g.append(c); }
-      ov.append(g, h('p', 'bsums mono', sums(v)), h('p', 'dim small', 'Every switch that is on adds its column. Binary is just that sum.'),
+      ov.append(g, h('p', 'bsums mono', sums(v, isHex())), h('p', 'dim small', 'Every switch that is on adds its column. Binary is just that sum.'),
         btn('Tap to continue', () => { ex.bits_resume(); overlay = 'none'; renderOverlay(); wake(); }));
     } else if (overlay === 'over') {
       ov.append(h('h3', 'bad', 'Landed!'), h('p', null, 'Number ' + lastHit + ' reached the CPU.'),
@@ -191,12 +203,12 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
       const a = ex.bits_ev_a(), b = ex.bits_ev_b();
       if (t === MBE_FLIP) { audio.flip(b); bloom.pulse(swEl[a], ramp('cyber', a / 7), { dur: 320, amp: 1.1 }); }
       else if (t === MBE_REJECT) { audio.reject(); const el = swEl[a]; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 500); }
-      else if (t === MBE_FIRE) { audio.zap(); popMsg = sums(b) + (look() === 0 ? '   go!' : '   fired!'); popUntil = now + 3000; }
+      else if (t === MBE_FIRE) { audio.zap(); popMsg = sums(b, isHex()) + (look() === 0 ? '   go!' : '   fired!'); popUntil = now + 3000; }
       else if (t === MBE_POP) {
         audio.burst(); lastPop = b;
         burst(lastPx[a] || [W / 2, 60], lane(a));
         bloom.pulse(rdec, ACID, { dur: 600, amp: 1.2, ok: true, confetti: false });
-        popMsg = '✓ ' + sums(b); popUntil = now + 4000;
+        popMsg = '✓ ' + sums(b, isHex()); popUntil = now + 4000;
         if (ex.bits_score() > best()) { store().best[mode()] = ex.bits_score(); newBest = true; }
         if (mode() === 1) {
           const st = store(); st.calmPops = (st.calmPops | 0) + 1;
@@ -245,7 +257,7 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
     const range = ex.bits_range(), nb = ex.bits_needed(range - 1);
     hInfo.textContent = (mode() === 1 ? 'Calm' : 'Lv ' + (lvl + 1)) + ' · 1–' + (range - 1) + ' · ' + nb + ' bits';
     let line;
-    if (reg) line = sums(reg).replace(/ = \d+$/, '') + ' = ' + reg;
+    if (reg) line = isHex() ? sums(reg, true) : sums(reg).replace(/ = \d+$/, '') + ' = ' + reg;
     else if (popMsg && now < popUntil) line = popMsg;
     else line = started ? 'Flip switches to build a number' : '';
     if (line !== cache.line) { sumline.textContent = line; sumline.classList.toggle('ok', !reg && !!popMsg && now < popUntil); cache.line = line; }
@@ -284,12 +296,13 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
       c.font = '700 12px ' + fontFamily();
     }
     c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText('CPU  x5 ← ?', W / 2, FIELD_H - CPU_H / 2 + 1);
+    c.fillText(isHex() ? 'CPU  x5 ← 0x??' : 'CPU  x5 ← ?', W / 2, FIELD_H - CPU_H / 2 + 1);
+    if (L === 0) drawRobot(c, 34, FIELD_H - CPU_H - 12, 0.72, hot ? 'squish' : 'idle', performance.now() / 1000);
     c.restore();
   }
 
   function drawPacket(c, L, i, cx, cy, w, locked, now) {
-    const rgb = lane(i), v = String(ex.bits_pkt_value(i));
+    const rgb = lane(i), raw = ex.bits_pkt_value(i), v = isHex() ? (raw & 255).toString(16).toUpperCase().padStart(2, '0') : String(raw);
     if (L === 0) {                                   // a pastel balloon with a knot and a string
       const rx = Math.min(27, w / 2 + 1), ry = 28;
       c.save();
@@ -414,9 +427,11 @@ export function createBits({ ex, bloom, root, store, persist, look }) {
     if (!st.timedOpen) { note('Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'); return; }
     setMode(mode() ? 0 : 1); if (started) begin(); else { renderOverlay(); }
   });
+  bFmt.addEventListener('click', () => { ex.bits_set_format(isHex() ? 0 : 1); labels(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); });
   bSound.addEventListener('click', () => { api.setSound(!audio.on); });
   function labels() {
     bMode.textContent = store().timedOpen ? 'Mode: ' + MODES[mode()] : '🔒 Timed round';
+    bFmt.textContent = isHex() ? 'Format: Hex' : 'Format: Dec';
     bSound.textContent = audio.on ? 'Sound on' : 'Sound off';
   }
   function resetDom() { seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' }; cache.line = null; popMsg = ''; }

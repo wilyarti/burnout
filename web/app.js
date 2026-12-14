@@ -7,6 +7,10 @@ import { createFx } from './theme.js';
 import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js';
 import { createBoxes } from './boot.js';
 import { createBits } from './bits.js';
+import { createSfx } from './sfx.js';
+import { createWorld, createPlatformer } from './world.js';
+import { createMiniGames } from './minigames.js';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -18,7 +22,7 @@ const CHROME = ['#FFF8EF', '#11141B', '#05060B'];
 const HISTORY_CAP = 2000;          // persisted events
 const PARTS = ['REG', 'PC', 'DEC', 'ALU', 'RAM', 'SIMD', 'CACHE', 'IRQ', 'BOOT'];
 const RES_WORKS = 1, RES_LINES = 2, RES_CYCLES = 4, RES_BONUS = 8;
-const OPK_REG = 1, OPK_IMM = 2;
+const OPK_REG = 1, OPK_IMM = 2, OPK_LABEL = 3, OPK_VREG = 4, OPK_CSR = 5;
 const RUN_READY = 0, RUN_DONE = 1, RUN_ERROR = 2;
 const EV_RUN = 6, EV_RESET = 7, EV_INTRO_SKIPPED = 12, EV_DEMO_DONE = 13, EV_NAMES = 16;
 const GD_NONE = 0, GD_ADD = 1, GD_OP = 2, GD_ARG = 3, GD_DELETE = 4, GD_DONE = 5;
@@ -31,7 +35,7 @@ let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tu
   bits: { sound: false, best: [0, 0], mode: 1, unlocked: false, calmPops: 0, timedOpen: false } };
 let regEls = [], lineEls = [], endEl = null;
 let running = false, runTimer = 0;
-let bits, bitsOn = false;          // bonus round view (its game state is in C too)
+let bits, bitsOn = false, world, worldOn = false, mg, mgOn = false, sfx, plat, special, showAbi = false;
 let boxes, boot = false, passed = false, hintShown = false;   // chapter 0 view state (all game state is in C)
 let animSeq = 0, demoSeq = 0, animP = Promise.resolve(), demoClicking = false, guideEl = null;
 let sheetKind = '', sheetCtx = null, keypadGet = null, shownSet = 0;
@@ -94,11 +98,17 @@ async function main() {
   for (let s = 0; s < ex.skill_count(); s++) if (typeof save.mastery[s] === 'number') ex.mastery_set(s, save.mastery[s]);
   delete save.seenSession; delete save.sessionBase;
   for (let i = 0; i < ex.puzzle_count(); i++) {
-    if (ex.puzzle_chapter(i) === 0) { if (!nLessons) bootFirst = i; nLessons = Math.max(nLessons, ex.puzzle_lesson(i) + 1); }
-    else ch1Last = i;
+    const ch = ex.puzzle_chapter(i);
+    if (ch === 0) { if (!nLessons) bootFirst = i; nLessons = Math.max(nLessons, ex.puzzle_lesson(i) + 1); }
+    else if (ch === 1) ch1Last = i;
   }
+  sfx = createSfx({ ex, look: () => ex.theme_get(), store: () => save.bits, persist });
   boxes = createBoxes($('boxes'), bloom, () => ex.theme_get());
   bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get() });
+  world = createWorld({ ex, root: $('worldcard'), onSelectChapter: (ch) => openChapter(ch), onSelectBoot: () => openChapter(0), look: () => ex.theme_get() });
+  plat = createPlatformer($('plat'), () => ex.theme_get());
+  mg = createMiniGames({ C, ex, root: $('mgcard'), sfx });
+  special = createSpecial({ C, ex, root: $('specialcard'), sfx, onCheck: runTest });
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
   selectPuzzle(startIndex());
@@ -139,9 +149,15 @@ function bind() {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
   $('p-hintbox').addEventListener('toggle', () => { if ($('p-hintbox').open) { now(); ex.hint_use(); persist(); } });
   $('p-show').addEventListener('click', onHint);
-  $('ch-0').addEventListener('click', () => { if (!boot || bitsOn) selectPuzzle(firstUnsolved(bootFirst, ex.puzzle_count() - 1, bootFirst)); });
-  $('ch-2').addEventListener('click', openBits);
-  $('ch-1').addEventListener('click', () => { if (boot || bitsOn) { save.pickedCh1 = true; selectPuzzle(firstUnsolved(0, ch1Last, 0)); } });
+  $('ch-map').addEventListener('click', openWorld);
+  for (let ch = 0; ch <= 9; ch++) {
+    const el = $('ch-' + ch);
+    if (el) el.addEventListener('click', () => openChapter(ch));
+  }
+  $('ch-bits').addEventListener('click', openBits);
+  $('ch-mg').addEventListener('click', () => openMiniGames('odo'));
+  $('abi-toggle').addEventListener('click', () => { showAbi = !showAbi; ex.abi_names_set(showAbi ? 1 : 0); $('abi-toggle').classList.toggle('on', showAbi); buildRegs(); renderProg(); updateDebug(); });
+  $('nudge-shift').addEventListener('click', () => openMiniGames('shift'));
   $('b0-reset').addEventListener('click', () => selectPuzzle(ex.puzzle_index()));
   $('b0-hint').addEventListener('click', onHint);
   $('b0-check').addEventListener('click', bootCheck);
@@ -164,19 +180,64 @@ function syncBar() {
   const bar = document.querySelector('.controls:not([hidden])');
   document.documentElement.style.setProperty('--bar-h', (bar && !bitsOn ? bar.offsetHeight : bitsOn ? 0 : 74) + 'px');
 }
-addEventListener('resize', () => syncBar());
+addEventListener('resize', () => { syncBar(); if (world) world.resize(); if (plat) plat.resize(); });
+function chapterPuzzles(ch) {
+  const arr = [];
+  for (let i = 0; i < ex.puzzle_count(); i++) if (ex.puzzle_chapter(i) === ch) arr.push(i);
+  return arr;
+}
+function openChapter(ch) {
+  if (ch >= 1) save.pickedCh1 = true;
+  const list = chapterPuzzles(ch);
+  if (!list.length) return;
+  const first = list.find((i) => !(ex.stars_get(i) & RES_WORKS));
+  selectPuzzle(first !== undefined ? first : list[0]);
+}
+function openWorld() {
+  stopRun(); cancelBoot(); closeSheet();
+  if (bitsOn) { bitsOn = false; bits.hide(); }
+  boot = false; mgOn = false; worldOn = true;
+  applyChapter(); world.show(); renderBoard();
+}
+function openMiniGames(id = 'odo') {
+  stopRun(); cancelBoot(); closeSheet();
+  if (bitsOn) { bitsOn = false; bits.hide(); }
+  if (worldOn) { worldOn = false; world.hide(); }
+  boot = false; mgOn = true;
+  applyChapter(); mg.show(id); renderBoard();
+}
 function applyChapter() {
+  const curCh = ex ? ex.puzzle_chapter(ex.puzzle_index()) : 1;
+  const pKind = ex ? ex.puzzle_kind(ex.puzzle_index()) : PK_CODE;
+  const isSpec = !boot && !bitsOn && !worldOn && !mgOn && pKind !== PK_CODE;
   document.body.classList.toggle('ch0', boot);
   document.body.classList.toggle('bits', bitsOn);
-  $('bitscard').hidden = !bitsOn; $('ch-2').classList.toggle('on', bitsOn);
-  $('bootcard').hidden = !boot; $('brief').hidden = boot; $('regcard').hidden = boot;
-  $('controls').hidden = boot || bitsOn; $('controls0').hidden = !boot || bitsOn;
-  $('ch-0').classList.toggle('on', boot && !bitsOn); $('ch-1').classList.toggle('on', !boot && !bitsOn);
+  document.body.classList.toggle('world', worldOn);
+  document.body.classList.toggle('mg', mgOn);
+  $('worldcard').hidden = !worldOn;
+  $('mgcard').hidden = !mgOn;
+  $('bitscard').hidden = !bitsOn;
+  $('bootcard').hidden = !boot;
+  $('brief').hidden = boot || bitsOn || worldOn || mgOn;
+  $('specialcard').hidden = !isSpec;
+  $('regcard').hidden = boot || bitsOn || worldOn || mgOn || isSpec;
+  $('progcard').hidden = bitsOn || worldOn || mgOn || isSpec;
+  $('controls').hidden = boot || bitsOn || worldOn || mgOn || isSpec;
+  $('controls0').hidden = !boot || bitsOn || worldOn || mgOn;
+  $('ch-map').classList.toggle('on', worldOn);
+  $('ch-bits').classList.toggle('on', bitsOn);
+  $('ch-mg').classList.toggle('on', mgOn);
+  for (let ch = 0; ch <= 9; ch++) {
+    const el = $('ch-' + ch);
+    if (el) el.classList.toggle('on', !bitsOn && !worldOn && !mgOn && curCh === ch);
+  }
   syncBar();
 }
 function selectPuzzle(p) {
   stopRun(); cancelBoot(); closeSheet();
   if (bitsOn) { bitsOn = false; bits.hide(); }
+  if (worldOn) { worldOn = false; world.hide(); }
+  if (mgOn) { mgOn = false; }
   now();
   ex.puzzle_select(p);
   boot = ex.puzzle_chapter(p) === 0;
@@ -198,8 +259,15 @@ function selectPuzzle(p) {
   $('p-hintbox').open = false;
   $('tutor-reply').textContent = '';
   setStatus('');
+  special.resetForPuzzle(p);
+  const ch = ex.puzzle_chapter(p);
+  $('abi-toggle').hidden = ch < 5;
+  $('nudge-shift').hidden = p !== 3;
   buildRegs();
   renderAll();
+  if (ex.puzzle_kind(p) !== PK_CODE) special.render();
+  plat.moveTo(0, ex.reg_count(), 'idle', '');
+  sfx.drain();
   persist();
 }
 
@@ -208,15 +276,23 @@ function renderAll() {
 }
 
 // ---------- header / board ----------
-function allSolved() { for (let i = 0; i <= ch1Last; i++) if (!(ex.stars_get(i) & RES_WORKS)) return false; return true; }
+function chapterSolved(ch) {
+  const list = chapterPuzzles(ch);
+  return list.length > 0 && list.every((i) => !!(ex.stars_get(i) & RES_WORKS));
+}
+function allSolved() { for (let ch = 1; ch <= 9; ch++) if (!chapterSolved(ch)) return false; return true; }
 function renderBoard() {
   renderTabs();
   const ol = $('board'); ol.replaceChildren();
-  const fixed = allSolved();
+  const curCh = ex.puzzle_chapter(ex.puzzle_index());
   PARTS.forEach((name, i) => {
+    const ch = i + 1;
+    const fixed = chapterSolved(ch);
     const li = h('li', 'part', name);
-    if (i === 0) li.classList.add(fixed ? 'fixed' : 'active');
-    li.title = i === 0 ? 'Registers' : 'Burnt out';
+    if (fixed) li.classList.add('fixed');
+    else if (!worldOn && !bitsOn && !mgOn && curCh === ch) li.classList.add('active');
+    li.title = 'Chapter ' + ch + ' · ' + name;
+    li.addEventListener('click', () => openChapter(ch));
     ol.append(li);
     if (i === 0) bloom.steady('part0', li, fixed ? ACID : CYBER, fixed ? 0.9 : 0.5);
   });
@@ -226,19 +302,21 @@ function renderPuzzles() {
   const nav = $('puzzles'); nav.replaceChildren();
   const cur = ex.puzzle_index();
   if (boot) { renderLessons(nav, cur); return; }
-  for (let i = 0; i <= ch1Last; i++) {
+  const curCh = ex.puzzle_chapter(cur);
+  const list = chapterPuzzles(curCh);
+  list.forEach((i, idx) => {
     const chip = tpl('tpl-chip');
     const m = ex.stars_get(i);
-    chip.querySelector('.cn').textContent = String(i + 1);
+    chip.querySelector('.cn').textContent = String(idx + 1);
     chip.querySelector('.ct').textContent = C.s('puzzle_title', i);
-    chip.querySelector('.cs').textContent = starText(m, i === ch1Last);
+    chip.querySelector('.cs').textContent = starText(m, i === ch1Last || i === 30 || i === 40 || i === 45 || i === 51 || i === 56 || i === 61 || i === 66);
     chip.classList.toggle('on', i === cur);
     chip.classList.toggle('solved', !!(m & RES_WORKS));
     chip.setAttribute('aria-current', i === cur ? 'true' : 'false');
     chip.addEventListener('click', () => { if (i !== ex.puzzle_index()) selectPuzzle(i); });
     nav.append(chip);
     if (i === cur) requestAnimationFrame(() => { nav.scrollLeft = Math.max(0, chip.offsetLeft - nav.offsetLeft - 40); });
-  }
+  });
 }
 function renderBrief() {
   const p = ex.puzzle_index();
@@ -331,10 +409,23 @@ function renderProg() {
       const b = tpl('tpl-arg');
       const v = ex.prog_arg(i, k);
       if (boot) b.dataset.role = operandName(op, k);
-      if (ex.pal_kind(op, k) === OPK_REG) {
+      const kind = ex.pal_kind(op, k);
+      if (kind === OPK_REG) {
         b.textContent = C.s('reg_name', v);
         b.style.setProperty('--c', css(regRgb(v, nregs)));
         b.addEventListener('click', () => openRegPicker(i, k));
+      } else if (kind === OPK_LABEL) {
+        b.textContent = v >= n ? 'END' : 'L' + v;
+        b.classList.add('imm');
+        b.addEventListener('click', () => openLabelPicker(i, k));
+      } else if (kind === OPK_VREG) {
+        b.textContent = 'v' + v;
+        b.style.setProperty('--c', css(regRgb((v % 4) + 1, 8)));
+        b.addEventListener('click', () => openVregPicker(i, k));
+      } else if (kind === OPK_CSR) {
+        b.textContent = C.s('csr_name', v);
+        b.classList.add('imm');
+        b.addEventListener('click', () => openCsrPicker(i, k));
       } else {
         b.textContent = String(v);
         b.classList.add('imm');
@@ -372,6 +463,11 @@ function updateDebug(changed = 0) {
   $('pcinfo').textContent = 'pc ' + hex(pc * ex.insn_bytes()).replace(/^0x0+(?=.)/, '0x') + ' · cycle ' + ex.dbg_cycles();
   $('b-run').classList.toggle('on', running);
   $('b-run').querySelector('span').textContent = running ? 'Pause' : 'Run';
+  renderExtraDebug(ex, $('extra-dbg'), ex.puzzle_chapter(ex.puzzle_index()));
+  if (changed) {
+    for (let r = 0; r < regEls.length; r++) if (changed & (1 << r)) { plat.moveTo(r, regEls.length, 'squish', C.s('reg_name', r) + ' = ' + sdec(ex.reg_value(r))); break; }
+  }
+  sfx.drain();
   bloom.kick();
 }
 function flicker(el) { if (!el) return; el.classList.remove('flicker'); void el.offsetWidth; el.classList.add('flicker'); setTimeout(() => el.classList.remove('flicker'), 700); }
@@ -444,11 +540,21 @@ function showResult(r, msg, before) {
   if (ok && !(r & RES_LINES)) nodes.push(h('p', 'result-msg dim', 'Works! Can you do it in fewer instructions?'));
   if (ok && C.s('puzzle_bonus') && !(r & RES_BONUS)) nodes.push(h('p', 'result-msg dim', C.s('puzzle_bonus')));
   if (!ok) nodes.push(h('p', 'result-msg dim', 'Pick that input set above, then Step through to see where it goes wrong.'));
-  const p = ex.puzzle_index(), last = p === ch1Last;
-  if (ok && allSolved() && last) nodes.push(h('p', 'result-msg', 'Register file repaired. Next burnt-out part: the program counter (chapter 2, coming soon).'));
-  if (ok && !last) {
+  const p = ex.puzzle_index(), curCh = ex.puzzle_chapter(p), list = chapterPuzzles(curCh);
+  const idxInCh = list.indexOf(p), lastInCh = idxInCh === list.length - 1;
+  if (ok) {
+    plat.moveTo(Math.min(3, ex.reg_count() - 1), ex.reg_count(), 'happy', 'Repaired!');
+    sfx.drain();
+  }
+  if (ok && curCh === 9 && lastInCh) {
+    nodes.push(h('p', 'result-msg', '🎉 Computer fully repaired! All 9 parts are back online.'));
+  } else if (ok && lastInCh && curCh >= 1 && curCh < 9) {
+    const nextChBtn = h('button', 'btn wide', 'Next chapter (' + (curCh + 1) + ' · ' + PARTS[curCh] + ') →');
+    nextChBtn.addEventListener('click', () => { closeSheet(); openChapter(curCh + 1); });
+    nodes.push(nextChBtn);
+  } else if (ok && !lastInCh) {
     const next = h('button', 'btn wide', 'Next puzzle →');
-    next.addEventListener('click', () => { closeSheet(); selectPuzzle(p + 1); });
+    next.addEventListener('click', () => { closeSheet(); selectPuzzle(list[idxInCh + 1]); });
     nodes.push(next);
   }
   openSheet(ok ? 'Test passed' : 'Test failed', nodes, ok ? 'Keep tinkering' : 'Back to the bench');
@@ -526,6 +632,37 @@ function openRegPicker(i, k) {
   if (boot) openSheet(name + ' · ' + (ROLE[name] || 'register'), [grid], 'Cancel', 'reg', { i, k });
   else openSheet(name + ' for line ' + (i + 1), [h('p', 'dim', what), grid], 'Cancel', 'reg', { i, k });
 }
+function openLabelPicker(i, k) {
+  const n = ex.prog_len(), cur = ex.prog_arg(i, k);
+  const grid = h('div', 'regpick');
+  for (let ln = 0; ln <= n; ln++) {
+    const b = h('button', ln === cur ? 'on' : '', ln === n ? 'END' : 'L' + ln);
+    b.append(h('small', null, ln === n ? 'after last' : 'line ' + (ln + 1)));
+    b.addEventListener('click', () => { closeSheet(); now(); ex.prog_set_arg(i, k, ln); edited(i); });
+    grid.append(b);
+  }
+  openSheet('Jump target for line ' + (i + 1), [h('p', 'dim', 'Pick which instruction line to jump to (or END to finish).'), grid], 'Cancel');
+}
+function openVregPicker(i, k) {
+  const cur = ex.prog_arg(i, k), grid = h('div', 'regpick');
+  for (let v = 0; v < 4; v++) {
+    const b = h('button', v === cur ? 'on' : '', 'v' + v);
+    b.style.setProperty('--c', css(regRgb(v + 1, 8)));
+    b.append(h('small', null, '4 lanes'));
+    b.addEventListener('click', () => { closeSheet(); now(); ex.prog_set_arg(i, k, v); edited(i); });
+    grid.append(b);
+  }
+  openSheet('Vector register for line ' + (i + 1), [grid], 'Cancel');
+}
+function openCsrPicker(i, k) {
+  const cur = ex.prog_arg(i, k), grid = h('div', 'regpick');
+  for (let c = 0; c < 5; c++) {
+    const b = h('button', c === cur ? 'on' : '', C.s('csr_name', c));
+    b.addEventListener('click', () => { closeSheet(); now(); ex.prog_set_arg(i, k, c); edited(i); });
+    grid.append(b);
+  }
+  openSheet('Control register (CSR) for line ' + (i + 1), [grid], 'Cancel');
+}
 function openKeypad(i, k) {
   const op = ex.prog_op(i), min = ex.pal_imm_min(op), max = ex.pal_imm_max(op);
   let s = String(ex.prog_arg(i, k));
@@ -577,7 +714,7 @@ function bitsUnlocked() {
   for (let i = 0; i <= ch1Last; i++) if (ex.stars_get(i) & RES_WORKS) return true;   // moved on to chapter 1: it is a bonus, never a gate
   return false;
 }
-function renderTabs() { $('ch-2').textContent = (bitsUnlocked() ? '' : '🔒 ') + '2 · Bits ⚡'; }
+function renderTabs() { $('ch-bits').textContent = (bitsUnlocked() ? '' : '🔒 ') + 'Bits ⚡'; }
 function openBits() {
   if (bitsOn) return;
   if (!bitsUnlocked()) {
@@ -586,7 +723,7 @@ function openBits() {
     return;
   }
   stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
-  boot = false; bitsOn = true;
+  if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; bitsOn = true;
   applyChapter(); bits.show(); persist();
 }
 function openSettings() {
@@ -604,13 +741,13 @@ function openSettings() {
     th.append(tb);
   });
   const thl = h('p', 'dim small', 'Look. Soft hides the technical details by default (binary rows, hex, pc and cycle counters, machine code); Focus and Neon show them. "Show details" at the top switches them on or off any time.');
-  const snd = h('input'); snd.type = 'checkbox'; snd.checked = bits.sound; snd.id = 'bits-sound';
-  const slab = h('label', 'check'); slab.append(snd, h('span', null, 'Bits ⚡ sound (synthesised in your browser). Off by default.'));
-  snd.addEventListener('change', () => bits.setSound(snd.checked));
+  const snd = h('input'); snd.type = 'checkbox'; snd.checked = sfx.on; snd.id = 'bits-sound';
+  const slab = h('label', 'check'); slab.append(snd, h('span', null, 'Sound effects (synthesised in your browser). Off by default.'));
+  snd.addEventListener('change', () => { sfx.set(snd.checked); bits.setSound(snd.checked); });
   const exp = h('button', 'btn ghost wide', 'Export session (JSON)');
   exp.addEventListener('click', exportSession);
   const note = h('p', 'dim small', 'Session data (events, skill mastery, stars) stays on this device unless you export it. Stored events: ' + save.history.length + '/' + HISTORY_CAP + '.');
-  const about = h('p', 'dim small', 'About: Bits ⚡ mini game logic based on Hexa by Wilyarti Howard. All visuals and sounds are generated in code; no third-party assets.');
+  const about = h('p', 'dim small', 'About: Mini game logic based on Hexa by Wilyarti Howard. Font: Nunito (OFL). All visuals, robot sprites, and WebAudio sounds are procedural; zero third-party binary assets. See docs/ASSETS.md.');
   openSheet('Settings', [thl, th, slab, lab, f, exp, note, about], 'Done');
 }
 function sessionJson() {

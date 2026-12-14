@@ -13,6 +13,8 @@ u32 mb_bits_needed(u32 max) { u32 n = 0; while (max) { ++n; max >>= 1; } return 
 u32 mb_range(u32 score) { u32 r = 8u + score * 5u; return score > 51u || r > 256u ? 256u : r; }
 u32 mb_level(u32 score) { u32 i = NSPEED; while (--i > 0) if (score >= k_speed[i].from) return i; return 0; }
 u32 mb_speed(u32 score) { return k_speed[mb_level(score)].speed; }
+u32 mb_nibble(u32 value, u32 hi) { return hi ? ((value >> 4) & 15u) : (value & 15u); }
+void mb_set_format(MiniBits *m, u32 fmt) { m->fmt = fmt == MBF_HEX ? MBF_HEX : MBF_DEC; }
 
 u32 mb_rand(MiniBits *m) {
     u32 x = m->rng ? m->rng : 0x9E3779B9u;

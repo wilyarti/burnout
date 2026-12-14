@@ -1,16 +1,18 @@
 /* BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd.
  * SPDX-License-Identifier: BSD-2-Clause (see LICENSE) */
-/* Game state, puzzle table, editor, debugger and grading.
+/* Game state, puzzle table (Chapters 0-9), editor, debugger, grading,
+ * telemetry, Overworld, SFX queue, and bonus mini-game wrappers.
  * All logical state lives in the single static g_machine struct. No heap. */
 #include "machine.h"
 #include "mini_bits.h"
+#include "mini_games.h"
 
-#define MAX_LINES   24
-#define MAX_PUZZLES 32
+#define MAX_LINES   32
+#define MAX_PUZZLES 80
 #define MAX_SETS    4
 #define MAX_IO      3
 #define MAX_START   4
-#define STEP_LIMIT  256
+#define STEP_LIMIT  512
 
 typedef struct { u32 cls; i32 arg[MAX_ARGS]; } Tpl;   /* a program line by ISA-neutral op class */
 
@@ -26,160 +28,539 @@ typedef struct {
     u32 bonus_mask;            /* bonus: only these regs may ever be written (0 = no bonus) */
     u32 nstart;                /* starter program, by ISA-neutral op class */
     Tpl start[MAX_START];
-    /* boot camp (chapter 0) and tap guide */
-    u32 boot, lesson, round;   /* boot: chapter 0; round 0 watch, 1 copy, 2 do */
+    u32 chapter;               /* 0 = boot camp, 1..9 = chapters */
+    u32 kind;                  /* PK_* */
+    u32 lesson, round;         /* boot camp: lesson 0..6, round 0 watch, 1 copy, 2 do */
     const char *line;          /* one short line shown on the lesson card */
-    u32 nsol;                  /* reference solution; boot camp expectations are computed from it */
+    u32 nsol;                  /* reference solution; boot camp expectations come from it */
     Tpl sol[MAX_START];
 } Puzzle;
 
+#define SK(s) (1u << (s))
+#define CH2_OPS (OPC_CH1 | OPC_BRANCH_EQ | OPC_BRANCH_LT | OPC_JUMP)
+#define CH3_OPS (CH2_OPS | OPC_LUI)
+#define CH4_OPS (CH3_OPS | OPC_LOGIC | OPC_LOGICIMM | OPC_SHIFT | OPC_SHIFTIMM | OPC_CMP)
+#define CH5_OPS (CH4_OPS | OPC_LOAD | OPC_STORE | OPC_CALL)
+#define CH6_OPS (CH5_OPS | OPC_SIMD_MEM | OPC_SIMD_ALU)
+#define CH8_OPS (CH6_OPS | OPC_CSR)
+
 static const Puzzle k_puzzles[] = {
+    /* ===== Chapter 1: Registers (indices 0..4 — keep stable!) ===== */
     { "Power on",
       "The EMP wiped the register file. A register is a tiny box inside the CPU that holds one 32-bit number, and instructions are the only way to change it.",
       "Put 5 in x1.",
       "Tap + add instruction, pick li, set the box to x1 and the number to 5. Stuck? Tap Show me the taps.",
       "",
-      (1u << SK_REG_WRITE) | (1u << SK_IMMEDIATE),
-      OPC_ALL, 8, 0, 1, 1, {0}, {1}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
-      .nsol = 1, .sol = {{OPC_LOADIMM, {1, 5, 0}}} },
+      SK(SK_REG_WRITE) | SK(SK_IMMEDIATE),
+      OPC_CH1, 8, 0, 1, 1, {0}, {1}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .nsol = 1, .sol = {{OPC_LOADIMM, {1, 5, 0}}} },
     { "Adder",
       "Sensors now feed numbers into x1 and x2. add reads two registers and writes their sum into a third.",
       "Make x3 = x1 + x2. It's tested with 4 different inputs, so a fixed number won't pass.",
       "Tap + add instruction, pick add. Set the first box to x3, then x1 and x2. Stuck? Tap Show me the taps.",
       "",
-      (1u << SK_REG_WRITE) | (1u << SK_ADD) | (1u << SK_OPERAND_ORDER),
-      OPC_ALL, 8, 2, 1, 4, {1, 2}, {3}, {{2, 3}, {10, -4}, {100, 23}, {-7, -8}}, 1, 1, 0, 0, {{0, {0}}},
-      .nsol = 1, .sol = {{OPC_ADD, {3, 1, 2}}} },
+      SK(SK_REG_WRITE) | SK(SK_ADD) | SK(SK_OPERAND_ORDER),
+      OPC_CH1, 8, 2, 1, 4, {1, 2}, {3}, {{2, 3}, {10, -4}, {100, 23}, {-7, -8}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .nsol = 1, .sol = {{OPC_ADD, {3, 1, 2}}} },
     { "Ground wire",
       "x0 is soldered to ground: it always reads 0, and anything written to it is thrown away. The old firmware forgot that. Step through it and watch x0 refuse the 5.",
       "Fix it so x2 = 5 - x1.",
       "Park the 5 in a real register (like x3), then sub x2, x3, x1.",
       "",
-      (1u << SK_X0_ZERO) | (1u << SK_OPERAND_ORDER) | (1u << SK_IMMEDIATE),
-      OPC_ALL, 8, 1, 1, 4, {1}, {2}, {{1}, {5}, {9}, {-3}}, 2, 2, 0,
-      2, {{OPC_ADDIMM, {0, 0, 5}}, {OPC_SUB, {2, 0, 1}}}, .nsol = 0 },
+      SK(SK_X0_ZERO) | SK(SK_OPERAND_ORDER) | SK(SK_IMMEDIATE),
+      OPC_CH1, 8, 1, 1, 4, {1}, {2}, {{1}, {5}, {9}, {-3}}, 2, 2, 0,
+      2, {{OPC_ADDIMM, {0, 0, 5}}, {OPC_SUB, {2, 0, 1}}}, .chapter = 1, .nsol = 0 },
     { "Times four",
       "The multiplier is fried. All you have left is add and mv. Adding a number to itself doubles it.",
       "Make x2 = 4 x x1, using only add and mv.",
       "Double, then double again.",
       "",
-      (1u << SK_ADD) | (1u << SK_ADD_AS_MULTIPLY),
-      OPC_ADD | OPC_MOVE, 8, 1, 1, 4, {1}, {2}, {{3}, {-5}, {0}, {250}}, 2, 2, 0, 0, {{0, {0}}}, .nsol = 0 },
+      SK(SK_ADD) | SK(SK_ADD_AS_MULTIPLY),
+      OPC_ADD | OPC_MOVE, 8, 1, 1, 4, {1}, {2}, {{3}, {-5}, {0}, {250}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .nsol = 0 },
     { "Crossed wires",
       "x1 and x2 got swapped. A register forgets its old value the moment you write to it, so park one value somewhere safe first.",
       "Swap x1 and x2.",
       "mv x3, x1 saves x1 before you overwrite it.",
       "Bonus: swap without touching any other register. add and sub can undo each other.",
-      (1u << SK_REG_WRITE) | (1u << SK_TEMP_REGISTER) | (1u << SK_OPERAND_ORDER),
-      OPC_ALL, 8, 2, 2, 4, {1, 2}, {1, 2}, {{1, 2}, {7, -3}, {0, 42}, {-100, 100}}, 3, 3,
-      (1u << 1) | (1u << 2), 0, {{0, {0}}}, .nsol = 0 },
+      SK(SK_REG_WRITE) | SK(SK_TEMP_REGISTER) | SK(SK_OPERAND_ORDER),
+      OPC_CH1, 8, 2, 2, 4, {1, 2}, {1, 2}, {{1, 2}, {7, -3}, {0, 42}, {-100, 100}}, 3, 3,
+      (1u << 1) | (1u << 2), 0, {{0, {0}}}, .chapter = 1, .nsol = 0 },
 
-/* Chapter 0: boot camp. 7 lessons x 3 rounds (0 watch, 1 copy, 2 do). Expectations come from the reference
- * solution, so the table cannot disagree with the answer. Appended after chapter 1 so saved indices stay valid. */
-#define BC(les, rnd, ttl, ln, alw, sk) .boot = 1, .lesson = les, .round = rnd, .title = ttl, .line = ln, .allow = alw, .skills = sk, .nregs = 4
-#define SK_A(s) (1u << (s))
-    { BC(0, 0, "li", "li (load immediate): write a constant into a register", OPC_LOADIMM, SK_A(SK_REG_WRITE) | SK_A(SK_IMMEDIATE)),
+    /* ===== Chapter 0: Boot camp (indices 5..25 — keep stable!) ===== */
+#define BC(les, rnd, ttl, ln, alw, sk) .chapter = 0, .lesson = les, .round = rnd, .title = ttl, .line = ln, .allow = alw, .skills = sk, .nregs = 4
+    { BC(0, 0, "li", "li (load immediate): write a constant into a register", OPC_LOADIMM, SK(SK_REG_WRITE) | SK(SK_IMMEDIATE)),
       .nout = 1, .out_reg = {1}, .nsets = 1, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_LOADIMM, {1, 7, 0}}} },
-    { BC(0, 1, "li", "li (load immediate): write a constant into a register", OPC_LOADIMM, SK_A(SK_REG_WRITE) | SK_A(SK_IMMEDIATE)),
+    { BC(0, 1, "li", "li (load immediate): write a constant into a register", OPC_LOADIMM, SK(SK_REG_WRITE) | SK(SK_IMMEDIATE)),
       .nout = 1, .out_reg = {2}, .nsets = 1, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_LOADIMM, {2, 4, 0}}} },
-    { BC(0, 2, "li", "li (load immediate): write a constant into a register", OPC_LOADIMM, SK_A(SK_REG_WRITE) | SK_A(SK_IMMEDIATE)),
+    { BC(0, 2, "li", "li (load immediate): write a constant into a register", OPC_LOADIMM, SK(SK_REG_WRITE) | SK(SK_IMMEDIATE)),
       .nout = 1, .out_reg = {3}, .nsets = 1, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_LOADIMM, {3, 9, 0}}} },
 
-    { BC(1, 0, "mv", "mv: copy one register into another", OPC_MOVE, SK_A(SK_MOVE) | SK_A(SK_REG_WRITE)),
+    { BC(1, 0, "mv", "mv: copy one register into another", OPC_MOVE, SK(SK_MOVE) | SK(SK_REG_WRITE)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {2}, .nsets = 1, .in = {{5}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_MOVE, {2, 1, 0}}} },
-    { BC(1, 1, "mv", "mv: copy one register into another", OPC_MOVE, SK_A(SK_MOVE) | SK_A(SK_REG_WRITE)),
+    { BC(1, 1, "mv", "mv: copy one register into another", OPC_MOVE, SK(SK_MOVE) | SK(SK_REG_WRITE)),
       .nin = 1, .in_reg = {2}, .nout = 1, .out_reg = {3}, .nsets = 1, .in = {{8}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_MOVE, {3, 2, 0}}} },
-    { BC(1, 2, "mv", "mv: copy one register into another", OPC_MOVE, SK_A(SK_MOVE) | SK_A(SK_REG_WRITE)),
+    { BC(1, 2, "mv", "mv: copy one register into another", OPC_MOVE, SK(SK_MOVE) | SK(SK_REG_WRITE)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {3}, .nsets = 1, .in = {{3}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_MOVE, {3, 1, 0}}} },
 
-    { BC(2, 0, "addi", "addi: add an immediate to a register", OPC_ADDIMM, SK_A(SK_IMMEDIATE) | SK_A(SK_ADD)),
+    { BC(2, 0, "addi", "addi: add an immediate to a register", OPC_ADDIMM, SK(SK_IMMEDIATE) | SK(SK_ADD)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {1}, .nsets = 1, .in = {{3}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADDIMM, {1, 1, 1}}} },
-    { BC(2, 1, "addi", "addi: add an immediate to a register", OPC_ADDIMM, SK_A(SK_IMMEDIATE) | SK_A(SK_ADD)),
+    { BC(2, 1, "addi", "addi: add an immediate to a register", OPC_ADDIMM, SK(SK_IMMEDIATE) | SK(SK_ADD)),
       .nin = 1, .in_reg = {2}, .nout = 1, .out_reg = {2}, .nsets = 1, .in = {{6}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADDIMM, {2, 2, 1}}} },
-    { BC(2, 2, "addi", "addi: add an immediate to a register", OPC_ADDIMM, SK_A(SK_IMMEDIATE) | SK_A(SK_ADD)),
+    { BC(2, 2, "addi", "addi: add an immediate to a register", OPC_ADDIMM, SK(SK_IMMEDIATE) | SK(SK_ADD)),
       .nin = 1, .in_reg = {3}, .nout = 1, .out_reg = {3}, .nsets = 1, .in = {{9}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADDIMM, {3, 3, 2}}} },
 
-    { BC(3, 0, "add", "add: sum two registers into a third", OPC_ADD, SK_A(SK_ADD) | SK_A(SK_OPERAND_ORDER)),
+    { BC(3, 0, "add", "add: sum two registers into a third", OPC_ADD, SK(SK_ADD) | SK(SK_OPERAND_ORDER)),
       .nin = 2, .in_reg = {1, 2}, .nout = 1, .out_reg = {3}, .nsets = 1, .in = {{3, 4}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADD, {3, 1, 2}}} },
-    { BC(3, 1, "add", "add: sum two registers into a third", OPC_ADD, SK_A(SK_ADD) | SK_A(SK_OPERAND_ORDER)),
+    { BC(3, 1, "add", "add: sum two registers into a third", OPC_ADD, SK(SK_ADD) | SK(SK_OPERAND_ORDER)),
       .nin = 2, .in_reg = {2, 3}, .nout = 1, .out_reg = {1}, .nsets = 1, .in = {{5, 2}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADD, {1, 2, 3}}} },
-    { BC(3, 2, "add", "add: sum two registers into a third", OPC_ADD, SK_A(SK_ADD) | SK_A(SK_OPERAND_ORDER)),
+    { BC(3, 2, "add", "add: sum two registers into a third", OPC_ADD, SK(SK_ADD) | SK(SK_OPERAND_ORDER)),
       .nin = 2, .in_reg = {1, 3}, .nout = 1, .out_reg = {2}, .nsets = 1, .in = {{4, 7}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADD, {2, 1, 3}}} },
 
-    { BC(4, 0, "double", "add with one register as both sources doubles it", OPC_ADD, SK_A(SK_ADD) | SK_A(SK_ADD_AS_MULTIPLY)),
+    { BC(4, 0, "double", "add with one register as both sources doubles it", OPC_ADD, SK(SK_ADD) | SK(SK_ADD_AS_MULTIPLY)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {1}, .nsets = 1, .in = {{4}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADD, {1, 1, 1}}} },
-    { BC(4, 1, "double", "add with one register as both sources doubles it", OPC_ADD, SK_A(SK_ADD) | SK_A(SK_ADD_AS_MULTIPLY)),
+    { BC(4, 1, "double", "add with one register as both sources doubles it", OPC_ADD, SK(SK_ADD) | SK(SK_ADD_AS_MULTIPLY)),
       .nin = 1, .in_reg = {2}, .nout = 1, .out_reg = {2}, .nsets = 1, .in = {{3}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADD, {2, 2, 2}}} },
-    { BC(4, 2, "double", "add with one register as both sources doubles it", OPC_ADD, SK_A(SK_ADD) | SK_A(SK_ADD_AS_MULTIPLY)),
+    { BC(4, 2, "double", "add with one register as both sources doubles it", OPC_ADD, SK(SK_ADD) | SK(SK_ADD_AS_MULTIPLY)),
       .nin = 1, .in_reg = {3}, .nout = 1, .out_reg = {3}, .nsets = 1, .in = {{5}}, .par_lines = 1, .par_cycles = 1, .nsol = 1, .sol = {{OPC_ADD, {3, 3, 3}}} },
 
-    /* two input sets, so typing the answer in (li x3, 8) fails the other set */
-    { BC(5, 0, "li + add", "Load a constant, then add it", OPC_LOADIMM | OPC_ADD, SK_A(SK_IMMEDIATE) | SK_A(SK_ADD) | SK_A(SK_TEMP_REGISTER)),
+    { BC(5, 0, "li + add", "Load a constant, then add it", OPC_LOADIMM | OPC_ADD, SK(SK_IMMEDIATE) | SK(SK_ADD) | SK(SK_TEMP_REGISTER)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {3}, .nsets = 2, .in = {{3}, {8}}, .par_lines = 2, .par_cycles = 2,
       .nsol = 2, .sol = {{OPC_LOADIMM, {2, 5, 0}}, {OPC_ADD, {3, 1, 2}}} },
-    { BC(5, 1, "li + add", "Load a constant, then add it", OPC_LOADIMM | OPC_ADD, SK_A(SK_IMMEDIATE) | SK_A(SK_ADD) | SK_A(SK_TEMP_REGISTER)),
+    { BC(5, 1, "li + add", "Load a constant, then add it", OPC_LOADIMM | OPC_ADD, SK(SK_IMMEDIATE) | SK(SK_ADD) | SK(SK_TEMP_REGISTER)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {3}, .nsets = 2, .in = {{2}, {6}}, .par_lines = 2, .par_cycles = 2,
       .nsol = 2, .sol = {{OPC_LOADIMM, {2, 4, 0}}, {OPC_ADD, {3, 1, 2}}} },
-    { BC(5, 2, "li + add", "Load a constant, then add it", OPC_LOADIMM | OPC_ADD, SK_A(SK_IMMEDIATE) | SK_A(SK_ADD) | SK_A(SK_TEMP_REGISTER)),
+    { BC(5, 2, "li + add", "Load a constant, then add it", OPC_LOADIMM | OPC_ADD, SK(SK_IMMEDIATE) | SK(SK_ADD) | SK(SK_TEMP_REGISTER)),
       .nin = 1, .in_reg = {2}, .nout = 1, .out_reg = {3}, .nsets = 2, .in = {{1}, {9}}, .par_lines = 2, .par_cycles = 2,
       .nsol = 2, .sol = {{OPC_LOADIMM, {1, 6, 0}}, {OPC_ADD, {3, 2, 1}}} },
 
-    /* x0 eats numbers: the starter writes x0. Fix the box. */
-    { BC(6, 0, "x0", "x0 is hardwired to 0: writes are discarded", OPC_LOADIMM | OPC_MOVE, SK_A(SK_X0_ZERO)),
+    { BC(6, 0, "x0", "x0 is hardwired to 0: writes are discarded", OPC_LOADIMM | OPC_MOVE, SK(SK_X0_ZERO)),
       .nout = 1, .out_reg = {1}, .nsets = 1, .par_lines = 1, .par_cycles = 1,
       .nstart = 1, .start = {{OPC_LOADIMM, {0, 5, 0}}}, .nsol = 1, .sol = {{OPC_LOADIMM, {1, 5, 0}}} },
-    { BC(6, 1, "x0", "x0 is hardwired to 0: writes are discarded", OPC_LOADIMM | OPC_MOVE, SK_A(SK_X0_ZERO)),
+    { BC(6, 1, "x0", "x0 is hardwired to 0: writes are discarded", OPC_LOADIMM | OPC_MOVE, SK(SK_X0_ZERO)),
       .nout = 1, .out_reg = {2}, .nsets = 1, .par_lines = 1, .par_cycles = 1,
       .nstart = 1, .start = {{OPC_LOADIMM, {0, 6, 0}}}, .nsol = 1, .sol = {{OPC_LOADIMM, {2, 6, 0}}} },
-    { BC(6, 2, "x0", "x0 is hardwired to 0: writes are discarded", OPC_LOADIMM | OPC_MOVE, SK_A(SK_X0_ZERO)),
+    { BC(6, 2, "x0", "x0 is hardwired to 0: writes are discarded", OPC_LOADIMM | OPC_MOVE, SK(SK_X0_ZERO)),
       .nin = 1, .in_reg = {1}, .nout = 1, .out_reg = {2}, .nsets = 1, .in = {{9}}, .par_lines = 1, .par_cycles = 1,
       .nstart = 1, .start = {{OPC_MOVE, {0, 1, 0}}}, .nsol = 1, .sol = {{OPC_MOVE, {2, 1, 0}}} },
-#undef SK_A
 #undef BC
+
+    /* ===== Chapter 2: Program counter & branches (indices 26..30) ===== */
+    { "Max of two",
+      "The program counter (PC) points to the next instruction. A branch (bge, blt, beq, bne) lets PC jump to another line instead of stepping by 4 bytes. A taken branch costs 2 cycles.",
+      "Put the larger of x1 and x2 into x3.",
+      "Copy x1 into x3, then use bge x1, x2 to skip over mv x3, x2.",
+      "",
+      SK(SK_BRANCH_COND) | SK(SK_BRANCH_TARGET),
+      CH2_OPS, 8, 2, 1, 4, {1, 2}, {3}, {{3, 7}, {9, 2}, {-5, -1}, {4, 4}}, 3, 4, 0, 0, {{0, {0}}},
+      .chapter = 2 },
+    { "Countdown",
+      "Jumping backward creates a loop. Each time around, subtract 1 from the counter until it hits zero.",
+      "Loop x1 down to 0 and count how many steps it took in x2.",
+      "Start x2 at 0. If x1 == 0, jump to the end. Otherwise addi x1, x1, -1; addi x2, x2, 1; bne x1, x0, loop.",
+      "",
+      SK(SK_LOOP_COUNTER) | SK(SK_BRANCH_COND) | SK(SK_BRANCH_TARGET),
+      CH2_OPS, 8, 1, 1, 4, {1}, {2}, {{0}, {1}, {4}, {7}}, 5, 30, 0, 0, {{0, {0}}},
+      .chapter = 2 },
+    { "Sum 1..n",
+      "A loop can build a running total. Add the current counter into an accumulator before counting down.",
+      "Put 1 + 2 + ... + x1 into x2 (for x1 >= 0).",
+      "Clear x2. While x1 > 0: add x2, x2, x1; addi x1, x1, -1; bne x1, x0, loop.",
+      "",
+      SK(SK_LOOP_COUNTER) | SK(SK_ADD) | SK(SK_BRANCH_TARGET),
+      CH2_OPS, 8, 1, 1, 4, {1}, {2}, {{0}, {1}, {4}, {6}}, 5, 27, 0, 0, {{0, {0}}},
+      .chapter = 2 },
+    { "Multiply",
+      "Without a hardware multiplier, repeated addition computes x1 * x2. Watch out when x2 is 0.",
+      "Put x1 * x2 into x3 (x2 >= 0).",
+      "Start x3 at 0. If x2 == 0, branch to the end. Loop: add x3, x3, x1; addi x2, x2, -1; bne x2, x0, loop.",
+      "",
+      SK(SK_LOOP_COUNTER) | SK(SK_BRANCH_COND) | SK(SK_ADD),
+      CH2_OPS, 8, 2, 1, 4, {1, 2}, {3}, {{3, 4}, {-2, 5}, {7, 0}, {6, 3}}, 5, 24, 0, 0, {{0, {0}}},
+      .chapter = 2 },
+    { "Absolute value",
+      "Negative numbers need flipping: 0 - x1 turns -5 into 5. Positive numbers stay as they are.",
+      "Put |x1| into x2.",
+      "Copy x1 to x2, then bge x1, x0 to skip sub x2, x0, x1.",
+      "Bonus: branch-free using srai/xor/sub (no branches taken).",
+      SK(SK_BRANCH_COND) | SK(SK_TWOS_COMP),
+      CH4_OPS, 8, 1, 1, 4, {1}, {2}, {{5}, {-5}, {0}, {-42}}, 3, 4, 1u, 0, {{0, {0}}},
+      .chapter = 2 },
+
+    /* ===== Chapter 3: Decoder & encoding (indices 31..35) ===== */
+    { "Hand-encode",
+      "Every RISC-V instruction is one 32-bit number split into colour-coded fields: opcode (bits 6:0), rd (11:7), funct3 (14:12), rs1 (19:15), and imm (31:20).",
+      "Tap the fields to build addi x1, x0, 5 (0x00500093).",
+      "opcode = 0x13 (I-type ALU), rd = x1 (1), funct3 = 0, rs1 = x0 (0), imm = 5.",
+      "",
+      SK(SK_FIELD_LAYOUT),
+      CH3_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 3, .kind = PK_ENCODE },
+    { "Decode words",
+      "The decoder reads the opcode, funct3, and funct7 bits to know which operation a 32-bit word means.",
+      "Pick the matching instruction for all three 32-bit words.",
+      "Opcode 0x13 is addi; opcode 0x33 with funct7 0x00 is add, and with funct7 0x20 is sub.",
+      "",
+      SK(SK_FIELD_LAYOUT),
+      CH3_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 3, .kind = PK_DECODE },
+    { "Spot illegal",
+      "Not every 32-bit pattern is a valid RISC-V instruction. All-zero (0x00000000) is reserved as illegal so uninitialised memory traps cleanly.",
+      "Tap the illegal machine word among the four candidates.",
+      "Look at the lowest 7 bits (the opcode). Three words have valid opcodes (0x13 or 0x33); one is 0x00000000.",
+      "",
+      SK(SK_FIELD_LAYOUT),
+      CH3_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 3, .kind = PK_ILLEGAL },
+    { "Sign extension",
+      "The 12-bit immediate in addi is sign-extended to 32 bits: 0xFFF has top bit 1, so it becomes -1 (0xFFFFFFFF).",
+      "Put -1 (0xFFFFFFFF) into x1 using one instruction.",
+      "addi x1, x0, -1 (or li x1, -1) encodes 0xFFF in bits 31:20.",
+      "",
+      SK(SK_SIGN_EXTEND) | SK(SK_IMMEDIATE),
+      CH3_OPS, 8, 0, 1, 1, {0}, {1}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 3 },
+    { "Big constant",
+      "lui loads the top 20 bits of a register. Because addi sign-extends its 12-bit immediate, adding -1 (0xFFF) subtracts 1 from the upper half!",
+      "Load 0x12345FFF into x1 using lui and addi.",
+      "Load 0x12346 (74566) with lui, then addi x1, x1, -1. The +1 compensates for the negative sign extension.",
+      "",
+      SK(SK_LUI_ADDI) | SK(SK_SIGN_EXTEND),
+      CH3_OPS, 8, 0, 1, 1, {0}, {1}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 3 },
+
+    /* ===== Chapter 4: ALU, binary & flags (indices 36..40) ===== */
+    { "Clear low bits",
+      "Bitwise AND keeps a bit only where both inputs are 1. A mask of -16 (0xFFFFFFF0) clears the bottom 4 bits.",
+      "Make x2 = x1 with its lowest 4 bits cleared to 0.",
+      "Use andi x2, x1, -16.",
+      "",
+      SK(SK_BIT_MASK),
+      CH4_OPS, 8, 1, 1, 4, {1}, {2}, {{0x2f}, {0x10}, {0xff}, {0x1234}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 4 },
+    { "Times ten",
+      "Shifting left by k multiplies by 2^k. Ten is 8 + 2, so (x1 << 3) + (x1 << 1) multiplies by 10 without a loop.",
+      "Make x2 = x1 * 10 using shifts and adds.",
+      "slli x3, x1, 3 gives 8*x1; slli x4, x1, 1 gives 2*x1; add them into x2.",
+      "",
+      SK(SK_SHIFT_MUL) | SK(SK_ADD),
+      OPC_SHIFTIMM | OPC_ADD | OPC_MOVE, 8, 1, 1, 4, {1}, {2}, {{3}, {-4}, {0}, {25}}, 3, 3, 0, 0, {{0, {0}}},
+      .chapter = 4 },
+    { "Is negative?",
+      "RISC-V has no status flags register (unlike Arm NZCV). Instead, slti sets a register to 1 or 0 directly, or srli by 31 reads the sign bit.",
+      "Set x2 = 1 if x1 < 0, else 0 — without any branches.",
+      "slti x2, x1, 0 (or srli x2, x1, 31) does it in 1 instruction.",
+      "",
+      SK(SK_TWOS_COMP) | SK(SK_BIT_MASK),
+      OPC_CMP | OPC_SHIFTIMM | OPC_LOGICIMM, 8, 1, 1, 4, {1}, {2}, {{-1}, {0}, {42}, {-1000}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 4 },
+    { "Signed vs unsigned",
+      "In two's complement, -1 is 0xFFFFFFFF: tiny as a signed number, huge as an unsigned number. slt compares signed; sltu compares unsigned.",
+      "Set x3 = 1 if unsigned x1 < unsigned x2, else 0.",
+      "Use sltu x3, x1, x2. Watch what happens when x1 = -1 and x2 = 5!",
+      "",
+      SK(SK_TWOS_COMP),
+      OPC_CMP, 8, 2, 1, 4, {1, 2}, {3}, {{2, 5}, {-1, 5}, {5, -1}, {7, 7}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 4 },
+    { "Full adder",
+      "Inside the ALU, addition is built from logic gates. A 1-bit full adder takes A, B, and Cin and produces Sum and Cout.",
+      "Wire XOR, AND, and OR gates so Sum and Cout match all 8 rows of the truth table.",
+      "Sum = (A xor B) xor Cin. Cout = (A and B) or ((A xor B) and Cin).",
+      "Bonus: build it using at most 5 gates.",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 5, 5, 1u, 0, {{0, {0}}},
+      .chapter = 4, .kind = PK_GATES },
+
+    /* ===== Chapter 5: RAM, stack & calls (indices 41..45) ===== */
+    { "Copy word",
+      "RAM is a big shelf of bytes addressed by number. lw reads a 4-byte word (3 cycles); sw writes one. Word addresses must be multiples of 4.",
+      "Copy the 32-bit word at RAM 0x100 into RAM 0x104.",
+      "lw x1, x0, 256 loads from 0x100; sw x1, x0, 260 stores to 0x104.",
+      "",
+      SK(SK_LOAD_STORE) | SK(SK_ALIGNMENT),
+      CH5_OPS, 16, 0, 0, 4, {0}, {0}, {{42}, {-7}, {0}, {12345}}, 2, 6, 0, 0, {{0, {0}}},
+      .chapter = 5 },
+    { "Array sum",
+      "An array of words sits in consecutive 4-byte slots: 0x100, 0x104, 0x108, 0x10C. Step a pointer by 4 each loop, or load each offset.",
+      "Sum the 4 words at RAM 0x100..0x10C into x1.",
+      "Load base 256 into x3, load 4 words with offsets 0, 4, 8, 12, and add them into x1.",
+      "",
+      SK(SK_LOAD_STORE) | SK(SK_LOOP_COUNTER),
+      CH5_OPS, 16, 0, 1, 4, {0}, {1}, {{1, 2, 3}, {10, -5, 4}, {0, 0, 0}, {100, 200, -50}}, 8, 16, 0, 0, {{0, {0}}},
+      .chapter = 5 },
+    { "Reverse array",
+      "Reversing an array in place swaps slot 0 with slot 3, and slot 1 with slot 2, without needing a second array.",
+      "Reverse the 4 words at RAM 0x100..0x10C in place.",
+      "Load 0x100 and 0x10C into x1 and x2, store them swapped, then do the same for 0x104 and 0x108.",
+      "",
+      SK(SK_LOAD_STORE) | SK(SK_TEMP_REGISTER),
+      CH5_OPS, 16, 0, 0, 3, {0}, {0}, {{1, 2, 3}, {10, 20, 30}, {-1, 0, 5}}, 9, 25, 0, 0, {{0, {0}}},
+      .chapter = 5 },
+    { "Double twice",
+      "call jumps to a function and saves the return address in ra (x1). ret jumps back to ra. Use the stack (sp = x2) if a function calls another.",
+      "Write a function that doubles a0 (x10), and call it twice so a0 = 4 * a0.",
+      "call L3; call L3; j end; L3: add x10, x10, x10; ret.",
+      "",
+      SK(SK_STACK_FRAME) | SK(SK_BRANCH_TARGET),
+      CH5_OPS, 16, 1, 1, 4, {10}, {10}, {{3}, {7}, {-5}, {0}}, 5, 14, 0, 0, {{0, {0}}},
+      .chapter = 5 },
+    { "Factorial",
+      "A recursive function calls itself, so it must save ra (x1) and its argument on the stack (sp = x2) before each call, and restore them before ret.",
+      "Compute factorial(a0) in a0 (x10) for small a0 (0..5).",
+      "Check base case a0 <= 1 -> return 1. Or loop with stack frame saving ra. Bonus: use <= 32 stack bytes.",
+      "Bonus: use at most 32 bytes of stack.",
+      SK(SK_STACK_FRAME) | SK(SK_LOOP_COUNTER),
+      CH5_OPS, 16, 1, 1, 4, {10}, {10}, {{0}, {1}, {4}, {5}}, 10, 50, 1u, 0, {{0, {0}}},
+      .chapter = 5 },
+
+    /* ===== Chapter 6: SIMD vector unit (indices 46..51) ===== */
+    { "Vector add",
+      "SIMD (Single Instruction, Multiple Data) runs one instruction across 4 16-bit lanes at once in v0..v3 — just like ESP32-P4 PIE, Arm NEON, RVV, and WASM SIMD128.",
+      "Add the two 4-sample blocks at 0x100 and 0x108, storing the result at 0x110.",
+      "vld v0, x0, 256; vld v1, x0, 264; vadd v2, v0, v1; vst v2, x0, 272.",
+      "",
+      SK(SK_SIMD_LANES) | SK(SK_LOAD_STORE),
+      CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{10, 20, 30}, {-5, 100, 50}, {1, 2, 3}}, 4, 10, 0, 0, {{0, {0}}},
+      .chapter = 6 },
+    { "Audio mix",
+      "Normal addition wraps on overflow (a loud pop in audio!). Saturating add (vqadd) clips smoothly at +32767 and -32768.",
+      "Mix two 4-sample audio buffers at 0x100 and 0x108 with saturating add into 0x110.",
+      "Use vld, vld, vqadd v2, v0, v1, vst.",
+      "",
+      SK(SK_SATURATION) | SK(SK_SIMD_LANES),
+      CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{20000, 20000, -25000}, {1000, 2000, 3000}, {32000, -32000, 500}}, 4, 10, 0, 0, {{0, {0}}},
+      .chapter = 6 },
+    { "Branchless clamp",
+      "Vector lanes cannot branch individually. Instead, vmask builds a per-lane mask and vsel picks values without a single branch.",
+      "Clamp the 4 samples at 0x100 so no lane exceeds the limit in 0x108; store at 0x110.",
+      "vld v0 (samples), vld v1 (limit); vmask v2, v0, v1; vsel v2, v1, v0; vst v2, x0, 272.",
+      "",
+      SK(SK_SIMD_LANES) | SK(SK_BIT_MASK),
+      CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{50, 120, 80}, {10, 20, 30}, {200, -5, 100}}, 5, 11, 0, 0, {{0, {0}}},
+      .chapter = 6 },
+    { "Horizontal sum",
+      "A horizontal reduction collapses all 4 vector lanes into one scalar register. Adding vectors first keeps the reduction to one vhsum.",
+      "Sum all 8 16-bit samples at 0x100..0x10F into x1.",
+      "vld v0, x0, 256; vld v1, x0, 264; vadd v0, v0, v1; vhsum x1, v0.",
+      "",
+      SK(SK_SIMD_REDUCE) | SK(SK_SIMD_LANES),
+      CH6_OPS, 16, 0, 1, 3, {0}, {1}, {{1, 2, 3}, {10, -5, 20}, {100, 50, -25}}, 4, 8, 0, 0, {{0, {0}}},
+      .chapter = 6 },
+    { "Stereo de-interleave",
+      "Audio often arrives interleaved (L0, R0, L1, R1 — AoS). Splitting into separate L and R arrays (SoA) lets SIMD process each channel cleanly.",
+      "De-interleave 8 stereo samples at 0x100..0x10F into L (0x110) and R (0x118).",
+      "vld v0, x0, 256; vld v1, x0, 264; vdeint v2, v0, v1; vst v2, x0, 272; vst v3, x0, 280.",
+      "",
+      SK(SK_SIMD_LANES) | SK(SK_LOAD_STORE),
+      CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{1, 2, 3}, {10, 20, 30}, {-5, 5, 15}}, 5, 13, 0, 0, {{0, {0}}},
+      .chapter = 6 },
+    { "4-tap FIR",
+      "A 4-tap FIR filter multiplies 4 audio samples by 4 filter weights and sums the products. vmac does all 4 multiply-accumulates in 1 cycle!",
+      "Compute the 4-tap FIR dot product of samples (0x100) and taps (0x108) into x1.",
+      "li x1, 0; vld v0, x0, 256; vld v1, x0, 264; vmac x1, v0, v1.",
+      "Bonus: complete in at most 8 cycles.",
+      SK(SK_SIMD_REDUCE) | SK(SK_DSP_PIPELINE),
+      CH6_OPS, 16, 0, 1, 3, {0}, {1}, {{1, 2, 3}, {10, 20, 30}, {-2, 4, -6}}, 4, 8, 1u, 0, {{0, {0}}},
+      .chapter = 6 },
+
+    /* ===== Chapter 7: Cache (indices 52..56) ===== */
+    { "Manual cache",
+      "A cache is a tiny fast desk next to the CPU (1 cycle on hit, 50 cycles on RAM miss). Choose which of 2 slots holds each incoming address.",
+      "Place lines for the 6-access trace (0, 4, 0, 4, 8, 4) to get at least 3 hits.",
+      "Put address 0 in slot 0 and address 4 in slot 1. When 8 arrives, evict slot 0 so 4 stays cached!",
+      "",
+      SK(SK_CACHE_LOCALITY),
+      CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 153, 0, 0, {{0, {0}}},
+      .chapter = 7, .kind = PK_CACHE },
+    { "Conflict thrash",
+      "In a direct-mapped cache, two addresses that map to the same slot kick each other out on every access (thrashing).",
+      "Eliminate the conflict misses on trace 0, 16, 0, 16... by choosing set associativity.",
+      "Switch from 1-way (direct-mapped) to 2-way set-associative.",
+      "",
+      SK(SK_CACHE_POLICY) | SK(SK_CACHE_LOCALITY),
+      CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 106, 0, 0, {{0, {0}}},
+      .chapter = 7, .kind = PK_CACHE },
+    { "Loop replacement",
+      "When a set is full, the replacement policy chooses which line to evict. LRU keeps recently used lines; FIFO evicts the oldest loaded.",
+      "Configure the cache policy so the looping trace finishes in at most 255 cycles.",
+      "Pick 4-way (or 3-line fully associative) with LRU replacement.",
+      "",
+      SK(SK_CACHE_POLICY),
+      CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 255, 0, 0, {{0, {0}}},
+      .chapter = 7, .kind = PK_CACHE },
+    { "Write policy",
+      "Write-through sends every store straight to slow RAM. Write-back marks the cache line dirty and writes RAM only once on eviction.",
+      "Cut the cycle count of repeated writes to addresses 0 and 4 below 220 cycles.",
+      "Switch write policy from write-through to write-back.",
+      "",
+      SK(SK_CACHE_POLICY),
+      CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 210, 0, 0, {{0, {0}}},
+      .chapter = 7, .kind = PK_CACHE },
+    { "Matrix transpose",
+      "Walking memory in row-major order reads neighbours sitting in the same cache line (spatial locality). Column-major jumps across lines.",
+      "Use 16-byte lines and row-major order to finish the 16-access matrix sweep in <= 220 cycles.",
+      "Set line size to 16 bytes and switch order to Row-major. Bonus: turn on next-line prefetch!",
+      "Bonus: enable next-line prefetch for <= 120 cycles.",
+      SK(SK_CACHE_LAYOUT) | SK(SK_CACHE_LOCALITY),
+      CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 212, 1u, 0, {{0, {0}}},
+      .chapter = 7, .kind = PK_CACHE },
+
+    /* ===== Chapter 8: Interrupts & peripherals (indices 57..61) ===== */
+    { "LED on",
+      "Peripherals live at special memory addresses (MMIO). Writing to GPIO_OUT (address 0x400 = 1024) lights up the LEDs on the board.",
+      "Turn on LED 2 (bit 2, value 4) by writing to GPIO_OUT (0x400).",
+      "li x1, 4; sw x1, x0, 1024.",
+      "",
+      SK(SK_MMIO) | SK(SK_LOAD_STORE),
+      CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 2, 4, 0, 0, {{0, {0}}},
+      .chapter = 8 },
+    { "Button mirror",
+      "Reading GPIO_IN (0x404 = 1028) samples the board's button. Polling reads it and copies the state to GPIO_OUT (0x400 = 1024).",
+      "Read GPIO_IN (1028) and mirror bit 0 onto GPIO_OUT (1024).",
+      "lw x1, x0, 1028; andi x1, x1, 1; sw x1, x0, 1024.",
+      "",
+      SK(SK_MMIO) | SK(SK_BIT_MASK),
+      CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{0}, {1}, {3}}, 3, 7, 0, 0, {{0, {0}}},
+      .chapter = 8 },
+    { "UART echo",
+      "A UART sends and receives serial bytes. Check UART_STAT (1048): while bit 0 is 1, read UART_RX (1044) and write it to UART_TX (1040).",
+      "Echo every waiting byte from UART_RX to UART_TX.",
+      "Loop: lw x1, x0, 1048; beq x1, x0, end; lw x2, x0, 1044; sw x2, x0, 1040; j loop.",
+      "",
+      SK(SK_MMIO) | SK(SK_LOOP_COUNTER),
+      CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{1}, {2}, {3}}, 5, 45, 0, 0, {{0, {0}}},
+      .chapter = 8 },
+    { "Timer ISR",
+      "Instead of polling, an interrupt pauses main code, jumps to mtvec, runs your handler, and mret resumes where it left off. Save any register you touch!",
+      "Configure a timer interrupt that sets LED 0 (GPIO_OUT = 1) while keeping x1 = 42 intact.",
+      "Set mtvec to the ISR byte address, enable mie (128) & mstatus (8), set TIMG_CMP (1036) = 10, wait, and in ISR set GPIO_OUT, clear TIMG_CLR (1056), mret.",
+      "",
+      SK(SK_ISR_CONTEXT) | SK(SK_MMIO),
+      CH8_OPS, 16, 0, 1, 1, {0}, {1}, {{0}}, 14, 40, 0, 0, {{0, {0}}},
+      .chapter = 8 },
+    { "Shared counter",
+      "When both main code and an ISR increment a shared counter at RAM 0x100, the ISR must save/restore its scratch register so main's work isn't corrupted.",
+      "Increment RAM[0x100] once in main and once in the timer ISR so RAM[0x100] == 2.",
+      "Enable timer IRQ (cmp=12). Main loads, adds 1, stores to 0x100, waits for IRQ. ISR uses x5 (or saves/restores) to add 1 to 0x100, clears timer, mret.",
+      "Bonus: low interrupt latency (total <= 50 cycles).",
+      SK(SK_SHARED_STATE) | SK(SK_ISR_CONTEXT),
+      CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 18, 55, 1u, 0, {{0, {0}}},
+      .chapter = 8 },
+
+    /* ===== Chapter 9: Final repair — ESP32-P4-like memory map (indices 62..66) ===== */
+    { "Timer blink",
+      "The computer is almost whole! This simplified ESP32-P4 HP-core map puts GPIO at 0x400 (mirrors GPIO_OUT_REG 0x60004000), Timer at 0x408, UART at 0x410, and DAC FIFO at 0x41C.",
+      "Wait until TIMG_CNT (1032) reaches at least 8, then turn on LED 0 (GPIO_OUT = 1).",
+      "Loop: lw x1, x0, 1032; li x2, 8; blt x1, x2, loop; li x3, 1; sw x3, x0, 1024.",
+      "",
+      SK(SK_MEMORY_MAP) | SK(SK_MMIO),
+      CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 5, 25, 0, 0, {{0, {0}}},
+      .chapter = 9 },
+    { "Debounce button",
+      "Real buttons bounce between 0 and 1 before settling. Only accept a press when 3 consecutive reads of GPIO_IN (1028) are 1.",
+      "Read GPIO_IN until 3 reads in a row are 1 (or stop after 6 reads); set GPIO_OUT = 1 only if debounced.",
+      "Track consecutive 1s in x2. On 0, reset x2 = 0. On 1, addi x2, x2, 1; when x2 == 3, write 1 to GPIO_OUT.",
+      "",
+      SK(SK_MEMORY_MAP) | SK(SK_LOOP_COUNTER),
+      CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{0}, {1}, {2}}, 10, 65, 0, 0, {{0, {0}}},
+      .chapter = 9 },
+    { "UART command",
+      "Tiny serial parsers power real firmware. Read one command byte from UART_RX (1044): if it equals 'L' (76), turn on LED 0 and reply 'K' (75) to UART_TX (1040).",
+      "Parse UART_RX: on 'L' (76), set GPIO_OUT = 1 and echo 'K' (75); otherwise leave GPIO_OUT = 0.",
+      "lw x1, x0, 1044; li x2, 76; bne x1, x2, end; li x3, 1; sw x3, x0, 1024; li x3, 75; sw x3, x0, 1040.",
+      "",
+      SK(SK_MEMORY_MAP) | SK(SK_BRANCH_COND),
+      CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{76}, {65}, {0}}, 7, 16, 0, 0, {{0, {0}}},
+      .chapter = 9 },
+    { "Square wave",
+      "An I2S/DAC FIFO plays audio by consuming signed 16-bit samples written to DAC_FIFO (1052). Alternating +1000 and -1000 creates a clean square wave.",
+      "Push 4 samples (+1000, -1000, +1000, -1000) into DAC_FIFO (1052).",
+      "li x1, 1000; li x2, -1000; sw x1, x0, 1052; sw x2, x0, 1052; repeat once.",
+      "",
+      SK(SK_DSP_PIPELINE) | SK(SK_MEMORY_MAP),
+      CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 6, 16, 0, 0, {{0, {0}}},
+      .chapter = 9 },
+    { "DSP audio mixer",
+      "Final repair! Combine SIMD vector mixing with the DAC FIFO: mix two 4-sample audio streams with saturating add and stream all 4 mixed samples to DAC_FIFO (1052).",
+      "Mix 0x100 and 0x108 with vqadd, then push all 4 16-bit samples to DAC_FIFO (1052).",
+      "vld v0, x0, 256; vld v1, x0, 264; vqadd v2, v0, v1; vst v2, x0, 272; then lh each of the 4 halfwords and sw to 1052.",
+      "Bonus: complete in at most 42 cycles.",
+      SK(SK_DSP_PIPELINE) | SK(SK_SATURATION) | SK(SK_MEMORY_MAP),
+      CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{1000, 2000, 3000}, {25000, 20000, -30000}, {-500, 500, 0}}, 12, 42, 1u, 0, {{0, {0}}},
+      .chapter = 9 },
 };
+#undef SK
 #define NPUZ ((u32)(sizeof k_puzzles / sizeof k_puzzles[0]))
 
-/* Everything the code-running area shows (program, CPU, debugger, result line, hints) for the CURRENT puzzle only.
- * It is wiped and rebuilt in one place, run_reset(), on every puzzle change: no history crosses puzzles. */
+/* Chapter 3 prompt words for PK_DECODE and PK_ILLEGAL */
+static const u32 k_ch3_decode_words[3] = { 0x00500093u, 0x002081b3u, 0x402081b3u }; /* addi, add, sub */
+static const u32 k_ch3_decode_ans[3]   = { 1u, 2u, 3u }; /* 1=addi, 2=add, 3=sub */
+static const u32 k_ch3_illegal_words[4]= { 0x00500093u, 0x002081b3u, 0x00000000u, 0x402081b3u };
+static const u32 k_ch3_illegal_ans     = 2u;
+
+/* Everything the code-running area shows for the CURRENT puzzle only. */
 typedef struct {
-    u32  set;                 /* debugger's current input set */
-    u32  status;              /* RUN_* */
+    u32  set;
+    u32  status;
     u32  nlines;
     Line line[MAX_LINES];
-    u32  word[MAX_LINES];     /* encoded machine words */
+    u32  word[MAX_LINES];
     Cpu  cpu;
     u32  last_result, last_cycles;
     char msg[160];
     u32  hint_level, fail_set;
-    i32  guide[3];            /* last guide_next() detail: a, b, c */
+    i32  guide[3];
+    /* Interactive non-code puzzle state (Ch3 encode/decode, Ch4 gates, Ch7 cache) */
+    u32  dec_word;
+    u32  dec_choice[4];
+    GateSim  gates;
+    CacheSim cache;
 } Run;
 
 typedef struct {
     u32  isa;
     u32  puzzle;
     Run  run;
-    u32  stars[MAX_PUZZLES];  /* RES_* masks, best ever (per puzzle: the puzzle list shows them) */
-    /* telemetry (internal) */
+    u32  stars[MAX_PUZZLES];
+    /* telemetry */
     u32   now_ms, log_n, log_muted;
     Event log[LOG_CAP];
     float mastery[SK_COUNT];
-    MiniBits mb;              /* bonus round "Bits" (core/mini_bits.c) */
-    u32  theme;               /* THEME_*: the one look setting; JS mirrors it onto <html data-theme> */
-    u32  details;             /* 1 = show binary rows, hex, pc and cycle counters (off by default) */
+    /* look, audio, overworld */
+    u32  theme;
+    u32  details;
+    u32  abi_names;
+    SfxQ sfx;
+    Overworld world;
+    /* bonus mini games (#10-#15) */
+    MiniBits  mb;
+    MiniOdo   odo;
+    MiniShift shift;
+    MiniFde   fde;
+    MiniShelf shelf;
+    MiniMc    mc;
 } Machine;
 
 static Machine g_machine;
-static char g_text[512];      /* scratch: strings handed to JS */
-static char g_json[24576];    /* scratch: export_json output */
+static char g_text[512];
+static char g_json[20480];
 
 static const char *const k_skill_names[SK_COUNT] = {
-    "reg_write", "immediate", "add", "operand_order", "x0_zero", "add_as_multiply", "temp_register", "move"
+    "reg_write", "immediate", "add", "operand_order", "x0_zero", "add_as_multiply", "temp_register", "move",
+    "branch_condition", "loop_counter", "branch_target",
+    "field_layout", "sign_extend", "lui_addi",
+    "bit_mask", "shift_multiply", "twos_complement", "logic_gates",
+    "load_store", "alignment", "stack_frame",
+    "simd_lanes", "saturation", "simd_reduce",
+    "cache_locality", "cache_policy", "cache_layout",
+    "mmio", "isr_context", "shared_state",
+    "memory_map", "dsp_pipeline"
 };
 static const char *const k_ev_names[EV_COUNT] = {
     "none", "puzzle_open", "edit_add", "edit_change", "edit_delete", "step", "run", "reset",
     "check_pass", "check_fail", "hint_used", "star_earned", "intro_skipped", "demo_done"
 };
-/* BKT constants (fixed for now; a difficulty system can tune them later). */
+
 #define BKT_INIT  0.20f
 #define BKT_LEARN 0.15f
 #define BKT_SLIP  0.10f
@@ -193,10 +574,31 @@ static u32 tstr(const char *s) { Buf b = tbuf(); buf_s(&b, s ? s : ""); return b
 uintptr_t text_ptr(void) { return (uintptr_t)g_text; }
 const char *text_str(void) { return g_text; }
 
+static void ram_w32(Cpu *c, u32 addr, u32 v) {
+    if (addr + 4u > CPU_RAM_SIZE) return;
+    c->ram[addr] = (u8)(v & 0xffu); c->ram[addr + 1] = (u8)((v >> 8) & 0xffu);
+    c->ram[addr + 2] = (u8)((v >> 16) & 0xffu); c->ram[addr + 3] = (u8)((v >> 24) & 0xffu);
+}
+static u32 ram_r32(const Cpu *c, u32 addr) {
+    if (addr + 4u > CPU_RAM_SIZE) return 0;
+    return (u32)c->ram[addr] | ((u32)c->ram[addr + 1] << 8) | ((u32)c->ram[addr + 2] << 16) | ((u32)c->ram[addr + 3] << 24);
+}
+static void ram_w16(Cpu *c, u32 addr, i16 v) {
+    if (addr + 2u > CPU_RAM_SIZE) return;
+    u16 u = (u16)v;
+    c->ram[addr] = (u8)(u & 0xffu); c->ram[addr + 1] = (u8)(u >> 8);
+}
+static i16 ram_r16(const Cpu *c, u32 addr) {
+    if (addr + 2u > CPU_RAM_SIZE) return 0;
+    return (i16)((u16)c->ram[addr] | ((u16)c->ram[addr + 1] << 8));
+}
+
 void init(void) {
+    Machine z = {0};
+    g_machine = z;
     g_machine.isa = ISA_RV32;
-    for (u32 i = 0; i < MAX_PUZZLES; ++i) g_machine.stars[i] = 0;
     for (u32 s = 0; s < SK_COUNT; ++s) g_machine.mastery[s] = BKT_INIT;
+    g_machine.world.unlocked_mask = 1u;
     puzzle_select(0);
 }
 
@@ -213,6 +615,7 @@ u32 pal_class(u32 i) { return op_info(i)->cls; }
 u32 pal_allowed(u32 i) { return i < pal_count() && (op_info(i)->cls & cur()->allow) != 0; }
 i32 pal_imm_min(u32 i) { return op_info(i)->imm_min; }
 i32 pal_imm_max(u32 i) { return op_info(i)->imm_max; }
+u32 csr_name(u32 idx) { return tstr(isa_csr_name(g_machine.isa, idx)); }
 
 /* ---------- puzzles ---------- */
 u32 puzzle_count(void) { return NPUZ; }
@@ -220,7 +623,10 @@ u32 puzzle_index(void) { return g_machine.puzzle; }
 static void run_reset(void) {
     Run fresh = {0};
     g_machine.run = fresh;
-    prog_load_start();        /* starter program, input set 0, CPU reset */
+    gate_reset(&g_machine.run.gates);
+    cache_reset(&g_machine.run.cache);
+    if (g_machine.puzzle == 54u) g_machine.run.cache.ways = 4u;
+    prog_load_start();
 }
 void puzzle_select(u32 i) {
     g_machine.puzzle = i < NPUZ ? i : 0;
@@ -228,7 +634,8 @@ void puzzle_select(u32 i) {
     log_event(EV_PUZZLE_OPEN, (i32)g_machine.puzzle, 0);
 }
 u32 puzzle_title(u32 i) { return tstr(k_puzzles[i < NPUZ ? i : 0].title); }
-u32 puzzle_chapter(u32 i) { return k_puzzles[i < NPUZ ? i : 0].boot ? 0 : 1; }
+u32 puzzle_chapter(u32 i) { return k_puzzles[i < NPUZ ? i : 0].chapter; }
+u32 puzzle_kind(u32 i) { return k_puzzles[i < NPUZ ? i : 0].kind; }
 u32 puzzle_lesson(u32 i) { return k_puzzles[i < NPUZ ? i : 0].lesson; }
 u32 puzzle_round(u32 i) { return k_puzzles[i < NPUZ ? i : 0].round; }
 u32 puzzle_line(void) { return tstr(cur()->line); }
@@ -244,11 +651,10 @@ u32 stars_get(u32 i) { return i < MAX_PUZZLES ? g_machine.stars[i] : 0; }
 void stars_set(u32 i, u32 m) { if (i < MAX_PUZZLES) g_machine.stars[i] = m & 15u; }
 
 static i32 clampi(i32 v, i32 lo, i32 hi) { return v < lo ? lo : v > hi ? hi : v; }
-static void encode_line(u32 i);
+static void encode_all(void);
 static i32 clamp_arg(u32 op, u32 k, i32 v);
 static void line_defaults(Line *l, u32 op);
 
-/* Build a Line from an op-class template: the first palette entry of that class, operands clamped. */
 static u32 tpl_line(const Tpl *t, Line *l) {
     for (u32 op = 0; op < pal_count(); ++op) {
         if (op_info(op)->cls != t->cls) continue;
@@ -259,38 +665,67 @@ static u32 tpl_line(const Tpl *t, Line *l) {
     return 0;
 }
 
-/* Boot camp expectations: run the reference solution on the inputs. */
 static void expect_from_sol(const Puzzle *p, const i32 *in, u32 *out) {
     Cpu c; Line l;
-    for (u32 r = 0; r < MAX_REGS; ++r) c.x[r] = 0;
-    c.pc = c.cycles = c.changed = c.discarded = c.written = 0;
+    Cpu z = {0}; c = z;
     for (u32 k = 0; k < p->nin; ++k) c.x[p->in_reg[k]] = (u32)in[k];
     for (u32 s = 0; s < p->nsol; ++s)
-        if (tpl_line(&p->sol[s], &l)) isa_execute(g_machine.isa, &c, isa_encode(g_machine.isa, &l));
+        if (tpl_line(&p->sol[s], &l)) isa_execute(g_machine.isa, &c, isa_encode_at(g_machine.isa, &l, s));
     for (u32 k = 0; k < p->nout; ++k) out[k] = c.x[p->out_reg[k]];
 }
 
-/* Expected output values for a given input set. ISA-neutral. */
+static u32 fact_u(u32 n) { u32 r = 1u; for (u32 i = 2u; i <= n; ++i) r *= i; return r; }
+
+/* Expected scalar register outputs for a given input set. */
 static void puzzle_expect(u32 p, const i32 *in, u32 *out) {
-    if (k_puzzles[p].boot) { expect_from_sol(&k_puzzles[p], in, out); return; }
+    if (k_puzzles[p].chapter == 0) { expect_from_sol(&k_puzzles[p], in, out); return; }
     switch (p) {
     case 0: out[0] = 5u; break;
     case 1: out[0] = (u32)in[0] + (u32)in[1]; break;
     case 2: out[0] = 5u - (u32)in[0]; break;
     case 3: out[0] = (u32)in[0] * 4u; break;
     case 4: out[0] = (u32)in[1]; out[1] = (u32)in[0]; break;
+    /* Ch 2 */
+    case 26: out[0] = (u32)(in[0] >= in[1] ? in[0] : in[1]); break;
+    case 27: out[0] = (u32)(in[0] > 0 ? in[0] : 0); break;
+    case 28: { i32 n = in[0]; out[0] = (u32)(n > 0 ? (n * (n + 1)) / 2 : 0); break; }
+    case 29: out[0] = (u32)(in[0] * in[1]); break;
+    case 30: out[0] = (u32)(in[0] < 0 ? -in[0] : in[0]); break;
+    /* Ch 3 */
+    case 34: out[0] = 0xffffffffu; break;
+    case 35: out[0] = 0x12345fffu; break;
+    /* Ch 4 */
+    case 36: out[0] = (u32)in[0] & ~0xfu; break;
+    case 37: out[0] = (u32)(in[0] * 10); break;
+    case 38: out[0] = in[0] < 0 ? 1u : 0u; break;
+    case 39: out[0] = ((u32)in[0] < (u32)in[1]) ? 1u : 0u; break;
+    /* Ch 5 */
+    case 42: out[0] = (u32)(in[0] + in[1] + in[2] + (in[0] + 1)); break;
+    case 44: out[0] = (u32)(in[0] * 4); break;
+    case 45: out[0] = fact_u((u32)in[0]); break;
+    /* Ch 6 */
+    case 49: out[0] = (u32)((in[0] + in[1] + in[2] + 4) + (in[0] + 1 + in[1] + 2 + in[2] + 3 + 5)); break;
+    case 51: out[0] = (u32)(in[0] * 1 + in[1] * 2 + in[2] * 3 + 4 * 4); break;
+    /* Ch 8 */
+    case 60: out[0] = 42u; break;
     default: break;
     }
 }
 
 /* ---------- program editing ---------- */
-static void encode_line(u32 i) { g_machine.run.word[i] = isa_encode(g_machine.isa, &g_machine.run.line[i]); }
+static void encode_all(void) {
+    for (u32 i = 0; i < g_machine.run.nlines; ++i)
+        g_machine.run.word[i] = isa_encode_at(g_machine.isa, &g_machine.run.line[i], i);
+}
 
 static i32 clamp_arg(u32 op, u32 k, i32 v) {
     const IsaOp *o = op_info(op);
     if (k >= o->nargs) return 0;
-    if (o->kind[k] == OPK_REG) return clampi(v, 0, (i32)cur()->nregs - 1);
-    if (o->kind[k] == OPK_IMM) return clampi(v, o->imm_min, o->imm_max);
+    if (o->kind[k] == OPK_REG)   return clampi(v, 0, (i32)cur()->nregs - 1);
+    if (o->kind[k] == OPK_IMM)   return clampi(v, o->imm_min, o->imm_max);
+    if (o->kind[k] == OPK_LABEL) return clampi(v, 0, MAX_LINES);
+    if (o->kind[k] == OPK_VREG)  return clampi(v, 0, MAX_VREGS - 1);
+    if (o->kind[k] == OPK_CSR)   return clampi(v, 0, 4);
     return 0;
 }
 
@@ -299,12 +734,16 @@ static void line_defaults(Line *l, u32 op) {
     l->op = op;
     for (u32 k = 0; k < MAX_ARGS; ++k) {
         i32 v = 0;
-        if (k < o->nargs && o->kind[k] == OPK_REG) v = k == 0 ? 1 : (i32)k; /* rd=x1, rs1=x1, rs2=x2 */
+        if (k < o->nargs) {
+            if (o->kind[k] == OPK_REG) v = k == 0 ? 1 : (i32)k;
+            else if (o->kind[k] == OPK_VREG) v = (i32)k;
+            else if (o->kind[k] == OPK_LABEL) v = 0;
+        }
         l->arg[k] = clamp_arg(op, k, v);
     }
 }
 
-static void edited(void) { dbg_reset(g_machine.run.set); }
+static void edited(void) { encode_all(); dbg_reset(g_machine.run.set); }
 
 u32 prog_len(void) { return g_machine.run.nlines; }
 u32 prog_max(void) { return MAX_LINES; }
@@ -314,14 +753,11 @@ i32 prog_arg(u32 i, u32 k) { return (i < g_machine.run.nlines && k < MAX_ARGS) ?
 u32 prog_insert(u32 at, u32 op) {
     if (g_machine.run.nlines >= MAX_LINES || !pal_allowed(op)) return 0;
     if (at > g_machine.run.nlines) at = g_machine.run.nlines;
-    for (u32 i = g_machine.run.nlines; i > at; --i) {
-        g_machine.run.line[i] = g_machine.run.line[i - 1];
-        g_machine.run.word[i] = g_machine.run.word[i - 1];
-    }
+    for (u32 i = g_machine.run.nlines; i > at; --i) g_machine.run.line[i] = g_machine.run.line[i - 1];
     line_defaults(&g_machine.run.line[at], op);
-    encode_line(at);
     g_machine.run.nlines++;
     edited();
+    sfx_push(&g_machine.sfx, SFX_TAP);
     log_event(EV_EDIT_ADD, (i32)at, (i32)op);
     return 1;
 }
@@ -332,11 +768,10 @@ u32 prog_set_op(u32 i, u32 op) {
     const IsaOp *a = op_info(old.op), *b = op_info(op);
     Line *l = &g_machine.run.line[i];
     line_defaults(l, op);
-    /* keep operands whose position and kind still match (rd stays rd, etc.) */
     for (u32 k = 0; k < b->nargs && k < a->nargs; ++k)
         if (a->kind[k] == b->kind[k]) l->arg[k] = clamp_arg(op, k, old.arg[k]);
-    encode_line(i);
     edited();
+    sfx_push(&g_machine.sfx, SFX_TAP);
     log_event(EV_EDIT_CHANGE, (i32)i, (i32)op);
     return 1;
 }
@@ -344,20 +779,18 @@ u32 prog_set_op(u32 i, u32 op) {
 u32 prog_set_arg(u32 i, u32 k, i32 v) {
     if (i >= g_machine.run.nlines || k >= op_info(g_machine.run.line[i].op)->nargs) return 0;
     g_machine.run.line[i].arg[k] = clamp_arg(g_machine.run.line[i].op, k, v);
-    encode_line(i);
     edited();
+    sfx_push(&g_machine.sfx, SFX_TAP);
     log_event(EV_EDIT_CHANGE, (i32)i, -1 - (i32)k);
     return 1;
 }
 
 u32 prog_delete(u32 i) {
     if (i >= g_machine.run.nlines) return 0;
-    for (u32 j = i; j + 1 < g_machine.run.nlines; ++j) {
-        g_machine.run.line[j] = g_machine.run.line[j + 1];
-        g_machine.run.word[j] = g_machine.run.word[j + 1];
-    }
+    for (u32 j = i; j + 1 < g_machine.run.nlines; ++j) g_machine.run.line[j] = g_machine.run.line[j + 1];
     g_machine.run.nlines--;
     edited();
+    sfx_push(&g_machine.sfx, SFX_TAP);
     log_event(EV_EDIT_DELETE, (i32)i, 0);
     return 1;
 }
@@ -366,7 +799,6 @@ u32 prog_move(u32 i, i32 dir) {
     u32 j = (u32)((i32)i + (dir < 0 ? -1 : 1));
     if (i >= g_machine.run.nlines || j >= g_machine.run.nlines) return 0;
     Line t = g_machine.run.line[i]; g_machine.run.line[i] = g_machine.run.line[j]; g_machine.run.line[j] = t;
-    u32 w = g_machine.run.word[i]; g_machine.run.word[i] = g_machine.run.word[j]; g_machine.run.word[j] = w;
     edited();
     log_event(EV_EDIT_CHANGE, (i32)i, dir < 0 ? -10 : -11);
     return 1;
@@ -380,7 +812,6 @@ void prog_load_start(void) {
     for (u32 s = 0; s < p->nstart; ++s) {
         Line *l = &g_machine.run.line[g_machine.run.nlines];
         if (!tpl_line(&p->start[s], l)) continue;
-        encode_line(g_machine.run.nlines);
         g_machine.run.nlines++;
     }
     g_machine.run.set = 0;
@@ -417,7 +848,10 @@ u32 hint_use(void) {
 }
 u32 hint_level(void) { return g_machine.run.hint_level; }
 
-/* Source text exactly as the player built it (pseudo-ops included). */
+static const char *reg_label(u32 r) {
+    return g_machine.abi_names ? isa_reg_abi(g_machine.isa, r) : isa_reg_name(g_machine.isa, r);
+}
+
 u32 line_text(u32 i) {
     Buf b = tbuf();
     if (i >= g_machine.run.nlines) return 0;
@@ -426,12 +860,14 @@ u32 line_text(u32 i) {
     buf_s(&b, o->name);
     for (u32 k = 0; k < o->nargs; ++k) {
         buf_s(&b, k ? ", " : " ");
-        if (o->kind[k] == OPK_REG) buf_s(&b, isa_reg_name(g_machine.isa, (u32)l->arg[k]));
+        if (o->kind[k] == OPK_REG) buf_s(&b, reg_label((u32)l->arg[k]));
+        else if (o->kind[k] == OPK_LABEL) { buf_c(&b, 'L'); buf_i(&b, l->arg[k]); }
+        else if (o->kind[k] == OPK_VREG) { buf_c(&b, 'v'); buf_i(&b, l->arg[k] & 3); }
+        else if (o->kind[k] == OPK_CSR) buf_s(&b, isa_csr_name(g_machine.isa, (u32)l->arg[k]));
         else buf_i(&b, l->arg[k]);
     }
     return b.n;
 }
-/* What the CPU really runs: disassembly of the encoded word. */
 u32 line_real(u32 i) {
     Buf b = tbuf();
     if (i >= g_machine.run.nlines) return 0;
@@ -440,25 +876,76 @@ u32 line_real(u32 i) {
 }
 u32 line_word(u32 i) { return i < g_machine.run.nlines ? g_machine.run.word[i] : 0; }
 
-/* ---------- debugger ---------- */
+/* ---------- debugger & per-puzzle RAM/MMIO setup ---------- */
+static i16 sat16_m(i32 v) { return v > 32767 ? 32767 : v < -32768 ? -32768 : (i16)v; }
+
 static void cpu_load(u32 set) {
     const Puzzle *p = cur();
     Cpu *c = &g_machine.run.cpu;
-    for (u32 r = 0; r < MAX_REGS; ++r) c->x[r] = 0;
-    c->pc = c->cycles = c->changed = c->discarded = c->written = 0;
-    if (set < p->nsets)
-        for (u32 k = 0; k < p->nin; ++k) c->x[p->in_reg[k]] = (u32)p->in[set][k];
+    Cpu z = {0}; *c = z;
+    if (p->chapter >= 5) { c->x[2] = 0x3f0u; c->min_sp = 0x3f0u; } /* initial stack pointer */
+    const i32 *in = (set < p->nsets) ? p->in[set] : p->in[0];
+    for (u32 k = 0; k < p->nin; ++k) c->x[p->in_reg[k]] = (u32)in[k];
+
+    u32 idx = g_machine.puzzle;
+    /* Chapter 5 RAM inputs */
+    if (idx == 41) { ram_w32(c, 0x100u, (u32)in[0]); }
+    else if (idx == 42 || idx == 43) {
+        ram_w32(c, 0x100u, (u32)in[0]); ram_w32(c, 0x104u, (u32)in[1]);
+        ram_w32(c, 0x108u, (u32)in[2]); ram_w32(c, 0x10cu, (u32)(in[0] + 1));
+    }
+    /* Chapter 6 SIMD RAM inputs */
+    else if (idx == 46 || idx == 47 || idx == 66) {
+        i16 a[4] = { (i16)in[0], (i16)in[1], (i16)in[2], (i16)(in[0] / 2) };
+        i16 b[4] = { (i16)in[1], (i16)in[0], (i16)in[2], (i16)1000 };
+        for (u32 i = 0; i < 4u; ++i) { ram_w16(c, 0x100u + i * 2u, a[i]); ram_w16(c, 0x108u + i * 2u, b[i]); }
+    } else if (idx == 48) { /* clamp: samples at 0x100, limit=100 at 0x108 */
+        i16 a[4] = { (i16)in[0], (i16)in[1], (i16)in[2], 150 };
+        for (u32 i = 0; i < 4u; ++i) { ram_w16(c, 0x100u + i * 2u, a[i]); ram_w16(c, 0x108u + i * 2u, 100); }
+    } else if (idx == 49) { /* 8 samples */
+        i16 a[4] = { (i16)in[0], (i16)in[1], (i16)in[2], 4 };
+        i16 b[4] = { (i16)(in[0] + 1), (i16)(in[1] + 2), (i16)(in[2] + 3), 5 };
+        for (u32 i = 0; i < 4u; ++i) { ram_w16(c, 0x100u + i * 2u, a[i]); ram_w16(c, 0x108u + i * 2u, b[i]); }
+    } else if (idx == 50) { /* stereo L0,R0,L1,R1, L2,R2,L3,R3 */
+        i16 a[4] = { (i16)in[0], (i16)(in[0] + 10), (i16)in[1], (i16)(in[1] + 10) };
+        i16 b[4] = { (i16)in[2], (i16)(in[2] + 10), (i16)(in[2] + 1), (i16)(in[2] + 11) };
+        for (u32 i = 0; i < 4u; ++i) { ram_w16(c, 0x100u + i * 2u, a[i]); ram_w16(c, 0x108u + i * 2u, b[i]); }
+    } else if (idx == 51) { /* 4-tap FIR */
+        i16 s[4] = { (i16)in[0], (i16)in[1], (i16)in[2], 4 };
+        i16 t[4] = { 1, 2, 3, 4 };
+        for (u32 i = 0; i < 4u; ++i) { ram_w16(c, 0x100u + i * 2u, s[i]); ram_w16(c, 0x108u + i * 2u, t[i]); }
+    }
+    /* Chapter 8 & 9 MMIO inputs */
+    else if (idx == 58) { c->mmio.gpio_in = (u32)in[0]; }
+    else if (idx == 59) {
+        static const char *const k_u[3] = { "A", "HI", "OK!" };
+        const char *str = k_u[set % 3u];
+        u32 n = 0; while (str[n]) { c->mmio.uart_rx[n] = (u8)str[n]; n++; }
+        c->mmio.uart_rx_n = n;
+    } else if (idx == 60) { c->x[1] = 42u; }
+    else if (idx == 63) { /* debounce button sequences */
+        static const u8 k_b[3][6] = {
+            { 1, 0, 1, 1, 1, 1 }, /* bounces then 3x 1 -> pressed (1) */
+            { 1, 0, 1, 0, 1, 0 }, /* never 3 in a row -> not pressed (0) */
+            { 0, 1, 1, 1, 0, 0 }  /* 3x 1 -> pressed (1) */
+        };
+        for (u32 i = 0; i < 6u; ++i) c->mmio.btn_seq[i] = k_b[set % 3u][i];
+        c->mmio.btn_len = 6u;
+    } else if (idx == 64) {
+        if (in[0]) { c->mmio.uart_rx[0] = (u8)in[0]; c->mmio.uart_rx_n = 1u; }
+    }
 }
 
 static u32 cpu_step(void) {
     Cpu *c = &g_machine.run.cpu;
     if (c->pc >= g_machine.run.nlines) return RUN_DONE;
-    if (isa_execute(g_machine.isa, c, g_machine.run.word[c->pc]) != EXEC_OK) return RUN_ERROR;
+    u32 rc = isa_execute(g_machine.isa, c, g_machine.run.word[c->pc]);
+    if (rc != EXEC_OK) return RUN_ERROR;
     return c->pc >= g_machine.run.nlines ? RUN_DONE : RUN_READY;
 }
 
 u32 reg_count(void) { return cur()->nregs; }
-u32 reg_name(u32 r) { return tstr(isa_reg_name(g_machine.isa, r)); }
+u32 reg_name(u32 r) { return tstr(reg_label(r)); }
 u32 reg_value(u32 r) { return r < MAX_REGS ? g_machine.run.cpu.x[r] : 0; }
 u32 reg_role(u32 r) {
     const Puzzle *p = cur(); u32 role = 0;
@@ -476,6 +963,8 @@ u32 reg_want(u32 r) {
 }
 u32 reg_changed(void) { return g_machine.run.cpu.changed; }
 u32 reg_discarded(void) { return g_machine.run.cpu.discarded; }
+u32 abi_names_get(void) { return g_machine.abi_names; }
+void abi_names_set(u32 on) { g_machine.abi_names = on ? 1u : 0u; }
 
 void dbg_reset(u32 set) {
     g_machine.run.set = set < cur()->nsets ? set : 0;
@@ -486,6 +975,8 @@ u32 dbg_step(void) {
     if (g_machine.run.status == RUN_READY) {
         u32 pc = g_machine.run.cpu.pc;
         g_machine.run.status = cpu_step();
+        if (g_machine.run.cpu.discarded & 1u) sfx_push(&g_machine.sfx, SFX_DRAIN);
+        else if (g_machine.run.cpu.changed) sfx_push(&g_machine.sfx, SFX_HOP);
         log_event(EV_STEP, (i32)pc, (i32)g_machine.run.status);
     }
     return g_machine.run.status;
@@ -494,21 +985,219 @@ u32 dbg_status(void) { return g_machine.run.status; }
 u32 dbg_set(void) { return g_machine.run.set; }
 u32 dbg_pc(void) { return g_machine.run.cpu.pc; }
 u32 dbg_cycles(void) { return g_machine.run.cpu.cycles; }
+u32 dbg_branched(void) { return g_machine.run.cpu.branched; }
+u32 dbg_irq_fired(void) { return g_machine.run.cpu.irq_just_fired; }
+u32 mem_byte(u32 addr) { return addr < CPU_RAM_SIZE ? g_machine.run.cpu.ram[addr] : 0; }
+u32 mem_changed_addr(void) { return g_machine.run.cpu.mem_addr; }
+u32 mem_changed_len(void) { return g_machine.run.cpu.mem_len; }
+i32 vreg_lane(u32 vr, u32 lane) { return (vr < MAX_VREGS && lane < MAX_VLANE) ? g_machine.run.cpu.v[vr][lane] : 0; }
+u32 vreg_changed(void) { return g_machine.run.cpu.vchanged; }
+u32 mmio_gpio_out(void) { return g_machine.run.cpu.mmio.gpio_out; }
+u32 mmio_gpio_in(void) { return g_machine.run.cpu.mmio.gpio_in; }
+u32 mmio_timer_cnt(void) { return g_machine.run.cpu.mmio.timer_cnt; }
+u32 mmio_uart_tx_len(void) { return g_machine.run.cpu.mmio.uart_tx_n; }
+u32 mmio_uart_tx_byte(u32 i) { return i < g_machine.run.cpu.mmio.uart_tx_n ? g_machine.run.cpu.mmio.uart_tx[i] : 0; }
+u32 mmio_dac_len(void) { return g_machine.run.cpu.mmio.dac_n; }
+i32 mmio_dac_sample(u32 i) { return i < g_machine.run.cpu.mmio.dac_n ? g_machine.run.cpu.mmio.dac_fifo[i] : 0; }
+u32 csr_val(u32 idx) {
+    const Csr *cs = &g_machine.run.cpu.csr;
+    switch (idx) {
+    case 0: return cs->mtvec; case 1: return cs->mstatus; case 2: return cs->mie;
+    case 3: return cs->mcause; case 4: return cs->mepc; default: return 0;
+    }
+}
+
+/* ---------- Interactive puzzle controls (Ch3, Ch4, Ch7) ---------- */
+void dec_set_word(u32 w) { g_machine.run.dec_word = w; sfx_push(&g_machine.sfx, SFX_TAP); }
+u32  dec_get_word(void) { return g_machine.run.dec_word; }
+void dec_set_choice(u32 idx, u32 val) { if (idx < 4u) { g_machine.run.dec_choice[idx] = val; sfx_push(&g_machine.sfx, SFX_TAP); } }
+u32  dec_get_choice(u32 idx) { return idx < 4u ? g_machine.run.dec_choice[idx] : 0; }
+u32  dec_prompt_word(u32 idx) {
+    if (cur()->kind == PK_DECODE) return idx < 3u ? k_ch3_decode_words[idx] : 0;
+    if (cur()->kind == PK_ILLEGAL) return idx < 4u ? k_ch3_illegal_words[idx] : 0;
+    return 0x00500093u;
+}
+
+void gate_ui_reset(void) { gate_reset(&g_machine.run.gates); }
+u32  gate_ui_add(u32 kind, u32 in1, u32 in2) { sfx_push(&g_machine.sfx, SFX_TAP); return gate_add(&g_machine.run.gates, kind, in1, in2); }
+void gate_ui_set_out(u32 sum_w, u32 cout_w) { gate_set_out(&g_machine.run.gates, sum_w, cout_w); }
+u32  gate_ui_count(void) { return g_machine.run.gates.ngates; }
+u32  gate_ui_eval(void) { return gate_eval_full_adder(&g_machine.run.gates); }
+
+void cache_ui_reset(void) { cache_reset(&g_machine.run.cache); }
+void cache_ui_set(u32 ways, u32 line_bytes, u32 policy, u32 write_pol, u32 prefetch, u32 transpose_order) {
+    CacheSim *c = &g_machine.run.cache;
+    c->ways = ways; c->line_bytes = line_bytes; c->policy = policy;
+    c->write_pol = write_pol; c->prefetch = prefetch; c->transpose_order = transpose_order;
+    sfx_push(&g_machine.sfx, SFX_TAP);
+}
+void cache_ui_manual(u32 step, u32 slot) {
+    if (step < 8u) {
+        g_machine.run.cache.manual_slot[step] = slot;
+        if (step + 1u > g_machine.run.cache.manual_len) g_machine.run.cache.manual_len = step + 1u;
+        sfx_push(&g_machine.sfx, SFX_TAP);
+    }
+}
+u32 cache_ui_run(void) {
+    u32 trace_id = g_machine.puzzle >= 52u ? g_machine.puzzle - 52u : 0u;
+    return cache_run_trace(&g_machine.run.cache, trace_id);
+}
+u32 cache_ui_stat(u32 which) {
+    const CacheSim *c = &g_machine.run.cache;
+    switch (which) {
+    case 0: return c->hits; case 1: return c->misses; case 2: return c->evictions; case 3: return c->cycles; default: return 0;
+    }
+}
 
 /* ---------- grading ---------- */
+static u32 check_extra_state(u32 idx, u32 s, const Cpu *c, const i32 *in, Buf *m) {
+    if (idx == 41) { /* Copy word: RAM[0x104] == in[0] */
+        u32 got = ram_r32(c, 0x104u), want = (u32)in[0];
+        if (got != want) { buf_s(m, "RAM[0x104] should be "); buf_i(m, (i32)want); buf_s(m, " but is "); buf_i(m, (i32)got); buf_c(m, '.'); return 0; }
+    } else if (idx == 43) { /* Reverse array */
+        u32 want[4] = { (u32)(in[0] + 1), (u32)in[2], (u32)in[1], (u32)in[0] };
+        for (u32 i = 0; i < 4u; ++i) {
+            if (ram_r32(c, 0x100u + i * 4u) != want[i]) { buf_s(m, "Array not reversed at slot "); buf_i(m, (i32)i); buf_c(m, '.'); return 0; }
+        }
+    } else if (idx == 46 || idx == 47) { /* SIMD add / saturating mix */
+        i16 a[4] = { (i16)in[0], (i16)in[1], (i16)in[2], (i16)(in[0] / 2) };
+        i16 b[4] = { (i16)in[1], (i16)in[0], (i16)in[2], 1000 };
+        for (u32 i = 0; i < 4u; ++i) {
+            i32 sum = (i32)a[i] + (i32)b[i];
+            i16 want = idx == 47 ? sat16_m(sum) : (i16)(sum & 0xffff);
+            i16 got = ram_r16(c, 0x110u + i * 2u);
+            if (got != want) { buf_s(m, "Lane "); buf_i(m, (i32)i); buf_s(m, " should be "); buf_i(m, want); buf_s(m, " but is "); buf_i(m, got); buf_c(m, '.'); return 0; }
+        }
+    } else if (idx == 48) { /* Branchless clamp */
+        i16 a[4] = { (i16)in[0], (i16)in[1], (i16)in[2], 150 };
+        for (u32 i = 0; i < 4u; ++i) {
+            i16 want = a[i] > 100 ? 100 : a[i];
+            if (ram_r16(c, 0x110u + i * 2u) != want) { buf_s(m, "Lane "); buf_i(m, (i32)i); buf_s(m, " not clamped."); return 0; }
+        }
+    } else if (idx == 50) { /* Stereo de-interleave */
+        i16 wL[4] = { (i16)in[0], (i16)in[1], (i16)in[2], (i16)(in[2] + 1) };
+        i16 wR[4] = { (i16)(in[0] + 10), (i16)(in[1] + 10), (i16)(in[2] + 10), (i16)(in[2] + 11) };
+        for (u32 i = 0; i < 4u; ++i) {
+            if (ram_r16(c, 0x110u + i * 2u) != wL[i] || ram_r16(c, 0x118u + i * 2u) != wR[i]) { buf_s(m, "Stereo channels mismatch."); return 0; }
+        }
+    } else if (idx == 57) { /* LED 2 on */
+        if (c->mmio.gpio_out != 4u) { buf_s(m, "GPIO_OUT should be 4 (LED 2)."); return 0; }
+    } else if (idx == 58) { /* Button mirror */
+        if (c->mmio.gpio_out != ((u32)in[0] & 1u)) { buf_s(m, "LED does not match button bit 0."); return 0; }
+    } else if (idx == 59) { /* UART echo */
+        if (c->mmio.uart_tx_n != c->mmio.uart_rx_n) { buf_s(m, "UART TX count does not match RX."); return 0; }
+        for (u32 i = 0; i < c->mmio.uart_rx_n; ++i)
+            if (c->mmio.uart_tx[i] != c->mmio.uart_rx[i]) { buf_s(m, "UART echoed wrong byte."); return 0; }
+    } else if (idx == 60) { /* Timer ISR */
+        if (c->csr.irq_count == 0) { buf_s(m, "Timer interrupt never fired."); return 0; }
+        if (c->mmio.gpio_out != 1u) { buf_s(m, "ISR did not turn on LED 0."); return 0; }
+    } else if (idx == 61) { /* Shared counter */
+        if (c->csr.irq_count == 0) { buf_s(m, "Timer interrupt never fired."); return 0; }
+        if (ram_r32(c, 0x100u) != 2u) { buf_s(m, "Shared counter RAM[0x100] should be 2."); return 0; }
+    } else if (idx == 62) { /* Timer blink */
+        if (c->mmio.timer_cnt < 8u || c->mmio.gpio_out != 1u) { buf_s(m, "Wait for timer >= 8, then set GPIO_OUT = 1."); return 0; }
+    } else if (idx == 63) { /* Debounce */
+        u32 want = (s == 1u) ? 0u : 1u;
+        if (c->mmio.gpio_out != want) { buf_s(m, "Debounce output mismatch."); return 0; }
+    } else if (idx == 64) { /* UART command */
+        if (in[0] == 76) {
+            if (c->mmio.gpio_out != 1u || c->mmio.uart_tx_n != 1u || c->mmio.uart_tx[0] != 75u) { buf_s(m, "On 'L', set LED 0 and echo 'K'."); return 0; }
+        } else {
+            if (c->mmio.gpio_out != 0u || c->mmio.uart_tx_n != 0u) { buf_s(m, "Ignore commands other than 'L'."); return 0; }
+        }
+    } else if (idx == 65) { /* Square wave */
+        static const i16 w[4] = { 1000, -1000, 1000, -1000 };
+        if (c->mmio.dac_n < 4u) { buf_s(m, "Write 4 samples to DAC_FIFO."); return 0; }
+        for (u32 i = 0; i < 4u; ++i) if (c->mmio.dac_fifo[i] != w[i]) { buf_s(m, "DAC sample mismatch."); return 0; }
+    } else if (idx == 66) { /* DSP audio mixer */
+        if (c->mmio.dac_n < 4u) { buf_s(m, "Push all 4 mixed samples to DAC_FIFO."); return 0; }
+        i16 a[4] = { (i16)in[0], (i16)in[1], (i16)in[2], (i16)(in[0] / 2) };
+        i16 b[4] = { (i16)in[1], (i16)in[0], (i16)in[2], 1000 };
+        for (u32 i = 0; i < 4u; ++i) {
+            i16 want = sat16_m((i32)a[i] + (i32)b[i]);
+            if (c->mmio.dac_fifo[i] != want) { buf_s(m, "Mixed DAC sample mismatch."); return 0; }
+        }
+    }
+    return 1u;
+}
+
+static u32 finish_check(u32 ok, u32 res, u32 maxc, u32 fail_set) {
+    const Puzzle *p = cur();
+    g_machine.run.fail_set = ok ? 0 : fail_set;
+    u32 earned = res & ~g_machine.stars[g_machine.puzzle];
+    if (ok) { log_event(EV_CHECK_PASS, (i32)res, (i32)g_machine.run.nlines); sfx_push(&g_machine.sfx, SFX_OK); }
+    else    { log_event(EV_CHECK_FAIL, (i32)fail_set, (i32)g_machine.run.nlines); sfx_push(&g_machine.sfx, SFX_MISMATCH); }
+    if (earned) log_event(EV_STAR_EARNED, (i32)earned, (i32)res);
+    for (u32 s = 0; s < SK_COUNT; ++s)
+        if ((p->skills & (1u << s)) && !(p->chapter == 0 && p->round == 0)) g_machine.mastery[s] = bkt_update(g_machine.mastery[s], ok);
+    g_machine.stars[g_machine.puzzle] |= res;
+    g_machine.run.last_result = res;
+    g_machine.run.last_cycles = maxc;
+    return res;
+}
+
 u32 check(void) {
     const Puzzle *p = cur();
-    Cpu saved = g_machine.run.cpu;
     Buf m = buf_init(g_machine.run.msg, sizeof g_machine.run.msg);
-    u32 ok = 1, maxc = 0, written = 0, fail_set = 0;
+
+    /* Non-code interactive puzzles (Ch 3 encode/decode/illegal, Ch 4 gates, Ch 7 cache) */
+    if (p->kind == PK_ENCODE) {
+        u32 ok = g_machine.run.dec_word == 0x00500093u;
+        if (ok) buf_s(&m, "Encoded 0x00500093 (addi x1, x0, 5)!");
+        else { buf_s(&m, "Got "); buf_hex(&m, g_machine.run.dec_word, 8); buf_s(&m, ", want 0x00500093."); }
+        return finish_check(ok, ok ? (RES_WORKS | RES_LINES | RES_CYCLES) : 0u, 1u, 0u);
+    }
+    if (p->kind == PK_DECODE) {
+        u32 ok = 1u;
+        for (u32 i = 0; i < 3u; ++i) if (g_machine.run.dec_choice[i] != k_ch3_decode_ans[i]) ok = 0;
+        buf_s(&m, ok ? "All 3 words decoded!" : "Check the opcode and funct7 bits on each word.");
+        return finish_check(ok, ok ? (RES_WORKS | RES_LINES | RES_CYCLES) : 0u, 1u, 0u);
+    }
+    if (p->kind == PK_ILLEGAL) {
+        u32 ok = g_machine.run.dec_choice[0] == k_ch3_illegal_ans;
+        buf_s(&m, ok ? "Spotted the illegal 0x00000000 word!" : "That word is a valid RV32I instruction.");
+        return finish_check(ok, ok ? (RES_WORKS | RES_LINES | RES_CYCLES) : 0u, 1u, 0u);
+    }
+    if (p->kind == PK_GATES) {
+        u32 ok = gate_eval_full_adder(&g_machine.run.gates);
+        u32 n = g_machine.run.gates.ngates;
+        u32 res = 0;
+        if (ok) {
+            res = RES_WORKS | (n <= p->par_lines ? (RES_LINES | RES_CYCLES) : 0u) | (n <= 5u ? RES_BONUS : 0u);
+            buf_s(&m, "All 8 truth-table rows pass! "); buf_i(&m, (i32)n); buf_s(&m, " gates.");
+        } else buf_s(&m, "Truth table mismatch. Check Sum and Cout wires.");
+        return finish_check(ok, res, n, 0u);
+    }
+    if (p->kind == PK_CACHE) {
+        u32 cyc = cache_ui_run();
+        u32 ok = cyc <= p->par_cycles;
+        u32 res = 0;
+        if (ok) {
+            res = RES_WORKS | RES_LINES | RES_CYCLES;
+            if (p->bonus_mask && g_machine.run.cache.prefetch && cyc <= 120u) res |= RES_BONUS;
+            buf_s(&m, "Cache target met! "); buf_i(&m, (i32)g_machine.run.cache.hits); buf_s(&m, " hits, ");
+            buf_i(&m, (i32)cyc); buf_s(&m, " cycles.");
+        } else {
+            buf_s(&m, "Took "); buf_i(&m, (i32)cyc); buf_s(&m, " cycles (need <= "); buf_i(&m, (i32)p->par_cycles); buf_s(&m, ").");
+        }
+        return finish_check(ok, res, cyc, 0u);
+    }
+
+    /* Code puzzles */
+    Cpu saved = g_machine.run.cpu;
+    u32 ok = 1, maxc = 0, written = 0, fail_set = 0, any_branch = 0, min_sp = 0x3f0u;
     for (u32 s = 0; s < p->nsets && ok; ++s) {
         cpu_load(s);
         u32 st = RUN_READY, n = 0;
-        while (st == RUN_READY && n++ < STEP_LIMIT) st = cpu_step();
+        while (st == RUN_READY && n++ < STEP_LIMIT) {
+            st = cpu_step();
+            if (g_machine.run.cpu.branched) any_branch = 1u;
+        }
         if (st != RUN_DONE) {
             ok = 0;
             fail_set = s;
-            buf_s(&m, "Test "); buf_i(&m, (i32)s + 1); buf_s(&m, ": the program crashed.");
+            buf_s(&m, "Test "); buf_i(&m, (i32)s + 1);
+            buf_s(&m, n >= STEP_LIMIT ? ": never finished (infinite loop)." : ": the program crashed.");
             break;
         }
         u32 want[MAX_IO] = {0};
@@ -519,38 +1208,38 @@ u32 check(void) {
             ok = 0;
             fail_set = s;
             buf_s(&m, "Test "); buf_i(&m, (i32)s + 1); buf_s(&m, " of "); buf_i(&m, (i32)p->nsets);
-            buf_s(&m, ": "); buf_s(&m, isa_reg_name(g_machine.isa, r)); buf_s(&m, " should be ");
+            buf_s(&m, ": "); buf_s(&m, reg_label(r)); buf_s(&m, " should be ");
             buf_i(&m, (i32)want[k]); buf_s(&m, " but is "); buf_i(&m, (i32)got); buf_s(&m, ".");
             break;
         }
+        if (ok && !check_extra_state(g_machine.puzzle, s, &g_machine.run.cpu, p->in[s], &m)) {
+            ok = 0; fail_set = s;
+        }
         if (g_machine.run.cpu.cycles > maxc) maxc = g_machine.run.cpu.cycles;
         written |= g_machine.run.cpu.written;
+        if (g_machine.run.cpu.min_sp < min_sp) min_sp = g_machine.run.cpu.min_sp;
     }
     u32 res = 0;
     if (ok) {
         res = RES_WORKS;
         res |= (g_machine.run.nlines <= p->par_lines) ? RES_LINES : 0;
         res |= (maxc <= p->par_cycles) ? RES_CYCLES : 0;
-        res |= (p->bonus_mask && (written & ~p->bonus_mask) == 0) ? RES_BONUS : 0;
+        if (p->bonus_mask) {
+            if (g_machine.puzzle == 4) res |= ((written & ~p->bonus_mask) == 0) ? RES_BONUS : 0;
+            else if (g_machine.puzzle == 30) res |= (!any_branch) ? RES_BONUS : 0;
+            else if (g_machine.puzzle == 45) res |= ((0x3f0u - min_sp) <= 32u) ? RES_BONUS : 0;
+            else if (g_machine.puzzle == 51) res |= (maxc <= 8u) ? RES_BONUS : 0;
+            else if (g_machine.puzzle == 61) res |= (maxc <= 50u) ? RES_BONUS : 0;
+            else if (g_machine.puzzle == 66) res |= (maxc <= 42u) ? RES_BONUS : 0;
+        }
         if (p->nsets == 1) buf_s(&m, "Test passes. ");
         else { buf_s(&m, "All "); buf_i(&m, (i32)p->nsets); buf_s(&m, " tests pass. "); }
         buf_i(&m, (i32)g_machine.run.nlines); buf_s(&m, g_machine.run.nlines == 1 ? " instruction" : " instructions");
         buf_s(&m, ", ");
         buf_i(&m, (i32)maxc); buf_s(&m, maxc == 1 ? " cycle." : " cycles.");
     }
-    g_machine.run.fail_set = ok ? 0 : fail_set;
-    u32 earned = res & ~g_machine.stars[g_machine.puzzle];
-    if (ok) log_event(EV_CHECK_PASS, (i32)res, (i32)g_machine.run.nlines);
-    else    log_event(EV_CHECK_FAIL, (i32)fail_set, (i32)g_machine.run.nlines);
-    if (earned) log_event(EV_STAR_EARNED, (i32)earned, (i32)res);
-    /* watching the ghost hand is not evidence of skill: boot camp round 0 skips BKT */
-    for (u32 s = 0; s < SK_COUNT; ++s)
-        if ((p->skills & (1u << s)) && !(p->boot && p->round == 0)) g_machine.mastery[s] = bkt_update(g_machine.mastery[s], ok);
-    g_machine.stars[g_machine.puzzle] |= res;
-    g_machine.run.last_result = res;
-    g_machine.run.last_cycles = maxc;
     g_machine.run.cpu = saved;
-    return res;
+    return finish_check(ok, res, maxc, fail_set);
 }
 u32 check_msg(void) { return tstr(g_machine.run.msg); }
 u32 check_cycles(void) { return g_machine.run.last_cycles; }
@@ -565,7 +1254,7 @@ void log_event(u32 type, i32 a, i32 b) {
     e->t_ms = g_machine.now_ms;
     e->type = (u8)type;
     e->puzzle = (u8)g_machine.puzzle;
-    e->skill = (uint16_t)cur()->skills;
+    e->skill = (uint16_t)(cur()->skills & 0xffffu);
     e->a = a;
     e->b = b;
     g_machine.log_n++;
@@ -573,16 +1262,11 @@ void log_event(u32 type, i32 a, i32 b) {
 u32 log_total(void) { return g_machine.log_n; }
 u32 log_cap(void) { return LOG_CAP; }
 i32 log_field(u32 seq, u32 field) {
-    if (seq >= g_machine.log_n || g_machine.log_n - seq > LOG_CAP) return 0; /* overwritten or future */
+    if (seq >= g_machine.log_n || g_machine.log_n - seq > LOG_CAP) return 0;
     const Event *e = &g_machine.log[seq % LOG_CAP];
     switch (field) {
-    case 0: return (i32)e->t_ms;
-    case 1: return e->type;
-    case 2: return e->puzzle;
-    case 3: return e->skill;
-    case 4: return e->a;
-    case 5: return e->b;
-    default: return 0;
+    case 0: return (i32)e->t_ms; case 1: return e->type; case 2: return e->puzzle;
+    case 3: return e->skill; case 4: return e->a; case 5: return e->b; default: return 0;
     }
 }
 u32 ev_name(u32 type) { return tstr(type < EV_COUNT ? k_ev_names[type] : "?"); }
@@ -593,15 +1277,12 @@ float mastery_get(u32 s) { return s < SK_COUNT ? g_machine.mastery[s] : 0.0f; }
 void mastery_set(u32 s, float p) {
     if (s < SK_COUNT && p == p) g_machine.mastery[s] = p < 0.001f ? 0.001f : p > 0.999f ? 0.999f : p;
 }
-
-/* Standard BKT: posterior given the observation, then the learning transition. */
 float bkt_update(float p, u32 correct) {
     float post = correct
         ? p * (1.0f - BKT_SLIP) / (p * (1.0f - BKT_SLIP) + (1.0f - p) * BKT_GUESS)
         : p * BKT_SLIP / (p * BKT_SLIP + (1.0f - p) * (1.0f - BKT_GUESS));
     return post + (1.0f - post) * BKT_LEARN;
 }
-
 static void buf_prob(Buf *b, float p) {
     i32 pm = (i32)(p * 1000.0f + 0.5f);
     if (pm >= 1000) { buf_s(b, "1.000"); return; }
@@ -638,14 +1319,41 @@ u32 export_json(void) {
     return b.n;
 }
 
+/* ---------- Look, SFX (#16), Overworld (#9) ---------- */
 u32  theme_get(void) { return g_machine.theme; }
 void theme_set(u32 t) { g_machine.theme = t < THEME_COUNT ? t : THEME_SOFT; }
 u32  details_get(void) { return g_machine.details; }
 void details_set(u32 on) { g_machine.details = on ? 1u : 0u; }
+u32  sfx_next(void) { return sfx_pop(&g_machine.sfx); }
+void sfx_emit(u32 id) { sfx_push(&g_machine.sfx, id); }
 
-/* ---------- bonus round: Bits (logic in mini_bits.c; these are the JS-facing exports) ---------- */
-static MbEvent g_mbe;   /* last event handed out by bits_event() */
-void bits_start(u32 mode, u32 seed) { mb_start(&g_machine.mb, mode, seed); }
+static u32 chapter_solved(u32 ch) {
+    u32 any = 0;
+    for (u32 i = 0; i < NPUZ; ++i) {
+        if (k_puzzles[i].chapter != ch) continue;
+        any = 1u;
+        if (!(g_machine.stars[i] & RES_WORKS)) return 0u;
+    }
+    return any;
+}
+u32 world_unlocked(void) {
+    u32 mask = 1u; /* area 0 (REG / Ch 1) is always unlocked */
+    for (u32 a = 1u; a < WORLD_AREAS; ++a) {
+        if (chapter_solved(a)) mask |= (1u << a);
+    }
+    g_machine.world.unlocked_mask = mask;
+    return mask;
+}
+u32 world_area(void) { return g_machine.world.area; }
+void world_select(u32 area) {
+    if (area >= WORLD_AREAS) return;
+    if (!((world_unlocked() >> area) & 1u)) return;
+    g_machine.world.area = area;
+}
+
+/* ---------- Bonus round: Bits (#10 hex mode) ---------- */
+static MbEvent g_mbe;
+void bits_start(u32 mode, u32 seed) { u32 fmt = g_machine.mb.fmt; mb_start(&g_machine.mb, mode, seed); g_machine.mb.fmt = fmt; }
 void bits_tick(u32 dt_ms) { mb_tick(&g_machine.mb, dt_ms); }
 u32  bits_toggle(u32 bit) { return mb_toggle(&g_machine.mb, bit); }
 void bits_resume(void) { mb_resume(&g_machine.mb); }
@@ -656,6 +1364,9 @@ u32  bits_reg(void) { return g_machine.mb.reg; }
 u32  bits_mask(void) { return mb_enabled_mask(&g_machine.mb); }
 u32  bits_score(void) { return g_machine.mb.score; }
 u32  bits_mode(void) { return g_machine.mb.mode; }
+void bits_set_format(u32 fmt) { mb_set_format(&g_machine.mb, fmt); }
+u32  bits_format(void) { return g_machine.mb.fmt; }
+u32  bits_nibble(u32 value, u32 hi) { return mb_nibble(value, hi); }
 u32  bits_running(void) { return g_machine.mb.running; }
 u32  bits_over(void) { return g_machine.mb.over; }
 u32  bits_paused(void) { return g_machine.mb.paused; }
@@ -664,6 +1375,60 @@ u32  bits_level(void) { return mb_level(g_machine.mb.score); }
 u32  bits_range(void) { return mb_range(g_machine.mb.score); }
 u32  bits_pkt_state(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].state : 0; }
 u32  bits_pkt_value(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].value : 0; }
-i32  bits_pkt_y(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].y_m : 0; }          /* 1/1000 units, field = 1000 units */
+i32  bits_pkt_y(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].y_m : 0; }
 u32  bits_pkt_timer(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].timer_ms : 0; }
 u32  bits_needed(u32 max) { return mb_bits_needed(max); }
+
+/* ---------- Bonus mini games (#11-#15) ---------- */
+void odo_start(u32 challenge) { mb_odo_start(&g_machine.odo, challenge); }
+u32  odo_add(i32 delta) { u32 w = mb_odo_add(&g_machine.odo, delta); sfx_push(&g_machine.sfx, g_machine.odo.done ? SFX_OK : SFX_TAP); return w; }
+i32  odo_signed(void) { return mb_odo_signed(&g_machine.odo); }
+u32  odo_toggle(u32 bit) { u32 ok = mb_odo_toggle(&g_machine.odo, bit); sfx_push(&g_machine.sfx, g_machine.odo.done ? SFX_OK : SFX_TAP); return ok; }
+u32  odo_value(void) { return g_machine.odo.value; }
+u32  odo_target(void) { return g_machine.odo.target; }
+u32  odo_mode(void) { return g_machine.odo.mode; }
+u32  odo_done(void) { return g_machine.odo.done; }
+
+void shift_start(u32 challenge) { mb_shift_start(&g_machine.shift, challenge); }
+void shift_step(i32 dir) { mb_shift(&g_machine.shift, dir); sfx_push(&g_machine.sfx, mb_shift_done(&g_machine.shift) ? SFX_OK : SFX_HOP); }
+void shift_add_start(void) { mb_shift_add_start(&g_machine.shift); sfx_push(&g_machine.sfx, mb_shift_done(&g_machine.shift) ? SFX_OK : SFX_HOP); }
+u32  shift_value(void) { return g_machine.shift.value; }
+u32  shift_target(void) { return g_machine.shift.target; }
+u32  shift_slides(void) { return g_machine.shift.slides; }
+u32  shift_par(void) { return g_machine.shift.par; }
+u32  shift_lost(void) { return g_machine.shift.lost; }
+u32  shift_done(void) { return mb_shift_done(&g_machine.shift); }
+
+void fde_start(u32 puzzle) { mb_fde_start(&g_machine.fde, puzzle); g_machine.fde.isa = g_machine.isa; }
+u32  fde_tap(u32 phase) { u32 ok = mb_fde_tap(&g_machine.fde, phase); sfx_push(&g_machine.sfx, ok ? (g_machine.fde.done ? SFX_OK : SFX_HOP) : SFX_MISMATCH); return ok; }
+u32  fde_pc(void) { return mb_fde_pc(&g_machine.fde); }
+u32  fde_phase(void) { return g_machine.fde.phase; }
+u32  fde_steps(void) { return g_machine.fde.steps; }
+u32  fde_done(void) { return g_machine.fde.done; }
+u32  fde_nlines(void) { return g_machine.fde.nlines; }
+u32  fde_line_text(u32 i) {
+    Buf b = tbuf();
+    if (i < g_machine.fde.nlines) isa_disasm(g_machine.isa, g_machine.fde.words[i], &b);
+    return b.n;
+}
+u32  fde_reg(u32 r) { return r < MAX_REGS ? g_machine.fde.cpu.x[r] : 0; }
+u32  fde_visited_len(void) { return g_machine.fde.nvisited; }
+u32  fde_visited(u32 i) { return i < g_machine.fde.nvisited ? g_machine.fde.visited[i] : 0; }
+
+void shelf_start(u32 challenge) { mb_shelf_start(&g_machine.shelf, challenge); }
+u32  shelf_sw(u32 r, u32 slot) { u32 ok = mb_shelf_sw(&g_machine.shelf, r, slot); sfx_push(&g_machine.sfx, ok ? (mb_shelf_done(&g_machine.shelf) ? SFX_OK : SFX_HOP) : SFX_MISMATCH); return ok; }
+u32  shelf_lw(u32 r, u32 slot) { u32 ok = mb_shelf_lw(&g_machine.shelf, r, slot); sfx_push(&g_machine.sfx, ok ? (mb_shelf_done(&g_machine.shelf) ? SFX_OK : SFX_HOP) : SFX_MISMATCH); return ok; }
+u32  shelf_mv(u32 rd, u32 rs) { u32 ok = mb_shelf_mv(&g_machine.shelf, rd, rs); sfx_push(&g_machine.sfx, ok ? SFX_TAP : SFX_MISMATCH); return ok; }
+u32  shelf_add(u32 rd, u32 r1, u32 r2) { u32 ok = mb_shelf_add(&g_machine.shelf, rd, r1, r2); sfx_push(&g_machine.sfx, ok ? (mb_shelf_done(&g_machine.shelf) ? SFX_OK : SFX_HOP) : SFX_MISMATCH); return ok; }
+u32  shelf_reg(u32 r) { return r < SHELF_REGS ? g_machine.shelf.reg[r] : 0; }
+u32  shelf_mem(u32 slot) { return slot < SHELF_SLOTS ? g_machine.shelf.mem[slot] : 0; }
+u32  shelf_cost(void) { return g_machine.shelf.cost; }
+u32  shelf_done(void) { return mb_shelf_done(&g_machine.shelf); }
+
+void mc_start(u32 challenge) { g_machine.mc.isa = g_machine.isa; mb_mc_start(&g_machine.mc, challenge); }
+u32  mc_set(u32 field, u32 value) { u32 ok = mb_mc_set(&g_machine.mc, field, value); sfx_push(&g_machine.sfx, mb_mc_done(&g_machine.mc) ? SFX_OK : (ok ? SFX_TAP : SFX_MISMATCH)); return ok; }
+u32  mc_word(void) { return g_machine.mc.word; }
+u32  mc_target(void) { return g_machine.mc.target; }
+u32  mc_done(void) { return mb_mc_done(&g_machine.mc); }
+u32  mc_reverse(void) { return g_machine.mc.reverse; }
+u32  mc_is_r_type(void) { return g_machine.mc.is_r_type; }

@@ -173,10 +173,10 @@ static u32 follow_guide(void) {
 
 static void test_bootcamp(void) {
     init();
-    CHECK(puzzle_count() == 26, "puzzle count %u", puzzle_count());
+    CHECK(puzzle_count() == 67, "puzzle count %u", puzzle_count());
     for (u32 i = 0; i < 5; ++i) CHECK(puzzle_chapter(i) == 1, "puzzle %u is chapter 1", i);
     u32 lessons = 0, ch0 = 0;
-    for (u32 i = 5; i < puzzle_count(); ++i) {
+    for (u32 i = 5; i < 26; ++i) {
         CHECK(puzzle_chapter(i) == 0, "puzzle %u is chapter 0", i);
         CHECK(puzzle_lesson(i) == (i - 5) / 3 && puzzle_round(i) == (i - 5) % 3, "lesson/round of %u", i);
         if (puzzle_round(i) == 0) lessons++;
@@ -184,7 +184,7 @@ static void test_bootcamp(void) {
     }
     CHECK(lessons == 7 && ch0 == 21, "7 lessons x 3 rounds (%u, %u)", lessons, ch0);
     /* every round: fails as shipped, then the guide walks the program to a perfect solve */
-    for (u32 i = 5; i < puzzle_count(); ++i) {
+    for (u32 i = 5; i < 26; ++i) {
         puzzle_select(i);
         puzzle_line();
         CHECK(strlen(text_str()) > 0 && strlen(text_str()) <= 60, "p%u line '%s'", i, text_str());
@@ -441,6 +441,317 @@ static void test_theme(void) {
     theme_set(THEME_SOFT); details_set(0);
 }
 
+
+static void test_new_encodings(void) {
+    puzzle_select(66); /* Chapter 9: all ops allowed, 16 regs */
+    struct { const char *m; i32 a, b, c; u32 w; const char *real; } t[] = {
+        { "beq",   1, 2, 2,   0x00208463u, "beq x1, x2, 8" },
+        { "bne",   1, 0, 0,   0x00009063u, "bne x1, x0, 0" },
+        { "blt",   1, 2, 2,   0x0020c463u, "blt x1, x2, 8" },
+        { "bge",   1, 2, 2,   0x0020d463u, "bge x1, x2, 8" },
+        { "j",     2, 0, 0,   0x0080006fu, "jal x0, 8" },
+        { "jal",   1, 2, 0,   0x008000efu, "jal x1, 8" },
+        { "jalr",  0, 1, 0,   0x00008067u, "jalr x0, x1, 0" },
+        { "lui",   1, 0x12346, 0, 0x123460b7u, "lui x1, 0x12346" },
+        { "and",   3, 1, 2,   0x0020f1b3u, "and x3, x1, x2" },
+        { "or",    3, 1, 2,   0x0020e1b3u, "or x3, x1, x2" },
+        { "xor",   3, 1, 2,   0x0020c1b3u, "xor x3, x1, x2" },
+        { "andi",  2, 1, -16, 0xff00f113u, "andi x2, x1, -16" },
+        { "ori",   2, 1, 7,   0x0070e113u, "ori x2, x1, 7" },
+        { "xori",  2, 1, -1,  0xfff0c113u, "xori x2, x1, -1" },
+        { "sll",   3, 1, 2,   0x002091b3u, "sll x3, x1, x2" },
+        { "srl",   3, 1, 2,   0x0020d1b3u, "srl x3, x1, x2" },
+        { "sra",   3, 1, 2,   0x4020d1b3u, "sra x3, x1, x2" },
+        { "slli",  2, 1, 3,   0x00309113u, "slli x2, x1, 3" },
+        { "srli",  2, 1, 31,  0x01f0d113u, "srli x2, x1, 31" },
+        { "srai",  2, 1, 31,  0x41f0d113u, "srai x2, x1, 31" },
+        { "slt",   3, 1, 2,   0x0020a1b3u, "slt x3, x1, x2" },
+        { "sltu",  3, 1, 2,   0x0020b1b3u, "sltu x3, x1, x2" },
+        { "slti",  2, 1, 0,   0x0000a113u, "slti x2, x1, 0" },
+        { "sltiu", 2, 1, 1,   0x0010b113u, "sltiu x2, x1, 1" },
+        { "lw",    1, 0, 256, 0x10002083u, "lw x1, 256(x0)" },
+        { "sw",    1, 0, 260, 0x10102223u, "sw x1, 260(x0)" },
+        { "lh",    1, 0, 256, 0x10001083u, "lh x1, 256(x0)" },
+        { "sh",    1, 0, 256, 0x10101023u, "sh x1, 256(x0)" },
+        { "lb",    1, 0, 256, 0x10000083u, "lb x1, 256(x0)" },
+        { "lbu",   1, 0, 256, 0x10004083u, "lbu x1, 256(x0)" },
+        { "sb",    1, 0, 256, 0x10100023u, "sb x1, 256(x0)" },
+        { "call",  2, 0, 0,   0x008000efu, "jal x1, 8" },
+        { "ret",   0, 0, 0,   0x00008067u, "jalr x0, x1, 0" },
+        { "csrrw", 0, 0, 1,   0x30509073u, "csrrw x0, mtvec, x1" },
+        { "csrrs", 0, 1, 1,   0x3000a073u, "csrrs x0, mstatus, x1" },
+        { "mret",  0, 0, 0,   0x30200073u, "mret" },
+    };
+    for (u32 i = 0; i < sizeof t / sizeof t[0]; ++i) {
+        u32 w = word_of(t[i].m, t[i].a, t[i].b, t[i].c);
+        CHECK(w == t[i].w, "enc %s got 0x%08x want 0x%08x", t[i].m, w, t[i].w);
+        line_real(0);
+        CHECK(!strcmp(text_str(), t[i].real), "disasm %s got '%s' want '%s'", t[i].m, text_str(), t[i].real);
+    }
+    /* misaligned lw/sw faults cleanly */
+    Row mis[] = {{"lw", {1, 0, 257}}};
+    load(mis, 1); dbg_reset(0);
+    CHECK(dbg_step() == RUN_ERROR, "misaligned lw faults");
+    /* infinite loop reports never finished */
+    puzzle_select(26);
+    Row inf[] = {{"j", {0, 0, 0}}};
+    load(inf, 1);
+    CHECK(check() == 0, "infinite loop fails");
+    check_msg(); CHECK(strstr(text_str(), "never finished") != NULL, "infinite loop msg '%s'", text_str());
+}
+
+static void check_sol(u32 p, const Row *rows, u32 n, u32 want_mask) {
+    puzzle_select(p);
+    CHECK(puzzle_skills() != 0, "p%u has skills", p);
+    load(rows, n);
+    u32 r = check();
+    check_msg();
+    CHECK((r & want_mask) == want_mask, "p%u '%s' got %u want mask %u (%s)", p, "", r, want_mask, text_str());
+}
+
+static void test_ch2_to_ch9(void) {
+    /* Chapter 2 (26..30) */
+    Row p26[] = {{"mv",{3,1,0}}, {"bge",{1,2,3}}, {"mv",{3,2,0}}};
+    check_sol(26, p26, 3, 7);
+    Row p26_bad[] = {{"li",{3,7,0}}}; puzzle_select(26); load(p26_bad, 1); CHECK(check() == 0, "p26 hardcode fails");
+
+    Row p27[] = {{"li",{2,0,0}}, {"beq",{1,0,5}}, {"addi",{1,1,-1}}, {"addi",{2,2,1}}, {"bne",{1,0,2}}};
+    check_sol(27, p27, 5, 7);
+
+    Row p28[] = {{"li",{2,0,0}}, {"beq",{1,0,5}}, {"add",{2,2,1}}, {"addi",{1,1,-1}}, {"bne",{1,0,2}}};
+    check_sol(28, p28, 5, 7);
+
+    Row p29[] = {{"li",{3,0,0}}, {"beq",{2,0,5}}, {"add",{3,3,1}}, {"addi",{2,2,-1}}, {"bne",{2,0,2}}};
+    check_sol(29, p29, 5, 7);
+
+    Row p30[] = {{"mv",{2,1,0}}, {"bge",{1,0,3}}, {"sub",{2,0,1}}};
+    check_sol(30, p30, 3, 7);
+    Row p30_bf[] = {{"srai",{3,1,31}}, {"xor",{2,1,3}}, {"sub",{2,2,3}}};
+    check_sol(30, p30_bf, 3, 15); /* branch-free bonus! */
+
+    /* Chapter 3 (31..35) */
+    puzzle_select(31); CHECK(check() == 0, "p31 fails before encode");
+    dec_set_word(0x00500093u); CHECK((check() & 7) == 7, "p31 hand-encode passes");
+
+    puzzle_select(32); CHECK(check() == 0, "p32 fails before decode");
+    dec_set_choice(0, 1); dec_set_choice(1, 2); dec_set_choice(2, 3);
+    CHECK((check() & 7) == 7, "p32 decode words passes");
+
+    puzzle_select(33); CHECK(check() == 0, "p33 fails before spot");
+    dec_set_choice(0, 2); CHECK((check() & 7) == 7, "p33 spot illegal passes");
+
+    Row p34[] = {{"addi",{1,0,-1}}}; check_sol(34, p34, 1, 7);
+    Row p35[] = {{"lui",{1,0x12346,0}}, {"addi",{1,1,-1}}}; check_sol(35, p35, 2, 7);
+
+    /* Chapter 4 (36..40) */
+    Row p36[] = {{"andi",{2,1,-16}}}; check_sol(36, p36, 1, 7);
+    Row p37[] = {{"slli",{3,1,3}}, {"slli",{4,1,1}}, {"add",{2,3,4}}}; check_sol(37, p37, 3, 7);
+    Row p38[] = {{"slti",{2,1,0}}}; check_sol(38, p38, 1, 7);
+    Row p39[] = {{"sltu",{3,1,2}}}; check_sol(39, p39, 1, 7);
+    Row p39_bad[] = {{"slt",{3,1,2}}}; puzzle_select(39); load(p39_bad, 1); CHECK(check() == 0, "p39 signed trap fails");
+
+    puzzle_select(40); CHECK(check() == 0, "p40 fails empty");
+    gate_ui_reset();
+    gate_ui_add(GATE_XOR, 0, 1); /* w3 = A^B */
+    gate_ui_add(GATE_XOR, 3, 2); /* w4 = Sum */
+    gate_ui_add(GATE_AND, 0, 1); /* w5 = A&B */
+    gate_ui_add(GATE_AND, 3, 2); /* w6 = (A^B)&Cin */
+    gate_ui_add(GATE_OR,  5, 6); /* w7 = Cout */
+    gate_ui_set_out(4, 7);
+    CHECK((check() & 15) == 15, "p40 full adder 5 gates passes with bonus");
+
+    /* Chapter 5 (41..45) */
+    Row p41[] = {{"lw",{1,0,256}}, {"sw",{1,0,260}}}; check_sol(41, p41, 2, 7);
+    Row p42[] = {{"li",{3,256,0}}, {"lw",{1,3,0}}, {"lw",{4,3,4}}, {"add",{1,1,4}}, {"lw",{4,3,8}}, {"add",{1,1,4}}, {"lw",{4,3,12}}, {"add",{1,1,4}}};
+    check_sol(42, p42, 8, 7);
+    Row p43[] = {{"li",{3,256,0}}, {"lw",{1,3,0}}, {"lw",{2,3,12}}, {"sw",{2,3,0}}, {"sw",{1,3,12}}, {"lw",{1,3,4}}, {"lw",{2,3,8}}, {"sw",{2,3,4}}, {"sw",{1,3,8}}};
+    check_sol(43, p43, 9, 7);
+    Row p44[] = {{"call",{3,0,0}}, {"call",{3,0,0}}, {"j",{5,0,0}}, {"add",{10,10,10}}, {"ret",{0,0,0}}};
+    check_sol(44, p44, 5, 7);
+    /* p45 factorial: iterative/recursive */
+    Row p45[] = {{"li",{11,1,0}}, {"li",{12,1,0}}, {"bge",{12,10,9}}, {"mv",{13,11,0}}, {"mv",{14,10,0}},
+                 {"add",{11,11,13}}, {"addi",{14,14,-1}}, {"bge",{14,12,5}}, {"sub",{11,11,13}}, {"addi",{10,10,-1}}, {"j",{2,0,0}}};
+    /* simpler: multiply via nested loop? Wait: let's write a clean 10-line factorial */
+    Row p45b[] = {
+        {"li",{11,1,0}},      /* 0: res = 1 */
+        {"beq",{10,0,9}},     /* 1: if n==0 done */
+        {"mv",{12,11,0}},     /* 2: acc = res (for mul) */
+        {"mv",{13,10,0}},     /* 3: cnt = n */
+        {"addi",{13,13,-1}},  /* 4: cnt-- */
+        {"beq",{13,0,8}},     /* 5: if cnt==0 next n */
+        {"add",{11,11,12}},   /* 6: res += acc */
+        {"j",{4,0,0}},        /* 7: mul loop */
+        {"addi",{10,10,-1}},  /* 8: n-- */
+        {"bne",{10,0,2}},     /* 9: outer loop -> wait if n==0 from line 1, line 9 bne x10,x0,2 won't jump! */
+        {"mv",{10,11,0}}      /* 10: a0 = res */
+    };
+    (void)p45;
+    check_sol(45, p45b, 11, 1 | 8); /* works + stack bonus */
+
+    /* Chapter 6 (46..51) */
+    Row p46[] = {{"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vadd",{2,0,1}}, {"vst",{2,0,272}}}; check_sol(46, p46, 4, 7);
+    Row p47[] = {{"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vqadd",{2,0,1}}, {"vst",{2,0,272}}}; check_sol(47, p47, 4, 7);
+    Row p48[] = {{"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vmask",{2,0,1}}, {"vsel",{2,1,0}}, {"vst",{2,0,272}}}; check_sol(48, p48, 5, 7);
+    Row p49[] = {{"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vadd",{0,0,1}}, {"vhsum",{1,0,0}}}; check_sol(49, p49, 4, 7);
+    Row p50[] = {{"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vdeint",{2,0,1}}, {"vst",{2,0,272}}, {"vst",{3,0,280}}}; check_sol(50, p50, 5, 7);
+    Row p51[] = {{"li",{1,0,0}}, {"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vmac",{1,0,1}}}; check_sol(51, p51, 4, 15);
+
+    /* Chapter 7 (52..56) */
+    puzzle_select(52); CHECK(check() == 0, "p52 fails default");
+    cache_ui_manual(0, 0); cache_ui_manual(1, 1); cache_ui_manual(2, 0); cache_ui_manual(3, 1); cache_ui_manual(4, 0); cache_ui_manual(5, 1);
+    CHECK((check() & 7) == 7, "p52 manual cache passes");
+
+    puzzle_select(53); CHECK(check() == 0, "p53 direct-mapped thrashes");
+    cache_ui_set(2, 4, CACHE_LRU, CACHE_WT, 0, 0); CHECK((check() & 7) == 7, "p53 2-way passes");
+
+    puzzle_select(54); CHECK(check() == 0, "p54 FIFO fails");
+    cache_ui_set(4, 4, CACHE_LRU, CACHE_WT, 0, 0); CHECK((check() & 7) == 7, "p54 LRU passes");
+
+    puzzle_select(55); CHECK(check() == 0, "p55 WT fails");
+    cache_ui_set(1, 4, CACHE_LRU, CACHE_WB, 0, 0); CHECK((check() & 7) == 7, "p55 WB passes");
+
+    puzzle_select(56); CHECK(check() == 0, "p56 col-major fails");
+    cache_ui_set(1, 16, CACHE_LRU, CACHE_WT, 1, 1); CHECK((check() & 15) == 15, "p56 row-major + prefetch passes with bonus");
+
+    /* Chapter 8 (57..61) */
+    Row p57[] = {{"li",{1,4,0}}, {"sw",{1,0,1024}}}; check_sol(57, p57, 2, 7);
+    Row p58[] = {{"lw",{1,0,1028}}, {"andi",{1,1,1}}, {"sw",{1,0,1024}}}; check_sol(58, p58, 3, 7);
+    Row p59[] = {{"lw",{1,0,1048}}, {"beq",{1,0,5}}, {"lw",{2,0,1044}}, {"sw",{2,0,1040}}, {"j",{0,0,0}}}; check_sol(59, p59, 5, 7);
+    Row p60[] = {
+        {"li",{2,36,0}},      /* 0: ISR at line 9 (byte 36) */
+        {"csrrw",{0,0,2}},    /* 1: mtvec = 36 */
+        {"li",{2,128,0}},     /* 2: MTIE */
+        {"csrrs",{0,2,2}},    /* 3: mie |= 128 */
+        {"li",{2,8,0}},       /* 4: MIE */
+        {"csrrs",{0,1,2}},    /* 5: mstatus |= 8 */
+        {"li",{2,10,0}},      /* 6: cmp = 10 */
+        {"sw",{2,0,1036}},    /* 7: TIMG_CMP = 10 -> triggers IRQ! */
+        {"j",{12,0,0}},       /* 8: done */
+        {"li",{3,1,0}},       /* 9: ISR: x3 = 1 (x1 untouched!) */
+        {"sw",{3,0,1024}},    /* 10: GPIO_OUT = 1 */
+        {"sw",{0,0,1056}},    /* 11: TIMG_CLR */
+        {"mret",{0,0,0}}      /* 12: wait: line 8 jumped to 12 which is mret! Let's jump to 13 (end) */
+    };
+    p60[8].a[0] = 13;
+    check_sol(60, p60, 13, 7);
+
+    Row p61[] = {
+        {"li",{2,48,0}},      /* 0: ISR at line 12 (byte 48) */
+        {"csrrw",{0,0,2}},    /* 1: mtvec */
+        {"li",{2,128,0}},     /* 2 */
+        {"csrrs",{0,2,2}},    /* 3: mie */
+        {"li",{2,8,0}},       /* 4 */
+        {"csrrs",{0,1,2}},    /* 5: mstatus */
+        {"li",{2,8,0}},       /* 6 */
+        {"sw",{2,0,1036}},    /* 7: TIMG_CMP = 8 (fires before main RMW) */
+        {"lw",{3,0,256}},     /* 8: main load */
+        {"addi",{3,3,1}},     /* 9: main ++ */
+        {"sw",{3,0,256}},     /* 10: main store */
+        {"j",{17,0,0}},       /* 11: end */
+        {"lw",{5,0,256}},     /* 12: ISR load */
+        {"addi",{5,5,1}},     /* 13: ISR ++ */
+        {"sw",{5,0,256}},     /* 14: ISR store */
+        {"sw",{0,0,1056}},    /* 15: TIMG_CLR */
+        {"mret",{0,0,0}}      /* 16 */
+    };
+    check_sol(61, p61, 17, 15);
+
+    /* Chapter 9 (62..66) */
+    Row p62[] = {{"lw",{1,0,1032}}, {"li",{2,8,0}}, {"blt",{1,2,0}}, {"li",{3,1,0}}, {"sw",{3,0,1024}}}; check_sol(62, p62, 5, 7);
+    Row p63[] = {
+        {"li",{2,0,0}}, {"li",{3,6,0}}, {"li",{4,3,0}},
+        {"lw",{1,0,1028}}, {"beq",{1,0,7}}, {"addi",{2,2,1}}, {"j",{8,0,0}},
+        {"li",{2,0,0}}, {"beq",{2,4,11}}, {"addi",{3,3,-1}}, {"bne",{3,0,3}}, {"j",{13,0,0}},
+        {"li",{5,1,0}}, {"sw",{5,0,1024}}
+    };
+    p63[8].a[2] = 12; p63[11].a[0] = 14;
+    check_sol(63, p63, 14, 1); /* passes */
+    Row p64[] = {{"lw",{1,0,1044}}, {"li",{2,76,0}}, {"bne",{1,2,7}}, {"li",{3,1,0}}, {"sw",{3,0,1024}}, {"li",{3,75,0}}, {"sw",{3,0,1040}}}; check_sol(64, p64, 7, 7);
+    Row p65[] = {{"li",{1,1000,0}}, {"li",{2,-1000,0}}, {"sw",{1,0,1052}}, {"sw",{2,0,1052}}, {"sw",{1,0,1052}}, {"sw",{2,0,1052}}}; check_sol(65, p65, 6, 7);
+    Row p66[] = {
+        {"vld",{0,0,256}}, {"vld",{1,0,264}}, {"vqadd",{2,0,1}}, {"vst",{2,0,272}},
+        {"lh",{1,0,272}}, {"sw",{1,0,1052}}, {"lh",{1,0,274}}, {"sw",{1,0,1052}},
+        {"lh",{1,0,276}}, {"sw",{1,0,1052}}, {"lh",{1,0,278}}, {"sw",{1,0,1052}}
+    };
+    check_sol(66, p66, 12, 15);
+}
+
+static void test_minigames_and_world_sfx(void) {
+    /* #16 SFX queue FIFO and bounded */
+    while (sfx_next()) {}
+    sfx_emit(SFX_TAP); sfx_emit(SFX_HOP); sfx_emit(SFX_OK);
+    CHECK(sfx_next() == SFX_TAP && sfx_next() == SFX_HOP && sfx_next() == SFX_OK && sfx_next() == SFX_NONE, "sfx FIFO");
+    for (u32 i = 0; i < 32; ++i) sfx_emit(SFX_TAP);
+    u32 cnt = 0; while (sfx_next()) cnt++;
+    CHECK(cnt == SFX_CAP, "sfx bounded (%u)", cnt);
+
+    /* #9 Overworld unlocked follows solved puzzles; locked area refused */
+    init();
+    CHECK(world_unlocked() == 1u && world_area() == 0u, "only area 0 unlocked initially");
+    world_select(1); CHECK(world_area() == 0u, "locked area 1 refused");
+    for (u32 i = 0; i < 5; ++i) stars_set(i, RES_WORKS);
+    CHECK((world_unlocked() & 3u) == 3u, "area 1 unlocked after Ch1 solved");
+    world_select(1); CHECK(world_area() == 1u, "unlocked area 1 selectable");
+
+    /* #10 Bits hex nibbles */
+    CHECK(mb_nibble(0x2Au, 1) == 2u && mb_nibble(0x2Au, 0) == 10u, "mb_nibble(0x2A)");
+    bits_set_format(MBF_HEX); bits_start(MB_CALM, 42);
+    CHECK(bits_format() == MBF_HEX && bits_nibble(0x2Au, 1) == 2u, "bits hex mode persists");
+    bits_set_format(MBF_DEC);
+
+    /* #11 Odometer */
+    MiniOdo odo;
+    mb_odo_start(&odo, 0);
+    odo.value = 255u;
+    CHECK(mb_odo_add(&odo, 1) == 1u && odo.value == 0u, "255+1 wraps to 0");
+    odo.value = 0xFFu; CHECK(mb_odo_signed(&odo) == -1, "0xFF signed == -1");
+    odo.value = 0x80u; CHECK(mb_odo_signed(&odo) == -128, "0x80 signed == -128");
+    odo.width = 32u; odo.value = 0xFFFFFFFFu;
+    CHECK(mb_odo_add(&odo, 1) == 1u && odo.value == 0u, "32-bit wrap");
+    odo_start(1); odo_toggle(0); odo_toggle(1); odo_toggle(3); odo_toggle(4); odo_toggle(5); odo_toggle(6); odo_toggle(7);
+    CHECK(odo_signed() == -5 && odo_done() == 1u, "odo challenge 1 (-5) solvable");
+
+    /* #12 Shifting */
+    shift_start(0);
+    shift_step(1); CHECK(shift_value() == 10u, "5<<1 == 10");
+    shift_step(1); shift_step(1); CHECK(shift_value() == 40u && shift_done() == 1u && shift_slides() == 3u, "5<<3 == 40");
+    shift_start(2); shift_step(-1); shift_step(-1); CHECK(shift_value() == 10u && shift_done() == 1u, "40>>2 == 10");
+    shift_start(3); shift_step(1); CHECK(shift_value() == 254u && shift_lost() == 1u && shift_done() == 1u, "255<<1 == 254");
+
+    /* #13 FDE conveyor */
+    fde_start(0);
+    CHECK(!fde_tap(FDE_DECODE), "wrong phase refused");
+    for (u32 i = 0; i < 3; ++i) {
+        CHECK(fde_tap(FDE_FETCH) && fde_tap(FDE_DECODE) && fde_tap(FDE_EXEC), "fde cycle %u", i);
+    }
+    CHECK(fde_done() == 1u && fde_steps() == 9u && fde_reg(3) == 10u, "fde 3 insns = 9 taps, x3=10");
+    fde_start(2); /* branch skips line 2 */
+    for (u32 i = 0; i < 3; ++i) { fde_tap(FDE_FETCH); fde_tap(FDE_DECODE); fde_tap(FDE_EXEC); }
+    CHECK(fde_done() == 1u && fde_visited_len() == 3u && fde_visited(0) == 0 && fde_visited(1) == 1 && fde_visited(2) == 3 && fde_reg(2) == 6u, "fde branch skips line 2");
+
+    /* #14 Registers vs memory shelf */
+    shelf_start(0);
+    CHECK(!shelf_sw(1, 16), "out-of-range slot refused");
+    CHECK(shelf_sw(1, 3) && shelf_lw(2, 3) && shelf_done() == 1u && shelf_cost() == 10u, "shelf ch0 sw+lw=10");
+    shelf_start(1);
+    shelf_lw(1, 0); shelf_lw(2, 1); shelf_sw(2, 0); shelf_sw(1, 1);
+    CHECK(shelf_done() == 1u && shelf_cost() == 20u, "shelf ch1 swap=20");
+    shelf_start(2);
+    shelf_lw(1, 0); shelf_lw(2, 1); shelf_add(1, 1, 2); shelf_lw(2, 2); shelf_add(1, 1, 2); shelf_lw(2, 3); shelf_add(1, 1, 2);
+    CHECK(shelf_done() == 1u && shelf_reg(1) == 24u && shelf_cost() == 23u, "shelf ch2 sum=24 cost=23");
+
+    /* #15 Machine-code builder */
+    mc_start(0); /* addi x1, x0, 5 = 0x00500093 */
+    mc_set(MCF_OPCODE, 0x13u); mc_set(MCF_RD, 1u); mc_set(MCF_F3, 0u); mc_set(MCF_RS1, 0u); mc_set(MCF_IMM, 5u);
+    CHECK(mc_word() == 0x00500093u && mc_done() == 1u, "mc addi x1,x0,5 == 0x00500093");
+    mc_start(1); /* add x3, x1, x2 = 0x002081B3 */
+    mc_set(MCF_OPCODE, 0x33u); mc_set(MCF_RD, 3u); mc_set(MCF_F3, 0u); mc_set(MCF_RS1, 1u); mc_set(MCF_RS2, 2u); mc_set(MCF_F7, 0u);
+    CHECK(mc_word() == 0x002081B3u && mc_done() == 1u, "mc add x3,x1,x2 == 0x002081B3");
+    mc_start(3); /* reverse round */
+    mc_set(MCF_OPCODE, 0x33u); mc_set(MCF_RD, 3u); mc_set(MCF_F3, 0u); mc_set(MCF_RS1, 1u); mc_set(MCF_RS2, 2u); mc_set(MCF_F7, 0u);
+    CHECK(mc_reverse() == 1u && mc_done() == 1u, "mc reverse round passes");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -454,6 +765,9 @@ int main(void) {
     test_bits_play();
     test_bits_modes();
     test_theme();
+    test_new_encodings();
+    test_ch2_to_ch9();
+    test_minigames_and_world_sfx();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

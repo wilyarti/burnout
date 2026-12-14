@@ -7,6 +7,7 @@
 #define BURNOUT_MACHINE_H
 #include "isa.h"
 #include "mini_bits.h"
+#include "mini_games.h"
 #include <stdint.h>
 
 #define EXPORT __attribute__((visibility("default")))
@@ -14,6 +15,7 @@
 enum { RUN_READY = 0, RUN_DONE = 1, RUN_ERROR = 2 };
 enum { RES_WORKS = 1, RES_LINES = 2, RES_CYCLES = 4, RES_BONUS = 8 };
 enum { ROLE_IN = 1, ROLE_OUT = 2 };
+enum { PK_CODE = 0, PK_ENCODE = 1, PK_DECODE = 2, PK_ILLEGAL = 3, PK_GATES = 4, PK_CACHE = 5 };
 
 EXPORT void      init(void);
 EXPORT uintptr_t text_ptr(void);
@@ -32,13 +34,15 @@ EXPORT u32 pal_class(u32 i);
 EXPORT u32 pal_allowed(u32 i);
 EXPORT i32 pal_imm_min(u32 i);
 EXPORT i32 pal_imm_max(u32 i);
+EXPORT u32 csr_name(u32 idx);
 
 /* Puzzles */
 EXPORT u32 puzzle_count(void);
 EXPORT u32 puzzle_index(void);
 EXPORT void puzzle_select(u32 i);
 EXPORT u32 puzzle_title(u32 i);
-EXPORT u32 puzzle_chapter(u32 i);   /* 0 = boot camp, 1 = registers */
+EXPORT u32 puzzle_chapter(u32 i);   /* 0 = boot camp, 1..9 = chapters */
+EXPORT u32 puzzle_kind(u32 i);      /* PK_* */
 EXPORT u32 puzzle_lesson(u32 i);    /* boot camp lesson number, 0-based */
 EXPORT u32 puzzle_round(u32 i);     /* boot camp: 0 = watch, 1 = copy, 2 = do */
 EXPORT u32 puzzle_line(void);       /* one short line (<= 8 words) */
@@ -71,14 +75,14 @@ EXPORT u32 line_word(u32 i);
 
 /* Tap guide: the next edit that moves the program toward the reference solution. */
 enum { GD_NONE = 0, GD_ADD, GD_OP, GD_ARG, GD_DELETE, GD_DONE };
-EXPORT u32 guide_next(void);        /* GD_*; a/b/c below describe it */
-EXPORT i32 guide_a(void);           /* GD_ADD: line, GD_OP: line, GD_ARG: line, GD_DELETE: line */
-EXPORT i32 guide_b(void);           /* GD_ADD/GD_OP: palette op, GD_ARG: operand index */
-EXPORT i32 guide_c(void);           /* GD_ARG: operand value */
-EXPORT u32 hint_use(void);          /* bumps the hint level, logs EV_HINT_USED, returns the new level */
+EXPORT u32 guide_next(void);
+EXPORT i32 guide_a(void);
+EXPORT i32 guide_b(void);
+EXPORT i32 guide_c(void);
+EXPORT u32 hint_use(void);
 EXPORT u32 hint_level(void);
 
-/* Debugger */
+/* Debugger & extended CPU views (RAM, SIMD, MMIO, CSR) */
 EXPORT u32 reg_count(void);
 EXPORT u32 reg_name(u32 r);
 EXPORT u32 reg_value(u32 r);
@@ -86,12 +90,48 @@ EXPORT u32 reg_role(u32 r);
 EXPORT u32 reg_want(u32 r);
 EXPORT u32 reg_changed(void);
 EXPORT u32 reg_discarded(void);
+EXPORT u32 abi_names_get(void);
+EXPORT void abi_names_set(u32 on);
 EXPORT void dbg_reset(u32 set);
 EXPORT u32 dbg_step(void);
 EXPORT u32 dbg_status(void);
 EXPORT u32 dbg_set(void);
 EXPORT u32 dbg_pc(void);
 EXPORT u32 dbg_cycles(void);
+EXPORT u32 dbg_branched(void);
+EXPORT u32 dbg_irq_fired(void);
+EXPORT u32 mem_byte(u32 addr);
+EXPORT u32 mem_changed_addr(void);
+EXPORT u32 mem_changed_len(void);
+EXPORT i32 vreg_lane(u32 vr, u32 lane);
+EXPORT u32 vreg_changed(void);
+EXPORT u32 mmio_gpio_out(void);
+EXPORT u32 mmio_gpio_in(void);
+EXPORT u32 mmio_timer_cnt(void);
+EXPORT u32 mmio_uart_tx_len(void);
+EXPORT u32 mmio_uart_tx_byte(u32 i);
+EXPORT u32 mmio_dac_len(void);
+EXPORT i32 mmio_dac_sample(u32 i);
+EXPORT u32 csr_val(u32 idx);
+
+/* Chapter 3 (encode/decode/illegal), Chapter 4 (gates), Chapter 7 (cache) interactive inputs */
+EXPORT void dec_set_word(u32 w);
+EXPORT u32  dec_get_word(void);
+EXPORT void dec_set_choice(u32 idx, u32 val);
+EXPORT u32  dec_get_choice(u32 idx);
+EXPORT u32  dec_prompt_word(u32 idx);
+
+EXPORT void gate_ui_reset(void);
+EXPORT u32  gate_ui_add(u32 kind, u32 in1, u32 in2);
+EXPORT void gate_ui_set_out(u32 sum_w, u32 cout_w);
+EXPORT u32  gate_ui_count(void);
+EXPORT u32  gate_ui_eval(void);
+
+EXPORT void cache_ui_reset(void);
+EXPORT void cache_ui_set(u32 ways, u32 line_bytes, u32 policy, u32 write_pol, u32 prefetch, u32 transpose_order);
+EXPORT void cache_ui_manual(u32 step, u32 slot);
+EXPORT u32  cache_ui_run(void);
+EXPORT u32  cache_ui_stat(u32 which); /* 0 hits, 1 misses, 2 evictions, 3 cycles */
 
 /* Learning telemetry: event ring + per-skill mastery (Bayesian Knowledge Tracing) */
 enum {
@@ -99,17 +139,35 @@ enum {
     EV_CHECK_PASS, EV_CHECK_FAIL, EV_HINT_USED, EV_STAR_EARNED, EV_INTRO_SKIPPED, EV_DEMO_DONE, EV_COUNT
 };
 enum {
-    SK_REG_WRITE, SK_IMMEDIATE, SK_ADD, SK_OPERAND_ORDER, SK_X0_ZERO, SK_ADD_AS_MULTIPLY, SK_TEMP_REGISTER, SK_MOVE, SK_COUNT
+    /* Ch 0 & 1 (0..7) */
+    SK_REG_WRITE, SK_IMMEDIATE, SK_ADD, SK_OPERAND_ORDER, SK_X0_ZERO, SK_ADD_AS_MULTIPLY, SK_TEMP_REGISTER, SK_MOVE,
+    /* Ch 2 (8..10) */
+    SK_BRANCH_COND, SK_LOOP_COUNTER, SK_BRANCH_TARGET,
+    /* Ch 3 (11..13) */
+    SK_FIELD_LAYOUT, SK_SIGN_EXTEND, SK_LUI_ADDI,
+    /* Ch 4 (14..17) */
+    SK_BIT_MASK, SK_SHIFT_MUL, SK_TWOS_COMP, SK_LOGIC_GATES,
+    /* Ch 5 (18..20) */
+    SK_LOAD_STORE, SK_ALIGNMENT, SK_STACK_FRAME,
+    /* Ch 6 (21..23) */
+    SK_SIMD_LANES, SK_SATURATION, SK_SIMD_REDUCE,
+    /* Ch 7 (24..26) */
+    SK_CACHE_LOCALITY, SK_CACHE_POLICY, SK_CACHE_LAYOUT,
+    /* Ch 8 (27..29) */
+    SK_MMIO, SK_ISR_CONTEXT, SK_SHARED_STATE,
+    /* Ch 9 (30..31) */
+    SK_MEMORY_MAP, SK_DSP_PIPELINE,
+    SK_COUNT
 };
 #define LOG_CAP 256
 typedef struct { u32 t_ms; u8 type; u8 puzzle; uint16_t skill; i32 a; i32 b; } Event;
 
-EXPORT void  set_now(u32 ms);                 /* JS passes wall-clock ms before calls */
-EXPORT void  log_mute(u32 on);                /* suppress events (e.g. restoring a saved program) */
+EXPORT void  set_now(u32 ms);
+EXPORT void  log_mute(u32 on);
 EXPORT void  log_event(u32 type, i32 a, i32 b);
-EXPORT u32   log_total(void);                 /* events ever logged (ring index = seq % LOG_CAP) */
+EXPORT u32   log_total(void);
 EXPORT u32   log_cap(void);
-EXPORT i32   log_field(u32 seq, u32 field);   /* 0 t_ms, 1 type, 2 puzzle, 3 skill, 4 a, 5 b */
+EXPORT i32   log_field(u32 seq, u32 field);
 EXPORT u32   ev_name(u32 type);
 EXPORT u32   skill_count(void);
 EXPORT u32   skill_name(u32 s);
@@ -118,18 +176,22 @@ EXPORT float mastery_get(u32 s);
 EXPORT void  mastery_set(u32 s, float p);
 EXPORT uintptr_t json_ptr(void);
 EXPORT u32   export_json(void);
-const char  *json_str(void);                  /* native tests */
+const char  *json_str(void);
 float        bkt_update(float p, u32 correct);
 
-/* Look: Soft (default: pastel, rounded, friendly), Focus (calm dark, flat) or Neon (RING palette + bloom).
- * One setting, kept in g_machine, plus the "Show details" switch (binary/hex/pc/cycles/machine code). */
+/* Look & SFX (#16) & Overworld (#9) */
 enum { THEME_SOFT = 0, THEME_FOCUS = 1, THEME_NEON = 2, THEME_COUNT };
 EXPORT u32  theme_get(void);
-EXPORT void theme_set(u32 t);   /* unknown values select Soft */
+EXPORT void theme_set(u32 t);
 EXPORT u32  details_get(void);
 EXPORT void details_set(u32 on);
+EXPORT u32  sfx_next(void);
+EXPORT void sfx_emit(u32 id);
+EXPORT u32  world_area(void);
+EXPORT void world_select(u32 area);
+EXPORT u32  world_unlocked(void);
 
-/* Bonus round "Bits" (core/mini_bits.c). bits_event() pops one event (MBE_*); bits_ev_a/b describe it. */
+/* Bonus round "Bits" (#10 hex mode added) */
 EXPORT void bits_start(u32 mode, u32 seed);
 EXPORT void bits_tick(u32 dt_ms);
 EXPORT u32  bits_toggle(u32 bit);
@@ -141,6 +203,9 @@ EXPORT u32  bits_reg(void);
 EXPORT u32  bits_mask(void);
 EXPORT u32  bits_score(void);
 EXPORT u32  bits_mode(void);
+EXPORT void bits_set_format(u32 fmt);
+EXPORT u32  bits_format(void);
+EXPORT u32  bits_nibble(u32 value, u32 hi);
 EXPORT u32  bits_running(void);
 EXPORT u32  bits_over(void);
 EXPORT u32  bits_paused(void);
@@ -153,9 +218,59 @@ EXPORT i32  bits_pkt_y(u32 i);
 EXPORT u32  bits_pkt_timer(u32 i);
 EXPORT u32  bits_needed(u32 max);
 
+/* Bonus mini games (#11-#15) */
+EXPORT void odo_start(u32 challenge);
+EXPORT u32  odo_add(i32 delta);
+EXPORT i32  odo_signed(void);
+EXPORT u32  odo_toggle(u32 bit);
+EXPORT u32  odo_value(void);
+EXPORT u32  odo_target(void);
+EXPORT u32  odo_mode(void);
+EXPORT u32  odo_done(void);
+
+EXPORT void shift_start(u32 challenge);
+EXPORT void shift_step(i32 dir);
+EXPORT void shift_add_start(void);
+EXPORT u32  shift_value(void);
+EXPORT u32  shift_target(void);
+EXPORT u32  shift_slides(void);
+EXPORT u32  shift_par(void);
+EXPORT u32  shift_lost(void);
+EXPORT u32  shift_done(void);
+
+EXPORT void fde_start(u32 puzzle);
+EXPORT u32  fde_tap(u32 phase);
+EXPORT u32  fde_pc(void);
+EXPORT u32  fde_phase(void);
+EXPORT u32  fde_steps(void);
+EXPORT u32  fde_done(void);
+EXPORT u32  fde_nlines(void);
+EXPORT u32  fde_line_text(u32 i);
+EXPORT u32  fde_reg(u32 r);
+EXPORT u32  fde_visited_len(void);
+EXPORT u32  fde_visited(u32 i);
+
+EXPORT void shelf_start(u32 challenge);
+EXPORT u32  shelf_sw(u32 r, u32 slot);
+EXPORT u32  shelf_lw(u32 r, u32 slot);
+EXPORT u32  shelf_mv(u32 rd, u32 rs);
+EXPORT u32  shelf_add(u32 rd, u32 r1, u32 r2);
+EXPORT u32  shelf_reg(u32 r);
+EXPORT u32  shelf_mem(u32 slot);
+EXPORT u32  shelf_cost(void);
+EXPORT u32  shelf_done(void);
+
+EXPORT void mc_start(u32 challenge);
+EXPORT u32  mc_set(u32 field, u32 value);
+EXPORT u32  mc_word(void);
+EXPORT u32  mc_target(void);
+EXPORT u32  mc_done(void);
+EXPORT u32  mc_reverse(void);
+EXPORT u32  mc_is_r_type(void);
+
 /* Grading */
 EXPORT u32 check(void);
 EXPORT u32 check_msg(void);
 EXPORT u32 check_cycles(void);
-EXPORT u32 check_fail_set(void);   /* input set that failed the last check() */
+EXPORT u32 check_fail_set(void);
 #endif
