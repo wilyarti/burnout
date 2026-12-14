@@ -17,7 +17,8 @@
 #define MB_TEACH_POPS 3u        /* timed mode pauses on the column sums for this many pops */
 #define MB_EVQ        16u
 
-enum { MB_TIMED = 0, MB_CALM = 1, MB_MODES };      /* later: hex pairs, two's complement */
+enum { MB_TIMED = 0, MB_CALM = 1, MB_MODES };
+enum { MBF_DEC = 0, MBF_HEX = 1 };                 /* number format: decimal or hex nibble pairs */
 enum { MBP_DEAD = 0, MBP_FALLING = 1, MBP_LOCKED = 2 };
 enum { MBE_NONE = 0, MBE_FLIP, MBE_REJECT, MBE_FIRE, MBE_POP, MBE_SPAWN, MBE_OVER };
 
@@ -26,7 +27,7 @@ typedef struct { u32 type, a, b; } MbEvent;
 
 typedef struct {
     u32 rng;                    /* xorshift32 state */
-    u32 mode, running, over, paused;
+    u32 mode, fmt, running, over, paused;
     u32 score, teach_left, reg, elapsed_ms;
     MbPacket p[MB_PACKETS];
     MbEvent  q[MB_EVQ];
@@ -37,6 +38,8 @@ u32  mb_bits_needed(u32 max);            /* bits to write max: floor(log2(max)) 
 u32  mb_range(u32 score);                /* spawn modulus: 8 + 5 * score, capped at 256 */
 u32  mb_speed(u32 score);                /* units per second, from a table walked highest score first */
 u32  mb_level(u32 score);                /* index of that table row */
+u32  mb_nibble(u32 value, u32 hi);       /* hi=1: upper nibble (0..15), hi=0: lower nibble (0..15) */
+void mb_set_format(MiniBits *m, u32 fmt);
 u32  mb_rand(MiniBits *m);
 void mb_start(MiniBits *m, u32 mode, u32 seed);
 u32  mb_enabled_mask(const MiniBits *m); /* bit i set = switch of weight 1 << i is usable */

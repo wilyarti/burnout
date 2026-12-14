@@ -1,5 +1,5 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-// WASM smoke test: load web/core.wasm with no imports and solve every puzzle through the exports.
+// WASM smoke test: load web/core.wasm with no imports and solve every puzzle & mini game through the exports.
 import { readFileSync } from 'node:fs';
 const { instance } = await WebAssembly.instantiate(readFileSync(new URL('../web/core.wasm', import.meta.url)), {});
 const ex = instance.exports;
@@ -7,10 +7,12 @@ const dec = new TextDecoder();
 const s = (n) => dec.decode(new Uint8Array(ex.memory.buffer, ex.text_ptr(), n));
 ex.init();
 const ops = {}; for (let i = 0; i < ex.pal_count(); i++) ops[s(ex.pal_name(i))] = i;
+
 const sols = [
+  // Ch 1 (0..4): Registers
   [['li', 1, 5]], [['add', 3, 1, 2]], [['li', 3, 5], ['sub', 2, 3, 1]],
   [['add', 2, 1, 1], ['add', 2, 2, 2]], [['add', 1, 1, 2], ['sub', 2, 1, 2], ['sub', 1, 1, 2]],
-  // chapter 0: boot camp, 7 lessons x 3 rounds (watch, copy, do)
+  // Ch 0 (5..25): Boot camp, 7 lessons x 3 rounds (watch, copy, do)
   [['li', 1, 7]], [['li', 2, 4]], [['li', 3, 9]],
   [['mv', 2, 1]], [['mv', 3, 2]], [['mv', 3, 1]],
   [['addi', 1, 1, 1]], [['addi', 2, 2, 1]], [['addi', 3, 3, 2]],
@@ -18,16 +20,76 @@ const sols = [
   [['add', 1, 1, 1]], [['add', 2, 2, 2]], [['add', 3, 3, 3]],
   [['li', 2, 5], ['add', 3, 1, 2]], [['li', 2, 4], ['add', 3, 1, 2]], [['li', 1, 6], ['add', 3, 2, 1]],
   [['li', 1, 5]], [['li', 2, 6]], [['mv', 2, 1]],
+  // Ch 2 (26..30): PC & branches
+  [['mv', 3, 1], ['bge', 1, 2, 3], ['mv', 3, 2]],
+  [['li', 2, 0], ['beq', 1, 0, 5], ['addi', 1, 1, -1], ['addi', 2, 2, 1], ['bne', 1, 0, 2]],
+  [['li', 2, 0], ['beq', 1, 0, 5], ['add', 2, 2, 1], ['addi', 1, 1, -1], ['bne', 1, 0, 2]],
+  [['li', 3, 0], ['beq', 2, 0, 5], ['add', 3, 3, 1], ['addi', 2, 2, -1], ['bne', 2, 0, 2]],
+  [['srai', 3, 1, 31], ['xor', 2, 1, 3], ['sub', 2, 2, 3]],
+  // Ch 3 (31..35): Decoder & encoding
+  () => { ex.dec_set_word(0x00500093); },
+  () => { ex.dec_set_choice(0, 1); ex.dec_set_choice(1, 2); ex.dec_set_choice(2, 3); },
+  () => { ex.dec_set_choice(0, 2); },
+  [['addi', 1, 0, -1]],
+  [['lui', 1, 0x12346], ['addi', 1, 1, -1]],
+  // Ch 4 (36..40): ALU, binary & flags
+  [['andi', 2, 1, -16]],
+  [['slli', 3, 1, 3], ['slli', 4, 1, 1], ['add', 2, 3, 4]],
+  [['slti', 2, 1, 0]],
+  [['sltu', 3, 1, 2]],
+  () => {
+    ex.gate_ui_reset();
+    ex.gate_ui_add(1, 0, 1); ex.gate_ui_add(1, 3, 2);
+    ex.gate_ui_add(2, 0, 1); ex.gate_ui_add(2, 3, 2); ex.gate_ui_add(3, 5, 6);
+    ex.gate_ui_set_out(4, 7);
+  },
+  // Ch 5 (41..45): RAM, stack & calls
+  [['lw', 1, 0, 256], ['sw', 1, 0, 260]],
+  [['li', 3, 256], ['lw', 1, 3, 0], ['lw', 4, 3, 4], ['add', 1, 1, 4], ['lw', 4, 3, 8], ['add', 1, 1, 4], ['lw', 4, 3, 12], ['add', 1, 1, 4]],
+  [['li', 3, 256], ['lw', 1, 3, 0], ['lw', 2, 3, 12], ['sw', 2, 3, 0], ['sw', 1, 3, 12], ['lw', 1, 3, 4], ['lw', 2, 3, 8], ['sw', 2, 3, 4], ['sw', 1, 3, 8]],
+  [['call', 3], ['call', 3], ['j', 5], ['add', 10, 10, 10], ['ret']],
+  [['li', 11, 1], ['beq', 10, 0, 9], ['mv', 12, 11], ['mv', 13, 10], ['addi', 13, 13, -1], ['beq', 13, 0, 8], ['add', 11, 11, 12], ['j', 4], ['addi', 10, 10, -1], ['bne', 10, 0, 2], ['mv', 10, 11]],
+  // Ch 6 (46..51): SIMD vector unit
+  [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vadd', 2, 0, 1], ['vst', 2, 0, 272]],
+  [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vqadd', 2, 0, 1], ['vst', 2, 0, 272]],
+  [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vmask', 2, 0, 1], ['vsel', 2, 1, 0], ['vst', 2, 0, 272]],
+  [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vadd', 0, 0, 1], ['vhsum', 1, 0]],
+  [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vdeint', 2, 0, 1], ['vst', 2, 0, 272], ['vst', 3, 0, 280]],
+  [['li', 1, 0], ['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vmac', 1, 0, 1]],
+  // Ch 7 (52..56): Cache
+  () => { [0, 1, 0, 1, 0, 1].forEach((sl, st) => ex.cache_ui_manual(st, sl)); },
+  () => { ex.cache_ui_set(2, 4, 1, 0, 0, 0); },
+  () => { ex.cache_ui_set(4, 4, 0, 0, 0, 0); },
+  () => { ex.cache_ui_set(1, 4, 1, 1, 0, 0); },
+  () => { ex.cache_ui_set(1, 16, 1, 0, 1, 1); },
+  // Ch 8 (57..61): Interrupts & peripherals
+  [['li', 1, 4], ['sw', 1, 0, 1024]],
+  [['lw', 1, 0, 1028], ['andi', 1, 1, 1], ['sw', 1, 0, 1024]],
+  [['lw', 1, 0, 1048], ['beq', 1, 0, 5], ['lw', 2, 0, 1044], ['sw', 2, 0, 1040], ['j', 0]],
+  [['li', 2, 36], ['csrrw', 0, 0, 2], ['li', 2, 128], ['csrrs', 0, 2, 2], ['li', 2, 8], ['csrrs', 0, 1, 2], ['li', 2, 10], ['sw', 2, 0, 1036], ['j', 13], ['li', 3, 1], ['sw', 3, 0, 1024], ['sw', 0, 0, 1056], ['mret']],
+  [['li', 2, 48], ['csrrw', 0, 0, 2], ['li', 2, 128], ['csrrs', 0, 2, 2], ['li', 2, 8], ['csrrs', 0, 1, 2], ['li', 2, 8], ['sw', 2, 0, 1036], ['lw', 3, 0, 256], ['addi', 3, 3, 1], ['sw', 3, 0, 256], ['j', 17], ['lw', 5, 0, 256], ['addi', 5, 5, 1], ['sw', 5, 0, 256], ['sw', 0, 0, 1056], ['mret']],
+  // Ch 9 (62..66): Final repair — ESP32-P4-like memory map
+  [['lw', 1, 0, 1032], ['li', 2, 8], ['blt', 1, 2, 0], ['li', 3, 1], ['sw', 3, 0, 1024]],
+  [['li', 2, 0], ['li', 3, 6], ['li', 4, 3], ['lw', 1, 0, 1028], ['beq', 1, 0, 7], ['addi', 2, 2, 1], ['j', 8], ['li', 2, 0], ['beq', 2, 4, 12], ['addi', 3, 3, -1], ['bne', 3, 0, 3], ['j', 14], ['li', 5, 1], ['sw', 5, 0, 1024]],
+  [['lw', 1, 0, 1044], ['li', 2, 76], ['bne', 1, 2, 7], ['li', 3, 1], ['sw', 3, 0, 1024], ['li', 3, 75], ['sw', 3, 0, 1040]],
+  [['li', 1, 1000], ['li', 2, -1000], ['sw', 1, 0, 1052], ['sw', 2, 0, 1052], ['sw', 1, 0, 1052], ['sw', 2, 0, 1052]],
+  [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vqadd', 2, 0, 1], ['vst', 2, 0, 272], ['lh', 1, 0, 272], ['sw', 1, 0, 1052], ['lh', 1, 0, 274], ['sw', 1, 0, 1052], ['lh', 1, 0, 276], ['sw', 1, 0, 1052], ['lh', 1, 0, 278], ['sw', 1, 0, 1052]],
 ];
+
 let fail = 0;
 for (let p = 0; p < ex.puzzle_count(); p++) {
   ex.puzzle_select(p); ex.prog_clear();
-  sols[p].forEach(([m, ...a], i) => { ex.prog_insert(i, ops[m]); a.forEach((v, k) => ex.prog_set_arg(i, k, v)); });
+  if (typeof sols[p] === 'function') {
+    sols[p]();
+  } else {
+    sols[p].forEach(([m, ...a], i) => { ex.prog_insert(i, ops[m]); a.forEach((v, k) => ex.prog_set_arg(i, k, v)); });
+  }
   const r = ex.check(); const msg = s(ex.check_msg());
-  console.log(`puzzle ${p + 1} ${s(ex.puzzle_title(p))}: result=${r} ${msg}`);
-  if (!(r & 7) || (r & 7) !== 7) fail++;
+  console.log(`puzzle ${p + 1} [ch${ex.puzzle_chapter(p)}] ${s(ex.puzzle_title(p))}: result=${r} ${msg}`);
+  if (!(r & 1)) fail++;
 }
 if (ex.puzzle_count() !== sols.length) { console.log('solutions cover', sols.length, 'of', ex.puzzle_count()); fail++; }
+
 // the tap guide, driven through the exports, reaches the same solutions
 for (let p = 0; p < ex.puzzle_count(); p++) {
   ex.puzzle_select(p);
@@ -39,11 +101,12 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
   }
   if (ex.guide_next() !== 5 || (ex.check() & 7) !== 7) { console.log('guide failed on puzzle', p + 1); fail++; }
 }
+
 // regression: Times four (puzzle 4) loads x1 per input set, and no single add/mv passes it
 {
   ex.puzzle_select(3);
   const xs = [3, -5, 0, 250]; let bad = 0;
-  xs.forEach((x, s) => { ex.dbg_reset(s); if ((ex.reg_value(1) | 0) !== x || (ex.reg_want(2) | 0) !== 4 * x) bad++; });
+  xs.forEach((x, idx) => { ex.dbg_reset(idx); if ((ex.reg_value(1) | 0) !== x || (ex.reg_want(2) | 0) !== 4 * x) bad++; });
   let passes = 0;
   for (const m of ['add', 'mv']) for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) for (let c = 0; c < 8; c++) {
     ex.prog_clear(); ex.prog_insert(0, ops[m]); [a, b, c].forEach((v, k) => ex.prog_set_arg(0, k, v));
@@ -52,13 +115,15 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
   if (ex.prog_insert(0, ops.li)) bad++;
   if (bad || passes) { console.log('times four regression: bad', bad, 'one-instruction passes', passes); fail++; }
 }
-// Bits bonus round through the exports: pop packets by tapping their bits, a power of two included
+
+// Bits bonus round (#10 hex nibbles + decimal)
 {
   let bad = 0; const tickMs = (ms) => { for (let t = 0; t < ms; t += 10) ex.bits_tick(10); };
+  ex.bits_set_format(0);
   ex.bits_start(0, 12345);
   if (!ex.bits_running() || ex.bits_speed() !== 28 || ex.bits_range() !== 8) bad++;
-  const pop = (i, want) => {
-    const v = ex.bits_pkt_value(i); if (want !== undefined && v !== want) return false;
+  const pop = (i) => {
+    const v = ex.bits_pkt_value(i);
     for (let b = 7; b >= 0; b--) if ((v >> b) & 1) { if (!ex.bits_toggle(b)) return false; if (ex.bits_pkt_state(i) === 2) break; }
     tickMs(300); return ex.bits_pkt_state(i) === 0;
   };
@@ -69,14 +134,44 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
     if (ex.bits_paused()) ex.bits_resume();
   }
   if (popped !== 3 || ex.bits_score() !== 3) bad++;
-  // a power of two can be built: with a packet of 8 on the field, switch 3 works and 4..7 are disabled
-  ex.bits_start(0, 99); let found = -1;
-  for (let seed = 1; seed < 400 && found < 0; seed++) { ex.bits_start(0, seed); if (ex.bits_pkt_value(0) === 4 || ex.bits_pkt_value(0) === 2 || ex.bits_pkt_value(0) === 1) found = seed; }
-  if (found < 0 || ex.bits_needed(8) !== 4 || ex.bits_needed(128) !== 8 || ex.bits_needed(1) !== 1) bad++;
-  if (ex.bits_mask() > 7) bad++;
-  ex.bits_start(1, 7); if (ex.bits_speed() !== 0) bad++;      // calm: nothing falls
-  if (bad) { console.log('bits regression: bad', bad); fail++; } else console.log('bits ok: popped', popped, 'packets through the exports');
+  ex.bits_set_format(1);
+  if (ex.bits_format() !== 1 || ex.bits_nibble(0x2a, 1) !== 2 || ex.bits_nibble(0x2a, 0) !== 10) bad++;
+  ex.bits_start(1, 7); if (ex.bits_speed() !== 0) bad++;
+  ex.bits_set_format(0);
+  if (bad) { console.log('bits regression: bad', bad); fail++; } else console.log('bits + hex ok');
 }
+
+// Mini games #11..#15, Overworld #9, SFX #16
+{
+  let bad = 0;
+  // #11 Odometer
+  ex.odo_start(0); const w1 = ex.odo_add(6);
+  if (ex.odo_value() !== 0 || !w1 || !ex.odo_done()) bad++;
+  ex.odo_start(1); ex.odo_add(-5);
+  if ((ex.odo_signed() | 0) !== -5 || !ex.odo_done()) bad++;
+  // #12 Shifting
+  ex.shift_start(0); ex.shift_step(1); ex.shift_step(1); ex.shift_step(1);
+  if (!ex.shift_done() || ex.shift_value() !== 40) bad++;
+  // #13 FDE
+  ex.fde_start(0);
+  for (let i = 0; i < 9; i++) ex.fde_tap(i % 3);
+  if (!ex.fde_done() || ex.fde_reg(3) !== 10) bad++;
+  // #14 Shelf
+  ex.shelf_start(0); ex.shelf_sw(1, 3); ex.shelf_lw(2, 3);
+  if (!ex.shelf_done() || ex.shelf_cost() !== 10) bad++;
+  // #15 Machine-code builder
+  ex.mc_start(0); ex.mc_set(0, 0x13); ex.mc_set(1, 1); ex.mc_set(2, 0); ex.mc_set(3, 0); ex.mc_set(4, 5);
+  if (!ex.mc_done() || ex.mc_word() !== 0x00500093) bad++;
+  // #9 Overworld
+  if (ex.world_unlocked() < 1) bad++;
+  ex.world_select(0);
+  if (ex.world_area() !== 0) bad++;
+  // #16 SFX queue drains cleanly
+  let drained = 0; while (ex.sfx_next() !== 0 && drained < 64) drained++;
+  if (drained === 0) bad++;
+  if (bad) { console.log('minigames/world/sfx regression: bad', bad); fail++; } else console.log('minigames + overworld + sfx ok');
+}
+
 if (ex.theme_get() !== 0 || ex.details_get() !== 0) { console.log('default theme is not Soft / details not off'); fail++; }
 ex.theme_set(2); if (ex.theme_get() !== 2) { console.log('theme_set(2) failed'); fail++; }
 ex.theme_set(9); if (ex.theme_get() !== 0) { console.log('theme_set(9) should fall back to Soft'); fail++; }

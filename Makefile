@@ -1,7 +1,7 @@
 # BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 CLANG ?= clang
 CC    ?= cc
-SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c core/mini_bits.c
+SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c core/mini_bits.c core/mini_games.c
 HDRS  := $(wildcard core/*.h)
 
 WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
