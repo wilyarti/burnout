@@ -4,6 +4,7 @@
 import { loadCore } from './core.js';
 import { createBloom } from './bloom.js';
 import { css, classRgb, regRgb, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js';
+import { createBoxes } from './boot.js';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -15,13 +16,20 @@ const PARTS = ['REG', 'PC', 'DEC', 'ALU', 'RAM', 'SIMD', 'CACHE', 'IRQ', 'BOOT']
 const RES_WORKS = 1, RES_LINES = 2, RES_CYCLES = 4, RES_BONUS = 8;
 const OPK_REG = 1, OPK_IMM = 2;
 const RUN_READY = 0, RUN_DONE = 1, RUN_ERROR = 2;
-const EV_RUN = 6, EV_RESET = 7, EV_HINT_USED = 10, EV_INTRO_SKIPPED = 12;
+const EV_RUN = 6, EV_RESET = 7, EV_INTRO_SKIPPED = 12, EV_DEMO_DONE = 13, EV_NAMES = 16;
+const GD_NONE = 0, GD_ADD = 1, GD_OP = 2, GD_ARG = 3, GD_DELETE = 4, GD_DONE = 5;
+// plain-words form of each op class, shown with the real operand names (rd, rs1, rs2, imm)
+const FORM = { 1: 'rd ← imm', 2: 'rd ← rs1 + imm', 4: 'rd ← rs1 + rs2', 8: 'rd ← rs1 − rs2', 16: 'rd ← rs1' };
 const STEP_MS = 380;
 
 let C, ex, bloom;
 let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions' } };
 let regEls = [], lineEls = [], endEl = null;
 let running = false, runTimer = 0;
+let boxes, boot = false, passed = false, hintShown = false;   // chapter 0 view state (all game state is in C)
+let animSeq = 0, demoSeq = 0, animP = Promise.resolve(), demoClicking = false, guideEl = null;
+let sheetKind = '', sheetCtx = null, keypadGet = null, shownSet = 0;
+let bootFirst = 0, nLessons = 0, ch1Last = 0;
 let logSeen = 0;                   // C log sequence already copied into save.history
 
 const t0 = Date.now();
@@ -52,7 +60,7 @@ function persist() {
   drainLog();
   const p = ex.puzzle_index(), lines = [];
   for (let i = 0; i < ex.prog_len(); i++) lines.push([ex.prog_op(i), ex.prog_arg(i, 0), ex.prog_arg(i, 1), ex.prog_arg(i, 2)]);
-  save.progs[p] = lines;
+  save.progs = { [p]: lines };       // only the current puzzle's program survives a reload; switching puzzles starts fresh
   save.cur = p;
   for (let i = 0; i < ex.puzzle_count(); i++) save.stars[i] = ex.stars_get(i);
   for (let s = 0; s < ex.skill_count(); s++) save.mastery[s] = Math.round(ex.mastery_get(s) * 1000) / 1000;
@@ -75,9 +83,14 @@ async function main() {
   for (let i = 0; i < ex.puzzle_count(); i++) ex.stars_set(i, save.stars[i] | 0);
   for (let s = 0; s < ex.skill_count(); s++) if (typeof save.mastery[s] === 'number') ex.mastery_set(s, save.mastery[s]);
   delete save.seenSession; delete save.sessionBase;
+  for (let i = 0; i < ex.puzzle_count(); i++) {
+    if (ex.puzzle_chapter(i) === 0) { if (!nLessons) bootFirst = i; nLessons = Math.max(nLessons, ex.puzzle_lesson(i) + 1); }
+    else ch1Last = i;
+  }
+  boxes = createBoxes($('boxes'), bloom);
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
-  selectPuzzle(Math.min(save.cur | 0, ex.puzzle_count() - 1));
+  selectPuzzle(startIndex());
 }
 
 function bind() {
@@ -91,15 +104,48 @@ function bind() {
   $('scrim').addEventListener('click', closeSheet);
   $('sheet-close').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
-  $('p-hintbox').addEventListener('toggle', () => { if ($('p-hintbox').open) { now(); ex.log_event(EV_HINT_USED, ex.puzzle_index(), 0); persist(); } });
+  $('p-hintbox').addEventListener('toggle', () => { if ($('p-hintbox').open) { now(); ex.hint_use(); persist(); } });
+  $('p-show').addEventListener('click', onHint);
+  $('ch-0').addEventListener('click', () => { if (!boot) selectPuzzle(firstUnsolved(bootFirst, ex.puzzle_count() - 1, bootFirst)); });
+  $('ch-1').addEventListener('click', () => { if (boot) { save.pickedCh1 = true; selectPuzzle(firstUnsolved(0, ch1Last, 0)); } });
+  $('b0-reset').addEventListener('click', () => selectPuzzle(ex.puzzle_index()));
+  $('b0-hint').addEventListener('click', onHint);
+  $('b0-check').addEventListener('click', bootCheck);
+  $('b0-next').addEventListener('click', bootNext);
+  document.addEventListener('click', lockTaps, true);
   $('p-introbox').addEventListener('toggle', () => { if (!$('p-introbox').open) { now(); ex.log_event(EV_INTRO_SKIPPED, ex.puzzle_index(), 0); persist(); } });
   $('tutor-ask').addEventListener('click', askTutor);
 }
 
+function firstUnsolved(lo, hi, dflt) { for (let i = lo; i <= hi; i++) if (!(ex.stars_get(i) & RES_WORKS)) return i; return dflt; }
+function startIndex() {
+  const cur = Math.min(save.cur | 0, ex.puzzle_count() - 1);
+  let solved1 = false;
+  for (let i = 0; i <= ch1Last; i++) if (ex.stars_get(i) & RES_WORKS) solved1 = true;
+  if (save.pickedCh1 || solved1 || cur >= bootFirst) return cur;           // returning player: resume
+  const u = firstUnsolved(bootFirst, ex.puzzle_count() - 1, -1);            // new player: boot camp first
+  return u >= 0 ? u : 0;
+}
+function syncBar() {
+  const bar = document.querySelector('.controls:not([hidden])');
+  document.documentElement.style.setProperty('--bar-h', (bar ? bar.offsetHeight : 74) + 'px');
+}
+addEventListener('resize', () => syncBar());
+function applyChapter() {
+  document.body.classList.toggle('ch0', boot);
+  $('bootcard').hidden = !boot; $('brief').hidden = boot; $('regcard').hidden = boot;
+  $('controls').hidden = boot; $('controls0').hidden = !boot;
+  $('ch-0').classList.toggle('on', boot); $('ch-1').classList.toggle('on', !boot);
+  syncBar();
+}
 function selectPuzzle(p) {
-  stopRun();
+  stopRun(); cancelBoot(); closeSheet();
   now();
   ex.puzzle_select(p);
+  boot = ex.puzzle_chapter(p) === 0;
+  passed = false; hintShown = false;
+  applyChapter();
+  if (boot) { bloom.steady('pc', null, CYBER, 0.45); startBootRound(); persist(); return; }
   const saved = save.progs[p];
   if (Array.isArray(saved)) {
     ex.log_mute(1);
@@ -114,6 +160,7 @@ function selectPuzzle(p) {
   }
   $('p-hintbox').open = false;
   $('tutor-reply').textContent = '';
+  setStatus('');
   buildRegs();
   renderAll();
   persist();
@@ -124,7 +171,7 @@ function renderAll() {
 }
 
 // ---------- header / board ----------
-function allSolved() { for (let i = 0; i < ex.puzzle_count(); i++) if (!(ex.stars_get(i) & RES_WORKS)) return false; return true; }
+function allSolved() { for (let i = 0; i <= ch1Last; i++) if (!(ex.stars_get(i) & RES_WORKS)) return false; return true; }
 function renderBoard() {
   const ol = $('board'); ol.replaceChildren();
   const fixed = allSolved();
@@ -140,12 +187,13 @@ function starText(m, hasBonus) { return (m & 1 ? '★' : '☆') + (m & 2 ? '★'
 function renderPuzzles() {
   const nav = $('puzzles'); nav.replaceChildren();
   const cur = ex.puzzle_index();
-  for (let i = 0; i < ex.puzzle_count(); i++) {
+  if (boot) { renderLessons(nav, cur); return; }
+  for (let i = 0; i <= ch1Last; i++) {
     const chip = tpl('tpl-chip');
     const m = ex.stars_get(i);
     chip.querySelector('.cn').textContent = String(i + 1);
     chip.querySelector('.ct').textContent = C.s('puzzle_title', i);
-    chip.querySelector('.cs').textContent = starText(m, i === ex.puzzle_count() - 1);
+    chip.querySelector('.cs').textContent = starText(m, i === ch1Last);
     chip.classList.toggle('on', i === cur);
     chip.classList.toggle('solved', !!(m & RES_WORKS));
     chip.setAttribute('aria-current', i === cur ? 'true' : 'false');
@@ -163,6 +211,7 @@ function renderBrief() {
   $('p-bonus').textContent = C.s('puzzle_bonus');
   renderStars($('p-stars'), ex.stars_get(p));
   $('tutor').hidden = !save.tutor.on;
+  $('p-show').hidden = !ex.puzzle_nsol();
 }
 function renderStars(box, m) {
   box.replaceChildren();
@@ -219,7 +268,7 @@ function updateRegs(changed) {
     if (e.role & 2) {
       const w = ex.reg_want(r);
       const ok = (w >>> 0) === (v >>> 0);
-      e.want.textContent = (ok ? '✓ ' : 'want ') + sdec(w);
+      e.want.textContent = (ok ? '✓ ' : 'target ') + sdec(w);
       e.want.classList.toggle('ok', ok);
     } else e.want.textContent = '';
   }
@@ -243,6 +292,7 @@ function renderProg() {
     for (let k = 0; k < ex.pal_nargs(op); k++) {
       const b = tpl('tpl-arg');
       const v = ex.prog_arg(i, k);
+      if (boot) b.dataset.role = operandName(op, k);
       if (ex.pal_kind(op, k) === OPK_REG) {
         b.textContent = C.s('reg_name', v);
         b.style.setProperty('--c', css(regRgb(v, nregs)));
@@ -256,6 +306,7 @@ function renderProg() {
     }
     const text = C.s('line_text', i), real = C.s('line_real', i);
     li.querySelector('.real').textContent = (real !== text ? '= ' + real + '   ' : '') + hex(ex.line_word(i));
+    if (boot) li.append(h('span', 'sym mono', symText(i)));
     ol.append(li); lineEls.push(li);
   }
   endEl = h('li', 'line end mono', '— end of program —');
@@ -265,6 +316,7 @@ function renderProg() {
 function edited(focusLine = -1) {
   stopRun();
   renderProg();
+  if (boot) { passed = false; renderBootBar(); liveRun(focusLine); applyGuide(); persist(); return; }
   updateDebug();
   if (focusLine >= 0 && lineEls[focusLine]) bloom.pulse(lineEls[focusLine], CYBER, { amp: 0.9 });
   persist();
@@ -354,7 +406,7 @@ function showResult(r, msg, before) {
   if (ok && !(r & RES_LINES)) nodes.push(h('p', 'result-msg dim', 'Works! Can you do it in fewer instructions?'));
   if (ok && C.s('puzzle_bonus') && !(r & RES_BONUS)) nodes.push(h('p', 'result-msg dim', C.s('puzzle_bonus')));
   if (!ok) nodes.push(h('p', 'result-msg dim', 'Pick that input set above, then Step through to see where it goes wrong.'));
-  const p = ex.puzzle_index(), last = p === ex.puzzle_count() - 1;
+  const p = ex.puzzle_index(), last = p === ch1Last;
   if (ok && allSolved() && last) nodes.push(h('p', 'result-msg', 'Register file repaired. Next burnt-out part: the program counter (chapter 2, coming soon).'));
   if (ok && !last) {
     const next = h('button', 'btn wide', 'Next puzzle →');
@@ -371,58 +423,70 @@ function showResult(r, msg, before) {
 
 // ---------- sheets ----------
 let sheetOpen = false;
-function openSheet(title, nodes, closeLabel = 'Close') {
+function openSheet(title, nodes, closeLabel = 'Close', kind = '', ctx = null) {
+  sheetKind = kind; sheetCtx = ctx; if (kind !== 'keypad') keypadGet = null;
   $('sheet-title').textContent = title;
   $('sheet-body').replaceChildren(...nodes);
   $('sheet-close').textContent = closeLabel;
   $('sheet').hidden = false; sheetOpen = true;
   bloom.kick();
+  applyGuide();
 }
-function closeSheet() { if (!sheetOpen) return; $('sheet').hidden = true; sheetOpen = false; bloom.kick(); }
+function closeSheet() { if (!sheetOpen) return; $('sheet').hidden = true; sheetOpen = false; sheetKind = ''; sheetCtx = null; keypadGet = null; bloom.kick(); applyGuide(); }
 
-function openPalette(title, onPick, current = -1) {
+function openPalette(title, onPick, current = -1, mode = 'add') {
   const nodes = [];
+  if (boot) title = 'Choose an instruction';
   for (let op = 0; op < ex.pal_count(); op++) {
     const b = tpl('tpl-op');
     const allowed = !!ex.pal_allowed(op);
+    if (boot && !allowed) continue;
+    b.dataset.op = String(op);
     b.style.setProperty('--c', css(classRgb(ex.pal_class(op))));
     b.querySelector('.opn').textContent = C.s('pal_name', op);
     b.querySelector('.opf').textContent = C.s('pal_form', op) + (op === current ? '   (current)' : '');
     b.querySelector('.opd').textContent = allowed ? C.s('pal_note', op) : 'Burnt out. Not available in this puzzle.';
+    if (boot) { b.querySelector('.opf').textContent = C.s('pal_form', op); b.querySelector('.opd').textContent = FORM[ex.pal_class(op)] || ''; }
     if (!allowed) { b.classList.add('burnt'); b.disabled = true; }
     b.addEventListener('click', () => { closeSheet(); onPick(op); });
     nodes.push(b);
   }
-  openSheet(title, nodes, 'Cancel');
+  openSheet(title, nodes, 'Cancel', 'palette', { mode });
 }
 function openLineMenu(i) {
   const n = ex.prog_len();
   const mk = (label, fn, cls = 'btn ghost wide', disabled = false) => { const b = h('button', cls, label); b.disabled = disabled; b.addEventListener('click', fn); return b; };
   const nodes = [
-    h('p', 'mono', C.s('line_text', i) + '   →   ' + C.s('line_real', i) + '   ' + hex(ex.line_word(i))),
-    mk('Change instruction', () => openPalette('Change line ' + (i + 1), (op) => { now(); ex.prog_set_op(i, op); edited(i); }, ex.prog_op(i)), 'btn wide'),
-    mk('Insert a line above', () => openPalette('Insert above line ' + (i + 1), (op) => { now(); ex.prog_insert(i, op); edited(i); }), 'btn ghost wide', n >= ex.prog_max()),
+    h('p', 'mono', boot ? symText(i) : C.s('line_text', i) + '   →   ' + C.s('line_real', i) + '   ' + hex(ex.line_word(i))),
+    mk(boot ? 'Change instruction' : 'Change instruction', () => openPalette('Change line ' + (i + 1), (op) => { now(); ex.prog_set_op(i, op); edited(i); }, ex.prog_op(i), 'change'), 'btn wide'),
+    mk('Insert a line above', () => openPalette('Insert above line ' + (i + 1), (op) => { now(); ex.prog_insert(i, op); edited(i); }, -1, 'insert'), 'btn ghost wide', n >= ex.prog_max()),
     h('div', 'row2'),
     mk('Delete line', () => { closeSheet(); now(); ex.prog_delete(i); edited(); }, 'btn danger wide'),
   ];
+  nodes[1].dataset.act = 'change'; nodes[4].dataset.act = 'delete';
+  if (boot) { nodes[2].hidden = true; nodes[3].hidden = true; }
   nodes[3].append(
     mk('▲ Move up', () => { closeSheet(); now(); ex.prog_move(i, -1); edited(i - 1); }, 'btn ghost', i === 0),
     mk('▼ Move down', () => { closeSheet(); now(); ex.prog_move(i, 1); edited(i + 1); }, 'btn ghost', i >= n - 1));
-  openSheet('Line ' + (i + 1), nodes, 'Cancel');
+  openSheet('Line ' + (i + 1), nodes, 'Cancel', 'menu', { i });
 }
 function operandName(op, k) { return (C.s('pal_form', op).split(', ')[k] || 'operand').trim(); }
+const ROLE = { rd: 'destination register', rs1: 'source register', rs2: 'source register', imm: 'immediate (a constant)' };
 function openRegPicker(i, k) {
   const op = ex.prog_op(i), name = operandName(op, k), n = ex.reg_count(), cur = ex.prog_arg(i, k);
   const grid = h('div', 'regpick');
   for (let r = 0; r < n; r++) {
     const b = h('button', r === cur ? 'on' : '', C.s('reg_name', r));
     b.style.setProperty('--c', css(regRgb(r, n)));
-    b.append(h('small', null, r === 0 ? 'always 0' : sdec(ex.reg_value(r))));
+    b.dataset.reg = String(r);
+    if (!boot) b.append(h('small', null, r === 0 ? 'always 0' : sdec(ex.reg_value(r))));
+    else if (r === 0) b.append(h('small', null, 'always 0'));
     b.addEventListener('click', () => { closeSheet(); now(); ex.prog_set_arg(i, k, r); edited(i); });
     grid.append(b);
   }
   const what = k === 0 ? 'Destination: the register that gets the result.' : 'Source: a register that is only read.';
-  openSheet(name + ' for line ' + (i + 1), [h('p', 'dim', what), grid], 'Cancel');
+  if (boot) openSheet(name + ' · ' + (ROLE[name] || 'register'), [grid], 'Cancel', 'reg', { i, k });
+  else openSheet(name + ' for line ' + (i + 1), [h('p', 'dim', what), grid], 'Cancel', 'reg', { i, k });
 }
 function openKeypad(i, k) {
   const op = ex.prog_op(i), min = ex.pal_imm_min(op), max = ex.pal_imm_max(op);
@@ -437,8 +501,10 @@ function openKeypad(i, k) {
     upd();
   };
   const keys = h('div', 'keys');
+  keypadGet = () => s;
   for (const key of ['7', '8', '9', '4', '5', '6', '1', '2', '3', '±', '0', '⌫']) {
-    const b = h('button', null, key); b.addEventListener('click', () => press(key)); keys.append(b);
+    if (boot && key === '±') { keys.append(h('span', 'spacer')); continue; }
+    const b = h('button', null, key); b.dataset.key = key; b.addEventListener('click', () => { press(key); applyGuide(); }); keys.append(b);
   }
   const nudge = h('div', 'row2');
   for (const d of [-1, 1]) {
@@ -446,13 +512,16 @@ function openKeypad(i, k) {
     b.addEventListener('click', () => { s = String(Math.min(max, Math.max(min, (Number(s) | 0) + d))); upd(); });
     nudge.append(b);
   }
-  const okb = h('button', 'btn wide', 'Set');
+  const okb = h('button', 'btn wide', 'Set'); okb.dataset.act = 'set';
   okb.addEventListener('click', () => {
     if (!valid()) { flicker(disp); return; }
     closeSheet(); now(); ex.prog_set_arg(i, k, Number(s)); edited(i);
   });
   upd();
-  openSheet('Immediate for line ' + (i + 1), [h('p', 'dim', 'A whole number from ' + min + ' to ' + max + ', baked into the instruction itself.'), disp, keys, nudge, okb], 'Cancel');
+  const kctx = { i, k };
+  if (boot) openSheet('imm · immediate (a constant)', [disp, keys, okb], 'Cancel', 'keypad', kctx);
+  else openSheet('Immediate for line ' + (i + 1), [h('p', 'dim', 'A whole number from ' + min + ' to ' + max + ', baked into the instruction itself.'), disp, keys, nudge, okb], 'Cancel', 'keypad', kctx);
+  keypadGet = () => s;
 }
 function confirmRestore() {
   const b = h('button', 'btn danger wide', 'Restore starter code');
@@ -477,7 +546,7 @@ function sessionJson() {
   persist();
   const len = ex.export_json();
   const core = JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.json_ptr(), len)));
-  const names = []; for (let t = 0; t < 13; t++) names.push(C.s('ev_name', t));
+  const names = []; for (let t = 0; t < EV_NAMES; t++) names.push(C.s('ev_name', t));
   core.history = save.history.map((e) => ({ t: e[0], type: names[e[1]] || e[1], puzzle: e[2], skill: e[3], a: e[4], b: e[5] }));
   core.exported_at = new Date().toISOString();
   return JSON.stringify(core, null, 1);
@@ -496,7 +565,7 @@ async function exportSession() {
 async function askTutor() {
   const out = $('tutor-reply');
   out.className = 'tutor-reply'; out.textContent = 'Asking the tutor…';
-  const names = []; for (let t = 0; t < 13; t++) names.push(C.s('ev_name', t));
+  const names = []; for (let t = 0; t < EV_NAMES; t++) names.push(C.s('ev_name', t));
   const total = ex.log_total(), first = Math.max(0, total - 20, total - ex.log_cap());
   const ev = [];
   for (let q = first; q < total; q++) ev.push(names[ex.log_field(q, 1)] + '(' + ex.log_field(q, 4) + ',' + ex.log_field(q, 5) + ')');
@@ -526,5 +595,284 @@ async function askTutor() {
     out.textContent = 'Tutor unreachable at ' + save.tutor.url + ' (' + (e.name === 'AbortError' ? 'timed out' : (e.message || 'network error')) + '). Start a llama.cpp server there, or turn the tutor off in Settings.';
   } finally { clearTimeout(timer); }
 }
+
+// ---------- chapter 0: boot camp ----------
+// Rounds per lesson: 0 watch (ghost hand plays the taps), 1 copy (only the next tap is live), 2 do (free; Hint highlights the next tap).
+// Each tap runs its instruction at once: sources fly into the destination register. Correctness is graded by C (check()).
+const readRegs = () => { const a = []; for (let r = 0; r < ex.reg_count(); r++) a.push(ex.reg_value(r)); return a; };
+const outRegs = () => { const a = []; for (let r = 0; r < ex.reg_count(); r++) if (ex.reg_role(r) & 2) a.push(r); return a; };
+const round = () => ex.puzzle_round(ex.puzzle_index());
+const lockActive = () => boot && round() < 2;
+
+function symText(i) {
+  const op = ex.prog_op(i), a = (k) => ex.prog_arg(i, k), n = (k) => C.s('reg_name', a(k));
+  switch (ex.pal_class(op)) {
+    case 1: return n(0) + ' ← ' + a(1);
+    case 2: return n(0) + ' ← ' + n(1) + (a(2) < 0 ? ' − ' + (-a(2)) : ' + ' + a(2));
+    case 4: return n(0) + ' ← ' + n(1) + ' + ' + n(2);
+    case 8: return n(0) + ' ← ' + n(1) + ' − ' + n(2);
+    case 16: return n(0) + ' ← ' + n(1);
+    default: return '';
+  }
+}
+
+function cancelBoot() { cycling = false; demoSeq++; animSeq++; if (boxes) boxes.clearTokens(); const hd = $('hand'); if (hd) hd.hidden = true; passed = false; }
+
+function renderLessons(nav, cur) {
+  for (let L = 0; L < nLessons; L++) {
+    const first = bootFirst + L * 3;
+    const chip = tpl('tpl-chip');
+    let pips = '', done = 0;
+    for (let r = 0; r < 3; r++) { const ok = !!(ex.stars_get(first + r) & RES_WORKS); done += ok; pips += ok ? '●' : '○'; }
+    chip.querySelector('.cn').textContent = String(L + 1);
+    chip.querySelector('.ct').textContent = C.s('puzzle_title', first);
+    chip.querySelector('.cs').textContent = pips;
+    const on = ex.puzzle_lesson(cur) === L;
+    chip.classList.toggle('on', on); chip.classList.toggle('solved', done === 3);
+    chip.setAttribute('aria-current', on ? 'true' : 'false');
+    chip.addEventListener('click', () => { if (!on) selectPuzzle(firstUnsolved(first, first + 2, first)); });
+    nav.append(chip);
+    if (on) requestAnimationFrame(() => { nav.scrollLeft = Math.max(0, chip.offsetLeft - nav.offsetLeft - 40); });
+  }
+}
+
+function refreshGoals() { for (let r = 0; r < ex.reg_count(); r++) boxes.setGoal(r, ex.reg_role(r) & 2 ? ex.reg_want(r) | 0 : null); }
+function renderBootSets() {
+  const box = $('b-sets'), n = ex.puzzle_nsets();
+  box.replaceChildren();
+  if (n <= 1) { box.hidden = true; return; }
+  box.hidden = false;
+  box.append(h('span', null, 'Input set'));
+  for (let s = 0; s < n; s++) {
+    const b = h('button', shownSet === s ? 'on' : '', String(s + 1));
+    b.setAttribute('aria-label', 'Input set ' + (s + 1));
+    b.addEventListener('click', () => { animSeq++; boxes.clearTokens(); $('b-cap').textContent = ''; showSet(s); });
+    box.append(b);
+  }
+}
+// Load input set s: the same program runs on different IN values; goals and marks follow.
+function showSet(s) {
+  ex.log_mute(1); ex.dbg_reset(s);
+  while (ex.dbg_status() === RUN_READY) ex.dbg_step();
+  ex.log_mute(0);
+  shownSet = s; refreshGoals();
+  boxes.setAll(readRegs()); matchMarks(); renderBootSets();
+  ex.log_mute(1); ex.dbg_reset(0); ex.log_mute(0);
+}
+function renderBootCard() {
+  const p = ex.puzzle_index(), r = ex.puzzle_round(p), first = p - r;
+  $('b-line').textContent = C.s('puzzle_line');
+  $('b-cap').textContent = '';
+  renderBootSets();
+  [...$('phases').children].forEach((s, k) => { s.classList.toggle('on', k === r); s.classList.toggle('done', k !== r && !!(ex.stars_get(first + k) & RES_WORKS)); });
+  renderPuzzles(); renderBoard(); renderProg();
+  renderBootBar();
+}
+function nextInfo() {
+  const p = ex.puzzle_index(), q = p + 1;
+  if (q >= ex.puzzle_count() || ex.puzzle_chapter(q) !== 0) return { to: 0, label: 'Chapter 1' };
+  if (ex.puzzle_lesson(q) !== ex.puzzle_lesson(p)) return { to: q, label: 'Next lesson' };
+  return { to: q, label: ['Watch', 'Copy', 'Do'][ex.puzzle_round(q)] };
+}
+function renderBootBar() {
+  for (const id of ['b0-reset', 'b0-hint', 'b0-check']) $(id).hidden = passed && !cycling;
+  $('b0-next').hidden = !passed || cycling;
+  if (passed) $('b0-nexttxt').textContent = nextInfo().label;
+}
+
+function startBootRound() {
+  const n = ex.reg_count(), names = [];
+  for (let r = 0; r < n; r++) names.push(C.s('reg_name', r));
+  const roles = []; for (let r = 0; r < n; r++) roles.push(ex.reg_role(r));
+  boxes.build(n, names, roles);
+  ex.log_mute(1); ex.dbg_reset(0); ex.log_mute(0);
+  shownSet = 0; refreshGoals();
+  boxes.setAll(readRegs());
+  renderBootCard();
+  if (ex.prog_len()) liveRun(0);          // a starter program runs once so its effect is visible
+  if (round() === 0) runDemo();
+  applyGuide();
+}
+
+// Run the whole program from reset: lines before 'focus' instantly, line 'focus' animated, the rest instantly.
+function liveRun(focus) {
+  const seq = ++animSeq, alive = () => seq === animSeq;
+  animP = (async () => {
+    boxes.clearTokens();
+    $('b-cap').textContent = '';
+    const len = ex.prog_len(), upto = focus >= 0 && focus < len ? focus : len, n = ex.reg_count();
+    ex.log_mute(1); ex.dbg_reset(0);
+    if (shownSet !== 0) { shownSet = 0; refreshGoals(); renderBootSets(); }
+    for (let j = 0; j < upto && ex.dbg_status() === RUN_READY; j++) ex.dbg_step();
+    const before = readRegs();
+    ex.log_mute(0);
+    boxes.setAll(before);
+    outRegs().forEach((r) => boxes.mark(r, (before[r] >>> 0) === (ex.reg_want(r) >>> 0) ? 'ok' : ''));
+    if (upto < len && ex.dbg_status() === RUN_READY) {
+      const pc = ex.dbg_pc(), op = ex.prog_op(pc), a = (k) => ex.prog_arg(pc, k), lineEl = lineEls[pc];
+      const reg = (k) => ({ el: boxes.box(a(k)), val: before[a(k)], color: regRgb(a(k), n) });
+      const imm = (k) => ({ el: lineEl.querySelectorAll('.arg')[k], val: a(k), color: GOLD });
+      let srcs = [];
+      switch (ex.pal_class(op)) {
+        case 1: srcs = [imm(1)]; break;
+        case 2: srcs = [reg(1), imm(2)]; break;
+        case 4: srcs = [reg(1), reg(2)]; break;
+        case 8: srcs = [reg(1), Object.assign(reg(2), { text: '−' + before[a(2)] })]; break;
+        case 16: srcs = [reg(1)]; break;
+        default: break;
+      }
+      now();
+      ex.dbg_step();
+      const rd = a(0), info = { rd, srcs, result: ex.reg_value(rd), discarded: !!(ex.reg_discarded() & 1) };
+      lineEls.forEach((l) => l.classList.remove('cur')); if (lineEl) { lineEl.classList.add('cur'); bloom.pulse(lineEl, classRgb(ex.pal_class(op)), { amp: 1.0, dur: 600 }); }
+      await boxes.play(info, alive);
+      if (!alive()) return;
+      lineEls.forEach((l) => l.classList.remove('cur'));
+    }
+    ex.log_mute(1);
+    while (ex.dbg_status() === RUN_READY) ex.dbg_step();
+    ex.log_mute(0);
+    boxes.setAll(readRegs());
+    afterRun();
+  })();
+  return animP;
+}
+
+function matchMarks() {
+  let all = true;
+  const outs = outRegs();
+  for (const r of outs) { const ok = (ex.reg_value(r) >>> 0) === (ex.reg_want(r) >>> 0); boxes.mark(r, ok ? 'ok' : ''); all = all && ok; }
+  return all && outs.length > 0;
+}
+function afterRun() {
+  if (!matchMarks() || !ex.prog_len()) return;
+  now();
+  const res = ex.check();                 // C grades every input set; a hard-coded answer fails the other one
+  persist();
+  if (res & RES_WORKS) bootPassed(); else showMismatch(ex.check_fail_set());
+}
+function showMismatch(set) {
+  ex.log_mute(1); ex.dbg_reset(set);
+  while (ex.dbg_status() === RUN_READY) ex.dbg_step();
+  ex.log_mute(0);
+  shownSet = set; refreshGoals(); renderBootSets();
+  boxes.setAll(readRegs());
+  for (const r of outRegs()) boxes.mark(r, (ex.reg_value(r) >>> 0) === (ex.reg_want(r) >>> 0) ? 'ok' : 'bad');
+  $('b-cap').textContent = ex.puzzle_nsets() > 1 ? 'input set ' + (set + 1) + ' of ' + ex.puzzle_nsets() + ' fails' : '';
+  if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  ex.log_mute(1); ex.dbg_reset(0); ex.log_mute(0);
+}
+function bootCheck() {
+  now();
+  animSeq++; boxes.clearTokens();         // settle any animation, then grade what is on screen
+  const res = ex.check(); persist();
+  if (res & RES_WORKS) { ex.log_mute(1); ex.dbg_reset(0); while (ex.dbg_status() === RUN_READY) ex.dbg_step(); ex.log_mute(0); boxes.setAll(readRegs()); matchMarks(); bootPassed(); }
+  else showMismatch(ex.check_fail_set());
+}
+let cycling = false;
+function bootPassed() {
+  if (passed) return;
+  passed = true;
+  const p = ex.puzzle_index(), my = animSeq;
+  if (ex.puzzle_round(p) === 0) { now(); ex.log_event(EV_DEMO_DONE, p, 0); }
+  persist();
+  renderPuzzles(); renderBootCard();
+  $('phases').children[ex.puzzle_round(p)].classList.add('done');
+  const n = ex.puzzle_nsets();
+  cycling = n > 1; renderBootBar();
+  (async () => {                       // show the same program running on every input set
+    for (let s = 1; s < n && cycling; s++) { await boxes.sleep(900); if (my !== animSeq) { cycling = false; return; } showSet(s); }
+    if (n > 1) { await boxes.sleep(1000); if (my === animSeq) showSet(0); }
+    cycling = false; renderBootBar(); applyGuide();
+  })();
+  applyGuide();
+}
+function bootNext() { const nx = nextInfo(); selectPuzzle(nx.to); }
+
+// ---------- tap guide ----------
+function guideTarget() {
+  if (!ex) return null;
+  if (boot && passed) return cycling ? null : $('b0-next');
+  const g = ex.guide_next();
+  if (g === GD_NONE) return null;
+  const a = ex.guide_a(), b = ex.guide_b(), c = ex.guide_c();
+  const sb = $('sheet-body'), close = $('sheet-close');
+  if (g === GD_DONE) return sheetOpen ? close : (boot ? $('b0-check') : $('b-test'));
+  if (sheetOpen) {
+    if (sheetKind === 'palette') {
+      const want = (g === GD_ADD && sheetCtx.mode === 'add') || (g === GD_OP && sheetCtx.mode === 'change');
+      return (want && sb.querySelector('[data-op="' + b + '"]')) || close;
+    }
+    if (sheetKind === 'reg') return (g === GD_ARG && sheetCtx.i === a && sheetCtx.k === b && sb.querySelector('[data-reg="' + c + '"]')) || close;
+    if (sheetKind === 'keypad') {
+      if (!(g === GD_ARG && sheetCtx.i === a && sheetCtx.k === b)) return close;
+      const tgt = String(c), s = keypadGet ? keypadGet() : '0', base = s === '0' ? '' : s;
+      if (s === tgt) return sb.querySelector('[data-act="set"]');
+      const key = tgt.startsWith(base) && tgt.length > base.length ? tgt[base.length] : '⌫';
+      return sb.querySelector('[data-key="' + key + '"]') || close;
+    }
+    if (sheetKind === 'menu') {
+      if (g === GD_OP && sheetCtx.i === a) return sb.querySelector('[data-act="change"]');
+      if (g === GD_DELETE && sheetCtx.i === a) return sb.querySelector('[data-act="delete"]');
+    }
+    return close;
+  }
+  switch (g) {
+    case GD_ADD: return $('add');
+    case GD_OP: case GD_DELETE: return lineEls[a] ? lineEls[a].querySelector('.mn') : null;
+    case GD_ARG: return lineEls[a] ? lineEls[a].querySelectorAll('.arg')[b] : null;
+    default: return null;
+  }
+}
+function applyGuide() {
+  document.querySelectorAll('.guide').forEach((e) => e.classList.remove('guide'));
+  guideEl = null;
+  const lock = lockActive() && !!ex.puzzle_nsol();
+  $('progcard').classList.toggle('locked', lock); $('sheet').classList.toggle('locked', lock);
+  if (!ex || !(hintShown || lock)) return;
+  const t = guideTarget();
+  if (t) { t.classList.add('guide'); guideEl = t; }
+}
+// copy and watch rounds: only the highlighted control reacts (the demo's own taps are let through)
+function lockTaps(e) {
+  if (!lockActive() || demoClicking || !ex || e.target.nodeType !== 1) return;
+  if (!e.target.closest('#progcard, #sheet-body, #b0-check')) return;
+  if (guideEl && guideEl.contains(e.target)) return;
+  e.stopPropagation(); e.preventDefault();
+  if (guideEl) { guideEl.classList.remove('flicker'); void guideEl.offsetWidth; guideEl.classList.add('flicker'); setTimeout(() => guideEl && guideEl.classList.remove('flicker'), 700); }
+}
+function moveHand(el) {
+  const hd = $('hand'), r = el.getBoundingClientRect();
+  hd.hidden = false;
+  hd.style.left = (r.left + r.width / 2) + 'px'; hd.style.top = (r.top + r.height / 2) + 'px';
+}
+function onHint() {
+  now(); const lvl = ex.hint_use(); hintShown = true; persist();
+  applyGuide();
+  if (guideEl && lvl >= 2) {      // second hint onward: also point a finger at it
+    if (!guideEl.closest('#sheet')) guideEl.scrollIntoView({ block: 'center' });
+    moveHand(guideEl); const my = ++demoSeq; setTimeout(() => { if (my === demoSeq) $('hand').hidden = true; }, 2600);
+  }
+}
+async function runDemo() {
+  const my = ++demoSeq, sleep = boxes.sleep, hd = $('hand');
+  await sleep(700);
+  for (let n = 0; n < 40 && my === demoSeq && !passed; n++) {
+    await animP;
+    if (my !== demoSeq) return;
+    const t = guideTarget();
+    if (!t || t === $('b0-check') || t === $('b0-next')) break;
+    if (!t.closest('#sheet')) t.scrollIntoView({ block: 'center' });
+    moveHand(t);
+    await sleep(750);
+    if (my !== demoSeq) return;
+    restartTap(hd);
+    await sleep(260);
+    demoClicking = true; try { t.click(); } finally { demoClicking = false; }
+    await sleep(500);
+  }
+  if (my === demoSeq) { await animP; hd.hidden = true; }
+}
+function restartTap(el) { el.classList.remove('tap'); void el.offsetWidth; el.classList.add('tap'); }
 
 main();

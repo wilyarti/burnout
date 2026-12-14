@@ -1,7 +1,8 @@
 # BURNOUT: EMP repair
 
 An EMP fried the computer. You're the repair bot, and you become each burnt-out part in turn, learning how a CPU really works
-from zero. Chapter 1, **Registers**, is playable: real RISC-V (RV32I) instructions, built by tapping, with a step debugger.
+from zero. Chapter 0, **Boot camp**, and chapter 1, **Registers**, are playable: real RISC-V (RV32I) instructions, built by tapping, with a step debugger.
+Boot camp teaches by showing, copying and doing (7 lessons: li, mv, addi, add, doubling, li + add, x0): a ghost hand plays the taps, then only the next tap is live, then you do one yourself. Every tap runs the instruction at once and the values fly between registers.
 
 **Play:** https://wilyarti.github.io/burnout/ (phone first)
 

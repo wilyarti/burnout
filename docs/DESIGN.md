@@ -96,3 +96,21 @@ Each chapter repairs one part on the board strip: about 5 puzzles, 3 stars plus 
    latency, races and volatile.
 9. **Final repair**: an ESP32-P4-like memory map; real programs: blink an LED, debounce a button, UART echo, a timer-driven
    tone, a tiny audio mixer on the chapter 6 vector unit.
+
+## Chapter 0: boot camp (show, copy, do)
+Seven lessons (li, mv, addi, add, doubling, li + add, x0), three rounds each. The rounds are ordinary puzzle table rows
+appended after chapter 1, so saved indices stay valid. The UI shows the real names (register, rd/rs1/rs2/imm, li, mv, addi, add) next to each picture.
+- **Round 0, watch**: the ghost hand taps the reference solution through the real UI (add, pick the instruction, pick registers, keypad).
+- **Round 1, copy**: only the next tap is live and glows (RING-palette pulse); everything else is dimmed and ignores taps.
+- **Round 2, do**: no highlight. Hint turns the next-tap glow on (second hint onward also points the finger).
+- Registers are slots holding a number token. Each tap re-runs the program from reset: earlier lines instantly, the edited line animated
+  (sources fly into rd; two sources merge; a write to x0 fizzles). Goals are ghost targets on the OUT registers; they snap and glow on a match.
+- On a match C grades every input set (check()). A hard-coded constant fails the other set, the failing set is shown with the mismatch (shake, target vs actual).
+- Expectations for boot camp rounds are computed by running the reference solution (core/machine.c, expect_from_sol), so the table cannot disagree with the answer.
+  The tap guide (guide_next) walks the program toward that same solution. Chapter 1 puzzles 1 and 2 have one too ("Show me the taps").
+- Watch rounds do not feed the BKT mastery update.
+
+## Run area state
+Everything the code-running area shows (program, CPU, debugger, result line, hint level) lives in one `Run` struct inside g_machine and is
+wiped and rebuilt in a single place, run_reset(), on every puzzle change. Nothing carries over between puzzles; only stars (per puzzle) and telemetry persist.
+The result line shows the current run only ("All 4 tests pass. 1 instruction, 1 cycle.").

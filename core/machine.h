@@ -37,6 +37,11 @@ EXPORT u32 puzzle_count(void);
 EXPORT u32 puzzle_index(void);
 EXPORT void puzzle_select(u32 i);
 EXPORT u32 puzzle_title(u32 i);
+EXPORT u32 puzzle_chapter(u32 i);   /* 0 = boot camp, 1 = registers */
+EXPORT u32 puzzle_lesson(u32 i);    /* boot camp lesson number, 0-based */
+EXPORT u32 puzzle_round(u32 i);     /* boot camp: 0 = watch, 1 = copy, 2 = do */
+EXPORT u32 puzzle_line(void);       /* one short line (<= 8 words) */
+EXPORT u32 puzzle_nsol(void);       /* lines in the reference solution (0 = none) */
 EXPORT u32 puzzle_intro(void);
 EXPORT u32 puzzle_goal(void);
 EXPORT u32 puzzle_hint(void);
@@ -63,6 +68,15 @@ EXPORT u32 line_text(u32 i);
 EXPORT u32 line_real(u32 i);
 EXPORT u32 line_word(u32 i);
 
+/* Tap guide: the next edit that moves the program toward the reference solution. */
+enum { GD_NONE = 0, GD_ADD, GD_OP, GD_ARG, GD_DELETE, GD_DONE };
+EXPORT u32 guide_next(void);        /* GD_*; a/b/c below describe it */
+EXPORT i32 guide_a(void);           /* GD_ADD: line, GD_OP: line, GD_ARG: line, GD_DELETE: line */
+EXPORT i32 guide_b(void);           /* GD_ADD/GD_OP: palette op, GD_ARG: operand index */
+EXPORT i32 guide_c(void);           /* GD_ARG: operand value */
+EXPORT u32 hint_use(void);          /* bumps the hint level, logs EV_HINT_USED, returns the new level */
+EXPORT u32 hint_level(void);
+
 /* Debugger */
 EXPORT u32 reg_count(void);
 EXPORT u32 reg_name(u32 r);
@@ -81,10 +95,10 @@ EXPORT u32 dbg_cycles(void);
 /* Learning telemetry: event ring + per-skill mastery (Bayesian Knowledge Tracing) */
 enum {
     EV_PUZZLE_OPEN = 1, EV_EDIT_ADD, EV_EDIT_CHANGE, EV_EDIT_DELETE, EV_STEP, EV_RUN, EV_RESET,
-    EV_CHECK_PASS, EV_CHECK_FAIL, EV_HINT_USED, EV_STAR_EARNED, EV_INTRO_SKIPPED, EV_COUNT
+    EV_CHECK_PASS, EV_CHECK_FAIL, EV_HINT_USED, EV_STAR_EARNED, EV_INTRO_SKIPPED, EV_DEMO_DONE, EV_COUNT
 };
 enum {
-    SK_REG_WRITE, SK_IMMEDIATE, SK_ADD, SK_OPERAND_ORDER, SK_X0_ZERO, SK_ADD_AS_MULTIPLY, SK_TEMP_REGISTER, SK_COUNT
+    SK_REG_WRITE, SK_IMMEDIATE, SK_ADD, SK_OPERAND_ORDER, SK_X0_ZERO, SK_ADD_AS_MULTIPLY, SK_TEMP_REGISTER, SK_MOVE, SK_COUNT
 };
 #define LOG_CAP 256
 typedef struct { u32 t_ms; u8 type; u8 puzzle; uint16_t skill; i32 a; i32 b; } Event;
@@ -110,4 +124,5 @@ float        bkt_update(float p, u32 correct);
 EXPORT u32 check(void);
 EXPORT u32 check_msg(void);
 EXPORT u32 check_cycles(void);
+EXPORT u32 check_fail_set(void);   /* input set that failed the last check() */
 #endif

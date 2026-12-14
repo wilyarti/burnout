@@ -21,15 +21,29 @@
     <ol id="board" class="board" aria-label="Computer parts"></ol>
   </header>
 
+  <nav id="chapters" class="chapters" aria-label="Chapters">
+    <button id="ch-0" class="chtab">0 · Boot camp</button><button id="ch-1" class="chtab">1 · Registers</button>
+  </nav>
   <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
+
+  <section id="bootcard" class="card boot" hidden>
+    <div class="phases" id="phases"><span>Watch</span><span>Copy</span><span>Do</span></div>
+    <p id="b-line" class="bline"></p>
+    <div class="cardhead"><h2>Registers</h2><span id="b-cap" class="bcap" aria-live="polite"></span></div>
+    <div id="b-sets" class="sets"></div>
+    <div id="boxes" class="boxes"></div>
+    <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
+  </section>
 
   <section id="brief" class="card brief">
     <h1 id="p-title">Booting…</h1>
     <details id="p-introbox" class="intro" open><summary>Briefing</summary><p id="p-intro"></p></details>
     <p id="p-goal" class="goal"></p>
     <p id="p-bonus" class="bonus"></p>
-    <details id="p-hintbox" class="hint"><summary>Hint</summary><p id="p-hint"></p></details>
+    <details id="p-hintbox" class="hint"><summary>How?</summary><p id="p-hint"></p></details>
+    <button id="p-show" class="btn ghost small" hidden>Show me the taps</button>
     <div id="p-stars" class="stars"></div>
+    <p class="legend">Stars: works on every input set · then fewer instructions · then fewer cycles</p>
     <div id="tutor" class="tutor" hidden>
       <button id="tutor-ask" class="btn ghost">Ask tutor</button>
       <p id="tutor-reply" class="tutor-reply" aria-live="polite"></p>
@@ -40,6 +54,7 @@
     <div class="cardhead"><h2>Registers</h2><span id="pcinfo" class="dim mono small"></span></div>
     <div id="sets" class="sets"></div>
     <div id="regs" class="regs"></div>
+    <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
     <p id="status" class="status" aria-live="polite"></p>
   </section>
 
@@ -52,12 +67,20 @@
   <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause</p>
 </main>
 
-<footer class="controls">
+<footer id="controls" class="controls">
   <button id="b-reset" class="ctl">⟲<span>Reset</span></button>
   <button id="b-step" class="ctl">▸<span>Step</span></button>
   <button id="b-run" class="ctl">▶▶<span>Run</span></button>
   <button id="b-test" class="ctl test">✓<span>Test</span></button>
 </footer>
+
+<footer id="controls0" class="controls c0" hidden>
+  <button id="b0-reset" class="ctl">⟲<span>Reset</span></button>
+  <button id="b0-hint" class="ctl">?<span>Hint</span></button>
+  <button id="b0-check" class="ctl test">✓<span>Check</span></button>
+  <button id="b0-next" class="ctl nextbtn" hidden><b id="b0-nexttxt">Next</b> ▸</button>
+</footer>
+<div id="hand" class="hand" hidden></div>
 
 <div id="sheet" class="sheet" hidden>
   <div id="scrim" class="scrim"></div>
