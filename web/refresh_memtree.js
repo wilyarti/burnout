@@ -1,7 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.32';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.33';
 
 const MT_SAVE_KEY = 'burnout_memtree_v2';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -479,7 +479,26 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       }
       saveState();
       if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
-      if (onRegionRepaired) onRegionRepaired(ridBefore, bounty);
+      if (onRegionRepaired) {
+        const fromName = readStr(ex, ex.mt_w_reg_title(ridBefore));
+        const toName = readStr(ex, ex.mt_w_reg_title(nextR));
+        const toBud = ex.mt_w_reg_budget(nextR);
+        const toRew = ex.mt_w_reg_bytes(nextR);
+        const toShape = SHAPE_NAMES[ex.mt_w_reg_shape(nextR)] || '';
+        const toMeta = nextR >= 10
+          ? 'All 10 memory regions restored — ready to boot the Mainframe CPU!'
+          : `Next: ${toName} (${toShape}) · budget ${toBud} · bounty ~${toRew} B`;
+        onRegionRepaired(ridBefore, bounty, {
+          fromRid: ridBefore,
+          toRid: nextR,
+          fromName,
+          toName,
+          toMeta,
+          isPar: outcome === 3,
+          used,
+          budget,
+        });
+      }
     } else if (outcome === 1) {
       lastRunTone = 'is-warn';
       const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));

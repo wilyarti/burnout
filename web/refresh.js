@@ -1,16 +1,16 @@
 // BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.32';
-import { drawRobot } from './world.js?v=20261215.32';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.32';
-import { createRefreshMusic } from './music.js?v=20261215.32';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.32';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.32';
-import { createMemTreeController } from './refresh_memtree.js?v=20261215.32';
+import { loadCore } from './core.js?v=20261215.33';
+import { drawRobot } from './world.js?v=20261215.33';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.33';
+import { createRefreshMusic } from './music.js?v=20261215.33';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.33';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.33';
+import { createMemTreeController } from './refresh_memtree.js?v=20261215.33';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.32';
+} from './storage.js?v=20261215.33';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -195,7 +195,7 @@ const BOT_ROWS = [
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.32';
+botImg.src = 'assets/bot_sheet.webp?v=20261215.33';
 
 const botAnim = {
   state: 0,
@@ -1839,7 +1839,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.32');
+  core = await loadCore('./refresh.wasm?v=20261215.33');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2176,13 +2176,137 @@ async function boot() {
     },
     onSaveGlobal: () => saveProgress(),
   });
+  let hwTransRaf = 0;
+  let hwTransCloseTimer = 0;
+  function closeHardwareTransition() {
+    const ov = $('rf-hw-trans');
+    if (ov) ov.hidden = true;
+    if (hwTransRaf) { cancelAnimationFrame(hwTransRaf); hwTransRaf = 0; }
+    if (hwTransCloseTimer) { clearTimeout(hwTransCloseTimer); hwTransCloseTimer = 0; }
+  }
+  $('rf-hw-go')?.addEventListener('click', closeHardwareTransition);
+  $('rf-hw-trans')?.addEventListener('click', (e) => {
+    if (e.target === $('rf-hw-trans')) closeHardwareTransition();
+  });
+
+  function playHardwareTransition(bytes, info) {
+    const ov = $('rf-hw-trans');
+    const cv = $('rf-hw-canvas');
+    if (!ov || !cv || !info) return;
+    closeHardwareTransition();
+    $('rf-hw-badge').textContent = info.isPar
+      ? `★ PAR CLEAR (+50% BONUS) · +${bytes} B`
+      : `✅ HARDWARE REPAIRED · +${bytes} B`;
+    $('rf-hw-route').textContent = info.toRid !== info.fromRid
+      ? `${info.fromName}  →  ${info.toName}`
+      : `${info.fromName} · Re-verified`;
+    $('rf-hw-next-meta').textContent = info.toMeta || '';
+    ov.hidden = false;
+
+    const ctx = cv.getContext('2d');
+    const W = cv.width, H = cv.height;
+    const t0 = performance.now();
+    const dur = 1900;
+    const drawChip = (cx, cy, label, sub, stroke, fill, glow) => {
+      const cw = 136, ch = 76;
+      const x = cx - cw / 2, y = cy - ch / 2;
+      ctx.save();
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, cw, ch, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      // IC pins top & bottom
+      ctx.fillStyle = stroke;
+      for (let i = 0; i < 6; i++) {
+        const px = x + 16 + i * 20;
+        ctx.fillRect(px, y - 7, 6, 7);
+        ctx.fillRect(px, y + ch, 6, 7);
+      }
+      ctx.fillStyle = '#F8FAFC';
+      ctx.font = '700 11.5px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label.slice(0, 18), cx, cy - 4);
+      ctx.fillStyle = stroke;
+      ctx.font = '700 10px monospace';
+      ctx.fillText(sub, cx, cy + 16);
+      ctx.restore();
+    };
+
+    const tick = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      ctx.clearRect(0, 0, W, H);
+      // Dark PCB substrate + subtle grid
+      ctx.fillStyle = '#070B14';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx < W; gx += 20) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+      for (let gy = 0; gy < H; gy += 20) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+      // Copper/cyan PCB bus traces between old chip and new chip
+      const xA = 92, xB = W - 92, yMid = H / 2;
+      for (const dy of [-16, 0, 16]) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+        ctx.lineWidth = dy === 0 ? 4 : 2;
+        ctx.beginPath();
+        ctx.moveTo(xA + 68, yMid + dy);
+        ctx.lineTo(xB - 68, yMid + dy);
+        ctx.stroke();
+      }
+      // Energized trace behind spider-mech
+      const botX = xA + (xB - xA) * ease;
+      const g = ctx.createLinearGradient(xA, yMid, botX, yMid);
+      g.addColorStop(0, '#10B981');
+      g.addColorStop(1, '#38BDF8');
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(xA + 68, yMid);
+      ctx.lineTo(Math.max(xA + 68, botX), yMid);
+      ctx.stroke();
+
+      drawChip(xA, yMid, info.fromName || 'Repaired Die', '✓ ONLINE', '#10B981', '#062C22', 'rgba(16,185,129,0.5)');
+      const nextGlow = p >= 0.95 ? 'rgba(56,189,248,0.75)' : 'rgba(245,158,11,0.45)';
+      const nextCol = p >= 0.95 ? '#38BDF8' : '#F59E0B';
+      drawChip(xB, yMid, info.toName || 'Next Hardware', p >= 0.95 ? '▶ ACTIVE' : 'NEXT DIE', nextCol, '#171C2E', nextGlow);
+
+      // Animated spider-mech walking along bus trace
+      if (botImgReady && botImg.naturalWidth) {
+        const row = p < 0.96 ? 1 : 5; // Move row while scurrying, Happy row on arrival
+        const frame = Math.floor((now - t0) / 85) % 8;
+        const fw = Math.floor(botImg.naturalWidth / 9);
+        const fh = Math.floor(botImg.naturalHeight / 6);
+        const sz = 78;
+        const bob = Math.sin((now - t0) / 70) * 2.5;
+        ctx.drawImage(botImg, frame * fw, row * fh, fw, fh, botX - sz / 2, yMid - sz / 2 - 14 + bob, sz, sz);
+      }
+
+      if (p < 1) {
+        hwTransRaf = requestAnimationFrame(tick);
+      } else {
+        hwTransCloseTimer = setTimeout(closeHardwareTransition, 950);
+      }
+    };
+    hwTransRaf = requestAnimationFrame(tick);
+  }
+
   const memTree = createMemTreeController({
     ex,
     onBytesChanged: () => renderHud(),
-    onRegionRepaired: (_rid, bytes) => {
+    onRegionRepaired: (_rid, bytes, info) => {
       triggerBotAnim(5, 1800);
       showBanner(`✅ Memory region permanently repaired (+${bytes} B recovered)!`, true);
       renderHud();
+      if (info && info.toRid !== info.fromRid) {
+        playHardwareTransition(bytes, info);
+      }
     },
   });
   if (location.hash.includes('node=')) {
@@ -2211,11 +2335,11 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.32#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.33#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.32#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.33#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.32#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.33#grid' }),
     );
   });
   syncCanvasSize();
