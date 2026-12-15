@@ -14,15 +14,15 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: persistent RV32I & ARM64 control-loop field with 7 ore types, dual architecture skill trees, I2C/SPI/UART Library ROMs, dual-core drone, and GitHub Actions scoreboard.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.19">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.20">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.19">
-<script type="module" src="refresh.js?v=20261215.19"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.20">
+<script type="module" src="refresh.js?v=20261215.20"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.19">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.20">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
@@ -141,6 +141,19 @@
         <button id="rf-board-refresh" class="rf-btn rf-pill" type="button">↻ Refresh</button>
       </div>
       <div id="rf-board-list" class="rf-board-list"></div>
+    </div>
+    <div class="rf-tree-box">
+      <strong>🎵 CPU-Clock Music (Issue #53)</strong>
+      <div id="rf-mus-modes" class="rf-seg" role="group" aria-label="Music mode">
+        <button type="button" class="rf-seg-btn is-on" data-mmode="music">Music</button>
+        <button type="button" class="rf-seg-btn" data-mmode="metronome">Metronome</button>
+        <button type="button" class="rf-seg-btn" data-mmode="off">Off</button>
+      </div>
+      <div class="rf-input-row">
+        <span class="rf-field-label">Volume</span>
+        <input id="rf-mus-vol" type="range" min="0" max="100" value="22" class="rf-grow">
+        <button id="rf-mus-reduce" class="rf-btn rf-pill" type="button" aria-pressed="false">Clicks On</button>
+      </div>
     </div>
     <div class="rf-tree-box">
       <strong>Persistent Storage &amp; JSON Backup</strong>

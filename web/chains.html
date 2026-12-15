@@ -1,0 +1,72 @@
+<!doctype html>
+<!-- BURNOUT: Chains — Visual Linked-List Assembly Game with Candy Crush-style DDA Pointer Faults.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="soft">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#FFF8EF">
+<meta name="description" content="BURNOUT Chains: learn linked lists in RV32I and ARM64 assembly with live glowing pointer arrows and dynamic near-miss pointer faults.">
+<title>BURNOUT · Chains (Linked Lists in ASM)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="refresh.css?v=20261215.20">
+<script type="module" src="chains.js?v=20261215.20"></script>
+</head>
+<body>
+<main class="rf-app">
+  <header class="rf-bar">
+    <a class="rf-btn rf-back" href="index.html?v=20261215.20">← Map</a>
+    <strong id="ch-stage-title" class="rf-quest-pill">1 · Pointer Hop</strong>
+    <button id="ch-arch-btn" class="rf-btn rf-pill" type="button">RV32I</button>
+    <button id="ch-dda-btn" class="rf-btn rf-pill rf-bank" type="button" aria-pressed="true">⚡ DDA</button>
+  </header>
+
+  <section class="rf-hud" aria-label="Linked list status">
+    <div class="rf-stat rf-stat-main"><span>Score</span><strong id="ch-score" class="mono">0</strong><small id="ch-clutch" class="mono">Clutch 0</small></div>
+    <div class="rf-stat"><span>Streak</span><strong id="ch-streak" class="mono">0</strong><small id="ch-dda-lbl" class="mono">Calm</small></div>
+    <div class="rf-stat"><span>Head</span><strong id="ch-head" class="mono">0x100</strong><small id="ch-cur" class="mono">cur 0x100</small></div>
+    <div class="rf-stat"><span>Acc</span><strong id="ch-acc" class="mono">0</strong><small id="ch-val" class="mono">val 0</small></div>
+  </section>
+
+  <section class="rf-stage-wrap">
+    <div id="ch-stages" class="rf-stage-toggles"></div>
+    <canvas id="ch-canvas" class="rf-canvas" aria-label="Heap linked list nodes and pointer arrows"></canvas>
+    <div id="ch-goal" class="rf-caption"></div>
+  </section>
+
+  <section class="rf-tutor-bar" aria-label="Tools">
+    <button id="ch-sol-btn" class="rf-btn rf-pill" type="button">▶ Watch Sol</button>
+    <button id="ch-hint-btn" class="rf-btn rf-pill" type="button">Hint</button>
+    <button id="ch-patch-btn" class="rf-btn rf-danger rf-grow" type="button" hidden>🔧 Patch Pointer (sw)</button>
+    <button id="ch-add-btn" class="rf-btn rf-accent rf-grow" type="button">+ Op</button>
+  </section>
+
+  <div id="ch-banner" class="rf-banner" hidden></div>
+
+  <section class="rf-prog-wrap" aria-label="Assembly program">
+    <ol id="ch-prog" class="rf-prog"></ol>
+  </section>
+
+  <footer class="rf-ctrl" aria-label="Run controls">
+    <button id="ch-run" class="rf-btn rf-primary" type="button">▶ Run</button>
+    <button id="ch-step" class="rf-btn" type="button">Step</button>
+    <button id="ch-next" class="rf-btn" type="button">Next →</button>
+    <button id="ch-reset" class="rf-btn" type="button">Reset</button>
+    <button id="ch-clear" class="rf-btn" type="button">Clear</button>
+  </footer>
+</main>
+
+<div id="ch-sheet" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Add linked list instruction">
+  <div class="rf-sheet-card">
+    <div class="rf-sheet-head">
+      <strong>Add Linked-List Instruction</strong>
+      <button id="ch-sheet-close" class="rf-btn rf-pill" type="button">Done</button>
+    </div>
+    <div id="ch-presets" class="rf-presets"></div>
+    <div id="ch-preview" class="rf-preview mono">Tap a preset above to insert it into your program.</div>
+  </div>
+</div>
+</body>
+</html>

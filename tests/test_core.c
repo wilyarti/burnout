@@ -3,6 +3,7 @@
 /* Native tests: same C as the WASM build, compiled with the host cc. */
 #include "../core/machine.h"
 #include "../core/refresh.h"
+#include "../core/chains.h"
 #include "../core/i2c.h"
 #include <stdio.h>
 #include <string.h>
@@ -1495,7 +1496,7 @@ static void test_refresh(void) {
         ref_set_spi_lib(&fm, spi_prog, spi_n);
         ref_set_uart_lib(&fm, uart_prog, uart_n);
         fm.unlocked_tier = 11u;
-        fm.bank_power = 2000u;
+        fm.bank_power = 10000u;
         CHECK(ref_buy_bank(&fm) == 1u && fm.bank_unlocked == 1u, "buy DRAM Bank 1");
         CHECK(ref_buy_core1(&fm) == 1u && fm.core1_unlocked == 1u, "buy Core 1 autonomous drone");
         CHECK(ref_buy_reroll(&fm) == 1u && fm.seed_nonce == 1u, "buy Vein Seeder reroll");
@@ -1610,7 +1611,7 @@ static void test_refresh_arm64(void) {
     CHECK(s.arm64_unlocked == 0u && s.arch_mode == RARCH_RV32I && s.arm64_tier == 0u, "arm64 starts locked");
     CHECK(ref_buy_arm64(&s) == 0u, "arm64 buy blocked without 500 bank");
     CHECK(ref_set_arch(&s, RARCH_ARM64) == 0u, "cannot switch to arm64 while locked");
-    s.bank_power = 5000u;
+    s.bank_power = 25000u;
     CHECK(ref_buy_arm64(&s) == 1u && s.arm64_unlocked == 1u && s.arch_mode == RARCH_ARM64, "arm64 unlocked and active");
     CHECK(ref_op_unlocked(&s, ROP_ARM_POST_MINE, 3u, 1) == 0u, "post-mine locked at arm64 tier 0");
     /* Unlock all 8 ARM64 tiers */
@@ -1656,6 +1657,72 @@ static void test_refresh_arm64(void) {
     CHECK(ref_set_arch(&s2, RARCH_RV32I) == 1u && s2.arch_mode == RARCH_RV32I, "switch back to RV32I");
 }
 
+static void test_refresh_music_ring(void) {
+    /* Issue #53: ring never overflows at max tick rate + deterministic event stream */
+    RefreshState a, b;
+    ref_init_fresh(&a); ref_farm_init(&a);
+    a.bank_power = 10000u; a.unlocked_tier = 2u;
+    ref_prog_insert(&a, 1u, ROP_J, 0u, 0u, 0u, -4);
+    ref_farm_apply_prog(&a);
+    /* Run 120 ticks in farm mode without draining: count must stay <= REF_MUS_CAP (64) */
+    for (u32 i = 0; i < 120u && a.status == RSTAT_READY; ++i) ref_step(&a);
+    CHECK(a.mus_count <= REF_MUS_CAP, "music ring never overflows (%u <= 64)", a.mus_count);
+    CHECK(a.mus_dropped > 0u, "ring wraps cleanly under heavy tick rate");
+
+    /* Determinism: same program yields identical event stream */
+    ref_init_fresh(&a); ref_load_solution(&a, 2u);
+    ref_init_fresh(&b); ref_load_solution(&b, 2u);
+    u32 ev_cnt = 0u, saw_mine = 0u, saw_move = 0u, saw_loop = 0u;
+    for (u32 i = 0; i < 20u && a.status == RSTAT_READY; ++i) {
+        ref_step(&a);
+        ref_step(&b);
+        RefMusEv ea, eb;
+        while (ref_mus_pop(&a, &ea)) {
+            u32 okb = ref_mus_pop(&b, &eb);
+            CHECK(okb == 1u && ea.tick == eb.tick && ea.kind == eb.kind && ea.arg == eb.arg, "deterministic music event");
+            ev_cnt++;
+            if (ea.kind == RMUS_MINE) saw_mine = 1u;
+            if (ea.kind == RMUS_MOVE) saw_move = 1u;
+            if (ea.kind == RMUS_LOOP) saw_loop = 1u;
+        }
+        CHECK(b.mus_count == 0u, "b drained identically");
+    }
+    CHECK(ev_cnt > 10u && saw_mine && saw_move && saw_loop, "music ring emits MINE/MOVE/LOOP events");
+    CHECK(ref_mus_health_pct(&a) <= 100u, "health pct in 0..100");
+}
+
+static void test_chains_linked_lists_and_dda(void) {
+    ChainsState s;
+    ch_init(&s, 42u);
+    s.dda_enabled = 0u; /* Verify all 6 stages solve cleanly without faults */
+    for (u32 st = 0; st < CH_STAGES; ++st) {
+        ch_load_solution(&s, st);
+        u32 g = 0u;
+        while (s.status == CH_ST_RUN && g++ < 120u) ch_step(&s);
+        CHECK(s.status == CH_ST_WIN, "chains stage %u solves cleanly (status=%u)", st, s.status);
+    }
+    CHECK(s.stage_cleared_mask == ((1u << CH_STAGES) - 1u), "all 6 linked-list stages cleared");
+
+    /* Verify Candy Crush-style DDA near-miss fault + Clutch Patch + Mercy recovery */
+    s.dda_enabled = 1u;
+    s.win_streak = 4u;
+    s.fail_streak = 0u;
+    ch_load_solution(&s, 1u);
+    s.fault_armed = 1u; /* deterministically arm near-miss fault */
+    u32 g = 0u;
+    while (s.status == CH_ST_RUN && g++ < 80u) ch_step(&s);
+    CHECK(s.status == CH_ST_FAULT && s.fault_triggered == 1u, "DDA near-miss pointer fault triggers before level-up");
+    CHECK(s.nodes[s.fault_node_idx].next == CH_ADDR_DEAD && s.fail_streak == 1u, "fault corrupts node->next to 0xDEAD");
+    CHECK(ch_patch_fault(&s) == 1u && s.status == CH_ST_RUN && s.clutch_saves == 1u, "1-tap Clutch Patch repairs pointer");
+    while (s.status == CH_ST_RUN && g++ < 120u) ch_step(&s);
+    CHECK(s.status == CH_ST_WIN, "after Clutch Patch drone finishes stage cleanly");
+
+    /* Mercy cooldown: fail_streak > 0 suppresses faults on next run */
+    s.fail_streak = 1u;
+    ch_load_solution(&s, 1u);
+    CHECK(s.fault_armed == 0u, "DDA mercy disarms fault after a failure");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -1684,6 +1751,8 @@ int main(void) {
     test_minigames_and_world_sfx();
     test_refresh();
     test_refresh_arm64();
+    test_refresh_music_ring();
+    test_chains_linked_lists_and_dda();
     test_bits_col_all_packets_reachable();
     test_lockin();
     printf("%d passed, %d failed\n", g_pass, g_fail);
