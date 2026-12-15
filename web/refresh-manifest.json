@@ -1,0 +1,10 @@
+{
+  "name": "BURNOUT · Refresh",
+  "short_name": "Refresh",
+  "description": "DRAM refresh control-loop mining game in real RV32I.",
+  "start_url": "./refresh.html",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#FFF8EF",
+  "theme_color": "#FFF8EF"
+}

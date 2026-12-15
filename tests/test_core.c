@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: BSD-2-Clause (see LICENSE) */
 /* Native tests: same C as the WASM build, compiled with the host cc. */
 #include "../core/machine.h"
+#include "../core/refresh.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -1217,6 +1218,86 @@ static void test_bubbles_no_heap(void) {
     }
 }
 
+
+static void test_refresh(void) {
+    RefreshState rs;
+    /* 1. Verify real RV32I encoding & execution of every allowed op */
+    ref_load_level(&rs, 0);
+    ref_prog_clear(&rs);
+    ref_prog_insert(&rs, 0, ROP_LI,   5, 0, 0, 5);
+    CHECK(rs.words[0] == 0x00500293u, "refresh li word");
+    ref_prog_insert(&rs, 1, ROP_ADDI, 6, 5, 0, -2);
+    CHECK(rs.words[1] == 0xFFE28313u, "refresh addi word");
+    ref_prog_insert(&rs, 2, ROP_ADD,  7, 5, 6, 0);
+    ref_prog_insert(&rs, 3, ROP_SUB, 28, 7, 6, 0);
+    ref_prog_insert(&rs, 4, ROP_BEQ,  0, 5, 28, 8);
+    ref_prog_insert(&rs, 5, ROP_LI,   5, 0, 0, 99);
+    ref_prog_insert(&rs, 6, ROP_BLT,  0, 6, 5, 8);
+    ref_prog_insert(&rs, 7, ROP_LI,   6, 0, 0, 99);
+    ref_prog_insert(&rs, 8, ROP_BGE,  0, 5, 6, 8);
+    ref_prog_insert(&rs, 9, ROP_LI,   7, 0, 0, 99);
+    ref_prog_insert(&rs, 10, ROP_JAL, 1, 0, 0, 8);
+    ref_prog_insert(&rs, 11, ROP_LI,  28, 0, 0, 99);
+    ref_prog_insert(&rs, 12, ROP_J,   0, 0, 0, 4);
+    for (int i = 0; i < 9; i++) ref_step(&rs);
+    CHECK(rs.regs[5] == 5u && rs.regs[6] == 3u && rs.regs[7] == 8u && rs.regs[28] == 5u,
+          "refresh ALU & branch ops");
+    CHECK(rs.regs[1] == 44u && rs.regs[0] == 0u, "refresh jal link & x0 zero");
+
+    /* 2. MMIO semantics & bit decay timing */
+    ref_load_level(&rs, 0);
+    ref_prog_clear(&rs);
+    ref_prog_insert(&rs, 0, ROP_LW, 6, 3, 0, REF_OFF_SENSE);
+    ref_prog_insert(&rs, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+    ref_prog_insert(&rs, 2, ROP_LW, 7, 3, 0, REF_OFF_SENSE);
+    ref_prog_insert(&rs, 3, ROP_LW, 28, 3, 0, REF_OFF_TICKS);
+    ref_prog_insert(&rs, 4, ROP_LI, 5, 0, 0, 1);
+    ref_prog_insert(&rs, 5, ROP_SW, 0, 3, 5, REF_OFF_MOVE);
+    ref_prog_insert(&rs, 6, ROP_LW, 10, 3, 0, REF_OFF_POSX);
+    ref_prog_insert(&rs, 7, ROP_SW, 0, 3, 0, REF_OFF_TICKS);
+    for (int i = 0; i < 8; i++) ref_step(&rs);
+    CHECK(rs.regs[6] == 0u && rs.regs[7] == 1u, "refresh MMIO SENSE");
+    CHECK(rs.regs[28] == 29u, "refresh MMIO TICKS decay");
+    CHECK(rs.regs[10] == 1u && rs.drone_x == 1u && rs.drone_dir == 3u, "refresh MMIO MOVE/POSX/TURN");
+
+    /* Verify cell 0 decays back to 0 after remaining ticks */
+    ref_prog_insert(&rs, 8, ROP_J, 0, 0, 0, 0);
+    rs.status = RSTAT_READY;
+    for (int i = 0; i < 30; i++) ref_step(&rs);
+    CHECK(rs.ttl[0] == 0u, "refresh DRAM bit decays back to 0");
+
+    /* Verify power-out pauses gracefully (never fail) */
+    ref_load_level(&rs, 0);
+    ref_prog_clear(&rs);
+    ref_prog_insert(&rs, 0, ROP_J, 0, 0, 0, 0);
+    for (int i = 0; i < 50 && rs.status == RSTAT_READY; i++) ref_step(&rs);
+    CHECK(rs.status == RSTAT_POWER && rs.power == 0, "refresh power-out pause");
+
+    /* 3. Reference solution solves every one of the 5 lessons within par */
+    for (u32 lv = 0; lv < REF_LEVELS; lv++) {
+        ref_load_solution(&rs, lv);
+        CHECK(rs.prog_len <= rs.par, "refresh level %u sol len %u <= par %u", lv, rs.prog_len, rs.par);
+        u32 guard = 0;
+        while (rs.status == RSTAT_READY && guard < 400u) {
+            ref_step(&rs);
+            guard++;
+        }
+        CHECK(rs.status == RSTAT_WON, "refresh level %u solved (status=%u ticks=%u power=%d)",
+              lv, rs.status, rs.ticks, rs.power);
+    }
+
+    /* 4. Lesson 4 endless refresh loop has net-positive power over 200 ticks */
+    ref_load_solution(&rs, 3);
+    rs.goal_ticks = 200;
+    i32 p_at_40 = 0;
+    for (u32 t = 0; t < 240u && rs.status == RSTAT_READY; t++) {
+        ref_step(&rs);
+        if (t == 40u) p_at_40 = rs.power;
+    }
+    CHECK(rs.status == RSTAT_WON && rs.power > p_at_40,
+          "refresh level 4 endless loop net-positive power (%d -> %d)", p_at_40, rs.power);
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -1243,6 +1324,7 @@ int main(void) {
     test_new_encodings();
     test_ch2_to_ch9();
     test_minigames_and_world_sfx();
+    test_refresh();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

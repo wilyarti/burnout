@@ -1,0 +1,90 @@
+<!doctype html>
+<!-- BURNOUT: Refresh — DRAM refresh control-loop mining game (Issue #30).
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="soft">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#FFF8EF">
+<meta name="description" content="BURNOUT Refresh: keep leaking DRAM ore bits alive with a real RV32I control loop.">
+<title>BURNOUT · Refresh</title>
+<link rel="manifest" href="refresh-manifest.json?v=20261215.5">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="refresh.css?v=20261215.5">
+<script type="module" src="refresh.js?v=20261215.5"></script>
+</head>
+<body>
+<main id="rf-app" class="rf-app">
+  <header class="rf-bar">
+    <a class="rf-btn rf-back" href="index.html?v=20261215.5">← Map</a>
+    <div id="rf-levels" class="rf-levels" role="tablist" aria-label="Lessons"></div>
+    <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">Details</button>
+    <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
+  </header>
+
+  <section class="rf-hud" aria-label="Status">
+    <div class="rf-stat"><span>Power</span><strong id="rf-power" class="mono">40</strong><small id="rf-net" class="mono"></small></div>
+    <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/4</strong></div>
+    <div class="rf-stat"><span>Tick</span><strong id="rf-tick" class="mono">0</strong></div>
+    <div class="rf-stat"><span>Par</span><strong id="rf-par" class="mono">0/8</strong></div>
+  </section>
+
+  <section class="rf-stage-wrap">
+    <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM ore grid and drone"></canvas>
+    <div id="rf-goal" class="rf-goal"></div>
+  </section>
+
+  <section id="rf-details" class="rf-details" hidden aria-label="Registers and MMIO">
+    <div id="rf-regs" class="rf-regs mono"></div>
+    <div class="rf-mmio mono">gp=0x10000000 · 0:MOVE 4:MINE 8:SENSE 12:TICKS/TURN 16:POSX</div>
+  </section>
+
+  <section class="rf-tutor-bar" aria-label="Lesson helpers">
+    <div id="rf-modes" class="rf-seg" role="group" aria-label="Mode">
+      <button type="button" class="rf-seg-btn" data-mode="watch">Watch</button>
+      <button type="button" class="rf-seg-btn" data-mode="copy">Copy</button>
+      <button type="button" class="rf-seg-btn is-on" data-mode="do">Do</button>
+    </div>
+    <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint</button>
+    <button id="rf-add-btn" class="rf-btn rf-accent" type="button">+ Op</button>
+  </section>
+
+  <div id="rf-banner" class="rf-banner" hidden></div>
+
+  <section class="rf-prog-wrap" aria-label="Program">
+    <ol id="rf-prog" class="rf-prog"></ol>
+  </section>
+
+  <footer class="rf-ctrl" aria-label="Run controls">
+    <button id="rf-run" class="rf-btn rf-primary" type="button">▶ Run</button>
+    <button id="rf-step" class="rf-btn" type="button">Step</button>
+    <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">2×</button>
+    <button id="rf-reset" class="rf-btn" type="button">Reset</button>
+    <button id="rf-clear" class="rf-btn" type="button">Clear</button>
+  </footer>
+</main>
+
+<div id="rf-sheet" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">
+  <div class="rf-sheet-card">
+    <div class="rf-sheet-head">
+      <strong id="rf-sheet-title">Add instruction</strong>
+      <button id="rf-sheet-close" class="rf-btn rf-pill" type="button">Done</button>
+    </div>
+    <div id="rf-presets" class="rf-presets"></div>
+    <div id="rf-ops" class="rf-ops"></div>
+    <div id="rf-fields" class="rf-fields"></div>
+    <div id="rf-preview" class="rf-preview mono"></div>
+    <div class="rf-sheet-foot">
+      <button id="rf-sheet-del" class="rf-btn rf-danger" type="button" hidden>Delete</button>
+      <button id="rf-sheet-save" class="rf-btn rf-primary" type="button">Insert</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
