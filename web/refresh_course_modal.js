@@ -1,7 +1,7 @@
-// BURNOUT: In-Game Course Modal inside Refresh (Issue #74 Addendum).
+// BURNOUT: Full Interactive In-Game Course Modal inside Refresh (Issue #74 Addendum).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-// Reuses web/core.wasm C puzzle data directly (zero copies, zero innerHTML, strict CSP).
-import { loadCore } from './core.js?v=20261215.36';
+// Reuses web/core.wasm C puzzle VM, registers, palette & test checker directly (zero copies, strict CSP).
+import { loadCore } from './core.js?v=20261215.37';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -43,16 +43,28 @@ export function loadDoneChapters() {
   }
 }
 
-function saveDoneChapter(ch, puzzleIds) {
+function loadLearnedPuzzles() {
   try {
-    const chSet = loadDoneChapters();
-    chSet.add(ch);
-    localStorage.setItem(CHAPTERS_DONE_KEY, JSON.stringify(Array.from(chSet)));
-    const rawP = localStorage.getItem(LEARNED_PUZ_KEY);
-    const parsedP = rawP ? JSON.parse(rawP) : [];
-    const pSet = new Set(Array.isArray(parsedP) ? parsedP : []);
-    for (const p of puzzleIds) pSet.add(p);
+    const raw = localStorage.getItem(LEARNED_PUZ_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveSolvedPuzzle(ch, pIdx, allSolvedInChapter, chapterPuzzles) {
+  try {
+    const pSet = loadLearnedPuzzles();
+    pSet.add(pIdx);
     localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(pSet)));
+    if (allSolvedInChapter) {
+      const chSet = loadDoneChapters();
+      chSet.add(ch);
+      localStorage.setItem(CHAPTERS_DONE_KEY, JSON.stringify(Array.from(chSet)));
+      for (const p of chapterPuzzles) pSet.add(p);
+      localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(pSet)));
+    }
   } catch {}
 }
 
@@ -68,12 +80,14 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
   let curChapter = 0;
   let chapterPuzzles = [];
   let curPos = 0;
-  let solvedInModal = new Set();
-  let lastRunNote = '';
+  let solvedInModal = loadLearnedPuzzles();
+  let lastCheckMsg = '';
+  let lastCheckOk = false;
+  let showHint = false;
 
   async function ensureCore() {
     if (core) return core;
-    core = await loadCore('./core.wasm?v=20261215.36');
+    core = await loadCore('./core.wasm?v=20261215.37');
     if (core && core.ex && typeof core.ex.init === 'function') {
       core.ex.init();
     }
@@ -87,24 +101,26 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
   if (closeBtn) closeBtn.addEventListener('click', close);
   if (skipBtn) skipBtn.addEventListener('click', close);
 
-  function markChapterComplete() {
-    saveDoneChapter(curChapter, chapterPuzzles);
-    if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
-      rfEx.mt_w_complete_chapter(curChapter);
-    }
-    if (onChapterCompleted) onChapterCompleted(curChapter);
-  }
-
-  function renderPuzzle() {
-    if (!core || !bodyEl || !dotsEl || !chapterPuzzles.length) return;
+  function selectCurrentPuzzle() {
+    if (!core || !chapterPuzzles.length) return;
     const cx = core.ex;
     const pIdx = chapterPuzzles[curPos];
     cx.puzzle_select(pIdx);
     if (typeof cx.prog_load_start === 'function') cx.prog_load_start();
+    lastCheckMsg = '';
+    lastCheckOk = false;
+    showHint = false;
+  }
+
+  function renderUI() {
+    if (!core || !bodyEl || !dotsEl || !chapterPuzzles.length) return;
+    const cx = core.ex;
+    const pIdx = chapterPuzzles[curPos];
+    const pKind = typeof cx.puzzle_kind === 'function' ? cx.puzzle_kind() : 0;
 
     if (titleEl) titleEl.textContent = CHAPTER_NAMES[curChapter] || `Chapter ${curChapter}`;
 
-    // Progress dots
+    // Compact progress dots (horizontal scroll on mobile for 21-item Boot Camp)
     dotsEl.replaceChildren();
     chapterPuzzles.forEach((p, idx) => {
       const dot = h(
@@ -117,8 +133,8 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
       dot.type = 'button';
       dot.addEventListener('click', () => {
         curPos = idx;
-        lastRunNote = '';
-        renderPuzzle();
+        selectCurrentPuzzle();
+        renderUI();
       });
       dotsEl.appendChild(dot);
     });
@@ -140,64 +156,225 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
     if (pGoal) bodyEl.append(h('p', 'mt-course-goal', `Goal: ${pGoal}`));
     if (!pIntro && !pGoal && pLine0) bodyEl.append(h('p', 'mt-course-brief', pLine0));
 
-    // Show real starter lines or hint example from core.wasm
-    const codeLines = [];
-    const plen = typeof cx.prog_len === 'function' ? cx.prog_len() : 0;
-    for (let i = 0; i < plen; i++) {
-      const lt = readCoreStr(cx, 'line_text', i);
-      if (lt) codeLines.push(`${i + 1}. ${lt}`);
-    }
-    if (codeLines.length) {
-      bodyEl.append(h('pre', 'rf-preview mono mt-course-code', codeLines.join('\n')));
-    } else if (pHint) {
-      bodyEl.append(h('div', 'mt-course-hint mono', `Example: ${pHint}`));
+    // Special interactive puzzles (Decoder/Gates/Cache: kind !== 0) -> open in Full Bench
+    if (pKind !== 0) {
+      bodyEl.append(
+        h('div', 'mt-course-status', 'This hardware lab uses the interactive circuit/decoder bench.')
+      );
+      const actions = h('div', 'mt-course-actions');
+      const fullLink = h('a', 'rf-btn rf-primary', 'Open Hardware Lab ↗');
+      fullLink.href = `index.html?v=20261215.37#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
+      actions.append(fullLink);
+      bodyEl.append(actions);
+      return;
     }
 
-    const statusMsg = isSolved
-      ? (lastRunNote || '✅ Example verified in core.wasm! Ready for the next lesson.')
-      : 'Click "▶ Run Example" below to verify this lesson in core.wasm, or open it in the Full Bench.';
-    bodyEl.append(h('div', 'mt-course-status mono' + (isSolved ? ' is-ok' : ''), statusMsg));
+    // 1. Live Registers strip (shows inputs, outputs & exact target want values)
+    const regCount = Math.min(8, typeof cx.reg_count === 'function' ? cx.reg_count() : 4);
+    const regGrid = h('div', 'mt-cregs');
+    for (let r = 0; r < regCount; r++) {
+      const role = cx.reg_role(r); // 1=IN, 2=OUT
+      const val = cx.reg_value(r) | 0;
+      const want = cx.reg_want(r) | 0;
+      const rName = readCoreStr(cx, 'reg_name', r) || `x${r}`;
+      const match = role === 2 && val === want;
+      const card = h(
+        'div',
+        'mt-creg mono' + (role === 1 ? ' is-in' : '') + (role === 2 ? (match ? ' is-ok' : ' is-out') : '')
+      );
+      card.append(
+        h('span', 'mt-creg-name', rName + (role === 1 ? ' IN' : role === 2 ? ' OUT' : '')),
+        h('strong', 'mt-creg-val', String(val)),
+        role === 2 ? h('small', 'mt-creg-want', `want ${want}`) : h('small', 'mt-creg-want', r === 0 ? 'ZERO' : '')
+      );
+      regGrid.appendChild(card);
+    }
+    bodyEl.appendChild(regGrid);
 
+    // 2. Editable RV32I Program Lines
+    const plen = cx.prog_len();
+    const pmax = cx.prog_max();
+    const progWrap = h('div', 'mt-cprog');
+    if (plen === 0) {
+      progWrap.append(h('div', 'mt-cprog-empty', 'Tap an instruction below to add your first line of RV32I code.'));
+    } else {
+      for (let i = 0; i < plen; i++) {
+        const op = cx.prog_op(i);
+        const opName = readCoreStr(cx, 'pal_name', op);
+        const nargs = cx.pal_nargs(op);
+        const row = h('div', 'mt-cprog-row mono');
+        row.append(
+          h('span', 'mt-cprog-idx', `${i + 1}.`),
+          h('span', 'mt-cprog-op', opName)
+        );
+        for (let a = 0; a < nargs; a++) {
+          const kind = cx.pal_kind(op, a); // 1=reg, 2=imm, 3=line
+          const curVal = cx.prog_arg(i, a) | 0;
+          if (kind === 1) {
+            const sel = document.createElement('select');
+            sel.className = 'mt-cinput mono';
+            sel.setAttribute('aria-label', `${opName} register ${a + 1}`);
+            for (let r = 0; r < regCount; r++) {
+              const opt = document.createElement('option');
+              opt.value = String(r);
+              opt.textContent = `x${r}`;
+              if (r === curVal) opt.selected = true;
+              sel.appendChild(opt);
+            }
+            sel.addEventListener('change', () => {
+              cx.prog_set_arg(i, a, Number(sel.value) | 0);
+              lastCheckMsg = '';
+              renderUI();
+            });
+            row.appendChild(sel);
+          } else {
+            const inp = document.createElement('input');
+            inp.type = 'number';
+            inp.className = 'mt-cinput is-num mono';
+            inp.value = String(curVal);
+            if (kind === 2) {
+              inp.min = String(cx.pal_imm_min(op));
+              inp.max = String(cx.pal_imm_max(op));
+            } else {
+              inp.min = '0';
+              inp.max = String(pmax);
+            }
+            inp.setAttribute('aria-label', `${opName} arg ${a + 1}`);
+            inp.addEventListener('change', () => {
+              cx.prog_set_arg(i, a, Number(inp.value) | 0);
+              lastCheckMsg = '';
+              renderUI();
+            });
+            row.appendChild(inp);
+          }
+        }
+        const del = h('button', 'rf-sbtn is-del mt-cdel', '✕');
+        del.type = 'button';
+        del.setAttribute('aria-label', `Delete line ${i + 1}`);
+        del.addEventListener('click', () => {
+          cx.prog_delete(i);
+          lastCheckMsg = '';
+          renderUI();
+        });
+        row.appendChild(del);
+        progWrap.appendChild(row);
+      }
+    }
+    bodyEl.appendChild(progWrap);
+
+    // 3. Allowed RV32I Instruction Palette (directly from core.wasm pal_allowed)
+    const palWrap = h('div', 'mt-cpal');
+    const pCount = cx.pal_count();
+    for (let o = 0; o < pCount; o++) {
+      if (!cx.pal_allowed(o)) continue;
+      const name = readCoreStr(cx, 'pal_name', o);
+      const btn = h('button', 'rf-sbtn mono', `+ ${name}`);
+      btn.type = 'button';
+      btn.disabled = plen >= pmax;
+      btn.title = readCoreStr(cx, 'pal_note', o) || name;
+      btn.addEventListener('click', () => {
+        if (cx.prog_len() < cx.prog_max()) {
+          const idx = cx.prog_len();
+          cx.prog_insert(idx, o);
+          // Smart default destination register: pick the OUT register if present
+          let outReg = 1;
+          for (let r = 0; r < regCount; r++) {
+            if (cx.reg_role(r) === 2) { outReg = r; break; }
+          }
+          if (cx.pal_nargs(o) >= 1 && cx.pal_kind(o, 0) === 1) {
+            cx.prog_set_arg(idx, 0, outReg);
+          }
+          lastCheckMsg = '';
+          renderUI();
+        }
+      });
+      palWrap.appendChild(btn);
+    }
+    bodyEl.appendChild(palWrap);
+
+    // 4. Optional Hint box (only shown when user clicks Hint)
+    if (showHint && (pHint || pLine0)) {
+      bodyEl.append(h('div', 'mt-course-hint mono', `💡 Hint: ${pHint || pLine0}`));
+    }
+
+    // 5. Real Check Result Banner
+    if (lastCheckMsg) {
+      bodyEl.append(h('div', 'mt-course-status mono' + (lastCheckOk ? ' is-ok' : ' is-err'), lastCheckMsg));
+    } else if (isSolved) {
+      bodyEl.append(h('div', 'mt-course-status mono is-ok', '✅ Solved! Tap Next Lesson → or keep experimenting.'));
+    }
+
+    // 6. Action Buttons: real Run & Check, Hint, Clear, Next Lesson (only after real pass!)
     const actions = h('div', 'mt-course-actions');
-    const btnLabel = isSolved
-      ? (curPos + 1 < chapterPuzzles.length ? 'Next Lesson →' : 'Finish Chapter ✓')
-      : '▶ Run Example';
-    const runBtn = h('button', 'rf-btn rf-primary', btnLabel);
+    const runBtn = h('button', 'rf-btn rf-primary', '▶ Run & Check');
     runBtn.type = 'button';
     runBtn.addEventListener('click', () => {
-      if (!isSolved) {
-        if (typeof cx.check === 'function') cx.check();
-        const chkMsg = readCoreStr(cx, 'check_msg');
-        lastRunNote = chkMsg
-          ? `✅ Verified (${pTitle}): ${chkMsg}`
-          : `✅ Lesson "${pTitle}" checked in core.wasm!`;
+      const res = cx.check();
+      const msg = readCoreStr(cx, 'check_msg');
+      if (res > 0) {
+        lastCheckOk = true;
+        lastCheckMsg = `✅ ${msg || 'All tests pass!'}`;
         solvedInModal.add(pIdx);
-        if (solvedInModal.size >= Math.min(3, chapterPuzzles.length) || curPos === chapterPuzzles.length - 1) {
-          markChapterComplete();
+        const solvedCount = chapterPuzzles.filter((p) => solvedInModal.has(p)).length;
+        const doneChapter = solvedCount >= Math.min(3, chapterPuzzles.length) || solvedCount === chapterPuzzles.length;
+        saveSolvedPuzzle(curChapter, pIdx, doneChapter, chapterPuzzles);
+        if (doneChapter) {
+          if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
+            rfEx.mt_w_complete_chapter(curChapter);
+          }
+          if (onChapterCompleted) onChapterCompleted(curChapter);
         }
-        renderPuzzle();
-      } else if (curPos + 1 < chapterPuzzles.length) {
-        curPos++;
-        lastRunNote = '';
-        renderPuzzle();
       } else {
-        markChapterComplete();
-        close();
+        lastCheckOk = false;
+        lastCheckMsg = `✕ ${msg || 'Not yet — check the register values above and try again.'}`;
       }
+      renderUI();
     });
+    actions.append(runBtn);
 
-    const fullLink = h('a', 'rf-btn', 'Open in Full Bench ↗');
-    fullLink.href = `index.html?v=20261215.36#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
-    actions.append(runBtn, fullLink);
+    if (isSolved && curPos + 1 < chapterPuzzles.length) {
+      const nextBtn = h('button', 'rf-btn rf-accent', 'Next Lesson →');
+      nextBtn.type = 'button';
+      nextBtn.addEventListener('click', () => {
+        curPos++;
+        selectCurrentPuzzle();
+        renderUI();
+      });
+      actions.append(nextBtn);
+    }
+
+    if (pHint || pLine0) {
+      const hintBtn = h('button', 'rf-sbtn', showHint ? 'Hide Hint' : '💡 Hint');
+      hintBtn.type = 'button';
+      hintBtn.addEventListener('click', () => {
+        showHint = !showHint;
+        renderUI();
+      });
+      actions.append(hintBtn);
+    }
+
+    const clrBtn = h('button', 'rf-sbtn', 'Clear');
+    clrBtn.type = 'button';
+    clrBtn.addEventListener('click', () => {
+      cx.prog_clear();
+      lastCheckMsg = '';
+      lastCheckOk = false;
+      renderUI();
+    });
+    actions.append(clrBtn);
+
+    const fullLink = h('a', 'rf-sbtn mt-cfull', 'Full Bench ↗');
+    fullLink.href = `index.html?v=20261215.37#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
+    actions.append(fullLink);
+
     bodyEl.appendChild(actions);
   }
 
   async function openChapter(ch, startPuzzle = -1) {
     if (!modal) return;
     curChapter = Math.max(0, Math.min(9, ch | 0));
-    lastRunNote = '';
     modal.hidden = false;
-    if (bodyEl) bodyEl.replaceChildren(h('div', 'mt-fb-hint', 'Loading C course module…'));
+    if (bodyEl) bodyEl.replaceChildren(h('div', 'mt-fb-hint', 'Loading interactive RV32I course bench…'));
     await ensureCore();
     const cx = core.ex;
     const total = cx.puzzle_count();
@@ -208,7 +385,8 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
     if (!chapterPuzzles.length) chapterPuzzles = [0];
     const idx = startPuzzle >= 0 ? chapterPuzzles.indexOf(startPuzzle) : 0;
     curPos = idx >= 0 ? idx : 0;
-    renderPuzzle();
+    selectCurrentPuzzle();
+    renderUI();
   }
 
   return {
