@@ -21,6 +21,7 @@ enum { MB_TIMED = 0, MB_CALM = 1, MB_MODES };
 enum { MBF_DEC = 0, MBF_HEX = 1 };                 /* number format: decimal or hex nibble pairs */
 enum { MBP_DEAD = 0, MBP_FALLING = 1, MBP_LOCKED = 2 };
 enum { MBE_NONE = 0, MBE_FLIP, MBE_REJECT, MBE_FIRE, MBE_POP, MBE_SPAWN, MBE_OVER };
+enum { MBOP_SLLI = 1, MBOP_SRLI = 2, MBOP_XORI = 3, MBOP_ORI = 4, MBOP_ANDI = 5, MBOP_NOT = 6, MBOP_ADDI = 7, MBOP_CLR = 8 };
 
 typedef struct { u32 state, value; i32 y_m; u32 timer_ms; } MbPacket;   /* y in 1/1000 units */
 typedef struct { u32 type, a, b; } MbEvent;
@@ -46,6 +47,7 @@ u32  mb_rand(MiniBits *m);
 void mb_start(MiniBits *m, u32 mode, u32 seed);
 u32  mb_enabled_mask(const MiniBits *m); /* bit i set = switch of weight 1 << i is usable */
 u32  mb_toggle(MiniBits *m, u32 bit);    /* 1 if the switch flipped */
+u32  mb_op(MiniBits *m, u32 op);         /* RV32I bit op on x5 (8-bit register) */
 void mb_resume(MiniBits *m);
 void mb_tick(MiniBits *m, u32 dt_ms);
 u32  mb_event(MiniBits *m, MbEvent *out);/* pops one queued event, 0 when empty */

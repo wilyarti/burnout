@@ -636,7 +636,7 @@ body.bits #worldcard, body.bits #mgcard, body.bits #specialcard { display: none 
 }
 .bnk-mon .brdec { font-size: 22px !important; color: #FFE44D !important; font-weight: 900; }
 .bnk-mon .brhex { font-size: 11px !important; color: #9FB4D6 !important; }
-.bctl { grid-template-columns: repeat(5, 1fr) !important; gap: 4px; margin-top: 8px; }
+.bctl { grid-template-columns: repeat(3, 1fr) !important; gap: 5px; margin-top: 8px; }
 .bcombo {
   display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
   background: #24201D; border-left: 3px solid #2A231E; border-right: 3px solid #2A231E;
@@ -790,3 +790,27 @@ body.tutor-locked #controls0 {
 body.tutor-locked .tutor-bar {
   background: #CBD3E1; border-color: #8A97AE;
 }
+
+/* ---------- Bits: RISC-V bit-op encoder keypad ---------- */
+.bswitches.risc-mode .bsw { min-height: 36px; pointer-events: none; }
+.bswitches.risc-mode .bsw .bv { font-size: 16px; }
+.brisc {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  margin-top: 9px; padding-top: 8px; border-top: 1px solid #1C2236;
+}
+.brisc[hidden] { display: none; }
+.brisc-btn {
+  min-height: 46px; padding: 3px 2px; border-radius: 10px;
+  background: #0F1322; border: 1.5px solid color-mix(in srgb, var(--nc, #11E3FF) 55%, #1E2538 45%);
+  color: #EEF3FF; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  box-shadow: 0 3px 0 #020308, inset 0 0 8px color-mix(in srgb, var(--nc, #11E3FF) 18%, transparent);
+  transition: transform .08s, box-shadow .1s, background .1s;
+}
+.brisc-btn b { font-size: 13px; font-weight: 900; color: var(--nc, #11E3FF); line-height: 1.1; }
+.brisc-btn small { font-size: 10px; font-weight: 800; color: #9BA7C4; line-height: 1; }
+.brisc-btn:active {
+  transform: translateY(2px) scale(.97);
+  background: var(--nc, #11E3FF);
+  box-shadow: 0 0 14px var(--nc, #11E3FF);
+}
+.brisc-btn:active b, .brisc-btn:active small { color: #05060B; }

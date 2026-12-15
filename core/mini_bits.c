@@ -140,6 +140,23 @@ u32 mb_toggle(MiniBits *m, u32 bit) {
     lock_visible_match(m);
     return 1;
 }
+u32 mb_op(MiniBits *m, u32 op) {
+    if (!m->running || m->over || m->paused || op < MBOP_SLLI || op > MBOP_CLR) return 0;
+    switch (op) {
+    case MBOP_SLLI: m->reg = (m->reg << 1u) & 0xFFu; break;
+    case MBOP_SRLI: m->reg = (m->reg >> 1u) & 0xFFu; break;
+    case MBOP_XORI: m->reg = (m->reg ^ 1u) & 0xFFu; break;
+    case MBOP_ORI:  m->reg = (m->reg | 1u) & 0xFFu; break;
+    case MBOP_ANDI: m->reg = (m->reg & 0xFEu) & 0xFFu; break;
+    case MBOP_NOT:  m->reg = (~m->reg) & 0xFFu; break;
+    case MBOP_ADDI: m->reg = (m->reg + 1u) & 0xFFu; break;
+    case MBOP_CLR:  m->reg = 0u; break;
+    default: return 0;
+    }
+    push(m, MBE_FLIP, 0u, m->reg ? 1u : 0u);
+    lock_visible_match(m);
+    return 1;
+}
 
 void mb_resume(MiniBits *m) { m->paused = 0; }
 

@@ -1357,6 +1357,7 @@ static MbEvent g_mbe;
 void bits_start(u32 mode, u32 seed) { u32 fmt = g_machine.mb.fmt, cl = g_machine.mb.closest_only; mb_start(&g_machine.mb, mode, seed); g_machine.mb.fmt = fmt; g_machine.mb.closest_only = cl; }
 void bits_tick(u32 dt_ms) { mb_tick(&g_machine.mb, dt_ms); }
 u32  bits_toggle(u32 bit) { return mb_toggle(&g_machine.mb, bit); }
+u32  bits_op(u32 op) { return mb_op(&g_machine.mb, op); }
 void bits_resume(void) { mb_resume(&g_machine.mb); }
 u32  bits_event(void) { return mb_event(&g_machine.mb, &g_mbe); }
 u32  bits_ev_a(void) { return g_mbe.a; }
