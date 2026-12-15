@@ -263,4 +263,33 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rfMan.display !== 'fullscreen') rbad++;
   if (rbad) { console.log('refresh failed:', rbad); fail++; } else console.log('refresh ok');
 }
+
+// Solution lock-in sequence smoke test (Issue #39): core.wasm (Bits/Bubbles/Grid) + refresh.wasm
+{
+  let lbad = 0;
+  // core.wasm lock-in runs < 500ms and returns to idle
+  ex.lockin_trigger(0x5A, 4);
+  if (!ex.lockin_active() || ex.lockin_phase() !== 1) lbad++;
+  let ms = 0, clunk = 0;
+  while (ex.lockin_active() && ms < 500) {
+    ex.lockin_tick(20); ms += 20;
+    if (ex.lockin_ev_clunk()) clunk++;
+  }
+  if (ex.lockin_active() || ex.lockin_phase() !== 0 || ms >= 500 || clunk !== 1) lbad++;
+  ex.lockin_trigger(0xFF, 2); ex.lockin_skip();
+  if (ex.lockin_active()) lbad++;
+  // refresh.wasm lock-in triggers on tier clear and returns to idle < 500ms
+  const rfMod2 = new WebAssembly.Module(readFileSync(new URL('../web/refresh.wasm', import.meta.url)));
+  const rx2 = (await WebAssembly.instantiate(rfMod2, {})).exports;
+  rx2.rf_load_sol(0);
+  let g = 0; while (rx2.rf_status() === 0 && g++ < 200) rx2.rf_step();
+  if (!rx2.rf_lockin_active()) lbad++;
+  let rms = 0, rclunk = 0;
+  while (rx2.rf_lockin_active() && rms < 500) {
+    rx2.rf_lockin_tick(20); rms += 20;
+    if (rx2.rf_lockin_ev_clunk()) rclunk++;
+  }
+  if (rx2.rf_lockin_active() || rx2.rf_lockin_phase() !== 0 || rms >= 500 || rclunk !== 1) lbad++;
+  if (lbad) { console.log('lockin failed:', lbad); fail++; } else console.log('lockin ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

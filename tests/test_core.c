@@ -1323,6 +1323,37 @@ static void test_refresh(void) {
     for (u32 i = 0; i < 200u && !mg.overflow; i++) mg_step(&mg, MGOP_CLR);
     CHECK(mg.overflow == 1u, "grid clock overflows when too many instructions used");
 }
+
+static void test_lockin(void) {
+    Lockin li;
+    li_reset(&li);
+    CHECK(li.phase == LI_IDLE && li.scale_x1000 == 1000u, "lockin reset idle");
+    li_trigger(&li, 0xA5u, 4u);
+    CHECK(li.phase == LI_HITSTOP, "lockin enters hitstop");
+    /* Hit-stop phase (0..70ms) */
+    CHECK(li_tick(&li, 30u) == 1u && li.phase == LI_HITSTOP && li.bits_lit == 0u, "lockin holds hitstop");
+    /* Bit cascade phase (70..270ms): bits 0..7 light in order */
+    u32 bits_seen = 0u, clunks = 0u, max_scale = 1000u, elapsed = 30u;
+    for (u32 step = 0; step < 30u && li.phase != LI_IDLE; step++) {
+        li_tick(&li, 16u);
+        elapsed += 16u;
+        if (li.ev_bit >= 0) bits_seen |= (1u << (u32)li.ev_bit);
+        if (li.ev_clunk) clunks++;
+        if (li.scale_x1000 > max_scale) max_scale = li.scale_x1000;
+    }
+    CHECK(li.phase == LI_IDLE && li.ev_done == 1u, "lockin finishes idle");
+    CHECK(elapsed < 500u, "lockin total < 500ms (%u)", elapsed);
+    CHECK(bits_seen == 0xFFu, "lockin cascades all 8 bits (0x%02x)", bits_seen);
+    CHECK(clunks == 1u, "lockin clunks once (%u)", clunks);
+    CHECK(max_scale >= 1040u && max_scale <= 1065u, "lockin squash overshoot (%u)", max_scale);
+    CHECK(li.scale_x1000 == 1000u, "lockin settles to 1000");
+    /* Skip returns immediately to idle */
+    li_trigger(&li, 0xFFu, 2u);
+    CHECK(li.phase == LI_HITSTOP, "lockin re-triggers");
+    li_skip(&li);
+    CHECK(li.phase == LI_IDLE && li.ev_done == 1u, "lockin skip returns idle");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -1350,6 +1381,7 @@ int main(void) {
     test_ch2_to_ch9();
     test_minigames_and_world_sfx();
     test_refresh();
+    test_lockin();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

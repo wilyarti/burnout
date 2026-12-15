@@ -1,7 +1,8 @@
 // BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.10';
-import { drawRobot } from './world.js?v=20261215.10';
+import { loadCore } from './core.js?v=20261215.11';
+import { drawRobot } from './world.js?v=20261215.11';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.11';
 
 const STORAGE_KEY = 'burnout_refresh_v1';
 const OPS = [
@@ -167,7 +168,9 @@ function handleStopStatus(st) {
     const len = ex.rf_prog_len(), par = ex.rf_par();
     const stars = len <= par ? '★★★' : len <= par + 2 ? '★★☆' : '★☆☆';
     const extra = canUnlock ? ` Tap ⚡${ex.rf_bank_power()} above to unlock the next tier!` : '';
-    showBanner(`${stars} Tier ${lv + 1} cleared! (${len}/${par} par).${extra}`, true);
+    if (lockin) lockin.trigger(ex.rf_row_mask(ex.rf_drone_y()), len, { squashEl: $('rf-canvas').parentElement, regEl: $('rf-canvas').parentElement, codeEl: $('rf-prog') });
+    const detailNote = showDetails ? (' ' + LATCH_DETAIL) : '';
+    showBanner(`${stars} Tier ${lv + 1} cleared! (${len}/${par} par).${extra}${detailNote}`, true);
     renderLevels();
   } else if (st === 3) {
     showBanner('Power reached 0 — paused (no fail!). Mining still banks ⚡ power; try tightening the loop.', false);
@@ -696,8 +699,13 @@ function openSheet(idx) {
 function closeSheet() { $('rf-sheet').hidden = true; }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.10');
+  core = await loadCore('./refresh.wasm?v=20261215.11');
   ex = core.ex;
+  lockin = createLockin({
+    ex, prefix: 'rf_lockin_',
+    isSoundOn: () => { try { const s = JSON.parse(localStorage.getItem('burnout_v1') || '{}'); return !!(s.bits && s.bits.sound); } catch (_) { return false; } },
+  });
+  window.addEventListener('pointerdown', () => { if (lockin && lockin.active) lockin.skip(); }, { passive: true });
   ex.rf_init_fresh();
   loadProgress();
 
