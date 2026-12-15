@@ -27,7 +27,7 @@ typedef struct { u32 type, a, b; } MbEvent;
 
 typedef struct {
     u32 rng;                    /* xorshift32 state */
-    u32 mode, fmt, running, over, paused;
+    u32 mode, fmt, closest_only, running, over, paused;
     u32 score, teach_left, reg, elapsed_ms;
     MbPacket p[MB_PACKETS];
     MbEvent  q[MB_EVQ];
@@ -40,6 +40,8 @@ u32  mb_speed(u32 score);                /* units per second, from a table walke
 u32  mb_level(u32 score);                /* index of that table row */
 u32  mb_nibble(u32 value, u32 hi);       /* hi=1: upper nibble (0..15), hi=0: lower nibble (0..15) */
 void mb_set_format(MiniBits *m, u32 fmt);
+void mb_set_closest(MiniBits *m, u32 on);
+i32  mb_target_idx(const MiniBits *m);
 u32  mb_rand(MiniBits *m);
 void mb_start(MiniBits *m, u32 mode, u32 seed);
 u32  mb_enabled_mask(const MiniBits *m); /* bit i set = switch of weight 1 << i is usable */

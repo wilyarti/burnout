@@ -409,6 +409,15 @@ static void test_bits_modes(void) {
     CHECK(vis && m.teach_left == 0, "calm: all packets in view");
     i32 y0 = m.p[2].y_m; for (u32 i = 0; i < 1000; ++i) mb_tick(&m, 100);
     CHECK(!m.over && m.p[2].y_m == y0, "calm never falls");
+    /* closest-first targeting: ignores higher packets until the lowest visible packet is matched */
+    {
+        MiniBits cl;
+        mb_only(&cl, 16); mb_set(&cl, 0, 16, 100); mb_set(&cl, 1, 24, 600);
+        mb_set_closest(&cl, 1);
+        CHECK(mb_target_idx(&cl) == 1, "closest target is lowest packet");
+        CHECK(mb_toggle(&cl, 4) && cl.reg == 16 && cl.p[0].state == MBP_FALLING && cl.p[1].state == MBP_FALLING, "closest-only: 16 does not misfire on higher packet");
+        CHECK(mb_toggle(&cl, 3) && cl.reg == 0 && cl.p[1].state == MBP_LOCKED && cl.p[0].state == MBP_FALLING, "closest-only: 16+8=24 locks the closest packet");
+    }
     for (u32 i = 0; i < MB_PACKETS; ++i) if (i != 2) m.p[i].value = 250 + i;   /* so no partial value hits another packet */
     u32 v = m.p[2].value; CHECK(mb_build(&m, v) && m.p[2].state == MBP_LOCKED, "calm still pops");
     mb_run(&m, MB_MISSILE_MS); CHECK(m.score == 1 && !m.paused, "calm does not pause");

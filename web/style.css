@@ -622,7 +622,24 @@ body.bits #worldcard, body.bits #mgcard, body.bits #specialcard { display: none 
 }
 .bnk-mon .brdec { font-size: 22px !important; color: #FFE44D !important; font-weight: 900; }
 .bnk-mon .brhex { font-size: 11px !important; color: #9FB4D6 !important; }
-.bctl { grid-template-columns: repeat(4, 1fr) !important; gap: 6px; margin-top: 8px; }
+.bctl { grid-template-columns: repeat(5, 1fr) !important; gap: 4px; margin-top: 8px; }
+.bcombo {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  background: #24201D; border-left: 3px solid #2A231E; border-right: 3px solid #2A231E;
+  border-top: 1px solid #4A4038; padding: 5px 8px; font-size: 11px; font-weight: 800; color: #C9D2E3;
+}
+.bcombo.has { background: #1D2520; color: #A6F4B8; }
+.bcombo-txt { flex: 1; min-width: 0; line-height: 1.25; }
+.bcombo-bits { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.bcb {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 17px; border-radius: 3px; font-size: 10px; font-weight: 900;
+  background: #313644; color: #7C8599;
+}
+.bcb.hi.on { background: #52B02B; color: #FFFFFF; }
+.bcb.lo.on { background: #E02B2B; color: #FFFFFF; }
+.bcb-gap { color: #7C8599; font-weight: 900; padding: 0 1px; }
+.bsw-col .bsw.last-hit { box-shadow: inset 0 0 0 3px #FFE44D, 0 0 0 2px #FFE44D !important; }
 .bctl .btn { font-size: 12px; padding: 0 4px; min-height: 40px; }
 
 /* ---------- mini game: Bubble Rows (web/bubbles.js) ---------- */
