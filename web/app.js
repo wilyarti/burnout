@@ -1,18 +1,18 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.8';
-import { createBloom } from './bloom.js?v=20261215.8';
-import { createFx } from './theme.js?v=20261215.8';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.8';
-import { createBoxes } from './boot.js?v=20261215.8';
-import { createBits } from './bits.js?v=20261215.8';
-import { createBubbles } from './bubbles.js?v=20261215.8';
-import { createGrid } from './grid.js?v=20261215.8';
-import { createSfx } from './sfx.js?v=20261215.8';
-import { createWorld, createPlatformer } from './world.js?v=20261215.8';
-import { createMiniGames } from './minigames.js?v=20261215.8';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.8';
+import { loadCore } from './core.js?v=20261215.9';
+import { createBloom } from './bloom.js?v=20261215.9';
+import { createFx } from './theme.js?v=20261215.9';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.9';
+import { createBoxes } from './boot.js?v=20261215.9';
+import { createBits } from './bits.js?v=20261215.9';
+import { createBubbles } from './bubbles.js?v=20261215.9';
+import { createGrid } from './grid.js?v=20261215.9';
+import { createSfx } from './sfx.js?v=20261215.9';
+import { createWorld, createPlatformer } from './world.js?v=20261215.9';
+import { createMiniGames } from './minigames.js?v=20261215.9';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.9';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -93,7 +93,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.8');
+    C = await loadCore('core.wasm?v=20261215.9');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -630,7 +630,8 @@ let sheetOpen = false;
 function openSheet(title, nodes, closeLabel = 'Close', kind = '', ctx = null) {
   sheetKind = kind; sheetCtx = ctx; if (kind !== 'keypad') keypadGet = null;
   $('sheet-title').textContent = title;
-  $('sheet-body').replaceChildren(...nodes);
+  const list = Array.isArray(nodes) ? nodes : [nodes];
+  $('sheet-body').replaceChildren(...list);
   $('sheet-close').textContent = closeLabel;
   $('sheet').hidden = false; sheetOpen = true;
   bloom.kick();
@@ -815,11 +816,12 @@ function openModesSheet() {
   addBtn('Bits ⚡', openBits, bitsOn);
   addBtn('Bubbles 🫧', openBubbles, bubOn);
   addBtn('Grid 8×8 ◼', openGrid, gridOn);
+  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.9'; }, false);
   addBtn('🎮 Mini', () => openMiniGames('odo'), mgOn);
   for (let ch = 1; ch <= 9; ch++) {
     addBtn(ch + ' · ' + PARTS[ch - 1], () => openChapter(ch), !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
   }
-  openSheet('Switch Mode', body, 'modes');
+  openSheet('Switch Mode', [body], 'Close', 'modes');
 }
 function openSettings() {
   const on = h('input'); on.type = 'checkbox'; on.checked = !!save.tutor.on; on.id = 'tutor-on';

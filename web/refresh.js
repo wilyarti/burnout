@@ -1,7 +1,7 @@
 // BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.8';
-import { drawRobot } from './world.js?v=20261215.8';
+import { loadCore } from './core.js?v=20261215.9';
+import { drawRobot } from './world.js?v=20261215.9';
 
 const STORAGE_KEY = 'burnout_refresh_v1';
 const OPS = [
@@ -228,7 +228,34 @@ function syncModePills() {
   }
 }
 
-/* Draw tick-driven bloom/fade using C-computed alpha, radius, and low-charge pulse */
+/* RING vis_core.c / Bits glowing keycap palette (left-to-right columns 0..7) */
+const KEY_RGB = [
+  [157, 0, 255],   // ultraviolet
+  [17, 227, 255],  // cyan
+  [45, 255, 70],   // neon green
+  [193, 243, 6],   // acid lime
+  [255, 151, 0],   // amber orange
+  [255, 51, 34],   // hot coral-red
+  [255, 0, 108],   // hot pink
+  [255, 0, 204],   // magenta
+];
+function keyColor(x, w) {
+  if (w <= 1) return KEY_RGB[5];
+  if (w <= 4) return KEY_RGB[[1, 3, 5, 6][x & 3]];
+  return KEY_RGB[x & 7];
+}
+function mixRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t),
+  ];
+}
+function rgbStr(c, a = 1) {
+  return a >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
+}
+
+/* Draw tick-driven glowing keycaps (Bits/RING optical recipe) using C-computed alpha, radius, and pulse */
 function renderCanvas(nowTs = performance.now()) {
   const canvas = $('rf-canvas');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -243,22 +270,24 @@ function renderCanvas(nowTs = performance.now()) {
   const neon = !!ex.rf_neon_get();
   ctx.save();
   ctx.scale(dpr, dpr);
-  ctx.fillStyle = neon ? '#05060B' : '#FFFBF4';
+  ctx.fillStyle = '#05060B';
   ctx.fillRect(0, 0, cw, ch);
 
   const w = ex.rf_w(), hh = ex.rf_h();
-  const gap = w >= 8 ? 2 : 6;
-  const pad = 8;
-  const cellW = Math.min(76, Math.max(30, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
-  const cellH = Math.min(76, Math.max(24, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
+  const gap = w >= 8 ? 4 : 8;
+  const pad = 10;
+  const cellW = Math.min(72, Math.max(28, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
+  const cellH = Math.min(72, Math.max(24, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
   const side = Math.min(cellW, cellH);
+  const rad = Math.min(11, Math.max(6, Math.floor(side * 0.22)));
   const gridW = side * w + gap * (w - 1);
   const gridH = side * hh + gap * (hh - 1);
   const startX = Math.floor((cw - gridW) / 2);
   const startY = Math.floor((ch - gridH) / 2);
 
-  /* Pass 1: Bloom halo from C-computed charge radius & alpha */
-  if (neon) ctx.globalCompositeOperation = 'lighter';
+  /* Pass 1: Outer neon bloom halo from C-computed charge radius & alpha */
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
   for (let y = 0; y < hh; y++) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
@@ -266,63 +295,106 @@ function renderCanvas(nowTs = performance.now()) {
       if (!alpha255) continue;
       const rad255 = ex.rf_cell_rad(idx);
       const pulse = ex.rf_cell_pulse(idx);
+      const base = keyColor(x, w);
+      const col = pulse > 0 ? mixRgb(base, [255, 190, 40], 0.45) : base;
       const cx = startX + x * (side + gap) + side / 2;
       const cy = startY + y * (side + gap) + side / 2;
-      const r = side * (0.5 + (rad255 / 255) * 1.15);
-      const a = (alpha255 / 255) * (neon ? 0.44 : 0.34);
+      const r = side * (0.58 + (rad255 / 255) * (neon ? 1.15 : 0.92));
+      const a = (alpha255 / 255) * (neon ? 0.52 : 0.42) + (pulse / 255) * 0.14;
       const grad = ctx.createRadialGradient(cx, cy, side * 0.12, cx, cy, r);
-      if (pulse > 0) {
-        const pa = Math.min(0.65, a + (pulse / 255) * 0.25);
-        grad.addColorStop(0, neon ? `rgba(255,140,0,${pa})` : `rgba(245,158,11,${pa})`);
-        grad.addColorStop(1, 'rgba(245,158,11,0)');
-      } else {
-        grad.addColorStop(0, neon ? `rgba(57,255,20,${a})` : `rgba(34,197,94,${a})`);
-        grad.addColorStop(1, 'rgba(34,197,94,0)');
-      }
+      grad.addColorStop(0, rgbStr(col, Math.min(0.75, a)));
+      grad.addColorStop(0.55, rgbStr(col, Math.min(0.45, a * 0.55)));
+      grad.addColorStop(1, rgbStr(col, 0));
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-  ctx.globalCompositeOperation = 'source-over';
+  ctx.restore();
 
-  /* Pass 2: Ore cells + charge bars */
+  /* Pass 2: Rounded glowing keycaps (display only — drone MINE lights them, never toggles) */
   const decay = Math.max(1, ex.rf_decay());
+  const DARK_KEY = [13, 16, 27];
+  const DARK_BG = [5, 6, 11];
+  const WHITE = [255, 255, 255];
   for (let y = 0; y < hh; y++) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
       const ttl = ex.rf_cell_ttl(idx);
+      const alpha255 = ex.rf_cell_alpha(idx);
       const pulse = ex.rf_cell_pulse(idx);
       const frac = Math.min(1, ttl / decay);
       const cx = startX + x * (side + gap);
       const cy = startY + y * (side + gap);
 
-      if (neon) {
-        ctx.fillStyle = ttl > 0 ? (pulse > 0 ? '#2D1A06' : '#0A2616') : '#0F1424';
-        ctx.strokeStyle = ttl > 0 ? (pulse > 0 ? '#FF9900' : '#39FF14') : '#232C47';
-      } else {
-        ctx.fillStyle = ttl > 0 ? (pulse > 0 ? '#FEF3C7' : '#DCFCE7') : '#F6EFE5';
-        ctx.strokeStyle = ttl > 0 ? (pulse > 0 ? '#D97706' : '#16A34A') : '#D8CEBC';
-      }
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.roundRect(cx, cy, side, side, Math.min(10, Math.floor(side * 0.22)));
-      ctx.fill();
-      ctx.stroke();
-
       if (ttl > 0) {
-        const bw = Math.max(2, Math.round((side - 6) * frac));
-        ctx.fillStyle = pulse > 0 ? (neon ? '#FFAA00' : '#D97706') : (neon ? '#39FF14' : '#16A34A');
-        ctx.fillRect(cx + 3, cy + side - 5, bw, 3);
-      }
+        const base = keyColor(x, w);
+        const col = pulse > 0 ? mixRgb(base, [255, 200, 60], 0.35 + (pulse / 255) * 0.25) : base;
+        const lum = Math.max(0.28, alpha255 / 255);
+        const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
+        const midCol = mixRgb(DARK_KEY, col, lum);
+        const edgeCol = mixRgb(DARK_KEY, mixRgb(col, DARK_BG, 0.15), lum);
+        const borderCol = mixRgb([34, 41, 64], mixRgb(col, WHITE, 0.55), lum);
 
-      ctx.fillStyle = ttl > 0
-        ? (neon ? '#FFFFFF' : (pulse > 0 ? '#78350F' : '#14532D'))
-        : (neon ? '#4A5678' : '#9AA3B2');
-      ctx.font = `700 ${Math.max(11, Math.floor(side * 0.4))}px ui-monospace, Menlo, monospace`;
-      ctx.textAlign = 'center';
-      ctx.fillText(ttl > 0 ? '1' : '0', cx + side / 2, cy + Math.floor(side * 0.62));
+        const g = ctx.createRadialGradient(
+          cx + side * 0.5, cy + side * 0.46, side * 0.05,
+          cx + side * 0.5, cy + side * 0.5, side * 0.72
+        );
+        g.addColorStop(0, rgbStr(coreCol));
+        g.addColorStop(0.62, rgbStr(midCol));
+        g.addColorStop(1, rgbStr(edgeCol));
+
+        ctx.save();
+        ctx.shadowColor = rgbStr(col, Math.min(0.9, 0.35 + lum * 0.55));
+        ctx.shadowBlur = Math.round(side * (0.28 + lum * 0.22));
+        ctx.fillStyle = g;
+        ctx.strokeStyle = rgbStr(borderCol);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, side, side, rad);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        /* Subtle inner white keycap rim glow */
+        ctx.strokeStyle = rgbStr(WHITE, 0.28 * lum);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(cx + 1.5, cy + 1.5, side - 3, side - 3, Math.max(3, rad - 1));
+        ctx.stroke();
+
+        /* Charge bar tucked cleanly at bottom of keycap */
+        const bw = Math.max(2, Math.round((side - 8) * frac));
+        ctx.fillStyle = 'rgba(5,6,11,0.42)';
+        ctx.fillRect(cx + 4, cy + side - 5, side - 8, 2.5);
+        ctx.fillStyle = rgbStr(WHITE, 0.85);
+        ctx.fillRect(cx + 4, cy + side - 5, bw, 2.5);
+
+        /* Crisp dark numeral with soft white halo, matching Bits .bsw.on .bv */
+        ctx.save();
+        ctx.fillStyle = '#05060B';
+        ctx.shadowColor = 'rgba(255,255,255,0.85)';
+        ctx.shadowBlur = 5;
+        ctx.font = `900 ${Math.max(12, Math.floor(side * 0.44))}px ui-monospace, Menlo, monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText('1', cx + side / 2, cy + Math.floor(side * 0.62));
+        ctx.restore();
+      } else {
+        /* Unlit dark keycap matching Bits .bsw */
+        ctx.fillStyle = '#0D101B';
+        ctx.strokeStyle = '#222940';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, side, side, rad);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#3A435C';
+        ctx.font = `900 ${Math.max(12, Math.floor(side * 0.44))}px ui-monospace, Menlo, monospace`;
+        ctx.textAlign = 'center';
+        ctx.fillText('0', cx + side / 2, cy + Math.floor(side * 0.62));
+      }
     }
   }
 
@@ -638,7 +710,7 @@ function openSheet(idx) {
 function closeSheet() { $('rf-sheet').hidden = true; }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.8');
+  core = await loadCore('./refresh.wasm?v=20261215.9');
   ex = core.ex;
   ex.rf_init_fresh();
   loadProgress();

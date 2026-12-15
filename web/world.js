@@ -2,7 +2,7 @@
 // Procedural repair robot, Mario-style Overworld chapter map, and Soft-theme platformer register shelf (#9).
 // Procedural canvas/DOM only; zero external images or innerHTML; respects prefers-reduced-motion.
 
-import { PASTELS } from './palette.js?v=20261215.8';
+import { PASTELS } from './palette.js?v=20261215.9';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -91,7 +91,7 @@ export function createWorld({ ex, root, onSelectChapter, onSelectBoot, look }) {
   bootBtn.addEventListener('click', () => onSelectBoot());
   const progress = h('span', 'dim small mono');
   const rfLink = h('a', 'btn ghost small', '⚡ Refresh (DRAM)');
-  rfLink.href = 'refresh.html?v=20261215.8';
+  rfLink.href = 'refresh.html?v=20261215.9';
   foot.append(bootBtn, rfLink, progress);
   wrap.append(head, stage, foot);
   root.replaceChildren(wrap);

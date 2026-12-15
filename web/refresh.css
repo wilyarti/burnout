@@ -145,8 +145,11 @@ html, body {
   max-width: 348px;
   height: min(268px, 35dvh);
   display: block;
-  border-radius: 9px;
-  background: #FFFBF4;
+  border-radius: 12px;
+  background: #05060B;
+  border: 2px solid #161A29;
+  pointer-events: none;
+  user-select: none;
 }
 .rf-caption {
   font-size: 11.5px;
