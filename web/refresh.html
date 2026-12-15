@@ -14,76 +14,134 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: persistent RV32I & ARM64 control-loop field with 7 ore types, dual architecture skill trees, I2C/SPI/UART Library ROMs, dual-core drone, and GitHub Actions scoreboard.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.24">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.25">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.24">
-<script type="module" src="refresh.js?v=20261215.24"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.25">
+<script type="module" src="refresh.js?v=20261215.25"></script>
 </head>
 <body>
-<main id="rf-app" class="rf-app">
-  <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.24">← Map</a>
+<main id="rf-app" class="rf-app rf-ws">
+  <!-- Full-viewport 2D Pan & Zoom Game Board -->
+  <section class="rf-stage-wrap rf-board-layer" aria-label="2D Pan and Zoom Board">
+    <canvas id="rf-canvas" class="rf-canvas" aria-label="Persistent DRAM ore field and drone"></canvas>
+    <div class="rf-zoom-ctl" aria-label="Board zoom controls">
+      <button id="rf-zoom-in" class="rf-zbtn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
+      <span id="rf-zoom-pct" class="rf-zpct mono">100%</span>
+      <button id="rf-zoom-out" class="rf-zbtn" type="button" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="rf-zoom-fit" class="rf-zbtn" type="button" aria-label="Center board" title="Center and fit">⌖</button>
+    </div>
+  </section>
+
+  <!-- Floating Top HUD Bar -->
+  <header class="rf-bar rf-float-top">
+    <a class="rf-btn rf-back" href="index.html?v=20261215.25">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.24" aria-label="Skill Tree" title="Skill Tree">🌳</a>
+    <a class="rf-btn rf-pill" href="skills.html?v=20261215.25" aria-label="Skill Tree" title="Skill Tree">🌳</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
-    <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">ⓘ</button>
+    <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
   </header>
 
-  <section class="rf-hud" aria-label="Status">
+  <section class="rf-hud rf-float-hud" aria-label="Status">
     <div class="rf-stat rf-stat-main"><span>Rate</span><strong id="rf-rate" class="mono">+0.0/t</strong><small id="rf-best" class="mono">Best +0.0/t</small></div>
     <div class="rf-stat"><span>Power</span><strong id="rf-bank-hud" class="mono">⚡0</strong><small id="rf-power" class="mono">Cap 24</small></div>
     <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/1</strong><small id="rf-field-lbl" class="mono">1×1</small></div>
     <div class="rf-stat"><span>Lines</span><strong id="rf-par" class="mono">0/6</strong><small id="rf-dirty-lbl" class="mono">Live</small></div>
   </section>
 
-  <section class="rf-stage-wrap">
-    <div id="rf-stage-head" class="rf-stage-head" hidden>
-      <div id="rf-event-badges" class="rf-event-badges"></div>
-      <div class="rf-stage-toggles">
-        <button id="rf-arch-toggle" class="rf-mini-btn is-arch" type="button" hidden>RV32I</button>
-        <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
-        <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
+  <div id="rf-stage-head" class="rf-stage-head rf-float-badges" hidden>
+    <div id="rf-event-badges" class="rf-event-badges"></div>
+    <div class="rf-stage-toggles">
+      <button id="rf-arch-toggle" class="rf-mini-btn is-arch" type="button" hidden>RV32I</button>
+      <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
+      <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
+    </div>
+  </div>
+
+  <!-- Collapsible Floating Window 1: Code Editor & Scripts -->
+  <section id="rf-win-code" class="rf-win rf-win-code" aria-label="Coding window">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">💻 Code</span>
+      <span id="rf-script-status" class="rf-script-status mono">Saved</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
       </div>
     </div>
-    <canvas id="rf-canvas" class="rf-canvas" aria-label="Persistent DRAM ore field and drone"></canvas>
-    <div id="rf-caption" class="rf-caption"></div>
+    <div class="rf-script-bar">
+      <div id="rf-script-tabs" class="rf-script-tabs"></div>
+      <div class="rf-script-ctl">
+        <input id="rf-script-name" class="rf-script-name mono" type="text" maxlength="24" aria-label="Script name" value="main.s">
+        <button id="rf-script-new" class="rf-sbtn" type="button" title="New coding script">+ New</button>
+        <button id="rf-script-save" class="rf-sbtn is-save" type="button" title="Save active script">💾 Save</button>
+        <button id="rf-script-del" class="rf-sbtn is-del" type="button" title="Delete script" hidden>✕</button>
+      </div>
+    </div>
+    <div id="rf-banner" class="rf-banner" hidden></div>
+    <section class="rf-prog-wrap" aria-label="Draft program">
+      <ol id="rf-prog" class="rf-prog"></ol>
+    </section>
+    <footer class="rf-ctrl" aria-label="Run controls">
+      <button id="rf-run" class="rf-btn rf-primary" type="button" title="Run / Pause (Enter)">⏸ Pause</button>
+      <button id="rf-step" class="rf-btn" type="button" title="Step one tick (Space)">Step</button>
+      <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">4×</button>
+      <button id="rf-add-btn" class="rf-btn rf-accent" type="button">+ Op</button>
+      <button id="rf-reset" class="rf-btn" type="button">Reset</button>
+      <button id="rf-clear" class="rf-btn" type="button">Clear</button>
+    </footer>
   </section>
 
-  <section id="rf-shop-strip" class="rf-shop-strip" aria-label="Next unlocks"></section>
-  <aside id="rf-wide-left" class="rf-wide-left" aria-label="Upgrade tree and Library ROMs"></aside>
-
-  <section id="rf-details" class="rf-details" hidden aria-label="Registers and assembler constants">
-    <div id="rf-regs" class="rf-regs mono"></div>
-    <div id="rf-telemetry" class="rf-mmio mono"></div>
-    <div class="rf-mmio mono">.equ MOVE,0 · MINE,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · ORE,24 · VAL,28 · GPIO,32 · SPI,36 · UART,40 · BANK,44</div>
-    <div id="rf-lib-stat" class="rf-mmio">Bus Library ROMs: solve 🔧 Buses to unlock jal ra, drill_init / scanner_read / beacon_tx.</div>
-    <div class="rf-mmio">Ores: Plain(+1) · ◆Tough(2×MINE,+2) · ⚡Unstable(3×fade,+3) · ∞Linked(L+R,+3) · ⇄Parity(toggle,+2) · ★Rich(popcnt,+2) · ✕Dud(-4)</div>
+  <!-- Collapsible Floating Window 2: Tool Board & Quick Upgrades -->
+  <section id="rf-win-tools" class="rf-win rf-win-tools" hidden aria-label="Tool board">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">🛠 Tool Board</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="rf-win-body">
+      <section class="rf-tutor-bar" aria-label="Editor tools">
+        <button id="rf-watch-btn" class="rf-btn rf-pill" type="button">▶ Watch</button>
+        <button id="rf-i2c-btn" class="rf-btn rf-pill" type="button">🔧 Buses</button>
+        <button id="rf-lib-btn" class="rf-btn rf-pill" type="button">📚 Lib</button>
+        <button id="rf-dry-btn" class="rf-btn rf-pill" type="button">🧪 16t</button>
+        <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint 0/3</button>
+      </section>
+      <section id="rf-shop-strip" class="rf-shop-strip" aria-label="Next unlocks"></section>
+      <aside id="rf-wide-left" class="rf-wide-left" aria-label="Upgrade tree and Library ROMs"></aside>
+    </div>
   </section>
 
-  <section class="rf-tutor-bar" aria-label="Editor tools">
-    <button id="rf-watch-btn" class="rf-btn rf-pill" type="button">▶ Watch</button>
-    <button id="rf-i2c-btn" class="rf-btn rf-pill" type="button">🔧 Buses</button>
-    <button id="rf-lib-btn" class="rf-btn rf-pill" type="button">📚 Lib</button>
-    <button id="rf-dry-btn" class="rf-btn rf-pill" type="button">🧪 16t</button>
-    <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint 0/3</button>
-    <button id="rf-add-btn" class="rf-btn rf-accent rf-grow" type="button">+ Op</button>
+  <!-- Collapsible Floating Window 3: Tooltip & Tile/CPU Inspector -->
+  <section id="rf-win-tooltip" class="rf-win rf-win-tooltip" hidden aria-label="Tooltip and inspector">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">🔍 Tooltip &amp; Inspector</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="rf-win-body">
+      <div id="rf-tile-tip" class="rf-tile-tip">Tap any tile on the board to inspect it, or watch the drone cell below.</div>
+      <div id="rf-caption" class="rf-caption"></div>
+      <section id="rf-details" class="rf-details" aria-label="Registers and assembler constants">
+        <div id="rf-regs" class="rf-regs mono"></div>
+        <div id="rf-telemetry" class="rf-mmio mono"></div>
+        <div class="rf-mmio mono">.equ MOVE,0 · MINE,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · ORE,24 · VAL,28 · GPIO,32 · SPI,36 · UART,40 · BANK,44</div>
+        <div id="rf-lib-stat" class="rf-mmio">Bus Library ROMs: solve 🔧 Buses to unlock jal ra, drill_init / scanner_read / beacon_tx.</div>
+        <div class="rf-mmio">Ores: Plain(+1) · ◆Tough(2×MINE,+2) · ⚡Unstable(3×fade,+3) · ∞Linked(L+R,+3) · ⇄Parity(toggle,+2) · ★Rich(popcnt,+2) · ✕Dud(-4)</div>
+      </section>
+    </div>
   </section>
 
-  <div id="rf-banner" class="rf-banner" hidden></div>
-
-  <section class="rf-prog-wrap" aria-label="Draft program">
-    <ol id="rf-prog" class="rf-prog"></ol>
-  </section>
-
-  <footer class="rf-ctrl" aria-label="Run controls">
-    <button id="rf-run" class="rf-btn rf-primary" type="button" title="Run / Pause (Enter)">⏸ Pause</button>
-    <button id="rf-step" class="rf-btn" type="button" title="Step one tick (Space)">Step</button>
-    <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">4×</button>
-    <button id="rf-reset" class="rf-btn" type="button">Reset</button>
-    <button id="rf-clear" class="rf-btn" type="button">Clear</button>
-  </footer>
+  <!-- Bottom Floating Dock: Expand / Collapse Everything -->
+  <nav class="rf-dock" aria-label="Workspace windows">
+    <button id="rf-dock-code" class="rf-dock-btn is-on" type="button" aria-pressed="true">💻 Code</button>
+    <button id="rf-dock-tools" class="rf-dock-btn" type="button" aria-pressed="false">🛠 Tools</button>
+    <button id="rf-dock-tooltip" class="rf-dock-btn" type="button" aria-pressed="false">🔍 Tip</button>
+    <button id="rf-dock-tree" class="rf-dock-btn" type="button">🌳 Tree</button>
+    <button id="rf-dock-board" class="rf-dock-btn" type="button" aria-pressed="false" title="Hide all windows to pan/zoom full board">👁 Board</button>
+  </nav>
 </main>
 
 <div id="rf-sheet" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">

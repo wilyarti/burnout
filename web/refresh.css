@@ -726,3 +726,287 @@ html, body {
   .rf-bar .rf-back { min-width: 0; min-height: 36px; padding: 0 7px; font-size: 11.5px; }
   .rf-bar .rf-quest-pill { min-height: 36px; }
 }
+
+/* ---------- TFWR-style 2D Pan/Zoom Board & Collapsible Floating Windows ---------- */
+.rf-app.rf-ws {
+  position: relative;
+  display: block;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  min-height: 100dvh;
+  padding: 0;
+  margin: 0;
+  overflow: hidden;
+  background: #05060B;
+}
+
+.rf-board-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #05060B;
+  z-index: 1;
+}
+
+.rf-app.rf-ws .rf-canvas {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border: 0;
+  border-radius: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+.rf-app.rf-ws .rf-canvas:active { cursor: grabbing; }
+
+.rf-zoom-ctl {
+  position: absolute;
+  right: 8px;
+  top: 108px;
+  z-index: 16;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  backdrop-filter: blur(8px);
+}
+.rf-zbtn {
+  width: 34px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(30, 41, 59, 0.9);
+  color: #F8FAFC;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rf-zbtn:active { transform: scale(0.95); }
+.rf-zpct { font-size: 9.5px; color: #CBD5E1; font-weight: 700; }
+
+.rf-float-top {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  right: 6px;
+  z-index: 22;
+}
+.rf-float-hud {
+  position: absolute;
+  top: 48px;
+  left: 6px;
+  right: 6px;
+  z-index: 21;
+  pointer-events: none;
+}
+.rf-float-hud .rf-stat {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(6px);
+  pointer-events: auto;
+}
+.rf-float-hud .rf-stat-main {
+  background: rgba(240, 253, 244, 0.94);
+}
+.rf-float-badges {
+  position: absolute;
+  top: 96px;
+  left: 6px;
+  right: 54px;
+  z-index: 18;
+  pointer-events: none;
+}
+.rf-float-badges button, .rf-float-badges .rf-badge { pointer-events: auto; }
+
+/* Collapsible Floating Windows */
+.rf-win {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  bottom: 58px;
+  max-height: 44dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border-radius: 14px;
+  background: rgba(255, 252, 247, 0.95);
+  border: 1px solid var(--border);
+  box-shadow: 0 12px 32px rgba(5, 6, 11, 0.45);
+  backdrop-filter: blur(10px);
+  z-index: 26;
+  overflow: hidden;
+}
+.rf-win[hidden] { display: none; }
+.rf-win.is-tall { max-height: 70dvh; }
+
+.rf-win-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border-bottom: 1px solid var(--border);
+  cursor: move;
+  user-select: none;
+  flex: 0 0 auto;
+}
+.rf-win-title { font-size: 12px; font-weight: 800; color: var(--ink); }
+.rf-script-status { font-size: 10.5px; color: var(--muted); margin-left: auto; }
+.rf-win-actions { display: flex; gap: 4px; }
+.rf-win-btn {
+  width: 28px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.rf-win-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* Multi-Script Tabs & Controls */
+.rf-script-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.rf-script-tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  padding-bottom: 1px;
+}
+.rf-stab {
+  flex: 0 0 auto;
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rf-stab.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #1E3A8A;
+}
+.rf-script-ctl {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.rf-script-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.rf-sbtn {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rf-sbtn.is-save { background: #DCFCE7; border-color: #86EFAC; color: #166534; }
+.rf-sbtn.is-del  { background: var(--rose-soft); border-color: #FECDD3; color: var(--rose); }
+
+.rf-win-code .rf-prog-wrap { flex: 1 1 auto; min-height: 88px; overflow-y: auto; }
+.rf-win-code .rf-ctrl { flex: 0 0 auto; display: flex; gap: 4px; flex-wrap: nowrap; }
+.rf-win-code .rf-ctrl .rf-btn { min-height: 36px; min-width: 0; padding: 0 8px; font-size: 11.5px; flex: 1 1 auto; }
+
+.rf-tile-tip {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0F172A;
+  background: #E0F2FE;
+  border: 1px solid #7DD3FC;
+  border-radius: 8px;
+  padding: 5px 8px;
+}
+
+/* Bottom Floating Workspace Dock */
+.rf-dock {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 8px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  max-width: calc(100vw - 12px);
+}
+.rf-dock-btn {
+  min-height: 36px;
+  padding: 0 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #E2E8F0;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.rf-dock-btn.is-on {
+  background: #2563EB;
+  color: #fff;
+  border-color: #60A5FA;
+}
+
+@media (min-width: 760px) {
+  .rf-float-top { max-width: 720px; left: 12px; right: auto; }
+  .rf-float-hud { max-width: 520px; left: 12px; right: auto; }
+  .rf-float-badges { left: 12px; top: 100px; right: auto; }
+  .rf-win-code { left: auto; right: 14px; bottom: 64px; width: 410px; max-height: 66dvh; }
+  .rf-win-tools { left: 14px; right: auto; top: 120px; bottom: auto; width: 340px; max-height: 58dvh; }
+  .rf-win-tooltip { left: 14px; right: auto; bottom: 64px; width: 380px; max-height: 46dvh; }
+}

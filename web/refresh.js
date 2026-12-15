@@ -1,14 +1,15 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.23';
-import { drawRobot } from './world.js?v=20261215.23';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.23';
-import { createRefreshMusic } from './music.js?v=20261215.23';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.23';
+import { loadCore } from './core.js?v=20261215.25';
+import { drawRobot } from './world.js?v=20261215.25';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.25';
+import { createRefreshMusic } from './music.js?v=20261215.25';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.25';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.25';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.23';
+} from './storage.js?v=20261215.25';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -179,6 +180,7 @@ let hintLevel = 0;
 let fsTried = false;
 let wrapAnim = null;
 let canvasCssW = 0, canvasCssH = 0;
+let workspace = null;
 let demoTimer = 0;
 let libExpanded = -1;
 let treeBranch = 'cpu';
@@ -418,17 +420,39 @@ function renderCanvas(nowTs = performance.now()) {
   ctx.fillStyle = '#05060B';
   ctx.fillRect(0, 0, cw, ch);
 
+  const cam = workspace ? workspace.getCamera() : { x: 0, y: 0, zoom: 1, selectedTile: null };
+  // Subtle spatial blueprint grid that pans & zooms with the 2D board
+  ctx.save();
+  const bgStep = Math.max(16, Math.round(36 * cam.zoom));
+  const offX = (((cw / 2 + cam.x) % bgStep) + bgStep) % bgStep;
+  const offY = (((ch / 2 + cam.y) % bgStep) + bgStep) % bgStep;
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = offX; gx < cw; gx += bgStep) { ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); }
+  for (let gy = offY; gy < ch; gy += bgStep) { ctx.moveTo(0, gy); ctx.lineTo(cw, gy); }
+  ctx.stroke();
+  ctx.restore();
+
+  // Apply 2D camera transform
+  ctx.save();
+  ctx.translate(cw / 2 + cam.x, ch / 2 + cam.y);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cw / 2, -ch / 2);
+
   const w = ex.rf_w(), hh = ex.rf_h();
-  const gap = w >= 8 ? 3 : 8;
-  const pad = w >= 8 ? 6 : 10;
-  const cellW = Math.min(72, Math.max(12, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
-  const cellH = Math.min(72, Math.max(12, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
+  const gap = w >= 8 ? 4 : 8;
+  const pad = w >= 8 ? 16 : 24;
+  const availH = Math.max(220, ch - 190);
+  const cellW = Math.min(84, Math.max(20, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
+  const cellH = Math.min(84, Math.max(20, Math.floor((availH - pad * 2 - gap * (hh - 1)) / hh)));
   const side = Math.min(cellW, cellH);
   const rad = Math.min(11, Math.max(5, Math.floor(side * 0.22)));
   const gridW = side * w + gap * (w - 1);
   const gridH = side * hh + gap * (hh - 1);
   const startX = Math.floor((cw - gridW) / 2);
-  const startY = Math.floor((ch - gridH) / 2);
+  const startY = Math.floor((ch - gridH) / 2) - 18;
+  if (workspace) workspace.setBoardMetrics({ cw, ch, startX, startY, side, gap, w, h: hh });
 
   /* Dynamic Vein Event backdrop (Surge row highlight / Brownout vignette) */
   const evKind = ex.rf_event_kind();
@@ -652,6 +676,17 @@ function renderCanvas(nowTs = performance.now()) {
     ctx.restore();
   }
 
+  if (cam.selectedTile && cam.selectedTile.x < w && cam.selectedTile.y < hh) {
+    const sx0 = startX + cam.selectedTile.x * (side + gap) - 2;
+    const sy0 = startY + cam.selectedTile.y * (side + gap) - 2;
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(sx0, sy0, side + 4, side + 4, rad + 2);
+    ctx.stroke();
+  }
+
+  ctx.restore(); // camera transform
   ctx.restore();
 }
 
@@ -1683,7 +1718,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.23');
+  core = await loadCore('./refresh.wasm?v=20261215.25');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1863,7 +1898,7 @@ async function boot() {
     tryFullscreenOnce();
     showDetails = !showDetails;
     $('rf-details-btn').setAttribute('aria-pressed', String(showDetails));
-    $('rf-details').hidden = !showDetails;
+    if (workspace) workspace.setPanelOpen('tooltip', showDetails);
     renderAll();
   });
 
@@ -1943,6 +1978,7 @@ async function boot() {
     tryFullscreenOnce();
     ex.rf_clear();
     dirty = true;
+    if (workspace) workspace.markDirty();
     showBanner('Draft cleared — live field keeps running until you tap ⚡ Apply.', false);
     renderAll();
   });
@@ -1950,7 +1986,7 @@ async function boot() {
   $('rf-sheet-close').addEventListener('click', closeSheet);
   $('rf-sheet').addEventListener('click', (e) => { if (e.target === $('rf-sheet')) closeSheet(); });
   $('rf-sheet-del').addEventListener('click', () => {
-    if (editIdx >= 0) { ex.rf_delete(editIdx); dirty = true; saveProgress(); }
+    if (editIdx >= 0) { ex.rf_delete(editIdx); dirty = true; saveProgress(); if (workspace) workspace.markDirty(); }
     closeSheet();
     renderAll();
   });
@@ -1962,6 +1998,7 @@ async function boot() {
     if (!ok) { showBanner('Locked op or line cap reached!', false); return; }
     dirty = true;
     saveProgress();
+    if (workspace) workspace.markDirty();
     closeSheet();
     renderAll();
   });
@@ -1987,6 +2024,37 @@ async function boot() {
       const idx = Number(e.key) - 1;
       if (chips[idx]) { e.preventDefault(); chips[idx].click(); }
     }
+  });
+  const updateTileTip = (tile) => {
+    const el = $('rf-tile-tip');
+    if (!el) return;
+    if (!tile) {
+      el.textContent = 'Tap any tile on the board to inspect it, or watch the drone cell below.';
+      return;
+    }
+    const w = ex.rf_w();
+    const idx = tile.y * w + tile.x;
+    const ore = ex.rf_cell_ore ? ex.rf_cell_ore(idx) : 0;
+    const ttl = ex.rf_cell_ttl ? ex.rf_cell_ttl(idx) : 0;
+    const info = ORES[ore] || ORES[0];
+    el.textContent = `Tile (${tile.x}, ${tile.y}) · ${info.glyph ? info.glyph + ' ' : ''}${info.name} (${info.rate}) — ${info.desc} · Charge: ${ttl}t`;
+  };
+  workspace = createRefreshWorkspace({
+    canvas: $('rf-canvas'),
+    ex,
+    onProgramChanged: () => {
+      dirty = true;
+      saveProgress();
+      renderAll();
+    },
+    onTileSelected: (tile) => {
+      updateTileTip(tile);
+      renderCanvas();
+    },
+    onOpenTree: () => {
+      $('rf-upg-btn')?.click();
+    },
+    onSaveGlobal: () => saveProgress(),
   });
   syncCanvasSize();
   renderAll();
