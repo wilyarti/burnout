@@ -1256,3 +1256,16 @@ body.bits main, body.grid main, body.bubbles main {
   .li-ring { display: none !important; }
   .li-active { transform: none !important; }
 }
+
+/* ---------- Bits viewport fit, compact neon keys & CLK bar ---------- */
+.bits-clk { margin: 2px 0 4px; }
+.bstage.has-ov { min-height: 252px; }
+.bstage.has-ov .bov { padding: 8px 10px; gap: 6px; overflow-y: auto; justify-content: flex-start; }
+.bstage.has-ov .bov h3 { margin: 0; font-size: 16px; }
+.bstage.has-ov .bov .bov-desc { margin: 0; font-size: 12px; line-height: 1.3; }
+:root[data-theme="soft"] .bsw-col .bsw,
+.bsw-col .bsw { min-height: 42px !important; height: 42px !important; border-radius: 9px !important; }
+.bswitches { padding: 7px 6px 8px; margin-bottom: 4px; }
+.bctl { margin-top: 5px; gap: 4px; }
+.bctl .btn { min-height: 36px; font-size: 11.5px; }
+#bitscard .legend { margin: 4px 0 0; font-size: 11px; }

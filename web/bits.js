@@ -2,8 +2,8 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
-import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.12';
-import { drawRobot } from './world.js?v=20261215.12';
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.13';
+import { drawRobot } from './world.js?v=20261215.13';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -118,6 +118,12 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
   // DOM
   const hud = h('div', 'bhud');
   const hScore = h('span', 'bscore mono'), hBest = h('span', 'bbest mono'), hInfo = h('span', 'binfo mono');
+  const clkWrap = h('div', 'ng-clk bits-clk mono');
+  const clkLabel = h('span', 'ng-clk-lbl', 'CLK 0/14 (drop in 14 ops)');
+  const clkTrack = h('div', 'ng-clk-track');
+  const clkFill = h('div', 'ng-clk-fill');
+  clkTrack.append(clkFill);
+  clkWrap.append(clkLabel, clkTrack);
   hud.append(hScore, hBest, hInfo);
   const stage = h('div', 'bstage');
   const canvas = h('canvas', 'bfield'); canvas.setAttribute('aria-hidden', 'true');
@@ -218,7 +224,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
   colOpsRow.append(bColClr, bColHint);
   colBox.append(stRow, codeStrip, colGrid, colOpsRow);
   const legend = h('p', 'legend', 'Tap neon keys to build register x5. Glowing = 1, dark = 0.');
-  root.replaceChildren(hud, stage, live, bunker, comboBar, colBox, sw, sumline, ctl, legend);
+  root.replaceChildren(hud, clkWrap, stage, live, bunker, comboBar, colBox, sw, sumline, ctl, legend);
 
   const ctx2d = canvas.getContext('2d');
   let W = 340, dpr = 1;
@@ -226,7 +232,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
     const r = stage.getBoundingClientRect();
     if (!r.width) return;
     W = Math.round(r.width); dpr = Math.min(2, window.devicePixelRatio || 1);
-    FIELD_H = Math.max(155, Math.min(250, Math.round(window.innerHeight * 0.27)));
+    FIELD_H = Math.max(150, Math.min(205, Math.round(window.innerHeight * 0.23)));
     canvas.style.height = FIELD_H + 'px';
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(FIELD_H * dpr);
   }
@@ -302,6 +308,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
   }
   function begin() {
     ex.bits_set_closest(isClosest() ? 1 : 0);
+    ex.bits_set_clock_mode(1);
     if (isCol()) ex.bits_start_col(mode(), colStage(), seedNow());
     else ex.bits_start(mode(), seedNow());
     started = true; newBest = false; overlay = 'none'; popMsg = ''; lastCombo = 0; lastComboUntil = 0; flash = 0; parts.length = 0; rings.length = 0; colHintOn = false;
@@ -347,6 +354,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
   function btn(label, fn, cls = 'btn') { const b = h('button', cls, label); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function renderOverlay() {
     ov.replaceChildren(); ov.hidden = overlay === 'none'; ov.dataset.kind = overlay;
+    stage.classList.toggle('has-ov', overlay !== 'none');
     if (overlay === 'none') return;
     const st = store();
     if (overlay === 'intro') {
@@ -485,6 +493,11 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
     }
     const showFlash = lastCombo > 0 && now < lastComboUntil && reg === 0;
     for (let b = 0; b < NBITS; b++) swEl[b].classList.toggle('last-hit', showFlash && !!((lastCombo >> b) & 1));
+    const cOps = ex.bits_clk_ops(), cPer = Math.max(1, ex.bits_clk_period()), cRem = Math.max(0, cPer - cOps), strk = ex.bits_streak();
+    clkLabel.textContent = 'CLK ' + cOps + '/' + cPer + ' (drop in ' + cRem + ' ops)' + (strk > 1 ? ' · 🔥' + strk : '');
+    const pct = Math.min(100, Math.round((cOps / cPer) * 100));
+    clkFill.style.width = pct + '%';
+    clkFill.classList.toggle('warn', pct >= 70);
     if (score !== seen.score || lvl !== seen.level) {
       hScore.textContent = 'Score ' + score; hBest.textContent = 'Best ' + best();
       bnkScore.textContent = String(score).padStart(2, '0');
@@ -692,7 +705,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
     raf = 0;
     if (!active) return;
     const dtMs = lastTs ? Math.min(100, ts - lastTs) : 0; lastTs = ts;
-    if (started && overlay === 'none') ex.bits_tick(Math.round(dtMs));
+    if (started && overlay === 'none' && !(lockin && lockin.hitstop)) ex.bits_tick(Math.round(dtMs));
     onEvents(ts);
     syncDom(ts);
     draw(ts, dtMs / 1000);

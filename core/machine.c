@@ -1372,6 +1372,10 @@ u32  bits_mode(void) { return g_machine.mb.mode; }
 void bits_set_format(u32 fmt) { mb_set_format(&g_machine.mb, fmt); }
 u32  bits_format(void) { return g_machine.mb.fmt; }
 void bits_set_closest(u32 on) { mb_set_closest(&g_machine.mb, on); }
+void bits_set_clock_mode(u32 on) { mb_set_clock_mode(&g_machine.mb, on); }
+u32  bits_clk_ops(void) { return g_machine.mb.clk_ops; }
+u32  bits_clk_period(void) { return g_machine.mb.clk_period ? g_machine.mb.clk_period : mb_clk_period(g_machine.mb.score); }
+u32  bits_streak(void) { return g_machine.mb.streak; }
 u32  bits_closest(void) { return g_machine.mb.closest_only; }
 i32  bits_target(void) { return mb_target_idx(&g_machine.mb); }
 u32  bits_nibble(u32 value, u32 hi) { return mb_nibble(value, hi); }

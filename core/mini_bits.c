@@ -16,6 +16,38 @@ u32 mb_speed(u32 score) { return k_speed[mb_level(score)].speed; }
 u32 mb_nibble(u32 value, u32 hi) { return hi ? ((value >> 4) & 15u) : (value & 15u); }
 void mb_set_format(MiniBits *m, u32 fmt) { m->fmt = fmt == MBF_HEX ? MBF_HEX : MBF_DEC; }
 void mb_set_closest(MiniBits *m, u32 on) { m->closest_only = on ? 1u : 0u; }
+u32 mb_clk_period(u32 score) {
+    if (score < 5u)  return 14u;
+    if (score < 12u) return 12u;
+    if (score < 25u) return 10u;
+    if (score < 40u) return 8u;
+    return 6u;
+}
+void mb_set_clock_mode(MiniBits *m, u32 on) {
+    m->clock_mode = on ? 1u : 0u;
+    m->clk_period = mb_clk_period(m->score);
+    if (m->clk_ops >= m->clk_period) m->clk_ops = 0u;
+}
+static void push(MiniBits *m, u32 type, u32 a, u32 b);
+static void mb_clock_step(MiniBits *m) {
+    if (!m->clock_mode) return;
+    m->clk_period = mb_clk_period(m->score);
+    ++m->clk_ops;
+    if (m->clk_ops < m->clk_period) return;
+    m->clk_ops = 0u;
+    for (u32 i = 0; i < MB_PACKETS; ++i) {
+        MbPacket *p = &m->p[i];
+        if (p->state != MBP_FALLING) continue;
+        p->y_m += 115000;
+        if (m->mode == MB_TIMED && p->y_m >= (i32)(MB_FIELD * 1000u)) {
+            m->over = 1u; m->running = 0u; m->streak = 0u;
+            push(m, MBE_OVER, i, m->score);
+            return;
+        }
+        if (m->mode == MB_CALM && p->y_m > 820000) p->y_m = 820000;
+    }
+}
+
 
 static u32 popcnt8(u32 x) {
     u32 c = 0; x &= 0xFFu;
@@ -249,26 +281,30 @@ void mb_start_col(MiniBits *m, u32 mode, u32 stage, u32 seed) {
     sync_col_target(m);
 }
 
-static void lock_visible_match(MiniBits *m) {
-    if (!m->reg) return;
+static u32 lock_visible_match(MiniBits *m) {
+    if (!m->reg) return 0u;
     if (m->closest_only) {
         i32 t = mb_target_idx(m);
         if (t >= 0 && m->p[t].value == m->reg) {
             m->p[t].state = MBP_LOCKED; m->p[t].timer_ms = MB_MISSILE_MS;
+            m->clk_ops = 0u; ++m->streak;
             push(m, MBE_FIRE, (u32)t, m->reg);
             if (!m->col_mode) m->reg = 0;
+            return 1u;
         }
-        return;
+        return 0u;
     }
     for (u32 i = 0; i < MB_PACKETS; ++i) {
         MbPacket *p = &m->p[i];
         if (p->state == MBP_FALLING && p->y_m >= 0 && p->value == m->reg) {   /* only packets on screen can be hit */
             p->state = MBP_LOCKED; p->timer_ms = MB_MISSILE_MS;
+            m->clk_ops = 0u; ++m->streak;
             push(m, MBE_FIRE, i, m->reg);
             m->reg = 0;                                /* bits reset the moment the missile leaves */
-            return;
+            return 1u;
         }
     }
+    return 0u;
 }
 
 u32 mb_mask_toggle(MiniBits *m, u32 bit) {
@@ -286,12 +322,14 @@ u32 mb_col_op(MiniBits *m, u32 op_bit) {
         m->mask_reg = (m->mask_reg << 1u) & 0xFFu;
         ++m->ops_used;
         push(m, MBE_FLIP, 0u, m->mask_reg ? 1u : 0u);
+        mb_clock_step(m);
         return 1u;
     }
     if (op_bit == MBO_SRLI) {
         m->mask_reg = (m->mask_reg >> 1u) & 0xFFu;
         ++m->ops_used;
         push(m, MBE_FLIP, 0u, m->mask_reg ? 1u : 0u);
+        mb_clock_step(m);
         return 1u;
     }
     u32 src = m->x5_live ? m->reg : m->seed_reg;
@@ -302,7 +340,7 @@ u32 mb_col_op(MiniBits *m, u32 op_bit) {
     m->x5_live = 1u;
     ++m->ops_used;
     push(m, MBE_FLIP, 0u, m->reg ? 1u : 0u);
-    lock_visible_match(m);
+    if (!lock_visible_match(m)) mb_clock_step(m);
     return 1u;
 }
 
@@ -355,7 +393,7 @@ u32 mb_toggle(MiniBits *m, u32 bit) {
     if (!((mb_enabled_mask(m) >> bit) & 1u)) { push(m, MBE_REJECT, bit, 0); return 0; }
     m->reg ^= 1u << bit;
     push(m, MBE_FLIP, bit, (m->reg >> bit) & 1u);
-    lock_visible_match(m);
+    if (!lock_visible_match(m)) mb_clock_step(m);
     return 1;
 }
 u32 mb_op(MiniBits *m, u32 op) {
@@ -373,7 +411,7 @@ u32 mb_op(MiniBits *m, u32 op) {
     default: return 0;
     }
     push(m, MBE_FLIP, 0u, m->reg ? 1u : 0u);
-    lock_visible_match(m);
+    if (!lock_visible_match(m)) mb_clock_step(m);
     return 1;
 }
 
@@ -383,7 +421,7 @@ void mb_tick(MiniBits *m, u32 dt_ms) {
     if (!m->running || m->over || m->paused) return;
     if (dt_ms > MB_MAX_DT_MS) dt_ms = MB_MAX_DT_MS;
     m->elapsed_ms += dt_ms;
-    const u32 speed = m->mode == MB_CALM ? 0u : mb_speed(m->score);
+    const u32 speed = (m->mode == MB_CALM || m->clock_mode) ? 0u : mb_speed(m->score);
     u32 need_sync = 0u;
     for (u32 i = 0; i < MB_PACKETS; ++i) {
         MbPacket *p = &m->p[i];
