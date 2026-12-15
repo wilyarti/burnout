@@ -1354,7 +1354,7 @@ void world_select(u32 area) {
 
 /* ---------- Bonus round: Bits (#10 hex mode) ---------- */
 static MbEvent g_mbe;
-void bits_start(u32 mode, u32 seed) { u32 fmt = g_machine.mb.fmt; mb_start(&g_machine.mb, mode, seed); g_machine.mb.fmt = fmt; }
+void bits_start(u32 mode, u32 seed) { u32 fmt = g_machine.mb.fmt, cl = g_machine.mb.closest_only; mb_start(&g_machine.mb, mode, seed); g_machine.mb.fmt = fmt; g_machine.mb.closest_only = cl; }
 void bits_tick(u32 dt_ms) { mb_tick(&g_machine.mb, dt_ms); }
 u32  bits_toggle(u32 bit) { return mb_toggle(&g_machine.mb, bit); }
 void bits_resume(void) { mb_resume(&g_machine.mb); }
@@ -1367,6 +1367,9 @@ u32  bits_score(void) { return g_machine.mb.score; }
 u32  bits_mode(void) { return g_machine.mb.mode; }
 void bits_set_format(u32 fmt) { mb_set_format(&g_machine.mb, fmt); }
 u32  bits_format(void) { return g_machine.mb.fmt; }
+void bits_set_closest(u32 on) { mb_set_closest(&g_machine.mb, on); }
+u32  bits_closest(void) { return g_machine.mb.closest_only; }
+i32  bits_target(void) { return mb_target_idx(&g_machine.mb); }
 u32  bits_nibble(u32 value, u32 hi) { return mb_nibble(value, hi); }
 u32  bits_running(void) { return g_machine.mb.running; }
 u32  bits_over(void) { return g_machine.mb.over; }

@@ -80,7 +80,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   let popMsg = '', popUntil = 0;
   const parts = [], rings = [];                // particles and shock rings (view only)
   const lastPx = [];                           // last drawn centre of each packet, for the burst
-  let flash = 0, lastPop = 0, lastHit = 0, newBest = false;
+  let flash = 0, lastPop = 0, lastHit = 0, lastCombo = 0, lastComboUntil = 0, newBest = false;
   let seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' };
   const cache = {};
   const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -123,12 +123,16 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   const bnkMon = h('div', 'bnk-mon mono');
   bnkMon.append(rdec, rhex);
   bunker.append(bnkScore, bnkRoom, bnkMon);
+  const comboBar = h('div', 'bcombo mono'); comboBar.setAttribute('aria-live', 'polite');
+  const comboTxt = h('span', 'bcombo-txt', 'Aim for the 🎯 closest target');
+  const comboBits = h('span', 'bcombo-bits');
+  comboBar.append(comboTxt, comboBits);
   const ctl = h('div', 'bctl');
-  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
-  for (const b of [bRestart, bMode, bFmt, bSound]) b.type = 'button';
-  ctl.append(bRestart, bMode, bFmt, bSound);
-  const legend = h('p', 'legend', 'Tap bit switches to match a falling bot. High nibble (green) + low nibble (red) build register x5.');
-  root.replaceChildren(hud, stage, live, bunker, sw, sumline, ctl, legend);
+  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bTarget = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
+  for (const b of [bRestart, bMode, bFmt, bTarget, bSound]) b.type = 'button';
+  ctl.append(bRestart, bMode, bFmt, bTarget, bSound);
+  const legend = h('p', 'legend', 'Tap bit switches to match the target bot. High nibble (green) + low nibble (red) build register x5.');
+  root.replaceChildren(hud, stage, live, bunker, comboBar, sw, sumline, ctl, legend);
 
   const ctx2d = canvas.getContext('2d');
   let W = 340, dpr = 1;
@@ -142,15 +146,34 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
 
   // ---------- game control ----------
   const mode = () => (store().mode === 0 && store().timedOpen ? 0 : 1);
-  const isHex = () => ex.bits_format() === 1;      // calm unless the player opened the timed round
+  const isHex = () => ex.bits_format() === 1;
+  const isClosest = () => store().closest !== false;
+  function renderCombo() {
+    comboBits.replaceChildren();
+    if (!lastCombo) {
+      comboBar.classList.remove('has');
+      comboTxt.textContent = isClosest() ? '🎯 Closest target locked — last hit combo appears here' : 'Last hit combo appears here';
+      return;
+    }
+    comboBar.classList.add('has');
+    comboTxt.textContent = '✓ ' + (isHex() ? sums(lastCombo, true) : sums(lastCombo));
+    for (let b = NBITS - 1; b >= 0; b--) {
+      const on = (lastCombo >> b) & 1;
+      const pill = h('span', 'bcb ' + (b >= 4 ? 'hi' : 'lo') + (on ? ' on' : ''), on ? '1' : '0');
+      comboBits.append(pill);
+      if (b === 4) comboBits.append(h('span', 'bcb-gap', '·'));
+    }
+  }      // calm unless the player opened the timed round
   const best = () => store().best[mode()] | 0;
   function seedNow() {
     const q = new URLSearchParams(location.search).get('seed');
     return q ? (parseInt(q, 10) >>> 0) || 1 : (Date.now() ^ ((Math.random() * 4294967296) >>> 0)) >>> 0 || 1;
   }
   function begin() {
+    ex.bits_set_closest(isClosest() ? 1 : 0);
     ex.bits_start(mode(), seedNow());
-    started = true; newBest = false; overlay = 'none'; popMsg = ''; flash = 0; parts.length = 0; rings.length = 0;
+    started = true; newBest = false; overlay = 'none'; popMsg = ''; lastCombo = 0; lastComboUntil = 0; flash = 0; parts.length = 0; rings.length = 0;
+    renderCombo();
     seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' }; cache.line = null;
     renderOverlay(); labels(); wake();
   }
@@ -210,7 +233,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
       const a = ex.bits_ev_a(), b = ex.bits_ev_b();
       if (t === MBE_FLIP) { audio.flip(b); bloom.pulse(swEl[a], ramp('cyber', a / 7), { dur: 320, amp: 1.1 }); }
       else if (t === MBE_REJECT) { audio.reject(); const el = swEl[a]; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 500); }
-      else if (t === MBE_FIRE) { audio.zap(); popMsg = sums(b, isHex()) + (look() === 0 ? '   go!' : '   fired!'); popUntil = now + 3000; }
+      else if (t === MBE_FIRE) { audio.zap(); lastCombo = b; lastComboUntil = now + 1600; renderCombo(); popMsg = '✓ ' + sums(b, isHex()); popUntil = now + 3500; }
       else if (t === MBE_POP) {
         audio.burst(); lastPop = b;
         burst(lastPx[a] || [W / 2, 60], lane(a));
@@ -260,6 +283,8 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
       swHex[1].textContent = ((reg >> 4) & 15).toString(16).toUpperCase(); swHex[0].textContent = (reg & 15).toString(16).toUpperCase();
       seen.reg = reg; seen.mask = mask;
     }
+    const showFlash = lastCombo > 0 && now < lastComboUntil && reg === 0;
+    for (let b = 0; b < NBITS; b++) swEl[b].classList.toggle('last-hit', showFlash && !!((lastCombo >> b) & 1));
     if (score !== seen.score || lvl !== seen.level) {
       hScore.textContent = 'Score ' + score; hBest.textContent = 'Best ' + best();
       bnkScore.textContent = String(score).padStart(2, '0');
@@ -416,6 +441,22 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
         }
         const cy = top + (Math.min(y, 1000) / 1000) * span;
         lastPx[i] = [cx, cy];
+        const isTgt = isClosest() && st === PK_FALLING && ex.bits_target() === i;
+        if (isTgt) {
+          const rw = 26, rh = 24, pulse = reducedMotion() ? 0 : Math.sin(now / 160) * 2;
+          c.save(); c.strokeStyle = '#FFE44D'; c.lineWidth = 2.5;
+          // corner reticle brackets around the closest target
+          const x0 = cx - rw - pulse, x1 = cx + rw + pulse, y0 = cy - rh - pulse, y1 = cy + rh + pulse, k = 8;
+          c.beginPath();
+          c.moveTo(x0, y0 + k); c.lineTo(x0, y0); c.lineTo(x0 + k, y0);
+          c.moveTo(x1 - k, y0); c.lineTo(x1, y0); c.lineTo(x1, y0 + k);
+          c.moveTo(x0, y1 - k); c.lineTo(x0, y1); c.lineTo(x0 + k, y1);
+          c.moveTo(x1 - k, y1); c.lineTo(x1, y1); c.lineTo(x1, y1 - k);
+          c.stroke();
+          c.fillStyle = '#FFE44D'; c.beginPath();
+          c.moveTo(cx - 5, y0 - 8); c.lineTo(cx + 5, y0 - 8); c.lineTo(cx, y0 - 2); c.closePath(); c.fill();
+          c.restore();
+        }
         drawPacket(c, L, i, cx, cy, Math.min(CHIP_W, laneW - 8), st === PK_LOCKED, now);
         if (st === PK_LOCKED) drawBeam(c, L, i, cx, cy);
       }
@@ -463,18 +504,20 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     if (!st.timedOpen) { note('Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'); return; }
     setMode(mode() ? 0 : 1); if (started) begin(); else { renderOverlay(); }
   });
-  bFmt.addEventListener('click', () => { ex.bits_set_format(isHex() ? 0 : 1); labels(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); });
+  bFmt.addEventListener('click', () => { ex.bits_set_format(isHex() ? 0 : 1); labels(); renderCombo(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); });
+  bTarget.addEventListener('click', () => { store().closest = !isClosest(); ex.bits_set_closest(isClosest() ? 1 : 0); persist(); labels(); renderCombo(); draw(performance.now(), 0); });
   bSound.addEventListener('click', () => { const v = !audio.on; api.setSound(v); if (onSound) onSound(v); });
   function labels() {
     bMode.textContent = store().timedOpen ? MODES[mode()] : 'Calm';
     bFmt.textContent = isHex() ? 'Hex' : 'Dec';
+    bTarget.textContent = isClosest() ? '🎯 Closest' : '🎯 Any';
     bSound.textContent = audio.on ? '🔊 On' : '🔇 Off';
   }
   function resetDom() { seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' }; cache.line = null; popMsg = ''; }
 
   const api = {
     show() {
-      active = true; resize(); audio.soft(look() === 0); labels(); wake();
+      active = true; resize(); ex.bits_set_closest(isClosest() ? 1 : 0); audio.soft(look() === 0); labels(); renderCombo(); wake();
       if (started && overlay === 'none' && !ex.bits_over()) { overlay = 'paused'; }   // coming back mid-run: wait for the player
       renderOverlay(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0);
       if (!started) { for (let b = 0; b < NBITS; b++) swEl[b].classList.remove('on', 'off'); }

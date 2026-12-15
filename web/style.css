@@ -622,7 +622,24 @@ body.bits #worldcard, body.bits #mgcard, body.bits #specialcard { display: none 
 }
 .bnk-mon .brdec { font-size: 22px !important; color: #FFE44D !important; font-weight: 900; }
 .bnk-mon .brhex { font-size: 11px !important; color: #9FB4D6 !important; }
-.bctl { grid-template-columns: repeat(4, 1fr) !important; gap: 6px; margin-top: 8px; }
+.bctl { grid-template-columns: repeat(5, 1fr) !important; gap: 4px; margin-top: 8px; }
+.bcombo {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  background: #24201D; border-left: 3px solid #2A231E; border-right: 3px solid #2A231E;
+  border-top: 1px solid #4A4038; padding: 5px 8px; font-size: 11px; font-weight: 800; color: #C9D2E3;
+}
+.bcombo.has { background: #1D2520; color: #A6F4B8; }
+.bcombo-txt { flex: 1; min-width: 0; line-height: 1.25; }
+.bcombo-bits { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.bcb {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 17px; border-radius: 3px; font-size: 10px; font-weight: 900;
+  background: #313644; color: #7C8599;
+}
+.bcb.hi.on { background: #52B02B; color: #FFFFFF; }
+.bcb.lo.on { background: #E02B2B; color: #FFFFFF; }
+.bcb-gap { color: #7C8599; font-weight: 900; padding: 0 1px; }
+.bsw-col .bsw.last-hit { box-shadow: inset 0 0 0 3px #FFE44D, 0 0 0 2px #FFE44D !important; }
 .bctl .btn { font-size: 12px; padding: 0 4px; min-height: 40px; }
 
 /* ---------- mini game: Bubble Rows (web/bubbles.js) ---------- */
@@ -720,3 +737,43 @@ body.bubbles main { padding-left: 4px; padding-right: 4px; padding-bottom: calc(
 :root[data-details] .bb-ctl { margin: 4px 4px 0; }
 :root[data-details] .bb-dpanel { margin: 1px 8px 0; font-size: 9px; line-height: 1.2; }
 :root[data-details] .bb-legend { margin: 1px 8px 0; font-size: 10px; }
+
+/* ---------- snap-to-view & tutor/walkthrough mode indicator ---------- */
+.card { scroll-margin-top: 6px; }
+.tutor-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 4px 4px 4px; padding: 6px 10px; border-radius: 12px;
+  background: #DCE2EC; border: 1.5px solid #AEB8C9; color: #243042;
+  font-size: 12px; font-weight: 800;
+}
+:root[data-theme="focus"] .tutor-bar, :root[data-theme="neon"] .tutor-bar {
+  background: #232A38; border-color: #4A566E; color: #E2E8F5;
+}
+.tutor-txt { flex: 1; min-width: 0; line-height: 1.2; }
+.tutor-skip {
+  min-height: 34px !important; padding: 2px 10px !important; font-size: 12px !important;
+  font-weight: 800; white-space: nowrap; flex: none;
+  background: #FFFFFF !important; color: #243042 !important; border: 1.5px solid #96A3B8 !important;
+}
+:root[data-theme="focus"] .tutor-skip, :root[data-theme="neon"] .tutor-skip {
+  background: #313B4F !important; color: #F1F5FF !important; border-color: #637391 !important;
+}
+/* Greyed-out locked state when watching the tutor/walkthrough (user has no control) */
+:root[data-theme="soft"] #bubblescard.tutor-locked,
+:root[data-theme="soft"] body.tutor-locked #bootcard,
+:root[data-theme="soft"] body.tutor-locked #progcard {
+  background: #E4E7EE !important;
+}
+#bubblescard.tutor-locked .bb-stage,
+#bubblescard.tutor-locked .bb-build,
+#bubblescard.tutor-locked .bb-ctl,
+body.tutor-locked #boxes,
+body.tutor-locked #progcard,
+body.tutor-locked #controls0 {
+  filter: grayscale(0.35);
+  opacity: 0.82;
+}
+#bubblescard.tutor-locked .tutor-bar,
+body.tutor-locked .tutor-bar {
+  background: #CBD3E1; border-color: #8A97AE;
+}

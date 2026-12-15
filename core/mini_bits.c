@@ -15,6 +15,17 @@ u32 mb_level(u32 score) { u32 i = NSPEED; while (--i > 0) if (score >= k_speed[i
 u32 mb_speed(u32 score) { return k_speed[mb_level(score)].speed; }
 u32 mb_nibble(u32 value, u32 hi) { return hi ? ((value >> 4) & 15u) : (value & 15u); }
 void mb_set_format(MiniBits *m, u32 fmt) { m->fmt = fmt == MBF_HEX ? MBF_HEX : MBF_DEC; }
+void mb_set_closest(MiniBits *m, u32 on) { m->closest_only = on ? 1u : 0u; }
+i32 mb_target_idx(const MiniBits *m) {
+    i32 best = -1, best_y = -1;
+    for (u32 i = 0; i < MB_PACKETS; ++i) {
+        const MbPacket *p = &m->p[i];
+        if (p->state == MBP_FALLING && p->y_m >= 0 && (best < 0 || p->y_m > best_y)) {
+            best = (i32)i; best_y = p->y_m;
+        }
+    }
+    return best;
+}
 
 u32 mb_rand(MiniBits *m) {
     u32 x = m->rng ? m->rng : 0x9E3779B9u;
@@ -93,6 +104,15 @@ void mb_start(MiniBits *m, u32 mode, u32 seed) {
 
 static void lock_visible_match(MiniBits *m) {
     if (!m->reg) return;
+    if (m->closest_only) {
+        i32 t = mb_target_idx(m);
+        if (t >= 0 && m->p[t].value == m->reg) {
+            m->p[t].state = MBP_LOCKED; m->p[t].timer_ms = MB_MISSILE_MS;
+            push(m, MBE_FIRE, (u32)t, m->reg);
+            m->reg = 0;
+        }
+        return;
+    }
     for (u32 i = 0; i < MB_PACKETS; ++i) {
         MbPacket *p = &m->p[i];
         if (p->state == MBP_FALLING && p->y_m >= 0 && p->value == m->reg) {   /* only packets on screen can be hit */
