@@ -221,6 +221,21 @@ EXPORT u32  bits_pkt_state(u32 i);
 EXPORT u32  bits_pkt_value(u32 i);
 EXPORT i32  bits_pkt_y(u32 i);
 EXPORT u32  bits_pkt_timer(u32 i);
+EXPORT void bits_start_col(u32 mode, u32 stage, u32 seed);
+EXPORT u32  bits_col_mode(void);
+EXPORT u32  bits_stage(void);
+EXPORT u32  bits_seed_reg(void);
+EXPORT u32  bits_mask_reg(void);
+EXPORT u32  bits_x5_live(void);
+EXPORT u32  bits_allowed_ops(void);
+EXPORT u32  bits_par(void);
+EXPORT u32  bits_ops_used(void);
+EXPORT u32  bits_mask_toggle(u32 bit);
+EXPORT u32  bits_col_op(u32 op_bit);
+EXPORT void bits_col_reset(void);
+EXPORT u32  bits_min_ops(u32 stage, u32 seed, u32 target);
+EXPORT u32  bits_col_hint_op(void);
+EXPORT u32  bits_col_hint_mask(void);
 
 /* Mini game: Bubble Rows (8 x 4 register grid). Ops: 1 li, 2 mv, 3 add, 4 addi. Fields k: 0 op, 1 rd, 2 rs1, 3 rs2, 4 imm. */
 EXPORT void bub_start(u32 level, u32 seed);

@@ -138,6 +138,17 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
   if (ex.bits_format() !== 1 || ex.bits_nibble(0x2a, 1) !== 2 || ex.bits_nibble(0x2a, 0) !== 10) bad++;
   ex.bits_start(1, 7); if (ex.bits_speed() !== 0) bad++;
   ex.bits_set_format(0);
+  for (let st = 0; st < 5; st++) {
+    ex.bits_start_col(1, st, 100 + st);
+    const t = ex.bits_target(), par = ex.bits_par();
+    if (!ex.bits_col_mode() || t < 0 || par <= 0) bad++;
+    for (let k = 0; k < par && ex.bits_pkt_state(t) === 1; k++) {
+      const hop = ex.bits_col_hint_op();
+      if (st !== 4) { const wm = ex.bits_col_hint_mask(), d = ex.bits_mask_reg() ^ wm; for (let b = 0; b < 8; b++) if ((d >> b) & 1) ex.bits_mask_toggle(b); }
+      if (!ex.bits_col_op(hop)) bad++;
+    }
+    if (ex.bits_pkt_state(t) !== 2) bad++;
+  }
   if (bad) { console.log('bits regression: bad', bad); fail++; } else console.log('bits + hex ok');
 }
 

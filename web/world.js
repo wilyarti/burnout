@@ -2,7 +2,7 @@
 // Procedural repair robot, Mario-style Overworld chapter map, and Soft-theme platformer register shelf (#9).
 // Procedural canvas/DOM only; zero external images or innerHTML; respects prefers-reduced-motion.
 
-import { PASTELS } from './palette.js?v=20261215.2';
+import { PASTELS } from './palette.js?v=20261215.3';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
