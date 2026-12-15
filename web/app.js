@@ -1,18 +1,18 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.5';
-import { createBloom } from './bloom.js?v=20261215.5';
-import { createFx } from './theme.js?v=20261215.5';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.5';
-import { createBoxes } from './boot.js?v=20261215.5';
-import { createBits } from './bits.js?v=20261215.5';
-import { createBubbles } from './bubbles.js?v=20261215.5';
-import { createGrid } from './grid.js?v=20261215.5';
-import { createSfx } from './sfx.js?v=20261215.5';
-import { createWorld, createPlatformer } from './world.js?v=20261215.5';
-import { createMiniGames } from './minigames.js?v=20261215.5';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.5';
+import { loadCore } from './core.js?v=20261215.6';
+import { createBloom } from './bloom.js?v=20261215.6';
+import { createFx } from './theme.js?v=20261215.6';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.6';
+import { createBoxes } from './boot.js?v=20261215.6';
+import { createBits } from './bits.js?v=20261215.6';
+import { createBubbles } from './bubbles.js?v=20261215.6';
+import { createGrid } from './grid.js?v=20261215.6';
+import { createSfx } from './sfx.js?v=20261215.6';
+import { createWorld, createPlatformer } from './world.js?v=20261215.6';
+import { createMiniGames } from './minigames.js?v=20261215.6';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.6';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -93,7 +93,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.5');
+    C = await loadCore('core.wasm?v=20261215.6');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);

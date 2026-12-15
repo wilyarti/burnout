@@ -435,8 +435,8 @@ static void test_grid_bfs(void) {
     for (u32 lv = 0; lv < MG_LEVELS; ++lv) {
         MiniGrid g;
         mg_start(&g, lv, 777u + lv * 13u);
-        CHECK(mg_remaining(&g) == MG_CELLS, "lv %u starts with 64 cells", lv);
-        for (u32 i = 0; i < MG_CELLS; ++i) {
+        CHECK(mg_remaining(&g) == 32u, "lv %u starts with 32 cells (4 rows + 4 headroom)", lv);
+        for (u32 i = 32u; i < MG_CELLS; ++i) {
             CHECK(g.board[i] != 0u && mg_par(&g, g.board[i]) > 0u, "lv %u cell %u reachable", lv, i);
         }
         /* Solve entire 8x8 grid using BFS hints, verifying par hits and 8 line clears */
@@ -452,7 +452,7 @@ static void test_grid_bfs(void) {
             CHECK(hop != 0u, "hint op found for lv %u target %u from %u", lv, target, g.reg);
             mg_step(&g, hop);
         }
-        CHECK(g.won && g.lines_cleared == MG_ROWS && mg_remaining(&g) == 0u, "lv %u full 8x8 grid cleared via BFS hints", lv);
+        CHECK(g.won && g.lines_cleared == MG_ROWS && !g.overflow, "lv %u cleared 8 lines via BFS hints without overflow", lv);
     }
     /* Bit-width enforcement check: 4-bit not(0) == 15, not 255 */
     CHECK(mg_apply_op(0u, MGOP_NOT, 0x0Fu) == 15u, "4-bit not(0) == 15");
@@ -1244,33 +1244,37 @@ static void test_refresh(void) {
           "refresh ALU & branch ops");
     CHECK(rs.regs[1] == 44u && rs.regs[0] == 0u, "refresh jal link & x0 zero");
 
-    /* 2. MMIO semantics & bit decay timing */
+    /* 2. MMIO semantics, 8x8 torus wrap-around (& 7), & bit decay timing */
     ref_load_level(&rs, 0);
+    CHECK(rs.w == 8u && rs.h == 8u, "refresh 8x8 grid");
     ref_prog_clear(&rs);
     ref_prog_insert(&rs, 0, ROP_LW, 6, 3, 0, REF_OFF_SENSE);
     ref_prog_insert(&rs, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
     ref_prog_insert(&rs, 2, ROP_LW, 7, 3, 0, REF_OFF_SENSE);
     ref_prog_insert(&rs, 3, ROP_LW, 28, 3, 0, REF_OFF_TICKS);
-    ref_prog_insert(&rs, 4, ROP_LI, 5, 0, 0, 1);
+    ref_prog_insert(&rs, 4, ROP_LI, 5, 0, 0, 3);             /* WEST from x=0 -> wraps to x=7! */
     ref_prog_insert(&rs, 5, ROP_SW, 0, 3, 5, REF_OFF_MOVE);
     ref_prog_insert(&rs, 6, ROP_LW, 10, 3, 0, REF_OFF_POSX);
-    ref_prog_insert(&rs, 7, ROP_SW, 0, 3, 0, REF_OFF_TICKS);
-    for (int i = 0; i < 8; i++) ref_step(&rs);
+    ref_prog_insert(&rs, 7, ROP_LI, 5, 0, 0, 0);             /* NORTH from y=0 -> wraps to y=7! */
+    ref_prog_insert(&rs, 8, ROP_SW, 0, 3, 5, REF_OFF_MOVE);
+    ref_prog_insert(&rs, 9, ROP_SW, 0, 3, 0, REF_OFF_TICKS); /* TURN: N(0) -> S(2) */
+    for (int i = 0; i < 10; i++) ref_step(&rs);
     CHECK(rs.regs[6] == 0u && rs.regs[7] == 1u, "refresh MMIO SENSE");
-    CHECK(rs.regs[28] == 29u, "refresh MMIO TICKS decay");
-    CHECK(rs.regs[10] == 1u && rs.drone_x == 1u && rs.drone_dir == 3u, "refresh MMIO MOVE/POSX/TURN");
+    CHECK(rs.regs[28] == 39u, "refresh MMIO TICKS decay");
+    CHECK(rs.regs[10] == 7u && rs.drone_x == 7u && rs.drone_y == 7u && rs.drone_dir == 2u,
+          "refresh 8x8 torus wrap & TURN (x=%u y=%u dir=%u)", rs.drone_x, rs.drone_y, rs.drone_dir);
 
     /* Verify cell 0 decays back to 0 after remaining ticks */
-    ref_prog_insert(&rs, 8, ROP_J, 0, 0, 0, 0);
+    ref_prog_insert(&rs, 10, ROP_J, 0, 0, 0, 0);
     rs.status = RSTAT_READY;
-    for (int i = 0; i < 30; i++) ref_step(&rs);
+    for (int i = 0; i < 40; i++) ref_step(&rs);
     CHECK(rs.ttl[0] == 0u, "refresh DRAM bit decays back to 0");
 
     /* Verify power-out pauses gracefully (never fail) */
     ref_load_level(&rs, 0);
     ref_prog_clear(&rs);
     ref_prog_insert(&rs, 0, ROP_J, 0, 0, 0, 0);
-    for (int i = 0; i < 50 && rs.status == RSTAT_READY; i++) ref_step(&rs);
+    for (int i = 0; i < 60 && rs.status == RSTAT_READY; i++) ref_step(&rs);
     CHECK(rs.status == RSTAT_POWER && rs.power == 0, "refresh power-out pause");
 
     /* 3. Reference solution solves every one of the 5 lessons within par */
@@ -1278,26 +1282,39 @@ static void test_refresh(void) {
         ref_load_solution(&rs, lv);
         CHECK(rs.prog_len <= rs.par, "refresh level %u sol len %u <= par %u", lv, rs.prog_len, rs.par);
         u32 guard = 0;
-        while (rs.status == RSTAT_READY && guard < 400u) {
+        while (rs.status == RSTAT_READY && guard < 1200u) {
             ref_step(&rs);
             guard++;
         }
-        CHECK(rs.status == RSTAT_WON, "refresh level %u solved (status=%u ticks=%u power=%d)",
-              lv, rs.status, rs.ticks, rs.power);
+        CHECK(rs.status == RSTAT_WON, "refresh level %u solved (status=%u ticks=%u power=%d alive=%u)",
+              lv, rs.status, rs.ticks, rs.power, ref_alive_count(&rs));
     }
 
-    /* 4. Lesson 4 endless refresh loop has net-positive power over 200 ticks */
+    /* 4. Lesson 4 endless 8x8 torus loop has net-positive power over 2 full passes (560+ ticks) */
     ref_load_solution(&rs, 3);
-    rs.goal_ticks = 200;
-    i32 p_at_40 = 0;
-    for (u32 t = 0; t < 240u && rs.status == RSTAT_READY; t++) {
+    rs.goal_ticks = 400;
+    i32 p_at_300 = 0;
+    for (u32 t = 0; t < 800u && rs.status == RSTAT_READY; t++) {
         ref_step(&rs);
-        if (t == 40u) p_at_40 = rs.power;
+        if (t == 300u) p_at_300 = rs.power;
     }
-    CHECK(rs.status == RSTAT_WON && rs.power > p_at_40,
-          "refresh level 4 endless loop net-positive power (%d -> %d)", p_at_40, rs.power);
-}
+    CHECK(rs.status == RSTAT_WON && rs.power > p_at_300,
+          "refresh level 4 torus loop net-positive power (%d -> %d)", p_at_300, rs.power);
 
+    /* 5. Grid 8x8 instruction-driven clock drops & overflow */
+    MiniGrid mg;
+    mg_start(&mg, 0, 77);
+    CHECK(mg_remaining(&mg) == 32u && mg.drop_period >= 20u && !mg.overflow, "grid clock start");
+    /* Spam CLR instructions to drive clock past drop_period without clearing -> drops new row */
+    u32 dp = mg.drop_period, dropped = 0u;
+    for (u32 i = 0; i < dp; i++) {
+        if (mg_step(&mg, MGOP_CLR) & (1u << 10)) dropped++;
+    }
+    CHECK(dropped == 1u && mg_remaining(&mg) == 40u, "grid clock drops 1 row after drop_period ops");
+    /* Keep spamming until stack overflows */
+    for (u32 i = 0; i < 200u && !mg.overflow; i++) mg_step(&mg, MGOP_CLR);
+    CHECK(mg.overflow == 1u, "grid clock overflows when too many instructions used");
+}
 int main(void) {
     init();
     test_encodings();

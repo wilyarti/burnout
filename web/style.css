@@ -1125,3 +1125,10 @@ body.grid #chapters, body.grid #puzzles { display: none; }
 .modes-sheet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .modes-btn { min-height: 44px !important; font-size: 13px !important; font-weight: 800; }
 .bctl .btn { min-height: 44px; }
+
+.ng-clk{display:flex;align-items:center;gap:8px;padding:4px 8px;margin-bottom:4px;border-radius:8px;background:rgba(15,23,42,.55);border:1px solid rgba(56,189,248,.28);font-size:11px;color:#93C5FD}
+.ng-clk.warn{border-color:rgba(245,158,11,.7);color:#FCD34D}
+.ng-clk-lbl{white-space:nowrap}
+.ng-clk-track{flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.ng-clk-fill{height:100%;width:0;background:linear-gradient(90deg,#00FFFF,#39FF14);transition:width .12s ease}
+.ng-clk.warn .ng-clk-fill{background:linear-gradient(90deg,#F59E0B,#EF4444)}

@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.5';
+import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.6';
 
 const ROWS = 8, COLS = 8;
 const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
@@ -60,6 +60,13 @@ export function createGrid({ ex, root, store, persist, sfx }) {
   const ruleTag = h('span', 'ng-ruletag');
   const ruleLeft = h('span', 'ng-left');
   ruleBar.append(ruleTag, ruleLeft);
+
+  const clkWrap = h('div', 'ng-clk mono');
+  const clkLabel = h('span', 'ng-clk-lbl', 'CLK 0/32');
+  const clkTrack = h('div', 'ng-clk-track');
+  const clkFill = h('div', 'ng-clk-fill');
+  clkTrack.append(clkFill);
+  clkWrap.append(clkLabel, clkTrack);
 
   const stage = h('div', 'ng-stage');
   const gridEl = h('div', 'ng-grid');
@@ -143,7 +150,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
   for (const b of [bNew, bFmt, bAdvance]) b.type = 'button';
   ctl.append(bNew, bFmt, bAdvance);
 
-  root.replaceChildren(hud, ruleBar, stage, consoleBox, msg, ctl);
+  root.replaceChildren(hud, ruleBar, clkWrap, stage, consoleBox, msg, ctl);
 
   // ---------- helpers ----------
   const fmt = (n) => (hexMode ? '0x' + (n & 0xFF).toString(16).toUpperCase().padStart(2, '0') : String(n & 0xFF));
@@ -178,6 +185,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
 
   function defaultMsg() {
     if (ex.grid_won()) return 'Grid cleared! ' + starText(calcStars()) + ' · Tap Next Level ▸';
+    if (ex.grid_overflow()) return '⏱ Stack overflow — too many instructions! Tap ↻ New Grid or 💡 Hint for par ops.';
     const tgt = activeTarget();
     if (tgt) {
       const p = ex.grid_par(tgt);
@@ -225,15 +233,38 @@ export function createGrid({ ex, root, store, persist, sfx }) {
     }
   }
 
+  function handleClockFlags(res) {
+    if (res & 0x800) {
+      say('⏱ Stack overflow — too many instructions! Tap ↻ New Grid to retry.');
+      return;
+    }
+    if (res & 0x400) {
+      const dr = ex.grid_last_drop_row();
+      say('⏱ Clock tick: new row dropped down! Encode closer to par to keep up.', 1800);
+      if (!reduced() && dr >= 0 && dr < ROWS) {
+        render();
+        for (let c = 0; c < COLS; c++) {
+          if (ex.grid_cell(dr * COLS + c)) {
+            cells[dr][c].animate(
+              [{ transform: 'translateY(-180%)', opacity: 0.4 }, { transform: 'translateY(0)', opacity: 1 }],
+              { duration: 260, easing: 'cubic-bezier(.2,.85,.35,1)' }
+            );
+          }
+        }
+      }
+    }
+  }
+
   async function applyOp(op) {
-    if (!active || busy || ex.grid_won()) return;
+    if (!active || busy || ex.grid_won() || ex.grid_overflow()) return;
     if (!(ex.grid_ops() & op.bit)) return;
 
     if (op.bit === MGOP_CLR) {
-      ex.grid_step(MGOP_CLR);
+      const cres = ex.grid_step(MGOP_CLR);
       codeLog = [op.asm];
       renderCodeStrip();
       sfx.play(SFX_TAP);
+      handleClockFlags(cres);
       render();
       return;
     }
@@ -301,6 +332,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
       }
       busy = false;
     }
+    handleClockFlags(res);
     render();
   }
 
@@ -314,7 +346,12 @@ export function createGrid({ ex, root, store, persist, sfx }) {
     bNext.disabled = lv >= (st.level | 0) || busy;
 
     ruleTag.textContent = LEVEL_TAGS[Math.min(lv, LEVEL_TAGS.length - 1)];
-    ruleLeft.textContent = ex.grid_remaining() + ' left';
+    ruleLeft.textContent = ex.grid_remaining() + ' blocks';
+    const clk = ex.grid_clock(), dp = Math.max(1, ex.grid_drop_period());
+    const pct = Math.min(100, Math.round((clk / dp) * 100));
+    clkLabel.textContent = 'CLK ' + clk + '/' + dp + ' (drop in ' + Math.max(0, dp - clk) + ' ops)';
+    clkFill.style.width = pct + '%';
+    clkWrap.classList.toggle('warn', pct >= 75);
 
     for (let r = 0; r < ROWS; r++) {
       const isBottom = r === ROWS - 1;
@@ -354,7 +391,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
       const btn = opBtns[op.bit];
       const allowed = (ops & op.bit) !== 0;
       btn.hidden = !allowed;
-      btn.disabled = !allowed || won;
+      btn.disabled = !allowed || won || !!ex.grid_overflow();
       btn.classList.toggle('hint-op', hintOp === op.bit);
     }
     bHint.classList.toggle('on', hintOn);
