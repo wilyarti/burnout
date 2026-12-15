@@ -213,6 +213,7 @@ export function createRefreshWorkspace({
       if (el) {
         el.hidden = !open;
         el.classList.toggle('is-open', open);
+        if (open) requestAnimationFrame(() => clampWindowToViewport(el));
       }
       if (dockBtns[key]) {
         dockBtns[key].classList.toggle('is-on', open);
@@ -264,7 +265,37 @@ export function createRefreshWorkspace({
     applyPanels();
   });
 
-  // Desktop draggable floating windows via titlebar (uses CSS classes + transform)
+  // Desktop draggable floating windows via titlebar with strict viewport clamping
+  function clampWindowToViewport(win) {
+    if (!win || win.hidden || !isWide()) return;
+    let tx = Number(win.dataset.tx || 0);
+    let ty = Number(win.dataset.ty || 0);
+    const r = win.getBoundingClientRect();
+    const minTop = 8;
+    const maxTop = Math.max(minTop, window.innerHeight - 96);
+    const minLeft = Math.min(8, -(r.width - 140));
+    const maxLeft = Math.max(minLeft, window.innerWidth - 140);
+    let dx = 0, dy = 0;
+    if (r.top < minTop) dy = minTop - r.top;
+    else if (r.top > maxTop) dy = maxTop - r.top;
+    if (r.left < minLeft) dx = minLeft - r.left;
+    else if (r.left > maxLeft) dx = maxLeft - r.left;
+    if (dx !== 0 || dy !== 0) {
+      tx = Math.round(tx + dx);
+      ty = Math.round(ty + dy);
+      win.dataset.tx = String(tx);
+      win.dataset.ty = String(ty);
+      win.style.transform = `translate(${tx}px, ${ty}px)`;
+    }
+  }
+
+  function resetWindowPos(win) {
+    if (!win) return;
+    win.dataset.tx = '0';
+    win.dataset.ty = '0';
+    win.style.transform = '';
+  }
+
   let topZ = 30;
   for (const key of ['memtree', 'code', 'tools', 'tooltip', 'unlocks']) {
     const win = panels[key];
@@ -289,11 +320,22 @@ export function createRefreshWorkspace({
       win.dataset.tx = String(nx);
       win.dataset.ty = String(ny);
       win.style.transform = `translate(${nx}px, ${ny}px)`;
+      clampWindowToViewport(win);
     });
-    const endWin = () => { winDrag = null; };
+    const endWin = () => {
+      if (winDrag) clampWindowToViewport(win);
+      winDrag = null;
+    };
     bar.addEventListener('pointerup', endWin);
     bar.addEventListener('pointercancel', endWin);
+    dockBtns[key]?.addEventListener('dblclick', () => {
+      resetWindowPos(win);
+      setPanelOpen(key, true);
+    });
   }
+  window.addEventListener('resize', () => {
+    for (const key of PANEL_KEYS) clampWindowToViewport(panels[key]);
+  });
 
   applyPanels();
 

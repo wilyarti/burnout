@@ -1,7 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.34';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.35';
 
 const MT_SAVE_KEY = 'burnout_memtree_v2';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -208,11 +208,14 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     if (nextU >= 0) {
       const cost = ex.mt_w_unlock_cost(nextU);
       const uName = readStr(ex, ex.mt_w_unlock_name(nextU));
+      const isReady = bytes >= cost;
       if (ngUnlockEl) {
-        ngUnlockEl.textContent = bytes >= cost
-          ? `Ready! ${bytes}/${cost} B → unlock ${uName}`
+        ngUnlockEl.textContent = isReady
+          ? `Ready! ${bytes}/${cost} B → tap to unlock ${uName}`
           : `${bytes}/${cost} B → unlocks ${uName}`;
       }
+      document.getElementById('rf-ng-unlock-btn')?.classList.toggle('is-ready', isReady);
+      document.getElementById('rf-dock-unlocks')?.classList.toggle('has-ready', isReady);
       if (ngUnlockProg) {
         ngUnlockProg.max = Math.max(1, cost);
         ngUnlockProg.value = Math.min(bytes, cost);
