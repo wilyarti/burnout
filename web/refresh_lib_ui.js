@@ -228,10 +228,11 @@ export function importLibraryAsm(text) {
 
 /** Sync JS user library entries into the C core (g_rf_ulib) via WASM exports. */
 export function syncLibraryToWasm(ex, mem, entries) {
-  if (!ex || !ex.rf_ulib_init) return [];
+  const memory = mem || (ex && ex.memory);
+  if (!ex || !ex.rf_ulib_init || !memory) return [];
   ex.rf_ulib_init();
   const ptr = ex.rf_ulib_name_ptr();
-  const buf = new Uint8Array(mem.buffer);
+  const buf = new Uint8Array(memory.buffer);
   const enc = new TextEncoder();
   const writeStr = (s, maxLen) => {
     const bytes = enc.encode(String(s || '').slice(0, maxLen));

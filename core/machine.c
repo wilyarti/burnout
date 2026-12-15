@@ -1525,6 +1525,15 @@ void bub_set_timed(u32 on) { bb_set_timed(&g_machine.bub, on); }
 u32  bub_timed(void) { return g_machine.bub.timed; }
 u32  bub_deal_pct(void) { return bb_deal_pct(&g_machine.bub); }
 u32  bub_deals(void) { return g_machine.bub.deals; }
+void bub_start_match3(u32 stage, u32 seed) { bb_start_match3(&g_machine.bub, stage, seed); }
+u32  bub_swap(u32 a, u32 b) { return bb_exec_swap(&g_machine.bub, a, b); }
+u32  bub_full_board(void) { return g_machine.bub.full_board; }
+u32  bub_pwr(u32 c) { return c < BB_CELLS ? g_machine.bub.pwr[c] : 0u; }
+u32  bub_junk_mask(void) { return g_machine.bub.junk_mask; }
+u32  bub_goal_kind(void) { return g_machine.bub.goal_kind; }
+u32  bub_goal_reg(void) { return g_machine.bub.goal_reg; }
+u32  bub_cascade_depth(void) { return g_machine.bub.cascade_depth; }
+u32  bub_reshuffles(void) { return g_machine.bub.reshuffles; }
 
 /* Solution lock-in sequence (#39) */
 void lockin_trigger(u32 target_mask, u32 n_lines) { li_trigger(&g_machine.lockin, target_mask, n_lines); }

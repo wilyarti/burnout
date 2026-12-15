@@ -1,0 +1,48 @@
+/* BURNOUT: Unified Skill Tree DAG across all games (Issue #62).
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+ * Flat C99, zero heap allocation, single-source table exported via web/skills.wasm. */
+#ifndef BURNOUT_SKILLS_H
+#define BURNOUT_SKILLS_H
+#include "util.h"
+
+#define SKILL_MAX_REQ 4u
+
+enum {
+    SK_KIND_ROOT     = 0,
+    SK_KIND_INSN     = 1, /* RV32I + extensions */
+    SK_KIND_LEVEL    = 2, /* Bits, Grid, Bubbles, Chains, Refresh tiers */
+    SK_KIND_UPGRADE  = 3, /* Hardware upgrades U1..U14 */
+    SK_KIND_POWERUP  = 4, /* Side upgrades, Bubbles power-ups, Library unlocks */
+    SK_KIND_BREAKAGE = 5  /* #60 deterministic breakage fixes */
+};
+
+enum {
+    SK_GAME_CORE    = 0,
+    SK_GAME_BITS    = 1,
+    SK_GAME_BUBBLES = 2,
+    SK_GAME_REFRESH = 3,
+    SK_GAME_CHAINS  = 4
+};
+
+typedef struct {
+    const char *id;
+    u8          kind;
+    u8          game;
+    u8          tier;           /* visual column 0..10 */
+    u8          is_rv32i;       /* 1 for the 40 base RV32I instructions */
+    u8          datasheet_tier; /* 1..20 module data sheet in Refresh, or 0 */
+    const char *name;
+    const char *desc;
+    const char *encoding;
+    const char *requires[SKILL_MAX_REQ];
+    const char *unlock_text;
+    const char *deeplink;
+} SkillNode;
+
+u32              skills_count(void);
+const SkillNode *skills_get(u32 idx);
+i32              skills_find(const char *id);
+u32              skills_rv32i_count(void);
+u32              skills_validate_dag(void); /* returns 1 if valid DAG, all reqs exist, all reachable, 40 RV32I */
+
+#endif

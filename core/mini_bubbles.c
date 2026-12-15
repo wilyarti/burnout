@@ -98,7 +98,9 @@ static u32 settle(MiniBub *m, u32 *counted) {
     *counted = hits;
     return mask;
 }
+static u32 after_change_full(MiniBub *m);
 static u32 after_change(MiniBub *m) {
+    if (m->full_board) return after_change_full(m);
     u32 hits = 0, mask = settle(m, &hits);
     if (mask) { m->goal_count += hits; push(m, BBE_POP, mask, hits); }
     if (!m->won && m->goal_n && m->goal_count >= m->goal_n && m->n > 0) {
@@ -500,6 +502,349 @@ void bb_fmt(Buf *b, const BbIns *s, u32 real) {
     case BBO_SLLI: buf_s(b, "slli "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm); break;
     case BBO_SRLI: buf_s(b, "srli "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm); break;
     case BBO_ADDI: buf_s(b, "addi "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm); break;
+    case BBO_LW:   buf_s(b, "lw ");   reg(b, s->rd); buf_s(b, ", 0(x5)"); break;
     default: break;
     }
+}
+
+/* ---------- Issue #63: Full-Board Match-3 Rework ---------- */
+u32 bb_xor_word(u32 rd, u32 rs1, u32 rs2) {
+    return ((rs2 & 31u) << 20) | ((rs1 & 31u) << 15) | (4u << 12) | ((rd & 31u) << 7) | 0x33u;
+}
+
+static u32 m3_playable(const MiniBub *m, u32 c) {
+    if (c == 0u || c >= BB_CELLS) return 0u;
+    if ((m->locked >> c) & 1u) return 0u;
+    if ((m->junk_mask >> c) & 1u) return 0u;
+    return m->reg[c] != 0u;
+}
+
+static u32 m3_scan_matches(const MiniBub *m, u32 *out_hmask, u32 *out_vmask,
+                           u32 *out_runs, u32 *spawn_cell, u8 *spawn_pwr) {
+    u32 hm = 0u, vm = 0u, runs = 0u;
+    *spawn_cell = 0u; *spawn_pwr = BBP_NONE;
+
+    /* Horizontal runs */
+    for (u32 r = 0u; r < BB_ROWS; ++r) {
+        u32 c = 0u;
+        while (c < BB_COLS) {
+            u32 idx = r * BB_COLS + c;
+            if (!m3_playable(m, idx)) { ++c; continue; }
+            u32 base = 0u, j = c;
+            while (j < BB_COLS && m3_playable(m, r * BB_COLS + j)) {
+                u32 v = m->reg[r * BB_COLS + j];
+                if (v != BB_WILD) { if (!base) base = v; else if (v != base) break; }
+                ++j;
+            }
+            u32 len = j - c;
+            if (len >= 3u) {
+                runs++;
+                for (u32 k = c; k < j; ++k) hm |= (1u << (r * BB_COLS + k));
+                if (len >= 5u && *spawn_pwr < BBP_RAINBOW) {
+                    *spawn_cell = r * BB_COLS + c + len / 2u;
+                    *spawn_pwr = BBP_RAINBOW;
+                } else if (len == 4u && *spawn_pwr == BBP_NONE) {
+                    *spawn_cell = r * BB_COLS + c + 1u;
+                    *spawn_pwr = BBP_SHIFT;
+                }
+                c = j;
+            } else ++c;
+        }
+    }
+
+    /* Vertical runs */
+    for (u32 c = 0u; c < BB_COLS; ++c) {
+        u32 r = 0u;
+        while (r < BB_ROWS) {
+            u32 idx = r * BB_COLS + c;
+            if (!m3_playable(m, idx)) { ++r; continue; }
+            u32 base = 0u, j = r;
+            while (j < BB_ROWS && m3_playable(m, j * BB_COLS + c)) {
+                u32 v = m->reg[j * BB_COLS + c];
+                if (v != BB_WILD) { if (!base) base = v; else if (v != base) break; }
+                ++j;
+            }
+            u32 len = j - r;
+            if (len >= 3u) {
+                runs++;
+                for (u32 k = r; k < j; ++k) vm |= (1u << (k * BB_COLS + c));
+                if (len == 4u && *spawn_pwr == BBP_NONE) {
+                    *spawn_cell = (r + 1u) * BB_COLS + c;
+                    *spawn_pwr = BBP_SHIFT;
+                }
+                r = j;
+            } else ++r;
+        }
+    }
+
+    /* L/T shape intersection -> Mask Bomb (andi 0 across row + col) */
+    u32 inter = hm & vm;
+    if (inter) {
+        for (u32 c = 1u; c < BB_CELLS; ++c) {
+            if ((inter >> c) & 1u) { *spawn_cell = c; *spawn_pwr = BBP_MASK; break; }
+        }
+    }
+
+    *out_hmask = hm;
+    *out_vmask = vm;
+    *out_runs = runs;
+    return hm | vm;
+}
+
+u32 bb_has_legal_move(const MiniBub *m) {
+    if (!m->full_board) return 1u;
+    MiniBub tmp = *m;
+    for (u32 c = 1u; c < BB_CELLS; ++c) {
+        if (!m3_playable(&tmp, c)) continue;
+        u32 r = c / BB_COLS, col = c % BB_COLS;
+        u32 nbrs[2], nn = 0u;
+        if (col + 1u < BB_COLS) nbrs[nn++] = c + 1u;
+        if (r + 1u < BB_ROWS)   nbrs[nn++] = c + BB_COLS;
+        for (u32 k = 0u; k < nn; ++k) {
+            u32 b = nbrs[k];
+            if (!m3_playable(&tmp, b)) continue;
+            if (tmp.pwr[c] && tmp.pwr[b]) return 1u;
+            u32 t = tmp.reg[c]; tmp.reg[c] = tmp.reg[b]; tmp.reg[b] = t;
+            u32 hm, vm, runs, sc; u8 sp;
+            u32 mask = m3_scan_matches(&tmp, &hm, &vm, &runs, &sc, &sp);
+            t = tmp.reg[c]; tmp.reg[c] = tmp.reg[b]; tmp.reg[b] = t;
+            if (mask) return 1u;
+        }
+    }
+    return 0u;
+}
+
+static void m3_fill_board_no_matches(MiniBub *m) {
+    static const u32 vals[6] = { 1u, 2u, 4u, 8u, 16u, 32u };
+    for (u32 c = 1u; c < BB_CELLS; ++c) {
+        if (((m->locked >> c) & 1u) || ((m->junk_mask >> c) & 1u)) {
+            m->reg[c] = 0u;
+            m->pwr[c] = BBP_NONE;
+            continue;
+        }
+        u32 r = c / BB_COLS, col = c % BB_COLS;
+        u32 pick = vals[bb_rand(m) % 6u];
+        for (u32 tries = 0u; tries < 6u; ++tries) {
+            u32 bad = 0u;
+            if (col >= 2u && m->reg[c - 1u] == pick && m->reg[c - 2u] == pick) bad = 1u;
+            if (r >= 2u && m->reg[c - BB_COLS] == pick && m->reg[c - 2u * BB_COLS] == pick) bad = 1u;
+            if (!bad) break;
+            pick = vals[(tries + 1u) % 6u];
+        }
+        m->reg[c] = pick;
+        m->pwr[c] = BBP_NONE;
+    }
+    m->reg[0] = 0u;
+    /* Guarantee at least one legal swap exists (BFS/deal-time rule) */
+    if (!bb_has_legal_move(m)) {
+        /* Place a guaranteed 1-swap match at row 1 (x9, x10, x12 -> swap x11/x12) */
+        if (m3_playable(m, 9u) && m3_playable(m, 10u) && m3_playable(m, 11u) && m3_playable(m, 12u)) {
+            u32 v = m->reg[9];
+            m->reg[10] = v;
+            m->reg[11] = (v == 1u) ? 2u : 1u;
+            m->reg[12] = v;
+        }
+    }
+}
+
+static void m3_check_win(MiniBub *m) {
+    if (m->won) return;
+    u32 ok = 0u;
+    if (m->goal_kind == BBG_LINES || m->goal_kind == BBG_FEWEST) {
+        ok = (m->goal_count >= m->goal_n && m->n > 0u);
+    } else if (m->goal_kind == BBG_JUNK) {
+        ok = (m->junk_mask == 0u && m->n > 0u);
+    } else if (m->goal_kind == BBG_TARGET_REG) {
+        ok = (m->goal_reg < BB_CELLS && m->reg[m->goal_reg] == m->goal_value);
+    }
+    if (ok) {
+        m->won = 1u;
+        m->stars = bb_stars_for(m->n, m->par);
+        ++m->clears;
+        push(m, BBE_MATCH, m->stars, m->n);
+    }
+}
+
+static void m3_refill_lw(MiniBub *m, u32 mask) {
+    static const u32 vals[6] = { 1u, 2u, 4u, 8u, 16u, 32u };
+    u32 cnt = 0u;
+    for (u32 c = 1u; c < BB_CELLS; ++c) {
+        if (!((mask >> c) & 1u)) continue;
+        if (((m->locked >> c) & 1u) || ((m->junk_mask >> c) & 1u)) continue;
+        if (m->reg[c] == 0u) {
+            u32 card = m->q[0];
+            m->q[0] = m->q[1];
+            m->q[1] = m->q[2];
+            m->q[2] = vals[bb_rand(m) % 6u];
+            m->reg[c] = card ? card : vals[bb_rand(m) % 6u];
+            cnt++;
+        }
+    }
+    if (cnt) {
+        m->refill_mask = mask;
+        push(m, BBE_REFILL, mask, cnt);
+    }
+}
+
+static u32 after_change_full(MiniBub *m) {
+    u32 total_hits = 0u;
+    m->cascade_depth = 0u;
+
+    for (u32 depth = 0u; depth < BB_MAX_CASCADE; ++depth) {
+        u32 hm = 0u, vm = 0u, runs = 0u, sc = 0u;
+        u8 sp = BBP_NONE;
+        u32 mask = m3_scan_matches(m, &hm, &vm, &runs, &sc, &sp);
+        if (!mask) break;
+
+        /* Trigger any power-ups included in mask */
+        u32 extra_clear = 0u;
+        for (u32 c = 1u; c < BB_CELLS; ++c) {
+            if (!((mask >> c) & 1u)) continue;
+            if (m->pwr[c] == BBP_SHIFT) {
+                /* slli 1 across whole row */
+                u32 row = c / BB_COLS;
+                for (u32 col = 0u; col < BB_COLS; ++col) {
+                    u32 k = row * BB_COLS + col;
+                    if (m3_playable(m, k) && m->reg[k] < 128u) m->reg[k] <<= 1u;
+                }
+            } else if (m->pwr[c] == BBP_MASK) {
+                /* andi 0 across whole row and column */
+                u32 row = c / BB_COLS, col = c % BB_COLS;
+                for (u32 x = 0u; x < BB_COLS; ++x) extra_clear |= (1u << (row * BB_COLS + x));
+                for (u32 y = 0u; y < BB_ROWS; ++y) extra_clear |= (1u << (y * BB_COLS + col));
+            }
+            m->pwr[c] = BBP_NONE;
+        }
+        mask |= (extra_clear & ~m->locked & ~1u);
+
+        /* Clear corrupted junk cells orthogonally adjacent to any popped cell */
+        u32 junk_cleared = 0u;
+        for (u32 c = 1u; c < BB_CELLS; ++c) {
+            if (!((m->junk_mask >> c) & 1u)) continue;
+            u32 r = c / BB_COLS, col = c % BB_COLS;
+            if ((col > 0u && ((mask >> (c - 1u)) & 1u)) ||
+                (col + 1u < BB_COLS && ((mask >> (c + 1u)) & 1u)) ||
+                (r > 0u && ((mask >> (c - BB_COLS)) & 1u)) ||
+                (r + 1u < BB_ROWS && ((mask >> (c + BB_COLS)) & 1u))) {
+                junk_cleared |= (1u << c);
+            }
+        }
+        m->junk_mask &= ~junk_cleared;
+
+        for (u32 c = 1u; c < BB_CELLS; ++c) {
+            if ((mask >> c) & 1u) { m->reg[c] = 0u; m->pwr[c] = BBP_NONE; }
+        }
+
+        /* Spawn earned power-up at center/intersection */
+        if (sp != BBP_NONE && sc > 0u && sc < BB_CELLS) {
+            m->pwr[sc] = sp;
+            m->reg[sc] = (sp == BBP_RAINBOW) ? BB_WILD : 4u;
+            push(m, BBE_POWERUP, sc, sp);
+        }
+
+        m->goal_count += runs;
+        total_hits += runs;
+        m->cascade_depth = depth + 1u;
+        push(m, depth == 0u ? BBE_POP : BBE_CASCADE, mask, depth == 0u ? runs : m->cascade_depth);
+        m3_refill_lw(m, mask | junk_cleared);
+    }
+
+    m3_check_win(m);
+
+    /* Free stall reshuffle if no legal move remains */
+    if (!m->won && !bb_has_legal_move(m)) {
+        m3_fill_board_no_matches(m);
+        m->reshuffles++;
+        push(m, BBE_RESHUFFLE, m->reshuffles, 0u);
+    }
+    return total_hits;
+}
+
+void bb_start_match3(MiniBub *m, u32 stage, u32 seed) {
+    zero_bytes(m, (u32)sizeof *m);
+    m->rng = seed ? seed : 0x9E3779B9u;
+    m->level = BB_LEVELS + stage;
+    m->full_board = 1u;
+    m->locked = 1u; /* only x0 is grey and always 0 */
+    m->palette = (1u << BBO_SWAP) | (1u << BBO_MV) | (1u << BBO_ADD) | (1u << BBO_SUB)
+               | (1u << BBO_SLLI) | (1u << BBO_SRLI) | (1u << BBO_AND) | (1u << BBO_OR) | (1u << BBO_XOR);
+    m->q[0] = 2u; m->q[1] = 4u; m->q[2] = 8u;
+
+    m->goal_kind = stage % 4u;
+    if (m->goal_kind == BBG_LINES) {
+        m->goal_n = 3u + (stage / 4u);
+        m->goal_value = 0u;
+        m->par = m->goal_n * 3u;
+    } else if (m->goal_kind == BBG_JUNK) {
+        m->junk_mask = (1u << 10u) | (1u << 13u) | (1u << 18u) | (1u << 21u);
+        m->goal_n = 4u;
+        m->par = 12u;
+    } else if (m->goal_kind == BBG_TARGET_REG) {
+        m->goal_reg = 10u; /* x10 (a0) */
+        m->goal_value = 64u;
+        m->goal_n = 1u;
+        m->par = 9u;
+    } else {
+        m->goal_n = 2u;
+        m->goal_value = 0u;
+        m->par = 6u;
+    }
+
+    m3_fill_board_no_matches(m);
+}
+
+u32 bb_exec_swap(MiniBub *m, u32 a, u32 b) {
+    if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, a); return 0u; }
+    if (!m3_playable(m, a) || !m3_playable(m, b) || a == b) { push(m, BBE_REJECT, BBR_LOCKED, a); return 0u; }
+    u32 ra = a / BB_COLS, ca = a % BB_COLS, rb = b / BB_COLS, cb = b % BB_COLS;
+    u32 dist = (ra > rb ? ra - rb : rb - ra) + (ca > cb ? ca - cb : cb - ca);
+    if (dist != 1u) { push(m, BBE_REJECT, BBR_ARGS, b); return 0u; }
+
+    /* Real RV32I xor-swap: xor a,a,b; xor b,a,b; xor a,a,b (3 instructions, shown expanded) */
+    m->reg[a] ^= m->reg[b];
+    m->reg[b] ^= m->reg[a];
+    m->reg[a] ^= m->reg[b];
+    u8 tp = m->pwr[a]; m->pwr[a] = m->pwr[b]; m->pwr[b] = tp;
+
+    BbIns seq[3] = {
+        { BBO_XOR, (u8)a, (u8)a, (u8)b, 0 },
+        { BBO_XOR, (u8)b, (u8)a, (u8)b, 0 },
+        { BBO_XOR, (u8)a, (u8)a, (u8)b, 0 }
+    };
+    for (u32 i = 0u; i < 3u; ++i) {
+        if (m->n < BB_MAX_PROG) m->prog[m->n] = seq[i];
+        m->n++;
+    }
+    push(m, BBE_EXEC, BBO_SWAP, a | (b << 8));
+
+    /* Combined power-up swap (e.g. rainbow + shift doubles all cells of target value) */
+    if (m->pwr[a] != BBP_NONE && m->pwr[b] != BBP_NONE) {
+        u8 pa = m->pwr[a], pb = m->pwr[b];
+        m->pwr[a] = BBP_NONE; m->pwr[b] = BBP_NONE;
+        u32 clr = (1u << a) | (1u << b);
+        if (pa == BBP_RAINBOW || pb == BBP_RAINBOW) {
+            u32 target_val = (m->reg[a] != BB_WILD && m->reg[a]) ? m->reg[a] : 4u;
+            for (u32 c = 1u; c < BB_CELLS; ++c) {
+                if (m3_playable(m, c) && m->reg[c] == target_val) {
+                    if (pa == BBP_SHIFT || pb == BBP_SHIFT) {
+                        if (m->reg[c] < 128u) m->reg[c] <<= 1u;
+                    } else {
+                        m->reg[c] = 0u; clr |= (1u << c);
+                    }
+                }
+            }
+        } else {
+            /* Mask + Shift or Mask + Mask: clear both rows */
+            for (u32 x = 0u; x < BB_COLS; ++x) {
+                clr |= (1u << (ra * BB_COLS + x)) | (1u << (rb * BB_COLS + x));
+            }
+            for (u32 c = 1u; c < BB_CELLS; ++c) if ((clr >> c) & 1u) m->reg[c] = 0u;
+        }
+        m->goal_count++;
+        push(m, BBE_POP, clr, 1u);
+        m3_refill_lw(m, clr);
+    }
+
+    after_change_full(m);
+    return 1u;
 }

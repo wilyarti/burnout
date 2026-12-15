@@ -5,10 +5,11 @@
 // Colours: one pastel per bit value (1..128), chosen in OKLab for similar lightness and wide hue spread, then searched so every
 // pair stays apart under normal vision, protanopia and deuteranopia (min OKLab distance about 0.07). Each bit also has a shape,
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
-import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.22';
+import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.23';
 
 const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
 const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
+const E_CASCADE = 9, E_REFILL = 10, E_POWERUP = 11, E_RESHUFFLE = 12;
 const R_OP = 1, R_LOCKED = 2, R_FULL = 3, R_ARGS = 4, R_WON = 5;
 const LEVELS = 12, UNLOCK_CLEARS = 5, CELLS = 32, COLS = 8, PTR = 5;
 export const BIT_COLOURS = ['#F9AEA2', '#8BDFFA', '#E5D367', '#B7F0AB', '#A1B5F2', '#D3B460', '#99F2E0', '#E4A0BF'];   // bits 0..7 = values 1, 2, 4, ... 128
@@ -92,16 +93,16 @@ const bubble = (v, cls = '') => { const e = h('div', 'bb-bub ' + cls); paint(e, 
 export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }) {
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let active = false, started = false, phase = 'do', busy = false, demoSeq = 0, hintOn = false, hold = 0;
-  let lastRegs = [], build = null, msgTimer = 0, tick = 0, lastTs = 0, lastStars = 0, seed0 = 0, lands = 0, seq = Promise.resolve(), pending = 0;
+  let lastRegs = [], build = null, swapSel = -1, m3Stage = 0, msgTimer = 0, tick = 0, lastTs = 0, lastStars = 0, seed0 = 0, lands = 0, seq = Promise.resolve(), pending = 0;
   const cellEl = [], opEl = [], deckEl = [];
 
   // ---------- DOM (built once) ----------
   const hud = h('div', 'bb-hud');
   const bPrev = h('button', 'btn ghost small bb-nav', '‹'), bNext = h('button', 'btn ghost small bb-nav', '›');
-  const hTitle = h('span', 'bb-title'), hStars = h('span', 'bb-stars'), bMode = h('button', 'btn ghost small bb-mode');
-  for (const b of [bPrev, bNext, bMode]) b.type = 'button';
+  const hTitle = h('span', 'bb-title'), hStars = h('span', 'bb-stars'), bMode = h('button', 'btn ghost small bb-mode'), bMatch3 = h('button', 'btn ghost small bb-m3', 'Match-3');
+  for (const b of [bPrev, bNext, bMode, bMatch3]) b.type = 'button';
   bPrev.setAttribute('aria-label', 'Previous level'); bNext.setAttribute('aria-label', 'Next level');
-  hud.append(bPrev, hTitle, bNext, hStars, bMode);
+  hud.append(bPrev, hTitle, bNext, hStars, bMatch3, bMode);
   const top = h('div', 'bb-top');
   const goal = h('div', 'bb-goal'); const goalText = h('div', 'bb-goaltext'); const goalProg = h('div', 'bb-goalprog');
   goal.append(h('div', 'bb-label', 'Goal'), goalText, goalProg);
@@ -154,6 +155,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   const details = () => document.documentElement.dataset.details === '1';
   const level = () => ex.bub_level();
   const isFixed = () => level() < LEVELS;
+  const isFullBoard = () => !!(ex.bub_full_board && ex.bub_full_board());
   const locked = (i) => (ex.bub_locked() >>> i) & 1;
   function say(text, ms = 0) {
     clearTimeout(msgTimer); msg.textContent = text;
@@ -162,6 +164,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   function baseMsg() {
     if (phase === 'watch') return 'Watch: the hand taps through the level.';
     if (phase === 'copy') return 'Your turn to copy. Follow the hand.';
+    if (isFullBoard()) return 'Tap two adjacent bubbles to xor-swap (3 RV32I ops), or pick an ALU op below.';
     return isFixed() ? LINES[level()] : 'Pop the goal. Fewer instructions earn more stars.';
   }
   function rel(el) {
@@ -195,6 +198,16 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   // ---------- rendering from the C state ----------
   function renderGoal() {
     const n = ex.bub_goal_n(), v = ex.bub_goal_value(), row = ex.bub_row();
+    if (isFullBoard()) {
+      const gk = ex.bub_goal_kind ? ex.bub_goal_kind() : 0;
+      const gr = ex.bub_goal_reg ? ex.bub_goal_reg() : 0;
+      if (gk === 1) goalText.textContent = 'Clear ' + n + ' junk registers (adjacent match)';
+      else if (gk === 2) { goalText.replaceChildren(document.createTextNode('Set x' + gr + ' = ')); if (v) goalText.append(bubble(v, 'bb-mini')); }
+      else if (gk === 3) goalText.textContent = 'Pop ' + n + ' lines in fewest ops';
+      else goalText.textContent = 'Pop ' + n + (n === 1 ? ' match' : ' matches') + ' anywhere';
+      goalProg.textContent = ex.bub_goal_count() + ' / ' + n;
+      return;
+    }
     goalText.replaceChildren(document.createTextNode('Pop ' + n + (n === 1 ? ' line' : ' lines') + (v ? ' of ' : ' ')));
     if (v) goalText.append(bubble(v, 'bb-mini'));
     goalText.append(document.createTextNode((v ? ' ' : '') + 'on row ' + row + ' ▶'));
@@ -203,6 +216,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   function render() {
     if (!started) return;
     const len = ex.bub_prog_len(), won = ex.bub_won(), row = ex.bub_row(), rm = ex.bub_row_mask() >>> 0, lk = ex.bub_locked() >>> 0;
+    const fb = isFullBoard(), junkMask = (fb && ex.bub_junk_mask) ? (ex.bub_junk_mask() >>> 0) : 0;
     const need = build ? SEQ[build.op][build.args.length] : '';
     grid.classList.toggle('picking', need === 'dest' || need === 'src');
     let visRows = 0; for (let r = 0; r < 4; r++) if ((rm >> r) & 1) visRows++;
@@ -210,9 +224,11 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
       ? 'Showing ' + visRows + (visRows === 1 ? ' register row' : ' register rows') + ' for this lesson (more rows unlock later).'
       : 'All 4 register rows (x0–x31). Grey = reserved · 255 = rainbow wildcard.';
     for (let i = 0; i < CELLS; i++) {
-      const el = cellEl[i], v = ex.bub_reg(i) >>> 0, isLk = (lk >>> i) & 1, isPtr = i === PTR, r = (i / COLS) | 0;
+      const el = cellEl[i], v = ex.bub_reg(i) >>> 0, isLk = (lk >>> i) & 1, isPtr = !fb && i === PTR, r = (i / COLS) | 0;
+      const isJunk = !!((junkMask >>> i) & 1), pwr = (fb && ex.bub_pwr) ? ex.bub_pwr(i) : 0;
       el.hidden = !((rm >> r) & 1);
-      el.classList.toggle('grey', !!isLk && !isPtr); el.classList.toggle('ptr', isPtr); el.classList.toggle('tl', r === row);
+      el.classList.toggle('grey', !!isLk && !isPtr); el.classList.toggle('ptr', isPtr); el.classList.toggle('tl', !fb && r === row);
+      el.classList.toggle('junk', isJunk); el.classList.toggle('swap-sel', fb && !build && swapSel === i);
       el.classList.toggle('tl-l', r === row && i % COLS === 0); el.classList.toggle('tl-r', r === row && i % COLS === COLS - 1);
       if (!((hold >>> i) & 1)) {
         if (isPtr) {
@@ -229,7 +245,15 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
             el._bub.dataset.v = 'g'; el._bub.classList.remove('empty');
             el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = '';
           }
-        } else if (el._bub.dataset.v !== String(v)) paint(el._bub, v);
+        } else {
+          const pKey = v + ':' + pwr + ':' + (isJunk ? 1 : 0);
+          if (el._bub.dataset.v !== pKey) {
+            paint(el._bub, v);
+            el._bub.dataset.v = pKey;
+            if (pwr) el._bub.append(h('span', 'bb-pwr', pwr === 1 ? '⚡' : pwr === 2 ? '🌈' : '💣'));
+            else if (isJunk) el._bub.append(h('span', 'bb-pwr', '🪨'));
+          }
+        }
       }
       const cand = (need === 'dest' && !isLk) || (need === 'src' && !isLk && v !== 0);
       el.classList.toggle('cand', cand);
@@ -246,7 +270,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
       }
       el.classList.toggle('picked', !!pickTag);
       if (pickTag) el.dataset.pick = pickTag; else delete el.dataset.pick;
-      el.disabled = !(need === 'dest' || need === 'src');
+      el.disabled = fb ? (busy || won || !!isLk) : !(need === 'dest' || need === 'src');
       el.setAttribute('aria-label', 'x' + i + (isPtr ? ', target row pointer, value ' + (v | 0) + ', row ' + row : isLk ? ', reserved, locked' : v ? ', value ' + v : ', empty'));
     }
     for (let k = 0; k < 3; k++) { const c = ex.bub_card(k); if (deckEl[k].dataset.v !== String(c)) { deckEl[k].replaceChildren(bubble(c)); deckEl[k].dataset.v = String(c); } }
@@ -261,7 +285,9 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
     progCount.textContent = len + (ex.bub_par() ? ' · par ' + ex.bub_par() : '');
     dpanel.textContent = details() ? 'x5 = 0x' + (ex.bub_reg(PTR) >>> 0).toString(16).padStart(8, '0') + ' (row ' + row + ')   ' + regDump() : '';
     const lv = level();
-    hTitle.textContent = isFixed() ? 'Level ' + (lv + 1) + ' of ' + LEVELS : 'Level ' + (lv + 1);
+    hTitle.textContent = fb ? ('Match-3 · Stage ' + (m3Stage + 1)) : (isFixed() ? 'Level ' + (lv + 1) + ' of ' + LEVELS : 'Level ' + (lv + 1));
+    bMatch3.textContent = fb ? 'Lessons' : 'Match-3';
+    bMatch3.classList.toggle('on', fb);
     hStars.textContent = isFixed() ? starText(store().lv[lv] | 0) : lastStars ? starText(lastStars) : '';
     bPrev.disabled = lv === 0 || busy; bNext.disabled = lv >= store().level || busy;
     for (const k of ['watch', 'copy', 'do']) phEl[k].classList.toggle('on', phase === k);
@@ -346,10 +372,25 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   const userBlocked = (auto) => !auto && (busy || phase === 'watch');
   function onOp(op, auto) {
     if (userBlocked(auto) || ex.bub_won() || !((ex.bub_palette() >> op) & 1)) return;
-    build = { op, args: [] }; hintOn = false; sfx.play(SFX_TAP); render();
+    build = { op, args: [] }; swapSel = -1; hintOn = false; sfx.play(SFX_TAP); render();
   }
   function onCell(i, auto) {
-    if (userBlocked(auto) || !build) return;
+    if (userBlocked(auto)) return;
+    if (!build && isFullBoard() && ex.bub_swap) {
+      if (locked(i) || ex.bub_won()) return;
+      if (swapSel < 0) { swapSel = i; sfx.play(SFX_TAP); squish(cellEl[i]._bub); render(); return; }
+      if (swapSel === i) { swapSel = -1; sfx.play(SFX_TAP); render(); return; }
+      const r1 = (swapSel / COLS) | 0, c1 = swapSel % COLS, r2 = (i / COLS) | 0, c2 = i % COLS;
+      if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) {
+        swapSel = i; sfx.play(SFX_TAP); squish(cellEl[i]._bub); render(); return;
+      }
+      const a = swapSel; swapSel = -1;
+      const pre = []; for (let k = 0; k < CELLS; k++) pre[k] = ex.bub_reg(k) >>> 0;
+      ex.bub_swap(a, i);
+      pump({ op: 'swap', pre, rd: i, rs1: a });
+      return;
+    }
+    if (!build) return;
     const need = SEQ[build.op][build.args.length];
     if (need !== 'dest' && need !== 'src') return;
     if (locked(i)) { say(i === 0 ? 'x0 is always 0. It is a reserved register, so it is locked.' : i === PTR ? 'x5 holds the target row. Only addi moves it.' : REJECT[R_LOCKED], 4000); shake(cellEl[i]); sfx.play(SFX_MISMATCH); return; }
@@ -410,7 +451,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
     while ((t = ex.bub_event())) evs.push([t, ex.bub_ev_a(), ex.bub_ev_b()]);
     const dealEv = evs.find((e) => e[0] === E_DEAL);
     if (dealEv) { ctx = ctx || { pre: lastRegs.slice() }; ctx.op = 'deal'; ctx.rd = dealEv[1]; ctx.card = dealEv[2]; }
-    const popEv = evs.find((e) => e[0] === E_POP);
+    const popEv = evs.find((e) => e[0] === E_POP || e[0] === E_CASCADE);
     if (popEv && ctx) hold = popEv[1] >>> 0;
     const pv = ctx ? predict(ctx) : null;
     render();
@@ -425,8 +466,9 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
       else if (type === E_SHIFT_LOSS) {
         say(b === 7 ? 'Bit 7 (128) shifted past 8 bits!' : 'Bit 0 (1) fell off the right!', 3200);
       } else if (type === E_REJECT) { say(REJECT[a] || REJECT[R_ARGS], 3500); sfx.play(SFX_MISMATCH); }
-      else if (type === E_POP) {
-        const mask = a >>> 0, vals = pv || ctx.pre; lock();
+      else if (type === E_POP || type === E_CASCADE) {
+        const mask = a >>> 0, vals = pv || (ctx && ctx.pre) || lastRegs; lock();
+        if (type === E_CASCADE) say(`Cascade ×${b}! Free lw refill chain`, 2200);
         fl.then(() => {
           if (lockin) {
             const bitEls = [];
@@ -436,6 +478,13 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
           return popAnim(mask, vals);
         }).finally(unlock);
         fl = Promise.resolve();
+      } else if (type === E_REFILL) {
+        say(`Refill: lw (${b} cells from memory queue)`, 1800);
+      } else if (type === E_POWERUP) {
+        const pn = b === 1 ? "Shift Bomb (slli)" : b === 2 ? "Rainbow (255)" : "Mask Bomb (andi 0)";
+        say(`Power-up forged at x${a}: ${pn}!`, 2600);
+      } else if (type === E_RESHUFFLE) {
+        say("No moves left — free board reshuffle!", 2400);
       } else if (type === E_MATCH) onMatch(a, b, popEv ? 900 : 200);
     }
   }
@@ -490,6 +539,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
       if (!active) return;
       if (ph === 'watch') { restart(); phase = 'copy'; begin(); }
       else if (ph === 'copy') { restart(); phase = 'do'; begin(); }
+      else if (isFullBoard() && ex.bub_start_match3) { m3Stage++; ex.bub_start_match3(m3Stage, seed0 + 100 + m3Stage); ex.bub_event(); swapSel = -1; build = null; begin(); slideIn(); }
       else { ex.bub_next(); ex.bub_event(); phase = levelPhase(level()); build = null; begin(); slideIn(); }
     });
   }
@@ -574,6 +624,12 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   bCancel.addEventListener('click', () => { if (busy || phase === 'watch') return; build = null; sfx.play(SFX_TAP); render(); });
   bHint.addEventListener('click', () => { if (busy || phase === 'watch') return; hintOn = true; sfx.play(SFX_TAP); render(); });
   bSkip.addEventListener('click', skip);
+  bMatch3.addEventListener('click', () => {
+    if (busy) return;
+    demoSeq++; swapSel = -1; build = null;
+    if (isFullBoard()) { gotoLevel(level()); return; }
+    if (ex.bub_start_match3) { ex.bub_start_match3(m3Stage, seed0 + 100 + m3Stage); ex.bub_event(); phase = 'do'; begin(); slideIn(); }
+  });
   bPrev.addEventListener('click', () => gotoLevel(level() - 1));
   bNext.addEventListener('click', () => gotoLevel(level() + 1));
   bMode.addEventListener('click', () => {

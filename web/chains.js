@@ -1,7 +1,7 @@
 // BURNOUT: Chains — Visual Linked-List Assembly Game with Candy Crush-style DDA Pointer Faults.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.22';
-import { drawRobot } from './world.js?v=20261215.22';
+import { loadCore } from './core.js?v=20261215.23';
+import { drawRobot } from './world.js?v=20261215.23';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -294,7 +294,7 @@ function openSheet() {
 }
 
 async function boot() {
-  core = await loadCore('./chains.wasm?v=20261215.22');
+  core = await loadCore('./chains.wasm?v=20261215.23');
   ex = core.ex;
   ex.ch_w_init((Date.now() & 0xFFFFFFFF) >>> 0);
   ex.ch_w_load_sol(0); // Start with Stage 1 loaded so player can immediately Run or inspect

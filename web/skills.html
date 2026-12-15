@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>BURNOUT — Skill Tree</title>
+<link rel="stylesheet" href="skills.css?v=20261215.23">
+</head>
+<body>
+<header class="sk-top">
+  <a class="sk-back" href="index.html">← Map</a>
+  <div class="sk-title-wrap">
+    <h1 class="sk-title">Skill Tree</h1>
+    <div id="sk-stats" class="sk-stats" aria-live="polite">Loading…</div>
+  </div>
+  <button id="sk-theme" class="sk-btn" type="button" aria-label="Toggle Neon theme">✨ Soft</button>
+</header>
+
+<nav id="sk-tabs" class="sk-tabs" aria-label="Filter branch">
+  <button type="button" class="sk-tab on" data-filter="all">All</button>
+  <button type="button" class="sk-tab" data-filter="insn">RV32I (40)</button>
+  <button type="button" class="sk-tab" data-filter="refresh">Refresh</button>
+  <button type="button" class="sk-tab" data-filter="bubbles">Bubbles</button>
+  <button type="button" class="sk-tab" data-filter="bits">Bits / Grid</button>
+  <button type="button" class="sk-tab" data-filter="upgrade">Hardware</button>
+  <button type="button" class="sk-tab" data-filter="breakage">Breakages</button>
+</nav>
+
+<main class="sk-main">
+  <section id="sk-canvas-wrap" class="sk-canvas-wrap" aria-label="Skill tree graph">
+    <div class="sk-zoom-bar">
+      <button id="sk-zoom-out" class="sk-btn" type="button" aria-label="Zoom out">−</button>
+      <button id="sk-zoom-reset" class="sk-btn" type="button">Reset view</button>
+      <button id="sk-zoom-in" class="sk-btn" type="button" aria-label="Zoom in">+</button>
+    </div>
+    <div id="sk-svg-host" class="sk-svg-host"></div>
+  </section>
+  <section id="sk-list" class="sk-list" aria-label="Branch nodes"></section>
+</main>
+
+<div id="sk-sheet" class="sk-sheet" hidden>
+  <div class="sk-sheet-card" role="dialog" aria-modal="true" aria-labelledby="sk-d-title">
+    <div class="sk-sheet-head">
+      <h2 id="sk-d-title"></h2>
+      <button id="sk-sheet-close" class="sk-btn" type="button">Close</button>
+    </div>
+    <p id="sk-d-state" class="sk-d-state"></p>
+    <p id="sk-d-desc" class="sk-d-desc"></p>
+    <pre id="sk-d-enc" class="sk-d-enc" hidden></pre>
+    <p id="sk-d-req" class="sk-d-req"></p>
+    <div id="sk-d-actions" class="sk-d-actions"></div>
+  </div>
+</div>
+
+<script type="module" src="skills.js?v=20261215.23"></script>
+</body>
+</html>

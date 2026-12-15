@@ -10,7 +10,7 @@ WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
   -Wl,--initial-memory=131072 -Wl,--max-memory=131072 -Wl,-z,stack-size=16384
 
-all: web/core.wasm web/refresh.wasm web/chains.wasm
+all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm
 
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
@@ -20,6 +20,9 @@ web/refresh.wasm: $(REF_SRC) $(HDRS)
 
 web/chains.wasm: core/chains.c core/util.c core/chains.h core/util.h
 	$(CLANG) $(WASM_FLAGS) core/chains.c core/util.c -o $@
+
+web/skills.wasm: core/skills.c core/util.c core/skills.h core/util.h
+	$(CLANG) $(WASM_FLAGS) core/skills.c core/util.c -o $@
 
 verify: tools/verify_score
 
@@ -32,10 +35,10 @@ econ: tools/econ_sim
 tools/econ_sim: tools/econ_sim.c $(REF_SRC) $(HDRS)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Wpedantic tools/econ_sim.c $(REF_SRC) -o $@
 
-tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/chains.c $(HDRS)
-	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/chains.c -o $@
+tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/chains.c core/skills.c $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/chains.c core/skills.c -o $@
 
-test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm
+test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm
 	./tests/test_core
 	./tools/econ_sim
 	python3 tests/test_leaderboard.py

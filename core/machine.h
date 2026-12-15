@@ -297,6 +297,15 @@ EXPORT void bub_set_timed(u32 on);
 EXPORT u32  bub_timed(void);
 EXPORT u32  bub_deal_pct(void);
 EXPORT u32  bub_deals(void);
+EXPORT void bub_start_match3(u32 stage, u32 seed);
+EXPORT u32  bub_swap(u32 a, u32 b);
+EXPORT u32  bub_full_board(void);
+EXPORT u32  bub_pwr(u32 c);
+EXPORT u32  bub_junk_mask(void);
+EXPORT u32  bub_goal_kind(void);
+EXPORT u32  bub_goal_reg(void);
+EXPORT u32  bub_cascade_depth(void);
+EXPORT u32  bub_reshuffles(void);
 EXPORT u32  bits_needed(u32 max);
 
 /* Bonus mini games (#11-#15) */
