@@ -1,15 +1,15 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.26';
-import { drawRobot } from './world.js?v=20261215.26';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.26';
-import { createRefreshMusic } from './music.js?v=20261215.26';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.26';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.26';
+import { loadCore } from './core.js?v=20261215.27';
+import { drawRobot } from './world.js?v=20261215.27';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.27';
+import { createRefreshMusic } from './music.js?v=20261215.27';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.27';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.27';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.26';
+} from './storage.js?v=20261215.27';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -181,6 +181,52 @@ let fsTried = false;
 let wrapAnim = null;
 let canvasCssW = 0, canvasCssH = 0;
 let workspace = null;
+// Animated 2D Bot Sprite Sheet (6x6 grid of 128x128 frames: Idle, Move, Mine, Bump, Stressed, Happy)
+const BOT_CELL = 128;
+const BOT_ROWS = [
+  { row: 0, frames: 6, fps: 8 },  // 0: idle
+  { row: 1, frames: 6, fps: 12 }, // 1: move
+  { row: 2, frames: 6, fps: 14 }, // 2: mine
+  { row: 3, frames: 4, fps: 10 }, // 3: bump / blocked
+  { row: 4, frames: 6, fps: 10 }, // 4: stressed / hot
+  { row: 5, frames: 6, fps: 10 }, // 5: happy / relaxed
+];
+const botImg = new Image();
+let botImgReady = false;
+botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
+botImg.src = 'assets/bot_sheet.webp?v=20261215.27';
+
+const botAnim = {
+  state: 0,
+  until: 0,
+  lastMines: 0,
+  lastBumps: 0,
+  lastX: -1,
+  lastY: -1,
+  lastDir: 1,
+};
+
+function triggerBotAnim(state, durMs, nowTs = performance.now()) {
+  botAnim.state = state;
+  botAnim.until = nowTs + durMs;
+}
+
+function drawBotSprite(ctx, cx, cy, drawSize, stateIdx, flipX, nowTs) {
+  if (!botImgReady) return false;
+  const spec = BOT_ROWS[stateIdx] || BOT_ROWS[0];
+  const frame = Math.floor((nowTs / 1000) * spec.fps) % spec.frames;
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (flipX) ctx.scale(-1, 1);
+  ctx.drawImage(
+    botImg,
+    frame * BOT_CELL, spec.row * BOT_CELL, BOT_CELL, BOT_CELL,
+    -drawSize / 2, -drawSize / 2, drawSize, drawSize
+  );
+  ctx.restore();
+  return true;
+}
+
 let demoTimer = 0;
 let libExpanded = -1;
 let treeBranch = 'cpu';
@@ -652,7 +698,9 @@ function renderCanvas(nowTs = performance.now()) {
     ctx.arc(c1x, c1y, side * 0.36, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    drawRobot(ctx, c1x, c1y - 2, scale * 0.88, 'idle', ex.rf_ticks() * 0.35 + 1.5, 'neon');
+    if (!drawBotSprite(ctx, c1x, c1y - 2, side * 0.92, 0, ex.rf_c1_dir && ex.rf_c1_dir() === 3, nowTs + 350)) {
+      drawRobot(ctx, c1x, c1y - 2, scale * 0.88, 'idle', ex.rf_ticks() * 0.35 + 1.5, 'neon');
+    }
     ctx.fillStyle = '#67E8F9';
     ctx.font = '800 9px ui-monospace, monospace';
     ctx.textAlign = 'center';
@@ -674,8 +722,20 @@ function renderCanvas(nowTs = performance.now()) {
       else if (wrapAnim.dir === 1) droneCy += off;
     }
   }
-  const mood = ex.rf_status() === 3 ? 'sad' : 'idle';
-  drawRobot(ctx, droneCx, droneCy - 2, scale, mood, ex.rf_ticks() * 0.25, neon ? 'neon' : 'soft');
+  const curMines = ex.rf_total_mines ? ex.rf_total_mines() : 0;
+  const curBumps = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
+  const curDir = ex.rf_drone_dir ? ex.rf_drone_dir() : 1;
+  if (curBumps > botAnim.lastBumps) { botAnim.lastBumps = curBumps; triggerBotAnim(3, 520, nowTs); }
+  else if (curMines > botAnim.lastMines) { botAnim.lastMines = curMines; triggerBotAnim(2, 420, nowTs); }
+  else if (botAnim.lastX >= 0 && (dx !== botAnim.lastX || dy !== botAnim.lastY)) { triggerBotAnim(1, 360, nowTs); }
+  botAnim.lastX = dx; botAnim.lastY = dy; botAnim.lastDir = curDir;
+  const stressNow = ex.rf_stress ? ex.rf_stress() : 0;
+  const activeState = (nowTs < botAnim.until) ? botAnim.state : (stressNow >= 75 ? 4 : 0);
+  const flipX = (activeState === 1 || activeState === 2) && curDir === 3;
+  if (!drawBotSprite(ctx, droneCx, droneCy - 2, side * 1.08, activeState, flipX, nowTs)) {
+    const mood = ex.rf_status() === 3 ? 'sad' : 'idle';
+    drawRobot(ctx, droneCx, droneCy - 2, scale, mood, ex.rf_ticks() * 0.25, neon ? 'neon' : 'soft');
+  }
 
   /* Pass 4: Floating field popups */
   for (let i = popups.length - 1; i >= 0; i--) {
@@ -1749,7 +1809,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.26');
+  core = await loadCore('./refresh.wasm?v=20261215.27');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2094,7 +2154,7 @@ async function boot() {
         const before = ex.rf_stress ? ex.rf_stress() : 0;
         ex.rf_relax(Math.min(100, Math.round(raw)));
         localStorage.removeItem('burnout_stress_relief_v1');
-        if (before > 0) showBanner(`😌 Drone cooled down from mini-games! Stress −${Math.min(before, Math.round(raw))}%`, true);
+        if (before > 0) { triggerBotAnim(5, 1600); showBanner(`😌 Drone cooled down from mini-games! Stress −${Math.min(before, Math.round(raw))}%`, true); }
         renderHud();
       }
     } catch {}
@@ -2110,16 +2170,25 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (mining yield halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.26#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.27#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.26#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.27#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.26#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.27#grid' }),
     );
   });
   syncCanvasSize();
   renderAll();
   if (!userPaused) startRun();
+  let lastAnimDraw = 0;
+  const animLoop = (ts) => {
+    if (botImgReady && !document.hidden && ts - lastAnimDraw >= 80) {
+      lastAnimDraw = ts;
+      renderCanvas(ts);
+    }
+    requestAnimationFrame(animLoop);
+  };
+  requestAnimationFrame(animLoop);
 }
 
 boot().catch((err) => {
