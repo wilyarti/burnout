@@ -1865,3 +1865,51 @@ html, body {
   align-items: center;
   text-decoration: none;
 }
+
+/* Issue #78: Progression Coach bar, spider-bot speech bubble & tutor payload preview */
+.coach-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: #F0F9FF;
+  border: 1px solid #BAE6FD;
+}
+.coach-mon-badge {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0369A1;
+  background: #E0F2FE;
+  border: 1px solid #7DD3FC;
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-left: auto;
+}
+.coach-bubble {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #FFFBEB;
+  border: 1.5px solid #F59E0B;
+  color: #451A03;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.coach-bubble.is-ai {
+  background: #EEF2FF;
+  border-color: #6366F1;
+  color: #1E1B4B;
+}
+.coach-payload {
+  max-height: 160px;
+  overflow: auto;
+  font-size: 10.5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #0F172A;
+  color: #E2E8F0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 4px 0 0;
+}

@@ -704,6 +704,7 @@ u32 mt_fmt_instr(char *out, u32 cap, const MtInstr *in) {
 /* --- WASM Exports (compiled into web/refresh.wasm) --- */
 #ifdef __wasm__
 static MemTreeState g_mt;
+MemTreeState *mt_global_state(void) { return &g_mt; }
 static char g_mt_text[256];
 
 static u32 mt_put(const char *str) {

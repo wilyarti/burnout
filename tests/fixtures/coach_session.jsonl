@@ -1,0 +1,17 @@
+{"session":"s1","node":"reg0","event":"run","t_ms":0}
+{"session":"s1","node":"reg0","event":"complete","t_ms":45000}
+{"session":"s2","node":"reg0","event":"run","t_ms":1000}
+{"session":"s2","node":"reg0","event":"hint","level":1,"t_ms":30000}
+{"session":"s2","node":"reg0","event":"complete","t_ms":61000}
+{"session":"s1","node":"reg1","event":"run","t_ms":60000}
+{"session":"s1","node":"reg1","event":"hint","level":1,"t_ms":120000}
+{"session":"s1","node":"reg1","event":"hint","level":2,"t_ms":180000}
+{"session":"s1","node":"reg1","event":"run","t_ms":240000}
+{"session":"s1","node":"reg1","event":"hint","level":3,"t_ms":300000}
+{"session":"s1","node":"reg1","event":"complete","t_ms":420000}
+{"session":"s2","node":"reg1","event":"run","t_ms":70000}
+{"session":"s2","node":"reg1","event":"hint","level":1,"t_ms":160000}
+{"session":"s2","node":"reg1","event":"hint","level":4,"t_ms":360000}
+{"session":"s2","node":"reg1","event":"complete","t_ms":490000}
+{"session":"s3","node":"reg1","event":"run","t_ms":5000}
+{"session":"s3","node":"reg1","event":"hint","level":2,"t_ms":90000}

@@ -8,6 +8,7 @@
 #include "../core/chains.h"
 #include "../core/skills.h"
 #include "../core/mem_tree.h"
+#include "../core/coach.h"
 #include "../core/i2c.h"
 #include <stdio.h>
 #include <string.h>
@@ -2190,6 +2191,96 @@ static void test_issue74_progression_and_shapes(void) {
     CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds only after all 10 regions");
 }
 
+
+static void test_issue78_progression_coach(void) {
+    /* 1. Static DAG, fresh-save reachability, needs <= teaches, critical path */
+    CHECK(coach_node_count() == 26u, "coach node count == 26");
+    CHECK(coach_validate_dag() == 1u, "coach DAG acyclic");
+    CHECK(coach_prove_reachability() == 1u, "fresh-save reachability to CPU_BOOT");
+    CHECK(coach_validate_needs_teaches() == 1u, "needs subset of transitive teaches");
+    u32 crit = coach_critical_path_tenths();
+    CHECK(crit > 0u, "critical path > 0");
+    printf("coach DAG OK: %u nodes, critical path = %u.%u min\n",
+           coach_node_count(), crit / 10u, crit % 10u);
+
+    /* 2. BKT math against hand-computed values (p0=0.1, T=0.2, G=0.2, S=0.1) */
+    float p_ok = coach_bkt_step(0.1f, 1u);
+    float p_bad = coach_bkt_step(0.1f, 0u);
+    CHECK(p_ok > 0.4660f && p_ok < 0.4673f, "BKT correct step ~0.4667");
+    CHECK(p_bad > 0.2104f && p_bad < 0.2116f, "BKT wrong step ~0.2110");
+
+    /* 3. coach_abstract() on crafted saves + broken-save INVARIANT_ERR */
+    MemTreeState mt;
+    CoachEngine ce;
+    mt_init(&mt);
+    coach_init(&ce);
+    coach_abstract(&ce, &mt, 0u);
+    CHECK(ce.cs.regions == 0ULL, "fresh save regions == 0");
+    CHECK(ce.cs.bytes == 0u, "fresh save bytes == 0");
+    CHECK(coach_check_invariants(&ce) == 1u, "fresh save invariants ok");
+
+    /* Fixture 1: fresh save -> next_move is in frontier */
+    i32 nm1 = coach_next_move(&ce);
+    CHECK(nm1 >= 0 && (coach_frontier(&ce) & (1ULL << (u32)nm1)) != 0ULL, "fixture 1 next_move in frontier");
+
+    /* Puzzle distance & next instruction from ref/BFS on R0 (xori) */
+    CHECK(coach_puzzle_distance(&mt) > 0u, "R0 distance > 0");
+    MtInstr ins;
+    CHECK(coach_puzzle_next_insn(&mt, &ins) == 1u, "R0 next_insn available");
+    CHECK(ins.op == MTOP_XORI, "R0 next_insn is xori");
+
+    /* 4. Stuck monitor fires after 3 flat runs + hint ladder 1 -> 4 */
+    MtInstr nop_prog[1] = { { MTOP_ADDI, 0u, 0u, 0u, 0 } };
+    MtRunResult rr;
+    for (u32 i = 0u; i < 3u; i++) {
+        coach_on_run_start(&ce, 1000u + i * 1000u, &mt);
+        mt_run_program(&mt, nop_prog, 1u, &rr);
+        coach_on_run_end(&ce, 1100u + i * 1000u, &mt, &rr);
+    }
+    CHECK((ce.monitors & COACH_MON_STUCK) != 0u, "STUCK fires after 3 flat runs");
+    char h1[256], h2[256], h3[256], h4[256];
+    CHECK(coach_hint_text(&ce, &mt, 1u, h1, sizeof h1) > 0u, "hint L1 non-empty");
+    CHECK(coach_hint_text(&ce, &mt, 2u, h2, sizeof h2) > 0u, "hint L2 non-empty");
+    CHECK(coach_hint_text(&ce, &mt, 3u, h3, sizeof h3) > 0u, "hint L3 non-empty");
+    CHECK(coach_hint_text(&ce, &mt, 4u, h4, sizeof h4) > 0u, "hint L4 non-empty");
+    CHECK(strcmp(h1, h4) != 0, "hint L1 != L4");
+    CHECK(strstr(h4, "xori") != NULL, "hint L4 contains xori");
+
+    /* Fixture 2: after R0 repaired + Ch0 done + 60 B -> next_move in new frontier */
+    u32 rlen = 0u;
+    const MtInstr *rprog = mt_ref_prog(0u, &rlen);
+    mt_run_program(&mt, rprog, rlen, &rr);
+    mt_complete_chapter(&mt, 0u);
+    coach_abstract(&ce, &mt, 0u);
+    i32 nm2 = coach_next_move(&ce);
+    CHECK(nm2 >= 0 && nm2 != nm1 && (coach_frontier(&ce) & (1ULL << (u32)nm2)) != 0ULL, "fixture 2 next_move advances");
+
+    /* Fixture 3: all prereqs before CPU_BOOT done -> next_move == goal node (25) */
+    ce.done_mask = (1ULL << 25u) - 1ULL;
+    ce.cs.regions = (1ULL << 10u) - 1ULL;
+    i32 nm3 = coach_next_move(&ce);
+    CHECK(nm3 == (i32)coach_goal_node_id(), "fixture 3 next_move == CPU_BOOT");
+
+    /* Deliberately broken save: CPU booted with 0 regions repaired */
+    MemTreeState broken;
+    mt_init(&broken);
+    broken.cpu_booted = 1u;
+    broken.repaired_mask = 0u;
+    CoachEngine ce_bad;
+    coach_init(&ce_bad);
+    coach_abstract(&ce_bad, &broken, 0u);
+    CHECK((ce_bad.monitors & COACH_MON_INVARIANT_ERR) != 0u, "broken save triggers INVARIANT_ERR");
+
+    /* 5. Telemetry ring + pointer events + JSON snapshot */
+    coach_record_ptr(&ce, 5000u, 1u, 2u, 7u);
+    CHECK(ce.ring_count > 0u, "ring records pointer event");
+    char jbuf[COACH_JSON_CAP];
+    u32 jlen = coach_snapshot_json(&ce, &mt, jbuf, sizeof jbuf);
+    CHECK(jlen > 20u && jbuf[0] == '{' && jbuf[jlen - 1u] == '}', "snapshot valid JSON object");
+    CHECK(strstr(jbuf, "\"next_move\"") != NULL, "snapshot has next_move");
+    CHECK(strstr(jbuf, "\"grounding_op\"") != NULL, "snapshot has grounding_op");
+    CHECK(strstr(jbuf, "\"monitors\"") != NULL, "snapshot has monitors");
+}
 int main(void) {
     init();
     test_encodings();
@@ -2230,6 +2321,7 @@ int main(void) {
     test_refresh_glitches_sensors_stress();
     test_mem_tree_and_lessons();
     test_issue74_progression_and_shapes();
+    test_issue78_progression_coach();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -1,7 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.37';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.38';
 
 const MT_SAVE_KEY = 'burnout_memtree_v2';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -54,7 +54,7 @@ function loadSavedScripts() {
   return [];
 }
 
-export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }) {
+export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired, onCoachRun, onCoachPurchase, onCoachRegion }) {
   const win = document.getElementById('rf-win-memtree');
   const treeListEl = document.getElementById('rf-mt-tree');
   const addrInputEl = document.getElementById('rf-mt-addr');
@@ -336,6 +336,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
         buyBtn.addEventListener('click', () => {
           if (ex.mt_w_buy_unlock(u)) {
             saveState();
+            if (onCoachPurchase) onCoachPurchase(u, cost);
             if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
             render();
           }
@@ -467,6 +468,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
   function runCurrentProgram() {
     const ridBefore = ex.mt_w_active_region();
     const outcome = ex.mt_w_run_prog();
+    if (onCoachRun) onCoachRun(outcome);
     const used = ex.mt_w_last_used();
     const budget = ex.mt_w_last_budget();
     const bounty = ex.mt_w_last_bounty();
@@ -779,6 +781,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     openCourseChapter: (ch, puz) => courseModal.openChapter(ch, puz),
     selectNode(rid) {
       ex.mt_w_select_region(rid);
+      if (onCoachRegion) onCoachRegion(rid);
       if (rid < 10) ex.mt_w_prog_load_ref(rid);
       zoomedRow = -1;
       saveState();

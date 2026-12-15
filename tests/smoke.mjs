@@ -509,4 +509,79 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (!cmJs.includes('loadCore') || /\b(mining|coin|coins)\b/i.test(cmJs)) m74++;
   if (m74) { console.log('mem_tree_issue74 failed:', m74); fail++; } else console.log('mem_tree_issue74 ok');
 }
+
+{
+  let m78 = 0;
+  const mod78 = new WebAssembly.Module(readFileSync(new URL('../web/refresh.wasm', import.meta.url)));
+  const inst78 = await WebAssembly.instantiate(mod78, {});
+  const ex78 = inst78.exports;
+  const td78 = new TextDecoder();
+  ex78.mt_w_init();
+  ex78.coach_w_init();
+  if (ex78.coach_w_node_count() !== 26) m78++;
+  if (ex78.coach_w_crit_tenths() <= 0) m78++;
+  const nm = ex78.coach_w_next_move();
+  if (nm < 0 || nm >= 26) m78++;
+  const hlen = ex78.coach_w_get_hint(100, 4);
+  const htxt = td78.decode(new Uint8Array(ex78.memory.buffer, ex78.coach_w_hint_ptr(), hlen));
+  if (!htxt.includes('xori')) m78++;
+  ex78.coach_ptr(500, 1, 2, 3);
+  if (ex78.coach_w_event_count() < 1) m78++;
+  const slen = ex78.coach_w_snapshot();
+  const snap = JSON.parse(td78.decode(new Uint8Array(ex78.memory.buffer, ex78.coach_w_json_ptr(), slen)));
+  if (!snap.next_move || !snap.grounding_op) m78++;
+
+  const ctSrc = readFileSync(new URL('../web/coach_tutor.js', import.meta.url), 'utf8');
+  const ct = await import('data:text/javascript;base64,' + Buffer.from(ctSrc).toString('base64'));
+  // Tutor off by default
+  if (ct.defaultTutorConfig().mode !== 'off') m78++;
+  let fetchCalled = 0;
+  let fakeNow = 100000;
+  const memStore = new Map();
+  const storage = { getItem: (k) => memStore.get(k) ?? null, setItem: (k, v) => memStore.set(k, String(v)) };
+  const clientOff = ct.createTutorClient({
+    fetchFn: async () => { fetchCalled++; return { ok: true, json: async () => ({}) }; },
+    nowFn: () => fakeNow,
+    storage,
+  });
+  const offRes = await clientOff.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!offRes.fallback || offRes.reason !== 'disabled' || fetchCalled !== 0) m78++;
+
+  // Mocked endpoint: grounded reply passes, mismatched op falls back to canned hint
+  let lastBody = null;
+  let mockReply = 'Try xori a0, a0, 1 to flip the bad bit!';
+  const clientOn = ct.createTutorClient({
+    fetchFn: async (_url, opts) => {
+      fetchCalled++;
+      lastBody = JSON.parse(opts.body);
+      return { ok: true, json: async () => ({ message: { content: mockReply } }) };
+    },
+    nowFn: () => fakeNow,
+    storage,
+  });
+  clientOn.setConfig({ mode: 'ollama', url: 'http://localhost:11434/api/chat', model: 'llama3.2:3b' });
+  const okRes = await clientOn.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!okRes.ok || okRes.fallback || !lastBody || !lastBody.messages[1].content.includes('The correct next step is xori a0, a0, 1')) m78++;
+  // Rate limit within 20s
+  const rlRes = await clientOn.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!rlRes.fallback || rlRes.reason !== 'rate_limited') m78++;
+  // Advance past 20s, return mismatched op -> falls back to canned hint
+  fakeNow += 25000;
+  mockReply = 'Just use slli to shift left instead!';
+  const badRes = await clientOn.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!badRes.fallback || badRes.reason !== 'mismatch' || badRes.text !== 'Use xori.') m78++;
+
+  // Pointer sampler: records (panel, cell), not pixels; throttled & idle when still
+  const samples = [];
+  let pNow = 1000;
+  const ps = ct.createPointerSampler({ onSample: (s) => samples.push(s), nowFn: () => pNow });
+  ps.record(1, 2, 4, pNow);
+  ps.record(1, 2, 5, pNow + 100); // throttled (<250ms)
+  ps.record(1, 2, 4, pNow + 300); // same (panel, cell) -> still/idle -> ignored
+  ps.record(1, 2, 5, pNow + 300); // moved cell after >=250ms -> recorded
+  if (samples.length !== 2) m78++;
+  if ('x' in samples[0] || 'y' in samples[0] || samples[0].panel !== 2 || samples[0].cell !== 4) m78++;
+
+  if (m78) { console.log('issue78_coach_tutor failed:', m78); fail++; } else console.log('issue78_coach_tutor ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);
