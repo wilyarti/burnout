@@ -101,27 +101,34 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   regrow.append(rname, rdec, rhex, rbin);
   const sumline = h('p', 'bsum mono'); sumline.setAttribute('aria-live', 'polite');
   const sw = h('div', 'bswitches');
-  const swEl = [], swHex = [];
-  for (let nib = 1; nib >= 0; nib--) {
-    const row = h('div', 'bnib');
-    for (let k = 3; k >= 0; k--) {
-      const b = nib * 4 + k;
-      const btn = h('button', 'bsw'); btn.type = 'button'; btn.dataset.bit = String(b);
-      btn.append(h('span', 'bw mono', String(1 << b)), h('span', 'bv mono', '0'));
-      btn.style.setProperty('--c', css(ramp('cyber', b / 7)));
-      btn.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(b); });
-      btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(b); } });
-      swEl[b] = btn; row.append(btn);
-    }
-    const hx = h('span', 'bhex mono', '0'); swHex[nib] = hx; row.append(hx);
-    sw.append(row);
+  const swEl = [], swHex = [h('span', 'bhex mono', '0'), h('span', 'bhex mono', '0')];
+  const swRow = h('div', 'bnib-all');
+  for (let b = 7; b >= 0; b--) {
+    const colWrap = h('div', 'bsw-col ' + (b >= 4 ? 'hi' : 'lo'));
+    const wLab = h('span', 'bw mono', String(1 << b));
+    const btn = h('button', 'bsw ' + (b >= 4 ? 'hi' : 'lo')); btn.type = 'button'; btn.dataset.bit = String(b);
+    btn.append(h('span', 'bv mono', '0'));
+    btn.style.setProperty('--c', css(ramp('cyber', b / 7)));
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(b); });
+    btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(b); } });
+    swEl[b] = btn; btn._wLab = wLab;
+    colWrap.append(wLab, btn);
+    swRow.append(colWrap);
   }
+  sw.append(swRow);
+  const bunker = h('div', 'bbunker');
+  const bnkScore = h('div', 'bnk-lcd mono', '00');
+  const bnkRoom = h('div', 'bnk-room');
+  bnkRoom.append(h('span', 'bnk-door'), h('span', 'bnk-bot', '🤖'));
+  const bnkMon = h('div', 'bnk-mon mono');
+  bnkMon.append(rdec, rhex);
+  bunker.append(bnkScore, bnkRoom, bnkMon);
   const ctl = h('div', 'bctl');
   const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
   for (const b of [bRestart, bMode, bFmt, bSound]) b.type = 'button';
   ctl.append(bRestart, bMode, bFmt, bSound);
-  const legend = h('p', 'legend', 'Each switch adds its weight to register x5. When x5 equals a number on the field, it pops and the switches reset. Switches above the biggest number are off, because it never needs them.');
-  root.replaceChildren(hud, stage, live, regrow, sumline, sw, ctl, legend);
+  const legend = h('p', 'legend', 'Tap bit switches to match a falling bot. High nibble (green) + low nibble (red) build register x5.');
+  root.replaceChildren(hud, stage, live, sw, bunker, sumline, ctl, legend);
 
   const ctx2d = canvas.getContext('2d');
   let W = 340, dpr = 1;
@@ -246,12 +253,16 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
         el.setAttribute('aria-label', 'bit ' + b + ', weight ' + (1 << b) + (ok ? '' : ', not needed'));
         bloom.steady('bsw' + b, on ? el : null, ramp('cyber', b / 7), 0.7);
       }
-      rdec.textContent = String(reg); rhex.textContent = hex2(reg); rbin.textContent = bin8(reg);
+      const hxMode = isHex();
+      for (let b = 0; b < NBITS; b++) swEl[b]._wLab.textContent = String(hxMode ? (1 << (b & 3)) : (1 << b));
+      rdec.textContent = hxMode ? (reg & 255).toString(16).toUpperCase().padStart(2, '0') : String(reg).padStart(2, '0');
+      rhex.textContent = hex2(reg); rbin.textContent = bin8(reg);
       swHex[1].textContent = ((reg >> 4) & 15).toString(16).toUpperCase(); swHex[0].textContent = (reg & 15).toString(16).toUpperCase();
       seen.reg = reg; seen.mask = mask;
     }
     if (score !== seen.score || lvl !== seen.level) {
       hScore.textContent = 'Score ' + score; hBest.textContent = 'Best ' + best();
+      bnkScore.textContent = String(score).padStart(2, '0');
       seen.score = score; seen.level = lvl;
     }
     const range = ex.bits_range(), nb = ex.bits_needed(range - 1);
@@ -277,42 +288,67 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
 
   function drawCpu(c, L, hot) {
     c.save();
-    if (L === 0) {
-      c.shadowColor = 'rgba(60,50,30,.18)'; c.shadowBlur = 8; c.shadowOffsetY = 2;
-      c.fillStyle = '#FFFFFF'; c.strokeStyle = hot ? '#E0902B' : '#CDBBA0'; c.lineWidth = 3;
-      rr(c, 6, FIELD_H - CPU_H + 3, W - 12, CPU_H - 5, 12); c.fill(); c.shadowColor = 'transparent'; c.stroke();
-      c.fillStyle = '#CDBBA0'; for (let x = 24; x < W - 20; x += 16) c.fillRect(x, FIELD_H - 3, 8, 3);
-      c.fillStyle = SOFT_INK; c.font = '800 13px ' + fontFamily();
-    } else if (L === 1) {
-      c.fillStyle = '#1D222D'; c.strokeStyle = hot ? '#F2706B' : '#8892A5'; c.lineWidth = 2;
-      rr(c, 6, FIELD_H - CPU_H + 4, W - 12, CPU_H - 6, 6); c.fill(); c.stroke();
-      c.fillStyle = '#8892A5'; for (let x = 22; x < W - 14; x += 14) c.fillRect(x, FIELD_H - 4, 6, 4);
-      c.fillStyle = '#E8EBF2'; c.font = '700 12px ' + fontFamily();
-    } else {
-      const rgb = hot ? [255, Math.round(255 - 225 * hot), Math.round(245 - 200 * hot)] : CYBER;
-      c.shadowColor = col(rgb, 0.9); c.shadowBlur = 10 + 10 * hot; c.strokeStyle = col(rgb, 0.9); c.fillStyle = col(rgb, 0.08); c.lineWidth = 2;
-      rr(c, 6, FIELD_H - CPU_H + 4, W - 12, CPU_H - 6, 6); c.fill(); c.stroke();
-      c.fillStyle = col(rgb, 0.9); for (let x = 22; x < W - 14; x += 14) c.fillRect(x, FIELD_H - 4, 6, 4);
-      c.font = '700 12px ' + fontFamily();
+    // Retro starry cobalt night sky + distant teal hills + grass ledge (inspired by Hexa, 100% procedural)
+    const sky = c.createLinearGradient(0, 0, 0, FIELD_H);
+    if (L === 0) { sky.addColorStop(0, '#0C56B0'); sky.addColorStop(1, '#146AC6'); }
+    else if (L === 1) { sky.addColorStop(0, '#0E1C36'); sky.addColorStop(1, '#15294A'); }
+    else { sky.addColorStop(0, '#040814'); sky.addColorStop(1, '#08152C'); }
+    c.fillStyle = sky; c.fillRect(0, 0, W, FIELD_H);
+
+    // Subtle pixel stars (deterministic positions)
+    c.fillStyle = 'rgba(255,255,255,0.65)';
+    for (let k = 0; k < 22; k++) {
+      const sx = ((k * 73 + 19) % Math.max(1, W - 16)) + 8;
+      const sy = ((k * 47 + 11) % (FIELD_H - 76)) + 10;
+      c.fillRect(sx, sy, (k % 3 === 0) ? 2 : 1.5, (k % 3 === 0) ? 2 : 1.5);
     }
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(isHex() ? 'CPU  x5 ← 0x??' : 'CPU  x5 ← ?', W / 2, FIELD_H - CPU_H / 2 + 1);
-    if (L === 0) drawRobot(c, 34, FIELD_H - CPU_H - 12, 0.72, hot ? 'squish' : 'idle', performance.now() / 1000);
+
+    // Rolling teal hill silhouette at bottom of sky
+    c.fillStyle = L === 0 ? '#115A72' : '#103549';
+    c.beginPath(); c.moveTo(0, FIELD_H);
+    for (let x = 0; x <= W + 24; x += 24) {
+      const hy = FIELD_H - 46 - Math.sin(x * 0.045) * 9 - Math.cos(x * 0.11) * 5;
+      c.lineTo(x, hy);
+    }
+    c.lineTo(W, FIELD_H); c.closePath(); c.fill();
+
+    // Grass ledge + dark soil border along bottom
+    c.fillStyle = hot ? '#E06040' : '#4E9E32';
+    c.fillRect(0, FIELD_H - 14, W, 8);
+    c.fillStyle = '#6CC644';
+    c.fillRect(0, FIELD_H - 14, W, 3);
+    c.fillStyle = '#3B322C';
+    c.fillRect(0, FIELD_H - 6, W, 6);
     c.restore();
   }
 
   function drawPacket(c, L, i, cx, cy, w, locked, now) {
-    const rgb = lane(i), raw = ex.bits_pkt_value(i), v = isHex() ? (raw & 255).toString(16).toUpperCase().padStart(2, '0') : String(raw);
-    if (L === 0) {                                   // a pastel balloon with a knot and a string
-      const rx = Math.min(27, w / 2 + 1), ry = 28;
+    const rgb = lane(i), raw = ex.bits_pkt_value(i), v = isHex() ? (raw & 255).toString(16).toUpperCase().padStart(2, '0') : String(raw).padStart(2, '0');
+    if (L === 0) {                                   // procedural retro invader-bot carrying a yellow LCD number
+      const bob = reducedMotion() ? 0 : Math.sin(now / 180 + i * 1.4) * 2;
+      const bw = 38, bh = 34, x = cx - bw / 2, yy = cy - bh / 2 + bob;
       c.save();
-      c.strokeStyle = 'rgba(46,52,64,.35)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(cx, cy + ry + 5); c.quadraticCurveTo(cx - 6, cy + ry + 11, cx + 1, cy + ry + 16); c.stroke();
-      c.shadowColor = 'rgba(60,50,30,.2)'; c.shadowBlur = 8; c.shadowOffsetY = 3;
-      c.fillStyle = locked ? '#FFFFFF' : col(rgb); c.strokeStyle = col(shade(rgb, 0.78)); c.lineWidth = 2;
-      c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, 7); c.fill(); c.shadowColor = 'transparent'; c.stroke();
-      c.fillStyle = col(shade(rgb, 0.85)); c.beginPath(); c.moveTo(cx, cy + ry - 1); c.lineTo(cx - 5, cy + ry + 6); c.lineTo(cx + 5, cy + ry + 6); c.closePath(); c.fill();
-      c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(cx - rx * 0.42, cy - ry * 0.42, rx * 0.2, ry * 0.3, -0.5, 0, 7); c.fill();
-      c.fillStyle = SOFT_INK; c.font = '800 21px ' + fontFamily(); c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(v, cx, cy + 1);
+      // little legs & waving claws
+      c.strokeStyle = '#2B1424'; c.lineWidth = 2.5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(cx - 8, yy + bh); c.lineTo(cx - 12, yy + bh + 7); c.moveTo(cx + 8, yy + bh); c.lineTo(cx + 12, yy + bh + 7); c.stroke();
+      c.beginPath(); c.moveTo(x, yy + 18); c.lineTo(x - 7, yy + 22); c.moveTo(x + bw, yy + 18); c.lineTo(x + bw + 7, yy + 22); c.stroke();
+      c.fillStyle = '#FFF5D6'; c.beginPath(); c.arc(x - 8, yy + 22, 3.5, 0, 7); c.arc(x + bw + 8, yy + 22, 3.5, 0, 7); c.fill();
+      // antennae horns
+      c.fillStyle = '#B81D5A'; c.strokeStyle = '#2B1424'; c.lineWidth = 1.8;
+      c.beginPath(); c.moveTo(cx - 10, yy + 2); c.lineTo(cx - 14, yy - 6); c.lineTo(cx - 5, yy); c.closePath(); c.fill(); c.stroke();
+      c.beginPath(); c.moveTo(cx + 10, yy + 2); c.lineTo(cx + 14, yy - 6); c.lineTo(cx + 5, yy); c.closePath(); c.fill(); c.stroke();
+      // rounded crimson/magenta bot body
+      c.fillStyle = locked ? '#FFFFFF' : '#C91E63';
+      c.strokeStyle = '#2B1424'; c.lineWidth = 2;
+      rr(c, x, yy, bw, bh, 11); c.fill(); c.stroke();
+      // visor screen
+      c.fillStyle = locked ? '#1E293B' : '#261224';
+      rr(c, x + 4, yy + 5, bw - 8, 20, 5); c.fill();
+      // glowing yellow number on visor
+      c.fillStyle = '#FFE44D';
+      c.font = '800 16px ui-monospace, Menlo, monospace';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(v, cx, yy + 15.5);
       c.restore(); return;
     }
     const x = cx - w / 2, yy = cy - CHIP_H / 2;
@@ -430,9 +466,9 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   bFmt.addEventListener('click', () => { ex.bits_set_format(isHex() ? 0 : 1); labels(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); });
   bSound.addEventListener('click', () => { const v = !audio.on; api.setSound(v); if (onSound) onSound(v); });
   function labels() {
-    bMode.textContent = store().timedOpen ? 'Mode: ' + MODES[mode()] : '🔒 Timed round';
-    bFmt.textContent = isHex() ? 'Format: Hex' : 'Format: Dec';
-    bSound.textContent = audio.on ? 'Sound on' : 'Sound off';
+    bMode.textContent = store().timedOpen ? MODES[mode()] : 'Calm';
+    bFmt.textContent = isHex() ? 'Hex' : 'Dec';
+    bSound.textContent = audio.on ? '🔊 On' : '🔇 Off';
   }
   function resetDom() { seen = { reg: -1, mask: -1, score: -1, level: -1, list: '' }; cache.line = null; popMsg = ''; }
 
