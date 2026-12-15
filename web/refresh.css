@@ -669,3 +669,50 @@ html, body {
   .rf-banner     { grid-column: 3; grid-row: 4; }
   .rf-details    { grid-column: 3; grid-row: 4; max-height: 220px; overflow-y: auto; }
 }
+
+/* Issues #60 & #61: Library, Test Bench, Calling-Convention Coach & Procedural SVG Data Sheets */
+.rf-lib-card { max-width: 720px; width: 96vw; max-height: 88vh; overflow-y: auto; }
+.lib-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.lib-tabs .rf-seg-btn { flex: 1; min-height: 44px; }
+.lib-tabs .rf-seg-btn.on { background: var(--accent, #22c55e); color: #fff; font-weight: 700; }
+.rf-lib-body { display: flex; flex-direction: column; gap: 10px; }
+.lib-form, .lib-card, .ds-card { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border, rgba(0,0,0,0.12)); background: var(--card, rgba(255,255,255,0.65)); }
+.lib-row, .lib-acts, .lib-io { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lib-input, .lib-select, .lib-num, .lib-textarea { min-height: 44px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border, rgba(0,0,0,0.18)); font: inherit; background: var(--bg, #fff); color: inherit; }
+.lib-input { flex: 1; min-width: 140px; }
+.lib-num { width: 72px; }
+.lib-textarea { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: 12px; }
+.lib-chk { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; min-height: 44px; }
+.lib-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+.lib-badge { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; }
+.lib-badge.func { background: #dbeafe; color: #1d4ed8; }
+.lib-badge.macro { background: #fef3c7; color: #b45309; }
+.lib-meta { font-size: 12px; opacity: 0.75; margin-left: auto; }
+.bench-arg { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
+.bench-out { padding: 8px 10px; border-radius: 10px; background: rgba(34,197,94,0.12); font-family: ui-monospace, monospace; font-size: 13px; }
+.coach-note { padding: 8px 10px; border-radius: 10px; background: rgba(245,158,11,0.18); border: 1px solid rgba(245,158,11,0.45); font-size: 13px; }
+.bench-cases { display: flex; flex-direction: column; gap: 4px; font-family: ui-monospace, monospace; font-size: 13px; }
+.ds-title { margin: 0 0 4px; font-size: 16px; }
+.ds-skill { margin: 0 0 6px; font-family: ui-monospace, monospace; font-size: 12px; opacity: 0.85; }
+.ds-purpose, .ds-note, .ds-flags, .ds-tech { margin: 6px 0; font-size: 13px; line-height: 1.45; }
+.ds-err { color: #d97706; font-size: 12px; margin: 4px 0 0; }
+.ds-svgs { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 8px 0; }
+@media (min-width: 600px) { .ds-svgs { grid-template-columns: 1fr 1fr; } }
+.ds-svg { width: 100%; height: auto; border-radius: 10px; background: #0f172a; padding: 4px; box-sizing: border-box; }
+.ds-chip { fill: #1e293b; stroke: #38bdf8; stroke-width: 2; }
+.ds-notch { fill: #38bdf8; }
+.ds-chip-title { fill: #f8fafc; font-size: 11px; font-weight: 700; font-family: ui-monospace, monospace; }
+.ds-chip-bus { fill: #38bdf8; font-size: 9px; font-family: ui-monospace, monospace; }
+.ds-wire { stroke: #94a3b8; stroke-width: 2; }
+.ds-pad { fill: #f59e0b; }
+.ds-pin-lbl { fill: #e2e8f0; font-size: 9px; font-family: ui-monospace, monospace; }
+.ds-wave { fill: none; stroke-width: 2; }
+.ds-wave.clk { stroke: #38bdf8; }
+.ds-wave.sig { stroke: #4ade80; }
+.ds-breakage { padding: 8px 10px; border-radius: 10px; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.4); margin: 8px 0; font-size: 13px; }
+.ds-fix { font-weight: 600; margin-top: 4px; }
+.ds-sub { margin: 10px 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.8; }
+.ds-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 8px; }
+.ds-table th, .ds-table td { padding: 5px 6px; border-bottom: 1px solid var(--border, rgba(0,0,0,0.1)); text-align: left; }
+.ds-code { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-family: ui-monospace, monospace; font-size: 12px; overflow-x: auto; }
+.ds-api { font-weight: 700; font-size: 13px; }

@@ -14,15 +14,15 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: persistent RV32I & ARM64 control-loop field with 7 ore types, dual architecture skill trees, I2C/SPI/UART Library ROMs, dual-core drone, and GitHub Actions scoreboard.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.21">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.22">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.21">
-<script type="module" src="refresh.js?v=20261215.21"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.22">
+<script type="module" src="refresh.js?v=20261215.22"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.21">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.22">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
@@ -64,6 +64,7 @@
   <section class="rf-tutor-bar" aria-label="Editor tools">
     <button id="rf-watch-btn" class="rf-btn rf-pill" type="button">▶ Watch</button>
     <button id="rf-i2c-btn" class="rf-btn rf-pill" type="button">🔧 Buses</button>
+    <button id="rf-lib-btn" class="rf-btn rf-pill" type="button">📚 Lib</button>
     <button id="rf-dry-btn" class="rf-btn rf-pill" type="button">🧪 16t</button>
     <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint 0/3</button>
     <button id="rf-add-btn" class="rf-btn rf-accent rf-grow" type="button">+ Op</button>
@@ -212,6 +213,21 @@
       <ol id="rf-i2c-prog" class="rf-prog"></ol>
     </div>
     <div id="rf-i2c-lib" class="rf-tree-box" hidden></div>
+  </div>
+</div>
+
+<div id="rf-lib-modal" class="rf-sheet" hidden>
+  <div class="rf-sheet-card rf-lib-card" role="dialog" aria-modal="true" aria-labelledby="rf-lib-title">
+    <div class="rf-sheet-head">
+      <h2 id="rf-lib-title">Library · Test Bench · Data Sheets</h2>
+      <button id="rf-lib-close" class="rf-btn rf-pill" type="button">Close</button>
+    </div>
+    <div class="rf-seg lib-tabs" role="tablist">
+      <button id="rf-lib-tab-lib" class="rf-seg-btn on" type="button">📚 Library</button>
+      <button id="rf-lib-tab-bench" class="rf-seg-btn" type="button">🧪 Bench</button>
+      <button id="rf-lib-tab-sheets" class="rf-seg-btn" type="button">📄 Data Sheets</button>
+    </div>
+    <div id="rf-lib-body" class="rf-lib-body"></div>
   </div>
 </div>
 </body>

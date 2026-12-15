@@ -5,6 +5,9 @@
  * real I2C/SPI/UART Library ROM drivers, scratchpad RAM, dynamic surge events, Core 1 drone,
  * per-line execution heat & 16-tick sandbox dry-run. */
 #include "refresh.h"
+#include "modules.h"
+#include "ref_lib.h"
+#include "econ_costs.h"
 #include "i2c.h"
 
 #ifdef __wasm__
@@ -2111,3 +2114,126 @@ RF_EXPORT u32 rf_mus_ev_tick(void)    { return g_rf_mus_cur.tick; }
 RF_EXPORT u32 rf_mus_ev_kind(void)    { return g_rf_mus_cur.kind; }
 RF_EXPORT u32 rf_mus_ev_arg(void)     { return g_rf_mus_cur.arg; }
 RF_EXPORT u32 rf_mus_health_pct(void) { return ref_mus_health_pct(&g_rf); }
+
+/* --- Issue #60: Single-source Module Data Sheets & Economy WASM exports --- */
+static u32 rf_put_str(const char *s) {
+    Buf b = buf_init(g_rf_text, sizeof g_rf_text);
+    if (s) buf_s(&b, s);
+    return b.n;
+}
+
+RF_EXPORT u32 rf_mod_count(void) { return mod_count(); }
+RF_EXPORT u32 rf_mod_slug(u32 tier) { return rf_put_str(mod_get(tier)->slug); }
+RF_EXPORT u32 rf_mod_name(u32 tier) { return rf_put_str(mod_get(tier)->name); }
+RF_EXPORT u32 rf_mod_skill(u32 tier) { return rf_put_str(mod_get(tier)->skill); }
+RF_EXPORT u32 rf_mod_bus(u32 tier) { return rf_put_str(mod_get(tier)->bus); }
+RF_EXPORT u32 rf_mod_purpose(u32 tier) { return rf_put_str(mod_get(tier)->purpose); }
+RF_EXPORT u32 rf_mod_status_flags(u32 tier) { return rf_put_str(mod_get(tier)->status_flags); }
+RF_EXPORT u32 rf_mod_electrical(u32 tier) { return rf_put_str(mod_get(tier)->electrical_notes); }
+RF_EXPORT u32 rf_mod_tech(u32 tier) { return rf_put_str(mod_get(tier)->tech_details); }
+RF_EXPORT u32 rf_mod_api_sig(u32 tier) { return rf_put_str(mod_get(tier)->api_sig); }
+RF_EXPORT u32 rf_mod_call_ex(u32 tier) { return rf_put_str(mod_get(tier)->call_example); }
+RF_EXPORT u32 rf_mod_driver(u32 tier) { return rf_put_str(mod_get(tier)->expanded_driver); }
+RF_EXPORT u32 rf_mod_svg_pins(u32 tier) { return rf_put_str(mod_get(tier)->svg_pins); }
+RF_EXPORT u32 rf_mod_svg_timing(u32 tier) { return rf_put_str(mod_get(tier)->svg_timing); }
+RF_EXPORT u32 rf_mod_has_breakage(u32 tier) { return mod_get(tier)->has_breakage; }
+RF_EXPORT u32 rf_mod_breakage_name(u32 tier) { return rf_put_str(mod_get(tier)->breakage_name); }
+RF_EXPORT u32 rf_mod_breakage_desc(u32 tier) { return rf_put_str(mod_get(tier)->breakage_desc); }
+RF_EXPORT u32 rf_mod_breakage_fix(u32 tier) { return rf_put_str(mod_get(tier)->breakage_fix); }
+RF_EXPORT u32 rf_mod_breakage_due(u32 tier) { return mod_breakage_due(tier, g_rf.ticks, g_rf.seed_nonce + 0xB04107u); }
+RF_EXPORT u32 rf_mod_nregs(u32 tier) { return mod_get(tier)->nregs; }
+RF_EXPORT u32 rf_mod_reg_offset(u32 tier, u32 r) {
+    const ModSheet *m = mod_get(tier);
+    return r < m->nregs ? m->regs[r].offset : 0u;
+}
+RF_EXPORT u32 rf_mod_reg_name(u32 tier, u32 r) {
+    const ModSheet *m = mod_get(tier);
+    return r < m->nregs ? rf_put_str(m->regs[r].name) : 0u;
+}
+RF_EXPORT u32 rf_mod_reg_rw(u32 tier, u32 r) {
+    const ModSheet *m = mod_get(tier);
+    return r < m->nregs ? rf_put_str(m->regs[r].rw) : 0u;
+}
+RF_EXPORT u32 rf_mod_reg_bits(u32 tier, u32 r) {
+    const ModSheet *m = mod_get(tier);
+    return r < m->nregs ? rf_put_str(m->regs[r].bits) : 0u;
+}
+RF_EXPORT u32 rf_mod_reg_desc(u32 tier, u32 r) {
+    const ModSheet *m = mod_get(tier);
+    return r < m->nregs ? rf_put_str(m->regs[r].desc) : 0u;
+}
+RF_EXPORT double rf_mod_econ_cost(u32 tier) {
+    if (tier < 1u || tier > MOD_COUNT) return k_econ_tier_cost[0];
+    return k_econ_tier_cost[tier - 1u];
+}
+
+/* --- Issue #61: Player Functions, Macros, Test Bench & Calling-Convention Coach WASM exports --- */
+static RefLib g_rf_ulib;
+static RefBenchResult g_rf_bench;
+static char g_rf_name_in[32];
+
+RF_EXPORT u32 rf_ulib_name_ptr(void) { return (u32)(uintptr_t)g_rf_name_in; }
+RF_EXPORT void rf_ulib_init(void) { ref_lib_init(&g_rf_ulib); }
+RF_EXPORT u32 rf_ulib_count(void) { return g_rf_ulib.func_count; }
+RF_EXPORT i32 rf_ulib_create(u32 kind, u32 nargs, u32 ret) {
+    g_rf_name_in[15] = '\0';
+    return ref_lib_create(&g_rf_ulib, g_rf_name_in, (u8)kind, (u8)nargs, (u8)ret);
+}
+RF_EXPORT u32 rf_ulib_delete(u32 slot) { return ref_lib_delete(&g_rf_ulib, slot); }
+RF_EXPORT u32 rf_ulib_kind(u32 slot) { return slot < REF_MAX_FUNCS ? g_rf_ulib.funcs[slot].kind : 0u; }
+RF_EXPORT u32 rf_ulib_nargs(u32 slot) { return slot < REF_MAX_FUNCS ? g_rf_ulib.funcs[slot].nargs : 0u; }
+RF_EXPORT u32 rf_ulib_ret(u32 slot) { return slot < REF_MAX_FUNCS ? g_rf_ulib.funcs[slot].ret : 0u; }
+RF_EXPORT u32 rf_ulib_len(u32 slot) { return slot < REF_MAX_FUNCS ? g_rf_ulib.funcs[slot].len : 0u; }
+RF_EXPORT u32 rf_ulib_name(u32 slot) {
+    return slot < REF_MAX_FUNCS ? rf_put_str(g_rf_ulib.funcs[slot].name) : 0u;
+}
+RF_EXPORT u32 rf_ulib_arg_name(u32 slot, u32 a) {
+    return (slot < REF_MAX_FUNCS && a < 4u) ? rf_put_str(g_rf_ulib.funcs[slot].arg_names[a]) : 0u;
+}
+RF_EXPORT u32 rf_ulib_set_arg_name(u32 slot, u32 a) {
+    g_rf_name_in[11] = '\0';
+    return ref_lib_set_arg_name(&g_rf_ulib, slot, a, g_rf_name_in);
+}
+RF_EXPORT u32 rf_ulib_clear_ops(u32 slot) {
+    if (slot >= REF_MAX_FUNCS || g_rf_ulib.funcs[slot].kind == RFUNC_NONE) return 0u;
+    g_rf_ulib.funcs[slot].len = 0u;
+    return 1u;
+}
+RF_EXPORT u32 rf_ulib_push_op(u32 slot, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
+    if (slot >= REF_MAX_FUNCS || g_rf_ulib.funcs[slot].kind == RFUNC_NONE) return 0u;
+    RFunc *f = &g_rf_ulib.funcs[slot];
+    if (f->len >= REF_FUNC_MAX_OPS) return 0u;
+    RefInstr ins = { (u8)op, (u8)rd, (u8)rs1, (u8)rs2, (i16)imm };
+    f->ops[f->len] = ins;
+    f->words[f->len] = ref_encode_word(&ins);
+    f->len++;
+    return f->len;
+}
+RF_EXPORT u32 rf_ulib_word(u32 slot, u32 idx) {
+    return (slot < REF_MAX_FUNCS && idx < g_rf_ulib.funcs[slot].len) ? g_rf_ulib.funcs[slot].words[idx] : 0u;
+}
+RF_EXPORT u32 rf_ulib_fmt_op(u32 slot, u32 idx) {
+    if (slot >= REF_MAX_FUNCS || idx >= g_rf_ulib.funcs[slot].len) return 0u;
+    return fmt_instr(g_rf_text, sizeof g_rf_text, &g_rf_ulib.funcs[slot].ops[idx], 0u);
+}
+RF_EXPORT u32 rf_ulib_link_main(void) {
+    return ref_lib_link(&g_rf_ulib, g_rf.prog, g_rf.prog_len);
+}
+RF_EXPORT u32 rf_ulib_main_expanded_len(void) { return g_rf_ulib.main_expanded_len; }
+RF_EXPORT u32 rf_ulib_linked_len(void) { return g_rf_ulib.linked_len; }
+RF_EXPORT u32 rf_ulib_linked_word(u32 idx) {
+    return idx < g_rf_ulib.linked_len ? g_rf_ulib.linked_words[idx] : 0u;
+}
+RF_EXPORT u32 rf_ulib_fmt_linked(u32 idx) {
+    if (idx >= g_rf_ulib.linked_len) return 0u;
+    return fmt_instr(g_rf_text, sizeof g_rf_text, &g_rf_ulib.linked_ops[idx], 0u);
+}
+RF_EXPORT u32 rf_ulib_bench_run(u32 slot, u32 a0, u32 a1, u32 a2, u32 a3) {
+    ref_lib_bench_run(&g_rf_ulib, slot, a0, a1, a2, a3, 2000u, &g_rf_bench);
+    return g_rf_bench.ok;
+}
+RF_EXPORT u32 rf_ulib_bench_a0(void)      { return g_rf_bench.ret_a0; }
+RF_EXPORT u32 rf_ulib_bench_cycles(void)  { return g_rf_bench.cycles; }
+RF_EXPORT u32 rf_ulib_bench_changed(void) { return g_rf_bench.changed_mask; }
+RF_EXPORT u32 rf_ulib_coach_flags(void)   { return g_rf_ulib.coach_flags; }
+RF_EXPORT u32 rf_ulib_coach_msg(void)     { return rf_put_str(g_rf_ulib.coach_msg); }

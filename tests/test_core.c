@@ -3,6 +3,8 @@
 /* Native tests: same C as the WASM build, compiled with the host cc. */
 #include "../core/machine.h"
 #include "../core/refresh.h"
+#include "../core/modules.h"
+#include "../core/ref_lib.h"
 #include "../core/chains.h"
 #include "../core/i2c.h"
 #include <stdio.h>
@@ -1723,6 +1725,188 @@ static void test_chains_linked_lists_and_dda(void) {
     CHECK(s.fault_armed == 0u, "DDA mercy disarms fault after a failure");
 }
 
+
+static void test_replay_verifier(void) {
+    /* Issue #58: deterministic replay verification on real core */
+    u32 good_words[1] = { 0x00500093u }; /* addi x1, x0, 5 -> solves puzzle 0 */
+    u32 cyc = 0, sz = 0;
+    CHECK(verify_replay_words(0u, good_words, 1u, &cyc, &sz) == 1u, "verify_replay_words(0u, good_words, 1u, &cyc, &sz) == 1u");
+    CHECK(cyc == 1u, "cyc == 1u");
+    CHECK(sz == 1u, "sz == 1u");
+
+    /* Tampered / wrong program fails */
+    u32 bad_words[1] = { 0x00400093u }; /* addi x1, x0, 4 (wrong value) */
+    CHECK(verify_replay_words(0u, bad_words, 1u, &cyc, &sz) == 0u, "verify_replay_words(0u, bad_words, 1u, &cyc, &sz) == 0u");
+    CHECK(verify_replay_words(9999u, good_words, 1u, &cyc, &sz) == 0u, "verify_replay_words(9999u, good_words, 1u, &cyc, &sz) == 0u");
+    CHECK(verify_replay_words(0u, good_words, 0u, &cyc, &sz) == 0u, "verify_replay_words(0u, good_words, 0u, &cyc, &sz) == 0u");
+}
+
+static void test_modules_and_economy(void) {
+    /* Issue #60: single-source 20-tier module data sheets & deterministic breakages */
+    CHECK(mod_count() == 20u, "mod_count() == 20u");
+    double sum_min = 0.0;
+    for (u32 k = 1u; k <= 20u; k++) {
+        const ModSheet *m = mod_get(k);
+        CHECK(m->tier == k, "m->tier == k");
+        CHECK(m->name && m->name[0] != '\0', "m->name && m->name[0] != NUL");
+        CHECK(m->purpose && m->purpose[0] != '\0', "m->purpose && m->purpose[0] != NUL");
+        CHECK(m->api_sig && m->api_sig[0] != '\0', "m->api_sig && m->api_sig[0] != NUL");
+        CHECK(m->svg_pins && m->svg_pins[0] != '\0', "m->svg_pins && m->svg_pins[0] != NUL");
+        CHECK(m->svg_timing && m->svg_timing[0] != '\0', "m->svg_timing && m->svg_timing[0] != NUL");
+        CHECK(m->nregs >= 1u && m->nregs <= MOD_MAX_REGS, "m->nregs >= 1u && m->nregs <= MOD_MAX_REGS");
+        sum_min += mod_target_minutes(k);
+        /* Deterministic breakage schedule */
+        CHECK(mod_breakage_due(k, 100u, 42u) == mod_breakage_due(k, 100u, 42u), "mod_breakage_due(k, 100u, 42u) == mod_breakage_due(k, 100u, 42u)");
+    }
+    CHECK(sum_min > 590.0 && sum_min < 610.0, "sum_min > 590.0 && sum_min < 610.0");
+}
+
+static void test_refresh_library_and_coach(void) {
+    /* Issue #61: J-type/I-type encodings, nested calls, recursion, macros, round-trip, bench parity */
+    /* 1. Exact RV32I J-type jal and I-type jalr/ret encodings */
+    RefInstr jal_ins = { ROP_JAL, 1, 0, 0, 16 };
+    u32 jal_w = ref_encode_word(&jal_ins);
+    CHECK((jal_w & 0x7Fu) == 0x6Fu, "(jal_w & 0x7Fu) == 0x6Fu");
+    CHECK(((jal_w >> 7) & 31u) == 1u, "((jal_w >> 7) & 31u) == 1u");
+    CHECK(jal_w == 0x010000EFu, "jal_w == 0x010000EFu"); /* jal ra, +16 */
+
+    RefInstr ret_ins = { ROP_JALR, 0, 1, 0, 0 };
+    CHECK(ref_encode_word(&ret_ins) == 0x00008067u, "ref_encode_word(&ret_ins) == 0x00008067u"); /* ret = jalr x0, 0(ra) */
+
+    /* 2. Nested calls: WITH saved ra passes cleanly; WITHOUT saved ra coach detects RCOACH_RA_CLOBBER */
+    static RefLib lib;
+    ref_lib_init(&lib);
+    i32 s_leaf = ref_lib_create(&lib, "leaf", RFUNC_FUNC, 1, 1);
+    CHECK(s_leaf >= 0, "s_leaf >= 0");
+    RefInstr leaf_ops[2] = {
+        { ROP_ADDI, 10, 10, 0, 7 },
+        { ROP_JALR, 0, 1, 0, 0 }
+    };
+    CHECK(ref_lib_set_ops(&lib, (u32)s_leaf, leaf_ops, 2u), "ref_lib_set_ops(&lib, (u32)s_leaf, leaf_ops, 2u)");
+
+    i32 s_good = ref_lib_create(&lib, "outer_ok", RFUNC_FUNC, 1, 1);
+    RefInstr good_ops[6] = {
+        { ROP_ADDI, 2, 2, 0, -4 },
+        { ROP_SW,   0, 2, 1, 0 },
+        { ROP_JAL,  1, 0, 0, (i16)(REF_USER_CALL_BASE + s_leaf) },
+        { ROP_LW,   1, 2, 0, 0 },
+        { ROP_ADDI, 2, 2, 0, 4 },
+        { ROP_JALR, 0, 1, 0, 0 }
+    };
+    CHECK(ref_lib_set_ops(&lib, (u32)s_good, good_ops, 6u), "ref_lib_set_ops(&lib, (u32)s_good, good_ops, 6u)");
+
+    RefBenchResult br;
+    ref_lib_bench_run(&lib, (u32)s_good, 10u, 0, 0, 0, 500u, &br);
+    CHECK(br.ok == 1u, "br.ok == 1u");
+    CHECK(br.ret_a0 == 17u, "br.ret_a0 == 17u");
+    CHECK(br.coach_flags == RCOACH_NONE, "br.coach_flags == RCOACH_NONE");
+
+    /* Without saving ra: coach detects clobber */
+    i32 s_bad = ref_lib_create(&lib, "outer_bad", RFUNC_FUNC, 1, 1);
+    RefInstr bad_ops[2] = {
+        { ROP_JAL,  1, 0, 0, (i16)(REF_USER_CALL_BASE + s_leaf) },
+        { ROP_JALR, 0, 1, 0, 0 }
+    };
+    CHECK(ref_lib_set_ops(&lib, (u32)s_bad, bad_ops, 2u), "ref_lib_set_ops(&lib, (u32)s_bad, bad_ops, 2u)");
+    ref_lib_bench_run(&lib, (u32)s_bad, 10u, 0, 0, 0, 500u, &br);
+    CHECK((br.coach_flags & RCOACH_RA_CLOBBER) != 0u, "(br.coach_flags & RCOACH_RA_CLOBBER) != 0u");
+
+    /* Clobbering s1 without restoring triggers RCOACH_SREG_DIRTY */
+    i32 s_dirty = ref_lib_create(&lib, "clobber_s1", RFUNC_FUNC, 0, 0);
+    RefInstr dirty_ops[2] = {
+        { ROP_LI,   9, 0, 0, 99 }, /* x9 = s1 */
+        { ROP_JALR, 0, 1, 0, 0 }
+    };
+    CHECK(ref_lib_set_ops(&lib, (u32)s_dirty, dirty_ops, 2u), "ref_lib_set_ops(&lib, (u32)s_dirty, dirty_ops, 2u)");
+    ref_lib_bench_run(&lib, (u32)s_dirty, 0, 0, 0, 0, 500u, &br);
+    CHECK((br.coach_flags & RCOACH_SREG_DIRTY) != 0u, "(br.coach_flags & RCOACH_SREG_DIRTY) != 0u");
+
+    /* 3. Recursive function: sum(n) = n + sum(n-1) with 256-byte stack */
+    i32 s_sum = ref_lib_create(&lib, "sum_rec", RFUNC_FUNC, 1, 1);
+    RefInstr sum_ops[12] = {
+        { ROP_BNE,  0, 10, 0, 8 },      /* if a0 != 0 goto rec (+8) */
+        { ROP_JALR, 0, 1, 0, 0 },       /* base: return 0 */
+        { ROP_ADDI, 2, 2, 0, -8 },      /* sp -= 8 */
+        { ROP_SW,   0, 2, 1, 4 },       /* sw ra, 4(sp) */
+        { ROP_SW,   0, 2, 8, 0 },       /* sw s0, 0(sp) */
+        { ROP_ADD,  8, 10, 0, 0 },      /* s0 = a0 */
+        { ROP_ADDI, 10, 10, 0, -1 },    /* a0 = n - 1 */
+        { ROP_JAL,  1, 0, 0, (i16)(REF_USER_CALL_BASE + s_sum) },
+        { ROP_ADD,  10, 10, 8, 0 },     /* a0 = sum(n-1) + s0 */
+        { ROP_LW,   8, 2, 0, 0 },       /* lw s0, 0(sp) */
+        { ROP_LW,   1, 2, 0, 4 },       /* lw ra, 4(sp) */
+        { ROP_ADDI, 2, 2, 0, 8 },       /* sp += 8 -- wait need ret! */
+    };
+    RefInstr sum_ops13[13];
+    for (u32 i = 0; i < 12u; i++) sum_ops13[i] = sum_ops[i];
+    sum_ops13[12] = (RefInstr){ ROP_JALR, 0, 1, 0, 0 };
+    CHECK(ref_lib_set_ops(&lib, (u32)s_sum, sum_ops13, 13u), "ref_lib_set_ops(&lib, (u32)s_sum, sum_ops13, 13u)");
+    ref_lib_bench_run(&lib, (u32)s_sum, 5u, 0, 0, 0, 1000u, &br);
+    CHECK(br.ok == 1u, "br.ok == 1u");
+    CHECK(br.ret_a0 == 15u, "br.ret_a0 == 15u");
+    CHECK(br.coach_flags == RCOACH_NONE, "br.coach_flags == RCOACH_NONE");
+
+    /* 4. Test bench parity with normal main execution */
+    RefInstr main_call[2] = {
+        { ROP_LI,  10, 0, 0, 5 },
+        { ROP_JAL,  1, 0, 0, (i16)(REF_USER_CALL_BASE + s_sum) }
+    };
+    CHECK(ref_lib_link(&lib, main_call, 2u) == 1u, "ref_lib_link(&lib, main_call, 2u) == 1u");
+    RefBenchResult mr;
+    ref_lib_exec_main(&lib, 0, 0, 0, 0, 1000u, &mr);
+    CHECK(mr.ok == 1u, "mr.ok == 1u");
+    CHECK(mr.ret_a0 == br.ret_a0, "mr.ret_a0 == br.ret_a0");
+
+    /* 5. Macro expansion counts & depth limit 4 + recursion detection */
+    static RefLib mlib;
+    ref_lib_init(&mlib);
+    i32 m0 = ref_lib_create(&mlib, "m0", RFUNC_MACRO, 0, 0);
+    RefInstr m0_ops[2] = { { ROP_ADDI, 10, 10, 0, 1 }, { ROP_ADDI, 10, 10, 0, 2 } };
+    CHECK(ref_lib_set_ops(&mlib, (u32)m0, m0_ops, 2u), "ref_lib_set_ops(&mlib, (u32)m0, m0_ops, 2u)");
+    RefInstr mmain[2] = {
+        { ROP_JAL, 1, 0, 0, (i16)(REF_USER_CALL_BASE + m0) },
+        { ROP_JAL, 1, 0, 0, (i16)(REF_USER_CALL_BASE + m0) }
+    };
+    CHECK(ref_lib_link(&mlib, mmain, 2u) == 1u, "ref_lib_link(&mlib, mmain, 2u) == 1u");
+    CHECK(mlib.main_expanded_len == 4u, "mlib.main_expanded_len == 4u"); /* 2 calls * 2 ops = 4 expanded real instructions */
+
+    /* Recursive macro rejected cleanly */
+    i32 mrec = ref_lib_create(&mlib, "mrec", RFUNC_MACRO, 0, 0);
+    RefInstr mrec_ops[1] = { { ROP_JAL, 1, 0, 0, (i16)(REF_USER_CALL_BASE + mrec) } };
+    CHECK(ref_lib_set_ops(&mlib, (u32)mrec, mrec_ops, 1u), "ref_lib_set_ops(&mlib, (u32)mrec, mrec_ops, 1u)");
+    RefInstr rec_main[1] = { { ROP_JAL, 1, 0, 0, (i16)(REF_USER_CALL_BASE + mrec) } };
+    CHECK(ref_lib_link(&mlib, rec_main, 1u) == 0u, "ref_lib_link(&mlib, rec_main, 1u) == 0u");
+    CHECK((mlib.coach_flags & RCOACH_MACRO_REC) != 0u, "(mlib.coach_flags & RCOACH_MACRO_REC) != 0u");
+
+    /* Depth > 4 macro chain rejected cleanly */
+    static RefLib dlib;
+    ref_lib_init(&dlib);
+    i32 d0 = ref_lib_create(&dlib, "d0", RFUNC_MACRO, 0, 0);
+    RefInstr d0_ops[1] = { { ROP_ADDI, 10, 10, 0, 1 } };
+    ref_lib_set_ops(&dlib, (u32)d0, d0_ops, 1u);
+    i32 prev_m = d0;
+    for (int lv = 1; lv <= 5; lv++) {
+        char nm[8] = { 'd', (char)('0' + lv), 0 };
+        i32 cur_m = ref_lib_create(&dlib, nm, RFUNC_MACRO, 0, 0);
+        RefInstr call_p[1] = { { ROP_JAL, 1, 0, 0, (i16)(REF_USER_CALL_BASE + prev_m) } };
+        ref_lib_set_ops(&dlib, (u32)cur_m, call_p, 1u);
+        prev_m = cur_m;
+    }
+    RefInstr d_main[1] = { { ROP_JAL, 1, 0, 0, (i16)(REF_USER_CALL_BASE + prev_m) } };
+    CHECK(ref_lib_link(&dlib, d_main, 1u) == 0u, "ref_lib_link(&dlib, d_main, 1u) == 0u");
+    CHECK((dlib.coach_flags & RCOACH_MACRO_DEP) != 0u, "(dlib.coach_flags & RCOACH_MACRO_DEP) != 0u");
+
+    /* 6. Library serialize -> deserialize round-trip is identical */
+    u8 blob1[4096], blob2[4096];
+    u32 n1 = ref_lib_serialize(&lib, blob1, sizeof blob1);
+    CHECK(n1 > 0u, "n1 > 0u");
+    static RefLib lib2;
+    CHECK(ref_lib_deserialize(&lib2, blob1, n1) == 1u, "ref_lib_deserialize(&lib2, blob1, n1) == 1u");
+    u32 n2 = ref_lib_serialize(&lib2, blob2, sizeof blob2);
+    CHECK(n1 == n2, "n1 == n2");
+    CHECK(memcmp(blob1, blob2, n1) == 0, "memcmp(blob1, blob2, n1) == 0");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -1755,6 +1939,9 @@ int main(void) {
     test_chains_linked_lists_and_dda();
     test_bits_col_all_packets_reachable();
     test_lockin();
+    test_replay_verifier();
+    test_modules_and_economy();
+    test_refresh_library_and_coach();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

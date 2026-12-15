@@ -368,4 +368,44 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   }
   if (cbad) { console.log('chains failed:', cbad); fail++; } else console.log('chains ok');
 }
+// Leaderboard parser resilience & replay encoding (#58)
+{
+  const lb = await import('data:text/javascript;base64,' + readFileSync(new URL('../web/leaderboard.js', import.meta.url)).toString('base64'));
+  let lbbad = 0;
+  for (const junk of [null, undefined, '', '{bad json', '[]', '{"levels":"nope"}', 42]) {
+    const p = lb.parseLeaderboard(junk);
+    if (!p || typeof p.levels !== 'object') lbbad++;
+  }
+  const rep = lb.encodePuzzleReplay(0, [0x00500093]);
+  if (!rep || rep.length < 12) lbbad++;
+  if (lb.sanitizeName('Alice_1') !== 'Alice_1' || lb.sanitizeName('a') !== '') lbbad++;
+  if (lbbad) { console.log('leaderboard failed:', lbbad); fail++; } else console.log('leaderboard ok');
+}
+// Refresh Module Data Sheets (#60) & User Library/Bench/Coach (#61) WASM + .s round-trip
+{
+  let rbad = 0;
+  const rfBytes = readFileSync(new URL('../web/refresh.wasm', import.meta.url));
+  const rfMod = new WebAssembly.Module(rfBytes);
+  if (WebAssembly.Module.imports(rfMod).length) rbad++;
+  const rx = (await WebAssembly.instantiate(rfMod, {})).exports;
+  if (rx.memory.buffer.byteLength !== 131072) rbad++;
+  if (rx.rf_mod_count() !== 20) rbad++;
+  rx.rf_ulib_init();
+  const ptr = rx.rf_ulib_name_ptr();
+  const mem = new Uint8Array(rx.memory.buffer);
+  const nm = 'inc_a0';
+  for (let i = 0; i < nm.length; i++) mem[ptr + i] = nm.charCodeAt(i);
+  mem[ptr + nm.length] = 0;
+  const slot = rx.rf_ulib_create(1, 1, 1);
+  if (slot < 0) rbad++;
+  rx.rf_ulib_push_op(slot, 1, 10, 10, 0, 5); // addi a0, a0, 5
+  rx.rf_ulib_push_op(slot, 17, 0, 1, 0, 0);  // ret
+  const ok = rx.rf_ulib_bench_run(slot, 10, 0, 0, 0);
+  if (!ok || rx.rf_ulib_bench_a0() !== 15 || rx.rf_ulib_coach_flags() !== 0) rbad++;
+  const ui = await import('data:text/javascript;base64,' + readFileSync(new URL('../web/refresh_lib_ui.js', import.meta.url)).toString('base64'));
+  const asm = ui.exportLibraryAsm([{ name: 'inc_a0', kind: 1, nargs: 1, argNames: ['x'], ret: 1, ops: [{ op: 1, rd: 10, rs1: 10, rs2: 0, imm: 5 }, { op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 }] }]);
+  const imp = ui.importLibraryAsm(asm);
+  if (imp.length !== 1 || imp[0].name !== 'inc_a0' || imp[0].ops.length !== 2) rbad++;
+  if (rbad) { console.log('refresh_lib_modules failed:', rbad); fail++; } else console.log('refresh_lib_modules ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

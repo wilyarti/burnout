@@ -1,0 +1,20 @@
+# Burnout leaderboard name blocklist (case-insensitive substring match).
+# One entry per line; blank lines and lines starting with # are ignored.
+admin
+moderator
+system
+official
+fuck
+shit
+bitch
+cunt
+nigger
+faggot
+slut
+whore
+nazi
+hitler
+porn
+rape
+suicide
+kys
