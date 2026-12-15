@@ -251,6 +251,10 @@ EXPORT u32  grid_par(u32 value);
 EXPORT u32  grid_hint_op(u32 target);
 EXPORT u32  grid_par_hits(void);
 EXPORT u32  grid_total_clears(void);
+EXPORT u32  grid_clock(void);
+EXPORT u32  grid_drop_period(void);
+EXPORT u32  grid_overflow(void);
+EXPORT u32  grid_last_drop_row(void);
 
 /* Mini game: Bubble Rows (8 x 4 register grid). Ops: 1 li, 2 mv, 3 add, 4 addi. Fields k: 0 op, 1 rd, 2 rs1, 3 rs2, 4 imm. */
 EXPORT void bub_start(u32 level, u32 seed);

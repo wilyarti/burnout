@@ -1,4 +1,4 @@
-/* BURNOUT: Refresh — Full-screen Soft pastel layout (100dvh, zero page scroll).
+/* BURNOUT: Refresh — Full-screen Soft pastel layout (100dvh, zero page scroll, 8x8 torus >= 36px cells at 360px).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 :root {
   --bg: #FFF8EF;
@@ -15,7 +15,7 @@
   --amber-soft: #FEF3C7;
   --rose: #E11D48;
   --rose-soft: #FFE4E6;
-  --radius: 14px;
+  --radius: 12px;
 }
 
 * { box-sizing: border-box; }
@@ -40,20 +40,20 @@ html, body {
   height: 100dvh;
   max-width: 560px;
   margin: 0 auto;
-  padding: env(safe-area-inset-top, 6px) 8px env(safe-area-inset-bottom, 6px);
-  gap: 6px;
+  padding: env(safe-area-inset-top, 4px) 6px env(safe-area-inset-bottom, 4px);
+  gap: 4px;
   overflow: hidden;
 }
 
 .rf-btn {
   min-height: 44px;
   min-width: 44px;
-  padding: 0 12px;
+  padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   text-decoration: none;
   display: inline-flex;
@@ -67,28 +67,18 @@ html, body {
 .rf-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .rf-accent  { background: var(--mint); color: #fff; border-color: var(--mint); }
 .rf-danger  { background: var(--rose-soft); color: var(--rose); border-color: #FECDD3; }
-.rf-pill    { padding: 0 10px; font-size: 13px; }
+.rf-pill    { padding: 0 9px; font-size: 12px; }
 .rf-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
-.rf-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 0 0 auto;
-}
-.rf-back { padding: 0 10px; font-size: 13px; }
-.rf-levels {
-  display: flex;
-  gap: 4px;
-  flex: 1 1 auto;
-  justify-content: center;
-}
+.rf-bar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.rf-back { padding: 0 8px; font-size: 12px; }
+.rf-levels { display: flex; gap: 3px; flex: 1 1 auto; justify-content: center; }
 .rf-lvl-btn {
-  min-width: 36px;
+  min-width: 34px;
   min-height: 44px;
-  padding: 0 8px;
+  padding: 0 6px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 11px;
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
@@ -100,48 +90,64 @@ html, body {
 .rf-lvl-btn.is-done { border-color: var(--mint); color: var(--mint); }
 .rf-lvl-btn.is-on.is-done { background: var(--mint); color: #fff; }
 
-.rf-hud {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  flex: 0 0 auto;
-}
+.rf-hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex: 0 0 auto; }
 .rf-stat {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 4px 6px;
+  border-radius: 10px;
+  padding: 3px 4px;
   text-align: center;
   display: flex;
   flex-direction: column;
-  line-height: 1.15;
+  line-height: 1.1;
 }
-.rf-stat span { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.rf-stat strong { font-size: 15px; }
-.rf-stat small { font-size: 10px; color: var(--muted); }
+.rf-stat span { font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.rf-stat strong { font-size: 14px; }
+.rf-stat small { font-size: 9px; color: var(--muted); }
 .rf-stat small.pos { color: var(--mint); }
 .rf-stat small.neg { color: var(--rose); }
+
+.rf-legend {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 3px 8px;
+  font-size: 11px;
+  text-align: center;
+  color: var(--ink);
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .rf-stage-wrap {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 6px 8px;
+  padding: 4px 6px;
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 3px;
 }
 .rf-canvas {
   width: 100%;
-  height: 120px;
+  max-width: 348px;
+  height: min(304px, 38dvh);
   display: block;
-  border-radius: 10px;
+  border-radius: 9px;
   background: #FFFBF4;
 }
-.rf-goal {
+.rf-caption {
   font-size: 12px;
-  color: var(--muted);
+  font-weight: 600;
+  color: #1E3A8A;
+  background: var(--accent-soft);
+  border-radius: 8px;
+  padding: 3px 8px;
+  width: 100%;
   text-align: center;
   line-height: 1.25;
 }
@@ -149,25 +155,21 @@ html, body {
 .rf-details {
   background: var(--surface2);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 6px 8px;
-  font-size: 11px;
+  border-radius: 10px;
+  padding: 5px 8px;
+  font-size: 10.5px;
   flex: 0 0 auto;
+  line-height: 1.3;
 }
-.rf-regs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 3px; }
+.rf-regs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; font-weight: 600; }
 .rf-mmio { color: var(--muted); font-size: 10px; }
 
-.rf-tutor-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-}
+.rf-tutor-bar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .rf-seg {
   display: inline-flex;
   background: var(--surface2);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 11px;
   padding: 2px;
   flex: 1 1 auto;
 }
@@ -175,10 +177,10 @@ html, body {
   flex: 1;
   min-height: 40px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
@@ -189,10 +191,10 @@ html, body {
   background: var(--amber-soft);
   border: 1px solid #FDE68A;
   color: #78350F;
-  border-radius: 12px;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.3;
+  border-radius: 10px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  line-height: 1.25;
   flex: 0 0 auto;
 }
 .rf-banner.is-win { background: var(--mint-soft); border-color: #86EFAC; color: #14532D; }
@@ -207,39 +209,27 @@ html, body {
   border-radius: var(--radius);
   padding: 4px;
 }
-.rf-prog {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
+.rf-prog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .rf-row {
   display: flex;
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 4px 8px;
+  padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 9px;
   background: #FFFDFA;
   cursor: pointer;
   touch-action: manipulation;
 }
 .rf-row.is-pc { background: var(--accent-soft); border-color: var(--accent); }
-.rf-row.is-ghost { opacity: 0.65; border-style: dashed; background: var(--surface2); }
-.rf-pc-num { font-size: 11px; color: var(--muted); min-width: 24px; }
-.rf-asm { font-size: 13px; font-weight: 600; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-row.is-ghost { opacity: 0.7; border-style: dashed; background: var(--surface2); }
+.rf-pc-num { font-size: 11px; color: var(--muted); min-width: 22px; }
+.rf-asm { font-size: 12.5px; font-weight: 600; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rf-hex { font-size: 10px; color: var(--muted); }
-.rf-empty { padding: 18px 10px; text-align: center; color: var(--muted); font-size: 13px; }
+.rf-empty { padding: 14px 10px; text-align: center; color: var(--muted); font-size: 12.5px; }
 
-.rf-ctrl {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr 0.8fr 1fr 0.9fr;
-  gap: 5px;
-  flex: 0 0 auto;
-}
+.rf-ctrl { display: grid; grid-template-columns: 1.35fr 1fr 0.75fr 0.95fr 0.9fr; gap: 4px; flex: 0 0 auto; }
 
 /* Tap-only instruction editor bottom sheet */
 .rf-sheet {
@@ -265,17 +255,8 @@ html, body {
   gap: 10px;
   box-shadow: 0 -8px 28px rgba(0,0,0,.18);
 }
-.rf-sheet-head, .rf-sheet-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.rf-presets, .rf-ops {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.rf-sheet-head, .rf-sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rf-presets, .rf-ops { display: flex; flex-wrap: wrap; gap: 6px; }
 .rf-chip {
   min-height: 44px;
   padding: 0 10px;
@@ -290,12 +271,7 @@ html, body {
 }
 .rf-chip.is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .rf-chip.is-preset { background: var(--accent-soft); border-color: #BFDBFE; color: #1E40AF; font-size: 12px; }
-
-.rf-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.rf-fields { display: flex; flex-direction: column; gap: 8px; }
 .rf-field {
   display: flex;
   align-items: center;
@@ -306,13 +282,9 @@ html, body {
   border-radius: 12px;
   padding: 6px 8px;
 }
-.rf-field-label { font-size: 12px; font-weight: 600; color: var(--muted); min-width: 56px; }
-.rf-stepper {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.rf-stepper strong { min-width: 54px; text-align: center; font-size: 14px; }
+.rf-field-label { font-size: 12px; font-weight: 600; color: var(--muted); min-width: 54px; }
+.rf-stepper { display: flex; align-items: center; gap: 5px; }
+.rf-stepper strong { min-width: 58px; text-align: center; font-size: 13px; }
 .rf-preview {
   background: var(--surface2);
   border: 1px solid var(--border);

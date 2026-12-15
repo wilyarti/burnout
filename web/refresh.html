@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BURNOUT: Refresh — DRAM refresh control-loop mining game (Issue #30).
+<!-- BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30 & #33).
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="soft">
 <head>
@@ -12,44 +12,49 @@
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#FFF8EF">
-<meta name="description" content="BURNOUT Refresh: keep leaking DRAM ore bits alive with a real RV32I control loop.">
+<meta name="description" content="BURNOUT Refresh: keep leaking 8x8 DRAM ore bits alive with a real RV32I control loop.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.5">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.6">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.5">
-<script type="module" src="refresh.js?v=20261215.5"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.6">
+<script type="module" src="refresh.js?v=20261215.6"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.5">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.6">← Map</a>
     <div id="rf-levels" class="rf-levels" role="tablist" aria-label="Lessons"></div>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">Details</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
   </header>
 
   <section class="rf-hud" aria-label="Status">
-    <div class="rf-stat"><span>Power</span><strong id="rf-power" class="mono">40</strong><small id="rf-net" class="mono"></small></div>
-    <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/4</strong></div>
+    <div class="rf-stat"><span>Power</span><strong id="rf-power" class="mono">50</strong><small id="rf-net" class="mono"></small></div>
+    <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/8</strong></div>
     <div class="rf-stat"><span>Tick</span><strong id="rf-tick" class="mono">0</strong></div>
-    <div class="rf-stat"><span>Par</span><strong id="rf-par" class="mono">0/8</strong></div>
+    <div class="rf-stat"><span>Par</span><strong id="rf-par" class="mono">0/16</strong></div>
   </section>
+
+  <div class="rf-legend" aria-label="Robot control panel legend">
+    <b>gp</b>=panel · <b>MOVE</b>=steer · <b>MINE</b>=light bit · <b>SENSE</b>=read bit
+  </div>
 
   <section class="rf-stage-wrap">
-    <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM ore grid and drone"></canvas>
-    <div id="rf-goal" class="rf-goal"></div>
+    <canvas id="rf-canvas" class="rf-canvas" aria-label="8 by 8 DRAM torus ore grid and drone"></canvas>
+    <div id="rf-caption" class="rf-caption"></div>
   </section>
 
-  <section id="rf-details" class="rf-details" hidden aria-label="Registers and MMIO">
+  <section id="rf-details" class="rf-details" hidden aria-label="Registers and assembler constants">
     <div id="rf-regs" class="rf-regs mono"></div>
-    <div class="rf-mmio mono">gp=0x10000000 · 0:MOVE 4:MINE 8:SENSE 12:TICKS/TURN 16:POSX</div>
+    <div class="rf-mmio mono">.equ MOVE,0 · .equ MINE,4 · .equ SENSE,8 · .equ TICKS,12 · .equ POSX,16 · N=0 E=1 S=2 W=3</div>
+    <div class="rf-mmio">Torus wrap (x &amp; 7, y &amp; 7) is how ring buffers and DRAM row counters wrap with zero branches.</div>
   </section>
 
-  <section class="rf-tutor-bar" aria-label="Lesson helpers">
+  <section class="rf-tutor-bar" aria-label="Lesson modes">
     <div id="rf-modes" class="rf-seg" role="group" aria-label="Mode">
-      <button type="button" class="rf-seg-btn" data-mode="watch">Watch</button>
+      <button type="button" class="rf-seg-btn is-on" data-mode="watch">Watch</button>
       <button type="button" class="rf-seg-btn" data-mode="copy">Copy</button>
-      <button type="button" class="rf-seg-btn is-on" data-mode="do">Do</button>
+      <button type="button" class="rf-seg-btn" data-mode="do">Do</button>
     </div>
     <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint</button>
     <button id="rf-add-btn" class="rf-btn rf-accent" type="button">+ Op</button>
@@ -64,7 +69,7 @@
   <footer class="rf-ctrl" aria-label="Run controls">
     <button id="rf-run" class="rf-btn rf-primary" type="button">▶ Run</button>
     <button id="rf-step" class="rf-btn" type="button">Step</button>
-    <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">2×</button>
+    <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">4×</button>
     <button id="rf-reset" class="rf-btn" type="button">Reset</button>
     <button id="rf-clear" class="rf-btn" type="button">Clear</button>
   </footer>

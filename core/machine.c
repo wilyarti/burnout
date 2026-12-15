@@ -1414,6 +1414,10 @@ u32  grid_par(u32 value) { return mg_par(&g_machine.grid, value); }
 u32  grid_hint_op(u32 target) { return mg_hint_op(&g_machine.grid, target); }
 u32  grid_par_hits(void) { return g_machine.grid.par_hits; }
 u32  grid_total_clears(void) { return g_machine.grid.total_clears; }
+u32  grid_clock(void) { return g_machine.grid.clock_ticks; }
+u32  grid_drop_period(void) { return g_machine.grid.drop_period; }
+u32  grid_overflow(void) { return g_machine.grid.overflow; }
+u32  grid_last_drop_row(void) { return g_machine.grid.last_drop_row; }
 
 /* ---------- Bonus mini games (#11-#15) ---------- */
 void odo_start(u32 challenge) { mb_odo_start(&g_machine.odo, challenge); }

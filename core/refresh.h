@@ -1,25 +1,26 @@
-/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issue #30).
+/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30 & #33).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 /* Flat C99, single RefreshState struct, zero heap allocation.
- * Executes real 32-bit RV32I machine words with memory-mapped drone I/O at gp = 0x10000000. */
+ * 8x8 torus ore grid (wrap-around via & 7). Executes real 32-bit RV32I machine words
+ * with memory-mapped drone I/O at gp = 0x10000000. */
 #ifndef BURNOUT_REFRESH_H
 #define BURNOUT_REFRESH_H
 #include "util.h"
 
 #define REF_MAX_PROG   64u
-#define REF_MAX_W      16u
-#define REF_MAX_H      8u
-#define REF_MAX_CELLS  (REF_MAX_W * REF_MAX_H)
+#define REF_W          8u
+#define REF_H          8u
+#define REF_CELLS      (REF_W * REF_H)
 #define REF_LEVELS     5u
 #define REF_MMIO_BASE  0x10000000u
 
 /* MMIO offsets from gp (x3) */
 enum {
-    REF_OFF_MOVE  = 0,   /* sw rs, 0(gp): move N=0, E=1, S=2, W=3 */
-    REF_OFF_MINE  = 4,   /* sw x0, 4(gp): mine cell under drone -> bit=1, ttl=decay */
-    REF_OFF_SENSE = 8,   /* lw rd, 8(gp): 1 if cell alive, 0 if dead */
-    REF_OFF_TICKS = 12,  /* lw rd, 12(gp): ticks left (SENSE+4); sw x0, 12(gp): TURN */
-    REF_OFF_POSX  = 16,  /* lw rd, 16(gp): drone x column */
+    REF_OFF_MOVE  = 0,   /* sw rs, MOVE(gp):  move N=0, E=1, S=2, W=3 (wraps mod 8) */
+    REF_OFF_MINE  = 4,   /* sw x0, MINE(gp):  mine cell under drone -> bit=1, ttl=decay */
+    REF_OFF_SENSE = 8,   /* lw rd, SENSE(gp): 1 if cell alive, 0 if dead */
+    REF_OFF_TICKS = 12,  /* lw rd, TICKS(gp): ticks left; sw x0, TURN(gp): flip dir */
+    REF_OFF_POSX  = 16,  /* lw rd, POSX(gp):  drone x column (0..7) */
 };
 
 /* Allowed instruction ops for tap editor (encoded to real 32-bit RV32I words) */
@@ -48,20 +49,20 @@ enum {
 
 typedef struct {
     u8  op;
-    u8  rd;   /* or rs2 for SW/branches */
+    u8  rd;
     u8  rs1;
     u8  rs2;
-    i16 imm;  /* signed immediate or byte branch offset */
+    i16 imm;
 } RefInstr;
 
 typedef struct {
-    u32 level, w, h, decay_ticks, goal_ticks, goal_power, par;
-    u32 drone_x, drone_y, drone_dir;
+    u32 level, w, h, decay_ticks, goal_cells, goal_ticks, goal_power, par, power_div;
+    u32 drone_x, drone_y, drone_dir, last_wrap;
     i32 power, start_power, net_last;
     u32 ticks, sustain_ticks, status;
-    u32 pc;                 /* byte PC (0, 4, 8, ...) */
-    u32 regs[32];           /* RV32I x0..x31 (x0 always 0, x3/gp = REF_MMIO_BASE) */
-    u8  ttl[REF_MAX_CELLS]; /* remaining glow ticks per cell (0 = faded/dead) */
+    u32 pc;                  /* byte PC (0, 4, 8, ...) */
+    u32 regs[32];            /* RV32I x0..x31 (x0=0, x3/gp=REF_MMIO_BASE) */
+    u16 ttl[REF_CELLS];      /* remaining glow ticks per cell (0 = faded/dead) */
     u32 prog_len;
     RefInstr prog[REF_MAX_PROG];
     u32 words[REF_MAX_PROG];
@@ -78,7 +79,7 @@ u32  ref_prog_insert(RefreshState *s, u32 idx, u32 op, u32 rd, u32 rs1, u32 rs2,
 u32  ref_prog_set(RefreshState *s, u32 idx, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm);
 u32  ref_prog_delete(RefreshState *s, u32 idx);
 void ref_load_solution(RefreshState *s, u32 level);
-u32  ref_step(RefreshState *s);       /* executes 1 real 32-bit RV32I instruction = 1 tick; returns status */
+u32  ref_step(RefreshState *s);
 u32  ref_alive_count(const RefreshState *s);
 u32  ref_sol_len(u32 level);
 RefInstr ref_sol_instr(u32 level, u32 idx);

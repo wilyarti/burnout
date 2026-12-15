@@ -1,9 +1,11 @@
-// BURNOUT: Refresh — DRAM refresh control-loop mining game (Issue #30).
+// BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30 & #33).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.5';
-import { drawRobot } from './world.js?v=20261215.5';
+import { loadCore } from './core.js?v=20261215.6';
+import { drawRobot } from './world.js?v=20261215.6';
 
 const OPS = ['li', 'addi', 'add', 'sub', 'lw', 'sw', 'beq', 'bne', 'blt', 'bge', 'jal', 'j'];
+const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
+const MMIO_SLOTS = { 0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS', 16: 'POSX' };
 const REGS = [
   { id: 0, name: 'x0' }, { id: 5, name: 't0' }, { id: 6, name: 't1' },
   { id: 7, name: 't2' }, { id: 28, name: 't3' }, { id: 3, name: 'gp' },
@@ -13,41 +15,42 @@ const REG_NAME = Object.fromEntries(REGS.map((r) => [r.id, r.name]));
 
 const LESSONS = [
   {
-    title: '1 · Straight line',
-    goal: 'Mine all 4 ore bits before they fade back to 0. Real memory chips leak too — a controller rewrites every bit (DRAM refresh).',
-    hint: 'Load East (li t0, 1), then repeat Mine (sw x0, 4(gp)) and Move (sw t0, 0(gp)) across all 4 cells.',
+    title: '1 · Row of 8 (straight line)',
+    goal: 'Mine all 8 ore bits on row 0 before they leak back to 0. Real memory chips leak too — that is DRAM refresh.',
+    hint: 'Load li t0, EAST, then repeat sw x0, MINE(gp) and sw t0, MOVE(gp) across row 0.',
   },
   {
     title: '2 · Counted loop',
-    goal: 'Light all 6 bits in 6 instructions using a countdown register and bne.',
-    hint: 'Set li t0, 1 and li t2, 6. Loop: Mine, Move, addi t2, t2, -1, then bne t2, x0, -12.',
+    goal: 'Light all 8 bits on row 0 in just 6 instructions using a countdown register and bne.',
+    hint: 'li t0, EAST · li t2, 8 · loop: sw x0, MINE(gp) · sw t0, MOVE(gp) · addi t2, t2, -1 · bne t2, x0, -12.',
   },
   {
     title: '3 · Sense + if',
-    goal: '3 bits are already lit! Use SENSE (8(gp)) to skip lit cells and finish with ≥ 100 power.',
-    hint: 'Inside your loop: lw t1, 8(gp), then bne t1, x0, 8 to jump over sw x0, 4(gp) when alive.',
+    goal: '4 bits are already lit! Read SENSE(gp) to skip lit bits and finish with ≥ 190 power.',
+    hint: 'lw t1, SENSE(gp), then bne t1, x0, 8 to jump over sw x0, MINE(gp) when the bit is already 1.',
   },
   {
-    title: '4 · Refresh loop',
-    goal: 'Keep all 4 leaking bits alive for 48 ticks! Turn at both ends so the loop runs forever.',
-    hint: 'Use li t3, 4 and sub t0, t3, t0 to flip direction (1 ↔ 3) at each end, then j -28 back to li t2, 3.',
+    title: '4 · 8×8 Torus refresh loop',
+    goal: 'Keep all 64 leaking bits alive! Inner loop wraps EAST across 8 columns; outer step moves SOUTH.',
+    hint: 'li t0, EAST · li t1, SOUTH · outer: li t2, 8 · inner: MINE, MOVE t0, addi t2,-1, bne -12 · MOVE t1 · j -24.',
   },
   {
-    title: '5 · Power tuning',
-    goal: 'Sustain all 5 bits for 60 ticks and finish with ≥ 200 power. Beat par for 3 stars!',
-    hint: 'Same ping-pong refresh loop with li t2, 4 (4 moves across 5 cells) keeps every bit glowing and power climbing.',
+    title: '5 · Power tuning (8×8)',
+    goal: 'Sustain all 64 bits for 120 ticks and reach ≥ 200 power! Unroll 2 mines per loop to save ticks.',
+    hint: 'Set li t2, 4 and put two (MINE, MOVE t0) pairs inside the inner loop (bne -20, j -32).',
   },
 ];
 
 const PRESETS = [
-  { label: 'Mine',      op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { label: 'Move t0',   op: 5, rd: 0, rs1: 3, rs2: 5, imm: 0 },
-  { label: 'Sense→t1',  op: 4, rd: 6, rs1: 3, rs2: 0, imm: 8 },
-  { label: 'li t0, 1',  op: 0, rd: 5, rs1: 0, rs2: 0, imm: 1 },
-  { label: 't2 -= 1',   op: 1, rd: 7, rs1: 7, rs2: 0, imm: -1 },
-  { label: 'bne -12',   op: 7, rd: 0, rs1: 7, rs2: 0, imm: -12 },
-  { label: 'Flip dir',  op: 3, rd: 5, rs1: 28, rs2: 5, imm: 0 },
-  { label: 'j -28',     op: 11, rd: 0, rs1: 0, rs2: 0, imm: -28 },
+  { label: 'sw MINE',    op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'sw MOVE t0', op: 5, rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { label: 'sw MOVE t1', op: 5, rd: 0, rs1: 3, rs2: 6, imm: 0 },
+  { label: 'lw SENSE',   op: 4, rd: 6, rs1: 3, rs2: 0, imm: 8 },
+  { label: 'li EAST',    op: 0, rd: 5, rs1: 0, rs2: 0, imm: 1 },
+  { label: 'li SOUTH',   op: 0, rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { label: 't2 -= 1',    op: 1, rd: 7, rs1: 7, rs2: 0, imm: -1 },
+  { label: 'bne -12',    op: 7, rd: 0, rs1: 7, rs2: 0, imm: -12 },
+  { label: 'j -24',      op: 11, rd: 0, rs1: 0, rs2: 0, imm: -24 },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -60,7 +63,7 @@ const h = (tag, cls, text) => {
 
 let core = null;
 let ex = null;
-let mode = 'do';
+let mode = 'watch';
 let running = false;
 let fast = false;
 let rafId = 0;
@@ -68,10 +71,10 @@ let lastStepAt = 0;
 let showDetails = false;
 let hintOpen = false;
 let fsTried = false;
+let wrapAnim = null; /* { dir, startTs } for brief torus wrap slide */
 const doneLevels = new Set();
 
-/* Sheet editor state */
-let editIdx = -1; /* -1 = append new */
+let editIdx = -1;
 let draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
 
 function tryFullscreenOnce() {
@@ -99,7 +102,7 @@ function stopRun() {
 
 function startRun() {
   if (ex.rf_prog_len() === 0) {
-    showBanner('Add at least one instruction (+ Op) or tap Watch to see a working loop.', false);
+    showBanner('Tap "+ Op" to add instructions, or tap Watch / Copy.', false);
     return;
   }
   if (ex.rf_status() !== 0) ex.rf_reset();
@@ -111,16 +114,22 @@ function startRun() {
 
 function runLoop(ts) {
   if (!running) { rafId = 0; return; }
-  const interval = fast ? 75 : 260;
+  const lv = ex.rf_level();
+  const baseMs = lv >= 3 ? (mode === 'watch' ? 110 : 75) : (mode === 'watch' ? 420 : 220);
+  const interval = fast ? Math.max(18, Math.floor(baseMs / 4)) : baseMs;
   if (!lastStepAt || ts - lastStepAt >= interval) {
     lastStepAt = ts;
     const st = ex.rf_step();
-    renderAll();
+    const wdir = ex.rf_last_wrap();
+    if (wdir) wrapAnim = { dir: wdir, startTs: ts };
+    renderAll(ts);
     if (st !== 0) {
       stopRun();
       handleStopStatus(st);
       return;
     }
+  } else if (wrapAnim) {
+    renderCanvas(ts);
   }
   rafId = requestAnimationFrame(runLoop);
 }
@@ -128,6 +137,10 @@ function runLoop(ts) {
 function handleStopStatus(st) {
   const lv = ex.rf_level();
   if (st === 1) {
+    if (mode === 'watch') {
+      showBanner('Watch complete! Tap "Copy" to build it with guided slots, or "Do" to try from scratch.', true);
+      return;
+    }
     doneLevels.add(lv);
     const len = ex.rf_prog_len(), par = ex.rf_par();
     const stars = len <= par ? '★★★' : len <= par + 2 ? '★★☆' : '★☆☆';
@@ -135,9 +148,9 @@ function handleStopStatus(st) {
     showBanner(`${stars} Refresh stable! ${len} instrs (par ${par}), power ${ex.rf_power()}.${nextTxt}`, true);
     renderLevels();
   } else if (st === 3) {
-    showBanner('Power reached 0 — paused (no fail!). Try mining fewer lit bits with SENSE or looping faster.', false);
+    showBanner('Power reached 0 — paused (never fail!). Try skipping lit bits with SENSE or tightening the loop.', false);
   } else if (st === 2) {
-    showBanner('Program reached the end. Add a branch (bne / j) or more moves, then tap Reset & Run.', false);
+    showBanner('Program reached the end. Add a loop branch (bne / j) or more moves, then tap Reset & Run.', false);
   }
 }
 
@@ -146,6 +159,19 @@ function showBanner(msg, isWin) {
   b.textContent = msg;
   b.className = 'rf-banner' + (isWin ? ' is-win' : '');
   b.hidden = !msg;
+}
+
+function enterLevel(idx) {
+  stopRun();
+  hintOpen = false;
+  wrapAnim = null;
+  /* Issue #33: every new level opens on Watch automatically with step-by-step plain-words caption */
+  mode = 'watch';
+  syncModePills();
+  ex.rf_load_sol(idx);
+  showBanner('Watching Lesson ' + (idx + 1) + ' — tap Copy or Do anytime to build your own.', false);
+  renderAll();
+  startRun();
 }
 
 function renderLevels() {
@@ -158,13 +184,7 @@ function renderLevels() {
     btn.setAttribute('aria-label', LESSONS[i].title);
     btn.addEventListener('click', () => {
       tryFullscreenOnce();
-      stopRun();
-      hintOpen = false;
-      mode = 'do';
-      syncModePills();
-      ex.rf_init(i);
-      showBanner('', false);
-      renderAll();
+      enterLevel(i);
     });
     wrap.append(btn);
   }
@@ -176,12 +196,12 @@ function syncModePills() {
   }
 }
 
-function renderCanvas() {
+function renderCanvas(nowTs = performance.now()) {
   const canvas = $('rf-canvas');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = canvas.getBoundingClientRect();
-  const cw = Math.max(280, Math.round(rect.width));
-  const ch = Math.max(100, Math.round(rect.height));
+  const cw = Math.max(296, Math.round(rect.width));
+  const ch = Math.max(260, Math.round(rect.height));
   if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
     canvas.width = cw * dpr;
     canvas.height = ch * dpr;
@@ -191,97 +211,100 @@ function renderCanvas() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, cw, ch);
 
-  const w = ex.rf_w(), decay = Math.max(1, ex.rf_decay());
-  const pad = 12;
-  const gap = 8;
-  const cellW = Math.min(72, Math.floor((cw - pad * 2 - gap * (w - 1)) / w));
-  const cellH = 68;
-  const startX = Math.floor((cw - (cellW * w + gap * (w - 1))) / 2);
-  const cellY = ch - cellH - 10;
+  const w = ex.rf_w(), hh = ex.rf_h(), decay = Math.max(1, ex.rf_decay());
+  const gap = 2;
+  const pad = 4;
+  const cellW = Math.max(36, Math.floor((cw - pad * 2 - gap * (w - 1)) / w));
+  const cellH = Math.max(30, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh));
+  const gridW = cellW * w + gap * (w - 1);
+  const gridH = cellH * hh + gap * (hh - 1);
+  const startX = Math.floor((cw - gridW) / 2);
+  const startY = Math.floor((ch - gridH) / 2);
+  const gCells = ex.rf_goal_cells();
 
-  /* Soft circuit rail behind cells */
-  ctx.strokeStyle = '#E8DEC9';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.moveTo(startX + cellW / 2, cellY + cellH / 2);
-  ctx.lineTo(startX + (w - 1) * (cellW + gap) + cellW / 2, cellY + cellH / 2);
-  ctx.stroke();
+  for (let y = 0; y < hh; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      const ttl = ex.rf_cell_ttl(idx);
+      const frac = Math.min(1, ttl / decay);
+      const cx = startX + x * (cellW + gap);
+      const cy = startY + y * (cellH + gap);
+      const inFocus = (gCells <= 8) ? (y === 0) : true;
 
-  for (let x = 0; x < w; x++) {
-    const ttl = ex.rf_cell_ttl(x);
-    const frac = Math.min(1, ttl / decay);
-    const cx = startX + x * (cellW + gap);
+      ctx.fillStyle = ttl > 0
+        ? (frac > 0.35 ? '#BBF7D0' : '#FDE68A')
+        : (inFocus ? '#F6EFE5' : '#FAF5EE');
+      ctx.strokeStyle = ttl > 0
+        ? (frac > 0.35 ? '#16A34A' : '#D97706')
+        : (inFocus ? '#D8CEBC' : '#EFE7DB');
+      ctx.lineWidth = inFocus ? 1.5 : 1;
+      ctx.beginPath();
+      ctx.roundRect(cx, cy, cellW, cellH, 6);
+      ctx.fill();
+      ctx.stroke();
 
-    /* Cell card */
-    ctx.fillStyle = ttl > 0
-      ? (frac > 0.35 ? '#DCFCE7' : '#FEF3C7')
-      : '#F6EFE5';
-    ctx.strokeStyle = ttl > 0
-      ? (frac > 0.35 ? '#16A34A' : '#D97706')
-      : '#D8CEBC';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(cx, cellY, cellW, cellH, 12);
-    ctx.fill();
-    ctx.stroke();
+      /* Decay fill bar at bottom of cell */
+      if (ttl > 0) {
+        const bw = Math.max(2, Math.round((cellW - 6) * frac));
+        ctx.fillStyle = frac > 0.35 ? '#16A34A' : '#D97706';
+        ctx.fillRect(cx + 3, cy + cellH - 5, bw, 3);
+      }
 
-    /* Bit value (1 / 0) */
-    ctx.fillStyle = ttl > 0 ? '#14532D' : '#8A94A6';
-    ctx.font = '700 22px ui-monospace, Menlo, monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText(ttl > 0 ? '1' : '0', cx + cellW / 2, cellY + 30);
-
-    /* Decay bar */
-    const barW = cellW - 14;
-    ctx.fillStyle = '#E5DDD0';
-    ctx.fillRect(cx + 7, cellY + 42, barW, 6);
-    if (ttl > 0) {
-      ctx.fillStyle = frac > 0.35 ? '#22C55E' : '#F59E0B';
-      ctx.fillRect(cx + 7, cellY + 42, Math.round(barW * frac), 6);
+      /* Bit value */
+      ctx.fillStyle = ttl > 0 ? '#14532D' : (inFocus ? '#8A94A6' : '#C5BDB0');
+      ctx.font = '700 13px ui-monospace, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(ttl > 0 ? '1' : '0', cx + cellW / 2, cy + Math.floor(cellH * 0.62));
     }
-
-    /* Remaining ticks label */
-    ctx.fillStyle = '#6A7689';
-    ctx.font = '600 10px ui-monospace, Menlo, monospace';
-    ctx.fillText(ttl > 0 ? `${ttl}t` : 'faded', cx + cellW / 2, cellY + 61);
   }
 
-  /* Drone sprite above current cell */
-  const dx = ex.rf_drone_x();
-  const droneCx = startX + dx * (cellW + gap) + cellW / 2;
-  const droneCy = Math.max(22, cellY - 16);
-  const dir = ex.rf_drone_dir();
+  /* Drone position + optional brief torus wrap-around slide animation */
+  const dx = ex.rf_drone_x(), dy = ex.rf_drone_y();
+  let droneCx = startX + dx * (cellW + gap) + cellW / 2;
+  let droneCy = startY + dy * (cellH + gap) + cellH / 2;
+
+  if (wrapAnim) {
+    const t = (nowTs - wrapAnim.startTs) / 140;
+    if (t >= 1) {
+      wrapAnim = null;
+    } else {
+      const off = (1 - t) * cellW * 0.75;
+      if (wrapAnim.dir === 2) droneCx -= off;      /* wrapped EAST -> enters from left */
+      else if (wrapAnim.dir === 4) droneCx += off; /* wrapped WEST -> enters from right */
+      else if (wrapAnim.dir === 3) droneCy -= off; /* wrapped SOUTH -> enters from top */
+      else if (wrapAnim.dir === 1) droneCy += off; /* wrapped NORTH -> enters from bottom */
+    }
+  }
+
   const mood = ex.rf_status() === 1 ? 'happy' : ex.rf_status() === 3 ? 'sad' : 'idle';
-  drawRobot(ctx, droneCx, droneCy, 0.58, mood, ex.rf_ticks() * 0.25, 'soft');
-
-  /* Direction badge next to drone */
-  ctx.fillStyle = '#3B82F6';
-  ctx.font = '700 11px sans-serif';
-  ctx.textAlign = 'center';
-  const arrow = dir === 0 ? '↑' : dir === 1 ? '→' : dir === 2 ? '↓' : '←';
-  ctx.fillText(arrow, droneCx + 22, droneCy + 4);
-
+  drawRobot(ctx, droneCx, droneCy - 2, 0.34, mood, ex.rf_ticks() * 0.25, 'soft');
   ctx.restore();
 }
 
 function renderHud() {
   const lv = ex.rf_level();
-  const w = ex.rf_w(), hCells = ex.rf_h();
-  const alive = ex.rf_alive(), total = w * hCells;
+  const alive = ex.rf_alive(), gCells = ex.rf_goal_cells();
   $('rf-power').textContent = String(ex.rf_power());
   const net = ex.rf_net_last();
   const netEl = $('rf-net');
   netEl.textContent = ex.rf_ticks() ? (net >= 0 ? `+${net}/t` : `${net}/t`) : '';
   netEl.className = 'mono ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : '');
-  $('rf-alive').textContent = `${alive}/${total}`;
+  $('rf-alive').textContent = `${alive}/${gCells}`;
   const gt = ex.rf_goal_ticks();
   $('rf-tick').textContent = gt ? `${ex.rf_sustain()}/${gt}` : String(ex.rf_ticks());
   $('rf-par').textContent = `${ex.rf_prog_len()}/${ex.rf_par()}`;
-  $('rf-goal').textContent = LESSONS[lv].title + ' — ' + LESSONS[lv].goal;
+
+  const pcIdx = ex.rf_pc() >> 2;
+  const n = ex.rf_prog_len();
+  const capEl = $('rf-caption');
+  if (n > 0 && pcIdx < n) {
+    capEl.textContent = core.s('rf_fmt_caption', pcIdx);
+  } else {
+    capEl.textContent = LESSONS[lv].title + ' — ' + LESSONS[lv].goal;
+  }
 
   if (showDetails) {
-    const regsEl = $('rf-regs');
-    regsEl.textContent = [5, 6, 7, 28, 10, 1]
+    $('rf-regs').textContent = [5, 6, 7, 28, 10, 1]
       .map((r) => `${REG_NAME[r]}=${ex.rf_reg(r)}`)
       .join('  ');
   }
@@ -295,14 +318,14 @@ function renderProgram() {
   const lv = ex.rf_level();
 
   if (n === 0 && mode !== 'copy') {
-    list.append(h('li', 'rf-empty', 'Tap "+ Op" to add your first RV32I instruction, or tap "Watch" / "Copy".'));
+    list.append(h('li', 'rf-empty', 'Tap "+ Op" to add your first RV32I instruction, or tap Watch / Copy.'));
     return;
   }
 
   for (let i = 0; i < n; i++) {
     const li = h('li', 'rf-row' + (i === pcIdx ? ' is-pc' : ''));
     const pc = h('span', 'rf-pc-num mono', String(i * 4).padStart(2, '0'));
-    const asm = h('span', 'rf-asm mono', core.s('rf_fmt_instr', i));
+    const asm = h('span', 'rf-asm mono', core.s('rf_fmt_instr', i, showDetails ? 1 : 0));
     li.append(pc, asm);
     if (showDetails) {
       const hex = '0x' + (ex.rf_word(i) >>> 0).toString(16).padStart(8, '0');
@@ -311,12 +334,12 @@ function renderProgram() {
     li.addEventListener('click', () => {
       tryFullscreenOnce();
       stopRun();
+      if (mode === 'watch') { mode = 'do'; syncModePills(); }
       openSheet(i);
     });
     list.append(li);
   }
 
-  /* Copy mode: show ghost rows for remaining reference instructions */
   if (mode === 'copy') {
     const solN = ex.rf_sol_count(lv);
     for (let i = n; i < solN; i++) {
@@ -328,8 +351,6 @@ function renderProgram() {
       li.addEventListener('click', () => {
         tryFullscreenOnce();
         stopRun();
-        /* Load solution up to i+1 by copying the i-th reference instruction via temp load?
-           Better: read fields from reference solution via a tiny helper in JS? Wait: we can insert it directly! */
         copySolStep(lv, i);
       });
       list.append(li);
@@ -337,9 +358,7 @@ function renderProgram() {
   }
 }
 
-/* Copy-mode helper: insert the exact i-th reference instruction into the user's program */
 function copySolStep(lv, idx) {
-  /* Snapshot current program, read target from sol, restore + append */
   const n = ex.rf_prog_len();
   const saved = [];
   for (let i = 0; i < n; i++) {
@@ -354,23 +373,23 @@ function copySolStep(lv, idx) {
   renderAll();
 }
 
-function renderAll() {
+function renderAll(nowTs) {
   renderLevels();
   renderHud();
-  renderCanvas();
+  renderCanvas(nowTs);
   renderProgram();
 }
 
 /* --- Tap-only instruction editor bottom sheet --- */
 function opFields(op) {
-  if (op === 0) return ['rd', 'imm'];              /* li */
-  if (op === 1) return ['rd', 'rs1', 'imm'];       /* addi */
-  if (op === 2 || op === 3) return ['rd', 'rs1', 'rs2']; /* add, sub */
-  if (op === 4) return ['rd', 'rs1', 'imm'];       /* lw */
-  if (op === 5) return ['rs2', 'rs1', 'imm'];      /* sw */
-  if (op >= 6 && op <= 9) return ['rs1', 'rs2', 'imm']; /* beq/bne/blt/bge */
-  if (op === 10) return ['rd', 'imm'];             /* jal */
-  return ['imm'];                                  /* j */
+  if (op === 0) return ['rd', 'imm'];
+  if (op === 1) return ['rd', 'rs1', 'imm'];
+  if (op === 2 || op === 3) return ['rd', 'rs1', 'rs2'];
+  if (op === 4) return ['rd', 'rs1', 'imm'];
+  if (op === 5) return ['rs2', 'rs1', 'imm'];
+  if (op >= 6 && op <= 9) return ['rs1', 'rs2', 'imm'];
+  if (op === 10) return ['rd', 'imm'];
+  return ['imm'];
 }
 
 function cycleReg(cur, delta) {
@@ -378,22 +397,30 @@ function cycleReg(cur, delta) {
   return REGS[(idx + delta + REGS.length) % REGS.length].id;
 }
 
+function slotLabel(off, isStore) {
+  if (off === 12 && isStore) return 'TURN';
+  return MMIO_SLOTS[off] || String(off);
+}
+
 function fmtDraft() {
   const rn = (r) => REG_NAME[r] || ('x' + r);
   const d = draft;
   switch (d.op) {
-    case 0:  return `li ${rn(d.rd)}, ${d.imm}  (addi ${rn(d.rd)}, x0, ${d.imm})`;
+    case 0: {
+      const val = ((d.rd === 5 || d.rd === 6) && d.imm >= 0 && d.imm <= 3) ? DIRS[d.imm] : String(d.imm);
+      return `li ${rn(d.rd)}, ${val}  # addi ${rn(d.rd)}, x0, ${d.imm}`;
+    }
     case 1:  return `addi ${rn(d.rd)}, ${rn(d.rs1)}, ${d.imm}`;
     case 2:  return `add ${rn(d.rd)}, ${rn(d.rs1)}, ${rn(d.rs2)}`;
     case 3:  return `sub ${rn(d.rd)}, ${rn(d.rs1)}, ${rn(d.rs2)}`;
-    case 4:  return `lw ${rn(d.rd)}, ${d.imm}(${rn(d.rs1)})`;
-    case 5:  return `sw ${rn(d.rs2)}, ${d.imm}(${rn(d.rs1)})`;
+    case 4:  return `lw ${rn(d.rd)}, ${d.rs1 === 3 ? slotLabel(d.imm, false) : d.imm}(${rn(d.rs1)})`;
+    case 5:  return `sw ${rn(d.rs2)}, ${d.rs1 === 3 ? slotLabel(d.imm, true) : d.imm}(${rn(d.rs1)})`;
     case 6:  return `beq ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
     case 7:  return `bne ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
     case 8:  return `blt ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
     case 9:  return `bge ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
     case 10: return `jal ${rn(d.rd)}, ${d.imm}`;
-    default: return `j ${d.imm}  (jal x0, ${d.imm})`;
+    default: return `j ${d.imm}  # jal x0, ${d.imm}`;
   }
 }
 
@@ -405,7 +432,7 @@ function renderSheet() {
   const pWrap = $('rf-presets');
   pWrap.replaceChildren();
   for (const p of PRESETS) {
-    const b = h('button', 'rf-chip is-preset', p.label);
+    const b = h('button', 'rf-chip is-preset mono', p.label);
     b.type = 'button';
     b.addEventListener('click', () => {
       draft = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: p.imm };
@@ -421,7 +448,7 @@ function renderSheet() {
     b.type = 'button';
     b.addEventListener('click', () => {
       draft.op = idx;
-      if (idx === 4 || idx === 5) draft.rs1 = 3; /* gp */
+      if (idx === 4 || idx === 5) draft.rs1 = 3;
       renderSheet();
     });
     oWrap.append(b);
@@ -431,7 +458,7 @@ function renderSheet() {
   fWrap.replaceChildren();
   for (const key of opFields(draft.op)) {
     const row = h('div', 'rf-field');
-    const lbl = key === 'imm' ? (draft.op >= 6 ? 'offset' : (draft.op === 4 || draft.op === 5 ? 'mmio' : 'imm')) : key;
+    const lbl = key === 'imm' ? (draft.op >= 6 ? 'offset' : (draft.op === 4 || draft.op === 5 ? 'slot' : 'val')) : key;
     row.append(h('span', 'rf-field-label mono', lbl));
     const st = h('div', 'rf-stepper');
     if (key === 'imm') {
@@ -445,7 +472,10 @@ function renderSheet() {
         });
         st.append(b);
       }
-      st.insertBefore(h('strong', 'mono', String(draft.imm)), st.children[2]);
+      let displayVal = String(draft.imm);
+      if ((draft.op === 4 || draft.op === 5) && draft.rs1 === 3) displayVal = slotLabel(draft.imm, draft.op === 5);
+      else if (draft.op === 0 && (draft.rd === 5 || draft.rd === 6) && draft.imm >= 0 && draft.imm <= 3) displayVal = DIRS[draft.imm];
+      st.insertBefore(h('strong', 'mono', displayVal), st.children[2]);
     } else {
       const prev = h('button', 'rf-btn rf-pill', '◀');
       prev.type = 'button';
@@ -482,9 +512,8 @@ function openSheet(idx) {
 function closeSheet() { $('rf-sheet').hidden = true; }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.5');
+  core = await loadCore('./refresh.wasm?v=20261215.6');
   ex = core.ex;
-  ex.rf_init(0);
 
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);
   $('rf-details-btn').addEventListener('click', () => {
@@ -503,11 +532,16 @@ async function boot() {
       syncModePills();
       if (mode === 'watch') {
         ex.rf_load_sol(ex.rf_level());
-        showBanner('Watching reference solution — tap Pause anytime, or switch to Copy/Do.', false);
+        showBanner('Watching reference solution — tap Pause anytime, or switch to Copy / Do.', false);
         renderAll();
         startRun();
+      } else if (mode === 'copy') {
+        ex.rf_clear();
+        showBanner('Copy mode: tap each dashed line below to build the loop, then tap Run.', false);
+        renderAll();
       } else {
-        showBanner(mode === 'copy' ? 'Copy mode: tap any dashed line below to insert it.' : '', false);
+        ex.rf_clear();
+        showBanner('Do mode: build your own loop with "+ Op", then tap Run!', false);
         renderAll();
       }
     });
@@ -522,6 +556,7 @@ async function boot() {
   $('rf-add-btn').addEventListener('click', () => {
     tryFullscreenOnce();
     stopRun();
+    if (mode === 'watch') { mode = 'do'; syncModePills(); }
     openSheet(-1);
   });
 
@@ -539,6 +574,8 @@ async function boot() {
     }
     if (ex.rf_status() !== 0) ex.rf_reset();
     const st = ex.rf_step();
+    const wdir = ex.rf_last_wrap();
+    if (wdir) wrapAnim = { dir: wdir, startTs: performance.now() };
     renderAll();
     if (st !== 0) handleStopStatus(st);
   });
@@ -560,6 +597,7 @@ async function boot() {
   $('rf-clear').addEventListener('click', () => {
     tryFullscreenOnce();
     stopRun();
+    if (mode === 'watch') { mode = 'do'; syncModePills(); }
     ex.rf_clear();
     showBanner('', false);
     renderAll();
@@ -585,7 +623,8 @@ async function boot() {
   });
 
   window.addEventListener('resize', () => renderCanvas());
-  renderAll();
+  /* Auto-start Lesson 1 in Watch mode per Issue #33 */
+  enterLevel(0);
 }
 
 boot().catch((err) => {

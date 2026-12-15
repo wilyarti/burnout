@@ -210,7 +210,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
 {
   let gbad = 0;
   ex.grid_start(0, 42);
-  if (ex.grid_bits() !== 4 || ex.grid_remaining() !== 64) gbad++;
+  if (ex.grid_bits() !== 4 || ex.grid_remaining() !== 32 || ex.grid_drop_period() < 20) gbad++;
   let steps = 0;
   while (ex.grid_lines() === 0 && steps++ < 200) {
     let tgt = 0; for (let c = 0; c < 8; c++) { const v = ex.grid_cell(56 + c); if (v) { tgt = v; break; } }
@@ -235,7 +235,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
     rx.rf_load_sol(lv);
     if (rx.rf_prog_len() > rx.rf_par()) rbad++;
     let g = 0;
-    while (rx.rf_status() === 0 && g++ < 400) rx.rf_step();
+    while (rx.rf_status() === 0 && g++ < 1200) rx.rf_step();
     if (rx.rf_status() !== 1) rbad++;
   }
   const rfHtml = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
