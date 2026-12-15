@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Chapter 0 view: registers drawn as slots holding a number token, and the token flights that show what an
 // instruction does (sources fly into the destination; a write to x0 fizzles). Pure presentation: values come from C.
-import { css, regRgb, GOLD, ACID, FAULT } from './palette.js?v=20261215.14';
+import { css, regRgb, GOLD, ACID, FAULT } from './palette.js?v=20261215.15';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const centre = (el) => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
