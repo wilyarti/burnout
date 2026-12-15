@@ -81,9 +81,9 @@ export function createRefreshMusic(initialPrefs = {}) {
     const cutoff = 380 + (Math.max(0, Math.min(100, healthPct)) / 100) * 3800;
     masterFilter.frequency.setTargetAtTime(cutoff, now, 0.12);
 
-    // When paused/halted, decay into a soft warm drone; duck subtly while running
-    const targetDrone = mode === 'music' ? (running ? 0.045 : 0.11) : 0.0001;
-    droneGain.gain.setTargetAtTime(targetDrone, now, 0.25);
+    // Silence background drone completely when paused/not running (no idle hum)
+    const targetDrone = (mode === 'music' && running) ? 0.032 : 0.0;
+    droneGain.gain.setTargetAtTime(targetDrone, now, running ? 0.18 : 0.03);
     if (droneOsc) {
       droneOsc.frequency.setTargetAtTime(CHORD_ROOTS_HZ[chordIdx & 3], now, 0.18);
     }

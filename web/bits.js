@@ -2,8 +2,8 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
-import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.22';
-import { drawRobot } from './world.js?v=20261215.22';
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.23';
+import { drawRobot } from './world.js?v=20261215.23';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -39,6 +39,7 @@ const COL_OPS = [
   [MBO_SLLI, 'slli', 'x7 << 1',    '#11E3FF'],
   [MBO_SRLI, 'srli', 'x7 >> 1',    '#2DFF46'],
 ];
+const addStressRelief = (pts) => { try { const v = Number(localStorage.getItem('burnout_stress_relief_v1') || '0'); localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, (isFinite(v) ? v : 0) + pts))); } catch {} };
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
 const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');

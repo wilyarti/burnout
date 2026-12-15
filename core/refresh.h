@@ -27,6 +27,7 @@
 #define REF_LIB_BASE    256u /* byte PC base of I2C drill_init */
 #define REF_LIB_SPI     512u /* byte PC base of SPI scanner_read */
 #define REF_LIB_UART    768u /* byte PC base of UART beacon_tx */
+#define REF_LIB_GYRO   1024u /* built-in Gyro sensor call: has_moved() -> a0 */
 #define REF_LIB_MAX     48u
 
 /* Architecture modes */
@@ -49,6 +50,9 @@ enum {
     REF_OFF_SPI     = 36,  /* SPI bit0=CS, bit1=SCLK, bit2=MOSI; read=MISO */
     REF_OFF_UART    = 40,  /* UART bit0=TX (start0 + 8LSB + stop1) */
     REF_OFF_BANK    = 44,  /* active DRAM bank 0 or 1 */
+    REF_OFF_MOVED   = 48,  /* Gyro IMU: 1 if last MOVE succeeded, 0 if blocked by glitch */
+    REF_OFF_SCAN    = 52,  /* LiDAR: 4-bit obstacle mask (b0=N, b1=E, b2=S, b3=W) */
+    REF_OFF_STRESS  = 56,  /* Thermal/Stress sensor: 0..100 robot stress */
 };
 
 /* 7 Ore types */
@@ -99,10 +103,13 @@ enum {
 
 /* Side upgrade indices */
 enum {
-    RUPG_SPEED = 0,
-    RUPG_FADE  = 1,
-    RUPG_CAP   = 2,
-    RUPG_COUNT = 3
+    RUPG_SPEED  = 0,
+    RUPG_FADE   = 1,
+    RUPG_CAP    = 2,
+    RUPG_GYRO   = 3,
+    RUPG_LIDAR  = 4,
+    RUPG_COOLER = 5,
+    RUPG_COUNT  = 6
 };
 
 enum {
@@ -144,7 +151,10 @@ typedef struct {
     u32 level, unlocked_tier;         /* legacy tier 0..9, unlocked RV32I tier 0..11 */
     u32 cleared_mask;                 /* bitmask of cleared tiers */
     u32 bank_power;                   /* persistent mined power */
-    u32 upg_speed, upg_fade, upg_cap; /* side upgrades 0..3 */
+    u32 upg_speed, upg_fade, upg_cap; /* side upgrades 0..5 */
+    u32 upg_gyro, upg_lidar, upg_cooler; /* sensor add-ins 0..3 */
+    u32 last_moved, glitch_bumps, glitch_cd;
+    u32 stress, stress_acc;           /* 0..100 robot stress from continuous mining */
     u32 neon_mode;
 
     /* ARM64 (AArch64) Architecture Upgrade & Skill Tree */
@@ -196,6 +206,7 @@ typedef struct {
     u8  ore[REF_TOTAL_CELLS];
     u8  ore_val[REF_TOTAL_CELLS];
     u8  tough_hits[REF_TOTAL_CELLS];
+    u8  glitch[REF_TOTAL_CELLS];      /* 1 = impassable glitch fault cell */
 
     /* Draft program */
     u32 prog_len;
@@ -291,5 +302,7 @@ u32  ref_dry_run_16(const RefreshState *s, u32 *out_rate_x10, u32 *out_wasted, u
 /* Issue #53: Music ring helpers */
 u32  ref_mus_pop(RefreshState *s, RefMusEv *out);
 u32  ref_mus_health_pct(const RefreshState *s);
+u32  ref_scan_mask(const RefreshState *s);
+void ref_relax(RefreshState *s, u32 amount);
 
 #endif

@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.22';
+import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.23';
 
 const ROWS = 8, COLS = 8;
 const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
@@ -32,6 +32,7 @@ const LEVEL_TAGS = [
 ];
 
 const highestBit = (n) => ((n & 0xFF) ? (31 - Math.clz32(n & 0xFF)) : 0);
+const addStressRelief = (pts) => { try { const v = Number(localStorage.getItem('burnout_stress_relief_v1') || '0'); localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, (isFinite(v) ? v : 0) + pts))); } catch {} };
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -294,7 +295,7 @@ export function createGrid({ ex, root, store, persist, sfx, lockin }) {
         }
       }
       if (lockin) lockin.trigger(hitVal, codeLog.length, { squashEl: consoleBox, regEl: ledRow, bitEls: ledEls, codeEl: codeStrip });
-      else sfx.play(SFX_POP);
+      else { sfx.play(SFX_POP); addStressRelief(20); }
       await sleep(reduced() ? 60 : 210);
       for (let c = 0; c < COLS; c++) cells[ROWS - 1][c].classList.remove('pop');
       hintOn = false;
