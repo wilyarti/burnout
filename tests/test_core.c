@@ -3,6 +3,7 @@
 /* Native tests: same C as the WASM build, compiled with the host cc. */
 #include "../core/machine.h"
 #include "../core/refresh.h"
+#include "../core/i2c.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -1427,6 +1428,63 @@ static void test_refresh(void) {
               "v2 save/load preserves farm state");
         v2[0] = 99u;
         CHECK(ref_load_blob(&fm2, v2) == 0u, "v2 load rejects bad version");
+    }
+
+    /* 6c. Issue #48: I2C bus state machine, 5-step reference drivers, jal/jalr drill_init return address & 2-cell drill */
+    {
+        I2cBus bus;
+        i2c_bus_init(&bus);
+        CHECK(bus.sda == 1u && bus.scl == 1u && !bus.started, "i2c bus idle high");
+        i2c_bus_write(&bus, 2u); /* SDA=0, SCL=1 -> START */
+        CHECK(bus.started == 1u && !bus.stopped, "i2c START detected");
+        /* Clock out 0x54 (01010100) MSB-first */
+        for (int b = 7; b >= 0; b--) {
+            u32 bit = (0x54u >> b) & 1u;
+            i2c_bus_write(&bus, bit);       /* SCL=0 */
+            i2c_bus_write(&bus, bit | 2u);  /* SCL=1 rising edge samples bit */
+            i2c_bus_write(&bus, bit);       /* SCL=0 */
+        }
+        CHECK(bus.rx_len == 1u && bus.rx_bytes[0] == 0x54u && bus.ack_phase == 1u && bus.slave_ack == 1u,
+              "i2c sampled 0x54 MSB-first & armed ACK");
+        i2c_bus_write(&bus, 3u); /* SCL=1 for ACK clock */
+        CHECK(i2c_bus_read(&bus) == 0u, "i2c slave pulls SDA low for ACK");
+        i2c_bus_write(&bus, 1u); /* SCL=0 finishes ACK */
+        CHECK(bus.ack_phase == 0u, "i2c ACK phase clears on SCL falling edge");
+        i2c_bus_write(&bus, 2u); /* SDA=0, SCL=1 */
+        i2c_bus_write(&bus, 3u); /* SDA=1, SCL=1 -> STOP */
+        CHECK(bus.stopped == 1u, "i2c STOP detected");
+
+        /* All 5 reference drivers pass and record target waveforms */
+        I2cState is;
+        i2c_init_fresh(&is);
+        for (u32 st = 0; st < I2C_STEPS; st++) {
+            i2c_load_solution(&is, st);
+            CHECK(is.tgt_len >= 2u, "i2c step %u target waveform non-empty (%u)", st, is.tgt_len);
+            u32 g = 0u;
+            while (is.status == RSTAT_READY && g++ < 500u) i2c_step(&is);
+            CHECK(is.status == RSTAT_WON, "i2c step %u reference driver passes (status=%u ticks=%u)", st, is.status, is.ticks);
+        }
+        CHECK(is.drill_unlocked == 1u && is.lib_len == 32u, "i2c step 4 saves drill_init to Library ROM");
+
+        /* Main Refresh VM calls jal ra, drill_init -> verifies ra return address -> activates 2-cell drill */
+        RefreshState fm;
+        ref_init_fresh(&fm);
+        fm.unlocked_tier = 9u;
+        ref_farm_init(&fm);
+        fm.bank_power = 200u;
+        CHECK(ref_buy_field(&fm) == 1u && fm.w == 2u, "drill test expand to 2x1");
+        ref_set_drill_lib(&fm, is.lib_prog, is.lib_len);
+        ref_prog_clear(&fm);
+        CHECK(ref_prog_insert(&fm, 0, ROP_JAL, 1, 0, 0, (i32)REF_LIB_BASE) == 1u, "insert jal ra, drill_init");
+        CHECK(ref_prog_insert(&fm, 1, ROP_SW,  0, 3, 0, REF_OFF_MINE) == 1u, "insert MINE after jal");
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm); /* executes jal ra, drill_init at pc=0 -> ra=4, pc=256 */
+        CHECK(fm.regs[1] == 4u && fm.pc == REF_LIB_BASE, "jal ra, drill_init sets ra=4 and jumps to Library ROM");
+        u32 g = 0u;
+        while (fm.pc != 4u && fm.status == RSTAT_READY && g++ < 500u) ref_step(&fm);
+        CHECK(fm.pc == 4u && fm.drill_active == 1u, "drill_init returns via jalr x0,0(ra) to pc=4 with drill_active=1");
+        ref_step(&fm); /* executes MINE at pc=4 with drill active -> lights BOTH cells on 2x1! */
+        CHECK(ref_alive_count(&fm) == 2u, "active drill MINE lights 2 cells at once (alive=%u)", ref_alive_count(&fm));
     }
 
     /* 7. Grid 8x8 instruction-driven clock drops & overflow */

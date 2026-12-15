@@ -14,15 +14,15 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: persistent RV32I control-loop field with 7 ore types and live unlock shop.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.16">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.17">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.16">
-<script type="module" src="refresh.js?v=20261215.16"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.17">
+<script type="module" src="refresh.js?v=20261215.17"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.16">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.17">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">ⓘ</button>
@@ -45,12 +45,14 @@
 
   <section id="rf-details" class="rf-details" hidden aria-label="Registers and assembler constants">
     <div id="rf-regs" class="rf-regs mono"></div>
-    <div class="rf-mmio mono">.equ MOVE,0 · MINE,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · ORE,24 · VAL,28</div>
+    <div class="rf-mmio mono">.equ MOVE,0 · MINE,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · ORE,24 · VAL,28 · GPIO,32</div>
+    <div id="rf-lib-stat" class="rf-mmio">I2C Library ROM: locked (solve 🔧 I2C Driver to unlock jal ra, drill_init; simplified I2C, no clock stretching/multi-master).</div>
     <div class="rf-mmio">Ores: Plain(+1) · ◆Tough(2×MINE,+2) · ⚡Unstable(3×fade,+3) · ∞Linked(L+R,+3) · ⇄Parity(toggle,+2) · ★Rich(popcnt,+2) · ✕Dud(-4)</div>
   </section>
 
   <section class="rf-tutor-bar" aria-label="Editor tools">
     <button id="rf-watch-btn" class="rf-btn rf-pill" type="button">▶ Watch Op</button>
+    <button id="rf-i2c-btn" class="rf-btn rf-pill" type="button">🔧 I2C</button>
     <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint 0/3</button>
     <button id="rf-add-btn" class="rf-btn rf-accent rf-grow" type="button">+ Op</button>
   </section>
@@ -116,6 +118,36 @@
       <span id="rf-demo-step" class="mono rf-demo-step"></span>
       <button id="rf-demo-replay" class="rf-btn rf-primary" type="button">Replay</button>
     </div>
+  </div>
+</div>
+
+<div id="rf-i2c" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="I2C Driver Side Puzzle">
+  <div class="rf-sheet-card">
+    <div class="rf-sheet-head">
+      <strong id="rf-i2c-title">🔧 I2C Driver · Mining Drill</strong>
+      <button id="rf-i2c-close" class="rf-btn rf-pill" type="button">Close</button>
+    </div>
+    <div class="rf-datasheet">
+      <strong>Datasheet · Mining Drill (0x2A)</strong>
+      <span>Write <code>0x01</code> to register <code>0x00</code> (addr+W = <code>0x54</code>) to spin up. <code>GPIO(gp)</code>: bit0=SDA, bit1=SCL. Simplified I2C (no clock stretching or multi-master).</span>
+    </div>
+    <div id="rf-i2c-steps" class="rf-ops"></div>
+    <canvas id="rf-i2c-wave" class="rf-wave" aria-label="I2C SDA and SCL logic analyser"></canvas>
+    <div id="rf-i2c-banner" class="rf-banner" hidden></div>
+    <div class="rf-tutor-bar">
+      <div id="rf-i2c-modes" class="rf-seg" role="group" aria-label="I2C lesson mode">
+        <button type="button" class="rf-seg-btn is-on" data-imode="watch">Watch</button>
+        <button type="button" class="rf-seg-btn" data-imode="copy">Copy</button>
+        <button type="button" class="rf-seg-btn" data-imode="do">Do</button>
+      </div>
+      <button id="rf-i2c-run" class="rf-btn rf-primary rf-pill" type="button">▶ Run</button>
+      <button id="rf-i2c-step" class="rf-btn rf-pill" type="button">Step</button>
+      <button id="rf-i2c-reset" class="rf-btn rf-pill" type="button">Reset</button>
+    </div>
+    <div class="rf-i2c-prog-wrap">
+      <ol id="rf-i2c-prog" class="rf-prog"></ol>
+    </div>
+    <div id="rf-i2c-lib" class="rf-tree-box" hidden></div>
   </div>
 </div>
 </body>

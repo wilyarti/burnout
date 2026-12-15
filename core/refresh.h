@@ -18,6 +18,7 @@
 #define REF_MMIO_BASE   0x10000000u
 #define REF_SAVE_VER    2u
 #define REF_SAVE_WORDS  12u
+#define REF_LIB_BASE    256u /* byte PC base of saved I2C Library ROM (drill_init) */
 
 /* MMIO offsets from gp (x3) */
 enum {
@@ -29,6 +30,7 @@ enum {
     REF_OFF_ROWMASK = 20,  /* lw rd, ROWMASK(gp):  8-bit alive bitmask of current row */
     REF_OFF_ORE     = 24,  /* lw rd, ORE(gp):      ore type 0..6 at drone cell */
     REF_OFF_VAL     = 28,  /* lw rd, VAL(gp):      8-bit vein value (for Rich ore) */
+    REF_OFF_GPIO    = 32,  /* sw/lw GPIO(gp):      bit0=SDA, bit1=SCL (I2C driver) */
 };
 
 /* 7 Ore types (Issue #45) */
@@ -130,6 +132,15 @@ typedef struct {
     RefInstr run_prog[REF_MAX_PROG];
     u32 run_words[REF_MAX_PROG];
 
+    /* Saved I2C Library ROM (Issue #48): callable via jal ra, drill_init */
+    u32 drill_unlocked, drill_active;
+    u32 lib_len;
+    RefInstr lib_prog[48];
+    u32 lib_words[48];
+    u8  gpio_sda, gpio_scl, gpio_started, gpio_stopped;
+    u8  gpio_ack_phase, gpio_slave_ack, gpio_bit_cnt, gpio_shift;
+    u8  gpio_rx[8], gpio_rx_len;
+
     Lockin lockin;
 } RefreshState;
 
@@ -174,4 +185,5 @@ u32  ref_row_mask(const RefreshState *s, u32 y);
 u32  ref_sol_len(u32 level);
 RefInstr ref_sol_instr(u32 level, u32 idx);
 u32  ref_popcount8(u32 v);
+void ref_set_drill_lib(RefreshState *s, const RefInstr *prog, u32 len);
 #endif

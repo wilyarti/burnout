@@ -1,8 +1,8 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.16';
-import { drawRobot } from './world.js?v=20261215.16';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.16';
+import { loadCore } from './core.js?v=20261215.17';
+import { drawRobot } from './world.js?v=20261215.17';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.17';
 
 const STORAGE_KEY = 'burnout_refresh_v2';
 const OPS = [
@@ -12,7 +12,7 @@ const OPS = [
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
 const MMIO_SLOTS = {
   0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS',
-  16: 'POSX', 20: 'ROWMASK', 24: 'ORE', 28: 'VAL',
+  16: 'POSX', 20: 'ROWMASK', 24: 'ORE', 28: 'VAL', 32: 'GPIO',
 };
 const REGS = [
   { id: 0, name: 'x0' }, { id: 5, name: 't0' }, { id: 6, name: 't1' },
@@ -172,6 +172,7 @@ const PRESETS = [
   { label: 'srli t1,t1,1',op: 14, rd: 6, rs1: 6, rs2: 0, imm: 1 },
   { label: 'lw TICKS',    op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 12 },
   { label: 'bge t1,t3,8', op: 9,  rd: 0, rs1: 6, rs2: 28,imm: 8 },
+  { label: 'jal drill_init', op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
   { label: 'jal ra, 12',  op: 10, rd: 1, rs1: 0, rs2: 0, imm: 12 },
   { label: 'ret (jalr)',  op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
 ];
@@ -198,6 +199,17 @@ let hintLevel = 0;
 let fsTried = false;
 let wrapAnim = null;
 let demoTimer = 0;
+let libExpanded = -1;
+let i2cMode = 'watch';
+let i2cTimer = 0;
+const I2C_STEP_NAMES = ['1 START', '2 Bit', '3 Byte', '4 ACK', '5 Drill'];
+const I2C_STEP_NOTES = [
+  'Pull SDA low (2) while SCL stays high (3 -> 2) to signal START.',
+  'Set SDA=1 (1), then pulse SCL low -> high -> low (1 -> 3 -> 1).',
+  'Shift 0x54 (Drill 0x2A + W) MSB-first across 8 SCL pulses using srli/andi/slli.',
+  'Release SDA, pulse SCL, lw t1, GPIO(gp) reads 0 (ACK), bne retries on NACK.',
+  'Full write: START -> 0x54 -> 0x00 -> 0x01 -> STOP -> ret. Saves to Library ROM!',
+];
 
 let editIdx = -1;
 let draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
@@ -620,6 +632,12 @@ function renderHud() {
   syncRunButton();
 
   if (showDetails) {
+    const libStat = $('rf-lib-stat');
+    if (libStat) {
+      libStat.textContent = ex.rf_drill_unlocked()
+        ? `I2C Library ROM: drill_init (${ex.rf_lib_len()} lines, separate from main cap) · Drill ${ex.rf_drill_active() ? 'ACTIVE (MINE lights 2 cells!)' : 'ready — call jal ra, drill_init'}`
+        : 'I2C Library ROM: locked (solve 🔧 I2C Driver to unlock jal ra, drill_init; simplified I2C, no clock stretching/multi-master).';
+    }
     $('rf-regs').textContent = [5, 6, 7, 28, 10, 1]
       .map((r) => `${REG_NAME[r]}=${ex.rf_reg(r)}`)
       .join('  ');
@@ -639,20 +657,42 @@ function renderProgram() {
 
   for (let i = 0; i < n; i++) {
     const isPc = !dirty && i === pcIdx;
-    const li = h('li', 'rf-row' + (isPc ? ' is-pc' : ''));
+    const isLibCall = ex.rf_instr_op(i) === 10 && ex.rf_instr_rd(i) === 1 && ex.rf_instr_imm(i) === 256;
+    const li = h('li', 'rf-row' + (isPc ? ' is-pc' : '') + (isLibCall ? ' is-lib' : ''));
     const pc = h('span', 'rf-pc-num mono', String(i * 4).padStart(2, '0'));
     const asm = h('span', 'rf-asm mono', core.s('rf_fmt_instr', i, showDetails ? 1 : 0));
     li.append(pc, asm);
-    if (showDetails) {
+    if (isLibCall) {
+      li.append(h('span', 'rf-hex mono', `ROM ${ex.rf_lib_len()}L`));
+    } else if (showDetails) {
       const hex = '0x' + (ex.rf_word(i) >>> 0).toString(16).padStart(8, '0');
       li.append(h('span', 'rf-hex mono', hex));
     }
     li.addEventListener('click', () => {
       tryFullscreenOnce();
-      /* Live edit while running — do NOT stopRun()! */
-      openSheet(i);
+      if (isLibCall) {
+        libExpanded = (libExpanded === i) ? -1 : i;
+        renderProgram();
+      } else {
+        openSheet(i);
+      }
     });
     list.append(li);
+    if (isLibCall && libExpanded === i) {
+      const exp = h('li', 'rf-lib-expand mono');
+      const head = h('div', 'rf-sheet-head');
+      head.append(h('strong', null, `drill_init (Library ROM · ${ex.rf_lib_len()} lines)`));
+      const ed = h('button', 'rf-btn rf-pill', 'Edit call');
+      ed.type = 'button';
+      ed.addEventListener('click', (e) => { e.stopPropagation(); openSheet(i); });
+      head.append(ed);
+      exp.append(head);
+      const ln = ex.rf_lib_len();
+      for (let k = 0; k < ln; k++) {
+        exp.append(h('div', null, `${String(k * 4).padStart(2, '0')}  ${core.s('rf_fmt_lib', k)}`));
+      }
+      list.append(exp);
+    }
   }
 }
 
@@ -822,6 +862,7 @@ function fmtDraft() {
   if (d.op === 11) return `j ${d.imm}  # jal x0, ${d.imm}`;
   if (d.op === 17 && d.rd === 0 && d.rs1 === 1 && d.imm === 0) return 'ret  # jalr x0, 0(ra)';
   if (d.op === 17) return `jalr ${rn(d.rd)}, ${d.imm}(${rn(d.rs1)})`;
+  if (d.op === 10 && d.rd === 1 && d.imm === 256) return 'jal ra, drill_init';
   if (d.op === 10) return `jal ${rn(d.rd)}, ${d.imm}`;
   if (d.op >= 6 && d.op <= 9) return `${OPS[d.op]} ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
   if (d.op === 2 || d.op === 3 || d.op === 15 || d.op === 16) return `${OPS[d.op]} ${rn(d.rd)}, ${rn(d.rs1)}, ${rn(d.rs2)}`;
@@ -922,8 +963,222 @@ function openSheet(idx) {
 
 function closeSheet() { $('rf-sheet').hidden = true; }
 
+
+/* --- I2C Driver Side Puzzle & Logic Analyser (Issue #48) --- */
+function stopI2cRun() {
+  if (i2cTimer) { clearInterval(i2cTimer); i2cTimer = 0; }
+  $('rf-i2c-run').textContent = '▶ Run';
+}
+
+function closeI2c() {
+  stopI2cRun();
+  $('rf-i2c').hidden = true;
+}
+
+function showI2cBanner(msg, isWin) {
+  const b = $('rf-i2c-banner');
+  b.textContent = msg;
+  b.className = 'rf-banner' + (isWin ? ' is-win' : '');
+  b.hidden = !msg;
+}
+
+function renderI2cWave() {
+  const canvas = $('rf-i2c-wave');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.getBoundingClientRect();
+  const cw = Math.max(280, Math.round(rect.width));
+  const ch = 128;
+  if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
+    canvas.width = cw * dpr;
+    canvas.height = ch * dpr;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = '#05060B';
+  ctx.fillRect(0, 0, cw, ch);
+
+  const pLen = ex.i2c_w_trace_len();
+  const tLen = ex.i2c_w_tgt_len();
+  const maxN = Math.max(8, pLen, tLen);
+  const left = 44, right = cw - 8;
+  const stepW = Math.max(5, Math.min(26, (right - left) / Math.min(maxN, 36)));
+  const scrollStart = Math.max(0, Math.max(pLen, 1) - Math.floor((right - left) / stepW));
+
+  /* Gentle mismatch highlight columns (never a fail!) */
+  for (let i = scrollStart; i < pLen; i++) {
+    const x = left + (i - scrollStart) * stepW;
+    if (x > right) break;
+    const ps = ex.i2c_w_trace_sda(i), pc = ex.i2c_w_trace_scl(i);
+    const ts = i < tLen ? ex.i2c_w_tgt_sda(i) : ps;
+    const tc = i < tLen ? ex.i2c_w_tgt_scl(i) : pc;
+    if (ps !== ts || pc !== tc) {
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+      ctx.fillRect(x, 4, stepW, ch - 8);
+    }
+  }
+
+  const drawTrace = (yHi, yLo, color, len, getter, dashed) => {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = dashed ? 1.4 : 2.2;
+    if (dashed) ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    let prevY = null;
+    for (let i = scrollStart; i < len; i++) {
+      const x = left + (i - scrollStart) * stepW;
+      if (x > right) break;
+      const y = getter(i) ? yHi : yLo;
+      if (prevY === null) ctx.moveTo(x, y);
+      else {
+        if (y !== prevY) ctx.lineTo(x, y);
+        ctx.lineTo(x + stepW, y);
+      }
+      if (prevY === null) ctx.lineTo(x + stepW, y);
+      prevY = y;
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  /* Labels */
+  ctx.font = '700 10px ui-monospace, monospace';
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText('SCL', 8, 34);
+  ctx.fillText('SDA', 8, 92);
+
+  /* Target traces (subtle dashed) + Player traces (bright neon) */
+  drawTrace(16, 46, 'rgba(148,163,184,0.55)', tLen, (i) => ex.i2c_w_tgt_scl(i), true);
+  drawTrace(72, 104, 'rgba(148,163,184,0.55)', tLen, (i) => ex.i2c_w_tgt_sda(i), true);
+  drawTrace(16, 46, '#11E3FF', pLen, (i) => ex.i2c_w_trace_scl(i), false);
+  drawTrace(72, 104, '#39FF14', pLen, (i) => ex.i2c_w_trace_sda(i), false);
+
+  /* Decoded RX bytes badge */
+  const rxN = ex.i2c_w_rx_len();
+  if (rxN > 0) {
+    const bytes = [];
+    for (let i = 0; i < rxN; i++) bytes.push('0x' + ex.i2c_w_rx_byte(i).toString(16).toUpperCase().padStart(2, '0'));
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillText('RX: ' + bytes.join(' '), left, 122);
+  }
+  ctx.restore();
+}
+
+function renderI2c() {
+  const st = ex.i2c_w_step_idx();
+  const doneMask = ex.i2c_w_done_mask();
+  const sWrap = $('rf-i2c-steps');
+  sWrap.replaceChildren();
+  I2C_STEP_NAMES.forEach((nm, idx) => {
+    const isDone = ((doneMask >> idx) & 1) !== 0;
+    const b = h('button', 'rf-chip' + (idx === st ? ' is-on' : ''), (isDone ? '✓ ' : '') + nm);
+    b.type = 'button';
+    b.addEventListener('click', () => enterI2cStep(idx));
+    sWrap.append(b);
+  });
+
+  for (const b of $('rf-i2c-modes').querySelectorAll('button')) {
+    b.classList.toggle('is-on', b.dataset.imode === i2cMode);
+  }
+
+  renderI2cWave();
+
+  const list = $('rf-i2c-prog');
+  list.replaceChildren();
+  const n = ex.i2c_w_prog_len();
+  const pcIdx = ex.i2c_w_pc() >> 2;
+  for (let i = 0; i < n; i++) {
+    const li = h('li', 'rf-row' + (i === pcIdx ? ' is-pc' : ''));
+    li.append(h('span', 'rf-pc-num mono', String(i * 4).padStart(2, '0')), h('span', 'rf-asm mono', core.s('i2c_w_fmt_instr', i)));
+    list.append(li);
+  }
+  if (i2cMode === 'copy' || (i2cMode === 'do' && n === 0)) {
+    const solN = ex.i2c_w_sol_count(st);
+    const showMax = i2cMode === 'copy' ? solN : Math.min(solN, 1);
+    for (let i = n; i < showMax; i++) {
+      const li = h('li', 'rf-row is-ghost');
+      li.append(h('span', 'rf-pc-num mono', '+'), h('span', 'rf-asm mono', core.s('i2c_w_fmt_sol', st, i)));
+      li.addEventListener('click', () => {
+        stopI2cRun();
+        ex.i2c_w_insert(ex.i2c_w_prog_len(), ex.i2c_w_sol_op(st, i), ex.i2c_w_sol_rd(st, i), ex.i2c_w_sol_rs1(st, i), ex.i2c_w_sol_rs2(st, i), ex.i2c_w_sol_imm(st, i));
+        ex.i2c_w_reset();
+        renderI2c();
+      });
+      list.append(li);
+    }
+  }
+
+  const libBox = $('rf-i2c-lib');
+  if (ex.rf_drill_unlocked()) {
+    libBox.hidden = false;
+    libBox.replaceChildren(
+      h('strong', null, `Library ROM: drill_init (${ex.rf_lib_len()} lines)`),
+      h('div', null, 'Call jal ra, drill_init in your main Refresh program to spin up the Mining Drill (MINE lights 2 cells + bonus power!).')
+    );
+    const insBtn = h('button', 'rf-btn rf-accent', '+ Insert jal ra, drill_init into main program');
+    insBtn.type = 'button';
+    insBtn.addEventListener('click', () => {
+      if (ex.rf_insert(0, 10, 1, 0, 0, 256)) {
+        dirty = true;
+        saveProgress();
+        closeI2c();
+        showBanner('Inserted jal ra, drill_init! Tap ⚡ Apply to spin up the Mining Drill.', true);
+        renderAll();
+      } else {
+        showI2cBanner('Main line cap full — free 1 line or upgrade Line Cap.', false);
+      }
+    });
+    libBox.append(insBtn);
+  } else {
+    libBox.hidden = true;
+  }
+}
+
+function enterI2cStep(idx) {
+  stopI2cRun();
+  i2cMode = 'watch';
+  ex.i2c_w_load_sol(idx);
+  showI2cBanner(I2C_STEP_NOTES[idx], false);
+  renderI2c();
+  startI2cRun();
+}
+
+function stepI2cOnce() {
+  if (ex.i2c_w_status() !== 0) ex.i2c_w_reset();
+  const st = ex.i2c_w_step();
+  renderI2c();
+  if (st === 1) {
+    stopI2cRun();
+    saveProgress();
+    if (lockin) lockin.trigger(0xFF, ex.i2c_w_prog_len(), { squashEl: $('rf-i2c-wave'), regEl: $('rf-i2c-wave') });
+    const stepIdx = ex.i2c_w_step_idx();
+    if (stepIdx === 4) {
+      showI2cBanner('★ Mining Drill I2C driver matched! Saved to Library ROM as jal ra, drill_init.', true);
+      renderAll();
+    } else {
+      showI2cBanner(`✓ Step ${stepIdx + 1} waveform matched! Try Copy/Do or advance to Step ${stepIdx + 2}.`, true);
+    }
+  } else if (st === 2) {
+    stopI2cRun();
+    showI2cBanner('Driver halted before matching target waveform. Check tinted segments and try again!', false);
+  }
+}
+
+function startI2cRun() {
+  if (ex.i2c_w_prog_len() === 0) { showI2cBanner('Tap dashed lines in Copy mode or Watch first.', false); return; }
+  if (ex.i2c_w_status() !== 0) ex.i2c_w_reset();
+  stopI2cRun();
+  $('rf-i2c-run').textContent = '⏸ Pause';
+  i2cTimer = setInterval(stepI2cOnce, ex.i2c_w_step_idx() >= 2 ? 45 : 220);
+}
+
+function openI2c() {
+  $('rf-i2c').hidden = false;
+  enterI2cStep(ex.i2c_w_step_idx());
+}
+
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.16');
+  core = await loadCore('./refresh.wasm?v=20261215.17');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -955,6 +1210,22 @@ async function boot() {
   $('rf-demo-replay').addEventListener('click', playDemo);
   $('rf-demo').addEventListener('click', (e) => { if (e.target === $('rf-demo')) closeDemo(); });
   $('rf-watch-btn').addEventListener('click', () => { tryFullscreenOnce(); playDemo(); });
+  ex.i2c_w_init();
+  $('rf-i2c-btn').addEventListener('click', () => { tryFullscreenOnce(); openI2c(); });
+  $('rf-i2c-close').addEventListener('click', closeI2c);
+  $('rf-i2c').addEventListener('click', (e) => { if (e.target === $('rf-i2c')) closeI2c(); });
+  for (const b of $('rf-i2c-modes').querySelectorAll('button')) {
+    b.addEventListener('click', () => {
+      stopI2cRun();
+      i2cMode = b.dataset.imode;
+      const st = ex.i2c_w_step_idx();
+      if (i2cMode === 'watch') { ex.i2c_w_load_sol(st); showI2cBanner(I2C_STEP_NOTES[st], false); renderI2c(); startI2cRun(); }
+      else { ex.i2c_w_clear(); showI2cBanner(i2cMode === 'copy' ? 'Copy mode: tap each dashed line to build the driver, then Run.' : 'Do mode: build your I2C driver, then tap Run or Step.', false); renderI2c(); }
+    });
+  }
+  $('rf-i2c-run').addEventListener('click', () => { if (i2cTimer) stopI2cRun(); else startI2cRun(); });
+  $('rf-i2c-step').addEventListener('click', () => { stopI2cRun(); stepI2cOnce(); });
+  $('rf-i2c-reset').addEventListener('click', () => { stopI2cRun(); ex.i2c_w_reset(); renderI2c(); });
 
   $('rf-details-btn').addEventListener('click', () => {
     tryFullscreenOnce();
