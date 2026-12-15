@@ -207,4 +207,18 @@ ex.details_set(1); if (ex.details_get() !== 1) { console.log('details_set failed
 if (ex.memory.buffer.byteLength !== 131072) { console.log('unexpected memory size', ex.memory.buffer.byteLength); fail++; }
 const imports = WebAssembly.Module.imports(new WebAssembly.Module(readFileSync(new URL('../web/core.wasm', import.meta.url))));
 if (imports.length) { console.log('unexpected imports', imports); fail++; }
+{
+  let gbad = 0;
+  ex.grid_start(0, 42);
+  if (ex.grid_bits() !== 4 || ex.grid_remaining() !== 64) gbad++;
+  let steps = 0;
+  while (ex.grid_lines() === 0 && steps++ < 200) {
+    let tgt = 0; for (let c = 0; c < 8; c++) { const v = ex.grid_cell(56 + c); if (v) { tgt = v; break; } }
+    const hop = ex.grid_hint_op(tgt);
+    if (!hop) { gbad++; break; }
+    ex.grid_step(hop);
+  }
+  if (ex.grid_lines() !== 1) gbad++;
+  if (gbad) { console.log('grid failed:', gbad); fail++; } else console.log('grid ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

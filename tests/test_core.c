@@ -394,6 +394,69 @@ static void test_bits_play(void) {
 }
 
 
+
+static u32 phi_closed(u32 n) {
+    if (!n) return 0u;
+    u32 bl = mb_bits_needed(n), pc = 0u, x = n;
+    while (x) { x &= x - 1u; ++pc; }
+    return bl + pc - 1u;
+}
+static void test_grid_bfs(void) {
+    /* Verify closed form Phi(n) = bitlength(n) + popcount(n) - 1 for xori 1 + slli at w = 3, 4, 8 */
+    const u32 widths[3] = { 3u, 4u, 8u };
+    for (u32 wi = 0; wi < 3u; ++wi) {
+        u32 w = widths[wi], lim = 1u << w;
+        u8 d[256];
+        mg_bfs(w, MGOP_XORI | MGOP_SLLI, d);
+        for (u32 n = 0; n < lim; ++n) {
+            CHECK(d[n] == phi_closed(n), "xori+slli w=%u n=%u dist=%u want=%u", w, n, d[n], phi_closed(n));
+        }
+    }
+    /* Verify Grok's exhaustive table at w = 8 */
+    {
+        u8 d[256];
+        const u32 exp_not_slli[7] = { 3, 4, 4, 5, 7, 5, 5 };
+        mg_bfs(8u, MGOP_NOT | MGOP_SLLI, d);
+        for (u32 n = 1; n <= 7; ++n) CHECK(d[n] == exp_not_slli[n - 1], "not+slli n=%u dist=%u", n, d[n]);
+        for (u32 n = 0; n < 256; ++n) CHECK(d[n] <= 15u, "not+slli all 256 reachable <= 15");
+
+        const u32 exp_not_srli[7] = { 8, 9, 7, 8, 10, 9, 6 };
+        mg_bfs(8u, MGOP_NOT | MGOP_SRLI, d);
+        for (u32 n = 1; n <= 7; ++n) CHECK(d[n] == exp_not_srli[n - 1], "not+srli n=%u dist=%u", n, d[n]);
+        for (u32 n = 0; n < 256; ++n) CHECK(d[n] <= 15u, "not+srli all 256 reachable <= 15");
+
+        mg_bfs(8u, MGOP_XORI | MGOP_SLLI | MGOP_NOT, d);
+        u32 mx = 0u;
+        for (u32 n = 0; n < 256; ++n) { CHECK(d[n] != 255u, "xori+slli+not reachable"); if (d[n] > mx) mx = d[n]; }
+        CHECK(mx == 11u && d[255] == 1u && d[254] == 2u && d[240] == 5u, "xori+slli+not max=11, 255->1, 254->2, 240->5");
+    }
+    /* Every Grid level definition: BFS proves every dealt cell reachable and mg_hint_op clears full 8x8 grid */
+    for (u32 lv = 0; lv < MG_LEVELS; ++lv) {
+        MiniGrid g;
+        mg_start(&g, lv, 777u + lv * 13u);
+        CHECK(mg_remaining(&g) == MG_CELLS, "lv %u starts with 64 cells", lv);
+        for (u32 i = 0; i < MG_CELLS; ++i) {
+            CHECK(g.board[i] != 0u && mg_par(&g, g.board[i]) > 0u, "lv %u cell %u reachable", lv, i);
+        }
+        /* Solve entire 8x8 grid using BFS hints, verifying par hits and 8 line clears */
+        u32 guard = 0u;
+        while (!g.won && guard++ < 2000u) {
+            u32 target = 0u;
+            for (u32 c = 0; c < MG_COLS; ++c) {
+                u32 v = g.board[(MG_ROWS - 1u) * MG_COLS + c];
+                if (v) { target = v; break; }
+            }
+            CHECK(target != 0u, "active bottom row has target");
+            u32 hop = mg_hint_op(&g, target);
+            CHECK(hop != 0u, "hint op found for lv %u target %u from %u", lv, target, g.reg);
+            mg_step(&g, hop);
+        }
+        CHECK(g.won && g.lines_cleared == MG_ROWS && mg_remaining(&g) == 0u, "lv %u full 8x8 grid cleared via BFS hints", lv);
+    }
+    /* Bit-width enforcement check: 4-bit not(0) == 15, not 255 */
+    CHECK(mg_apply_op(0u, MGOP_NOT, 0x0Fu) == 15u, "4-bit not(0) == 15");
+}
+
 static void test_bits_col_solvability(void) {
     /* Issue #28: every generated level across AND, OR, XOR, MIXED, SHIFT must be solvable within par. */
     for (u32 st = 0; st < MBS_COUNT; ++st) {
@@ -1167,6 +1230,7 @@ int main(void) {
     test_bits_play();
     test_bits_modes();
     test_bits_col_solvability();
+    test_grid_bfs();
     test_bubbles_ops();
     test_bubbles_add_and_pop();
     test_bubbles_goal_and_pointer();

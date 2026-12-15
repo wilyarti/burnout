@@ -2,8 +2,8 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
-import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.3';
-import { drawRobot } from './world.js?v=20261215.3';
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.4';
+import { drawRobot } from './world.js?v=20261215.4';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -150,8 +150,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     b.style.setProperty('--nc', col);
     b.setAttribute('aria-label', asm);
     b.append(h('b', null, mn), h('small', null, sub));
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); tapOp(op, asm); });
-    b.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tapOp(op, asm); } });
+    b.addEventListener('click', () => tapOp(op, asm));
     riscGrid.append(b);
   }
   sw.append(swRow, riscGrid);
@@ -197,8 +196,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     const sc = h('span', 'bcol-cell seed mono', '0'); seedCells[b] = sc; seedRow.row.append(sc);
     const mb = h('button', 'bcol-cell mask mono', '0'); mb.type = 'button';
     mb.style.setProperty('--nc', NEON_KEYS[b]);
-    mb.addEventListener('pointerdown', (e) => { e.preventDefault(); tapMask(b); });
-    mb.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tapMask(b); } });
+    mb.addEventListener('click', () => tapMask(b));
     maskBtns[b] = mb; maskRow.row.append(mb);
     const rc = h('span', 'bcol-cell res mono', '0'); rc.style.setProperty('--nc', NEON_KEYS[b]); resCells[b] = rc; resRow.row.append(rc);
   }
@@ -208,8 +206,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   for (const [bit, mn, sub, nc] of COL_OPS) {
     const b = h('button', 'bcol-op mono'); b.type = 'button'; b.style.setProperty('--nc', nc);
     b.append(h('b', null, mn), h('small', null, sub));
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); tapColOp(bit, mn); });
-    b.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tapColOp(bit, mn); } });
+    b.addEventListener('click', () => tapColOp(bit, mn));
     colOpBtns[bit] = b; colOpsRow.append(b);
   }
   const bColClr = h('button', 'bcol-op mono'); bColClr.type = 'button'; bColClr.style.setProperty('--nc', '#FF006C');
@@ -338,7 +335,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   }
   function tapOp(op, asm) {
     if (!started || overlay !== 'none') return;
-    if (ex.bits_op(op)) { popMsg = asm; popUntil = performance.now() + 2000; }
+    if (ex.bits_op(op)) { popMsg = asm; popUntil = performance.now() + 2500; pushCode(asm, false); }
     wake();
   }
   function setMode(m) { store().mode = m; persist(); labels(); }
@@ -352,28 +349,29 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     if (overlay === 'none') return;
     const st = store();
     if (overlay === 'intro') {
+      const desc = isCol()
+        ? 'Combine locked seed x6 and mask x7 column-by-column to match each target in x5.'
+        : isRisc()
+          ? 'Use RV32I bit operations to build each target value in register x5.'
+          : 'Build each falling number in register x5 by toggling neon bit keys.';
       ov.append(h('h3', null, look() === 0 ? 'Bits' : 'BITS ⚡'),
-        h('p', null, look() === 0
-          ? 'Numbers are floating down in ' + noun() + 's. Make the same number in register x5 by flipping bit switches. Each switch adds its weight. Match a number and it pops!'
-          : 'Corrupted values are falling toward the CPU. Build the same number in register x5, one bit switch at a time, to fix each one before it lands.'),
-        h('p', 'dim small', 'Best: Calm ' + (st.best[1] | 0) + (st.timedOpen ? ' · Timed ' + (st.best[0] | 0) : '')));
+        h('p', 'bov-desc', desc));
+      const row = h('div', 'brow');
+      row.append(btn('▶ Play Calm', () => { setMode(1); begin(); }));
+      if (st.timedOpen) row.append(btn('⚡ Timed', () => { setMode(0); begin(); }, 'btn ghost'));
+      else row.append(h('p', 'dim small blocked', 'Pop ' + UNLOCK_POPS + ' calm (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ') for Timed'));
+      const erow = h('div', 'brow three');
+      erow.append(
+        btn('Col Ops', () => { store().enc = 'col'; persist(); syncEncUi(); labels(); renderOverlay(); }, isCol() ? 'btn small' : 'btn ghost small'),
+        btn('Keys', () => { store().enc = 'keys'; persist(); syncEncUi(); labels(); renderOverlay(); }, (!isCol() && !isRisc()) ? 'btn small' : 'btn ghost small'),
+        btn('RISC', () => { store().enc = 'risc'; persist(); syncEncUi(); labels(); renderOverlay(); }, isRisc() ? 'btn small' : 'btn ghost small')
+      );
       const frow = h('div', 'brow');
       frow.append(
-        btn('Decimal (128..1)', () => { ex.bits_set_format(0); labels(); renderOverlay(); }, isHex() ? 'btn ghost small' : 'btn small'),
-        btn('Hex pairs (0x2A)', () => { ex.bits_set_format(1); labels(); renderOverlay(); }, isHex() ? 'btn small' : 'btn ghost small')
+        btn('Dec (128..1)', () => { ex.bits_set_format(0); labels(); renderOverlay(); }, isHex() ? 'btn ghost small' : 'btn small'),
+        btn('Hex (0x2A)', () => { ex.bits_set_format(1); labels(); renderOverlay(); }, isHex() ? 'btn small' : 'btn ghost small')
       );
-      const erow = h('div', 'brow');
-      erow.append(
-        btn('Column Ops (x6/x7/x5)', () => { store().enc = 'col'; persist(); syncEncUi(); labels(); renderOverlay(); }, isCol() ? 'btn small' : 'btn ghost small'),
-        btn('Neon Keys', () => { store().enc = 'keys'; persist(); syncEncUi(); labels(); renderOverlay(); }, (!isCol() && !isRisc()) ? 'btn small' : 'btn ghost small'),
-        btn('RISC Single', () => { store().enc = 'risc'; persist(); syncEncUi(); labels(); renderOverlay(); }, isRisc() ? 'btn small' : 'btn ghost small')
-      );
-      if (isHex()) ov.append(h('p', 'dim small', 'Hex pairs: split 8 bits into two 4-bit nibbles (A=10, B=11, C=12, D=13, E=14, F=15).'));
-      const row = h('div', 'brow');
-      row.append(btn('▶ Play', () => { setMode(1); begin(); }));
-      if (st.timedOpen) row.append(btn('Ready for speed?', () => { setMode(0); begin(); }, 'btn ghost'));
-      else row.append(h('p', 'dim small blocked', 'Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'));
-      ov.append(frow, erow, row);
+      ov.append(row, erow, frow);
     } else if (overlay === 'teach') {
       const v = lastPop;
       ov.append(h('h3', null, 'Fixed: ' + (isHex() ? hex2(v) : v)));
@@ -492,9 +490,10 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     const range = ex.bits_range(), nb = ex.bits_needed(range - 1);
     hInfo.textContent = (mode() === 1 ? 'Calm' : 'Lv ' + (lvl + 1)) + ' · 1–' + (range - 1) + ' · ' + nb + ' bits';
     let line;
-    if (reg) line = isHex() ? sums(reg, true) : sums(reg).replace(/ = \d+$/, '') + ' = ' + reg;
+    if (isRisc() && codeLog.length) line = codeLog.slice(-4).join(' ; ');
+    else if (reg) line = isHex() ? sums(reg, true) : sums(reg).replace(/ = \d+$/, '') + ' = ' + reg;
     else if (popMsg && now < popUntil) line = popMsg;
-    else line = started ? 'Flip switches to build a number' : '';
+    else line = started ? (isCol() ? 'Tap x7 mask bits, then an op' : isRisc() ? 'Tap RV32I ops to build x5' : 'Tap neon keys to build a number') : '';
     if (line !== cache.line) { sumline.textContent = line; sumline.classList.toggle('ok', !reg && !!popMsg && now < popUntil); cache.line = line; }
     const items = [];
     for (let i = 0; started && i < NPK; i++) if (ex.bits_pkt_state(i) === PK_FALLING && ex.bits_pkt_y(i) >= 0) items.push(ex.bits_pkt_value(i));
@@ -684,7 +683,8 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   }
 
   // ---------- loop (runs only while something moves) ----------
-  function needsFrame() { return active && (started && overlay === 'none' || parts.length || rings.length || flash); }
+  function anyInFlight() { if (!started) return false; for (let i = 0; i < NPK; i++) if (ex.bits_pkt_state(i) === PK_LOCKED || ex.bits_pkt_state(i) === PK_DEAD) return true; return false; }
+  function needsFrame() { return active && ((started && overlay === 'none' && (mode() === 0 || anyInFlight())) || parts.length || rings.length || flash); }
   function frame(ts) {
     raf = 0;
     if (!active) return;

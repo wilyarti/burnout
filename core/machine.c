@@ -5,6 +5,7 @@
  * All logical state lives in the single static g_machine struct. No heap. */
 #include "machine.h"
 #include "mini_bits.h"
+#include "mini_grid.h"
 #include "mini_games.h"
 
 #define MAX_LINES   32
@@ -534,6 +535,7 @@ typedef struct {
     Overworld world;
     /* bonus mini games (#10-#15) */
     MiniBits  mb;
+    MiniGrid  grid;
     MiniBub   bub;
     MiniOdo   odo;
     MiniShift shift;
@@ -1398,6 +1400,20 @@ void bits_col_reset(void) { mb_col_reset(&g_machine.mb); }
 u32  bits_min_ops(u32 stage, u32 seed, u32 target) { return mb_min_ops(stage, seed, target); }
 u32  bits_col_hint_op(void) { return mb_col_hint_op(&g_machine.mb); }
 u32  bits_col_hint_mask(void) { return mb_col_hint_mask(&g_machine.mb); }
+void grid_start(u32 level, u32 seed) { mg_start(&g_machine.grid, level, seed); }
+u32  grid_step(u32 op_bit) { return mg_step(&g_machine.grid, op_bit); }
+u32  grid_cell(u32 idx) { return idx < MG_CELLS ? (u32)g_machine.grid.board[idx] : 0u; }
+u32  grid_reg(void) { return g_machine.grid.reg; }
+u32  grid_bits(void) { return g_machine.grid.bits; }
+u32  grid_ops(void) { return g_machine.grid.allowed_ops; }
+u32  grid_ops_used(void) { return g_machine.grid.ops_used; }
+u32  grid_lines(void) { return g_machine.grid.lines_cleared; }
+u32  grid_remaining(void) { return mg_remaining(&g_machine.grid); }
+u32  grid_won(void) { return g_machine.grid.won; }
+u32  grid_par(u32 value) { return mg_par(&g_machine.grid, value); }
+u32  grid_hint_op(u32 target) { return mg_hint_op(&g_machine.grid, target); }
+u32  grid_par_hits(void) { return g_machine.grid.par_hits; }
+u32  grid_total_clears(void) { return g_machine.grid.total_clears; }
 
 /* ---------- Bonus mini games (#11-#15) ---------- */
 void odo_start(u32 challenge) { mb_odo_start(&g_machine.odo, challenge); }

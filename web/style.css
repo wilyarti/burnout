@@ -252,12 +252,15 @@ body.bits #progcard, body.bits #puzzles, body.bits #brief, body.bits #regcard, b
 .binfo { color: var(--cyber); margin-left: auto; }
 .bstage { position: relative; border-radius: 12px; border: 1px solid var(--edge); background: var(--field); overflow: hidden; }
 .bfield { display: block; width: 100%; }
-.bov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px; text-align: center; background: rgba(4,6,13,.82); }
+.bov { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px; padding: 10px 10px 12px; text-align: center; background: rgba(4,6,13,.84); overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .bov[data-kind="teach"] { background: rgba(4,6,13,.9); }
 .bov h3 { margin: 0; font: 800 22px var(--mono); letter-spacing: 3px; color: var(--cyber); }
 .bov h3.bad { color: var(--fault); }
 .bov p { margin: 0; font-size: 14px; color: #c9d1ec; }
-.bov .brow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.bov .brow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: 100%; }
+.bov .brow.three { grid-template-columns: repeat(3, 1fr); }
+.bov .bov-desc { font-size: 12px; line-height: 1.3; }
+.bov .btn { min-height: 40px; padding: 4px 6px; font-size: 12px; }
 .bov > .btn { width: 100%; }
 .bsums { font-size: 17px !important; color: var(--acid) !important; font-weight: 700; }
 .bcols { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; width: 100%; }
@@ -452,7 +455,7 @@ body.bits #progcard, body.bits #puzzles, body.bits #brief, body.bits #regcard, b
 /* Bits: sky stage, pastel toggles with the weight underneath */
 :root[data-theme="soft"] .bstage { background: linear-gradient(#D9EEFF, #F5FBFF); border: 3px solid #fff; border-radius: 22px; box-shadow: var(--shadow); }
 :root[data-theme="soft"] .bov { background: rgba(255,248,239,.93); color: var(--fg); }
-:root[data-theme="soft"] .bov h3 { font-size: 26px; letter-spacing: 0; font-weight: 900; color: var(--fg); }
+:root[data-theme="soft"] .bov h3 { font-size: 20px; letter-spacing: 0; font-weight: 900; color: var(--fg); }
 :root[data-theme="soft"] .bov h3.bad { color: var(--bad); }
 :root[data-theme="soft"] .bov p { color: #3E4658; }
 :root[data-theme="soft"] .bsums, :root[data-theme="soft"] .bsum.ok { color: #1E6B40 !important; }
@@ -752,7 +755,7 @@ body.bubbles main { padding-left: 4px; padding-right: 4px; padding-bottom: calc(
 :root[data-details] .bb-legend { margin: 1px 8px 0; font-size: 10px; }
 
 /* ---------- snap-to-view & tutor/walkthrough mode indicator ---------- */
-.card { scroll-margin-top: 6px; }
+.card { scroll-margin-top: 52px; }
 .tutor-bar {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin: 4px 4px 4px; padding: 6px 10px; border-radius: 12px;
@@ -829,7 +832,7 @@ body.grid #chapters, body.grid #puzzles { display: none; }
   display: flex; align-items: center; gap: 6px; margin: 0 2px 6px;
 }
 .ng-nav {
-  min-width: 34px !important; min-height: 34px !important; padding: 0 !important;
+  min-width: 44px !important; min-height: 44px !important; padding: 0 !important;
   border-radius: 10px !important; background: #101526 !important;
   border: 1px solid #2A3558 !important; color: #EEF3FF !important; font-size: 18px !important;
 }
@@ -948,8 +951,12 @@ body.grid #chapters, body.grid #puzzles { display: none; }
 }
 
 .ng-keypad {
-  display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 5px;
 }
+.ng-op[hidden] { display: none; }
+.ng-op, .ng-sq, .bcol-op, .bcol-cell.mask, .brisc-btn { touch-action: manipulation; }
+.ng-op.hint-op { outline: 2.5px solid #FFEE00; outline-offset: 1px; box-shadow: 0 0 14px rgba(255,238,0,.8); }
+.ng-op.hint.on { background: rgba(255,238,0,.18); border-color: #FFEE00; }
 .ng-op {
   min-height: 44px; padding: 3px 2px; border-radius: 9px;
   background: #0F1426; border: 1.5px solid color-mix(in srgb, var(--nc, #00FFFF) 58%, #1E2744 42%);
@@ -1102,3 +1109,19 @@ body.grid #chapters, body.grid #puzzles { display: none; }
   box-shadow: 0 0 14px rgba(255,230,0,.75);
 }
 .bcol-op.hint.on { background: rgba(255,230,0,.18); border-color: #FFE600; }
+
+/* ---------- Consistent sticky Mode / Exit bar across every screen ---------- */
+.modebar {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 5px 8px; margin: 0 0 6px; border-radius: 12px;
+  background: color-mix(in srgb, var(--panel, #FFF8EF) 92%, transparent);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--edge);
+  box-shadow: 0 2px 10px rgba(0,0,0,.08);
+}
+.modebar .btn { min-height: 38px; padding: 2px 10px; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.modebar-title { font-weight: 900; font-size: 13px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modes-sheet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.modes-btn { min-height: 44px !important; font-size: 13px !important; font-weight: 800; }
+.bctl .btn { min-height: 44px; }
