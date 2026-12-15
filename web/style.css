@@ -1132,3 +1132,77 @@ body.grid #chapters, body.grid #puzzles { display: none; }
 .ng-clk-track{flex:1;height:6px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
 .ng-clk-fill{height:100%;width:0;background:linear-gradient(90deg,#00FFFF,#39FF14);transition:width .12s ease}
 .ng-clk.warn .ng-clk-fill{background:linear-gradient(90deg,#F59E0B,#EF4444)}
+
+/* ---------- Viewport-fit mobile layout (fits ~640-720px mobile browser viewports without clipping) ---------- */
+body.bits main, body.grid main, body.bubbles main {
+  padding-top: 4px !important;
+  padding-left: 4px !important;
+  padding-right: 4px !important;
+  padding-bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+}
+.modebar { padding: 3px 6px; margin: 0 0 4px; gap: 6px; }
+.modebar .btn { min-height: 36px; padding: 2px 9px; font-size: 12px; }
+
+/* Grid 8x8 compact vertical fit */
+#gridcard { padding: 6px 6px 6px !important; }
+.ng-hud { margin: 0 1px 3px; gap: 4px; }
+.ng-nav { min-width: 36px !important; min-height: 36px !important; font-size: 16px !important; }
+.ng-title { font-size: 14px; }
+.ng-rules { margin: 0 1px 3px; padding: 3px 6px; font-size: 10.5px; }
+.ng-clk { padding: 3px 6px; margin-bottom: 3px; font-size: 10.5px; }
+.ng-stage { padding: 4px 4px 3px; }
+.ng-grid { gap: 2px; }
+.ng-sq {
+  aspect-ratio: auto !important;
+  height: clamp(23px, 4.0dvh, 36px);
+  font-size: 11px;
+  border-radius: 5px;
+}
+.ng-linetag { margin-top: 3px; font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ng-console { margin-top: 4px; padding: 5px 5px; }
+.ng-regbar { margin-bottom: 3px; }
+.ng-regval { font-size: 14px; }
+.ng-leds { gap: 3px; margin-bottom: 4px; }
+.ng-led { height: 22px; font-size: 12px; }
+.ng-keypad { gap: 4px; }
+.ng-op { min-height: 40px; padding: 2px 2px; }
+.ng-op b { font-size: 12px; }
+.ng-msg { margin: 3px 2px 2px; min-height: 14px; font-size: 10.5px; }
+.ng-ctl { margin-top: 2px; gap: 4px; }
+.ng-ctl .btn { min-height: 36px !important; padding: 2px 10px !important; font-size: 11.5px !important; }
+
+/* Bits compact vertical fit */
+.bits { padding: 5px 6px; }
+.bhud { padding: 0 2px 3px; font-size: 11.5px; }
+.bov { gap: 4px; padding: 6px 8px; }
+.bov h3 { font-size: 17px; letter-spacing: 2px; }
+.bov .bov-desc { font-size: 11px; line-height: 1.2; }
+.bov .btn { min-height: 34px; padding: 2px 6px; font-size: 11.5px; }
+.bbunker { padding: 4px 8px; gap: 6px; }
+.bnk-lcd { font-size: 16px; padding: 2px 6px; min-width: 38px; }
+.bnk-room { min-height: 28px; padding: 2px 10px; }
+.bnk-door { width: 12px; height: 18px; }
+.bnk-bot { font-size: 17px; }
+.bnk-mon .brdec { font-size: 18px !important; }
+.bcombo { padding: 3px 6px; font-size: 10px; }
+.bcolbox { margin-top: 4px; padding: 5px 5px; }
+.bcol-stages { margin-bottom: 4px; gap: 3px; }
+.bcol-st { min-height: 28px; padding: 1px 7px; font-size: 10.5px; }
+.bcol-code { min-height: 22px; padding: 2px 5px; margin-bottom: 4px; font-size: 10px; }
+.bcol-grid { gap: 3px; margin-bottom: 4px; }
+.bcol-cell.seed { height: 24px; font-size: 12px; }
+.bcol-cell.mask { min-height: 38px; font-size: 14px; }
+.bcol-cell.res { height: 26px; font-size: 13px; }
+.bcol-ops { gap: 4px; }
+.bcol-op { min-height: 40px; padding: 2px 2px; }
+.bcol-op b { font-size: 12px; }
+.bctl { margin-top: 4px; gap: 4px; }
+.bctl .btn { min-height: 36px !important; font-size: 11.5px; }
+
+/* Bubbles compact vertical fit on short screens */
+@media (max-height: 760px) {
+  .bubbles, :root[data-theme="soft"] #bubblescard { padding: 4px 4px 6px; margin-top: 2px; }
+  .bb-stage { padding: 2px 0; }
+  .bb-cell { min-height: 32px; }
+  .bb-op { min-height: 38px; }
+}

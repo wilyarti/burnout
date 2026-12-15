@@ -1,7 +1,7 @@
 // BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30 & #33).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.6';
-import { drawRobot } from './world.js?v=20261215.6';
+import { loadCore } from './core.js?v=20261215.7';
+import { drawRobot } from './world.js?v=20261215.7';
 
 const OPS = ['li', 'addi', 'add', 'sub', 'lw', 'sw', 'beq', 'bne', 'blt', 'bge', 'jal', 'j'];
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
@@ -512,7 +512,7 @@ function openSheet(idx) {
 function closeSheet() { $('rf-sheet').hidden = true; }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.6');
+  core = await loadCore('./refresh.wasm?v=20261215.7');
   ex = core.ex;
 
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);

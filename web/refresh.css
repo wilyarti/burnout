@@ -293,3 +293,12 @@ html, body {
   font-size: 12px;
   text-align: center;
 }
+
+@media (max-height: 740px) {
+  .rf-app { gap: 3px; padding: 3px 5px; }
+  .rf-btn, .rf-lvl-btn { min-height: 38px; font-size: 12px; }
+  .rf-seg-btn { min-height: 34px; font-size: 12px; }
+  .rf-canvas { height: min(256px, 34dvh); }
+  .rf-row { min-height: 38px; }
+  .rf-stat strong { font-size: 13px; }
+}
