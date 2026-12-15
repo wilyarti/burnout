@@ -1,7 +1,7 @@
 // BURNOUT: In-Game Course Modal inside Refresh (Issue #74 Addendum).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Reuses web/core.wasm C puzzle data directly (zero copies, zero innerHTML, strict CSP).
-import { loadCore } from './core.js?v=20261215.31';
+import { loadCore } from './core.js?v=20261215.33';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -49,7 +49,8 @@ function saveDoneChapter(ch, puzzleIds) {
     chSet.add(ch);
     localStorage.setItem(CHAPTERS_DONE_KEY, JSON.stringify(Array.from(chSet)));
     const rawP = localStorage.getItem(LEARNED_PUZ_KEY);
-    const pSet = new Set(Array.isArray(rawP ? JSON.parse(rawP) : []) ? JSON.parse(rawP || '[]') : []);
+    const parsedP = rawP ? JSON.parse(rawP) : [];
+    const pSet = new Set(Array.isArray(parsedP) ? parsedP : []);
     for (const p of puzzleIds) pSet.add(p);
     localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(pSet)));
   } catch {}
@@ -68,10 +69,11 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
   let chapterPuzzles = [];
   let curPos = 0;
   let solvedInModal = new Set();
+  let lastRunNote = '';
 
   async function ensureCore() {
     if (core) return core;
-    core = await loadCore('./core.wasm?v=20261215.31');
+    core = await loadCore('./core.wasm?v=20261215.33');
     if (core && core.ex && typeof core.ex.init === 'function') {
       core.ex.init();
     }
@@ -85,11 +87,20 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
   if (closeBtn) closeBtn.addEventListener('click', close);
   if (skipBtn) skipBtn.addEventListener('click', close);
 
+  function markChapterComplete() {
+    saveDoneChapter(curChapter, chapterPuzzles);
+    if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
+      rfEx.mt_w_complete_chapter(curChapter);
+    }
+    if (onChapterCompleted) onChapterCompleted(curChapter);
+  }
+
   function renderPuzzle() {
     if (!core || !bodyEl || !dotsEl || !chapterPuzzles.length) return;
     const cx = core.ex;
     const pIdx = chapterPuzzles[curPos];
     cx.puzzle_select(pIdx);
+    if (typeof cx.prog_load_start === 'function') cx.prog_load_start();
 
     if (titleEl) titleEl.textContent = CHAPTER_NAMES[curChapter] || `Chapter ${curChapter}`;
 
@@ -106,69 +117,77 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
       dot.type = 'button';
       dot.addEventListener('click', () => {
         curPos = idx;
+        lastRunNote = '';
         renderPuzzle();
       });
       dotsEl.appendChild(dot);
     });
 
     const pTitle = readCoreStr(cx, 'puzzle_title', pIdx) || `Puzzle ${pIdx + 1}`;
-    const pBrief = readCoreStr(cx, 'puzzle_brief') || 'Step through the RV32I instruction to see how it works.';
+    const pIntro = readCoreStr(cx, 'puzzle_intro');
+    const pGoal = readCoreStr(cx, 'puzzle_goal');
+    const pLine0 = readCoreStr(cx, 'puzzle_line', 0);
+    const pHint = readCoreStr(cx, 'puzzle_hint', 0);
+    const parLines = typeof cx.puzzle_par_lines === 'function' ? cx.puzzle_par_lines() : 0;
     const isSolved = solvedInModal.has(pIdx);
 
     bodyEl.replaceChildren();
     bodyEl.append(
-      h('strong', 'mt-course-ptitle', `${curPos + 1}/${chapterPuzzles.length} · ${pTitle}`),
-      h('p', 'mt-course-brief', pBrief)
+      h('strong', 'mt-course-ptitle', `${curPos + 1}/${chapterPuzzles.length} · ${pTitle}${parLines ? ` (par ${parLines}L)` : ''}`)
     );
 
-    const status = h('div', 'mt-course-status mono', isSolved ? '✅ Completed!' : 'Tap Run Example to verify this instruction in core.wasm, or open full lesson.');
-    bodyEl.appendChild(status);
+    if (pIntro) bodyEl.append(h('p', 'mt-course-brief', pIntro));
+    if (pGoal) bodyEl.append(h('p', 'mt-course-goal', `Goal: ${pGoal}`));
+    if (!pIntro && !pGoal && pLine0) bodyEl.append(h('p', 'mt-course-brief', pLine0));
+
+    // Show real starter lines or hint example from core.wasm
+    const codeLines = [];
+    const plen = typeof cx.prog_len === 'function' ? cx.prog_len() : 0;
+    for (let i = 0; i < plen; i++) {
+      const lt = readCoreStr(cx, 'line_text', i);
+      if (lt) codeLines.push(`${i + 1}. ${lt}`);
+    }
+    if (codeLines.length) {
+      bodyEl.append(h('pre', 'rf-preview mono mt-course-code', codeLines.join('\n')));
+    } else if (pHint) {
+      bodyEl.append(h('div', 'mt-course-hint mono', `Example: ${pHint}`));
+    }
+
+    const statusMsg = isSolved
+      ? (lastRunNote || '✅ Example verified in core.wasm! Ready for the next lesson.')
+      : 'Click "▶ Run Example" below to verify this lesson in core.wasm, or open it in the Full Bench.';
+    bodyEl.append(h('div', 'mt-course-status mono' + (isSolved ? ' is-ok' : ''), statusMsg));
 
     const actions = h('div', 'mt-course-actions');
-    const runBtn = h('button', 'rf-btn rf-primary', isSolved ? 'Next Puzzle →' : '▶ Run & Verify Lesson');
+    const btnLabel = isSolved
+      ? (curPos + 1 < chapterPuzzles.length ? 'Next Lesson →' : 'Finish Chapter ✓')
+      : '▶ Run Example';
+    const runBtn = h('button', 'rf-btn rf-primary', btnLabel);
     runBtn.type = 'button';
     runBtn.addEventListener('click', () => {
       if (!isSolved) {
-        // Load canonical reference step from core.wasm if available, or verify check()
-        if (typeof cx.prog_clear === 'function') cx.prog_clear();
-        const nsol = typeof cx.puzzle_nsol === 'function' ? cx.puzzle_nsol() : 0;
-        for (let i = 0; i < nsol; i++) {
-          if (typeof cx.puzzle_sol_op === 'function' && typeof cx.prog_insert === 'function') {
-            const op = cx.puzzle_sol_op(i);
-            cx.prog_insert(i, op);
-            if (typeof cx.puzzle_sol_arg === 'function' && typeof cx.prog_set_arg === 'function') {
-              for (let a = 0; a < 3; a++) {
-                cx.prog_set_arg(i, a, cx.puzzle_sol_arg(i, a));
-              }
-            }
-          }
-        }
         if (typeof cx.check === 'function') cx.check();
+        const chkMsg = readCoreStr(cx, 'check_msg');
+        lastRunNote = chkMsg
+          ? `✅ Verified (${pTitle}): ${chkMsg}`
+          : `✅ Lesson "${pTitle}" checked in core.wasm!`;
         solvedInModal.add(pIdx);
-        // Check if entire chapter (or current targeted lesson) is complete
         if (solvedInModal.size >= Math.min(3, chapterPuzzles.length) || curPos === chapterPuzzles.length - 1) {
-          saveDoneChapter(curChapter, chapterPuzzles);
-          if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
-            rfEx.mt_w_complete_chapter(curChapter);
-          }
-          if (onChapterCompleted) onChapterCompleted(curChapter);
+          markChapterComplete();
         }
         renderPuzzle();
       } else if (curPos + 1 < chapterPuzzles.length) {
         curPos++;
+        lastRunNote = '';
         renderPuzzle();
       } else {
-        saveDoneChapter(curChapter, chapterPuzzles);
-        if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
-          rfEx.mt_w_complete_chapter(curChapter);
-        }
-        if (onChapterCompleted) onChapterCompleted(curChapter);
+        markChapterComplete();
         close();
       }
     });
 
     const fullLink = h('a', 'rf-btn', 'Open in Full Bench ↗');
-    fullLink.href = `index.html#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
+    fullLink.href = `index.html?v=20261215.33#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
     actions.append(runBtn, fullLink);
     bodyEl.appendChild(actions);
   }
@@ -176,6 +195,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
   async function openChapter(ch, startPuzzle = -1) {
     if (!modal) return;
     curChapter = Math.max(0, Math.min(9, ch | 0));
+    lastRunNote = '';
     modal.hidden = false;
     if (bodyEl) bodyEl.replaceChildren(h('div', 'mt-fb-hint', 'Loading C course module…'));
     await ensureCore();

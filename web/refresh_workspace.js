@@ -266,7 +266,7 @@ export function createRefreshWorkspace({
 
   // Desktop draggable floating windows via titlebar (uses CSS classes + transform)
   let topZ = 30;
-  for (const key of ['code', 'tools', 'tooltip', 'unlocks']) {
+  for (const key of ['memtree', 'code', 'tools', 'tooltip', 'unlocks']) {
     const win = panels[key];
     const bar = win?.querySelector('.rf-win-bar');
     if (!win || !bar) continue;
