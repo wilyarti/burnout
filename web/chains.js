@@ -1,7 +1,7 @@
 // BURNOUT: Chains — Visual Linked-List Assembly Game with Candy Crush-style DDA Pointer Faults.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.20';
-import { drawRobot } from './world.js?v=20261215.20';
+import { loadCore } from './core.js?v=20261215.21';
+import { drawRobot } from './world.js?v=20261215.21';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -64,17 +64,19 @@ function stopRun() {
 
 function renderCanvas() {
   const canvas = $('ch-canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
   const rect = canvas.getBoundingClientRect();
-  const cw = Math.max(280, Math.round(rect.width));
-  const ch = Math.max(180, Math.round(rect.height));
-  if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
-    canvas.width = cw * dpr;
-    canvas.height = ch * dpr;
+  const cw = Math.max(260, Math.round(rect.width || 320));
+  const ch = Math.max(160, Math.round(rect.height || 200));
+  const bw = Math.min(3840, Math.round(cw * dpr));
+  const bh = Math.min(2160, Math.round(ch * dpr));
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
   }
   const ctx = canvas.getContext('2d');
   ctx.save();
-  ctx.scale(dpr, dpr);
+  ctx.scale(bw / cw, bh / ch);
   ctx.fillStyle = '#05060B';
   ctx.fillRect(0, 0, cw, ch);
 
@@ -292,7 +294,7 @@ function openSheet() {
 }
 
 async function boot() {
-  core = await loadCore('./chains.wasm?v=20261215.20');
+  core = await loadCore('./chains.wasm?v=20261215.21');
   ex = core.ex;
   ex.ch_w_init((Date.now() & 0xFFFFFFFF) >>> 0);
   ex.ch_w_load_sol(0); // Start with Stage 1 loaded so player can immediately Run or inspect
@@ -327,7 +329,14 @@ async function boot() {
   $('ch-reset').addEventListener('click', () => { stopRun(); ex.ch_w_reset(); showBanner('Heap reset — DDA Mercy active if you just hit a fault!', false); renderAll(); });
   $('ch-clear').addEventListener('click', () => { stopRun(); ex.ch_w_clear(); ex.ch_w_reset(); showBanner('Program cleared.', false); renderAll(); });
 
-  window.addEventListener('resize', renderCanvas);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(renderCanvas).observe($('ch-canvas'));
+  else window.addEventListener('resize', renderCanvas);
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'Enter') { e.preventDefault(); $('ch-run').click(); }
+    else if (e.key === ' ') { e.preventDefault(); $('ch-step').click(); }
+    else if (e.key >= '1' && e.key <= '6') { stopRun(); ex.ch_w_load_stage(Number(e.key) - 1); showBanner('', false); renderAll(); }
+  });
   renderAll();
 }
 
