@@ -7,6 +7,7 @@
 #include "../core/ref_lib.h"
 #include "../core/chains.h"
 #include "../core/skills.h"
+#include "../core/mem_tree.h"
 #include "../core/i2c.h"
 #include <stdio.h>
 #include <string.h>
@@ -2028,6 +2029,66 @@ static void test_refresh_glitches_sensors_stress(void) {
     CHECK(s.stress == 0u, "ref_relax clamps at 0");
 }
 
+
+static void test_mem_tree_and_lessons(void) {
+    /* Issue #69: Every Refresh-required RV32I instruction must map to an existing lesson */
+    CHECK(skills_validate_lessons() == 1u, "all Refresh-required RV32I instructions have valid lessons");
+
+    /* Tree decode & address bit-fields */
+    CHECK(mt_node_count() == MT_MAX_NODES, "mem_tree has 17 hierarchy nodes");
+    CHECK(mt_region_count() == MT_MAX_REGIONS, "mem_tree has 11 regions");
+    u32 ch = 0, rank = 0, bank = 0, row = 0, col = 0;
+    tree_addr_fields(0x1B25Fu, &ch, &rank, &bank, &row, &col);
+    CHECK(ch == 1u && rank == 1u && bank == 3u && row == 18u && col == 31u, "tree_addr_fields srli+andi decode");
+    u8 path[MT_MAX_PATH];
+    u32 plen = tree_decode(0x00000u, path);
+    CHECK(plen >= 4u && path[0] == 0u, "tree_decode starts at Memory Controller root");
+    u32 plen2 = tree_decode(0x18000u, path);
+    CHECK(plen2 >= 2u && path[0] == 0u, "tree_decode handles high address");
+
+    /* BFS par proof on small regions */
+    CHECK(mt_bfs_par(0u, 1u, 1u, FLT_FLIP) == 1u, "BFS par 1-bit flip == 1");
+    CHECK(mt_bfs_par(0xFu, 0xAu, 4u, FLT_STUCK1) == 1u, "BFS par 1x4 stuck-at-1 == 1");
+    CHECK(mt_bfs_par(0x00u, 0x5Au, 8u, FLT_STUCK0) == 1u, "BFS par 1x8 stuck-at-0 == 1");
+
+    /* One-time repair across all 10 memory regions -> CPU boot */
+    MemTreeState mt;
+    mt_init(&mt);
+    CHECK(mt.recovered_bytes == 0u && mt.repaired_mask == 0u && mt.cpu_booted == 0u, "mt_init clean state");
+    CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked before regions repaired");
+
+    /* Deterministic rowhammer on unrepaired region 4 */
+    mt_select_region(&mt, 4u);
+    CHECK(mt_trigger_rowhammer(&mt, 1u) == 2u, "rowhammer triggers on unrepaired region");
+
+    for (u32 r = 0u; r < 10u; r++) {
+        CHECK(mt_select_region(&mt, r) == 1u, "select region %u", r);
+        const MemRegionSpec *sp = mt_region_get(r);
+        CHECK(mt_broken_bits_total(&mt) > 0u, "region %u starts broken", r);
+        for (u32 row_i = 0u; row_i < mt.cur_rows; row_i++) {
+            u32 bad = mt.bad[row_i], good = mt.good[row_i];
+            if (bad == good) continue;
+            u32 imm = 0u;
+            if (sp->fault == FLT_FLIP || sp->fault == FLT_MIXED) imm = bad ^ good;
+            else if (sp->fault == FLT_STUCK1 || sp->fault == FLT_STUCK0) imm = good;
+            else if (sp->fault == FLT_SHIFT) imm = 2u;
+            else if (sp->fault == FLT_LOST) imm = mt.parity_word;
+            mt_apply_op(&mt, row_i, sp->fault, imm);
+        }
+        CHECK(mt_broken_bits_total(&mt) == 0u, "region %u repaired to 0 broken bits", r);
+        CHECK(((mt.repaired_mask >> r) & 1u) == 1u, "region %u marked permanently repaired", r);
+    }
+    u32 bytes_after_all = mt.recovered_bytes;
+    CHECK(bytes_after_all > 0u, "recovered_bytes awarded across all 10 regions");
+
+    /* One-time permanence: re-selecting & re-checking region 0 awards 0 extra bytes */
+    mt_select_region(&mt, 0u);
+    CHECK(mt_check_complete(&mt) == 0u && mt.recovered_bytes == bytes_after_all, "one-time repair never double-pays");
+
+    /* CPU boot ending succeeds once all 10 regions repaired */
+    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds after all 10 regions repaired");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -2066,6 +2127,7 @@ int main(void) {
     test_bubbles_match3();
     test_skills_dag();
     test_refresh_glitches_sensors_stress();
+    test_mem_tree_and_lessons();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -1,11 +1,13 @@
-/* BURNOUT: Unified Skill Tree DAG across all games (Issue #62).
+/* BURNOUT: Unified Skill Tree DAG across all games (Issues #62, #69).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
  * Flat C99, zero heap allocation, single-source table exported via web/skills.wasm. */
 #ifndef BURNOUT_SKILLS_H
 #define BURNOUT_SKILLS_H
 #include "util.h"
 
-#define SKILL_MAX_REQ 4u
+#define SKILL_MAX_REQ   4u
+#define SKILL_NO_LESSON 0xFFu
+#define SKILL_MAX_PUZ   66u /* index.html puzzles 0..66 */
 
 enum {
     SK_KIND_ROOT     = 0,
@@ -31,6 +33,8 @@ typedef struct {
     u8          tier;           /* visual column 0..10 */
     u8          is_rv32i;       /* 1 for the 40 base RV32I instructions */
     u8          datasheet_tier; /* 1..20 module data sheet in Refresh, or 0 */
+    u8          lesson_lo;      /* first index.html puzzle teaching this skill, or SKILL_NO_LESSON */
+    u8          lesson_hi;      /* last index.html puzzle teaching this skill, or SKILL_NO_LESSON */
     const char *name;
     const char *desc;
     const char *encoding;
@@ -43,6 +47,7 @@ u32              skills_count(void);
 const SkillNode *skills_get(u32 idx);
 i32              skills_find(const char *id);
 u32              skills_rv32i_count(void);
-u32              skills_validate_dag(void); /* returns 1 if valid DAG, all reqs exist, all reachable, 40 RV32I */
+u32              skills_validate_dag(void);     /* returns 1 if valid DAG, all reqs exist, all reachable, 40 RV32I */
+u32              skills_validate_lessons(void); /* returns 1 if every Refresh-required RV32I insn has valid lesson_lo..lesson_hi */
 
 #endif

@@ -39,7 +39,8 @@ enum {
 /* MMIO offsets from gp (x3 in RV32I / x28 in ARM64) */
 enum {
     REF_OFF_MOVE    = 0,   /* move N=0, E=1, S=2, W=3 (wraps mod w/h) */
-    REF_OFF_MINE    = 4,   /* mine cell under drone */
+    REF_OFF_MINE    = 4,   /* repair cell under bot (alias REF_OFF_REPAIR) */
+    REF_OFF_REPAIR  = 4,
     REF_OFF_SENSE   = 8,   /* 1 if alive, 0 if dead, -1 if dud */
     REF_OFF_TICKS   = 12,  /* ticks left; store flips dir */
     REF_OFF_POSX    = 16,  /* drone x column */

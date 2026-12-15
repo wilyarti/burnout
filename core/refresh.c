@@ -1855,7 +1855,7 @@ u32 ref_dry_run_16(const RefreshState *s, u32 *out_rate_x10, u32 *out_wasted, u3
 /* --- Named MMIO slot helper & assembly formatter --- */
 static const char *mmio_name(i32 off, int is_store) {
     if (off == REF_OFF_MOVE)    return "MOVE";
-    if (off == REF_OFF_MINE)    return "MINE";
+    if (off == REF_OFF_MINE)    return "REPAIR";
     if (off == REF_OFF_SENSE)   return "SENSE";
     if (off == REF_OFF_TICKS)   return is_store ? "TURN" : "TICKS";
     if (off == REF_OFF_POSX)    return "POSX";
@@ -1993,13 +1993,13 @@ static u32 fmt_arm64_instr(char *out, u32 cap, const RefInstr *in, u32 with_real
     case ROP_J:    buf_s(&b, "b #"); buf_i(&b, in->imm); break;
     case ROP_JALR: buf_s(&b, "ret"); if (with_real) buf_s(&b, "  // x30"); break;
     case ROP_ARM_POST_MINE:
-        buf_s(&b, "str xzr, [x28, #MINE], #"); buf_s(&b, k_dirs[((u32)in->imm) & 3u]);
+        buf_s(&b, "str xzr, [x28, #REPAIR], #"); buf_s(&b, k_dirs[((u32)in->imm) & 3u]);
         break;
     case ROP_ARM_STP_MINE:
-        buf_s(&b, "stp x0, x1, [x28, #MINE]");
+        buf_s(&b, "stp x0, x1, [x28, #REPAIR]");
         break;
     case ROP_ARM_NEON_ROW:
-        buf_s(&b, "st1 {v0.4s}, [x28, #MINE]");
+        buf_s(&b, "st1 {v0.4s}, [x28, #REPAIR]");
         break;
     default: buf_s(&b, "nop"); break;
     }
@@ -2022,18 +2022,18 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
         }
         break;
     case ROP_SW:
-        if (in->rs1 == R_GP && in->imm == REF_OFF_MINE)      buf_s(&b, "Press MINE: refresh the ore cell under the drone.");
+        if (in->rs1 == R_GP && in->imm == REF_OFF_MINE)      buf_s(&b, "Pulse REPAIR: restore the DRAM cell under the repair bot.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_MOVE) { buf_s(&b, "Write "); buf_s(&b, rs2); buf_s(&b, " to MOVE: step 1 square (wraps at edges)."); }
         else if (in->rs1 == R_GP && in->imm == REF_OFF_BANK) buf_s(&b, "Switch active DRAM bank (0 or 1).");
         else if (in->rs1 == R_SP) buf_s(&b, "Store register into 64-byte scratchpad RAM.");
         else buf_s(&b, "Write to hardware peripheral bus.");
         break;
     case ROP_LW:
-        if (in->rs1 == R_GP && in->imm == REF_OFF_SENSE)        buf_s(&b, "Read SENSE: 1 if lit, 0 if dark, -1 if Dud.");
+        if (in->rs1 == R_GP && in->imm == REF_OFF_SENSE)        buf_s(&b, "Read SENSE: 1 if intact, 0 if dead, -1 if Dead-Short.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_ROWMASK) buf_s(&b, "Read ROWMASK: all lit cells in this row as a bitmask.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_TICKS)   buf_s(&b, "Read TICKS: remaining charge ticks on this cell.");
-        else if (in->rs1 == R_GP && in->imm == REF_OFF_ORE)     buf_s(&b, "Read ORE: ore type 0..6 (0=Plain, 1=Tough, 6=Dud).");
-        else if (in->rs1 == R_GP && in->imm == REF_OFF_VAL)     buf_s(&b, "Read VAL: 8-bit vein value on Rich ore.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_ORE)     buf_s(&b, "Read CELL: fault class 0..6 (0=Soft, 1=Deep, 6=Dead-Short).");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_VAL)     buf_s(&b, "Read VAL: 8-bit ECC syndrome word on Dense block.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_BANK)    buf_s(&b, "Read active DRAM bank (0 or 1).");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_MOVED)   buf_s(&b, "Gyro IMU: 1 if last MOVE succeeded, 0 if blocked by a Glitch cell.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_SCAN)    buf_s(&b, "LiDAR: 4-bit blocked mask around drone (b0=N, b1=E, b2=S, b3=W).");
@@ -2049,8 +2049,8 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
     case ROP_BLT:  buf_s(&b, "Branch when first register < second."); break;
     case ROP_BGE:  buf_s(&b, "Branch when first register >= second."); break;
     case ROP_JAL:
-        if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE)      buf_s(&b, "Call I2C drill_init ROM: enables 2-cell Mining Drill.");
-        else if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)  buf_s(&b, "Call SPI scanner_read ROM: reads row ore mask + 20t boost.");
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE)      buf_s(&b, "Call I2C probe_init ROM: enables 2-cell Dual Repair Probe.");
+        else if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)  buf_s(&b, "Call SPI scanner_read ROM: reads row fault mask + 20t boost.");
         else if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART) buf_s(&b, "Call UART beacon_tx ROM: triggers 60t +50% Overclock Surge.");
         else if (in->rd == R_RA && in->imm == (i16)REF_LIB_GYRO) buf_s(&b, "Gyro sensor call has_moved(): sets a0 = 1 if last move succeeded, 0 if blocked.");
         else buf_s(&b, "Call subroutine (saves return PC in ra).");

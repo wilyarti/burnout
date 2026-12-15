@@ -1,15 +1,16 @@
-// BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
+// BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.28';
-import { drawRobot } from './world.js?v=20261215.28';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.28';
-import { createRefreshMusic } from './music.js?v=20261215.28';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.28';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.28';
+import { loadCore } from './core.js?v=20261215.29';
+import { drawRobot } from './world.js?v=20261215.29';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.29';
+import { createRefreshMusic } from './music.js?v=20261215.29';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.29';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.29';
+import { createMemTreeController } from './refresh_memtree.js?v=20261215.29';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.28';
+} from './storage.js?v=20261215.29';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -29,8 +30,8 @@ const ARM64_REG_NAME = {
 };
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
 const MMIO_SLOTS = {
-  0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS',
-  16: 'POSX', 20: 'ROWMASK', 24: 'ORE', 28: 'VAL',
+  0: 'MOVE', 4: 'REPAIR', 8: 'SENSE', 12: 'TICKS',
+  16: 'POSX', 20: 'ROWMASK', 24: 'CELL', 28: 'VAL',
   32: 'GPIO', 36: 'SPI', 40: 'UART', 44: 'BANK',
 };
 const REGS = [
@@ -42,56 +43,56 @@ const REG_NAME = Object.fromEntries(REGS.map((r) => [r.id, r.name]));
 
 const FIELD_NAMES = ['1×1', '2×1', '4×1', '4×4', '8×8'];
 
-/* 7 Ore types: colour-blind-safe hues + non-numeric glyphs (never 0/1) */
+/* 7 DRAM Fault classes: colour-blind-safe hues + non-numeric glyphs (never 0/1) */
 const ORES = [
-  { name: 'Plain',    glyph: '',  rgb: [17, 227, 255],  rate: '+1/t', desc: 'Mine once, fades steadily.' },
-  { name: 'Tough',    glyph: '◆', rgb: [255, 151, 0],   rate: '+2/t', desc: 'Needs 2 MINEs in a row to light.' },
-  { name: 'Unstable', glyph: '⚡', rgb: [255, 0, 108],   rate: '+3/t', desc: 'Fades 3× faster — check TICKS.' },
-  { name: 'Linked',   glyph: '∞', rgb: [45, 255, 70],   rate: '+3/t', desc: 'Pays only when left & right neighbours are lit.' },
-  { name: 'Parity',   glyph: '⇄', rgb: [168, 85, 247],  rate: '+2/t', desc: 'MINE toggles on/off — test SENSE first.' },
-  { name: 'Rich',     glyph: '★', rgb: [250, 204, 21],  rate: '+2/t', desc: 'Instant popcount(VAL) bonus on light.' },
-  { name: 'Dud',      glyph: '✕', rgb: [239, 68, 68],   rate: '-4⚡', desc: 'Costs -4 power if mined — skip with SENSE/ORE.' },
+  { name: 'Soft',     glyph: '',  rgb: [17, 227, 255],  rate: '+1 B/t', desc: 'Repair once, fades steadily.' },
+  { name: 'Deep',     glyph: '◆', rgb: [255, 151, 0],   rate: '+2 B/t', desc: 'Needs 2 REPAIR pulses in a row to restore.' },
+  { name: 'Leaky',    glyph: '⚡', rgb: [255, 0, 108],   rate: '+3 B/t', desc: 'Fades 3× faster — check TICKS.' },
+  { name: 'Coupled',  glyph: '∞', rgb: [45, 255, 70],   rate: '+3 B/t', desc: 'Recovers bytes only when left & right neighbours are intact.' },
+  { name: 'Toggle',   glyph: '⇄', rgb: [168, 85, 247],  rate: '+2 B/t', desc: 'REPAIR toggles on/off — test SENSE first.' },
+  { name: 'Dense',    glyph: '★', rgb: [250, 204, 21],  rate: '+2 B/t', desc: 'Instant popcount(VAL) byte bonus on restore.' },
+  { name: 'Short',    glyph: '✕', rgb: [239, 68, 68],   rate: '-4 B', desc: 'Costs -4 B if pulsed — skip with SENSE/CELL.' },
 ];
 
 const TIER_UNLOCKS = [
-  { name: 'MINE',               desc: 'Light the cell under the drone.' },
+  { name: 'REPAIR',             desc: 'Restore the DRAM cell under the repair bot.' },
   { name: 'MOVE + li dirs',     desc: 'Load NORTH/EAST/SOUTH/WEST and step across cells.' },
   { name: 'j (loop)',           desc: 'Jump backwards so your drone runs forever.' },
   { name: '2D steering',        desc: 'Combine EAST and SOUTH moves for multi-row sweeps.' },
-  { name: 'addi + bne',         desc: 'Counted loops for rows and Tough ore double-strikes.' },
-  { name: 'SENSE + ORE + beq',  desc: 'Inspect lit state or ore type and skip Duds or Parity.' },
+  { name: 'addi + bne',         desc: 'Counted loops for rows and Deep fault double-pulses.' },
+  { name: 'SENSE + CELL + beq', desc: 'Inspect intact state or fault class and skip Shorts or Toggles.' },
   { name: 'ROWMASK + bitwise',  desc: 'Read row bitmask (ROWMASK), VAL, andi, srli, xor.' },
   { name: 'Nested loops',       desc: 'Full 8×8 torus sweeps with inner + outer counters.' },
-  { name: 'TICKS + blt/bge',    desc: 'Check remaining ticks to prioritize Unstable ore.' },
+  { name: 'TICKS + blt/bge',    desc: 'Check remaining ticks to prioritize Leaky cells.' },
   { name: 'jal / ret',          desc: 'Reusable subroutines with jal ra and ret (jalr).' },
   { name: 'Scratchpad RAM (sp)',desc: '64-byte stack/RAM at 0x10000100 for sw/lw via sp.' },
-  { name: 'Hardware IRQ',       desc: 'Alerts when Unstable ore drops <=20% (+2 rescue bonus).' },
+  { name: 'Hardware IRQ',       desc: 'Alerts when Leaky cells drop <=20% (+2 B rescue bonus).' },
 ];
 
 const ARM64_TIERS = [
-  { name: 'AArch64 Core (+25%)', desc: 'Dual-Issue +25% yield, mov, str [x28,#MINE/#MOVE], b loop.' },
+  { name: 'AArch64 Core (+25%)', desc: 'Dual-Issue +25% recovery, mov, str [x28,#REPAIR/#MOVE], b loop.' },
   { name: 'adds / subs + cbz/cbnz', desc: 'ARM64 counted loops and zero-compare branches.' },
-  { name: 'ldr Sensors + b.lt/b.ge', desc: 'Read SENSE, ORE, TICKS and branch conditionally.' },
+  { name: 'ldr Sensors + b.lt/b.ge', desc: 'Read SENSE, CELL, TICKS and branch conditionally.' },
   { name: 'ROWMASK + Bitwise', desc: 'Read ROWMASK/VAL with and, lsl, lsr, orr, eor.' },
-  { name: 'str post-index (Mine+Step)', desc: 'str xzr, [x28,#MINE], #dir mines AND moves in 1 tick!' },
-  { name: 'stp Dual-Cell Burst', desc: 'stp x0, x1, [x28,#MINE] lights current + east cell in 1 tick!' },
+  { name: 'str post-index (Repair+Step)', desc: 'str xzr, [x28,#REPAIR], #dir repairs AND moves in 1 tick!' },
+  { name: 'stp Dual-Cell Burst', desc: 'stp x0, x1, [x28,#REPAIR] restores current + east cell in 1 tick!' },
   { name: 'NEON st1 {v0.4s} Sweep', desc: '128-bit SIMD sweeps 4 row cells in a single tick!' },
   { name: 'bl / ret + sp Stack', desc: 'AArch64 subroutines (bl/ret) and 64-byte stack RAM.' },
 ];
 
 const ARM64_PRESETS = [
-  { label: 'str MINE',             op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'str REPAIR',           op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
   { label: 'str MOVE x0',          op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
   { label: 'mov x0, #EAST',        op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
   { label: 'mov x1, #SOUTH',       op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
   { label: 'b #-8',                op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8 },
-  { label: 'str+ MINE,#EAST',      op: 18, rd: 0, rs1: 3, rs2: 0, imm: 1 },
-  { label: 'stp 2× MINE',          op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'str+ REPAIR,#EAST',    op: 18, rd: 0, rs1: 3, rs2: 0, imm: 1 },
+  { label: 'stp 2× REPAIR',        op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 },
   { label: 'st1 {v0.4s} 4×',       op: 20, rd: 0, rs1: 3, rs2: 0, imm: 4 },
   { label: 'subs x2,x2,#1',        op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
   { label: 'cbnz x2, #-12',        op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
   { label: 'ldr SENSE',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
-  { label: 'ldr ORE',              op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
+  { label: 'ldr CELL',             op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
   { label: 'ldr ROWMASK',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
   { label: 'bl drill_init',        op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
   { label: 'bl scanner_read',      op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
@@ -101,36 +102,36 @@ const ARM64_PRESETS = [
 
 /* Isolated 1-2 cell single-instruction demos — NEVER shows quest/field solutions */
 const OP_DEMOS = [
-  { title: 'sw x0, MINE(gp)', note: 'Stores to MINE(gp) to charge the single cell under the drone.', code: 'sw x0, MINE(gp)', frames: [{ d: 0, lit: [0], msg: 'Before: cell is dark' }, { d: 0, lit: [1], msg: 'After MINE: cell glows!' }] },
+  { title: 'sw x0, REPAIR(gp)', note: 'Stores to REPAIR(gp) to restore the single DRAM cell under the repair bot.', code: 'sw x0, REPAIR(gp)', frames: [{ d: 0, lit: [0], msg: 'Before: cell is dark' }, { d: 0, lit: [1], msg: 'After REPAIR: cell restored!' }] },
   { title: 'li t0, EAST + sw MOVE', note: 'Loads a direction into t0, then writes t0 to MOVE(gp) to step 1 square.', code: 'li t0, EAST\nsw t0, MOVE(gp)', frames: [{ d: 0, lit: [0, 0], msg: 't0 = EAST (1)' }, { d: 1, lit: [0, 0], msg: 'MOVE steps drone right (wraps at edge)' }] },
-  { title: 'j -4 (jump back)', note: 'Jumps PC backwards by N bytes (each line = 4 bytes) to repeat.', code: 'sw x0, MINE(gp)\nj -4', frames: [{ d: 0, lit: [1], msg: 'Line 00 runs: MINE' }, { d: 0, lit: [1], msg: 'Line 04 jumps PC back to 00!' }] },
+  { title: 'j -4 (jump back)', note: 'Jumps PC backwards by N bytes (each line = 4 bytes) to repeat.', code: 'sw x0, REPAIR(gp)\nj -4', frames: [{ d: 0, lit: [1], msg: 'Line 00 runs: REPAIR' }, { d: 0, lit: [1], msg: 'Line 04 jumps PC back to 00!' }] },
   { title: 'Two directions', note: 'Hold EAST in t0 and SOUTH in t1 to steer in 2D.', code: 'li t0, EAST\nli t1, SOUTH', frames: [{ d: 0, lit: [0, 0], msg: 't0 = EAST, t1 = SOUTH' }, { d: 1, lit: [0, 0], msg: 'Write t0 or t1 to MOVE(gp)' }] },
   { title: 'addi + bne (counter)', note: 'Subtract 1 from a counter each pass and branch back until it hits 0.', code: 'addi t2, t2, -1\nbne t2, x0, -4', frames: [{ d: 0, lit: [1], msg: 't2 = 2 -> addi makes t2 = 1 (not 0 -> branch!)' }, { d: 0, lit: [1], msg: 't2 = 1 -> addi makes t2 = 0 (fall through)' }] },
-  { title: 'lw SENSE / ORE + beq', note: 'Read SENSE(gp) (1=lit, 0=dark, -1=Dud) or ORE(gp) (0..6), then branch.', code: 'lw t1, SENSE(gp)\nbne t1, x0, 8', frames: [{ d: 0, lit: [1], msg: 'Cell is lit -> SENSE returns 1' }, { d: 0, lit: [1], msg: 'bne skips the next line (+8 bytes)!' }] },
+  { title: 'lw SENSE / CELL + beq', note: 'Read SENSE(gp) (1=intact, 0=dead, -1=Short) or CELL(gp) (0..6), then branch.', code: 'lw t1, SENSE(gp)\nbne t1, x0, 8', frames: [{ d: 0, lit: [1], msg: 'Cell is lit -> SENSE returns 1' }, { d: 0, lit: [1], msg: 'bne skips the next line (+8 bytes)!' }] },
   { title: 'ROWMASK + andi / srli', note: 'ROWMASK(gp) returns the whole row as bits; andi 1 tests bit 0, srli 1 shifts right.', code: 'lw t1, ROWMASK(gp)\nandi t3, t1, 1', frames: [{ d: 0, lit: [1, 0], msg: 'Row bits = 0b01 -> t1 = 1' }, { d: 0, lit: [1, 0], msg: 'andi t3, t1, 1 extracts bit 0 (= 1)' }] },
   { title: 'Outer + inner counters', note: 'Use t2 for columns and move SOUTH when t2 reaches 0.', code: 'li t2, 4\naddi t2, t2, -1', frames: [{ d: 0, lit: [1, 1], msg: 'Inner loop counts columns in t2' }, { d: 1, lit: [1, 1], msg: 'When t2 == 0, step SOUTH and reset t2' }] },
-  { title: 'lw TICKS + blt/bge', note: 'TICKS(gp) returns remaining charge ticks; branch with blt or bge.', code: 'lw t1, TICKS(gp)\nbge t1, t3, 8', frames: [{ d: 0, lit: [1], msg: 'TICKS = 25, threshold t3 = 15' }, { d: 0, lit: [1], msg: '25 >= 15 -> bge skips re-mining!' }] },
+  { title: 'lw TICKS + blt/bge', note: 'TICKS(gp) returns remaining charge ticks; branch with blt or bge.', code: 'lw t1, TICKS(gp)\nbge t1, t3, 8', frames: [{ d: 0, lit: [1], msg: 'TICKS = 25, threshold t3 = 15' }, { d: 0, lit: [1], msg: '25 >= 15 -> bge skips redundant repair!' }] },
   { title: 'jal ra + ret', note: 'jal saves the next PC in ra and jumps to a helper; ret jumps back to ra.', code: 'jal ra, 8\nret  # jalr x0, 0(ra)', frames: [{ d: 0, lit: [1], msg: 'jal jumps to subroutine, saves return PC in ra' }, { d: 0, lit: [1], msg: 'ret returns right after the jal!' }] },
   { title: 'Scratchpad RAM (sp)', note: 'Save and restore registers in 64-byte scratchpad RAM using sp.', code: 'sw t0, -4(sp)\nlw t1, -4(sp)', frames: [{ d: 0, lit: [1], msg: 'sw writes t0 into RAM[15]' }, { d: 0, lit: [1], msg: 'lw restores it into t1!' }] },
-  { title: 'Hardware IRQ Rescue', note: 'When an Unstable cell drops <=20% charge, IRQ flashes; mining it pays +2 bonus!', code: 'lw t1, TICKS(gp)\nblt t1, t3, 4', frames: [{ d: 0, lit: [1], msg: 'IRQ LED flashes on low Unstable cell' }, { d: 0, lit: [1], msg: 'Emergency MINE awards +2 rescue bonus!' }] },
+  { title: 'Hardware IRQ Rescue', note: 'When a Leaky cell drops <=20% charge, IRQ flashes; repairing it recovers +2 B bonus!', code: 'lw t1, TICKS(gp)\nblt t1, t3, 4', frames: [{ d: 0, lit: [1], msg: 'IRQ LED flashes on low Unstable cell' }, { d: 0, lit: [1], msg: 'Emergency REPAIR awards +2 B rescue bonus!' }] },
 ];
 
 /* 10 Persistent-field Quests with 3-step progressive hints (never full program!) */
 const QUESTS = [
-  { name: '1 · First Spark', reward: 15, goal: 'Light 1 cell on your field.', hints: ['Your drone starts on cell 0 — tell it to mine.', 'Use sw with the MINE(gp) slot.', 'Example line: sw x0, MINE(gp)'] },
-  { name: '2 · Steady Loop', reward: 30, goal: 'Sustain +2.0/t power rate for 20 ticks.', hints: ['Unlock Field 2×1, MOVE+li, and j in the Shop so your drone patrols continuously.', 'Loop MINE and MOVE EAST using a backward j jump.', 'Example jump line: j -8'] },
+  { name: '1 · First Spark', reward: 15, goal: 'Light 1 cell on your field.', hints: ['Your repair bot starts on cell 0 — tell it to repair.', 'Use sw with the REPAIR(gp) slot.', 'Example line: sw x0, REPAIR(gp)'] },
+  { name: '2 · Steady Loop', reward: 30, goal: 'Sustain +2.0/t power rate for 20 ticks.', hints: ['Unlock Field 2×1, MOVE+li, and j in the Shop so your drone patrols continuously.', 'Loop REPAIR and MOVE EAST using a backward j jump.', 'Example jump line: j -8'] },
   { name: '3 · Four-Bit Strip', reward: 50, goal: 'Keep 4 cells alive for 30 ticks.', hints: ['Expand to a 4×1 field and let your EAST loop wrap around the torus.', 'Because MOVE wraps mod width, one EAST loop covers all 4 cells.', 'Example steer line: sw t0, MOVE(gp)'] },
-  { name: '4 · Tough Ore', reward: 60, goal: 'Unlock & light a ◆ Tough ore cell (2 MINEs in a row).', hints: ['Buy ◆ Tough Ore in Silicon; Tough cells need two MINE strikes before leaving.', 'Use two MINEs or a small counter with addi + bne on Tough cells.', 'Example counter line: addi t2, t2, -1'] },
-  { name: '5 · Power Surge', reward: 90, goal: 'Reach +10.0/t rolling power rate.', hints: ['Expand to 4×4 or unlock higher-yield ores (Tough +2/t, Unstable +3/t) and Tick Speed.', 'Sweep rows with a counted loop (addi + bne) and step SOUTH between rows.', 'Example branch line: bne t2, x0, -12'] },
-  { name: '6 · Unstable Timing', reward: 100, goal: 'Keep an ⚡ Unstable ore cell lit for 25 ticks.', hints: ['Buy ⚡ Unstable Ore; it pays +3/t but fades 3× faster than Plain ore.', 'Tighten your loop or read TICKS(gp) + blt/bge to refresh low-charge cells first.', 'Example sensor line: lw t1, TICKS(gp)'] },
-  { name: '7 · Linked Vein', reward: 120, goal: 'Harvest ∞ Linked ore (both neighbours lit) 20 times.', hints: ['Buy ∞ Linked Ore; it pays +3/t only when both left and right cells in its row are glowing.', 'Keep whole rows lit together, or check neighbours with ROWMASK(gp) + andi.', 'Example mask line: lw t1, ROWMASK(gp)'] },
-  { name: '8 · Clean Sweep', reward: 140, goal: 'Run 40 ticks on a field with ✕ Duds without hitting one.', hints: ['Buy ✕ Dud Veins; mining a Dud costs -4 power and breaks the streak.', 'Read SENSE(gp) (-1 on Dud) or ORE(gp) (6 on Dud) and branch past MINE.', 'Example check line: lw t1, ORE(gp)'] },
+  { name: '4 · Deep Fault', reward: 60, goal: 'Unlock & restore a ◆ Deep fault cell (2 REPAIR pulses in a row).', hints: ['Unlock ◆ Deep Faults in Silicon; Deep cells need two REPAIR pulses before leaving.', 'Use two REPAIR pulses or a small counter with addi + bne on Deep cells.', 'Example counter line: addi t2, t2, -1'] },
+  { name: '5 · Power Surge', reward: 90, goal: 'Reach +10.0/t rolling power rate.', hints: ['Expand to 4×4 or unlock higher-density fault banks (Deep +2 B/t, Leaky +3 B/t) and Tick Speed.', 'Sweep rows with a counted loop (addi + bne) and step SOUTH between rows.', 'Example branch line: bne t2, x0, -12'] },
+  { name: '6 · Leaky Refresh', reward: 100, goal: 'Keep an ⚡ Leaky cell intact for 25 ticks.', hints: ['Unlock ⚡ Leaky Cells; they recover +3 B/t but fade 3× faster than Soft cells.', 'Tighten your loop or read TICKS(gp) + blt/bge to refresh low-charge cells first.', 'Example sensor line: lw t1, TICKS(gp)'] },
+  { name: '7 · Coupled Row', reward: 120, goal: 'Restore ∞ Coupled cells (both neighbours intact) 20 times.', hints: ['Unlock ∞ Coupled Cells; they recover +3 B/t only when both neighbours are intact.', 'Keep whole rows lit together, or check neighbours with ROWMASK(gp) + andi.', 'Example mask line: lw t1, ROWMASK(gp)'] },
+  { name: '8 · Clean Sweep', reward: 140, goal: 'Run 40 ticks on a bank with ✕ Shorts without pulsing one.', hints: ['Unlock ✕ Shorted Cells; pulsing a Short costs -4 B and breaks the streak.', 'Read SENSE(gp) (-1 on Short) or CELL(gp) (6 on Short) and branch past REPAIR.', 'Example check line: lw t1, CELL(gp)'] },
   { name: '9 · 16-Bit Bank', reward: 200, goal: 'Keep 16 cells alive for 80 ticks.', hints: ['On a 4×4 (or 8×8) field, sweep every row cleanly and upgrade Fade Time if cells dim.', 'Use an inner column counter (t2) + SOUTH step + outer jump.', 'Example row step: sw t1, MOVE(gp)'] },
-  { name: '10 · Full Array', reward: 400, goal: 'Reach +30.0/t rolling power rate.', hints: ['Expand to 8×8, unlock Bus Drivers (I2C Drill / UART Beacon) or Core 1, and boost Tick Speed.', 'Use SENSE/ORE checks so you never waste ticks re-mining healthy cells or toggling Parity off.', 'Example skip line: bne t1, x0, 8'] },
+  { name: '10 · Full Array', reward: 400, goal: 'Reach +30.0/t rolling power rate.', hints: ['Expand to 8×8, unlock Bus Drivers (I2C Probe / UART Beacon) or Core 1, and boost Tick Speed.', 'Use SENSE/CELL checks so you never waste ticks re-pulsing intact cells or toggling Toggle cells off.', 'Example skip line: bne t1, x0, 8'] },
 ];
 
 const PRESETS = [
-  { label: 'sw MINE',           op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'sw REPAIR',         op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
   { label: 'sw MOVE t0',        op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
   { label: 'sw MOVE t1',        op: 5,  rd: 0, rs1: 3, rs2: 6, imm: 0 },
   { label: 'li EAST',           op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
@@ -139,7 +140,7 @@ const PRESETS = [
   { label: 't2 -= 1',           op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
   { label: 'bne -12',           op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
   { label: 'lw SENSE',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
-  { label: 'lw ORE',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
+  { label: 'lw CELL',           op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
   { label: 'lw ROWMASK',        op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
   { label: 'lw VAL',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 28 },
   { label: 'andi t3,t1,1',      op: 12, rd: 28,rs1: 6, rs2: 0, imm: 1 },
@@ -194,7 +195,7 @@ const BOT_ROWS = [
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.28';
+botImg.src = 'assets/bot_sheet.webp?v=20261215.29';
 
 const botAnim = {
   state: 0,
@@ -245,7 +246,7 @@ const BUS_STEP_NOTES = [
   'UART Beacon: 8N1 TX Start(0) -> 0xA5 LSB-first -> Stop(1) -> ret. Saves jal ra, beacon_tx (+50% Surge)!',
 ];
 const BUS_DATASHEETS = [
-  { title: 'Datasheet · Mining Drill (I2C 0x2A)', body: 'Write 0x01 to reg 0x00 (addr+W = 0x54). GPIO(gp): bit0=SDA, bit1=SCL. Simplified I2C.' },
+  { title: 'Datasheet · Dual Repair Probe (I2C 0x2A)', body: 'Write 0x01 to reg 0x00 (addr+W = 0x54). GPIO(gp): bit0=SDA, bit1=SCL. Simplified I2C.' },
   { title: 'Datasheet · Ore Scanner (SPI Mode 0)', body: 'CS=0, clock 0x05 MSB-first on MOSI (bit2) + SCLK (bit1), read MISO via lw SPI(gp) into a0, CS=1. Grants +1/t boost!' },
   { title: 'Datasheet · Overclock Beacon (UART 8N1)', body: 'Idle TX=1, Start=0, 8 data bits LSB-first of 0xA5, Stop=1 on UART(gp). Triggers 60-tick +50% Power Surge!' },
 ];
@@ -424,7 +425,7 @@ function handleStopStatus(st) {
   if (st === 3) {
     showBanner('Capacitor empty — paused (no fail, banked ⚡ is safe!). Tap ▶ Run to recharge.', false);
   } else if (st === 2) {
-    showBanner('Program reached the end. Add a j loop to keep mining continuously, or tap ▶ Run.', false);
+    showBanner('Program reached the end. Add a j loop to keep repairing continuously, or tap ▶ Run.', false);
   }
 }
 
@@ -1067,7 +1068,7 @@ function renderAll(nowTs) {
   renderProgram();
 }
 
-/* --- 4-Branch Microcontroller Skill Tree Sheet (does NOT stop live mining!) --- */
+/* --- 4-Branch Microcontroller Skill Tree Sheet (does NOT stop live repair!) --- */
 function openTree() {
   renderTree();
   $('rf-tree').hidden = false;
@@ -1193,7 +1194,7 @@ function renderTree() {
   } else if (treeBranch === 'buses') {
     /* Branch 2: Peripherals & Bus Drivers (I2C, SPI, UART) */
     const buses = [
-      { title: 'I2C · Mining Drill (0x2A)', unlocked: !!ex.rf_drill_unlocked(), desc: 'Write I2C driver → jal ra, drill_init lights 2 adjacent cells + bonus power.', step: 4 },
+      { title: 'I2C · Dual Repair Probe (0x2A)', unlocked: !!ex.rf_drill_unlocked(), desc: 'Write I2C driver → jal ra, drill_init lights 2 adjacent cells + bonus power.', step: 4 },
       { title: 'SPI · Ore Scanner (Mode 0)', unlocked: !!ex.rf_spi_unlocked(), desc: 'Write 4-wire SPI driver → jal ra, scanner_read returns row ore mask + 20t boost.', step: 5 },
       { title: 'UART · Overclock Beacon (8N1)', unlocked: !!ex.rf_uart_unlocked(), desc: 'Write UART 8N1 TX driver → jal ra, beacon_tx triggers 60t +50% Power Surge.', step: 6 },
     ];
@@ -1649,7 +1650,7 @@ function renderI2c() {
 
   const libBox = $('rf-i2c-lib');
   const unlockedMacros = [];
-  if (ex.rf_drill_unlocked()) unlockedMacros.push({ name: 'jal ra, drill_init', imm: 256, note: 'I2C Mining Drill' });
+  if (ex.rf_drill_unlocked()) unlockedMacros.push({ name: 'jal ra, drill_init', imm: 256, note: 'I2C Dual Repair Probe' });
   if (ex.rf_spi_unlocked())   unlockedMacros.push({ name: 'jal ra, scanner_read', imm: 512, note: 'SPI Ore Scanner' });
   if (ex.rf_uart_unlocked())  unlockedMacros.push({ name: 'jal ra, beacon_tx', imm: 768, note: 'UART Beacon Surge' });
 
@@ -1696,7 +1697,7 @@ function stepI2cOnce() {
     if (lockin) lockin.trigger(0xFF, ex.i2c_w_prog_len(), { squashEl: $('rf-i2c-wave'), regEl: $('rf-i2c-wave') });
     const stepIdx = ex.i2c_w_step_idx();
     if (stepIdx === 4) {
-      showI2cBanner('★ Mining Drill I2C driver matched! Saved to ROM as jal ra, drill_init.', true);
+      showI2cBanner('★ Dual Repair Probe I2C driver matched! Saved to ROM as jal ra, drill_init.', true);
       renderAll();
     } else if (stepIdx === 5) {
       showI2cBanner('★ SPI Ore Scanner driver matched! Saved to ROM as jal ra, scanner_read.', true);
@@ -1809,7 +1810,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.28');
+  core = await loadCore('./refresh.wasm?v=20261215.29');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2147,6 +2148,18 @@ async function boot() {
     },
     onSaveGlobal: () => saveProgress(),
   });
+  const memTree = createMemTreeController({
+    ex,
+    onBytesChanged: () => renderHud(),
+    onRegionRepaired: (_rid, bytes) => {
+      triggerBotAnim(5, 1800);
+      showBanner(`✅ Memory region permanently repaired (+${bytes} B recovered)!`, true);
+      renderHud();
+    },
+  });
+  if (location.hash.includes('node=')) {
+    workspace.setPanelOpen('memtree', true);
+  }
   const consumeStressRelief = () => {
     try {
       const raw = Number(localStorage.getItem('burnout_stress_relief_v1') || '0');
@@ -2169,12 +2182,12 @@ async function boot() {
     b.hidden = false;
     b.className = 'rf-banner';
     b.replaceChildren(
-      document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (mining yield halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.28#bits' }),
+      document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.29#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.28#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.29#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.28#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.29#grid' }),
     );
   });
   syncCanvasSize();
