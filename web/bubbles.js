@@ -5,7 +5,7 @@
 // Colours: one pastel per bit value (1..128), chosen in OKLab for similar lightness and wide hue spread, then searched so every
 // pair stays apart under normal vision, protanopia and deuteranopia (min OKLab distance about 0.07). Each bit also has a shape,
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
-import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js';
+import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.1';
 
 const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
 const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
@@ -110,7 +110,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   for (let k = 0; k < 3; k++) { const s = h('div', 'bb-deckslot' + (k === 0 ? ' top' : '')); deckEl[k] = s; deckRow.append(s); }
   top.append(goal, deck);
   const phases = h('div', 'bb-phases'); const phEl = {};
-  for (const [k, t] of [['watch', 'Watch'], ['copy', 'Copy'], ['do', 'Do']]) { phEl[k] = h('span', 'bb-ph', t); phases.append(phEl[k]); }
+  for (const [k, t] of [['watch', 'Watch'], ['copy', 'Copy'], ['do', 'Do']]) { const b = h('button', 'bb-ph', t); b.type = 'button'; b.addEventListener('click', () => setPhase(k)); phEl[k] = b; phases.append(b); }
   const tutorBar = h('div', 'tutor-bar bb-tutor'); tutorBar.hidden = true;
   const tutorTxt = h('span', 'tutor-txt');
   const bSkip = h('button', 'btn ghost small tutor-skip', 'Skip tutor ✕'); bSkip.type = 'button';
@@ -440,7 +440,12 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     grid.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 380, easing: 'ease-out' });
     top.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
   }
-  const levelPhase = (lv) => (lv < LEVELS && !(store().lv[lv] | 0) ? 'watch' : 'do');
+  const levelPhase = () => 'do';
+  function setPhase(k) {
+    if (k === phase && !busy) return;
+    demoSeq++; hand.hidden = true; pending = 0; busy = false; hold = 0;
+    phase = k; restart(); begin();
+  }
   function begin() {
     clearTimeout(msgTimer); hintOn = false; build = null; hold = 0;
     msg.textContent = baseMsg(); render();

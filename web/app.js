@@ -1,17 +1,17 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js';
-import { createBloom } from './bloom.js';
-import { createFx } from './theme.js';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js';
-import { createBoxes } from './boot.js';
-import { createBits } from './bits.js';
-import { createBubbles } from './bubbles.js';
-import { createSfx } from './sfx.js';
-import { createWorld, createPlatformer } from './world.js';
-import { createMiniGames } from './minigames.js';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js';
+import { loadCore } from './core.js?v=20261215.1';
+import { createBloom } from './bloom.js?v=20261215.1';
+import { createFx } from './theme.js?v=20261215.1';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.1';
+import { createBoxes } from './boot.js?v=20261215.1';
+import { createBits } from './bits.js?v=20261215.1';
+import { createBubbles } from './bubbles.js?v=20261215.1';
+import { createSfx } from './sfx.js?v=20261215.1';
+import { createWorld, createPlatformer } from './world.js?v=20261215.1';
+import { createMiniGames } from './minigames.js?v=20261215.1';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.1';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -89,7 +89,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm');
+    C = await loadCore('core.wasm?v=20261215.1');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -160,6 +160,12 @@ function bind() {
   $('p-show').addEventListener('click', onHint);
   $('p-cancel-tip').addEventListener('click', cancelTip);
   $('boot-skip').addEventListener('click', skipBootTutor);
+  $('phases').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-round]');
+    if (!btn || !boot) return;
+    const r = parseInt(btn.dataset.round, 10), p = ex.puzzle_index(), first = p - ex.puzzle_round(p);
+    if (r >= 0 && r <= 2 && first + r !== p) selectPuzzle(first + r);
+  });
   $('ch-map').addEventListener('click', openWorld);
   for (let ch = 0; ch <= 9; ch++) {
     const el = $('ch-' + ch);
@@ -180,13 +186,21 @@ function bind() {
 }
 
 function firstUnsolved(lo, hi, dflt) { for (let i = lo; i <= hi; i++) if (!(ex.stars_get(i) & RES_WORKS)) return i; return dflt; }
+function firstBootDo() {
+  const list = chapterPuzzles(0);
+  const u = list.find((i) => ex.puzzle_round(i) === 2 && !(ex.stars_get(i) & RES_WORKS));
+  return u !== undefined ? u : (list[2] !== undefined ? list[2] : list[0]);
+}
 function startIndex() {
   const cur = Math.min(save.cur | 0, ex.puzzle_count() - 1);
   let solved1 = false;
   for (let i = 0; i <= ch1Last; i++) if (ex.stars_get(i) & RES_WORKS) solved1 = true;
-  if (save.pickedCh1 || solved1 || cur >= bootFirst) return cur;           // returning player: resume
-  const u = firstUnsolved(bootFirst, ex.puzzle_count() - 1, -1);            // new player: boot camp first
-  return u >= 0 ? u : 0;
+  if (save.pickedCh1 || solved1 || cur >= bootFirst) {
+    if (ex.puzzle_chapter(cur) === 0 && ex.puzzle_round(cur) < 2) return cur + (2 - ex.puzzle_round(cur));
+    return cur;
+  }
+  const idx = firstBootDo();                                                // new player: boot camp Do round (manual tutor)
+  return idx !== undefined ? idx : 0;
 }
 function syncBar() {
   const bar = document.querySelector('.controls:not([hidden])');
@@ -200,6 +214,7 @@ function chapterPuzzles(ch) {
 }
 function openChapter(ch) {
   if (ch >= 1) save.pickedCh1 = true;
+  if (ch === 0) { const idx = firstBootDo(); if (idx !== undefined) selectPuzzle(idx); return; }
   const list = chapterPuzzles(ch);
   if (!list.length) return;
   const first = list.find((i) => !(ex.stars_get(i) & RES_WORKS));
@@ -869,9 +884,9 @@ function renderLessons(nav, cur) {
     chip.querySelector('.ct').textContent = C.s('puzzle_title', first);
     chip.querySelector('.cs').textContent = pips;
     const on = ex.puzzle_lesson(cur) === L;
-    chip.classList.toggle('on', on); chip.classList.toggle('solved', done === 3);
+    chip.classList.toggle('on', on); chip.classList.toggle('solved', !!(ex.stars_get(first + 2) & RES_WORKS));
     chip.setAttribute('aria-current', on ? 'true' : 'false');
-    chip.addEventListener('click', () => { if (!on) selectPuzzle(firstUnsolved(first, first + 2, first)); });
+    chip.addEventListener('click', () => { if (!on) selectPuzzle(first + 2); });
     nav.append(chip);
     if (on) requestAnimationFrame(() => { nav.scrollLeft = Math.max(0, chip.offsetLeft - nav.offsetLeft - 40); });
   }
@@ -912,7 +927,7 @@ function renderBootCard() {
 function nextInfo() {
   const p = ex.puzzle_index(), q = p + 1;
   if (q >= ex.puzzle_count() || ex.puzzle_chapter(q) !== 0) return { to: 0, label: 'Chapter 1' };
-  if (ex.puzzle_lesson(q) !== ex.puzzle_lesson(p)) return { to: q, label: 'Next lesson' };
+  if (ex.puzzle_lesson(q) !== ex.puzzle_lesson(p)) return { to: q + (2 - ex.puzzle_round(q)), label: 'Next lesson' };
   return { to: q, label: ['Watch', 'Copy', 'Do'][ex.puzzle_round(q)] };
 }
 function renderBootBar() {

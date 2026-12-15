@@ -159,9 +159,9 @@ details summary { color: var(--dim); font-size: 13px; min-height: 32px; display:
 .chtab.on { border-color: var(--cyber); color: var(--cyber); }
 .boot { padding-bottom: 10px; }
 .phases { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.phases span { text-align: center; font: 700 12px var(--mono); letter-spacing: 2px; text-transform: uppercase; padding: 6px 0; border-radius: 8px; border: 1px solid var(--edge); color: var(--mute); }
-.phases span.done { color: var(--acid); border-color: rgba(57,255,20,.35); }
-.phases span.on { color: var(--cyber); border-color: var(--cyber); background: rgba(0,255,245,.06); }
+.phases button, .phases span { text-align: center; font: 700 12px var(--mono); letter-spacing: 2px; text-transform: uppercase; padding: 8px 0; border-radius: 8px; border: 1px solid var(--edge); background: transparent; color: var(--mute); cursor: pointer; }
+.phases button.done, .phases span.done { color: var(--acid); border-color: rgba(57,255,20,.35); }
+.phases button.on, .phases span.on { color: var(--cyber); border-color: var(--cyber); background: rgba(0,255,245,.06); }
 .bline { margin: 10px 2px 8px; font-weight: 650; color: var(--gold); min-height: 22px; }
 .bcap { font: 12px var(--mono); color: var(--fault); }
 .boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
@@ -336,7 +336,7 @@ body.bits #progcard, body.bits #puzzles, body.bits #brief, body.bits #regcard, b
 /* the next tap: one steady accent outline, no pulse and no colour cycling */
 :root[data-calm] .guide { animation: none !important; border-color: var(--accent) !important; box-shadow: none; outline: 3px solid var(--accent); outline-offset: 2px; }
 :root[data-calm] .guide.flicker { animation: shake .3s !important; border-color: var(--bad) !important; outline-color: var(--bad); }
-:root[data-calm] .phases span.on { background: transparent; }
+:root[data-calm] .phases button.on, :root[data-calm] .phases span.on { background: transparent; }
 /* one brief success flash (about 300 ms), then it settles. Used by the Focus fx wrapper (web/theme.js). */
 .fxok { animation: fxok .3s ease-out; }
 @keyframes fxok { 0% { box-shadow: 0 0 0 2px var(--g), 0 0 10px 1px var(--g); } 100% { box-shadow: 0 0 0 0 transparent; } }
@@ -419,9 +419,9 @@ body.bits #progcard, body.bits #puzzles, body.bits #brief, body.bits #regcard, b
 :root[data-theme="soft"] .panel { background: var(--sheet); border-top: 0; border-radius: 28px 28px 0 0; box-shadow: 0 -10px 30px rgba(60,50,30,.18); }
 :root[data-theme="soft"] .scrim { background: rgba(80,60,40,.35); }
 :root[data-theme="soft"] .field input[type=url] { background: #fff; border-color: var(--edge3); color: var(--fg); border-radius: 12px; }
-:root[data-theme="soft"] .phases span { border-radius: 12px; background: #fff; border-color: var(--edge); color: var(--dim); }
-:root[data-theme="soft"] .phases span.on { background: #fff; color: var(--accent); border-color: var(--accent); }
-:root[data-theme="soft"] .phases span.done { color: var(--ok); border-color: var(--ok); }
+:root[data-theme="soft"] .phases button, :root[data-theme="soft"] .phases span { border-radius: 12px; background: #fff; border-color: var(--edge); color: var(--dim); }
+:root[data-theme="soft"] .phases button.on, :root[data-theme="soft"] .phases span.on { background: #fff; color: var(--accent); border-color: var(--accent); }
+:root[data-theme="soft"] .phases button.done, :root[data-theme="soft"] .phases span.done { color: var(--ok); border-color: var(--ok); }
 :root[data-theme="soft"] .bline { color: var(--fg); font-size: 17px; font-weight: 800; }
 :root[data-theme="soft"] .bcap { color: var(--bad); }
 /* registers as pastel boxes, numbers as round pebbles, x0 as a drain */
@@ -681,8 +681,8 @@ body.bubbles main { padding-left: 4px; padding-right: 4px; padding-bottom: calc(
 .bb-deckslot { width: 30px; opacity: .85; }
 .bb-deckslot.top { width: 44px; opacity: 1; }
 .bb-phases { display: flex; align-items: center; gap: 6px; margin: 2px 4px 0; }
-.bb-ph { padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 800; background: rgba(255,255,255,.7); color: var(--dim); }
-.bb-ph.on { background: var(--accent); color: #fff; }
+.bb-ph { padding: 5px 12px; border-radius: 999px; border: 1px solid rgba(0,0,0,.08); font-size: 12px; font-weight: 800; background: rgba(255,255,255,.75); color: var(--dim); cursor: pointer; }
+.bb-ph.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bb-skip { margin-left: auto; min-height: 44px; padding: 0 10px; background: none; border: 0; color: var(--dim); font-weight: 800; font-size: 12px; text-decoration: underline; }
 .bb-msg { margin: 0 6px 4px; min-height: 20px; font-size: 13px; font-weight: 700; line-height: 1.3; }
 .bb-stage { position: relative; padding: 4px 0; border-radius: 18px; background: rgba(255,255,255,.62); }
