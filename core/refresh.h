@@ -1,8 +1,9 @@
-/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36, #45).
+/* BURNOUT: Refresh — Persistent DRAM refresh control-loop mining game (Issues #30, #33, #36, #45, #48+).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
-/* Flat C99, single RefreshState struct, zero heap allocation.
- * Persistent field (1x1 -> 8x8), 7 ore types, live-edit while running, unlock shop,
- * tick-driven bloom/fade, ROWMASK bitmask sense, real 32-bit RV32I VM. */
+/* Flat C99, single RefreshState struct, zero heap allocation, 128 KiB WASM, zero imports.
+ * Persistent 2-bank DRAM field (up to 128 cells), 7 ore types, 4-branch microcontroller skill tree,
+ * real I2C/SPI/UART Library ROM drivers (jal/jalr), scratchpad RAM, dynamic surge events, Dual-Core drone,
+ * per-line execution heat & 16-tick sandbox dry-run. */
 #ifndef BURNOUT_REFRESH_H
 #define BURNOUT_REFRESH_H
 #include "util.h"
@@ -12,13 +13,20 @@
 #define REF_MAX_W       8u
 #define REF_MAX_H       8u
 #define REF_CELLS       (REF_MAX_W * REF_MAX_H)
-#define REF_TIERS       10u
+#define REF_BANKS       2u
+#define REF_TOTAL_CELLS (REF_BANKS * REF_CELLS)
+#define REF_TIERS       12u
 #define REF_FIELD_TIERS 5u
 #define REF_QUESTS      10u
 #define REF_MMIO_BASE   0x10000000u
+#define REF_RAM_BASE    0x10000100u
+#define REF_RAM_WORDS   16u
 #define REF_SAVE_VER    2u
 #define REF_SAVE_WORDS  12u
-#define REF_LIB_BASE    256u /* byte PC base of saved I2C Library ROM (drill_init) */
+#define REF_LIB_BASE    256u /* byte PC base of I2C drill_init */
+#define REF_LIB_SPI     512u /* byte PC base of SPI scanner_read */
+#define REF_LIB_UART    768u /* byte PC base of UART beacon_tx */
+#define REF_LIB_MAX     48u
 
 /* MMIO offsets from gp (x3) */
 enum {
@@ -30,10 +38,13 @@ enum {
     REF_OFF_ROWMASK = 20,  /* lw rd, ROWMASK(gp):  8-bit alive bitmask of current row */
     REF_OFF_ORE     = 24,  /* lw rd, ORE(gp):      ore type 0..6 at drone cell */
     REF_OFF_VAL     = 28,  /* lw rd, VAL(gp):      8-bit vein value (for Rich ore) */
-    REF_OFF_GPIO    = 32,  /* sw/lw GPIO(gp):      bit0=SDA, bit1=SCL (I2C driver) */
+    REF_OFF_GPIO    = 32,  /* sw/lw GPIO(gp):      I2C bit0=SDA, bit1=SCL */
+    REF_OFF_SPI     = 36,  /* sw/lw SPI(gp):       SPI bit0=CS, bit1=SCLK, bit2=MOSI; lw=MISO */
+    REF_OFF_UART    = 40,  /* sw/lw UART(gp):      UART bit0=TX (start0 + 8LSB + stop1) */
+    REF_OFF_BANK    = 44,  /* sw/lw BANK(gp):      active DRAM bank 0 or 1 */
 };
 
-/* 7 Ore types (Issue #45) */
+/* 7 Ore types */
 enum {
     ORE_PLAIN    = 0, /* mine once, fades; +1/t */
     ORE_TOUGH    = 1, /* needs 2 MINEs in a row to light; +2/t */
@@ -45,26 +56,33 @@ enum {
     ORE_COUNT    = 7
 };
 
-/* Allowed instruction ops for tap editor (encoded to real 32-bit RV32I words) */
+/* Dynamic field events */
 enum {
-    ROP_LI = 0,   /* addi rd, x0, imm     */
-    ROP_ADDI,     /* addi rd, rs1, imm    */
-    ROP_ADD,      /* add  rd, rs1, rs2    */
-    ROP_SUB,      /* sub  rd, rs1, rs2    */
-    ROP_LW,       /* lw   rd, imm(rs1)    */
-    ROP_SW,       /* sw   rs2, imm(rs1)   */
-    ROP_BEQ,      /* beq  rs1, rs2, off   */
-    ROP_BNE,      /* bne  rs1, rs2, off   */
-    ROP_BLT,      /* blt  rs1, rs2, off   */
-    ROP_BGE,      /* bge  rs1, rs2, off   */
-    ROP_JAL,      /* jal  rd, off         */
-    ROP_J,        /* jal  x0, off         */
-    ROP_ANDI,     /* andi rd, rs1, imm    */
-    ROP_SLLI,     /* slli rd, rs1, shamt  */
-    ROP_SRLI,     /* srli rd, rs1, shamt  */
-    ROP_OR,       /* or   rd, rs1, rs2    */
-    ROP_XOR,      /* xor  rd, rs1, rs2    */
-    ROP_JALR,     /* jalr rd, imm(rs1)    */
+    REV_NONE     = 0,
+    REV_SURGE    = 1, /* Surge Vein: 2x yield on event_row */
+    REV_BROWNOUT = 2, /* Solar Brownout: 2x decay, +50% yield bonus */
+};
+
+/* Allowed instruction ops for tap editor */
+enum {
+    ROP_LI = 0,
+    ROP_ADDI,
+    ROP_ADD,
+    ROP_SUB,
+    ROP_LW,
+    ROP_SW,
+    ROP_BEQ,
+    ROP_BNE,
+    ROP_BLT,
+    ROP_BGE,
+    ROP_JAL,
+    ROP_J,
+    ROP_ANDI,
+    ROP_SLLI,
+    ROP_SRLI,
+    ROP_OR,
+    ROP_XOR,
+    ROP_JALR,
     ROP_COUNT
 };
 
@@ -92,23 +110,41 @@ typedef struct {
 } RefInstr;
 
 typedef struct {
-    u32 level, unlocked_tier;         /* current tier 0..9, highest unlocked instruction tier 0..9 */
-    u32 cleared_mask;                 /* bitmask of cleared tiers (bits 0..9) */
-    u32 bank_power;                   /* persistent mined power spent on unlocks & upgrades */
+    u32 level, unlocked_tier;         /* legacy tier 0..9, unlocked ISA tier 0..11 */
+    u32 cleared_mask;                 /* bitmask of cleared tiers */
+    u32 bank_power;                   /* persistent mined power */
     u32 upg_speed, upg_fade, upg_cap; /* side upgrades 0..3 */
-    u32 neon_mode;                    /* 0 = Soft pastel chrome (default), 1 = Neon chrome */
+    u32 neon_mode;
 
-    /* Persistent farm state (Issue #45) */
-    u32 farm_mode;                    /* 1 = persistent field farm, 0 = legacy tier test */
+    /* Persistent farm state */
+    u32 farm_mode;
     u32 field_tier;                   /* 0..4 -> 1x1, 2x1, 4x1, 4x4, 8x8 */
-    u32 ore_mask;                     /* bitmask of unlocked ore types (bit 0 Plain always on) */
+    u32 ore_mask;                     /* bitmask of unlocked ore types */
     u32 quest_mask;                   /* bitmask of completed quests (bits 0..9) */
-    u32 quest_sustain;                /* ticks sustaining active quest condition */
-    u32 last_quest_done;              /* 1-based quest id just completed (0 = none) */
+    u32 quest_sustain;
+    u32 last_quest_done;
     u32 dud_hits, tough_lit, linked_paid;
-    u32 rate_x10, best_rate_x10;      /* rolling 32-tick power rate * 10 & personal best */
+    u32 rate_x10, best_rate_x10;
     i16 rate_ring[32];
     u32 rate_idx;
+
+    /* Telemetry & floating popup event */
+    u32 total_mines, wasted_mines, rich_harvests;
+    u32 line_hits[REF_MAX_PROG];
+    u32 ev_cell, ev_kind;             /* 1=Rich, 2=Dud, 3=Linked, 4=Beacon, 5=Core1 */
+    i32 ev_val;
+
+    /* Dynamic Vein Events & Hardware IRQ */
+    u32 event_kind, event_ticks, event_row, event_cd;
+    u32 irq_flash;                    /* ticks remaining on Unstable low-charge IRQ alert */
+
+    /* Multi-bank DRAM (Bank 0 + Bank 1) */
+    u32 bank_unlocked, active_bank;
+    u32 seed_nonce;
+
+    /* Core 1 Autonomous Co-Processor Drone */
+    u32 core1_unlocked, core1_mode;   /* mode 0=Hunter, 1=Sweeper */
+    u32 c1_x, c1_y, c1_dir, c1_cd;
 
     u32 w, h, decay_ticks, line_cap, goal_cells, goal_ticks, goal_power, par, power_div;
     u32 drone_x, drone_y, drone_dir, last_wrap;
@@ -116,30 +152,45 @@ typedef struct {
     u32 ticks, sustain_ticks, status;
     u32 pc;
     u32 regs[32];
-    u16 ttl[REF_CELLS];
-    u8  flash[REF_CELLS];             /* bright mine flash ticks remaining (decays per CPU tick) */
-    u8  ore[REF_CELLS];               /* RefOre type per cell */
-    u8  ore_val[REF_CELLS];           /* 8-bit vein value for ORE_RICH */
-    u8  tough_hits[REF_CELLS];        /* hit counter for ORE_TOUGH */
+    u32 ram[REF_RAM_WORDS];           /* 64-byte scratchpad RAM (Tier 10+) */
 
-    /* Draft program edited by player */
+    /* 2 DRAM banks (active_bank * 64 + idx) */
+    u16 ttl[REF_TOTAL_CELLS];
+    u8  flash[REF_TOTAL_CELLS];
+    u8  ore[REF_TOTAL_CELLS];
+    u8  ore_val[REF_TOTAL_CELLS];
+    u8  tough_hits[REF_TOTAL_CELLS];
+
+    /* Draft program */
     u32 prog_len;
     RefInstr prog[REF_MAX_PROG];
     u32 words[REF_MAX_PROG];
 
-    /* Live executing program on persistent field (edits apply on next Run) */
+    /* Live executing program */
     u32 run_len;
     RefInstr run_prog[REF_MAX_PROG];
     u32 run_words[REF_MAX_PROG];
 
-    /* Saved I2C Library ROM (Issue #48): callable via jal ra, drill_init */
+    /* Saved Peripheral Library ROMs (I2C Drill, SPI Scanner, UART Beacon) */
     u32 drill_unlocked, drill_active;
+    u32 spi_unlocked, spi_boost_ticks;
+    u32 uart_unlocked, beacon_ticks;
     u32 lib_len;
-    RefInstr lib_prog[48];
-    u32 lib_words[48];
+    RefInstr lib_prog[REF_LIB_MAX];
+    u32 lib_words[REF_LIB_MAX];
+    u32 spi_lib_len;
+    RefInstr spi_lib_prog[24];
+    u32 spi_lib_words[24];
+    u32 uart_lib_len;
+    RefInstr uart_lib_prog[24];
+    u32 uart_lib_words[24];
+
+    /* Inline I2C / SPI / UART peripheral state for main VM */
     u8  gpio_sda, gpio_scl, gpio_started, gpio_stopped;
     u8  gpio_ack_phase, gpio_slave_ack, gpio_bit_cnt, gpio_shift;
     u8  gpio_rx[8], gpio_rx_len;
+    u8  spi_cs, spi_sclk, spi_bits, spi_tx, spi_rx;
+    u8  uart_tx, uart_bits, uart_shift, uart_active;
 
     Lockin lockin;
 } RefreshState;
@@ -147,7 +198,7 @@ typedef struct {
 /* Real RV32I 32-bit instruction encoder */
 u32  ref_encode_word(const RefInstr *in);
 
-/* Unlock tree, shop & gating */
+/* Unlock tree, 4-branch shop & gating */
 u32  ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm);
 u32  ref_tier_unlock_cost(u32 tier);
 u32  ref_field_cost(u32 next_field_tier);
@@ -157,8 +208,11 @@ u32  ref_unlock_next(RefreshState *s);
 u32  ref_buy_field(RefreshState *s);
 u32  ref_buy_ore(RefreshState *s, u32 ore_type);
 u32  ref_buy_upgrade(RefreshState *s, u32 kind);
+u32  ref_buy_bank(RefreshState *s);
+u32  ref_buy_core1(RefreshState *s);
+u32  ref_buy_reroll(RefreshState *s);
 
-/* Tick-driven bloom/fade calculations (computed in C from charge/decay_ticks) */
+/* Tick-driven bloom/fade calculations */
 u32  ref_cell_bloom_alpha(const RefreshState *s, u32 idx);
 u32  ref_cell_bloom_radius(const RefreshState *s, u32 idx);
 u32  ref_cell_pulse(const RefreshState *s, u32 idx);
@@ -186,4 +240,7 @@ u32  ref_sol_len(u32 level);
 RefInstr ref_sol_instr(u32 level, u32 idx);
 u32  ref_popcount8(u32 v);
 void ref_set_drill_lib(RefreshState *s, const RefInstr *prog, u32 len);
+void ref_set_spi_lib(RefreshState *s, const RefInstr *prog, u32 len);
+void ref_set_uart_lib(RefreshState *s, const RefInstr *prog, u32 len);
+u32  ref_dry_run_16(const RefreshState *s, u32 *out_rate_x10, u32 *out_wasted, u32 *out_halted);
 #endif

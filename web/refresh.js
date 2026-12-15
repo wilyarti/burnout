@@ -1,8 +1,8 @@
-// BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45).
+// BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.17';
-import { drawRobot } from './world.js?v=20261215.17';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.17';
+import { loadCore } from './core.js?v=20261215.18';
+import { drawRobot } from './world.js?v=20261215.18';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.18';
 
 const STORAGE_KEY = 'burnout_refresh_v2';
 const OPS = [
@@ -12,12 +12,13 @@ const OPS = [
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
 const MMIO_SLOTS = {
   0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS',
-  16: 'POSX', 20: 'ROWMASK', 24: 'ORE', 28: 'VAL', 32: 'GPIO',
+  16: 'POSX', 20: 'ROWMASK', 24: 'ORE', 28: 'VAL',
+  32: 'GPIO', 36: 'SPI', 40: 'UART', 44: 'BANK',
 };
 const REGS = [
   { id: 0, name: 'x0' }, { id: 5, name: 't0' }, { id: 6, name: 't1' },
   { id: 7, name: 't2' }, { id: 28, name: 't3' }, { id: 3, name: 'gp' },
-  { id: 10, name: 'a0' }, { id: 1, name: 'ra' },
+  { id: 2, name: 'sp' }, { id: 10, name: 'a0' }, { id: 1, name: 'ra' },
 ];
 const REG_NAME = Object.fromEntries(REGS.map((r) => [r.id, r.name]));
 
@@ -35,16 +36,18 @@ const ORES = [
 ];
 
 const TIER_UNLOCKS = [
-  { name: 'MINE',             desc: 'Light the cell under the drone.' },
-  { name: 'MOVE + li dirs',   desc: 'Load NORTH/EAST/SOUTH/WEST and step across cells.' },
-  { name: 'j (loop)',         desc: 'Jump backwards so your drone runs forever.' },
-  { name: '2D steering',      desc: 'Combine EAST and SOUTH moves for multi-row sweeps.' },
-  { name: 'addi + bne',       desc: 'Counted loops for rows and Tough ore double-strikes.' },
-  { name: 'SENSE + ORE + beq',desc: 'Inspect lit state or ore type and skip Duds or Parity.' },
-  { name: 'ROWMASK + bitwise',desc: 'Read row bitmask (ROWMASK), VAL, andi, srli, xor.' },
-  { name: 'Nested loops',     desc: 'Full 8×8 torus sweeps with inner + outer counters.' },
-  { name: 'TICKS + blt/bge',  desc: 'Check remaining ticks to prioritize Unstable ore.' },
-  { name: 'jal / ret',        desc: 'Reusable subroutines with jal ra and ret (jalr).' },
+  { name: 'MINE',               desc: 'Light the cell under the drone.' },
+  { name: 'MOVE + li dirs',     desc: 'Load NORTH/EAST/SOUTH/WEST and step across cells.' },
+  { name: 'j (loop)',           desc: 'Jump backwards so your drone runs forever.' },
+  { name: '2D steering',        desc: 'Combine EAST and SOUTH moves for multi-row sweeps.' },
+  { name: 'addi + bne',         desc: 'Counted loops for rows and Tough ore double-strikes.' },
+  { name: 'SENSE + ORE + beq',  desc: 'Inspect lit state or ore type and skip Duds or Parity.' },
+  { name: 'ROWMASK + bitwise',  desc: 'Read row bitmask (ROWMASK), VAL, andi, srli, xor.' },
+  { name: 'Nested loops',       desc: 'Full 8×8 torus sweeps with inner + outer counters.' },
+  { name: 'TICKS + blt/bge',    desc: 'Check remaining ticks to prioritize Unstable ore.' },
+  { name: 'jal / ret',          desc: 'Reusable subroutines with jal ra and ret (jalr).' },
+  { name: 'Scratchpad RAM (sp)',desc: '64-byte stack/RAM at 0x10000100 for sw/lw via sp.' },
+  { name: 'Hardware IRQ',       desc: 'Alerts when Unstable ore drops <=20% (+2 rescue bonus).' },
 ];
 
 /* Isolated 1-2 cell single-instruction demos — NEVER shows quest/field solutions */
@@ -59,122 +62,49 @@ const OP_DEMOS = [
   { title: 'Outer + inner counters', note: 'Use t2 for columns and move SOUTH when t2 reaches 0.', code: 'li t2, 4\naddi t2, t2, -1', frames: [{ d: 0, lit: [1, 1], msg: 'Inner loop counts columns in t2' }, { d: 1, lit: [1, 1], msg: 'When t2 == 0, step SOUTH and reset t2' }] },
   { title: 'lw TICKS + blt/bge', note: 'TICKS(gp) returns remaining charge ticks; branch with blt or bge.', code: 'lw t1, TICKS(gp)\nbge t1, t3, 8', frames: [{ d: 0, lit: [1], msg: 'TICKS = 25, threshold t3 = 15' }, { d: 0, lit: [1], msg: '25 >= 15 -> bge skips re-mining!' }] },
   { title: 'jal ra + ret', note: 'jal saves the next PC in ra and jumps to a helper; ret jumps back to ra.', code: 'jal ra, 8\nret  # jalr x0, 0(ra)', frames: [{ d: 0, lit: [1], msg: 'jal jumps to subroutine, saves return PC in ra' }, { d: 0, lit: [1], msg: 'ret returns right after the jal!' }] },
+  { title: 'Scratchpad RAM (sp)', note: 'Save and restore registers in 64-byte scratchpad RAM using sp.', code: 'sw t0, -4(sp)\nlw t1, -4(sp)', frames: [{ d: 0, lit: [1], msg: 'sw writes t0 into RAM[15]' }, { d: 0, lit: [1], msg: 'lw restores it into t1!' }] },
+  { title: 'Hardware IRQ Rescue', note: 'When an Unstable cell drops <=20% charge, IRQ flashes; mining it pays +2 bonus!', code: 'lw t1, TICKS(gp)\nblt t1, t3, 4', frames: [{ d: 0, lit: [1], msg: 'IRQ LED flashes on low Unstable cell' }, { d: 0, lit: [1], msg: 'Emergency MINE awards +2 rescue bonus!' }] },
 ];
 
 /* 10 Persistent-field Quests with 3-step progressive hints (never full program!) */
 const QUESTS = [
-  {
-    name: '1 · First Spark', reward: 15,
-    goal: 'Light 1 cell on your field.',
-    hints: [
-      'Your drone starts on cell 0 — tell it to mine.',
-      'Use sw with the MINE(gp) slot.',
-      'Example line: sw x0, MINE(gp)',
-    ],
-  },
-  {
-    name: '2 · Steady Loop', reward: 30,
-    goal: 'Sustain +2.0/t power rate for 20 ticks.',
-    hints: [
-      'Unlock Field 2×1, MOVE+li, and j in the Shop so your drone patrols continuously.',
-      'Loop MINE and MOVE EAST using a backward j jump.',
-      'Example jump line: j -8',
-    ],
-  },
-  {
-    name: '3 · Four-Bit Strip', reward: 50,
-    goal: 'Keep 4 cells alive for 30 ticks.',
-    hints: [
-      'Expand to a 4×1 field and let your EAST loop wrap around the torus.',
-      'Because MOVE wraps mod width, one EAST loop covers all 4 cells.',
-      'Example steer line: sw t0, MOVE(gp)',
-    ],
-  },
-  {
-    name: '4 · Tough Ore', reward: 60,
-    goal: 'Unlock & light a ◆ Tough ore cell (2 MINEs in a row).',
-    hints: [
-      'Buy ◆ Tough Ore in the Shop; Tough cells need two MINE strikes before leaving.',
-      'Use two MINEs or a small counter with addi + bne on Tough cells.',
-      'Example counter line: addi t2, t2, -1',
-    ],
-  },
-  {
-    name: '5 · Power Surge', reward: 90,
-    goal: 'Reach +10.0/t rolling power rate.',
-    hints: [
-      'Expand to 4×4 or unlock higher-yield ores (Tough +2/t, Unstable +3/t) and Tick Speed.',
-      'Sweep rows with a counted loop (addi + bne) and step SOUTH between rows.',
-      'Example branch line: bne t2, x0, -12',
-    ],
-  },
-  {
-    name: '6 · Unstable Timing', reward: 100,
-    goal: 'Keep an ⚡ Unstable ore cell lit for 25 ticks.',
-    hints: [
-      'Buy ⚡ Unstable Ore; it pays +3/t but fades 3× faster than Plain ore.',
-      'Tighten your loop or read TICKS(gp) + blt/bge to refresh low-charge cells first.',
-      'Example sensor line: lw t1, TICKS(gp)',
-    ],
-  },
-  {
-    name: '7 · Linked Vein', reward: 120,
-    goal: 'Harvest ∞ Linked ore (both neighbours lit) 20 times.',
-    hints: [
-      'Buy ∞ Linked Ore; it pays +3/t only when both left and right cells in its row are glowing.',
-      'Keep whole rows lit together, or check neighbours with ROWMASK(gp) + andi.',
-      'Example mask line: lw t1, ROWMASK(gp)',
-    ],
-  },
-  {
-    name: '8 · Clean Sweep', reward: 140,
-    goal: 'Run 40 ticks on a field with ✕ Duds without hitting one.',
-    hints: [
-      'Buy ✕ Dud Veins; mining a Dud costs -4 power and breaks the streak.',
-      'Read SENSE(gp) (-1 on Dud) or ORE(gp) (6 on Dud) and branch past MINE.',
-      'Example check line: lw t1, ORE(gp)',
-    ],
-  },
-  {
-    name: '9 · 16-Bit Bank', reward: 200,
-    goal: 'Keep 16 cells alive for 80 ticks.',
-    hints: [
-      'On a 4×4 (or 8×8) field, sweep every row cleanly and upgrade Fade Time if cells dim.',
-      'Use an inner column counter (t2) + SOUTH step + outer jump.',
-      'Example row step: sw t1, MOVE(gp)',
-    ],
-  },
-  {
-    name: '10 · Full Array', reward: 400,
-    goal: 'Reach +30.0/t rolling power rate.',
-    hints: [
-      'Expand to 8×8, mix high-yield ores, skip Duds/Parity smartly, and boost Tick Speed.',
-      'Use SENSE/ORE checks so you never waste ticks re-mining healthy cells or toggling Parity off.',
-      'Example skip line: bne t1, x0, 8',
-    ],
-  },
+  { name: '1 · First Spark', reward: 15, goal: 'Light 1 cell on your field.', hints: ['Your drone starts on cell 0 — tell it to mine.', 'Use sw with the MINE(gp) slot.', 'Example line: sw x0, MINE(gp)'] },
+  { name: '2 · Steady Loop', reward: 30, goal: 'Sustain +2.0/t power rate for 20 ticks.', hints: ['Unlock Field 2×1, MOVE+li, and j in the Shop so your drone patrols continuously.', 'Loop MINE and MOVE EAST using a backward j jump.', 'Example jump line: j -8'] },
+  { name: '3 · Four-Bit Strip', reward: 50, goal: 'Keep 4 cells alive for 30 ticks.', hints: ['Expand to a 4×1 field and let your EAST loop wrap around the torus.', 'Because MOVE wraps mod width, one EAST loop covers all 4 cells.', 'Example steer line: sw t0, MOVE(gp)'] },
+  { name: '4 · Tough Ore', reward: 60, goal: 'Unlock & light a ◆ Tough ore cell (2 MINEs in a row).', hints: ['Buy ◆ Tough Ore in Silicon; Tough cells need two MINE strikes before leaving.', 'Use two MINEs or a small counter with addi + bne on Tough cells.', 'Example counter line: addi t2, t2, -1'] },
+  { name: '5 · Power Surge', reward: 90, goal: 'Reach +10.0/t rolling power rate.', hints: ['Expand to 4×4 or unlock higher-yield ores (Tough +2/t, Unstable +3/t) and Tick Speed.', 'Sweep rows with a counted loop (addi + bne) and step SOUTH between rows.', 'Example branch line: bne t2, x0, -12'] },
+  { name: '6 · Unstable Timing', reward: 100, goal: 'Keep an ⚡ Unstable ore cell lit for 25 ticks.', hints: ['Buy ⚡ Unstable Ore; it pays +3/t but fades 3× faster than Plain ore.', 'Tighten your loop or read TICKS(gp) + blt/bge to refresh low-charge cells first.', 'Example sensor line: lw t1, TICKS(gp)'] },
+  { name: '7 · Linked Vein', reward: 120, goal: 'Harvest ∞ Linked ore (both neighbours lit) 20 times.', hints: ['Buy ∞ Linked Ore; it pays +3/t only when both left and right cells in its row are glowing.', 'Keep whole rows lit together, or check neighbours with ROWMASK(gp) + andi.', 'Example mask line: lw t1, ROWMASK(gp)'] },
+  { name: '8 · Clean Sweep', reward: 140, goal: 'Run 40 ticks on a field with ✕ Duds without hitting one.', hints: ['Buy ✕ Dud Veins; mining a Dud costs -4 power and breaks the streak.', 'Read SENSE(gp) (-1 on Dud) or ORE(gp) (6 on Dud) and branch past MINE.', 'Example check line: lw t1, ORE(gp)'] },
+  { name: '9 · 16-Bit Bank', reward: 200, goal: 'Keep 16 cells alive for 80 ticks.', hints: ['On a 4×4 (or 8×8) field, sweep every row cleanly and upgrade Fade Time if cells dim.', 'Use an inner column counter (t2) + SOUTH step + outer jump.', 'Example row step: sw t1, MOVE(gp)'] },
+  { name: '10 · Full Array', reward: 400, goal: 'Reach +30.0/t rolling power rate.', hints: ['Expand to 8×8, unlock Bus Drivers (I2C Drill / UART Beacon) or Core 1, and boost Tick Speed.', 'Use SENSE/ORE checks so you never waste ticks re-mining healthy cells or toggling Parity off.', 'Example skip line: bne t1, x0, 8'] },
 ];
 
 const PRESETS = [
-  { label: 'sw MINE',     op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { label: 'sw MOVE t0',  op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
-  { label: 'sw MOVE t1',  op: 5,  rd: 0, rs1: 3, rs2: 6, imm: 0 },
-  { label: 'li EAST',     op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
-  { label: 'li SOUTH',    op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
-  { label: 'j -8',        op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8 },
-  { label: 't2 -= 1',     op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
-  { label: 'bne -12',     op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
-  { label: 'lw SENSE',    op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
-  { label: 'lw ORE',      op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
-  { label: 'lw ROWMASK',  op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
-  { label: 'lw VAL',      op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 28 },
-  { label: 'andi t3,t1,1',op: 12, rd: 28,rs1: 6, rs2: 0, imm: 1 },
-  { label: 'srli t1,t1,1',op: 14, rd: 6, rs1: 6, rs2: 0, imm: 1 },
-  { label: 'lw TICKS',    op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 12 },
-  { label: 'bge t1,t3,8', op: 9,  rd: 0, rs1: 6, rs2: 28,imm: 8 },
-  { label: 'jal drill_init', op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
-  { label: 'jal ra, 12',  op: 10, rd: 1, rs1: 0, rs2: 0, imm: 12 },
-  { label: 'ret (jalr)',  op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
+  { label: 'sw MINE',           op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'sw MOVE t0',        op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { label: 'sw MOVE t1',        op: 5,  rd: 0, rs1: 3, rs2: 6, imm: 0 },
+  { label: 'li EAST',           op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
+  { label: 'li SOUTH',          op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { label: 'j -8',              op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8 },
+  { label: 't2 -= 1',           op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
+  { label: 'bne -12',           op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
+  { label: 'lw SENSE',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
+  { label: 'lw ORE',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
+  { label: 'lw ROWMASK',        op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
+  { label: 'lw VAL',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 28 },
+  { label: 'andi t3,t1,1',      op: 12, rd: 28,rs1: 6, rs2: 0, imm: 1 },
+  { label: 'srli t1,t1,1',      op: 14, rd: 6, rs1: 6, rs2: 0, imm: 1 },
+  { label: 'lw TICKS',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 12 },
+  { label: 'bge t1,t3,8',       op: 9,  rd: 0, rs1: 6, rs2: 28,imm: 8 },
+  { label: 'jal drill_init',    op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
+  { label: 'jal scanner_read',  op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
+  { label: 'jal beacon_tx',     op: 10, rd: 1, rs1: 0, rs2: 0, imm: 768 },
+  { label: 'sw BANK t0',        op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 44 },
+  { label: 'sw t0, -4(sp)',     op: 5,  rd: 0, rs1: 2, rs2: 5, imm: -4 },
+  { label: 'lw t0, -4(sp)',     op: 4,  rd: 5, rs1: 2, rs2: 0, imm: -4 },
+  { label: 'jal ra, 12',        op: 10, rd: 1, rs1: 0, rs2: 0, imm: 12 },
+  { label: 'ret (jalr)',        op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -200,15 +130,25 @@ let fsTried = false;
 let wrapAnim = null;
 let demoTimer = 0;
 let libExpanded = -1;
+let treeBranch = 'cpu';
 let i2cMode = 'watch';
 let i2cTimer = 0;
-const I2C_STEP_NAMES = ['1 START', '2 Bit', '3 Byte', '4 ACK', '5 Drill'];
-const I2C_STEP_NOTES = [
-  'Pull SDA low (2) while SCL stays high (3 -> 2) to signal START.',
-  'Set SDA=1 (1), then pulse SCL low -> high -> low (1 -> 3 -> 1).',
-  'Shift 0x54 (Drill 0x2A + W) MSB-first across 8 SCL pulses using srli/andi/slli.',
-  'Release SDA, pulse SCL, lw t1, GPIO(gp) reads 0 (ACK), bne retries on NACK.',
-  'Full write: START -> 0x54 -> 0x00 -> 0x01 -> STOP -> ret. Saves to Library ROM!',
+const popups = [];
+
+const BUS_STEP_NAMES = ['1 START', '2 Bit', '3 Byte', '4 ACK', '5 I2C Drill', '6 SPI Scan', '7 UART Tx'];
+const BUS_STEP_NOTES = [
+  'I2C START: pull SDA low (2) while SCL stays high (3 -> 2).',
+  'I2C Bit: set SDA=1 (1), then pulse SCL low -> high -> low (1 -> 3 -> 1).',
+  'I2C Byte: shift 0x54 (Drill 0x2A + W) MSB-first across 8 SCL pulses.',
+  'I2C ACK: release SDA, pulse SCL, lw GPIO(gp) reads 0 (ACK), bne retries on NACK.',
+  'I2C Drill: START -> 0x54 -> 0x00 -> 0x01 -> STOP -> ret. Saves jal ra, drill_init!',
+  'SPI Scanner: CS=0, shift 0x05 MSB-first on MOSI/SCLK, read MISO -> a0, CS=1, ret. Saves jal ra, scanner_read!',
+  'UART Beacon: 8N1 TX Start(0) -> 0xA5 LSB-first -> Stop(1) -> ret. Saves jal ra, beacon_tx (+50% Surge)!',
+];
+const BUS_DATASHEETS = [
+  { title: 'Datasheet · Mining Drill (I2C 0x2A)', body: 'Write 0x01 to reg 0x00 (addr+W = 0x54). GPIO(gp): bit0=SDA, bit1=SCL. Simplified I2C.' },
+  { title: 'Datasheet · Ore Scanner (SPI Mode 0)', body: 'CS=0, clock 0x05 MSB-first on MOSI (bit2) + SCLK (bit1), read MISO via lw SPI(gp) into a0, CS=1. Grants +1/t boost!' },
+  { title: 'Datasheet · Overclock Beacon (UART 8N1)', body: 'Idle TX=1, Start=0, 8 data bits LSB-first of 0xA5, Stop=1 on UART(gp). Triggers 60-tick +50% Power Surge!' },
 ];
 
 let editIdx = -1;
@@ -309,10 +249,27 @@ function startRun() {
   if (!rafId) rafId = requestAnimationFrame(runLoop);
 }
 
+function capturePopup(ts) {
+  const k = ex.rf_ev_kind();
+  if (!k) return;
+  const val = ex.rf_ev_val();
+  const cell = ex.rf_ev_cell();
+  let txt = '', color = '#FACC15';
+  if (k === 1) { txt = `★+${val}`; color = '#FDE047'; }
+  else if (k === 2) { txt = `✕${val}`; color = '#FB7185'; }
+  else if (k === 3) { txt = `∞+${val}`; color = '#4ADE80'; }
+  else if (k === 4) { txt = '⚡×1.5!'; color = '#22D3EE'; }
+  else if (k === 5) { txt = `C1 +${val}`; color = '#38BDF8'; }
+  if (txt) {
+    popups.push({ cell, txt, color, startTs: ts });
+    if (popups.length > 12) popups.shift();
+  }
+}
+
 function runLoop(ts) {
   if (!running) { rafId = 0; return; }
   const spdLv = ex.rf_upg_level(0);
-  const mult = 1 + spdLv * 0.75; /* Visibly speeds up running code */
+  const mult = 1 + spdLv * 0.75;
   const baseMs = 240 / mult;
   const interval = fast ? Math.max(14, Math.floor(baseMs / 4)) : baseMs;
   if (!lastStepAt || ts - lastStepAt >= interval) {
@@ -321,6 +278,7 @@ function runLoop(ts) {
     let st = 0;
     for (let k = 0; k < ticksPerFrame; k++) {
       st = ex.rf_step();
+      capturePopup(ts);
       const wdir = ex.rf_last_wrap();
       if (wdir) wrapAnim = { dir: wdir, startTs: ts };
       const qDone = ex.rf_last_quest_done();
@@ -342,7 +300,7 @@ function runLoop(ts) {
       handleStopStatus(st);
       return;
     }
-  } else if (wrapAnim) {
+  } else if (wrapAnim || popups.length > 0) {
     renderCanvas(ts);
   }
   rafId = requestAnimationFrame(runLoop);
@@ -403,6 +361,23 @@ function renderCanvas(nowTs = performance.now()) {
   const gridH = side * hh + gap * (hh - 1);
   const startX = Math.floor((cw - gridW) / 2);
   const startY = Math.floor((ch - gridH) / 2);
+
+  /* Dynamic Vein Event backdrop (Surge row highlight / Brownout vignette) */
+  const evKind = ex.rf_event_kind();
+  if (evKind === 1) {
+    const sy = startY + ex.rf_event_row() * (side + gap) - 3;
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.20)';
+    ctx.beginPath();
+    ctx.roundRect(startX - 5, sy, gridW + 10, side + 6, 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  } else if (evKind === 2) {
+    ctx.strokeStyle = 'rgba(244, 63, 94, 0.55)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, cw - 4, ch - 4);
+  }
 
   /* Pass 1: Outer neon bloom halo */
   ctx.save();
@@ -497,7 +472,6 @@ function renderCanvas(nowTs = performance.now()) {
         ctx.fill();
         ctx.stroke();
 
-        /* Partial Tough hit indicator pip */
         if (oreId === 1 && ex.rf_cell_hits(idx) > 0) {
           ctx.fillStyle = rgbStr(ore.rgb, 0.9);
           ctx.beginPath();
@@ -506,7 +480,6 @@ function renderCanvas(nowTs = performance.now()) {
         }
       }
 
-      /* Ore glyph badge (non-numeric, colour-blind-safe) */
       if (ore.glyph) {
         ctx.fillStyle = ttl > 0 ? 'rgba(5,6,11,0.82)' : rgbStr(ore.rgb, 0.85);
         ctx.font = `700 ${Math.max(9, Math.round(side * 0.28))}px -apple-system, sans-serif`;
@@ -517,7 +490,63 @@ function renderCanvas(nowTs = performance.now()) {
     }
   }
 
-  /* Pass 3: Drone sprite + torus wrap slide */
+  /* Pass 2.5: Glowing neon tether arcs for active ∞ Linked cells */
+  if (w >= 2) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+    ctx.shadowColor = '#22C55E';
+    ctx.shadowBlur = 8;
+    ctx.lineWidth = 2;
+    for (let y = 0; y < hh; y++) {
+      for (let x = 0; x < w; x++) {
+        const idx = y * w + x;
+        if (ex.rf_cell_ore(idx) !== 3 || ex.rf_cell_ttl(idx) <= 0) continue;
+        const lx = (x + w - 1) & (w - 1);
+        const rx = (x + 1) & (w - 1);
+        if (ex.rf_cell_ttl(y * w + lx) > 0 && ex.rf_cell_ttl(y * w + rx) > 0) {
+          const midX = startX + x * (side + gap) + side / 2;
+          const midY = startY + y * (side + gap) + side / 2;
+          if (x > 0) {
+            const leftX = startX + lx * (side + gap) + side / 2;
+            ctx.beginPath();
+            ctx.moveTo(leftX, midY);
+            ctx.quadraticCurveTo((leftX + midX) / 2, midY - side * 0.25, midX, midY);
+            ctx.stroke();
+          }
+          if (x + 1 < w) {
+            const rightX = startX + rx * (side + gap) + side / 2;
+            ctx.beginPath();
+            ctx.moveTo(midX, midY);
+            ctx.quadraticCurveTo((midX + rightX) / 2, midY - side * 0.25, rightX, midY);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  /* Pass 3: Core 1 Autonomous Drone (cyan halo) + Core 0 Player Drone */
+  const scale = Math.min(0.55, Math.max(0.28, side / 86));
+  if (ex.rf_core1_unlocked()) {
+    const c1x = startX + ex.rf_c1_x() * (side + gap) + side / 2;
+    const c1y = startY + ex.rf_c1_y() * (side + gap) + side / 2;
+    ctx.save();
+    ctx.strokeStyle = '#22D3EE';
+    ctx.shadowColor = '#06B6D4';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(c1x, c1y, side * 0.36, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+    drawRobot(ctx, c1x, c1y - 2, scale * 0.88, 'idle', ex.rf_ticks() * 0.35 + 1.5, 'neon');
+    ctx.fillStyle = '#67E8F9';
+    ctx.font = '800 9px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('C1', c1x, c1y + side * 0.44);
+  }
+
   const dx = ex.rf_drone_x(), dy = ex.rf_drone_y();
   let droneCx = startX + dx * (side + gap) + side / 2;
   let droneCy = startY + dy * (side + gap) + side / 2;
@@ -534,8 +563,26 @@ function renderCanvas(nowTs = performance.now()) {
     }
   }
   const mood = ex.rf_status() === 3 ? 'sad' : 'idle';
-  const scale = Math.min(0.55, Math.max(0.28, side / 86));
   drawRobot(ctx, droneCx, droneCy - 2, scale, mood, ex.rf_ticks() * 0.25, neon ? 'neon' : 'soft');
+
+  /* Pass 4: Floating field popups */
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    const age = (nowTs - p.startTs) / 850;
+    if (age >= 1) { popups.splice(i, 1); continue; }
+    const px = startX + (p.cell % w) * (side + gap) + side / 2;
+    const py = startY + Math.floor(p.cell / w) * (side + gap) + side * 0.25 - age * 24;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - age);
+    ctx.font = '800 12px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#05060B';
+    ctx.fillText(p.txt, px + 1, py + 1);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.txt, px, py);
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
@@ -568,6 +615,12 @@ function getNextUnlockOffers() {
   if (spdCost > 0) {
     offers.push({ label: `Speed Lv${ex.rf_upg_level(0) + 1}`, cost: spdCost, canBuy: bank >= spdCost, buy: () => ex.rf_buy_upg(0) });
   }
+  if (!ex.rf_core1_unlocked()) {
+    offers.push({ label: '🤖 Core 1 Drone', cost: 450, canBuy: bank >= 450, buy: () => ex.rf_buy_core1() });
+  }
+  if (!ex.rf_bank_unlocked()) {
+    offers.push({ label: '💾 DRAM Bank 1', cost: 700, canBuy: bank >= 700, buy: () => ex.rf_buy_bank() });
+  }
   offers.sort((a, b) => a.cost - b.cost);
   return offers.slice(0, 3);
 }
@@ -579,7 +632,7 @@ function renderShopStrip() {
   if (offers.length === 0) {
     const done = h('button', 'rf-shop-chip can-buy', '');
     done.type = 'button';
-    done.append(h('span', null, 'All unlocked!'), h('small', null, 'Open Shop'));
+    done.append(h('span', null, 'All unlocked!'), h('small', null, 'Open Skill Tree'));
     done.addEventListener('click', openTree);
     wrap.append(done);
     return;
@@ -602,6 +655,40 @@ function renderShopStrip() {
   }
 }
 
+function renderStageHead() {
+  const head = $('rf-stage-head');
+  const badges = $('rf-event-badges');
+  badges.replaceChildren();
+  const evKind = ex.rf_event_kind();
+  if (evKind === 1) {
+    badges.append(h('span', 'rf-badge is-surge mono', `⚡ Surge Row ${ex.rf_event_row()} 2× (${ex.rf_event_ticks()}t)`));
+  } else if (evKind === 2) {
+    badges.append(h('span', 'rf-badge is-brown mono', `☄ Brownout +50% (${ex.rf_event_ticks()}t)`));
+  }
+  if (ex.rf_irq_flash() > 0) {
+    badges.append(h('span', 'rf-badge is-irq mono', '🔔 IRQ Low Unstable!'));
+  }
+  if (ex.rf_beacon_ticks() > 0) {
+    badges.append(h('span', 'rf-badge is-beacon mono', `📡 Beacon ×1.5 (${ex.rf_beacon_ticks()}t)`));
+  }
+  if (ex.rf_drill_active()) {
+    badges.append(h('span', 'rf-badge is-drill mono', '⛏ Drill 2×'));
+  }
+
+  const bankBtn = $('rf-bank-toggle');
+  const c1Btn = $('rf-c1-toggle');
+  const hasBank = !!ex.rf_bank_unlocked();
+  const hasC1 = !!ex.rf_core1_unlocked();
+  bankBtn.hidden = !hasBank;
+  if (hasBank) bankBtn.textContent = `Bank ${ex.rf_active_bank()}`;
+  c1Btn.hidden = !hasC1;
+  if (hasC1) {
+    c1Btn.textContent = ex.rf_core1_mode() ? 'C1: Sweep' : 'C1: Hunt';
+    c1Btn.className = 'rf-mini-btn is-alt';
+  }
+  head.hidden = badges.childElementCount === 0 && !hasBank && !hasC1;
+}
+
 function renderHud() {
   const bank = ex.rf_bank_power();
   const qIdx = activeQuestIdx();
@@ -616,13 +703,16 @@ function renderHud() {
   $('rf-bank-hud').textContent = '⚡' + bank;
   $('rf-power').textContent = 'Cap ' + ex.rf_power();
 
-  const total = ex.rf_w() * ex.rf_h();
+  const banks = ex.rf_bank_unlocked() ? 2 : 1;
+  const total = ex.rf_w() * ex.rf_h() * banks;
   $('rf-alive').textContent = `${ex.rf_alive()}/${total}`;
-  $('rf-field-lbl').textContent = `${ex.rf_w()}×${ex.rf_h()}`;
+  $('rf-field-lbl').textContent = banks > 1 ? `${ex.rf_w()}×${ex.rf_h()} ×2` : `${ex.rf_w()}×${ex.rf_h()}`;
   $('rf-par').textContent = `${ex.rf_prog_len()}/${ex.rf_line_cap()}`;
   const dEl = $('rf-dirty-lbl');
   dEl.textContent = dirty ? '● Draft' : (running ? 'Live' : 'Paused');
   dEl.className = 'mono ' + (dirty ? 'dirty' : (running ? 'pos' : ''));
+
+  renderStageHead();
 
   const cell = ex.rf_drone_y() * ex.rf_w() + ex.rf_drone_x();
   const ore = ORES[ex.rf_cell_ore(cell)] || ORES[0];
@@ -634,9 +724,18 @@ function renderHud() {
   if (showDetails) {
     const libStat = $('rf-lib-stat');
     if (libStat) {
-      libStat.textContent = ex.rf_drill_unlocked()
-        ? `I2C Library ROM: drill_init (${ex.rf_lib_len()} lines, separate from main cap) · Drill ${ex.rf_drill_active() ? 'ACTIVE (MINE lights 2 cells!)' : 'ready — call jal ra, drill_init'}`
-        : 'I2C Library ROM: locked (solve 🔧 I2C Driver to unlock jal ra, drill_init; simplified I2C, no clock stretching/multi-master).';
+      const buses = [
+        `I2C Drill: ${ex.rf_drill_unlocked() ? (ex.rf_drill_active() ? 'ACTIVE' : 'ROM ready') : 'locked'}`,
+        `SPI Scan: ${ex.rf_spi_unlocked() ? (ex.rf_spi_boost() ? `BOOST ${ex.rf_spi_boost()}t` : 'ROM ready') : 'locked'}`,
+        `UART Beacon: ${ex.rf_uart_unlocked() ? (ex.rf_beacon_ticks() ? `SURGE ${ex.rf_beacon_ticks()}t` : 'ROM ready') : 'locked'}`,
+      ];
+      libStat.textContent = buses.join(' · ');
+    }
+    const tel = $('rf-telemetry');
+    if (tel) {
+      const m = ex.rf_total_mines(), w = ex.rf_wasted_mines(), d = ex.rf_dud_hits(), r = ex.rf_rich_harvests();
+      const eff = m > 0 ? Math.max(0, Math.round(((m - w - d) * 100) / m)) : 100;
+      tel.textContent = `Telemetry: ${m} mines · ${w} wasted · ${d} duds · ${r} rich · ${eff}% eff`;
     }
     $('rf-regs').textContent = [5, 6, 7, 28, 10, 1]
       .map((r) => `${REG_NAME[r]}=${ex.rf_reg(r)}`)
@@ -655,22 +754,48 @@ function renderProgram() {
     return;
   }
 
+  let maxHits = 1;
+  for (let i = 0; i < n; i++) {
+    const ht = ex.rf_line_hits(i);
+    if (ht > maxHits) maxHits = ht;
+  }
+
   for (let i = 0; i < n; i++) {
     const isPc = !dirty && i === pcIdx;
-    const isLibCall = ex.rf_instr_op(i) === 10 && ex.rf_instr_rd(i) === 1 && ex.rf_instr_imm(i) === 256;
+    const op = ex.rf_instr_op(i);
+    const rd = ex.rf_instr_rd(i);
+    const imm = ex.rf_instr_imm(i);
+    const isLibCall = op === 10 && rd === 1 && (imm === 256 || imm === 512 || imm === 768);
     const li = h('li', 'rf-row' + (isPc ? ' is-pc' : '') + (isLibCall ? ' is-lib' : ''));
+
+    /* Per-line execution heat bar */
+    const hits = ex.rf_line_hits(i);
+    if (!dirty && hits > 0) {
+      const heat = h('div', 'rf-heat');
+      heat.style.width = `${Math.min(100, Math.round((hits * 100) / maxHits))}%`;
+      li.append(heat);
+    }
+
     const pc = h('span', 'rf-pc-num mono', String(i * 4).padStart(2, '0'));
     const asm = h('span', 'rf-asm mono', core.s('rf_fmt_instr', i, showDetails ? 1 : 0));
     li.append(pc, asm);
+
+    /* Resolved branch-target gutter badge */
     if (isLibCall) {
-      li.append(h('span', 'rf-hex mono', `ROM ${ex.rf_lib_len()}L`));
+      const lbl = imm === 256 ? '→I2C' : imm === 512 ? '→SPI' : '→UART';
+      li.append(h('span', 'rf-target is-rom mono', lbl));
+    } else if (op >= 6 && op <= 11) {
+      const tgt = i * 4 + imm;
+      const badge = tgt >= 0 && (tgt >> 2) < n ? `→${String(tgt).padStart(2, '0')}` : '→HALT';
+      li.append(h('span', 'rf-target mono', badge));
     } else if (showDetails) {
       const hex = '0x' + (ex.rf_word(i) >>> 0).toString(16).padStart(8, '0');
       li.append(h('span', 'rf-hex mono', hex));
     }
+
     li.addEventListener('click', () => {
       tryFullscreenOnce();
-      if (isLibCall) {
+      if (isLibCall && imm === 256) {
         libExpanded = (libExpanded === i) ? -1 : i;
         renderProgram();
       } else {
@@ -678,10 +803,11 @@ function renderProgram() {
       }
     });
     list.append(li);
-    if (isLibCall && libExpanded === i) {
+
+    if (isLibCall && imm === 256 && libExpanded === i) {
       const exp = h('li', 'rf-lib-expand mono');
       const head = h('div', 'rf-sheet-head');
-      head.append(h('strong', null, `drill_init (Library ROM · ${ex.rf_lib_len()} lines)`));
+      head.append(h('strong', null, `drill_init (I2C ROM · ${ex.rf_lib_len()} lines)`));
       const ed = h('button', 'rf-btn rf-pill', 'Edit call');
       ed.type = 'button';
       ed.addEventListener('click', (e) => { e.stopPropagation(); openSheet(i); });
@@ -703,7 +829,7 @@ function renderAll(nowTs) {
   renderProgram();
 }
 
-/* --- Shop & Unlocks Sheet (does NOT stop live mining!) --- */
+/* --- 4-Branch Microcontroller Skill Tree Sheet (does NOT stop live mining!) --- */
 function openTree() {
   renderTree();
   $('rf-tree').hidden = false;
@@ -712,85 +838,160 @@ function closeTree() { $('rf-tree').hidden = true; }
 
 function renderTree() {
   const bank = ex.rf_bank_power();
-  $('rf-tree-title').textContent = `Shop · ⚡${bank} banked`;
+  $('rf-tree-title').textContent = `Skill Tree · ⚡${bank} banked`;
+  for (const b of $('rf-tree-tabs').querySelectorAll('button')) {
+    b.classList.toggle('is-on', b.dataset.branch === treeBranch);
+  }
 
-  /* Field expansion */
-  const fBox = $('rf-tree-field');
-  fBox.replaceChildren();
-  const ft = ex.rf_field_tier(), fCost = ex.rf_field_cost();
-  if (fCost > 0) {
-    fBox.append(h('strong', null, `Field Size: ${FIELD_NAMES[ft]} → ${FIELD_NAMES[ft + 1]}`));
-    const btn = h('button', 'rf-btn rf-primary', `Expand to ${FIELD_NAMES[ft + 1]} · ⚡${fCost}`);
-    btn.type = 'button';
-    btn.disabled = bank < fCost;
-    btn.addEventListener('click', () => {
-      if (ex.rf_buy_field()) { saveProgress(); renderTree(); renderAll(); }
+  const body = $('rf-tree-body');
+  body.replaceChildren();
+
+  if (treeBranch === 'cpu') {
+    /* Branch 1: CPU Core (12 ISA tiers + Side Upgrades) */
+    const nextBox = h('div', 'rf-tree-box');
+    const maxU = ex.rf_unlocked_tier();
+    if (maxU + 1 < TIER_UNLOCKS.length) {
+      const cost = ex.rf_next_cost();
+      const t = TIER_UNLOCKS[maxU + 1];
+      nextBox.append(h('strong', null, `Tier ${maxU + 1}/11 · ${t.name}`), h('div', null, t.desc));
+      const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ⚡${cost}`);
+      btn.type = 'button';
+      btn.disabled = bank < cost;
+      btn.addEventListener('click', () => {
+        if (ex.rf_unlock_next()) {
+          saveProgress(); renderTree(); renderAll();
+          showBanner(`Unlocked ${t.name}! Tap "▶ Watch" to see a 1-cell demo.`, true);
+        }
+      });
+      nextBox.append(btn);
+    } else {
+      nextBox.append(h('strong', null, 'All 12 CPU ISA tiers unlocked (including Scratchpad RAM & Hardware IRQ)!'));
+    }
+    body.append(nextBox);
+
+    const upgs = h('div', 'rf-tree-upgs');
+    const names = ['Tick Speed', 'Fade Time', 'Line Cap'];
+    for (let k = 0; k < 3; k++) {
+      const lv = ex.rf_upg_level(k), cost = ex.rf_upg_cost(k);
+      const card = h('div', 'rf-upg-card');
+      card.append(h('strong', null, names[k]), h('span', 'mono', `Lv ${lv}/3`));
+      const btn = h('button', 'rf-btn rf-pill', cost ? `⚡${cost}` : 'Max');
+      btn.type = 'button';
+      btn.disabled = !cost || bank < cost;
+      btn.addEventListener('click', () => {
+        if (ex.rf_buy_upg(k)) { saveProgress(); renderTree(); renderAll(); }
+      });
+      card.append(btn);
+      upgs.append(card);
+    }
+    body.append(upgs);
+  } else if (treeBranch === 'buses') {
+    /* Branch 2: Peripherals & Bus Drivers (I2C, SPI, UART) */
+    const buses = [
+      { title: 'I2C · Mining Drill (0x2A)', unlocked: !!ex.rf_drill_unlocked(), desc: 'Write I2C driver → jal ra, drill_init lights 2 adjacent cells + bonus power.', step: 4 },
+      { title: 'SPI · Ore Scanner (Mode 0)', unlocked: !!ex.rf_spi_unlocked(), desc: 'Write 4-wire SPI driver → jal ra, scanner_read returns row ore mask + 20t boost.', step: 5 },
+      { title: 'UART · Overclock Beacon (8N1)', unlocked: !!ex.rf_uart_unlocked(), desc: 'Write UART 8N1 TX driver → jal ra, beacon_tx triggers 60t +50% Power Surge.', step: 6 },
+    ];
+    for (const bus of buses) {
+      const box = h('div', 'rf-tree-box');
+      box.append(h('strong', null, (bus.unlocked ? '✓ ' : '🔒 ') + bus.title), h('div', null, bus.desc));
+      const btn = h('button', 'rf-btn ' + (bus.unlocked ? 'rf-accent' : 'rf-primary'), bus.unlocked ? 'Open Logic Analyser' : 'Write Driver in Logic Analyser');
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        closeTree();
+        $('rf-i2c').hidden = false;
+        enterI2cStep(bus.step);
+      });
+      box.append(btn);
+      body.append(box);
+    }
+  } else if (treeBranch === 'silicon') {
+    /* Branch 3: Silicon & DRAM Array (Field size, Bank 1, Vein Seeder, 6 Ore Veins) */
+    const fBox = h('div', 'rf-tree-box');
+    const ft = ex.rf_field_tier(), fCost = ex.rf_field_cost();
+    if (fCost > 0) {
+      fBox.append(h('strong', null, `DRAM Grid: ${FIELD_NAMES[ft]} → ${FIELD_NAMES[ft + 1]}`));
+      const btn = h('button', 'rf-btn rf-primary', `Expand to ${FIELD_NAMES[ft + 1]} · ⚡${fCost}`);
+      btn.type = 'button';
+      btn.disabled = bank < fCost;
+      btn.addEventListener('click', () => {
+        if (ex.rf_buy_field()) { saveProgress(); renderTree(); renderAll(); }
+      });
+      fBox.append(btn);
+    } else {
+      fBox.append(h('strong', null, 'DRAM Grid: 8×8 (Max per bank)'));
+    }
+    body.append(fBox);
+
+    const bBox = h('div', 'rf-tree-box');
+    const hasBank = !!ex.rf_bank_unlocked();
+    bBox.append(
+      h('strong', null, hasBank ? '✓ Dual-Bank DRAM (2 × 64 = 128 cells)' : '💾 Unlock DRAM Bank 1 (128 cells)'),
+      h('div', null, 'Both banks generate power simultaneously! Switch via sw t0, BANK(gp) or the Bank 0/1 toggle.')
+    );
+    if (!hasBank) {
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock Bank 1 · ⚡700');
+      btn.type = 'button';
+      btn.disabled = bank < 700;
+      btn.addEventListener('click', () => {
+        if (ex.rf_buy_bank()) { saveProgress(); renderTree(); renderAll(); showBanner('DRAM Bank 1 unlocked — 2 banks running in parallel!', true); }
+      });
+      bBox.append(btn);
+    }
+    const reroll = h('button', 'rf-btn', '🎲 Vein Seeder (re-roll ore map) · ⚡50');
+    reroll.type = 'button';
+    reroll.disabled = bank < 50;
+    reroll.addEventListener('click', () => {
+      if (ex.rf_buy_reroll()) { saveProgress(); renderTree(); renderAll(); showBanner('Vein Seeder re-rolled ore layout across your banks!', true); }
     });
-    fBox.append(btn);
+    bBox.append(reroll);
+    body.append(bBox);
+
+    const oWrap = h('div', 'rf-tree-ores');
+    const om = ex.rf_ore_mask();
+    for (let o = 1; o < ORES.length; o++) {
+      const ore = ORES[o];
+      const owned = ((om >> o) & 1) !== 0;
+      const cost = ex.rf_ore_cost(o);
+      const card = h('div', 'rf-upg-card');
+      card.append(h('strong', null, `${ore.glyph} ${ore.name} (${ore.rate})`), h('span', null, ore.desc));
+      const btn = h('button', 'rf-btn rf-pill', owned ? 'Active' : `⚡${cost}`);
+      btn.type = 'button';
+      btn.disabled = owned || bank < cost;
+      btn.addEventListener('click', () => {
+        if (ex.rf_buy_ore(o)) { saveProgress(); renderTree(); renderAll(); }
+      });
+      card.append(btn);
+      oWrap.append(card);
+    }
+    body.append(oWrap);
   } else {
-    fBox.append(h('strong', null, 'Field Size: 8×8 (Max)'));
-  }
-
-  /* Next RV32I Instruction Tier */
-  const nextBox = $('rf-tree-next');
-  nextBox.replaceChildren();
-  const maxU = ex.rf_unlocked_tier();
-  if (maxU + 1 < TIER_UNLOCKS.length) {
-    const cost = ex.rf_next_cost();
-    const t = TIER_UNLOCKS[maxU + 1];
-    nextBox.append(h('strong', null, 'Next Op: ' + t.name), h('div', null, t.desc));
-    const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ⚡${cost}`);
-    btn.type = 'button';
-    btn.disabled = bank < cost;
-    btn.addEventListener('click', () => {
-      if (ex.rf_unlock_next()) {
-        saveProgress();
-        renderTree();
-        renderAll();
-        showBanner(`Unlocked ${t.name}! Tap "▶ Watch Op" to see a 1-cell demo.`, true);
-      }
-    });
-    nextBox.append(btn);
-  } else {
-    nextBox.append(h('strong', null, 'All 10 RV32I instruction tiers unlocked!'));
-  }
-
-  /* 6 Unlockable Ore Veins */
-  const oWrap = $('rf-tree-ores');
-  oWrap.replaceChildren();
-  const om = ex.rf_ore_mask();
-  for (let o = 1; o < ORES.length; o++) {
-    const ore = ORES[o];
-    const owned = ((om >> o) & 1) !== 0;
-    const cost = ex.rf_ore_cost(o);
-    const card = h('div', 'rf-upg-card');
-    card.append(h('strong', null, `${ore.glyph} ${ore.name} (${ore.rate})`), h('span', null, ore.desc));
-    const btn = h('button', 'rf-btn rf-pill', owned ? 'Active' : `⚡${cost}`);
-    btn.type = 'button';
-    btn.disabled = owned || bank < cost;
-    btn.addEventListener('click', () => {
-      if (ex.rf_buy_ore(o)) { saveProgress(); renderTree(); renderAll(); }
-    });
-    card.append(btn);
-    oWrap.append(card);
-  }
-
-  /* Side upgrades */
-  const upgs = $('rf-tree-upgs');
-  upgs.replaceChildren();
-  const names = ['Tick Speed', 'Fade Time', 'Line Cap'];
-  for (let k = 0; k < 3; k++) {
-    const lv = ex.rf_upg_level(k), cost = ex.rf_upg_cost(k);
-    const card = h('div', 'rf-upg-card');
-    card.append(h('strong', null, names[k]), h('span', 'mono', `Lv ${lv}/3`));
-    const btn = h('button', 'rf-btn rf-pill', cost ? `⚡${cost}` : 'Max');
-    btn.type = 'button';
-    btn.disabled = !cost || bank < cost;
-    btn.addEventListener('click', () => {
-      if (ex.rf_buy_upg(k)) { saveProgress(); renderTree(); renderAll(); }
-    });
-    card.append(btn);
-    upgs.append(card);
+    /* Branch 4: Dual-Core Co-Processor (Core 1 Drone) */
+    const cBox = h('div', 'rf-tree-box');
+    const hasC1 = !!ex.rf_core1_unlocked();
+    cBox.append(
+      h('strong', null, hasC1 ? '✓ Core 1 Co-Processor Online' : '🤖 Unlock Core 1 Autonomous Drone'),
+      h('div', null, 'Spawns a 2nd cyan-visor co-processor drone on the same persistent field — mines alongside Core 0 and skips Duds & Parity.')
+    );
+    if (!hasC1) {
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock Core 1 Drone · ⚡450');
+      btn.type = 'button';
+      btn.disabled = bank < 450;
+      btn.addEventListener('click', () => {
+        if (ex.rf_buy_core1()) { saveProgress(); renderTree(); renderAll(); showBanner('Core 1 Autonomous Drone deployed!', true); }
+      });
+      cBox.append(btn);
+    } else {
+      const m = ex.rf_core1_mode();
+      const mBtn = h('button', 'rf-btn rf-accent', m === 0 ? 'Mode: Hunter (tap for Sweeper)' : 'Mode: Sweeper (tap for Hunter)');
+      mBtn.type = 'button';
+      mBtn.addEventListener('click', () => {
+        ex.rf_set_core1_mode(m ? 0 : 1);
+        saveProgress(); renderTree(); renderAll();
+      });
+      cBox.append(mBtn);
+    }
+    body.append(cBox);
   }
 
   const neon = !!ex.rf_neon_get();
@@ -863,6 +1064,8 @@ function fmtDraft() {
   if (d.op === 17 && d.rd === 0 && d.rs1 === 1 && d.imm === 0) return 'ret  # jalr x0, 0(ra)';
   if (d.op === 17) return `jalr ${rn(d.rd)}, ${d.imm}(${rn(d.rs1)})`;
   if (d.op === 10 && d.rd === 1 && d.imm === 256) return 'jal ra, drill_init';
+  if (d.op === 10 && d.rd === 1 && d.imm === 512) return 'jal ra, scanner_read';
+  if (d.op === 10 && d.rd === 1 && d.imm === 768) return 'jal ra, beacon_tx';
   if (d.op === 10) return `jal ${rn(d.rd)}, ${d.imm}`;
   if (d.op >= 6 && d.op <= 9) return `${OPS[d.op]} ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
   if (d.op === 2 || d.op === 3 || d.op === 15 || d.op === 16) return `${OPS[d.op]} ${rn(d.rd)}, ${rn(d.rs1)}, ${rn(d.rs2)}`;
@@ -917,7 +1120,7 @@ function renderSheet() {
         const b = h('button', 'rf-btn rf-pill mono', delta > 0 ? `+${delta}` : String(delta));
         b.type = 'button';
         b.addEventListener('click', () => {
-          draft.imm = Math.max(-256, Math.min(256, draft.imm + delta));
+          draft.imm = Math.max(-256, Math.min(768, draft.imm + delta));
           renderSheet();
         });
         st.append(b);
@@ -963,8 +1166,7 @@ function openSheet(idx) {
 
 function closeSheet() { $('rf-sheet').hidden = true; }
 
-
-/* --- I2C Driver Side Puzzle & Logic Analyser (Issue #48) --- */
+/* --- 3-Bus Hardware Driver Side Puzzles & Logic Analyser (I2C, SPI, UART) --- */
 function stopI2cRun() {
   if (i2cTimer) { clearInterval(i2cTimer); i2cTimer = 0; }
   $('rf-i2c-run').textContent = '▶ Run';
@@ -998,6 +1200,10 @@ function renderI2cWave() {
   ctx.fillStyle = '#05060B';
   ctx.fillRect(0, 0, cw, ch);
 
+  const st = ex.i2c_w_step_idx();
+  const ch1Lbl = st === 5 ? 'SCLK' : st === 6 ? 'ACTV' : 'SCL';
+  const ch0Lbl = st === 5 ? 'MOSI' : st === 6 ? 'TX'   : 'SDA';
+
   const pLen = ex.i2c_w_trace_len();
   const tLen = ex.i2c_w_tgt_len();
   const maxN = Math.max(8, pLen, tLen);
@@ -1005,7 +1211,6 @@ function renderI2cWave() {
   const stepW = Math.max(5, Math.min(26, (right - left) / Math.min(maxN, 36)));
   const scrollStart = Math.max(0, Math.max(pLen, 1) - Math.floor((right - left) / stepW));
 
-  /* Gentle mismatch highlight columns (never a fail!) */
   for (let i = scrollStart; i < pLen; i++) {
     const x = left + (i - scrollStart) * stepW;
     if (x > right) break;
@@ -1029,33 +1234,29 @@ function renderI2cWave() {
       const x = left + (i - scrollStart) * stepW;
       if (x > right) break;
       const y = getter(i) ? yHi : yLo;
-      if (prevY === null) ctx.moveTo(x, y);
+      if (prevY === null) { ctx.moveTo(x, y); ctx.lineTo(x + stepW, y); }
       else {
         if (y !== prevY) ctx.lineTo(x, y);
         ctx.lineTo(x + stepW, y);
       }
-      if (prevY === null) ctx.lineTo(x + stepW, y);
       prevY = y;
     }
     ctx.stroke();
     ctx.restore();
   };
 
-  /* Labels */
   ctx.font = '700 10px ui-monospace, monospace';
   ctx.fillStyle = '#94A3B8';
-  ctx.fillText('SCL', 8, 34);
-  ctx.fillText('SDA', 8, 92);
+  ctx.fillText(ch1Lbl, 6, 34);
+  ctx.fillText(ch0Lbl, 6, 92);
 
-  /* Target traces (subtle dashed) + Player traces (bright neon) */
   drawTrace(16, 46, 'rgba(148,163,184,0.55)', tLen, (i) => ex.i2c_w_tgt_scl(i), true);
   drawTrace(72, 104, 'rgba(148,163,184,0.55)', tLen, (i) => ex.i2c_w_tgt_sda(i), true);
   drawTrace(16, 46, '#11E3FF', pLen, (i) => ex.i2c_w_trace_scl(i), false);
   drawTrace(72, 104, '#39FF14', pLen, (i) => ex.i2c_w_trace_sda(i), false);
 
-  /* Decoded RX bytes badge */
   const rxN = ex.i2c_w_rx_len();
-  if (rxN > 0) {
+  if (st <= 4 && rxN > 0) {
     const bytes = [];
     for (let i = 0; i < rxN; i++) bytes.push('0x' + ex.i2c_w_rx_byte(i).toString(16).toUpperCase().padStart(2, '0'));
     ctx.fillStyle = '#E2E8F0';
@@ -1067,9 +1268,13 @@ function renderI2cWave() {
 function renderI2c() {
   const st = ex.i2c_w_step_idx();
   const doneMask = ex.i2c_w_done_mask();
+  const ds = BUS_DATASHEETS[st === 5 ? 1 : st === 6 ? 2 : 0];
+  const dsEl = $('rf-bus-datasheet');
+  dsEl.replaceChildren(h('strong', null, ds.title), h('span', null, ds.body));
+
   const sWrap = $('rf-i2c-steps');
   sWrap.replaceChildren();
-  I2C_STEP_NAMES.forEach((nm, idx) => {
+  BUS_STEP_NAMES.forEach((nm, idx) => {
     const isDone = ((doneMask >> idx) & 1) !== 0;
     const b = h('button', 'rf-chip' + (idx === st ? ' is-on' : ''), (isDone ? '✓ ' : '') + nm);
     b.type = 'button';
@@ -1109,26 +1314,30 @@ function renderI2c() {
   }
 
   const libBox = $('rf-i2c-lib');
-  if (ex.rf_drill_unlocked()) {
+  const unlockedMacros = [];
+  if (ex.rf_drill_unlocked()) unlockedMacros.push({ name: 'jal ra, drill_init', imm: 256, note: 'I2C Mining Drill' });
+  if (ex.rf_spi_unlocked())   unlockedMacros.push({ name: 'jal ra, scanner_read', imm: 512, note: 'SPI Ore Scanner' });
+  if (ex.rf_uart_unlocked())  unlockedMacros.push({ name: 'jal ra, beacon_tx', imm: 768, note: 'UART Beacon Surge' });
+
+  if (unlockedMacros.length > 0) {
     libBox.hidden = false;
-    libBox.replaceChildren(
-      h('strong', null, `Library ROM: drill_init (${ex.rf_lib_len()} lines)`),
-      h('div', null, 'Call jal ra, drill_init in your main Refresh program to spin up the Mining Drill (MINE lights 2 cells + bonus power!).')
-    );
-    const insBtn = h('button', 'rf-btn rf-accent', '+ Insert jal ra, drill_init into main program');
-    insBtn.type = 'button';
-    insBtn.addEventListener('click', () => {
-      if (ex.rf_insert(0, 10, 1, 0, 0, 256)) {
-        dirty = true;
-        saveProgress();
-        closeI2c();
-        showBanner('Inserted jal ra, drill_init! Tap ⚡ Apply to spin up the Mining Drill.', true);
-        renderAll();
-      } else {
-        showI2cBanner('Main line cap full — free 1 line or upgrade Line Cap.', false);
-      }
-    });
-    libBox.append(insBtn);
+    libBox.replaceChildren(h('strong', null, 'Unlocked Library ROMs (zero main line-cap cost):'));
+    for (const m of unlockedMacros) {
+      const insBtn = h('button', 'rf-btn rf-accent', `+ Insert ${m.name} (${m.note})`);
+      insBtn.type = 'button';
+      insBtn.addEventListener('click', () => {
+        if (ex.rf_insert(0, 10, 1, 0, 0, m.imm)) {
+          dirty = true;
+          saveProgress();
+          closeI2c();
+          showBanner(`Inserted ${m.name}! Tap ⚡ Apply to run it on your live field.`, true);
+          renderAll();
+        } else {
+          showI2cBanner('Main line cap full — free 1 line or upgrade Line Cap.', false);
+        }
+      });
+      libBox.append(insBtn);
+    }
   } else {
     libBox.hidden = true;
   }
@@ -1138,7 +1347,7 @@ function enterI2cStep(idx) {
   stopI2cRun();
   i2cMode = 'watch';
   ex.i2c_w_load_sol(idx);
-  showI2cBanner(I2C_STEP_NOTES[idx], false);
+  showI2cBanner(BUS_STEP_NOTES[idx], false);
   renderI2c();
   startI2cRun();
 }
@@ -1153,7 +1362,13 @@ function stepI2cOnce() {
     if (lockin) lockin.trigger(0xFF, ex.i2c_w_prog_len(), { squashEl: $('rf-i2c-wave'), regEl: $('rf-i2c-wave') });
     const stepIdx = ex.i2c_w_step_idx();
     if (stepIdx === 4) {
-      showI2cBanner('★ Mining Drill I2C driver matched! Saved to Library ROM as jal ra, drill_init.', true);
+      showI2cBanner('★ Mining Drill I2C driver matched! Saved to ROM as jal ra, drill_init.', true);
+      renderAll();
+    } else if (stepIdx === 5) {
+      showI2cBanner('★ SPI Ore Scanner driver matched! Saved to ROM as jal ra, scanner_read.', true);
+      renderAll();
+    } else if (stepIdx === 6) {
+      showI2cBanner('★ UART Beacon TX driver matched! Saved to ROM as jal ra, beacon_tx.', true);
       renderAll();
     } else {
       showI2cBanner(`✓ Step ${stepIdx + 1} waveform matched! Try Copy/Do or advance to Step ${stepIdx + 2}.`, true);
@@ -1169,7 +1384,7 @@ function startI2cRun() {
   if (ex.i2c_w_status() !== 0) ex.i2c_w_reset();
   stopI2cRun();
   $('rf-i2c-run').textContent = '⏸ Pause';
-  i2cTimer = setInterval(stepI2cOnce, ex.i2c_w_step_idx() >= 2 ? 45 : 220);
+  i2cTimer = setInterval(stepI2cOnce, ex.i2c_w_step_idx() >= 2 ? 40 : 210);
 }
 
 function openI2c() {
@@ -1178,7 +1393,7 @@ function openI2c() {
 }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.17');
+  core = await loadCore('./refresh.wasm?v=20261215.18');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1197,8 +1412,20 @@ async function boot() {
     const q = QUESTS[activeQuestIdx()];
     showBanner(`🎯 ${q.name}: ${q.goal} (Reward +⚡${q.reward})`, false);
   });
+  $('rf-bank-toggle').addEventListener('click', () => {
+    ex.rf_set_bank(ex.rf_active_bank() ? 0 : 1);
+    renderAll();
+  });
+  $('rf-c1-toggle').addEventListener('click', () => {
+    ex.rf_set_core1_mode(ex.rf_core1_mode() ? 0 : 1);
+    saveProgress();
+    renderAll();
+  });
   $('rf-tree-close').addEventListener('click', closeTree);
   $('rf-tree').addEventListener('click', (e) => { if (e.target === $('rf-tree')) closeTree(); });
+  for (const b of $('rf-tree-tabs').querySelectorAll('button')) {
+    b.addEventListener('click', () => { treeBranch = b.dataset.branch; renderTree(); });
+  }
   $('rf-neon-btn').addEventListener('click', () => {
     ex.rf_neon_set(ex.rf_neon_get() ? 0 : 1);
     saveProgress();
@@ -1210,6 +1437,19 @@ async function boot() {
   $('rf-demo-replay').addEventListener('click', playDemo);
   $('rf-demo').addEventListener('click', (e) => { if (e.target === $('rf-demo')) closeDemo(); });
   $('rf-watch-btn').addEventListener('click', () => { tryFullscreenOnce(); playDemo(); });
+
+  $('rf-dry-btn').addEventListener('click', () => {
+    tryFullscreenOnce();
+    ex.rf_dry_run();
+    const rate = fmtRate(ex.rf_dry_rate_x10());
+    const wasted = ex.rf_dry_wasted();
+    const halted = !!ex.rf_dry_halted();
+    showBanner(
+      `🧪 16t Draft Sandbox: ${rate} · ${wasted} wasted mines · ${halted ? 'halts early (add a j loop!)' : 'loops cleanly!'}`,
+      !halted && wasted === 0
+    );
+  });
+
   ex.i2c_w_init();
   $('rf-i2c-btn').addEventListener('click', () => { tryFullscreenOnce(); openI2c(); });
   $('rf-i2c-close').addEventListener('click', closeI2c);
@@ -1219,8 +1459,8 @@ async function boot() {
       stopI2cRun();
       i2cMode = b.dataset.imode;
       const st = ex.i2c_w_step_idx();
-      if (i2cMode === 'watch') { ex.i2c_w_load_sol(st); showI2cBanner(I2C_STEP_NOTES[st], false); renderI2c(); startI2cRun(); }
-      else { ex.i2c_w_clear(); showI2cBanner(i2cMode === 'copy' ? 'Copy mode: tap each dashed line to build the driver, then Run.' : 'Do mode: build your I2C driver, then tap Run or Step.', false); renderI2c(); }
+      if (i2cMode === 'watch') { ex.i2c_w_load_sol(st); showI2cBanner(BUS_STEP_NOTES[st], false); renderI2c(); startI2cRun(); }
+      else { ex.i2c_w_clear(); showI2cBanner(i2cMode === 'copy' ? 'Copy mode: tap each dashed line to build the driver, then Run.' : 'Do mode: build your bus driver, then tap Run or Step.', false); renderI2c(); }
     });
   }
   $('rf-i2c-run').addEventListener('click', () => { if (i2cTimer) stopI2cRun(); else startI2cRun(); });
@@ -1235,7 +1475,6 @@ async function boot() {
     renderAll();
   });
 
-  /* 3-step progressive hints: (1) nudge -> (2) op -> (3) single line */
   $('rf-hint-btn').addEventListener('click', () => {
     tryFullscreenOnce();
     hintLevel = (hintLevel % 3) + 1;
@@ -1247,7 +1486,7 @@ async function boot() {
   $('rf-add-btn').addEventListener('click', () => {
     tryFullscreenOnce();
     if (ex.rf_prog_len() >= ex.rf_line_cap()) {
-      showBanner('Line cap reached (' + ex.rf_line_cap() + '). Upgrade Line Cap in Shop or use a loop!', false);
+      showBanner('Line cap reached (' + ex.rf_line_cap() + '). Upgrade Line Cap in CPU branch or use a loop!', false);
       return;
     }
     openSheet(-1);
@@ -1275,6 +1514,7 @@ async function boot() {
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
     if (ex.rf_status() !== 0) ex.rf_farm_apply();
     const st = ex.rf_step();
+    capturePopup(performance.now());
     const wdir = ex.rf_last_wrap();
     if (wdir) wrapAnim = { dir: wdir, startTs: performance.now() };
     saveProgress();

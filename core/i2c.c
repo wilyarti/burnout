@@ -1,6 +1,5 @@
-/* BURNOUT: Refresh — I2C Driver Side Puzzle & Logic Analyser (Issue #48).
+/* BURNOUT: Refresh — Hardware Bus Driver Side Puzzles (I2C, SPI, UART) & Logic Analyser.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
-/* Flat C99, fixed-size waveform ring buffer, zero heap allocation, real 32-bit RV32I VM. */
 #include "i2c.h"
 
 #ifdef __wasm__
@@ -29,30 +28,24 @@ static i32 i2c_sext(u32 v, u32 bits) {
     return (i32)((v ^ m) - m);
 }
 
-/* --- Real I2C Bus State Machine (simplified: no clock stretching or multi-master) --- */
+/* --- Real I2C, SPI, and UART Bus State Machines --- */
 void i2c_bus_init(I2cBus *b) {
     I2cBus z = { 0 };
     *b = z;
     b->sda = 1u;
     b->scl = 1u;
+    b->spi_cs = 1u;
+    b->uart_tx = 1u;
 }
 
 void i2c_bus_write(I2cBus *b, u32 gpio_val) {
     u8 nsda = (u8)(gpio_val & 1u);
     u8 nscl = (u8)((gpio_val >> 1) & 1u);
 
-    /* START: SDA falls while SCL is high */
     if (b->scl == 1u && nscl == 1u && b->sda == 1u && nsda == 0u) {
-        b->started = 1u;
-        b->stopped = 0u;
-        b->ack_phase = 0u;
-        b->slave_ack = 0u;
-        b->bit_cnt = 0u;
-        b->shift_reg = 0u;
-        b->rx_len = 0u;
-    }
-    /* STOP: SDA rises while SCL is high */
-    else if (b->scl == 1u && nscl == 1u && b->sda == 0u && nsda == 1u) {
+        b->started = 1u; b->stopped = 0u; b->ack_phase = 0u; b->slave_ack = 0u;
+        b->bit_cnt = 0u; b->shift_reg = 0u; b->rx_len = 0u;
+    } else if (b->scl == 1u && nscl == 1u && b->sda == 0u && nsda == 1u) {
         if (b->started) {
             b->stopped = 1u;
             if (b->rx_len >= 3u &&
@@ -62,16 +55,13 @@ void i2c_bus_write(I2cBus *b, u32 gpio_val) {
                 b->tx_ok = 1u;
             }
         }
-    }
-    /* SCL rising edge: sample data bit (MSB first), or latch 9th ACK clock */
-    else if (b->scl == 0u && nscl == 1u) {
+    } else if (b->scl == 0u && nscl == 1u) {
         if (b->ack_phase == 0u) {
             b->shift_reg = (u8)((b->shift_reg << 1) | nsda);
             b->bit_cnt++;
             if (b->bit_cnt == 8u) {
                 if (b->rx_len < 8u) b->rx_bytes[b->rx_len++] = b->shift_reg;
                 b->ack_phase = 1u;
-                /* Drill at 0x2A (write byte 0x54) ACKs valid addr, reg 0x00, and val 0x01 */
                 if ((b->rx_len == 1u && b->rx_bytes[0] == I2C_DRILL_W) ||
                     (b->rx_len == 2u && b->rx_bytes[0] == I2C_DRILL_W && b->rx_bytes[1] == 0x00u) ||
                     (b->rx_len == 3u && b->rx_bytes[0] == I2C_DRILL_W && b->rx_bytes[1] == 0x00u && b->rx_bytes[2] == 0x01u)) {
@@ -81,19 +71,13 @@ void i2c_bus_write(I2cBus *b, u32 gpio_val) {
                 }
             }
         } else if (b->ack_phase == 1u) {
-            b->ack_phase = 2u; /* 9th clock high: slave holds ACK on SDA */
+            b->ack_phase = 2u;
         }
-    }
-    /* SCL falling edge after 9th ACK clock: release ACK and prepare next byte */
-    else if (b->scl == 1u && nscl == 0u) {
+    } else if (b->scl == 1u && nscl == 0u) {
         if (b->ack_phase == 2u) {
-            b->ack_phase = 0u;
-            b->slave_ack = 0u;
-            b->bit_cnt = 0u;
-            b->shift_reg = 0u;
+            b->ack_phase = 0u; b->slave_ack = 0u; b->bit_cnt = 0u; b->shift_reg = 0u;
         }
     }
-
     b->sda = nsda;
     b->scl = nscl;
 }
@@ -101,21 +85,63 @@ void i2c_bus_write(I2cBus *b, u32 gpio_val) {
 u32 i2c_bus_read(I2cBus *b) {
     if (b->ack_phase && b->slave_ack) {
         b->ack_reads++;
-        return 0u; /* Slave pulls SDA low for ACK */
+        return 0u;
     }
     return (u32)b->sda;
 }
 
-/* --- 5-step reference RV32I drivers --- */
-/* Step 0: START (SDA falls while SCL is high) */
+/* SPI Mode 0: bit0=CS (active low), bit1=SCLK, bit2=MOSI; MISO returns miso_byte MSB-first */
+void spi_bus_write(I2cBus *b, u32 spi_val, u8 miso_byte) {
+    u8 ncs   = (u8)(spi_val & 1u);
+    u8 nsclk = (u8)((spi_val >> 1) & 1u);
+    u8 nmosi = (u8)((spi_val >> 2) & 1u);
+    if (b->spi_cs == 1u && ncs == 0u) {
+        b->spi_bits = 0u; b->spi_rx = 0u; b->spi_ok = 0u;
+        b->spi_miso = (u8)((miso_byte >> 7) & 1u);
+    } else if (ncs == 0u && b->spi_sclk == 0u && nsclk == 1u) {
+        b->spi_rx = (u8)((b->spi_rx << 1) | nmosi);
+        b->spi_bits++;
+        u32 next_bit = b->spi_bits < 8u ? (7u - b->spi_bits) : 0u;
+        b->spi_miso = (u8)((miso_byte >> next_bit) & 1u);
+    } else if (b->spi_cs == 0u && ncs == 1u) {
+        if (b->spi_bits >= 8u && b->spi_rx == SPI_SCAN_CMD) b->spi_ok = 1u;
+    }
+    b->spi_cs = ncs;
+    b->spi_sclk = nsclk;
+    b->spi_mosi = nmosi;
+}
+
+u32 spi_bus_read(const I2cBus *b) {
+    return (u32)b->spi_miso;
+}
+
+/* UART 8N1 TX: bit0=TX. Idle=1, Start=0, 8 data bits LSB-first, Stop=1 */
+void uart_bus_write(I2cBus *b, u32 uart_val) {
+    u8 ntx = (u8)(uart_val & 1u);
+    if (!b->uart_active) {
+        if (b->uart_tx == 1u && ntx == 0u) {
+            b->uart_active = 1u;
+            b->uart_bits = 0u;
+            b->uart_shift = 0u;
+        }
+    } else if (b->uart_bits < 8u) {
+        b->uart_shift |= (u8)(ntx << b->uart_bits);
+        b->uart_bits++;
+    } else {
+        /* Stop bit must be 1 */
+        if (ntx == 1u && b->uart_shift == UART_SYNC_BYTE) b->uart_ok = 1u;
+        b->uart_active = 0u;
+    }
+    b->uart_tx = ntx;
+}
+
+/* --- Reference RV32I drivers --- */
 static const RefInstr k_i2c_sol0[] = {
     { ROP_LI, R_T0, 0,    0,    3 },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_GPIO },
     { ROP_LI, R_T0, 0,    0,    2 },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_GPIO },
 };
-
-/* Step 1: Send one bit (1): set SDA=1, pulse SCL 0 -> 1 -> 0 */
 static const RefInstr k_i2c_sol1[] = {
     { ROP_LI, R_T0, 0,    0,    1 },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_GPIO },
@@ -124,8 +150,6 @@ static const RefInstr k_i2c_sol1[] = {
     { ROP_LI, R_T0, 0,    0,    1 },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_GPIO },
 };
-
-/* Step 2: Send a byte (0x54 = Drill addr 0x2A + W) MSB-first */
 static const RefInstr k_i2c_sol2[] = {
     { ROP_LI,   R_A0, 0,    0,    I2C_DRILL_W },
     { ROP_LI,   R_T2, 0,    0,    8 },
@@ -140,8 +164,6 @@ static const RefInstr k_i2c_sol2[] = {
     { ROP_ADDI, R_T2, R_T2, 0,   -1 },
     { ROP_BNE,  0,    R_T2, R_X0, -36 },
 };
-
-/* Step 3: ACK check (release SDA, pulse SCL, lw GPIO -> 0, bne retry) */
 static const RefInstr k_i2c_sol3[] = {
     { ROP_LI,  R_T0, 0,    0,    1 },
     { ROP_SW,  0,    R_GP, R_T0, REF_OFF_GPIO },
@@ -152,42 +174,86 @@ static const RefInstr k_i2c_sol3[] = {
     { ROP_SW,  0,    R_GP, R_T0, REF_OFF_GPIO },
     { ROP_BNE, 0,    R_T1, R_X0, -24 },
 };
-
-/* Step 4: Full Drill Write: START -> 0x54 (addr+W) -> 0x00 (reg) -> 0x01 (spin up) -> STOP -> ret */
 static const RefInstr k_i2c_sol4[] = {
-    /* 00 */ { ROP_LI,   R_T0, 0,    0,    3 },
-    /* 04 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 08 */ { ROP_LI,   R_T0, 0,    0,    2 },             /* START */
-    /* 12 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 16 */ { ROP_LI,   R_A0, 0,    0,    I2C_DRILL_W },   /* 0x54 = 0x2A<<1 | W */
-    /* 20 */ { ROP_JAL,  R_T3, 0,    0,    40 },            /* call send_byte (pc=60) */
-    /* 24 */ { ROP_LI,   R_A0, 0,    0,    0 },             /* reg 0x00 */
-    /* 28 */ { ROP_JAL,  R_T3, 0,    0,    32 },            /* call send_byte (pc=60) */
-    /* 32 */ { ROP_LI,   R_A0, 0,    0,    1 },             /* val 0x01 */
-    /* 36 */ { ROP_JAL,  R_T3, 0,    0,    24 },            /* call send_byte (pc=60) */
-    /* 40 */ { ROP_LI,   R_T0, 0,    0,    2 },             /* STOP prep: SDA=0, SCL=1 */
-    /* 44 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 48 */ { ROP_LI,   R_T0, 0,    0,    3 },             /* STOP: SDA=1, SCL=1 */
-    /* 52 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 56 */ { ROP_JALR, R_X0, R_RA, 0,    0 },             /* ret to caller */
-    /* 60 send_byte: */
-    /* 60 */ { ROP_LI,   R_T2, 0,    0,    8 },
-    /* 64 */ { ROP_SRLI, R_T0, R_A0, 0,    7 },
-    /* 68 */ { ROP_ANDI, R_T0, R_T0, 0,    1 },
-    /* 72 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 76 */ { ROP_ADDI, R_T0, R_T0, 0,    2 },
-    /* 80 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 84 */ { ROP_ADDI, R_T0, R_T0, 0,   -2 },
-    /* 88 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /* 92 */ { ROP_SLLI, R_A0, R_A0, 0,    1 },
-    /* 96 */ { ROP_ADDI, R_T2, R_T2, 0,   -1 },
-    /*100 */ { ROP_BNE,  0,    R_T2, R_X0, -36 },
-    /*104 */ { ROP_LI,   R_T0, 0,    0,    3 },             /* ACK clock */
-    /*108 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /*112 */ { ROP_LW,   R_T1, R_GP, 0,    REF_OFF_GPIO },
-    /*116 */ { ROP_LI,   R_T0, 0,    0,    1 },
-    /*120 */ { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
-    /*124 */ { ROP_JALR, R_X0, R_T3, 0,    0 },             /* return to drill_init */
+    { ROP_LI,   R_T0, 0,    0,    3 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_LI,   R_T0, 0,    0,    2 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_LI,   R_A0, 0,    0,    I2C_DRILL_W },
+    { ROP_JAL,  R_T3, 0,    0,    40 },
+    { ROP_LI,   R_A0, 0,    0,    0 },
+    { ROP_JAL,  R_T3, 0,    0,    32 },
+    { ROP_LI,   R_A0, 0,    0,    1 },
+    { ROP_JAL,  R_T3, 0,    0,    24 },
+    { ROP_LI,   R_T0, 0,    0,    2 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_LI,   R_T0, 0,    0,    3 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_JALR, R_X0, R_RA, 0,    0 },
+    /* send_byte: */
+    { ROP_LI,   R_T2, 0,    0,    8 },
+    { ROP_SRLI, R_T0, R_A0, 0,    7 },
+    { ROP_ANDI, R_T0, R_T0, 0,    1 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_ADDI, R_T0, R_T0, 0,    2 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_ADDI, R_T0, R_T0, 0,   -2 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_SLLI, R_A0, R_A0, 0,    1 },
+    { ROP_ADDI, R_T2, R_T2, 0,   -1 },
+    { ROP_BNE,  0,    R_T2, R_X0, -36 },
+    { ROP_LI,   R_T0, 0,    0,    3 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_LW,   R_T1, R_GP, 0,    REF_OFF_GPIO },
+    { ROP_LI,   R_T0, 0,    0,    1 },
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_GPIO },
+    { ROP_JALR, R_X0, R_T3, 0,    0 },
+};
+
+/* Step 5: SPI 4-wire Scanner (CS=0, shift out 0x05 MSB-first, shift in MISO -> a0, CS=1, ret) */
+static const RefInstr k_spi_sol5[] = {
+    { ROP_LI,   R_T0, 0,    0,    0 },            /* CS=0, SCLK=0, MOSI=0 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_SPI },
+    { ROP_LI,   R_T1, 0,    0,    SPI_SCAN_CMD }, /* 0x05 */
+    { ROP_LI,   R_A0, 0,    0,    0 },            /* MISO accumulator */
+    { ROP_LI,   R_T2, 0,    0,    8 },
+    /* loop (pc=20): */
+    { ROP_SRLI, R_T0, R_T1, 0,    7 },            /* MSB -> bit0 */
+    { ROP_ANDI, R_T0, R_T0, 0,    1 },
+    { ROP_SLLI, R_T0, R_T0, 0,    2 },            /* MOSI = bit2, CS=0, SCLK=0 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_SPI },
+    { ROP_LW,   R_T3, R_GP, 0,    REF_OFF_SPI },  /* read MISO */
+    { ROP_SLLI, R_A0, R_A0, 0,    1 },
+    { ROP_OR,   R_A0, R_A0, R_T3, 0 },
+    { ROP_ADDI, R_T0, R_T0, 0,    2 },            /* SCLK=1 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_SPI },
+    { ROP_ADDI, R_T0, R_T0, 0,   -2 },            /* SCLK=0 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_SPI },
+    { ROP_SLLI, R_T1, R_T1, 0,    1 },
+    { ROP_ADDI, R_T2, R_T2, 0,   -1 },
+    { ROP_BNE,  0,    R_T2, R_X0, -52 },          /* back 13 instrs -> pc=20 */
+    { ROP_LI,   R_T0, 0,    0,    1 },            /* CS=1 (end frame) */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_SPI },
+    { ROP_JALR, R_X0, R_RA, 0,    0 },            /* ret */
+};
+
+/* Step 6: UART 8N1 Beacon TX (Start=0, 8 bits LSB-first of 0xA5, Stop=1, ret) */
+static const RefInstr k_uart_sol6[] = {
+    { ROP_LI,   R_T0, 0,    0,    1 },            /* idle TX=1 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_UART },
+    { ROP_LI,   R_T0, 0,    0,    0 },            /* START bit = 0 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_UART },
+    { ROP_LI,   R_A0, 0,    0,    UART_SYNC_BYTE }, /* 0xA5 */
+    { ROP_LI,   R_T2, 0,    0,    8 },
+    /* loop (pc=24): */
+    { ROP_ANDI, R_T0, R_A0, 0,    1 },            /* LSB -> TX */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_UART },
+    { ROP_SRLI, R_A0, R_A0, 0,    1 },
+    { ROP_ADDI, R_T2, R_T2, 0,   -1 },
+    { ROP_BNE,  0,    R_T2, R_X0, -16 },          /* back 4 instrs -> pc=24 */
+    { ROP_LI,   R_T0, 0,    0,    1 },            /* STOP bit = 1 */
+    { ROP_SW,   0,    R_GP, R_T0, REF_OFF_UART },
+    { ROP_JALR, R_X0, R_RA, 0,    0 },            /* ret */
 };
 
 typedef struct {
@@ -201,6 +267,8 @@ static const I2cStepDef k_i2c_steps[I2C_STEPS] = {
     { 12u, k_i2c_sol2 },
     { 8u,  k_i2c_sol3 },
     { 32u, k_i2c_sol4 },
+    { 22u, k_spi_sol5 },
+    { 14u, k_uart_sol6 },
 };
 
 u32 i2c_sol_len(u32 step_idx) {
@@ -222,29 +290,28 @@ static void i2c_sync_words(I2cState *s) {
 }
 
 static void i2c_record_sample(I2cState *s) {
-    if (s->trace_len < I2C_WAVE_CAP) {
+    if (s->trace_len >= I2C_WAVE_CAP) return;
+    if (s->step_idx == 5u) {
+        s->trace_sda[s->trace_len] = s->bus.spi_mosi;
+        s->trace_scl[s->trace_len] = s->bus.spi_sclk;
+    } else if (s->step_idx == 6u) {
+        s->trace_sda[s->trace_len] = s->bus.uart_tx;
+        s->trace_scl[s->trace_len] = s->bus.uart_active;
+    } else {
         s->trace_sda[s->trace_len] = (s->bus.ack_phase && s->bus.slave_ack) ? 0u : s->bus.sda;
         s->trace_scl[s->trace_len] = s->bus.scl;
-        s->trace_len++;
     }
+    s->trace_len++;
 }
 
 static void i2c_setup_bus_for_step(I2cState *s) {
     i2c_bus_init(&s->bus);
     if (s->step_idx == 1u || s->step_idx == 2u) {
-        s->bus.started = 1u;
-        s->bus.scl = 0u;
-        s->bus.sda = 0u;
+        s->bus.started = 1u; s->bus.scl = 0u; s->bus.sda = 0u;
     } else if (s->step_idx == 3u) {
-        /* Pre-armed right after 8th bit of 0x54 so slave holds ACK=0 on 9th clock */
-        s->bus.started = 1u;
-        s->bus.scl = 0u;
-        s->bus.sda = 1u;
-        s->bus.bit_cnt = 8u;
-        s->bus.rx_bytes[0] = I2C_DRILL_W;
-        s->bus.rx_len = 1u;
-        s->bus.ack_phase = 1u;
-        s->bus.slave_ack = 1u;
+        s->bus.started = 1u; s->bus.scl = 0u; s->bus.sda = 1u;
+        s->bus.bit_cnt = 8u; s->bus.rx_bytes[0] = I2C_DRILL_W; s->bus.rx_len = 1u;
+        s->bus.ack_phase = 1u; s->bus.slave_ack = 1u;
     }
     s->trace_len = 0u;
     i2c_record_sample(s);
@@ -257,11 +324,12 @@ static u32 i2c_check_goal(const I2cState *s) {
     case 2u: return s->bus.rx_len >= 1u && s->bus.rx_bytes[0] == I2C_DRILL_W;
     case 3u: return s->bus.ack_reads >= 1u && s->regs[R_T1] == 0u && s->bus.ack_phase == 0u;
     case 4u: return s->bus.tx_ok == 1u;
+    case 5u: return s->bus.spi_ok == 1u;
+    case 6u: return s->bus.uart_ok == 1u;
     default: return 0u;
     }
 }
 
-/* Precompute target waveform by running the step's reference driver on a scratch state */
 static void i2c_compute_target_wave(I2cState *s) {
     I2cState tmp;
     I2cState z = { 0 };
@@ -292,7 +360,7 @@ void i2c_reset_run(I2cState *s) {
     s->pc = 0u;
     for (u32 i = 0; i < 32u; i++) s->regs[i] = 0u;
     s->regs[R_GP] = REF_MMIO_BASE;
-    s->regs[R_RA] = 0xFFFF0000u; /* sentinel return address so `ret` halts cleanly in side puzzle */
+    s->regs[R_RA] = 0xFFFF0000u;
     i2c_setup_bus_for_step(s);
     i2c_sync_words(s);
 }
@@ -353,7 +421,6 @@ void i2c_load_solution(I2cState *s, u32 step_idx) {
     i2c_reset_run(s);
 }
 
-/* Execute 1 real 32-bit RV32I instruction on the I2C side puzzle */
 u32 i2c_step(I2cState *s) {
     if (s->status == RSTAT_WON) return s->status;
     if ((s->pc & 3u) != 0u || (s->pc >> 2) >= s->prog_len) {
@@ -389,22 +456,27 @@ u32 i2c_step(I2cState *s) {
         else if (funct3 == 6u)   s->regs[rd] = s->regs[rs1] | s->regs[rs2];
         break;
     }
-    case 0x03u: { /* LW GPIO(gp) */
+    case 0x03u: {
         i32 imm = i2c_sext(w >> 20, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val = 0u;
-        if (funct3 == 2u && addr == REF_MMIO_BASE + REF_OFF_GPIO) {
-            val = i2c_bus_read(&s->bus);
-        }
+        if (funct3 == 2u && addr == REF_MMIO_BASE + REF_OFF_GPIO)     val = i2c_bus_read(&s->bus);
+        else if (funct3 == 2u && addr == REF_MMIO_BASE + REF_OFF_SPI) val = spi_bus_read(&s->bus);
         s->regs[rd] = val;
         break;
     }
-    case 0x23u: { /* SW GPIO(gp) */
+    case 0x23u: {
         u32 imm_u = ((w >> 7) & 0x1Fu) | (((w >> 25) & 0x7Fu) << 5);
         i32 imm = i2c_sext(imm_u, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         if (funct3 == 2u && addr == REF_MMIO_BASE + REF_OFF_GPIO) {
             i2c_bus_write(&s->bus, s->regs[rs2]);
+            i2c_record_sample(s);
+        } else if (funct3 == 2u && addr == REF_MMIO_BASE + REF_OFF_SPI) {
+            spi_bus_write(&s->bus, s->regs[rs2], 0x5Au);
+            i2c_record_sample(s);
+        } else if (funct3 == 2u && addr == REF_MMIO_BASE + REF_OFF_UART) {
+            uart_bus_write(&s->bus, s->regs[rs2]);
             i2c_record_sample(s);
         }
         break;
@@ -461,6 +533,12 @@ u32 i2c_step(I2cState *s) {
                 s->lib_words[i] = s->words[i];
             }
             ref_set_drill_lib(ref_global_state(), s->lib_prog, s->lib_len);
+        } else if (s->step_idx == 5u) {
+            s->spi_unlocked = 1u;
+            ref_set_spi_lib(ref_global_state(), s->prog, s->prog_len);
+        } else if (s->step_idx == 6u) {
+            s->uart_unlocked = 1u;
+            ref_set_uart_lib(ref_global_state(), s->prog, s->prog_len);
         }
         return s->status;
     }
@@ -471,7 +549,7 @@ u32 i2c_step(I2cState *s) {
     return s->status;
 }
 
-/* --- WASM Exports for I2C Side Puzzle --- */
+/* --- WASM Exports --- */
 I2C_EXPORT void i2c_w_init(void)         { i2c_init_fresh(&g_i2c); }
 I2C_EXPORT void i2c_w_load(u32 step)     { i2c_load_step(&g_i2c, step); }
 I2C_EXPORT void i2c_w_reset(void)        { i2c_reset_run(&g_i2c); }

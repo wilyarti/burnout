@@ -1,8 +1,9 @@
-/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36, #45).
+/* BURNOUT: Refresh — Persistent DRAM refresh control-loop mining game (Issues #30, #33, #36, #45, #48+).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 /* Flat C99, single static RefreshState, zero heap allocation, real 32-bit RV32I VM.
- * Persistent field (1x1 -> 8x8), 7 ore types, live-edit while running, unlock shop,
- * ROWMASK/ORE/VAL MMIO, tick-driven bloom/fade, v2 save/load blob. */
+ * Persistent 2-bank DRAM field (up to 128 cells), 7 ore types, 4-branch microcontroller skill tree,
+ * real I2C/SPI/UART Library ROM drivers, scratchpad RAM, dynamic surge events, Core 1 drone,
+ * per-line execution heat & 16-tick sandbox dry-run. */
 #include "refresh.h"
 #include "i2c.h"
 
@@ -13,8 +14,11 @@
 #endif
 
 static RefreshState g_rf;
+static RefreshState g_rf_dry;
 static char g_rf_text[256];
 static u32 g_rf_blob[REF_SAVE_WORDS];
+static u32 g_dry_rate_x10, g_dry_wasted, g_dry_halted;
+
 RefreshState *ref_global_state(void) { return &g_rf; }
 char *ref_global_text(void) { return g_rf_text; }
 
@@ -37,6 +41,10 @@ u32 ref_popcount8(u32 v) {
     v &= 0xFFu;
     while (v) { c += v & 1u; v >>= 1u; }
     return c;
+}
+
+static u32 bank_base(const RefreshState *s) {
+    return (s->farm_mode && s->bank_unlocked && s->active_bank) ? REF_CELLS : 0u;
 }
 
 /* --- Real 32-bit RV32I encoder --- */
@@ -99,7 +107,7 @@ u32 ref_encode_word(const RefInstr *in) {
     }
 }
 
-/* --- 10-Tier unlock tree definitions & reference solutions --- */
+/* --- 12-Tier CPU ISA unlock tree definitions & reference solutions --- */
 typedef struct {
     u32 w, h, decay_ticks, line_cap, goal_cells, goal_ticks, goal_power, par, power_div;
     i32 start_power;
@@ -112,6 +120,7 @@ typedef struct {
 
 #define R_X0 0
 #define R_RA 1
+#define R_SP 2
 #define R_GP 3
 #define R_T0 5
 #define R_T1 6
@@ -236,6 +245,8 @@ static const RefTierDef k_tiers[REF_TIERS] = {
     {  8,8, 300, 14,  64,   70,    0,  9, 32,  320, 180,  0x00u, 0x00u, 9,  k_sol7 },
     {  4,4,  64, 14,   4,    0,   50,  9,  1,   18, 240,  0x05u, 0x0Au, 9,  k_sol8 },
     {  4,4,  96, 14,  16,   32,    0, 11,  4,   90, 320,  0x00u, 0x00u, 11, k_sol9 },
+    {  4,4,  96, 16,  16,   32,    0, 11,  4,   90, 420,  0x00u, 0x00u, 11, k_sol9 }, /* Tier 10: Scratchpad RAM */
+    {  4,4,  96, 16,  16,   32,    0, 11,  4,   90, 540,  0x00u, 0x00u, 11, k_sol9 }, /* Tier 11: Hardware IRQ */
 };
 
 /* --- Persistent field tiers (1x1 -> 2x1 -> 4x1 -> 4x4 -> 8x8) --- */
@@ -267,7 +278,7 @@ static const u32 k_quest_rewards[REF_QUESTS] = {
     15u, 30u, 50u, 60u, 90u, 100u, 120u, 140u, 200u, 400u
 };
 
-/* --- Unlock gating & shop --- */
+/* --- Unlock gating & 4-branch shop --- */
 u32 ref_tier_unlock_cost(u32 tier) {
     return tier < REF_TIERS ? k_tiers[tier].unlock_cost : 0u;
 }
@@ -291,8 +302,12 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
                          : (s->level > s->unlocked_tier ? s->level : s->unlocked_tier);
     switch (op) {
     case ROP_SW:
-        if (rs1 == R_GP && imm == REF_OFF_MINE) return 1u;          /* Tier 0+ */
-        if (rs1 == R_GP && imm == REF_OFF_MOVE) return t >= 1u;     /* Tier 1+ */
+        if (rs1 == R_GP && imm == REF_OFF_MINE) return 1u;
+        if (rs1 == R_GP && imm == REF_OFF_MOVE) return t >= 1u;
+        if (rs1 == R_GP && imm == REF_OFF_BANK) return s->bank_unlocked ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_SPI)  return (s->spi_unlocked || t >= 6u) ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_UART) return (s->uart_unlocked || t >= 6u) ? 1u : 0u;
+        if (rs1 != R_GP) return t >= 10u; /* Scratchpad RAM */
         return t >= 1u;
     case ROP_LI:
         return t >= 1u;
@@ -308,6 +323,10 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         if (rs1 == R_GP && imm == REF_OFF_TICKS)   return t >= 8u;
         if (rs1 == R_GP && imm == REF_OFF_ORE)     return t >= 5u;
         if (rs1 == R_GP && imm == REF_OFF_VAL)     return t >= 6u;
+        if (rs1 == R_GP && imm == REF_OFF_BANK)    return s->bank_unlocked ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_SPI)     return (s->spi_unlocked || t >= 6u) ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_UART)    return (s->uart_unlocked || t >= 6u) ? 1u : 0u;
+        if (rs1 != R_GP) return t >= 10u; /* Scratchpad RAM */
         return t >= 5u;
     case ROP_BEQ:
         return t >= 5u;
@@ -322,6 +341,8 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         return t >= 8u;
     case ROP_JAL:
         if (imm == (i32)REF_LIB_BASE && s->drill_unlocked) return 1u;
+        if (imm == (i32)REF_LIB_SPI  && s->spi_unlocked)   return 1u;
+        if (imm == (i32)REF_LIB_UART && s->uart_unlocked)  return 1u;
         return t >= 9u;
     case ROP_JALR:
         return t >= 9u;
@@ -345,31 +366,31 @@ static void refresh_farm_params(RefreshState *s) {
 void ref_farm_populate_ores(RefreshState *s) {
     u32 n = s->w * s->h;
     u32 mask = s->ore_mask | 1u;
-    /* Collect unlocked non-plain ores in deterministic order */
     u8 pool[ORE_COUNT];
     u32 pn = 0u;
     for (u32 o = 1u; o < ORE_COUNT; o++) {
         if ((mask >> o) & 1u) pool[pn++] = (u8)o;
     }
-    for (u32 i = 0; i < REF_CELLS; i++) {
+    for (u32 i = 0; i < REF_TOTAL_CELLS; i++) {
         s->ore[i] = ORE_PLAIN;
         s->ore_val[i] = 0u;
     }
     if (pn == 0u || n <= 1u) return;
-    /* Place unlocked ores in a clean, readable repeating pattern; keep cell 0 Plain */
     static const u8 k_rich_vals[8] = { 0x35u, 0x5Bu, 0x77u, 0xBDu, 0x6Du, 0xE3u, 0x9Fu, 0x57u };
-    for (u32 i = 1u; i < n; i++) {
-        /* Guarantee every unlocked ore appears early, then interleave with Plain (~40% plain) */
-        u8 ot = ORE_PLAIN;
-        if (i <= pn) {
-            ot = pool[i - 1u];
-        } else if ((i % 3u) != 0u) {
-            ot = pool[(i * 5u + (i / s->w) * 3u) % pn];
+    for (u32 bank = 0u; bank < REF_BANKS; bank++) {
+        u32 base = bank * REF_CELLS;
+        u32 salt = s->seed_nonce * 7u + bank * 11u;
+        for (u32 i = 1u; i < n; i++) {
+            u8 ot = ORE_PLAIN;
+            if (i <= pn && bank == 0u && s->seed_nonce == 0u) {
+                ot = pool[i - 1u];
+            } else if (((i + salt) % 3u) != 0u) {
+                ot = pool[(i * 5u + (i / s->w) * 3u + salt) % pn];
+            }
+            if (ot == ORE_DUD && (i % s->w) == 0u && s->w >= 4u) ot = ORE_PLAIN;
+            s->ore[base + i] = ot;
+            if (ot == ORE_RICH) s->ore_val[base + i] = k_rich_vals[(i + salt) & 7u];
         }
-        /* Avoid putting DUD directly adjacent to LINKED on small strips if possible */
-        if (ot == ORE_DUD && (i % s->w) == 0u && s->w >= 4u) ot = ORE_PLAIN;
-        s->ore[i] = ot;
-        if (ot == ORE_RICH) s->ore_val[i] = k_rich_vals[i & 7u];
     }
 }
 
@@ -389,10 +410,10 @@ u32 ref_buy_field(RefreshState *s) {
     u32 cost = k_fields[next].cost;
     if (s->bank_power < cost) return 0u;
     u32 old_w = s->w, old_h = s->h;
-    u16 old_ttl[REF_CELLS];
-    u8  old_flash[REF_CELLS];
-    u8  old_tough[REF_CELLS];
-    for (u32 i = 0; i < REF_CELLS; i++) {
+    u16 old_ttl[REF_TOTAL_CELLS];
+    u8  old_flash[REF_TOTAL_CELLS];
+    u8  old_tough[REF_TOTAL_CELLS];
+    for (u32 i = 0; i < REF_TOTAL_CELLS; i++) {
         old_ttl[i]   = s->ttl[i];
         old_flash[i] = s->flash[i];
         old_tough[i] = s->tough_hits[i];
@@ -401,14 +422,16 @@ u32 ref_buy_field(RefreshState *s) {
     s->bank_power -= cost;
     s->field_tier = next;
     refresh_farm_params(s);
-    /* Preserve existing cell charge at (x, y) across expansion */
-    for (u32 y = 0; y < old_h && y < s->h; y++) {
-        for (u32 x = 0; x < old_w && x < s->w; x++) {
-            u32 oi = y * old_w + x;
-            u32 ni = y * s->w + x;
-            s->ttl[ni]        = old_ttl[oi];
-            s->flash[ni]      = old_flash[oi];
-            s->tough_hits[ni] = old_tough[oi];
+    for (u32 bank = 0u; bank < REF_BANKS; bank++) {
+        u32 base = bank * REF_CELLS;
+        for (u32 y = 0; y < old_h && y < s->h; y++) {
+            for (u32 x = 0; x < old_w && x < s->w; x++) {
+                u32 oi = base + y * old_w + x;
+                u32 ni = base + y * s->w + x;
+                s->ttl[ni]        = old_ttl[oi];
+                s->flash[ni]      = old_flash[oi];
+                s->tough_hits[ni] = old_tough[oi];
+            }
         }
     }
     ref_farm_populate_ores(s);
@@ -439,32 +462,65 @@ u32 ref_buy_upgrade(RefreshState *s, u32 kind) {
     return 1u;
 }
 
+u32 ref_buy_bank(RefreshState *s) {
+    if (s->bank_unlocked) return 0u;
+    if (s->bank_power < 700u) return 0u;
+    s->bank_power -= 700u;
+    s->bank_unlocked = 1u;
+    if (s->farm_mode) ref_farm_populate_ores(s);
+    return 1u;
+}
+
+u32 ref_buy_core1(RefreshState *s) {
+    if (s->core1_unlocked) return 0u;
+    if (s->bank_power < 450u) return 0u;
+    s->bank_power -= 450u;
+    s->core1_unlocked = 1u;
+    s->core1_mode = 0u;
+    s->c1_x = s->w > 1u ? s->w - 1u : 0u;
+    s->c1_y = s->h > 1u ? s->h - 1u : 0u;
+    s->c1_dir = 3u;
+    s->c1_cd = 0u;
+    return 1u;
+}
+
+u32 ref_buy_reroll(RefreshState *s) {
+    if (s->bank_power < 50u) return 0u;
+    s->bank_power -= 50u;
+    s->seed_nonce++;
+    if (s->farm_mode) ref_farm_populate_ores(s);
+    return 1u;
+}
+
 /* --- Tick-driven bloom/fade (computed in C from ttl / decay_ticks) --- */
 u32 ref_cell_bloom_alpha(const RefreshState *s, u32 idx) {
     if (idx >= REF_CELLS) return 0u;
-    u32 ttl = s->ttl[idx];
+    u32 ci = bank_base(s) + idx;
+    u32 ttl = s->ttl[ci];
     if (!ttl) return 0u;
     u32 d = s->decay_ticks ? s->decay_ticks : 1u;
     u32 base = (ttl * 210u) / d;
     if (base > 210u) base = 210u;
-    u32 flash_boost = s->flash[idx] ? (u32)s->flash[idx] * 18u : 0u;
+    u32 flash_boost = s->flash[ci] ? (u32)s->flash[ci] * 18u : 0u;
     u32 out = base + flash_boost;
     return out > 255u ? 255u : out;
 }
 
 u32 ref_cell_bloom_radius(const RefreshState *s, u32 idx) {
     if (idx >= REF_CELLS) return 0u;
-    u32 ttl = s->ttl[idx];
+    u32 ci = bank_base(s) + idx;
+    u32 ttl = s->ttl[ci];
     if (!ttl) return 0u;
     u32 d = s->decay_ticks ? s->decay_ticks : 1u;
     u32 r = 70u + (ttl * 155u) / d;
-    if (s->flash[idx]) r += (u32)s->flash[idx] * 12u;
+    if (s->flash[ci]) r += (u32)s->flash[ci] * 12u;
     return r > 255u ? 255u : r;
 }
 
 u32 ref_cell_pulse(const RefreshState *s, u32 idx) {
     if (idx >= REF_CELLS) return 0u;
-    u32 ttl = s->ttl[idx];
+    u32 ci = bank_base(s) + idx;
+    u32 ttl = s->ttl[ci];
     u32 d = s->decay_ticks ? s->decay_ticks : 1u;
     if (!ttl || ttl * 5u > d) return 0u;
     u32 ph = s->ticks & 3u;
@@ -473,9 +529,16 @@ u32 ref_cell_pulse(const RefreshState *s, u32 idx) {
 
 /* --- Save / load versioned blob (v2, 12 words) --- */
 void ref_save_blob(const RefreshState *s, u32 out[REF_SAVE_WORDS]) {
+    u32 flags = (s->cleared_mask & 0xFFFu)
+              | (s->drill_unlocked ? (1u << 16) : 0u)
+              | (s->spi_unlocked   ? (1u << 17) : 0u)
+              | (s->uart_unlocked  ? (1u << 18) : 0u)
+              | (s->bank_unlocked  ? (1u << 19) : 0u)
+              | (s->core1_unlocked ? (1u << 20) : 0u)
+              | (s->core1_mode     ? (1u << 21) : 0u);
     out[0]  = REF_SAVE_VER;
     out[1]  = s->unlocked_tier;
-    out[2]  = (s->cleared_mask & 0x3FFu) | (s->drill_unlocked ? (1u << 16) : 0u);
+    out[2]  = flags;
     out[3]  = s->bank_power;
     out[4]  = s->upg_speed;
     out[5]  = s->upg_fade;
@@ -489,14 +552,33 @@ void ref_save_blob(const RefreshState *s, u32 out[REF_SAVE_WORDS]) {
 
 u32 ref_load_blob(RefreshState *s, const u32 in[REF_SAVE_WORDS]) {
     if (in[0] != REF_SAVE_VER) return 0u;
-    s->unlocked_tier = in[1] < REF_TIERS ? in[1] : REF_TIERS - 1u;
-    s->cleared_mask  = in[2] & ((1u << REF_TIERS) - 1u);
+    s->unlocked_tier  = in[1] < REF_TIERS ? in[1] : REF_TIERS - 1u;
+    s->cleared_mask   = in[2] & ((1u << REF_TIERS) - 1u);
     s->drill_unlocked = (in[2] >> 16) & 1u;
+    s->spi_unlocked   = (in[2] >> 17) & 1u;
+    s->uart_unlocked  = (in[2] >> 18) & 1u;
+    s->bank_unlocked  = (in[2] >> 19) & 1u;
+    s->core1_unlocked = (in[2] >> 20) & 1u;
+    s->core1_mode     = (in[2] >> 21) & 1u;
     if (s->drill_unlocked && s->lib_len == 0u) {
         u32 n = i2c_sol_len(4u);
         RefInstr tmp[I2C_MAX_PROG];
         for (u32 i = 0; i < n; i++) tmp[i] = i2c_sol_instr(4u, i);
         ref_set_drill_lib(s, tmp, n);
+    }
+    if (s->spi_unlocked && s->spi_lib_len == 0u) {
+        u32 n = i2c_sol_len(5u);
+        RefInstr tmp[24];
+        if (n > 24u) n = 24u;
+        for (u32 i = 0; i < n; i++) tmp[i] = i2c_sol_instr(5u, i);
+        ref_set_spi_lib(s, tmp, n);
+    }
+    if (s->uart_unlocked && s->uart_lib_len == 0u) {
+        u32 n = i2c_sol_len(6u);
+        RefInstr tmp[24];
+        if (n > 24u) n = 24u;
+        for (u32 i = 0; i < n; i++) tmp[i] = i2c_sol_instr(6u, i);
+        ref_set_uart_lib(s, tmp, n);
     }
     s->bank_power    = in[3];
     s->upg_speed     = in[4] <= 3u ? in[4] : 3u;
@@ -529,10 +611,12 @@ RefInstr ref_sol_instr(u32 level, u32 idx) {
 }
 
 static u32 encode_at_pc(const RefInstr *in, u32 pc_bytes) {
-    if (in->op == ROP_JAL && in->rd == R_RA && in->imm == (i16)REF_LIB_BASE) {
-        RefInstr adj = *in;
-        adj.imm = (i16)((i32)REF_LIB_BASE - (i32)pc_bytes);
-        return ref_encode_word(&adj);
+    if (in->op == ROP_JAL && in->rd == R_RA) {
+        if (in->imm == (i16)REF_LIB_BASE || in->imm == (i16)REF_LIB_SPI || in->imm == (i16)REF_LIB_UART) {
+            RefInstr adj = *in;
+            adj.imm = (i16)((i32)in->imm - (i32)pc_bytes);
+            return ref_encode_word(&adj);
+        }
     }
     return ref_encode_word(in);
 }
@@ -542,12 +626,32 @@ static void sync_words(RefreshState *s) {
 }
 
 void ref_set_drill_lib(RefreshState *s, const RefInstr *prog, u32 len) {
-    if (len > 48u) len = 48u;
+    if (len > REF_LIB_MAX) len = REF_LIB_MAX;
     s->drill_unlocked = 1u;
     s->lib_len = len;
     for (u32 i = 0; i < len; i++) {
         s->lib_prog[i]  = prog[i];
         s->lib_words[i] = ref_encode_word(&prog[i]);
+    }
+}
+
+void ref_set_spi_lib(RefreshState *s, const RefInstr *prog, u32 len) {
+    if (len > 24u) len = 24u;
+    s->spi_unlocked = 1u;
+    s->spi_lib_len = len;
+    for (u32 i = 0; i < len; i++) {
+        s->spi_lib_prog[i]  = prog[i];
+        s->spi_lib_words[i] = ref_encode_word(&prog[i]);
+    }
+}
+
+void ref_set_uart_lib(RefreshState *s, const RefInstr *prog, u32 len) {
+    if (len > 24u) len = 24u;
+    s->uart_unlocked = 1u;
+    s->uart_lib_len = len;
+    for (u32 i = 0; i < len; i++) {
+        s->uart_lib_prog[i]  = prog[i];
+        s->uart_lib_words[i] = ref_encode_word(&prog[i]);
     }
 }
 
@@ -564,13 +668,20 @@ void ref_farm_apply_prog(RefreshState *s) {
         s->run_prog[i]  = s->prog[i];
         s->run_words[i] = s->words[i];
     }
+    for (u32 i = 0; i < REF_MAX_PROG; i++) s->line_hits[i] = 0u;
     s->pc = 0u;
     for (u32 i = 0; i < 32u; i++) s->regs[i] = 0u;
     s->regs[R_GP] = REF_MMIO_BASE;
+    s->regs[R_SP] = REF_RAM_BASE + REF_RAM_WORDS * 4u;
+    for (u32 i = 0; i < REF_RAM_WORDS; i++) s->ram[i] = 0u;
     if (s->power < s->start_power) s->power = s->start_power;
     s->drill_active = 0u;
+    s->spi_boost_ticks = 0u;
+    s->beacon_ticks = 0u;
     s->gpio_sda = 1u; s->gpio_scl = 1u; s->gpio_started = 0u; s->gpio_stopped = 0u;
     s->gpio_ack_phase = 0u; s->gpio_slave_ack = 0u; s->gpio_bit_cnt = 0u; s->gpio_shift = 0u; s->gpio_rx_len = 0u;
+    s->spi_cs = 1u; s->spi_sclk = 0u; s->spi_bits = 0u; s->spi_tx = 0u; s->spi_rx = 0u;
+    s->uart_tx = 1u; s->uart_bits = 0u; s->uart_shift = 0u; s->uart_active = 0u;
     s->status = RSTAT_READY;
 }
 
@@ -584,6 +695,7 @@ void ref_farm_init(RefreshState *s) {
     s->drone_y = 0u;
     s->drone_dir = 1u;
     s->last_wrap = 0u;
+    s->active_bank = 0u;
     s->ticks = 0u;
     s->sustain_ticks = 0u;
     s->quest_sustain = 0u;
@@ -591,10 +703,20 @@ void ref_farm_init(RefreshState *s) {
     s->dud_hits = 0u;
     s->tough_lit = 0u;
     s->linked_paid = 0u;
+    s->total_mines = 0u;
+    s->wasted_mines = 0u;
+    s->rich_harvests = 0u;
+    s->ev_cell = 0u; s->ev_kind = 0u; s->ev_val = 0;
+    s->event_kind = REV_NONE; s->event_ticks = 0u; s->event_row = 0u; s->event_cd = 90u;
+    s->irq_flash = 0u;
+    s->c1_x = s->w > 1u ? s->w - 1u : 0u;
+    s->c1_y = s->h > 1u ? s->h - 1u : 0u;
+    s->c1_dir = 3u;
+    s->c1_cd = 0u;
     s->rate_x10 = 0u;
     s->rate_idx = 0u;
     for (u32 i = 0; i < 32u; i++) s->rate_ring[i] = 0;
-    for (u32 i = 0; i < REF_CELLS; i++) {
+    for (u32 i = 0; i < REF_TOTAL_CELLS; i++) {
         s->ttl[i] = 0u;
         s->flash[i] = 0u;
         s->tough_hits[i] = 0u;
@@ -610,8 +732,8 @@ void ref_farm_init(RefreshState *s) {
 
 void ref_reset_run(RefreshState *s) {
     if (s->farm_mode) {
-        /* In farm mode, reset restarts the drone/PC & capacitor without wiping bank_power or unlocks */
         s->drone_x = 0u; s->drone_y = 0u; s->drone_dir = 1u; s->last_wrap = 0u;
+        s->active_bank = 0u;
         s->power = s->start_power;
         s->net_last = 0;
         s->quest_sustain = 0u;
@@ -637,12 +759,17 @@ void ref_reset_run(RefreshState *s) {
     s->drone_y     = 0;
     s->drone_dir   = 1;
     s->last_wrap   = 0;
+    s->active_bank = 0;
     s->ticks       = 0;
     s->sustain_ticks = 0;
     s->status      = RSTAT_READY;
     s->pc          = 0;
     for (u32 i = 0; i < 32; i++) s->regs[i] = 0;
     s->regs[R_GP] = REF_MMIO_BASE;
+    s->regs[R_SP] = REF_RAM_BASE + REF_RAM_WORDS * 4u;
+    for (u32 i = 0; i < REF_RAM_WORDS; i++) s->ram[i] = 0u;
+    for (u32 i = 0; i < REF_MAX_PROG; i++) s->line_hits[i] = 0u;
+    s->spi_cs = 1u; s->uart_tx = 1u;
     for (u32 i = 0; i < REF_CELLS; i++) {
         s->ttl[i] = 0; s->flash[i] = 0; s->ore[i] = ORE_PLAIN;
         s->ore_val[i] = 0; s->tough_hits[i] = 0;
@@ -715,69 +842,160 @@ void ref_load_solution(RefreshState *s, u32 level) {
 }
 
 u32 ref_alive_count(const RefreshState *s) {
-    u32 n = s->w * s->h, c = 0;
-    for (u32 i = 0; i < n; i++) if (s->ttl[i] > 0) c++;
+    u32 n = s->w * s->h, c = 0u;
+    u32 banks = (s->farm_mode && s->bank_unlocked) ? REF_BANKS : 1u;
+    for (u32 b = 0u; b < banks; b++) {
+        u32 base = b * REF_CELLS;
+        for (u32 i = 0; i < n; i++) if (s->ttl[base + i] > 0u) c++;
+    }
     return c;
 }
 
 u32 ref_row_mask(const RefreshState *s, u32 y) {
     if (y >= s->h) return 0u;
+    u32 base = bank_base(s);
     u32 mask = 0u;
     for (u32 x = 0; x < s->w; x++) {
-        if (s->ttl[y * s->w + x] > 0u) mask |= (1u << x);
+        if (s->ttl[base + y * s->w + x] > 0u) mask |= (1u << x);
     }
     return mask;
 }
 
+static u8 row_ore_mask(const RefreshState *s, u32 y) {
+    if (y >= s->h) return 0u;
+    u32 base = bank_base(s);
+    u8 mask = 0u;
+    for (u32 x = 0; x < s->w; x++) {
+        u8 ot = s->ore[base + y * s->w + x];
+        if (ot != ORE_DUD) mask |= (u8)(1u << x);
+    }
+    return mask;
+}
+
+static u32 pc_in_lib(const RefreshState *s, u32 pc) {
+    if (pc >= REF_LIB_BASE && pc < REF_LIB_SPI  && ((pc - REF_LIB_BASE) >> 2) < s->lib_len) return 1u;
+    if (pc >= REF_LIB_SPI  && pc < REF_LIB_UART && ((pc - REF_LIB_SPI)  >> 2) < s->spi_lib_len) return 2u;
+    if (pc >= REF_LIB_UART && ((pc - REF_LIB_UART) >> 2) < s->uart_lib_len) return 3u;
+    return 0u;
+}
+
+/* Autonomous Core 1 Co-Processor Drone step (runs every 2 ticks in farm mode) */
+static u32 step_core1(RefreshState *s) {
+    if (!s->farm_mode || !s->core1_unlocked) return 0u;
+    if (s->c1_cd > 0u) { s->c1_cd--; return 0u; }
+    s->c1_cd = 1u;
+    u32 base = bank_base(s);
+    u32 n = s->w * s->h;
+    if (n == 0u) return 0u;
+    if (s->c1_x >= s->w) s->c1_x = s->w - 1u;
+    if (s->c1_y >= s->h) s->c1_y = s->h - 1u;
+
+    u32 cur_local = s->c1_y * s->w + s->c1_x;
+    u32 cur = base + cur_local;
+    u8 ot = s->ore[cur];
+
+    if (s->core1_mode == 0u) {
+        /* Hunter: mine if current cell is a good target, else step toward best target */
+        u32 should_mine = (ot != ORE_DUD && ot != ORE_PARITY &&
+                           (s->ttl[cur] == 0u || (ot == ORE_UNSTABLE && s->ttl[cur] * 3u < s->decay_ticks)));
+        if (should_mine) {
+            s->ttl[cur] = (u16)(s->decay_ticks + 1u);
+            s->flash[cur] = 4u;
+            s->total_mines++;
+            u32 bonus = (ot == ORE_RICH) ? ref_popcount8(s->ore_val[cur]) : 0u;
+            if (ot == ORE_RICH) {
+                s->rich_harvests++;
+                u8 nv = (u8)((s->ore_val[cur] * 5u + 13u) & 0xFFu);
+                s->ore_val[cur] = nv ? nv : 0x5Au;
+            }
+            if (s->ev_kind == 0u) { s->ev_cell = cur_local; s->ev_kind = 5u; s->ev_val = (i32)(2u + bonus); }
+            return 2u + bonus;
+        }
+        /* Pick best target cell */
+        u32 best_score = 0u, tx = s->c1_x, ty = s->c1_y;
+        for (u32 i = 0; i < n; i++) {
+            u32 ci = base + i;
+            u8 cot = s->ore[ci];
+            if (cot == ORE_DUD || cot == ORE_PARITY) continue;
+            u32 sc = 0u;
+            if (cot == ORE_UNSTABLE && s->ttl[ci] * 3u < s->decay_ticks) sc = 50u;
+            else if (cot == ORE_RICH && s->ttl[ci] == 0u) sc = 45u;
+            else if (s->ttl[ci] == 0u) sc = 30u;
+            else if (s->ttl[ci] * 4u < s->decay_ticks) sc = 15u;
+            if (sc > best_score) { best_score = sc; tx = i % s->w; ty = i / s->w; }
+        }
+        if (tx != s->c1_x) {
+            if (tx > s->c1_x) { s->c1_x++; s->c1_dir = 1u; }
+            else              { s->c1_x--; s->c1_dir = 3u; }
+        } else if (ty != s->c1_y) {
+            if (ty > s->c1_y) { s->c1_y++; s->c1_dir = 2u; }
+            else              { s->c1_y--; s->c1_dir = 0u; }
+        }
+    } else {
+        /* Sweeper: mine non-dud/non-parity if unlit or low, then advance east->south */
+        if (ot != ORE_DUD && ot != ORE_PARITY && s->ttl[cur] * 2u < s->decay_ticks) {
+            s->ttl[cur] = (u16)(s->decay_ticks + 1u);
+            s->flash[cur] = 4u;
+            s->total_mines++;
+            if (s->ev_kind == 0u) { s->ev_cell = cur_local; s->ev_kind = 5u; s->ev_val = 2; }
+            return 2u;
+        }
+        s->c1_x = (s->c1_x + 1u) & (s->w - 1u);
+        s->c1_dir = 1u;
+        if (s->c1_x == 0u) { s->c1_y = (s->c1_y + 1u) & (s->h - 1u); s->c1_dir = 2u; }
+    }
+    return 0u;
+}
+
 /* Check active persistent-field quests and award power on completion */
 static void check_farm_quests(RefreshState *s, u32 alive_after, u32 dud_hit_this_tick) {
-    /* Find lowest incomplete quest */
     u32 q = 0u;
     while (q < REF_QUESTS && ((s->quest_mask >> q) & 1u)) q++;
     if (q >= REF_QUESTS) return;
 
     u32 done = 0u;
+    u32 base = bank_base(s);
     switch (q) {
-    case 0u: /* Light 1 cell */
+    case 0u:
         done = (alive_after >= 1u);
         break;
-    case 1u: /* Sustain +2.0/t for 20 ticks */
+    case 1u:
         if (s->rate_x10 >= 20u) s->quest_sustain++; else s->quest_sustain = 0u;
         done = (s->quest_sustain >= 20u);
         break;
-    case 2u: /* Keep 4 cells alive for 30 ticks */
+    case 2u:
         if (alive_after >= 4u) s->quest_sustain++; else s->quest_sustain = 0u;
         done = (s->quest_sustain >= 30u);
         break;
-    case 3u: /* Light a Tough ore cell (2 MINEs in a row) */
+    case 3u:
         done = (s->tough_lit >= 1u);
         break;
-    case 4u: /* Reach +10.0/t power rate */
+    case 4u:
         done = (s->rate_x10 >= 100u);
         break;
-    case 5u: { /* Keep an Unstable ore cell lit for 25 ticks */
+    case 5u: {
         u32 has_u = 0u, n = s->w * s->h;
-        for (u32 i = 0; i < n; i++) if (s->ore[i] == ORE_UNSTABLE && s->ttl[i] > 0u) { has_u = 1u; break; }
+        for (u32 i = 0; i < n; i++) if (s->ore[base + i] == ORE_UNSTABLE && s->ttl[base + i] > 0u) { has_u = 1u; break; }
         if (has_u) s->quest_sustain++; else s->quest_sustain = 0u;
         done = (s->quest_sustain >= 25u);
         break;
     }
-    case 6u: /* Harvest Linked ore with both neighbours lit 20 times */
+    case 6u:
         done = (s->linked_paid >= 20u);
         break;
-    case 7u: { /* Run 40 ticks on a field with Duds without hitting one */
+    case 7u: {
         u32 has_dud = 0u, n = s->w * s->h;
-        for (u32 i = 0; i < n; i++) if (s->ore[i] == ORE_DUD) { has_dud = 1u; break; }
+        for (u32 i = 0; i < n; i++) if (s->ore[base + i] == ORE_DUD) { has_dud = 1u; break; }
         if (has_dud && !dud_hit_this_tick && alive_after >= 1u) s->quest_sustain++;
         else s->quest_sustain = 0u;
         done = (s->quest_sustain >= 40u);
         break;
     }
-    case 8u: /* Keep 16 cells alive for 80 ticks */
+    case 8u:
         if (alive_after >= 16u) s->quest_sustain++; else s->quest_sustain = 0u;
         done = (s->quest_sustain >= 80u);
         break;
-    case 9u: /* Reach +30.0/t power rate */
+    case 9u:
         done = (s->rate_x10 >= 300u);
         break;
     default:
@@ -797,16 +1015,27 @@ u32 ref_step(RefreshState *s) {
     if (s->status == RSTAT_WON || s->status == RSTAT_POWER) return s->status;
     u32 exec_len = s->farm_mode ? s->run_len : s->prog_len;
     const u32 *exec_words = s->farm_mode ? s->run_words : s->words;
-    u32 in_lib = (s->pc >= REF_LIB_BASE && ((s->pc - REF_LIB_BASE) >> 2) < s->lib_len);
-    if ((s->pc & 3u) != 0u || (!in_lib && (s->pc >> 2) >= exec_len)) {
+    u32 lib_kind = pc_in_lib(s, s->pc);
+    if ((s->pc & 3u) != 0u || (!lib_kind && (s->pc >> 2) >= exec_len)) {
         s->status = RSTAT_HALT;
         return s->status;
     }
 
     s->last_wrap = 0u;
     s->last_quest_done = 0u;
+    s->ev_cell = 0u; s->ev_kind = 0u; s->ev_val = 0;
     li_reset(&s->lockin);
-    u32 w = in_lib ? s->lib_words[(s->pc - REF_LIB_BASE) >> 2] : exec_words[s->pc >> 2];
+
+    u32 w = 0u;
+    if (lib_kind == 1u)      w = s->lib_words[(s->pc - REF_LIB_BASE) >> 2];
+    else if (lib_kind == 2u) w = s->spi_lib_words[(s->pc - REF_LIB_SPI) >> 2];
+    else if (lib_kind == 3u) w = s->uart_lib_words[(s->pc - REF_LIB_UART) >> 2];
+    else {
+        u32 idx = s->pc >> 2;
+        w = exec_words[idx];
+        if (idx < REF_MAX_PROG && s->line_hits[idx] < 0xFFFFFFu) s->line_hits[idx]++;
+    }
+
     u32 opcode = w & 0x7Fu;
     u32 rd     = (w >> 7)  & 0x1Fu;
     u32 funct3 = (w >> 12) & 0x7u;
@@ -817,7 +1046,9 @@ u32 ref_step(RefreshState *s) {
     u32 mined = 0u;
     u32 dud_hit = 0u;
     u32 rich_bonus = 0u;
-    u32 cell = s->drone_y * s->w + s->drone_x;
+    u32 base = bank_base(s);
+    u32 local_cell = s->drone_y * s->w + s->drone_x;
+    u32 cell = base + local_cell;
 
     switch (opcode) {
     case 0x13u: { /* ADDI / ANDI / SLLI / SRLI */
@@ -840,115 +1071,168 @@ u32 ref_step(RefreshState *s) {
         }
         break;
     }
-    case 0x03u: { /* LW (MMIO read) */
+    case 0x03u: { /* LW (MMIO or Scratchpad RAM read) */
         i32 imm = sext(w >> 20, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val = 0u;
-        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_GPIO && (addr & 3u) == 0u) {
-            u32 off = addr - REF_MMIO_BASE;
-            if (off == REF_OFF_SENSE) {
-                val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
-            } else if (off == REF_OFF_TICKS)   val = (u32)s->ttl[cell];
-            else if (off == REF_OFF_POSX)      val = s->drone_x;
-            else if (off == REF_OFF_ROWMASK)   val = ref_row_mask(s, s->drone_y);
-            else if (off == REF_OFF_ORE)       val = (u32)s->ore[cell];
-            else if (off == REF_OFF_VAL)       val = (u32)s->ore_val[cell];
-            else if (off == REF_OFF_GPIO) {
-                I2cBus b = { s->gpio_sda, s->gpio_scl, s->gpio_started, s->gpio_stopped, s->gpio_ack_phase, s->gpio_slave_ack, s->gpio_bit_cnt, s->gpio_shift, {0}, s->gpio_rx_len, 0, 0 };
-                for (u32 bi = 0; bi < 8u; bi++) b.rx_bytes[bi] = s->gpio_rx[bi];
-                val = i2c_bus_read(&b);
+        if (funct3 == 2u && (addr & 3u) == 0u) {
+            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_BANK) {
+                u32 off = addr - REF_MMIO_BASE;
+                if (off == REF_OFF_SENSE) {
+                    val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
+                } else if (off == REF_OFF_TICKS)   val = (u32)s->ttl[cell];
+                else if (off == REF_OFF_POSX)      val = s->drone_x;
+                else if (off == REF_OFF_ROWMASK)   val = ref_row_mask(s, s->drone_y);
+                else if (off == REF_OFF_ORE)       val = (u32)s->ore[cell];
+                else if (off == REF_OFF_VAL)       val = (u32)s->ore_val[cell];
+                else if (off == REF_OFF_GPIO) {
+                    I2cBus b = { 0 };
+                    b.sda = s->gpio_sda; b.scl = s->gpio_scl; b.started = s->gpio_started;
+                    b.stopped = s->gpio_stopped; b.ack_phase = s->gpio_ack_phase;
+                    b.slave_ack = s->gpio_slave_ack; b.bit_cnt = s->gpio_bit_cnt;
+                    b.shift_reg = s->gpio_shift; b.rx_len = s->gpio_rx_len;
+                    for (u32 bi = 0; bi < 8u; bi++) b.rx_bytes[bi] = s->gpio_rx[bi];
+                    val = i2c_bus_read(&b);
+                } else if (off == REF_OFF_SPI) {
+                    val = (u32)s->spi_tx; /* current MISO bit */
+                } else if (off == REF_OFF_UART) {
+                    val = s->beacon_ticks;
+                } else if (off == REF_OFF_BANK) {
+                    val = s->active_bank;
+                }
+            } else if (addr >= REF_RAM_BASE && addr < REF_RAM_BASE + REF_RAM_WORDS * 4u) {
+                val = s->ram[(addr - REF_RAM_BASE) >> 2];
             }
         }
         s->regs[rd] = val;
         break;
     }
-    case 0x23u: { /* SW (MMIO write) */
+    case 0x23u: { /* SW (MMIO or Scratchpad RAM write) */
         u32 imm_u = ((w >> 7) & 0x1Fu) | (((w >> 25) & 0x7Fu) << 5);
         i32 imm = sext(imm_u, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val  = s->regs[rs2];
-        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_GPIO && (addr & 3u) == 0u) {
-            u32 off = addr - REF_MMIO_BASE;
-            if (off == REF_OFF_MOVE) {
-                /* Moving off an unlit Tough cell resets partial hit count */
-                if (s->ore[cell] == ORE_TOUGH && s->ttl[cell] == 0u) s->tough_hits[cell] = 0u;
-                u32 dir = val & 3u;
-                u32 ox = s->drone_x, oy = s->drone_y;
-                u32 wm = s->w - 1u, hm = s->h - 1u; /* w, h are powers of 2 (1, 2, 4, 8) */
-                s->drone_dir = dir;
-                if (dir == 0u)      s->drone_y = (oy + hm) & hm;
-                else if (dir == 1u) s->drone_x = (ox + 1u) & wm;
-                else if (dir == 2u) s->drone_y = (oy + 1u) & hm;
-                else                s->drone_x = (ox + wm) & wm;
-                if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
-                    (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) {
-                    s->last_wrap = dir + 1u;
-                }
-            } else if (off == REF_OFF_MINE) {
-                mined = 1u;
-                u8 ot = s->ore[cell];
-                if (ot == ORE_DUD) {
-                    dud_hit = 1u;
-                    s->dud_hits++;
-                    s->ttl[cell] = 0u;
-                    s->flash[cell] = 3u;
-                } else if (ot == ORE_TOUGH) {
-                    s->flash[cell] = 4u;
-                    if (s->ttl[cell] > 0u) {
-                        s->ttl[cell] = (u16)(s->decay_ticks + 1u);
-                    } else {
-                        s->tough_hits[cell]++;
-                        if (s->tough_hits[cell] >= 2u) {
-                            s->tough_hits[cell] = 0u;
-                            s->ttl[cell] = (u16)(s->decay_ticks + 1u);
-                            s->tough_lit++;
-                        }
-                    }
-                } else if (ot == ORE_PARITY) {
-                    s->flash[cell] = 4u;
-                    if (s->ttl[cell] > 0u) s->ttl[cell] = 0u;
-                    else                   s->ttl[cell] = (u16)(s->decay_ticks + 1u);
-                } else if (ot == ORE_RICH) {
-                    u32 was_dead = (s->ttl[cell] == 0u);
-                    s->ttl[cell] = (u16)(s->decay_ticks + 1u);
-                    s->flash[cell] = 4u;
-                    if (was_dead) {
-                        rich_bonus = ref_popcount8(s->ore_val[cell]);
-                        /* Rotate vein value for next harvest */
-                        u8 nv = (u8)((s->ore_val[cell] * 5u + 13u) & 0xFFu);
-                        s->ore_val[cell] = nv ? nv : 0x5Au;
-                    }
-                } else {
-                    /* ORE_PLAIN, ORE_UNSTABLE, ORE_LINKED */
-                    s->ttl[cell] = (u16)(s->decay_ticks + 1u);
-                    s->flash[cell] = 4u;
-                }
-                if (s->drill_active && s->w * s->h > 1u) {
+        if (funct3 == 2u && (addr & 3u) == 0u) {
+            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_BANK) {
+                u32 off = addr - REF_MMIO_BASE;
+                if (off == REF_OFF_MOVE) {
+                    if (s->ore[cell] == ORE_TOUGH && s->ttl[cell] == 0u) s->tough_hits[cell] = 0u;
+                    u32 dir = val & 3u;
+                    u32 ox = s->drone_x, oy = s->drone_y;
                     u32 wm = s->w - 1u, hm = s->h - 1u;
-                    u32 nx = s->drone_x, ny = s->drone_y;
-                    if (s->drone_dir == 0u)      ny = (ny + hm) & hm;
-                    else if (s->drone_dir == 1u) nx = (nx + 1u) & wm;
-                    else if (s->drone_dir == 2u) ny = (ny + 1u) & hm;
-                    else                         nx = (nx + wm) & wm;
-                    u32 nc = ny * s->w + nx;
-                    if (nc != cell && s->ore[nc] != ORE_DUD && s->ore[nc] != ORE_PARITY) {
-                        s->ttl[nc] = (u16)(s->decay_ticks + 1u);
-                        s->flash[nc] = 4u;
+                    s->drone_dir = dir;
+                    if (dir == 0u)      s->drone_y = (oy + hm) & hm;
+                    else if (dir == 1u) s->drone_x = (ox + 1u) & wm;
+                    else if (dir == 2u) s->drone_y = (oy + 1u) & hm;
+                    else                s->drone_x = (ox + wm) & wm;
+                    if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
+                        (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) {
+                        s->last_wrap = dir + 1u;
                     }
-                    rich_bonus += 1u;
+                } else if (off == REF_OFF_MINE) {
+                    mined = 1u;
+                    s->total_mines++;
+                    u8 ot = s->ore[cell];
+                    u32 was_high = (ot != ORE_TOUGH && ot != ORE_PARITY && ot != ORE_DUD &&
+                                    s->ttl[cell] > (s->decay_ticks * 3u) / 4u);
+                    if (was_high) s->wasted_mines++;
+                    if (ot == ORE_DUD) {
+                        dud_hit = 1u;
+                        s->dud_hits++;
+                        s->ttl[cell] = 0u;
+                        s->flash[cell] = 3u;
+                        s->ev_cell = local_cell; s->ev_kind = 2u; s->ev_val = -4;
+                    } else if (ot == ORE_TOUGH) {
+                        s->flash[cell] = 4u;
+                        if (s->ttl[cell] > 0u) {
+                            s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                        } else {
+                            s->tough_hits[cell]++;
+                            if (s->tough_hits[cell] >= 2u) {
+                                s->tough_hits[cell] = 0u;
+                                s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                                s->tough_lit++;
+                            }
+                        }
+                    } else if (ot == ORE_PARITY) {
+                        s->flash[cell] = 4u;
+                        if (s->ttl[cell] > 0u) s->ttl[cell] = 0u;
+                        else                   s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                    } else if (ot == ORE_RICH) {
+                        u32 was_dead = (s->ttl[cell] == 0u);
+                        s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                        s->flash[cell] = 4u;
+                        if (was_dead) {
+                            rich_bonus = ref_popcount8(s->ore_val[cell]);
+                            s->rich_harvests++;
+                            s->ev_cell = local_cell; s->ev_kind = 1u; s->ev_val = (i32)rich_bonus;
+                            u8 nv = (u8)((s->ore_val[cell] * 5u + 13u) & 0xFFu);
+                            s->ore_val[cell] = nv ? nv : 0x5Au;
+                        }
+                    } else {
+                        /* ORE_PLAIN, ORE_UNSTABLE, ORE_LINKED */
+                        if (ot == ORE_UNSTABLE && s->unlocked_tier >= 11u &&
+                            s->ttl[cell] > 0u && s->ttl[cell] * 5u <= s->decay_ticks) {
+                            rich_bonus += 2u;
+                            s->ev_cell = local_cell; s->ev_kind = 1u; s->ev_val = 2;
+                        }
+                        s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                        s->flash[cell] = 4u;
+                    }
+                    if (s->drill_active && s->w * s->h > 1u) {
+                        u32 wm = s->w - 1u, hm = s->h - 1u;
+                        u32 nx = s->drone_x, ny = s->drone_y;
+                        if (s->drone_dir == 0u)      ny = (ny + hm) & hm;
+                        else if (s->drone_dir == 1u) nx = (nx + 1u) & wm;
+                        else if (s->drone_dir == 2u) ny = (ny + 1u) & hm;
+                        else                         nx = (nx + wm) & wm;
+                        u32 nc = base + ny * s->w + nx;
+                        if (nc != cell && s->ore[nc] != ORE_DUD && s->ore[nc] != ORE_PARITY) {
+                            s->ttl[nc] = (u16)(s->decay_ticks + 1u);
+                            s->flash[nc] = 4u;
+                        }
+                        rich_bonus += 1u;
+                    }
+                    if (!s->farm_mode) s->bank_power += 2u;
+                } else if (off == REF_OFF_TICKS) {
+                    s->drone_dir ^= 2u;
+                } else if (off == REF_OFF_GPIO) {
+                    I2cBus b = { 0 };
+                    b.sda = s->gpio_sda; b.scl = s->gpio_scl; b.started = s->gpio_started;
+                    b.stopped = s->gpio_stopped; b.ack_phase = s->gpio_ack_phase;
+                    b.slave_ack = s->gpio_slave_ack; b.bit_cnt = s->gpio_bit_cnt;
+                    b.shift_reg = s->gpio_shift; b.rx_len = s->gpio_rx_len;
+                    for (u32 bi = 0; bi < 8u; bi++) b.rx_bytes[bi] = s->gpio_rx[bi];
+                    i2c_bus_write(&b, val);
+                    s->gpio_sda = b.sda; s->gpio_scl = b.scl; s->gpio_started = b.started; s->gpio_stopped = b.stopped;
+                    s->gpio_ack_phase = b.ack_phase; s->gpio_slave_ack = b.slave_ack; s->gpio_bit_cnt = b.bit_cnt;
+                    s->gpio_shift = b.shift_reg; s->gpio_rx_len = b.rx_len;
+                    for (u32 bi = 0; bi < 8u; bi++) s->gpio_rx[bi] = b.rx_bytes[bi];
+                    if (b.tx_ok) s->drill_active = 1u;
+                } else if (off == REF_OFF_SPI) {
+                    I2cBus b = { 0 };
+                    b.spi_cs = s->spi_cs; b.spi_sclk = s->spi_sclk; b.spi_bits = s->spi_bits;
+                    b.spi_miso = s->spi_tx; b.spi_rx = s->spi_rx;
+                    spi_bus_write(&b, val, row_ore_mask(s, s->drone_y));
+                    s->spi_cs = b.spi_cs; s->spi_sclk = b.spi_sclk; s->spi_bits = b.spi_bits;
+                    s->spi_tx = b.spi_miso; s->spi_rx = b.spi_rx;
+                    if (b.spi_ok) s->spi_boost_ticks = 20u;
+                } else if (off == REF_OFF_UART) {
+                    I2cBus b = { 0 };
+                    b.uart_tx = s->uart_tx; b.uart_active = s->uart_active;
+                    b.uart_bits = s->uart_bits; b.uart_shift = s->uart_shift;
+                    uart_bus_write(&b, val);
+                    s->uart_tx = b.uart_tx; s->uart_active = b.uart_active;
+                    s->uart_bits = b.uart_bits; s->uart_shift = b.uart_shift;
+                    if (b.uart_ok) {
+                        s->beacon_ticks = 60u;
+                        s->ev_cell = local_cell; s->ev_kind = 4u; s->ev_val = 150;
+                    }
+                } else if (off == REF_OFF_BANK) {
+                    if (s->bank_unlocked) s->active_bank = val & 1u;
                 }
-                if (!s->farm_mode) s->bank_power += 2u;
-            } else if (off == REF_OFF_TICKS) {
-                s->drone_dir ^= 2u;
-            } else if (off == REF_OFF_GPIO) {
-                I2cBus b = { s->gpio_sda, s->gpio_scl, s->gpio_started, s->gpio_stopped, s->gpio_ack_phase, s->gpio_slave_ack, s->gpio_bit_cnt, s->gpio_shift, {0}, s->gpio_rx_len, 0, 0 };
-                for (u32 bi = 0; bi < 8u; bi++) b.rx_bytes[bi] = s->gpio_rx[bi];
-                i2c_bus_write(&b, val);
-                s->gpio_sda = b.sda; s->gpio_scl = b.scl; s->gpio_started = b.started; s->gpio_stopped = b.stopped;
-                s->gpio_ack_phase = b.ack_phase; s->gpio_slave_ack = b.slave_ack; s->gpio_bit_cnt = b.bit_cnt;
-                s->gpio_shift = b.shift_reg; s->gpio_rx_len = b.rx_len;
-                for (u32 bi = 0; bi < 8u; bi++) s->gpio_rx[bi] = b.rx_bytes[bi];
-                if (b.tx_ok) s->drill_active = 1u;
+            } else if (addr >= REF_RAM_BASE && addr < REF_RAM_BASE + REF_RAM_WORDS * 4u) {
+                s->ram[(addr - REF_RAM_BASE) >> 2] = val;
             }
         }
         break;
@@ -992,33 +1276,78 @@ u32 ref_step(RefreshState *s) {
     s->regs[0] = 0u;
     s->pc = next_pc;
 
-    /* Power & tick-driven DRAM decay */
+    /* Core 1 Autonomous Co-Processor Drone */
+    rich_bonus += step_core1(s);
+
+    /* Power & tick-driven DRAM decay (across both banks when Bank 1 is unlocked) */
     u32 total = s->w * s->h;
+    u32 num_banks = (s->farm_mode && s->bank_unlocked) ? REF_BANKS : 1u;
     i32 delta = 0;
     if (s->farm_mode) {
-        i32 gen = 0;
-        for (u32 i = 0; i < total; i++) {
-            if (s->ttl[i] == 0u) continue;
-            u8 ot = s->ore[i];
-            if (ot == ORE_PLAIN)         gen += 1;
-            else if (ot == ORE_TOUGH)    gen += 2;
-            else if (ot == ORE_UNSTABLE) gen += 3;
-            else if (ot == ORE_PARITY)   gen += 2;
-            else if (ot == ORE_RICH)     gen += 2;
-            else if (ot == ORE_LINKED) {
-                if (s->w >= 2u) {
-                    u32 y = i / s->w, x = i % s->w;
-                    u32 lx = (x + s->w - 1u) & (s->w - 1u);
-                    u32 rx = (x + 1u) & (s->w - 1u);
-                    if (s->ttl[y * s->w + lx] > 0u && s->ttl[y * s->w + rx] > 0u) {
-                        gen += 3;
-                        s->linked_paid++;
+        /* Dynamic Vein Events (once field_tier >= 2) */
+        if (s->field_tier >= 2u) {
+            if (s->event_ticks > 0u) {
+                s->event_ticks--;
+                if (s->event_ticks == 0u) { s->event_kind = REV_NONE; s->event_cd = 100u; }
+            } else if (s->event_cd > 0u) {
+                s->event_cd--;
+                if (s->event_cd == 0u) {
+                    if (((s->ticks >> 7) & 1u) == 0u) {
+                        s->event_kind = REV_SURGE;
+                        s->event_ticks = 120u;
+                        s->event_row = s->h ? ((s->ticks / 13u) % s->h) : 0u;
+                    } else {
+                        s->event_kind = REV_BROWNOUT;
+                        s->event_ticks = 80u;
+                        s->event_row = 0u;
                     }
-                } else {
-                    gen += 1;
                 }
             }
         }
+
+        i32 gen = 0;
+        u32 irq_alert = 0u;
+        for (u32 b = 0u; b < num_banks; b++) {
+            u32 bbase = b * REF_CELLS;
+            for (u32 i = 0; i < total; i++) {
+                u32 ci = bbase + i;
+                if (s->ttl[ci] == 0u) continue;
+                u8 ot = s->ore[ci];
+                i32 cgen = 0;
+                if (ot == ORE_PLAIN)         cgen = 1;
+                else if (ot == ORE_TOUGH)    cgen = 2;
+                else if (ot == ORE_UNSTABLE) {
+                    cgen = 3;
+                    if (s->unlocked_tier >= 11u && b == s->active_bank && s->ttl[ci] * 5u <= s->decay_ticks) {
+                        irq_alert = 1u;
+                    }
+                }
+                else if (ot == ORE_PARITY)   cgen = 2;
+                else if (ot == ORE_RICH)     cgen = 2;
+                else if (ot == ORE_LINKED) {
+                    if (s->w >= 2u) {
+                        u32 y = i / s->w, x = i % s->w;
+                        u32 lx = (x + s->w - 1u) & (s->w - 1u);
+                        u32 rx = (x + 1u) & (s->w - 1u);
+                        if (s->ttl[bbase + y * s->w + lx] > 0u && s->ttl[bbase + y * s->w + rx] > 0u) {
+                            cgen = 3;
+                            s->linked_paid++;
+                        }
+                    } else {
+                        cgen = 1;
+                    }
+                }
+                if (s->event_kind == REV_SURGE && (i / s->w) == s->event_row) cgen *= 2;
+                gen += cgen;
+            }
+        }
+        if (irq_alert) s->irq_flash = 8u;
+        else if (s->irq_flash > 0u) s->irq_flash--;
+
+        if (s->spi_boost_ticks > 0u) { gen += 1; s->spi_boost_ticks--; }
+        if (s->beacon_ticks > 0u)    { gen = (gen * 3) / 2; s->beacon_ticks--; }
+        if (s->event_kind == REV_BROWNOUT) gen = (gen * 3) / 2;
+
         i32 cost = (mined ? 1 : 0) + (dud_hit ? 4 : 0);
         delta = gen + (i32)rich_bonus - cost;
         s->net_last = delta;
@@ -1045,13 +1374,18 @@ u32 ref_step(RefreshState *s) {
         s->ticks++;
     }
 
-    /* Per-tick decay (Unstable fades 3x faster!) */
-    for (u32 i = 0; i < total; i++) {
-        if (s->ttl[i] > 0u) {
-            u16 dec = (s->ore[i] == ORE_UNSTABLE) ? 3u : 1u;
-            s->ttl[i] = (s->ttl[i] > dec) ? (u16)(s->ttl[i] - dec) : 0u;
+    /* Per-tick decay (Unstable fades 3x faster; Solar Brownout doubles decay) */
+    for (u32 b = 0u; b < num_banks; b++) {
+        u32 bbase = b * REF_CELLS;
+        for (u32 i = 0; i < total; i++) {
+            u32 ci = bbase + i;
+            if (s->ttl[ci] > 0u) {
+                u16 dec = (s->ore[ci] == ORE_UNSTABLE) ? 3u : 1u;
+                if (s->farm_mode && s->event_kind == REV_BROWNOUT) dec = (u16)(dec * 2u);
+                s->ttl[ci] = (s->ttl[ci] > dec) ? (u16)(s->ttl[ci] - dec) : 0u;
+            }
+            if (s->flash[ci] > 0u) s->flash[ci]--;
         }
-        if (s->flash[i] > 0u) s->flash[i]--;
     }
 
     if (s->power <= 0) {
@@ -1063,8 +1397,7 @@ u32 ref_step(RefreshState *s) {
     u32 alive_after = ref_alive_count(s);
     if (s->farm_mode) {
         check_farm_quests(s, alive_after, dud_hit);
-        u32 next_in_lib = (s->pc >= REF_LIB_BASE && ((s->pc - REF_LIB_BASE) >> 2) < s->lib_len);
-        if ((s->pc & 3u) != 0u || (!next_in_lib && (s->pc >> 2) >= exec_len)) {
+        if ((s->pc & 3u) != 0u || (!pc_in_lib(s, s->pc) && (s->pc >> 2) >= exec_len)) {
             s->status = RSTAT_HALT;
         }
         return s->status;
@@ -1090,10 +1423,37 @@ u32 ref_step(RefreshState *s) {
         }
     }
 
-    if ((s->pc & 3u) != 0u || (s->pc >> 2) >= exec_len) {
+    if ((s->pc & 3u) != 0u || (!pc_in_lib(s, s->pc) && (s->pc >> 2) >= exec_len)) {
         s->status = RSTAT_HALT;
     }
     return s->status;
+}
+
+/* Non-destructive 16-tick sandbox dry-run of the current draft prog[] */
+u32 ref_dry_run_16(const RefreshState *s, u32 *out_rate_x10, u32 *out_wasted, u32 *out_halted) {
+    g_rf_dry = *s;
+    g_rf_dry.farm_mode = 1u;
+    g_rf_dry.core1_unlocked = 0u; /* isolate player's draft program */
+    g_rf_dry.event_kind = REV_NONE;
+    g_rf_dry.event_ticks = 0u;
+    g_rf_dry.event_cd = 999u;
+    ref_farm_apply_prog(&g_rf_dry);
+    u32 w0 = g_rf_dry.wasted_mines;
+    i32 sum = 0;
+    u32 ran = 0u;
+    for (u32 t = 0u; t < 16u; t++) {
+        u32 st = ref_step(&g_rf_dry);
+        ran++;
+        if (g_rf_dry.net_last > 0) sum += g_rf_dry.net_last;
+        if (st == RSTAT_HALT || st == RSTAT_POWER) break;
+    }
+    u32 rate = ran ? (u32)((sum * 10) / (i32)ran) : 0u;
+    u32 wasted = g_rf_dry.wasted_mines - w0;
+    u32 halted = (g_rf_dry.status == RSTAT_HALT || g_rf_dry.status == RSTAT_POWER) ? 1u : 0u;
+    if (out_rate_x10) *out_rate_x10 = rate;
+    if (out_wasted)   *out_wasted   = wasted;
+    if (out_halted)   *out_halted   = halted;
+    return 1u;
 }
 
 /* --- Named MMIO slot helper & assembly formatter --- */
@@ -1107,6 +1467,9 @@ static const char *mmio_name(i32 off, int is_store) {
     if (off == REF_OFF_ORE)     return "ORE";
     if (off == REF_OFF_VAL)     return "VAL";
     if (off == REF_OFF_GPIO)    return "GPIO";
+    if (off == REF_OFF_SPI)     return "SPI";
+    if (off == REF_OFF_UART)    return "UART";
+    if (off == REF_OFF_BANK)    return "BANK";
     return 0;
 }
 
@@ -1150,6 +1513,8 @@ static u32 fmt_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
         break;
     case ROP_JAL:
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE) { buf_s(&b, "jal ra, drill_init"); break; }
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)  { buf_s(&b, "jal ra, scanner_read"); break; }
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART) { buf_s(&b, "jal ra, beacon_tx"); break; }
         buf_s(&b, "jal "); buf_s(&b, rd); buf_s(&b, ", "); buf_i(&b, in->imm);
         break;
     case ROP_J:
@@ -1190,7 +1555,9 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
     case ROP_SW:
         if (in->rs1 == R_GP && in->imm == REF_OFF_MINE)      buf_s(&b, "Press MINE: refresh the ore cell under the drone.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_MOVE) { buf_s(&b, "Write "); buf_s(&b, rs2); buf_s(&b, " to MOVE: step 1 square (wraps at edges)."); }
-        else buf_s(&b, "Write to robot panel.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_BANK) buf_s(&b, "Switch active DRAM bank (0 or 1).");
+        else if (in->rs1 == R_SP) buf_s(&b, "Store register into 64-byte scratchpad RAM.");
+        else buf_s(&b, "Write to hardware peripheral bus.");
         break;
     case ROP_LW:
         if (in->rs1 == R_GP && in->imm == REF_OFF_SENSE)        buf_s(&b, "Read SENSE: 1 if lit, 0 if dark, -1 if Dud.");
@@ -1198,6 +1565,8 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
         else if (in->rs1 == R_GP && in->imm == REF_OFF_TICKS)   buf_s(&b, "Read TICKS: remaining charge ticks on this cell.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_ORE)     buf_s(&b, "Read ORE: ore type 0..6 (0=Plain, 1=Tough, 6=Dud).");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_VAL)     buf_s(&b, "Read VAL: 8-bit vein value on Rich ore.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_BANK)    buf_s(&b, "Read active DRAM bank (0 or 1).");
+        else if (in->rs1 == R_SP) buf_s(&b, "Load word from 64-byte scratchpad RAM.");
         else buf_s(&b, "Read robot sensor.");
         break;
     case ROP_ANDI: buf_s(&b, "Mask bits with andi to test a single bit."); break;
@@ -1207,7 +1576,12 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
     case ROP_BEQ:  buf_s(&b, "Branch when registers are equal."); break;
     case ROP_BLT:  buf_s(&b, "Branch when first register < second."); break;
     case ROP_BGE:  buf_s(&b, "Branch when first register >= second."); break;
-    case ROP_JAL:  buf_s(&b, "Call subroutine (saves return PC in ra)."); break;
+    case ROP_JAL:
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE)      buf_s(&b, "Call I2C drill_init ROM: enables 2-cell Mining Drill.");
+        else if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)  buf_s(&b, "Call SPI scanner_read ROM: reads row ore mask + 20t boost.");
+        else if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART) buf_s(&b, "Call UART beacon_tx ROM: triggers 60t +50% Overclock Surge.");
+        else buf_s(&b, "Call subroutine (saves return PC in ra).");
+        break;
     case ROP_JALR: buf_s(&b, "Return from subroutine (jump back to ra)."); break;
     case ROP_J:    buf_s(&b, "Jump unconditionally — repeat your loop."); break;
     default:       buf_s(&b, "Execute RV32I instruction."); break;
@@ -1262,6 +1636,41 @@ RF_EXPORT u32 rf_buy_upg(u32 kind)     { return ref_buy_upgrade(&g_rf, kind); }
 RF_EXPORT u32 rf_neon_get(void)        { return g_rf.neon_mode; }
 RF_EXPORT void rf_neon_set(u32 v)      { g_rf.neon_mode = v ? 1u : 0u; }
 
+/* New 4-branch skill tree, multi-bank, Core 1, telemetry, events & dry-run exports */
+RF_EXPORT u32  rf_buy_bank(void)        { return ref_buy_bank(&g_rf); }
+RF_EXPORT u32  rf_bank_unlocked(void)   { return g_rf.bank_unlocked; }
+RF_EXPORT u32  rf_active_bank(void)     { return g_rf.active_bank; }
+RF_EXPORT void rf_set_bank(u32 b)       { if (g_rf.bank_unlocked) g_rf.active_bank = b & 1u; }
+RF_EXPORT u32  rf_buy_core1(void)       { return ref_buy_core1(&g_rf); }
+RF_EXPORT u32  rf_core1_unlocked(void)  { return g_rf.core1_unlocked; }
+RF_EXPORT u32  rf_core1_mode(void)      { return g_rf.core1_mode; }
+RF_EXPORT void rf_set_core1_mode(u32 m) { g_rf.core1_mode = m & 1u; }
+RF_EXPORT u32  rf_c1_x(void)            { return g_rf.c1_x; }
+RF_EXPORT u32  rf_c1_y(void)            { return g_rf.c1_y; }
+RF_EXPORT u32  rf_c1_dir(void)          { return g_rf.c1_dir; }
+RF_EXPORT u32  rf_buy_reroll(void)      { return ref_buy_reroll(&g_rf); }
+
+RF_EXPORT u32  rf_total_mines(void)     { return g_rf.total_mines; }
+RF_EXPORT u32  rf_wasted_mines(void)    { return g_rf.wasted_mines; }
+RF_EXPORT u32  rf_dud_hits(void)        { return g_rf.dud_hits; }
+RF_EXPORT u32  rf_rich_harvests(void)   { return g_rf.rich_harvests; }
+RF_EXPORT u32  rf_line_hits(u32 idx)    { return idx < REF_MAX_PROG ? g_rf.line_hits[idx] : 0u; }
+RF_EXPORT u32  rf_ev_cell(void)         { return g_rf.ev_cell; }
+RF_EXPORT u32  rf_ev_kind(void)         { return g_rf.ev_kind; }
+RF_EXPORT i32  rf_ev_val(void)          { return g_rf.ev_val; }
+RF_EXPORT u32  rf_event_kind(void)      { return g_rf.event_kind; }
+RF_EXPORT u32  rf_event_ticks(void)     { return g_rf.event_ticks; }
+RF_EXPORT u32  rf_event_row(void)       { return g_rf.event_row; }
+RF_EXPORT u32  rf_irq_flash(void)       { return g_rf.irq_flash; }
+RF_EXPORT u32  rf_ram_word(u32 idx)     { return idx < REF_RAM_WORDS ? g_rf.ram[idx] : 0u; }
+
+RF_EXPORT u32 rf_dry_run(void) {
+    return ref_dry_run_16(&g_rf, &g_dry_rate_x10, &g_dry_wasted, &g_dry_halted);
+}
+RF_EXPORT u32 rf_dry_rate_x10(void) { return g_dry_rate_x10; }
+RF_EXPORT u32 rf_dry_wasted(void)   { return g_dry_wasted; }
+RF_EXPORT u32 rf_dry_halted(void)   { return g_dry_halted; }
+
 RF_EXPORT u32 rf_save_words_count(void){ return REF_SAVE_WORDS; }
 RF_EXPORT u32 rf_save_word(u32 idx) {
     ref_save_blob(&g_rf, g_rf_blob);
@@ -1294,10 +1703,10 @@ RF_EXPORT u32 rf_pc(void)           { return g_rf.pc; }
 RF_EXPORT u32 rf_alive(void)        { return ref_alive_count(&g_rf); }
 RF_EXPORT u32 rf_prog_len(void)     { return g_rf.prog_len; }
 RF_EXPORT u32 rf_run_len(void)      { return g_rf.run_len; }
-RF_EXPORT u32 rf_cell_ttl(u32 idx)  { return idx < REF_CELLS ? g_rf.ttl[idx] : 0u; }
-RF_EXPORT u32 rf_cell_ore(u32 idx)  { return idx < REF_CELLS ? g_rf.ore[idx] : 0u; }
-RF_EXPORT u32 rf_cell_val(u32 idx)  { return idx < REF_CELLS ? g_rf.ore_val[idx] : 0u; }
-RF_EXPORT u32 rf_cell_hits(u32 idx) { return idx < REF_CELLS ? g_rf.tough_hits[idx] : 0u; }
+RF_EXPORT u32 rf_cell_ttl(u32 idx)  { return idx < REF_CELLS ? g_rf.ttl[bank_base(&g_rf) + idx] : 0u; }
+RF_EXPORT u32 rf_cell_ore(u32 idx)  { return idx < REF_CELLS ? g_rf.ore[bank_base(&g_rf) + idx] : 0u; }
+RF_EXPORT u32 rf_cell_val(u32 idx)  { return idx < REF_CELLS ? g_rf.ore_val[bank_base(&g_rf) + idx] : 0u; }
+RF_EXPORT u32 rf_cell_hits(u32 idx) { return idx < REF_CELLS ? g_rf.tough_hits[bank_base(&g_rf) + idx] : 0u; }
 RF_EXPORT u32 rf_cell_alpha(u32 idx){ return ref_cell_bloom_alpha(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_rad(u32 idx)  { return ref_cell_bloom_radius(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_pulse(u32 idx){ return ref_cell_pulse(&g_rf, idx); }
@@ -1339,9 +1748,13 @@ RF_EXPORT i32  rf_lockin_ev_bit(void) { return (i32)g_rf.lockin.ev_bit; }
 RF_EXPORT u32  rf_lockin_ev_clunk(void) { return g_rf.lockin.ev_clunk; }
 RF_EXPORT u32  rf_lockin_lines_done(void) { return g_rf.lockin.lines_done; }
 
-/* I2C Drill Library status exports (Issue #48) */
+/* Peripheral Library ROM status exports (I2C Drill, SPI Scanner, UART Beacon) */
 RF_EXPORT u32 rf_drill_unlocked(void) { return g_rf.drill_unlocked; }
 RF_EXPORT u32 rf_drill_active(void)   { return g_rf.drill_active; }
+RF_EXPORT u32 rf_spi_unlocked(void)   { return g_rf.spi_unlocked; }
+RF_EXPORT u32 rf_spi_boost(void)      { return g_rf.spi_boost_ticks; }
+RF_EXPORT u32 rf_uart_unlocked(void)  { return g_rf.uart_unlocked; }
+RF_EXPORT u32 rf_beacon_ticks(void)   { return g_rf.beacon_ticks; }
 RF_EXPORT u32 rf_lib_len(void)        { return g_rf.lib_len; }
 RF_EXPORT u32 rf_fmt_lib(u32 idx) {
     if (idx >= g_rf.lib_len) return 0u;
