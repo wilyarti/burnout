@@ -350,4 +350,22 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rx2.rf_lockin_active() || rx2.rf_lockin_phase() !== 0 || rms >= 500 || rclunk !== 1) lbad++;
   if (lbad) { console.log('lockin failed:', lbad); fail++; } else console.log('lockin ok');
 }
+// Chains standalone WASM smoke test (6 linked-list stages + DDA fault/patch)
+{
+  let cbad = 0;
+  const chBytes = readFileSync(new URL('../web/chains.wasm', import.meta.url));
+  const chMod = new WebAssembly.Module(chBytes);
+  if (WebAssembly.Module.imports(chMod).length) cbad++;
+  const cx = (await WebAssembly.instantiate(chMod, {})).exports;
+  if (cx.memory.buffer.byteLength !== 131072) cbad++;
+  cx.ch_w_init(12345);
+  cx.ch_w_set_dda(0);
+  for (let st = 0; st < 6; st++) {
+    cx.ch_w_load_sol(st);
+    let g = 0;
+    while (cx.ch_w_status() === 0 && g++ < 120) cx.ch_w_step();
+    if (cx.ch_w_status() !== 1) cbad++;
+  }
+  if (cbad) { console.log('chains failed:', cbad); fail++; } else console.log('chains ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

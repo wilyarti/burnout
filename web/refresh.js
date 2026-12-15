@@ -1,12 +1,13 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.19';
-import { drawRobot } from './world.js?v=20261215.19';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.19';
+import { loadCore } from './core.js?v=20261215.20';
+import { drawRobot } from './world.js?v=20261215.20';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.20';
+import { createRefreshMusic } from './music.js?v=20261215.20';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.19';
+} from './storage.js?v=20261215.20';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -164,6 +165,7 @@ const h = (tag, cls, text) => {
 let core = null;
 let ex = null;
 let lockin = null;
+let music = null;
 let running = false;
 let userPaused = false;
 let fast = false;
@@ -286,6 +288,7 @@ function syncRunButton() {
 
 function stopRun() {
   running = false;
+  if (music) music.setRunning(false);
   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
   syncRunButton();
 }
@@ -302,6 +305,7 @@ function startRun() {
   }
   if (ex.rf_status() !== 0) ex.rf_farm_apply();
   running = true;
+  if (music) music.setRunning(true);
   lastStepAt = 0;
   syncRunButton();
   if (!rafId) rafId = requestAnimationFrame(runLoop);
@@ -351,6 +355,7 @@ function runLoop(ts) {
       }
       if (st !== 0) break;
     }
+    if (music) music.drainFromWasm(ex, true, (1000 / Math.max(14, interval)) * ticksPerFrame);
     if (ts - lastSaveAt > 4000) { lastSaveAt = ts; saveProgress(); }
     renderAll(ts);
     if (st !== 0) {
@@ -410,10 +415,10 @@ function renderCanvas(nowTs = performance.now()) {
   ctx.fillRect(0, 0, cw, ch);
 
   const w = ex.rf_w(), hh = ex.rf_h();
-  const gap = w >= 8 ? 4 : 8;
-  const pad = 10;
-  const cellW = Math.min(72, Math.max(24, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
-  const cellH = Math.min(72, Math.max(22, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
+  const gap = w >= 8 ? 3 : 8;
+  const pad = w >= 8 ? 6 : 10;
+  const cellW = Math.min(72, Math.max(12, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
+  const cellH = Math.min(72, Math.max(12, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
   const side = Math.min(cellW, cellH);
   const rad = Math.min(11, Math.max(5, Math.floor(side * 0.22)));
   const gridW = side * w + gap * (w - 1);
@@ -675,10 +680,10 @@ function getNextUnlockOffers() {
     offers.push({ label: `Speed Lv${ex.rf_upg_level(0) + 1}`, cost: spdCost, canBuy: bank >= spdCost, buy: () => ex.rf_buy_upg(0) });
   }
   if (!ex.rf_core1_unlocked()) {
-    offers.push({ label: '🤖 Core 1 Drone', cost: 450, canBuy: bank >= 450, buy: () => ex.rf_buy_core1() });
+    offers.push({ label: '🤖 Core 1 Drone', cost: 1400, canBuy: bank >= 1400, buy: () => ex.rf_buy_core1() });
   }
   if (!ex.rf_arm64_unlocked()) {
-    offers.push({ label: '⚡ ARM64 Core', cost: 500, canBuy: bank >= 500, buy: () => ex.rf_buy_arm64() });
+    offers.push({ label: '⚡ ARM64 Core', cost: 1800, canBuy: bank >= 1800, buy: () => ex.rf_buy_arm64() });
   } else if (isArm64()) {
     const aCost = ex.rf_arm64_next_cost();
     if (aCost > 0) {
@@ -687,7 +692,7 @@ function getNextUnlockOffers() {
     }
   }
   if (!ex.rf_bank_unlocked()) {
-    offers.push({ label: '💾 DRAM Bank 1', cost: 700, canBuy: bank >= 700, buy: () => ex.rf_buy_bank() });
+    offers.push({ label: '💾 DRAM Bank 1', cost: 2800, canBuy: bank >= 2800, buy: () => ex.rf_buy_bank() });
   }
   offers.sort((a, b) => a.cost - b.cost);
   return offers.slice(0, 3);
@@ -969,9 +974,9 @@ function renderTree() {
         h('strong', null, '⚡ Upgrade CPU: RISC-V (RV32I) → ARM64 (AArch64)'),
         h('div', null, 'Unlocks the 64-bit ARM64 architecture (+25% Dual-Issue yield), authentic AArch64 assembly (mov/str/ldr/cbnz/bl/ret), and an 8-tier ARM64 Skill Tree with Post-Indexed Mine+Step, STP Dual-Cell Burst, and 128-bit NEON 4-Cell Row Sweep!')
       );
-      const btn = h('button', 'rf-btn rf-primary', 'Unlock ARM64 Architecture · ⚡500');
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock ARM64 Architecture · ⚡1800');
       btn.type = 'button';
-      btn.disabled = bank < 500;
+      btn.disabled = bank < 1800;
       btn.addEventListener('click', () => {
         if (ex.rf_buy_arm64()) {
           saveProgress(); renderTree(); renderAll();
@@ -1070,9 +1075,9 @@ function renderTree() {
       h('div', null, 'Both banks generate power simultaneously! Switch via sw t0, BANK(gp) or the Bank 0/1 toggle.')
     );
     if (!hasBank) {
-      const btn = h('button', 'rf-btn rf-primary', 'Unlock Bank 1 · ⚡700');
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock Bank 1 · ⚡2800');
       btn.type = 'button';
-      btn.disabled = bank < 700;
+      btn.disabled = bank < 2800;
       btn.addEventListener('click', () => {
         if (ex.rf_buy_bank()) { saveProgress(); renderTree(); renderAll(); showBanner('DRAM Bank 1 unlocked — 2 banks running in parallel!', true); }
       });
@@ -1114,9 +1119,9 @@ function renderTree() {
       h('div', null, 'Spawns a 2nd cyan-visor co-processor drone on the same persistent field — mines alongside Core 0 and skips Duds & Parity.')
     );
     if (!hasC1) {
-      const btn = h('button', 'rf-btn rf-primary', 'Unlock Core 1 Drone · ⚡450');
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock Core 1 Drone · ⚡1400');
       btn.type = 'button';
-      btn.disabled = bank < 450;
+      btn.disabled = bank < 1400;
       btn.addEventListener('click', () => {
         if (ex.rf_buy_core1()) { saveProgress(); renderTree(); renderAll(); showBanner('Core 1 Autonomous Drone deployed!', true); }
       });
@@ -1644,13 +1649,18 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.19');
+  core = await loadCore('./refresh.wasm?v=20261215.20');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
     isSoundOn: () => { try { const s = JSON.parse(localStorage.getItem('burnout_v1') || '{}'); return !!(s.bits && s.bits.sound); } catch (_) { return false; } },
   });
-  window.addEventListener('pointerdown', () => { if (lockin && lockin.active) lockin.skip(); }, { passive: true });
+  const musSaved = loadKey('burnout_music_v1') || {};
+  music = createRefreshMusic(musSaved);
+  window.addEventListener('pointerdown', () => {
+    if (music) music.unlockOnGesture();
+    if (lockin && lockin.active) lockin.skip();
+  }, { passive: true });
   ex.rf_init_fresh();
   ex.rf_farm_init();
   loadProgress();
@@ -1662,6 +1672,26 @@ async function boot() {
   $('rf-board-close').addEventListener('click', closeBoard);
   $('rf-board').addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
   $('rf-board-refresh').addEventListener('click', fetchScoreboard);
+  const syncMusUi = () => {
+    const p = music.getPrefs();
+    for (const b of $('rf-mus-modes').querySelectorAll('button')) b.classList.toggle('is-on', b.dataset.mmode === p.mode);
+    $('rf-mus-vol').value = String(Math.round(p.volume * 100));
+    $('rf-mus-reduce').textContent = p.reduceAudio ? 'No Clicks' : 'Clicks On';
+    $('rf-mus-reduce').setAttribute('aria-pressed', String(p.reduceAudio));
+  };
+  syncMusUi();
+  for (const b of $('rf-mus-modes').querySelectorAll('button')) {
+    b.addEventListener('click', () => { music.setMode(b.dataset.mmode); saveKey('burnout_music_v1', music.getPrefs()); syncMusUi(); });
+  }
+  $('rf-mus-vol').addEventListener('input', (e) => {
+    music.setVolume(Number(e.target.value) / 100);
+    saveKey('burnout_music_v1', music.getPrefs());
+  });
+  $('rf-mus-reduce').addEventListener('click', () => {
+    music.setReduceAudio(!music.getPrefs().reduceAudio);
+    saveKey('burnout_music_v1', music.getPrefs());
+    syncMusUi();
+  });
   $('rf-save-user').addEventListener('click', () => {
     const clean = setProfile($('rf-username').value);
     $('rf-username').value = clean;

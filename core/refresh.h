@@ -112,6 +112,26 @@ enum {
     RSTAT_POWER = 3,
 };
 
+/* Issue #53: CPU-clock procedural music event ring (64 entries, zero malloc) */
+#define REF_MUS_CAP 64u
+enum {
+    RMUS_NONE  = 0,
+    RMUS_TICK  = 1, /* metronome click; arg = tick & 3 (0 = accented 4th) */
+    RMUS_MOVE  = 2, /* sw to MOVE; arg = direction */
+    RMUS_MINE  = 3, /* sw to MINE; arg = cell index */
+    RMUS_CLEAR = 4, /* cell newly lit / ore cleared; arg = cell index */
+    RMUS_LOOP  = 5, /* backward branch taken; arg = loop iteration count */
+    RMUS_SENSE = 6, /* SENSE/ORE/ROWMASK/TICKS read; arg = mmio slot */
+    RMUS_LIB   = 7  /* jal into library driver; arg = driver tick cost */
+};
+
+typedef struct {
+    u32 tick;
+    u8  kind;
+    u8  arg;
+    u16 pad;
+} RefMusEv;
+
 typedef struct {
     u8  op;
     u8  rd;
@@ -208,6 +228,10 @@ typedef struct {
     u8  spi_cs, spi_sclk, spi_bits, spi_tx, spi_rx;
     u8  uart_tx, uart_bits, uart_shift, uart_active;
 
+    /* Issue #53: Procedural music event ring */
+    RefMusEv mus_ring[REF_MUS_CAP];
+    u32 mus_head, mus_tail, mus_count, mus_dropped, mus_loop_count;
+
     Lockin lockin;
 } RefreshState;
 
@@ -264,4 +288,8 @@ void ref_set_drill_lib(RefreshState *s, const RefInstr *prog, u32 len);
 void ref_set_spi_lib(RefreshState *s, const RefInstr *prog, u32 len);
 void ref_set_uart_lib(RefreshState *s, const RefInstr *prog, u32 len);
 u32  ref_dry_run_16(const RefreshState *s, u32 *out_rate_x10, u32 *out_wasted, u32 *out_halted);
+/* Issue #53: Music ring helpers */
+u32  ref_mus_pop(RefreshState *s, RefMusEv *out);
+u32  ref_mus_health_pct(const RefreshState *s);
+
 #endif

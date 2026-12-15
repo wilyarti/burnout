@@ -325,27 +325,27 @@ typedef struct {
 } RefFieldDef;
 
 static const RefFieldDef k_fields[REF_FIELD_TIERS] = {
-    { 1, 1,  28,  6,   0 },
-    { 2, 1,  36, 10,  35 },
-    { 4, 1,  52, 14,  90 },
-    { 4, 4, 110, 20, 240 },
-    { 8, 8, 260, 28, 600 },
+    { 1, 1,  26,  6,    0 },
+    { 2, 1,  34, 10,   50 },
+    { 4, 1,  48, 14,  140 },
+    { 4, 4,  84, 20,  420 },
+    { 8, 8, 175, 28, 1400 },
 };
 
 /* Ore unlock costs (index 0 = Plain is free) */
 static const u32 k_ore_costs[ORE_COUNT] = {
     0u,    /* ORE_PLAIN    */
-    60u,   /* ORE_TOUGH    */
-    110u,  /* ORE_UNSTABLE */
-    170u,  /* ORE_LINKED   */
-    220u,  /* ORE_PARITY   */
-    280u,  /* ORE_RICH     */
-    140u,  /* ORE_DUD      */
+    90u,   /* ORE_TOUGH    */
+    180u,  /* ORE_UNSTABLE */
+    300u,  /* ORE_LINKED   */
+    420u,  /* ORE_PARITY   */
+    560u,  /* ORE_RICH     */
+    240u,  /* ORE_DUD      */
 };
 
 /* ARM64 8-tier Skill Tree costs */
 static const u32 k_arm64_costs[REF_ARM64_TIERS] = {
-    0u, 120u, 180u, 260u, 350u, 460u, 600u, 800u
+    0u, 240u, 380u, 560u, 820u, 1150u, 1550u, 2100u
 };
 
 /* Quest power rewards */
@@ -373,7 +373,7 @@ u32 ref_ore_cost(u32 ore_type) {
 u32 ref_upgrade_cost(const RefreshState *s, u32 kind) {
     u32 cur = (kind == RUPG_SPEED) ? s->upg_speed : (kind == RUPG_FADE) ? s->upg_fade : s->upg_cap;
     if (cur >= 3u) return 0u;
-    return 25u * (cur + 1u) * (cur + 1u); /* 25, 100, 225 */
+    return (cur == 0u) ? 60u : (cur == 1u) ? 220u : 520u;
 }
 
 u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
@@ -518,8 +518,8 @@ u32 ref_unlock_next(RefreshState *s) {
 
 u32 ref_buy_arm64(RefreshState *s) {
     if (s->arm64_unlocked) return 0u;
-    if (s->bank_power < 500u) return 0u;
-    s->bank_power -= 500u;
+    if (s->bank_power < 1800u) return 0u;
+    s->bank_power -= 1800u;
     s->arm64_unlocked = 1u;
     s->arch_mode = RARCH_ARM64;
     s->arm64_tier = 0u;
@@ -602,8 +602,8 @@ u32 ref_buy_upgrade(RefreshState *s, u32 kind) {
 
 u32 ref_buy_bank(RefreshState *s) {
     if (s->bank_unlocked) return 0u;
-    if (s->bank_power < 700u) return 0u;
-    s->bank_power -= 700u;
+    if (s->bank_power < 2800u) return 0u;
+    s->bank_power -= 2800u;
     s->bank_unlocked = 1u;
     if (s->farm_mode) ref_farm_populate_ores(s);
     return 1u;
@@ -611,8 +611,8 @@ u32 ref_buy_bank(RefreshState *s) {
 
 u32 ref_buy_core1(RefreshState *s) {
     if (s->core1_unlocked) return 0u;
-    if (s->bank_power < 450u) return 0u;
-    s->bank_power -= 450u;
+    if (s->bank_power < 1400u) return 0u;
+    s->bank_power -= 1400u;
     s->core1_unlocked = 1u;
     s->core1_mode = 0u;
     s->c1_x = s->w > 1u ? s->w - 1u : 0u;
@@ -852,6 +852,7 @@ void ref_farm_init(RefreshState *s) {
     s->wasted_mines = 0u;
     s->rich_harvests = 0u;
     s->ev_cell = 0u; s->ev_kind = 0u; s->ev_val = 0;
+    s->mus_head = s->mus_tail = s->mus_count = s->mus_dropped = s->mus_loop_count = 0u;
     s->event_kind = REV_NONE; s->event_ticks = 0u; s->event_row = 0u; s->event_cd = 90u;
     s->irq_flash = 0u;
     s->c1_x = s->w > 1u ? s->w - 1u : 0u;
@@ -1028,7 +1029,7 @@ static u32 pc_in_lib(const RefreshState *s, u32 pc) {
 static u32 step_core1(RefreshState *s) {
     if (!s->farm_mode || !s->core1_unlocked) return 0u;
     if (s->c1_cd > 0u) { s->c1_cd--; return 0u; }
-    s->c1_cd = 1u;
+    s->c1_cd = 2u;
     u32 base = bank_base(s);
     u32 n = s->w * s->h;
     if (n == 0u) return 0u;
@@ -1156,6 +1157,45 @@ static void check_farm_quests(RefreshState *s, u32 alive_after, u32 dud_hit_this
 }
 
 /* Execute 1 real 32-bit RV32I instruction = 1 CPU tick */
+/* Issue #53: Fixed-size 64-entry ring buffer for CPU-clock procedural music */
+static void mus_push(RefreshState *s, u8 kind, u8 arg) {
+    if (s->mus_count >= REF_MUS_CAP) {
+        /* Overwrite oldest entry so ring never overflows or stalls */
+        s->mus_tail = (s->mus_tail + 1u) & (REF_MUS_CAP - 1u);
+        s->mus_count = REF_MUS_CAP - 1u;
+        s->mus_dropped++;
+    }
+    RefMusEv *e = &s->mus_ring[s->mus_head];
+    e->tick = s->ticks;
+    e->kind = kind;
+    e->arg  = arg;
+    e->pad  = 0u;
+    s->mus_head = (s->mus_head + 1u) & (REF_MUS_CAP - 1u);
+    s->mus_count++;
+}
+
+u32 ref_mus_pop(RefreshState *s, RefMusEv *out) {
+    if (s->mus_count == 0u) return 0u;
+    if (out) *out = s->mus_ring[s->mus_tail];
+    s->mus_tail = (s->mus_tail + 1u) & (REF_MUS_CAP - 1u);
+    s->mus_count--;
+    return 1u;
+}
+
+u32 ref_mus_health_pct(const RefreshState *s) {
+    u32 cells = s->w * s->h;
+    if (cells == 0u || s->decay_ticks == 0u) return 50u;
+    u32 base = s->active_bank * 64u;
+    u32 sum = 0u;
+    for (u32 i = 0; i < cells; ++i) {
+        u32 t = s->ttl[base + i];
+        if (t > s->decay_ticks) t = s->decay_ticks;
+        sum += t;
+    }
+    u32 pct = (sum * 100u) / (cells * s->decay_ticks);
+    return pct > 100u ? 100u : pct;
+}
+
 u32 ref_step(RefreshState *s) {
     if (s->status == RSTAT_WON || s->status == RSTAT_POWER) return s->status;
     u32 exec_len = s->farm_mode ? s->run_len : s->prog_len;
@@ -1169,6 +1209,7 @@ u32 ref_step(RefreshState *s) {
     s->last_wrap = 0u;
     s->last_quest_done = 0u;
     s->ev_cell = 0u; s->ev_kind = 0u; s->ev_val = 0;
+    mus_push(s, RMUS_TICK, (u8)(s->ticks & 3u));
     li_reset(&s->lockin);
 
     u32 w = 0u;
@@ -1200,6 +1241,8 @@ u32 ref_step(RefreshState *s) {
     if (!lib_kind && s->farm_mode && s->arch_mode == RARCH_ARM64 && (s->pc >> 2) < s->run_len) {
         const RefInstr *ri = &s->run_prog[s->pc >> 2];
         if (ri->op == ROP_ARM_POST_MINE) {
+            mus_push(s, RMUS_MINE, (u8)(local_cell & 63u));
+            mus_push(s, RMUS_MOVE, (u8)(ri->imm & 3));
             arm_handled = 1u; mined = 1u; s->total_mines++;
             u8 ot = s->ore[cell];
             if (ot == ORE_DUD) { dud_hit = 1u; s->dud_hits++; s->ttl[cell] = 0u; s->ev_cell = local_cell; s->ev_kind = 2u; s->ev_val = -4; }
@@ -1221,6 +1264,8 @@ u32 ref_step(RefreshState *s) {
             if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
                 (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) s->last_wrap = dir + 1u;
         } else if (ri->op == ROP_ARM_STP_MINE) {
+            mus_push(s, RMUS_MINE, (u8)(local_cell & 63u));
+            mus_push(s, RMUS_CLEAR, (u8)(local_cell & 63u));
             arm_handled = 1u; mined = 1u; s->total_mines++;
             u32 wm = s->w - 1u, hm = s->h - 1u;
             u32 nx = s->drone_x, ny = s->drone_y;
@@ -1240,6 +1285,8 @@ u32 ref_step(RefreshState *s) {
             rich_bonus += 2u;
             s->ev_cell = local_cell; s->ev_kind = 6u; s->ev_val = 2;
         } else if (ri->op == ROP_ARM_NEON_ROW) {
+            mus_push(s, RMUS_MINE, (u8)(local_cell & 63u));
+            mus_push(s, RMUS_CLEAR, (u8)(local_cell & 63u));
             arm_handled = 1u; mined = 1u; s->total_mines++;
             u32 wm = s->w - 1u, lit_n = 0u;
             for (u32 k = 0u; k < 4u && k < s->w; k++) {
@@ -1284,7 +1331,7 @@ u32 ref_step(RefreshState *s) {
         if (funct3 == 2u && (addr & 3u) == 0u) {
             if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_BANK) {
                 u32 off = addr - REF_MMIO_BASE;
-                if (off == REF_OFF_SENSE) {
+                if (off == REF_OFF_SENSE) { mus_push(s, RMUS_SENSE, 2u);
                     val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
                 } else if (off == REF_OFF_TICKS)   val = (u32)s->ttl[cell];
                 else if (off == REF_OFF_POSX)      val = s->drone_x;
@@ -1331,17 +1378,20 @@ u32 ref_step(RefreshState *s) {
                     else if (dir == 1u) s->drone_x = (ox + 1u) & wm;
                     else if (dir == 2u) s->drone_y = (oy + 1u) & hm;
                     else                s->drone_x = (ox + wm) & wm;
+                    mus_push(s, RMUS_MOVE, (u8)dir);
                     if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
                         (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) {
                         s->last_wrap = dir + 1u;
                     }
                 } else if (off == REF_OFF_MINE) {
+                    u32 mus_was_dark = (s->ttl[cell] == 0u);
+                    mus_push(s, RMUS_MINE, (u8)(local_cell & 63u));
                     mined = 1u;
                     s->total_mines++;
                     u8 ot = s->ore[cell];
                     u32 was_high = (ot != ORE_TOUGH && ot != ORE_PARITY && ot != ORE_DUD &&
                                     s->ttl[cell] > (s->decay_ticks * 3u) / 4u);
-                    if (was_high) s->wasted_mines++;
+                    if (was_high) { s->wasted_mines++; if (s->farm_mode) s->power -= 1; }
                     if (ot == ORE_DUD) {
                         dud_hit = 1u;
                         s->dud_hits++;
@@ -1399,6 +1449,7 @@ u32 ref_step(RefreshState *s) {
                         }
                         rich_bonus += 1u;
                     }
+                    if ((mus_was_dark && s->ttl[cell] > 0u) || rich_bonus > 0u) mus_push(s, RMUS_CLEAR, (u8)(local_cell & 63u));
                     if (!s->farm_mode) s->bank_power += 2u;
                 } else if (off == REF_OFF_TICKS) {
                     s->drone_dir ^= 2u;
@@ -1455,7 +1506,7 @@ u32 ref_step(RefreshState *s) {
         else if (funct3 == 1u) take = (a != b);
         else if (funct3 == 4u) take = ((i32)a <  (i32)b);
         else if (funct3 == 5u) take = ((i32)a >= (i32)b);
-        if (take) next_pc = (u32)((i32)s->pc + imm);
+        if (take) { next_pc = (u32)((i32)s->pc + imm); if (imm < 0) { s->mus_loop_count++; mus_push(s, RMUS_LOOP, (u8)(s->mus_loop_count & 0xFFu)); } }
         break;
     }
     case 0x6Fu: { /* JAL */
@@ -1466,6 +1517,10 @@ u32 ref_step(RefreshState *s) {
         i32 imm = sext(imm_u, 21);
         s->regs[rd] = s->pc + 4u;
         next_pc = (u32)((i32)s->pc + imm);
+        if (imm < 0) { s->mus_loop_count++; mus_push(s, RMUS_LOOP, (u8)(s->mus_loop_count & 0xFFu)); }
+        else if (next_pc == REF_LIB_BASE) mus_push(s, RMUS_LIB, (u8)(s->lib_len ? s->lib_len : 12u));
+        else if (next_pc == REF_LIB_SPI)  mus_push(s, RMUS_LIB, (u8)(s->spi_lib_len ? s->spi_lib_len : 10u));
+        else if (next_pc == REF_LIB_UART) mus_push(s, RMUS_LIB, (u8)(s->uart_lib_len ? s->uart_lib_len : 10u));
         break;
     }
     case 0x67u: { /* JALR */
@@ -2046,3 +2101,13 @@ RF_EXPORT u32 rf_buy_arm64(void)        { return ref_buy_arm64(&g_rf); }
 RF_EXPORT u32 rf_arm64_tier(void)       { return g_rf.arm64_tier; }
 RF_EXPORT u32 rf_arm64_next_cost(void)  { return g_rf.arm64_tier + 1u < REF_ARM64_TIERS ? ref_arm64_tier_cost(g_rf.arm64_tier + 1u) : 0u; }
 RF_EXPORT u32 rf_unlock_arm64_next(void){ return ref_unlock_arm64_next(&g_rf); }
+
+/* Issue #53: Procedural music event ring WASM exports */
+static RefMusEv g_rf_mus_cur;
+RF_EXPORT u32 rf_mus_count(void)      { return g_rf.mus_count; }
+RF_EXPORT u32 rf_mus_dropped(void)    { return g_rf.mus_dropped; }
+RF_EXPORT u32 rf_mus_next(void)       { return ref_mus_pop(&g_rf, &g_rf_mus_cur); }
+RF_EXPORT u32 rf_mus_ev_tick(void)    { return g_rf_mus_cur.tick; }
+RF_EXPORT u32 rf_mus_ev_kind(void)    { return g_rf_mus_cur.kind; }
+RF_EXPORT u32 rf_mus_ev_arg(void)     { return g_rf_mus_cur.arg; }
+RF_EXPORT u32 rf_mus_health_pct(void) { return ref_mus_health_pct(&g_rf); }

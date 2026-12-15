@@ -68,7 +68,7 @@ html, body {
 .rf-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .rf-accent  { background: var(--mint); color: #fff; border-color: var(--mint); }
 .rf-danger  { background: var(--rose-soft); color: var(--rose); border-color: #FECDD3; }
-.rf-bank    { background: var(--amber-soft); color: #92400E; border-color: #FCD34D; font-weight: 800; }
+.rf-bank    { background: var(--amber-soft); color: #92400E; border-color: #FCD34D; font-weight: 800; white-space: nowrap; flex-shrink: 0; padding: 0 7px; }
 .rf-pill    { padding: 0 8px; font-size: 12px; }
 .rf-grow    { flex: 1 1 auto; }
 .rf-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
