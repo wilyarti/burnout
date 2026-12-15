@@ -1603,6 +1603,59 @@ static void test_lockin(void) {
     CHECK(li.phase == LI_IDLE && li.ev_done == 1u, "lockin skip returns idle");
 }
 
+static void test_refresh_arm64(void) {
+    RefreshState s;
+    ref_init_fresh(&s);
+    ref_farm_init(&s);
+    CHECK(s.arm64_unlocked == 0u && s.arch_mode == RARCH_RV32I && s.arm64_tier == 0u, "arm64 starts locked");
+    CHECK(ref_buy_arm64(&s) == 0u, "arm64 buy blocked without 500 bank");
+    CHECK(ref_set_arch(&s, RARCH_ARM64) == 0u, "cannot switch to arm64 while locked");
+    s.bank_power = 5000u;
+    CHECK(ref_buy_arm64(&s) == 1u && s.arm64_unlocked == 1u && s.arch_mode == RARCH_ARM64, "arm64 unlocked and active");
+    CHECK(ref_op_unlocked(&s, ROP_ARM_POST_MINE, 3u, 1) == 0u, "post-mine locked at arm64 tier 0");
+    /* Unlock all 8 ARM64 tiers */
+    for (u32 t = 1u; t < REF_ARM64_TIERS; ++t) {
+        CHECK(ref_arm64_tier_cost(t) > 0u, "arm64 tier %u cost > 0", t);
+        CHECK(ref_unlock_arm64_next(&s) == 1u && s.arm64_tier == t, "arm64 tier %u unlocked", t);
+    }
+    CHECK(ref_unlock_arm64_next(&s) == 0u, "arm64 tier caps at 7");
+    CHECK(ref_op_unlocked(&s, ROP_ARM_POST_MINE, 3u, 1) == 1u, "post-mine unlocked at tier 4+");
+    CHECK(ref_op_unlocked(&s, ROP_ARM_STP_MINE, 3u, 4) == 1u, "stp unlocked at tier 5+");
+    CHECK(ref_op_unlocked(&s, ROP_ARM_NEON_ROW, 3u, 4) == 1u, "neon row unlocked at tier 6+");
+
+    /* Expand to 4x1 field so POST_MINE, STP_MINE, NEON_ROW can act across multiple cells */
+    CHECK(ref_buy_field(&s) == 1u && ref_buy_field(&s) == 1u && s.w == 4u, "expand to 4x1");
+    ref_prog_clear(&s);
+    CHECK(ref_prog_insert(&s, 0u, ROP_ARM_POST_MINE, 0u, 3u, 0u, 1) == 1u, "insert POST_MINE EAST");
+    CHECK(ref_prog_insert(&s, 1u, ROP_ARM_STP_MINE,  0u, 3u, 0u, 4) == 1u, "insert STP_MINE");
+    CHECK(ref_prog_insert(&s, 2u, ROP_ARM_NEON_ROW,  0u, 3u, 0u, 4) == 1u, "insert NEON_ROW");
+    ref_farm_apply_prog(&s);
+    /* Step 1: POST_MINE lights cell 0 and steps drone to x=1 */
+    ref_step(&s);
+    CHECK(s.ttl[0] > 0u && s.drone_x == 1u, "POST_MINE lit cell 0 and moved east to x=1");
+    /* Step 2: STP_MINE lights cell 1 and east neighbour cell 2 */
+    ref_step(&s);
+    CHECK(s.ttl[1] > 0u && s.ttl[2] > 0u && s.ev_kind == 6u, "STP_MINE lit cells 1 & 2");
+    /* Step 3: NEON_ROW sweeps 4 cells in the row */
+    ref_step(&s);
+    CHECK(s.ttl[0] > 0u && s.ttl[1] > 0u && s.ttl[2] > 0u && s.ttl[3] > 0u && s.ev_kind == 6u, "NEON_ROW lit all 4 cells");
+
+    /* Verify AArch64 encodings are non-zero distinct 32-bit words */
+    u32 w_post = ref_encode_arm64_word(&s.prog[0]);
+    u32 w_stp  = ref_encode_arm64_word(&s.prog[1]);
+    u32 w_neon = ref_encode_arm64_word(&s.prog[2]);
+    CHECK(w_post != 0u && w_stp != 0u && w_neon != 0u && w_post != w_stp && w_stp != w_neon, "distinct AArch64 words");
+
+    /* v2 Save/load round-trip preserves ARM64 state */
+    u32 blob[REF_SAVE_WORDS];
+    ref_save_blob(&s, blob);
+    RefreshState s2;
+    ref_init_fresh(&s2);
+    CHECK(ref_load_blob(&s2, blob) == 1u, "arm64 save blob loads cleanly");
+    CHECK(s2.arm64_unlocked == 1u && s2.arch_mode == RARCH_ARM64 && s2.arm64_tier == 7u, "arm64 fields preserved in save blob");
+    CHECK(ref_set_arch(&s2, RARCH_RV32I) == 1u && s2.arch_mode == RARCH_RV32I, "switch back to RV32I");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -1630,6 +1683,7 @@ int main(void) {
     test_ch2_to_ch9();
     test_minigames_and_world_sfx();
     test_refresh();
+    test_refresh_arm64();
     test_bits_col_all_packets_reachable();
     test_lockin();
     printf("%d passed, %d failed\n", g_pass, g_fail);

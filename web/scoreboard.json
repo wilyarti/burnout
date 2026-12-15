@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-15T06:45:00Z",
+  "entries": [
+    {
+      "username": "ZeroUltra",
+      "arch": "ARM64",
+      "bestRateX10": 642,
+      "bankPower": 4850,
+      "quests": 10,
+      "lines": 8,
+      "updatedAt": "2026-12-15T06:45:00Z"
+    },
+    {
+      "username": "RISC_Runner",
+      "arch": "RV32I",
+      "bestRateX10": 345,
+      "bankPower": 1920,
+      "quests": 10,
+      "lines": 11,
+      "updatedAt": "2026-12-15T06:45:00Z"
+    }
+  ]
+}
