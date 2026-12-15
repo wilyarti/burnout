@@ -1,16 +1,16 @@
 // BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.29';
-import { drawRobot } from './world.js?v=20261215.29';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.29';
-import { createRefreshMusic } from './music.js?v=20261215.29';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.29';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.29';
-import { createMemTreeController } from './refresh_memtree.js?v=20261215.29';
+import { loadCore } from './core.js?v=20261215.30';
+import { drawRobot } from './world.js?v=20261215.30';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.30';
+import { createRefreshMusic } from './music.js?v=20261215.30';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.30';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.30';
+import { createMemTreeController } from './refresh_memtree.js?v=20261215.30';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.29';
+} from './storage.js?v=20261215.30';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -182,20 +182,20 @@ let fsTried = false;
 let wrapAnim = null;
 let canvasCssW = 0, canvasCssH = 0;
 let workspace = null;
-// Animated 2D Bot Sprite Sheet (6x6 grid of 128x128 frames: Idle, Move, Mine, Bump, Stressed, Happy)
+// Animated 2D Bot Sprite Sheet (9x6 grid of 128x128 frames: Idle, Move, Repair, Bump, Stressed, Happy)
 const BOT_CELL = 128;
 const BOT_ROWS = [
-  { row: 0, frames: 6, fps: 8 },  // 0: idle
-  { row: 1, frames: 6, fps: 12 }, // 1: move
-  { row: 2, frames: 6, fps: 14 }, // 2: mine
-  { row: 3, frames: 4, fps: 10 }, // 3: bump / blocked
-  { row: 4, frames: 6, fps: 10 }, // 4: stressed / hot
-  { row: 5, frames: 6, fps: 10 }, // 5: happy / relaxed
+  { row: 0, frames: 9, fps: 8 },  // 0: idle
+  { row: 1, frames: 9, fps: 12 }, // 1: move
+  { row: 2, frames: 9, fps: 14 }, // 2: repair
+  { row: 3, frames: 6, fps: 12 }, // 3: bump / blocked
+  { row: 4, frames: 9, fps: 11 }, // 4: stressed / hot
+  { row: 5, frames: 9, fps: 11 }, // 5: happy / relaxed
 ];
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.29';
+botImg.src = 'assets/bot_sheet.webp?v=20261215.30';
 
 const botAnim = {
   state: 0,
@@ -1810,7 +1810,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.29');
+  core = await loadCore('./refresh.wasm?v=20261215.30');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2183,11 +2183,11 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.29#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.30#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.29#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.30#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.29#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.30#grid' }),
     );
   });
   syncCanvasSize();
