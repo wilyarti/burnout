@@ -114,6 +114,7 @@ html, body {
 .rf-stat small.dirty { color: var(--amber); font-weight: 700; }
 
 .rf-stage-wrap {
+  position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -124,6 +125,44 @@ html, body {
   align-items: center;
   gap: 3px;
 }
+.rf-stage-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.rf-stage-head[hidden] { display: none; }
+.rf-event-badges, .rf-stage-toggles { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.rf-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  line-height: 1.2;
+}
+.rf-badge.is-surge { background: #FEF3C7; color: #92400E; border-color: #F59E0B; }
+.rf-badge.is-brown { background: #FFE4E6; color: #9F1239; border-color: #FB7185; }
+.rf-badge.is-irq   { background: #FEE2E2; color: #B91C1C; border-color: #EF4444; }
+.rf-badge.is-beacon{ background: #CFFAFE; color: #155E75; border-color: #06B6D4; }
+.rf-badge.is-drill { background: #DCFCE7; color: #166534; border-color: #22C55E; }
+.rf-mini-btn {
+  min-height: 24px;
+  padding: 1px 7px;
+  border-radius: 8px;
+  border: 1px solid #C7D2FE;
+  background: #EEF2FF;
+  color: #3730A3;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rf-mini-btn[hidden] { display: none; }
+.rf-mini-btn.is-alt { background: #CCFBF1; border-color: #5EEAD4; color: #115E59; }
+
 .rf-canvas {
   width: 100%;
   max-width: 348px;
@@ -220,6 +259,8 @@ html, body {
 }
 .rf-prog { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
 .rf-row {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -231,15 +272,36 @@ html, body {
   cursor: pointer;
   touch-action: manipulation;
 }
+.rf-row > * { position: relative; z-index: 1; }
+.rf-heat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.16), rgba(17, 227, 255, 0.08));
+  transition: width 120ms linear;
+}
 .rf-row.is-pc { background: var(--accent-soft); border-color: var(--accent); }
 .rf-pc-num { font-size: 11px; color: var(--muted); min-width: 22px; }
 .rf-asm { font-size: 12.5px; font-weight: 600; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rf-target {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+.rf-target.is-rom { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
 .rf-hex { font-size: 10px; color: var(--muted); }
 .rf-empty { padding: 12px 10px; text-align: center; color: var(--muted); font-size: 12px; }
 
 .rf-ctrl { display: grid; grid-template-columns: 1.4fr 0.95fr 0.72fr 0.95fr 0.9fr; gap: 4px; flex: 0 0 auto; }
 
-/* Bottom sheets (instruction editor, shop, isolated demo) */
+/* Bottom sheets (instruction editor, 4-branch skill tree, isolated demo, bus drivers) */
 .rf-sheet {
   position: fixed;
   inset: 0;
@@ -266,19 +328,19 @@ html, body {
 .rf-sheet-head, .rf-sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rf-presets, .rf-ops { display: flex; flex-wrap: wrap; gap: 6px; }
 .rf-chip {
-  min-height: 42px;
+  min-height: 40px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation;
 }
 .rf-chip.is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
-.rf-chip.is-preset { background: var(--accent-soft); border-color: #BFDBFE; color: #1E40AF; font-size: 12px; }
+.rf-chip.is-preset { background: var(--accent-soft); border-color: #BFDBFE; color: #1E40AF; font-size: 11.5px; }
 .rf-fields { display: flex; flex-direction: column; gap: 8px; }
 .rf-field {
   display: flex;
@@ -303,6 +365,7 @@ html, body {
   margin: 0;
   white-space: pre-wrap;
 }
+.rf-tree-body { display: flex; flex-direction: column; gap: 8px; }
 .rf-tree-box {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -367,7 +430,6 @@ html, body {
 }
 
 /* ---------- Solution Lock-In Sequence (Issue #39) ---------- */
-.rf-stage-wrap { position: relative; }
 .li-latch-bar {
   position: absolute; top: 0; bottom: 0; left: 0; width: 4px;
   border-radius: 4px; pointer-events: none; z-index: 12;
@@ -415,7 +477,7 @@ html, body {
   .li-active { transform: none !important; }
 }
 
-/* ---------- I2C Driver Logic Analyser & Library ROM (Issue #48) ---------- */
+/* ---------- Hardware Bus Logic Analyser & Library ROM (I2C/SPI/UART) ---------- */
 .rf-datasheet {
   background: #F0F9FF;
   border: 1px solid #BAE6FD;

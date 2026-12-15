@@ -255,7 +255,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const rfInst = await WebAssembly.instantiate(rfMod, {});
   const rx = rfInst.exports;
   if (rx.memory.buffer.byteLength !== 131072) rbad++;
-  if (rx.rf_tier_count() !== 10) rbad++;
+  if (rx.rf_tier_count() !== 12) rbad++;
   // Unlock gating on fresh profile: Tier 0 allows SW (5) but rejects LI (0), J (11), ANDI (12)
   rx.rf_init_fresh();
   if (!rx.rf_op_unlocked(5, 3, 4) || rx.rf_op_unlocked(5, 3, 0) || rx.rf_op_unlocked(0, 0, 1) || rx.rf_op_unlocked(11, 0, 0) || rx.rf_op_unlocked(12, 5, 1)) rbad++;
@@ -294,13 +294,14 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rfMan.display !== 'fullscreen') rbad++;
   // Issue #48 I2C driver side puzzle + jal ra, drill_init smoke
   rx.i2c_w_init();
-  for (let st = 0; st < 5; st++) {
+  for (let st = 0; st < 7; st++) {
     rx.i2c_w_load_sol(st);
     let g = 0;
     while (rx.i2c_w_status() === 0 && g++ < 500) rx.i2c_w_step();
     if (rx.i2c_w_status() !== 1) rbad++;
   }
-  if (!rx.rf_drill_unlocked() || rx.rf_lib_len() < 10) rbad++;
+  if (!rx.rf_drill_unlocked() || !rx.rf_spi_unlocked() || !rx.rf_uart_unlocked() || rx.rf_lib_len() < 10) rbad++;
+  if (!rx.rf_dry_run()) rbad++;
   rx.rf_farm_init();
   // Verify jal ra, drill_init works in main Refresh WASM
   rx.rf_clear();

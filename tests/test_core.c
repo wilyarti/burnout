@@ -1485,6 +1485,53 @@ static void test_refresh(void) {
         CHECK(fm.pc == 4u && fm.drill_active == 1u, "drill_init returns via jalr x0,0(ra) to pc=4 with drill_active=1");
         ref_step(&fm); /* executes MINE at pc=4 with drill active -> lights BOTH cells on 2x1! */
         CHECK(ref_alive_count(&fm) == 2u, "active drill MINE lights 2 cells at once (alive=%u)", ref_alive_count(&fm));
+
+        /* Mega-expansion: SPI Scanner, UART Beacon, Scratchpad RAM, Bank 0/1, Core 1, Dry-Run, Save v2 */
+        CHECK(is.spi_unlocked == 1u && is.uart_unlocked == 1u, "SPI & UART drivers unlocked via steps 5 & 6");
+        RefInstr spi_prog[24], uart_prog[24];
+        u32 spi_n = i2c_sol_len(5u), uart_n = i2c_sol_len(6u);
+        for (u32 i = 0; i < spi_n; i++) spi_prog[i] = i2c_sol_instr(5u, i);
+        for (u32 i = 0; i < uart_n; i++) uart_prog[i] = i2c_sol_instr(6u, i);
+        ref_set_spi_lib(&fm, spi_prog, spi_n);
+        ref_set_uart_lib(&fm, uart_prog, uart_n);
+        fm.unlocked_tier = 11u;
+        fm.bank_power = 2000u;
+        CHECK(ref_buy_bank(&fm) == 1u && fm.bank_unlocked == 1u, "buy DRAM Bank 1");
+        CHECK(ref_buy_core1(&fm) == 1u && fm.core1_unlocked == 1u, "buy Core 1 autonomous drone");
+        CHECK(ref_buy_reroll(&fm) == 1u && fm.seed_nonce == 1u, "buy Vein Seeder reroll");
+
+        /* Call SPI scanner_read + UART beacon_tx + Scratchpad RAM sw/lw + Bank 1 switch */
+        ref_prog_clear(&fm);
+        CHECK(ref_prog_insert(&fm, 0, ROP_JAL, 1, 0, 0, (i32)REF_LIB_SPI) == 1u, "insert jal ra, scanner_read");
+        CHECK(ref_prog_insert(&fm, 1, ROP_JAL, 1, 0, 0, (i32)REF_LIB_UART) == 1u, "insert jal ra, beacon_tx");
+        CHECK(ref_prog_insert(&fm, 2, ROP_LI,  5, 0, 0, 42) == 1u, "li t0, 42");
+        CHECK(ref_prog_insert(&fm, 3, ROP_SW,  0, 2, 5, -4) == 1u, "sw t0, -4(sp) scratchpad RAM");
+        CHECK(ref_prog_insert(&fm, 4, ROP_LW,  6, 2, 0, -4) == 1u, "lw t1, -4(sp) scratchpad RAM");
+        CHECK(ref_prog_insert(&fm, 5, ROP_LI,  7, 0, 0, 1) == 1u, "li t2, 1");
+        CHECK(ref_prog_insert(&fm, 6, ROP_SW,  0, 3, 7, REF_OFF_BANK) == 1u, "sw t2, BANK(gp)");
+        CHECK(ref_prog_insert(&fm, 7, ROP_SW,  0, 3, 0, REF_OFF_MINE) == 1u, "MINE on Bank 1");
+        ref_farm_apply_prog(&fm);
+        u32 mg_steps = 0u;
+        while (fm.status == RSTAT_READY && mg_steps++ < 600u) ref_step(&fm);
+        CHECK(fm.regs[6] == 42u && fm.ram[15] == 42u, "Scratchpad RAM sw/lw roundtrip (t1=%u)", fm.regs[6]);
+        CHECK(fm.active_bank == 1u && fm.ttl[REF_CELLS] > 0u, "Bank 1 switch & MINE works");
+        CHECK(fm.beacon_ticks > 0u, "UART beacon_tx activated power surge (%u)", fm.beacon_ticks);
+        CHECK(fm.line_hits[0] >= 1u, "per-line execution heat tracked");
+
+        /* Non-destructive 16t dry-run */
+        u32 dr_rate = 0u, dr_wasted = 0u, dr_halted = 0u;
+        u32 pre_ticks = fm.ticks;
+        CHECK(ref_dry_run_16(&fm, &dr_rate, &dr_wasted, &dr_halted) == 1u, "dry run executes");
+        CHECK(fm.ticks == pre_ticks, "dry run is non-destructive");
+
+        /* Save/load v2 roundtrip preserves all mega-expansion unlocks */
+        u32 blob[REF_SAVE_WORDS];
+        ref_save_blob(&fm, blob);
+        RefreshState fm2;
+        ref_init_fresh(&fm2);
+        CHECK(ref_load_blob(&fm2, blob) == 1u, "save/load v2 mega-expansion roundtrip");
+        CHECK(fm2.spi_unlocked == 1u && fm2.uart_unlocked == 1u && fm2.bank_unlocked == 1u && fm2.core1_unlocked == 1u,
+              "v2 blob restores SPI, UART, Bank1, Core1");
     }
 
     /* 7. Grid 8x8 instruction-driven clock drops & overflow */
