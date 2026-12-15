@@ -221,4 +221,27 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (ex.grid_lines() !== 1) gbad++;
   if (gbad) { console.log('grid failed:', gbad); fail++; } else console.log('grid ok');
 }
+
+// Refresh standalone WASM + HTML + manifest (Issue #30)
+{
+  let rbad = 0;
+  const rfBytes = readFileSync(new URL('../web/refresh.wasm', import.meta.url));
+  const rfMod = new WebAssembly.Module(rfBytes);
+  if (WebAssembly.Module.imports(rfMod).length) rbad++;
+  const rfInst = await WebAssembly.instantiate(rfMod, {});
+  const rx = rfInst.exports;
+  if (rx.memory.buffer.byteLength !== 131072) rbad++;
+  for (let lv = 0; lv < 5; lv++) {
+    rx.rf_load_sol(lv);
+    if (rx.rf_prog_len() > rx.rf_par()) rbad++;
+    let g = 0;
+    while (rx.rf_status() === 0 && g++ < 400) rx.rf_step();
+    if (rx.rf_status() !== 1) rbad++;
+  }
+  const rfHtml = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
+  if (!rfHtml.includes('refresh-manifest.json') || !rfHtml.includes('Content-Security-Policy')) rbad++;
+  const rfMan = JSON.parse(readFileSync(new URL('../web/refresh-manifest.json', import.meta.url), 'utf8'));
+  if (rfMan.display !== 'fullscreen') rbad++;
+  if (rbad) { console.log('refresh failed:', rbad); fail++; } else console.log('refresh ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

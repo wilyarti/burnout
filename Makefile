@@ -9,15 +9,18 @@ WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
   -Wl,--initial-memory=131072 -Wl,--max-memory=131072 -Wl,-z,stack-size=16384
 
-all: web/core.wasm
+all: web/core.wasm web/refresh.wasm
 
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
 
-tests/test_core: tests/test_core.c $(SRC) $(HDRS)
-	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) -o $@
+web/refresh.wasm: core/refresh.c core/util.c core/refresh.h core/util.h
+	$(CLANG) $(WASM_FLAGS) core/refresh.c core/util.c -o $@
 
-test: tests/test_core web/core.wasm
+tests/test_core: tests/test_core.c $(SRC) core/refresh.c $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c -o $@
+
+test: tests/test_core web/core.wasm web/refresh.wasm
 	./tests/test_core
 	node tests/smoke.mjs
 
