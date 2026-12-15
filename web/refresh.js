@@ -1,15 +1,15 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.25';
-import { drawRobot } from './world.js?v=20261215.25';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.25';
-import { createRefreshMusic } from './music.js?v=20261215.25';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.25';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.25';
+import { loadCore } from './core.js?v=20261215.26';
+import { drawRobot } from './world.js?v=20261215.26';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.26';
+import { createRefreshMusic } from './music.js?v=20261215.26';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.26';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.26';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.25';
+} from './storage.js?v=20261215.26';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -515,8 +515,28 @@ function renderCanvas(nowTs = performance.now()) {
       const frac = Math.min(1, ttl / decay);
       const cx = startX + x * (side + gap);
       const cy = startY + y * (side + gap);
+      const isGlitch = ex.rf_glitch_at && ex.rf_glitch_at(idx);
 
-      if (ttl > 0) {
+      if (isGlitch) {
+        ctx.save();
+        ctx.fillStyle = '#2A0826';
+        ctx.strokeStyle = '#E879F9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, side, side, rad);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(cx + 4, cy + side - 4); ctx.lineTo(cx + side - 4, cy + 4);
+        ctx.stroke();
+        ctx.fillStyle = '#F0ABFC';
+        ctx.font = `800 ${Math.max(11, Math.round(side * 0.42))}px sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⚠', cx + side / 2, cy + side / 2);
+        ctx.restore();
+      } else if (ttl > 0) {
         const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.35 + (pulse / 255) * 0.25) : ore.rgb;
         const lum = Math.max(0.28, alpha255 / 255);
         const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
@@ -829,6 +849,14 @@ function renderHud() {
   $('rf-alive').textContent = `${ex.rf_alive()}/${total}`;
   $('rf-field-lbl').textContent = banks > 1 ? `${ex.rf_w()}×${ex.rf_h()} ×2` : `${ex.rf_w()}×${ex.rf_h()}`;
   $('rf-par').textContent = `${ex.rf_prog_len()}/${ex.rf_line_cap()}`;
+  if (ex.rf_stress && $('rf-stress-val')) {
+    const st = ex.rf_stress();
+    const icon = st >= 75 ? '🥵' : st >= 45 ? '😰' : '😌';
+    $('rf-stress-val').textContent = `${icon} ${st}%`;
+    $('rf-stress-sub').textContent = st >= 75 ? '50% yield!' : st >= 45 ? 'Warm' : 'Calm';
+    $('rf-stress-btn')?.classList.toggle('is-warn', st >= 45 && st < 75);
+    $('rf-stress-btn')?.classList.toggle('is-hot', st >= 75);
+  }
   const dEl = $('rf-dirty-lbl');
   dEl.textContent = dirty ? '● Draft' : (running ? 'Live' : 'Paused');
   dEl.className = 'mono ' + (dirty ? 'dirty' : (running ? 'pos' : ''));
@@ -1020,11 +1048,14 @@ function renderTree() {
     body.append(nextBox);
 
     const upgs = h('div', 'rf-tree-upgs');
-    const names = ['Tick Speed', 'Fade Time', 'Line Cap'];
-    for (let k = 0; k < 3; k++) {
+    const names = [
+      ['Tick Speed', 5], ['Fade Time', 5], ['Line Cap', 5],
+      ['🧭 Gyro (has_moved)', 3], ['📡 LiDAR (SCAN)', 3], ['❄️ Thermal (STRESS)', 3],
+    ];
+    for (let k = 0; k < names.length; k++) {
       const lv = ex.rf_upg_level(k), cost = ex.rf_upg_cost(k);
       const card = h('div', 'rf-upg-card');
-      card.append(h('strong', null, names[k]), h('span', 'mono', `Lv ${lv}/3`));
+      card.append(h('strong', null, names[k][0]), h('span', 'mono', `Lv ${lv}/${names[k][1]}`));
       const btn = h('button', 'rf-btn rf-pill', cost ? `⚡${cost}` : 'Max');
       btn.type = 'button';
       btn.disabled = !cost || bank < cost;
@@ -1718,7 +1749,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.25');
+  core = await loadCore('./refresh.wasm?v=20261215.26');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2055,6 +2086,36 @@ async function boot() {
       $('rf-upg-btn')?.click();
     },
     onSaveGlobal: () => saveProgress(),
+  });
+  const consumeStressRelief = () => {
+    try {
+      const raw = Number(localStorage.getItem('burnout_stress_relief_v1') || '0');
+      if (raw > 0 && ex.rf_relax) {
+        const before = ex.rf_stress ? ex.rf_stress() : 0;
+        ex.rf_relax(Math.min(100, Math.round(raw)));
+        localStorage.removeItem('burnout_stress_relief_v1');
+        if (before > 0) showBanner(`😌 Drone cooled down from mini-games! Stress −${Math.min(before, Math.round(raw))}%`, true);
+        renderHud();
+      }
+    } catch {}
+  };
+  consumeStressRelief();
+  window.addEventListener('focus', consumeStressRelief);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) consumeStressRelief(); });
+  $('rf-stress-btn')?.addEventListener('click', () => {
+    const st = ex.rf_stress ? ex.rf_stress() : 0;
+    const b = $('rf-banner');
+    if (!b) return;
+    b.hidden = false;
+    b.className = 'rf-banner';
+    b.replaceChildren(
+      document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (mining yield halved!)' : ''}. Chill break: `),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.26#bits' }),
+      document.createTextNode(' '),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.26#bubbles' }),
+      document.createTextNode(' '),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.26#grid' }),
+    );
   });
   syncCanvasSize();
   renderAll();

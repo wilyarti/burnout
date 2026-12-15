@@ -59,6 +59,7 @@ const REJECT = {
 };
 const isBinOp = (op) => op === OP_ADD || op === OP_XOR || op === OP_OR || op === OP_AND || op === OP_SUB;
 const isShift = (op) => op === OP_SLLI || op === OP_SRLI;
+const addStressRelief = (pts) => { try { const v = Number(localStorage.getItem('burnout_stress_relief_v1') || '0'); localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, (isFinite(v) ? v : 0) + pts))); } catch {} };
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -501,7 +502,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
     return p.then(showDest);
   }
   async function popAnim(mask, vals) {
-    sfx.play(SFX_POP);
+    sfx.play(SFX_POP); addStressRelief(15);
     for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { paint(cellEl[i]._bub, vals[i] >>> 0); cellEl[i]._bub.style.visibility = ''; }
     if (reduced()) { await sleep(250); for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) paint(cellEl[i]._bub, 0); hold &= ~mask; return; }
     const anims = [];

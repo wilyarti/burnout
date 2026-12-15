@@ -374,9 +374,21 @@ u32 ref_ore_cost(u32 ore_type) {
 }
 
 u32 ref_upgrade_cost(const RefreshState *s, u32 kind) {
+    if (kind == RUPG_GYRO) {
+        static const u32 k[3] = { 450u, 1200u, 2800u };
+        return s->upg_gyro < 3u ? k[s->upg_gyro] : 0u;
+    }
+    if (kind == RUPG_LIDAR) {
+        static const u32 k[3] = { 850u, 2000u, 4500u };
+        return s->upg_lidar < 3u ? k[s->upg_lidar] : 0u;
+    }
+    if (kind == RUPG_COOLER) {
+        static const u32 k[3] = { 650u, 1600u, 3600u };
+        return s->upg_cooler < 3u ? k[s->upg_cooler] : 0u;
+    }
     u32 cur = (kind == RUPG_SPEED) ? s->upg_speed : (kind == RUPG_FADE) ? s->upg_fade : s->upg_cap;
-    if (cur >= 3u) return 0u;
-    return (cur == 0u) ? 60u : (cur == 1u) ? 220u : 520u;
+    static const u32 kc[5] = { 60u, 220u, 520u, 1400u, 3500u };
+    return cur < 5u ? kc[cur] : 0u;
 }
 
 u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
@@ -387,14 +399,20 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         case ROP_J: return 1u;
         case ROP_SW:
             if (rs1 == R_GP && (imm == REF_OFF_MINE || imm == REF_OFF_MOVE)) return 1u;
-            if (rs1 == R_GP && imm == REF_OFF_BANK) return s->bank_unlocked ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_BANK)   return s->bank_unlocked ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_MOVED)  return s->upg_gyro > 0u ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_SCAN)   return s->upg_lidar > 0u ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_STRESS) return s->upg_cooler > 0u ? 1u : 0u;
             if (rs1 != R_GP) return at >= 7u;
             return at >= 2u;
         case ROP_ADDI: case ROP_ADD: case ROP_SUB: case ROP_BEQ: case ROP_BNE:
             return at >= 1u;
         case ROP_LW:
             if (rs1 == R_GP && imm == REF_OFF_ROWMASK) return at >= 3u;
-            if (rs1 == R_GP && imm == REF_OFF_BANK) return s->bank_unlocked ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_BANK)   return s->bank_unlocked ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_MOVED)  return s->upg_gyro > 0u ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_SCAN)   return s->upg_lidar > 0u ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_STRESS) return s->upg_cooler > 0u ? 1u : 0u;
             if (rs1 != R_GP) return at >= 7u;
             return at >= 2u;
         case ROP_BLT: case ROP_BGE: return at >= 2u;
@@ -407,6 +425,7 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
             if (imm == (i32)REF_LIB_BASE && s->drill_unlocked) return 1u;
             if (imm == (i32)REF_LIB_SPI  && s->spi_unlocked)   return 1u;
             if (imm == (i32)REF_LIB_UART && s->uart_unlocked)  return 1u;
+            if (imm == (i32)REF_LIB_GYRO && s->upg_gyro > 0u)  return 1u;
             return at >= 7u;
         case ROP_JALR: return at >= 7u;
         default: return 0u;
@@ -439,6 +458,9 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         if (rs1 == R_GP && imm == REF_OFF_ORE)     return t >= 5u;
         if (rs1 == R_GP && imm == REF_OFF_VAL)     return t >= 6u;
         if (rs1 == R_GP && imm == REF_OFF_BANK)    return s->bank_unlocked ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_MOVED)   return s->upg_gyro > 0u ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_SCAN)    return s->upg_lidar > 0u ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_STRESS)  return s->upg_cooler > 0u ? 1u : 0u;
         if (rs1 == R_GP && imm == REF_OFF_SPI)     return (s->spi_unlocked || t >= 6u) ? 1u : 0u;
         if (rs1 == R_GP && imm == REF_OFF_UART)    return (s->uart_unlocked || t >= 6u) ? 1u : 0u;
         if (rs1 != R_GP) return t >= 10u; /* Scratchpad RAM */
@@ -458,6 +480,7 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         if (imm == (i32)REF_LIB_BASE && s->drill_unlocked) return 1u;
         if (imm == (i32)REF_LIB_SPI  && s->spi_unlocked)   return 1u;
         if (imm == (i32)REF_LIB_UART && s->uart_unlocked)  return 1u;
+        if (imm == (i32)REF_LIB_GYRO && s->upg_gyro > 0u)  return 1u;
         return t >= 9u;
     case ROP_JALR:
         return t >= 9u;
@@ -595,9 +618,12 @@ u32 ref_buy_upgrade(RefreshState *s, u32 kind) {
     u32 cost = ref_upgrade_cost(s, kind);
     if (!cost || s->bank_power < cost) return 0u;
     s->bank_power -= cost;
-    if (kind == RUPG_SPEED)      s->upg_speed++;
-    else if (kind == RUPG_FADE)  s->upg_fade++;
-    else if (kind == RUPG_CAP)   s->upg_cap++;
+    if (kind == RUPG_SPEED)       s->upg_speed++;
+    else if (kind == RUPG_FADE)   s->upg_fade++;
+    else if (kind == RUPG_CAP)    s->upg_cap++;
+    else if (kind == RUPG_GYRO)   s->upg_gyro++;
+    else if (kind == RUPG_LIDAR)  s->upg_lidar++;
+    else if (kind == RUPG_COOLER) s->upg_cooler++;
     if (s->farm_mode) refresh_farm_params(s);
     else              ref_reset_run(s);
     return 1u;
@@ -760,7 +786,7 @@ RefInstr ref_sol_instr(u32 level, u32 idx) {
 
 static u32 encode_at_pc(const RefInstr *in, u32 pc_bytes) {
     if (in->op == ROP_JAL && in->rd == R_RA) {
-        if (in->imm == (i16)REF_LIB_BASE || in->imm == (i16)REF_LIB_SPI || in->imm == (i16)REF_LIB_UART) {
+        if (in->imm == (i16)REF_LIB_BASE || in->imm == (i16)REF_LIB_SPI || in->imm == (i16)REF_LIB_UART || in->imm == (i16)REF_LIB_GYRO) {
             RefInstr adj = *in;
             adj.imm = (i16)((i32)in->imm - (i32)pc_bytes);
             return ref_encode_word(&adj);
@@ -1199,6 +1225,68 @@ u32 ref_mus_health_pct(const RefreshState *s) {
     return pct > 100u ? 100u : pct;
 }
 
+u32 ref_scan_mask(const RefreshState *s) {
+    if (!s || !s->w || !s->h) return 0u;
+    u32 base = (s->farm_mode && s->bank_unlocked) ? (s->active_bank * REF_CELLS) : 0u;
+    u32 wm = s->w - 1u, hm = s->h - 1u;
+    u32 ox = s->drone_x, oy = s->drone_y;
+    u32 m = 0u;
+    if (s->glitch[base + ((oy + hm) & hm) * s->w + ox]) m |= 1u; /* N */
+    if (s->glitch[base + oy * s->w + ((ox + 1u) & wm)]) m |= 2u; /* E */
+    if (s->glitch[base + ((oy + 1u) & hm) * s->w + ox]) m |= 4u; /* S */
+    if (s->glitch[base + oy * s->w + ((ox + wm) & wm)]) m |= 8u; /* W */
+    return m;
+}
+
+void ref_relax(RefreshState *s, u32 amount) {
+    if (!s) return;
+    if (amount >= s->stress) s->stress = 0u;
+    else s->stress -= amount;
+    s->stress_acc = 0u;
+}
+
+static void ref_maybe_spawn_glitches(RefreshState *s) {
+    if (!s->farm_mode || s->w < 4u || s->h < 4u || s->bank_power < 500u) return;
+    if (s->glitch_cd > 0u) { s->glitch_cd--; return; }
+    s->glitch_cd = 36u;
+    u32 want = 1u;
+    if (s->bank_power >= 1200u) want = 2u;
+    if (s->bank_power >= 3000u) want = 4u;
+    if (s->bank_power >= 7000u) want = 6u;
+    if (s->upg_lidar >= 2u && want > 1u) want--;
+    if (s->upg_lidar >= 3u && want > 1u) want--;
+
+    u32 base = (s->bank_unlocked ? s->active_bank : 0u) * REF_CELLS;
+    u32 total = s->w * s->h;
+    u32 cur = 0u;
+    for (u32 i = 0u; i < total; i++) if (s->glitch[base + i]) cur++;
+
+    /* Periodically shift one old glitch so the maze stays dynamic */
+    if (cur >= want && cur > 0u) {
+        u32 pick = (s->ticks * 17u + s->seed_nonce) % total;
+        for (u32 k = 0u; k < total; k++) {
+            u32 idx = (pick + k) % total;
+            if (s->glitch[base + idx]) { s->glitch[base + idx] = 0u; cur--; break; }
+        }
+    }
+    if (cur < want) {
+        u32 seed = (s->ticks * 2654435761u) ^ (s->bank_power * 1013904223u) ^ s->seed_nonce;
+        for (u32 tries = 0u; tries < total; tries++) {
+            u32 idx = (seed + tries * 7u) % total;
+            u32 gx = idx % s->w, gy = idx / s->w;
+            if (idx == 0u || (gx == s->drone_x && gy == s->drone_y)) continue;
+            if (s->glitch[base + idx]) continue;
+            s->glitch[base + idx] = 1u;
+            /* Ensure drone never gets boxed in (at least 2 clear neighbors) */
+            u32 sm = ref_scan_mask(s);
+            u32 blocked = ((sm & 1u) != 0u) + ((sm & 2u) != 0u) + ((sm & 4u) != 0u) + ((sm & 8u) != 0u);
+            if (blocked >= 3u) { s->glitch[base + idx] = 0u; continue; }
+            s->ttl[base + idx] = 0u;
+            break;
+        }
+    }
+}
+
 u32 ref_step(RefreshState *s) {
     if (s->status == RSTAT_WON || s->status == RSTAT_POWER) return s->status;
     u32 exec_len = s->farm_mode ? s->run_len : s->prog_len;
@@ -1332,7 +1420,7 @@ u32 ref_step(RefreshState *s) {
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val = 0u;
         if (funct3 == 2u && (addr & 3u) == 0u) {
-            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_BANK) {
+            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_STRESS) {
                 u32 off = addr - REF_MMIO_BASE;
                 if (off == REF_OFF_SENSE) { mus_push(s, RMUS_SENSE, 2u);
                     val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
@@ -1355,6 +1443,15 @@ u32 ref_step(RefreshState *s) {
                     val = s->beacon_ticks;
                 } else if (off == REF_OFF_BANK) {
                     val = s->active_bank;
+                } else if (off == REF_OFF_MOVED) {
+                    mus_push(s, RMUS_SENSE, 3u);
+                    val = s->last_moved;
+                } else if (off == REF_OFF_SCAN) {
+                    mus_push(s, RMUS_SENSE, 4u);
+                    val = ref_scan_mask(s);
+                } else if (off == REF_OFF_STRESS) {
+                    mus_push(s, RMUS_SENSE, 5u);
+                    val = s->stress;
                 }
             } else if (addr >= REF_RAM_BASE && addr < REF_RAM_BASE + REF_RAM_WORDS * 4u) {
                 val = s->ram[(addr - REF_RAM_BASE) >> 2];
@@ -1369,7 +1466,7 @@ u32 ref_step(RefreshState *s) {
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val  = s->regs[rs2];
         if (funct3 == 2u && (addr & 3u) == 0u) {
-            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_BANK) {
+            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_STRESS) {
                 u32 off = addr - REF_MMIO_BASE;
                 if (off == REF_OFF_MOVE) {
                     if (s->ore[cell] == ORE_TOUGH && s->ttl[cell] == 0u) s->tough_hits[cell] = 0u;
@@ -1377,14 +1474,31 @@ u32 ref_step(RefreshState *s) {
                     u32 ox = s->drone_x, oy = s->drone_y;
                     u32 wm = s->w - 1u, hm = s->h - 1u;
                     s->drone_dir = dir;
-                    if (dir == 0u)      s->drone_y = (oy + hm) & hm;
-                    else if (dir == 1u) s->drone_x = (ox + 1u) & wm;
-                    else if (dir == 2u) s->drone_y = (oy + 1u) & hm;
-                    else                s->drone_x = (ox + wm) & wm;
-                    mus_push(s, RMUS_MOVE, (u8)dir);
-                    if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
-                        (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) {
-                        s->last_wrap = dir + 1u;
+                    u32 nx = ox, ny = oy;
+                    if (dir == 0u)      ny = (oy + hm) & hm;
+                    else if (dir == 1u) nx = (ox + 1u) & wm;
+                    else if (dir == 2u) ny = (oy + 1u) & hm;
+                    else                nx = (ox + wm) & wm;
+                    u32 target_cell = base + ny * s->w + nx;
+                    if (s->glitch[target_cell]) {
+                        /* Blocked by Glitch Fault cell — cannot cross over! */
+                        s->last_moved = 0u;
+                        s->glitch_bumps++;
+                        s->ev_cell = ny * s->w + nx;
+                        s->ev_kind = 7u;
+                        s->ev_val = 0;
+                        if (s->farm_mode && s->stress < 100u) {
+                            s->stress = (s->stress + 3u > 100u) ? 100u : (s->stress + 3u);
+                        }
+                    } else {
+                        s->drone_x = nx;
+                        s->drone_y = ny;
+                        s->last_moved = 1u;
+                        mus_push(s, RMUS_MOVE, (u8)dir);
+                        if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
+                            (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) {
+                            s->last_wrap = dir + 1u;
+                        }
                     }
                 } else if (off == REF_OFF_MINE) {
                     u32 mus_was_dark = (s->ttl[cell] == 0u);
@@ -1524,6 +1638,11 @@ u32 ref_step(RefreshState *s) {
         else if (next_pc == REF_LIB_BASE) mus_push(s, RMUS_LIB, (u8)(s->lib_len ? s->lib_len : 12u));
         else if (next_pc == REF_LIB_SPI)  mus_push(s, RMUS_LIB, (u8)(s->spi_lib_len ? s->spi_lib_len : 10u));
         else if (next_pc == REF_LIB_UART) mus_push(s, RMUS_LIB, (u8)(s->uart_lib_len ? s->uart_lib_len : 10u));
+        else if (next_pc == REF_LIB_GYRO) {
+            s->regs[10] = s->last_moved;
+            mus_push(s, RMUS_SENSE, 3u);
+            next_pc = s->pc + 4u;
+        }
         break;
     }
     case 0x67u: { /* JALR */
@@ -1612,6 +1731,18 @@ u32 ref_step(RefreshState *s) {
         if (s->beacon_ticks > 0u)    { gen = (gen * 3) / 2; s->beacon_ticks--; }
         if (s->arch_mode == RARCH_ARM64) gen = (gen * 5) / 4; /* +25% ARM64 Dual-Issue yield */
         if (s->event_kind == REV_BROWNOUT) gen = (gen * 3) / 2;
+        /* Robot Stress buildup from continuous mining (relieved in Bits/Bubbles/Grid) */
+        if (mined) {
+            u32 cool = s->upg_cooler > 3u ? 3u : s->upg_cooler;
+            s->stress_acc += (4u - cool);
+            if (s->stress_acc >= 12u) {
+                s->stress_acc -= 12u;
+                if (s->stress < 100u) s->stress++;
+            }
+        }
+        if (dud_hit && s->stress < 100u) s->stress = (s->stress + 4u > 100u) ? 100u : (s->stress + 4u);
+        if (s->stress >= 75u) gen = (gen + 1) / 2; /* Stressed drone mines at 50% efficiency */
+        ref_maybe_spawn_glitches(s);
 
         i32 cost = (mined ? 1 : 0) + (dud_hit ? 4 : 0);
         delta = gen + (i32)rich_bonus - cost;
@@ -1735,6 +1866,9 @@ static const char *mmio_name(i32 off, int is_store) {
     if (off == REF_OFF_SPI)     return "SPI";
     if (off == REF_OFF_UART)    return "UART";
     if (off == REF_OFF_BANK)    return "BANK";
+    if (off == REF_OFF_MOVED)   return "MOVED";
+    if (off == REF_OFF_SCAN)    return "SCAN";
+    if (off == REF_OFF_STRESS)  return "STRESS";
     return 0;
 }
 
@@ -1780,6 +1914,7 @@ static u32 fmt_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE) { buf_s(&b, "jal ra, drill_init"); break; }
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)  { buf_s(&b, "jal ra, scanner_read"); break; }
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART) { buf_s(&b, "jal ra, beacon_tx"); break; }
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_GYRO) { buf_s(&b, "jal ra, has_moved"); break; }
         buf_s(&b, "jal "); buf_s(&b, rd); buf_s(&b, ", "); buf_i(&b, in->imm);
         break;
     case ROP_J:
@@ -1852,6 +1987,7 @@ static u32 fmt_arm64_instr(char *out, u32 cap, const RefInstr *in, u32 with_real
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE)      { buf_s(&b, "bl drill_init"); break; }
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)       { buf_s(&b, "bl scanner_read"); break; }
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART)      { buf_s(&b, "bl beacon_tx"); break; }
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_GYRO)      { buf_s(&b, "bl has_moved"); break; }
         buf_s(&b, "bl #"); buf_i(&b, in->imm);
         break;
     case ROP_J:    buf_s(&b, "b #"); buf_i(&b, in->imm); break;
@@ -1899,6 +2035,9 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
         else if (in->rs1 == R_GP && in->imm == REF_OFF_ORE)     buf_s(&b, "Read ORE: ore type 0..6 (0=Plain, 1=Tough, 6=Dud).");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_VAL)     buf_s(&b, "Read VAL: 8-bit vein value on Rich ore.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_BANK)    buf_s(&b, "Read active DRAM bank (0 or 1).");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_MOVED)   buf_s(&b, "Gyro IMU: 1 if last MOVE succeeded, 0 if blocked by a Glitch cell.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_SCAN)    buf_s(&b, "LiDAR: 4-bit blocked mask around drone (b0=N, b1=E, b2=S, b3=W).");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_STRESS)  buf_s(&b, "Thermal sensor: current robot stress (0..100). Cool down in Bits/Bubbles/Grid.");
         else if (in->rs1 == R_SP) buf_s(&b, "Load word from 64-byte scratchpad RAM.");
         else buf_s(&b, "Read robot sensor.");
         break;
@@ -1913,6 +2052,7 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
         if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE)      buf_s(&b, "Call I2C drill_init ROM: enables 2-cell Mining Drill.");
         else if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)  buf_s(&b, "Call SPI scanner_read ROM: reads row ore mask + 20t boost.");
         else if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART) buf_s(&b, "Call UART beacon_tx ROM: triggers 60t +50% Overclock Surge.");
+        else if (in->rd == R_RA && in->imm == (i16)REF_LIB_GYRO) buf_s(&b, "Gyro sensor call has_moved(): sets a0 = 1 if last move succeeded, 0 if blocked.");
         else buf_s(&b, "Call subroutine (saves return PC in ra).");
         break;
     case ROP_JALR: buf_s(&b, "Return from subroutine (jump back to ra)."); break;
@@ -1963,7 +2103,24 @@ RF_EXPORT u32 rf_last_quest_done(void) { return g_rf.last_quest_done; }
 RF_EXPORT u32 rf_rate_x10(void)        { return g_rf.rate_x10; }
 RF_EXPORT u32 rf_best_rate_x10(void)   { return g_rf.best_rate_x10; }
 RF_EXPORT u32 rf_farm_mode(void)       { return g_rf.farm_mode; }
-RF_EXPORT u32 rf_upg_level(u32 kind)   { return kind == 0 ? g_rf.upg_speed : kind == 1 ? g_rf.upg_fade : g_rf.upg_cap; }
+RF_EXPORT u32 rf_upg_level(u32 kind)   {
+    if (kind == 0u) return g_rf.upg_speed;
+    if (kind == 1u) return g_rf.upg_fade;
+    if (kind == 2u) return g_rf.upg_cap;
+    if (kind == 3u) return g_rf.upg_gyro;
+    if (kind == 4u) return g_rf.upg_lidar;
+    if (kind == 5u) return g_rf.upg_cooler;
+    return 0u;
+}
+RF_EXPORT u32 rf_stress(void)          { return g_rf.stress; }
+RF_EXPORT void rf_relax(u32 amount)    { ref_relax(&g_rf, amount); }
+RF_EXPORT u32 rf_last_moved(void)      { return g_rf.last_moved; }
+RF_EXPORT u32 rf_scan_mask(void)       { return ref_scan_mask(&g_rf); }
+RF_EXPORT u32 rf_glitch_bumps(void)    { return g_rf.glitch_bumps; }
+RF_EXPORT u32 rf_glitch_at(u32 idx)    {
+    u32 base = (g_rf.farm_mode && g_rf.bank_unlocked) ? (g_rf.active_bank * REF_CELLS) : 0u;
+    return (idx < REF_CELLS) ? (u32)g_rf.glitch[base + idx] : 0u;
+}
 RF_EXPORT u32 rf_upg_cost(u32 kind)    { return ref_upgrade_cost(&g_rf, kind); }
 RF_EXPORT u32 rf_buy_upg(u32 kind)     { return ref_buy_upgrade(&g_rf, kind); }
 RF_EXPORT u32 rf_neon_get(void)        { return g_rf.neon_mode; }

@@ -1982,6 +1982,52 @@ static void test_skills_dag(void) {
     }
 }
 
+
+static void test_refresh_glitches_sensors_stress(void) {
+    static RefreshState s;
+    ref_farm_init(&s);
+    s.field_tier = 3u; s.w = 4u; s.h = 4u;
+    s.bank_power = 20000u;
+    s.unlocked_tier = 11u;
+    /* Buy new Sensor Add-Ins: Gyro, LiDAR, Cooler */
+    CHECK(ref_buy_upgrade(&s, RUPG_GYRO) == 1u && s.upg_gyro == 1u, "buy Gyro IMU");
+    CHECK(ref_buy_upgrade(&s, RUPG_LIDAR) == 1u && s.upg_lidar == 1u, "buy LiDAR");
+    CHECK(ref_buy_upgrade(&s, RUPG_COOLER) == 1u && s.upg_cooler == 1u, "buy Cooler");
+    /* Place an impassable Glitch Fault east of drone at (1,0) */
+    s.drone_x = 0u; s.drone_y = 0u;
+    s.glitch[1u] = 1u;
+    CHECK((ref_scan_mask(&s) & 2u) != 0u, "LiDAR SCAN detects East glitch (bit 1)");
+
+    /* Program: li t0, 1 (EAST); sw t0, MOVE(gp); jal ra, has_moved; lw t1, MOVED(gp); lw t2, SCAN(gp) */
+    ref_prog_clear(&s);
+    CHECK(ref_prog_insert(&s, 0u, ROP_LI,  5u, 0u, 0u, 1) == 1u, "insert li EAST");
+    CHECK(ref_prog_insert(&s, 1u, ROP_SW,  0u, 3u, 5u, REF_OFF_MOVE) == 1u, "insert sw MOVE");
+    CHECK(ref_prog_insert(&s, 2u, ROP_JAL, 1u, 0u, 0u, (i32)REF_LIB_GYRO) == 1u, "insert jal has_moved");
+    CHECK(ref_prog_insert(&s, 3u, ROP_LW,  6u, 3u, 0u, REF_OFF_MOVED) == 1u, "insert lw MOVED");
+    CHECK(ref_prog_insert(&s, 4u, ROP_LW,  7u, 3u, 0u, REF_OFF_SCAN) == 1u, "insert lw SCAN");
+    ref_farm_apply_prog(&s);
+    for (u32 i = 0u; i < 5u; i++) ref_step(&s);
+    CHECK(s.drone_x == 0u && s.drone_y == 0u, "drone blocked by glitch cell");
+    CHECK(s.last_moved == 0u && s.regs[10] == 0u && s.regs[6] == 0u, "has_moved() and MOVED return 0 when blocked");
+    CHECK((s.regs[7] & 2u) != 0u, "lw SCAN returns East obstacle bit");
+
+    /* Now step SOUTH (dir=2, clear cell) -> has_moved() returns 1 */
+    ref_prog_clear(&s);
+    CHECK(ref_prog_insert(&s, 0u, ROP_LI,  5u, 0u, 0u, 2) == 1u, "insert li SOUTH");
+    CHECK(ref_prog_insert(&s, 1u, ROP_SW,  0u, 3u, 5u, REF_OFF_MOVE) == 1u, "insert sw MOVE south");
+    CHECK(ref_prog_insert(&s, 2u, ROP_JAL, 1u, 0u, 0u, (i32)REF_LIB_GYRO) == 1u, "insert jal has_moved south");
+    ref_farm_apply_prog(&s);
+    for (u32 i = 0u; i < 3u; i++) ref_step(&s);
+    CHECK(s.drone_y == 1u && s.last_moved == 1u && s.regs[10] == 1u, "has_moved() returns 1 on clear move");
+
+    /* Stress buildup & mini-game relax */
+    s.stress = 80u;
+    ref_relax(&s, 35u);
+    CHECK(s.stress == 45u, "ref_relax lowers stress");
+    ref_relax(&s, 100u);
+    CHECK(s.stress == 0u, "ref_relax clamps at 0");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -2019,6 +2065,7 @@ int main(void) {
     test_refresh_library_and_coach();
     test_bubbles_match3();
     test_skills_dag();
+    test_refresh_glitches_sensors_stress();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -95,7 +95,7 @@ html, body {
   touch-action: manipulation;
 }
 
-.rf-hud { display: grid; grid-template-columns: 1.25fr 1fr 0.9fr 0.9fr; gap: 4px; flex: 0 0 auto; }
+.rf-hud { display: grid; grid-template-columns: 1.15fr 0.95fr 0.85fr 0.95fr 0.8fr; gap: 4px; flex: 0 0 auto; }
 .rf-stat {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1010,3 +1010,8 @@ html, body {
   .rf-win-tools { left: 14px; right: auto; top: 120px; bottom: auto; width: 340px; max-height: 58dvh; }
   .rf-win-tooltip { left: 14px; right: auto; bottom: 64px; width: 380px; max-height: 46dvh; }
 }
+
+.rf-stat-btn { cursor: pointer; font-family: inherit; transition: background .15s, border-color .15s; }
+.rf-stat-btn.is-warn { background: #FEF3C7; border-color: #F59E0B; }
+.rf-stat-btn.is-hot  { background: #FFE4E6; border-color: #F43F5E; }
+.rf-stat-btn.is-hot strong { color: #BE123C; }
