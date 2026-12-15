@@ -1307,3 +1307,23 @@ body.bits main, body.grid main, body.bubbles main {
   padding: 1px 4px; border-radius: 5px; line-height: 1.2; pointer-events: none;
   box-shadow: 0 1px 4px rgba(0,0,0,0.35);
 }
+
+/* ---------- Issue #56: Responsive Big-Screen Layout (700px 2-col, 1200px 3-col) ---------- */
+html { font-size: clamp(14px, 0.9rem + 0.3vw, 22px); overflow-x: hidden; }
+body { overflow-x: hidden; }
+p, .intro, .hint, .msg { max-width: 60ch; }
+button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
+.code, pre, code { font-size: clamp(14px, 0.9rem, 28px); }
+
+@media (min-width: 700px) {
+  main { max-width: 1080px; }
+  .controls { max-width: 1080px; }
+  .panel { max-width: 680px; }
+  .canvas, canvas { max-width: 624px; margin-left: auto; margin-right: auto; }
+}
+
+@media (min-width: 1200px) {
+  main { max-width: 1440px; }
+  .controls { max-width: 1440px; }
+  .panel { max-width: 760px; }
+}

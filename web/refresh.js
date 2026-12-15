@@ -1,13 +1,13 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.20';
-import { drawRobot } from './world.js?v=20261215.20';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.20';
-import { createRefreshMusic } from './music.js?v=20261215.20';
+import { loadCore } from './core.js?v=20261215.21';
+import { drawRobot } from './world.js?v=20261215.21';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.21';
+import { createRefreshMusic } from './music.js?v=20261215.21';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.20';
+} from './storage.js?v=20261215.21';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -177,6 +177,7 @@ let showDetails = false;
 let hintLevel = 0;
 let fsTried = false;
 let wrapAnim = null;
+let canvasCssW = 0, canvasCssH = 0;
 let demoTimer = 0;
 let libExpanded = -1;
 let treeBranch = 'cpu';
@@ -399,18 +400,20 @@ function rgbStr(c, a = 1) {
 
 function renderCanvas(nowTs = performance.now()) {
   const canvas = $('rf-canvas');
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const rect = canvas.getBoundingClientRect();
-  const cw = Math.max(280, Math.round(rect.width));
-  const ch = Math.max(180, Math.round(rect.height));
-  if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
-    canvas.width = cw * dpr;
-    canvas.height = ch * dpr;
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const cw = Math.max(260, Math.round(canvasCssW || canvas.clientWidth || 320));
+  const ch = Math.max(160, Math.round(canvasCssH || canvas.clientHeight || 200));
+  const bw = Math.min(3840, Math.round(cw * dpr));
+  const bh = Math.min(2160, Math.round(ch * dpr));
+  if (canvas.width !== bw || canvas.height !== bh) {
+    canvas.width = bw;
+    canvas.height = bh;
   }
+  const sx = bw / cw, sy = bh / ch;
   const ctx = canvas.getContext('2d');
   const neon = !!ex.rf_neon_get();
   ctx.save();
-  ctx.scale(dpr, dpr);
+  ctx.scale(sx, sy);
   ctx.fillStyle = '#05060B';
   ctx.fillRect(0, 0, cw, ch);
 
@@ -635,10 +638,11 @@ function renderCanvas(nowTs = performance.now()) {
     const age = (nowTs - p.startTs) / 850;
     if (age >= 1) { popups.splice(i, 1); continue; }
     const px = startX + (p.cell % w) * (side + gap) + side / 2;
-    const py = startY + Math.floor(p.cell / w) * (side + gap) + side * 0.25 - age * 24;
+    const jScale = Math.max(0.65, Math.min(1.5, side / 48));
+    const py = startY + Math.floor(p.cell / w) * (side + gap) + side * 0.25 - age * Math.round(24 * jScale);
     ctx.save();
     ctx.globalAlpha = Math.max(0, 1 - age);
-    ctx.font = '800 12px ui-monospace, monospace';
+    ctx.font = `800 ${Math.round(12 * jScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'center';
     ctx.fillStyle = '#05060B';
     ctx.fillText(p.txt, px + 1, py + 1);
@@ -903,10 +907,39 @@ function renderProgram() {
   }
 }
 
+function renderWideLeft() {
+  const el = $('rf-wide-left');
+  if (!el || window.innerWidth < 1200) return;
+  el.replaceChildren();
+  const isaBox = h('div', 'rf-tree-box');
+  const a64 = isArm64();
+  isaBox.append(
+    h('strong', null, a64 ? `ARM64 Tree · Tier ${ex.rf_arm64_tier()}/7` : `RV32I Tree · Tier ${ex.rf_unlocked_tier()}/11`),
+    h('div', 'rf-mmio', a64 ? 'Dual-Issue +25% active · AArch64 + NEON ops' : 'Tap ⚡ Bank to open full 5-branch Skill Tree')
+  );
+  const openT = h('button', 'rf-btn rf-primary', 'Open Full Skill Tree');
+  openT.type = 'button';
+  openT.addEventListener('click', openTree);
+  isaBox.append(openT);
+  el.append(isaBox);
+
+  const romBox = h('div', 'rf-tree-box');
+  romBox.append(
+    h('strong', null, 'Library ROMs & Buses'),
+    h('div', 'rf-mmio', `I2C Drill: ${ex.rf_drill_unlocked() ? 'Ready' : 'Locked'} · SPI Scan: ${ex.rf_spi_unlocked() ? 'Ready' : 'Locked'} · UART: ${ex.rf_uart_unlocked() ? 'Ready' : 'Locked'}`)
+  );
+  const openB = h('button', 'rf-btn', 'Open Bus Logic Analyser');
+  openB.type = 'button';
+  openB.addEventListener('click', openI2c);
+  romBox.append(openB);
+  el.append(romBox);
+}
+
 function renderAll(nowTs) {
   renderHud();
   renderCanvas(nowTs);
   renderShopStrip();
+  renderWideLeft();
   renderProgram();
 }
 
@@ -1649,7 +1682,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.20');
+  core = await loadCore('./refresh.wasm?v=20261215.21');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1905,7 +1938,29 @@ async function boot() {
     renderAll();
   });
 
-  window.addEventListener('resize', () => renderCanvas());
+  const syncCanvasSize = () => {
+    const r = $('rf-canvas').getBoundingClientRect();
+    canvasCssW = Math.round(r.width);
+    canvasCssH = Math.round(r.height);
+    renderWideLeft();
+    renderCanvas();
+  };
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(syncCanvasSize).observe($('rf-canvas'));
+  } else {
+    window.addEventListener('resize', syncCanvasSize);
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.key === 'Enter' && $('rf-sheet').hidden) { e.preventDefault(); $('rf-run').click(); }
+    else if (e.key === ' ' && $('rf-sheet').hidden) { e.preventDefault(); $('rf-step').click(); }
+    else if (!$('rf-sheet').hidden && e.key >= '1' && e.key <= '9') {
+      const chips = $('rf-presets').querySelectorAll('button');
+      const idx = Number(e.key) - 1;
+      if (chips[idx]) { e.preventDefault(); chips[idx].click(); }
+    }
+  });
+  syncCanvasSize();
   renderAll();
   if (!userPaused) startRun();
 }

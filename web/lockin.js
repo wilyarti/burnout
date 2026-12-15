@@ -113,8 +113,10 @@ export function createLockin({ ex, prefix = 'lockin_', sfx = null, isSoundOn = n
         squashEl.classList.toggle('li-hitstop', phase === 1);
         squashEl.classList.toggle('li-cool', cool > 80);
         if (!rm && phase === 3) {
-          const sx = (scale / 1000).toFixed(4);
-          const sy = (2 - scale / 1000).toFixed(4);
+          const cellAmp = Math.max(0.5, Math.min(1.5, ((curOpts.cellPx || 48) / 48)));
+          const delta = ((scale - 1000) / 1000) * cellAmp;
+          const sx = (1 + delta).toFixed(4);
+          const sy = (1 - delta).toFixed(4);
           squashEl.style.transform = `scale(${sx}, ${sy})`;
         } else {
           squashEl.style.removeProperty('transform');

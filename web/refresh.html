@@ -14,15 +14,15 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: persistent RV32I & ARM64 control-loop field with 7 ore types, dual architecture skill trees, I2C/SPI/UART Library ROMs, dual-core drone, and GitHub Actions scoreboard.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.20">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.21">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.20">
-<script type="module" src="refresh.js?v=20261215.20"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.21">
+<script type="module" src="refresh.js?v=20261215.21"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.20">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.21">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
@@ -51,6 +51,7 @@
   </section>
 
   <section id="rf-shop-strip" class="rf-shop-strip" aria-label="Next unlocks"></section>
+  <aside id="rf-wide-left" class="rf-wide-left" aria-label="Upgrade tree and Library ROMs"></aside>
 
   <section id="rf-details" class="rf-details" hidden aria-label="Registers and assembler constants">
     <div id="rf-regs" class="rf-regs mono"></div>
@@ -75,8 +76,8 @@
   </section>
 
   <footer class="rf-ctrl" aria-label="Run controls">
-    <button id="rf-run" class="rf-btn rf-primary" type="button">⏸ Pause</button>
-    <button id="rf-step" class="rf-btn" type="button">Step</button>
+    <button id="rf-run" class="rf-btn rf-primary" type="button" title="Run / Pause (Enter)">⏸ Pause</button>
+    <button id="rf-step" class="rf-btn" type="button" title="Step one tick (Space)">Step</button>
     <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">4×</button>
     <button id="rf-reset" class="rf-btn" type="button">Reset</button>
     <button id="rf-clear" class="rf-btn" type="button">Clear</button>
