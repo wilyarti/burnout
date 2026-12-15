@@ -197,6 +197,30 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
   if (s(ex.bub_prog_text(0, 0)) !== 'li x11, 4' || s(ex.bub_prog_text(0, 1)) !== 'addi x11, x0, 4' || !ex.bub_won() || ex.bub_reg(9) !== 0) bad++;
   ex.bub_start(5, 5); ex.bub_exec(4, 5, 5, 0, -1);
   if (ex.bub_row() !== 3 || s(ex.bub_prog_text(0, 0)) !== 'addi x5, x5, -1') bad++;
+  // Issue #47 repro: Level 4 (idx 3), li x11,1; li x12,2; add x14,x11,x12; mv x13,x14; mv x12,x13
+  {
+    ex.bub_start(3, 5);
+    while (ex.bub_event()) {}
+    if (!ex.bub_exec(1, 11, 0, 0, 0)) bad++;
+    if (!ex.bub_exec(1, 12, 0, 0, 0)) bad++;
+    if (!ex.bub_exec(3, 14, 11, 12, 0)) bad++;
+    if (!ex.bub_exec(2, 13, 14, 0, 0)) bad++;
+    while (ex.bub_event()) {}
+    if (!ex.bub_exec(2, 12, 13, 0, 0)) bad++;
+    let sawPop = 0, popMask = 0, sawMatch = 0;
+    let ev;
+    while ((ev = ex.bub_event())) {
+      if (ev === 2) { sawPop++; popMask = ex.bub_ev_a() >>> 0; }
+      if (ev === 5) sawMatch++;
+    }
+    const wantMask = (1 << 12) | (1 << 13) | (1 << 14);
+    if (!sawPop || popMask !== wantMask || !sawMatch) bad++;
+    if (ex.bub_reg(11) !== 1 || ex.bub_reg(12) !== 0 || ex.bub_reg(13) !== 0 || ex.bub_reg(14) !== 0) bad++;
+    if (ex.bub_goal_count() !== 1 || !ex.bub_won() || ex.bub_stars() !== 3) bad++;
+    // Verify bubbles.js destructures lockin so E_POP cannot throw ReferenceError
+    const bubJs = readFileSync(new URL('../web/bubbles.js', import.meta.url), 'utf8');
+    if (!bubJs.includes('createBubbles({ C, ex, root, store, persist, look, sfx, lockin })')) bad++;
+  }
   if (bad) { console.log('bubbles regression: bad', bad); fail++; } else console.log('bubbles ok');
 }
 
@@ -268,6 +292,24 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rfHtml.includes('data-mode="copy"')) rbad++;
   const rfMan = JSON.parse(readFileSync(new URL('../web/refresh-manifest.json', import.meta.url), 'utf8'));
   if (rfMan.display !== 'fullscreen') rbad++;
+  // Issue #48 I2C driver side puzzle + jal ra, drill_init smoke
+  rx.i2c_w_init();
+  for (let st = 0; st < 5; st++) {
+    rx.i2c_w_load_sol(st);
+    let g = 0;
+    while (rx.i2c_w_status() === 0 && g++ < 500) rx.i2c_w_step();
+    if (rx.i2c_w_status() !== 1) rbad++;
+  }
+  if (!rx.rf_drill_unlocked() || rx.rf_lib_len() < 10) rbad++;
+  rx.rf_farm_init();
+  // Verify jal ra, drill_init works in main Refresh WASM
+  rx.rf_clear();
+  if (rx.rf_insert(0, 10, 1, 0, 0, 256) !== 1) rbad++;
+  if (rx.rf_insert(1, 5, 0, 3, 0, 4) !== 1) rbad++;
+  rx.rf_farm_apply();
+  let dg = 0;
+  while (rx.rf_status() === 0 && dg++ < 500) rx.rf_step();
+  if (!rx.rf_drill_active() || rx.rf_alive() < 1) rbad++;
   if (rbad) { console.log('refresh failed:', rbad); fail++; } else console.log('refresh ok');
 }
 

@@ -5,7 +5,7 @@
 // Colours: one pastel per bit value (1..128), chosen in OKLab for similar lightness and wide hue spread, then searched so every
 // pair stays apart under normal vision, protanopia and deuteranopia (min OKLab distance about 0.07). Each bit also has a shape,
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
-import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.16';
+import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.17';
 
 const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
 const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
@@ -89,7 +89,7 @@ function paint(el, v) {
 }
 const bubble = (v, cls = '') => { const e = h('div', 'bb-bub ' + cls); paint(e, v); return e; };
 
-export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
+export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }) {
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let active = false, started = false, phase = 'do', busy = false, demoSeq = 0, hintOn = false, hold = 0;
   let lastRegs = [], build = null, msgTimer = 0, tick = 0, lastTs = 0, lastStars = 0, seed0 = 0, lands = 0, seq = Promise.resolve(), pending = 0;
@@ -426,9 +426,15 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
         say(b === 7 ? 'Bit 7 (128) shifted past 8 bits!' : 'Bit 0 (1) fell off the right!', 3200);
       } else if (type === E_REJECT) { say(REJECT[a] || REJECT[R_ARGS], 3500); sfx.play(SFX_MISMATCH); }
       else if (type === E_POP) {
-        if (lockin) lockin.trigger(a & 0xFF, ex.bub_prog_len(), { squashEl: grid, regEl: grid });
         const mask = a >>> 0, vals = pv || ctx.pre; lock();
-        fl.then(() => popAnim(mask, vals)).then(unlock);
+        fl.then(() => {
+          if (lockin) {
+            const bitEls = [];
+            for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) bitEls.push(cellEl[i]._bub);
+            lockin.trigger((1 << bitEls.length) - 1, ex.bub_prog_len(), { squashEl: grid, regEl: grid, bitEls, codeEl: prog });
+          }
+          return popAnim(mask, vals);
+        }).finally(unlock);
         fl = Promise.resolve();
       } else if (type === E_MATCH) onMatch(a, b, popEv ? 900 : 200);
     }
@@ -454,9 +460,12 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
       burst(cellEl[i]._bub, vals[i] >>> 0);
       anims.push(cellEl[i]._bub.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.3)', opacity: 1, offset: 0.4 }, { transform: 'scale(.2)', opacity: 0 }], { duration: 480, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => 0));
     }
-    await Promise.all(anims);
-    for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { cellEl[i]._bub.getAnimations().forEach((x) => x.cancel()); paint(cellEl[i]._bub, 0); }
-    hold &= ~mask;
+    try {
+      await Promise.all(anims);
+    } finally {
+      for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { cellEl[i]._bub.getAnimations().forEach((x) => x.cancel()); paint(cellEl[i]._bub, 0); }
+      hold &= ~mask;
+    }
   }
 
   // ---------- win: stars, then the next level slides in ----------

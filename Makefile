@@ -14,11 +14,11 @@ all: web/core.wasm web/refresh.wasm
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
 
-web/refresh.wasm: core/refresh.c core/lockin.c core/util.c core/refresh.h core/lockin.h core/util.h
-	$(CLANG) $(WASM_FLAGS) core/refresh.c core/lockin.c core/util.c -o $@
+web/refresh.wasm: core/refresh.c core/i2c.c core/lockin.c core/util.c core/refresh.h core/i2c.h core/lockin.h core/util.h
+	$(CLANG) $(WASM_FLAGS) core/refresh.c core/i2c.c core/lockin.c core/util.c -o $@
 
-tests/test_core: tests/test_core.c $(SRC) core/refresh.c $(HDRS)
-	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c -o $@
+tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/i2c.c $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/i2c.c -o $@
 
 test: tests/test_core web/core.wasm web/refresh.wasm
 	./tests/test_core

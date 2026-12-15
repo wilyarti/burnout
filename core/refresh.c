@@ -4,6 +4,7 @@
  * Persistent field (1x1 -> 8x8), 7 ore types, live-edit while running, unlock shop,
  * ROWMASK/ORE/VAL MMIO, tick-driven bloom/fade, v2 save/load blob. */
 #include "refresh.h"
+#include "i2c.h"
 
 #ifdef __wasm__
 #define RF_EXPORT __attribute__((visibility("default")))
@@ -14,6 +15,8 @@
 static RefreshState g_rf;
 static char g_rf_text[256];
 static u32 g_rf_blob[REF_SAVE_WORDS];
+RefreshState *ref_global_state(void) { return &g_rf; }
+char *ref_global_text(void) { return g_rf_text; }
 
 static const char *const k_reg_abi[32] = {
     "x0","ra","sp","gp","tp","t0","t1","t2",
@@ -318,6 +321,8 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
     case ROP_BGE:
         return t >= 8u;
     case ROP_JAL:
+        if (imm == (i32)REF_LIB_BASE && s->drill_unlocked) return 1u;
+        return t >= 9u;
     case ROP_JALR:
         return t >= 9u;
     default:
@@ -470,7 +475,7 @@ u32 ref_cell_pulse(const RefreshState *s, u32 idx) {
 void ref_save_blob(const RefreshState *s, u32 out[REF_SAVE_WORDS]) {
     out[0]  = REF_SAVE_VER;
     out[1]  = s->unlocked_tier;
-    out[2]  = s->cleared_mask;
+    out[2]  = (s->cleared_mask & 0x3FFu) | (s->drill_unlocked ? (1u << 16) : 0u);
     out[3]  = s->bank_power;
     out[4]  = s->upg_speed;
     out[5]  = s->upg_fade;
@@ -486,6 +491,13 @@ u32 ref_load_blob(RefreshState *s, const u32 in[REF_SAVE_WORDS]) {
     if (in[0] != REF_SAVE_VER) return 0u;
     s->unlocked_tier = in[1] < REF_TIERS ? in[1] : REF_TIERS - 1u;
     s->cleared_mask  = in[2] & ((1u << REF_TIERS) - 1u);
+    s->drill_unlocked = (in[2] >> 16) & 1u;
+    if (s->drill_unlocked && s->lib_len == 0u) {
+        u32 n = i2c_sol_len(4u);
+        RefInstr tmp[I2C_MAX_PROG];
+        for (u32 i = 0; i < n; i++) tmp[i] = i2c_sol_instr(4u, i);
+        ref_set_drill_lib(s, tmp, n);
+    }
     s->bank_power    = in[3];
     s->upg_speed     = in[4] <= 3u ? in[4] : 3u;
     s->upg_fade      = in[5] <= 3u ? in[5] : 3u;
@@ -516,8 +528,27 @@ RefInstr ref_sol_instr(u32 level, u32 idx) {
     return k_tiers[level].sol[idx];
 }
 
+static u32 encode_at_pc(const RefInstr *in, u32 pc_bytes) {
+    if (in->op == ROP_JAL && in->rd == R_RA && in->imm == (i16)REF_LIB_BASE) {
+        RefInstr adj = *in;
+        adj.imm = (i16)((i32)REF_LIB_BASE - (i32)pc_bytes);
+        return ref_encode_word(&adj);
+    }
+    return ref_encode_word(in);
+}
+
 static void sync_words(RefreshState *s) {
-    for (u32 i = 0; i < s->prog_len; i++) s->words[i] = ref_encode_word(&s->prog[i]);
+    for (u32 i = 0; i < s->prog_len; i++) s->words[i] = encode_at_pc(&s->prog[i], i * 4u);
+}
+
+void ref_set_drill_lib(RefreshState *s, const RefInstr *prog, u32 len) {
+    if (len > 48u) len = 48u;
+    s->drill_unlocked = 1u;
+    s->lib_len = len;
+    for (u32 i = 0; i < len; i++) {
+        s->lib_prog[i]  = prog[i];
+        s->lib_words[i] = ref_encode_word(&prog[i]);
+    }
 }
 
 void ref_init_fresh(RefreshState *s) {
@@ -537,6 +568,9 @@ void ref_farm_apply_prog(RefreshState *s) {
     for (u32 i = 0; i < 32u; i++) s->regs[i] = 0u;
     s->regs[R_GP] = REF_MMIO_BASE;
     if (s->power < s->start_power) s->power = s->start_power;
+    s->drill_active = 0u;
+    s->gpio_sda = 1u; s->gpio_scl = 1u; s->gpio_started = 0u; s->gpio_stopped = 0u;
+    s->gpio_ack_phase = 0u; s->gpio_slave_ack = 0u; s->gpio_bit_cnt = 0u; s->gpio_shift = 0u; s->gpio_rx_len = 0u;
     s->status = RSTAT_READY;
 }
 
@@ -658,7 +692,7 @@ u32 ref_prog_set(RefreshState *s, u32 idx, u32 op, u32 rd, u32 rs1, u32 rs2, i32
     s->prog[idx].rs1 = (u8)(rs1 & 31u);
     s->prog[idx].rs2 = (u8)(rs2 & 31u);
     s->prog[idx].imm = (i16)imm;
-    s->words[idx] = ref_encode_word(&s->prog[idx]);
+    s->words[idx] = encode_at_pc(&s->prog[idx], idx * 4u);
     return 1u;
 }
 
@@ -763,7 +797,8 @@ u32 ref_step(RefreshState *s) {
     if (s->status == RSTAT_WON || s->status == RSTAT_POWER) return s->status;
     u32 exec_len = s->farm_mode ? s->run_len : s->prog_len;
     const u32 *exec_words = s->farm_mode ? s->run_words : s->words;
-    if ((s->pc & 3u) != 0u || (s->pc >> 2) >= exec_len) {
+    u32 in_lib = (s->pc >= REF_LIB_BASE && ((s->pc - REF_LIB_BASE) >> 2) < s->lib_len);
+    if ((s->pc & 3u) != 0u || (!in_lib && (s->pc >> 2) >= exec_len)) {
         s->status = RSTAT_HALT;
         return s->status;
     }
@@ -771,7 +806,7 @@ u32 ref_step(RefreshState *s) {
     s->last_wrap = 0u;
     s->last_quest_done = 0u;
     li_reset(&s->lockin);
-    u32 w = exec_words[s->pc >> 2];
+    u32 w = in_lib ? s->lib_words[(s->pc - REF_LIB_BASE) >> 2] : exec_words[s->pc >> 2];
     u32 opcode = w & 0x7Fu;
     u32 rd     = (w >> 7)  & 0x1Fu;
     u32 funct3 = (w >> 12) & 0x7u;
@@ -809,7 +844,7 @@ u32 ref_step(RefreshState *s) {
         i32 imm = sext(w >> 20, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val = 0u;
-        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_VAL && (addr & 3u) == 0u) {
+        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_GPIO && (addr & 3u) == 0u) {
             u32 off = addr - REF_MMIO_BASE;
             if (off == REF_OFF_SENSE) {
                 val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
@@ -818,6 +853,11 @@ u32 ref_step(RefreshState *s) {
             else if (off == REF_OFF_ROWMASK)   val = ref_row_mask(s, s->drone_y);
             else if (off == REF_OFF_ORE)       val = (u32)s->ore[cell];
             else if (off == REF_OFF_VAL)       val = (u32)s->ore_val[cell];
+            else if (off == REF_OFF_GPIO) {
+                I2cBus b = { s->gpio_sda, s->gpio_scl, s->gpio_started, s->gpio_stopped, s->gpio_ack_phase, s->gpio_slave_ack, s->gpio_bit_cnt, s->gpio_shift, {0}, s->gpio_rx_len, 0, 0 };
+                for (u32 bi = 0; bi < 8u; bi++) b.rx_bytes[bi] = s->gpio_rx[bi];
+                val = i2c_bus_read(&b);
+            }
         }
         s->regs[rd] = val;
         break;
@@ -827,7 +867,7 @@ u32 ref_step(RefreshState *s) {
         i32 imm = sext(imm_u, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val  = s->regs[rs2];
-        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_VAL && (addr & 3u) == 0u) {
+        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_GPIO && (addr & 3u) == 0u) {
             u32 off = addr - REF_MMIO_BASE;
             if (off == REF_OFF_MOVE) {
                 /* Moving off an unlit Tough cell resets partial hit count */
@@ -883,9 +923,32 @@ u32 ref_step(RefreshState *s) {
                     s->ttl[cell] = (u16)(s->decay_ticks + 1u);
                     s->flash[cell] = 4u;
                 }
+                if (s->drill_active && s->w * s->h > 1u) {
+                    u32 wm = s->w - 1u, hm = s->h - 1u;
+                    u32 nx = s->drone_x, ny = s->drone_y;
+                    if (s->drone_dir == 0u)      ny = (ny + hm) & hm;
+                    else if (s->drone_dir == 1u) nx = (nx + 1u) & wm;
+                    else if (s->drone_dir == 2u) ny = (ny + 1u) & hm;
+                    else                         nx = (nx + wm) & wm;
+                    u32 nc = ny * s->w + nx;
+                    if (nc != cell && s->ore[nc] != ORE_DUD && s->ore[nc] != ORE_PARITY) {
+                        s->ttl[nc] = (u16)(s->decay_ticks + 1u);
+                        s->flash[nc] = 4u;
+                    }
+                    rich_bonus += 1u;
+                }
                 if (!s->farm_mode) s->bank_power += 2u;
             } else if (off == REF_OFF_TICKS) {
                 s->drone_dir ^= 2u;
+            } else if (off == REF_OFF_GPIO) {
+                I2cBus b = { s->gpio_sda, s->gpio_scl, s->gpio_started, s->gpio_stopped, s->gpio_ack_phase, s->gpio_slave_ack, s->gpio_bit_cnt, s->gpio_shift, {0}, s->gpio_rx_len, 0, 0 };
+                for (u32 bi = 0; bi < 8u; bi++) b.rx_bytes[bi] = s->gpio_rx[bi];
+                i2c_bus_write(&b, val);
+                s->gpio_sda = b.sda; s->gpio_scl = b.scl; s->gpio_started = b.started; s->gpio_stopped = b.stopped;
+                s->gpio_ack_phase = b.ack_phase; s->gpio_slave_ack = b.slave_ack; s->gpio_bit_cnt = b.bit_cnt;
+                s->gpio_shift = b.shift_reg; s->gpio_rx_len = b.rx_len;
+                for (u32 bi = 0; bi < 8u; bi++) s->gpio_rx[bi] = b.rx_bytes[bi];
+                if (b.tx_ok) s->drill_active = 1u;
             }
         }
         break;
@@ -1000,7 +1063,8 @@ u32 ref_step(RefreshState *s) {
     u32 alive_after = ref_alive_count(s);
     if (s->farm_mode) {
         check_farm_quests(s, alive_after, dud_hit);
-        if ((s->pc & 3u) != 0u || (s->pc >> 2) >= exec_len) {
+        u32 next_in_lib = (s->pc >= REF_LIB_BASE && ((s->pc - REF_LIB_BASE) >> 2) < s->lib_len);
+        if ((s->pc & 3u) != 0u || (!next_in_lib && (s->pc >> 2) >= exec_len)) {
             s->status = RSTAT_HALT;
         }
         return s->status;
@@ -1042,6 +1106,7 @@ static const char *mmio_name(i32 off, int is_store) {
     if (off == REF_OFF_ROWMASK) return "ROWMASK";
     if (off == REF_OFF_ORE)     return "ORE";
     if (off == REF_OFF_VAL)     return "VAL";
+    if (off == REF_OFF_GPIO)    return "GPIO";
     return 0;
 }
 
@@ -1084,6 +1149,7 @@ static u32 fmt_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
         buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); buf_s(&b, ", "); buf_i(&b, in->imm);
         break;
     case ROP_JAL:
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE) { buf_s(&b, "jal ra, drill_init"); break; }
         buf_s(&b, "jal "); buf_s(&b, rd); buf_s(&b, ", "); buf_i(&b, in->imm);
         break;
     case ROP_J:
@@ -1105,6 +1171,8 @@ static u32 fmt_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
     }
     return b.n;
 }
+
+u32 ref_fmt_one(char *out, u32 cap, const RefInstr *in, u32 with_real) { return fmt_instr(out, cap, in, with_real); }
 
 static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
     Buf b = buf_init(out, cap);
@@ -1270,3 +1338,12 @@ RF_EXPORT u32  rf_lockin_trace(void) { return g_rf.lockin.trace_p; }
 RF_EXPORT i32  rf_lockin_ev_bit(void) { return (i32)g_rf.lockin.ev_bit; }
 RF_EXPORT u32  rf_lockin_ev_clunk(void) { return g_rf.lockin.ev_clunk; }
 RF_EXPORT u32  rf_lockin_lines_done(void) { return g_rf.lockin.lines_done; }
+
+/* I2C Drill Library status exports (Issue #48) */
+RF_EXPORT u32 rf_drill_unlocked(void) { return g_rf.drill_unlocked; }
+RF_EXPORT u32 rf_drill_active(void)   { return g_rf.drill_active; }
+RF_EXPORT u32 rf_lib_len(void)        { return g_rf.lib_len; }
+RF_EXPORT u32 rf_fmt_lib(u32 idx) {
+    if (idx >= g_rf.lib_len) return 0u;
+    return fmt_instr(g_rf_text, sizeof g_rf_text, &g_rf.lib_prog[idx], 0u);
+}

@@ -414,3 +414,66 @@ html, body {
   .li-ring { display: none !important; }
   .li-active { transform: none !important; }
 }
+
+/* ---------- I2C Driver Logic Analyser & Library ROM (Issue #48) ---------- */
+.rf-datasheet {
+  background: #F0F9FF;
+  border: 1px solid #BAE6FD;
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: #0C4A6E;
+}
+.rf-datasheet code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700; }
+.rf-wave {
+  width: 100%;
+  height: 128px;
+  display: block;
+  border-radius: 10px;
+  background: #05060B;
+  border: 2px solid #161A29;
+}
+.rf-seg {
+  display: inline-flex;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 2px;
+  flex: 1 1 auto;
+}
+.rf-seg-btn {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rf-seg-btn.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.rf-i2c-prog-wrap {
+  max-height: 170px;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+}
+.rf-row.is-ghost { opacity: 0.72; border-style: dashed; background: var(--surface2); }
+.rf-row.is-lib { border-color: #16A34A; background: #F0FDF4; }
+.rf-lib-expand {
+  margin: 2px 0 4px 16px;
+  padding: 6px 8px;
+  border-left: 3px solid #16A34A;
+  background: #F8FAFC;
+  border-radius: 0 8px 8px 0;
+  font-size: 11px;
+  max-height: 140px;
+  overflow-y: auto;
+}
