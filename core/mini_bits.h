@@ -43,6 +43,7 @@ typedef struct {
     u32 score, teach_left, reg, elapsed_ms;
     /* Column-aligned x6 (seed) + x7 (mask) -> x5 (result) state */
     u32 col_mode, stage, seed_reg, mask_reg, x5_live, allowed_ops, par, ops_used;
+    u32 clock_mode, clk_ops, clk_period, streak;
     MbPacket p[MB_PACKETS];
     MbEvent  q[MB_EVQ];
     u32 q_head, q_n;
@@ -55,6 +56,8 @@ u32  mb_level(u32 score);                /* index of that table row */
 u32  mb_nibble(u32 value, u32 hi);       /* hi=1: upper nibble (0..15), hi=0: lower nibble (0..15) */
 void mb_set_format(MiniBits *m, u32 fmt);
 void mb_set_closest(MiniBits *m, u32 on);
+void mb_set_clock_mode(MiniBits *m, u32 on);
+u32  mb_clk_period(u32 score);
 i32  mb_target_idx(const MiniBits *m);
 u32  mb_rand(MiniBits *m);
 void mb_start(MiniBits *m, u32 mode, u32 seed);
