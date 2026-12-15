@@ -214,6 +214,7 @@ EXPORT void bits_set_clock_mode(u32 on);
 EXPORT u32  bits_clk_ops(void);
 EXPORT u32  bits_clk_period(void);
 EXPORT u32  bits_streak(void);
+EXPORT u32  bits_col_wmask(void);
 EXPORT u32  bits_closest(void);
 EXPORT i32  bits_target(void);
 EXPORT u32  bits_nibble(u32 value, u32 hi);

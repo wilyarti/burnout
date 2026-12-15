@@ -107,10 +107,15 @@ static int row_has_blocks(const MiniGrid *g, u32 r) {
 }
 
 /* Drop a fresh row from the top onto the highest empty row above the stack.
- * Returns 1 if dropped, 0 if stack overflow (row 0 already occupied). */
+ * Returns 1 if dropped, 0 if board was full (soft clear of top rows, never a fail state). */
 static u32 mg_drop_new_row(MiniGrid *g) {
     if (row_has_blocks(g, 0u)) {
-        g->overflow = 1u;
+        /* STYLE.md: never fail — clear the top 4 rows cleanly with zero score/star penalty */
+        for (u32 r = 0u; r < 4u; ++r) {
+            for (u32 c = 0u; c < MG_COLS; ++c) g->board[r * MG_COLS + c] = 0u;
+        }
+        g->clock_ticks = 0u;
+        g->overflow = 0u;
         return 0u;
     }
     /* Find lowest empty row from top down (sits directly on top of stack) */

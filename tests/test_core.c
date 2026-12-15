@@ -1320,8 +1320,34 @@ static void test_refresh(void) {
         if (mg_step(&mg, MGOP_CLR) & (1u << 10)) dropped++;
     }
     CHECK(dropped == 1u && mg_remaining(&mg) == 40u, "grid clock drops 1 row after drop_period ops");
-    for (u32 i = 0; i < 200u && !mg.overflow; i++) mg_step(&mg, MGOP_CLR);
-    CHECK(mg.overflow == 1u, "grid clock overflows when too many instructions used");
+    u32 soft_cleared = 0u;
+    for (u32 i = 0; i < 200u && !soft_cleared; i++) {
+        if (mg_step(&mg, MGOP_CLR) & (1u << 11)) soft_cleared = 1u;
+    }
+    CHECK(soft_cleared == 1u && mg.overflow == 0u && mg_remaining(&mg) <= 32u,
+          "grid board-full soft-clears top rows without fail state (rem=%u)", mg_remaining(&mg));
+}
+
+
+static void test_bits_col_all_packets_reachable(void) {
+    /* Issue #43: for every stage and many seeds, EVERY dealt target is reachable from current seed & <= wmask */
+    for (u32 st = 0; st < MBS_COUNT; ++st) {
+        for (u32 seed = 1; seed <= 50; ++seed) {
+            MiniBits m;
+            mb_start_col(&m, MB_CALM, st, seed * 1103515245u + st * 31337u);
+            u32 wmask = mb_col_wmask(&m);
+            u8 dist[256];
+            mb_col_bfs(st, m.seed_reg, wmask, dist);
+            CHECK((m.seed_reg & ~wmask) == 0u, "col seed within wmask");
+            for (u32 i = 0; i < MB_PACKETS; ++i) {
+                u32 v = m.p[i].value;
+                CHECK(v > 0u && v <= wmask, "stage %u seed %u pkt %u val %u <= wmask %u", st, seed, i, v, wmask);
+                CHECK(dist[v] > 0u, "stage %u seed %u pkt %u val %u reachable from seed %u", st, seed, i, v, m.seed_reg);
+                if (st == MBS_AND) CHECK((v & ~m.seed_reg) == 0u, "AND target subset of seed");
+                if (st == MBS_OR)  CHECK((m.seed_reg & ~v) == 0u, "OR target superset of seed");
+            }
+        }
+    }
 }
 
 static void test_lockin(void) {
@@ -1381,6 +1407,7 @@ int main(void) {
     test_ch2_to_ch9();
     test_minigames_and_world_sfx();
     test_refresh();
+    test_bits_col_all_packets_reachable();
     test_lockin();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

@@ -5,7 +5,7 @@
 // Colours: one pastel per bit value (1..128), chosen in OKLab for similar lightness and wide hue spread, then searched so every
 // pair stays apart under normal vision, protanopia and deuteranopia (min OKLab distance about 0.07). Each bit also has a shape,
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
-import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.13';
+import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.15';
 
 const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
 const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
@@ -233,6 +233,19 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
       }
       const cand = (need === 'dest' && !isLk) || (need === 'src' && !isLk && v !== 0);
       el.classList.toggle('cand', cand);
+      let pickTag = '';
+      if (build) {
+        const roles = [];
+        for (let k = 0; k < build.args.length; k++) {
+          if (build.args[k] === i) {
+            const sk = SEQ[build.op][k];
+            roles.push(sk === 'dest' ? 'DEST' : (k === 1 || build.op === OP_MV) ? 'A' : 'B');
+          }
+        }
+        pickTag = roles.join('+');
+      }
+      el.classList.toggle('picked', !!pickTag);
+      if (pickTag) el.dataset.pick = pickTag; else delete el.dataset.pick;
       el.disabled = !(need === 'dest' || need === 'src');
       el.setAttribute('aria-label', 'x' + i + (isPtr ? ', target row pointer, value ' + (v | 0) + ', row ' + row : isLk ? ', reserved, locked' : v ? ', value ' + v : ', empty'));
     }
@@ -260,7 +273,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     else if (isCopy) { tutorBar.hidden = false; tutorTxt.textContent = '🎓 Tutor mode · Guided copy'; bSkip.textContent = 'Skip to Do ✕'; }
     else if (isTip) { tutorBar.hidden = false; tutorTxt.textContent = '💡 Tip active · Follow the hand'; bSkip.textContent = 'Cancel tip ✕'; }
     else { tutorBar.hidden = true; }
-    prompt.textContent = build ? promptText() : '';
+    renderPrompt();
     prompt.hidden = !build; opsRow.hidden = need === 'delta'; deltaRow.hidden = need !== 'delta';
     bCancel.hidden = !build;
     let vis = 0;
@@ -287,13 +300,46 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     for (let i = 1; i < CELLS; i++) if (i !== PTR && ex.bub_reg(i)) out.push('x' + i + '=' + (ex.bub_reg(i) >>> 0) + '(' + (ex.bub_reg(i) & 255).toString(2).padStart(8, '0') + ')');
     return out.slice(0, 6).join(' ');
   }
-  function promptText() {
-    const a = build.args, nm = OPS[build.op], x = (i) => 'x' + a[i];
-    if (build.op === OP_LI) return 'li ?, ' + ex.bub_card(0) + '   Tap the cell to load the top card.';
-    if (build.op === OP_MV) return a.length === 0 ? 'mv ?, ?   Tap the cell to copy.' : 'mv ?, ' + x(0) + '   Tap where the copy goes.';
-    if (isShift(build.op)) return a.length === 0 ? nm + ' ?, ?, 1   Tap the destination cell.' : nm + ' ' + x(0) + ', ?, 1   Tap the cell to shift.';
-    if (isBinOp(build.op)) return a.length === 0 ? nm + ' ?, ?, ?   Tap the destination cell.' : a.length === 1 ? nm + ' ' + x(0) + ', ?, ?   Tap the first source cell.' : nm + ' ' + x(0) + ', ' + x(1) + ', ?   Tap the second source cell.';
-    return nm + ' x5, x5, ?   Which way?';
+  const OP_SYM = { [OP_ADD]: '+', [OP_SUB]: '−', [OP_XOR]: '^', [OP_OR]: '|', [OP_AND]: '&' };
+  function renderPrompt() {
+    prompt.replaceChildren();
+    if (!build) return;
+    const a = build.args, nm = OPS[build.op], val = (idx) => ex.bub_reg(idx) >>> 0;
+    const mkSlot = (lbl, done, active) => h('span', 'bb-slot' + (done ? ' done' : '') + (active ? ' active' : ''), lbl);
+    const bar = h('div', 'bb-slots');
+    if (isBinOp(build.op)) {
+      const sym = OP_SYM[build.op] || nm;
+      bar.append(
+        mkSlot(a.length > 0 ? '1. Dest: x' + a[0] : '1. Tap Dest', a.length > 0, a.length === 0),
+        h('span', 'bb-sym', '='),
+        mkSlot(a.length > 1 ? '2. A: x' + a[1] + ' (' + val(a[1]) + ')' : '2. Tap Bubble A', a.length > 1, a.length === 1),
+        h('span', 'bb-sym', sym),
+        mkSlot(a.length > 2 ? '3. B: x' + a[2] + ' (' + val(a[2]) + ')' : '3. Tap Bubble B', a.length > 2, a.length === 2),
+      );
+    } else if (build.op === OP_LI) {
+      bar.append(mkSlot('Tap cell to load ' + ex.bub_card(0), false, true));
+    } else if (build.op === OP_MV) {
+      bar.append(
+        mkSlot(a.length > 0 ? '1. Copy: x' + a[0] + ' (' + val(a[0]) + ')' : '1. Tap Bubble to copy', a.length > 0, a.length === 0),
+        h('span', 'bb-sym', '→'),
+        mkSlot('2. Tap Dest', false, a.length === 1),
+      );
+    } else if (isShift(build.op)) {
+      bar.append(
+        mkSlot(a.length > 0 ? '1. Dest: x' + a[0] : '1. Tap Dest', a.length > 0, a.length === 0),
+        h('span', 'bb-sym', '='),
+        mkSlot('2. Tap Bubble ' + (build.op === OP_SLLI ? '<< 1' : '>> 1'), false, a.length === 1),
+      );
+    } else {
+      bar.append(mkSlot(nm + ' x5, x5, ? · Tap Up or Down', false, true));
+    }
+    if (a.length > 0) {
+      const back = h('button', 'bb-slot-back', '← Undo tap');
+      back.type = 'button';
+      back.addEventListener('click', () => { build.args.pop(); sfx.play(SFX_TAP); render(); });
+      bar.append(back);
+    }
+    prompt.append(bar);
   }
 
   // ---------- taps ----------
@@ -307,6 +353,10 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     const need = SEQ[build.op][build.args.length];
     if (need !== 'dest' && need !== 'src') return;
     if (locked(i)) { say(i === 0 ? 'x0 is always 0. It is a reserved register, so it is locked.' : i === PTR ? 'x5 holds the target row. Only addi moves it.' : REJECT[R_LOCKED], 4000); shake(cellEl[i]); sfx.play(SFX_MISMATCH); return; }
+    if (!auto && need === 'src' && (ex.bub_reg(i) >>> 0) === 0) {
+      say('Pick a filled bubble for ' + (build.args.length <= 1 ? 'Bubble A' : 'Bubble B') + ' (empty cells are 0).', 2600);
+      shake(cellEl[i]); sfx.play(SFX_MISMATCH); return;
+    }
     build.args.push(i); hintOn = false; sfx.play(SFX_TAP); squish(cellEl[i]._bub);
     if (build.args.length === SEQ[build.op].length) commit(); else render();
   }

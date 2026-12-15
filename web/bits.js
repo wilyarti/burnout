@@ -2,8 +2,8 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
-import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.13';
-import { drawRobot } from './world.js?v=20261215.13';
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.15';
+import { drawRobot } from './world.js?v=20261215.15';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -26,11 +26,11 @@ const RISC_OPS = [
 ];
 const MBO_AND = 1, MBO_OR = 2, MBO_XOR = 4, MBO_SLLI = 8, MBO_SRLI = 16;
 const COL_STAGES = [
-  [0, 'AND',   'clear bits (and)'],
-  [1, 'OR',    'set bits (or)'],
-  [2, 'XOR',   'flip bits (xor)'],
-  [3, 'Mixed', 'clear + set (par 2)'],
-  [4, 'Shift', 'shift into place (slli/srli + or)'],
+  [0, 'AND',   'AND keeps a bit only where both rows have a 1'],
+  [1, 'OR',    'OR sets a bit wherever either row has a 1'],
+  [2, 'XOR',   'XOR flips a bit wherever the mask has a 1'],
+  [3, 'Mixed', 'Mixed: clear unwanted bits with AND, then set missing bits with OR'],
+  [4, 'Shift', 'Shift: slide the 1-bit mask with slli/srli, then set it with OR'],
 ];
 const COL_OPS = [
   [MBO_AND,  'and',  'clear bits', '#FF9700'],
@@ -222,7 +222,8 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
   bColHint.append(h('b', null, '💡'), h('small', null, 'Hint'));
   bColHint.addEventListener('click', () => { if (!started || overlay !== 'none') return; colHintOn = !colHintOn; seen.colKey = ''; syncDom(performance.now()); });
   colOpsRow.append(bColClr, bColHint);
-  colBox.append(stRow, codeStrip, colGrid, colOpsRow);
+  const colRule = h('div', 'bcol-rule', COL_STAGES[0][2]);
+  colBox.append(stRow, colRule, codeStrip, colGrid, colOpsRow);
   const legend = h('p', 'legend', 'Tap neon keys to build register x5. Glowing = 1, dark = 0.');
   root.replaceChildren(hud, clkWrap, stage, live, bunker, comboBar, colBox, sw, sumline, ctl, legend);
 
@@ -450,9 +451,10 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
         seen.colKey = ck;
         for (let i = 0; i < stBtns.length; i++) stBtns[i].classList.toggle('on', i === colStage());
         parBadge.textContent = par ? ('Par ' + par + ' · ' + used + ' ops') : 'Par —';
-        seedRow.lab.textContent = 'x6 ' + (isHex() ? hex2(sReg) : sReg);
-        maskRow.lab.textContent = 'x7 ' + (isHex() ? hex2(mReg) : mReg);
-        resRow.lab.textContent  = 'x5 ' + (isHex() ? hex2(reg) : reg);
+        colRule.textContent = (COL_STAGES[colStage()] || COL_STAGES[0])[2];
+        seedRow.lab.textContent = 'seed x6 ' + (isHex() ? hex2(sReg) : sReg);
+        maskRow.lab.textContent = 'mask x7 ' + (isHex() ? hex2(mReg) : mReg);
+        resRow.lab.textContent  = 'result x5 ' + (isHex() ? hex2(reg) : reg);
         const shiftLocked = stg === 4;
         for (let b = 0; b < NBITS; b++) {
           const sb = (sReg >> b) & 1, mb = (mReg >> b) & 1, rb = (reg >> b) & 1;

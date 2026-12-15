@@ -64,6 +64,8 @@ void mb_start(MiniBits *m, u32 mode, u32 seed);
 void mb_start_col(MiniBits *m, u32 mode, u32 stage, u32 seed);
 u32  mb_stage_ops(u32 stage);
 u32  mb_min_ops(u32 stage, u32 seed, u32 target);
+u32  mb_col_wmask(const MiniBits *m);
+void mb_col_bfs(u32 stage, u32 seed, u32 wmask, u8 dist_out[256]);
 u32  mb_mask_toggle(MiniBits *m, u32 bit);
 u32  mb_col_op(MiniBits *m, u32 op_bit);
 void mb_col_reset(MiniBits *m);
