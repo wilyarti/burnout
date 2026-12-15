@@ -1,15 +1,15 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.27';
-import { drawRobot } from './world.js?v=20261215.27';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.27';
-import { createRefreshMusic } from './music.js?v=20261215.27';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.27';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.27';
+import { loadCore } from './core.js?v=20261215.28';
+import { drawRobot } from './world.js?v=20261215.28';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.28';
+import { createRefreshMusic } from './music.js?v=20261215.28';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.28';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.28';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.27';
+} from './storage.js?v=20261215.28';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -194,7 +194,7 @@ const BOT_ROWS = [
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.27';
+botImg.src = 'assets/bot_sheet.webp?v=20261215.28';
 
 const botAnim = {
   state: 0,
@@ -1809,7 +1809,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.27');
+  core = await loadCore('./refresh.wasm?v=20261215.28');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2170,11 +2170,11 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (mining yield halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.27#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.28#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.27#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.28#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.27#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.28#grid' }),
     );
   });
   syncCanvasSize();
