@@ -430,6 +430,25 @@ static void test_bits_modes(void) {
         mb_run(&cm, MB_RESPAWN_MS);
         CHECK(cm.p[3].state == MBP_FALLING && cm.p[3].y_m == 60000 && mb_target_idx(&cm) == 1, "popped lane respawns at top, target stays lane 1");
     }
+    /* RV32I bitwise & shift encoder ops in Bits: build 42 via xori + slli, test srli/ori/andi/not/addi/clr */
+    {
+        MiniBits ro;
+        mb_only(&ro, 42);
+        CHECK(mb_op(&ro, MBOP_XORI) && ro.reg == 1u, "xori 1 -> 1");
+        CHECK(mb_op(&ro, MBOP_SLLI) && ro.reg == 2u, "slli -> 2");
+        CHECK(mb_op(&ro, MBOP_SLLI) && ro.reg == 4u, "slli -> 4");
+        CHECK(mb_op(&ro, MBOP_ORI)  && ro.reg == 5u, "ori 1 -> 5");
+        CHECK(mb_op(&ro, MBOP_SLLI) && ro.reg == 10u, "slli -> 10");
+        CHECK(mb_op(&ro, MBOP_SLLI) && ro.reg == 20u, "slli -> 20");
+        CHECK(mb_op(&ro, MBOP_XORI) && ro.reg == 21u, "xori 1 -> 21");
+        CHECK(mb_op(&ro, MBOP_SLLI) && ro.reg == 0u && ro.p[0].state == MBP_LOCKED, "slli -> 42 locks and fires");
+        mb_only(&ro, 200);
+        CHECK(mb_op(&ro, MBOP_NOT)  && ro.reg == 255u, "not 0 -> 255");
+        CHECK(mb_op(&ro, MBOP_ANDI) && ro.reg == 254u, "andi 0xFE -> 254");
+        CHECK(mb_op(&ro, MBOP_SRLI) && ro.reg == 127u, "srli -> 127");
+        CHECK(mb_op(&ro, MBOP_ADDI) && ro.reg == 128u, "addi 1 -> 128");
+        CHECK(mb_op(&ro, MBOP_CLR)  && ro.reg == 0u, "clr -> 0");
+    }
     for (u32 i = 0; i < MB_PACKETS; ++i) if (i != 2) m.p[i].value = 250 + i;   /* so no partial value hits another packet */
     u32 v = m.p[2].value; CHECK(mb_build(&m, v) && m.p[2].state == MBP_LOCKED, "calm still pops");
     mb_run(&m, MB_MISSILE_MS); CHECK(m.score == 1 && !m.paused, "calm does not pause");

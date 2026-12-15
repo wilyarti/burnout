@@ -14,6 +14,16 @@ const MODES = ['Timed', 'Calm'];               // index = MB_TIMED, MB_CALM in C
 const SOFT_INK = '#2E3440';
 // Exact RING p_rainbow stops from vis_core.c sampled across bits 7..0 (cyan/ultraviolet/green/yellow/orange/pink/magenta)
 const NEON_KEYS = ['#FF00CC', '#FF006C', '#FF3322', '#FF9700', '#C1F306', '#2DFF46', '#11E3FF', '#9D00FF'];
+const RISC_OPS = [
+  [1, 'slli',   '<< 1',   'slli x5, x5, 1',    '#11E3FF'],
+  [2, 'srli',   '>> 1',   'srli x5, x5, 1',    '#2DFF46'],
+  [3, 'xori 1', '^ 1',    'xori x5, x5, 1',    '#FF00CC'],
+  [4, 'ori 1',  '| 1',    'ori x5, x5, 1',     '#C1F306'],
+  [5, 'andi',   '& ~1',   'andi x5, x5, 0xFE', '#FF9700'],
+  [6, 'not',    '~x5',    'xori x5, x5, -1',   '#9D00FF'],
+  [7, 'addi 1', '+ 1',    'addi x5, x5, 1',    '#FFE600'],
+  [8, 'clr',    'x5 ^ x5','xor x5, x5, x5',    '#FF006C'],
+];
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
 const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');
@@ -118,7 +128,17 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     colWrap.append(wLab, btn);
     swRow.append(colWrap);
   }
-  sw.append(swRow);
+  const riscGrid = h('div', 'brisc'); riscGrid.hidden = true;
+  for (const [op, mn, sub, asm, col] of RISC_OPS) {
+    const b = h('button', 'brisc-btn mono'); b.type = 'button';
+    b.style.setProperty('--nc', col);
+    b.setAttribute('aria-label', asm);
+    b.append(h('b', null, mn), h('small', null, sub));
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); tapOp(op, asm); });
+    b.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tapOp(op, asm); } });
+    riscGrid.append(b);
+  }
+  sw.append(swRow, riscGrid);
   const bunker = h('div', 'bbunker');
   const bnkScore = h('div', 'bnk-lcd mono', '00');
   const bnkRoom = h('div', 'bnk-room');
@@ -131,9 +151,9 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   const comboBits = h('span', 'bcombo-bits');
   comboBar.append(comboTxt, comboBits);
   const ctl = h('div', 'bctl');
-  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bTarget = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
-  for (const b of [bRestart, bMode, bFmt, bTarget, bSound]) b.type = 'button';
-  ctl.append(bRestart, bMode, bFmt, bTarget, bSound);
+  const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bEnc = h('button', 'btn ghost small'), bTarget = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
+  for (const b of [bRestart, bMode, bFmt, bEnc, bTarget, bSound]) b.type = 'button';
+  ctl.append(bRestart, bMode, bFmt, bEnc, bTarget, bSound);
   const legend = h('p', 'legend', 'Tap neon keys to build register x5. Glowing = 1, dark = 0.');
   root.replaceChildren(hud, stage, live, bunker, comboBar, sw, sumline, ctl, legend);
 
@@ -151,6 +171,15 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   const mode = () => (store().mode === 0 && store().timedOpen ? 0 : 1);
   const isHex = () => ex.bits_format() === 1;
   const isClosest = () => store().closest !== false;
+  const isRisc = () => store().enc === 'risc';
+  function syncEncUi() {
+    const r = isRisc();
+    riscGrid.hidden = !r;
+    sw.classList.toggle('risc-mode', r);
+    legend.textContent = r
+      ? 'RISC-V bit ops drive register x5 (slli, srli, xori, ori, andi, not, addi, clr). Glowing = 1.'
+      : 'Tap neon keys to build register x5. Glowing = 1, dark = 0.';
+  }
   function renderCombo() {
     comboBits.replaceChildren();
     if (!lastCombo) {
@@ -181,8 +210,13 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     renderOverlay(); labels(); wake();
   }
   function tap(b) {
-    if (!started || overlay !== 'none') return;
+    if (!started || overlay !== 'none' || isRisc()) return;
     ex.bits_toggle(b);                          // flips, rejects (disabled switch) and fires are events
+    wake();
+  }
+  function tapOp(op, asm) {
+    if (!started || overlay !== 'none') return;
+    if (ex.bits_op(op)) { popMsg = asm; popUntil = performance.now() + 2000; }
     wake();
   }
   function setMode(m) { store().mode = m; persist(); labels(); }
@@ -206,12 +240,17 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
         btn('Decimal (128..1)', () => { ex.bits_set_format(0); labels(); renderOverlay(); }, isHex() ? 'btn ghost small' : 'btn small'),
         btn('Hex pairs (0x2A)', () => { ex.bits_set_format(1); labels(); renderOverlay(); }, isHex() ? 'btn small' : 'btn ghost small')
       );
+      const erow = h('div', 'brow');
+      erow.append(
+        btn('Neon Keys (8-bit)', () => { store().enc = 'keys'; persist(); syncEncUi(); labels(); renderOverlay(); }, isRisc() ? 'btn ghost small' : 'btn small'),
+        btn('RISC-V Bit Ops', () => { store().enc = 'risc'; persist(); syncEncUi(); labels(); renderOverlay(); }, isRisc() ? 'btn small' : 'btn ghost small')
+      );
       if (isHex()) ov.append(h('p', 'dim small', 'Hex pairs: split 8 bits into two 4-bit nibbles (A=10, B=11, C=12, D=13, E=14, F=15).'));
       const row = h('div', 'brow');
       row.append(btn('▶ Play', () => { setMode(1); begin(); }));
       if (st.timedOpen) row.append(btn('Ready for speed?', () => { setMode(0); begin(); }, 'btn ghost'));
       else row.append(h('p', 'dim small blocked', 'Pop ' + UNLOCK_POPS + ' in calm mode to open the optional timed round (' + Math.min(UNLOCK_POPS, st.calmPops | 0) + '/' + UNLOCK_POPS + ').'));
-      ov.append(frow, row);
+      ov.append(frow, erow, row);
     } else if (overlay === 'teach') {
       const v = lastPop;
       ov.append(h('h3', null, 'Fixed: ' + (isHex() ? hex2(v) : v)));
@@ -269,7 +308,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
 
   // ---------- DOM sync (only when C state changed) ----------
   function syncDom(now) {
-    const reg = ex.bits_reg(), mask = started ? ex.bits_mask() : 0xff, score = ex.bits_score(), lvl = ex.bits_level();
+    const reg = ex.bits_reg(), mask = (!started || isRisc()) ? 0xff : ex.bits_mask(), score = ex.bits_score(), lvl = ex.bits_level();
     if (reg !== seen.reg || mask !== seen.mask) {
       for (let b = 0; b < NBITS; b++) {
         const on = (reg >> b) & 1, ok = (mask >> b) & 1, el = swEl[b];
@@ -509,10 +548,12 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   });
   bFmt.addEventListener('click', () => { ex.bits_set_format(isHex() ? 0 : 1); labels(); renderCombo(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0); });
   bTarget.addEventListener('click', () => { store().closest = !isClosest(); ex.bits_set_closest(isClosest() ? 1 : 0); persist(); labels(); renderCombo(); draw(performance.now(), 0); });
+  bEnc.addEventListener('click', () => { store().enc = isRisc() ? 'keys' : 'risc'; persist(); syncEncUi(); labels(); resetDom(); syncDom(performance.now()); });
   bSound.addEventListener('click', () => { const v = !audio.on; api.setSound(v); if (onSound) onSound(v); });
   function labels() {
     bMode.textContent = store().timedOpen ? MODES[mode()] : 'Calm';
     bFmt.textContent = isHex() ? 'Hex' : 'Dec';
+    bEnc.textContent = isRisc() ? '⚡ RISC' : '⚡ Keys';
     bTarget.textContent = isClosest() ? '🎯 Closest' : '🎯 Any';
     bSound.textContent = audio.on ? '🔊 On' : '🔇 Off';
   }
@@ -520,7 +561,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
 
   const api = {
     show() {
-      active = true; resize(); ex.bits_set_closest(isClosest() ? 1 : 0); audio.soft(look() === 0); labels(); renderCombo(); wake();
+      active = true; resize(); ex.bits_set_closest(isClosest() ? 1 : 0); audio.soft(look() === 0); syncEncUi(); labels(); renderCombo(); wake();
       if (started && overlay === 'none' && !ex.bits_over()) { overlay = 'paused'; }   // coming back mid-run: wait for the player
       renderOverlay(); resetDom(); syncDom(performance.now()); draw(performance.now(), 0);
       if (!started) { for (let b = 0; b < NBITS; b++) swEl[b].classList.remove('on', 'off'); }

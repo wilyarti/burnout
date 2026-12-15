@@ -196,6 +196,7 @@ EXPORT u32  world_unlocked(void);
 EXPORT void bits_start(u32 mode, u32 seed);
 EXPORT void bits_tick(u32 dt_ms);
 EXPORT u32  bits_toggle(u32 bit);
+EXPORT u32  bits_op(u32 op);
 EXPORT void bits_resume(void);
 EXPORT u32  bits_event(void);
 EXPORT u32  bits_ev_a(void);
