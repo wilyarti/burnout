@@ -1,10 +1,11 @@
 /* BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd.
  * SPDX-License-Identifier: BSD-2-Clause (see LICENSE) */
 /* Mini game "Bubble Rows": a match-3 grid where every cell is a real register. 8 x 4 = 32 cells = x0..x31.
- * li loads the top card of a deck (powers of two) into a cell, mv copies a cell, add sums two cells, and three or
- * more equal values in a line pop. Grey cells are locked registers (x0 is always grey and 0; x5, the target-line
- * pointer, is locked too and only addi moves it). Goals count only lines popped on the target line, whose row is
- * the low two bits of x5. Calm by default; an optional timed mode deals a card into a random empty cell.
+ * li loads the top card of a deck (powers of two) into a cell, mv copies a cell, add/sub/xor/or/and combine two cells,
+ * slli/srli shift a cell by 1 bit, and three or more equal values in a line pop. Grey cells are locked registers
+ * (x0 is always grey and 0; x5, the target-line pointer, is locked too and only addi moves it). Goals count only lines
+ * popped on the target line, whose row is the low two bits of x5. Calm by default; an optional timed mode deals a card
+ * into a random empty cell without being reverted by undo.
  * Flat C99, one MiniBub struct owned by g_machine, fixed arrays, no heap. The caller supplies the seed and time step;
  * a run is reproducible from (level, seed, taps). Logic returns events; it never draws. */
 #ifndef BURNOUT_MINI_BUBBLES_H
@@ -17,20 +18,24 @@
 #define BB_PTR        5u        /* x5 (t0) holds the target line: row = x5 & 3 */
 #define BB_NEXT       3u        /* cards shown in the deck queue */
 #define BB_MAX_PROG   24u
-#define BB_LEVELS     6u        /* hand-made levels; everything after is generated */
+#define BB_LEVELS     12u       /* hand-made lesson levels; everything after is generated */
 #define BB_WILD       255u      /* all eight bits on: matches any value in a line */
 #define BB_EVQ        16u
 #define BB_DEAL_MS    6000u     /* timed mode: one card is dealt into a random empty cell this often */
 #define BB_MAX_DT_MS  100u
 
-enum { BBO_NONE = 0, BBO_LI = 1, BBO_MV = 2, BBO_ADD = 3, BBO_ADDI = 4 };
-enum { BBE_NONE = 0, BBE_EXEC, BBE_POP, BBE_REJECT, BBE_UNDO, BBE_MATCH, BBE_NEXT, BBE_DEAL };
+enum {
+    BBO_NONE = 0, BBO_LI = 1, BBO_MV = 2, BBO_ADD = 3, BBO_ADDI = 4,
+    BBO_XOR = 5, BBO_OR = 6, BBO_AND = 7, BBO_SLLI = 8, BBO_SRLI = 9, BBO_SUB = 10,
+    BBO_MAX = 10
+};
+enum { BBE_NONE = 0, BBE_EXEC, BBE_POP, BBE_REJECT, BBE_UNDO, BBE_MATCH, BBE_NEXT, BBE_DEAL, BBE_SHIFT_LOSS };
 enum { BBR_NONE = 0, BBR_OP, BBR_LOCKED, BBR_FULL, BBR_ARGS, BBR_WON };
 enum { BBH_NONE = 0, BBH_NEXT = 1, BBH_OFFPATH = 2 };
 
-typedef struct { u8 op, rd, rs1, rs2; i32 imm; } BbIns;        /* li: imm = the card that was loaded; addi: +1 / -1 */
+typedef struct { u8 op, rd, rs1, rs2; i32 imm; } BbIns;        /* li: imm = card loaded; addi: +1/-1; slli/srli: 1 */
 typedef struct { u32 type, a, b; } BbEvent;
-typedef struct { u32 reg[BB_CELLS]; u32 q[BB_NEXT]; u32 deck_pos, rng, count; } BbSnap;
+typedef struct { u32 reg[BB_CELLS]; u32 q[BB_NEXT]; u32 deck_pos, rng, count, deals; } BbSnap;
 
 typedef struct {
     u32 rng;                                /* xorshift32 state: deck and generator */

@@ -889,13 +889,14 @@ static void test_bubbles_levels_and_hints(void) {
     MiniBub m;
     for (u32 lv = 0; lv < BB_LEVELS; ++lv) {
         bb_start(&m, lv, 3);
+        CHECK(m.script_n > 0 && m.mix_n == 0, "tutorial level %u uses a fixed scripted deck", lv + 1);
         BbIns h; u32 steps = 0;
         while (bb_hint(&m, &h) == BBH_NEXT) { CHECK(bb_exec(&m, h.op, h.rd, h.rs1, h.rs2, h.imm), "hint is playable (level %u)", lv + 1); ++steps; }
-        CHECK(m.won && m.stars == 3 && steps == m.par, "level %u solved by following hints in %u moves", lv + 1, m.par);
+        CHECK(m.won && m.stars == 3 && steps <= m.par && steps == m.par, "level %u solved by following hints in %u moves", lv + 1, m.par);
         CHECK(bb_hint(&m, &h) == BBH_NONE, "no hint after a win");
         CHECK(!(m.locked & (1u << 0)) == 0 && (m.locked & (1u << BB_PTR)), "x0 and x5 always locked");
     }
-    u32 pars[BB_LEVELS] = { 1, 3, 6, 5, 3, 4 };
+    u32 pars[BB_LEVELS] = { 1, 3, 6, 5, 3, 4, 2, 3, 3, 4, 3, 5 };
     for (u32 lv = 0; lv < BB_LEVELS; ++lv) { bb_start(&m, lv, 3); CHECK(m.par == pars[lv], "level %u par %u want %u", lv + 1, m.par, pars[lv]); }
     CHECK(bb_stars_for(2, 2) == 3 && bb_stars_for(3, 2) == 2 && bb_stars_for(4, 2) == 2 && bb_stars_for(5, 2) == 1 && bb_stars_for(99, 2) == 1, "star par");
     bb_start(&m, 1, 3);                              /* going over par earns fewer stars and never fails */
@@ -924,23 +925,23 @@ static void test_bubbles_deck_and_generator(void) {
     CHECK(memcmp(seqa, seqb, sizeof seqa) == 0, "the deck is deterministic for a seed");
     for (u32 i = 0; i < 24; ++i) if (seqa[i] != seqc[i]) ++diff;
     CHECK(diff > 0, "different seeds deal different decks");
-    u32 kinds[8] = {0}, ptr_levels = 0;
+    u32 kinds[12] = {0}, ptr_levels = 0;
     for (u32 seed = 1; seed <= 150; ++seed) {
         MiniBub m; bb_start(&m, BB_LEVELS, seed * 2654435761u);
         for (u32 row = 0; row < 8; ++row, bb_next(&m)) {
-            CHECK(m.par == m.nsol && m.par >= 3 && m.par <= 7 && m.goal_n >= 1 && m.goal_n <= 2 && m.n == 0 && !m.won, "level shape");
+            CHECK(m.par == m.nsol && m.par >= 3 && m.par <= 8 && m.goal_n >= 1 && m.goal_n <= 2 && m.n == 0 && !m.won, "level shape");
             CHECK(m.mix_n >= 2 && m.mix_n <= 4, "deck mix has 2..4 distinct values");
             CHECK((m.locked & 1u) && (m.locked & (1u << BB_PTR)) && __builtin_popcount(m.locked) >= 2, "x0 and x5 locked");
             u32 nz = 0; for (u32 i = 0; i < BB_CELLS; ++i) nz += m.reg[i] != 0 && i != BB_PTR;
             CHECK(nz == 0, "a generated level starts with an empty grid");
             if (m.palette & (1u << BBO_ADDI)) { ++ptr_levels; CHECK(m.sol[0].op == BBO_ADDI, "pointer levels start by moving the line"); }
-            kinds[m.last_kind < 8 ? m.last_kind : 7]++;
+            kinds[m.last_kind < 12 ? m.last_kind : 11]++;
             for (u32 i = 0; i < m.nsol; ++i) CHECK((m.palette >> m.sol[i].op) & 1u, "solution stays inside the palette");
             CHECK(bb_play_sol(&m) && m.won && m.stars == 3 && m.n == m.par, "generated level solvable in par (seed %u row %u)", seed, row);
             CHECK(m.goal_count == m.goal_n, "goal reached exactly");
         }
     }
-    for (u32 k = 0; k < 5; ++k) CHECK(kinds[k] > 20, "generator uses recipe %u (%u times)", k, kinds[k]);
+    for (u32 k = 0; k < 11; ++k) CHECK(kinds[k] > 10, "generator uses recipe %u (%u times)", k, kinds[k]);
     CHECK(ptr_levels > 20, "pointer levels appear (%u)", ptr_levels);
 }
 static void test_bubbles_timed_and_exports(void) {
@@ -979,6 +980,77 @@ static void test_bubbles_timed_and_exports(void) {
     Buf bg = buf_init((char[32]){0}, 32); BbIns ad = { BBO_ADD, 3, 1, 2, 0 }; bb_fmt(&bg, &ad, 1);
     CHECK(!strcmp(bg.p, "add x3, x1, x2"), "fmt add '%s'", bg.p);
 }
+static void test_bubbles_new_ops_and_undo(void) {
+    MiniBub m;
+    /* Level 12 has all ops unlocked */
+    bb_start(&m, 11, 1); m.goal_n = 99;
+    m.reg[9] = 3; m.reg[10] = 1;
+    CHECK(bb_exec(&m, BBO_XOR, 11, 9, 10, 0) && m.reg[11] == 2, "xor: 3 ^ 1 = 2");
+    CHECK(bb_exec(&m, BBO_XOR, 12, 9, 9, 0) && m.reg[12] == 0, "xor: equal cells cancel to 0");
+    m.reg[13] = 2;
+    CHECK(bb_exec(&m, BBO_OR, 14, 13, 13, 0) && m.reg[14] == 2, "or: 2 | 2 = 2 (no carry)");
+    m.reg[15] = 6;
+    CHECK(bb_exec(&m, BBO_OR, 16, 9, 15, 0) && m.reg[16] == 7, "or: 3 | 6 = 7");
+    m.reg[17] = 12;
+    CHECK(bb_exec(&m, BBO_AND, 18, 15, 17, 0) && m.reg[18] == 4, "and: 6 & 12 = 4");
+    CHECK(bb_exec(&m, BBO_AND, 19, 10, 13, 0) && m.reg[19] == 0, "and: 1 & 2 = 0");
+    CHECK(bb_exec(&m, BBO_SUB, 20, 17, 15, 0) && m.reg[20] == 6, "sub: 12 - 6 = 6");
+    CHECK(bb_exec(&m, BBO_SUB, 21, 10, 13, 0) && m.reg[21] == 0xFFFFFFFFu, "sub: real 32-bit wrap");
+
+    /* shifts: slli/srli by 1, real 32-bit values, shift-loss events, bad imm rejection */
+    bb_start(&m, 11, 1); m.goal_n = 99;
+    m.reg[9] = 4;
+    CHECK(bb_reject(&m, BBO_SLLI, 10, 9, 0, 2, BBR_ARGS), "slli rejects imm != 1");
+    CHECK(bb_reject(&m, BBO_SRLI, 10, 9, 0, 0, BBR_ARGS), "srli rejects imm != 1");
+    CHECK(bb_exec(&m, BBO_SLLI, 10, 9, 0, 1) && m.reg[10] == 8, "slli: 4 << 1 = 8");
+    CHECK(bb_drain(&m, BBE_SHIFT_LOSS) == 0, "slli 4 has no bit-7 loss");
+    m.reg[11] = 128;
+    CHECK(bb_exec(&m, BBO_SLLI, 12, 11, 0, 1) && m.reg[12] == 256u, "slli: 128 << 1 = 256 (32-bit)");
+    CHECK(bb_drain(&m, BBE_SHIFT_LOSS) == 1, "slli 128 emits shift-loss event");
+    m.reg[13] = 17;
+    CHECK(bb_exec(&m, BBO_SRLI, 14, 13, 0, 1) && m.reg[14] == 8u, "srli: 17 >> 1 = 8");
+    CHECK(bb_drain(&m, BBE_SHIFT_LOSS) == 1, "srli 17 emits bit-0 loss event");
+    m.reg[15] = 1;
+    CHECK(bb_exec(&m, BBO_SRLI, 16, 15, 0, 1) && m.reg[16] == 0u, "srli: 1 >> 1 = 0");
+
+    /* x0 and grey locks enforced for all new ops */
+    bb_start(&m, 11, 1); m.locked |= 1u << 10; m.reg[9] = 4;
+    CHECK(bb_reject(&m, BBO_XOR, 0, 9, 9, 0, BBR_LOCKED), "xor rejects x0");
+    CHECK(bb_reject(&m, BBO_OR, 10, 9, 9, 0, BBR_LOCKED), "or rejects grey");
+    CHECK(bb_reject(&m, BBO_AND, 11, 10, 9, 0, BBR_LOCKED), "and rejects grey src");
+    CHECK(bb_reject(&m, BBO_SLLI, 0, 9, 0, 1, BBR_LOCKED), "slli rejects x0");
+    CHECK(bb_reject(&m, BBO_SRLI, 10, 9, 0, 1, BBR_LOCKED), "srli rejects grey");
+    CHECK(bb_reject(&m, BBO_SUB, BB_PTR, 9, 9, 0, BBR_LOCKED), "sub rejects x5");
+
+    /* formatting for all new ops */
+    const struct { BbIns ins; const char *want; } fmts[] = {
+        { { BBO_XOR,  11, 9, 10, 0 }, "xor x11, x9, x10" },
+        { { BBO_OR,   11, 9, 10, 0 }, "or x11, x9, x10" },
+        { { BBO_AND,  11, 9, 10, 0 }, "and x11, x9, x10" },
+        { { BBO_SLLI, 11, 9,  0, 1 }, "slli x11, x9, 1" },
+        { { BBO_SRLI, 11, 9,  0, 1 }, "srli x11, x9, 1" },
+        { { BBO_SUB,  11, 9, 10, 0 }, "sub x11, x9, x10" },
+    };
+    for (u32 i = 0; i < 6; ++i) {
+        Buf b = buf_init((char[32]){0}, 32);
+        bb_fmt(&b, &fmts[i].ins, 0);
+        CHECK(!strcmp(b.p, fmts[i].want), "fmt '%s' want '%s'", b.p, fmts[i].want);
+    }
+
+    /* x5 real register value on level 3 is 2 (not 3) */
+    bb_start(&m, 2, 1);
+    CHECK(m.reg[BB_PTR] == 2u && bb_row(&m) == 2u, "level 3 x5 real value is 2");
+
+    /* timed mode: undo only reverts the player instruction, never a timed deal */
+    bb_start(&m, 1, 7); bb_set_timed(&m, 1);
+    CHECK(bb_exec(&m, BBO_LI, 9, 0, 0, 0) && m.reg[9] == 2u, "timed undo: player li x9");
+    for (u32 t = 0; t < BB_DEAL_MS; t += 100) bb_tick(&m, 100);
+    CHECK(m.deals == 1, "timed undo: one deal landed");
+    u32 dealt_cell = 99, dealt_val = 0;
+    for (u32 i = 1; i < BB_CELLS; ++i) if (i != BB_PTR && i != 9 && m.reg[i]) { dealt_cell = i; dealt_val = m.reg[i]; }
+    CHECK(dealt_cell < BB_CELLS && dealt_val > 0, "timed undo: found dealt cell");
+    CHECK(bb_undo(&m) && m.reg[9] == 0 && m.reg[dealt_cell] == dealt_val && m.deals == 1, "undo reverts player li without undoing timed deal");
+}
 static void test_bubbles_no_heap(void) {
     static const char *const files[] = { "core/mini_bubbles.c", "core/mini_bubbles.h" };
     static const char *const banned[] = { "mall" "oc", "cal" "loc", "real" "loc", "fr" "ee(", "<stdlib.h>" };
@@ -1009,6 +1081,7 @@ int main(void) {
     test_bubbles_levels_and_hints();
     test_bubbles_deck_and_generator();
     test_bubbles_timed_and_exports();
+    test_bubbles_new_ops_and_undo();
     test_bubbles_no_heap();
     test_theme();
     test_new_encodings();

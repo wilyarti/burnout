@@ -177,11 +177,11 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
 {
   let bad = 0;
   const follow = () => { let g = 0; while (ex.bub_hint() === 1 && g++ < 16) if (!ex.bub_exec(ex.bub_hint_field(0), ex.bub_hint_field(1), ex.bub_hint_field(2), ex.bub_hint_field(3), ex.bub_hint_field(4) | 0)) { bad++; break; } };
-  for (let lv = 0; lv < 6; lv++) {
+  for (let lv = 0; lv < 12; lv++) {
     ex.bub_start(lv, 5); follow();
     if (!ex.bub_won() || ex.bub_stars() !== 3 || ex.bub_prog_len() !== ex.bub_par()) bad++;
   }
-  for (let sd = 1; sd <= 30; sd++) { ex.bub_start(6, sd * 7919); follow(); if (!ex.bub_won() || ex.bub_level() !== 6) bad++; }
+  for (let sd = 1; sd <= 30; sd++) { ex.bub_start(12, sd * 7919); follow(); if (!ex.bub_won() || ex.bub_level() !== 12) bad++; }
   ex.bub_start(0, 5); ex.bub_exec(1, 11, 0, 0, 0);
   if (s(ex.bub_prog_text(0, 0)) !== 'li x11, 4' || s(ex.bub_prog_text(0, 1)) !== 'addi x11, x0, 4' || !ex.bub_won() || ex.bub_reg(9) !== 0) bad++;
   ex.bub_start(5, 5); ex.bub_exec(4, 5, 5, 0, -1);

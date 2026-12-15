@@ -128,7 +128,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   for (const b of [bRestart, bMode, bFmt, bSound]) b.type = 'button';
   ctl.append(bRestart, bMode, bFmt, bSound);
   const legend = h('p', 'legend', 'Tap bit switches to match a falling bot. High nibble (green) + low nibble (red) build register x5.');
-  root.replaceChildren(hud, stage, live, sw, bunker, sumline, ctl, legend);
+  root.replaceChildren(hud, stage, live, bunker, sw, sumline, ctl, legend);
 
   const ctx2d = canvas.getContext('2d');
   let W = 340, dpr = 1;
