@@ -170,30 +170,34 @@ export function createRefreshWorkspace({
 
   // ---------------- 2. Collapsible & Expandable Floating Panels ----------------
   const isWide = () => window.innerWidth >= 760;
+  const PANEL_KEYS = ['memtree', 'unlocks', 'code', 'tools', 'tooltip'];
   const panels = {
     code: document.getElementById('rf-win-code'),
     tools: document.getElementById('rf-win-tools'),
     tooltip: document.getElementById('rf-win-tooltip'),
     memtree: document.getElementById('rf-win-memtree'),
+    unlocks: document.getElementById('rf-win-unlocks'),
   };
   const dockBtns = {
     code: document.getElementById('rf-dock-code'),
     tools: document.getElementById('rf-dock-tools'),
     tooltip: document.getElementById('rf-dock-tooltip'),
     memtree: document.getElementById('rf-dock-memtree'),
+    unlocks: document.getElementById('rf-dock-unlocks'),
     tree: document.getElementById('rf-dock-tree'),
     board: document.getElementById('rf-dock-board'),
   };
 
-  let panelState = { code: true, tools: false, tooltip: false, memtree: false };
+  let panelState = { memtree: true, unlocks: false, code: false, tools: false, tooltip: false };
   try {
     const saved = JSON.parse(localStorage.getItem(PANELS_KEY) || 'null');
     if (saved && typeof saved === 'object') {
       panelState = {
-        code: typeof saved.code === 'boolean' ? saved.code : true,
+        memtree: typeof saved.memtree === 'boolean' ? saved.memtree : true,
+        unlocks: typeof saved.unlocks === 'boolean' ? saved.unlocks : false,
+        code: typeof saved.code === 'boolean' ? saved.code : false,
         tools: typeof saved.tools === 'boolean' ? saved.tools : false,
         tooltip: typeof saved.tooltip === 'boolean' ? saved.tooltip : false,
-        memtree: typeof saved.memtree === 'boolean' ? saved.memtree : false,
       };
     }
   } catch {}
@@ -203,7 +207,7 @@ export function createRefreshWorkspace({
   }
 
   function applyPanels() {
-    for (const key of ['code', 'tools', 'tooltip', 'memtree']) {
+    for (const key of PANEL_KEYS) {
       const el = panels[key];
       const open = !!panelState[key];
       if (el) {
@@ -215,7 +219,7 @@ export function createRefreshWorkspace({
         dockBtns[key].setAttribute('aria-pressed', open ? 'true' : 'false');
       }
     }
-    const anyOpen = panelState.code || panelState.tools || panelState.tooltip || panelState.memtree;
+    const anyOpen = PANEL_KEYS.some((k) => panelState[k]);
     if (dockBtns.board) {
       dockBtns.board.classList.toggle('is-on', !anyOpen);
       dockBtns.board.setAttribute('aria-pressed', !anyOpen ? 'true' : 'false');
@@ -237,7 +241,7 @@ export function createRefreshWorkspace({
     setPanelOpen(key, !panelState[key]);
   }
 
-  for (const key of ['code', 'tools', 'tooltip', 'memtree']) {
+  for (const key of PANEL_KEYS) {
     dockBtns[key]?.addEventListener('click', () => togglePanel(key));
     panels[key]?.querySelector('[data-win-close]')?.addEventListener('click', () => setPanelOpen(key, false));
     panels[key]?.querySelector('[data-win-max]')?.addEventListener('click', () => {
@@ -250,14 +254,11 @@ export function createRefreshWorkspace({
   });
 
   dockBtns.board?.addEventListener('click', () => {
-    const anyOpen = panelState.code || panelState.tools || panelState.tooltip || panelState.memtree;
+    const anyOpen = PANEL_KEYS.some((k) => panelState[k]);
     if (anyOpen) {
-      panelState.code = false;
-      panelState.tools = false;
-      panelState.tooltip = false;
-      panelState.memtree = false;
+      for (const k of PANEL_KEYS) panelState[k] = false;
     } else {
-      panelState.code = true;
+      panelState.memtree = true;
     }
     persistPanels();
     applyPanels();
@@ -265,7 +266,7 @@ export function createRefreshWorkspace({
 
   // Desktop draggable floating windows via titlebar (uses CSS classes + transform)
   let topZ = 30;
-  for (const key of ['code', 'tools', 'tooltip']) {
+  for (const key of ['code', 'tools', 'tooltip', 'unlocks']) {
     const win = panels[key];
     const bar = win?.querySelector('.rf-win-bar');
     if (!win || !bar) continue;

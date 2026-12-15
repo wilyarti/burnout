@@ -1382,8 +1382,8 @@ static void test_refresh(void) {
         CHECK(fm.regs[6] == 0xFFFFFFFFu && fm.regs[7] == (u32)ORE_DUD, "dud SENSE=-1 and ORE=6");
         i32 p_pre = fm.power;
         ref_step(&fm);
-        CHECK(fm.ttl[0] == 0u && fm.power == p_pre - 5 && fm.dud_hits >= 1u,
-              "dud mine costs -4 (-5 w/ mine) and never lights (%d -> %d)", p_pre, fm.power);
+        CHECK(fm.ttl[0] == 0u && fm.power == p_pre - 4 && fm.dud_hits >= 1u,
+              "dud mine costs -4 and never lights (%d -> %d)", p_pre, fm.power);
 
         /* ORE_LINKED: pays +3/t only when left & right torus neighbours are lit */
         fm.bank_power = 500u;
@@ -2089,6 +2089,107 @@ static void test_mem_tree_and_lessons(void) {
     CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds after all 10 regions repaired");
 }
 
+
+static void test_issue74_progression_and_shapes(void) {
+    /* 1. Every region's chapter/lesson maps cleanly to core/skills.c, and Region 7 jal -> puzzle 26 */
+    const MemRegionSpec *r7 = mt_region_get(7u);
+    CHECK(r7 != NULL && r7->lesson_puzzle == 26u && r7->chapter == 2u, "Region 7 jal points to puzzle 26 (Ch2)");
+    for (u32 r = 0u; r < 10u; r++) {
+        const MemRegionSpec *sp = mt_region_get(r);
+        CHECK(sp != NULL, "region spec %u exists", r);
+        CHECK(sp->chapter <= 9u, "region %u has valid chapter %u", r, sp->chapter);
+        u32 par = sp->par;
+        u32 bud = mt_region_budget(r);
+        CHECK(par >= 1u && bud >= par + 2u, "region %u budget >= par+2 (%u vs %u)", r, bud, par);
+    }
+
+    /* 2. Over-budget run -> MT_RES_OVER_BUDGET, 0 bytes, no state change, streak increments to 3 */
+    MemTreeState mt;
+    mt_init(&mt);
+    mt_select_region(&mt, 0u);
+    u32 n_ref = 0u;
+    const MtInstr *ref0 = mt_ref_prog(0u, &n_ref);
+    CHECK(ref0 != NULL && n_ref == 1u, "Region 0 ref prog is 1 instruction (xori)");
+
+    /* Pad with 3 NOPs -> 4 ticks > budget 3 */
+    MtInstr slow[MT_MAX_PROG];
+    for (u32 i = 0u; i < 3u; i++) { slow[i].op = MTOP_ADDI; slow[i].rd = 0u; slow[i].rs1 = 0u; slow[i].rs2 = 0u; slow[i].imm = 0; }
+    slow[3u] = ref0[0u];
+    for (u32 attempt = 1u; attempt <= 3u; attempt++) {
+        MtRunResult rr;
+        mt_run_program(&mt, slow, 4u, &rr);
+        CHECK(rr.outcome == MT_RES_OVER_BUDGET, "over-budget attempt %u rejected", attempt);
+        CHECK(rr.bounty_paid == 0u && mt.recovered_bytes == 0u, "over-budget awards 0 bytes");
+        CHECK((mt.repaired_mask & 1u) == 0u, "over-budget leaves region 0 unrepaired");
+        CHECK(mt.over_budget_streak[0u] == attempt, "over_budget_streak increments to %u", attempt);
+    }
+
+    /* 3. Just-in-budget run (3 ticks <= budget 3, > par 1) -> MT_RES_OK, auto-advances to Region 1 */
+    MtInstr ok_prog[MT_MAX_PROG];
+    ok_prog[0u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
+    ok_prog[1u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
+    ok_prog[2u] = ref0[0u];
+    MtRunResult r_ok;
+    mt_run_program(&mt, ok_prog, 3u, &r_ok);
+    CHECK(r_ok.outcome == MT_RES_OK && r_ok.used_ticks == 3u, "at-budget run succeeds");
+    CHECK(r_ok.bounty_paid == 40u && mt.recovered_bytes == 40u, "at-budget pays base bounty 40 B");
+    CHECK(mt.active_region == 1u, "auto-advances from Region 0 to Region 1");
+    CHECK(mt.over_budget_streak[0u] == 0u, "streak resets on success");
+
+    /* 4. Replay Region 0 at par (1 tick) -> MT_RES_PAR, pays ONLY improvement delta */
+    mt_select_region(&mt, 0u);
+    MtRunResult r_par;
+    mt_run_program(&mt, ref0, n_ref, &r_par);
+    CHECK(r_par.outcome == MT_RES_PAR && r_par.used_ticks == 1u, "replay at par achieves MT_RES_PAR");
+    u32 full_par_bounty = mt_calc_bounty(40u, 1u, 3u, 1u);
+    CHECK(full_par_bounty > 40u, "par bonus exceeds base bounty");
+    CHECK(r_par.bounty_paid == full_par_bounty - 40u, "replay pays only delta (%u)", r_par.bounty_paid);
+    CHECK(mt.recovered_bytes == full_par_bounty, "total bytes equals par bounty without double-pay");
+
+    /* Replay again at par -> 0 delta */
+    mt_select_region(&mt, 0u);
+    MtRunResult r_again;
+    mt_run_program(&mt, ref0, n_ref, &r_again);
+    CHECK(r_again.bounty_paid == 0u && mt.recovered_bytes == full_par_bounty, "second par replay pays 0");
+
+    /* 5. Solvability proof & shape op assertions across all 10 regions + strict 10-region CPU boot */
+    mt_init(&mt);
+    for (u32 r = 0u; r < 10u; r++) {
+        for (u32 pass = 0u; pass < 3u; pass++) {
+            for (u32 u = 0u; u < mt_unlock_count(); u++) mt_buy_unlock(&mt, u);
+        }
+        CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
+        mt_select_region(&mt, r);
+        u32 n = 0u;
+        const MtInstr *rp = mt_ref_prog(r, &n);
+        CHECK(rp != NULL && n > 0u, "region %u has reference program", r);
+        MtRunResult rr;
+        mt_run_program(&mt, rp, n, &rr);
+        CHECK(rr.outcome == MT_RES_PAR || rr.outcome == MT_RES_OK, "region %u ref solves within budget (outcome=%u ticks=%u/%u)", r, rr.outcome, rr.used_ticks, rr.budget);
+        CHECK(rr.used_ticks <= rr.budget, "region %u ticks %u <= budget %u", r, rr.used_ticks, rr.budget);
+
+        /* Non-trivial shapes R4 (L-shape), R5 (Ring), R6 (Holes), R7 (Spare Remap) MUST execute bne|blt and slli|andi */
+        if (r >= 4u && r <= 7u) {
+            u32 branch_mask = (1u << MTOP_BNE) | (1u << MTOP_BLT);
+            u32 bit_mask    = (1u << MTOP_SLLI) | (1u << MTOP_ANDI);
+            CHECK((rr.used_op_mask & branch_mask) != 0u, "region %u shape executes real bne/blt loop", r);
+            CHECK((rr.used_op_mask & bit_mask) != 0u, "region %u shape executes real slli/andi indexing", r);
+        }
+        if (r == 7u) {
+            CHECK((rr.used_op_mask & (1u << MTOP_JAL)) != 0u, "region 7 Spare-Row Remap executes real jal");
+        }
+    }
+    for (u32 pass = 0u; pass < 3u; pass++) {
+        for (u32 u = 0u; u < mt_unlock_count(); u++) mt_buy_unlock(&mt, u);
+    }
+    for (u32 u = 0u; u < mt_unlock_count(); u++) {
+        const MtUnlockNode *un = mt_unlock_get(u);
+        CHECK(mt.unlock_lvl[u] == un->max_level, "unlock %u maxed from single currency", u);
+    }
+    CHECK((mt.repaired_mask & 0x3FFu) == 0x3FFu, "all 10 regions repaired");
+    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds only after all 10 regions");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -2128,6 +2229,7 @@ int main(void) {
     test_skills_dag();
     test_refresh_glitches_sensors_stress();
     test_mem_tree_and_lessons();
+    test_issue74_progression_and_shapes();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

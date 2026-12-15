@@ -468,4 +468,45 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   }
   if (m69) { console.log('mem_tree_issue69 failed:', m69); fail++; } else console.log('mem_tree_issue69 ok');
 }
+
+// Issue #74: Real RV32I region runner, budget/auto-advance, 3x over-budget streak, Unlock Tree & Course Modal
+{
+  let m74 = 0;
+  const rfMod74 = new WebAssembly.Module(readFileSync(new URL('../web/refresh.wasm', import.meta.url)));
+  const rx74 = (await WebAssembly.instantiate(rfMod74, {})).exports;
+  rx74.mt_w_init();
+  if (rx74.mt_w_unlock_count() !== 10) m74++;
+  if (rx74.mt_w_reg_lesson(7) !== 26 || rx74.mt_w_reg_chapter(7) !== 2) m74++;
+  // Over-budget 3x triggers streak == 3 without awarding bytes
+  rx74.mt_w_select_region(0);
+  rx74.mt_w_prog_clear();
+  rx74.mt_w_prog_push(1, 0, 0, 0, 0);
+  rx74.mt_w_prog_push(1, 0, 0, 0, 0);
+  rx74.mt_w_prog_push(1, 0, 0, 0, 0);
+  rx74.mt_w_prog_push(4, 10, 10, 0, 1);
+  for (let i = 0; i < 3; i++) {
+    if (rx74.mt_w_run_prog() !== 1) m74++;
+  }
+  if (rx74.mt_w_over_streak(0) !== 3 || rx74.mt_w_recovered_bytes() !== 0) m74++;
+  // Load ref prog for R0, run -> par bonus + auto-advance to R1
+  rx74.mt_w_prog_load_ref(0);
+  const st0 = rx74.mt_w_run_prog();
+  if (st0 !== 3 || rx74.mt_w_active_region() !== 1 || rx74.mt_w_recovered_bytes() < 60) m74++;
+  // Buy unlock 1 (andi, 30 B)
+  if (rx74.mt_w_buy_unlock(1) !== 1 || rx74.mt_w_unlock_lvl(1) !== 1) m74++;
+  // Chapter completion tracking + skills.wasm sk_chapter
+  rx74.mt_w_complete_chapter(0);
+  if (rx74.mt_w_chapter_done(0) !== 1) m74++;
+  const skMod74 = new WebAssembly.Module(readFileSync(new URL('../web/skills.wasm', import.meta.url)));
+  const sx74 = (await WebAssembly.instantiate(skMod74, {})).exports;
+  if (sx74.sk_chapter(0) > 9 && sx74.sk_chapter(0) !== 255) m74++;
+  // UI DOM IDs & zero mining/coin wording
+  const rfHtml74 = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
+  for (const id of ['rf-next-goal-strip', 'rf-win-unlocks', 'rf-course-modal', 'rf-course-suggest', 'rf-ng-budget-prog', 'rf-ng-unlock-prog']) {
+    if (!rfHtml74.includes(id)) m74++;
+  }
+  const cmJs = readFileSync(new URL('../web/refresh_course_modal.js', import.meta.url), 'utf8');
+  if (!cmJs.includes('loadCore') || /\b(mining|coin|coins)\b/i.test(cmJs)) m74++;
+  if (m74) { console.log('mem_tree_issue74 failed:', m74); fail++; } else console.log('mem_tree_issue74 ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

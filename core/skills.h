@@ -35,6 +35,7 @@ typedef struct {
     u8          datasheet_tier; /* 1..20 module data sheet in Refresh, or 0 */
     u8          lesson_lo;      /* first index.html puzzle teaching this skill, or SKILL_NO_LESSON */
     u8          lesson_hi;      /* last index.html puzzle teaching this skill, or SKILL_NO_LESSON */
+    u8          chapter;        /* index.html course chapter 0..9, or SKILL_NO_LESSON */
     const char *name;
     const char *desc;
     const char *encoding;
@@ -48,6 +49,7 @@ const SkillNode *skills_get(u32 idx);
 i32              skills_find(const char *id);
 u32              skills_rv32i_count(void);
 u32              skills_validate_dag(void);     /* returns 1 if valid DAG, all reqs exist, all reachable, 40 RV32I */
-u32              skills_validate_lessons(void); /* returns 1 if every Refresh-required RV32I insn has valid lesson_lo..lesson_hi */
+u32              skills_validate_lessons(void);
+u8               skills_puzzle_chapter(u8 puzzle_idx); /* returns 1 if every Refresh-required RV32I insn has valid lesson_lo..lesson_hi */
 
 #endif
