@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
+<!-- BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="soft">
 <head>
@@ -12,18 +12,18 @@
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#FFF8EF">
-<meta name="description" content="BURNOUT Refresh: persistent RV32I & ARM64 control-loop field with 7 ore types, dual architecture skill trees, I2C/SPI/UART Library ROMs, dual-core drone, and GitHub Actions scoreboard.">
+<meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, one-time fault repairs, bus drivers, and live diagnostic sensors.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.28">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.29">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.28">
-<script type="module" src="refresh.js?v=20261215.28"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.29">
+<script type="module" src="refresh.js?v=20261215.29"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
   <!-- Full-viewport 2D Pan & Zoom Game Board -->
   <section class="rf-stage-wrap rf-board-layer" aria-label="2D Pan and Zoom Board">
-    <canvas id="rf-canvas" class="rf-canvas" aria-label="Persistent DRAM ore field and drone"></canvas>
+    <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM memory bank repair field and robot"></canvas>
     <div class="rf-zoom-ctl" aria-label="Board zoom controls">
       <button id="rf-zoom-in" class="rf-zbtn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
       <span id="rf-zoom-pct" class="rf-zpct mono">100%</span>
@@ -34,20 +34,20 @@
 
   <!-- Floating Top HUD Bar -->
   <header class="rf-bar rf-float-top">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.28">← Map</a>
-    <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
-    <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.28" aria-label="Skill Tree" title="Skill Tree">🌳</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.29">← Map</a>
+    <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Task 1/10</button>
+    <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">0 B</button>
+    <a class="rf-btn rf-pill" href="skills.html?v=20261215.29" aria-label="Skill Tree" title="Skill Tree">🌳</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
   </header>
 
   <section class="rf-hud rf-float-hud" aria-label="Status">
-    <div class="rf-stat rf-stat-main"><span>Rate</span><strong id="rf-rate" class="mono">+0.0/t</strong><small id="rf-best" class="mono">Best +0.0/t</small></div>
-    <div class="rf-stat"><span>Power</span><strong id="rf-bank-hud" class="mono">⚡0</strong><small id="rf-power" class="mono">Cap 24</small></div>
-    <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/1</strong><small id="rf-field-lbl" class="mono">1×1</small></div>
-    <button id="rf-stress-btn" class="rf-stat rf-stat-btn" type="button" title="Robot Stress — tap for a chill break in Bits, Bubbles, or Grid"><span>Stress</span><strong id="rf-stress-val" class="mono">😌 0%</strong><small id="rf-stress-sub" class="mono">Calm</small></button>
+    <div class="rf-stat rf-stat-main"><span>Rate</span><strong id="rf-rate" class="mono">+0.0 B/t</strong><small id="rf-best" class="mono">Best +0.0 B/t</small></div>
+    <div class="rf-stat"><span>Bytes</span><strong id="rf-bank-hud" class="mono">0 B</strong><small id="rf-power" class="mono">Cap 24</small></div>
+    <div class="rf-stat"><span>Intact</span><strong id="rf-alive" class="mono">0/1</strong><small id="rf-field-lbl" class="mono">1×1</small></div>
+    <button id="rf-stress-btn" class="rf-stat rf-stat-btn" type="button" title="Bot Thermal Stress — tap for a calm break in Bits, Bubbles, or Grid"><span>Stress</span><strong id="rf-stress-val" class="mono">😌 0%</strong><small id="rf-stress-sub" class="mono">Calm</small></button>
     <div class="rf-stat"><span>Lines</span><strong id="rf-par" class="mono">0/6</strong><small id="rf-dirty-lbl" class="mono">Live</small></div>
   </section>
 
@@ -123,24 +123,50 @@
       </div>
     </div>
     <div class="rf-win-body">
-      <div id="rf-tile-tip" class="rf-tile-tip">Tap any tile on the board to inspect it, or watch the drone cell below.</div>
+      <div id="rf-tile-tip" class="rf-tile-tip">Tap any DRAM cell on the board to inspect it, or watch the robot cell below.</div>
       <div id="rf-caption" class="rf-caption"></div>
       <section id="rf-details" class="rf-details" aria-label="Registers and assembler constants">
         <div id="rf-regs" class="rf-regs mono"></div>
         <div id="rf-telemetry" class="rf-mmio mono"></div>
-        <div class="rf-mmio mono">.equ MOVE,0 · MINE,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · ORE,24 · VAL,28 · GPIO,32 · SPI,36 · UART,40 · BANK,44 · MOVED,48 · SCAN,52 · STRESS,56</div>
+        <div class="rf-mmio mono">.equ MOVE,0 · REPAIR,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · CELL,24 · VAL,28 · GPIO,32 · SPI,36 · UART,40 · BANK,44 · MOVED,48 · SCAN,52 · STRESS,56</div>
         <div id="rf-lib-stat" class="rf-mmio">Bus Library ROMs: solve 🔧 Buses to unlock jal ra, drill_init / scanner_read / beacon_tx.</div>
-        <div class="rf-mmio">Ores: Plain(+1) · ◆Tough(2×MINE,+2) · ⚡Unstable(3×fade,+3) · ∞Linked(L+R,+3) · ⇄Parity(toggle,+2) · ★Rich(popcnt,+2) · ✕Dud(-4)</div>
+        <div class="rf-mmio">Faults: Soft(+1 B) · ◆Deep(2×REPAIR,+2 B) · ⚡Leaky(3×fade,+3 B) · ∞Coupled(L+R,+3 B) · ⇄Toggle(flip,+2 B) · ★Dense(popcnt,+2 B) · ✕Short(-4 B)</div>
       </section>
+    </div>
+  </section>
+
+  <!-- Collapsible Floating Window 4: EMP Memory Tree Overworld & One-Time Region Repair (Issue #69) -->
+  <section id="rf-win-memtree" class="rf-win rf-win-memtree" hidden aria-label="EMP Memory Tree">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">🧠 Memory Tree</span>
+      <span id="rf-mt-bytes" class="rf-script-status mono">0 B recovered</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="rf-win-body mt-body">
+      <div class="mt-addr-bar">
+        <label class="mt-addr-lbl mono" for="rf-mt-addr">Addr</label>
+        <input id="rf-mt-addr" class="rf-script-name mono" type="text" value="0x00000" maxlength="10" aria-label="Physical memory address">
+        <button id="rf-mt-anim-btn" class="rf-sbtn is-save" type="button" title="Animate srli and andi address decode">▶ Decode</button>
+      </div>
+      <div id="rf-mt-fields" class="mt-fields" aria-label="Colored address bit fields"></div>
+      <div id="rf-mt-decode-strip" class="mt-decode-strip" aria-live="polite"></div>
+      <div class="mt-split">
+        <div id="rf-mt-tree" class="mt-tree" aria-label="DRAM to CPU hierarchy"></div>
+        <div id="rf-mt-region" class="mt-region" aria-label="Active memory region repair"></div>
+      </div>
     </div>
   </section>
 
   <!-- Bottom Floating Dock: Expand / Collapse Everything -->
   <nav class="rf-dock" aria-label="Workspace windows">
     <button id="rf-dock-code" class="rf-dock-btn is-on" type="button" aria-pressed="true">💻 Code</button>
+    <button id="rf-dock-memtree" class="rf-dock-btn" type="button" aria-pressed="false">🧠 Memory</button>
     <button id="rf-dock-tools" class="rf-dock-btn" type="button" aria-pressed="false">🛠 Tools</button>
     <button id="rf-dock-tooltip" class="rf-dock-btn" type="button" aria-pressed="false">🔍 Tip</button>
-    <button id="rf-dock-tree" class="rf-dock-btn" type="button">🌳 Tree</button>
+    <button id="rf-dock-tree" class="rf-dock-btn" type="button">🌳 Skills</button>
     <button id="rf-dock-board" class="rf-dock-btn" type="button" aria-pressed="false" title="Hide all windows to pan/zoom full board">👁 Board</button>
   </nav>
 </main>
@@ -165,7 +191,7 @@
 <div id="rf-tree" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Microcontroller Skill Tree">
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
-      <strong id="rf-tree-title">Skill Tree · ⚡0</strong>
+      <strong id="rf-tree-title">Skill Tree · 0 B</strong>
       <button id="rf-tree-close" class="rf-btn rf-pill" type="button">Done</button>
     </div>
     <div id="rf-tree-tabs" class="rf-seg" role="tablist" aria-label="Skill branches">
@@ -253,8 +279,8 @@
       <button id="rf-i2c-close" class="rf-btn rf-pill" type="button">Close</button>
     </div>
     <div id="rf-bus-datasheet" class="rf-datasheet">
-      <strong>Datasheet · Mining Drill (I2C 0x2A)</strong>
-      <span>Write <code>0x01</code> to register <code>0x00</code> (addr+W = <code>0x54</code>) to spin up. <code>GPIO(gp)</code>: bit0=SDA, bit1=SCL.</span>
+      <strong>Datasheet · Dual Repair Probe (I2C 0x2A)</strong>
+      <span>Write <code>0x01</code> to register <code>0x00</code> (addr+W = <code>0x54</code>) to enable. <code>GPIO(gp)</code>: bit0=SDA, bit1=SCL.</span>
     </div>
     <div id="rf-i2c-steps" class="rf-ops"></div>
     <canvas id="rf-i2c-wave" class="rf-wave" aria-label="Hardware bus logic analyser"></canvas>

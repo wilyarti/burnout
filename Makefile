@@ -2,7 +2,7 @@
 CLANG ?= clang
 CC    ?= cc
 SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c core/mini_bits.c core/mini_bubbles.c core/mini_games.c core/mini_grid.c core/lockin.c
-REF_SRC := core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/lockin.c core/util.c
+REF_SRC := core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/lockin.c core/util.c
 HDRS  := $(wildcard core/*.h)
 
 WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
@@ -35,8 +35,8 @@ econ: tools/econ_sim
 tools/econ_sim: tools/econ_sim.c $(REF_SRC) $(HDRS)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Wpedantic tools/econ_sim.c $(REF_SRC) -o $@
 
-tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/chains.c core/skills.c $(HDRS)
-	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/chains.c core/skills.c -o $@
+tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/chains.c core/skills.c $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/chains.c core/skills.c -o $@
 
 test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm
 	./tests/test_core

@@ -92,6 +92,36 @@ function persist() {
 }
 
 // ---------- boot ----------
+
+const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
+function parseRefreshDeepLink() {
+  const out = { p: null, ret: null };
+  try {
+    const hstr = (location.hash || '').replace(/^#/, '');
+    if (!hstr) return out;
+    const params = new URLSearchParams(hstr);
+    if (params.has('p')) {
+      const n = Number(params.get('p'));
+      if (Number.isInteger(n) && n >= 0) out.p = n;
+    }
+    if (params.has('return')) {
+      const raw = decodeURIComponent(params.get('return') || '');
+      if (/^refresh\.html(#node=\d+)?$/.test(raw)) out.ret = raw;
+    }
+  } catch {}
+  return out;
+}
+const refreshDeepLink = parseRefreshDeepLink();
+function recordLearnedPuzzle(p) {
+  try {
+    const raw = localStorage.getItem(LEARNED_PUZ_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    const set = new Set(Array.isArray(arr) ? arr : []);
+    set.add(p);
+    localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(set)));
+  } catch {}
+}
+
 async function main() {
   await initPersistentStorage();
   loadSave();
@@ -127,7 +157,8 @@ async function main() {
   special = createSpecial({ C, ex, root: $('specialcard'), sfx, onCheck: runTest });
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
-  selectPuzzle(startIndex());
+  const initP = (refreshDeepLink.p != null && refreshDeepLink.p < ex.puzzle_count()) ? refreshDeepLink.p : startIndex();
+  selectPuzzle(initP);
   readyForSnap = true;
 }
 
@@ -587,6 +618,7 @@ function runTest() {
   renderBoard(); renderPuzzles(); renderBrief();
   const ok = !!(r & RES_WORKS);
   if (ok) {
+    recordLearnedPuzzle(p);
     setStatus(msg, 'good');
     bloom.pulse($('brief'), ACID, { amp: 1.2, dur: 1100, ok: true });
     bloom.pulse($('progcard'), ramp('rainbow', 0.84), { amp: 0.9, dur: 1100 });
@@ -609,7 +641,12 @@ function showResult(r, msg, before) {
   if (!ok) nodes.push(h('p', 'result-msg dim', 'Pick that input set above, then Step through to see where it goes wrong.'));
   const p = ex.puzzle_index(), curCh = ex.puzzle_chapter(p), list = chapterPuzzles(curCh);
   const idxInCh = list.indexOf(p), lastInCh = idxInCh === list.length - 1;
-  if (ok) {
+  if (ok && refreshDeepLink.ret) {
+    const retA = h('a', 'btn pri', '← Return to Refresh');
+    retA.href = refreshDeepLink.ret;
+    nodes.push(retA);
+  }
+    if (ok) {
     plat.moveTo(Math.min(3, ex.reg_count() - 1), ex.reg_count(), 'happy', 'Repaired!');
     sfx.drain();
     if (ex.puzzle_kind(p) === PK_CODE) {
@@ -1098,6 +1135,7 @@ function bootPassed() {
   if (passed) return;
   passed = true;
   const p = ex.puzzle_index(), my = animSeq;
+  recordLearnedPuzzle(p);
   if (ex.puzzle_round(p) === 0) { now(); ex.log_event(EV_DEMO_DONE, p, 0); }
   persist();
   renderPuzzles(); renderBootCard();

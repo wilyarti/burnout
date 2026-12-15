@@ -443,4 +443,29 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (!css.includes('.ng-sq, .bb-cell, .bcol-cell { min-width: 0; min-height: 0; }')) fbad++;
   if (fbad) { console.log('ui_regressions failed:', fbad); fail++; } else console.log('ui_regressions ok');
 }
+
+// Issue #69: EMP Memory Tree WASM exports, skills lesson validation, zero mining/coin wording
+{
+  let m69 = 0;
+  const skMod2 = new WebAssembly.Module(readFileSync(new URL('../web/skills.wasm', import.meta.url)));
+  const sx2 = (await WebAssembly.instantiate(skMod2, {})).exports;
+  if (sx2.sk_validate_lessons() !== 1) m69++;
+  const rfMod2 = new WebAssembly.Module(readFileSync(new URL('../web/refresh.wasm', import.meta.url)));
+  if (WebAssembly.Module.imports(rfMod2).length) m69++;
+  const rx2 = (await WebAssembly.instantiate(rfMod2, {})).exports;
+  if (rx2.memory.buffer.byteLength !== 131072) m69++;
+  rx2.mt_w_init();
+  if (rx2.mt_w_node_count() !== 17 || rx2.mt_w_region_count() !== 11) m69++;
+  if (rx2.mt_w_addr_field(0x1B25F, 0) !== 1 || rx2.mt_w_addr_field(0x1B25F, 4) !== 31) m69++;
+  rx2.mt_w_select_region(0);
+  const b0 = rx2.mt_w_bad(0) >>> 0;
+  const g0 = rx2.mt_w_good(0) >>> 0;
+  rx2.mt_w_apply_op(0, 0, (b0 ^ g0) >>> 0);
+  if (rx2.mt_w_is_repaired(0) !== 1 || rx2.mt_w_recovered_bytes() === 0) m69++;
+  for (const fn of ['../web/refresh.html', '../web/refresh.js', '../web/refresh_memtree.js', '../web/refresh_workspace.js']) {
+    const txt = readFileSync(new URL(fn, import.meta.url), 'utf8');
+    if (/\b(mining|coin|coins)\b/i.test(txt)) m69++;
+  }
+  if (m69) { console.log('mem_tree_issue69 failed:', m69); fail++; } else console.log('mem_tree_issue69 ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

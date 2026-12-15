@@ -174,16 +174,18 @@ export function createRefreshWorkspace({
     code: document.getElementById('rf-win-code'),
     tools: document.getElementById('rf-win-tools'),
     tooltip: document.getElementById('rf-win-tooltip'),
+    memtree: document.getElementById('rf-win-memtree'),
   };
   const dockBtns = {
     code: document.getElementById('rf-dock-code'),
     tools: document.getElementById('rf-dock-tools'),
     tooltip: document.getElementById('rf-dock-tooltip'),
+    memtree: document.getElementById('rf-dock-memtree'),
     tree: document.getElementById('rf-dock-tree'),
     board: document.getElementById('rf-dock-board'),
   };
 
-  let panelState = { code: true, tools: false, tooltip: false };
+  let panelState = { code: true, tools: false, tooltip: false, memtree: false };
   try {
     const saved = JSON.parse(localStorage.getItem(PANELS_KEY) || 'null');
     if (saved && typeof saved === 'object') {
@@ -191,6 +193,7 @@ export function createRefreshWorkspace({
         code: typeof saved.code === 'boolean' ? saved.code : true,
         tools: typeof saved.tools === 'boolean' ? saved.tools : false,
         tooltip: typeof saved.tooltip === 'boolean' ? saved.tooltip : false,
+        memtree: typeof saved.memtree === 'boolean' ? saved.memtree : false,
       };
     }
   } catch {}
@@ -200,7 +203,7 @@ export function createRefreshWorkspace({
   }
 
   function applyPanels() {
-    for (const key of ['code', 'tools', 'tooltip']) {
+    for (const key of ['code', 'tools', 'tooltip', 'memtree']) {
       const el = panels[key];
       const open = !!panelState[key];
       if (el) {
@@ -212,7 +215,7 @@ export function createRefreshWorkspace({
         dockBtns[key].setAttribute('aria-pressed', open ? 'true' : 'false');
       }
     }
-    const anyOpen = panelState.code || panelState.tools || panelState.tooltip;
+    const anyOpen = panelState.code || panelState.tools || panelState.tooltip || panelState.memtree;
     if (dockBtns.board) {
       dockBtns.board.classList.toggle('is-on', !anyOpen);
       dockBtns.board.setAttribute('aria-pressed', !anyOpen ? 'true' : 'false');
@@ -234,7 +237,7 @@ export function createRefreshWorkspace({
     setPanelOpen(key, !panelState[key]);
   }
 
-  for (const key of ['code', 'tools', 'tooltip']) {
+  for (const key of ['code', 'tools', 'tooltip', 'memtree']) {
     dockBtns[key]?.addEventListener('click', () => togglePanel(key));
     panels[key]?.querySelector('[data-win-close]')?.addEventListener('click', () => setPanelOpen(key, false));
     panels[key]?.querySelector('[data-win-max]')?.addEventListener('click', () => {
@@ -247,11 +250,12 @@ export function createRefreshWorkspace({
   });
 
   dockBtns.board?.addEventListener('click', () => {
-    const anyOpen = panelState.code || panelState.tools || panelState.tooltip;
+    const anyOpen = panelState.code || panelState.tools || panelState.tooltip || panelState.memtree;
     if (anyOpen) {
       panelState.code = false;
       panelState.tools = false;
       panelState.tooltip = false;
+      panelState.memtree = false;
     } else {
       panelState.code = true;
     }
