@@ -11,7 +11,7 @@
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
-body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior-y: none; }
+body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
 button:disabled { cursor: default; }
 .mono { font-family: var(--mono); }
@@ -21,7 +21,7 @@ button:disabled { cursor: default; }
 
 #bloom { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 5; mix-blend-mode: screen; clip-path: inset(0 0 var(--bar-h, 74px) 0); }
 
-main { max-width: 520px; margin: 0 auto; padding: 10px 12px calc(var(--bar-h, 74px) + 48px + env(safe-area-inset-bottom)); }
+main { max-width: 520px; margin: 0 auto; padding: 10px 12px calc(var(--bar-h, 84px) + 64px + env(safe-area-inset-bottom)); }
 
 .top .brand { display: flex; align-items: baseline; gap: 10px; }
 .logo { font: 800 22px/1 var(--mono); letter-spacing: 3px; color: var(--cyber); text-shadow: 0 0 6px rgba(0,255,245,.55); }
@@ -1309,8 +1309,8 @@ body.bits main, body.grid main, body.bubbles main {
 }
 
 /* ---------- Issue #56: Responsive Big-Screen Layout (700px 2-col, 1200px 3-col) ---------- */
-html { font-size: clamp(14px, 0.9rem + 0.3vw, 22px); overflow-x: hidden; }
-body { overflow-x: hidden; }
+html { font-size: clamp(14px, 0.9rem + 0.3vw, 22px); overscroll-behavior-y: none; }
+body { overflow-x: clip; }
 p, .intro, .hint, .msg { max-width: 60ch; }
 button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
 .ng-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
