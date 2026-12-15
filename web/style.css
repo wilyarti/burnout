@@ -65,7 +65,7 @@ details summary { color: var(--dim); font-size: 13px; min-height: 32px; display:
 .sets button.on { border-color: var(--cyber); color: var(--cyber); }
 
 .regs { display: grid; gap: 4px; margin-top: 6px; }
-.reg { display: grid; grid-template-columns: 30px 40px auto 1fr auto; grid-template-areas: "n t w d h" "b b b b b"; align-items: center; column-gap: 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--edge2); background: var(--surf); }
+.reg { display: grid; grid-template-columns: minmax(48px, auto) auto auto 1fr auto; grid-template-areas: "n t w d h" "b b b b b"; align-items: center; column-gap: 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--edge2); background: var(--surf); }
 .rname { grid-area: n; font: 700 15px var(--mono); color: var(--c, var(--fg)); }
 .rtag { grid-area: t; font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--dim); }
 .rdec { grid-area: d; text-align: right; font-size: 17px; font-weight: 650; }
