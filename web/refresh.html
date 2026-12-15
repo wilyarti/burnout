@@ -14,10 +14,10 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.34">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.36">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.34">
-<script type="module" src="refresh.js?v=20261215.34"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.36">
+<script type="module" src="refresh.js?v=20261215.36"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -35,10 +35,10 @@
   <!-- Non-overlapping Floating Top HUD Stack -->
   <div class="rf-top-stack">
   <header class="rf-bar rf-float-top">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.34">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.36">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Region 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button" title="Open Unlock Tree">0 B</button>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.34" aria-label="Full Course Map" title="Full Course Map">📖</a>
+    <a class="rf-btn rf-pill" href="skills.html?v=20261215.36" aria-label="Full Course Map" title="Full Course Map">📖</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
@@ -46,16 +46,16 @@
 
   <!-- Always-Visible Next-Goal Strip (Issue #74) -->
   <section id="rf-next-goal-strip" class="rf-ng-strip" aria-label="Next region goal and unlock progress">
-    <div class="rf-ng-row">
+    <button id="rf-ng-region-btn" class="rf-ng-hit rf-ng-row" type="button" title="Open Memory Tree to repair this region">
       <strong id="rf-ng-title" class="rf-ng-title">Next: 1×1 Dead Cell · budget 3 · bounty ~40 B</strong>
       <span id="rf-ng-budget-txt" class="rf-ng-meta mono">Used 0 / 3</span>
-    </div>
+    </button>
     <div class="rf-ng-bars">
       <progress id="rf-ng-budget-prog" class="rf-ng-prog is-budget" max="3" value="0" aria-label="Step budget usage"></progress>
-      <div class="rf-ng-unlock">
+      <button id="rf-ng-unlock-btn" class="rf-ng-hit rf-ng-unlock" type="button" title="Open Unlock Tree to spend recovered bytes">
         <span id="rf-ng-unlock-txt" class="rf-ng-meta mono">Next unlock: andi (0/30 B)</span>
         <progress id="rf-ng-unlock-prog" class="rf-ng-prog is-unlock" max="30" value="0" aria-label="Bytes toward next unlock"></progress>
-      </div>
+      </button>
     </div>
   </section>
 
@@ -95,6 +95,11 @@
         <button id="rf-script-save" class="rf-sbtn is-save" type="button" title="Save active script">💾 Save</button>
         <button id="rf-script-del" class="rf-sbtn is-del" type="button" title="Delete script" hidden>✕</button>
       </div>
+    </div>
+    <div class="rf-code-hint">
+      <span>Drone Sandbox · Earn B in <strong>🧠 Memory</strong> &amp; buy ops in <strong>🌳 Unlocks</strong></span>
+      <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
+      <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
     </div>
     <div id="rf-banner" class="rf-banner" hidden></div>
     <section class="rf-prog-wrap" aria-label="Draft program">

@@ -1,7 +1,7 @@
 // BURNOUT: In-Game Course Modal inside Refresh (Issue #74 Addendum).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Reuses web/core.wasm C puzzle data directly (zero copies, zero innerHTML, strict CSP).
-import { loadCore } from './core.js?v=20261215.34';
+import { loadCore } from './core.js?v=20261215.36';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -73,7 +73,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
 
   async function ensureCore() {
     if (core) return core;
-    core = await loadCore('./core.wasm?v=20261215.34');
+    core = await loadCore('./core.wasm?v=20261215.36');
     if (core && core.ex && typeof core.ex.init === 'function') {
       core.ex.init();
     }
@@ -187,7 +187,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
     });
 
     const fullLink = h('a', 'rf-btn', 'Open in Full Bench ↗');
-    fullLink.href = `index.html?v=20261215.34#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
+    fullLink.href = `index.html?v=20261215.36#p=${pIdx}&return=${encodeURIComponent('refresh.html')}`;
     actions.append(runBtn, fullLink);
     bodyEl.appendChild(actions);
   }
