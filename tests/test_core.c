@@ -418,6 +418,18 @@ static void test_bits_modes(void) {
         CHECK(mb_toggle(&cl, 4) && cl.reg == 16 && cl.p[0].state == MBP_FALLING && cl.p[1].state == MBP_FALLING, "closest-only: 16 does not misfire on higher packet");
         CHECK(mb_toggle(&cl, 3) && cl.reg == 0 && cl.p[1].state == MBP_LOCKED && cl.p[0].state == MBP_FALLING, "closest-only: 16+8=24 locks the closest packet");
     }
+    /* calm mode + closest-first: popping the lowest packet advances the rest downward and respawns the popped lane at top */
+    {
+        MiniBits cm;
+        mb_start(&cm, MB_CALM, 17); mb_set_closest(&cm, 1);
+        i32 t0 = mb_target_idx(&cm);
+        CHECK(t0 == 3 && cm.p[3].y_m == 580000, "calm starts with lane 3 lowest");
+        CHECK(mb_build(&cm, cm.p[3].value) && cm.p[3].state == MBP_LOCKED, "calm closest target locks");
+        mb_run(&cm, MB_MISSILE_MS);
+        CHECK(cm.p[3].state == MBP_DEAD && cm.p[1].y_m == 580000 && mb_target_idx(&cm) == 1, "remaining packets advance and lane 1 becomes target");
+        mb_run(&cm, MB_RESPAWN_MS);
+        CHECK(cm.p[3].state == MBP_FALLING && cm.p[3].y_m == 60000 && mb_target_idx(&cm) == 1, "popped lane respawns at top, target stays lane 1");
+    }
     for (u32 i = 0; i < MB_PACKETS; ++i) if (i != 2) m.p[i].value = 250 + i;   /* so no partial value hits another packet */
     u32 v = m.p[2].value; CHECK(mb_build(&m, v) && m.p[2].state == MBP_LOCKED, "calm still pops");
     mb_run(&m, MB_MISSILE_MS); CHECK(m.score == 1 && !m.paused, "calm does not pause");

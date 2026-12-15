@@ -74,7 +74,15 @@ static void spawn(MiniBits *m, u32 i, i32 force_y_m) {
     for (u32 t = 0; t < 64 && !v; ++t) { u32 c = mb_rand(m) % mod; if (c && !value_taken(m, i, c)) v = c; }
     for (u32 c = 1; c < mod && !v; ++c) if (!value_taken(m, i, c)) v = c;   /* mod >= 8 > 4 live others: always one */
     i32 y;
-    if (m->mode == MB_CALM) y = (i32)(((i * 3u) % MB_PACKETS) * 130u + 60u) * 1000;
+    if (m->mode == MB_CALM) {
+        if (m->score == 0) y = (i32)(((i * 3u) % MB_PACKETS) * 130u + 60u) * 1000;
+        else {
+            i32 top = 190000; u32 any = 0;
+            for (u32 j = 0; j < MB_PACKETS; ++j) if (j != i && live(&m->p[j]) && (!any || m->p[j].y_m < top)) { top = m->p[j].y_m; any = 1; }
+            y = (any && top > 130000) ? (top - 130000) : 60000;
+            if (y < 60000) y = 60000;
+        }
+    }
     else if (force_y_m >= 0) y = force_y_m;
     else {
         i32 lowest = 0; u32 any = 0, ok = 0;
@@ -153,6 +161,15 @@ void mb_tick(MiniBits *m, u32 dt_ms) {
             else {
                 p->state = MBP_DEAD; p->timer_ms = MB_RESPAWN_MS;
                 ++m->score;
+                if (m->mode == MB_CALM) {
+                    i32 max_y = 0; u32 any = 0;
+                    for (u32 j = 0; j < MB_PACKETS; ++j) if (m->p[j].state == MBP_FALLING && (!any || m->p[j].y_m > max_y)) { max_y = m->p[j].y_m; any = 1; }
+                    if (any && max_y < 580000) {
+                        i32 step = 580000 - max_y;
+                        if (step > 130000) step = 130000;
+                        for (u32 j = 0; j < MB_PACKETS; ++j) if (m->p[j].state == MBP_FALLING) m->p[j].y_m += step;
+                    }
+                }
                 push(m, MBE_POP, i, p->value);
                 if (m->teach_left) { --m->teach_left; m->paused = 1; }
             }

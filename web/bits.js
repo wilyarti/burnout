@@ -12,6 +12,8 @@ const FIELD_H = 290, CPU_H = 26, CHIP_W = 58, CHIP_H = 44;
 const UNLOCK_POPS = 5;                         // calm pops before the optional timed round opens
 const MODES = ['Timed', 'Calm'];               // index = MB_TIMED, MB_CALM in C
 const SOFT_INK = '#2E3440';
+// Vivid neon spectrum for the 8 binary encoder keys (bits 0..7: magenta -> pink -> orange -> gold | lime -> green -> mint -> cyan)
+const NEON_KEYS = ['#D946EF', '#FF2A85', '#FF7A00', '#FFE600', '#B8FF00', '#39FF14', '#00FFAA', '#00F0FF'];
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
 const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');
@@ -109,6 +111,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     const btn = h('button', 'bsw ' + (b >= 4 ? 'hi' : 'lo')); btn.type = 'button'; btn.dataset.bit = String(b);
     btn.append(h('span', 'bv mono', '0'));
     btn.style.setProperty('--c', css(ramp('cyber', b / 7)));
+    colWrap.style.setProperty('--nc', NEON_KEYS[b]);
     btn.addEventListener('pointerdown', (e) => { e.preventDefault(); tap(b); });
     btn.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tap(b); } });
     swEl[b] = btn; btn._wLab = wLab;
@@ -131,7 +134,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
   const bRestart = h('button', 'btn ghost small', 'Menu'), bMode = h('button', 'btn ghost small'), bFmt = h('button', 'btn ghost small'), bTarget = h('button', 'btn ghost small'), bSound = h('button', 'btn ghost small');
   for (const b of [bRestart, bMode, bFmt, bTarget, bSound]) b.type = 'button';
   ctl.append(bRestart, bMode, bFmt, bTarget, bSound);
-  const legend = h('p', 'legend', 'Tap bit switches to match the target bot. High nibble (green) + low nibble (red) build register x5.');
+  const legend = h('p', 'legend', 'Tap neon keys to build register x5. Glowing = 1, dark = 0.');
   root.replaceChildren(hud, stage, live, bunker, comboBar, sw, sumline, ctl, legend);
 
   const ctx2d = canvas.getContext('2d');
@@ -159,7 +162,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     comboTxt.textContent = '✓ ' + (isHex() ? sums(lastCombo, true) : sums(lastCombo));
     for (let b = NBITS - 1; b >= 0; b--) {
       const on = (lastCombo >> b) & 1;
-      const pill = h('span', 'bcb ' + (b >= 4 ? 'hi' : 'lo') + (on ? ' on' : ''), on ? '1' : '0');
+      const pill = h('span', 'bcb ' + (b >= 4 ? 'hi' : 'lo') + (on ? ' on' : ''), on ? '1' : '0'); pill.style.setProperty('--nc', NEON_KEYS[b]);
       comboBits.append(pill);
       if (b === 4) comboBits.append(h('span', 'bcb-gap', '·'));
     }
@@ -270,7 +273,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     if (reg !== seen.reg || mask !== seen.mask) {
       for (let b = 0; b < NBITS; b++) {
         const on = (reg >> b) & 1, ok = (mask >> b) & 1, el = swEl[b];
-        el.classList.toggle('on', !!on); el.classList.toggle('off', !ok);
+        el.classList.toggle('on', !!on); el.classList.toggle('off', !ok); el.parentElement.classList.toggle('lit', !!on);
         el.setAttribute('aria-pressed', on ? 'true' : 'false'); el.setAttribute('aria-disabled', ok ? 'false' : 'true');
         el.querySelector('.bv').textContent = on ? '1' : '0';
         el.setAttribute('aria-label', 'bit ' + b + ', weight ' + (1 << b) + (ok ? '' : ', not needed'));
