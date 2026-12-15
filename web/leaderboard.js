@@ -169,7 +169,7 @@ export function submitScore({ level, cycles, size, name, ver, replay }) {
     cycles: String(cycles),
     size: String(size),
     name: cleanName,
-    ver: String(ver || '20261215.22'),
+    ver: String(ver || '20261215.23'),
     ...buildReplayAttributes(replay),
   };
   if (isTestTraffic()) attrs.test = '1';

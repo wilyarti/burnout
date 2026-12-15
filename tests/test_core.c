@@ -6,6 +6,7 @@
 #include "../core/modules.h"
 #include "../core/ref_lib.h"
 #include "../core/chains.h"
+#include "../core/skills.h"
 #include "../core/i2c.h"
 #include <stdio.h>
 #include <string.h>
@@ -1907,6 +1908,80 @@ static void test_refresh_library_and_coach(void) {
     CHECK(memcmp(blob1, blob2, n1) == 0, "memcmp(blob1, blob2, n1) == 0");
 }
 
+
+static void test_bubbles_match3(void) {
+    MiniBub m, m2;
+    /* Exact RV32I xor encoding: xor x7, x7, x8 -> funct7=0, rs2=8, rs1=7, funct3=4, rd=7, op=0x33 */
+    u32 w = bb_xor_word(7u, 7u, 8u);
+    CHECK((w & 0x7Fu) == 0x33u, "bb_xor_word opcode");
+    CHECK(((w >> 7) & 31u) == 7u, "bb_xor_word rd");
+    CHECK(((w >> 12) & 7u) == 4u, "bb_xor_word funct3");
+    CHECK(((w >> 15) & 31u) == 7u, "bb_xor_word rs1");
+    CHECK(((w >> 20) & 31u) == 8u, "bb_xor_word rs2");
+    CHECK(((w >> 25) & 0x7Fu) == 0u, "bb_xor_word funct7");
+
+    /* Full-board Match-3 deal: x0==0, x1..x31 all non-zero, deterministic, has legal move */
+    for (u32 st = 0u; st < 8u; st++) {
+        bb_start_match3(&m, st, 12345u + st);
+        bb_start_match3(&m2, st, 12345u + st);
+        CHECK(m.full_board == 1u, "match3 full_board=1");
+        CHECK(m.reg[0] == 0u, "match3 x0==0");
+        u32 filled = 0u, junk = 0u;
+        for (u32 i = 1u; i < BB_CELLS; i++) {
+            if (m.reg[i] != 0u) filled++;
+            if ((m.junk_mask >> i) & 1u) junk++;
+            CHECK(m.reg[i] == m2.reg[i], "match3 deterministic deal");
+        }
+        CHECK(filled + junk == 31u, "match3 fills all 31 registers (playable + junk)");
+        CHECK(bb_has_legal_move(&m) == 1u, "match3 guarantees legal move");
+    }
+
+    /* Find a legal adjacent swap and execute it; verify 3-op xor-swap + bounded cascades + refill */
+    bb_start_match3(&m, 0u, 777u);
+    u32 swapped = 0u;
+    for (u32 i = 1u; i < BB_CELLS && !swapped; i++) {
+        u32 r = i / BB_COLS, c = i % BB_COLS;
+        u32 nb[2]; u32 nn = 0u;
+        if (c + 1u < BB_COLS) nb[nn++] = i + 1u;
+        if (r + 1u < BB_ROWS) nb[nn++] = i + BB_COLS;
+        for (u32 k = 0u; k < nn; k++) {
+            MiniBub tmp = m;
+            if (bb_exec_swap(&tmp, i, nb[k])) {
+                CHECK(tmp.n >= 3u, "xor-swap records 3 xor instructions");
+                CHECK(tmp.cascade_depth <= BB_MAX_CASCADE, "cascade depth bounded");
+                u32 still_filled = 0u;
+                for (u32 j = 1u; j < BB_CELLS; j++) if (tmp.reg[j] != 0u) still_filled++;
+                CHECK(still_filled == 31u, "lw refill keeps all 31 registers filled");
+                swapped = 1u;
+                break;
+            }
+        }
+    }
+    CHECK(swapped == 1u, "executed at least one valid match-3 swap");
+
+    /* Invalid non-adjacent swap is rejected */
+    CHECK(bb_exec_swap(&m, 1u, 15u) == 0u, "non-adjacent swap rejected");
+    CHECK(bb_exec_swap(&m, 0u, 1u) == 0u, "x0 swap rejected");
+}
+
+static void test_skills_dag(void) {
+    CHECK(skills_validate_dag() == 1u, "skills DAG valid (acyclic, reachable, 40 RV32I)");
+    CHECK(skills_rv32i_count() == 40u, "skills contains all 40 RV32I instructions");
+    u32 n = skills_count();
+    CHECK(n >= 90u && n <= 256u, "skills node count reasonable");
+    for (u32 i = 0u; i < n; i++) {
+        const SkillNode *nd = skills_get(i);
+        CHECK(nd != NULL, "skills_get non-null");
+        CHECK(nd->id != NULL && nd->id[0] != 0, "skill id non-empty");
+        CHECK(nd->name != NULL && nd->name[0] != 0, "skill name non-empty");
+        CHECK(nd->deeplink != NULL && nd->deeplink[0] != 0, "skill deeplink non-empty");
+        int valid_target = (strncmp(nd->deeplink, "index.html", 10) == 0) ||
+                           (strncmp(nd->deeplink, "refresh.html", 12) == 0) ||
+                           (strncmp(nd->deeplink, "chains.html", 11) == 0);
+        CHECK(valid_target, "skill deeplink targets existing html page");
+    }
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -1942,6 +2017,8 @@ int main(void) {
     test_replay_verifier();
     test_modules_and_economy();
     test_refresh_library_and_coach();
+    test_bubbles_match3();
+    test_skills_dag();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

@@ -1,14 +1,14 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.22';
-import { drawRobot } from './world.js?v=20261215.22';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.22';
-import { createRefreshMusic } from './music.js?v=20261215.22';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.22';
+import { loadCore } from './core.js?v=20261215.23';
+import { drawRobot } from './world.js?v=20261215.23';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.23';
+import { createRefreshMusic } from './music.js?v=20261215.23';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.23';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.22';
+} from './storage.js?v=20261215.23';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -1683,7 +1683,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.22');
+  core = await loadCore('./refresh.wasm?v=20261215.23');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1707,7 +1707,7 @@ async function boot() {
   $('rf-board').addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
   $('rf-board-refresh').addEventListener('click', fetchScoreboard);
   const libUi = createRefreshLibraryUI({
-    ex, mem: core.mem, str: (fn, ...a) => core.s(fn, ...a),
+    ex, mem: ex.memory, str: (fn, ...a) => core.s(fn, ...a),
     onInsertCall: ({ entry, callImm }) => {
       let at = ex.rf_prog_len();
       if (entry.kind === 2) {

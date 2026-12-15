@@ -1313,6 +1313,8 @@ html { font-size: clamp(14px, 0.9rem + 0.3vw, 22px); overflow-x: hidden; }
 body { overflow-x: hidden; }
 p, .intro, .hint, .msg { max-width: 60ch; }
 button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
+.ng-grid { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.ng-sq, .bb-cell, .bcol-cell { min-width: 0; min-height: 0; }
 .code, pre, code { font-size: clamp(14px, 0.9rem, 28px); }
 
 @media (min-width: 700px) {
@@ -1361,3 +1363,9 @@ button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
 .lb-lvl-title { margin: 0 0 6px; font-size: 14px; }
 .lb-lvl-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 @media (min-width: 700px) { .lb-grid { grid-template-columns: repeat(2, 1fr); } }
+
+/* Issue #63: Full-board Match-3 swap selection, junk registers & power-up badges */
+.bb-cell.swap-sel .bb-bub { outline: 2.5px solid var(--acc); outline-offset: 2px; transform: scale(1.06); }
+.bb-cell.junk .bb-bub { box-shadow: inset 0 0 0 2px #7a6a58; filter: saturate(0.7); }
+.bb-pwr { position: absolute; top: -4px; right: -4px; font-size: 11px; line-height: 1; background: var(--card); border-radius: 99px; padding: 1px 2px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.bb-m3.on { background: var(--acc); color: #fff; border-color: var(--acc); }

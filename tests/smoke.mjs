@@ -408,4 +408,39 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (imp.length !== 1 || imp[0].name !== 'inc_a0' || imp[0].ops.length !== 2) rbad++;
   if (rbad) { console.log('refresh_lib_modules failed:', rbad); fail++; } else console.log('refresh_lib_modules ok');
 }
+
+// Issue #63: Bubbles Full-Board Match-3 WASM exports
+{
+  let mbad = 0;
+  ex.bub_start_match3(0, 777);
+  if (ex.bub_full_board() !== 1 || ex.bub_reg(0) !== 0) mbad++;
+  for (let i = 1; i < 32; i++) if (ex.bub_reg(i) === 0) mbad++;
+  if (ex.bub_swap(0, 1) !== 0 || ex.bub_swap(1, 15) !== 0) mbad++;
+  if (mbad) { console.log('bubbles_match3 failed:', mbad); fail++; } else console.log('bubbles_match3 ok');
+}
+// Issue #62: Skill Tree standalone WASM (0 imports, 128 KiB, 40 RV32I, valid DAG)
+{
+  let sbad = 0;
+  const skBytes = readFileSync(new URL('../web/skills.wasm', import.meta.url));
+  const skMod = new WebAssembly.Module(skBytes);
+  if (WebAssembly.Module.imports(skMod).length) sbad++;
+  const sx = (await WebAssembly.instantiate(skMod, {})).exports;
+  if (sx.memory.buffer.byteLength !== 131072) sbad++;
+  if (sx.sk_validate() !== 1) sbad++;
+  if (sx.sk_rv32i_count() !== 40) sbad++;
+  if (sx.sk_count() < 90) sbad++;
+  const sdec = new TextDecoder();
+  const ss = (n) => sdec.decode(new Uint8Array(sx.memory.buffer, sx.text_ptr(), n));
+  if (ss(sx.sk_id(0)) !== 'root') sbad++;
+  if (sbad) { console.log('skills failed:', sbad); fail++; } else console.log('skills ok');
+}
+// Screenshot regressions: Refresh core ex.memory & Grid 8x8 mobile min-width: 0
+{
+  let fbad = 0;
+  const rfJs = readFileSync(new URL('../web/refresh.js', import.meta.url), 'utf8');
+  if (rfJs.includes('mem: core.mem') || !rfJs.includes('mem: ex.memory')) fbad++;
+  const css = readFileSync(new URL('../web/style.css', import.meta.url), 'utf8');
+  if (!css.includes('.ng-sq, .bb-cell, .bcol-cell { min-width: 0; min-height: 0; }')) fbad++;
+  if (fbad) { console.log('ui_regressions failed:', fbad); fail++; } else console.log('ui_regressions ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

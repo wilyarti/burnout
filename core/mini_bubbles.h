@@ -27,9 +27,15 @@
 enum {
     BBO_NONE = 0, BBO_LI = 1, BBO_MV = 2, BBO_ADD = 3, BBO_ADDI = 4,
     BBO_XOR = 5, BBO_OR = 6, BBO_AND = 7, BBO_SLLI = 8, BBO_SRLI = 9, BBO_SUB = 10,
-    BBO_MAX = 10
+    BBO_SWAP = 11,
+    BBO_LW   = 12,
+    BBO_MAX  = 12
 };
-enum { BBE_NONE = 0, BBE_EXEC, BBE_POP, BBE_REJECT, BBE_UNDO, BBE_MATCH, BBE_NEXT, BBE_DEAL, BBE_SHIFT_LOSS };
+enum { BBE_NONE = 0, BBE_EXEC, BBE_POP, BBE_REJECT, BBE_UNDO, BBE_MATCH, BBE_NEXT, BBE_DEAL, BBE_SHIFT_LOSS,
+       BBE_CASCADE, BBE_REFILL, BBE_POWERUP, BBE_RESHUFFLE };
+enum { BBP_NONE = 0, BBP_SHIFT = 1, BBP_RAINBOW = 2, BBP_MASK = 3 };
+enum { BBG_LINES = 0, BBG_JUNK = 1, BBG_TARGET_REG = 2, BBG_FEWEST = 3 };
+#define BB_MAX_CASCADE 12u
 enum { BBR_NONE = 0, BBR_OP, BBR_LOCKED, BBR_FULL, BBR_ARGS, BBR_WON };
 enum { BBH_NONE = 0, BBH_NEXT = 1, BBH_OFFPATH = 2 };
 
@@ -51,6 +57,10 @@ typedef struct {
     BbIns prog[BB_MAX_PROG], sol[BB_MAX_PROG];
     BbSnap snap[BB_MAX_PROG];               /* state before each instruction, so undo is a pop */
     u32 timed, deal_ms, deals;
+    /* Issue #63: Full-board match-3, power-ups, junk cells, cascades & lw refills */
+    u32 full_board, goal_kind, goal_reg;
+    u32 junk_mask, cascade_depth, reshuffles, refill_mask;
+    u8  pwr[BB_CELLS];
     BbEvent q_ev[BB_EVQ]; u32 q_head, q_n;
 } MiniBub;
 
@@ -68,4 +78,9 @@ u32  bb_deal_pct(const MiniBub *m);               /* 0..99, how close the next t
 void bb_tick(MiniBub *m, u32 dt_ms);
 u32  bb_event(MiniBub *m, BbEvent *out);
 void bb_fmt(Buf *b, const BbIns *s, u32 real);    /* "mv x4, x2"; real = 1: "addi x4, x2, 0" */
+/* Issue #63: Full-board match-3 API */
+void bb_start_match3(MiniBub *m, u32 stage, u32 seed);
+u32  bb_exec_swap(MiniBub *m, u32 a, u32 b);
+u32  bb_has_legal_move(const MiniBub *m);
+u32  bb_xor_word(u32 rd, u32 rs1, u32 rs2);       /* exact RV32I xor encoding */
 #endif
