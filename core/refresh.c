@@ -2093,7 +2093,40 @@ RF_EXPORT u32 rf_next_cost(void)       { return g_rf.unlocked_tier + 1u < REF_TI
 RF_EXPORT u32 rf_unlock_next(void)     { return ref_unlock_next(&g_rf); }
 RF_EXPORT u32 rf_field_tier(void)      { return g_rf.field_tier; }
 RF_EXPORT u32 rf_field_cost(void)      { return g_rf.field_tier + 1u < REF_FIELD_TIERS ? ref_field_cost(g_rf.field_tier + 1u) : 0u; }
+static u32 ref_sync_field_tier(RefreshState *s, u32 min_tier) {
+    if (min_tier >= REF_FIELD_TIERS) min_tier = REF_FIELD_TIERS - 1u;
+    if (s->field_tier >= min_tier) return 0u;
+    u32 old_w = s->w, old_h = s->h;
+    u16 old_ttl[REF_TOTAL_CELLS];
+    u8  old_flash[REF_TOTAL_CELLS];
+    u8  old_tough[REF_TOTAL_CELLS];
+    for (u32 i = 0; i < REF_TOTAL_CELLS; i++) {
+        old_ttl[i]   = s->ttl[i];
+        old_flash[i] = s->flash[i];
+        old_tough[i] = s->tough_hits[i];
+        s->ttl[i] = 0u; s->flash[i] = 0u; s->tough_hits[i] = 0u;
+    }
+    s->field_tier = min_tier;
+    refresh_farm_params(s);
+    for (u32 bank = 0u; bank < REF_BANKS; bank++) {
+        u32 base = bank * REF_CELLS;
+        for (u32 y = 0u; y < old_h && y < s->h; y++) {
+            for (u32 x = 0u; x < old_w && x < s->w; x++) {
+                u32 oi = base + y * old_w + x;
+                u32 ni = base + y * s->w + x;
+                s->ttl[ni]        = old_ttl[oi];
+                s->flash[ni]      = old_flash[oi];
+                s->tough_hits[ni] = old_tough[oi];
+            }
+        }
+    }
+    ref_farm_populate_ores(s);
+    if (s->drone_x >= s->w) s->drone_x = s->w - 1u;
+    if (s->drone_y >= s->h) s->drone_y = s->h - 1u;
+    return 1u;
+}
 RF_EXPORT u32 rf_buy_field(void)       { return ref_buy_field(&g_rf); }
+RF_EXPORT u32 rf_sync_field_tier(u32 min_tier) { return ref_sync_field_tier(&g_rf, min_tier); }
 RF_EXPORT u32 rf_ore_mask(void)        { return g_rf.ore_mask; }
 RF_EXPORT u32 rf_ore_cost(u32 o)       { return ref_ore_cost(o); }
 RF_EXPORT u32 rf_buy_ore(u32 o)        { return ref_buy_ore(&g_rf, o); }
