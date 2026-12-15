@@ -236,6 +236,7 @@ EXPORT u32  bub_locked(void);
 EXPORT u32  bub_reg(u32 i);
 EXPORT u32  bub_card(u32 i);
 EXPORT u32  bub_row(void);
+EXPORT u32  bub_row_mask(void);
 EXPORT u32  bub_goal_value(void);
 EXPORT u32  bub_goal_n(void);
 EXPORT u32  bub_goal_count(void);

@@ -23,6 +23,21 @@ u32 bb_event(MiniBub *m, BbEvent *out) {
 }
 
 u32 bb_row(const MiniBub *m) { return m->reg[BB_PTR] & 3u; }
+u32 bb_row_mask(const MiniBub *m) {
+    if ((m->palette & (1u << BBO_ADDI)) || m->level >= BB_LEVELS) return 0xFu;
+    u32 rm = 1u << bb_row(m);
+    for (u32 c = 0; c < BB_CELLS; ++c) {
+        if (c == 0 || c == BB_PTR) continue;
+        if (m->reg[c] || ((m->locked >> c) & 1u)) rm |= 1u << (c / BB_COLS);
+    }
+    for (u32 i = 0; i < m->nsol; ++i) {
+        const BbIns *s = &m->sol[i];
+        rm |= 1u << (s->rd / BB_COLS);
+        if (s->op != BBO_LI) rm |= 1u << (s->rs1 / BB_COLS);
+        if (s->op == BBO_ADD || s->op == BBO_XOR || s->op == BBO_OR || s->op == BBO_AND || s->op == BBO_SUB) rm |= 1u << (s->rs2 / BB_COLS);
+    }
+    return rm;
+}
 u32 bb_stars_for(u32 n, u32 par) { return n <= par ? 3u : n <= par + 2u ? 2u : 1u; }
 static u32 is_locked(const MiniBub *m, u32 c) { return (m->locked >> c) & 1u; }
 static u32 is_binop(u32 op) {
@@ -200,6 +215,7 @@ static void grey(MiniBub *m, u32 c) { m->locked |= 1u << c; }
 
 static void level_fixed(MiniBub *m, u32 lv) {
     const u32 p_base = PAL(BBO_LI) | PAL(BBO_MV) | PAL(BBO_ADD) | PAL(BBO_ADDI);
+    const u32 p_math = PAL(BBO_LI) | PAL(BBO_MV) | PAL(BBO_ADD);
     switch (lv) {
     case 0:  /* li draws the top card; two 4s wait in the target row, the third completes the line */
         reset_row(m, 1, PAL(BBO_LI));
@@ -237,14 +253,14 @@ static void level_fixed(MiniBub *m, u32 lv) {
         sol_add(m, BBO_LI, CELL(1, 1), 0, 0, 16); sol_add(m, BBO_MV, CELL(1, 2), CELL(1, 1), 0, 0); sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
         break;
     case 6:  /* xor: matching stripes cancel (3 ^ 1 = 2); equal bubbles cancel to 0 */
-        reset_row(m, 1, p_base | PAL(BBO_XOR));
+        reset_row(m, 1, p_math | PAL(BBO_XOR));
         script(m, 1, 2, 4); m->goal_value = 2;
         m->reg[CELL(1, 1)] = 2; m->reg[CELL(1, 2)] = 2; m->reg[CELL(1, 3)] = 3;
         sol_add(m, BBO_LI, CELL(2, 1), 0, 0, 1);
         sol_add(m, BBO_XOR, CELL(1, 3), CELL(1, 3), CELL(2, 1), 0);
         break;
     case 7:  /* or: union of stripes with no carry (3 | 6 = 7, whereas 3 + 6 = 9) */
-        reset_row(m, 1, p_base | PAL(BBO_XOR) | PAL(BBO_OR));
+        reset_row(m, 1, p_math | PAL(BBO_XOR) | PAL(BBO_OR));
         script(m, 2, 4, 8); m->goal_value = 7;
         m->reg[CELL(2, 1)] = 3; m->reg[CELL(2, 2)] = 6;
         sol_add(m, BBO_OR, CELL(1, 1), CELL(2, 1), CELL(2, 2), 0);
@@ -252,7 +268,7 @@ static void level_fixed(MiniBub *m, u32 lv) {
         sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
         break;
     case 8:  /* and: keep only shared stripes (6 & 12 = 4) */
-        reset_row(m, 1, p_base | PAL(BBO_XOR) | PAL(BBO_OR) | PAL(BBO_AND));
+        reset_row(m, 1, p_math | PAL(BBO_XOR) | PAL(BBO_OR) | PAL(BBO_AND));
         script(m, 1, 2, 4); m->goal_value = 4;
         m->reg[CELL(2, 1)] = 6; m->reg[CELL(2, 2)] = 12;
         sol_add(m, BBO_AND, CELL(1, 1), CELL(2, 1), CELL(2, 2), 0);
@@ -260,7 +276,7 @@ static void level_fixed(MiniBub *m, u32 lv) {
         sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
         break;
     case 9:  /* slli: shift bits left by 1 (x2, one colour up); bits past 128 are lost */
-        reset_row(m, 1, p_base | PAL(BBO_XOR) | PAL(BBO_OR) | PAL(BBO_AND) | PAL(BBO_SLLI));
+        reset_row(m, 1, p_math | PAL(BBO_XOR) | PAL(BBO_OR) | PAL(BBO_AND) | PAL(BBO_SLLI));
         script(m, 4, 1, 2); m->goal_value = 8;
         sol_add(m, BBO_LI, CELL(2, 1), 0, 0, 4);
         sol_add(m, BBO_SLLI, CELL(1, 1), CELL(2, 1), 0, 1);
@@ -268,7 +284,7 @@ static void level_fixed(MiniBub *m, u32 lv) {
         sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
         break;
     case 10: /* srli: shift bits right by 1 (/2, one colour down); bit 0 falls off (17 >> 1 = 8) */
-        reset_row(m, 1, p_base | PAL(BBO_XOR) | PAL(BBO_OR) | PAL(BBO_AND) | PAL(BBO_SLLI) | PAL(BBO_SRLI));
+        reset_row(m, 1, p_math | PAL(BBO_XOR) | PAL(BBO_OR) | PAL(BBO_AND) | PAL(BBO_SLLI) | PAL(BBO_SRLI));
         script(m, 16, 32, 64); m->goal_value = 8;
         m->reg[CELL(2, 1)] = 17;
         sol_add(m, BBO_SRLI, CELL(1, 1), CELL(2, 1), 0, 1);
@@ -451,7 +467,8 @@ void bb_tick(MiniBub *m, u32 dt_ms) {
     if (m->deal_ms < BB_DEAL_MS) return;
     m->deal_ms = 0;
     u32 empty[BB_CELLS], n = 0;
-    for (u32 c = 0; c < BB_CELLS; ++c) if (!is_locked(m, c) && m->reg[c] == 0) empty[n++] = c;
+    u32 rm = bb_row_mask(m);
+    for (u32 c = 0; c < BB_CELLS; ++c) if (((rm >> (c / BB_COLS)) & 1u) && !is_locked(m, c) && m->reg[c] == 0) empty[n++] = c;
     if (!n) return;
     u32 c = empty[rnd(m, n)], v = take_card(m);
     m->reg[c] = v; ++m->deals;

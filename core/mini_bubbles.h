@@ -60,6 +60,7 @@ void bb_next(MiniBub *m);                         /* the next level slides in (a
 u32  bb_exec(MiniBub *m, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm);   /* li ignores imm (the top card is used) */
 u32  bb_undo(MiniBub *m);
 u32  bb_row(const MiniBub *m);                    /* target line: x5 & 3 */
+u32  bb_row_mask(const MiniBub *m);               /* bit r set = row r is active/visible on this level */
 u32  bb_stars_for(u32 n, u32 par);                /* 3 at par or better, 2 within two extra, else 1 */
 u32  bb_hint(const MiniBub *m, BbIns *out);       /* BBH_*; out = the next solution instruction when on the path */
 void bb_set_timed(MiniBub *m, u32 on);

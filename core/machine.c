@@ -1463,6 +1463,7 @@ u32  bub_locked(void) { return g_machine.bub.locked; }
 u32  bub_reg(u32 i) { return i < BB_CELLS ? g_machine.bub.reg[i] : 0; }
 u32  bub_card(u32 i) { return i < BB_NEXT ? g_machine.bub.q[i] : 0; }
 u32  bub_row(void) { return bb_row(&g_machine.bub); }
+u32  bub_row_mask(void) { return bb_row_mask(&g_machine.bub); }
 u32  bub_goal_value(void) { return g_machine.bub.goal_value; }
 u32  bub_goal_n(void) { return g_machine.bub.goal_n; }
 u32  bub_goal_count(void) { return g_machine.bub.goal_count; }
