@@ -7,10 +7,10 @@
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
 import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js';
 
-const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4;
-const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7;
+const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
+const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
 const R_OP = 1, R_LOCKED = 2, R_FULL = 3, R_ARGS = 4, R_WON = 5;
-const LEVELS = 6, UNLOCK_CLEARS = 5, CELLS = 32, COLS = 8, PTR = 5;
+const LEVELS = 12, UNLOCK_CLEARS = 5, CELLS = 32, COLS = 8, PTR = 5;
 export const BIT_COLOURS = ['#F9AEA2', '#8BDFFA', '#E5D367', '#B7F0AB', '#A1B5F2', '#D3B460', '#99F2E0', '#E4A0BF'];   // bits 0..7 = values 1, 2, 4, ... 128
 const SVGNS = 'http://www.w3.org/2000/svg';
 const SHAPES = [                                  // dot, diamond, star, heart, triangle, plus, moon, square (10 x 10 viewBox)
@@ -23,21 +23,41 @@ const SHAPES = [                                  // dot, diamond, star, heart, 
   ['path', { d: 'M6.8 1A4.2 4.2 0 1 0 9 6.8 3.4 3.4 0 0 1 6.8 1z' }],
   ['rect', { x: 1.6, y: 1.6, width: 6.8, height: 6.8, rx: 1.6 }],
 ];
-const OPS = [null, 'li', 'mv', 'add', 'addi'];
-const CAPTION = [null, 'load a card', 'copy a cell', 'add two cells', 'move the line'];
-const SEQ = [null, ['dest'], ['src', 'dest'], ['dest', 'src', 'src'], ['delta']];   // taps after the op button
+const OPS = [null, 'li', 'mv', 'add', 'addi', 'xor', 'or', 'and', 'slli', 'srli', 'sub'];
+const CAPTION = [null, 'load card', 'copy cell', 'add two', 'move line', 'cancel bits', 'join bits', 'shared bits', 'shift ×2', 'shift ÷2', 'subtract'];
+const SEQ = [
+  null,
+  ['dest'],                      // li
+  ['src', 'dest'],               // mv
+  ['dest', 'src', 'src'],        // add
+  ['delta'],                     // addi
+  ['dest', 'src', 'src'],        // xor
+  ['dest', 'src', 'src'],        // or
+  ['dest', 'src', 'src'],        // and
+  ['dest', 'src'],               // slli
+  ['dest', 'src'],               // srli
+  ['dest', 'src', 'src'],        // sub
+];
 const LINES = [
   'li loads the top card into a cell. Three equal in a line pop.',
   'mv copies a cell. The original stays.',
   'Pops leave empty cells. Set the second line up first.',
   'add sums two cells: 1 + 2 = 3, shown as two stripes.',
   'Grey cells are reserved registers. You cannot use them.',
-  'addi x5 moves the target line. Line 1 is too short here.',
+  'addi x5 moves the target line. Row 0 is too short here.',
+  'xor cancels matching stripes (3 ^ 1 = 2). Equal bubbles cancel to 0.',
+  'or joins stripes with no carry (3 | 6 = 7, while 3 + 6 = 9).',
+  'and keeps only stripes both cells share (6 & 12 = 4).',
+  'slli shifts bits left by 1 (×2, one colour up). Bits past 128 are lost.',
+  'srli shifts bits right by 1 (÷2, one colour down). Bit 0 (1) falls off.',
+  'sub subtracts the second cell from the first (8 − 2 = 6).',
 ];
 const REJECT = {
   [R_OP]: 'That instruction is not in this level.', [R_LOCKED]: 'That cell is a reserved register (grey). It is locked.',
   [R_FULL]: 'The program is full. Undo a step.', [R_ARGS]: 'That does not fit here.', [R_WON]: 'The level is already done.',
 };
+const isBinOp = (op) => op === OP_ADD || op === OP_XOR || op === OP_OR || op === OP_AND || op === OP_SUB;
+const isShift = (op) => op === OP_SLLI || op === OP_SRLI;
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
@@ -47,23 +67,25 @@ function shape(bit) {
   for (const k of Object.keys(attrs)) e.setAttribute(k, String(attrs[k]));
   s.append(e); return s;
 }
-// Paint value v onto a bubble element (colour stripes + shapes + number). 0 is an empty cell.
+// Paint value v onto a bubble element (colour stripes + shapes + number). 0 is an empty cell; 255 is rainbow wildcard.
 function paint(el, v) {
   el.replaceChildren(); el.style.backgroundImage = ''; el.style.backgroundColor = '';
-  el.classList.toggle('empty', v === 0); el.classList.toggle('wild', v === 255);
-  el.dataset.v = String(v);
-  if (v === 0) return;
-  const bits = []; for (let b = 0; b < 8; b++) if (v < 256 && (v >> b) & 1) bits.push(b);
-  if (v > 255) el.style.backgroundColor = '#D9CFE8';
-  else if (v === 255) el.style.backgroundImage = 'conic-gradient(from 0deg,' + BIT_COLOURS.concat(BIT_COLOURS[0]).join(',') + ')';
+  const u = v >>> 0, low = u & 255;
+  el.classList.toggle('empty', u === 0); el.classList.toggle('wild', low === 255 && u === 255);
+  el.dataset.v = String(u);
+  if (u === 0) return;
+  const bits = []; for (let b = 0; b < 8; b++) if ((low >> b) & 1) bits.push(b);
+  if (u > 255 && bits.length === 0) el.style.backgroundColor = '#D9CFE8';
+  else if (u === 255) el.style.backgroundImage = 'conic-gradient(from 0deg,' + BIT_COLOURS.concat(BIT_COLOURS[0]).join(',') + ')';
   else if (bits.length === 1) el.style.backgroundColor = BIT_COLOURS[bits[0]];
   else {
     const w = 100 / bits.length;
     el.style.backgroundImage = 'linear-gradient(90deg,' + bits.map((b, i) => BIT_COLOURS[b] + ' ' + (i * w) + '% ' + ((i + 1) * w) + '%').join(',') + ')';
   }
   const gl = h('span', 'bb-gl');
-  if (v === 255) gl.append(shape(2)); else for (const b of bits.slice(0, 4)) gl.append(shape(b));
-  el.append(gl, h('span', 'bb-numtxt' + (String(v).length > 2 ? ' long' : ''), v > 9999 ? '9999+' : String(v)));
+  if (u === 255) gl.append(shape(2)); else for (const b of bits.slice(0, 4)) gl.append(shape(b));
+  const label = u > 9999 ? '9999+' : String(u);
+  el.append(gl, h('span', 'bb-numtxt' + (label.length > 2 ? ' long' : ''), label));
 }
 const bubble = (v, cls = '') => { const e = h('div', 'bb-bub ' + cls); paint(e, v); return e; };
 
@@ -100,7 +122,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     b.addEventListener('click', () => onCell(i, false));
     cellEl[i] = b; grid.append(b);
   }
-  const legend = h('p', 'bb-legend', 'Each cell is a register, x0 to x31. Grey = reserved.');
+  const legend = h('p', 'bb-legend', 'Each cell is a register (x0–x31). Grey = reserved · 255 = rainbow wildcard.');
   const dpanel = h('div', 'bb-dpanel mono');
   stage.append(grid, legend, dpanel);
   const progHead = h('div', 'bb-proghead'); const progCount = h('span', 'bb-count'); progHead.append(h('span', null, 'Program'), progCount);
@@ -110,7 +132,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   const opsRow = h('div', 'bb-ops');
   const deltaRow = h('div', 'bb-delta'); deltaRow.hidden = true;
   const dMinus = h('button', 'bb-op', ''), dPlus = h('button', 'bb-op', '');
-  for (const [b, t, c] of [[dMinus, 'addi x5, x5, -1', 'line up'], [dPlus, 'addi x5, x5, 1', 'line down']]) { b.type = 'button'; b.append(h('b', null, t), h('small', null, c)); deltaRow.append(b); }
+  for (const [b, t, c] of [[dMinus, 'addi x5, x5, -1', 'row up'], [dPlus, 'addi x5, x5, 1', 'row down']]) { b.type = 'button'; b.append(h('b', null, t), h('small', null, c)); deltaRow.append(b); }
   dMinus.addEventListener('click', () => onDelta(-1, false)); dPlus.addEventListener('click', () => onDelta(1, false));
   builder.append(prompt, opsRow, deltaRow);
   const ctl = h('div', 'bb-ctl');
@@ -119,7 +141,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   ctl.append(bUndo, bHint, bCancel);
   const hand = h('div', 'bb-hand', '👆'); hand.hidden = true; hand.setAttribute('aria-hidden', 'true');
   root.replaceChildren(hud, top, phases, msg, stage, progHead, prog, builder, ctl, hand);
-  for (let op = 1; op <= 4; op++) {
+  for (let op = 1; op <= OP_MAX; op++) {
     const b = h('button', 'bb-op'); b.type = 'button'; b.dataset.op = OPS[op];
     b.append(h('b', null, OPS[op]), h('small', null, CAPTION[op]));
     b.addEventListener('click', () => onOp(op, false)); opEl[op] = b; opsRow.append(b);
@@ -155,7 +177,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   function burst(el, v) {
     if (reduced()) return;
     const r = rel(el), cols = [];
-    for (let b = 0; b < 8; b++) if (v < 256 && (v >> b) & 1) cols.push(BIT_COLOURS[b]);
+    for (let b = 0; b < 8; b++) if (((v & 255) >> b) & 1) cols.push(BIT_COLOURS[b]);
     if (!cols.length) cols.push('#D9CFE8');
     for (let i = 0; i < 10; i++) {
       const p = h('i', 'bb-spark'); p.style.background = cols[i % cols.length];
@@ -169,10 +191,10 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
 
   // ---------- rendering from the C state ----------
   function renderGoal() {
-    const n = ex.bub_goal_n(), v = ex.bub_goal_value();
+    const n = ex.bub_goal_n(), v = ex.bub_goal_value(), row = ex.bub_row();
     goalText.replaceChildren(document.createTextNode('Pop ' + n + (n === 1 ? ' line' : ' lines') + (v ? ' of ' : ' ')));
     if (v) goalText.append(bubble(v, 'bb-mini'));
-    goalText.append(document.createTextNode((v ? ' ' : '') + 'on the target line ▶'));
+    goalText.append(document.createTextNode((v ? ' ' : '') + 'on row ' + row + ' ▶'));
     goalProg.textContent = ex.bub_goal_count() + ' / ' + n;
   }
   function render() {
@@ -181,18 +203,30 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     const need = build ? SEQ[build.op][build.args.length] : '';
     grid.classList.toggle('picking', need === 'dest' || need === 'src');
     for (let i = 0; i < CELLS; i++) {
-      const el = cellEl[i], v = ex.bub_reg(i), isLk = (lk >>> i) & 1, isPtr = i === PTR, r = (i / COLS) | 0;
+      const el = cellEl[i], v = ex.bub_reg(i) >>> 0, isLk = (lk >>> i) & 1, isPtr = i === PTR, r = (i / COLS) | 0;
       el.classList.toggle('grey', !!isLk && !isPtr); el.classList.toggle('ptr', isPtr); el.classList.toggle('tl', r === row);
       el.classList.toggle('tl-l', r === row && i % COLS === 0); el.classList.toggle('tl-r', r === row && i % COLS === COLS - 1);
       if (!((hold >>> i) & 1)) {
-        if (isPtr) { if (el._bub.dataset.v !== 'p' + row) { el._bub.replaceChildren(h('span', 'bb-numtxt', '▶' + (row + 1))); el._bub.dataset.v = 'p' + row; el._bub.classList.remove('empty'); el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = ''; } }
-        else if (isLk) { if (el._bub.dataset.v !== 'g') { el._bub.replaceChildren(h('span', 'bb-numtxt', i === 0 ? '0' : '🔒')); el._bub.dataset.v = 'g'; el._bub.classList.remove('empty'); el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = ''; } }
-        else if (el._bub.dataset.v !== String(v)) paint(el._bub, v);
+        if (isPtr) {
+          const sv = v | 0, pv = 'p' + sv;
+          if (el._bub.dataset.v !== pv) {
+            const lbl = '▶' + sv;
+            el._bub.replaceChildren(h('span', 'bb-numtxt' + (lbl.length > 3 ? ' long' : ''), lbl));
+            el._bub.dataset.v = pv; el._bub.classList.remove('empty');
+            el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = '';
+          }
+        } else if (isLk) {
+          if (el._bub.dataset.v !== 'g') {
+            el._bub.replaceChildren(h('span', 'bb-numtxt', i === 0 ? '0' : '🔒'));
+            el._bub.dataset.v = 'g'; el._bub.classList.remove('empty');
+            el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = '';
+          }
+        } else if (el._bub.dataset.v !== String(v)) paint(el._bub, v);
       }
       const cand = (need === 'dest' && !isLk) || (need === 'src' && !isLk && v !== 0);
       el.classList.toggle('cand', cand);
       el.disabled = !(need === 'dest' || need === 'src');
-      el.setAttribute('aria-label', 'x' + i + (isPtr ? ', target line pointer, line ' + (row + 1) : isLk ? ', reserved, locked' : v ? ', value ' + v : ', empty'));
+      el.setAttribute('aria-label', 'x' + i + (isPtr ? ', target row pointer, value ' + (v | 0) + ', row ' + row : isLk ? ', reserved, locked' : v ? ', value ' + v : ', empty'));
     }
     for (let k = 0; k < 3; k++) { const c = ex.bub_card(k); if (deckEl[k].dataset.v !== String(c)) { deckEl[k].replaceChildren(bubble(c)); deckEl[k].dataset.v = String(c); } }
     renderGoal();
@@ -204,7 +238,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     }
     if (!len) prog.append(h('span', 'bb-empty', 'Your instructions appear here.'));
     progCount.textContent = len + (ex.bub_par() ? ' · par ' + ex.bub_par() : '');
-    dpanel.textContent = details() ? 'x5 = 0x' + (ex.bub_reg(PTR) >>> 0).toString(16).padStart(8, '0') + '   ' + regDump() : '';
+    dpanel.textContent = details() ? 'x5 = 0x' + (ex.bub_reg(PTR) >>> 0).toString(16).padStart(8, '0') + ' (row ' + row + ')   ' + regDump() : '';
     const lv = level();
     hTitle.textContent = isFixed() ? 'Level ' + (lv + 1) + ' of ' + LEVELS : 'Level ' + (lv + 1);
     hStars.textContent = isFixed() ? starText(store().lv[lv] | 0) : lastStars ? starText(lastStars) : '';
@@ -214,29 +248,36 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     prompt.textContent = build ? promptText() : '';
     prompt.hidden = !build; opsRow.hidden = need === 'delta'; deltaRow.hidden = need !== 'delta';
     bCancel.hidden = !build;
-    for (let op = 1; op <= 4; op++) {
-      const b = opEl[op], on = (ex.bub_palette() >> op) & 1;
-      b.hidden = !on; b.disabled = busy || won || (!!build && build.op !== op); b.classList.toggle('on', !!build && build.op === op);
+    let vis = 0;
+    const pal = ex.bub_palette();
+    for (let op = 1; op <= OP_MAX; op++) {
+      const b = opEl[op], on = (pal >> op) & 1;
+      b.hidden = !on;
+      if (on) vis++;
+      b.disabled = busy || won || (!!build && build.op !== op);
+      b.classList.toggle('on', !!build && build.op === op);
     }
+    opsRow.classList.toggle('two-row', vis > 4);
     dMinus.disabled = dPlus.disabled = busy;
     bUndo.disabled = busy || won || len === 0; bHint.disabled = busy || won || phase === 'watch';
     stage.classList.toggle('timed', !!ex.bub_timed());
     const st = store();
     bMode.textContent = st.timedOpen ? (ex.bub_timed() ? 'Timed' : 'Calm') : 'Calm';
     root.classList.toggle('demo', phase === 'watch');
-    for (let i = 0; i < CELLS; i++) lastRegs[i] = ex.bub_reg(i);
+    for (let i = 0; i < CELLS; i++) lastRegs[i] = ex.bub_reg(i) >>> 0;
     placeHand();
   }
   function regDump() {
     const out = [];
-    for (let i = 1; i < CELLS; i++) if (i !== PTR && ex.bub_reg(i)) out.push('x' + i + '=' + ex.bub_reg(i) + '(' + (ex.bub_reg(i) & 255).toString(2).padStart(8, '0') + ')');
-    return out.slice(0, 8).join(' ');
+    for (let i = 1; i < CELLS; i++) if (i !== PTR && ex.bub_reg(i)) out.push('x' + i + '=' + (ex.bub_reg(i) >>> 0) + '(' + (ex.bub_reg(i) & 255).toString(2).padStart(8, '0') + ')');
+    return out.slice(0, 6).join(' ');
   }
   function promptText() {
     const a = build.args, nm = OPS[build.op], x = (i) => 'x' + a[i];
     if (build.op === OP_LI) return 'li ?, ' + ex.bub_card(0) + '   Tap the cell to load the top card.';
     if (build.op === OP_MV) return a.length === 0 ? 'mv ?, ?   Tap the cell to copy.' : 'mv ?, ' + x(0) + '   Tap where the copy goes.';
-    if (build.op === OP_ADD) return a.length === 0 ? 'add ?, ?, ?   Tap where the sum goes.' : a.length === 1 ? 'add ' + x(0) + ', ?, ?   Tap the first cell to add.' : 'add ' + x(0) + ', ' + x(1) + ', ?   Tap the second cell.';
+    if (isShift(build.op)) return a.length === 0 ? nm + ' ?, ?, 1   Tap the destination cell.' : nm + ' ' + x(0) + ', ?, 1   Tap the cell to shift.';
+    if (isBinOp(build.op)) return a.length === 0 ? nm + ' ?, ?, ?   Tap the destination cell.' : a.length === 1 ? nm + ' ' + x(0) + ', ?, ?   Tap the first source cell.' : nm + ' ' + x(0) + ', ' + x(1) + ', ?   Tap the second source cell.';
     return nm + ' x5, x5, ?   Which way?';
   }
 
@@ -250,7 +291,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     if (userBlocked(auto) || !build) return;
     const need = SEQ[build.op][build.args.length];
     if (need !== 'dest' && need !== 'src') return;
-    if (locked(i)) { say(i === 0 ? 'x0 is always 0. It is a reserved register, so it is locked.' : i === PTR ? 'x5 holds the target line. Only addi moves it.' : REJECT[R_LOCKED], 4000); shake(cellEl[i]); sfx.play(SFX_MISMATCH); return; }
+    if (locked(i)) { say(i === 0 ? 'x0 is always 0. It is a reserved register, so it is locked.' : i === PTR ? 'x5 holds the target row. Only addi moves it.' : REJECT[R_LOCKED], 4000); shake(cellEl[i]); sfx.play(SFX_MISMATCH); return; }
     build.args.push(i); hintOn = false; sfx.play(SFX_TAP); squish(cellEl[i]._bub);
     if (build.args.length === SEQ[build.op].length) commit(); else render();
   }
@@ -261,18 +302,28 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   function commit() {
     const b = build, a = b.args; build = null;
     const ctx = { op: b.op, pre: [], card: ex.bub_card(0) };
-    for (let i = 0; i < CELLS; i++) ctx.pre[i] = ex.bub_reg(i);
+    for (let i = 0; i < CELLS; i++) ctx.pre[i] = ex.bub_reg(i) >>> 0;
     let rd = 0, rs1 = 0, rs2 = 0, imm = 0;
-    if (b.op === OP_LI) rd = a[0]; else if (b.op === OP_MV) { rs1 = a[0]; rd = a[1]; }
-    else if (b.op === OP_ADD) { rd = a[0]; rs1 = a[1]; rs2 = a[2]; } else { rd = PTR; rs1 = PTR; imm = a[0]; }
+    if (b.op === OP_LI) rd = a[0];
+    else if (b.op === OP_MV) { rs1 = a[0]; rd = a[1]; }
+    else if (isShift(b.op)) { rd = a[0]; rs1 = a[1]; imm = 1; }
+    else if (isBinOp(b.op)) { rd = a[0]; rs1 = a[1]; rs2 = a[2]; }
+    else { rd = PTR; rs1 = PTR; imm = a[0]; }
     Object.assign(ctx, { rd, rs1, rs2, imm });
     ex.bub_exec(b.op, rd, rs1, rs2, imm);
     pump(ctx);
   }
   function predict(ctx) {                            // the values just before the pop (mirrors the C core)
     const v = ctx.pre.slice();
-    if (ctx.op === OP_LI) v[ctx.rd] = ctx.card; else if (ctx.op === OP_MV) v[ctx.rd] = v[ctx.rs1];
-    else if (ctx.op === OP_ADD) v[ctx.rd] = (v[ctx.rs1] + v[ctx.rs2]) >>> 0; else if (ctx.op === 'deal') v[ctx.rd] = ctx.card;
+    if (ctx.op === OP_LI || ctx.op === 'deal') v[ctx.rd] = ctx.card;
+    else if (ctx.op === OP_MV) v[ctx.rd] = v[ctx.rs1];
+    else if (ctx.op === OP_ADD) v[ctx.rd] = (v[ctx.rs1] + v[ctx.rs2]) >>> 0;
+    else if (ctx.op === OP_XOR) v[ctx.rd] = (v[ctx.rs1] ^ v[ctx.rs2]) >>> 0;
+    else if (ctx.op === OP_OR) v[ctx.rd] = (v[ctx.rs1] | v[ctx.rs2]) >>> 0;
+    else if (ctx.op === OP_AND) v[ctx.rd] = (v[ctx.rs1] & v[ctx.rs2]) >>> 0;
+    else if (ctx.op === OP_SUB) v[ctx.rd] = (v[ctx.rs1] - v[ctx.rs2]) >>> 0;
+    else if (ctx.op === OP_SLLI) v[ctx.rd] = (v[ctx.rs1] << 1) >>> 0;
+    else if (ctx.op === OP_SRLI) v[ctx.rd] = (v[ctx.rs1] >>> 1) >>> 0;
     return v;
   }
   function lock() { pending++; busy = true; }
@@ -290,7 +341,9 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     for (const [type, a, b] of evs) {
       if (type === E_EXEC && ctx) fl = flights(ctx);
       else if (type === E_DEAL) fl = flights(ctx);
-      else if (type === E_REJECT) { say(REJECT[a] || REJECT[R_ARGS], 3500); sfx.play(SFX_MISMATCH); }
+      else if (type === E_SHIFT_LOSS) {
+        say(b === 7 ? 'Bit 7 (128) shifted past 8 bits!' : 'Bit 0 (1) fell off the right!', 3200);
+      } else if (type === E_REJECT) { say(REJECT[a] || REJECT[R_ARGS], 3500); sfx.play(SFX_MISMATCH); }
       else if (type === E_POP) {
         const mask = a >>> 0, vals = pv || ctx.pre; lock();
         fl.then(() => popAnim(mask, vals)).then(unlock);
@@ -305,18 +358,18 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     const showDest = () => { dest._bub.style.visibility = ''; squish(dest._bub); };
     let p;
     if (ctx.op === OP_LI || ctx.op === 'deal') { hideDest(); p = fly(deckEl[0].firstChild, dest._bub, ctx.card); }
-    else if (ctx.op === OP_MV) { hideDest(); p = fly(cellEl[ctx.rs1]._bub, dest._bub, ctx.pre[ctx.rs1]); }
-    else if (ctx.op === OP_ADD) { hideDest(); p = Promise.all([fly(cellEl[ctx.rs1]._bub, dest._bub, ctx.pre[ctx.rs1]), fly(cellEl[ctx.rs2]._bub, dest._bub, ctx.pre[ctx.rs2], 90)]); }
+    else if (ctx.op === OP_MV || isShift(ctx.op)) { hideDest(); p = fly(cellEl[ctx.rs1]._bub, dest._bub, ctx.pre[ctx.rs1]); }
+    else if (isBinOp(ctx.op)) { hideDest(); p = Promise.all([fly(cellEl[ctx.rs1]._bub, dest._bub, ctx.pre[ctx.rs1]), fly(cellEl[ctx.rs2]._bub, dest._bub, ctx.pre[ctx.rs2], 90)]); }
     else return Promise.resolve();
     return p.then(showDest);
   }
   async function popAnim(mask, vals) {
     sfx.play(SFX_POP);
-    for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { paint(cellEl[i]._bub, vals[i] | 0); cellEl[i]._bub.style.visibility = ''; }
+    for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { paint(cellEl[i]._bub, vals[i] >>> 0); cellEl[i]._bub.style.visibility = ''; }
     if (reduced()) { await sleep(250); for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) paint(cellEl[i]._bub, 0); hold &= ~mask; return; }
     const anims = [];
     for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) {
-      burst(cellEl[i]._bub, vals[i] | 0);
+      burst(cellEl[i]._bub, vals[i] >>> 0);
       anims.push(cellEl[i]._bub.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.3)', opacity: 1, offset: 0.4 }, { transform: 'scale(.2)', opacity: 0 }], { duration: 480, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => 0));
     }
     await Promise.all(anims);
@@ -363,7 +416,13 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   }
 
   // ---------- the ghost hand ----------
-  const tapsFor = (op, rd, r1, r2, im) => (op === OP_LI ? [rd] : op === OP_MV ? [r1, rd] : op === OP_ADD ? [rd, r1, r2] : [im]);
+  const tapsFor = (op, rd, r1, r2, im) => (
+    op === OP_LI ? [rd] :
+    op === OP_MV ? [r1, rd] :
+    isShift(op) ? [rd, r1] :
+    isBinOp(op) ? [rd, r1, r2] :
+    [im]
+  );
   function targetEl(kind, val) { return kind === 'delta' ? (val > 0 ? dPlus : dMinus) : cellEl[val]; }
   function nextTarget() {
     const r = ex.bub_hint();

@@ -582,7 +582,7 @@ body.bits #worldcard, body.bits #mgcard, body.bits #specialcard { display: none 
 
 /* ---------- retro Hexa-inspired Bits switch row & underground bunker ---------- */
 .bstage { border-radius: 14px 14px 0 0 !important; border-bottom: 0 !important; }
-.bswitches { background: #4A3F35; padding: 4px 5px 6px; border-left: 3px solid #3B322C; border-right: 3px solid #3B322C; }
+.bswitches { background: #4A3F35; padding: 6px 5px 8px; border: 3px solid #2A231E; border-top: 2px solid #1E1916; border-radius: 0 0 14px 14px; margin-bottom: 6px; }
 .bnib-all { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; align-items: end; }
 .bsw-col { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .bsw-col .bw { font-size: 12px; font-weight: 900; color: #FF3B30; text-shadow: 0 1px 0 #1B1512; line-height: 1; }
@@ -603,8 +603,8 @@ body.bits #worldcard, body.bits #mgcard, body.bits #specialcard { display: none 
 
 .bbunker {
   display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px;
-  background: #3B322C; border: 3px solid #2A231E; border-top: 2px solid #1E1916;
-  border-radius: 0 0 14px 14px; padding: 8px 10px; margin-bottom: 6px;
+  background: #3B322C; border-left: 3px solid #2A231E; border-right: 3px solid #2A231E; border-top: 2px solid #1E1916;
+  border-radius: 0; padding: 7px 10px; margin-bottom: 0;
 }
 .bnk-lcd {
   background: #1B1F2A; color: #FFE44D; font-size: 20px; font-weight: 900;
@@ -694,6 +694,10 @@ body.bubbles main { padding-left: 4px; padding-right: 4px; padding-bottom: calc(
 .bb-build { margin: 6px 4px 0; min-height: 76px; }
 .bb-prompt { min-height: 22px; font-weight: 800; font-size: 13px; font-family: var(--mono); margin-bottom: 3px; }
 .bb-ops, .bb-delta { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; }
+.bb-ops.two-row { grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.bb-ops.two-row .bb-op { min-height: 44px; border-radius: 12px; padding: 2px 2px; }
+.bb-ops.two-row .bb-op b { font-size: 14px; }
+.bb-ops.two-row .bb-op small { font-size: 9px; line-height: 1.05; text-align: center; }
 .bb-op { position: relative; min-height: 54px; border: 0; border-radius: 16px; background: #fff; color: var(--fg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   box-shadow: 0 4px 0 rgba(60,50,30,.14), inset 0 0 0 2px var(--edge3); transition: transform .08s, box-shadow .08s; }
 .bb-op b { font: 900 17px var(--mono); }
@@ -705,3 +709,14 @@ body.bubbles main { padding-left: 4px; padding-right: 4px; padding-bottom: calc(
 .bb-ctl .btn { min-height: 44px; font-size: 13px; }
 .bb-ctl .btn[hidden] { display: none; }
 .bubbles.demo .bb-build, .bubbles.demo .bb-ctl { opacity: .75; }
+
+:root[data-details] .bubbles { padding: 3px 4px 4px; margin-top: 2px; }
+:root[data-details] .bb-cell { min-height: 46px; padding: 2px 0 0; }
+:root[data-details] .bb-wrap { max-width: 36px; }
+:root[data-details] .bb-msg { margin: 0 6px 2px; min-height: 16px; font-size: 12px; }
+:root[data-details] .bb-proghead { margin: 3px 8px 1px; }
+:root[data-details] .bb-prog { min-height: 30px; max-height: 54px; padding: 3px 5px; }
+:root[data-details] .bb-build { margin: 4px 4px 0; min-height: 58px; }
+:root[data-details] .bb-ctl { margin: 4px 4px 0; }
+:root[data-details] .bb-dpanel { margin: 1px 8px 0; font-size: 9px; line-height: 1.2; }
+:root[data-details] .bb-legend { margin: 1px 8px 0; font-size: 10px; }
