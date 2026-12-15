@@ -1734,3 +1734,8 @@ html, body {
   font-size: 12px;
   color: #CBD5E1;
 }
+
+/* Prevent flex-column compression of .mt-decode-strip and header bars inside .mt-body (v20261215.34) */
+.mt-body > * {
+  flex: 0 0 auto;
+}
