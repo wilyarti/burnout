@@ -146,70 +146,116 @@ static u32 height_free(const MiniBits *m, u32 skip, i32 y_m) {
     return 1;
 }
 
-/* Generate a guaranteed-reachable (seed_val, target) pair for column-aligned bitwise/shift stages. */
-static void gen_col_pair(MiniBits *m, u32 skip, u32 *out_seed, u32 *out_val) {
+u32 mb_col_wmask(const MiniBits *m) {
     u32 bits = m->score < 4u ? 4u : (m->score < 10u ? 6u : 8u);
-    u32 mask = (1u << bits) - 1u;
-    u32 want_par = m->stage == MBS_MIXED ? 2u : 1u;
+    return (1u << bits) - 1u;
+}
 
-    for (u32 attempt = 0; attempt < 96u; ++attempt) {
-        u32 s = 0, t = 0;
-        if (m->stage == MBS_AND) {
-            s = (mb_rand(m) % mask) + 1u;
-            if (popcnt8(s) < 2u) continue;
-            u32 keep = (mb_rand(m) & s);
-            if (!keep || keep == s) continue;
-            t = keep;
-        } else if (m->stage == MBS_OR) {
-            s = (mb_rand(m) % mask);
-            u32 avail = mask & ~s;
-            if (!avail) continue;
-            u32 add = mb_rand(m) & avail;
-            if (!add) continue;
-            t = s | add;
-        } else if (m->stage == MBS_XOR) {
-            s = (mb_rand(m) % mask) + 1u;
-            u32 fl = (mb_rand(m) % mask) + 1u;
-            t = (s ^ fl) & mask;
-            if (!t || t == s) continue;
-        } else if (m->stage == MBS_MIXED) {
-            s = (mb_rand(m) % (mask - 1u)) + 1u;
-            u32 avail = mask & ~s;
-            if (!s || !avail) continue;
-            u32 clr = mb_rand(m) & s;
-            u32 add = mb_rand(m) & avail;
-            if (!clr || !add) continue;
-            t = (s & ~clr) | add;
-            if (!t) continue;
-        } else { /* MBS_SHIFT */
-            u32 k = 1u + (mb_rand(m) % (bits - 1u)); /* 1 .. bits-1 */
-            s = (mb_rand(m) & mask) & ~(1u << k);
-            t = s | (1u << k);
+/* Compute exact reachability & shortest op distance (0 = unreachable, >0 = par) from seed
+ * within wmask for the given stage's allowed ops. */
+void mb_col_bfs(u32 stage, u32 seed, u32 wmask, u8 dist_out[256]) {
+    for (u32 i = 0; i < 256u; ++i) dist_out[i] = 0u;
+    seed &= wmask;
+    if (stage == MBS_AND) {
+        for (u32 t = 1u; t <= wmask; ++t) {
+            if (t != seed && (t & ~seed) == 0u) dist_out[t] = 1u;
         }
-        if (t && !value_taken(m, skip, t)) {
-            u32 p = mb_min_ops(m->stage, s, t);
-            if (p > 0u && (m->stage != MBS_MIXED || p == want_par)) {
-                *out_seed = s; *out_val = t;
-                return;
-            }
+        return;
+    }
+    if (stage == MBS_OR) {
+        for (u32 t = 1u; t <= wmask; ++t) {
+            if (t != seed && (seed & ~t) == 0u) dist_out[t] = 1u;
+        }
+        return;
+    }
+    if (stage == MBS_XOR) {
+        for (u32 t = 1u; t <= wmask; ++t) {
+            if (t != seed) dist_out[t] = 1u;
+        }
+        return;
+    }
+    if (stage == MBS_MIXED) {
+        /* Allowed: AND with any mask (1 op -> any subset), OR with any mask (1 op -> any superset) */
+        for (u32 t = 1u; t <= wmask; ++t) {
+            if (t == seed) continue;
+            if ((t & ~seed) == 0u || (seed & ~t) == 0u) dist_out[t] = 1u;
+            else dist_out[t] = 2u;
+        }
+        return;
+    }
+    if (stage == MBS_SHIFT) {
+        /* Allowed: slli/srli on x7 (starts at 1) + or x5, x6, x7.
+         * Exact BFS over single-bit masks 1<<k (k = 0..7) applied via OR onto seed. */
+        for (u32 k = 1u; k < 8u; ++k) {
+            u32 bit = 1u << k;
+            if (!(bit & wmask)) continue;
+            if (seed & bit) continue;
+            u32 t = (seed | bit) & wmask;
+            if (t && t != seed) dist_out[t] = (u8)(k + 1u);
+        }
+        return;
+    }
+}
+
+static u32 pick_col_seed(MiniBits *m) {
+    u32 wmask = mb_col_wmask(m);
+    u8 dist[256];
+    for (u32 attempt = 0; attempt < 96u; ++attempt) {
+        u32 s = mb_rand(m) & wmask;
+        if (m->stage == MBS_AND && popcnt8(s) < 3u) continue;
+        if (m->stage == MBS_OR && popcnt8(wmask & ~s) < 3u) continue;
+        if (m->stage == MBS_SHIFT && popcnt8(wmask & ~s) < 3u) continue;
+        if (m->stage == MBS_MIXED && (popcnt8(s) < 2u || popcnt8(wmask & ~s) < 2u)) continue;
+        mb_col_bfs(m->stage, s, wmask, dist);
+        u32 cnt = 0u;
+        for (u32 t = 1u; t <= wmask; ++t) if (dist[t]) ++cnt;
+        u32 need = (m->stage == MBS_SHIFT) ? 3u : MB_PACKETS;
+        if (cnt >= need) return s;
+    }
+    /* Deterministic fallbacks with >= 5 reachable targets within wmask */
+    if (m->stage == MBS_AND)   return wmask;               /* 0x0F -> 14 subsets */
+    if (m->stage == MBS_OR)    return 0x01u & wmask;       /* 0x01 -> 7 supersets */
+    if (m->stage == MBS_SHIFT) return 0x00u;               /* 0x00 -> all single bits */
+    return 0x05u & wmask;
+}
+
+/* Deal a target guaranteed reachable from the CURRENT seed_reg within wmask. */
+static void gen_col_pair(MiniBits *m, u32 skip, u32 *out_seed, u32 *out_val) {
+    u32 wmask = mb_col_wmask(m);
+    u8 dist[256];
+    u32 s = m->seed_reg & wmask;
+    mb_col_bfs(m->stage, s, wmask, dist);
+    u32 pool[256], npool = 0u;
+    for (u32 t = 1u; t <= wmask; ++t) {
+        if (dist[t] && !value_taken(m, skip, t)) {
+            if (m->stage == MBS_MIXED && dist[t] < 2u) continue;
+            pool[npool++] = t;
         }
     }
-    /* Deterministic fallback guaranteed reachable for every stage */
-    if (m->stage == MBS_AND)        { *out_seed = 0x0Fu; *out_val = 0x05u; }
-    else if (m->stage == MBS_OR)    { *out_seed = 0x03u; *out_val = 0x0Fu; }
-    else if (m->stage == MBS_XOR)   { *out_seed = 0x0Au; *out_val = 0x05u; }
-    else if (m->stage == MBS_MIXED) { *out_seed = 0x0Cu; *out_val = 0x03u; }
-    else                            { *out_seed = 0x01u; *out_val = 0x09u; }
+    if (!npool) {
+        for (u32 t = 1u; t <= wmask; ++t) {
+            if (dist[t] && !value_taken(m, skip, t)) pool[npool++] = t;
+        }
+    }
+    if (!npool) {
+        for (u32 t = 1u; t <= wmask; ++t) {
+            if (dist[t]) pool[npool++] = t;
+        }
+    }
+    *out_seed = s;
+    *out_val = npool ? pool[mb_rand(m) % npool] : (s ? s : 1u);
 }
 
 static void sync_col_target(MiniBits *m) {
     if (!m->col_mode) return;
     i32 t = mb_target_idx(m);
     if (t >= 0) {
-        m->seed_reg = m->p[t].seed_val & 0xFFu;
-        m->par = mb_min_ops(m->stage, m->seed_reg, m->p[t].value);
+        u8 dist[256];
+        u32 wmask = mb_col_wmask(m);
+        m->seed_reg = m->p[t].seed_val & wmask;
+        mb_col_bfs(m->stage, m->seed_reg, wmask, dist);
+        m->par = dist[m->p[t].value & 0xFFu];
     } else {
-        m->seed_reg = 0u;
         m->par = 0u;
     }
     m->mask_reg = (m->stage == MBS_SHIFT) ? 1u : 0u;
@@ -276,6 +322,7 @@ void mb_start_col(MiniBits *m, u32 mode, u32 stage, u32 seed) {
     m->allowed_ops = mb_stage_ops(m->stage);
     m->running = 1u;
     m->teach_left = 0u;                                /* manual-only tutor: never auto-pause */
+    m->seed_reg = pick_col_seed(m);
     spawn(m, 0, 40000);
     for (u32 i = 1; i < MB_PACKETS; ++i) spawn(m, i, -1);
     sync_col_target(m);

@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.13';
+import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.14';
 
 const ROWS = 8, COLS = 8;
 const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
@@ -185,7 +185,6 @@ export function createGrid({ ex, root, store, persist, sfx, lockin }) {
 
   function defaultMsg() {
     if (ex.grid_won()) return 'Grid cleared! ' + starText(calcStars()) + ' · Tap Next Level ▸';
-    if (ex.grid_overflow()) return '⏱ Stack overflow — too many instructions! Tap ↻ New Grid or 💡 Hint for par ops.';
     const tgt = activeTarget();
     if (tgt) {
       const p = ex.grid_par(tgt);
@@ -235,7 +234,7 @@ export function createGrid({ ex, root, store, persist, sfx, lockin }) {
 
   function handleClockFlags(res) {
     if (res & 0x800) {
-      say('⏱ Stack overflow — too many instructions! Tap ↻ New Grid to retry.');
+      say('Board full — top rows cleared, keep going! No penalty.', 2400);
       return;
     }
     if (res & 0x400) {
@@ -256,7 +255,7 @@ export function createGrid({ ex, root, store, persist, sfx, lockin }) {
   }
 
   async function applyOp(op) {
-    if (!active || busy || ex.grid_won() || ex.grid_overflow()) return;
+    if (!active || busy || ex.grid_won()) return;
     if (!(ex.grid_ops() & op.bit)) return;
 
     if (op.bit === MGOP_CLR) {
@@ -393,7 +392,7 @@ export function createGrid({ ex, root, store, persist, sfx, lockin }) {
       const btn = opBtns[op.bit];
       const allowed = (ops & op.bit) !== 0;
       btn.hidden = !allowed;
-      btn.disabled = !allowed || won || !!ex.grid_overflow();
+      btn.disabled = !allowed || won;
       btn.classList.toggle('hint-op', hintOp === op.bit);
     }
     bHint.classList.toggle('on', hintOn);
