@@ -12,19 +12,20 @@
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#FFF8EF">
-<meta name="description" content="BURNOUT Refresh: persistent RV32I control-loop field with 7 ore types, 4-branch microcontroller skill tree, I2C/SPI/UART Library ROMs, and dual-core drone.">
+<meta name="description" content="BURNOUT Refresh: persistent RV32I & ARM64 control-loop field with 7 ore types, dual architecture skill trees, I2C/SPI/UART Library ROMs, dual-core drone, and GitHub Actions scoreboard.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.18">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.19">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.18">
-<script type="module" src="refresh.js?v=20261215.18"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.19">
+<script type="module" src="refresh.js?v=20261215.19"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.18">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.19">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active quest">Quest 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
+    <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
   </header>
@@ -40,6 +41,7 @@
     <div id="rf-stage-head" class="rf-stage-head" hidden>
       <div id="rf-event-badges" class="rf-event-badges"></div>
       <div class="rf-stage-toggles">
+        <button id="rf-arch-toggle" class="rf-mini-btn is-arch" type="button" hidden>RV32I</button>
         <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
         <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
       </div>
@@ -98,14 +100,15 @@
   </div>
 </div>
 
-<div id="rf-tree" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="4-Branch Microcontroller Skill Tree">
+<div id="rf-tree" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Microcontroller Skill Tree">
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
       <strong id="rf-tree-title">Skill Tree · ⚡0</strong>
       <button id="rf-tree-close" class="rf-btn rf-pill" type="button">Done</button>
     </div>
     <div id="rf-tree-tabs" class="rf-seg" role="tablist" aria-label="Skill branches">
-      <button type="button" class="rf-seg-btn is-on" data-branch="cpu">CPU</button>
+      <button type="button" class="rf-seg-btn is-on" data-branch="cpu">RV32I</button>
+      <button type="button" class="rf-seg-btn" data-branch="arm64">ARM64</button>
       <button type="button" class="rf-seg-btn" data-branch="buses">Buses</button>
       <button type="button" class="rf-seg-btn" data-branch="silicon">Silicon</button>
       <button type="button" class="rf-seg-btn" data-branch="core1">Core 1</button>
@@ -113,6 +116,41 @@
     <div id="rf-tree-body" class="rf-tree-body"></div>
     <div class="rf-tree-box">
       <button id="rf-neon-btn" class="rf-btn" type="button">Bloom: Soft pastel</button>
+    </div>
+  </div>
+</div>
+
+<div id="rf-board" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Scoreboard, Profile and Settings Backup">
+  <div class="rf-sheet-card">
+    <div class="rf-sheet-head">
+      <strong>🏆 Scoreboard &amp; Backup</strong>
+      <button id="rf-board-close" class="rf-btn rf-pill" type="button">Done</button>
+    </div>
+    <div class="rf-tree-box">
+      <strong>Player Handle</strong>
+      <div class="rf-input-row">
+        <input id="rf-username" class="rf-input mono" type="text" maxlength="20" placeholder="Enter handle (A-Z, 0-9, _-)" autocomplete="username">
+        <button id="rf-save-user" class="rf-btn rf-primary rf-pill" type="button">Save</button>
+      </div>
+      <div id="rf-board-me" class="rf-mmio mono"></div>
+      <button id="rf-submit-score" class="rf-btn rf-accent" type="button">🚀 Submit Score via GitHub Actions</button>
+    </div>
+    <div class="rf-tree-box">
+      <div class="rf-sheet-head">
+        <strong>Global Leaderboard</strong>
+        <button id="rf-board-refresh" class="rf-btn rf-pill" type="button">↻ Refresh</button>
+      </div>
+      <div id="rf-board-list" class="rf-board-list"></div>
+    </div>
+    <div class="rf-tree-box">
+      <strong>Persistent Storage &amp; JSON Backup</strong>
+      <div id="rf-persist-stat" class="rf-mmio">Checking browser persistent storage…</div>
+      <div class="rf-backup-row">
+        <button id="rf-dl-backup" class="rf-btn rf-primary" type="button">⬇ Download JSON</button>
+        <button id="rf-ul-backup" class="rf-btn" type="button">⬆ Restore JSON</button>
+        <input id="rf-restore-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <div id="rf-backup-msg" class="rf-mmio" hidden></div>
     </div>
   </div>
 </div>

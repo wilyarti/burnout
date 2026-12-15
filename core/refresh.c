@@ -107,6 +107,76 @@ u32 ref_encode_word(const RefInstr *in) {
     }
 }
 
+/* --- Real 32-bit AArch64 (ARM64) instruction encoder --- */
+static u32 arm64_reg(u32 rv) {
+    if (rv == 0u)  return 31u; /* xzr */
+    if (rv == 1u)  return 30u; /* lr / x30 */
+    if (rv == 2u)  return 31u; /* sp */
+    if (rv == 3u)  return 28u; /* x28 = MMIO base */
+    if (rv == 5u)  return 0u;  /* x0 */
+    if (rv == 6u)  return 1u;  /* x1 */
+    if (rv == 7u)  return 2u;  /* x2 */
+    if (rv == 28u) return 3u;  /* x3 */
+    if (rv == 10u) return 4u;  /* x4 */
+    return rv & 31u;
+}
+
+static const char *arm64_reg_name(u32 rv) {
+    if (rv == 0u)  return "xzr";
+    if (rv == 1u)  return "x30";
+    if (rv == 2u)  return "sp";
+    if (rv == 3u)  return "x28";
+    if (rv == 5u)  return "x0";
+    if (rv == 6u)  return "x1";
+    if (rv == 7u)  return "x2";
+    if (rv == 28u) return "x3";
+    if (rv == 10u) return "x4";
+    return "x5";
+}
+
+u32 ref_encode_arm64_word(const RefInstr *in) {
+    u32 rd  = arm64_reg(in->rd);
+    u32 rn  = arm64_reg(in->rs1);
+    u32 rm  = arm64_reg(in->rs2);
+    i32 imm = (i32)in->imm;
+    switch (in->op) {
+    case ROP_LI: {
+        u32 uimm = (u32)(imm < 0 ? ~imm : imm) & 0xFFFFu;
+        return (imm < 0 ? 0x92800000u : 0xD2800000u) | (uimm << 5) | rd; /* MOVN / MOVZ */
+    }
+    case ROP_ADDI: {
+        u32 uimm = (u32)(imm < 0 ? -imm : imm) & 0xFFFu;
+        return (imm < 0 ? 0xF1000000u : 0x91000000u) | (uimm << 10) | (rn << 5) | rd; /* SUBS / ADD imm */
+    }
+    case ROP_ADD:  return 0x8B000000u | (rm << 16) | (rn << 5) | rd;
+    case ROP_SUB:  return 0xCB000000u | (rm << 16) | (rn << 5) | rd;
+    case ROP_OR:   return 0xAA000000u | (rm << 16) | (rn << 5) | rd; /* ORR */
+    case ROP_XOR:  return 0xCA000000u | (rm << 16) | (rn << 5) | rd; /* EOR */
+    case ROP_ANDI: return 0x92400000u | (((u32)imm & 0x3Fu) << 10) | (rn << 5) | rd; /* AND imm */
+    case ROP_SLLI: return 0xD3400000u | (((u32)(-imm & 63)) << 16) | (rn << 5) | rd; /* LSL */
+    case ROP_SRLI: return 0xD340FC00u | (((u32)imm & 63u) << 16) | (rn << 5) | rd;   /* LSR */
+    case ROP_LW: {
+        u32 off = ((u32)imm >> 2) & 0xFFFu;
+        return 0xB9400000u | (off << 10) | (rn << 5) | rd; /* LDR Wt, [Xn, #imm] */
+    }
+    case ROP_SW: {
+        u32 off = ((u32)imm >> 2) & 0xFFFu;
+        return 0xB9000000u | (off << 10) | (rn << 5) | rm; /* STR Wt, [Xn, #imm] */
+    }
+    case ROP_BEQ:  return 0xB4000000u | ((((u32)(imm >> 2)) & 0x7FFFFu) << 5) | rn; /* CBZ */
+    case ROP_BNE:  return 0xB5000000u | ((((u32)(imm >> 2)) & 0x7FFFFu) << 5) | rn; /* CBNZ */
+    case ROP_BLT:  return 0x5400000Bu | ((((u32)(imm >> 2)) & 0x7FFFFu) << 5);      /* B.LT */
+    case ROP_BGE:  return 0x5400000Au | ((((u32)(imm >> 2)) & 0x7FFFFu) << 5);      /* B.GE */
+    case ROP_J:    return 0x14000000u | (((u32)(imm >> 2)) & 0x03FFFFFFu);          /* B */
+    case ROP_JAL:  return 0x94000000u | (((u32)(imm >> 2)) & 0x03FFFFFFu);          /* BL */
+    case ROP_JALR: return 0xD65F03C0u;                                               /* RET */
+    case ROP_ARM_POST_MINE: return 0xB800479Fu | (((u32)imm & 3u) << 12);           /* STR WZR, [X28], #4 (post-idx) */
+    case ROP_ARM_STP_MINE:  return 0xA9000780u;                                      /* STP X0, X1, [X28, #MINE] */
+    case ROP_ARM_NEON_ROW:  return 0x4C007380u;                                      /* ST1 {V0.4S}, [X28] */
+    default:       return 0xD503201Fu;                                               /* NOP */
+    }
+}
+
 /* --- 12-Tier CPU ISA unlock tree definitions & reference solutions --- */
 typedef struct {
     u32 w, h, decay_ticks, line_cap, goal_cells, goal_ticks, goal_power, par, power_div;
@@ -273,6 +343,11 @@ static const u32 k_ore_costs[ORE_COUNT] = {
     140u,  /* ORE_DUD      */
 };
 
+/* ARM64 8-tier Skill Tree costs */
+static const u32 k_arm64_costs[REF_ARM64_TIERS] = {
+    0u, 120u, 180u, 260u, 350u, 460u, 600u, 800u
+};
+
 /* Quest power rewards */
 static const u32 k_quest_rewards[REF_QUESTS] = {
     15u, 30u, 50u, 60u, 90u, 100u, 120u, 140u, 200u, 400u
@@ -281,6 +356,10 @@ static const u32 k_quest_rewards[REF_QUESTS] = {
 /* --- Unlock gating & 4-branch shop --- */
 u32 ref_tier_unlock_cost(u32 tier) {
     return tier < REF_TIERS ? k_tiers[tier].unlock_cost : 0u;
+}
+
+u32 ref_arm64_tier_cost(u32 tier) {
+    return tier < REF_ARM64_TIERS ? k_arm64_costs[tier] : 0u;
 }
 
 u32 ref_field_cost(u32 next_field_tier) {
@@ -298,6 +377,39 @@ u32 ref_upgrade_cost(const RefreshState *s, u32 kind) {
 }
 
 u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
+    if (s->farm_mode && s->arch_mode == RARCH_ARM64 && s->arm64_unlocked) {
+        u32 at = s->arm64_tier;
+        switch (op) {
+        case ROP_LI:
+        case ROP_J: return 1u;
+        case ROP_SW:
+            if (rs1 == R_GP && (imm == REF_OFF_MINE || imm == REF_OFF_MOVE)) return 1u;
+            if (rs1 == R_GP && imm == REF_OFF_BANK) return s->bank_unlocked ? 1u : 0u;
+            if (rs1 != R_GP) return at >= 7u;
+            return at >= 2u;
+        case ROP_ADDI: case ROP_ADD: case ROP_SUB: case ROP_BEQ: case ROP_BNE:
+            return at >= 1u;
+        case ROP_LW:
+            if (rs1 == R_GP && imm == REF_OFF_ROWMASK) return at >= 3u;
+            if (rs1 == R_GP && imm == REF_OFF_BANK) return s->bank_unlocked ? 1u : 0u;
+            if (rs1 != R_GP) return at >= 7u;
+            return at >= 2u;
+        case ROP_BLT: case ROP_BGE: return at >= 2u;
+        case ROP_ANDI: case ROP_SLLI: case ROP_SRLI: case ROP_OR: case ROP_XOR:
+            return at >= 3u;
+        case ROP_ARM_POST_MINE: return at >= 4u;
+        case ROP_ARM_STP_MINE:  return at >= 5u;
+        case ROP_ARM_NEON_ROW:  return at >= 6u;
+        case ROP_JAL:
+            if (imm == (i32)REF_LIB_BASE && s->drill_unlocked) return 1u;
+            if (imm == (i32)REF_LIB_SPI  && s->spi_unlocked)   return 1u;
+            if (imm == (i32)REF_LIB_UART && s->uart_unlocked)  return 1u;
+            return at >= 7u;
+        case ROP_JALR: return at >= 7u;
+        default: return 0u;
+        }
+    }
+    if (op >= ROP_ARM_POST_MINE) return 0u;
     u32 t = s->farm_mode ? s->unlocked_tier
                          : (s->level > s->unlocked_tier ? s->level : s->unlocked_tier);
     switch (op) {
@@ -401,6 +513,32 @@ u32 ref_unlock_next(RefreshState *s) {
     if (s->bank_power < cost) return 0u;
     s->bank_power -= cost;
     s->unlocked_tier = next;
+    return 1u;
+}
+
+u32 ref_buy_arm64(RefreshState *s) {
+    if (s->arm64_unlocked) return 0u;
+    if (s->bank_power < 500u) return 0u;
+    s->bank_power -= 500u;
+    s->arm64_unlocked = 1u;
+    s->arch_mode = RARCH_ARM64;
+    s->arm64_tier = 0u;
+    return 1u;
+}
+
+u32 ref_unlock_arm64_next(RefreshState *s) {
+    if (!s->arm64_unlocked || s->arm64_tier + 1u >= REF_ARM64_TIERS) return 0u;
+    u32 next = s->arm64_tier + 1u;
+    u32 cost = k_arm64_costs[next];
+    if (s->bank_power < cost) return 0u;
+    s->bank_power -= cost;
+    s->arm64_tier = next;
+    return 1u;
+}
+
+u32 ref_set_arch(RefreshState *s, u32 arch) {
+    if (arch == RARCH_ARM64 && !s->arm64_unlocked) return 0u;
+    s->arch_mode = arch ? RARCH_ARM64 : RARCH_RV32I;
     return 1u;
 }
 
@@ -535,7 +673,10 @@ void ref_save_blob(const RefreshState *s, u32 out[REF_SAVE_WORDS]) {
               | (s->uart_unlocked  ? (1u << 18) : 0u)
               | (s->bank_unlocked  ? (1u << 19) : 0u)
               | (s->core1_unlocked ? (1u << 20) : 0u)
-              | (s->core1_mode     ? (1u << 21) : 0u);
+              | (s->core1_mode     ? (1u << 21) : 0u)
+              | (s->arm64_unlocked ? (1u << 22) : 0u)
+              | (s->arch_mode      ? (1u << 23) : 0u)
+              | ((s->arm64_tier & 0xFu) << 24);
     out[0]  = REF_SAVE_VER;
     out[1]  = s->unlocked_tier;
     out[2]  = flags;
@@ -560,6 +701,10 @@ u32 ref_load_blob(RefreshState *s, const u32 in[REF_SAVE_WORDS]) {
     s->bank_unlocked  = (in[2] >> 19) & 1u;
     s->core1_unlocked = (in[2] >> 20) & 1u;
     s->core1_mode     = (in[2] >> 21) & 1u;
+    s->arm64_unlocked = (in[2] >> 22) & 1u;
+    s->arch_mode      = (s->arm64_unlocked && ((in[2] >> 23) & 1u)) ? RARCH_ARM64 : RARCH_RV32I;
+    s->arm64_tier     = ((in[2] >> 24) & 0xFu);
+    if (s->arm64_tier >= REF_ARM64_TIERS) s->arm64_tier = REF_ARM64_TIERS - 1u;
     if (s->drill_unlocked && s->lib_len == 0u) {
         u32 n = i2c_sol_len(4u);
         RefInstr tmp[I2C_MAX_PROG];
@@ -1050,7 +1195,68 @@ u32 ref_step(RefreshState *s) {
     u32 local_cell = s->drone_y * s->w + s->drone_x;
     u32 cell = base + local_cell;
 
-    switch (opcode) {
+    /* ARM64-exclusive super-ops (post-index STR, STP dual-cell, NEON ST1 row sweep) */
+    u32 arm_handled = 0u;
+    if (!lib_kind && s->farm_mode && s->arch_mode == RARCH_ARM64 && (s->pc >> 2) < s->run_len) {
+        const RefInstr *ri = &s->run_prog[s->pc >> 2];
+        if (ri->op == ROP_ARM_POST_MINE) {
+            arm_handled = 1u; mined = 1u; s->total_mines++;
+            u8 ot = s->ore[cell];
+            if (ot == ORE_DUD) { dud_hit = 1u; s->dud_hits++; s->ttl[cell] = 0u; s->ev_cell = local_cell; s->ev_kind = 2u; s->ev_val = -4; }
+            else if (ot != ORE_PARITY || s->ttl[cell] == 0u) {
+                if (ot == ORE_RICH && s->ttl[cell] == 0u) {
+                    rich_bonus += ref_popcount8(s->ore_val[cell]); s->rich_harvests++;
+                    s->ev_cell = local_cell; s->ev_kind = 1u; s->ev_val = (i32)rich_bonus;
+                }
+                s->ttl[cell] = (u16)(s->decay_ticks + 1u); s->flash[cell] = 4u;
+            }
+            /* Post-index step in dir (imm & 3, default EAST=1) */
+            u32 dir = ((u32)ri->imm) & 3u;
+            u32 ox = s->drone_x, oy = s->drone_y, wm = s->w - 1u, hm = s->h - 1u;
+            s->drone_dir = dir;
+            if (dir == 0u)      s->drone_y = (oy + hm) & hm;
+            else if (dir == 1u) s->drone_x = (ox + 1u) & wm;
+            else if (dir == 2u) s->drone_y = (oy + 1u) & hm;
+            else                s->drone_x = (ox + wm) & wm;
+            if ((dir == 1u && s->w > 1u && ox == wm) || (dir == 3u && s->w > 1u && ox == 0u) ||
+                (dir == 2u && s->h > 1u && oy == hm) || (dir == 0u && s->h > 1u && oy == 0u)) s->last_wrap = dir + 1u;
+        } else if (ri->op == ROP_ARM_STP_MINE) {
+            arm_handled = 1u; mined = 1u; s->total_mines++;
+            u32 wm = s->w - 1u, hm = s->h - 1u;
+            u32 nx = s->drone_x, ny = s->drone_y;
+            if (s->drone_dir == 0u)      ny = (ny + hm) & hm;
+            else if (s->drone_dir == 1u) nx = (nx + 1u) & wm;
+            else if (s->drone_dir == 2u) ny = (ny + 1u) & hm;
+            else                         nx = (nx + wm) & wm;
+            u32 targets[2] = { cell, base + ny * s->w + nx };
+            for (u32 ti = 0u; ti < 2u; ti++) {
+                u32 tc = targets[ti];
+                if (ti == 1u && tc == targets[0]) continue;
+                u8 ot = s->ore[tc];
+                if (ot == ORE_DUD || (ot == ORE_PARITY && s->ttl[tc] > 0u)) continue;
+                if (ot == ORE_RICH && s->ttl[tc] == 0u) { rich_bonus += ref_popcount8(s->ore_val[tc]); s->rich_harvests++; }
+                s->ttl[tc] = (u16)(s->decay_ticks + 1u); s->flash[tc] = 4u;
+            }
+            rich_bonus += 2u;
+            s->ev_cell = local_cell; s->ev_kind = 6u; s->ev_val = 2;
+        } else if (ri->op == ROP_ARM_NEON_ROW) {
+            arm_handled = 1u; mined = 1u; s->total_mines++;
+            u32 wm = s->w - 1u, lit_n = 0u;
+            for (u32 k = 0u; k < 4u && k < s->w; k++) {
+                u32 cx = (s->drone_x + k) & wm;
+                u32 tc = base + s->drone_y * s->w + cx;
+                u8 ot = s->ore[tc];
+                if (ot == ORE_DUD || (ot == ORE_PARITY && s->ttl[tc] > 0u)) continue;
+                if (ot == ORE_RICH && s->ttl[tc] == 0u) { rich_bonus += ref_popcount8(s->ore_val[tc]); s->rich_harvests++; }
+                s->ttl[tc] = (u16)(s->decay_ticks + 1u); s->flash[tc] = 4u;
+                lit_n++;
+            }
+            rich_bonus += lit_n;
+            s->ev_cell = local_cell; s->ev_kind = 6u; s->ev_val = (i32)lit_n;
+        }
+    }
+
+    if (!arm_handled) switch (opcode) {
     case 0x13u: { /* ADDI / ANDI / SLLI / SRLI */
         i32 imm = sext(w >> 20, 12);
         u32 shamt = (w >> 20) & 0x1Fu;
@@ -1346,6 +1552,7 @@ u32 ref_step(RefreshState *s) {
 
         if (s->spi_boost_ticks > 0u) { gen += 1; s->spi_boost_ticks--; }
         if (s->beacon_ticks > 0u)    { gen = (gen * 3) / 2; s->beacon_ticks--; }
+        if (s->arch_mode == RARCH_ARM64) gen = (gen * 5) / 4; /* +25% ARM64 Dual-Issue yield */
         if (s->event_kind == REV_BROWNOUT) gen = (gen * 3) / 2;
 
         i32 cost = (mined ? 1 : 0) + (dud_hit ? 4 : 0);
@@ -1537,6 +1744,74 @@ static u32 fmt_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
     return b.n;
 }
 
+static u32 fmt_arm64_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
+    Buf b = buf_init(out, cap);
+    const char *rd  = arm64_reg_name(in->rd);
+    const char *rs1 = arm64_reg_name(in->rs1);
+    const char *rs2 = arm64_reg_name(in->rs2);
+    switch (in->op) {
+    case ROP_LI:
+        buf_s(&b, "mov "); buf_s(&b, rd); buf_s(&b, ", #");
+        if ((in->rd == R_T0 || in->rd == R_T1) && in->imm >= 0 && in->imm <= 3) buf_s(&b, k_dirs[in->imm]);
+        else buf_i(&b, in->imm);
+        break;
+    case ROP_ADDI:
+        if (in->imm < 0) { buf_s(&b, "subs "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, -in->imm); }
+        else             { buf_s(&b, "add ");  buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, in->imm); }
+        break;
+    case ROP_ANDI: buf_s(&b, "and "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, in->imm); break;
+    case ROP_SLLI: buf_s(&b, "lsl "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, in->imm); break;
+    case ROP_SRLI: buf_s(&b, "lsr "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, in->imm); break;
+    case ROP_ADD:  buf_s(&b, "add "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); break;
+    case ROP_SUB:  buf_s(&b, "sub "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); break;
+    case ROP_OR:   buf_s(&b, "orr "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); break;
+    case ROP_XOR:  buf_s(&b, "eor "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); break;
+    case ROP_LW: {
+        const char *nm = (in->rs1 == R_GP) ? mmio_name(in->imm, 0) : 0;
+        buf_s(&b, "ldr "); buf_s(&b, rd); buf_s(&b, ", ["); buf_s(&b, rs1); buf_s(&b, ", #");
+        if (nm) buf_s(&b, nm); else buf_i(&b, in->imm);
+        buf_c(&b, ']');
+        break;
+    }
+    case ROP_SW: {
+        const char *nm = (in->rs1 == R_GP) ? mmio_name(in->imm, 1) : 0;
+        buf_s(&b, "str "); buf_s(&b, rs2); buf_s(&b, ", ["); buf_s(&b, rs1); buf_s(&b, ", #");
+        if (nm) buf_s(&b, nm); else buf_i(&b, in->imm);
+        buf_c(&b, ']');
+        break;
+    }
+    case ROP_BEQ:
+        if (in->rs2 == 0u) { buf_s(&b, "cbz "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, in->imm); }
+        else { buf_s(&b, "b.eq "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); buf_s(&b, ", #"); buf_i(&b, in->imm); }
+        break;
+    case ROP_BNE:
+        if (in->rs2 == 0u) { buf_s(&b, "cbnz "); buf_s(&b, rs1); buf_s(&b, ", #"); buf_i(&b, in->imm); }
+        else { buf_s(&b, "b.ne "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); buf_s(&b, ", #"); buf_i(&b, in->imm); }
+        break;
+    case ROP_BLT: buf_s(&b, "b.lt "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); buf_s(&b, ", #"); buf_i(&b, in->imm); break;
+    case ROP_BGE: buf_s(&b, "b.ge "); buf_s(&b, rs1); buf_s(&b, ", "); buf_s(&b, rs2); buf_s(&b, ", #"); buf_i(&b, in->imm); break;
+    case ROP_JAL:
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_BASE)      { buf_s(&b, "bl drill_init"); break; }
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_SPI)       { buf_s(&b, "bl scanner_read"); break; }
+        if (in->rd == R_RA && in->imm == (i16)REF_LIB_UART)      { buf_s(&b, "bl beacon_tx"); break; }
+        buf_s(&b, "bl #"); buf_i(&b, in->imm);
+        break;
+    case ROP_J:    buf_s(&b, "b #"); buf_i(&b, in->imm); break;
+    case ROP_JALR: buf_s(&b, "ret"); if (with_real) buf_s(&b, "  // x30"); break;
+    case ROP_ARM_POST_MINE:
+        buf_s(&b, "str xzr, [x28, #MINE], #"); buf_s(&b, k_dirs[((u32)in->imm) & 3u]);
+        break;
+    case ROP_ARM_STP_MINE:
+        buf_s(&b, "stp x0, x1, [x28, #MINE]");
+        break;
+    case ROP_ARM_NEON_ROW:
+        buf_s(&b, "st1 {v0.4s}, [x28, #MINE]");
+        break;
+    default: buf_s(&b, "nop"); break;
+    }
+    return b.n;
+}
+
 u32 ref_fmt_one(char *out, u32 cap, const RefInstr *in, u32 with_real) { return fmt_instr(out, cap, in, with_real); }
 
 static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
@@ -1711,7 +1986,7 @@ RF_EXPORT u32 rf_cell_alpha(u32 idx){ return ref_cell_bloom_alpha(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_rad(u32 idx)  { return ref_cell_bloom_radius(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_pulse(u32 idx){ return ref_cell_pulse(&g_rf, idx); }
 RF_EXPORT u32 rf_reg(u32 r)         { return r < 32u ? g_rf.regs[r] : 0u; }
-RF_EXPORT u32 rf_word(u32 idx)      { return idx < g_rf.prog_len ? g_rf.words[idx] : 0u; }
+RF_EXPORT u32 rf_word(u32 idx)      { return idx < g_rf.prog_len ? (g_rf.arch_mode == RARCH_ARM64 ? ref_encode_arm64_word(&g_rf.prog[idx]) : g_rf.words[idx]) : 0u; }
 RF_EXPORT u32 rf_instr_op(u32 idx)  { return idx < g_rf.prog_len ? g_rf.prog[idx].op : 0u; }
 RF_EXPORT u32 rf_instr_rd(u32 idx)  { return idx < g_rf.prog_len ? g_rf.prog[idx].rd : 0u; }
 RF_EXPORT u32 rf_instr_rs1(u32 idx) { return idx < g_rf.prog_len ? g_rf.prog[idx].rs1 : 0u; }
@@ -1721,7 +1996,9 @@ RF_EXPORT i32 rf_instr_imm(u32 idx) { return idx < g_rf.prog_len ? g_rf.prog[idx
 RF_EXPORT u32 rf_sol_count(u32 level) { return ref_sol_len(level); }
 RF_EXPORT u32 rf_fmt_instr(u32 idx, u32 with_real) {
     if (idx >= g_rf.prog_len) return 0u;
-    return fmt_instr(g_rf_text, sizeof g_rf_text, &g_rf.prog[idx], with_real);
+    return g_rf.arch_mode == RARCH_ARM64
+        ? fmt_arm64_instr(g_rf_text, sizeof g_rf_text, &g_rf.prog[idx], with_real)
+        : fmt_instr(g_rf_text, sizeof g_rf_text, &g_rf.prog[idx], with_real);
 }
 RF_EXPORT u32 rf_fmt_sol(u32 level, u32 idx) {
     if (idx >= ref_sol_len(level)) return 0u;
@@ -1760,3 +2037,12 @@ RF_EXPORT u32 rf_fmt_lib(u32 idx) {
     if (idx >= g_rf.lib_len) return 0u;
     return fmt_instr(g_rf_text, sizeof g_rf_text, &g_rf.lib_prog[idx], 0u);
 }
+
+/* ARM64 (AArch64) Architecture Upgrade & Skill Tree exports */
+RF_EXPORT u32 rf_arm64_unlocked(void)   { return g_rf.arm64_unlocked; }
+RF_EXPORT u32 rf_arch_mode(void)        { return g_rf.arch_mode; }
+RF_EXPORT u32 rf_set_arch(u32 a)        { return ref_set_arch(&g_rf, a); }
+RF_EXPORT u32 rf_buy_arm64(void)        { return ref_buy_arm64(&g_rf); }
+RF_EXPORT u32 rf_arm64_tier(void)       { return g_rf.arm64_tier; }
+RF_EXPORT u32 rf_arm64_next_cost(void)  { return g_rf.arm64_tier + 1u < REF_ARM64_TIERS ? ref_arm64_tier_cost(g_rf.arm64_tier + 1u) : 0u; }
+RF_EXPORT u32 rf_unlock_arm64_next(void){ return ref_unlock_arm64_next(&g_rf); }

@@ -1,14 +1,29 @@
 // BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45, #48+).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.18';
-import { drawRobot } from './world.js?v=20261215.18';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.18';
+import { loadCore } from './core.js?v=20261215.19';
+import { drawRobot } from './world.js?v=20261215.19';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.19';
+import {
+  initPersistentStorage, isStoragePersisted, saveKey, loadKey,
+  getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
+} from './storage.js?v=20261215.19';
+
+const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
 const STORAGE_KEY = 'burnout_refresh_v2';
 const OPS = [
   'li', 'addi', 'add', 'sub', 'lw', 'sw', 'beq', 'bne', 'blt', 'bge', 'jal', 'j',
   'andi', 'slli', 'srli', 'or', 'xor', 'jalr',
+  'str+', 'stp', 'st1.4s',
 ];
+const ARM64_OPS = [
+  'mov', 'adds', 'add', 'sub', 'ldr', 'str', 'cbz', 'cbnz', 'b.lt', 'b.ge', 'bl', 'b',
+  'and', 'lsl', 'lsr', 'orr', 'eor', 'ret',
+  'str+,dir', 'stp 2×', 'st1 {v0.4s}',
+];
+const ARM64_REG_NAME = {
+  0: 'xzr', 5: 'x0', 6: 'x1', 7: 'x2', 28: 'x3', 3: 'x28', 2: 'sp', 10: 'x4', 1: 'x30',
+};
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
 const MMIO_SLOTS = {
   0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS',
@@ -48,6 +63,37 @@ const TIER_UNLOCKS = [
   { name: 'jal / ret',          desc: 'Reusable subroutines with jal ra and ret (jalr).' },
   { name: 'Scratchpad RAM (sp)',desc: '64-byte stack/RAM at 0x10000100 for sw/lw via sp.' },
   { name: 'Hardware IRQ',       desc: 'Alerts when Unstable ore drops <=20% (+2 rescue bonus).' },
+];
+
+const ARM64_TIERS = [
+  { name: 'AArch64 Core (+25%)', desc: 'Dual-Issue +25% yield, mov, str [x28,#MINE/#MOVE], b loop.' },
+  { name: 'adds / subs + cbz/cbnz', desc: 'ARM64 counted loops and zero-compare branches.' },
+  { name: 'ldr Sensors + b.lt/b.ge', desc: 'Read SENSE, ORE, TICKS and branch conditionally.' },
+  { name: 'ROWMASK + Bitwise', desc: 'Read ROWMASK/VAL with and, lsl, lsr, orr, eor.' },
+  { name: 'str post-index (Mine+Step)', desc: 'str xzr, [x28,#MINE], #dir mines AND moves in 1 tick!' },
+  { name: 'stp Dual-Cell Burst', desc: 'stp x0, x1, [x28,#MINE] lights current + east cell in 1 tick!' },
+  { name: 'NEON st1 {v0.4s} Sweep', desc: '128-bit SIMD sweeps 4 row cells in a single tick!' },
+  { name: 'bl / ret + sp Stack', desc: 'AArch64 subroutines (bl/ret) and 64-byte stack RAM.' },
+];
+
+const ARM64_PRESETS = [
+  { label: 'str MINE',             op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'str MOVE x0',          op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { label: 'mov x0, #EAST',        op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
+  { label: 'mov x1, #SOUTH',       op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { label: 'b #-8',                op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8 },
+  { label: 'str+ MINE,#EAST',      op: 18, rd: 0, rs1: 3, rs2: 0, imm: 1 },
+  { label: 'stp 2× MINE',          op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'st1 {v0.4s} 4×',       op: 20, rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { label: 'subs x2,x2,#1',        op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
+  { label: 'cbnz x2, #-12',        op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
+  { label: 'ldr SENSE',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
+  { label: 'ldr ORE',              op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
+  { label: 'ldr ROWMASK',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
+  { label: 'bl drill_init',        op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
+  { label: 'bl scanner_read',      op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
+  { label: 'bl beacon_tx',         op: 10, rd: 1, rs1: 0, rs2: 0, imm: 768 },
+  { label: 'ret',                  op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
 ];
 
 /* Isolated 1-2 cell single-instruction demos — NEVER shows quest/field solutions */
@@ -119,6 +165,7 @@ let core = null;
 let ex = null;
 let lockin = null;
 let running = false;
+let userPaused = false;
 let fast = false;
 let dirty = false;
 let rafId = 0;
@@ -160,6 +207,15 @@ function activeQuestIdx() {
   return QUESTS.length - 1;
 }
 
+function isArm64() {
+  return !!(ex && ex.rf_arm64_unlocked() && ex.rf_arch_mode() === 1);
+}
+
+function regName(r) {
+  if (isArm64()) return ARM64_REG_NAME[r] || ('x' + r);
+  return REG_NAME[r] || ('x' + r);
+}
+
 function saveProgress() {
   try {
     const wc = ex.rf_save_words_count();
@@ -170,15 +226,14 @@ function saveProgress() {
     for (let i = 0; i < n; i++) {
       prog.push([ex.rf_instr_op(i), ex.rf_instr_rd(i), ex.rf_instr_rs1(i), ex.rf_instr_rs2(i), ex.rf_instr_imm(i)]);
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ words, prog }));
+    saveKey(STORAGE_KEY, { words, prog, paused: userPaused });
   } catch {}
 }
 
 function loadProgress() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return;
-    const obj = JSON.parse(raw);
+    const obj = loadKey(STORAGE_KEY);
+    if (!obj) return;
     const wc = ex.rf_save_words_count();
     if (obj && Array.isArray(obj.words) && obj.words.length >= wc) {
       for (let i = 0; i < wc; i++) ex.rf_load_stage(i, obj.words[i] >>> 0);
@@ -191,6 +246,9 @@ function loadProgress() {
           ex.rf_insert(ex.rf_prog_len(), ins[0], ins[1], ins[2], ins[3], ins[4]);
         }
       }
+    }
+    if (obj && typeof obj.paused === 'boolean') {
+      userPaused = obj.paused;
     }
   } catch {}
 }
@@ -260,6 +318,7 @@ function capturePopup(ts) {
   else if (k === 3) { txt = `∞+${val}`; color = '#4ADE80'; }
   else if (k === 4) { txt = '⚡×1.5!'; color = '#22D3EE'; }
   else if (k === 5) { txt = `C1 +${val}`; color = '#38BDF8'; }
+  else if (k === 6) { txt = `NEON +${val}`; color = '#C084FC'; }
   if (txt) {
     popups.push({ cell, txt, color, startTs: ts });
     if (popups.length > 12) popups.shift();
@@ -618,6 +677,15 @@ function getNextUnlockOffers() {
   if (!ex.rf_core1_unlocked()) {
     offers.push({ label: '🤖 Core 1 Drone', cost: 450, canBuy: bank >= 450, buy: () => ex.rf_buy_core1() });
   }
+  if (!ex.rf_arm64_unlocked()) {
+    offers.push({ label: '⚡ ARM64 Core', cost: 500, canBuy: bank >= 500, buy: () => ex.rf_buy_arm64() });
+  } else if (isArm64()) {
+    const aCost = ex.rf_arm64_next_cost();
+    if (aCost > 0) {
+      const at = ARM64_TIERS[ex.rf_arm64_tier() + 1];
+      offers.push({ label: at ? at.name : 'ARM64 Tier', cost: aCost, canBuy: bank >= aCost, buy: () => ex.rf_unlock_arm64_next() });
+    }
+  }
   if (!ex.rf_bank_unlocked()) {
     offers.push({ label: '💾 DRAM Bank 1', cost: 700, canBuy: bank >= 700, buy: () => ex.rf_buy_bank() });
   }
@@ -675,10 +743,18 @@ function renderStageHead() {
     badges.append(h('span', 'rf-badge is-drill mono', '⛏ Drill 2×'));
   }
 
+  const archBtn = $('rf-arch-toggle');
   const bankBtn = $('rf-bank-toggle');
   const c1Btn = $('rf-c1-toggle');
+  const hasArm = !!ex.rf_arm64_unlocked();
   const hasBank = !!ex.rf_bank_unlocked();
   const hasC1 = !!ex.rf_core1_unlocked();
+  archBtn.hidden = !hasArm;
+  if (hasArm) {
+    const a64 = isArm64();
+    archBtn.textContent = a64 ? 'ARM64 +25%' : 'RV32I';
+    archBtn.className = 'rf-mini-btn is-arch' + (a64 ? ' is-arm64' : '');
+  }
   bankBtn.hidden = !hasBank;
   if (hasBank) bankBtn.textContent = `Bank ${ex.rf_active_bank()}`;
   c1Btn.hidden = !hasC1;
@@ -686,7 +762,7 @@ function renderStageHead() {
     c1Btn.textContent = ex.rf_core1_mode() ? 'C1: Sweep' : 'C1: Hunt';
     c1Btn.className = 'rf-mini-btn is-alt';
   }
-  head.hidden = badges.childElementCount === 0 && !hasBank && !hasC1;
+  head.hidden = badges.childElementCount === 0 && !hasArm && !hasBank && !hasC1;
 }
 
 function renderHud() {
@@ -738,7 +814,7 @@ function renderHud() {
       tel.textContent = `Telemetry: ${m} mines · ${w} wasted · ${d} duds · ${r} rich · ${eff}% eff`;
     }
     $('rf-regs').textContent = [5, 6, 7, 28, 10, 1]
-      .map((r) => `${REG_NAME[r]}=${ex.rf_reg(r)}`)
+      .map((r) => `${regName(r)}=${ex.rf_reg(r)}`)
       .join('  ');
   }
 }
@@ -885,6 +961,70 @@ function renderTree() {
       upgs.append(card);
     }
     body.append(upgs);
+  } else if (treeBranch === 'arm64') {
+    const hasArm = !!ex.rf_arm64_unlocked();
+    const box = h('div', 'rf-tree-box');
+    if (!hasArm) {
+      box.append(
+        h('strong', null, '⚡ Upgrade CPU: RISC-V (RV32I) → ARM64 (AArch64)'),
+        h('div', null, 'Unlocks the 64-bit ARM64 architecture (+25% Dual-Issue yield), authentic AArch64 assembly (mov/str/ldr/cbnz/bl/ret), and an 8-tier ARM64 Skill Tree with Post-Indexed Mine+Step, STP Dual-Cell Burst, and 128-bit NEON 4-Cell Row Sweep!')
+      );
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock ARM64 Architecture · ⚡500');
+      btn.type = 'button';
+      btn.disabled = bank < 500;
+      btn.addEventListener('click', () => {
+        if (ex.rf_buy_arm64()) {
+          saveProgress(); renderTree(); renderAll();
+          showBanner('★ ARM64 (AArch64) Core Online! +25% Dual-Issue yield & new assembler active.', true);
+        }
+      });
+      box.append(btn);
+      body.append(box);
+    } else {
+      const a64 = isArm64();
+      box.append(
+        h('strong', null, a64 ? '✓ Active ISA: ARM64 (AArch64 · +25% Dual-Issue)' : 'Active ISA: RV32I (ARM64 unlocked)'),
+        h('div', null, 'Switch freely between RISC-V and ARM64 at any time without losing your field or bank.')
+      );
+      const swBtn = h('button', 'rf-btn rf-accent', a64 ? 'Switch to RV32I' : 'Switch to ARM64 (+25% yield)');
+      swBtn.type = 'button';
+      swBtn.addEventListener('click', () => {
+        ex.rf_set_arch(a64 ? 0 : 1);
+        saveProgress(); renderTree(); renderAll();
+        showBanner(a64 ? 'Switched assembler to RV32I.' : 'Switched assembler to ARM64 (+25% Dual-Issue yield)!', true);
+      });
+      box.append(swBtn);
+      body.append(box);
+
+      const curT = ex.rf_arm64_tier();
+      const nextBox = h('div', 'rf-tree-box');
+      if (curT + 1 < ARM64_TIERS.length) {
+        const cost = ex.rf_arm64_next_cost();
+        const t = ARM64_TIERS[curT + 1];
+        nextBox.append(h('strong', null, `ARM64 Tier ${curT + 1}/7 · ${t.name}`), h('div', null, t.desc));
+        const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ⚡${cost}`);
+        btn.type = 'button';
+        btn.disabled = bank < cost;
+        btn.addEventListener('click', () => {
+          if (ex.rf_unlock_arm64_next()) {
+            saveProgress(); renderTree(); renderAll();
+            showBanner(`Unlocked ARM64 ${t.name}!`, true);
+          }
+        });
+        nextBox.append(btn);
+      } else {
+        nextBox.append(h('strong', null, '★ All 8 ARM64 AArch64 + NEON tiers unlocked!'));
+      }
+      body.append(nextBox);
+
+      const listBox = h('div', 'rf-tree-ores');
+      ARM64_TIERS.forEach((t, idx) => {
+        const card = h('div', 'rf-upg-card');
+        card.append(h('strong', null, (idx <= curT ? '✓ ' : '🔒 ') + t.name), h('span', null, t.desc));
+        listBox.append(card);
+      });
+      body.append(listBox);
+    }
   } else if (treeBranch === 'buses') {
     /* Branch 2: Peripherals & Bus Drivers (I2C, SPI, UART) */
     const buses = [
@@ -1031,6 +1171,8 @@ function playDemo() {
 
 /* --- Tap-only instruction editor (unlock-gated, live-edit safe) --- */
 function opFields(op) {
+  if (op === 18) return ['imm'];
+  if (op === 19 || op === 20) return [];
   if (op === 0) return ['rd', 'imm'];
   if (op === 1 || op === 12 || op === 13 || op === 14) return ['rd', 'rs1', 'imm'];
   if (op === 2 || op === 3 || op === 15 || op === 16) return ['rd', 'rs1', 'rs2'];
@@ -1052,8 +1194,31 @@ function slotLabel(off, isStore) {
 }
 
 function fmtDraft() {
-  const rn = (r) => REG_NAME[r] || ('x' + r);
+  const rn = (r) => regName(r);
   const d = draft;
+  if (isArm64()) {
+    if (d.op === 18) return `str xzr, [x28, #MINE], #${DIRS[d.imm & 3]}`;
+    if (d.op === 19) return 'stp x0, x1, [x28, #MINE]  // dual-cell burst';
+    if (d.op === 20) return 'st1 {v0.4s}, [x28, #MINE]  // NEON 4-cell sweep';
+    if (d.op === 0) {
+      const val = ((d.rd === 5 || d.rd === 6) && d.imm >= 0 && d.imm <= 3) ? ('#' + DIRS[d.imm]) : ('#' + d.imm);
+      return `mov ${rn(d.rd)}, ${val}`;
+    }
+    if (d.op === 1) return d.imm < 0 ? `subs ${rn(d.rd)}, ${rn(d.rs1)}, #${-d.imm}` : `adds ${rn(d.rd)}, ${rn(d.rs1)}, #${d.imm}`;
+    if (d.op === 4) return `ldr ${rn(d.rd)}, [${rn(d.rs1)}, #${d.rs1 === 3 ? slotLabel(d.imm, false) : d.imm}]`;
+    if (d.op === 5) return `str ${rn(d.rs2)}, [${rn(d.rs1)}, #${d.rs1 === 3 ? slotLabel(d.imm, true) : d.imm}]`;
+    if (d.op === 6 && d.rs2 === 0) return `cbz ${rn(d.rs1)}, #${d.imm}`;
+    if (d.op === 7 && d.rs2 === 0) return `cbnz ${rn(d.rs1)}, #${d.imm}`;
+    if (d.op >= 6 && d.op <= 9) return `${ARM64_OPS[d.op]} ${rn(d.rs1)}, ${rn(d.rs2)}, #${d.imm}`;
+    if (d.op === 10 && d.rd === 1 && d.imm === 256) return 'bl drill_init';
+    if (d.op === 10 && d.rd === 1 && d.imm === 512) return 'bl scanner_read';
+    if (d.op === 10 && d.rd === 1 && d.imm === 768) return 'bl beacon_tx';
+    if (d.op === 10) return `bl #${d.imm}`;
+    if (d.op === 11) return `b #${d.imm}`;
+    if (d.op === 17) return 'ret';
+    if (d.op === 2 || d.op === 3 || d.op === 15 || d.op === 16) return `${ARM64_OPS[d.op]} ${rn(d.rd)}, ${rn(d.rs1)}, ${rn(d.rs2)}`;
+    return `${ARM64_OPS[d.op]} ${rn(d.rd)}, ${rn(d.rs1)}, #${d.imm}`;
+  }
   if (d.op === 0) {
     const val = ((d.rd === 5 || d.rd === 6) && d.imm >= 0 && d.imm <= 3) ? DIRS[d.imm] : String(d.imm);
     return `li ${rn(d.rd)}, ${val}  # addi ${rn(d.rd)}, x0, ${d.imm}`;
@@ -1079,7 +1244,8 @@ function renderSheet() {
 
   const pWrap = $('rf-presets');
   pWrap.replaceChildren();
-  for (const p of PRESETS) {
+  const presetList = isArm64() ? ARM64_PRESETS : PRESETS;
+  for (const p of presetList) {
     if (!ex.rf_op_unlocked(p.op, p.rs1, p.imm)) continue;
     const b = h('button', 'rf-chip is-preset mono', p.label);
     b.type = 'button';
@@ -1092,16 +1258,18 @@ function renderSheet() {
 
   const oWrap = $('rf-ops');
   oWrap.replaceChildren();
-  OPS.forEach((name, idx) => {
-    const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : 0);
-    const testRs1 = (idx === 4 || idx === 5) ? 3 : 0;
+  const opLabels = isArm64() ? ARM64_OPS : OPS;
+  opLabels.forEach((name, idx) => {
+    const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : (idx === 18 ? 1 : 0));
+    const testRs1 = (idx === 4 || idx === 5 || idx >= 18) ? 3 : 0;
     if (!ex.rf_op_unlocked(idx, testRs1, testImm)) return;
     const b = h('button', 'rf-chip mono' + (draft.op === idx ? ' is-on' : ''), name);
     b.type = 'button';
     b.addEventListener('click', () => {
       draft.op = idx;
-      if (idx === 4 || idx === 5) draft.rs1 = 3;
+      if (idx === 4 || idx === 5 || idx >= 18) draft.rs1 = 3;
       if (idx === 5 && !ex.rf_op_unlocked(5, 3, draft.imm)) draft.imm = 4;
+      if (idx === 18) draft.imm = 1;
       renderSheet();
     });
     oWrap.append(b);
@@ -1126,14 +1294,15 @@ function renderSheet() {
         st.append(b);
       }
       let displayVal = String(draft.imm);
-      if ((draft.op === 4 || draft.op === 5) && draft.rs1 === 3) displayVal = slotLabel(draft.imm, draft.op === 5);
+      if (draft.op === 18) displayVal = DIRS[draft.imm & 3];
+      else if ((draft.op === 4 || draft.op === 5) && draft.rs1 === 3) displayVal = slotLabel(draft.imm, draft.op === 5);
       else if (draft.op === 0 && (draft.rd === 5 || draft.rd === 6) && draft.imm >= 0 && draft.imm <= 3) displayVal = DIRS[draft.imm];
       st.insertBefore(h('strong', 'mono', displayVal), st.children[2]);
     } else {
       const prev = h('button', 'rf-btn rf-pill', '◀');
       prev.type = 'button';
       prev.addEventListener('click', () => { draft[key] = cycleReg(draft[key], -1); renderSheet(); });
-      const val = h('strong', 'mono', REG_NAME[draft[key]] || ('x' + draft[key]));
+      const val = h('strong', 'mono', regName(draft[key]));
       const next = h('button', 'rf-btn rf-pill', '▶');
       next.type = 'button';
       next.addEventListener('click', () => { draft[key] = cycleReg(draft[key], 1); renderSheet(); });
@@ -1392,8 +1561,90 @@ function openI2c() {
   enterI2cStep(ex.i2c_w_step_idx());
 }
 
+/* --- Scoreboard, Username Profile & JSON Backup/Restore Modal --- */
+function countCompletedQuests() {
+  let m = ex.rf_quest_mask(), c = 0;
+  for (let i = 0; i < QUESTS.length; i++) if ((m >> i) & 1) c++;
+  return c;
+}
+
+async function fetchScoreboard() {
+  const list = $('rf-board-list');
+  list.replaceChildren(h('div', 'rf-empty', 'Loading leaderboard…'));
+  try {
+    const res = await fetch('./scoreboard.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    const myName = getProfile().username.toLowerCase();
+    list.replaceChildren();
+    if (entries.length === 0) {
+      list.append(h('div', 'rf-empty', 'No scores yet — be the first to submit!'));
+      return;
+    }
+    entries.slice(0, 20).forEach((e, idx) => {
+      const isMe = myName && String(e.username || '').toLowerCase() === myName;
+      const row = h('div', 'rf-board-row' + (isMe ? ' is-me' : ''));
+      const arch = e.arch === 'ARM64' ? 'ARM64' : 'RV32I';
+      row.append(
+        h('span', 'mono', `#${idx + 1}`),
+        h('strong', 'mono', String(e.username || 'Player')),
+        h('span', 'rf-arch-tag mono' + (arch === 'ARM64' ? ' is-arm64' : ''), arch),
+        h('span', 'mono', `${fmtRate(Number(e.bestRateX10) || 0)} · ⚡${Number(e.bankPower) || 0}`)
+      );
+      list.append(row);
+    });
+  } catch {
+    list.replaceChildren(h('div', 'rf-empty', 'Leaderboard offline — submit via GitHub Actions when online.'));
+  }
+}
+
+function renderBoardModal() {
+  const prof = getProfile();
+  const inp = $('rf-username');
+  if (document.activeElement !== inp) inp.value = prof.username;
+  const arch = isArm64() ? 'ARM64' : 'RV32I';
+  $('rf-board-me').textContent = `Current best: ${fmtRate(ex.rf_best_rate_x10())} · ⚡${ex.rf_bank_power()} · ${countCompletedQuests()}/10 quests · ${arch}`;
+  $('rf-persist-stat').textContent = isStoragePersisted()
+    ? '✓ Browser persistent storage granted (IndexedDB + localStorage mirrored).'
+    : 'IndexedDB + localStorage auto-mirror active (download JSON for cross-device backup).';
+}
+
+function openBoard() {
+  renderBoardModal();
+  $('rf-board').hidden = false;
+  fetchScoreboard();
+}
+function closeBoard() { $('rf-board').hidden = true; }
+
+function submitScoreViaGitHub() {
+  const clean = setProfile($('rf-username').value);
+  $('rf-username').value = clean;
+  const user = clean || 'Player';
+  const arch = isArm64() ? 'ARM64' : 'RV32I';
+  const rateX10 = ex.rf_best_rate_x10();
+  const bank = ex.rf_bank_power();
+  const quests = countCompletedQuests();
+  const lines = ex.rf_prog_len();
+  const title = `[SCORE] ${user} (${arch}) ${fmtRate(rateX10)}`;
+  const body = [
+    `username: ${user}`,
+    `arch: ${arch}`,
+    `best_rate_x10: ${rateX10}`,
+    `bank_power: ${bank}`,
+    `quests: ${quests}`,
+    `lines: ${lines}`,
+    '',
+    'Submitted from BURNOUT Refresh — GitHub Actions will merge this into web/scoreboard.json automatically.',
+  ].join('\n');
+  const url = `${REPO_ISSUES_NEW}?title=${encodeURIComponent(title)}&labels=scoreboard&body=${encodeURIComponent(body)}`;
+  window.open(url, '_blank', 'noopener,noreferrer');
+  renderBoardModal();
+}
+
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.18');
+  await initPersistentStorage();
+  core = await loadCore('./refresh.wasm?v=20261215.19');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1407,6 +1658,56 @@ async function boot() {
 
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);
   $('rf-upg-btn').addEventListener('click', () => { tryFullscreenOnce(); openTree(); });
+  $('rf-board-btn').addEventListener('click', () => { tryFullscreenOnce(); openBoard(); });
+  $('rf-board-close').addEventListener('click', closeBoard);
+  $('rf-board').addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
+  $('rf-board-refresh').addEventListener('click', fetchScoreboard);
+  $('rf-save-user').addEventListener('click', () => {
+    const clean = setProfile($('rf-username').value);
+    $('rf-username').value = clean;
+    renderBoardModal();
+    showBanner(clean ? `Saved player handle: ${clean}` : 'Cleared player handle.', true);
+  });
+  $('rf-submit-score').addEventListener('click', submitScoreViaGitHub);
+  $('rf-dl-backup').addEventListener('click', () => {
+    saveProgress();
+    downloadBackupJson();
+    const m = $('rf-backup-msg');
+    m.textContent = '✓ Downloaded burnout-backup JSON.';
+    m.hidden = false;
+  });
+  $('rf-ul-backup').addEventListener('click', () => $('rf-restore-file').click());
+  $('rf-restore-file').addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    const m = $('rf-backup-msg');
+    try {
+      const text = await file.text();
+      const count = await restoreBackupJsonText(text);
+      ex.rf_init_fresh();
+      ex.rf_farm_init();
+      loadProgress();
+      ex.rf_farm_apply();
+      dirty = false;
+      renderBoardModal();
+      renderAll();
+      m.textContent = `✓ Restored ${count} save slot(s) from ${file.name}!`;
+      m.hidden = false;
+      showBanner('Settings & progress restored from JSON backup!', true);
+    } catch (err) {
+      m.textContent = 'Restore failed: ' + err.message;
+      m.hidden = false;
+    }
+  });
+  $('rf-arch-toggle').addEventListener('click', () => {
+    ex.rf_set_arch(isArm64() ? 0 : 1);
+    saveProgress();
+    renderAll();
+    showBanner(isArm64() ? 'Switched to ARM64 (AArch64 · +25% Dual-Issue)!' : 'Switched to RV32I.', true);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveProgress(); });
+  window.addEventListener('pagehide', () => saveProgress());
   $('rf-quest-btn').addEventListener('click', () => {
     tryFullscreenOnce();
     const q = QUESTS[activeQuestIdx()];
@@ -1498,17 +1799,28 @@ async function boot() {
       ex.rf_farm_apply();
       dirty = false;
       saveProgress();
-      showBanner('Applied updated program to live field!', true);
-      if (!running) startRun(); else renderAll();
+      if (userPaused) {
+        showBanner('Applied updated program (paused — tap ▶ Run to resume).', true);
+        renderAll();
+      } else {
+        showBanner('Applied updated program to live field!', true);
+        if (!running) startRun(); else renderAll();
+      }
     } else if (running) {
+      userPaused = true;
       stopRun();
+      saveProgress();
+      renderHud();
     } else {
+      userPaused = false;
       startRun();
+      saveProgress();
     }
   });
 
   $('rf-step').addEventListener('click', () => {
     tryFullscreenOnce();
+    userPaused = true;
     stopRun();
     if (dirty) { ex.rf_farm_apply(); dirty = false; }
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
@@ -1565,7 +1877,7 @@ async function boot() {
 
   window.addEventListener('resize', () => renderCanvas());
   renderAll();
-  startRun();
+  if (!userPaused) startRun();
 }
 
 boot().catch((err) => {

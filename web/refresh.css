@@ -539,3 +539,72 @@ html, body {
   max-height: 140px;
   overflow-y: auto;
 }
+
+/* ---------- Scoreboard, Backup & ARM64 Architecture UI ---------- */
+.rf-mini-btn.is-arch {
+  background: #F3E8FF;
+  border-color: #C084FC;
+  color: #6B21A8;
+}
+.rf-mini-btn.is-arch.is-arm64 {
+  background: #7E22CE;
+  border-color: #6B21A8;
+  color: #FFFFFF;
+}
+.rf-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rf-input {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.rf-backup-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.rf-board-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.rf-board-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #FFFDFA;
+  font-size: 11.5px;
+}
+.rf-board-row.is-me {
+  background: var(--mint-soft);
+  border-color: var(--mint);
+}
+.rf-arch-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+.rf-arch-tag.is-arm64 {
+  background: #F3E8FF;
+  color: #6B21A8;
+  border-color: #C084FC;
+}

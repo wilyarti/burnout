@@ -1,0 +1,172 @@
+name: scoreboard
+on:
+  issues:
+    types: [opened, edited]
+  workflow_dispatch:
+    inputs:
+      username:
+        description: "Player handle (alphanumeric, _, -)"
+        required: true
+        type: string
+      arch:
+        description: "Architecture (RV32I or ARM64)"
+        required: true
+        default: "RV32I"
+        type: choice
+        options:
+          - RV32I
+          - ARM64
+      best_rate_x10:
+        description: "Best rate x10 (e.g. 345 for +34.5/t)"
+        required: true
+        type: string
+      bank_power:
+        description: "Banked power"
+        required: true
+        type: string
+      quests:
+        description: "Completed quests (0-10)"
+        required: true
+        default: "0"
+        type: string
+      lines:
+        description: "Program lines"
+        required: true
+        default: "1"
+        type: string
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: scoreboard
+  cancel-in-progress: false
+
+jobs:
+  update-scoreboard:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.issue.labels.*.name, 'scoreboard') ||
+      startsWith(github.event.issue.title, '[SCORE]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse and merge score entry
+        id: merge
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          IN_USER: ${{ inputs.username }}
+          IN_ARCH: ${{ inputs.arch }}
+          IN_RATE: ${{ inputs.best_rate_x10 }}
+          IN_BANK: ${{ inputs.bank_power }}
+          IN_QUESTS: ${{ inputs.quests }}
+          IN_LINES: ${{ inputs.lines }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, re
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          def clamp_int(v, lo, hi, default=0):
+              try:
+                  n = int(str(v).strip())
+                  return max(lo, min(hi, n))
+              except Exception:
+                  return default
+
+          def clean_user(u):
+              s = re.sub(r'[^a-zA-Z0-9_-]', '', str(u or '').strip())[:20]
+              return s or 'Player'
+
+          if os.environ.get('EVENT_NAME') == 'workflow_dispatch':
+              user = clean_user(os.environ.get('IN_USER'))
+              arch = 'ARM64' if os.environ.get('IN_ARCH') == 'ARM64' else 'RV32I'
+              rate = clamp_int(os.environ.get('IN_RATE'), 0, 50000)
+              bank = clamp_int(os.environ.get('IN_BANK'), 0, 10000000)
+              quests = clamp_int(os.environ.get('IN_QUESTS'), 0, 10)
+              lines = clamp_int(os.environ.get('IN_LINES'), 0, 64)
+          else:
+              body = os.environ.get('ISSUE_BODY', '')
+              kv = {}
+              for line in body.splitlines():
+                  m = re.match(r'^\s*([a-zA-Z0-9_]+)\s*:\s*(.+?)\s*$', line)
+                  if m:
+                      kv[m.group(1).lower()] = m.group(2)
+              user = clean_user(kv.get('username') or os.environ.get('ISSUE_AUTHOR'))
+              arch = 'ARM64' if kv.get('arch', '').upper() == 'ARM64' else 'RV32I'
+              rate = clamp_int(kv.get('best_rate_x10'), 0, 50000)
+              bank = clamp_int(kv.get('bank_power'), 0, 10000000)
+              quests = clamp_int(kv.get('quests'), 0, 10)
+              lines = clamp_int(kv.get('lines'), 0, 64)
+
+          now = datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+          sb_path = Path('web/scoreboard.json')
+          if sb_path.exists():
+              board = json.loads(sb_path.read_text())
+          else:
+              board = {'version': 1, 'updatedAt': now, 'entries': []}
+
+          entries = board.get('entries', [])
+          key = (user.lower(), arch)
+          merged = False
+          for e in entries:
+              if (str(e.get('username', '')).lower(), e.get('arch', 'RV32I')) == key:
+                  if rate >= int(e.get('bestRateX10', 0)):
+                      e['username'] = user
+                      e['bestRateX10'] = rate
+                      e['bankPower'] = max(bank, int(e.get('bankPower', 0)))
+                      e['quests'] = max(quests, int(e.get('quests', 0)))
+                      e['lines'] = lines
+                      e['updatedAt'] = now
+                  merged = True
+                  break
+
+          if not merged:
+              entries.append({
+                  'username': user,
+                  'arch': arch,
+                  'bestRateX10': rate,
+                  'bankPower': bank,
+                  'quests': quests,
+                  'lines': lines,
+                  'updatedAt': now,
+              })
+
+          entries.sort(key=lambda e: (-int(e.get('bestRateX10', 0)), -int(e.get('bankPower', 0)), int(e.get('lines', 64))))
+          board['entries'] = entries[:50]
+          board['updatedAt'] = now
+          sb_path.write_text(json.dumps(board, indent=2) + '\n')
+          print(f'Updated scoreboard for {user} ({arch}): +{rate/10:.1f}/t, ⚡{bank}, {quests}/10 quests')
+          PYEOF
+
+      - name: Commit updated scoreboard
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/scoreboard.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(scoreboard): update Refresh leaderboard"
+            git push
+          fi
+
+      - name: Comment and close scoreboard submission issue
+        if: github.event_name == 'issues'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '🏆 Score recorded in `web/scoreboard.json`! GitHub Pages will publish the updated leaderboard shortly.'
+            });
+            await github.rest.issues.update({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              state: 'closed'
+            });

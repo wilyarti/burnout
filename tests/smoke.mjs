@@ -311,6 +311,14 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   let dg = 0;
   while (rx.rf_status() === 0 && dg++ < 500) rx.rf_step();
   if (!rx.rf_drill_active() || rx.rf_alive() < 1) rbad++;
+  // ARM64 architecture upgrade + 8-tier tree + super-ops + scoreboard/storage files
+  if (rx.rf_arm64_unlocked() !== 0 || rx.rf_arch_mode() !== 0) rbad++;
+  const sb = JSON.parse(readFileSync(new URL('../web/scoreboard.json', import.meta.url), 'utf8'));
+  if (!Array.isArray(sb.entries) || sb.entries.length < 1) rbad++;
+  const stJs = readFileSync(new URL('../web/storage.js', import.meta.url), 'utf8');
+  if (!stJs.includes('initPersistentStorage') || !stJs.includes('restoreBackupJsonText')) rbad++;
+  const rfJs = readFileSync(new URL('../web/refresh.js', import.meta.url), 'utf8');
+  if (!rfJs.includes('userPaused') || !rfJs.includes('submitScoreViaGitHub')) rbad++;
   if (rbad) { console.log('refresh failed:', rbad); fail++; } else console.log('refresh ok');
 }
 

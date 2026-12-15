@@ -1,8 +1,8 @@
 /* BURNOUT: Refresh — Persistent DRAM refresh control-loop mining game (Issues #30, #33, #36, #45, #48+).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 /* Flat C99, single RefreshState struct, zero heap allocation, 128 KiB WASM, zero imports.
- * Persistent 2-bank DRAM field (up to 128 cells), 7 ore types, 4-branch microcontroller skill tree,
- * real I2C/SPI/UART Library ROM drivers (jal/jalr), scratchpad RAM, dynamic surge events, Dual-Core drone,
+ * Persistent 2-bank DRAM field (up to 128 cells), 7 ore types, 5-branch skill tree (RV32I + ARM64),
+ * real I2C/SPI/UART Library ROM drivers (jal/bl), scratchpad RAM, dynamic surge events, Dual-Core drone,
  * per-line execution heat & 16-tick sandbox dry-run. */
 #ifndef BURNOUT_REFRESH_H
 #define BURNOUT_REFRESH_H
@@ -16,6 +16,7 @@
 #define REF_BANKS       2u
 #define REF_TOTAL_CELLS (REF_BANKS * REF_CELLS)
 #define REF_TIERS       12u
+#define REF_ARM64_TIERS 8u
 #define REF_FIELD_TIERS 5u
 #define REF_QUESTS      10u
 #define REF_MMIO_BASE   0x10000000u
@@ -28,20 +29,26 @@
 #define REF_LIB_UART    768u /* byte PC base of UART beacon_tx */
 #define REF_LIB_MAX     48u
 
-/* MMIO offsets from gp (x3) */
+/* Architecture modes */
 enum {
-    REF_OFF_MOVE    = 0,   /* sw rs, MOVE(gp):     move N=0, E=1, S=2, W=3 (wraps mod w/h) */
-    REF_OFF_MINE    = 4,   /* sw x0, MINE(gp):     mine cell under drone */
-    REF_OFF_SENSE   = 8,   /* lw rd, SENSE(gp):    1 if alive, 0 if dead, -1 if dud */
-    REF_OFF_TICKS   = 12,  /* lw rd, TICKS(gp):    ticks left; sw x0, TURN(gp): flip dir */
-    REF_OFF_POSX    = 16,  /* lw rd, POSX(gp):     drone x column */
-    REF_OFF_ROWMASK = 20,  /* lw rd, ROWMASK(gp):  8-bit alive bitmask of current row */
-    REF_OFF_ORE     = 24,  /* lw rd, ORE(gp):      ore type 0..6 at drone cell */
-    REF_OFF_VAL     = 28,  /* lw rd, VAL(gp):      8-bit vein value (for Rich ore) */
-    REF_OFF_GPIO    = 32,  /* sw/lw GPIO(gp):      I2C bit0=SDA, bit1=SCL */
-    REF_OFF_SPI     = 36,  /* sw/lw SPI(gp):       SPI bit0=CS, bit1=SCLK, bit2=MOSI; lw=MISO */
-    REF_OFF_UART    = 40,  /* sw/lw UART(gp):      UART bit0=TX (start0 + 8LSB + stop1) */
-    REF_OFF_BANK    = 44,  /* sw/lw BANK(gp):      active DRAM bank 0 or 1 */
+    RARCH_RV32I = 0,
+    RARCH_ARM64 = 1,
+};
+
+/* MMIO offsets from gp (x3 in RV32I / x28 in ARM64) */
+enum {
+    REF_OFF_MOVE    = 0,   /* move N=0, E=1, S=2, W=3 (wraps mod w/h) */
+    REF_OFF_MINE    = 4,   /* mine cell under drone */
+    REF_OFF_SENSE   = 8,   /* 1 if alive, 0 if dead, -1 if dud */
+    REF_OFF_TICKS   = 12,  /* ticks left; store flips dir */
+    REF_OFF_POSX    = 16,  /* drone x column */
+    REF_OFF_ROWMASK = 20,  /* 8-bit alive bitmask of current row */
+    REF_OFF_ORE     = 24,  /* ore type 0..6 at drone cell */
+    REF_OFF_VAL     = 28,  /* 8-bit vein value (for Rich ore) */
+    REF_OFF_GPIO    = 32,  /* I2C bit0=SDA, bit1=SCL */
+    REF_OFF_SPI     = 36,  /* SPI bit0=CS, bit1=SCLK, bit2=MOSI; read=MISO */
+    REF_OFF_UART    = 40,  /* UART bit0=TX (start0 + 8LSB + stop1) */
+    REF_OFF_BANK    = 44,  /* active DRAM bank 0 or 1 */
 };
 
 /* 7 Ore types */
@@ -63,7 +70,7 @@ enum {
     REV_BROWNOUT = 2, /* Solar Brownout: 2x decay, +50% yield bonus */
 };
 
-/* Allowed instruction ops for tap editor */
+/* Allowed instruction ops for tap editor (RV32I + ARM64 extensions) */
 enum {
     ROP_LI = 0,
     ROP_ADDI,
@@ -83,6 +90,10 @@ enum {
     ROP_OR,
     ROP_XOR,
     ROP_JALR,
+    /* ARM64-exclusive super-ops */
+    ROP_ARM_POST_MINE, /* str xzr, [x28, #MINE], #dir  (mine + step in 1 tick) */
+    ROP_ARM_STP_MINE,  /* stp x0, x1, [x28, #MINE]     (dual-cell burst mine) */
+    ROP_ARM_NEON_ROW,  /* st1 {v0.4s}, [x28, #MINE]    (NEON 4-cell row sweep) */
     ROP_COUNT
 };
 
@@ -110,11 +121,16 @@ typedef struct {
 } RefInstr;
 
 typedef struct {
-    u32 level, unlocked_tier;         /* legacy tier 0..9, unlocked ISA tier 0..11 */
+    u32 level, unlocked_tier;         /* legacy tier 0..9, unlocked RV32I tier 0..11 */
     u32 cleared_mask;                 /* bitmask of cleared tiers */
     u32 bank_power;                   /* persistent mined power */
     u32 upg_speed, upg_fade, upg_cap; /* side upgrades 0..3 */
     u32 neon_mode;
+
+    /* ARM64 (AArch64) Architecture Upgrade & Skill Tree */
+    u32 arm64_unlocked;               /* 1 once user buys ARM64 architecture */
+    u32 arch_mode;                    /* 0 = RV32I, 1 = ARM64 */
+    u32 arm64_tier;                   /* 0..7 ARM64 skill tree tier */
 
     /* Persistent farm state */
     u32 farm_mode;
@@ -131,7 +147,7 @@ typedef struct {
     /* Telemetry & floating popup event */
     u32 total_mines, wasted_mines, rich_harvests;
     u32 line_hits[REF_MAX_PROG];
-    u32 ev_cell, ev_kind;             /* 1=Rich, 2=Dud, 3=Linked, 4=Beacon, 5=Core1 */
+    u32 ev_cell, ev_kind;             /* 1=Rich, 2=Dud, 3=Linked, 4=Beacon, 5=Core1, 6=NEON */
     i32 ev_val;
 
     /* Dynamic Vein Events & Hardware IRQ */
@@ -152,7 +168,7 @@ typedef struct {
     u32 ticks, sustain_ticks, status;
     u32 pc;
     u32 regs[32];
-    u32 ram[REF_RAM_WORDS];           /* 64-byte scratchpad RAM (Tier 10+) */
+    u32 ram[REF_RAM_WORDS];           /* 64-byte scratchpad RAM */
 
     /* 2 DRAM banks (active_bank * 64 + idx) */
     u16 ttl[REF_TOTAL_CELLS];
@@ -195,16 +211,21 @@ typedef struct {
     Lockin lockin;
 } RefreshState;
 
-/* Real RV32I 32-bit instruction encoder */
+/* Real 32-bit instruction encoders (RV32I & AArch64) */
 u32  ref_encode_word(const RefInstr *in);
+u32  ref_encode_arm64_word(const RefInstr *in);
 
-/* Unlock tree, 4-branch shop & gating */
+/* Unlock tree, 5-branch shop (RV32I + ARM64) & gating */
 u32  ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm);
 u32  ref_tier_unlock_cost(u32 tier);
+u32  ref_arm64_tier_cost(u32 tier);
 u32  ref_field_cost(u32 next_field_tier);
 u32  ref_ore_cost(u32 ore_type);
 u32  ref_upgrade_cost(const RefreshState *s, u32 kind);
 u32  ref_unlock_next(RefreshState *s);
+u32  ref_buy_arm64(RefreshState *s);
+u32  ref_unlock_arm64_next(RefreshState *s);
+u32  ref_set_arch(RefreshState *s, u32 arch);
 u32  ref_buy_field(RefreshState *s);
 u32  ref_buy_ore(RefreshState *s, u32 ore_type);
 u32  ref_buy_upgrade(RefreshState *s, u32 kind);
