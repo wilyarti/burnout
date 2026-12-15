@@ -1,19 +1,19 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.11';
-import { createBloom } from './bloom.js?v=20261215.11';
-import { createFx } from './theme.js?v=20261215.11';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.11';
-import { createBoxes } from './boot.js?v=20261215.11';
-import { createBits } from './bits.js?v=20261215.11';
-import { createBubbles } from './bubbles.js?v=20261215.11';
-import { createGrid } from './grid.js?v=20261215.11';
-import { createSfx } from './sfx.js?v=20261215.11';
-import { createLockin } from './lockin.js?v=20261215.11';
-import { createWorld, createPlatformer } from './world.js?v=20261215.11';
-import { createMiniGames } from './minigames.js?v=20261215.11';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.11';
+import { loadCore } from './core.js?v=20261215.12';
+import { createBloom } from './bloom.js?v=20261215.12';
+import { createFx } from './theme.js?v=20261215.12';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.12';
+import { createBoxes } from './boot.js?v=20261215.12';
+import { createBits } from './bits.js?v=20261215.12';
+import { createBubbles } from './bubbles.js?v=20261215.12';
+import { createGrid } from './grid.js?v=20261215.12';
+import { createSfx } from './sfx.js?v=20261215.12';
+import { createLockin } from './lockin.js?v=20261215.12';
+import { createWorld, createPlatformer } from './world.js?v=20261215.12';
+import { createMiniGames } from './minigames.js?v=20261215.12';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.12';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -33,7 +33,7 @@ const GD_NONE = 0, GD_ADD = 1, GD_OP = 2, GD_ARG = 3, GD_DELETE = 4, GD_DONE = 5
 const FORM = { 1: 'rd ← imm', 2: 'rd ← rs1 + imm', 4: 'rd ← rs1 + rs2', 8: 'rd ← rs1 − rs2', 16: 'rd ← rs1' };
 const STEP_MS = 380;
 
-let C, ex, bloom;
+let C, ex, bloom, lockin;
 let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions' }, theme: 'soft', details: false,
   bits: { sound: false, best: [0, 0], mode: 1, unlocked: false, calmPops: 0, timedOpen: false },
   bubbles: { level: 0, lv: [0, 0, 0, 0, 0, 0], clears: 0, timedOpen: false, timed: false },
@@ -94,7 +94,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.11');
+    C = await loadCore('core.wasm?v=20261215.12');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -819,7 +819,7 @@ function openModesSheet() {
   addBtn('Bits ⚡', openBits, bitsOn);
   addBtn('Bubbles 🫧', openBubbles, bubOn);
   addBtn('Grid 8×8 ◼', openGrid, gridOn);
-  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.11'; }, false);
+  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.12'; }, false);
   addBtn('🎮 Mini', () => openMiniGames('odo'), mgOn);
   for (let ch = 1; ch <= 9; ch++) {
     addBtn(ch + ' · ' + PARTS[ch - 1], () => openChapter(ch), !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
