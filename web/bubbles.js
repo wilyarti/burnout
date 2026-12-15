@@ -202,11 +202,16 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   }
   function render() {
     if (!started) return;
-    const len = ex.bub_prog_len(), won = ex.bub_won(), row = ex.bub_row(), lk = ex.bub_locked() >>> 0;
+    const len = ex.bub_prog_len(), won = ex.bub_won(), row = ex.bub_row(), rm = ex.bub_row_mask() >>> 0, lk = ex.bub_locked() >>> 0;
     const need = build ? SEQ[build.op][build.args.length] : '';
     grid.classList.toggle('picking', need === 'dest' || need === 'src');
+    let visRows = 0; for (let r = 0; r < 4; r++) if ((rm >> r) & 1) visRows++;
+    legend.textContent = visRows < 4
+      ? 'Showing ' + visRows + (visRows === 1 ? ' register row' : ' register rows') + ' for this lesson (more rows unlock later).'
+      : 'All 4 register rows (x0–x31). Grey = reserved · 255 = rainbow wildcard.';
     for (let i = 0; i < CELLS; i++) {
       const el = cellEl[i], v = ex.bub_reg(i) >>> 0, isLk = (lk >>> i) & 1, isPtr = i === PTR, r = (i / COLS) | 0;
+      el.hidden = !((rm >> r) & 1);
       el.classList.toggle('grey', !!isLk && !isPtr); el.classList.toggle('ptr', isPtr); el.classList.toggle('tl', r === row);
       el.classList.toggle('tl-l', r === row && i % COLS === 0); el.classList.toggle('tl-r', r === row && i % COLS === COLS - 1);
       if (!((hold >>> i) & 1)) {
@@ -323,6 +328,18 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     ex.bub_exec(b.op, rd, rs1, rs2, imm);
     pump(ctx);
   }
+  function mathReadout(ctx, pv) {
+    if (!ctx || !pv) return '';
+    const a = ctx.pre[ctx.rs1] >>> 0, b = ctx.pre[ctx.rs2] >>> 0, res = pv[ctx.rd] >>> 0;
+    if (ctx.op === OP_ADD) return 'Math: ' + a + ' + ' + b + ' = ' + res;
+    if (ctx.op === OP_SUB) return 'Math: ' + a + ' − ' + b + ' = ' + res;
+    if (ctx.op === OP_XOR) return 'Math: ' + a + ' ^ ' + b + ' = ' + res + (res === 0 ? ' (equal bits cancel!)' : '');
+    if (ctx.op === OP_OR) return 'Math: ' + a + ' | ' + b + ' = ' + res + ' (union, no carry)';
+    if (ctx.op === OP_AND) return 'Math: ' + a + ' & ' + b + ' = ' + res + ' (shared bits)';
+    if (ctx.op === OP_SLLI) return 'Math: ' + a + ' << 1 = ' + res + ' (×2)';
+    if (ctx.op === OP_SRLI) return 'Math: ' + a + ' >> 1 = ' + res + ' (÷2)';
+    return '';
+  }
   function predict(ctx) {                            // the values just before the pop (mirrors the C core)
     const v = ctx.pre.slice();
     if (ctx.op === OP_LI || ctx.op === 'deal') v[ctx.rd] = ctx.card;
@@ -349,7 +366,11 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     render();
     let fl = Promise.resolve();
     for (const [type, a, b] of evs) {
-      if (type === E_EXEC && ctx) fl = flights(ctx);
+      if (type === E_EXEC && ctx) {
+        fl = flights(ctx);
+        const eq = mathReadout(ctx, pv);
+        if (eq && phase !== 'watch') say(eq, 3200);
+      }
       else if (type === E_DEAL) fl = flights(ctx);
       else if (type === E_SHIFT_LOSS) {
         say(b === 7 ? 'Bit 7 (128) shifted past 8 bits!' : 'Bit 0 (1) fell off the right!', 3200);

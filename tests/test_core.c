@@ -1058,6 +1058,13 @@ static void test_bubbles_new_ops_and_undo(void) {
         CHECK(!strcmp(b.p, fmts[i].want), "fmt '%s' want '%s'", b.p, fmts[i].want);
     }
 
+    /* progressive row visibility: 1 row on levels 1..5, 4 rows on level 6, 2 rows on levels 7..11, 4 rows on level 12+ */
+    for (u32 lv = 0; lv < 5; ++lv) { bb_start(&m, lv, 1); CHECK(__builtin_popcount(bb_row_mask(&m)) == 1, "level %u shows 1 row", lv + 1); }
+    bb_start(&m, 5, 1); CHECK(bb_row_mask(&m) == 0xFu, "level 6 (addi x5) shows all 4 rows");
+    for (u32 lv = 6; lv < 11; ++lv) { bb_start(&m, lv, 1); CHECK(__builtin_popcount(bb_row_mask(&m)) == 2, "level %u shows 2 rows", lv + 1); }
+    bb_start(&m, 11, 1); CHECK(bb_row_mask(&m) == 0xFu, "level 12 shows all 4 rows");
+    bb_start(&m, BB_LEVELS, 1); CHECK(bb_row_mask(&m) == 0xFu, "generated levels show all 4 rows");
+
     /* x5 real register value on level 3 is 2 (not 3) */
     bb_start(&m, 2, 1);
     CHECK(m.reg[BB_PTR] == 2u && bb_row(&m) == 2u, "level 3 x5 real value is 2");

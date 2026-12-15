@@ -12,8 +12,8 @@ const FIELD_H = 290, CPU_H = 26, CHIP_W = 58, CHIP_H = 44;
 const UNLOCK_POPS = 5;                         // calm pops before the optional timed round opens
 const MODES = ['Timed', 'Calm'];               // index = MB_TIMED, MB_CALM in C
 const SOFT_INK = '#2E3440';
-// Vivid neon spectrum for the 8 binary encoder keys (bits 0..7: magenta -> pink -> orange -> gold | lime -> green -> mint -> cyan)
-const NEON_KEYS = ['#D946EF', '#FF2A85', '#FF7A00', '#FFE600', '#B8FF00', '#39FF14', '#00FFAA', '#00F0FF'];
+// Exact RING p_rainbow stops from vis_core.c sampled across bits 7..0 (cyan/ultraviolet/green/yellow/orange/pink/magenta)
+const NEON_KEYS = ['#FF00CC', '#FF006C', '#FF3322', '#FF9700', '#C1F306', '#2DFF46', '#11E3FF', '#9D00FF'];
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
 const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');
