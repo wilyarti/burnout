@@ -1,29 +1,46 @@
-/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
+/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36, #45).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 /* Flat C99, single RefreshState struct, zero heap allocation.
- * 10-tier unlock tree, tick-driven bloom/fade, bitmask ROWMASK, real 32-bit RV32I VM. */
+ * Persistent field (1x1 -> 8x8), 7 ore types, live-edit while running, unlock shop,
+ * tick-driven bloom/fade, ROWMASK bitmask sense, real 32-bit RV32I VM. */
 #ifndef BURNOUT_REFRESH_H
 #define BURNOUT_REFRESH_H
 #include "util.h"
 #include "lockin.h"
 
-#define REF_MAX_PROG   64u
-#define REF_MAX_W      8u
-#define REF_MAX_H      8u
-#define REF_CELLS      (REF_MAX_W * REF_MAX_H)
-#define REF_TIERS      10u
-#define REF_MMIO_BASE  0x10000000u
-#define REF_SAVE_VER   1u
-#define REF_SAVE_WORDS 8u
+#define REF_MAX_PROG    64u
+#define REF_MAX_W       8u
+#define REF_MAX_H       8u
+#define REF_CELLS       (REF_MAX_W * REF_MAX_H)
+#define REF_TIERS       10u
+#define REF_FIELD_TIERS 5u
+#define REF_QUESTS      10u
+#define REF_MMIO_BASE   0x10000000u
+#define REF_SAVE_VER    2u
+#define REF_SAVE_WORDS  12u
 
 /* MMIO offsets from gp (x3) */
 enum {
     REF_OFF_MOVE    = 0,   /* sw rs, MOVE(gp):     move N=0, E=1, S=2, W=3 (wraps mod w/h) */
-    REF_OFF_MINE    = 4,   /* sw x0, MINE(gp):     mine cell under drone -> bit=1, ttl=decay */
-    REF_OFF_SENSE   = 8,   /* lw rd, SENSE(gp):    1 if cell alive, 0 if dead */
+    REF_OFF_MINE    = 4,   /* sw x0, MINE(gp):     mine cell under drone */
+    REF_OFF_SENSE   = 8,   /* lw rd, SENSE(gp):    1 if alive, 0 if dead, -1 if dud */
     REF_OFF_TICKS   = 12,  /* lw rd, TICKS(gp):    ticks left; sw x0, TURN(gp): flip dir */
     REF_OFF_POSX    = 16,  /* lw rd, POSX(gp):     drone x column */
     REF_OFF_ROWMASK = 20,  /* lw rd, ROWMASK(gp):  8-bit alive bitmask of current row */
+    REF_OFF_ORE     = 24,  /* lw rd, ORE(gp):      ore type 0..6 at drone cell */
+    REF_OFF_VAL     = 28,  /* lw rd, VAL(gp):      8-bit vein value (for Rich ore) */
+};
+
+/* 7 Ore types (Issue #45) */
+enum {
+    ORE_PLAIN    = 0, /* mine once, fades; +1/t */
+    ORE_TOUGH    = 1, /* needs 2 MINEs in a row to light; +2/t */
+    ORE_UNSTABLE = 2, /* fades 3x faster; +3/t */
+    ORE_LINKED   = 3, /* pays +3/t only if left+right neighbours lit */
+    ORE_PARITY   = 4, /* MINE toggles on <-> off; +2/t */
+    ORE_RICH     = 5, /* instant popcount(val) bonus + 2/t */
+    ORE_DUD      = 6, /* costs -4 power to mine, never lights */
+    ORE_COUNT    = 7
 };
 
 /* Allowed instruction ops for tap editor (encoded to real 32-bit RV32I words) */
@@ -73,11 +90,23 @@ typedef struct {
 } RefInstr;
 
 typedef struct {
-    u32 level, unlocked_tier;       /* current tier 0..9, highest unlocked tier 0..9 */
-    u32 cleared_mask;               /* bitmask of cleared tiers (bits 0..9) */
-    u32 bank_power;                 /* persistent mined power spent on unlocks & side upgrades */
+    u32 level, unlocked_tier;         /* current tier 0..9, highest unlocked instruction tier 0..9 */
+    u32 cleared_mask;                 /* bitmask of cleared tiers (bits 0..9) */
+    u32 bank_power;                   /* persistent mined power spent on unlocks & upgrades */
     u32 upg_speed, upg_fade, upg_cap; /* side upgrades 0..3 */
-    u32 neon_mode;                  /* 0 = Soft pastel bloom (default), 1 = Neon bloom */
+    u32 neon_mode;                    /* 0 = Soft pastel chrome (default), 1 = Neon chrome */
+
+    /* Persistent farm state (Issue #45) */
+    u32 farm_mode;                    /* 1 = persistent field farm, 0 = legacy tier test */
+    u32 field_tier;                   /* 0..4 -> 1x1, 2x1, 4x1, 4x4, 8x8 */
+    u32 ore_mask;                     /* bitmask of unlocked ore types (bit 0 Plain always on) */
+    u32 quest_mask;                   /* bitmask of completed quests (bits 0..9) */
+    u32 quest_sustain;                /* ticks sustaining active quest condition */
+    u32 last_quest_done;              /* 1-based quest id just completed (0 = none) */
+    u32 dud_hits, tough_lit, linked_paid;
+    u32 rate_x10, best_rate_x10;      /* rolling 32-tick power rate * 10 & personal best */
+    i16 rate_ring[32];
+    u32 rate_idx;
 
     u32 w, h, decay_ticks, line_cap, goal_cells, goal_ticks, goal_power, par, power_div;
     u32 drone_x, drone_y, drone_dir, last_wrap;
@@ -86,34 +115,52 @@ typedef struct {
     u32 pc;
     u32 regs[32];
     u16 ttl[REF_CELLS];
-    u8  flash[REF_CELLS];           /* bright mine flash ticks remaining (decays per CPU tick) */
+    u8  flash[REF_CELLS];             /* bright mine flash ticks remaining (decays per CPU tick) */
+    u8  ore[REF_CELLS];               /* RefOre type per cell */
+    u8  ore_val[REF_CELLS];           /* 8-bit vein value for ORE_RICH */
+    u8  tough_hits[REF_CELLS];        /* hit counter for ORE_TOUGH */
+
+    /* Draft program edited by player */
     u32 prog_len;
     RefInstr prog[REF_MAX_PROG];
     u32 words[REF_MAX_PROG];
+
+    /* Live executing program on persistent field (edits apply on next Run) */
+    u32 run_len;
+    RefInstr run_prog[REF_MAX_PROG];
+    u32 run_words[REF_MAX_PROG];
+
     Lockin lockin;
 } RefreshState;
 
 /* Real RV32I 32-bit instruction encoder */
 u32  ref_encode_word(const RefInstr *in);
 
-/* Unlock tree & gating */
+/* Unlock tree, shop & gating */
 u32  ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm);
 u32  ref_tier_unlock_cost(u32 tier);
+u32  ref_field_cost(u32 next_field_tier);
+u32  ref_ore_cost(u32 ore_type);
 u32  ref_upgrade_cost(const RefreshState *s, u32 kind);
 u32  ref_unlock_next(RefreshState *s);
+u32  ref_buy_field(RefreshState *s);
+u32  ref_buy_ore(RefreshState *s, u32 ore_type);
 u32  ref_buy_upgrade(RefreshState *s, u32 kind);
 
 /* Tick-driven bloom/fade calculations (computed in C from charge/decay_ticks) */
-u32  ref_cell_bloom_alpha(const RefreshState *s, u32 idx);  /* 0..255 */
-u32  ref_cell_bloom_radius(const RefreshState *s, u32 idx); /* 0..255 (maps to 0..2.15x cell) */
-u32  ref_cell_pulse(const RefreshState *s, u32 idx);        /* 0..255 gentle low-charge warning */
+u32  ref_cell_bloom_alpha(const RefreshState *s, u32 idx);
+u32  ref_cell_bloom_radius(const RefreshState *s, u32 idx);
+u32  ref_cell_pulse(const RefreshState *s, u32 idx);
 
 /* Save / load versioned blob */
 void ref_save_blob(const RefreshState *s, u32 out[REF_SAVE_WORDS]);
 u32  ref_load_blob(RefreshState *s, const u32 in[REF_SAVE_WORDS]);
 
-/* Core VM & tier management */
+/* Persistent farm & core VM */
 void ref_init_fresh(RefreshState *s);
+void ref_farm_init(RefreshState *s);
+void ref_farm_apply_prog(RefreshState *s);
+void ref_farm_populate_ores(RefreshState *s);
 void ref_load_level(RefreshState *s, u32 level);
 void ref_reset_run(RefreshState *s);
 void ref_prog_clear(RefreshState *s);
@@ -126,4 +173,5 @@ u32  ref_alive_count(const RefreshState *s);
 u32  ref_row_mask(const RefreshState *s, u32 y);
 u32  ref_sol_len(u32 level);
 RefInstr ref_sol_instr(u32 level, u32 idx);
+u32  ref_popcount8(u32 v);
 #endif

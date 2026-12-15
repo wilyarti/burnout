@@ -1,4 +1,4 @@
-/* BURNOUT: Refresh — Full-screen Soft pastel layout + Neon bloom option (100dvh, zero page scroll).
+/* BURNOUT: Refresh — Full-screen Soft pastel layout + Neon glowing keycaps (100dvh, zero page scroll).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 :root {
   --bg: #FFF8EF;
@@ -46,8 +46,8 @@ html, body {
 }
 
 .rf-btn {
-  min-height: 40px;
-  min-width: 38px;
+  min-height: 38px;
+  min-width: 36px;
   padding: 0 9px;
   border: 1px solid var(--border);
   border-radius: 11px;
@@ -70,35 +70,30 @@ html, body {
 .rf-danger  { background: var(--rose-soft); color: var(--rose); border-color: #FECDD3; }
 .rf-bank    { background: var(--amber-soft); color: #92400E; border-color: #FCD34D; font-weight: 800; }
 .rf-pill    { padding: 0 8px; font-size: 12px; }
+.rf-grow    { flex: 1 1 auto; }
 .rf-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
-.rf-bar { display: flex; align-items: center; gap: 3px; flex: 0 0 auto; }
+.rf-bar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
 .rf-back { padding: 0 8px; font-size: 12px; }
-.rf-levels {
-  display: flex; gap: 3px; flex: 1 1 auto; overflow-x: auto;
-  scrollbar-width: none; padding: 1px 2px;
-}
-.rf-levels::-webkit-scrollbar { display: none; }
-.rf-lvl-btn {
-  flex: none;
-  min-width: 32px;
-  min-height: 40px;
-  padding: 0 6px;
-  border: 1px solid var(--border);
+.rf-quest-pill {
+  flex: 1 1 auto;
+  min-height: 38px;
+  padding: 2px 8px;
+  border: 1px solid #BFDBFE;
   border-radius: 10px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 12px;
+  background: var(--accent-soft);
+  color: #1E3A8A;
+  font-size: 11.5px;
   font-weight: 700;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
   touch-action: manipulation;
 }
-.rf-lvl-btn.is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
-.rf-lvl-btn.is-done { border-color: var(--mint); color: var(--mint); }
-.rf-lvl-btn.is-on.is-done { background: var(--mint); color: #fff; }
-.rf-lvl-btn.is-lock { background: var(--amber-soft); border-color: #FCD34D; color: #92400E; }
 
-.rf-hud { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex: 0 0 auto; }
+.rf-hud { display: grid; grid-template-columns: 1.25fr 1fr 0.9fr 0.9fr; gap: 4px; flex: 0 0 auto; }
 .rf-stat {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -109,25 +104,14 @@ html, body {
   flex-direction: column;
   line-height: 1.1;
 }
+.rf-stat-main { background: #F0FDF4; border-color: #86EFAC; }
+.rf-stat-main strong { color: #15803D; font-size: 14.5px; }
 .rf-stat span { font-size: 9px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 .rf-stat strong { font-size: 13.5px; }
 .rf-stat small { font-size: 9px; color: var(--muted); }
-.rf-stat small.pos { color: var(--mint); }
-.rf-stat small.neg { color: var(--rose); }
-
-.rf-legend {
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  padding: 2px 6px;
-  font-size: 10.5px;
-  text-align: center;
-  color: var(--ink);
-  flex: 0 0 auto;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+.rf-stat small.pos { color: var(--mint); font-weight: 700; }
+.rf-stat small.neg { color: var(--rose); font-weight: 700; }
+.rf-stat small.dirty { color: var(--amber); font-weight: 700; }
 
 .rf-stage-wrap {
   background: var(--surface);
@@ -143,7 +127,7 @@ html, body {
 .rf-canvas {
   width: 100%;
   max-width: 348px;
-  height: min(268px, 35dvh);
+  height: min(236px, 31dvh);
   display: block;
   border-radius: 12px;
   background: #05060B;
@@ -152,51 +136,65 @@ html, body {
   user-select: none;
 }
 .rf-caption {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
   color: #1E3A8A;
   background: var(--accent-soft);
   border-radius: 8px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   width: 100%;
   text-align: center;
   line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+
+/* Always-visible next unlocks strip */
+.rf-shop-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.rf-shop-chip {
+  min-height: 36px;
+  padding: 3px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.12;
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: center;
+}
+.rf-shop-chip span { font-size: 10.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.rf-shop-chip small { font-size: 9.5px; color: var(--muted); }
+.rf-shop-chip.can-buy {
+  background: var(--mint-soft);
+  border-color: var(--mint);
+  color: #14532D;
+}
+.rf-shop-chip.can-buy small { color: #15803D; font-weight: 800; }
 
 .rf-details {
   background: var(--surface2);
   border: 1px solid var(--border);
   border-radius: 10px;
   padding: 5px 8px;
-  font-size: 10.5px;
+  font-size: 10px;
   flex: 0 0 auto;
   line-height: 1.3;
 }
 .rf-regs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; font-weight: 600; }
-.rf-mmio { color: var(--muted); font-size: 10px; }
+.rf-mmio { color: var(--muted); font-size: 9.5px; }
 
 .rf-tutor-bar { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
-.rf-seg {
-  display: inline-flex;
-  background: var(--surface2);
-  border: 1px solid var(--border);
-  border-radius: 11px;
-  padding: 2px;
-  flex: 1 1 auto;
-}
-.rf-seg-btn {
-  flex: 1;
-  min-height: 36px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.rf-seg-btn.is-on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.08); }
 
 .rf-banner {
   background: var(--amber-soft);
@@ -225,7 +223,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 40px;
+  min-height: 38px;
   padding: 3px 8px;
   border: 1px solid var(--border);
   border-radius: 9px;
@@ -234,15 +232,14 @@ html, body {
   touch-action: manipulation;
 }
 .rf-row.is-pc { background: var(--accent-soft); border-color: var(--accent); }
-.rf-row.is-ghost { opacity: 0.72; border-style: dashed; background: var(--surface2); }
 .rf-pc-num { font-size: 11px; color: var(--muted); min-width: 22px; }
 .rf-asm { font-size: 12.5px; font-weight: 600; flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rf-hex { font-size: 10px; color: var(--muted); }
 .rf-empty { padding: 12px 10px; text-align: center; color: var(--muted); font-size: 12px; }
 
-.rf-ctrl { display: grid; grid-template-columns: 1.35fr 1fr 0.75fr 0.95fr 0.9fr; gap: 4px; flex: 0 0 auto; }
+.rf-ctrl { display: grid; grid-template-columns: 1.4fr 0.95fr 0.72fr 0.95fr 0.9fr; gap: 4px; flex: 0 0 auto; }
 
-/* Bottom sheets (instruction editor + unlock tree) */
+/* Bottom sheets (instruction editor, shop, isolated demo) */
 .rf-sheet {
   position: fixed;
   inset: 0;
@@ -263,13 +260,13 @@ html, body {
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
   box-shadow: 0 -8px 28px rgba(0,0,0,.18);
 }
 .rf-sheet-head, .rf-sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rf-presets, .rf-ops { display: flex; flex-wrap: wrap; gap: 6px; }
 .rf-chip {
-  min-height: 44px;
+  min-height: 42px;
   padding: 0 10px;
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -295,7 +292,7 @@ html, body {
 }
 .rf-field-label { font-size: 12px; font-weight: 600; color: var(--muted); min-width: 54px; }
 .rf-stepper { display: flex; align-items: center; gap: 5px; }
-.rf-stepper strong { min-width: 58px; text-align: center; font-size: 13px; }
+.rf-stepper strong { min-width: 64px; text-align: center; font-size: 13px; }
 .rf-preview {
   background: var(--surface2);
   border: 1px solid var(--border);
@@ -303,6 +300,8 @@ html, body {
   padding: 8px 10px;
   font-size: 12px;
   text-align: center;
+  margin: 0;
+  white-space: pre-wrap;
 }
 .rf-tree-box {
   background: var(--surface);
@@ -312,9 +311,10 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .rf-tree-upgs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.rf-tree-ores { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
 .rf-upg-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -328,16 +328,46 @@ html, body {
   font-size: 11.5px;
 }
 
+/* Isolated 1-2 cell Watch Op Demo */
+.rf-demo-cells {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px;
+  background: #05060B;
+  border-radius: 12px;
+  border: 2px solid #161A29;
+}
+.rf-demo-cell {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  background: #0D101B;
+  border: 2px solid #222940;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  color: #E2E8F0;
+  transition: box-shadow .18s, background .18s, border-color .18s;
+}
+.rf-demo-cell.is-lit {
+  background: radial-gradient(circle, #A5F3FC 0%, #11E3FF 65%, #0E7490 100%);
+  border-color: #E0F2FE;
+  box-shadow: 0 0 18px rgba(17, 227, 255, 0.85);
+  color: #05060B;
+}
+.rf-demo-step { font-size: 11.5px; color: var(--muted); }
+
 @media (max-height: 740px) {
   .rf-app { gap: 3px; padding: 3px 5px; }
-  .rf-btn, .rf-lvl-btn { min-height: 36px; font-size: 12px; }
-  .rf-seg-btn { min-height: 32px; font-size: 11.5px; }
-  .rf-canvas { height: min(236px, 32dvh); }
-  .rf-row { min-height: 36px; }
+  .rf-btn { min-height: 35px; font-size: 12px; }
+  .rf-canvas { height: min(204px, 28dvh); }
+  .rf-row { min-height: 35px; }
 }
 
 /* ---------- Solution Lock-In Sequence (Issue #39) ---------- */
-.ng-leds, .bnib-all, .bcol-row, .bb-grid, .rf-stage-wrap { position: relative; }
+.rf-stage-wrap { position: relative; }
 .li-latch-bar {
   position: absolute; top: 0; bottom: 0; left: 0; width: 4px;
   border-radius: 4px; pointer-events: none; z-index: 12;

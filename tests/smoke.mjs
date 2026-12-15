@@ -249,16 +249,23 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   rx.rf_load_sol(0);
   rx.rf_step();
   if (rx.rf_cell_alpha(0, 0) <= 0 || rx.rf_cell_rad(0, 0) <= 0) rbad++;
+  const swc = rx.rf_save_words_count();
+  if (swc !== 12) rbad++;
   const saved = [];
-  for (let i = 0; i < 8; i++) saved.push(rx.rf_save_word(i));
+  for (let i = 0; i < swc; i++) saved.push(rx.rf_save_word(i));
   const wantBank = rx.rf_bank_power();
   const wantTier = rx.rf_unlocked_tier();
   rx.rf_init_fresh();
-  for (let i = 0; i < 8; i++) rx.rf_load_stage(i, saved[i]);
+  for (let i = 0; i < swc; i++) rx.rf_load_stage(i, saved[i]);
   if (!rx.rf_load_commit()) rbad++;
   if (rx.rf_bank_power() !== wantBank || rx.rf_unlocked_tier() !== wantTier) rbad++;
+  // Issue #45 persistent farm smoke
+  rx.rf_farm_init();
+  rx.rf_step();
+  if (!rx.rf_farm_mode() || rx.rf_alive() < 1 || rx.rf_w() !== 1) rbad++;
   const rfHtml = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
   if (!rfHtml.includes('refresh-manifest.json') || !rfHtml.includes('Content-Security-Policy')) rbad++;
+  if (rfHtml.includes('data-mode="copy"')) rbad++;
   const rfMan = JSON.parse(readFileSync(new URL('../web/refresh-manifest.json', import.meta.url), 'utf8'));
   if (rfMan.display !== 'fullscreen') rbad++;
   if (rbad) { console.log('refresh failed:', rbad); fail++; } else console.log('refresh ok');
