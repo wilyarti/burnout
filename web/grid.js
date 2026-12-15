@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Grid 8x8 — neon square RISC-V bit-op clearing game (closest line first).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.2';
+import { SFX_TAP, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.3';
 
 const ROWS = 8, COLS = 8;
 
@@ -23,10 +23,10 @@ const OPS = [
   { id: 'srli', mn: 'srli', sub: '>> 1',  asm: 'srli x5, x5, 1',  col: '#00A8FF', fn: (v) => (v >>> 1) & 0xFF },
   { id: 'xori', mn: 'xori', sub: '^ 1',   asm: 'xori x5, x5, 1',  col: '#39FF14', fn: (v) => (v ^ 1) & 0xFF },
   { id: 'ori',  mn: 'ori',  sub: '| 1',   asm: 'ori x5, x5, 1',   col: '#FFEE00', fn: (v) => (v | 1) & 0xFF },
-  { id: 'andi', mn: 'andi', sub: '& ~1',  asm: 'andi x5, x5, -2', col: '#FF5500', fn: (v) => (v & 0xFE) & 0xFF },
-  { id: 'not',  mn: 'not',  sub: '~x',    asm: 'xori x5, x5, -1', col: '#FF00CC', fn: (v) => (~v) & 0xFF },
-  { id: 'addi', mn: 'addi', sub: '+ 1',   asm: 'addi x5, x5, 1',  col: '#9D00FF', fn: (v) => (v + 1) & 0xFF },
-  { id: 'clr',  mn: 'clr',  sub: '= 0',   asm: 'li x5, 0',        col: '#FF0055', fn: () => 0, isReset: true },
+  { id: 'andi', mn: 'andi -2', sub: 'clear last bit', asm: 'andi x5, x5, -2', col: '#FF5500', fn: (v) => (v & 0xFE) & 0xFF },
+  { id: 'not',  mn: 'xori -1', sub: 'not (~x)',       asm: 'xori x5, x5, -1', col: '#FF00CC', fn: (v) => (~v) & 0xFF },
+  { id: 'addi', mn: 'addi 1',  sub: '+ 1',            asm: 'addi x5, x5, 1',  col: '#9D00FF', fn: (v) => (v + 1) & 0xFF },
+  { id: 'clr',  mn: 'xor 0',   sub: 'clr (x5^x5)',    asm: 'xor x5, x5, x5',  col: '#FF0055', fn: () => 0, isReset: true },
 ];
 
 // Progressive difficulty: easier encoders removed, bit width grows, combination limit tightens.
@@ -305,7 +305,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
 
     reg = op.fn(reg);
     opsUsed++;
-    opTrail.push(op.mn);
+    opTrail.push(op.asm);
     if (opTrail.length > 10) opTrail.shift();
     sfx.play(SFX_TAP);
 

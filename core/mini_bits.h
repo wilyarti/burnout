@@ -1,6 +1,7 @@
 /* BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd.
  * SPDX-License-Identifier: BSD-2-Clause (see LICENSE) */
-/* Bonus round "Bits": corrupted values fall toward the CPU. Build the matching value in a register, bit by bit.
+/* Bonus round "Bits": corrupted values fall toward the CPU. Build the matching value in a register, bit by bit,
+ * or via column-aligned RV32I bitwise + shift operations (x6 seed, x7 mask, x5 result).
  * Mini game logic based on Hexa by Wilyarti Howard (logic only; no assets). Flat C99, fixed arrays, no heap.
  * The whole game is one MiniBits struct, owned by g_machine in machine.c. The caller supplies the seed and the
  * time step; this file never reads a clock or a global RNG, so a run is reproducible from (mode, seed, taps). */
@@ -23,13 +24,25 @@ enum { MBP_DEAD = 0, MBP_FALLING = 1, MBP_LOCKED = 2 };
 enum { MBE_NONE = 0, MBE_FLIP, MBE_REJECT, MBE_FIRE, MBE_POP, MBE_SPAWN, MBE_OVER };
 enum { MBOP_SLLI = 1, MBOP_SRLI = 2, MBOP_XORI = 3, MBOP_ORI = 4, MBOP_ANDI = 5, MBOP_NOT = 6, MBOP_ADDI = 7, MBOP_CLR = 8 };
 
-typedef struct { u32 state, value; i32 y_m; u32 timer_ms; } MbPacket;   /* y in 1/1000 units */
+/* Column-aligned RV32I bitwise + shift stages (Issue #28) */
+enum { MBS_AND = 0, MBS_OR = 1, MBS_XOR = 2, MBS_MIXED = 3, MBS_SHIFT = 4, MBS_COUNT = 5 };
+enum {
+    MBO_AND  = 1u << 0,
+    MBO_OR   = 1u << 1,
+    MBO_XOR  = 1u << 2,
+    MBO_SLLI = 1u << 3,
+    MBO_SRLI = 1u << 4,
+};
+
+typedef struct { u32 state, value, seed_val; i32 y_m; u32 timer_ms; } MbPacket;   /* y in 1/1000 units */
 typedef struct { u32 type, a, b; } MbEvent;
 
 typedef struct {
     u32 rng;                    /* xorshift32 state */
     u32 mode, fmt, closest_only, running, over, paused;
     u32 score, teach_left, reg, elapsed_ms;
+    /* Column-aligned x6 (seed) + x7 (mask) -> x5 (result) state */
+    u32 col_mode, stage, seed_reg, mask_reg, x5_live, allowed_ops, par, ops_used;
     MbPacket p[MB_PACKETS];
     MbEvent  q[MB_EVQ];
     u32 q_head, q_n;
@@ -45,6 +58,14 @@ void mb_set_closest(MiniBits *m, u32 on);
 i32  mb_target_idx(const MiniBits *m);
 u32  mb_rand(MiniBits *m);
 void mb_start(MiniBits *m, u32 mode, u32 seed);
+void mb_start_col(MiniBits *m, u32 mode, u32 stage, u32 seed);
+u32  mb_stage_ops(u32 stage);
+u32  mb_min_ops(u32 stage, u32 seed, u32 target);
+u32  mb_mask_toggle(MiniBits *m, u32 bit);
+u32  mb_col_op(MiniBits *m, u32 op_bit);
+void mb_col_reset(MiniBits *m);
+u32  mb_col_hint_op(const MiniBits *m);
+u32  mb_col_hint_mask(const MiniBits *m);
 u32  mb_enabled_mask(const MiniBits *m); /* bit i set = switch of weight 1 << i is usable */
 u32  mb_toggle(MiniBits *m, u32 bit);    /* 1 if the switch flipped */
 u32  mb_op(MiniBits *m, u32 op);         /* RV32I bit op on x5 (8-bit register) */

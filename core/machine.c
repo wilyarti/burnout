@@ -1383,6 +1383,21 @@ u32  bits_pkt_value(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].value : 0
 i32  bits_pkt_y(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].y_m : 0; }
 u32  bits_pkt_timer(u32 i) { return i < MB_PACKETS ? g_machine.mb.p[i].timer_ms : 0; }
 u32  bits_needed(u32 max) { return mb_bits_needed(max); }
+void bits_start_col(u32 mode, u32 stage, u32 seed) { u32 fmt = g_machine.mb.fmt; mb_start_col(&g_machine.mb, mode, stage, seed); g_machine.mb.fmt = fmt; }
+u32  bits_col_mode(void) { return g_machine.mb.col_mode; }
+u32  bits_stage(void) { return g_machine.mb.stage; }
+u32  bits_seed_reg(void) { return g_machine.mb.seed_reg; }
+u32  bits_mask_reg(void) { return g_machine.mb.mask_reg; }
+u32  bits_x5_live(void) { return g_machine.mb.x5_live; }
+u32  bits_allowed_ops(void) { return g_machine.mb.allowed_ops; }
+u32  bits_par(void) { return g_machine.mb.par; }
+u32  bits_ops_used(void) { return g_machine.mb.ops_used; }
+u32  bits_mask_toggle(u32 bit) { return mb_mask_toggle(&g_machine.mb, bit); }
+u32  bits_col_op(u32 op_bit) { return mb_col_op(&g_machine.mb, op_bit); }
+void bits_col_reset(void) { mb_col_reset(&g_machine.mb); }
+u32  bits_min_ops(u32 stage, u32 seed, u32 target) { return mb_min_ops(stage, seed, target); }
+u32  bits_col_hint_op(void) { return mb_col_hint_op(&g_machine.mb); }
+u32  bits_col_hint_mask(void) { return mb_col_hint_mask(&g_machine.mb); }
 
 /* ---------- Bonus mini games (#11-#15) ---------- */
 void odo_start(u32 challenge) { mb_odo_start(&g_machine.odo, challenge); }

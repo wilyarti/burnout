@@ -393,6 +393,50 @@ static void test_bits_play(void) {
     CHECK(spaced, "initial heights distinct and 100+ units apart");
 }
 
+
+static void test_bits_col_solvability(void) {
+    /* Issue #28: every generated level across AND, OR, XOR, MIXED, SHIFT must be solvable within par. */
+    for (u32 st = 0; st < MBS_COUNT; ++st) {
+        for (u32 seed = 1; seed <= 200; ++seed) {
+            MiniBits m;
+            mb_start_col(&m, MB_CALM, st, seed * 2654435761u + st * 97u);
+            i32 t = mb_target_idx(&m);
+            CHECK(t >= 0, "stage %u seed %u has active target", st, seed);
+            u32 target = m.p[t].value;
+            u32 par = mb_min_ops(st, m.seed_reg, target);
+            CHECK(par > 0 && par == m.par, "stage %u seed %u reachable par=%u", st, seed, par);
+            if (st == MBS_AND || st == MBS_OR || st == MBS_XOR) CHECK(par == 1u, "single-op stage par==1");
+            if (st == MBS_MIXED) CHECK(par == 2u, "mixed stage par==2");
+            if (st == MBS_SHIFT) CHECK(par >= 2u && par <= 8u && m.mask_reg == 1u, "shift stage starts x7=1");
+
+            /* Actually play the exact hint sequence to prove reachability within par */
+            for (u32 step = 0; step < par && m.p[t].state == MBP_FALLING; ++step) {
+                u32 hop = mb_col_hint_op(&m);
+                CHECK(hop != 0u, "hint op available");
+                if (st != MBS_SHIFT) {
+                    u32 want_mask = mb_col_hint_mask(&m);
+                    u32 diff = m.mask_reg ^ want_mask;
+                    for (u32 b = 0; b < MB_BITS; ++b) if ((diff >> b) & 1u) CHECK(mb_mask_toggle(&m, b), "toggle mask bit");
+                    CHECK(m.mask_reg == want_mask, "mask matches hint");
+                }
+                CHECK(mb_col_op(&m, hop), "col op executes");
+            }
+            CHECK(m.p[t].state == MBP_LOCKED && m.ops_used <= par, "stage %u seed %u solved in %u <= par %u", st, seed, m.ops_used, par);
+        }
+    }
+    /* Fairness checks: disallowed ops rejected, unreachable targets return 0 */
+    CHECK(mb_min_ops(MBS_AND, 0x05u, 0x0Fu) == 0u, "AND cannot set bits");
+    CHECK(mb_min_ops(MBS_OR,  0x0Fu, 0x05u) == 0u, "OR cannot clear bits");
+    CHECK(mb_min_ops(MBS_SHIFT, 0x00u, 0x03u) == 0u, "SHIFT cannot set 2 bits in one shift");
+    CHECK(mb_min_ops(MBS_SHIFT, 0x04u, 0x0Cu) == 4u, "SHIFT bit 3 into place takes 3 slli + 1 or = 4");
+    {
+        MiniBits m; mb_start_col(&m, MB_CALM, MBS_AND, 42);
+        CHECK(!mb_col_op(&m, MBO_OR) && !mb_col_op(&m, MBO_XOR), "AND stage rejects OR and XOR");
+        mb_start_col(&m, MB_CALM, MBS_SHIFT, 42);
+        CHECK(!mb_mask_toggle(&m, 2), "SHIFT stage locks direct mask taps");
+    }
+}
+
 static void test_bits_modes(void) {
     MiniBits m;
     /* game over: a falling packet reaching the bottom ends a timed run */
@@ -1122,6 +1166,7 @@ int main(void) {
     test_bits_math();
     test_bits_play();
     test_bits_modes();
+    test_bits_col_solvability();
     test_bubbles_ops();
     test_bubbles_add_and_pop();
     test_bubbles_goal_and_pointer();

@@ -16,6 +16,51 @@ u32 mb_speed(u32 score) { return k_speed[mb_level(score)].speed; }
 u32 mb_nibble(u32 value, u32 hi) { return hi ? ((value >> 4) & 15u) : (value & 15u); }
 void mb_set_format(MiniBits *m, u32 fmt) { m->fmt = fmt == MBF_HEX ? MBF_HEX : MBF_DEC; }
 void mb_set_closest(MiniBits *m, u32 on) { m->closest_only = on ? 1u : 0u; }
+
+static u32 popcnt8(u32 x) {
+    u32 c = 0; x &= 0xFFu;
+    while (x) { x &= x - 1u; ++c; }
+    return c;
+}
+
+u32 mb_stage_ops(u32 stage) {
+    switch (stage) {
+    case MBS_AND:   return MBO_AND;
+    case MBS_OR:    return MBO_OR;
+    case MBS_XOR:   return MBO_XOR;
+    case MBS_MIXED: return MBO_AND | MBO_OR;
+    case MBS_SHIFT: return MBO_SLLI | MBO_SRLI | MBO_OR;
+    default:        return MBO_AND | MBO_OR | MBO_XOR;
+    }
+}
+
+/* Exact minimum ALU/shift op count to reach target from seed under stage's allowed ops.
+ * Returns 0 if unreachable. */
+u32 mb_min_ops(u32 stage, u32 seed, u32 target) {
+    seed &= 0xFFu; target &= 0xFFu;
+    if (target == 0u || target == seed) return 0u;
+    switch (stage) {
+    case MBS_AND:
+        return (target & seed) == target ? 1u : 0u;
+    case MBS_OR:
+        return (seed & target) == seed ? 1u : 0u;
+    case MBS_XOR:
+        return 1u;
+    case MBS_MIXED:
+        if ((target & seed) == target || (seed & target) == seed) return 1u;
+        return 2u; /* clear unwanted bits with AND, then set missing bits with OR */
+    case MBS_SHIFT: {
+        if ((seed & target) != seed) return 0u;
+        u32 diff = target & ~seed;
+        if (!diff || (diff & (diff - 1u)) != 0u) return 0u; /* must be a single bit */
+        u32 k = 0; while ((diff >> k) > 1u) ++k;
+        return k + 1u; /* k left shifts of x7=1, then or x5, x6, x7 */
+    }
+    default:
+        return 0u;
+    }
+}
+
 i32 mb_target_idx(const MiniBits *m) {
     i32 best = -1, best_y = -1;
     for (u32 i = 0; i < MB_PACKETS; ++i) {
@@ -48,6 +93,7 @@ u32 mb_event(MiniBits *m, MbEvent *out) {
 static u32 live(const MbPacket *p) { return p->state != MBP_DEAD; }
 
 u32 mb_enabled_mask(const MiniBits *m) {
+    if (m->col_mode) return 0xFFu;
     u32 max = 0;
     for (u32 i = 0; i < MB_PACKETS; ++i) if (live(&m->p[i]) && m->p[i].value > max) max = m->p[i].value;
     if (!max) return 0xFFu;
@@ -68,11 +114,88 @@ static u32 height_free(const MiniBits *m, u32 skip, i32 y_m) {
     return 1;
 }
 
+/* Generate a guaranteed-reachable (seed_val, target) pair for column-aligned bitwise/shift stages. */
+static void gen_col_pair(MiniBits *m, u32 skip, u32 *out_seed, u32 *out_val) {
+    u32 bits = m->score < 4u ? 4u : (m->score < 10u ? 6u : 8u);
+    u32 mask = (1u << bits) - 1u;
+    u32 want_par = m->stage == MBS_MIXED ? 2u : 1u;
+
+    for (u32 attempt = 0; attempt < 96u; ++attempt) {
+        u32 s = 0, t = 0;
+        if (m->stage == MBS_AND) {
+            s = (mb_rand(m) % mask) + 1u;
+            if (popcnt8(s) < 2u) continue;
+            u32 keep = (mb_rand(m) & s);
+            if (!keep || keep == s) continue;
+            t = keep;
+        } else if (m->stage == MBS_OR) {
+            s = (mb_rand(m) % mask);
+            u32 avail = mask & ~s;
+            if (!avail) continue;
+            u32 add = mb_rand(m) & avail;
+            if (!add) continue;
+            t = s | add;
+        } else if (m->stage == MBS_XOR) {
+            s = (mb_rand(m) % mask) + 1u;
+            u32 fl = (mb_rand(m) % mask) + 1u;
+            t = (s ^ fl) & mask;
+            if (!t || t == s) continue;
+        } else if (m->stage == MBS_MIXED) {
+            s = (mb_rand(m) % (mask - 1u)) + 1u;
+            u32 avail = mask & ~s;
+            if (!s || !avail) continue;
+            u32 clr = mb_rand(m) & s;
+            u32 add = mb_rand(m) & avail;
+            if (!clr || !add) continue;
+            t = (s & ~clr) | add;
+            if (!t) continue;
+        } else { /* MBS_SHIFT */
+            u32 k = 1u + (mb_rand(m) % (bits - 1u)); /* 1 .. bits-1 */
+            s = (mb_rand(m) & mask) & ~(1u << k);
+            t = s | (1u << k);
+        }
+        if (t && !value_taken(m, skip, t)) {
+            u32 p = mb_min_ops(m->stage, s, t);
+            if (p > 0u && (m->stage != MBS_MIXED || p == want_par)) {
+                *out_seed = s; *out_val = t;
+                return;
+            }
+        }
+    }
+    /* Deterministic fallback guaranteed reachable for every stage */
+    if (m->stage == MBS_AND)        { *out_seed = 0x0Fu; *out_val = 0x05u; }
+    else if (m->stage == MBS_OR)    { *out_seed = 0x03u; *out_val = 0x0Fu; }
+    else if (m->stage == MBS_XOR)   { *out_seed = 0x0Au; *out_val = 0x05u; }
+    else if (m->stage == MBS_MIXED) { *out_seed = 0x0Cu; *out_val = 0x03u; }
+    else                            { *out_seed = 0x01u; *out_val = 0x09u; }
+}
+
+static void sync_col_target(MiniBits *m) {
+    if (!m->col_mode) return;
+    i32 t = mb_target_idx(m);
+    if (t >= 0) {
+        m->seed_reg = m->p[t].seed_val & 0xFFu;
+        m->par = mb_min_ops(m->stage, m->seed_reg, m->p[t].value);
+    } else {
+        m->seed_reg = 0u;
+        m->par = 0u;
+    }
+    m->mask_reg = (m->stage == MBS_SHIFT) ? 1u : 0u;
+    m->reg = 0u;
+    m->x5_live = 0u;
+    m->ops_used = 0u;
+}
+
 /* Fresh value unique among live packets, fresh height unique among live packets (calm: fixed lane heights). */
 static void spawn(MiniBits *m, u32 i, i32 force_y_m) {
-    u32 mod = mb_range(m->score), v = 0;
-    for (u32 t = 0; t < 64 && !v; ++t) { u32 c = mb_rand(m) % mod; if (c && !value_taken(m, i, c)) v = c; }
-    for (u32 c = 1; c < mod && !v; ++c) if (!value_taken(m, i, c)) v = c;   /* mod >= 8 > 4 live others: always one */
+    u32 v = 0, s_val = 0;
+    if (m->col_mode) {
+        gen_col_pair(m, i, &s_val, &v);
+    } else {
+        u32 mod = mb_range(m->score);
+        for (u32 t = 0; t < 64 && !v; ++t) { u32 c = mb_rand(m) % mod; if (c && !value_taken(m, i, c)) v = c; }
+        for (u32 c = 1; c < mod && !v; ++c) if (!value_taken(m, i, c)) v = c;   /* mod >= 8 > 4 live others: always one */
+    }
     i32 y;
     if (m->mode == MB_CALM) {
         if (m->score == 0) y = (i32)(((i * 3u) % MB_PACKETS) * 130u + 60u) * 1000;
@@ -95,7 +218,7 @@ static void spawn(MiniBits *m, u32 i, i32 force_y_m) {
         if (!ok) y = lowest - 160000;                  /* directly above the highest packet */
     }
     MbPacket *p = &m->p[i];
-    p->state = MBP_FALLING; p->value = v; p->y_m = y; p->timer_ms = 0;
+    p->state = MBP_FALLING; p->value = v; p->seed_val = s_val; p->y_m = y; p->timer_ms = 0;
     push(m, MBE_SPAWN, i, v);
 }
 
@@ -110,6 +233,22 @@ void mb_start(MiniBits *m, u32 mode, u32 seed) {
     for (u32 i = 1; i < MB_PACKETS; ++i) spawn(m, i, -1);
 }
 
+void mb_start_col(MiniBits *m, u32 mode, u32 stage, u32 seed) {
+    MiniBits z = {0};
+    *m = z;
+    m->rng = seed ? seed : 0x9E3779B9u;
+    m->mode = mode < MB_MODES ? mode : MB_CALM;
+    m->col_mode = 1u;
+    m->closest_only = 1u;
+    m->stage = stage < MBS_COUNT ? stage : MBS_AND;
+    m->allowed_ops = mb_stage_ops(m->stage);
+    m->running = 1u;
+    m->teach_left = 0u;                                /* manual-only tutor: never auto-pause */
+    spawn(m, 0, 40000);
+    for (u32 i = 1; i < MB_PACKETS; ++i) spawn(m, i, -1);
+    sync_col_target(m);
+}
+
 static void lock_visible_match(MiniBits *m) {
     if (!m->reg) return;
     if (m->closest_only) {
@@ -117,7 +256,7 @@ static void lock_visible_match(MiniBits *m) {
         if (t >= 0 && m->p[t].value == m->reg) {
             m->p[t].state = MBP_LOCKED; m->p[t].timer_ms = MB_MISSILE_MS;
             push(m, MBE_FIRE, (u32)t, m->reg);
-            m->reg = 0;
+            if (!m->col_mode) m->reg = 0;
         }
         return;
     }
@@ -130,6 +269,85 @@ static void lock_visible_match(MiniBits *m) {
             return;
         }
     }
+}
+
+u32 mb_mask_toggle(MiniBits *m, u32 bit) {
+    if (!m->col_mode || bit >= MB_BITS || !m->running || m->over || m->paused) return 0u;
+    if (m->stage == MBS_SHIFT) { push(m, MBE_REJECT, bit, 0u); return 0u; }
+    m->mask_reg = (m->mask_reg ^ (1u << bit)) & 0xFFu;
+    push(m, MBE_FLIP, bit, (m->mask_reg >> bit) & 1u);
+    return 1u;
+}
+
+u32 mb_col_op(MiniBits *m, u32 op_bit) {
+    if (!m->col_mode || !m->running || m->over || m->paused) return 0u;
+    if (!(m->allowed_ops & op_bit)) { push(m, MBE_REJECT, op_bit, 0u); return 0u; }
+    if (op_bit == MBO_SLLI) {
+        m->mask_reg = (m->mask_reg << 1u) & 0xFFu;
+        ++m->ops_used;
+        push(m, MBE_FLIP, 0u, m->mask_reg ? 1u : 0u);
+        return 1u;
+    }
+    if (op_bit == MBO_SRLI) {
+        m->mask_reg = (m->mask_reg >> 1u) & 0xFFu;
+        ++m->ops_used;
+        push(m, MBE_FLIP, 0u, m->mask_reg ? 1u : 0u);
+        return 1u;
+    }
+    u32 src = m->x5_live ? m->reg : m->seed_reg;
+    if (op_bit == MBO_AND)      m->reg = (src & m->mask_reg) & 0xFFu;
+    else if (op_bit == MBO_OR)  m->reg = (src | m->mask_reg) & 0xFFu;
+    else if (op_bit == MBO_XOR) m->reg = (src ^ m->mask_reg) & 0xFFu;
+    else return 0u;
+    m->x5_live = 1u;
+    ++m->ops_used;
+    push(m, MBE_FLIP, 0u, m->reg ? 1u : 0u);
+    lock_visible_match(m);
+    return 1u;
+}
+
+void mb_col_reset(MiniBits *m) {
+    if (!m->col_mode) return;
+    m->reg = 0u;
+    m->x5_live = 0u;
+    m->ops_used = 0u;
+    m->mask_reg = (m->stage == MBS_SHIFT) ? 1u : 0u;
+}
+
+u32 mb_col_hint_op(const MiniBits *m) {
+    if (!m->col_mode) return 0u;
+    i32 t = mb_target_idx(m);
+    if (t < 0) return 0u;
+    u32 target = m->p[t].value & 0xFFu;
+    u32 src = m->x5_live ? m->reg : m->seed_reg;
+    if (m->stage == MBS_AND) return MBO_AND;
+    if (m->stage == MBS_OR)  return MBO_OR;
+    if (m->stage == MBS_XOR) return MBO_XOR;
+    if (m->stage == MBS_MIXED) {
+        if (src & ~target) return MBO_AND;
+        return MBO_OR;
+    }
+    if (m->stage == MBS_SHIFT) {
+        u32 want = target & ~m->seed_reg;
+        if (m->mask_reg == want) return MBO_OR;
+        if (m->mask_reg == 0u) return 0u; /* caller should reset */
+        return m->mask_reg < want ? MBO_SLLI : MBO_SRLI;
+    }
+    return 0u;
+}
+
+u32 mb_col_hint_mask(const MiniBits *m) {
+    if (!m->col_mode) return 0u;
+    i32 t = mb_target_idx(m);
+    if (t < 0) return 0u;
+    u32 target = m->p[t].value & 0xFFu;
+    u32 src = m->x5_live ? m->reg : m->seed_reg;
+    if (m->stage == MBS_AND)   return target;
+    if (m->stage == MBS_OR)    return target & ~src;
+    if (m->stage == MBS_XOR)   return src ^ target;
+    if (m->stage == MBS_MIXED) return (src & ~target) ? target : (target & ~src);
+    if (m->stage == MBS_SHIFT) return target & ~m->seed_reg;
+    return 0u;
 }
 
 u32 mb_toggle(MiniBits *m, u32 bit) {
@@ -165,10 +383,13 @@ void mb_tick(MiniBits *m, u32 dt_ms) {
     if (dt_ms > MB_MAX_DT_MS) dt_ms = MB_MAX_DT_MS;
     m->elapsed_ms += dt_ms;
     const u32 speed = m->mode == MB_CALM ? 0u : mb_speed(m->score);
+    u32 need_sync = 0u;
     for (u32 i = 0; i < MB_PACKETS; ++i) {
         MbPacket *p = &m->p[i];
         if (p->state == MBP_FALLING) {
+            i32 prev_y = p->y_m;
             p->y_m += (i32)(speed * dt_ms);
+            if (prev_y < 0 && p->y_m >= 0 && m->col_mode && m->par == 0u) need_sync = 1u;
             if (m->mode == MB_TIMED && p->y_m >= (i32)(MB_FIELD * 1000u)) {
                 m->over = 1; m->running = 0; push(m, MBE_OVER, i, m->score);
                 return;
@@ -188,12 +409,17 @@ void mb_tick(MiniBits *m, u32 dt_ms) {
                     }
                 }
                 push(m, MBE_POP, i, p->value);
+                if (m->col_mode) need_sync = 1u;
                 if (m->teach_left) { --m->teach_left; m->paused = 1; }
             }
         } else {
             if (p->timer_ms > dt_ms) p->timer_ms -= dt_ms;
-            else spawn(m, i, -1);
+            else {
+                spawn(m, i, -1);
+                if (m->col_mode && m->par == 0u) need_sync = 1u;
+            }
         }
     }
-    lock_visible_match(m);                             /* a held register fires at a packet that just came into view */
+    if (need_sync) sync_col_target(m);
+    if (!m->col_mode) lock_visible_match(m); /* a held register fires at a packet that just came into view */
 }
