@@ -1,17 +1,18 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.1';
-import { createBloom } from './bloom.js?v=20261215.1';
-import { createFx } from './theme.js?v=20261215.1';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.1';
-import { createBoxes } from './boot.js?v=20261215.1';
-import { createBits } from './bits.js?v=20261215.1';
-import { createBubbles } from './bubbles.js?v=20261215.1';
-import { createSfx } from './sfx.js?v=20261215.1';
-import { createWorld, createPlatformer } from './world.js?v=20261215.1';
-import { createMiniGames } from './minigames.js?v=20261215.1';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.1';
+import { loadCore } from './core.js?v=20261215.2';
+import { createBloom } from './bloom.js?v=20261215.2';
+import { createFx } from './theme.js?v=20261215.2';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.2';
+import { createBoxes } from './boot.js?v=20261215.2';
+import { createBits } from './bits.js?v=20261215.2';
+import { createBubbles } from './bubbles.js?v=20261215.2';
+import { createGrid } from './grid.js?v=20261215.2';
+import { createSfx } from './sfx.js?v=20261215.2';
+import { createWorld, createPlatformer } from './world.js?v=20261215.2';
+import { createMiniGames } from './minigames.js?v=20261215.2';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.2';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -34,10 +35,11 @@ const STEP_MS = 380;
 let C, ex, bloom;
 let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions' }, theme: 'soft', details: false,
   bits: { sound: false, best: [0, 0], mode: 1, unlocked: false, calmPops: 0, timedOpen: false },
-  bubbles: { level: 0, lv: [0, 0, 0, 0, 0, 0], clears: 0, timedOpen: false, timed: false } };
+  bubbles: { level: 0, lv: [0, 0, 0, 0, 0, 0], clears: 0, timedOpen: false, timed: false },
+  grid: { level: 0, stars: [], clears: 0 } };
 let regEls = [], lineEls = [], endEl = null;
 let running = false, runTimer = 0;
-let bits, bitsOn = false, bub, bubOn = false, world, worldOn = false, mg, mgOn = false, sfx, plat, special, showAbi = false;
+let bits, bitsOn = false, bub, bubOn = false, grid, gridOn = false, world, worldOn = false, mg, mgOn = false, sfx, plat, special, showAbi = false;
 let boxes, boot = false, passed = false, hintShown = false, readyForSnap = false;   // chapter 0 view state (all game state is in C)
 let animSeq = 0, demoSeq = 0, animP = Promise.resolve(), demoClicking = false, guideEl = null;
 let sheetKind = '', sheetCtx = null, keypadGet = null, shownSet = 0;
@@ -62,6 +64,8 @@ function loadSave() {
   const bb = save.bubbles && typeof save.bubbles === 'object' ? save.bubbles : {};
   save.bubbles = { level: Math.min(400, Math.max(0, bb.level | 0)), lv: [0, 1, 2, 3, 4, 5].map((i) => (Array.isArray(bb.lv) ? Math.min(3, Math.max(0, bb.lv[i] | 0)) : 0)), clears: bb.clears | 0, timedOpen: !!bb.timedOpen, timed: !!bb.timed && !!bb.timedOpen };
   save.bits = { sound: !!bs.sound, best: [0, 1].map((m) => (Array.isArray(bs.best) ? bs.best[m] | 0 : 0)), timedOpen: !!bs.timedOpen, mode: bs.mode === 0 && bs.timedOpen ? 0 : 1, calmPops: bs.calmPops | 0, unlocked: !!bs.unlocked };
+  const gr = save.grid && typeof save.grid === 'object' ? save.grid : {};
+  save.grid = { level: Math.min(200, Math.max(0, gr.level | 0)), stars: Array.isArray(gr.stars) ? gr.stars.map((x) => Math.min(3, Math.max(0, x | 0))) : [], clears: gr.clears | 0 };
 }
 function drainLog() {
   // append new C events to the persisted history (capped), oldest dropped
@@ -89,7 +93,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.1');
+    C = await loadCore('core.wasm?v=20261215.2');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -109,6 +113,7 @@ async function main() {
   sfx = createSfx({ ex, look: () => ex.theme_get(), store: () => save.bits, persist, onChange: syncSoundBtn });
   boxes = createBoxes($('boxes'), bloom, () => ex.theme_get());
   bub = createBubbles({ ex, C, root: $('bubblescard'), store: () => save.bubbles, persist, look: () => ex.theme_get(), sfx });
+  grid = createGrid({ ex, root: $('gridcard'), store: () => save.grid, persist, sfx });
   bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get(), onSound: (v) => sfx.set(v, true) });
   world = createWorld({ ex, root: $('worldcard'), onSelectChapter: (ch) => openChapter(ch), onSelectBoot: () => openChapter(0), look: () => ex.theme_get() });
   plat = createPlatformer($('plat'), () => ex.theme_get());
@@ -134,13 +139,14 @@ function mirrorTheme() {
   bloom.apply();
   if (bits) bits.restyle();
   if (bub) bub.restyle();
+  if (grid) grid.restyle();
 }
 function setTheme(t) {
   ex.theme_set(t); ex.details_set(t === 0 ? 0 : 1);     // Focus and Neon keep their technical look; Soft hides the details
   mirrorTheme(); persist();
-  if (!bitsOn && !bubOn) selectPuzzle(ex.puzzle_index());          // rebuild so the register colours follow the theme
+  if (!bitsOn && !bubOn && !gridOn) selectPuzzle(ex.puzzle_index());          // rebuild so the register colours follow the theme
 }
-function setDetails(on) { ex.details_set(on ? 1 : 0); mirrorTheme(); persist(); if (bub) bub.restyle(); }
+function setDetails(on) { ex.details_set(on ? 1 : 0); mirrorTheme(); persist(); if (bub) bub.restyle(); if (grid) grid.restyle(); }
 
 function bind() {
   $('b-reset').addEventListener('click', () => { stopRun(); now(); ex.log_event(EV_RESET, ex.dbg_set(), 0); ex.dbg_reset(ex.dbg_set()); updateDebug(); setStatus('Reset. Inputs reloaded.'); persist(); });
@@ -173,6 +179,7 @@ function bind() {
   }
   $('ch-bits').addEventListener('click', openBits);
   $('ch-bub').addEventListener('click', openBubbles);
+  $('ch-grid').addEventListener('click', openGrid);
   $('ch-mg').addEventListener('click', () => openMiniGames('odo'));
   $('abi-toggle').addEventListener('click', () => { showAbi = !showAbi; ex.abi_names_set(showAbi ? 1 : 0); $('abi-toggle').classList.toggle('on', showAbi); buildRegs(); renderProg(); updateDebug(); });
   $('nudge-shift').addEventListener('click', () => openMiniGames('shift'));
@@ -204,7 +211,7 @@ function startIndex() {
 }
 function syncBar() {
   const bar = document.querySelector('.controls:not([hidden])');
-  document.documentElement.style.setProperty('--bar-h', (bar && !bitsOn && !bubOn ? bar.offsetHeight : bitsOn || bubOn ? 0 : 74) + 'px');
+  document.documentElement.style.setProperty('--bar-h', (bar && !bitsOn && !bubOn && !gridOn ? bar.offsetHeight : bitsOn || bubOn || gridOn ? 0 : 74) + 'px');
 }
 addEventListener('resize', () => { syncBar(); if (world) world.resize(); if (plat) plat.resize(); });
 function chapterPuzzles(ch) {
@@ -224,6 +231,7 @@ function openWorld() {
   stopRun(); cancelBoot(); closeSheet();
   if (bitsOn) { bitsOn = false; bits.hide(); }
   if (bubOn) { bubOn = false; bub.hide(); }
+  if (gridOn) { gridOn = false; grid.hide(); }
   boot = false; mgOn = false; worldOn = true;
   applyChapter(); world.show(); renderBoard();
 }
@@ -231,6 +239,7 @@ function openMiniGames(id = 'odo') {
   stopRun(); cancelBoot(); closeSheet();
   if (bitsOn) { bitsOn = false; bits.hide(); }
   if (bubOn) { bubOn = false; bub.hide(); }
+  if (gridOn) { gridOn = false; grid.hide(); }
   if (worldOn) { worldOn = false; world.hide(); }
   boot = false; mgOn = true;
   applyChapter(); mg.show(id); renderBoard();
@@ -238,33 +247,36 @@ function openMiniGames(id = 'odo') {
 function applyChapter() {
   const curCh = ex ? ex.puzzle_chapter(ex.puzzle_index()) : 1;
   const pKind = ex ? ex.puzzle_kind(ex.puzzle_index()) : PK_CODE;
-  const isSpec = !boot && !bitsOn && !bubOn && !worldOn && !mgOn && pKind !== PK_CODE;
+  const isSpec = !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && pKind !== PK_CODE;
   document.body.classList.toggle('ch0', boot);
   document.body.classList.toggle('bits', bitsOn);
   document.body.classList.toggle('bubbles', bubOn);
+  document.body.classList.toggle('grid', gridOn);
   document.body.classList.toggle('world', worldOn);
   document.body.classList.toggle('mg', mgOn);
   $('worldcard').hidden = !worldOn;
   $('mgcard').hidden = !mgOn;
   $('bitscard').hidden = !bitsOn;
   $('bubblescard').hidden = !bubOn;
+  $('gridcard').hidden = !gridOn;
   $('bootcard').hidden = !boot;
-  $('brief').hidden = boot || bitsOn || bubOn || worldOn || mgOn;
+  $('brief').hidden = boot || bitsOn || bubOn || gridOn || worldOn || mgOn;
   $('specialcard').hidden = !isSpec;
-  $('regcard').hidden = boot || bitsOn || bubOn || worldOn || mgOn || isSpec;
-  $('progcard').hidden = bitsOn || bubOn || worldOn || mgOn || isSpec;
-  $('controls').hidden = boot || bitsOn || bubOn || worldOn || mgOn || isSpec;
-  $('controls0').hidden = !boot || bitsOn || bubOn || worldOn || mgOn;
+  $('regcard').hidden = boot || bitsOn || bubOn || gridOn || worldOn || mgOn || isSpec;
+  $('progcard').hidden = bitsOn || bubOn || gridOn || worldOn || mgOn || isSpec;
+  $('controls').hidden = boot || bitsOn || bubOn || gridOn || worldOn || mgOn || isSpec;
+  $('controls0').hidden = !boot || bitsOn || bubOn || gridOn || worldOn || mgOn;
   $('ch-map').classList.toggle('on', worldOn);
   $('ch-bits').classList.toggle('on', bitsOn);
   $('ch-bub').classList.toggle('on', bubOn);
+  $('ch-grid').classList.toggle('on', gridOn);
   $('ch-mg').classList.toggle('on', mgOn);
   for (let ch = 0; ch <= 9; ch++) {
     const el = $('ch-' + ch);
-    if (el) el.classList.toggle('on', !bitsOn && !bubOn && !worldOn && !mgOn && curCh === ch);
+    if (el) el.classList.toggle('on', !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
   }
   syncBar();
-  const activeCard = bitsOn ? $('bitscard') : bubOn ? $('bubblescard') : worldOn ? $('worldcard') : mgOn ? $('mgcard') : boot ? $('bootcard') : $('brief');
+  const activeCard = bitsOn ? $('bitscard') : bubOn ? $('bubblescard') : gridOn ? $('gridcard') : worldOn ? $('worldcard') : mgOn ? $('mgcard') : boot ? $('bootcard') : $('brief');
   snapToView(activeCard);
 }
 function snapToView(el) {
@@ -278,6 +290,7 @@ function selectPuzzle(p) {
   stopRun(); cancelBoot(); closeSheet();
   if (bitsOn) { bitsOn = false; bits.hide(); }
   if (bubOn) { bubOn = false; bub.hide(); }
+  if (gridOn) { gridOn = false; grid.hide(); }
   if (worldOn) { worldOn = false; world.hide(); }
   if (mgOn) { mgOn = false; }
   now();
@@ -332,7 +345,7 @@ function renderBoard() {
     const fixed = chapterSolved(ch);
     const li = h('li', 'part', name);
     if (fixed) li.classList.add('fixed');
-    else if (!worldOn && !bitsOn && !bubOn && !mgOn && curCh === ch) li.classList.add('active');
+    else if (!worldOn && !bitsOn && !bubOn && !gridOn && !mgOn && curCh === ch) li.classList.add('active');
     li.title = 'Chapter ' + ch + ' · ' + name;
     li.addEventListener('click', () => openChapter(ch));
     ol.append(li);
@@ -764,6 +777,7 @@ function openBits() {
 
   stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
   if (bubOn) { bubOn = false; bub.hide(); }
+  if (gridOn) { gridOn = false; grid.hide(); }
   if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; bitsOn = true;
   applyChapter(); bits.show(); persist();
 }
@@ -771,8 +785,17 @@ function openBubbles() {
   if (bubOn) return;
   stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
   if (bitsOn) { bitsOn = false; bits.hide(); }
+  if (gridOn) { gridOn = false; grid.hide(); }
   if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; bubOn = true;
   applyChapter(); bub.show(); persist();
+}
+function openGrid() {
+  if (gridOn) return;
+  stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
+  if (bitsOn) { bitsOn = false; bits.hide(); }
+  if (bubOn) { bubOn = false; bub.hide(); }
+  if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; gridOn = true;
+  applyChapter(); grid.show(); persist();
 }
 function openSettings() {
   const on = h('input'); on.type = 'checkbox'; on.checked = !!save.tutor.on; on.id = 'tutor-on';
