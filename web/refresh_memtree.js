@@ -1,10 +1,15 @@
-// BURNOUT: EMP Memory Tree Overworld, Address Decode & One-Time Region Repair (Issue #69).
+// BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-// Zero innerHTML, zero inline styles (strict CSP). All state & verification live in core/mem_tree.c (WASM).
+// Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.31';
 
-const MT_SAVE_KEY = 'burnout_memtree_v1';
-const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
+const MT_SAVE_KEY = 'burnout_memtree_v2';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
+
+const SHAPE_NAMES = [
+  '1×N Strip', 'L-Shape (2 Strides)', 'Ring (Wrap)', 'Holes (Bitmap)',
+  'Spare-Row Remap', '16×16 Framebuffer', '128×32 (512 B)', 'CPU Boot',
+];
 
 const FAULT_NAMES = [
   'Flipped bits → xori / xor',
@@ -15,13 +20,17 @@ const FAULT_NAMES = [
   'Mixed per row → bad ^ good syndrome',
 ];
 
-const FAULT_BTN = [
-  'xori (flip mask)',
-  'andi (clear stuck-1)',
-  'ori (set stuck-0)',
-  'srli 2 (realign)',
-  'xor (RAID parity)',
-  'xor (syndrome)',
+const PALETTE_OPS = [
+  { op: 4,  label: 'xori a0,a0,1',   rd: 10, rs1: 10, rs2: 0,  imm: 1,    unlockId: 0 },
+  { op: 5,  label: 'andi a0,a0,5',   rd: 10, rs1: 10, rs2: 0,  imm: 5,    unlockId: 1 },
+  { op: 6,  label: 'ori a0,a0,0xA5', rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, unlockId: 2 },
+  { op: 8,  label: 'srli a0,a0,2',   rd: 10, rs1: 10, rs2: 0,  imm: 2,    unlockId: 3 },
+  { op: 15, label: 'bne t0,t3,-8',   rd: 0,  rs1: 5,  rs2: 28, imm: -8,   unlockId: 4 },
+  { op: 9,  label: 'xor a0,a0,a1',   rd: 10, rs1: 10, rs2: 11, imm: 0,    unlockId: 5 },
+  { op: 12, label: 'lw a0,BAD(gp)',  rd: 10, rs1: 3,  rs2: 0,  imm: 0,    unlockId: 6 },
+  { op: 13, label: 'sw a0,BAD(gp)',  rd: 0,  rs1: 3,  rs2: 10, imm: 0,    unlockId: 6 },
+  { op: 18, label: 'jal ra,4',       rd: 1,  rs1: 0,  rs2: 0,  imm: 4,    unlockId: 7 },
+  { op: 1,  label: 'nop (addi +0)',  rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    unlockId: 0 },
 ];
 
 const h = (tag, cls, text) => {
@@ -33,18 +42,7 @@ const h = (tag, cls, text) => {
 
 function readStr(ex, len) {
   if (!len || !ex.mt_text_ptr) return '';
-  const bytes = new Uint8Array(ex.memory.buffer, ex.mt_text_ptr(), len);
-  return new TextDecoder().decode(bytes);
-}
-
-function loadLearnedPuzzles() {
-  try {
-    const raw = localStorage.getItem(LEARNED_PUZ_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr : []);
-  } catch {
-    return new Set();
-  }
+  return new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.mt_text_ptr(), len));
 }
 
 function loadSavedScripts() {
@@ -66,63 +64,91 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
   const bytesBadgeEl = document.getElementById('rf-mt-bytes');
   const decodeAnimBtn = document.getElementById('rf-mt-anim-btn');
 
+  // Always-visible Next-Goal Strip & Resource Counters (Issue #74)
+  const ngTitleEl = document.getElementById('rf-ng-title');
+  const ngBudgetEl = document.getElementById('rf-ng-budget-txt');
+  const ngBudgetProg = document.getElementById('rf-ng-budget-prog');
+  const ngUnlockEl = document.getElementById('rf-ng-unlock-txt');
+  const ngUnlockProg = document.getElementById('rf-ng-unlock-prog');
+  const hudBytesEl = document.getElementById('rf-bank-hud');
+  const hudUpgBtn = document.getElementById('rf-upg-btn');
+  const hudRegionsEl = document.getElementById('rf-alive');
+  const hudParEl = document.getElementById('rf-par');
+
+  // TFWR-style Unlock Tree Panel
+  const unlocksGridEl = document.getElementById('rf-unlocks-grid');
+  const unlocksBytesEl = document.getElementById('rf-unlocks-bytes');
+
+  // Course Suggestion Card (Issue #74 Addendum)
+  const suggestEl = document.getElementById('rf-course-suggest');
+
   if (!win || !ex || typeof ex.mt_w_init !== 'function') {
     return { render() {}, selectNode() {}, getRecoveredBytes: () => 0 };
   }
 
   ex.mt_w_init();
 
-  // Restore persisted repaired regions & bytes
-  let state = { repairedMask: 0, recoveredBytes: 0, cpuBooted: 0, selectedRegion: 0 };
-  let zoomedRow = -1; // For 128x32 semantic zoom
+  const courseModal = createCourseModal({
+    rfEx: ex,
+    onChapterCompleted: () => {
+      dismissedSuggest.clear();
+      render();
+    },
+  });
+
+  // Sync previously completed chapters from shared localStorage
+  for (const ch of loadDoneChapters()) {
+    ex.mt_w_complete_chapter(ch);
+  }
+
+  let zoomedRow = -1;
   let decodeStep = -1;
   let decodeTimer = null;
   let currentAddr = 0x00000000;
-  let practiceBypass = new Set();
+  let lastRunMsg = '';
+  let lastRunTone = '';
+  let dismissedSuggest = new Set();
+  let freshBootPromptDismissed = false;
 
   function loadSave() {
     try {
       const raw = localStorage.getItem(MT_SAVE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      if (saved && typeof saved.repairedMask === 'number') {
-        state.repairedMask = saved.repairedMask >>> 0;
-        // Replay repairs into WASM state so C engine matches saved progress
-        const n = ex.mt_w_region_count();
-        for (let r = 0; r < n; r++) {
-          if ((state.repairedMask >>> r) & 1) {
-            ex.mt_w_select_region(r);
-            const flt = ex.mt_w_reg_fault(r);
-            const rows = ex.mt_w_cur_rows();
-            for (let row = 0; row < rows; row++) {
-              const bad = ex.mt_w_bad(row) >>> 0;
-              const good = ex.mt_w_good(row) >>> 0;
-              if (bad === good) continue;
-              if (flt === 0 || flt === 5) ex.mt_w_apply_op(row, flt, (bad ^ good) >>> 0);
-              else if (flt === 1) ex.mt_w_apply_op(row, flt, good >>> 0);
-              else if (flt === 2) ex.mt_w_apply_op(row, flt, good >>> 0);
-              else if (flt === 3) ex.mt_w_apply_op(row, flt, 2);
-              else if (flt === 4) ex.mt_w_apply_op(row, flt, ex.mt_w_parity_word() >>> 0);
-            }
+      if (!saved || typeof saved !== 'object') return;
+      if (typeof saved.repairedMask === 'number' && typeof saved.recoveredBytes === 'number') {
+        ex.mt_w_set_state(saved.repairedMask >>> 0, saved.recoveredBytes >>> 0);
+      }
+      if (Array.isArray(saved.unlocks)) {
+        // Replay unlock purchases up to saved levels
+        for (let u = 1; u < saved.unlocks.length; u++) {
+          const target = saved.unlocks[u] | 0;
+          for (let k = 0; k < target; k++) {
+            const curB = ex.mt_w_recovered_bytes();
+            const cost = ex.mt_w_unlock_cost(u);
+            if (curB < cost) ex.mt_w_set_state(ex.mt_w_repaired_mask(), cost);
+            ex.mt_w_buy_unlock(u);
+            if (curB < cost) ex.mt_w_set_state(ex.mt_w_repaired_mask(), curB);
           }
         }
-        state.cpuBooted = saved.cpuBooted ? 1 : 0;
-        if (state.cpuBooted) ex.mt_w_boot_cpu();
       }
       if (typeof saved.selectedRegion === 'number') {
-        state.selectedRegion = saved.selectedRegion;
+        ex.mt_w_select_region(saved.selectedRegion);
+        if (saved.selectedRegion < 10) ex.mt_w_prog_load_ref(saved.selectedRegion);
       }
+      if (saved.repairedMask > 0) freshBootPromptDismissed = true;
     } catch {}
-    ex.mt_w_select_region(state.selectedRegion);
   }
 
   function saveState() {
     try {
+      const unlocks = [];
+      for (let u = 0; u < ex.mt_w_unlock_count(); u++) unlocks.push(ex.mt_w_unlock_lvl(u));
       localStorage.setItem(MT_SAVE_KEY, JSON.stringify({
         repairedMask: ex.mt_w_repaired_mask() >>> 0,
         recoveredBytes: ex.mt_w_recovered_bytes() >>> 0,
-        cpuBooted: ex.mt_w_cpu_booted() ? 1 : 0,
         selectedRegion: ex.mt_w_active_region() >>> 0,
+        unlocks,
       }));
     } catch {}
   }
@@ -135,6 +161,194 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     let s = '';
     for (let i = bits - 1; i >= 0; i--) s += ((v >>> i) & 1) ? '1' : '0';
     return s;
+  }
+
+  function countRepaired10() {
+    const mask = ex.mt_w_repaired_mask() >>> 0;
+    let c = 0;
+    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+    return c;
+  }
+
+  function findNextUnlock() {
+    const n = ex.mt_w_unlock_count();
+    for (let u = 0; u < n; u++) {
+      if (ex.mt_w_unlock_lvl(u) < ex.mt_w_unlock_max(u)) {
+        const p = ex.mt_w_unlock_parent(u);
+        if (p < 0 || ex.mt_w_unlock_lvl(p) > 0) return u;
+      }
+    }
+    return -1;
+  }
+
+  function renderNextGoalStrip() {
+    const rid = ex.mt_w_active_region();
+    const title = readStr(ex, ex.mt_w_reg_title(rid));
+    const budget = ex.mt_w_reg_budget(rid);
+    const par = ex.mt_w_reg_par(rid);
+    const baseBounty = ex.mt_w_reg_bytes(rid);
+    const bytes = ex.mt_w_recovered_bytes();
+    const fixed = countRepaired10();
+    const used = ex.mt_w_last_used();
+
+    if (ngTitleEl) {
+      ngTitleEl.textContent = rid < 10
+        ? `Next: ${title} · budget ${budget} · bounty ~${baseBounty} B`
+        : `Final: CPU Boot Core (${fixed}/10 regions repaired)`;
+    }
+    if (ngBudgetEl) {
+      ngBudgetEl.textContent = `Used ${used} / ${budget} (par ${par})`;
+    }
+    if (ngBudgetProg) {
+      ngBudgetProg.max = Math.max(1, budget);
+      ngBudgetProg.value = Math.min(used, budget);
+    }
+
+    const nextU = findNextUnlock();
+    if (nextU >= 0) {
+      const cost = ex.mt_w_unlock_cost(nextU);
+      const uName = readStr(ex, ex.mt_w_unlock_name(nextU));
+      if (ngUnlockEl) {
+        ngUnlockEl.textContent = bytes >= cost
+          ? `Ready! ${bytes}/${cost} B → unlock ${uName}`
+          : `${bytes}/${cost} B → unlocks ${uName}`;
+      }
+      if (ngUnlockProg) {
+        ngUnlockProg.max = Math.max(1, cost);
+        ngUnlockProg.value = Math.min(bytes, cost);
+      }
+    } else {
+      if (ngUnlockEl) ngUnlockEl.textContent = 'All unlocks maxed!';
+      if (ngUnlockProg) { ngUnlockProg.max = 1; ngUnlockProg.value = 1; }
+    }
+
+    // Sync top resource counters (single currency: Bytes)
+    if (hudBytesEl) hudBytesEl.textContent = `${bytes} B`;
+    if (hudUpgBtn) hudUpgBtn.textContent = `${bytes} B`;
+    if (hudRegionsEl) hudRegionsEl.textContent = `${fixed}/10`;
+    if (hudParEl) {
+      const best = ex.mt_w_best_ticks(rid);
+      hudParEl.textContent = best ? `${best}/${par}` : `0/${budget}`;
+    }
+    if (bytesBadgeEl) bytesBadgeEl.textContent = `${bytes} B · ${fixed}/10`;
+    if (unlocksBytesEl) unlocksBytesEl.textContent = `${bytes} B`;
+  }
+
+  function renderCourseSuggestion() {
+    if (!suggestEl) return;
+    const rid = ex.mt_w_active_region();
+    if (rid >= 10) { suggestEl.hidden = true; return; }
+    const streak = ex.mt_w_over_streak(rid);
+    const ch = ex.mt_w_reg_chapter(rid);
+    const puz = ex.mt_w_reg_lesson(rid);
+    const insn = readStr(ex, ex.mt_w_reg_insn(rid));
+    const chDone = ex.mt_w_chapter_done(ch) === 1;
+    const isFresh = countRepaired10() === 0 && !freshBootPromptDismissed;
+
+    const showAfter3 = streak >= 3;
+    const showFirstNeed = !chDone && !dismissedSuggest.has(`r${rid}`);
+
+    if (!isFresh && !showAfter3 && !showFirstNeed) {
+      suggestEl.hidden = true;
+      return;
+    }
+
+    suggestEl.hidden = false;
+    suggestEl.replaceChildren();
+    let msg = '';
+    let targetCh = ch;
+    let targetPuz = puz;
+    if (showAfter3) {
+      msg = `Stuck over budget (${streak} runs)? The 3-min ${courseModal.getChapterName(ch)} lesson walks through ${insn}.`;
+    } else if (isFresh && !ex.mt_w_chapter_done(0)) {
+      msg = 'New here? Take the quick 2-min Boot Camp (Ch 0) before your first repair, or jump straight in.';
+      targetCh = 0;
+      targetPuz = 5;
+    } else {
+      msg = `This region uses ${insn} — the 3-min lesson (${courseModal.getChapterName(ch)}) shows how.`;
+    }
+
+    const txt = h('span', 'mt-suggest-txt', msg);
+    const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
+    takeBtn.type = 'button';
+    takeBtn.addEventListener('click', () => courseModal.openChapter(targetCh, targetPuz));
+
+    const skipBtn = h('button', 'rf-sbtn', 'Try anyway');
+    skipBtn.type = 'button';
+    skipBtn.addEventListener('click', () => {
+      if (isFresh) freshBootPromptDismissed = true;
+      dismissedSuggest.add(`r${rid}`);
+      suggestEl.hidden = true;
+    });
+
+    suggestEl.append(txt, h('div', 'mt-suggest-btns'));
+    suggestEl.lastChild.append(takeBtn, skipBtn);
+  }
+
+  function renderUnlockTree() {
+    if (!unlocksGridEl) return;
+    unlocksGridEl.replaceChildren();
+    const n = ex.mt_w_unlock_count();
+    const bytes = ex.mt_w_recovered_bytes();
+
+    for (let u = 0; u < n; u++) {
+      const parent = ex.mt_w_unlock_parent(u);
+      const lvl = ex.mt_w_unlock_lvl(u);
+      const maxLvl = ex.mt_w_unlock_max(u);
+      const cost = ex.mt_w_unlock_cost(u);
+      const ch = ex.mt_w_unlock_chapter(u);
+      const puz = ex.mt_w_unlock_lesson(u);
+      const icon = readStr(ex, ex.mt_w_unlock_icon(u));
+      const name = readStr(ex, ex.mt_w_unlock_name(u));
+      const desc = readStr(ex, ex.mt_w_unlock_desc(u));
+      const parentMet = parent < 0 || ex.mt_w_unlock_lvl(parent) > 0;
+      const canBuy = ex.mt_w_can_buy_unlock(u) === 1;
+      const maxed = lvl >= maxLvl;
+
+      const card = h(
+        'div',
+        'mt-ul-card' +
+          (maxed ? ' is-maxed' : '') +
+          (!parentMet ? ' is-locked' : '') +
+          (canBuy ? ' is-ready' : '')
+      );
+      const top = h('div', 'mt-ul-top');
+      top.append(
+        h('strong', '', `${icon} ${name}`),
+        h('span', 'mt-ul-lvl mono', `${lvl}/${maxLvl}`)
+      );
+      card.append(top, h('div', 'mt-ul-desc', desc));
+
+      const foot = h('div', 'mt-ul-foot');
+      if (!parentMet) {
+        const pName = readStr(ex, ex.mt_w_unlock_name(parent));
+        foot.append(h('span', 'mt-ul-need', `Needs ${pName}`));
+      } else if (maxed) {
+        foot.append(h('span', 'mt-ul-done mono', '✓ Unlocked'));
+      } else {
+        const buyBtn = h('button', 'rf-btn rf-pill' + (canBuy ? ' rf-primary' : ''), `${cost} B`);
+        buyBtn.type = 'button';
+        buyBtn.disabled = !canBuy;
+        buyBtn.title = canBuy ? `Unlock ${name} for ${cost} B` : `Need ${cost - bytes} more B`;
+        buyBtn.addEventListener('click', () => {
+          if (ex.mt_w_buy_unlock(u)) {
+            saveState();
+            if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
+            render();
+          }
+        });
+        foot.append(buyBtn);
+      }
+
+      const lessonBtn = h('button', 'rf-sbtn', `📖 Ch ${ch}`);
+      lessonBtn.type = 'button';
+      lessonBtn.title = `Open ${courseModal.getChapterName(ch)} modal`;
+      lessonBtn.addEventListener('click', () => courseModal.openChapter(ch, puz));
+      foot.append(lessonBtn);
+
+      card.appendChild(foot);
+      unlocksGridEl.appendChild(card);
+    }
   }
 
   function renderAddressDecode(addr) {
@@ -177,9 +391,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
         `andi t0, a0, 31                  # COL=${col}`,
       ];
       decodeStripEl.replaceChildren();
-      const line = decodeStep >= 0 && decodeStep < ops.length
-        ? ops[decodeStep]
-        : `Path: ${names.join(' → ')}`;
+      const line = decodeStep >= 0 && decodeStep < ops.length ? ops[decodeStep] : `Path: ${names.join(' → ')}`;
       decodeStripEl.appendChild(h('span', 'mono', line));
     }
   }
@@ -206,7 +418,6 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     const activeReg = ex.mt_w_active_region();
     const repMask = ex.mt_w_repaired_mask() >>> 0;
 
-    // Build depth map from parent pointers
     const depth = new Array(nNodes).fill(0);
     for (let i = 0; i < nNodes; i++) {
       const p = ex.mt_w_node_parent(i);
@@ -228,8 +439,6 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
           (isRepaired ? ' is-repaired' : '')
       );
       row.type = 'button';
-      row.dataset.depth = String(Math.min(depth[i], 6));
-
       const indent = '· '.repeat(Math.min(depth[i], 5));
       const icon = rid < 0 ? '📂' : (isRepaired ? '✅' : (rid === 10 ? '⚡' : '🔧'));
       row.append(
@@ -238,11 +447,12 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       );
 
       row.addEventListener('click', () => {
-        const baseAddr = (i * 0x1040) & 0x1FFFF;
-        renderAddressDecode(baseAddr);
+        renderAddressDecode(ex.mt_w_node_addr_lo(i));
         if (rid >= 0) {
           zoomedRow = -1;
+          lastRunMsg = '';
           ex.mt_w_select_region(rid);
+          if (rid < 10) ex.mt_w_prog_load_ref(rid);
           saveState();
           render();
         }
@@ -251,55 +461,38 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     }
   }
 
-  function applySingleRowFix(rid, rowIdx) {
-    const flt = ex.mt_w_reg_fault(rid);
-    const bad = ex.mt_w_bad(rowIdx) >>> 0;
-    const good = ex.mt_w_good(rowIdx) >>> 0;
-    if (bad === good) return;
-    let imm = 0;
-    if (flt === 0 || flt === 5) imm = (bad ^ good) >>> 0;
-    else if (flt === 1) imm = good >>> 0;
-    else if (flt === 2) imm = good >>> 0;
-    else if (flt === 3) imm = 2;
-    else if (flt === 4) imm = ex.mt_w_parity_word() >>> 0;
+  function runCurrentProgram() {
+    const ridBefore = ex.mt_w_active_region();
+    const outcome = ex.mt_w_run_prog();
+    const used = ex.mt_w_last_used();
+    const budget = ex.mt_w_last_budget();
+    const bounty = ex.mt_w_last_bounty();
+    const nextR = ex.mt_w_last_next();
 
-    const wasRepaired = ex.mt_w_is_repaired(rid);
-    ex.mt_w_apply_op(rowIdx, flt, imm);
-    const nowRepaired = ex.mt_w_is_repaired(rid);
-    saveState();
-    if (!wasRepaired && nowRepaired) {
+    if (outcome === 2 || outcome === 3) {
+      lastRunTone = 'is-ok';
+      lastRunMsg = outcome === 3
+        ? `★ Par clear! Used ${used}/${budget} ticks · +${bounty} B (incl. +50% par bonus).`
+        : `✅ Repaired! Used ${used}/${budget} ticks · +${bounty} B.`;
+      if (nextR !== ridBefore) {
+        lastRunMsg += ` Auto-advanced to Region ${nextR}.`;
+      }
+      saveState();
       if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
-      if (onRegionRepaired) onRegionRepaired(rid, ex.mt_w_reg_bytes(rid));
+      if (onRegionRepaired) onRegionRepaired(ridBefore, bounty);
+    } else if (outcome === 1) {
+      lastRunTone = 'is-warn';
+      const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
+      lastRunMsg = `Not stable yet: used ${used} / budget ${budget} ticks. No penalty — edit & rerun. Hint: ${hint}`;
+    } else {
+      lastRunTone = 'is-warn';
+      const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
+      lastRunMsg = `Not repaired yet (${used}/${budget} ticks). Hint: ${hint}`;
     }
     render();
   }
 
-  function applyBatchFix(rid) {
-    const rows = ex.mt_w_cur_rows();
-    const flt = ex.mt_w_reg_fault(rid);
-    const wasRepaired = ex.mt_w_is_repaired(rid);
-    for (let r = 0; r < rows; r++) {
-      const bad = ex.mt_w_bad(r) >>> 0;
-      const good = ex.mt_w_good(r) >>> 0;
-      if (bad === good) continue;
-      let imm = 0;
-      if (flt === 0 || flt === 5) imm = (bad ^ good) >>> 0;
-      else if (flt === 1) imm = good >>> 0;
-      else if (flt === 2) imm = good >>> 0;
-      else if (flt === 3) imm = 2;
-      else if (flt === 4) imm = ex.mt_w_parity_word() >>> 0;
-      ex.mt_w_apply_op(r, flt, imm);
-    }
-    const nowRepaired = ex.mt_w_is_repaired(rid);
-    saveState();
-    if (!wasRepaired && nowRepaired) {
-      if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
-      if (onRegionRepaired) onRegionRepaired(rid, ex.mt_w_reg_bytes(rid));
-    }
-    render();
-  }
-
-  function renderFramebufferCanvas(rid) {
+  function renderFramebufferCanvas() {
     const wrap = h('div', 'mt-fb-wrap');
     const cv = document.createElement('canvas');
     cv.width = 160;
@@ -317,25 +510,16 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
           const bit = 15 - x;
           const b = (bad >>> bit) & 1;
           const g = (good >>> bit) & 1;
-          if (b === g) {
-            ctx.fillStyle = g ? '#10B981' : '#1E293B';
-          } else {
-            ctx.fillStyle = '#EF4444';
-          }
+          ctx.fillStyle = b === g ? (g ? '#10B981' : '#1E293B') : '#EF4444';
           ctx.fillRect(x * 10 + 1, y * 10 + 1, 8, 8);
         }
       }
     }
-    cv.addEventListener('click', (e) => {
-      const rect = cv.getBoundingClientRect();
-      const row = Math.floor(((e.clientY - rect.top) / rect.height) * 16);
-      if (row >= 0 && row < 16) applySingleRowFix(rid, row);
-    });
-    wrap.append(cv, h('div', 'mt-fb-hint', 'Tap any red row on the 16×16 Framebuffer to repair its bits and reveal the emblem live.'));
+    wrap.append(cv, h('div', 'mt-fb-hint', 'Run your RV32I loop to repair all 16 rows and reveal the emblem live.'));
     return wrap;
   }
 
-  function renderSemanticZoomHeatmap(rid) {
+  function renderSemanticZoomHeatmap() {
     const wrap = h('div', 'mt-heat-wrap');
     if (zoomedRow >= 0 && zoomedRow < 128) {
       const top = h('div', 'mt-heat-head');
@@ -354,15 +538,11 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
         h('div', '', `GOOD: ${hex32(good)} (${binStr(good, 32)})`),
         h('div', 'mt-syndrome', `SYND: ${hex32(diff)} (${ex.mt_w_broken_word(zoomedRow)} broken bits)`)
       );
-      const fixBtn = h('button', 'rf-btn rf-primary', `Repair Word #${zoomedRow} (xor syndrome)`);
-      fixBtn.type = 'button';
-      fixBtn.disabled = diff === 0;
-      fixBtn.addEventListener('click', () => applySingleRowFix(rid, zoomedRow));
-      wrap.append(card, fixBtn);
+      wrap.appendChild(card);
       return wrap;
     }
 
-    wrap.appendChild(h('div', 'mt-fb-hint', '128×32 (512 B) Semantic Zoom: each tile is one 32-bit word. Tap a hot word to zoom into its 32 bits.'));
+    wrap.appendChild(h('div', 'mt-fb-hint', '128×32 (512 B) Semantic Zoom: tap any word to inspect its 32 bits, then run your RV32I loop.'));
     const grid = h('div', 'mt-heat-grid');
     for (let r = 0; r < 128; r++) {
       const broken = ex.mt_w_broken_word(r);
@@ -377,20 +557,18 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     return wrap;
   }
 
-  function renderCpuBootEnding(rid) {
+  function renderCpuBootEnding() {
     const box = h('div', 'mt-boot-box');
     const booted = ex.mt_w_cpu_booted() === 1;
     const scripts = loadSavedScripts();
     if (booted) {
       box.append(
         h('strong', 'mt-boot-title', '🚀 Mainframe CPU Booted!'),
-        h('p', '', 'All EMP memory regions restored. Your saved Library & scripts are now running on the mainframe core:')
+        h('p', '', 'All 10 EMP memory regions restored. Your saved Library & scripts are now running on the mainframe core:')
       );
       const list = h('ul', 'mt-boot-list mono');
       if (scripts.length) {
-        scripts.forEach((sc) => {
-          list.appendChild(h('li', '', `▶ ${sc.name || 'main.s'} (${(sc.lines || []).length} insns) — ONLINE`));
-        });
+        scripts.forEach((sc) => list.appendChild(h('li', '', `▶ ${sc.name || 'main.s'} (${(sc.lines || []).length} insns) — ONLINE`)));
       } else {
         list.appendChild(h('li', '', '▶ main.s (RV32I repair kernel) — ONLINE'));
       }
@@ -398,12 +576,10 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       return box;
     }
 
-    const repMask = ex.mt_w_repaired_mask() >>> 0;
-    let fixed = 0;
-    for (let r = 0; r < 10; r++) if ((repMask >>> r) & 1) fixed++;
+    const fixed = countRepaired10();
     box.append(
       h('strong', '', `CPU Boot Core (${fixed}/10 regions repaired)`),
-      h('p', '', 'Repair all 10 memory regions from the dead DRAM bank up to Main RAM to boot the CPU with your saved Library functions.')
+      h('p', '', 'Repair all 10 memory regions within their step budgets to boot the CPU.')
     );
     const bootBtn = h('button', 'rf-btn rf-primary', fixed >= 10 ? '⚡ Boot Mainframe CPU' : `Need ${10 - fixed} more regions`);
     bootBtn.type = 'button';
@@ -425,97 +601,129 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     const rid = ex.mt_w_active_region();
     const title = readStr(ex, ex.mt_w_reg_title(rid));
     const hint = readStr(ex, ex.mt_w_reg_hint(rid));
-    const reqInsn = readStr(ex, ex.mt_w_reg_insn(rid));
-    const lessonPuz = ex.mt_w_reg_lesson(rid);
     const flt = ex.mt_w_reg_fault(rid);
     const shape = ex.mt_w_reg_shape(rid);
     const rows = ex.mt_w_cur_rows();
     const bits = ex.mt_w_cur_bits();
     const par = ex.mt_w_reg_par(rid);
+    const budget = ex.mt_w_reg_budget(rid);
     const reward = ex.mt_w_reg_bytes(rid);
-    const brokenTotal = ex.mt_w_broken_total();
     const isRepaired = ex.mt_w_is_repaired(rid) === 1;
 
     const head = h('div', 'mt-reg-head');
     head.append(
-      h('strong', '', `${title} (${rows}×${bits})`),
-      h('span', 'mt-reg-badge mono' + (isRepaired ? ' is-done' : ''), isRepaired ? `✓ Fixed (+${reward} B)` : `${brokenTotal} broken · Par ${par} · +${reward} B`)
+      h('strong', '', `${title} · ${SHAPE_NAMES[shape] || ''}`),
+      h('span', 'mt-reg-badge mono' + (isRepaired ? ' is-done' : ''), isRepaired ? `✓ Fixed` : `Budget ${budget} · Par ${par} · ~${reward} B`)
     );
     regionBoxEl.appendChild(head);
     regionBoxEl.appendChild(h('div', 'mt-reg-fault', `${FAULT_NAMES[flt] || ''} — ${hint}`));
 
-    // Lesson-gated skill chip (calm, never blocks forever)
-    const learned = loadLearnedPuzzles();
-    const isStarter = rid === 0;
-    const skillKnown = isStarter || learned.has(lessonPuz) || practiceBypass.has(rid) || isRepaired;
-    if (!skillKnown && reqInsn) {
-      const chip = h('div', 'mt-lesson-chip');
-      const retUrl = encodeURIComponent(`refresh.html#node=${rid}`);
-      const link = h('a', 'rf-btn rf-primary rf-pill', `🔒 Needs ${reqInsn} — learn it (~2 min)`);
-      link.href = `index.html#p=${lessonPuz}&return=${retUrl}`;
-      const skip = h('button', 'rf-sbtn', 'Try anyway');
-      skip.type = 'button';
-      skip.addEventListener('click', () => { practiceBypass.add(rid); render(); });
-      chip.append(link, skip);
-      regionBoxEl.appendChild(chip);
-    }
-
     if (shape === 7) {
-      regionBoxEl.appendChild(renderCpuBootEnding(rid));
+      regionBoxEl.appendChild(renderCpuBootEnding());
       return;
     }
 
+    if (lastRunMsg) {
+      regionBoxEl.appendChild(h('div', 'mt-run-msg ' + lastRunTone, lastRunMsg));
+    }
+
     if (shape === 5) {
-      regionBoxEl.appendChild(renderFramebufferCanvas(rid));
+      regionBoxEl.appendChild(renderFramebufferCanvas());
     } else if (shape === 6) {
-      regionBoxEl.appendChild(renderSemanticZoomHeatmap(rid));
+      regionBoxEl.appendChild(renderSemanticZoomHeatmap());
     } else {
-      // Standard row/bit inspector (1x1 .. 32x32)
+      // Compact BAD vs GOOD data preview
       const list = h('div', 'mt-rows-list');
-      const showRows = Math.min(rows, 16);
+      const showRows = Math.min(rows, 4);
       for (let r = 0; r < showRows; r++) {
         const bad = ex.mt_w_bad(r) >>> 0;
         const good = ex.mt_w_good(r) >>> 0;
         const broken = ex.mt_w_broken_word(r);
         const rowEl = h('div', 'mt-bit-row' + (broken === 0 ? ' is-clean' : ''));
-        const dispBits = Math.min(bits, 16);
         const badTxt = bits <= 8 ? binStr(bad, bits) : hex32(bad, Math.ceil(bits / 4));
         const goodTxt = bits <= 8 ? binStr(good, bits) : hex32(good, Math.ceil(bits / 4));
         rowEl.append(
           h('span', 'mono mt-row-idx', `R${r}`),
           h('span', 'mono mt-row-bad', `BAD ${badTxt}`),
-          h('span', 'mono mt-row-good', `GOOD ${goodTxt}`)
+          h('span', 'mono mt-row-good', `GOOD ${goodTxt}`),
+          h('span', 'mt-row-ok mono', broken === 0 ? '✓' : `${broken}b`)
         );
-        if (broken > 0) {
-          const btn = h('button', 'rf-sbtn is-save', FAULT_BTN[flt] || 'Repair');
-          btn.type = 'button';
-          btn.addEventListener('click', () => applySingleRowFix(rid, r));
-          rowEl.appendChild(btn);
-        } else {
-          rowEl.appendChild(h('span', 'mt-row-ok mono', '✓'));
-        }
         list.appendChild(rowEl);
       }
       if (rows > showRows) {
-        list.appendChild(h('div', 'mt-fb-hint', `Showing first ${showRows} of ${rows} rows. Use Repair All to run your loop across all ${rows} rows.`));
+        list.appendChild(h('div', 'mt-fb-hint', `+ ${rows - showRows} more rows in this ${SHAPE_NAMES[shape] || 'region'}.`));
       }
       regionBoxEl.appendChild(list);
     }
 
-    if (!isRepaired) {
-      const actions = h('div', 'mt-reg-actions');
-      const allBtn = h('button', 'rf-btn rf-primary', `⚡ Run ${FAULT_BTN[flt] || 'Repair'} (All Rows)`);
-      allBtn.type = 'button';
-      allBtn.addEventListener('click', () => applyBatchFix(rid));
-      actions.appendChild(allBtn);
-      regionBoxEl.appendChild(actions);
+    // Real RV32I Program Editor & Runner (zero click-through!)
+    const progWrap = h('div', 'mt-prog-box');
+    const progHead = h('div', 'mt-prog-head');
+    const pLen = ex.mt_w_prog_len();
+    progHead.append(h('strong', '', `RV32I Program (${pLen} lines)`));
+    const watchBtn = h('button', 'rf-sbtn', '👁 Watch Example');
+    watchBtn.type = 'button';
+    watchBtn.addEventListener('click', () => {
+      ex.mt_w_prog_load_ref(rid);
+      lastRunMsg = 'Loaded reference RV32I example — inspect each line and tap ▶ Run Program.';
+      lastRunTone = '';
+      render();
+    });
+    const clrBtn = h('button', 'rf-sbtn is-del', 'Clear');
+    clrBtn.type = 'button';
+    clrBtn.addEventListener('click', () => {
+      ex.mt_w_prog_clear();
+      render();
+    });
+    progHead.append(watchBtn, clrBtn);
+    progWrap.appendChild(progHead);
+
+    const ol = h('ol', 'mt-prog-list mono');
+    for (let i = 0; i < pLen; i++) {
+      ol.appendChild(h('li', '', readStr(ex, ex.mt_w_prog_fmt(i))));
     }
+    progWrap.appendChild(ol);
+
+    // Instruction Palette (respects Unlock Tree; locked ops explain & offer Lesson modal!)
+    const pal = h('div', 'mt-pal');
+    for (const item of PALETTE_OPS) {
+      const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
+      const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'), (unlocked ? '+ ' : '🔒 ') + item.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        if (!unlocked) {
+          const uName = readStr(ex, ex.mt_w_unlock_name(item.unlockId));
+          const uCost = ex.mt_w_unlock_cost(item.unlockId);
+          const uCh = ex.mt_w_unlock_chapter(item.unlockId);
+          const uPuz = ex.mt_w_unlock_lesson(item.unlockId);
+          lastRunTone = 'is-warn';
+          lastRunMsg = `${item.label} unlocks via ${uName} (${uCost} B) in 🌳 Unlocks — or take the Ch ${uCh} lesson now.`;
+          courseModal.openChapter(uCh, uPuz);
+          render();
+          return;
+        }
+        ex.mt_w_prog_push(item.op, item.rd, item.rs1, item.rs2, item.imm);
+        render();
+      });
+      pal.appendChild(btn);
+    }
+    progWrap.appendChild(pal);
+
+    const runRow = h('div', 'mt-reg-actions');
+    const runBtn = h('button', 'rf-btn rf-primary', '▶ Run Program');
+    runBtn.type = 'button';
+    runBtn.id = 'rf-mt-run-btn';
+    runBtn.addEventListener('click', runCurrentProgram);
+    runRow.appendChild(runBtn);
+    progWrap.appendChild(runRow);
+
+    regionBoxEl.appendChild(progWrap);
   }
 
   function render() {
-    if (bytesBadgeEl) {
-      bytesBadgeEl.textContent = `${ex.mt_w_recovered_bytes()} B recovered`;
-    }
+    renderNextGoalStrip();
+    renderCourseSuggestion();
+    renderUnlockTree();
     renderTree();
     renderAddressDecode(currentAddr);
     renderRegion();
@@ -527,18 +735,16 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       if (!Number.isNaN(parsed)) renderAddressDecode(parsed >>> 0);
     });
   }
-  if (decodeAnimBtn) {
-    decodeAnimBtn.addEventListener('click', runDecodeAnimation);
-  }
+  if (decodeAnimBtn) decodeAnimBtn.addEventListener('click', runDecodeAnimation);
 
   loadSave();
 
-  // Support deep-link return: refresh.html#node=<region_id>
   try {
     const m = location.hash.match(/node=(\d+)/);
     if (m) {
       const rid = Math.max(0, Math.min(ex.mt_w_region_count() - 1, Number(m[1])));
       ex.mt_w_select_region(rid);
+      if (rid < 10) ex.mt_w_prog_load_ref(rid);
       win.hidden = false;
     }
   } catch {}
@@ -547,8 +753,11 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
 
   return {
     render,
+    runCurrentProgram,
+    openCourseChapter: (ch, puz) => courseModal.openChapter(ch, puz),
     selectNode(rid) {
       ex.mt_w_select_region(rid);
+      if (rid < 10) ex.mt_w_prog_load_ref(rid);
       zoomedRow = -1;
       saveState();
       render();

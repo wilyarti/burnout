@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
+<!-- BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69, #74).
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="soft">
 <head>
@@ -12,12 +12,12 @@
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#FFF8EF">
-<meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, one-time fault repairs, bus drivers, and live diagnostic sensors.">
+<meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.30">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.31">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.30">
-<script type="module" src="refresh.js?v=20261215.30"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.31">
+<script type="module" src="refresh.js?v=20261215.31"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -34,21 +34,36 @@
 
   <!-- Floating Top HUD Bar -->
   <header class="rf-bar rf-float-top">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.30">← Map</a>
-    <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Task 1/10</button>
-    <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">0 B</button>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.30" aria-label="Skill Tree" title="Skill Tree">🌳</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.31">← Map</a>
+    <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Region 1/10</button>
+    <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button" title="Open Unlock Tree">0 B</button>
+    <a class="rf-btn rf-pill" href="skills.html?v=20261215.31" aria-label="Full Course Map" title="Full Course Map">📖</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
   </header>
 
+  <!-- Always-Visible Next-Goal Strip (Issue #74) -->
+  <section id="rf-next-goal-strip" class="rf-ng-strip" aria-label="Next region goal and unlock progress">
+    <div class="rf-ng-row">
+      <strong id="rf-ng-title" class="rf-ng-title">Next: 1×1 Dead Cell · budget 3 · bounty ~40 B</strong>
+      <span id="rf-ng-budget-txt" class="rf-ng-meta mono">Used 0 / 3</span>
+    </div>
+    <div class="rf-ng-bars">
+      <progress id="rf-ng-budget-prog" class="rf-ng-prog is-budget" max="3" value="0" aria-label="Step budget usage"></progress>
+      <div class="rf-ng-unlock">
+        <span id="rf-ng-unlock-txt" class="rf-ng-meta mono">Next unlock: andi (0/30 B)</span>
+        <progress id="rf-ng-unlock-prog" class="rf-ng-prog is-unlock" max="30" value="0" aria-label="Bytes toward next unlock"></progress>
+      </div>
+    </div>
+  </section>
+
   <section class="rf-hud rf-float-hud" aria-label="Status">
     <div class="rf-stat rf-stat-main"><span>Rate</span><strong id="rf-rate" class="mono">+0.0 B/t</strong><small id="rf-best" class="mono">Best +0.0 B/t</small></div>
-    <div class="rf-stat"><span>Bytes</span><strong id="rf-bank-hud" class="mono">0 B</strong><small id="rf-power" class="mono">Cap 24</small></div>
-    <div class="rf-stat"><span>Intact</span><strong id="rf-alive" class="mono">0/1</strong><small id="rf-field-lbl" class="mono">1×1</small></div>
+    <div class="rf-stat"><span>Bytes</span><strong id="rf-bank-hud" class="mono">0 B</strong><small id="rf-power" class="mono">Single Currency</small></div>
+    <div class="rf-stat"><span>Regions</span><strong id="rf-alive" class="mono">0/10</strong><small id="rf-field-lbl" class="mono">EMP Tree</small></div>
     <button id="rf-stress-btn" class="rf-stat rf-stat-btn" type="button" title="Bot Thermal Stress — tap for a calm break in Bits, Bubbles, or Grid"><span>Stress</span><strong id="rf-stress-val" class="mono">😌 0%</strong><small id="rf-stress-sub" class="mono">Calm</small></button>
-    <div class="rf-stat"><span>Lines</span><strong id="rf-par" class="mono">0/6</strong><small id="rf-dirty-lbl" class="mono">Live</small></div>
+    <div class="rf-stat"><span>Best/Par</span><strong id="rf-par" class="mono">—/1</strong><small id="rf-dirty-lbl" class="mono">Live</small></div>
   </section>
 
   <div id="rf-stage-head" class="rf-stage-head rf-float-badges" hidden>
@@ -61,7 +76,7 @@
   </div>
 
   <!-- Collapsible Floating Window 1: Code Editor & Scripts -->
-  <section id="rf-win-code" class="rf-win rf-win-code" aria-label="Coding window">
+  <section id="rf-win-code" class="rf-win rf-win-code" hidden aria-label="Coding window">
     <div class="rf-win-bar">
       <span class="rf-win-title">💻 Code</span>
       <span id="rf-script-status" class="rf-script-status mono">Saved</span>
@@ -135,8 +150,8 @@
     </div>
   </section>
 
-  <!-- Collapsible Floating Window 4: EMP Memory Tree Overworld & One-Time Region Repair (Issue #69) -->
-  <section id="rf-win-memtree" class="rf-win rf-win-memtree" hidden aria-label="EMP Memory Tree">
+  <!-- Collapsible Floating Window 4: EMP Memory Tree Overworld & Real RV32I Region Runner (Issues #69, #74) -->
+  <section id="rf-win-memtree" class="rf-win rf-win-memtree is-open" aria-label="EMP Memory Tree">
     <div class="rf-win-bar">
       <span class="rf-win-title">🧠 Memory Tree</span>
       <span id="rf-mt-bytes" class="rf-script-status mono">0 B recovered</span>
@@ -146,6 +161,7 @@
       </div>
     </div>
     <div class="rf-win-body mt-body">
+      <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
       <div class="mt-addr-bar">
         <label class="mt-addr-lbl mono" for="rf-mt-addr">Addr</label>
         <input id="rf-mt-addr" class="rf-script-name mono" type="text" value="0x00000" maxlength="10" aria-label="Physical memory address">
@@ -160,16 +176,46 @@
     </div>
   </section>
 
+  <!-- Collapsible Floating Window 5: TFWR-style Unlock Tree Panel (Issue #74) -->
+  <section id="rf-win-unlocks" class="rf-win rf-win-unlocks" hidden aria-label="RV32I Unlock Tree">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">🌳 Unlock Tree</span>
+      <span id="rf-unlocks-bytes" class="rf-script-status mono">0 B available</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="rf-win-body">
+      <div id="rf-unlocks-grid" class="mt-unlocks-grid" aria-label="Unlock tree nodes"></div>
+    </div>
+  </section>
+
   <!-- Bottom Floating Dock: Expand / Collapse Everything -->
   <nav class="rf-dock" aria-label="Workspace windows">
-    <button id="rf-dock-code" class="rf-dock-btn is-on" type="button" aria-pressed="true">💻 Code</button>
-    <button id="rf-dock-memtree" class="rf-dock-btn" type="button" aria-pressed="false">🧠 Memory</button>
+    <button id="rf-dock-memtree" class="rf-dock-btn is-on" type="button" aria-pressed="true">🧠 Memory</button>
+    <button id="rf-dock-unlocks" class="rf-dock-btn" type="button" aria-pressed="false">🌳 Unlocks</button>
+    <button id="rf-dock-code" class="rf-dock-btn" type="button" aria-pressed="false">💻 Code</button>
     <button id="rf-dock-tools" class="rf-dock-btn" type="button" aria-pressed="false">🛠 Tools</button>
     <button id="rf-dock-tooltip" class="rf-dock-btn" type="button" aria-pressed="false">🔍 Tip</button>
-    <button id="rf-dock-tree" class="rf-dock-btn" type="button">🌳 Skills</button>
     <button id="rf-dock-board" class="rf-dock-btn" type="button" aria-pressed="false" title="Hide all windows to pan/zoom full board">👁 Board</button>
   </nav>
 </main>
+
+<!-- In-Game Course Modal (Issue #74 Addendum — reuses web/core.wasm C puzzle data directly) -->
+<div id="rf-course-modal" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rf-course-title">
+  <div class="rf-sheet-card mt-course-card">
+    <div class="rf-sheet-head">
+      <strong id="rf-course-title">Ch 0 · Boot Camp</strong>
+      <button id="rf-course-close" class="rf-btn rf-pill" type="button">Close</button>
+    </div>
+    <div id="rf-course-dots" class="mt-course-dots" aria-label="Lesson progress"></div>
+    <div id="rf-course-body" class="mt-course-body"></div>
+    <div class="rf-sheet-foot">
+      <button id="rf-course-skip" class="rf-btn" type="button">Try anyway</button>
+    </div>
+  </div>
+</div>
 
 <div id="rf-sheet" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">
   <div class="rf-sheet-card">

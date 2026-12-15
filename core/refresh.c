@@ -1744,7 +1744,7 @@ u32 ref_step(RefreshState *s) {
         if (s->stress >= 75u) gen = (gen + 1) / 2; /* Stressed drone mines at 50% efficiency */
         ref_maybe_spawn_glitches(s);
 
-        i32 cost = (mined ? 1 : 0) + (dud_hit ? 4 : 0);
+        i32 cost = (dud_hit ? 4 : 0); /* Issue #74: valid repair never costs more than cell pays */
         delta = gen + (i32)rich_bonus - cost;
         s->net_last = delta;
         s->power += delta;

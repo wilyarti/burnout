@@ -1290,3 +1290,215 @@ html, body {
   padding-left: 16px;
   font-size: 11px;
 }
+
+/* --- Issue #74: Always-Visible Next-Goal Strip, Unlock Tree, RV32I Runner & In-Game Course Modal --- */
+.rf-ng-strip {
+  position: absolute;
+  top: 46px;
+  left: 6px;
+  right: 6px;
+  z-index: 22;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 9px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(96, 165, 250, 0.35);
+  color: #F8FAFC;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(5, 6, 11, 0.35);
+}
+.rf-ng-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rf-ng-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #F8FAFC;
+}
+.rf-ng-meta {
+  font-size: 10.5px;
+  color: #CBD5E1;
+  white-space: nowrap;
+}
+.rf-ng-bars {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  gap: 8px;
+  align-items: center;
+}
+.rf-ng-unlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rf-ng-prog {
+  width: 100%;
+  height: 7px;
+  border: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(148, 163, 184, 0.28);
+  appearance: none;
+}
+.rf-ng-prog::-webkit-progress-bar { background: rgba(148, 163, 184, 0.28); border-radius: 999px; }
+.rf-ng-prog.is-budget::-webkit-progress-value { background: #38BDF8; border-radius: 999px; }
+.rf-ng-prog.is-budget::-moz-progress-bar { background: #38BDF8; border-radius: 999px; }
+.rf-ng-prog.is-unlock::-webkit-progress-value { background: #34D399; border-radius: 999px; }
+.rf-ng-prog.is-unlock::-moz-progress-bar { background: #34D399; border-radius: 999px; }
+
+.rf-float-hud { top: 104px; }
+.rf-float-badges { top: 154px; }
+.rf-zoom-ctl { top: 162px; }
+
+@media (min-width: 760px) {
+  .rf-ng-strip { max-width: 720px; left: 12px; right: auto; }
+  .rf-float-hud { top: 104px; }
+  .rf-float-badges { top: 156px; }
+}
+
+/* Course Suggestion Banner (gentle, non-blocking) */
+.mt-suggest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: #FEF3C7;
+  border: 1px solid #F59E0B;
+  color: #78350F;
+  font-size: 11.5px;
+}
+.mt-suggest[hidden] { display: none; }
+.mt-suggest-txt { font-weight: 700; flex: 1 1 180px; }
+.mt-suggest-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* Real RV32I Region Program Box & Palette */
+.mt-prog-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+.mt-prog-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+}
+.mt-prog-head strong { margin-right: auto; }
+.mt-prog-list {
+  margin: 0;
+  padding: 5px 8px 5px 24px;
+  border-radius: 6px;
+  background: #0F172A;
+  color: #E2E8F0;
+  font-size: 11px;
+  max-height: 118px;
+  overflow-y: auto;
+}
+.mt-prog-list li { padding: 1px 0; }
+.mt-pal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.mt-pal .rf-sbtn.is-locked {
+  opacity: 0.48;
+  background: #F1F5F9;
+  color: #64748B;
+}
+.mt-run-msg {
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.mt-run-msg.is-ok   { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+.mt-run-msg.is-warn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+.mt-run-msg.is-err  { background: #FFE4E6; color: #9F1239; border: 1px solid #FDA4AF; }
+
+/* TFWR-style Unlock Tree Panel */
+.rf-win-unlocks {
+  left: 10px;
+  right: 10px;
+  bottom: 62px;
+  max-height: 68vh;
+}
+@media (min-width: 760px) {
+  .rf-win-unlocks {
+    left: auto;
+    right: 14px;
+    width: min(440px, 42vw);
+    bottom: 68px;
+    max-height: 70vh;
+  }
+}
+.mt-unlocks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  padding: 6px;
+}
+.mt-ul-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: #FFFFFF;
+  color: #0F172A;
+  font-size: 11.5px;
+}
+.mt-ul-card.is-done   { background: #ECFDF5; border-color: #10B981; }
+.mt-ul-card.is-ready  { background: #EFF6FF; border-color: #2563EB; }
+.mt-ul-card.is-locked { opacity: 0.56; background: #F8FAFC; }
+.mt-ul-top { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.mt-ul-lvl { font-size: 10.5px; padding: 1px 5px; border-radius: 6px; background: #E2E8F0; color: #334155; }
+.mt-ul-desc { font-size: 10.5px; color: #475569; line-height: 1.3; }
+.mt-ul-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-top: auto; flex-wrap: wrap; }
+.mt-ul-need { font-size: 10px; color: #64748B; font-style: italic; }
+.mt-ul-done { font-size: 10.5px; color: #047857; font-weight: 700; }
+
+/* In-Game Course Modal */
+.mt-course-card { max-width: 520px; }
+.mt-course-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px 0 8px;
+}
+.mt-course-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mt-course-dot.is-cur  { border-color: #2563EB; background: #DBEAFE; color: #1E3A8A; }
+.mt-course-dot.is-done { border-color: #10B981; background: #D1FAE5; color: #065F46; }
+.mt-course-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0 10px;
+}
+.mt-course-ptitle { font-size: 14px; color: var(--ink); }
+.mt-course-brief  { margin: 0; font-size: 12.5px; color: #334155; line-height: 1.45; }
+.mt-course-code   { margin: 0; }
