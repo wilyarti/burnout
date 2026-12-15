@@ -111,7 +111,10 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   top.append(goal, deck);
   const phases = h('div', 'bb-phases'); const phEl = {};
   for (const [k, t] of [['watch', 'Watch'], ['copy', 'Copy'], ['do', 'Do']]) { phEl[k] = h('span', 'bb-ph', t); phases.append(phEl[k]); }
-  const bSkip = h('button', 'bb-skip', 'Skip'); bSkip.type = 'button'; phases.append(bSkip);
+  const tutorBar = h('div', 'tutor-bar bb-tutor'); tutorBar.hidden = true;
+  const tutorTxt = h('span', 'tutor-txt');
+  const bSkip = h('button', 'btn ghost small tutor-skip', 'Skip tutor ✕'); bSkip.type = 'button';
+  tutorBar.append(tutorTxt, bSkip);
   const msg = h('p', 'bb-msg'); msg.setAttribute('aria-live', 'polite');
   const stage = h('div', 'bb-stage');
   const grid = h('div', 'bb-grid'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', 'Registers x0 to x31');
@@ -140,7 +143,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   for (const b of [bUndo, bHint, bCancel]) b.type = 'button';
   ctl.append(bUndo, bHint, bCancel);
   const hand = h('div', 'bb-hand', '👆'); hand.hidden = true; hand.setAttribute('aria-hidden', 'true');
-  root.replaceChildren(hud, top, phases, msg, stage, progHead, prog, builder, ctl, hand);
+  root.replaceChildren(hud, top, phases, tutorBar, msg, stage, progHead, prog, builder, ctl, hand);
   for (let op = 1; op <= OP_MAX; op++) {
     const b = h('button', 'bb-op'); b.type = 'button'; b.dataset.op = OPS[op];
     b.append(h('b', null, OPS[op]), h('small', null, CAPTION[op]));
@@ -244,7 +247,14 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
     hStars.textContent = isFixed() ? starText(store().lv[lv] | 0) : lastStars ? starText(lastStars) : '';
     bPrev.disabled = lv === 0 || busy; bNext.disabled = lv >= store().level || busy;
     for (const k of ['watch', 'copy', 'do']) phEl[k].classList.toggle('on', phase === k);
-    phases.dataset.phase = phase; bSkip.hidden = phase === 'do';
+    phases.dataset.phase = phase;
+    const isWatch = phase === 'watch', isCopy = phase === 'copy', isTip = phase === 'do' && hintOn;
+    root.classList.toggle('tutor-locked', isWatch);
+    root.classList.toggle('tutor-guided', isCopy);
+    if (isWatch) { tutorBar.hidden = false; tutorTxt.textContent = '🎓 Tutor mode · Watching (controls locked)'; bSkip.textContent = 'Skip tutor ✕'; }
+    else if (isCopy) { tutorBar.hidden = false; tutorTxt.textContent = '🎓 Tutor mode · Guided copy'; bSkip.textContent = 'Skip to Do ✕'; }
+    else if (isTip) { tutorBar.hidden = false; tutorTxt.textContent = '💡 Tip active · Follow the hand'; bSkip.textContent = 'Cancel tip ✕'; }
+    else { tutorBar.hidden = true; }
     prompt.textContent = build ? promptText() : '';
     prompt.hidden = !build; opsRow.hidden = need === 'delta'; deltaRow.hidden = need !== 'delta';
     bCancel.hidden = !build;
@@ -404,6 +414,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
   }
   function restart() { ex.bub_start(level(), seed0 + level() + (store().clears | 0)); ex.bub_event(); build = null; }
   function slideIn() {
+    requestAnimationFrame(() => root.scrollIntoView({ behavior: reduced() ? 'auto' : 'smooth', block: 'start' }));
     if (reduced()) return;
     grid.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 380, easing: 'ease-out' });
     top.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
@@ -462,7 +473,11 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
       }
     }
   }
-  function skip() { demoSeq++; hand.hidden = true; if (phase !== 'do') { phase = 'do'; restart(); begin(); } }
+  function skip() {
+    demoSeq++; hand.hidden = true; pending = 0; busy = false; hold = 0;
+    if (phase !== 'do') { phase = 'do'; restart(); begin(); }
+    else if (hintOn) { hintOn = false; render(); }
+  }
 
   // ---------- controls ----------
   bUndo.addEventListener('click', () => {

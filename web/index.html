@@ -47,6 +47,7 @@
 
   <section id="bootcard" class="card boot" hidden>
     <div class="phases" id="phases"><span>Watch</span><span>Copy</span><span>Do</span></div>
+    <div id="boot-tutor" class="tutor-bar" hidden><span id="boot-tutor-txt" class="tutor-txt"></span><button id="boot-skip" class="btn ghost small tutor-skip" type="button">Skip tutor ✕</button></div>
     <p id="b-line" class="bline"></p>
     <div class="cardhead"><h2>Registers</h2><span id="b-cap" class="bcap" aria-live="polite"></span></div>
     <div id="b-sets" class="sets"></div>
@@ -65,6 +66,7 @@
     <details id="p-hintbox" class="hint"><summary>How?</summary><p id="p-hint"></p></details>
     <div class="brief-actions">
       <button id="p-show" class="btn ghost small" hidden>Show me the taps</button>
+      <button id="p-cancel-tip" class="btn ghost small tutor-skip" type="button" hidden>Cancel tip ✕</button>
       <button id="nudge-shift" class="btn ghost small" hidden>Try Shifting mini game →</button>
     </div>
     <div id="p-stars" class="stars"></div>

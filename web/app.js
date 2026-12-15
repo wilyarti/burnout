@@ -38,7 +38,7 @@ let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tu
 let regEls = [], lineEls = [], endEl = null;
 let running = false, runTimer = 0;
 let bits, bitsOn = false, bub, bubOn = false, world, worldOn = false, mg, mgOn = false, sfx, plat, special, showAbi = false;
-let boxes, boot = false, passed = false, hintShown = false;   // chapter 0 view state (all game state is in C)
+let boxes, boot = false, passed = false, hintShown = false, readyForSnap = false;   // chapter 0 view state (all game state is in C)
 let animSeq = 0, demoSeq = 0, animP = Promise.resolve(), demoClicking = false, guideEl = null;
 let sheetKind = '', sheetCtx = null, keypadGet = null, shownSet = 0;
 let bootFirst = 0, nLessons = 0, ch1Last = 0;
@@ -117,6 +117,7 @@ async function main() {
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
   selectPuzzle(startIndex());
+  readyForSnap = true;
 }
 
 // the theme lives in C (g_machine.theme); the page just mirrors it onto <html data-theme> and the browser chrome colour
@@ -155,8 +156,10 @@ function bind() {
   $('scrim').addEventListener('click', closeSheet);
   $('sheet-close').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
-  $('p-hintbox').addEventListener('toggle', () => { if ($('p-hintbox').open) { now(); ex.hint_use(); persist(); } });
+  $('p-hintbox').addEventListener('toggle', () => { if ($('p-hintbox').open) { now(); ex.hint_use(); persist(); } syncTutorUi(); });
   $('p-show').addEventListener('click', onHint);
+  $('p-cancel-tip').addEventListener('click', cancelTip);
+  $('boot-skip').addEventListener('click', skipBootTutor);
   $('ch-map').addEventListener('click', openWorld);
   for (let ch = 0; ch <= 9; ch++) {
     const el = $('ch-' + ch);
@@ -246,6 +249,15 @@ function applyChapter() {
     if (el) el.classList.toggle('on', !bitsOn && !bubOn && !worldOn && !mgOn && curCh === ch);
   }
   syncBar();
+  const activeCard = bitsOn ? $('bitscard') : bubOn ? $('bubblescard') : worldOn ? $('worldcard') : mgOn ? $('mgcard') : boot ? $('bootcard') : $('brief');
+  snapToView(activeCard);
+}
+function snapToView(el) {
+  if (!readyForSnap || !el || el.hidden) return;
+  requestAnimationFrame(() => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+  });
 }
 function selectPuzzle(p) {
   stopRun(); cancelBoot(); closeSheet();
@@ -845,7 +857,7 @@ function symText(i) {
   }
 }
 
-function cancelBoot() { cycling = false; demoSeq++; animSeq++; if (boxes) boxes.clearTokens(); const hd = $('hand'); if (hd) hd.hidden = true; passed = false; }
+function cancelBoot() { cycling = false; demoSeq++; animSeq++; if (boxes) boxes.clearTokens(); const hd = $('hand'); if (hd) hd.hidden = true; passed = false; document.body.classList.remove('tutor-locked', 'tutor-guided'); }
 
 function renderLessons(nav, cur) {
   for (let L = 0; L < nLessons; L++) {
@@ -1053,11 +1065,55 @@ function guideTarget() {
     default: return null;
   }
 }
+function syncTutorUi() {
+  const isWatch = boot && round() === 0 && !passed;
+  const isCopy = boot && round() === 1 && !passed;
+  document.body.classList.toggle('tutor-locked', isWatch);
+  document.body.classList.toggle('tutor-guided', isCopy);
+  const bar = $('boot-tutor'), txt = $('boot-tutor-txt'), sk = $('boot-skip');
+  if (bar && txt && sk) {
+    if (isWatch) {
+      bar.hidden = false;
+      txt.textContent = '🎓 Tutor mode · Watching (controls locked)';
+      sk.textContent = 'Skip tutor ✕';
+    } else if (isCopy) {
+      bar.hidden = false;
+      txt.textContent = '🎓 Tutor mode · Guided copy';
+      sk.textContent = 'Skip to Do ✕';
+    } else if (boot && hintShown) {
+      bar.hidden = false;
+      txt.textContent = '💡 Tip active · Follow the highlight';
+      sk.textContent = 'Cancel tip ✕';
+    } else {
+      bar.hidden = true;
+    }
+  }
+  const ctip = $('p-cancel-tip');
+  if (ctip) ctip.hidden = boot || !(hintShown || $('p-hintbox').open);
+}
+function skipBootTutor() {
+  if (!boot) { cancelTip(); return; }
+  const r = round();
+  if (r < 2) {
+    const p = ex.puzzle_index(), doIdx = p + (2 - r);
+    closeSheet(); cancelBoot();
+    selectPuzzle(doIdx);
+  } else {
+    cancelTip();
+  }
+}
+function cancelTip() {
+  hintShown = false; demoSeq++;
+  const hd = $('hand'); if (hd) hd.hidden = true;
+  if ($('p-hintbox')) $('p-hintbox').open = false;
+  applyGuide();
+}
 function applyGuide() {
   document.querySelectorAll('.guide').forEach((e) => e.classList.remove('guide'));
   guideEl = null;
   const lock = lockActive() && !!ex.puzzle_nsol();
   $('progcard').classList.toggle('locked', lock); $('sheet').classList.toggle('locked', lock);
+  syncTutorUi();
   if (!ex || !(hintShown || lock)) return;
   const t = guideTarget();
   if (t) { t.classList.add('guide'); guideEl = t; }
