@@ -1,16 +1,19 @@
-// BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
+// BURNOUT: Refresh — Persistent DRAM refresh mining game (Issues #30, #33, #36, #45).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.15';
-import { drawRobot } from './world.js?v=20261215.15';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.15';
+import { loadCore } from './core.js?v=20261215.16';
+import { drawRobot } from './world.js?v=20261215.16';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.16';
 
-const STORAGE_KEY = 'burnout_refresh_v1';
+const STORAGE_KEY = 'burnout_refresh_v2';
 const OPS = [
   'li', 'addi', 'add', 'sub', 'lw', 'sw', 'beq', 'bne', 'blt', 'bge', 'jal', 'j',
   'andi', 'slli', 'srli', 'or', 'xor', 'jalr',
 ];
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
-const MMIO_SLOTS = { 0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS', 16: 'POSX', 20: 'ROWMASK' };
+const MMIO_SLOTS = {
+  0: 'MOVE', 4: 'MINE', 8: 'SENSE', 12: 'TICKS',
+  16: 'POSX', 20: 'ROWMASK', 24: 'ORE', 28: 'VAL',
+};
 const REGS = [
   { id: 0, name: 'x0' }, { id: 5, name: 't0' }, { id: 6, name: 't1' },
   { id: 7, name: 't2' }, { id: 28, name: 't3' }, { id: 3, name: 'gp' },
@@ -18,17 +21,138 @@ const REGS = [
 ];
 const REG_NAME = Object.fromEntries(REGS.map((r) => [r.id, r.name]));
 
-const TIERS = [
-  { name: '1 · MINE only',          goal: 'Press MINE to light the 1×1 bit. Watch it fade, then unlock MOVE!', hint: 'Just sw x0, MINE(gp). Re-run to bank ⚡ power for Tier 2.' },
-  { name: '2 · MOVE + li dirs',     goal: 'Light all 4 bits on a 4×1 strip. Notice how repetitive straight-line code feels!', hint: 'li t0, EAST then repeat sw x0, MINE(gp) and sw t0, MOVE(gp).' },
-  { name: '3 · Forever loop (j)',   goal: 'Keep all 4 bits alive with one j -8 jump — no counter needed yet!', hint: 'li t0, EAST · MINE · MOVE t0 · j -8.' },
-  { name: '4 · Grid 4×4',           goal: 'Light 2 rows (8 bits) on the 4×4 grid — feel why you want a counter!', hint: 'Mine row 0 with EAST, step SOUTH (li t1, SOUTH; sw t1, MOVE), then mine row 1.' },
-  { name: '5 · Counted loop',       goal: 'Sustain all 16 bits on the 4×4 torus using addi + bne!', hint: 'Inner loop: li t2, 4; MINE; MOVE t0; addi t2,-1; bne -12; then MOVE t1; j -24.' },
-  { name: '6 · SENSE + if',         goal: '2 bits are already lit! Read SENSE(gp) to skip them and save power.', hint: 'lw t1, SENSE(gp); bne t1, x0, 8 skips sw x0, MINE(gp).' },
-  { name: '7 · ROWMASK + bitwise',  goal: 'Read the whole row as an 8-bit mask with ROWMASK(gp), andi 1, and srli 1!', hint: 'lw t1, ROWMASK(gp), then loop: andi t3,t1,1; bne t3,x0,8; MINE; srli t1,t1,1; MOVE.' },
-  { name: '8 · 8×8 Torus refresh',  goal: 'Run a full 8×8 nested torus refresh controller (64 leaking DRAM bits)!', hint: 'Same nested loop with li t2, 8 — wraps mod 8 automatically!' },
-  { name: '9 · TICKS + bge',        goal: 'Re-mine only bits with < 20 ticks left using lw TICKS(gp) and bge!', hint: 'li t3, 20; lw t1, TICKS(gp); bge t1, t3, 8 skips healthy bits.' },
-  { name: '10 · Functions (jal/ret)', goal: 'Call do_row with jal ra, 12 and return with ret (jalr x0, 0(ra))!', hint: 'Main calls jal ra, 12, moves SOUTH, j -8. do_row loops 4× and ends with ret.' },
+const FIELD_NAMES = ['1×1', '2×1', '4×1', '4×4', '8×8'];
+
+/* 7 Ore types: colour-blind-safe hues + non-numeric glyphs (never 0/1) */
+const ORES = [
+  { name: 'Plain',    glyph: '',  rgb: [17, 227, 255],  rate: '+1/t', desc: 'Mine once, fades steadily.' },
+  { name: 'Tough',    glyph: '◆', rgb: [255, 151, 0],   rate: '+2/t', desc: 'Needs 2 MINEs in a row to light.' },
+  { name: 'Unstable', glyph: '⚡', rgb: [255, 0, 108],   rate: '+3/t', desc: 'Fades 3× faster — check TICKS.' },
+  { name: 'Linked',   glyph: '∞', rgb: [45, 255, 70],   rate: '+3/t', desc: 'Pays only when left & right neighbours are lit.' },
+  { name: 'Parity',   glyph: '⇄', rgb: [168, 85, 247],  rate: '+2/t', desc: 'MINE toggles on/off — test SENSE first.' },
+  { name: 'Rich',     glyph: '★', rgb: [250, 204, 21],  rate: '+2/t', desc: 'Instant popcount(VAL) bonus on light.' },
+  { name: 'Dud',      glyph: '✕', rgb: [239, 68, 68],   rate: '-4⚡', desc: 'Costs -4 power if mined — skip with SENSE/ORE.' },
+];
+
+const TIER_UNLOCKS = [
+  { name: 'MINE',             desc: 'Light the cell under the drone.' },
+  { name: 'MOVE + li dirs',   desc: 'Load NORTH/EAST/SOUTH/WEST and step across cells.' },
+  { name: 'j (loop)',         desc: 'Jump backwards so your drone runs forever.' },
+  { name: '2D steering',      desc: 'Combine EAST and SOUTH moves for multi-row sweeps.' },
+  { name: 'addi + bne',       desc: 'Counted loops for rows and Tough ore double-strikes.' },
+  { name: 'SENSE + ORE + beq',desc: 'Inspect lit state or ore type and skip Duds or Parity.' },
+  { name: 'ROWMASK + bitwise',desc: 'Read row bitmask (ROWMASK), VAL, andi, srli, xor.' },
+  { name: 'Nested loops',     desc: 'Full 8×8 torus sweeps with inner + outer counters.' },
+  { name: 'TICKS + blt/bge',  desc: 'Check remaining ticks to prioritize Unstable ore.' },
+  { name: 'jal / ret',        desc: 'Reusable subroutines with jal ra and ret (jalr).' },
+];
+
+/* Isolated 1-2 cell single-instruction demos — NEVER shows quest/field solutions */
+const OP_DEMOS = [
+  { title: 'sw x0, MINE(gp)', note: 'Stores to MINE(gp) to charge the single cell under the drone.', code: 'sw x0, MINE(gp)', frames: [{ d: 0, lit: [0], msg: 'Before: cell is dark' }, { d: 0, lit: [1], msg: 'After MINE: cell glows!' }] },
+  { title: 'li t0, EAST + sw MOVE', note: 'Loads a direction into t0, then writes t0 to MOVE(gp) to step 1 square.', code: 'li t0, EAST\nsw t0, MOVE(gp)', frames: [{ d: 0, lit: [0, 0], msg: 't0 = EAST (1)' }, { d: 1, lit: [0, 0], msg: 'MOVE steps drone right (wraps at edge)' }] },
+  { title: 'j -4 (jump back)', note: 'Jumps PC backwards by N bytes (each line = 4 bytes) to repeat.', code: 'sw x0, MINE(gp)\nj -4', frames: [{ d: 0, lit: [1], msg: 'Line 00 runs: MINE' }, { d: 0, lit: [1], msg: 'Line 04 jumps PC back to 00!' }] },
+  { title: 'Two directions', note: 'Hold EAST in t0 and SOUTH in t1 to steer in 2D.', code: 'li t0, EAST\nli t1, SOUTH', frames: [{ d: 0, lit: [0, 0], msg: 't0 = EAST, t1 = SOUTH' }, { d: 1, lit: [0, 0], msg: 'Write t0 or t1 to MOVE(gp)' }] },
+  { title: 'addi + bne (counter)', note: 'Subtract 1 from a counter each pass and branch back until it hits 0.', code: 'addi t2, t2, -1\nbne t2, x0, -4', frames: [{ d: 0, lit: [1], msg: 't2 = 2 -> addi makes t2 = 1 (not 0 -> branch!)' }, { d: 0, lit: [1], msg: 't2 = 1 -> addi makes t2 = 0 (fall through)' }] },
+  { title: 'lw SENSE / ORE + beq', note: 'Read SENSE(gp) (1=lit, 0=dark, -1=Dud) or ORE(gp) (0..6), then branch.', code: 'lw t1, SENSE(gp)\nbne t1, x0, 8', frames: [{ d: 0, lit: [1], msg: 'Cell is lit -> SENSE returns 1' }, { d: 0, lit: [1], msg: 'bne skips the next line (+8 bytes)!' }] },
+  { title: 'ROWMASK + andi / srli', note: 'ROWMASK(gp) returns the whole row as bits; andi 1 tests bit 0, srli 1 shifts right.', code: 'lw t1, ROWMASK(gp)\nandi t3, t1, 1', frames: [{ d: 0, lit: [1, 0], msg: 'Row bits = 0b01 -> t1 = 1' }, { d: 0, lit: [1, 0], msg: 'andi t3, t1, 1 extracts bit 0 (= 1)' }] },
+  { title: 'Outer + inner counters', note: 'Use t2 for columns and move SOUTH when t2 reaches 0.', code: 'li t2, 4\naddi t2, t2, -1', frames: [{ d: 0, lit: [1, 1], msg: 'Inner loop counts columns in t2' }, { d: 1, lit: [1, 1], msg: 'When t2 == 0, step SOUTH and reset t2' }] },
+  { title: 'lw TICKS + blt/bge', note: 'TICKS(gp) returns remaining charge ticks; branch with blt or bge.', code: 'lw t1, TICKS(gp)\nbge t1, t3, 8', frames: [{ d: 0, lit: [1], msg: 'TICKS = 25, threshold t3 = 15' }, { d: 0, lit: [1], msg: '25 >= 15 -> bge skips re-mining!' }] },
+  { title: 'jal ra + ret', note: 'jal saves the next PC in ra and jumps to a helper; ret jumps back to ra.', code: 'jal ra, 8\nret  # jalr x0, 0(ra)', frames: [{ d: 0, lit: [1], msg: 'jal jumps to subroutine, saves return PC in ra' }, { d: 0, lit: [1], msg: 'ret returns right after the jal!' }] },
+];
+
+/* 10 Persistent-field Quests with 3-step progressive hints (never full program!) */
+const QUESTS = [
+  {
+    name: '1 · First Spark', reward: 15,
+    goal: 'Light 1 cell on your field.',
+    hints: [
+      'Your drone starts on cell 0 — tell it to mine.',
+      'Use sw with the MINE(gp) slot.',
+      'Example line: sw x0, MINE(gp)',
+    ],
+  },
+  {
+    name: '2 · Steady Loop', reward: 30,
+    goal: 'Sustain +2.0/t power rate for 20 ticks.',
+    hints: [
+      'Unlock Field 2×1, MOVE+li, and j in the Shop so your drone patrols continuously.',
+      'Loop MINE and MOVE EAST using a backward j jump.',
+      'Example jump line: j -8',
+    ],
+  },
+  {
+    name: '3 · Four-Bit Strip', reward: 50,
+    goal: 'Keep 4 cells alive for 30 ticks.',
+    hints: [
+      'Expand to a 4×1 field and let your EAST loop wrap around the torus.',
+      'Because MOVE wraps mod width, one EAST loop covers all 4 cells.',
+      'Example steer line: sw t0, MOVE(gp)',
+    ],
+  },
+  {
+    name: '4 · Tough Ore', reward: 60,
+    goal: 'Unlock & light a ◆ Tough ore cell (2 MINEs in a row).',
+    hints: [
+      'Buy ◆ Tough Ore in the Shop; Tough cells need two MINE strikes before leaving.',
+      'Use two MINEs or a small counter with addi + bne on Tough cells.',
+      'Example counter line: addi t2, t2, -1',
+    ],
+  },
+  {
+    name: '5 · Power Surge', reward: 90,
+    goal: 'Reach +10.0/t rolling power rate.',
+    hints: [
+      'Expand to 4×4 or unlock higher-yield ores (Tough +2/t, Unstable +3/t) and Tick Speed.',
+      'Sweep rows with a counted loop (addi + bne) and step SOUTH between rows.',
+      'Example branch line: bne t2, x0, -12',
+    ],
+  },
+  {
+    name: '6 · Unstable Timing', reward: 100,
+    goal: 'Keep an ⚡ Unstable ore cell lit for 25 ticks.',
+    hints: [
+      'Buy ⚡ Unstable Ore; it pays +3/t but fades 3× faster than Plain ore.',
+      'Tighten your loop or read TICKS(gp) + blt/bge to refresh low-charge cells first.',
+      'Example sensor line: lw t1, TICKS(gp)',
+    ],
+  },
+  {
+    name: '7 · Linked Vein', reward: 120,
+    goal: 'Harvest ∞ Linked ore (both neighbours lit) 20 times.',
+    hints: [
+      'Buy ∞ Linked Ore; it pays +3/t only when both left and right cells in its row are glowing.',
+      'Keep whole rows lit together, or check neighbours with ROWMASK(gp) + andi.',
+      'Example mask line: lw t1, ROWMASK(gp)',
+    ],
+  },
+  {
+    name: '8 · Clean Sweep', reward: 140,
+    goal: 'Run 40 ticks on a field with ✕ Duds without hitting one.',
+    hints: [
+      'Buy ✕ Dud Veins; mining a Dud costs -4 power and breaks the streak.',
+      'Read SENSE(gp) (-1 on Dud) or ORE(gp) (6 on Dud) and branch past MINE.',
+      'Example check line: lw t1, ORE(gp)',
+    ],
+  },
+  {
+    name: '9 · 16-Bit Bank', reward: 200,
+    goal: 'Keep 16 cells alive for 80 ticks.',
+    hints: [
+      'On a 4×4 (or 8×8) field, sweep every row cleanly and upgrade Fade Time if cells dim.',
+      'Use an inner column counter (t2) + SOUTH step + outer jump.',
+      'Example row step: sw t1, MOVE(gp)',
+    ],
+  },
+  {
+    name: '10 · Full Array', reward: 400,
+    goal: 'Reach +30.0/t rolling power rate.',
+    hints: [
+      'Expand to 8×8, mix high-yield ores, skip Duds/Parity smartly, and boost Tick Speed.',
+      'Use SENSE/ORE checks so you never waste ticks re-mining healthy cells or toggling Parity off.',
+      'Example skip line: bne t1, x0, 8',
+    ],
+  },
 ];
 
 const PRESETS = [
@@ -41,7 +165,9 @@ const PRESETS = [
   { label: 't2 -= 1',     op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
   { label: 'bne -12',     op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
   { label: 'lw SENSE',    op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
+  { label: 'lw ORE',      op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
   { label: 'lw ROWMASK',  op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
+  { label: 'lw VAL',      op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 28 },
   { label: 'andi t3,t1,1',op: 12, rd: 28,rs1: 6, rs2: 0, imm: 1 },
   { label: 'srli t1,t1,1',op: 14, rd: 6, rs1: 6, rs2: 0, imm: 1 },
   { label: 'lw TICKS',    op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 12 },
@@ -59,25 +185,40 @@ const h = (tag, cls, text) => {
 };
 
 let core = null;
-let ex = null, lockin = null;
-let mode = 'watch';
+let ex = null;
+let lockin = null;
 let running = false;
 let fast = false;
+let dirty = false;
 let rafId = 0;
 let lastStepAt = 0;
+let lastSaveAt = 0;
 let showDetails = false;
-let hintOpen = false;
+let hintLevel = 0;
 let fsTried = false;
 let wrapAnim = null;
+let demoTimer = 0;
 
 let editIdx = -1;
 let draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
 
+function activeQuestIdx() {
+  const m = ex.rf_quest_mask();
+  for (let i = 0; i < QUESTS.length; i++) if (!((m >> i) & 1)) return i;
+  return QUESTS.length - 1;
+}
+
 function saveProgress() {
   try {
+    const wc = ex.rf_save_words_count();
     const words = [];
-    for (let i = 0; i < 8; i++) words.push(ex.rf_save_word(i) >>> 0);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(words));
+    for (let i = 0; i < wc; i++) words.push(ex.rf_save_word(i) >>> 0);
+    const prog = [];
+    const n = ex.rf_prog_len();
+    for (let i = 0; i < n; i++) {
+      prog.push([ex.rf_instr_op(i), ex.rf_instr_rd(i), ex.rf_instr_rs1(i), ex.rf_instr_rs2(i), ex.rf_instr_imm(i)]);
+    }
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ words, prog }));
   } catch {}
 }
 
@@ -85,10 +226,20 @@ function loadProgress() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return;
-    const arr = JSON.parse(raw);
-    if (!Array.isArray(arr) || arr.length < 8) return;
-    for (let i = 0; i < 8; i++) ex.rf_load_stage(i, arr[i] >>> 0);
-    ex.rf_load_commit();
+    const obj = JSON.parse(raw);
+    const wc = ex.rf_save_words_count();
+    if (obj && Array.isArray(obj.words) && obj.words.length >= wc) {
+      for (let i = 0; i < wc; i++) ex.rf_load_stage(i, obj.words[i] >>> 0);
+      ex.rf_load_commit();
+    }
+    if (obj && Array.isArray(obj.prog) && obj.prog.length > 0) {
+      ex.rf_clear();
+      for (const ins of obj.prog) {
+        if (Array.isArray(ins) && ins.length === 5) {
+          ex.rf_insert(ex.rf_prog_len(), ins[0], ins[1], ins[2], ins[3], ins[4]);
+        }
+      }
+    }
   } catch {}
 }
 
@@ -109,40 +260,69 @@ function toggleFullscreen() {
   }
 }
 
+function syncRunButton() {
+  const btn = $('rf-run');
+  if (dirty) {
+    btn.textContent = '⚡ Apply';
+    btn.className = 'rf-btn rf-accent';
+  } else if (running) {
+    btn.textContent = '⏸ Pause';
+    btn.className = 'rf-btn rf-primary';
+  } else {
+    btn.textContent = '▶ Run';
+    btn.className = 'rf-btn rf-primary';
+  }
+}
+
 function stopRun() {
   running = false;
   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
-  $('rf-run').textContent = '▶ Run';
+  syncRunButton();
 }
 
 function startRun() {
-  if (ex.rf_prog_len() === 0) {
-    showBanner('Tap "+ Op" to add instructions, or tap Watch / Copy.', false);
+  if (dirty) {
+    ex.rf_farm_apply();
+    dirty = false;
+    saveProgress();
+  }
+  if (ex.rf_run_len() === 0) {
+    showBanner('Tap "+ Op" to add instructions, then tap ⚡ Apply.', false);
     return;
   }
-  if (ex.rf_status() !== 0) ex.rf_reset();
+  if (ex.rf_status() !== 0) ex.rf_farm_apply();
   running = true;
   lastStepAt = 0;
-  $('rf-run').textContent = '⏸ Pause';
-  rafId = requestAnimationFrame(runLoop);
+  syncRunButton();
+  if (!rafId) rafId = requestAnimationFrame(runLoop);
 }
 
 function runLoop(ts) {
   if (!running) { rafId = 0; return; }
-  const spd = 1 + ex.rf_upg_level(0) * 0.45;
-  const lv = ex.rf_level();
-  const baseMs = (lv >= 7 ? (mode === 'watch' ? 95 : 65) : (mode === 'watch' ? 380 : 210)) / spd;
+  const spdLv = ex.rf_upg_level(0);
+  const mult = 1 + spdLv * 0.75; /* Visibly speeds up running code */
+  const baseMs = 240 / mult;
   const interval = fast ? Math.max(14, Math.floor(baseMs / 4)) : baseMs;
   if (!lastStepAt || ts - lastStepAt >= interval) {
     lastStepAt = ts;
-    const ticksPerFrame = (fast && lv >= 7) ? 2 : 1;
+    const ticksPerFrame = (fast && spdLv >= 2) ? 2 : 1;
     let st = 0;
     for (let k = 0; k < ticksPerFrame; k++) {
       st = ex.rf_step();
       const wdir = ex.rf_last_wrap();
       if (wdir) wrapAnim = { dir: wdir, startTs: ts };
+      const qDone = ex.rf_last_quest_done();
+      if (qDone) {
+        const q = QUESTS[qDone - 1];
+        hintLevel = 0;
+        if (lockin) lockin.trigger(ex.rf_row_mask(ex.rf_drone_y()), ex.rf_run_len(), { squashEl: $('rf-canvas').parentElement, regEl: $('rf-canvas').parentElement, codeEl: $('rf-prog') });
+        const detailNote = showDetails ? (' ' + LATCH_DETAIL) : '';
+        showBanner(`★ Quest done: ${q.name} (+⚡${q.reward})!${detailNote}`, true);
+        saveProgress();
+      }
       if (st !== 0) break;
     }
+    if (ts - lastSaveAt > 4000) { lastSaveAt = ts; saveProgress(); }
     renderAll(ts);
     if (st !== 0) {
       stopRun();
@@ -157,25 +337,10 @@ function runLoop(ts) {
 }
 
 function handleStopStatus(st) {
-  const lv = ex.rf_level();
-  const nextCost = ex.rf_next_cost();
-  const canUnlock = nextCost > 0 && ex.rf_bank_power() >= nextCost;
-  if (st === 1) {
-    if (mode === 'watch') {
-      showBanner('Watch done! Tap "Copy" to build with guided slots, or "Do" to write it yourself.', true);
-      return;
-    }
-    const len = ex.rf_prog_len(), par = ex.rf_par();
-    const stars = len <= par ? '★★★' : len <= par + 2 ? '★★☆' : '★☆☆';
-    const extra = canUnlock ? ` Tap ⚡${ex.rf_bank_power()} above to unlock the next tier!` : '';
-    if (lockin) lockin.trigger(ex.rf_row_mask(ex.rf_drone_y()), len, { squashEl: $('rf-canvas').parentElement, regEl: $('rf-canvas').parentElement, codeEl: $('rf-prog') });
-    const detailNote = showDetails ? (' ' + LATCH_DETAIL) : '';
-    showBanner(`${stars} Tier ${lv + 1} cleared! (${len}/${par} par).${extra}${detailNote}`, true);
-    renderLevels();
-  } else if (st === 3) {
-    showBanner('Power reached 0 — paused (no fail!). Mining still banks ⚡ power; try tightening the loop.', false);
+  if (st === 3) {
+    showBanner('Capacitor empty — paused (no fail, banked ⚡ is safe!). Tap ▶ Run to recharge.', false);
   } else if (st === 2) {
-    showBanner('Program reached the end. Tap Run again to bank more ⚡ power, or add a loop!', false);
+    showBanner('Program reached the end. Add a j loop to keep mining continuously, or tap ▶ Run.', false);
   }
 }
 
@@ -186,67 +351,7 @@ function showBanner(msg, isWin) {
   b.hidden = !msg;
 }
 
-function enterTier(idx) {
-  stopRun();
-  hintOpen = false;
-  wrapAnim = null;
-  mode = 'watch';
-  syncModePills();
-  ex.rf_load_sol(idx);
-  showBanner('Watching ' + TIERS[idx].name + ' — tap Copy or Do anytime.', false);
-  renderAll();
-  startRun();
-}
-
-function renderLevels() {
-  const wrap = $('rf-levels');
-  wrap.replaceChildren();
-  const cur = ex.rf_level();
-  const maxU = ex.rf_unlocked_tier();
-  const cleared = ex.rf_cleared_mask();
-  for (let i = 0; i <= maxU; i++) {
-    const done = ((cleared >> i) & 1) !== 0;
-    const btn = h('button', 'rf-lvl-btn' + (i === cur ? ' is-on' : '') + (done ? ' is-done' : ''), String(i + 1));
-    btn.type = 'button';
-    btn.setAttribute('aria-label', TIERS[i].name);
-    btn.addEventListener('click', () => {
-      tryFullscreenOnce();
-      enterTier(i);
-    });
-    wrap.append(btn);
-  }
-  if (maxU + 1 < TIERS.length) {
-    const lock = h('button', 'rf-lvl-btn is-lock', '🔒' + (maxU + 2));
-    lock.type = 'button';
-    lock.setAttribute('aria-label', 'Unlock next tier');
-    lock.addEventListener('click', () => { tryFullscreenOnce(); openTree(); });
-    wrap.append(lock);
-  }
-  $('rf-upg-btn').textContent = '⚡' + ex.rf_bank_power();
-}
-
-function syncModePills() {
-  for (const btn of $('rf-modes').querySelectorAll('button')) {
-    btn.classList.toggle('is-on', btn.dataset.mode === mode);
-  }
-}
-
-/* RING vis_core.c / Bits glowing keycap palette (left-to-right columns 0..7) */
-const KEY_RGB = [
-  [157, 0, 255],   // ultraviolet
-  [17, 227, 255],  // cyan
-  [45, 255, 70],   // neon green
-  [193, 243, 6],   // acid lime
-  [255, 151, 0],   // amber orange
-  [255, 51, 34],   // hot coral-red
-  [255, 0, 108],   // hot pink
-  [255, 0, 204],   // magenta
-];
-function keyColor(x, w) {
-  if (w <= 1) return KEY_RGB[5];
-  if (w <= 4) return KEY_RGB[[1, 3, 5, 6][x & 3]];
-  return KEY_RGB[x & 7];
-}
+/* --- Colour-blind-safe glowing keycap canvas (no 0/1 digits inside cells) --- */
 function mixRgb(a, b, t) {
   return [
     Math.round(a[0] + (b[0] - a[0]) * t),
@@ -258,13 +363,12 @@ function rgbStr(c, a = 1) {
   return a >= 1 ? `rgb(${c[0]},${c[1]},${c[2]})` : `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`;
 }
 
-/* Draw tick-driven glowing keycaps (Bits/RING optical recipe) using C-computed alpha, radius, and pulse */
 function renderCanvas(nowTs = performance.now()) {
   const canvas = $('rf-canvas');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const rect = canvas.getBoundingClientRect();
   const cw = Math.max(280, Math.round(rect.width));
-  const ch = Math.max(200, Math.round(rect.height));
+  const ch = Math.max(180, Math.round(rect.height));
   if (canvas.width !== cw * dpr || canvas.height !== ch * dpr) {
     canvas.width = cw * dpr;
     canvas.height = ch * dpr;
@@ -279,16 +383,16 @@ function renderCanvas(nowTs = performance.now()) {
   const w = ex.rf_w(), hh = ex.rf_h();
   const gap = w >= 8 ? 4 : 8;
   const pad = 10;
-  const cellW = Math.min(72, Math.max(28, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
-  const cellH = Math.min(72, Math.max(24, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
+  const cellW = Math.min(72, Math.max(24, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
+  const cellH = Math.min(72, Math.max(22, Math.floor((ch - pad * 2 - gap * (hh - 1)) / hh)));
   const side = Math.min(cellW, cellH);
-  const rad = Math.min(11, Math.max(6, Math.floor(side * 0.22)));
+  const rad = Math.min(11, Math.max(5, Math.floor(side * 0.22)));
   const gridW = side * w + gap * (w - 1);
   const gridH = side * hh + gap * (hh - 1);
   const startX = Math.floor((cw - gridW) / 2);
   const startY = Math.floor((ch - gridH) / 2);
 
-  /* Pass 1: Outer neon bloom halo from C-computed charge radius & alpha */
+  /* Pass 1: Outer neon bloom halo */
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
   for (let y = 0; y < hh; y++) {
@@ -298,8 +402,8 @@ function renderCanvas(nowTs = performance.now()) {
       if (!alpha255) continue;
       const rad255 = ex.rf_cell_rad(idx);
       const pulse = ex.rf_cell_pulse(idx);
-      const base = keyColor(x, w);
-      const col = pulse > 0 ? mixRgb(base, [255, 190, 40], 0.45) : base;
+      const ore = ORES[ex.rf_cell_ore(idx)] || ORES[0];
+      const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.4) : ore.rgb;
       const cx = startX + x * (side + gap) + side / 2;
       const cy = startY + y * (side + gap) + side / 2;
       const r = side * (0.58 + (rad255 / 255) * (neon ? 1.15 : 0.92));
@@ -316,7 +420,7 @@ function renderCanvas(nowTs = performance.now()) {
   }
   ctx.restore();
 
-  /* Pass 2: Rounded glowing keycaps (display only — drone MINE lights them, never toggles) */
+  /* Pass 2: Rounded glowing keycaps (ore hue + corner glyph, ZERO 0/1 numbers) */
   const decay = Math.max(1, ex.rf_decay());
   const DARK_KEY = [13, 16, 27];
   const DARK_BG = [5, 6, 11];
@@ -325,6 +429,8 @@ function renderCanvas(nowTs = performance.now()) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
       const ttl = ex.rf_cell_ttl(idx);
+      const oreId = ex.rf_cell_ore(idx);
+      const ore = ORES[oreId] || ORES[0];
       const alpha255 = ex.rf_cell_alpha(idx);
       const pulse = ex.rf_cell_pulse(idx);
       const frac = Math.min(1, ttl / decay);
@@ -332,8 +438,7 @@ function renderCanvas(nowTs = performance.now()) {
       const cy = startY + y * (side + gap);
 
       if (ttl > 0) {
-        const base = keyColor(x, w);
-        const col = pulse > 0 ? mixRgb(base, [255, 200, 60], 0.35 + (pulse / 255) * 0.25) : base;
+        const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.35 + (pulse / 255) * 0.25) : ore.rgb;
         const lum = Math.max(0.28, alpha255 / 255);
         const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
         const midCol = mixRgb(DARK_KEY, col, lum);
@@ -360,29 +465,42 @@ function renderCanvas(nowTs = performance.now()) {
         ctx.stroke();
         ctx.restore();
 
-        /* Subtle inner white keycap rim glow */
         ctx.strokeStyle = rgbStr(WHITE, 0.28 * lum);
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.roundRect(cx + 1.5, cy + 1.5, side - 3, side - 3, Math.max(3, rad - 1));
         ctx.stroke();
 
-        /* Charge bar tucked cleanly at bottom of keycap */
         const bw = Math.max(2, Math.round((side - 8) * frac));
         ctx.fillStyle = 'rgba(5,6,11,0.42)';
         ctx.fillRect(cx + 4, cy + side - 5, side - 8, 2.5);
         ctx.fillStyle = rgbStr(WHITE, 0.85);
         ctx.fillRect(cx + 4, cy + side - 5, bw, 2.5);
-
       } else {
-        /* Unlit dark keycap matching Bits .bsw */
-        ctx.fillStyle = '#0D101B';
-        ctx.strokeStyle = '#222940';
+        ctx.fillStyle = oreId === 6 ? '#1B0E14' : '#0D101B';
+        ctx.strokeStyle = oreId === 0 ? '#222940' : rgbStr(ore.rgb, 0.45);
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.roundRect(cx, cy, side, side, rad);
         ctx.fill();
         ctx.stroke();
+
+        /* Partial Tough hit indicator pip */
+        if (oreId === 1 && ex.rf_cell_hits(idx) > 0) {
+          ctx.fillStyle = rgbStr(ore.rgb, 0.9);
+          ctx.beginPath();
+          ctx.arc(cx + side * 0.5, cy + side - 6, 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      /* Ore glyph badge (non-numeric, colour-blind-safe) */
+      if (ore.glyph) {
+        ctx.fillStyle = ttl > 0 ? 'rgba(5,6,11,0.82)' : rgbStr(ore.rgb, 0.85);
+        ctx.font = `700 ${Math.max(9, Math.round(side * 0.28))}px -apple-system, sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'top';
+        ctx.fillText(ore.glyph, cx + side - 4, cy + 3);
       }
     }
   }
@@ -403,30 +521,103 @@ function renderCanvas(nowTs = performance.now()) {
       else if (wrapAnim.dir === 1) droneCy += off;
     }
   }
-  const mood = ex.rf_status() === 1 ? 'happy' : ex.rf_status() === 3 ? 'sad' : 'idle';
-  const scale = Math.min(0.55, Math.max(0.3, side / 85));
+  const mood = ex.rf_status() === 3 ? 'sad' : 'idle';
+  const scale = Math.min(0.55, Math.max(0.28, side / 86));
   drawRobot(ctx, droneCx, droneCy - 2, scale, mood, ex.rf_ticks() * 0.25, neon ? 'neon' : 'soft');
   ctx.restore();
 }
 
-function renderHud() {
-  const lv = ex.rf_level();
-  const alive = ex.rf_alive(), gCells = ex.rf_goal_cells();
-  $('rf-power').textContent = String(ex.rf_power());
-  const net = ex.rf_net_last();
-  const netEl = $('rf-net');
-  netEl.textContent = ex.rf_ticks() ? (net >= 0 ? `+${net}/t` : `${net}/t`) : '';
-  netEl.className = 'mono ' + (net > 0 ? 'pos' : net < 0 ? 'neg' : '');
-  $('rf-alive').textContent = `${alive}/${gCells}`;
-  const gt = ex.rf_goal_ticks();
-  $('rf-tick').textContent = gt ? `${ex.rf_sustain()}/${gt}` : String(ex.rf_ticks());
-  $('rf-par').textContent = `${ex.rf_prog_len()}/${ex.rf_line_cap()}`;
+function fmtRate(x10) {
+  return '+' + (x10 / 10).toFixed(1) + '/t';
+}
 
-  const pcIdx = ex.rf_pc() >> 2;
-  const n = ex.rf_prog_len();
-  $('rf-caption').textContent = (n > 0 && pcIdx < n)
-    ? core.s('rf_fmt_caption', pcIdx)
-    : TIERS[lv].name + ' — ' + TIERS[lv].goal;
+function getNextUnlockOffers() {
+  const bank = ex.rf_bank_power();
+  const offers = [];
+  const fCost = ex.rf_field_cost();
+  if (fCost > 0) {
+    const nextF = FIELD_NAMES[ex.rf_field_tier() + 1] || 'Next';
+    offers.push({ label: `Field ${nextF}`, cost: fCost, canBuy: bank >= fCost, buy: () => ex.rf_buy_field() });
+  }
+  const opCost = ex.rf_next_cost();
+  if (opCost > 0) {
+    const t = TIER_UNLOCKS[ex.rf_unlocked_tier() + 1];
+    offers.push({ label: t ? t.name : 'Next Op', cost: opCost, canBuy: bank >= opCost, buy: () => ex.rf_unlock_next() });
+  }
+  const om = ex.rf_ore_mask();
+  for (let o = 1; o < ORES.length; o++) {
+    if (!((om >> o) & 1)) {
+      const oc = ex.rf_ore_cost(o);
+      offers.push({ label: `${ORES[o].glyph} ${ORES[o].name}`, cost: oc, canBuy: bank >= oc, buy: () => ex.rf_buy_ore(o) });
+      break;
+    }
+  }
+  const spdCost = ex.rf_upg_cost(0);
+  if (spdCost > 0) {
+    offers.push({ label: `Speed Lv${ex.rf_upg_level(0) + 1}`, cost: spdCost, canBuy: bank >= spdCost, buy: () => ex.rf_buy_upg(0) });
+  }
+  offers.sort((a, b) => a.cost - b.cost);
+  return offers.slice(0, 3);
+}
+
+function renderShopStrip() {
+  const wrap = $('rf-shop-strip');
+  wrap.replaceChildren();
+  const offers = getNextUnlockOffers();
+  if (offers.length === 0) {
+    const done = h('button', 'rf-shop-chip can-buy', '');
+    done.type = 'button';
+    done.append(h('span', null, 'All unlocked!'), h('small', null, 'Open Shop'));
+    done.addEventListener('click', openTree);
+    wrap.append(done);
+    return;
+  }
+  for (const off of offers) {
+    const btn = h('button', 'rf-shop-chip' + (off.canBuy ? ' can-buy' : ''));
+    btn.type = 'button';
+    btn.append(h('span', null, off.label), h('small', 'mono', `⚡${off.cost}`));
+    btn.addEventListener('click', () => {
+      tryFullscreenOnce();
+      if (off.canBuy && off.buy()) {
+        saveProgress();
+        showBanner(`Unlocked ${off.label}!`, true);
+        renderAll();
+      } else {
+        openTree();
+      }
+    });
+    wrap.append(btn);
+  }
+}
+
+function renderHud() {
+  const bank = ex.rf_bank_power();
+  const qIdx = activeQuestIdx();
+  const qDoneAll = (ex.rf_quest_mask() === ((1 << QUESTS.length) - 1));
+  $('rf-quest-btn').textContent = qDoneAll
+    ? '★ All 10 Quests Complete!'
+    : `🎯 ${QUESTS[qIdx].name}: ${QUESTS[qIdx].goal} (+⚡${QUESTS[qIdx].reward})`;
+  $('rf-upg-btn').textContent = '⚡' + bank;
+
+  $('rf-rate').textContent = fmtRate(ex.rf_rate_x10());
+  $('rf-best').textContent = 'Best ' + fmtRate(ex.rf_best_rate_x10());
+  $('rf-bank-hud').textContent = '⚡' + bank;
+  $('rf-power').textContent = 'Cap ' + ex.rf_power();
+
+  const total = ex.rf_w() * ex.rf_h();
+  $('rf-alive').textContent = `${ex.rf_alive()}/${total}`;
+  $('rf-field-lbl').textContent = `${ex.rf_w()}×${ex.rf_h()}`;
+  $('rf-par').textContent = `${ex.rf_prog_len()}/${ex.rf_line_cap()}`;
+  const dEl = $('rf-dirty-lbl');
+  dEl.textContent = dirty ? '● Draft' : (running ? 'Live' : 'Paused');
+  dEl.className = 'mono ' + (dirty ? 'dirty' : (running ? 'pos' : ''));
+
+  const cell = ex.rf_drone_y() * ex.rf_w() + ex.rf_drone_x();
+  const ore = ORES[ex.rf_cell_ore(cell)] || ORES[0];
+  $('rf-caption').textContent = `Under drone: ${ore.glyph ? ore.glyph + ' ' : ''}${ore.name} (${ore.rate}) — ${ore.desc}`;
+
+  $('rf-hint-btn').textContent = `Hint ${hintLevel}/3`;
+  syncRunButton();
 
   if (showDetails) {
     $('rf-regs').textContent = [5, 6, 7, 28, 10, 1]
@@ -440,15 +631,15 @@ function renderProgram() {
   list.replaceChildren();
   const n = ex.rf_prog_len();
   const pcIdx = ex.rf_pc() >> 2;
-  const lv = ex.rf_level();
 
-  if (n === 0 && mode !== 'copy') {
-    list.append(h('li', 'rf-empty', 'Tap "+ Op" to add an unlocked instruction, or tap Watch / Copy.'));
+  if (n === 0) {
+    list.append(h('li', 'rf-empty', 'Draft is empty. Tap "+ Op" to build, then tap ⚡ Apply (your field keeps running!).'));
     return;
   }
 
   for (let i = 0; i < n; i++) {
-    const li = h('li', 'rf-row' + (i === pcIdx ? ' is-pc' : ''));
+    const isPc = !dirty && i === pcIdx;
+    const li = h('li', 'rf-row' + (isPc ? ' is-pc' : ''));
     const pc = h('span', 'rf-pc-num mono', String(i * 4).padStart(2, '0'));
     const asm = h('span', 'rf-asm mono', core.s('rf_fmt_instr', i, showDetails ? 1 : 0));
     li.append(pc, asm);
@@ -458,56 +649,22 @@ function renderProgram() {
     }
     li.addEventListener('click', () => {
       tryFullscreenOnce();
-      stopRun();
-      if (mode === 'watch') { mode = 'do'; syncModePills(); }
+      /* Live edit while running — do NOT stopRun()! */
       openSheet(i);
     });
     list.append(li);
   }
-
-  if (mode === 'copy') {
-    const solN = ex.rf_sol_count(lv);
-    for (let i = n; i < solN; i++) {
-      const li = h('li', 'rf-row is-ghost');
-      li.append(
-        h('span', 'rf-pc-num mono', '+'),
-        h('span', 'rf-asm mono', core.s('rf_fmt_sol', lv, i))
-      );
-      li.addEventListener('click', () => {
-        tryFullscreenOnce();
-        stopRun();
-        copySolStep(lv, i);
-      });
-      list.append(li);
-    }
-  }
-}
-
-function copySolStep(lv, idx) {
-  const n = ex.rf_prog_len();
-  const saved = [];
-  for (let i = 0; i < n; i++) {
-    saved.push([ex.rf_instr_op(i), ex.rf_instr_rd(i), ex.rf_instr_rs1(i), ex.rf_instr_rs2(i), ex.rf_instr_imm(i)]);
-  }
-  ex.rf_load_sol(lv);
-  const target = [ex.rf_instr_op(idx), ex.rf_instr_rd(idx), ex.rf_instr_rs1(idx), ex.rf_instr_rs2(idx), ex.rf_instr_imm(idx)];
-  ex.rf_clear();
-  for (const ins of saved) ex.rf_insert(ex.rf_prog_len(), ...ins);
-  ex.rf_insert(ex.rf_prog_len(), ...target);
-  ex.rf_reset();
-  renderAll();
 }
 
 function renderAll(nowTs) {
-  renderLevels();
   renderHud();
   renderCanvas(nowTs);
+  renderShopStrip();
   renderProgram();
 }
 
-/* --- Unlock Tree & Side Upgrades Sheet --- */
+/* --- Shop & Unlocks Sheet (does NOT stop live mining!) --- */
 function openTree() {
-  stopRun();
   renderTree();
   $('rf-tree').hidden = false;
 }
@@ -515,30 +672,70 @@ function closeTree() { $('rf-tree').hidden = true; }
 
 function renderTree() {
   const bank = ex.rf_bank_power();
-  const maxU = ex.rf_unlocked_tier();
-  $('rf-tree-title').textContent = `Unlock Tree · ⚡${bank} banked`;
+  $('rf-tree-title').textContent = `Shop · ⚡${bank} banked`;
 
+  /* Field expansion */
+  const fBox = $('rf-tree-field');
+  fBox.replaceChildren();
+  const ft = ex.rf_field_tier(), fCost = ex.rf_field_cost();
+  if (fCost > 0) {
+    fBox.append(h('strong', null, `Field Size: ${FIELD_NAMES[ft]} → ${FIELD_NAMES[ft + 1]}`));
+    const btn = h('button', 'rf-btn rf-primary', `Expand to ${FIELD_NAMES[ft + 1]} · ⚡${fCost}`);
+    btn.type = 'button';
+    btn.disabled = bank < fCost;
+    btn.addEventListener('click', () => {
+      if (ex.rf_buy_field()) { saveProgress(); renderTree(); renderAll(); }
+    });
+    fBox.append(btn);
+  } else {
+    fBox.append(h('strong', null, 'Field Size: 8×8 (Max)'));
+  }
+
+  /* Next RV32I Instruction Tier */
   const nextBox = $('rf-tree-next');
   nextBox.replaceChildren();
-  if (maxU + 1 < TIERS.length) {
+  const maxU = ex.rf_unlocked_tier();
+  if (maxU + 1 < TIER_UNLOCKS.length) {
     const cost = ex.rf_next_cost();
-    nextBox.append(h('strong', null, 'Next: ' + TIERS[maxU + 1].name));
-    nextBox.append(h('div', null, TIERS[maxU + 1].goal));
-    const btn = h('button', 'rf-btn rf-primary', `Unlock for ⚡${cost}`);
+    const t = TIER_UNLOCKS[maxU + 1];
+    nextBox.append(h('strong', null, 'Next Op: ' + t.name), h('div', null, t.desc));
+    const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ⚡${cost}`);
     btn.type = 'button';
     btn.disabled = bank < cost;
     btn.addEventListener('click', () => {
       if (ex.rf_unlock_next()) {
         saveProgress();
-        closeTree();
-        enterTier(ex.rf_unlocked_tier());
+        renderTree();
+        renderAll();
+        showBanner(`Unlocked ${t.name}! Tap "▶ Watch Op" to see a 1-cell demo.`, true);
       }
     });
     nextBox.append(btn);
   } else {
-    nextBox.append(h('strong', null, 'All 10 RV32I tiers unlocked!'));
+    nextBox.append(h('strong', null, 'All 10 RV32I instruction tiers unlocked!'));
   }
 
+  /* 6 Unlockable Ore Veins */
+  const oWrap = $('rf-tree-ores');
+  oWrap.replaceChildren();
+  const om = ex.rf_ore_mask();
+  for (let o = 1; o < ORES.length; o++) {
+    const ore = ORES[o];
+    const owned = ((om >> o) & 1) !== 0;
+    const cost = ex.rf_ore_cost(o);
+    const card = h('div', 'rf-upg-card');
+    card.append(h('strong', null, `${ore.glyph} ${ore.name} (${ore.rate})`), h('span', null, ore.desc));
+    const btn = h('button', 'rf-btn rf-pill', owned ? 'Active' : `⚡${cost}`);
+    btn.type = 'button';
+    btn.disabled = owned || bank < cost;
+    btn.addEventListener('click', () => {
+      if (ex.rf_buy_ore(o)) { saveProgress(); renderTree(); renderAll(); }
+    });
+    card.append(btn);
+    oWrap.append(card);
+  }
+
+  /* Side upgrades */
   const upgs = $('rf-tree-upgs');
   upgs.replaceChildren();
   const names = ['Tick Speed', 'Fade Time', 'Line Cap'];
@@ -550,11 +747,7 @@ function renderTree() {
     btn.type = 'button';
     btn.disabled = !cost || bank < cost;
     btn.addEventListener('click', () => {
-      if (ex.rf_buy_upg(k)) {
-        saveProgress();
-        renderTree();
-        renderAll();
-      }
+      if (ex.rf_buy_upg(k)) { saveProgress(); renderTree(); renderAll(); }
     });
     card.append(btn);
     upgs.append(card);
@@ -564,7 +757,38 @@ function renderTree() {
   $('rf-neon-btn').textContent = neon ? 'Bloom: Neon (vis_core)' : 'Bloom: Soft pastel';
 }
 
-/* --- Tap-only instruction editor (unlock-gated) --- */
+/* --- Isolated 1-2 Cell Single-Instruction Demo (Watch NEVER shows solutions) --- */
+function closeDemo() {
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = 0; }
+  $('rf-demo').hidden = true;
+}
+
+function playDemo() {
+  if (demoTimer) { clearInterval(demoTimer); demoTimer = 0; }
+  const idx = Math.min(OP_DEMOS.length - 1, ex.rf_unlocked_tier());
+  const d = OP_DEMOS[idx];
+  $('rf-demo-title').textContent = 'Watch Op: ' + d.title;
+  $('rf-demo-note').textContent = d.note + ' (Isolated 1–2 cell example — never solves your field!)';
+  $('rf-demo-code').textContent = d.code;
+
+  let frameIdx = 0;
+  const drawFrame = () => {
+    const f = d.frames[frameIdx % d.frames.length];
+    const wrap = $('rf-demo-cells');
+    wrap.replaceChildren();
+    f.lit.forEach((isLit, ci) => {
+      const c = h('div', 'rf-demo-cell' + (isLit ? ' is-lit' : ''), ci === f.d ? '🤖' : '');
+      wrap.append(c);
+    });
+    $('rf-demo-step').textContent = `Step ${(frameIdx % d.frames.length) + 1}/${d.frames.length}: ${f.msg}`;
+    frameIdx++;
+  };
+  drawFrame();
+  demoTimer = setInterval(drawFrame, 1300);
+  $('rf-demo').hidden = false;
+}
+
+/* --- Tap-only instruction editor (unlock-gated, live-edit safe) --- */
 function opFields(op) {
   if (op === 0) return ['rd', 'imm'];
   if (op === 1 || op === 12 || op === 13 || op === 14) return ['rd', 'rs1', 'imm'];
@@ -605,7 +829,7 @@ function fmtDraft() {
 }
 
 function renderSheet() {
-  $('rf-sheet-title').textContent = editIdx < 0 ? 'Add instruction' : `Edit line ${editIdx * 4}`;
+  $('rf-sheet-title').textContent = editIdx < 0 ? 'Add instruction (live field keeps running)' : `Edit line ${editIdx * 4}`;
   $('rf-sheet-save').textContent = editIdx < 0 ? 'Insert' : 'Save';
   $('rf-sheet-del').hidden = editIdx < 0;
 
@@ -699,7 +923,7 @@ function openSheet(idx) {
 function closeSheet() { $('rf-sheet').hidden = true; }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.15');
+  core = await loadCore('./refresh.wasm?v=20261215.16');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -707,10 +931,17 @@ async function boot() {
   });
   window.addEventListener('pointerdown', () => { if (lockin && lockin.active) lockin.skip(); }, { passive: true });
   ex.rf_init_fresh();
+  ex.rf_farm_init();
   loadProgress();
+  ex.rf_farm_apply();
 
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);
   $('rf-upg-btn').addEventListener('click', () => { tryFullscreenOnce(); openTree(); });
+  $('rf-quest-btn').addEventListener('click', () => {
+    tryFullscreenOnce();
+    const q = QUESTS[activeQuestIdx()];
+    showBanner(`🎯 ${q.name}: ${q.goal} (Reward +⚡${q.reward})`, false);
+  });
   $('rf-tree-close').addEventListener('click', closeTree);
   $('rf-tree').addEventListener('click', (e) => { if (e.target === $('rf-tree')) closeTree(); });
   $('rf-neon-btn').addEventListener('click', () => {
@@ -720,6 +951,11 @@ async function boot() {
     renderCanvas();
   });
 
+  $('rf-demo-close').addEventListener('click', closeDemo);
+  $('rf-demo-replay').addEventListener('click', playDemo);
+  $('rf-demo').addEventListener('click', (e) => { if (e.target === $('rf-demo')) closeDemo(); });
+  $('rf-watch-btn').addEventListener('click', () => { tryFullscreenOnce(); playDemo(); });
+
   $('rf-details-btn').addEventListener('click', () => {
     tryFullscreenOnce();
     showDetails = !showDetails;
@@ -728,41 +964,19 @@ async function boot() {
     renderAll();
   });
 
-  for (const btn of $('rf-modes').querySelectorAll('button')) {
-    btn.addEventListener('click', () => {
-      tryFullscreenOnce();
-      stopRun();
-      mode = btn.dataset.mode;
-      syncModePills();
-      if (mode === 'watch') {
-        ex.rf_load_sol(ex.rf_level());
-        showBanner('Watching reference solution — tap Pause anytime, or switch to Copy / Do.', false);
-        renderAll();
-        startRun();
-      } else if (mode === 'copy') {
-        ex.rf_clear();
-        showBanner('Copy mode: tap each dashed line below to insert it, then tap Run.', false);
-        renderAll();
-      } else {
-        ex.rf_clear();
-        showBanner('Do mode: build your loop with "+ Op" (only unlocked ops shown), then tap Run!', false);
-        renderAll();
-      }
-    });
-  }
-
+  /* 3-step progressive hints: (1) nudge -> (2) op -> (3) single line */
   $('rf-hint-btn').addEventListener('click', () => {
     tryFullscreenOnce();
-    hintOpen = !hintOpen;
-    showBanner(hintOpen ? 'Hint: ' + TIERS[ex.rf_level()].hint : '', false);
+    hintLevel = (hintLevel % 3) + 1;
+    const q = QUESTS[activeQuestIdx()];
+    showBanner(`Hint ${hintLevel}/3: ${q.hints[hintLevel - 1]}`, false);
+    renderHud();
   });
 
   $('rf-add-btn').addEventListener('click', () => {
     tryFullscreenOnce();
-    stopRun();
-    if (mode === 'watch') { mode = 'do'; syncModePills(); }
     if (ex.rf_prog_len() >= ex.rf_line_cap()) {
-      showBanner('Line cap reached (' + ex.rf_line_cap() + '). Upgrade Line Cap in ⚡ or use a loop!', false);
+      showBanner('Line cap reached (' + ex.rf_line_cap() + '). Upgrade Line Cap in Shop or use a loop!', false);
       return;
     }
     openSheet(-1);
@@ -770,14 +984,25 @@ async function boot() {
 
   $('rf-run').addEventListener('click', () => {
     tryFullscreenOnce();
-    if (running) stopRun(); else startRun();
+    if (dirty) {
+      ex.rf_farm_apply();
+      dirty = false;
+      saveProgress();
+      showBanner('Applied updated program to live field!', true);
+      if (!running) startRun(); else renderAll();
+    } else if (running) {
+      stopRun();
+    } else {
+      startRun();
+    }
   });
 
   $('rf-step').addEventListener('click', () => {
     tryFullscreenOnce();
     stopRun();
-    if (ex.rf_prog_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
-    if (ex.rf_status() !== 0) ex.rf_reset();
+    if (dirty) { ex.rf_farm_apply(); dirty = false; }
+    if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
+    if (ex.rf_status() !== 0) ex.rf_farm_apply();
     const st = ex.rf_step();
     const wdir = ex.rf_last_wrap();
     if (wdir) wrapAnim = { dir: wdir, startTs: performance.now() };
@@ -794,25 +1019,24 @@ async function boot() {
 
   $('rf-reset').addEventListener('click', () => {
     tryFullscreenOnce();
-    stopRun();
     ex.rf_reset();
-    showBanner('', false);
+    dirty = false;
+    showBanner('Drone reset to (0,0) and capacitor recharged — bank ⚡ kept.', false);
     renderAll();
   });
 
   $('rf-clear').addEventListener('click', () => {
     tryFullscreenOnce();
-    stopRun();
-    if (mode === 'watch') { mode = 'do'; syncModePills(); }
     ex.rf_clear();
-    showBanner('', false);
+    dirty = true;
+    showBanner('Draft cleared — live field keeps running until you tap ⚡ Apply.', false);
     renderAll();
   });
 
   $('rf-sheet-close').addEventListener('click', closeSheet);
   $('rf-sheet').addEventListener('click', (e) => { if (e.target === $('rf-sheet')) closeSheet(); });
   $('rf-sheet-del').addEventListener('click', () => {
-    if (editIdx >= 0) { ex.rf_delete(editIdx); ex.rf_reset(); }
+    if (editIdx >= 0) { ex.rf_delete(editIdx); dirty = true; saveProgress(); }
     closeSheet();
     renderAll();
   });
@@ -822,13 +1046,15 @@ async function boot() {
       ? ex.rf_insert(ex.rf_prog_len(), op, rd, rs1, rs2, imm)
       : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
     if (!ok) { showBanner('Locked op or line cap reached!', false); return; }
-    ex.rf_reset();
+    dirty = true;
+    saveProgress();
     closeSheet();
     renderAll();
   });
 
   window.addEventListener('resize', () => renderCanvas());
-  enterTier(ex.rf_unlocked_tier());
+  renderAll();
+  startRun();
 }
 
 boot().catch((err) => {

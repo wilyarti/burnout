@@ -1311,6 +1311,124 @@ static void test_refresh(void) {
     CHECK(rs.status == RSTAT_WON && rs.power > p_at_300,
           "refresh tier 7 8x8 torus loop net-positive power (%d -> %d)", p_at_300, rs.power);
 
+    /* 6b. Issue #45: Persistent farm — all 7 ore semantics, live-edit while running, economy pacing, v2 save */
+    {
+        RefreshState fm;
+        ref_init_fresh(&fm);
+        fm.unlocked_tier = 9u;
+        ref_farm_init(&fm);
+        CHECK(fm.farm_mode == 1u && fm.w == 1u && fm.h == 1u && fm.ore[0] == ORE_PLAIN, "farm init 1x1 plain");
+
+        /* ORE_TOUGH: needs 2 MINEs in a row to light */
+        fm.ore[0] = ORE_TOUGH; fm.ttl[0] = 0u; fm.tough_hits[0] = 0u;
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_prog_insert(&fm, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm);
+        CHECK(fm.ttl[0] == 0u && fm.tough_hits[0] == 1u, "tough ore 1st MINE does not light");
+        ref_step(&fm);
+        CHECK(fm.ttl[0] > 0u && fm.tough_lit == 1u, "tough ore 2nd MINE lights");
+
+        /* ORE_UNSTABLE: decays 3x faster than Plain */
+        fm.ore[0] = ORE_UNSTABLE; fm.ttl[0] = 0u;
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_prog_insert(&fm, 1, ROP_J,  0, 0, 0, 0);
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm);
+        u32 t_u1 = fm.ttl[0];
+        ref_step(&fm);
+        u32 t_u2 = fm.ttl[0];
+        CHECK(t_u1 - t_u2 == 3u, "unstable ore fades 3x faster (%u -> %u)", t_u1, t_u2);
+
+        /* ORE_PARITY: MINE toggles on <-> off */
+        fm.ore[0] = ORE_PARITY; fm.ttl[0] = 0u;
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_prog_insert(&fm, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm);
+        CHECK(fm.ttl[0] > 0u, "parity ore 1st MINE turns ON");
+        ref_step(&fm);
+        CHECK(fm.ttl[0] == 0u, "parity ore 2nd MINE toggles OFF");
+
+        /* ORE_RICH: pays popcount8(ore_val) instant bonus on light */
+        fm.ore[0] = ORE_RICH; fm.ore_val[0] = 0x3Du; /* popcount = 5 */
+        fm.ttl[0] = 0u;
+        u32 bank_before = fm.bank_power;
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm);
+        /* +2/t gen + 5 instant bonus - 1 mine cost = +6 */
+        CHECK(fm.bank_power >= bank_before + 6u && ref_popcount8(0x3Du) == 5u,
+              "rich ore pays popcount bonus (%u -> %u)", bank_before, fm.bank_power);
+
+        /* ORE_DUD: costs -4 power, never lights, SENSE returns -1, ORE returns 6 */
+        fm.ore[0] = ORE_DUD; fm.ttl[0] = 0u; fm.power = 24;
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_LW, 6, 3, 0, REF_OFF_SENSE);
+        ref_prog_insert(&fm, 1, ROP_LW, 7, 3, 0, REF_OFF_ORE);
+        ref_prog_insert(&fm, 2, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm); ref_step(&fm);
+        CHECK(fm.regs[6] == 0xFFFFFFFFu && fm.regs[7] == (u32)ORE_DUD, "dud SENSE=-1 and ORE=6");
+        i32 p_pre = fm.power;
+        ref_step(&fm);
+        CHECK(fm.ttl[0] == 0u && fm.power == p_pre - 5 && fm.dud_hits >= 1u,
+              "dud mine costs -4 (-5 w/ mine) and never lights (%d -> %d)", p_pre, fm.power);
+
+        /* ORE_LINKED: pays +3/t only when left & right torus neighbours are lit */
+        fm.bank_power = 500u;
+        CHECK(ref_buy_field(&fm) == 1u && fm.w == 2u, "farm expand to 2x1");
+        CHECK(ref_buy_field(&fm) == 1u && fm.w == 4u, "farm expand to 4x1");
+        fm.ore[0] = ORE_PLAIN; fm.ore[1] = ORE_LINKED; fm.ore[2] = ORE_PLAIN; fm.ore[3] = ORE_PLAIN;
+        fm.ttl[0] = 0u; fm.ttl[1] = 20u; fm.ttl[2] = 0u; fm.ttl[3] = 0u;
+        fm.linked_paid = 0u;
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_J, 0, 0, 0, 0);
+        ref_farm_apply_prog(&fm);
+        ref_step(&fm);
+        CHECK(fm.linked_paid == 0u && fm.net_last == 0, "linked ore pays 0 without lit neighbours");
+        fm.ttl[0] = 20u; fm.ttl[2] = 20u;
+        ref_step(&fm);
+        CHECK(fm.linked_paid == 1u && fm.net_last == 5, "linked ore pays +3/t (+2 neighbours = +5) when L+R lit");
+
+        /* Live-edit while running: editing draft does not wipe running program, ttl, or bank */
+        u32 keep_bank = fm.bank_power;
+        u32 keep_ttl1 = fm.ttl[1];
+        ref_prog_clear(&fm);
+        ref_prog_insert(&fm, 0, ROP_LI, 5, 0, 0, 1);
+        ref_prog_insert(&fm, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+        ref_prog_insert(&fm, 2, ROP_SW, 0, 3, 5, REF_OFF_MOVE);
+        ref_prog_insert(&fm, 3, ROP_J,  0, 0, 0, -8);
+        CHECK(fm.run_len == 1u && fm.prog_len == 4u, "draft edit keeps live run_prog separate");
+        ref_step(&fm);
+        CHECK(fm.bank_power > keep_bank, "live field keeps earning while player edits draft");
+        ref_farm_apply_prog(&fm);
+        CHECK(fm.run_len == 4u && fm.ttl[1] > 0u && fm.ttl[1] <= keep_ttl1 && fm.bank_power > keep_bank,
+              "apply hot-swaps draft without wiping field charge or bank");
+
+        /* Economy pacing + v2 12-word save/load roundtrip */
+        for (u32 t = 0; t < 60u; t++) ref_step(&fm);
+        CHECK(fm.rate_x10 >= 20u && fm.best_rate_x10 >= fm.rate_x10,
+              "farm rolling rate_x10=%u best=%u", fm.rate_x10, fm.best_rate_x10);
+        CHECK(ref_buy_ore(&fm, ORE_TOUGH) == 1u && ((fm.ore_mask >> ORE_TOUGH) & 1u), "buy tough ore");
+        u32 v2[REF_SAVE_WORDS];
+        ref_save_blob(&fm, v2);
+        CHECK(v2[0] == REF_SAVE_VER, "v2 save header");
+        RefreshState fm2;
+        ref_init_fresh(&fm2);
+        ref_farm_init(&fm2);
+        CHECK(ref_load_blob(&fm2, v2) == 1u, "v2 load ok");
+        CHECK(fm2.field_tier == fm.field_tier && fm2.ore_mask == fm.ore_mask &&
+              fm2.quest_mask == fm.quest_mask && fm2.best_rate_x10 == fm.best_rate_x10,
+              "v2 save/load preserves farm state");
+        v2[0] = 99u;
+        CHECK(ref_load_blob(&fm2, v2) == 0u, "v2 load rejects bad version");
+    }
+
     /* 7. Grid 8x8 instruction-driven clock drops & overflow */
     MiniGrid mg;
     mg_start(&mg, 0, 77);

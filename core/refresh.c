@@ -1,7 +1,8 @@
-/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
+/* BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36, #45).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 /* Flat C99, single static RefreshState, zero heap allocation, real 32-bit RV32I VM.
- * 10-tier unlock tree, ROWMASK bitmask sense, tick-driven bloom/fade, save/load blob. */
+ * Persistent field (1x1 -> 8x8), 7 ore types, live-edit while running, unlock shop,
+ * ROWMASK/ORE/VAL MMIO, tick-driven bloom/fade, v2 save/load blob. */
 #include "refresh.h"
 
 #ifdef __wasm__
@@ -26,6 +27,13 @@ static const char *const k_dirs[4] = { "NORTH", "EAST", "SOUTH", "WEST" };
 static i32 sext(u32 v, u32 bits) {
     u32 m = 1u << (bits - 1u);
     return (i32)((v ^ m) - m);
+}
+
+u32 ref_popcount8(u32 v) {
+    u32 c = 0u;
+    v &= 0xFFu;
+    while (v) { c += v & 1u; v >>= 1u; }
+    return c;
 }
 
 /* --- Real 32-bit RV32I encoder --- */
@@ -94,7 +102,7 @@ typedef struct {
     i32 start_power;
     u32 unlock_cost;
     u32 prelit_row0;
-    u32 lowlit_row0; /* cells pre-lit with low charge (8 ticks) for Tier 8 TICKS/bge */
+    u32 lowlit_row0;
     u32 sol_len;
     const RefInstr *sol;
 } RefTierDef;
@@ -107,14 +115,11 @@ typedef struct {
 #define R_T2 7
 #define R_T3 28
 
-/* Tier 0: MINE only (1x1, 3-line cap, par 1) */
 static const RefInstr k_sol0[] = {
     { ROP_SW, 0, R_GP, R_X0, REF_OFF_MINE },
 };
-
-/* Tier 1: MOVE + li directions (4x1, 8-line cap, par 8) */
 static const RefInstr k_sol1[] = {
-    { ROP_LI, R_T0, 0,    0,    1 }, /* EAST */
+    { ROP_LI, R_T0, 0,    0,    1 },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_MOVE },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
@@ -123,19 +128,15 @@ static const RefInstr k_sol1[] = {
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_MOVE },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
 };
-
-/* Tier 2: j start forever loop (4x1, par 4) */
 static const RefInstr k_sol2[] = {
     { ROP_LI, R_T0, 0,    0,    1 },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_MOVE },
     { ROP_J,  0,    0,    0,   -8 },
 };
-
-/* Tier 3: Grid 4x4 (2 rows by hand before counted loop, par 17) */
 static const RefInstr k_sol3[] = {
-    { ROP_LI, R_T0, 0,    0,    1 }, /* EAST */
-    { ROP_LI, R_T1, 0,    0,    2 }, /* SOUTH */
+    { ROP_LI, R_T0, 0,    0,    1 },
+    { ROP_LI, R_T1, 0,    0,    2 },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_MOVE },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
@@ -152,8 +153,6 @@ static const RefInstr k_sol3[] = {
     { ROP_SW, 0,    R_GP, R_T0, REF_OFF_MOVE },
     { ROP_SW, 0,    R_GP, R_X0, REF_OFF_MINE },
 };
-
-/* Tier 4: addi + bne counted loop across 4x4 torus (par 9) */
 static const RefInstr k_sol4[] = {
     { ROP_LI,   R_T0, 0,    0,    1 },
     { ROP_LI,   R_T1, 0,    0,    2 },
@@ -165,8 +164,6 @@ static const RefInstr k_sol4[] = {
     { ROP_SW,   0,    R_GP, R_T1, REF_OFF_MOVE },
     { ROP_J,    0,    0,    0,   -24 },
 };
-
-/* Tier 5: lw SENSE + beq/bne (skip live bits to save power, par 8) */
 static const RefInstr k_sol5[] = {
     { ROP_LI,   R_T0, 0,    0,    1 },
     { ROP_LI,   R_T2, 0,    0,    4 },
@@ -177,8 +174,6 @@ static const RefInstr k_sol5[] = {
     { ROP_ADDI, R_T2, R_T2, 0,   -1 },
     { ROP_BNE,  0,    R_T2, R_X0, -20 },
 };
-
-/* Tier 6: Bitmask sense ROWMASK + andi + srli (par 10) */
 static const RefInstr k_sol6[] = {
     { ROP_LI,   R_T0, 0,    0,    1 },
     { ROP_LI,   R_T2, 0,    0,    4 },
@@ -191,8 +186,6 @@ static const RefInstr k_sol6[] = {
     { ROP_ADDI, R_T2, R_T2, 0,   -1 },
     { ROP_BNE,  0,    R_T2, R_X0, -24 },
 };
-
-/* Tier 7: 8x8 torus + nested loops (par 9) */
 static const RefInstr k_sol7[] = {
     { ROP_LI,   R_T0, 0,    0,    1 },
     { ROP_LI,   R_T1, 0,    0,    2 },
@@ -204,8 +197,6 @@ static const RefInstr k_sol7[] = {
     { ROP_SW,   0,    R_GP, R_T1, REF_OFF_MOVE },
     { ROP_J,    0,    0,    0,   -24 },
 };
-
-/* Tier 8: blt/bge + lw TICKS (re-mine only low-charge bits < 20 ticks, par 9) */
 static const RefInstr k_sol8[] = {
     { ROP_LI,   R_T0, 0,    0,    1 },
     { ROP_LI,   R_T2, 0,    0,    4 },
@@ -217,51 +208,84 @@ static const RefInstr k_sol8[] = {
     { ROP_ADDI, R_T2, R_T2, 0,   -1 },
     { ROP_BNE,  0,    R_T2, R_X0, -20 },
 };
-
-/* Tier 9: jal / jalr function "do_row" on 4x4 torus (par 11) */
 static const RefInstr k_sol9[] = {
     { ROP_LI,   R_T0, 0,    0,    1 },
     { ROP_LI,   R_T1, 0,    0,    2 },
-    { ROP_JAL,  R_RA, 0,    0,    12 }, /* call do_row (idx 5) */
+    { ROP_JAL,  R_RA, 0,    0,    12 },
     { ROP_SW,   0,    R_GP, R_T1, REF_OFF_MOVE },
     { ROP_J,    0,    0,    0,   -8 },
-    /* do_row: */
     { ROP_LI,   R_T2, 0,    0,    4 },
     { ROP_SW,   0,    R_GP, R_X0, REF_OFF_MINE },
     { ROP_SW,   0,    R_GP, R_T0, REF_OFF_MOVE },
     { ROP_ADDI, R_T2, R_T2, 0,   -1 },
     { ROP_BNE,  0,    R_T2, R_X0, -12 },
-    { ROP_JALR, R_X0, R_RA, 0,    0 },  /* ret */
+    { ROP_JALR, R_X0, R_RA, 0,    0 },
 };
 
 static const RefTierDef k_tiers[REF_TIERS] = {
-    /* w h decay cap gCell gTick gPow par pDiv startP cost pre0 low0 */
     {  1,1,  12,  3,   1,    0,    0,  1,  1,   12,   0,  0x00u, 0x00u, 1,  k_sol0 },
-    {  4,1,  24,  8,   4,    0,    0,  8,  1,   30,   5,  0x00u, 0x00u, 8,  k_sol1 },
-    {  4,1,  28,  6,   4,   16,    0,  4,  1,   24,  15,  0x00u, 0x00u, 4,  k_sol2 },
-    {  4,4,  64, 18,   8,    0,    0, 17,  1,   40,  25,  0x00u, 0x00u, 17, k_sol3 },
-    {  4,4,  88, 12,  16,   32,    0,  9,  4,   80,  40,  0x00u, 0x00u, 9,  k_sol4 },
-    {  4,4,  80, 12,   4,    0,   42,  8,  1,   18,  55,  0x05u, 0x00u, 8,  k_sol5 },
-    {  4,4,  80, 12,   4,    0,   42, 10,  1,   18,  70,  0x05u, 0x00u, 10, k_sol6 },
-    {  8,8, 300, 14,  64,   70,    0,  9, 32,  320,  90,  0x00u, 0x00u, 9,  k_sol7 },
-    {  4,4,  64, 14,   4,    0,   50,  9,  1,   18, 120,  0x05u, 0x0Au, 9,  k_sol8 },
-    {  4,4,  96, 14,  16,   32,    0, 11,  4,   90, 150,  0x00u, 0x00u, 11, k_sol9 },
+    {  4,1,  24,  8,   4,    0,    0,  8,  1,   30,  12,  0x00u, 0x00u, 8,  k_sol1 },
+    {  4,1,  28,  6,   4,   16,    0,  4,  1,   24,  25,  0x00u, 0x00u, 4,  k_sol2 },
+    {  4,4,  64, 18,   8,    0,    0, 17,  1,   40,  40,  0x00u, 0x00u, 17, k_sol3 },
+    {  4,4,  88, 12,  16,   32,    0,  9,  4,   80,  60,  0x00u, 0x00u, 9,  k_sol4 },
+    {  4,4,  80, 12,   4,    0,   42,  8,  1,   18,  90,  0x05u, 0x00u, 8,  k_sol5 },
+    {  4,4,  80, 12,   4,    0,   42, 10,  1,   18, 130,  0x05u, 0x00u, 10, k_sol6 },
+    {  8,8, 300, 14,  64,   70,    0,  9, 32,  320, 180,  0x00u, 0x00u, 9,  k_sol7 },
+    {  4,4,  64, 14,   4,    0,   50,  9,  1,   18, 240,  0x05u, 0x0Au, 9,  k_sol8 },
+    {  4,4,  96, 14,  16,   32,    0, 11,  4,   90, 320,  0x00u, 0x00u, 11, k_sol9 },
 };
 
-/* --- Unlock gating --- */
+/* --- Persistent field tiers (1x1 -> 2x1 -> 4x1 -> 4x4 -> 8x8) --- */
+typedef struct {
+    u32 w, h, decay_ticks, line_cap, cost;
+} RefFieldDef;
+
+static const RefFieldDef k_fields[REF_FIELD_TIERS] = {
+    { 1, 1,  28,  6,   0 },
+    { 2, 1,  36, 10,  35 },
+    { 4, 1,  52, 14,  90 },
+    { 4, 4, 110, 20, 240 },
+    { 8, 8, 260, 28, 600 },
+};
+
+/* Ore unlock costs (index 0 = Plain is free) */
+static const u32 k_ore_costs[ORE_COUNT] = {
+    0u,    /* ORE_PLAIN    */
+    60u,   /* ORE_TOUGH    */
+    110u,  /* ORE_UNSTABLE */
+    170u,  /* ORE_LINKED   */
+    220u,  /* ORE_PARITY   */
+    280u,  /* ORE_RICH     */
+    140u,  /* ORE_DUD      */
+};
+
+/* Quest power rewards */
+static const u32 k_quest_rewards[REF_QUESTS] = {
+    15u, 30u, 50u, 60u, 90u, 100u, 120u, 140u, 200u, 400u
+};
+
+/* --- Unlock gating & shop --- */
 u32 ref_tier_unlock_cost(u32 tier) {
     return tier < REF_TIERS ? k_tiers[tier].unlock_cost : 0u;
+}
+
+u32 ref_field_cost(u32 next_field_tier) {
+    return next_field_tier < REF_FIELD_TIERS ? k_fields[next_field_tier].cost : 0u;
+}
+
+u32 ref_ore_cost(u32 ore_type) {
+    return ore_type < ORE_COUNT ? k_ore_costs[ore_type] : 0u;
 }
 
 u32 ref_upgrade_cost(const RefreshState *s, u32 kind) {
     u32 cur = (kind == RUPG_SPEED) ? s->upg_speed : (kind == RUPG_FADE) ? s->upg_fade : s->upg_cap;
     if (cur >= 3u) return 0u;
-    return 15u * (cur + 1u);
+    return 25u * (cur + 1u) * (cur + 1u); /* 25, 100, 225 */
 }
 
-/* Returns 1 if (op, rs1, imm) is unlocked at the current tier (or unlocked_tier) */
 u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
-    u32 t = s->level > s->unlocked_tier ? s->level : s->unlocked_tier;
+    u32 t = s->farm_mode ? s->unlocked_tier
+                         : (s->level > s->unlocked_tier ? s->level : s->unlocked_tier);
     switch (op) {
     case ROP_SW:
         if (rs1 == R_GP && imm == REF_OFF_MINE) return 1u;          /* Tier 0+ */
@@ -279,6 +303,8 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
     case ROP_LW:
         if (rs1 == R_GP && imm == REF_OFF_ROWMASK) return t >= 6u;
         if (rs1 == R_GP && imm == REF_OFF_TICKS)   return t >= 8u;
+        if (rs1 == R_GP && imm == REF_OFF_ORE)     return t >= 5u;
+        if (rs1 == R_GP && imm == REF_OFF_VAL)     return t >= 6u;
         return t >= 5u;
     case ROP_BEQ:
         return t >= 5u;
@@ -299,6 +325,49 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
     }
 }
 
+static void refresh_farm_params(RefreshState *s) {
+    u32 ft = s->field_tier < REF_FIELD_TIERS ? s->field_tier : REF_FIELD_TIERS - 1u;
+    const RefFieldDef *fd = &k_fields[ft];
+    s->w = fd->w;
+    s->h = fd->h;
+    s->decay_ticks = fd->decay_ticks + (fd->decay_ticks * s->upg_fade) / 4u;
+    s->line_cap = fd->line_cap + s->upg_cap * 4u;
+    if (s->line_cap > REF_MAX_PROG) s->line_cap = REF_MAX_PROG;
+    s->start_power = 24;
+    s->power_div = 1u;
+}
+
+void ref_farm_populate_ores(RefreshState *s) {
+    u32 n = s->w * s->h;
+    u32 mask = s->ore_mask | 1u;
+    /* Collect unlocked non-plain ores in deterministic order */
+    u8 pool[ORE_COUNT];
+    u32 pn = 0u;
+    for (u32 o = 1u; o < ORE_COUNT; o++) {
+        if ((mask >> o) & 1u) pool[pn++] = (u8)o;
+    }
+    for (u32 i = 0; i < REF_CELLS; i++) {
+        s->ore[i] = ORE_PLAIN;
+        s->ore_val[i] = 0u;
+    }
+    if (pn == 0u || n <= 1u) return;
+    /* Place unlocked ores in a clean, readable repeating pattern; keep cell 0 Plain */
+    static const u8 k_rich_vals[8] = { 0x35u, 0x5Bu, 0x77u, 0xBDu, 0x6Du, 0xE3u, 0x9Fu, 0x57u };
+    for (u32 i = 1u; i < n; i++) {
+        /* Guarantee every unlocked ore appears early, then interleave with Plain (~40% plain) */
+        u8 ot = ORE_PLAIN;
+        if (i <= pn) {
+            ot = pool[i - 1u];
+        } else if ((i % 3u) != 0u) {
+            ot = pool[(i * 5u + (i / s->w) * 3u) % pn];
+        }
+        /* Avoid putting DUD directly adjacent to LINKED on small strips if possible */
+        if (ot == ORE_DUD && (i % s->w) == 0u && s->w >= 4u) ot = ORE_PLAIN;
+        s->ore[i] = ot;
+        if (ot == ORE_RICH) s->ore_val[i] = k_rich_vals[i & 7u];
+    }
+}
+
 u32 ref_unlock_next(RefreshState *s) {
     if (s->unlocked_tier + 1u >= REF_TIERS) return 0u;
     u32 next = s->unlocked_tier + 1u;
@@ -306,6 +375,49 @@ u32 ref_unlock_next(RefreshState *s) {
     if (s->bank_power < cost) return 0u;
     s->bank_power -= cost;
     s->unlocked_tier = next;
+    return 1u;
+}
+
+u32 ref_buy_field(RefreshState *s) {
+    if (s->field_tier + 1u >= REF_FIELD_TIERS) return 0u;
+    u32 next = s->field_tier + 1u;
+    u32 cost = k_fields[next].cost;
+    if (s->bank_power < cost) return 0u;
+    u32 old_w = s->w, old_h = s->h;
+    u16 old_ttl[REF_CELLS];
+    u8  old_flash[REF_CELLS];
+    u8  old_tough[REF_CELLS];
+    for (u32 i = 0; i < REF_CELLS; i++) {
+        old_ttl[i]   = s->ttl[i];
+        old_flash[i] = s->flash[i];
+        old_tough[i] = s->tough_hits[i];
+        s->ttl[i] = 0u; s->flash[i] = 0u; s->tough_hits[i] = 0u;
+    }
+    s->bank_power -= cost;
+    s->field_tier = next;
+    refresh_farm_params(s);
+    /* Preserve existing cell charge at (x, y) across expansion */
+    for (u32 y = 0; y < old_h && y < s->h; y++) {
+        for (u32 x = 0; x < old_w && x < s->w; x++) {
+            u32 oi = y * old_w + x;
+            u32 ni = y * s->w + x;
+            s->ttl[ni]        = old_ttl[oi];
+            s->flash[ni]      = old_flash[oi];
+            s->tough_hits[ni] = old_tough[oi];
+        }
+    }
+    ref_farm_populate_ores(s);
+    return 1u;
+}
+
+u32 ref_buy_ore(RefreshState *s, u32 ore_type) {
+    if (ore_type == 0u || ore_type >= ORE_COUNT) return 0u;
+    if ((s->ore_mask >> ore_type) & 1u) return 0u;
+    u32 cost = k_ore_costs[ore_type];
+    if (s->bank_power < cost) return 0u;
+    s->bank_power -= cost;
+    s->ore_mask |= (1u << ore_type);
+    if (s->farm_mode) ref_farm_populate_ores(s);
     return 1u;
 }
 
@@ -317,7 +429,8 @@ u32 ref_buy_upgrade(RefreshState *s, u32 kind) {
     if (kind == RUPG_SPEED)      s->upg_speed++;
     else if (kind == RUPG_FADE)  s->upg_fade++;
     else if (kind == RUPG_CAP)   s->upg_cap++;
-    ref_reset_run(s);
+    if (s->farm_mode) refresh_farm_params(s);
+    else              ref_reset_run(s);
     return 1u;
 }
 
@@ -344,27 +457,29 @@ u32 ref_cell_bloom_radius(const RefreshState *s, u32 idx) {
     return r > 255u ? 255u : r;
 }
 
-/* Gentle warning pulse in last ~20% of cell lifetime, driven strictly by CPU tick count */
 u32 ref_cell_pulse(const RefreshState *s, u32 idx) {
     if (idx >= REF_CELLS) return 0u;
     u32 ttl = s->ttl[idx];
     u32 d = s->decay_ticks ? s->decay_ticks : 1u;
     if (!ttl || ttl * 5u > d) return 0u;
-    /* Triangle wave 0..255 over 4 CPU ticks */
     u32 ph = s->ticks & 3u;
     return ph == 0u ? 80u : ph == 1u ? 180u : ph == 2u ? 255u : 150u;
 }
 
-/* --- Save / load versioned blob --- */
+/* --- Save / load versioned blob (v2, 12 words) --- */
 void ref_save_blob(const RefreshState *s, u32 out[REF_SAVE_WORDS]) {
-    out[0] = REF_SAVE_VER;
-    out[1] = s->unlocked_tier;
-    out[2] = s->cleared_mask;
-    out[3] = s->bank_power;
-    out[4] = s->upg_speed;
-    out[5] = s->upg_fade;
-    out[6] = s->upg_cap;
-    out[7] = s->neon_mode;
+    out[0]  = REF_SAVE_VER;
+    out[1]  = s->unlocked_tier;
+    out[2]  = s->cleared_mask;
+    out[3]  = s->bank_power;
+    out[4]  = s->upg_speed;
+    out[5]  = s->upg_fade;
+    out[6]  = s->upg_cap;
+    out[7]  = s->neon_mode;
+    out[8]  = s->field_tier;
+    out[9]  = s->ore_mask | 1u;
+    out[10] = s->quest_mask;
+    out[11] = s->best_rate_x10;
 }
 
 u32 ref_load_blob(RefreshState *s, const u32 in[REF_SAVE_WORDS]) {
@@ -376,6 +491,14 @@ u32 ref_load_blob(RefreshState *s, const u32 in[REF_SAVE_WORDS]) {
     s->upg_fade      = in[5] <= 3u ? in[5] : 3u;
     s->upg_cap       = in[6] <= 3u ? in[6] : 3u;
     s->neon_mode     = in[7] ? 1u : 0u;
+    s->field_tier    = in[8] < REF_FIELD_TIERS ? in[8] : REF_FIELD_TIERS - 1u;
+    s->ore_mask      = (in[9] & ((1u << ORE_COUNT) - 1u)) | 1u;
+    s->quest_mask    = in[10] & ((1u << REF_QUESTS) - 1u);
+    s->best_rate_x10 = in[11];
+    if (s->farm_mode) {
+        refresh_farm_params(s);
+        ref_farm_populate_ores(s);
+    }
     return 1u;
 }
 
@@ -400,10 +523,67 @@ static void sync_words(RefreshState *s) {
 void ref_init_fresh(RefreshState *s) {
     RefreshState z = { 0 };
     *s = z;
+    s->ore_mask = 1u;
     ref_load_level(s, 0);
 }
 
+void ref_farm_apply_prog(RefreshState *s) {
+    s->run_len = s->prog_len;
+    for (u32 i = 0; i < s->prog_len; i++) {
+        s->run_prog[i]  = s->prog[i];
+        s->run_words[i] = s->words[i];
+    }
+    s->pc = 0u;
+    for (u32 i = 0; i < 32u; i++) s->regs[i] = 0u;
+    s->regs[R_GP] = REF_MMIO_BASE;
+    if (s->power < s->start_power) s->power = s->start_power;
+    s->status = RSTAT_READY;
+}
+
+void ref_farm_init(RefreshState *s) {
+    s->farm_mode = 1u;
+    s->ore_mask |= 1u;
+    refresh_farm_params(s);
+    s->power = s->start_power;
+    s->net_last = 0;
+    s->drone_x = 0u;
+    s->drone_y = 0u;
+    s->drone_dir = 1u;
+    s->last_wrap = 0u;
+    s->ticks = 0u;
+    s->sustain_ticks = 0u;
+    s->quest_sustain = 0u;
+    s->last_quest_done = 0u;
+    s->dud_hits = 0u;
+    s->tough_lit = 0u;
+    s->linked_paid = 0u;
+    s->rate_x10 = 0u;
+    s->rate_idx = 0u;
+    for (u32 i = 0; i < 32u; i++) s->rate_ring[i] = 0;
+    for (u32 i = 0; i < REF_CELLS; i++) {
+        s->ttl[i] = 0u;
+        s->flash[i] = 0u;
+        s->tough_hits[i] = 0u;
+    }
+    ref_farm_populate_ores(s);
+    if (s->prog_len == 0u) {
+        s->prog[0].op = ROP_SW; s->prog[0].rd = 0; s->prog[0].rs1 = R_GP; s->prog[0].rs2 = R_X0; s->prog[0].imm = REF_OFF_MINE;
+        s->prog_len = 1u;
+        sync_words(s);
+    }
+    ref_farm_apply_prog(s);
+}
+
 void ref_reset_run(RefreshState *s) {
+    if (s->farm_mode) {
+        /* In farm mode, reset restarts the drone/PC & capacitor without wiping bank_power or unlocks */
+        s->drone_x = 0u; s->drone_y = 0u; s->drone_dir = 1u; s->last_wrap = 0u;
+        s->power = s->start_power;
+        s->net_last = 0;
+        s->quest_sustain = 0u;
+        ref_farm_apply_prog(s);
+        return;
+    }
     u32 lv = s->level < REF_TIERS ? s->level : REF_TIERS - 1u;
     const RefTierDef *d = &k_tiers[lv];
     s->w           = d->w;
@@ -429,7 +609,10 @@ void ref_reset_run(RefreshState *s) {
     s->pc          = 0;
     for (u32 i = 0; i < 32; i++) s->regs[i] = 0;
     s->regs[R_GP] = REF_MMIO_BASE;
-    for (u32 i = 0; i < REF_CELLS; i++) { s->ttl[i] = 0; s->flash[i] = 0; }
+    for (u32 i = 0; i < REF_CELLS; i++) {
+        s->ttl[i] = 0; s->flash[i] = 0; s->ore[i] = ORE_PLAIN;
+        s->ore_val[i] = 0; s->tough_hits[i] = 0;
+    }
     for (u32 i = 0; i < d->w; i++) {
         if ((d->prelit_row0 >> i) & 1u) s->ttl[i] = (u16)s->decay_ticks;
         if ((d->lowlit_row0 >> i) & 1u) s->ttl[i] = 8u;
@@ -439,6 +622,7 @@ void ref_reset_run(RefreshState *s) {
 
 void ref_load_level(RefreshState *s, u32 level) {
     if (level >= REF_TIERS) level = REF_TIERS - 1u;
+    s->farm_mode = 0u;
     s->level = level;
     s->prog_len = 0;
     ref_reset_run(s);
@@ -446,7 +630,7 @@ void ref_load_level(RefreshState *s, u32 level) {
 
 void ref_prog_clear(RefreshState *s) {
     s->prog_len = 0;
-    ref_reset_run(s);
+    if (!s->farm_mode) ref_reset_run(s);
 }
 
 u32 ref_prog_insert(RefreshState *s, u32 idx, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
@@ -489,6 +673,7 @@ u32 ref_prog_delete(RefreshState *s, u32 idx) {
 void ref_load_solution(RefreshState *s, u32 level) {
     if (level >= REF_TIERS) level = REF_TIERS - 1u;
     const RefTierDef *d = &k_tiers[level];
+    s->farm_mode = 0u;
     s->level = level;
     s->prog_len = d->sol_len;
     for (u32 i = 0; i < d->sol_len; i++) s->prog[i] = d->sol[i];
@@ -510,17 +695,83 @@ u32 ref_row_mask(const RefreshState *s, u32 y) {
     return mask;
 }
 
+/* Check active persistent-field quests and award power on completion */
+static void check_farm_quests(RefreshState *s, u32 alive_after, u32 dud_hit_this_tick) {
+    /* Find lowest incomplete quest */
+    u32 q = 0u;
+    while (q < REF_QUESTS && ((s->quest_mask >> q) & 1u)) q++;
+    if (q >= REF_QUESTS) return;
+
+    u32 done = 0u;
+    switch (q) {
+    case 0u: /* Light 1 cell */
+        done = (alive_after >= 1u);
+        break;
+    case 1u: /* Sustain +2.0/t for 20 ticks */
+        if (s->rate_x10 >= 20u) s->quest_sustain++; else s->quest_sustain = 0u;
+        done = (s->quest_sustain >= 20u);
+        break;
+    case 2u: /* Keep 4 cells alive for 30 ticks */
+        if (alive_after >= 4u) s->quest_sustain++; else s->quest_sustain = 0u;
+        done = (s->quest_sustain >= 30u);
+        break;
+    case 3u: /* Light a Tough ore cell (2 MINEs in a row) */
+        done = (s->tough_lit >= 1u);
+        break;
+    case 4u: /* Reach +10.0/t power rate */
+        done = (s->rate_x10 >= 100u);
+        break;
+    case 5u: { /* Keep an Unstable ore cell lit for 25 ticks */
+        u32 has_u = 0u, n = s->w * s->h;
+        for (u32 i = 0; i < n; i++) if (s->ore[i] == ORE_UNSTABLE && s->ttl[i] > 0u) { has_u = 1u; break; }
+        if (has_u) s->quest_sustain++; else s->quest_sustain = 0u;
+        done = (s->quest_sustain >= 25u);
+        break;
+    }
+    case 6u: /* Harvest Linked ore with both neighbours lit 20 times */
+        done = (s->linked_paid >= 20u);
+        break;
+    case 7u: { /* Run 40 ticks on a field with Duds without hitting one */
+        u32 has_dud = 0u, n = s->w * s->h;
+        for (u32 i = 0; i < n; i++) if (s->ore[i] == ORE_DUD) { has_dud = 1u; break; }
+        if (has_dud && !dud_hit_this_tick && alive_after >= 1u) s->quest_sustain++;
+        else s->quest_sustain = 0u;
+        done = (s->quest_sustain >= 40u);
+        break;
+    }
+    case 8u: /* Keep 16 cells alive for 80 ticks */
+        if (alive_after >= 16u) s->quest_sustain++; else s->quest_sustain = 0u;
+        done = (s->quest_sustain >= 80u);
+        break;
+    case 9u: /* Reach +30.0/t power rate */
+        done = (s->rate_x10 >= 300u);
+        break;
+    default:
+        break;
+    }
+    if (done) {
+        s->quest_mask |= (1u << q);
+        s->quest_sustain = 0u;
+        s->last_quest_done = q + 1u;
+        s->bank_power += k_quest_rewards[q];
+        li_trigger(&s->lockin, ref_row_mask(s, s->drone_y), s->run_len ? s->run_len : s->prog_len);
+    }
+}
+
 /* Execute 1 real 32-bit RV32I instruction = 1 CPU tick */
 u32 ref_step(RefreshState *s) {
     if (s->status == RSTAT_WON || s->status == RSTAT_POWER) return s->status;
-    if ((s->pc & 3u) != 0u || (s->pc >> 2) >= s->prog_len) {
+    u32 exec_len = s->farm_mode ? s->run_len : s->prog_len;
+    const u32 *exec_words = s->farm_mode ? s->run_words : s->words;
+    if ((s->pc & 3u) != 0u || (s->pc >> 2) >= exec_len) {
         s->status = RSTAT_HALT;
         return s->status;
     }
 
     s->last_wrap = 0u;
+    s->last_quest_done = 0u;
     li_reset(&s->lockin);
-    u32 w = s->words[s->pc >> 2];
+    u32 w = exec_words[s->pc >> 2];
     u32 opcode = w & 0x7Fu;
     u32 rd     = (w >> 7)  & 0x1Fu;
     u32 funct3 = (w >> 12) & 0x7u;
@@ -529,6 +780,8 @@ u32 ref_step(RefreshState *s) {
     u32 funct7 = (w >> 25) & 0x7Fu;
     u32 next_pc = s->pc + 4u;
     u32 mined = 0u;
+    u32 dud_hit = 0u;
+    u32 rich_bonus = 0u;
     u32 cell = s->drone_y * s->w + s->drone_x;
 
     switch (opcode) {
@@ -556,12 +809,15 @@ u32 ref_step(RefreshState *s) {
         i32 imm = sext(w >> 20, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val = 0u;
-        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_ROWMASK && (addr & 3u) == 0u) {
+        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_VAL && (addr & 3u) == 0u) {
             u32 off = addr - REF_MMIO_BASE;
-            if (off == REF_OFF_SENSE)        val = (s->ttl[cell] > 0u) ? 1u : 0u;
-            else if (off == REF_OFF_TICKS)   val = (u32)s->ttl[cell];
-            else if (off == REF_OFF_POSX)    val = s->drone_x;
-            else if (off == REF_OFF_ROWMASK) val = ref_row_mask(s, s->drone_y);
+            if (off == REF_OFF_SENSE) {
+                val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
+            } else if (off == REF_OFF_TICKS)   val = (u32)s->ttl[cell];
+            else if (off == REF_OFF_POSX)      val = s->drone_x;
+            else if (off == REF_OFF_ROWMASK)   val = ref_row_mask(s, s->drone_y);
+            else if (off == REF_OFF_ORE)       val = (u32)s->ore[cell];
+            else if (off == REF_OFF_VAL)       val = (u32)s->ore_val[cell];
         }
         s->regs[rd] = val;
         break;
@@ -571,12 +827,14 @@ u32 ref_step(RefreshState *s) {
         i32 imm = sext(imm_u, 12);
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val  = s->regs[rs2];
-        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_ROWMASK && (addr & 3u) == 0u) {
+        if (funct3 == 2u && addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_VAL && (addr & 3u) == 0u) {
             u32 off = addr - REF_MMIO_BASE;
             if (off == REF_OFF_MOVE) {
+                /* Moving off an unlit Tough cell resets partial hit count */
+                if (s->ore[cell] == ORE_TOUGH && s->ttl[cell] == 0u) s->tough_hits[cell] = 0u;
                 u32 dir = val & 3u;
                 u32 ox = s->drone_x, oy = s->drone_y;
-                u32 wm = s->w - 1u, hm = s->h - 1u; /* w, h are powers of 2 (1, 4, 8) */
+                u32 wm = s->w - 1u, hm = s->h - 1u; /* w, h are powers of 2 (1, 2, 4, 8) */
                 s->drone_dir = dir;
                 if (dir == 0u)      s->drone_y = (oy + hm) & hm;
                 else if (dir == 1u) s->drone_x = (ox + 1u) & wm;
@@ -587,11 +845,45 @@ u32 ref_step(RefreshState *s) {
                     s->last_wrap = dir + 1u;
                 }
             } else if (off == REF_OFF_MINE) {
-                s->ttl[cell] = (u16)(s->decay_ticks + 1u);
-                s->flash[cell] = 4u;
                 mined = 1u;
-                /* Mining always banks power so the player can never get soft-locked! */
-                s->bank_power += 2u;
+                u8 ot = s->ore[cell];
+                if (ot == ORE_DUD) {
+                    dud_hit = 1u;
+                    s->dud_hits++;
+                    s->ttl[cell] = 0u;
+                    s->flash[cell] = 3u;
+                } else if (ot == ORE_TOUGH) {
+                    s->flash[cell] = 4u;
+                    if (s->ttl[cell] > 0u) {
+                        s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                    } else {
+                        s->tough_hits[cell]++;
+                        if (s->tough_hits[cell] >= 2u) {
+                            s->tough_hits[cell] = 0u;
+                            s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                            s->tough_lit++;
+                        }
+                    }
+                } else if (ot == ORE_PARITY) {
+                    s->flash[cell] = 4u;
+                    if (s->ttl[cell] > 0u) s->ttl[cell] = 0u;
+                    else                   s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                } else if (ot == ORE_RICH) {
+                    u32 was_dead = (s->ttl[cell] == 0u);
+                    s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                    s->flash[cell] = 4u;
+                    if (was_dead) {
+                        rich_bonus = ref_popcount8(s->ore_val[cell]);
+                        /* Rotate vein value for next harvest */
+                        u8 nv = (u8)((s->ore_val[cell] * 5u + 13u) & 0xFFu);
+                        s->ore_val[cell] = nv ? nv : 0x5Au;
+                    }
+                } else {
+                    /* ORE_PLAIN, ORE_UNSTABLE, ORE_LINKED */
+                    s->ttl[cell] = (u16)(s->decay_ticks + 1u);
+                    s->flash[cell] = 4u;
+                }
+                if (!s->farm_mode) s->bank_power += 2u;
             } else if (off == REF_OFF_TICKS) {
                 s->drone_dir ^= 2u;
             }
@@ -638,18 +930,64 @@ u32 ref_step(RefreshState *s) {
     s->pc = next_pc;
 
     /* Power & tick-driven DRAM decay */
-    u32 alive = ref_alive_count(s);
-    u32 pdiv = s->power_div ? s->power_div : 1u;
-    i32 gen  = (i32)(alive / pdiv);
-    i32 cost = 1 + (mined ? 2 : 0);
-    i32 delta = gen - cost;
-    s->net_last = delta;
-    s->power += delta;
-    s->ticks++;
-
     u32 total = s->w * s->h;
+    i32 delta = 0;
+    if (s->farm_mode) {
+        i32 gen = 0;
+        for (u32 i = 0; i < total; i++) {
+            if (s->ttl[i] == 0u) continue;
+            u8 ot = s->ore[i];
+            if (ot == ORE_PLAIN)         gen += 1;
+            else if (ot == ORE_TOUGH)    gen += 2;
+            else if (ot == ORE_UNSTABLE) gen += 3;
+            else if (ot == ORE_PARITY)   gen += 2;
+            else if (ot == ORE_RICH)     gen += 2;
+            else if (ot == ORE_LINKED) {
+                if (s->w >= 2u) {
+                    u32 y = i / s->w, x = i % s->w;
+                    u32 lx = (x + s->w - 1u) & (s->w - 1u);
+                    u32 rx = (x + 1u) & (s->w - 1u);
+                    if (s->ttl[y * s->w + lx] > 0u && s->ttl[y * s->w + rx] > 0u) {
+                        gen += 3;
+                        s->linked_paid++;
+                    }
+                } else {
+                    gen += 1;
+                }
+            }
+        }
+        i32 cost = (mined ? 1 : 0) + (dud_hit ? 4 : 0);
+        delta = gen + (i32)rich_bonus - cost;
+        s->net_last = delta;
+        s->power += delta;
+        if (delta > 0) s->bank_power += (u32)delta;
+        s->ticks++;
+
+        /* Rolling 32-tick power rate * 10 */
+        s->rate_ring[s->rate_idx & 31u] = (i16)(delta > 0 ? delta : 0);
+        s->rate_idx++;
+        u32 win = s->ticks < 32u ? s->ticks : 32u;
+        i32 sum = 0;
+        for (u32 i = 0; i < win; i++) sum += s->rate_ring[i];
+        s->rate_x10 = win ? (u32)((sum * 10) / (i32)win) : 0u;
+        if (s->rate_x10 > s->best_rate_x10) s->best_rate_x10 = s->rate_x10;
+    } else {
+        u32 alive = ref_alive_count(s);
+        u32 pdiv = s->power_div ? s->power_div : 1u;
+        i32 gen  = (i32)(alive / pdiv);
+        i32 cost = 1 + (mined ? 2 : 0) + (dud_hit ? 4 : 0);
+        delta = gen + (i32)rich_bonus - cost;
+        s->net_last = delta;
+        s->power += delta;
+        s->ticks++;
+    }
+
+    /* Per-tick decay (Unstable fades 3x faster!) */
     for (u32 i = 0; i < total; i++) {
-        if (s->ttl[i] > 0u) s->ttl[i]--;
+        if (s->ttl[i] > 0u) {
+            u16 dec = (s->ore[i] == ORE_UNSTABLE) ? 3u : 1u;
+            s->ttl[i] = (s->ttl[i] > dec) ? (u16)(s->ttl[i] - dec) : 0u;
+        }
         if (s->flash[i] > 0u) s->flash[i]--;
     }
 
@@ -660,6 +998,14 @@ u32 ref_step(RefreshState *s) {
     }
 
     u32 alive_after = ref_alive_count(s);
+    if (s->farm_mode) {
+        check_farm_quests(s, alive_after, dud_hit);
+        if ((s->pc & 3u) != 0u || (s->pc >> 2) >= exec_len) {
+            s->status = RSTAT_HALT;
+        }
+        return s->status;
+    }
+
     if (s->goal_ticks == 0u) {
         if (alive_after >= s->goal_cells && s->power >= (i32)s->goal_power) {
             s->status = RSTAT_WON;
@@ -680,7 +1026,7 @@ u32 ref_step(RefreshState *s) {
         }
     }
 
-    if ((s->pc & 3u) != 0u || (s->pc >> 2) >= s->prog_len) {
+    if ((s->pc & 3u) != 0u || (s->pc >> 2) >= exec_len) {
         s->status = RSTAT_HALT;
     }
     return s->status;
@@ -694,6 +1040,8 @@ static const char *mmio_name(i32 off, int is_store) {
     if (off == REF_OFF_TICKS)   return is_store ? "TURN" : "TICKS";
     if (off == REF_OFF_POSX)    return "POSX";
     if (off == REF_OFF_ROWMASK) return "ROWMASK";
+    if (off == REF_OFF_ORE)     return "ORE";
+    if (off == REF_OFF_VAL)     return "VAL";
     return 0;
 }
 
@@ -772,24 +1120,28 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
         }
         break;
     case ROP_SW:
-        if (in->rs1 == R_GP && in->imm == REF_OFF_MINE)      buf_s(&b, "Press MINE: the bit under the robot lights up to 1!");
+        if (in->rs1 == R_GP && in->imm == REF_OFF_MINE)      buf_s(&b, "Press MINE: refresh the ore cell under the drone.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_MOVE) { buf_s(&b, "Write "); buf_s(&b, rs2); buf_s(&b, " to MOVE: step 1 square (wraps at edges)."); }
         else buf_s(&b, "Write to robot panel.");
         break;
     case ROP_LW:
-        if (in->rs1 == R_GP && in->imm == REF_OFF_SENSE)        buf_s(&b, "Read SENSE: 1 if bit is alive, 0 if faded.");
-        else if (in->rs1 == R_GP && in->imm == REF_OFF_ROWMASK) buf_s(&b, "Read ROWMASK: all bits of this row as a bitmask!");
-        else if (in->rs1 == R_GP && in->imm == REF_OFF_TICKS)   buf_s(&b, "Read TICKS: remaining charge ticks on this bit.");
+        if (in->rs1 == R_GP && in->imm == REF_OFF_SENSE)        buf_s(&b, "Read SENSE: 1 if lit, 0 if dark, -1 if Dud.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_ROWMASK) buf_s(&b, "Read ROWMASK: all lit cells in this row as a bitmask.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_TICKS)   buf_s(&b, "Read TICKS: remaining charge ticks on this cell.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_ORE)     buf_s(&b, "Read ORE: ore type 0..6 (0=Plain, 1=Tough, 6=Dud).");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_VAL)     buf_s(&b, "Read VAL: 8-bit vein value on Rich ore.");
         else buf_s(&b, "Read robot sensor.");
         break;
-    case ROP_ANDI: buf_s(&b, "Mask bit 0 with andi: check if this column's bit is 1."); break;
-    case ROP_SRLI: buf_s(&b, "Shift bitmask right (srli 1) to inspect the next column."); break;
+    case ROP_ANDI: buf_s(&b, "Mask bits with andi to test a single bit."); break;
+    case ROP_SRLI: buf_s(&b, "Shift right (srli) to inspect the next bit."); break;
     case ROP_ADDI: buf_s(&b, "Step counter "); buf_s(&b, rs1); buf_s(&b, " by "); buf_i(&b, in->imm); break;
-    case ROP_BNE:  buf_s(&b, in->imm < 0 ? "Loop back while counter != 0." : "Skip MINE when bit is already lit — save power!"); break;
-    case ROP_BGE:  buf_s(&b, "If charge ticks >= threshold, skip MINE to save power!"); break;
-    case ROP_JAL:  buf_s(&b, "Call function do_row (saves return address in ra)."); break;
-    case ROP_JALR: buf_s(&b, "Return from function (jump back to ra)."); break;
-    case ROP_J:    buf_s(&b, "Jump back — loop forever!"); break;
+    case ROP_BNE:  buf_s(&b, in->imm < 0 ? "Loop back while registers differ." : "Branch forward when registers differ."); break;
+    case ROP_BEQ:  buf_s(&b, "Branch when registers are equal."); break;
+    case ROP_BLT:  buf_s(&b, "Branch when first register < second."); break;
+    case ROP_BGE:  buf_s(&b, "Branch when first register >= second."); break;
+    case ROP_JAL:  buf_s(&b, "Call subroutine (saves return PC in ra)."); break;
+    case ROP_JALR: buf_s(&b, "Return from subroutine (jump back to ra)."); break;
+    case ROP_J:    buf_s(&b, "Jump unconditionally — repeat your loop."); break;
     default:       buf_s(&b, "Execute RV32I instruction."); break;
     }
     return b.n;
@@ -801,6 +1153,8 @@ RF_EXPORT u32 text_ptr(void) { return (u32)(uintptr_t)g_rf_text; }
 #endif
 
 RF_EXPORT void rf_init_fresh(void)    { ref_init_fresh(&g_rf); }
+RF_EXPORT void rf_farm_init(void)     { ref_farm_init(&g_rf); }
+RF_EXPORT void rf_farm_apply(void)    { ref_farm_apply_prog(&g_rf); }
 RF_EXPORT void rf_init(u32 level)     { ref_load_level(&g_rf, level); }
 RF_EXPORT void rf_reset(void)         { ref_reset_run(&g_rf); }
 RF_EXPORT void rf_clear(void)         { ref_prog_clear(&g_rf); }
@@ -822,12 +1176,25 @@ RF_EXPORT u32 rf_cleared_mask(void)    { return g_rf.cleared_mask; }
 RF_EXPORT u32 rf_bank_power(void)      { return g_rf.bank_power; }
 RF_EXPORT u32 rf_next_cost(void)       { return g_rf.unlocked_tier + 1u < REF_TIERS ? ref_tier_unlock_cost(g_rf.unlocked_tier + 1u) : 0u; }
 RF_EXPORT u32 rf_unlock_next(void)     { return ref_unlock_next(&g_rf); }
+RF_EXPORT u32 rf_field_tier(void)      { return g_rf.field_tier; }
+RF_EXPORT u32 rf_field_cost(void)      { return g_rf.field_tier + 1u < REF_FIELD_TIERS ? ref_field_cost(g_rf.field_tier + 1u) : 0u; }
+RF_EXPORT u32 rf_buy_field(void)       { return ref_buy_field(&g_rf); }
+RF_EXPORT u32 rf_ore_mask(void)        { return g_rf.ore_mask; }
+RF_EXPORT u32 rf_ore_cost(u32 o)       { return ref_ore_cost(o); }
+RF_EXPORT u32 rf_buy_ore(u32 o)        { return ref_buy_ore(&g_rf, o); }
+RF_EXPORT u32 rf_quest_mask(void)      { return g_rf.quest_mask; }
+RF_EXPORT u32 rf_quest_sustain(void)   { return g_rf.quest_sustain; }
+RF_EXPORT u32 rf_last_quest_done(void) { return g_rf.last_quest_done; }
+RF_EXPORT u32 rf_rate_x10(void)        { return g_rf.rate_x10; }
+RF_EXPORT u32 rf_best_rate_x10(void)   { return g_rf.best_rate_x10; }
+RF_EXPORT u32 rf_farm_mode(void)       { return g_rf.farm_mode; }
 RF_EXPORT u32 rf_upg_level(u32 kind)   { return kind == 0 ? g_rf.upg_speed : kind == 1 ? g_rf.upg_fade : g_rf.upg_cap; }
 RF_EXPORT u32 rf_upg_cost(u32 kind)    { return ref_upgrade_cost(&g_rf, kind); }
 RF_EXPORT u32 rf_buy_upg(u32 kind)     { return ref_buy_upgrade(&g_rf, kind); }
 RF_EXPORT u32 rf_neon_get(void)        { return g_rf.neon_mode; }
 RF_EXPORT void rf_neon_set(u32 v)      { g_rf.neon_mode = v ? 1u : 0u; }
 
+RF_EXPORT u32 rf_save_words_count(void){ return REF_SAVE_WORDS; }
 RF_EXPORT u32 rf_save_word(u32 idx) {
     ref_save_blob(&g_rf, g_rf_blob);
     return idx < REF_SAVE_WORDS ? g_rf_blob[idx] : 0u;
@@ -858,7 +1225,11 @@ RF_EXPORT u32 rf_status(void)       { return g_rf.status; }
 RF_EXPORT u32 rf_pc(void)           { return g_rf.pc; }
 RF_EXPORT u32 rf_alive(void)        { return ref_alive_count(&g_rf); }
 RF_EXPORT u32 rf_prog_len(void)     { return g_rf.prog_len; }
+RF_EXPORT u32 rf_run_len(void)      { return g_rf.run_len; }
 RF_EXPORT u32 rf_cell_ttl(u32 idx)  { return idx < REF_CELLS ? g_rf.ttl[idx] : 0u; }
+RF_EXPORT u32 rf_cell_ore(u32 idx)  { return idx < REF_CELLS ? g_rf.ore[idx] : 0u; }
+RF_EXPORT u32 rf_cell_val(u32 idx)  { return idx < REF_CELLS ? g_rf.ore_val[idx] : 0u; }
+RF_EXPORT u32 rf_cell_hits(u32 idx) { return idx < REF_CELLS ? g_rf.tough_hits[idx] : 0u; }
 RF_EXPORT u32 rf_cell_alpha(u32 idx){ return ref_cell_bloom_alpha(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_rad(u32 idx)  { return ref_cell_bloom_radius(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_pulse(u32 idx){ return ref_cell_pulse(&g_rf, idx); }
