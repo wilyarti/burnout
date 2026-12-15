@@ -369,4 +369,7 @@ EXPORT u32 check(void);
 EXPORT u32 check_msg(void);
 EXPORT u32 check_cycles(void);
 EXPORT u32 check_fail_set(void);
+
+/* Deterministic replay verification (#58, native & WASM) */
+u32 verify_replay_words(u32 puzzle_idx, const u32 *words, u32 nwords, u32 *out_cycles, u32 *out_size);
 #endif

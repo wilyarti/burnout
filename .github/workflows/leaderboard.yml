@@ -1,0 +1,61 @@
+name: Update Leaderboard
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: leaderboard
+  cancel-in-progress: false
+
+jobs:
+  leaderboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check Sentry configuration
+        id: cfg
+        env:
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+        run: |
+          if [ -z "$SENTRY_READ_TOKEN" ] || [ -z "$SENTRY_ORG" ]; then
+            echo "Leaderboard not configured (SENTRY_READ_TOKEN / SENTRY_ORG secret not set)."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.cfg.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Build native replay verifier
+        if: steps.cfg.outputs.configured == 'true'
+        run: make verify
+
+      - name: Aggregate & verify leaderboard
+        if: steps.cfg.outputs.configured == 'true'
+        env:
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG || secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT || '' }}
+        run: python3 tools/leaderboard.py --out web/leaderboard.json --check-changed
+
+      - name: Commit and push if ranking changed
+        if: steps.cfg.outputs.configured == 'true'
+        run: |
+          if git diff --quiet web/leaderboard.json; then
+            echo "No ranking change."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/leaderboard.json
+          git commit -m "chore(leaderboard): update verified leaderboard.json"
+          git pull --rebase
+          git push

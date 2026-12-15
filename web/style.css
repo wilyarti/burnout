@@ -1327,3 +1327,37 @@ button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
   .controls { max-width: 1440px; }
   .panel { max-width: 760px; }
 }
+
+/* Issue #58: Opt-in Leaderboard & Histograms (CSP-safe, zero inline styles) */
+.lb-card { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--panel, rgba(255,255,255,0.6)); border: 1px solid var(--border, rgba(0,0,0,0.08)); text-align: left; }
+.lb-hists { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.lb-hist-title { font-size: 12px; font-weight: 700; opacity: 0.85; margin-bottom: 4px; }
+.lb-hist-bars { display: flex; align-items: flex-end; gap: 4px; height: 48px; padding-top: 4px; }
+.lb-hist-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; }
+.lb-hist-bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent-soft, rgba(99,102,241,0.35)); }
+.lb-hist-col.mine .lb-hist-bar { background: var(--accent, #22c55e); }
+.lb-h-1 { height: 10%; } .lb-h-2 { height: 20%; } .lb-h-3 { height: 30%; } .lb-h-4 { height: 40%; } .lb-h-5 { height: 50%; }
+.lb-h-6 { height: 60%; } .lb-h-7 { height: 70%; } .lb-h-8 { height: 80%; } .lb-h-9 { height: 90%; } .lb-h-10 { height: 100%; }
+.lb-hist-lbl { font-size: 10px; opacity: 0.7; margin-top: 2px; }
+.lb-hist-col.mine .lb-hist-lbl { font-weight: 800; opacity: 1; color: var(--accent, #16a34a); }
+.lb-sub { font-size: 12px; font-weight: 700; opacity: 0.8; margin: 4px 0; }
+.lb-list { margin: 0; padding-left: 18px; font-size: 13px; }
+.lb-row { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.lb-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lb-val { font-family: ui-monospace, monospace; opacity: 0.8; white-space: nowrap; }
+.lb-empty, .lb-note { font-size: 12px; opacity: 0.75; margin: 6px 0; }
+.lb-share-btn { margin-top: 8px; min-height: 44px; width: 100%; }
+.lb-form { margin-top: 8px; }
+.lb-input-row { display: flex; gap: 8px; align-items: center; }
+.lb-input { flex: 1; min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border, rgba(0,0,0,0.18)); font: inherit; background: var(--bg, #fff); color: inherit; }
+.lb-send-btn { min-height: 44px; padding: 0 16px; }
+.lb-status { font-size: 12px; margin: 6px 0 0; min-height: 16px; }
+.lb-status.ok { color: #16a34a; }
+.lb-status.bad { color: #d97706; }
+.lb-tabs { display: flex; gap: 8px; margin-bottom: 8px; }
+.lb-tab { min-height: 44px; flex: 1; }
+.lb-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.lb-lvl-card { padding: 10px; border-radius: 12px; border: 1px solid var(--border, rgba(0,0,0,0.1)); background: var(--panel, rgba(255,255,255,0.5)); }
+.lb-lvl-title { margin: 0 0 6px; font-size: 14px; }
+.lb-lvl-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (min-width: 700px) { .lb-grid { grid-template-columns: repeat(2, 1fr); } }

@@ -1,20 +1,21 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.21';
-import { initPersistentStorage, saveKey } from './storage.js?v=20261215.21';
-import { createBloom } from './bloom.js?v=20261215.21';
-import { createFx } from './theme.js?v=20261215.21';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.21';
-import { createBoxes } from './boot.js?v=20261215.21';
-import { createBits } from './bits.js?v=20261215.21';
-import { createBubbles } from './bubbles.js?v=20261215.21';
-import { createGrid } from './grid.js?v=20261215.21';
-import { createSfx } from './sfx.js?v=20261215.21';
-import { createLockin } from './lockin.js?v=20261215.21';
-import { createWorld, createPlatformer } from './world.js?v=20261215.21';
-import { createMiniGames } from './minigames.js?v=20261215.21';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.21';
+import { loadCore } from './core.js?v=20261215.22';
+import { initPersistentStorage, saveKey } from './storage.js?v=20261215.22';
+import { createBloom } from './bloom.js?v=20261215.22';
+import { createFx } from './theme.js?v=20261215.22';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.22';
+import { createBoxes } from './boot.js?v=20261215.22';
+import { createBits } from './bits.js?v=20261215.22';
+import { createBubbles } from './bubbles.js?v=20261215.22';
+import { createGrid } from './grid.js?v=20261215.22';
+import { createSfx } from './sfx.js?v=20261215.22';
+import { createLockin } from './lockin.js?v=20261215.22';
+import { createWorld, createPlatformer } from './world.js?v=20261215.22';
+import { createMiniGames } from './minigames.js?v=20261215.22';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.22';
+import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.22';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -96,7 +97,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.21');
+    C = await loadCore('core.wasm?v=20261215.22');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -161,6 +162,7 @@ function bind() {
   $('add').addEventListener('click', () => openPalette('Add instruction', (op) => { now(); ex.prog_insert(ex.prog_len(), op); edited(ex.prog_len() - 1); }));
   $('restore').addEventListener('click', confirmRestore);
   $('settings').addEventListener('click', openSettings);
+  if ($('lb-btn')) $('lb-btn').addEventListener('click', () => openSheet('Leaderboard', buildFullLeaderboardNodes((i) => i < ex.puzzle_count() ? C.s('puzzle_title', i) : ('Level ' + i)), 'Close'));
   $('sound-btn').addEventListener('click', () => { const next = !sfx.on; sfx.set(next); bits.setSound(next); });
   syncSoundBtn(sfx.on);
   $('details').addEventListener('click', () => setDetails(!ex.details_get()));
@@ -610,6 +612,11 @@ function showResult(r, msg, before) {
   if (ok) {
     plat.moveTo(Math.min(3, ex.reg_count() - 1), ex.reg_count(), 'happy', 'Repaired!');
     sfx.drain();
+    if (ex.puzzle_kind(p) === PK_CODE) {
+      const nW = ex.prog_len(), words = [];
+      for (let i = 0; i < nW; i++) words.push(ex.line_word(i) >>> 0);
+      nodes.push(buildLevelLeaderboardNode({ level: p, cycles: ex.check_cycles(), size: nW, words, ver: '20261215.22' }));
+    }
   }
   if (ok && curCh === 9 && lastInCh) {
     nodes.push(h('p', 'result-msg', '🎉 Computer fully repaired! All 9 parts are back online.'));
@@ -821,8 +828,8 @@ function openModesSheet() {
   addBtn('Bits ⚡', openBits, bitsOn);
   addBtn('Bubbles 🫧', openBubbles, bubOn);
   addBtn('Grid 8×8 ◼', openGrid, gridOn);
-  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.21'; }, false);
-  addBtn('Chains 🔗', () => { location.href = 'chains.html?v=20261215.21'; }, false);
+  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.22'; }, false);
+  addBtn('Chains 🔗', () => { location.href = 'chains.html?v=20261215.22'; }, false);
   addBtn('🎮 Mini', () => openMiniGames('odo'), mgOn);
   for (let ch = 1; ch <= 9; ch++) {
     addBtn(ch + ' · ' + PARTS[ch - 1], () => openChapter(ch), !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);

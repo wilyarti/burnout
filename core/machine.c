@@ -1540,3 +1540,18 @@ u32  lockin_trace(void) { return g_machine.lockin.trace_p; }
 i32  lockin_ev_bit(void) { return (i32)g_machine.lockin.ev_bit; }
 u32  lockin_ev_clunk(void) { return g_machine.lockin.ev_clunk; }
 u32  lockin_lines_done(void) { return g_machine.lockin.lines_done; }
+
+/* Deterministic replay verification (#58): runs raw RV32I words on the real core. */
+u32 verify_replay_words(u32 puzzle_idx, const u32 *words, u32 nwords, u32 *out_cycles, u32 *out_size) {
+    if (!words || nwords == 0 || nwords > MAX_LINES || puzzle_idx >= puzzle_count()) return 0u;
+    init();
+    log_mute(1u);
+    puzzle_select(puzzle_idx);
+    if (cur()->kind != PK_CODE) return 0u;
+    for (u32 i = 0; i < nwords; ++i) g_machine.run.word[i] = words[i];
+    g_machine.run.nlines = nwords;
+    u32 res = check();
+    if (out_cycles) *out_cycles = g_machine.run.last_cycles;
+    if (out_size) *out_size = nwords;
+    return (res & RES_WORKS) ? 1u : 0u;
+}
