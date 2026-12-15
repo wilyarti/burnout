@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.6';
+import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.7';
 
 const ROWS = 8, COLS = 8;
 const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
@@ -90,7 +90,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
       gridEl.append(btn);
     }
   }
-  const lineTag = h('div', 'ng-linetag mono', '▲ CLOSEST LINE · Tap a square to focus, or encode any square on the bottom row');
+  const lineTag = h('div', 'ng-linetag mono', '▲ CLOSEST LINE · Tap to focus or encode bottom row');
   stage.append(gridEl, lineTag);
 
   const consoleBox = h('div', 'ng-console');

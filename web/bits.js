@@ -2,13 +2,13 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
-import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.6';
-import { drawRobot } from './world.js?v=20261215.6';
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.7';
+import { drawRobot } from './world.js?v=20261215.7';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
 const NPK = 5, NBITS = 8, MISSILE_MS = 220;
-const FIELD_H = 290, CPU_H = 26, CHIP_W = 58, CHIP_H = 44;
+let FIELD_H = 200; const CPU_H = 24, CHIP_W = 56, CHIP_H = 40;
 const UNLOCK_POPS = 5;                         // calm pops before the optional timed round opens
 const MODES = ['Timed', 'Calm'];               // index = MB_TIMED, MB_CALM in C
 const SOFT_INK = '#2E3440';
@@ -226,6 +226,7 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
     const r = stage.getBoundingClientRect();
     if (!r.width) return;
     W = Math.round(r.width); dpr = Math.min(2, window.devicePixelRatio || 1);
+    FIELD_H = Math.max(155, Math.min(250, Math.round(window.innerHeight * 0.27)));
     canvas.style.height = FIELD_H + 'px';
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(FIELD_H * dpr);
   }
