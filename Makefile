@@ -1,7 +1,7 @@
 # BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 CLANG ?= clang
 CC    ?= cc
-SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c core/mini_bits.c core/mini_bubbles.c core/mini_games.c core/mini_grid.c
+SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c core/mini_bits.c core/mini_bubbles.c core/mini_games.c core/mini_grid.c core/lockin.c
 HDRS  := $(wildcard core/*.h)
 
 WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
@@ -14,8 +14,8 @@ all: web/core.wasm web/refresh.wasm
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
 
-web/refresh.wasm: core/refresh.c core/util.c core/refresh.h core/util.h
-	$(CLANG) $(WASM_FLAGS) core/refresh.c core/util.c -o $@
+web/refresh.wasm: core/refresh.c core/lockin.c core/util.c core/refresh.h core/lockin.h core/util.h
+	$(CLANG) $(WASM_FLAGS) core/refresh.c core/lockin.c core/util.c -o $@
 
 tests/test_core: tests/test_core.c $(SRC) core/refresh.c $(HDRS)
 	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c -o $@

@@ -542,6 +542,7 @@ typedef struct {
     MiniFde   fde;
     MiniShelf shelf;
     MiniMc    mc;
+    Lockin    lockin;
 } Machine;
 
 static Machine g_machine;
@@ -1519,3 +1520,18 @@ void bub_set_timed(u32 on) { bb_set_timed(&g_machine.bub, on); }
 u32  bub_timed(void) { return g_machine.bub.timed; }
 u32  bub_deal_pct(void) { return bb_deal_pct(&g_machine.bub); }
 u32  bub_deals(void) { return g_machine.bub.deals; }
+
+/* Solution lock-in sequence (#39) */
+void lockin_trigger(u32 target_mask, u32 n_lines) { li_trigger(&g_machine.lockin, target_mask, n_lines); }
+u32  lockin_tick(u32 dt_ms) { return li_tick(&g_machine.lockin, dt_ms); }
+void lockin_skip(void) { li_skip(&g_machine.lockin); }
+u32  lockin_active(void) { return g_machine.lockin.phase != LI_IDLE ? 1u : 0u; }
+u32  lockin_phase(void) { return g_machine.lockin.phase; }
+u32  lockin_bits(void) { return g_machine.lockin.bits_lit; }
+u32  lockin_latch(void) { return g_machine.lockin.latch_p; }
+u32  lockin_scale(void) { return g_machine.lockin.scale_x1000; }
+u32  lockin_cool(void) { return g_machine.lockin.cool_p; }
+u32  lockin_trace(void) { return g_machine.lockin.trace_p; }
+i32  lockin_ev_bit(void) { return (i32)g_machine.lockin.ev_bit; }
+u32  lockin_ev_clunk(void) { return g_machine.lockin.ev_clunk; }
+u32  lockin_lines_done(void) { return g_machine.lockin.lines_done; }

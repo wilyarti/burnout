@@ -128,6 +128,26 @@ export function createSfx({ ex, look, store, persist, onChange }) {
     while ((id = ex.sfx_next()) !== 0 && guard++ < 16) play(id);
   }
 
+  // Issue #39: rising bit-cascade click (bit 0..7) + rising 3-note chime & low latch clunk
+  function lockinClick(bit) {
+    if (!on) return;
+    const soft = look() === 0;
+    const f = 360 * Math.pow(1.122, bit & 7); // gentle semitone-ish climb
+    tone(soft ? 'sine' : 'triangle', f, f * 1.06, 0.036, 0.22);
+  }
+  function lockinClunk() {
+    if (!on) return;
+    const soft = look() === 0;
+    const w = soft ? 'sine' : 'triangle';
+    // Rising 3-note chime
+    tone(w, 523.25, 523.25, 0.11, 0.26, 0);
+    tone(w, 659.25, 659.25, 0.12, 0.28, 0.045);
+    tone(w, 783.99, 783.99, 0.16, 0.30, 0.09);
+    // Low mechanical latch thud (jsfxr-style pitch drop + short filtered click)
+    tone('sine', 155, 52, 0.11, 0.42, 0.02);
+    hiss(0.045, 1100, 0.16);
+  }
+
   return {
     get on() { return on; },
     set(v, silent = false) {
@@ -139,5 +159,7 @@ export function createSfx({ ex, look, store, persist, onChange }) {
     },
     play,
     drain,
+    lockinClick,
+    lockinClunk,
   };
 }

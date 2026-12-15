@@ -519,6 +519,7 @@ u32 ref_step(RefreshState *s) {
     }
 
     s->last_wrap = 0u;
+    li_reset(&s->lockin);
     u32 w = s->words[s->pc >> 2];
     u32 opcode = w & 0x7Fu;
     u32 rd     = (w >> 7)  & 0x1Fu;
@@ -663,6 +664,7 @@ u32 ref_step(RefreshState *s) {
         if (alive_after >= s->goal_cells && s->power >= (i32)s->goal_power) {
             s->status = RSTAT_WON;
             s->cleared_mask |= (1u << s->level);
+            li_trigger(&s->lockin, ref_row_mask(s, s->drone_y), s->prog_len);
             s->bank_power += 10u;
             return s->status;
         }
@@ -672,6 +674,7 @@ u32 ref_step(RefreshState *s) {
         if (s->sustain_ticks >= s->goal_ticks && s->power >= (i32)s->goal_power) {
             s->status = RSTAT_WON;
             s->cleared_mask |= (1u << s->level);
+            li_trigger(&s->lockin, ref_row_mask(s, s->drone_y), s->prog_len);
             s->bank_power += 15u;
             return s->status;
         }
@@ -881,3 +884,18 @@ RF_EXPORT u32 rf_fmt_caption(u32 idx) {
     if (idx >= g_rf.prog_len) return 0u;
     return fmt_caption(g_rf_text, sizeof g_rf_text, &g_rf.prog[idx]);
 }
+
+/* Solution lock-in sequence (#39) */
+RF_EXPORT void rf_lockin_trigger(u32 mask, u32 lines) { li_trigger(&g_rf.lockin, mask, lines); }
+RF_EXPORT u32  rf_lockin_tick(u32 dt_ms) { return li_tick(&g_rf.lockin, dt_ms); }
+RF_EXPORT void rf_lockin_skip(void) { li_skip(&g_rf.lockin); }
+RF_EXPORT u32  rf_lockin_active(void) { return g_rf.lockin.phase != LI_IDLE ? 1u : 0u; }
+RF_EXPORT u32  rf_lockin_phase(void) { return g_rf.lockin.phase; }
+RF_EXPORT u32  rf_lockin_bits(void) { return g_rf.lockin.bits_lit; }
+RF_EXPORT u32  rf_lockin_latch(void) { return g_rf.lockin.latch_p; }
+RF_EXPORT u32  rf_lockin_scale(void) { return g_rf.lockin.scale_x1000; }
+RF_EXPORT u32  rf_lockin_cool(void) { return g_rf.lockin.cool_p; }
+RF_EXPORT u32  rf_lockin_trace(void) { return g_rf.lockin.trace_p; }
+RF_EXPORT i32  rf_lockin_ev_bit(void) { return (i32)g_rf.lockin.ev_bit; }
+RF_EXPORT u32  rf_lockin_ev_clunk(void) { return g_rf.lockin.ev_clunk; }
+RF_EXPORT u32  rf_lockin_lines_done(void) { return g_rf.lockin.lines_done; }

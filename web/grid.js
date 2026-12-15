@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.9';
+import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.11';
 
 const ROWS = 8, COLS = 8;
 const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
@@ -36,7 +36,7 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
-export function createGrid({ ex, root, store, persist, sfx }) {
+export function createGrid({ ex, root, store, persist, sfx, lockin }) {
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const details = () => !!ex.details_get();
 
@@ -108,7 +108,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
     const col = h('div', 'ng-ledcol');
     col.style.setProperty('--nc', NEON_BITS[b]);
     const wLab = h('span', 'ng-ledw mono', String(1 << b));
-    const led = h('div', 'ng-led mono', '0');
+    const led = h('div', 'ng-led');
     ledEls[b] = led;
     col.append(wLab, led);
     ledRow.append(col);
@@ -294,7 +294,8 @@ export function createGrid({ ex, root, store, persist, sfx }) {
           if (focusCol === c) focusCol = -1;
         }
       }
-      sfx.play(SFX_POP);
+      if (lockin) lockin.trigger(hitVal, codeLog.length, { squashEl: consoleBox, regEl: ledRow, bitEls: ledEls, codeEl: codeStrip });
+      else sfx.play(SFX_POP);
       await sleep(reduced() ? 60 : 210);
       for (let c = 0; c < COLS; c++) cells[ROWS - 1][c].classList.remove('pop');
       hintOn = false;
@@ -381,8 +382,9 @@ export function createGrid({ ex, root, store, persist, sfx }) {
 
     for (let b = 7; b >= 0; b--) {
       const on = ((reg >> b) & 1) === 1;
-      ledEls[b].textContent = on ? '1' : '0';
       ledEls[b].classList.toggle('on', on);
+      ledEls[b].setAttribute('aria-label', (1 << b) + (on ? ' on' : ' off'));
+      ledEls[b].parentElement.classList.toggle('lit', on);
       ledEls[b].parentElement.classList.toggle('dim', b >= bits);
     }
 

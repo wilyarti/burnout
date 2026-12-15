@@ -10,6 +10,7 @@
 #include "mini_grid.h"
 #include "mini_bubbles.h"
 #include "mini_games.h"
+#include "lockin.h"
 #include <stdint.h>
 
 #define EXPORT __attribute__((visibility("default")))
@@ -342,6 +343,21 @@ EXPORT u32  mc_target(void);
 EXPORT u32  mc_done(void);
 EXPORT u32  mc_reverse(void);
 EXPORT u32  mc_is_r_type(void);
+
+/* Solution lock-in sequence (#39) */
+EXPORT void lockin_trigger(u32 target_mask, u32 n_lines);
+EXPORT u32  lockin_tick(u32 dt_ms);
+EXPORT void lockin_skip(void);
+EXPORT u32  lockin_active(void);
+EXPORT u32  lockin_phase(void);
+EXPORT u32  lockin_bits(void);
+EXPORT u32  lockin_latch(void);
+EXPORT u32  lockin_scale(void);
+EXPORT u32  lockin_cool(void);
+EXPORT u32  lockin_trace(void);
+EXPORT i32  lockin_ev_bit(void);
+EXPORT u32  lockin_ev_clunk(void);
+EXPORT u32  lockin_lines_done(void);
 
 /* Grading */
 EXPORT u32 check(void);

@@ -335,3 +335,52 @@ html, body {
   .rf-canvas { height: min(236px, 32dvh); }
   .rf-row { min-height: 36px; }
 }
+
+/* ---------- Solution Lock-In Sequence (Issue #39) ---------- */
+.ng-leds, .bnib-all, .bcol-row, .bb-grid, .rf-stage-wrap { position: relative; }
+.li-latch-bar {
+  position: absolute; top: 0; bottom: 0; left: 0; width: 4px;
+  border-radius: 4px; pointer-events: none; z-index: 12;
+  background: linear-gradient(180deg, #FFFFFF, #39FF14, #11E3FF);
+  box-shadow: 0 0 12px #11E3FF, 0 0 20px rgba(57,255,20,0.65);
+  transform: translateX(calc(var(--p, 0) * 100%));
+  left: calc(var(--p, 0) * (100% - 4px));
+  opacity: 0; transition: opacity .06s;
+}
+.li-latch-bar.on { opacity: 0.95; }
+.li-ring {
+  position: absolute; inset: -4px; border-radius: 14px; pointer-events: none; z-index: 11;
+  border: 2px solid #11E3FF; opacity: 0;
+  animation: liRing 320ms cubic-bezier(.15,.85,.35,1) forwards;
+}
+@keyframes liRing {
+  0% { transform: scale(0.96); opacity: 0.85; }
+  100% { transform: scale(1.06); opacity: 0; }
+}
+.li-trace {
+  position: absolute; top: -4px; left: 8%; right: 8%; height: 2px;
+  pointer-events: none; z-index: 11; border-radius: 2px;
+  background: linear-gradient(90deg, transparent, #11E3FF calc(var(--p, 0) * 100%), transparent);
+}
+.li-bit-hit {
+  box-shadow: 0 0 0 2px #FFFFFF, 0 0 16px var(--nc, #11E3FF) !important;
+  filter: brightness(1.22);
+}
+.li-bit-cool {
+  filter: saturate(0.85) brightness(0.96);
+  transition: filter 120ms ease-out;
+}
+.li-reg-pulse {
+  box-shadow: 0 0 0 2px rgba(17,227,255,0.7), 0 0 22px rgba(57,255,20,0.45);
+}
+.li-line-ok {
+  background: rgba(34, 197, 94, 0.22) !important;
+  border-color: #22C55E !important;
+}
+.li-code-block {
+  box-shadow: 0 0 0 1.5px #22C55E, 0 0 12px rgba(34, 197, 94, 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .li-ring { display: none !important; }
+  .li-active { transform: none !important; }
+}

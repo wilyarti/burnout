@@ -2,8 +2,8 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
-import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.9';
-import { drawRobot } from './world.js?v=20261215.9';
+import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.11';
+import { drawRobot } from './world.js?v=20261215.11';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -99,7 +99,7 @@ function createAudio() {
 }
 
 // ---------- the view ----------
-export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
+export function createBits({ ex, bloom, root, store, persist, look, onSound, lockin }) {
   const audio = createAudio();
   audio.set(store().sound);
   let active = false, raf = 0, lastTs = 0, started = false;
@@ -399,7 +399,9 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound }) {
       else if (t === MBE_REJECT) { audio.reject(); const el = swEl[a]; el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake'); setTimeout(() => el.classList.remove('shake'), 500); }
       else if (t === MBE_FIRE) { audio.zap(); lastCombo = b; lastComboUntil = now + 1600; renderCombo(); popMsg = '✓ ' + sums(b, isHex()); popUntil = now + 3500; }
       else if (t === MBE_POP) {
-        audio.burst(); lastPop = b;
+        if (lockin) lockin.trigger(b, codeLog.length, { squashEl: isCol() ? colGrid : swBox, regEl: isCol() ? resRow.row : swRow, bitEls: isCol() ? resCells : swEl, codeEl: isCol() ? colCode : null });
+        else audio.burst();
+        lastPop = b;
         burst(lastPx[a] || [W / 2, 60], lane(a));
         bloom.pulse(rdec, ACID, { dur: 600, amp: 1.2, ok: true, confetti: false });
         popMsg = '✓ ' + (isCol() && codeLog.length ? codeLog.join(' ; ') : sums(b, isHex())); popUntil = now + 4000;

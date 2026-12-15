@@ -5,6 +5,7 @@
 #ifndef BURNOUT_REFRESH_H
 #define BURNOUT_REFRESH_H
 #include "util.h"
+#include "lockin.h"
 
 #define REF_MAX_PROG   64u
 #define REF_MAX_W      8u
@@ -89,6 +90,7 @@ typedef struct {
     u32 prog_len;
     RefInstr prog[REF_MAX_PROG];
     u32 words[REF_MAX_PROG];
+    Lockin lockin;
 } RefreshState;
 
 /* Real RV32I 32-bit instruction encoder */

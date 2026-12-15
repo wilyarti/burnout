@@ -1,18 +1,19 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.9';
-import { createBloom } from './bloom.js?v=20261215.9';
-import { createFx } from './theme.js?v=20261215.9';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.9';
-import { createBoxes } from './boot.js?v=20261215.9';
-import { createBits } from './bits.js?v=20261215.9';
-import { createBubbles } from './bubbles.js?v=20261215.9';
-import { createGrid } from './grid.js?v=20261215.9';
-import { createSfx } from './sfx.js?v=20261215.9';
-import { createWorld, createPlatformer } from './world.js?v=20261215.9';
-import { createMiniGames } from './minigames.js?v=20261215.9';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.9';
+import { loadCore } from './core.js?v=20261215.11';
+import { createBloom } from './bloom.js?v=20261215.11';
+import { createFx } from './theme.js?v=20261215.11';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.11';
+import { createBoxes } from './boot.js?v=20261215.11';
+import { createBits } from './bits.js?v=20261215.11';
+import { createBubbles } from './bubbles.js?v=20261215.11';
+import { createGrid } from './grid.js?v=20261215.11';
+import { createSfx } from './sfx.js?v=20261215.11';
+import { createLockin } from './lockin.js?v=20261215.11';
+import { createWorld, createPlatformer } from './world.js?v=20261215.11';
+import { createMiniGames } from './minigames.js?v=20261215.11';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.11';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -93,7 +94,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.9');
+    C = await loadCore('core.wasm?v=20261215.11');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -111,10 +112,12 @@ async function main() {
     else if (ch === 1) ch1Last = i;
   }
   sfx = createSfx({ ex, look: () => ex.theme_get(), store: () => save.bits, persist, onChange: syncSoundBtn });
+  lockin = createLockin({ ex, prefix: 'lockin_', sfx });
+  window.addEventListener('pointerdown', () => { if (lockin && lockin.active) lockin.skip(); }, { passive: true });
   boxes = createBoxes($('boxes'), bloom, () => ex.theme_get());
-  bub = createBubbles({ ex, C, root: $('bubblescard'), store: () => save.bubbles, persist, look: () => ex.theme_get(), sfx });
-  grid = createGrid({ ex, root: $('gridcard'), store: () => save.grid, persist, sfx });
-  bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get(), onSound: (v) => sfx.set(v, true) });
+  bub = createBubbles({ ex, C, root: $('bubblescard'), store: () => save.bubbles, persist, look: () => ex.theme_get(), sfx, lockin });
+  grid = createGrid({ ex, root: $('gridcard'), store: () => save.grid, persist, sfx, lockin });
+  bits = createBits({ ex, bloom, root: $('bitscard'), store: () => save.bits, persist, look: () => ex.theme_get(), onSound: (v) => sfx.set(v, true), lockin });
   world = createWorld({ ex, root: $('worldcard'), onSelectChapter: (ch) => openChapter(ch), onSelectBoot: () => openChapter(0), look: () => ex.theme_get() });
   plat = createPlatformer($('plat'), () => ex.theme_get());
   mg = createMiniGames({ C, ex, root: $('mgcard'), sfx });
@@ -816,7 +819,7 @@ function openModesSheet() {
   addBtn('Bits ⚡', openBits, bitsOn);
   addBtn('Bubbles 🫧', openBubbles, bubOn);
   addBtn('Grid 8×8 ◼', openGrid, gridOn);
-  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.9'; }, false);
+  addBtn('Refresh 🔋', () => { location.href = 'refresh.html?v=20261215.11'; }, false);
   addBtn('🎮 Mini', () => openMiniGames('odo'), mgOn);
   for (let ch = 1; ch <= 9; ch++) {
     addBtn(ch + ' · ' + PARTS[ch - 1], () => openChapter(ch), !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
