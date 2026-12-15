@@ -1,7 +1,7 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Loads core.wasm (no imports, fixed memory) and gives string helpers.
 export async function loadCore(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { cache: 'no-store' });
   if (!res.ok) throw new Error('core.wasm: HTTP ' + res.status);
   const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
   const ex = instance.exports;
