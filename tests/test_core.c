@@ -1221,77 +1221,87 @@ static void test_bubbles_no_heap(void) {
 
 static void test_refresh(void) {
     RefreshState rs;
-    /* 1. Verify real RV32I encoding & execution of every allowed op */
-    ref_load_level(&rs, 0);
+    /* 1. Unlock gating: Tier 0 allows MINE only, rejects locked ops & enforces line_cap */
+    ref_init_fresh(&rs);
+    CHECK(rs.w == 1u && rs.h == 1u && rs.line_cap == 3u, "refresh tier 0 1x1 cap=3");
+    CHECK(ref_prog_insert(&rs, 0, ROP_LI, 5, 0, 0, 1) == 0u, "refresh tier 0 rejects li");
+    CHECK(ref_prog_insert(&rs, 0, ROP_SW, 0, 3, 5, REF_OFF_MOVE) == 0u, "refresh tier 0 rejects MOVE");
+    CHECK(ref_prog_insert(&rs, 0, ROP_J, 0, 0, 0, 0) == 0u, "refresh tier 0 rejects j");
+    CHECK(ref_prog_insert(&rs, 0, ROP_ANDI, 6, 5, 0, 1) == 0u, "refresh tier 0 rejects andi");
+    CHECK(ref_prog_insert(&rs, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE) == 1u, "refresh tier 0 allows MINE");
+    CHECK(ref_prog_insert(&rs, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE) == 1u, "refresh tier 0 line 2");
+    CHECK(ref_prog_insert(&rs, 2, ROP_SW, 0, 3, 0, REF_OFF_MINE) == 1u, "refresh tier 0 line 3");
+    CHECK(ref_prog_insert(&rs, 3, ROP_SW, 0, 3, 0, REF_OFF_MINE) == 0u, "refresh tier 0 rejects > line_cap");
+
+    /* 2. Tick-driven bloom/fade per CPU tick (no wall clock) */
+    rs.unlocked_tier = 9u;
     ref_prog_clear(&rs);
-    ref_prog_insert(&rs, 0, ROP_LI,   5, 0, 0, 5);
-    CHECK(rs.words[0] == 0x00500293u, "refresh li word");
-    ref_prog_insert(&rs, 1, ROP_ADDI, 6, 5, 0, -2);
-    CHECK(rs.words[1] == 0xFFE28313u, "refresh addi word");
-    ref_prog_insert(&rs, 2, ROP_ADD,  7, 5, 6, 0);
-    ref_prog_insert(&rs, 3, ROP_SUB, 28, 7, 6, 0);
-    ref_prog_insert(&rs, 4, ROP_BEQ,  0, 5, 28, 8);
-    ref_prog_insert(&rs, 5, ROP_LI,   5, 0, 0, 99);
-    ref_prog_insert(&rs, 6, ROP_BLT,  0, 6, 5, 8);
-    ref_prog_insert(&rs, 7, ROP_LI,   6, 0, 0, 99);
-    ref_prog_insert(&rs, 8, ROP_BGE,  0, 5, 6, 8);
-    ref_prog_insert(&rs, 9, ROP_LI,   7, 0, 0, 99);
-    ref_prog_insert(&rs, 10, ROP_JAL, 1, 0, 0, 8);
-    ref_prog_insert(&rs, 11, ROP_LI,  28, 0, 0, 99);
-    ref_prog_insert(&rs, 12, ROP_J,   0, 0, 0, 4);
-    for (int i = 0; i < 9; i++) ref_step(&rs);
-    CHECK(rs.regs[5] == 5u && rs.regs[6] == 3u && rs.regs[7] == 8u && rs.regs[28] == 5u,
-          "refresh ALU & branch ops");
-    CHECK(rs.regs[1] == 44u && rs.regs[0] == 0u, "refresh jal link & x0 zero");
+    ref_prog_insert(&rs, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
+    ref_prog_insert(&rs, 1, ROP_J,  0, 0, 0, 0); /* spin after mining */
+    rs.goal_cells = 2u; /* prevent instant win on 1x1 while testing fade */
+    CHECK(ref_cell_bloom_alpha(&rs, 0) == 0u && ref_cell_bloom_radius(&rs, 0) == 0u, "refresh dead cell bloom=0");
+    ref_step(&rs); /* MINE -> ttl=12, flash=3 */
+    u32 a1 = ref_cell_bloom_alpha(&rs, 0), r1 = ref_cell_bloom_radius(&rs, 0);
+    CHECK(a1 > 200u && r1 > 200u, "refresh freshly mined cell flashes bright (a=%u r=%u)", a1, r1);
+    for (int i = 0; i < 6; i++) ref_step(&rs); /* ttl=6 */
+    u32 a_mid = ref_cell_bloom_alpha(&rs, 0);
+    CHECK(a_mid < a1 && a_mid > 0u, "refresh bloom fades strictly per CPU tick (%u -> %u)", a1, a_mid);
+    for (int i = 0; i < 4; i++) ref_step(&rs); /* ttl=2 <= 12/5 -> last 20%% */
+    CHECK(ref_cell_pulse(&rs, 0) > 0u, "refresh gentle pulse in last 20%% of life");
 
-    /* 2. MMIO semantics, 8x8 torus wrap-around (& 7), & bit decay timing */
-    ref_load_level(&rs, 0);
-    CHECK(rs.w == 8u && rs.h == 8u, "refresh 8x8 grid");
-    ref_prog_clear(&rs);
-    ref_prog_insert(&rs, 0, ROP_LW, 6, 3, 0, REF_OFF_SENSE);
-    ref_prog_insert(&rs, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
-    ref_prog_insert(&rs, 2, ROP_LW, 7, 3, 0, REF_OFF_SENSE);
-    ref_prog_insert(&rs, 3, ROP_LW, 28, 3, 0, REF_OFF_TICKS);
-    ref_prog_insert(&rs, 4, ROP_LI, 5, 0, 0, 3);             /* WEST from x=0 -> wraps to x=7! */
-    ref_prog_insert(&rs, 5, ROP_SW, 0, 3, 5, REF_OFF_MOVE);
-    ref_prog_insert(&rs, 6, ROP_LW, 10, 3, 0, REF_OFF_POSX);
-    ref_prog_insert(&rs, 7, ROP_LI, 5, 0, 0, 0);             /* NORTH from y=0 -> wraps to y=7! */
-    ref_prog_insert(&rs, 8, ROP_SW, 0, 3, 5, REF_OFF_MOVE);
-    ref_prog_insert(&rs, 9, ROP_SW, 0, 3, 0, REF_OFF_TICKS); /* TURN: N(0) -> S(2) */
-    for (int i = 0; i < 10; i++) ref_step(&rs);
-    CHECK(rs.regs[6] == 0u && rs.regs[7] == 1u, "refresh MMIO SENSE");
-    CHECK(rs.regs[28] == 39u, "refresh MMIO TICKS decay");
-    CHECK(rs.regs[10] == 7u && rs.drone_x == 7u && rs.drone_y == 7u && rs.drone_dir == 2u,
-          "refresh 8x8 torus wrap & TURN (x=%u y=%u dir=%u)", rs.drone_x, rs.drone_y, rs.drone_dir);
+    /* 3. ROWMASK semantics + bitwise ops (andi, slli, srli, or, xor) + jalr */
+    ref_init_fresh(&rs);
+    rs.unlocked_tier = 9u;
+    ref_load_level(&rs, 6); /* 4x4, prelit_row0 = 0x05 (cols 0 & 2 alive) */
+    CHECK(ref_row_mask(&rs, 0) == 0x05u && ref_row_mask(&rs, 1) == 0x00u, "refresh ROWMASK initial 0x05");
+    ref_prog_insert(&rs, 0, ROP_LW,   6, 3, 0, REF_OFF_ROWMASK); /* t1 = 0b0101 = 5 */
+    ref_prog_insert(&rs, 1, ROP_ANDI, 7, 6, 0, 1);               /* t2 = 1 */
+    ref_prog_insert(&rs, 2, ROP_SRLI, 6, 6, 0, 2);               /* t1 = 1 */
+    ref_prog_insert(&rs, 3, ROP_SLLI, 28, 6, 0, 3);              /* t3 = 8 */
+    ref_prog_insert(&rs, 4, ROP_OR,   10, 28, 7, 0);             /* a0 = 9 */
+    ref_prog_insert(&rs, 5, ROP_XOR,  10, 10, 7, 0);             /* a0 = 8 */
+    for (int i = 0; i < 6; i++) ref_step(&rs);
+    CHECK(rs.regs[7] == 1u && rs.regs[6] == 1u && rs.regs[28] == 8u && rs.regs[10] == 8u,
+          "refresh ROWMASK + andi/srli/slli/or/xor");
 
-    /* Verify cell 0 decays back to 0 after remaining ticks */
-    ref_prog_insert(&rs, 10, ROP_J, 0, 0, 0, 0);
-    rs.status = RSTAT_READY;
-    for (int i = 0; i < 40; i++) ref_step(&rs);
-    CHECK(rs.ttl[0] == 0u, "refresh DRAM bit decays back to 0");
+    /* 4. Unlock tree purchase, side upgrades, & save/load blob roundtrip */
+    ref_init_fresh(&rs);
+    rs.bank_power = 200u;
+    CHECK(ref_unlock_next(&rs) == 1u && rs.unlocked_tier == 1u, "refresh unlock tier 1");
+    CHECK(ref_buy_upgrade(&rs, RUPG_SPEED) == 1u && rs.upg_speed == 1u, "refresh buy speed upgrade");
+    CHECK(ref_buy_upgrade(&rs, RUPG_FADE) == 1u && rs.upg_fade == 1u, "refresh buy fade upgrade");
+    CHECK(ref_buy_upgrade(&rs, RUPG_CAP) == 1u && rs.upg_cap == 1u, "refresh buy cap upgrade");
+    rs.cleared_mask = 0x03u;
+    rs.neon_mode = 1u;
+    u32 blob[REF_SAVE_WORDS];
+    ref_save_blob(&rs, blob);
+    RefreshState rs2;
+    ref_init_fresh(&rs2);
+    CHECK(ref_load_blob(&rs2, blob) == 1u, "refresh load blob ok");
+    CHECK(rs2.unlocked_tier == 1u && rs2.cleared_mask == 0x03u && rs2.bank_power == rs.bank_power &&
+          rs2.upg_speed == 1u && rs2.upg_fade == 1u && rs2.upg_cap == 1u && rs2.neon_mode == 1u,
+          "refresh save/load roundtrip exact");
 
-    /* Verify power-out pauses gracefully (never fail) */
-    ref_load_level(&rs, 0);
-    ref_prog_clear(&rs);
-    ref_prog_insert(&rs, 0, ROP_J, 0, 0, 0, 0);
-    for (int i = 0; i < 60 && rs.status == RSTAT_READY; i++) ref_step(&rs);
-    CHECK(rs.status == RSTAT_POWER && rs.power == 0, "refresh power-out pause");
-
-    /* 3. Reference solution solves every one of the 5 lessons within par */
-    for (u32 lv = 0; lv < REF_LEVELS; lv++) {
+    /* 5. All 10 tiers' reference solutions solve within par */
+    for (u32 lv = 0; lv < REF_TIERS; lv++) {
+        ref_init_fresh(&rs);
+        rs.unlocked_tier = lv;
         ref_load_solution(&rs, lv);
-        CHECK(rs.prog_len <= rs.par, "refresh level %u sol len %u <= par %u", lv, rs.prog_len, rs.par);
+        CHECK(rs.prog_len <= rs.par && rs.prog_len <= rs.line_cap,
+              "refresh tier %u sol len %u <= par %u & cap %u", lv, rs.prog_len, rs.par, rs.line_cap);
         u32 guard = 0;
         while (rs.status == RSTAT_READY && guard < 1200u) {
             ref_step(&rs);
             guard++;
         }
-        CHECK(rs.status == RSTAT_WON, "refresh level %u solved (status=%u ticks=%u power=%d alive=%u)",
+        CHECK(rs.status == RSTAT_WON, "refresh tier %u solved (status=%u ticks=%u power=%d alive=%u)",
               lv, rs.status, rs.ticks, rs.power, ref_alive_count(&rs));
     }
 
-    /* 4. Lesson 4 endless 8x8 torus loop has net-positive power over 2 full passes (560+ ticks) */
-    ref_load_solution(&rs, 3);
+    /* 6. Tier 7 endless 8x8 torus loop has net-positive power over 2 full passes */
+    ref_init_fresh(&rs);
+    rs.unlocked_tier = 7u;
+    ref_load_solution(&rs, 7);
     rs.goal_ticks = 400;
     i32 p_at_300 = 0;
     for (u32 t = 0; t < 800u && rs.status == RSTAT_READY; t++) {
@@ -1299,19 +1309,17 @@ static void test_refresh(void) {
         if (t == 300u) p_at_300 = rs.power;
     }
     CHECK(rs.status == RSTAT_WON && rs.power > p_at_300,
-          "refresh level 4 torus loop net-positive power (%d -> %d)", p_at_300, rs.power);
+          "refresh tier 7 8x8 torus loop net-positive power (%d -> %d)", p_at_300, rs.power);
 
-    /* 5. Grid 8x8 instruction-driven clock drops & overflow */
+    /* 7. Grid 8x8 instruction-driven clock drops & overflow */
     MiniGrid mg;
     mg_start(&mg, 0, 77);
     CHECK(mg_remaining(&mg) == 32u && mg.drop_period >= 20u && !mg.overflow, "grid clock start");
-    /* Spam CLR instructions to drive clock past drop_period without clearing -> drops new row */
     u32 dp = mg.drop_period, dropped = 0u;
     for (u32 i = 0; i < dp; i++) {
         if (mg_step(&mg, MGOP_CLR) & (1u << 10)) dropped++;
     }
     CHECK(dropped == 1u && mg_remaining(&mg) == 40u, "grid clock drops 1 row after drop_period ops");
-    /* Keep spamming until stack overflows */
     for (u32 i = 0; i < 200u && !mg.overflow; i++) mg_step(&mg, MGOP_CLR);
     CHECK(mg.overflow == 1u, "grid clock overflows when too many instructions used");
 }

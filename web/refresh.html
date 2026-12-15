@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30 & #33).
+<!-- BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="soft">
 <head>
@@ -12,42 +12,43 @@
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#FFF8EF">
-<meta name="description" content="BURNOUT Refresh: keep leaking 8x8 DRAM ore bits alive with a real RV32I control loop.">
+<meta name="description" content="BURNOUT Refresh: unlock RV32I control loops and keep leaking DRAM bits glowing.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.7">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.8">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.7">
-<script type="module" src="refresh.js?v=20261215.7"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.8">
+<script type="module" src="refresh.js?v=20261215.8"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
   <header class="rf-bar">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.7">← Map</a>
-    <div id="rf-levels" class="rf-levels" role="tablist" aria-label="Lessons"></div>
-    <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">Details</button>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.8">← Map</a>
+    <div id="rf-levels" class="rf-levels" role="tablist" aria-label="Tiers"></div>
+    <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button">⚡0</button>
+    <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
   </header>
 
   <section class="rf-hud" aria-label="Status">
-    <div class="rf-stat"><span>Power</span><strong id="rf-power" class="mono">50</strong><small id="rf-net" class="mono"></small></div>
-    <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/8</strong></div>
+    <div class="rf-stat"><span>Power</span><strong id="rf-power" class="mono">12</strong><small id="rf-net" class="mono"></small></div>
+    <div class="rf-stat"><span>Alive</span><strong id="rf-alive" class="mono">0/1</strong></div>
     <div class="rf-stat"><span>Tick</span><strong id="rf-tick" class="mono">0</strong></div>
-    <div class="rf-stat"><span>Par</span><strong id="rf-par" class="mono">0/16</strong></div>
+    <div class="rf-stat"><span>Lines</span><strong id="rf-par" class="mono">0/3</strong></div>
   </section>
 
   <div class="rf-legend" aria-label="Robot control panel legend">
-    <b>gp</b>=panel · <b>MOVE</b>=steer · <b>MINE</b>=light bit · <b>SENSE</b>=read bit
+    <b>gp</b>=panel · <b>MOVE</b>=steer · <b>MINE</b>=light · <b>SENSE</b>=bit · <b>ROWMASK</b>=row
   </div>
 
   <section class="rf-stage-wrap">
-    <canvas id="rf-canvas" class="rf-canvas" aria-label="8 by 8 DRAM torus ore grid and drone"></canvas>
+    <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM torus ore grid and drone"></canvas>
     <div id="rf-caption" class="rf-caption"></div>
   </section>
 
   <section id="rf-details" class="rf-details" hidden aria-label="Registers and assembler constants">
     <div id="rf-regs" class="rf-regs mono"></div>
-    <div class="rf-mmio mono">.equ MOVE,0 · .equ MINE,4 · .equ SENSE,8 · .equ TICKS,12 · .equ POSX,16 · N=0 E=1 S=2 W=3</div>
-    <div class="rf-mmio">Torus wrap (x &amp; 7, y &amp; 7) is how ring buffers and DRAM row counters wrap with zero branches.</div>
+    <div class="rf-mmio mono">.equ MOVE,0 · .equ MINE,4 · .equ SENSE,8 · .equ TICKS,12 · .equ POSX,16 · .equ ROWMASK,20</div>
+    <div class="rf-mmio">Torus wrap (x &amp; (w-1), y &amp; (h-1)) is how ring buffers and DRAM row counters wrap with zero branches.</div>
   </section>
 
   <section class="rf-tutor-bar" aria-label="Lesson modes">
@@ -88,6 +89,20 @@
     <div class="rf-sheet-foot">
       <button id="rf-sheet-del" class="rf-btn rf-danger" type="button" hidden>Delete</button>
       <button id="rf-sheet-save" class="rf-btn rf-primary" type="button">Insert</button>
+    </div>
+  </div>
+</div>
+
+<div id="rf-tree" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Unlocks and upgrades">
+  <div class="rf-sheet-card">
+    <div class="rf-sheet-head">
+      <strong id="rf-tree-title">Unlock Tree · ⚡0</strong>
+      <button id="rf-tree-close" class="rf-btn rf-pill" type="button">Done</button>
+    </div>
+    <div id="rf-tree-next" class="rf-tree-box"></div>
+    <div id="rf-tree-upgs" class="rf-tree-upgs"></div>
+    <div class="rf-tree-box">
+      <button id="rf-neon-btn" class="rf-btn" type="button">Bloom: Soft pastel</button>
     </div>
   </div>
 </div>
