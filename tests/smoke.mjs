@@ -222,7 +222,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (gbad) { console.log('grid failed:', gbad); fail++; } else console.log('grid ok');
 }
 
-// Refresh standalone WASM + HTML + manifest (Issue #30)
+// Refresh standalone WASM + HTML + manifest (Issues #30, #33, #36)
 {
   let rbad = 0;
   const rfBytes = readFileSync(new URL('../web/refresh.wasm', import.meta.url));
@@ -231,13 +231,32 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const rfInst = await WebAssembly.instantiate(rfMod, {});
   const rx = rfInst.exports;
   if (rx.memory.buffer.byteLength !== 131072) rbad++;
-  for (let lv = 0; lv < 5; lv++) {
+  if (rx.rf_tier_count() !== 10) rbad++;
+  // Unlock gating on fresh profile: Tier 0 allows SW (5) but rejects LI (0), J (11), ANDI (12)
+  rx.rf_init_fresh();
+  if (!rx.rf_op_unlocked(5, 3, 4) || rx.rf_op_unlocked(5, 3, 0) || rx.rf_op_unlocked(0, 0, 1) || rx.rf_op_unlocked(11, 0, 0) || rx.rf_op_unlocked(12, 5, 1)) rbad++;
+  if (rx.rf_insert(0, 0, 5, 0, 0, 1) !== 0) rbad++;
+  if (rx.rf_insert(0, 5, 0, 3, 0, 4) !== 1) rbad++;
+  // Solve all 10 tiers within par
+  for (let lv = 0; lv < 10; lv++) {
     rx.rf_load_sol(lv);
     if (rx.rf_prog_len() > rx.rf_par()) rbad++;
     let g = 0;
-    while (rx.rf_status() === 0 && g++ < 1200) rx.rf_step();
+    while (rx.rf_status() === 0 && g++ < 4000) rx.rf_step();
     if (rx.rf_status() !== 1) rbad++;
   }
+  // Tick-driven bloom + save/load blob roundtrip
+  rx.rf_load_sol(0);
+  rx.rf_step();
+  if (rx.rf_cell_alpha(0, 0) <= 0 || rx.rf_cell_rad(0, 0) <= 0) rbad++;
+  const saved = [];
+  for (let i = 0; i < 8; i++) saved.push(rx.rf_save_word(i));
+  const wantBank = rx.rf_bank_power();
+  const wantTier = rx.rf_unlocked_tier();
+  rx.rf_init_fresh();
+  for (let i = 0; i < 8; i++) rx.rf_load_stage(i, saved[i]);
+  if (!rx.rf_load_commit()) rbad++;
+  if (rx.rf_bank_power() !== wantBank || rx.rf_unlocked_tier() !== wantTier) rbad++;
   const rfHtml = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
   if (!rfHtml.includes('refresh-manifest.json') || !rfHtml.includes('Content-Security-Policy')) rbad++;
   const rfMan = JSON.parse(readFileSync(new URL('../web/refresh-manifest.json', import.meta.url), 'utf8'));
