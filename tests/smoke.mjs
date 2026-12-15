@@ -172,6 +172,23 @@ for (let p = 0; p < ex.puzzle_count(); p++) {
   if (bad) { console.log('minigames/world/sfx regression: bad', bad); fail++; } else console.log('minigames + overworld + sfx ok');
 }
 
+
+// Bubble Rows (8 x 4 register grid): follow the hints through the six hand-made levels and a generated one.
+{
+  let bad = 0;
+  const follow = () => { let g = 0; while (ex.bub_hint() === 1 && g++ < 16) if (!ex.bub_exec(ex.bub_hint_field(0), ex.bub_hint_field(1), ex.bub_hint_field(2), ex.bub_hint_field(3), ex.bub_hint_field(4) | 0)) { bad++; break; } };
+  for (let lv = 0; lv < 6; lv++) {
+    ex.bub_start(lv, 5); follow();
+    if (!ex.bub_won() || ex.bub_stars() !== 3 || ex.bub_prog_len() !== ex.bub_par()) bad++;
+  }
+  for (let sd = 1; sd <= 30; sd++) { ex.bub_start(6, sd * 7919); follow(); if (!ex.bub_won() || ex.bub_level() !== 6) bad++; }
+  ex.bub_start(0, 5); ex.bub_exec(1, 11, 0, 0, 0);
+  if (s(ex.bub_prog_text(0, 0)) !== 'li x11, 4' || s(ex.bub_prog_text(0, 1)) !== 'addi x11, x0, 4' || !ex.bub_won() || ex.bub_reg(9) !== 0) bad++;
+  ex.bub_start(5, 5); ex.bub_exec(4, 5, 5, 0, -1);
+  if (ex.bub_row() !== 3 || s(ex.bub_prog_text(0, 0)) !== 'addi x5, x5, -1') bad++;
+  if (bad) { console.log('bubbles regression: bad', bad); fail++; } else console.log('bubbles ok');
+}
+
 if (ex.theme_get() !== 0 || ex.details_get() !== 0) { console.log('default theme is not Soft / details not off'); fail++; }
 ex.theme_set(2); if (ex.theme_get() !== 2) { console.log('theme_set(2) failed'); fail++; }
 ex.theme_set(9); if (ex.theme_get() !== 0) { console.log('theme_set(9) should fall back to Soft'); fail++; }

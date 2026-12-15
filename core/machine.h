@@ -7,6 +7,7 @@
 #define BURNOUT_MACHINE_H
 #include "isa.h"
 #include "mini_bits.h"
+#include "mini_bubbles.h"
 #include "mini_games.h"
 #include <stdint.h>
 
@@ -216,6 +217,41 @@ EXPORT u32  bits_pkt_state(u32 i);
 EXPORT u32  bits_pkt_value(u32 i);
 EXPORT i32  bits_pkt_y(u32 i);
 EXPORT u32  bits_pkt_timer(u32 i);
+
+/* Mini game: Bubble Rows (8 x 4 register grid). Ops: 1 li, 2 mv, 3 add, 4 addi. Fields k: 0 op, 1 rd, 2 rs1, 3 rs2, 4 imm. */
+EXPORT void bub_start(u32 level, u32 seed);
+EXPORT void bub_next(void);
+EXPORT u32  bub_exec(u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm);
+EXPORT u32  bub_undo(void);
+EXPORT void bub_tick(u32 dt_ms);
+EXPORT u32  bub_event(void);
+EXPORT u32  bub_ev_a(void);
+EXPORT u32  bub_ev_b(void);
+EXPORT u32  bub_level(void);
+EXPORT u32  bub_palette(void);
+EXPORT u32  bub_locked(void);
+EXPORT u32  bub_reg(u32 i);
+EXPORT u32  bub_card(u32 i);
+EXPORT u32  bub_row(void);
+EXPORT u32  bub_goal_value(void);
+EXPORT u32  bub_goal_n(void);
+EXPORT u32  bub_goal_count(void);
+EXPORT u32  bub_par(void);
+EXPORT u32  bub_won(void);
+EXPORT u32  bub_stars(void);
+EXPORT u32  bub_clears(void);
+EXPORT u32  bub_stars_for(u32 n, u32 par);
+EXPORT u32  bub_prog_len(void);
+EXPORT u32  bub_sol_len(void);
+EXPORT u32  bub_prog_field(u32 i, u32 k);
+EXPORT u32  bub_sol_field(u32 i, u32 k);
+EXPORT u32  bub_prog_text(u32 i, u32 real);
+EXPORT u32  bub_hint(void);
+EXPORT u32  bub_hint_field(u32 k);
+EXPORT void bub_set_timed(u32 on);
+EXPORT u32  bub_timed(void);
+EXPORT u32  bub_deal_pct(void);
+EXPORT u32  bub_deals(void);
 EXPORT u32  bits_needed(u32 max);
 
 /* Bonus mini games (#11-#15) */

@@ -752,6 +752,245 @@ static void test_minigames_and_world_sfx(void) {
     CHECK(mc_reverse() == 1u && mc_done() == 1u, "mc reverse round passes");
 }
 
+
+/* ---------- Bubble Rows: 8 x 4 register match-3 (core/mini_bubbles.c) ---------- */
+#define CELLX(r, c) ((r) * 8u + (c))
+static u32 bb_drain(MiniBub *m, u32 type) { BbEvent e; u32 n = 0, t; while ((t = bb_event(m, &e))) if (t == type) ++n; return n; }
+static u32 bb_play_sol(MiniBub *m) {
+    u32 ok = 1;
+    for (u32 i = 0; i < m->nsol; ++i) { const BbIns s = m->sol[i]; ok &= bb_exec(m, s.op, s.rd, s.rs1, s.rs2, s.imm); }
+    return ok;
+}
+static u32 bb_reject(MiniBub *m, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm, u32 why) {
+    BbEvent e; u32 t, got = 0;
+    u32 ok = bb_exec(m, op, rd, rs1, rs2, imm);
+    while ((t = bb_event(m, &e))) if (t == BBE_REJECT && e.a == why) got = 1;
+    return !ok && got;
+}
+static void test_bubbles_ops(void) {
+    MiniBub m;
+    bb_start(&m, 0, 1);                              /* level 1: two 4s wait in the target row (row 1), li draws a 4 */
+    CHECK(m.locked == ((1u << 0) | (1u << 5)) && m.par == 1 && bb_row(&m) == 1 && m.q[0] == 4 && m.q[1] == 4 && m.q[2] == 4, "level 1 shape");
+    CHECK(m.reg[CELLX(1, 1)] == 4 && m.reg[CELLX(1, 2)] == 4 && m.reg[CELLX(1, 3)] == 0, "two 4s are waiting");
+    CHECK(bb_reject(&m, BBO_LI, 0, 0, 0, 0, BBR_LOCKED) && m.reg[0] == 0, "x0 is locked and stays 0");
+    CHECK(bb_reject(&m, BBO_LI, BB_PTR, 0, 0, 0, BBR_LOCKED), "x5 (the pointer) is locked for li");
+    CHECK(bb_reject(&m, BBO_MV, 4, 1, 0, 0, BBR_OP), "mv is not in level 1's palette");
+    CHECK(bb_reject(&m, BBO_LI, 32, 0, 0, 0, BBR_ARGS), "x32 does not exist");
+    CHECK(m.n == 0, "rejects append nothing");
+    CHECK(bb_exec(&m, BBO_LI, CELLX(1, 3), 0, 0, 999) && m.prog[0].imm == 4 && m.reg[CELLX(1, 3)] == 0, "li took the top card (imm argument ignored) and the line popped");
+    CHECK(m.goal_count == 1 && m.won && m.stars == 3 && m.clears == 1, "level 1 won with 3 stars");
+    CHECK(m.reg[CELLX(1, 1)] == 0 && m.reg[CELLX(1, 2)] == 0, "the popped cells are empty, nothing falls");
+    CHECK(bb_drain(&m, BBE_POP) == 1, "pop event");
+    CHECK(!bb_exec(&m, BBO_LI, 20, 0, 0, 0) && !bb_undo(&m), "a won level takes no more taps");
+    bb_next(&m);
+    CHECK(m.level == 1 && !m.won && m.n == 0 && m.clears == 1, "next level, clears kept");
+
+    /* mv COPIES; the deck advances; locked cells cannot be a source or destination */
+    CHECK(bb_exec(&m, BBO_LI, CELLX(1, 1), 0, 0, 0) && m.reg[9] == 2 && m.q[0] == 4 && m.q[1] == 8 && m.q[2] == 2, "li loads the top card, queue slides");
+    CHECK(bb_exec(&m, BBO_MV, 10, 9, 0, 0) && m.reg[9] == 2 && m.reg[10] == 2, "mv copies: the source keeps its value");
+    CHECK(bb_reject(&m, BBO_MV, 11, 0, 0, 0, BBR_LOCKED) && bb_reject(&m, BBO_MV, 0, 9, 0, 0, BBR_LOCKED), "x0 cannot be mv source or destination");
+    CHECK(bb_reject(&m, BBO_MV, BB_PTR, 9, 0, 0, BBR_LOCKED), "x5 cannot be an mv destination");
+    CHECK(bb_undo(&m) && m.reg[10] == 0 && m.reg[9] == 2 && bb_undo(&m) && m.reg[9] == 0 && m.q[0] == 2 && m.q[2] == 8 && m.n == 0, "undo restores cells and the deck");
+    bb_start(&m, 4, 1);                              /* level 5: x10 and x11 are grey */
+    CHECK((m.locked & (1u << 10)) && (m.locked & (1u << 11)) && bb_reject(&m, BBO_LI, 10, 0, 0, 0, BBR_LOCKED), "a grey cell refuses li");
+    CHECK(bb_exec(&m, BBO_LI, 9, 0, 0, 0) && bb_reject(&m, BBO_MV, 10, 9, 0, 0, BBR_LOCKED) && bb_reject(&m, BBO_ADD, 12, 9, 11, 0, BBR_LOCKED), "grey cells are no mv/add destination or source");
+}
+static void test_bubbles_add_and_pop(void) {
+    MiniBub m;
+    bb_start(&m, 3, 1);                              /* level 4: li li add; palette has add and mv */
+    bb_exec(&m, BBO_LI, 9, 0, 0, 0); bb_exec(&m, BBO_LI, 10, 0, 0, 0);
+    CHECK(m.reg[9] == 1 && m.reg[10] == 2, "deck 1 then 2");
+    CHECK(bb_exec(&m, BBO_ADD, 11, 9, 10, 0) && m.reg[11] == 3 && m.reg[9] == 1 && m.reg[10] == 2, "1 + 2 = 3 (two stripes), sources stay");
+    m.reg[12] = 2; CHECK(bb_exec(&m, BBO_ADD, 13, 12, 12, 0) && m.reg[13] == 4, "2 + 2 = 4: a new colour");
+    m.reg[14] = 0xFFFFFFFFu; m.reg[15] = 2; CHECK(bb_exec(&m, BBO_ADD, 16, 14, 15, 0) && m.reg[16] == 1, "real 32-bit wrap");
+
+    /* lines: rows, columns, 3 or more, gaps, mixed values */
+    bb_start(&m, 3, 1); m.goal_n = 99; m.goal_value = 0;
+    m.reg[9] = 6; m.reg[10] = 6; m.reg[11] = 6; m.reg[20] = 6;
+    CHECK(bb_exec(&m, BBO_MV, 12, 20, 0, 0) && m.reg[9] == 0 && m.reg[10] == 0 && m.reg[11] == 0 && m.reg[12] == 0 && m.reg[20] == 6, "a 4-line pops whole, an off-line copy stays");
+    bb_start(&m, 3, 1); m.goal_n = 99;
+    m.reg[9] = 5; m.reg[10] = 5; m.reg[12] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 11, 9, 0, 0) && m.reg[9] == 0 && m.reg[12] == 0, "filling the gap joins two pairs into one 4-run");
+    bb_start(&m, 3, 1); m.goal_n = 99;
+    m.reg[9] = 5; m.reg[10] = 5; m.reg[20] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 12, 20, 0, 0) && m.reg[9] == 5 && m.reg[10] == 5 && m.reg[12] == 5, "two with a gap do not pop");
+    bb_start(&m, 3, 1); m.goal_n = 99;
+    m.reg[1] = 7; m.reg[9] = 7; m.reg[25] = 7; m.reg[12] = 7;
+    CHECK(bb_exec(&m, BBO_MV, 17, 12, 0, 0) && m.reg[1] == 0 && m.reg[9] == 0 && m.reg[17] == 0 && m.reg[25] == 0 && m.reg[12] == 7, "a 4-long column pops, a neighbour stays");
+    bb_start(&m, 3, 1); m.goal_n = 99;
+    m.reg[9] = 5; m.reg[10] = 6; m.reg[20] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.reg[9] == 5 && m.reg[10] == 6 && m.reg[11] == 5, "different values never pop");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.locked |= 1u << 10;     /* a grey cell in the middle blocks the line */
+    m.reg[9] = 5; m.reg[11] = 5; m.reg[12] = 5; m.reg[20] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 13, 20, 0, 0) && m.reg[9] == 5 && m.reg[11] == 0 && m.reg[12] == 0 && m.reg[13] == 0, "a grey cell blocks 5 _ 5 5 5: only the run right of it pops");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[1] = 4; m.reg[2] = 4; m.reg[20] = 4;
+    CHECK(bb_exec(&m, BBO_MV, 3, 20, 0, 0) && m.reg[1] == 0 && m.reg[3] == 0, "a run in row 0 pops too (x0 and x5 are only barriers)");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[2] = 4; m.reg[3] = 4; m.reg[20] = 4;
+    CHECK(bb_exec(&m, BBO_MV, 4, 20, 0, 0) && m.reg[2] == 0 && m.reg[3] == 0 && m.reg[4] == 0, "x2 x3 x4 pop, x5 is a barrier");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[3] = 4; m.reg[4] = 4; m.reg[20] = 4; m.reg[6] = 4;
+    CHECK(bb_exec(&m, BBO_MV, 7, 20, 0, 0) && m.reg[6] == 4 && m.reg[7] == 4 && m.reg[3] == 4 && m.reg[4] == 4, "x5 blocks a line: 4 4 [x5] 4 4 does not pop");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[9] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 10, 9, 0, 0) && m.reg[0] == 0 && m.reg[9] == 5, "x0 is always 0");
+
+    /* the 255 wildcard */
+    bb_start(&m, 3, 1); m.goal_n = 99; m.goal_value = 0;
+    m.reg[9] = 5; m.reg[10] = 5; m.reg[20] = 255;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.reg[9] == 0 && m.reg[10] == 0 && m.reg[11] == 0 && m.reg[20] == 255, "5 5 255 pops: 255 matches anything");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[9] = 5; m.reg[20] = 255;
+    CHECK(bb_exec(&m, BBO_MV, 10, 20, 0, 0) && m.reg[9] == 5 && m.reg[10] == 255, "5 255 alone is only a pair");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[9] = 255; m.reg[10] = 255; m.reg[20] = 255;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.reg[9] == 0 && m.reg[11] == 0, "255 255 255 pops");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[9] = 1; m.reg[10] = 1; m.reg[12] = 2; m.reg[13] = 2; m.reg[20] = 255;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.reg[9] == 0 && m.reg[11] == 0 && m.reg[12] == 2 && m.reg[13] == 2, "1 1 255 2 2: the wildcard serves one run");
+    bb_start(&m, 3, 1); m.goal_n = 99; m.reg[9] = 1; m.reg[10] = 2; m.reg[12] = 4; m.reg[20] = 255;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.reg[9] == 1 && m.reg[10] == 2 && m.reg[11] == 255, "1 2 255 is not a line");
+    /* real 255 made by adds: the eight bits are all on */
+    bb_start(&m, 3, 1); m.reg[9] = 128; m.reg[10] = 127; CHECK(bb_exec(&m, BBO_ADD, 11, 9, 10, 0) && m.reg[11] == 255, "128 + 127 = 255");
+}
+static void test_bubbles_goal_and_pointer(void) {
+    MiniBub m;
+    /* only lines on the target line count; level 1's target line is row 1 */
+    bb_start(&m, 0, 1);
+    m.reg[CELLX(2, 1)] = 4; m.reg[CELLX(2, 2)] = 4;
+    CHECK(bb_exec(&m, BBO_LI, CELLX(2, 3), 0, 0, 0) && m.reg[CELLX(2, 1)] == 0 && m.goal_count == 0 && !m.won, "a line off the target row pops but does not count");
+    CHECK(bb_exec(&m, BBO_LI, CELLX(1, 3), 0, 0, 0) && m.goal_count == 1 && m.won, "the same line on the target row counts and wins");
+    bb_start(&m, 0, 1);                              /* a column that crosses the target row does not count */
+    m.reg[CELLX(0, 4)] = 4; m.reg[CELLX(1, 4)] = 4;
+    CHECK(bb_exec(&m, BBO_LI, CELLX(2, 4), 0, 0, 0) && m.reg[CELLX(0, 4)] == 0 && m.goal_count == 0 && !m.won, "vertical pops never count");
+    bb_start(&m, 3, 1);                              /* goal value 3: a line of 5s on the target row pops but is not a 3-line */
+    m.reg[9] = 5; m.reg[10] = 5; m.reg[20] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.goal_count == 0 && !m.won, "the wrong colour on the target line does not count");
+    bb_start(&m, 3, 1); m.goal_value = 0;            /* any colour counts when the goal says any */
+    m.reg[9] = 5; m.reg[10] = 5; m.reg[20] = 5;
+    CHECK(bb_exec(&m, BBO_MV, 11, 20, 0, 0) && m.goal_count == 1 && m.won, "goal value 0 means any colour");
+    bb_start(&m, 2, 1);                              /* level 3: two lines of blue (2) on row 2 */
+    CHECK(m.goal_n == 2 && m.goal_value == 2 && bb_play_sol(&m) && m.won && m.goal_count == 2 && m.n == 6, "two lines needed: both count, win on the 6th step");
+    bb_start(&m, 2, 1); bb_exec(&m, BBO_LI, CELLX(2, 0), 0, 0, 0); bb_exec(&m, BBO_MV, CELLX(2, 1), CELLX(2, 0), 0, 0); bb_exec(&m, BBO_MV, CELLX(2, 2), CELLX(2, 0), 0, 0);
+    CHECK(m.goal_count == 1 && !m.won, "one of two lines is not a win");
+    CHECK(bb_undo(&m) && m.goal_count == 0 && m.reg[CELLX(2, 2)] == 0 && m.reg[CELLX(2, 1)] == 2 && m.reg[CELLX(2, 0)] == 2, "undo brings a popped line back and the count with it");
+
+    /* the pointer: addi x5, x5, +-1; the row is the low two bits so it wraps */
+    bb_start(&m, 5, 1);
+    CHECK(bb_row(&m) == 0 && (m.palette & (1u << BBO_ADDI)) && (m.locked & 1u << 2), "level 6: row 0, addi allowed, x2 grey");
+    CHECK(bb_reject(&m, BBO_ADDI, 6, 6, 0, 1, BBR_ARGS) && bb_reject(&m, BBO_ADDI, BB_PTR, BB_PTR, 0, 2, BBR_ARGS) && bb_reject(&m, BBO_ADDI, BB_PTR, BB_PTR, 0, 0, BBR_ARGS), "addi is x5 +-1 only");
+    CHECK(bb_exec(&m, BBO_ADDI, BB_PTR, BB_PTR, 0, -1) && bb_row(&m) == 3 && m.reg[BB_PTR] == 0xFFFFFFFFu, "0 - 1 wraps to row 3");
+    CHECK(bb_exec(&m, BBO_ADDI, BB_PTR, BB_PTR, 0, 1) && bb_row(&m) == 0, "and +1 comes back to row 0");
+    m.reg[BB_PTR] = 3; CHECK(bb_exec(&m, BBO_ADDI, BB_PTR, BB_PTR, 0, 1) && bb_row(&m) == 0 && m.reg[BB_PTR] == 4, "3 + 1 wraps to row 0");
+    CHECK(bb_undo(&m) && m.reg[BB_PTR] == 3 && bb_row(&m) == 3, "undo moves the line back");
+    bb_start(&m, 5, 1);                              /* row 0 is too short for a line, so a line built there never counts */
+    bb_exec(&m, BBO_LI, 1, 0, 0, 0); bb_exec(&m, BBO_MV, 3, 1, 0, 0); bb_exec(&m, BBO_MV, 4, 1, 0, 0);
+    CHECK(m.reg[1] == 16 && m.reg[3] == 16 && m.reg[4] == 16 && !m.won, "x2 is grey, so 16 _ 16 16 is not a line");
+    bb_start(&m, 5, 1);
+    CHECK(bb_play_sol(&m) && m.won && m.n == 4 && m.prog[0].op == BBO_ADDI && m.stars == 3 && bb_row(&m) == 1, "level 6 solution: move the line, then build");
+    BbIns h; bb_start(&m, 5, 1); bb_exec(&m, BBO_LI, 9, 0, 0, 0);
+    CHECK(bb_hint(&m, &h) == BBH_OFFPATH, "hint says off path");
+}
+static void test_bubbles_levels_and_hints(void) {
+    MiniBub m;
+    for (u32 lv = 0; lv < BB_LEVELS; ++lv) {
+        bb_start(&m, lv, 3);
+        BbIns h; u32 steps = 0;
+        while (bb_hint(&m, &h) == BBH_NEXT) { CHECK(bb_exec(&m, h.op, h.rd, h.rs1, h.rs2, h.imm), "hint is playable (level %u)", lv + 1); ++steps; }
+        CHECK(m.won && m.stars == 3 && steps == m.par, "level %u solved by following hints in %u moves", lv + 1, m.par);
+        CHECK(bb_hint(&m, &h) == BBH_NONE, "no hint after a win");
+        CHECK(!(m.locked & (1u << 0)) == 0 && (m.locked & (1u << BB_PTR)), "x0 and x5 always locked");
+    }
+    u32 pars[BB_LEVELS] = { 1, 3, 6, 5, 3, 4 };
+    for (u32 lv = 0; lv < BB_LEVELS; ++lv) { bb_start(&m, lv, 3); CHECK(m.par == pars[lv], "level %u par %u want %u", lv + 1, m.par, pars[lv]); }
+    CHECK(bb_stars_for(2, 2) == 3 && bb_stars_for(3, 2) == 2 && bb_stars_for(4, 2) == 2 && bb_stars_for(5, 2) == 1 && bb_stars_for(99, 2) == 1, "star par");
+    bb_start(&m, 1, 3);                              /* going over par earns fewer stars and never fails */
+    for (u32 c = 9; c <= 11; ++c) bb_exec(&m, BBO_LI, c, 0, 0, 0);       /* three different cards: no line */
+    CHECK(!m.won && m.n == 3, "li li li gives three different values: no line");
+    bb_exec(&m, BBO_MV, 12, 9, 0, 0); bb_exec(&m, BBO_MV, 13, 9, 0, 0);   /* cell 9 (2), 12, 13 not a line, 9 10 11 are 2 4 8 */
+    bb_undo(&m); bb_undo(&m); bb_undo(&m); bb_undo(&m); bb_undo(&m);
+    bb_exec(&m, BBO_LI, 9, 0, 0, 0); bb_exec(&m, BBO_MV, 10, 9, 0, 0);
+    bb_exec(&m, BBO_MV, 12, 9, 0, 0); bb_exec(&m, BBO_MV, 20, 9, 0, 0); bb_exec(&m, BBO_MV, 11, 9, 0, 0);
+    CHECK(m.won && m.n == 5 && m.stars == 2, "5 instructions on a par-3 level earns 2 stars");
+}
+static void test_bubbles_deck_and_generator(void) {
+    MiniBub a, b;
+    bb_start(&a, BB_LEVELS, 12345); bb_start(&b, BB_LEVELS, 12345);
+    for (u32 i = 0; i < 20; ++i) { CHECK(memcmp(&a, &b, sizeof a) == 0, "same seed gives the same level %u", i); bb_next(&a); bb_next(&b); }
+    u32 seqa[24], seqb[24], seqc[24], diff = 0;
+    bb_start(&a, BB_LEVELS, 77); bb_start(&b, BB_LEVELS, 77);
+    MiniBub c; bb_start(&c, BB_LEVELS, 78);
+    for (u32 i = 0; i < 24; ++i) {
+        seqa[i] = a.q[0]; seqb[i] = b.q[0]; seqc[i] = c.q[0];
+        u32 cell = 9u + i;
+        bb_exec(&a, BBO_LI, cell, 0, 0, 0); bb_exec(&b, BBO_LI, cell, 0, 0, 0); bb_exec(&c, BBO_LI, cell, 0, 0, 0);
+        a.won = 0; b.won = 0; c.won = 0;
+        CHECK(seqa[i] && (seqa[i] & (seqa[i] - 1u)) == 0 && seqa[i] <= 64u, "card %u is a power of two <= 64", seqa[i]);
+    }
+    CHECK(memcmp(seqa, seqb, sizeof seqa) == 0, "the deck is deterministic for a seed");
+    for (u32 i = 0; i < 24; ++i) if (seqa[i] != seqc[i]) ++diff;
+    CHECK(diff > 0, "different seeds deal different decks");
+    u32 kinds[8] = {0}, ptr_levels = 0;
+    for (u32 seed = 1; seed <= 150; ++seed) {
+        MiniBub m; bb_start(&m, BB_LEVELS, seed * 2654435761u);
+        for (u32 row = 0; row < 8; ++row, bb_next(&m)) {
+            CHECK(m.par == m.nsol && m.par >= 3 && m.par <= 7 && m.goal_n >= 1 && m.goal_n <= 2 && m.n == 0 && !m.won, "level shape");
+            CHECK(m.mix_n >= 2 && m.mix_n <= 4, "deck mix has 2..4 distinct values");
+            CHECK((m.locked & 1u) && (m.locked & (1u << BB_PTR)) && __builtin_popcount(m.locked) >= 2, "x0 and x5 locked");
+            u32 nz = 0; for (u32 i = 0; i < BB_CELLS; ++i) nz += m.reg[i] != 0 && i != BB_PTR;
+            CHECK(nz == 0, "a generated level starts with an empty grid");
+            if (m.palette & (1u << BBO_ADDI)) { ++ptr_levels; CHECK(m.sol[0].op == BBO_ADDI, "pointer levels start by moving the line"); }
+            kinds[m.last_kind < 8 ? m.last_kind : 7]++;
+            for (u32 i = 0; i < m.nsol; ++i) CHECK((m.palette >> m.sol[i].op) & 1u, "solution stays inside the palette");
+            CHECK(bb_play_sol(&m) && m.won && m.stars == 3 && m.n == m.par, "generated level solvable in par (seed %u row %u)", seed, row);
+            CHECK(m.goal_count == m.goal_n, "goal reached exactly");
+        }
+    }
+    for (u32 k = 0; k < 5; ++k) CHECK(kinds[k] > 20, "generator uses recipe %u (%u times)", k, kinds[k]);
+    CHECK(ptr_levels > 20, "pointer levels appear (%u)", ptr_levels);
+}
+static void test_bubbles_timed_and_exports(void) {
+    MiniBub m;
+    bb_start(&m, 1, 1);
+    for (u32 t = 0; t < 120000; t += 100) bb_tick(&m, 100);
+    CHECK(m.deal_ms == 0 && m.deals == 0 && m.reg[9] == 0, "calm: nothing is dealt");
+    bb_set_timed(&m, 1);
+    for (u32 t = 0; t < BB_DEAL_MS - 100; t += 100) bb_tick(&m, 100);
+    CHECK(m.deals == 0 && bb_deal_pct(&m) > 90, "timed: nothing before the period");
+    u32 q0 = m.q[0];
+    bb_tick(&m, 100);
+    u32 nz = 0, at = 99; for (u32 i = 1; i < BB_CELLS; ++i) if (m.reg[i] && i != BB_PTR) { ++nz; at = i; }
+    CHECK(m.deals == 1 && nz == 1 && m.reg[at] == q0 && m.q[0] != 99 && !(m.locked >> at & 1u), "timed: one card dealt into an empty cell, the deck advanced");
+    CHECK(bb_drain(&m, BBE_DEAL) == 1, "deal event");
+    { u32 before = m.deal_ms; bb_tick(&m, 100000); CHECK(m.deal_ms - before == 100, "a stalled tab only advances one capped step"); }
+    bb_start(&m, 1, 1); bb_set_timed(&m, 1);
+    for (u32 i = 0; i < BB_CELLS; ++i) if (!(m.locked >> i & 1u)) m.reg[i] = 1u + (i % 2u) + 2u * (i / 8u % 3u) + 100u * (i % 5u);   /* a full grid */
+    for (u32 t = 0; t < BB_DEAL_MS * 2; t += 100) bb_tick(&m, 100);
+    CHECK(m.deals == 0, "a full grid takes no deal");
+
+    bub_start(0, 9);
+    CHECK(bub_level() == 0 && bub_par() == 1 && bub_card(0) == 4 && bub_reg(9) == 4 && bub_row() == 1 && (bub_locked() & 1u) && bub_goal_n() == 1 && bub_goal_value() == 0, "exports: start");
+    CHECK(bub_exec(BBO_LI, 11, 0, 0, 0) == 1 && bub_won() && bub_stars() == 3 && bub_clears() == 1 && bub_goal_count() == 1, "exports: li x11 wins");
+    bub_prog_text(0, 0); CHECK(!strcmp(text_str(), "li x11, 4"), "text '%s'", text_str());
+    bub_prog_text(0, 1); CHECK(!strcmp(text_str(), "addi x11, x0, 4"), "real text '%s'", text_str());
+    CHECK(bub_prog_field(0, 0) == BBO_LI && bub_prog_field(0, 1) == 11 && bub_prog_field(0, 4) == 4 && bub_sol_field(0, 1) == 11, "exports: fields");
+    u32 t, wins = 0; while ((t = bub_event())) if (t == BBE_MATCH) { ++wins; CHECK(bub_ev_a() == 3 && bub_ev_b() == 1, "match event carries stars and count"); }
+    CHECK(wins == 1, "one match event");
+    bub_next(); CHECK(bub_level() == 1 && !bub_won(), "exports: next");
+    bub_start(5, 1); CHECK(bub_exec(BBO_ADDI, BB_PTR, BB_PTR, 0, -1) == 1 && bub_row() == 3, "exports: addi -1");
+    bub_prog_text(0, 0); CHECK(!strcmp(text_str(), "addi x5, x5, -1"), "text '%s'", text_str());
+    bub_set_timed(1); CHECK(bub_timed() == 1, "exports: timed");
+    BbIns ins = { BBO_MV, 4, 2, 0, 0 }; Buf bf = buf_init((char[32]){0}, 32); bb_fmt(&bf, &ins, 0);
+    CHECK(!strcmp(bf.p, "mv x4, x2"), "fmt mv '%s'", bf.p);
+    Buf bg = buf_init((char[32]){0}, 32); BbIns ad = { BBO_ADD, 3, 1, 2, 0 }; bb_fmt(&bg, &ad, 1);
+    CHECK(!strcmp(bg.p, "add x3, x1, x2"), "fmt add '%s'", bg.p);
+}
+static void test_bubbles_no_heap(void) {
+    static const char *const files[] = { "core/mini_bubbles.c", "core/mini_bubbles.h" };
+    static const char *const banned[] = { "mall" "oc", "cal" "loc", "real" "loc", "fr" "ee(", "<stdlib.h>" };
+    for (u32 f = 0; f < 2; ++f) {
+        FILE *fp = fopen(files[f], "rb");
+        CHECK(fp != 0, "can read %s (run from the repo root)", files[f]);
+        if (!fp) continue;
+        static char txt[32768]; size_t n = fread(txt, 1, sizeof txt - 1, fp); fclose(fp); txt[n] = 0;
+        for (u32 k = 0; k < 5; ++k) CHECK(!strstr(txt, banned[k]), "%s has no %s", files[f], banned[k]);
+    }
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -764,6 +1003,13 @@ int main(void) {
     test_bits_math();
     test_bits_play();
     test_bits_modes();
+    test_bubbles_ops();
+    test_bubbles_add_and_pop();
+    test_bubbles_goal_and_pointer();
+    test_bubbles_levels_and_hints();
+    test_bubbles_deck_and_generator();
+    test_bubbles_timed_and_exports();
+    test_bubbles_no_heap();
     test_theme();
     test_new_encodings();
     test_ch2_to_ch9();

@@ -534,6 +534,7 @@ typedef struct {
     Overworld world;
     /* bonus mini games (#10-#15) */
     MiniBits  mb;
+    MiniBub   bub;
     MiniOdo   odo;
     MiniShift shift;
     MiniFde   fde;
@@ -1432,3 +1433,49 @@ u32  mc_target(void) { return g_machine.mc.target; }
 u32  mc_done(void) { return mb_mc_done(&g_machine.mc); }
 u32  mc_reverse(void) { return g_machine.mc.reverse; }
 u32  mc_is_r_type(void) { return g_machine.mc.is_r_type; }
+
+/* ---------- Mini game: Bubble Rows (core/mini_bubbles.c) ---------- */
+static BbEvent g_bbe;
+static BbIns g_bbi;
+static const BbIns *bb_ins(u32 sol, u32 i) {
+    const MiniBub *m = &g_machine.bub;
+    if (sol) return i < m->nsol ? &m->sol[i] : 0;
+    return i < m->n ? &m->prog[i] : 0;
+}
+static u32 bb_field(const BbIns *s, u32 k) {
+    if (!s) return 0;
+    switch (k) { case 0: return s->op; case 1: return s->rd; case 2: return s->rs1; case 3: return s->rs2; default: return (u32)s->imm; }
+}
+void bub_start(u32 level, u32 seed) { u32 t = g_machine.bub.timed; bb_start(&g_machine.bub, level, seed); g_machine.bub.timed = t; }
+void bub_next(void) { bb_next(&g_machine.bub); }
+u32  bub_exec(u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) { return bb_exec(&g_machine.bub, op, rd, rs1, rs2, imm); }
+u32  bub_undo(void) { return bb_undo(&g_machine.bub); }
+void bub_tick(u32 dt_ms) { bb_tick(&g_machine.bub, dt_ms); }
+u32  bub_event(void) { return bb_event(&g_machine.bub, &g_bbe); }
+u32  bub_ev_a(void) { return g_bbe.a; }
+u32  bub_ev_b(void) { return g_bbe.b; }
+u32  bub_level(void) { return g_machine.bub.level; }
+u32  bub_palette(void) { return g_machine.bub.palette; }
+u32  bub_locked(void) { return g_machine.bub.locked; }
+u32  bub_reg(u32 i) { return i < BB_CELLS ? g_machine.bub.reg[i] : 0; }
+u32  bub_card(u32 i) { return i < BB_NEXT ? g_machine.bub.q[i] : 0; }
+u32  bub_row(void) { return bb_row(&g_machine.bub); }
+u32  bub_goal_value(void) { return g_machine.bub.goal_value; }
+u32  bub_goal_n(void) { return g_machine.bub.goal_n; }
+u32  bub_goal_count(void) { return g_machine.bub.goal_count; }
+u32  bub_par(void) { return g_machine.bub.par; }
+u32  bub_won(void) { return g_machine.bub.won; }
+u32  bub_stars(void) { return g_machine.bub.stars; }
+u32  bub_clears(void) { return g_machine.bub.clears; }
+u32  bub_stars_for(u32 n, u32 par) { return bb_stars_for(n, par); }
+u32  bub_prog_len(void) { return g_machine.bub.n; }
+u32  bub_sol_len(void) { return g_machine.bub.nsol; }
+u32  bub_prog_field(u32 i, u32 k) { return bb_field(bb_ins(0, i), k); }
+u32  bub_sol_field(u32 i, u32 k) { return bb_field(bb_ins(1, i), k); }
+u32  bub_prog_text(u32 i, u32 real) { Buf b = tbuf(); const BbIns *s = bb_ins(0, i); if (s) bb_fmt(&b, s, real); return b.n; }
+u32  bub_hint(void) { return bb_hint(&g_machine.bub, &g_bbi); }
+u32  bub_hint_field(u32 k) { return bb_field(&g_bbi, k); }
+void bub_set_timed(u32 on) { bb_set_timed(&g_machine.bub, on); }
+u32  bub_timed(void) { return g_machine.bub.timed; }
+u32  bub_deal_pct(void) { return bb_deal_pct(&g_machine.bub); }
+u32  bub_deals(void) { return g_machine.bub.deals; }

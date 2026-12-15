@@ -1,0 +1,372 @@
+/* BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd.
+ * SPDX-License-Identifier: BSD-2-Clause (see LICENSE) */
+/* Bubble Rows (match-3 register grid). See mini_bubbles.h. */
+#include "mini_bubbles.h"
+
+u32 bb_rand(MiniBub *m) {
+    u32 x = m->rng ? m->rng : 0x9E3779B9u;
+    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+    return m->rng = x;
+}
+static u32 rnd(MiniBub *m, u32 n) { return bb_rand(m) % n; }
+
+static void push(MiniBub *m, u32 type, u32 a, u32 b) {
+    if (m->q_n == BB_EVQ) { m->q_head = (m->q_head + 1) % BB_EVQ; --m->q_n; }   /* drop the oldest */
+    BbEvent *e = &m->q_ev[(m->q_head + m->q_n++) % BB_EVQ];
+    e->type = type; e->a = a; e->b = b;
+}
+u32 bb_event(MiniBub *m, BbEvent *out) {
+    if (!m->q_n) return 0;
+    *out = m->q_ev[m->q_head];
+    m->q_head = (m->q_head + 1) % BB_EVQ; --m->q_n;
+    return out->type;
+}
+
+u32 bb_row(const MiniBub *m) { return m->reg[BB_PTR] & 3u; }
+u32 bb_stars_for(u32 n, u32 par) { return n <= par ? 3u : n <= par + 2u ? 2u : 1u; }
+static u32 is_locked(const MiniBub *m, u32 c) { return (m->locked >> c) & 1u; }
+
+/* ---------- the deck ---------- */
+static u32 draw(MiniBub *m) {
+    u32 v;
+    if (m->script_n) v = m->script[m->deck_pos % m->script_n];
+    else v = m->mix[rnd(m, m->mix_n)];
+    ++m->deck_pos;
+    return v;
+}
+static void fill_deck(MiniBub *m) { for (u32 k = 0; k < BB_NEXT; ++k) m->q[k] = draw(m); }
+static u32 take_card(MiniBub *m) {
+    u32 v = m->q[0];
+    for (u32 k = 0; k + 1 < BB_NEXT; ++k) m->q[k] = m->q[k + 1];
+    m->q[BB_NEXT - 1] = draw(m);
+    return v;
+}
+
+/* ---------- popping: three or more equal values in a line; 255 matches anything ---------- */
+static u32 playable(const MiniBub *m, u32 c) { return !is_locked(m, c) && m->reg[c] != 0; }
+/* Scans one line of len cells. Marks runs of 3+ in *mask; returns how many runs of goal_value (or any) were on the target line. */
+static u32 scan_line(const MiniBub *m, const u32 *cell, u32 len, u32 *mask, u32 count_it) {
+    u32 found = 0, i = 0;
+    while (i < len) {
+        if (!playable(m, cell[i])) { ++i; continue; }
+        u32 base = 0, j = i;
+        while (j < len && playable(m, cell[j])) {
+            u32 v = m->reg[cell[j]];
+            if (v != BB_WILD) { if (!base) base = v; else if (v != base) break; }
+            ++j;
+        }
+        if (j - i >= 3u) {
+            for (u32 k = i; k < j; ++k) *mask |= 1u << cell[k];
+            u32 value = base ? base : BB_WILD;
+            if (count_it && m->goal_n && (m->goal_value == 0 || m->goal_value == value)) ++found;
+            i = j;
+        } else ++i;
+    }
+    return found;
+}
+/* Pops everything that lines up. Returns the cleared mask; *counted = lines that count toward the goal. */
+static u32 settle(MiniBub *m, u32 *counted) {
+    u32 mask = 0, cell[BB_COLS], hits = 0, trow = bb_row(m);
+    for (u32 r = 0; r < BB_ROWS; ++r) {
+        for (u32 c = 0; c < BB_COLS; ++c) cell[c] = r * BB_COLS + c;
+        hits += scan_line(m, cell, BB_COLS, &mask, r == trow);
+    }
+    for (u32 c = 0; c < BB_COLS; ++c) {
+        for (u32 r = 0; r < BB_ROWS; ++r) cell[r] = r * BB_COLS + c;
+        scan_line(m, cell, BB_ROWS, &mask, 0);              /* columns clear too but never count */
+    }
+    for (u32 c = 0; c < BB_CELLS; ++c) if ((mask >> c) & 1u) m->reg[c] = 0;
+    *counted = hits;
+    return mask;
+}
+static void after_change(MiniBub *m) {
+    u32 hits, mask = settle(m, &hits);
+    if (mask) { m->goal_count += hits; push(m, BBE_POP, mask, hits); }
+    if (!m->won && m->goal_n && m->goal_count >= m->goal_n && m->n > 0) {
+        m->won = 1; m->stars = bb_stars_for(m->n, m->par); ++m->clears;
+        push(m, BBE_MATCH, m->stars, m->n);
+    }
+}
+
+/* ---------- executing an instruction ---------- */
+u32 bb_exec(MiniBub *m, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
+    u32 why = BBR_NONE, bad = 0;
+    if (m->won) why = BBR_WON;
+    else if (op < BBO_LI || op > BBO_ADDI || !((m->palette >> op) & 1u)) why = BBR_OP;
+    else if (m->n >= BB_MAX_PROG) why = BBR_FULL;
+    else {
+        u32 need = op == BBO_ADD ? 3u : op == BBO_MV ? 2u : 1u;
+        u32 c[3] = { rd, rs1, rs2 };
+        if (op == BBO_ADDI) {
+            if (rd != BB_PTR || rs1 != BB_PTR || (imm != 1 && imm != -1)) { why = BBR_ARGS; bad = rd; }
+        } else for (u32 k = 0; k < need && !why; ++k) {
+            if (c[k] >= BB_CELLS) { why = BBR_ARGS; bad = c[k]; }
+            else if (is_locked(m, c[k])) { why = BBR_LOCKED; bad = c[k]; }
+        }
+    }
+    if (why) { push(m, BBE_REJECT, why, bad); return 0; }
+    BbSnap *sn = &m->snap[m->n];
+    for (u32 i = 0; i < BB_CELLS; ++i) sn->reg[i] = m->reg[i];
+    for (u32 k = 0; k < BB_NEXT; ++k) sn->q[k] = m->q[k];
+    sn->deck_pos = m->deck_pos; sn->rng = m->rng; sn->count = m->goal_count;
+    BbIns *s = &m->prog[m->n];
+    s->op = (u8)op; s->rd = (u8)rd; s->rs1 = (u8)(op == BBO_LI ? 0u : rs1); s->rs2 = (u8)(op == BBO_ADD ? rs2 : 0u); s->imm = 0;
+    switch (op) {
+    case BBO_LI:   s->imm = (i32)take_card(m); m->reg[rd] = (u32)s->imm; break;
+    case BBO_MV:   m->reg[rd] = m->reg[rs1]; break;
+    case BBO_ADD:  m->reg[rd] = m->reg[rs1] + m->reg[rs2]; break;
+    default:       s->imm = imm; m->reg[BB_PTR] += (u32)imm; break;
+    }
+    ++m->n;
+    push(m, BBE_EXEC, m->n - 1u, rd);
+    after_change(m);
+    return 1;
+}
+u32 bb_undo(MiniBub *m) {
+    if (!m->n || m->won) return 0;
+    --m->n;
+    const BbSnap *sn = &m->snap[m->n];
+    for (u32 i = 0; i < BB_CELLS; ++i) m->reg[i] = sn->reg[i];
+    for (u32 k = 0; k < BB_NEXT; ++k) m->q[k] = sn->q[k];
+    m->deck_pos = sn->deck_pos; m->rng = sn->rng; m->goal_count = sn->count;
+    push(m, BBE_UNDO, m->n, 0);
+    return 1;
+}
+
+u32 bb_hint(const MiniBub *m, BbIns *out) {
+    if (m->won) return BBH_NONE;
+    for (u32 i = 0; i < m->n; ++i) {
+        if (i >= m->nsol) return BBH_OFFPATH;
+        const BbIns *p = &m->prog[i], *s = &m->sol[i];
+        if (p->op != s->op || p->rd != s->rd || p->rs1 != s->rs1 || p->rs2 != s->rs2 || (p->op == BBO_ADDI && p->imm != s->imm)) return BBH_OFFPATH;
+    }
+    if (m->n >= m->nsol) return BBH_OFFPATH;
+    *out = m->sol[m->n];
+    return BBH_NEXT;
+}
+
+/* ---------- building a level ---------- */
+static void zero_bytes(void *p, u32 n) { u8 *b = (u8 *)p; for (u32 i = 0; i < n; ++i) b[i] = 0; }
+static void reset_row(MiniBub *m, u32 ptr, u32 palette) {
+    u32 rng = m->rng, level = m->level, kind = m->last_kind, clears = m->clears, timed = m->timed, deals = m->deals;
+    zero_bytes(m, (u32)sizeof *m);
+    m->rng = rng; m->level = level; m->last_kind = kind; m->clears = clears; m->timed = timed; m->deals = deals;
+    m->locked = 1u | (1u << BB_PTR);
+    m->reg[BB_PTR] = ptr; m->palette = palette;
+    m->goal_n = 1;
+}
+#define PAL(o) (1u << (o))
+static void sol_add(MiniBub *m, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
+    BbIns *s = &m->sol[m->nsol++];
+    s->op = (u8)op; s->rd = (u8)rd; s->rs1 = (u8)rs1; s->rs2 = (u8)rs2; s->imm = imm;
+}
+static void script(MiniBub *m, u32 a, u32 b, u32 c) {
+    m->script[0] = a; m->script[1] = b; m->script[2] = c; m->script_n = 3;
+    fill_deck(m);
+}
+static void grey(MiniBub *m, u32 c) { m->locked |= 1u << c; }
+#define CELL(r, c) ((r) * BB_COLS + (c))
+
+static void level_fixed(MiniBub *m, u32 lv) {
+    switch (lv) {
+    case 0:  /* li draws the top card; two 4s wait in the target row, the third completes the line */
+        reset_row(m, 1, PAL(BBO_LI));
+        m->script[0] = 4; m->script_n = 1; fill_deck(m);
+        m->reg[CELL(1, 1)] = 4; m->reg[CELL(1, 2)] = 4;
+        sol_add(m, BBO_LI, CELL(1, 3), 0, 0, 4);
+        break;
+    case 1:  /* the cards differ, so one li and two mv copies is the way */
+        reset_row(m, 1, PAL(BBO_LI) | PAL(BBO_MV));
+        script(m, 2, 4, 8);
+        sol_add(m, BBO_LI, CELL(1, 1), 0, 0, 2); sol_add(m, BBO_MV, CELL(1, 2), CELL(1, 1), 0, 0); sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
+        break;
+    case 2:  /* two lines of blue; popping leaves empty cells, so the second line is prepared first */
+        reset_row(m, 2, PAL(BBO_LI) | PAL(BBO_MV));
+        script(m, 2, 4, 8); m->goal_value = 2; m->goal_n = 2;
+        sol_add(m, BBO_LI, CELL(2, 0), 0, 0, 2); sol_add(m, BBO_MV, CELL(2, 1), CELL(2, 0), 0, 0);
+        sol_add(m, BBO_MV, CELL(2, 4), CELL(2, 0), 0, 0); sol_add(m, BBO_MV, CELL(2, 5), CELL(2, 0), 0, 0);
+        sol_add(m, BBO_MV, CELL(2, 2), CELL(2, 0), 0, 0); sol_add(m, BBO_MV, CELL(2, 6), CELL(2, 4), 0, 0);
+        break;
+    case 3:  /* add changes the colour: 1 + 2 = 3, a two-stripe bubble */
+        reset_row(m, 1, PAL(BBO_LI) | PAL(BBO_MV) | PAL(BBO_ADD));
+        script(m, 1, 2, 4); m->goal_value = 3;
+        sol_add(m, BBO_LI, CELL(1, 1), 0, 0, 1); sol_add(m, BBO_LI, CELL(1, 2), 0, 0, 2); sol_add(m, BBO_ADD, CELL(1, 3), CELL(1, 1), CELL(1, 2), 0);
+        sol_add(m, BBO_MV, CELL(1, 4), CELL(1, 3), 0, 0); sol_add(m, BBO_MV, CELL(1, 5), CELL(1, 3), 0, 0);
+        break;
+    case 4:  /* grey cells are reserved registers: they block lines and cannot be touched */
+        reset_row(m, 1, PAL(BBO_LI) | PAL(BBO_MV) | PAL(BBO_ADD));
+        script(m, 8, 16, 32); grey(m, CELL(1, 2)); grey(m, CELL(1, 3));
+        sol_add(m, BBO_LI, CELL(1, 4), 0, 0, 8); sol_add(m, BBO_MV, CELL(1, 5), CELL(1, 4), 0, 0); sol_add(m, BBO_MV, CELL(1, 6), CELL(1, 4), 0, 0);
+        break;
+    default: /* the target line starts on row 0, which a grey cell makes too short; addi x5 moves it */
+        reset_row(m, 0, PAL(BBO_LI) | PAL(BBO_MV) | PAL(BBO_ADD) | PAL(BBO_ADDI));
+        script(m, 16, 8, 4); grey(m, 2);
+        sol_add(m, BBO_ADDI, BB_PTR, BB_PTR, 0, 1);
+        sol_add(m, BBO_LI, CELL(1, 1), 0, 0, 16); sol_add(m, BBO_MV, CELL(1, 2), CELL(1, 1), 0, 0); sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
+        break;
+    }
+    m->par = m->nsol;
+}
+
+/* Generated levels: pick a recipe, write its solution from the cards that are actually waiting in the deck, then play
+ * that solution on a scratch copy. A recipe is only kept if the copy wins on the very last step. */
+enum { K_LINE = 0, K_TWO, K_SUM, K_DOUBLE, K_PTR, K_KINDS };
+static MiniBub g_sim;
+
+static u32 pick_run(MiniBub *m, u32 row, u32 used) {          /* a random start column with 3 free cells, or 99 */
+    u32 starts[6], n = 0;
+    for (u32 c = 0; c + 2 < BB_COLS; ++c) {
+        u32 ok = 1;
+        for (u32 k = 0; k < 3; ++k) { u32 cell = CELL(row, c + k); if (is_locked(m, cell) || ((used >> cell) & 1u)) ok = 0; }
+        if (ok) starts[n++] = c;
+    }
+    return n ? starts[rnd(m, n)] : 99u;
+}
+static u32 pick_cell(MiniBub *m, u32 used, u32 not_row) {
+    for (u32 t = 0; t < 64; ++t) {
+        u32 c = rnd(m, BB_CELLS);
+        if (!is_locked(m, c) && !((used >> c) & 1u) && c / BB_COLS != not_row) return c;
+    }
+    return 99u;
+}
+static void add_greys(MiniBub *m, u32 used, u32 count) {
+    for (u32 k = 0; k < count; ++k) { u32 c = pick_cell(m, used, 99u); if (c < 99u) grey(m, c); }
+}
+static u32 verify(const MiniBub *m) {
+    g_sim = *m;
+    for (u32 i = 0; i < m->nsol; ++i) {
+        const BbIns *s = &m->sol[i];
+        if (!bb_exec(&g_sim, s->op, s->rd, s->rs1, s->rs2, s->imm)) return 0;
+        if (g_sim.won && i + 1u < m->nsol) return 0;           /* it must not win early either */
+    }
+    return g_sim.won && g_sim.stars == 3u && g_sim.n == m->par;
+}
+static u32 try_kind(MiniBub *m, u32 kind, u32 extra) {
+    u32 p0 = rnd(m, BB_ROWS), used = 0, st = 99u, r = p0;
+    reset_row(m, p0, PAL(BBO_LI) | PAL(BBO_MV) | PAL(BBO_ADD) | (kind == K_PTR ? PAL(BBO_ADDI) : 0u));
+    m->mix_n = 2u + rnd(m, 3);
+    u32 taken = 0;
+    for (u32 k = 0; k < m->mix_n; ++k) {                       /* distinct powers of two, 1..64 */
+        u32 e = rnd(m, 7);
+        while ((taken >> e) & 1u) e = (e + 1u) % 7u;
+        taken |= 1u << e; m->mix[k] = 1u << e;
+    }
+    fill_deck(m);
+    u32 c0 = m->q[0], c1 = m->q[1];
+    if (kind == K_TWO) {
+        r = 1u + rnd(m, 3); m->reg[BB_PTR] = r;
+        m->goal_value = c0; m->goal_n = 2;
+        sol_add(m, BBO_LI, CELL(r, 0), 0, 0, (i32)c0); sol_add(m, BBO_MV, CELL(r, 1), CELL(r, 0), 0, 0);
+        sol_add(m, BBO_MV, CELL(r, 4), CELL(r, 0), 0, 0); sol_add(m, BBO_MV, CELL(r, 5), CELL(r, 0), 0, 0);
+        sol_add(m, BBO_MV, CELL(r, 2), CELL(r, 0), 0, 0); sol_add(m, BBO_MV, CELL(r, 6), CELL(r, 4), 0, 0);
+        used = 0x77u << (r * BB_COLS);
+    } else {
+        i32 d = 0;
+        if (kind == K_PTR) {
+            d = rnd(m, 2) ? 1 : -1;
+            r = (p0 + (u32)d) & 3u;
+            if (p0 == 0) grey(m, 2); else { grey(m, CELL(p0, 2)); grey(m, CELL(p0, 5)); }   /* row p0 cannot hold three in a line */
+        }
+        st = pick_run(m, r, 0);
+        if (st == 99u) return 0;
+        u32 a = CELL(r, st), b = a + 1u, c = a + 2u;
+        used = (1u << a) | (1u << b) | (1u << c);
+        if (kind == K_LINE || kind == K_PTR) {
+            if (kind == K_PTR) sol_add(m, BBO_ADDI, BB_PTR, BB_PTR, 0, d);
+            m->goal_value = c0;
+            sol_add(m, BBO_LI, a, 0, 0, (i32)c0);
+        } else {
+            u32 s1 = pick_cell(m, used, r);
+            if (s1 == 99u) return 0;
+            used |= 1u << s1;
+            sol_add(m, BBO_LI, s1, 0, 0, (i32)c0);
+            if (kind == K_SUM) {
+                u32 s2 = pick_cell(m, used, r);
+                if (s2 == 99u) return 0;
+                used |= 1u << s2;
+                sol_add(m, BBO_LI, s2, 0, 0, (i32)c1);
+                sol_add(m, BBO_ADD, a, s1, s2, 0);
+                m->goal_value = c0 + c1;
+            } else {
+                sol_add(m, BBO_ADD, a, s1, s1, 0);
+                m->goal_value = c0 * 2u;
+            }
+        }
+        sol_add(m, BBO_MV, b, a, 0, 0); sol_add(m, BBO_MV, c, a, 0, 0);
+    }
+    add_greys(m, used, extra);
+    m->par = m->nsol;
+    return verify(m);
+}
+static void level_generated(MiniBub *m) {
+    u32 kind = rnd(m, K_KINDS);
+    if (kind == m->last_kind) kind = (kind + 1u) % K_KINDS;
+    u32 extra = 1u + rnd(m, 3) + (m->level - BB_LEVELS) / 6u;
+    if (extra > 6u) extra = 6u;
+    for (u32 t = 0; t < 24u; ++t) {
+        if (try_kind(m, kind, t < 8u ? extra : 0u)) { m->last_kind = kind; return; }
+        kind = (kind + 1u) % K_KINDS;
+    }
+    reset_row(m, 1, PAL(BBO_LI) | PAL(BBO_MV));               /* safe recipe: always verifies */
+    script(m, 1, 2, 4);
+    sol_add(m, BBO_LI, CELL(1, 1), 0, 0, 1); sol_add(m, BBO_MV, CELL(1, 2), CELL(1, 1), 0, 0); sol_add(m, BBO_MV, CELL(1, 3), CELL(1, 1), 0, 0);
+    m->goal_value = 1; m->par = m->nsol; m->last_kind = K_LINE;
+}
+
+static void setup(MiniBub *m) {
+    if (m->level < BB_LEVELS) level_fixed(m, m->level);
+    else level_generated(m);
+}
+void bb_start(MiniBub *m, u32 level, u32 seed) {
+    zero_bytes(m, (u32)sizeof *m);
+    m->rng = seed ? seed : 0x9E3779B9u;
+    m->last_kind = K_KINDS;
+    m->level = level;
+    setup(m);
+}
+void bb_next(MiniBub *m) {
+    ++m->level;
+    setup(m);
+    push(m, BBE_NEXT, m->level, 0);
+}
+
+/* ---------- optional timed mode ---------- */
+void bb_set_timed(MiniBub *m, u32 on) { m->timed = on ? 1u : 0u; m->deal_ms = 0; }
+u32 bb_deal_pct(const MiniBub *m) { return m->deal_ms * 100u / BB_DEAL_MS; }
+void bb_tick(MiniBub *m, u32 dt_ms) {
+    if (!m->timed || m->won) return;
+    if (dt_ms > BB_MAX_DT_MS) dt_ms = BB_MAX_DT_MS;
+    m->deal_ms += dt_ms;
+    if (m->deal_ms < BB_DEAL_MS) return;
+    m->deal_ms = 0;
+    u32 empty[BB_CELLS], n = 0;
+    for (u32 c = 0; c < BB_CELLS; ++c) if (!is_locked(m, c) && m->reg[c] == 0) empty[n++] = c;
+    if (!n) return;
+    u32 c = empty[rnd(m, n)], v = take_card(m);
+    m->reg[c] = v; ++m->deals;
+    push(m, BBE_DEAL, c, v);
+    after_change(m);
+}
+
+/* ---------- text ---------- */
+static void reg(Buf *b, u32 r) { buf_c(b, 'x'); buf_i(b, (i32)r); }
+void bb_fmt(Buf *b, const BbIns *s, u32 real) {
+    switch (s->op) {
+    case BBO_LI:
+        if (real) { buf_s(b, "addi "); reg(b, s->rd); buf_s(b, ", x0, "); }
+        else { buf_s(b, "li "); reg(b, s->rd); buf_s(b, ", "); }
+        buf_i(b, s->imm);
+        break;
+    case BBO_MV:
+        if (real) { buf_s(b, "addi "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", 0"); }
+        else { buf_s(b, "mv "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); }
+        break;
+    case BBO_ADD:
+        buf_s(b, "add "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); reg(b, s->rs2);
+        break;
+    case BBO_ADDI:
+        buf_s(b, "addi "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm);
+        break;
+    default: break;
+    }
+}

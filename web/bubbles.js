@@ -1,0 +1,466 @@
+// BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+// Mini game "Bubble Rows": a match-3 grid where every cell is a real register (8 x 4 = x0..x31).
+// Thin view over core/mini_bubbles.c: all game state (registers, deck, goal, program, stars, generator) is in C.
+// Everything drawn here is procedural: CSS gradients, tiny SVG shapes built in code, Web Animations. No image or sound files.
+// Colours: one pastel per bit value (1..128), chosen in OKLab for similar lightness and wide hue spread, then searched so every
+// pair stays apart under normal vision, protanopia and deuteranopia (min OKLab distance about 0.07). Each bit also has a shape,
+// so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
+import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js';
+
+const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4;
+const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7;
+const R_OP = 1, R_LOCKED = 2, R_FULL = 3, R_ARGS = 4, R_WON = 5;
+const LEVELS = 6, UNLOCK_CLEARS = 5, CELLS = 32, COLS = 8, PTR = 5;
+export const BIT_COLOURS = ['#F9AEA2', '#8BDFFA', '#E5D367', '#B7F0AB', '#A1B5F2', '#D3B460', '#99F2E0', '#E4A0BF'];   // bits 0..7 = values 1, 2, 4, ... 128
+const SVGNS = 'http://www.w3.org/2000/svg';
+const SHAPES = [                                  // dot, diamond, star, heart, triangle, plus, moon, square (10 x 10 viewBox)
+  ['circle', { cx: 5, cy: 5, r: 3.2 }],
+  ['path', { d: 'M5 .8 9.2 5 5 9.2.8 5z' }],
+  ['path', { d: 'M5 .6l1.3 2.9 3.1.3-2.3 2.1.7 3.1L5 7.4 2.2 9l.7-3.1L.6 3.8l3.1-.3z' }],
+  ['path', { d: 'M5 9 1.2 5.2A2.4 2.4 0 0 1 5 2.3a2.4 2.4 0 0 1 3.8 2.9z' }],
+  ['path', { d: 'M5 1 9.3 8.6H.7z' }],
+  ['path', { d: 'M3.7.8h2.6v2.9h2.9v2.6H6.3v2.9H3.7V6.3H.8V3.7h2.9z' }],
+  ['path', { d: 'M6.8 1A4.2 4.2 0 1 0 9 6.8 3.4 3.4 0 0 1 6.8 1z' }],
+  ['rect', { x: 1.6, y: 1.6, width: 6.8, height: 6.8, rx: 1.6 }],
+];
+const OPS = [null, 'li', 'mv', 'add', 'addi'];
+const CAPTION = [null, 'load a card', 'copy a cell', 'add two cells', 'move the line'];
+const SEQ = [null, ['dest'], ['src', 'dest'], ['dest', 'src', 'src'], ['delta']];   // taps after the op button
+const LINES = [
+  'li loads the top card into a cell. Three equal in a line pop.',
+  'mv copies a cell. The original stays.',
+  'Pops leave empty cells. Set the second line up first.',
+  'add sums two cells: 1 + 2 = 3, shown as two stripes.',
+  'Grey cells are reserved registers. You cannot use them.',
+  'addi x5 moves the target line. Line 1 is too short here.',
+];
+const REJECT = {
+  [R_OP]: 'That instruction is not in this level.', [R_LOCKED]: 'That cell is a reserved register (grey). It is locked.',
+  [R_FULL]: 'The program is full. Undo a step.', [R_ARGS]: 'That does not fit here.', [R_WON]: 'The level is already done.',
+};
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
+function shape(bit) {
+  const s = document.createElementNS(SVGNS, 'svg'); s.setAttribute('viewBox', '0 0 10 10'); s.setAttribute('class', 'bb-sh');
+  const [tag, attrs] = SHAPES[bit]; const e = document.createElementNS(SVGNS, tag);
+  for (const k of Object.keys(attrs)) e.setAttribute(k, String(attrs[k]));
+  s.append(e); return s;
+}
+// Paint value v onto a bubble element (colour stripes + shapes + number). 0 is an empty cell.
+function paint(el, v) {
+  el.replaceChildren(); el.style.backgroundImage = ''; el.style.backgroundColor = '';
+  el.classList.toggle('empty', v === 0); el.classList.toggle('wild', v === 255);
+  el.dataset.v = String(v);
+  if (v === 0) return;
+  const bits = []; for (let b = 0; b < 8; b++) if (v < 256 && (v >> b) & 1) bits.push(b);
+  if (v > 255) el.style.backgroundColor = '#D9CFE8';
+  else if (v === 255) el.style.backgroundImage = 'conic-gradient(from 0deg,' + BIT_COLOURS.concat(BIT_COLOURS[0]).join(',') + ')';
+  else if (bits.length === 1) el.style.backgroundColor = BIT_COLOURS[bits[0]];
+  else {
+    const w = 100 / bits.length;
+    el.style.backgroundImage = 'linear-gradient(90deg,' + bits.map((b, i) => BIT_COLOURS[b] + ' ' + (i * w) + '% ' + ((i + 1) * w) + '%').join(',') + ')';
+  }
+  const gl = h('span', 'bb-gl');
+  if (v === 255) gl.append(shape(2)); else for (const b of bits.slice(0, 4)) gl.append(shape(b));
+  el.append(gl, h('span', 'bb-numtxt' + (String(v).length > 2 ? ' long' : ''), v > 9999 ? '9999+' : String(v)));
+}
+const bubble = (v, cls = '') => { const e = h('div', 'bb-bub ' + cls); paint(e, v); return e; };
+
+export function createBubbles({ C, ex, root, store, persist, look, sfx }) {
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let active = false, started = false, phase = 'do', busy = false, demoSeq = 0, hintOn = false, hold = 0;
+  let lastRegs = [], build = null, msgTimer = 0, tick = 0, lastTs = 0, lastStars = 0, seed0 = 0, lands = 0, seq = Promise.resolve(), pending = 0;
+  const cellEl = [], opEl = [], deckEl = [];
+
+  // ---------- DOM (built once) ----------
+  const hud = h('div', 'bb-hud');
+  const bPrev = h('button', 'btn ghost small bb-nav', '‹'), bNext = h('button', 'btn ghost small bb-nav', '›');
+  const hTitle = h('span', 'bb-title'), hStars = h('span', 'bb-stars'), bMode = h('button', 'btn ghost small bb-mode');
+  for (const b of [bPrev, bNext, bMode]) b.type = 'button';
+  bPrev.setAttribute('aria-label', 'Previous level'); bNext.setAttribute('aria-label', 'Next level');
+  hud.append(bPrev, hTitle, bNext, hStars, bMode);
+  const top = h('div', 'bb-top');
+  const goal = h('div', 'bb-goal'); const goalText = h('div', 'bb-goaltext'); const goalProg = h('div', 'bb-goalprog');
+  goal.append(h('div', 'bb-label', 'Goal'), goalText, goalProg);
+  const deck = h('div', 'bb-deck'); deck.append(h('div', 'bb-label', 'Next cards'));
+  const deckRow = h('div', 'bb-deckrow'); deck.append(deckRow);
+  for (let k = 0; k < 3; k++) { const s = h('div', 'bb-deckslot' + (k === 0 ? ' top' : '')); deckEl[k] = s; deckRow.append(s); }
+  top.append(goal, deck);
+  const phases = h('div', 'bb-phases'); const phEl = {};
+  for (const [k, t] of [['watch', 'Watch'], ['copy', 'Copy'], ['do', 'Do']]) { phEl[k] = h('span', 'bb-ph', t); phases.append(phEl[k]); }
+  const bSkip = h('button', 'bb-skip', 'Skip'); bSkip.type = 'button'; phases.append(bSkip);
+  const msg = h('p', 'bb-msg'); msg.setAttribute('aria-live', 'polite');
+  const stage = h('div', 'bb-stage');
+  const grid = h('div', 'bb-grid'); grid.setAttribute('role', 'group'); grid.setAttribute('aria-label', 'Registers x0 to x31');
+  for (let i = 0; i < CELLS; i++) {
+    const b = h('button', 'bb-cell'); b.type = 'button'; b.dataset.cell = String(i);
+    const wrap = h('div', 'bb-wrap'); const bub = bubble(0); const lab = h('span', 'bb-name', 'x' + i);
+    wrap.append(bub); b.append(wrap, lab); b._bub = bub; b._lab = lab;
+    b.addEventListener('click', () => onCell(i, false));
+    cellEl[i] = b; grid.append(b);
+  }
+  const legend = h('p', 'bb-legend', 'Each cell is a register, x0 to x31. Grey = reserved.');
+  const dpanel = h('div', 'bb-dpanel mono');
+  stage.append(grid, legend, dpanel);
+  const progHead = h('div', 'bb-proghead'); const progCount = h('span', 'bb-count'); progHead.append(h('span', null, 'Program'), progCount);
+  const prog = h('div', 'bb-prog'); prog.setAttribute('aria-label', 'Your program');
+  const builder = h('div', 'bb-build');
+  const prompt = h('div', 'bb-prompt');
+  const opsRow = h('div', 'bb-ops');
+  const deltaRow = h('div', 'bb-delta'); deltaRow.hidden = true;
+  const dMinus = h('button', 'bb-op', ''), dPlus = h('button', 'bb-op', '');
+  for (const [b, t, c] of [[dMinus, 'addi x5, x5, -1', 'line up'], [dPlus, 'addi x5, x5, 1', 'line down']]) { b.type = 'button'; b.append(h('b', null, t), h('small', null, c)); deltaRow.append(b); }
+  dMinus.addEventListener('click', () => onDelta(-1, false)); dPlus.addEventListener('click', () => onDelta(1, false));
+  builder.append(prompt, opsRow, deltaRow);
+  const ctl = h('div', 'bb-ctl');
+  const bUndo = h('button', 'btn ghost small', '↶ Undo'), bHint = h('button', 'btn ghost small', '👆 Hint'), bCancel = h('button', 'btn ghost small bb-cancel', 'Cancel');
+  for (const b of [bUndo, bHint, bCancel]) b.type = 'button';
+  ctl.append(bUndo, bHint, bCancel);
+  const hand = h('div', 'bb-hand', '👆'); hand.hidden = true; hand.setAttribute('aria-hidden', 'true');
+  root.replaceChildren(hud, top, phases, msg, stage, progHead, prog, builder, ctl, hand);
+  for (let op = 1; op <= 4; op++) {
+    const b = h('button', 'bb-op'); b.type = 'button'; b.dataset.op = OPS[op];
+    b.append(h('b', null, OPS[op]), h('small', null, CAPTION[op]));
+    b.addEventListener('click', () => onOp(op, false)); opEl[op] = b; opsRow.append(b);
+  }
+
+  // ---------- helpers ----------
+  const details = () => document.documentElement.dataset.details === '1';
+  const level = () => ex.bub_level();
+  const isFixed = () => level() < LEVELS;
+  const locked = (i) => (ex.bub_locked() >>> i) & 1;
+  function say(text, ms = 0) {
+    clearTimeout(msgTimer); msg.textContent = text;
+    if (ms) msgTimer = setTimeout(() => { msg.textContent = baseMsg(); }, ms);
+  }
+  function baseMsg() {
+    if (phase === 'watch') return 'Watch: the hand taps through the level.';
+    if (phase === 'copy') return 'Your turn to copy. Follow the hand.';
+    return isFixed() ? LINES[level()] : 'Pop the goal. Fewer instructions earn more stars.';
+  }
+  function rel(el) {
+    const a = el.getBoundingClientRect(), r = root.getBoundingClientRect();
+    return { x: a.left - r.left + a.width / 2, y: a.top - r.top + a.height / 2, w: a.width, h: a.height };
+  }
+  function fly(fromEl, toEl, v, delay = 0) {                               // a copy of a bubble travels from one place to another
+    if (reduced() || !fromEl || !toEl) return Promise.resolve();
+    const a = rel(fromEl), b = rel(toEl), s = Math.min(a.w, 40);
+    const o = bubble(v, 'bb-fly'); o.style.width = o.style.height = s + 'px'; o.style.left = (a.x - s / 2) + 'px'; o.style.top = (a.y - s / 2) + 'px';
+    root.append(o);
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const anim = o.animate([{ transform: 'translate(0,0) scale(1)' }, { transform: 'translate(' + dx * 0.5 + 'px,' + (dy * 0.5 - 22) + 'px) scale(1.15)', offset: 0.5 }, { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.95)' }], { duration: 380, delay, easing: 'ease-in-out', fill: 'both' });
+    return anim.finished.then(() => o.remove(), () => o.remove());
+  }
+  function burst(el, v) {
+    if (reduced()) return;
+    const r = rel(el), cols = [];
+    for (let b = 0; b < 8; b++) if (v < 256 && (v >> b) & 1) cols.push(BIT_COLOURS[b]);
+    if (!cols.length) cols.push('#D9CFE8');
+    for (let i = 0; i < 10; i++) {
+      const p = h('i', 'bb-spark'); p.style.background = cols[i % cols.length];
+      p.style.left = r.x + 'px'; p.style.top = r.y + 'px'; root.append(p);
+      const ang = (i / 10) * Math.PI * 2 + (i % 3) * 0.3, dist = 24 + (i * 11) % 26;
+      p.animate([{ transform: 'translate(0,0) scale(1)', opacity: 1 }, { transform: 'translate(' + Math.cos(ang) * dist + 'px,' + (Math.sin(ang) * dist + 8) + 'px) scale(.2)', opacity: 0 }], { duration: 600 + (i % 4) * 60, easing: 'ease-out', fill: 'forwards' }).finished.then(() => p.remove(), () => p.remove());
+    }
+  }
+  const squish = (el) => { if (!reduced() && el) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.2,.82)' }, { transform: 'scale(.94,1.08)' }, { transform: 'scale(1)' }], { duration: 340, easing: 'ease-out' }); };
+  const shake = (el) => { if (!reduced() && el) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }], { duration: 300 }); };
+
+  // ---------- rendering from the C state ----------
+  function renderGoal() {
+    const n = ex.bub_goal_n(), v = ex.bub_goal_value();
+    goalText.replaceChildren(document.createTextNode('Pop ' + n + (n === 1 ? ' line' : ' lines') + (v ? ' of ' : ' ')));
+    if (v) goalText.append(bubble(v, 'bb-mini'));
+    goalText.append(document.createTextNode((v ? ' ' : '') + 'on the target line ▶'));
+    goalProg.textContent = ex.bub_goal_count() + ' / ' + n;
+  }
+  function render() {
+    if (!started) return;
+    const len = ex.bub_prog_len(), won = ex.bub_won(), row = ex.bub_row(), lk = ex.bub_locked() >>> 0;
+    const need = build ? SEQ[build.op][build.args.length] : '';
+    grid.classList.toggle('picking', need === 'dest' || need === 'src');
+    for (let i = 0; i < CELLS; i++) {
+      const el = cellEl[i], v = ex.bub_reg(i), isLk = (lk >>> i) & 1, isPtr = i === PTR, r = (i / COLS) | 0;
+      el.classList.toggle('grey', !!isLk && !isPtr); el.classList.toggle('ptr', isPtr); el.classList.toggle('tl', r === row);
+      el.classList.toggle('tl-l', r === row && i % COLS === 0); el.classList.toggle('tl-r', r === row && i % COLS === COLS - 1);
+      if (!((hold >>> i) & 1)) {
+        if (isPtr) { if (el._bub.dataset.v !== 'p' + row) { el._bub.replaceChildren(h('span', 'bb-numtxt', '▶' + (row + 1))); el._bub.dataset.v = 'p' + row; el._bub.classList.remove('empty'); el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = ''; } }
+        else if (isLk) { if (el._bub.dataset.v !== 'g') { el._bub.replaceChildren(h('span', 'bb-numtxt', i === 0 ? '0' : '🔒')); el._bub.dataset.v = 'g'; el._bub.classList.remove('empty'); el._bub.style.backgroundImage = ''; el._bub.style.backgroundColor = ''; } }
+        else if (el._bub.dataset.v !== String(v)) paint(el._bub, v);
+      }
+      const cand = (need === 'dest' && !isLk) || (need === 'src' && !isLk && v !== 0);
+      el.classList.toggle('cand', cand);
+      el.disabled = !(need === 'dest' || need === 'src');
+      el.setAttribute('aria-label', 'x' + i + (isPtr ? ', target line pointer, line ' + (row + 1) : isLk ? ', reserved, locked' : v ? ', value ' + v : ', empty'));
+    }
+    for (let k = 0; k < 3; k++) { const c = ex.bub_card(k); if (deckEl[k].dataset.v !== String(c)) { deckEl[k].replaceChildren(bubble(c)); deckEl[k].dataset.v = String(c); } }
+    renderGoal();
+    prog.replaceChildren();
+    for (let i = 0; i < len; i++) {
+      const c = h('span', 'bb-chip mono' + (i === len - 1 ? ' new' : '')); c.textContent = C.s('bub_prog_text', i, 0);
+      if (details()) c.append(h('small', null, C.s('bub_prog_text', i, 1)));
+      prog.append(c);
+    }
+    if (!len) prog.append(h('span', 'bb-empty', 'Your instructions appear here.'));
+    progCount.textContent = len + (ex.bub_par() ? ' · par ' + ex.bub_par() : '');
+    dpanel.textContent = details() ? 'x5 = 0x' + (ex.bub_reg(PTR) >>> 0).toString(16).padStart(8, '0') + '   ' + regDump() : '';
+    const lv = level();
+    hTitle.textContent = isFixed() ? 'Level ' + (lv + 1) + ' of ' + LEVELS : 'Level ' + (lv + 1);
+    hStars.textContent = isFixed() ? starText(store().lv[lv] | 0) : lastStars ? starText(lastStars) : '';
+    bPrev.disabled = lv === 0 || busy; bNext.disabled = lv >= store().level || busy;
+    for (const k of ['watch', 'copy', 'do']) phEl[k].classList.toggle('on', phase === k);
+    phases.dataset.phase = phase; bSkip.hidden = phase === 'do';
+    prompt.textContent = build ? promptText() : '';
+    prompt.hidden = !build; opsRow.hidden = need === 'delta'; deltaRow.hidden = need !== 'delta';
+    bCancel.hidden = !build;
+    for (let op = 1; op <= 4; op++) {
+      const b = opEl[op], on = (ex.bub_palette() >> op) & 1;
+      b.hidden = !on; b.disabled = busy || won || (!!build && build.op !== op); b.classList.toggle('on', !!build && build.op === op);
+    }
+    dMinus.disabled = dPlus.disabled = busy;
+    bUndo.disabled = busy || won || len === 0; bHint.disabled = busy || won || phase === 'watch';
+    stage.classList.toggle('timed', !!ex.bub_timed());
+    const st = store();
+    bMode.textContent = st.timedOpen ? (ex.bub_timed() ? 'Timed' : 'Calm') : 'Calm';
+    root.classList.toggle('demo', phase === 'watch');
+    for (let i = 0; i < CELLS; i++) lastRegs[i] = ex.bub_reg(i);
+    placeHand();
+  }
+  function regDump() {
+    const out = [];
+    for (let i = 1; i < CELLS; i++) if (i !== PTR && ex.bub_reg(i)) out.push('x' + i + '=' + ex.bub_reg(i) + '(' + (ex.bub_reg(i) & 255).toString(2).padStart(8, '0') + ')');
+    return out.slice(0, 8).join(' ');
+  }
+  function promptText() {
+    const a = build.args, nm = OPS[build.op], x = (i) => 'x' + a[i];
+    if (build.op === OP_LI) return 'li ?, ' + ex.bub_card(0) + '   Tap the cell to load the top card.';
+    if (build.op === OP_MV) return a.length === 0 ? 'mv ?, ?   Tap the cell to copy.' : 'mv ?, ' + x(0) + '   Tap where the copy goes.';
+    if (build.op === OP_ADD) return a.length === 0 ? 'add ?, ?, ?   Tap where the sum goes.' : a.length === 1 ? 'add ' + x(0) + ', ?, ?   Tap the first cell to add.' : 'add ' + x(0) + ', ' + x(1) + ', ?   Tap the second cell.';
+    return nm + ' x5, x5, ?   Which way?';
+  }
+
+  // ---------- taps ----------
+  const userBlocked = (auto) => !auto && (busy || phase === 'watch');
+  function onOp(op, auto) {
+    if (userBlocked(auto) || ex.bub_won() || !((ex.bub_palette() >> op) & 1)) return;
+    build = { op, args: [] }; hintOn = false; sfx.play(SFX_TAP); render();
+  }
+  function onCell(i, auto) {
+    if (userBlocked(auto) || !build) return;
+    const need = SEQ[build.op][build.args.length];
+    if (need !== 'dest' && need !== 'src') return;
+    if (locked(i)) { say(i === 0 ? 'x0 is always 0. It is a reserved register, so it is locked.' : i === PTR ? 'x5 holds the target line. Only addi moves it.' : REJECT[R_LOCKED], 4000); shake(cellEl[i]); sfx.play(SFX_MISMATCH); return; }
+    build.args.push(i); hintOn = false; sfx.play(SFX_TAP); squish(cellEl[i]._bub);
+    if (build.args.length === SEQ[build.op].length) commit(); else render();
+  }
+  function onDelta(d, auto) {
+    if (userBlocked(auto) || !build || build.op !== OP_ADDI) return;
+    build.args.push(d); hintOn = false; sfx.play(SFX_TAP); commit();
+  }
+  function commit() {
+    const b = build, a = b.args; build = null;
+    const ctx = { op: b.op, pre: [], card: ex.bub_card(0) };
+    for (let i = 0; i < CELLS; i++) ctx.pre[i] = ex.bub_reg(i);
+    let rd = 0, rs1 = 0, rs2 = 0, imm = 0;
+    if (b.op === OP_LI) rd = a[0]; else if (b.op === OP_MV) { rs1 = a[0]; rd = a[1]; }
+    else if (b.op === OP_ADD) { rd = a[0]; rs1 = a[1]; rs2 = a[2]; } else { rd = PTR; rs1 = PTR; imm = a[0]; }
+    Object.assign(ctx, { rd, rs1, rs2, imm });
+    ex.bub_exec(b.op, rd, rs1, rs2, imm);
+    pump(ctx);
+  }
+  function predict(ctx) {                            // the values just before the pop (mirrors the C core)
+    const v = ctx.pre.slice();
+    if (ctx.op === OP_LI) v[ctx.rd] = ctx.card; else if (ctx.op === OP_MV) v[ctx.rd] = v[ctx.rs1];
+    else if (ctx.op === OP_ADD) v[ctx.rd] = (v[ctx.rs1] + v[ctx.rs2]) >>> 0; else if (ctx.op === 'deal') v[ctx.rd] = ctx.card;
+    return v;
+  }
+  function lock() { pending++; busy = true; }
+  function unlock() { if (--pending <= 0) { pending = 0; busy = false; hold = 0; if (active) render(); } }
+  function pump(ctx) {
+    const evs = []; let t;
+    while ((t = ex.bub_event())) evs.push([t, ex.bub_ev_a(), ex.bub_ev_b()]);
+    const dealEv = evs.find((e) => e[0] === E_DEAL);
+    if (dealEv) { ctx = ctx || { pre: lastRegs.slice() }; ctx.op = 'deal'; ctx.rd = dealEv[1]; ctx.card = dealEv[2]; }
+    const popEv = evs.find((e) => e[0] === E_POP);
+    if (popEv && ctx) hold = popEv[1] >>> 0;
+    const pv = ctx ? predict(ctx) : null;
+    render();
+    let fl = Promise.resolve();
+    for (const [type, a, b] of evs) {
+      if (type === E_EXEC && ctx) fl = flights(ctx);
+      else if (type === E_DEAL) fl = flights(ctx);
+      else if (type === E_REJECT) { say(REJECT[a] || REJECT[R_ARGS], 3500); sfx.play(SFX_MISMATCH); }
+      else if (type === E_POP) {
+        const mask = a >>> 0, vals = pv || ctx.pre; lock();
+        fl.then(() => popAnim(mask, vals)).then(unlock);
+        fl = Promise.resolve();
+      } else if (type === E_MATCH) onMatch(a, b, popEv ? 900 : 200);
+    }
+  }
+  function flights(ctx) {
+    const dest = cellEl[ctx.rd]; if (!dest) return Promise.resolve();
+    sfx.play(SFX_HOP);
+    const hideDest = () => { if (!reduced()) dest._bub.style.visibility = 'hidden'; };
+    const showDest = () => { dest._bub.style.visibility = ''; squish(dest._bub); };
+    let p;
+    if (ctx.op === OP_LI || ctx.op === 'deal') { hideDest(); p = fly(deckEl[0].firstChild, dest._bub, ctx.card); }
+    else if (ctx.op === OP_MV) { hideDest(); p = fly(cellEl[ctx.rs1]._bub, dest._bub, ctx.pre[ctx.rs1]); }
+    else if (ctx.op === OP_ADD) { hideDest(); p = Promise.all([fly(cellEl[ctx.rs1]._bub, dest._bub, ctx.pre[ctx.rs1]), fly(cellEl[ctx.rs2]._bub, dest._bub, ctx.pre[ctx.rs2], 90)]); }
+    else return Promise.resolve();
+    return p.then(showDest);
+  }
+  async function popAnim(mask, vals) {
+    sfx.play(SFX_POP);
+    for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { paint(cellEl[i]._bub, vals[i] | 0); cellEl[i]._bub.style.visibility = ''; }
+    if (reduced()) { await sleep(250); for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) paint(cellEl[i]._bub, 0); hold &= ~mask; return; }
+    const anims = [];
+    for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) {
+      burst(cellEl[i]._bub, vals[i] | 0);
+      anims.push(cellEl[i]._bub.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(1.3)', opacity: 1, offset: 0.4 }, { transform: 'scale(.2)', opacity: 0 }], { duration: 480, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => 0));
+    }
+    await Promise.all(anims);
+    for (let i = 0; i < CELLS; i++) if ((mask >>> i) & 1) { cellEl[i]._bub.getAnimations().forEach((x) => x.cancel()); paint(cellEl[i]._bub, 0); }
+    hold &= ~mask;
+  }
+
+  // ---------- win: stars, then the next level slides in ----------
+  function onMatch(stars) {
+    hintOn = false; lock();
+    const st = store(), lv = level(), ph = phase;
+    seq = seq.then(() => sleep(reduced() ? 100 : 700)).then(() => {
+      sfx.play(SFX_OK);
+      say(ph === 'do' ? 'Goal done! ' + starText(stars) + (stars === 3 ? '  par or better' : '') : ph === 'watch' ? 'That is the whole level. Now you try.' : 'You did it. Once more, on your own.');
+      if (ph === 'do') {
+        lastStars = stars;
+        if (lv < LEVELS) st.lv[lv] = Math.max(st.lv[lv] | 0, stars);
+        st.clears = (st.clears | 0) + 1;
+        if (st.clears >= UNLOCK_CLEARS && !st.timedOpen) { st.timedOpen = true; sfx.play(SFX_UNLOCK); setTimeout(() => say('Optional: tap Calm to try the timed round.', 6000), 1800); }
+        if (lv + 1 > st.level) st.level = lv + 1;
+        persist();
+      }
+      render();
+      return sleep(reduced() ? 600 : 1700);
+    }).then(() => {
+      unlock();
+      if (!active) return;
+      if (ph === 'watch') { restart(); phase = 'copy'; begin(); }
+      else if (ph === 'copy') { restart(); phase = 'do'; begin(); }
+      else { ex.bub_next(); ex.bub_event(); phase = levelPhase(level()); build = null; begin(); slideIn(); }
+    });
+  }
+  function restart() { ex.bub_start(level(), seed0 + level() + (store().clears | 0)); ex.bub_event(); build = null; }
+  function slideIn() {
+    if (reduced()) return;
+    grid.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 380, easing: 'ease-out' });
+    top.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 });
+  }
+  const levelPhase = (lv) => (lv < LEVELS && !(store().lv[lv] | 0) ? 'watch' : 'do');
+  function begin() {
+    clearTimeout(msgTimer); hintOn = false; build = null; hold = 0;
+    msg.textContent = baseMsg(); render();
+    if (phase === 'watch') runDemo();
+  }
+
+  // ---------- the ghost hand ----------
+  const tapsFor = (op, rd, r1, r2, im) => (op === OP_LI ? [rd] : op === OP_MV ? [r1, rd] : op === OP_ADD ? [rd, r1, r2] : [im]);
+  function targetEl(kind, val) { return kind === 'delta' ? (val > 0 ? dPlus : dMinus) : cellEl[val]; }
+  function nextTarget() {
+    const r = ex.bub_hint();
+    if (r === 2) return { el: build ? bCancel : bUndo, why: build ? '' : 'Undo this step, then follow the hand.' };
+    if (r !== 1) return null;
+    const op = ex.bub_hint_field(0), vals = tapsFor(op, ex.bub_hint_field(1), ex.bub_hint_field(2), ex.bub_hint_field(3), ex.bub_hint_field(4) | 0);
+    if (!build) return { el: opEl[op] };
+    if (build.op !== op || build.args.some((a, i) => a !== vals[i])) return { el: bCancel, why: 'Cancel, then follow the hand.' };
+    const k = build.args.length;
+    return { el: targetEl(SEQ[op][k], vals[k]) };
+  }
+  function placeHand() {
+    if (!active || !started || busy || phase === 'watch' || (phase === 'do' && !hintOn) || ex.bub_won()) { if (phase !== 'watch') hand.hidden = true; return; }
+    const t = nextTarget();
+    if (!t || !t.el) { hand.hidden = true; return; }
+    if (t.why) say(t.why, 4000);
+    pointAt(t.el);
+  }
+  function pointAt(el) {
+    hand.hidden = false; const r = rel(el);
+    hand.style.transform = 'translate(' + (r.x - 8) + 'px,' + (r.y - 6) + 'px)';
+  }
+  async function runDemo() {
+    const my = ++demoSeq; const live = () => my === demoSeq && active && phase === 'watch';
+    await sleep(reduced() ? 300 : 900);
+    const total = ex.bub_sol_len();
+    for (let i = 0; i < total && live(); i++) {
+      const f = (k) => ex.bub_sol_field(i, k), op = f(0), vals = tapsFor(op, f(1), f(2), f(3), f(4) | 0);
+      const steps = [[opEl[op], () => onOp(op, true)]];
+      SEQ[op].forEach((kind, k) => steps.push([targetEl(kind, vals[k]), kind === 'delta' ? () => onDelta(vals[k], true) : () => onCell(vals[k], true)]));
+      for (const [el, go] of steps) {
+        if (!live()) return;
+        pointAt(el); await sleep(reduced() ? 150 : 650); if (!live()) return;
+        if (!reduced()) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(.9)' }, { transform: 'scale(1)' }], { duration: 220 });
+        go(); await sleep(reduced() ? 150 : 520);
+        while (busy && live()) await sleep(100);
+      }
+    }
+  }
+  function skip() { demoSeq++; hand.hidden = true; if (phase !== 'do') { phase = 'do'; restart(); begin(); } }
+
+  // ---------- controls ----------
+  bUndo.addEventListener('click', () => {
+    if (busy || phase === 'watch') return;
+    if (build) { build = null; render(); return; }
+    if (ex.bub_undo()) { ex.bub_event(); sfx.play(SFX_TAP); hintOn = false; render(); }
+  });
+  bCancel.addEventListener('click', () => { if (busy || phase === 'watch') return; build = null; sfx.play(SFX_TAP); render(); });
+  bHint.addEventListener('click', () => { if (busy || phase === 'watch') return; hintOn = true; sfx.play(SFX_TAP); render(); });
+  bSkip.addEventListener('click', skip);
+  bPrev.addEventListener('click', () => gotoLevel(level() - 1));
+  bNext.addEventListener('click', () => gotoLevel(level() + 1));
+  bMode.addEventListener('click', () => {
+    const st = store();
+    if (!st.timedOpen) { say('Clear ' + UNLOCK_CLEARS + ' levels to open the optional timed round (' + Math.min(UNLOCK_CLEARS, st.clears | 0) + '/' + UNLOCK_CLEARS + ').', 5000); return; }
+    st.timed = !st.timed; ex.bub_set_timed(st.timed ? 1 : 0); persist(); say(st.timed ? 'Timed: a card is dealt into an empty cell every few seconds. Nothing is ever lost.' : 'Calm: nothing moves.', 4500); render(); schedule();
+  });
+  function gotoLevel(l) {
+    if (busy || l < 0 || l > store().level) return;
+    demoSeq++; ex.bub_start(l, seed0 + l + (store().clears | 0)); ex.bub_event();
+    if (store().timed && store().timedOpen) ex.bub_set_timed(1);
+    phase = levelPhase(l); build = null; begin(); slideIn();
+  }
+
+  // ---------- timed mode: a 100 ms timer that exists only while the timed round runs ----------
+  function schedule() {
+    clearInterval(tick); tick = 0;
+    if (!active || !ex.bub_timed()) return;
+    lastTs = performance.now();
+    tick = setInterval(() => {
+      const t = performance.now(), dt = Math.round(Math.min(100, t - lastTs)); lastTs = t;
+      if (busy || ex.bub_won() || phase !== 'do') return;
+      ex.bub_tick(dt);
+      if (ex.bub_deals() !== lands) {
+        lands = ex.bub_deals();
+        pump({ pre: lastRegs.slice() });
+      }
+    }, 100);
+  }
+
+  const api = {
+    show() {
+      active = true;
+      if (!started) {
+        const q = new URLSearchParams(location.search).get('seed');
+        seed0 = q ? (parseInt(q, 10) >>> 0) || 1 : (Date.now() ^ ((Math.random() * 4294967296) >>> 0)) >>> 0 || 1;
+        const st = store();
+        ex.bub_start(Math.min(st.level, 400), seed0 + st.level); ex.bub_event(); started = true;
+        if (st.timed && st.timedOpen) ex.bub_set_timed(1);
+        phase = levelPhase(level()); begin();
+      } else { render(); if (phase === 'watch') begin(); }
+      schedule(); sfx.play(SFX_TAP);
+    },
+    hide() { active = false; demoSeq++; clearInterval(tick); tick = 0; hand.hidden = true; clearTimeout(msgTimer); },
+    restyle() { if (active) { for (const c of cellEl) delete c._bub.dataset.v; render(); } },
+    resize() { if (active) render(); },
+  };
+  addEventListener('resize', () => api.resize());
+  return api;
+}
