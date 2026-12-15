@@ -1,86 +1,38 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-// Grid 8x8 — neon square RISC-V bit-op clearing game (closest line first).
+// Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
-import { SFX_TAP, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.3';
+import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.4';
 
 const ROWS = 8, COLS = 8;
+const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
 
-// Radio Browser core/vis/vis_core.c RING p_rainbow neon palette across 8 bits (bit 0 .. bit 7)
-const NEON_BITS = [
-  '#9D00FF', // bit 0 (1)   violet
-  '#00A8FF', // bit 1 (2)   electric blue
-  '#00FFFF', // bit 2 (4)   cyber cyan
-  '#39FF14', // bit 3 (8)   acid green
-  '#FFEE00', // bit 4 (16)  laser yellow
-  '#FF5500', // bit 5 (32)  plasma orange
-  '#FF0055', // bit 6 (64)  neon crimson
-  '#FF00CC', // bit 7 (128) hot magenta
-];
+// Radio Browser core/vis/vis_core.c RING p_rainbow neon palette across bits 0..7
+const NEON_BITS = ['#9D00FF', '#00A8FF', '#00FFFF', '#39FF14', '#FFEE00', '#FF5500', '#FF0055', '#FF00CC'];
 
-// Full RV32I bit-op encoder set (id, label, sub, asm, neon colour, applyFn)
+// Honest RV32I labels: real mnemonic as main label, nickname underneath
 const OPS = [
-  { id: 'slli', mn: 'slli', sub: '<< 1',  asm: 'slli x5, x5, 1',  col: '#00FFFF', fn: (v) => (v << 1) & 0xFF },
-  { id: 'srli', mn: 'srli', sub: '>> 1',  asm: 'srli x5, x5, 1',  col: '#00A8FF', fn: (v) => (v >>> 1) & 0xFF },
-  { id: 'xori', mn: 'xori', sub: '^ 1',   asm: 'xori x5, x5, 1',  col: '#39FF14', fn: (v) => (v ^ 1) & 0xFF },
-  { id: 'ori',  mn: 'ori',  sub: '| 1',   asm: 'ori x5, x5, 1',   col: '#FFEE00', fn: (v) => (v | 1) & 0xFF },
-  { id: 'andi', mn: 'andi -2', sub: 'clear last bit', asm: 'andi x5, x5, -2', col: '#FF5500', fn: (v) => (v & 0xFE) & 0xFF },
-  { id: 'not',  mn: 'xori -1', sub: 'not (~x)',       asm: 'xori x5, x5, -1', col: '#FF00CC', fn: (v) => (~v) & 0xFF },
-  { id: 'addi', mn: 'addi 1',  sub: '+ 1',            asm: 'addi x5, x5, 1',  col: '#9D00FF', fn: (v) => (v + 1) & 0xFF },
-  { id: 'clr',  mn: 'xor 0',   sub: 'clr (x5^x5)',    asm: 'xor x5, x5, x5',  col: '#FF0055', fn: () => 0, isReset: true },
+  { bit: MGOP_SLLI, mn: 'slli 1',  sub: 'shift left',     asm: 'slli x5, x5, 1',  col: '#00FFFF' },
+  { bit: MGOP_SRLI, mn: 'srli 1',  sub: 'shift right',    asm: 'srli x5, x5, 1',  col: '#00A8FF' },
+  { bit: MGOP_XORI, mn: 'xori 1',  sub: 'flip bit 0',     asm: 'xori x5, x5, 1',  col: '#39FF14' },
+  { bit: MGOP_ORI,  mn: 'ori 1',   sub: 'set bit 0',      asm: 'ori x5, x5, 1',   col: '#FFEE00' },
+  { bit: MGOP_ANDI, mn: 'andi -2', sub: 'clear last bit', asm: 'andi x5, x5, -2', col: '#FF5500' },
+  { bit: MGOP_NOT,  mn: 'xori -1', sub: 'not (~x5)',      asm: 'xori x5, x5, -1', col: '#FF00CC' },
+  { bit: MGOP_ADDI, mn: 'addi 1',  sub: '+ 1',            asm: 'addi x5, x5, 1',  col: '#9D00FF' },
+  { bit: MGOP_CLR,  mn: 'xor 0',   sub: 'clr (x5^x5)',    asm: 'xor x5, x5, x5',  col: '#FF0055' },
 ];
 
-// Progressive difficulty: easier encoders removed, bit width grows, combination limit tightens.
-const LEVEL_CFG = [
-  { bits: 4, max: 15,  ops: ['slli', 'srli', 'xori', 'ori', 'andi', 'not', 'addi', 'clr'], slack: -1, tag: '4-bit · All 8 ops · ∞ limit' },
-  { bits: 5, max: 31,  ops: ['slli', 'srli', 'xori', 'ori', 'andi', 'not', 'clr'],         slack: 6,  tag: '5-bit · No addi · +6 slack' },
-  { bits: 6, max: 63,  ops: ['slli', 'srli', 'xori', 'ori', 'not', 'clr'],                 slack: 5,  tag: '6-bit · No addi/andi · +5 slack' },
-  { bits: 7, max: 127, ops: ['slli', 'srli', 'xori', 'not', 'clr'],                        slack: 4,  tag: '7-bit · No addi/andi/ori · +4 slack' },
-  { bits: 8, max: 255, ops: ['slli', 'xori', 'not', 'clr'],                                slack: 3,  tag: '8-bit · slli/xori/not only · +3 slack' },
-  { bits: 8, max: 255, ops: ['slli', 'xori', 'clr'],                                       slack: 3,  tag: '8-bit · Pure slli + xori · +3 slack' },
-  { bits: 8, max: 255, ops: ['slli', 'xori', 'clr'],                                       slack: 2,  tag: '8-bit · Pure slli + xori · +2 slack' },
-  { bits: 8, max: 255, ops: ['slli', 'xori', 'clr'],                                       slack: 1,  tag: '8-bit · Pure slli + xori · +1 slack' },
-  { bits: 8, max: 255, ops: ['slli', 'xori', 'clr'],                                       slack: 0,  tag: '8-bit · Pure slli + xori · Exact optimal' },
+const LEVEL_TAGS = [
+  '4-bit · xori 1 + slli',
+  '5-bit · ori 1 + slli',
+  '6-bit · xori 1 + slli + not',
+  '6-bit · not + slli (sandwich)',
+  '8-bit · xori 1 + slli + not',
+  '8-bit · not + slli (sandwich)',
+  '8-bit · not + srli (top-in)',
 ];
 
-function cfgFor(lv) {
-  return LEVEL_CFG[Math.min(lv, LEVEL_CFG.length - 1)];
-}
-
-function popcount8(n) {
-  let c = 0, x = n & 0xFF;
-  while (x) { x &= x - 1; c++; }
-  return c;
-}
-
-// Minimum {slli 1, xori 1} ops from 0x00 to reach n (1..255).
-function minRiscOps(n) {
-  const x = n & 0xFF;
-  if (x === 0) return 0;
-  return (31 - Math.clz32(x)) + popcount8(x);
-}
-
-function highestBit(n) {
-  const x = n & 0xFF;
-  if (!x) return 0;
-  return 31 - Math.clz32(x);
-}
-
-function xorshift32(seed) {
-  let s = (seed >>> 0) || 0xA5A51234;
-  return () => {
-    s ^= s << 13; s >>>= 0;
-    s ^= s >>> 17; s >>>= 0;
-    s ^= s << 5; s >>>= 0;
-    return s;
-  };
-}
-
-const h = (tag, cls, text) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-};
+const highestBit = (n) => ((n & 0xFF) ? (31 - Math.clz32(n & 0xFF)) : 0);
+const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
@@ -89,18 +41,8 @@ export function createGrid({ ex, root, store, persist, sfx }) {
   const details = () => !!ex.details_get();
 
   let active = false, started = false, busy = false;
-  let lv = 0, seedBump = 0, hexMode = false;
-  let board = [];          // ROWS x COLS of 0..255
-  let reg = 0;             // current x5 (0..255)
-  let opsUsed = 0;         // ops spent on current tile
-  let opLimit = 0;         // 0 = unlimited
-  let opTrail = [];        // recent op labels for combo readout
-  let linesCleared = 0;    // 0..8
-  let totalPops = 0;
-  let overheats = 0;
-  let won = false;
-  let focusCol = -1;       // optional highlighted column on bottom row
-  let msgTimer = 0;
+  let lv = 0, seedBump = 0, hexMode = false, focusCol = -1, hintOn = false;
+  let codeLog = [], msgTimer = 0;
 
   // ---------- DOM ----------
   const hud = h('div', 'ng-hud');
@@ -129,11 +71,9 @@ export function createGrid({ ex, root, store, persist, sfx }) {
     for (let c = 0; c < COLS; c++) {
       const btn = h('button', 'ng-sq mono');
       btn.type = 'button';
-      btn.dataset.r = String(r);
-      btn.dataset.c = String(c);
       if (r === ROWS - 1) {
         btn.addEventListener('click', () => {
-          if (busy || won || !board[ROWS - 1][c]) return;
+          if (busy || ex.grid_won() || !ex.grid_cell(56 + c)) return;
           focusCol = focusCol === c ? -1 : c;
           sfx.play(SFX_TAP);
           render();
@@ -143,16 +83,17 @@ export function createGrid({ ex, root, store, persist, sfx }) {
       gridEl.append(btn);
     }
   }
-  const lineTag = h('div', 'ng-linetag mono', '▲ CLOSEST LINE · Encode any glowing square on the bottom row');
+  const lineTag = h('div', 'ng-linetag mono', '▲ CLOSEST LINE · Tap a square to focus, or encode any square on the bottom row');
   stage.append(gridEl, lineTag);
 
-  // Live register x5 + op budget + 8 RING neon bit LEDs
   const consoleBox = h('div', 'ng-console');
   const regBar = h('div', 'ng-regbar mono');
   const regVal = h('span', 'ng-regval', 'x5 = 0');
   const regHex = h('span', 'ng-reghex', '0x00');
-  const opsPill = h('span', 'ng-opspill', 'OPS 0 / ∞');
+  const opsPill = h('span', 'ng-opspill', '0 ops');
   regBar.append(regVal, regHex, opsPill);
+
+  const codeStrip = h('div', 'bcol-code mono');
 
   const ledRow = h('div', 'ng-leds');
   const ledEls = [];
@@ -174,12 +115,22 @@ export function createGrid({ ex, root, store, persist, sfx }) {
     b.style.setProperty('--nc', op.col);
     b.setAttribute('aria-label', op.asm);
     b.append(h('b', null, op.mn), h('small', null, op.sub));
-    b.addEventListener('pointerdown', (e) => { e.preventDefault(); applyOp(op); });
-    b.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); applyOp(op); } });
-    opBtns[op.id] = b;
+    b.addEventListener('click', () => applyOp(op));
+    opBtns[op.bit] = b;
     keypad.append(b);
   }
-  consoleBox.append(regBar, ledRow, keypad);
+  const bHint = h('button', 'ng-op hint mono');
+  bHint.type = 'button';
+  bHint.style.setProperty('--nc', '#FFEE00');
+  bHint.append(h('b', null, '💡 Hint'), h('small', null, 'next op'));
+  bHint.addEventListener('click', () => {
+    if (busy || ex.grid_won()) return;
+    hintOn = !hintOn;
+    sfx.play(SFX_TAP);
+    render();
+  });
+  keypad.append(bHint);
+  consoleBox.append(regBar, codeStrip, ledRow, keypad);
 
   const msg = h('p', 'ng-msg mono');
   msg.setAttribute('aria-live', 'polite');
@@ -197,6 +148,28 @@ export function createGrid({ ex, root, store, persist, sfx }) {
   // ---------- helpers ----------
   const fmt = (n) => (hexMode ? '0x' + (n & 0xFF).toString(16).toUpperCase().padStart(2, '0') : String(n & 0xFF));
 
+  function activeTarget() {
+    if (focusCol >= 0) {
+      const v = ex.grid_cell(56 + focusCol);
+      if (v) return v;
+    }
+    for (let c = 0; c < COLS; c++) {
+      const v = ex.grid_cell(56 + c);
+      if (v) return v;
+    }
+    return 0;
+  }
+
+  function renderCodeStrip() {
+    codeStrip.replaceChildren();
+    if (!codeLog.length) {
+      codeStrip.append(h('span', 'bcol-empty', 'Executed RV32I instructions appear here'));
+      return;
+    }
+    for (const ln of codeLog) codeStrip.append(h('span', 'bcol-chip', ln));
+    codeStrip.scrollLeft = codeStrip.scrollWidth;
+  }
+
   function say(text, ms = 0) {
     clearTimeout(msgTimer);
     msg.textContent = text;
@@ -204,64 +177,32 @@ export function createGrid({ ex, root, store, persist, sfx }) {
   }
 
   function defaultMsg() {
-    if (won) return 'Grid cleared! ' + starText(calcStars()) + ' · Tap Next Level ▸';
-    if (focusCol >= 0 && board[ROWS - 1][focusCol]) {
-      const v = board[ROWS - 1][focusCol];
-      const bitsStr = details() ? ' (' + v.toString(2).padStart(cfgFor(lv).bits, '0') + ')' : '';
-      return 'Focus target: ' + fmt(v) + bitsStr + ' · min ' + minRiscOps(v) + ' ops';
+    if (ex.grid_won()) return 'Grid cleared! ' + starText(calcStars()) + ' · Tap Next Level ▸';
+    const tgt = activeTarget();
+    if (tgt) {
+      const p = ex.grid_par(tgt);
+      const bitsStr = details() ? ' (' + tgt.toString(2).padStart(ex.grid_bits(), '0') + ')' : '';
+      return 'Target ' + fmt(tgt) + bitsStr + ' · par ' + p + ' ops';
     }
-    return 'Encode any square on the bottom line with RISC bit ops.';
+    return 'Encode any square on the bottom line with RV32I bit ops.';
   }
 
   function calcStars() {
-    if (overheats === 0) return 3;
-    if (overheats <= 2) return 2;
+    const tot = ex.grid_total_clears() || 1, hits = ex.grid_par_hits();
+    const ratio = hits / tot;
+    if (ratio >= 0.75) return 3;
+    if (ratio >= 0.4) return 2;
     return 1;
-  }
-
-  function computeLimit() {
-    const cfg = cfgFor(lv);
-    if (cfg.slack < 0) return 0; // unlimited
-    const row = board[ROWS - 1];
-    let worst = 0;
-    if (focusCol >= 0 && row[focusCol]) {
-      worst = minRiscOps(row[focusCol]);
-    } else {
-      for (let c = 0; c < COLS; c++) if (row[c]) worst = Math.max(worst, minRiscOps(row[c]));
-    }
-    return worst ? worst + cfg.slack : 0;
-  }
-
-  function generateBoard(levelIdx) {
-    const cfg = cfgFor(levelIdx);
-    const rng = xorshift32((levelIdx + 1) * 2654435761 ^ (seedBump * 1597334677) ^ 0x51A7BEEF);
-    // Build a scrambled pool of 64 numbers in 1..cfg.max, making sure numbers are well-varied
-    const pool = [];
-    for (let i = 0; i < ROWS * COLS; i++) {
-      // Bias higher levels slightly toward richer bit patterns while keeping full 1..cfg.max coverage
-      let v = (rng() % cfg.max) + 1;
-      if (cfg.bits >= 7 && (i % 3 !== 0) && v < 16) v = ((rng() % (cfg.max - 15)) + 16);
-      pool.push(v);
-    }
-    // Fisher-Yates scramble
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = rng() % (i + 1);
-      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
-    }
-    board = [];
-    for (let r = 0; r < ROWS; r++) {
-      board[r] = pool.slice(r * COLS, (r + 1) * COLS);
-    }
   }
 
   function startLevel(levelIdx, bump = false) {
     if (bump) seedBump++;
     lv = Math.max(0, levelIdx);
-    busy = false; won = false; reg = 0; opsUsed = 0; opTrail = [];
-    linesCleared = 0; totalPops = 0; overheats = 0; focusCol = -1;
-    generateBoard(lv);
-    opLimit = computeLimit();
+    busy = false; focusCol = -1; hintOn = false; codeLog = [];
+    const seed = (((lv + 1) * 2654435761) ^ (seedBump * 1597334677) ^ 0x51A7BEEF) >>> 0;
+    ex.grid_start(lv, seed || 1);
     bAdvance.hidden = true;
+    renderCodeStrip();
     say(defaultMsg());
     render();
   }
@@ -274,8 +215,7 @@ export function createGrid({ ex, root, store, persist, sfx }) {
       const p = h('i', 'ng-spark');
       p.style.background = color;
       p.style.boxShadow = '0 0 8px ' + color;
-      p.style.left = cx + 'px';
-      p.style.top = cy + 'px';
+      p.style.left = cx + 'px'; p.style.top = cy + 'px';
       root.append(p);
       const ang = (i / 8) * Math.PI * 2 + 0.25, dist = 18 + (i % 3) * 10;
       p.animate([
@@ -285,92 +225,69 @@ export function createGrid({ ex, root, store, persist, sfx }) {
     }
   }
 
-  function remainingCount() {
-    let n = 0;
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (board[r][c]) n++;
-    return n;
-  }
-
   async function applyOp(op) {
-    if (!active || busy || won) return;
-    const cfg = cfgFor(lv);
-    if (!cfg.ops.includes(op.id)) return;
+    if (!active || busy || ex.grid_won()) return;
+    if (!(ex.grid_ops() & op.bit)) return;
 
-    if (op.isReset) {
-      reg = 0; opsUsed = 0; opTrail = [];
+    if (op.bit === MGOP_CLR) {
+      ex.grid_step(MGOP_CLR);
+      codeLog = [op.asm];
+      renderCodeStrip();
       sfx.play(SFX_TAP);
       render();
       return;
     }
 
-    reg = op.fn(reg);
-    opsUsed++;
-    opTrail.push(op.asm);
-    if (opTrail.length > 10) opTrail.shift();
+    // Snapshot matched value & row before C mutates/drops
+    const prevVals = [];
+    for (let c = 0; c < COLS; c++) prevVals[c] = ex.grid_cell(56 + c);
+    codeLog.push(op.asm);
+    if (codeLog.length > 16) codeLog.shift();
+    renderCodeStrip();
     sfx.play(SFX_TAP);
 
-    // Check closest line (bottom row, ROWS - 1) for matches!
-    const bottom = board[ROWS - 1];
-    const hits = [];
-    if (reg > 0) {
-      for (let c = 0; c < COLS; c++) {
-        if (bottom[c] === reg) hits.push(c);
-      }
-    }
+    const res = ex.grid_step(op.bit);
+    const hitCols = res & 0xFF;
+    const lineBoom = (res & 0x100) !== 0;
+    const justWon = (res & 0x200) !== 0;
 
-    if (hits.length > 0) {
+    if (hitCols) {
       busy = true;
-      const matchedVal = reg;
-      const trailStr = opTrail.join(' → ');
-      const col = NEON_BITS[highestBit(matchedVal)];
+      let hitVal = 0, hitCount = 0;
+      for (let c = 0; c < COLS; c++) {
+        if ((hitCols >> c) & 1) {
+          hitVal = prevVals[c]; hitCount++;
+          const el = cells[ROWS - 1][c];
+          el.classList.add('pop');
+          burstSquare(el, NEON_BITS[highestBit(hitVal)]);
+          if (focusCol === c) focusCol = -1;
+        }
+      }
       sfx.play(SFX_POP);
-      for (const c of hits) {
-        const el = cells[ROWS - 1][c];
-        el.classList.add('pop');
-        burstSquare(el, col);
-      }
-      render();
-      await sleep(reduced() ? 80 : 230);
-      for (const c of hits) {
-        board[ROWS - 1][c] = 0;
-        cells[ROWS - 1][c].classList.remove('pop');
-        if (focusCol === c) focusCol = -1;
-      }
-      totalPops += hits.length;
-      reg = 0; opsUsed = 0; opTrail = [];
-      say((hits.length > 1 ? '💥 ' + hits.length + '× ' : '💥 ') + fmt(matchedVal) + ' cleared · ' + trailStr, 2600);
+      await sleep(reduced() ? 60 : 210);
+      for (let c = 0; c < COLS; c++) cells[ROWS - 1][c].classList.remove('pop');
+      hintOn = false;
+      say((hitCount > 1 ? '💥 ' + hitCount + '× ' : '💥 ') + fmt(hitVal) + ' cleared', 2200);
+      codeLog = [];
+      renderCodeStrip();
 
-      // Check if entire bottom line is cleared -> explode line & drop everything down!
-      const lineEmpty = bottom.every((v) => v === 0);
-      if (lineEmpty) {
-        linesCleared++;
+      if (lineBoom) {
         sfx.play(SFX_OK);
         gridEl.classList.add('line-boom');
-        await sleep(reduced() ? 80 : 260);
+        await sleep(reduced() ? 60 : 220);
         gridEl.classList.remove('line-boom');
-
-        // Shift rows down by 1; top row becomes empty
-        for (let r = ROWS - 1; r > 0; r--) board[r] = board[r - 1].slice();
-        board[0] = new Array(COLS).fill(0);
-
         render();
         if (!reduced()) {
           for (let r = 0; r < ROWS; r++) {
             for (let c = 0; c < COLS; c++) {
-              if (board[r][c]) {
-                cells[r][c].animate([
-                  { transform: 'translateY(-115%)' },
-                  { transform: 'translateY(0)' },
-                ], { duration: 260, easing: 'cubic-bezier(.2,.85,.35,1)' });
+              if (ex.grid_cell(r * COLS + c)) {
+                cells[r][c].animate([{ transform: 'translateY(-115%)' }, { transform: 'translateY(0)' }], { duration: 240, easing: 'cubic-bezier(.2,.85,.35,1)' });
               }
             }
           }
         }
-
-        if (linesCleared >= ROWS || remainingCount() === 0) {
-          won = true;
-          const stars = calcStars();
-          const st = store();
+        if (justWon) {
+          const stars = calcStars(), st = store();
           st.stars[lv] = Math.max(st.stars[lv] | 0, stars);
           if (lv + 1 > (st.level | 0)) st.level = lv + 1;
           st.clears = (st.clears | 0) + 1;
@@ -379,61 +296,37 @@ export function createGrid({ ex, root, store, persist, sfx }) {
           bAdvance.hidden = false;
           say('🎉 Grid cleared! ' + starText(stars) + ' · Tap Next Level ▸');
         } else {
-          say('⚡ Line ' + linesCleared + '/8 exploded! Next line dropped down.', 2200);
+          say('⚡ Line ' + ex.grid_lines() + '/8 cleared! Next line dropped down.', 2000);
         }
       }
-
-      opLimit = computeLimit();
       busy = false;
-      render();
-      return;
     }
-
-    // No match yet: check combination limit overheat
-    if (opLimit > 0 && opsUsed >= opLimit) {
-      overheats++;
-      sfx.play(SFX_MISMATCH);
-      consoleBox.classList.add('overheat');
-      say('🔥 Op limit (' + opLimit + ') reached — x5 reset to 0!', 2200);
-      reg = 0; opsUsed = 0; opTrail = [];
-      render();
-      setTimeout(() => consoleBox.classList.remove('overheat'), 320);
-      return;
-    }
-
     render();
   }
 
   function render() {
     if (!started) return;
-    const cfg = cfgFor(lv);
-    const st = store();
+    const st = store(), bits = ex.grid_bits(), ops = ex.grid_ops(), reg = ex.grid_reg(), won = !!ex.grid_won();
     hTitle.textContent = 'Grid Lv ' + (lv + 1);
     hStars.textContent = starText(st.stars[lv] | 0);
-    hProg.textContent = 'Lines ' + linesCleared + '/8';
+    hProg.textContent = 'Lines ' + ex.grid_lines() + '/8';
     bPrev.disabled = lv === 0 || busy;
     bNext.disabled = lv >= (st.level | 0) || busy;
 
-    ruleTag.textContent = cfg.tag;
-    ruleLeft.textContent = remainingCount() + ' left';
+    ruleTag.textContent = LEVEL_TAGS[Math.min(lv, LEVEL_TAGS.length - 1)];
+    ruleLeft.textContent = ex.grid_remaining() + ' left';
 
-    // Render 8x8 neon square grid
     for (let r = 0; r < ROWS; r++) {
       const isBottom = r === ROWS - 1;
       for (let c = 0; c < COLS; c++) {
-        const el = cells[r][c];
-        const v = board[r][c];
+        const el = cells[r][c], v = ex.grid_cell(r * COLS + c);
         el.classList.toggle('closest', isBottom);
         el.classList.toggle('empty', v === 0);
         el.classList.toggle('focus', isBottom && focusCol === c && v !== 0);
-        el.classList.toggle('match', isBottom && v !== 0 && v === reg);
         if (v === 0) {
-          el.textContent = '';
-          el.style.removeProperty('--nc');
-          el.disabled = true;
+          el.textContent = ''; el.style.removeProperty('--nc'); el.disabled = true;
         } else {
-          const nc = NEON_BITS[highestBit(v)];
-          el.style.setProperty('--nc', nc);
+          el.style.setProperty('--nc', NEON_BITS[highestBit(v)]);
           el.textContent = fmt(v);
           el.classList.toggle('long', el.textContent.length >= 3);
           el.disabled = !isBottom;
@@ -442,30 +335,29 @@ export function createGrid({ ex, root, store, persist, sfx }) {
       }
     }
 
-    // Render x5 register + op budget + 8 RING neon LEDs
+    const tgt = activeTarget();
+    const par = tgt ? ex.grid_par(tgt) : 0;
+    const hintOp = (hintOn && tgt && !won) ? ex.grid_hint_op(tgt) : 0;
     regVal.textContent = 'x5 = ' + reg;
     regHex.textContent = '0x' + reg.toString(16).toUpperCase().padStart(2, '0');
-    const limTxt = opLimit > 0 ? String(opLimit) : '∞';
-    opsPill.textContent = 'OPS ' + opsUsed + ' / ' + limTxt;
-    opsPill.classList.toggle('warn', opLimit > 0 && opsUsed >= opLimit - 2);
+    opsPill.textContent = ex.grid_ops_used() + (par ? (' / par ' + par) : ' ops');
 
     for (let b = 7; b >= 0; b--) {
       const on = ((reg >> b) & 1) === 1;
-      const used = b < cfg.bits;
       ledEls[b].textContent = on ? '1' : '0';
       ledEls[b].classList.toggle('on', on);
-      ledEls[b].parentElement.classList.toggle('dim', !used && !on);
+      ledEls[b].parentElement.classList.toggle('dim', b >= bits);
     }
 
-    // Render RISC keypad (locked/removed ops shown dimmed with 🔒)
+    // Show allowed buttons only (per BFS ladder spec)
     for (const op of OPS) {
-      const btn = opBtns[op.id];
-      const allowed = cfg.ops.includes(op.id);
+      const btn = opBtns[op.bit];
+      const allowed = (ops & op.bit) !== 0;
+      btn.hidden = !allowed;
       btn.disabled = !allowed || won;
-      btn.classList.toggle('locked', !allowed);
-      btn.querySelector('small').textContent = allowed ? op.sub : '🔒 locked';
+      btn.classList.toggle('hint-op', hintOp === op.bit);
     }
-
+    bHint.classList.toggle('on', hintOn);
     bFmt.textContent = hexMode ? 'Hex' : 'Dec';
   }
 
@@ -479,12 +371,8 @@ export function createGrid({ ex, root, store, persist, sfx }) {
   return {
     show() {
       active = true;
-      if (!started) {
-        started = true;
-        startLevel(store().level | 0);
-      } else {
-        render();
-      }
+      if (!started) { started = true; startLevel(store().level | 0); }
+      else render();
       sfx.play(SFX_TAP);
     },
     hide() { active = false; clearTimeout(msgTimer); },

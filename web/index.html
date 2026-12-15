@@ -12,9 +12,9 @@
 <meta name="description" content="BURNOUT: an EMP fried the computer. Become each burnt-out part and learn how a CPU works.">
 <title>BURNOUT · EMP repair</title>
 <link rel="icon" href="data:,">
-<script src="theme-init.js?v=20261215.3"></script>
-<link rel="stylesheet" href="style.css?v=20261215.3">
-<script type="module" src="app.js?v=20261215.3"></script>
+<script src="theme-init.js?v=20261215.4"></script>
+<link rel="stylesheet" href="style.css?v=20261215.4">
+<script type="module" src="app.js?v=20261215.4"></script>
 </head>
 <body>
 <canvas id="bloom" aria-hidden="true"></canvas>
@@ -45,6 +45,12 @@
     <button id="ch-9" class="chtab">9 · Boot</button>
   </nav>
   <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
+
+  <div id="modebar" class="modebar">
+    <button id="modebar-menu" class="btn ghost small" type="button">☰ Modes</button>
+    <span id="modebar-title" class="modebar-title">BURNOUT</span>
+    <button id="modebar-top" class="btn ghost small" type="button">↑ Top</button>
+  </div>
 
   <section id="worldcard" class="card world" hidden></section>
   <section id="mgcard" class="card mg" hidden></section>
@@ -100,7 +106,7 @@
     <button id="add" class="btn add">+ add instruction</button>
   </section>
 
-  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause · v20261215.3<br>Mini game logic based on Hexa by Wilyarti Howard</p>
+  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause · v20261215.4<br>Mini game logic based on Hexa by Wilyarti Howard</p>
 </main>
 
 <footer id="controls" class="controls">

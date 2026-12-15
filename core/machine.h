@@ -7,6 +7,7 @@
 #define BURNOUT_MACHINE_H
 #include "isa.h"
 #include "mini_bits.h"
+#include "mini_grid.h"
 #include "mini_bubbles.h"
 #include "mini_games.h"
 #include <stdint.h>
@@ -236,6 +237,20 @@ EXPORT void bits_col_reset(void);
 EXPORT u32  bits_min_ops(u32 stage, u32 seed, u32 target);
 EXPORT u32  bits_col_hint_op(void);
 EXPORT u32  bits_col_hint_mask(void);
+EXPORT void grid_start(u32 level, u32 seed);
+EXPORT u32  grid_step(u32 op_bit);
+EXPORT u32  grid_cell(u32 idx);
+EXPORT u32  grid_reg(void);
+EXPORT u32  grid_bits(void);
+EXPORT u32  grid_ops(void);
+EXPORT u32  grid_ops_used(void);
+EXPORT u32  grid_lines(void);
+EXPORT u32  grid_remaining(void);
+EXPORT u32  grid_won(void);
+EXPORT u32  grid_par(u32 value);
+EXPORT u32  grid_hint_op(u32 target);
+EXPORT u32  grid_par_hits(void);
+EXPORT u32  grid_total_clears(void);
 
 /* Mini game: Bubble Rows (8 x 4 register grid). Ops: 1 li, 2 mv, 3 add, 4 addi. Fields k: 0 op, 1 rd, 2 rs1, 3 rs2, 4 imm. */
 EXPORT void bub_start(u32 level, u32 seed);

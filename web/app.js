@@ -1,18 +1,18 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { loadCore } from './core.js?v=20261215.3';
-import { createBloom } from './bloom.js?v=20261215.3';
-import { createFx } from './theme.js?v=20261215.3';
-import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.3';
-import { createBoxes } from './boot.js?v=20261215.3';
-import { createBits } from './bits.js?v=20261215.3';
-import { createBubbles } from './bubbles.js?v=20261215.3';
-import { createGrid } from './grid.js?v=20261215.3';
-import { createSfx } from './sfx.js?v=20261215.3';
-import { createWorld, createPlatformer } from './world.js?v=20261215.3';
-import { createMiniGames } from './minigames.js?v=20261215.3';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.3';
+import { loadCore } from './core.js?v=20261215.4';
+import { createBloom } from './bloom.js?v=20261215.4';
+import { createFx } from './theme.js?v=20261215.4';
+import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.4';
+import { createBoxes } from './boot.js?v=20261215.4';
+import { createBits } from './bits.js?v=20261215.4';
+import { createBubbles } from './bubbles.js?v=20261215.4';
+import { createGrid } from './grid.js?v=20261215.4';
+import { createSfx } from './sfx.js?v=20261215.4';
+import { createWorld, createPlatformer } from './world.js?v=20261215.4';
+import { createMiniGames } from './minigames.js?v=20261215.4';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.4';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -93,7 +93,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.3');
+    C = await loadCore('core.wasm?v=20261215.4');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -181,6 +181,8 @@ function bind() {
   $('ch-bub').addEventListener('click', openBubbles);
   $('ch-grid').addEventListener('click', openGrid);
   $('ch-mg').addEventListener('click', () => openMiniGames('odo'));
+  $('modebar-menu').addEventListener('click', openModesSheet);
+  $('modebar-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
   $('abi-toggle').addEventListener('click', () => { showAbi = !showAbi; ex.abi_names_set(showAbi ? 1 : 0); $('abi-toggle').classList.toggle('on', showAbi); buildRegs(); renderProg(); updateDebug(); });
   $('nudge-shift').addEventListener('click', () => openMiniGames('shift'));
   $('b0-reset').addEventListener('click', () => selectPuzzle(ex.puzzle_index()));
@@ -275,6 +277,8 @@ function applyChapter() {
     const el = $('ch-' + ch);
     if (el) el.classList.toggle('on', !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
   }
+  const mt = $('modebar-title');
+  if (mt) mt.textContent = bitsOn ? 'Bits ⚡' : bubOn ? 'Bubbles 🫧' : gridOn ? 'Grid 8×8 ◼' : worldOn ? '🗺 Map' : mgOn ? '🎮 Mini Games' : boot ? '0 · Boot Camp' : ('Ch ' + curCh + ' · ' + (PARTS[curCh - 1] || 'Repair'));
   syncBar();
   const activeCard = bitsOn ? $('bitscard') : bubOn ? $('bubblescard') : gridOn ? $('gridcard') : worldOn ? $('worldcard') : mgOn ? $('mgcard') : boot ? $('bootcard') : $('brief');
   snapToView(activeCard);
@@ -796,6 +800,26 @@ function openGrid() {
   if (bubOn) { bubOn = false; bub.hide(); }
   if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; gridOn = true;
   applyChapter(); grid.show(); persist();
+}
+function openModesSheet() {
+  const body = h('div', 'modes-sheet');
+  const addBtn = (label, fn, active) => {
+    const b = h('button', 'btn ' + (active ? '' : 'ghost ') + 'modes-btn', label);
+    b.type = 'button';
+    b.addEventListener('click', () => { closeSheet(); fn(); });
+    body.append(b);
+  };
+  const curCh = ex ? ex.puzzle_chapter(ex.puzzle_index()) : 1;
+  addBtn('🗺 Map', openWorld, worldOn);
+  addBtn('0 · Boot', () => openChapter(0), boot);
+  addBtn('Bits ⚡', openBits, bitsOn);
+  addBtn('Bubbles 🫧', openBubbles, bubOn);
+  addBtn('Grid 8×8 ◼', openGrid, gridOn);
+  addBtn('🎮 Mini', () => openMiniGames('odo'), mgOn);
+  for (let ch = 1; ch <= 9; ch++) {
+    addBtn(ch + ' · ' + PARTS[ch - 1], () => openChapter(ch), !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
+  }
+  openSheet('Switch Mode', body, 'modes');
 }
 function openSettings() {
   const on = h('input'); on.type = 'checkbox'; on.checked = !!save.tutor.on; on.id = 'tutor-on';
