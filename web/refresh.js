@@ -1,7 +1,7 @@
 // BURNOUT: Refresh — DRAM refresh control-loop mining game (Issues #30, #33, #36).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.9';
-import { drawRobot } from './world.js?v=20261215.9';
+import { loadCore } from './core.js?v=20261215.10';
+import { drawRobot } from './world.js?v=20261215.10';
 
 const STORAGE_KEY = 'burnout_refresh_v1';
 const OPS = [
@@ -371,15 +371,6 @@ function renderCanvas(nowTs = performance.now()) {
         ctx.fillStyle = rgbStr(WHITE, 0.85);
         ctx.fillRect(cx + 4, cy + side - 5, bw, 2.5);
 
-        /* Crisp dark numeral with soft white halo, matching Bits .bsw.on .bv */
-        ctx.save();
-        ctx.fillStyle = '#05060B';
-        ctx.shadowColor = 'rgba(255,255,255,0.85)';
-        ctx.shadowBlur = 5;
-        ctx.font = `900 ${Math.max(12, Math.floor(side * 0.44))}px ui-monospace, Menlo, monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillText('1', cx + side / 2, cy + Math.floor(side * 0.62));
-        ctx.restore();
       } else {
         /* Unlit dark keycap matching Bits .bsw */
         ctx.fillStyle = '#0D101B';
@@ -389,11 +380,6 @@ function renderCanvas(nowTs = performance.now()) {
         ctx.roundRect(cx, cy, side, side, rad);
         ctx.fill();
         ctx.stroke();
-
-        ctx.fillStyle = '#3A435C';
-        ctx.font = `900 ${Math.max(12, Math.floor(side * 0.44))}px ui-monospace, Menlo, monospace`;
-        ctx.textAlign = 'center';
-        ctx.fillText('0', cx + side / 2, cy + Math.floor(side * 0.62));
       }
     }
   }
@@ -710,7 +696,7 @@ function openSheet(idx) {
 function closeSheet() { $('rf-sheet').hidden = true; }
 
 async function boot() {
-  core = await loadCore('./refresh.wasm?v=20261215.9');
+  core = await loadCore('./refresh.wasm?v=20261215.10');
   ex = core.ex;
   ex.rf_init_fresh();
   loadProgress();
