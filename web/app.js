@@ -368,7 +368,7 @@ function buildRegs() {
     const role = ex.reg_role(r);
     row.style.setProperty('--c', css(regRgb(r, n)));
     row.querySelector('.rname').textContent = C.s('reg_name', r);
-    row.querySelector('.rtag').textContent = r === 0 ? 'zero' : (role === 3 ? 'in·out' : role === 1 ? 'in' : role === 2 ? 'out' : '');
+    row.querySelector('.rtag').textContent = r === 0 ? (showAbi ? 'always 0' : 'zero') : (role === 3 ? 'in·out' : role === 1 ? 'in' : role === 2 ? 'out' : '');
     if (r === 0) row.classList.add('zero');
     if (role) row.classList.add('io');
     box.append(row);
