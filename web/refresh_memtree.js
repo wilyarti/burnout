@@ -1,7 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.31';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.32';
 
 const MT_SAVE_KEY = 'burnout_memtree_v2';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';

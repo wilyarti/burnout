@@ -14,10 +14,10 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.31">
+<link rel="manifest" href="refresh-manifest.json?v=20261215.32">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.31">
-<script type="module" src="refresh.js?v=20261215.31"></script>
+<link rel="stylesheet" href="refresh.css?v=20261215.32">
+<script type="module" src="refresh.js?v=20261215.32"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -32,12 +32,13 @@
     </div>
   </section>
 
-  <!-- Floating Top HUD Bar -->
+  <!-- Non-overlapping Floating Top HUD Stack -->
+  <div class="rf-top-stack">
   <header class="rf-bar rf-float-top">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.31">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.32">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Region 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button" title="Open Unlock Tree">0 B</button>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.31" aria-label="Full Course Map" title="Full Course Map">📖</a>
+    <a class="rf-btn rf-pill" href="skills.html?v=20261215.32" aria-label="Full Course Map" title="Full Course Map">📖</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
@@ -73,6 +74,7 @@
       <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
       <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
     </div>
+  </div>
   </div>
 
   <!-- Collapsible Floating Window 1: Code Editor & Scripts -->

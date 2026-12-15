@@ -1,16 +1,16 @@
 // BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.31';
-import { drawRobot } from './world.js?v=20261215.31';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.31';
-import { createRefreshMusic } from './music.js?v=20261215.31';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.31';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.31';
-import { createMemTreeController } from './refresh_memtree.js?v=20261215.31';
+import { loadCore } from './core.js?v=20261215.32';
+import { drawRobot } from './world.js?v=20261215.32';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.32';
+import { createRefreshMusic } from './music.js?v=20261215.32';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.32';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.32';
+import { createMemTreeController } from './refresh_memtree.js?v=20261215.32';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.31';
+} from './storage.js?v=20261215.32';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -195,7 +195,7 @@ const BOT_ROWS = [
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.31';
+botImg.src = 'assets/bot_sheet.webp?v=20261215.32';
 
 const botAnim = {
   state: 0,
@@ -893,11 +893,27 @@ function renderStageHead() {
 
 function renderHud() {
   const bank = ex.rf_bank_power();
-  const qIdx = activeQuestIdx();
-  const qDoneAll = (ex.rf_quest_mask() === ((1 << QUESTS.length) - 1));
-  $('rf-quest-btn').textContent = qDoneAll
-    ? '★ All 10 Quests Complete!'
-    : `🎯 ${QUESTS[qIdx].name}: ${QUESTS[qIdx].goal} (+⚡${QUESTS[qIdx].reward})`;
+  if (ex.mt_w_active_region && ex.mt_w_repaired_mask) {
+    let fixed = 0;
+    const mask = ex.mt_w_repaired_mask();
+    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) fixed++;
+    const act = ex.mt_w_active_region();
+    if (ex.mt_w_cpu_booted && ex.mt_w_cpu_booted()) {
+      $('rf-quest-btn').textContent = '🚀 Mainframe CPU Booted (10/10)';
+    } else if (fixed >= 10) {
+      $('rf-quest-btn').textContent = '⚡ All 10 Regions Fixed — Boot CPU!';
+    } else {
+      const rew = ex.mt_w_reg_bytes ? ex.mt_w_reg_bytes(act) : 40;
+      const bud = ex.mt_w_reg_budget ? ex.mt_w_reg_budget(act) : 3;
+      $('rf-quest-btn').textContent = `🧠 Region ${Math.min(act + 1, 10)}/10 · budget ${bud} · ~${rew} B`;
+    }
+  } else {
+    const qIdx = activeQuestIdx();
+    const qDoneAll = (ex.rf_quest_mask() === ((1 << QUESTS.length) - 1));
+    $('rf-quest-btn').textContent = qDoneAll
+      ? '★ All 10 Quests Complete!'
+      : `🎯 ${QUESTS[qIdx].name}: ${QUESTS[qIdx].goal} (+${QUESTS[qIdx].reward} B)`;
+  }
   const mtBytes = ex.mt_w_recovered_bytes ? ex.mt_w_recovered_bytes() : bank;
   $('rf-upg-btn').textContent = `${mtBytes} B`;
 
@@ -1823,7 +1839,7 @@ function submitScoreViaGitHub() {
 
 async function boot() {
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.31');
+  core = await loadCore('./refresh.wasm?v=20261215.32');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1941,8 +1957,7 @@ async function boot() {
   window.addEventListener('pagehide', () => saveProgress());
   $('rf-quest-btn').addEventListener('click', () => {
     tryFullscreenOnce();
-    const q = QUESTS[activeQuestIdx()];
-    showBanner(`🎯 ${q.name}: ${q.goal} (Reward +⚡${q.reward})`, false);
+    if (workspace) workspace.setPanelOpen('memtree', true);
   });
   $('rf-bank-toggle').addEventListener('click', () => {
     ex.rf_set_bank(ex.rf_active_bank() ? 0 : 1);
@@ -2196,11 +2211,11 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.31#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.32#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.31#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.32#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.31#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.32#grid' }),
     );
   });
   syncCanvasSize();
