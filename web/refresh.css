@@ -167,8 +167,10 @@ html, body {
 
 .rf-canvas {
   width: 100%;
-  max-width: 348px;
-  height: min(236px, 31dvh);
+  max-width: 100%;
+  aspect-ratio: 1 / 1;
+  height: auto;
+  max-height: min(420px, 48dvh);
   display: block;
   border-radius: 12px;
   background: #05060B;
@@ -428,7 +430,7 @@ html, body {
 @media (max-height: 740px) {
   .rf-app { gap: 3px; padding: 3px 5px; }
   .rf-btn { min-height: 44px; font-size: 14px; }
-  .rf-canvas { height: min(192px, 25dvh); }
+  .rf-canvas { max-height: min(360px, 45dvh); }
   .rf-row { min-height: 44px; }
 }
 
@@ -614,7 +616,7 @@ html, body {
 
 /* ---------- Issue #56: Responsive Big-Screen Layouts (700px 2-col, 1200px 3-col) ---------- */
 .rf-caption, .rf-banner, .rf-tree-box, .rf-datasheet { max-width: 60ch; }
-.rf-mini-btn { min-height: 44px; min-width: 44px; font-size: 14px; }
+.rf-mini-btn { min-height: 28px; min-width: 0; padding: 2px 8px; font-size: 11.5px; }
 .rf-wide-left { display: none; }
 
 @media (min-width: 700px) {
@@ -716,3 +718,11 @@ html, body {
 .ds-table th, .ds-table td { padding: 5px 6px; border-bottom: 1px solid var(--border, rgba(0,0,0,0.1)); text-align: left; }
 .ds-code { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-family: ui-monospace, monospace; font-size: 12px; overflow-x: auto; }
 .ds-api { font-weight: 700; font-size: 13px; }
+
+@media (max-width: 699px) {
+  .rf-app { height: auto; min-height: 100dvh; overflow-y: auto; }
+  .rf-prog-wrap { min-height: 148px; }
+  .rf-bar .rf-pill { min-width: 34px; min-height: 36px; padding: 0 6px; font-size: 12px; }
+  .rf-bar .rf-back { min-width: 0; min-height: 36px; padding: 0 7px; font-size: 11.5px; }
+  .rf-bar .rf-quest-pill { min-height: 36px; }
+}
