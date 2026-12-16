@@ -199,6 +199,9 @@ export function createMemTreeController({
   onOpenTools,
   onOpenUnlocks,
   onProgramExecuted,
+  onCoachRun,
+  onCoachPurchase,
+  onCoachRegion,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const win = document.getElementById('rf-win-memtree');
@@ -282,9 +285,9 @@ export function createMemTreeController({
           for (let k = 0; k < target; k++) {
             const curB = ex.mt_w_recovered_bytes();
             const cost = ex.mt_w_unlock_cost(u);
-            if (curB < cost) ex.mt_w_set_state(ex.mt_w_repaired_mask(), cost);
+            if (curB < cost) ex.mt_w_set_bytes(cost);
             ex.mt_w_buy_unlock(u);
-            if (curB < cost) ex.mt_w_set_state(ex.mt_w_repaired_mask(), curB);
+            if (curB < cost) ex.mt_w_set_bytes(curB);
           }
         }
       }
@@ -534,6 +537,7 @@ export function createMemTreeController({
           if (ex.mt_w_buy_unlock(u)) {
             emit('unlock_buy', { id: u, name, cost, bytesLeft: ex.mt_w_recovered_bytes() });
             saveState();
+            if (onCoachPurchase) onCoachPurchase(u, cost);
             if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
             render();
           }
@@ -701,6 +705,7 @@ export function createMemTreeController({
     if (onProgramExecuted && progOps.length > 0 && outcome !== 4) {
       onProgramExecuted(progOps, { rid: ridBefore, outcome });
     }
+    if (onCoachRun) onCoachRun(outcome);
     const used = ex.mt_w_last_used();
     const budget = ex.mt_w_last_budget();
     const bounty = ex.mt_w_last_bounty();
@@ -1436,6 +1441,7 @@ export function createMemTreeController({
     selectNode(rid) {
       ex.mt_w_select_region(rid);
       ex.mt_w_prog_clear();
+      if (onCoachRegion) onCoachRegion(rid);
       zoomedRow = -1;
       emit('region_select', { rid });
       saveState();

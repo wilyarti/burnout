@@ -447,7 +447,7 @@ class BurnoutSession {
   syncMtBytesFromRfBank() {
     const bank = this.rf.rf_bank_power() >>> 0;
     if ((this.rf.mt_w_recovered_bytes() >>> 0) !== bank) {
-      this.rf.mt_w_set_state(this.rf.mt_w_repaired_mask() >>> 0, bank);
+      this.rf.mt_w_set_bytes(bank);
     }
   }
 
@@ -459,15 +459,17 @@ class BurnoutSession {
   }
 
   droneTierGate(nextTier) {
-    if (nextTier < 1 || nextTier > 9) return { met: true, reqRid: -1 };
-    const reqRid = nextTier - 1;
-    return { met: this.rf.mt_w_is_repaired(reqRid) === 1, reqRid };
+    const reqRid = this.rf.rf_tier_req_region(nextTier);
+    return { met: this.rf.rf_tier_gate_met(nextTier) === 1, reqRid };
   }
 
   fieldTierGate(nextFieldTier) {
-    const reqFixed = [0, 1, 2, 4, 7][nextFieldTier] || 0;
     const fixed = this.countRepairedRegions();
-    return { met: fixed >= reqFixed, reqFixed, fixed };
+    return {
+      met: this.rf.rf_field_gate_met(nextFieldTier) === 1,
+      reqFixed: this.rf.rf_field_req_regions(nextFieldTier),
+      fixed,
+    };
   }
 
   syncBoardGridFromMemTree() {
@@ -482,8 +484,8 @@ class BurnoutSession {
     const afterBank = this.rf.rf_bank_power() >>> 0;
     if (afterBank > prevBank) {
       const earned = afterBank - prevBank;
-      const nextBytes = ((this.rf.mt_w_recovered_bytes() >>> 0) + earned) >>> 0;
-      this.rf.mt_w_set_state(this.rf.mt_w_repaired_mask() >>> 0, nextBytes);
+      this.rf.mt_w_add_bytes(earned);
+      const nextBytes = this.rf.mt_w_recovered_bytes() >>> 0;
       if (afterBank !== nextBytes) this.syncRfBankToMtBytes(nextBytes);
     }
     return st;
@@ -714,6 +716,7 @@ class BurnoutSession {
       },
       memtree: {
         active_region: this.rf.mt_w_active_region(),
+        repaired_mask: this.rf.mt_w_repaired_mask() >>> 0,
         repaired_count: this.countRepairedRegions(),
         total_regions: this.rf.mt_w_region_count(),
         regions,
@@ -1320,6 +1323,7 @@ function callTool(name, args = {}) {
       return {
         ok,
         cpu_booted: session.rf.mt_w_cpu_booted() === 1,
+        repaired_mask: session.rf.mt_w_repaired_mask() >>> 0,
         repaired_regions: session.countRepairedRegions(),
         dma_unlock_level: session.rf.mt_w_unlock_lvl(9),
       };

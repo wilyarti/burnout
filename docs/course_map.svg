@@ -1,0 +1,169 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2453" height="344" viewBox="0 0 2453 344">
+<rect width="100%" height="100%" fill="#F8FAFC"/>
+<text x="24" y="32" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#0F172A">BURNOUT Course DAG (26 nodes, critical path 34.5 min)</text>
+<path d="M176,83 C192,83 192,83 209,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M361,83 C377,83 377,83 394,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M546,83 C562,83 562,83 579,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M731,83 C747,83 747,83 764,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M916,83 C932,83 932,83 949,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M361,167 C377,167 377,167 394,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M546,167 C562,167 562,167 579,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M731,167 C747,167 747,167 764,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M916,167 C932,167 932,167 949,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1101,167 C1117,167 1117,83 1134,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1286,83 C1302,83 1302,83 1319,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1471,83 C1487,83 1487,83 1504,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1286,83 C1302,83 1302,167 1319,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1656,83 C1672,83 1672,83 1689,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M176,83 C192,83 192,167 209,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M546,167 C562,167 562,251 579,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M361,167 C470,167 470,251 579,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M731,167 C747,167 747,251 764,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M731,251 C747,251 747,251 764,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M916,167 C932,167 932,251 949,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M916,251 C932,251 932,251 949,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1101,167 C1117,167 1117,167 1134,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1101,251 C1117,251 1117,167 1134,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1101,167 C1210,167 1210,251 1319,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1286,167 C1302,167 1302,251 1319,251" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1101,167 C1302,167 1302,167 1504,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1471,251 C1487,251 1487,167 1504,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1656,83 C1672,83 1672,167 1689,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1656,167 C1672,167 1672,167 1689,167" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1286,83 C1580,83 1580,83 1874,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1841,167 C1857,167 1857,83 1874,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1471,83 C1765,83 1765,83 2059,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M2026,83 C2042,83 2042,83 2059,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M1841,83 C2042,83 2042,83 2244,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<path d="M2211,83 C2227,83 2227,83 2244,83" fill="none" stroke="#94A3B8" stroke-width="1.5"/>
+<g>
+  <rect x="24" y="56" width="152" height="54" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="32" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">0. Ch 0 · Boot Camp (xori, li, addi)</text>
+  <text x="32" y="94" font-family="monospace" font-size="10" fill="#475569">ch0_boot | 2.0m</text>
+</g>
+<g>
+  <rect x="209" y="56" width="152" height="54" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="217" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">1. Ch 4 · Bit Masks & Shifts</text>
+  <text x="217" y="94" font-family="monospace" font-size="10" fill="#475569">ch4_bits | 3.0m</text>
+</g>
+<g>
+  <rect x="394" y="56" width="152" height="54" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="402" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">2. Ch 2 · Branches, Loops & XOR</text>
+  <text x="402" y="94" font-family="monospace" font-size="10" fill="#475569">ch2_branch | 3.5m</text>
+</g>
+<g>
+  <rect x="579" y="56" width="152" height="54" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="587" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">3. Ch 5 · Memory Load/Store</text>
+  <text x="587" y="94" font-family="monospace" font-size="10" fill="#475569">ch5_mem | 3.5m</text>
+</g>
+<g>
+  <rect x="764" y="56" width="152" height="54" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="772" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">4. Ch 6 · SIMD Vector Ops</text>
+  <text x="772" y="94" font-family="monospace" font-size="10" fill="#475569">ch6_simd | 3.0m</text>
+</g>
+<g>
+  <rect x="949" y="56" width="152" height="54" rx="8" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.8"/>
+  <text x="957" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">5. Ch 8 · System Boot & ecall</text>
+  <text x="957" y="94" font-family="monospace" font-size="10" fill="#475569">ch8_irq | 2.5m</text>
+</g>
+<g>
+  <rect x="394" y="140" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="402" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">6. Unlock andi / and (30 B)</text>
+  <text x="402" y="178" font-family="monospace" font-size="10" fill="#475569">ul_andi | -30 B | 0.5m</text>
+</g>
+<g>
+  <rect x="579" y="140" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="587" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">7. Unlock ori / or (50 B)</text>
+  <text x="587" y="178" font-family="monospace" font-size="10" fill="#475569">ul_ori | -50 B | 0.5m</text>
+</g>
+<g>
+  <rect x="764" y="140" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="772" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">8. Unlock srli / slli (70 B)</text>
+  <text x="772" y="178" font-family="monospace" font-size="10" fill="#475569">ul_shift | -70 B | 0.5m</text>
+</g>
+<g>
+  <rect x="949" y="140" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="957" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">9. Unlock bne / blt (90 B)</text>
+  <text x="957" y="178" font-family="monospace" font-size="10" fill="#475569">ul_branch | -90 B | 0.5m</text>
+</g>
+<g>
+  <rect x="1134" y="56" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="1142" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">10. Unlock xor / add (120 B)</text>
+  <text x="1142" y="94" font-family="monospace" font-size="10" fill="#475569">ul_xor | -120 B | 0.5m</text>
+</g>
+<g>
+  <rect x="1319" y="56" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="1327" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">11. Unlock lw / sw (150 B)</text>
+  <text x="1327" y="94" font-family="monospace" font-size="10" fill="#475569">ul_lwsw | -150 B | 0.5m</text>
+</g>
+<g>
+  <rect x="1504" y="56" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="1512" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">12. Unlock jal / ret (200 B)</text>
+  <text x="1512" y="94" font-family="monospace" font-size="10" fill="#475569">ul_jal | -200 B | 0.5m</text>
+</g>
+<g>
+  <rect x="1319" y="140" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="1327" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">13. Unlock SIMD Buffer (260 B)</text>
+  <text x="1327" y="178" font-family="monospace" font-size="10" fill="#475569">ul_simd | -260 B | 0.5m</text>
+</g>
+<g>
+  <rect x="1689" y="56" width="152" height="54" rx="8" fill="#FEF3C7" stroke="#D97706" stroke-width="1.8"/>
+  <text x="1697" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">14. Unlock DMA Boot Bus (340 B)</text>
+  <text x="1697" y="94" font-family="monospace" font-size="10" fill="#475569">ul_dma | -340 B | 0.5m</text>
+</g>
+<g>
+  <rect x="209" y="140" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="217" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">15. R0 · Single Bit (1×1)</text>
+  <text x="217" y="178" font-family="monospace" font-size="10" fill="#475569">reg0_bit | +40 B | 1.5m</text>
+</g>
+<g>
+  <rect x="579" y="224" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="587" y="244" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">16. R1 · Nibble Strip (1×4)</text>
+  <text x="587" y="262" font-family="monospace" font-size="10" fill="#475569">reg1_nib | +60 B | 1.5m</text>
+</g>
+<g>
+  <rect x="764" y="224" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="772" y="244" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">17. R2 · Byte Strip (1×8)</text>
+  <text x="772" y="262" font-family="monospace" font-size="10" fill="#475569">reg2_byte | +80 B | 1.5m</text>
+</g>
+<g>
+  <rect x="949" y="224" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="957" y="244" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">18. R3 · Aligned Word (1×32)</text>
+  <text x="957" y="262" font-family="monospace" font-size="10" fill="#475569">reg3_word | +100 B | 2.0m</text>
+</g>
+<g>
+  <rect x="1134" y="140" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="1142" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">19. R4 · L-Shape Cache (4×32)</text>
+  <text x="1142" y="178" font-family="monospace" font-size="10" fill="#475569">reg4_lshape | +140 B | 3.0m</text>
+</g>
+<g>
+  <rect x="1319" y="224" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="1327" y="244" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">20. R5 · Ring Buffer (8×32)</text>
+  <text x="1327" y="262" font-family="monospace" font-size="10" fill="#475569">reg5_ring | +180 B | 3.5m</text>
+</g>
+<g>
+  <rect x="1504" y="140" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="1512" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">21. R6 · Hole Page (16×32)</text>
+  <text x="1512" y="178" font-family="monospace" font-size="10" fill="#475569">reg6_holes | +220 B | 4.0m</text>
+</g>
+<g>
+  <rect x="1689" y="140" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="1697" y="160" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">22. R7 · Spare-Row Remap (32×32)</text>
+  <text x="1697" y="178" font-family="monospace" font-size="10" fill="#475569">reg7_remap | +280 B | 4.5m</text>
+</g>
+<g>
+  <rect x="1874" y="56" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="1882" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">23. R8 · L1 Framebuffer (16×16)</text>
+  <text x="1882" y="94" font-family="monospace" font-size="10" fill="#475569">reg8_fb | +340 B | 4.0m</text>
+</g>
+<g>
+  <rect x="2059" y="56" width="152" height="54" rx="8" fill="#DCFCE7" stroke="#16A34A" stroke-width="1.8"/>
+  <text x="2067" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">24. R9 · Main RAM Block (128×32)</text>
+  <text x="2067" y="94" font-family="monospace" font-size="10" fill="#475569">reg9_ram | +420 B | 5.5m</text>
+</g>
+<g>
+  <rect x="2244" y="56" width="152" height="54" rx="8" fill="#F3E8FF" stroke="#7C3AED" stroke-width="1.8"/>
+  <text x="2252" y="76" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#0F172A">25. CPU Boot Core</text>
+  <text x="2252" y="94" font-family="monospace" font-size="10" fill="#475569">cpu_boot | +500 B | 1.0m</text>
+</g>
+</svg>

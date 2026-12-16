@@ -259,6 +259,15 @@ u32  ref_field_cost(u32 next_field_tier);
 u32  ref_ore_cost(u32 ore_type);
 u32  ref_upgrade_cost(const RefreshState *s, u32 kind);
 u32  ref_unlock_next(RefreshState *s);
+/* Joined Memory-Tree progression gates (single source of truth in C core):
+ *   - Drone Tier t (1..9) requires Hardware Region (t - 1) repaired.
+ *   - Field Tier f (0..4) requires [0, 1, 2, 4, 7] Hardware Regions repaired. */
+i32  ref_tier_req_region(u32 next_tier);
+u32  ref_tier_gate_met(u32 next_tier, u32 repaired_mask);
+u32  ref_unlock_next_gated(RefreshState *s, u32 repaired_mask);
+u32  ref_field_req_regions(u32 next_field_tier);
+u32  ref_field_gate_met(u32 next_field_tier, u32 repaired_mask);
+u32  ref_buy_field_gated(RefreshState *s, u32 repaired_mask);
 u32  ref_buy_arm64(RefreshState *s);
 u32  ref_unlock_arm64_next(RefreshState *s);
 u32  ref_set_arch(RefreshState *s, u32 arch);

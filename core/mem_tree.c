@@ -435,6 +435,12 @@ void mt_init(MemTreeState *s) {
     mt_select_region(s, 0u);
 }
 
+void mt_credit_drone_bytes(MemTreeState *s, u32 delta) {
+    if (!s || delta == 0u) return;
+    s->recovered_bytes += delta;
+    s->total_bytes_earned += delta;
+}
+
 u32 mt_broken_bits_word(const MemTreeState *s, u32 row) {
     if (!s || row >= s->cur_rows || row >= MT_MAX_WORDS) return 0u;
     u32 mask = width_mask(s->cur_bits);
@@ -810,6 +816,7 @@ u32 mt_fmt_instr(char *out, u32 cap, const MtInstr *in) {
 /* --- WASM Exports (compiled into web/refresh.wasm) --- */
 #ifdef __wasm__
 static MemTreeState g_mt;
+MemTreeState *mt_global_state(void) { return &g_mt; }
 static char g_mt_text[256];
 
 static u32 mt_put(const char *str) {
@@ -930,6 +937,17 @@ MT_EXPORT u32 mt_w_can_power_region(u32 r, u32 dt) { return mt_can_power_region(
 MT_EXPORT u32 mt_w_power_region(u32 r, u32 dt)     { return mt_power_region(&g_mt, r, dt); }
 MT_EXPORT u32 mt_w_complete_chapter(u32 ch)  { return mt_complete_chapter(&g_mt, ch); }
 MT_EXPORT u32 mt_w_chapter_done(u32 ch)      { return (ch < 10u) ? ((g_mt.chapter_done_mask >> ch) & 1u) : 0u; }
+
+/* Currency-only WASM exports: never touch repaired_mask, powered_mask, quiz_step, or cpu_booted. */
+MT_EXPORT void mt_w_set_bytes(u32 bytes) {
+    if (bytes > g_mt.recovered_bytes) {
+        g_mt.total_bytes_earned += (bytes - g_mt.recovered_bytes);
+    }
+    g_mt.recovered_bytes = bytes;
+}
+MT_EXPORT void mt_w_add_bytes(u32 delta) {
+    mt_credit_drone_bytes(&g_mt, delta);
+}
 
 MT_EXPORT void mt_w_set_state(u32 mask, u32 bytes) {
     g_mt.repaired_mask = mask;

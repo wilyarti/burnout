@@ -2,7 +2,7 @@
 CLANG ?= clang
 CC    ?= cc
 SRC   := core/machine.c core/isa.c core/isa_rv32.c core/util.c core/mini_bits.c core/mini_bubbles.c core/mini_games.c core/mini_grid.c core/lockin.c
-REF_SRC := core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/lockin.c core/util.c
+REF_SRC := core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/lockin.c core/util.c
 HDRS  := $(wildcard core/*.h)
 
 WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
@@ -35,13 +35,17 @@ econ: tools/econ_sim
 tools/econ_sim: tools/econ_sim.c $(REF_SRC) $(HDRS)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Wpedantic tools/econ_sim.c $(REF_SRC) -o $@
 
-tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/chains.c core/skills.c $(HDRS)
-	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/chains.c core/skills.c -o $@
+tools/gen_course_map: tools/gen_course_map.c $(REF_SRC) $(HDRS)
+	$(CC) -std=c99 -O2 -Wall -Wextra -Wpedantic tools/gen_course_map.c $(REF_SRC) -o $@
+
+tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c -o $@
 
 test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm
 	./tests/test_core
 	./tools/econ_sim
 	python3 tests/test_leaderboard.py
+	python3 tests/test_coach_report.py
 	node tests/smoke.mjs
 	node tests/test_mcp.mjs
 
@@ -55,6 +59,6 @@ mcp: web/refresh.wasm web/core.wasm
 	node tools/burnout_mcp.mjs
 
 clean:
-	rm -f tests/test_core tools/verify_score tools/econ_sim
+	rm -f tests/test_core tools/verify_score tools/econ_sim tools/gen_course_map
 
 .PHONY: all verify econ test serve telemetry mcp clean

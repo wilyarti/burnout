@@ -1,0 +1,32 @@
+{
+  "goal_node_id": 25,
+  "critical_path_minutes": 34.5,
+  "nodes": [
+    {"id": 0, "slug": "ch0_boot", "label": "Ch 0 · Boot Camp (xori, li, addi)", "kind": "chapter", "ref_id": 0, "skill_idx": 0, "depth": 0, "cost_bytes": 0, "bounty_bytes": 0, "est_minutes": 2.0, "prereqs": [], "teaches_mask": 1, "needs_mask": 0},
+    {"id": 1, "slug": "ch4_bits", "label": "Ch 4 · Bit Masks & Shifts", "kind": "chapter", "ref_id": 4, "skill_idx": 1, "depth": 1, "cost_bytes": 0, "bounty_bytes": 0, "est_minutes": 3.0, "prereqs": [0], "teaches_mask": 14, "needs_mask": 0},
+    {"id": 2, "slug": "ch2_branch", "label": "Ch 2 · Branches, Loops & XOR", "kind": "chapter", "ref_id": 2, "skill_idx": 4, "depth": 2, "cost_bytes": 0, "bounty_bytes": 0, "est_minutes": 3.5, "prereqs": [1], "teaches_mask": 176, "needs_mask": 0},
+    {"id": 3, "slug": "ch5_mem", "label": "Ch 5 · Memory Load/Store", "kind": "chapter", "ref_id": 5, "skill_idx": 6, "depth": 3, "cost_bytes": 0, "bounty_bytes": 0, "est_minutes": 3.5, "prereqs": [2], "teaches_mask": 64, "needs_mask": 0},
+    {"id": 4, "slug": "ch6_simd", "label": "Ch 6 · SIMD Vector Ops", "kind": "chapter", "ref_id": 6, "skill_idx": 8, "depth": 4, "cost_bytes": 0, "bounty_bytes": 0, "est_minutes": 3.0, "prereqs": [3], "teaches_mask": 256, "needs_mask": 0},
+    {"id": 5, "slug": "ch8_irq", "label": "Ch 8 · System Boot & ecall", "kind": "chapter", "ref_id": 8, "skill_idx": 9, "depth": 5, "cost_bytes": 0, "bounty_bytes": 0, "est_minutes": 2.5, "prereqs": [4], "teaches_mask": 512, "needs_mask": 0},
+    {"id": 6, "slug": "ul_andi", "label": "Unlock andi / and (30 B)", "kind": "unlock", "ref_id": 1, "skill_idx": 1, "depth": 2, "cost_bytes": 30, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [15], "teaches_mask": 2, "needs_mask": 0},
+    {"id": 7, "slug": "ul_ori", "label": "Unlock ori / or (50 B)", "kind": "unlock", "ref_id": 2, "skill_idx": 2, "depth": 3, "cost_bytes": 50, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [6], "teaches_mask": 4, "needs_mask": 0},
+    {"id": 8, "slug": "ul_shift", "label": "Unlock srli / slli (70 B)", "kind": "unlock", "ref_id": 3, "skill_idx": 3, "depth": 4, "cost_bytes": 70, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [7], "teaches_mask": 8, "needs_mask": 0},
+    {"id": 9, "slug": "ul_branch", "label": "Unlock bne / blt (90 B)", "kind": "unlock", "ref_id": 4, "skill_idx": 4, "depth": 5, "cost_bytes": 90, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [8], "teaches_mask": 16, "needs_mask": 0},
+    {"id": 10, "slug": "ul_xor", "label": "Unlock xor / add (120 B)", "kind": "unlock", "ref_id": 5, "skill_idx": 5, "depth": 6, "cost_bytes": 120, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [9], "teaches_mask": 32, "needs_mask": 0},
+    {"id": 11, "slug": "ul_lwsw", "label": "Unlock lw / sw (150 B)", "kind": "unlock", "ref_id": 6, "skill_idx": 6, "depth": 7, "cost_bytes": 150, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [10], "teaches_mask": 64, "needs_mask": 0},
+    {"id": 12, "slug": "ul_jal", "label": "Unlock jal / ret (200 B)", "kind": "unlock", "ref_id": 7, "skill_idx": 7, "depth": 8, "cost_bytes": 200, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [11], "teaches_mask": 128, "needs_mask": 0},
+    {"id": 13, "slug": "ul_simd", "label": "Unlock SIMD Buffer (260 B)", "kind": "unlock", "ref_id": 8, "skill_idx": 8, "depth": 7, "cost_bytes": 260, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [10], "teaches_mask": 256, "needs_mask": 0},
+    {"id": 14, "slug": "ul_dma", "label": "Unlock DMA Boot Bus (340 B)", "kind": "unlock", "ref_id": 9, "skill_idx": 9, "depth": 9, "cost_bytes": 340, "bounty_bytes": 0, "est_minutes": 0.5, "prereqs": [12], "teaches_mask": 512, "needs_mask": 0},
+    {"id": 15, "slug": "reg0_bit", "label": "R0 · Single Bit (1×1)", "kind": "region", "ref_id": 0, "skill_idx": 0, "depth": 1, "cost_bytes": 0, "bounty_bytes": 40, "est_minutes": 1.5, "prereqs": [0], "teaches_mask": 1, "needs_mask": 1},
+    {"id": 16, "slug": "reg1_nib", "label": "R1 · Nibble Strip (1×4)", "kind": "region", "ref_id": 1, "skill_idx": 1, "depth": 3, "cost_bytes": 0, "bounty_bytes": 60, "est_minutes": 1.5, "prereqs": [6,15], "teaches_mask": 2, "needs_mask": 2},
+    {"id": 17, "slug": "reg2_byte", "label": "R2 · Byte Strip (1×8)", "kind": "region", "ref_id": 2, "skill_idx": 2, "depth": 4, "cost_bytes": 0, "bounty_bytes": 80, "est_minutes": 1.5, "prereqs": [7,16], "teaches_mask": 4, "needs_mask": 4},
+    {"id": 18, "slug": "reg3_word", "label": "R3 · Aligned Word (1×32)", "kind": "region", "ref_id": 3, "skill_idx": 3, "depth": 5, "cost_bytes": 0, "bounty_bytes": 100, "est_minutes": 2.0, "prereqs": [8,17], "teaches_mask": 8, "needs_mask": 8},
+    {"id": 19, "slug": "reg4_lshape", "label": "R4 · L-Shape Cache (4×32)", "kind": "region", "ref_id": 4, "skill_idx": 4, "depth": 6, "cost_bytes": 0, "bounty_bytes": 140, "est_minutes": 3.0, "prereqs": [9,18], "teaches_mask": 16, "needs_mask": 24},
+    {"id": 20, "slug": "reg5_ring", "label": "R5 · Ring Buffer (8×32)", "kind": "region", "ref_id": 5, "skill_idx": 1, "depth": 7, "cost_bytes": 0, "bounty_bytes": 180, "est_minutes": 3.5, "prereqs": [9,19], "teaches_mask": 2, "needs_mask": 18},
+    {"id": 21, "slug": "reg6_holes", "label": "R6 · Hole Page (16×32)", "kind": "region", "ref_id": 6, "skill_idx": 4, "depth": 8, "cost_bytes": 0, "bounty_bytes": 220, "est_minutes": 4.0, "prereqs": [9,20], "teaches_mask": 16, "needs_mask": 20},
+    {"id": 22, "slug": "reg7_remap", "label": "R7 · Spare-Row Remap (32×32)", "kind": "region", "ref_id": 7, "skill_idx": 7, "depth": 9, "cost_bytes": 0, "bounty_bytes": 280, "est_minutes": 4.5, "prereqs": [12,21], "teaches_mask": 128, "needs_mask": 146},
+    {"id": 23, "slug": "reg8_fb", "label": "R8 · L1 Framebuffer (16×16)", "kind": "region", "ref_id": 8, "skill_idx": 5, "depth": 10, "cost_bytes": 0, "bounty_bytes": 340, "est_minutes": 4.0, "prereqs": [10,22], "teaches_mask": 32, "needs_mask": 48},
+    {"id": 24, "slug": "reg9_ram", "label": "R9 · Main RAM Block (128×32)", "kind": "region", "ref_id": 9, "skill_idx": 6, "depth": 11, "cost_bytes": 0, "bounty_bytes": 420, "est_minutes": 5.5, "prereqs": [11,23], "teaches_mask": 64, "needs_mask": 88},
+    {"id": 25, "slug": "cpu_boot", "label": "CPU Boot Core", "kind": "boot", "ref_id": 10, "skill_idx": 9, "depth": 12, "cost_bytes": 0, "bounty_bytes": 500, "est_minutes": 1.0, "prereqs": [14,24], "teaches_mask": 512, "needs_mask": 512}
+  ]
+}

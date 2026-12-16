@@ -14,10 +14,10 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261216.39">
+<link rel="manifest" href="refresh-manifest.json?v=20261216.50">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261216.49">
-<script type="module" src="refresh.js?v=20261216.49"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.50">
+<script type="module" src="refresh.js?v=20261216.50"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -33,13 +33,13 @@
   </section>
 
   <!-- Non-overlapping Floating Top HUD Stack -->
-  <div class="rf-top-stack">
+  <div class="rf-top-stack" data-coach-panel="hud">
   <header class="rf-bar rf-float-top">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.37">← Map</a>
+    <a class="rf-btn rf-back" href="index.html?v=20261215.38">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Region 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button" title="Open Unlock Tree">0 B</button>
-    <a class="rf-btn rf-pill" href="docs.html?v=20261216.48" target="_blank" rel="noopener" aria-label="Command Documentation and Control Flow Guide" title="Command Documentation &amp; Control Flow Guide">📘 Docs</a>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.37" aria-label="Full Course Map" title="Full Course Map">📖</a>
+    <a class="rf-btn rf-pill" href="docs.html?v=20261216.50" target="_blank" rel="noopener" aria-label="Command Documentation and Control Flow Guide" title="Command Documentation &amp; Control Flow Guide">📘 Docs</a>
+    <a class="rf-btn rf-pill" href="skills.html?v=20261215.38" aria-label="Full Course Map" title="Full Course Map">📖</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
     <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
@@ -81,7 +81,7 @@
   </div>
 
   <!-- Collapsible Floating Window 1: Code Editor & Scripts -->
-  <section id="rf-win-code" class="rf-win rf-win-code" hidden aria-label="Coding window">
+  <section id="rf-win-code" class="rf-win rf-win-code" data-coach-panel="code" hidden aria-label="Coding window">
     <div class="rf-win-bar">
       <span class="rf-win-title">💻 Code</span>
       <span id="rf-script-status" class="rf-script-status mono">Saved</span>
@@ -180,7 +180,7 @@
   </section>
 
   <!-- Collapsible Floating Window 4: EMP Memory Tree Overworld & Real RV32I Region Runner (Issues #69, #74) -->
-  <section id="rf-win-memtree" class="rf-win rf-win-memtree is-open" aria-label="EMP Memory Tree">
+  <section id="rf-win-memtree" class="rf-win rf-win-memtree is-open" data-coach-panel="memtree" aria-label="EMP Memory Tree">
     <div class="rf-win-bar">
       <span class="rf-win-title">🧠 Memory Tree</span>
       <span id="rf-mt-bytes" class="rf-script-status mono">0 B recovered</span>
@@ -190,6 +190,15 @@
       </div>
     </div>
     <div class="rf-win-body mt-body">
+            <div id="coach-bar" class="coach-bar" aria-label="Progression coach">
+        <button id="coach-hint-btn" class="rf-sbtn" type="button">💡 Hint 1/4</button>
+        <button id="coach-ask-btn" class="rf-sbtn" type="button">🤖 Bot Hint</button>
+        <button id="coach-next-btn" class="rf-sbtn is-save" type="button" hidden>Next →</button>
+        <span id="coach-mon-badge" class="coach-mon-badge" hidden></span>
+      </div>
+      <div id="coach-bubble" class="coach-bubble" hidden aria-live="polite">
+        <span id="coach-bubble-txt"></span>
+      </div>
       <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
       <details id="rf-mt-addr-details" class="mt-addr-details">
         <summary class="mt-addr-summary">
@@ -214,7 +223,7 @@
   </section>
 
   <!-- Collapsible Floating Window 5: TFWR-style Unlock Tree Panel (Issue #74) -->
-  <section id="rf-win-unlocks" class="rf-win rf-win-unlocks" hidden aria-label="RV32I Unlock Tree">
+  <section id="rf-win-unlocks" class="rf-win rf-win-unlocks" data-coach-panel="unlocks" hidden aria-label="RV32I Unlock Tree">
     <div class="rf-win-bar">
       <span class="rf-win-title">🌳 Unlock Tree</span>
       <span id="rf-unlocks-bytes" class="rf-script-status mono">0 B available</span>
@@ -331,7 +340,7 @@
 </div>
 
 <!-- In-Game Course Modal (Issue #74 Addendum — reuses web/core.wasm C puzzle data directly) -->
-<div id="rf-course-modal" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rf-course-title">
+<div id="rf-course-modal" class="rf-sheet" data-coach-panel="course" hidden role="dialog" aria-modal="true" aria-labelledby="rf-course-title">
   <div class="rf-sheet-card mt-course-card">
     <div class="rf-sheet-head">
       <strong id="rf-course-title">Ch 0 · Boot Camp</strong>
@@ -417,6 +426,33 @@
         <input id="rf-mus-vol" type="range" min="0" max="100" value="22" class="rf-grow">
         <button id="rf-mus-reduce" class="rf-btn rf-pill" type="button" aria-pressed="false">Clicks On</button>
       </div>
+    </div>
+    <div class="rf-tree-box">
+      <strong>🤖 Progression Coach &amp; AI Tutor (Issue #78)</strong>
+      <div class="rf-mmio">Off by default — nothing leaves your device unless enabled. Local Ollama needs <code>OLLAMA_ORIGINS=https://wilyarti.github.io ollama serve</code>.</div>
+      <div class="rf-input-row">
+        <label class="rf-field-label" for="coach-tutor-mode">Tutor</label>
+        <select id="coach-tutor-mode" class="rf-input">
+          <option value="off">Off (default — 100% offline)</option>
+          <option value="ollama">Local (Ollama)</option>
+          <option value="custom">Custom Endpoint</option>
+        </select>
+      </div>
+      <div class="rf-input-row">
+        <input id="coach-tutor-url" class="rf-input mono" type="url" value="http://localhost:11434/api/chat" placeholder="http://localhost:11434/api/chat" aria-label="Tutor endpoint URL">
+        <input id="coach-tutor-model" class="rf-input mono" type="text" value="llama3.2:3b" placeholder="llama3.2:3b" aria-label="Tutor model name">
+        <button id="coach-tutor-save" class="rf-btn rf-primary rf-pill" type="button">Save</button>
+      </div>
+      <div class="rf-backup-row">
+        <button id="coach-log-export" class="rf-btn" type="button">⬇ Export .jsonl Log</button>
+        <label class="rf-btn" for="coach-log-import">⬆ Import .jsonl Log</label>
+        <input id="coach-log-import" type="file" accept=".jsonl,.ndjson,text/plain" hidden>
+      </div>
+      <div id="coach-tutor-status" class="rf-mmio" aria-live="polite"></div>
+      <details>
+        <summary class="rf-mmio">Show exact payload sent to tutor</summary>
+        <pre id="coach-payload-preview" class="coach-payload mono">Enable Tutor and click Save or Ask Bot to preview exact payload.</pre>
+      </details>
     </div>
     <div class="rf-tree-box">
       <strong>Persistent Storage &amp; JSON Backup</strong>

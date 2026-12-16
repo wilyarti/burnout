@@ -8,6 +8,7 @@
 #include "../core/chains.h"
 #include "../core/skills.h"
 #include "../core/mem_tree.h"
+#include "../core/coach.h"
 #include "../core/i2c.h"
 #include <stdio.h>
 #include <string.h>
@@ -2183,59 +2184,232 @@ static void test_issue74_progression_and_shapes(void) {
     mt_run_program(&mt, ref0, n_ref, &r_again);
     CHECK(r_again.bounty_paid == 0u && mt.recovered_bytes == full_par_bounty, "second par replay pays 0");
 
-    /* 6. Joined gate checks on R1 (needs R0 fixed + Drone Tier 1 + Unlock 1 andi + 80 B) */
+    /* 6. Joined gate checks on R1 (needs R0 fixed + Drone Tier 1 + Unlock 1 andi + 80 B earned via real Drone) */
     CHECK(mt_can_power_region(&mt, 1u, 0u) == 0u, "R1 power-up blocked without Drone Tier 1 & Unlock 1");
     CHECK(mt_buy_unlock(&mt, 1u) == 1u, "Unlock 1 (andi/and, 50 B) bought from R0 par bounty");
     CHECK(mt_can_power_region(&mt, 1u, 1u) == 0u, "R1 power-up blocked when Bytes < 80 B");
-    mt.recovered_bytes += 80u; /* Drone earned Bytes */
+    {
+        RefreshState dr;
+        ref_init_fresh(&dr);
+        ref_farm_init(&dr);
+        CHECK(ref_tier_gate_met(1u, 0u) == 0u && ref_unlock_next_gated(&dr, 0u) == 0u,
+              "C-core tier gate blocks Tier 1 before R0 repaired");
+        CHECK(ref_tier_gate_met(1u, mt.repaired_mask) == 1u, "C-core tier gate opens Tier 1 once R0 repaired");
+        ref_prog_insert(&dr, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+        ref_farm_apply_prog(&dr);
+        for (u32 round = 0u; round < 10u && mt.recovered_bytes < 95u; round++) {
+            ref_reset_run(&dr);
+            for (u32 t = 0u; t < 26u && mt.recovered_bytes < 95u; t++) {
+                u32 prev = dr.bank_power;
+                u32 st = ref_step(&dr);
+                if (dr.bank_power > prev) mt_credit_drone_bytes(&mt, dr.bank_power - prev);
+                if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) break;
+            }
+        }
+        dr.bank_power = mt.recovered_bytes;
+        CHECK(ref_unlock_next_gated(&dr, mt.repaired_mask) == 1u && dr.unlocked_tier == 1u,
+              "C-core gated unlock buys Drone Tier 1 with earned Bytes");
+        CHECK(ref_unlock_next_gated(&dr, mt.repaired_mask) == 0u && dr.unlocked_tier == 1u,
+              "C-core gated unlock blocks Tier 2 before R1 repaired");
+        mt.recovered_bytes = dr.bank_power;
+    }
     CHECK(mt_can_power_region(&mt, 1u, 0u) == 0u, "R1 power-up still blocked when drone_tier == 0");
     CHECK(mt_power_region(&mt, 1u, 1u) == 1u, "R1 power-up succeeds when all 4 joined gates are met");
     CHECK(((mt.powered_mask >> 1u) & 1u) == 1u, "R1 marked powered");
 
-    /* 7. Solvability proof & shape op assertions across all 10 joined regions (all quiz steps) + strict CPU boot */
-    mt_init(&mt);
-    for (u32 r = 0u; r < 10u; r++) {
-        const MemRegionSpec *sp = mt_region_get(r);
-        /* Fund unlocks & region power-up from modeled Drone earnings */
-        mt.recovered_bytes += 200000u;
-        for (u32 u = 0u; u < mt_unlock_count(); u++) {
-            if (((sp->req_unlock_mask >> u) & 1u) && mt.unlock_lvl[u] == 0u) {
-                for (u32 p = 1u; p <= u; p++) if (mt.unlock_lvl[p] == 0u) mt_buy_unlock(&mt, p);
-            }
-        }
-        if (((mt.powered_mask >> r) & 1u) == 0u) {
-            CHECK(mt_power_region(&mt, r, sp->req_drone_tier) == 1u, "power region %u with drone tier %u", r, sp->req_drone_tier);
-        }
-        CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
-        mt_select_region(&mt, r);
-        u32 qtot = mt_region_quiz_total(r);
-        MtRunResult rr = { 0 };
-        for (u32 q = 0u; q < qtot; q++) {
-            u32 n = 0u;
-            const MtInstr *rp = mt_ref_prog_step(r, q, &n);
-            CHECK(rp != NULL && n > 0u, "region %u Q%u has reference program", r, q + 1u);
-            mt_run_program(&mt, rp, n, &rr);
-            if (q + 1u < qtot) {
-                CHECK(rr.outcome == MT_RES_STEP_OK, "region %u Q%u returns MT_RES_STEP_OK (got %u)", r, q + 1u, rr.outcome);
-            } else {
-                CHECK(rr.outcome == MT_RES_PAR || rr.outcome == MT_RES_OK, "region %u final Q solves within budget (outcome=%u ticks=%u/%u)", r, rr.outcome, rr.used_ticks, rr.budget);
-            }
-            CHECK(rr.used_ticks <= rr.budget, "region %u ticks %u <= budget %u", r, rr.used_ticks, rr.budget);
-        }
+    /* 7. Real blank-save progression & shape op assertions across all 10 joined regions (zero seeded currency) */
+    {
+        RefreshState rf;
+        mt_init(&mt);
+        ref_init_fresh(&rf);
+        ref_farm_init(&rf);
+        ref_prog_insert(&rf, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+        ref_farm_apply_prog(&rf);
 
-        /* Non-trivial shapes R4 (L-shape), R5 (Ring), R6 (Holes), R7 (Spare Remap) MUST execute bne|blt and slli|andi */
-        if (r >= 4u && r <= 7u) {
-            u32 branch_mask = (1u << MTOP_BNE) | (1u << MTOP_BLT);
-            u32 bit_mask    = (1u << MTOP_SLLI) | (1u << MTOP_ANDI);
-            CHECK((rr.used_op_mask & branch_mask) != 0u, "region %u shape executes real bne/blt loop", r);
-            CHECK((rr.used_op_mask & bit_mask) != 0u, "region %u shape executes real slli/andi indexing", r);
+        for (u32 r = 0u; r < 10u; r++) {
+            const MemRegionSpec *sp = mt_region_get(r);
+            /* Expand field & buy basic farm upgrades once gated by repaired regions */
+            while (rf.field_tier + 1u < REF_FIELD_TIERS &&
+                   ref_field_gate_met(rf.field_tier + 1u, mt.repaired_mask)) {
+                u32 fcost = ref_field_cost(rf.field_tier + 1u);
+                rf.bank_power = mt.recovered_bytes;
+                while (mt.recovered_bytes < fcost) {
+                    u32 pb = rf.bank_power;
+                    u32 st = ref_step(&rf);
+                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                }
+                CHECK(ref_buy_field_gated(&rf, mt.repaired_mask) == 1u, "gated field expand at r=%u", r);
+                mt.recovered_bytes = rf.bank_power;
+            }
+            if (rf.field_tier >= 3u) {
+                if (rf.upg_gyro == 0u) {
+                    u32 c = ref_upgrade_cost(&rf, RUPG_GYRO);
+                    rf.bank_power = mt.recovered_bytes;
+                    while (mt.recovered_bytes < c) {
+                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    }
+                    ref_buy_upgrade(&rf, RUPG_GYRO); mt.recovered_bytes = rf.bank_power;
+                }
+                if (((rf.ore_mask >> ORE_LINKED) & 1u) == 0u) {
+                    u32 c = ref_ore_cost(ORE_LINKED); rf.bank_power = mt.recovered_bytes;
+                    while (mt.recovered_bytes < c) {
+                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    }
+                    ref_buy_ore(&rf, ORE_LINKED); mt.recovered_bytes = rf.bank_power;
+                }
+                if (((rf.ore_mask >> ORE_RICH) & 1u) == 0u) {
+                    u32 c = ref_ore_cost(ORE_RICH); rf.bank_power = mt.recovered_bytes;
+                    while (mt.recovered_bytes < c) {
+                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    }
+                    ref_buy_ore(&rf, ORE_RICH); mt.recovered_bytes = rf.bank_power;
+                }
+                while (rf.upg_fade < (rf.field_tier >= 4u ? 5u : 2u)) {
+                    u32 c = ref_upgrade_cost(&rf, RUPG_FADE); rf.bank_power = mt.recovered_bytes;
+                    while (mt.recovered_bytes < c) {
+                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    }
+                    ref_buy_upgrade(&rf, RUPG_FADE); mt.recovered_bytes = rf.bank_power;
+                }
+            }
+            if (rf.field_tier >= 4u && !rf.core1_unlocked) {
+                rf.bank_power = mt.recovered_bytes;
+                while (mt.recovered_bytes < 1400u) {
+                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                }
+                ref_buy_core1(&rf); mt.recovered_bytes = rf.bank_power;
+            }
+            while (rf.unlocked_tier < sp->req_drone_tier) {
+                u32 tc = ref_tier_unlock_cost(rf.unlocked_tier + 1u);
+                rf.bank_power = mt.recovered_bytes;
+                while (mt.recovered_bytes < tc) {
+                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                }
+                CHECK(ref_unlock_next_gated(&rf, mt.repaired_mask) == 1u, "gated drone tier unlock %u", rf.unlocked_tier + 1u);
+                mt.recovered_bytes = rf.bank_power;
+            }
+            /* Reprogram drone to match current tier & field */
+            ref_prog_clear(&rf);
+            if (rf.unlocked_tier == 0u || (rf.w == 1u && rf.h == 1u)) {
+                ref_prog_insert(&rf, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+            } else if (rf.unlocked_tier == 1u) {
+                ref_prog_insert(&rf, 0u, ROP_LI, 5u, 0u, 0u, 1);
+                ref_prog_insert(&rf, 1u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+                ref_prog_insert(&rf, 2u, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 3u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+            } else if (rf.h == 1u || rf.unlocked_tier < 4u) {
+                ref_prog_insert(&rf, 0u, ROP_LI, 5u, 0u, 0u, 1);
+                ref_prog_insert(&rf, 1u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+                ref_prog_insert(&rf, 2u, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 3u, ROP_J,  0u, 0u, 0u, -8);
+            } else if (rf.upg_gyro > 0u) {
+                ref_prog_insert(&rf, 0u,  ROP_LI,   5u,  0u, 0u, 1);
+                ref_prog_insert(&rf, 1u,  ROP_LI,   6u,  0u, 0u, 2);
+                ref_prog_insert(&rf, 2u,  ROP_LI,   7u,  0u, 0u, (i32)rf.w);
+                ref_prog_insert(&rf, 3u,  ROP_SW,   0u,  3u, 0u, REF_OFF_MINE);
+                ref_prog_insert(&rf, 4u,  ROP_SW,   0u,  3u, 5u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 5u,  ROP_LW,   28u, 3u, 0u, REF_OFF_MOVED);
+                ref_prog_insert(&rf, 6u,  ROP_BNE,  0u,  28u,0u, 8);
+                ref_prog_insert(&rf, 7u,  ROP_SW,   0u,  3u, 6u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 8u,  ROP_ADDI, 7u,  7u, 0u, -1);
+                ref_prog_insert(&rf, 9u,  ROP_BNE,  0u,  7u, 0u, -24);
+                ref_prog_insert(&rf, 10u, ROP_SW,   0u,  3u, 6u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 11u, ROP_J,    0u,  0u, 0u, -36);
+            } else {
+                ref_prog_insert(&rf, 0u, ROP_LI,   5u, 0u, 0u, 1);
+                ref_prog_insert(&rf, 1u, ROP_LI,   6u, 0u, 0u, 2);
+                ref_prog_insert(&rf, 2u, ROP_LI,   7u, 0u, 0u, (i32)rf.w);
+                ref_prog_insert(&rf, 3u, ROP_SW,   0u, 3u, 0u, REF_OFF_MINE);
+                ref_prog_insert(&rf, 4u, ROP_SW,   0u, 3u, 5u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 5u, ROP_ADDI, 7u, 7u, 0u, -1);
+                ref_prog_insert(&rf, 6u, ROP_BNE,  0u, 7u, 0u, -12);
+                ref_prog_insert(&rf, 7u, ROP_SW,   0u, 3u, 6u, REF_OFF_MOVE);
+                ref_prog_insert(&rf, 8u, ROP_J,    0u, 0u, 0u, -24);
+            }
+            ref_farm_apply_prog(&rf);
+
+            for (u32 u = 0u; u < mt_unlock_count(); u++) {
+                if (((sp->req_unlock_mask >> u) & 1u) && mt.unlock_lvl[u] == 0u) {
+                    for (u32 p = 1u; p <= u; p++) {
+                        if (mt.unlock_lvl[p] == 0u) {
+                            u32 uc = mt_unlock_get(p)->cost_bytes;
+                            rf.bank_power = mt.recovered_bytes;
+                            while (mt.recovered_bytes < uc) {
+                                u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                                if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                                if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                            }
+                            CHECK(mt_buy_unlock(&mt, p) == 1u, "buy unlock %u with earned Bytes", p);
+                            rf.bank_power = mt.recovered_bytes;
+                        }
+                    }
+                }
+            }
+            if (((mt.powered_mask >> r) & 1u) == 0u) {
+                rf.bank_power = mt.recovered_bytes;
+                while (mt.recovered_bytes < sp->power_cost) {
+                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                }
+                CHECK(mt_power_region(&mt, r, rf.unlocked_tier) == 1u, "power region %u with drone tier %u", r, rf.unlocked_tier);
+                rf.bank_power = mt.recovered_bytes;
+            }
+            CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
+            mt_select_region(&mt, r);
+            u32 qtot = mt_region_quiz_total(r);
+            MtRunResult rr = { 0 };
+            for (u32 q = 0u; q < qtot; q++) {
+                u32 n = 0u;
+                const MtInstr *rp = mt_ref_prog_step(r, q, &n);
+                CHECK(rp != NULL && n > 0u, "region %u Q%u has reference program", r, q + 1u);
+                mt_run_program(&mt, rp, n, &rr);
+                if (q + 1u < qtot) {
+                    CHECK(rr.outcome == MT_RES_STEP_OK, "region %u Q%u returns MT_RES_STEP_OK (got %u)", r, q + 1u, rr.outcome);
+                } else {
+                    CHECK(rr.outcome == MT_RES_PAR || rr.outcome == MT_RES_OK, "region %u final Q solves within budget (outcome=%u ticks=%u/%u)", r, rr.outcome, rr.used_ticks, rr.budget);
+                }
+                CHECK(rr.used_ticks <= rr.budget, "region %u ticks %u <= budget %u", r, rr.used_ticks, rr.budget);
+            }
+            rf.bank_power = mt.recovered_bytes;
+
+            /* Non-trivial shapes R4 (L-shape), R5 (Ring), R6 (Holes), R7 (Spare Remap) MUST execute bne|blt and slli|andi */
+            if (r >= 4u && r <= 7u) {
+                u32 branch_mask = (1u << MTOP_BNE) | (1u << MTOP_BLT);
+                u32 bit_mask    = (1u << MTOP_SLLI) | (1u << MTOP_ANDI);
+                CHECK((rr.used_op_mask & branch_mask) != 0u, "region %u shape executes real bne/blt loop", r);
+                CHECK((rr.used_op_mask & bit_mask) != 0u, "region %u shape executes real slli/andi indexing", r);
+            }
+            if (r == 7u) {
+                CHECK((rr.used_op_mask & (1u << MTOP_JAL)) != 0u, "region 7 Spare-Row Remap executes real jal");
+            }
         }
-        if (r == 7u) {
-            CHECK((rr.used_op_mask & (1u << MTOP_JAL)) != 0u, "region 7 Spare-Row Remap executes real jal");
+        for (u32 u = 0u; u < mt_unlock_count(); u++) {
+            while (mt.unlock_lvl[u] < mt_unlock_get(u)->max_level) {
+                u32 uc = mt_unlock_get(u)->cost_bytes;
+                rf.bank_power = mt.recovered_bytes;
+                while (mt.recovered_bytes < uc) {
+                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
+                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
+                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                }
+                CHECK(mt_buy_unlock(&mt, u) == 1u, "max unlock %u with real drone Bytes", u);
+                rf.bank_power = mt.recovered_bytes;
+            }
         }
-    }
-    for (u32 pass = 0u; pass < 3u; pass++) {
-        for (u32 u = 0u; u < mt_unlock_count(); u++) mt_buy_unlock(&mt, u);
     }
     for (u32 u = 0u; u < mt_unlock_count(); u++) {
         const MtUnlockNode *un = mt_unlock_get(u);
@@ -2245,6 +2419,96 @@ static void test_issue74_progression_and_shapes(void) {
     CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds only after all 10 regions + DMA Boot Bus");
 }
 
+
+static void test_issue78_progression_coach(void) {
+    /* 1. Static DAG, fresh-save reachability, needs <= teaches, critical path */
+    CHECK(coach_node_count() == 26u, "coach node count == 26");
+    CHECK(coach_validate_dag() == 1u, "coach DAG acyclic");
+    CHECK(coach_prove_reachability() == 1u, "fresh-save reachability to CPU_BOOT");
+    CHECK(coach_validate_needs_teaches() == 1u, "needs subset of transitive teaches");
+    u32 crit = coach_critical_path_tenths();
+    CHECK(crit > 0u, "critical path > 0");
+    printf("coach DAG OK: %u nodes, critical path = %u.%u min\n",
+           coach_node_count(), crit / 10u, crit % 10u);
+
+    /* 2. BKT math against hand-computed values (p0=0.1, T=0.2, G=0.2, S=0.1) */
+    float p_ok = coach_bkt_step(0.1f, 1u);
+    float p_bad = coach_bkt_step(0.1f, 0u);
+    CHECK(p_ok > 0.4660f && p_ok < 0.4673f, "BKT correct step ~0.4667");
+    CHECK(p_bad > 0.2104f && p_bad < 0.2116f, "BKT wrong step ~0.2110");
+
+    /* 3. coach_abstract() on crafted saves + broken-save INVARIANT_ERR */
+    MemTreeState mt;
+    CoachEngine ce;
+    mt_init(&mt);
+    coach_init(&ce);
+    coach_abstract(&ce, &mt, 0u);
+    CHECK(ce.cs.regions == 0ULL, "fresh save regions == 0");
+    CHECK(ce.cs.bytes == 0u, "fresh save bytes == 0");
+    CHECK(coach_check_invariants(&ce) == 1u, "fresh save invariants ok");
+
+    /* Fixture 1: fresh save -> next_move is in frontier */
+    i32 nm1 = coach_next_move(&ce);
+    CHECK(nm1 >= 0 && (coach_frontier(&ce) & (1ULL << (u32)nm1)) != 0ULL, "fixture 1 next_move in frontier");
+
+    /* Puzzle distance & next instruction from ref/BFS on R0 (xori) */
+    CHECK(coach_puzzle_distance(&mt) > 0u, "R0 distance > 0");
+    MtInstr ins;
+    CHECK(coach_puzzle_next_insn(&mt, &ins) == 1u, "R0 next_insn available");
+    CHECK(ins.op == MTOP_XORI, "R0 next_insn is xori");
+
+    /* 4. Stuck monitor fires after 3 flat runs + hint ladder 1 -> 4 */
+    MtInstr nop_prog[1] = { { MTOP_ADDI, 0u, 0u, 0u, 0 } };
+    MtRunResult rr;
+    for (u32 i = 0u; i < 3u; i++) {
+        coach_on_run_start(&ce, 1000u + i * 1000u, &mt);
+        mt_run_program(&mt, nop_prog, 1u, &rr);
+        coach_on_run_end(&ce, 1100u + i * 1000u, &mt, &rr);
+    }
+    CHECK((ce.monitors & COACH_MON_STUCK) != 0u, "STUCK fires after 3 flat runs");
+    char h1[256], h2[256], h3[256], h4[256];
+    CHECK(coach_hint_text(&ce, &mt, 1u, h1, sizeof h1) > 0u, "hint L1 non-empty");
+    CHECK(coach_hint_text(&ce, &mt, 2u, h2, sizeof h2) > 0u, "hint L2 non-empty");
+    CHECK(coach_hint_text(&ce, &mt, 3u, h3, sizeof h3) > 0u, "hint L3 non-empty");
+    CHECK(coach_hint_text(&ce, &mt, 4u, h4, sizeof h4) > 0u, "hint L4 non-empty");
+    CHECK(strcmp(h1, h4) != 0, "hint L1 != L4");
+    CHECK(strstr(h4, "xori") != NULL, "hint L4 contains xori");
+
+    /* Fixture 2: after R0 repaired + Ch0 done + 60 B -> next_move in new frontier */
+    u32 rlen = 0u;
+    const MtInstr *rprog = mt_ref_prog(0u, &rlen);
+    mt_run_program(&mt, rprog, rlen, &rr);
+    mt_complete_chapter(&mt, 0u);
+    coach_abstract(&ce, &mt, 0u);
+    i32 nm2 = coach_next_move(&ce);
+    CHECK(nm2 >= 0 && nm2 != nm1 && (coach_frontier(&ce) & (1ULL << (u32)nm2)) != 0ULL, "fixture 2 next_move advances");
+
+    /* Fixture 3: all prereqs before CPU_BOOT done -> next_move == goal node (25) */
+    ce.done_mask = (1ULL << 25u) - 1ULL;
+    ce.cs.regions = (1ULL << 10u) - 1ULL;
+    i32 nm3 = coach_next_move(&ce);
+    CHECK(nm3 == (i32)coach_goal_node_id(), "fixture 3 next_move == CPU_BOOT");
+
+    /* Deliberately broken save: CPU booted with 0 regions repaired */
+    MemTreeState broken;
+    mt_init(&broken);
+    broken.cpu_booted = 1u;
+    broken.repaired_mask = 0u;
+    CoachEngine ce_bad;
+    coach_init(&ce_bad);
+    coach_abstract(&ce_bad, &broken, 0u);
+    CHECK((ce_bad.monitors & COACH_MON_INVARIANT_ERR) != 0u, "broken save triggers INVARIANT_ERR");
+
+    /* 5. Telemetry ring + pointer events + JSON snapshot */
+    coach_record_ptr(&ce, 5000u, 1u, 2u, 7u);
+    CHECK(ce.ring_count > 0u, "ring records pointer event");
+    char jbuf[COACH_JSON_CAP];
+    u32 jlen = coach_snapshot_json(&ce, &mt, jbuf, sizeof jbuf);
+    CHECK(jlen > 20u && jbuf[0] == '{' && jbuf[jlen - 1u] == '}', "snapshot valid JSON object");
+    CHECK(strstr(jbuf, "\"next_move\"") != NULL, "snapshot has next_move");
+    CHECK(strstr(jbuf, "\"grounding_op\"") != NULL, "snapshot has grounding_op");
+    CHECK(strstr(jbuf, "\"monitors\"") != NULL, "snapshot has monitors");
+}
 int main(void) {
     init();
     test_encodings();
@@ -2285,6 +2549,7 @@ int main(void) {
     test_refresh_glitches_sensors_stress();
     test_mem_tree_and_lessons();
     test_issue74_progression_and_shapes();
+    test_issue78_progression_coach();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

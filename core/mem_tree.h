@@ -219,6 +219,7 @@ void tree_addr_fields(u32 addr, u32 *ch, u32 *rank, u32 *bank, u32 *row, u32 *co
 
 /* State & real RV32I region execution */
 void mt_init(MemTreeState *s);
+void mt_credit_drone_bytes(MemTreeState *s, u32 delta);
 u32  mt_select_region(MemTreeState *s, u32 rid);
 u32  mt_broken_bits_word(const MemTreeState *s, u32 row);
 u32  mt_broken_bits_total(const MemTreeState *s);

@@ -501,10 +501,30 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rx74.mt_w_is_powered(1) !== 0) m74++;
   rx74.mt_w_prog_load_ref(1);
   if (rx74.mt_w_run_prog() !== 4) m74++; // MT_RES_LOCKED
-  // Buy unlock 1 (andi, 50 B), earn Drone Bytes, power up R1 with Drone Tier 1
+  // Buy unlock 1 (andi, 50 B), farm real Drone Bytes (zero currency seeding), enforce C-core tier gate, power up R1
   if (rx74.mt_w_buy_unlock(1) !== 1 || rx74.mt_w_unlock_lvl(1) !== 1) m74++;
   if (rx74.mt_w_power_region(1, 1) !== 0) m74++; // not enough Bytes yet (25 < 80)
-  rx74.mt_w_set_state(rx74.mt_w_repaired_mask(), 120);
+  // Step real Drone on 1x1 field to earn >= 80 B total via currency-only mt_w_add_bytes
+  rx74.rf_init_fresh();
+  rx74.rf_farm_init();
+  rx74.rf_insert(0, 5, 0, 3, 0, 4); // sw x0, REPAIR(gp)
+  rx74.rf_farm_apply();
+  for (let round = 0; round < 10 && rx74.mt_w_recovered_bytes() < 95; round++) {
+    rx74.rf_reset();
+    for (let t = 0; t < 26 && rx74.mt_w_recovered_bytes() < 95; t++) {
+      const prevB = rx74.rf_bank_power() >>> 0;
+      const st = rx74.rf_step();
+      const afterB = rx74.rf_bank_power() >>> 0;
+      if (afterB > prevB) rx74.mt_w_add_bytes(afterB - prevB);
+      if (st === 2 || st === 3) break;
+    }
+  }
+  if (rx74.mt_w_recovered_bytes() < 80) m74++;
+  // Verify C-core tier gate in WASM: R0 is fixed -> Tier 1 gate met, Tier 2 gate blocked until R1 fixed
+  if (rx74.rf_tier_gate_met(1) !== 1 || rx74.rf_tier_req_region(1) !== 0) m74++;
+  if (rx74.rf_tier_gate_met(2) !== 0 || rx74.rf_tier_req_region(2) !== 1) m74++;
+  if (rx74.rf_unlock_next() !== 1 || rx74.rf_unlocked_tier() !== 1) m74++;
+  if (rx74.rf_unlock_next() !== 0 || rx74.rf_unlocked_tier() !== 1) m74++; // blocked by C-core gate (R1 not fixed)
   if (rx74.mt_w_power_region(1, 0) !== 0) m74++; // blocked without Drone Tier 1
   if (rx74.mt_w_power_region(1, 1) !== 1 || rx74.mt_w_is_powered(1) !== 1) m74++;
   // Chapter completion tracking + skills.wasm sk_chapter
@@ -539,5 +559,80 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const cmJs = readFileSync(new URL('../web/refresh_course_modal.js', import.meta.url), 'utf8');
   if (!cmJs.includes('loadCore') || /\b(mining|coin|coins)\b/i.test(cmJs)) m74++;
   if (m74) { console.log('mem_tree_issue74 failed:', m74); fail++; } else console.log('mem_tree_issue74 ok');
+}
+
+{
+  let m78 = 0;
+  const mod78 = new WebAssembly.Module(readFileSync(new URL('../web/refresh.wasm', import.meta.url)));
+  const inst78 = await WebAssembly.instantiate(mod78, {});
+  const ex78 = inst78.exports;
+  const td78 = new TextDecoder();
+  ex78.mt_w_init();
+  ex78.coach_w_init();
+  if (ex78.coach_w_node_count() !== 26) m78++;
+  if (ex78.coach_w_crit_tenths() <= 0) m78++;
+  const nm = ex78.coach_w_next_move();
+  if (nm < 0 || nm >= 26) m78++;
+  const hlen = ex78.coach_w_get_hint(100, 4);
+  const htxt = td78.decode(new Uint8Array(ex78.memory.buffer, ex78.coach_w_hint_ptr(), hlen));
+  if (!htxt.includes('xori')) m78++;
+  ex78.coach_ptr(500, 1, 2, 3);
+  if (ex78.coach_w_event_count() < 1) m78++;
+  const slen = ex78.coach_w_snapshot();
+  const snap = JSON.parse(td78.decode(new Uint8Array(ex78.memory.buffer, ex78.coach_w_json_ptr(), slen)));
+  if (!snap.next_move || !snap.grounding_op) m78++;
+
+  const ctSrc = readFileSync(new URL('../web/coach_tutor.js', import.meta.url), 'utf8');
+  const ct = await import('data:text/javascript;base64,' + Buffer.from(ctSrc).toString('base64'));
+  // Tutor off by default
+  if (ct.defaultTutorConfig().mode !== 'off') m78++;
+  let fetchCalled = 0;
+  let fakeNow = 100000;
+  const memStore = new Map();
+  const storage = { getItem: (k) => memStore.get(k) ?? null, setItem: (k, v) => memStore.set(k, String(v)) };
+  const clientOff = ct.createTutorClient({
+    fetchFn: async () => { fetchCalled++; return { ok: true, json: async () => ({}) }; },
+    nowFn: () => fakeNow,
+    storage,
+  });
+  const offRes = await clientOff.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!offRes.fallback || offRes.reason !== 'disabled' || fetchCalled !== 0) m78++;
+
+  // Mocked endpoint: grounded reply passes, mismatched op falls back to canned hint
+  let lastBody = null;
+  let mockReply = 'Try xori a0, a0, 1 to flip the bad bit!';
+  const clientOn = ct.createTutorClient({
+    fetchFn: async (_url, opts) => {
+      fetchCalled++;
+      lastBody = JSON.parse(opts.body);
+      return { ok: true, json: async () => ({ message: { content: mockReply } }) };
+    },
+    nowFn: () => fakeNow,
+    storage,
+  });
+  clientOn.setConfig({ mode: 'ollama', url: 'http://localhost:11434/api/chat', model: 'llama3.2:3b' });
+  const okRes = await clientOn.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!okRes.ok || okRes.fallback || !lastBody || !lastBody.messages[1].content.includes('The correct next step is xori a0, a0, 1')) m78++;
+  // Rate limit within 20s
+  const rlRes = await clientOn.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!rlRes.fallback || rlRes.reason !== 'rate_limited') m78++;
+  // Advance past 20s, return mismatched op -> falls back to canned hint
+  fakeNow += 25000;
+  mockReply = 'Just use slli to shift left instead!';
+  const badRes = await clientOn.ask({ snapshot: snap, groundingOp: 'xori a0, a0, 1', cannedHint: 'Use xori.' });
+  if (!badRes.fallback || badRes.reason !== 'mismatch' || badRes.text !== 'Use xori.') m78++;
+
+  // Pointer sampler: records (panel, cell), not pixels; throttled & idle when still
+  const samples = [];
+  let pNow = 1000;
+  const ps = ct.createPointerSampler({ onSample: (s) => samples.push(s), nowFn: () => pNow });
+  ps.record(1, 2, 4, pNow);
+  ps.record(1, 2, 5, pNow + 100); // throttled (<250ms)
+  ps.record(1, 2, 4, pNow + 300); // same (panel, cell) -> still/idle -> ignored
+  ps.record(1, 2, 5, pNow + 300); // moved cell after >=250ms -> recorded
+  if (samples.length !== 2) m78++;
+  if ('x' in samples[0] || 'y' in samples[0] || samples[0].panel !== 2 || samples[0].cell !== 4) m78++;
+
+  if (m78) { console.log('issue78_coach_tutor failed:', m78); fail++; } else console.log('issue78_coach_tutor ok');
 }
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

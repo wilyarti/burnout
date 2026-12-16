@@ -542,6 +542,45 @@ u32 ref_unlock_next(RefreshState *s) {
     return 1u;
 }
 
+/* Joined bidirectional progression gates (single source of truth in C core) */
+i32 ref_tier_req_region(u32 next_tier) {
+    if (next_tier >= 1u && next_tier <= 9u) return (i32)(next_tier - 1u);
+    return -1;
+}
+
+u32 ref_tier_gate_met(u32 next_tier, u32 repaired_mask) {
+    i32 req = ref_tier_req_region(next_tier);
+    if (req < 0) return 1u;
+    return (repaired_mask >> (u32)req) & 1u;
+}
+
+u32 ref_unlock_next_gated(RefreshState *s, u32 repaired_mask) {
+    if (!s || s->unlocked_tier + 1u >= REF_TIERS) return 0u;
+    if (!ref_tier_gate_met(s->unlocked_tier + 1u, repaired_mask)) return 0u;
+    return ref_unlock_next(s);
+}
+
+u32 ref_field_req_regions(u32 next_field_tier) {
+    static const u32 k_req[REF_FIELD_TIERS] = { 0u, 1u, 2u, 4u, 7u };
+    if (next_field_tier >= REF_FIELD_TIERS) return 0u;
+    return k_req[next_field_tier];
+}
+
+u32 ref_field_gate_met(u32 next_field_tier, u32 repaired_mask) {
+    u32 req = ref_field_req_regions(next_field_tier);
+    u32 fixed = 0u;
+    for (u32 r = 0u; r < 10u; r++) {
+        if ((repaired_mask >> r) & 1u) fixed++;
+    }
+    return fixed >= req ? 1u : 0u;
+}
+
+u32 ref_buy_field_gated(RefreshState *s, u32 repaired_mask) {
+    if (!s || s->field_tier + 1u >= REF_FIELD_TIERS) return 0u;
+    if (!ref_field_gate_met(s->field_tier + 1u, repaired_mask)) return 0u;
+    return ref_buy_field(s);
+}
+
 u32 ref_buy_arm64(RefreshState *s) {
     if (s->arm64_unlocked) return 0u;
     if (s->bank_power < 1800u) return 0u;
@@ -2102,9 +2141,15 @@ RF_EXPORT u32 rf_unlocked_tier(void)   { return g_rf.unlocked_tier; }
 RF_EXPORT u32 rf_cleared_mask(void)    { return g_rf.cleared_mask; }
 RF_EXPORT u32 rf_bank_power(void)      { return g_rf.bank_power; }
 RF_EXPORT u32 rf_next_cost(void)       { return g_rf.unlocked_tier + 1u < REF_TIERS ? ref_tier_unlock_cost(g_rf.unlocked_tier + 1u) : 0u; }
-RF_EXPORT u32 rf_unlock_next(void)     { return ref_unlock_next(&g_rf); }
-RF_EXPORT u32 rf_field_tier(void)      { return g_rf.field_tier; }
-RF_EXPORT u32 rf_field_cost(void)      { return g_rf.field_tier + 1u < REF_FIELD_TIERS ? ref_field_cost(g_rf.field_tier + 1u) : 0u; }
+extern u32 mt_w_repaired_mask(void);
+
+RF_EXPORT i32 rf_tier_req_region(u32 next_tier) { return ref_tier_req_region(next_tier); }
+RF_EXPORT u32 rf_tier_gate_met(u32 next_tier)   { return ref_tier_gate_met(next_tier, mt_w_repaired_mask()); }
+RF_EXPORT u32 rf_unlock_next(void)              { return ref_unlock_next_gated(&g_rf, mt_w_repaired_mask()); }
+RF_EXPORT u32 rf_field_tier(void)               { return g_rf.field_tier; }
+RF_EXPORT u32 rf_field_cost(void)               { return g_rf.field_tier + 1u < REF_FIELD_TIERS ? ref_field_cost(g_rf.field_tier + 1u) : 0u; }
+RF_EXPORT u32 rf_field_req_regions(u32 next_ft) { return ref_field_req_regions(next_ft); }
+RF_EXPORT u32 rf_field_gate_met(u32 next_ft)    { return ref_field_gate_met(next_ft, mt_w_repaired_mask()); }
 static u32 ref_sync_field_tier(RefreshState *s, u32 min_tier) {
     if (min_tier >= REF_FIELD_TIERS) min_tier = REF_FIELD_TIERS - 1u;
     if (s->field_tier >= min_tier) return 0u;
@@ -2137,7 +2182,7 @@ static u32 ref_sync_field_tier(RefreshState *s, u32 min_tier) {
     if (s->drone_y >= s->h) s->drone_y = s->h - 1u;
     return 1u;
 }
-RF_EXPORT u32 rf_buy_field(void)       { return ref_buy_field(&g_rf); }
+RF_EXPORT u32 rf_buy_field(void)       { return ref_buy_field_gated(&g_rf, mt_w_repaired_mask()); }
 RF_EXPORT u32 rf_sync_field_tier(u32 min_tier) { return ref_sync_field_tier(&g_rf, min_tier); }
 RF_EXPORT u32 rf_ore_mask(void)        { return g_rf.ore_mask; }
 RF_EXPORT u32 rf_ore_cost(u32 o)       { return ref_ore_cost(o); }

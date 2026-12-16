@@ -1,18 +1,19 @@
 // BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.37';
-import { drawRobot } from './world.js?v=20261215.37';
-import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.37';
-import { createRefreshMusic } from './music.js?v=20261215.37';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.49';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.49';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.49';
-import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.49';
+import { loadCore } from './core.js?v=20261215.38';
+import { drawRobot } from './world.js?v=20261215.38';
+import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
+import { createRefreshMusic } from './music.js?v=20261215.38';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.50';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.50';
+import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
+import { initCoachUI } from './coach_tutor.js?v=20261216.50';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.37';
+} from './storage.js?v=20261215.38';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -198,6 +199,26 @@ let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
 botImg.src = 'assets/bot_sheet.webp?v=20261216.43';
 
+// Raster 8x2 DRAM Cell Tileset (128x128 per tile: Row 0 = unpowered, Row 1 = charged, Col 7 = glitch)
+const TILE_CELL = 128;
+const tilesImg = new Image();
+let tilesImgReady = false;
+tilesImg.onload = () => { tilesImgReady = true; if (ex) renderCanvas(); };
+tilesImg.src = 'assets/tiles_sheet.webp?v=20261215.39';
+
+function drawTileSprite(ctx, cx, cy, side, col, row, alpha = 1) {
+  if (!tilesImgReady) return false;
+  ctx.save();
+  if (alpha < 1) ctx.globalAlpha = alpha;
+  ctx.drawImage(
+    tilesImg,
+    col * TILE_CELL, row * TILE_CELL, TILE_CELL, TILE_CELL,
+    cx, cy, side, side
+  );
+  ctx.restore();
+  return true;
+}
+
 const botAnim = {
   state: 0,
   until: 0,
@@ -278,25 +299,28 @@ function countRepairedMemRegions() {
   return c;
 }
 
-/* Joined bidirectional gate: Drone Code Tier k (1..9) requires Hardware Region k-1 repaired */
+/* Joined bidirectional gates (single source of truth in C core/refresh.c) */
 function droneTierGate(nextTier) {
-  if (!ex || !ex.mt_w_is_repaired || nextTier < 1 || nextTier > 9) return { met: true, reqRid: -1 };
-  const reqRid = nextTier - 1;
-  return { met: ex.mt_w_is_repaired(reqRid) === 1, reqRid };
+  if (!ex || !ex.rf_tier_gate_met || !ex.rf_tier_req_region) return { met: true, reqRid: -1 };
+  const reqRid = ex.rf_tier_req_region(nextTier);
+  return { met: ex.rf_tier_gate_met(nextTier) === 1, reqRid };
 }
 
-/* Joined bidirectional gate: DRAM Grid expansion requires matching Hardware Region milestones */
 function fieldTierGate(nextFieldTier) {
-  const reqFixed = [0, 1, 2, 4, 7][nextFieldTier] || 0;
   const fixed = countRepairedMemRegions();
-  return { met: fixed >= reqFixed, reqFixed, fixed };
+  if (!ex || !ex.rf_field_gate_met || !ex.rf_field_req_regions) return { met: true, reqFixed: 0, fixed };
+  return {
+    met: ex.rf_field_gate_met(nextFieldTier) === 1,
+    reqFixed: ex.rf_field_req_regions(nextFieldTier),
+    fixed,
+  };
 }
 
 function syncMtBytesFromRfBank(saveNow = true) {
-  if (!ex || !ex.mt_w_set_state || !ex.mt_w_repaired_mask) return;
+  if (!ex || !ex.mt_w_set_bytes) return;
   const bank = ex.rf_bank_power() >>> 0;
   if ((ex.mt_w_recovered_bytes() >>> 0) !== bank) {
-    ex.mt_w_set_state(ex.mt_w_repaired_mask() >>> 0, bank);
+    ex.mt_w_set_bytes(bank);
   }
   if (memTree) memTree.syncExternalBytes(saveNow);
 }
@@ -305,10 +329,10 @@ function stepDroneTick() {
   const prevBank = ex.rf_bank_power() >>> 0;
   const st = ex.rf_step();
   const afterBank = ex.rf_bank_power() >>> 0;
-  if (afterBank > prevBank && ex.mt_w_recovered_bytes && ex.mt_w_set_state) {
+  if (afterBank > prevBank && ex.mt_w_recovered_bytes && ex.mt_w_add_bytes) {
     const earned = afterBank - prevBank;
-    const nextBytes = ((ex.mt_w_recovered_bytes() >>> 0) + earned) >>> 0;
-    ex.mt_w_set_state(ex.mt_w_repaired_mask() >>> 0, nextBytes);
+    ex.mt_w_add_bytes(earned);
+    const nextBytes = ex.mt_w_recovered_bytes() >>> 0;
     if (afterBank !== nextBytes) syncRfBankToMtBytes(nextBytes);
     if (memTree) memTree.syncExternalBytes(false);
   }
@@ -629,75 +653,98 @@ function renderCanvas(nowTs = performance.now()) {
       const cy = startY + y * (side + gap);
       const isGlitch = ex.rf_glitch_at && ex.rf_glitch_at(idx);
 
+      const tileCol = Math.max(0, Math.min(6, oreId));
       if (isGlitch) {
+        if (!drawTileSprite(ctx, cx, cy, side, 7, 0, 1)) {
+          ctx.save();
+          ctx.fillStyle = '#2A0826';
+          ctx.strokeStyle = '#E879F9';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, side, side, rad);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx + 4, cy + side - 4); ctx.lineTo(cx + side - 4, cy + 4);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.save();
-        ctx.fillStyle = '#2A0826';
-        ctx.strokeStyle = '#E879F9';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(cx, cy, side, side, rad);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(cx + 4, cy + side - 4); ctx.lineTo(cx + side - 4, cy + 4);
-        ctx.stroke();
         ctx.fillStyle = '#F0ABFC';
-        ctx.font = `800 ${Math.max(11, Math.round(side * 0.42))}px sans-serif`;
+        ctx.shadowColor = 'rgba(5,6,11,0.9)';
+        ctx.shadowBlur = 4;
+        ctx.font = `800 ${Math.max(11, Math.round(side * 0.36))}px sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('⚠', cx + side / 2, cy + side / 2);
         ctx.restore();
       } else if (ttl > 0) {
-        const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.35 + (pulse / 255) * 0.25) : ore.rgb;
         const lum = Math.max(0.28, alpha255 / 255);
-        const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
-        const midCol = mixRgb(DARK_KEY, col, lum);
-        const edgeCol = mixRgb(DARK_KEY, mixRgb(col, DARK_BG, 0.15), lum);
-        const borderCol = mixRgb([34, 41, 64], mixRgb(col, WHITE, 0.55), lum);
+        if (tilesImgReady) {
+          drawTileSprite(ctx, cx, cy, side, tileCol, 0, 1);
+          drawTileSprite(ctx, cx, cy, side, tileCol, 1, lum);
+          if (pulse > 0) {
+            ctx.save();
+            ctx.strokeStyle = `rgba(255, 232, 120, ${(0.35 + (pulse / 255) * 0.5).toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(cx + 1, cy + 1, side - 2, side - 2, rad);
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.35 + (pulse / 255) * 0.25) : ore.rgb;
+          const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
+          const midCol = mixRgb(DARK_KEY, col, lum);
+          const edgeCol = mixRgb(DARK_KEY, mixRgb(col, DARK_BG, 0.15), lum);
+          const borderCol = mixRgb([34, 41, 64], mixRgb(col, WHITE, 0.55), lum);
 
-        const g = ctx.createRadialGradient(
-          cx + side * 0.5, cy + side * 0.46, side * 0.05,
-          cx + side * 0.5, cy + side * 0.5, side * 0.72
-        );
-        g.addColorStop(0, rgbStr(coreCol));
-        g.addColorStop(0.62, rgbStr(midCol));
-        g.addColorStop(1, rgbStr(edgeCol));
+          const g = ctx.createRadialGradient(
+            cx + side * 0.5, cy + side * 0.46, side * 0.05,
+            cx + side * 0.5, cy + side * 0.5, side * 0.72
+          );
+          g.addColorStop(0, rgbStr(coreCol));
+          g.addColorStop(0.62, rgbStr(midCol));
+          g.addColorStop(1, rgbStr(edgeCol));
 
-        ctx.save();
-        ctx.shadowColor = rgbStr(col, Math.min(0.9, 0.35 + lum * 0.55));
-        ctx.shadowBlur = Math.round(side * (0.28 + lum * 0.22));
-        ctx.fillStyle = g;
-        ctx.strokeStyle = rgbStr(borderCol);
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(cx, cy, side, side, rad);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+          ctx.save();
+          ctx.shadowColor = rgbStr(col, Math.min(0.9, 0.35 + lum * 0.55));
+          ctx.shadowBlur = Math.round(side * (0.28 + lum * 0.22));
+          ctx.fillStyle = g;
+          ctx.strokeStyle = rgbStr(borderCol);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, side, side, rad);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
 
-        ctx.strokeStyle = rgbStr(WHITE, 0.28 * lum);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(cx + 1.5, cy + 1.5, side - 3, side - 3, Math.max(3, rad - 1));
-        ctx.stroke();
+          ctx.strokeStyle = rgbStr(WHITE, 0.28 * lum);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(cx + 1.5, cy + 1.5, side - 3, side - 3, Math.max(3, rad - 1));
+          ctx.stroke();
+        }
 
         const bw = Math.max(2, Math.round((side - 8) * frac));
-        ctx.fillStyle = 'rgba(5,6,11,0.42)';
+        ctx.fillStyle = 'rgba(5,6,11,0.55)';
         ctx.fillRect(cx + 4, cy + side - 5, side - 8, 2.5);
-        ctx.fillStyle = rgbStr(WHITE, 0.85);
+        ctx.fillStyle = rgbStr(WHITE, 0.9);
         ctx.fillRect(cx + 4, cy + side - 5, bw, 2.5);
       } else {
-        ctx.fillStyle = oreId === 6 ? '#1B0E14' : '#0D101B';
-        ctx.strokeStyle = oreId === 0 ? '#222940' : rgbStr(ore.rgb, 0.45);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(cx, cy, side, side, rad);
-        ctx.fill();
-        ctx.stroke();
+        if (!drawTileSprite(ctx, cx, cy, side, tileCol, 0, 1)) {
+          ctx.fillStyle = oreId === 6 ? '#1B0E14' : '#0D101B';
+          ctx.strokeStyle = oreId === 0 ? '#222940' : rgbStr(ore.rgb, 0.45);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, side, side, rad);
+          ctx.fill();
+          ctx.stroke();
+        }
 
         if (oreId === 1 && ex.rf_cell_hits(idx) > 0) {
-          ctx.fillStyle = rgbStr(ore.rgb, 0.9);
+          ctx.fillStyle = rgbStr(ore.rgb, 0.95);
           ctx.beginPath();
           ctx.arc(cx + side * 0.5, cy + side - 6, 3, 0, Math.PI * 2);
           ctx.fill();
@@ -2197,7 +2244,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261216.49');
+  core = await loadCore('./refresh.wasm?v=20261216.50');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2813,6 +2860,7 @@ async function boot() {
     return grew;
   }
 
+  let coach = null;
   memTree = createMemTreeController({
     ex,
     telemetry,
@@ -2833,7 +2881,11 @@ async function boot() {
       saveProgress();
       renderHud();
       renderShopStrip();
+      coach?.sync();
     },
+    onCoachRun: () => coach?.onRun(),
+    onCoachPurchase: (uid, cost) => coach?.onPurchase(uid, cost),
+    onCoachRegion: () => coach?.onRegionChanged(),
     onRegionRepaired: (_rid, bytes, info) => {
       syncRfBankToMtBytes(ex.mt_w_recovered_bytes());
       const grew = syncBoardGridFromMemTree();
@@ -2850,7 +2902,6 @@ async function boot() {
       }
     },
   });
-
   const newRunBtn = $('rf-new-run-btn');
   if (newRunBtn) {
     newRunBtn.addEventListener('click', () => {
@@ -2866,7 +2917,7 @@ async function boot() {
   }
 
   // Unify single currency between Drone Sandbox bank and EMP Memory Tree bytes
-  if (ex.mt_w_recovered_bytes && ex.mt_w_set_state) {
+  if (ex.mt_w_recovered_bytes && ex.mt_w_set_bytes) {
     const startMt = ex.mt_w_recovered_bytes() >>> 0;
     const startRf = ex.rf_bank_power() >>> 0;
     let boughtAnyUnlock = false;
@@ -2876,7 +2927,7 @@ async function boot() {
       }
     }
     if (startMt === 0 && startRf > 0 && ex.mt_w_repaired_mask() === 0 && !boughtAnyUnlock) {
-      ex.mt_w_set_state(0, startRf);
+      ex.mt_w_set_bytes(startRf);
       memTree.syncExternalBytes(true);
     } else {
       syncRfBankToMtBytes(startMt);
@@ -2910,6 +2961,24 @@ async function boot() {
     };
   });
   telemetry.registerStateProvider('register_mastery', () => regMastery.getSummary());
+
+  coach = initCoachUI({
+    ex,
+    mem: ex.memory,
+    onNavigateNode(node) {
+      if (!node) return;
+      if (node.kind === 'region') {
+        workspace.setPanelOpen('memtree', true);
+        memTree.selectNode(node.ref_id | 0);
+      } else if (node.kind === 'unlock') {
+        workspace.setPanelOpen('unlocks', true);
+      } else if (node.kind === 'chapter') {
+        memTree.openCourseChapter(node.ref_id | 0);
+      } else {
+        workspace.setPanelOpen('memtree', true);
+      }
+    },
+  });
   syncBoardGridFromMemTree();
   if (location.hash.includes('node=')) {
     workspace.setPanelOpen('memtree', true);
@@ -2937,11 +3006,11 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.37#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.38#bits' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.37#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.38#bubbles' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.37#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.38#grid' }),
     );
   });
   syncCanvasSize();
