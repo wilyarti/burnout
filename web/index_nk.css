@@ -814,6 +814,150 @@ body {
   background: var(--nk-zebra);
 }
 
+/* Monochrome schematic opcode icons + compact [pic] name buttons with tiny 1px border */
+.op-ic {
+  display: block;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+:root[data-theme="soft"] .op .op-ic,
+:root[data-theme="focus"] .op .op-ic {
+  width: 26px;
+  height: 26px;
+}
+
+:root[data-theme="soft"] .bcol-op-ic,
+:root[data-theme="focus"] .bcol-op-ic {
+  width: 22px;
+  height: 22px;
+}
+
+:root[data-theme="soft"] .bb-op-ic,
+:root[data-theme="focus"] .bb-op-ic {
+  width: 22px;
+  height: 22px;
+}
+
+:root[data-theme="soft"] .bubbles,
+:root[data-theme="focus"] .bubbles {
+  border-radius: 0;
+  border: 1px solid var(--nk-border);
+  box-shadow: none;
+}
+
+:root[data-theme="soft"] .bb-stage,
+:root[data-theme="focus"] .bb-stage,
+:root[data-theme="soft"] .bb-prog,
+:root[data-theme="focus"] .bb-prog {
+  border-radius: 0;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+}
+
+:root[data-theme="soft"] .bb-ph,
+:root[data-theme="focus"] .bb-ph {
+  border-radius: 0;
+  min-height: 28px;
+  padding: 3px 12px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+  color: var(--nk-text-dim);
+  box-shadow: none;
+}
+
+:root[data-theme="soft"] .bb-ph.on,
+:root[data-theme="focus"] .bb-ph.on {
+  background: var(--nk-accent);
+  border-color: var(--nk-accent-border);
+  color: var(--nk-accent-ink);
+}
+
+:root[data-theme="soft"] .bb-build,
+:root[data-theme="focus"] .bb-build {
+  min-height: 0;
+}
+
+:root[data-theme="soft"] .bb-ops,
+:root[data-theme="focus"] .bb-ops,
+:root[data-theme="soft"] .bb-delta,
+:root[data-theme="focus"] .bb-delta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+:root[data-theme="soft"] .bb-ops.two-row,
+:root[data-theme="focus"] .bb-ops.two-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 5px;
+}
+
+:root[data-theme="soft"] .bb-op,
+:root[data-theme="focus"] .bb-op,
+:root[data-theme="soft"] .bb-ops.two-row .bb-op,
+:root[data-theme="focus"] .bb-ops.two-row .bb-op {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 0;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-btn);
+  color: var(--nk-text);
+  box-shadow: none;
+  transform: none;
+}
+
+:root[data-theme="soft"] .bb-op:hover:not(:disabled),
+:root[data-theme="focus"] .bb-op:hover:not(:disabled) {
+  background: var(--nk-btn-hover);
+  border-color: var(--nk-border-strong);
+}
+
+:root[data-theme="soft"] .bb-op:active,
+:root[data-theme="focus"] .bb-op:active {
+  transform: none;
+  background: var(--nk-btn-active);
+  box-shadow: none;
+}
+
+:root[data-theme="soft"] .bb-op.on,
+:root[data-theme="focus"] .bb-op.on {
+  background: var(--nk-accent);
+  border-color: var(--nk-accent-border);
+  color: var(--nk-accent-ink);
+  box-shadow: none;
+}
+
+:root[data-theme="soft"] .bb-op b,
+:root[data-theme="focus"] .bb-op b,
+:root[data-theme="soft"] .bb-ops.two-row .bb-op b,
+:root[data-theme="focus"] .bb-ops.two-row .bb-op b {
+  font-size: 13.5px;
+  line-height: 1;
+}
+
+:root[data-theme="soft"] .bb-op small,
+:root[data-theme="focus"] .bb-op small,
+:root[data-theme="soft"] .bb-ops.two-row .bb-op small,
+:root[data-theme="focus"] .bb-ops.two-row .bb-op small {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--nk-text-dim);
+  line-height: 1;
+}
+
+:root[data-theme="soft"] .bb-op.on small,
+:root[data-theme="focus"] .bb-op.on small {
+  color: var(--nk-accent-ink);
+  opacity: 0.88;
+}
+
 :root[data-theme="soft"][data-details] .reg:last-child,
 :root[data-theme="focus"][data-details] .reg:last-child {
   border-bottom: 0;

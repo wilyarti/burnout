@@ -1,15 +1,15 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
-import { makeOpIcon } from './op_icons.js?v=20261216.99';
+import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey } from './storage.js?v=20261215.23';
 import { createBloom } from './bloom.js?v=20261215.23';
 import { createFx } from './theme.js?v=20261215.23';
 import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.23';
 import { createBoxes } from './boot.js?v=20261215.23';
-import { createBits } from './bits.js?v=20261216.99';
-import { createBubbles } from './bubbles.js?v=20261216.99';
+import { createBits } from './bits.js?v=20261217.104';
+import { createBubbles } from './bubbles.js?v=20261217.104';
 import { createGrid } from './grid.js?v=20261215.23';
 import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';

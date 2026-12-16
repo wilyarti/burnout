@@ -1681,17 +1681,21 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 
 .rf-hw-modal-head {
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-height: 40px;
 }
 
-.rf-hw-modal-head > span:last-child {
+.rf-hw-modal-title {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
 }
 
 .rf-hw-modal-ic {
@@ -1939,6 +1943,10 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 4px;
+}
+
+.hw-sb-regs.is-single {
+  grid-template-columns: minmax(150px, 240px);
 }
 
 .hw-sb-reg {
@@ -2212,17 +2220,22 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 
 /* Opcode microchip SVG icons (flat Nuklear-safe) */
 .rf-chip,
-.mt-pal .rf-sbtn {
+.mt-pal .rf-sbtn,
+.mt-cpal .rf-sbtn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid var(--nk-border);
 }
 
 .rf-op-ic {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   display: block;
   flex-shrink: 0;
+  color: currentColor;
 }
 
 /* Course modal clarity & polish (flat Nuklear) */
@@ -2519,4 +2532,14 @@ details.mt-addr-details[open] .mt-addr-sum-val {
     padding: 10px;
     gap: 10px;
   }
+}
+
+.hw-sb-bit.is-nib-gap {
+  margin-right: 6px;
+}
+
+.hw-sb-bit.is-mask1 {
+  background: var(--nk-subhead);
+  border-color: var(--nk-accent-border);
+  color: var(--nk-accent);
 }

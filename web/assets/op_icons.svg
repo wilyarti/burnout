@@ -1,320 +1,164 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
   <defs>
-    <filter id="neonGlow" x="-25%" y="-25%" width="150%" height="150%">
-      <feGaussianBlur stdDeviation="2.2" result="blur" />
-      <feMerge>
-        <feMergeNode in="blur" />
-        <feMergeNode in="SourceGraphic" />
-      </feMerge>
-    </filter>
+    <!-- Crisp monochrome (currentColor) RV32I & ARM64 schematic icons — bold, borderless, legible at 20-28px -->
 
-    <g id="op-chip-base">
-      <rect x="16" y="16" width="96" height="96" rx="16" fill="#0D101B" stroke="currentColor" stroke-width="2.5" />
-      <rect x="23" y="23" width="82" height="82" rx="11" fill="#070912" stroke="currentColor" stroke-width="1" opacity="0.45" />
-      <circle cx="28" cy="28" r="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45" />
-      <circle cx="100" cy="28" r="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45" />
-      <circle cx="28" cy="100" r="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45" />
-      <circle cx="100" cy="100" r="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.45" />
-      <g fill="currentColor" opacity="0.75">
-        <rect x="33" y="9" width="4" height="7" rx="1" />
-        <rect x="43" y="9" width="4" height="7" rx="1" />
-        <rect x="53" y="9" width="4" height="7" rx="1" />
-        <rect x="63" y="9" width="4" height="7" rx="1" />
-        <rect x="73" y="9" width="4" height="7" rx="1" />
-        <rect x="83" y="9" width="4" height="7" rx="1" />
-        <rect x="93" y="9" width="4" height="7" rx="1" />
-        <rect x="33" y="112" width="4" height="7" rx="1" />
-        <rect x="43" y="112" width="4" height="7" rx="1" />
-        <rect x="53" y="112" width="4" height="7" rx="1" />
-        <rect x="63" y="112" width="4" height="7" rx="1" />
-        <rect x="73" y="112" width="4" height="7" rx="1" />
-        <rect x="83" y="112" width="4" height="7" rx="1" />
-        <rect x="93" y="112" width="4" height="7" rx="1" />
-      </g>
-      <g fill="currentColor" opacity="0.75">
-        <rect x="9" y="33" width="7" height="4" rx="1" />
-        <rect x="9" y="43" width="7" height="4" rx="1" />
-        <rect x="9" y="53" width="7" height="4" rx="1" />
-        <rect x="9" y="63" width="7" height="4" rx="1" />
-        <rect x="9" y="73" width="7" height="4" rx="1" />
-        <rect x="9" y="83" width="7" height="4" rx="1" />
-        <rect x="9" y="93" width="7" height="4" rx="1" />
-        <rect x="112" y="33" width="7" height="4" rx="1" />
-        <rect x="112" y="43" width="7" height="4" rx="1" />
-        <rect x="112" y="53" width="7" height="4" rx="1" />
-        <rect x="112" y="63" width="7" height="4" rx="1" />
-        <rect x="112" y="73" width="7" height="4" rx="1" />
-        <rect x="112" y="83" width="7" height="4" rx="1" />
-        <rect x="112" y="93" width="7" height="4" rx="1" />
-      </g>
-    </g>
-
-    <!-- User's 6 original chip icons -->
-    <symbol id="op-li" viewBox="0 0 128 128">
-      <g color="#11E3FF">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <rect x="38" y="68" width="52" height="24" rx="5" fill="#11E3FF" fill-opacity="0.12" stroke="#11E3FF" stroke-width="3" />
-          <polygon points="64,28 73,37 64,46 55,37" fill="#11E3FF" />
-          <path d="M64 46v24M55 61l9 9 9-9" fill="none" stroke="#11E3FF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-        <path d="M32 80h6M90 80h6M46 92v6M82 92v6" stroke="#11E3FF" stroke-width="1.5" opacity="0.5" />
-      </g>
+    <!-- li / mov: immediate diamond loading down into register box -->
+    <symbol id="op-li" viewBox="0 0 24 24">
+      <polygon points="12,2 15.5,5.5 12,9 8.5,5.5" fill="currentColor" />
+      <path d="M12 9v6.5M8.8 12.6 12 15.8l3.2-3.2" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" />
+      <rect x="4" y="17.5" width="16" height="4.5" fill="none" stroke="currentColor" stroke-width="2" />
     </symbol>
 
-    <symbol id="op-mv" viewBox="0 0 128 128">
-      <g color="#2DFF46">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M26 42h76M26 86h76" stroke="#2DFF46" stroke-width="1.8" opacity="0.55" />
-          <circle cx="44" cy="42" r="2.5" fill="#2DFF46" />
-          <circle cx="84" cy="42" r="2.5" fill="#2DFF46" />
-          <circle cx="44" cy="86" r="2.5" fill="#2DFF46" />
-          <circle cx="84" cy="86" r="2.5" fill="#2DFF46" />
-          <rect x="30" y="52" width="22" height="24" rx="4" fill="#2DFF46" fill-opacity="0.15" stroke="#2DFF46" stroke-width="2.8" />
-          <rect x="76" y="52" width="22" height="24" rx="4" fill="none" stroke="#2DFF46" stroke-width="2.8" />
-          <path d="M52 64h22M67 57l7 7-7 7" fill="none" stroke="#2DFF46" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-      </g>
+    <!-- lui / auipc: load upper half of register -->
+    <symbol id="op-lui" viewBox="0 0 24 24">
+      <rect x="3" y="13" width="18" height="8" fill="none" stroke="currentColor" stroke-width="2" />
+      <rect x="3" y="13" width="9" height="8" fill="currentColor" />
+      <path d="M7.5 3v7M4.5 7.2 7.5 10.2l3-3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-add" viewBox="0 0 128 128">
-      <g color="#11E3FF">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M48 33v16M40 41h16" stroke="#11E3FF" stroke-width="3.8" stroke-linecap="round" />
-          <circle cx="34" cy="54" r="3" fill="#11E3FF" />
-          <circle cx="34" cy="80" r="3" fill="#11E3FF" />
-          <path d="M37 54h18l14 13h27M37 80h18l14-13" fill="none" stroke="#11E3FF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="69" cy="67" r="3.5" fill="#11E3FF" />
-        </g>
-      </g>
+    <!-- mv: copy source register box to destination register box -->
+    <symbol id="op-mv" viewBox="0 0 24 24">
+      <rect x="2" y="7" width="6.5" height="10" fill="currentColor" />
+      <rect x="15.5" y="7" width="6.5" height="10" fill="none" stroke="currentColor" stroke-width="2" />
+      <path d="M9.5 12h4.8M12 9.2 14.8 12 12 14.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-addi" viewBox="0 0 128 128">
-      <g color="#FACC15">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M48 33v16M40 41h16" stroke="#FACC15" stroke-width="3.8" stroke-linecap="round" />
-          <circle cx="34" cy="54" r="3" fill="#FACC15" />
-          <polygon points="34,74 40,80 34,86 28,80" fill="#FACC15" />
-          <path d="M37 54h18l14 13h27M40 80h15l14-13" fill="none" stroke="#FACC15" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="69" cy="67" r="3.5" fill="#FACC15" />
-        </g>
-      </g>
+    <!-- add: bold plus with register bus dots -->
+    <symbol id="op-add" viewBox="0 0 24 24">
+      <path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-slli" viewBox="0 0 128 128">
-      <g color="#FF9700">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M26 42h18l8-6h24l8 6h18M26 86h18l8 6h24l8-6h18" fill="none" stroke="#FF9700" stroke-width="2" opacity="0.7" />
-          <path d="M58 51l-13 13 13 13M74 51l-13 13 13 13" fill="none" stroke="#FF9700" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M76 64h22" stroke="#FF9700" stroke-width="3" stroke-linecap="round" />
-          <circle cx="76" cy="64" r="3.5" fill="#FF9700" />
-        </g>
-      </g>
+    <!-- addi: bold plus + immediate diamond -->
+    <symbol id="op-addi" viewBox="0 0 24 24">
+      <path d="M8.5 5v14M2 12h13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
+      <polygon points="18.5,8.5 22,12 18.5,15.5 15,12" fill="currentColor" />
     </symbol>
 
-    <symbol id="op-srli" viewBox="0 0 128 128">
-      <g color="#A855F7">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M26 42h18l8-6h24l8 6h18M26 86h18l8 6h24l8-6h18" fill="none" stroke="#A855F7" stroke-width="2" opacity="0.7" />
-          <path d="M70 51l13 13-13 13M54 51l13 13-13 13" fill="none" stroke="#A855F7" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M30 64h22" stroke="#A855F7" stroke-width="3" stroke-linecap="round" />
-          <circle cx="52" cy="64" r="3.5" fill="#A855F7" />
-        </g>
-      </g>
+    <!-- sub: bold minus -->
+    <symbol id="op-sub" viewBox="0 0 24 24">
+      <path d="M4 12h16" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="square" />
     </symbol>
 
-    <!-- Arithmetic & Bitwise Logic Gates -->
-    <symbol id="op-sub" viewBox="0 0 128 128">
-      <g color="#F43F5E">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M40 41h16" stroke="#F43F5E" stroke-width="3.8" stroke-linecap="round" />
-          <circle cx="34" cy="54" r="3" fill="#F43F5E" />
-          <circle cx="34" cy="80" r="3" fill="#F43F5E" />
-          <path d="M37 54h18l14 13h27M37 80h18l14-13" fill="none" stroke="#F43F5E" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="69" cy="67" r="3.5" fill="#F43F5E" />
-        </g>
-      </g>
+    <!-- mul: bold multiply cross -->
+    <symbol id="op-mul" viewBox="0 0 24 24">
+      <path d="M5.5 5.5l13 13M18.5 5.5l-13 13" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-mul" viewBox="0 0 128 128">
-      <g color="#FDE047">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M42 35l12 12M54 35l-12 12" stroke="#FDE047" stroke-width="3.6" stroke-linecap="round" />
-          <circle cx="34" cy="56" r="3" fill="#FDE047" />
-          <circle cx="34" cy="82" r="3" fill="#FDE047" />
-          <path d="M37 56h18l14 13h27M37 82h18l14-13" fill="none" stroke="#FDE047" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="69" cy="69" r="3.5" fill="#FDE047" />
-        </g>
-      </g>
+    <!-- sll / slli: shift left << -->
+    <symbol id="op-slli" viewBox="0 0 24 24">
+      <path d="M11.5 5.5 5 12l6.5 6.5M19 5.5 12.5 12 19 18.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" />
     </symbol>
 
-    <symbol id="op-and" viewBox="0 0 128 128">
-      <g color="#38BDF8">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M29 52h17M29 76h17M84 64h16" stroke="#38BDF8" stroke-width="3" stroke-linecap="round" />
-          <path d="M46 44h18a20 20 0 0 1 0 40H46Z" fill="#38BDF8" fill-opacity="0.14" stroke="#38BDF8" stroke-width="3.2" stroke-linejoin="round" />
-        </g>
-      </g>
+    <!-- srl / srli: logical shift right >> -->
+    <symbol id="op-srli" viewBox="0 0 24 24">
+      <path d="M5 5.5 11.5 12 5 18.5M12.5 5.5 19 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" />
     </symbol>
 
-    <symbol id="op-or" viewBox="0 0 128 128">
-      <g color="#34D399">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M29 52h19M29 76h19M86 64h14" stroke="#34D399" stroke-width="3" stroke-linecap="round" />
-          <path d="M44 44c8 12 8 28 0 40h15c13 0 22-8 27-20-5-12-14-20-27-20Z" fill="#34D399" fill-opacity="0.14" stroke="#34D399" stroke-width="3.2" stroke-linejoin="round" />
-        </g>
-      </g>
+    <!-- sra / srai: arithmetic shift right |>> (sign-bit preserved) -->
+    <symbol id="op-srai" viewBox="0 0 24 24">
+      <path d="M3.5 5v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
+      <path d="M8.5 6 14 12l-5.5 6M15 6l5.5 6-5.5 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" />
     </symbol>
 
-    <symbol id="op-xor" viewBox="0 0 128 128">
-      <g color="#E879F9">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M27 52h17M27 76h17M88 64h13" stroke="#E879F9" stroke-width="3" stroke-linecap="round" />
-          <path d="M40 44c7 12 7 28 0 40" fill="none" stroke="#E879F9" stroke-width="3" stroke-linecap="round" />
-          <path d="M48 44c8 12 8 28 0 40h13c13 0 22-8 27-20-5-12-14-20-27-20Z" fill="#E879F9" fill-opacity="0.14" stroke="#E879F9" stroke-width="3.2" stroke-linejoin="round" />
-        </g>
-      </g>
+    <!-- and / andi: bold IEEE AND logic gate -->
+    <symbol id="op-and" viewBox="0 0 24 24">
+      <path d="M2 8.5h4.5M2 15.5h4.5M18 12h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+      <path d="M6.5 5H12a7 7 0 0 1 0 14H6.5Z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="miter" />
     </symbol>
 
-    <symbol id="op-not" viewBox="0 0 128 128">
-      <g color="#FB7185">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M28 64h16M86 64h14" stroke="#FB7185" stroke-width="3" stroke-linecap="round" />
-          <polygon points="44,44 76,64 44,84" fill="#FB7185" fill-opacity="0.14" stroke="#FB7185" stroke-width="3.2" stroke-linejoin="round" />
-          <circle cx="81" cy="64" r="5" fill="#070912" stroke="#FB7185" stroke-width="3" />
-        </g>
-      </g>
+    <!-- or / ori: bold IEEE OR logic gate -->
+    <symbol id="op-or" viewBox="0 0 24 24">
+      <path d="M2 8.5h5.2M2 15.5h5.2M18.5 12h3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+      <path d="M5.5 5c2.6 4.2 2.6 9.8 0 14h5c4.3 0 7-2.7 8.5-7-1.5-4.3-4.2-7-8.5-7Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
     </symbol>
 
-    <!-- Memory Load & Store -->
-    <symbol id="op-lw" viewBox="0 0 128 128">
-      <g color="#22D3EE">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <rect x="40" y="30" width="48" height="18" rx="4" fill="#22D3EE" fill-opacity="0.16" stroke="#22D3EE" stroke-width="2.8" />
-          <rect x="34" y="78" width="60" height="18" rx="3" fill="none" stroke="#22D3EE" stroke-width="2.6" />
-          <path d="M54 78v18M74 78v18" stroke="#22D3EE" stroke-width="2" opacity="0.65" />
-          <path d="M64 76V52M55 60l9-9 9 9" fill="none" stroke="#22D3EE" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-      </g>
+    <!-- xor / xori: bold IEEE XOR logic gate -->
+    <symbol id="op-xor" viewBox="0 0 24 24">
+      <path d="M1.5 8.5h4.2M1.5 15.5h4.2M19.2 12H22.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+      <path d="M4.5 5c2.3 4.2 2.3 9.8 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      <path d="M7.5 5c2.4 4.2 2.4 9.8 0 14h4c4.1 0 6.6-2.7 8-7-1.4-4.3-3.9-7-8-7Z" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" />
     </symbol>
 
-    <symbol id="op-sw" viewBox="0 0 128 128">
-      <g color="#FB923C">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <rect x="40" y="30" width="48" height="18" rx="4" fill="#FB923C" fill-opacity="0.16" stroke="#FB923C" stroke-width="2.8" />
-          <rect x="34" y="78" width="60" height="18" rx="3" fill="none" stroke="#FB923C" stroke-width="2.6" />
-          <path d="M54 78v18M74 78v18" stroke="#FB923C" stroke-width="2" opacity="0.65" />
-          <path d="M64 49v24M55 65l9 9 9-9" fill="none" stroke="#FB923C" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-      </g>
+    <!-- not / neg: bold IEEE NOT inverter gate -->
+    <symbol id="op-not" viewBox="0 0 24 24">
+      <path d="M2 12h3.5M19 12h3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+      <polygon points="5.5,5.5 15,12 5.5,18.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="miter" />
+      <circle cx="17.2" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="2" />
     </symbol>
 
-    <!-- Branches & Control Flow -->
-    <symbol id="op-beq" viewBox="0 0 128 128">
-      <g color="#4ADE80">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M36 37h18M36 45h18" stroke="#4ADE80" stroke-width="3.4" stroke-linecap="round" />
-          <path d="M29 70h26l18-16h22M55 70l18 14h22" fill="none" stroke="#4ADE80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M88 47l7 7-7 7" fill="none" stroke="#4ADE80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="55" cy="70" r="3.5" fill="#4ADE80" />
-        </g>
-      </g>
+    <!-- lw / lb / lh / ldr: load up from memory cells into register -->
+    <symbol id="op-lw" viewBox="0 0 24 24">
+      <rect x="4" y="16.5" width="16" height="5" fill="none" stroke="currentColor" stroke-width="1.9" />
+      <path d="M9.5 16.5v5M14.5 16.5v5" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <path d="M12 15V4.5M8 8.5 12 4.5l4 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-bne" viewBox="0 0 128 128">
-      <g color="#FBBF24">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M35 37h18M35 45h18M49 32l-10 18" stroke="#FBBF24" stroke-width="3.2" stroke-linecap="round" />
-          <path d="M29 70h26l18-16h22M55 70l18 14h22" fill="none" stroke="#FBBF24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M88 47l7 7-7 7" fill="none" stroke="#FBBF24" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="55" cy="70" r="3.5" fill="#FBBF24" />
-        </g>
-      </g>
+    <!-- sw / sb / sh / str: store down from register into memory cells -->
+    <symbol id="op-sw" viewBox="0 0 24 24">
+      <rect x="4" y="16.5" width="16" height="5" fill="none" stroke="currentColor" stroke-width="1.9" />
+      <path d="M9.5 16.5v5M14.5 16.5v5" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <path d="M12 3.5v10.5M8 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-blt" viewBox="0 0 128 128">
-      <g color="#60A5FA">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M51 33l-13 8 13 8" fill="none" stroke="#60A5FA" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M29 70h26l18-16h22M55 70l18 14h22" fill="none" stroke="#60A5FA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M88 47l7 7-7 7" fill="none" stroke="#60A5FA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="55" cy="70" r="3.5" fill="#60A5FA" />
-        </g>
-      </g>
+    <!-- beq: equal (=) + branch arrow -->
+    <symbol id="op-beq" viewBox="0 0 24 24">
+      <path d="M3 6h7M3 10h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
+      <path d="M3 17h7l5-6h6M10 17l5 4h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M18.5 8.5 21 11l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-bge" viewBox="0 0 128 128">
-      <g color="#818CF8">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M37 32l13 7-13 7M37 51h14" fill="none" stroke="#818CF8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M29 72h26l18-16h22M55 72l18 14h22" fill="none" stroke="#818CF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M88 49l7 7-7 7" fill="none" stroke="#818CF8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="55" cy="72" r="3.5" fill="#818CF8" />
-        </g>
-      </g>
+    <!-- bne: not-equal (!=) + branch arrow -->
+    <symbol id="op-bne" viewBox="0 0 24 24">
+      <path d="M3 6h7M3 10h7M8.5 3.5l-4 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
+      <path d="M3 17h7l5-6h6M10 17l5 4h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M18.5 8.5 21 11l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-j" viewBox="0 0 128 128">
-      <g color="#F97316">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M32 82h64" stroke="#F97316" stroke-width="2" stroke-dasharray="4 5" opacity="0.55" />
-          <path d="M34 80c6-34 52-34 58-2" fill="none" stroke="#F97316" stroke-width="3.6" stroke-linecap="round" />
-          <path d="M83 70l9 10 8-11" fill="none" stroke="#F97316" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="34" cy="80" r="3.8" fill="#F97316" />
-        </g>
-      </g>
+    <!-- blt: less-than (<) + branch arrow -->
+    <symbol id="op-blt" viewBox="0 0 24 24">
+      <path d="M9.5 4 4 7.5 9.5 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M3 17h7l5-6h6M10 17l5 4h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M18.5 8.5 21 11l-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-jal" viewBox="0 0 128 128">
-      <g color="#C084FC">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <rect x="29" y="74" width="14" height="14" rx="3" fill="#C084FC" fill-opacity="0.22" stroke="#C084FC" stroke-width="2.6" />
-          <path d="M36 74c8-32 48-32 56-2" fill="none" stroke="#C084FC" stroke-width="3.5" stroke-linecap="round" />
-          <path d="M83 65l9 9 8-10" fill="none" stroke="#C084FC" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M43 81h45" stroke="#C084FC" stroke-width="2" stroke-dasharray="4 4" opacity="0.6" />
-        </g>
-      </g>
+    <!-- bge: greater-or-equal (>=) + branch arrow -->
+    <symbol id="op-bge" viewBox="0 0 24 24">
+      <path d="M4 3.5 9.5 6.5 4 9.5M4 12h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M3 17.5h7l5-6h6M10 17.5l5 3.5h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M18.5 9 21 11.5 18.5 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-ret" viewBox="0 0 128 128">
-      <g color="#2DD4BF">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M38 48h36a16 16 0 0 1 0 32H36" fill="none" stroke="#2DD4BF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M46 70l-12 10 12 10" fill="none" stroke="#2DD4BF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
-          <circle cx="38" cy="48" r="3.6" fill="#2DD4BF" />
-        </g>
-      </g>
+    <!-- slt / slti / sltu / sltiu: set less-than (< -> 1/0 flag) -->
+    <symbol id="op-slt" viewBox="0 0 24 24">
+      <path d="M11 6 4.5 12 11 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" stroke-linejoin="miter" />
+      <path d="M15 9.5h4.5M17.5 7v10M15 17h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" />
     </symbol>
 
-    <symbol id="op-nop" viewBox="0 0 128 128">
-      <g color="#94A3B8">
-        <use href="#op-chip-base" />
-        <g filter="url(#neonGlow)">
-          <path d="M29 64h22M77 64h22" stroke="#94A3B8" stroke-width="3" stroke-linecap="round" />
-          <circle cx="64" cy="64" r="13" fill="none" stroke="#94A3B8" stroke-width="2.8" stroke-dasharray="4 4" />
-          <circle cx="64" cy="64" r="3" fill="#94A3B8" />
-        </g>
-      </g>
+    <!-- j / b: unconditional jump arc -->
+    <symbol id="op-j" viewBox="0 0 24 24">
+      <circle cx="4.5" cy="17.5" r="2.2" fill="currentColor" />
+      <path d="M5 16C7 5.5 17 5.5 19.5 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
+      <path d="M16 13.5 19.5 17 22 12.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" />
+    </symbol>
+
+    <!-- jal / call: jump and link (square link box + arc) -->
+    <symbol id="op-jal" viewBox="0 0 24 24">
+      <rect x="2.5" y="15" width="5" height="5" fill="currentColor" />
+      <path d="M5.5 15C7.5 5.5 17 5.5 19.5 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
+      <path d="M16 13.5 19.5 17 22 12.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" />
+    </symbol>
+
+    <!-- ret / jalr: return U-turn arrow -->
+    <symbol id="op-ret" viewBox="0 0 24 24">
+      <path d="M6 7h9a5 5 0 0 1 0 10H5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
+      <path d="M9.5 13.5 5.5 17l4 3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter" />
+      <circle cx="5.5" cy="7" r="2" fill="currentColor" />
+    </symbol>
+
+    <!-- nop: pass-through wire with empty ring -->
+    <symbol id="op-nop" viewBox="0 0 24 24">
+      <path d="M2 12h5.5M16.5 12H22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square" />
+      <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2" />
     </symbol>
   </defs>
 </svg>

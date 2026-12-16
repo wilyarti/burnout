@@ -1,8 +1,8 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Rules v2 Size Budgets & Earnings Upgrades (Issues #69, #74, #86).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { makeOpIcon } from './op_icons.js?v=20261216.99';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.103';
+import { makeOpIcon } from './op_icons.js?v=20261217.104';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.107';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -21,41 +21,64 @@ const FAULT_NAMES = [
   'Mixed per row → damage table + syndrome',
 ];
 
+const SMALL_PRELOAD_HDR = [
+  '# a0 = current 1-bit cell (0 or 1)',
+  '# a0 = current 4-bit nibble (0000..1111)',
+  '# a0 = current 8-bit byte (0x00..0xFF)',
+  '# a0 = current 32-bit word',
+];
+
+function stageFocusOp(rid) {
+  if (rid === 0) return 'xori';
+  if (rid === 1) return 'andi';
+  if (rid === 2) return 'ori';
+  if (rid === 3) return 'srli';
+  return '';
+}
+
+function stageExampleOp(rid) {
+  if (rid === 0) return 'xori a0, a0, 1';
+  if (rid === 1) return 'andi a0, a0, 5';
+  if (rid === 2) return 'ori a0, a0, 0xA5';
+  if (rid === 3) return 'srli a0, a0, 2';
+  return 'lw t0, 0(a0)';
+}
+
 /* Composable RV32I instruction palettes (gated ONLY by lesson + quiz via mt_w_op_unlocked, never Bytes) */
 const PALETTE_SINGLE_OPS = [
-  { op: 4,  label: 'xori a0,a0,1',   rd: 10, rs1: 10, rs2: 0,  imm: 1,    insnGroup: 0 },
-  { op: 5,  label: 'andi a0,a0,5',   rd: 10, rs1: 10, rs2: 0,  imm: 5,    insnGroup: 1 },
-  { op: 6,  label: 'ori a0,a0,0xA5', rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, insnGroup: 2 },
-  { op: 8,  label: 'srli a0,a0,2',   rd: 10, rs1: 10, rs2: 0,  imm: 2,    insnGroup: 3 },
-  { op: 1,  label: 'nop (addi +0)',  rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
+  { op: 4,  label: 'xori a0, a0, 1',    rd: 10, rs1: 10, rs2: 0,  imm: 1,    insnGroup: 0, minRid: 0, focusOp: 'xori' },
+  { op: 5,  label: 'andi a0, a0, 5',    rd: 10, rs1: 10, rs2: 0,  imm: 5,    insnGroup: 1, minRid: 1, focusOp: 'andi' },
+  { op: 6,  label: 'ori a0, a0, 0xA5',  rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, insnGroup: 2, minRid: 2, focusOp: 'ori' },
+  { op: 8,  label: 'srli a0, a0, 2',    rd: 10, rs1: 10, rs2: 0,  imm: 2,    insnGroup: 3, minRid: 3, focusOp: 'srli' },
+  { op: 1,  label: 'nop (addi +0)',     rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0, minRid: 0, focusOp: '' },
 ];
 
 const PALETTE_LOOP_OPS = [
-  { op: 12, label: 'lw t0,0(a0)',    rd: 5,  rs1: 10, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 12, label: 'lw t1,0(a4)',    rd: 6,  rs1: 14, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 20, label: 'lbu t0,0(a1)',   rd: 5,  rs1: 11, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 12, label: 'lw t2,0(a5)',    rd: 7,  rs1: 15, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 10, label: 'and t0,t0,t1',   rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 1 },
-  { op: 9,  label: 'xor t0,t0,t1',   rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 6 },
-  { op: 13, label: 'sw t0,0(a0)',    rd: 0,  rs1: 10, rs2: 5,  imm: 0,    insnGroup: 5 },
-  { op: 13, label: 'sw t0,0(t2)',    rd: 0,  rs1: 7,  rs2: 5,  imm: 0,    insnGroup: 5 },
-  { op: 1,  label: 'addi a0,a0,4',   rd: 10, rs1: 10, rs2: 0,  imm: 4,    insnGroup: 0 },
-  { op: 1,  label: 'addi a4,a4,4',   rd: 14, rs1: 14, rs2: 0,  imm: 4,    insnGroup: 0 },
-  { op: 1,  label: 'addi a1,a1,1',   rd: 11, rs1: 11, rs2: 0,  imm: 1,    insnGroup: 0 },
-  { op: 1,  label: 'addi a5,a5,4',   rd: 15, rs1: 15, rs2: 0,  imm: 4,    insnGroup: 0 },
-  { op: 1,  label: 'addi a2,a2,-1',  rd: 12, rs1: 12, rs2: 0,  imm: -1,   insnGroup: 0 },
-  { op: 14, label: 'beq t0,x0,5',    rd: 0,  rs1: 5,  rs2: 0,  imm: 5,    insnGroup: 4 },
-  { op: 15, label: 'bne a2,x0,-7',   rd: 0,  rs1: 12, rs2: 0,  imm: -7,   insnGroup: 4 },
-  { op: 15, label: 'bne a2,x0,-10',  rd: 0,  rs1: 12, rs2: 0,  imm: -10,  insnGroup: 4 },
-  { op: 0,  label: 'li t0,0',        rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
-  { op: 5,  label: 'andi t1,t0,15',  rd: 6,  rs1: 5,  rs2: 0,  imm: 15,   insnGroup: 1 },
-  { op: 7,  label: 'slli t1,t1,2',   rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
-  { op: 2,  label: 'add t2,a0,t1',   rd: 7,  rs1: 10, rs2: 6,  imm: 0,    insnGroup: 6 },
-  { op: 3,  label: 'sub t3,t2,a0',   rd: 28, rs1: 7,  rs2: 10, imm: 0,    insnGroup: 6 },
-  { op: 16, label: 'blt t0,a2,-9',   rd: 0,  rs1: 5,  rs2: 12, imm: -9,   insnGroup: 4 },
-  { op: 18, label: 'jal ra,5',       rd: 1,  rs1: 0,  rs2: 0,  imm: 5,    insnGroup: 7 },
-  { op: 18, label: 'jal x0,8',       rd: 0,  rs1: 0,  rs2: 0,  imm: 8,    insnGroup: 7 },
-  { op: 19, label: 'ret',            rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
+  { op: 12, label: 'lw t0, 0(a0)',      rd: 5,  rs1: 10, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 12, label: 'lw t1, 0(a4)',      rd: 6,  rs1: 14, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 20, label: 'lbu t0, 0(a1)',     rd: 5,  rs1: 11, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 12, label: 'lw t2, 0(a5)',      rd: 7,  rs1: 15, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 10, label: 'and t0, t0, t1',    rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 1 },
+  { op: 9,  label: 'xor t0, t0, t1',    rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 6 },
+  { op: 13, label: 'sw t0, 0(a0)',      rd: 0,  rs1: 10, rs2: 5,  imm: 0,    insnGroup: 5 },
+  { op: 13, label: 'sw t0, 0(t2)',      rd: 0,  rs1: 7,  rs2: 5,  imm: 0,    insnGroup: 5 },
+  { op: 1,  label: 'addi a0, a0, 4',    rd: 10, rs1: 10, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 1,  label: 'addi a4, a4, 4',    rd: 14, rs1: 14, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 1,  label: 'addi a1, a1, 1',    rd: 11, rs1: 11, rs2: 0,  imm: 1,    insnGroup: 0 },
+  { op: 1,  label: 'addi a5, a5, 4',    rd: 15, rs1: 15, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 1,  label: 'addi a2, a2, -1',   rd: 12, rs1: 12, rs2: 0,  imm: -1,   insnGroup: 0 },
+  { op: 14, label: 'beq t0, x0, 5',     rd: 0,  rs1: 5,  rs2: 0,  imm: 5,    insnGroup: 4 },
+  { op: 15, label: 'bne a2, x0, -7',    rd: 0,  rs1: 12, rs2: 0,  imm: -7,   insnGroup: 4 },
+  { op: 15, label: 'bne a2, x0, -10',   rd: 0,  rs1: 12, rs2: 0,  imm: -10,  insnGroup: 4 },
+  { op: 0,  label: 'li t0, 0',          rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
+  { op: 5,  label: 'andi t1, t0, 15',   rd: 6,  rs1: 5,  rs2: 0,  imm: 15,   insnGroup: 1 },
+  { op: 7,  label: 'slli t1, t1, 2',    rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
+  { op: 2,  label: 'add t2, a0, t1',    rd: 7,  rs1: 10, rs2: 6,  imm: 0,    insnGroup: 6 },
+  { op: 3,  label: 'sub t3, t2, a0',    rd: 28, rs1: 7,  rs2: 10, imm: 0,    insnGroup: 6 },
+  { op: 16, label: 'blt t0, a2, -9',    rd: 0,  rs1: 5,  rs2: 12, imm: -9,   insnGroup: 4 },
+  { op: 18, label: 'jal ra, 5',         rd: 1,  rs1: 0,  rs2: 0,  imm: 5,    insnGroup: 7 },
+  { op: 18, label: 'jal x0, 8',         rd: 0,  rs1: 0,  rs2: 0,  imm: 8,    insnGroup: 7 },
+  { op: 19, label: 'ret',               rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
 ];
 
 const h = (tag, cls, text) => {
@@ -68,10 +91,10 @@ const h = (tag, cls, text) => {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const HW_STAGES = [
-  { short: 'Bit',    spec: '1b',    full: '1×1 Dead Cell' },
-  { short: 'Nibble', spec: '4b',    full: 'Nibble Strip' },
-  { short: 'Byte',   spec: '8b',    full: 'Byte Row' },
-  { short: 'Word',   spec: '32b',   full: 'Word (32b)' },
+  { short: 'Bit',    spec: '1-bit',  full: '1×1 Dead Cell' },
+  { short: 'Nibble', spec: '4-bit',  full: 'Nibble Strip' },
+  { short: 'Byte',   spec: '8-bit',  full: 'Byte Row' },
+  { short: 'Word',   spec: '32-bit', full: 'Word (32-bit)' },
   { short: 'Cache',  spec: '12W',   full: 'L-Shape Cache' },
   { short: 'Ring',   spec: '16W',   full: 'Ring Buffer' },
   { short: 'Hole',   spec: '16×32', full: 'Hole Page' },
@@ -573,6 +596,22 @@ export function createMemTreeController({
     return s;
   }
 
+  function fmtStageShort(v, bits) {
+    const u = bits >= 32 ? (v >>> 0) : ((v >>> 0) & ((1 << bits) - 1));
+    if (bits === 1) return String(u & 1);
+    if (bits === 4) return `0x${u.toString(16).toUpperCase()}`;
+    if (bits === 8) return hex32(u, 2);
+    return hex32(u, Math.max(1, Math.ceil(bits / 4)));
+  }
+
+  function fmtStageVal(v, bits) {
+    const u = bits >= 32 ? (v >>> 0) : ((v >>> 0) & ((1 << bits) - 1));
+    if (bits === 1) return `${u & 1}`;
+    if (bits === 4) return `${binStr(u, 4)} (0x${u.toString(16).toUpperCase()})`;
+    if (bits === 8) return hex32(u, 2);
+    return hex32(u, Math.max(1, Math.ceil(bits / 4)));
+  }
+
   function countRepaired10() {
     const mask = ex.mt_w_repaired_mask() >>> 0;
     let c = 0;
@@ -744,7 +783,7 @@ export function createMemTreeController({
     const txt = h('span', 'mt-suggest-txt', msg);
     const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
     takeBtn.type = 'button';
-    takeBtn.addEventListener('click', () => courseModal.openChapter(targetCh, targetPuz));
+    takeBtn.addEventListener('click', () => courseModal.openChapter(targetCh, targetPuz, showAfter3 ? stageFocusOp(rid) : ''));
 
     const skipBtn = h('button', 'rf-sbtn', 'Try anyway');
     skipBtn.type = 'button';
@@ -1256,7 +1295,7 @@ export function createMemTreeController({
       const acts = h('span', 'mt-missing-insn-acts');
       const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
       takeBtn.type = 'button';
-      takeBtn.addEventListener('click', () => courseModal.openChapter(ch, puz));
+      takeBtn.addEventListener('click', () => courseModal.openChapter(ch, puz, mnem.toLowerCase()));
       const tryBtn = h('button', 'rf-sbtn', 'Skip & Unlock');
       tryBtn.type = 'button';
       tryBtn.addEventListener('click', () => {
@@ -1338,7 +1377,7 @@ export function createMemTreeController({
           h('span', 'mono mt-row-idx', `R${r}`),
           h('span', 'mono mt-row-bad', `BAD ${badTxt}`),
           h('span', 'mono mt-row-good', `GOOD ${goodTxt}`),
-          h('span', 'mt-row-ok mono', broken === 0 ? '✓' : `${broken}b`)
+          h('span', 'mt-row-ok mono', broken === 0 ? '✓' : `${broken} ${broken === 1 ? 'bit' : 'bits'}`)
         );
         list.appendChild(rowEl);
 
@@ -1351,8 +1390,8 @@ export function createMemTreeController({
           outRow.append(
             h('span', 'mono mt-out-lbl', 'OUT'),
             renderBitDiff(outVal, good, bits),
-            h('span', 'mono mt-out-hex', hex32(outVal, Math.max(2, Math.ceil(bits / 4)))),
-            h('span', 'mono mt-out-diff', diffCnt === 0 ? '✓ match' : `${diffCnt}b off`)
+            h('span', 'mono mt-out-hex', fmtStageShort(outVal, bits)),
+            h('span', 'mono mt-out-diff', diffCnt === 0 ? '✓ match' : `${diffCnt} ${diffCnt === 1 ? 'bit' : 'bits'} off`)
           );
           list.appendChild(outRow);
         }
@@ -1377,7 +1416,9 @@ export function createMemTreeController({
     }
 
     // Rule 5: Read-only preloaded registers header above program strip
-    if (ex.mt_w_reg_preload_hdr) {
+    if (rid < SMALL_PRELOAD_HDR.length) {
+      regionBoxEl.appendChild(h('div', 'mt-preload-hdr mono', SMALL_PRELOAD_HDR[rid]));
+    } else if (ex.mt_w_reg_preload_hdr) {
       const hdrText = readStr(ex, ex.mt_w_reg_preload_hdr(rid));
       if (hdrText) {
         regionBoxEl.appendChild(h('div', 'mt-preload-hdr mono', hdrText));
@@ -1399,7 +1440,7 @@ export function createMemTreeController({
     lessonBtn.type = 'button';
     lessonBtn.title = 'Open the interactive RV32I lesson & quiz for this region';
     lessonBtn.addEventListener('click', () => {
-      courseModal.openChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
+      courseModal.openChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid), stageFocusOp(rid));
     });
     const clrBtn = h('button', 'rf-sbtn is-del', 'Clear');
     clrBtn.type = 'button';
@@ -1434,7 +1475,7 @@ export function createMemTreeController({
       const lines = [];
       for (let i = 0; i < pLen; i++) lines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
       ta.value = lines.join('\n');
-      ta.placeholder = 'Type RV32I assembly, one instruction per line:\nori a0, a0, 0xA5';
+      ta.placeholder = `Type RV32I assembly, one instruction per line:\n${stageExampleOp(rid)}`;
       const applyText = (andRun) => {
         const parsed = [];
         const rawLines = ta.value.split('\n');
@@ -1550,9 +1591,10 @@ export function createMemTreeController({
       qIn.type = 'text';
       qIn.spellcheck = false;
       qIn.autocomplete = 'off';
+      const exOp = stageExampleOp(rid);
       qIn.placeholder = mtInsertAt >= 0
-        ? `Insert before line ${mtInsertAt + 1} (e.g. lw t0, 0(a0))…`
-        : 'Type RV32I op & press Enter (e.g. lw t0, 0(a0))…';
+        ? `Insert before line ${mtInsertAt + 1} (e.g. ${exOp})…`
+        : `Type RV32I op & press Enter (e.g. ${exOp})…`;
       const addTyped = () => {
         const res = parseMtAsmLine(qIn.value);
         if (res.empty) return;
@@ -1584,7 +1626,9 @@ export function createMemTreeController({
 
       // Instruction Palette (locked ops open their Chapter lesson + quiz modal — zero Byte cost!)
       const pal = h('div', 'mt-pal');
-      const activePalette = rid <= 3 ? PALETTE_SINGLE_OPS : PALETTE_LOOP_OPS;
+      const activePalette = rid <= 3
+        ? PALETTE_SINGLE_OPS.filter((it) => rid >= (it.minRid ?? 0))
+        : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
         const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'));
@@ -1598,10 +1642,11 @@ export function createMemTreeController({
             const gName = readStr(ex, ex.mt_w_insn_group_name(g));
             const gCh = ex.mt_w_insn_group_chapter(g);
             const gPuz = ex.mt_w_insn_group_lesson(g);
+            const gMnem = item.focusOp || readStr(ex, ex.mt_w_insn_group_mnem(g)).toLowerCase();
             emit('region_op_locked_click', { rid, op: item.label, insnGroup: g, chapter: gCh });
             lastRunTone = 'is-warn';
             lastRunMsg = `${item.label} unlocks via ${gName} (Ch ${gCh} lesson + quiz, 0 B).`;
-            courseModal.openChapter(gCh, gPuz);
+            courseModal.openChapter(gCh, gPuz, gMnem);
             render();
             return;
           }
@@ -1918,7 +1963,7 @@ export function createMemTreeController({
       vBox.appendChild(h('div', 'hw-sb-verdict-title', fixed >= 10 ? '✓ All 10 Memory Stages Online' : `Waiting on ${10 - fixed} Hardware Stage(s)`));
       const ul = h('ul', 'hw-sb-verdict-list');
       ul.appendChild(h('li', '', fixed >= 10
-        ? 'Mainframe memory bus verified from Bit (1b) through 512B Main RAM. Boot the CPU on the left!'
+        ? 'Mainframe memory bus verified from Bit (1-bit) through 512B Main RAM. Boot the CPU on the left!'
         : 'Click earlier stages along the top hardware tree (Bit → Nibble → Byte → … → RAM) to repair them first.'));
       vBox.appendChild(ul);
       hwSandboxEl.appendChild(vBox);
@@ -1964,9 +2009,9 @@ export function createMemTreeController({
     if (pLen === 0) {
       verdictTone = 'is-warn';
       verdictTitle = 'No Instructions Yet — Why Output Fails';
-      reasons.push(`Row 0 starts broken: BAD = ${hex32(sim.bad0, Math.ceil(sim.bits / 4))} vs target GOOD = ${hex32(sim.good0, Math.ceil(sim.bits / 4))} (${diffBits.length} bit${diffBits.length === 1 ? '' : 's'} wrong).`);
+      reasons.push(`Row 0 starts broken: BAD = ${fmtStageVal(sim.bad0, sim.bits)} vs target GOOD = ${fmtStageVal(sim.good0, sim.bits)} (${diffBits.length} bit${diffBits.length === 1 ? '' : 's'} wrong).`);
       if (badDiffMask !== 0) {
-        reasons.push(`XOR difference mask is ${hex32(badDiffMask, Math.max(2, Math.ceil(sim.bits / 4)))} (bits: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''}).`);
+        reasons.push(`XOR difference mask is ${fmtStageVal(badDiffMask, sim.bits)} (bits: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''}).`);
       }
       if (missingIg > 0) {
         const mnem = readStr(ex, ex.mt_w_insn_group_mnem(missingIg));
@@ -1984,29 +2029,29 @@ export function createMemTreeController({
         ? `Step ${inspected.step}/${sim.trace.length} · ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'} Still Wrong`
         : `Failed: Row 0 Output Off by ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'}`;
       if (liveOut0 === sim.bad0 && !inspected) {
-        reasons.push(`Output stayed equal to BAD (${hex32(sim.bad0, Math.ceil(sim.bits / 4))}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0]' : 'a0'}.`);
+        reasons.push(`Output stayed equal to BAD (${fmtStageVal(sim.bad0, sim.bits)}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0]' : 'a0'}.`);
       }
       if (stuck1 !== 0) {
-        reasons.push(`Bits stuck at 1 (must be 0): mask ${hex32(stuck1, Math.max(2, Math.ceil(sim.bits / 4)))} — clear them with andi / and or flip with xori.`);
+        reasons.push(`Bits stuck at 1 (must be 0): mask ${fmtStageVal(stuck1, sim.bits)} — clear them with andi / and or flip with xori.`);
       }
       if (stuck0 !== 0) {
-        reasons.push(`Bits stuck at 0 (must be 1): mask ${hex32(stuck0, Math.max(2, Math.ceil(sim.bits / 4)))} — set them with ori / or or flip with xori.`);
+        reasons.push(`Bits stuck at 0 (must be 1): mask ${fmtStageVal(stuck0, sim.bits)} — set them with ori / or or flip with xori.`);
       }
-      reasons.push(`Exact differing bit positions: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''} (XOR ${hex32(diffMask, Math.max(2, Math.ceil(sim.bits / 4)))}).`);
+      reasons.push(`Exact differing bit positions: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''} (XOR ${fmtStageVal(diffMask, sim.bits)}).`);
       if (pLen > budgetSize) {
         reasons.push(`Also over size budget: ${pLen}/${budgetSize} instructions (par ${parSize}).`);
       }
     } else if (pLen > budgetSize) {
       verdictTone = 'is-warn';
       verdictTitle = `Bits Match, But Over Size Budget (${pLen}/${budgetSize})`;
-      reasons.push(`Row 0 bits match GOOD (${hex32(sim.good0, Math.ceil(sim.bits / 4))}), but your program uses ${pLen} ops (budget ${budgetSize}, par ${parSize}).`);
+      reasons.push(`Row 0 bits match GOOD (${fmtStageVal(sim.good0, sim.bits)}), but your program uses ${pLen} ops (budget ${budgetSize}, par ${parSize}).`);
       reasons.push('Remove redundant ops, combine masks, or use a loop to fit inside the budget.');
     } else {
       verdictTone = 'is-ok';
       verdictTitle = isRepaired
         ? '✓ Verified & Repaired'
         : (inspected ? `✓ Row 0 Matches at Step ${inspected.step}!` : '✓ Row 0 Matches Target — Click Run & Verify');
-      reasons.push(`OUT = ${hex32(liveOut0, Math.ceil(sim.bits / 4))} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
+      reasons.push(`OUT = ${fmtStageVal(liveOut0, sim.bits)} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
       if (sim.rows > 1) {
         reasons.push(`Click Run & Verify to validate all ${sim.rows} rows in the real WASM RV32I core.`);
       }
@@ -2024,7 +2069,7 @@ export function createMemTreeController({
     const bitKick = h('div', 'hw-sb-kicker');
     bitKick.append(
       h('span', '', `Row 0 Bit Inspector (${sim.bits}-bit)`),
-      h('span', 'mono', diffBits.length === 0 ? '0b off' : `${diffBits.length}b off`)
+      h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
     );
     bitSec.appendChild(bitKick);
 
@@ -2045,6 +2090,7 @@ export function createMemTreeController({
             cls += bit ? ' is-flip' : '';
             txt = bit ? '^' : '·';
           }
+          if (sim.bits > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
           const cell = h('span', cls, txt);
           cell.title = `Bit ${b}: ${bit}`;
           cells.appendChild(cell);
@@ -2063,7 +2109,7 @@ export function createMemTreeController({
           cells.appendChild(cell);
         }
       }
-      row.append(cells, h('span', 'hw-sb-hex', hex32(val, hexDigits)));
+      row.append(cells, h('span', 'hw-sb-hex', fmtStageShort(val, sim.bits)));
       return row;
     };
 
@@ -2076,24 +2122,70 @@ export function createMemTreeController({
     bitSec.appendChild(bitTable);
     hwSandboxEl.appendChild(bitSec);
 
-    // 3. Live Register State
+    // 3. Live Register State — show ONLY the register(s) actually used by this stage
     const regSec = h('div', 'hw-sb-section');
     const regKick = h('div', 'hw-sb-kicker');
+    const writtenRegs = new Set();
+    for (const st of sim.trace) {
+      if (st.changedReg && Object.prototype.hasOwnProperty.call(liveRegs, st.changedReg)) {
+        writtenRegs.add(st.changedReg);
+      }
+    }
+    const singleStage = rid <= 3;
+    const activeRegKeys = singleStage
+      ? ['a0', ...Array.from(writtenRegs).filter((k) => k !== 'a0')]
+      : ['a0', 'a2', 'a4', ...(rid >= 6 ? ['a1'] : []), ...(rid >= 7 ? ['a5'] : []), 't0', 't1', 't2']
+          .concat(Array.from(writtenRegs).filter((k) => !['a0', 'a1', 'a2', 'a4', 'a5', 't0', 't1', 't2'].includes(k)));
     regKick.append(
-      h('span', '', 'Sandbox Registers'),
+      h('span', '', singleStage
+        ? (activeRegKeys.length === 1 ? `Active Register (${sim.bits}-bit)` : `Sandbox Registers (${sim.bits}-bit)`)
+        : 'Sandbox Registers'),
       h('span', 'mono', inspected ? `After step ${inspected.step} (PC ${inspected.pc})` : (sim.trace.length ? `Final (${sim.trace.length} step${sim.trace.length === 1 ? '' : 's'})` : 'Initial'))
     );
     regSec.appendChild(regKick);
-    const regGrid = h('div', 'hw-sb-regs mono');
-    const regKeys = ['a0', 'a1', 'a2', 'a3', 'a4', 't0', 't1', 't2'];
-    for (const rk of regKeys) {
-      const changed = inspected && inspected.changedReg === rk;
-      const cell = h('div', 'hw-sb-reg' + (changed ? ' is-changed' : ''));
-      const val = liveRegs[rk] >>> 0;
-      const valTxt = val < 0x10000 ? hex32(val, Math.max(2, Math.min(4, hexDigits))) : hex32(val, 8);
-      cell.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', valTxt));
-      cell.title = `${rk} = ${val} (${hex32(val, 8)})`;
-      regGrid.appendChild(cell);
+    const regGrid = h('div', 'hw-sb-regs mono' + (activeRegKeys.length === 1 ? ' is-single' : ''));
+    if (singleStage) {
+      for (const rk of activeRegKeys) {
+        const isOutReg = rk === 'a0';
+        const changed = inspected && inspected.changedReg === rk;
+        const roleCls = isOutReg ? (liveOut0 === sim.good0 ? ' is-ok' : ' is-out') : '';
+        const cell = h('div', 'hw-sb-reg mt-csb-reg' + roleCls + (changed ? ' is-changed' : ''));
+        const val = (liveRegs[rk] >>> 0) & sim.mask;
+        let mainTxt;
+        let subLeft;
+        if (sim.bits === 1) {
+          mainTxt = String(val & 1);
+          subLeft = '1-bit';
+        } else if (sim.bits === 4) {
+          mainTxt = binStr(val, 4);
+          subLeft = `0x${val.toString(16).toUpperCase()} · ${val}`;
+        } else if (sim.bits === 8) {
+          const b8 = binStr(val, 8);
+          mainTxt = `${b8.slice(0, 4)} ${b8.slice(4)}`;
+          subLeft = `${hex32(val, 2)} · ${val}`;
+        } else {
+          mainTxt = hex32(val, 8);
+          subLeft = '32-bit';
+        }
+        const roleLbl = isOutReg ? (liveOut0 === sim.good0 ? '✓ MATCH' : 'OUT') : 'TMP';
+        const top = h('div', 'mt-csb-reg-top');
+        top.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', mainTxt));
+        const sub = h('div', 'mt-csb-reg-sub');
+        sub.append(h('span', '', subLeft), h('span', '', roleLbl));
+        cell.append(top, sub);
+        cell.title = `${rk} (${roleLbl}) = ${val} (${fmtStageVal(val, sim.bits)})`;
+        regGrid.appendChild(cell);
+      }
+    } else {
+      for (const rk of activeRegKeys) {
+        const changed = inspected && inspected.changedReg === rk;
+        const cell = h('div', 'hw-sb-reg' + (changed ? ' is-changed' : ''));
+        const val = liveRegs[rk] >>> 0;
+        const valTxt = val < 0x10000 ? hex32(val, Math.max(4, Math.min(8, hexDigits))) : hex32(val, 8);
+        cell.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', valTxt));
+        cell.title = `${rk} = ${val} (${hex32(val, 8)})`;
+        regGrid.appendChild(cell);
+      }
     }
     regSec.appendChild(regGrid);
     hwSandboxEl.appendChild(regSec);
@@ -2116,7 +2208,7 @@ export function createMemTreeController({
         row.type = 'button';
         let delta = st.note || 'no-op';
         if (st.changedReg) {
-          delta = `${st.changedReg}: ${hex32(st.before, hexDigits)}→${hex32(st.after, hexDigits)}`;
+          delta = `${st.changedReg}: ${fmtStageShort(st.before, sim.bits)}→${fmtStageShort(st.after, sim.bits)}`;
         }
         row.append(
           h('span', 'hw-sb-step-idx', `#${st.step}`),
@@ -2280,7 +2372,13 @@ export function createMemTreeController({
       render();
     },
     setTolerance,
-    openCourseChapter: (ch, puz) => courseModal.openChapter(ch, puz),
+    openCourseChapter: (ch, puz, focusOp) => {
+      const rid = ex.mt_w_active_region ? ex.mt_w_active_region() : -1;
+      const inferred = focusOp != null
+        ? focusOp
+        : (rid >= 0 && ex.mt_w_reg_chapter && ex.mt_w_reg_chapter(rid) === ch ? stageFocusOp(rid) : '');
+      return courseModal.openChapter(ch, puz, inferred);
+    },
     selectNode(rid) {
       ex.mt_w_select_region(rid);
       ex.mt_w_prog_clear();

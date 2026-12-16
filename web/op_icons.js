@@ -1,14 +1,18 @@
-// BURNOUT: Reusable opcode microchip SVG icon helper (strict CSP: DOM createElementNS, zero innerHTML).
+// BURNOUT: Reusable monochrome schematic opcode SVG icon helper (strict CSP: DOM createElementNS, zero innerHTML).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const SPRITE_URL = 'assets/op_icons.svg?v=20261216.99';
+const SPRITE_URL = 'assets/op_icons.svg?v=20261217.104';
 
 const MNEMONIC_TO_SYMBOL = {
-  // User's 6 original icons
+  // Constants & moves
   li: 'op-li',
   mov: 'op-li',
+  lui: 'op-lui',
+  auipc: 'op-lui',
   mv: 'op-mv',
+
+  // Arithmetic & shifts
   add: 'op-add',
   addi: 'op-addi',
   adds: 'op-addi',
@@ -17,15 +21,16 @@ const MNEMONIC_TO_SYMBOL = {
   lsl: 'op-slli',
   srli: 'op-srli',
   srl: 'op-srli',
-  srai: 'op-srli',
-  sra: 'op-srli',
   lsr: 'op-srli',
-
-  // Arithmetic & bitwise logic
+  srai: 'op-srai',
+  sra: 'op-srai',
+  asr: 'op-srai',
   sub: 'op-sub',
   subi: 'op-sub',
   subs: 'op-sub',
   mul: 'op-mul',
+
+  // Bitwise logic
   and: 'op-and',
   andi: 'op-and',
   or: 'op-or',
@@ -51,10 +56,10 @@ const MNEMONIC_TO_SYMBOL = {
   'str+': 'op-sw',
   'str+,dir': 'op-sw',
   stp: 'op-sw',
-  'st1': 'op-sw',
+  st1: 'op-sw',
   'st1.4s': 'op-sw',
 
-  // Branches & control flow
+  // Compare, branches & control flow
   beq: 'op-beq',
   beqz: 'op-beq',
   cbz: 'op-beq',
@@ -62,11 +67,15 @@ const MNEMONIC_TO_SYMBOL = {
   bnez: 'op-bne',
   cbnz: 'op-bne',
   blt: 'op-blt',
+  bltu: 'op-blt',
   'b.lt': 'op-blt',
-  slt: 'op-blt',
-  slti: 'op-blt',
   bge: 'op-bge',
+  bgeu: 'op-bge',
   'b.ge': 'op-bge',
+  slt: 'op-slt',
+  slti: 'op-slt',
+  sltu: 'op-slt',
+  sltiu: 'op-slt',
   j: 'op-j',
   b: 'op-j',
   jal: 'op-jal',
@@ -90,7 +99,7 @@ export function makeOpIcon(raw, cls = 'op-ic') {
   if (!sym) return null;
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('class', cls);
-  svg.setAttribute('viewBox', '0 0 128 128');
+  svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const use = document.createElementNS(SVG_NS, 'use');
   use.setAttribute('href', `${SPRITE_URL}#${sym}`);

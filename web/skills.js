@@ -29,6 +29,8 @@ function computeDoneSet(nodes) {
   const done = new Set(['root']);
   const main = readJson('burnout.v1');
   const ref  = readJson('burnout_refresh_v2');
+  const mt   = readJson('burnout_memtree_v3');
+  const chDone = readJson('burnout_chapters_done_v1');
   const lib  = readJson('burnout.lib.v1');
 
   if (main && typeof main === 'object') {
@@ -65,6 +67,37 @@ function computeDoneSet(nodes) {
     if (tier >= 11) { done.add('upg_u03'); done.add('rv_xor'); }
     if (tier >= 13) { done.add('lib_funcs'); done.add('rv_jalr'); done.add('upg_u05'); }
     if (ref.arm64Unlocked) done.add('upg_u14');
+  }
+
+  // Sync Refresh Hardware Progression Tree (burnout_memtree_v3)
+  if (mt && typeof mt === 'object') {
+    const qm = (mt.quizPassedMask >>> 0) || 0;
+    const rm = (mt.repairedMask >>> 0) || 0;
+    if (qm & (1 << 0)) { done.add('rv_addi'); done.add('rv_xori'); }
+    if (qm & (1 << 1)) { done.add('rv_andi'); done.add('rv_and'); }
+    if (qm & (1 << 2)) { done.add('rv_ori'); done.add('rv_or'); }
+    if (qm & (1 << 3)) { done.add('rv_srli'); done.add('rv_slli'); }
+    if (qm & (1 << 4)) { done.add('rv_beq'); done.add('rv_bne'); done.add('rv_blt'); done.add('rv_bge'); }
+    if (qm & (1 << 5)) { done.add('rv_lw'); done.add('rv_sw'); done.add('rv_lbu'); }
+    if (qm & (1 << 6)) { done.add('rv_xor'); done.add('rv_add'); done.add('rv_sub'); }
+    if (qm & (1 << 7)) { done.add('rv_jal'); done.add('rv_jalr'); }
+    for (let r = 0; r < 10; r++) {
+      if (rm & (1 << r)) done.add('ref_t' + String(r + 1).padStart(2, '0'));
+    }
+  }
+
+  // Sync In-Game Course Modal chapters (burnout_chapters_done_v1)
+  if (Array.isArray(chDone)) {
+    const chSet = new Set(chDone.map((c) => Number(c)));
+    if (chSet.has(0)) { done.add('rv_addi'); done.add('rv_add'); }
+    if (chSet.has(1)) { done.add('rv_sub'); }
+    if (chSet.has(2)) { done.add('rv_jal'); done.add('rv_beq'); done.add('rv_bne'); done.add('rv_blt'); done.add('rv_bge'); done.add('rv_xor'); done.add('rv_xori'); }
+    if (chSet.has(3)) { done.add('rv_lui'); done.add('rv_auipc'); }
+    if (chSet.has(4)) { done.add('rv_andi'); done.add('rv_and'); done.add('rv_ori'); done.add('rv_or'); done.add('rv_xori'); done.add('rv_srli'); done.add('rv_slli'); }
+    if (chSet.has(5)) { done.add('rv_lw'); done.add('rv_sw'); done.add('rv_lb'); done.add('rv_lbu'); done.add('rv_lh'); done.add('rv_lhu'); done.add('rv_sb'); done.add('rv_sh'); done.add('rv_jalr'); done.add('rv_srai'); done.add('rv_sll'); done.add('rv_srl'); done.add('rv_sra'); done.add('rv_slt'); done.add('rv_sltu'); done.add('rv_slti'); done.add('rv_sltiu'); done.add('rv_bltu'); done.add('rv_bgeu'); }
+    if (chSet.has(6)) { done.add('ext_v'); }
+    if (chSet.has(8)) { done.add('rv_fence'); done.add('rv_ecall'); done.add('rv_ebreak'); done.add('ext_zicsr'); done.add('ext_mret'); done.add('ext_a'); }
+    if (chSet.has(9)) { done.add('ext_m'); }
   }
 
   // Player-written Library functions appear as leaves under "Functions" (#62 + #61)
