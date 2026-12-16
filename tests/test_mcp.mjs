@@ -327,16 +327,17 @@ try {
 
   // 11. Boot the CPU with ZERO upgrades bought!
   const preBoot = await tool('game_get_state');
+  assert.equal(preBoot.memtree.repaired_mask, 0x3FF);
   assert.ok(preBoot.memtree.upgrades.every((u) => u.level === 0), 'MUST reach CPU boot with 0 upgrades bought');
   const boot = await tool('memtree_boot_cpu');
   assert.equal(boot.ok, true, `memtree_boot_cpu failed: ${JSON.stringify(boot)}`);
   assert.equal(boot.cpu_booted, true);
-  assert.equal(boot.repaired_mask, 0x3FF);
+  assert.equal(boot.repaired_mask, 0x7FF);
   assert.equal(boot.repaired_regions, 10);
 
   const finalState = await tool('game_get_state');
   assert.equal(finalState.cpu_booted, true);
-  assert.equal(finalState.memtree.repaired_mask, 0x3FF);
+  assert.equal(finalState.memtree.repaired_mask, 0x7FF);
   assert.equal(finalState.star_mask, 0x3FF);
   assert.equal(finalState.tolerance, 120);
   assert.ok(finalState.memtree.upgrades.every((u) => u.level === 0), '0 upgrades bought throughout entire run');
