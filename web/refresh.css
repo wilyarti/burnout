@@ -1,6 +1,6 @@
-/* BURNOUT: Refresh — Phone-First Single-Nav Nuklear Layout (Issue #91).
+/* BURNOUT: Refresh — Nuklear Flat Layout: Desktop IDE Split + Phone Bottom Sheet.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
- * Flat Nuklear geometry: zero border-radius, zero box-shadow, zero gradients. */
+ * Flat Nuklear geometry: zero radius, zero shadows, zero gradients. */
 
 .rf-app {
   position: relative;
@@ -11,12 +11,14 @@
   color: var(--nk-text);
 }
 
-/* Full-viewport 2D Pan & Zoom Stage (always unobstructed >=40% in PLAY at PEEK) */
+/* Themed 2D Pan & Zoom Stage (always unobstructed >=40% in PLAY at PEEK on phones) */
 .rf-stage-wrap {
   position: fixed;
-  inset: 0;
+  top: calc(var(--nk-hud-h) + var(--nk-goal-h));
+  left: 0;
+  right: 0;
   bottom: calc(var(--nk-nav-h) + env(safe-area-inset-bottom, 0px));
-  background: var(--nk-bg);
+  background: var(--nk-stage-bg);
   z-index: 1;
 }
 
@@ -31,7 +33,7 @@
 .rf-zoom-ctl {
   position: absolute;
   right: 8px;
-  top: calc(var(--nk-hud-h) + var(--nk-goal-h) + 8px);
+  top: 8px;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -42,11 +44,18 @@
   padding: 2px 6px;
   background: var(--nk-panel);
   border: 1px solid var(--nk-border);
-  font-size: 12px;
+  font-size: 11px;
   color: var(--nk-text-dim);
 }
 
-/* Slim Top HUD (44-48px) + Thin Goal Bar */
+.rf-zbtn {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  background: var(--nk-panel);
+}
+
+/* Compact Top Bar + Slim Goal Strip */
 .rf-top-stack {
   position: fixed;
   top: 0;
@@ -57,12 +66,13 @@
   border-bottom: 1px solid var(--nk-border);
 }
 
+/* Single compact unified top bar (no empty nested boxes) */
 .rf-hud-line {
   display: flex;
-  align-items: center;
-  gap: 6px;
+  align-items: stretch;
+  gap: 0;
   height: var(--nk-hud-h);
-  padding: 0 8px;
+  padding: 0;
   background: var(--nk-header);
   border-bottom: 1px solid var(--nk-border);
 }
@@ -70,12 +80,13 @@
 .rf-quest-pill {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: 44px;
-  padding: 4px 8px;
-  background: var(--nk-panel);
+  height: 100%;
+  padding: 0 10px;
+  background: transparent;
   color: var(--nk-text);
-  border: 1px solid var(--nk-border);
+  border: 0;
   font-weight: 700;
+  font-size: 12.5px;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
@@ -83,24 +94,48 @@
   cursor: pointer;
 }
 
-.rf-bank {
+.rf-quest-pill:hover {
+  background: var(--nk-subhead);
+}
+
+.rf-hud-seg {
   flex: 0 0 auto;
-  background: var(--nk-panel);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 44px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--nk-text);
+  border: 0;
+  border-left: 1px solid var(--nk-border);
+  cursor: pointer;
   font-weight: 700;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rf-hud-seg:hover {
+  background: var(--nk-subhead);
+}
+
+.rf-bank {
+  color: var(--nk-ok);
+  padding: 0 11px;
 }
 
 .rf-menu-trigger {
-  flex: 0 0 auto;
-  font-size: 18px;
-  font-weight: 700;
+  min-width: 40px;
+  padding: 0 10px;
 }
 
-/* Thin Next-Goal Bar */
+/* Goal Row: Clear Type Hierarchy + Slim 3px Progress Bars */
 .rf-ng-strip {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1.3fr 1fr;
   gap: 0;
-  min-height: var(--nk-goal-h);
+  height: var(--nk-goal-h);
   background: var(--nk-panel);
 }
 
@@ -108,15 +143,20 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 2px;
-  min-height: var(--nk-goal-h);
-  padding: 3px 8px;
+  gap: 4px;
+  height: 100%;
+  padding: 4px 10px;
   background: var(--nk-panel);
   color: var(--nk-text);
   border: 0;
   border-right: 1px solid var(--nk-border);
   text-align: left;
   cursor: pointer;
+  min-width: 0;
+}
+
+.rf-ng-seg:hover {
+  background: var(--nk-zebra);
 }
 
 .rf-ng-seg:last-child {
@@ -125,15 +165,26 @@
 
 .rf-ng-seg-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   gap: 6px;
-  font-size: 12px;
   line-height: 1.1;
+  min-width: 0;
+}
+
+.rf-ng-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--nk-text-dim);
+  flex-shrink: 0;
 }
 
 .rf-ng-title {
+  flex: 1 1 auto;
+  font-size: 12px;
   font-weight: 700;
+  color: var(--nk-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -143,18 +194,36 @@
   color: var(--nk-text-dim);
   white-space: nowrap;
   font-size: 11px;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
+.rf-ng-unlock .rf-ng-meta {
+  flex: 1 1 auto;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--nk-text);
+}
+
+.rf-ng-unlock.is-ready .rf-ng-kicker,
+.rf-ng-unlock.is-ready .rf-ng-meta {
+  color: var(--nk-ok);
+  font-weight: 700;
+}
+
+/* Slim 3px flat borderless progress bars */
 .rf-ng-prog {
   width: 100%;
-  height: 5px;
+  height: 3px;
   appearance: none;
-  border: 1px solid var(--nk-border);
-  background: var(--nk-zebra);
+  border: 0;
+  background: var(--nk-track);
+  display: block;
 }
 
 .rf-ng-prog::-webkit-progress-bar {
-  background: var(--nk-zebra);
+  background: var(--nk-track);
 }
 
 .rf-ng-prog::-webkit-progress-value {
@@ -165,6 +234,14 @@
   background: var(--nk-accent);
 }
 
+.rf-ng-prog.is-unlock::-webkit-progress-value {
+  background: var(--nk-ok);
+}
+
+.rf-ng-prog.is-unlock::-moz-progress-bar {
+  background: var(--nk-ok);
+}
+
 .rf-stage-head {
   display: flex;
   align-items: center;
@@ -173,7 +250,7 @@
   padding: 3px 8px;
   background: var(--nk-zebra);
   border-top: 1px solid var(--nk-border);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .rf-stage-toggles {
@@ -182,13 +259,13 @@
 }
 
 .rf-mini-btn {
-  min-height: 30px;
+  min-height: 26px;
   padding: 2px 8px;
   background: var(--nk-panel);
   border: 1px solid var(--nk-border);
   cursor: pointer;
   font-weight: 600;
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 /* Primary Screen Containers (strictly 1 visible via ui.screen) */
@@ -201,7 +278,7 @@
   z-index: 15;
 }
 
-/* PLAY Screen: Bottom Code Sheet with PEEK (~35%), HALF (~55%), FULL (~90%) snaps */
+/* PLAY Screen: Bottom Code Sheet on Phones (PEEK ~35%, HALF ~55%, FULL ~90%) */
 .rf-code-sheet {
   position: fixed;
   left: 0;
@@ -233,7 +310,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 28px;
+  min-height: 24px;
   width: 100%;
   padding: 2px 10px;
   background: var(--nk-header);
@@ -241,39 +318,90 @@
   border: 0;
   border-bottom: 1px solid var(--nk-border);
   cursor: ns-resize;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
+  letter-spacing: 0.06em;
   flex-shrink: 0;
   touch-action: none;
 }
 
 .rf-handle-bar {
   display: inline-block;
-  width: 36px;
-  height: 4px;
-  background: var(--nk-border);
+  width: 34px;
+  height: 3px;
+  background: var(--nk-border-strong);
 }
 
-/* Sticky Transport Bar in Play Code Sheet */
+.rf-hdr-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+}
+
+/* Real IDE Transport Toolbar (Run as the main button, not 5 spreadsheet cells) */
 .rf-transport {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--nk-border);
-  background: var(--nk-panel);
+  background: var(--nk-subhead);
   flex-shrink: 0;
 }
 
-.rf-transport > button {
-  min-height: 44px;
-  border: 0;
-  border-right: 1px solid var(--nk-border);
-  padding: 4px 4px;
+.rf-tb-run {
+  min-width: 90px;
+  min-height: 34px;
+  padding: 0 14px;
   font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
-.rf-transport > button:last-child {
-  border-right: 0;
+.rf-tb-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+
+.rf-tb-group > .rf-tb-btn {
+  margin-left: -1px;
+}
+
+.rf-tb-group > .rf-tb-btn:first-child {
+  margin-left: 0;
+}
+
+.rf-tb-btn {
+  min-height: 34px;
+  min-width: 34px;
+  padding: 0 9px;
+  font-size: 12px;
+  background: var(--nk-panel);
+}
+
+.rf-tb-btn[aria-pressed="true"] {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-color: var(--nk-accent-border);
+}
+
+.rf-tb-sep {
+  flex: 1 1 auto;
+}
+
+.rf-tb-help {
+  padding: 0 9px;
+}
+
+@media (max-width: 390px) {
+  .rf-tb-lbl {
+    display: none;
+  }
+  .rf-tb-run {
+    min-width: 78px;
+    padding: 0 11px;
+  }
 }
 
 /* Foldable Register Strip inside Code Sheet */
@@ -289,12 +417,12 @@
 .rf-regs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   font-size: 12px;
 }
 
 .rf-mmio {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--nk-text-dim);
   margin-top: 4px;
 }
@@ -305,7 +433,7 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: color-mix(in srgb, var(--nk-bg) 72%, transparent);
+  background: color-mix(in srgb, var(--nk-bg) 74%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -329,7 +457,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 44px;
+  min-height: 40px;
   padding: 4px 10px;
   background: var(--nk-header);
   border-bottom: 1px solid var(--nk-border);
@@ -353,10 +481,10 @@
 .mt-missing-insn,
 .mt-loop-hint,
 .coach-bubble {
-  padding: 7px 10px;
+  padding: 6px 9px;
   border: 1px solid var(--nk-border);
   background: var(--nk-zebra);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .rf-banner.is-ok,
@@ -375,7 +503,7 @@
   border-color: var(--nk-warn);
 }
 
-/* Program Editor & Palette (Real Region Program + Drone Sandbox) */
+/* Program Editor & Palette (Region Program + Drone Sandbox) */
 .mt-region,
 .mt-prog-box {
   display: flex;
@@ -392,10 +520,15 @@
   gap: 6px;
 }
 
+.mt-reg-head strong,
+.mt-prog-head strong {
+  font-size: 12.5px;
+}
+
 .mt-reg-fault,
 .mt-fb-hint,
 .mt-ul-intro {
-  font-size: 13px;
+  font-size: 12px;
   color: var(--nk-text-dim);
 }
 
@@ -404,7 +537,7 @@
   padding: 2px 6px;
   border: 1px solid var(--nk-border);
   background: var(--nk-zebra);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .mt-reg-badge.is-done {
@@ -417,10 +550,11 @@
   padding: 4px 8px;
   background: var(--nk-zebra);
   border: 1px solid var(--nk-border);
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--nk-text-dim);
 }
 
+/* Code Listing with Line Number Gutter & Active Running-Line Highlight */
 .mt-prog-list,
 .rf-prog {
   list-style: none;
@@ -431,44 +565,147 @@
 }
 
 .mt-prog-line,
-.rf-line {
+.rf-line,
+.rf-row {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 8px;
+  min-height: 30px;
+  padding: 2px 6px 2px 0;
   border-bottom: 1px solid var(--nk-border);
+  border-left: 3px solid transparent;
+  font-size: 12.5px;
 }
 
 .mt-prog-line:nth-child(even),
-.rf-line:nth-child(even) {
+.rf-line:nth-child(even),
+.rf-row:nth-child(even) {
   background: var(--nk-zebra);
 }
 
 .mt-prog-line:last-child,
-.rf-line:last-child {
+.rf-line:last-child,
+.rf-row:last-child {
   border-bottom: 0;
 }
 
+.mt-prog-num,
+.rf-pc-num {
+  flex: 0 0 34px;
+  align-self: stretch;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 6px 0 4px;
+  background: var(--nk-subhead);
+  border-right: 1px solid var(--nk-border);
+  color: var(--nk-text-dim);
+  font-size: 11px;
+  user-select: none;
+}
+
+.mt-prog-code,
+.rf-asm {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Active / Running Instruction Line Highlight */
 .mt-prog-line.is-pc,
-.rf-line.is-pc {
+.rf-line.is-pc,
+.rf-row.is-pc {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
+  border-left-color: var(--nk-accent-ink);
+  font-weight: 700;
+}
+
+.mt-prog-line.is-pc .mt-prog-num,
+.rf-row.is-pc .rf-pc-num {
+  background: var(--nk-accent-hover);
+  color: var(--nk-accent-ink);
+  border-right-color: var(--nk-accent-border);
+}
+
+.mt-prog-line.is-pc .mt-prog-num::before,
+.rf-row.is-pc .rf-pc-num::before {
+  content: "▸";
+  margin-right: 2px;
 }
 
 .mt-prog-line.is-ins-target {
   border-top: 2px solid var(--nk-accent);
 }
 
-.mt-prog-empty {
-  padding: 8px;
+.mt-prog-empty,
+.rf-empty {
+  padding: 8px 10px;
   color: var(--nk-text-dim);
-  font-size: 13px;
+  font-size: 12px;
 }
 
-.mt-line-ctrls {
+.mt-line-ctrls,
+.rf-row-acts {
+  flex: 0 0 auto;
   display: inline-flex;
-  gap: 4px;
+  gap: 2px;
+}
+
+.mt-lbtn,
+.rf-rbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 5px;
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border: 1px solid var(--nk-border);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mt-lbtn:hover,
+.rf-rbtn:hover {
+  background: var(--nk-subhead);
+}
+
+.mt-lbtn.is-del,
+.rf-rbtn.is-del {
+  background: var(--nk-err-bg);
+  color: var(--nk-err);
+  border-color: var(--nk-err);
+}
+
+.rf-heat {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--nk-accent) 14%, transparent);
+  pointer-events: none;
+}
+
+.rf-target,
+.rf-hex {
+  font-size: 11px;
+  color: var(--nk-text-dim);
+  padding: 1px 4px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+}
+
+.rf-row.is-pc .rf-target,
+.rf-row.is-pc .rf-hex {
+  background: var(--nk-accent-hover);
+  color: var(--nk-accent-ink);
+  border-color: var(--nk-accent-border);
 }
 
 .mt-quick-row,
@@ -493,7 +730,13 @@
 .rf-script-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
+}
+
+.mt-pal .rf-sbtn {
+  min-height: 30px;
+  padding: 3px 8px;
+  font-size: 12px;
 }
 
 .mt-pal .rf-sbtn.is-locked {
@@ -528,7 +771,7 @@
 }
 
 .mt-node.is-active {
-  border-color: var(--nk-accent);
+  border-color: var(--nk-accent-border);
   background: var(--nk-header);
 }
 
@@ -549,9 +792,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-bottom: 1px solid var(--nk-border);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .mt-bit-row:nth-child(even) {
@@ -579,10 +822,10 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px;
-  padding: 6px 8px;
+  padding: 5px 8px;
   border: 1px solid var(--nk-border);
   background: var(--nk-zebra);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .mt-quiz-dots,
@@ -595,11 +838,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border: 1px solid var(--nk-border);
   background: var(--nk-panel);
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .mt-qdot.is-pass {
@@ -611,7 +854,7 @@
 .mt-qdot.is-cur {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
-  border-color: var(--nk-accent);
+  border-color: var(--nk-accent-border);
 }
 
 /* Difficulty Tolerance Bar */
@@ -633,7 +876,7 @@
 
 .mt-tol-slider {
   width: 100%;
-  min-height: 36px;
+  min-height: 32px;
 }
 
 .mt-tol-stops {
@@ -665,7 +908,7 @@
 .rf-wave {
   width: 100%;
   border: 1px solid var(--nk-border);
-  background: var(--nk-input);
+  background: var(--nk-stage-bg);
 }
 
 .rf-hw-badge {
@@ -701,36 +944,71 @@
   font-size: 12px;
 }
 
-/* Wide Screens (>= 900px): Nav moves to top, HUD sits below nav, Code sheet docks nicely */
+/* ============================================================================
+ * Desktop IDE Split (>= 900px):
+ * - Nav across the top (Radio Map style)
+ * - Left pane: Compact top bar + slim goal row + unobstructed themed stage
+ * - Right pane: Full-height docked Code Inspector (no floating overlay)
+ * Phones (< 900px) keep the bottom sheet & bottom tab bar above.
+ * ============================================================================ */
 @media (min-width: 900px) {
   .rf-top-stack {
     top: var(--nk-nav-h);
+    left: 0;
+    right: var(--nk-dock-w);
+    border-right: 1px solid var(--nk-border);
   }
+
   .rf-stage-wrap {
-    top: var(--nk-nav-h);
+    top: calc(var(--nk-nav-h) + var(--nk-hud-h) + var(--nk-goal-h));
+    left: 0;
+    right: var(--nk-dock-w);
     bottom: 0;
   }
-  .rf-zoom-ctl {
-    top: calc(var(--nk-hud-h) + var(--nk-goal-h) + 10px);
+
+  /* Non-PLAY full screens span the full width below top nav & header */
+  .rf-app[data-active-screen]:not([data-active-screen="PLAY"]) .rf-top-stack {
+    right: 0;
+    border-right: 0;
   }
+
   .rf-screen {
     top: calc(var(--nk-nav-h) + var(--nk-hud-h) + var(--nk-goal-h));
+    left: 0;
+    right: 0;
     bottom: 0;
   }
-  .rf-code-sheet {
-    left: auto;
-    right: 12px;
-    bottom: 12px;
-    width: min(560px, calc(100vw - 24px));
-    border: 1px solid var(--nk-border);
-  }
-  .rf-code-sheet[data-snap="PEEK"] {
-    height: 36vh;
-  }
-  .rf-code-sheet[data-snap="HALF"] {
-    height: 55vh;
-  }
+
+  /* Docked IDE Right Code Pane */
+  .rf-code-sheet,
+  .rf-code-sheet[data-snap="PEEK"],
+  .rf-code-sheet[data-snap="HALF"],
   .rf-code-sheet[data-snap="FULL"] {
-    height: calc(100vh - var(--nk-nav-h) - var(--nk-hud-h) - var(--nk-goal-h) - 24px);
+    left: auto;
+    right: 0;
+    top: var(--nk-nav-h);
+    bottom: 0;
+    width: var(--nk-dock-w);
+    height: auto;
+    border: 0;
+    border-left: 1px solid var(--nk-border);
+    transition: none;
+  }
+
+  /* No mobile sheet drag handle or see-through ghost fade when docked on desktop */
+  .rf-sheet-handle {
+    display: none;
+  }
+
+  .rf-code-sheet.ghost {
+    background: var(--nk-panel);
+  }
+
+  .rf-code-sheet.ghost .mt-pal,
+  .rf-code-sheet.ghost .mt-quick-row,
+  .rf-code-sheet.ghost .mt-reg-fault,
+  .rf-code-sheet.ghost .mt-quiz-bar,
+  .rf-code-sheet.ghost .rf-sandbox-details {
+    display: flex;
   }
 }

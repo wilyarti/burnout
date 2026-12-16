@@ -278,6 +278,46 @@ export function createMemTreeController({
   let lastRunTone = '';
   let lastLoopHint = false;
   let mtInsertAt = -1;
+  let activePcLine = 0;
+  let pcSweepTimer = 0;
+
+  function stopPcSweep() {
+    if (pcSweepTimer) {
+      clearTimeout(pcSweepTimer);
+      pcSweepTimer = 0;
+    }
+  }
+
+  function applyPcHighlightDom() {
+    if (!regionBoxEl) return;
+    const rows = regionBoxEl.querySelectorAll('.mt-prog-list > .mt-prog-line');
+    rows.forEach((row, idx) => {
+      row.classList.toggle('is-pc', idx === activePcLine);
+    });
+  }
+
+  function sweepActivePc(lineCount) {
+    stopPcSweep();
+    if (lineCount <= 0) {
+      activePcLine = 0;
+      return;
+    }
+    activePcLine = 0;
+    applyPcHighlightDom();
+    if (lineCount === 1) return;
+    let idx = 0;
+    const stepNext = () => {
+      idx++;
+      if (idx >= lineCount) {
+        pcSweepTimer = 0;
+        return;
+      }
+      activePcLine = idx;
+      applyPcHighlightDom();
+      pcSweepTimer = setTimeout(stepNext, 95);
+    };
+    pcSweepTimer = setTimeout(stepNext, 95);
+  }
   let mtTextMode = false;
   let dismissedSuggest = new Set();
   let dismissedMissingInsn = new Set();
@@ -446,8 +486,8 @@ export function createMemTreeController({
 
     if (ngTitleEl) {
       ngTitleEl.textContent = rid < 10
-        ? (isPowered ? `Next: ${title}${qTag}` : `⬜ Repair R${rid - 1} to power ${title}`)
-        : `Final: CPU Boot (${fixed}/10)`;
+        ? (isPowered ? `${title}${qTag}` : `Repair R${rid - 1} to power ${title}`)
+        : `CPU Boot (${fixed}/10)`;
     }
     if (ngRegionBtn) {
       ngRegionBtn.title = rid < 10
@@ -456,8 +496,8 @@ export function createMemTreeController({
     }
     if (ngBudgetEl) {
       ngBudgetEl.textContent = rid < 10
-        ? `Size ${pLen}/${budgetSize} · par ${parSize}`
-        : `${fixed}/10 regions · ★${stars}`;
+        ? `${pLen}/${budgetSize} · par ${parSize}`
+        : `${fixed}/10 · ★${stars}`;
     }
     if (ngBudgetProg) {
       if (rid < 10) {
@@ -476,7 +516,7 @@ export function createMemTreeController({
       const isReady = bytes >= cost;
       if (ngUnlockEl) {
         ngUnlockEl.textContent = isReady
-          ? `★ ${uName} (${bytes}/${cost} B)`
+          ? `Ready: ${uName} (${cost} B)`
           : `${uName} · ${bytes}/${cost} B`;
       }
       if (ngUnlockBtn) {
@@ -491,7 +531,7 @@ export function createMemTreeController({
         ngUnlockProg.value = Math.min(bytes, cost);
       }
     } else {
-      if (ngUnlockEl) ngUnlockEl.textContent = 'All earnings maxed!';
+      if (ngUnlockEl) ngUnlockEl.textContent = 'All upgrades maxed';
       if (ngUnlockBtn) ngUnlockBtn.classList.remove('is-ready');
       if (ngUnlockProg) { ngUnlockProg.max = 1; ngUnlockProg.value = 1; }
     }
@@ -862,6 +902,13 @@ export function createMemTreeController({
         : `Not repaired yet (size ${progSize}/${budgetSize}, ${steps} steps) — check OUT diff below and retry. Hint: ${hint}`;
     }
     render();
+    const pLenAfter = ex.mt_w_prog_len();
+    if (pLenAfter > 0 && outcome !== 4) {
+      sweepActivePc(pLenAfter);
+    } else {
+      stopPcSweep();
+      activePcLine = 0;
+    }
   }
 
   function renderFramebufferCanvas() {
@@ -1188,6 +1235,8 @@ export function createMemTreeController({
     const clrBtn = h('button', 'rf-sbtn is-del', 'Clear');
     clrBtn.type = 'button';
     clrBtn.addEventListener('click', () => {
+      stopPcSweep();
+      activePcLine = 0;
       ex.mt_w_prog_clear();
       mtInsertAt = -1;
       lastLoopHint = false;
@@ -1262,11 +1311,21 @@ export function createMemTreeController({
     } else {
       const ol = h('ol', 'mt-prog-list mono');
       if (pLen === 0) {
+        activePcLine = 0;
         ol.appendChild(h('li', 'mt-prog-empty', '# Tap unlocked RV32I ops below or type an instruction'));
       } else {
+        if (activePcLine >= pLen) activePcLine = pLen - 1;
+        if (activePcLine < 0) activePcLine = 0;
         for (let i = 0; i < pLen; i++) {
-          const li = h('li', 'mt-prog-line' + (mtInsertAt === i ? ' is-ins-target' : ''));
+          const isPc = i === activePcLine;
+          const li = h('li', 'mt-prog-line' + (isPc ? ' is-pc' : '') + (mtInsertAt === i ? ' is-ins-target' : ''));
+          li.appendChild(h('span', 'mt-prog-num mono', String(i).padStart(2, '0')));
           li.appendChild(h('span', 'mt-prog-code', readStr(ex, ex.mt_w_prog_fmt(i))));
+          li.addEventListener('click', () => {
+            stopPcSweep();
+            activePcLine = i;
+            applyPcHighlightDom();
+          });
           const ctrls = h('span', 'mt-line-ctrls');
           const insB = h('button', 'mt-lbtn', '+');
           insB.type = 'button';
@@ -1283,6 +1342,7 @@ export function createMemTreeController({
           upB.addEventListener('click', (e) => {
             e.stopPropagation();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, -1);
+            if (activePcLine === i) activePcLine = Math.max(0, i - 1);
             render();
           });
           const dnB = h('button', 'mt-lbtn', '↓');
@@ -1292,6 +1352,7 @@ export function createMemTreeController({
           dnB.addEventListener('click', (e) => {
             e.stopPropagation();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, 1);
+            if (activePcLine === i) activePcLine = Math.min(pLen - 1, i + 1);
             render();
           });
           const delB = h('button', 'mt-lbtn is-del', '×');
@@ -1300,7 +1361,9 @@ export function createMemTreeController({
           delB.addEventListener('click', (e) => {
             e.stopPropagation();
             if (ex.mt_w_prog_del) ex.mt_w_prog_del(i);
-            if (mtInsertAt > ex.mt_w_prog_len()) mtInsertAt = -1;
+            const nextLen = ex.mt_w_prog_len();
+            if (mtInsertAt > nextLen) mtInsertAt = -1;
+            if (activePcLine >= nextLen) activePcLine = Math.max(0, nextLen - 1);
             emit('region_op_del', { rid, idx: i });
             render();
           });

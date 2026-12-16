@@ -5,8 +5,8 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.91';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.91';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.92';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.92';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -383,23 +383,72 @@ function toggleFullscreen() {
   }
 }
 
+function makeToolbarIcon(kind) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'nk-ic');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  if (kind === 'pause') {
+    for (const x of ['6', '14']) {
+      const r = document.createElementNS(ns, 'rect');
+      r.setAttribute('x', x);
+      r.setAttribute('y', '5');
+      r.setAttribute('width', '4');
+      r.setAttribute('height', '14');
+      r.setAttribute('fill', 'currentColor');
+      svg.appendChild(r);
+    }
+  } else if (kind === 'apply') {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M13 2L4 14h7l-1 8 9-12h-7l1-8z');
+    p.setAttribute('fill', 'currentColor');
+    svg.appendChild(p);
+  } else {
+    const poly = document.createElementNS(ns, 'polygon');
+    poly.setAttribute('points', '6,4 20,12 6,20');
+    poly.setAttribute('fill', 'currentColor');
+    svg.appendChild(poly);
+  }
+  return svg;
+}
+
+function getStageTheme() {
+  const isDark = document.documentElement.dataset.theme === 'nuklear';
+  const cs = getComputedStyle(document.documentElement);
+  const v = (name, fb) => (cs.getPropertyValue(name) || '').trim() || fb;
+  return {
+    isDark,
+    bg: v('--nk-stage-bg', isDark ? '#262b30' : '#ece7df'),
+    grid: v('--nk-stage-grid', isDark ? 'rgba(176, 192, 208, 0.08)' : 'rgba(60, 52, 42, 0.09)'),
+    die: v('--nk-stage-die', isDark ? '#1e2226' : '#f7f4ee'),
+    dieBorder: v('--nk-stage-die-border', isDark ? '#3e454d' : '#b7aea1'),
+    cellOff: v('--nk-stage-cell-off', isDark ? '#2b3138' : '#e1dad0'),
+    cellBorder: v('--nk-stage-cell-border', isDark ? '#454e57' : '#b4ab9e'),
+    ink: v('--nk-stage-ink', isDark ? '#d9dde2' : '#262522'),
+    inkDim: v('--nk-stage-ink-dim', isDark ? '#8c96a1' : '#656058'),
+    accent: v('--nk-accent', isDark ? '#2e5d84' : '#5685c4'),
+  };
+}
+
 function syncRunButton() {
   const btn = $('rf-run');
+  if (!btn) return;
   if (dirty) {
-    btn.textContent = '⚡';
+    btn.replaceChildren(makeToolbarIcon('apply'), h('span', null, 'Apply'));
     btn.title = 'Apply changes (Enter)';
     btn.setAttribute('aria-label', 'Apply changes');
-    btn.className = 'rf-btn rf-accent rf-ic-btn';
+    btn.className = 'rf-btn rf-accent rf-tb-run';
   } else if (running) {
-    btn.textContent = '⏸';
+    btn.replaceChildren(makeToolbarIcon('pause'), h('span', null, 'Pause'));
     btn.title = 'Pause (Enter)';
     btn.setAttribute('aria-label', 'Pause');
-    btn.className = 'rf-btn rf-primary rf-ic-btn';
+    btn.className = 'rf-btn rf-primary rf-tb-run';
   } else {
-    btn.textContent = '▶';
+    btn.replaceChildren(makeToolbarIcon('run'), h('span', null, 'Run'));
     btn.title = 'Run (Enter)';
     btn.setAttribute('aria-label', 'Run');
-    btn.className = 'rf-btn rf-primary rf-ic-btn';
+    btn.className = 'rf-btn rf-primary rf-tb-run';
   }
 }
 
@@ -547,9 +596,10 @@ function renderCanvas(nowTs = performance.now()) {
   const sx = bw / cw, sy = bh / ch;
   const ctx = canvas.getContext('2d');
   const neon = !!ex.rf_neon_get();
+  const st = getStageTheme();
   ctx.save();
   ctx.scale(sx, sy);
-  ctx.fillStyle = '#05060B';
+  ctx.fillStyle = st.bg;
   ctx.fillRect(0, 0, cw, ch);
 
   const cam = workspace ? workspace.getCamera() : { x: 0, y: 0, zoom: 1, selectedTile: null };
@@ -558,7 +608,7 @@ function renderCanvas(nowTs = performance.now()) {
   const bgStep = Math.max(16, Math.round(36 * cam.zoom));
   const offX = (((cw / 2 + cam.x) % bgStep) + bgStep) % bgStep;
   const offY = (((ch / 2 + cam.y) % bgStep) + bgStep) % bgStep;
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.strokeStyle = st.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (let gx = offX; gx < cw; gx += bgStep) { ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); }
@@ -573,9 +623,10 @@ function renderCanvas(nowTs = performance.now()) {
   ctx.translate(-cw / 2, -ch / 2);
 
   const w = ex.rf_w(), hh = ex.rf_h();
+  const isDesktop = window.innerWidth >= 900;
   const gap = w >= 8 ? 4 : 8;
   const pad = w >= 8 ? 16 : 24;
-  const availH = Math.max(220, ch - 190);
+  const availH = isDesktop ? Math.max(220, ch - 132) : Math.max(220, ch - 190);
   const cellW = Math.min(84, Math.max(20, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
   const cellH = Math.min(84, Math.max(20, Math.floor((availH - pad * 2 - gap * (hh - 1)) / hh)));
   const side = Math.min(cellW, cellH);
@@ -583,8 +634,23 @@ function renderCanvas(nowTs = performance.now()) {
   const gridW = side * w + gap * (w - 1);
   const gridH = side * hh + gap * (hh - 1);
   const startX = Math.floor((cw - gridW) / 2);
-  const startY = Math.floor((ch - gridH) / 2) - 18;
+  const startY = Math.floor((ch - gridH) / 2) + (isDesktop ? 26 : -18);
   if (workspace) workspace.setBoardMetrics({ cw, ch, startX, startY, side, gap, w, h: hh });
+
+  // Flat Nuklear DRAM die tray matching active chrome
+  const trayPad = w >= 8 ? 10 : 14;
+  ctx.save();
+  ctx.fillStyle = st.die;
+  ctx.fillRect(startX - trayPad, startY - trayPad - 14, gridW + trayPad * 2, gridH + trayPad * 2 + 14);
+  ctx.strokeStyle = st.dieBorder;
+  ctx.lineWidth = 1;
+  ctx.strokeRect(startX - trayPad + 0.5, startY - trayPad - 13.5, gridW + trayPad * 2 - 1, gridH + trayPad * 2 + 13);
+  ctx.fillStyle = st.inkDim;
+  ctx.font = '700 10px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(`DRAM BANK · ${w}×${hh}`, startX - trayPad + 7, startY - trayPad - 10);
+  ctx.restore();
 
   /* Dynamic Vein Event backdrop (Surge row highlight / Brownout vignette) */
   const evKind = ex.rf_event_kind();
@@ -603,9 +669,9 @@ function renderCanvas(nowTs = performance.now()) {
     ctx.strokeRect(2, 2, cw - 4, ch - 4);
   }
 
-  /* Pass 1: Outer neon bloom halo */
+  /* Pass 1: Outer bloom halo (soft tint on pastel, additive glow on nuklear dark) */
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalCompositeOperation = st.isDark ? 'lighter' : 'source-over';
   for (let y = 0; y < hh; y++) {
     for (let x = 0; x < w; x++) {
       const idx = y * w + x;
@@ -618,7 +684,8 @@ function renderCanvas(nowTs = performance.now()) {
       const cx = startX + x * (side + gap) + side / 2;
       const cy = startY + y * (side + gap) + side / 2;
       const r = side * (0.58 + (rad255 / 255) * (neon ? 1.15 : 0.92));
-      const a = (alpha255 / 255) * (neon ? 0.52 : 0.42) + (pulse / 255) * 0.14;
+      const baseMul = st.isDark ? (neon ? 0.52 : 0.42) : (neon ? 0.30 : 0.22);
+      const a = (alpha255 / 255) * baseMul + (pulse / 255) * 0.12;
       const grad = ctx.createRadialGradient(cx, cy, side * 0.12, cx, cy, r);
       grad.addColorStop(0, rgbStr(col, Math.min(0.75, a)));
       grad.addColorStop(0.55, rgbStr(col, Math.min(0.45, a * 0.55)));
@@ -730,8 +797,8 @@ function renderCanvas(nowTs = performance.now()) {
         ctx.fillRect(cx + 4, cy + side - 5, bw, 2.5);
       } else {
         if (!drawTileSprite(ctx, cx, cy, side, tileCol, 0, 1)) {
-          ctx.fillStyle = oreId === 6 ? '#1B0E14' : '#0D101B';
-          ctx.strokeStyle = oreId === 0 ? '#222940' : rgbStr(ore.rgb, 0.45);
+          ctx.fillStyle = oreId === 6 ? (st.isDark ? '#3a1f24' : '#f1d6d4') : st.cellOff;
+          ctx.strokeStyle = oreId === 0 ? st.cellBorder : rgbStr(ore.rgb, st.isDark ? 0.55 : 0.65);
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.roundRect(cx, cy, side, side, rad);
@@ -858,7 +925,7 @@ function renderCanvas(nowTs = performance.now()) {
     ctx.globalAlpha = Math.max(0, 1 - age);
     ctx.font = `800 ${Math.round(12 * jScale)}px ui-monospace, monospace`;
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#05060B';
+    ctx.fillStyle = st.isDark ? 'rgba(18, 22, 26, 0.9)' : 'rgba(255, 255, 255, 0.85)';
     ctx.fillText(p.txt, px + 1, py + 1);
     ctx.fillStyle = p.color;
     ctx.fillText(p.txt, px, py);
@@ -868,7 +935,7 @@ function renderCanvas(nowTs = performance.now()) {
   if (cam.selectedTile && cam.selectedTile.x < w && cam.selectedTile.y < hh) {
     const sx0 = startX + cam.selectedTile.x * (side + gap) - 2;
     const sy0 = startY + cam.selectedTile.y * (side + gap) - 2;
-    ctx.strokeStyle = '#38BDF8';
+    ctx.strokeStyle = st.accent;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.roundRect(sx0, sy0, side + 4, side + 4, rad + 2);
@@ -1028,13 +1095,13 @@ function renderHud() {
     for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) fixed++;
     const act = ex.mt_w_active_region();
     if (ex.mt_w_cpu_booted && ex.mt_w_cpu_booted()) {
-      $('rf-quest-btn').textContent = '🚀 Mainframe CPU Booted (10/10)';
+      $('rf-quest-btn').textContent = 'Mainframe CPU Booted (10/10)';
     } else if (fixed >= 10) {
-      $('rf-quest-btn').textContent = '⚡ All 10 Regions Fixed — Boot CPU!';
+      $('rf-quest-btn').textContent = 'All 10 Regions Fixed — Boot CPU';
     } else {
       const rew = ex.mt_w_reg_bytes ? ex.mt_w_reg_bytes(act) : 40;
       const bud = ex.mt_w_reg_budget ? ex.mt_w_reg_budget(act) : 3;
-      $('rf-quest-btn').textContent = `🧠 Region ${Math.min(act + 1, 10)}/10 · budget ${bud} · ~${rew} B`;
+      $('rf-quest-btn').textContent = `Region ${Math.min(act + 1, 10)}/10 · budget ${bud} · ~${rew} B`;
     }
   } else {
     const qIdx = activeQuestIdx();
@@ -1955,9 +2022,10 @@ function renderI2cWave() {
     canvas.height = ch * dpr;
   }
   const ctx = canvas.getContext('2d');
+  const stTheme = getStageTheme();
   ctx.save();
   ctx.scale(dpr, dpr);
-  ctx.fillStyle = '#05060B';
+  ctx.fillStyle = stTheme.die;
   ctx.fillRect(0, 0, cw, ch);
 
   const st = ex.i2c_w_step_idx();
@@ -2006,20 +2074,20 @@ function renderI2cWave() {
   };
 
   ctx.font = '700 10px ui-monospace, monospace';
-  ctx.fillStyle = '#94A3B8';
+  ctx.fillStyle = stTheme.inkDim;
   ctx.fillText(ch1Lbl, 6, 34);
   ctx.fillText(ch0Lbl, 6, 92);
 
-  drawTrace(16, 46, 'rgba(148,163,184,0.55)', tLen, (i) => ex.i2c_w_tgt_scl(i), true);
-  drawTrace(72, 104, 'rgba(148,163,184,0.55)', tLen, (i) => ex.i2c_w_tgt_sda(i), true);
-  drawTrace(16, 46, '#11E3FF', pLen, (i) => ex.i2c_w_trace_scl(i), false);
-  drawTrace(72, 104, '#39FF14', pLen, (i) => ex.i2c_w_trace_sda(i), false);
+  drawTrace(16, 46, stTheme.isDark ? 'rgba(148,163,184,0.55)' : 'rgba(90,82,72,0.45)', tLen, (i) => ex.i2c_w_tgt_scl(i), true);
+  drawTrace(72, 104, stTheme.isDark ? 'rgba(148,163,184,0.55)' : 'rgba(90,82,72,0.45)', tLen, (i) => ex.i2c_w_tgt_sda(i), true);
+  drawTrace(16, 46, stTheme.isDark ? '#5eb0ef' : '#2563eb', pLen, (i) => ex.i2c_w_trace_scl(i), false);
+  drawTrace(72, 104, stTheme.isDark ? '#4cc38a' : '#16834c', pLen, (i) => ex.i2c_w_trace_sda(i), false);
 
   const rxN = ex.i2c_w_rx_len();
   if (st <= 4 && rxN > 0) {
     const bytes = [];
     for (let i = 0; i < rxN; i++) bytes.push('0x' + ex.i2c_w_rx_byte(i).toString(16).toUpperCase().padStart(2, '0'));
-    ctx.fillStyle = '#E2E8F0';
+    ctx.fillStyle = stTheme.ink;
     ctx.fillText('RX: ' + bytes.join(' '), left, 122);
   }
   ctx.restore();
@@ -2745,7 +2813,11 @@ async function boot() {
       $('rf-upg-btn')?.click();
     },
     onSaveGlobal: () => saveProgress(),
-    onScreenChanged: (scr) => { if (scr === 'BOARD') { renderBoardModal(); fetchScoreboard(); } },
+    onScreenChanged: (scr) => {
+      if (scr === 'BOARD') { renderBoardModal(); fetchScoreboard(); }
+      if (scr === 'PLAY') requestAnimationFrame(syncCanvasSize);
+    },
+    onThemeChanged: () => renderCanvas(),
   });
   let hwTransRaf = 0;
   let hwTransCloseTimer = 0;
@@ -2812,11 +2884,12 @@ async function boot() {
     const tick = (now) => {
       const p = Math.min(1, (now - t0) / dur);
       const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const hwSt = getStageTheme();
       ctx.clearRect(0, 0, W, H);
-      // Dark PCB substrate + subtle grid
-      ctx.fillStyle = '#070B14';
+      // Themed PCB substrate + subtle grid
+      ctx.fillStyle = hwSt.bg;
       ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.strokeStyle = hwSt.grid;
       ctx.lineWidth = 1;
       for (let gx = 0; gx < W; gx += 20) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
       for (let gy = 0; gy < H; gy += 20) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }

@@ -28,6 +28,7 @@ export function createRefreshWorkspace({
   onTileSelected,
   onSaveGlobal,
   onScreenChanged,
+  onThemeChanged,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
 
@@ -206,7 +207,9 @@ export function createRefreshWorkspace({
   const regsToggleBtn = document.getElementById('rf-dock-mastery');
   const ghostToggleEl = document.getElementById('rf-ghost-toggle');
   const themeBtns = Array.from(document.querySelectorAll('[data-theme-choice]'));
+  const appEl = document.getElementById('rf-app');
   let prevScreen = null;
+  let prevTheme = null;
 
   function persistUiPrefs(state) {
     try {
@@ -221,7 +224,8 @@ export function createRefreshWorkspace({
     // Theme attribute (pastel default or nuklear dark)
     document.documentElement.dataset.theme = state.theme;
     const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute('content', state.theme === 'nuklear' ? '#1e1e1e' : '#f4f1ec');
+    if (themeMeta) themeMeta.setAttribute('content', state.theme === 'nuklear' ? '#212529' : '#ebe6de');
+    if (appEl) appEl.dataset.activeScreen = state.screen;
 
     // Strictly one screen visible
     for (const [scr, el] of screenEls.entries()) {
@@ -267,6 +271,11 @@ export function createRefreshWorkspace({
     }
 
     persistUiPrefs(state);
+
+    if (prevTheme !== state.theme) {
+      prevTheme = state.theme;
+      if (onThemeChanged) onThemeChanged(state.theme);
+    }
 
     if (prevScreen !== state.screen) {
       const from = prevScreen;
