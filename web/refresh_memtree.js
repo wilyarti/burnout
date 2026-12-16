@@ -1257,11 +1257,16 @@ export function createMemTreeController({
       const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
       takeBtn.type = 'button';
       takeBtn.addEventListener('click', () => courseModal.openChapter(ch, puz));
-      const tryBtn = h('button', 'rf-sbtn', 'Try anyway');
+      const tryBtn = h('button', 'rf-sbtn', 'Skip & Unlock');
       tryBtn.type = 'button';
       tryBtn.addEventListener('click', () => {
         dismissedMissingInsn.add(`r${rid}_g${missingIg}`);
-        emit('missing_insn_try_anyway', { rid, insnGroup: missingIg, mnem });
+        if (typeof ex.mt_w_complete_lesson === 'function') ex.mt_w_complete_lesson(missingIg);
+        if (typeof ex.mt_w_pass_quiz === 'function') ex.mt_w_pass_quiz(missingIg);
+        saveMt();
+        lastRunTone = 'is-ok';
+        lastRunMsg = `✓ Unlocked ${mnem} — ready to solve this region!`;
+        emit('missing_insn_try_anyway', { rid, insnGroup: missingIg, mnem, unlocked: true });
         render();
       });
       acts.append(takeBtn, tryBtn);
