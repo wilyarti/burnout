@@ -527,10 +527,13 @@ typedef struct {
     u32   now_ms, log_n, log_muted;
     Event log[LOG_CAP];
     float mastery[SK_COUNT];
-    /* look, audio, overworld */
+    /* look, audio, difficulty settings (#86), overworld */
     u32  theme;
     u32  details;
     u32  abi_names;
+    struct {
+        u32 tolerance; /* 120..400 (Hard=120, Normal=150, Relaxed=200, Easy=400) */
+    } settings;
     SfxQ sfx;
     Overworld world;
     /* bonus mini games (#10-#15) */
@@ -601,9 +604,23 @@ void init(void) {
     Machine z = {0};
     g_machine = z;
     g_machine.isa = ISA_RV32;
+    g_machine.settings.tolerance = 150u;
     for (u32 s = 0; s < SK_COUNT; ++s) g_machine.mastery[s] = BKT_INIT;
     g_machine.world.unlocked_mask = 1u;
     puzzle_select(0);
+}
+
+u32 settings_tolerance_get(void) {
+    u32 t = g_machine.settings.tolerance;
+    if (t < 120u || t > 400u) t = 150u;
+    return t;
+}
+
+u32 settings_tolerance_set(u32 tol) {
+    if (tol < 120u) tol = 120u;
+    if (tol > 400u) tol = 400u;
+    g_machine.settings.tolerance = tol;
+    return tol;
 }
 
 /* ---------- ISA / palette ---------- */

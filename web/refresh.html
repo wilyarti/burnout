@@ -14,10 +14,10 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261216.50">
+<link rel="manifest" href="refresh-manifest.json?v=20261216.51">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261216.50">
-<script type="module" src="refresh.js?v=20261216.50"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.51">
+<script type="module" src="refresh.js?v=20261216.51"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -100,7 +100,7 @@
       </div>
     </div>
     <div class="rf-code-hint">
-      <span class="rf-code-hint-txt">Drone Sandbox · Repairs earn B</span>
+      <span class="rf-code-hint-txt">Drone Sandbox · Flavour animation (bounties come from 🧠 Memory)</span>
       <div class="rf-code-hint-acts">
         <a class="rf-sbtn" href="docs.html?v=20261216.49" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
         <button id="rf-code-text-btn" class="rf-sbtn" type="button" title="Switch between visual blocks and keyboard text editor">⌨ Text</button>
@@ -199,6 +199,19 @@
       <div id="coach-bubble" class="coach-bubble" hidden aria-live="polite">
         <span id="coach-bubble-txt"></span>
       </div>
+      <div id="rf-tol-bar" class="mt-tol-bar" aria-label="Difficulty size budget tolerance">
+        <div class="mt-tol-head">
+          <label class="mt-tol-lbl" for="rf-tol-slider">Difficulty Tolerance</label>
+          <span id="rf-tol-val" class="mt-tol-val mono">Normal 150% · 1.5× B</span>
+        </div>
+        <input id="rf-tol-slider" class="mt-tol-slider" type="range" min="120" max="400" step="10" value="150" aria-label="Difficulty size budget tolerance">
+        <div class="mt-tol-stops" role="group" aria-label="Difficulty presets">
+          <button class="mt-tol-stop" type="button" data-tol="120">Hard 120</button>
+          <button class="mt-tol-stop is-on" type="button" data-tol="150">Normal 150</button>
+          <button class="mt-tol-stop" type="button" data-tol="200">Relaxed 200</button>
+          <button class="mt-tol-stop" type="button" data-tol="400">Easy 400</button>
+        </div>
+      </div>
       <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
       <details id="rf-mt-addr-details" class="mt-addr-details">
         <summary class="mt-addr-summary">
@@ -222,10 +235,10 @@
     </div>
   </section>
 
-  <!-- Collapsible Floating Window 5: TFWR-style Unlock Tree Panel (Issue #74) -->
-  <section id="rf-win-unlocks" class="rf-win rf-win-unlocks" data-coach-panel="unlocks" hidden aria-label="RV32I Unlock Tree">
+  <!-- Collapsible Floating Window 5: Earnings-Only Byte Upgrades (Issue #86) -->
+  <section id="rf-win-unlocks" class="rf-win rf-win-unlocks" data-coach-panel="unlocks" hidden aria-label="Earnings Upgrades">
     <div class="rf-win-bar">
-      <span class="rf-win-title">🌳 Unlock Tree</span>
+      <span class="rf-win-title">🌳 Earnings Upgrades</span>
       <span id="rf-unlocks-bytes" class="rf-script-status mono">0 B available</span>
       <div class="rf-win-actions">
         <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
@@ -233,8 +246,8 @@
       </div>
     </div>
     <div class="rf-win-body">
-      <div class="mt-ul-intro">Memory Tree RV32I opcodes · earn B from 🧠 Memory regions or Drone repairs.</div>
-      <div id="rf-unlocks-grid" class="mt-unlocks-grid" aria-label="Unlock tree nodes"></div>
+      <div class="mt-ul-intro">Upgrades boost Byte earnings only — they never change budgets, unlock instructions, or gate progress.</div>
+      <div id="rf-unlocks-grid" class="mt-unlocks-grid" aria-label="Earnings upgrade nodes"></div>
     </div>
   </section>
 

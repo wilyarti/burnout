@@ -469,19 +469,27 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (m69) { console.log('mem_tree_issue69 failed:', m69); fail++; } else console.log('mem_tree_issue69 ok');
 }
 
-// Issue #74: Real RV32I region runner, joined hardware/drone power-up gates, budget/auto-advance, Unlock Tree & Course Modal
+// Issue #74 + #86 (Rules v2): Size budgets, Difficulty tolerance, lesson+quiz unlocks, 0-B auto-advance & real memory tables
 {
   let m74 = 0;
+  const coreMod86 = new WebAssembly.Module(readFileSync(new URL('../web/core.wasm', import.meta.url)));
+  const cx86 = (await WebAssembly.instantiate(coreMod86, {})).exports;
+  cx86.init();
+  if (cx86.settings_tolerance_get() !== 150) m74++;
+  if (cx86.settings_tolerance_set(120) !== 120 || cx86.settings_tolerance_get() !== 120) m74++;
+  if (cx86.settings_tolerance_set(999) !== 400 || cx86.settings_tolerance_set(150) !== 150) m74++;
+
   const rfMod74 = new WebAssembly.Module(readFileSync(new URL('../web/refresh.wasm', import.meta.url)));
   const rx74 = (await WebAssembly.instantiate(rfMod74, {})).exports;
+  const td74 = new TextDecoder();
   rx74.mt_w_init();
-  if (rx74.mt_w_unlock_count() !== 10) m74++;
+  if (rx74.mt_w_upgrade_count() !== 8 || rx74.mt_w_insn_group_count() !== 8) m74++;
   if (rx74.mt_w_prog_len() !== 0 || rx74.mt_w_powered_mask() !== 1) m74++;
+  if (rx74.mt_w_tolerance_get() !== 150 || rx74.mt_w_diff_mult() !== 150) m74++;
   if (rx74.mt_w_reg_lesson(7) !== 26 || rx74.mt_w_reg_chapter(7) !== 2) m74++;
-  // Over-budget 3x triggers streak == 3 without awarding bytes
+  // Over-budget 3x (size 3 > Normal budget 2 on R0) triggers streak == 3 without awarding bytes
   rx74.mt_w_select_region(0);
   rx74.mt_w_prog_clear();
-  rx74.mt_w_prog_push(1, 0, 0, 0, 0);
   rx74.mt_w_prog_push(1, 0, 0, 0, 0);
   rx74.mt_w_prog_push(1, 0, 0, 0, 0);
   rx74.mt_w_prog_push(4, 10, 10, 0, 1);
@@ -489,44 +497,38 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
     if (rx74.mt_w_run_prog() !== 1) m74++;
   }
   if (rx74.mt_w_over_streak(0) !== 3 || rx74.mt_w_recovered_bytes() !== 0) m74++;
-  // Compose R0 solution (xori a0,a0,1) across all 3 quiz questions -> STEP_OK, STEP_OK, PAR (75 B) + auto-advance to R1
+  // Compose R0 solution (xori a0,a0,1) across all 3 quiz questions -> STEP_OK, STEP_OK, PAR + auto-power R1 at 0 B
   rx74.mt_w_prog_clear();
   rx74.mt_w_prog_push(4, 10, 10, 0, 1);
   if (rx74.mt_w_quiz_total(0) !== 3) m74++;
   if (rx74.mt_w_run_prog() !== 5 || rx74.mt_w_quiz_step(0) !== 1) m74++;
   if (rx74.mt_w_run_prog() !== 5 || rx74.mt_w_quiz_step(0) !== 2) m74++;
   const st0 = rx74.mt_w_run_prog();
-  if (st0 !== 3 || rx74.mt_w_active_region() !== 1 || rx74.mt_w_prog_len() !== 0 || rx74.mt_w_recovered_bytes() !== 75) m74++;
-  // R1 is locked until powered up with Drone Tier 1 + Unlock 1 (andi, 50 B) + 80 B stabilization
-  if (rx74.mt_w_is_powered(1) !== 0) m74++;
-  rx74.mt_w_prog_load_ref(1);
-  if (rx74.mt_w_run_prog() !== 4) m74++; // MT_RES_LOCKED
-  // Buy unlock 1 (andi, 50 B), farm real Drone Bytes (zero currency seeding), enforce C-core tier gate, power up R1
-  if (rx74.mt_w_buy_unlock(1) !== 1 || rx74.mt_w_unlock_lvl(1) !== 1) m74++;
-  if (rx74.mt_w_power_region(1, 1) !== 0) m74++; // not enough Bytes yet (25 < 80)
-  // Step real Drone on 1x1 field to earn >= 80 B total via currency-only mt_w_add_bytes
+  const r0Bytes = rx74.mt_w_recovered_bytes() >>> 0;
+  if (st0 !== 3 || rx74.mt_w_is_star(0) !== 1 || rx74.mt_w_active_region() !== 1 || rx74.mt_w_prog_len() !== 0 || r0Bytes === 0) m74++;
+  // Rule 1: R1 auto-powered at 0 B, repeat R0 pays 0 B, drone farm pays 0 B
+  if (rx74.mt_w_is_powered(1) !== 1) m74++;
+  rx74.mt_w_select_region(0);
+  rx74.mt_w_prog_clear();
+  rx74.mt_w_prog_push(4, 10, 10, 0, 1);
+  rx74.mt_w_run_prog();
+  if ((rx74.mt_w_recovered_bytes() >>> 0) !== r0Bytes) m74++;
   rx74.rf_init_fresh();
   rx74.rf_farm_init();
-  rx74.rf_insert(0, 5, 0, 3, 0, 4); // sw x0, REPAIR(gp)
+  rx74.rf_insert(0, 5, 0, 3, 0, 4);
   rx74.rf_farm_apply();
-  for (let round = 0; round < 10 && rx74.mt_w_recovered_bytes() < 95; round++) {
-    rx74.rf_reset();
-    for (let t = 0; t < 26 && rx74.mt_w_recovered_bytes() < 95; t++) {
-      const prevB = rx74.rf_bank_power() >>> 0;
-      const st = rx74.rf_step();
-      const afterB = rx74.rf_bank_power() >>> 0;
-      if (afterB > prevB) rx74.mt_w_add_bytes(afterB - prevB);
-      if (st === 2 || st === 3) break;
-    }
-  }
-  if (rx74.mt_w_recovered_bytes() < 80) m74++;
-  // Verify C-core tier gate in WASM: R0 is fixed -> Tier 1 gate met, Tier 2 gate blocked until R1 fixed
-  if (rx74.rf_tier_gate_met(1) !== 1 || rx74.rf_tier_req_region(1) !== 0) m74++;
-  if (rx74.rf_tier_gate_met(2) !== 0 || rx74.rf_tier_req_region(2) !== 1) m74++;
-  if (rx74.rf_unlock_next() !== 1 || rx74.rf_unlocked_tier() !== 1) m74++;
-  if (rx74.rf_unlock_next() !== 0 || rx74.rf_unlocked_tier() !== 1) m74++; // blocked by C-core gate (R1 not fixed)
-  if (rx74.mt_w_power_region(1, 0) !== 0) m74++; // blocked without Drone Tier 1
-  if (rx74.mt_w_power_region(1, 1) !== 1 || rx74.mt_w_is_powered(1) !== 1) m74++;
+  for (let t = 0; t < 20; t++) rx74.rf_step();
+  if ((rx74.rf_bank_power() >>> 0) !== 0) m74++;
+  // Rule 1: Lesson + Quiz BOTH required to unlock AND (group 1)
+  if (rx74.mt_w_insn_group_unlocked(1) !== 0) m74++;
+  rx74.mt_w_complete_lesson(1);
+  if (rx74.mt_w_insn_group_unlocked(1) !== 0) m74++;
+  rx74.mt_w_pass_quiz(1);
+  if (rx74.mt_w_insn_group_unlocked(1) !== 1) m74++;
+  // Rule 5: Preload header for R4 exposes real virtual memory addresses
+  const hdrLen = rx74.mt_w_reg_preload_hdr(4);
+  const hdrTxt = td74.decode(new Uint8Array(rx74.memory.buffer, rx74.mt_text_ptr(), hdrLen));
+  if (!hdrTxt.includes('0x8000_0000')) m74++;
   // Chapter completion tracking + skills.wasm sk_chapter
   rx74.mt_w_complete_chapter(0);
   if (rx74.mt_w_chapter_done(0) !== 1) m74++;
@@ -537,7 +539,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const rfHtml74 = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
   for (const id of [
     'rf-next-goal-strip', 'rf-win-unlocks', 'rf-course-modal', 'rf-course-suggest',
-    'rf-ng-budget-prog', 'rf-ng-unlock-prog',
+    'rf-ng-budget-prog', 'rf-ng-unlock-prog', 'rf-tol-bar', 'rf-tol-slider', 'rf-tol-val',
     'rf-code-text-btn', 'rf-code-quick-in', 'rf-code-ta', 'rf-code-apply-text',
     'rf-code-open-lib', 'rf-win-mastery', 'rf-mastery-body', 'rf-dock-mastery',
   ]) {

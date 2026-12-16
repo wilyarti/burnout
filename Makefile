@@ -44,6 +44,7 @@ tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/mod
 test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm
 	./tests/test_core
 	./tools/econ_sim
+	python3 tests/test_rules_v2_grep.py
 	python3 tests/test_leaderboard.py
 	python3 tests/test_coach_report.py
 	node tests/smoke.mjs

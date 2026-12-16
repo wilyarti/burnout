@@ -264,6 +264,30 @@ u32 skills_validate_lessons(void) {
     return 1u;
 }
 
+/* Rule 1 (Issue #86): Map RV32I skill IDs to instruction unlock groups (0..7).
+ * Groups unlock ONLY when both lesson_done_mask and quiz_passed_mask bits are set. */
+i32 skills_insn_group(const char *id) {
+    if (!id) return -1;
+    if (sk_streq(id, "rv_xori") || sk_streq(id, "rv_addi")) return 0;
+    if (sk_streq(id, "rv_andi") || sk_streq(id, "rv_and"))  return 1;
+    if (sk_streq(id, "rv_ori")  || sk_streq(id, "rv_or"))   return 2;
+    if (sk_streq(id, "rv_srli") || sk_streq(id, "rv_slli")) return 3;
+    if (sk_streq(id, "rv_beq")  || sk_streq(id, "rv_bne") ||
+        sk_streq(id, "rv_blt")  || sk_streq(id, "rv_bge"))  return 4;
+    if (sk_streq(id, "rv_lw")   || sk_streq(id, "rv_sw") ||
+        sk_streq(id, "rv_lbu"))                             return 5;
+    if (sk_streq(id, "rv_xor")  || sk_streq(id, "rv_add") ||
+        sk_streq(id, "rv_sub"))                             return 6;
+    if (sk_streq(id, "rv_jal")  || sk_streq(id, "rv_jalr")) return 7;
+    return -1;
+}
+
+u32 skills_insn_unlocked(const char *id, u32 lesson_done_mask, u32 quiz_passed_mask) {
+    i32 g = skills_insn_group(id);
+    if (g < 0) return 1u;
+    return (((lesson_done_mask & quiz_passed_mask) >> (u32)g) & 1u);
+}
+
 /* --- Standalone WASM exports (web/skills.wasm) --- */
 #ifdef __wasm__
 static char g_sk_text[256];

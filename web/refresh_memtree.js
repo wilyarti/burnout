@@ -1,14 +1,14 @@
-// BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
+// BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Rules v2 Size Budgets & Earnings Upgrades (Issues #69, #74, #86).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261216.39';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261216.51';
 
-const MT_SAVE_KEY = 'burnout_memtree_v2';
+const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
 
 const SHAPE_NAMES = [
-  '1×N Strip', 'L-Shape (2 Strides)', 'Ring (Wrap)', 'Holes (Bitmap)',
-  'Spare-Row Remap', '16×16 Framebuffer', '128×32 (512 B)', 'CPU Boot',
+  '1×N Strip', 'L-Shape (4×32 · 12W)', 'Ring (8×32 · 16W)', 'Holes (16×32 Bitmap)',
+  'Spare-Row Remap (32×32)', '16×16 Framebuffer', '128×32 (512 B)', 'CPU Boot',
 ];
 
 const FAULT_NAMES = [
@@ -17,46 +17,44 @@ const FAULT_NAMES = [
   'Stuck-at-0 → ori / or',
   'Shifted bits → srli / slli',
   'Lost word → RAID XOR parity',
-  'Mixed per row → bad ^ good syndrome',
+  'Mixed per row → damage table + syndrome',
 ];
 
-/* Composable RV32I instruction palettes (strictly gated by Unlock Tree via mt_w_op_unlocked) */
+/* Composable RV32I instruction palettes (gated ONLY by lesson + quiz via mt_w_op_unlocked, never Bytes) */
 const PALETTE_SINGLE_OPS = [
-  { op: 4,  label: 'xori a0,a0,1',   rd: 10, rs1: 10, rs2: 0,  imm: 1,    unlockId: 0 },
-  { op: 5,  label: 'andi a0,a0,5',   rd: 10, rs1: 10, rs2: 0,  imm: 5,    unlockId: 1 },
-  { op: 6,  label: 'ori a0,a0,0xA5', rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, unlockId: 2 },
-  { op: 8,  label: 'srli a0,a0,2',   rd: 10, rs1: 10, rs2: 0,  imm: 2,    unlockId: 3 },
-  { op: 1,  label: 'nop (addi +0)',  rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    unlockId: 0 },
+  { op: 4,  label: 'xori a0,a0,1',   rd: 10, rs1: 10, rs2: 0,  imm: 1,    insnGroup: 0 },
+  { op: 5,  label: 'andi a0,a0,5',   rd: 10, rs1: 10, rs2: 0,  imm: 5,    insnGroup: 1 },
+  { op: 6,  label: 'ori a0,a0,0xA5', rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, insnGroup: 2 },
+  { op: 8,  label: 'srli a0,a0,2',   rd: 10, rs1: 10, rs2: 0,  imm: 2,    insnGroup: 3 },
+  { op: 1,  label: 'nop (addi +0)',  rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
 ];
 
 const PALETTE_LOOP_OPS = [
-  { op: 0,  label: 'li t0,0',        rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    unlockId: 0 },
-  { op: 1,  label: 'addi t0,t0,1',   rd: 5,  rs1: 5,  rs2: 0,  imm: 1,    unlockId: 0 },
-  { op: 12, label: 'lw t3,ROWS(gp)', rd: 28, rs1: 3,  rs2: 0,  imm: 12,   unlockId: 5 },
-  { op: 13, label: 'sw t0,ROW(gp)',  rd: 0,  rs1: 3,  rs2: 5,  imm: 8,    unlockId: 5 },
-  { op: 13, label: 'sw t1,ROW(gp)',  rd: 0,  rs1: 3,  rs2: 6,  imm: 8,    unlockId: 5 },
-  { op: 12, label: 'lw a0,BAD(gp)',  rd: 10, rs1: 3,  rs2: 0,  imm: 0,    unlockId: 5 },
-  { op: 12, label: 'lw a1,GOOD(gp)', rd: 11, rs1: 3,  rs2: 0,  imm: 4,    unlockId: 5 },
-  { op: 13, label: 'sw a0,BAD(gp)',  rd: 0,  rs1: 3,  rs2: 10, imm: 0,    unlockId: 5 },
-  { op: 10, label: 'and a0,a0,a1',   rd: 10, rs1: 10, rs2: 11, imm: 0,    unlockId: 1 },
-  { op: 9,  label: 'xor t2,a0,a1',   rd: 7,  rs1: 10, rs2: 11, imm: 0,    unlockId: 6 },
-  { op: 9,  label: 'xor a0,a0,t2',   rd: 10, rs1: 10, rs2: 7,  imm: 0,    unlockId: 6 },
-  { op: 7,  label: 'slli t2,t0,0',   rd: 7,  rs1: 5,  rs2: 0,  imm: 0,    unlockId: 3 },
-  { op: 7,  label: 'slli t1,t0,0',   rd: 6,  rs1: 5,  rs2: 0,  imm: 0,    unlockId: 3 },
-  { op: 5,  label: 'andi t1,t0,7',   rd: 6,  rs1: 5,  rs2: 0,  imm: 7,    unlockId: 1 },
-  { op: 12, label: 'lw t1,HOLE(gp)', rd: 6,  rs1: 3,  rs2: 0,  imm: 20,   unlockId: 5 },
-  { op: 5,  label: 'andi t1,t1,1',   rd: 6,  rs1: 6,  rs2: 0,  imm: 1,    unlockId: 1 },
-  { op: 12, label: 'lw t1,REMAP(gp)',rd: 6,  rs1: 3,  rs2: 0,  imm: 24,   unlockId: 5 },
-  { op: 5,  label: 'andi t1,t1,31',  rd: 6,  rs1: 6,  rs2: 0,  imm: 31,   unlockId: 1 },
-  { op: 15, label: 'bne t0,t3,-7',   rd: 0,  rs1: 5,  rs2: 28, imm: -7,   unlockId: 4 },
-  { op: 15, label: 'bne t0,t3,-6',   rd: 0,  rs1: 5,  rs2: 28, imm: -6,   unlockId: 4 },
-  { op: 15, label: 'bne t1,x0,6',    rd: 0,  rs1: 6,  rs2: 0,  imm: 6,    unlockId: 4 },
-  { op: 16, label: 'blt t0,t3,-7',   rd: 0,  rs1: 5,  rs2: 28, imm: -7,   unlockId: 4 },
-  { op: 16, label: 'blt t0,t3,-8',   rd: 0,  rs1: 5,  rs2: 28, imm: -8,   unlockId: 4 },
-  { op: 16, label: 'blt t0,t3,-10',  rd: 0,  rs1: 5,  rs2: 28, imm: -10,  unlockId: 4 },
-  { op: 18, label: 'jal ra,4',       rd: 1,  rs1: 0,  rs2: 0,  imm: 4,    unlockId: 7 },
-  { op: 18, label: 'jal x0,7',       rd: 0,  rs1: 0,  rs2: 0,  imm: 7,    unlockId: 7 },
-  { op: 19, label: 'ret',            rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    unlockId: 7 },
+  { op: 12, label: 'lw t0,0(a0)',    rd: 5,  rs1: 10, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 12, label: 'lw t1,0(a4)',    rd: 6,  rs1: 14, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 20, label: 'lbu t0,0(a1)',   rd: 5,  rs1: 11, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 12, label: 'lw t2,0(a5)',    rd: 7,  rs1: 15, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 10, label: 'and t0,t0,t1',   rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 1 },
+  { op: 9,  label: 'xor t0,t0,t1',   rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 6 },
+  { op: 13, label: 'sw t0,0(a0)',    rd: 0,  rs1: 10, rs2: 5,  imm: 0,    insnGroup: 5 },
+  { op: 13, label: 'sw t0,0(t2)',    rd: 0,  rs1: 7,  rs2: 5,  imm: 0,    insnGroup: 5 },
+  { op: 1,  label: 'addi a0,a0,4',   rd: 10, rs1: 10, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 1,  label: 'addi a4,a4,4',   rd: 14, rs1: 14, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 1,  label: 'addi a1,a1,1',   rd: 11, rs1: 11, rs2: 0,  imm: 1,    insnGroup: 0 },
+  { op: 1,  label: 'addi a5,a5,4',   rd: 15, rs1: 15, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 1,  label: 'addi a2,a2,-1',  rd: 12, rs1: 12, rs2: 0,  imm: -1,   insnGroup: 0 },
+  { op: 14, label: 'beq t0,x0,5',    rd: 0,  rs1: 5,  rs2: 0,  imm: 5,    insnGroup: 4 },
+  { op: 15, label: 'bne a2,x0,-7',   rd: 0,  rs1: 12, rs2: 0,  imm: -7,   insnGroup: 4 },
+  { op: 15, label: 'bne a2,x0,-10',  rd: 0,  rs1: 12, rs2: 0,  imm: -10,  insnGroup: 4 },
+  { op: 0,  label: 'li t0,0',        rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
+  { op: 5,  label: 'andi t1,t0,15',  rd: 6,  rs1: 5,  rs2: 0,  imm: 15,   insnGroup: 1 },
+  { op: 7,  label: 'slli t1,t1,2',   rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
+  { op: 2,  label: 'add t2,a0,t1',   rd: 7,  rs1: 10, rs2: 6,  imm: 0,    insnGroup: 6 },
+  { op: 3,  label: 'sub t3,t2,a0',   rd: 28, rs1: 7,  rs2: 10, imm: 0,    insnGroup: 6 },
+  { op: 16, label: 'blt t0,a2,-9',   rd: 0,  rs1: 5,  rs2: 12, imm: -9,   insnGroup: 4 },
+  { op: 18, label: 'jal ra,5',       rd: 1,  rs1: 0,  rs2: 0,  imm: 5,    insnGroup: 7 },
+  { op: 18, label: 'jal x0,8',       rd: 0,  rs1: 0,  rs2: 0,  imm: 8,    insnGroup: 7 },
+  { op: 19, label: 'ret',            rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
 ];
 
 const h = (tag, cls, text) => {
@@ -78,6 +76,13 @@ function loadSavedScripts() {
     if (parsed && Array.isArray(parsed.scripts)) return parsed.scripts;
   } catch {}
   return [];
+}
+
+function toleranceLabel(tol) {
+  if (tol <= 125) return 'Hard';
+  if (tol <= 170) return 'Normal';
+  if (tol <= 260) return 'Relaxed';
+  return 'Easy';
 }
 
 const MT_REGS = {
@@ -155,12 +160,17 @@ function parseMtAsmLine(rawLine) {
   }
   if (op === 'lw') {
     const rd = parseMtReg(a[0]), mem = parseMtMemArg(a[1]);
-    if (rd < 0 || !mem) return { error: 'Use: lw rd, BAD(gp)' };
+    if (rd < 0 || !mem) return { error: 'Use: lw rd, 0(a0)' };
     return { op: 12, rd, rs1: mem.base, rs2: 0, imm: mem.imm };
+  }
+  if (op === 'lbu') {
+    const rd = parseMtReg(a[0]), mem = parseMtMemArg(a[1]);
+    if (rd < 0 || !mem) return { error: 'Use: lbu rd, 0(a1)' };
+    return { op: 20, rd, rs1: mem.base, rs2: 0, imm: mem.imm };
   }
   if (op === 'sw') {
     const rs2 = parseMtReg(a[0]), mem = parseMtMemArg(a[1]);
-    if (rs2 < 0 || !mem) return { error: 'Use: sw rs2, BAD(gp)' };
+    if (rs2 < 0 || !mem) return { error: 'Use: sw rs2, 0(a0)' };
     return { op: 13, rd: 0, rs1: mem.base, rs2, imm: mem.imm };
   }
   const brOps = { beq: 14, bne: 15, blt: 16, bge: 17 };
@@ -194,10 +204,6 @@ export function createMemTreeController({
   telemetry,
   onBytesChanged,
   onRegionRepaired,
-  getDroneTier = () => 0,
-  getDroneTierName = (t) => `Tier ${t}`,
-  onOpenTools,
-  onOpenUnlocks,
   onProgramExecuted,
   onCoachRun,
   onCoachPurchase,
@@ -215,7 +221,12 @@ export function createMemTreeController({
   const addrDetailsEl = document.getElementById('rf-mt-addr-details');
   const addrPreviewEl = document.getElementById('rf-mt-addr-preview');
 
-  // Always-visible Next-Goal Strip & Resource Counters (Issue #74)
+  // Rule 3: Difficulty Tolerance Slider
+  const tolSliderEl = document.getElementById('rf-tol-slider');
+  const tolValEl = document.getElementById('rf-tol-val');
+  const tolStopBtns = Array.from(document.querySelectorAll('.mt-tol-stop'));
+
+  // Always-visible Next-Goal Strip & Resource Counters
   const ngRegionBtn = document.getElementById('rf-ng-region-btn');
   const ngTitleEl = document.getElementById('rf-ng-title');
   const ngBudgetEl = document.getElementById('rf-ng-budget-txt');
@@ -228,11 +239,11 @@ export function createMemTreeController({
   const hudRegionsEl = document.getElementById('rf-alive');
   const hudParEl = document.getElementById('rf-par');
 
-  // TFWR-style Unlock Tree Panel
+  // Earnings Upgrades Panel (Rule 4)
   const unlocksGridEl = document.getElementById('rf-unlocks-grid');
   const unlocksBytesEl = document.getElementById('rf-unlocks-bytes');
 
-  // Course Suggestion Card (Issue #74 Addendum)
+  // Course Suggestion Card
   const suggestEl = document.getElementById('rf-course-suggest');
 
   if (!win || !ex || typeof ex.mt_w_init !== 'function') {
@@ -246,13 +257,16 @@ export function createMemTreeController({
     telemetry,
     onChapterCompleted: () => {
       dismissedSuggest.clear();
+      dismissedMissingInsn.clear();
+      saveState();
       render();
     },
   });
 
-  // Sync previously completed chapters from shared localStorage
+  // Sync previously completed chapters from shared localStorage (both lesson + quiz)
   for (const ch of loadDoneChapters()) {
     ex.mt_w_complete_chapter(ch);
+    if (ex.mt_w_pass_chapter_quiz) ex.mt_w_pass_chapter_quiz(ch);
   }
 
   let zoomedRow = -1;
@@ -261,9 +275,11 @@ export function createMemTreeController({
   let currentAddr = 0x00000000;
   let lastRunMsg = '';
   let lastRunTone = '';
+  let lastLoopHint = false;
   let mtInsertAt = -1;
   let mtTextMode = false;
   let dismissedSuggest = new Set();
+  let dismissedMissingInsn = new Set();
   let freshBootPromptDismissed = false;
 
   function loadSave() {
@@ -272,21 +288,36 @@ export function createMemTreeController({
       if (!raw) return;
       const saved = JSON.parse(raw);
       if (!saved || typeof saved !== 'object') return;
+      if (typeof saved.tolerance === 'number' && ex.mt_w_tolerance_set) {
+        ex.mt_w_tolerance_set(saved.tolerance >>> 0);
+      }
+      if (typeof saved.lessonDoneMask === 'number' && ex.mt_w_complete_lesson) {
+        for (let g = 0; g < 8; g++) {
+          if ((saved.lessonDoneMask >>> g) & 1) ex.mt_w_complete_lesson(g);
+        }
+      }
+      if (typeof saved.quizPassedMask === 'number' && ex.mt_w_pass_quiz) {
+        for (let g = 0; g < 8; g++) {
+          if ((saved.quizPassedMask >>> g) & 1) ex.mt_w_pass_quiz(g);
+        }
+      }
       if (typeof saved.repairedMask === 'number' && typeof saved.recoveredBytes === 'number') {
         ex.mt_w_set_state(saved.repairedMask >>> 0, saved.recoveredBytes >>> 0);
       }
       if (typeof saved.poweredMask === 'number' && ex.mt_w_set_powered_mask) {
         ex.mt_w_set_powered_mask((saved.poweredMask | (saved.repairedMask || 0) | 1) >>> 0);
       }
-      if (Array.isArray(saved.unlocks)) {
-        // Replay unlock purchases up to saved levels
-        for (let u = 1; u < saved.unlocks.length; u++) {
-          const target = saved.unlocks[u] | 0;
+      const upgArr = Array.isArray(saved.upgrades) ? saved.upgrades : saved.unlocks;
+      if (Array.isArray(upgArr)) {
+        const cnt = ex.mt_w_upgrade_count ? ex.mt_w_upgrade_count() : ex.mt_w_unlock_count();
+        for (let u = 0; u < upgArr.length && u < cnt; u++) {
+          const target = upgArr[u] | 0;
           for (let k = 0; k < target; k++) {
             const curB = ex.mt_w_recovered_bytes();
-            const cost = ex.mt_w_unlock_cost(u);
+            const cost = ex.mt_w_upgrade_cost ? ex.mt_w_upgrade_cost(u) : ex.mt_w_unlock_cost(u);
             if (curB < cost) ex.mt_w_set_bytes(cost);
-            ex.mt_w_buy_unlock(u);
+            if (ex.mt_w_buy_upgrade) ex.mt_w_buy_upgrade(u);
+            else ex.mt_w_buy_unlock(u);
             if (curB < cost) ex.mt_w_set_bytes(curB);
           }
         }
@@ -305,18 +336,24 @@ export function createMemTreeController({
 
   function saveState() {
     try {
-      const unlocks = [];
-      for (let u = 0; u < ex.mt_w_unlock_count(); u++) unlocks.push(ex.mt_w_unlock_lvl(u));
+      const upgrades = [];
+      const uCnt = ex.mt_w_upgrade_count ? ex.mt_w_upgrade_count() : ex.mt_w_unlock_count();
+      for (let u = 0; u < uCnt; u++) {
+        upgrades.push(ex.mt_w_upgrade_lvl ? ex.mt_w_upgrade_lvl(u) : ex.mt_w_unlock_lvl(u));
+      }
       const quizSteps = [];
       if (ex.mt_w_quiz_step) {
         for (let r = 0; r < 11; r++) quizSteps.push(ex.mt_w_quiz_step(r));
       }
       localStorage.setItem(MT_SAVE_KEY, JSON.stringify({
+        tolerance: ex.mt_w_tolerance_get ? (ex.mt_w_tolerance_get() >>> 0) : 150,
+        lessonDoneMask: ex.mt_w_lesson_done_mask ? (ex.mt_w_lesson_done_mask() >>> 0) : 1,
+        quizPassedMask: ex.mt_w_quiz_passed_mask ? (ex.mt_w_quiz_passed_mask() >>> 0) : 1,
         repairedMask: ex.mt_w_repaired_mask() >>> 0,
         poweredMask: (ex.mt_w_powered_mask ? ex.mt_w_powered_mask() : 1) >>> 0,
         recoveredBytes: ex.mt_w_recovered_bytes() >>> 0,
         selectedRegion: ex.mt_w_active_region() >>> 0,
-        unlocks,
+        upgrades,
         quizSteps,
       }));
     } catch {}
@@ -339,65 +376,102 @@ export function createMemTreeController({
     return c;
   }
 
-  function findNextUnlock() {
-    const n = ex.mt_w_unlock_count();
+  function countStars10() {
+    const mask = ex.mt_w_star_mask ? (ex.mt_w_star_mask() >>> 0) : 0;
+    let c = 0;
+    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+    return c;
+  }
+
+  function findNextUpgrade() {
+    const n = ex.mt_w_upgrade_count ? ex.mt_w_upgrade_count() : ex.mt_w_unlock_count();
     for (let u = 0; u < n; u++) {
-      if (ex.mt_w_unlock_lvl(u) < ex.mt_w_unlock_max(u)) {
-        const p = ex.mt_w_unlock_parent(u);
-        if (p < 0 || ex.mt_w_unlock_lvl(p) > 0) return u;
+      const lvl = ex.mt_w_upgrade_lvl ? ex.mt_w_upgrade_lvl(u) : ex.mt_w_unlock_lvl(u);
+      const mx = ex.mt_w_upgrade_max ? ex.mt_w_upgrade_max(u) : ex.mt_w_unlock_max(u);
+      if (lvl < mx) {
+        const p = ex.mt_w_upgrade_parent ? ex.mt_w_upgrade_parent(u) : ex.mt_w_unlock_parent(u);
+        const pLvl = p < 0 ? 1 : (ex.mt_w_upgrade_lvl ? ex.mt_w_upgrade_lvl(p) : ex.mt_w_unlock_lvl(p));
+        if (p < 0 || pLvl > 0) return u;
       }
     }
     return -1;
   }
 
+  function renderToleranceBar() {
+    if (!ex.mt_w_tolerance_get) return;
+    const tol = ex.mt_w_tolerance_get() >>> 0;
+    const multX100 = ex.mt_w_diff_mult ? ex.mt_w_diff_mult() : 150;
+    const multTxt = (multX100 / 100).toFixed(1);
+    if (tolSliderEl && Number(tolSliderEl.value) !== tol) {
+      tolSliderEl.value = String(tol);
+    }
+    if (tolValEl) {
+      tolValEl.textContent = `${toleranceLabel(tol)} ${tol}% · ${multTxt}× B`;
+    }
+    for (const btn of tolStopBtns) {
+      const stopVal = Number(btn.dataset.tol);
+      btn.classList.toggle('is-on', stopVal === tol);
+    }
+  }
+
+  function setTolerance(tol) {
+    if (!ex.mt_w_tolerance_set) return;
+    const clamped = ex.mt_w_tolerance_set(tol >>> 0);
+    emit('tolerance_change', { tolerance: clamped, diffMultX100: ex.mt_w_diff_mult ? ex.mt_w_diff_mult() : 150 });
+    saveState();
+    render();
+  }
+
+  if (tolSliderEl) {
+    tolSliderEl.addEventListener('input', () => setTolerance(Number(tolSliderEl.value)));
+  }
+  for (const btn of tolStopBtns) {
+    btn.addEventListener('click', () => setTolerance(Number(btn.dataset.tol)));
+  }
+
   function renderNextGoalStrip() {
     const rid = ex.mt_w_active_region();
     const title = readStr(ex, ex.mt_w_reg_title(rid));
-    const budget = ex.mt_w_reg_budget(rid);
-    const par = ex.mt_w_reg_par(rid);
-    const baseBounty = ex.mt_w_reg_bytes(rid);
+    const budgetSize = ex.mt_w_reg_budget_size ? ex.mt_w_reg_budget_size(rid) : ex.mt_w_reg_budget(rid);
+    const parSize = ex.mt_w_reg_par_size ? ex.mt_w_reg_par_size(rid) : ex.mt_w_reg_par(rid);
+    const pLen = ex.mt_w_prog_len();
     const bytes = ex.mt_w_recovered_bytes();
     const fixed = countRepaired10();
-    const used = ex.mt_w_last_used();
-
+    const stars = countStars10();
     const isPowered = rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
-    const powerCost = ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0;
-
     const qStep = ex.mt_w_quiz_step ? ex.mt_w_quiz_step(rid) : 0;
     const qTot = ex.mt_w_quiz_total ? ex.mt_w_quiz_total(rid) : 1;
     const qTag = (rid < 10 && qTot > 1 && !ex.mt_w_is_repaired(rid)) ? ` · Q${Math.min(qStep + 1, qTot)}/${qTot}` : '';
 
     if (ngTitleEl) {
       ngTitleEl.textContent = rid < 10
-        ? (isPowered ? `Next: ${title}${qTag}` : `🔒 Gate: ${title} (${powerCost} B)`)
+        ? (isPowered ? `Next: ${title}${qTag}` : `⬜ Repair R${rid - 1} to power ${title}`)
         : `Final: CPU Boot (${fixed}/10)`;
     }
     if (ngRegionBtn) {
       ngRegionBtn.title = rid < 10
-        ? (isPowered
-          ? `Next: ${title} · budget ${budget} · par ${par} · bounty ~${baseBounty} B — click to open Memory Tree`
-          : `Gate: ${title} — requires Drone Tier, Unlocks & ${powerCost} B to power up`)
+        ? `${title} · size ${pLen}/${budgetSize} · par ${parSize} · ★ ${stars}/10`
         : `Final: CPU Boot Core (${fixed}/10 regions repaired)`;
     }
     if (ngBudgetEl) {
-      ngBudgetEl.textContent = isPowered
-        ? `${used}/${budget} · par ${par}`
-        : `Power-up ${Math.min(bytes, powerCost)}/${powerCost} B`;
+      ngBudgetEl.textContent = rid < 10
+        ? `Size ${pLen}/${budgetSize} · par ${parSize}`
+        : `${fixed}/10 regions · ★${stars}`;
     }
     if (ngBudgetProg) {
-      if (isPowered) {
-        ngBudgetProg.max = Math.max(1, budget);
-        ngBudgetProg.value = Math.min(used, budget);
+      if (rid < 10) {
+        ngBudgetProg.max = Math.max(1, budgetSize);
+        ngBudgetProg.value = Math.min(pLen, budgetSize);
       } else {
-        ngBudgetProg.max = Math.max(1, powerCost);
-        ngBudgetProg.value = Math.min(bytes, powerCost);
+        ngBudgetProg.max = 10;
+        ngBudgetProg.value = fixed;
       }
     }
 
-    const nextU = findNextUnlock();
+    const nextU = findNextUpgrade();
     if (nextU >= 0) {
-      const cost = ex.mt_w_unlock_cost(nextU);
-      const uName = readStr(ex, ex.mt_w_unlock_name(nextU));
+      const cost = ex.mt_w_upgrade_cost ? ex.mt_w_upgrade_cost(nextU) : ex.mt_w_unlock_cost(nextU);
+      const uName = readStr(ex, ex.mt_w_upgrade_name ? ex.mt_w_upgrade_name(nextU) : ex.mt_w_unlock_name(nextU));
       const isReady = bytes >= cost;
       if (ngUnlockEl) {
         ngUnlockEl.textContent = isReady
@@ -407,8 +481,8 @@ export function createMemTreeController({
       if (ngUnlockBtn) {
         ngUnlockBtn.classList.toggle('is-ready', isReady);
         ngUnlockBtn.title = isReady
-          ? `Ready! Click to unlock ${uName} for ${cost} B`
-          : `${bytes}/${cost} B toward unlocking ${uName}`;
+          ? `Optional earnings boost ready: ${uName} (${cost} B)`
+          : `Optional earnings boost: ${uName} (${bytes}/${cost} B)`;
       }
       document.getElementById('rf-dock-unlocks')?.classList.toggle('has-ready', isReady);
       if (ngUnlockProg) {
@@ -416,20 +490,19 @@ export function createMemTreeController({
         ngUnlockProg.value = Math.min(bytes, cost);
       }
     } else {
-      if (ngUnlockEl) ngUnlockEl.textContent = 'All unlocks maxed!';
+      if (ngUnlockEl) ngUnlockEl.textContent = 'All earnings maxed!';
       if (ngUnlockBtn) ngUnlockBtn.classList.remove('is-ready');
       if (ngUnlockProg) { ngUnlockProg.max = 1; ngUnlockProg.value = 1; }
     }
 
-    // Sync top resource counters (single currency: Bytes)
     if (hudBytesEl) hudBytesEl.textContent = `${bytes} B`;
     if (hudUpgBtn) hudUpgBtn.textContent = `${bytes} B`;
     if (hudRegionsEl) hudRegionsEl.textContent = `${fixed}/10`;
     if (hudParEl) {
-      const best = ex.mt_w_best_ticks(rid);
-      hudParEl.textContent = best ? `${best}/${par}` : `0/${budget}`;
+      const bestSz = ex.mt_w_best_size ? ex.mt_w_best_size(rid) : 0;
+      hudParEl.textContent = bestSz ? `${bestSz}/${parSize}★` : `${pLen}/${budgetSize}`;
     }
-    if (bytesBadgeEl) bytesBadgeEl.textContent = `${bytes} B · ${fixed}/10`;
+    if (bytesBadgeEl) bytesBadgeEl.textContent = `${bytes} B · ${fixed}/10 · ★${stars}`;
     if (unlocksBytesEl) unlocksBytesEl.textContent = `${bytes} B`;
   }
 
@@ -441,13 +514,12 @@ export function createMemTreeController({
     const ch = ex.mt_w_reg_chapter(rid);
     const puz = ex.mt_w_reg_lesson(rid);
     const insn = readStr(ex, ex.mt_w_reg_insn(rid));
-    const chDone = ex.mt_w_chapter_done(ch) === 1;
     const isFresh = countRepaired10() === 0 && !freshBootPromptDismissed;
 
     const showAfter3 = streak >= 3;
-    const showFirstNeed = !chDone && !dismissedSuggest.has(`r${rid}`);
+    const showFresh = isFresh && !ex.mt_w_chapter_done(0);
 
-    if (!isFresh && !showAfter3 && !showFirstNeed) {
+    if (!showFresh && !showAfter3) {
       suggestEl.hidden = true;
       return;
     }
@@ -458,13 +530,11 @@ export function createMemTreeController({
     let targetCh = ch;
     let targetPuz = puz;
     if (showAfter3) {
-      msg = `Stuck over budget (${streak} runs)? The 3-min ${courseModal.getChapterName(ch)} lesson walks through ${insn}.`;
-    } else if (isFresh && !ex.mt_w_chapter_done(0)) {
+      msg = `Over size budget ${streak}×? The ${courseModal.getChapterName(ch)} lesson walks through ${insn}, or adjust Difficulty Tolerance above.`;
+    } else {
       msg = 'New here? Take the quick 2-min Boot Camp (Ch 0) before your first repair, or jump straight in.';
       targetCh = 0;
       targetPuz = 5;
-    } else {
-      msg = `This region uses ${insn} — the 3-min lesson (${courseModal.getChapterName(ch)}) shows how.`;
     }
 
     const txt = h('span', 'mt-suggest-txt', msg);
@@ -481,61 +551,59 @@ export function createMemTreeController({
       emit('course_suggest_dismiss', { rid, chapter: targetCh });
     });
 
-    suggestEl.append(txt, h('div', 'mt-suggest-btns'));
-    suggestEl.lastChild.append(takeBtn, skipBtn);
+    const btns = h('div', 'mt-suggest-btns');
+    btns.append(takeBtn, skipBtn);
+    suggestEl.append(txt, btns);
   }
 
   function renderUnlockTree() {
     if (!unlocksGridEl) return;
     unlocksGridEl.replaceChildren();
-    const n = ex.mt_w_unlock_count();
+    const n = ex.mt_w_upgrade_count ? ex.mt_w_upgrade_count() : ex.mt_w_unlock_count();
     const bytes = ex.mt_w_recovered_bytes();
 
     for (let u = 0; u < n; u++) {
-      const parent = ex.mt_w_unlock_parent(u);
-      const lvl = ex.mt_w_unlock_lvl(u);
-      const maxLvl = ex.mt_w_unlock_max(u);
-      const cost = ex.mt_w_unlock_cost(u);
-      const ch = ex.mt_w_unlock_chapter(u);
-      const puz = ex.mt_w_unlock_lesson(u);
-      const icon = readStr(ex, ex.mt_w_unlock_icon(u));
-      const name = readStr(ex, ex.mt_w_unlock_name(u));
-      const desc = readStr(ex, ex.mt_w_unlock_desc(u));
-      const parentMet = parent < 0 || ex.mt_w_unlock_lvl(parent) > 0;
-      const canBuy = ex.mt_w_can_buy_unlock(u) === 1;
+      const parent = ex.mt_w_upgrade_parent ? ex.mt_w_upgrade_parent(u) : ex.mt_w_unlock_parent(u);
+      const lvl = ex.mt_w_upgrade_lvl ? ex.mt_w_upgrade_lvl(u) : ex.mt_w_unlock_lvl(u);
+      const maxLvl = ex.mt_w_upgrade_max ? ex.mt_w_upgrade_max(u) : ex.mt_w_unlock_max(u);
+      const cost = ex.mt_w_upgrade_cost ? ex.mt_w_upgrade_cost(u) : ex.mt_w_unlock_cost(u);
+      const icon = readStr(ex, ex.mt_w_upgrade_icon ? ex.mt_w_upgrade_icon(u) : ex.mt_w_unlock_icon(u));
+      const name = readStr(ex, ex.mt_w_upgrade_name ? ex.mt_w_upgrade_name(u) : ex.mt_w_unlock_name(u));
+      const desc = readStr(ex, ex.mt_w_upgrade_desc ? ex.mt_w_upgrade_desc(u) : ex.mt_w_unlock_desc(u));
+      const pLvl = parent < 0 ? 1 : (ex.mt_w_upgrade_lvl ? ex.mt_w_upgrade_lvl(parent) : ex.mt_w_unlock_lvl(parent));
+      const parentMet = parent < 0 || pLvl > 0;
+      const canBuy = (ex.mt_w_can_buy_upgrade ? ex.mt_w_can_buy_upgrade(u) : ex.mt_w_can_buy_unlock(u)) === 1;
       const maxed = lvl >= maxLvl;
-
-      const isStarter = parent < 0 && cost === 0;
 
       const card = h(
         'div',
         'mt-ul-card' +
-          (isStarter ? ' is-starter' : '') +
-          (maxed ? ' is-maxed' : '') +
+          (maxed ? ' is-done' : '') +
           (!parentMet ? ' is-locked' : '') +
           (canBuy ? ' is-ready' : '')
       );
       const top = h('div', 'mt-ul-top');
       top.append(
         h('strong', '', `${icon} ${name}`),
-        h('span', 'mt-ul-lvl mono', isStarter ? 'Starter' : `${lvl}/${maxLvl}`)
+        h('span', 'mt-ul-lvl mono', `${lvl}/${maxLvl}`)
       );
       card.append(top, h('div', 'mt-ul-desc', desc));
 
       const foot = h('div', 'mt-ul-foot');
       if (!parentMet) {
-        const pName = readStr(ex, ex.mt_w_unlock_name(parent));
+        const pName = readStr(ex, ex.mt_w_upgrade_name ? ex.mt_w_upgrade_name(parent) : ex.mt_w_unlock_name(parent));
         foot.append(h('span', 'mt-ul-need', `Needs ${pName}`));
       } else if (maxed) {
-        foot.append(h('span', 'mt-ul-done mono', isStarter ? '✓ Included' : '✓ Unlocked'));
+        foot.append(h('span', 'mt-ul-done mono', '✓ Maxed'));
       } else {
         const buyBtn = h('button', 'rf-btn rf-pill' + (canBuy ? ' rf-primary' : ''), `${cost} B`);
         buyBtn.type = 'button';
         buyBtn.disabled = !canBuy;
-        buyBtn.title = canBuy ? `Unlock ${name} for ${cost} B` : `Need ${cost - bytes} more B`;
+        buyBtn.title = canBuy ? `Buy ${name} for ${cost} B (earnings boost only)` : `Need ${cost - bytes} more B`;
         buyBtn.addEventListener('click', () => {
-          if (ex.mt_w_buy_unlock(u)) {
-            emit('unlock_buy', { id: u, name, cost, bytesLeft: ex.mt_w_recovered_bytes() });
+          const ok = ex.mt_w_buy_upgrade ? ex.mt_w_buy_upgrade(u) : ex.mt_w_buy_unlock(u);
+          if (ok) {
+            emit('upgrade_buy', { id: u, name, cost, bytesLeft: ex.mt_w_recovered_bytes() });
             saveState();
             if (onCoachPurchase) onCoachPurchase(u, cost);
             if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
@@ -544,12 +612,6 @@ export function createMemTreeController({
         });
         foot.append(buyBtn);
       }
-
-      const lessonBtn = h('button', 'rf-sbtn', `📖 Ch ${ch}`);
-      lessonBtn.type = 'button';
-      lessonBtn.title = `Open ${courseModal.getChapterName(ch)} modal`;
-      lessonBtn.addEventListener('click', () => courseModal.openChapter(ch, puz));
-      foot.append(lessonBtn);
 
       card.appendChild(foot);
       unlocksGridEl.appendChild(card);
@@ -628,6 +690,7 @@ export function createMemTreeController({
     const nNodes = ex.mt_w_node_count();
     const activeReg = ex.mt_w_active_region();
     const repMask = ex.mt_w_repaired_mask() >>> 0;
+    const starMask = ex.mt_w_star_mask ? (ex.mt_w_star_mask() >>> 0) : 0;
 
     const depth = new Array(nNodes).fill(0);
     for (let i = 0; i < nNodes; i++) {
@@ -640,6 +703,7 @@ export function createMemTreeController({
       const name = readStr(ex, ex.mt_w_node_name(i));
       const payload = readStr(ex, ex.mt_w_node_payload(i));
       const isRepaired = rid >= 0 && ((repMask >>> rid) & 1) === 1;
+      const isStar = rid >= 0 && ((starMask >>> rid) & 1) === 1;
       const isPowered = rid < 0 || rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
       const isActive = rid >= 0 && rid === activeReg;
 
@@ -654,15 +718,14 @@ export function createMemTreeController({
       );
       row.type = 'button';
       row.title = payload ? `${name} — ${payload}` : name;
-      const icon = rid < 0 ? '📂' : (isRepaired ? '✅' : (rid === 10 ? '⚡' : (isPowered ? '🔧' : '🔒')));
+      const icon = rid < 0 ? '📂' : (isRepaired ? (isStar ? '★' : '✅') : (rid === 10 ? '⚡' : (isPowered ? '🔧' : '⬜')));
       row.append(h('span', 'mt-node-name', `${icon} ${name}`));
       if (rid >= 0) {
-        const pCost = (rid < 10 && ex.mt_w_reg_power_cost) ? ex.mt_w_reg_power_cost(rid) : 0;
         const qStep = (rid < 10 && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(rid) : 0;
         const qTot = (rid < 10 && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(rid) : 1;
         const badgeTxt = isRepaired
-          ? 'Fixed'
-          : (rid === 10 ? 'CPU' : (isPowered ? `${qStep}/${qTot}` : `${pCost}B`));
+          ? (isStar ? '★Par' : 'Fixed')
+          : (rid === 10 ? 'CPU' : (isPowered ? `${qStep}/${qTot}` : `R${rid - 1}`));
         row.append(h('span', 'mt-node-meta mono', badgeTxt));
       }
 
@@ -671,6 +734,7 @@ export function createMemTreeController({
         if (rid >= 0) {
           zoomedRow = -1;
           lastRunMsg = '';
+          lastLoopHint = false;
           ex.mt_w_select_region(rid);
           ex.mt_w_prog_clear();
           emit('region_select', { rid, name, powered: isPowered });
@@ -686,6 +750,7 @@ export function createMemTreeController({
 
   function runCurrentProgram() {
     const ridBefore = ex.mt_w_active_region();
+    const wasRepaired = ex.mt_w_is_repaired(ridBefore) === 1;
     const progLines = [];
     const progOps = [];
     const pLenBefore = ex.mt_w_prog_len();
@@ -706,19 +771,30 @@ export function createMemTreeController({
       onProgramExecuted(progOps, { rid: ridBefore, outcome });
     }
     if (onCoachRun) onCoachRun(outcome);
-    const used = ex.mt_w_last_used();
-    const budget = ex.mt_w_last_budget();
+    const progSize = ex.mt_w_last_prog_size ? ex.mt_w_last_prog_size() : pLenBefore;
+    const budgetSize = ex.mt_w_last_budget_size ? ex.mt_w_last_budget_size() : ex.mt_w_reg_budget(ridBefore);
+    const parSize = ex.mt_w_last_par_size ? ex.mt_w_last_par_size() : ex.mt_w_reg_par(ridBefore);
+    const steps = ex.mt_w_last_used();
     const bounty = ex.mt_w_last_bounty();
+    const effX1000 = ex.mt_w_last_eff_x1000 ? ex.mt_w_last_eff_x1000() : 1000;
+    const isStar = ex.mt_w_last_is_star ? ex.mt_w_last_is_star() === 1 : outcome === 3;
+    const tooLongHint = ex.mt_w_last_too_long_hint ? ex.mt_w_last_too_long_hint() === 1 : false;
     const nextR = ex.mt_w_last_next();
     const qStepNow = ex.mt_w_quiz_step ? ex.mt_w_quiz_step(ridBefore) : 0;
     const qTot = ex.mt_w_quiz_total ? ex.mt_w_quiz_total(ridBefore) : 1;
     const outcomeNames = ['incomplete', 'over_budget', 'ok', 'par', 'locked', 'step_ok'];
+    lastLoopHint = false;
+
     emit('region_run', {
       rid: ridBefore,
       outcome: outcomeNames[outcome] || String(outcome),
-      used,
-      budget,
-      par: ex.mt_w_reg_par(ridBefore),
+      progSize,
+      budgetSize,
+      parSize,
+      steps,
+      effX1000,
+      isStar,
+      tooLongHint,
       bounty,
       nextRid: nextR,
       quizStep: qStepNow,
@@ -729,54 +805,58 @@ export function createMemTreeController({
 
     if (outcome === 4) {
       lastRunTone = 'is-warn';
-      lastRunMsg = '🔒 Locked — power up this region and unlock all required opcodes in 🌳 Unlocks first.';
+      lastRunMsg = 'Not unlocked yet — repair the prior region first or complete the lesson + quiz for locked instructions.';
     } else if (outcome === 5) {
       const rem = Math.max(0, qTot - qStepNow);
       lastRunTone = 'is-ok';
-      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (${used}/${budget} ticks)! New fault variant loaded — solve ${rem} more of this type to repair region.`;
+      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (size ${progSize}/${budgetSize}, ${steps} steps)! New variant loaded — ${rem} more to repair region.`;
       saveState();
     } else if (outcome === 2 || outcome === 3) {
       lastRunTone = 'is-ok';
-      lastRunMsg = outcome === 3
-        ? `★ Quiz cleared (${qTot}/${qTot}) at par! Used ${used}/${budget} ticks · +${bounty} B (incl. +50% par bonus).`
-        : `✅ Region quiz cleared (${qTot}/${qTot})! Used ${used}/${budget} ticks · +${bounty} B.`;
+      const effTxt = (effX1000 / 1000).toFixed(2);
+      const bountyTxt = wasRepaired ? '0 B (repeat run — one-time repair)' : `+${bounty} B (${effTxt}× eff)`;
+      lastRunMsg = isStar
+        ? `★ Par Star! Size ${progSize}/${parSize} (${steps} steps) · ${bountyTxt}.`
+        : `✅ Repaired! Size ${progSize}/${budgetSize} (${steps} steps) · ${bountyTxt}.`;
       if (nextR !== ridBefore) {
-        lastRunMsg += ` Auto-advanced to Region ${nextR}.`;
+        lastRunMsg += ` Hardware auto-advanced to R${nextR} (0 B).`;
         emit('region_select', { rid: nextR, auto: true });
       }
-      emit('region_repaired', { rid: ridBefore, bounty, isPar: outcome === 3, used, budget });
+      emit('region_repaired', { rid: ridBefore, bounty, isPar: isStar, progSize, budgetSize, steps });
       saveState();
       if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
-      if (onRegionRepaired) {
+      if (onRegionRepaired && !wasRepaired) {
         const fromName = readStr(ex, ex.mt_w_reg_title(ridBefore));
         const toName = readStr(ex, ex.mt_w_reg_title(nextR));
-        const toBud = ex.mt_w_reg_budget(nextR);
-        const toRew = ex.mt_w_reg_bytes(nextR);
+        const toBud = ex.mt_w_reg_budget_size ? ex.mt_w_reg_budget_size(nextR) : ex.mt_w_reg_budget(nextR);
+        const toPar = ex.mt_w_reg_par_size ? ex.mt_w_reg_par_size(nextR) : ex.mt_w_reg_par(nextR);
         const toShape = SHAPE_NAMES[ex.mt_w_reg_shape(nextR)] || '';
         const toMeta = nextR >= 10
-          ? 'All 10 memory regions restored — unlock DMA Boot Bus to boot the Mainframe CPU!'
-          : `Next: ${toName} (${toShape}) · budget ${toBud} · bounty ~${toRew} B`;
+          ? 'All 10 memory regions restored — boot the Mainframe CPU now!'
+          : `Auto-powered (0 B): ${toName} (${toShape}) · size budget ${toBud} · par ${toPar}`;
         onRegionRepaired(ridBefore, bounty, {
           fromRid: ridBefore,
           toRid: nextR,
           fromName,
           toName,
           toMeta,
-          isPar: outcome === 3,
-          used,
-          budget,
+          isPar: isStar,
+          used: progSize,
+          budget: budgetSize,
         });
       }
     } else if (outcome === 1) {
       lastRunTone = 'is-warn';
-      const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
-      lastRunMsg = `Not stable yet: used ${used} / budget ${budget} ticks. Mistakes allowed — edit & rerun. Hint: ${hint}`;
+      lastLoopHint = tooLongHint;
+      lastRunMsg = tooLongHint
+        ? `Too long: try a loop — program size ${progSize} / budget ${budgetSize} (par ${parSize}). Free retry!`
+        : `Not yet: size ${progSize} / budget ${budgetSize} (${steps} steps). Free retry — edit or adjust Difficulty Tolerance.`;
     } else {
       lastRunTone = 'is-warn';
       const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
       lastRunMsg = pLenBefore === 0
-        ? `Empty program — add unlocked RV32I instructions from the palette below. Hint: ${hint}`
-        : `Not repaired yet (${used}/${budget} ticks) — check OUT diff below and retry. Hint: ${hint}`;
+        ? `Empty program — add RV32I instructions from the palette below. Hint: ${hint}`
+        : `Not repaired yet (size ${progSize}/${budgetSize}, ${steps} steps) — check OUT diff below and retry. Hint: ${hint}`;
     }
     render();
   }
@@ -804,7 +884,7 @@ export function createMemTreeController({
         }
       }
     }
-    wrap.append(cv, h('div', 'mt-fb-hint', 'Run your RV32I loop to repair all 16 rows and reveal the emblem live.'));
+    wrap.append(cv, h('div', 'mt-fb-hint', 'Run your RV32I loop over a0/a4/a2 to repair all 16 rows and reveal the emblem live.'));
     return wrap;
   }
 
@@ -831,7 +911,7 @@ export function createMemTreeController({
       return wrap;
     }
 
-    wrap.appendChild(h('div', 'mt-fb-hint', '128×32 (512 B) Semantic Zoom: tap any word to inspect its 32 bits, then run your RV32I loop.'));
+    wrap.appendChild(h('div', 'mt-fb-hint', '128×32 (512 B) Semantic Zoom: tap any word to inspect its 32 bits, then run your RV32I loop over a0/a4/a2.'));
     const grid = h('div', 'mt-heat-grid');
     for (let r = 0; r < 128; r++) {
       const broken = ex.mt_w_broken_word(r);
@@ -866,16 +946,15 @@ export function createMemTreeController({
     }
 
     const fixed = countRepaired10();
-    const hasDmaBus = ex.mt_w_unlock_lvl(9) > 0;
-    const ready = fixed >= 10 && hasDmaBus;
+    const ready = fixed >= 10;
     box.append(
-      h('strong', '', `CPU Boot Core (${fixed}/10 regions · DMA Bus ${hasDmaBus ? '✓' : '🔒'})`),
-      h('p', '', 'Repair all 10 memory regions and unlock DMA Boot Bus in 🌳 Unlocks to boot the CPU.')
+      h('strong', '', `CPU Boot Core (${fixed}/10 regions repaired)`),
+      h('p', '', 'Repair all 10 memory regions to boot the Mainframe CPU — zero upgrade purchases required.')
     );
     const bootBtn = h(
       'button',
       'rf-btn rf-primary',
-      ready ? '⚡ Boot Mainframe CPU' : (fixed < 10 ? `Need ${10 - fixed} more regions` : 'Unlock DMA Boot Bus (50000 B)')
+      ready ? '⚡ Boot Mainframe CPU' : `Need ${10 - fixed} more regions`
     );
     bootBtn.type = 'button';
     bootBtn.disabled = !ready;
@@ -892,104 +971,27 @@ export function createMemTreeController({
   }
 
   function renderRegionGateCard(rid) {
-    const droneTier = Number(getDroneTier()) || 0;
-    const reqTier = ex.mt_w_reg_req_drone_tier ? ex.mt_w_reg_req_drone_tier(rid) : 0;
-    const reqUnlockMask = ex.mt_w_reg_req_unlock_mask ? ex.mt_w_reg_req_unlock_mask(rid) : 0;
-    const powerCost = ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0;
-    const bytes = ex.mt_w_recovered_bytes() >>> 0;
-    const prevMet = rid === 0 || ex.mt_w_is_repaired(rid - 1) === 1;
-    const tierMet = droneTier >= reqTier;
-
-    const reqUnlocks = [];
-    for (let u = 0; u < ex.mt_w_unlock_count(); u++) {
-      if ((reqUnlockMask >>> u) & 1) {
-        reqUnlocks.push({
-          id: u,
-          name: readStr(ex, ex.mt_w_unlock_name(u)),
-          cost: ex.mt_w_unlock_cost(u),
-          met: ex.mt_w_unlock_lvl(u) > 0,
-        });
-      }
-    }
-    const unlocksMet = reqUnlocks.every((u) => u.met);
-    const bytesMet = bytes >= powerCost;
-    const canPower = ex.mt_w_can_power_region && ex.mt_w_can_power_region(rid, droneTier) === 1;
-
+    const prevTitle = rid > 0 ? readStr(ex, ex.mt_w_reg_title(rid - 1)) : '';
     const card = h('div', 'mt-gate-card');
     card.append(
-      h('strong', 'mt-gate-title', '🔒 Region Locked — Joined Hardware & Drone Gate'),
-      h('p', 'mt-gate-sub', 'Advance both your Drone Code route and EMP Unlocks, then pay the exponential Byte power-up cost to open this repair bench.')
+      h('strong', 'mt-gate-title', `⬜ Repair ${prevTitle} First`),
+      h('p', 'mt-gate-sub', 'Hardware advances automatically at 0 B as soon as you repair the previous memory region.')
     );
-
-    const list = h('div', 'mt-gate-list');
-
     if (rid > 0) {
-      const prevTitle = readStr(ex, ex.mt_w_reg_title(rid - 1));
-      const row = h('div', 'mt-gate-row' + (prevMet ? ' is-met' : ''));
-      row.append(h('span', '', `${prevMet ? '✅' : '⬜'} Prior Region: ${prevTitle}`));
-      if (!prevMet) {
-        const goBtn = h('button', 'rf-sbtn', 'Go to R' + (rid - 1));
-        goBtn.type = 'button';
-        goBtn.addEventListener('click', () => {
-          ex.mt_w_select_region(rid - 1);
-          ex.mt_w_prog_clear();
-          lastRunMsg = '';
-          saveState();
-          render();
-        });
-        row.appendChild(goBtn);
-      }
-      list.appendChild(row);
-    }
-
-    const tierRow = h('div', 'mt-gate-row' + (tierMet ? ' is-met' : ''));
-    tierRow.append(h('span', '', `${tierMet ? '✅' : '⬜'} Drone Code Tier ${reqTier}: ${getDroneTierName(reqTier)} (now T${droneTier})`));
-    if (!tierMet && onOpenTools) {
-      const tBtn = h('button', 'rf-sbtn', '🛠 Tools');
-      tBtn.type = 'button';
-      tBtn.addEventListener('click', () => onOpenTools());
-      tierRow.appendChild(tBtn);
-    }
-    list.appendChild(tierRow);
-
-    for (const u of reqUnlocks) {
-      const uRow = h('div', 'mt-gate-row' + (u.met ? ' is-met' : ''));
-      uRow.append(h('span', '', `${u.met ? '✅' : '⬜'} Unlock Tree: ${u.name} (${u.cost} B)`));
-      if (!u.met && onOpenUnlocks) {
-        const uBtn = h('button', 'rf-sbtn', '🌳 Unlocks');
-        uBtn.type = 'button';
-        uBtn.addEventListener('click', () => onOpenUnlocks());
-        uRow.appendChild(uBtn);
-      }
-      list.appendChild(uRow);
-    }
-
-    const byteRow = h('div', 'mt-gate-row' + (bytesMet ? ' is-met' : ''));
-    byteRow.append(h('span', 'mono', `${bytesMet ? '✅' : '⬜'} Stabilization Power: ${bytes} / ${powerCost} B`));
-    list.appendChild(byteRow);
-
-    card.appendChild(list);
-
-    const actions = h('div', 'mt-reg-actions');
-    const powerBtn = h(
-      'button',
-      'rf-btn' + (canPower ? ' rf-primary' : ''),
-      canPower ? `⚡ Power Up Region · ${powerCost} B` : `🔒 Power Up · ${powerCost} B`
-    );
-    powerBtn.type = 'button';
-    powerBtn.disabled = !canPower;
-    powerBtn.addEventListener('click', () => {
-      if (ex.mt_w_power_region(rid, droneTier)) {
-        emit('region_power_up', { rid, cost: powerCost, droneTier, bytesLeft: ex.mt_w_recovered_bytes() });
-        lastRunTone = 'is-ok';
-        lastRunMsg = `⚡ Region powered up (-${powerCost} B)! Build your RV32I repair program below.`;
+      const actions = h('div', 'mt-reg-actions');
+      const goBtn = h('button', 'rf-btn rf-primary', `Go to R${rid - 1}: ${prevTitle}`);
+      goBtn.type = 'button';
+      goBtn.addEventListener('click', () => {
+        ex.mt_w_select_region(rid - 1);
+        ex.mt_w_prog_clear();
+        lastRunMsg = '';
+        lastLoopHint = false;
         saveState();
-        if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
         render();
-      }
-    });
-    actions.appendChild(powerBtn);
-    card.appendChild(actions);
+      });
+      actions.appendChild(goBtn);
+      card.appendChild(actions);
+    }
     return card;
   }
 
@@ -1003,16 +1005,18 @@ export function createMemTreeController({
     const shape = ex.mt_w_reg_shape(rid);
     const rows = ex.mt_w_cur_rows();
     const bits = ex.mt_w_cur_bits();
-    const par = ex.mt_w_reg_par(rid);
-    const budget = ex.mt_w_reg_budget(rid);
-    const reward = ex.mt_w_reg_bytes(rid);
+    const parSize = ex.mt_w_reg_par_size ? ex.mt_w_reg_par_size(rid) : ex.mt_w_reg_par(rid);
+    const budgetSize = ex.mt_w_reg_budget_size ? ex.mt_w_reg_budget_size(rid) : ex.mt_w_reg_budget(rid);
+    const pLen = ex.mt_w_prog_len();
     const isRepaired = ex.mt_w_is_repaired(rid) === 1;
+    const isStar = ex.mt_w_is_star ? ex.mt_w_is_star(rid) === 1 : false;
 
     const head = h('div', 'mt-reg-head');
-    head.append(
-      h('strong', '', `${title} · ${SHAPE_NAMES[shape] || ''}`),
-      h('span', 'mt-reg-badge mono' + (isRepaired ? ' is-done' : ''), isRepaired ? `✓ Fixed` : `Budget ${budget} · Par ${par} · ~${reward} B`)
-    );
+    head.append(h('strong', '', `${title} · ${SHAPE_NAMES[shape] || ''}`));
+    const badges = h('span', 'mt-reg-badge mono' + (isRepaired ? ' is-done' : ''),
+      isRepaired ? `✓ Fixed · Par ${parSize}` : `Size ${pLen}/${budgetSize} · Par ${parSize}`);
+    head.append(badges);
+    if (isStar) head.append(h('span', 'mt-star-badge mono', '★ Par'));
     regionBoxEl.appendChild(head);
     regionBoxEl.appendChild(h('div', 'mt-reg-fault', `${FAULT_NAMES[flt] || ''} — ${hint}`));
 
@@ -1027,6 +1031,30 @@ export function createMemTreeController({
       return;
     }
 
+    // Rule 1: Missing instruction prompt ("Needs <insn>: take the lesson" + "Try anyway")
+    const missingIg = ex.mt_w_region_missing_insn ? ex.mt_w_region_missing_insn(rid) : 0;
+    if (missingIg > 0 && !dismissedMissingInsn.has(`r${rid}_g${missingIg}`)) {
+      const mnem = readStr(ex, ex.mt_w_insn_group_mnem(missingIg));
+      const ch = ex.mt_w_insn_group_chapter(missingIg);
+      const puz = ex.mt_w_insn_group_lesson(missingIg);
+      const banner = h('div', 'mt-missing-insn');
+      banner.append(h('span', '', `Needs ${mnem}: take the lesson & quiz (Ch ${ch}) to unlock`));
+      const acts = h('span', 'mt-missing-insn-acts');
+      const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
+      takeBtn.type = 'button';
+      takeBtn.addEventListener('click', () => courseModal.openChapter(ch, puz));
+      const tryBtn = h('button', 'rf-sbtn', 'Try anyway');
+      tryBtn.type = 'button';
+      tryBtn.addEventListener('click', () => {
+        dismissedMissingInsn.add(`r${rid}_g${missingIg}`);
+        emit('missing_insn_try_anyway', { rid, insnGroup: missingIg, mnem });
+        render();
+      });
+      acts.append(takeBtn, tryBtn);
+      banner.append(acts);
+      regionBoxEl.appendChild(banner);
+    }
+
     // Multi-Question Verification Quiz Progress Strip
     if (ex.mt_w_quiz_total) {
       const qTot = ex.mt_w_quiz_total(rid);
@@ -1034,19 +1062,28 @@ export function createMemTreeController({
       const mistakes = ex.mt_w_quiz_mistakes ? ex.mt_w_quiz_mistakes(rid) : 0;
       const qBar = h('div', 'mt-quiz-bar' + (isRepaired ? ' is-done' : ''));
       const left = h('strong', '', isRepaired
-        ? `✓ Verification Quiz Passed (${qTot}/${qTot})`
+        ? `✓ Repaired (${qTot}/${qTot} · repeat runs pay 0 B)`
         : `Verification Quiz · Question ${Math.min(qStep + 1, qTot)} of ${qTot}`);
       const dots = h('div', 'mt-quiz-dots');
       for (let q = 0; q < qTot; q++) {
         const cls = q < qStep ? ' is-pass' : (q === qStep && !isRepaired ? ' is-cur' : '');
         dots.appendChild(h('span', 'mt-qdot mono' + cls, q < qStep ? '✓' : String(q + 1)));
       }
-      const meta = h('span', 'mt-quiz-meta mono', `Mistakes: ${mistakes} · retries unlimited`);
+      const meta = h('span', 'mt-quiz-meta mono', `Retries: ${mistakes} (free)`);
       qBar.append(left, dots, meta);
       regionBoxEl.appendChild(qBar);
     }
 
-    if (lastRunMsg) {
+    // Rule 2: "Too long: try a loop" gentle guidance with direct link to Ch 2: Loops
+    if (lastLoopHint) {
+      const lh = h('div', 'mt-loop-hint');
+      lh.append(h('span', '', lastRunMsg));
+      const loopBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Ch 2: Loops');
+      loopBtn.type = 'button';
+      loopBtn.addEventListener('click', () => courseModal.openChapter(2, 16));
+      lh.append(loopBtn);
+      regionBoxEl.appendChild(lh);
+    } else if (lastRunMsg) {
       regionBoxEl.appendChild(h('div', 'mt-run-msg ' + lastRunTone, lastRunMsg));
     }
 
@@ -1069,7 +1106,6 @@ export function createMemTreeController({
     } else if (shape === 6) {
       regionBoxEl.appendChild(renderSemanticZoomHeatmap());
     } else {
-      // Compact BAD vs GOOD data preview + live YOUR OUT bitcode feedback
       const list = h('div', 'mt-rows-list');
       const showRows = Math.min(rows, 4);
       for (let r = 0; r < showRows; r++) {
@@ -1094,7 +1130,7 @@ export function createMemTreeController({
           for (let b = 0; b < bits; b++) if ((diff >>> b) & 1) diffCnt++;
           const outRow = h('div', 'mt-out-row' + (diffCnt === 0 ? ' is-match' : ''));
           outRow.append(
-            h('span', 'mono mt-out-lbl', `OUT`),
+            h('span', 'mono mt-out-lbl', 'OUT'),
             renderBitDiff(outVal, good, bits),
             h('span', 'mono mt-out-hex', hex32(outVal, Math.max(2, Math.ceil(bits / 4)))),
             h('span', 'mono mt-out-diff', diffCnt === 0 ? '✓ match' : `${diffCnt}b off`)
@@ -1121,11 +1157,18 @@ export function createMemTreeController({
       regionBoxEl.appendChild(outBox);
     }
 
-    // Real RV32I Program Editor & Runner (supports visual blocks, insert/reorder, and keyboard text!)
+    // Rule 5: Read-only preloaded registers header above program strip
+    if (ex.mt_w_reg_preload_hdr) {
+      const hdrText = readStr(ex, ex.mt_w_reg_preload_hdr(rid));
+      if (hdrText) {
+        regionBoxEl.appendChild(h('div', 'mt-preload-hdr mono', hdrText));
+      }
+    }
+
+    // Real RV32I Program Editor & Runner
     const progWrap = h('div', 'mt-prog-box');
     const progHead = h('div', 'mt-prog-head');
-    const pLen = ex.mt_w_prog_len();
-    progHead.append(h('strong', '', `RV32I Program (${pLen})`));
+    progHead.append(h('strong', '', `RV32I Program (${pLen}/${budgetSize} · par ${parSize})`));
     const txtBtn = h('button', 'rf-sbtn' + (mtTextMode ? ' is-save' : ''), mtTextMode ? '🧱 Blocks' : '⌨ Text');
     txtBtn.type = 'button';
     txtBtn.title = 'Toggle hand-typed RV32I text editor';
@@ -1135,7 +1178,7 @@ export function createMemTreeController({
     });
     const lessonBtn = h('button', 'rf-sbtn', '📖 Lesson');
     lessonBtn.type = 'button';
-    lessonBtn.title = 'Open the interactive RV32I lesson for this region';
+    lessonBtn.title = 'Open the interactive RV32I lesson & quiz for this region';
     lessonBtn.addEventListener('click', () => {
       courseModal.openChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
     });
@@ -1144,6 +1187,7 @@ export function createMemTreeController({
     clrBtn.addEventListener('click', () => {
       ex.mt_w_prog_clear();
       mtInsertAt = -1;
+      lastLoopHint = false;
       emit('region_prog_clear', { rid });
       render();
     });
@@ -1183,7 +1227,7 @@ export function createMemTreeController({
           }
           if (ex.mt_w_op_unlocked(res.op) !== 1) {
             lastRunTone = 'is-warn';
-            lastRunMsg = `Line ${ln + 1}: opcode locked — unlock it in 🌳 Unlocks first.`;
+            lastRunMsg = `Line ${ln + 1}: instruction locked — finish its lesson + quiz in 📖 Lesson to unlock (0 B).`;
             render();
             return;
           }
@@ -1264,15 +1308,15 @@ export function createMemTreeController({
       }
       progWrap.appendChild(ol);
 
-      // Quick single-line keyboard input (supports hex 0xA5, binary 0b10100101, MMIO)
+      // Quick single-line keyboard input (supports hex 0xA5, binary 0b10100101, real memory & MMIO)
       const qRow = h('div', 'mt-quick-row');
       const qIn = h('input', 'rf-script-name mono mt-quick-in');
       qIn.type = 'text';
       qIn.spellcheck = false;
       qIn.autocomplete = 'off';
       qIn.placeholder = mtInsertAt >= 0
-        ? `Insert before line ${mtInsertAt + 1} (e.g. ori a0, a0, 0xA5)…`
-        : 'Type RV32I op & press Enter (e.g. ori a0, a0, 0xA5)…';
+        ? `Insert before line ${mtInsertAt + 1} (e.g. lw t0, 0(a0))…`
+        : 'Type RV32I op & press Enter (e.g. lw t0, 0(a0))…';
       const addTyped = () => {
         const res = parseMtAsmLine(qIn.value);
         if (res.empty) return;
@@ -1284,7 +1328,7 @@ export function createMemTreeController({
         }
         if (ex.mt_w_op_unlocked(res.op) !== 1) {
           lastRunTone = 'is-warn';
-          lastRunMsg = `"${qIn.value.trim()}" uses a locked opcode — unlock it in 🌳 Unlocks first.`;
+          lastRunMsg = `"${qIn.value.trim()}" is locked — finish its lesson + quiz in 📖 Lesson to unlock (0 B).`;
           render();
           return;
         }
@@ -1302,23 +1346,23 @@ export function createMemTreeController({
       qRow.append(qIn, qAdd);
       progWrap.appendChild(qRow);
 
-      // Instruction Palette (respects Unlock Tree; locked ops explain & offer Lesson modal!)
+      // Instruction Palette (locked ops open their Chapter lesson + quiz modal — zero Byte cost!)
       const pal = h('div', 'mt-pal');
       const activePalette = rid <= 3 ? PALETTE_SINGLE_OPS : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
-        const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'), (unlocked ? '+ ' : '🔒 ') + item.label);
+        const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'), (unlocked ? '+ ' : '📖 ') + item.label);
         btn.type = 'button';
         btn.addEventListener('click', () => {
           if (!unlocked) {
-            const uName = readStr(ex, ex.mt_w_unlock_name(item.unlockId));
-            const uCost = ex.mt_w_unlock_cost(item.unlockId);
-            const uCh = ex.mt_w_unlock_chapter(item.unlockId);
-            const uPuz = ex.mt_w_unlock_lesson(item.unlockId);
-            emit('region_op_locked_click', { rid, op: item.label, unlock: uName, cost: uCost });
+            const g = item.insnGroup;
+            const gName = readStr(ex, ex.mt_w_insn_group_name(g));
+            const gCh = ex.mt_w_insn_group_chapter(g);
+            const gPuz = ex.mt_w_insn_group_lesson(g);
+            emit('region_op_locked_click', { rid, op: item.label, insnGroup: g, chapter: gCh });
             lastRunTone = 'is-warn';
-            lastRunMsg = `${item.label} unlocks via ${uName} (${uCost} B) in 🌳 Unlocks — or take the Ch ${uCh} lesson now.`;
-            courseModal.openChapter(uCh, uPuz);
+            lastRunMsg = `${item.label} unlocks via ${gName} (Ch ${gCh} lesson + quiz, 0 B).`;
+            courseModal.openChapter(gCh, gPuz);
             render();
             return;
           }
@@ -1343,6 +1387,7 @@ export function createMemTreeController({
   }
 
   function render() {
+    renderToleranceBar();
     renderNextGoalStrip();
     renderCourseSuggestion();
     renderUnlockTree();
@@ -1400,15 +1445,18 @@ export function createMemTreeController({
         fault: FAULT_NAMES[ex.mt_w_reg_fault(rid)] || '',
         hint: readStr(ex, ex.mt_w_reg_hint(rid)),
         repairedCount: countRepaired10(),
+        starCount: countStars10(),
         repairedMask: ex.mt_w_repaired_mask() >>> 0,
+        starMask: ex.mt_w_star_mask ? (ex.mt_w_star_mask() >>> 0) : 0,
         poweredMask: (ex.mt_w_powered_mask ? ex.mt_w_powered_mask() : 1) >>> 0,
         isPowered: !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1,
-        powerCost: ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0,
-        reqDroneTier: ex.mt_w_reg_req_drone_tier ? ex.mt_w_reg_req_drone_tier(rid) : 0,
+        tolerance: ex.mt_w_tolerance_get ? (ex.mt_w_tolerance_get() >>> 0) : 150,
+        diffMultX100: ex.mt_w_diff_mult ? (ex.mt_w_diff_mult() >>> 0) : 150,
         bytes: ex.mt_w_recovered_bytes() >>> 0,
-        budget: ex.mt_w_reg_budget(rid),
-        par: ex.mt_w_reg_par(rid),
-        lastUsedTicks: ex.mt_w_last_used(),
+        budgetSize: ex.mt_w_reg_budget_size ? ex.mt_w_reg_budget_size(rid) : ex.mt_w_reg_budget(rid),
+        parSize: ex.mt_w_reg_par_size ? ex.mt_w_reg_par_size(rid) : ex.mt_w_reg_par(rid),
+        parSteps: ex.mt_w_reg_par_steps ? ex.mt_w_reg_par_steps(rid) : 1,
+        lastUsedSteps: ex.mt_w_last_used(),
         overStreak: ex.mt_w_over_streak(rid),
         cpuBooted: ex.mt_w_cpu_booted() === 1,
         sampleRows,
@@ -1418,15 +1466,15 @@ export function createMemTreeController({
     });
     telemetry.registerStateProvider('unlocks', () => {
       const list = [];
-      const n = ex.mt_w_unlock_count();
+      const n = ex.mt_w_upgrade_count ? ex.mt_w_upgrade_count() : ex.mt_w_unlock_count();
       for (let u = 0; u < n; u++) {
         list.push({
           id: u,
-          name: readStr(ex, ex.mt_w_unlock_name(u)),
-          lvl: ex.mt_w_unlock_lvl(u),
-          max: ex.mt_w_unlock_max(u),
-          cost: ex.mt_w_unlock_cost(u),
-          canBuy: ex.mt_w_can_buy_unlock(u) === 1,
+          name: readStr(ex, ex.mt_w_upgrade_name ? ex.mt_w_upgrade_name(u) : ex.mt_w_unlock_name(u)),
+          lvl: ex.mt_w_upgrade_lvl ? ex.mt_w_upgrade_lvl(u) : ex.mt_w_unlock_lvl(u),
+          max: ex.mt_w_upgrade_max ? ex.mt_w_upgrade_max(u) : ex.mt_w_unlock_max(u),
+          cost: ex.mt_w_upgrade_cost ? ex.mt_w_upgrade_cost(u) : ex.mt_w_unlock_cost(u),
+          canBuy: (ex.mt_w_can_buy_upgrade ? ex.mt_w_can_buy_upgrade(u) : ex.mt_w_can_buy_unlock(u)) === 1,
         });
       }
       return list;
@@ -1437,12 +1485,14 @@ export function createMemTreeController({
   return {
     render,
     runCurrentProgram,
+    setTolerance,
     openCourseChapter: (ch, puz) => courseModal.openChapter(ch, puz),
     selectNode(rid) {
       ex.mt_w_select_region(rid);
       ex.mt_w_prog_clear();
       if (onCoachRegion) onCoachRegion(rid);
       zoomedRow = -1;
+      lastLoopHint = false;
       emit('region_select', { rid });
       saveState();
       render();
@@ -1451,9 +1501,6 @@ export function createMemTreeController({
       if (saveNow) saveState();
       renderNextGoalStrip();
       renderUnlockTree();
-      const rid = ex.mt_w_active_region();
-      const isPowered = rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
-      if (saveNow || !isPowered) renderRegion();
     },
     getRecoveredBytes: () => ex.mt_w_recovered_bytes() >>> 0,
   };

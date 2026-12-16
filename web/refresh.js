@@ -6,7 +6,7 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.50';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.50';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.51';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -299,21 +299,13 @@ function countRepairedMemRegions() {
   return c;
 }
 
-/* Joined bidirectional gates (single source of truth in C core/refresh.c) */
-function droneTierGate(nextTier) {
-  if (!ex || !ex.rf_tier_gate_met || !ex.rf_tier_req_region) return { met: true, reqRid: -1 };
-  const reqRid = ex.rf_tier_req_region(nextTier);
-  return { met: ex.rf_tier_gate_met(nextTier) === 1, reqRid };
+/* Rules v2 (Issue #86): Drone tiers & fields are ungated flavour sandbox (no Memory Tree gates) */
+function droneTierGate() {
+  return { met: true, reqRid: -1 };
 }
 
-function fieldTierGate(nextFieldTier) {
-  const fixed = countRepairedMemRegions();
-  if (!ex || !ex.rf_field_gate_met || !ex.rf_field_req_regions) return { met: true, reqFixed: 0, fixed };
-  return {
-    met: ex.rf_field_gate_met(nextFieldTier) === 1,
-    reqFixed: ex.rf_field_req_regions(nextFieldTier),
-    fixed,
-  };
+function fieldTierGate() {
+  return { met: true, reqFixed: 0, fixed: countRepairedMemRegions() };
 }
 
 function syncMtBytesFromRfBank(saveNow = true) {
@@ -325,18 +317,9 @@ function syncMtBytesFromRfBank(saveNow = true) {
   if (memTree) memTree.syncExternalBytes(saveNow);
 }
 
+/* Rules v2 (Issue #86): Drone animation never pays Bytes */
 function stepDroneTick() {
-  const prevBank = ex.rf_bank_power() >>> 0;
-  const st = ex.rf_step();
-  const afterBank = ex.rf_bank_power() >>> 0;
-  if (afterBank > prevBank && ex.mt_w_recovered_bytes && ex.mt_w_add_bytes) {
-    const earned = afterBank - prevBank;
-    ex.mt_w_add_bytes(earned);
-    const nextBytes = ex.mt_w_recovered_bytes() >>> 0;
-    if (afterBank !== nextBytes) syncRfBankToMtBytes(nextBytes);
-    if (memTree) memTree.syncExternalBytes(false);
-  }
-  return st;
+  return ex.rf_step();
 }
 
 function activeQuestIdx() {

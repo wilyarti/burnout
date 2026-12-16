@@ -182,12 +182,14 @@ EXPORT u32   export_json(void);
 const char  *json_str(void);
 float        bkt_update(float p, u32 correct);
 
-/* Look & SFX (#16) & Overworld (#9) */
+/* Look & SFX (#16), Difficulty Settings (#86) & Overworld (#9) */
 enum { THEME_SOFT = 0, THEME_FOCUS = 1, THEME_NEON = 2, THEME_COUNT };
 EXPORT u32  theme_get(void);
 EXPORT void theme_set(u32 t);
 EXPORT u32  details_get(void);
 EXPORT void details_set(u32 on);
+EXPORT u32  settings_tolerance_get(void);
+EXPORT u32  settings_tolerance_set(u32 tol);
 EXPORT u32  sfx_next(void);
 EXPORT void sfx_emit(u32 id);
 EXPORT u32  world_area(void);

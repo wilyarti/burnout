@@ -1,298 +1,122 @@
-/* BURNOUT: Shipped Refresh Joined Economy & Real-Drone Progression Simulator (Issues #74, #84).
+/* BURNOUT: Rules v2 Economy & Size-Budget Crossover Simulator (Issue #86).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
- * Proves from a fresh blank save (mt_init + ref_init_fresh + ref_farm_init, zero seeded currency) that:
- *   1. Unpowered regions & locked opcodes strictly return MT_RES_LOCKED.
- *   2. C-core tier gate (ref_unlock_next_gated) blocks Drone Tier r until Hardware Region r-1 is fixed.
- *   3. Unlock Tree and Region Power-Up Byte costs scale exponentially and cannot self-fund from bounties.
- *   4. Actually stepping the real RV32I Drone VM (ref_step) with unlocked farm programs, paying real
- *      grid/ore/upgrade/tier costs, funds all 10 Memory Tree regions (all quiz steps), maxes all 10
- *      Unlock Tree nodes (including DMA Boot Bus), and boots the CPU for both ref-par & just-in-budget runs. */
+ * Proves from a fresh blank save (mt_init + ref_init_fresh, 0 Bytes, 0 upgrades):
+ *   1. Rule 1: Drone farm pays 0 Bytes; regions repair once (0 repeat bounty); hardware auto-advances
+ *      at 0 Byte cost; instruction groups unlock ONLY after BOTH lesson + quiz; CPU boots with 0x3FF only.
+ *   2. Rule 2: Prints crossover table; asserts reference fits Hard and unrolled_size > 4.0 * par_size
+ *      for every needs_loops region (R4..R9).
+ *   3. Rule 3 & 4: 0-upgrade run at Hard (120) reaches CPU boot; earnings-only upgrades strictly raise
+ *      total Bytes earned without changing budgets, unlocks, or boot gates. */
 #include <stdio.h>
 #include "../core/mem_tree.h"
 #include "../core/refresh.h"
 
-#define R_X0 0u
-#define R_GP 3u
-#define R_T0 5u
-#define R_T1 6u
-#define R_T2 7u
-#define R_T3 28u
-
-static int push_drone_op(RefreshState *rf, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
-    if (!ref_op_unlocked(rf, op, rs1, imm)) {
-        fprintf(stderr, "econ_sim FAIL: attempted locked drone op=%u rs1=%u imm=%d at tier=%u\n",
-                op, rs1, imm, rf->unlocked_tier);
-        return 0;
-    }
-    return ref_prog_insert(rf, rf->prog_len, op, rd, rs1, rs2, imm) == 1u;
-}
-
-static int install_best_drone_prog(RefreshState *rf) {
-    ref_prog_clear(rf);
-    int ok = 1;
-    if (rf->unlocked_tier == 0u || (rf->w == 1u && rf->h == 1u)) {
-        ok &= push_drone_op(rf, ROP_SW, 0u, R_GP, R_X0, REF_OFF_MINE);
-    } else if (rf->unlocked_tier == 1u) {
-        ok &= push_drone_op(rf, ROP_LI, R_T0, 0u, 0u, 1);
-        ok &= push_drone_op(rf, ROP_SW, 0u, R_GP, R_X0, REF_OFF_MINE);
-        ok &= push_drone_op(rf, ROP_SW, 0u, R_GP, R_T0, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_SW, 0u, R_GP, R_X0, REF_OFF_MINE);
-    } else if (rf->h == 1u || rf->unlocked_tier < 4u) {
-        /* 1D infinite patrol loop (2x1 or 4x1) */
-        ok &= push_drone_op(rf, ROP_LI, R_T0, 0u, 0u, 1);
-        ok &= push_drone_op(rf, ROP_SW, 0u, R_GP, R_X0, REF_OFF_MINE);
-        ok &= push_drone_op(rf, ROP_SW, 0u, R_GP, R_T0, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_J,  0u, 0u, 0u, -8);
-    } else if (rf->upg_gyro > 0u) {
-        /* 2D row/col sweep with real Gyro MOVED(gp) glitch sidestep */
-        ok &= push_drone_op(rf, ROP_LI,   R_T0, 0u,   0u,   1);
-        ok &= push_drone_op(rf, ROP_LI,   R_T1, 0u,   0u,   2);
-        ok &= push_drone_op(rf, ROP_LI,   R_T2, 0u,   0u,   (i32)rf->w);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_X0, REF_OFF_MINE);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_T0, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_LW,   R_T3, R_GP, 0u,   REF_OFF_MOVED);
-        ok &= push_drone_op(rf, ROP_BNE,  0u,   R_T3, R_X0, 8);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_T1, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_ADDI, R_T2, R_T2, 0u,  -1);
-        ok &= push_drone_op(rf, ROP_BNE,  0u,   R_T2, R_X0, -24);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_T1, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_J,    0u,   0u,   0u,   -36);
-    } else {
-        /* 2D row/col sweep (4x4 / 8x8) */
-        ok &= push_drone_op(rf, ROP_LI,   R_T0, 0u,   0u,   1);
-        ok &= push_drone_op(rf, ROP_LI,   R_T1, 0u,   0u,   2);
-        ok &= push_drone_op(rf, ROP_LI,   R_T2, 0u,   0u,   (i32)rf->w);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_X0, REF_OFF_MINE);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_T0, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_ADDI, R_T2, R_T2, 0u,  -1);
-        ok &= push_drone_op(rf, ROP_BNE,  0u,   R_T2, R_X0, -12);
-        ok &= push_drone_op(rf, ROP_SW,   0u,   R_GP, R_T1, REF_OFF_MOVE);
-        ok &= push_drone_op(rf, ROP_J,    0u,   0u,   0u,   -24);
-    }
-    if (!ok) return 0;
-    ref_farm_apply_prog(rf);
-    return 1;
-}
-
-static int farm_until_bytes(MemTreeState *s, RefreshState *rf, u32 need_bytes, u32 *drone_ticks) {
-    const u32 max_ticks = 200000u;
-    u32 stepped = 0u;
-    rf->bank_power = s->recovered_bytes;
-    while (s->recovered_bytes < need_bytes) {
-        if (stepped++ >= max_ticks) {
-            fprintf(stderr, "econ_sim FAIL: drone could not earn %u B within %u ticks (have %u B, grid %ux%u, tier %u)\n",
-                    need_bytes, max_ticks, s->recovered_bytes, rf->w, rf->h, rf->unlocked_tier);
-            return 0;
-        }
-        u32 prev_bank = rf->bank_power;
-        u32 st = ref_step(rf);
-        (*drone_ticks)++;
-        if (rf->bank_power > prev_bank) {
-            mt_credit_drone_bytes(s, rf->bank_power - prev_bank);
-            rf->bank_power = s->recovered_bytes;
-        }
-        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) {
-            ref_reset_run(rf);
-        }
-    }
-    return 1;
-}
-
-static int buy_drone_upgrades_if_ready(MemTreeState *s, RefreshState *rf, u32 *drone_ticks, u32 *upgs_bought) {
-    int dirty = 0;
-
-    /* Expand field whenever C-core field gate is met */
-    while (rf->field_tier + 1u < REF_FIELD_TIERS &&
-           ref_field_gate_met(rf->field_tier + 1u, s->repaired_mask)) {
-        u32 cost = ref_field_cost(rf->field_tier + 1u);
-        if (!farm_until_bytes(s, rf, cost, drone_ticks)) return 0;
-        rf->bank_power = s->recovered_bytes;
-        if (!ref_buy_field_gated(rf, s->repaired_mask)) return 0;
-        s->recovered_bytes = rf->bank_power;
-        (*upgs_bought)++;
-        dirty = 1;
-    }
-
-    /* Once on 4x4+, buy Gyro (glitch dodge), Fade Lv1..3, Linked & Rich ores, Core 1 */
-    if (rf->field_tier >= 3u) {
-        if (rf->upg_gyro == 0u) {
-            u32 cost = ref_upgrade_cost(rf, RUPG_GYRO);
-            if (!farm_until_bytes(s, rf, cost, drone_ticks)) return 0;
-            rf->bank_power = s->recovered_bytes;
-            if (!ref_buy_upgrade(rf, RUPG_GYRO)) return 0;
-            s->recovered_bytes = rf->bank_power;
-            (*upgs_bought)++;
-            dirty = 1;
-        }
-        if (((rf->ore_mask >> ORE_LINKED) & 1u) == 0u) {
-            u32 cost = ref_ore_cost(ORE_LINKED);
-            if (!farm_until_bytes(s, rf, cost, drone_ticks)) return 0;
-            rf->bank_power = s->recovered_bytes;
-            if (!ref_buy_ore(rf, ORE_LINKED)) return 0;
-            s->recovered_bytes = rf->bank_power;
-            (*upgs_bought)++;
-        }
-        if (((rf->ore_mask >> ORE_RICH) & 1u) == 0u) {
-            u32 cost = ref_ore_cost(ORE_RICH);
-            if (!farm_until_bytes(s, rf, cost, drone_ticks)) return 0;
-            rf->bank_power = s->recovered_bytes;
-            if (!ref_buy_ore(rf, ORE_RICH)) return 0;
-            s->recovered_bytes = rf->bank_power;
-            (*upgs_bought)++;
-        }
-        while (rf->upg_fade < (rf->field_tier >= 4u ? 5u : 2u)) {
-            u32 cost = ref_upgrade_cost(rf, RUPG_FADE);
-            if (!farm_until_bytes(s, rf, cost, drone_ticks)) return 0;
-            rf->bank_power = s->recovered_bytes;
-            if (!ref_buy_upgrade(rf, RUPG_FADE)) return 0;
-            s->recovered_bytes = rf->bank_power;
-            (*upgs_bought)++;
-        }
-    }
-    if (rf->field_tier >= 4u && !rf->core1_unlocked) {
-        if (!farm_until_bytes(s, rf, 1400u, drone_ticks)) return 0;
-        rf->bank_power = s->recovered_bytes;
-        if (!ref_buy_core1(rf)) return 0;
-        s->recovered_bytes = rf->bank_power;
-        (*upgs_bought)++;
-    }
-
-    if (dirty) {
-        if (!install_best_drone_prog(rf)) return 0;
-    }
-    return 1;
-}
-
-static int verify_exponential_curve_and_locks(void) {
-    /* Verify Unlock Tree costs strictly escalate exponentially (U1..U9) */
-    for (u32 u = 2u; u < mt_unlock_count(); u++) {
-        u32 prev = mt_unlock_get(u - 1u)->cost_bytes;
-        u32 cur  = mt_unlock_get(u)->cost_bytes;
-        if (cur < prev * 2u) {
-            fprintf(stderr, "econ_sim FAIL: unlock %u cost %u < 2x prev %u\n", u, cur, prev);
-            return 1;
-        }
-    }
-    /* Verify Region Power-Up costs strictly escalate exponentially (R1..R9) and exceed prior bounty */
-    for (u32 r = 2u; r < 10u; r++) {
-        u32 prev = mt_region_get(r - 1u)->power_cost;
-        u32 cur  = mt_region_get(r)->power_cost;
-        u32 prev_max_bounty = mt_calc_bounty(mt_region_get(r - 1u)->bytes_reward,
-                                             mt_region_get(r - 1u)->par,
-                                             mt_region_budget(r - 1u),
-                                             mt_region_get(r - 1u)->par);
-        if (cur < prev * 2u) {
-            fprintf(stderr, "econ_sim FAIL: region %u power_cost %u < 2x prev %u\n", r, cur, prev);
-            return 1;
-        }
-        if (prev_max_bounty >= cur) {
-            fprintf(stderr, "econ_sim FAIL: region %u par bounty %u self-funds R%u power_cost %u\n",
-                    r - 1u, prev_max_bounty, r, cur);
-            return 1;
-        }
-    }
-    /* Verify fresh save starts with empty program, blocks unpowered R1, and C-core tier gate blocks Tier 1 */
-    MemTreeState s;
+static int verify_rule1_and_rule2(void) {
+    /* 1. Verify drone farm pays 0 Bytes */
     RefreshState rf;
-    mt_init(&s);
     ref_init_fresh(&rf);
     ref_farm_init(&rf);
-    if (s.prog_len != 0u || s.powered_mask != 1u) {
-        fprintf(stderr, "econ_sim FAIL: mt_init must start with empty prog and only R0 powered\n");
+    ref_prog_clear(&rf);
+    ref_prog_insert(&rf, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+    ref_farm_apply_prog(&rf);
+    for (u32 t = 0u; t < 200u; t++) {
+        u32 st = ref_step(&rf);
+        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
+    }
+    if (rf.bank_power != 0u) {
+        fprintf(stderr, "econ_sim FAIL: drone farm paid %u B (must be 0 B)\n", rf.bank_power);
         return 1;
     }
-    if (ref_tier_gate_met(1u, s.repaired_mask) != 0u || ref_unlock_next_gated(&rf, s.repaired_mask) != 0u) {
-        fprintf(stderr, "econ_sim FAIL: C-core tier gate must block Tier 1 before R0 is repaired\n");
+
+    /* 2. Verify Rule 2 crossover table & invariants */
+    printf("=== Rules v2 Size-Budget Crossover Table ===\n");
+    printf("RID | Title                      | ParSz | ParSt | Unroll | Ratio | Loops | Hard | Norm | Easy\n");
+    for (u32 r = 0u; r < 10u; r++) {
+        const MemRegionSpec *sp = mt_region_get(r);
+        u32 ref_len = 0u;
+        const MtInstr *ref = mt_ref_prog(r, &ref_len);
+        u32 hard_b = mt_region_budget_size(r, MT_TOL_HARD);
+        u32 norm_b = mt_region_budget_size(r, MT_TOL_NORMAL);
+        u32 easy_b = mt_region_budget_size(r, MT_TOL_EASY);
+        double ratio = (double)sp->unrolled_size / (double)(sp->par_size ? sp->par_size : 1u);
+        printf("R%-2u | %-26s | %5u | %5u | %6u | %4.2fx |   %s   | %4u | %4u | %4u\n",
+               r, sp->title, sp->par_size, sp->par_steps, sp->unrolled_size, ratio,
+               sp->needs_loops ? "Y" : "N", hard_b, norm_b, easy_b);
+
+        if (!ref || ref_len != sp->par_size) {
+            fprintf(stderr, "econ_sim FAIL: R%u ref_len=%u != par_size=%u\n", r, ref_len, sp->par_size);
+            return 1;
+        }
+        if (sp->par_size > hard_b) {
+            fprintf(stderr, "econ_sim FAIL: R%u par_size=%u exceeds Hard budget=%u\n", r, sp->par_size, hard_b);
+            return 1;
+        }
+        if (sp->needs_loops && sp->unrolled_size <= 4u * sp->par_size) {
+            fprintf(stderr, "econ_sim FAIL: R%u needs_loops but unrolled=%u <= 4*par=%u\n",
+                    r, sp->unrolled_size, 4u * sp->par_size);
+            return 1;
+        }
+    }
+
+    /* 3. Verify lesson + quiz BOTH required for instruction unlock */
+    MemTreeState s;
+    mt_init(&s);
+    if (mt_insn_group_unlocked(&s, MT_IG_AND) != 0u) {
+        fprintf(stderr, "econ_sim FAIL: MT_IG_AND unlocked before lesson+quiz\n");
         return 1;
     }
-    mt_select_region(&s, 1u);
-    u32 n1 = 0u;
-    const MtInstr *ref1 = mt_ref_prog(1u, &n1);
-    MtRunResult res;
-    if (mt_run_program(&s, ref1, n1, &res) != MT_RES_LOCKED) {
-        fprintf(stderr, "econ_sim FAIL: unpowered R1 did not return MT_RES_LOCKED (got %u)\n", res.outcome);
+    mt_complete_lesson(&s, MT_IG_AND);
+    if (mt_insn_group_unlocked(&s, MT_IG_AND) != 0u) {
+        fprintf(stderr, "econ_sim FAIL: MT_IG_AND unlocked with lesson alone (no quiz)\n");
+        return 1;
+    }
+    mt_init(&s);
+    mt_pass_quiz(&s, MT_IG_AND);
+    if (mt_insn_group_unlocked(&s, MT_IG_AND) != 0u) {
+        fprintf(stderr, "econ_sim FAIL: MT_IG_AND unlocked with quiz alone (no lesson)\n");
+        return 1;
+    }
+    mt_complete_lesson(&s, MT_IG_AND);
+    if (mt_insn_group_unlocked(&s, MT_IG_AND) != 1u) {
+        fprintf(stderr, "econ_sim FAIL: MT_IG_AND still locked after BOTH lesson and quiz\n");
         return 1;
     }
     return 0;
 }
 
-static int run_joined_sim(const char *label, int pad_to_budget) {
+static int run_playthrough(const char *label, u32 tol, int buy_upgrades, int pad_to_budget, u32 *out_earned) {
     MemTreeState s;
-    RefreshState rf;
     mt_init(&s);
-    ref_init_fresh(&rf);
-    ref_farm_init(&rf);
-    if (!install_best_drone_prog(&rf)) return 1;
+    mt_set_tolerance(&s, tol);
 
-    u32 region_ticks = 0u;
-    u32 drone_ticks = 0u;
     u32 upgs_bought = 0u;
+    u32 stars = 0u;
+    u32 total_steps = 0u;
 
     for (u32 r = 0u; r < 10u; r++) {
         const MemRegionSpec *sp = mt_region_get(r);
-
-        /* 1. Advance Drone Code Tier up to sp->req_drone_tier using C-core gate & real Drone earnings */
-        while (rf.unlocked_tier < sp->req_drone_tier) {
-            u32 next_t = rf.unlocked_tier + 1u;
-            u32 cost = ref_tier_unlock_cost(next_t);
-            if (!farm_until_bytes(&s, &rf, cost, &drone_ticks)) return 1;
-            rf.bank_power = s.recovered_bytes;
-            if (!ref_unlock_next_gated(&rf, s.repaired_mask)) {
-                fprintf(stderr, "econ_sim FAIL (%s): ref_unlock_next_gated failed for tier %u (mask=0x%X)\n",
-                        label, next_t, s.repaired_mask);
-                return 1;
-            }
-            s.recovered_bytes = rf.bank_power;
-            if (!install_best_drone_prog(&rf)) return 1;
-        }
-
-        /* 2. Buy available field & farm upgrades gated by repaired regions */
-        if (!buy_drone_upgrades_if_ready(&s, &rf, &drone_ticks, &upgs_bought)) return 1;
-
-        /* 3. Buy all Unlock Tree prerequisites required for this region */
-        for (u32 u = 0u; u < mt_unlock_count(); u++) {
-            if (((sp->req_unlock_mask >> u) & 1u) && s.unlock_lvl[u] == 0u) {
-                for (u32 p = 1u; p <= u; p++) {
-                    if (s.unlock_lvl[p] == 0u) {
-                        u32 ucost = mt_unlock_get(p)->cost_bytes;
-                        if (!farm_until_bytes(&s, &rf, ucost, &drone_ticks)) return 1;
-                        if (!mt_buy_unlock(&s, p)) {
-                            fprintf(stderr, "econ_sim FAIL (%s): could not buy unlock %u\n", label, p);
-                            return 1;
-                        }
-                        rf.bank_power = s.recovered_bytes;
-                    }
-                }
+        /* Unlock any required instruction groups strictly via lesson + quiz */
+        for (u32 g = 1u; g < MT_MAX_INSN_GROUPS; g++) {
+            if (((sp->req_insn_group_mask >> g) & 1u) && !mt_insn_group_unlocked(&s, g)) {
+                mt_complete_lesson(&s, g);
+                mt_pass_quiz(&s, g);
             }
         }
-
-        /* 4. Pay exponential region stabilization power-up cost */
         if (((s.powered_mask >> r) & 1u) == 0u) {
-            if (!farm_until_bytes(&s, &rf, sp->power_cost, &drone_ticks)) return 1;
-            if (!mt_power_region(&s, r, rf.unlocked_tier)) {
-                fprintf(stderr, "econ_sim FAIL (%s): mt_power_region(%u, %u) failed\n", label, r, rf.unlocked_tier);
-                return 1;
-            }
-            rf.bank_power = s.recovered_bytes;
+            fprintf(stderr, "econ_sim FAIL (%s): R%u was not auto-powered after R%u\n", label, r, r - 1u);
+            return 1;
         }
 
-        /* 5. Pass all multi-question quiz variants on powered region */
         mt_select_region(&s, r);
         u32 qtot = mt_region_quiz_total(r);
         for (u32 q = 0u; q < qtot; q++) {
             u32 len = 0u;
             const MtInstr *ref = mt_ref_prog_step(r, q, &len);
-            if (!ref || len == 0u) {
-                fprintf(stderr, "econ_sim FAIL (%s): missing ref prog for region %u step %u\n", label, r, q);
-                return 1;
-            }
             MtInstr prog[MT_MAX_PROG];
             u32 plen = 0u;
-            u32 budget = mt_region_budget(r);
-            u32 par = sp->par;
-
-            if (pad_to_budget && budget > par) {
-                u32 pad = budget - par;
+            u32 budget = mt_region_budget_size(r, tol);
+            if (pad_to_budget && budget > len) {
+                u32 pad = budget - len;
                 if (pad + len > MT_MAX_PROG) pad = MT_MAX_PROG - len;
                 for (u32 k = 0u; k < pad; k++) {
                     prog[plen++] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
@@ -302,58 +126,85 @@ static int run_joined_sim(const char *label, int pad_to_budget) {
 
             MtRunResult res;
             u32 rc = mt_run_program(&s, prog, plen, &res);
+            total_steps += res.used_ticks;
             if (q + 1u < qtot) {
                 if (rc != MT_RES_STEP_OK) {
-                    fprintf(stderr, "econ_sim FAIL (%s): region %u Q%u expected STEP_OK got rc=%u\n",
-                            label, r, q + 1u, rc);
+                    fprintf(stderr, "econ_sim FAIL (%s): R%u Q%u rc=%u (broken=%u)\n",
+                            label, r, q + 1u, rc, res.broken_left);
                     return 1;
                 }
             } else {
                 if (rc != MT_RES_OK && rc != MT_RES_PAR) {
-                    fprintf(stderr, "econ_sim FAIL (%s): region %u final Q failed rc=%u used=%u budget=%u broken=%u\n",
-                            label, r, rc, res.used_ticks, res.budget, res.broken_left);
+                    fprintf(stderr, "econ_sim FAIL (%s): R%u final rc=%u size=%u/%u broken=%u\n",
+                            label, r, rc, res.prog_size, res.budget_size, res.broken_left);
                     return 1;
                 }
                 if (res.bounty_paid == 0u) {
-                    fprintf(stderr, "econ_sim FAIL (%s): region %u paid 0 bounty\n", label, r);
+                    fprintf(stderr, "econ_sim FAIL (%s): R%u paid 0 bounty on first clear\n", label, r);
                     return 1;
                 }
-                rf.bank_power = s.recovered_bytes;
+                if (res.is_star) stars++;
             }
-            region_ticks += res.used_ticks;
         }
-    }
 
-    /* Max out remaining multi-level unlocks (e.g. SIMD Buffer 2/2) with real drone earnings */
-    for (u32 u = 0u; u < mt_unlock_count(); u++) {
-        while (s.unlock_lvl[u] < mt_unlock_get(u)->max_level) {
-            u32 ucost = mt_unlock_get(u)->cost_bytes;
-            if (!farm_until_bytes(&s, &rf, ucost, &drone_ticks)) return 1;
-            if (!mt_buy_unlock(&s, u)) {
-                fprintf(stderr, "econ_sim FAIL (%s): failed maxing unlock %u\n", label, u);
-                return 1;
+        /* Verify repeat repair pays strictly 0 Bytes (Rule 1) */
+        mt_select_region(&s, r);
+        u32 rlen = 0u;
+        const MtInstr *rref = mt_ref_prog_step(r, 0u, &rlen);
+        MtRunResult rep;
+        mt_run_program(&s, rref, rlen, &rep);
+        if (rep.bounty_paid != 0u) {
+            fprintf(stderr, "econ_sim FAIL (%s): repeat run on R%u paid %u B (must be 0)\n",
+                    label, r, rep.bounty_paid);
+            return 1;
+        }
+
+        /* Optionally buy earnings-only upgrades as affordable */
+        if (buy_upgrades) {
+            int bought_any = 1;
+            while (bought_any) {
+                bought_any = 0;
+                for (u32 u = 0u; u < mt_upgrade_count(); u++) {
+                    if (mt_can_buy_upgrade(&s, u)) {
+                        mt_buy_upgrade(&s, u);
+                        upgs_bought++;
+                        bought_any = 1;
+                    }
+                }
             }
-            rf.bank_power = s.recovered_bytes;
         }
     }
 
     if ((s.repaired_mask & 0x3FFu) != 0x3FFu) {
-        fprintf(stderr, "econ_sim FAIL (%s): not all 10 regions repaired (mask=0x%X)\n", label, s.repaired_mask);
+        fprintf(stderr, "econ_sim FAIL (%s): repaired_mask=0x%X != 0x3FF\n", label, s.repaired_mask);
         return 1;
     }
     if (!mt_boot_cpu(&s) || !s.cpu_booted) {
-        fprintf(stderr, "econ_sim FAIL (%s): CPU boot failed\n", label);
+        fprintf(stderr, "econ_sim FAIL (%s): mt_boot_cpu failed\n", label);
         return 1;
     }
 
-    printf("econ_sim OK [%s]: 10/10 regions + CPU boot | all %u unlocks maxed | grid=%ux%u upgs=%u | region=%u t real_drone=%u t | earned=%u B spare=%u B\n",
-           label, mt_unlock_count(), rf.w, rf.h, upgs_bought, region_ticks, drone_ticks, s.total_bytes_earned, s.recovered_bytes);
+    if (out_earned) *out_earned = s.total_bytes_earned;
+    printf("econ_sim OK [%-18s]: tol=%u | 10/10 + CPU boot | stars=%u/10 | upgs=%u | steps=%u | earned=%u B spare=%u B\n",
+           label, tol, stars, upgs_bought, total_steps, s.total_bytes_earned, s.recovered_bytes);
     return 0;
 }
 
 int main(void) {
-    if (verify_exponential_curve_and_locks() != 0) return 1;
-    if (run_joined_sim("ref-par", 0) != 0) return 1;
-    if (run_joined_sim("just-in-budget", 1) != 0) return 1;
+    if (verify_rule1_and_rule2() != 0) return 1;
+    u32 earned_zero_upg = 0u, earned_with_upg = 0u, earned_padded = 0u;
+    if (run_playthrough("0-upg Hard par", MT_TOL_HARD, 0, 0, &earned_zero_upg) != 0) return 1;
+    if (run_playthrough("with-upg Hard par", MT_TOL_HARD, 1, 0, &earned_with_upg) != 0) return 1;
+    if (run_playthrough("0-upg Norm budget", MT_TOL_NORMAL, 0, 1, &earned_padded) != 0) return 1;
+    if (earned_with_upg <= earned_zero_upg) {
+        fprintf(stderr, "econ_sim FAIL: earnings upgrades did not boost total Bytes (%u <= %u)\n",
+                earned_with_upg, earned_zero_upg);
+        return 1;
+    }
+    if (earned_padded >= earned_zero_upg) {
+        fprintf(stderr, "econ_sim FAIL: padded Normal run earned >= Hard par run (%u >= %u)\n",
+                earned_padded, earned_zero_upg);
+        return 1;
+    }
     return 0;
 }

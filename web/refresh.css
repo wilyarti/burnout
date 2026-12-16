@@ -2843,3 +2843,115 @@ html, body {
   word-break: break-word;
   margin: 4px 0 0;
 }
+
+/* Issue #86: Rules v2 Difficulty Tolerance Slider, Preload Header, Missing-Insn Banner & Loop Hint */
+.mt-tol-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+}
+.mt-tol-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.mt-tol-lbl {
+  font-weight: 800;
+  color: #0F172A;
+}
+.mt-tol-val {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #1D4ED8;
+}
+.mt-tol-slider {
+  width: 100%;
+  margin: 0;
+  accent-color: #2563EB;
+  cursor: pointer;
+}
+.mt-tol-stops {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.mt-tol-stop {
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #334155;
+  border-radius: 6px;
+  padding: 2px 4px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mt-tol-stop.is-on {
+  background: #EFF6FF;
+  border-color: #2563EB;
+  color: #1D4ED8;
+}
+.mt-preload-hdr {
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #0B1120;
+  border: 1px solid #334155;
+  color: #38BDF8;
+  font-size: 10.5px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.mt-missing-insn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #EFF6FF;
+  border: 1px solid #93C5FD;
+  color: #1E3A8A;
+  font-size: 11px;
+  font-weight: 700;
+}
+.mt-missing-insn-acts {
+  display: inline-flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.mt-loop-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #FEF3C7;
+  border: 1px solid #F59E0B;
+  color: #78350F;
+  font-size: 11px;
+  font-weight: 700;
+}
+.mt-star-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #FEF3C7;
+  border: 1px solid #F59E0B;
+  color: #92400E;
+  font-size: 10px;
+  font-weight: 800;
+}
+

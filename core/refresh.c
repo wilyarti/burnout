@@ -542,42 +542,39 @@ u32 ref_unlock_next(RefreshState *s) {
     return 1u;
 }
 
-/* Joined bidirectional progression gates (single source of truth in C core) */
+/* Rules v2 (Issue #86): Drone tiers and field tiers NEVER gate Memory Tree progression.
+ * Kept as flavour-only sandbox APIs; gates always pass. */
 i32 ref_tier_req_region(u32 next_tier) {
-    if (next_tier >= 1u && next_tier <= 9u) return (i32)(next_tier - 1u);
+    (void)next_tier;
     return -1;
 }
 
 u32 ref_tier_gate_met(u32 next_tier, u32 repaired_mask) {
-    i32 req = ref_tier_req_region(next_tier);
-    if (req < 0) return 1u;
-    return (repaired_mask >> (u32)req) & 1u;
+    (void)next_tier;
+    (void)repaired_mask;
+    return 1u;
 }
 
 u32 ref_unlock_next_gated(RefreshState *s, u32 repaired_mask) {
+    (void)repaired_mask;
     if (!s || s->unlocked_tier + 1u >= REF_TIERS) return 0u;
-    if (!ref_tier_gate_met(s->unlocked_tier + 1u, repaired_mask)) return 0u;
     return ref_unlock_next(s);
 }
 
 u32 ref_field_req_regions(u32 next_field_tier) {
-    static const u32 k_req[REF_FIELD_TIERS] = { 0u, 1u, 2u, 4u, 7u };
-    if (next_field_tier >= REF_FIELD_TIERS) return 0u;
-    return k_req[next_field_tier];
+    (void)next_field_tier;
+    return 0u;
 }
 
 u32 ref_field_gate_met(u32 next_field_tier, u32 repaired_mask) {
-    u32 req = ref_field_req_regions(next_field_tier);
-    u32 fixed = 0u;
-    for (u32 r = 0u; r < 10u; r++) {
-        if ((repaired_mask >> r) & 1u) fixed++;
-    }
-    return fixed >= req ? 1u : 0u;
+    (void)next_field_tier;
+    (void)repaired_mask;
+    return 1u;
 }
 
 u32 ref_buy_field_gated(RefreshState *s, u32 repaired_mask) {
+    (void)repaired_mask;
     if (!s || s->field_tier + 1u >= REF_FIELD_TIERS) return 0u;
-    if (!ref_field_gate_met(s->field_tier + 1u, repaired_mask)) return 0u;
     return ref_buy_field(s);
 }
 
@@ -1230,7 +1227,8 @@ static void check_farm_quests(RefreshState *s, u32 alive_after, u32 dud_hit_this
         s->quest_mask |= (1u << q);
         s->quest_sustain = 0u;
         s->last_quest_done = q + 1u;
-        s->bank_power += k_quest_rewards[q];
+        /* Rules v2 (Issue #86): drone farm quests are flavour only (no Byte income) */
+        (void)k_quest_rewards[q];
         li_trigger(&s->lockin, ref_row_mask(s, s->drone_y), s->run_len ? s->run_len : s->prog_len);
     }
 }
@@ -1617,7 +1615,7 @@ u32 ref_step(RefreshState *s) {
                         rich_bonus += 1u;
                     }
                     if ((mus_was_dark && s->ttl[cell] > 0u) || rich_bonus > 0u) mus_push(s, RMUS_CLEAR, (u8)(local_cell & 63u));
-                    if (!s->farm_mode) s->bank_power += 2u;
+                    /* Rules v2 (Issue #86): drone animation never pays Bytes */
                 } else if (off == REF_OFF_TICKS) {
                     s->drone_dir ^= 2u;
                 } else if (off == REF_OFF_GPIO) {
@@ -1798,7 +1796,7 @@ u32 ref_step(RefreshState *s) {
         delta = gen + (i32)rich_bonus - cost;
         s->net_last = delta;
         s->power += delta;
-        if (delta > 0) s->bank_power += (u32)delta;
+        /* Rules v2 (Issue #86): drone farm is animation/flavour only — 0 Byte income */
         s->ticks++;
 
         /* Rolling 32-tick power rate * 10 */
@@ -1854,7 +1852,6 @@ u32 ref_step(RefreshState *s) {
             s->status = RSTAT_WON;
             s->cleared_mask |= (1u << s->level);
             li_trigger(&s->lockin, ref_row_mask(s, s->drone_y), s->prog_len);
-            s->bank_power += 10u;
             return s->status;
         }
     } else {
@@ -1864,7 +1861,6 @@ u32 ref_step(RefreshState *s) {
             s->status = RSTAT_WON;
             s->cleared_mask |= (1u << s->level);
             li_trigger(&s->lockin, ref_row_mask(s, s->drone_y), s->prog_len);
-            s->bank_power += 15u;
             return s->status;
         }
     }

@@ -318,16 +318,24 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted }) {
       emit('course_check', { chapter: curChapter, puzzle: pIdx, passed: res > 0, msg: (msg || '').slice(0, 80) });
       if (res > 0) {
         lastCheckOk = true;
-        lastCheckMsg = `✅ ${msg || 'All tests pass!'}`;
         solvedInModal.add(pIdx);
         const solvedCount = chapterPuzzles.filter((p) => solvedInModal.has(p)).length;
-        const doneChapter = solvedCount >= Math.min(3, chapterPuzzles.length) || solvedCount === chapterPuzzles.length;
-        saveSolvedPuzzle(curChapter, pIdx, doneChapter, chapterPuzzles);
-        if (doneChapter) {
-          emit('course_complete', { chapter: curChapter, solvedCount });
-          if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
-            rfEx.mt_w_complete_chapter(curChapter);
+        const quizTarget = Math.min(3, chapterPuzzles.length);
+        const quizPassed = solvedCount >= quizTarget || solvedCount === chapterPuzzles.length;
+        // Rule 1 (#86): 1st solved puzzle marks lesson complete; passing quizTarget puzzles passes quiz & unlocks instructions!
+        if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
+          rfEx.mt_w_complete_chapter(curChapter);
+        }
+        saveSolvedPuzzle(curChapter, pIdx, quizPassed, chapterPuzzles);
+        if (quizPassed) {
+          lastCheckMsg = `✅ ${msg || 'All tests pass!'} Chapter lesson + quiz passed (${solvedCount}/${quizTarget}) — instructions unlocked!`;
+          emit('course_complete', { chapter: curChapter, solvedCount, quizPassed: true });
+          if (rfEx && typeof rfEx.mt_w_pass_chapter_quiz === 'function') {
+            rfEx.mt_w_pass_chapter_quiz(curChapter);
           }
+          if (onChapterCompleted) onChapterCompleted(curChapter);
+        } else {
+          lastCheckMsg = `✅ ${msg || 'Passed!'} Lesson step done — solve ${quizTarget - solvedCount} more quiz question(s) to unlock chapter instructions.`;
           if (onChapterCompleted) onChapterCompleted(curChapter);
         }
       } else {

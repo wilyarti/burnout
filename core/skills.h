@@ -51,5 +51,7 @@ u32              skills_rv32i_count(void);
 u32              skills_validate_dag(void);     /* returns 1 if valid DAG, all reqs exist, all reachable, 40 RV32I */
 u32              skills_validate_lessons(void);
 u8               skills_puzzle_chapter(u8 puzzle_idx); /* returns 1 if every Refresh-required RV32I insn has valid lesson_lo..lesson_hi */
+i32              skills_insn_group(const char *id);    /* Rule 1 (#86): maps rv_* skill ID to MT_IG_* group (0..7) or -1 */
+u32              skills_insn_unlocked(const char *id, u32 lesson_done_mask, u32 quiz_passed_mask);
 
 #endif

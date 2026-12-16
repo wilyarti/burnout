@@ -25,31 +25,31 @@ static const CoachNode k_course_nodes[COACH_MAX_NODES] = {
     {  4, CNODE_CHAPTER, 6u, CSK_SIMD,   B(3),                   SK(CSK_SIMD),                                           0ULL,       0u,   0u, 30u, "ch6_simd",   "Ch 6 · SIMD Vector Ops" },
     {  5, CNODE_CHAPTER, 8u, CSK_ECALL,  B(4),                   SK(CSK_ECALL),                                          0ULL,       0u,   0u, 25u, "ch8_irq",    "Ch 8 · System Boot & ecall" },
 
-    /* Unlock Tree Nodes (6..14) — single currency: recovered_bytes */
-    {  6, CNODE_UNLOCK,  1u, CSK_ANDI,   B(15),                  SK(CSK_ANDI),                                           0ULL,      30u,   0u,  5u, "ul_andi",    "Unlock andi / and (30 B)" },
-    {  7, CNODE_UNLOCK,  2u, CSK_ORI,    B(6),                   SK(CSK_ORI),                                            0ULL,      50u,   0u,  5u, "ul_ori",     "Unlock ori / or (50 B)" },
-    {  8, CNODE_UNLOCK,  3u, CSK_SHIFT,  B(7),                   SK(CSK_SHIFT),                                          0ULL,      70u,   0u,  5u, "ul_shift",   "Unlock srli / slli (70 B)" },
-    {  9, CNODE_UNLOCK,  4u, CSK_BRANCH, B(8),                   SK(CSK_BRANCH),                                         0ULL,      90u,   0u,  5u, "ul_branch",  "Unlock bne / blt (90 B)" },
-    { 10, CNODE_UNLOCK,  5u, CSK_XOR,    B(9),                   SK(CSK_XOR),                                            0ULL,     120u,   0u,  5u, "ul_xor",     "Unlock xor / add (120 B)" },
-    { 11, CNODE_UNLOCK,  6u, CSK_LWSW,   B(10),                  SK(CSK_LWSW),                                           0ULL,     150u,   0u,  5u, "ul_lwsw",    "Unlock lw / sw (150 B)" },
-    { 12, CNODE_UNLOCK,  7u, CSK_JAL,    B(11),                  SK(CSK_JAL),                                            0ULL,     200u,   0u,  5u, "ul_jal",     "Unlock jal / ret (200 B)" },
-    { 13, CNODE_UNLOCK,  8u, CSK_SIMD,   B(10),                  SK(CSK_SIMD),                                           0ULL,     260u,   0u,  5u, "ul_simd",    "Unlock SIMD Buffer (260 B)" },
-    { 14, CNODE_UNLOCK,  9u, CSK_ECALL,  B(12),                  SK(CSK_ECALL),                                          0ULL,     340u,   0u,  5u, "ul_dma",     "Unlock DMA Boot Bus (340 B)" },
+    /* Instruction Group Unlocks (6..14) — Rules v2: unlocked by lesson + quiz (0 Byte cost) */
+    {  6, CNODE_UNLOCK,  1u, CSK_ANDI,   B(15),                  SK(CSK_ANDI),                                           0ULL,       0u,   0u,  5u, "ul_andi",    "Lesson+Quiz: andi / and" },
+    {  7, CNODE_UNLOCK,  2u, CSK_ORI,    B(6),                   SK(CSK_ORI),                                            0ULL,       0u,   0u,  5u, "ul_ori",     "Lesson+Quiz: ori / or" },
+    {  8, CNODE_UNLOCK,  3u, CSK_SHIFT,  B(7),                   SK(CSK_SHIFT),                                          0ULL,       0u,   0u,  5u, "ul_shift",   "Lesson+Quiz: srli / slli" },
+    {  9, CNODE_UNLOCK,  4u, CSK_BRANCH, B(8),                   SK(CSK_BRANCH),                                         0ULL,       0u,   0u,  5u, "ul_branch",  "Lesson+Quiz: beq / bne / blt" },
+    { 10, CNODE_UNLOCK,  5u, CSK_XOR,    B(9),                   SK(CSK_XOR),                                            0ULL,       0u,   0u,  5u, "ul_xor",     "Lesson+Quiz: xor / add / sub" },
+    { 11, CNODE_UNLOCK,  6u, CSK_LWSW,   B(10),                  SK(CSK_LWSW),                                           0ULL,       0u,   0u,  5u, "ul_lwsw",    "Lesson+Quiz: lw / sw / lbu" },
+    { 12, CNODE_UNLOCK,  7u, CSK_JAL,    B(11),                  SK(CSK_JAL),                                            0ULL,       0u,   0u,  5u, "ul_jal",     "Lesson+Quiz: jal / ret" },
+    { 13, CNODE_UNLOCK,  8u, CSK_SIMD,   B(10),                  SK(CSK_SIMD),                                           0ULL,       0u,   0u,  5u, "ul_simd",    "Optional: Ch 6 SIMD" },
+    { 14, CNODE_UNLOCK,  9u, CSK_ECALL,  B(12),                  SK(CSK_ECALL),                                          0ULL,       0u,   0u,  5u, "ul_dma",     "Ready: CPU Boot Sequence" },
 
-    /* Memory Tree Regions (15..24) — real RV32I runs against step budgets */
+    /* Memory Tree Regions (15..24) — real RV32I runs against size budgets */
     { 15, CNODE_REGION,  0u, CSK_XORI,   B(0),                   SK(CSK_XORI),   SK(CSK_XORI),                             0u,  40u, 15u, "reg0_bit",    "R0 · Single Bit (1×1)" },
-    { 16, CNODE_REGION,  1u, CSK_ANDI,   B(6)|B(15),             SK(CSK_ANDI),   SK(CSK_ANDI),                             0u,  60u, 15u, "reg1_nib",    "R1 · Nibble Strip (1×4)" },
-    { 17, CNODE_REGION,  2u, CSK_ORI,    B(7)|B(16),             SK(CSK_ORI),    SK(CSK_ORI),                              0u,  80u, 15u, "reg2_byte",   "R2 · Byte Strip (1×8)" },
-    { 18, CNODE_REGION,  3u, CSK_SHIFT,  B(8)|B(17),             SK(CSK_SHIFT),  SK(CSK_SHIFT),                            0u, 100u, 20u, "reg3_word",   "R3 · Aligned Word (1×32)" },
-    { 19, CNODE_REGION,  4u, CSK_BRANCH, B(9)|B(18),             SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_SHIFT),             0u, 140u, 30u, "reg4_lshape", "R4 · L-Shape Cache (4×32)" },
-    { 20, CNODE_REGION,  5u, CSK_ANDI,   B(9)|B(19),             SK(CSK_ANDI),   SK(CSK_ANDI)|SK(CSK_BRANCH),              0u, 180u, 35u, "reg5_ring",   "R5 · Ring Buffer (8×32)" },
-    { 21, CNODE_REGION,  6u, CSK_BRANCH, B(9)|B(20),             SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_ORI),               0u, 220u, 40u, "reg6_holes",  "R6 · Hole Page (16×32)" },
-    { 22, CNODE_REGION,  7u, CSK_JAL,    B(12)|B(21),            SK(CSK_JAL),    SK(CSK_JAL)|SK(CSK_ANDI)|SK(CSK_BRANCH),  0u, 280u, 45u, "reg7_remap",  "R7 · Spare-Row Remap (32×32)" },
-    { 23, CNODE_REGION,  8u, CSK_XOR,    B(10)|B(22),            SK(CSK_XOR),    SK(CSK_XOR)|SK(CSK_BRANCH),               0u, 340u, 40u, "reg8_fb",     "R8 · L1 Framebuffer (16×16)" },
-    { 24, CNODE_REGION,  9u, CSK_LWSW,   B(11)|B(23),            SK(CSK_LWSW),   SK(CSK_LWSW)|SK(CSK_SHIFT)|SK(CSK_BRANCH),0u, 420u, 55u, "reg9_ram",    "R9 · Main RAM Block (128×32)" },
+    { 16, CNODE_REGION,  1u, CSK_ANDI,   B(6)|B(15),             SK(CSK_ANDI),   SK(CSK_ANDI),                             0u,  80u, 15u, "reg1_nib",    "R1 · Nibble Strip (1×4)" },
+    { 17, CNODE_REGION,  2u, CSK_ORI,    B(7)|B(16),             SK(CSK_ORI),    SK(CSK_ORI),                              0u, 160u, 15u, "reg2_byte",   "R2 · Byte Strip (1×8)" },
+    { 18, CNODE_REGION,  3u, CSK_SHIFT,  B(8)|B(17),             SK(CSK_SHIFT),  SK(CSK_SHIFT),                            0u, 320u, 20u, "reg3_word",   "R3 · Aligned Word (1×32)" },
+    { 19, CNODE_REGION,  4u, CSK_BRANCH, B(9)|B(18),             SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_SHIFT),             0u, 800u, 30u, "reg4_lshape", "R4 · L-Shape Cache (4×32)" },
+    { 20, CNODE_REGION,  5u, CSK_ANDI,   B(9)|B(19),             SK(CSK_ANDI),   SK(CSK_ANDI)|SK(CSK_BRANCH),              0u,1400u, 35u, "reg5_ring",   "R5 · Ring Buffer (8×32)" },
+    { 21, CNODE_REGION,  6u, CSK_BRANCH, B(9)|B(20),             SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_ORI),               0u,2400u, 40u, "reg6_holes",  "R6 · Hole Page (16×32)" },
+    { 22, CNODE_REGION,  7u, CSK_JAL,    B(12)|B(21),            SK(CSK_JAL),    SK(CSK_JAL)|SK(CSK_ANDI)|SK(CSK_BRANCH),  0u,4800u, 45u, "reg7_remap",  "R7 · Spare-Row Remap (32×32)" },
+    { 23, CNODE_REGION,  8u, CSK_XOR,    B(10)|B(22),            SK(CSK_XOR),    SK(CSK_XOR)|SK(CSK_BRANCH),               0u,7200u, 40u, "reg8_fb",     "R8 · L1 Framebuffer (16×16)" },
+    { 24, CNODE_REGION,  9u, CSK_LWSW,   B(11)|B(23),            SK(CSK_LWSW),   SK(CSK_LWSW)|SK(CSK_SHIFT)|SK(CSK_BRANCH),0u,14400u,55u, "reg9_ram",    "R9 · Main RAM Block (128×32)" },
 
-    /* Goal Node (25) */
-    { 25, CNODE_GOAL,   10u, CSK_ECALL,  B(14)|B(24),            SK(CSK_ECALL),  SK(CSK_ECALL),                            0u, 500u, 10u, "cpu_boot",    "CPU Boot Core" }
+    /* Goal Node (25) — Rules v2: strictly requires all 10 memory regions repaired (R0..R9) ONLY */
+    { 25, CNODE_GOAL,   10u, CSK_ECALL,  B(24),                  SK(CSK_ECALL),  0ULL,                                     0u,25000u,10u, "cpu_boot",    "CPU Boot Core" }
 };
 
 /* ---------- Tiny zero-libc string/JSON writer ---------- */
@@ -98,7 +98,7 @@ static void sw_i32(StrW *w, i32 v) {
 }
 
 static void sw_hex32(StrW *w, u32 v) {
-    static const char hx[16] = "0123456789ABCDEF";
+    static const char hx[] = "0123456789ABCDEF";
     sw_str(w, "0x");
     for (int i = 7; i >= 0; i--) sw_ch(w, hx[(v >> (i * 4)) & 0xFu]);
 }
@@ -246,11 +246,15 @@ void coach_abstract(CoachEngine *e, const MemTreeState *mt, u16 cur_puzzle) {
     }
     /* Boot camp is implicitly satisfied if R0 was already repaired via "Try anyway" */
     if ((mt->repaired_mask & 1u) != 0u) done |= B(0u);
-    /* Unlocks (nodes 6..14 map to unlock ids 1..9) */
-    for (u32 i = 6u; i <= 14u; i++) {
-        u32 uid = k_course_nodes[i].ref_id;
-        if (uid < MT_MAX_UNLOCKS && mt->unlock_lvl[uid] > 0u) done |= B(i);
+    /* Lesson+Quiz instruction groups (nodes 6..12 map to MT_IG_1..7) */
+    static const u8 k_node_ig[7] = {
+        MT_IG_AND, MT_IG_OR, MT_IG_SHIFT, MT_IG_BRANCH, MT_IG_ALU, MT_IG_MEM, MT_IG_FUNC
+    };
+    for (u32 i = 6u; i <= 12u; i++) {
+        if (mt_insn_group_unlocked(mt, (u32)k_node_ig[i - 6u])) done |= B(i);
     }
+    if ((mt->chapter_done_mask >> 6u) & 1u) done |= B(13u);
+    if ((mt->repaired_mask & 0x3FFu) == 0x3FFu) done |= B(14u);
     /* Regions (nodes 15..24 map to regions 0..9) */
     for (u32 i = 15u; i <= 24u; i++) {
         u32 rid = k_course_nodes[i].ref_id;

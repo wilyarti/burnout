@@ -11,7 +11,7 @@ const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_A
 const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
 const E_CASCADE = 9, E_REFILL = 10, E_POWERUP = 11, E_RESHUFFLE = 12;
 const R_OP = 1, R_LOCKED = 2, R_FULL = 3, R_ARGS = 4, R_WON = 5;
-const LEVELS = 12, UNLOCK_CLEARS = 5, CELLS = 32, COLS = 8, PTR = 5;
+const LEVELS = 12, UNLOCK_CLEARS = 2, CELLS = 32, COLS = 8, PTR = 5;
 export const BIT_COLOURS = ['#F9AEA2', '#8BDFFA', '#E5D367', '#B7F0AB', '#A1B5F2', '#D3B460', '#99F2E0', '#E4A0BF'];   // bits 0..7 = values 1, 2, 4, ... 128
 const SVGNS = 'http://www.w3.org/2000/svg';
 const SHAPES = [                                  // dot, diamond, star, heart, triangle, plus, moon, square (10 x 10 viewBox)

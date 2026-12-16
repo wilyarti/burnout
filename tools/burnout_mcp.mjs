@@ -305,12 +305,17 @@ function parseMtAsmLine(raw, labels, idx) {
   }
   if (mn === 'lw') {
     const rd = parseMtReg(toks[1]), mem = parseMtMem(toks[2]);
-    if (rd < 0 || !mem) return { error: `Expected: lw rd, BAD(gp) (got "${cleaned}")` };
+    if (rd < 0 || !mem) return { error: `Expected: lw rd, 0(a0) (got "${cleaned}")` };
     return { op: 12, rd, rs1: mem.rs1, rs2: 0, imm: mem.imm };
+  }
+  if (mn === 'lbu') {
+    const rd = parseMtReg(toks[1]), mem = parseMtMem(toks[2]);
+    if (rd < 0 || !mem) return { error: `Expected: lbu rd, 0(a1) (got "${cleaned}")` };
+    return { op: 20, rd, rs1: mem.rs1, rs2: 0, imm: mem.imm };
   }
   if (mn === 'sw') {
     const rs2 = parseMtReg(toks[1]), mem = parseMtMem(toks[2]);
-    if (rs2 < 0 || !mem) return { error: `Expected: sw rs2, BAD(gp) (got "${cleaned}")` };
+    if (rs2 < 0 || !mem) return { error: `Expected: sw rs2, 0(a0) (got "${cleaned}")` };
     return { op: 13, rd: 0, rs1: mem.rs1, rs2, imm: mem.imm };
   }
   const brOps = { beq: 14, bne: 15, blt: 16, bge: 17 };
@@ -369,7 +374,7 @@ function assembleMtProgram(text, ex) {
     if (res.empty) continue;
     if (res.error) return { error: `Line ${e.ln}: ${res.error}` };
     if (!ex.mt_w_op_unlocked(res.op)) {
-      return { error: `Line ${e.ln}: "${e.src}" is locked — buy its Unlock Tree op first.` };
+      return { error: `Line ${e.ln}: "${e.src}" is locked — complete its chapter lesson + quiz via course_run first (0 B).` };
     }
     insns.push(res);
   }
@@ -479,16 +484,8 @@ class BurnoutSession {
   }
 
   stepDroneOnce() {
-    const prevBank = this.rf.rf_bank_power() >>> 0;
-    const st = this.rf.rf_step();
-    const afterBank = this.rf.rf_bank_power() >>> 0;
-    if (afterBank > prevBank) {
-      const earned = afterBank - prevBank;
-      this.rf.mt_w_add_bytes(earned);
-      const nextBytes = this.rf.mt_w_recovered_bytes() >>> 0;
-      if (afterBank !== nextBytes) this.syncRfBankToMtBytes(nextBytes);
-    }
-    return st;
+    /* Issue #86 Rule 1: Drone farm is animation flavour only and pays 0 Bytes. */
+    return this.rf.rf_step();
   }
 
   formatBits(val, bits) {
@@ -571,45 +568,53 @@ class BurnoutSession {
       words.push(entry);
     }
 
-    const reqMask = this.rf.mt_w_reg_req_unlock_mask(r);
-    const reqUnlocks = [];
-    for (let u = 0; u < this.rf.mt_w_unlock_count(); u++) {
-      if ((reqMask >>> u) & 1) {
-        reqUnlocks.push({
-          id: u,
-          name: this.mtStr('mt_w_unlock_name', u),
-          owned: this.rf.mt_w_unlock_lvl(u) > 0,
+    const reqIgMask = this.rf.mt_w_reg_req_ig_mask(r);
+    const reqInsnGroups = [];
+    for (let g = 0; g < this.rf.mt_w_insn_group_count(); g++) {
+      if ((reqIgMask >>> g) & 1) {
+        reqInsnGroups.push({
+          id: g,
+          name: this.mtStr('mt_w_insn_group_name', g),
+          mnemonic: this.mtStr('mt_w_insn_group_mnem', g),
+          chapter: this.rf.mt_w_insn_group_chapter(g),
+          unlocked: this.rf.mt_w_insn_group_unlocked(g) === 1,
         });
       }
     }
 
-    const reqDroneTier = this.rf.mt_w_reg_req_drone_tier(r);
-    const curDroneTier = this.rf.rf_unlocked_tier();
+    const parSize = this.rf.mt_w_reg_par_size(r);
+    const parSteps = this.rf.mt_w_reg_par_steps(r);
+    const budgetSize = this.rf.mt_w_reg_budget_size(r);
     const out = {
       region_id: r,
       title: this.mtStr('mt_w_reg_title', r),
       fault: FAULT_NAMES[this.rf.mt_w_reg_fault(r)] || 'Fault',
       hint: this.mtStr('mt_w_reg_hint', r),
       required_insn: this.mtStr('mt_w_reg_insn', r),
+      preload_header: this.mtStr('mt_w_reg_preload_hdr', r),
+      has_mem_tables: this.rf.mt_w_reg_has_mem_tables(r) === 1,
       rows,
       bits,
-      budget_ticks: this.rf.mt_w_reg_budget(r),
-      par_ticks: this.rf.mt_w_reg_par(r),
+      par_size: parSize,
+      par_steps: parSteps,
+      budget_size: budgetSize,
+      unrolled_size: this.rf.mt_w_reg_unrolled_size(r),
+      needs_loops: this.rf.mt_w_reg_needs_loops(r) === 1,
+      tolerance: this.rf.mt_w_tolerance_get(),
+      diff_mult_x100: this.rf.mt_w_diff_mult(),
+      budget_ticks: budgetSize,
+      par_ticks: parSize,
       bounty_bytes: this.rf.mt_w_reg_bytes(r),
-      power_cost_bytes: this.rf.mt_w_reg_power_cost(r),
       powered: this.rf.mt_w_is_powered(r) === 1,
       repaired: this.rf.mt_w_is_repaired(r) === 1,
+      is_star: this.rf.mt_w_is_star(r) === 1,
       quiz_step: this.rf.mt_w_quiz_step(r),
       quiz_total: this.rf.mt_w_quiz_total(r),
       quiz_mistakes: this.rf.mt_w_quiz_mistakes(r),
-      can_power_now: this.rf.mt_w_can_power_region(r, curDroneTier) === 1,
-      gates: {
-        prior_region_repaired: r === 0 || this.rf.mt_w_is_repaired(r - 1) === 1,
-        required_drone_tier: reqDroneTier,
-        current_drone_tier: curDroneTier,
-        required_unlocks: reqUnlocks,
-        bytes_available: this.rf.mt_w_recovered_bytes() >>> 0,
-      },
+      missing_insn_group: this.rf.mt_w_region_missing_insn(r),
+      required_insn_groups: reqInsnGroups,
+      prior_region_repaired: r === 0 || this.rf.mt_w_is_repaired(r - 1) === 1,
+      bytes_available: this.rf.mt_w_recovered_bytes() >>> 0,
       parity_word_hex: '0x' + (this.rf.mt_w_parity_word() >>> 0).toString(16).toUpperCase(),
       program: this.getMemTreeProgram(),
       words,
@@ -635,27 +640,40 @@ class BurnoutSession {
         title: this.mtStr('mt_w_reg_title', r),
         powered: this.rf.mt_w_is_powered(r) === 1,
         repaired: this.rf.mt_w_is_repaired(r) === 1,
+        is_star: this.rf.mt_w_is_star(r) === 1,
         quiz_step: this.rf.mt_w_quiz_step(r),
         quiz_total: this.rf.mt_w_quiz_total(r),
         quiz_mistakes: this.rf.mt_w_quiz_mistakes(r),
-        power_cost: this.rf.mt_w_reg_power_cost(r),
+        par_size: this.rf.mt_w_reg_par_size(r),
+        budget_size: this.rf.mt_w_reg_budget_size(r),
+        needs_loops: this.rf.mt_w_reg_needs_loops(r) === 1,
         bounty: this.rf.mt_w_reg_bytes(r),
-        req_drone_tier: this.rf.mt_w_reg_req_drone_tier(r),
-        can_power: this.rf.mt_w_can_power_region(r, tier) === 1,
+        missing_insn_group: this.rf.mt_w_region_missing_insn(r),
+      });
+    }
+
+    const insnGroups = [];
+    for (let g = 0; g < this.rf.mt_w_insn_group_count(); g++) {
+      insnGroups.push({
+        id: g,
+        name: this.mtStr('mt_w_insn_group_name', g),
+        mnemonic: this.mtStr('mt_w_insn_group_mnem', g),
+        chapter: this.rf.mt_w_insn_group_chapter(g),
+        lesson_puzzle: this.rf.mt_w_insn_group_lesson(g),
+        unlocked: this.rf.mt_w_insn_group_unlocked(g) === 1,
       });
     }
 
     const unlocks = [];
-    for (let u = 0; u < this.rf.mt_w_unlock_count(); u++) {
+    for (let u = 0; u < this.rf.mt_w_upgrade_count(); u++) {
       unlocks.push({
         id: u,
-        name: this.mtStr('mt_w_unlock_name', u),
-        desc: this.mtStr('mt_w_unlock_desc', u),
-        level: this.rf.mt_w_unlock_lvl(u),
-        max: this.rf.mt_w_unlock_max(u),
-        cost: this.rf.mt_w_unlock_cost(u),
-        chapter: this.rf.mt_w_unlock_chapter(u),
-        can_buy: this.rf.mt_w_can_buy_unlock(u) === 1,
+        name: this.mtStr('mt_w_upgrade_name', u),
+        desc: this.mtStr('mt_w_upgrade_desc', u),
+        level: this.rf.mt_w_upgrade_lvl(u),
+        max: this.rf.mt_w_upgrade_max(u),
+        cost: this.rf.mt_w_upgrade_cost(u),
+        can_buy: this.rf.mt_w_can_buy_upgrade(u) === 1,
       });
     }
 
@@ -665,6 +683,11 @@ class BurnoutSession {
     return {
       bytes,
       total_bytes_earned: this.rf.mt_w_total_bytes() >>> 0,
+      tolerance: this.rf.mt_w_tolerance_get(),
+      diff_mult_x100: this.rf.mt_w_diff_mult(),
+      star_mask: this.rf.mt_w_star_mask() >>> 0,
+      lesson_done_mask: this.rf.mt_w_lesson_done_mask() >>> 0,
+      quiz_passed_mask: this.rf.mt_w_quiz_passed_mask() >>> 0,
       cpu_booted: this.rf.mt_w_cpu_booted() === 1,
       drone: {
         arch: this.rf.rf_arch_mode() === 1 ? 'ARM64' : 'RV32I',
@@ -720,6 +743,8 @@ class BurnoutSession {
         repaired_count: this.countRepairedRegions(),
         total_regions: this.rf.mt_w_region_count(),
         regions,
+        insn_groups: insnGroups,
+        upgrades: unlocks,
         unlocks,
       },
       course: {
@@ -959,17 +984,26 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
   },
   {
-    name: 'memtree_buy_unlock',
-    description: 'Buy an Unlock Tree node (0..9) using Bytes to unlock RV32I instructions (andi, ori, srli/slli, bne/blt, xor/add, lw/sw, jal/ret, SIMD buffer, DMA Boot Bus).',
+    name: 'game_set_tolerance',
+    description: 'Set Difficulty Tolerance (120=Hard 2.0x, 150=Normal 1.5x, 200=Relaxed 1.2x, 400=Easy 1.0x). Free to change anytime.',
     inputSchema: {
       type: 'object',
-      properties: { unlock_id: { type: 'integer', minimum: 0, maximum: 9 } },
+      properties: { tolerance: { type: 'integer', minimum: 120, maximum: 400 } },
+      required: ['tolerance'],
+    },
+  },
+  {
+    name: 'memtree_buy_unlock',
+    description: 'Buy an optional earnings-only Byte upgrade (0..7). Only boosts Byte earnings; never changes budgets, instructions, or CPU boot.',
+    inputSchema: {
+      type: 'object',
+      properties: { unlock_id: { type: 'integer', minimum: 0, maximum: 7 } },
       required: ['unlock_id'],
     },
   },
   {
     name: 'memtree_boot_cpu',
-    description: 'Attempt final Mainframe CPU Boot (requires all 10 regions repaired and DMA Boot Bus unlocked).',
+    description: 'Attempt final Mainframe CPU Boot (requires all 10 memory regions repaired; 0 upgrades required).',
     inputSchema: { type: 'object', properties: {} },
   },
   {
@@ -1256,6 +1290,16 @@ function callTool(name, args = {}) {
       return { ok: true, program: session.getMemTreeProgram() };
     }
 
+    case 'game_set_tolerance': {
+      const tol = session.rf.mt_w_tolerance_set(args.tolerance | 0);
+      if (session.core.settings_tolerance_set) session.core.settings_tolerance_set(tol);
+      return {
+        ok: true,
+        tolerance: tol,
+        diff_mult_x100: session.rf.mt_w_diff_mult(),
+      };
+    }
+
     case 'memtree_run_program': {
       const rid = session.rf.mt_w_active_region();
       const progSnap = [];
@@ -1271,9 +1315,14 @@ function callTool(name, args = {}) {
       }
       const outcome = session.rf.mt_w_run_prog();
       if (outcome !== 4 && progSnap.length) session.regMastery.recordMemTreeOps(progSnap);
-      const used = session.rf.mt_w_last_used();
-      const budget = session.rf.mt_w_last_budget();
+      const progSize = session.rf.mt_w_last_prog_size();
+      const budgetSize = session.rf.mt_w_last_budget_size();
+      const parSize = session.rf.mt_w_last_par_size();
+      const steps = session.rf.mt_w_last_used();
       const bounty = session.rf.mt_w_last_bounty();
+      const effX1000 = session.rf.mt_w_last_eff_x1000();
+      const isStar = session.rf.mt_w_last_is_star() === 1;
+      const tooLongHint = session.rf.mt_w_last_too_long_hint() === 1;
       const nextR = session.rf.mt_w_last_next();
       let gridExpanded = false;
       if (outcome === 2 || outcome === 3) {
@@ -1287,8 +1336,17 @@ function callTool(name, args = {}) {
         quiz_step: session.rf.mt_w_quiz_step(rid),
         quiz_total: session.rf.mt_w_quiz_total(rid),
         quiz_mistakes: session.rf.mt_w_quiz_mistakes(rid),
-        used_ticks: used,
-        budget_ticks: budget,
+        prog_size: progSize,
+        budget_size: budgetSize,
+        par_size: parSize,
+        steps,
+        eff_x1000: effX1000,
+        is_star: isStar,
+        too_long_loop_hint: tooLongHint,
+        tolerance: session.rf.mt_w_tolerance_get(),
+        diff_mult_x100: session.rf.mt_w_diff_mult(),
+        used_ticks: steps,
+        budget_ticks: budgetSize,
         bounty_bytes: bounty,
         bytes_total: session.rf.mt_w_recovered_bytes() >>> 0,
         next_region: nextR,
@@ -1300,11 +1358,11 @@ function callTool(name, args = {}) {
 
     case 'memtree_buy_unlock': {
       const u = args.unlock_id | 0;
-      const ok = session.rf.mt_w_buy_unlock(u) === 1;
+      const ok = session.rf.mt_w_buy_upgrade(u) === 1;
       if (!ok) {
         return {
           ok: false,
-          error: `Cannot buy unlock ${u} (${session.mtStr('mt_w_unlock_name', u)}): need ${session.rf.mt_w_unlock_cost(u)} B and parent unlock.`,
+          error: `Cannot buy earnings upgrade ${u} (${session.mtStr('mt_w_upgrade_name', u)}): need ${session.rf.mt_w_upgrade_cost(u)} B and parent upgrade.`,
           bytes: session.rf.mt_w_recovered_bytes() >>> 0,
         };
       }
@@ -1312,8 +1370,8 @@ function callTool(name, args = {}) {
       return {
         ok: true,
         unlock_id: u,
-        name: session.mtStr('mt_w_unlock_name', u),
-        level: session.rf.mt_w_unlock_lvl(u),
+        name: session.mtStr('mt_w_upgrade_name', u),
+        level: session.rf.mt_w_upgrade_lvl(u),
         bytes_remaining: session.rf.mt_w_recovered_bytes() >>> 0,
       };
     }
@@ -1325,7 +1383,7 @@ function callTool(name, args = {}) {
         cpu_booted: session.rf.mt_w_cpu_booted() === 1,
         repaired_mask: session.rf.mt_w_repaired_mask() >>> 0,
         repaired_regions: session.countRepairedRegions(),
-        dma_unlock_level: session.rf.mt_w_unlock_lvl(9),
+        required_regions: 10,
       };
     }
 
@@ -1470,9 +1528,22 @@ function callTool(name, args = {}) {
       const msg = session.coreStr('check_msg');
       const passed = (stars & 1) !== 0;
       const ch = session.core.puzzle_chapter(idx);
+      let chTotal = 0, chSolved = 0;
       if (passed) {
         session.core.stars_set(idx, stars);
         session.rf.mt_w_complete_chapter(ch);
+      }
+      for (let p = 0; p < session.core.puzzle_count(); p++) {
+        if (session.core.puzzle_chapter(p) === ch) {
+          chTotal++;
+          if ((session.core.stars_get(p) & 1) !== 0) chSolved++;
+        }
+      }
+      const quizTarget = Math.min(3, Math.max(1, chTotal));
+      let quizPassed = false;
+      if (passed && chSolved >= quizTarget) {
+        session.rf.mt_w_pass_chapter_quiz(ch);
+        quizPassed = true;
       }
       return {
         ok: passed,
@@ -1482,6 +1553,11 @@ function callTool(name, args = {}) {
         cycles: session.core.check_cycles(),
         message: msg,
         chapter_marked_complete: passed,
+        chapter_solved_count: chSolved,
+        chapter_quiz_target: quizTarget,
+        chapter_quiz_passed: quizPassed,
+        lesson_done_mask: session.rf.mt_w_lesson_done_mask() >>> 0,
+        quiz_passed_mask: session.rf.mt_w_quiz_passed_mask() >>> 0,
       };
     }
 
