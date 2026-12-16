@@ -2224,3 +2224,156 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   display: block;
   flex-shrink: 0;
 }
+
+/* Course modal clarity & polish (flat Nuklear) */
+.mt-course-dots {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--nk-subhead);
+  border-bottom: 1px solid var(--nk-border);
+  flex-shrink: 0;
+}
+
+.mt-course-ptitle {
+  font-size: 13px;
+}
+
+.mt-course-brief {
+  margin: 0;
+  font-size: 12px;
+  color: var(--nk-text-dim);
+  line-height: 1.4;
+}
+
+.mt-course-goal {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--nk-border);
+  border-left: 3px solid var(--nk-accent);
+  background: var(--nk-subhead);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.mt-cio {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+}
+
+.mt-cio-row {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--nk-border);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.mt-cio-row:last-child {
+  border-bottom: 0;
+}
+
+.mt-cio-row.is-ok {
+  background: var(--nk-ok-bg);
+}
+
+.mt-cio-tag {
+  padding: 1px 5px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+  font-weight: 700;
+  font-size: 10.5px;
+}
+
+.mt-cio-row.is-in .mt-cio-tag {
+  border-color: var(--nk-accent-border);
+  color: var(--nk-accent);
+}
+
+.mt-cio-row.is-out .mt-cio-tag {
+  border-color: var(--nk-warn);
+  color: var(--nk-warn);
+}
+
+.mt-cio-row.is-ok .mt-cio-tag {
+  border-color: var(--nk-ok);
+  color: var(--nk-ok);
+}
+
+.mt-cio-arrow {
+  color: var(--nk-text-dim);
+}
+
+.mt-cio-want {
+  color: var(--nk-ok);
+}
+
+.mt-cbyte {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.mt-cbit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+  font-size: 10.5px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+  color: var(--nk-text-dim);
+}
+
+.mt-cbit.is-1 {
+  background: var(--nk-accent);
+  border-color: var(--nk-accent-border);
+  color: var(--nk-accent-ink);
+  font-weight: 700;
+}
+
+.mt-cpal .rf-sbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mt-cpal .rf-sbtn.is-focus-op {
+  border-color: var(--nk-accent-border);
+  background: var(--nk-subhead);
+  font-weight: 700;
+}
+
+.mt-more-ops > .mt-cpal {
+  padding: 6px;
+}
+
+.mt-course-hint,
+.mt-course-status {
+  padding: 6px 8px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+  font-size: 12px;
+}
+
+.mt-course-status.is-ok {
+  background: var(--nk-ok-bg);
+  border-color: var(--nk-ok);
+  color: var(--nk-ok);
+}
+
+.mt-course-status.is-err {
+  background: var(--nk-err-bg);
+  border-color: var(--nk-err);
+  color: var(--nk-err);
+}

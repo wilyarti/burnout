@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Reuses web/core.wasm C puzzle VM, registers, palette & test checker directly (zero copies, strict CSP).
 import { loadCore } from './core.js?v=20261215.37';
+import { makeOpIcon } from './op_icons.js?v=20261216.99';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -179,8 +180,45 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
       return;
     }
 
-    // 1. Live Registers strip (shows inputs, outputs & exact target want values)
+    // 1. Visual IO Focus Strip (IN & OUT with contiguous 8-bit binary so bit/mask puzzles make instant sense)
     const regCount = Math.min(8, typeof cx.reg_count === 'function' ? cx.reg_count() : 4);
+    const fmtByte = (n) => {
+      const bWrap = h('span', 'mt-cbyte mono');
+      const u = n & 0xff;
+      for (let b = 7; b >= 0; b--) {
+        const bit = (u >> b) & 1;
+        bWrap.append(h('span', 'mt-cbit' + (bit ? ' is-1' : ''), String(bit)));
+      }
+      return bWrap;
+    };
+    const ioWrap = h('div', 'mt-cio');
+    let ioCount = 0;
+    for (let r = 0; r < regCount; r++) {
+      const role = cx.reg_role(r);
+      if (role !== 1 && role !== 2) continue;
+      ioCount++;
+      const val = cx.reg_value(r) | 0;
+      const want = cx.reg_want(r) | 0;
+      const rName = readCoreStr(cx, 'reg_name', r) || `x${r}`;
+      const match = role === 2 && val === want;
+      const row = h('div', 'mt-cio-row mono' + (role === 1 ? ' is-in' : match ? ' is-ok' : ' is-out'));
+      row.append(
+        h('span', 'mt-cio-tag', role === 1 ? `${rName} IN` : `${rName} OUT`),
+        h('strong', 'mt-cio-val', String(val)),
+        fmtByte(val)
+      );
+      if (role === 2) {
+        row.append(
+          h('span', 'mt-cio-arrow', '→'),
+          h('strong', 'mt-cio-want', `want ${want}`),
+          fmtByte(want)
+        );
+      }
+      ioWrap.appendChild(row);
+    }
+    if (ioCount > 0) bodyEl.appendChild(ioWrap);
+
+    // Compact single-line 8-register strip (all x0..x7 on one contiguous row)
     const regGrid = h('div', 'mt-cregs');
     for (let r = 0; r < regCount; r++) {
       const role = cx.reg_role(r); // 1=IN, 2=OUT
@@ -193,9 +231,9 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         'mt-creg mono' + (role === 1 ? ' is-in' : '') + (role === 2 ? (match ? ' is-ok' : ' is-out') : '')
       );
       card.append(
-        h('span', 'mt-creg-name', rName + (role === 1 ? ' IN' : role === 2 ? ' OUT' : '')),
+        h('span', 'mt-creg-name', rName),
         h('strong', 'mt-creg-val', String(val)),
-        role === 2 ? h('small', 'mt-creg-want', `want ${want}`) : h('small', 'mt-creg-want', r === 0 ? 'ZERO' : '')
+        role === 2 ? h('small', 'mt-creg-want', `→${want}`) : h('small', 'mt-creg-want', role === 1 ? 'IN' : (r === 0 ? '0' : ''))
       );
       regGrid.appendChild(card);
     }
@@ -272,49 +310,78 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
     }
     bodyEl.appendChild(progWrap);
 
-    // 3. Allowed RV32I Instruction Palette (directly from core.wasm pal_allowed)
-    const palWrap = h('div', 'mt-cpal');
-    const pCount = cx.pal_count();
-    for (let o = 0; o < pCount; o++) {
-      if (!cx.pal_allowed(o)) continue;
-      const name = readCoreStr(cx, 'pal_name', o);
-      const btn = h('button', 'rf-sbtn mono', `+ ${name}`);
-      btn.type = 'button';
-      btn.disabled = plen >= pmax;
-      btn.title = readCoreStr(cx, 'pal_note', o) || name;
-      btn.addEventListener('click', () => {
-        if (cx.prog_len() < cx.prog_max()) {
-          const idx = cx.prog_len();
-          cx.prog_insert(idx, o);
-          // Smart default destination register: pick the OUT register if present
-          let outReg = 1;
-          for (let r = 0; r < regCount; r++) {
-            if (cx.reg_role(r) === 2) { outReg = r; break; }
-          }
-          if (cx.pal_nargs(o) >= 1 && cx.pal_kind(o, 0) === 1) {
-            cx.prog_set_arg(idx, 0, outReg);
-          }
-          lastCheckMsg = '';
-          renderUI();
-        }
-      });
-      palWrap.appendChild(btn);
-    }
-    bodyEl.appendChild(palWrap);
-
-    // 4. Optional Hint box (only shown when user clicks Hint)
+    // 3. Optional Hint & Result Banner (always visible right under program)
     if (showHint && (pHint || pLine0)) {
       bodyEl.append(h('div', 'mt-course-hint mono', `💡 Hint: ${pHint || pLine0}`));
     }
-
-    // 5. Real Check Result Banner
     if (lastCheckMsg) {
       bodyEl.append(h('div', 'mt-course-status mono' + (lastCheckOk ? ' is-ok' : ' is-err'), lastCheckMsg));
     } else if (isSolved) {
       bodyEl.append(h('div', 'mt-course-status mono is-ok', '✅ Solved! Tap Next Lesson → or keep experimenting.'));
     }
 
-    // 6. Action Buttons: real Run & Check, Hint, Clear, Next Lesson (only after real pass!)
+    // 4. Smart Chapter-Focused RV32I Instruction Palette (relevant ops FIRST with chip icons!)
+    const FOCUS_BY_CH = {
+      0: new Set(['li', 'mv', 'addi', 'add', 'sub']),
+      1: new Set(['li', 'mv', 'addi', 'add', 'sub']),
+      2: new Set(['beq', 'bne', 'blt', 'bge', 'j', 'jal', 'ret']),
+      4: new Set(['andi', 'ori', 'xori', 'slli', 'srli', 'srai', 'and', 'or', 'xor']),
+      5: new Set(['lw', 'sw', 'lb', 'lbu', 'sb']),
+    };
+    const focusSet = FOCUS_BY_CH[curChapter] || null;
+    const makeOpBtn = (o, featured) => {
+      const name = readCoreStr(cx, 'pal_name', o);
+      const btn = h('button', 'rf-sbtn mono' + (featured ? ' is-focus-op' : ''));
+      btn.type = 'button';
+      btn.disabled = plen >= pmax;
+      btn.title = readCoreStr(cx, 'pal_note', o) || name;
+      const ic = makeOpIcon(name, 'op-ic rf-op-ic');
+      if (ic) btn.append(ic, document.createTextNode(name));
+      else btn.textContent = `+ ${name}`;
+      btn.addEventListener('click', () => {
+        if (cx.prog_len() < cx.prog_max()) {
+          const idx = cx.prog_len();
+          cx.prog_insert(idx, o);
+          let outReg = 1, inReg = 1;
+          for (let r = 0; r < regCount; r++) {
+            if (cx.reg_role(r) === 2) { outReg = r; break; }
+          }
+          for (let r = 0; r < regCount; r++) {
+            if (cx.reg_role(r) === 1) { inReg = r; break; }
+          }
+          if (cx.pal_nargs(o) >= 1 && cx.pal_kind(o, 0) === 1) cx.prog_set_arg(idx, 0, outReg);
+          if (cx.pal_nargs(o) >= 2 && cx.pal_kind(o, 1) === 1) cx.prog_set_arg(idx, 1, inReg);
+          lastCheckMsg = '';
+          renderUI();
+        }
+      });
+      return btn;
+    };
+    const primaryOps = [];
+    const otherOps = [];
+    const pCount = cx.pal_count();
+    for (let o = 0; o < pCount; o++) {
+      if (!cx.pal_allowed(o)) continue;
+      const name = readCoreStr(cx, 'pal_name', o).toLowerCase();
+      if (!focusSet || focusSet.has(name)) primaryOps.push(o);
+      else otherOps.push(o);
+    }
+    const palWrap = h('div', 'mt-cpal');
+    for (const o of (primaryOps.length ? primaryOps : otherOps)) {
+      palWrap.appendChild(makeOpBtn(o, primaryOps.length > 0));
+    }
+    bodyEl.appendChild(palWrap);
+    if (primaryOps.length && otherOps.length) {
+      const more = document.createElement('details');
+      more.className = 'nk-details mt-more-ops';
+      more.append(h('summary', '', `Other ops (${otherOps.length})`));
+      const morePal = h('div', 'mt-cpal');
+      for (const o of otherOps) morePal.appendChild(makeOpBtn(o, false));
+      more.appendChild(morePal);
+      bodyEl.appendChild(more);
+    }
+
+    // 5. Action Buttons: real Run & Check, Hint, Clear, Next Lesson
     const actions = h('div', 'mt-course-actions');
     const runBtn = h('button', 'rf-btn rf-primary', '▶ Run & Check');
     runBtn.type = 'button';
