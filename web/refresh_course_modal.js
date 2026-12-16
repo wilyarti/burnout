@@ -466,6 +466,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
   let activeSetIdx = 0;
   // -1 = final execution state, -2 = initial inputs before step 1, >=0 = index in trace
   let sandboxStepIdx = -1;
+  const invalidCourseInputs = new Map(); // key -> { raw, badge, msg }
 
   async function ensureCore() {
     if (core) return core;
@@ -507,10 +508,18 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
     showHint = false;
     activeSetIdx = 0;
     sandboxStepIdx = -1;
+    invalidCourseInputs.clear();
   }
 
   function runCheckAction() {
     if (!core || !chapterItems.length) return;
+    if (invalidCourseInputs.size > 0) {
+      const firstErr = invalidCourseInputs.values().next().value;
+      lastCheckOk = false;
+      lastCheckMsg = firstErr ? firstErr.msg : 'Fix highlighted out-of-range value before checking.';
+      renderUI();
+      return;
+    }
     const item = chapterItems[curPos];
     let passed = false;
     let msg = '';
@@ -748,6 +757,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
       clrBtn.addEventListener('click', () => {
         if (isWarmup) warmupProg = [];
         else cx.prog_clear();
+        invalidCourseInputs.clear();
         lastCheckMsg = '';
         lastCheckOk = false;
         sandboxStepIdx = -1;
@@ -774,11 +784,23 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
     if (pGoal) leftCol.append(h('p', 'mt-course-goal', `Goal: ${pGoal}`));
     if (!pIntro && !pGoal && pLine0) leftCol.append(h('p', 'mt-course-brief', pLine0));
 
+    const unitNameForBits = (bw) => (bw === 1 ? 'bit' : bw === 4 ? 'nibble' : bw === 8 ? 'byte' : 'word');
+    const regOptionLabel = (r, simObj, isSingle, unitName) => {
+      const rn = simObj.regNames[r] || `x${r}`;
+      if (r === 0) return `${rn} (always 0)`;
+      const role = simObj.roles[r] | 0;
+      if (role === 3) return `${rn} (${isSingle ? unitName : 'IN/OUT'})`;
+      if (role & 2) return `${rn} (OUT)`;
+      if (role & 1) return `${rn} (IN)`;
+      return `${rn} (temp)`;
+    };
+
     // Editable RV32I Program Lines
     const progWrap = h('div', 'mt-cprog');
     if (plen === 0) {
       progWrap.append(h('div', 'mt-cprog-empty', 'Tap an instruction below to add your first line of RV32I code.'));
     } else if (isWarmup) {
+      const wUnit = unitNameForBits(w.bitWidth || 8);
       for (let i = 0; i < warmupProg.length; i++) {
         const ins = warmupProg[i];
         const spec = WARMUP_OP_SPEC[ins.op] || { kind: 'imm', min: -16, max: 255 };
@@ -787,6 +809,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
           h('span', 'mt-cprog-idx', `${i + 1}.`),
           h('span', 'mt-cprog-op', ins.op)
         );
+        const singleInPlace = (w.inReg === w.outReg) && spec.kind !== 'reg' && ins.rd === w.outReg && ins.rs1 === w.inReg;
         const makeRegSel = (field, label) => {
           const sel = document.createElement('select');
           sel.className = 'mt-cinput mono';
@@ -794,7 +817,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
           for (let r = 0; r < regCount; r++) {
             const opt = document.createElement('option');
             opt.value = String(r);
-            opt.textContent = sim.regNames[r] || `x${r}`;
+            opt.textContent = regOptionLabel(r, sim, w.inReg === w.outReg, wUnit);
             if (r === ins[field]) opt.selected = true;
             sel.appendChild(opt);
           }
@@ -806,25 +829,74 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
           });
           return sel;
         };
-        row.append(makeRegSel('rd', 'rd'), makeRegSel('rs1', 'rs1'));
+        if (singleInPlace) {
+          const regName = sim.regNames[w.inReg] || `x${w.inReg}`;
+          const pill = h('span', 'mt-prog-reg-pill', `${regName} (${wUnit})`);
+          pill.title = `${regName} holds the active ${wUnit} (input & output)`;
+          const argLblTxt = (ins.op === 'srli' || ins.op === 'slli' || ins.op === 'srai') ? 'shift:' : (ins.op === 'addi' ? 'add:' : 'mask:');
+          row.append(pill, h('span', 'mt-prog-arg-lbl', argLblTxt));
+        } else {
+          row.append(makeRegSel('rd', 'rd'), makeRegSel('rs1', 'rs1'));
+        }
         if (spec.kind === 'reg') {
           row.append(makeRegSel('rs2', 'rs2'));
         } else {
+          const bw = w.bitWidth || 8;
+          const uMax = bw === 1 ? 1 : bw === 4 ? 15 : bw === 8 ? 255 : 2047;
+          const isShift = ins.op === 'slli' || ins.op === 'srli' || ins.op === 'srai';
+          const minV = isShift ? 0 : (ins.op === 'addi' ? -uMax : 0);
+          const maxV = isShift ? Math.max(0, bw - 1) : uMax;
+          const rangeLbl = `${minV}–${maxV}`;
+          const key = `w_${i}`;
+          const prevBad = invalidCourseInputs.get(key);
+
           const inp = document.createElement('input');
           inp.type = 'number';
-          inp.className = 'mt-cinput is-num mono';
-          inp.value = String(ins.imm);
-          const minV = spec.min ?? -16;
-          const maxV = spec.max ?? 255;
+          inp.className = 'mt-cinput is-num mono' + (prevBad ? ' is-invalid' : '');
+          inp.value = prevBad ? prevBad.raw : String(ins.imm);
           inp.min = String(minV);
           inp.max = String(maxV);
-          inp.setAttribute('aria-label', `${ins.op} immediate`);
-          const applyLiveNum = (raw, fullRedraw) => {
+          inp.placeholder = rangeLbl;
+          inp.title = `Valid range for ${bw}-bit ${wUnit}: ${rangeLbl}`;
+          inp.setAttribute('aria-label', `${ins.op} immediate (${rangeLbl})`);
+          const errEl = h('span', 'mt-prog-err mono', prevBad ? prevBad.badge : '');
+          errEl.hidden = !prevBad;
+
+          const validateNum = (raw, allowPartial) => {
             const s = String(raw).trim();
-            if (s === '' || s === '-' || s === '+') return;
+            if (allowPartial && (s === '' || s === '-' || s === '+')) {
+              inp.classList.remove('is-invalid');
+              errEl.hidden = true;
+              invalidCourseInputs.set(key, { raw, badge: rangeLbl, msg: `Line ${i + 1}: enter a value in ${rangeLbl}.` });
+              return { ok: false };
+            }
             const parsed = Number(s);
-            if (!Number.isFinite(parsed)) return;
-            ins.imm = Math.max(minV, Math.min(maxV, Math.trunc(parsed)));
+            if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+              const msg = `Line ${i + 1}: "${s || '(empty)'}" must be a whole number (${rangeLbl}).`;
+              inp.classList.add('is-invalid');
+              errEl.textContent = 'invalid';
+              errEl.hidden = false;
+              invalidCourseInputs.set(key, { raw, badge: 'invalid', msg });
+              return { ok: false, msg };
+            }
+            if (parsed < minV || parsed > maxV) {
+              const badge = `${rangeLbl} only`;
+              const msg = `Line ${i + 1}: ${s} is out of range for ${bw}-bit ${wUnit} (${ins.op}) — valid range is ${rangeLbl}.`;
+              inp.classList.add('is-invalid');
+              errEl.textContent = badge;
+              errEl.hidden = false;
+              invalidCourseInputs.set(key, { raw, badge, msg });
+              return { ok: false, msg };
+            }
+            inp.classList.remove('is-invalid');
+            errEl.hidden = true;
+            invalidCourseInputs.delete(key);
+            return { ok: true, value: parsed };
+          };
+          const applyLiveNum = (raw, fullRedraw) => {
+            const chk = validateNum(raw, !fullRedraw);
+            if (!chk.ok) return;
+            ins.imm = chk.value;
             lastCheckMsg = '';
             sandboxStepIdx = -1;
             if (fullRedraw) renderUI();
@@ -835,17 +907,25 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
           inp.addEventListener('keydown', (ev) => {
             if (ev.key === 'Enter') {
               ev.preventDefault();
-              applyLiveNum(inp.value, false);
+              const chk = validateNum(inp.value, false);
+              if (!chk.ok) {
+                lastCheckOk = false;
+                lastCheckMsg = chk.msg || `Line ${i + 1}: enter a value in ${rangeLbl}.`;
+                renderUI();
+                return;
+              }
+              ins.imm = chk.value;
               runCheckAction();
             }
           });
-          row.appendChild(inp);
+          row.append(inp, errEl);
         }
         const del = h('button', 'rf-sbtn is-del mt-cdel', '✕');
         del.type = 'button';
         del.setAttribute('aria-label', `Delete line ${i + 1}`);
         del.addEventListener('click', () => {
           warmupProg.splice(i, 1);
+          invalidCourseInputs.clear();
           lastCheckMsg = '';
           sandboxStepIdx = -1;
           renderUI();
@@ -873,7 +953,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
             for (let r = 0; r < regCount; r++) {
               const opt = document.createElement('option');
               opt.value = String(r);
-              opt.textContent = sim.regNames[r] || `x${r}`;
+              opt.textContent = regOptionLabel(r, sim, false, 'word');
               if (r === curVal) opt.selected = true;
               sel.appendChild(opt);
             }
@@ -885,22 +965,57 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
             });
             row.appendChild(sel);
           } else {
-            const inp = document.createElement('input');
-            inp.type = 'number';
-            inp.className = 'mt-cinput is-num mono';
-            inp.value = String(curVal);
             const minV = kind === 2 ? cx.pal_imm_min(op) : 0;
             const maxV = kind === 2 ? cx.pal_imm_max(op) : pmax;
+            const rangeLbl = `${minV}..${maxV}`;
+            const key = `c_${i}_${a}`;
+            const prevBad = invalidCourseInputs.get(key);
+            const inp = document.createElement('input');
+            inp.type = 'number';
+            inp.className = 'mt-cinput is-num mono' + (prevBad ? ' is-invalid' : '');
+            inp.value = prevBad ? prevBad.raw : String(curVal);
             inp.min = String(minV);
             inp.max = String(maxV);
-            inp.setAttribute('aria-label', `${opName} arg ${a + 1}`);
-            const applyLiveNum = (raw, fullRedraw) => {
+            inp.placeholder = rangeLbl;
+            inp.title = `Valid range: ${rangeLbl}`;
+            inp.setAttribute('aria-label', `${opName} arg ${a + 1} (${rangeLbl})`);
+            const errEl = h('span', 'mt-prog-err mono', prevBad ? prevBad.badge : '');
+            errEl.hidden = !prevBad;
+            const validateNum = (raw, allowPartial) => {
               const s = String(raw).trim();
-              if (s === '' || s === '-' || s === '+') return;
+              if (allowPartial && (s === '' || s === '-' || s === '+')) {
+                inp.classList.remove('is-invalid');
+                errEl.hidden = true;
+                invalidCourseInputs.set(key, { raw, badge: rangeLbl, msg: `Line ${i + 1}: enter a value in ${rangeLbl}.` });
+                return { ok: false };
+              }
               const parsed = Number(s);
-              if (!Number.isFinite(parsed)) return;
-              const clamped = Math.max(minV, Math.min(maxV, Math.trunc(parsed)));
-              cx.prog_set_arg(i, a, clamped);
+              if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+                const msg = `Line ${i + 1}: "${s || '(empty)'}" must be a whole number (${rangeLbl}).`;
+                inp.classList.add('is-invalid');
+                errEl.textContent = 'invalid';
+                errEl.hidden = false;
+                invalidCourseInputs.set(key, { raw, badge: 'invalid', msg });
+                return { ok: false, msg };
+              }
+              if (parsed < minV || parsed > maxV) {
+                const badge = `${rangeLbl} only`;
+                const msg = `Line ${i + 1}: ${s} is out of range for ${opName} (${rangeLbl}).`;
+                inp.classList.add('is-invalid');
+                errEl.textContent = badge;
+                errEl.hidden = false;
+                invalidCourseInputs.set(key, { raw, badge, msg });
+                return { ok: false, msg };
+              }
+              inp.classList.remove('is-invalid');
+              errEl.hidden = true;
+              invalidCourseInputs.delete(key);
+              return { ok: true, value: parsed };
+            };
+            const applyLiveNum = (raw, fullRedraw) => {
+              const chk = validateNum(raw, !fullRedraw);
+              if (!chk.ok) return;
+              cx.prog_set_arg(i, a, chk.value);
               lastCheckMsg = '';
               sandboxStepIdx = -1;
               if (fullRedraw) renderUI();
@@ -911,11 +1026,18 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
             inp.addEventListener('keydown', (ev) => {
               if (ev.key === 'Enter') {
                 ev.preventDefault();
-                applyLiveNum(inp.value, false);
+                const chk = validateNum(inp.value, false);
+                if (!chk.ok) {
+                  lastCheckOk = false;
+                  lastCheckMsg = chk.msg || `Line ${i + 1}: enter a value in ${rangeLbl}.`;
+                  renderUI();
+                  return;
+                }
+                cx.prog_set_arg(i, a, chk.value);
                 runCheckAction();
               }
             });
-            row.appendChild(inp);
+            row.append(inp, errEl);
           }
         }
         const del = h('button', 'rf-sbtn is-del mt-cdel', '✕');
@@ -923,6 +1045,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         del.setAttribute('aria-label', `Delete line ${i + 1}`);
         del.addEventListener('click', () => {
           cx.prog_delete(i);
+          invalidCourseInputs.clear();
           lastCheckMsg = '';
           sandboxStepIdx = -1;
           renderUI();
@@ -1254,7 +1377,48 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         ? (activeStep.opName === 'andi' ? '&' : activeStep.opName === 'ori' ? '|' : activeStep.opName === 'xori' ? '^' : null)
         : null;
 
+      const renderBitHeaderRows = () => {
+        const frag = document.createDocumentFragment();
+        const posRow = h('div', 'hw-sb-bit-row is-hdr');
+        posRow.appendChild(h('span', 'hw-sb-bit-lbl', 'BITS'));
+        const posCells = h('div', 'hw-sb-bits');
+        if (bitWidth <= 16) {
+          for (let b = bitWidth - 1; b >= 0; b--) {
+            let cls = 'hw-sb-bit-hdr';
+            if (bitWidth > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
+            const c = h('span', cls, `b${b}`);
+            c.title = `Bit ${b} (value ${1 << b})`;
+            posCells.appendChild(c);
+          }
+        } else {
+          for (let nib = 7; nib >= 0; nib--) {
+            const c = h('span', 'hw-sb-bit-hdr', `n${nib}`);
+            c.title = `Hex nibble ${nib} (bits [${nib * 4 + 3}:${nib * 4}])`;
+            posCells.appendChild(c);
+          }
+        }
+        posRow.append(posCells, h('span', 'mt-csb-dec', 'DEC'));
+        if (bitWidth > 1) posRow.appendChild(h('span', 'hw-sb-hex', 'HEX'));
+        frag.appendChild(posRow);
+
+        if (bitWidth <= 8) {
+          const wtRow = h('div', 'hw-sb-bit-row is-hdr');
+          wtRow.appendChild(h('span', 'hw-sb-bit-lbl', 'VAL'));
+          const wtCells = h('div', 'hw-sb-bits');
+          for (let b = bitWidth - 1; b >= 0; b--) {
+            let cls = 'hw-sb-bit-hdr';
+            if (bitWidth > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
+            wtCells.appendChild(h('span', cls, String(1 << b)));
+          }
+          wtRow.append(wtCells, h('span', 'mt-csb-dec', ''));
+          if (bitWidth > 1) wtRow.appendChild(h('span', 'hw-sb-hex', ''));
+          frag.appendChild(wtRow);
+        }
+        return frag;
+      };
+
       const bitTable = h('div', 'hw-sb-bit-table mono');
+      bitTable.appendChild(renderBitHeaderRows());
       if (inRegs.length > 0 || maskOpSym) {
         const inGrp = h('div', 'mt-csb-group');
         inGrp.appendChild(h('div', 'mt-csb-sublbl', maskOpSym ? 'Inputs & Bitmask' : 'Inputs'));
@@ -1363,12 +1527,13 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
           subVal = fmtHex(masked, hexDigits);
         }
         const top = h('div', 'mt-csb-reg-top');
+        const regRoleLbl = regOptionLabel(r, curSim, visibleRegs.length === 1, unitNameForBits(bitWidth));
         top.append(
-          h('span', 'hw-sb-reg-name', curSim.regNames[r]),
+          h('span', 'hw-sb-reg-name', regRoleLbl),
           h('strong', '', mainValTxt)
         );
         const sub = h('div', 'mt-csb-reg-sub');
-        const roleTxt = r === 0 ? 'zero' : (role === 3 ? (match ? '✓ MATCH' : `IN→${want}`) : isOut ? (match ? '✓ MATCH' : `→${want}`) : isIn ? 'IN' : '');
+        const roleTxt = r === 0 ? 'always 0' : (role === 3 ? (match ? '✓ MATCH' : `→${want}`) : isOut ? (match ? '✓ MATCH' : `→${want}`) : isIn ? 'input' : 'temp');
         sub.append(
           h('span', '', subVal),
           h('span', '', roleTxt)

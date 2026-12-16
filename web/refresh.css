@@ -2633,6 +2633,24 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   border-color: var(--nk-accent-border);
 }
 
+.mt-prog-imm.is-invalid,
+.mt-prog-line.is-pc .mt-prog-imm.is-invalid,
+.mt-cinput.is-invalid {
+  border-color: var(--nk-err);
+  background: var(--nk-err-bg);
+  color: var(--nk-err);
+}
+
+.mt-prog-err {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--nk-err);
+  background: var(--nk-err-bg);
+  border: 1px solid var(--nk-err);
+  padding: 1px 5px;
+  white-space: nowrap;
+}
+
 /* Embedded Local LLM Tutor inside #rf-hw-modal */
 .hw-tutor-box {
   margin-top: 2px;

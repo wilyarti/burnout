@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.107';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.111';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -161,6 +161,44 @@ function parseFlexibleImm(raw) {
     val = parseInt(s, 10);
   }
   return Number.isFinite(val) ? (val | 0) : null;
+}
+
+function isPartialImmPrefix(raw) {
+  const s = String(raw || '').trim();
+  return s === '' || s === '-' || s === '+' || s === '0x' || s === '0X' || s === '0b' || s === '0B';
+}
+
+function getImmBounds(op, rid) {
+  const bits = rid === 0 ? 1 : rid === 1 ? 4 : rid === 2 ? 8 : 32;
+  const uMax = bits === 1 ? 1 : bits === 4 ? 15 : bits === 8 ? 255 : 2047;
+  if (op === 7 || op === 8) {
+    const maxS = Math.max(0, bits - 1);
+    return { min: 0, max: maxS, label: `0–${maxS}`, hint: `shift 0–${maxS}` };
+  }
+  if (op === 4 || op === 5 || op === 6) {
+    if (rid <= 2) {
+      const hexMax = uMax.toString(16).toUpperCase();
+      return { min: 0, max: uMax, label: `0–${uMax}`, hint: `0–${uMax} (0x0–0x${hexMax})` };
+    }
+    return { min: -2048, max: 2047, label: '-2048..2047', hint: '-2048..2047' };
+  }
+  if (op === 1) {
+    if (rid <= 2) return { min: -uMax, max: uMax, label: `${-uMax}..${uMax}`, hint: `${-uMax}..${uMax}` };
+    return { min: -2048, max: 2047, label: '-2048..2047', hint: '-2048..2047' };
+  }
+  if (op === 0) {
+    if (rid <= 2) return { min: 0, max: uMax, label: `0–${uMax}`, hint: `0–${uMax}` };
+    return { min: -2147483648, max: 4294967295, label: '32-bit int', hint: '32-bit integer' };
+  }
+  if (op === 14 || op === 15 || op === 16 || op === 17 || op === 18) {
+    return { min: -64, max: 64, label: '-64..64', hint: 'offset -64..64' };
+  }
+  return { min: -2048, max: 2047, label: '-2048..2047', hint: '-2048..2047' };
+}
+
+function opUsesImm(op) {
+  const m = MT_OP_META[op];
+  return Boolean(m && (m.fmt === 'rri' || m.fmt === 'ri' || m.fmt === 'ld' || m.fmt === 'st' || m.fmt === 'br'));
 }
 
 const TUTOR_PRESETS = [
@@ -528,6 +566,16 @@ export function createMemTreeController({
   let pcSweepTimer = 0;
   let sandboxStepIdx = -1; // -1 = show final state after executing program; >=0 = inspect specific step
   let pendingFocusImmIdx = -1;
+  const invalidImmErrors = new Map(); // lineIdx -> { raw, badge, msg }
+
+  function clearProgState() {
+    stopPcSweep();
+    activePcLine = 0;
+    sandboxStepIdx = -1;
+    mtInsertAt = -1;
+    invalidImmErrors.clear();
+    ex.mt_w_prog_clear();
+  }
 
   function stopPcSweep() {
     if (pcSweepTimer) {
@@ -1041,7 +1089,7 @@ export function createMemTreeController({
           lastRunMsg = '';
           lastLoopHint = false;
           ex.mt_w_select_region(rid);
-          ex.mt_w_prog_clear();
+        clearProgState();
           if (onRegionSelected) onRegionSelected(rid);
           emit('region_select', { rid, name, powered: isPowered });
           saveState();
@@ -1055,6 +1103,13 @@ export function createMemTreeController({
   }
 
   function runCurrentProgram() {
+    if (invalidImmErrors.size > 0) {
+      const firstErr = invalidImmErrors.values().next().value;
+      lastRunTone = 'is-warn';
+      lastRunMsg = firstErr ? firstErr.msg : 'Fix highlighted out-of-range value before running.';
+      render();
+      return;
+    }
     sandboxStepIdx = -1;
     if (onRegionRunState) onRegionRunState(true);
     const ridBefore = ex.mt_w_active_region();
@@ -1116,8 +1171,9 @@ export function createMemTreeController({
       lastRunMsg = 'Not unlocked yet — repair the prior region first or complete the lesson + quiz for locked instructions.';
     } else if (outcome === 5) {
       const rem = Math.max(0, qTot - qStepNow);
+      clearProgState();
       lastRunTone = 'is-ok';
-      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (size ${progSize}/${budgetSize}, ${steps} steps)! New variant loaded — ${rem} more to repair region.`;
+      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (size ${progSize}/${budgetSize}, ${steps} steps)! Code cleared for next variant — ${rem} more to repair region.`;
       saveState();
     } else if (outcome === 2 || outcome === 3) {
       lastRunTone = 'is-ok';
@@ -1127,7 +1183,8 @@ export function createMemTreeController({
         ? `★ Par Star! Size ${progSize}/${parSize} (${steps} steps) · ${bountyTxt}.`
         : `✅ Repaired! Size ${progSize}/${budgetSize} (${steps} steps) · ${bountyTxt}.`;
       if (nextR !== ridBefore) {
-        lastRunMsg += ` Hardware auto-advanced to R${nextR} (0 B).`;
+        clearProgState();
+        lastRunMsg += ` Hardware auto-advanced to R${nextR} (0 B) — code cleared for new stage.`;
         emit('region_select', { rid: nextR, auto: true });
       }
       emit('region_repaired', { rid: ridBefore, bounty, isPar: isStar, progSize, budgetSize, steps });
@@ -1298,7 +1355,7 @@ export function createMemTreeController({
       goBtn.type = 'button';
       goBtn.addEventListener('click', () => {
         ex.mt_w_select_region(rid - 1);
-        ex.mt_w_prog_clear();
+        clearProgState();
         lastRunMsg = '';
         lastLoopHint = false;
         saveState();
@@ -1314,6 +1371,7 @@ export function createMemTreeController({
     if (!regionBoxEl) return;
     regionBoxEl.replaceChildren();
     const rid = ex.mt_w_active_region();
+    const stageInfo = HW_STAGES[rid] || HW_STAGES[0];
     const title = readStr(ex, ex.mt_w_reg_title(rid));
     const hint = readStr(ex, ex.mt_w_reg_hint(rid));
     const flt = ex.mt_w_reg_fault(rid);
@@ -1507,10 +1565,7 @@ export function createMemTreeController({
     const clrBtn = h('button', 'rf-sbtn is-del', 'Clear');
     clrBtn.type = 'button';
     clrBtn.addEventListener('click', () => {
-      stopPcSweep();
-      activePcLine = 0;
-      ex.mt_w_prog_clear();
-      mtInsertAt = -1;
+      clearProgState();
       lastLoopHint = false;
       emit('region_prog_clear', { rid });
       render();
@@ -1520,6 +1575,7 @@ export function createMemTreeController({
 
     const pushOrInsertMt = (op, rd, rs1, rs2, imm, label, autoFocusImm = false) => {
       sandboxStepIdx = -1;
+      invalidImmErrors.clear();
       let insertedIdx = ex.mt_w_prog_len();
       if (mtInsertAt >= 0 && mtInsertAt <= ex.mt_w_prog_len() && ex.mt_w_prog_insert) {
         insertedIdx = mtInsertAt;
@@ -1566,9 +1622,18 @@ export function createMemTreeController({
             render();
             return;
           }
+          if (opUsesImm(res.op)) {
+            const b = getImmBounds(res.op, rid);
+            if (res.imm < b.min || res.imm > b.max) {
+              lastRunTone = 'is-warn';
+              lastRunMsg = `Line ${ln + 1}: ${res.imm} is out of range for ${stageInfo.short} (${b.hint}).`;
+              render();
+              return;
+            }
+          }
           parsed.push(res);
         }
-        ex.mt_w_prog_clear();
+        clearProgState();
         for (const ins of parsed) ex.mt_w_prog_push(ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
         lastRunTone = 'is-ok';
         lastRunMsg = `Applied ${parsed.length} instruction(s).`;
@@ -1645,38 +1710,87 @@ export function createMemTreeController({
           };
 
           const makeImmInp = (curVal, label, onUpdate) => {
+            const bounds = getImmBounds(curOp, rid);
+            const frag = document.createDocumentFragment();
             const inp = document.createElement('input');
             inp.type = 'text';
             inp.inputMode = 'text';
             inp.spellcheck = false;
             inp.autocomplete = 'off';
             inp.className = 'mt-prog-imm mono';
-            inp.value = String(curVal);
-            inp.placeholder = rid <= 2 ? '0b / 0x / dec' : 'imm';
-            inp.title = 'Enter decimal (5), binary (0b0101), or hex (0x5)';
-            inp.setAttribute('aria-label', `${meta.name} ${label}`);
+            const prevBad = invalidImmErrors.get(i);
+            inp.value = prevBad ? prevBad.raw : String(curVal);
+            inp.placeholder = bounds.label;
+            inp.title = `Valid range: ${bounds.hint} · accepts decimal, hex (0x...), or binary (0b...)`;
+            inp.setAttribute('aria-label', `${meta.name} ${label} (${bounds.label})`);
+            const errEl = h('span', 'mt-prog-err mono', prevBad ? prevBad.badge : '');
+            errEl.hidden = !prevBad;
+            if (prevBad) inp.classList.add('is-invalid');
+
+            const validateRaw = (raw, allowPartial) => {
+              const s = String(raw || '').trim();
+              if (allowPartial && isPartialImmPrefix(s)) {
+                inp.classList.remove('is-invalid');
+                errEl.hidden = true;
+                invalidImmErrors.set(i, {
+                  raw: inp.value,
+                  badge: `${bounds.label}`,
+                  msg: `Line ${i + 1}: enter a value in ${bounds.hint}.`,
+                });
+                return { ok: false, partial: true };
+              }
+              const parsed = parseFlexibleImm(s);
+              if (parsed == null) {
+                const msg = `Line ${i + 1}: "${s || '(empty)'}" is not a valid number (valid: ${bounds.hint}).`;
+                inp.classList.add('is-invalid');
+                errEl.textContent = 'invalid';
+                errEl.hidden = false;
+                invalidImmErrors.set(i, { raw: inp.value, badge: 'invalid', msg });
+                return { ok: false, msg };
+              }
+              if (parsed < bounds.min || parsed > bounds.max) {
+                const badge = `${bounds.label} only`;
+                const msg = `Line ${i + 1}: ${s} is out of range for ${stageInfo.short} (${meta.name}) — valid range is ${bounds.hint}.`;
+                inp.classList.add('is-invalid');
+                errEl.textContent = badge;
+                errEl.hidden = false;
+                invalidImmErrors.set(i, { raw: inp.value, badge, msg });
+                return { ok: false, msg };
+              }
+              inp.classList.remove('is-invalid');
+              errEl.hidden = true;
+              invalidImmErrors.delete(i);
+              return { ok: true, value: parsed };
+            };
+
             inp.addEventListener('click', (e) => e.stopPropagation());
             inp.addEventListener('input', (e) => {
               e.stopPropagation();
-              const parsed = parseFlexibleImm(inp.value);
-              if (parsed == null) return;
-              onUpdate(parsed, false);
+              const chk = validateRaw(inp.value, true);
+              if (chk.ok) onUpdate(chk.value, false);
             });
             inp.addEventListener('change', (e) => {
               e.stopPropagation();
-              const parsed = parseFlexibleImm(inp.value);
-              if (parsed != null) onUpdate(parsed, true);
+              const chk = validateRaw(inp.value, false);
+              if (chk.ok) onUpdate(chk.value, true);
             });
             inp.addEventListener('keydown', (e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                const parsed = parseFlexibleImm(inp.value);
-                if (parsed != null) onUpdate(parsed, false);
+                const chk = validateRaw(inp.value, false);
+                if (!chk.ok) {
+                  lastRunTone = 'is-warn';
+                  lastRunMsg = chk.msg;
+                  render();
+                  return;
+                }
+                onUpdate(chk.value, false);
                 runCurrentProgram();
               }
             });
             if (i === pendingFocusImmIdx) focusImmTarget = inp;
-            return inp;
+            frag.append(inp, errEl);
+            return frag;
           };
 
           if (isNop) {
@@ -1790,6 +1904,7 @@ export function createMemTreeController({
           upB.title = 'Move line up';
           upB.addEventListener('click', (e) => {
             e.stopPropagation();
+            invalidImmErrors.clear();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, -1);
             if (activePcLine === i) activePcLine = Math.max(0, i - 1);
             render();
@@ -1800,6 +1915,7 @@ export function createMemTreeController({
           dnB.title = 'Move line down';
           dnB.addEventListener('click', (e) => {
             e.stopPropagation();
+            invalidImmErrors.clear();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, 1);
             if (activePcLine === i) activePcLine = Math.min(pLen - 1, i + 1);
             render();
@@ -1809,6 +1925,7 @@ export function createMemTreeController({
           delB.title = 'Delete line';
           delB.addEventListener('click', (e) => {
             e.stopPropagation();
+            invalidImmErrors.clear();
             if (ex.mt_w_prog_del) ex.mt_w_prog_del(i);
             const nextLen = ex.mt_w_prog_len();
             if (mtInsertAt > nextLen) mtInsertAt = -1;
@@ -1854,6 +1971,15 @@ export function createMemTreeController({
           lastRunMsg = `"${qIn.value.trim()}" is locked — finish its lesson + quiz in 📖 Lesson to unlock (0 B).`;
           render();
           return;
+        }
+        if (opUsesImm(res.op)) {
+          const b = getImmBounds(res.op, rid);
+          if (res.imm < b.min || res.imm > b.max) {
+            lastRunTone = 'is-warn';
+            lastRunMsg = `Out of range: ${res.imm} is outside ${b.hint} for ${stageInfo.short}.`;
+            render();
+            return;
+          }
         }
         pushOrInsertMt(res.op, res.rd, res.rs1, res.rs2, res.imm, qIn.value.trim(), false);
         lastRunMsg = '';
@@ -1971,7 +2097,7 @@ export function createMemTreeController({
         activePcLine = 0;
         if (ex.mt_w_active_region() !== r) {
           ex.mt_w_select_region(r);
-          ex.mt_w_prog_clear();
+          clearProgState();
           if (onCoachRegion) onCoachRegion(r);
           emit('region_select', { rid: r, source: 'hw_strip' });
           saveState();
@@ -2234,10 +2360,7 @@ export function createMemTreeController({
     const sim = simulateRegionTrace(rid);
     if (sandboxStepIdx >= sim.trace.length) sandboxStepIdx = sim.trace.length - 1;
     const inspected = sandboxStepIdx >= 0 && sim.trace[sandboxStepIdx] ? sim.trace[sandboxStepIdx] : null;
-    const hasWasmOut = ex.mt_w_last_out_valid && ex.mt_w_last_out_valid() === 1 && ex.mt_w_last_out_region() === rid;
-    const liveOut0 = inspected
-      ? inspected.out0
-      : (pLen > 0 ? sim.finalOut0 : (hasWasmOut ? (ex.mt_w_last_out(0) >>> 0) & sim.mask : sim.bad0));
+    const liveOut0 = inspected ? inspected.out0 : (pLen > 0 ? sim.finalOut0 : sim.bad0);
     const liveRegs = inspected ? inspected.regs : sim.finalRegs;
     const diffMask = (liveOut0 ^ sim.good0) & sim.mask;
     const badDiffMask = (sim.bad0 ^ sim.good0) & sim.mask;
@@ -2256,8 +2379,13 @@ export function createMemTreeController({
     let verdictTitle = 'Ready to Test';
 
     if (pLen === 0) {
-      verdictTone = 'is-warn';
-      verdictTitle = 'No Instructions Yet — Why Output Fails';
+      if (lastRunTone === 'is-ok') {
+        verdictTone = 'is-ok';
+        verdictTitle = '✓ Previous Variant Passed — Ready for New Variant';
+      } else {
+        verdictTone = 'is-warn';
+        verdictTitle = 'No Instructions Yet — Why Output Fails';
+      }
       reasons.push(`Row 0 starts broken: BAD = ${fmtStageVal(sim.bad0, sim.bits)} vs target GOOD = ${fmtStageVal(sim.good0, sim.bits)} (${diffBits.length} bit${diffBits.length === 1 ? '' : 's'} wrong).`);
       if (badDiffMask !== 0) {
         reasons.push(`XOR difference mask is ${fmtStageVal(badDiffMask, sim.bits)} (bits: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''}).`);
@@ -2584,7 +2712,7 @@ export function createMemTreeController({
     if (m) {
       const rid = Math.max(0, Math.min(ex.mt_w_region_count() - 1, Number(m[1])));
       ex.mt_w_select_region(rid);
-      ex.mt_w_prog_clear();
+      clearProgState();
       if (win) win.hidden = false;
     }
   } catch {}
@@ -2843,11 +2971,7 @@ export function createMemTreeController({
     resetSandboxTrace,
     getActiveRegion: () => ex.mt_w_active_region(),
     clearCurrentProgram() {
-      stopPcSweep();
-      activePcLine = 0;
-      sandboxStepIdx = -1;
-      ex.mt_w_prog_clear();
-      mtInsertAt = -1;
+      clearProgState();
       lastLoopHint = false;
       emit('region_prog_clear', { rid: ex.mt_w_active_region() });
       render();
@@ -2862,12 +2986,10 @@ export function createMemTreeController({
     },
     selectNode(rid) {
       ex.mt_w_select_region(rid);
-      ex.mt_w_prog_clear();
+      clearProgState();
       if (onCoachRegion) onCoachRegion(rid);
       zoomedRow = -1;
       lastLoopHint = false;
-      sandboxStepIdx = -1;
-      activePcLine = 0;
       emit('region_select', { rid });
       saveState();
       render();
