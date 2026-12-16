@@ -1623,6 +1623,9 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
     let targetPos = -1;
     if (normOp) {
       targetPos = chapterItems.findIndex((it) => it.type === 'warmup' && it.warmup.focusOp === normOp);
+      if (targetPos < 0 && normOp === 'slli') {
+        targetPos = chapterItems.findIndex((it) => it.type === 'warmup' && it.warmup.focusOp === 'srli');
+      }
     }
     if (targetPos < 0 && curChapter === 4 && warmups.length > 0) {
       if (startPuzzle === 37) {

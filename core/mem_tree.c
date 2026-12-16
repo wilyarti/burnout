@@ -44,45 +44,46 @@ static const MemNode k_nodes[MT_MAX_NODES] = {
     /* 6 */ {  6,  5, MT_BANK,  8u, 3u,    0x00000000u, 0x000000FFu,  0, "Bank 0 · Single Bit",   "1-bit boot latch", "rv_xori" },
     /* 7 */ {  7,  5, MT_BANK,  8u, 3u,    0x00000100u, 0x000001FFu,  1, "Bank 0 · Nibble Row",   "4-bit bus mask", "rv_andi" },
     /* 8 */ {  8,  5, MT_BANK,  8u, 3u,    0x00000200u, 0x000002FFu,  2, "Bank 0 · Byte Row",     "8-bit control byte", "rv_ori" },
-    /* 9 */ {  9,  5, MT_BANK,  8u, 3u,    0x00000300u, 0x000003FFu,  3, "Bank 0 · Word 0",       "32-bit aligned word", "rv_srli" },
-    /*10 */ { 10,  4, MT_BANK, 12u, 3u,    0x00001000u, 0x000010FFu,  4, "Bank 1 · L-Shape Cache","4×32 · 12-word loop line", "rv_bne" },
-    /*11 */ { 11,  3, MT_BANK, 12u, 3u,    0x00002000u, 0x000020FFu,  5, "Bank 2 · Ring Buffer",  "8×32 · 16-word wrap ring", "rv_andi" },
-    /*12 */ { 12,  2, MT_L2,   14u, 3u,    0x00004000u, 0x00004FFFu,  6, "L2 Cache · Hole Page",  "16×32 damage-table skip", "rv_bne" },
-    /*13 */ { 13,  1, MT_L2,   15u, 3u,    0x00008000u, 0x00008FFFu,  7, "L2 Heap · Spare Remap", "32×32 remapped addr table", "rv_jal" },
-    /*14 */ { 14,  0, MT_L1_FB,16u, 3u,    0x00010000u, 0x0001FFFFu,  8, "L1 Framebuffer",        "16×16 live pixel emblem", "rv_xor" },
-    /*15 */ { 15,  0, MT_REGS, 16u, 3u,    0x00020000u, 0x0002FFFFu,  9, "Main RAM Page (512 B)", "128×32 semantic zoom", "rv_lw" },
+    /* 9 */ {  9,  5, MT_BANK,  8u, 3u,    0x00000300u, 0x000003FFu,  3, "Bank 0 · Single Cell",  "First lw/sw memory cell", "rv_lw" },
+    /*10 */ { 10,  4, MT_BANK, 12u, 3u,    0x00001000u, 0x000010FFu,  4, "Bank 1 · 4×4 Row Loop", "12×8 counted bne loop", "rv_bne" },
+    /*11 */ { 11,  3, MT_L1_FB,12u, 3u,    0x00002000u, 0x000020FFu,  5, "L1 Framebuffer",        "16×16 live pixel emblem", "rv_xor" },
+    /*12 */ { 12,  2, MT_L2,   14u, 3u,    0x00004000u, 0x00004FFFu,  6, "L2 Cache · Hole Page",  "16×32 damage-table skip", "rv_beq" },
+    /*13 */ { 13,  1, MT_BANK, 15u, 3u,    0x00008000u, 0x00008FFFu,  7, "Bank 2 · Shift Array",  "12×8 binary bit-shift", "rv_srli" },
+    /*14 */ { 14,  0, MT_L2,   16u, 3u,    0x00010000u, 0x0001FFFFu,  8, "L2 Ring Buffer",        "16×32 wrap & stride", "rv_slli" },
+    /*15 */ { 15,  0, MT_REGS, 16u, 3u,    0x00020000u, 0x0002FFFFu,  9, "Main RAM · Remap",      "32×32 remap + jal/ret", "rv_jal" },
     /*16 */ { 16,  0, MT_CPU,  17u, 1u,    0x00030000u, 0x0003FFFFu, 10, "CPU Boot Core",         "Runs saved Library", "rv_ecall" }
 };
 
-/* Rule 2 & 5: 11-region size ladder.
- * - R0..R3: 1-word strips (needs_loops=0, straight-line passes Easy/Normal).
+/* Rule 2 & 5: 11-region unified lockstep ladder (1 new concept per stage).
+ * - R0..R3: 1-cell straight-line (Bit -> Nibble -> Byte -> Single Memory Cell lw/sw, needs_loops=0).
  * - R4..R9: data-driven real virtual memory (a0/a1/a2/a3/a4[/a5]), needs_loops=1,
  *           unrolled_size > 4.0 * par_size so even Easy (400%) forces real loops.
- * - Hardware auto-advances on repair; NO Byte power cost, NO drone-tier gate, NO upgrade gate. */
+ *           R4 (4x4 Row Loop) -> R5 (2-ptr Framebuffer) -> R6 (8x8 Hole Page beq skip) ->
+ *           R7 (8-bit Binary Shift Loop) -> R8 (32-bit Ring Buffer) -> R9 (Spare-Row Remap jal/ret). */
 static const MemRegionSpec k_regions[MT_MAX_REGIONS] = {
     /* id, node, fault, shape, rows, bits, needs_loops, par_size, par_steps, unrolled_size, par, bytes_reward, req_ig_mask, mem_tbl, addr_tbl, title, fix_hint, req_insn, lesson_puzzle, chapter, hole_mask */
     {  0,  6, FLT_FLIP,   RSH_ROW,     1u,  1u, 0u,  1u,    1u,   1u,  1u,    40u, (1u<<MT_IG_STARTER), 0u, 0u,
-       "Single Bit (1×1)",        "Flip bit 0 with xori a0, a0, 1 (works for 0→1 and 1→0).",               "xori",  5u, 0u, 0u },
+       "Single Bit (1×1)",        "Flip bit 0 with xori a0, a0, 1 (works for 0→1 and 1→0).",                 "xori",  5u, 0u, 0u },
     {  1,  7, FLT_STUCK1, RSH_ROW,     1u,  4u, 0u,  1u,    1u,   4u,  1u,    80u, (1u<<MT_IG_AND),     0u, 0u,
-       "Nibble Strip (1×4)",      "Clear stuck-at-1 bits with andi a0, a0, <GOOD mask>.",                   "andi", 36u, 4u, 0u },
+       "Nibble Strip (1×4)",      "Clear stuck-at-1 bits with andi a0, a0, <GOOD mask>.",                     "andi", 36u, 4u, 0u },
     {  2,  8, FLT_STUCK0, RSH_ROW,     1u,  8u, 0u,  1u,    1u,   4u,  1u,   160u, (1u<<MT_IG_OR),      0u, 0u,
-       "Byte Strip (1×8)",        "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.",                  "ori",  36u, 4u, 0u },
-    {  3,  9, FLT_SHIFT,  RSH_ROW,     1u, 32u, 0u,  1u,    1u,   1u,  1u,   320u, (1u<<MT_IG_SHIFT),   0u, 0u,
-       "Aligned Word (1×32)",     "Realign shifted bits with srli a0, a0, <shift amount>.",                 "srli", 37u, 4u, 0u },
-    {  4, 10, FLT_STUCK1, RSH_LSHAPE, 12u, 32u, 1u,  8u,   96u,  48u,  8u,   800u, (1u<<MT_IG_AND)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM), 1u, 0u,
-       "L-Shape Cache (4×32)",    "Loop a2 words from a0 using clear masks at a4 (lw/and/sw + bne).",       "bne",  27u, 2u, 0u },
-    {  5, 11, FLT_STUCK1, RSH_RING,   16u, 32u, 1u, 11u,  161u,  64u, 11u,  1400u, (1u<<MT_IG_AND)|(1u<<MT_IG_SHIFT)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "Ring Buffer (8×32)",      "Wrap index with andi 15, scale by 4 with slli, fix a0 with a4 + blt.",   "lw",   41u, 5u, 0u },
+       "Byte Strip (1×8)",        "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.",                    "ori",  36u, 4u, 0u },
+    {  3,  9, FLT_FLIP,   RSH_ROW,     1u,  8u, 0u,  3u,    3u,   3u,  3u,   320u, (1u<<MT_IG_MEM),     1u, 0u,
+       "Single Cell R/W (1×8)",   "Load byte with lw t0, 0(a0), flip mask with xori, store with sw t0, 0(a0).", "lw", 41u, 5u, 0u },
+    {  4, 10, FLT_STUCK1, RSH_LSHAPE, 12u,  8u, 1u,  6u,   72u,  36u,  6u,   800u, (1u<<MT_IG_AND)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM), 1u, 0u,
+       "4×4 Row Loop (12×8)",     "Loop a2 bytes from a0: lw, andi <mask>, sw, addi a0 +4, addi a2 -1, bne -5.", "bne", 27u, 2u, 0u },
+    {  5, 11, FLT_FLIP,   RSH_FB,     16u, 16u, 1u,  8u,  128u,  64u,  8u,  1400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
+       "L1 Framebuffer (16×16)",  "Loop 16 rows: lw from a0 & syndrome a4, xor to reveal the emblem.",        "xor",  30u, 2u, 0u },
     {  6, 12, FLT_MIXED,  RSH_HOLES,  16u, 32u, 1u, 11u,  160u,  48u, 11u,  2400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "Hole Page (16×32)",       "Read damage byte with lbu t0, 0(a1); skip 0 (OK) with beq; xor a4.",     "xor",  30u, 2u, 0x0492u },
-    {  7, 13, FLT_MIXED,  RSH_REMAP,  32u, 32u, 1u, 13u,  385u, 128u, 13u,  4800u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU)|(1u<<MT_IG_FUNC), 1u, 1u,
-       "Spare-Row Remap (32×32)", "Load remapped addr from a5, call jal fix_word helper to xor syndrome.",  "jal",  26u, 2u, 0u },
-    {  8, 14, FLT_FLIP,   RSH_FB,     16u, 16u, 1u,  8u,  128u,  64u,  8u,  7200u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "L1 Framebuffer (16×16)",  "Loop 16 rows: lw from a0 & syndrome a4, xor to reveal the emblem.",      "xor",  30u, 2u, 0u },
-    {  9, 15, FLT_MIXED,  RSH_DMA,   128u, 32u, 1u,  8u, 1024u, 512u,  8u, 14400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "Main RAM Block (128×32)", "Sweep 128 words (512 B) from a0 with syndrome table a4 + bne.",          "lw",   41u, 5u, 0u },
+       "Hole Page (16×32)",       "Read damage byte with lbu t0, 0(a1); skip 0 (OK) with beq; xor a4.",       "beq",  26u, 2u, 0x0492u },
+    {  7, 13, FLT_SHIFT,  RSH_ROW,    12u,  8u, 1u,  6u,   72u,  36u,  6u,  4800u, (1u<<MT_IG_SHIFT)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM), 1u, 0u,
+       "Byte Shift Array (12×8)", "Loop a2 bytes from a0: lw, srli t0, t0, <shift>, sw, advance a0 +4, bne.", "srli", 37u, 4u, 0u },
+    {  8, 14, FLT_STUCK1, RSH_RING,   16u, 32u, 1u, 11u,  161u,  64u, 11u,  7200u, (1u<<MT_IG_AND)|(1u<<MT_IG_SHIFT)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
+       "Ring Buffer (16×32)",     "Wrap index with andi 15, scale by 4 with slli 2, fix a0 with a4 + blt.",   "slli", 37u, 4u, 0u },
+    {  9, 15, FLT_MIXED,  RSH_REMAP,  32u, 32u, 1u, 13u,  385u, 128u, 13u, 14400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU)|(1u<<MT_IG_FUNC), 1u, 1u,
+       "Spare-Row Remap (32×32)", "Load remapped addr from a5, call jal fix_word helper to xor syndrome.",    "jal",  44u, 5u, 0u },
     { 10, 16, FLT_MIXED,  RSH_BOOT,    1u, 32u, 0u,  1u,    1u,   1u,  1u, 25000u, 0u, 0u, 0u,
-       "CPU Boot Core",           "Repair all 10 memory regions to boot the CPU.",                          "ecall",57u, 8u, 0u }
+       "CPU Boot Core",           "Repair all 10 memory regions to boot the CPU.",                            "ecall",57u, 8u, 0u }
 };
 
 /* Rule 1: Instruction groups unlocked ONLY by lesson completion + passing quiz */
@@ -94,7 +95,7 @@ static const MtInsnGroup k_insn_groups[MT_MAX_INSN_GROUPS] = {
     { MT_IG_BRANCH,  2u, 27u, (1u<<MTOP_BEQ)|(1u<<MTOP_BNE)|(1u<<MTOP_BLT)|(1u<<MTOP_BGE),      "rv_bne",  "beq / bne / blt",  "bne"  },
     { MT_IG_MEM,     5u, 41u, (1u<<MTOP_LW)|(1u<<MTOP_SW)|(1u<<MTOP_LBU),                       "rv_lw",   "lw / sw / lbu",    "lw"   },
     { MT_IG_ALU,     2u, 30u, (1u<<MTOP_XOR)|(1u<<MTOP_ADD)|(1u<<MTOP_SUB),                     "rv_xor",  "xor / add / sub",  "xor"  },
-    { MT_IG_FUNC,    2u, 26u, (1u<<MTOP_JAL)|(1u<<MTOP_JALR),                                   "rv_jal",  "jal / ret",        "jal"  }
+    { MT_IG_FUNC,    5u, 44u, (1u<<MTOP_JAL)|(1u<<MTOP_JALR),                                   "rv_jal",  "jal / ret",        "jal"  }
 };
 
 /* Rule 4: Earnings-only Byte upgrades.
@@ -134,7 +135,7 @@ static const u16 k_fb_art[16] = {
 #define R_A5 15u
 #define R_T3 28u
 
-/* Verified real RV32I reference programs for Regions 0..9 (Rule 5 data-driven from R4 onward) */
+/* Verified real RV32I reference programs for Regions 0..9 */
 static const MtInstr k_ref0[]   = { { MTOP_XORI, R_A0, R_A0, 0, 1 } };
 static const MtInstr k_ref1[]   = { { MTOP_ANDI, R_A0, R_A0, 0, 5 } };
 static const MtInstr k_ref1_1[] = { { MTOP_ANDI, R_A0, R_A0, 0, 10 } };
@@ -142,35 +143,52 @@ static const MtInstr k_ref1_2[] = { { MTOP_ANDI, R_A0, R_A0, 0, 3 } };
 static const MtInstr k_ref2[]   = { { MTOP_ORI,  R_A0, R_A0, 0, 0xA5 } };
 static const MtInstr k_ref2_1[] = { { MTOP_ORI,  R_A0, R_A0, 0, 0x5A } };
 static const MtInstr k_ref2_2[] = { { MTOP_ORI,  R_A0, R_A0, 0, 0xC3 } };
-static const MtInstr k_ref3[]   = { { MTOP_SRLI, R_A0, R_A0, 0, 2 } };
-static const MtInstr k_ref3_1[] = { { MTOP_SRLI, R_A0, R_A0, 0, 1 } };
-static const MtInstr k_ref3_2[] = { { MTOP_SRLI, R_A0, R_A0, 0, 3 } };
 
-/* R4: L-Shape Cache (12 words, stuck-1 clear masks at a4) — par_size=8, par_steps=96 */
+/* R3: Single Cell R/W (1x8, first lw/sw without a loop) — par_size=3, par_steps=3 */
+static const MtInstr k_ref3[] = {
+    { MTOP_LW,   R_T0, R_A0, 0, 0 },
+    { MTOP_XORI, R_T0, R_T0, 0, 0x0F },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 }
+};
+static const MtInstr k_ref3_1[] = {
+    { MTOP_LW,   R_T0, R_A0, 0, 0 },
+    { MTOP_XORI, R_T0, R_T0, 0, 0x03 },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 }
+};
+static const MtInstr k_ref3_2[] = {
+    { MTOP_LW,   R_T0, R_A0, 0, 0 },
+    { MTOP_XORI, R_T0, R_T0, 0, 0x05 },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 }
+};
+
+/* R4: 4x4 Row Loop (12x8, 1 pointer a0 + constant clear mask + bne) — par_size=6, par_steps=72 */
 static const MtInstr k_ref4[] = {
     { MTOP_LW,   R_T0, R_A0, 0,    0 },
+    { MTOP_ANDI, R_T0, R_T0, 0,    0x55 },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 },
+    { MTOP_ADDI, R_A0, R_A0, 0,    4 },
+    { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
+    { MTOP_BNE,  0,    R_A2, R_X0, -5 }
+};
+static const MtInstr k_ref4_1[] = {
+    { MTOP_LW,   R_T0, R_A0, 0,    0 },
+    { MTOP_ANDI, R_T0, R_T0, 0,    0x0F },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 },
+    { MTOP_ADDI, R_A0, R_A0, 0,    4 },
+    { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
+    { MTOP_BNE,  0,    R_A2, R_X0, -5 }
+};
+
+/* R5: L1 Framebuffer (16 words, 16-bit emblem, 2 pointers a0+a4 + xor) — par_size=8, par_steps=128 */
+static const MtInstr k_ref5[] = {
+    { MTOP_LW,   R_T0, R_A0, 0,    0 },
     { MTOP_LW,   R_T1, R_A4, 0,    0 },
-    { MTOP_AND,  R_T0, R_T0, R_T1, 0 },
+    { MTOP_XOR,  R_T0, R_T0, R_T1, 0 },
     { MTOP_SW,   0,    R_A0, R_T0, 0 },
     { MTOP_ADDI, R_A0, R_A0, 0,    4 },
     { MTOP_ADDI, R_A4, R_A4, 0,    4 },
     { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
     { MTOP_BNE,  0,    R_A2, R_X0, -7 }
-};
-
-/* R5: Ring Buffer (16 words, wrap index with andi 15 + slli 2) — par_size=11, par_steps=161 */
-static const MtInstr k_ref5[] = {
-    { MTOP_LI,   R_T0, 0,    0,    0 },
-    { MTOP_ANDI, R_T1, R_T0, 0,    15 },
-    { MTOP_SLLI, R_T1, R_T1, 0,    2 },
-    { MTOP_ADD,  R_T2, R_A0, R_T1, 0 },
-    { MTOP_ADD,  R_T3, R_A4, R_T1, 0 },
-    { MTOP_LW,   R_T1, R_T2, 0,    0 },
-    { MTOP_LW,   R_T3, R_T3, 0,    0 },
-    { MTOP_AND,  R_T1, R_T1, R_T3, 0 },
-    { MTOP_SW,   0,    R_T2, R_T1, 0 },
-    { MTOP_ADDI, R_T0, R_T0, 0,    1 },
-    { MTOP_BLT,  0,    R_T0, R_A2, -9 }
 };
 
 /* R6: Hole Page (16 words, 4 holes, lbu damage table at a1 + beq skip) — par_size=11, par_steps=160 */
@@ -188,8 +206,41 @@ static const MtInstr k_ref6[] = {
     { MTOP_BNE,  0,    R_A2, R_X0, -10 }
 };
 
-/* R7: Spare-Row Remap (32 words, addr table at a5 + jal fix_word helper) — par_size=13, par_steps=385 */
+/* R7: Byte Shift Array (12x8, 8-bit binary srli in a 1-pointer loop) — par_size=6, par_steps=72 */
 static const MtInstr k_ref7[] = {
+    { MTOP_LW,   R_T0, R_A0, 0,    0 },
+    { MTOP_SRLI, R_T0, R_T0, 0,    2 },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 },
+    { MTOP_ADDI, R_A0, R_A0, 0,    4 },
+    { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
+    { MTOP_BNE,  0,    R_A2, R_X0, -5 }
+};
+static const MtInstr k_ref7_1[] = {
+    { MTOP_LW,   R_T0, R_A0, 0,    0 },
+    { MTOP_SRLI, R_T0, R_T0, 0,    1 },
+    { MTOP_SW,   0,    R_A0, R_T0, 0 },
+    { MTOP_ADDI, R_A0, R_A0, 0,    4 },
+    { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
+    { MTOP_BNE,  0,    R_A2, R_X0, -5 }
+};
+
+/* R8: Ring Buffer (16 words, wrap index with andi 15 + slli 2 + blt) — par_size=11, par_steps=161 */
+static const MtInstr k_ref8[] = {
+    { MTOP_LI,   R_T0, 0,    0,    0 },
+    { MTOP_ANDI, R_T1, R_T0, 0,    15 },
+    { MTOP_SLLI, R_T1, R_T1, 0,    2 },
+    { MTOP_ADD,  R_T2, R_A0, R_T1, 0 },
+    { MTOP_ADD,  R_T3, R_A4, R_T1, 0 },
+    { MTOP_LW,   R_T1, R_T2, 0,    0 },
+    { MTOP_LW,   R_T3, R_T3, 0,    0 },
+    { MTOP_AND,  R_T1, R_T1, R_T3, 0 },
+    { MTOP_SW,   0,    R_T2, R_T1, 0 },
+    { MTOP_ADDI, R_T0, R_T0, 0,    1 },
+    { MTOP_BLT,  0,    R_T0, R_A2, -9 }
+};
+
+/* R9: Spare-Row Remap (32 words, addr table at a5 + jal fix_word helper) — par_size=13, par_steps=385 */
+static const MtInstr k_ref9[] = {
     { MTOP_LW,   R_T2, R_A5, 0,    0 },
     { MTOP_JAL,  R_RA, 0,    0,    5 },  /* call fix_word at PC=6 */
     { MTOP_ADDI, R_A5, R_A5, 0,    4 },
@@ -204,30 +255,6 @@ static const MtInstr k_ref7[] = {
     { MTOP_XOR,  R_T0, R_T0, R_T1, 0 },
     { MTOP_SW,   0,    R_T2, R_T0, 0 },
     { MTOP_JALR, R_X0, R_RA, 0,    0 }
-};
-
-/* R8: L1 Framebuffer (16 words, 16-bit emblem xor syndrome) — par_size=8, par_steps=128 */
-static const MtInstr k_ref8[] = {
-    { MTOP_LW,   R_T0, R_A0, 0,    0 },
-    { MTOP_LW,   R_T1, R_A4, 0,    0 },
-    { MTOP_XOR,  R_T0, R_T0, R_T1, 0 },
-    { MTOP_SW,   0,    R_A0, R_T0, 0 },
-    { MTOP_ADDI, R_A0, R_A0, 0,    4 },
-    { MTOP_ADDI, R_A4, R_A4, 0,    4 },
-    { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
-    { MTOP_BNE,  0,    R_A2, R_X0, -7 }
-};
-
-/* R9: Main RAM Block (128 words = 512 B, xor syndrome sweep) — par_size=8, par_steps=1024 */
-static const MtInstr k_ref9[] = {
-    { MTOP_LW,   R_T0, R_A0, 0,    0 },
-    { MTOP_LW,   R_T1, R_A4, 0,    0 },
-    { MTOP_XOR,  R_T0, R_T0, R_T1, 0 },
-    { MTOP_SW,   0,    R_A0, R_T0, 0 },
-    { MTOP_ADDI, R_A0, R_A0, 0,    4 },
-    { MTOP_ADDI, R_A4, R_A4, 0,    4 },
-    { MTOP_ADDI, R_A2, R_A2, 0,   -1 },
-    { MTOP_BNE,  0,    R_A2, R_X0, -7 }
 };
 
 const MtInstr *mt_ref_prog(u32 rid, u32 *out_len) {
@@ -269,10 +296,18 @@ const MtInstr *mt_ref_prog_step(u32 rid, u32 step, u32 *out_len) {
         return k_ref2;
     }
     if (rid == 3u) {
-        if (out_len) *out_len = 1u;
+        if (out_len) *out_len = 3u;
         if (step == 1u) return k_ref3_1;
         if (step >= 2u) return k_ref3_2;
         return k_ref3;
+    }
+    if (rid == 4u) {
+        if (out_len) *out_len = 6u;
+        return (step >= 1u) ? k_ref4_1 : k_ref4;
+    }
+    if (rid == 7u) {
+        if (out_len) *out_len = 6u;
+        return (step >= 1u) ? k_ref7_1 : k_ref7;
     }
     return mt_ref_prog(rid, out_len);
 }
@@ -624,8 +659,16 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
         if (rid == 0u)      g = (qstep & 1u) ? 0u : 1u;
         else if (rid == 1u) g = (qstep == 0u) ? 0x5u : (qstep == 1u ? 0xAu : 0x3u);
         else if (rid == 2u) g = (qstep == 0u) ? 0xA5u : (qstep == 1u ? 0x5Au : 0xC3u);
-        else if (rid == 3u) g = (qstep == 0u) ? 0x12345678u : (qstep == 1u ? 0x0A5A3C1Eu : 0x013579BDu);
-        else if (rid == 8u) g = (u32)k_fb_art[r & 15u];
+        else if (rid == 3u) g = (qstep == 0u) ? 0x5Au : (qstep == 1u ? 0xA5u : 0x3Cu);
+        else if (rid == 4u) {
+            u32 cmask = (qstep == 0u) ? 0x55u : 0x0Fu;
+            g = (((r * 0x15u) ^ 0x51u) & cmask) | (qstep == 0u ? 0x01u : 0x05u);
+        }
+        else if (rid == 5u) g = (u32)k_fb_art[r & 15u];
+        else if (rid == 7u) {
+            if (qstep == 0u) g = (((0x15u ^ (r * 0x0Bu)) & 0x3Fu) | 0x05u);
+            else             g = (((0x2Bu ^ (r * 0x13u)) & 0x7Fu) | 0x03u);
+        }
         else                g = ((0xA55A1357u ^ (r * 0x01010101u) ^ (rid * 0x11111111u) ^ (qstep * 0x07070707u)) & mask);
         s->good[r] = g;
         s->addr_table[r] = MT_MEM_WORDS_BASE + (remap_row(rid, r, sp->rows) << 2);
@@ -642,6 +685,17 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
             s->bad[r] = 0xFu; /* stuck-at-1 bits; clear to match GOOD via andi */
         } else if (rid == 2u) {
             s->bad[r] = (qstep == 0u) ? 0x00u : (qstep == 1u ? 0x02u : 0x81u); /* stuck-at-0; restore via ori */
+        } else if (rid == 3u) {
+            u32 flip = (qstep == 0u) ? 0x0Fu : (qstep == 1u ? 0x03u : 0x05u);
+            s->bad[r] = (g ^ flip) & mask;
+        } else if (rid == 4u) {
+            u32 noise = (qstep == 0u)
+                ? (0xAAu & (((r + 1u) * 0x22u) | 0x2Au))
+                : (0xF0u & (((r + 1u) << 4) | 0x30u));
+            s->bad[r] = (g | noise) & mask;
+        } else if (rid == 5u) {
+            u32 pat = (qstep == 0u) ? ((r & 1u) ? 0x5555u : 0xAAAAu) : ((r & 1u) ? 0x3333u : 0xCCCCu);
+            s->bad[r] = g ^ (pat & mask);
         } else if (sp->fault == FLT_STUCK1) {
             u32 raw_stuck = (qstep == 0u) ? 0x00FF003Cu : 0x0F000C30u;
             u32 stuck = raw_stuck & (~g) & mask;
@@ -654,11 +708,8 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
             if (!stuck) stuck = g & mask;
             s->bad[r] = g & (~stuck);
         } else if (sp->fault == FLT_SHIFT) {
-            u32 sh = (qstep == 0u) ? 2u : (qstep == 1u ? 1u : 3u);
+            u32 sh = (qstep == 0u) ? 2u : 1u;
             s->bad[r] = (g << sh) & mask;
-        } else if (rid == 8u) {
-            u32 pat = (qstep == 0u) ? ((r & 1u) ? 0x5555u : 0xAAAAu) : ((r & 1u) ? 0x3333u : 0xCCCCu);
-            s->bad[r] = g ^ (pat & mask);
         } else {
             u32 syn = ((qstep == 0u ? 0x0F0F00F0u : 0x333300CCu) ^ (r * 0x00130029u)) & mask;
             if (!syn) syn = 1u;
@@ -727,7 +778,7 @@ u32 mt_fmt_preload_header(const MemTreeState *s, u32 rid, char *out, u32 cap) {
     buf_s(&b, "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = ");
     buf_i(&b, (i32)sp->rows);
     buf_s(&b, "  a3 = ");
-    buf_s(&b, sp->bits == 16u ? "0xFFFF" : "0xFFFFFFFF");
+    buf_s(&b, sp->bits == 8u ? "0xFF" : (sp->bits == 16u ? "0xFFFF" : "0xFFFFFFFF"));
     buf_s(&b, sp->fault == FLT_STUCK1 ? "  a4 = 0x8000_0800 (clear mask)" : "  a4 = 0x8000_0800 (syndrome)");
     if (sp->has_addr_table) {
         buf_s(&b, "  a5 = 0x8000_0C00 (remap)");
@@ -937,8 +988,8 @@ u32 mt_run_program(MemTreeState *s, const MtInstr *prog, u32 len, MtRunResult *o
         pc = next_pc;
     }
 
-    /* Single-word strip convenience: committing a0 allows 1-instruction par_size=1 solutions */
-    if (sp->rows == 1u && !wrote_bad) {
+    /* Single-word register-only strip convenience: committing a0 allows 1-instruction par_size=1 solutions */
+    if (sp->rows == 1u && !sp->has_mem_tables && !wrote_bad) {
         work_bad[0] = regs[R_A0] & mask;
     }
 

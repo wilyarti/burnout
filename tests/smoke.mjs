@@ -486,7 +486,8 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rx74.mt_w_upgrade_count() !== 8 || rx74.mt_w_insn_group_count() !== 8) m74++;
   if (rx74.mt_w_prog_len() !== 0 || rx74.mt_w_powered_mask() !== 1) m74++;
   if (rx74.mt_w_tolerance_get() !== 150 || rx74.mt_w_diff_mult() !== 150) m74++;
-  if (rx74.mt_w_reg_lesson(7) !== 26 || rx74.mt_w_reg_chapter(7) !== 2) m74++;
+  if (rx74.mt_w_reg_lesson(7) !== 37 || rx74.mt_w_reg_chapter(7) !== 4) m74++;
+  if (rx74.mt_w_reg_lesson(9) !== 44 || rx74.mt_w_reg_chapter(9) !== 5) m74++;
   // Over-budget 3x (size 3 > Normal budget 2 on R0) triggers streak == 3 without awarding bytes
   rx74.mt_w_select_region(0);
   rx74.mt_w_prog_clear();

@@ -79,32 +79,41 @@ const REGION_PROGRAMS = [
   ['andi a0, a0, 5', 'andi a0, a0, 10', 'andi a0, a0, 3'],
   // R2: Byte Strip (3 Qs with distinct set masks)
   ['ori a0, a0, 0xA5', 'ori a0, a0, 0x5A', 'ori a0, a0, 0xC3'],
-  // R3: Aligned Word (3 Qs with distinct shift amounts)
-  ['srli a0, a0, 2', 'srli a0, a0, 1', 'srli a0, a0, 3'],
-  // R4: L-Shape Cache (4x32 = 12 words, stuck-1 clear masks at a4, par_size=8)
+  // R3: Single Cell R/W (1x8, first lw/sw without a loop, par_size=3, 3 Qs)
+  [
+    'lw t0, 0(a0)\nxori t0, t0, 0x0F\nsw t0, 0(a0)',
+    'lw t0, 0(a0)\nxori t0, t0, 0x03\nsw t0, 0(a0)',
+    'lw t0, 0(a0)\nxori t0, t0, 0x05\nsw t0, 0(a0)',
+  ],
+  // R4: 4x4 Row Loop (12x8, 1 pointer a0 + constant clear mask + bne, par_size=6, 2 Qs)
+  [
+    [
+      'lw t0, 0(a0)',
+      'andi t0, t0, 0x55',
+      'sw t0, 0(a0)',
+      'addi a0, a0, 4',
+      'addi a2, a2, -1',
+      'bne a2, x0, -5',
+    ].join('\n'),
+    [
+      'lw t0, 0(a0)',
+      'andi t0, t0, 0x0F',
+      'sw t0, 0(a0)',
+      'addi a0, a0, 4',
+      'addi a2, a2, -1',
+      'bne a2, x0, -5',
+    ].join('\n'),
+  ],
+  // R5: L1 Framebuffer (16x16, 2 pointers a0+a4 + xor syndrome table, par_size=8)
   [[
     'lw t0, 0(a0)',
     'lw t1, 0(a4)',
-    'and t0, t0, t1',
+    'xor t0, t0, t1',
     'sw t0, 0(a0)',
     'addi a0, a0, 4',
     'addi a4, a4, 4',
     'addi a2, a2, -1',
     'bne a2, x0, -7',
-  ].join('\n')],
-  // R5: Ring Buffer (8x32 = 16 words, wrap index with andi 15 + slli 2, par_size=11)
-  [[
-    'li t0, 0',
-    'andi t1, t0, 15',
-    'slli t1, t1, 2',
-    'add t2, a0, t1',
-    'add t3, a4, t1',
-    'lw t1, 0(t2)',
-    'lw t3, 0(t3)',
-    'and t1, t1, t3',
-    'sw t1, 0(t2)',
-    'addi t0, t0, 1',
-    'blt t0, a2, -9',
   ].join('\n')],
   // R6: Hole Page (16x32, lbu damage table at a1 + beq skip, par_size=11)
   [[
@@ -120,7 +129,40 @@ const REGION_PROGRAMS = [
     'addi a2, a2, -1',
     'bne a2, x0, -10',
   ].join('\n')],
-  // R7: Spare-Row Remap (32x32, addr table at a5 + jal fix_word helper, par_size=13)
+  // R7: Byte Shift Array (12x8, 8-bit binary srli loop, par_size=6, 2 Qs)
+  [
+    [
+      'lw t0, 0(a0)',
+      'srli t0, t0, 2',
+      'sw t0, 0(a0)',
+      'addi a0, a0, 4',
+      'addi a2, a2, -1',
+      'bne a2, x0, -5',
+    ].join('\n'),
+    [
+      'lw t0, 0(a0)',
+      'srli t0, t0, 1',
+      'sw t0, 0(a0)',
+      'addi a0, a0, 4',
+      'addi a2, a2, -1',
+      'bne a2, x0, -5',
+    ].join('\n'),
+  ],
+  // R8: Ring Buffer (16x32, wrap index with andi 15 + slli 2 + blt, par_size=11)
+  [[
+    'li t0, 0',
+    'andi t1, t0, 15',
+    'slli t1, t1, 2',
+    'add t2, a0, t1',
+    'add t3, a4, t1',
+    'lw t1, 0(t2)',
+    'lw t3, 0(t3)',
+    'and t1, t1, t3',
+    'sw t1, 0(t2)',
+    'addi t0, t0, 1',
+    'blt t0, a2, -9',
+  ].join('\n')],
+  // R9: Spare-Row Remap (32x32, addr table at a5 + jal fix_word helper, par_size=13)
   [[
     'lw t2, 0(a5)',
     'jal ra, 5',
@@ -135,28 +177,6 @@ const REGION_PROGRAMS = [
     'xor t0, t0, t1',
     'sw t0, 0(t2)',
     'ret',
-  ].join('\n')],
-  // R8: L1 Framebuffer (16x16, xor syndrome table at a4, par_size=8)
-  [[
-    'lw t0, 0(a0)',
-    'lw t1, 0(a4)',
-    'xor t0, t0, t1',
-    'sw t0, 0(a0)',
-    'addi a0, a0, 4',
-    'addi a4, a4, 4',
-    'addi a2, a2, -1',
-    'bne a2, x0, -7',
-  ].join('\n')],
-  // R9: Main RAM Block (128x32 = 512 B, xor syndrome sweep at a4, par_size=8)
-  [[
-    'lw t0, 0(a0)',
-    'lw t1, 0(a4)',
-    'xor t0, t0, t1',
-    'sw t0, 0(a0)',
-    'addi a0, a0, 4',
-    'addi a4, a4, 4',
-    'addi a2, a2, -1',
-    'bne a2, x0, -7',
   ].join('\n')],
 ];
 
@@ -249,8 +269,8 @@ try {
   assert.equal(p38.ok, true, `Ch4 p38 failed: ${p38.message}`);
   assert.equal(p38.chapter_quiz_passed, true, '3rd puzzle passes Ch 4 quiz and unlocks AND/OR/SHIFT');
 
-  // 7. Solve R1, R2, R3 at Hard par (0 upgrades bought, auto-advances at 0 B)
-  for (let rid = 1; rid <= 3; rid++) {
+  // 7. Solve R1 & R2 at Hard par (0 upgrades bought, auto-advances at 0 B)
+  for (let rid = 1; rid <= 2; rid++) {
     const sel = await tool('memtree_select_region', { region_id: rid });
     assert.equal(sel.powered, true, `R${rid} must be auto-powered at 0 B`);
     const progs = REGION_PROGRAMS[rid];
@@ -266,16 +286,7 @@ try {
     }
   }
 
-  // 8. Complete Chapter 2 (Branches/ALU/Func) & Chapter 5 (lw/sw/lbu) lessons + quizzes via MCP course_run
-  const ch2Puzzles = [
-    [26, ['mv x3, x1', 'bge x1, x2, done', 'mv x3, x2', 'done:']],
-    [27, ['li x2, 0', 'beq x1, x0, 5', 'addi x1, x1, -1', 'addi x2, x2, 1', 'bne x1, x0, 2']],
-    [28, ['li x2, 0', 'beq x1, x0, 5', 'add x2, x2, x1', 'addi x1, x1, -1', 'bne x1, x0, 2']],
-  ];
-  for (const [idx, lines] of ch2Puzzles) {
-    const r = await tool('course_run', { puzzle_index: idx, lines });
-    assert.equal(r.ok, true, `Ch2 p${idx} failed: ${r.message}`);
-  }
+  // 8. Complete Chapter 5 (lw/sw/lbu + jal/ret) & Chapter 2 (Branches/ALU) lessons + quizzes via MCP course_run
   const ch5Puzzles = [
     [41, ['lw x1, x0, 256', 'sw x1, x0, 260']],
     [42, ['li x3, 256', 'lw x1, x3, 0', 'lw x4, x3, 4', 'add x1, x1, x4', 'lw x4, x3, 8', 'add x1, x1, x4', 'lw x4, x3, 12', 'add x1, x1, x4']],
@@ -285,8 +296,34 @@ try {
     const r = await tool('course_run', { puzzle_index: idx, lines });
     assert.equal(r.ok, true, `Ch5 p${idx} failed: ${r.message}`);
   }
+  // Solve R3 (Single Cell R/W, first lw/sw without a loop)
+  {
+    const sel = await tool('memtree_select_region', { region_id: 3 });
+    assert.equal(sel.powered, true, 'R3 must be auto-powered at 0 B');
+    const progs = REGION_PROGRAMS[3];
+    for (let q = 0; q < sel.quiz_total; q++) {
+      const sp = await tool('memtree_set_program', { code: progs[q] });
+      assert.equal(sp.ok, true, `set prog R3 Q${q + 1} failed: ${sp.error}`);
+      const run = await tool('memtree_run_program');
+      if (q + 1 < sel.quiz_total) assert.equal(run.outcome, 'STEP_OK');
+      else {
+        assert.equal(run.outcome, 'PAR', `R3 expected PAR, got ${run.outcome}`);
+        assert.equal(run.is_star, true);
+      }
+    }
+  }
 
-  // 9. Rule 2 & 5 Proof on R4: preload header present, 48-insn straight-line unroll fails even on Easy (400%)
+  const ch2Puzzles = [
+    [26, ['mv x3, x1', 'bge x1, x2, done', 'mv x3, x2', 'done:']],
+    [27, ['li x2, 0', 'beq x1, x0, 5', 'addi x1, x1, -1', 'addi x2, x2, 1', 'bne x1, x0, 2']],
+    [28, ['li x2, 0', 'beq x1, x0, 5', 'add x2, x2, x1', 'addi x1, x1, -1', 'bne x1, x0, 2']],
+  ];
+  for (const [idx, lines] of ch2Puzzles) {
+    const r = await tool('course_run', { puzzle_index: idx, lines });
+    assert.equal(r.ok, true, `Ch2 p${idx} failed: ${r.message}`);
+  }
+
+  // 9. Rule 2 & 5 Proof on R4: preload header present, 36-insn straight-line unroll fails even on Easy (400%)
   const r4Info = await tool('memtree_select_region', { region_id: 4 });
   assert.equal(r4Info.powered, true);
   assert.equal(r4Info.needs_loops, true);
@@ -295,12 +332,12 @@ try {
   const unrolledR4 = [];
   for (let w = 0; w < 12; w++) {
     const off = w * 4;
-    unrolledR4.push(`lw t0, ${off}(a0)`, `lw t1, ${off}(a4)`, 'and t0, t0, t1', `sw t0, ${off}(a0)`);
+    unrolledR4.push(`lw t0, ${off}(a0)`, 'andi t0, t0, 0x55', `sw t0, ${off}(a0)`);
   }
   const setUnroll = await tool('memtree_set_program', { code: unrolledR4.join('\n') });
-  assert.equal(setUnroll.ok, true, `setting 48-insn unrolled R4 failed: ${setUnroll.error}`);
+  assert.equal(setUnroll.ok, true, `setting 36-insn unrolled R4 failed: ${setUnroll.error}`);
   const runUnroll = await tool('memtree_run_program');
-  assert.equal(runUnroll.outcome, 'OVER_BUDGET', 'R4 48-insn unroll must fail even on Easy (400%)');
+  assert.equal(runUnroll.outcome, 'OVER_BUDGET', 'R4 36-insn unroll must fail even on Easy (400%)');
   assert.equal(runUnroll.too_long_loop_hint, true, 'R4 over-budget must trigger too_long_loop_hint');
 
   // Switch back to HARD (120%) for the remainder of the playthrough
@@ -311,9 +348,11 @@ try {
     const sel = await tool('memtree_select_region', { region_id: rid });
     assert.equal(sel.powered, true, `R${rid} must auto-power at 0 B`);
     assert.equal(sel.has_mem_tables, true, `R${rid} must use Rule 5 memory tables`);
-    const sp = await tool('memtree_set_program', { code: REGION_PROGRAMS[rid][0] });
-    assert.equal(sp.ok, true, `set prog R${rid} failed: ${sp.error}`);
+    const progs = REGION_PROGRAMS[rid];
     for (let q = 0; q < sel.quiz_total; q++) {
+      const code = progs[Math.min(q, progs.length - 1)];
+      const sp = await tool('memtree_set_program', { code });
+      assert.equal(sp.ok, true, `set prog R${rid} Q${q + 1} failed: ${sp.error}`);
       const run = await tool('memtree_run_program');
       if (q + 1 < sel.quiz_total) {
         assert.equal(run.outcome, 'STEP_OK', `R${rid} Q${q + 1} expected STEP_OK, got ${run.outcome}`);

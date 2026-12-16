@@ -2178,8 +2178,31 @@ static u32 ref_sync_field_tier(RefreshState *s, u32 min_tier) {
     if (s->drone_y >= s->h) s->drone_y = s->h - 1u;
     return 1u;
 }
+static u32 ref_sync_ore_mask(RefreshState *s, u32 min_mask) {
+    u32 valid = (min_mask & ((1u << ORE_COUNT) - 1u)) | 1u;
+    u32 next = s->ore_mask | valid;
+    if (next == s->ore_mask) return 0u;
+    s->ore_mask = next;
+    if (s->farm_mode) ref_farm_populate_ores(s);
+    return 1u;
+}
+static u32 ref_sync_drone_tier(RefreshState *s, u32 min_tier) {
+    if (min_tier >= REF_TIERS) min_tier = REF_TIERS - 1u;
+    if (s->unlocked_tier >= min_tier) return 0u;
+    s->unlocked_tier = min_tier;
+    return 1u;
+}
+static u32 ref_sync_bank_unlock(RefreshState *s, u32 unlock) {
+    if (!unlock || s->bank_unlocked) return 0u;
+    s->bank_unlocked = 1u;
+    if (s->farm_mode) ref_farm_populate_ores(s);
+    return 1u;
+}
 RF_EXPORT u32 rf_buy_field(void)       { return ref_buy_field_gated(&g_rf, mt_w_repaired_mask()); }
 RF_EXPORT u32 rf_sync_field_tier(u32 min_tier) { return ref_sync_field_tier(&g_rf, min_tier); }
+RF_EXPORT u32 rf_sync_ore_mask(u32 min_mask)   { return ref_sync_ore_mask(&g_rf, min_mask); }
+RF_EXPORT u32 rf_sync_drone_tier(u32 min_tier) { return ref_sync_drone_tier(&g_rf, min_tier); }
+RF_EXPORT u32 rf_sync_bank_unlock(u32 unlock)  { return ref_sync_bank_unlock(&g_rf, unlock); }
 RF_EXPORT u32 rf_ore_mask(void)        { return g_rf.ore_mask; }
 RF_EXPORT u32 rf_ore_cost(u32 o)       { return ref_ore_cost(o); }
 RF_EXPORT u32 rf_buy_ore(u32 o)        { return ref_buy_ore(&g_rf, o); }

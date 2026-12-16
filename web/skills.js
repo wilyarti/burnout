@@ -84,6 +84,8 @@ function computeDoneSet(nodes) {
     for (let r = 0; r < 10; r++) {
       if (rm & (1 << r)) done.add('ref_t' + String(r + 1).padStart(2, '0'));
     }
+    if (rm & (1 << 5)) done.add('lib_macros'); // entering/clearing R6 8x8 Holes
+    if (rm & (1 << 8)) done.add('lib_funcs');  // entering/clearing R9 Remap + Coupled
   }
 
   // Sync In-Game Course Modal chapters (burnout_chapters_done_v1)
@@ -129,7 +131,7 @@ function saveSeen(set) {
 }
 
 async function boot() {
-  const core = await loadCore('./skills.wasm?v=20261215.23');
+  const core = await loadCore('./skills.wasm?v=20261217.112');
   const ex = core.ex;
   const count = ex.sk_count();
   const baseNodes = [];

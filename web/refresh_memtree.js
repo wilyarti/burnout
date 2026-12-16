@@ -2,13 +2,13 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.111';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.112';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
 
 const SHAPE_NAMES = [
-  '1×N Strip', 'L-Shape (4×32 · 12W)', 'Ring (8×32 · 16W)', 'Holes (16×32 Bitmap)',
+  '1×N Strip', '4×4 Row Loop (12×8)', 'Ring Buffer (16×32)', 'Holes (16×32 Bitmap)',
   'Spare-Row Remap (32×32)', '16×16 Framebuffer', '128×32 (512 B)', 'CPU Boot',
 ];
 
@@ -21,14 +21,14 @@ const FAULT_NAMES = [
   'Mixed per row → damage table + syndrome',
 ];
 
-const STAGE_UNIT_NAMES = ['bit', 'nibble', 'byte', 'word'];
+const STAGE_UNIT_NAMES = ['bit', 'nibble', 'byte'];
 
 const LOOP_REG_ROLES = {
   a0: 'bad ptr',
   a1: 'dmg ptr',
   a2: 'count',
   a3: 'mask',
-  a4: 'good ptr',
+  a4: 'aux ptr',
   a5: 'remap ptr',
   t0: 'temp',
   t1: 'temp',
@@ -42,14 +42,20 @@ const SMALL_PRELOAD_HDR = [
   '# a0 = active 1-bit cell (holds input & output bit)',
   '# a0 = active 4-bit nibble (holds input & output nibble)',
   '# a0 = active 8-bit byte (holds input & output byte)',
-  '# a0 = active 32-bit word (holds input & output word)',
+  '# a0 = 0x8000_0000 (cell address)  ·  load into t0 with lw, fix with xori, store back with sw',
 ];
 
 function stageFocusOp(rid) {
   if (rid === 0) return 'xori';
   if (rid === 1) return 'andi';
   if (rid === 2) return 'ori';
-  if (rid === 3) return 'srli';
+  if (rid === 3) return 'lw';
+  if (rid === 4) return 'bne';
+  if (rid === 5) return 'xor';
+  if (rid === 6) return 'beq';
+  if (rid === 7) return 'srli';
+  if (rid === 8) return 'slli';
+  if (rid === 9) return 'jal';
   return '';
 }
 
@@ -57,7 +63,13 @@ function stageExampleOp(rid) {
   if (rid === 0) return 'xori a0, a0, 1';
   if (rid === 1) return 'andi a0, a0, 5';
   if (rid === 2) return 'ori a0, a0, 0xA5';
-  if (rid === 3) return 'srli a0, a0, 2';
+  if (rid === 3) return 'lw t0, 0(a0)';
+  if (rid === 4) return 'bne a2, x0, -5';
+  if (rid === 5) return 'xor t0, t0, t1';
+  if (rid === 6) return 'beq t0, x0, 5';
+  if (rid === 7) return 'srli t0, t0, 2';
+  if (rid === 8) return 'slli t1, t1, 2';
+  if (rid === 9) return 'jal ra, 5';
   return 'lw t0, 0(a0)';
 }
 
@@ -66,8 +78,16 @@ const PALETTE_SINGLE_OPS = [
   { op: 4,  label: 'xori', tip: 'xori rd, rs1, imm — Bitwise XOR immediate', rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 0, minRid: 0, focusOp: 'xori' },
   { op: 5,  label: 'andi', tip: 'andi rd, rs1, imm — Bitwise AND immediate', rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 1, minRid: 1, focusOp: 'andi' },
   { op: 6,  label: 'ori',  tip: 'ori rd, rs1, imm — Bitwise OR immediate',   rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 2, minRid: 2, focusOp: 'ori' },
-  { op: 8,  label: 'srli', tip: 'srli rd, rs1, imm — Logical shift right',   rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 3, minRid: 3, focusOp: 'srli' },
   { op: 1,  label: 'nop',  tip: 'nop — No operation (addi x0, x0, 0)',       rd: 0,  rs1: 0,  rs2: 0,  imm: 0, insnGroup: 0, minRid: 0, focusOp: '' },
+];
+
+const PALETTE_CELL_RW_OPS = [
+  { op: 12, label: 'lw',   tip: 'lw t0, 0(a0) — Load byte from cell address a0', rd: 5,  rs1: 10, rs2: 0, imm: 0, insnGroup: 5, focusOp: 'lw' },
+  { op: 4,  label: 'xori', tip: 'xori t0, t0, mask — Flip bits in t0',            rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 0, focusOp: 'xori' },
+  { op: 5,  label: 'andi', tip: 'andi t0, t0, mask — Clear bits in t0',           rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 1, focusOp: 'andi' },
+  { op: 6,  label: 'ori',  tip: 'ori t0, t0, mask — Set bits in t0',              rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 2, focusOp: 'ori' },
+  { op: 13, label: 'sw',   tip: 'sw t0, 0(a0) — Store fixed byte back to a0',     rd: 0,  rs1: 10, rs2: 5, imm: 0, insnGroup: 5, focusOp: 'sw' },
+  { op: 1,  label: 'nop',  tip: 'nop — No operation (addi x0, x0, 0)',            rd: 0,  rs1: 0,  rs2: 0, imm: 0, insnGroup: 0, focusOp: '' },
 ];
 
 const PALETTE_LOOP_OPS = [
@@ -79,15 +99,15 @@ const PALETTE_LOOP_OPS = [
   { op: 2,  label: 'add',  tip: 'add rd, rs1, rs2 — Add two registers',     rd: 7,  rs1: 10, rs2: 6,  imm: 0,    insnGroup: 6 },
   { op: 3,  label: 'sub',  tip: 'sub rd, rs1, rs2 — Subtract registers',    rd: 28, rs1: 7,  rs2: 10, imm: 0,    insnGroup: 6 },
   { op: 10, label: 'and',  tip: 'and rd, rs1, rs2 — Bitwise AND',           rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 1 },
-  { op: 5,  label: 'andi', tip: 'andi rd, rs1, imm — Bitwise AND imm',      rd: 6,  rs1: 5,  rs2: 0,  imm: 15,   insnGroup: 1 },
+  { op: 5,  label: 'andi', tip: 'andi rd, rs1, imm — Bitwise AND imm',      rd: 5,  rs1: 5,  rs2: 0,  imm: 0x55, insnGroup: 1 },
   { op: 11, label: 'or',   tip: 'or rd, rs1, rs2 — Bitwise OR',             rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 2 },
   { op: 6,  label: 'ori',  tip: 'ori rd, rs1, imm — Bitwise OR imm',        rd: 5,  rs1: 5,  rs2: 0,  imm: 0xA5, insnGroup: 2 },
   { op: 9,  label: 'xor',  tip: 'xor rd, rs1, rs2 — Bitwise XOR',           rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 6 },
   { op: 4,  label: 'xori', tip: 'xori rd, rs1, imm — Bitwise XOR imm',      rd: 5,  rs1: 5,  rs2: 0,  imm: 1,    insnGroup: 0 },
+  { op: 8,  label: 'srli', tip: 'srli rd, rs1, imm — Shift right logical',  rd: 5,  rs1: 5,  rs2: 0,  imm: 2,    insnGroup: 3 },
   { op: 7,  label: 'slli', tip: 'slli rd, rs1, imm — Shift left logical',   rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
-  { op: 8,  label: 'srli', tip: 'srli rd, rs1, imm — Shift right logical',  rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
+  { op: 15, label: 'bne',  tip: 'bne rs1, rs2, off — Branch if not equal',  rd: 0,  rs1: 12, rs2: 0,  imm: -5,   insnGroup: 4 },
   { op: 14, label: 'beq',  tip: 'beq rs1, rs2, off — Branch if equal',      rd: 0,  rs1: 5,  rs2: 0,  imm: 5,    insnGroup: 4 },
-  { op: 15, label: 'bne',  tip: 'bne rs1, rs2, off — Branch if not equal',  rd: 0,  rs1: 12, rs2: 0,  imm: -7,   insnGroup: 4 },
   { op: 16, label: 'blt',  tip: 'blt rs1, rs2, off — Branch if less than',  rd: 0,  rs1: 5,  rs2: 12, imm: -9,   insnGroup: 4 },
   { op: 18, label: 'jal',  tip: 'jal rd, off — Jump and link',              rd: 1,  rs1: 0,  rs2: 0,  imm: 5,    insnGroup: 7 },
   { op: 19, label: 'ret',  tip: 'ret — Return from subroutine',             rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
@@ -103,17 +123,17 @@ const h = (tag, cls, text) => {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const HW_STAGES = [
-  { short: 'Bit',    spec: '1-bit',  full: '1×1 Dead Cell' },
-  { short: 'Nibble', spec: '4-bit',  full: 'Nibble Strip' },
-  { short: 'Byte',   spec: '8-bit',  full: 'Byte Row' },
-  { short: 'Word',   spec: '32-bit', full: 'Word (32-bit)' },
-  { short: 'Cache',  spec: '12W',   full: 'L-Shape Cache' },
-  { short: 'Ring',   spec: '16W',   full: 'Ring Buffer' },
-  { short: 'Hole',   spec: '16×32', full: 'Hole Page' },
-  { short: 'Heap',   spec: '32×32', full: 'Spare Remap' },
-  { short: 'Frame',  spec: '16×16', full: 'Framebuffer' },
-  { short: 'RAM',    spec: '512B',  full: 'Main RAM' },
-  { short: 'CPU',    spec: 'Boot',  full: 'CPU Boot Core' },
+  { short: 'Bit',    spec: '1-bit',  full: 'Single Bit (1×1)' },
+  { short: 'Nibble', spec: '4-bit',  full: 'Nibble Strip (1×4)' },
+  { short: 'Byte',   spec: '8-bit',  full: 'Byte Strip (1×8)' },
+  { short: 'Cell',   spec: 'lw/sw',  full: 'Single Cell R/W (1×8)' },
+  { short: 'Loop',   spec: '12×8',   full: '4×4 Row Loop' },
+  { short: 'Frame',  spec: '16×16',  full: 'L1 Framebuffer' },
+  { short: 'Holes',  spec: '16×32',  full: 'Hole Page (8×8)' },
+  { short: 'Shift',  spec: '12×8',   full: 'Byte Shift Array' },
+  { short: 'Ring',   spec: '16×32',  full: 'Ring Buffer' },
+  { short: 'Remap',  spec: '32×32',  full: 'Spare-Row Remap' },
+  { short: 'CPU',    spec: 'Boot',   full: 'CPU Boot Core' },
 ];
 
 const REG_LABELS = [
@@ -169,14 +189,14 @@ function isPartialImmPrefix(raw) {
 }
 
 function getImmBounds(op, rid) {
-  const bits = rid === 0 ? 1 : rid === 1 ? 4 : rid === 2 ? 8 : 32;
+  const bits = rid === 0 ? 1 : rid === 1 ? 4 : (rid === 2 || rid === 3 || rid === 4 || rid === 7) ? 8 : rid === 5 ? 16 : 32;
   const uMax = bits === 1 ? 1 : bits === 4 ? 15 : bits === 8 ? 255 : 2047;
   if (op === 7 || op === 8) {
     const maxS = Math.max(0, bits - 1);
     return { min: 0, max: maxS, label: `0–${maxS}`, hint: `shift 0–${maxS}` };
   }
   if (op === 4 || op === 5 || op === 6) {
-    if (rid <= 2) {
+    if (rid <= 3) {
       const hexMax = uMax.toString(16).toUpperCase();
       return { min: 0, max: uMax, label: `0–${uMax}`, hint: `0–${uMax} (0x0–0x${hexMax})` };
     }
@@ -247,17 +267,15 @@ function createHwStageSvg(rid, cls = 'rf-hw-svg') {
         svgEl('rect', { x: 21, y: 8, width: 2.5, height: 4, fill: 'currentColor' })
       );
       break;
-    case 3: // Word (32-bit 4-lane bus chip)
+    case 3: // Single Cell R/W (memory cell with load/store bus arrows)
       svg.append(
-        svgEl('path', { ...thin, d: 'M1 9h3M1 14h3M1 19h3M24 9h3M24 14h3M24 19h3' }),
-        svgEl('rect', { ...stroke, x: 4, y: 5, width: 20, height: 18 }),
-        svgEl('rect', { ...thin, x: 6.5, y: 7.5, width: 3.5, height: 13 }),
-        svgEl('rect', { ...thin, x: 11, y: 7.5, width: 3.5, height: 13 }),
-        svgEl('rect', { ...thin, x: 15.5, y: 7.5, width: 3.5, height: 13 }),
-        svgEl('rect', { x: 20, y: 7.5, width: 2, height: 13, fill: 'currentColor' })
+        svgEl('rect', { ...stroke, x: 5, y: 7, width: 12, height: 14 }),
+        svgEl('rect', { x: 8, y: 10, width: 6, height: 8, fill: 'currentColor', 'fill-opacity': '0.35' }),
+        svgEl('path', { ...stroke, d: 'M17 11h7M21.5 8.5L24 11l-2.5 2.5' }),
+        svgEl('path', { ...stroke, d: 'M24 17h-7M19.5 14.5L17 17l2.5 2.5' })
       );
       break;
-    case 4: // L-Shape Cache
+    case 4: // 4x4 Row Loop (4x4 DRAM grid with loop corner)
       svg.append(
         svgEl('path', { ...stroke, d: 'M4 4h11v9h9v11H4V4Z' }),
         svgEl('path', { ...thin, d: 'M4 13h11M9.5 4v20M15 18.5h9' }),
@@ -265,34 +283,7 @@ function createHwStageSvg(rid, cls = 'rf-hw-svg') {
         svgEl('rect', { ...thin, x: 18, y: 5, width: 6, height: 5 })
       );
       break;
-    case 5: // Ring Buffer
-      svg.append(
-        svgEl('rect', { ...stroke, x: 4, y: 4, width: 20, height: 20 }),
-        svgEl('rect', { ...stroke, x: 10, y: 10, width: 8, height: 8 }),
-        svgEl('path', { ...thin, d: 'M14 4v6M14 18v6M4 14h6M18 14h6' }),
-        svgEl('rect', { x: 19, y: 5.5, width: 3.5, height: 3.5, fill: 'currentColor' }),
-        svgEl('rect', { x: 5.5, y: 19, width: 3.5, height: 3.5, fill: 'currentColor' })
-      );
-      break;
-    case 6: // Hole Page (bitmap matrix with cutout)
-      svg.append(
-        svgEl('rect', { ...stroke, x: 3, y: 4, width: 22, height: 20 }),
-        svgEl('path', { ...thin, d: 'M3 10.5h22M3 17.5h22M10 4v20M18 4v20' }),
-        svgEl('path', { ...stroke, d: 'M11.5 12l5 4M16.5 12l-5 4' }),
-        svgEl('rect', { x: 4.5, y: 5.5, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.5' }),
-        svgEl('rect', { x: 19.5, y: 19, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.5' })
-      );
-      break;
-    case 7: // Heap / Spare-Row Remap
-      svg.append(
-        svgEl('rect', { ...stroke, x: 3, y: 4, width: 10, height: 20 }),
-        svgEl('path', { ...thin, d: 'M3 9h10M3 14h10M3 19h10' }),
-        svgEl('rect', { ...stroke, x: 18, y: 6, width: 7, height: 16 }),
-        svgEl('path', { ...thin, d: 'M18 11.5h7M18 16.5h7' }),
-        svgEl('path', { ...stroke, d: 'M13 11.5h5M15.5 9l2.5 2.5-2.5 2.5' })
-      );
-      break;
-    case 8: // Framebuffer (16x16 display VRAM)
+    case 5: // L1 Framebuffer (16x16 display VRAM)
       svg.append(
         svgEl('rect', { ...stroke, x: 3, y: 4, width: 22, height: 16 }),
         svgEl('path', { ...stroke, d: 'M9 24h10M14 20v4' }),
@@ -302,14 +293,38 @@ function createHwStageSvg(rid, cls = 'rf-hw-svg') {
         svgEl('rect', { x: 9, y: 13, width: 10, height: 3.5, fill: 'currentColor' })
       );
       break;
-    case 9: // Main RAM (DIMM stick with 4 DRAM packages & gold edge pins)
+    case 6: // Hole Page (8x8 bitmap matrix with X cutout)
       svg.append(
-        svgEl('path', { ...stroke, d: 'M2 7h24v12H16v-2h-4v2H2V7Z' }),
-        svgEl('rect', { x: 4.5, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
-        svgEl('rect', { x: 9.5, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
-        svgEl('rect', { x: 15, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
-        svgEl('rect', { x: 20, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
-        svgEl('path', { ...thin, d: 'M4 19v3M7 19v3M10 19v3M18 19v3M21 19v3M24 19v3' })
+        svgEl('rect', { ...stroke, x: 3, y: 4, width: 22, height: 20 }),
+        svgEl('path', { ...thin, d: 'M3 10.5h22M3 17.5h22M10 4v20M18 4v20' }),
+        svgEl('path', { ...stroke, d: 'M11.5 12l5 4M16.5 12l-5 4' }),
+        svgEl('rect', { x: 4.5, y: 5.5, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.5' }),
+        svgEl('rect', { x: 19.5, y: 19, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.5' })
+      );
+      break;
+    case 7: // Byte Shift Array (bit cells + right-shift chevron)
+      svg.append(
+        svgEl('rect', { ...stroke, x: 3, y: 5, width: 22, height: 18 }),
+        svgEl('path', { ...stroke, d: 'M8 10l4 4-4 4M15 10l4 4-4 4' }),
+        svgEl('path', { ...thin, d: 'M3 5h22M3 23h22' })
+      );
+      break;
+    case 8: // Ring Buffer (circular index wrap)
+      svg.append(
+        svgEl('rect', { ...stroke, x: 4, y: 4, width: 20, height: 20 }),
+        svgEl('rect', { ...stroke, x: 10, y: 10, width: 8, height: 8 }),
+        svgEl('path', { ...thin, d: 'M14 4v6M14 18v6M4 14h6M18 14h6' }),
+        svgEl('rect', { x: 19, y: 5.5, width: 3.5, height: 3.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 5.5, y: 19, width: 3.5, height: 3.5, fill: 'currentColor' })
+      );
+      break;
+    case 9: // Spare-Row Remap (indirect table + jal helper)
+      svg.append(
+        svgEl('rect', { ...stroke, x: 3, y: 4, width: 10, height: 20 }),
+        svgEl('path', { ...thin, d: 'M3 9h10M3 14h10M3 19h10' }),
+        svgEl('rect', { ...stroke, x: 18, y: 6, width: 7, height: 16 }),
+        svgEl('path', { ...thin, d: 'M18 11.5h7M18 16.5h7' }),
+        svgEl('path', { ...stroke, d: 'M13 11.5h5M15.5 9l2.5 2.5-2.5 2.5' })
       );
       break;
     default: // 10: CPU Boot Core
@@ -1665,13 +1680,16 @@ export function createMemTreeController({
       } else {
         if (activePcLine >= pLen) activePcLine = pLen - 1;
         if (activePcLine < 0) activePcLine = 0;
-        const baseRegPool = rid <= 3
-          ? [10] // single-register stage: only a0 (active bit/nibble/byte/word)
-          : [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1];
-        const unitLbl = STAGE_UNIT_NAMES[rid] || 'value';
+        const baseRegPool = rid <= 2
+          ? [10] // single-register stage: only a0 (active bit/nibble/byte)
+          : rid === 3
+            ? [5, 10] // Single Cell R/W: t0 (temp byte) & a0 (cell address)
+            : [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1];
+        const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
         const regOptLabel = (r) => {
           const nm = REG_LABELS[r] || `x${r}`;
-          if (rid <= 3) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
+          if (rid <= 2) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
+          if (rid === 3) return r === 10 ? 'a0 (cell ptr)' : (r === 5 ? 't0 (byte)' : nm);
           const role = LOOP_REG_ROLES[nm];
           return role ? `${nm} (${role})` : nm;
         };
@@ -1795,7 +1813,7 @@ export function createMemTreeController({
 
           if (isNop) {
             inlineWrap.appendChild(h('span', 'mt-prog-op', 'nop'));
-          } else if (meta.fmt === 'rri' && rid <= 3 && curRd === 10 && curRs1 === 10) {
+          } else if (meta.fmt === 'rri' && rid <= 2 && curRd === 10 && curRs1 === 10) {
             const argLbl = (curOp === 7 || curOp === 8) ? 'shift' : (curOp === 1 ? 'add' : 'mask');
             const regPill = h('span', 'mt-prog-reg-pill', `a0 (${unitLbl})`);
             regPill.title = `Register a0 holds the active ${unitLbl} (both input & result)`;
@@ -1997,9 +2015,11 @@ export function createMemTreeController({
 
       // Instruction Palette (locked ops open their Chapter lesson + quiz modal — zero Byte cost!)
       const pal = h('div', 'mt-pal');
-      const activePalette = rid <= 3
+      const activePalette = rid <= 2
         ? PALETTE_SINGLE_OPS.filter((it) => rid >= (it.minRid ?? 0))
-        : PALETTE_LOOP_OPS;
+        : rid === 3
+          ? PALETTE_CELL_RW_OPS
+          : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
         const btn = h('button', 'rf-sbtn mono' + (unlocked ? '' : ' is-locked'));
@@ -2140,36 +2160,50 @@ export function createMemTreeController({
   function simulateRegionTrace(rid) {
     const bits = ex.mt_w_cur_bits();
     const rows = Math.max(1, ex.mt_w_cur_rows());
+    const fault = ex.mt_w_reg_fault(rid);
     const mask = bits >= 32 ? 0xFFFFFFFF : (((1 << bits) - 1) >>> 0);
     const bad0 = (ex.mt_w_bad(0) >>> 0) & mask;
     const good0 = (ex.mt_w_good(0) >>> 0) & mask;
     const pLen = ex.mt_w_prog_len();
-    const isLoopRegion = rid >= 4 && rid < 10;
+    const usesMemTables = rid >= 3 && rid < 10;
 
     const regs = new Uint32Array(32);
     const memBad = new Map();
-    const memGood = new Map();
+    const memDmg = new Map();
+    const memAux = new Map();
     const memRemap = new Map();
 
-    if (isLoopRegion) {
+    const WORDS_BASE = 0x80000000 >>> 0;
+    const DMG_BASE   = 0x80000400 >>> 0;
+    const AUX_BASE   = 0x80000800 >>> 0;
+    const REMAP_BASE = 0x80000C00 >>> 0;
+
+    if (usesMemTables) {
       const sampleRows = Math.min(rows, 128);
       for (let r = 0; r < sampleRows; r++) {
-        memBad.set((0x1000 + r * 4) >>> 0, ex.mt_w_bad(r) >>> 0);
-        memGood.set((0x3000 + r * 4) >>> 0, ex.mt_w_good(r) >>> 0);
-        memRemap.set((0x4000 + r * 4) >>> 0, (0x1000 + r * 4) >>> 0);
+        const b = (ex.mt_w_bad(r) >>> 0) & mask;
+        const g = (ex.mt_w_good(r) >>> 0) & mask;
+        let aux = (b ^ g) & mask;
+        if (fault === 1) aux = (~(b & ~g)) & mask;      // FLT_STUCK1 clear mask
+        else if (fault === 2) aux = ((~b) & g) & mask;  // FLT_STUCK0 set mask
+        const physIdx = (rid === 9) ? ((r + 3) % sampleRows) : r;
+        memBad.set((WORDS_BASE + physIdx * 4) >>> 0, b);
+        memDmg.set((DMG_BASE + r) >>> 0, b !== g ? 1 : 0);
+        memAux.set((AUX_BASE + physIdx * 4) >>> 0, aux);
+        memRemap.set((REMAP_BASE + r * 4) >>> 0, (WORDS_BASE + physIdx * 4) >>> 0);
       }
-      regs[10] = 0x1000; // a0 = bad buffer ptr
-      regs[11] = 0x2000; // a1 = bitmap / aux ptr
-      regs[12] = rows >>> 0; // a2 = row count
-      regs[13] = mask >>> 0; // a3 = bitmask
-      regs[14] = 0x3000; // a4 = parity / good ptr
-      regs[15] = 0x4000; // a5 = remap ptr
+      regs[10] = WORDS_BASE;
+      regs[11] = DMG_BASE;
+      regs[12] = rows >>> 0;
+      regs[13] = mask >>> 0;
+      regs[14] = AUX_BASE;
+      regs[15] = REMAP_BASE;
     } else {
-      regs[10] = bad0; // a0 = bad word
-      regs[11] = good0; // a1 = target good word
-      regs[12] = 1; // a2 = 1
-      regs[13] = mask; // a3 = bitmask
-      regs[14] = rows >>> 0; // a4 = rows
+      regs[10] = bad0;
+      regs[11] = good0;
+      regs[12] = 1;
+      regs[13] = mask;
+      regs[14] = rows >>> 0;
     }
 
     const insns = [];
@@ -2187,9 +2221,14 @@ export function createMemTreeController({
     const readWord = (addr) => {
       const a = (addr >>> 0) & ~3;
       if (memBad.has(a)) return memBad.get(a) >>> 0;
-      if (memGood.has(a)) return memGood.get(a) >>> 0;
+      if (memAux.has(a)) return memAux.get(a) >>> 0;
       if (memRemap.has(a)) return memRemap.get(a) >>> 0;
       return 0;
+    };
+    const readByte = (addr) => {
+      const a = addr >>> 0;
+      if (memDmg.has(a)) return memDmg.get(a) & 0xFF;
+      return readWord(a) & 0xFF;
     };
     const writeWord = (addr, val) => {
       const a = (addr >>> 0) & ~3;
@@ -2202,9 +2241,12 @@ export function createMemTreeController({
       a2: regs[12] >>> 0,
       a3: regs[13] >>> 0,
       a4: regs[14] >>> 0,
+      a5: regs[15] >>> 0,
+      ra: regs[1] >>> 0,
       t0: regs[5] >>> 0,
       t1: regs[6] >>> 0,
       t2: regs[7] >>> 0,
+      t3: regs[28] >>> 0,
     });
 
     const initialRegs = snapRegs();
@@ -2213,6 +2255,7 @@ export function createMemTreeController({
     let halted = false;
     let loopCapHit = false;
     const MAX_STEPS = 64;
+    const row0Addr = rid === 9 ? (memRemap.get(REMAP_BASE) >>> 0) : WORDS_BASE;
 
     for (let s = 0; s < MAX_STEPS && pc >= 0 && pc < insns.length && !halted; s++) {
       const ins = insns[pc];
@@ -2248,11 +2291,11 @@ export function createMemTreeController({
         case 10: writeReg(ins.rd, (v1 & v2) >>> 0); break; // and
         case 11: writeReg(ins.rd, (v1 | v2) >>> 0); break; // or
         case 12: writeReg(ins.rd, readWord((v1 + imm) >>> 0)); break; // lw
-        case 20: writeReg(ins.rd, readWord((v1 + imm) >>> 0) & 0xFF); break; // lbu
+        case 20: writeReg(ins.rd, readByte((v1 + imm) >>> 0)); break; // lbu
         case 13: { // sw
           const addr = (v1 + imm) >>> 0;
           writeWord(addr, v2);
-          note = `mem[${hex32(addr, 4)}]=${hex32(v2, Math.max(2, Math.ceil(bits / 4)))}`;
+          note = `mem[${hex32(addr, 8)}]=${fmtStageShort(v2, bits)}`;
           break;
         }
         case 14: if (v1 === v2) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
@@ -2260,12 +2303,21 @@ export function createMemTreeController({
         case 16: if ((v1 | 0) < (v2 | 0)) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
         case 17: if ((v1 | 0) >= (v2 | 0)) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
         case 18: writeReg(ins.rd, nextPc); nextPc = pc + imm; note = `jump → #${nextPc}`; break;
-        case 19: halted = true; note = 'ret'; break;
+        case 19: {
+          if (regs[ins.rs1] > 0 && regs[ins.rs1] < insns.length) {
+            nextPc = regs[ins.rs1] >>> 0;
+            note = `ret → #${nextPc}`;
+          } else {
+            halted = true;
+            note = 'ret';
+          }
+          break;
+        }
         default: break;
       }
 
-      const curOut0 = isLoopRegion
-        ? ((memBad.get(0x1000) >>> 0) & mask)
+      const curOut0 = usesMemTables
+        ? ((memBad.get(row0Addr) >>> 0) & mask)
         : ((regs[10] >>> 0) & mask);
 
       trace.push({
@@ -2293,10 +2345,11 @@ export function createMemTreeController({
     return {
       bits,
       rows,
+      fault,
       mask,
       bad0,
       good0,
-      isLoopRegion,
+      isLoopRegion: usesMemTables,
       initialRegs,
       finalRegs,
       finalOut0,
@@ -2406,13 +2459,17 @@ export function createMemTreeController({
         ? `Step ${inspected.step}/${sim.trace.length} · ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'} Still Wrong`
         : `Failed: Row 0 Output Off by ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'}`;
       if (liveOut0 === sim.bad0 && !inspected) {
-        reasons.push(`Output stayed equal to BAD (${fmtStageVal(sim.bad0, sim.bits)}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0]' : 'a0'}.`);
+        reasons.push(`Output stayed equal to BAD (${fmtStageVal(sim.bad0, sim.bits)}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0] (remember sw t0, 0(a0))' : 'a0'}.`);
       }
-      if (stuck1 !== 0) {
-        reasons.push(`Bits stuck at 1 (must be 0): mask ${fmtStageVal(stuck1, sim.bits)} — clear them with andi / and or flip with xori.`);
-      }
-      if (stuck0 !== 0) {
-        reasons.push(`Bits stuck at 0 (must be 1): mask ${fmtStageVal(stuck0, sim.bits)} — set them with ori / or or flip with xori.`);
+      if (sim.fault === 3) {
+        reasons.push(`Shifted-bit fault: BAD (${fmtStageVal(sim.bad0, sim.bits)}) is shifted left relative to GOOD (${fmtStageVal(sim.good0, sim.bits)}) — slide the bits right with srli t0, t0, <shift>.`);
+      } else {
+        if (stuck1 !== 0) {
+          reasons.push(`Bits stuck at 1 (must be 0): mask ${fmtStageVal(stuck1, sim.bits)} — clear them with andi / and or flip with xori.`);
+        }
+        if (stuck0 !== 0) {
+          reasons.push(`Bits stuck at 0 (must be 1): mask ${fmtStageVal(stuck0, sim.bits)} — set them with ori / or or flip with xori.`);
+        }
       }
       reasons.push(`Exact differing bit positions: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''} (XOR ${fmtStageVal(diffMask, sim.bits)}).`);
       if (pLen > budgetSize) {
@@ -2552,12 +2609,22 @@ export function createMemTreeController({
         writtenRegs.add(st.changedReg);
       }
     }
-    const singleStage = rid <= 3;
-    const unitLbl = STAGE_UNIT_NAMES[rid] || 'value';
+    const singleStage = rid <= 2;
+    const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
+    const stageRegKeys = rid === 3
+      ? ['a0', 't0']
+      : (rid === 4 || rid === 7)
+        ? ['a0', 'a2', 't0']
+        : rid === 5
+          ? ['a0', 'a2', 'a4', 't0', 't1']
+          : rid === 6
+            ? ['a0', 'a1', 'a2', 'a4', 't0', 't1']
+            : rid === 8
+              ? ['a0', 'a2', 'a4', 't0', 't1', 't2', 't3']
+              : ['a0', 'a2', 'a4', 'a5', 't0', 't1', 't2', 'ra'];
     const activeRegKeys = singleStage
       ? ['a0', ...Array.from(writtenRegs).filter((k) => k !== 'a0')]
-      : ['a0', 'a2', 'a4', ...(rid >= 6 ? ['a1'] : []), ...(rid >= 7 ? ['a5'] : []), 't0', 't1', 't2']
-          .concat(Array.from(writtenRegs).filter((k) => !['a0', 'a1', 'a2', 'a4', 'a5', 't0', 't1', 't2'].includes(k)));
+      : stageRegKeys.concat(Array.from(writtenRegs).filter((k) => !stageRegKeys.includes(k)));
     regKick.append(
       h('span', '', singleStage
         ? (activeRegKeys.length === 1 ? `Active Register (${sim.bits}-bit ${unitLbl})` : `Sandbox Registers (${sim.bits}-bit)`)
@@ -2923,6 +2990,8 @@ export function createMemTreeController({
         bits,
         shape: SHAPE_NAMES[ex.mt_w_reg_shape(rid)] || '',
         fault: FAULT_NAMES[ex.mt_w_reg_fault(rid)] || '',
+        recommendedOp: stageFocusOp(rid),
+        exampleOp: stageExampleOp(rid),
         hint: readStr(ex, ex.mt_w_reg_hint(rid)),
         repairedCount: countRepaired10(),
         starCount: countStars10(),

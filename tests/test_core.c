@@ -2285,18 +2285,17 @@ static void test_issue86_rules_v2(void) {
         u32 hlen = mt_fmt_preload_header(&mt, 4u, hdr, sizeof hdr);
         CHECK(hlen > 0u && strstr(hdr, "0x8000_0000") != NULL && strstr(hdr, "a1") != NULL,
               "R4 preload header lists a0=0x8000_0000 and a1");
-        /* Build a 48-instruction straight-line unrolled attempt for R4 (12 words x 4 insns) */
-        MtInstr unrolled[48];
+        /* Build a 36-instruction straight-line unrolled attempt for R4 (12 words x 3 insns) */
+        MtInstr unrolled[36];
         for (u32 w = 0u; w < 12u; w++) {
             u32 off = w * 4u;
-            unrolled[w * 4u + 0u] = (MtInstr){ MTOP_LW,  6u, 10u, 0u, (i32)off };
-            unrolled[w * 4u + 1u] = (MtInstr){ MTOP_LW,  7u, 14u, 0u, (i32)off };
-            unrolled[w * 4u + 2u] = (MtInstr){ MTOP_XOR, 6u,  6u, 7u, 0 };
-            unrolled[w * 4u + 3u] = (MtInstr){ MTOP_SW,  0u, 10u, 6u, (i32)off };
+            unrolled[w * 3u + 0u] = (MtInstr){ MTOP_LW,   5u, 10u, 0u, (i32)off };
+            unrolled[w * 3u + 1u] = (MtInstr){ MTOP_ANDI, 5u,  5u, 0u, 0x55 };
+            unrolled[w * 3u + 2u] = (MtInstr){ MTOP_SW,   0u, 10u, 5u, (i32)off };
         }
         MtRunResult ur;
-        mt_run_program(&mt, unrolled, 48u, &ur);
-        CHECK(ur.outcome == MT_RES_OVER_BUDGET, "R4 48-insn unrolled rejected even on Easy (outcome=%u)", ur.outcome);
+        mt_run_program(&mt, unrolled, 36u, &ur);
+        CHECK(ur.outcome == MT_RES_OVER_BUDGET, "R4 36-insn unrolled rejected even on Easy (outcome=%u)", ur.outcome);
         CHECK(ur.too_long_loop_hint == 1u, "R4 unrolled sets too_long_loop_hint=1");
         CHECK(ur.bounty_paid == 0u, "rejected unrolled run pays 0 Bytes");
     }

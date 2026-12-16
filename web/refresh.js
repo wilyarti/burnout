@@ -6,7 +6,7 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.96';
-import { createMemTreeController } from './refresh_memtree.js?v=20261217.111';
+import { createMemTreeController } from './refresh_memtree.js?v=20261217.112';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
@@ -2335,7 +2335,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261216.50');
+  core = await loadCore('./refresh.wasm?v=20261217.112');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -3092,18 +3092,64 @@ async function boot() {
   }
 
   function syncBoardGridFromMemTree() {
-    if (!ex.mt_w_repaired_mask || !ex.rf_sync_field_tier) return false;
+    if (!ex.mt_w_repaired_mask || !ex.rf_sync_field_tier) {
+      return { grew: false, newOres: false, newBank: false, notes: [] };
+    }
     const mask = ex.mt_w_repaired_mask();
     let fixed = 0;
     for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) fixed++;
-    // 0->1x1, 1->2x1, 2..3->4x1, 4..6->4x4, 7+->8x8
-    const targetTier = fixed >= 7 ? 4 : fixed >= 4 ? 3 : fixed >= 2 ? 2 : fixed >= 1 ? 1 : 0;
+
+    // Unified lockstep board & fault progression:
+    //   0 -> 1x1 Soft
+    //   1 -> 2x1 Soft (R1 Nibble)
+    //   2..3 -> 4x1 Soft (R2 Byte, R3 Cell R/W)
+    //   4..5 -> 4x4 + Deep 2-hit + bne loops (R4 4x4 Loop, R5 Framebuffer)
+    //   6 -> 8x8 + Short (-4 B) & Toggle + beq skips & Macros (R6 Hole Page)
+    //   7 -> 8x8 + Leaky & Dense + srli/slli (R7 Shift Array)
+    //   8 -> 8x8 + TICKS/blt (R8 Ring Buffer)
+    //   9+ -> 8x8 + Coupled + Dual-Bank + jal/ret Functions (R9 Remap)
+    const targetTier = fixed >= 6 ? 4 : fixed >= 4 ? 3 : fixed >= 2 ? 2 : fixed >= 1 ? 1 : 0;
     const grew = ex.rf_sync_field_tier(targetTier) === 1;
-    if (grew) {
+
+    let targetOreMask = 1; // ORE_PLAIN (Soft)
+    if (fixed >= 4) targetOreMask |= (1 << 1);            // ORE_TOUGH (◆ Deep)
+    if (fixed >= 6) targetOreMask |= (1 << 6) | (1 << 4); // ORE_DUD (✕ Short) + ORE_PARITY (⇄ Toggle)
+    if (fixed >= 7) targetOreMask |= (1 << 2) | (1 << 5); // ORE_UNSTABLE (⚡ Leaky) + ORE_RICH (★ Dense)
+    if (fixed >= 9) targetOreMask |= (1 << 3);            // ORE_LINKED (∞ Coupled)
+    const prevOreMask = ex.rf_ore_mask ? (ex.rf_ore_mask() >>> 0) : 1;
+    const newOres = ex.rf_sync_ore_mask ? (ex.rf_sync_ore_mask(targetOreMask) === 1) : false;
+
+    const targetDroneTier =
+      fixed >= 9 ? 9 :
+      fixed >= 8 ? 8 :
+      fixed >= 7 ? 6 :
+      fixed >= 6 ? 5 :
+      fixed >= 4 ? 4 :
+      fixed >= 2 ? 2 :
+      fixed >= 1 ? 1 : 0;
+    const droneSynced = ex.rf_sync_drone_tier ? (ex.rf_sync_drone_tier(targetDroneTier) === 1) : false;
+    const newBank = (fixed >= 9 && ex.rf_sync_bank_unlock) ? (ex.rf_sync_bank_unlock(1) === 1) : false;
+
+    const notes = [];
+    if (grew) notes.push(`Board ${ex.rf_w()}×${ex.rf_h()}`);
+    if (newOres) {
+      const added = targetOreMask & (~prevOreMask);
+      const names = [];
+      if (added & (1 << 1)) names.push('◆ Deep');
+      if (added & (1 << 6)) names.push('✕ Short');
+      if (added & (1 << 4)) names.push('⇄ Toggle');
+      if (added & (1 << 2)) names.push('⚡ Leaky');
+      if (added & (1 << 5)) names.push('★ Dense');
+      if (added & (1 << 3)) names.push('∞ Coupled');
+      if (names.length) notes.push(`${names.join(' & ')} cells`);
+    }
+    if (newBank) notes.push('Dual-Bank');
+
+    if (grew || newOres || droneSynced || newBank) {
       saveProgress();
       renderAll();
     }
-    return grew;
+    return { grew, newOres, newBank, notes };
   }
 
   let coach = null;
@@ -3161,16 +3207,16 @@ async function boot() {
     onCoachRegion: () => coach?.onRegionChanged(),
     onRegionRepaired: (_rid, bytes, info) => {
       syncRfBankToMtBytes(ex.mt_w_recovered_bytes());
-      const grew = syncBoardGridFromMemTree();
-      if (grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
+      const sync = syncBoardGridFromMemTree();
+      if (sync.grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);
-      const gridNote = grew ? ` Grid expanded to ${ex.rf_w()}×${ex.rf_h()}!` : '';
+      const gridNote = sync.notes.length ? ` Unlocked: ${sync.notes.join(' + ')}!` : '';
       showBanner(`✅ Memory region permanently repaired (+${bytes} B recovered)!${gridNote}`, true);
       saveProgress();
       renderHud();
       renderShopStrip();
       if (info && info.toRid !== info.fromRid) {
-        if (grew) info.toMeta = `${info.toMeta} · Grid expanded to ${ex.rf_w()}×${ex.rf_h()}!`;
+        if (sync.notes.length) info.toMeta = `${info.toMeta} · ${sync.notes.join(' + ')}!`;
         playHardwareTransition(bytes, info);
       }
     },
