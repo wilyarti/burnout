@@ -2085,8 +2085,10 @@ static void test_mem_tree_and_lessons(void) {
     mt_select_region(&mt, 0u);
     CHECK(mt_check_complete(&mt) == 0u && mt.recovered_bytes == bytes_after_all, "one-time repair never double-pays");
 
-    /* CPU boot ending succeeds once all 10 regions repaired */
-    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds after all 10 regions repaired");
+    /* CPU boot ending requires both all 10 regions AND DMA Boot Bus (U9) */
+    CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked without DMA Boot Bus unlock");
+    mt.unlock_lvl[9u] = 1u;
+    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds after all 10 regions + DMA Boot Bus");
 }
 
 
@@ -2101,11 +2103,26 @@ static void test_issue74_progression_and_shapes(void) {
         u32 par = sp->par;
         u32 bud = mt_region_budget(r);
         CHECK(par >= 1u && bud >= par + 2u, "region %u budget >= par+2 (%u vs %u)", r, bud, par);
+        if (r >= 2u) {
+            CHECK(sp->power_cost >= mt_region_get(r - 1u)->power_cost * 2u,
+                  "region %u power_cost grows exponentially (%u)", r, sp->power_cost);
+        }
     }
 
-    /* 2. Over-budget run -> MT_RES_OVER_BUDGET, 0 bytes, no state change, streak increments to 3 */
+    /* 2. Fresh init starts with empty program and only R0 powered; unpowered R1 returns MT_RES_LOCKED */
     MemTreeState mt;
     mt_init(&mt);
+    CHECK(mt.prog_len == 0u && mt.powered_mask == 1u, "mt_init starts with empty program and only R0 powered");
+    mt_select_region(&mt, 1u);
+    {
+        u32 n1 = 0u;
+        const MtInstr *ref1 = mt_ref_prog(1u, &n1);
+        MtRunResult rlock;
+        mt_run_program(&mt, ref1, n1, &rlock);
+        CHECK(rlock.outcome == MT_RES_LOCKED, "unpowered R1 returns MT_RES_LOCKED");
+    }
+
+    /* 3. Over-budget run on R0 -> MT_RES_OVER_BUDGET, 0 bytes, no state change, streak increments to 3 */
     mt_select_region(&mt, 0u);
     u32 n_ref = 0u;
     const MtInstr *ref0 = mt_ref_prog(0u, &n_ref);
@@ -2124,7 +2141,7 @@ static void test_issue74_progression_and_shapes(void) {
         CHECK(mt.over_budget_streak[0u] == attempt, "over_budget_streak increments to %u", attempt);
     }
 
-    /* 3. Just-in-budget run (3 ticks <= budget 3, > par 1) -> MT_RES_OK, auto-advances to Region 1 */
+    /* 4. Just-in-budget run (3 ticks <= budget 3, > par 1) -> MT_RES_OK, auto-advances to Region 1 */
     MtInstr ok_prog[MT_MAX_PROG];
     ok_prog[0u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
     ok_prog[1u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
@@ -2132,18 +2149,18 @@ static void test_issue74_progression_and_shapes(void) {
     MtRunResult r_ok;
     mt_run_program(&mt, ok_prog, 3u, &r_ok);
     CHECK(r_ok.outcome == MT_RES_OK && r_ok.used_ticks == 3u, "at-budget run succeeds");
-    CHECK(r_ok.bounty_paid == 40u && mt.recovered_bytes == 40u, "at-budget pays base bounty 40 B");
-    CHECK(mt.active_region == 1u, "auto-advances from Region 0 to Region 1");
+    CHECK(r_ok.bounty_paid == 30u && mt.recovered_bytes == 30u, "at-budget pays base bounty 30 B");
+    CHECK(mt.active_region == 1u && mt.prog_len == 0u, "auto-advances to Region 1 with empty program");
     CHECK(mt.over_budget_streak[0u] == 0u, "streak resets on success");
 
-    /* 4. Replay Region 0 at par (1 tick) -> MT_RES_PAR, pays ONLY improvement delta */
+    /* 5. Replay Region 0 at par (1 tick) -> MT_RES_PAR, pays ONLY improvement delta */
     mt_select_region(&mt, 0u);
     MtRunResult r_par;
     mt_run_program(&mt, ref0, n_ref, &r_par);
     CHECK(r_par.outcome == MT_RES_PAR && r_par.used_ticks == 1u, "replay at par achieves MT_RES_PAR");
-    u32 full_par_bounty = mt_calc_bounty(40u, 1u, 3u, 1u);
-    CHECK(full_par_bounty > 40u, "par bonus exceeds base bounty");
-    CHECK(r_par.bounty_paid == full_par_bounty - 40u, "replay pays only delta (%u)", r_par.bounty_paid);
+    u32 full_par_bounty = mt_calc_bounty(30u, 1u, 3u, 1u);
+    CHECK(full_par_bounty > 30u, "par bonus exceeds base bounty");
+    CHECK(r_par.bounty_paid == full_par_bounty - 30u, "replay pays only delta (%u)", r_par.bounty_paid);
     CHECK(mt.recovered_bytes == full_par_bounty, "total bytes equals par bounty without double-pay");
 
     /* Replay again at par -> 0 delta */
@@ -2152,11 +2169,28 @@ static void test_issue74_progression_and_shapes(void) {
     mt_run_program(&mt, ref0, n_ref, &r_again);
     CHECK(r_again.bounty_paid == 0u && mt.recovered_bytes == full_par_bounty, "second par replay pays 0");
 
-    /* 5. Solvability proof & shape op assertions across all 10 regions + strict 10-region CPU boot */
+    /* 6. Joined gate checks on R1 (needs R0 fixed + Drone Tier 1 + Unlock 1 andi + 80 B) */
+    CHECK(mt_can_power_region(&mt, 1u, 0u) == 0u, "R1 power-up blocked without Drone Tier 1 & Unlock 1");
+    CHECK(mt_buy_unlock(&mt, 1u) == 1u, "Unlock 1 (andi/and, 50 B) bought from R0 par bounty");
+    CHECK(mt_can_power_region(&mt, 1u, 1u) == 0u, "R1 power-up blocked when Bytes < 80 B");
+    mt.recovered_bytes += 80u; /* Drone earned Bytes */
+    CHECK(mt_can_power_region(&mt, 1u, 0u) == 0u, "R1 power-up still blocked when drone_tier == 0");
+    CHECK(mt_power_region(&mt, 1u, 1u) == 1u, "R1 power-up succeeds when all 4 joined gates are met");
+    CHECK(((mt.powered_mask >> 1u) & 1u) == 1u, "R1 marked powered");
+
+    /* 7. Solvability proof & shape op assertions across all 10 joined regions + strict CPU boot */
     mt_init(&mt);
     for (u32 r = 0u; r < 10u; r++) {
-        for (u32 pass = 0u; pass < 3u; pass++) {
-            for (u32 u = 0u; u < mt_unlock_count(); u++) mt_buy_unlock(&mt, u);
+        const MemRegionSpec *sp = mt_region_get(r);
+        /* Fund unlocks & region power-up from modeled Drone earnings */
+        mt.recovered_bytes += 200000u;
+        for (u32 u = 0u; u < mt_unlock_count(); u++) {
+            if (((sp->req_unlock_mask >> u) & 1u) && mt.unlock_lvl[u] == 0u) {
+                for (u32 p = 1u; p <= u; p++) if (mt.unlock_lvl[p] == 0u) mt_buy_unlock(&mt, p);
+            }
+        }
+        if (((mt.powered_mask >> r) & 1u) == 0u) {
+            CHECK(mt_power_region(&mt, r, sp->req_drone_tier) == 1u, "power region %u with drone tier %u", r, sp->req_drone_tier);
         }
         CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
         mt_select_region(&mt, r);
@@ -2187,7 +2221,7 @@ static void test_issue74_progression_and_shapes(void) {
         CHECK(mt.unlock_lvl[u] == un->max_level, "unlock %u maxed from single currency", u);
     }
     CHECK((mt.repaired_mask & 0x3FFu) == 0x3FFu, "all 10 regions repaired");
-    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds only after all 10 regions");
+    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds only after all 10 regions + DMA Boot Bus");
 }
 
 int main(void) {

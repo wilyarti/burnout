@@ -5,9 +5,9 @@ import { drawRobot } from './world.js?v=20261215.37';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.37';
 import { createRefreshMusic } from './music.js?v=20261215.37';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.37';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.39';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.39';
-import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.39';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.45';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.47';
+import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
@@ -179,7 +179,6 @@ let lastStepAt = 0;
 let lastSaveAt = 0;
 let showDetails = false;
 let hintLevel = 0;
-let fsTried = false;
 let wrapAnim = null;
 let canvasCssW = 0, canvasCssH = 0;
 let workspace = null;
@@ -196,7 +195,7 @@ const BOT_ROWS = [
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.37';
+botImg.src = 'assets/bot_sheet.webp?v=20261216.43';
 
 const botAnim = {
   state: 0,
@@ -253,7 +252,67 @@ const BUS_DATASHEETS = [
 ];
 
 let editIdx = -1;
+let insertAtIdx = -1;
+let codeTextMode = false;
 let draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
+let memTree = null;
+
+function syncRfBankToMtBytes(targetBytes) {
+  if (!ex || typeof ex.rf_save_words_count !== 'function') return;
+  const want = Math.max(0, targetBytes >>> 0);
+  if ((ex.rf_bank_power() >>> 0) === want) return;
+  const wc = ex.rf_save_words_count();
+  const words = [];
+  for (let i = 0; i < wc; i++) words.push(ex.rf_save_word(i) >>> 0);
+  words[3] = want;
+  for (let i = 0; i < wc; i++) ex.rf_load_stage(i, words[i]);
+  ex.rf_load_commit();
+}
+
+function countRepairedMemRegions() {
+  if (!ex || !ex.mt_w_repaired_mask) return 0;
+  const mask = ex.mt_w_repaired_mask() >>> 0;
+  let c = 0;
+  for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+  return c;
+}
+
+/* Joined bidirectional gate: Drone Code Tier k (1..9) requires Hardware Region k-1 repaired */
+function droneTierGate(nextTier) {
+  if (!ex || !ex.mt_w_is_repaired || nextTier < 1 || nextTier > 9) return { met: true, reqRid: -1 };
+  const reqRid = nextTier - 1;
+  return { met: ex.mt_w_is_repaired(reqRid) === 1, reqRid };
+}
+
+/* Joined bidirectional gate: DRAM Grid expansion requires matching Hardware Region milestones */
+function fieldTierGate(nextFieldTier) {
+  const reqFixed = [0, 1, 2, 4, 7][nextFieldTier] || 0;
+  const fixed = countRepairedMemRegions();
+  return { met: fixed >= reqFixed, reqFixed, fixed };
+}
+
+function syncMtBytesFromRfBank(saveNow = true) {
+  if (!ex || !ex.mt_w_set_state || !ex.mt_w_repaired_mask) return;
+  const bank = ex.rf_bank_power() >>> 0;
+  if ((ex.mt_w_recovered_bytes() >>> 0) !== bank) {
+    ex.mt_w_set_state(ex.mt_w_repaired_mask() >>> 0, bank);
+  }
+  if (memTree) memTree.syncExternalBytes(saveNow);
+}
+
+function stepDroneTick() {
+  const prevBank = ex.rf_bank_power() >>> 0;
+  const st = ex.rf_step();
+  const afterBank = ex.rf_bank_power() >>> 0;
+  if (afterBank > prevBank && ex.mt_w_recovered_bytes && ex.mt_w_set_state) {
+    const earned = afterBank - prevBank;
+    const nextBytes = ((ex.mt_w_recovered_bytes() >>> 0) + earned) >>> 0;
+    ex.mt_w_set_state(ex.mt_w_repaired_mask() >>> 0, nextBytes);
+    if (afterBank !== nextBytes) syncRfBankToMtBytes(nextBytes);
+    if (memTree) memTree.syncExternalBytes(false);
+  }
+  return st;
+}
 
 function activeQuestIdx() {
   const m = ex.rf_quest_mask();
@@ -305,14 +364,6 @@ function loadProgress() {
       userPaused = obj.paused;
     }
   } catch {}
-}
-
-function tryFullscreenOnce() {
-  if (fsTried) return;
-  fsTried = true;
-  const el = document.documentElement;
-  if (document.fullscreenElement || !el.requestFullscreen) return;
-  el.requestFullscreen().catch(() => {});
 }
 
 function toggleFullscreen() {
@@ -383,16 +434,17 @@ function capturePopup(ts) {
 
 function runLoop(ts) {
   if (!running) { rafId = 0; return; }
+  const inRom = ex.rf_pc() >= 256;
   const spdLv = ex.rf_upg_level(0);
   const mult = 1 + spdLv * 0.75;
   const baseMs = 240 / mult;
-  const interval = fast ? Math.max(14, Math.floor(baseMs / 4)) : baseMs;
+  const interval = inRom ? 16 : (fast ? Math.max(14, Math.floor(baseMs / 4)) : baseMs);
   if (!lastStepAt || ts - lastStepAt >= interval) {
     lastStepAt = ts;
-    const ticksPerFrame = (fast && spdLv >= 2) ? 2 : 1;
+    const ticksPerFrame = inRom ? 16 : ((fast && spdLv >= 2) ? 2 : 1);
     let st = 0;
     for (let k = 0; k < ticksPerFrame; k++) {
-      st = ex.rf_step();
+      st = stepDroneTick();
       capturePopup(ts);
       const wdir = ex.rf_last_wrap();
       if (wdir) wrapAnim = { dir: wdir, startTs: ts };
@@ -402,17 +454,24 @@ function runLoop(ts) {
         hintLevel = 0;
         if (lockin) lockin.trigger(ex.rf_row_mask(ex.rf_drone_y()), ex.rf_run_len(), { squashEl: $('rf-canvas').parentElement, regEl: $('rf-canvas').parentElement, codeEl: $('rf-prog') });
         const detailNote = showDetails ? (' ' + LATCH_DETAIL) : '';
-        showBanner(`★ Quest done: ${q.name} (+⚡${q.reward})!${detailNote}`, true);
+        showBanner(`★ Quest done: ${q.name} (+${q.reward} B)!${detailNote}`, true);
         saveProgress();
+        if (memTree) memTree.syncExternalBytes(true);
       }
       if (st !== 0) break;
+      if (inRom && ex.rf_pc() < 256) break;
     }
     if (music) music.drainFromWasm(ex, true, (1000 / Math.max(14, interval)) * ticksPerFrame);
-    if (ts - lastSaveAt > 4000) { lastSaveAt = ts; saveProgress(); }
+    if (ts - lastSaveAt > 4000) {
+      lastSaveAt = ts;
+      saveProgress();
+      if (memTree) memTree.syncExternalBytes(true);
+    }
     renderAll(ts);
     if (st !== 0) {
       stopRun();
       saveProgress();
+      if (memTree) memTree.syncExternalBytes(true);
       handleStopStatus(st);
       return;
     }
@@ -424,9 +483,13 @@ function runLoop(ts) {
 
 function handleStopStatus(st) {
   if (st === 3) {
-    showBanner('Capacitor empty — paused (no fail, banked ⚡ is safe!). Tap ▶ Run to recharge.', false);
+    showBanner('Capacitor empty — paused (no fail, banked B is safe!). Tap ▶ Run to recharge.', false);
   } else if (st === 2) {
-    showBanner('Program reached the end. Add a j loop to keep repairing continuously, or tap ▶ Run.', false);
+    if (ex.rf_op_unlocked(11, 0, 0)) {
+      showBanner('Program reached the end. Add a j loop to keep repairing continuously, or tap ▶ Run.', false);
+    } else {
+      showBanner('Program finished (+B earned). Tap ▶ Run again, unlock steering/j loop in 🛠 Tools, or open 🧠 Memory (+40 B/region).', false);
+    }
   }
 }
 
@@ -781,13 +844,32 @@ function getNextUnlockOffers() {
   const offers = [];
   const fCost = ex.rf_field_cost();
   if (fCost > 0) {
-    const nextF = FIELD_NAMES[ex.rf_field_tier() + 1] || 'Next';
-    offers.push({ label: `Field ${nextF}`, cost: fCost, canBuy: bank >= fCost, buy: () => ex.rf_buy_field() });
+    const nextFt = ex.rf_field_tier() + 1;
+    const nextF = FIELD_NAMES[nextFt] || 'Next';
+    const fg = fieldTierGate(nextFt);
+    offers.push({
+      label: fg.met ? `Field ${nextF}` : `🔒 Field ${nextF} (${fg.fixed}/${fg.reqFixed} reg)`,
+      cost: fCost,
+      canBuy: fg.met && bank >= fCost,
+      buy: () => fg.met && ex.rf_buy_field(),
+      onLocked: () => { if (workspace) workspace.setPanelOpen('memtree', true); },
+    });
   }
   const opCost = ex.rf_next_cost();
   if (opCost > 0) {
-    const t = TIER_UNLOCKS[ex.rf_unlocked_tier() + 1];
-    offers.push({ label: t ? t.name : 'Next Op', cost: opCost, canBuy: bank >= opCost, buy: () => ex.rf_unlock_next() });
+    const nextTier = ex.rf_unlocked_tier() + 1;
+    const t = TIER_UNLOCKS[nextTier];
+    const dg = droneTierGate(nextTier);
+    offers.push({
+      label: dg.met ? (t ? t.name : 'Next Op') : `🔒 ${t ? t.name : 'Next Op'} (fix R${dg.reqRid})`,
+      cost: opCost,
+      canBuy: dg.met && bank >= opCost,
+      buy: () => dg.met && ex.rf_unlock_next(),
+      onLocked: () => {
+        if (workspace) workspace.setPanelOpen('memtree', true);
+        if (memTree && dg.reqRid >= 0) memTree.selectNode(dg.reqRid);
+      },
+    });
   }
   const om = ex.rf_ore_mask();
   for (let o = 1; o < ORES.length; o++) {
@@ -835,13 +917,15 @@ function renderShopStrip() {
   for (const off of offers) {
     const btn = h('button', 'rf-shop-chip' + (off.canBuy ? ' can-buy' : ''));
     btn.type = 'button';
-    btn.append(h('span', null, off.label), h('small', 'mono', `⚡${off.cost}`));
+    btn.append(h('span', null, off.label), h('small', 'mono', `${off.cost} B`));
     btn.addEventListener('click', () => {
-      tryFullscreenOnce();
       if (off.canBuy && off.buy()) {
+        syncMtBytesFromRfBank(true);
         saveProgress();
         showBanner(`Unlocked ${off.label}!`, true);
         renderAll();
+      } else if (off.onLocked) {
+        off.onLocked();
       } else {
         openTree();
       }
@@ -987,7 +1071,10 @@ function renderProgram() {
   const list = $('rf-prog');
   list.replaceChildren();
   const n = ex.rf_prog_len();
-  const pcIdx = ex.rf_pc() >> 2;
+  const rawPc = ex.rf_pc();
+  const pcIdx = rawPc >> 2;
+  const inRomKind = rawPc >= 768 ? 768 : (rawPc >= 512 ? 512 : (rawPc >= 256 ? 256 : 0));
+  const callerIdx = inRomKind ? ((ex.rf_reg(1) - 4) >> 2) : -1;
 
   if (n === 0) {
     list.append(h('li', 'rf-empty', 'Draft is empty. Tap "+ Op" to build, then tap ⚡ Apply (your field keeps running!).'));
@@ -1001,11 +1088,12 @@ function renderProgram() {
   }
 
   for (let i = 0; i < n; i++) {
-    const isPc = !dirty && i === pcIdx;
     const op = ex.rf_instr_op(i);
     const rd = ex.rf_instr_rd(i);
     const imm = ex.rf_instr_imm(i);
     const isLibCall = op === 10 && rd === 1 && (imm === 256 || imm === 512 || imm === 768);
+    const isActiveRomCall = !dirty && inRomKind > 0 && isLibCall && imm === inRomKind && i === callerIdx;
+    const isPc = (!dirty && i === pcIdx) || isActiveRomCall;
     const li = h('li', 'rf-row' + (isPc ? ' is-pc' : '') + (isLibCall ? ' is-lib' : ''));
 
     /* Per-line execution heat bar */
@@ -1022,19 +1110,60 @@ function renderProgram() {
 
     /* Resolved branch-target gutter badge */
     if (isLibCall) {
-      const lbl = imm === 256 ? '→I2C' : imm === 512 ? '→SPI' : '→UART';
+      const baseLbl = imm === 256 ? '→I2C' : imm === 512 ? '→SPI' : '→UART';
+      const lbl = isActiveRomCall ? `${baseLbl} +${(rawPc - inRomKind) >> 2}` : baseLbl;
       li.append(h('span', 'rf-target is-rom mono', lbl));
     } else if (op >= 6 && op <= 11) {
       const tgt = i * 4 + imm;
-      const badge = tgt >= 0 && (tgt >> 2) < n ? `→${String(tgt).padStart(2, '0')}` : '→HALT';
+      const tgtIdx = tgt >> 2;
+      const loopsInit = tgt >= 0 && tgtIdx < n && ex.rf_instr_op(tgtIdx) === 10 && ex.rf_instr_rd(tgtIdx) === 1 && ex.rf_instr_imm(tgtIdx) === 256;
+      const badge = tgt >= 0 && tgtIdx < n
+        ? (loopsInit ? `⚠→${String(tgt).padStart(2, '0')} (re-inits I2C!)` : `→${String(tgt).padStart(2, '0')}`)
+        : '→HALT';
       li.append(h('span', 'rf-target mono', badge));
     } else if (showDetails) {
       const hex = '0x' + (ex.rf_word(i) >>> 0).toString(16).padStart(8, '0');
       li.append(h('span', 'rf-hex mono', hex));
     }
 
+    /* Inline per-line controls: insert before (+), move up (↑), move down (↓), delete (×) */
+    const acts = h('span', 'rf-row-acts');
+    const mkRowBtn = (txt, cls, title, disabled, onClick) => {
+      const b = h('button', 'rf-rbtn' + (cls ? ' ' + cls : ''), txt);
+      b.type = 'button';
+      b.title = title;
+      b.disabled = !!disabled;
+      b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+      return b;
+    };
+    acts.append(
+      mkRowBtn('+', '', `Insert line before ${String(i * 4).padStart(2, '0')}`, false, () => openSheet(-1, i)),
+      mkRowBtn('↑', '', 'Move line up', i === 0, () => {
+        if (ex.rf_move && ex.rf_move(i, -1)) {
+          dirty = true; saveProgress();
+          if (workspace) workspace.markDirty();
+          renderAll();
+        }
+      }),
+      mkRowBtn('↓', '', 'Move line down', i === n - 1, () => {
+        if (ex.rf_move && ex.rf_move(i, 1)) {
+          dirty = true; saveProgress();
+          if (workspace) workspace.markDirty();
+          renderAll();
+        }
+      }),
+      mkRowBtn('×', 'is-del', 'Delete line', false, () => {
+        if (ex.rf_delete(i)) {
+          dirty = true; saveProgress();
+          telemetry.emit('sandbox_op_delete', { idx: i });
+          if (workspace) workspace.markDirty();
+          renderAll();
+        }
+      })
+    );
+    li.append(acts);
+
     li.addEventListener('click', () => {
-      tryFullscreenOnce();
       if (isLibCall && imm === 256) {
         libExpanded = (libExpanded === i) ? -1 : i;
         renderProgram();
@@ -1107,7 +1236,7 @@ function closeTree() { $('rf-tree').hidden = true; }
 
 function renderTree() {
   const bank = ex.rf_bank_power();
-  $('rf-tree-title').textContent = `Skill Tree · ⚡${bank} banked`;
+  $('rf-tree-title').textContent = `Drone Skill Tree · ${bank} B`;
   for (const b of $('rf-tree-tabs').querySelectorAll('button')) {
     b.classList.toggle('is-on', b.dataset.branch === treeBranch);
   }
@@ -1120,14 +1249,24 @@ function renderTree() {
     const nextBox = h('div', 'rf-tree-box');
     const maxU = ex.rf_unlocked_tier();
     if (maxU + 1 < TIER_UNLOCKS.length) {
+      const nextTier = maxU + 1;
       const cost = ex.rf_next_cost();
-      const t = TIER_UNLOCKS[maxU + 1];
-      nextBox.append(h('strong', null, `Tier ${maxU + 1}/11 · ${t.name}`), h('div', null, t.desc));
-      const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ⚡${cost}`);
+      const t = TIER_UNLOCKS[nextTier];
+      const dg = droneTierGate(nextTier);
+      nextBox.append(h('strong', null, `Tier ${nextTier}/11 · ${t.name}`), h('div', null, t.desc));
+      if (!dg.met) {
+        nextBox.append(h('div', 'rf-mmio', `🔒 Joined Gate: Repair Hardware Region R${dg.reqRid} in 🧠 Memory Tree first.`));
+      }
+      const btn = h(
+        'button',
+        'rf-btn rf-primary',
+        dg.met ? `Unlock ${t.name} · ${cost} B` : `🔒 Repair Region R${dg.reqRid} first (${cost} B)`
+      );
       btn.type = 'button';
-      btn.disabled = bank < cost;
+      btn.disabled = !dg.met || bank < cost;
       btn.addEventListener('click', () => {
-        if (ex.rf_unlock_next()) {
+        if (dg.met && ex.rf_unlock_next()) {
+          syncMtBytesFromRfBank(true);
           saveProgress(); renderTree(); renderAll();
           showBanner(`Unlocked ${t.name}! Tap "▶ Watch" to see a 1-cell demo.`, true);
         }
@@ -1147,11 +1286,11 @@ function renderTree() {
       const lv = ex.rf_upg_level(k), cost = ex.rf_upg_cost(k);
       const card = h('div', 'rf-upg-card');
       card.append(h('strong', null, names[k][0]), h('span', 'mono', `Lv ${lv}/${names[k][1]}`));
-      const btn = h('button', 'rf-btn rf-pill', cost ? `⚡${cost}` : 'Max');
+      const btn = h('button', 'rf-btn rf-pill', cost ? `${cost} B` : 'Max');
       btn.type = 'button';
       btn.disabled = !cost || bank < cost;
       btn.addEventListener('click', () => {
-        if (ex.rf_buy_upg(k)) { saveProgress(); renderTree(); renderAll(); }
+        if (ex.rf_buy_upg(k)) { syncMtBytesFromRfBank(true); saveProgress(); renderTree(); renderAll(); }
       });
       card.append(btn);
       upgs.append(card);
@@ -1163,13 +1302,14 @@ function renderTree() {
     if (!hasArm) {
       box.append(
         h('strong', null, '⚡ Upgrade CPU: RISC-V (RV32I) → ARM64 (AArch64)'),
-        h('div', null, 'Unlocks the 64-bit ARM64 architecture (+25% Dual-Issue yield), authentic AArch64 assembly (mov/str/ldr/cbnz/bl/ret), and an 8-tier ARM64 Skill Tree with Post-Indexed Mine+Step, STP Dual-Cell Burst, and 128-bit NEON 4-Cell Row Sweep!')
+        h('div', null, 'Unlocks the 64-bit ARM64 architecture (+25% Dual-Issue yield), authentic AArch64 assembly (mov/str/ldr/cbnz/bl/ret), and an 8-tier ARM64 Skill Tree with Post-Indexed Repair+Step, STP Dual-Cell Burst, and 128-bit NEON 4-Cell Row Sweep!')
       );
-      const btn = h('button', 'rf-btn rf-primary', 'Unlock ARM64 Architecture · ⚡1800');
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock ARM64 Architecture · 1800 B');
       btn.type = 'button';
       btn.disabled = bank < 1800;
       btn.addEventListener('click', () => {
         if (ex.rf_buy_arm64()) {
+          syncMtBytesFromRfBank(true);
           saveProgress(); renderTree(); renderAll();
           showBanner('★ ARM64 (AArch64) Core Online! +25% Dual-Issue yield & new assembler active.', true);
         }
@@ -1198,11 +1338,12 @@ function renderTree() {
         const cost = ex.rf_arm64_next_cost();
         const t = ARM64_TIERS[curT + 1];
         nextBox.append(h('strong', null, `ARM64 Tier ${curT + 1}/7 · ${t.name}`), h('div', null, t.desc));
-        const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ⚡${cost}`);
+        const btn = h('button', 'rf-btn rf-primary', `Unlock ${t.name} · ${cost} B`);
         btn.type = 'button';
         btn.disabled = bank < cost;
         btn.addEventListener('click', () => {
           if (ex.rf_unlock_arm64_next()) {
+            syncMtBytesFromRfBank(true);
             saveProgress(); renderTree(); renderAll();
             showBanner(`Unlocked ARM64 ${t.name}!`, true);
           }
@@ -1246,12 +1387,20 @@ function renderTree() {
     const fBox = h('div', 'rf-tree-box');
     const ft = ex.rf_field_tier(), fCost = ex.rf_field_cost();
     if (fCost > 0) {
+      const fg = fieldTierGate(ft + 1);
       fBox.append(h('strong', null, `DRAM Grid: ${FIELD_NAMES[ft]} → ${FIELD_NAMES[ft + 1]}`));
-      const btn = h('button', 'rf-btn rf-primary', `Expand to ${FIELD_NAMES[ft + 1]} · ⚡${fCost}`);
+      if (!fg.met) {
+        fBox.append(h('div', 'rf-mmio', `🔒 Joined Gate: Repair ${fg.reqFixed} Memory Regions (${fg.fixed}/${fg.reqFixed}) to expand to ${FIELD_NAMES[ft + 1]}.`));
+      }
+      const btn = h(
+        'button',
+        'rf-btn rf-primary',
+        fg.met ? `Expand to ${FIELD_NAMES[ft + 1]} · ${fCost} B` : `🔒 Need ${fg.reqFixed} Regions Repaired`
+      );
       btn.type = 'button';
-      btn.disabled = bank < fCost;
+      btn.disabled = !fg.met || bank < fCost;
       btn.addEventListener('click', () => {
-        if (ex.rf_buy_field()) { saveProgress(); renderTree(); renderAll(); }
+        if (fg.met && ex.rf_buy_field()) { syncMtBytesFromRfBank(true); saveProgress(); renderTree(); renderAll(); }
       });
       fBox.append(btn);
     } else {
@@ -1266,19 +1415,19 @@ function renderTree() {
       h('div', null, 'Both banks generate power simultaneously! Switch via sw t0, BANK(gp) or the Bank 0/1 toggle.')
     );
     if (!hasBank) {
-      const btn = h('button', 'rf-btn rf-primary', 'Unlock Bank 1 · ⚡2800');
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock Bank 1 · 2800 B');
       btn.type = 'button';
       btn.disabled = bank < 2800;
       btn.addEventListener('click', () => {
-        if (ex.rf_buy_bank()) { saveProgress(); renderTree(); renderAll(); showBanner('DRAM Bank 1 unlocked — 2 banks running in parallel!', true); }
+        if (ex.rf_buy_bank()) { syncMtBytesFromRfBank(true); saveProgress(); renderTree(); renderAll(); showBanner('DRAM Bank 1 unlocked — 2 banks running in parallel!', true); }
       });
       bBox.append(btn);
     }
-    const reroll = h('button', 'rf-btn', '🎲 Vein Seeder (re-roll ore map) · ⚡50');
+    const reroll = h('button', 'rf-btn', '🎲 Vein Seeder (re-roll fault map) · 50 B');
     reroll.type = 'button';
     reroll.disabled = bank < 50;
     reroll.addEventListener('click', () => {
-      if (ex.rf_buy_reroll()) { saveProgress(); renderTree(); renderAll(); showBanner('Vein Seeder re-rolled ore layout across your banks!', true); }
+      if (ex.rf_buy_reroll()) { syncMtBytesFromRfBank(true); saveProgress(); renderTree(); renderAll(); showBanner('Vein Seeder re-rolled fault layout across your banks!', true); }
     });
     bBox.append(reroll);
     body.append(bBox);
@@ -1291,11 +1440,11 @@ function renderTree() {
       const cost = ex.rf_ore_cost(o);
       const card = h('div', 'rf-upg-card');
       card.append(h('strong', null, `${ore.glyph} ${ore.name} (${ore.rate})`), h('span', null, ore.desc));
-      const btn = h('button', 'rf-btn rf-pill', owned ? 'Active' : `⚡${cost}`);
+      const btn = h('button', 'rf-btn rf-pill', owned ? 'Active' : `${cost} B`);
       btn.type = 'button';
       btn.disabled = owned || bank < cost;
       btn.addEventListener('click', () => {
-        if (ex.rf_buy_ore(o)) { saveProgress(); renderTree(); renderAll(); }
+        if (ex.rf_buy_ore(o)) { syncMtBytesFromRfBank(true); saveProgress(); renderTree(); renderAll(); }
       });
       card.append(btn);
       oWrap.append(card);
@@ -1307,14 +1456,14 @@ function renderTree() {
     const hasC1 = !!ex.rf_core1_unlocked();
     cBox.append(
       h('strong', null, hasC1 ? '✓ Core 1 Co-Processor Online' : '🤖 Unlock Core 1 Autonomous Drone'),
-      h('div', null, 'Spawns a 2nd cyan-visor co-processor drone on the same persistent field — mines alongside Core 0 and skips Duds & Parity.')
+      h('div', null, 'Spawns a 2nd cyan-visor co-processor drone on the same persistent field — repairs alongside Core 0 and skips Shorts & Toggle cells.')
     );
     if (!hasC1) {
-      const btn = h('button', 'rf-btn rf-primary', 'Unlock Core 1 Drone · ⚡1400');
+      const btn = h('button', 'rf-btn rf-primary', 'Unlock Core 1 Drone · 1400 B');
       btn.type = 'button';
       btn.disabled = bank < 1400;
       btn.addEventListener('click', () => {
-        if (ex.rf_buy_core1()) { saveProgress(); renderTree(); renderAll(); showBanner('Core 1 Autonomous Drone deployed!', true); }
+        if (ex.rf_buy_core1()) { syncMtBytesFromRfBank(true); saveProgress(); renderTree(); renderAll(); showBanner('Core 1 Autonomous Drone deployed!', true); }
       });
       cBox.append(btn);
     } else {
@@ -1434,9 +1583,15 @@ function fmtDraft() {
 }
 
 function renderSheet() {
-  $('rf-sheet-title').textContent = editIdx < 0 ? 'Add instruction (live field keeps running)' : `Edit line ${editIdx * 4}`;
+  $('rf-sheet-title').textContent = editIdx < 0 ? 'Add Drone instruction (live board)' : `Edit line ${editIdx * 4}`;
   $('rf-sheet-save').textContent = editIdx < 0 ? 'Insert' : 'Save';
   $('rf-sheet-del').hidden = editIdx < 0;
+  const noteEl = $('rf-sheet-note');
+  if (noteEl) {
+    noteEl.textContent = ex.rf_unlocked_tier() < 2
+      ? 'Drone Sandbox ops — unlock steering (li/MOVE) & j loop in 🛠 Tools. For Memory Tree ops (xori, andi, ori…), open 🧠 Memory.'
+      : 'Drone Sandbox ops (live board). For Memory Tree bit-repair ops (xori, andi, ori…), open 🧠 Memory.';
+  }
 
   const pWrap = $('rf-presets');
   pWrap.replaceChildren();
@@ -1512,8 +1667,9 @@ function renderSheet() {
   $('rf-sheet-save').disabled = !ok;
 }
 
-function openSheet(idx) {
+function openSheet(idx, insertBefore = -1) {
   editIdx = idx;
+  insertAtIdx = idx < 0 ? insertBefore : -1;
   if (idx >= 0) {
     draft = {
       op: ex.rf_instr_op(idx),
@@ -1526,10 +1682,205 @@ function openSheet(idx) {
     draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
   }
   renderSheet();
+  if (insertAtIdx >= 0) {
+    $('rf-sheet-title').textContent = `Insert before line ${String(insertAtIdx * 4).padStart(2, '0')}`;
+  }
   $('rf-sheet').hidden = false;
 }
 
-function closeSheet() { $('rf-sheet').hidden = true; }
+function closeSheet() { $('rf-sheet').hidden = true; insertAtIdx = -1; }
+
+/* --- Keyboard Assembly Parser for Drone Sandbox (RV32I + ARM64 aliases + labels + hex/bin) --- */
+const DRONE_REGS = {
+  x0: 0, zero: 0, xzr: 0, ra: 1, x30: 1, lr: 1, sp: 2, gp: 3, x3: 3,
+  t0: 5, x5: 5, t1: 6, x6: 6, t2: 7, x7: 7, a0: 10, x10: 10, t3: 28, x28: 28,
+};
+const DRONE_ARM_REGS = { x0: 5, x1: 6, x2: 7, x3: 28, x4: 10, x28: 3, x30: 1, xzr: 0, sp: 2 };
+const DRONE_CONSTS = {
+  NORTH: 0, EAST: 1, SOUTH: 2, WEST: 3,
+  MOVE: 0, REPAIR: 4, SENSE: 8, TICKS: 12, POSX: 16, ROWMASK: 20, CELL: 24, VAL: 28,
+  GPIO: 32, SPI: 36, UART: 40, BANK: 44, MOVED: 48, SCAN: 52, STRESS: 56,
+  DRILL_INIT: 256, SCANNER_READ: 512, BEACON_TX: 768, HAS_MOVED: 1024,
+};
+
+function parseDroneInt(tok, labels, linePc) {
+  if (tok == null) return NaN;
+  const s = tok.trim().replace(/^#/, '');
+  if (!s) return NaN;
+  const up = s.toUpperCase();
+  if (Object.prototype.hasOwnProperty.call(DRONE_CONSTS, up)) return DRONE_CONSTS[up];
+  if (labels && Object.prototype.hasOwnProperty.call(labels, s.toLowerCase())) {
+    return labels[s.toLowerCase()] - linePc;
+  }
+  if (/^-?0b[01_]+$/i.test(s)) {
+    const neg = s.startsWith('-');
+    const v = parseInt(s.replace(/^-?0b/i, '').replace(/_/g, ''), 2);
+    return neg ? -v : v;
+  }
+  if (/^-?0x[0-9a-f_]+$/i.test(s)) {
+    const neg = s.startsWith('-');
+    const v = parseInt(s.replace(/^-?0x/i, '').replace(/_/g, ''), 16);
+    return neg ? -v : v;
+  }
+  if (/^-?\d+$/.test(s)) return parseInt(s, 10);
+  return NaN;
+}
+
+function parseDroneReg(tok) {
+  if (!tok) return -1;
+  const k = tok.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (isArm64() && Object.prototype.hasOwnProperty.call(DRONE_ARM_REGS, k)) return DRONE_ARM_REGS[k];
+  if (Object.prototype.hasOwnProperty.call(DRONE_REGS, k)) return DRONE_REGS[k];
+  return -1;
+}
+
+function parseDroneMem(rawTokens, startIdx) {
+  const joined = rawTokens.slice(startIdx).join(' ').trim();
+  // RV32I style: REPAIR(gp) or -4(sp)
+  const mRv = joined.match(/^([^(]+)\(([^)]+)\)$/);
+  if (mRv) {
+    const rs1 = parseDroneReg(mRv[2]);
+    const imm = parseDroneInt(mRv[1], null, 0);
+    if (rs1 >= 0 && !Number.isNaN(imm)) return { rs1, imm };
+  }
+  // ARM64 style: [x28, #REPAIR]
+  const mArm = joined.match(/^\[([^,\]]+)(?:,\s*([^\]]+))?\]$/);
+  if (mArm) {
+    const rs1 = parseDroneReg(mArm[1]);
+    const imm = mArm[2] ? parseDroneInt(mArm[2], null, 0) : 0;
+    if (rs1 >= 0 && !Number.isNaN(imm)) return { rs1, imm };
+  }
+  return null;
+}
+
+function parseDroneAsmLine(rawLine, labels = null, linePc = 0) {
+  const noComment = rawLine.replace(/(#|;|\/\/).*$/, '').trim();
+  if (!noComment) return { empty: true };
+  // Strip optional leading address prefix like "04  "
+  const clean = noComment.replace(/^\d{2}\s+/, '').replace(/^[A-Za-z_][\w]*:\s*/, '').trim();
+  if (!clean) return { empty: true };
+  const parts = clean.split(/[\s,]+/).filter(Boolean);
+  const op = parts[0].toLowerCase();
+  const a = parts.slice(1);
+
+  if (op === 'nop') return { op: 1, rd: 0, rs1: 0, rs2: 0, imm: 0 };
+  if (op === 'ret') return { op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 };
+  if (op === 'li' || op === 'mov') {
+    const rd = parseDroneReg(a[0]), imm = parseDroneInt(a[1], labels, linePc);
+    if (rd < 0 || Number.isNaN(imm)) return { error: `Use: ${op} t0, EAST` };
+    return { op: 0, rd, rs1: 0, rs2: 0, imm };
+  }
+  if (op === 'addi' || op === 'adds' || op === 'subs') {
+    const rd = parseDroneReg(a[0]), rs1 = parseDroneReg(a[1]);
+    let imm = parseDroneInt(a[2], labels, linePc);
+    if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: `Use: ${op} t2, t2, -1` };
+    if (op === 'subs') imm = -imm;
+    return { op: 1, rd, rs1, rs2: 0, imm };
+  }
+  const rOps = { add: 2, sub: 3, or: 15, orr: 15, xor: 16, eor: 16 };
+  if (op in rOps) {
+    const rd = parseDroneReg(a[0]), rs1 = parseDroneReg(a[1]), rs2 = parseDroneReg(a[2]);
+    if (rd < 0 || rs1 < 0 || rs2 < 0) return { error: `Use: ${op} t0, t1, t2` };
+    return { op: rOps[op], rd, rs1, rs2, imm: 0 };
+  }
+  const bitImmOps = { andi: 12, and: 12, slli: 13, lsl: 13, srli: 14, lsr: 14 };
+  if (op in bitImmOps) {
+    const rd = parseDroneReg(a[0]), rs1 = parseDroneReg(a[1]), imm = parseDroneInt(a[2], labels, linePc);
+    if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: `Use: ${op} t3, t1, 1` };
+    return { op: bitImmOps[op], rd, rs1, rs2: 0, imm };
+  }
+  if (op === 'lw' || op === 'ldr') {
+    const rd = parseDroneReg(a[0]), mem = parseDroneMem(a, 1);
+    if (rd < 0 || !mem) return { error: `Use: ${op} t1, SENSE(gp)` };
+    return { op: 4, rd, rs1: mem.rs1, rs2: 0, imm: mem.imm };
+  }
+  if (op === 'sw' || op === 'str') {
+    const rs2 = parseDroneReg(a[0]), mem = parseDroneMem(a, 1);
+    if (rs2 < 0 || !mem) return { error: `Use: ${op} x0, REPAIR(gp)` };
+    return { op: 5, rd: 0, rs1: mem.rs1, rs2, imm: mem.imm };
+  }
+  if (op === 'cbz' || op === 'cbnz') {
+    const rs1 = parseDroneReg(a[0]), imm = parseDroneInt(a[1], labels, linePc);
+    if (rs1 < 0 || Number.isNaN(imm)) return { error: `Use: ${op} x2, -12` };
+    return { op: op === 'cbz' ? 6 : 7, rd: 0, rs1, rs2: 0, imm };
+  }
+  const brOps = { beq: 6, bne: 7, blt: 8, 'b.lt': 8, bge: 9, 'b.ge': 9 };
+  if (op in brOps) {
+    const rs1 = parseDroneReg(a[0]), rs2 = parseDroneReg(a[1]), imm = parseDroneInt(a[2], labels, linePc);
+    if (rs1 < 0 || rs2 < 0 || Number.isNaN(imm)) return { error: `Use: ${op} t1, x0, 8` };
+    return { op: brOps[op], rd: 0, rs1, rs2, imm };
+  }
+  if (op === 'j' || op === 'b') {
+    const imm = parseDroneInt(a[0], labels, linePc);
+    if (Number.isNaN(imm)) return { error: `Use: ${op} -8 (or label)` };
+    return { op: 11, rd: 0, rs1: 0, rs2: 0, imm };
+  }
+  if (op === 'jal' || op === 'bl') {
+    if (a.length === 1) {
+      const imm = parseDroneInt(a[0], labels, linePc);
+      if (Number.isNaN(imm)) return { error: `Use: ${op} drill_init` };
+      return { op: 10, rd: 1, rs1: 0, rs2: 0, imm };
+    }
+    const rd = parseDroneReg(a[0]), imm = parseDroneInt(a[1], labels, linePc);
+    if (rd < 0 || Number.isNaN(imm)) return { error: `Use: jal ra, drill_init` };
+    return { op: 10, rd, rs1: 0, rs2: 0, imm };
+  }
+  if (op === 'jalr') {
+    const rd = a.length >= 2 ? parseDroneReg(a[0]) : 0;
+    const rs1 = a.length >= 2 ? parseDroneReg(a[1]) : parseDroneReg(a[0]);
+    const imm = a.length >= 3 ? parseDroneInt(a[2], labels, linePc) : 0;
+    if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: 'Use: jalr x0, ra, 0 (or ret)' };
+    return { op: 17, rd, rs1, rs2: 0, imm };
+  }
+  return { error: `Unknown op "${parts[0]}"` };
+}
+
+function assembleDroneText(source) {
+  const rawLines = source.split('\n');
+  const labels = {};
+  let pc = 0;
+  for (const raw of rawLines) {
+    const s = raw.replace(/(#|;|\/\/).*$/, '').trim();
+    if (!s) continue;
+    const m = s.match(/^([A-Za-z_][\w]*):\s*(.*)$/);
+    if (m) {
+      labels[m[1].toLowerCase()] = pc;
+      if (m[2].trim()) pc += 4;
+    } else {
+      pc += 4;
+    }
+  }
+  const insns = [];
+  pc = 0;
+  for (let ln = 0; ln < rawLines.length; ln++) {
+    const s = rawLines[ln].replace(/(#|;|\/\/).*$/, '').trim();
+    if (!s) continue;
+    const m = s.match(/^([A-Za-z_][\w]*):\s*(.*)$/);
+    const body = m ? m[2].trim() : s;
+    if (!body) continue;
+    const parsed = parseDroneAsmLine(body, labels, pc);
+    if (parsed.empty) continue;
+    if (parsed.error) return { error: `Line ${ln + 1}: ${parsed.error}` };
+    if (!ex.rf_op_unlocked(parsed.op, parsed.rs1, parsed.imm)) {
+      return { error: `Line ${ln + 1}: "${body}" is locked (unlock its Drone Tier in 🛠 Tools first).` };
+    }
+    insns.push(parsed);
+    pc += 4;
+  }
+  if (insns.length > ex.rf_line_cap()) {
+    return { error: `Too many lines (${insns.length}/${ex.rf_line_cap()}). Upgrade Line Cap or shorten your loop.` };
+  }
+  return { insns };
+}
+
+function syncCodeTextAreaFromProg() {
+  const ta = $('rf-code-ta');
+  if (!ta) return;
+  const lines = [];
+  const n = ex.rf_prog_len();
+  for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
+  ta.value = lines.join('\n');
+}
 
 /* --- 3-Bus Hardware Driver Side Puzzles & Logic Analyser (I2C, SPI, UART) --- */
 function stopI2cRun() {
@@ -1845,7 +2196,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261215.37');
+  core = await loadCore('./refresh.wasm?v=20261216.47');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -1863,8 +2214,8 @@ async function boot() {
   ex.rf_farm_apply();
 
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);
-  $('rf-upg-btn').addEventListener('click', () => { tryFullscreenOnce(); if (workspace) workspace.setPanelOpen('unlocks', true); else openTree(); });
-  $('rf-board-btn').addEventListener('click', () => { tryFullscreenOnce(); openBoard(); });
+  $('rf-upg-btn').addEventListener('click', () => { if (workspace) workspace.setPanelOpen('unlocks', true); else openTree(); });
+  $('rf-board-btn').addEventListener('click', () => { openBoard(); });
   $('rf-board-close').addEventListener('click', closeBoard);
   $('rf-board').addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
   $('rf-board-refresh').addEventListener('click', fetchScoreboard);
@@ -1963,7 +2314,6 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveProgress(); });
   window.addEventListener('pagehide', () => saveProgress());
   $('rf-quest-btn').addEventListener('click', () => {
-    tryFullscreenOnce();
     if (workspace) workspace.setPanelOpen('memtree', true);
   });
   $('rf-ng-region-btn')?.addEventListener('click', () => {
@@ -2002,10 +2352,9 @@ async function boot() {
   $('rf-demo-close').addEventListener('click', closeDemo);
   $('rf-demo-replay').addEventListener('click', playDemo);
   $('rf-demo').addEventListener('click', (e) => { if (e.target === $('rf-demo')) closeDemo(); });
-  $('rf-watch-btn').addEventListener('click', () => { tryFullscreenOnce(); playDemo(); });
+  $('rf-watch-btn').addEventListener('click', () => { playDemo(); });
 
   $('rf-dry-btn').addEventListener('click', () => {
-    tryFullscreenOnce();
     ex.rf_dry_run();
     const rate = fmtRate(ex.rf_dry_rate_x10());
     const wasted = ex.rf_dry_wasted();
@@ -2018,7 +2367,7 @@ async function boot() {
   });
 
   ex.i2c_w_init();
-  $('rf-i2c-btn').addEventListener('click', () => { tryFullscreenOnce(); telemetry.emit('bus_open', {}); openI2c(); });
+  $('rf-i2c-btn').addEventListener('click', () => { telemetry.emit('bus_open', {}); openI2c(); });
   $('rf-i2c-close').addEventListener('click', closeI2c);
   $('rf-i2c').addEventListener('click', (e) => { if (e.target === $('rf-i2c')) closeI2c(); });
   for (const b of $('rf-i2c-modes').querySelectorAll('button')) {
@@ -2035,7 +2384,6 @@ async function boot() {
   $('rf-i2c-reset').addEventListener('click', () => { stopI2cRun(); ex.i2c_w_reset(); renderI2c(); });
 
   $('rf-details-btn').addEventListener('click', () => {
-    tryFullscreenOnce();
     showDetails = !showDetails;
     $('rf-details-btn').setAttribute('aria-pressed', String(showDetails));
     if (workspace) workspace.setPanelOpen('tooltip', showDetails);
@@ -2043,7 +2391,6 @@ async function boot() {
   });
 
   $('rf-hint-btn').addEventListener('click', () => {
-    tryFullscreenOnce();
     hintLevel = (hintLevel % 3) + 1;
     const q = QUESTS[activeQuestIdx()];
     telemetry.emit('hint_used', { level: hintLevel, quest: q?.name || '' });
@@ -2052,7 +2399,6 @@ async function boot() {
   });
 
   $('rf-add-btn').addEventListener('click', () => {
-    tryFullscreenOnce();
     if (ex.rf_prog_len() >= ex.rf_line_cap()) {
       showBanner('Line cap reached (' + ex.rf_line_cap() + '). Upgrade Line Cap in CPU branch or use a loop!', false);
       return;
@@ -2061,7 +2407,6 @@ async function boot() {
   });
 
   $('rf-run').addEventListener('click', () => {
-    tryFullscreenOnce();
     if (dirty) {
       ex.rf_farm_apply();
       dirty = false;
@@ -2089,31 +2434,29 @@ async function boot() {
   });
 
   $('rf-step').addEventListener('click', () => {
-    tryFullscreenOnce();
     userPaused = true;
     stopRun();
     if (dirty) { ex.rf_farm_apply(); dirty = false; }
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
     if (ex.rf_status() !== 0) ex.rf_farm_apply();
-    const st = ex.rf_step();
+    const st = stepDroneTick();
     telemetry.emit('sandbox_step', { pc: ex.rf_pc(), status: st });
     capturePopup(performance.now());
     const wdir = ex.rf_last_wrap();
     if (wdir) wrapAnim = { dir: wdir, startTs: performance.now() };
     saveProgress();
+    if (memTree) memTree.syncExternalBytes(true);
     renderAll();
     if (st !== 0) handleStopStatus(st);
   });
 
   $('rf-fast').addEventListener('click', () => {
-    tryFullscreenOnce();
     fast = !fast;
     $('rf-fast').setAttribute('aria-pressed', String(fast));
     telemetry.emit('sandbox_speed', { fast });
   });
 
   $('rf-reset').addEventListener('click', () => {
-    tryFullscreenOnce();
     ex.rf_reset();
     dirty = false;
     telemetry.emit('sandbox_reset', {});
@@ -2122,11 +2465,11 @@ async function boot() {
   });
 
   $('rf-clear').addEventListener('click', () => {
-    tryFullscreenOnce();
     ex.rf_clear();
     dirty = true;
     telemetry.emit('sandbox_clear', {});
     if (workspace) workspace.markDirty();
+    if (codeTextMode) syncCodeTextAreaFromProg();
     showBanner('Draft cleared — live field keeps running until you tap ⚡ Apply.', false);
     renderAll();
   });
@@ -2147,16 +2490,94 @@ async function boot() {
   $('rf-sheet-save').addEventListener('click', () => {
     const { op, rd, rs1, rs2, imm } = draft;
     const isNew = editIdx < 0;
+    const at = insertAtIdx >= 0 ? insertAtIdx : ex.rf_prog_len();
     const ok = isNew
-      ? ex.rf_insert(ex.rf_prog_len(), op, rd, rs1, rs2, imm)
+      ? ex.rf_insert(at, op, rd, rs1, rs2, imm)
       : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
     if (!ok) { showBanner('Locked op or line cap reached!', false); return; }
     dirty = true;
     saveProgress();
-    telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm });
+    telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
     if (workspace) workspace.markDirty();
     closeSheet();
     renderAll();
+  });
+
+  // Code window keyboard text mode + quick single-line entry
+  const setCodeTextMode = (on) => {
+    codeTextMode = !!on;
+    const btn = $('rf-code-text-btn');
+    const progWrap = $('rf-prog-wrap');
+    const qRow = $('rf-code-quick-row');
+    const tWrap = $('rf-code-text-wrap');
+    if (btn) {
+      btn.textContent = codeTextMode ? '🧱 Blocks' : '⌨ Text';
+      btn.classList.toggle('is-save', codeTextMode);
+    }
+    if (progWrap) progWrap.hidden = codeTextMode;
+    if (qRow) qRow.hidden = codeTextMode;
+    if (tWrap) tWrap.hidden = !codeTextMode;
+    if (codeTextMode) {
+      syncCodeTextAreaFromProg();
+      $('rf-code-ta')?.focus();
+    }
+  };
+  $('rf-code-text-btn')?.addEventListener('click', () => setCodeTextMode(!codeTextMode));
+
+  const applyCodeText = () => {
+    const ta = $('rf-code-ta');
+    if (!ta) return;
+    const res = assembleDroneText(ta.value);
+    if (res.error) { showBanner(res.error, false); return; }
+    ex.rf_clear();
+    for (let i = 0; i < res.insns.length; i++) {
+      const ins = res.insns[i];
+      ex.rf_insert(i, ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
+    }
+    ex.rf_farm_apply();
+    dirty = false;
+    saveProgress();
+    telemetry.emit('sandbox_text_apply', { lines: res.insns.length });
+    if (workspace) workspace.markDirty();
+    showBanner(`Applied ${res.insns.length} line(s) from text editor!`, true);
+    if (!userPaused && !running && res.insns.length > 0) startRun();
+    else renderAll();
+  };
+  $('rf-code-apply-text')?.addEventListener('click', applyCodeText);
+  $('rf-code-ta')?.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      e.preventDefault();
+      applyCodeText();
+    }
+  });
+
+  const submitQuickOp = () => {
+    const inp = $('rf-code-quick-in');
+    if (!inp) return;
+    const raw = inp.value.trim();
+    if (!raw) return;
+    const res = parseDroneAsmLine(raw, null, ex.rf_prog_len() * 4);
+    if (res.empty) return;
+    if (res.error) { showBanner(res.error, false); return; }
+    if (!ex.rf_op_unlocked(res.op, res.rs1, res.imm)) {
+      showBanner(`"${raw}" is locked — unlock its Drone Tier in 🛠 Tools first.`, false);
+      return;
+    }
+    if (!ex.rf_insert(ex.rf_prog_len(), res.op, res.rd, res.rs1, res.rs2, res.imm)) {
+      showBanner('Line cap reached (' + ex.rf_line_cap() + ').', false);
+      return;
+    }
+    inp.value = '';
+    dirty = true;
+    saveProgress();
+    telemetry.emit('sandbox_op_typed', { raw });
+    if (workspace) workspace.markDirty();
+    showBanner('', false);
+    renderAll();
+  };
+  $('rf-code-quick-add')?.addEventListener('click', submitQuickOp);
+  $('rf-code-quick-in')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submitQuickOp(); }
   });
 
   const syncCanvasSize = () => {
@@ -2202,6 +2623,7 @@ async function boot() {
     onProgramChanged: () => {
       dirty = true;
       saveProgress();
+      if (codeTextMode) syncCodeTextAreaFromProg();
       renderAll();
     },
     onTileSelected: (tile) => {
@@ -2349,23 +2771,71 @@ async function boot() {
     return grew;
   }
 
-  const memTree = createMemTreeController({
+  memTree = createMemTreeController({
     ex,
     telemetry,
-    onBytesChanged: () => renderHud(),
+    getDroneTier: () => ex.rf_unlocked_tier(),
+    getDroneTierName: (t) => (TIER_UNLOCKS[t] ? TIER_UNLOCKS[t].name : `Tier ${t}`),
+    onOpenTools: () => {
+      if (workspace) workspace.setPanelOpen('tools', true);
+      openTree();
+    },
+    onOpenUnlocks: () => {
+      if (workspace) workspace.setPanelOpen('unlocks', true);
+    },
+    onBytesChanged: (bytes) => {
+      syncRfBankToMtBytes(bytes);
+      saveProgress();
+      renderHud();
+      renderShopStrip();
+    },
     onRegionRepaired: (_rid, bytes, info) => {
+      syncRfBankToMtBytes(ex.mt_w_recovered_bytes());
       const grew = syncBoardGridFromMemTree();
       if (grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);
       const gridNote = grew ? ` Grid expanded to ${ex.rf_w()}×${ex.rf_h()}!` : '';
       showBanner(`✅ Memory region permanently repaired (+${bytes} B recovered)!${gridNote}`, true);
+      saveProgress();
       renderHud();
+      renderShopStrip();
       if (info && info.toRid !== info.fromRid) {
         if (grew) info.toMeta = `${info.toMeta} · Grid expanded to ${ex.rf_w()}×${ex.rf_h()}!`;
         playHardwareTransition(bytes, info);
       }
     },
   });
+
+  const newRunBtn = $('rf-new-run-btn');
+  if (newRunBtn) {
+    newRunBtn.addEventListener('click', () => {
+      if (!confirm('Reset Refresh progress (Drone, Memory Tree, Unlocks, Scripts) and start a fresh 0 B run?')) return;
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem('burnout_memtree_v2');
+        localStorage.removeItem('burnout_rf_scripts_v1');
+      } catch {}
+      location.reload();
+    });
+  }
+
+  // Unify single currency between Drone Sandbox bank and EMP Memory Tree bytes
+  if (ex.mt_w_recovered_bytes && ex.mt_w_set_state) {
+    const startMt = ex.mt_w_recovered_bytes() >>> 0;
+    const startRf = ex.rf_bank_power() >>> 0;
+    let boughtAnyUnlock = false;
+    if (ex.mt_w_unlock_count) {
+      for (let u = 1; u < ex.mt_w_unlock_count(); u++) {
+        if (ex.mt_w_unlock_lvl(u) > 0) boughtAnyUnlock = true;
+      }
+    }
+    if (startMt === 0 && startRf > 0 && ex.mt_w_repaired_mask() === 0 && !boughtAnyUnlock) {
+      ex.mt_w_set_state(0, startRf);
+      memTree.syncExternalBytes(true);
+    } else {
+      syncRfBankToMtBytes(startMt);
+    }
+  }
 
   telemetry.registerStateProvider('drone', () => {
     const prog = [];

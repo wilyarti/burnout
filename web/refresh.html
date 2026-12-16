@@ -16,8 +16,8 @@
 <title>BURNOUT · Refresh</title>
 <link rel="manifest" href="refresh-manifest.json?v=20261216.39">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261216.39">
-<script type="module" src="refresh.js?v=20261216.39"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.48">
+<script type="module" src="refresh.js?v=20261216.48"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -38,6 +38,7 @@
     <a class="rf-btn rf-back" href="index.html?v=20261215.37">← Map</a>
     <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Region 1/10</button>
     <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button" title="Open Unlock Tree">0 B</button>
+    <a class="rf-btn rf-pill" href="docs.html?v=20261216.48" target="_blank" rel="noopener" aria-label="Command Documentation and Control Flow Guide" title="Command Documentation &amp; Control Flow Guide">📘 Docs</a>
     <a class="rf-btn rf-pill" href="skills.html?v=20261215.37" aria-label="Full Course Map" title="Full Course Map">📖</a>
     <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
     <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
@@ -99,15 +100,28 @@
       </div>
     </div>
     <div class="rf-code-hint">
-      <span class="rf-code-hint-txt">Drone Sandbox · Earn B in Memory</span>
+      <span class="rf-code-hint-txt">Drone Sandbox · Repairs earn B</span>
       <div class="rf-code-hint-acts">
+        <a class="rf-sbtn" href="docs.html?v=20261216.48" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
+        <button id="rf-code-text-btn" class="rf-sbtn" type="button" title="Switch between visual blocks and keyboard text editor">⌨ Text</button>
         <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
         <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
       </div>
     </div>
     <div id="rf-banner" class="rf-banner" hidden></div>
-    <section class="rf-prog-wrap" aria-label="Draft program">
+    <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Draft program">
       <ol id="rf-prog" class="rf-prog"></ol>
+    </section>
+    <div id="rf-code-quick-row" class="rf-code-quick-row">
+      <input id="rf-code-quick-in" class="rf-script-name mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type assembly instruction" placeholder="Type op &amp; Enter (e.g. sw x0, REPAIR(gp) or j -16)…">
+      <button id="rf-code-quick-add" class="rf-sbtn is-save" type="button">+ Add</button>
+    </div>
+    <section id="rf-code-text-wrap" class="rf-code-text-wrap" hidden aria-label="Text assembly editor">
+      <textarea id="rf-code-ta" class="rf-code-ta mono" rows="9" spellcheck="false" aria-label="Assembly program source" placeholder="Type RV32I assembly (supports labels like loop: and # comments):&#10;li t0, EAST&#10;loop:&#10;sw x0, REPAIR(gp)&#10;sw t0, MOVE(gp)&#10;j loop"></textarea>
+      <div class="rf-code-text-acts">
+        <span class="rf-code-text-tip">Supports labels (`loop:`), `0x` hex, `#` comments · Ctrl+Enter applies</span>
+        <button id="rf-code-apply-text" class="rf-btn rf-primary rf-pill" type="button">✓ Apply Text</button>
+      </div>
     </section>
     <footer class="rf-ctrl" aria-label="Run controls">
       <button id="rf-run" class="rf-btn rf-primary" type="button" title="Run / Pause (Enter)">⏸ Pause</button>
@@ -134,6 +148,7 @@
         <button id="rf-lib-btn" class="rf-btn rf-pill" type="button">📚 Lib</button>
         <button id="rf-dry-btn" class="rf-btn rf-pill" type="button">🧪 16t</button>
         <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint 0/3</button>
+        <button id="rf-new-run-btn" class="rf-btn rf-pill" type="button" title="Reset Refresh progress and start a fresh 0 B run">↺ New Run</button>
       </section>
       <section id="rf-shop-strip" class="rf-shop-strip" aria-label="Next unlocks"></section>
       <aside id="rf-wide-left" class="rf-wide-left" aria-label="Upgrade tree and Library ROMs"></aside>
@@ -206,6 +221,7 @@
       </div>
     </div>
     <div class="rf-win-body">
+      <div class="mt-ul-intro">Memory Tree RV32I opcodes · earn B from 🧠 Memory regions or Drone repairs.</div>
       <div id="rf-unlocks-grid" class="mt-unlocks-grid" aria-label="Unlock tree nodes"></div>
     </div>
   </section>
@@ -318,6 +334,7 @@
       <strong id="rf-sheet-title">Add instruction</strong>
       <button id="rf-sheet-close" class="rf-btn rf-pill" type="button">Done</button>
     </div>
+    <div id="rf-sheet-note" class="rf-sheet-note"></div>
     <div id="rf-presets" class="rf-presets"></div>
     <div id="rf-ops" class="rf-ops"></div>
     <div id="rf-fields" class="rf-fields"></div>

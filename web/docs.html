@@ -1,0 +1,261 @@
+<!doctype html>
+<!-- BURNOUT: Command Reference & Control Flow Guide.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>BURNOUT · Command Documentation &amp; Control Flow Guide</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="docs.css?v=20261216.48">
+<script type="module" src="docs.js?v=20261216.48"></script>
+</head>
+<body>
+<header class="doc-header">
+  <div class="doc-header-inner">
+    <div class="doc-brand">
+      <h1>📘 BURNOUT Manual</h1>
+      <span>RV32I / ARM64 Command Reference &amp; Control Flow Tutorials</span>
+    </div>
+    <nav class="doc-nav" aria-label="Navigation">
+      <a class="doc-btn is-primary" href="refresh.html?v=20261216.48">🧠 Back to Refresh</a>
+      <a class="doc-btn" href="index.html#p=26&amp;return=refresh.html">🔁 Ch 2: Loops Tutorial</a>
+      <a class="doc-btn" href="index.html">🗺 Full Course (67 Puzzles)</a>
+      <a class="doc-btn" href="skills.html">🌳 Skill Tree</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc-main">
+  <nav class="doc-toc" aria-label="Jump to section">
+    <a href="#control-flow">🔁 Control Flow, Loops &amp; Conditionals</a>
+    <a href="#commands">⚡ All Commands (Searchable)</a>
+    <a href="#registers">📦 Registers (RV32I &amp; ARM64)</a>
+    <a href="#drone-mmio">🤖 Drone MMIO &amp; Bus ROMs</a>
+    <a href="#memtree-mmio">🧠 Memory Tree MMIO &amp; Faults</a>
+    <a href="#keyboard-editor">⌨ Keyboard Editor &amp; Labels</a>
+  </nav>
+
+  <!-- Section 1: Control Flow, Loops & Conditionals Tutorial -->
+  <section id="control-flow" class="doc-card">
+    <h2>🔁 Control Flow, Loops &amp; Conditional Expressions</h2>
+    <p class="doc-lead">
+      Assembly has no <code>if</code>, <code>for</code>, or <code>while</code> keywords — instead, you build them from two pieces:
+      <strong>jumps</strong> (<code>j</code>) and <strong>conditional branches</strong> (<code>beq</code>, <code>bne</code>, <code>blt</code>, <code>bge</code>).
+    </p>
+
+    <div class="doc-callout is-ok">
+      <strong>Interactive Hands-On Tutorial (Chapter 2 · PC &amp; Control Flow):</strong>
+      Open any puzzle below to practice stepping through branches and loops with live register inspection, or click
+      <strong>🌳 Unlocks → 📖 Ch 2</strong> directly inside <strong>Refresh</strong>.
+    </div>
+
+    <div class="doc-tutorial-grid">
+      <a class="doc-tut-link" href="index.html#p=26&amp;return=refresh.html">
+        <strong>1. Max of Two (Ch 2 · #27)</strong>
+        <span>First conditional branch (<code>blt</code> / <code>bge</code>): pick the larger of two registers.</span>
+      </a>
+      <a class="doc-tut-link" href="index.html#p=27&amp;return=refresh.html">
+        <strong>2. Countdown (Ch 2 · #28)</strong>
+        <span>First loop (<code>addi -1</code> + <code>bne</code>): repeat until counter hits zero.</span>
+      </a>
+      <a class="doc-tut-link" href="index.html#p=28&amp;return=refresh.html">
+        <strong>3. Sum 1..n (Ch 2 · #29)</strong>
+        <span>Accumulator loop: add into a running total every iteration.</span>
+      </a>
+      <a class="doc-tut-link" href="index.html#p=29&amp;return=refresh.html">
+        <strong>4. Multiply (Ch 2 · #30)</strong>
+        <span>Looping arithmetic: multiply by repeated addition with a branch guard.</span>
+      </a>
+      <a class="doc-tut-link" href="index.html#p=30&amp;return=refresh.html">
+        <strong>5. Absolute Value (Ch 2 · #31)</strong>
+        <span><code>if (x &lt; 0) x = -x</code> using <code>bge</code> to skip negation.</span>
+      </a>
+      <a class="doc-tut-link" href="index.html#p=36&amp;return=refresh.html">
+        <strong>Bonus: Bit Masks &amp; Shifts (Ch 4 · #37)</strong>
+        <span><code>andi</code>, <code>ori</code>, <code>slli</code>, <code>srli</code> for Memory Tree repairs.</span>
+      </a>
+    </div>
+
+    <h3>Core Patterns You Will Use Everywhere</h3>
+    <div class="doc-patterns">
+      <div class="doc-pattern">
+        <h4>1. Infinite Loop (Drone Sweep)</h4>
+        <p>Put one-time setup (<code>li</code>, <code>jal ra, drill_init</code>) <strong>above</strong> the <code>loop:</code> label so the loop does not re-initialize on every tick.</p>
+        <pre class="doc-pre">li t0, EAST
+loop:
+  sw x0, REPAIR(gp)
+  sw t0, MOVE(gp)
+  j loop            # jumps back to REPAIR (-8 bytes)</pre>
+      </div>
+
+      <div class="doc-pattern">
+        <h4>2. Conditional "if" Skip (Avoid Shorts / Already-Fixed Cells)</h4>
+        <p>Load a sensor with <code>lw</code>, then branch <em>over</em> the action you want to skip when the condition holds.</p>
+        <pre class="doc-pre">loop:
+  lw t1, SENSE(gp)  # 1=alive, 0=dead, -1=short
+  bne t1, x0, skip  # skip if NOT dead (0)
+  sw x0, REPAIR(gp) # runs only when dead
+skip:
+  sw t0, MOVE(gp)
+  j loop</pre>
+      </div>
+
+      <div class="doc-pattern">
+        <h4>3. Counted "for (i = 0; i &lt; N; i++)" Loop (Memory Tree)</h4>
+        <p>Initialize index <code>t0 = 0</code>, load limit <code>t3 = ROWS(gp)</code>, increment <code>t0</code> at the bottom, and branch back while <code>t0 &lt; t3</code>.</p>
+        <pre class="doc-pre">li t0, 0
+lw t3, ROWS(gp)
+loop:
+  sw t0, ROW(gp)
+  lw a0, BAD(gp)
+  lw a1, GOOD(gp)
+  xor t2, a0, a1
+  xor a0, a0, t2
+  sw a0, BAD(gp)
+  addi t0, t0, 1
+  blt t0, t3, loop  # repeat while t0 &lt; ROWS</pre>
+      </div>
+
+      <div class="doc-pattern">
+        <h4>4. How Numeric Branch Offsets Work</h4>
+        <p>Every RV32I instruction is <strong>4 bytes</strong> wide (addresses <code>00, 04, 08, 0C…</code>). In block mode, offsets are relative to the branch instruction itself:</p>
+        <pre class="doc-pre">00  li t0, EAST
+04  sw x0, REPAIR(gp)   &lt;-- target = 04
+08  sw t0, MOVE(gp)
+0C  j -8                # 0x0C + (-8) = 0x04!
+                        # Tip: in ⌨ Text mode just write "j loop"</pre>
+      </div>
+    </div>
+
+    <div class="doc-callout is-warn">
+      <strong>Common pitfall:</strong> Jumping to <code>00</code> when line <code>00</code> is <code>jal ra, drill_init</code> re-runs the 276-tick I2C startup every single loop! Always point your loop back to the first instruction <em>after</em> <code>drill_init</code>.
+    </div>
+  </section>
+
+  <!-- Section 2: Searchable Command Reference -->
+  <section id="commands" class="doc-card">
+    <h2>⚡ Complete Command Reference</h2>
+    <p class="doc-lead">Filter by category or search by instruction name, register, MMIO slot, or keyword (e.g. <code>stuck</code>, <code>loop</code>, <code>shift</code>, <code>ARM64</code>).</p>
+    <div class="doc-controls">
+      <input id="doc-search" class="doc-search" type="search" placeholder="Search commands (e.g. andi, bne, sw, loop, xor, ARM64)…" aria-label="Search commands">
+      <div class="doc-chips" role="group" aria-label="Command categories">
+        <button class="doc-chip is-active" type="button" data-cat="all">All</button>
+        <button class="doc-chip" type="button" data-cat="math">Data &amp; Math</button>
+        <button class="doc-chip" type="button" data-cat="bits">Bitwise &amp; Shifts</button>
+        <button class="doc-chip" type="button" data-cat="flow">Control Flow</button>
+        <button class="doc-chip" type="button" data-cat="mem">Memory &amp; MMIO</button>
+        <button class="doc-chip" type="button" data-cat="call">Functions &amp; ROM</button>
+        <button class="doc-chip" type="button" data-cat="arm64">ARM64</button>
+        <button class="doc-chip" type="button" data-cat="course">Course</button>
+      </div>
+    </div>
+    <p id="doc-cmd-count" class="doc-count"></p>
+    <div id="doc-cmd-grid" class="doc-cmd-grid"></div>
+  </section>
+
+  <!-- Section 3: Registers -->
+  <section id="registers" class="doc-card">
+    <h2>📦 Registers (RV32I &amp; ARM64 Mapping)</h2>
+    <div class="doc-table-wrap">
+      <table class="doc-table">
+        <thead>
+          <tr><th>RV32I ABI</th><th>Number</th><th>ARM64 Equiv.</th><th>Role in BURNOUT</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>x0</code> / <code>zero</code></td><td>0</td><td><code>xzr</code></td><td>Hardwired <code>0</code>. Writes are discarded; useful as source for <code>sw x0, REPAIR(gp)</code> and zero-comparisons.</td></tr>
+          <tr><td><code>ra</code></td><td>1</td><td><code>x30</code> / <code>lr</code></td><td>Return address saved automatically by <code>jal ra, …</code> and used by <code>ret</code>.</td></tr>
+          <tr><td><code>sp</code></td><td>2</td><td><code>sp</code></td><td>Stack pointer (used in Course Ch 5+ and multi-function call stacks).</td></tr>
+          <tr><td><code>gp</code></td><td>3</td><td><code>x28</code></td><td>Global MMIO base pointer (<code>0x10000000</code>). Base register for all <code>SLOT(gp)</code> loads &amp; stores.</td></tr>
+          <tr><td><code>t0</code>, <code>t1</code>, <code>t2</code>, <code>t3</code></td><td>5, 6, 7, 28</td><td><code>x0</code>, <code>x1</code>, <code>x2</code>, <code>x3</code></td><td>Temporary scratch registers for directions, loop counters, row counts, and sensor readings.</td></tr>
+          <tr><td><code>a0</code>, <code>a1</code></td><td>10, 11</td><td><code>x4</code>, <code>x5</code></td><td>Argument/result registers. In single-row Memory Tree regions, <code>a0</code> starts preloaded with <code>BAD</code> and is automatically written back at program end!</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 4: Drone MMIO & Bus ROMs -->
+  <section id="drone-mmio" class="doc-card">
+    <h2>🤖 Drone Sandbox MMIO Slots &amp; Bus ROM Calls</h2>
+    <p class="doc-lead">Direction constants for <code>MOVE(gp)</code>: <code>NORTH = 0</code>, <code>EAST = 1</code>, <code>SOUTH = 2</code>, <code>WEST = 3</code>.</p>
+    <div class="doc-table-wrap">
+      <table class="doc-table">
+        <thead>
+          <tr><th>Slot Name</th><th>Offset</th><th>Access</th><th>Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>MOVE(gp)</code></td><td><code>0</code></td><td>Write (<code>sw</code>)</td><td>Move drone 1 cell in direction <code>0=N, 1=E, 2=S, 3=W</code> (wraps around grid edges).</td></tr>
+          <tr><td><code>REPAIR(gp)</code></td><td><code>4</code></td><td>Write (<code>sw</code>)</td><td>Repair the DRAM cell under the drone (also aliased as <code>MINE(gp)</code>). Value written is ignored (use <code>x0</code>).</td></tr>
+          <tr><td><code>SENSE(gp)</code></td><td><code>8</code></td><td>Read (<code>lw</code>)</td><td>Returns <code>1</code> if current cell is charged/alive, <code>0</code> if dead/needs repair, <code>-1</code> if Short (repairing a Short costs power!).</td></tr>
+          <tr><td><code>TICKS(gp)</code></td><td><code>12</code></td><td>Read / Write</td><td>Read: remaining TTL ticks on current cell. Write: flips drone facing direction.</td></tr>
+          <tr><td><code>POSX(gp)</code></td><td><code>16</code></td><td>Read (<code>lw</code>)</td><td>Drone X column (<code>0 .. W-1</code>).</td></tr>
+          <tr><td><code>ROWMASK(gp)</code></td><td><code>20</code></td><td>Read (<code>lw</code>)</td><td>8-bit bitmask of which cells in the drone's current row are alive.</td></tr>
+          <tr><td><code>CELL(gp)</code></td><td><code>24</code></td><td>Read (<code>lw</code>)</td><td>Fault/cell type under the drone (<code>0=Soft, 1=Deep, 2=Leaky, 3=Coupled, 4=Toggle, 5=Dense, 6=Short</code>).</td></tr>
+          <tr><td><code>VAL(gp)</code></td><td><code>28</code></td><td>Read (<code>lw</code>)</td><td>8-bit payload value of current cell (used by Dense cells for popcount bonus).</td></tr>
+          <tr><td><code>GPIO(gp)</code></td><td><code>32</code></td><td>R/W</td><td>Bit-bang I2C pins (<code>bit0 = SDA</code>, <code>bit1 = SCL</code>).</td></tr>
+          <tr><td><code>SPI(gp)</code></td><td><code>36</code></td><td>R/W</td><td>Bit-bang SPI pins (<code>bit0 = CS</code>, <code>bit1 = SCLK</code>, <code>bit2 = MOSI</code>; read = <code>MISO</code>).</td></tr>
+          <tr><td><code>UART(gp)</code></td><td><code>40</code></td><td>Write</td><td>Bit-bang UART TX pin (start 0 + 8 LSB data bits + stop 1).</td></tr>
+          <tr><td><code>BANK(gp)</code></td><td><code>44</code></td><td>R/W</td><td>Active DRAM bank (<code>0</code> or <code>1</code> once Dual Bank is unlocked).</td></tr>
+          <tr><td><code>MOVED(gp)</code></td><td><code>48</code></td><td>Read (<code>lw</code>)</td><td>Gyro IMU: <code>1</code> if last <code>MOVE</code> succeeded, <code>0</code> if blocked by a glitch obstacle.</td></tr>
+          <tr><td><code>SCAN(gp)</code></td><td><code>52</code></td><td>Read (<code>lw</code>)</td><td>LiDAR 4-bit obstacle mask (<code>bit0=N, bit1=E, bit2=S, bit3=W</code>).</td></tr>
+          <tr><td><code>STRESS(gp)</code></td><td><code>56</code></td><td>Read (<code>lw</code>)</td><td>Current drone thermal stress (<code>0..100</code>).</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Hardware Bus Library ROMs (<code>jal ra, …</code>)</h3>
+    <div class="doc-table-wrap">
+      <table class="doc-table">
+        <thead>
+          <tr><th>Call Syntax</th><th>PC Address</th><th>Unlock &amp; Effect</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>jal ra, drill_init</code></td><td><code>256</code></td><td>Solve I2C Bus in <strong>🛠 Tools → Buses</strong>. Activates Drill Driver (+2× power / fast Deep repairs). Call once at startup!</td></tr>
+          <tr><td><code>jal ra, scanner_read</code></td><td><code>512</code></td><td>Solve SPI Bus. Activates SPI Scanner boost for high-yield sweeps.</td></tr>
+          <tr><td><code>jal ra, beacon_tx</code></td><td><code>768</code></td><td>Solve UART Bus. Activates UART Beacon boost.</td></tr>
+          <tr><td><code>jal ra, has_moved</code></td><td><code>1024</code></td><td>Built-in Gyro helper: sets <code>a0 = 1</code> if last move succeeded, else <code>0</code>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 5: Memory Tree MMIO & Faults -->
+  <section id="memtree-mmio" class="doc-card">
+    <h2>🧠 Memory Tree MMIO Slots &amp; Fault Guide</h2>
+    <p class="doc-lead">
+      In 1-row starter regions (Regions 1–4), <code>a0</code> is automatically preloaded with <code>BAD</code> and written back when your program finishes — so a single line like <code>ori a0, a0, 0xA5</code> works immediately!
+      In multi-row regions (Regions 5–10), write a loop using the MMIO slots below.
+    </p>
+    <div class="doc-table-wrap">
+      <table class="doc-table">
+        <thead>
+          <tr><th>MMIO Slot</th><th>Offset</th><th>Meaning</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>BAD(gp)</code></td><td><code>0</code></td><td>Read/write the faulty memory word at the active row (<code>cur_row</code>).</td></tr>
+          <tr><td><code>GOOD(gp)</code></td><td><code>4</code></td><td>Read the known-good reference word at <code>cur_row</code> (for syndrome XOR: <code>xor t2, a0, a1</code>).</td></tr>
+          <tr><td><code>ROW(gp)</code></td><td><code>8</code></td><td>Read/write the active row index <code>cur_row</code> before loading/storing <code>BAD(gp)</code>.</td></tr>
+          <tr><td><code>ROWS(gp)</code></td><td><code>12</code></td><td>Read total number of rows in the current region (loop bound).</td></tr>
+          <tr><td><code>PARITY(gp)</code></td><td><code>16</code></td><td>Read the RAID parity word (XOR with surviving rows to rebuild lost data).</td></tr>
+          <tr><td><code>HOLE(gp)</code></td><td><code>20</code></td><td>Returns <code>1</code> if <code>cur_row</code> is a dead hole row (skip with <code>bne t1, x0, skip</code>), <code>0</code> if active.</td></tr>
+          <tr><td><code>REMAP(gp)</code></td><td><code>24</code></td><td>Returns the physical spare row index mapped to logical row <code>cur_row</code>.</td></tr>
+          <tr><td><code>STRIDE(gp)</code></td><td><code>28</code></td><td>Returns the active row stride for L-shape or Ring addressing.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Section 6: Keyboard Editor & Labels -->
+  <section id="keyboard-editor" class="doc-card">
+    <h2>⌨ Keyboard Editor, Insert/Move Controls &amp; Labels</h2>
+    <ul>
+      <li><strong>Inline controls on every line:</strong> click <code>+</code> to insert before that line, <code>↑</code> / <code>↓</code> to move a line up or down, and <code>×</code> to delete it.</li>
+      <li><strong>Quick single-line bar:</strong> type any unlocked instruction and press <strong>Enter</strong> to add it immediately.</li>
+      <li><strong>Full <code>⌨ Text</code> mode:</strong> click <strong>⌨ Text</strong> in either the <strong>💻 Code</strong> window or <strong>🧠 Memory Tree</strong> to type/paste whole assembly programs with labels (<code>loop:</code>, <code>skip:</code>), comments (<code># …</code> or <code>// …</code>), hex (<code>0xA5</code>), and binary (<code>0b10100101</code>). Press <strong>Ctrl+Enter</strong> to apply.</li>
+      <li><strong>Live Bitcode Diff in Memory Tree:</strong> after clicking <strong>▶ Run Program</strong>, inspect the <code>OUT</code> row directly under <code>BAD</code> / <code>GOOD</code> — green bits match the target, red bits still need fixing.</li>
+    </ul>
+  </section>
+</main>
+</body>
+</html>

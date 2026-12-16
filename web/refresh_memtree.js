@@ -20,17 +20,43 @@ const FAULT_NAMES = [
   'Mixed per row → bad ^ good syndrome',
 ];
 
-const PALETTE_OPS = [
+/* Composable RV32I instruction palettes (strictly gated by Unlock Tree via mt_w_op_unlocked) */
+const PALETTE_SINGLE_OPS = [
   { op: 4,  label: 'xori a0,a0,1',   rd: 10, rs1: 10, rs2: 0,  imm: 1,    unlockId: 0 },
   { op: 5,  label: 'andi a0,a0,5',   rd: 10, rs1: 10, rs2: 0,  imm: 5,    unlockId: 1 },
   { op: 6,  label: 'ori a0,a0,0xA5', rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, unlockId: 2 },
   { op: 8,  label: 'srli a0,a0,2',   rd: 10, rs1: 10, rs2: 0,  imm: 2,    unlockId: 3 },
-  { op: 15, label: 'bne t0,t3,-8',   rd: 0,  rs1: 5,  rs2: 28, imm: -8,   unlockId: 4 },
-  { op: 9,  label: 'xor a0,a0,a1',   rd: 10, rs1: 10, rs2: 11, imm: 0,    unlockId: 5 },
-  { op: 12, label: 'lw a0,BAD(gp)',  rd: 10, rs1: 3,  rs2: 0,  imm: 0,    unlockId: 6 },
-  { op: 13, label: 'sw a0,BAD(gp)',  rd: 0,  rs1: 3,  rs2: 10, imm: 0,    unlockId: 6 },
-  { op: 18, label: 'jal ra,4',       rd: 1,  rs1: 0,  rs2: 0,  imm: 4,    unlockId: 7 },
   { op: 1,  label: 'nop (addi +0)',  rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    unlockId: 0 },
+];
+
+const PALETTE_LOOP_OPS = [
+  { op: 0,  label: 'li t0,0',        rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    unlockId: 0 },
+  { op: 1,  label: 'addi t0,t0,1',   rd: 5,  rs1: 5,  rs2: 0,  imm: 1,    unlockId: 0 },
+  { op: 12, label: 'lw t3,ROWS(gp)', rd: 28, rs1: 3,  rs2: 0,  imm: 12,   unlockId: 5 },
+  { op: 13, label: 'sw t0,ROW(gp)',  rd: 0,  rs1: 3,  rs2: 5,  imm: 8,    unlockId: 5 },
+  { op: 13, label: 'sw t1,ROW(gp)',  rd: 0,  rs1: 3,  rs2: 6,  imm: 8,    unlockId: 5 },
+  { op: 12, label: 'lw a0,BAD(gp)',  rd: 10, rs1: 3,  rs2: 0,  imm: 0,    unlockId: 5 },
+  { op: 12, label: 'lw a1,GOOD(gp)', rd: 11, rs1: 3,  rs2: 0,  imm: 4,    unlockId: 5 },
+  { op: 13, label: 'sw a0,BAD(gp)',  rd: 0,  rs1: 3,  rs2: 10, imm: 0,    unlockId: 5 },
+  { op: 10, label: 'and a0,a0,a1',   rd: 10, rs1: 10, rs2: 11, imm: 0,    unlockId: 1 },
+  { op: 9,  label: 'xor t2,a0,a1',   rd: 7,  rs1: 10, rs2: 11, imm: 0,    unlockId: 6 },
+  { op: 9,  label: 'xor a0,a0,t2',   rd: 10, rs1: 10, rs2: 7,  imm: 0,    unlockId: 6 },
+  { op: 7,  label: 'slli t2,t0,0',   rd: 7,  rs1: 5,  rs2: 0,  imm: 0,    unlockId: 3 },
+  { op: 7,  label: 'slli t1,t0,0',   rd: 6,  rs1: 5,  rs2: 0,  imm: 0,    unlockId: 3 },
+  { op: 5,  label: 'andi t1,t0,7',   rd: 6,  rs1: 5,  rs2: 0,  imm: 7,    unlockId: 1 },
+  { op: 12, label: 'lw t1,HOLE(gp)', rd: 6,  rs1: 3,  rs2: 0,  imm: 20,   unlockId: 5 },
+  { op: 5,  label: 'andi t1,t1,1',   rd: 6,  rs1: 6,  rs2: 0,  imm: 1,    unlockId: 1 },
+  { op: 12, label: 'lw t1,REMAP(gp)',rd: 6,  rs1: 3,  rs2: 0,  imm: 24,   unlockId: 5 },
+  { op: 5,  label: 'andi t1,t1,31',  rd: 6,  rs1: 6,  rs2: 0,  imm: 31,   unlockId: 1 },
+  { op: 15, label: 'bne t0,t3,-7',   rd: 0,  rs1: 5,  rs2: 28, imm: -7,   unlockId: 4 },
+  { op: 15, label: 'bne t0,t3,-6',   rd: 0,  rs1: 5,  rs2: 28, imm: -6,   unlockId: 4 },
+  { op: 15, label: 'bne t1,x0,6',    rd: 0,  rs1: 6,  rs2: 0,  imm: 6,    unlockId: 4 },
+  { op: 16, label: 'blt t0,t3,-7',   rd: 0,  rs1: 5,  rs2: 28, imm: -7,   unlockId: 4 },
+  { op: 16, label: 'blt t0,t3,-8',   rd: 0,  rs1: 5,  rs2: 28, imm: -8,   unlockId: 4 },
+  { op: 16, label: 'blt t0,t3,-10',  rd: 0,  rs1: 5,  rs2: 28, imm: -10,  unlockId: 4 },
+  { op: 18, label: 'jal ra,4',       rd: 1,  rs1: 0,  rs2: 0,  imm: 4,    unlockId: 7 },
+  { op: 18, label: 'jal x0,7',       rd: 0,  rs1: 0,  rs2: 0,  imm: 7,    unlockId: 7 },
+  { op: 19, label: 'ret',            rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    unlockId: 7 },
 ];
 
 const h = (tag, cls, text) => {
@@ -54,7 +80,125 @@ function loadSavedScripts() {
   return [];
 }
 
-export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegionRepaired }) {
+const MT_REGS = {
+  x0: 0, zero: 0, ra: 1, sp: 2, gp: 3, tp: 4,
+  t0: 5, t1: 6, t2: 7, s0: 8, fp: 8, s1: 9,
+  a0: 10, a1: 11, a2: 12, a3: 13, a4: 14, a5: 15, a6: 16, a7: 17,
+  s2: 18, s3: 19, s4: 20, s5: 21, s6: 22, s7: 23, s8: 24, s9: 25, s10: 26, s11: 27,
+  t3: 28, t4: 29, t5: 30, t6: 31,
+};
+for (let i = 0; i < 32; i++) MT_REGS['x' + i] = i;
+
+const MT_MMIO = {
+  BAD: 0, GOOD: 4, ROW: 8, ROWS: 12, PARITY: 16, HOLE: 20, REMAP: 24, STRIDE: 28,
+};
+
+function parseIntLit(tok) {
+  if (tok == null) return NaN;
+  const s = tok.trim();
+  if (/^-?0b[01_]+$/i.test(s)) {
+    const neg = s.startsWith('-');
+    const v = parseInt(s.replace(/^-?0b/i, '').replace(/_/g, ''), 2);
+    return neg ? -v : v;
+  }
+  if (/^-?0x[0-9a-f_]+$/i.test(s)) {
+    const neg = s.startsWith('-');
+    const v = parseInt(s.replace(/^-?0x/i, '').replace(/_/g, ''), 16);
+    return neg ? -v : v;
+  }
+  if (/^-?\d+$/.test(s)) return parseInt(s, 10);
+  return NaN;
+}
+
+function parseMtReg(tok) {
+  if (!tok) return -1;
+  const k = tok.trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(MT_REGS, k) ? MT_REGS[k] : -1;
+}
+
+function parseMtMemArg(tok) {
+  const m = tok && tok.trim().match(/^([^(]+)\(([^)]+)\)$/);
+  if (!m) return null;
+  const offRaw = m[1].trim();
+  const base = parseMtReg(m[2]);
+  if (base < 0) return null;
+  const upper = offRaw.toUpperCase();
+  const imm = Object.prototype.hasOwnProperty.call(MT_MMIO, upper) ? MT_MMIO[upper] : parseIntLit(offRaw);
+  if (Number.isNaN(imm)) return null;
+  return { base, imm };
+}
+
+function parseMtAsmLine(rawLine) {
+  const clean = rawLine.replace(/[#;].*$/, '').replace(/^\s*\d+\.\s*/, '').trim();
+  if (!clean) return { empty: true };
+  const parts = clean.split(/[\s,]+/).filter(Boolean);
+  const op = parts[0].toLowerCase();
+  const a = parts.slice(1);
+  if (op === 'nop') return { op: 1, rd: 0, rs1: 0, rs2: 0, imm: 0 };
+  if (op === 'ret') return { op: 19, rd: 0, rs1: 1, rs2: 0, imm: 0 };
+  if (op === 'li') {
+    const rd = parseMtReg(a[0]), imm = parseIntLit(a[1]);
+    if (rd < 0 || Number.isNaN(imm)) return { error: 'Use: li rd, imm' };
+    return { op: 0, rd, rs1: 0, rs2: 0, imm };
+  }
+  const immOps = { addi: 1, xori: 4, andi: 5, ori: 6, slli: 7, srli: 8 };
+  if (op in immOps) {
+    const rd = parseMtReg(a[0]), rs1 = parseMtReg(a[1]), imm = parseIntLit(a[2]);
+    if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: `Use: ${op} rd, rs1, imm` };
+    return { op: immOps[op], rd, rs1, rs2: 0, imm };
+  }
+  const rOps = { add: 2, sub: 3, xor: 9, and: 10, or: 11 };
+  if (op in rOps) {
+    const rd = parseMtReg(a[0]), rs1 = parseMtReg(a[1]), rs2 = parseMtReg(a[2]);
+    if (rd < 0 || rs1 < 0 || rs2 < 0) return { error: `Use: ${op} rd, rs1, rs2` };
+    return { op: rOps[op], rd, rs1, rs2, imm: 0 };
+  }
+  if (op === 'lw') {
+    const rd = parseMtReg(a[0]), mem = parseMtMemArg(a[1]);
+    if (rd < 0 || !mem) return { error: 'Use: lw rd, BAD(gp)' };
+    return { op: 12, rd, rs1: mem.base, rs2: 0, imm: mem.imm };
+  }
+  if (op === 'sw') {
+    const rs2 = parseMtReg(a[0]), mem = parseMtMemArg(a[1]);
+    if (rs2 < 0 || !mem) return { error: 'Use: sw rs2, BAD(gp)' };
+    return { op: 13, rd: 0, rs1: mem.base, rs2, imm: mem.imm };
+  }
+  const brOps = { beq: 14, bne: 15, blt: 16, bge: 17 };
+  if (op in brOps) {
+    const rs1 = parseMtReg(a[0]), rs2 = parseMtReg(a[1]), imm = parseIntLit(a[2]);
+    if (rs1 < 0 || rs2 < 0 || Number.isNaN(imm)) return { error: `Use: ${op} rs1, rs2, offset` };
+    return { op: brOps[op], rd: 0, rs1, rs2, imm };
+  }
+  if (op === 'jal') {
+    if (a.length === 1) {
+      const imm = parseIntLit(a[0]);
+      if (Number.isNaN(imm)) return { error: 'Use: jal rd, offset' };
+      return { op: 18, rd: 1, rs1: 0, rs2: 0, imm };
+    }
+    const rd = parseMtReg(a[0]), imm = parseIntLit(a[1]);
+    if (rd < 0 || Number.isNaN(imm)) return { error: 'Use: jal rd, offset' };
+    return { op: 18, rd, rs1: 0, rs2: 0, imm };
+  }
+  if (op === 'jalr') {
+    const rd = a.length >= 2 ? parseMtReg(a[0]) : 0;
+    const rs1 = a.length >= 2 ? parseMtReg(a[1]) : parseMtReg(a[0]);
+    const imm = a.length >= 3 ? parseIntLit(a[2]) : 0;
+    if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: 'Use: jalr x0, ra, 0 (or ret)' };
+    return { op: 19, rd, rs1, rs2: 0, imm };
+  }
+  return { error: `Unknown op "${parts[0]}"` };
+}
+
+export function createMemTreeController({
+  ex,
+  telemetry,
+  onBytesChanged,
+  onRegionRepaired,
+  getDroneTier = () => 0,
+  getDroneTierName = (t) => `Tier ${t}`,
+  onOpenTools,
+  onOpenUnlocks,
+}) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const win = document.getElementById('rf-win-memtree');
   const treeListEl = document.getElementById('rf-mt-tree');
@@ -113,6 +257,8 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
   let currentAddr = 0x00000000;
   let lastRunMsg = '';
   let lastRunTone = '';
+  let mtInsertAt = -1;
+  let mtTextMode = false;
   let dismissedSuggest = new Set();
   let freshBootPromptDismissed = false;
 
@@ -124,6 +270,9 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       if (!saved || typeof saved !== 'object') return;
       if (typeof saved.repairedMask === 'number' && typeof saved.recoveredBytes === 'number') {
         ex.mt_w_set_state(saved.repairedMask >>> 0, saved.recoveredBytes >>> 0);
+      }
+      if (typeof saved.poweredMask === 'number' && ex.mt_w_set_powered_mask) {
+        ex.mt_w_set_powered_mask((saved.poweredMask | (saved.repairedMask || 0) | 1) >>> 0);
       }
       if (Array.isArray(saved.unlocks)) {
         // Replay unlock purchases up to saved levels
@@ -140,7 +289,6 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       }
       if (typeof saved.selectedRegion === 'number') {
         ex.mt_w_select_region(saved.selectedRegion);
-        if (saved.selectedRegion < 10) ex.mt_w_prog_load_ref(saved.selectedRegion);
       }
       if (saved.repairedMask > 0) freshBootPromptDismissed = true;
     } catch {}
@@ -152,6 +300,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       for (let u = 0; u < ex.mt_w_unlock_count(); u++) unlocks.push(ex.mt_w_unlock_lvl(u));
       localStorage.setItem(MT_SAVE_KEY, JSON.stringify({
         repairedMask: ex.mt_w_repaired_mask() >>> 0,
+        poweredMask: (ex.mt_w_powered_mask ? ex.mt_w_powered_mask() : 1) >>> 0,
         recoveredBytes: ex.mt_w_recovered_bytes() >>> 0,
         selectedRegion: ex.mt_w_active_region() >>> 0,
         unlocks,
@@ -197,22 +346,34 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     const fixed = countRepaired10();
     const used = ex.mt_w_last_used();
 
+    const isPowered = rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
+    const powerCost = ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0;
+
     if (ngTitleEl) {
       ngTitleEl.textContent = rid < 10
-        ? `Next: ${title}`
+        ? (isPowered ? `Next: ${title}` : `🔒 Gate: ${title} (${powerCost} B)`)
         : `Final: CPU Boot (${fixed}/10)`;
     }
     if (ngRegionBtn) {
       ngRegionBtn.title = rid < 10
-        ? `Next: ${title} · budget ${budget} · par ${par} · bounty ~${baseBounty} B — click to open Memory Tree`
+        ? (isPowered
+          ? `Next: ${title} · budget ${budget} · par ${par} · bounty ~${baseBounty} B — click to open Memory Tree`
+          : `Gate: ${title} — requires Drone Tier, Unlocks & ${powerCost} B to power up`)
         : `Final: CPU Boot Core (${fixed}/10 regions repaired)`;
     }
     if (ngBudgetEl) {
-      ngBudgetEl.textContent = `${used}/${budget} · par ${par}`;
+      ngBudgetEl.textContent = isPowered
+        ? `${used}/${budget} · par ${par}`
+        : `Power-up ${Math.min(bytes, powerCost)}/${powerCost} B`;
     }
     if (ngBudgetProg) {
-      ngBudgetProg.max = Math.max(1, budget);
-      ngBudgetProg.value = Math.min(used, budget);
+      if (isPowered) {
+        ngBudgetProg.max = Math.max(1, budget);
+        ngBudgetProg.value = Math.min(used, budget);
+      } else {
+        ngBudgetProg.max = Math.max(1, powerCost);
+        ngBudgetProg.value = Math.min(bytes, powerCost);
+      }
     }
 
     const nextU = findNextUnlock();
@@ -326,9 +487,12 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       const canBuy = ex.mt_w_can_buy_unlock(u) === 1;
       const maxed = lvl >= maxLvl;
 
+      const isStarter = parent < 0 && cost === 0;
+
       const card = h(
         'div',
         'mt-ul-card' +
+          (isStarter ? ' is-starter' : '') +
           (maxed ? ' is-maxed' : '') +
           (!parentMet ? ' is-locked' : '') +
           (canBuy ? ' is-ready' : '')
@@ -336,7 +500,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       const top = h('div', 'mt-ul-top');
       top.append(
         h('strong', '', `${icon} ${name}`),
-        h('span', 'mt-ul-lvl mono', `${lvl}/${maxLvl}`)
+        h('span', 'mt-ul-lvl mono', isStarter ? 'Starter' : `${lvl}/${maxLvl}`)
       );
       card.append(top, h('div', 'mt-ul-desc', desc));
 
@@ -345,7 +509,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
         const pName = readStr(ex, ex.mt_w_unlock_name(parent));
         foot.append(h('span', 'mt-ul-need', `Needs ${pName}`));
       } else if (maxed) {
-        foot.append(h('span', 'mt-ul-done mono', '✓ Unlocked'));
+        foot.append(h('span', 'mt-ul-done mono', isStarter ? '✓ Included' : '✓ Unlocked'));
       } else {
         const buyBtn = h('button', 'rf-btn rf-pill' + (canBuy ? ' rf-primary' : ''), `${cost} B`);
         buyBtn.type = 'button';
@@ -457,6 +621,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       const name = readStr(ex, ex.mt_w_node_name(i));
       const payload = readStr(ex, ex.mt_w_node_payload(i));
       const isRepaired = rid >= 0 && ((repMask >>> rid) & 1) === 1;
+      const isPowered = rid < 0 || rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
       const isActive = rid >= 0 && rid === activeReg;
 
       const d = Math.min(depth[i], 5);
@@ -465,14 +630,16 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
         'mt-node-row' +
           (rid >= 0 ? ' is-region' : ` is-branch mt-d${d}`) +
           (isActive ? ' is-active' : '') +
-          (isRepaired ? ' is-repaired' : '')
+          (isRepaired ? ' is-repaired' : '') +
+          (rid >= 0 && rid < 10 && !isPowered ? ' is-locked' : '')
       );
       row.type = 'button';
       row.title = payload ? `${name} — ${payload}` : name;
-      const icon = rid < 0 ? '📂' : (isRepaired ? '✅' : (rid === 10 ? '⚡' : '🔧'));
+      const icon = rid < 0 ? '📂' : (isRepaired ? '✅' : (rid === 10 ? '⚡' : (isPowered ? '🔧' : '🔒')));
       row.append(h('span', 'mt-node-name', `${icon} ${name}`));
       if (rid >= 0) {
-        const badgeTxt = isRepaired ? 'Fixed' : (rid === 10 ? 'CPU' : `#${rid + 1}`);
+        const pCost = (rid < 10 && ex.mt_w_reg_power_cost) ? ex.mt_w_reg_power_cost(rid) : 0;
+        const badgeTxt = isRepaired ? 'Fixed' : (rid === 10 ? 'CPU' : (isPowered ? `#${rid + 1}` : `${pCost}B`));
         row.append(h('span', 'mt-node-meta mono', badgeTxt));
       }
 
@@ -482,8 +649,8 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
           zoomedRow = -1;
           lastRunMsg = '';
           ex.mt_w_select_region(rid);
-          if (rid < 10) ex.mt_w_prog_load_ref(rid);
-          emit('region_select', { rid, name });
+          ex.mt_w_prog_clear();
+          emit('region_select', { rid, name, powered: isPowered });
           saveState();
           render();
         } else if (addrDetailsEl) {
@@ -504,7 +671,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     const budget = ex.mt_w_last_budget();
     const bounty = ex.mt_w_last_bounty();
     const nextR = ex.mt_w_last_next();
-    const outcomeNames = ['incomplete', 'over_budget', 'ok', 'par'];
+    const outcomeNames = ['incomplete', 'over_budget', 'ok', 'par', 'locked'];
     emit('region_run', {
       rid: ridBefore,
       outcome: outcomeNames[outcome] || String(outcome),
@@ -517,7 +684,10 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       prog: progLines.slice(0, 12),
     });
 
-    if (outcome === 2 || outcome === 3) {
+    if (outcome === 4) {
+      lastRunTone = 'is-warn';
+      lastRunMsg = '🔒 Locked — power up this region and unlock all required opcodes in 🌳 Unlocks first.';
+    } else if (outcome === 2 || outcome === 3) {
       lastRunTone = 'is-ok';
       lastRunMsg = outcome === 3
         ? `★ Par clear! Used ${used}/${budget} ticks · +${bounty} B (incl. +50% par bonus).`
@@ -536,7 +706,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
         const toRew = ex.mt_w_reg_bytes(nextR);
         const toShape = SHAPE_NAMES[ex.mt_w_reg_shape(nextR)] || '';
         const toMeta = nextR >= 10
-          ? 'All 10 memory regions restored — ready to boot the Mainframe CPU!'
+          ? 'All 10 memory regions restored — unlock DMA Boot Bus to boot the Mainframe CPU!'
           : `Next: ${toName} (${toShape}) · budget ${toBud} · bounty ~${toRew} B`;
         onRegionRepaired(ridBefore, bounty, {
           fromRid: ridBefore,
@@ -556,7 +726,9 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     } else {
       lastRunTone = 'is-warn';
       const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
-      lastRunMsg = `Not repaired yet (${used}/${budget} ticks). Hint: ${hint}`;
+      lastRunMsg = pLenBefore === 0
+        ? `Empty program — add unlocked RV32I instructions from the palette below. Hint: ${hint}`
+        : `Not repaired yet (${used}/${budget} ticks). Hint: ${hint}`;
     }
     render();
   }
@@ -646,13 +818,19 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     }
 
     const fixed = countRepaired10();
+    const hasDmaBus = ex.mt_w_unlock_lvl(9) > 0;
+    const ready = fixed >= 10 && hasDmaBus;
     box.append(
-      h('strong', '', `CPU Boot Core (${fixed}/10 regions repaired)`),
-      h('p', '', 'Repair all 10 memory regions within their step budgets to boot the CPU.')
+      h('strong', '', `CPU Boot Core (${fixed}/10 regions · DMA Bus ${hasDmaBus ? '✓' : '🔒'})`),
+      h('p', '', 'Repair all 10 memory regions and unlock DMA Boot Bus in 🌳 Unlocks to boot the CPU.')
     );
-    const bootBtn = h('button', 'rf-btn rf-primary', fixed >= 10 ? '⚡ Boot Mainframe CPU' : `Need ${10 - fixed} more regions`);
+    const bootBtn = h(
+      'button',
+      'rf-btn rf-primary',
+      ready ? '⚡ Boot Mainframe CPU' : (fixed < 10 ? `Need ${10 - fixed} more regions` : 'Unlock DMA Boot Bus (50000 B)')
+    );
     bootBtn.type = 'button';
-    bootBtn.disabled = fixed < 10;
+    bootBtn.disabled = !ready;
     bootBtn.addEventListener('click', () => {
       if (ex.mt_w_boot_cpu()) {
         emit('cpu_boot', { repaired: fixed, bytes: ex.mt_w_recovered_bytes() });
@@ -663,6 +841,108 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     });
     box.appendChild(bootBtn);
     return box;
+  }
+
+  function renderRegionGateCard(rid) {
+    const droneTier = Number(getDroneTier()) || 0;
+    const reqTier = ex.mt_w_reg_req_drone_tier ? ex.mt_w_reg_req_drone_tier(rid) : 0;
+    const reqUnlockMask = ex.mt_w_reg_req_unlock_mask ? ex.mt_w_reg_req_unlock_mask(rid) : 0;
+    const powerCost = ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0;
+    const bytes = ex.mt_w_recovered_bytes() >>> 0;
+    const prevMet = rid === 0 || ex.mt_w_is_repaired(rid - 1) === 1;
+    const tierMet = droneTier >= reqTier;
+
+    const reqUnlocks = [];
+    for (let u = 0; u < ex.mt_w_unlock_count(); u++) {
+      if ((reqUnlockMask >>> u) & 1) {
+        reqUnlocks.push({
+          id: u,
+          name: readStr(ex, ex.mt_w_unlock_name(u)),
+          cost: ex.mt_w_unlock_cost(u),
+          met: ex.mt_w_unlock_lvl(u) > 0,
+        });
+      }
+    }
+    const unlocksMet = reqUnlocks.every((u) => u.met);
+    const bytesMet = bytes >= powerCost;
+    const canPower = ex.mt_w_can_power_region && ex.mt_w_can_power_region(rid, droneTier) === 1;
+
+    const card = h('div', 'mt-gate-card');
+    card.append(
+      h('strong', 'mt-gate-title', '🔒 Region Locked — Joined Hardware & Drone Gate'),
+      h('p', 'mt-gate-sub', 'Advance both your Drone Code route and EMP Unlocks, then pay the exponential Byte power-up cost to open this repair bench.')
+    );
+
+    const list = h('div', 'mt-gate-list');
+
+    if (rid > 0) {
+      const prevTitle = readStr(ex, ex.mt_w_reg_title(rid - 1));
+      const row = h('div', 'mt-gate-row' + (prevMet ? ' is-met' : ''));
+      row.append(h('span', '', `${prevMet ? '✅' : '⬜'} Prior Region: ${prevTitle}`));
+      if (!prevMet) {
+        const goBtn = h('button', 'rf-sbtn', 'Go to R' + (rid - 1));
+        goBtn.type = 'button';
+        goBtn.addEventListener('click', () => {
+          ex.mt_w_select_region(rid - 1);
+          ex.mt_w_prog_clear();
+          lastRunMsg = '';
+          saveState();
+          render();
+        });
+        row.appendChild(goBtn);
+      }
+      list.appendChild(row);
+    }
+
+    const tierRow = h('div', 'mt-gate-row' + (tierMet ? ' is-met' : ''));
+    tierRow.append(h('span', '', `${tierMet ? '✅' : '⬜'} Drone Code Tier ${reqTier}: ${getDroneTierName(reqTier)} (now T${droneTier})`));
+    if (!tierMet && onOpenTools) {
+      const tBtn = h('button', 'rf-sbtn', '🛠 Tools');
+      tBtn.type = 'button';
+      tBtn.addEventListener('click', () => onOpenTools());
+      tierRow.appendChild(tBtn);
+    }
+    list.appendChild(tierRow);
+
+    for (const u of reqUnlocks) {
+      const uRow = h('div', 'mt-gate-row' + (u.met ? ' is-met' : ''));
+      uRow.append(h('span', '', `${u.met ? '✅' : '⬜'} Unlock Tree: ${u.name} (${u.cost} B)`));
+      if (!u.met && onOpenUnlocks) {
+        const uBtn = h('button', 'rf-sbtn', '🌳 Unlocks');
+        uBtn.type = 'button';
+        uBtn.addEventListener('click', () => onOpenUnlocks());
+        uRow.appendChild(uBtn);
+      }
+      list.appendChild(uRow);
+    }
+
+    const byteRow = h('div', 'mt-gate-row' + (bytesMet ? ' is-met' : ''));
+    byteRow.append(h('span', 'mono', `${bytesMet ? '✅' : '⬜'} Stabilization Power: ${bytes} / ${powerCost} B`));
+    list.appendChild(byteRow);
+
+    card.appendChild(list);
+
+    const actions = h('div', 'mt-reg-actions');
+    const powerBtn = h(
+      'button',
+      'rf-btn' + (canPower ? ' rf-primary' : ''),
+      canPower ? `⚡ Power Up Region · ${powerCost} B` : `🔒 Power Up · ${powerCost} B`
+    );
+    powerBtn.type = 'button';
+    powerBtn.disabled = !canPower;
+    powerBtn.addEventListener('click', () => {
+      if (ex.mt_w_power_region(rid, droneTier)) {
+        emit('region_power_up', { rid, cost: powerCost, droneTier, bytesLeft: ex.mt_w_recovered_bytes() });
+        lastRunTone = 'is-ok';
+        lastRunMsg = `⚡ Region powered up (-${powerCost} B)! Build your RV32I repair program below.`;
+        saveState();
+        if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
+        render();
+      }
+    });
+    actions.appendChild(powerBtn);
+    card.appendChild(actions);
+    return card;
   }
 
   function renderRegion() {
@@ -693,16 +973,36 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       return;
     }
 
+    const isPowered = !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
+    if (!isPowered) {
+      regionBoxEl.appendChild(renderRegionGateCard(rid));
+      return;
+    }
+
     if (lastRunMsg) {
       regionBoxEl.appendChild(h('div', 'mt-run-msg ' + lastRunTone, lastRunMsg));
     }
+
+    const hasLastOut = ex.mt_w_last_out_valid && ex.mt_w_last_out_valid() === 1 && ex.mt_w_last_out_region() === rid;
+
+    const renderBitDiff = (outVal, goodVal, bitCount) => {
+      const wrap = h('span', 'mt-bit-diff mono');
+      const showBits = bitCount <= 16 ? bitCount : 32;
+      for (let b = showBits - 1; b >= 0; b--) {
+        const ob = (outVal >>> b) & 1;
+        const gb = (goodVal >>> b) & 1;
+        wrap.appendChild(h('span', ob === gb ? 'mt-b-ok' : 'mt-b-err', String(ob)));
+        if (showBits === 32 && b > 0 && b % 4 === 0) wrap.appendChild(h('span', 'mt-b-sep', ' '));
+      }
+      return wrap;
+    };
 
     if (shape === 5) {
       regionBoxEl.appendChild(renderFramebufferCanvas());
     } else if (shape === 6) {
       regionBoxEl.appendChild(renderSemanticZoomHeatmap());
     } else {
-      // Compact BAD vs GOOD data preview
+      // Compact BAD vs GOOD data preview + live YOUR OUT bitcode feedback
       const list = h('div', 'mt-rows-list');
       const showRows = Math.min(rows, 4);
       for (let r = 0; r < showRows; r++) {
@@ -719,6 +1019,21 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
           h('span', 'mt-row-ok mono', broken === 0 ? '✓' : `${broken}b`)
         );
         list.appendChild(rowEl);
+
+        if (hasLastOut) {
+          const outVal = ex.mt_w_last_out(r) >>> 0;
+          const diff = (outVal ^ good) >>> 0;
+          let diffCnt = 0;
+          for (let b = 0; b < bits; b++) if ((diff >>> b) & 1) diffCnt++;
+          const outRow = h('div', 'mt-out-row' + (diffCnt === 0 ? ' is-match' : ''));
+          outRow.append(
+            h('span', 'mono mt-out-lbl', `OUT`),
+            renderBitDiff(outVal, good, bits),
+            h('span', 'mono mt-out-hex', hex32(outVal, Math.max(2, Math.ceil(bits / 4)))),
+            h('span', 'mono mt-out-diff', diffCnt === 0 ? '✓ match' : `${diffCnt}b off`)
+          );
+          list.appendChild(outRow);
+        }
       }
       if (rows > showRows) {
         list.appendChild(h('div', 'mt-fb-hint', `+ ${rows - showRows} more rows in this ${SHAPE_NAMES[shape] || 'region'}.`));
@@ -726,71 +1041,236 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
       regionBoxEl.appendChild(list);
     }
 
-    // Real RV32I Program Editor & Runner (zero click-through!)
+    if (hasLastOut && (shape === 5 || shape === 6)) {
+      const a0 = ex.mt_w_last_out_a0() >>> 0;
+      const out0 = ex.mt_w_last_out(0) >>> 0;
+      const g0 = ex.mt_w_good(0) >>> 0;
+      const outBox = h('div', 'mt-out-row');
+      outBox.append(
+        h('span', 'mono mt-out-lbl', 'R0 OUT'),
+        h('span', 'mono', `${hex32(out0, Math.ceil(bits / 4))} vs ${hex32(g0, Math.ceil(bits / 4))}`),
+        h('span', 'mono mt-out-hex', `a0=${hex32(a0, 8)}`)
+      );
+      regionBoxEl.appendChild(outBox);
+    }
+
+    // Real RV32I Program Editor & Runner (supports visual blocks, insert/reorder, and keyboard text!)
     const progWrap = h('div', 'mt-prog-box');
     const progHead = h('div', 'mt-prog-head');
     const pLen = ex.mt_w_prog_len();
     progHead.append(h('strong', '', `RV32I Program (${pLen})`));
-    const watchBtn = h('button', 'rf-sbtn', '👁 Example');
-    watchBtn.type = 'button';
-    watchBtn.title = 'Load reference RV32I example';
-    watchBtn.addEventListener('click', () => {
-      ex.mt_w_prog_load_ref(rid);
-      emit('region_example_load', { rid });
-      lastRunMsg = 'Loaded reference RV32I example — inspect each line and tap ▶ Run Program.';
-      lastRunTone = '';
+    const txtBtn = h('button', 'rf-sbtn' + (mtTextMode ? ' is-save' : ''), mtTextMode ? '🧱 Blocks' : '⌨ Text');
+    txtBtn.type = 'button';
+    txtBtn.title = 'Toggle hand-typed RV32I text editor';
+    txtBtn.addEventListener('click', () => {
+      mtTextMode = !mtTextMode;
       render();
+    });
+    const lessonBtn = h('button', 'rf-sbtn', '📖 Lesson');
+    lessonBtn.type = 'button';
+    lessonBtn.title = 'Open the interactive RV32I lesson for this region';
+    lessonBtn.addEventListener('click', () => {
+      courseModal.openChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
     });
     const clrBtn = h('button', 'rf-sbtn is-del', 'Clear');
     clrBtn.type = 'button';
     clrBtn.addEventListener('click', () => {
       ex.mt_w_prog_clear();
+      mtInsertAt = -1;
       emit('region_prog_clear', { rid });
       render();
     });
-    progHead.append(watchBtn, clrBtn);
+    progHead.append(txtBtn, lessonBtn, clrBtn);
     progWrap.appendChild(progHead);
 
-    const ol = h('ol', 'mt-prog-list mono');
-    for (let i = 0; i < pLen; i++) {
-      ol.appendChild(h('li', '', readStr(ex, ex.mt_w_prog_fmt(i))));
-    }
-    progWrap.appendChild(ol);
+    const pushOrInsertMt = (op, rd, rs1, rs2, imm, label) => {
+      if (mtInsertAt >= 0 && mtInsertAt <= ex.mt_w_prog_len() && ex.mt_w_prog_insert) {
+        ex.mt_w_prog_insert(mtInsertAt, op, rd, rs1, rs2, imm);
+        mtInsertAt++;
+      } else {
+        ex.mt_w_prog_push(op, rd, rs1, rs2, imm);
+      }
+      emit('region_op_add', { rid, op: label });
+    };
 
-    // Instruction Palette (respects Unlock Tree; locked ops explain & offer Lesson modal!)
-    const pal = h('div', 'mt-pal');
-    for (const item of PALETTE_OPS) {
-      const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
-      const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'), (unlocked ? '+ ' : '🔒 ') + item.label);
-      btn.type = 'button';
-      btn.addEventListener('click', () => {
-        if (!unlocked) {
-          const uName = readStr(ex, ex.mt_w_unlock_name(item.unlockId));
-          const uCost = ex.mt_w_unlock_cost(item.unlockId);
-          const uCh = ex.mt_w_unlock_chapter(item.unlockId);
-          const uPuz = ex.mt_w_unlock_lesson(item.unlockId);
-          emit('region_op_locked_click', { rid, op: item.label, unlock: uName, cost: uCost });
+    if (mtTextMode) {
+      const ta = h('textarea', 'mt-prog-ta mono');
+      ta.rows = Math.max(5, Math.min(12, pLen + 2));
+      ta.spellcheck = false;
+      ta.setAttribute('aria-label', 'RV32I assembly program text');
+      const lines = [];
+      for (let i = 0; i < pLen; i++) lines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
+      ta.value = lines.join('\n');
+      ta.placeholder = 'Type RV32I assembly, one instruction per line:\nori a0, a0, 0xA5';
+      const applyText = (andRun) => {
+        const parsed = [];
+        const rawLines = ta.value.split('\n');
+        for (let ln = 0; ln < rawLines.length; ln++) {
+          const res = parseMtAsmLine(rawLines[ln]);
+          if (res.empty) continue;
+          if (res.error) {
+            lastRunTone = 'is-warn';
+            lastRunMsg = `Line ${ln + 1}: ${res.error}`;
+            render();
+            return;
+          }
+          if (ex.mt_w_op_unlocked(res.op) !== 1) {
+            lastRunTone = 'is-warn';
+            lastRunMsg = `Line ${ln + 1}: opcode locked — unlock it in 🌳 Unlocks first.`;
+            render();
+            return;
+          }
+          parsed.push(res);
+        }
+        ex.mt_w_prog_clear();
+        for (const ins of parsed) ex.mt_w_prog_push(ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
+        lastRunTone = 'is-ok';
+        lastRunMsg = `Applied ${parsed.length} instruction(s).`;
+        if (andRun) runCurrentProgram();
+        else render();
+      };
+      ta.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          applyText(true);
+        }
+      });
+      progWrap.appendChild(ta);
+      const tActs = h('div', 'mt-reg-actions');
+      const applyBtn = h('button', 'rf-btn', '✓ Apply Text');
+      applyBtn.type = 'button';
+      applyBtn.addEventListener('click', () => applyText(false));
+      const runTxtBtn = h('button', 'rf-btn rf-primary', '▶ Apply & Run (Ctrl+Enter)');
+      runTxtBtn.type = 'button';
+      runTxtBtn.addEventListener('click', () => applyText(true));
+      tActs.append(applyBtn, runTxtBtn);
+      progWrap.appendChild(tActs);
+    } else {
+      const ol = h('ol', 'mt-prog-list mono');
+      if (pLen === 0) {
+        ol.appendChild(h('li', 'mt-prog-empty', '# Tap unlocked RV32I ops below or type an instruction'));
+      } else {
+        for (let i = 0; i < pLen; i++) {
+          const li = h('li', 'mt-prog-line' + (mtInsertAt === i ? ' is-ins-target' : ''));
+          li.appendChild(h('span', 'mt-prog-code', readStr(ex, ex.mt_w_prog_fmt(i))));
+          const ctrls = h('span', 'mt-line-ctrls');
+          const insB = h('button', 'mt-lbtn', '+');
+          insB.type = 'button';
+          insB.title = `Insert before line ${i + 1}`;
+          insB.addEventListener('click', (e) => {
+            e.stopPropagation();
+            mtInsertAt = (mtInsertAt === i) ? -1 : i;
+            render();
+          });
+          const upB = h('button', 'mt-lbtn', '↑');
+          upB.type = 'button';
+          upB.disabled = i === 0;
+          upB.title = 'Move line up';
+          upB.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, -1);
+            render();
+          });
+          const dnB = h('button', 'mt-lbtn', '↓');
+          dnB.type = 'button';
+          dnB.disabled = i === pLen - 1;
+          dnB.title = 'Move line down';
+          dnB.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, 1);
+            render();
+          });
+          const delB = h('button', 'mt-lbtn is-del', '×');
+          delB.type = 'button';
+          delB.title = 'Delete line';
+          delB.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (ex.mt_w_prog_del) ex.mt_w_prog_del(i);
+            if (mtInsertAt > ex.mt_w_prog_len()) mtInsertAt = -1;
+            emit('region_op_del', { rid, idx: i });
+            render();
+          });
+          ctrls.append(insB, upB, dnB, delB);
+          li.appendChild(ctrls);
+          ol.appendChild(li);
+        }
+      }
+      progWrap.appendChild(ol);
+
+      // Quick single-line keyboard input (supports hex 0xA5, binary 0b10100101, MMIO)
+      const qRow = h('div', 'mt-quick-row');
+      const qIn = h('input', 'rf-script-name mono mt-quick-in');
+      qIn.type = 'text';
+      qIn.spellcheck = false;
+      qIn.autocomplete = 'off';
+      qIn.placeholder = mtInsertAt >= 0
+        ? `Insert before line ${mtInsertAt + 1} (e.g. ori a0, a0, 0xA5)…`
+        : 'Type RV32I op & press Enter (e.g. ori a0, a0, 0xA5)…';
+      const addTyped = () => {
+        const res = parseMtAsmLine(qIn.value);
+        if (res.empty) return;
+        if (res.error) {
           lastRunTone = 'is-warn';
-          lastRunMsg = `${item.label} unlocks via ${uName} (${uCost} B) in 🌳 Unlocks — or take the Ch ${uCh} lesson now.`;
-          courseModal.openChapter(uCh, uPuz);
+          lastRunMsg = res.error;
           render();
           return;
         }
-        ex.mt_w_prog_push(item.op, item.rd, item.rs1, item.rs2, item.imm);
-        emit('region_op_add', { rid, op: item.label });
+        if (ex.mt_w_op_unlocked(res.op) !== 1) {
+          lastRunTone = 'is-warn';
+          lastRunMsg = `"${qIn.value.trim()}" uses a locked opcode — unlock it in 🌳 Unlocks first.`;
+          render();
+          return;
+        }
+        pushOrInsertMt(res.op, res.rd, res.rs1, res.rs2, res.imm, qIn.value.trim());
+        lastRunMsg = '';
         render();
+      };
+      qIn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); addTyped(); }
+        else if (e.key === 'Escape' && mtInsertAt >= 0) { mtInsertAt = -1; render(); }
       });
-      pal.appendChild(btn);
-    }
-    progWrap.appendChild(pal);
+      const qAdd = h('button', 'rf-sbtn is-save', mtInsertAt >= 0 ? `Insert @${mtInsertAt + 1}` : '+ Add');
+      qAdd.type = 'button';
+      qAdd.addEventListener('click', addTyped);
+      qRow.append(qIn, qAdd);
+      progWrap.appendChild(qRow);
 
-    const runRow = h('div', 'mt-reg-actions');
-    const runBtn = h('button', 'rf-btn rf-primary', '▶ Run Program');
-    runBtn.type = 'button';
-    runBtn.id = 'rf-mt-run-btn';
-    runBtn.addEventListener('click', runCurrentProgram);
-    runRow.appendChild(runBtn);
-    progWrap.appendChild(runRow);
+      // Instruction Palette (respects Unlock Tree; locked ops explain & offer Lesson modal!)
+      const pal = h('div', 'mt-pal');
+      const activePalette = rid <= 3 ? PALETTE_SINGLE_OPS : PALETTE_LOOP_OPS;
+      for (const item of activePalette) {
+        const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
+        const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'), (unlocked ? '+ ' : '🔒 ') + item.label);
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          if (!unlocked) {
+            const uName = readStr(ex, ex.mt_w_unlock_name(item.unlockId));
+            const uCost = ex.mt_w_unlock_cost(item.unlockId);
+            const uCh = ex.mt_w_unlock_chapter(item.unlockId);
+            const uPuz = ex.mt_w_unlock_lesson(item.unlockId);
+            emit('region_op_locked_click', { rid, op: item.label, unlock: uName, cost: uCost });
+            lastRunTone = 'is-warn';
+            lastRunMsg = `${item.label} unlocks via ${uName} (${uCost} B) in 🌳 Unlocks — or take the Ch ${uCh} lesson now.`;
+            courseModal.openChapter(uCh, uPuz);
+            render();
+            return;
+          }
+          pushOrInsertMt(item.op, item.rd, item.rs1, item.rs2, item.imm, item.label);
+          render();
+        });
+        pal.appendChild(btn);
+      }
+      progWrap.appendChild(pal);
+
+      const runRow = h('div', 'mt-reg-actions');
+      const runBtn = h('button', 'rf-btn rf-primary', '▶ Run Program');
+      runBtn.type = 'button';
+      runBtn.id = 'rf-mt-run-btn';
+      runBtn.disabled = pLen === 0;
+      runBtn.addEventListener('click', runCurrentProgram);
+      runRow.appendChild(runBtn);
+      progWrap.appendChild(runRow);
+    }
 
     regionBoxEl.appendChild(progWrap);
   }
@@ -819,7 +1299,7 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     if (m) {
       const rid = Math.max(0, Math.min(ex.mt_w_region_count() - 1, Number(m[1])));
       ex.mt_w_select_region(rid);
-      if (rid < 10) ex.mt_w_prog_load_ref(rid);
+      ex.mt_w_prog_clear();
       win.hidden = false;
     }
   } catch {}
@@ -854,6 +1334,10 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
         hint: readStr(ex, ex.mt_w_reg_hint(rid)),
         repairedCount: countRepaired10(),
         repairedMask: ex.mt_w_repaired_mask() >>> 0,
+        poweredMask: (ex.mt_w_powered_mask ? ex.mt_w_powered_mask() : 1) >>> 0,
+        isPowered: !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1,
+        powerCost: ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0,
+        reqDroneTier: ex.mt_w_reg_req_drone_tier ? ex.mt_w_reg_req_drone_tier(rid) : 0,
         bytes: ex.mt_w_recovered_bytes() >>> 0,
         budget: ex.mt_w_reg_budget(rid),
         par: ex.mt_w_reg_par(rid),
@@ -889,11 +1373,19 @@ export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegio
     openCourseChapter: (ch, puz) => courseModal.openChapter(ch, puz),
     selectNode(rid) {
       ex.mt_w_select_region(rid);
-      if (rid < 10) ex.mt_w_prog_load_ref(rid);
+      ex.mt_w_prog_clear();
       zoomedRow = -1;
       emit('region_select', { rid });
       saveState();
       render();
+    },
+    syncExternalBytes(saveNow = false) {
+      if (saveNow) saveState();
+      renderNextGoalStrip();
+      renderUnlockTree();
+      const rid = ex.mt_w_active_region();
+      const isPowered = rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
+      if (saveNow || !isPowered) renderRegion();
     },
     getRecoveredBytes: () => ex.mt_w_recovered_bytes() >>> 0,
   };

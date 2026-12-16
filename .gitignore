@@ -4,3 +4,4 @@ screenshots-review/
 node_modules/
 tools/verify_score
 tools/econ_sim
+telemetry-logs/

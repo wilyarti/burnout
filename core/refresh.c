@@ -1006,6 +1006,17 @@ u32 ref_prog_delete(RefreshState *s, u32 idx) {
     return 1u;
 }
 
+u32 ref_prog_move(RefreshState *s, u32 idx, i32 delta) {
+    if (idx >= s->prog_len || delta == 0) return 0u;
+    i32 dst = (i32)idx + delta;
+    if (dst < 0 || (u32)dst >= s->prog_len) return 0u;
+    RefInstr tmp = s->prog[idx];
+    s->prog[idx] = s->prog[(u32)dst];
+    s->prog[(u32)dst] = tmp;
+    sync_words(s);
+    return 1u;
+}
+
 void ref_load_solution(RefreshState *s, u32 level) {
     if (level >= REF_TIERS) level = REF_TIERS - 1u;
     const RefTierDef *d = &k_tiers[level];
@@ -2083,6 +2094,7 @@ RF_EXPORT u32 rf_set(u32 idx, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
     return ref_prog_set(&g_rf, idx, op, rd, rs1, rs2, imm);
 }
 RF_EXPORT u32 rf_delete(u32 idx) { return ref_prog_delete(&g_rf, idx); }
+RF_EXPORT u32 rf_move(u32 idx, i32 delta) { return ref_prog_move(&g_rf, idx, delta); }
 
 RF_EXPORT u32 rf_op_unlocked(u32 op, u32 rs1, i32 imm) { return ref_op_unlocked(&g_rf, op, rs1, imm); }
 RF_EXPORT u32 rf_tier_count(void)      { return REF_TIERS; }

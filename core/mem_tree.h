@@ -91,7 +91,8 @@ enum {
     MT_RES_INCOMPLETE  = 0, /* program finished but broken bits remain */
     MT_RES_OVER_BUDGET = 1, /* fixed, or ran out of ticks > budget: "not yet", no penalty */
     MT_RES_OK          = 2, /* fixed within budget: bounty paid + auto-advance */
-    MT_RES_PAR         = 3  /* fixed at or under par: bounty + 50% par bonus + auto-advance */
+    MT_RES_PAR         = 3, /* fixed at or under par: bounty + 50% par bonus + auto-advance */
+    MT_RES_LOCKED      = 4  /* region not powered up yet or program uses a locked opcode */
 };
 
 typedef struct {
@@ -136,6 +137,9 @@ typedef struct {
     u8          bits;          /* width in bits (1, 4, 8, 16, 32) */
     u16         par;           /* BFS par (small) or measured ref-solution ticks (large) */
     u32         bytes_reward;  /* base bounty in recovered bytes */
+    u32         power_cost;    /* exponential byte cost to power up & unlock region for repair */
+    u8          req_drone_tier;/* minimum Drone Code tier required before powering up */
+    u16         req_unlock_mask;/* Unlock Tree node bitmask required before powering up */
     const char *title;
     const char *fix_hint;
     const char *req_insn;      /* instruction mnemonic taught/required */
@@ -162,6 +166,7 @@ typedef struct {
     u32 active_node;
     u32 active_region;
     u32 repaired_mask;         /* bit r = region r permanently repaired */
+    u32 powered_mask;          /* bit r = region r powered up & unlocked for repair */
     u32 recovered_bytes;       /* single currency (available to spend) */
     u32 total_bytes_earned;    /* lifetime earned bytes */
     u32 cpu_booted;            /* 1 once ending triggered (requires 0x3FF) */
@@ -180,6 +185,10 @@ typedef struct {
     MtInstr prog[MT_MAX_PROG];
     u32 prog_len;
     MtRunResult last_run;
+    u32 last_out[MT_MAX_WORDS];             /* output words produced by last run (even on failure) */
+    u32 last_out_a0;                        /* final a0 register after last run */
+    u32 last_out_valid;                     /* 1 once a run produced output */
+    u32 last_out_region;                    /* region id of last_out */
 } MemTreeState;
 
 u32                  mt_node_count(void);
@@ -195,6 +204,8 @@ const MtUnlockNode  *mt_unlock_get(u32 uid);
 u32                  mt_can_buy_unlock(const MemTreeState *s, u32 uid);
 u32                  mt_buy_unlock(MemTreeState *s, u32 uid);
 u32                  mt_op_unlocked(const MemTreeState *s, u32 op);
+u32                  mt_can_power_region(const MemTreeState *s, u32 rid, u32 drone_tier);
+u32                  mt_power_region(MemTreeState *s, u32 rid, u32 drone_tier);
 u32                  mt_complete_chapter(MemTreeState *s, u32 ch);
 
 /* Decode a physical address into root-to-leaf node IDs; returns path length */

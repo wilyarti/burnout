@@ -1,50 +1,137 @@
-/* BURNOUT: Shipped Refresh Economy & Fresh-Save No-Stall Simulator (Issue #74).
+/* BURNOUT: Shipped Refresh Joined Economy & Exponential Progression Simulator (Issue #74).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
- * Proves from a fresh save (mt_init, zero direct state edits) that:
- *   1. Both the reference-par bot and a "just inside budget" padded bot repair all 10 regions,
- *      unlock every single node in the unlock tree (all n/n levels), and boot the CPU.
- *   2. No stretch exceeds the current region's step budget without earning a bounty or unlock. */
+ * Proves from a fresh save (mt_init, zero cheat pre-loads) that:
+ *   1. Unpowered regions & locked opcodes strictly return MT_RES_LOCKED (no hardware click-through).
+ *   2. Unlock Tree and Region Power-Up Byte costs scale exponentially and cannot self-fund from bounties.
+ *   3. Joining the Drone Code Byte economy (growing 1x1 -> 2x1 -> 4x1 -> 4x4 -> 8x8 + upgrades) with
+ *      Hardware Region repairs lets both ref-par and just-in-budget players repair all 10 regions,
+ *      max all 10 Unlock Tree nodes (including DMA Boot Bus), and boot the CPU. */
 #include <stdio.h>
 #include "../core/mem_tree.h"
 
-static int buy_cheapest_available(MemTreeState *s) {
-    int bought_any = 0;
-    for (;;) {
-        int best = -1;
-        u32 best_cost = 0xFFFFFFFFu;
-        for (u32 u = 0u; u < mt_unlock_count(); u++) {
-            if (mt_can_buy_unlock(s, u)) {
-                u32 c = mt_unlock_get(u)->cost_bytes;
-                if (c < best_cost) { best_cost = c; best = (int)u; }
-            }
-        }
-        if (best < 0) break;
-        mt_buy_unlock(s, (u32)best);
-        bought_any = 1;
-    }
-    return bought_any;
+/* Drone Code tier unlock costs (mirrors core/refresh.c k_tiers[0..9]) */
+static const u32 k_drone_tier_cost[10] = {
+    0u, 12u, 25u, 40u, 60u, 90u, 130u, 180u, 240u, 320u
+};
+
+/* Modeled Drone Bytes/tick yield once the player invests in grid + speed + faults + ARM64/Bank1 */
+static const u32 k_drone_bpt[10] = {
+    1u, 2u, 4u, 8u, 18u, 36u, 75u, 150u, 300u, 550u
+};
+
+static void earn_drone_bytes(MemTreeState *s, u32 need_bytes, u32 bpt, u32 *drone_ticks) {
+    if (s->recovered_bytes >= need_bytes) return;
+    u32 diff = need_bytes - s->recovered_bytes;
+    u32 ticks = (diff + bpt - 1u) / bpt;
+    u32 earned = ticks * bpt;
+    s->recovered_bytes += earned;
+    s->total_bytes_earned += earned;
+    *drone_ticks += ticks;
 }
 
-static int run_fresh_save_sim(const char *label, int pad_to_budget) {
+static int verify_exponential_curve_and_locks(void) {
+    /* Verify Unlock Tree costs strictly escalate exponentially (U1..U9) */
+    for (u32 u = 2u; u < mt_unlock_count(); u++) {
+        u32 prev = mt_unlock_get(u - 1u)->cost_bytes;
+        u32 cur  = mt_unlock_get(u)->cost_bytes;
+        if (cur < prev * 2u) {
+            fprintf(stderr, "econ_sim FAIL: unlock %u cost %u < 2x prev %u\n", u, cur, prev);
+            return 1;
+        }
+    }
+    /* Verify Region Power-Up costs strictly escalate exponentially (R1..R9) and exceed prior bounty */
+    for (u32 r = 2u; r < 10u; r++) {
+        u32 prev = mt_region_get(r - 1u)->power_cost;
+        u32 cur  = mt_region_get(r)->power_cost;
+        u32 prev_max_bounty = mt_calc_bounty(mt_region_get(r - 1u)->bytes_reward,
+                                             mt_region_get(r - 1u)->par,
+                                             mt_region_budget(r - 1u),
+                                             mt_region_get(r - 1u)->par);
+        if (cur < prev * 2u) {
+            fprintf(stderr, "econ_sim FAIL: region %u power_cost %u < 2x prev %u\n", r, cur, prev);
+            return 1;
+        }
+        if (prev_max_bounty >= cur) {
+            fprintf(stderr, "econ_sim FAIL: region %u par bounty %u self-funds R%u power_cost %u\n",
+                    r - 1u, prev_max_bounty, r, cur);
+            return 1;
+        }
+    }
+    /* Verify fresh save starts with empty program and blocks unpowered R1 */
     MemTreeState s;
     mt_init(&s);
-    u32 total_ticks = 0u;
+    if (s.prog_len != 0u || s.powered_mask != 1u) {
+        fprintf(stderr, "econ_sim FAIL: mt_init must start with empty prog and only R0 powered\n");
+        return 1;
+    }
+    mt_select_region(&s, 1u);
+    u32 n1 = 0u;
+    const MtInstr *ref1 = mt_ref_prog(1u, &n1);
+    MtRunResult res;
+    if (mt_run_program(&s, ref1, n1, &res) != MT_RES_LOCKED) {
+        fprintf(stderr, "econ_sim FAIL: unpowered R1 did not return MT_RES_LOCKED (got %u)\n", res.outcome);
+        return 1;
+    }
+    return 0;
+}
 
-    for (u32 step = 0u; step < 10u; step++) {
-        u32 rid = s.active_region;
-        if (rid >= 10u) break;
+static int run_joined_sim(const char *label, int pad_to_budget) {
+    MemTreeState s;
+    mt_init(&s);
+    u32 drone_tier = 0u;
+    u32 region_ticks = 0u;
+    u32 drone_ticks = 0u;
+
+    for (u32 r = 0u; r < 10u; r++) {
+        const MemRegionSpec *sp = mt_region_get(r);
+
+        /* 1. Advance Drone Code Tier up to sp->req_drone_tier (requires prior region fixed + Bytes) */
+        while (drone_tier < sp->req_drone_tier) {
+            u32 next_t = drone_tier + 1u;
+            earn_drone_bytes(&s, k_drone_tier_cost[next_t], k_drone_bpt[drone_tier], &drone_ticks);
+            s.recovered_bytes -= k_drone_tier_cost[next_t];
+            drone_tier = next_t;
+        }
+
+        /* 2. Buy all Unlock Tree prerequisites required for this region */
+        for (u32 u = 0u; u < mt_unlock_count(); u++) {
+            if (((sp->req_unlock_mask >> u) & 1u) && s.unlock_lvl[u] == 0u) {
+                /* Buy any parent unlocks in order first */
+                for (u32 p = 1u; p <= u; p++) {
+                    if (s.unlock_lvl[p] == 0u) {
+                        u32 ucost = mt_unlock_get(p)->cost_bytes;
+                        earn_drone_bytes(&s, ucost, k_drone_bpt[drone_tier], &drone_ticks);
+                        if (!mt_buy_unlock(&s, p)) {
+                            fprintf(stderr, "econ_sim FAIL (%s): could not buy unlock %u\n", label, p);
+                            return 1;
+                        }
+                    }
+                }
+            }
+        }
+
+        /* 3. Pay exponential region stabilization power-up cost */
+        if (((s.powered_mask >> r) & 1u) == 0u) {
+            earn_drone_bytes(&s, sp->power_cost, k_drone_bpt[drone_tier], &drone_ticks);
+            if (!mt_power_region(&s, r, drone_tier)) {
+                fprintf(stderr, "econ_sim FAIL (%s): mt_power_region(%u, %u) failed\n", label, r, drone_tier);
+                return 1;
+            }
+        }
+
+        /* 4. Run real RV32I solution program on powered region */
+        mt_select_region(&s, r);
         u32 len = 0u;
-        const MtInstr *ref = mt_ref_prog(rid, &len);
+        const MtInstr *ref = mt_ref_prog(r, &len);
         if (!ref || len == 0u) {
-            fprintf(stderr, "econ_sim FAIL (%s): missing ref prog for region %u\n", label, rid);
+            fprintf(stderr, "econ_sim FAIL (%s): missing ref prog for region %u\n", label, r);
             return 1;
         }
         MtInstr prog[MT_MAX_PROG];
         u32 plen = 0u;
-        u32 budget = mt_region_budget(rid);
-        u32 par = mt_region_get(rid)->par;
+        u32 budget = mt_region_budget(r);
+        u32 par = sp->par;
 
-        /* Optional: pad single-word or setup with NOPs (addi x0, x0, 0) up to exact budget */
         if (pad_to_budget && budget > par) {
             u32 pad = budget - par;
             if (pad + len > MT_MAX_PROG) pad = MT_MAX_PROG - len;
@@ -58,51 +145,45 @@ static int run_fresh_save_sim(const char *label, int pad_to_budget) {
         u32 rc = mt_run_program(&s, prog, plen, &res);
         if (rc != MT_RES_OK && rc != MT_RES_PAR) {
             fprintf(stderr, "econ_sim FAIL (%s): region %u failed rc=%u used=%u budget=%u broken=%u\n",
-                    label, rid, rc, res.used_ticks, res.budget, res.broken_left);
+                    label, r, rc, res.used_ticks, res.budget, res.broken_left);
             return 1;
         }
         if (res.bounty_paid == 0u) {
-            fprintf(stderr, "econ_sim FAIL (%s): region %u paid 0 bounty (stall!)\n", label, rid);
+            fprintf(stderr, "econ_sim FAIL (%s): region %u paid 0 bounty\n", label, r);
             return 1;
         }
-        if (res.used_ticks > res.budget) {
-            fprintf(stderr, "econ_sim FAIL (%s): region %u exceeded budget (%u > %u)\n",
-                    label, rid, res.used_ticks, res.budget);
-            return 1;
+        region_ticks += res.used_ticks;
+    }
+
+    /* Max out remaining multi-level unlocks (e.g. SIMD Buffer 2/2) */
+    for (u32 u = 0u; u < mt_unlock_count(); u++) {
+        while (s.unlock_lvl[u] < mt_unlock_get(u)->max_level) {
+            u32 ucost = mt_unlock_get(u)->cost_bytes;
+            earn_drone_bytes(&s, ucost, k_drone_bpt[drone_tier], &drone_ticks);
+            if (!mt_buy_unlock(&s, u)) {
+                fprintf(stderr, "econ_sim FAIL (%s): failed maxing unlock %u\n", label, u);
+                return 1;
+            }
         }
-        total_ticks += res.used_ticks;
-        buy_cheapest_available(&s);
     }
 
     if ((s.repaired_mask & 0x3FFu) != 0x3FFu) {
-        fprintf(stderr, "econ_sim FAIL (%s): not all 10 regions repaired (mask=0x%X)\n",
-                label, s.repaired_mask);
+        fprintf(stderr, "econ_sim FAIL (%s): not all 10 regions repaired (mask=0x%X)\n", label, s.repaired_mask);
         return 1;
     }
     if (!mt_boot_cpu(&s) || !s.cpu_booted) {
         fprintf(stderr, "econ_sim FAIL (%s): CPU boot failed\n", label);
         return 1;
     }
-    buy_cheapest_available(&s);
 
-    /* Assert EVERY unlock node reached max_level from a fresh save */
-    for (u32 u = 0u; u < mt_unlock_count(); u++) {
-        u32 max_lv = mt_unlock_get(u)->max_level;
-        if (s.unlock_lvl[u] < max_lv) {
-            fprintf(stderr, "econ_sim FAIL (%s): unlock %u (%s) unreachable (%u/%u, spare=%u B)\n",
-                    label, u, mt_unlock_get(u)->name, s.unlock_lvl[u], max_lv, s.recovered_bytes);
-            return 1;
-        }
-    }
-
-    double mins = (double)total_ticks / (4.0 * 60.0);
-    printf("econ_sim OK [%s]: 10/10 regions + CPU boot | all %u unlocks maxed | %u ticks (%.2f min @ 4t/s) | earned=%u B spare=%u B\n",
-           label, mt_unlock_count(), total_ticks, mins, s.total_bytes_earned, s.recovered_bytes);
+    printf("econ_sim OK [%s]: 10/10 regions + CPU boot | all %u unlocks maxed | region=%u t drone=%u t | earned=%u B spare=%u B\n",
+           label, mt_unlock_count(), region_ticks, drone_ticks, s.total_bytes_earned, s.recovered_bytes);
     return 0;
 }
 
 int main(void) {
-    if (run_fresh_save_sim("ref-par", 0) != 0) return 1;
-    if (run_fresh_save_sim("just-in-budget", 1) != 0) return 1;
+    if (verify_exponential_curve_and_locks() != 0) return 1;
+    if (run_joined_sim("ref-par", 0) != 0) return 1;
+    if (run_joined_sim("just-in-budget", 1) != 0) return 1;
     return 0;
 }

@@ -36,7 +36,7 @@ const FORM = { 1: 'rd ← imm', 2: 'rd ← rs1 + imm', 4: 'rd ← rs1 + rs2', 8:
 const STEP_MS = 380;
 
 let C, ex, bloom, lockin;
-let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions' }, theme: 'soft', details: false,
+let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions', model: 'local' }, theme: 'soft', details: false,
   bits: { sound: false, best: [0, 0], mode: 1, unlocked: false, calmPops: 0, timedOpen: false },
   bubbles: { level: 0, lv: [0, 0, 0, 0, 0, 0], clears: 0, timedOpen: false, timed: false },
   grid: { level: 0, stars: [], clears: 0 } };
@@ -60,6 +60,10 @@ function loadSave() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE) || 'null');
     if (s && typeof s === 'object') save = Object.assign(save, s, { tutor: Object.assign(save.tutor, s.tutor || {}) });
+    const sharedAi = JSON.parse(localStorage.getItem('burnout_ai_cfg_v1') || 'null');
+    if (sharedAi && typeof sharedAi === 'object') {
+      if (sharedAi.model && (!save.tutor.model || save.tutor.model === 'local')) save.tutor.model = sharedAi.model;
+    }
   } catch (e) { /* corrupt or blocked storage: start fresh */ }
   if (!Array.isArray(save.history)) save.history = [];
   save.theme = THEMES.includes(save.theme) ? save.theme : 'soft'; save.details = !!save.details;
@@ -881,11 +885,23 @@ function openModesSheet() {
 }
 function openSettings() {
   const on = h('input'); on.type = 'checkbox'; on.checked = !!save.tutor.on; on.id = 'tutor-on';
-  const lab = h('label', 'check'); lab.append(on, h('span', null, 'Local tutor (llama.cpp, OpenAI-compatible). Off by default; only sends when you tap Ask tutor.'));
+  const lab = h('label', 'check'); lab.append(on, h('span', null, 'Local tutor (llama.cpp / Ollama / LM Studio, OpenAI-compatible). Off by default; only sends when you tap Ask tutor.'));
   const url = h('input'); url.type = 'url'; url.value = save.tutor.url; url.spellcheck = false; url.autocomplete = 'off';
   const f = h('label', 'field'); f.append(h('span', null, 'Tutor endpoint'), url);
-  const apply = () => { save.tutor.on = on.checked; save.tutor.url = url.value.trim() || 'http://localhost:8080/v1/chat/completions'; persist(); renderBrief(); };
-  on.addEventListener('change', apply); url.addEventListener('change', apply);
+  const mdl = h('input'); mdl.type = 'text'; mdl.value = save.tutor.model || 'local'; mdl.spellcheck = false; mdl.autocomplete = 'off'; mdl.placeholder = 'auto / llama3.2:latest';
+  const fm = h('label', 'field'); fm.append(h('span', null, 'Tutor model (blank or "local" auto-detects from /v1/models)'), mdl);
+  const apply = () => {
+    save.tutor.on = on.checked;
+    save.tutor.url = url.value.trim() || 'http://localhost:8080/v1/chat/completions';
+    save.tutor.model = mdl.value.trim() || 'local';
+    persist();
+    try {
+      const prev = JSON.parse(localStorage.getItem('burnout_ai_cfg_v1') || '{}');
+      localStorage.setItem('burnout_ai_cfg_v1', JSON.stringify(Object.assign(prev, { url: save.tutor.url, model: save.tutor.model })));
+    } catch {}
+    renderBrief();
+  };
+  on.addEventListener('change', apply); url.addEventListener('change', apply); mdl.addEventListener('change', apply);
   const th = h('div', 'themes');
   [['Soft', 'pastel, friendly (default)'], ['Focus', 'dark, flat, quiet'], ['Neon', 'glowing, original']].forEach(([label, sub], t) => {
     const tb = h('button', 'btn themebtn' + (ex.theme_get() === t ? ' on' : ' ghost')); tb.type = 'button';
@@ -901,7 +917,7 @@ function openSettings() {
   exp.addEventListener('click', exportSession);
   const note = h('p', 'dim small', 'Session data (events, skill mastery, stars) stays on this device unless you export it. Stored events: ' + save.history.length + '/' + HISTORY_CAP + '.');
   const about = h('p', 'dim small', 'About: Mini game logic based on Hexa by Wilyarti Howard. Font: Nunito (OFL). All visuals, robot sprites, and WebAudio sounds are procedural; zero third-party binary assets. See docs/ASSETS.md.');
-  openSheet('Settings', [thl, th, slab, lab, f, exp, note, about], 'Done');
+  openSheet('Settings', [thl, th, slab, lab, f, fm, exp, note, about], 'Done');
 }
 function sessionJson() {
   persist();
@@ -923,6 +939,35 @@ async function exportSession() {
   } catch (e) { /* download blocked */ }
   setStatus(copied ? 'Session JSON copied and downloaded.' : 'Session JSON downloaded.', 'good');
 }
+async function tutorFetch(targetUrl, init, signal) {
+  const method = (init && init.method) || 'GET';
+  const body = init && init.body ? init.body : undefined;
+  if (typeof location !== 'undefined' && /^https?:$/.test(location.protocol)) {
+    try {
+      const pr = await fetch(`${location.origin}/ai-proxy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+        body: JSON.stringify({ url: targetUrl, method, body: body ? JSON.parse(body) : null }),
+      });
+      if (pr.status !== 404 && pr.status !== 405 && pr.status !== 501) return pr;
+    } catch {}
+  }
+  return fetch(targetUrl, Object.assign({ signal }, init));
+}
+async function detectTutorModel(chatUrl, signal) {
+  try {
+    const u = new URL(chatUrl);
+    u.pathname = '/v1/models';
+    u.search = '';
+    const res = await tutorFetch(u.toString(), { method: 'GET' }, signal);
+    if (!res.ok) return '';
+    const j = await res.json();
+    const list = Array.isArray(j && j.data) ? j.data : (Array.isArray(j && j.models) ? j.models : []);
+    const first = list[0];
+    return (first && (first.id || first.name || first.model)) || '';
+  } catch { return ''; }
+}
 async function askTutor() {
   const out = $('tutor-reply');
   out.className = 'tutor-reply'; out.textContent = 'Asking the tutor…';
@@ -937,23 +982,45 @@ async function askTutor() {
     '\nLast result: ' + C.s('check_msg') + '\nRecent events: ' + ev.join(' ') + '\nSkill mastery: ' + mastery.join(' ');
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 45000);
   try {
-    const res = await fetch(save.tutor.url, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+    let model = (save.tutor.model || '').trim();
+    if (!model || model === 'local') {
+      const detected = await detectTutorModel(save.tutor.url, ctl.signal);
+      if (detected) { model = detected; save.tutor.model = detected; persist(); }
+      else model = 'local';
+    }
+    const postChat = (m) => tutorFetch(save.tutor.url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'local', temperature: 0.3, max_tokens: 300,
+        model: m, temperature: 0.3, max_tokens: 300,
         messages: [
           { role: 'system', content: 'You tutor a complete beginner learning RISC-V assembly through a puzzle game. Reply in plain text, under 100 words. Give one nudge or question, never the full solution.' },
           { role: 'user', content: prompt },
         ],
       }),
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    }, ctl.signal);
+    let res = await postChat(model);
+    if (res.status === 404) {
+      const detected = await detectTutorModel(save.tutor.url, ctl.signal);
+      if (detected && detected !== model) {
+        model = detected; save.tutor.model = detected; persist();
+        res = await postChat(model);
+      }
+    }
+    if (!res.ok) {
+      let detail = 'HTTP ' + res.status;
+      try {
+        const ej = await res.json();
+        const msg = ej && ((ej.error && ej.error.message) || ej.error || ej.message);
+        if (msg) detail += ': ' + msg;
+      } catch {}
+      throw new Error(detail);
+    }
     const j = await res.json();
     const text = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     out.textContent = typeof text === 'string' && text.trim() ? text.trim() : 'The tutor sent an empty reply.';
   } catch (e) {
     out.className = 'tutor-reply bad';
-    out.textContent = 'Tutor unreachable at ' + save.tutor.url + ' (' + (e.name === 'AbortError' ? 'timed out' : (e.message || 'network error')) + '). Start a llama.cpp server there, or turn the tutor off in Settings.';
+    out.textContent = 'Tutor unreachable at ' + save.tutor.url + ' (' + (e.name === 'AbortError' ? 'timed out' : (e.message || 'network error')) + '). Start a local model server there, or check endpoint/model in Settings.';
   } finally { clearTimeout(timer); }
 }
 

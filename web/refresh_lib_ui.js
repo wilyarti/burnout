@@ -9,9 +9,15 @@ const IDENT_RE = /^[a-z_][a-z0-9_]{0,15}$/;
 
 // Must match core/refresh.h ROP_* & core/ref_lib.h constants
 const ROP_LI = 0, ROP_ADDI = 1, ROP_ADD = 2, ROP_SUB = 3, ROP_LW = 4, ROP_SW = 5;
-const ROP_BEQ = 6, ROP_BNE = 7, ROP_JAL = 10, ROP_J = 11, ROP_JALR = 17;
+const ROP_BEQ = 6, ROP_BNE = 7, ROP_BLT = 8, ROP_BGE = 9, ROP_JAL = 10, ROP_J = 11;
+const ROP_ANDI = 12, ROP_SLLI = 13, ROP_SRLI = 14, ROP_OR = 15, ROP_XOR = 16, ROP_JALR = 17;
 const RFUNC_FUNC = 1, RFUNC_MACRO = 2;
 const REF_USER_CALL_BASE = 1024;
+const GP_SLOT_NAMES = {
+  0: 'MOVE', 4: 'REPAIR', 8: 'SENSE', 12: 'TICKS', 16: 'POSX', 20: 'ROWMASK',
+  24: 'CELL', 28: 'VAL', 32: 'GPIO', 36: 'SPI', 40: 'UART', 44: 'BANK',
+  48: 'MOVED', 52: 'SCAN', 56: 'STRESS',
+};
 
 const REG_NAMES = [
   'x0','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5',
@@ -153,17 +159,25 @@ export function exportLibraryAsm(entries) {
 
 function formatOpText(op) {
   const r = (i) => REG_NAMES[i] || ('x' + i);
+  const slot = (rs1, imm) => (rs1 === 3 && GP_SLOT_NAMES[imm] ? `${GP_SLOT_NAMES[imm]}(gp)` : `${imm}(${r(rs1)})`);
   switch (op.op) {
     case ROP_LI:   return `li ${r(op.rd)}, ${op.imm}`;
-    case ROP_ADDI: return `addi ${r(op.rd)}, ${r(op.rs1)}, ${op.imm}`;
+    case ROP_ADDI: return (op.rd === 0 && op.rs1 === 0 && op.imm === 0) ? 'nop' : `addi ${r(op.rd)}, ${r(op.rs1)}, ${op.imm}`;
     case ROP_ADD:  return `add ${r(op.rd)}, ${r(op.rs1)}, ${r(op.rs2)}`;
     case ROP_SUB:  return `sub ${r(op.rd)}, ${r(op.rs1)}, ${r(op.rs2)}`;
-    case ROP_LW:   return `lw ${r(op.rd)}, ${op.imm}(${r(op.rs1)})`;
-    case ROP_SW:   return `sw ${r(op.rs2)}, ${op.imm}(${r(op.rs1)})`;
+    case ROP_LW:   return `lw ${r(op.rd)}, ${slot(op.rs1, op.imm)}`;
+    case ROP_SW:   return `sw ${r(op.rs2)}, ${slot(op.rs1, op.imm)}`;
     case ROP_BEQ:  return `beq ${r(op.rs1)}, ${r(op.rs2)}, ${op.imm}`;
     case ROP_BNE:  return `bne ${r(op.rs1)}, ${r(op.rs2)}, ${op.imm}`;
+    case ROP_BLT:  return `blt ${r(op.rs1)}, ${r(op.rs2)}, ${op.imm}`;
+    case ROP_BGE:  return `bge ${r(op.rs1)}, ${r(op.rs2)}, ${op.imm}`;
     case ROP_JAL:  return `jal ${r(op.rd)}, ${op.imm}`;
     case ROP_J:    return `j ${op.imm}`;
+    case ROP_ANDI: return `andi ${r(op.rd)}, ${r(op.rs1)}, ${op.imm}`;
+    case ROP_SLLI: return `slli ${r(op.rd)}, ${r(op.rs1)}, ${op.imm}`;
+    case ROP_SRLI: return `srli ${r(op.rd)}, ${r(op.rs1)}, ${op.imm}`;
+    case ROP_OR:   return `or ${r(op.rd)}, ${r(op.rs1)}, ${r(op.rs2)}`;
+    case ROP_XOR:  return `xor ${r(op.rd)}, ${r(op.rs1)}, ${r(op.rs2)}`;
     case ROP_JALR: return (op.rd === 0 && op.rs1 === 1 && op.imm === 0) ? 'ret' : `jalr ${r(op.rd)}, ${op.imm}(${r(op.rs1)})`;
     default:       return 'nop';
   }
@@ -257,7 +271,9 @@ export function syncLibraryToWasm(ex, mem, entries) {
 }
 
 /** Create & mount the Library + Test Bench + Module Data-Sheet modal controller. */
-export function createRefreshLibraryUI({ ex, mem, str, onInsertCall, onCoachNote }) {
+export function createRefreshLibraryUI({
+  ex, mem, str, onInsertCall, onCoachNote, getCurrentProgramText, parseProgramText,
+}) {
   const modal = document.getElementById('rf-lib-modal');
   const body = document.getElementById('rf-lib-body');
   const closeBtn = document.getElementById('rf-lib-close');
@@ -306,25 +322,27 @@ export function createRefreshLibraryUI({ ex, mem, str, onInsertCall, onCoachNote
     else renderSheetsTab();
   }
 
+  let editingIdx = -1;
+
   function renderLibTab() {
     const intro = el('p', 'ds-note',
-      'Functions exist once and cost jal + ret (2 cycles per call). Macros expand inline at 0 call cost but every expanded line counts toward the line cap.');
+      'Macros expand their source code inline into your Code window at 0 call cost. Functions exist once and cost jal + ret (2 cycles per call).');
     body.appendChild(intro);
 
-    // Quick creator form
+    // Quick creator form with full source code textarea + "Load Current Code" shortcut
     const form = el('div', 'lib-form');
     const row1 = el('div', 'lib-row');
     const nameIn = document.createElement('input');
     nameIn.type = 'text';
     nameIn.className = 'lib-input';
-    nameIn.placeholder = 'name (e.g. mine_row)';
+    nameIn.placeholder = 'macro name (e.g. sweep_east)';
     nameIn.maxLength = 16;
 
     const kindSel = document.createElement('select');
     kindSel.className = 'lib-select';
-    const oF = el('option', '', 'Function'); oF.value = String(RFUNC_FUNC);
-    const oM = el('option', '', 'Macro');    oM.value = String(RFUNC_MACRO);
-    kindSel.appendChild(oF); kindSel.appendChild(oM);
+    const oM = el('option', '', 'Macro (inline source)'); oM.value = String(RFUNC_MACRO);
+    const oF = el('option', '', 'Function (jal/ret)');    oF.value = String(RFUNC_FUNC);
+    kindSel.appendChild(oM); kindSel.appendChild(oF);
 
     const argsSel = document.createElement('select');
     argsSel.className = 'lib-select';
@@ -333,24 +351,48 @@ export function createRefreshLibraryUI({ ex, mem, str, onInsertCall, onCoachNote
       o.value = String(i);
       argsSel.appendChild(o);
     }
-    argsSel.value = '1';
+    argsSel.value = '0';
 
     const retChk = document.createElement('input');
-    retChk.type = 'checkbox'; retChk.checked = true;
+    retChk.type = 'checkbox'; retChk.checked = false;
     const retLbl = el('label', 'lib-chk');
     retLbl.appendChild(retChk);
     retLbl.appendChild(document.createTextNode(' returns a0'));
 
-    const addBtn = el('button', 'rf-btn primary', '+ Create');
+    const loadCurBtn = el('button', 'rf-btn', '📋 Use Current Code');
+    loadCurBtn.type = 'button';
+    const addBtn = el('button', 'rf-btn primary', '+ Save Macro/Func');
+    addBtn.type = 'button';
+
     row1.appendChild(nameIn);
     row1.appendChild(kindSel);
     row1.appendChild(argsSel);
     row1.appendChild(retLbl);
-    row1.appendChild(addBtn);
     form.appendChild(row1);
+
+    const srcTa = document.createElement('textarea');
+    srcTa.className = 'lib-textarea mono';
+    srcTa.rows = 4;
+    srcTa.spellcheck = false;
+    srcTa.placeholder = 'Type or paste source code for this macro/function (supports labels & # comments):\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)';
+    form.appendChild(srcTa);
+
+    const row2 = el('div', 'lib-row');
+    row2.appendChild(loadCurBtn);
+    row2.appendChild(addBtn);
+    form.appendChild(row2);
 
     const errP = el('p', 'ds-err', '');
     form.appendChild(errP);
+
+    loadCurBtn.addEventListener('click', () => {
+      if (typeof getCurrentProgramText === 'function') {
+        const cur = getCurrentProgramText();
+        srcTa.value = cur || '';
+        if (!nameIn.value.trim()) nameIn.value = 'my_macro';
+        errP.textContent = cur ? 'Loaded current Code window source — give it a name and click Save!' : 'Code window is empty.';
+      }
+    });
 
     addBtn.addEventListener('click', () => {
       const nm = nameIn.value.trim().toLowerCase();
@@ -361,10 +403,28 @@ export function createRefreshLibraryUI({ ex, mem, str, onInsertCall, onCoachNote
       const kind = Number(kindSel.value);
       const nargs = Number(argsSel.value);
       const argNames = Array.from({ length: nargs }, (_, i) => 'a' + i);
-      const ops = kind === RFUNC_FUNC
-        ? [{ op: ROP_ADDI, rd: 10, rs1: 10, rs2: 0, imm: 1 }, { op: ROP_JALR, rd: 0, rs1: 1, rs2: 0, imm: 0 }]
-        : [{ op: ROP_SW, rd: 0, rs1: 3, rs2: 0, imm: 4 }];
-      state.entries.push({ name: nm, kind, nargs, argNames, ret: retChk.checked ? 1 : 0, ops });
+      let ops = [];
+      const rawSrc = srcTa.value.trim();
+      if (rawSrc && typeof parseProgramText === 'function') {
+        const res = parseProgramText(rawSrc);
+        if (res.error) { errP.textContent = res.error; return; }
+        ops = res.insns || [];
+      } else if (rawSrc) {
+        const parsed = importLibraryAsm(`# macro ${nm}()\n${nm}:\n${rawSrc}`);
+        ops = (parsed[0] && parsed[0].ops) || [];
+      } else {
+        ops = kind === RFUNC_FUNC
+          ? [{ op: ROP_ADDI, rd: 10, rs1: 10, rs2: 0, imm: 1 }, { op: ROP_JALR, rd: 0, rs1: 1, rs2: 0, imm: 0 }]
+          : [{ op: ROP_SW, rd: 0, rs1: 3, rs2: 0, imm: 4 }];
+      }
+      if (!ops.length) {
+        errP.textContent = 'Enter at least one valid instruction.';
+        return;
+      }
+      const existing = state.entries.findIndex((x) => x.name === nm);
+      const entryObj = { name: nm, kind, nargs, argNames, ret: retChk.checked ? 1 : 0, ops };
+      if (existing >= 0) state.entries[existing] = entryObj;
+      else state.entries.push(entryObj);
       saveUserLibrary(state);
       sync();
       render();
@@ -384,11 +444,42 @@ export function createRefreshLibraryUI({ ex, mem, str, onInsertCall, onCoachNote
         e.kind === RFUNC_MACRO ? `${e.ops.length} lines · 0c call` : `${e.ops.length} lines · 2c call`));
       card.appendChild(head);
 
-      const pre = el('pre', 'ds-code', e.ops.map(formatOpText).join('\n') || '(empty)');
-      card.appendChild(pre);
+      if (editingIdx === idx) {
+        const edTa = document.createElement('textarea');
+        edTa.className = 'lib-textarea mono';
+        edTa.rows = Math.max(3, Math.min(10, (e.ops || []).length + 1));
+        edTa.spellcheck = false;
+        edTa.value = (e.ops || []).map(formatOpText).join('\n');
+        const edErr = el('p', 'ds-err', '');
+        const edRow = el('div', 'lib-acts');
+        const saveEd = el('button', 'rf-btn primary', '✓ Save Source');
+        saveEd.type = 'button';
+        const cancelEd = el('button', 'rf-btn', 'Cancel');
+        cancelEd.type = 'button';
+        saveEd.addEventListener('click', () => {
+          if (typeof parseProgramText === 'function') {
+            const res = parseProgramText(edTa.value);
+            if (res.error) { edErr.textContent = res.error; return; }
+            if (!res.insns || !res.insns.length) { edErr.textContent = 'Enter at least one instruction.'; return; }
+            e.ops = res.insns;
+          }
+          editingIdx = -1;
+          saveUserLibrary(state); sync(); render();
+        });
+        cancelEd.addEventListener('click', () => { editingIdx = -1; render(); });
+        edRow.appendChild(saveEd);
+        edRow.appendChild(cancelEd);
+        card.appendChild(edTa);
+        card.appendChild(edErr);
+        card.appendChild(edRow);
+      } else {
+        const pre = el('pre', 'ds-code', e.ops.map(formatOpText).join('\n') || '(empty)');
+        card.appendChild(pre);
+      }
 
       const acts = el('div', 'lib-acts');
-      const insBtn = el('button', 'rf-btn', 'Insert');
+      const insBtn = el('button', 'rf-btn primary', e.kind === RFUNC_MACRO ? '↳ Insert Lines' : '↳ Insert Call');
+      insBtn.type = 'button';
       insBtn.addEventListener('click', () => {
         const slotMap = sync();
         const found = slotMap.find((m) => m.entry.name === e.name);
@@ -399,22 +490,25 @@ export function createRefreshLibraryUI({ ex, mem, str, onInsertCall, onCoachNote
       });
       acts.appendChild(insBtn);
 
+      const editBtn = el('button', 'rf-btn', '✏️ Edit Source');
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', () => {
+        editingIdx = (editingIdx === idx) ? -1 : idx;
+        render();
+      });
+      acts.appendChild(editBtn);
+
       if (e.kind === RFUNC_FUNC) {
         const bBtn = el('button', 'rf-btn', 'Test Bench');
+        bBtn.type = 'button';
         bBtn.addEventListener('click', () => { benchSlotIdx = idx; activeTab = 'bench'; render(); });
         acts.appendChild(bBtn);
       }
 
-      const addOpBtn = el('button', 'rf-btn', '+ addi a0,1');
-      addOpBtn.addEventListener('click', () => {
-        const pos = Math.max(0, e.ops.length - (e.kind === RFUNC_FUNC ? 1 : 0));
-        e.ops.splice(pos, 0, { op: ROP_ADDI, rd: 10, rs1: 10, rs2: 0, imm: 1 });
-        saveUserLibrary(state); sync(); render();
-      });
-      acts.appendChild(addOpBtn);
-
       const delBtn = el('button', 'rf-btn', 'Delete');
+      delBtn.type = 'button';
       delBtn.addEventListener('click', () => {
+        if (editingIdx === idx) editingIdx = -1;
         state.entries.splice(idx, 1);
         saveUserLibrary(state); sync(); render();
       });

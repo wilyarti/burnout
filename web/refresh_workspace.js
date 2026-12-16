@@ -4,6 +4,7 @@
 
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
 const PANELS_KEY = 'burnout_rf_panels_v1';
+const WIN_SIZES_KEY = 'burnout_rf_win_sizes_v1';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -172,9 +173,9 @@ export function createRefreshWorkspace({
   document.getElementById('rf-zoom-fit')?.addEventListener('click', resetView);
   updateZoomReadout();
 
-  // ---------------- 2. Collapsible & Expandable Floating Panels ----------------
+  // ---------------- 2. Collapsible, Expandable & Resizable Floating Panels ----------------
   const isWide = () => window.innerWidth >= 760;
-  const PANEL_KEYS = ['memtree', 'unlocks', 'code', 'tools', 'tooltip', 'ai'];
+  const PANEL_KEYS = ['memtree', 'unlocks', 'code', 'tools', 'tooltip', 'ai', 'mastery'];
   const panels = {
     code: document.getElementById('rf-win-code'),
     tools: document.getElementById('rf-win-tools'),
@@ -182,6 +183,7 @@ export function createRefreshWorkspace({
     memtree: document.getElementById('rf-win-memtree'),
     unlocks: document.getElementById('rf-win-unlocks'),
     ai: document.getElementById('rf-win-ai'),
+    mastery: document.getElementById('rf-win-mastery'),
   };
   const dockBtns = {
     code: document.getElementById('rf-dock-code'),
@@ -190,11 +192,12 @@ export function createRefreshWorkspace({
     memtree: document.getElementById('rf-dock-memtree'),
     unlocks: document.getElementById('rf-dock-unlocks'),
     ai: document.getElementById('rf-dock-ai'),
+    mastery: document.getElementById('rf-dock-mastery'),
     tree: document.getElementById('rf-dock-tree'),
     board: document.getElementById('rf-dock-board'),
   };
 
-  let panelState = { memtree: true, unlocks: false, code: false, tools: false, tooltip: false, ai: false };
+  let panelState = { memtree: true, unlocks: false, code: false, tools: false, tooltip: false, ai: false, mastery: false };
   try {
     const saved = JSON.parse(localStorage.getItem(PANELS_KEY) || 'null');
     if (saved && typeof saved === 'object') {
@@ -205,9 +208,29 @@ export function createRefreshWorkspace({
         tools: typeof saved.tools === 'boolean' ? saved.tools : false,
         tooltip: typeof saved.tooltip === 'boolean' ? saved.tooltip : false,
         ai: typeof saved.ai === 'boolean' ? saved.ai : false,
+        mastery: typeof saved.mastery === 'boolean' ? saved.mastery : false,
       };
     }
   } catch {}
+
+  let winSizes = {};
+  try {
+    const rawSz = JSON.parse(localStorage.getItem(WIN_SIZES_KEY) || 'null');
+    if (rawSz && typeof rawSz === 'object') winSizes = rawSz;
+  } catch {}
+  function persistWinSizes() {
+    try { localStorage.setItem(WIN_SIZES_KEY, JSON.stringify(winSizes)); } catch {}
+  }
+  function applySavedSize(key) {
+    const win = panels[key];
+    const sz = winSizes[key];
+    if (!win || !sz || !isWide() || win.classList.contains('is-tall')) return;
+    if (sz.w) win.style.width = `${clamp(sz.w, 300, window.innerWidth - 20)}px`;
+    if (sz.h) {
+      win.style.height = `${clamp(sz.h, 220, window.innerHeight - 96)}px`;
+      win.style.maxHeight = `${clamp(sz.h, 220, window.innerHeight - 96)}px`;
+    }
+  }
 
   function persistPanels() {
     try { localStorage.setItem(PANELS_KEY, JSON.stringify(panelState)); } catch {}
@@ -234,6 +257,23 @@ export function createRefreshWorkspace({
     }
   }
 
+  const WIN_Z_BASE = 26;
+  const WIN_Z_MAX = 80;
+  let topZ = 30;
+
+  function bringToFront(win) {
+    if (!win || !isWide()) return;
+    if (topZ >= WIN_Z_MAX) {
+      const ordered = PANEL_KEYS
+        .map((k) => panels[k])
+        .filter(Boolean)
+        .sort((a, b) => (Number(a.style.zIndex || WIN_Z_BASE) - Number(b.style.zIndex || WIN_Z_BASE)));
+      topZ = WIN_Z_BASE;
+      for (const w of ordered) w.style.zIndex = String(++topZ);
+    }
+    win.style.zIndex = String(++topZ);
+  }
+
   function setPanelOpen(key, open) {
     if (!(key in panelState)) return;
     const prev = !!panelState[key];
@@ -244,6 +284,7 @@ export function createRefreshWorkspace({
     panelState[key] = !!open;
     persistPanels();
     applyPanels();
+    if (panelState[key]) bringToFront(panels[key]);
     if (prev !== panelState[key]) {
       emit('panel_toggle', { panel: key, open: panelState[key] });
     }
@@ -257,7 +298,16 @@ export function createRefreshWorkspace({
     dockBtns[key]?.addEventListener('click', () => togglePanel(key));
     panels[key]?.querySelector('[data-win-close]')?.addEventListener('click', () => setPanelOpen(key, false));
     panels[key]?.querySelector('[data-win-max]')?.addEventListener('click', () => {
-      const tall = panels[key].classList.toggle('is-tall');
+      const win = panels[key];
+      const tall = win.classList.toggle('is-tall');
+      if (tall) {
+        win.style.width = '';
+        win.style.height = '';
+        win.style.maxHeight = '';
+      } else {
+        applySavedSize(key);
+      }
+      requestAnimationFrame(() => clampWindowToViewport(win));
       emit('panel_expand', { panel: key, tall });
     });
   }
@@ -285,8 +335,11 @@ export function createRefreshWorkspace({
     const r = win.getBoundingClientRect();
     const minTop = 8;
     const maxTop = Math.max(minTop, window.innerHeight - 96);
-    const minLeft = Math.min(8, -(r.width - 140));
-    const maxLeft = Math.max(minLeft, window.innerWidth - 140);
+    const fitsX = r.width <= window.innerWidth - 16;
+    const minLeft = fitsX ? 8 : Math.min(8, -(r.width - 140));
+    const maxLeft = fitsX
+      ? Math.max(8, window.innerWidth - r.width - 8)
+      : Math.max(minLeft, window.innerWidth - 140);
     let dx = 0, dy = 0;
     if (r.top < minTop) dy = minTop - r.top;
     else if (r.top > maxTop) dy = maxTop - r.top;
@@ -308,14 +361,13 @@ export function createRefreshWorkspace({
     win.style.transform = '';
   }
 
-  let topZ = 30;
   for (const key of PANEL_KEYS) {
     const win = panels[key];
     const bar = win?.querySelector('.rf-win-bar');
     if (!win || !bar) continue;
     let winDrag = null;
     win.addEventListener('pointerdown', () => {
-      if (isWide()) win.style.zIndex = String(++topZ);
+      bringToFront(win);
     });
     bar.addEventListener('pointerdown', (e) => {
       if (!isWide()) return;
@@ -340,6 +392,55 @@ export function createRefreshWorkspace({
     };
     bar.addEventListener('pointerup', endWin);
     bar.addEventListener('pointercancel', endWin);
+
+    // Bottom-right drag-to-resize handle on every floating window
+    let resizer = win.querySelector('.rf-win-resizer');
+    if (!resizer) {
+      resizer = h('div', 'rf-win-resizer');
+      resizer.title = 'Drag to resize window (double-click to reset size)';
+      win.append(resizer);
+    }
+    let winResize = null;
+    resizer.addEventListener('pointerdown', (e) => {
+      if (!isWide()) return;
+      e.stopPropagation();
+      resizer.setPointerCapture(e.pointerId);
+      win.classList.remove('is-tall');
+      const r = win.getBoundingClientRect();
+      winResize = { x: e.clientX, y: e.clientY, w: r.width, h: r.height };
+      bringToFront(win);
+    });
+    resizer.addEventListener('pointermove', (e) => {
+      if (!winResize) return;
+      const minW = key === 'memtree' ? 420 : 300;
+      const nw = Math.round(clamp(winResize.w + (e.clientX - winResize.x), minW, window.innerWidth - 20));
+      const nh = Math.round(clamp(winResize.h + (e.clientY - winResize.y), 220, window.innerHeight - 92));
+      win.style.width = `${nw}px`;
+      win.style.height = `${nh}px`;
+      win.style.maxHeight = `${nh}px`;
+      winSizes[key] = { w: nw, h: nh };
+      clampWindowToViewport(win);
+    });
+    const endResize = () => {
+      if (winResize) {
+        persistWinSizes();
+        clampWindowToViewport(win);
+      }
+      winResize = null;
+    };
+    resizer.addEventListener('pointerup', endResize);
+    resizer.addEventListener('pointercancel', endResize);
+    resizer.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      delete winSizes[key];
+      persistWinSizes();
+      win.style.width = '';
+      win.style.height = '';
+      win.style.maxHeight = '';
+      clampWindowToViewport(win);
+    });
+    applySavedSize(key);
+
     dockBtns[key]?.addEventListener('dblclick', () => {
       resetWindowPos(win);
       setPanelOpen(key, true);

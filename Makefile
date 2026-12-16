@@ -43,11 +43,18 @@ test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refres
 	./tools/econ_sim
 	python3 tests/test_leaderboard.py
 	node tests/smoke.mjs
+	node tests/test_mcp.mjs
 
 serve: web/core.wasm
 	cd web && python3 -m http.server 8080
 
+telemetry:
+	python3 tools/telemetry_collector.py
+
+mcp: web/refresh.wasm web/core.wasm
+	node tools/burnout_mcp.mjs
+
 clean:
 	rm -f tests/test_core tools/verify_score tools/econ_sim
 
-.PHONY: all verify econ test serve clean
+.PHONY: all verify econ test serve telemetry mcp clean
