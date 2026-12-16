@@ -757,4 +757,35 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (!idxHtml.includes('href="bits.html')) bbad++;
   if (bbad) { console.log('bits_blitz_standalone failed:', bbad); fail++; } else console.log('bits_blitz_standalone ok');
 }
+
+// Act II: Socket 0 Bridge (web/bridge.wasm + web/bridge.js) smoke test
+{
+  let brFail = 0;
+  const brMod = new WebAssembly.Module(readFileSync(new URL('../web/bridge.wasm', import.meta.url)));
+  const bx = (await WebAssembly.instantiate(brMod, {})).exports;
+  bx.br_init();
+  const n = bx.br_puzzle_count();
+  if (n !== 14) brFail++;
+  for (let p = 0; p < n; p++) {
+    bx.br_load_solution(p);
+    if (bx.br_run() !== 1) brFail++;
+  }
+  if (bx.br_solved_mask() !== 0x3FFF) brFail++;
+  // Verify broken forwarding path rejects a RAW hazard on puzzle 6
+  bx.br_select_puzzle(6);
+  bx.br_prog_push(4, 4, 2, 0, 1); // addi a2, a0, 1
+  bx.br_prog_push(4, 5, 3, 0, 2); // addi a3, a1, 2
+  bx.br_prog_push(2, 2, 4, 5, 0); // add a0, a2, a3 (RAW hazard on a3!)
+  if (bx.br_run() !== 5) brFail++; // BR_RES_HAZARD (5)
+  // Verify load-use stall trips 4-cycle watchdog on puzzle 8 if lw feeds add directly
+  bx.br_select_puzzle(8);
+  bx.br_prog_push(4, 7, 3, 0, 7);  // addi t1, a1, 7
+  bx.br_prog_push(16, 6, 2, 0, 0); // lw t0, 0(a0)
+  bx.br_prog_push(2, 2, 6, 7, 0);  // add a0, t0, t1 (+2 stall -> 5 cycles > 4 watchdog!)
+  if (bx.br_run() !== 3) brFail++; // BR_RES_WATCHDOG (3)
+  const brJs = readFileSync(new URL('../web/bridge.js', import.meta.url), 'utf8');
+  if (/\.innerHTML\b/.test(brJs)) brFail++;
+  if (brFail) { console.log('bridge_act2 failed:', brFail); fail++; } else console.log('bridge_act2 ok');
+}
+
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

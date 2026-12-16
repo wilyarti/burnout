@@ -1,0 +1,287 @@
+/* BURNOUT: Bridge (Act II — Socket 0: The Scorched Co-Processor).
+ * Flat Nuklear-style UI, Pastel default + Nuklear dark theme, zero border-radius/shadows.
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
+
+:root,
+[data-theme="pastel"] {
+  --nk-bg: #f4f1ec;
+  --nk-panel: #fbf9f6;
+  --nk-header: #e6e1f0;
+  --nk-border: #c9c2d6;
+  --nk-text: #2e2a36;
+  --nk-text-dim: #6f6880;
+  --nk-accent: #7fa7d9;
+  --nk-accent-hover: #93b6e2;
+  --nk-accent-ink: #ffffff;
+  --nk-input: #ffffff;
+  --nk-zebra: #f0ecf5;
+  --nk-ok: #256f49;
+  --nk-ok-bg: #e3f2ea;
+  --nk-warn: #8c5210;
+  --nk-warn-bg: #f7ebd6;
+  --nk-err: #a42d3e;
+  --nk-err-bg: #f7dfe3;
+}
+
+[data-theme="nuklear"] {
+  --nk-bg: #1e1e1e;
+  --nk-panel: #2a2a2a;
+  --nk-header: #3a3a3a;
+  --nk-border: #4a4a4a;
+  --nk-text: #e0e0e0;
+  --nk-text-dim: #a0a0a0;
+  --nk-accent: #4a90d9;
+  --nk-accent-hover: #5aa0e9;
+  --nk-accent-ink: #ffffff;
+  --nk-input: #252525;
+  --nk-zebra: #333333;
+  --nk-ok: #58c98a;
+  --nk-ok-bg: #1d3528;
+  --nk-warn: #e2a94b;
+  --nk-warn-bg: #3b2d18;
+  --nk-err: #e86b7a;
+  --nk-err-bg: #3a1d22;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--nk-bg);
+  color: var(--nk-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.4;
+}
+@media (min-width: 900px) {
+  html, body { font-size: 13px; }
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+[hidden] { display: none !important; }
+
+.br-app {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.br-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px;
+  background: var(--nk-header);
+  border: 1px solid var(--nk-border);
+}
+
+.br-title {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.br-win {
+  background: var(--nk-panel);
+  border: 1px solid var(--nk-border);
+  display: flex;
+  flex-direction: column;
+}
+
+.br-win-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--nk-header);
+  border-bottom: 1px solid var(--nk-border);
+  font-weight: 700;
+}
+
+.br-win-body {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.br-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border: 1px solid var(--nk-border);
+  cursor: pointer;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: inherit;
+}
+
+.br-btn:hover { background: var(--nk-zebra); }
+.br-btn.is-on, .br-btn.is-primary {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-color: var(--nk-accent);
+}
+.br-btn.is-ok {
+  background: var(--nk-ok-bg);
+  color: var(--nk-ok);
+  border-color: var(--nk-ok);
+}
+.br-btn.is-del {
+  background: var(--nk-err-bg);
+  color: var(--nk-err);
+  border-color: var(--nk-err);
+}
+
+.br-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0;
+}
+.br-tabs > button { margin-left: -1px; font-size: 12px; }
+.br-tabs > button:first-child { margin-left: 0; }
+
+.br-puz-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.br-story {
+  padding: 8px 10px;
+  background: var(--nk-zebra);
+  border: 1px solid var(--nk-border);
+  font-size: 13px;
+}
+
+.br-faults {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.br-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--nk-warn);
+  background: var(--nk-warn-bg);
+  color: var(--nk-warn);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.br-badge.is-fpu {
+  border-color: var(--nk-accent);
+  background: var(--nk-header);
+  color: var(--nk-text);
+}
+
+.br-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 780px) {
+  .br-grid { grid-template-columns: 1.15fr 0.85fr; }
+}
+
+.br-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+}
+
+.br-metric {
+  padding: 6px 8px;
+  border-right: 1px solid var(--nk-border);
+  display: flex;
+  flex-direction: column;
+}
+.br-metric:last-child { border-right: 0; }
+.br-metric span { font-size: 11px; color: var(--nk-text-dim); }
+
+.br-prog {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+}
+
+.br-prog li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--nk-border);
+}
+.br-prog li:nth-child(even) { background: var(--nk-zebra); }
+.br-prog li:last-child { border-bottom: 0; }
+
+.br-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.br-input {
+  flex: 1 1 180px;
+  min-height: 44px;
+  padding: 6px 8px;
+  background: var(--nk-input);
+  color: var(--nk-text);
+  border: 1px solid var(--nk-border);
+  font-size: inherit;
+}
+
+.br-status {
+  padding: 8px 10px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-zebra);
+  font-weight: 600;
+}
+.br-status.is-pass { background: var(--nk-ok-bg); color: var(--nk-ok); border-color: var(--nk-ok); }
+.br-status.is-fail { background: var(--nk-err-bg); color: var(--nk-err); border-color: var(--nk-err); }
+
+.br-regs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  border: 1px solid var(--nk-border);
+}
+.br-reg {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--nk-border);
+  border-right: 1px solid var(--nk-border);
+  font-size: 12px;
+}
+.br-reg:nth-child(even) { border-right: 0; }
+
+.br-fpu-box {
+  padding: 8px;
+  border: 1px solid var(--nk-accent);
+  background: var(--nk-zebra);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+@media (min-width: 900px) {
+  .br-btn { min-height: 34px; min-width: 34px; padding: 4px 8px; }
+  .br-input { min-height: 34px; }
+}

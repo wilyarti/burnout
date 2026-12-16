@@ -1,0 +1,89 @@
+<!doctype html>
+<!-- BURNOUT: Bridge (Act II — Socket 0: The Scorched Co-Processor).
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f4f1ec">
+<meta name="description" content="BURNOUT Act II: Socket 0 — The Scorched Co-Processor. Lower CISC ops to RV32I, route around dead multipliers and forwarding paths, beat watchdogs, and emulate a dead x87 FPU in pure integer assembly.">
+<title>BURNOUT · Act II: Socket 0 Bridge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="bridge.css?v=20261216.92">
+<script type="module" src="bridge.js?v=20261216.92"></script>
+</head>
+<body>
+<main class="br-app">
+  <header class="br-bar">
+    <a class="br-btn" href="index.html?v=20261216.92">← Overworld</a>
+    <span class="br-title">🔌 Act II · Socket 0: The Scorched Co-Processor</span>
+    <span id="br-progress" class="mono">0/14</span>
+    <button id="br-theme-btn" class="br-btn" type="button">Theme: Pastel</button>
+  </header>
+
+  <section class="br-win" aria-label="Socket 0 Story and Wings">
+    <div class="br-win-head">
+      <span id="br-wing-title">Wing 1 · The Melted Decoder</span>
+      <span id="br-cisc-badge" class="mono">MOVSB</span>
+    </div>
+    <div class="br-win-body">
+      <div id="br-wing-tabs" class="br-tabs" role="tablist" aria-label="Socket 0 Wings"></div>
+      <div id="br-wing-story" class="br-story"></div>
+      <div id="br-puz-list" class="br-puz-list" aria-label="Puzzles in wing"></div>
+    </div>
+  </section>
+
+  <div class="br-grid">
+    <section class="br-win" aria-label="Microcode Patch Editor">
+      <div class="br-win-head">
+        <span id="br-puz-title">Byte Copy + Advance</span>
+        <span id="br-puz-par" class="mono">Par 4</span>
+      </div>
+      <div class="br-win-body">
+        <div id="br-faults" class="br-faults"></div>
+        <div id="br-puz-story" class="br-story"></div>
+        <strong id="br-puz-goal"></strong>
+        <div id="br-status" class="br-status" aria-live="polite">Loading Socket 0 core…</div>
+
+        <ol id="br-prog" class="br-prog mono" aria-label="RV32I patch program"></ol>
+
+        <div class="br-row">
+          <input id="br-asm-in" class="br-input mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type RV32I instruction" placeholder="Type RV32I op &amp; Enter (e.g. lb t0, 0(a0))…">
+          <button id="br-asm-add" class="br-btn is-primary" type="button">+ Add</button>
+        </div>
+
+        <div id="br-pal" class="br-row" aria-label="Quick tap palette"></div>
+
+        <div class="br-row">
+          <button id="br-run" class="br-btn is-primary" type="button">▶ Run &amp; Verify</button>
+          <button id="br-hint-btn" class="br-btn" type="button">💡 Hint</button>
+          <button id="br-sol-btn" class="br-btn" type="button">👁 Load Patch</button>
+          <button id="br-clear" class="br-btn is-del" type="button">🗑 Clear</button>
+        </div>
+        <div id="br-hint-box" class="br-story mono" hidden></div>
+      </div>
+    </section>
+
+    <section class="br-win" aria-label="Socket 0 Silicon Telemetry">
+      <div class="br-win-head">
+        <span>Silicon Telemetry</span>
+        <span class="mono">SRAM 0x100..0x13F</span>
+      </div>
+      <div class="br-win-body">
+        <div class="br-metrics mono">
+          <div class="br-metric"><span>Cycles</span><strong id="br-m-cyc">0</strong></div>
+          <div class="br-metric"><span>Heat</span><strong id="br-m-heat">0</strong></div>
+          <div class="br-metric"><span>Hazards</span><strong id="br-m-haz">0</strong></div>
+          <div class="br-metric"><span>Lines</span><strong id="br-m-len">0</strong></div>
+        </div>
+        <div id="br-fpu-box" class="br-fpu-box mono" hidden></div>
+        <div id="br-regs" class="br-regs mono" aria-label="CPU registers"></div>
+        <div id="br-mem" class="br-story mono" aria-label="Scratchpad SRAM"></div>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
