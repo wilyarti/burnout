@@ -11,9 +11,9 @@ import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } fr
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
 import {
-  initPersistentStorage, isStoragePersisted, saveKey, loadKey,
+  initPersistentStorage, isStoragePersisted, saveKey, loadKey, removeKeys,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261215.38';
+} from './storage.js?v=20261216.98';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -337,7 +337,10 @@ function regName(r) {
   return REG_NAME[r] || ('x' + r);
 }
 
+let isResettingRun = false;
+
 function saveProgress() {
+  if (isResettingRun) return;
   try {
     const wc = ex.rf_save_words_count();
     const words = [];
@@ -1167,6 +1170,8 @@ function renderHud() {
   $('rf-caption').textContent = captionTxt;
   const playCap = $('rf-play-caption');
   if (playCap) playCap.textContent = captionTxt;
+  const stageDroneCap = $('rf-stage-drone-tip');
+  if (stageDroneCap) stageDroneCap.textContent = captionTxt;
 
   $('rf-hint-btn').textContent = `Hint ${hintLevel}/3`;
   syncRunButton();
@@ -2902,10 +2907,22 @@ async function boot() {
       if (chips[idx]) { e.preventDefault(); chips[idx].click(); }
     }
   });
+  const setStageInspectorOpen = (open) => {
+    const bar = $('rf-stage-inspector');
+    const btn = $('rf-insp-toggle');
+    if (bar) bar.hidden = !open;
+    if (btn) btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+  };
+  $('rf-stage-insp-close')?.addEventListener('click', () => setStageInspectorOpen(false));
+  $('rf-insp-toggle')?.addEventListener('click', () => {
+    const bar = $('rf-stage-inspector');
+    setStageInspectorOpen(bar ? bar.hidden : true);
+  });
   const updateTileTip = (tile) => {
     const el = $('rf-tile-tip');
     const playEl = $('rf-play-tile-tip');
-    if (!el && !playEl) return;
+    const stageEl = $('rf-stage-tile-tip');
+    if (!el && !playEl && !stageEl) return;
     let text = 'Tap any DRAM cell on the stage to inspect its fault class and charge.';
     if (tile) {
       const w = ex.rf_w();
@@ -2914,9 +2931,11 @@ async function boot() {
       const ttl = ex.rf_cell_ttl ? ex.rf_cell_ttl(idx) : 0;
       const info = ORES[ore] || ORES[0];
       text = `Tile (${tile.x}, ${tile.y}) · ${info.glyph ? info.glyph + ' ' : ''}${info.name} (${info.rate}) — ${info.desc} · Charge: ${ttl}t`;
+      setStageInspectorOpen(true);
     }
     if (el) el.textContent = text;
     if (playEl) playEl.textContent = text;
+    if (stageEl) stageEl.textContent = text;
   };
   workspace = createRefreshWorkspace({
     canvas: $('rf-canvas'),
@@ -3153,13 +3172,24 @@ async function boot() {
   });
   const newRunBtn = $('rf-new-run-btn');
   if (newRunBtn) {
-    newRunBtn.addEventListener('click', () => {
-      if (!confirm('Reset Refresh progress (Drone, Memory Tree, Unlocks, Scripts) and start a fresh 0 B run?')) return;
+    newRunBtn.addEventListener('click', async () => {
+      if (!confirm('Reset ALL Refresh progress (Drone, Memory Tree, Unlocks, Scripts, Mastery, Lessons, Library) and start a fresh 0 B run?')) return;
+      isResettingRun = true;
+      running = false;
       try {
-        localStorage.removeItem(STORAGE_KEY);
-        localStorage.removeItem('burnout_memtree_v2');
-        localStorage.removeItem('burnout_rf_scripts_v1');
-        localStorage.removeItem(REG_MASTERY_KEY);
+        await removeKeys([
+          STORAGE_KEY,
+          'burnout_memtree_v3',
+          'burnout_memtree_v2',
+          'burnout_rf_scripts_v1',
+          REG_MASTERY_KEY,
+          'burnout_learned_puzzles_v1',
+          'burnout_chapters_done_v1',
+          'burnout.lib.v1',
+          'burnout_stress_relief_v1',
+          'burnout.coach.pknow.v1',
+          'burnout.coach.log.v1',
+        ]);
       } catch {}
       location.reload();
     });
