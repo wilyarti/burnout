@@ -1360,7 +1360,7 @@ static void test_refresh(void) {
         ref_step(&fm);
         CHECK(fm.ttl[0] == 0u, "parity ore 2nd MINE toggles OFF");
 
-        /* ORE_RICH: pays popcount8(ore_val) instant bonus on light */
+        /* ORE_RICH: Rule 1 — drone farm pays 0 Bytes; net_last tracks flavour rate */
         fm.ore[0] = ORE_RICH; fm.ore_val[0] = 0x3Du; /* popcount = 5 */
         fm.ttl[0] = 0u;
         u32 bank_before = fm.bank_power;
@@ -1368,9 +1368,8 @@ static void test_refresh(void) {
         ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
         ref_farm_apply_prog(&fm);
         ref_step(&fm);
-        /* +2/t gen + 5 instant bonus - 1 mine cost = +6 */
-        CHECK(fm.bank_power >= bank_before + 6u && ref_popcount8(0x3Du) == 5u,
-              "rich ore pays popcount bonus (%u -> %u)", bank_before, fm.bank_power);
+        CHECK(fm.bank_power == bank_before && fm.net_last >= 6 && ref_popcount8(0x3Du) == 5u,
+              "rich ore flavour net_last>=6 with 0 Bytes added to bank (%u -> %u)", bank_before, fm.bank_power);
 
         /* ORE_DUD: costs -4 power, never lights, SENSE returns -1, ORE returns 6 */
         fm.ore[0] = ORE_DUD; fm.ttl[0] = 0u; fm.power = 24;
@@ -1412,10 +1411,10 @@ static void test_refresh(void) {
         ref_prog_insert(&fm, 3, ROP_J,  0, 0, 0, -8);
         CHECK(fm.run_len == 1u && fm.prog_len == 4u, "draft edit keeps live run_prog separate");
         ref_step(&fm);
-        CHECK(fm.bank_power > keep_bank, "live field keeps earning while player edits draft");
+        CHECK(fm.bank_power == keep_bank && fm.net_last > 0, "live field keeps running as flavour with 0 Bytes added");
         ref_farm_apply_prog(&fm);
-        CHECK(fm.run_len == 4u && fm.ttl[1] > 0u && fm.ttl[1] <= keep_ttl1 && fm.bank_power > keep_bank,
-              "apply hot-swaps draft without wiping field charge or bank");
+        CHECK(fm.run_len == 4u && fm.ttl[1] > 0u && fm.ttl[1] <= keep_ttl1 && fm.bank_power == keep_bank,
+              "apply hot-swaps draft without wiping field charge or changing bank");
 
         /* Economy pacing + v2 12-word save/load roundtrip */
         for (u32 t = 0; t < 60u; t++) ref_step(&fm);
@@ -2194,337 +2193,169 @@ static void test_mem_tree_and_lessons(void) {
     mt_select_region(&mt, 0u);
     CHECK(mt_check_complete(&mt) == 0u && mt.recovered_bytes == bytes_after_all, "one-time repair never double-pays");
 
-    /* CPU boot ending requires both all 10 regions AND DMA Boot Bus (U9) */
-    CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked without DMA Boot Bus unlock");
-    mt.unlock_lvl[9u] = 1u;
-    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds after all 10 regions + DMA Boot Bus");
+    /* Rule 1: CPU boot requires all 10 regions repaired ONLY (zero upgrade gate) */
+    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds immediately after all 10 regions (0 upgrades)");
 }
 
 
-static void test_issue74_progression_and_shapes(void) {
-    /* 1. Every region's chapter/lesson maps cleanly to core/skills.c, and Region 7 jal -> puzzle 26 */
-    const MemRegionSpec *r7 = mt_region_get(7u);
-    CHECK(r7 != NULL && r7->lesson_puzzle == 26u && r7->chapter == 2u, "Region 7 jal points to puzzle 26 (Ch2)");
+static void test_issue86_rules_v2(void) {
+    /* 1. Crossover table + Rule 2/3/5 invariants across all 10 regions */
+    printf("\nRegion Crossover Table (Issue #86 Rules v2):\n");
+    printf("Reg | Title                  | Shape | ParSz | Unroll | Hard(120) | Norm(150) | Relx(200) | Easy(400) | Loops\n");
     for (u32 r = 0u; r < 10u; r++) {
         const MemRegionSpec *sp = mt_region_get(r);
         CHECK(sp != NULL, "region spec %u exists", r);
-        CHECK(sp->chapter <= 9u, "region %u has valid chapter %u", r, sp->chapter);
-        u32 par = sp->par;
-        u32 bud = mt_region_budget(r);
-        CHECK(par >= 1u && bud >= par + 2u, "region %u budget >= par+2 (%u vs %u)", r, bud, par);
-        if (r >= 2u) {
-            CHECK(sp->power_cost >= mt_region_get(r - 1u)->power_cost * 2u,
-                  "region %u power_cost grows exponentially (%u)", r, sp->power_cost);
+        u32 b_hard = mt_region_budget_size(r, MT_TOL_HARD);
+        u32 b_norm = mt_region_budget_size(r, MT_TOL_NORMAL);
+        u32 b_relx = mt_region_budget_size(r, MT_TOL_RELAXED);
+        u32 b_easy = mt_region_budget_size(r, MT_TOL_EASY);
+        printf("R%-2u | %-22s | %-5u | %-5u | %-6u | %-9u | %-9u | %-9u | %-9u | %s\n",
+               r, sp->title, sp->shape, sp->par_size, sp->unrolled_size,
+               b_hard, b_norm, b_relx, b_easy, sp->needs_loops ? "YES" : "no");
+        CHECK(sp->par_size >= 1u && sp->par_size <= b_hard,
+              "R%u par_size (%u) <= Hard budget (%u)", r, sp->par_size, b_hard);
+        CHECK(b_hard <= b_norm && b_norm <= b_relx && b_relx <= b_easy,
+              "R%u budgets monotonic across tolerances", r);
+        if (r >= 4u) {
+            CHECK(sp->needs_loops == 1u, "R%u tagged needs_loops=1", r);
+            CHECK(sp->has_mem_tables == 1u, "R%u has_mem_tables=1", r);
+            CHECK(sp->unrolled_size > 4u * sp->par_size,
+                  "R%u unrolled_size (%u) > 4*par_size (%u)", r, sp->unrolled_size, 4u * sp->par_size);
+            CHECK(sp->unrolled_size > b_easy,
+                  "R%u unrolled_size (%u) > Easy budget (%u)", r, sp->unrolled_size, b_easy);
+        } else {
+            CHECK(sp->needs_loops == 0u, "R%u early strip needs_loops=0", r);
+            CHECK(sp->unrolled_size <= b_easy, "R%u straight-line fits Easy budget (%u <= %u)", r, sp->unrolled_size, b_easy);
         }
     }
 
-    /* 2. Fresh init starts with empty program and only R0 powered; unpowered R1 returns MT_RES_LOCKED */
+    /* 2. Rule 3: Difficulty tolerance clamps, named stops, multipliers, and machine settings mirror */
+    CHECK(mt_clamp_tolerance(50u) == MT_TOL_MIN, "tolerance clamps low to 120");
+    CHECK(mt_clamp_tolerance(999u) == MT_TOL_MAX, "tolerance clamps high to 400");
+    CHECK(mt_diff_mult_x100(MT_TOL_HARD) == 200u, "Hard 120 -> 2.0x");
+    CHECK(mt_diff_mult_x100(MT_TOL_NORMAL) == 150u, "Normal 150 -> 1.5x");
+    CHECK(mt_diff_mult_x100(MT_TOL_RELAXED) == 120u, "Relaxed 200 -> 1.2x");
+    CHECK(mt_diff_mult_x100(MT_TOL_EASY) == 100u, "Easy 400 -> 1.0x");
+    CHECK(settings_tolerance_get() == MT_TOL_NORMAL, "Machine settings.tolerance defaults to 150");
+    CHECK(settings_tolerance_set(120u) == 120u && settings_tolerance_get() == 120u, "Machine settings.tolerance updates to 120");
+    CHECK(settings_tolerance_set(500u) == 400u && settings_tolerance_get() == 400u, "Machine settings.tolerance clamps to 400");
+    settings_tolerance_set(150u);
+
+    /* 3. Rule 1: Instructions unlock ONLY when BOTH lesson AND quiz pass (neither alone suffices) */
     MemTreeState mt;
     mt_init(&mt);
-    CHECK(mt.prog_len == 0u && mt.powered_mask == 1u, "mt_init starts with empty program and only R0 powered");
-    mt_select_region(&mt, 1u);
-    {
-        u32 n1 = 0u;
-        const MtInstr *ref1 = mt_ref_prog(1u, &n1);
-        MtRunResult rlock;
-        mt_run_program(&mt, ref1, n1, &rlock);
-        CHECK(rlock.outcome == MT_RES_LOCKED, "unpowered R1 returns MT_RES_LOCKED");
-    }
+    CHECK(mt.settings.tolerance == MT_TOL_NORMAL, "mt_init defaults tolerance to 150");
+    CHECK(mt_insn_group_unlocked(&mt, MT_IG_STARTER) == 1u, "starter group unlocked from start");
+    CHECK(mt_insn_group_unlocked(&mt, MT_IG_AND) == 0u, "andi starts locked");
+    CHECK(mt_op_unlocked(&mt, MTOP_ANDI) == 0u, "MTOP_ANDI starts locked");
+    mt_complete_lesson(&mt, MT_IG_AND);
+    CHECK(mt_insn_group_unlocked(&mt, MT_IG_AND) == 0u, "lesson alone does NOT unlock andi");
+    mt_pass_quiz(&mt, MT_IG_AND);
+    CHECK(mt_insn_group_unlocked(&mt, MT_IG_AND) == 1u && mt_op_unlocked(&mt, MTOP_ANDI) == 1u,
+          "lesson + quiz unlocks andi");
+    mt_pass_quiz(&mt, MT_IG_OR);
+    CHECK(mt_insn_group_unlocked(&mt, MT_IG_OR) == 0u, "quiz alone does NOT unlock ori");
+    mt_complete_lesson(&mt, MT_IG_OR);
+    CHECK(mt_insn_group_unlocked(&mt, MT_IG_OR) == 1u, "quiz + lesson unlocks ori");
 
-    /* 3. Over-budget run on R0 -> MT_RES_OVER_BUDGET, 0 bytes, no state change, streak increments to 3 */
-    mt_select_region(&mt, 0u);
-    u32 n_ref = 0u;
-    const MtInstr *ref0 = mt_ref_prog(0u, &n_ref);
-    CHECK(ref0 != NULL && n_ref == 1u, "Region 0 ref prog is 1 instruction (xori)");
-
-    /* Pad with 3 NOPs -> 4 ticks > budget 3 */
-    MtInstr slow[MT_MAX_PROG];
-    for (u32 i = 0u; i < 3u; i++) { slow[i].op = MTOP_ADDI; slow[i].rd = 0u; slow[i].rs1 = 0u; slow[i].rs2 = 0u; slow[i].imm = 0; }
-    slow[3u] = ref0[0u];
-    for (u32 attempt = 1u; attempt <= 3u; attempt++) {
-        MtRunResult rr;
-        mt_run_program(&mt, slow, 4u, &rr);
-        CHECK(rr.outcome == MT_RES_OVER_BUDGET, "over-budget attempt %u rejected", attempt);
-        CHECK(rr.bounty_paid == 0u && mt.recovered_bytes == 0u, "over-budget awards 0 bytes");
-        CHECK((mt.repaired_mask & 1u) == 0u, "over-budget leaves region 0 unrepaired");
-        CHECK(mt.over_budget_streak[0u] == attempt, "over_budget_streak increments to %u", attempt);
-    }
-
-    /* 4. Just-in-budget run (3 ticks <= budget 3, > par 1) -> MT_RES_OK, auto-advances to Region 1 */
-    /* 4. Multi-question quiz on R0: Q1 & Q2 return MT_RES_STEP_OK, mistakes allowed, Q3 completes -> MT_RES_OK */
-    MtInstr ok_prog[MT_MAX_PROG];
-    ok_prog[0u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
-    ok_prog[1u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
-    ok_prog[2u] = ref0[0u];
-    MtRunResult r_ok;
-    CHECK(mt_region_quiz_total(0u) == 3u, "Region 0 requires 3 quiz questions");
-    mt_run_program(&mt, ok_prog, 3u, &r_ok);
-    CHECK(r_ok.outcome == MT_RES_STEP_OK && mt.quiz_step[0u] == 1u, "R0 Q1 passes with MT_RES_STEP_OK");
-    CHECK(mt.recovered_bytes == 0u && (mt.repaired_mask & 1u) == 0u, "R0 not yet repaired after Q1");
-    /* Make an intentional mistake on Q2 -> mistake counter increments, quiz_step stays 1 */
-    MtInstr wrong_prog[1] = { { MTOP_ADDI, 0u, 0u, 0u, 0 } };
-    MtRunResult r_miss;
-    mt_run_program(&mt, wrong_prog, 1u, &r_miss);
-    CHECK(r_miss.outcome == MT_RES_INCOMPLETE && mt.quiz_step[0u] == 1u, "mistake keeps quiz_step at 1");
-    CHECK(mt.quiz_mistakes[0u] >= 1u, "mistake counter incremented");
-    /* Pass Q2 and Q3 */
-    mt_run_program(&mt, ok_prog, 3u, &r_ok);
-    CHECK(r_ok.outcome == MT_RES_STEP_OK && mt.quiz_step[0u] == 2u, "R0 Q2 passes with MT_RES_STEP_OK");
-    mt_run_program(&mt, ok_prog, 3u, &r_ok);
-    CHECK(r_ok.outcome == MT_RES_OK && r_ok.used_ticks == 3u, "at-budget final quiz Q3 succeeds");
-    CHECK(r_ok.bounty_paid == 30u && mt.recovered_bytes == 30u, "at-budget pays base bounty 30 B");
-    CHECK(mt.active_region == 1u && mt.prog_len == 0u, "auto-advances to Region 1 with empty program");
-    CHECK(mt.over_budget_streak[0u] == 0u, "streak resets on success");
-
-    /* 5. Replay Region 0 at par (1 tick) -> MT_RES_PAR, pays ONLY improvement delta */
-    mt_select_region(&mt, 0u);
-    MtRunResult r_par;
-    mt_run_program(&mt, ref0, n_ref, &r_par);
-    CHECK(r_par.outcome == MT_RES_PAR && r_par.used_ticks == 1u, "replay at par achieves MT_RES_PAR");
-    u32 full_par_bounty = mt_calc_bounty(30u, 1u, 3u, 1u);
-    CHECK(full_par_bounty > 30u, "par bonus exceeds base bounty");
-    CHECK(r_par.bounty_paid == full_par_bounty - 30u, "replay pays only delta (%u)", r_par.bounty_paid);
-    CHECK(mt.recovered_bytes == full_par_bounty, "total bytes equals par bounty without double-pay");
-
-    /* Replay again at par -> 0 delta */
-    mt_select_region(&mt, 0u);
-    MtRunResult r_again;
-    mt_run_program(&mt, ref0, n_ref, &r_again);
-    CHECK(r_again.bounty_paid == 0u && mt.recovered_bytes == full_par_bounty, "second par replay pays 0");
-
-    /* 6. Joined gate checks on R1 (needs R0 fixed + Drone Tier 1 + Unlock 1 andi + 80 B earned via real Drone) */
-    CHECK(mt_can_power_region(&mt, 1u, 0u) == 0u, "R1 power-up blocked without Drone Tier 1 & Unlock 1");
-    CHECK(mt_buy_unlock(&mt, 1u) == 1u, "Unlock 1 (andi/and, 50 B) bought from R0 par bounty");
-    CHECK(mt_can_power_region(&mt, 1u, 1u) == 0u, "R1 power-up blocked when Bytes < 80 B");
+    /* 4. Rule 1: Drone farm pays 0 Bytes even across 200 ticks */
     {
         RefreshState dr;
         ref_init_fresh(&dr);
         ref_farm_init(&dr);
-        CHECK(ref_tier_gate_met(1u, 0u) == 0u && ref_unlock_next_gated(&dr, 0u) == 0u,
-              "C-core tier gate blocks Tier 1 before R0 repaired");
-        CHECK(ref_tier_gate_met(1u, mt.repaired_mask) == 1u, "C-core tier gate opens Tier 1 once R0 repaired");
+        u32 bank0 = dr.bank_power;
+        ref_prog_clear(&dr);
         ref_prog_insert(&dr, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
         ref_farm_apply_prog(&dr);
-        for (u32 round = 0u; round < 10u && mt.recovered_bytes < 95u; round++) {
-            ref_reset_run(&dr);
-            for (u32 t = 0u; t < 26u && mt.recovered_bytes < 95u; t++) {
-                u32 prev = dr.bank_power;
-                u32 st = ref_step(&dr);
-                if (dr.bank_power > prev) mt_credit_drone_bytes(&mt, dr.bank_power - prev);
-                if (st == RSTAT_HALT || st == RSTAT_POWER) break;
-            }
+        for (u32 t = 0u; t < 200u; t++) {
+            u32 st = ref_step(&dr);
+            if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&dr);
         }
-        dr.bank_power = mt.recovered_bytes;
-        CHECK(ref_unlock_next_gated(&dr, mt.repaired_mask) == 1u && dr.unlocked_tier == 1u,
-              "C-core gated unlock buys Drone Tier 1 with earned Bytes");
-        CHECK(ref_unlock_next_gated(&dr, mt.repaired_mask) == 0u && dr.unlocked_tier == 1u,
-              "C-core gated unlock blocks Tier 2 before R1 repaired");
-        mt.recovered_bytes = dr.bank_power;
+        CHECK(dr.bank_power == bank0, "drone farm pays 0 Bytes over 200 ticks (%u -> %u)", bank0, dr.bank_power);
     }
-    CHECK(mt_can_power_region(&mt, 1u, 0u) == 0u, "R1 power-up still blocked when drone_tier == 0");
-    CHECK(mt_power_region(&mt, 1u, 1u) == 1u, "R1 power-up succeeds when all 4 joined gates are met");
-    CHECK(((mt.powered_mask >> 1u) & 1u) == 1u, "R1 marked powered");
 
-    /* 7. Real blank-save progression & shape op assertions across all 10 joined regions (zero seeded currency) */
+    /* 5. Rule 2 & 5: Early strip allows straight-line; R4 rejects 48-insn unrolled even on Easy (400) */
+    mt_init(&mt);
+    mt_set_tolerance(&mt, MT_TOL_EASY);
+    for (u32 g = 0u; g < MT_MAX_INSN_GROUPS; g++) { mt_complete_lesson(&mt, g); mt_pass_quiz(&mt, g); }
+    mt.powered_mask = 0x3FFu;
+    mt_select_region(&mt, 4u);
     {
-        RefreshState rf;
-        mt_init(&mt);
-        ref_init_fresh(&rf);
-        ref_farm_init(&rf);
-        ref_prog_insert(&rf, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
-        ref_farm_apply_prog(&rf);
-
-        for (u32 r = 0u; r < 10u; r++) {
-            const MemRegionSpec *sp = mt_region_get(r);
-            /* Expand field & buy basic farm upgrades once gated by repaired regions */
-            while (rf.field_tier + 1u < REF_FIELD_TIERS &&
-                   ref_field_gate_met(rf.field_tier + 1u, mt.repaired_mask)) {
-                u32 fcost = ref_field_cost(rf.field_tier + 1u);
-                rf.bank_power = mt.recovered_bytes;
-                while (mt.recovered_bytes < fcost) {
-                    u32 pb = rf.bank_power;
-                    u32 st = ref_step(&rf);
-                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                }
-                CHECK(ref_buy_field_gated(&rf, mt.repaired_mask) == 1u, "gated field expand at r=%u", r);
-                mt.recovered_bytes = rf.bank_power;
-            }
-            if (rf.field_tier >= 3u) {
-                if (rf.upg_gyro == 0u) {
-                    u32 c = ref_upgrade_cost(&rf, RUPG_GYRO);
-                    rf.bank_power = mt.recovered_bytes;
-                    while (mt.recovered_bytes < c) {
-                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                    }
-                    ref_buy_upgrade(&rf, RUPG_GYRO); mt.recovered_bytes = rf.bank_power;
-                }
-                if (((rf.ore_mask >> ORE_LINKED) & 1u) == 0u) {
-                    u32 c = ref_ore_cost(ORE_LINKED); rf.bank_power = mt.recovered_bytes;
-                    while (mt.recovered_bytes < c) {
-                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                    }
-                    ref_buy_ore(&rf, ORE_LINKED); mt.recovered_bytes = rf.bank_power;
-                }
-                if (((rf.ore_mask >> ORE_RICH) & 1u) == 0u) {
-                    u32 c = ref_ore_cost(ORE_RICH); rf.bank_power = mt.recovered_bytes;
-                    while (mt.recovered_bytes < c) {
-                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                    }
-                    ref_buy_ore(&rf, ORE_RICH); mt.recovered_bytes = rf.bank_power;
-                }
-                while (rf.upg_fade < (rf.field_tier >= 4u ? 5u : 2u)) {
-                    u32 c = ref_upgrade_cost(&rf, RUPG_FADE); rf.bank_power = mt.recovered_bytes;
-                    while (mt.recovered_bytes < c) {
-                        u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                        if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                    }
-                    ref_buy_upgrade(&rf, RUPG_FADE); mt.recovered_bytes = rf.bank_power;
-                }
-            }
-            if (rf.field_tier >= 4u && !rf.core1_unlocked) {
-                rf.bank_power = mt.recovered_bytes;
-                while (mt.recovered_bytes < 1400u) {
-                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                }
-                ref_buy_core1(&rf); mt.recovered_bytes = rf.bank_power;
-            }
-            while (rf.unlocked_tier < sp->req_drone_tier) {
-                u32 tc = ref_tier_unlock_cost(rf.unlocked_tier + 1u);
-                rf.bank_power = mt.recovered_bytes;
-                while (mt.recovered_bytes < tc) {
-                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                }
-                CHECK(ref_unlock_next_gated(&rf, mt.repaired_mask) == 1u, "gated drone tier unlock %u", rf.unlocked_tier + 1u);
-                mt.recovered_bytes = rf.bank_power;
-            }
-            /* Reprogram drone to match current tier & field */
-            ref_prog_clear(&rf);
-            if (rf.unlocked_tier == 0u || (rf.w == 1u && rf.h == 1u)) {
-                ref_prog_insert(&rf, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
-            } else if (rf.unlocked_tier == 1u) {
-                ref_prog_insert(&rf, 0u, ROP_LI, 5u, 0u, 0u, 1);
-                ref_prog_insert(&rf, 1u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
-                ref_prog_insert(&rf, 2u, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 3u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
-            } else if (rf.h == 1u || rf.unlocked_tier < 4u) {
-                ref_prog_insert(&rf, 0u, ROP_LI, 5u, 0u, 0u, 1);
-                ref_prog_insert(&rf, 1u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
-                ref_prog_insert(&rf, 2u, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 3u, ROP_J,  0u, 0u, 0u, -8);
-            } else if (rf.upg_gyro > 0u) {
-                ref_prog_insert(&rf, 0u,  ROP_LI,   5u,  0u, 0u, 1);
-                ref_prog_insert(&rf, 1u,  ROP_LI,   6u,  0u, 0u, 2);
-                ref_prog_insert(&rf, 2u,  ROP_LI,   7u,  0u, 0u, (i32)rf.w);
-                ref_prog_insert(&rf, 3u,  ROP_SW,   0u,  3u, 0u, REF_OFF_MINE);
-                ref_prog_insert(&rf, 4u,  ROP_SW,   0u,  3u, 5u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 5u,  ROP_LW,   28u, 3u, 0u, REF_OFF_MOVED);
-                ref_prog_insert(&rf, 6u,  ROP_BNE,  0u,  28u,0u, 8);
-                ref_prog_insert(&rf, 7u,  ROP_SW,   0u,  3u, 6u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 8u,  ROP_ADDI, 7u,  7u, 0u, -1);
-                ref_prog_insert(&rf, 9u,  ROP_BNE,  0u,  7u, 0u, -24);
-                ref_prog_insert(&rf, 10u, ROP_SW,   0u,  3u, 6u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 11u, ROP_J,    0u,  0u, 0u, -36);
-            } else {
-                ref_prog_insert(&rf, 0u, ROP_LI,   5u, 0u, 0u, 1);
-                ref_prog_insert(&rf, 1u, ROP_LI,   6u, 0u, 0u, 2);
-                ref_prog_insert(&rf, 2u, ROP_LI,   7u, 0u, 0u, (i32)rf.w);
-                ref_prog_insert(&rf, 3u, ROP_SW,   0u, 3u, 0u, REF_OFF_MINE);
-                ref_prog_insert(&rf, 4u, ROP_SW,   0u, 3u, 5u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 5u, ROP_ADDI, 7u, 7u, 0u, -1);
-                ref_prog_insert(&rf, 6u, ROP_BNE,  0u, 7u, 0u, -12);
-                ref_prog_insert(&rf, 7u, ROP_SW,   0u, 3u, 6u, REF_OFF_MOVE);
-                ref_prog_insert(&rf, 8u, ROP_J,    0u, 0u, 0u, -24);
-            }
-            ref_farm_apply_prog(&rf);
-
-            for (u32 u = 0u; u < mt_unlock_count(); u++) {
-                if (((sp->req_unlock_mask >> u) & 1u) && mt.unlock_lvl[u] == 0u) {
-                    for (u32 p = 1u; p <= u; p++) {
-                        if (mt.unlock_lvl[p] == 0u) {
-                            u32 uc = mt_unlock_get(p)->cost_bytes;
-                            rf.bank_power = mt.recovered_bytes;
-                            while (mt.recovered_bytes < uc) {
-                                u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                                if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                                if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                            }
-                            CHECK(mt_buy_unlock(&mt, p) == 1u, "buy unlock %u with earned Bytes", p);
-                            rf.bank_power = mt.recovered_bytes;
-                        }
-                    }
-                }
-            }
-            if (((mt.powered_mask >> r) & 1u) == 0u) {
-                rf.bank_power = mt.recovered_bytes;
-                while (mt.recovered_bytes < sp->power_cost) {
-                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                }
-                CHECK(mt_power_region(&mt, r, rf.unlocked_tier) == 1u, "power region %u with drone tier %u", r, rf.unlocked_tier);
-                rf.bank_power = mt.recovered_bytes;
-            }
-            CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
-            mt_select_region(&mt, r);
-            u32 qtot = mt_region_quiz_total(r);
-            MtRunResult rr = { 0 };
-            for (u32 q = 0u; q < qtot; q++) {
-                u32 n = 0u;
-                const MtInstr *rp = mt_ref_prog_step(r, q, &n);
-                CHECK(rp != NULL && n > 0u, "region %u Q%u has reference program", r, q + 1u);
-                mt_run_program(&mt, rp, n, &rr);
-                if (q + 1u < qtot) {
-                    CHECK(rr.outcome == MT_RES_STEP_OK, "region %u Q%u returns MT_RES_STEP_OK (got %u)", r, q + 1u, rr.outcome);
-                } else {
-                    CHECK(rr.outcome == MT_RES_PAR || rr.outcome == MT_RES_OK, "region %u final Q solves within budget (outcome=%u ticks=%u/%u)", r, rr.outcome, rr.used_ticks, rr.budget);
-                }
-                CHECK(rr.used_ticks <= rr.budget, "region %u ticks %u <= budget %u", r, rr.used_ticks, rr.budget);
-            }
-            rf.bank_power = mt.recovered_bytes;
-
-            /* Non-trivial shapes R4 (L-shape), R5 (Ring), R6 (Holes), R7 (Spare Remap) MUST execute bne|blt and slli|andi */
-            if (r >= 4u && r <= 7u) {
-                u32 branch_mask = (1u << MTOP_BNE) | (1u << MTOP_BLT);
-                u32 bit_mask    = (1u << MTOP_SLLI) | (1u << MTOP_ANDI);
-                CHECK((rr.used_op_mask & branch_mask) != 0u, "region %u shape executes real bne/blt loop", r);
-                CHECK((rr.used_op_mask & bit_mask) != 0u, "region %u shape executes real slli/andi indexing", r);
-            }
-            if (r == 7u) {
-                CHECK((rr.used_op_mask & (1u << MTOP_JAL)) != 0u, "region 7 Spare-Row Remap executes real jal");
-            }
+        char hdr[256];
+        u32 hlen = mt_fmt_preload_header(&mt, 4u, hdr, sizeof hdr);
+        CHECK(hlen > 0u && strstr(hdr, "0x8000_0000") != NULL && strstr(hdr, "a1") != NULL,
+              "R4 preload header lists a0=0x8000_0000 and a1");
+        /* Build a 48-instruction straight-line unrolled attempt for R4 (12 words x 4 insns) */
+        MtInstr unrolled[48];
+        for (u32 w = 0u; w < 12u; w++) {
+            u32 off = w * 4u;
+            unrolled[w * 4u + 0u] = (MtInstr){ MTOP_LW,  6u, 10u, 0u, (i32)off };
+            unrolled[w * 4u + 1u] = (MtInstr){ MTOP_LW,  7u, 14u, 0u, (i32)off };
+            unrolled[w * 4u + 2u] = (MtInstr){ MTOP_XOR, 6u,  6u, 7u, 0 };
+            unrolled[w * 4u + 3u] = (MtInstr){ MTOP_SW,  0u, 10u, 6u, (i32)off };
         }
-        for (u32 u = 0u; u < mt_unlock_count(); u++) {
-            while (mt.unlock_lvl[u] < mt_unlock_get(u)->max_level) {
-                u32 uc = mt_unlock_get(u)->cost_bytes;
-                rf.bank_power = mt.recovered_bytes;
-                while (mt.recovered_bytes < uc) {
-                    u32 pb = rf.bank_power; u32 st = ref_step(&rf);
-                    if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
-                }
-                CHECK(mt_buy_unlock(&mt, u) == 1u, "max unlock %u with real drone Bytes", u);
-                rf.bank_power = mt.recovered_bytes;
-            }
-        }
+        MtRunResult ur;
+        mt_run_program(&mt, unrolled, 48u, &ur);
+        CHECK(ur.outcome == MT_RES_OVER_BUDGET, "R4 48-insn unrolled rejected even on Easy (outcome=%u)", ur.outcome);
+        CHECK(ur.too_long_loop_hint == 1u, "R4 unrolled sets too_long_loop_hint=1");
+        CHECK(ur.bounty_paid == 0u, "rejected unrolled run pays 0 Bytes");
     }
-    for (u32 u = 0u; u < mt_unlock_count(); u++) {
-        const MtUnlockNode *un = mt_unlock_get(u);
-        CHECK(mt.unlock_lvl[u] == un->max_level, "unlock %u maxed from single currency", u);
+
+    /* 6. Rule 1/2/3/4/5: Full 0-upgrade Hard (120) playthrough -> all 10 regions repaired -> CPU boot */
+    mt_init(&mt);
+    mt_set_tolerance(&mt, MT_TOL_HARD);
+    /* Unlock all instruction groups via chapter lessons + quizzes (0 upgrades bought!) */
+    mt_complete_chapter(&mt, 4u); mt_pass_chapter_quiz(&mt, 4u);
+    mt_complete_chapter(&mt, 2u); mt_pass_chapter_quiz(&mt, 2u);
+    mt_complete_chapter(&mt, 5u); mt_pass_chapter_quiz(&mt, 5u);
+    for (u32 r = 0u; r < 10u; r++) {
+        CHECK(((mt.powered_mask >> r) & 1u) == 1u, "R%u auto-powered at 0 Bytes after prior repair", r);
+        CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
+        mt_select_region(&mt, r);
+        u32 qtot = mt_region_quiz_total(r);
+        MtRunResult rr = { 0 };
+        for (u32 q = 0u; q < qtot; q++) {
+            u32 n = 0u;
+            const MtInstr *rp = mt_ref_prog_step(r, q, &n);
+            CHECK(rp != NULL && n > 0u, "R%u Q%u ref prog exists", r, q + 1u);
+            mt_run_program(&mt, rp, n, &rr);
+            if (q + 1u < qtot) {
+                CHECK(rr.outcome == MT_RES_STEP_OK, "R%u Q%u MT_RES_STEP_OK (got %u)", r, q + 1u, rr.outcome);
+            } else {
+                CHECK(rr.outcome == MT_RES_PAR, "R%u final Q clears at par on Hard (outcome=%u sz=%u/%u)",
+                      r, rr.outcome, rr.prog_size, rr.par_size);
+                CHECK(rr.is_star == 1u, "R%u awards star badge", r);
+                CHECK(rr.bounty_paid > 0u, "R%u first repair pays bounty (%u B)", r, rr.bounty_paid);
+            }
+        }
+        if (r >= 4u) {
+            u32 branch_mask = (1u << MTOP_BNE) | (1u << MTOP_BLT) | (1u << MTOP_BEQ) | (1u << MTOP_BGE);
+            CHECK((rr.used_op_mask & branch_mask) != 0u, "R%u executes real branch loop", r);
+        }
+        /* Repeat run on repaired region pays 0 Bytes (Rule 1) */
+        u32 bytes_before = mt.recovered_bytes;
+        mt_select_region(&mt, r);
+        u32 n0 = 0u;
+        const MtInstr *rp0 = mt_ref_prog_step(r, 0u, &n0);
+        MtRunResult rep = { 0 };
+        mt_run_program(&mt, rp0, n0, &rep);
+        CHECK(rep.bounty_paid == 0u && mt.recovered_bytes == bytes_before,
+              "R%u repeat run pays 0 Bytes", r);
+    }
+    /* Verify zero upgrades were bought, all 10 stars earned, and CPU boots cleanly */
+    for (u32 u = 0u; u < mt_upgrade_count(); u++) {
+        CHECK(mt.upgrade_lvl[u] == 0u, "upgrade %u still 0 during 0-upgrade Hard clear", u);
     }
     CHECK((mt.repaired_mask & 0x3FFu) == 0x3FFu, "all 10 regions repaired");
-    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds only after all 10 regions + DMA Boot Bus");
+    CHECK((mt.star_mask & 0x3FFu) == 0x3FFu, "all 10 star badges earned");
+    CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds with 0 upgrades bought");
+
+    /* 7. Rule 4: Buying an earnings upgrade raises bounty multiplier without altering any budget */
+    u32 mult_before = mt_upgrade_bounty_mult_x100(&mt);
+    u32 bud4_before = mt_region_budget_size(4u, mt_get_tolerance(&mt));
+    CHECK(mt_buy_upgrade(&mt, 0u) == 1u && mt.upgrade_lvl[0u] == 1u, "buy earnings upgrade 0");
+    CHECK(mt_upgrade_bounty_mult_x100(&mt) > mult_before, "earnings upgrade boosts bounty multiplier");
+    CHECK(mt_region_budget_size(4u, mt_get_tolerance(&mt)) == bud4_before, "earnings upgrade does NOT change budget");
 }
 
 
@@ -2657,7 +2488,7 @@ int main(void) {
     test_skills_dag();
     test_refresh_glitches_sensors_stress();
     test_mem_tree_and_lessons();
-    test_issue74_progression_and_shapes();
+    test_issue86_rules_v2();
     test_issue78_progression_coach();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

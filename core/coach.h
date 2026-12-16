@@ -8,8 +8,6 @@
 #include "util.h"
 #include "mem_tree.h"
 
-typedef uint64_t u64;
-
 #define COACH_MAX_NODES   26u
 #define COACH_MAX_SKILLS  64u
 #define COACH_RING_CAP    1024u
