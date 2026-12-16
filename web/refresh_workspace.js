@@ -29,6 +29,7 @@ export function createRefreshWorkspace({
   onSaveGlobal,
   onScreenChanged,
   onThemeChanged,
+  onSheetChanged,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
 
@@ -212,6 +213,7 @@ export function createRefreshWorkspace({
   const appEl = document.getElementById('rf-app');
   let prevScreen = null;
   let prevTheme = null;
+  let prevSheet = null;
 
   function persistUiPrefs(state) {
     try {
@@ -282,6 +284,11 @@ export function createRefreshWorkspace({
     if (prevTheme !== state.theme) {
       prevTheme = state.theme;
       if (onThemeChanged) onThemeChanged(state.theme);
+    }
+
+    if (prevSheet !== state.sheet) {
+      prevSheet = state.sheet;
+      if (onSheetChanged) onSheetChanged(state.sheet);
     }
 
     if (prevScreen !== state.screen) {

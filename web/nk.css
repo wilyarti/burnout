@@ -40,6 +40,7 @@
 
   --nk-nav-h: 54px;
   --nk-hud-h: 38px;
+  --nk-hw-h: 52px;
   --nk-goal-h: 40px;
   --nk-dock-w: clamp(370px, 38vw, 490px);
   --nk-font-size: 14px;
@@ -88,6 +89,7 @@
     --nk-font-size: 13px;
     --nk-nav-h: 42px;
     --nk-hud-h: 34px;
+    --nk-hw-h: 50px;
     --nk-goal-h: 40px;
   }
 }
@@ -346,7 +348,7 @@ details.nk-details > summary,
 details.mt-addr-details > summary {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 8px;
   min-height: 34px;
   padding: 5px 10px;
@@ -358,12 +360,17 @@ details.mt-addr-details > summary {
   list-style: none;
 }
 
+details.nk-details > summary > :first-child,
+details.mt-addr-details > summary > :first-child {
+  margin-right: auto;
+}
+
 details.nk-details > summary::before,
 details.mt-addr-details > summary::before {
   content: "▸";
   font-size: 11px;
   color: var(--nk-text-dim);
-  margin-right: 4px;
+  flex-shrink: 0;
 }
 
 details.nk-details[open] > summary::before,

@@ -254,6 +254,7 @@ export function createMemTreeController({
       render() {},
       selectNode() {},
       runCurrentProgram() {},
+      clearCurrentProgram() {},
       setTolerance() {},
       openCourseChapter() {},
       syncExternalBytes() {},
@@ -1562,6 +1563,15 @@ export function createMemTreeController({
   return {
     render,
     runCurrentProgram,
+    clearCurrentProgram() {
+      stopPcSweep();
+      activePcLine = 0;
+      ex.mt_w_prog_clear();
+      mtInsertAt = -1;
+      lastLoopHint = false;
+      emit('region_prog_clear', { rid: ex.mt_w_active_region() });
+      render();
+    },
     setTolerance,
     openCourseChapter: (ch, puz) => courseModal.openChapter(ch, puz),
     selectNode(rid) {

@@ -5,8 +5,8 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.93';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.93';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.95';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.95';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -624,17 +624,27 @@ function renderCanvas(nowTs = performance.now()) {
 
   const w = ex.rf_w(), hh = ex.rf_h();
   const isDesktop = window.innerWidth >= 900;
+  let visBottom = ch;
+  if (!isDesktop) {
+    const sheetEl = $('rf-screen-play');
+    if (sheetEl && !sheetEl.hidden) {
+      const cr = canvas.getBoundingClientRect();
+      const sr = sheetEl.getBoundingClientRect();
+      const relTop = sr.top - cr.top;
+      if (relTop > 72 && relTop < ch) visBottom = relTop;
+    }
+  }
   const gap = w >= 8 ? 4 : 8;
   const pad = w >= 8 ? 16 : 24;
-  const availH = isDesktop ? Math.max(220, ch - 132) : Math.max(220, ch - 190);
+  const availH = isDesktop ? Math.max(180, ch - 64) : Math.max(88, visBottom - 44);
   const cellW = Math.min(84, Math.max(20, Math.floor((cw - pad * 2 - gap * (w - 1)) / w)));
-  const cellH = Math.min(84, Math.max(20, Math.floor((availH - pad * 2 - gap * (hh - 1)) / hh)));
+  const cellH = Math.min(84, Math.max(20, Math.floor((availH - pad - gap * (hh - 1)) / hh)));
   const side = Math.min(cellW, cellH);
   const rad = Math.min(11, Math.max(5, Math.floor(side * 0.22)));
   const gridW = side * w + gap * (w - 1);
   const gridH = side * hh + gap * (hh - 1);
   const startX = Math.floor((cw - gridW) / 2);
-  const startY = Math.floor((ch - gridH) / 2) + (isDesktop ? 26 : -18);
+  const startY = Math.floor((visBottom - gridH) / 2) + 7;
   if (workspace) workspace.setBoardMetrics({ cw, ch, startX, startY, side, gap, w, h: hh });
 
   // Flat Nuklear DRAM die tray matching active chrome
@@ -1144,8 +1154,10 @@ function renderHud() {
     $('rf-stress-btn')?.classList.toggle('is-hot', st >= 75);
   }
   const dEl = $('rf-dirty-lbl');
-  dEl.textContent = dirty ? '● Draft' : (running ? 'Live' : 'Paused');
-  dEl.className = 'mono ' + (dirty ? 'dirty' : (running ? 'pos' : ''));
+  if (dEl) {
+    dEl.textContent = dirty ? 'Draft' : (running ? 'Live' : 'Paused');
+    dEl.className = 'rf-tab-pill mono ' + (dirty ? 'dirty' : (running ? 'pos' : ''));
+  }
 
   renderStageHead();
 
@@ -2771,11 +2783,53 @@ async function boot() {
   } else {
     window.addEventListener('resize', syncCanvasSize);
   }
+  let activePlayTab = 'hardware';
+  const setPlayTab = (tab) => {
+    activePlayTab = tab === 'drone' ? 'drone' : 'hardware';
+    const isDrone = activePlayTab === 'drone';
+    const playEl = $('rf-screen-play');
+    if (playEl) playEl.dataset.playTab = activePlayTab;
+    const hwTab = $('rf-tab-hardware');
+    const drTab = $('rf-tab-drone');
+    if (hwTab) {
+      hwTab.classList.toggle('is-on', !isDrone);
+      hwTab.setAttribute('aria-selected', !isDrone ? 'true' : 'false');
+    }
+    if (drTab) {
+      drTab.classList.toggle('is-on', isDrone);
+      drTab.setAttribute('aria-selected', isDrone ? 'true' : 'false');
+    }
+    const hwPane = $('rf-pane-hardware');
+    const drPane = $('rf-pane-drone');
+    if (hwPane) hwPane.hidden = isDrone;
+    if (drPane) drPane.hidden = !isDrone;
+    const hwTb = $('rf-tb-hardware');
+    const drTb = $('rf-tb-drone');
+    if (hwTb) hwTb.hidden = isDrone;
+    if (drTb) drTb.hidden = !isDrone;
+    telemetry.emit('play_tab_change', { tab: activePlayTab });
+  };
+  $('rf-tab-hardware')?.addEventListener('click', () => setPlayTab('hardware'));
+  $('rf-tab-drone')?.addEventListener('click', () => setPlayTab('drone'));
+  $('rf-hw-run')?.addEventListener('click', () => { if (memTree) memTree.runCurrentProgram(); });
+  $('rf-hw-lesson')?.addEventListener('click', () => {
+    if (memTree && ex.mt_w_active_region) {
+      const rid = ex.mt_w_active_region();
+      memTree.openCourseChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
+    }
+  });
+  $('rf-hw-clear')?.addEventListener('click', () => { if (memTree) memTree.clearCurrentProgram(); });
+
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (e.key === 'Enter' && $('rf-sheet').hidden) { e.preventDefault(); $('rf-run').click(); }
-    else if (e.key === ' ' && $('rf-sheet').hidden) { e.preventDefault(); $('rf-step').click(); }
-    else if (!$('rf-sheet').hidden && e.key >= '1' && e.key <= '9') {
+    if (e.key === 'Enter' && $('rf-sheet').hidden) {
+      e.preventDefault();
+      if (activePlayTab === 'hardware') $('rf-hw-run')?.click();
+      else $('rf-run')?.click();
+    } else if (e.key === ' ' && $('rf-sheet').hidden && activePlayTab === 'drone') {
+      e.preventDefault();
+      $('rf-step')?.click();
+    } else if (!$('rf-sheet').hidden && e.key >= '1' && e.key <= '9') {
       const chips = $('rf-presets').querySelectorAll('button');
       const idx = Number(e.key) - 1;
       if (chips[idx]) { e.preventDefault(); chips[idx].click(); }
@@ -2818,6 +2872,10 @@ async function boot() {
       if (scr === 'PLAY') requestAnimationFrame(syncCanvasSize);
     },
     onThemeChanged: () => renderCanvas(),
+    onSheetChanged: () => {
+      requestAnimationFrame(() => renderCanvas());
+      setTimeout(() => renderCanvas(), 170);
+    },
   });
   let hwTransRaf = 0;
   let hwTransCloseTimer = 0;
@@ -2966,6 +3024,7 @@ async function boot() {
       if (workspace) workspace.setUi({ screen: 'LEARN', overlay: 'NONE' });
     },
     onRegionSelected: () => {
+      setPlayTab('hardware');
       if (workspace) workspace.setUi({ screen: 'PLAY', overlay: 'NONE' });
     },
     onQuizOpenChange: (open) => {
