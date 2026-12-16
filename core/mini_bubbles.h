@@ -65,7 +65,7 @@ typedef struct {
     u32 full_board, goal_kind, goal_reg;
     u32 junk_mask, stuck_mask, cascade_depth, reshuffles, refill_mask;
     u32 stage, seed0, score, moves, budget, difficulty, endless, over_budget;
-    u32 row_charges, build_count;
+    u32 row_charges, op_charges, build_count;
     u8  pwr[BB_CELLS];
     BbIns m3_strip[BB_M3_MAX_PROG];
     u32   m3_strip_n;
@@ -96,6 +96,7 @@ u32  bb_exec_swap(MiniBub *m, u32 a, u32 b);
 u32  bb_preview_op(const MiniBub *m, u32 op, u32 src_a, u32 dst_b);
 u32  bb_exec_op_drag(MiniBub *m, u32 op, u32 src_a, u32 dst_b);
 u32  bb_exec_row_op(MiniBub *m, u32 row, u32 is_srli);
+u32  bb_exec_cell_shift(MiniBub *m, u32 cell, u32 is_srli);
 u32  bb_has_legal_move(const MiniBub *m);
 u32  bb_near_miss_mask(const MiniBub *m);
 void bb_set_difficulty(MiniBub *m, u32 diff);
