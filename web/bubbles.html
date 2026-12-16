@@ -1,0 +1,122 @@
+<!doctype html>
+<!-- BURNOUT: Bubble Crush — Standalone Candy-Crush-style Match-3 with RV32I Register & Command Unlocks.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#FF7EB3">
+<title>BURNOUT · Bubble Crush</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="bubbles_crush.css?v=20261215.40">
+<script type="module" src="bubbles_crush.js?v=20261215.40"></script>
+</head>
+<body>
+<div class="bc-app">
+  <header class="bc-topbar">
+    <a class="bc-pill bc-back" href="index.html?v=20261215.40">← BURNOUT</a>
+    <div class="bc-title-wrap">
+      <span class="bc-logo">🫧 Bubble Crush</span>
+      <span id="bc-unlock-pill" class="bc-subpill">Lv 0 · x0 li</span>
+    </div>
+    <div class="bc-top-actions">
+      <button id="bc-map-toggle" class="bc-pill" type="button">🗺 Road Map</button>
+      <button id="bc-chill-btn" class="bc-pill" type="button" aria-pressed="false" title="Toggle Endless Chill Mode">∞ Chill</button>
+      <button id="bc-sound-btn" class="bc-pill" type="button" aria-pressed="true" aria-label="Toggle sound">🔊</button>
+    </div>
+  </header>
+
+  <!-- Cutesie Candy-Crush Saga Road Map (Levels 0-12, 8 stages each = 104 stages) -->
+  <section id="bc-map-view" class="bc-map-view" hidden aria-label="Saga Road Map">
+    <div class="bc-map-head">
+      <div>
+        <h1 class="bc-map-title">🍬 Register Kingdom Road</h1>
+        <p id="bc-map-sub" class="bc-map-sub">Clear 8 stages per level to unlock the next RV32I register &amp; command!</p>
+      </div>
+      <div class="bc-map-controls">
+        <button id="bc-map-prev" class="bc-btn bc-btn-soft" type="button">◀ Prev Lv</button>
+        <span id="bc-map-lv-lbl" class="bc-lv-badge">Level 0 / 12</span>
+        <button id="bc-map-next" class="bc-btn bc-btn-soft" type="button">Next Lv ▶</button>
+      </div>
+    </div>
+    <div id="bc-map-progress" class="bc-map-prog"></div>
+    <div class="bc-road-wrap">
+      <canvas id="bc-road-canvas" class="bc-road-canvas" width="520" height="560" aria-label="Winding candy road map"></canvas>
+      <div id="bc-road-pins" class="bc-road-pins"></div>
+    </div>
+    <div class="bc-map-foot">
+      <button id="bc-play-current" class="bc-btn bc-btn-pink" type="button">▶ Play Current Stage</button>
+    </div>
+  </section>
+
+  <!-- Play Board View -->
+  <main id="bc-play-view" class="bc-play-view">
+    <section class="bc-hud" aria-label="Stage HUD">
+      <div class="bc-hud-card bc-hud-moves">
+        <span class="bc-hud-lbl">MOVES</span>
+        <strong id="bc-moves" class="bc-hud-val">24</strong>
+      </div>
+      <div class="bc-hud-card bc-hud-goal">
+        <span id="bc-stage-name" class="bc-hud-lbl">Lv 0 · Stage 1/8</span>
+        <div id="bc-goal-txt" class="bc-goal-txt">Score 1,400</div>
+        <div class="bc-star-track">
+          <div id="bc-star-fill" class="bc-star-fill"></div>
+          <span id="bc-st1" class="bc-star-mark bc-sm1">★</span>
+          <span id="bc-st2" class="bc-star-mark bc-sm2">★</span>
+          <span id="bc-st3" class="bc-star-mark bc-sm3">★</span>
+        </div>
+      </div>
+      <div class="bc-hud-card bc-hud-score">
+        <span class="bc-hud-lbl">SCORE</span>
+        <strong id="bc-score" class="bc-hud-val">0</strong>
+      </div>
+    </section>
+
+    <div id="bc-booster-banner" class="bc-booster-banner" hidden aria-live="polite">
+      <span id="bc-booster-msg">Tap any bubble to cast command!</span>
+      <button id="bc-booster-cancel" class="bc-btn bc-btn-soft bc-btn-xs" type="button">Cancel</button>
+    </div>
+
+    <div class="bc-board-shell">
+      <canvas id="bc-canvas" class="bc-canvas" width="512" height="512" aria-label="8 by 8 Bubble Crush board"></canvas>
+    </div>
+
+    <!-- Clickable Register & Command Booster Deck (Levels 0-12) -->
+    <section class="bc-deck" aria-label="Unlocked Register Commands">
+      <div class="bc-deck-head">
+        <span class="bc-deck-title">⚡ Register Commands <small>(click to cast)</small></span>
+        <span id="bc-charges" class="bc-charges">⚡ 2 charges</span>
+      </div>
+      <div id="bc-cmd-bar" class="bc-cmd-bar"></div>
+    </section>
+
+    <div class="bc-bottom-bar">
+      <button id="bc-hint-btn" class="bc-btn bc-btn-soft" type="button">💡 Hint</button>
+      <button id="bc-restart-btn" class="bc-btn bc-btn-soft" type="button">↻ Restart</button>
+      <button id="bc-open-map-btn" class="bc-btn bc-btn-pink" type="button">🗺 Road Map</button>
+    </div>
+  </main>
+</div>
+
+<!-- Win / Lose / Level-Up Command Unlock Modal -->
+<div id="bc-modal" class="bc-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bc-modal-title">
+  <div class="bc-modal-card">
+    <div id="bc-modal-stars" class="bc-modal-stars">★★★</div>
+    <h2 id="bc-modal-title" class="bc-modal-title">STAGE CLEAR!</h2>
+    <p id="bc-modal-msg" class="bc-modal-msg"></p>
+    <div id="bc-unlock-card" class="bc-unlock-card" hidden>
+      <div class="bc-unlock-badge">🎉 NEW REGISTER &amp; COMMAND UNLOCKED!</div>
+      <div id="bc-unlock-name" class="bc-unlock-name">x1 · mv</div>
+      <p id="bc-unlock-desc" class="bc-unlock-desc"></p>
+    </div>
+    <div class="bc-modal-actions">
+      <button id="bc-modal-replay" class="bc-btn bc-btn-soft" type="button">↻ Replay</button>
+      <button id="bc-modal-map" class="bc-btn bc-btn-soft" type="button">🗺 Road Map</button>
+      <button id="bc-modal-next" class="bc-btn bc-btn-pink" type="button">Next Stage ▶</button>
+    </div>
+  </div>
+</div>
+</body>
+</html>
