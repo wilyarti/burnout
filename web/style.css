@@ -1370,21 +1370,34 @@ button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
 .bb-pwr { position: absolute; top: -4px; right: -4px; font-size: 11px; line-height: 1; background: var(--card); border-radius: 99px; padding: 1px 2px; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .bb-m3.on { background: var(--acc); color: #fff; border-color: var(--acc); }
 
-/* Clean 4x2 mainnav grid & link-pill alignment (v20261215.34) */
+/* Compact single-row horizontal scrollable mode bar (v20261216.93) */
 .mainnav {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 6px;
+  margin: 0 0 4px;
+  padding: 2px 0;
 }
+.mainnav::-webkit-scrollbar { display: none; }
+.mainnav .chtab,
 .mainnav a.chtab {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-height: 36px;
+  padding: 4px 11px;
+  font-size: 13px;
+  white-space: nowrap;
   text-decoration: none;
 }
-@media (max-width: 520px) {
-  .mainnav {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
+.top { margin-bottom: 4px; }
+.chapters, .puzzles { margin-bottom: 4px; gap: 5px; }
+.chapters .chtab { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+.modebar { padding: 4px 6px; margin-bottom: 6px; }
 
 /* Fix wide desktop stretching in index.html & Circuit Overworld alignment (v20261216.39) */
 a.btn {

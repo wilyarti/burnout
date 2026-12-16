@@ -487,8 +487,18 @@ details.mt-addr-details > summary::-webkit-details-marker {
 
 /* See-Through Code Sheet While Running (Ghost Mode — phones only) */
 .nk-window.ghost {
-  background: color-mix(in srgb, var(--nk-panel) 44%, transparent);
+  background: color-mix(in srgb, var(--nk-panel) 28%, transparent);
   transition: background-color 150ms ease, opacity 150ms ease;
+}
+.nk-window.ghost > .nk-window-header,
+.nk-window.ghost .rf-sheet-handle,
+.nk-window.ghost .rf-transport,
+.nk-window.ghost .mt-rows-list,
+.nk-window.ghost .mt-bit-row,
+.nk-window.ghost .mt-preload-hdr,
+.nk-window.ghost .mt-prog-list,
+.nk-window.ghost .rf-prog {
+  background: color-mix(in srgb, var(--nk-panel) 45%, transparent);
 }
 
 .nk-window.ghost > .nk-window-header,

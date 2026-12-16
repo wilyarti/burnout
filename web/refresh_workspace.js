@@ -203,6 +203,8 @@ export function createRefreshWorkspace({
 
   const playSheetEl = document.getElementById('rf-screen-play');
   const snapLblEl = document.getElementById('rf-sheet-snap-lbl');
+  const collapseBtn = document.getElementById('rf-sheet-collapse-btn');
+  const ghostBtn = document.getElementById('rf-sheet-ghost-btn');
   const regsPanelEl = document.getElementById('rf-win-mastery');
   const regsToggleBtn = document.getElementById('rf-dock-mastery');
   const ghostToggleEl = document.getElementById('rf-ghost-toggle');
@@ -247,6 +249,11 @@ export function createRefreshWorkspace({
       playSheetEl.classList.toggle('ghost', derived.ghostActive);
     }
     if (snapLblEl) snapLblEl.textContent = state.sheet;
+    if (collapseBtn) collapseBtn.textContent = state.sheet === 'PEEK' ? '▴' : '▾';
+    if (ghostBtn) {
+      ghostBtn.classList.toggle('is-on', derived.ghostActive);
+      ghostBtn.setAttribute('aria-pressed', derived.ghostActive ? 'true' : 'false');
+    }
     if (regsPanelEl) regsPanelEl.hidden = !derived.regsOpen;
     if (regsToggleBtn) {
       regsToggleBtn.classList.toggle('is-on', derived.regsOpen);
@@ -290,12 +297,25 @@ export function createRefreshWorkspace({
   const store = createUiStore(savedPrefs, renderUi);
   const { getUi, setUi } = store;
 
-  // Nav bar clicks
+  // Nav bar clicks (tapping Play again toggles PEEK <-> HALF)
   for (const btn of navBtns) {
     btn.addEventListener('click', () => {
-      setUi({ screen: btn.dataset.screen, overlay: 'NONE' });
+      const cur = getUi();
+      if (btn.dataset.screen === 'PLAY' && cur.screen === 'PLAY' && cur.overlay === 'NONE') {
+        setUi({ sheet: cur.sheet === 'PEEK' ? 'HALF' : 'PEEK' });
+      } else {
+        setUi({ screen: btn.dataset.screen, overlay: 'NONE' });
+      }
     });
   }
+  collapseBtn?.addEventListener('click', () => {
+    const cur = getUi();
+    setUi({ sheet: cur.sheet === 'PEEK' ? 'HALF' : 'PEEK' });
+  });
+  ghostBtn?.addEventListener('click', () => {
+    const cur = getUi();
+    setUi({ ghost: !cur.ghost, ghostEnabled: true });
+  });
 
   // Foldable Regs strip toggle inside Play code sheet
   regsToggleBtn?.addEventListener('click', () => {
@@ -336,12 +356,7 @@ export function createRefreshWorkspace({
     handleEl.addEventListener('pointercancel', endHandle);
   }
 
-  // Tap code sheet body while ghosted -> immediately restore opaque sheet
-  playSheetEl?.addEventListener('pointerdown', (e) => {
-    if (getUi().ghost && !e.target.closest('#rf-run, #rf-step, #rf-fast')) {
-      setUi({ ghost: false });
-    }
-  });
+  // Explicit ghost toggle (👁) and Pause control opacity; keep sheet see-through while interacting
 
   // Settings theme & ghost toggles
   for (const b of themeBtns) {
