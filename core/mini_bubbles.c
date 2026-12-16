@@ -973,7 +973,7 @@ static u32 after_change_full(MiniBub *m) {
         total_hits += runs;
         m->cascade_depth = depth + 1u;
         if (m->cascade_depth >= 2u && m->row_charges < 3u) m->row_charges++;
-        if (m->cascade_depth >= 2u && m->op_charges < 4u) m->op_charges++;
+        if (m->op_charges < 8u) m->op_charges++;
         push(m, depth == 0u ? BBE_POP : BBE_CASCADE, mask, depth == 0u ? runs : m->cascade_depth);
         m3_refill_lw(m, mask | junk_cleared);
     }
@@ -1002,7 +1002,7 @@ static void m3_init_board(MiniBub *m, u32 stage, u32 seed) {
     m->full_board = 1u;
     m->locked = 1u; /* x0 is always grounded to 0 */
     m->row_charges = 1u;
-    m->op_charges = 3u;
+    m->op_charges = 5u;
 
     /* Progressive op unlocks every ~4 stages, with xor + swap + slli from stage 0 */
     m->palette = (1u << BBO_SWAP) | (1u << BBO_XOR) | (1u << BBO_SLLI) | (1u << BBO_LW);
@@ -1315,13 +1315,11 @@ u32 bb_exec_swap(MiniBub *m, u32 a, u32 b) {
 u32 bb_exec_op_drag(MiniBub *m, u32 op, u32 src_a, u32 dst_b) {
     if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, dst_b); return 0u; }
     if (!is_binop(op) || !((m->palette >> op) & 1u)) { push(m, BBE_REJECT, BBR_OP, op); return 0u; }
-    if (m->op_charges == 0u) { push(m, BBE_REJECT, BBR_NO_CHARGE, dst_b); return 0u; }
     if (!m3_playable(m, src_a) || !m3_playable(m, dst_b) || !m3_adjacent(src_a, dst_b)) {
         push(m, BBE_REJECT, BBR_ARGS, dst_b);
         return 0u;
     }
 
-    m->op_charges--;
     u32 nv = m3_alu_result(op, m->reg[dst_b], m->reg[src_a]);
     m->reg[dst_b] = nv;
     m3_emit(m, (u8)op, (u8)dst_b, (u8)dst_b, (u8)src_a, 0);
