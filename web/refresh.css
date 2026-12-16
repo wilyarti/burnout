@@ -2955,3 +2955,123 @@ html, body {
   font-weight: 800;
 }
 
+/* --- Mobile Layout & Floating Controls Fix (<= 759px) ---
+ * Ensures Tooltip (🔍 Tip), Tools, AI, Board dock buttons never clip off-screen,
+ * pins Code run controls at the bottom of the drawer, keeps top bar legible,
+ * and clears zoom controls below the top HUD cards. */
+@media (max-width: 759px) {
+  /* 4x2 floating workspace dock: all 8 buttons (including 🔍 Tip & 🛠 Tools) always accessible */
+  .rf-dock {
+    left: 6px;
+    right: 6px;
+    transform: none;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    width: auto;
+    max-width: none;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 13px;
+  }
+  .rf-dock-btn {
+    min-height: 34px;
+    padding: 0 4px;
+    font-size: 11px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    justify-content: center;
+  }
+
+  /* Clear every floating drawer cleanly above the 2-row floating dock */
+  .rf-win,
+  .rf-win-memtree,
+  .rf-win-tooltip,
+  .rf-win-code,
+  .rf-win-tools,
+  .rf-win-unlocks,
+  .rf-win-mastery,
+  .rf-win-ai {
+    left: 6px;
+    right: 6px;
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    max-height: min(54dvh, calc(100dvh - 258px));
+  }
+  .rf-win.is-tall,
+  .rf-win-memtree.is-tall,
+  .rf-win-tooltip.is-tall,
+  .rf-win-code.is-tall {
+    max-height: calc(100dvh - 156px);
+  }
+
+  /* Code drawer: scroll middle content while floating header & Pause/Step/+Op controls pinned */
+  .rf-win-code {
+    overflow-y: auto;
+    gap: 4px;
+    padding: 5px 6px 6px;
+  }
+  .rf-win-code .rf-win-bar {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    background: rgba(255, 252, 247, 0.98);
+    margin: -5px -6px 0;
+    padding: 4px 6px;
+  }
+  .rf-win-code .rf-prog-wrap {
+    min-height: 48px;
+    flex: 1 1 56px;
+  }
+  .rf-win-code .rf-ctrl {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 2px -6px -6px;
+    padding: 5px 6px;
+    background: rgba(255, 252, 247, 0.98);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.08);
+  }
+  .rf-win-code .rf-ctrl .rf-btn {
+    min-height: 32px;
+    padding: 0 6px;
+    font-size: 11px;
+    flex: 1 1 calc(33.33% - 4px);
+  }
+
+  /* Tooltip & Inspector drawer: always scrolls smoothly and remains legible on small phones */
+  .rf-win-tooltip .rf-win-body {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Clear zoom controls cleanly below the top HUD stack */
+  .rf-zoom-ctl {
+    top: 186px;
+    right: 6px;
+    gap: 3px;
+    padding: 3px;
+  }
+  .rf-zbtn {
+    width: 30px;
+    height: 28px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 480px) {
+  .rf-hide-xs { display: none; }
+  .rf-bar { gap: 3px; }
+  .rf-bar .rf-back { padding: 0 6px; min-height: 32px; font-size: 11px; }
+  .rf-bar .rf-pill { min-width: 30px; min-height: 32px; padding: 0 5px; font-size: 11.5px; }
+  .rf-bar .rf-quest-pill { min-width: 72px; min-height: 32px; padding: 0 7px; font-size: 11px; flex: 1 1 80px; }
+  .rf-hud .rf-stat { padding: 2px 3px; }
+  .rf-hud .rf-stat strong { font-size: 11.5px; }
+  .rf-hud .rf-stat small { font-size: 8.5px; }
+  .rf-zoom-ctl { top: 202px; }
+}
+
