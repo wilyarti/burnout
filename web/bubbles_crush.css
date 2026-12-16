@@ -140,6 +140,7 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 7px 12px;
   border-radius: 14px;
@@ -150,6 +151,37 @@ html, body {
   font-weight: 900;
   box-shadow: 0 3px 0 rgba(161, 98, 7, 0.2);
 }
+.bc-li-picker {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bc-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2.5px solid #FFFFFF;
+  color: #FFFFFF;
+  font: 900 12px/1 ui-monospace, monospace;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+  transition: transform 0.08s;
+}
+.bc-swatch:active { transform: scale(0.92); }
+.bc-swatch.is-active {
+  transform: scale(1.18);
+  box-shadow: 0 0 0 3px #4C1D95, 0 3px 8px rgba(76, 29, 149, 0.4);
+}
+.bc-sw-0 { background: radial-gradient(circle at 35% 30%, #B8F6FF, #00D4FF 55%, #0082B3); }
+.bc-sw-1 { background: radial-gradient(circle at 35% 30%, #FFC2D9, #FF3B7F 55%, #A8124B); }
+.bc-sw-2 { background: radial-gradient(circle at 35% 30%, #FFE0B8, #FF8C1A 55%, #B35300); }
+.bc-sw-3 { background: radial-gradient(circle at 35% 30%, #C4FFD1, #2EDB56 55%, #148530); }
+.bc-sw-4 { background: radial-gradient(circle at 35% 30%, #E3D1FF, #9B5CFF 55%, #5B21B6); }
+.bc-sw-5 { background: radial-gradient(circle at 35% 30%, #FFF4B8, #FFD41C 55%, #B58400); color: #451A03; text-shadow: none; }
 
 /* 8x8 Canvas Board Shell */
 .bc-board-shell {

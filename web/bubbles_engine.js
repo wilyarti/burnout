@@ -25,7 +25,7 @@ export const BUBBLE_META = [
 
 /* Exact 13 Levels (0–12) mirrored from core/mini_bubbles.c; clearing 8 stages levels up & unlocks the command */
 export const LEVELS = [
-  { level: 0, reg: 'x0',  cmd: 'li',     icon: '🎯', title: 'Load Immediate',   desc: 'Paint any bubble to match its neighbour',           accent: '#00B4D8' },
+  { level: 0, reg: 'x0',  cmd: 'li',     icon: '🎯', title: 'Load Immediate',   desc: 'Pick a bit colour, then tap any bubble to paint it', accent: '#00B4D8' },
   { level: 1, reg: 'x1',  cmd: 'mv',     icon: '📋', title: 'Move / Copy',      desc: 'Copy a bubble colour onto an adjacent cell',        accent: '#EC4899' },
   { level: 2, reg: 'x2',  cmd: 'swap',   icon: '🔀', title: 'Free Swap',        desc: 'Swap any two adjacent bubbles without a match',     accent: '#F59E0B' },
   { level: 3, reg: 'x3',  cmd: 'add',    icon: '➕', title: 'Add Upgrade',      desc: 'Power up a bubble into a Striped Laser',            accent: '#22C55E' },
@@ -807,7 +807,7 @@ export function trySwap(state, r1, c1, r2, c2, { freeSwap = false } = {}) {
 }
 
 /* Cast an unlocked RV32I Command Booster (Levels 0–12) on tile (r, c) */
-export function useCommandBooster(state, cmd, r, c) {
+export function useCommandBooster(state, cmd, r, c, opts = {}) {
   ensureJellyBoard(state);
   if (state.won || state.lost || !inBounds(r, c) || !state.grid[r][c]) {
     return { valid: false, steps: [] };
@@ -819,17 +819,42 @@ export function useCommandBooster(state, cmd, r, c) {
   const effects = [];
   const cell = state.grid[r][c];
 
+  /* Don't waste paint/upgrade boosters on an unmovable rock */
+  if (cell.special === SP_ROCK && (cmd === 'li' || cmd === 'mv' || cmd === 'add' || cmd === 'or' || cmd === 'sub' || cmd === 'lw')) {
+    return { valid: false, steps: [] };
+  }
+
   state.boosterCharges--;
 
-  if (cmd === 'li' || cmd === 'mv') {
-    /* Paint (r,c) to match its right/down/left/up neighbour to create a match */
-    const nbrs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
-    for (const [dr, dc] of nbrs) {
-      if (inBounds(r + dr, c + dc) && state.grid[r + dr][c + dc]) {
-        cell.color = state.grid[r + dr][c + dc].color;
-        break;
+  if (cmd === 'li') {
+    if (opts && Number.isInteger(opts.color) && opts.color >= 0 && opts.color < state.spec.colors) {
+      cell.color = opts.color;
+    } else {
+      const nbrs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+      for (const [dr, dc] of nbrs) {
+        const nb = inBounds(r + dr, c + dc) ? state.grid[r + dr][c + dc] : null;
+        if (nb && nb.special !== SP_ROCK && nb.color >= 0) {
+          cell.color = nb.color;
+          break;
+        }
       }
     }
+    steps.push({ type: 'transform', r, c, color: cell.color, special: cell.special, cmd });
+    runCascades(state, steps, 1, { r, c });
+  } else if (cmd === 'mv') {
+    /* Copy the neighbour colour that forms a match if possible, else first non-rock neighbour */
+    const nbrs = [[0, 1], [0, -1], [1, 0], [-1, 0]];
+    const origColor = cell.color;
+    let chosen = origColor;
+    let firstValid = -1;
+    for (const [dr, dc] of nbrs) {
+      const nb = inBounds(r + dr, c + dc) ? state.grid[r + dr][c + dc] : null;
+      if (!nb || nb.special === SP_ROCK || nb.color < 0) continue;
+      if (firstValid < 0) firstValid = nb.color;
+      cell.color = nb.color;
+      if (findMatchGroups(state.grid).length > 0) { chosen = nb.color; break; }
+    }
+    cell.color = chosen !== origColor ? chosen : (firstValid >= 0 ? firstValid : origColor);
     steps.push({ type: 'transform', r, c, color: cell.color, special: cell.special, cmd });
     runCascades(state, steps, 1, { r, c });
   } else if (cmd === 'add') {

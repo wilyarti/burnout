@@ -7,7 +7,7 @@ import {
   BUBBLE_META, LEVELS,
   levelForStage, unlockedLevelCount, getStageSpec,
   createGameState, findValidMoves, trySwap, useCommandBooster, ensureJellyBoard,
-} from './bubbles_engine.js?v=20261215.41';
+} from './bubbles_engine.js?v=20261215.42';
 
 const SAVE_KEY = 'burnout_bubble_crush_v1';
 const $ = (id) => document.getElementById(id);
@@ -115,6 +115,7 @@ let mapLevel = levelForStage(curStage);
 let chillMode = false;
 let state = null;
 let armedCmd = null;
+let armedLiColor = 0;
 let selectedCell = null;
 let dragStart = null;
 let hintPair = null;
@@ -244,7 +245,13 @@ function renderCommandDeck() {
       } else {
         armedCmd = lv.cmd;
         selectedCell = null;
-        $('bc-booster-msg').textContent = `${lv.icon} ${lv.reg} · ${lv.cmd}: ${lv.desc} — tap a tile!`;
+        if (lv.cmd === 'li') {
+          if (armedLiColor >= state.spec.colors) armedLiColor = 0;
+          renderLiPicker();
+        } else {
+          $('bc-li-picker').hidden = true;
+          $('bc-booster-msg').textContent = `${lv.icon} ${lv.reg} · ${lv.cmd}: ${lv.desc} — tap a tile!`;
+        }
         $('bc-booster-banner').hidden = false;
         renderCommandDeck();
       }
@@ -253,9 +260,36 @@ function renderCommandDeck() {
   }
 }
 
+function renderLiPicker() {
+  const picker = $('bc-li-picker');
+  if (!picker || !state) return;
+  picker.replaceChildren();
+  const nCols = state.spec.colors;
+  if (armedLiColor >= nCols) armedLiColor = 0;
+  const meta = BUBBLE_META[armedLiColor];
+  $('bc-booster-msg').textContent = `🎯 x0 · li ${meta.bit} (${meta.name}) — tap a bubble to paint:`;
+  for (let c = 0; c < nCols; c++) {
+    const m = BUBBLE_META[c];
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = `bc-swatch bc-sw-${c}` + (c === armedLiColor ? ' is-active' : '');
+    sw.textContent = String(m.bit);
+    sw.title = `Load ${m.bit} (${m.name})`;
+    sw.setAttribute('aria-label', `Load ${m.bit} ${m.name}`);
+    sw.setAttribute('aria-pressed', String(c === armedLiColor));
+    sw.addEventListener('click', () => {
+      armedLiColor = c;
+      renderLiPicker();
+    });
+    picker.appendChild(sw);
+  }
+  picker.hidden = false;
+}
+
 function disarmBooster() {
   armedCmd = null;
   $('bc-booster-banner').hidden = true;
+  $('bc-li-picker').hidden = true;
   renderCommandDeck();
 }
 
@@ -925,9 +959,12 @@ canvas.addEventListener('pointerdown', (e) => {
   /* If a Register Command booster (other than free swap) is armed, fire it on tap! */
   if (armedCmd && armedCmd !== 'swap') {
     const cmd = armedCmd;
-    disarmBooster();
-    const res = useCommandBooster(state, cmd, pt.r, pt.c);
-    if (res.steps.length) playSteps(res.steps);
+    const opts = cmd === 'li' ? { color: armedLiColor } : {};
+    const res = useCommandBooster(state, cmd, pt.r, pt.c, opts);
+    if (res.valid) {
+      disarmBooster();
+      if (res.steps.length) playSteps(res.steps);
+    }
     return;
   }
 
