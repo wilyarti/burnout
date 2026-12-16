@@ -196,7 +196,27 @@ const BOT_ROWS = [
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261215.38';
+botImg.src = 'assets/bot_sheet.webp?v=20261215.39';
+
+// Raster 8x2 DRAM Cell Tileset (128x128 per tile: Row 0 = unpowered, Row 1 = charged, Col 7 = glitch)
+const TILE_CELL = 128;
+const tilesImg = new Image();
+let tilesImgReady = false;
+tilesImg.onload = () => { tilesImgReady = true; if (ex) renderCanvas(); };
+tilesImg.src = 'assets/tiles_sheet.webp?v=20261215.39';
+
+function drawTileSprite(ctx, cx, cy, side, col, row, alpha = 1) {
+  if (!tilesImgReady) return false;
+  ctx.save();
+  if (alpha < 1) ctx.globalAlpha = alpha;
+  ctx.drawImage(
+    tilesImg,
+    col * TILE_CELL, row * TILE_CELL, TILE_CELL, TILE_CELL,
+    cx, cy, side, side
+  );
+  ctx.restore();
+  return true;
+}
 
 const botAnim = {
   state: 0,
@@ -565,75 +585,98 @@ function renderCanvas(nowTs = performance.now()) {
       const cy = startY + y * (side + gap);
       const isGlitch = ex.rf_glitch_at && ex.rf_glitch_at(idx);
 
+      const tileCol = Math.max(0, Math.min(6, oreId));
       if (isGlitch) {
+        if (!drawTileSprite(ctx, cx, cy, side, 7, 0, 1)) {
+          ctx.save();
+          ctx.fillStyle = '#2A0826';
+          ctx.strokeStyle = '#E879F9';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, side, side, rad);
+          ctx.fill();
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(cx + 4, cy + side - 4); ctx.lineTo(cx + side - 4, cy + 4);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.save();
-        ctx.fillStyle = '#2A0826';
-        ctx.strokeStyle = '#E879F9';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.roundRect(cx, cy, side, side, rad);
-        ctx.fill();
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(cx + 4, cy + side - 4); ctx.lineTo(cx + side - 4, cy + 4);
-        ctx.stroke();
         ctx.fillStyle = '#F0ABFC';
-        ctx.font = `800 ${Math.max(11, Math.round(side * 0.42))}px sans-serif`;
+        ctx.shadowColor = 'rgba(5,6,11,0.9)';
+        ctx.shadowBlur = 4;
+        ctx.font = `800 ${Math.max(11, Math.round(side * 0.36))}px sans-serif`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('⚠', cx + side / 2, cy + side / 2);
         ctx.restore();
       } else if (ttl > 0) {
-        const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.35 + (pulse / 255) * 0.25) : ore.rgb;
         const lum = Math.max(0.28, alpha255 / 255);
-        const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
-        const midCol = mixRgb(DARK_KEY, col, lum);
-        const edgeCol = mixRgb(DARK_KEY, mixRgb(col, DARK_BG, 0.15), lum);
-        const borderCol = mixRgb([34, 41, 64], mixRgb(col, WHITE, 0.55), lum);
+        if (tilesImgReady) {
+          drawTileSprite(ctx, cx, cy, side, tileCol, 0, 1);
+          drawTileSprite(ctx, cx, cy, side, tileCol, 1, lum);
+          if (pulse > 0) {
+            ctx.save();
+            ctx.strokeStyle = `rgba(255, 232, 120, ${(0.35 + (pulse / 255) * 0.5).toFixed(2)})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(cx + 1, cy + 1, side - 2, side - 2, rad);
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          const col = pulse > 0 ? mixRgb(ore.rgb, [255, 220, 80], 0.35 + (pulse / 255) * 0.25) : ore.rgb;
+          const coreCol = mixRgb(DARK_KEY, mixRgb(col, WHITE, 0.42), lum);
+          const midCol = mixRgb(DARK_KEY, col, lum);
+          const edgeCol = mixRgb(DARK_KEY, mixRgb(col, DARK_BG, 0.15), lum);
+          const borderCol = mixRgb([34, 41, 64], mixRgb(col, WHITE, 0.55), lum);
 
-        const g = ctx.createRadialGradient(
-          cx + side * 0.5, cy + side * 0.46, side * 0.05,
-          cx + side * 0.5, cy + side * 0.5, side * 0.72
-        );
-        g.addColorStop(0, rgbStr(coreCol));
-        g.addColorStop(0.62, rgbStr(midCol));
-        g.addColorStop(1, rgbStr(edgeCol));
+          const g = ctx.createRadialGradient(
+            cx + side * 0.5, cy + side * 0.46, side * 0.05,
+            cx + side * 0.5, cy + side * 0.5, side * 0.72
+          );
+          g.addColorStop(0, rgbStr(coreCol));
+          g.addColorStop(0.62, rgbStr(midCol));
+          g.addColorStop(1, rgbStr(edgeCol));
 
-        ctx.save();
-        ctx.shadowColor = rgbStr(col, Math.min(0.9, 0.35 + lum * 0.55));
-        ctx.shadowBlur = Math.round(side * (0.28 + lum * 0.22));
-        ctx.fillStyle = g;
-        ctx.strokeStyle = rgbStr(borderCol);
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.roundRect(cx, cy, side, side, rad);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+          ctx.save();
+          ctx.shadowColor = rgbStr(col, Math.min(0.9, 0.35 + lum * 0.55));
+          ctx.shadowBlur = Math.round(side * (0.28 + lum * 0.22));
+          ctx.fillStyle = g;
+          ctx.strokeStyle = rgbStr(borderCol);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, side, side, rad);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
 
-        ctx.strokeStyle = rgbStr(WHITE, 0.28 * lum);
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(cx + 1.5, cy + 1.5, side - 3, side - 3, Math.max(3, rad - 1));
-        ctx.stroke();
+          ctx.strokeStyle = rgbStr(WHITE, 0.28 * lum);
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(cx + 1.5, cy + 1.5, side - 3, side - 3, Math.max(3, rad - 1));
+          ctx.stroke();
+        }
 
         const bw = Math.max(2, Math.round((side - 8) * frac));
-        ctx.fillStyle = 'rgba(5,6,11,0.42)';
+        ctx.fillStyle = 'rgba(5,6,11,0.55)';
         ctx.fillRect(cx + 4, cy + side - 5, side - 8, 2.5);
-        ctx.fillStyle = rgbStr(WHITE, 0.85);
+        ctx.fillStyle = rgbStr(WHITE, 0.9);
         ctx.fillRect(cx + 4, cy + side - 5, bw, 2.5);
       } else {
-        ctx.fillStyle = oreId === 6 ? '#1B0E14' : '#0D101B';
-        ctx.strokeStyle = oreId === 0 ? '#222940' : rgbStr(ore.rgb, 0.45);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(cx, cy, side, side, rad);
-        ctx.fill();
-        ctx.stroke();
+        if (!drawTileSprite(ctx, cx, cy, side, tileCol, 0, 1)) {
+          ctx.fillStyle = oreId === 6 ? '#1B0E14' : '#0D101B';
+          ctx.strokeStyle = oreId === 0 ? '#222940' : rgbStr(ore.rgb, 0.45);
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.roundRect(cx, cy, side, side, rad);
+          ctx.fill();
+          ctx.stroke();
+        }
 
         if (oreId === 1 && ex.rf_cell_hits(idx) > 0) {
-          ctx.fillStyle = rgbStr(ore.rgb, 0.9);
+          ctx.fillStyle = rgbStr(ore.rgb, 0.95);
           ctx.beginPath();
           ctx.arc(cx + side * 0.5, cy + side - 6, 3, 0, Math.PI * 2);
           ctx.fill();
