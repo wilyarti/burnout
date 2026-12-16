@@ -204,13 +204,16 @@ export function createMemTreeController({
   telemetry,
   onBytesChanged,
   onRegionRepaired,
+  onRegionSelected,
+  onQuizOpenChange,
+  onRegionRunState,
   onProgramExecuted,
   onCoachRun,
   onCoachPurchase,
   onCoachRegion,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
-  const win = document.getElementById('rf-win-memtree');
+  const win = document.getElementById('rf-screen-map') || document.getElementById('rf-win-memtree');
   const treeListEl = document.getElementById('rf-mt-tree');
   const addrInputEl = document.getElementById('rf-mt-addr');
   const addrFieldsEl = document.getElementById('rf-mt-fields');
@@ -246,8 +249,16 @@ export function createMemTreeController({
   // Course Suggestion Card
   const suggestEl = document.getElementById('rf-course-suggest');
 
-  if (!win || !ex || typeof ex.mt_w_init !== 'function') {
-    return { render() {}, selectNode() {}, getRecoveredBytes: () => 0 };
+  if ((!win && !regionBoxEl) || !ex || typeof ex.mt_w_init !== 'function') {
+    return {
+      render() {},
+      selectNode() {},
+      runCurrentProgram() {},
+      setTolerance() {},
+      openCourseChapter() {},
+      syncExternalBytes() {},
+      getRecoveredBytes: () => 0,
+    };
   }
 
   ex.mt_w_init();
@@ -1478,7 +1489,7 @@ export function createMemTreeController({
       const rid = Math.max(0, Math.min(ex.mt_w_region_count() - 1, Number(m[1])));
       ex.mt_w_select_region(rid);
       ex.mt_w_prog_clear();
-      win.hidden = false;
+      if (win) win.hidden = false;
     }
   } catch {}
 
