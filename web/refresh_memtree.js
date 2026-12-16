@@ -64,6 +64,145 @@ const h = (tag, cls, text) => {
   return e;
 };
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+const HW_STAGES = [
+  { short: 'Bit',    spec: '1b',    full: '1×1 Dead Cell' },
+  { short: 'Nibble', spec: '4b',    full: 'Nibble Strip' },
+  { short: 'Byte',   spec: '8b',    full: 'Byte Row' },
+  { short: 'Word',   spec: '32b',   full: 'Word (32b)' },
+  { short: 'Cache',  spec: '12W',   full: 'L-Shape Cache' },
+  { short: 'Ring',   spec: '16W',   full: 'Ring Buffer' },
+  { short: 'Hole',   spec: '16×32', full: 'Hole Page' },
+  { short: 'Heap',   spec: '32×32', full: 'Spare Remap' },
+  { short: 'Frame',  spec: '16×16', full: 'Framebuffer' },
+  { short: 'RAM',    spec: '512B',  full: 'Main RAM' },
+  { short: 'CPU',    spec: 'Boot',  full: 'CPU Boot Core' },
+];
+
+const REG_LABELS = [
+  'x0', 'ra', 'sp', 'gp', 'tp', 't0', 't1', 't2', 's0', 's1',
+  'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
+  's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11',
+  't3', 't4', 't5', 't6',
+];
+
+function svgEl(tag, attrs) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+/** High-craft schematic SVG icon for each stage of the hardware progression tree (Bit -> ... -> CPU). */
+function createHwStageSvg(rid, cls = 'rf-hw-svg') {
+  const svg = svgEl('svg', { viewBox: '0 0 28 28', 'aria-hidden': 'true' });
+  svg.setAttribute('class', cls);
+  const stroke = { fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6', 'stroke-linecap': 'square', 'stroke-linejoin': 'miter' };
+  const thin = { fill: 'none', stroke: 'currentColor', 'stroke-width': '1.2', 'stroke-linecap': 'square' };
+
+  switch (rid) {
+    case 0: // Bit (1x1 DRAM transistor-capacitor cell)
+      svg.append(
+        svgEl('path', { ...thin, d: 'M2 14h6M20 14h6M14 2v6M14 20v6' }),
+        svgEl('rect', { ...stroke, x: 8, y: 8, width: 12, height: 12 }),
+        svgEl('rect', { x: 11.5, y: 11.5, width: 5, height: 5, fill: 'currentColor' })
+      );
+      break;
+    case 1: // Nibble (1x4 strip with 4 cells & pins)
+      svg.append(
+        svgEl('path', { ...thin, d: 'M6 5v3M11.3 5v3M16.7 5v3M22 5v3M6 20v3M11.3 20v3M16.7 20v3M22 20v3' }),
+        svgEl('rect', { ...stroke, x: 3, y: 8, width: 22, height: 12 }),
+        svgEl('path', { ...thin, d: 'M8.5 8v12M14 8v12M19.5 8v12' }),
+        svgEl('rect', { x: 4.5, y: 11, width: 2.5, height: 6, fill: 'currentColor' }),
+        svgEl('rect', { x: 15.5, y: 11, width: 2.5, height: 6, fill: 'currentColor' })
+      );
+      break;
+    case 2: // Byte (8-bit 2x4 dual-row chip)
+      svg.append(
+        svgEl('path', { ...thin, d: 'M6 3v3M11.3 3v3M16.7 3v3M22 3v3M6 22v3M11.3 22v3M16.7 22v3M22 22v3' }),
+        svgEl('rect', { ...stroke, x: 3, y: 6, width: 22, height: 16 }),
+        svgEl('path', { ...thin, d: 'M3 14h22M8.5 6v16M14 6v16M19.5 6v16' }),
+        svgEl('rect', { x: 4.5, y: 8, width: 2.5, height: 4, fill: 'currentColor' }),
+        svgEl('rect', { x: 10, y: 16, width: 2.5, height: 4, fill: 'currentColor' }),
+        svgEl('rect', { x: 21, y: 8, width: 2.5, height: 4, fill: 'currentColor' })
+      );
+      break;
+    case 3: // Word (32-bit 4-lane bus chip)
+      svg.append(
+        svgEl('path', { ...thin, d: 'M1 9h3M1 14h3M1 19h3M24 9h3M24 14h3M24 19h3' }),
+        svgEl('rect', { ...stroke, x: 4, y: 5, width: 20, height: 18 }),
+        svgEl('rect', { ...thin, x: 6.5, y: 7.5, width: 3.5, height: 13 }),
+        svgEl('rect', { ...thin, x: 11, y: 7.5, width: 3.5, height: 13 }),
+        svgEl('rect', { ...thin, x: 15.5, y: 7.5, width: 3.5, height: 13 }),
+        svgEl('rect', { x: 20, y: 7.5, width: 2, height: 13, fill: 'currentColor' })
+      );
+      break;
+    case 4: // L-Shape Cache
+      svg.append(
+        svgEl('path', { ...stroke, d: 'M4 4h11v9h9v11H4V4Z' }),
+        svgEl('path', { ...thin, d: 'M4 13h11M9.5 4v20M15 18.5h9' }),
+        svgEl('rect', { x: 18, y: 5, width: 6, height: 5, fill: 'currentColor', 'fill-opacity': '0.35' }),
+        svgEl('rect', { ...thin, x: 18, y: 5, width: 6, height: 5 })
+      );
+      break;
+    case 5: // Ring Buffer
+      svg.append(
+        svgEl('rect', { ...stroke, x: 4, y: 4, width: 20, height: 20 }),
+        svgEl('rect', { ...stroke, x: 10, y: 10, width: 8, height: 8 }),
+        svgEl('path', { ...thin, d: 'M14 4v6M14 18v6M4 14h6M18 14h6' }),
+        svgEl('rect', { x: 19, y: 5.5, width: 3.5, height: 3.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 5.5, y: 19, width: 3.5, height: 3.5, fill: 'currentColor' })
+      );
+      break;
+    case 6: // Hole Page (bitmap matrix with cutout)
+      svg.append(
+        svgEl('rect', { ...stroke, x: 3, y: 4, width: 22, height: 20 }),
+        svgEl('path', { ...thin, d: 'M3 10.5h22M3 17.5h22M10 4v20M18 4v20' }),
+        svgEl('path', { ...stroke, d: 'M11.5 12l5 4M16.5 12l-5 4' }),
+        svgEl('rect', { x: 4.5, y: 5.5, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.5' }),
+        svgEl('rect', { x: 19.5, y: 19, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.5' })
+      );
+      break;
+    case 7: // Heap / Spare-Row Remap
+      svg.append(
+        svgEl('rect', { ...stroke, x: 3, y: 4, width: 10, height: 20 }),
+        svgEl('path', { ...thin, d: 'M3 9h10M3 14h10M3 19h10' }),
+        svgEl('rect', { ...stroke, x: 18, y: 6, width: 7, height: 16 }),
+        svgEl('path', { ...thin, d: 'M18 11.5h7M18 16.5h7' }),
+        svgEl('path', { ...stroke, d: 'M13 11.5h5M15.5 9l2.5 2.5-2.5 2.5' })
+      );
+      break;
+    case 8: // Framebuffer (16x16 display VRAM)
+      svg.append(
+        svgEl('rect', { ...stroke, x: 3, y: 4, width: 22, height: 16 }),
+        svgEl('path', { ...stroke, d: 'M9 24h10M14 20v4' }),
+        svgEl('rect', { x: 6, y: 7, width: 3.5, height: 3.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 12, y: 7, width: 4, height: 3.5, fill: 'currentColor', 'fill-opacity': '0.45' }),
+        svgEl('rect', { x: 18.5, y: 7, width: 3.5, height: 3.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 9, y: 13, width: 10, height: 3.5, fill: 'currentColor' })
+      );
+      break;
+    case 9: // Main RAM (DIMM stick with 4 DRAM packages & gold edge pins)
+      svg.append(
+        svgEl('path', { ...stroke, d: 'M2 7h24v12H16v-2h-4v2H2V7Z' }),
+        svgEl('rect', { x: 4.5, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 9.5, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 15, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
+        svgEl('rect', { x: 20, y: 9.5, width: 3.5, height: 5.5, fill: 'currentColor' }),
+        svgEl('path', { ...thin, d: 'M4 19v3M7 19v3M10 19v3M18 19v3M21 19v3M24 19v3' })
+      );
+      break;
+    default: // 10: CPU Boot Core
+      svg.append(
+        svgEl('path', { ...thin, d: 'M9 2v3M14 2v3M19 2v3M9 23v3M14 23v3M19 23v3M2 9h3M2 14h3M2 19h3M23 9h3M23 14h3M23 19h3' }),
+        svgEl('rect', { ...stroke, x: 5, y: 5, width: 18, height: 18 }),
+        svgEl('polygon', { points: '15,8 10.5,14.5 14,14.5 13,20 17.5,13.5 14,13.5', fill: 'currentColor' })
+      );
+      break;
+  }
+  return svg;
+}
+
 function readStr(ex, len) {
   if (!len || !ex.mt_text_ptr) return '';
   return new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.mt_text_ptr(), len));
@@ -205,6 +344,7 @@ export function createMemTreeController({
   onBytesChanged,
   onRegionRepaired,
   onRegionSelected,
+  onOpenHwModal,
   onQuizOpenChange,
   onRegionRunState,
   onProgramExecuted,
@@ -219,6 +359,12 @@ export function createMemTreeController({
   const addrFieldsEl = document.getElementById('rf-mt-fields');
   const decodeStripEl = document.getElementById('rf-mt-decode-strip');
   const regionBoxEl = document.getElementById('rf-mt-region');
+  const hwStripEl = document.getElementById('rf-hw-strip');
+  const hwSandboxEl = document.getElementById('rf-hw-sandbox');
+  const hwModalIcEl = document.getElementById('rf-hw-modal-ic');
+  const hwModalTitleEl = document.getElementById('rf-hw-modal-title');
+  const hwPrevBtn = document.getElementById('rf-hw-prev');
+  const hwNextBtn = document.getElementById('rf-hw-next');
   const bytesBadgeEl = document.getElementById('rf-mt-bytes');
   const decodeAnimBtn = document.getElementById('rf-mt-anim-btn');
   const addrDetailsEl = document.getElementById('rf-mt-addr-details');
@@ -255,6 +401,9 @@ export function createMemTreeController({
       selectNode() {},
       runCurrentProgram() {},
       clearCurrentProgram() {},
+      stepSandbox() {},
+      resetSandboxTrace() {},
+      getActiveRegion: () => 0,
       setTolerance() {},
       openCourseChapter() {},
       syncExternalBytes() {},
@@ -292,6 +441,7 @@ export function createMemTreeController({
   let mtInsertAt = -1;
   let activePcLine = 0;
   let pcSweepTimer = 0;
+  let sandboxStepIdx = -1; // -1 = show final state after executing program; >=0 = inspect specific step
 
   function stopPcSweep() {
     if (pcSweepTimer) {
@@ -803,6 +953,7 @@ export function createMemTreeController({
   }
 
   function runCurrentProgram() {
+    sandboxStepIdx = -1;
     if (onRegionRunState) onRegionRunState(true);
     const ridBefore = ex.mt_w_active_region();
     const wasRepaired = ex.mt_w_is_repaired(ridBefore) === 1;
@@ -1259,6 +1410,7 @@ export function createMemTreeController({
     progWrap.appendChild(progHead);
 
     const pushOrInsertMt = (op, rd, rs1, rs2, imm, label) => {
+      sandboxStepIdx = -1;
       if (mtInsertAt >= 0 && mtInsertAt <= ex.mt_w_prog_len() && ex.mt_w_prog_insert) {
         ex.mt_w_prog_insert(mtInsertAt, op, rd, rs1, rs2, imm);
         mtInsertAt++;
@@ -1464,14 +1616,556 @@ export function createMemTreeController({
     regionBoxEl.appendChild(progWrap);
   }
 
+  /** Render the top progressing single-branch hardware tree (Bit -> Nibble -> Byte -> ... -> CPU). */
+  function renderHwProgressionStrip() {
+    if (!hwStripEl) return;
+    hwStripEl.replaceChildren();
+    const activeReg = ex.mt_w_active_region();
+    const repMask = ex.mt_w_repaired_mask() >>> 0;
+    const starMask = ex.mt_w_star_mask ? (ex.mt_w_star_mask() >>> 0) : 0;
+    const regCount = Math.min(HW_STAGES.length, ex.mt_w_region_count ? ex.mt_w_region_count() : 11);
+    const fixed10 = countRepaired10();
+
+    let activeBtn = null;
+    for (let r = 0; r < regCount; r++) {
+      const stage = HW_STAGES[r];
+      const isRepaired = r < 10 ? (((repMask >>> r) & 1) === 1) : (ex.mt_w_cpu_booted() === 1);
+      const isStar = r < 10 && (((starMask >>> r) & 1) === 1);
+      const isPowered = r < 10
+        ? (!ex.mt_w_is_powered || ex.mt_w_is_powered(r) === 1)
+        : fixed10 >= 10;
+      const isCur = r === activeReg;
+      const qStep = (r < 10 && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(r) : 0;
+      const qTot = (r < 10 && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(r) : 1;
+
+      const btn = h(
+        'button',
+        'rf-hw-node' +
+          (isCur ? ' is-cur' : '') +
+          (isRepaired ? ' is-done' : (isPowered ? ' is-ready' : ' is-locked'))
+      );
+      btn.type = 'button';
+      btn.dataset.region = String(r);
+      btn.setAttribute('aria-current', isCur ? 'step' : 'false');
+      const fullTitle = readStr(ex, ex.mt_w_reg_title(r)) || stage.full;
+      btn.title = `${stage.short} (${stage.spec}) — ${fullTitle}. Click to open Hardware Quiz & Sandbox.`;
+
+      btn.appendChild(createHwStageSvg(r, 'rf-hw-svg'));
+      const meta = h('span', 'rf-hwn-meta');
+      meta.appendChild(h('span', 'rf-hwn-lbl', stage.short));
+      let subTxt = stage.spec;
+      if (isRepaired) subTxt = isStar ? `★ ${stage.spec}` : `✓ ${stage.spec}`;
+      else if (r === 10) subTxt = `${fixed10}/10`;
+      else if (isPowered && qTot > 1) subTxt = `${stage.spec} · ${qStep}/${qTot}`;
+      else if (!isPowered) subTxt = `🔒 ${stage.spec}`;
+      meta.appendChild(h('span', 'rf-hwn-sub mono', subTxt));
+      btn.appendChild(meta);
+
+      btn.addEventListener('click', () => {
+        zoomedRow = -1;
+        lastRunMsg = '';
+        lastLoopHint = false;
+        sandboxStepIdx = -1;
+        stopPcSweep();
+        activePcLine = 0;
+        if (ex.mt_w_active_region() !== r) {
+          ex.mt_w_select_region(r);
+          ex.mt_w_prog_clear();
+          if (onCoachRegion) onCoachRegion(r);
+          emit('region_select', { rid: r, source: 'hw_strip' });
+          saveState();
+        }
+        render();
+        if (onOpenHwModal) onOpenHwModal(r);
+        else if (onRegionSelected) onRegionSelected(r);
+      });
+
+      hwStripEl.appendChild(btn);
+      if (isCur) activeBtn = btn;
+
+      if (r < regCount - 1) {
+        hwStripEl.appendChild(h('span', 'rf-hw-link' + (isRepaired ? ' is-lit' : '')));
+      }
+    }
+
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      try {
+        activeBtn.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'nearest' });
+      } catch {}
+    }
+  }
+
+  function renderHwModalHeader() {
+    const rid = ex.mt_w_active_region();
+    const stage = HW_STAGES[rid] || HW_STAGES[0];
+    const title = readStr(ex, ex.mt_w_reg_title(rid)) || stage.full;
+    if (hwModalIcEl) {
+      hwModalIcEl.replaceChildren(createHwStageSvg(rid, 'rf-hw-svg'));
+    }
+    if (hwModalTitleEl) {
+      hwModalTitleEl.textContent = `Stage ${rid + 1}/${HW_STAGES.length} · ${stage.short} — ${title}`;
+    }
+    if (hwPrevBtn) hwPrevBtn.disabled = rid <= 0;
+    if (hwNextBtn) hwNextBtn.disabled = rid >= HW_STAGES.length - 1;
+  }
+
+  /** Step-by-step RV32I sandbox simulator for live failure diagnostics inside #rf-hw-modal. */
+  function simulateRegionTrace(rid) {
+    const bits = ex.mt_w_cur_bits();
+    const rows = Math.max(1, ex.mt_w_cur_rows());
+    const mask = bits >= 32 ? 0xFFFFFFFF : (((1 << bits) - 1) >>> 0);
+    const bad0 = (ex.mt_w_bad(0) >>> 0) & mask;
+    const good0 = (ex.mt_w_good(0) >>> 0) & mask;
+    const pLen = ex.mt_w_prog_len();
+    const isLoopRegion = rid >= 4 && rid < 10;
+
+    const regs = new Uint32Array(32);
+    const memBad = new Map();
+    const memGood = new Map();
+    const memRemap = new Map();
+
+    if (isLoopRegion) {
+      const sampleRows = Math.min(rows, 128);
+      for (let r = 0; r < sampleRows; r++) {
+        memBad.set((0x1000 + r * 4) >>> 0, ex.mt_w_bad(r) >>> 0);
+        memGood.set((0x3000 + r * 4) >>> 0, ex.mt_w_good(r) >>> 0);
+        memRemap.set((0x4000 + r * 4) >>> 0, (0x1000 + r * 4) >>> 0);
+      }
+      regs[10] = 0x1000; // a0 = bad buffer ptr
+      regs[11] = 0x2000; // a1 = bitmap / aux ptr
+      regs[12] = rows >>> 0; // a2 = row count
+      regs[13] = mask >>> 0; // a3 = bitmask
+      regs[14] = 0x3000; // a4 = parity / good ptr
+      regs[15] = 0x4000; // a5 = remap ptr
+    } else {
+      regs[10] = bad0; // a0 = bad word
+      regs[11] = good0; // a1 = target good word
+      regs[12] = 1; // a2 = 1
+      regs[13] = mask; // a3 = bitmask
+      regs[14] = rows >>> 0; // a4 = rows
+    }
+
+    const insns = [];
+    for (let i = 0; i < pLen; i++) {
+      insns.push({
+        op: ex.mt_w_prog_get_op ? ex.mt_w_prog_get_op(i) : 1,
+        rd: ex.mt_w_prog_get_rd ? ex.mt_w_prog_get_rd(i) : 0,
+        rs1: ex.mt_w_prog_get_rs1 ? ex.mt_w_prog_get_rs1(i) : 0,
+        rs2: ex.mt_w_prog_get_rs2 ? ex.mt_w_prog_get_rs2(i) : 0,
+        imm: ex.mt_w_prog_get_imm ? ex.mt_w_prog_get_imm(i) : 0,
+        asm: readStr(ex, ex.mt_w_prog_fmt(i)),
+      });
+    }
+
+    const readWord = (addr) => {
+      const a = (addr >>> 0) & ~3;
+      if (memBad.has(a)) return memBad.get(a) >>> 0;
+      if (memGood.has(a)) return memGood.get(a) >>> 0;
+      if (memRemap.has(a)) return memRemap.get(a) >>> 0;
+      return 0;
+    };
+    const writeWord = (addr, val) => {
+      const a = (addr >>> 0) & ~3;
+      memBad.set(a, val >>> 0);
+    };
+
+    const snapRegs = () => ({
+      a0: regs[10] >>> 0,
+      a1: regs[11] >>> 0,
+      a2: regs[12] >>> 0,
+      a3: regs[13] >>> 0,
+      a4: regs[14] >>> 0,
+      t0: regs[5] >>> 0,
+      t1: regs[6] >>> 0,
+      t2: regs[7] >>> 0,
+    });
+
+    const initialRegs = snapRegs();
+    const trace = [];
+    let pc = 0;
+    let halted = false;
+    let loopCapHit = false;
+    const MAX_STEPS = 64;
+
+    for (let s = 0; s < MAX_STEPS && pc >= 0 && pc < insns.length && !halted; s++) {
+      const ins = insns[pc];
+      const v1 = regs[ins.rs1] >>> 0;
+      const v2 = regs[ins.rs2] >>> 0;
+      const imm = ins.imm | 0;
+      let nextPc = pc + 1;
+      let changedReg = -1;
+      let beforeVal = 0;
+      let afterVal = 0;
+      let note = '';
+
+      const writeReg = (rd, val) => {
+        if (rd > 0 && rd < 32) {
+          beforeVal = regs[rd] >>> 0;
+          regs[rd] = val >>> 0;
+          afterVal = regs[rd] >>> 0;
+          changedReg = rd;
+        }
+      };
+
+      switch (ins.op) {
+        case 0: writeReg(ins.rd, imm >>> 0); break; // li
+        case 1: writeReg(ins.rd, (v1 + imm) >>> 0); break; // addi
+        case 2: writeReg(ins.rd, (v1 + v2) >>> 0); break; // add
+        case 3: writeReg(ins.rd, (v1 - v2) >>> 0); break; // sub
+        case 4: writeReg(ins.rd, (v1 ^ (imm >>> 0)) >>> 0); break; // xori
+        case 5: writeReg(ins.rd, (v1 & (imm >>> 0)) >>> 0); break; // andi
+        case 6: writeReg(ins.rd, (v1 | (imm >>> 0)) >>> 0); break; // ori
+        case 7: writeReg(ins.rd, (v1 << (imm & 31)) >>> 0); break; // slli
+        case 8: writeReg(ins.rd, (v1 >>> (imm & 31)) >>> 0); break; // srli
+        case 9: writeReg(ins.rd, (v1 ^ v2) >>> 0); break; // xor
+        case 10: writeReg(ins.rd, (v1 & v2) >>> 0); break; // and
+        case 11: writeReg(ins.rd, (v1 | v2) >>> 0); break; // or
+        case 12: writeReg(ins.rd, readWord((v1 + imm) >>> 0)); break; // lw
+        case 20: writeReg(ins.rd, readWord((v1 + imm) >>> 0) & 0xFF); break; // lbu
+        case 13: { // sw
+          const addr = (v1 + imm) >>> 0;
+          writeWord(addr, v2);
+          note = `mem[${hex32(addr, 4)}]=${hex32(v2, Math.max(2, Math.ceil(bits / 4)))}`;
+          break;
+        }
+        case 14: if (v1 === v2) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
+        case 15: if (v1 !== v2) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
+        case 16: if ((v1 | 0) < (v2 | 0)) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
+        case 17: if ((v1 | 0) >= (v2 | 0)) { nextPc = pc + imm; note = `branch → #${nextPc}`; } else { note = 'not taken'; } break;
+        case 18: writeReg(ins.rd, nextPc); nextPc = pc + imm; note = `jump → #${nextPc}`; break;
+        case 19: halted = true; note = 'ret'; break;
+        default: break;
+      }
+
+      const curOut0 = isLoopRegion
+        ? ((memBad.get(0x1000) >>> 0) & mask)
+        : ((regs[10] >>> 0) & mask);
+
+      trace.push({
+        step: s + 1,
+        pc,
+        asm: ins.asm,
+        changedReg: changedReg >= 0 ? REG_LABELS[changedReg] : '',
+        before: beforeVal,
+        after: afterVal,
+        note,
+        out0: curOut0,
+        regs: snapRegs(),
+      });
+
+      pc = nextPc;
+      if (s === MAX_STEPS - 1 && pc >= 0 && pc < insns.length && !halted) {
+        loopCapHit = true;
+      }
+    }
+
+    const finalOut0 = trace.length > 0 ? trace[trace.length - 1].out0 : bad0;
+    const finalRegs = trace.length > 0 ? trace[trace.length - 1].regs : initialRegs;
+    return {
+      bits,
+      rows,
+      mask,
+      bad0,
+      good0,
+      isLoopRegion,
+      initialRegs,
+      finalRegs,
+      finalOut0,
+      trace,
+      loopCapHit,
+    };
+  }
+
+  /** Render the right-hand Mini Execution & Failure Diagnostic Sandbox inside #rf-hw-modal. */
+  function renderHwSandbox() {
+    if (!hwSandboxEl) return;
+    hwSandboxEl.replaceChildren();
+
+    const rid = ex.mt_w_active_region();
+    const stage = HW_STAGES[rid] || HW_STAGES[0];
+    const title = readStr(ex, ex.mt_w_reg_title(rid)) || stage.full;
+    const shape = ex.mt_w_reg_shape(rid);
+    const budgetSize = ex.mt_w_reg_budget_size ? ex.mt_w_reg_budget_size(rid) : ex.mt_w_reg_budget(rid);
+    const parSize = ex.mt_w_reg_par_size ? ex.mt_w_reg_par_size(rid) : ex.mt_w_reg_par(rid);
+    const pLen = ex.mt_w_prog_len();
+    const isRepaired = ex.mt_w_is_repaired(rid) === 1;
+    const isPowered = rid >= 10 ? (countRepaired10() >= 10) : (!ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1);
+
+    // Header card with large bespoke hardware SVG
+    const head = h('div', 'hw-sb-head');
+    const chip = h('div', 'hw-sb-chip');
+    chip.appendChild(createHwStageSvg(rid, 'rf-hw-svg'));
+    const hTxt = h('div', 'hw-sb-head-txt');
+    hTxt.append(
+      h('strong', '', `${stage.short} · Mini Execution Sandbox`),
+      h('span', 'mono', `${SHAPE_NAMES[shape] || ''} · Budget ${pLen}/${budgetSize} · Par ${parSize}`)
+    );
+    head.append(chip, hTxt);
+    hwSandboxEl.appendChild(head);
+
+    if (rid >= 10) {
+      const fixed = countRepaired10();
+      const vBox = h('div', 'hw-sb-verdict ' + (fixed >= 10 ? 'is-ok' : 'is-warn'));
+      vBox.appendChild(h('div', 'hw-sb-verdict-title', fixed >= 10 ? '✓ All 10 Memory Stages Online' : `Waiting on ${10 - fixed} Hardware Stage(s)`));
+      const ul = h('ul', 'hw-sb-verdict-list');
+      ul.appendChild(h('li', '', fixed >= 10
+        ? 'Mainframe memory bus verified from Bit (1b) through 512B Main RAM. Boot the CPU on the left!'
+        : 'Click earlier stages along the top hardware tree (Bit → Nibble → Byte → … → RAM) to repair them first.'));
+      vBox.appendChild(ul);
+      hwSandboxEl.appendChild(vBox);
+      return;
+    }
+
+    if (!isPowered) {
+      const prevStage = HW_STAGES[Math.max(0, rid - 1)];
+      const vBox = h('div', 'hw-sb-verdict is-warn');
+      vBox.appendChild(h('div', 'hw-sb-verdict-title', `Stage Locked — Repair ${prevStage.short} First`));
+      const ul = h('ul', 'hw-sb-verdict-list');
+      ul.appendChild(h('li', '', `Hardware powers up sequentially along the single-branch tree at 0 B cost.`));
+      ul.appendChild(h('li', '', `Use the ← button above or click ${prevStage.short} in the top progression tree.`));
+      vBox.appendChild(ul);
+      hwSandboxEl.appendChild(vBox);
+      return;
+    }
+
+    const sim = simulateRegionTrace(rid);
+    if (sandboxStepIdx >= sim.trace.length) sandboxStepIdx = sim.trace.length - 1;
+    const inspected = sandboxStepIdx >= 0 && sim.trace[sandboxStepIdx] ? sim.trace[sandboxStepIdx] : null;
+    const hasWasmOut = ex.mt_w_last_out_valid && ex.mt_w_last_out_valid() === 1 && ex.mt_w_last_out_region() === rid;
+    const liveOut0 = inspected
+      ? inspected.out0
+      : (pLen > 0 ? sim.finalOut0 : (hasWasmOut ? (ex.mt_w_last_out(0) >>> 0) & sim.mask : sim.bad0));
+    const liveRegs = inspected ? inspected.regs : sim.finalRegs;
+    const diffMask = (liveOut0 ^ sim.good0) & sim.mask;
+    const badDiffMask = (sim.bad0 ^ sim.good0) & sim.mask;
+    const stuck1 = (liveOut0 & ~sim.good0) & sim.mask;
+    const stuck0 = (~liveOut0 & sim.good0) & sim.mask;
+
+    const diffBits = [];
+    for (let b = sim.bits - 1; b >= 0; b--) {
+      if ((diffMask >>> b) & 1) diffBits.push(b);
+    }
+
+    // 1. Diagnostic Verdict ("Why It Fails" / Verification Readout)
+    const missingIg = ex.mt_w_region_missing_insn ? ex.mt_w_region_missing_insn(rid) : 0;
+    const reasons = [];
+    let verdictTone = 'is-warn';
+    let verdictTitle = 'Ready to Test';
+
+    if (pLen === 0) {
+      verdictTone = 'is-warn';
+      verdictTitle = 'No Instructions Yet — Why Output Fails';
+      reasons.push(`Row 0 starts broken: BAD = ${hex32(sim.bad0, Math.ceil(sim.bits / 4))} vs target GOOD = ${hex32(sim.good0, Math.ceil(sim.bits / 4))} (${diffBits.length} bit${diffBits.length === 1 ? '' : 's'} wrong).`);
+      if (badDiffMask !== 0) {
+        reasons.push(`XOR difference mask is ${hex32(badDiffMask, Math.max(2, Math.ceil(sim.bits / 4)))} (bits: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''}).`);
+      }
+      if (missingIg > 0) {
+        const mnem = readStr(ex, ex.mt_w_insn_group_mnem(missingIg));
+        reasons.push(`Recommended op "${mnem}" is locked — click Lesson to unlock it at 0 B.`);
+      } else {
+        reasons.push('Add an RV32I op on the left, then click Step or Run & Verify.');
+      }
+    } else if (sim.loopCapHit) {
+      verdictTone = 'is-err';
+      verdictTitle = 'Failed: Infinite / Unbounded Loop (64-step sandbox cap)';
+      reasons.push('Your branch kept jumping backward without terminating. Decrement a2 (addi a2, a2, -1) and branch with bne a2, x0, offset.');
+    } else if (diffBits.length > 0) {
+      verdictTone = 'is-err';
+      verdictTitle = inspected
+        ? `Step ${inspected.step}/${sim.trace.length} · ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'} Still Wrong`
+        : `Failed: Row 0 Output Off by ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'}`;
+      if (liveOut0 === sim.bad0 && !inspected) {
+        reasons.push(`Output stayed equal to BAD (${hex32(sim.bad0, Math.ceil(sim.bits / 4))}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0]' : 'a0'}.`);
+      }
+      if (stuck1 !== 0) {
+        reasons.push(`Bits stuck at 1 (must be 0): mask ${hex32(stuck1, Math.max(2, Math.ceil(sim.bits / 4)))} — clear them with andi / and or flip with xori.`);
+      }
+      if (stuck0 !== 0) {
+        reasons.push(`Bits stuck at 0 (must be 1): mask ${hex32(stuck0, Math.max(2, Math.ceil(sim.bits / 4)))} — set them with ori / or or flip with xori.`);
+      }
+      reasons.push(`Exact differing bit positions: ${diffBits.slice(0, 8).map((b) => 'b' + b).join(', ')}${diffBits.length > 8 ? '…' : ''} (XOR ${hex32(diffMask, Math.max(2, Math.ceil(sim.bits / 4)))}).`);
+      if (pLen > budgetSize) {
+        reasons.push(`Also over size budget: ${pLen}/${budgetSize} instructions (par ${parSize}).`);
+      }
+    } else if (pLen > budgetSize) {
+      verdictTone = 'is-warn';
+      verdictTitle = `Bits Match, But Over Size Budget (${pLen}/${budgetSize})`;
+      reasons.push(`Row 0 bits match GOOD (${hex32(sim.good0, Math.ceil(sim.bits / 4))}), but your program uses ${pLen} ops (budget ${budgetSize}, par ${parSize}).`);
+      reasons.push('Remove redundant ops, combine masks, or use a loop to fit inside the budget.');
+    } else {
+      verdictTone = 'is-ok';
+      verdictTitle = isRepaired
+        ? '✓ Verified & Repaired'
+        : (inspected ? `✓ Row 0 Matches at Step ${inspected.step}!` : '✓ Row 0 Matches Target — Click Run & Verify');
+      reasons.push(`OUT = ${hex32(liveOut0, Math.ceil(sim.bits / 4))} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
+      if (sim.rows > 1) {
+        reasons.push(`Click Run & Verify to validate all ${sim.rows} rows in the real WASM RV32I core.`);
+      }
+    }
+
+    const vBox = h('div', 'hw-sb-verdict ' + verdictTone);
+    vBox.appendChild(h('div', 'hw-sb-verdict-title', verdictTitle));
+    const vList = h('ul', 'hw-sb-verdict-list');
+    for (const rTxt of reasons) vList.appendChild(h('li', '', rTxt));
+    vBox.appendChild(vList);
+    hwSandboxEl.appendChild(vBox);
+
+    // 2. Bit-by-Bit Diff Inspector (Row 0 BAD / OUT / GOOD / XOR)
+    const bitSec = h('div', 'hw-sb-section');
+    const bitKick = h('div', 'hw-sb-kicker');
+    bitKick.append(
+      h('span', '', `Row 0 Bit Inspector (${sim.bits}-bit)`),
+      h('span', 'mono', diffBits.length === 0 ? '0b off' : `${diffBits.length}b off`)
+    );
+    bitSec.appendChild(bitKick);
+
+    const bitTable = h('div', 'hw-sb-bit-table mono');
+    const hexDigits = Math.max(1, Math.ceil(sim.bits / 4));
+    const renderBitRow = (lbl, val, mode) => {
+      const row = h('div', 'hw-sb-bit-row');
+      row.appendChild(h('span', 'hw-sb-bit-lbl', lbl));
+      const cells = h('div', 'hw-sb-bits');
+      if (sim.bits <= 16) {
+        for (let b = sim.bits - 1; b >= 0; b--) {
+          const bit = (val >>> b) & 1;
+          const gBit = (sim.good0 >>> b) & 1;
+          let cls = 'hw-sb-bit';
+          let txt = String(bit);
+          if (mode === 'out') cls += bit === gBit ? ' is-match' : ' is-mismatch';
+          else if (mode === 'diff') {
+            cls += bit ? ' is-flip' : '';
+            txt = bit ? '^' : '·';
+          }
+          const cell = h('span', cls, txt);
+          cell.title = `Bit ${b}: ${bit}`;
+          cells.appendChild(cell);
+        }
+      } else {
+        // 32-bit grouped into 8 hex nibbles for crisp scanability
+        for (let nib = 7; nib >= 0; nib--) {
+          const shift = nib * 4;
+          const nv = (val >>> shift) & 0xF;
+          const gv = (sim.good0 >>> shift) & 0xF;
+          let cls = 'hw-sb-bit';
+          if (mode === 'out') cls += nv === gv ? ' is-match' : ' is-mismatch';
+          else if (mode === 'diff' && nv !== 0) cls += ' is-flip';
+          const cell = h('span', cls, nv.toString(16).toUpperCase());
+          cell.title = `Bits [${shift + 3}:${shift}] = 0x${nv.toString(16).toUpperCase()}`;
+          cells.appendChild(cell);
+        }
+      }
+      row.append(cells, h('span', 'hw-sb-hex', hex32(val, hexDigits)));
+      return row;
+    };
+
+    bitTable.append(
+      renderBitRow('BAD', sim.bad0, 'raw'),
+      renderBitRow(inspected ? `S${inspected.step}` : 'OUT', liveOut0, 'out'),
+      renderBitRow('GOOD', sim.good0, 'raw'),
+      renderBitRow('XOR', diffMask, 'diff')
+    );
+    bitSec.appendChild(bitTable);
+    hwSandboxEl.appendChild(bitSec);
+
+    // 3. Live Register State
+    const regSec = h('div', 'hw-sb-section');
+    const regKick = h('div', 'hw-sb-kicker');
+    regKick.append(
+      h('span', '', 'Sandbox Registers'),
+      h('span', 'mono', inspected ? `After step ${inspected.step} (PC ${inspected.pc})` : (sim.trace.length ? `Final (${sim.trace.length} step${sim.trace.length === 1 ? '' : 's'})` : 'Initial'))
+    );
+    regSec.appendChild(regKick);
+    const regGrid = h('div', 'hw-sb-regs mono');
+    const regKeys = ['a0', 'a1', 'a2', 'a3', 'a4', 't0', 't1', 't2'];
+    for (const rk of regKeys) {
+      const changed = inspected && inspected.changedReg === rk;
+      const cell = h('div', 'hw-sb-reg' + (changed ? ' is-changed' : ''));
+      const val = liveRegs[rk] >>> 0;
+      const valTxt = val < 0x10000 ? hex32(val, Math.max(2, Math.min(4, hexDigits))) : hex32(val, 8);
+      cell.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', valTxt));
+      cell.title = `${rk} = ${val} (${hex32(val, 8)})`;
+      regGrid.appendChild(cell);
+    }
+    regSec.appendChild(regGrid);
+    hwSandboxEl.appendChild(regSec);
+
+    // 4. Interactive Execution Step Trace
+    const traceSec = h('div', 'hw-sb-section');
+    const traceKick = h('div', 'hw-sb-kicker');
+    traceKick.append(
+      h('span', '', 'Step-by-Step Execution Trace'),
+      h('span', 'mono', `${sim.trace.length} step${sim.trace.length === 1 ? '' : 's'}`)
+    );
+    traceSec.appendChild(traceKick);
+    const traceList = h('div', 'hw-sb-trace mono');
+    if (sim.trace.length === 0) {
+      traceList.appendChild(h('div', 'hw-sb-empty', 'Add instructions on the left, then tap Step or click any trace line to see exact register & bit changes.'));
+    } else {
+      sim.trace.forEach((st, idx) => {
+        const isCur = inspected ? (idx === sandboxStepIdx) : (idx === sim.trace.length - 1);
+        const row = h('button', 'hw-sb-step' + (isCur ? ' is-cur' : ''));
+        row.type = 'button';
+        let delta = st.note || 'no-op';
+        if (st.changedReg) {
+          delta = `${st.changedReg}: ${hex32(st.before, hexDigits)}→${hex32(st.after, hexDigits)}`;
+        }
+        row.append(
+          h('span', 'hw-sb-step-idx', `#${st.step}`),
+          h('span', 'hw-sb-step-asm', `[${String(st.pc).padStart(2, '0')}] ${st.asm}`),
+          h('span', 'hw-sb-step-delta', delta)
+        );
+        row.addEventListener('click', () => {
+          stopPcSweep();
+          sandboxStepIdx = idx;
+          activePcLine = st.pc;
+          applyPcHighlightDom();
+          renderHwSandbox();
+        });
+        traceList.appendChild(row);
+      });
+    }
+    traceSec.appendChild(traceList);
+    hwSandboxEl.appendChild(traceSec);
+  }
+
+  function stepSandbox() {
+    stopPcSweep();
+    const rid = ex.mt_w_active_region();
+    const sim = simulateRegionTrace(rid);
+    if (sim.trace.length === 0) {
+      sandboxStepIdx = -1;
+      renderHwSandbox();
+      return;
+    }
+    if (sandboxStepIdx < 0 || sandboxStepIdx >= sim.trace.length - 1) {
+      sandboxStepIdx = 0;
+    } else {
+      sandboxStepIdx++;
+    }
+    activePcLine = sim.trace[sandboxStepIdx].pc;
+    applyPcHighlightDom();
+    renderHwSandbox();
+  }
+
+  function resetSandboxTrace() {
+    stopPcSweep();
+    sandboxStepIdx = -1;
+    activePcLine = 0;
+    applyPcHighlightDom();
+    renderHwSandbox();
+  }
+
   function render() {
     renderToleranceBar();
+    renderHwProgressionStrip();
+    renderHwModalHeader();
     renderNextGoalStrip();
     renderCourseSuggestion();
     renderUnlockTree();
     renderTree();
     renderAddressDecode(currentAddr);
     renderRegion();
+    renderHwSandbox();
   }
 
   if (addrInputEl) {
@@ -1563,9 +2257,13 @@ export function createMemTreeController({
   return {
     render,
     runCurrentProgram,
+    stepSandbox,
+    resetSandboxTrace,
+    getActiveRegion: () => ex.mt_w_active_region(),
     clearCurrentProgram() {
       stopPcSweep();
       activePcLine = 0;
+      sandboxStepIdx = -1;
       ex.mt_w_prog_clear();
       mtInsertAt = -1;
       lastLoopHint = false;
@@ -1580,12 +2278,15 @@ export function createMemTreeController({
       if (onCoachRegion) onCoachRegion(rid);
       zoomedRow = -1;
       lastLoopHint = false;
+      sandboxStepIdx = -1;
+      activePcLine = 0;
       emit('region_select', { rid });
       saveState();
       render();
     },
     syncExternalBytes(saveNow = false) {
       if (saveNow) saveState();
+      renderHwProgressionStrip();
       renderNextGoalStrip();
       renderUnlockTree();
     },

@@ -5,8 +5,8 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.95';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.95';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.96';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.96';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -1163,20 +1163,26 @@ function renderHud() {
 
   const cell = ex.rf_drone_y() * ex.rf_w() + ex.rf_drone_x();
   const ore = ORES[ex.rf_cell_ore(cell)] || ORES[0];
-  $('rf-caption').textContent = `Under drone: ${ore.glyph ? ore.glyph + ' ' : ''}${ore.name} (${ore.rate}) — ${ore.desc}`;
+  const captionTxt = `Under drone: ${ore.glyph ? ore.glyph + ' ' : ''}${ore.name} (${ore.rate}) — ${ore.desc}`;
+  $('rf-caption').textContent = captionTxt;
+  const playCap = $('rf-play-caption');
+  if (playCap) playCap.textContent = captionTxt;
 
   $('rf-hint-btn').textContent = `Hint ${hintLevel}/3`;
   syncRunButton();
 
   if (showDetails) {
     const libStat = $('rf-lib-stat');
-    if (libStat) {
+    const playLibStat = $('rf-play-lib-stat');
+    if (libStat || playLibStat) {
       const buses = [
         `I2C Drill: ${ex.rf_drill_unlocked() ? (ex.rf_drill_active() ? 'ACTIVE' : 'ROM ready') : 'locked'}`,
         `SPI Scan: ${ex.rf_spi_unlocked() ? (ex.rf_spi_boost() ? `BOOST ${ex.rf_spi_boost()}t` : 'ROM ready') : 'locked'}`,
         `UART Beacon: ${ex.rf_uart_unlocked() ? (ex.rf_beacon_ticks() ? `SURGE ${ex.rf_beacon_ticks()}t` : 'ROM ready') : 'locked'}`,
       ];
-      libStat.textContent = buses.join(' · ');
+      const busTxt = buses.join(' · ');
+      if (libStat) libStat.textContent = busTxt;
+      if (playLibStat) playLibStat.textContent = busTxt;
     }
     const tel = $('rf-telemetry');
     if (tel) {
@@ -2477,10 +2483,10 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveProgress(); });
   window.addEventListener('pagehide', () => saveProgress());
   $('rf-quest-btn').addEventListener('click', () => {
-    if (workspace) workspace.setPanelOpen('memtree', true);
+    openHwModal();
   });
   $('rf-ng-region-btn')?.addEventListener('click', () => {
-    if (workspace) workspace.setPanelOpen('memtree', true);
+    openHwModal();
   });
   $('rf-ng-unlock-btn')?.addEventListener('click', () => {
     if (workspace) workspace.setPanelOpen('unlocks', true);
@@ -2783,37 +2789,93 @@ async function boot() {
   } else {
     window.addEventListener('resize', syncCanvasSize);
   }
-  let activePlayTab = 'hardware';
+  let activePlayTab = 'code';
+  let returnToHwModal = false;
+
+  const isHwModalOpen = () => {
+    const m = $('rf-hw-modal');
+    return !!(m && !m.hidden);
+  };
+
+  function openHwModal() {
+    if (memTree) memTree.render();
+    if (workspace) {
+      workspace.setUi({ screen: 'PLAY' });
+      workspace.openInstrOverlay('rf-hw-modal');
+    } else {
+      const m = $('rf-hw-modal');
+      if (m) m.hidden = false;
+    }
+    telemetry.emit('hw_modal_open', { rid: memTree ? memTree.getActiveRegion() : 0 });
+  }
+
+  function closeHwModal() {
+    returnToHwModal = false;
+    if (workspace) workspace.closeOverlay();
+    else {
+      const m = $('rf-hw-modal');
+      if (m) m.hidden = true;
+    }
+  }
+
   const setPlayTab = (tab) => {
-    activePlayTab = tab === 'drone' ? 'drone' : 'hardware';
-    const isDrone = activePlayTab === 'drone';
+    activePlayTab = (tab === 'macros' || tab === 'docs') ? tab : 'code';
     const playEl = $('rf-screen-play');
     if (playEl) playEl.dataset.playTab = activePlayTab;
-    const hwTab = $('rf-tab-hardware');
-    const drTab = $('rf-tab-drone');
-    if (hwTab) {
-      hwTab.classList.toggle('is-on', !isDrone);
-      hwTab.setAttribute('aria-selected', !isDrone ? 'true' : 'false');
+    const tabs = [
+      ['code', $('rf-tab-code'), $('rf-pane-code')],
+      ['macros', $('rf-tab-macros'), $('rf-pane-macros')],
+      ['docs', $('rf-tab-docs'), $('rf-pane-docs')],
+    ];
+    for (const [key, btn, pane] of tabs) {
+      const on = activePlayTab === key;
+      if (btn) {
+        btn.classList.toggle('is-on', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      }
+      if (pane) pane.hidden = !on;
     }
-    if (drTab) {
-      drTab.classList.toggle('is-on', isDrone);
-      drTab.setAttribute('aria-selected', isDrone ? 'true' : 'false');
-    }
-    const hwPane = $('rf-pane-hardware');
-    const drPane = $('rf-pane-drone');
-    if (hwPane) hwPane.hidden = isDrone;
-    if (drPane) drPane.hidden = !isDrone;
-    const hwTb = $('rf-tb-hardware');
     const drTb = $('rf-tb-drone');
-    if (hwTb) hwTb.hidden = isDrone;
-    if (drTb) drTb.hidden = !isDrone;
+    if (drTb) drTb.hidden = activePlayTab !== 'code';
     telemetry.emit('play_tab_change', { tab: activePlayTab });
   };
-  $('rf-tab-hardware')?.addEventListener('click', () => setPlayTab('hardware'));
-  $('rf-tab-drone')?.addEventListener('click', () => setPlayTab('drone'));
+
+  $('rf-tab-code')?.addEventListener('click', () => setPlayTab('code'));
+  $('rf-tab-macros')?.addEventListener('click', () => setPlayTab('macros'));
+  $('rf-tab-docs')?.addEventListener('click', () => setPlayTab('docs'));
+
+  // Macros & Docs tab action shortcuts
+  $('rf-play-lib-btn')?.addEventListener('click', () => $('rf-lib-btn')?.click());
+  $('rf-play-bus-btn')?.addEventListener('click', () => $('rf-i2c-btn')?.click());
+  $('rf-play-watch-btn')?.addEventListener('click', () => $('rf-watch-btn')?.click());
+  $('rf-play-lesson-btn')?.addEventListener('click', () => {
+    if (memTree && ex.mt_w_active_region) {
+      const rid = ex.mt_w_active_region();
+      memTree.openCourseChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
+    }
+  });
+
+  // Roomy Hardware Progression Quiz Modal controls
+  $('rf-hw-close')?.addEventListener('click', closeHwModal);
+  $('rf-hw-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('rf-hw-modal')) closeHwModal();
+  });
+  $('rf-hw-prev')?.addEventListener('click', () => {
+    if (!memTree) return;
+    const cur = memTree.getActiveRegion();
+    if (cur > 0) memTree.selectNode(cur - 1);
+  });
+  $('rf-hw-next')?.addEventListener('click', () => {
+    if (!memTree) return;
+    const cur = memTree.getActiveRegion();
+    if (cur < 10) memTree.selectNode(cur + 1);
+  });
   $('rf-hw-run')?.addEventListener('click', () => { if (memTree) memTree.runCurrentProgram(); });
+  $('rf-hw-step')?.addEventListener('click', () => { if (memTree) memTree.stepSandbox(); });
+  $('rf-hw-trace-reset')?.addEventListener('click', () => { if (memTree) memTree.resetSandboxTrace(); });
   $('rf-hw-lesson')?.addEventListener('click', () => {
     if (memTree && ex.mt_w_active_region) {
+      returnToHwModal = true;
       const rid = ex.mt_w_active_region();
       memTree.openCourseChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
     }
@@ -2824,11 +2886,16 @@ async function boot() {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     if (e.key === 'Enter' && $('rf-sheet').hidden) {
       e.preventDefault();
-      if (activePlayTab === 'hardware') $('rf-hw-run')?.click();
+      if (isHwModalOpen()) $('rf-hw-run')?.click();
       else $('rf-run')?.click();
-    } else if (e.key === ' ' && $('rf-sheet').hidden && activePlayTab === 'drone') {
-      e.preventDefault();
-      $('rf-step')?.click();
+    } else if (e.key === ' ' && $('rf-sheet').hidden) {
+      if (isHwModalOpen()) {
+        e.preventDefault();
+        $('rf-hw-step')?.click();
+      } else if (activePlayTab === 'code') {
+        e.preventDefault();
+        $('rf-step')?.click();
+      }
     } else if (!$('rf-sheet').hidden && e.key >= '1' && e.key <= '9') {
       const chips = $('rf-presets').querySelectorAll('button');
       const idx = Number(e.key) - 1;
@@ -2837,17 +2904,19 @@ async function boot() {
   });
   const updateTileTip = (tile) => {
     const el = $('rf-tile-tip');
-    if (!el) return;
-    if (!tile) {
-      el.textContent = 'Tap any tile on the board to inspect it, or watch the drone cell below.';
-      return;
+    const playEl = $('rf-play-tile-tip');
+    if (!el && !playEl) return;
+    let text = 'Tap any DRAM cell on the stage to inspect its fault class and charge.';
+    if (tile) {
+      const w = ex.rf_w();
+      const idx = tile.y * w + tile.x;
+      const ore = ex.rf_cell_ore ? ex.rf_cell_ore(idx) : 0;
+      const ttl = ex.rf_cell_ttl ? ex.rf_cell_ttl(idx) : 0;
+      const info = ORES[ore] || ORES[0];
+      text = `Tile (${tile.x}, ${tile.y}) · ${info.glyph ? info.glyph + ' ' : ''}${info.name} (${info.rate}) — ${info.desc} · Charge: ${ttl}t`;
     }
-    const w = ex.rf_w();
-    const idx = tile.y * w + tile.x;
-    const ore = ex.rf_cell_ore ? ex.rf_cell_ore(idx) : 0;
-    const ttl = ex.rf_cell_ttl ? ex.rf_cell_ttl(idx) : 0;
-    const info = ORES[ore] || ORES[0];
-    el.textContent = `Tile (${tile.x}, ${tile.y}) · ${info.glyph ? info.glyph + ' ' : ''}${info.name} (${info.rate}) — ${info.desc} · Charge: ${ttl}t`;
+    if (el) el.textContent = text;
+    if (playEl) playEl.textContent = text;
   };
   workspace = createRefreshWorkspace({
     canvas: $('rf-canvas'),
@@ -3023,15 +3092,26 @@ async function boot() {
     onOpenTools: () => {
       if (workspace) workspace.setUi({ screen: 'LEARN', overlay: 'NONE' });
     },
+    onOpenHwModal: () => {
+      openHwModal();
+    },
     onRegionSelected: () => {
-      setPlayTab('hardware');
-      if (workspace) workspace.setUi({ screen: 'PLAY', overlay: 'NONE' });
+      openHwModal();
     },
     onQuizOpenChange: (open) => {
-      if (workspace) workspace.setUi({ overlay: open ? 'QUIZ' : 'NONE' });
+      if (!workspace) return;
+      if (open) {
+        if (isHwModalOpen()) returnToHwModal = true;
+        workspace.setUi({ overlay: 'QUIZ' });
+      } else if (returnToHwModal) {
+        returnToHwModal = false;
+        workspace.openInstrOverlay('rf-hw-modal');
+      } else {
+        workspace.setUi({ overlay: 'NONE' });
+      }
     },
     onRegionRunState: (isRunning) => {
-      if (!workspace) return;
+      if (!workspace || isHwModalOpen()) return;
       const cur = workspace.getUi();
       if (isRunning && cur.screen === 'PLAY') {
         workspace.setUi({ sheet: cur.sheet === 'FULL' ? 'PEEK' : cur.sheet, ghost: true });

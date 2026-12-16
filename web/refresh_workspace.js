@@ -197,7 +197,7 @@ export function createRefreshWorkspace({
   document.querySelectorAll('[data-overlay-panel]').forEach((el) => {
     overlayEls.set(el.dataset.overlayPanel, el);
   });
-  const instrSubDialogs = ['rf-sheet', 'rf-demo', 'rf-i2c', 'rf-lib-modal', 'rf-tree']
+  const instrSubDialogs = ['rf-sheet', 'rf-demo', 'rf-i2c', 'rf-lib-modal', 'rf-tree', 'rf-hw-modal']
     .map((id) => document.getElementById(id))
     .filter(Boolean);
   let activeInstrDialogId = 'rf-sheet';
