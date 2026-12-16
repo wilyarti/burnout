@@ -219,7 +219,6 @@ function bind() {
     const el = $('ch-' + ch);
     if (el) el.addEventListener('click', () => openChapter(ch));
   }
-  $('ch-bits').addEventListener('click', openBits);
   $('ch-bub').addEventListener('click', openBubbles);
   $('ch-grid').addEventListener('click', openGrid);
   $('ch-mg').addEventListener('click', () => openMiniGames('odo'));
@@ -836,13 +835,7 @@ function bitsUnlocked() {
 function syncSoundBtn(on) { const b = $('sound-btn'); if (!b) return; b.textContent = on ? '🔊' : '🔇'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 function renderTabs() { $('ch-bits').textContent = 'Bits ⚡'; }
 function openBits() {
-  if (bitsOn) return;
-
-  stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
-  if (bubOn) { bubOn = false; bub.hide(); }
-  if (gridOn) { gridOn = false; grid.hide(); }
-  if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; bitsOn = true;
-  applyChapter(); bits.show(); persist();
+  location.href = 'bits.html?v=20261216.51';
 }
 function openBubbles() {
   if (bubOn) return;

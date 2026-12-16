@@ -3007,7 +3007,7 @@ async function boot() {
     b.className = 'rf-banner';
     b.replaceChildren(
       document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'index.html?v=20261215.38#bits' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'bits.html?v=20261216.51' }),
       document.createTextNode(' '),
       Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.38#bubbles' }),
       document.createTextNode(' '),

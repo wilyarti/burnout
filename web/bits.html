@@ -1,0 +1,140 @@
+<!doctype html>
+<!-- BURNOUT: BITS BLITZ — Standalone High-Speed Binary & RV32I Arcade Game.
+     Mini-game heritage inspired by Hexa by Wilyarti Howard.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0D0B21">
+<title>BURNOUT · BITS BLITZ ⚡</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="bits_rush.css?v=20261216.51">
+<script type="module" src="bits_rush.js?v=20261216.51"></script>
+</head>
+<body>
+<div class="bb-app">
+  <header class="bb-topbar">
+    <a class="bb-pill bb-back" href="index.html?v=20261216.51">← BURNOUT</a>
+    <div class="bb-brand">
+      <span class="bb-logo">⚡ BITS BLITZ</span>
+      <span id="bb-best-pill" class="bb-best-pill" title="Best Score">🏆 0</span>
+    </div>
+    <div class="bb-top-actions">
+      <button id="bb-mode-btn" class="bb-pill bb-pill-accent" type="button" title="Switch Game Mode">⚡ Blitz</button>
+      <button id="bb-fmt-btn" class="bb-pill" type="button" title="Toggle Decimal / Hex">DEC</button>
+      <button id="bb-sound-btn" class="bb-pill" type="button" aria-pressed="true" aria-label="Toggle sound">🔊</button>
+    </div>
+  </header>
+
+  <!-- Compact 3-Card Arcade HUD -->
+  <section class="bb-hud" aria-label="Game status">
+    <div id="bb-hud-life" class="bb-hud-card bb-hud-life">
+      <span id="bb-life-lbl" class="bb-hud-lbl">SHIELDS</span>
+      <div id="bb-life-val" class="bb-life-val" aria-live="polite">🛡️🛡️🛡️</div>
+    </div>
+    <div id="bb-hud-combo" class="bb-hud-card bb-hud-combo">
+      <div class="bb-combo-top">
+        <span id="bb-combo-val" class="bb-combo-val">1×</span>
+        <span id="bb-ppm-val" class="bb-ppm-val">0 PPM</span>
+      </div>
+      <div class="bb-combo-track" aria-label="Speed combo decay">
+        <div id="bb-combo-fill" class="bb-combo-fill"></div>
+      </div>
+    </div>
+    <div class="bb-hud-card bb-hud-score">
+      <span id="bb-tier-lbl" class="bb-hud-lbl">LV 1 · 4-BIT</span>
+      <strong id="bb-score-val" class="bb-score-val">0</strong>
+    </div>
+  </section>
+
+  <!-- Hyperclock Overdrive Meter (Bullet-Time + 2x Score + Chain Lightning at 100%) -->
+  <div id="bb-hyper-wrap" class="bb-hyper-wrap" aria-label="Hyperclock Overdrive meter">
+    <div id="bb-hyper-fill" class="bb-hyper-fill"></div>
+    <span id="bb-hyper-lbl" class="bb-hyper-lbl">⚡ HYPERCLOCK · 0%</span>
+  </div>
+
+  <!-- Main Falling-Bytes Arcade Canvas -->
+  <main id="bb-stage" class="bb-stage">
+    <canvas id="bb-canvas" class="bb-canvas" width="540" height="320" aria-label="Bits Blitz arcade arena"></canvas>
+    <div id="bb-overlay" class="bb-overlay" role="dialog" aria-modal="true" aria-labelledby="bb-ov-title">
+      <div class="bb-ov-card">
+        <div id="bb-ov-badge" class="bb-ov-badge">SPEED BINARY ARCADE</div>
+        <h1 id="bb-ov-title" class="bb-ov-title">⚡ BITS BLITZ</h1>
+        <p id="bb-ov-desc" class="bb-ov-desc">Flip neon bit keys to match falling bytes before they breach the CPU. Chain fast kills for 12× combos &amp; Bullet-Time Overdrive!</p>
+
+        <div id="bb-ov-stats" class="bb-ov-stats" hidden>
+          <div class="bb-stat-box"><span class="bb-stat-k">SCORE</span><strong id="bb-st-score" class="bb-stat-v">0</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">RANK</span><strong id="bb-st-rank" class="bb-stat-v bb-rank">S</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">MAX COMBO</span><strong id="bb-st-combo" class="bb-stat-v">0×</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">FASTEST</span><strong id="bb-st-fast" class="bb-stat-v">—</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">SPEED</span><strong id="bb-st-ppm" class="bb-stat-v">0 PPM</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">CLEAN / BOSS</span><strong id="bb-st-extra" class="bb-stat-v">0 / 0</strong></div>
+        </div>
+
+        <div class="bb-ov-modes" role="group" aria-label="Select game mode">
+          <button id="bb-pick-blitz" class="bb-mode-chip is-on" type="button"><b>⚡ Blitz</b><small>3 Shields · Speed</small></button>
+          <button id="bb-pick-rush" class="bb-mode-chip" type="button"><b>⏱ 60s Rush</b><small>Pure Time Attack</small></button>
+          <button id="bb-pick-zen" class="bb-mode-chip" type="button"><b>☁ Zen</b><small>No-Stress Flow</small></button>
+        </div>
+
+        <div class="bb-ov-actions">
+          <button id="bb-play-btn" class="bb-btn bb-btn-neon" type="button">▶ LAUNCH BLITZ</button>
+        </div>
+        <p class="bb-ov-keys">Desktop: keys <b>1–8</b> toggle bits · <b>Space</b> EMP Pulse · <b>C</b> Clear · <b>Tab</b> Dec/Hex</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Live Register x5 Bar + Tactical EMP Pulse -->
+  <section class="bb-regbar" aria-label="Register x5 readout and tactical actions">
+    <div class="bb-reg-readout">
+      <span class="bb-reg-tag">x5</span>
+      <strong id="bb-reg-val" class="bb-reg-val">0</strong>
+      <span id="bb-reg-hex" class="bb-reg-hex">0x00</span>
+      <span id="bb-reg-sum" class="bb-reg-sum">Flip neon bits to lock on!</span>
+    </div>
+    <div class="bb-reg-btns">
+      <button id="bb-emp-btn" class="bb-btn bb-btn-emp" type="button" title="Space: Vaporize lowest threat + pushback">⚡ EMP <span id="bb-emp-cnt">1</span></button>
+      <button id="bb-clr-btn" class="bb-btn bb-btn-soft" type="button" title="C / Backspace: Clear x5">CLR</button>
+    </div>
+  </section>
+
+  <!-- Input Deck: 8 Neon Arcade Bit Keys (Default) -->
+  <section id="bb-keys-deck" class="bb-deck" aria-label="8-bit register keys">
+    <div id="bb-keys-grid" class="bb-keys-grid"></div>
+  </section>
+
+  <!-- Input Deck: RV32I Bitwise & Shift Ops -->
+  <section id="bb-risc-deck" class="bb-deck" hidden aria-label="RV32I bitwise operations">
+    <div id="bb-risc-grid" class="bb-risc-grid"></div>
+  </section>
+
+  <!-- Input Deck: Column-Aligned x6 seed + x7 mask -> x5 result -->
+  <section id="bb-col-deck" class="bb-deck bb-col-deck" hidden aria-label="Column-aligned x6 and x7 operations">
+    <div class="bb-col-head">
+      <div id="bb-col-stages" class="bb-col-stages"></div>
+      <span id="bb-col-rule" class="bb-col-rule"></span>
+    </div>
+    <div id="bb-col-matrix" class="bb-col-matrix"></div>
+    <div id="bb-col-ops" class="bb-col-ops"></div>
+  </section>
+
+  <!-- Compact Bottom Toolbar -->
+  <footer class="bb-footbar">
+    <div class="bb-seg" role="group" aria-label="Input style">
+      <button id="bb-in-keys" class="bb-seg-btn is-on" type="button">🎹 Keys</button>
+      <button id="bb-in-risc" class="bb-seg-btn" type="button">⚡ RV32I</button>
+      <button id="bb-in-col" class="bb-seg-btn" type="button">🧬 Col</button>
+    </div>
+    <div class="bb-foot-right">
+      <button id="bb-target-btn" class="bb-pill bb-pill-sm" type="button" title="Match any falling byte or lock closest">🎯 Any</button>
+      <button id="bb-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
+      <button id="bb-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
+    </div>
+  </footer>
+</div>
+</body>
+</html>
