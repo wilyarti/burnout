@@ -57,6 +57,28 @@ async function idbSet(key, val) {
   });
 }
 
+async function idbDelete(key) {
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function removeKeys(keys) {
+  for (const key of keys) {
+    try { localStorage.removeItem(key); } catch {}
+    try { await idbDelete(key); } catch {}
+  }
+}
+
 export async function initPersistentStorage() {
   try {
     if (navigator.storage && typeof navigator.storage.persisted === 'function') {

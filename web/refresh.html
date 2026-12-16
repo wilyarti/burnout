@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261216.96">
-<script type="module" src="refresh.js?v=20261216.96"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.98">
+<script type="module" src="refresh.js?v=20261216.98"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -27,6 +27,7 @@
     <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM memory bank repair field and robot"></canvas>
     <div class="rf-zoom-ctl" aria-label="Board camera controls">
       <span id="rf-zoom-pct" class="rf-zpct mono" hidden>100%</span>
+      <button id="rf-insp-toggle" class="rf-zbtn" type="button" aria-pressed="false" aria-label="Toggle live tile inspector" title="Inspect DRAM tile">🔍</button>
       <button id="rf-zoom-fit" class="rf-zbtn" type="button" aria-label="Recentre board" title="Recentre board">⌖</button>
     </div>
   </section>
@@ -69,6 +70,14 @@
         <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
         <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
       </div>
+    </div>
+
+    <div id="rf-stage-inspector" class="rf-stage-inspector" hidden aria-live="polite">
+      <div class="rf-stage-insp-lines">
+        <div id="rf-stage-tile-tip" class="rf-stage-insp-tile">Tap any DRAM cell on the stage to inspect its fault class and charge.</div>
+        <div id="rf-stage-drone-tip" class="rf-stage-insp-drone mono"></div>
+      </div>
+      <button id="rf-stage-insp-close" class="rf-mini-btn" type="button" aria-label="Close inspector" title="Close inspector">✕</button>
     </div>
   </div>
 
@@ -640,11 +649,15 @@
       <strong id="rf-sheet-title">Add instruction</strong>
       <button id="rf-sheet-close" class="rf-btn" type="button">Done</button>
     </div>
-    <div class="nk-window-body">
+    <div class="nk-window-body rf-sheet-body">
       <div id="rf-sheet-note" class="rf-sheet-note"></div>
-      <div id="rf-presets" class="rf-presets"></div>
-      <div id="rf-ops" class="rf-ops"></div>
+      <div class="rf-sheet-pickers">
+        <div id="rf-presets" class="rf-presets"></div>
+        <div id="rf-ops" class="rf-ops"></div>
+      </div>
       <div id="rf-fields" class="rf-fields"></div>
+    </div>
+    <div class="rf-sheet-preview-bar">
       <div id="rf-preview" class="rf-preview mono"></div>
     </div>
     <div class="rf-sheet-foot">

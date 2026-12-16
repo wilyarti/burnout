@@ -725,12 +725,12 @@ body {
   border-color: var(--nk-accent-border);
 }
 
-/* Compact 4-column flat register strip when Show details is off */
+/* Single contiguous 8-column flat register row when Show details is off */
 :root[data-theme="soft"]:not([data-details]) .regs,
 :root[data-theme="focus"]:not([data-details]) .regs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
   margin-top: 0;
   border: 0;
   background: transparent;
@@ -742,13 +742,27 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
-  min-height: 62px;
-  padding: 6px 4px;
+  gap: 2px;
+  min-height: 54px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 4px 1px;
   border-radius: 0;
   border: 1px solid var(--nk-border);
   border-top: 2px solid var(--c, var(--nk-border));
   background: var(--nk-input);
+}
+
+:root[data-theme="soft"]:not([data-details]) .reg .rname,
+:root[data-theme="focus"]:not([data-details]) .reg .rname {
+  padding: 1px 3px;
+  font-size: 10px;
+  border-left-width: 2px;
+}
+
+:root[data-theme="soft"]:not([data-details]) .reg .rdec,
+:root[data-theme="focus"]:not([data-details]) .reg .rdec {
+  font-size: 13px;
 }
 
 :root[data-theme="soft"]:not([data-details]) .reg.hot,
