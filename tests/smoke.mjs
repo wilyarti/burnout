@@ -706,4 +706,55 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (!bHtml.includes('bc-road-canvas') || !bHtml.includes('bc-cmd-bar') || !bHtml.includes('bc-li-picker') || !bHtml.includes('bc-fever-fill') || !bHtml.includes('bc-streak-pill')) mbc++;
   if (mbc) { console.log('bubbles_crush_standalone failed:', mbc); fail++; } else console.log('bubbles_crush_standalone ok');
 }
+
+// Standalone Bits Blitz (web/bits.html + web/bits_engine.js) speed-arcade smoke test
+{
+  let bbad = 0;
+  const bz = await import(new URL('../web/bits_engine.js', import.meta.url).href);
+  const st = bz.createBlitzState({ mode: bz.GAME_MODES.BLITZ, inputMode: bz.INPUT_MODES.KEYS, seed: 4242 });
+  if (st.shields !== 3 || st.empCharges !== 1 || bz.getActiveCount(st) < 2) bbad++;
+  // Toggle bits to match lowest packet and verify missile -> pop -> score + combo + hypercharge
+  const tgtIdx = bz.getTargetPacketIndex(st);
+  if (tgtIdx < 0) bbad++;
+  else {
+    const val = st.packets[tgtIdx].value;
+    for (let b = 0; b < 8; b++) if ((val >> b) & 1) bz.toggleBit(st, b);
+    if (st.packets[tgtIdx].state !== 'locked' || st.reg !== 0) bbad++;
+    for (let t = 0; t < 300; t += 20) bz.tickBlitz(st, 20);
+    if (st.pops !== 1 || st.combo !== 1 || st.score <= 0 || st.hyper <= 0) bbad++;
+  }
+  // Hyperclock Overdrive activation at 100% triggers 2x bullet-time + Hamming-1 chain lightning
+  st.hyper = 96;
+  const tgt2 = bz.getTargetPacketIndex(st);
+  if (tgt2 >= 0) {
+    const v2 = st.packets[tgt2].value;
+    for (let b = 0; b < 8; b++) if ((v2 >> b) & 1) bz.toggleBit(st, b);
+    for (let t = 0; t < 300; t += 20) bz.tickBlitz(st, 20);
+    if (st.hyperLeftMs <= 0 || st.hyperCount < 1) bbad++;
+  }
+  // Tactical EMP Pulse vaporizes lowest threat and consumes 1 charge
+  const empBefore = st.empCharges;
+  if (empBefore > 0 && bz.getTargetPacketIndex(st) >= 0) {
+    if (!bz.triggerEmpPulse(st) || st.empCharges !== empBefore - 1) bbad++;
+  }
+  // 3-Shield Mercy: breaching reduces shields from 3 -> 2 without instant game over
+  const stSh = bz.createBlitzState({ mode: bz.GAME_MODES.BLITZ, seed: 777 });
+  const shIdx = bz.getTargetPacketIndex(stSh);
+  stSh.packets[shIdx].y = bz.FIELD_H - 1;
+  bz.tickBlitz(stSh, 50);
+  if (stSh.shields !== 2 || stSh.over) bbad++;
+  // 60s Rush mode initializes 60,000ms timer and counts down
+  const stRush = bz.createBlitzState({ mode: bz.GAME_MODES.RUSH, seed: 888 });
+  bz.tickBlitz(stRush, 100);
+  if (stRush.timeLeftMs >= 60000 || stRush.timeLeftMs <= 0) bbad++;
+  // Col-Ops mode guarantees reachable targets
+  const stCol = bz.createBlitzState({ mode: bz.GAME_MODES.ZEN, inputMode: bz.INPUT_MODES.COL, colStage: 2, seed: 999 });
+  if (bz.getTargetPacketIndex(stCol) < 0) bbad++;
+  // Standalone bits.html structure & CSP + index.html link
+  const bitsHtml = readFileSync(new URL('../web/bits.html', import.meta.url), 'utf8');
+  if (!bitsHtml.includes('Content-Security-Policy') || !bitsHtml.includes('bb-hyper-fill') || !bitsHtml.includes('bb-keys-grid') || !bitsHtml.includes('bits_rush.js')) bbad++;
+  const idxHtml = readFileSync(new URL('../web/index.html', import.meta.url), 'utf8');
+  if (!idxHtml.includes('href="bits.html')) bbad++;
+  if (bbad) { console.log('bits_blitz_standalone failed:', bbad); fail++; } else console.log('bits_blitz_standalone ok');
+}
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);
