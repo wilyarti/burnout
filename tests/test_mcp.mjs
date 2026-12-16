@@ -15,6 +15,13 @@ const rl = createInterface({ input: child.stdout, crlfDelay: Infinity });
 const pending = new Map();
 let nextId = 1;
 
+child.on('exit', (code, sig) => {
+  for (const [, { reject }] of pending) {
+    reject(new Error(`MCP server exited unexpectedly (code=${code}, sig=${sig}): ${stderrBuf}`));
+  }
+  pending.clear();
+});
+
 rl.on('line', (line) => {
   const msg = JSON.parse(line);
   if (msg.id != null && pending.has(msg.id)) {
@@ -84,8 +91,16 @@ try {
   assert.equal(r0Fail.region_feedback.words[0].good_bin, '1');
   assert.equal(r0Fail.region_feedback.words[0].out_bits_off, 1);
 
-  // 5. Solve Region 0 (Single Bit) -> PAR clear (+75 B), grid expands to 2x1
+  // 5. Solve Region 0 (Single Bit) 3-question quiz -> STEP_OK, STEP_OK, PAR (+75 B), grid expands to 2x1
   await tool('memtree_set_program', { code: 'xori a0, a0, 1' });
+  const r0q1 = await tool('memtree_run_program');
+  assert.equal(r0q1.ok, true);
+  assert.equal(r0q1.outcome, 'STEP_OK');
+  assert.equal(r0q1.quiz_step, 1);
+  assert.equal(r0q1.quiz_total, 3);
+  const r0q2 = await tool('memtree_run_program');
+  assert.equal(r0q2.outcome, 'STEP_OK');
+  assert.equal(r0q2.quiz_step, 2);
   const r0Pass = await tool('memtree_run_program');
   assert.equal(r0Pass.ok, true);
   assert.equal(r0Pass.outcome, 'PAR');
@@ -123,10 +138,23 @@ try {
   }
   assert.ok(bytesNow >= 80, `expected >=80 B after farming, got ${bytesNow}`);
 
-  // 8. Power up & solve Memory Tree Region 1 (Nibble Strip 1x4) -> grid expands to 4x1
+  // 8. Power up & solve Memory Tree Region 1 (Nibble Strip 1x4) 3-question quiz with distinct masks (5, 10, 3) -> 4x1
   const p1 = await tool('memtree_power_region', { region_id: 1 });
   assert.equal(p1.ok, true);
   await tool('memtree_set_program', { code: 'andi a0, a0, 5' });
+  const r1q1 = await tool('memtree_run_program');
+  assert.equal(r1q1.outcome, 'STEP_OK');
+  assert.equal(r1q1.quiz_step, 1);
+  // Re-running old constant 5 on Q2 fails with INCOMPLETE (mistake allowed, quiz_step preserved!)
+  const r1q2Miss = await tool('memtree_run_program');
+  assert.equal(r1q2Miss.outcome, 'INCOMPLETE');
+  assert.equal(r1q2Miss.quiz_step, 1);
+  assert.ok(r1q2Miss.quiz_mistakes >= 1);
+  // Solve Q2 (mask 10 = 1010) and Q3 (mask 3 = 0011)
+  await tool('memtree_set_program', { code: 'andi a0, a0, 10' });
+  const r1q2 = await tool('memtree_run_program');
+  assert.equal(r1q2.outcome, 'STEP_OK');
+  await tool('memtree_set_program', { code: 'andi a0, a0, 3' });
   const r1Pass = await tool('memtree_run_program');
   assert.equal(r1Pass.ok, true);
   assert.equal(r1Pass.outcome, 'PAR');
@@ -156,9 +184,16 @@ try {
   assert.equal(p26Run.ok, true, `Ch 2 Max of two failed: ${p26Run.message}`);
   assert.equal(p26Run.chapter_marked_complete, true);
 
-  // 11. Verify docs_lookup
+  // 11. Verify docs_lookup & register_mastery statistics
   const docHit = await tool('docs_lookup', { query: 'blt' });
   assert.ok(docHit.matches.length > 0);
+  const rm = await tool('register_mastery');
+  assert.ok(rm.totalUses > 0, 'register mastery should record executed register uses');
+  const t0Stat = rm.registers.find((r) => r.name === 't0');
+  const a0Stat = rm.registers.find((r) => r.name === 'a0');
+  assert.ok(t0Stat && t0Stat.uses > 0 && t0Stat.masteryPct > 0 && t0Stat.masteryPct < 100,
+    `t0 should have partial mastery after li+sw only (got ${t0Stat?.masteryPct}%)`);
+  assert.ok(a0Stat && a0Stat.uses > 0 && a0Stat.masteryPct > 0, 'a0 should record bitwise uses');
 
   console.log('mcp blank-state playthrough ok');
 } finally {

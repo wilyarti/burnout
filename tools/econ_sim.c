@@ -119,40 +119,51 @@ static int run_joined_sim(const char *label, int pad_to_budget) {
             }
         }
 
-        /* 4. Run real RV32I solution program on powered region */
+        /* 4. Pass all multi-question quiz variants on powered region */
         mt_select_region(&s, r);
-        u32 len = 0u;
-        const MtInstr *ref = mt_ref_prog(r, &len);
-        if (!ref || len == 0u) {
-            fprintf(stderr, "econ_sim FAIL (%s): missing ref prog for region %u\n", label, r);
-            return 1;
-        }
-        MtInstr prog[MT_MAX_PROG];
-        u32 plen = 0u;
-        u32 budget = mt_region_budget(r);
-        u32 par = sp->par;
-
-        if (pad_to_budget && budget > par) {
-            u32 pad = budget - par;
-            if (pad + len > MT_MAX_PROG) pad = MT_MAX_PROG - len;
-            for (u32 k = 0u; k < pad; k++) {
-                prog[plen++] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
+        u32 qtot = mt_region_quiz_total(r);
+        for (u32 q = 0u; q < qtot; q++) {
+            u32 len = 0u;
+            const MtInstr *ref = mt_ref_prog_step(r, q, &len);
+            if (!ref || len == 0u) {
+                fprintf(stderr, "econ_sim FAIL (%s): missing ref prog for region %u step %u\n", label, r, q);
+                return 1;
             }
-        }
-        for (u32 i = 0u; i < len; i++) prog[plen++] = ref[i];
+            MtInstr prog[MT_MAX_PROG];
+            u32 plen = 0u;
+            u32 budget = mt_region_budget(r);
+            u32 par = sp->par;
 
-        MtRunResult res;
-        u32 rc = mt_run_program(&s, prog, plen, &res);
-        if (rc != MT_RES_OK && rc != MT_RES_PAR) {
-            fprintf(stderr, "econ_sim FAIL (%s): region %u failed rc=%u used=%u budget=%u broken=%u\n",
-                    label, r, rc, res.used_ticks, res.budget, res.broken_left);
-            return 1;
+            if (pad_to_budget && budget > par) {
+                u32 pad = budget - par;
+                if (pad + len > MT_MAX_PROG) pad = MT_MAX_PROG - len;
+                for (u32 k = 0u; k < pad; k++) {
+                    prog[plen++] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
+                }
+            }
+            for (u32 i = 0u; i < len; i++) prog[plen++] = ref[i];
+
+            MtRunResult res;
+            u32 rc = mt_run_program(&s, prog, plen, &res);
+            if (q + 1u < qtot) {
+                if (rc != MT_RES_STEP_OK) {
+                    fprintf(stderr, "econ_sim FAIL (%s): region %u Q%u expected STEP_OK got rc=%u\n",
+                            label, r, q + 1u, rc);
+                    return 1;
+                }
+            } else {
+                if (rc != MT_RES_OK && rc != MT_RES_PAR) {
+                    fprintf(stderr, "econ_sim FAIL (%s): region %u final Q failed rc=%u used=%u budget=%u broken=%u\n",
+                            label, r, rc, res.used_ticks, res.budget, res.broken_left);
+                    return 1;
+                }
+                if (res.bounty_paid == 0u) {
+                    fprintf(stderr, "econ_sim FAIL (%s): region %u paid 0 bounty\n", label, r);
+                    return 1;
+                }
+            }
+            region_ticks += res.used_ticks;
         }
-        if (res.bounty_paid == 0u) {
-            fprintf(stderr, "econ_sim FAIL (%s): region %u paid 0 bounty\n", label, r);
-            return 1;
-        }
-        region_ticks += res.used_ticks;
     }
 
     /* Max out remaining multi-level unlocks (e.g. SIMD Buffer 2/2) */

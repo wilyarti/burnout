@@ -489,9 +489,12 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
     if (rx74.mt_w_run_prog() !== 1) m74++;
   }
   if (rx74.mt_w_over_streak(0) !== 3 || rx74.mt_w_recovered_bytes() !== 0) m74++;
-  // Compose R0 solution (xori a0,a0,1) -> par bonus (75 B) + auto-advance to R1 with empty program
+  // Compose R0 solution (xori a0,a0,1) across all 3 quiz questions -> STEP_OK, STEP_OK, PAR (75 B) + auto-advance to R1
   rx74.mt_w_prog_clear();
   rx74.mt_w_prog_push(4, 10, 10, 0, 1);
+  if (rx74.mt_w_quiz_total(0) !== 3) m74++;
+  if (rx74.mt_w_run_prog() !== 5 || rx74.mt_w_quiz_step(0) !== 1) m74++;
+  if (rx74.mt_w_run_prog() !== 5 || rx74.mt_w_quiz_step(0) !== 2) m74++;
   const st0 = rx74.mt_w_run_prog();
   if (st0 !== 3 || rx74.mt_w_active_region() !== 1 || rx74.mt_w_prog_len() !== 0 || rx74.mt_w_recovered_bytes() !== 75) m74++;
   // R1 is locked until powered up with Drone Tier 1 + Unlock 1 (andi, 50 B) + 80 B stabilization
@@ -516,9 +519,12 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
     'rf-next-goal-strip', 'rf-win-unlocks', 'rf-course-modal', 'rf-course-suggest',
     'rf-ng-budget-prog', 'rf-ng-unlock-prog',
     'rf-code-text-btn', 'rf-code-quick-in', 'rf-code-ta', 'rf-code-apply-text',
+    'rf-code-open-lib', 'rf-win-mastery', 'rf-mastery-body', 'rf-dock-mastery',
   ]) {
     if (!rfHtml74.includes(id)) m74++;
   }
+  const rmTxt = readFileSync(new URL('../web/reg_mastery.js', import.meta.url), 'utf8');
+  if (/\b(mining|coin|coins)\b/i.test(rmTxt) || /\.innerHTML\b/.test(rmTxt)) m74++;
   // Memory Tree live bitcode output feedback + insert/move + Drone rf_move
   rx74.mt_w_select_region(1);
   rx74.mt_w_prog_clear();

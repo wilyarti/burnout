@@ -7,7 +7,11 @@
 
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { createRegisterMastery } from '../web/reg_mastery.js';
+
+const { createRegisterMastery } = await import(
+  'data:text/javascript;base64,' +
+  readFileSync(new URL('../web/reg_mastery.js', import.meta.url)).toString('base64')
+);
 
 const DECODER = new TextDecoder();
 

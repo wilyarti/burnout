@@ -2142,13 +2142,27 @@ static void test_issue74_progression_and_shapes(void) {
     }
 
     /* 4. Just-in-budget run (3 ticks <= budget 3, > par 1) -> MT_RES_OK, auto-advances to Region 1 */
+    /* 4. Multi-question quiz on R0: Q1 & Q2 return MT_RES_STEP_OK, mistakes allowed, Q3 completes -> MT_RES_OK */
     MtInstr ok_prog[MT_MAX_PROG];
     ok_prog[0u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
     ok_prog[1u] = (MtInstr){ MTOP_ADDI, 0u, 0u, 0u, 0 };
     ok_prog[2u] = ref0[0u];
     MtRunResult r_ok;
+    CHECK(mt_region_quiz_total(0u) == 3u, "Region 0 requires 3 quiz questions");
     mt_run_program(&mt, ok_prog, 3u, &r_ok);
-    CHECK(r_ok.outcome == MT_RES_OK && r_ok.used_ticks == 3u, "at-budget run succeeds");
+    CHECK(r_ok.outcome == MT_RES_STEP_OK && mt.quiz_step[0u] == 1u, "R0 Q1 passes with MT_RES_STEP_OK");
+    CHECK(mt.recovered_bytes == 0u && (mt.repaired_mask & 1u) == 0u, "R0 not yet repaired after Q1");
+    /* Make an intentional mistake on Q2 -> mistake counter increments, quiz_step stays 1 */
+    MtInstr wrong_prog[1] = { { MTOP_ADDI, 0u, 0u, 0u, 0 } };
+    MtRunResult r_miss;
+    mt_run_program(&mt, wrong_prog, 1u, &r_miss);
+    CHECK(r_miss.outcome == MT_RES_INCOMPLETE && mt.quiz_step[0u] == 1u, "mistake keeps quiz_step at 1");
+    CHECK(mt.quiz_mistakes[0u] >= 1u, "mistake counter incremented");
+    /* Pass Q2 and Q3 */
+    mt_run_program(&mt, ok_prog, 3u, &r_ok);
+    CHECK(r_ok.outcome == MT_RES_STEP_OK && mt.quiz_step[0u] == 2u, "R0 Q2 passes with MT_RES_STEP_OK");
+    mt_run_program(&mt, ok_prog, 3u, &r_ok);
+    CHECK(r_ok.outcome == MT_RES_OK && r_ok.used_ticks == 3u, "at-budget final quiz Q3 succeeds");
     CHECK(r_ok.bounty_paid == 30u && mt.recovered_bytes == 30u, "at-budget pays base bounty 30 B");
     CHECK(mt.active_region == 1u && mt.prog_len == 0u, "auto-advances to Region 1 with empty program");
     CHECK(mt.over_budget_streak[0u] == 0u, "streak resets on success");
@@ -2178,7 +2192,7 @@ static void test_issue74_progression_and_shapes(void) {
     CHECK(mt_power_region(&mt, 1u, 1u) == 1u, "R1 power-up succeeds when all 4 joined gates are met");
     CHECK(((mt.powered_mask >> 1u) & 1u) == 1u, "R1 marked powered");
 
-    /* 7. Solvability proof & shape op assertions across all 10 joined regions + strict CPU boot */
+    /* 7. Solvability proof & shape op assertions across all 10 joined regions (all quiz steps) + strict CPU boot */
     mt_init(&mt);
     for (u32 r = 0u; r < 10u; r++) {
         const MemRegionSpec *sp = mt_region_get(r);
@@ -2194,13 +2208,20 @@ static void test_issue74_progression_and_shapes(void) {
         }
         CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
         mt_select_region(&mt, r);
-        u32 n = 0u;
-        const MtInstr *rp = mt_ref_prog(r, &n);
-        CHECK(rp != NULL && n > 0u, "region %u has reference program", r);
-        MtRunResult rr;
-        mt_run_program(&mt, rp, n, &rr);
-        CHECK(rr.outcome == MT_RES_PAR || rr.outcome == MT_RES_OK, "region %u ref solves within budget (outcome=%u ticks=%u/%u)", r, rr.outcome, rr.used_ticks, rr.budget);
-        CHECK(rr.used_ticks <= rr.budget, "region %u ticks %u <= budget %u", r, rr.used_ticks, rr.budget);
+        u32 qtot = mt_region_quiz_total(r);
+        MtRunResult rr = { 0 };
+        for (u32 q = 0u; q < qtot; q++) {
+            u32 n = 0u;
+            const MtInstr *rp = mt_ref_prog_step(r, q, &n);
+            CHECK(rp != NULL && n > 0u, "region %u Q%u has reference program", r, q + 1u);
+            mt_run_program(&mt, rp, n, &rr);
+            if (q + 1u < qtot) {
+                CHECK(rr.outcome == MT_RES_STEP_OK, "region %u Q%u returns MT_RES_STEP_OK (got %u)", r, q + 1u, rr.outcome);
+            } else {
+                CHECK(rr.outcome == MT_RES_PAR || rr.outcome == MT_RES_OK, "region %u final Q solves within budget (outcome=%u ticks=%u/%u)", r, rr.outcome, rr.used_ticks, rr.budget);
+            }
+            CHECK(rr.used_ticks <= rr.budget, "region %u ticks %u <= budget %u", r, rr.used_ticks, rr.budget);
+        }
 
         /* Non-trivial shapes R4 (L-shape), R5 (Ring), R6 (Holes), R7 (Spare Remap) MUST execute bne|blt and slli|andi */
         if (r >= 4u && r <= 7u) {
