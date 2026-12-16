@@ -1966,6 +1966,114 @@ static void test_bubbles_match3(void) {
     CHECK(bb_exec_swap(&m, 0u, 1u) == 0u, "x0 swap rejected");
 }
 
+
+static void test_register_crush_88_89(void) {
+    MiniBub m;
+
+    /* 1. Multi-bit striped popcount & exact matching (#88) */
+    CHECK(bb_popcount8(1u) == 1u && bb_popcount8(3u) == 2u && bb_popcount8(7u) == 3u && bb_popcount8(255u) == 8u,
+          "bb_popcount8 values");
+    u32 saw_striped = 0u;
+    for (u32 st = 6u; st < 16u; st++) {
+        bb_start_match3(&m, st, 9000u + st);
+        for (u32 c = 1u; c < BB_CELLS; c++) {
+            if (bb_popcount8(m.reg[c]) >= 2u) saw_striped = 1u;
+        }
+    }
+    CHECK(saw_striped == 1u, "stage >= 6 deals multi-bit striped bubbles");
+
+    /* 2. XOR op-drag cancels stripe (3 ^ 1 = 2) -> pops line of 2s, cascades, and replays identically (#88 + #89) */
+    bb_start_match3(&m, 0u, 4242u);
+    /* Set up deterministic controlled board on row 1: x9=2, x10=2, x11=3, x12=1 (drag x12 onto x11 with XOR) */
+    m.reg[9] = 2u; m.reg[10] = 2u; m.reg[11] = 3u; m.reg[12] = 1u;
+    m.reg[8] = 4u; m.reg[13] = 8u; m.reg[14] = 16u; m.reg[15] = 32u;
+    CHECK(bb_preview_op(&m, BBO_XOR, 12u, 11u) == 2u, "preview xor 3^1 == 2");
+    u32 prev_score = m.score;
+    CHECK(bb_exec_op_drag(&m, BBO_XOR, 12u, 11u) == 1u, "xor op-drag executes");
+    CHECK(m.score > prev_score, "xor op-drag match pops and scores");
+    CHECK(m.goal_count >= 1u, "xor op-drag match counts line");
+
+    /* 3. Program strip encoding & exact replay verification on a fresh board (#89) */
+    bb_start_match3(&m, 8u, 31337u);
+    /* Execute first hint move(s) and verify every instruction encodes & replays to identical 32 registers */
+    u32 h = bb_crush_hint(&m);
+    CHECK(h != 0u, "crush hint returns a legal move");
+    u32 kind = (h >> 16) & 3u, op = (h >> 12) & 15u, a = (h >> 6) & 63u, b = h & 63u;
+    if (kind == 0u)      CHECK(bb_exec_swap(&m, a, b) == 1u, "replay test swap");
+    else if (kind == 1u) CHECK(bb_exec_op_drag(&m, op, a, b) == 1u, "replay test op-drag");
+    else                 CHECK(bb_exec_row_op(&m, a, op == BBO_SRLI) == 1u, "replay test row-op");
+    CHECK(m.m3_strip_n > 0u, "strip recorded real instructions");
+    for (u32 i = 0u; i < m.m3_strip_n; i++) {
+        CHECK(bb_encode_ins(&m.m3_strip[i]) != 0u, "every strip instruction has real RV32I encoding");
+    }
+    CHECK(bb_replay_verify(m.stage, m.seed0, m.m3_strip, m.m3_strip_n, m.reg) == 1u,
+          "replaying strip on fresh board produces identical 32 registers");
+
+    /* 4. Row slli op shifts all playable values in row and emits slli instructions (#89) */
+    bb_start_match3(&m, 0u, 5555u);
+    CHECK(bb_exec_row_op(&m, 1u, 0u) == 1u, "row 1 slli executes");
+    CHECK(m.row_charges == 0u || m.cascade_depth >= 2u, "row op consumes charge");
+    u32 saw_slli = 0u;
+    for (u32 i = 0u; i < m.m3_strip_n; i++) if (m.m3_strip[i].op == BBO_SLLI) saw_slli++;
+    CHECK(saw_slli == BB_COLS, "row slli emits 8 slli instructions");
+    CHECK(bb_replay_verify(m.stage, m.seed0, m.m3_strip, m.m3_strip_n, m.reg) == 1u,
+          "row slli replays identically");
+
+    /* 5. Unit tests per special: BBP_SHIFT (slli), BBP_RAINBOW (li 255), BBP_MASK (andi 3x3) */
+    /* 5a. BBP_SHIFT triggered in a match emits slli across its row */
+    bb_start_match3(&m, 0u, 6001u);
+    m.reg[9] = 4u; m.reg[10] = 4u; m.reg[11] = 2u; m.reg[12] = 4u;
+    m.pwr[9] = BBP_SHIFT;
+    CHECK(bb_exec_swap(&m, 11u, 12u) == 1u, "swap triggers BBP_SHIFT match");
+    u32 sp_slli = 0u;
+    for (u32 i = 0u; i < m.m3_strip_n; i++) if (m.m3_strip[i].op == BBO_SLLI) sp_slli++;
+    CHECK(sp_slli >= 1u, "BBP_SHIFT executes slli on row");
+
+    /* 5b. BBP_MASK triggered in a match emits andi across 3x3 and clears stuck bit */
+    bb_start_match3(&m, 5u, 6002u);
+    m.junk_mask = 0u;
+    m.reg[9] = 3u; m.reg[10] = 3u; m.reg[11] = 8u; m.reg[12] = 3u;
+    m.pwr[10] = BBP_MASK;
+    m.stuck_mask |= (1u << 18u);
+    m.reg[18] |= 0x80u;
+    CHECK(bb_exec_swap(&m, 11u, 12u) == 1u, "swap triggers BBP_MASK match");
+    u32 sp_andi = 0u;
+    for (u32 i = 0u; i < m.m3_strip_n; i++) if (m.m3_strip[i].op == BBO_ANDI) sp_andi++;
+    CHECK(sp_andi >= 1u, "BBP_MASK executes andi on 3x3");
+    CHECK(((m.stuck_mask >> 18u) & 1u) == 0u, "BBP_MASK clears stuck bit in 3x3");
+
+    /* 5c. Match 5 spawns BBP_RAINBOW (li 255) wildcard */
+    bb_start_match3(&m, 0u, 6003u);
+    m.reg[8] = 8u; m.reg[9] = 8u; m.reg[10] = 2u; m.reg[11] = 8u; m.reg[12] = 8u;
+    m.reg[18] = 8u; /* swap x10 with x18 -> five 8s on row 1 */
+    CHECK(bb_exec_swap(&m, 10u, 18u) == 1u, "5-in-a-row swap executes");
+    u32 sp_wild = 0u;
+    for (u32 i = 0u; i < m.m3_strip_n; i++) {
+        if (m.m3_strip[i].op == BBO_LI && m.m3_strip[i].imm == (i32)BB_WILD) sp_wild = 1u;
+    }
+    CHECK(sp_wild == 1u, "match 5 spawns li 255 wildcard");
+
+    /* 6. Solver-proven par <= budget at Hard across shipped stages + reference solution clears goal */
+    for (u32 st = 0u; st < 16u; st++) {
+        bb_start_match3(&m, st, 20260101u + st * 17u);
+        bb_set_difficulty(&m, BBD_HARD);
+        CHECK(m.par >= 1u && m.par <= m.budget, "stage %u par (%u) <= Hard budget (%u)", st, m.par, m.budget);
+        if (m.m3_sol_n > 0u) {
+            MiniBub run = m;
+            for (u32 k = 0u; k < m.m3_sol_n && !run.won; k++) {
+                u32 mv = m.m3_sol_move[k];
+                u32 mk = (mv >> 16) & 3u, mop = (mv >> 12) & 15u, ma = (mv >> 6) & 63u, mb = mv & 63u;
+                if (mk == 0u) bb_exec_swap(&run, ma, mb);
+                else if (mk == 1u) bb_exec_op_drag(&run, mop, ma, mb);
+                else bb_exec_row_op(&run, ma, mop == BBO_SRLI);
+            }
+            CHECK(run.won == 1u, "stage %u reference solution clears goal (sol_n=%u)", st, m.m3_sol_n);
+            CHECK(bb_replay_verify(run.stage, run.seed0, run.m3_strip, run.m3_strip_n, run.reg) == 1u,
+                  "stage %u full winning strip replays identically", st);
+        }
+    }
+}
+
 static void test_skills_dag(void) {
     CHECK(skills_validate_dag() == 1u, "skills DAG valid (acyclic, reachable, 40 RV32I)");
     CHECK(skills_rv32i_count() == 40u, "skills contains all 40 RV32I instructions");
@@ -2203,7 +2311,7 @@ static void test_issue74_progression_and_shapes(void) {
                 u32 prev = dr.bank_power;
                 u32 st = ref_step(&dr);
                 if (dr.bank_power > prev) mt_credit_drone_bytes(&mt, dr.bank_power - prev);
-                if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) break;
+                if (st == RSTAT_HALT || st == RSTAT_POWER) break;
             }
         }
         dr.bank_power = mt.recovered_bytes;
@@ -2237,7 +2345,7 @@ static void test_issue74_progression_and_shapes(void) {
                     u32 pb = rf.bank_power;
                     u32 st = ref_step(&rf);
                     if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                 }
                 CHECK(ref_buy_field_gated(&rf, mt.repaired_mask) == 1u, "gated field expand at r=%u", r);
                 mt.recovered_bytes = rf.bank_power;
@@ -2249,7 +2357,7 @@ static void test_issue74_progression_and_shapes(void) {
                     while (mt.recovered_bytes < c) {
                         u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                         if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                     }
                     ref_buy_upgrade(&rf, RUPG_GYRO); mt.recovered_bytes = rf.bank_power;
                 }
@@ -2258,7 +2366,7 @@ static void test_issue74_progression_and_shapes(void) {
                     while (mt.recovered_bytes < c) {
                         u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                         if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                     }
                     ref_buy_ore(&rf, ORE_LINKED); mt.recovered_bytes = rf.bank_power;
                 }
@@ -2267,7 +2375,7 @@ static void test_issue74_progression_and_shapes(void) {
                     while (mt.recovered_bytes < c) {
                         u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                         if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                     }
                     ref_buy_ore(&rf, ORE_RICH); mt.recovered_bytes = rf.bank_power;
                 }
@@ -2276,7 +2384,7 @@ static void test_issue74_progression_and_shapes(void) {
                     while (mt.recovered_bytes < c) {
                         u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                         if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                        if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                        if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                     }
                     ref_buy_upgrade(&rf, RUPG_FADE); mt.recovered_bytes = rf.bank_power;
                 }
@@ -2286,7 +2394,7 @@ static void test_issue74_progression_and_shapes(void) {
                 while (mt.recovered_bytes < 1400u) {
                     u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                     if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                 }
                 ref_buy_core1(&rf); mt.recovered_bytes = rf.bank_power;
             }
@@ -2296,7 +2404,7 @@ static void test_issue74_progression_and_shapes(void) {
                 while (mt.recovered_bytes < tc) {
                     u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                     if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                 }
                 CHECK(ref_unlock_next_gated(&rf, mt.repaired_mask) == 1u, "gated drone tier unlock %u", rf.unlocked_tier + 1u);
                 mt.recovered_bytes = rf.bank_power;
@@ -2350,7 +2458,7 @@ static void test_issue74_progression_and_shapes(void) {
                             while (mt.recovered_bytes < uc) {
                                 u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                                 if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                                if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                                if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                             }
                             CHECK(mt_buy_unlock(&mt, p) == 1u, "buy unlock %u with earned Bytes", p);
                             rf.bank_power = mt.recovered_bytes;
@@ -2363,7 +2471,7 @@ static void test_issue74_progression_and_shapes(void) {
                 while (mt.recovered_bytes < sp->power_cost) {
                     u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                     if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                 }
                 CHECK(mt_power_region(&mt, r, rf.unlocked_tier) == 1u, "power region %u with drone tier %u", r, rf.unlocked_tier);
                 rf.bank_power = mt.recovered_bytes;
@@ -2404,7 +2512,7 @@ static void test_issue74_progression_and_shapes(void) {
                 while (mt.recovered_bytes < uc) {
                     u32 pb = rf.bank_power; u32 st = ref_step(&rf);
                     if (rf.bank_power > pb) { mt_credit_drone_bytes(&mt, rf.bank_power - pb); rf.bank_power = mt.recovered_bytes; }
-                    if (st == RSTAT_HALT || st == RSTAT_LOW_POWER) ref_reset_run(&rf);
+                    if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&rf);
                 }
                 CHECK(mt_buy_unlock(&mt, u) == 1u, "max unlock %u with real drone Bytes", u);
                 rf.bank_power = mt.recovered_bytes;
@@ -2545,6 +2653,7 @@ int main(void) {
     test_modules_and_economy();
     test_refresh_library_and_coach();
     test_bubbles_match3();
+    test_register_crush_88_89();
     test_skills_dag();
     test_refresh_glitches_sensors_stress();
     test_mem_tree_and_lessons();

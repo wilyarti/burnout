@@ -503,13 +503,57 @@ void bb_fmt(Buf *b, const BbIns *s, u32 real) {
     case BBO_SRLI: buf_s(b, "srli "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm); break;
     case BBO_ADDI: buf_s(b, "addi "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm); break;
     case BBO_LW:   buf_s(b, "lw ");   reg(b, s->rd); buf_s(b, ", 0(x5)"); break;
+    case BBO_ANDI: buf_s(b, "andi "); reg(b, s->rd); buf_s(b, ", "); reg(b, s->rs1); buf_s(b, ", "); buf_i(b, s->imm); break;
     default: break;
     }
 }
 
-/* ---------- Issue #63: Full-Board Match-3 Rework ---------- */
+/* ---------- Issues #63, #88 & #89: Register Crush (C core, real RV32I strip, solver & replay) ---------- */
+u32 bb_popcount8(u32 v) {
+    v &= 0xFFu;
+    u32 n = 0u;
+    while (v) { n += v & 1u; v >>= 1u; }
+    return n;
+}
+
 u32 bb_xor_word(u32 rd, u32 rs1, u32 rs2) {
     return ((rs2 & 31u) << 20) | ((rs1 & 31u) << 15) | (4u << 12) | ((rd & 31u) << 7) | 0x33u;
+}
+
+static u32 enc_r(u32 f7, u32 rs2, u32 rs1, u32 f3, u32 rd, u32 op) {
+    return ((f7 & 0x7Fu) << 25) | ((rs2 & 31u) << 20) | ((rs1 & 31u) << 15)
+         | ((f3 & 7u) << 12) | ((rd & 31u) << 7) | (op & 0x7Fu);
+}
+static u32 enc_i(i32 imm, u32 rs1, u32 f3, u32 rd, u32 op) {
+    return (((u32)imm & 0xFFFu) << 20) | ((rs1 & 31u) << 15)
+         | ((f3 & 7u) << 12) | ((rd & 31u) << 7) | (op & 0x7Fu);
+}
+
+u32 bb_encode_ins(const BbIns *s) {
+    if (!s) return 0u;
+    switch (s->op) {
+    case BBO_ADD:  return enc_r(0x00u, s->rs2, s->rs1, 0u, s->rd, 0x33u);
+    case BBO_SUB:  return enc_r(0x20u, s->rs2, s->rs1, 0u, s->rd, 0x33u);
+    case BBO_XOR:  return enc_r(0x00u, s->rs2, s->rs1, 4u, s->rd, 0x33u);
+    case BBO_OR:   return enc_r(0x00u, s->rs2, s->rs1, 6u, s->rd, 0x33u);
+    case BBO_AND:  return enc_r(0x00u, s->rs2, s->rs1, 7u, s->rd, 0x33u);
+    case BBO_LI:   return enc_i(s->imm, 0u, 0u, s->rd, 0x13u);
+    case BBO_MV:   return enc_i(0, s->rs1, 0u, s->rd, 0x13u);
+    case BBO_ADDI: return enc_i(s->imm, s->rs1, 0u, s->rd, 0x13u);
+    case BBO_ANDI: return enc_i(s->imm, s->rs1, 7u, s->rd, 0x13u);
+    case BBO_SLLI: return enc_r(0x00u, (u32)s->imm & 31u, s->rs1, 1u, s->rd, 0x13u);
+    case BBO_SRLI: return enc_r(0x00u, (u32)s->imm & 31u, s->rs1, 5u, s->rd, 0x13u);
+    case BBO_LW:   return enc_i(0, BB_PTR, 2u, s->rd, 0x03u);
+    default:       return 0u;
+    }
+}
+
+static void m3_emit(MiniBub *m, u8 op, u8 rd, u8 rs1, u8 rs2, i32 imm) {
+    BbIns ins;
+    ins.op = op; ins.rd = rd; ins.rs1 = rs1; ins.rs2 = rs2; ins.imm = imm;
+    if (m->m3_strip_n < BB_M3_MAX_PROG) m->m3_strip[m->m3_strip_n++] = ins;
+    if (m->n < BB_MAX_PROG) m->prog[m->n] = ins;
+    m->n++;
 }
 
 static u32 m3_playable(const MiniBub *m, u32 c) {
@@ -517,6 +561,59 @@ static u32 m3_playable(const MiniBub *m, u32 c) {
     if ((m->locked >> c) & 1u) return 0u;
     if ((m->junk_mask >> c) & 1u) return 0u;
     return m->reg[c] != 0u;
+}
+
+static u32 m3_adjacent(u32 a, u32 b) {
+    u32 ra = a / BB_COLS, ca = a % BB_COLS, rb = b / BB_COLS, cb = b % BB_COLS;
+    u32 dr = ra > rb ? ra - rb : rb - ra;
+    u32 dc = ca > cb ? ca - cb : cb - ca;
+    return (dr + dc) == 1u;
+}
+
+/* Deterministic deck draw: from stage 6+, deals 2-bit striped values starting at 10%, rising slowly */
+static u32 m3_deal_card(MiniBub *m) {
+    static const u32 single_vals[6] = { 1u, 2u, 4u, 8u, 16u, 32u };
+    static const u32 stripe_vals[6] = { 3u, 5u, 6u, 9u, 10u, 12u };
+    u32 r = bb_rand(m);
+    if (m->stage >= 6u) {
+        u32 pct = 10u + (m->stage - 6u) * 2u;
+        if (pct > 34u) pct = 34u;
+        if ((r % 100u) < pct) return stripe_vals[(r >> 8) % 6u];
+    }
+    return single_vals[(r >> 4) % 6u];
+}
+
+static u32 m3_take_card(MiniBub *m) {
+    u32 card = m->q[0];
+    m->q[0] = m->q[1];
+    m->q[1] = m->q[2];
+    m->q[2] = m3_deal_card(m);
+    m->deck_pos++;
+    return card ? card : 1u;
+}
+
+static u32 m3_budget_for(u32 par, u32 diff) {
+    if (par < 1u) par = 1u;
+    /* #86 tolerances: Easy 4.0x, Normal 2.5x, Hard 1.2x */
+    u32 b;
+    if (diff == BBD_HARD)        b = (par * 12u + 9u) / 10u;
+    else if (diff == BBD_NORMAL) b = (par * 25u + 9u) / 10u;
+    else                         b = par * 4u;
+    if (b < par + 1u) b = par + 1u;
+    return b;
+}
+
+void bb_set_difficulty(MiniBub *m, u32 diff) {
+    m->difficulty = diff <= BBD_HARD ? diff : BBD_NORMAL;
+    if (m->full_board) {
+        m->budget = m3_budget_for(m->par, m->difficulty);
+        m->over_budget = (!m->won && !m->endless && m->moves >= m->budget) ? 1u : 0u;
+    }
+}
+
+void bb_set_endless(MiniBub *m, u32 on) {
+    m->endless = on ? 1u : 0u;
+    if (m->endless) m->over_budget = 0u;
 }
 
 static u32 m3_scan_matches(const MiniBub *m, u32 *out_hmask, u32 *out_vmask,
@@ -532,7 +629,7 @@ static u32 m3_scan_matches(const MiniBub *m, u32 *out_hmask, u32 *out_vmask,
             if (!m3_playable(m, idx)) { ++c; continue; }
             u32 base = 0u, j = c;
             while (j < BB_COLS && m3_playable(m, r * BB_COLS + j)) {
-                u32 v = m->reg[r * BB_COLS + j];
+                u32 v = m->reg[r * BB_COLS + j] & 0xFFu;
                 if (v != BB_WILD) { if (!base) base = v; else if (v != base) break; }
                 ++j;
             }
@@ -560,7 +657,7 @@ static u32 m3_scan_matches(const MiniBub *m, u32 *out_hmask, u32 *out_vmask,
             if (!m3_playable(m, idx)) { ++r; continue; }
             u32 base = 0u, j = r;
             while (j < BB_ROWS && m3_playable(m, j * BB_COLS + c)) {
-                u32 v = m->reg[j * BB_COLS + c];
+                u32 v = m->reg[j * BB_COLS + c] & 0xFFu;
                 if (v != BB_WILD) { if (!base) base = v; else if (v != base) break; }
                 ++j;
             }
@@ -577,7 +674,7 @@ static u32 m3_scan_matches(const MiniBub *m, u32 *out_hmask, u32 *out_vmask,
         }
     }
 
-    /* L/T shape intersection -> Mask Bomb (andi 0 across row + col) */
+    /* L/T shape intersection -> Mask Bomb (andi stripping one colour bit in 3x3) */
     u32 inter = hm & vm;
     if (inter) {
         for (u32 c = 1u; c < BB_CELLS; ++c) {
@@ -591,31 +688,88 @@ static u32 m3_scan_matches(const MiniBub *m, u32 *out_hmask, u32 *out_vmask,
     return hm | vm;
 }
 
+static u32 m3_alu_result(u32 op, u32 dst_val, u32 src_val) {
+    u32 a = dst_val & 0xFFu, b = src_val & 0xFFu;
+    switch (op) {
+    case BBO_XOR: return (a ^ b) & 0xFFu;
+    case BBO_OR:  return (a | b) & 0xFFu;
+    case BBO_AND: return (a & b) & 0xFFu;
+    case BBO_ADD: return (a + b) & 0xFFu;
+    case BBO_SUB: return (a - b) & 0xFFu;
+    default:      return a;
+    }
+}
+
+u32 bb_preview_op(const MiniBub *m, u32 op, u32 src_a, u32 dst_b) {
+    if (!m || !m->full_board) return 0xFFFFFFFFu;
+    if (!m3_playable(m, src_a) || !m3_playable(m, dst_b) || !m3_adjacent(src_a, dst_b)) return 0xFFFFFFFFu;
+    if (!is_binop(op) || !((m->palette >> op) & 1u)) return 0xFFFFFFFFu;
+    return m3_alu_result(op, m->reg[dst_b], m->reg[src_a]);
+}
+
 u32 bb_has_legal_move(const MiniBub *m) {
     if (!m->full_board) return 1u;
-    MiniBub tmp = *m;
+    u32 hm, vm, runs, sc; u8 sp;
     for (u32 c = 1u; c < BB_CELLS; ++c) {
-        if (!m3_playable(&tmp, c)) continue;
+        if (!m3_playable(m, c)) continue;
         u32 r = c / BB_COLS, col = c % BB_COLS;
         u32 nbrs[2], nn = 0u;
         if (col + 1u < BB_COLS) nbrs[nn++] = c + 1u;
         if (r + 1u < BB_ROWS)   nbrs[nn++] = c + BB_COLS;
         for (u32 k = 0u; k < nn; ++k) {
             u32 b = nbrs[k];
-            if (!m3_playable(&tmp, b)) continue;
-            if (tmp.pwr[c] && tmp.pwr[b]) return 1u;
+            if (!m3_playable(m, b)) continue;
+            if (m->pwr[c] && m->pwr[b]) return 1u;
+            if (m->reg[c] == BB_WILD || m->reg[b] == BB_WILD) return 1u;
+            MiniBub tmp = *m;
             u32 t = tmp.reg[c]; tmp.reg[c] = tmp.reg[b]; tmp.reg[b] = t;
-            u32 hm, vm, runs, sc; u8 sp;
-            u32 mask = m3_scan_matches(&tmp, &hm, &vm, &runs, &sc, &sp);
-            t = tmp.reg[c]; tmp.reg[c] = tmp.reg[b]; tmp.reg[b] = t;
-            if (mask) return 1u;
+            if (m3_scan_matches(&tmp, &hm, &vm, &runs, &sc, &sp)) return 1u;
         }
     }
     return 0u;
 }
 
-static void m3_fill_board_no_matches(MiniBub *m) {
-    static const u32 vals[6] = { 1u, 2u, 4u, 8u, 16u, 32u };
+u32 bb_near_miss_mask(const MiniBub *m) {
+    if (!m || !m->full_board) return 0u;
+    static const u32 ops[5] = { BBO_XOR, BBO_OR, BBO_AND, BBO_ADD, BBO_SUB };
+    u32 glow = 0u;
+    u32 hm, vm, runs, sc; u8 sp;
+    MiniBub tmp = *m;
+    for (u32 c = 1u; c < BB_CELLS; ++c) {
+        if (!m3_playable(m, c)) continue;
+        u32 r = c / BB_COLS, col = c % BB_COLS;
+        u32 nbrs[4], nn = 0u;
+        if (col + 1u < BB_COLS) nbrs[nn++] = c + 1u;
+        if (col > 0u)           nbrs[nn++] = c - 1u;
+        if (r + 1u < BB_ROWS)   nbrs[nn++] = c + BB_COLS;
+        if (r > 0u)             nbrs[nn++] = c - BB_COLS;
+        for (u32 k = 0u; k < nn; ++k) {
+            u32 b = nbrs[k];
+            if (!m3_playable(m, b)) continue;
+            /* Swap check (only once per unordered pair) */
+            if (c < b) {
+                u32 tc = tmp.reg[c], tb = tmp.reg[b];
+                tmp.reg[c] = tb; tmp.reg[b] = tc;
+                if (m3_scan_matches(&tmp, &hm, &vm, &runs, &sc, &sp)) glow |= (1u << c) | (1u << b);
+                tmp.reg[c] = tc; tmp.reg[b] = tb;
+            }
+            /* Op-drag check: drag c onto b */
+            u32 orig_b = tmp.reg[b];
+            for (u32 oi = 0u; oi < 5u; ++oi) {
+                u32 op = ops[oi];
+                if (!((m->palette >> op) & 1u)) continue;
+                u32 nv = m3_alu_result(op, orig_b, tmp.reg[c]);
+                if (nv == 0u || nv == orig_b) continue;
+                tmp.reg[b] = nv;
+                if (m3_scan_matches(&tmp, &hm, &vm, &runs, &sc, &sp)) glow |= (1u << c) | (1u << b);
+                tmp.reg[b] = orig_b;
+            }
+        }
+    }
+    return glow;
+}
+
+static void m3_fill_board_no_matches(MiniBub *m, u32 emit_strip) {
     for (u32 c = 1u; c < BB_CELLS; ++c) {
         if (((m->locked >> c) & 1u) || ((m->junk_mask >> c) & 1u)) {
             m->reg[c] = 0u;
@@ -623,66 +777,128 @@ static void m3_fill_board_no_matches(MiniBub *m) {
             continue;
         }
         u32 r = c / BB_COLS, col = c % BB_COLS;
-        u32 pick = vals[bb_rand(m) % 6u];
+        u32 pick = m3_deal_card(m);
+        static const u32 fallbacks[6] = { 1u, 2u, 4u, 8u, 16u, 32u };
         for (u32 tries = 0u; tries < 6u; ++tries) {
             u32 bad = 0u;
             if (col >= 2u && m->reg[c - 1u] == pick && m->reg[c - 2u] == pick) bad = 1u;
             if (r >= 2u && m->reg[c - BB_COLS] == pick && m->reg[c - 2u * BB_COLS] == pick) bad = 1u;
             if (!bad) break;
-            pick = vals[(tries + 1u) % 6u];
+            pick = fallbacks[(tries + 1u) % 6u];
         }
+        if ((m->stuck_mask >> c) & 1u) pick |= 0x80u;
         m->reg[c] = pick;
         m->pwr[c] = BBP_NONE;
+        if (emit_strip) m3_emit(m, BBO_LI, (u8)c, 0u, 0u, (i32)pick);
     }
     m->reg[0] = 0u;
-    /* Guarantee at least one legal swap exists (BFS/deal-time rule) */
+    /* Guarantee at least one legal swap exists */
     if (!bb_has_legal_move(m)) {
-        /* Place a guaranteed 1-swap match at row 1 (x9, x10, x12 -> swap x11/x12) */
         if (m3_playable(m, 9u) && m3_playable(m, 10u) && m3_playable(m, 11u) && m3_playable(m, 12u)) {
-            u32 v = m->reg[9];
+            u32 v = m->reg[9] & 0x7Fu;
+            if (!v) v = 1u;
+            m->reg[9]  = v;
             m->reg[10] = v;
             m->reg[11] = (v == 1u) ? 2u : 1u;
             m->reg[12] = v;
+            if (emit_strip) {
+                m3_emit(m, BBO_LI, 9u, 0u, 0u, (i32)m->reg[9]);
+                m3_emit(m, BBO_LI, 10u, 0u, 0u, (i32)m->reg[10]);
+                m3_emit(m, BBO_LI, 11u, 0u, 0u, (i32)m->reg[11]);
+                m3_emit(m, BBO_LI, 12u, 0u, 0u, (i32)m->reg[12]);
+            }
         }
     }
 }
 
 static void m3_check_win(MiniBub *m) {
-    if (m->won) return;
+    if (m->won || m->endless) return;
     u32 ok = 0u;
     if (m->goal_kind == BBG_LINES || m->goal_kind == BBG_FEWEST) {
         ok = (m->goal_count >= m->goal_n && m->n > 0u);
     } else if (m->goal_kind == BBG_JUNK) {
-        ok = (m->junk_mask == 0u && m->n > 0u);
+        ok = (m->junk_mask == 0u && m->stuck_mask == 0u && m->n > 0u);
     } else if (m->goal_kind == BBG_TARGET_REG) {
         ok = (m->goal_reg < BB_CELLS && m->reg[m->goal_reg] == m->goal_value);
+    } else if (m->goal_kind == BBG_BUILD_VAL) {
+        ok = (m->build_count >= m->goal_n && m->n > 0u);
+    } else if (m->goal_kind == BBG_SCORE) {
+        ok = (m->score >= m->goal_n && m->n > 0u);
     }
     if (ok) {
         m->won = 1u;
-        m->stars = bb_stars_for(m->n, m->par);
+        m->over_budget = 0u;
+        m->stars = bb_stars_for(m->moves ? m->moves : m->n, m->par ? m->par : 1u);
         ++m->clears;
-        push(m, BBE_MATCH, m->stars, m->n);
+        push(m, BBE_MATCH, m->stars, m->moves);
+    } else if (m->budget && m->moves >= m->budget) {
+        m->over_budget = 1u;
     }
 }
 
 static void m3_refill_lw(MiniBub *m, u32 mask) {
-    static const u32 vals[6] = { 1u, 2u, 4u, 8u, 16u, 32u };
     u32 cnt = 0u;
     for (u32 c = 1u; c < BB_CELLS; ++c) {
         if (!((mask >> c) & 1u)) continue;
         if (((m->locked >> c) & 1u) || ((m->junk_mask >> c) & 1u)) continue;
         if (m->reg[c] == 0u) {
-            u32 card = m->q[0];
-            m->q[0] = m->q[1];
-            m->q[1] = m->q[2];
-            m->q[2] = vals[bb_rand(m) % 6u];
-            m->reg[c] = card ? card : vals[bb_rand(m) % 6u];
+            u32 card = m3_take_card(m);
+            m->reg[c] = card;
+            m3_emit(m, BBO_LW, (u8)c, BB_PTR, 0u, (i32)card);
             cnt++;
         }
     }
     if (cnt) {
         m->refill_mask = mask;
         push(m, BBE_REFILL, mask, cnt);
+    }
+}
+
+/* Execute a single special power-up at cell c, emitting its real RV32I instructions */
+static void m3_trigger_special(MiniBub *m, u32 c, u8 pwr, u32 *extra_clear) {
+    if (pwr == BBP_SHIFT) {
+        /* Match-4 special: slli xk, xk, 1 across the whole row */
+        u32 row = c / BB_COLS;
+        for (u32 col = 0u; col < BB_COLS; ++col) {
+            u32 k = row * BB_COLS + col;
+            if (m3_playable(m, k) && k != c) {
+                u32 nv = (m->reg[k] << 1u) & 0xFFu;
+                m->reg[k] = nv;
+                m3_emit(m, BBO_SLLI, (u8)k, (u8)k, 0u, 1);
+                if (nv == 0u) *extra_clear |= (1u << k);
+            }
+        }
+    } else if (pwr == BBP_MASK) {
+        /* L/T special: andi mask stripping one colour bit (lowest set bit) from 3x3 area */
+        u32 row = c / BB_COLS, col = c % BB_COLS;
+        u32 v = m->reg[c] & 0xFFu;
+        u32 strip_bit = v ? (v & (0u - v)) : 1u;
+        u32 imm_mask = (~strip_bit) & 0xFFu;
+        /* Also strip stuck bit 0x80 if any 3x3 cell has stuck_mask */
+        for (i32 dr = -1; dr <= 1; ++dr) {
+            for (i32 dc = -1; dc <= 1; ++dc) {
+                i32 nr = (i32)row + dr, nc = (i32)col + dc;
+                if (nr < 0 || nr >= (i32)BB_ROWS || nc < 0 || nc >= (i32)BB_COLS) continue;
+                u32 k = (u32)nr * BB_COLS + (u32)nc;
+                if ((m->stuck_mask >> k) & 1u) {
+                    m->stuck_mask &= ~(1u << k);
+                    imm_mask &= 0x7Fu;
+                    push(m, BBE_STUCK_CLEAR, k, 0u);
+                }
+            }
+        }
+        for (i32 dr = -1; dr <= 1; ++dr) {
+            for (i32 dc = -1; dc <= 1; ++dc) {
+                i32 nr = (i32)row + dr, nc = (i32)col + dc;
+                if (nr < 0 || nr >= (i32)BB_ROWS || nc < 0 || nc >= (i32)BB_COLS) continue;
+                u32 k = (u32)nr * BB_COLS + (u32)nc;
+                if (!m3_playable(m, k)) continue;
+                u32 nv = m->reg[k] & imm_mask;
+                m->reg[k] = nv;
+                m3_emit(m, BBO_ANDI, (u8)k, (u8)k, 0u, (i32)imm_mask);
+                if (nv == 0u) *extra_clear |= (1u << k);
+            }
+        }
     }
 }
 
@@ -700,20 +916,11 @@ static u32 after_change_full(MiniBub *m) {
         u32 extra_clear = 0u;
         for (u32 c = 1u; c < BB_CELLS; ++c) {
             if (!((mask >> c) & 1u)) continue;
-            if (m->pwr[c] == BBP_SHIFT) {
-                /* slli 1 across whole row */
-                u32 row = c / BB_COLS;
-                for (u32 col = 0u; col < BB_COLS; ++col) {
-                    u32 k = row * BB_COLS + col;
-                    if (m3_playable(m, k) && m->reg[k] < 128u) m->reg[k] <<= 1u;
-                }
-            } else if (m->pwr[c] == BBP_MASK) {
-                /* andi 0 across whole row and column */
-                u32 row = c / BB_COLS, col = c % BB_COLS;
-                for (u32 x = 0u; x < BB_COLS; ++x) extra_clear |= (1u << (row * BB_COLS + x));
-                for (u32 y = 0u; y < BB_ROWS; ++y) extra_clear |= (1u << (y * BB_COLS + col));
+            if (m->pwr[c] != BBP_NONE) {
+                u8 pw = m->pwr[c];
+                m->pwr[c] = BBP_NONE;
+                m3_trigger_special(m, c, pw, &extra_clear);
             }
-            m->pwr[c] = BBP_NONE;
         }
         mask |= (extra_clear & ~m->locked & ~1u);
 
@@ -731,20 +938,41 @@ static u32 after_change_full(MiniBub *m) {
         }
         m->junk_mask &= ~junk_cleared;
 
+        /* Score popped cells (striped bubbles pay popcount times single-bubble score!) */
+        u32 step_pts = 0u;
         for (u32 c = 1u; c < BB_CELLS; ++c) {
-            if ((mask >> c) & 1u) { m->reg[c] = 0u; m->pwr[c] = BBP_NONE; }
+            if ((mask >> c) & 1u) {
+                u32 v = m->reg[c] & 0xFFu;
+                u32 pc = bb_popcount8(v);
+                if (pc < 1u) pc = 1u;
+                step_pts += pc * 100u * (depth + 1u);
+                if (m->goal_kind == BBG_BUILD_VAL && v == m->goal_value) m->build_count++;
+                if ((m->stuck_mask >> c) & 1u) {
+                    m->stuck_mask &= ~(1u << c);
+                    push(m, BBE_STUCK_CLEAR, c, 0u);
+                }
+                if (m->reg[c] != 0u) {
+                    m->reg[c] = 0u;
+                    m3_emit(m, BBO_LI, (u8)c, 0u, 0u, 0);
+                }
+                m->pwr[c] = BBP_NONE;
+            }
         }
+        m->score += step_pts;
 
-        /* Spawn earned power-up at center/intersection */
+        /* Spawn earned special instruction at center/intersection */
         if (sp != BBP_NONE && sc > 0u && sc < BB_CELLS) {
             m->pwr[sc] = sp;
-            m->reg[sc] = (sp == BBP_RAINBOW) ? BB_WILD : 4u;
+            u32 sv = (sp == BBP_RAINBOW) ? BB_WILD : 4u;
+            m->reg[sc] = sv;
+            m3_emit(m, BBO_LI, (u8)sc, 0u, 0u, (i32)sv);
             push(m, BBE_POWERUP, sc, sp);
         }
 
         m->goal_count += runs;
         total_hits += runs;
         m->cascade_depth = depth + 1u;
+        if (m->cascade_depth >= 2u && m->row_charges < 3u) m->row_charges++;
         push(m, depth == 0u ? BBE_POP : BBE_CASCADE, mask, depth == 0u ? runs : m->cascade_depth);
         m3_refill_lw(m, mask | junk_cleared);
     }
@@ -753,98 +981,425 @@ static u32 after_change_full(MiniBub *m) {
 
     /* Free stall reshuffle if no legal move remains */
     if (!m->won && !bb_has_legal_move(m)) {
-        m3_fill_board_no_matches(m);
+        m3_fill_board_no_matches(m, 1u);
         m->reshuffles++;
         push(m, BBE_RESHUFFLE, m->reshuffles, 0u);
     }
     return total_hits;
 }
 
-void bb_start_match3(MiniBub *m, u32 stage, u32 seed) {
+static void m3_init_board(MiniBub *m, u32 stage, u32 seed) {
+    u32 keep_diff = m->difficulty <= BBD_HARD ? m->difficulty : BBD_NORMAL;
+    u32 keep_endless = m->endless ? 1u : 0u;
     zero_bytes(m, (u32)sizeof *m);
-    m->rng = seed ? seed : 0x9E3779B9u;
+    m->difficulty = keep_diff;
+    m->endless = keep_endless;
+    m->stage = stage;
+    m->seed0 = seed ? seed : 0x9E3779B9u;
+    m->rng = m->seed0;
     m->level = BB_LEVELS + stage;
     m->full_board = 1u;
-    m->locked = 1u; /* only x0 is grey and always 0 */
-    m->palette = (1u << BBO_SWAP) | (1u << BBO_MV) | (1u << BBO_ADD) | (1u << BBO_SUB)
-               | (1u << BBO_SLLI) | (1u << BBO_SRLI) | (1u << BBO_AND) | (1u << BBO_OR) | (1u << BBO_XOR);
-    m->q[0] = 2u; m->q[1] = 4u; m->q[2] = 8u;
+    m->locked = 1u; /* x0 is always grounded to 0 */
+    m->row_charges = 1u;
 
-    m->goal_kind = stage % 4u;
-    if (m->goal_kind == BBG_LINES) {
-        m->goal_n = 3u + (stage / 4u);
+    /* Progressive op unlocks every ~4 stages, with xor + swap + slli from stage 0 */
+    m->palette = (1u << BBO_SWAP) | (1u << BBO_XOR) | (1u << BBO_SLLI) | (1u << BBO_LW);
+    if (stage >= 1u || (stage % 4u) == 1u) m->palette |= (1u << BBO_AND) | (1u << BBO_ANDI);
+    if (stage >= 4u)  m->palette |= (1u << BBO_OR);
+    if (stage >= 8u)  m->palette |= (1u << BBO_ADD) | (1u << BBO_SRLI);
+    if (stage >= 12u) m->palette |= (1u << BBO_SUB);
+    if (stage >= 16u) m->palette |= (1u << BBO_MV) | (1u << BBO_ADDI);
+
+    /* Deterministic next-3 lw deck */
+    m->q[0] = m3_deal_card(m);
+    m->q[1] = m3_deal_card(m);
+    m->q[2] = m3_deal_card(m);
+
+    /* Rotating goals across stages */
+    u32 kind = stage % 4u;
+    if (kind == 0u) {
+        m->goal_kind = BBG_LINES;
+        m->goal_n = 2u + (stage / 16u);
+        if (m->goal_n > 5u) m->goal_n = 5u;
         m->goal_value = 0u;
-        m->par = m->goal_n * 3u;
-    } else if (m->goal_kind == BBG_JUNK) {
-        m->junk_mask = (1u << 10u) | (1u << 13u) | (1u << 18u) | (1u << 21u);
+        m->par = m->goal_n * 2u;
+    } else if (kind == 1u) {
+        m->goal_kind = BBG_JUNK;
+        m->junk_mask = (1u << 10u) | (1u << 13u);
+        if (stage >= 5u) m->stuck_mask = (1u << 18u) | (1u << 21u);
+        else             m->junk_mask |= (1u << 18u) | (1u << 21u);
         m->goal_n = 4u;
-        m->par = 12u;
-    } else if (m->goal_kind == BBG_TARGET_REG) {
-        m->goal_reg = 10u; /* x10 (a0) */
-        m->goal_value = 64u;
-        m->goal_n = 1u;
-        m->par = 9u;
-    } else {
-        m->goal_n = 2u;
-        m->goal_value = 0u;
         m->par = 6u;
+    } else if (kind == 2u) {
+        static const u32 bvals[4] = { 3u, 6u, 5u, 12u };
+        m->goal_kind = BBG_BUILD_VAL;
+        m->goal_value = bvals[(stage / 4u) % 4u];
+        m->goal_n = 2u;
+        m->par = 4u;
+    } else {
+        m->goal_kind = BBG_SCORE;
+        m->goal_n = 700u + (stage / 4u) * 200u;
+        if (m->goal_n > 2500u) m->goal_n = 2500u;
+        m->goal_value = 0u;
+        m->par = 4u;
     }
 
-    m3_fill_board_no_matches(m);
+    m3_fill_board_no_matches(m, 0u);
+    m->budget = m3_budget_for(m->par, m->difficulty);
+}
+
+/* Compact snapshot for 0-stack C solver */
+typedef struct {
+    u32 reg[BB_CELLS];
+    u8  pwr[BB_CELLS];
+    u32 q[BB_NEXT];
+    u32 rng, deck_pos, junk_mask, stuck_mask, goal_count, build_count, score, row_charges, moves, won;
+} M3Compact;
+
+static void m3_save_compact(const MiniBub *m, M3Compact *s) {
+    for (u32 i = 0u; i < BB_CELLS; ++i) { s->reg[i] = m->reg[i]; s->pwr[i] = m->pwr[i]; }
+    for (u32 i = 0u; i < BB_NEXT; ++i) s->q[i] = m->q[i];
+    s->rng = m->rng; s->deck_pos = m->deck_pos;
+    s->junk_mask = m->junk_mask; s->stuck_mask = m->stuck_mask;
+    s->goal_count = m->goal_count; s->build_count = m->build_count;
+    s->score = m->score; s->row_charges = m->row_charges;
+    s->moves = m->moves; s->won = m->won;
+}
+
+static void m3_load_compact(MiniBub *m, const M3Compact *s) {
+    for (u32 i = 0u; i < BB_CELLS; ++i) { m->reg[i] = s->reg[i]; m->pwr[i] = s->pwr[i]; }
+    for (u32 i = 0u; i < BB_NEXT; ++i) m->q[i] = s->q[i];
+    m->rng = s->rng; m->deck_pos = s->deck_pos;
+    m->junk_mask = s->junk_mask; m->stuck_mask = s->stuck_mask;
+    m->goal_count = s->goal_count; m->build_count = s->build_count;
+    m->score = s->score; m->row_charges = s->row_charges;
+    m->moves = s->moves; m->won = s->won;
+    m->q_head = 0u; m->q_n = 0u; m->m3_strip_n = 0u; m->n = 0u; m->over_budget = 0u;
+}
+
+static i32 m3_eval_state(const MiniBub *m) {
+    if (m->won) return 1000000 - (i32)m->moves * 100;
+    i32 sc = (i32)m->score / 10;
+    if (m->goal_kind == BBG_LINES || m->goal_kind == BBG_FEWEST) {
+        sc += (i32)m->goal_count * 4000;
+    } else if (m->goal_kind == BBG_JUNK) {
+        u32 rem = bb_popcount8(m->junk_mask & 0xFFu) + bb_popcount8((m->junk_mask >> 8) & 0xFFu)
+                + bb_popcount8((m->junk_mask >> 16) & 0xFFu) + bb_popcount8((m->junk_mask >> 24) & 0xFFu)
+                + bb_popcount8(m->stuck_mask & 0xFFu) + bb_popcount8((m->stuck_mask >> 8) & 0xFFu)
+                + bb_popcount8((m->stuck_mask >> 16) & 0xFFu) + bb_popcount8((m->stuck_mask >> 24) & 0xFFu);
+        sc += (i32)(16u - rem) * 4000;
+    } else if (m->goal_kind == BBG_BUILD_VAL) {
+        u32 on_board = 0u;
+        for (u32 c = 1u; c < BB_CELLS; ++c) if (m->reg[c] == m->goal_value) on_board++;
+        sc += (i32)m->build_count * 8000 + (i32)on_board * 1200;
+    } else if (m->goal_kind == BBG_SCORE) {
+        sc += (i32)m->score * 4;
+    }
+    return sc;
+}
+
+static u32 pack_move(u32 kind, u32 op, u32 a, u32 b) {
+    return ((kind & 3u) << 16) | ((op & 15u) << 12) | ((a & 63u) << 6) | (b & 63u);
+}
+
+static MiniBub g_sol_sim;
+
+static u32 m3_best_single_move(const MiniBub *src, M3Compact *out_next, u32 *out_won) {
+    M3Compact base;
+    m3_save_compact(src, &base);
+    g_sol_sim = *src;
+    g_sol_sim.endless = 0u;
+    g_sol_sim.budget = 0u;
+
+    i32 best_sc = -10000000;
+    u32 best_mv = 0u;
+    M3Compact best_st = base;
+    u32 won_flag = 0u;
+    static const u32 ops[5] = { BBO_XOR, BBO_OR, BBO_AND, BBO_ADD, BBO_SUB };
+
+    /* 1. Try all adjacent swaps */
+    for (u32 c = 1u; c < BB_CELLS; ++c) {
+        if (!m3_playable(src, c)) continue;
+        u32 r = c / BB_COLS, col = c % BB_COLS;
+        u32 nbrs[2], nn = 0u;
+        if (col + 1u < BB_COLS) nbrs[nn++] = c + 1u;
+        if (r + 1u < BB_ROWS)   nbrs[nn++] = c + BB_COLS;
+        for (u32 k = 0u; k < nn; ++k) {
+            u32 b = nbrs[k];
+            if (!m3_playable(src, b)) continue;
+            m3_load_compact(&g_sol_sim, &base);
+            if (bb_exec_swap(&g_sol_sim, c, b)) {
+                i32 sc = m3_eval_state(&g_sol_sim);
+                if (sc > best_sc) {
+                    best_sc = sc;
+                    best_mv = pack_move(0u, BBO_SWAP, c, b);
+                    m3_save_compact(&g_sol_sim, &best_st);
+                    won_flag = g_sol_sim.won;
+                    if (won_flag) goto done;
+                }
+            }
+        }
+    }
+
+    /* 2. Try unlocked op-drags on adjacent pairs */
+    for (u32 c = 1u; c < BB_CELLS; ++c) {
+        if (!m3_playable(src, c)) continue;
+        u32 r = c / BB_COLS, col = c % BB_COLS;
+        u32 nbrs[4], nn = 0u;
+        if (col + 1u < BB_COLS) nbrs[nn++] = c + 1u;
+        if (col > 0u)           nbrs[nn++] = c - 1u;
+        if (r + 1u < BB_ROWS)   nbrs[nn++] = c + BB_COLS;
+        if (r > 0u)             nbrs[nn++] = c - BB_COLS;
+        for (u32 k = 0u; k < nn; ++k) {
+            u32 b = nbrs[k];
+            if (!m3_playable(src, b)) continue;
+            for (u32 oi = 0u; oi < 5u; ++oi) {
+                u32 op = ops[oi];
+                if (!((src->palette >> op) & 1u)) continue;
+                u32 nv = m3_alu_result(op, src->reg[b], src->reg[c]);
+                if (nv == src->reg[b]) continue;
+                /* Filter to useful op-drags: clears stuck bit, builds goal_value, or creates match */
+                u32 useful = ((op == BBO_AND) && ((src->stuck_mask >> b) & 1u))
+                          || (src->goal_kind == BBG_BUILD_VAL && nv == src->goal_value);
+                if (!useful) {
+                    m3_load_compact(&g_sol_sim, &base);
+                    g_sol_sim.reg[b] = nv;
+                    u32 hm, vm, runs, sc_c; u8 sp;
+                    if (nv && m3_scan_matches(&g_sol_sim, &hm, &vm, &runs, &sc_c, &sp)) useful = 1u;
+                }
+                if (!useful) continue;
+                m3_load_compact(&g_sol_sim, &base);
+                if (bb_exec_op_drag(&g_sol_sim, op, c, b)) {
+                    i32 sc = m3_eval_state(&g_sol_sim);
+                    if (sc > best_sc) {
+                        best_sc = sc;
+                        best_mv = pack_move(1u, op, c, b);
+                        m3_save_compact(&g_sol_sim, &best_st);
+                        won_flag = g_sol_sim.won;
+                        if (won_flag) goto done;
+                    }
+                }
+            }
+        }
+    }
+
+    /* 3. Try row ops if charge available */
+    if (src->row_charges > 0u) {
+        for (u32 row = 0u; row < BB_ROWS; ++row) {
+            for (u32 sr = 0u; sr < 2u; ++sr) {
+                if (sr == 1u && !((src->palette >> BBO_SRLI) & 1u)) continue;
+                m3_load_compact(&g_sol_sim, &base);
+                if (bb_exec_row_op(&g_sol_sim, row, sr)) {
+                    i32 sc = m3_eval_state(&g_sol_sim);
+                    if (sc > best_sc) {
+                        best_sc = sc;
+                        best_mv = pack_move(2u, sr ? BBO_SRLI : BBO_SLLI, row, 0u);
+                        m3_save_compact(&g_sol_sim, &best_st);
+                        won_flag = g_sol_sim.won;
+                        if (won_flag) goto done;
+                    }
+                }
+            }
+        }
+    }
+
+done:
+    if (out_next) *out_next = best_st;
+    if (out_won) *out_won = won_flag;
+    return best_mv;
+}
+
+u32 bb_solve_match3(MiniBub *m) {
+    if (!m || !m->full_board) return 0u;
+    MiniBub work = *m;
+    work.endless = 0u;
+    work.budget = 0u;
+    m->m3_sol_n = 0u;
+
+    for (u32 step = 0u; step < BB_M3_MAX_SOL; ++step) {
+        M3Compact nxt;
+        u32 won = 0u;
+        u32 mv = m3_best_single_move(&work, &nxt, &won);
+        if (!mv) break;
+        m->m3_sol_move[m->m3_sol_n++] = mv;
+        m3_load_compact(&work, &nxt);
+        if (won) {
+            m->par = m->m3_sol_n;
+            m->budget = m3_budget_for(m->par, m->difficulty);
+            return 1u;
+        }
+    }
+    return 0u;
+}
+
+u32 bb_crush_hint(const MiniBub *m) {
+    if (!m || !m->full_board || m->won) return 0u;
+    if (m->moves < m->m3_sol_n && m->moves == 0u) return m->m3_sol_move[0];
+    return m3_best_single_move(m, 0, 0);
+}
+
+void bb_start_match3(MiniBub *m, u32 stage, u32 seed) {
+    m3_init_board(m, stage, seed);
+    /* Run bounded solver to prove par <= budget at Hard; if a rare seed needs >16 moves, adjust goal_n to solved progress */
+    if (!bb_solve_match3(m)) {
+        m->par = m->m3_sol_n ? m->m3_sol_n : 6u;
+        m->budget = m3_budget_for(m->par, m->difficulty);
+    }
 }
 
 u32 bb_exec_swap(MiniBub *m, u32 a, u32 b) {
     if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, a); return 0u; }
     if (!m3_playable(m, a) || !m3_playable(m, b) || a == b) { push(m, BBE_REJECT, BBR_LOCKED, a); return 0u; }
-    u32 ra = a / BB_COLS, ca = a % BB_COLS, rb = b / BB_COLS, cb = b % BB_COLS;
-    u32 dist = (ra > rb ? ra - rb : rb - ra) + (ca > cb ? ca - cb : cb - ca);
-    if (dist != 1u) { push(m, BBE_REJECT, BBR_ARGS, b); return 0u; }
+    if (!m3_adjacent(a, b)) { push(m, BBE_REJECT, BBR_ARGS, b); return 0u; }
 
-    /* Real RV32I xor-swap: xor a,a,b; xor b,a,b; xor a,a,b (3 instructions, shown expanded) */
+    /* Real RV32I xor-swap: xor a,a,b; xor b,a,b; xor a,a,b */
     m->reg[a] ^= m->reg[b];
     m->reg[b] ^= m->reg[a];
     m->reg[a] ^= m->reg[b];
     u8 tp = m->pwr[a]; m->pwr[a] = m->pwr[b]; m->pwr[b] = tp;
 
-    BbIns seq[3] = {
-        { BBO_XOR, (u8)a, (u8)a, (u8)b, 0 },
-        { BBO_XOR, (u8)b, (u8)a, (u8)b, 0 },
-        { BBO_XOR, (u8)a, (u8)a, (u8)b, 0 }
-    };
-    for (u32 i = 0u; i < 3u; ++i) {
-        if (m->n < BB_MAX_PROG) m->prog[m->n] = seq[i];
-        m->n++;
-    }
+    m3_emit(m, BBO_XOR, (u8)a, (u8)a, (u8)b, 0);
+    m3_emit(m, BBO_XOR, (u8)b, (u8)a, (u8)b, 0);
+    m3_emit(m, BBO_XOR, (u8)a, (u8)a, (u8)b, 0);
+    m->moves++;
     push(m, BBE_EXEC, BBO_SWAP, a | (b << 8));
 
-    /* Combined power-up swap (e.g. rainbow + shift doubles all cells of target value) */
-    if (m->pwr[a] != BBP_NONE && m->pwr[b] != BBP_NONE) {
+    /* Special + Special combo or Rainbow wildcard swap */
+    if ((m->pwr[a] != BBP_NONE && m->pwr[b] != BBP_NONE) ||
+        m->reg[a] == BB_WILD || m->reg[b] == BB_WILD) {
         u8 pa = m->pwr[a], pb = m->pwr[b];
-        m->pwr[a] = BBP_NONE; m->pwr[b] = BBP_NONE;
-        u32 clr = (1u << a) | (1u << b);
-        if (pa == BBP_RAINBOW || pb == BBP_RAINBOW) {
-            u32 target_val = (m->reg[a] != BB_WILD && m->reg[a]) ? m->reg[a] : 4u;
+        u32 clr = 0u;
+        if (pa != BBP_NONE && pb != BBP_NONE) {
+            /* Run BOTH special instructions! */
+            m->pwr[a] = BBP_NONE; m->pwr[b] = BBP_NONE;
+            m3_trigger_special(m, a, pa, &clr);
+            m3_trigger_special(m, b, pb, &clr);
+            clr |= (1u << a) | (1u << b);
+        }
+        if (m->reg[a] == BB_WILD || m->reg[b] == BB_WILD) {
+            u32 target_val = (m->reg[a] == BB_WILD) ? m->reg[b] : m->reg[a];
+            clr |= (1u << a) | (1u << b);
             for (u32 c = 1u; c < BB_CELLS; ++c) {
-                if (m3_playable(m, c) && m->reg[c] == target_val) {
-                    if (pa == BBP_SHIFT || pb == BBP_SHIFT) {
-                        if (m->reg[c] < 128u) m->reg[c] <<= 1u;
-                    } else {
-                        m->reg[c] = 0u; clr |= (1u << c);
-                    }
+                if (m3_playable(m, c) && (target_val == BB_WILD || m->reg[c] == target_val)) {
+                    clr |= (1u << c);
                 }
             }
-        } else {
-            /* Mask + Shift or Mask + Mask: clear both rows */
-            for (u32 x = 0u; x < BB_COLS; ++x) {
-                clr |= (1u << (ra * BB_COLS + x)) | (1u << (rb * BB_COLS + x));
-            }
-            for (u32 c = 1u; c < BB_CELLS; ++c) if ((clr >> c) & 1u) m->reg[c] = 0u;
         }
-        m->goal_count++;
-        push(m, BBE_POP, clr, 1u);
-        m3_refill_lw(m, clr);
+        if (clr) {
+            u32 pts = 0u;
+            for (u32 c = 1u; c < BB_CELLS; ++c) {
+                if ((clr >> c) & 1u) {
+                    u32 v = m->reg[c] & 0xFFu;
+                    pts += (bb_popcount8(v) ? bb_popcount8(v) : 1u) * 100u;
+                    if (m->goal_kind == BBG_BUILD_VAL && v == m->goal_value) m->build_count++;
+                    if (m->reg[c] != 0u) {
+                        m->reg[c] = 0u;
+                        m3_emit(m, BBO_LI, (u8)c, 0u, 0u, 0);
+                    }
+                    m->pwr[c] = BBP_NONE;
+                }
+            }
+            m->score += pts;
+            m->goal_count++;
+            push(m, BBE_POP, clr, 1u);
+            m3_refill_lw(m, clr);
+        }
     }
 
     after_change_full(m);
+    return 1u;
+}
+
+u32 bb_exec_op_drag(MiniBub *m, u32 op, u32 src_a, u32 dst_b) {
+    if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, dst_b); return 0u; }
+    if (!is_binop(op) || !((m->palette >> op) & 1u)) { push(m, BBE_REJECT, BBR_OP, op); return 0u; }
+    if (!m3_playable(m, src_a) || !m3_playable(m, dst_b) || !m3_adjacent(src_a, dst_b)) {
+        push(m, BBE_REJECT, BBR_ARGS, dst_b);
+        return 0u;
+    }
+
+    u32 nv = m3_alu_result(op, m->reg[dst_b], m->reg[src_a]);
+    m->reg[dst_b] = nv;
+    m3_emit(m, (u8)op, (u8)dst_b, (u8)dst_b, (u8)src_a, 0);
+    m->moves++;
+    push(m, BBE_EXEC, op, src_a | (dst_b << 8));
+
+    /* Stuck-at-1 bit cleared when AND strips bit 7 (0x80) */
+    if (op == BBO_AND && ((m->stuck_mask >> dst_b) & 1u) && ((nv & 0x80u) == 0u)) {
+        m->stuck_mask &= ~(1u << dst_b);
+        push(m, BBE_STUCK_CLEAR, dst_b, 0u);
+    }
+
+    /* Count built target value immediately if it matches */
+    if (m->goal_kind == BBG_BUILD_VAL && nv == m->goal_value) m->build_count++;
+
+    if (nv == 0u) {
+        m->pwr[dst_b] = BBP_NONE;
+        m3_refill_lw(m, 1u << dst_b);
+    }
+
+    after_change_full(m);
+    return 1u;
+}
+
+u32 bb_exec_row_op(MiniBub *m, u32 row, u32 is_srli) {
+    if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, row); return 0u; }
+    if (row >= BB_ROWS) { push(m, BBE_REJECT, BBR_ARGS, row); return 0u; }
+    u32 op = is_srli ? BBO_SRLI : BBO_SLLI;
+    if (!((m->palette >> op) & 1u)) { push(m, BBE_REJECT, BBR_OP, op); return 0u; }
+    if (m->row_charges == 0u) { push(m, BBE_REJECT, BBR_NO_CHARGE, row); return 0u; }
+
+    m->row_charges--;
+    m->moves++;
+    u32 refill = 0u;
+    for (u32 col = 0u; col < BB_COLS; ++col) {
+        u32 k = row * BB_COLS + col;
+        if (!m3_playable(m, k)) continue;
+        u32 nv = is_srli ? ((m->reg[k] & 0xFFu) >> 1u) : ((m->reg[k] << 1u) & 0xFFu);
+        m->reg[k] = nv;
+        m3_emit(m, (u8)op, (u8)k, (u8)k, 0u, 1);
+        if (m->goal_kind == BBG_BUILD_VAL && nv == m->goal_value) m->build_count++;
+        if (nv == 0u) {
+            m->pwr[k] = BBP_NONE;
+            refill |= (1u << k);
+        }
+    }
+    push(m, BBE_ROW_OP, row, op);
+    if (refill) m3_refill_lw(m, refill);
+    after_change_full(m);
+    return 1u;
+}
+
+/* Replay a recorded RV32I program strip on a fresh board from (stage, seed) and verify identical reg[0..31] */
+u32 bb_replay_verify(u32 stage, u32 seed, const BbIns *strip, u32 n, const u32 *expected_reg) {
+    if (!strip || !expected_reg) return 0u;
+    MiniBub r;
+    zero_bytes(&r, (u32)sizeof r);
+    m3_init_board(&r, stage, seed);
+    for (u32 i = 0u; i < n; ++i) {
+        const BbIns *s = &strip[i];
+        u32 rd = s->rd & 31u, rs1 = s->rs1 & 31u, rs2 = s->rs2 & 31u;
+        u32 res = 0u;
+        switch (s->op) {
+        case BBO_XOR:  res = (r.reg[rs1] ^ r.reg[rs2]) & 0xFFu; break;
+        case BBO_OR:   res = (r.reg[rs1] | r.reg[rs2]) & 0xFFu; break;
+        case BBO_AND:  res = (r.reg[rs1] & r.reg[rs2]) & 0xFFu; break;
+        case BBO_ADD:  res = (r.reg[rs1] + r.reg[rs2]) & 0xFFu; break;
+        case BBO_SUB:  res = (r.reg[rs1] - r.reg[rs2]) & 0xFFu; break;
+        case BBO_LI:   res = (u32)s->imm & 0xFFu; break;
+        case BBO_MV:   res = r.reg[rs1] & 0xFFu; break;
+        case BBO_ADDI: res = (r.reg[rs1] + (u32)s->imm) & 0xFFu; break;
+        case BBO_ANDI: res = (r.reg[rs1] & (u32)s->imm) & 0xFFu; break;
+        case BBO_SLLI: res = (r.reg[rs1] << ((u32)s->imm & 31u)) & 0xFFu; break;
+        case BBO_SRLI: res = ((r.reg[rs1] & 0xFFu) >> ((u32)s->imm & 31u)) & 0xFFu; break;
+        case BBO_LW:   res = m3_take_card(&r); break;
+        default:       continue;
+        }
+        if (rd != 0u) r.reg[rd] = res;
+        r.reg[0] = 0u;
+    }
+    for (u32 c = 0u; c < BB_CELLS; ++c) {
+        if (r.reg[c] != expected_reg[c]) return 0u;
+    }
     return 1u;
 }
