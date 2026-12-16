@@ -640,39 +640,44 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   let mbc = 0;
   const beSrc = readFileSync(new URL('../web/bubbles_engine.js', import.meta.url), 'utf8');
   const be = await import('data:text/javascript;base64,' + Buffer.from(beSrc).toString('base64'));
+  // #88: stripeBands() pure helper & BIT_COLOURS palette
+  if (be.BIT_COLOURS.length !== 8) mbc++;
+  if (JSON.stringify(be.stripeBands(1)) !== '[0]') mbc++;
+  if (JSON.stringify(be.stripeBands(3)) !== '[0,1]') mbc++;
+  if (JSON.stringify(be.stripeBands(7)) !== '[0,1,2]') mbc++;
+  if (be.stripeBands(255).length !== 8) mbc++;
   if (be.LEVELS.length !== 13 || be.STAGES_PER_LEVEL !== 8 || be.TOTAL_STAGES !== 104) mbc++;
-  // Every 8 cleared stages unlocks the next level & command (0..12)
-  if (be.unlockedLevelCount(0) !== 1 || be.unlockedLevelCount(8) !== 2 || be.unlockedLevelCount(96) !== 13) mbc++;
-  // Fresh stage 0 has valid moves and no initial matches
-  const st0 = be.createGameState(0, 12345);
-  if (be.findMatchGroups(st0.grid).length !== 0) mbc++;
-  if (be.findValidMoves(st0.grid).length === 0) mbc++;
-  // Valid swap scores points and decrements moves
-  const mv = be.findValidMoves(st0.grid)[0];
-  const mBefore = st0.movesLeft;
-  const rOk = be.trySwap(st0, mv.r1, mv.c1, mv.r2, mv.c2);
-  if (!rOk.valid || st0.movesLeft !== mBefore - 1 || st0.score <= 0) mbc++;
-  // Stage 3+ includes unmovable rocks (SP_ROCK) that cannot be swapped
-  const st3 = be.createGameState(3, 9999);
-  let rockPos = null;
-  for (let r = 0; r < be.GRID && !rockPos; r++) {
-    for (let c = 0; c < be.GRID && !rockPos; c++) {
-      if (st3.grid[r][c]?.special === be.SP_ROCK) rockPos = { r, c };
-    }
-  }
-  if (!rockPos) mbc++;
-  else {
-    const rBad = be.trySwap(st3, rockPos.r, rockPos.c, rockPos.r, Math.min(7, rockPos.c + 1));
-    if (rBad.valid) mbc++;
-  }
-  // Clickable Register Command booster (addi row blast) clears row and consumes 1 charge
-  const stB = be.createGameState(1, 54321);
-  const chBefore = stB.boosterCharges;
-  const rBoost = be.useCommandBooster(stB, 'addi', 2, 2);
-  if (!rBoost.valid || stB.boosterCharges > chBefore) mbc++;
-  // Standalone bubbles.html exists with strict CSP
+
+  // #89: Deterministic deck & daily seed via core.wasm
+  const dSeed = be.dailySeed(new Date('2026-12-16T00:00:00Z'));
+  if (dSeed !== 20261216) mbc++;
+  ex.bub_start_match3(6, dSeed);
+  const snapA = Array.from({ length: 32 }, (_, i) => ex.bub_reg(i));
+  const deckA = [ex.bub_card(0), ex.bub_card(1), ex.bub_card(2)];
+  ex.bub_start_match3(6, dSeed);
+  const snapB = Array.from({ length: 32 }, (_, i) => ex.bub_reg(i));
+  const deckB = [ex.bub_card(0), ex.bub_card(1), ex.bub_card(2)];
+  if (JSON.stringify(snapA) !== JSON.stringify(snapB)) mbc++;
+  if (JSON.stringify(deckA) !== JSON.stringify(deckB)) mbc++;
+
+  // #89: Op wheel preview + xor op-drag + RV32I strip encoding + replay verification
+  const pv = ex.bub_preview_op(be.OP_XOR, 9, 10);
+  if (pv === 0xFFFFFFFF || pv !== ((ex.bub_reg(10) ^ ex.bub_reg(9)) & 0xFF)) mbc++;
+  if (ex.bub_op_drag(be.OP_XOR, 9, 10) !== 1) mbc++;
+  if (ex.bub_strip_len() < 1 || ex.bub_prog_word(0) === 0) mbc++;
+  if (ex.bub_replay_ok() !== 1) mbc++;
+
+  // #89: Row op (slli) via core.wasm
+  ex.bub_start_match3(0, 7777);
+  if (ex.bub_row_charges() < 1) mbc++;
+  if (ex.bub_row_op(1, 0) !== 1) mbc++;
+  if (ex.bub_replay_ok() !== 1) mbc++;
+
+  // #89: Standalone bubbles.html structure (Register Crush, zero Candy Crush branding, no loss screen)
   const bHtml = readFileSync(new URL('../web/bubbles.html', import.meta.url), 'utf8');
-  if (!bHtml.includes('bc-road-canvas') || !bHtml.includes('bc-cmd-bar')) mbc++;
+  if (!bHtml.includes('bc-op-wheel') || !bHtml.includes('bc-row-popover') || !bHtml.includes('bc-strip-list')) mbc++;
+  if (!bHtml.includes('bc-deck-slots') || !bHtml.includes('bc-over-banner') || !bHtml.includes('bc-details-btn')) mbc++;
+  if (/candy crush|out of moves/i.test(bHtml)) mbc++;
   if (mbc) { console.log('bubbles_crush_standalone failed:', mbc); fail++; } else console.log('bubbles_crush_standalone ok');
 }
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

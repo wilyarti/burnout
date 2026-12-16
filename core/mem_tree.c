@@ -1003,4 +1003,6 @@ MT_EXPORT u32 mt_w_addr_field(u32 addr, u32 field) {
     if (field == 3u) return row;
     return col;
 }
+#else
+u32 mt_w_repaired_mask(void) { return 0u; }
 #endif
