@@ -68,7 +68,7 @@ function saveSolvedPuzzle(ch, pIdx, allSolvedInChapter, chapterPuzzles) {
   } catch {}
 }
 
-export function createCourseModal({ rfEx, telemetry, onChapterCompleted }) {
+export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisibilityChange }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const modal = document.getElementById('rf-course-modal');
   const titleEl = document.getElementById('rf-course-title');
@@ -97,7 +97,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted }) {
 
   function close() {
     if (modal && !modal.hidden) {
-      modal.hidden = true;
+      if (onVisibilityChange) onVisibilityChange(false); else modal.hidden = true;
       emit('course_close', { chapter: curChapter, puzzle: chapterPuzzles[curPos] ?? -1 });
     }
   }
@@ -389,7 +389,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted }) {
   async function openChapter(ch, startPuzzle = -1) {
     if (!modal) return;
     curChapter = Math.max(0, Math.min(9, ch | 0));
-    modal.hidden = false;
+    if (onVisibilityChange) onVisibilityChange(true); else modal.hidden = false;
     if (bodyEl) bodyEl.replaceChildren(h('div', 'mt-fb-hint', 'Loading interactive RV32I course bench…'));
     await ensureCore();
     const cx = core.ex;

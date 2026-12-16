@@ -1,7 +1,7 @@
 <!doctype html>
-<!-- BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30, #36, #45, #48, #60, #69, #74).
+<!-- BURNOUT: Refresh — EMP Memory Tree Repair & RV32I/ARM64 Control-Loop Bench (Issues #30–#91).
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
-<html lang="en" data-theme="soft">
+<html lang="en" data-theme="pastel">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,205 +11,289 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#FFF8EF">
+<meta name="theme-color" content="#f4f1ec">
 <meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261216.51">
+<link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261216.53">
-<script type="module" src="refresh.js?v=20261216.53"></script>
+<link rel="stylesheet" href="nk.css?v=20261216.91">
+<link rel="stylesheet" href="refresh.css?v=20261216.91">
+<script type="module" src="refresh.js?v=20261216.91"></script>
 </head>
 <body>
-<main id="rf-app" class="rf-app rf-ws">
-  <!-- Full-viewport 2D Pan & Zoom Game Board -->
-  <section class="rf-stage-wrap rf-board-layer" aria-label="2D Pan and Zoom Board">
+<main id="rf-app" class="rf-app">
+  <!-- Full-viewport 2D Pan & Zoom Game Stage (robot + DIMM, >=40% visible in PLAY at PEEK) -->
+  <section class="rf-stage-wrap" aria-label="2D Pan and Zoom Board">
     <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM memory bank repair field and robot"></canvas>
-    <div class="rf-zoom-ctl" aria-label="Board zoom controls">
-      <button id="rf-zoom-in" class="rf-zbtn" type="button" aria-label="Zoom in" title="Zoom in">+</button>
-      <span id="rf-zoom-pct" class="rf-zpct mono">100%</span>
-      <button id="rf-zoom-out" class="rf-zbtn" type="button" aria-label="Zoom out" title="Zoom out">−</button>
-      <button id="rf-zoom-fit" class="rf-zbtn" type="button" aria-label="Center board" title="Center and fit">⌖</button>
+    <div class="rf-zoom-ctl" aria-label="Board camera controls">
+      <span id="rf-zoom-pct" class="rf-zpct mono" hidden>100%</span>
+      <button id="rf-zoom-fit" class="rf-zbtn" type="button" aria-label="Recentre board" title="Recentre board">⌖</button>
     </div>
   </section>
 
-  <!-- Non-overlapping Floating Top HUD Stack -->
+  <!-- Slim Top HUD (44-48px) + Thin Goal Bar -->
   <div class="rf-top-stack" data-coach-panel="hud">
-  <header class="rf-bar rf-float-top">
-    <a class="rf-btn rf-back" href="index.html?v=20261215.38">← Map</a>
-    <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active objective">Region 1/10</button>
-    <button id="rf-upg-btn" class="rf-btn rf-pill rf-bank" type="button" title="Open Unlock Tree">0 B</button>
-    <a class="rf-btn rf-pill" href="docs.html?v=20261216.50" target="_blank" rel="noopener" aria-label="Command Documentation and Control Flow Guide" title="Command Documentation &amp; Control Flow Guide">📘<span class="rf-hide-xs"> Docs</span></a>
-    <a class="rf-btn rf-pill" href="skills.html?v=20261215.38" aria-label="Full Course Map" title="Full Course Map">📖</a>
-    <button id="rf-board-btn" class="rf-btn rf-pill" type="button" aria-label="Scoreboard and Backup">🏆</button>
-    <button id="rf-details-btn" class="rf-btn rf-pill" type="button" aria-pressed="false" title="Tooltip & Inspector">ⓘ</button>
-    <button id="rf-fs-btn" class="rf-btn rf-pill" type="button" aria-label="Toggle fullscreen">⛶</button>
-  </header>
+    <header class="rf-hud-line">
+      <button id="rf-quest-btn" class="rf-quest-pill" type="button" aria-label="Active region — open Map">Region 1/10</button>
+      <button id="rf-upg-btn" class="rf-btn rf-bank mono" type="button" title="Open Upgrades">0 B</button>
+      <button id="rf-menu-btn" class="rf-btn rf-menu-trigger" type="button" aria-label="More options" title="Scripts, Macros, Docs &amp; Actions">⋯</button>
+    </header>
 
-  <!-- Always-Visible Next-Goal Strip (Issue #74) -->
-  <section id="rf-next-goal-strip" class="rf-ng-strip" aria-label="Next region goal and unlock progress">
-    <button id="rf-ng-region-btn" class="rf-ng-hit rf-ng-seg" type="button" title="Open Memory Tree to repair this region">
-      <span class="rf-ng-seg-head">
-        <strong id="rf-ng-title" class="rf-ng-title">Next: 1×1 Dead Cell</strong>
-        <span id="rf-ng-budget-txt" class="rf-ng-meta mono">0/3 · par 1</span>
-      </span>
-      <progress id="rf-ng-budget-prog" class="rf-ng-prog is-budget" max="3" value="0" aria-label="Step budget usage"></progress>
-    </button>
-    <button id="rf-ng-unlock-btn" class="rf-ng-hit rf-ng-seg rf-ng-unlock" type="button" title="Open Unlock Tree to spend recovered bytes">
-      <span class="rf-ng-seg-head">
-        <span id="rf-ng-unlock-txt" class="rf-ng-meta mono">andi · 0/30 B</span>
-      </span>
-      <progress id="rf-ng-unlock-prog" class="rf-ng-prog is-unlock" max="30" value="0" aria-label="Bytes toward next unlock"></progress>
-    </button>
-  </section>
+    <section id="rf-next-goal-strip" class="rf-ng-strip" aria-label="Next region goal and upgrade progress">
+      <button id="rf-ng-region-btn" class="rf-ng-seg" type="button" title="Open Memory Map">
+        <span class="rf-ng-seg-head">
+          <strong id="rf-ng-title" class="rf-ng-title">1×1 Dead Cell</strong>
+          <span id="rf-ng-budget-txt" class="rf-ng-meta mono">0/3 · par 1</span>
+        </span>
+        <progress id="rf-ng-budget-prog" class="rf-ng-prog is-budget" max="3" value="0" aria-label="Program size vs budget"></progress>
+      </button>
+      <button id="rf-ng-unlock-btn" class="rf-ng-seg rf-ng-unlock" type="button" title="Open Upgrades">
+        <span class="rf-ng-seg-head">
+          <span id="rf-ng-unlock-txt" class="rf-ng-meta mono">Bounty · 0/30 B</span>
+        </span>
+        <progress id="rf-ng-unlock-prog" class="rf-ng-prog is-unlock" max="30" value="0" aria-label="Bytes toward next upgrade"></progress>
+      </button>
+    </section>
 
-  <section class="rf-hud rf-float-hud" aria-label="Status">
-    <div class="rf-stat rf-stat-main"><span>Rate</span><strong id="rf-rate" class="mono">+0.0 B/t</strong><small id="rf-best" class="mono">Best +0.0 B/t</small></div>
-    <div class="rf-stat"><span>Bytes</span><strong id="rf-bank-hud" class="mono">0 B</strong><small id="rf-power" class="mono">Single Currency</small></div>
-    <div class="rf-stat"><span>Regions</span><strong id="rf-alive" class="mono">0/10</strong><small id="rf-field-lbl" class="mono">EMP Tree</small></div>
-    <button id="rf-stress-btn" class="rf-stat rf-stat-btn" type="button" title="Bot Thermal Stress — tap for a calm break in Bits, Bubbles, or Grid"><span>Stress</span><strong id="rf-stress-val" class="mono">😌 0%</strong><small id="rf-stress-sub" class="mono">Calm</small></button>
-    <div class="rf-stat"><span>Best/Par</span><strong id="rf-par" class="mono">—/1</strong><small id="rf-dirty-lbl" class="mono">Live</small></div>
-  </section>
-
-  <div id="rf-stage-head" class="rf-stage-head rf-float-badges" hidden>
-    <div id="rf-event-badges" class="rf-event-badges"></div>
-    <div class="rf-stage-toggles">
-      <button id="rf-arch-toggle" class="rf-mini-btn is-arch" type="button" hidden>RV32I</button>
-      <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
-      <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
+    <div id="rf-stage-head" class="rf-stage-head" hidden>
+      <div id="rf-event-badges" class="rf-event-badges"></div>
+      <div class="rf-stage-toggles">
+        <button id="rf-arch-toggle" class="rf-mini-btn" type="button" hidden>RV32I</button>
+        <button id="rf-bank-toggle" class="rf-mini-btn" type="button" hidden>Bank 0</button>
+        <button id="rf-c1-toggle" class="rf-mini-btn" type="button" hidden>C1: Hunt</button>
+      </div>
     </div>
   </div>
-  </div>
 
-  <!-- Collapsible Floating Window 1: Code Editor & Scripts (IDE-style compact chrome) -->
-  <section id="rf-win-code" class="rf-win rf-win-code" data-coach-panel="code" hidden aria-label="Coding window">
-    <div class="rf-win-bar">
-      <div class="rf-win-left">
-        <span class="rf-win-title">💻 Code</span>
-        <details id="rf-code-menu" class="rf-code-menu">
-          <summary class="rf-win-btn rf-menu-btn" title="Scripts, Save, Open &amp; Tools" aria-label="Code menu">⋯</summary>
-          <div class="rf-code-popover" role="menu" aria-label="Code actions">
-            <div class="rf-pop-sec">
-              <div class="rf-pop-lbl">Open Script</div>
-              <div id="rf-script-tabs" class="rf-script-tabs"></div>
-              <div class="rf-script-ctl">
-                <input id="rf-script-name" class="rf-script-name mono" type="text" maxlength="24" aria-label="Script name" value="main.s">
-                <button id="rf-script-new" class="rf-sbtn" type="button" title="New coding script">+ New</button>
-                <button id="rf-script-save" class="rf-sbtn is-save" type="button" title="Save active script">💾 Save</button>
-                <button id="rf-script-del" class="rf-sbtn is-del" type="button" title="Delete script" hidden>✕</button>
-              </div>
-            </div>
-            <div class="rf-pop-sec">
-              <div class="rf-pop-lbl">Editor &amp; Tools · Drone Sandbox</div>
-              <div class="rf-code-hint-acts">
-                <button id="rf-code-text-btn" class="rf-sbtn" type="button" title="Switch between visual blocks and keyboard text editor">⌨ Text</button>
-                <button id="rf-code-open-lib" class="rf-sbtn" type="button" title="Save source code as reusable macros &amp; functions">📦 Macros</button>
-                <a class="rf-sbtn" href="docs.html?v=20261216.50" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
-                <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
-                <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
-              </div>
-            </div>
+  <!-- SCREEN 1: PLAY — Single Code Sheet (PEEK ~35% / HALF ~55% / FULL ~90%, ghost while running) -->
+  <section id="rf-screen-play" class="nk-window rf-code-sheet" data-screen-panel="PLAY" data-snap="PEEK" data-coach-panel="code" aria-label="Play code sheet">
+    <button id="rf-sheet-handle" class="rf-sheet-handle" type="button" aria-label="Resize code sheet (Peek, Half, Full)">
+      <span class="rf-handle-bar" aria-hidden="true"></span>
+      <span id="rf-sheet-snap-lbl" class="mono">PEEK</span>
+    </button>
+    <div class="nk-window-header">
+      <span id="rf-play-title" class="nk-window-title">▶ Region Program</span>
+      <button id="rf-dock-mastery" class="rf-sbtn" type="button" aria-pressed="false" title="Toggle register strip">📊 Regs</button>
+    </div>
+
+    <!-- Sticky Transport Row -->
+    <div class="rf-transport" role="toolbar" aria-label="Program transport">
+      <button id="rf-run" class="rf-btn rf-primary" type="button" title="Run / Pause (Enter)" aria-label="Run or Pause">▶ Run</button>
+      <button id="rf-step" class="rf-btn" type="button" title="Step one instruction (Space)" aria-label="Step">⏭ Step</button>
+      <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false" title="Toggle 4× speed" aria-label="Toggle 4x speed">4×</button>
+      <button id="rf-reset" class="rf-btn" type="button" title="Reset program state" aria-label="Reset">↺</button>
+      <button id="rf-help-btn" class="rf-btn" type="button" title="Hint ladder &amp; AI help" aria-label="Help">💡 Help</button>
+    </div>
+
+    <!-- Foldable Register Strip (ui.regsOpen) -->
+    <section id="rf-win-mastery" class="rf-sheet-regs" hidden aria-label="Live registers and mastery">
+      <div id="rf-regs" class="rf-regs mono"></div>
+      <div id="rf-telemetry" class="rf-mmio mono"></div>
+      <details class="nk-details">
+        <summary>
+          <span>📊 Register Mastery</span>
+          <span id="rf-mastery-status" class="mono">0%</span>
+        </summary>
+        <div id="rf-mastery-body" class="rm-body"></div>
+      </details>
+    </section>
+
+    <div class="nk-window-body">
+      <div id="rf-banner" class="rf-banner" hidden></div>
+
+      <!-- Real Region Program Editor & Tap Palette (mt-prog-box + mt-pal) -->
+      <div id="rf-mt-region" class="mt-region" aria-label="Active memory region repair"></div>
+
+      <!-- Collapsible Drone Control-Loop Sandbox (keeps all sandbox controls reachable) -->
+      <details id="rf-win-code" class="nk-details rf-sandbox-details">
+        <summary>
+          <span>🤖 Drone Sandbox Loop</span>
+          <span id="rf-dirty-lbl" class="mono">Live</span>
+        </summary>
+        <div class="nk-window-body">
+          <div class="rf-tutor-bar">
+            <button id="rf-add-btn" class="rf-btn rf-accent" type="button">＋ Op</button>
+            <button id="rf-code-text-btn" class="rf-sbtn" type="button">⌨ Text</button>
+            <button id="rf-clear" class="rf-btn rf-danger" type="button">🗑 Clear</button>
+            <button id="rf-dry-btn" class="rf-sbtn" type="button">🧪 16t</button>
           </div>
-        </details>
-      </div>
-      <span id="rf-script-status" class="rf-script-status mono">Saved</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-close title="Minimize" aria-label="Minimize">−</button>
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact" aria-label="Expand or compact">+</button>
-        <button class="rf-win-btn rf-win-close-x" type="button" data-win-close title="Close" aria-label="Close">✕</button>
-      </div>
-    </div>
-
-    <div class="rf-ctrl rf-code-toolbar" role="toolbar" aria-label="Run controls">
-      <button id="rf-run" class="rf-btn rf-primary rf-ic-btn" type="button" title="Run / Pause (Enter)" aria-label="Run or Pause">▶</button>
-      <button id="rf-step" class="rf-btn rf-ic-btn" type="button" title="Step one tick (Space)" aria-label="Step one tick">⏭</button>
-      <button id="rf-fast" class="rf-btn rf-ic-btn" type="button" aria-pressed="false" title="Toggle 4× speed" aria-label="Toggle 4x speed">4×</button>
-      <button id="rf-add-btn" class="rf-btn rf-accent rf-ic-btn" type="button" title="Insert instruction (+ Op)" aria-label="Insert instruction">＋</button>
-      <button id="rf-reset" class="rf-btn rf-ic-btn" type="button" title="Reset drone" aria-label="Reset drone">↺</button>
-      <button id="rf-clear" class="rf-btn rf-ic-btn" type="button" title="Clear program" aria-label="Clear program">🗑</button>
-    </div>
-
-    <div id="rf-banner" class="rf-banner" hidden></div>
-    <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Draft program">
-      <ol id="rf-prog" class="rf-prog"></ol>
-    </section>
-    <div id="rf-code-quick-row" class="rf-code-quick-row">
-      <input id="rf-code-quick-in" class="rf-script-name mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type assembly instruction" placeholder="Type op &amp; Enter (e.g. sw x0, REPAIR(gp))…">
-      <button id="rf-code-quick-add" class="rf-sbtn is-save" type="button" title="Add instruction" aria-label="Add instruction">+</button>
-    </div>
-    <section id="rf-code-text-wrap" class="rf-code-text-wrap" hidden aria-label="Text assembly editor">
-      <textarea id="rf-code-ta" class="rf-code-ta mono" rows="9" spellcheck="false" aria-label="Assembly program source" placeholder="Type RV32I assembly (supports labels like loop: and # comments):&#10;li t0, EAST&#10;loop:&#10;sw x0, REPAIR(gp)&#10;sw t0, MOVE(gp)&#10;j loop"></textarea>
-      <div class="rf-code-text-acts">
-        <span class="rf-code-text-tip">Labels (`loop:`), `0x` hex, `#` comments · Ctrl+Enter applies</span>
-        <button id="rf-code-apply-text" class="rf-btn rf-primary rf-pill" type="button">✓ Apply</button>
-      </div>
-    </section>
-  </section>
-
-  <!-- Collapsible Floating Window 2: Tool Board & Quick Upgrades -->
-  <section id="rf-win-tools" class="rf-win rf-win-tools" hidden aria-label="Tool board">
-    <div class="rf-win-bar">
-      <span class="rf-win-title">🛠 Tool Board</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
-      </div>
-    </div>
-    <div class="rf-win-body">
-      <section class="rf-tutor-bar" aria-label="Editor tools">
-        <button id="rf-watch-btn" class="rf-btn rf-pill" type="button">▶ Watch</button>
-        <button id="rf-i2c-btn" class="rf-btn rf-pill" type="button">🔧 Buses</button>
-        <button id="rf-lib-btn" class="rf-btn rf-pill" type="button">📚 Lib</button>
-        <button id="rf-dry-btn" class="rf-btn rf-pill" type="button">🧪 16t</button>
-        <button id="rf-hint-btn" class="rf-btn rf-pill" type="button">Hint 0/3</button>
-        <button id="rf-new-run-btn" class="rf-btn rf-pill" type="button" title="Reset Refresh progress and start a fresh 0 B run">↺ New Run</button>
-      </section>
-      <section id="rf-shop-strip" class="rf-shop-strip" aria-label="Next unlocks"></section>
-      <aside id="rf-wide-left" class="rf-wide-left" aria-label="Upgrade tree and Library ROMs"></aside>
+          <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Drone draft program">
+            <ol id="rf-prog" class="rf-prog mono"></ol>
+          </section>
+          <div id="rf-code-quick-row" class="rf-code-quick-row">
+            <input id="rf-code-quick-in" class="rf-script-name mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type drone assembly instruction" placeholder="Type op &amp; Enter (e.g. sw x0, REPAIR(gp))…">
+            <button id="rf-code-quick-add" class="rf-sbtn is-save" type="button" aria-label="Add instruction">+</button>
+          </div>
+          <section id="rf-code-text-wrap" class="rf-code-text-wrap" hidden aria-label="Drone text assembly editor">
+            <textarea id="rf-code-ta" class="rf-code-ta mono" rows="7" spellcheck="false" aria-label="Drone assembly source"></textarea>
+            <div class="mt-reg-actions">
+              <button id="rf-code-apply-text" class="rf-btn rf-primary" type="button">✓ Apply</button>
+            </div>
+          </section>
+        </div>
+      </details>
     </div>
   </section>
 
-  <!-- Collapsible Floating Window 3: Tooltip & Tile/CPU Inspector -->
-  <section id="rf-win-tooltip" class="rf-win rf-win-tooltip" hidden aria-label="Tooltip and inspector">
-    <div class="rf-win-bar">
-      <span class="rf-win-title">🔍 Tooltip &amp; Inspector</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
-      </div>
+  <!-- SCREEN 2: MAP — EMP Memory Tree Hierarchy + Address Decode + Buses -->
+  <section id="rf-screen-map" class="nk-window rf-screen" data-screen-panel="MAP" data-coach-panel="memtree" hidden aria-label="Memory Map">
+    <div class="nk-window-header">
+      <span class="nk-window-title">🗺 Memory Map</span>
+      <span id="rf-mt-bytes" class="mono">0 B</span>
+      <a class="rf-sbtn" href="index.html?v=20261216.91">← Overworld</a>
     </div>
-    <div class="rf-win-body">
-      <div id="rf-tile-tip" class="rf-tile-tip">Tap any DRAM cell on the board to inspect it, or watch the robot cell below.</div>
-      <div id="rf-caption" class="rf-caption"></div>
-      <section id="rf-details" class="rf-details" aria-label="Registers and assembler constants">
-        <div id="rf-regs" class="rf-regs mono"></div>
-        <div id="rf-telemetry" class="rf-mmio mono"></div>
+    <div class="nk-window-body">
+      <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
+      <div id="rf-mt-tree" class="mt-tree" aria-label="DRAM to CPU hierarchy"></div>
+      <div class="rf-tree-box">
+        <div class="mt-prog-head">
+          <strong>🔧 Hardware Bus Drivers</strong>
+          <button id="rf-i2c-btn" class="rf-btn" type="button">Open I2C / SPI / UART</button>
+        </div>
+      </div>
+      <details id="rf-mt-addr-details" class="mt-addr-details">
+        <summary class="mt-addr-summary">
+          <span class="mt-addr-sum-lbl">🔍 Address Decode</span>
+          <span id="rf-mt-addr-preview" class="mt-addr-sum-val mono">0x00000</span>
+        </summary>
+        <div class="nk-window-body">
+          <div class="mt-addr-bar">
+            <label class="mono" for="rf-mt-addr">Addr</label>
+            <input id="rf-mt-addr" class="rf-script-name mono" type="text" value="0x00000" maxlength="10" aria-label="Physical memory address">
+            <button id="rf-mt-anim-btn" class="rf-sbtn is-save" type="button">▶ Decode</button>
+          </div>
+          <div id="rf-mt-fields" class="mt-fields" aria-label="Address bit fields"></div>
+          <div id="rf-mt-decode-strip" class="mt-decode-strip" aria-live="polite"></div>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: LEARN — Lessons, Docs, Watch, Library & Inspector -->
+  <section id="rf-screen-learn" class="nk-window rf-screen" data-screen-panel="LEARN" hidden aria-label="Learn and Reference">
+    <div class="nk-window-header">
+      <span class="nk-window-title">📘 Learn &amp; Reference</span>
+    </div>
+    <div class="nk-window-body">
+      <div class="rf-tutor-bar">
+        <button id="rf-learn-lesson-btn" class="rf-btn rf-primary" type="button">📖 Region Lesson</button>
+        <button id="rf-watch-btn" class="rf-btn" type="button">▶ Watch Demo</button>
+        <button id="rf-lib-btn" class="rf-btn" type="button">📚 Library &amp; Macros</button>
+        <a class="rf-btn" href="docs.html?v=20261216.91" target="_blank" rel="noopener">📘 Command Docs</a>
+        <a class="rf-btn" href="skills.html?v=20261216.91">🗺 Full Course Map</a>
+      </div>
+      <div class="rf-tree-box">
+        <strong>🔍 Tile &amp; Hardware Inspector</strong>
+        <div id="rf-tile-tip" class="rf-tile-tip">Tap any DRAM cell on the stage in Play to inspect it.</div>
+        <div id="rf-caption" class="rf-caption"></div>
+        <div id="rf-lib-stat" class="rf-mmio">Bus Library ROMs: solve Bus Drivers in Map to unlock jal ra, drill_init / scanner_read / beacon_tx.</div>
         <div class="rf-mmio mono">.equ MOVE,0 · REPAIR,4 · SENSE,8 · TICKS,12 · POSX,16 · ROWMASK,20 · CELL,24 · VAL,28 · GPIO,32 · SPI,36 · UART,40 · BANK,44 · MOVED,48 · SCAN,52 · STRESS,56</div>
-        <div id="rf-lib-stat" class="rf-mmio">Bus Library ROMs: solve 🔧 Buses to unlock jal ra, drill_init / scanner_read / beacon_tx.</div>
         <div class="rf-mmio">Faults: Soft(+1 B) · ◆Deep(2×REPAIR,+2 B) · ⚡Leaky(3×fade,+3 B) · ∞Coupled(L+R,+3 B) · ⇄Toggle(flip,+2 B) · ★Dense(popcnt,+2 B) · ✕Short(-4 B)</div>
-      </section>
+      </div>
+      <div class="prop-list" aria-label="Live telemetry summary">
+        <div class="prop-row"><span>Rate</span><strong id="rf-rate" class="mono">+0.0 B/t</strong></div>
+        <div class="prop-row"><span>Best Rate</span><strong id="rf-best" class="mono">Best +0.0 B/t</strong></div>
+        <div class="prop-row"><span>Bytes</span><strong id="rf-bank-hud" class="mono">0 B</strong></div>
+        <div class="prop-row"><span>Regions</span><strong id="rf-alive" class="mono">0/10</strong></div>
+        <div class="prop-row"><span>Best / Par</span><strong id="rf-par" class="mono">—/1</strong></div>
+      </div>
+      <span id="rf-power" hidden>Single Currency</span>
+      <span id="rf-field-lbl" hidden>EMP Tree</span>
     </div>
   </section>
 
-  <!-- Collapsible Floating Window 4: EMP Memory Tree Overworld & Real RV32I Region Runner (Issues #69, #74) -->
-  <section id="rf-win-memtree" class="rf-win rf-win-memtree is-open" data-coach-panel="memtree" aria-label="EMP Memory Tree">
-    <div class="rf-win-bar">
-      <span class="rf-win-title">🧠 Memory Tree</span>
-      <span id="rf-mt-bytes" class="rf-script-status mono">0 B recovered</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+  <!-- SCREEN 4: UPGRADES — Earnings-Only Byte Upgrades -->
+  <section id="rf-win-unlocks" class="nk-window rf-screen" data-screen-panel="UPGRADES" data-coach-panel="unlocks" hidden aria-label="Earnings Upgrades">
+    <div class="nk-window-header">
+      <span class="nk-window-title">💰 Earnings Upgrades</span>
+      <span id="rf-unlocks-bytes" class="mono">0 B available</span>
+    </div>
+    <div class="nk-window-body">
+      <div class="mt-ul-intro">Upgrades boost Byte earnings only — they never change budgets, unlock instructions, or gate progress.</div>
+      <div id="rf-unlocks-grid" class="mt-unlocks-grid" aria-label="Earnings upgrade nodes"></div>
+      <details class="nk-details">
+        <summary><span>🤖 Drone Sandbox Upgrades</span></summary>
+        <div class="nk-window-body">
+          <section id="rf-shop-strip" class="rf-shop-strip" aria-label="Next drone unlocks"></section>
+          <aside id="rf-wide-left" class="rf-wide-left" aria-label="Drone skill tree"></aside>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- SCREEN 5: BOARD — Scoreboard, Profile & JSON Backup -->
+  <section id="rf-screen-board" class="nk-window rf-screen" data-screen-panel="BOARD" hidden aria-label="Scoreboard and Backup">
+    <div class="nk-window-header">
+      <span class="nk-window-title">🏆 Scoreboard &amp; Backup</span>
+    </div>
+    <div class="nk-window-body">
+      <div class="rf-tree-box">
+        <strong>Player Handle</strong>
+        <div class="rf-input-row">
+          <input id="rf-username" class="rf-input mono" type="text" maxlength="20" placeholder="Enter handle (A-Z, 0-9, _-)" autocomplete="username">
+          <button id="rf-save-user" class="rf-btn rf-primary" type="button">Save</button>
+        </div>
+        <div id="rf-board-me" class="rf-mmio mono"></div>
+        <button id="rf-submit-score" class="rf-btn rf-accent" type="button">🚀 Submit Score via GitHub Actions</button>
+      </div>
+      <div class="rf-tree-box">
+        <div class="mt-prog-head">
+          <strong>Global Leaderboard</strong>
+          <button id="rf-board-refresh" class="rf-btn" type="button">↻ Refresh</button>
+        </div>
+        <div id="rf-board-list" class="rf-board-list"></div>
+      </div>
+      <div class="rf-tree-box">
+        <strong>Persistent Storage &amp; JSON Backup</strong>
+        <div id="rf-persist-stat" class="rf-mmio">Checking browser persistent storage…</div>
+        <div class="rf-backup-row">
+          <button id="rf-dl-backup" class="rf-btn rf-primary" type="button">⬇ Download JSON</button>
+          <button id="rf-ul-backup" class="rf-btn" type="button">⬆ Restore JSON</button>
+          <input id="rf-restore-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <div id="rf-backup-msg" class="rf-mmio" hidden></div>
       </div>
     </div>
-    <div class="rf-win-body mt-body">
-            <div id="coach-bar" class="coach-bar" aria-label="Progression coach">
-        <button id="coach-hint-btn" class="rf-sbtn" type="button">💡 Hint 1/4</button>
-        <button id="coach-ask-btn" class="rf-sbtn" type="button">🤖 Bot Hint</button>
-        <button id="coach-next-btn" class="rf-sbtn is-save" type="button" hidden>Next →</button>
-        <span id="coach-mon-badge" class="coach-mon-badge" hidden></span>
+  </section>
+
+  <!-- SCREEN 6: SETTINGS — Theme, Ghost Code, Difficulty, Music, Coach, Reset -->
+  <section id="rf-screen-settings" class="nk-window rf-screen" data-screen-panel="SETTINGS" hidden aria-label="Settings">
+    <div class="nk-window-header">
+      <span class="nk-window-title">⚙ Settings</span>
+    </div>
+    <div class="nk-window-body">
+      <div class="prop-list">
+        <div class="prop-row">
+          <span>Theme</span>
+          <div id="rf-theme-seg" class="rf-seg" role="group" aria-label="UI theme">
+            <button id="rf-theme-pastel" type="button" class="rf-seg-btn is-on" data-theme-choice="pastel">Pastel</button>
+            <button id="rf-theme-nuklear" type="button" class="rf-seg-btn" data-theme-choice="nuklear">Nuklear</button>
+          </div>
+        </div>
+        <div class="prop-row">
+          <label for="rf-ghost-toggle">See-through code while running</label>
+          <input id="rf-ghost-toggle" type="checkbox" checked>
+        </div>
+        <div class="prop-row">
+          <span>Technical details</span>
+          <button id="rf-details-btn" class="rf-btn" type="button" aria-pressed="false">ⓘ Off</button>
+        </div>
+        <div class="prop-row">
+          <span>Display</span>
+          <div class="rf-tutor-bar">
+            <button id="rf-fs-btn" class="rf-btn" type="button">⛶ Fullscreen</button>
+            <button id="rf-neon-btn" class="rf-btn" type="button">Bloom: Soft pastel</button>
+          </div>
+        </div>
+        <div class="prop-row">
+          <span>Drone Thermal Stress</span>
+          <button id="rf-stress-btn" class="rf-btn" type="button">
+            <strong id="rf-stress-val" class="mono">😌 0%</strong>
+            <small id="rf-stress-sub" class="mono">Calm</small>
+          </button>
+        </div>
       </div>
-      <div id="coach-bubble" class="coach-bubble" hidden aria-live="polite">
-        <span id="coach-bubble-txt"></span>
-      </div>
+
       <div id="rf-tol-bar" class="mt-tol-bar" aria-label="Difficulty size budget tolerance">
         <div class="mt-tol-head">
           <label class="mt-tol-lbl" for="rf-tol-slider">Difficulty Tolerance</label>
@@ -223,135 +307,156 @@
           <button class="mt-tol-stop" type="button" data-tol="400">Easy 400</button>
         </div>
       </div>
-      <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
-      <details id="rf-mt-addr-details" class="mt-addr-details">
-        <summary class="mt-addr-summary">
-          <span class="mt-addr-sum-lbl">🔍 Address Decode</span>
-          <span id="rf-mt-addr-preview" class="mt-addr-sum-val mono">0x00000</span>
-        </summary>
-        <div class="mt-addr-panel">
-          <div class="mt-addr-bar">
-            <label class="mt-addr-lbl mono" for="rf-mt-addr">Addr</label>
-            <input id="rf-mt-addr" class="rf-script-name mono" type="text" value="0x00000" maxlength="10" aria-label="Physical memory address">
-            <button id="rf-mt-anim-btn" class="rf-sbtn is-save" type="button" title="Animate srli and andi address decode">▶ Decode</button>
-          </div>
-          <div id="rf-mt-fields" class="mt-fields" aria-label="Colored address bit fields"></div>
-          <div id="rf-mt-decode-strip" class="mt-decode-strip" aria-live="polite"></div>
+
+      <div class="rf-tree-box">
+        <strong>🎵 CPU-Clock Music</strong>
+        <div id="rf-mus-modes" class="rf-seg" role="group" aria-label="Music mode">
+          <button type="button" class="rf-seg-btn is-on" data-mmode="music">Music</button>
+          <button type="button" class="rf-seg-btn" data-mmode="metronome">Metronome</button>
+          <button type="button" class="rf-seg-btn" data-mmode="off">Off</button>
         </div>
-      </details>
-      <div class="mt-split">
-        <div id="rf-mt-tree" class="mt-tree" aria-label="DRAM to CPU hierarchy"></div>
-        <div id="rf-mt-region" class="mt-region" aria-label="Active memory region repair"></div>
+        <div class="rf-input-row">
+          <span>Volume</span>
+          <input id="rf-mus-vol" type="range" min="0" max="100" value="22" class="rf-grow">
+          <button id="rf-mus-reduce" class="rf-btn" type="button" aria-pressed="false">Clicks On</button>
+        </div>
       </div>
-    </div>
-  </section>
 
-  <!-- Collapsible Floating Window 5: Earnings-Only Byte Upgrades (Issue #86) -->
-  <section id="rf-win-unlocks" class="rf-win rf-win-unlocks" data-coach-panel="unlocks" hidden aria-label="Earnings Upgrades">
-    <div class="rf-win-bar">
-      <span class="rf-win-title">🌳 Earnings Upgrades</span>
-      <span id="rf-unlocks-bytes" class="rf-script-status mono">0 B available</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
-      </div>
-    </div>
-    <div class="rf-win-body">
-      <div class="mt-ul-intro">Upgrades boost Byte earnings only — they never change budgets, unlock instructions, or gate progress.</div>
-      <div id="rf-unlocks-grid" class="mt-unlocks-grid" aria-label="Earnings upgrade nodes"></div>
-    </div>
-  </section>
-
-  <!-- Collapsible Floating Window 6: Local AI Tutor & Full Dev Telemetry Bridge -->
-  <section id="rf-win-ai" class="rf-win rf-win-ai" hidden aria-label="AI Tutor and Dev Telemetry">
-    <div class="rf-win-bar">
-      <span class="rf-win-title">🤖 AI &amp; Telemetry</span>
-      <span id="rf-ai-status" class="rf-script-status mono">0 ev</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
-      </div>
-    </div>
-    <div class="rf-win-body rf-ai-body">
-      <div id="rf-ai-modes" class="rf-seg" role="group" aria-label="AI assistant mode">
-        <button type="button" class="rf-seg-btn is-on" data-aimode="student">🎓 Student Tutor</button>
-        <button type="button" class="rf-seg-btn" data-aimode="dev">🛠 Dev Analyst</button>
-      </div>
-      <div class="rf-ai-ask-row">
-        <input id="rf-ai-question" class="rf-script-name" type="text" maxlength="200" aria-label="Optional prompt or focus" placeholder="Optional question…">
-        <button id="rf-ai-ask" class="rf-btn rf-primary rf-ai-ask-btn" type="button">🎓 Ask AI Tutor</button>
-      </div>
-      <div id="rf-ai-reply" class="rf-ai-reply" aria-live="polite">Connect a local OpenAI-compatible model (llama.cpp, Ollama, or LM Studio on localhost) to get live student hints or dev gameplay critiques from full runtime telemetry.</div>
-      <div id="rf-ai-friction" class="rf-ai-friction"></div>
-      <details class="mt-addr-details">
-        <summary class="mt-addr-summary">
-          <span class="mt-addr-sum-lbl">⚙ Model Endpoint &amp; Dev Stream</span>
-          <span class="mt-addr-sum-val mono">localhost</span>
-        </summary>
-        <div class="mt-addr-panel">
+      <details class="nk-details">
+        <summary><span>🤖 Progression Coach &amp; Local AI Tutor</span></summary>
+        <div class="nk-window-body">
+          <div class="rf-mmio">Off by default — nothing leaves your device unless enabled.</div>
+          <div class="rf-input-row">
+            <label for="coach-tutor-mode">Tutor</label>
+            <select id="coach-tutor-mode" class="rf-input">
+              <option value="off">Off (default — 100% offline)</option>
+              <option value="ollama">Local (Ollama)</option>
+              <option value="custom">Custom Endpoint</option>
+            </select>
+          </div>
+          <div class="rf-input-row">
+            <input id="coach-tutor-url" class="rf-input mono" type="url" value="http://localhost:11434/api/chat" aria-label="Tutor endpoint URL">
+            <input id="coach-tutor-model" class="rf-input mono" type="text" value="llama3.2:3b" aria-label="Tutor model name">
+            <button id="coach-tutor-save" class="rf-btn rf-primary" type="button">Save</button>
+          </div>
+          <div class="rf-backup-row">
+            <button id="coach-log-export" class="rf-btn" type="button">⬇ Export .jsonl</button>
+            <label class="rf-btn" for="coach-log-import">⬆ Import .jsonl</label>
+            <input id="coach-log-import" type="file" accept=".jsonl,.ndjson,text/plain" hidden>
+          </div>
+          <div id="coach-tutor-status" class="rf-mmio" aria-live="polite"></div>
+          <details class="nk-details">
+            <summary><span>Show exact payload sent to tutor</span></summary>
+            <pre id="coach-payload-preview" class="coach-payload mono">Enable Tutor and click Save or Ask Bot to preview exact payload.</pre>
+          </details>
+          <div id="rf-ai-modes" class="rf-seg" role="group" aria-label="AI assistant mode">
+            <button type="button" class="rf-seg-btn is-on" data-aimode="student">🎓 Student</button>
+            <button type="button" class="rf-seg-btn" data-aimode="dev">🛠 Dev</button>
+          </div>
           <div id="rf-ai-presets" class="rf-ai-presets"></div>
           <div class="rf-ai-field">
-            <label class="mt-addr-lbl mono" for="rf-ai-url">URL</label>
-            <input id="rf-ai-url" class="rf-script-name mono" type="url" aria-label="OpenAI-compatible chat completions URL">
+            <label class="mono" for="rf-ai-url">URL</label>
+            <input id="rf-ai-url" class="rf-script-name mono" type="url" aria-label="OpenAI-compatible URL">
           </div>
           <div class="rf-ai-field">
-            <label class="mt-addr-lbl mono" for="rf-ai-model">Model</label>
+            <label class="mono" for="rf-ai-model">Model</label>
             <input id="rf-ai-model" class="rf-script-name mono" type="text" aria-label="Model identifier">
             <button id="rf-ai-test" class="rf-sbtn is-save" type="button">Test</button>
           </div>
           <div id="rf-ai-test-out" class="rf-ai-test-out mono"></div>
-          <label class="rf-ai-stream-row">
+          <label class="rf-input-row">
             <input id="rf-ai-stream-on" type="checkbox">
-            <span>Stream telemetry batches to local dev collector</span>
+            <span>Stream telemetry to local dev collector</span>
           </label>
-          <input id="rf-ai-stream-url" class="rf-script-name mono" type="url" aria-label="Local dev collector URL" placeholder="http://127.0.0.1:8787/telemetry">
-        </div>
-      </details>
-      <details class="mt-addr-details" open>
-        <summary class="mt-addr-summary">
-          <span class="mt-addr-sum-lbl">📡 Live Runtime Event Feed</span>
-          <span class="mt-addr-sum-val mono">window.__burnoutTelemetry</span>
-        </summary>
-        <div class="mt-addr-panel">
-          <ul id="rf-ai-feed" class="rf-ai-feed"></ul>
+          <input id="rf-ai-stream-url" class="rf-script-name mono" type="url" aria-label="Collector URL" placeholder="http://127.0.0.1:8787/telemetry">
           <div class="rf-ai-export-row">
+            <span id="rf-ai-status" class="mono">0 ev</span>
             <button id="rf-ai-copy" class="rf-sbtn" type="button">📋 Copy JSON</button>
             <button id="rf-ai-dl" class="rf-sbtn is-save" type="button">⬇ Download JSON</button>
             <button id="rf-ai-clear" class="rf-sbtn is-del" type="button">Clear</button>
           </div>
+          <ul id="rf-ai-feed" class="rf-ai-feed"></ul>
         </div>
       </details>
-    </div>
-  </section>
 
-  <!-- Collapsible Floating Window 7: Register Usage Statistics & Mastery -->
-  <section id="rf-win-mastery" class="rf-win rf-win-mastery" hidden aria-label="Register usage statistics and mastery">
-    <div class="rf-win-bar">
-      <span class="rf-win-title">📊 Register Mastery</span>
-      <span id="rf-mastery-status" class="rf-script-status mono">0%</span>
-      <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      <div class="rf-tree-box">
+        <strong>Reset Progress</strong>
+        <button id="rf-new-run-btn" class="rf-btn rf-danger" type="button">↺ New Run (Reset to 0 B)</button>
       </div>
     </div>
-    <div id="rf-mastery-body" class="rf-win-body rm-body"></div>
   </section>
 
-  <!-- Bottom Floating Dock: Expand / Collapse Everything -->
-  <nav class="rf-dock" aria-label="Workspace windows">
-    <button id="rf-dock-memtree" class="rf-dock-btn is-on" type="button" aria-pressed="true">🧠 Memory</button>
-    <button id="rf-dock-unlocks" class="rf-dock-btn" type="button" aria-pressed="false">🌳 Unlocks</button>
-    <button id="rf-dock-code" class="rf-dock-btn" type="button" aria-pressed="false">💻 Code</button>
-    <button id="rf-dock-mastery" class="rf-dock-btn" type="button" aria-pressed="false">📊 Regs</button>
-    <button id="rf-dock-tools" class="rf-dock-btn" type="button" aria-pressed="false">🛠 Tools</button>
-    <button id="rf-dock-tooltip" class="rf-dock-btn" type="button" aria-pressed="false">🔍 Tip</button>
-    <button id="rf-dock-ai" class="rf-dock-btn" type="button" aria-pressed="false">🤖 AI</button>
-    <button id="rf-dock-board" class="rf-dock-btn" type="button" aria-pressed="false" title="Hide all windows to pan/zoom full board">👁 Board</button>
+  <!-- Single 6-Icon Nav Bar (Radio Map pattern: bottom on phones, top >= 900px) -->
+  <nav id="rf-nav" class="nk-nav" aria-label="Primary navigation">
+    <button class="nk-nav-btn" type="button" data-screen="MAP" aria-pressed="false"><span class="nk-nav-ic" aria-hidden="true">🗺</span><span>Map</span></button>
+    <button class="nk-nav-btn on" type="button" data-screen="PLAY" aria-pressed="true"><span class="nk-nav-ic" aria-hidden="true">▶</span><span>Play</span></button>
+    <button class="nk-nav-btn" type="button" data-screen="LEARN" aria-pressed="false"><span class="nk-nav-ic" aria-hidden="true">📘</span><span>Learn</span></button>
+    <button class="nk-nav-btn" type="button" data-screen="UPGRADES" aria-pressed="false"><span class="nk-nav-ic" aria-hidden="true">💰</span><span>Upgrades</span></button>
+    <button class="nk-nav-btn" type="button" data-screen="BOARD" aria-pressed="false"><span class="nk-nav-ic" aria-hidden="true">🏆</span><span>Board</span></button>
+    <button class="nk-nav-btn" type="button" data-screen="SETTINGS" aria-pressed="false"><span class="nk-nav-ic" aria-hidden="true">⚙</span><span>Settings</span></button>
   </nav>
 </main>
 
-<!-- Hardware Transition Screen: Spider-Mech moving across PCB traces to next chip -->
-<div id="rf-hw-trans" class="rf-sheet rf-hw-trans" hidden role="dialog" aria-modal="true" aria-labelledby="rf-hw-route">
+<!-- OVERLAY: HELP (#78 Hint Ladder: nudge -> tip -> partial -> AI) -->
+<div id="rf-ov-help" class="rf-overlay" data-overlay-panel="HELP" hidden role="dialog" aria-modal="true" aria-label="Help and Hint Ladder">
+  <div class="rf-overlay-card nk-window">
+    <div class="nk-window-header">
+      <span class="nk-window-title">💡 Help &amp; Hint Ladder</span>
+      <button class="rf-sbtn" type="button" data-overlay-close>Close</button>
+    </div>
+    <div class="nk-window-body">
+      <div id="coach-bar" class="coach-bar" aria-label="Progression coach">
+        <button id="coach-hint-btn" class="rf-btn rf-primary" type="button">💡 Hint 1/4</button>
+        <button id="coach-ask-btn" class="rf-btn" type="button">🤖 Bot Hint</button>
+        <button id="coach-next-btn" class="rf-btn rf-accent" type="button" hidden>Next →</button>
+        <span id="coach-mon-badge" class="coach-mon-badge" hidden></span>
+        <button id="rf-hint-btn" class="rf-sbtn" type="button">Drone Tip 0/3</button>
+      </div>
+      <div id="coach-bubble" class="coach-bubble" hidden aria-live="polite">
+        <span id="coach-bubble-txt"></span>
+      </div>
+      <div class="rf-ai-ask-row">
+        <input id="rf-ai-question" class="rf-script-name" type="text" maxlength="200" aria-label="Ask AI Tutor" placeholder="Ask a question…">
+        <button id="rf-ai-ask" class="rf-btn rf-primary" type="button">Ask AI</button>
+      </div>
+      <div id="rf-ai-reply" class="rf-ai-reply" aria-live="polite">Tap Hint 1/4 for a progressive nudge, or configure a local model in Settings for live AI tutoring.</div>
+      <div id="rf-ai-friction" class="rf-ai-friction"></div>
+    </div>
+  </div>
+</div>
+
+<!-- OVERLAY: MENU (⋯ Scripts, Macros, Docs, Fullscreen, New Run) -->
+<div id="rf-ov-menu" class="rf-overlay" data-overlay-panel="MENU" hidden role="dialog" aria-modal="true" aria-label="Scripts and Actions Menu">
+  <div class="rf-overlay-card nk-window">
+    <div class="nk-window-header">
+      <span class="nk-window-title">⋯ Scripts &amp; Actions</span>
+      <span id="rf-script-status" class="mono">Saved</span>
+      <button class="rf-sbtn" type="button" data-overlay-close>Close</button>
+    </div>
+    <div class="nk-window-body">
+      <div class="rf-tree-box">
+        <strong>Saved Drone Scripts</strong>
+        <div id="rf-script-tabs" class="rf-script-tabs"></div>
+        <div class="rf-input-row">
+          <input id="rf-script-name" class="rf-script-name mono" type="text" maxlength="24" aria-label="Script name" value="main.s">
+          <button id="rf-script-new" class="rf-sbtn" type="button">+ New</button>
+          <button id="rf-script-save" class="rf-sbtn is-save" type="button">💾 Save</button>
+          <button id="rf-script-del" class="rf-sbtn is-del" type="button" hidden>✕</button>
+        </div>
+      </div>
+      <div class="rf-code-hint-acts">
+        <button id="rf-code-open-lib" class="rf-btn" type="button">📦 Macros &amp; Library</button>
+        <a class="rf-btn" href="docs.html?v=20261216.91" target="_blank" rel="noopener">📘 Command Docs</a>
+        <button id="rf-menu-settings" class="rf-btn" type="button">⚙ Difficulty &amp; Settings</button>
+        <button id="rf-menu-fs" class="rf-btn" type="button">⛶ Fullscreen</button>
+        <button id="rf-menu-new-run" class="rf-btn rf-danger" type="button">↺ New Run</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- OVERLAY: TRANSITION (Hardware Transition Screen) -->
+<div id="rf-hw-trans" class="rf-sheet rf-hw-trans" data-overlay-panel="TRANSITION" hidden role="dialog" aria-modal="true" aria-labelledby="rf-hw-route">
   <div class="rf-sheet-card rf-hw-card">
     <div id="rf-hw-badge" class="rf-hw-badge mono">✅ REGION REPAIRED</div>
     <h2 id="rf-hw-route" class="rf-hw-route">Moving to Next Hardware…</h2>
@@ -363,12 +468,12 @@
   </div>
 </div>
 
-<!-- In-Game Course Modal (Issue #74 Addendum — reuses web/core.wasm C puzzle data directly) -->
-<div id="rf-course-modal" class="rf-sheet" data-coach-panel="course" hidden role="dialog" aria-modal="true" aria-labelledby="rf-course-title">
+<!-- OVERLAY: QUIZ (In-Game Course Lesson & Quiz Modal) -->
+<div id="rf-course-modal" class="rf-sheet" data-overlay-panel="QUIZ" data-coach-panel="course" hidden role="dialog" aria-modal="true" aria-labelledby="rf-course-title">
   <div class="rf-sheet-card mt-course-card">
     <div class="rf-sheet-head">
       <strong id="rf-course-title">Ch 0 · Boot Camp</strong>
-      <button id="rf-course-close" class="rf-btn rf-pill" type="button">Close</button>
+      <button id="rf-course-close" class="rf-btn" type="button">Close</button>
     </div>
     <div id="rf-course-dots" class="mt-course-dots" aria-label="Lesson progress"></div>
     <div id="rf-course-body" class="mt-course-body"></div>
@@ -378,17 +483,20 @@
   </div>
 </div>
 
-<div id="rf-sheet" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">
+<!-- OVERLAY: INSTR (Instruction editor, Demo, Bus Drivers, Library, Skill Tree — strictly one active at a time) -->
+<div id="rf-sheet" class="rf-sheet" data-overlay-panel="INSTR" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
       <strong id="rf-sheet-title">Add instruction</strong>
-      <button id="rf-sheet-close" class="rf-btn rf-pill" type="button">Done</button>
+      <button id="rf-sheet-close" class="rf-btn" type="button">Done</button>
     </div>
-    <div id="rf-sheet-note" class="rf-sheet-note"></div>
-    <div id="rf-presets" class="rf-presets"></div>
-    <div id="rf-ops" class="rf-ops"></div>
-    <div id="rf-fields" class="rf-fields"></div>
-    <div id="rf-preview" class="rf-preview mono"></div>
+    <div class="nk-window-body">
+      <div id="rf-sheet-note" class="rf-sheet-note"></div>
+      <div id="rf-presets" class="rf-presets"></div>
+      <div id="rf-ops" class="rf-ops"></div>
+      <div id="rf-fields" class="rf-fields"></div>
+      <div id="rf-preview" class="rf-preview mono"></div>
+    </div>
     <div class="rf-sheet-foot">
       <button id="rf-sheet-del" class="rf-btn rf-danger" type="button" hidden>Delete</button>
       <button id="rf-sheet-save" class="rf-btn rf-primary" type="button">Insert</button>
@@ -400,7 +508,7 @@
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
       <strong id="rf-tree-title">Skill Tree · 0 B</strong>
-      <button id="rf-tree-close" class="rf-btn rf-pill" type="button">Done</button>
+      <button id="rf-tree-close" class="rf-btn" type="button">Done</button>
     </div>
     <div id="rf-tree-tabs" class="rf-seg" role="tablist" aria-label="Skill branches">
       <button type="button" class="rf-seg-btn is-on" data-branch="cpu">RV32I</button>
@@ -410,84 +518,6 @@
       <button type="button" class="rf-seg-btn" data-branch="core1">Core 1</button>
     </div>
     <div id="rf-tree-body" class="rf-tree-body"></div>
-    <div class="rf-tree-box">
-      <button id="rf-neon-btn" class="rf-btn" type="button">Bloom: Soft pastel</button>
-    </div>
-  </div>
-</div>
-
-<div id="rf-board" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-label="Scoreboard, Profile and Settings Backup">
-  <div class="rf-sheet-card">
-    <div class="rf-sheet-head">
-      <strong>🏆 Scoreboard &amp; Backup</strong>
-      <button id="rf-board-close" class="rf-btn rf-pill" type="button">Done</button>
-    </div>
-    <div class="rf-tree-box">
-      <strong>Player Handle</strong>
-      <div class="rf-input-row">
-        <input id="rf-username" class="rf-input mono" type="text" maxlength="20" placeholder="Enter handle (A-Z, 0-9, _-)" autocomplete="username">
-        <button id="rf-save-user" class="rf-btn rf-primary rf-pill" type="button">Save</button>
-      </div>
-      <div id="rf-board-me" class="rf-mmio mono"></div>
-      <button id="rf-submit-score" class="rf-btn rf-accent" type="button">🚀 Submit Score via GitHub Actions</button>
-    </div>
-    <div class="rf-tree-box">
-      <div class="rf-sheet-head">
-        <strong>Global Leaderboard</strong>
-        <button id="rf-board-refresh" class="rf-btn rf-pill" type="button">↻ Refresh</button>
-      </div>
-      <div id="rf-board-list" class="rf-board-list"></div>
-    </div>
-    <div class="rf-tree-box">
-      <strong>🎵 CPU-Clock Music (Issue #53)</strong>
-      <div id="rf-mus-modes" class="rf-seg" role="group" aria-label="Music mode">
-        <button type="button" class="rf-seg-btn is-on" data-mmode="music">Music</button>
-        <button type="button" class="rf-seg-btn" data-mmode="metronome">Metronome</button>
-        <button type="button" class="rf-seg-btn" data-mmode="off">Off</button>
-      </div>
-      <div class="rf-input-row">
-        <span class="rf-field-label">Volume</span>
-        <input id="rf-mus-vol" type="range" min="0" max="100" value="22" class="rf-grow">
-        <button id="rf-mus-reduce" class="rf-btn rf-pill" type="button" aria-pressed="false">Clicks On</button>
-      </div>
-    </div>
-    <div class="rf-tree-box">
-      <strong>🤖 Progression Coach &amp; AI Tutor (Issue #78)</strong>
-      <div class="rf-mmio">Off by default — nothing leaves your device unless enabled. Local Ollama needs <code>OLLAMA_ORIGINS=https://wilyarti.github.io ollama serve</code>.</div>
-      <div class="rf-input-row">
-        <label class="rf-field-label" for="coach-tutor-mode">Tutor</label>
-        <select id="coach-tutor-mode" class="rf-input">
-          <option value="off">Off (default — 100% offline)</option>
-          <option value="ollama">Local (Ollama)</option>
-          <option value="custom">Custom Endpoint</option>
-        </select>
-      </div>
-      <div class="rf-input-row">
-        <input id="coach-tutor-url" class="rf-input mono" type="url" value="http://localhost:11434/api/chat" placeholder="http://localhost:11434/api/chat" aria-label="Tutor endpoint URL">
-        <input id="coach-tutor-model" class="rf-input mono" type="text" value="llama3.2:3b" placeholder="llama3.2:3b" aria-label="Tutor model name">
-        <button id="coach-tutor-save" class="rf-btn rf-primary rf-pill" type="button">Save</button>
-      </div>
-      <div class="rf-backup-row">
-        <button id="coach-log-export" class="rf-btn" type="button">⬇ Export .jsonl Log</button>
-        <label class="rf-btn" for="coach-log-import">⬆ Import .jsonl Log</label>
-        <input id="coach-log-import" type="file" accept=".jsonl,.ndjson,text/plain" hidden>
-      </div>
-      <div id="coach-tutor-status" class="rf-mmio" aria-live="polite"></div>
-      <details>
-        <summary class="rf-mmio">Show exact payload sent to tutor</summary>
-        <pre id="coach-payload-preview" class="coach-payload mono">Enable Tutor and click Save or Ask Bot to preview exact payload.</pre>
-      </details>
-    </div>
-    <div class="rf-tree-box">
-      <strong>Persistent Storage &amp; JSON Backup</strong>
-      <div id="rf-persist-stat" class="rf-mmio">Checking browser persistent storage…</div>
-      <div class="rf-backup-row">
-        <button id="rf-dl-backup" class="rf-btn rf-primary" type="button">⬇ Download JSON</button>
-        <button id="rf-ul-backup" class="rf-btn" type="button">⬆ Restore JSON</button>
-        <input id="rf-restore-file" type="file" accept=".json,application/json" hidden>
-      </div>
-      <div id="rf-backup-msg" class="rf-mmio" hidden></div>
-    </div>
   </div>
 </div>
 
@@ -495,11 +525,13 @@
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
       <strong id="rf-demo-title">Watch: New Instruction</strong>
-      <button id="rf-demo-close" class="rf-btn rf-pill" type="button">Close</button>
+      <button id="rf-demo-close" class="rf-btn" type="button">Close</button>
     </div>
-    <div id="rf-demo-note" class="rf-tree-box"></div>
-    <div id="rf-demo-cells" class="rf-demo-cells"></div>
-    <pre id="rf-demo-code" class="rf-preview mono"></pre>
+    <div class="nk-window-body">
+      <div id="rf-demo-note" class="rf-tree-box"></div>
+      <div id="rf-demo-cells" class="rf-demo-cells"></div>
+      <pre id="rf-demo-code" class="rf-preview mono"></pre>
+    </div>
     <div class="rf-sheet-foot">
       <span id="rf-demo-step" class="mono rf-demo-step"></span>
       <button id="rf-demo-replay" class="rf-btn rf-primary" type="button">Replay</button>
@@ -511,29 +543,31 @@
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
       <strong id="rf-i2c-title">🔧 Bus Drivers · I2C / SPI / UART</strong>
-      <button id="rf-i2c-close" class="rf-btn rf-pill" type="button">Close</button>
+      <button id="rf-i2c-close" class="rf-btn" type="button">Close</button>
     </div>
-    <div id="rf-bus-datasheet" class="rf-datasheet">
-      <strong>Datasheet · Dual Repair Probe (I2C 0x2A)</strong>
-      <span>Write <code>0x01</code> to register <code>0x00</code> (addr+W = <code>0x54</code>) to enable. <code>GPIO(gp)</code>: bit0=SDA, bit1=SCL.</span>
-    </div>
-    <div id="rf-i2c-steps" class="rf-ops"></div>
-    <canvas id="rf-i2c-wave" class="rf-wave" aria-label="Hardware bus logic analyser"></canvas>
-    <div id="rf-i2c-banner" class="rf-banner" hidden></div>
-    <div class="rf-tutor-bar">
-      <div id="rf-i2c-modes" class="rf-seg" role="group" aria-label="Driver lesson mode">
-        <button type="button" class="rf-seg-btn is-on" data-imode="watch">Watch</button>
-        <button type="button" class="rf-seg-btn" data-imode="copy">Copy</button>
-        <button type="button" class="rf-seg-btn" data-imode="do">Do</button>
+    <div class="nk-window-body">
+      <div id="rf-bus-datasheet" class="rf-tree-box">
+        <strong>Datasheet · Dual Repair Probe (I2C 0x2A)</strong>
+        <span>Write <code>0x01</code> to register <code>0x00</code> (addr+W = <code>0x54</code>) to enable. <code>GPIO(gp)</code>: bit0=SDA, bit1=SCL.</span>
       </div>
-      <button id="rf-i2c-run" class="rf-btn rf-primary rf-pill" type="button">▶ Run</button>
-      <button id="rf-i2c-step" class="rf-btn rf-pill" type="button">Step</button>
-      <button id="rf-i2c-reset" class="rf-btn rf-pill" type="button">Reset</button>
+      <div id="rf-i2c-steps" class="rf-ops"></div>
+      <canvas id="rf-i2c-wave" class="rf-wave" aria-label="Hardware bus logic analyser"></canvas>
+      <div id="rf-i2c-banner" class="rf-banner" hidden></div>
+      <div class="rf-tutor-bar">
+        <div id="rf-i2c-modes" class="rf-seg" role="group" aria-label="Driver lesson mode">
+          <button type="button" class="rf-seg-btn is-on" data-imode="watch">Watch</button>
+          <button type="button" class="rf-seg-btn" data-imode="copy">Copy</button>
+          <button type="button" class="rf-seg-btn" data-imode="do">Do</button>
+        </div>
+        <button id="rf-i2c-run" class="rf-btn rf-primary" type="button">▶ Run</button>
+        <button id="rf-i2c-step" class="rf-btn" type="button">Step</button>
+        <button id="rf-i2c-reset" class="rf-btn" type="button">Reset</button>
+      </div>
+      <div class="rf-i2c-prog-wrap">
+        <ol id="rf-i2c-prog" class="rf-prog mono"></ol>
+      </div>
+      <div id="rf-i2c-lib" class="rf-tree-box" hidden></div>
     </div>
-    <div class="rf-i2c-prog-wrap">
-      <ol id="rf-i2c-prog" class="rf-prog"></ol>
-    </div>
-    <div id="rf-i2c-lib" class="rf-tree-box" hidden></div>
   </div>
 </div>
 
@@ -541,7 +575,7 @@
   <div class="rf-sheet-card rf-lib-card" role="dialog" aria-modal="true" aria-labelledby="rf-lib-title">
     <div class="rf-sheet-head">
       <h2 id="rf-lib-title">Library · Test Bench · Data Sheets</h2>
-      <button id="rf-lib-close" class="rf-btn rf-pill" type="button">Close</button>
+      <button id="rf-lib-close" class="rf-btn" type="button">Close</button>
     </div>
     <div class="rf-seg lib-tabs" role="tablist">
       <button id="rf-lib-tab-lib" class="rf-seg-btn on" type="button">📚 Library</button>
