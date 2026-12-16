@@ -267,7 +267,11 @@ function renderHud() {
   const unlockedLv = unlockedLevelCount(countCleared(save));
   const topLv = LEVELS[Math.min(LEVELS.length - 1, unlockedLv - 1)];
   $('bc-unlock-pill').textContent = `Lv ${topLv.level} · ${topLv.reg} ${topLv.cmd}`;
-  $('bc-charges').textContent = `⚡ ${state.boosterCharges} charge${state.boosterCharges === 1 ? '' : 's'}`;
+  const chargesEl = $('bc-charges');
+  if (chargesEl) {
+    chargesEl.textContent = `⚡ ${state.boosterCharges}`;
+    chargesEl.title = `${state.boosterCharges} charge${state.boosterCharges === 1 ? '' : 's'} left`;
+  }
 
   /* Win Streak Super-Charger Crown Pill */
   const streakEl = $('bc-streak-pill');
@@ -311,16 +315,19 @@ function renderCommandDeck() {
       ? `${lv.reg} · ${lv.cmd}: ${lv.desc}`
       : `Locked — clear ${needStages} more stage${needStages === 1 ? '' : 's'} to unlock ${lv.reg} · ${lv.cmd}`;
 
+    const top = document.createElement('span');
+    top.className = 'bc-cmd-top';
     const ico = document.createElement('span');
     ico.className = 'bc-cmd-ico';
     ico.textContent = isUnlocked ? lv.icon : '🔒';
     const reg = document.createElement('span');
     reg.className = 'bc-cmd-reg';
     reg.textContent = lv.reg;
+    top.append(ico, reg);
     const nm = document.createElement('span');
     nm.className = 'bc-cmd-name';
     nm.textContent = lv.cmd;
-    btn.append(ico, reg, nm);
+    btn.append(top, nm);
 
     btn.addEventListener('click', () => {
       if (!isUnlocked || animBusy || !state || state.boosterCharges <= 0) return;
@@ -507,7 +514,7 @@ function renderRoadMap() {
 function showMap(open) {
   $('bc-map-view').hidden = !open;
   $('bc-play-view').hidden = open;
-  $('bc-map-toggle').textContent = open ? '🎮 Back to Board' : '🗺 Road Map';
+  $('bc-map-toggle').textContent = open ? '🎮 Board' : '🗺 Map';
   if (open) {
     mapLevel = levelForStage(curStage);
     renderRoadMap();

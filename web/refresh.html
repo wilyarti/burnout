@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261216.101">
-<script type="module" src="refresh.js?v=20261216.101"></script>
+<link rel="stylesheet" href="refresh.css?v=20261217.103">
+<script type="module" src="refresh.js?v=20261217.103"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -627,15 +627,16 @@
   </div>
 </div>
 
-<!-- OVERLAY: QUIZ (In-Game Course Lesson & Quiz Modal) -->
+<!-- OVERLAY: QUIZ (In-Game Course Lesson & Quiz Modal + Code Executioner Sandbox) -->
 <div id="rf-course-modal" class="rf-sheet" data-overlay-panel="QUIZ" data-coach-panel="course" hidden role="dialog" aria-modal="true" aria-labelledby="rf-course-title">
-  <div class="rf-sheet-card mt-course-card">
+  <div class="rf-sheet-card rf-hw-modal-card mt-course-card">
     <div class="rf-sheet-head">
       <strong id="rf-course-title">Ch 0 · Boot Camp</strong>
       <button id="rf-course-close" class="rf-btn" type="button">Close</button>
     </div>
     <div id="rf-course-dots" class="mt-course-dots" aria-label="Lesson progress"></div>
-    <div id="rf-course-body" class="mt-course-body"></div>
+    <div id="rf-course-tb" class="rf-transport rf-hw-modal-tb" role="toolbar" aria-label="Lesson execution controls"></div>
+    <div id="rf-course-body" class="rf-hw-modal-body mt-course-body"></div>
     <div class="rf-sheet-foot">
       <button id="rf-course-skip" class="rf-btn" type="button">Skip &amp; Unlock</button>
     </div>

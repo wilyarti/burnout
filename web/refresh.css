@@ -2377,3 +2377,146 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   border-color: var(--nk-err);
   color: var(--nk-err);
 }
+
+/* Course Lesson Code Executioner Sandbox (split layout matching Hardware Progression Modal) */
+.mt-cprog-row.is-pc {
+  background: var(--nk-warn-bg);
+  border-left: 3px solid var(--nk-warn);
+}
+
+.mt-cprog-row.is-pc .mt-cprog-idx {
+  color: var(--nk-warn);
+  font-weight: 800;
+}
+
+.mt-csets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.mt-cset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+  color: var(--nk-text);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mt-cset-btn:hover {
+  border-color: var(--nk-border-strong);
+  background: var(--nk-subhead);
+}
+
+.mt-cset-btn.is-cur {
+  background: var(--nk-accent);
+  border-color: var(--nk-accent-border);
+  color: var(--nk-accent-ink);
+}
+
+.mt-cset-btn.is-pass:not(.is-cur) {
+  background: var(--nk-ok-bg);
+  border-color: var(--nk-ok);
+  color: var(--nk-ok);
+}
+
+.mt-cset-btn.is-fail:not(.is-cur) {
+  background: var(--nk-err-bg);
+  border-color: var(--nk-err);
+  color: var(--nk-err);
+}
+
+.mt-csb-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mt-csb-group + .mt-csb-group {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--nk-border);
+}
+
+.mt-csb-sublbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--nk-text-dim);
+}
+
+.mt-csb-dec {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nk-text);
+}
+
+.mt-csb-reg {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.mt-csb-reg-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.mt-csb-reg-sub {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 9.5px;
+  color: var(--nk-text-dim);
+}
+
+.mt-csb-reg.is-in {
+  border-color: var(--nk-accent-border);
+}
+
+.mt-csb-reg.is-out {
+  border-color: var(--nk-warn);
+}
+
+.mt-csb-reg.is-ok {
+  background: var(--nk-ok-bg);
+  border-color: var(--nk-ok);
+}
+
+.mt-csb-reg.is-ok .hw-sb-reg-name,
+.mt-csb-reg.is-ok .mt-csb-reg-sub {
+  color: var(--nk-ok);
+}
+
+.mt-csb-chip {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.mt-course-tb-spacer {
+  flex: 1 1 auto;
+}
+
+.mt-course-body.rf-hw-modal-body {
+  padding: 0;
+  gap: 0;
+}
+
+@media (max-width: 759px) {
+  .mt-course-body.rf-hw-modal-body {
+    padding: 10px;
+    gap: 10px;
+  }
+}
