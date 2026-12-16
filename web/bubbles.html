@@ -84,30 +84,6 @@
       </div>
     </section>
 
-    <!-- Watch -> Copy -> Do New Toy & Lesson Link Banner -->
-    <div id="bc-toy-banner" class="bc-toy-banner" hidden aria-live="polite">
-      <div class="bc-toy-text">
-        <strong id="bc-toy-title">New Op</strong>
-        <span id="bc-toy-desc"></span>
-      </div>
-      <div class="bc-toy-actions">
-        <a id="bc-toy-lesson" class="bc-btn bc-btn-soft bc-btn-xs" href="index.html">📖 Lesson</a>
-        <button id="bc-toy-ok" class="bc-btn bc-btn-pink bc-btn-xs" type="button">Got it</button>
-      </div>
-    </div>
-
-    <!-- Never-fail "Not yet" banner (replaces any loss screen) -->
-    <div id="bc-over-banner" class="bc-over-banner" hidden aria-live="polite">
-      <span>Not yet! You hit the par budget — retry this exact board for free, or keep experimenting.</span>
-      <button id="bc-over-retry" class="bc-btn bc-btn-pink bc-btn-xs" type="button">↻ Free Retry</button>
-    </div>
-
-    <!-- Hint message bar -->
-    <div id="bc-hint-banner" class="bc-hint-banner" hidden aria-live="polite">
-      <span id="bc-hint-msg"></span>
-      <button id="bc-hint-close" class="bc-btn bc-btn-soft bc-btn-xs" type="button">✕</button>
-    </div>
-
     <!-- Full-Width 8x4 Register Grid Canvas (drag/tap two neighbours to swap directly) -->
     <div class="bc-board-shell">
       <canvas id="bc-canvas" class="bc-canvas" width="640" height="340" aria-label="8 by 4 RV32I register board"></canvas>
@@ -144,6 +120,35 @@
       <button id="bc-open-map-btn" class="bc-btn bc-btn-pink" type="button">🗺 Road Map</button>
     </div>
   </main>
+</div>
+
+<!-- Floating Dismissible Toast Popups (Hints & Never-Fail Par Notice — never scrunch board) -->
+<div class="bc-toast-stack" aria-live="polite">
+  <div id="bc-over-banner" class="bc-over-banner" hidden>
+    <span class="bc-toast-msg">Not yet! You hit the par budget — retry this exact board for free, or keep experimenting.</span>
+    <div class="bc-toast-actions">
+      <button id="bc-over-retry" class="bc-btn bc-btn-pink bc-btn-xs" type="button">↻ Free Retry</button>
+      <button id="bc-over-close" class="bc-btn bc-btn-soft bc-btn-xs" type="button" aria-label="Dismiss">✕</button>
+    </div>
+  </div>
+  <div id="bc-hint-banner" class="bc-hint-banner" hidden>
+    <span id="bc-hint-msg" class="bc-toast-msg"></span>
+    <button id="bc-hint-close" class="bc-btn bc-btn-soft bc-btn-xs" type="button" aria-label="Dismiss">✕</button>
+  </div>
+</div>
+
+<!-- Watch -> Copy -> Do New Toy Dismissible Info Popup -->
+<div id="bc-toy-banner" class="bc-modal bc-toy-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bc-toy-title">
+  <div class="bc-modal-card bc-toy-card">
+    <button id="bc-toy-close" class="bc-popup-x" type="button" aria-label="Dismiss">✕</button>
+    <div class="bc-toy-badge">✨ NEW RV32I OP</div>
+    <h2 id="bc-toy-title" class="bc-toy-title">New Op</h2>
+    <p id="bc-toy-desc" class="bc-toy-desc"></p>
+    <div class="bc-modal-actions">
+      <a id="bc-toy-lesson" class="bc-btn bc-btn-soft" href="index.html">📖 Lesson</a>
+      <button id="bc-toy-ok" class="bc-btn bc-btn-pink" type="button">Got it</button>
+    </div>
+  </div>
 </div>
 
 <!-- Stage Clear Modal (Win only — never a loss screen!) -->

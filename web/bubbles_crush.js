@@ -122,6 +122,7 @@ let dragStart = null;
 let armedOp = 0;       /* 0 = direct swap mode, else OP_SLLI / OP_SRLI / OP_XOR / OP_AND / OP_OR / OP_ADD / OP_SUB */
 let armedSrc = -1;     /* first tapped bubble for 2-bubble bitwise/ALU ops */
 let hintMove = 0;      /* packed (kind<<16)|(op<<12)|(a<<6)|b */
+let overBannerDismissed = false;
 let prevRegs = new Uint32Array(CELLS);
 
 /* Lightweight FX (stops RAF completely when idle #41) */
@@ -566,7 +567,7 @@ function renderHud() {
 
   const over = ex.bub_over_budget() === 1 && !chillMode && !ex.bub_won();
   document.querySelector('.bc-hud-moves')?.classList.toggle('is-warn', over || (!chillMode && budget > 0 && moves >= budget - 1));
-  $('bc-over-banner').hidden = !over;
+  $('bc-over-banner').hidden = !over || overBannerDismissed;
 
   let progPct = 0;
   if (chillMode) {
@@ -869,7 +870,9 @@ function startStage(stageIdx, opts = {}) {
   armedSrc = -1;
   selectedCell = -1;
   hintMove = 0;
+  overBannerDismissed = false;
   $('bc-hint-banner').hidden = true;
+  $('bc-over-banner').hidden = true;
   $('bc-modal').hidden = true;
   $('bc-daily-btn').setAttribute('aria-pressed', String(dailyMode));
   $('bc-chill-btn').setAttribute('aria-pressed', String(chillMode));
@@ -1104,13 +1107,26 @@ $('bc-sound-btn').addEventListener('click', () => {
   $('bc-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
 });
 
-$('bc-toy-ok').addEventListener('click', () => {
-  const op = Number($('bc-toy-banner').dataset.op);
+function dismissToyPopup() {
+  const banner = $('bc-toy-banner');
+  const op = Number(banner.dataset.op);
   if (op) { save.seenOps[op] = 1; writeSave(save); }
-  $('bc-toy-banner').hidden = true;
+  banner.hidden = true;
+}
+$('bc-toy-ok').addEventListener('click', dismissToyPopup);
+$('bc-toy-close').addEventListener('click', dismissToyPopup);
+$('bc-toy-banner').addEventListener('click', (e) => {
+  if (e.target === $('bc-toy-banner')) dismissToyPopup();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('bc-toy-banner').hidden) { dismissToyPopup(); return; }
+  if (!$('bc-hint-banner').hidden) { hintMove = 0; $('bc-hint-banner').hidden = true; scheduleDraw(); return; }
+  if (!$('bc-over-banner').hidden) { overBannerDismissed = true; $('bc-over-banner').hidden = true; }
 });
 
 $('bc-over-retry').addEventListener('click', () => startStage(curStage, { daily: dailyMode, seed: curSeed }));
+$('bc-over-close').addEventListener('click', () => { overBannerDismissed = true; $('bc-over-banner').hidden = true; });
 $('bc-restart-btn').addEventListener('click', () => startStage(curStage, { daily: dailyMode, seed: curSeed }));
 $('bc-hint-close').addEventListener('click', () => { hintMove = 0; $('bc-hint-banner').hidden = true; scheduleDraw(); });
 
