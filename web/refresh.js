@@ -5,7 +5,7 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.50';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.53';
 import { createMemTreeController } from './refresh_memtree.js?v=20261216.51';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
@@ -386,14 +386,20 @@ function toggleFullscreen() {
 function syncRunButton() {
   const btn = $('rf-run');
   if (dirty) {
-    btn.textContent = '⚡ Apply';
-    btn.className = 'rf-btn rf-accent';
+    btn.textContent = '⚡';
+    btn.title = 'Apply changes (Enter)';
+    btn.setAttribute('aria-label', 'Apply changes');
+    btn.className = 'rf-btn rf-accent rf-ic-btn';
   } else if (running) {
-    btn.textContent = '⏸ Pause';
-    btn.className = 'rf-btn rf-primary';
+    btn.textContent = '⏸';
+    btn.title = 'Pause (Enter)';
+    btn.setAttribute('aria-label', 'Pause');
+    btn.className = 'rf-btn rf-primary rf-ic-btn';
   } else {
-    btn.textContent = '▶ Run';
-    btn.className = 'rf-btn rf-primary';
+    btn.textContent = '▶';
+    btn.title = 'Run (Enter)';
+    btn.setAttribute('aria-label', 'Run');
+    btn.className = 'rf-btn rf-primary rf-ic-btn';
   }
 }
 
@@ -2593,7 +2599,19 @@ async function boot() {
       $('rf-code-ta')?.focus();
     }
   };
-  $('rf-code-text-btn')?.addEventListener('click', () => setCodeTextMode(!codeTextMode));
+  $('rf-code-text-btn')?.addEventListener('click', () => {
+    setCodeTextMode(!codeTextMode);
+    const menu = $('rf-code-menu');
+    if (menu) menu.open = false;
+  });
+  const closeCodeMenu = () => { const m = $('rf-code-menu'); if (m) m.open = false; };
+  for (const id of ['rf-code-open-lib', 'rf-code-open-mt', 'rf-code-open-ul', 'rf-script-save']) {
+    $(id)?.addEventListener('click', closeCodeMenu);
+  }
+  document.addEventListener('pointerdown', (e) => {
+    const m = $('rf-code-menu');
+    if (m && m.open && !m.contains(e.target)) m.open = false;
+  });
 
   const applyCodeText = () => {
     const ta = $('rf-code-ta');

@@ -296,7 +296,9 @@ export function createRefreshWorkspace({
 
   for (const key of PANEL_KEYS) {
     dockBtns[key]?.addEventListener('click', () => togglePanel(key));
-    panels[key]?.querySelector('[data-win-close]')?.addEventListener('click', () => setPanelOpen(key, false));
+    panels[key]?.querySelectorAll('[data-win-close]').forEach((b) => {
+      b.addEventListener('click', () => setPanelOpen(key, false));
+    });
     panels[key]?.querySelector('[data-win-max]')?.addEventListener('click', () => {
       const win = panels[key];
       const tall = win.classList.toggle('is-tall');
@@ -371,7 +373,7 @@ export function createRefreshWorkspace({
     });
     bar.addEventListener('pointerdown', (e) => {
       if (!isWide()) return;
-      if (e.target.closest('button, input')) return;
+      if (e.target.closest('button, input, summary, details, a')) return;
       bar.setPointerCapture(e.pointerId);
       const tx = Number(win.dataset.tx || 0);
       const ty = Number(win.dataset.ty || 0);

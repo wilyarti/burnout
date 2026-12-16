@@ -2996,51 +2996,20 @@ html, body {
     left: 6px;
     right: 6px;
     bottom: calc(88px + env(safe-area-inset-bottom));
-    max-height: min(54dvh, calc(100dvh - 258px));
+    max-height: min(56dvh, calc(100dvh - 252px));
   }
   .rf-win.is-tall,
   .rf-win-memtree.is-tall,
   .rf-win-tooltip.is-tall,
   .rf-win-code.is-tall {
-    max-height: calc(100dvh - 156px);
+    max-height: calc(100dvh - 150px);
   }
 
-  /* Code drawer: scroll middle content while floating header & Pause/Step/+Op controls pinned */
+  /* Code drawer on mobile: give maximum height to the code box */
   .rf-win-code {
-    overflow-y: auto;
+    min-height: min(44dvh, 300px);
     gap: 4px;
     padding: 5px 6px 6px;
-  }
-  .rf-win-code .rf-win-bar {
-    position: sticky;
-    top: 0;
-    z-index: 4;
-    background: rgba(255, 252, 247, 0.98);
-    margin: -5px -6px 0;
-    padding: 4px 6px;
-  }
-  .rf-win-code .rf-prog-wrap {
-    min-height: 48px;
-    flex: 1 1 56px;
-  }
-  .rf-win-code .rf-ctrl {
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin: 2px -6px -6px;
-    padding: 5px 6px;
-    background: rgba(255, 252, 247, 0.98);
-    border-top: 1px solid var(--border);
-    box-shadow: 0 -4px 12px rgba(15, 23, 42, 0.08);
-  }
-  .rf-win-code .rf-ctrl .rf-btn {
-    min-height: 32px;
-    padding: 0 6px;
-    font-size: 11px;
-    flex: 1 1 calc(33.33% - 4px);
   }
 
   /* Tooltip & Inspector drawer: always scrolls smoothly and remains legible on small phones */
@@ -3073,5 +3042,135 @@ html, body {
   .rf-hud .rf-stat strong { font-size: 11.5px; }
   .rf-hud .rf-stat small { font-size: 8.5px; }
   .rf-zoom-ctl { top: 202px; }
+}
+
+/* --- Compact IDE-Style Code Window (... menu, - + X controls, single-line IntelliJ icon bar) --- */
+.rf-win-code .rf-win-bar {
+  position: relative;
+  z-index: 12;
+  padding: 2px 2px 4px;
+}
+.rf-win-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.rf-code-menu {
+  position: relative;
+}
+.rf-code-menu > summary {
+  list-style: none;
+}
+.rf-code-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.rf-menu-btn {
+  font-size: 15px;
+  line-height: 1;
+  letter-spacing: 0.5px;
+}
+.rf-code-menu[open] .rf-menu-btn {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #1E3A8A;
+}
+.rf-code-popover {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: -46px;
+  width: min(306px, calc(100vw - 28px));
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 12px;
+  background: #FFFDF9;
+  border: 1px solid #CBD5E1;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.24);
+}
+.rf-pop-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rf-pop-sec + .rf-pop-sec {
+  padding-top: 7px;
+  border-top: 1px solid rgba(15, 23, 42, 0.08);
+}
+.rf-pop-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.rf-win-close-x:hover {
+  background: var(--rose-soft);
+  border-color: #FDA4AF;
+  color: var(--rose);
+}
+
+/* Single-line IntelliJ-style run/step/clear icon toolbar */
+.rf-win-code .rf-code-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+}
+.rf-win-code .rf-code-toolbar .rf-ic-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 30px;
+  height: 30px;
+  padding: 0 4px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.rf-win-code .rf-code-toolbar #rf-fast {
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.rf-win-code .rf-code-toolbar #rf-fast[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: #1E3A8A;
+}
+
+/* Code box dominates the window */
+.rf-win-code .rf-prog-wrap {
+  flex: 1 1 auto;
+  min-height: 128px;
+  overflow-y: auto;
+}
+.rf-win-code .rf-code-text-wrap {
+  flex: 1 1 auto;
+  min-height: 128px;
+  display: flex;
+  flex-direction: column;
+}
+.rf-win-code .rf-code-text-wrap[hidden] {
+  display: none;
+}
+.rf-win-code .rf-code-ta {
+  flex: 1 1 auto;
+  min-height: 110px;
+}
+.rf-win-code .rf-code-quick-row {
+  flex: 0 0 auto;
+  gap: 4px;
+}
+.rf-win-code .rf-code-quick-row .rf-sbtn {
+  min-width: 30px;
+  justify-content: center;
+  font-size: 14px;
+  padding: 0 8px;
 }
 

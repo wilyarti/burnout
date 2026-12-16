@@ -16,8 +16,8 @@
 <title>BURNOUT · Refresh</title>
 <link rel="manifest" href="refresh-manifest.json?v=20261216.51">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261216.52">
-<script type="module" src="refresh.js?v=20261216.51"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.53">
+<script type="module" src="refresh.js?v=20261216.53"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -80,58 +80,69 @@
   </div>
   </div>
 
-  <!-- Collapsible Floating Window 1: Code Editor & Scripts -->
+  <!-- Collapsible Floating Window 1: Code Editor & Scripts (IDE-style compact chrome) -->
   <section id="rf-win-code" class="rf-win rf-win-code" data-coach-panel="code" hidden aria-label="Coding window">
     <div class="rf-win-bar">
-      <span class="rf-win-title">💻 Code</span>
+      <div class="rf-win-left">
+        <span class="rf-win-title">💻 Code</span>
+        <details id="rf-code-menu" class="rf-code-menu">
+          <summary class="rf-win-btn rf-menu-btn" title="Scripts, Save, Open &amp; Tools" aria-label="Code menu">⋯</summary>
+          <div class="rf-code-popover" role="menu" aria-label="Code actions">
+            <div class="rf-pop-sec">
+              <div class="rf-pop-lbl">Open Script</div>
+              <div id="rf-script-tabs" class="rf-script-tabs"></div>
+              <div class="rf-script-ctl">
+                <input id="rf-script-name" class="rf-script-name mono" type="text" maxlength="24" aria-label="Script name" value="main.s">
+                <button id="rf-script-new" class="rf-sbtn" type="button" title="New coding script">+ New</button>
+                <button id="rf-script-save" class="rf-sbtn is-save" type="button" title="Save active script">💾 Save</button>
+                <button id="rf-script-del" class="rf-sbtn is-del" type="button" title="Delete script" hidden>✕</button>
+              </div>
+            </div>
+            <div class="rf-pop-sec">
+              <div class="rf-pop-lbl">Editor &amp; Tools · Drone Sandbox</div>
+              <div class="rf-code-hint-acts">
+                <button id="rf-code-text-btn" class="rf-sbtn" type="button" title="Switch between visual blocks and keyboard text editor">⌨ Text</button>
+                <button id="rf-code-open-lib" class="rf-sbtn" type="button" title="Save source code as reusable macros &amp; functions">📦 Macros</button>
+                <a class="rf-sbtn" href="docs.html?v=20261216.50" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
+                <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
+                <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
       <span id="rf-script-status" class="rf-script-status mono">Saved</span>
       <div class="rf-win-actions">
-        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
-        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+        <button class="rf-win-btn" type="button" data-win-close title="Minimize" aria-label="Minimize">−</button>
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact" aria-label="Expand or compact">+</button>
+        <button class="rf-win-btn rf-win-close-x" type="button" data-win-close title="Close" aria-label="Close">✕</button>
       </div>
     </div>
-    <div class="rf-script-bar">
-      <div id="rf-script-tabs" class="rf-script-tabs"></div>
-      <div class="rf-script-ctl">
-        <input id="rf-script-name" class="rf-script-name mono" type="text" maxlength="24" aria-label="Script name" value="main.s">
-        <button id="rf-script-new" class="rf-sbtn" type="button" title="New coding script">+ New</button>
-        <button id="rf-script-save" class="rf-sbtn is-save" type="button" title="Save active script">💾 Save</button>
-        <button id="rf-script-del" class="rf-sbtn is-del" type="button" title="Delete script" hidden>✕</button>
-      </div>
+
+    <div class="rf-ctrl rf-code-toolbar" role="toolbar" aria-label="Run controls">
+      <button id="rf-run" class="rf-btn rf-primary rf-ic-btn" type="button" title="Run / Pause (Enter)" aria-label="Run or Pause">▶</button>
+      <button id="rf-step" class="rf-btn rf-ic-btn" type="button" title="Step one tick (Space)" aria-label="Step one tick">⏭</button>
+      <button id="rf-fast" class="rf-btn rf-ic-btn" type="button" aria-pressed="false" title="Toggle 4× speed" aria-label="Toggle 4x speed">4×</button>
+      <button id="rf-add-btn" class="rf-btn rf-accent rf-ic-btn" type="button" title="Insert instruction (+ Op)" aria-label="Insert instruction">＋</button>
+      <button id="rf-reset" class="rf-btn rf-ic-btn" type="button" title="Reset drone" aria-label="Reset drone">↺</button>
+      <button id="rf-clear" class="rf-btn rf-ic-btn" type="button" title="Clear program" aria-label="Clear program">🗑</button>
     </div>
-    <div class="rf-code-hint">
-      <span class="rf-code-hint-txt">Drone Sandbox · Flavour animation (bounties come from 🧠 Memory)</span>
-      <div class="rf-code-hint-acts">
-        <a class="rf-sbtn" href="docs.html?v=20261216.49" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
-        <button id="rf-code-text-btn" class="rf-sbtn" type="button" title="Switch between visual blocks and keyboard text editor">⌨ Text</button>
-        <button id="rf-code-open-lib" class="rf-sbtn" type="button" title="Save source code as reusable macros &amp; functions">📦 Macros</button>
-        <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
-        <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
-      </div>
-    </div>
+
     <div id="rf-banner" class="rf-banner" hidden></div>
     <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Draft program">
       <ol id="rf-prog" class="rf-prog"></ol>
     </section>
     <div id="rf-code-quick-row" class="rf-code-quick-row">
-      <input id="rf-code-quick-in" class="rf-script-name mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type assembly instruction" placeholder="Type op &amp; Enter (e.g. sw x0, REPAIR(gp) or j -16)…">
-      <button id="rf-code-quick-add" class="rf-sbtn is-save" type="button">+ Add</button>
+      <input id="rf-code-quick-in" class="rf-script-name mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type assembly instruction" placeholder="Type op &amp; Enter (e.g. sw x0, REPAIR(gp))…">
+      <button id="rf-code-quick-add" class="rf-sbtn is-save" type="button" title="Add instruction" aria-label="Add instruction">+</button>
     </div>
     <section id="rf-code-text-wrap" class="rf-code-text-wrap" hidden aria-label="Text assembly editor">
       <textarea id="rf-code-ta" class="rf-code-ta mono" rows="9" spellcheck="false" aria-label="Assembly program source" placeholder="Type RV32I assembly (supports labels like loop: and # comments):&#10;li t0, EAST&#10;loop:&#10;sw x0, REPAIR(gp)&#10;sw t0, MOVE(gp)&#10;j loop"></textarea>
       <div class="rf-code-text-acts">
-        <span class="rf-code-text-tip">Supports labels (`loop:`), `0x` hex, `#` comments · Ctrl+Enter applies</span>
-        <button id="rf-code-apply-text" class="rf-btn rf-primary rf-pill" type="button">✓ Apply Text</button>
+        <span class="rf-code-text-tip">Labels (`loop:`), `0x` hex, `#` comments · Ctrl+Enter applies</span>
+        <button id="rf-code-apply-text" class="rf-btn rf-primary rf-pill" type="button">✓ Apply</button>
       </div>
     </section>
-    <footer class="rf-ctrl" aria-label="Run controls">
-      <button id="rf-run" class="rf-btn rf-primary" type="button" title="Run / Pause (Enter)">⏸ Pause</button>
-      <button id="rf-step" class="rf-btn" type="button" title="Step one tick (Space)">Step</button>
-      <button id="rf-fast" class="rf-btn" type="button" aria-pressed="false">4×</button>
-      <button id="rf-add-btn" class="rf-btn rf-accent" type="button">+ Op</button>
-      <button id="rf-reset" class="rf-btn" type="button">Reset</button>
-      <button id="rf-clear" class="rf-btn" type="button">Clear</button>
-    </footer>
   </section>
 
   <!-- Collapsible Floating Window 2: Tool Board & Quick Upgrades -->
