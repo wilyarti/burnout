@@ -164,12 +164,12 @@ details summary { color: var(--dim); font-size: 13px; min-height: 32px; display:
 .phases button.on, .phases span.on { color: var(--cyber); border-color: var(--cyber); background: rgba(0,255,245,.06); }
 .bline { margin: 10px 2px 8px; font-weight: 650; color: var(--gold); min-height: 22px; }
 .bcap { font: 12px var(--mono); color: var(--fault); }
-.boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
-.box { position: relative; min-height: 108px; border-radius: 12px; border: 2px solid var(--c); background: radial-gradient(120% 100% at 50% 0%, rgba(255,255,255,.05), rgba(255,255,255,0) 60%), var(--surf); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 6px 2px; transition: box-shadow .2s, border-color .2s; }
+.boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.box { position: relative; min-height: 68px; min-width: 0; overflow: hidden; border-radius: 8px; border: 2px solid var(--c); background: var(--surf); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 14px 2px 12px; transition: box-shadow .2s, border-color .2s; }
 .box.zero { border-style: dashed; --c: #5a6486 !important; }
-.bname { position: absolute; top: 5px; left: 8px; font: 700 13px var(--mono); color: var(--c); }
-.bnote { position: absolute; bottom: 5px; font: 10px var(--mono); color: var(--dim); }
-.btok { min-width: 46px; height: 46px; padding: 0 6px; margin-top: 12px; border-radius: 23px; display: flex; align-items: center; justify-content: center; font: 800 20px var(--mono); color: #05060B; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 60%); box-shadow: 0 0 14px 2px var(--c); }
+.bname { position: absolute; top: 3px; left: 5px; font: 700 10.5px var(--mono); color: var(--c); }
+.bnote { position: absolute; bottom: 3px; font: 9px var(--mono); color: var(--dim); }
+.btok { min-width: 30px; height: 30px; padding: 0 4px; margin-top: 4px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font: 800 14px var(--mono); color: #05060B; background: radial-gradient(circle at 35% 30%, #fff, var(--c) 60%); box-shadow: 0 0 10px 1px var(--c); }
 .btok.nil { background: transparent; color: var(--dim); box-shadow: none; border: 1px dashed var(--edge3); font-weight: 600; }
 .bghost { min-height: 14px; font: 11px var(--mono); color: var(--dim); border-radius: 8px; padding: 0 6px; }
 .box.goal .bghost { border: 1px dashed var(--edge3); }

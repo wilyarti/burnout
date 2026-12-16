@@ -103,7 +103,13 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
   }
 
   if (closeBtn) closeBtn.addEventListener('click', close);
-  if (skipBtn) skipBtn.addEventListener('click', close);
+  if (skipBtn) skipBtn.addEventListener('click', () => {
+    if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') rfEx.mt_w_complete_chapter(curChapter);
+    if (rfEx && typeof rfEx.mt_w_pass_chapter_quiz === 'function') rfEx.mt_w_pass_chapter_quiz(curChapter);
+    if (onChapterCompleted) onChapterCompleted(curChapter);
+    emit('course_skip_unlock', { chapter: curChapter });
+    close();
+  });
 
   function selectCurrentPuzzle() {
     if (!core || !chapterPuzzles.length) return;
@@ -320,7 +326,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         lastCheckOk = true;
         solvedInModal.add(pIdx);
         const solvedCount = chapterPuzzles.filter((p) => solvedInModal.has(p)).length;
-        const quizTarget = Math.min(3, chapterPuzzles.length);
+        const quizTarget = 1;
         const quizPassed = solvedCount >= quizTarget || solvedCount === chapterPuzzles.length;
         // Rule 1 (#86): 1st solved puzzle marks lesson complete; passing quizTarget puzzles passes quiz & unlocks instructions!
         if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
