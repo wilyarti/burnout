@@ -1502,6 +1502,7 @@ static BbIns g_bbi;
 static const BbIns *bb_ins(u32 sol, u32 i) {
     const MiniBub *m = &g_machine.bub;
     if (sol) return i < m->nsol ? &m->sol[i] : 0;
+    if (m->full_board) return i < m->m3_strip_n ? &m->m3_strip[i] : 0;
     return i < m->n ? &m->prog[i] : 0;
 }
 static u32 bb_field(const BbIns *s, u32 k) {
@@ -1551,6 +1552,26 @@ u32  bub_goal_kind(void) { return g_machine.bub.goal_kind; }
 u32  bub_goal_reg(void) { return g_machine.bub.goal_reg; }
 u32  bub_cascade_depth(void) { return g_machine.bub.cascade_depth; }
 u32  bub_reshuffles(void) { return g_machine.bub.reshuffles; }
+u32  bub_op_drag(u32 op, u32 src_a, u32 dst_b) { return bb_exec_op_drag(&g_machine.bub, op, src_a, dst_b); }
+u32  bub_preview_op(u32 op, u32 src_a, u32 dst_b) { return bb_preview_op(&g_machine.bub, op, src_a, dst_b); }
+u32  bub_row_op(u32 row, u32 is_srli) { return bb_exec_row_op(&g_machine.bub, row, is_srli); }
+u32  bub_near_miss(void) { return bb_near_miss_mask(&g_machine.bub); }
+u32  bub_stuck_mask(void) { return g_machine.bub.stuck_mask; }
+u32  bub_score(void) { return g_machine.bub.score; }
+u32  bub_moves(void) { return g_machine.bub.moves; }
+u32  bub_budget(void) { return g_machine.bub.budget; }
+u32  bub_over_budget(void) { return g_machine.bub.over_budget; }
+u32  bub_row_charges(void) { return g_machine.bub.row_charges; }
+u32  bub_build_count(void) { return g_machine.bub.build_count; }
+u32  bub_strip_len(void) { return g_machine.bub.full_board ? g_machine.bub.m3_strip_n : g_machine.bub.n; }
+u32  bub_prog_word(u32 i) { return bb_encode_ins(bb_ins(0, i)); }
+u32  bub_crush_hint(void) { return bb_crush_hint(&g_machine.bub); }
+void bub_set_difficulty(u32 diff) { bb_set_difficulty(&g_machine.bub, diff); }
+void bub_set_endless(u32 on) { bb_set_endless(&g_machine.bub, on); }
+u32  bub_replay_ok(void) {
+    const MiniBub *m = &g_machine.bub;
+    return bb_replay_verify(m->stage, m->seed0, m->m3_strip, m->m3_strip_n, m->reg);
+}
 
 /* Solution lock-in sequence (#39) */
 void lockin_trigger(u32 target_mask, u32 n_lines) { li_trigger(&g_machine.lockin, target_mask, n_lines); }

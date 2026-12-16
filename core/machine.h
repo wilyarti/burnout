@@ -308,6 +308,23 @@ EXPORT u32  bub_goal_kind(void);
 EXPORT u32  bub_goal_reg(void);
 EXPORT u32  bub_cascade_depth(void);
 EXPORT u32  bub_reshuffles(void);
+EXPORT u32  bub_op_drag(u32 op, u32 src_a, u32 dst_b);
+EXPORT u32  bub_preview_op(u32 op, u32 src_a, u32 dst_b);
+EXPORT u32  bub_row_op(u32 row, u32 is_srli);
+EXPORT u32  bub_near_miss(void);
+EXPORT u32  bub_stuck_mask(void);
+EXPORT u32  bub_score(void);
+EXPORT u32  bub_moves(void);
+EXPORT u32  bub_budget(void);
+EXPORT u32  bub_over_budget(void);
+EXPORT u32  bub_row_charges(void);
+EXPORT u32  bub_build_count(void);
+EXPORT u32  bub_strip_len(void);
+EXPORT u32  bub_prog_word(u32 i);
+EXPORT u32  bub_crush_hint(void);
+EXPORT void bub_set_difficulty(u32 diff);
+EXPORT void bub_set_endless(u32 on);
+EXPORT u32  bub_replay_ok(void);
 EXPORT u32  bits_needed(u32 max);
 
 /* Bonus mini games (#11-#15) */
