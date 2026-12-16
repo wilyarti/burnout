@@ -8,47 +8,137 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#FFF8EF">
+<meta name="theme-color" content="#ebe6de">
 <meta name="description" content="BURNOUT: an EMP fried the computer. Become each burnt-out part and learn how a CPU works.">
 <title>BURNOUT · EMP repair</title>
 <link rel="icon" href="data:,">
-<script src="theme-init.js?v=20261215.23"></script>
-<link rel="stylesheet" href="style.css?v=20261216.93">
-<script type="module" src="app.js?v=20261216.51"></script>
+<script src="theme-init.js?v=20261216.97"></script>
+<link rel="stylesheet" href="nk.css?v=20261216.97">
+<link rel="stylesheet" href="style.css?v=20261216.97">
+<link rel="stylesheet" href="index_nk.css?v=20261216.97">
+<script type="module" src="index_nk.js?v=20261216.97"></script>
+<script type="module" src="app.js?v=20261216.97"></script>
 </head>
 <body>
 <canvas id="bloom" aria-hidden="true"></canvas>
-<main id="app">
-  <header class="top">
-    <div class="brand"><span class="logo">BURNOUT</span><span class="sub">EMP repair log · RV32I</span>
-      <button id="details" class="pill" aria-pressed="false">Show details</button><button id="sound-btn" class="icon" aria-label="Toggle sound" aria-pressed="false">🔇</button><button id="lb-btn" class="icon" aria-label="Leaderboard" title="Leaderboard">🏆</button><button id="settings" class="icon" aria-label="Settings">⚙</button></div>
-    <ol id="board" class="board" aria-label="Computer parts"></ol>
-  </header>
+<main id="app" class="idx-app">
+  <!-- Unified Nuklear Top Chrome: Compact Bar + Mode Tabs + Single-Branch Chapter Tree + Puzzles -->
+  <div class="idx-top-chrome">
+    <header class="top">
+      <div class="brand">
+        <span class="logo">BURNOUT</span>
+        <span class="sub">EMP repair · RV32I</span>
+        <div class="top-acts">
+          <button id="details" class="pill" type="button" aria-pressed="false">Show details</button>
+          <button id="theme-toggle" class="pill" type="button" title="Switch Pastel / Dark Nuklear skin">Pastel</button>
+          <button id="sound-btn" class="icon" type="button" aria-label="Toggle sound" aria-pressed="false" data-muted="1">
+            <svg class="nk-ic ic-snd-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+            <svg class="nk-ic ic-snd-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4V9Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 9l5 6M21 9l-5 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+          </button>
+          <button id="lb-btn" class="icon" type="button" aria-label="Leaderboard" title="Leaderboard">
+            <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="12" width="4" height="8" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="10" y="5" width="4" height="15" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="16" y="9" width="4" height="11" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          </button>
+          <button id="settings" class="icon" type="button" aria-label="Settings" title="Settings">
+            <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+          </button>
+        </div>
+      </div>
+      <ol id="board" class="board" aria-label="Computer parts"></ol>
+    </header>
 
-  <nav class="mainnav" aria-label="Modes">
-    <button id="ch-map" class="chtab">🗺 Map</button>
-    <button id="ch-0" class="chtab">0 · Boot</button>
-    <a id="ch-bits" class="chtab" href="bits.html?v=20261216.51">Bits ⚡</a>
-    <button id="ch-bub" class="chtab">Bubbles 🫧</button>
-    <button id="ch-grid" class="chtab">Grid ◼</button>
-    <button id="ch-mg" class="chtab">🎮 Mini</button>
-    <a class="chtab" href="skills.html?v=20261215.34">🌳 Skills</a>
-    <a class="chtab" href="refresh.html?v=20261216.48">🧠 Refresh</a>
-    <a class="chtab" href="bridge.html?v=20261216.93">🔌 Bridge</a>
-    <a class="chtab" href="docs.html?v=20261216.48">📘 Docs</a>
-  </nav>
-  <nav id="chapters" class="chapters" aria-label="Chapters">
-    <button id="ch-1" class="chtab">1 · Regs</button>
-    <button id="ch-2" class="chtab">2 · PC</button>
-    <button id="ch-3" class="chtab">3 · Dec</button>
-    <button id="ch-4" class="chtab">4 · ALU</button>
-    <button id="ch-5" class="chtab">5 · RAM</button>
-    <button id="ch-6" class="chtab">6 · SIMD</button>
-    <button id="ch-7" class="chtab">7 · Cache</button>
-    <button id="ch-8" class="chtab">8 · IRQ</button>
-    <button id="ch-9" class="chtab">9 · Boot</button>
-  </nav>
-  <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
+    <nav class="mainnav" aria-label="Modes">
+      <button id="ch-map" class="chtab" type="button">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2V6Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="ch-lbl">Map</span>
+      </button>
+      <button id="ch-0" class="chtab" type="button">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 19,12 6,20" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span class="ch-lbl">0 · Boot</span>
+      </button>
+      <a id="ch-bits" class="chtab" href="bits.html?v=20261216.97">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13,2 5,14 12,14 11,22 19,10 12,10" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span class="ch-lbl">Bits</span>
+      </a>
+      <button id="ch-bub" class="chtab" type="button">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16.5" cy="8.5" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span class="ch-lbl">Bubbles</span>
+      </button>
+      <button id="ch-grid" class="chtab" type="button">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="14" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="14" y="14" width="6" height="6" fill="currentColor"/></svg>
+        <span class="ch-lbl">Grid</span>
+      </button>
+      <button id="ch-mg" class="chtab" type="button">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="10" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10v4M6 12h4" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="16" cy="11" r="1" fill="currentColor"/><circle cx="18" cy="13" r="1" fill="currentColor"/></svg>
+        <span class="ch-lbl">Mini</span>
+      </button>
+      <a class="chtab" href="skills.html?v=20261216.97">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M12 8l6-2M12 12l-6-2M12 16l6-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
+        <span class="ch-lbl">Skills</span>
+      </a>
+      <a class="chtab" href="refresh.html?v=20261216.97">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/></svg>
+        <span class="ch-lbl">Refresh</span>
+      </a>
+      <a class="chtab" href="bridge.html?v=20261216.97">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16h18M6 16V9h12v7M10 9V6h4v3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+        <span class="ch-lbl">Bridge</span>
+      </a>
+      <a class="chtab" href="docs.html?v=20261216.97">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10h8M8 14h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span class="ch-lbl">Docs</span>
+      </a>
+    </nav>
+
+    <!-- Single-Branch Hardware Chapter Progression Tree (1 Regs -> 2 PC -> ... -> 9 Boot) -->
+    <nav id="chapters" class="chapters" aria-label="Hardware chapter progression">
+      <button id="ch-1" class="chtab ch-node" type="button" data-ch="1">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9.5h18M3 14.5h18M9 4v16" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="11" y="6" width="8" height="2" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">1 · Regs</span><span class="ch-sub mono">RF</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="1" aria-hidden="true"></span>
+      <button id="ch-2" class="chtab ch-node" type="button" data-ch="2">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="12" height="14" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 9h6M6 12h6M6 15h4M15 12h6M18 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">2 · PC</span><span class="ch-sub mono">JMP</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="2" aria-hidden="true"></span>
+      <button id="ch-3" class="chtab ch-node" type="button" data-ch="3">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v12M13 6v12M17 6v12" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="4.5" y="9" width="2" height="6" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">3 · Dec</span><span class="ch-sub mono">32b</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="3" aria-hidden="true"></span>
+      <button id="ch-4" class="chtab ch-node" type="button" data-ch="4">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="4,4 11,4 14,9 17,4 20,4 16,20 8,20" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 14h5M12 11.5v5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">4 · ALU</span><span class="ch-sub mono">OPS</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="4" aria-hidden="true"></span>
+      <button id="ch-5" class="chtab ch-node" type="button" data-ch="5">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h20v10h-8v-2h-4v2H2V7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="9.5" width="3" height="4.5" fill="currentColor"/><rect x="9.5" y="9.5" width="3" height="4.5" fill="currentColor"/><rect x="16.5" y="9.5" width="3" height="4.5" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">5 · RAM</span><span class="ch-sub mono">MEM</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="5" aria-hidden="true"></span>
+      <button id="ch-6" class="chtab ch-node" type="button" data-ch="6">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="8" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="18" y="4" width="3" height="16" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">6 · SIMD</span><span class="ch-sub mono">4×W</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="6" aria-hidden="true"></span>
+      <button id="ch-7" class="chtab ch-node" type="button" data-ch="7">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h10v8h6v8H4V4Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 12h10M9 4v16" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="16" y="5" width="4" height="4" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">7 · Cache</span><span class="ch-sub mono">L1</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="7" aria-hidden="true"></span>
+      <button id="ch-8" class="chtab ch-node" type="button" data-ch="8">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14h4l2-7 3 12 3-9 2 4h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">8 · IRQ</span><span class="ch-sub mono">ISR</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="8" aria-hidden="true"></span>
+      <button id="ch-9" class="chtab ch-node" type="button" data-ch="9">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3M12 2v3M16 2v3M8 19v3M12 19v3M16 19v3M2 8h3M2 12h3M2 16h3M19 8h3M19 12h3M19 16h3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"/><polygon points="13,8 9.5,12.5 12,12.5 11,16 14.5,11.5 12,11.5" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">9 · Boot</span><span class="ch-sub mono">CPU</span></span>
+      </button>
+    </nav>
+
+    <nav id="puzzles" class="puzzles" aria-label="Puzzles"></nav>
+  </div>
 
   <div id="modebar" class="modebar">
     <button id="modebar-menu" class="btn ghost small" type="button">☰ Modes</button>
@@ -58,73 +148,106 @@
 
   <section id="worldcard" class="card world" hidden></section>
   <section id="mgcard" class="card mg" hidden></section>
-
-  <section id="bootcard" class="card boot" hidden>
-    <div class="phases" id="phases"><button type="button" data-round="0">Watch</button><button type="button" data-round="1">Copy</button><button type="button" data-round="2">Do</button></div>
-    <div id="boot-tutor" class="tutor-bar" hidden><span id="boot-tutor-txt" class="tutor-txt"></span><button id="boot-skip" class="btn ghost small tutor-skip" type="button">Skip tutor ✕</button></div>
-    <p id="b-line" class="bline"></p>
-    <div class="cardhead"><h2>Registers</h2><span id="b-cap" class="bcap" aria-live="polite"></span></div>
-    <div id="b-sets" class="sets"></div>
-    <div id="boxes" class="boxes"></div>
-    <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
-  </section>
-
   <section id="bitscard" class="card bits" hidden></section>
   <section id="bubblescard" class="card bubbles" hidden></section>
   <section id="gridcard" class="card grid" hidden></section>
 
-  <section id="brief" class="card brief">
-    <h1 id="p-title">Booting…</h1>
-    <details id="p-introbox" class="intro" open><summary>Briefing</summary><p id="p-intro"></p></details>
-    <p id="p-goal" class="goal"></p>
-    <p id="p-bonus" class="bonus"></p>
-    <details id="p-hintbox" class="hint"><summary>How?</summary><p id="p-hint"></p></details>
-    <div class="brief-actions">
-      <button id="p-show" class="btn ghost small" hidden>Show me the taps</button>
-      <button id="p-cancel-tip" class="btn ghost small tutor-skip" type="button" hidden>Cancel tip ✕</button>
-      <button id="nudge-shift" class="btn ghost small" hidden>Try Shifting mini game →</button>
+  <!-- IDE Split Workspace (Left: Briefing + Registers/Stage | Right: Docked Program Editor) -->
+  <div class="idx-workspace">
+    <div class="idx-left">
+      <section id="bootcard" class="card boot" hidden>
+        <div class="phases" id="phases"><button type="button" data-round="0">Watch</button><button type="button" data-round="1">Copy</button><button type="button" data-round="2">Do</button></div>
+        <div id="boot-tutor" class="tutor-bar" hidden><span id="boot-tutor-txt" class="tutor-txt"></span><button id="boot-skip" class="btn ghost small tutor-skip" type="button">Skip tutor ✕</button></div>
+        <p id="b-line" class="bline"></p>
+        <div class="cardhead"><h2>Registers</h2><span id="b-cap" class="bcap" aria-live="polite"></span></div>
+        <div id="b-sets" class="sets"></div>
+        <div id="boxes" class="boxes"></div>
+        <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
+      </section>
+
+      <section id="brief" class="card brief">
+        <div class="cardhead brief-head"><h1 id="p-title">Booting…</h1></div>
+        <div class="card-inner">
+          <details id="p-introbox" class="intro" open><summary>Briefing</summary><p id="p-intro"></p></details>
+          <p id="p-goal" class="goal"></p>
+          <p id="p-bonus" class="bonus"></p>
+          <details id="p-hintbox" class="hint"><summary>How?</summary><p id="p-hint"></p></details>
+          <div class="brief-actions">
+            <button id="p-show" class="btn ghost small" hidden>Show me the taps</button>
+            <button id="p-cancel-tip" class="btn ghost small tutor-skip" type="button" hidden>Cancel tip ✕</button>
+            <button id="nudge-shift" class="btn ghost small" hidden>Try Shifting mini game →</button>
+          </div>
+          <div id="p-stars" class="stars"></div>
+          <p class="legend">Stars: works on every input set · then fewer instructions · then fewer cycles</p>
+          <div id="tutor" class="tutor" hidden>
+            <button id="tutor-ask" class="btn ghost">Ask tutor</button>
+            <p id="tutor-reply" class="tutor-reply" aria-live="polite"></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="specialcard" class="card special" hidden></section>
+
+      <section id="regcard" class="card">
+        <div class="cardhead"><h2>Registers</h2><button id="abi-toggle" class="btn ghost small" hidden>ABI names</button><span id="pcinfo" class="dim mono small"></span></div>
+        <div class="card-inner">
+          <canvas id="plat" class="plat" aria-hidden="true"></canvas>
+          <div id="sets" class="sets"></div>
+          <div id="regs" class="regs"></div>
+          <div id="extra-dbg" class="extra-dbg" hidden></div>
+          <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
+          <p id="status" class="status" aria-live="polite"></p>
+        </div>
+      </section>
     </div>
-    <div id="p-stars" class="stars"></div>
-    <p class="legend">Stars: works on every input set · then fewer instructions · then fewer cycles</p>
-    <div id="tutor" class="tutor" hidden>
-      <button id="tutor-ask" class="btn ghost">Ask tutor</button>
-      <p id="tutor-reply" class="tutor-reply" aria-live="polite"></p>
+
+    <div class="idx-right">
+      <section id="progcard" class="card">
+        <div class="cardhead"><h2>Program</h2><button id="restore" class="btn ghost small">Restore</button></div>
+        <div class="card-inner">
+          <ol id="prog" class="prog"></ol>
+          <button id="add" class="btn add">+ add instruction</button>
+        </div>
+      </section>
     </div>
-  </section>
+  </div>
 
-  <section id="specialcard" class="card special" hidden></section>
-
-  <section id="regcard" class="card">
-    <div class="cardhead"><h2>Registers</h2><button id="abi-toggle" class="btn ghost small" hidden>ABI names</button><span id="pcinfo" class="dim mono small"></span></div>
-    <canvas id="plat" class="plat" aria-hidden="true"></canvas>
-    <div id="sets" class="sets"></div>
-    <div id="regs" class="regs"></div>
-    <div id="extra-dbg" class="extra-dbg" hidden></div>
-    <p class="legend"><b>IN</b> preset by the puzzle · <b>OUT</b> must equal its target · each input set is a separate test</p>
-    <p id="status" class="status" aria-live="polite"></p>
-  </section>
-
-  <section id="progcard" class="card">
-    <div class="cardhead"><h2>Program</h2><button id="restore" class="btn ghost small">Restore</button></div>
-    <ol id="prog" class="prog"></ol>
-    <button id="add" class="btn add">+ add instruction</button>
-  </section>
-
-  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause · v20261215.23<br>Mini game logic based on Hexa by Wilyarti Howard</p>
+  <p class="foot">© 2026 Zero Ultra Pty Ltd · BSD 2-Clause · v20261216.97<br>Mini game logic based on Hexa by Wilyarti Howard</p>
 </main>
 
-<footer id="controls" class="controls">
-  <button id="b-reset" class="ctl">⟲<span>Reset</span></button>
-  <button id="b-step" class="ctl">▸<span>Step</span></button>
-  <button id="b-run" class="ctl">▶▶<span>Run</span></button>
-  <button id="b-test" class="ctl test">✓<span>Test</span></button>
+<footer id="controls" class="controls" role="toolbar" aria-label="Program transport">
+  <button id="b-run" class="ctl ctl-run" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 20,12 6,20" fill="currentColor"/></svg>
+    <span>Run</span>
+  </button>
+  <button id="b-step" class="ctl" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5,5 15,12 5,19" fill="currentColor"/><rect x="17" y="5" width="2.4" height="14" fill="currentColor"/></svg>
+    <span>Step</span>
+  </button>
+  <button id="b-reset" class="ctl" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+    <span>Reset</span>
+  </button>
+  <button id="b-test" class="ctl test" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>
+    <span>Test</span>
+  </button>
 </footer>
 
 <footer id="controls0" class="controls c0" hidden>
-  <button id="b0-reset" class="ctl">⟲<span>Reset</span></button>
-  <button id="b0-hint" class="ctl">?<span>Hint</span></button>
-  <button id="b0-check" class="ctl test">✓<span>Check</span></button>
-  <button id="b0-next" class="ctl nextbtn" hidden><b id="b0-nexttxt">Next</b> ▸</button>
+  <button id="b0-reset" class="ctl" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+    <span>Reset</span>
+  </button>
+  <button id="b0-hint" class="ctl" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2-2.5 3.7" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg>
+    <span>Hint</span>
+  </button>
+  <button id="b0-check" class="ctl test" type="button">
+    <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="square"/></svg>
+    <span>Check</span>
+  </button>
+  <button id="b0-next" class="ctl nextbtn" type="button" hidden><b id="b0-nexttxt">Next</b> ▸</button>
 </footer>
 <div id="hand" class="hand" hidden></div>
 
