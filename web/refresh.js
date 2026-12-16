@@ -5,8 +5,9 @@ import { drawRobot } from './world.js?v=20261215.37';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.37';
 import { createRefreshMusic } from './music.js?v=20261215.37';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.37';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261215.37';
-import { createMemTreeController } from './refresh_memtree.js?v=20261215.37';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.39';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.39';
+import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.39';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
@@ -1838,6 +1839,11 @@ function submitScoreViaGitHub() {
 }
 
 async function boot() {
+  const telemetry = createTelemetryRuntime({ page: 'refresh' });
+  telemetry.installDomHooks(document);
+  const aiBridge = createAiBridge({ telemetry });
+  mountAiPanel({ telemetry, aiBridge });
+
   await initPersistentStorage();
   core = await loadCore('./refresh.wasm?v=20261215.37');
   ex = core.ex;
@@ -1883,11 +1889,12 @@ async function boot() {
       saveProgress();
     },
     onCoachNote: (msg) => {
+      telemetry.emit('coach_warning', { msg: String(msg || '').slice(0, 120) });
       const b = $('rf-banner');
       if (b) { b.hidden = false; b.textContent = 'Coach: ' + msg; }
     },
   });
-  if ($('rf-lib-btn')) $('rf-lib-btn').addEventListener('click', () => libUi.open('lib'));
+  if ($('rf-lib-btn')) $('rf-lib-btn').addEventListener('click', () => { telemetry.emit('lib_open', {}); libUi.open('lib'); });
   if ($('rf-lib-modal')) $('rf-lib-modal').addEventListener('click', (e) => { if (e.target === $('rf-lib-modal')) $('rf-lib-modal').hidden = true; });
   const syncMusUi = () => {
     const p = music.getPrefs();
@@ -2003,6 +2010,7 @@ async function boot() {
     const rate = fmtRate(ex.rf_dry_rate_x10());
     const wasted = ex.rf_dry_wasted();
     const halted = !!ex.rf_dry_halted();
+    telemetry.emit('sandbox_dry_run', { rate, wasted, halted });
     showBanner(
       `🧪 16t Draft Sandbox: ${rate} · ${wasted} wasted mines · ${halted ? 'halts early (add a j loop!)' : 'loops cleanly!'}`,
       !halted && wasted === 0
@@ -2010,7 +2018,7 @@ async function boot() {
   });
 
   ex.i2c_w_init();
-  $('rf-i2c-btn').addEventListener('click', () => { tryFullscreenOnce(); openI2c(); });
+  $('rf-i2c-btn').addEventListener('click', () => { tryFullscreenOnce(); telemetry.emit('bus_open', {}); openI2c(); });
   $('rf-i2c-close').addEventListener('click', closeI2c);
   $('rf-i2c').addEventListener('click', (e) => { if (e.target === $('rf-i2c')) closeI2c(); });
   for (const b of $('rf-i2c-modes').querySelectorAll('button')) {
@@ -2038,6 +2046,7 @@ async function boot() {
     tryFullscreenOnce();
     hintLevel = (hintLevel % 3) + 1;
     const q = QUESTS[activeQuestIdx()];
+    telemetry.emit('hint_used', { level: hintLevel, quest: q?.name || '' });
     showBanner(`Hint ${hintLevel}/3: ${q.hints[hintLevel - 1]}`, false);
     renderHud();
   });
@@ -2057,6 +2066,7 @@ async function boot() {
       ex.rf_farm_apply();
       dirty = false;
       saveProgress();
+      telemetry.emit('sandbox_apply', { lines: ex.rf_prog_len(), paused: userPaused });
       if (userPaused) {
         showBanner('Applied updated program (paused — tap ▶ Run to resume).', true);
         renderAll();
@@ -2068,11 +2078,13 @@ async function boot() {
       userPaused = true;
       stopRun();
       saveProgress();
+      telemetry.emit('sandbox_pause', {});
       renderHud();
     } else {
       userPaused = false;
       startRun();
       saveProgress();
+      telemetry.emit('sandbox_run', { lines: ex.rf_run_len() });
     }
   });
 
@@ -2084,6 +2096,7 @@ async function boot() {
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
     if (ex.rf_status() !== 0) ex.rf_farm_apply();
     const st = ex.rf_step();
+    telemetry.emit('sandbox_step', { pc: ex.rf_pc(), status: st });
     capturePopup(performance.now());
     const wdir = ex.rf_last_wrap();
     if (wdir) wrapAnim = { dir: wdir, startTs: performance.now() };
@@ -2096,12 +2109,14 @@ async function boot() {
     tryFullscreenOnce();
     fast = !fast;
     $('rf-fast').setAttribute('aria-pressed', String(fast));
+    telemetry.emit('sandbox_speed', { fast });
   });
 
   $('rf-reset').addEventListener('click', () => {
     tryFullscreenOnce();
     ex.rf_reset();
     dirty = false;
+    telemetry.emit('sandbox_reset', {});
     showBanner('Drone reset to (0,0) and capacitor recharged — bank ⚡ kept.', false);
     renderAll();
   });
@@ -2110,6 +2125,7 @@ async function boot() {
     tryFullscreenOnce();
     ex.rf_clear();
     dirty = true;
+    telemetry.emit('sandbox_clear', {});
     if (workspace) workspace.markDirty();
     showBanner('Draft cleared — live field keeps running until you tap ⚡ Apply.', false);
     renderAll();
@@ -2118,18 +2134,26 @@ async function boot() {
   $('rf-sheet-close').addEventListener('click', closeSheet);
   $('rf-sheet').addEventListener('click', (e) => { if (e.target === $('rf-sheet')) closeSheet(); });
   $('rf-sheet-del').addEventListener('click', () => {
-    if (editIdx >= 0) { ex.rf_delete(editIdx); dirty = true; saveProgress(); if (workspace) workspace.markDirty(); }
+    if (editIdx >= 0) {
+      ex.rf_delete(editIdx);
+      dirty = true;
+      saveProgress();
+      telemetry.emit('sandbox_op_delete', { idx: editIdx });
+      if (workspace) workspace.markDirty();
+    }
     closeSheet();
     renderAll();
   });
   $('rf-sheet-save').addEventListener('click', () => {
     const { op, rd, rs1, rs2, imm } = draft;
-    const ok = editIdx < 0
+    const isNew = editIdx < 0;
+    const ok = isNew
       ? ex.rf_insert(ex.rf_prog_len(), op, rd, rs1, rs2, imm)
       : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
     if (!ok) { showBanner('Locked op or line cap reached!', false); return; }
     dirty = true;
     saveProgress();
+    telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm });
     if (workspace) workspace.markDirty();
     closeSheet();
     renderAll();
@@ -2174,6 +2198,7 @@ async function boot() {
   workspace = createRefreshWorkspace({
     canvas: $('rf-canvas'),
     ex,
+    telemetry,
     onProgramChanged: () => {
       dirty = true;
       saveProgress();
@@ -2326,9 +2351,11 @@ async function boot() {
 
   const memTree = createMemTreeController({
     ex,
+    telemetry,
     onBytesChanged: () => renderHud(),
     onRegionRepaired: (_rid, bytes, info) => {
       const grew = syncBoardGridFromMemTree();
+      if (grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);
       const gridNote = grew ? ` Grid expanded to ${ex.rf_w()}×${ex.rf_h()}!` : '';
       showBanner(`✅ Memory region permanently repaired (+${bytes} B recovered)!${gridNote}`, true);
@@ -2338,6 +2365,33 @@ async function boot() {
         playHardwareTransition(bytes, info);
       }
     },
+  });
+
+  telemetry.registerStateProvider('drone', () => {
+    const prog = [];
+    const n = ex.rf_prog_len();
+    for (let i = 0; i < n; i++) prog.push(core.s('rf_fmt_line', i));
+    return {
+      arch: isArm64() ? 'ARM64' : 'RV32I',
+      grid: `${ex.rf_w()}x${ex.rf_h()}`,
+      running,
+      dirty,
+      fast,
+      rate: fmtRate(ex.rf_rate_x10()),
+      bestRate: fmtRate(ex.rf_best_rate_x10()),
+      stress: ex.rf_stress ? ex.rf_stress() : 0,
+      pc: ex.rf_pc(),
+      regs: {
+        t0: ex.rf_reg(5), t1: ex.rf_reg(6), t2: ex.rf_reg(7),
+        t3: ex.rf_reg(28), a0: ex.rf_reg(10), ra: ex.rf_reg(1),
+      },
+      buses: {
+        i2cDrill: !!ex.rf_drill_unlocked(),
+        spiScan: !!ex.rf_spi_unlocked(),
+        uart: !!ex.rf_uart_unlocked(),
+      },
+      program: prog,
+    };
   });
   syncBoardGridFromMemTree();
   if (location.hash.includes('node=')) {

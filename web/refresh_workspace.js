@@ -17,11 +17,13 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export function createRefreshWorkspace({
   canvas,
   ex,
+  telemetry,
   onProgramChanged,
   onTileSelected,
   onOpenTree,
   onSaveGlobal,
 }) {
+  const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   // ---------------- 1. 2D Pan & Zoom Camera ----------------
   const cam = {
     x: 0,
@@ -61,6 +63,7 @@ export function createRefreshWorkspace({
     cam.y = 0;
     cam.zoom = 1;
     updateZoomReadout();
+    emit('camera_reset', {});
   }
 
   function screenToTile(clientX, clientY) {
@@ -139,6 +142,7 @@ export function createRefreshWorkspace({
         const tile = screenToTile(e.clientX, e.clientY);
         cam.selectedTile = tile;
         if (tile) {
+          emit('tile_select', { x: tile.x, y: tile.y });
           setPanelOpen('tooltip', true);
           if (onTileSelected) onTileSelected(tile);
         } else if (onTileSelected) {
@@ -163,20 +167,21 @@ export function createRefreshWorkspace({
     }, { passive: false });
   }
 
-  document.getElementById('rf-zoom-in')?.addEventListener('click', () => setZoom(cam.zoom * 1.2));
-  document.getElementById('rf-zoom-out')?.addEventListener('click', () => setZoom(cam.zoom / 1.2));
+  document.getElementById('rf-zoom-in')?.addEventListener('click', () => { setZoom(cam.zoom * 1.2); emit('camera_zoom', { zoom: Number(cam.zoom.toFixed(2)) }); });
+  document.getElementById('rf-zoom-out')?.addEventListener('click', () => { setZoom(cam.zoom / 1.2); emit('camera_zoom', { zoom: Number(cam.zoom.toFixed(2)) }); });
   document.getElementById('rf-zoom-fit')?.addEventListener('click', resetView);
   updateZoomReadout();
 
   // ---------------- 2. Collapsible & Expandable Floating Panels ----------------
   const isWide = () => window.innerWidth >= 760;
-  const PANEL_KEYS = ['memtree', 'unlocks', 'code', 'tools', 'tooltip'];
+  const PANEL_KEYS = ['memtree', 'unlocks', 'code', 'tools', 'tooltip', 'ai'];
   const panels = {
     code: document.getElementById('rf-win-code'),
     tools: document.getElementById('rf-win-tools'),
     tooltip: document.getElementById('rf-win-tooltip'),
     memtree: document.getElementById('rf-win-memtree'),
     unlocks: document.getElementById('rf-win-unlocks'),
+    ai: document.getElementById('rf-win-ai'),
   };
   const dockBtns = {
     code: document.getElementById('rf-dock-code'),
@@ -184,11 +189,12 @@ export function createRefreshWorkspace({
     tooltip: document.getElementById('rf-dock-tooltip'),
     memtree: document.getElementById('rf-dock-memtree'),
     unlocks: document.getElementById('rf-dock-unlocks'),
+    ai: document.getElementById('rf-dock-ai'),
     tree: document.getElementById('rf-dock-tree'),
     board: document.getElementById('rf-dock-board'),
   };
 
-  let panelState = { memtree: true, unlocks: false, code: false, tools: false, tooltip: false };
+  let panelState = { memtree: true, unlocks: false, code: false, tools: false, tooltip: false, ai: false };
   try {
     const saved = JSON.parse(localStorage.getItem(PANELS_KEY) || 'null');
     if (saved && typeof saved === 'object') {
@@ -198,6 +204,7 @@ export function createRefreshWorkspace({
         code: typeof saved.code === 'boolean' ? saved.code : false,
         tools: typeof saved.tools === 'boolean' ? saved.tools : false,
         tooltip: typeof saved.tooltip === 'boolean' ? saved.tooltip : false,
+        ai: typeof saved.ai === 'boolean' ? saved.ai : false,
       };
     }
   } catch {}
@@ -229,6 +236,7 @@ export function createRefreshWorkspace({
 
   function setPanelOpen(key, open) {
     if (!(key in panelState)) return;
+    const prev = !!panelState[key];
     // On narrow phones, keep at most one floating drawer open at a time so the 2D board stays visible
     if (open && !isWide()) {
       for (const k of Object.keys(panelState)) panelState[k] = false;
@@ -236,6 +244,9 @@ export function createRefreshWorkspace({
     panelState[key] = !!open;
     persistPanels();
     applyPanels();
+    if (prev !== panelState[key]) {
+      emit('panel_toggle', { panel: key, open: panelState[key] });
+    }
   }
 
   function togglePanel(key) {
@@ -246,7 +257,8 @@ export function createRefreshWorkspace({
     dockBtns[key]?.addEventListener('click', () => togglePanel(key));
     panels[key]?.querySelector('[data-win-close]')?.addEventListener('click', () => setPanelOpen(key, false));
     panels[key]?.querySelector('[data-win-max]')?.addEventListener('click', () => {
-      panels[key].classList.toggle('is-tall');
+      const tall = panels[key].classList.toggle('is-tall');
+      emit('panel_expand', { panel: key, tall });
     });
   }
 
@@ -297,7 +309,7 @@ export function createRefreshWorkspace({
   }
 
   let topZ = 30;
-  for (const key of ['memtree', 'code', 'tools', 'tooltip', 'unlocks']) {
+  for (const key of PANEL_KEYS) {
     const win = panels[key];
     const bar = win?.querySelector('.rf-win-bar');
     if (!win || !bar) continue;
@@ -442,7 +454,10 @@ export function createRefreshWorkspace({
     persistScripts();
     if (onSaveGlobal) onSaveGlobal();
     renderScripts();
-    if (showToast) flashStatus('Saved ✓');
+    if (showToast) {
+      flashStatus('Saved ✓');
+      emit('script_save', { name: cur.name, lines: cur.prog.length });
+    }
   }
 
   function switchScript(id) {
@@ -458,6 +473,7 @@ export function createRefreshWorkspace({
     if (onProgramChanged) onProgramChanged();
     renderScripts();
     flashStatus('Loaded ' + next.name);
+    emit('script_switch', { name: next.name, lines: (next.prog || []).length });
   }
 
   function createNewScript() {
@@ -474,12 +490,14 @@ export function createRefreshWorkspace({
     renderScripts();
     if (nameInput) { nameInput.focus(); nameInput.select(); }
     flashStatus('New script');
+    emit('script_new', { name });
   }
 
   function deleteActiveScript() {
     if (scriptStore.scripts.length <= 1) return;
     const idx = scriptStore.scripts.findIndex((s) => s.id === scriptStore.activeId);
     if (idx < 0) return;
+    const deleted = scriptStore.scripts[idx]?.name || '';
     scriptStore.scripts.splice(idx, 1);
     const next = scriptStore.scripts[Math.max(0, idx - 1)];
     scriptStore.activeId = next.id;
@@ -489,6 +507,7 @@ export function createRefreshWorkspace({
     if (onProgramChanged) onProgramChanged();
     renderScripts();
     flashStatus('Deleted');
+    emit('script_delete', { name: deleted });
   }
 
   newBtn?.addEventListener('click', createNewScript);
@@ -498,6 +517,15 @@ export function createRefreshWorkspace({
 
   loadScripts();
   renderScripts();
+
+  if (telemetry) {
+    telemetry.registerStateProvider('workspace', () => ({
+      openPanels: PANEL_KEYS.filter((k) => panelState[k]),
+      camera: { zoom: Number(cam.zoom.toFixed(2)), selectedTile: cam.selectedTile },
+      activeScript: activeScript()?.name || 'main.s',
+      scriptCount: scriptStore.scripts.length,
+    }));
+  }
 
   return {
     getCamera: () => cam,

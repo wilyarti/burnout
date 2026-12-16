@@ -1,7 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Next-Goal Strip & Unlock Tree (Issues #69, #74).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261215.37';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261216.39';
 
 const MT_SAVE_KEY = 'burnout_memtree_v2';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -54,7 +54,8 @@ function loadSavedScripts() {
   return [];
 }
 
-export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }) {
+export function createMemTreeController({ ex, telemetry, onBytesChanged, onRegionRepaired }) {
+  const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const win = document.getElementById('rf-win-memtree');
   const treeListEl = document.getElementById('rf-mt-tree');
   const addrInputEl = document.getElementById('rf-mt-addr');
@@ -63,11 +64,15 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
   const regionBoxEl = document.getElementById('rf-mt-region');
   const bytesBadgeEl = document.getElementById('rf-mt-bytes');
   const decodeAnimBtn = document.getElementById('rf-mt-anim-btn');
+  const addrDetailsEl = document.getElementById('rf-mt-addr-details');
+  const addrPreviewEl = document.getElementById('rf-mt-addr-preview');
 
   // Always-visible Next-Goal Strip & Resource Counters (Issue #74)
+  const ngRegionBtn = document.getElementById('rf-ng-region-btn');
   const ngTitleEl = document.getElementById('rf-ng-title');
   const ngBudgetEl = document.getElementById('rf-ng-budget-txt');
   const ngBudgetProg = document.getElementById('rf-ng-budget-prog');
+  const ngUnlockBtn = document.getElementById('rf-ng-unlock-btn');
   const ngUnlockEl = document.getElementById('rf-ng-unlock-txt');
   const ngUnlockProg = document.getElementById('rf-ng-unlock-prog');
   const hudBytesEl = document.getElementById('rf-bank-hud');
@@ -90,6 +95,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
 
   const courseModal = createCourseModal({
     rfEx: ex,
+    telemetry,
     onChapterCompleted: () => {
       dismissedSuggest.clear();
       render();
@@ -193,11 +199,16 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
 
     if (ngTitleEl) {
       ngTitleEl.textContent = rid < 10
-        ? `Next: ${title} · budget ${budget} · bounty ~${baseBounty} B`
+        ? `Next: ${title}`
+        : `Final: CPU Boot (${fixed}/10)`;
+    }
+    if (ngRegionBtn) {
+      ngRegionBtn.title = rid < 10
+        ? `Next: ${title} · budget ${budget} · par ${par} · bounty ~${baseBounty} B — click to open Memory Tree`
         : `Final: CPU Boot Core (${fixed}/10 regions repaired)`;
     }
     if (ngBudgetEl) {
-      ngBudgetEl.textContent = `Used ${used} / ${budget} (par ${par})`;
+      ngBudgetEl.textContent = `${used}/${budget} · par ${par}`;
     }
     if (ngBudgetProg) {
       ngBudgetProg.max = Math.max(1, budget);
@@ -211,10 +222,15 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       const isReady = bytes >= cost;
       if (ngUnlockEl) {
         ngUnlockEl.textContent = isReady
-          ? `Ready! ${bytes}/${cost} B → tap to unlock ${uName}`
-          : `${bytes}/${cost} B → unlocks ${uName}`;
+          ? `★ ${uName} (${bytes}/${cost} B)`
+          : `${uName} · ${bytes}/${cost} B`;
       }
-      document.getElementById('rf-ng-unlock-btn')?.classList.toggle('is-ready', isReady);
+      if (ngUnlockBtn) {
+        ngUnlockBtn.classList.toggle('is-ready', isReady);
+        ngUnlockBtn.title = isReady
+          ? `Ready! Click to unlock ${uName} for ${cost} B`
+          : `${bytes}/${cost} B toward unlocking ${uName}`;
+      }
       document.getElementById('rf-dock-unlocks')?.classList.toggle('has-ready', isReady);
       if (ngUnlockProg) {
         ngUnlockProg.max = Math.max(1, cost);
@@ -222,6 +238,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       }
     } else {
       if (ngUnlockEl) ngUnlockEl.textContent = 'All unlocks maxed!';
+      if (ngUnlockBtn) ngUnlockBtn.classList.remove('is-ready');
       if (ngUnlockProg) { ngUnlockProg.max = 1; ngUnlockProg.value = 1; }
     }
 
@@ -282,6 +299,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       if (isFresh) freshBootPromptDismissed = true;
       dismissedSuggest.add(`r${rid}`);
       suggestEl.hidden = true;
+      emit('course_suggest_dismiss', { rid, chapter: targetCh });
     });
 
     suggestEl.append(txt, h('div', 'mt-suggest-btns'));
@@ -335,6 +353,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
         buyBtn.title = canBuy ? `Unlock ${name} for ${cost} B` : `Need ${cost - bytes} more B`;
         buyBtn.addEventListener('click', () => {
           if (ex.mt_w_buy_unlock(u)) {
+            emit('unlock_buy', { id: u, name, cost, bytesLeft: ex.mt_w_recovered_bytes() });
             saveState();
             if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
             render();
@@ -364,6 +383,10 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     const bank = ex.mt_w_addr_field(currentAddr, 2);
     const row = ex.mt_w_addr_field(currentAddr, 3);
     const col = ex.mt_w_addr_field(currentAddr, 4);
+
+    if (addrPreviewEl) {
+      addrPreviewEl.textContent = `${hex32(currentAddr, 5)} · CH${ch} B${bank} R${row} C${col}`;
+    }
 
     if (addrFieldsEl) {
       addrFieldsEl.replaceChildren();
@@ -400,6 +423,8 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
   }
 
   function runDecodeAnimation() {
+    if (addrDetailsEl) addrDetailsEl.open = true;
+    emit('addr_decode', { addr: hex32(currentAddr, 5) });
     if (decodeTimer) clearInterval(decodeTimer);
     decodeStep = 0;
     renderAddressDecode(currentAddr);
@@ -434,20 +459,22 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       const isRepaired = rid >= 0 && ((repMask >>> rid) & 1) === 1;
       const isActive = rid >= 0 && rid === activeReg;
 
+      const d = Math.min(depth[i], 5);
       const row = h(
         'button',
         'mt-node-row' +
-          (rid >= 0 ? ' is-region' : ' is-branch') +
+          (rid >= 0 ? ' is-region' : ` is-branch mt-d${d}`) +
           (isActive ? ' is-active' : '') +
           (isRepaired ? ' is-repaired' : '')
       );
       row.type = 'button';
-      const indent = '· '.repeat(Math.min(depth[i], 5));
+      row.title = payload ? `${name} — ${payload}` : name;
       const icon = rid < 0 ? '📂' : (isRepaired ? '✅' : (rid === 10 ? '⚡' : '🔧'));
-      row.append(
-        h('span', 'mt-node-name', `${indent}${icon} ${name}`),
-        h('span', 'mt-node-meta mono', rid >= 0 ? (isRepaired ? 'Fixed' : payload) : payload)
-      );
+      row.append(h('span', 'mt-node-name', `${icon} ${name}`));
+      if (rid >= 0) {
+        const badgeTxt = isRepaired ? 'Fixed' : (rid === 10 ? 'CPU' : `#${rid + 1}`);
+        row.append(h('span', 'mt-node-meta mono', badgeTxt));
+      }
 
       row.addEventListener('click', () => {
         renderAddressDecode(ex.mt_w_node_addr_lo(i));
@@ -456,8 +483,11 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
           lastRunMsg = '';
           ex.mt_w_select_region(rid);
           if (rid < 10) ex.mt_w_prog_load_ref(rid);
+          emit('region_select', { rid, name });
           saveState();
           render();
+        } else if (addrDetailsEl) {
+          addrDetailsEl.open = true;
         }
       });
       treeListEl.appendChild(row);
@@ -466,11 +496,26 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
 
   function runCurrentProgram() {
     const ridBefore = ex.mt_w_active_region();
+    const progLines = [];
+    const pLenBefore = ex.mt_w_prog_len();
+    for (let i = 0; i < pLenBefore; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
     const outcome = ex.mt_w_run_prog();
     const used = ex.mt_w_last_used();
     const budget = ex.mt_w_last_budget();
     const bounty = ex.mt_w_last_bounty();
     const nextR = ex.mt_w_last_next();
+    const outcomeNames = ['incomplete', 'over_budget', 'ok', 'par'];
+    emit('region_run', {
+      rid: ridBefore,
+      outcome: outcomeNames[outcome] || String(outcome),
+      used,
+      budget,
+      par: ex.mt_w_reg_par(ridBefore),
+      bounty,
+      nextRid: nextR,
+      lines: progLines.length,
+      prog: progLines.slice(0, 12),
+    });
 
     if (outcome === 2 || outcome === 3) {
       lastRunTone = 'is-ok';
@@ -479,7 +524,9 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
         : `✅ Repaired! Used ${used}/${budget} ticks · +${bounty} B.`;
       if (nextR !== ridBefore) {
         lastRunMsg += ` Auto-advanced to Region ${nextR}.`;
+        emit('region_select', { rid: nextR, auto: true });
       }
+      emit('region_repaired', { rid: ridBefore, bounty, isPar: outcome === 3, used, budget });
       saveState();
       if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
       if (onRegionRepaired) {
@@ -608,6 +655,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     bootBtn.disabled = fixed < 10;
     bootBtn.addEventListener('click', () => {
       if (ex.mt_w_boot_cpu()) {
+        emit('cpu_boot', { repaired: fixed, bytes: ex.mt_w_recovered_bytes() });
         saveState();
         if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
         render();
@@ -682,11 +730,13 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     const progWrap = h('div', 'mt-prog-box');
     const progHead = h('div', 'mt-prog-head');
     const pLen = ex.mt_w_prog_len();
-    progHead.append(h('strong', '', `RV32I Program (${pLen} lines)`));
-    const watchBtn = h('button', 'rf-sbtn', '👁 Watch Example');
+    progHead.append(h('strong', '', `RV32I Program (${pLen})`));
+    const watchBtn = h('button', 'rf-sbtn', '👁 Example');
     watchBtn.type = 'button';
+    watchBtn.title = 'Load reference RV32I example';
     watchBtn.addEventListener('click', () => {
       ex.mt_w_prog_load_ref(rid);
+      emit('region_example_load', { rid });
       lastRunMsg = 'Loaded reference RV32I example — inspect each line and tap ▶ Run Program.';
       lastRunTone = '';
       render();
@@ -695,6 +745,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
     clrBtn.type = 'button';
     clrBtn.addEventListener('click', () => {
       ex.mt_w_prog_clear();
+      emit('region_prog_clear', { rid });
       render();
     });
     progHead.append(watchBtn, clrBtn);
@@ -718,6 +769,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
           const uCost = ex.mt_w_unlock_cost(item.unlockId);
           const uCh = ex.mt_w_unlock_chapter(item.unlockId);
           const uPuz = ex.mt_w_unlock_lesson(item.unlockId);
+          emit('region_op_locked_click', { rid, op: item.label, unlock: uName, cost: uCost });
           lastRunTone = 'is-warn';
           lastRunMsg = `${item.label} unlocks via ${uName} (${uCost} B) in 🌳 Unlocks — or take the Ch ${uCh} lesson now.`;
           courseModal.openChapter(uCh, uPuz);
@@ -725,6 +777,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
           return;
         }
         ex.mt_w_prog_push(item.op, item.rd, item.rs1, item.rs2, item.imm);
+        emit('region_op_add', { rid, op: item.label });
         render();
       });
       pal.appendChild(btn);
@@ -773,6 +826,63 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
 
   render();
 
+  if (telemetry) {
+    emit('region_select', { rid: ex.mt_w_active_region(), initial: true });
+    telemetry.registerStateProvider('memtree', () => {
+      const rid = ex.mt_w_active_region();
+      const rows = ex.mt_w_cur_rows();
+      const bits = ex.mt_w_cur_bits();
+      const sampleRows = [];
+      for (let r = 0; r < Math.min(rows, 4); r++) {
+        const bad = ex.mt_w_bad(r) >>> 0;
+        const good = ex.mt_w_good(r) >>> 0;
+        sampleRows.push({
+          row: r,
+          bad: bits <= 8 ? binStr(bad, bits) : hex32(bad, Math.ceil(bits / 4)),
+          good: bits <= 8 ? binStr(good, bits) : hex32(good, Math.ceil(bits / 4)),
+          brokenBits: ex.mt_w_broken_word(r),
+        });
+      }
+      const program = [];
+      const pLen = ex.mt_w_prog_len();
+      for (let i = 0; i < pLen; i++) program.push(readStr(ex, ex.mt_w_prog_fmt(i)));
+      return {
+        activeRegion: rid,
+        title: readStr(ex, ex.mt_w_reg_title(rid)),
+        shape: SHAPE_NAMES[ex.mt_w_reg_shape(rid)] || '',
+        fault: FAULT_NAMES[ex.mt_w_reg_fault(rid)] || '',
+        hint: readStr(ex, ex.mt_w_reg_hint(rid)),
+        repairedCount: countRepaired10(),
+        repairedMask: ex.mt_w_repaired_mask() >>> 0,
+        bytes: ex.mt_w_recovered_bytes() >>> 0,
+        budget: ex.mt_w_reg_budget(rid),
+        par: ex.mt_w_reg_par(rid),
+        lastUsedTicks: ex.mt_w_last_used(),
+        overStreak: ex.mt_w_over_streak(rid),
+        cpuBooted: ex.mt_w_cpu_booted() === 1,
+        sampleRows,
+        program,
+        lastRunMsg,
+      };
+    });
+    telemetry.registerStateProvider('unlocks', () => {
+      const list = [];
+      const n = ex.mt_w_unlock_count();
+      for (let u = 0; u < n; u++) {
+        list.push({
+          id: u,
+          name: readStr(ex, ex.mt_w_unlock_name(u)),
+          lvl: ex.mt_w_unlock_lvl(u),
+          max: ex.mt_w_unlock_max(u),
+          cost: ex.mt_w_unlock_cost(u),
+          canBuy: ex.mt_w_can_buy_unlock(u) === 1,
+        });
+      }
+      return list;
+    });
+    telemetry.registerStateProvider('course', () => courseModal.getState());
+  }
+
   return {
     render,
     runCurrentProgram,
@@ -781,6 +891,7 @@ export function createMemTreeController({ ex, onBytesChanged, onRegionRepaired }
       ex.mt_w_select_region(rid);
       if (rid < 10) ex.mt_w_prog_load_ref(rid);
       zoomedRow = -1;
+      emit('region_select', { rid });
       saveState();
       render();
     },

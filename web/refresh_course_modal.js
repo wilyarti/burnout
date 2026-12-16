@@ -68,7 +68,8 @@ function saveSolvedPuzzle(ch, pIdx, allSolvedInChapter, chapterPuzzles) {
   } catch {}
 }
 
-export function createCourseModal({ rfEx, onChapterCompleted }) {
+export function createCourseModal({ rfEx, telemetry, onChapterCompleted }) {
+  const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const modal = document.getElementById('rf-course-modal');
   const titleEl = document.getElementById('rf-course-title');
   const dotsEl = document.getElementById('rf-course-dots');
@@ -95,7 +96,10 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
   }
 
   function close() {
-    if (modal) modal.hidden = true;
+    if (modal && !modal.hidden) {
+      modal.hidden = true;
+      emit('course_close', { chapter: curChapter, puzzle: chapterPuzzles[curPos] ?? -1 });
+    }
   }
 
   if (closeBtn) closeBtn.addEventListener('click', close);
@@ -311,6 +315,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
     runBtn.addEventListener('click', () => {
       const res = cx.check();
       const msg = readCoreStr(cx, 'check_msg');
+      emit('course_check', { chapter: curChapter, puzzle: pIdx, passed: res > 0, msg: (msg || '').slice(0, 80) });
       if (res > 0) {
         lastCheckOk = true;
         lastCheckMsg = `✅ ${msg || 'All tests pass!'}`;
@@ -319,6 +324,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
         const doneChapter = solvedCount >= Math.min(3, chapterPuzzles.length) || solvedCount === chapterPuzzles.length;
         saveSolvedPuzzle(curChapter, pIdx, doneChapter, chapterPuzzles);
         if (doneChapter) {
+          emit('course_complete', { chapter: curChapter, solvedCount });
           if (rfEx && typeof rfEx.mt_w_complete_chapter === 'function') {
             rfEx.mt_w_complete_chapter(curChapter);
           }
@@ -338,6 +344,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
       nextBtn.addEventListener('click', () => {
         curPos++;
         selectCurrentPuzzle();
+        emit('course_puzzle_select', { chapter: curChapter, puzzle: chapterPuzzles[curPos] });
         renderUI();
       });
       actions.append(nextBtn);
@@ -348,6 +355,7 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
       hintBtn.type = 'button';
       hintBtn.addEventListener('click', () => {
         showHint = !showHint;
+        if (showHint) emit('course_hint', { chapter: curChapter, puzzle: pIdx });
         renderUI();
       });
       actions.append(hintBtn);
@@ -386,12 +394,33 @@ export function createCourseModal({ rfEx, onChapterCompleted }) {
     const idx = startPuzzle >= 0 ? chapterPuzzles.indexOf(startPuzzle) : 0;
     curPos = idx >= 0 ? idx : 0;
     selectCurrentPuzzle();
+    emit('course_open', { chapter: curChapter, puzzle: chapterPuzzles[curPos] });
     renderUI();
+  }
+
+  function getState() {
+    if (!modal || modal.hidden || !core || !chapterPuzzles.length) return { open: false };
+    const cx = core.ex;
+    const pIdx = chapterPuzzles[curPos];
+    const lines = [];
+    const n = cx.prog_len();
+    for (let i = 0; i < n; i++) lines.push(readCoreStr(cx, 'line_text', i));
+    return {
+      open: true,
+      chapter: curChapter,
+      puzzle: pIdx,
+      title: readCoreStr(cx, 'puzzle_title', pIdx),
+      goal: readCoreStr(cx, 'puzzle_goal'),
+      program: lines,
+      lastCheckMsg,
+      lastCheckOk,
+    };
   }
 
   return {
     openChapter,
     close,
+    getState,
     getChapterName: (ch) => CHAPTER_NAMES[ch] || `Chapter ${ch}`,
   };
 }

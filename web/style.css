@@ -1385,3 +1385,27 @@ button, .btn, .chip, .op { min-height: 44px; min-width: 44px; }
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Fix wide desktop stretching in index.html & Circuit Overworld alignment (v20261216.39) */
+a.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+.world-stage .world-canvas {
+  max-width: none;
+  width: 100%;
+}
+@media (min-width: 700px) {
+  main,
+  .controls {
+    max-width: 720px;
+  }
+}
+@media (min-width: 1200px) {
+  main,
+  .controls {
+    max-width: 780px;
+  }
+}

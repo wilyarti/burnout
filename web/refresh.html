@@ -14,10 +14,10 @@
 <meta name="theme-color" content="#FFF8EF">
 <meta name="description" content="BURNOUT Refresh: repair the EMP-damaged memory tree from a dead DRAM bank up to the CPU using RV32I and ARM64 assembly, step-budgeted region programs, unlock tree, and in-game course modals.">
 <title>BURNOUT · Refresh</title>
-<link rel="manifest" href="refresh-manifest.json?v=20261215.37">
+<link rel="manifest" href="refresh-manifest.json?v=20261216.39">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261215.37">
-<script type="module" src="refresh.js?v=20261215.37"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.39">
+<script type="module" src="refresh.js?v=20261216.39"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -46,17 +46,19 @@
 
   <!-- Always-Visible Next-Goal Strip (Issue #74) -->
   <section id="rf-next-goal-strip" class="rf-ng-strip" aria-label="Next region goal and unlock progress">
-    <button id="rf-ng-region-btn" class="rf-ng-hit rf-ng-row" type="button" title="Open Memory Tree to repair this region">
-      <strong id="rf-ng-title" class="rf-ng-title">Next: 1×1 Dead Cell · budget 3 · bounty ~40 B</strong>
-      <span id="rf-ng-budget-txt" class="rf-ng-meta mono">Used 0 / 3</span>
-    </button>
-    <div class="rf-ng-bars">
+    <button id="rf-ng-region-btn" class="rf-ng-hit rf-ng-seg" type="button" title="Open Memory Tree to repair this region">
+      <span class="rf-ng-seg-head">
+        <strong id="rf-ng-title" class="rf-ng-title">Next: 1×1 Dead Cell</strong>
+        <span id="rf-ng-budget-txt" class="rf-ng-meta mono">0/3 · par 1</span>
+      </span>
       <progress id="rf-ng-budget-prog" class="rf-ng-prog is-budget" max="3" value="0" aria-label="Step budget usage"></progress>
-      <button id="rf-ng-unlock-btn" class="rf-ng-hit rf-ng-unlock" type="button" title="Open Unlock Tree to spend recovered bytes">
-        <span id="rf-ng-unlock-txt" class="rf-ng-meta mono">Next unlock: andi (0/30 B)</span>
-        <progress id="rf-ng-unlock-prog" class="rf-ng-prog is-unlock" max="30" value="0" aria-label="Bytes toward next unlock"></progress>
-      </button>
-    </div>
+    </button>
+    <button id="rf-ng-unlock-btn" class="rf-ng-hit rf-ng-seg rf-ng-unlock" type="button" title="Open Unlock Tree to spend recovered bytes">
+      <span class="rf-ng-seg-head">
+        <span id="rf-ng-unlock-txt" class="rf-ng-meta mono">andi · 0/30 B</span>
+      </span>
+      <progress id="rf-ng-unlock-prog" class="rf-ng-prog is-unlock" max="30" value="0" aria-label="Bytes toward next unlock"></progress>
+    </button>
   </section>
 
   <section class="rf-hud rf-float-hud" aria-label="Status">
@@ -97,9 +99,11 @@
       </div>
     </div>
     <div class="rf-code-hint">
-      <span>Drone Sandbox · Earn B in <strong>🧠 Memory</strong> &amp; buy ops in <strong>🌳 Unlocks</strong></span>
-      <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
-      <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
+      <span class="rf-code-hint-txt">Drone Sandbox · Earn B in Memory</span>
+      <div class="rf-code-hint-acts">
+        <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
+        <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
+      </div>
     </div>
     <div id="rf-banner" class="rf-banner" hidden></div>
     <section class="rf-prog-wrap" aria-label="Draft program">
@@ -169,13 +173,21 @@
     </div>
     <div class="rf-win-body mt-body">
       <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
-      <div class="mt-addr-bar">
-        <label class="mt-addr-lbl mono" for="rf-mt-addr">Addr</label>
-        <input id="rf-mt-addr" class="rf-script-name mono" type="text" value="0x00000" maxlength="10" aria-label="Physical memory address">
-        <button id="rf-mt-anim-btn" class="rf-sbtn is-save" type="button" title="Animate srli and andi address decode">▶ Decode</button>
-      </div>
-      <div id="rf-mt-fields" class="mt-fields" aria-label="Colored address bit fields"></div>
-      <div id="rf-mt-decode-strip" class="mt-decode-strip" aria-live="polite"></div>
+      <details id="rf-mt-addr-details" class="mt-addr-details">
+        <summary class="mt-addr-summary">
+          <span class="mt-addr-sum-lbl">🔍 Address Decode</span>
+          <span id="rf-mt-addr-preview" class="mt-addr-sum-val mono">0x00000</span>
+        </summary>
+        <div class="mt-addr-panel">
+          <div class="mt-addr-bar">
+            <label class="mt-addr-lbl mono" for="rf-mt-addr">Addr</label>
+            <input id="rf-mt-addr" class="rf-script-name mono" type="text" value="0x00000" maxlength="10" aria-label="Physical memory address">
+            <button id="rf-mt-anim-btn" class="rf-sbtn is-save" type="button" title="Animate srli and andi address decode">▶ Decode</button>
+          </div>
+          <div id="rf-mt-fields" class="mt-fields" aria-label="Colored address bit fields"></div>
+          <div id="rf-mt-decode-strip" class="mt-decode-strip" aria-live="polite"></div>
+        </div>
+      </details>
       <div class="mt-split">
         <div id="rf-mt-tree" class="mt-tree" aria-label="DRAM to CPU hierarchy"></div>
         <div id="rf-mt-region" class="mt-region" aria-label="Active memory region repair"></div>
@@ -198,6 +210,68 @@
     </div>
   </section>
 
+  <!-- Collapsible Floating Window 6: Local AI Tutor & Full Dev Telemetry Bridge -->
+  <section id="rf-win-ai" class="rf-win rf-win-ai" hidden aria-label="AI Tutor and Dev Telemetry">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">🤖 AI &amp; Telemetry</span>
+      <span id="rf-ai-status" class="rf-script-status mono">0 ev</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      </div>
+    </div>
+    <div class="rf-win-body rf-ai-body">
+      <div id="rf-ai-modes" class="rf-seg" role="group" aria-label="AI assistant mode">
+        <button type="button" class="rf-seg-btn is-on" data-aimode="student">🎓 Student Tutor</button>
+        <button type="button" class="rf-seg-btn" data-aimode="dev">🛠 Dev Analyst</button>
+      </div>
+      <div class="rf-ai-ask-row">
+        <input id="rf-ai-question" class="rf-script-name" type="text" maxlength="200" aria-label="Optional prompt or focus" placeholder="Optional question…">
+        <button id="rf-ai-ask" class="rf-btn rf-primary rf-ai-ask-btn" type="button">🎓 Ask AI Tutor</button>
+      </div>
+      <div id="rf-ai-reply" class="rf-ai-reply" aria-live="polite">Connect a local OpenAI-compatible model (llama.cpp, Ollama, or LM Studio on localhost) to get live student hints or dev gameplay critiques from full runtime telemetry.</div>
+      <div id="rf-ai-friction" class="rf-ai-friction"></div>
+      <details class="mt-addr-details">
+        <summary class="mt-addr-summary">
+          <span class="mt-addr-sum-lbl">⚙ Model Endpoint &amp; Dev Stream</span>
+          <span class="mt-addr-sum-val mono">localhost</span>
+        </summary>
+        <div class="mt-addr-panel">
+          <div id="rf-ai-presets" class="rf-ai-presets"></div>
+          <div class="rf-ai-field">
+            <label class="mt-addr-lbl mono" for="rf-ai-url">URL</label>
+            <input id="rf-ai-url" class="rf-script-name mono" type="url" aria-label="OpenAI-compatible chat completions URL">
+          </div>
+          <div class="rf-ai-field">
+            <label class="mt-addr-lbl mono" for="rf-ai-model">Model</label>
+            <input id="rf-ai-model" class="rf-script-name mono" type="text" aria-label="Model identifier">
+            <button id="rf-ai-test" class="rf-sbtn is-save" type="button">Test</button>
+          </div>
+          <div id="rf-ai-test-out" class="rf-ai-test-out mono"></div>
+          <label class="rf-ai-stream-row">
+            <input id="rf-ai-stream-on" type="checkbox">
+            <span>Stream telemetry batches to local dev collector</span>
+          </label>
+          <input id="rf-ai-stream-url" class="rf-script-name mono" type="url" aria-label="Local dev collector URL" placeholder="http://127.0.0.1:8787/telemetry">
+        </div>
+      </details>
+      <details class="mt-addr-details" open>
+        <summary class="mt-addr-summary">
+          <span class="mt-addr-sum-lbl">📡 Live Runtime Event Feed</span>
+          <span class="mt-addr-sum-val mono">window.__burnoutTelemetry</span>
+        </summary>
+        <div class="mt-addr-panel">
+          <ul id="rf-ai-feed" class="rf-ai-feed"></ul>
+          <div class="rf-ai-export-row">
+            <button id="rf-ai-copy" class="rf-sbtn" type="button">📋 Copy JSON</button>
+            <button id="rf-ai-dl" class="rf-sbtn is-save" type="button">⬇ Download JSON</button>
+            <button id="rf-ai-clear" class="rf-sbtn is-del" type="button">Clear</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </section>
+
   <!-- Bottom Floating Dock: Expand / Collapse Everything -->
   <nav class="rf-dock" aria-label="Workspace windows">
     <button id="rf-dock-memtree" class="rf-dock-btn is-on" type="button" aria-pressed="true">🧠 Memory</button>
@@ -205,6 +279,7 @@
     <button id="rf-dock-code" class="rf-dock-btn" type="button" aria-pressed="false">💻 Code</button>
     <button id="rf-dock-tools" class="rf-dock-btn" type="button" aria-pressed="false">🛠 Tools</button>
     <button id="rf-dock-tooltip" class="rf-dock-btn" type="button" aria-pressed="false">🔍 Tip</button>
+    <button id="rf-dock-ai" class="rf-dock-btn" type="button" aria-pressed="false">🤖 AI</button>
     <button id="rf-dock-board" class="rf-dock-btn" type="button" aria-pressed="false" title="Hide all windows to pan/zoom full board">👁 Board</button>
   </nav>
 </main>
