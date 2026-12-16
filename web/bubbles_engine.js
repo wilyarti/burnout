@@ -152,7 +152,7 @@ function makeCell(color, special = SP_NONE, jelly = 0, rockHp = 0) {
   return { id: nextCellUid++, color, special, jelly, rockHp };
 }
 
-export function createGameState(stageIdx, seed = Date.now(), endless = false) {
+export function createGameState(stageIdx, seed = Date.now(), endless = false, winStreak = 0) {
   const spec = getStageSpec(stageIdx);
   const rng = makeRng(seed ^ ((stageIdx + 1) * 0x9E3779B9));
   const grid = Array.from({ length: GRID }, () => Array(GRID).fill(null));
@@ -198,6 +198,7 @@ export function createGameState(stageIdx, seed = Date.now(), endless = false) {
     }
   }
 
+  const streak = Math.max(0, winStreak | 0);
   const state = {
     spec,
     endless: Boolean(endless),
@@ -211,8 +212,35 @@ export function createGameState(stageIdx, seed = Date.now(), endless = false) {
     totalPopped: 0,
     won: false,
     lost: false,
-    boosterCharges: 2, /* 2 free charges per stage + earn +1 every 3x+ cascade */
+    boosterCharges: streak >= 3 ? 3 : 2, /* +1 extra charge on 3+ win streak, +1 on every 2x+ cascade */
+    fever: 0,           /* 0..100 Overclock Fever meter */
+    feverTurns: 0,      /* active 2x score + super-refill turns */
+    dryStreak: 0,       /* smart refill DDA: gently boosts juicy setups after quiet turns */
+    winStreak: streak,
+    streakGifts: [],
+    turnCascadeMax: 0,
+    turnEffects: 0,
   };
+
+  /* Win Streak Super-Charger: drop free opening specials onto the board! */
+  if (streak >= 1) {
+    const giftTypes = [];
+    giftTypes.push((rng() % 2 === 0) ? SP_HSTRIPE : SP_VSTRIPE);
+    if (streak >= 2) giftTypes.push(SP_BOMB);
+    if (streak >= 3) giftTypes.push(SP_RAINBOW);
+    for (const sp of giftTypes) {
+      for (let tries = 0; tries < 32; tries++) {
+        const rr = 1 + (rng() % (GRID - 2));
+        const cc = 1 + (rng() % (GRID - 2));
+        const cell = state.grid[rr][cc];
+        if (cell && cell.special === SP_NONE) {
+          cell.special = sp;
+          state.streakGifts.push({ r: rr, c: cc, special: sp });
+          break;
+        }
+      }
+    }
+  }
 
   /* Ensure at least one valid move on start */
   if (findValidMoves(state.grid).length === 0) {
@@ -521,6 +549,35 @@ export function ensureJellyBoard(state) {
   }
 }
 
+/* Smart Refill Director (Juicy Cascade & Clutch Comeback DDA):
+ * Gently clusters neighbour colours & goal colours so dry spells turn into 4-matches, bombs, and cascades! */
+function pickSmartRefillColor(state, r, c) {
+  const nColors = state.spec.colors;
+  const biasPct = Math.min(
+    58,
+    22 + (state.dryStreak || 0) * 10 + ((state.feverTurns || 0) > 0 ? 18 : 0) + (!state.endless && state.movesLeft <= 5 ? 12 : 0),
+  );
+  if ((state.rng() % 100) < biasPct) {
+    /* Clutch comeback on final 5 moves for Collect stages */
+    if (!state.endless && state.movesLeft <= 5 && state.spec.goalKind === 'collect' && (state.rng() % 100) < 55) {
+      const needed = state.spec.collect.filter((it) => state.collected[it.color] < it.target);
+      if (needed.length) return needed[state.rng() % needed.length].color;
+    }
+    /* Cluster with adjacent / diagonal candy colours to seed juicy 4-matches, L/T bombs & cascades */
+    const cand = [];
+    const offsets = [[1, 0], [0, -1], [0, 1], [1, -1], [1, 1]];
+    for (const [dr, dc] of offsets) {
+      const nr = r + dr, nc = c + dc;
+      const nb = inBounds(nr, nc) ? state.grid[nr][nc] : null;
+      if (nb && nb.special !== SP_ROCK && nb.special !== SP_RAINBOW && nb.color >= 0 && nb.color < nColors) {
+        cand.push(nb.color);
+      }
+    }
+    if (cand.length) return cand[state.rng() % cand.length];
+  }
+  return state.rng() % nColors;
+}
+
 function resolveClearWithBoardJelly(state, toClear, spawns, cascade, effects, steps) {
   ensureJellyBoard(state);
   const popped = [];
@@ -568,14 +625,25 @@ function resolveClearWithBoardJelly(state, toClear, spawns, cascade, effects, st
     state.grid[sp.r][sp.c] = makeCell(sp.color, sp.special, state.jelly[sp.r][sp.c]);
   }
 
-  const pts = popped.length * 40 * cascade + (effects.length * 120 * cascade);
+  const feverMult = (state.feverTurns || 0) > 0 ? 2 : 1;
+  const pts = (popped.length * 40 * cascade + (effects.length * 120 * cascade)) * feverMult;
   state.score += pts;
   if (cascade > state.comboMax) state.comboMax = cascade;
-  if (cascade >= 3) state.boosterCharges = Math.min(5, state.boosterCharges + 1);
+  if (cascade > (state.turnCascadeMax || 0)) state.turnCascadeMax = cascade;
+  state.turnEffects = (state.turnEffects || 0) + effects.length + spawns.length;
+  if (cascade >= 2) state.boosterCharges = Math.min(6, state.boosterCharges + 1);
+
+  /* Charge Overclock Fever meter (0..100%) */
+  if ((state.feverTurns || 0) === 0) {
+    const gain = (cascade === 1 ? 12 : (cascade === 2 ? 24 : 34))
+      + Math.min(30, effects.length * 12) + spawns.length * 14;
+    state.fever = Math.min(100, (state.fever || 0) + gain);
+  }
 
   steps.push({
     type: 'clear',
     cascade,
+    feverMult,
     callout: COMBO_CALLOUTS[Math.min(COMBO_CALLOUTS.length - 1, cascade)] || 'BIT-CRUSH!',
     popped,
     spawns: spawns.map((s) => ({ ...s, id: state.grid[s.r][s.c]?.id })),
@@ -598,11 +666,11 @@ function resolveClearWithBoardJelly(state, toClear, spawns, cascade, effects, st
         drops.push({ id: cell.id, fromR: srcR, toR: writeR, c, color: cell.color, special: cell.special });
       }
     }
-    /* Refill remaining empty slots from top */
+    /* Smart Refill remaining empty slots from top */
     let spawnOffset = 1;
     for (let r = GRID - 1; r >= 0; r--) {
       if (!state.grid[r][c]) {
-        const col = state.rng() % state.spec.colors;
+        const col = pickSmartRefillColor(state, r, c);
         const cell = makeCell(col, SP_NONE, state.jelly[r][c]);
         state.grid[r][c] = cell;
         drops.push({ id: cell.id, fromR: -spawnOffset, toR: r, c, color: cell.color, special: cell.special, isNew: true });
@@ -664,6 +732,38 @@ export function computeStars(state) {
 }
 
 function finishTurn(state, steps) {
+  /* Update Smart Refill dry-streak counter */
+  if ((state.turnCascadeMax || 0) >= 2 || (state.turnEffects || 0) > 0) {
+    state.dryStreak = 0;
+  } else {
+    state.dryStreak = Math.min(4, (state.dryStreak || 0) + 1);
+  }
+
+  /* Overclock Fever lifecycle (3 turns of 2x score + free candy powerup gifts!) */
+  if ((state.feverTurns || 0) > 0) {
+    state.feverTurns--;
+    if (state.feverTurns === 0) state.fever = 0;
+  } else if ((state.fever || 0) >= 100 && !checkGoalMet(state) && !state.won) {
+    state.feverTurns = 3;
+    state.fever = 100;
+    state.boosterCharges = Math.min(6, state.boosterCharges + 1);
+    const gifts = [];
+    const want = [((state.rng() % 2 === 0) ? SP_HSTRIPE : SP_VSTRIPE), SP_BOMB];
+    for (const sp of want) {
+      for (let tries = 0; tries < 28; tries++) {
+        const rr = state.rng() % GRID;
+        const cc = state.rng() % GRID;
+        const cell = state.grid[rr][cc];
+        if (cell && cell.special === SP_NONE) {
+          cell.special = sp;
+          gifts.push({ r: rr, c: cc, special: sp, color: cell.color });
+          break;
+        }
+      }
+    }
+    steps.push({ type: 'fever_trigger', gifts, feverTurns: state.feverTurns });
+  }
+
   if (checkGoalMet(state) && !state.won) {
     state.won = true;
     /* Shameless Candy Crush "Sugar Crush" finale: convert remaining moves into Striped bursts! */
@@ -706,6 +806,8 @@ export function trySwap(state, r1, c1, r2, c2, { freeSwap = false } = {}) {
   if (state.won || state.lost) return { valid: false, steps: [] };
   if (!inBounds(r1, c1) || !inBounds(r2, c2)) return { valid: false, steps: [] };
   if (Math.abs(r1 - r2) + Math.abs(c1 - c2) !== 1) return { valid: false, steps: [] };
+  state.turnCascadeMax = 0;
+  state.turnEffects = 0;
 
   const a = state.grid[r1][c1];
   const b = state.grid[r2][c2];
@@ -813,6 +915,8 @@ export function useCommandBooster(state, cmd, r, c, opts = {}) {
     return { valid: false, steps: [] };
   }
   if (state.boosterCharges <= 0) return { valid: false, steps: [] };
+  state.turnCascadeMax = 0;
+  state.turnEffects = 0;
 
   const steps = [];
   const toClear = new Map();

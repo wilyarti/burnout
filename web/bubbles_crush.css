@@ -51,6 +51,17 @@ html, body {
   padding: 2px 8px;
   white-space: nowrap;
 }
+.bc-streak-pill {
+  font-size: 11px;
+  font-weight: 900;
+  background: linear-gradient(180deg, #FEF08A 0%, #F59E0B 100%);
+  color: #451A03;
+  border: 2px solid #FFFFFF;
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, 0.42);
+}
 .bc-top-actions { display: flex; gap: 5px; align-items: center; }
 
 .bc-pill {
@@ -102,8 +113,16 @@ html, body {
   line-height: 1.05;
   color: #3A2449;
 }
-.bc-hud-moves.is-low { background: #FFF1F2; border-color: #F43F5E; }
+.bc-hud-moves.is-low {
+  background: #FFF1F2;
+  border-color: #F43F5E;
+  animation: bc-clutch-pulse 0.85s ease-in-out infinite;
+}
 .bc-hud-moves.is-low .bc-hud-val { color: #E11D48; }
+@keyframes bc-clutch-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 4px 0 rgba(225, 29, 72, 0.22); }
+  50% { transform: scale(1.03); box-shadow: 0 0 14px rgba(244, 63, 94, 0.48), 0 4px 0 rgba(225, 29, 72, 0.30); }
+}
 .bc-goal-txt { font-size: 12.5px; font-weight: 800; color: #3A2449; }
 
 .bc-star-track {
@@ -189,12 +208,60 @@ html, body {
 .bc-sw-4 { background: radial-gradient(circle at 35% 30%, #E3D1FF, #9B5CFF 55%, #5B21B6); }
 .bc-sw-5 { background: radial-gradient(circle at 35% 30%, #FFF4B8, #FFD41C 55%, #B58400); color: #451A03; text-shadow: none; }
 
+/* Compact Overclock Fever Meter (2x Score + Free Specials!) */
+.bc-fever-wrap {
+  position: relative;
+  height: 20px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 2px solid #F9A8D4;
+  overflow: hidden;
+  box-shadow: 0 3px 0 rgba(219, 39, 119, 0.12);
+}
+.bc-fever-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #FF4D94 0%, #FB923C 50%, #FACC15 100%);
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bc-fever-lbl {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  color: #4A1D60;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+.bc-fever-wrap.is-fever {
+  border-color: #FACC15;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.65), 0 3px 0 rgba(219, 39, 119, 0.22);
+}
+.bc-fever-wrap.is-fever .bc-fever-fill {
+  background: linear-gradient(90deg, #FF3B7F, #FACC15, #2EDB56, #00D4FF, #A855F7);
+}
+.bc-fever-wrap.is-fever .bc-fever-lbl {
+  color: #FFFFFF;
+  text-shadow: 0 1px 3px rgba(58, 12, 84, 0.85);
+}
+
 /* 8x8 Canvas Board Shell */
 .bc-board-shell {
   background: linear-gradient(145deg, #6D28D9 0%, #DB2777 50%, #F59E0B 100%);
   padding: 5px;
   border-radius: 22px;
   box-shadow: 0 8px 20px rgba(109, 40, 217, 0.24), inset 0 2px 3px rgba(255,255,255,0.45);
+  transition: box-shadow 0.25s ease;
+}
+.bc-board-shell.is-fever {
+  background: repeating-linear-gradient(135deg, #FF3B7F 0 10px, #FDE047 10px 20px, #00D4FF 20px 30px);
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.65), 0 8px 22px rgba(219, 39, 119, 0.36);
 }
 .bc-canvas {
   display: block;

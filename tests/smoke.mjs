@@ -672,6 +672,15 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const chBefore = stB.boosterCharges;
   const rBoost = be.useCommandBooster(stB, 'addi', 2, 2);
   if (!rBoost.valid || stB.boosterCharges > chBefore) mbc++;
+  // Win Streak Super-Charger spawns free opening specials & extra charge on streak >= 3
+  const stStr = be.createGameState(0, 12345, false, 3);
+  if (!stStr.streakGifts || stStr.streakGifts.length < 3 || stStr.boosterCharges !== 3) mbc++;
+  // Overclock Fever triggers at 100% and activates 3 turns of 2x score + free powerup gifts
+  const stFev = be.createGameState(0, 12345);
+  stFev.fever = 95;
+  const mvF = be.findValidMoves(stFev.grid)[0];
+  const rFev = be.trySwap(stFev, mvF.r1, mvF.c1, mvF.r2, mvF.c2);
+  if (!rFev.valid || (!stFev.won && stFev.feverTurns <= 0)) mbc++;
 
   // Also keep verifying core.wasm bub_* C match-3 exports (determinism, op-drag, shift, row op, replay)
   ex.bub_start_match3(6, 20261216);
@@ -692,9 +701,9 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (ch0 < 1 || ex.bub_cell_shift(9, 0) !== 1 || ex.bub_op_charges() > ch0 || ex.bub_replay_ok() !== 1) mbc++;
   if (ex.bub_row_charges() < 1 || ex.bub_row_op(1, 0) !== 1 || ex.bub_replay_ok() !== 1) mbc++;
 
-  // Standalone bubbles.html structure
+  // Standalone bubbles.html structure (8x8 board, Fever bar, Win Streak crown, Register Command deck)
   const bHtml = readFileSync(new URL('../web/bubbles.html', import.meta.url), 'utf8');
-  if (!bHtml.includes('bc-road-canvas') || !bHtml.includes('bc-cmd-bar') || !bHtml.includes('bc-li-picker')) mbc++;
+  if (!bHtml.includes('bc-road-canvas') || !bHtml.includes('bc-cmd-bar') || !bHtml.includes('bc-li-picker') || !bHtml.includes('bc-fever-fill') || !bHtml.includes('bc-streak-pill')) mbc++;
   if (mbc) { console.log('bubbles_crush_standalone failed:', mbc); fail++; } else console.log('bubbles_crush_standalone ok');
 }
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);
