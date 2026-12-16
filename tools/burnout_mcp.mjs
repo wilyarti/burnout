@@ -13,6 +13,11 @@ const { createRegisterMastery } = await import(
   readFileSync(new URL('../web/reg_mastery.js', import.meta.url)).toString('base64')
 );
 
+const { DEFAULT_UI, mergeUi, deriveUi, SCREENS, SHEETS, OVERLAYS, THEMES } = await import(
+  'data:text/javascript;base64,' +
+  readFileSync(new URL('../web/refresh_ui_state.js', import.meta.url)).toString('base64')
+);
+
 const DECODER = new TextDecoder();
 
 function loadWasmSync(relPath) {
@@ -1076,6 +1081,23 @@ const TOOLS = [
     description: 'Inspect per-register usage statistics and weighted facet mastery across x0, ra, sp, gp, t0..t3, a0, a1.',
     inputSchema: { type: 'object', properties: {} },
   },
+  {
+    name: 'ui_state',
+    description: 'Inspect or derive the Refresh phone UI layout for a given flat view-state object (screen, sheet, overlay, regsOpen, ghost, ghostEnabled, helpStep, theme).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        screen: { type: 'string', enum: SCREENS },
+        sheet: { type: 'string', enum: SHEETS },
+        overlay: { type: 'string', enum: OVERLAYS },
+        regsOpen: { type: 'boolean' },
+        ghost: { type: 'boolean' },
+        ghostEnabled: { type: 'boolean' },
+        helpStep: { type: 'integer', minimum: 0, maximum: 4 },
+        theme: { type: 'string', enum: THEMES },
+      },
+    },
+  },
 ];
 
 // ---------- Tool Execution Router ----------
@@ -1575,6 +1597,11 @@ function callTool(name, args = {}) {
 
     case 'register_mastery':
       return session.regMastery.getSummary();
+
+    case 'ui_state': {
+      const next = mergeUi(DEFAULT_UI, args || {});
+      return { ui: next, derived: deriveUi(next) };
+    }
 
     default:
       throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });

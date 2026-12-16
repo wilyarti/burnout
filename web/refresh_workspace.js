@@ -1,10 +1,15 @@
-// BURNOUT: Refresh — 2D Pan/Zoom Board, Collapsible Floating Panels & Multi-Script Manager.
+// BURNOUT: Refresh — 2D Pan/Zoom Board, Single View-State Controller & Multi-Script Manager (Issue #91).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles/scripts (strict CSP).
 
+import {
+  createUiStore,
+  cycleSheetSnap,
+  THEMES,
+} from './refresh_ui_state.js?v=20261216.91';
+
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
-const PANELS_KEY = 'burnout_rf_panels_v1';
-const WIN_SIZES_KEY = 'burnout_rf_win_sizes_v1';
+const UI_PREFS_KEY = 'burnout_rf_ui_prefs_v1';
 
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
@@ -21,10 +26,11 @@ export function createRefreshWorkspace({
   telemetry,
   onProgramChanged,
   onTileSelected,
-  onOpenTree,
   onSaveGlobal,
+  onScreenChanged,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
+
   // ---------------- 1. 2D Pan & Zoom Camera ----------------
   const cam = {
     x: 0,
@@ -32,7 +38,7 @@ export function createRefreshWorkspace({
     zoom: 1,
     minZoom: 0.45,
     maxZoom: 3.2,
-    selectedTile: null, // { x, y } or null
+    selectedTile: null,
   };
   let boardMetrics = { cw: 320, ch: 320, startX: 0, startY: 0, side: 32, gap: 4, w: 1, h: 1 };
 
@@ -144,7 +150,6 @@ export function createRefreshWorkspace({
         cam.selectedTile = tile;
         if (tile) {
           emit('tile_select', { x: tile.x, y: tile.y });
-          setPanelOpen('tooltip', true);
           if (onTileSelected) onTileSelected(tile);
         } else if (onTileSelected) {
           onTileSelected(null);
@@ -168,291 +173,224 @@ export function createRefreshWorkspace({
     }, { passive: false });
   }
 
-  document.getElementById('rf-zoom-in')?.addEventListener('click', () => { setZoom(cam.zoom * 1.2); emit('camera_zoom', { zoom: Number(cam.zoom.toFixed(2)) }); });
-  document.getElementById('rf-zoom-out')?.addEventListener('click', () => { setZoom(cam.zoom / 1.2); emit('camera_zoom', { zoom: Number(cam.zoom.toFixed(2)) }); });
   document.getElementById('rf-zoom-fit')?.addEventListener('click', resetView);
   updateZoomReadout();
 
-  // ---------------- 2. Collapsible, Expandable & Resizable Floating Panels ----------------
-  const isWide = () => window.innerWidth >= 760;
-  const PANEL_KEYS = ['memtree', 'unlocks', 'code', 'tools', 'tooltip', 'ai', 'mastery'];
-  const panels = {
-    code: document.getElementById('rf-win-code'),
-    tools: document.getElementById('rf-win-tools'),
-    tooltip: document.getElementById('rf-win-tooltip'),
-    memtree: document.getElementById('rf-win-memtree'),
-    unlocks: document.getElementById('rf-win-unlocks'),
-    ai: document.getElementById('rf-win-ai'),
-    mastery: document.getElementById('rf-win-mastery'),
-  };
-  const dockBtns = {
-    code: document.getElementById('rf-dock-code'),
-    tools: document.getElementById('rf-dock-tools'),
-    tooltip: document.getElementById('rf-dock-tooltip'),
-    memtree: document.getElementById('rf-dock-memtree'),
-    unlocks: document.getElementById('rf-dock-unlocks'),
-    ai: document.getElementById('rf-dock-ai'),
-    mastery: document.getElementById('rf-dock-mastery'),
-    tree: document.getElementById('rf-dock-tree'),
-    board: document.getElementById('rf-dock-board'),
-  };
-
-  let panelState = { memtree: true, unlocks: false, code: false, tools: false, tooltip: false, ai: false, mastery: false };
+  // ---------------- 2. Single Flat View-State & Nuklear Renderer (Issue #91) ----------------
+  let savedPrefs = {};
   try {
-    const saved = JSON.parse(localStorage.getItem(PANELS_KEY) || 'null');
-    if (saved && typeof saved === 'object') {
-      panelState = {
-        memtree: typeof saved.memtree === 'boolean' ? saved.memtree : true,
-        unlocks: typeof saved.unlocks === 'boolean' ? saved.unlocks : false,
-        code: typeof saved.code === 'boolean' ? saved.code : false,
-        tools: typeof saved.tools === 'boolean' ? saved.tools : false,
-        tooltip: typeof saved.tooltip === 'boolean' ? saved.tooltip : false,
-        ai: typeof saved.ai === 'boolean' ? saved.ai : false,
-        mastery: typeof saved.mastery === 'boolean' ? saved.mastery : false,
-      };
+    const raw = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      if (THEMES.includes(raw.theme)) savedPrefs.theme = raw.theme;
+      if (typeof raw.ghostEnabled === 'boolean') savedPrefs.ghostEnabled = raw.ghostEnabled;
     }
   } catch {}
 
-  let winSizes = {};
-  try {
-    const rawSz = JSON.parse(localStorage.getItem(WIN_SIZES_KEY) || 'null');
-    if (rawSz && typeof rawSz === 'object') winSizes = rawSz;
-  } catch {}
-  function persistWinSizes() {
-    try { localStorage.setItem(WIN_SIZES_KEY, JSON.stringify(winSizes)); } catch {}
+  const screenEls = new Map();
+  document.querySelectorAll('[data-screen-panel]').forEach((el) => {
+    screenEls.set(el.dataset.screenPanel, el);
+  });
+  const navBtns = Array.from(document.querySelectorAll('#rf-nav [data-screen]'));
+  const overlayEls = new Map();
+  document.querySelectorAll('[data-overlay-panel]').forEach((el) => {
+    overlayEls.set(el.dataset.overlayPanel, el);
+  });
+  const instrSubDialogs = ['rf-sheet', 'rf-demo', 'rf-i2c', 'rf-lib-modal', 'rf-tree']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  let activeInstrDialogId = 'rf-sheet';
+
+  const playSheetEl = document.getElementById('rf-screen-play');
+  const snapLblEl = document.getElementById('rf-sheet-snap-lbl');
+  const regsPanelEl = document.getElementById('rf-win-mastery');
+  const regsToggleBtn = document.getElementById('rf-dock-mastery');
+  const ghostToggleEl = document.getElementById('rf-ghost-toggle');
+  const themeBtns = Array.from(document.querySelectorAll('[data-theme-choice]'));
+  let prevScreen = null;
+
+  function persistUiPrefs(state) {
+    try {
+      localStorage.setItem(UI_PREFS_KEY, JSON.stringify({
+        theme: state.theme,
+        ghostEnabled: state.ghostEnabled,
+      }));
+    } catch {}
   }
-  function applySavedSize(key) {
-    const win = panels[key];
-    const sz = winSizes[key];
-    if (!win || !sz || !isWide() || win.classList.contains('is-tall')) return;
-    if (sz.w) win.style.width = `${clamp(sz.w, 300, window.innerWidth - 20)}px`;
-    if (sz.h) {
-      win.style.height = `${clamp(sz.h, 220, window.innerHeight - 96)}px`;
-      win.style.maxHeight = `${clamp(sz.h, 220, window.innerHeight - 96)}px`;
+
+  function renderUi(state, derived) {
+    // Theme attribute (pastel default or nuklear dark)
+    document.documentElement.dataset.theme = state.theme;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) themeMeta.setAttribute('content', state.theme === 'nuklear' ? '#1e1e1e' : '#f4f1ec');
+
+    // Strictly one screen visible
+    for (const [scr, el] of screenEls.entries()) {
+      const show = !!derived.screens[scr];
+      el.hidden = !show;
+      el.classList.toggle('is-open', show);
     }
-  }
 
-  function persistPanels() {
-    try { localStorage.setItem(PANELS_KEY, JSON.stringify(panelState)); } catch {}
-  }
+    // Single 6-icon nav highlight derived from ui.screen
+    for (const btn of navBtns) {
+      const active = btn.dataset.screen === state.screen;
+      btn.classList.toggle('on', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    }
 
-  function applyPanels() {
-    for (const key of PANEL_KEYS) {
-      const el = panels[key];
-      const open = !!panelState[key];
-      if (el) {
-        el.hidden = !open;
-        el.classList.toggle('is-open', open);
-        if (open) requestAnimationFrame(() => clampWindowToViewport(el));
+    // Play code sheet snap height, ghost mode, and foldable regs
+    if (playSheetEl) {
+      playSheetEl.dataset.snap = state.sheet;
+      playSheetEl.classList.toggle('ghost', derived.ghostActive);
+    }
+    if (snapLblEl) snapLblEl.textContent = state.sheet;
+    if (regsPanelEl) regsPanelEl.hidden = !derived.regsOpen;
+    if (regsToggleBtn) {
+      regsToggleBtn.classList.toggle('is-on', derived.regsOpen);
+      regsToggleBtn.setAttribute('aria-pressed', derived.regsOpen ? 'true' : 'false');
+    }
+
+    // Strictly 0 or 1 overlay visible
+    for (const [ov, el] of overlayEls.entries()) {
+      if (ov === 'INSTR') continue;
+      el.hidden = state.overlay !== ov;
+    }
+    for (const dlg of instrSubDialogs) {
+      dlg.hidden = !(state.overlay === 'INSTR' && dlg.id === activeInstrDialogId);
+    }
+
+    // Sync Settings toggles
+    if (ghostToggleEl) ghostToggleEl.checked = state.ghostEnabled;
+    for (const b of themeBtns) {
+      const on = b.dataset.themeChoice === state.theme;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    persistUiPrefs(state);
+
+    if (prevScreen !== state.screen) {
+      const from = prevScreen;
+      prevScreen = state.screen;
+      if (from !== null) {
+        emit('screen_change', { from, to: state.screen });
+        if (onScreenChanged) onScreenChanged(state.screen);
       }
-      if (dockBtns[key]) {
-        dockBtns[key].classList.toggle('is-on', open);
-        dockBtns[key].setAttribute('aria-pressed', open ? 'true' : 'false');
+    }
+  }
+
+  const store = createUiStore(savedPrefs, renderUi);
+  const { getUi, setUi } = store;
+
+  // Nav bar clicks
+  for (const btn of navBtns) {
+    btn.addEventListener('click', () => {
+      setUi({ screen: btn.dataset.screen, overlay: 'NONE' });
+    });
+  }
+
+  // Foldable Regs strip toggle inside Play code sheet
+  regsToggleBtn?.addEventListener('click', () => {
+    const cur = getUi();
+    setUi({ screen: 'PLAY', regsOpen: !cur.regsOpen });
+  });
+
+  // Code sheet handle: tap cycles PEEK -> HALF -> FULL, vertical drag snaps
+  const handleEl = document.getElementById('rf-sheet-handle');
+  if (handleEl) {
+    let dragY0 = null;
+    let moved = false;
+    handleEl.addEventListener('pointerdown', (e) => {
+      dragY0 = e.clientY;
+      moved = false;
+      handleEl.setPointerCapture(e.pointerId);
+    });
+    handleEl.addEventListener('pointermove', (e) => {
+      if (dragY0 == null) return;
+      if (Math.abs(e.clientY - dragY0) > 10) moved = true;
+    });
+    const endHandle = (e) => {
+      if (dragY0 == null) return;
+      const dy = e.clientY - dragY0;
+      dragY0 = null;
+      if (!moved) {
+        setUi({ sheet: cycleSheetSnap(getUi().sheet), ghost: false });
+        return;
       }
-    }
-    const anyOpen = PANEL_KEYS.some((k) => panelState[k]);
-    if (dockBtns.board) {
-      dockBtns.board.classList.toggle('is-on', !anyOpen);
-      dockBtns.board.setAttribute('aria-pressed', !anyOpen ? 'true' : 'false');
-    }
+      const vh = Math.max(300, window.innerHeight - 56);
+      const ratio = 1 - (e.clientY / vh);
+      let nextSnap = 'PEEK';
+      if (ratio >= 0.70 || dy < -140) nextSnap = 'FULL';
+      else if (ratio >= 0.44 || dy < -40) nextSnap = 'HALF';
+      setUi({ sheet: nextSnap, ghost: false });
+    };
+    handleEl.addEventListener('pointerup', endHandle);
+    handleEl.addEventListener('pointercancel', endHandle);
   }
 
-  const WIN_Z_BASE = 26;
-  const WIN_Z_MAX = 80;
-  let topZ = 30;
-
-  function bringToFront(win) {
-    if (!win || !isWide()) return;
-    if (topZ >= WIN_Z_MAX) {
-      const ordered = PANEL_KEYS
-        .map((k) => panels[k])
-        .filter(Boolean)
-        .sort((a, b) => (Number(a.style.zIndex || WIN_Z_BASE) - Number(b.style.zIndex || WIN_Z_BASE)));
-      topZ = WIN_Z_BASE;
-      for (const w of ordered) w.style.zIndex = String(++topZ);
+  // Tap code sheet body while ghosted -> immediately restore opaque sheet
+  playSheetEl?.addEventListener('pointerdown', (e) => {
+    if (getUi().ghost && !e.target.closest('#rf-run, #rf-step, #rf-fast')) {
+      setUi({ ghost: false });
     }
-    win.style.zIndex = String(++topZ);
+  });
+
+  // Settings theme & ghost toggles
+  for (const b of themeBtns) {
+    b.addEventListener('click', () => {
+      setUi({ theme: b.dataset.themeChoice });
+      emit('theme_change', { theme: b.dataset.themeChoice });
+    });
+  }
+  ghostToggleEl?.addEventListener('change', () => {
+    setUi({ ghostEnabled: !!ghostToggleEl.checked });
+  });
+
+  // Overlay close buttons & backdrop click
+  document.querySelectorAll('[data-overlay-close]').forEach((b) => {
+    b.addEventListener('click', () => setUi({ overlay: 'NONE' }));
+  });
+  for (const el of overlayEls.values()) {
+    el.addEventListener('click', (e) => {
+      if (e.target === el) setUi({ overlay: 'NONE' });
+    });
   }
 
+  // Top HUD menu & Play Help button
+  document.getElementById('rf-menu-btn')?.addEventListener('click', () => {
+    const cur = getUi();
+    setUi({ overlay: cur.overlay === 'MENU' ? 'NONE' : 'MENU' });
+  });
+  document.getElementById('rf-help-btn')?.addEventListener('click', () => {
+    const cur = getUi();
+    setUi({ overlay: cur.overlay === 'HELP' ? 'NONE' : 'HELP' });
+  });
+  document.getElementById('rf-menu-settings')?.addEventListener('click', () => {
+    setUi({ screen: 'SETTINGS', overlay: 'NONE' });
+  });
+
+  // Open a specific sub-dialog under the INSTR overlay (strictly 1 overlay at a time)
+  function openInstrOverlay(dialogId = 'rf-sheet') {
+    activeInstrDialogId = dialogId;
+    setUi({ overlay: 'INSTR' });
+  }
+  function closeOverlay() {
+    setUi({ overlay: 'NONE' });
+  }
+
+  // Backward-compatible panel mapper: all legacy calls route through setUi
   function setPanelOpen(key, open) {
-    if (!(key in panelState)) return;
-    const prev = !!panelState[key];
-    // On narrow phones, keep at most one floating drawer open at a time so the 2D board stays visible
-    if (open && !isWide()) {
-      for (const k of Object.keys(panelState)) panelState[k] = false;
+    if (!open) {
+      if (key === 'mastery') setUi({ regsOpen: false });
+      else if (key === 'ai') setUi({ overlay: 'NONE' });
+      return;
     }
-    panelState[key] = !!open;
-    persistPanels();
-    applyPanels();
-    if (panelState[key]) bringToFront(panels[key]);
-    if (prev !== panelState[key]) {
-      emit('panel_toggle', { panel: key, open: panelState[key] });
-    }
+    if (key === 'memtree') setUi({ screen: 'MAP', overlay: 'NONE' });
+    else if (key === 'unlocks') setUi({ screen: 'UPGRADES', overlay: 'NONE' });
+    else if (key === 'code') setUi({ screen: 'PLAY', overlay: 'NONE' });
+    else if (key === 'mastery') setUi({ screen: 'PLAY', regsOpen: true, overlay: 'NONE' });
+    else if (key === 'tools' || key === 'tooltip') setUi({ screen: 'LEARN', overlay: 'NONE' });
+    else if (key === 'ai') setUi({ overlay: 'HELP' });
   }
-
-  function togglePanel(key) {
-    setPanelOpen(key, !panelState[key]);
-  }
-
-  for (const key of PANEL_KEYS) {
-    dockBtns[key]?.addEventListener('click', () => togglePanel(key));
-    panels[key]?.querySelectorAll('[data-win-close]').forEach((b) => {
-      b.addEventListener('click', () => setPanelOpen(key, false));
-    });
-    panels[key]?.querySelector('[data-win-max]')?.addEventListener('click', () => {
-      const win = panels[key];
-      const tall = win.classList.toggle('is-tall');
-      if (tall) {
-        win.style.width = '';
-        win.style.height = '';
-        win.style.maxHeight = '';
-      } else {
-        applySavedSize(key);
-      }
-      requestAnimationFrame(() => clampWindowToViewport(win));
-      emit('panel_expand', { panel: key, tall });
-    });
-  }
-
-  dockBtns.tree?.addEventListener('click', () => {
-    if (onOpenTree) onOpenTree();
-  });
-
-  dockBtns.board?.addEventListener('click', () => {
-    const anyOpen = PANEL_KEYS.some((k) => panelState[k]);
-    if (anyOpen) {
-      for (const k of PANEL_KEYS) panelState[k] = false;
-    } else {
-      panelState.memtree = true;
-    }
-    persistPanels();
-    applyPanels();
-  });
-
-  // Desktop draggable floating windows via titlebar with strict viewport clamping
-  function clampWindowToViewport(win) {
-    if (!win || win.hidden || !isWide()) return;
-    let tx = Number(win.dataset.tx || 0);
-    let ty = Number(win.dataset.ty || 0);
-    const r = win.getBoundingClientRect();
-    const minTop = 8;
-    const maxTop = Math.max(minTop, window.innerHeight - 96);
-    const fitsX = r.width <= window.innerWidth - 16;
-    const minLeft = fitsX ? 8 : Math.min(8, -(r.width - 140));
-    const maxLeft = fitsX
-      ? Math.max(8, window.innerWidth - r.width - 8)
-      : Math.max(minLeft, window.innerWidth - 140);
-    let dx = 0, dy = 0;
-    if (r.top < minTop) dy = minTop - r.top;
-    else if (r.top > maxTop) dy = maxTop - r.top;
-    if (r.left < minLeft) dx = minLeft - r.left;
-    else if (r.left > maxLeft) dx = maxLeft - r.left;
-    if (dx !== 0 || dy !== 0) {
-      tx = Math.round(tx + dx);
-      ty = Math.round(ty + dy);
-      win.dataset.tx = String(tx);
-      win.dataset.ty = String(ty);
-      win.style.transform = `translate(${tx}px, ${ty}px)`;
-    }
-  }
-
-  function resetWindowPos(win) {
-    if (!win) return;
-    win.dataset.tx = '0';
-    win.dataset.ty = '0';
-    win.style.transform = '';
-  }
-
-  for (const key of PANEL_KEYS) {
-    const win = panels[key];
-    const bar = win?.querySelector('.rf-win-bar');
-    if (!win || !bar) continue;
-    let winDrag = null;
-    win.addEventListener('pointerdown', () => {
-      bringToFront(win);
-    });
-    bar.addEventListener('pointerdown', (e) => {
-      if (!isWide()) return;
-      if (e.target.closest('button, input, summary, details, a')) return;
-      bar.setPointerCapture(e.pointerId);
-      const tx = Number(win.dataset.tx || 0);
-      const ty = Number(win.dataset.ty || 0);
-      winDrag = { x: e.clientX, y: e.clientY, tx, ty };
-    });
-    bar.addEventListener('pointermove', (e) => {
-      if (!winDrag) return;
-      const nx = winDrag.tx + (e.clientX - winDrag.x);
-      const ny = winDrag.ty + (e.clientY - winDrag.y);
-      win.dataset.tx = String(nx);
-      win.dataset.ty = String(ny);
-      win.style.transform = `translate(${nx}px, ${ny}px)`;
-      clampWindowToViewport(win);
-    });
-    const endWin = () => {
-      if (winDrag) clampWindowToViewport(win);
-      winDrag = null;
-    };
-    bar.addEventListener('pointerup', endWin);
-    bar.addEventListener('pointercancel', endWin);
-
-    // Bottom-right drag-to-resize handle on every floating window
-    let resizer = win.querySelector('.rf-win-resizer');
-    if (!resizer) {
-      resizer = h('div', 'rf-win-resizer');
-      resizer.title = 'Drag to resize window (double-click to reset size)';
-      win.append(resizer);
-    }
-    let winResize = null;
-    resizer.addEventListener('pointerdown', (e) => {
-      if (!isWide()) return;
-      e.stopPropagation();
-      resizer.setPointerCapture(e.pointerId);
-      win.classList.remove('is-tall');
-      const r = win.getBoundingClientRect();
-      winResize = { x: e.clientX, y: e.clientY, w: r.width, h: r.height };
-      bringToFront(win);
-    });
-    resizer.addEventListener('pointermove', (e) => {
-      if (!winResize) return;
-      const minW = key === 'memtree' ? 420 : 300;
-      const nw = Math.round(clamp(winResize.w + (e.clientX - winResize.x), minW, window.innerWidth - 20));
-      const nh = Math.round(clamp(winResize.h + (e.clientY - winResize.y), 220, window.innerHeight - 92));
-      win.style.width = `${nw}px`;
-      win.style.height = `${nh}px`;
-      win.style.maxHeight = `${nh}px`;
-      winSizes[key] = { w: nw, h: nh };
-      clampWindowToViewport(win);
-    });
-    const endResize = () => {
-      if (winResize) {
-        persistWinSizes();
-        clampWindowToViewport(win);
-      }
-      winResize = null;
-    };
-    resizer.addEventListener('pointerup', endResize);
-    resizer.addEventListener('pointercancel', endResize);
-    resizer.addEventListener('dblclick', (e) => {
-      e.stopPropagation();
-      delete winSizes[key];
-      persistWinSizes();
-      win.style.width = '';
-      win.style.height = '';
-      win.style.maxHeight = '';
-      clampWindowToViewport(win);
-    });
-    applySavedSize(key);
-
-    dockBtns[key]?.addEventListener('dblclick', () => {
-      resetWindowPos(win);
-      setPanelOpen(key, true);
-    });
-  }
-  window.addEventListener('resize', () => {
-    for (const key of PANEL_KEYS) clampWindowToViewport(panels[key]);
-  });
-
-  applyPanels();
 
   // ---------------- 3. Multi-Script Manager (+ New / Save / Switch / Rename / Delete) ----------------
   const tabsEl = document.getElementById('rf-script-tabs');
@@ -565,7 +503,6 @@ export function createRefreshWorkspace({
 
   function switchScript(id) {
     if (id === scriptStore.activeId) return;
-    // Auto-save current draft into its script slot before switching so no work is lost
     saveActiveScript(false);
     const next = scriptStore.scripts.find((s) => s.id === id);
     if (!next) return;
@@ -623,7 +560,7 @@ export function createRefreshWorkspace({
 
   if (telemetry) {
     telemetry.registerStateProvider('workspace', () => ({
-      openPanels: PANEL_KEYS.filter((k) => panelState[k]),
+      ui: getUi(),
       camera: { zoom: Number(cam.zoom.toFixed(2)), selectedTile: cam.selectedTile },
       activeScript: activeScript()?.name || 'main.s',
       scriptCount: scriptStore.scripts.length,
@@ -634,6 +571,10 @@ export function createRefreshWorkspace({
     getCamera: () => cam,
     setBoardMetrics: (m) => { boardMetrics = m; },
     resetView,
+    getUi,
+    setUi,
+    openInstrOverlay,
+    closeOverlay,
     setPanelOpen,
     markDirty: () => {
       isDirty = true;

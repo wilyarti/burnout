@@ -1,0 +1,454 @@
+/* BURNOUT: Refresh — Nuklear-Style Flat UI Skin (Issue #91).
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+ * Flat rectangles, 1px borders, zero border-radius, zero shadows, zero gradients.
+ * Themes: pastel (default, STYLE.md) and nuklear (dark). */
+
+:root,
+[data-theme="pastel"],
+[data-theme="soft"] {
+  --nk-bg: #f4f1ec;
+  --nk-panel: #fbf9f6;
+  --nk-header: #e6e1f0;
+  --nk-border: #c9c2d6;
+  --nk-text: #2e2a36;
+  --nk-text-dim: #6f6880;
+  --nk-accent: #7fa7d9;
+  --nk-accent-hover: #93b6e2;
+  --nk-accent-ink: #ffffff;
+  --nk-input: #ffffff;
+  --nk-zebra: #f0ecf5;
+  --nk-ok: #256f49;
+  --nk-ok-bg: #e3f2ea;
+  --nk-warn: #8c5210;
+  --nk-warn-bg: #f7ebd6;
+  --nk-err: #a42d3e;
+  --nk-err-bg: #f7dfe3;
+  --nk-nav-h: 56px;
+  --nk-hud-h: 46px;
+  --nk-goal-h: 34px;
+  --nk-font-size: 15px;
+}
+
+[data-theme="nuklear"] {
+  --nk-bg: #1e1e1e;
+  --nk-panel: #2a2a2a;
+  --nk-header: #3a3a3a;
+  --nk-border: #4a4a4a;
+  --nk-text: #e0e0e0;
+  --nk-text-dim: #a0a0a0;
+  --nk-accent: #4a90d9;
+  --nk-accent-hover: #5aa0e9;
+  --nk-accent-ink: #ffffff;
+  --nk-input: #252525;
+  --nk-zebra: #333333;
+  --nk-ok: #58c98a;
+  --nk-ok-bg: #1d3528;
+  --nk-warn: #e2a94b;
+  --nk-warn-bg: #3b2d18;
+  --nk-err: #e86b7a;
+  --nk-err-bg: #3a1d22;
+}
+
+@media (min-width: 900px) {
+  :root,
+  [data-theme="pastel"],
+  [data-theme="soft"],
+  [data-theme="nuklear"] {
+    --nk-font-size: 13px;
+    --nk-nav-h: 48px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--nk-bg);
+  color: var(--nk-text);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: var(--nk-font-size);
+  line-height: 1.35;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* Core Nuklear Window Chrome */
+.nk-window {
+  display: flex;
+  flex-direction: column;
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border: 1px solid var(--nk-border);
+  overflow: hidden;
+}
+
+.nk-window-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px;
+  background: var(--nk-header);
+  color: var(--nk-text);
+  border-bottom: 1px solid var(--nk-border);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.nk-window-title {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nk-window-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Flat Controls (44px min tap target on phones) */
+button,
+input,
+select,
+textarea,
+a.nk-btn,
+a.rf-btn,
+a.rf-sbtn {
+  font-family: inherit;
+  font-size: inherit;
+  color: var(--nk-text);
+}
+
+.nk-btn,
+.rf-btn,
+.rf-sbtn,
+.rf-seg-btn,
+.mt-tol-stop,
+.mt-lbtn,
+.rf-zbtn,
+.rf-stab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 10px;
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border: 1px solid var(--nk-border);
+  cursor: pointer;
+  text-decoration: none;
+  font-weight: 600;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.nk-btn:hover,
+.rf-btn:hover,
+.rf-sbtn:hover,
+.rf-seg-btn:hover,
+.mt-tol-stop:hover,
+.mt-lbtn:hover,
+.rf-zbtn:hover,
+.rf-stab:hover {
+  background: var(--nk-zebra);
+}
+
+.nk-btn:disabled,
+.rf-btn:disabled,
+.rf-sbtn:disabled,
+.mt-lbtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.nk-primary,
+.rf-primary,
+.nk-btn.on,
+.nk-btn.is-on,
+.rf-seg-btn.is-on,
+.rf-seg-btn.on,
+.mt-tol-stop.is-on,
+.rf-stab.is-on,
+.rf-sbtn.is-save {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-color: var(--nk-accent);
+}
+
+.nk-primary:hover,
+.rf-primary:hover,
+.nk-btn.on:hover,
+.nk-btn.is-on:hover,
+.rf-sbtn.is-save:hover {
+  background: var(--nk-accent-hover);
+  border-color: var(--nk-accent-hover);
+}
+
+.rf-accent {
+  background: var(--nk-header);
+  border-color: var(--nk-accent);
+}
+
+.rf-danger,
+.rf-sbtn.is-del,
+.mt-lbtn.is-del {
+  background: var(--nk-err-bg);
+  color: var(--nk-err);
+  border-color: var(--nk-err);
+}
+
+.nk-input,
+.rf-input,
+.rf-script-name,
+.rf-code-ta,
+.mt-prog-ta {
+  min-height: 44px;
+  padding: 6px 8px;
+  background: var(--nk-input);
+  color: var(--nk-text);
+  border: 1px solid var(--nk-border);
+  width: 100%;
+}
+
+.rf-code-ta,
+.mt-prog-ta {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.4;
+}
+
+/* Zebra property list */
+.prop-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+}
+
+.prop-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--nk-border);
+}
+
+.prop-row:last-child {
+  border-bottom: 0;
+}
+
+.prop-row:nth-child(even) {
+  background: var(--nk-zebra);
+}
+
+/* Collapsible details/summary */
+details.nk-details,
+details.mt-addr-details {
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+}
+
+details.nk-details > summary,
+details.mt-addr-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  background: var(--nk-header);
+  color: var(--nk-text);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+details.nk-details > summary::-webkit-details-marker,
+details.mt-addr-details > summary::-webkit-details-marker {
+  display: none;
+}
+
+details.nk-details[open] > summary,
+details.mt-addr-details[open] > summary {
+  border-bottom: 1px solid var(--nk-border);
+}
+
+/* Segmented button groups */
+.rf-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+}
+
+.rf-seg > button {
+  flex: 1 1 auto;
+  margin-left: -1px;
+}
+
+.rf-seg > button:first-child {
+  margin-left: 0;
+}
+
+/* Single 6-icon Nav Bar (Radio Map pattern) */
+.nk-nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--nk-nav-h) + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  background: var(--nk-header);
+  border-top: 1px solid var(--nk-border);
+  z-index: 40;
+}
+
+.nk-nav-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 4px 2px;
+  background: transparent;
+  color: var(--nk-text);
+  border: 0;
+  border-right: 1px solid var(--nk-border);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.1;
+}
+
+.nk-nav-btn:last-child {
+  border-right: 0;
+}
+
+.nk-nav-btn .nk-nav-ic {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.nk-nav-btn.on,
+.nk-nav-btn[aria-pressed="true"] {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+}
+
+@media (min-width: 900px) {
+  .nk-nav {
+    top: 0;
+    bottom: auto;
+    height: var(--nk-nav-h);
+    padding-bottom: 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--nk-border);
+  }
+  .nk-nav-btn {
+    flex-direction: row;
+    gap: 6px;
+    font-size: 13px;
+  }
+}
+
+/* See-Through Code Sheet While Running (Ghost Mode) */
+.nk-window.ghost {
+  background: color-mix(in srgb, var(--nk-panel) 40%, transparent);
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+
+.nk-window.ghost > .nk-window-header,
+.nk-window.ghost .rf-sheet-handle,
+.nk-window.ghost .rf-transport,
+.nk-window.ghost .mt-prog-list,
+.nk-window.ghost .rf-prog {
+  opacity: 1;
+}
+
+.nk-window.ghost .mt-prog-box,
+.nk-window.ghost .nk-window-body {
+  background: transparent;
+}
+
+.nk-window.ghost .mt-prog-line,
+.nk-window.ghost .rf-line {
+  background: color-mix(in srgb, var(--nk-panel) 78%, transparent);
+}
+
+.nk-window.ghost .mt-prog-line.is-pc,
+.nk-window.ghost .rf-line.is-pc {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  opacity: 1;
+}
+
+.nk-window.ghost .mt-pal,
+.nk-window.ghost .mt-quick-row,
+.nk-window.ghost .mt-reg-fault,
+.nk-window.ghost .mt-quiz-bar,
+.nk-window.ghost .rf-sandbox-details,
+.nk-window.ghost .rf-sheet-regs:not(.is-stepping) {
+  display: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .nk-window.ghost {
+    background: var(--nk-panel);
+  }
+  .nk-window.ghost .mt-prog-line,
+  .nk-window.ghost .rf-line {
+    background: var(--nk-panel);
+  }
+}
+
+@media (min-width: 900px) {
+  .nk-btn,
+  .rf-btn,
+  .rf-sbtn,
+  .rf-seg-btn,
+  .mt-tol-stop,
+  .mt-lbtn,
+  .rf-stab {
+    min-height: 32px;
+    min-width: 32px;
+    padding: 4px 8px;
+  }
+  .nk-window-header {
+    min-height: 36px;
+  }
+  .nk-input,
+  .rf-input,
+  .rf-script-name {
+    min-height: 34px;
+  }
+}

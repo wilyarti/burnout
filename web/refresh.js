@@ -5,8 +5,8 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.53';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.51';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.91';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.91';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -407,6 +407,7 @@ function stopRun() {
   running = false;
   if (music) music.setRunning(false);
   if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+  if (workspace && workspace.getUi().ghost) workspace.setUi({ ghost: false });
   syncRunButton();
 }
 
@@ -424,6 +425,12 @@ function startRun() {
   running = true;
   if (music) music.setRunning(true);
   lastStepAt = 0;
+  if (workspace) {
+    const curUi = workspace.getUi();
+    if (curUi.screen === 'PLAY') {
+      workspace.setUi({ sheet: curUi.sheet === 'FULL' ? 'PEEK' : curUi.sheet, ghost: true });
+    }
+  }
   syncRunButton();
   if (!rafId) rafId = requestAnimationFrame(runLoop);
 }
@@ -502,7 +509,7 @@ function handleStopStatus(st) {
     if (ex.rf_op_unlocked(11, 0, 0)) {
       showBanner('Program reached the end. Add a j loop to keep repairing continuously, or tap ▶ Run.', false);
     } else {
-      showBanner('Program finished (+B earned). Tap ▶ Run again, unlock steering/j loop in 🛠 Tools, or open 🧠 Memory (+40 B/region).', false);
+      showBanner('Program finished (+B earned). Tap ▶ Run again, or open 📘 Learn and 🗺 Map to repair the next region.', false);
     }
   }
 }
@@ -1267,9 +1274,9 @@ function renderAll(nowTs) {
 /* --- 4-Branch Microcontroller Skill Tree Sheet (does NOT stop live repair!) --- */
 function openTree() {
   renderTree();
-  $('rf-tree').hidden = false;
+  if (workspace) workspace.openInstrOverlay('rf-tree'); else $('rf-tree').hidden = false;
 }
-function closeTree() { $('rf-tree').hidden = true; }
+function closeTree() { if (workspace) workspace.closeOverlay(); else $('rf-tree').hidden = true; }
 
 function renderTree() {
   const bank = ex.rf_bank_power();
@@ -1413,7 +1420,7 @@ function renderTree() {
       btn.type = 'button';
       btn.addEventListener('click', () => {
         closeTree();
-        $('rf-i2c').hidden = false;
+        if (workspace) workspace.openInstrOverlay('rf-i2c'); else $('rf-i2c').hidden = false;
         enterI2cStep(bus.step);
       });
       box.append(btn);
@@ -1523,7 +1530,7 @@ function renderTree() {
 /* --- Isolated 1-2 Cell Single-Instruction Demo (Watch NEVER shows solutions) --- */
 function closeDemo() {
   if (demoTimer) { clearInterval(demoTimer); demoTimer = 0; }
-  $('rf-demo').hidden = true;
+  if (workspace) workspace.closeOverlay(); else $('rf-demo').hidden = true;
 }
 
 function playDemo() {
@@ -1548,7 +1555,7 @@ function playDemo() {
   };
   drawFrame();
   demoTimer = setInterval(drawFrame, 1300);
-  $('rf-demo').hidden = false;
+  if (workspace) workspace.openInstrOverlay('rf-demo'); else $('rf-demo').hidden = false;
 }
 
 /* --- Tap-only instruction editor (unlock-gated, live-edit safe) --- */
@@ -1626,7 +1633,7 @@ function renderSheet() {
   const noteEl = $('rf-sheet-note');
   if (noteEl) {
     noteEl.textContent = ex.rf_unlocked_tier() < 2
-      ? 'Drone Sandbox ops — unlock steering (li/MOVE) & j loop in 🛠 Tools. For Memory Tree ops (xori, andi, ori…), open 🧠 Memory.'
+      ? 'Drone Sandbox ops — take lessons in 📘 Learn or open 🗺 Map to repair Memory Tree regions.'
       : 'Drone Sandbox ops (live board). For Memory Tree bit-repair ops (xori, andi, ori…), open 🧠 Memory.';
   }
 
@@ -1722,10 +1729,10 @@ function openSheet(idx, insertBefore = -1) {
   if (insertAtIdx >= 0) {
     $('rf-sheet-title').textContent = `Insert before line ${String(insertAtIdx * 4).padStart(2, '0')}`;
   }
-  $('rf-sheet').hidden = false;
+  if (workspace) workspace.openInstrOverlay('rf-sheet'); else $('rf-sheet').hidden = false;
 }
 
-function closeSheet() { $('rf-sheet').hidden = true; insertAtIdx = -1; }
+function closeSheet() { if (workspace) workspace.closeOverlay(); else $('rf-sheet').hidden = true; insertAtIdx = -1; }
 
 /* --- Keyboard Assembly Parser for Drone Sandbox (RV32I + ARM64 aliases + labels + hex/bin) --- */
 const DRONE_REGS = {
@@ -1899,7 +1906,7 @@ function assembleDroneText(source) {
     if (parsed.empty) continue;
     if (parsed.error) return { error: `Line ${ln + 1}: ${parsed.error}` };
     if (!ex.rf_op_unlocked(parsed.op, parsed.rs1, parsed.imm)) {
-      return { error: `Line ${ln + 1}: "${body}" is locked (unlock its Drone Tier in 🛠 Tools first).` };
+      return { error: `Line ${ln + 1}: "${body}" is locked — complete its lesson in 📘 Learn first.` };
     }
     insns.push(parsed);
     pc += 4;
@@ -1927,7 +1934,7 @@ function stopI2cRun() {
 
 function closeI2c() {
   stopI2cRun();
-  $('rf-i2c').hidden = true;
+  if (workspace) workspace.closeOverlay(); else $('rf-i2c').hidden = true;
 }
 
 function showI2cBanner(msg, isWin) {
@@ -2141,7 +2148,7 @@ function startI2cRun() {
 }
 
 function openI2c() {
-  $('rf-i2c').hidden = false;
+  if (workspace) workspace.openInstrOverlay('rf-i2c'); else $('rf-i2c').hidden = false;
   enterI2cStep(ex.i2c_w_step_idx());
 }
 
@@ -2196,10 +2203,10 @@ function renderBoardModal() {
 
 function openBoard() {
   renderBoardModal();
-  $('rf-board').hidden = false;
+  if (workspace) workspace.setUi({ screen: 'BOARD', overlay: 'NONE' });
   fetchScoreboard();
 }
-function closeBoard() { $('rf-board').hidden = true; }
+function closeBoard() { if (workspace) workspace.setUi({ screen: 'PLAY', overlay: 'NONE' }); }
 
 function submitScoreViaGitHub() {
   const clean = setProfile($('rf-username').value);
@@ -2274,9 +2281,9 @@ async function boot() {
 
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);
   $('rf-upg-btn').addEventListener('click', () => { if (workspace) workspace.setPanelOpen('unlocks', true); else openTree(); });
-  $('rf-board-btn').addEventListener('click', () => { openBoard(); });
-  $('rf-board-close').addEventListener('click', closeBoard);
-  $('rf-board').addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
+  $('rf-board-btn')?.addEventListener('click', () => { openBoard(); });
+  $('rf-board-close')?.addEventListener('click', closeBoard);
+  $('rf-board')?.addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
   $('rf-board-refresh').addEventListener('click', fetchScoreboard);
   const libUi = createRefreshLibraryUI({
     ex, mem: ex.memory, str: (fn, ...a) => core.s(fn, ...a),
@@ -2319,9 +2326,10 @@ async function boot() {
       if (b) { b.hidden = false; b.textContent = 'Coach: ' + msg; }
     },
   });
-  if ($('rf-lib-btn')) $('rf-lib-btn').addEventListener('click', () => { telemetry.emit('lib_open', {}); libUi.open('lib'); });
-  if ($('rf-code-open-lib')) $('rf-code-open-lib').addEventListener('click', () => { telemetry.emit('lib_open', { from: 'code_bar' }); libUi.open('lib'); });
-  if ($('rf-lib-modal')) $('rf-lib-modal').addEventListener('click', (e) => { if (e.target === $('rf-lib-modal')) $('rf-lib-modal').hidden = true; });
+  if ($('rf-lib-btn')) $('rf-lib-btn').addEventListener('click', () => { telemetry.emit('lib_open', {}); libUi.open('lib'); if (workspace) workspace.openInstrOverlay('rf-lib-modal'); });
+  if ($('rf-code-open-lib')) $('rf-code-open-lib').addEventListener('click', () => { telemetry.emit('lib_open', { from: 'code_bar' }); libUi.open('lib'); if (workspace) workspace.openInstrOverlay('rf-lib-modal'); });
+  if ($('rf-lib-close')) $('rf-lib-close').addEventListener('click', () => { if (workspace) workspace.closeOverlay(); });
+  if ($('rf-lib-modal')) $('rf-lib-modal').addEventListener('click', (e) => { if (e.target === $('rf-lib-modal')) { if (workspace) workspace.closeOverlay(); else $('rf-lib-modal').hidden = true; } });
   const syncMusUi = () => {
     const p = music.getPrefs();
     for (const b of $('rf-mus-modes').querySelectorAll('button')) b.classList.toggle('is-on', b.dataset.mmode === p.mode);
@@ -2458,11 +2466,19 @@ async function boot() {
   $('rf-i2c-step').addEventListener('click', () => { stopI2cRun(); stepI2cOnce(); });
   $('rf-i2c-reset').addEventListener('click', () => { stopI2cRun(); ex.i2c_w_reset(); renderI2c(); });
 
-  $('rf-details-btn').addEventListener('click', () => {
+  $('rf-details-btn')?.addEventListener('click', () => {
     showDetails = !showDetails;
     $('rf-details-btn').setAttribute('aria-pressed', String(showDetails));
-    if (workspace) workspace.setPanelOpen('tooltip', showDetails);
+    $('rf-details-btn').textContent = showDetails ? 'ⓘ On' : 'ⓘ Off';
     renderAll();
+  });
+  $('rf-menu-fs')?.addEventListener('click', () => { if (workspace) workspace.closeOverlay(); toggleFullscreen(); });
+  $('rf-menu-new-run')?.addEventListener('click', () => { if (workspace) workspace.closeOverlay(); $('rf-new-run-btn')?.click(); });
+  $('rf-learn-lesson-btn')?.addEventListener('click', () => {
+    if (memTree && ex.mt_w_active_region) {
+      const rid = ex.mt_w_active_region();
+      memTree.openCourseChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid));
+    }
   });
 
   $('rf-hint-btn').addEventListener('click', () => {
@@ -2511,6 +2527,11 @@ async function boot() {
   });
 
   $('rf-step').addEventListener('click', () => {
+    if (workspace && workspace.getUi().screen === 'PLAY') {
+      const cur = workspace.getUi();
+      workspace.setUi({ sheet: cur.sheet === 'FULL' ? 'PEEK' : cur.sheet, ghost: true });
+      $('rf-win-mastery')?.classList.add('is-stepping');
+    }
     userPaused = true;
     stopRun();
     if (dirty) { ex.rf_farm_apply(); dirty = false; recordCurrentDroneProgMastery(); }
@@ -2650,7 +2671,7 @@ async function boot() {
     if (res.empty) return;
     if (res.error) { showBanner(res.error, false); return; }
     if (!ex.rf_op_unlocked(res.op, res.rs1, res.imm)) {
-      showBanner(`"${raw}" is locked — unlock its Drone Tier in 🛠 Tools first.`, false);
+      showBanner(`"${raw}" is locked — complete its lesson in 📘 Learn first.`, false);
       return;
     }
     if (!ex.rf_insert(ex.rf_prog_len(), res.op, res.rd, res.rs1, res.rs2, res.imm)) {
@@ -2724,12 +2745,13 @@ async function boot() {
       $('rf-upg-btn')?.click();
     },
     onSaveGlobal: () => saveProgress(),
+    onScreenChanged: (scr) => { if (scr === 'BOARD') { renderBoardModal(); fetchScoreboard(); } },
   });
   let hwTransRaf = 0;
   let hwTransCloseTimer = 0;
   function closeHardwareTransition() {
-    const ov = $('rf-hw-trans');
-    if (ov) ov.hidden = true;
+    if (workspace) workspace.setUi({ overlay: 'NONE' });
+    else { const ov = $('rf-hw-trans'); if (ov) ov.hidden = true; }
     if (hwTransRaf) { cancelAnimationFrame(hwTransRaf); hwTransRaf = 0; }
     if (hwTransCloseTimer) { clearTimeout(hwTransCloseTimer); hwTransCloseTimer = 0; }
   }
@@ -2868,8 +2890,22 @@ async function boot() {
     getDroneTier: () => ex.rf_unlocked_tier(),
     getDroneTierName: (t) => (TIER_UNLOCKS[t] ? TIER_UNLOCKS[t].name : `Tier ${t}`),
     onOpenTools: () => {
-      if (workspace) workspace.setPanelOpen('tools', true);
-      openTree();
+      if (workspace) workspace.setUi({ screen: 'LEARN', overlay: 'NONE' });
+    },
+    onRegionSelected: () => {
+      if (workspace) workspace.setUi({ screen: 'PLAY', overlay: 'NONE' });
+    },
+    onQuizOpenChange: (open) => {
+      if (workspace) workspace.setUi({ overlay: open ? 'QUIZ' : 'NONE' });
+    },
+    onRegionRunState: (isRunning) => {
+      if (!workspace) return;
+      const cur = workspace.getUi();
+      if (isRunning && cur.screen === 'PLAY') {
+        workspace.setUi({ sheet: cur.sheet === 'FULL' ? 'PEEK' : cur.sheet, ghost: true });
+      } else if (!isRunning && cur.ghost && !running) {
+        workspace.setUi({ ghost: false });
+      }
     },
     onOpenUnlocks: () => {
       if (workspace) workspace.setPanelOpen('unlocks', true);
