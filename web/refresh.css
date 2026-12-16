@@ -1889,7 +1889,7 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 
 .hw-sb-bit-lbl {
-  flex: 0 0 42px;
+  flex: 0 0 48px;
   font-size: 10.5px;
   font-weight: 700;
   color: var(--nk-text-dim);
@@ -1906,13 +1906,32 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 19px;
+  width: 24px;
   height: 20px;
-  padding: 0 2px;
+  padding: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-input);
   font-size: 11px;
   font-weight: 700;
+}
+
+.hw-sb-bit-row.is-hdr {
+  opacity: 0.9;
+}
+
+.hw-sb-bit-hdr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 15px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--nk-text-dim);
+}
+
+.hw-sb-bit-hdr.is-nib-gap {
+  margin-right: 6px;
 }
 
 .hw-sb-bit.is-match {
@@ -2543,3 +2562,183 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   border-color: var(--nk-accent-border);
   color: var(--nk-accent);
 }
+
+.rf-hw-sandbox-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Inline editable operands in Hardware Modal RV32I program lines */
+.mt-prog-inline {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.mt-prog-op {
+  font-weight: 800;
+  min-width: 34px;
+}
+
+.mt-prog-sep {
+  opacity: 0.7;
+}
+
+.mt-prog-reg-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+  color: var(--nk-text);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.mt-prog-arg-lbl {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.85;
+  margin-left: 2px;
+}
+
+.mt-prog-sel,
+.mt-prog-imm {
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+  color: var(--nk-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mt-prog-imm {
+  width: 68px;
+}
+
+.mt-prog-line.is-pc .mt-prog-reg-pill {
+  border-color: var(--nk-accent-border);
+  background: var(--nk-panel);
+  color: var(--nk-text);
+}
+
+.mt-prog-line.is-pc .mt-prog-sel,
+.mt-prog-line.is-pc .mt-prog-imm {
+  border-color: var(--nk-accent-border);
+}
+
+/* Embedded Local LLM Tutor inside #rf-hw-modal */
+.hw-tutor-box {
+  margin-top: 2px;
+}
+
+.hw-tutor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hw-tutor-cfg {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+}
+
+.hw-tutor-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hw-tutor-cfg-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hw-tutor-cfg-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hw-tutor-status {
+  font-size: 11px;
+  color: var(--nk-text-dim);
+}
+
+.hw-tutor-status.is-ok {
+  color: var(--nk-ok);
+}
+
+.hw-tutor-status.is-err {
+  color: var(--nk-err);
+}
+
+.hw-tutor-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hw-tutor-log {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 190px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.hw-tutor-msg {
+  padding: 5px 7px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.hw-tutor-msg.is-user {
+  background: var(--nk-subhead);
+  border-color: var(--nk-accent-border);
+}
+
+.hw-tutor-msg.is-err {
+  background: var(--nk-err-bg);
+  border-color: var(--nk-err);
+  color: var(--nk-err);
+}
+
+.hw-tutor-who {
+  display: block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--nk-text-dim);
+  margin-bottom: 2px;
+}
+
+.hw-tutor-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hw-tutor-in {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+

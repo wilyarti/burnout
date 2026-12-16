@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261217.107">
-<script type="module" src="refresh.js?v=20261217.107"></script>
+<link rel="stylesheet" href="refresh.css?v=20261217.109">
+<script type="module" src="refresh.js?v=20261217.109"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -600,6 +600,10 @@
         <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h7v14H4zM13 5.5h7v14h-7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         <span class="rf-tb-lbl">Lesson</span>
       </button>
+      <button id="rf-hw-tutor-btn" class="rf-btn rf-tb-btn" type="button" title="Jump to Local LLM Tutor chat">
+        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="11" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9 17l-3 3v-3M9 11h.01M15 11h.01M12 6V3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+        <span class="rf-tb-lbl">Tutor</span>
+      </button>
       <button id="rf-hw-clear" class="rf-btn rf-tb-btn" type="button" title="Clear region program">
         <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7v12h8V7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
         <span class="rf-tb-lbl">Clear</span>
@@ -609,7 +613,10 @@
       <div class="rf-hw-modal-col rf-hw-modal-editor">
         <div id="rf-mt-region" class="mt-region" aria-label="Active memory region repair"></div>
       </div>
-      <aside id="rf-hw-sandbox" class="rf-hw-modal-col rf-hw-sandbox" aria-label="Mini execution and failure diagnostic sandbox"></aside>
+      <div class="rf-hw-modal-col rf-hw-sandbox" aria-label="Mini execution sandbox and local LLM tutor">
+        <aside id="rf-hw-sandbox" class="rf-hw-sandbox-inner" aria-label="Mini execution and failure diagnostic sandbox"></aside>
+        <section id="rf-hw-tutor-box" class="hw-sb-section hw-tutor-box" aria-label="Local LLM Tutor chat"></section>
+      </div>
     </div>
   </div>
 </div>

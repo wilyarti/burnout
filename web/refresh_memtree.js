@@ -21,11 +21,28 @@ const FAULT_NAMES = [
   'Mixed per row → damage table + syndrome',
 ];
 
+const STAGE_UNIT_NAMES = ['bit', 'nibble', 'byte', 'word'];
+
+const LOOP_REG_ROLES = {
+  a0: 'bad ptr',
+  a1: 'dmg ptr',
+  a2: 'count',
+  a3: 'mask',
+  a4: 'good ptr',
+  a5: 'remap ptr',
+  t0: 'temp',
+  t1: 'temp',
+  t2: 'temp',
+  t3: 'temp',
+  x0: 'always 0',
+  ra: 'ret addr',
+};
+
 const SMALL_PRELOAD_HDR = [
-  '# a0 = current 1-bit cell (0 or 1)',
-  '# a0 = current 4-bit nibble (0000..1111)',
-  '# a0 = current 8-bit byte (0x00..0xFF)',
-  '# a0 = current 32-bit word',
+  '# a0 = active 1-bit cell (holds input & output bit)',
+  '# a0 = active 4-bit nibble (holds input & output nibble)',
+  '# a0 = active 8-bit byte (holds input & output byte)',
+  '# a0 = active 32-bit word (holds input & output word)',
 ];
 
 function stageFocusOp(rid) {
@@ -46,39 +63,34 @@ function stageExampleOp(rid) {
 
 /* Composable RV32I instruction palettes (gated ONLY by lesson + quiz via mt_w_op_unlocked, never Bytes) */
 const PALETTE_SINGLE_OPS = [
-  { op: 4,  label: 'xori a0, a0, 1',    rd: 10, rs1: 10, rs2: 0,  imm: 1,    insnGroup: 0, minRid: 0, focusOp: 'xori' },
-  { op: 5,  label: 'andi a0, a0, 5',    rd: 10, rs1: 10, rs2: 0,  imm: 5,    insnGroup: 1, minRid: 1, focusOp: 'andi' },
-  { op: 6,  label: 'ori a0, a0, 0xA5',  rd: 10, rs1: 10, rs2: 0,  imm: 0xA5, insnGroup: 2, minRid: 2, focusOp: 'ori' },
-  { op: 8,  label: 'srli a0, a0, 2',    rd: 10, rs1: 10, rs2: 0,  imm: 2,    insnGroup: 3, minRid: 3, focusOp: 'srli' },
-  { op: 1,  label: 'nop (addi +0)',     rd: 0,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0, minRid: 0, focusOp: '' },
+  { op: 4,  label: 'xori', tip: 'xori rd, rs1, imm — Bitwise XOR immediate', rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 0, minRid: 0, focusOp: 'xori' },
+  { op: 5,  label: 'andi', tip: 'andi rd, rs1, imm — Bitwise AND immediate', rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 1, minRid: 1, focusOp: 'andi' },
+  { op: 6,  label: 'ori',  tip: 'ori rd, rs1, imm — Bitwise OR immediate',   rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 2, minRid: 2, focusOp: 'ori' },
+  { op: 8,  label: 'srli', tip: 'srli rd, rs1, imm — Logical shift right',   rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 3, minRid: 3, focusOp: 'srli' },
+  { op: 1,  label: 'nop',  tip: 'nop — No operation (addi x0, x0, 0)',       rd: 0,  rs1: 0,  rs2: 0,  imm: 0, insnGroup: 0, minRid: 0, focusOp: '' },
 ];
 
 const PALETTE_LOOP_OPS = [
-  { op: 12, label: 'lw t0, 0(a0)',      rd: 5,  rs1: 10, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 12, label: 'lw t1, 0(a4)',      rd: 6,  rs1: 14, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 20, label: 'lbu t0, 0(a1)',     rd: 5,  rs1: 11, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 12, label: 'lw t2, 0(a5)',      rd: 7,  rs1: 15, rs2: 0,  imm: 0,    insnGroup: 5 },
-  { op: 10, label: 'and t0, t0, t1',    rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 1 },
-  { op: 9,  label: 'xor t0, t0, t1',    rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 6 },
-  { op: 13, label: 'sw t0, 0(a0)',      rd: 0,  rs1: 10, rs2: 5,  imm: 0,    insnGroup: 5 },
-  { op: 13, label: 'sw t0, 0(t2)',      rd: 0,  rs1: 7,  rs2: 5,  imm: 0,    insnGroup: 5 },
-  { op: 1,  label: 'addi a0, a0, 4',    rd: 10, rs1: 10, rs2: 0,  imm: 4,    insnGroup: 0 },
-  { op: 1,  label: 'addi a4, a4, 4',    rd: 14, rs1: 14, rs2: 0,  imm: 4,    insnGroup: 0 },
-  { op: 1,  label: 'addi a1, a1, 1',    rd: 11, rs1: 11, rs2: 0,  imm: 1,    insnGroup: 0 },
-  { op: 1,  label: 'addi a5, a5, 4',    rd: 15, rs1: 15, rs2: 0,  imm: 4,    insnGroup: 0 },
-  { op: 1,  label: 'addi a2, a2, -1',   rd: 12, rs1: 12, rs2: 0,  imm: -1,   insnGroup: 0 },
-  { op: 14, label: 'beq t0, x0, 5',     rd: 0,  rs1: 5,  rs2: 0,  imm: 5,    insnGroup: 4 },
-  { op: 15, label: 'bne a2, x0, -7',    rd: 0,  rs1: 12, rs2: 0,  imm: -7,   insnGroup: 4 },
-  { op: 15, label: 'bne a2, x0, -10',   rd: 0,  rs1: 12, rs2: 0,  imm: -10,  insnGroup: 4 },
-  { op: 0,  label: 'li t0, 0',          rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
-  { op: 5,  label: 'andi t1, t0, 15',   rd: 6,  rs1: 5,  rs2: 0,  imm: 15,   insnGroup: 1 },
-  { op: 7,  label: 'slli t1, t1, 2',    rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
-  { op: 2,  label: 'add t2, a0, t1',    rd: 7,  rs1: 10, rs2: 6,  imm: 0,    insnGroup: 6 },
-  { op: 3,  label: 'sub t3, t2, a0',    rd: 28, rs1: 7,  rs2: 10, imm: 0,    insnGroup: 6 },
-  { op: 16, label: 'blt t0, a2, -9',    rd: 0,  rs1: 5,  rs2: 12, imm: -9,   insnGroup: 4 },
-  { op: 18, label: 'jal ra, 5',         rd: 1,  rs1: 0,  rs2: 0,  imm: 5,    insnGroup: 7 },
-  { op: 18, label: 'jal x0, 8',         rd: 0,  rs1: 0,  rs2: 0,  imm: 8,    insnGroup: 7 },
-  { op: 19, label: 'ret',               rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
+  { op: 12, label: 'lw',   tip: 'lw rd, imm(rs1) — Load 32-bit word',       rd: 5,  rs1: 10, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 20, label: 'lbu',  tip: 'lbu rd, imm(rs1) — Load unsigned byte',    rd: 5,  rs1: 11, rs2: 0,  imm: 0,    insnGroup: 5 },
+  { op: 13, label: 'sw',   tip: 'sw rs2, imm(rs1) — Store 32-bit word',     rd: 0,  rs1: 10, rs2: 5,  imm: 0,    insnGroup: 5 },
+  { op: 0,  label: 'li',   tip: 'li rd, imm — Load immediate constant',     rd: 5,  rs1: 0,  rs2: 0,  imm: 0,    insnGroup: 0 },
+  { op: 1,  label: 'addi', tip: 'addi rd, rs1, imm — Add immediate',        rd: 10, rs1: 10, rs2: 0,  imm: 4,    insnGroup: 0 },
+  { op: 2,  label: 'add',  tip: 'add rd, rs1, rs2 — Add two registers',     rd: 7,  rs1: 10, rs2: 6,  imm: 0,    insnGroup: 6 },
+  { op: 3,  label: 'sub',  tip: 'sub rd, rs1, rs2 — Subtract registers',    rd: 28, rs1: 7,  rs2: 10, imm: 0,    insnGroup: 6 },
+  { op: 10, label: 'and',  tip: 'and rd, rs1, rs2 — Bitwise AND',           rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 1 },
+  { op: 5,  label: 'andi', tip: 'andi rd, rs1, imm — Bitwise AND imm',      rd: 6,  rs1: 5,  rs2: 0,  imm: 15,   insnGroup: 1 },
+  { op: 11, label: 'or',   tip: 'or rd, rs1, rs2 — Bitwise OR',             rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 2 },
+  { op: 6,  label: 'ori',  tip: 'ori rd, rs1, imm — Bitwise OR imm',        rd: 5,  rs1: 5,  rs2: 0,  imm: 0xA5, insnGroup: 2 },
+  { op: 9,  label: 'xor',  tip: 'xor rd, rs1, rs2 — Bitwise XOR',           rd: 5,  rs1: 5,  rs2: 6,  imm: 0,    insnGroup: 6 },
+  { op: 4,  label: 'xori', tip: 'xori rd, rs1, imm — Bitwise XOR imm',      rd: 5,  rs1: 5,  rs2: 0,  imm: 1,    insnGroup: 0 },
+  { op: 7,  label: 'slli', tip: 'slli rd, rs1, imm — Shift left logical',   rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
+  { op: 8,  label: 'srli', tip: 'srli rd, rs1, imm — Shift right logical',  rd: 6,  rs1: 6,  rs2: 0,  imm: 2,    insnGroup: 3 },
+  { op: 14, label: 'beq',  tip: 'beq rs1, rs2, off — Branch if equal',      rd: 0,  rs1: 5,  rs2: 0,  imm: 5,    insnGroup: 4 },
+  { op: 15, label: 'bne',  tip: 'bne rs1, rs2, off — Branch if not equal',  rd: 0,  rs1: 12, rs2: 0,  imm: -7,   insnGroup: 4 },
+  { op: 16, label: 'blt',  tip: 'blt rs1, rs2, off — Branch if less than',  rd: 0,  rs1: 5,  rs2: 12, imm: -9,   insnGroup: 4 },
+  { op: 18, label: 'jal',  tip: 'jal rd, off — Jump and link',              rd: 1,  rs1: 0,  rs2: 0,  imm: 5,    insnGroup: 7 },
+  { op: 19, label: 'ret',  tip: 'ret — Return from subroutine',             rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
 ];
 
 const h = (tag, cls, text) => {
@@ -109,6 +121,52 @@ const REG_LABELS = [
   'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
   's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11',
   't3', 't4', 't5', 't6',
+];
+
+const MT_OP_META = [
+  { name: 'li',   fmt: 'ri'  }, // 0
+  { name: 'addi', fmt: 'rri' }, // 1
+  { name: 'add',  fmt: 'rrr' }, // 2
+  { name: 'sub',  fmt: 'rrr' }, // 3
+  { name: 'xori', fmt: 'rri' }, // 4
+  { name: 'andi', fmt: 'rri' }, // 5
+  { name: 'ori',  fmt: 'rri' }, // 6
+  { name: 'slli', fmt: 'rri' }, // 7
+  { name: 'srli', fmt: 'rri' }, // 8
+  { name: 'xor',  fmt: 'rrr' }, // 9
+  { name: 'and',  fmt: 'rrr' }, // 10
+  { name: 'or',   fmt: 'rrr' }, // 11
+  { name: 'lw',   fmt: 'ld'  }, // 12
+  { name: 'sw',   fmt: 'st'  }, // 13
+  { name: 'beq',  fmt: 'br'  }, // 14
+  { name: 'bne',  fmt: 'br'  }, // 15
+  { name: 'blt',  fmt: 'br'  }, // 16
+  { name: 'bge',  fmt: 'br'  }, // 17
+  { name: 'jal',  fmt: 'ri'  }, // 18
+  { name: 'ret',  fmt: 'ret' }, // 19
+  { name: 'lbu',  fmt: 'ld'  }, // 20
+];
+
+function parseFlexibleImm(raw) {
+  const s = String(raw || '').trim().replace(/_/g, '');
+  if (!s || s === '-' || s === '+' || s === '0x' || s === '0X' || s === '0b' || s === '0B') return null;
+  let val = NaN;
+  if (/^[+-]?0[xX][0-9a-fA-F]+$/.test(s)) {
+    const neg = s.startsWith('-');
+    val = parseInt(s.replace(/^[+-]?0[xX]/, ''), 16) * (neg ? -1 : 1);
+  } else if (/^[+-]?0[bB][01]+$/.test(s)) {
+    const neg = s.startsWith('-');
+    val = parseInt(s.replace(/^[+-]?0[bB]/, ''), 2) * (neg ? -1 : 1);
+  } else if (/^[+-]?\d+$/.test(s)) {
+    val = parseInt(s, 10);
+  }
+  return Number.isFinite(val) ? (val | 0) : null;
+}
+
+const TUTOR_PRESETS = [
+  { id: 'llamacpp', label: 'llama.cpp', url: 'http://localhost:8080/v1/chat/completions',  model: 'local' },
+  { id: 'ollama',   label: 'Ollama',    url: 'http://localhost:11434/v1/chat/completions', model: 'llama3.2:3b' },
+  { id: 'lmstudio', label: 'LM Studio', url: 'http://localhost:1234/v1/chat/completions',  model: 'local-model' },
 ];
 
 function svgEl(tag, attrs) {
@@ -365,6 +423,7 @@ function parseMtAsmLine(rawLine) {
 export function createMemTreeController({
   ex,
   telemetry,
+  aiBridge,
   onBytesChanged,
   onRegionRepaired,
   onRegionSelected,
@@ -385,6 +444,8 @@ export function createMemTreeController({
   const regionBoxEl = document.getElementById('rf-mt-region');
   const hwStripEl = document.getElementById('rf-hw-strip');
   const hwSandboxEl = document.getElementById('rf-hw-sandbox');
+  const hwTutorBoxEl = document.getElementById('rf-hw-tutor-box');
+  const hwTutorBtn = document.getElementById('rf-hw-tutor-btn');
   const hwModalIcEl = document.getElementById('rf-hw-modal-ic');
   const hwModalTitleEl = document.getElementById('rf-hw-modal-title');
   const hwPrevBtn = document.getElementById('rf-hw-prev');
@@ -466,6 +527,7 @@ export function createMemTreeController({
   let activePcLine = 0;
   let pcSweepTimer = 0;
   let sandboxStepIdx = -1; // -1 = show final state after executing program; >=0 = inspect specific step
+  let pendingFocusImmIdx = -1;
 
   function stopPcSweep() {
     if (pcSweepTimer) {
@@ -1456,15 +1518,25 @@ export function createMemTreeController({
     progHead.append(txtBtn, lessonBtn, clrBtn);
     progWrap.appendChild(progHead);
 
-    const pushOrInsertMt = (op, rd, rs1, rs2, imm, label) => {
+    const pushOrInsertMt = (op, rd, rs1, rs2, imm, label, autoFocusImm = false) => {
       sandboxStepIdx = -1;
+      let insertedIdx = ex.mt_w_prog_len();
       if (mtInsertAt >= 0 && mtInsertAt <= ex.mt_w_prog_len() && ex.mt_w_prog_insert) {
+        insertedIdx = mtInsertAt;
         ex.mt_w_prog_insert(mtInsertAt, op, rd, rs1, rs2, imm);
         mtInsertAt++;
       } else {
         ex.mt_w_prog_push(op, rd, rs1, rs2, imm);
       }
+      if (autoFocusImm) pendingFocusImmIdx = insertedIdx;
       emit('region_op_add', { rid, op: label });
+    };
+
+    const updateMtInstr = (idx, op, rd, rs1, rs2, imm) => {
+      if (!ex.mt_w_prog_del || !ex.mt_w_prog_insert) return;
+      ex.mt_w_prog_del(idx);
+      ex.mt_w_prog_insert(idx, op, rd, rs1, rs2, imm);
+      sandboxStepIdx = -1;
     };
 
     if (mtTextMode) {
@@ -1521,17 +1593,183 @@ export function createMemTreeController({
       progWrap.appendChild(tActs);
     } else {
       const ol = h('ol', 'mt-prog-list mono');
+      let focusImmTarget = null;
       if (pLen === 0) {
         activePcLine = 0;
-        ol.appendChild(h('li', 'mt-prog-empty', '# Tap unlocked RV32I ops below or type an instruction'));
+        ol.appendChild(h('li', 'mt-prog-empty', '# Tap an RV32I op below, then enter your mask or value'));
       } else {
         if (activePcLine >= pLen) activePcLine = pLen - 1;
         if (activePcLine < 0) activePcLine = 0;
+        const baseRegPool = rid <= 3
+          ? [10] // single-register stage: only a0 (active bit/nibble/byte/word)
+          : [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1];
+        const unitLbl = STAGE_UNIT_NAMES[rid] || 'value';
+        const regOptLabel = (r) => {
+          const nm = REG_LABELS[r] || `x${r}`;
+          if (rid <= 3) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
+          const role = LOOP_REG_ROLES[nm];
+          return role ? `${nm} (${role})` : nm;
+        };
         for (let i = 0; i < pLen; i++) {
           const isPc = i === activePcLine;
           const li = h('li', 'mt-prog-line' + (isPc ? ' is-pc' : '') + (mtInsertAt === i ? ' is-ins-target' : ''));
           li.appendChild(h('span', 'mt-prog-num mono', String(i).padStart(2, '0')));
-          li.appendChild(h('span', 'mt-prog-code', readStr(ex, ex.mt_w_prog_fmt(i))));
+
+          const curOp = ex.mt_w_prog_get_op ? ex.mt_w_prog_get_op(i) : 1;
+          const curRd = ex.mt_w_prog_get_rd ? ex.mt_w_prog_get_rd(i) : 0;
+          const curRs1 = ex.mt_w_prog_get_rs1 ? ex.mt_w_prog_get_rs1(i) : 0;
+          const curRs2 = ex.mt_w_prog_get_rs2 ? ex.mt_w_prog_get_rs2(i) : 0;
+          const curImm = ex.mt_w_prog_get_imm ? ex.mt_w_prog_get_imm(i) : 0;
+          const meta = MT_OP_META[curOp] || { name: 'op', fmt: 'raw' };
+          const isNop = curOp === 1 && curRd === 0 && curRs1 === 0 && curImm === 0;
+
+          const inlineWrap = h('span', 'mt-prog-inline');
+          const makeRegSel = (curVal, label, onPick) => {
+            const sel = document.createElement('select');
+            sel.className = 'mt-prog-sel mono';
+            sel.setAttribute('aria-label', `${meta.name} ${label}`);
+            const pool = baseRegPool.includes(curVal) ? baseRegPool : [curVal, ...baseRegPool];
+            for (const r of pool) {
+              const opt = document.createElement('option');
+              opt.value = String(r);
+              opt.textContent = regOptLabel(r);
+              if (r === curVal) opt.selected = true;
+              sel.appendChild(opt);
+            }
+            sel.addEventListener('click', (e) => e.stopPropagation());
+            sel.addEventListener('change', (e) => {
+              e.stopPropagation();
+              onPick(Number(sel.value) | 0);
+            });
+            return sel;
+          };
+
+          const makeImmInp = (curVal, label, onUpdate) => {
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.inputMode = 'text';
+            inp.spellcheck = false;
+            inp.autocomplete = 'off';
+            inp.className = 'mt-prog-imm mono';
+            inp.value = String(curVal);
+            inp.placeholder = rid <= 2 ? '0b / 0x / dec' : 'imm';
+            inp.title = 'Enter decimal (5), binary (0b0101), or hex (0x5)';
+            inp.setAttribute('aria-label', `${meta.name} ${label}`);
+            inp.addEventListener('click', (e) => e.stopPropagation());
+            inp.addEventListener('input', (e) => {
+              e.stopPropagation();
+              const parsed = parseFlexibleImm(inp.value);
+              if (parsed == null) return;
+              onUpdate(parsed, false);
+            });
+            inp.addEventListener('change', (e) => {
+              e.stopPropagation();
+              const parsed = parseFlexibleImm(inp.value);
+              if (parsed != null) onUpdate(parsed, true);
+            });
+            inp.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                const parsed = parseFlexibleImm(inp.value);
+                if (parsed != null) onUpdate(parsed, false);
+                runCurrentProgram();
+              }
+            });
+            if (i === pendingFocusImmIdx) focusImmTarget = inp;
+            return inp;
+          };
+
+          if (isNop) {
+            inlineWrap.appendChild(h('span', 'mt-prog-op', 'nop'));
+          } else if (meta.fmt === 'rri' && rid <= 3 && curRd === 10 && curRs1 === 10) {
+            const argLbl = (curOp === 7 || curOp === 8) ? 'shift' : (curOp === 1 ? 'add' : 'mask');
+            const regPill = h('span', 'mt-prog-reg-pill', `a0 (${unitLbl})`);
+            regPill.title = `Register a0 holds the active ${unitLbl} (both input & result)`;
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              regPill,
+              h('span', 'mt-prog-arg-lbl', `${argLbl}:`),
+              makeImmInp(curImm, argLbl, (v, full) => {
+                updateMtInstr(i, curOp, curRd, curRs1, curRs2, v);
+                if (full) render(); else renderHwSandbox();
+              })
+            );
+          } else if (meta.fmt === 'rri') {
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              makeRegSel(curRd, 'dest', (v) => { updateMtInstr(i, curOp, v, curRs1, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeRegSel(curRs1, 'src', (v) => { updateMtInstr(i, curOp, curRd, v, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeImmInp(curImm, 'immediate', (v, full) => {
+                updateMtInstr(i, curOp, curRd, curRs1, curRs2, v);
+                if (full) render(); else renderHwSandbox();
+              })
+            );
+          } else if (meta.fmt === 'ri') {
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              makeRegSel(curRd, 'rd', (v) => { updateMtInstr(i, curOp, v, curRs1, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeImmInp(curImm, 'immediate', (v, full) => {
+                updateMtInstr(i, curOp, curRd, curRs1, curRs2, v);
+                if (full) render(); else renderHwSandbox();
+              })
+            );
+          } else if (meta.fmt === 'rrr') {
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              makeRegSel(curRd, 'rd', (v) => { updateMtInstr(i, curOp, v, curRs1, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeRegSel(curRs1, 'rs1', (v) => { updateMtInstr(i, curOp, curRd, v, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeRegSel(curRs2, 'rs2', (v) => { updateMtInstr(i, curOp, curRd, curRs1, v, curImm); render(); })
+            );
+          } else if (meta.fmt === 'ld') {
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              makeRegSel(curRd, 'rd', (v) => { updateMtInstr(i, curOp, v, curRs1, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeImmInp(curImm, 'offset', (v, full) => {
+                updateMtInstr(i, curOp, curRd, curRs1, curRs2, v);
+                if (full) render(); else renderHwSandbox();
+              }),
+              h('span', 'mt-prog-sep', '('),
+              makeRegSel(curRs1, 'base', (v) => { updateMtInstr(i, curOp, curRd, v, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ')')
+            );
+          } else if (meta.fmt === 'st') {
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              makeRegSel(curRs2, 'src', (v) => { updateMtInstr(i, curOp, curRd, curRs1, v, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeImmInp(curImm, 'offset', (v, full) => {
+                updateMtInstr(i, curOp, curRd, curRs1, curRs2, v);
+                if (full) render(); else renderHwSandbox();
+              }),
+              h('span', 'mt-prog-sep', '('),
+              makeRegSel(curRs1, 'base', (v) => { updateMtInstr(i, curOp, curRd, v, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ')')
+            );
+          } else if (meta.fmt === 'br') {
+            inlineWrap.append(
+              h('span', 'mt-prog-op', meta.name),
+              makeRegSel(curRs1, 'rs1', (v) => { updateMtInstr(i, curOp, curRd, v, curRs2, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeRegSel(curRs2, 'rs2', (v) => { updateMtInstr(i, curOp, curRd, curRs1, v, curImm); render(); }),
+              h('span', 'mt-prog-sep', ','),
+              makeImmInp(curImm, 'offset', (v, full) => {
+                updateMtInstr(i, curOp, curRd, curRs1, curRs2, v);
+                if (full) render(); else renderHwSandbox();
+              })
+            );
+          } else if (meta.fmt === 'ret') {
+            inlineWrap.appendChild(h('span', 'mt-prog-op', 'ret'));
+          } else {
+            inlineWrap.appendChild(h('span', 'mt-prog-code', readStr(ex, ex.mt_w_prog_fmt(i))));
+          }
+          li.appendChild(inlineWrap);
+
           li.addEventListener('click', () => {
             stopPcSweep();
             activePcLine = i;
@@ -1584,6 +1822,13 @@ export function createMemTreeController({
         }
       }
       progWrap.appendChild(ol);
+      pendingFocusImmIdx = -1;
+      if (focusImmTarget) {
+        queueMicrotask(() => {
+          focusImmTarget.focus();
+          focusImmTarget.select();
+        });
+      }
 
       // Quick single-line keyboard input (supports hex 0xA5, binary 0b10100101, real memory & MMIO)
       const qRow = h('div', 'mt-quick-row');
@@ -1610,7 +1855,7 @@ export function createMemTreeController({
           render();
           return;
         }
-        pushOrInsertMt(res.op, res.rd, res.rs1, res.rs2, res.imm, qIn.value.trim());
+        pushOrInsertMt(res.op, res.rd, res.rs1, res.rs2, res.imm, qIn.value.trim(), false);
         lastRunMsg = '';
         render();
       };
@@ -1631,11 +1876,12 @@ export function createMemTreeController({
         : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
-        const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'));
+        const btn = h('button', 'rf-sbtn mono' + (unlocked ? '' : ' is-locked'));
         const ic = unlocked ? makeOpIcon(item.label, 'op-ic rf-op-ic') : null;
         if (ic) btn.append(ic, document.createTextNode(item.label));
         else btn.textContent = (unlocked ? '+ ' : '📖 ') + item.label;
         btn.type = 'button';
+        btn.title = item.tip || item.label;
         btn.addEventListener('click', () => {
           if (!unlocked) {
             const g = item.insnGroup;
@@ -1650,7 +1896,8 @@ export function createMemTreeController({
             render();
             return;
           }
-          pushOrInsertMt(item.op, item.rd, item.rs1, item.rs2, item.imm, item.label);
+          const wantsImm = item.label !== 'nop' && [0, 1, 4, 5, 6, 7, 8, 12, 13, 14, 15, 16, 17, 18, 20].includes(item.op);
+          pushOrInsertMt(item.op, item.rd, item.rs1, item.rs2, item.imm, item.label, wantsImm);
           render();
         });
         pal.appendChild(btn);
@@ -1898,6 +2145,8 @@ export function createMemTreeController({
       trace.push({
         step: s + 1,
         pc,
+        op: ins.op,
+        imm,
         asm: ins.asm,
         changedReg: changedReg >= 0 ? REG_LABELS[changedReg] : '',
         before: beforeVal,
@@ -2089,6 +2338,8 @@ export function createMemTreeController({
           else if (mode === 'diff') {
             cls += bit ? ' is-flip' : '';
             txt = bit ? '^' : '·';
+          } else if (mode === 'mask' && bit === 1) {
+            cls += ' is-mask1';
           }
           if (sim.bits > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
           const cell = h('span', cls, txt);
@@ -2104,17 +2355,59 @@ export function createMemTreeController({
           let cls = 'hw-sb-bit';
           if (mode === 'out') cls += nv === gv ? ' is-match' : ' is-mismatch';
           else if (mode === 'diff' && nv !== 0) cls += ' is-flip';
+          else if (mode === 'mask' && nv !== 0) cls += ' is-mask1';
           const cell = h('span', cls, nv.toString(16).toUpperCase());
           cell.title = `Bits [${shift + 3}:${shift}] = 0x${nv.toString(16).toUpperCase()}`;
           cells.appendChild(cell);
         }
       }
-      row.append(cells, h('span', 'hw-sb-hex', fmtStageShort(val, sim.bits)));
+      const maskedVal = (val >>> 0) & sim.mask;
+      const rightTxt = (sim.bits >= 4 && sim.bits <= 8 && mode !== 'diff')
+        ? `${maskedVal} · ${fmtStageShort(val, sim.bits)}`
+        : fmtStageShort(val, sim.bits);
+      row.append(cells, h('span', 'hw-sb-hex', rightTxt));
       return row;
     };
 
+    const activeStep = inspected || (sim.trace.length ? sim.trace[sim.trace.length - 1] : null);
+    const maskSym = activeStep
+      ? (activeStep.op === 5 ? '&' : activeStep.op === 6 ? '|' : activeStep.op === 4 ? '^' : null)
+      : null;
+
+    const renderBitHdrRow = (lbl, kind) => {
+      const row = h('div', 'hw-sb-bit-row is-hdr');
+      row.appendChild(h('span', 'hw-sb-bit-lbl', lbl));
+      const cells = h('div', 'hw-sb-bits');
+      if (sim.bits <= 16) {
+        for (let b = sim.bits - 1; b >= 0; b--) {
+          const cls = 'hw-sb-bit-hdr' + (sim.bits > 4 && b > 0 && b % 4 === 0 ? ' is-nib-gap' : '');
+          const txt = kind === 'idx' ? `b${b}` : String(1 << b);
+          const cell = h('span', cls, txt);
+          cell.title = `Bit ${b} (decimal value ${1 << b})`;
+          cells.appendChild(cell);
+        }
+      } else {
+        for (let nib = 7; nib >= 0; nib--) {
+          const shift = nib * 4;
+          const cell = h('span', 'hw-sb-bit-hdr', `n${nib}`);
+          cell.title = `Hex nibble ${nib}: bits [${shift + 3}:${shift}]`;
+          cells.appendChild(cell);
+        }
+      }
+      row.append(cells, h('span', 'hw-sb-hex', kind === 'idx' ? 'DEC · HEX' : ''));
+      return row;
+    };
+
+    bitTable.appendChild(renderBitHdrRow('BITS', 'idx'));
+    if (sim.bits <= 8) {
+      bitTable.appendChild(renderBitHdrRow('VAL', 'weight'));
+    }
+
+    bitTable.appendChild(renderBitRow('BAD', sim.bad0, 'raw'));
+    if (maskSym) {
+      bitTable.appendChild(renderBitRow(`MASK ${maskSym}`, activeStep.imm >>> 0, 'mask'));
+    }
     bitTable.append(
-      renderBitRow('BAD', sim.bad0, 'raw'),
       renderBitRow(inspected ? `S${inspected.step}` : 'OUT', liveOut0, 'out'),
       renderBitRow('GOOD', sim.good0, 'raw'),
       renderBitRow('XOR', diffMask, 'diff')
@@ -2132,13 +2425,14 @@ export function createMemTreeController({
       }
     }
     const singleStage = rid <= 3;
+    const unitLbl = STAGE_UNIT_NAMES[rid] || 'value';
     const activeRegKeys = singleStage
       ? ['a0', ...Array.from(writtenRegs).filter((k) => k !== 'a0')]
       : ['a0', 'a2', 'a4', ...(rid >= 6 ? ['a1'] : []), ...(rid >= 7 ? ['a5'] : []), 't0', 't1', 't2']
           .concat(Array.from(writtenRegs).filter((k) => !['a0', 'a1', 'a2', 'a4', 'a5', 't0', 't1', 't2'].includes(k)));
     regKick.append(
       h('span', '', singleStage
-        ? (activeRegKeys.length === 1 ? `Active Register (${sim.bits}-bit)` : `Sandbox Registers (${sim.bits}-bit)`)
+        ? (activeRegKeys.length === 1 ? `Active Register (${sim.bits}-bit ${unitLbl})` : `Sandbox Registers (${sim.bits}-bit)`)
         : 'Sandbox Registers'),
       h('span', 'mono', inspected ? `After step ${inspected.step} (PC ${inspected.pc})` : (sim.trace.length ? `Final (${sim.trace.length} step${sim.trace.length === 1 ? '' : 's'})` : 'Initial'))
     );
@@ -2158,32 +2452,38 @@ export function createMemTreeController({
           subLeft = '1-bit';
         } else if (sim.bits === 4) {
           mainTxt = binStr(val, 4);
-          subLeft = `0x${val.toString(16).toUpperCase()} · ${val}`;
+          subLeft = `${val} · 0x${val.toString(16).toUpperCase()}`;
         } else if (sim.bits === 8) {
           const b8 = binStr(val, 8);
           mainTxt = `${b8.slice(0, 4)} ${b8.slice(4)}`;
-          subLeft = `${hex32(val, 2)} · ${val}`;
+          subLeft = `${val} · ${hex32(val, 2)}`;
         } else {
           mainTxt = hex32(val, 8);
           subLeft = '32-bit';
         }
-        const roleLbl = isOutReg ? (liveOut0 === sim.good0 ? '✓ MATCH' : 'OUT') : 'TMP';
+        const roleLbl = isOutReg ? (liveOut0 === sim.good0 ? '✓ MATCH' : 'OUT') : 'TEMP';
+        const nameLbl = isOutReg ? `a0 (${unitLbl})` : `${rk} (temp)`;
         const top = h('div', 'mt-csb-reg-top');
-        top.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', mainTxt));
+        top.append(h('span', 'hw-sb-reg-name', nameLbl), h('strong', '', mainTxt));
         const sub = h('div', 'mt-csb-reg-sub');
         sub.append(h('span', '', subLeft), h('span', '', roleLbl));
         cell.append(top, sub);
-        cell.title = `${rk} (${roleLbl}) = ${val} (${fmtStageVal(val, sim.bits)})`;
+        cell.title = `${nameLbl} = ${val} (${fmtStageVal(val, sim.bits)})`;
         regGrid.appendChild(cell);
       }
     } else {
       for (const rk of activeRegKeys) {
         const changed = inspected && inspected.changedReg === rk;
-        const cell = h('div', 'hw-sb-reg' + (changed ? ' is-changed' : ''));
+        const cell = h('div', 'hw-sb-reg mt-csb-reg' + (changed ? ' is-changed' : ''));
         const val = liveRegs[rk] >>> 0;
         const valTxt = val < 0x10000 ? hex32(val, Math.max(4, Math.min(8, hexDigits))) : hex32(val, 8);
-        cell.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', valTxt));
-        cell.title = `${rk} = ${val} (${hex32(val, 8)})`;
+        const role = LOOP_REG_ROLES[rk] || 'reg';
+        const top = h('div', 'mt-csb-reg-top');
+        top.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', valTxt));
+        const sub = h('div', 'mt-csb-reg-sub');
+        sub.append(h('span', '', role), h('span', '', `${val}`));
+        cell.append(top, sub);
+        cell.title = `${rk} (${role}) = ${val} (${hex32(val, 8)})`;
         regGrid.appendChild(cell);
       }
     }
@@ -2289,6 +2589,183 @@ export function createMemTreeController({
     }
   } catch {}
 
+  // Mount persistent Local LLM Tutor chat panel inside #rf-hw-modal (never wiped by sandbox redraws)
+  function mountHwTutorPanel() {
+    if (!hwTutorBoxEl) return;
+    hwTutorBoxEl.replaceChildren();
+
+    const kick = h('div', 'hw-sb-kicker');
+    const titleSpan = h('span', '', '🤖 Local LLM Tutor');
+    const rightActs = h('span', 'hw-tutor-actions');
+    const cfgBadge = h('span', 'mono', '');
+    const cfgToggle = h('button', 'rf-sbtn', '⚙ Setup');
+    cfgToggle.type = 'button';
+    const clrLogBtn = h('button', 'rf-sbtn', 'Clear');
+    clrLogBtn.type = 'button';
+    rightActs.append(cfgBadge, cfgToggle, clrLogBtn);
+    kick.append(titleSpan, rightActs);
+    hwTutorBoxEl.appendChild(kick);
+
+    const cfgWrap = h('div', 'hw-tutor-cfg');
+    cfgWrap.hidden = true;
+    const presetRow = h('div', 'hw-tutor-presets');
+    const urlInp = h('input', 'rf-script-name mono');
+    urlInp.type = 'url';
+    urlInp.setAttribute('aria-label', 'Local LLM endpoint URL');
+    const modelInp = h('input', 'rf-script-name mono');
+    modelInp.type = 'text';
+    modelInp.setAttribute('aria-label', 'Local LLM model name');
+    const testBtn = h('button', 'rf-sbtn is-save', 'Test');
+    testBtn.type = 'button';
+    const statusLine = h('div', 'hw-tutor-status mono', '');
+
+    const syncCfgUi = () => {
+      if (!aiBridge) {
+        cfgBadge.textContent = 'offline';
+        return;
+      }
+      const c = aiBridge.getCfg();
+      urlInp.value = c.url || '';
+      modelInp.value = c.model || 'local';
+      let hostLbl = 'local';
+      if (c.url.includes('11434')) hostLbl = 'Ollama';
+      else if (c.url.includes('8080')) hostLbl = 'llama.cpp';
+      else if (c.url.includes('1234')) hostLbl = 'LM Studio';
+      cfgBadge.textContent = `${hostLbl} · ${c.model || 'local'}`;
+    };
+
+    for (const p of TUTOR_PRESETS) {
+      const pb = h('button', 'rf-sbtn', p.label);
+      pb.type = 'button';
+      pb.addEventListener('click', () => {
+        if (!aiBridge) return;
+        aiBridge.setCfg({ url: p.url, model: p.model });
+        syncCfgUi();
+        statusLine.className = 'hw-tutor-status mono';
+        statusLine.textContent = `Switched to ${p.label} (${p.url})`;
+      });
+      presetRow.appendChild(pb);
+    }
+
+    const urlRow = h('div', 'hw-tutor-cfg-row');
+    urlRow.append(h('span', 'mono', 'URL'), urlInp);
+    const mdlRow = h('div', 'hw-tutor-cfg-row');
+    mdlRow.append(h('span', 'mono', 'Model'), modelInp, testBtn);
+    cfgWrap.append(presetRow, urlRow, mdlRow, statusLine);
+    hwTutorBoxEl.appendChild(cfgWrap);
+
+    urlInp.addEventListener('change', () => {
+      if (aiBridge) { aiBridge.setCfg({ url: urlInp.value.trim() }); syncCfgUi(); }
+    });
+    modelInp.addEventListener('change', () => {
+      if (aiBridge) { aiBridge.setCfg({ model: modelInp.value.trim() }); syncCfgUi(); }
+    });
+    testBtn.addEventListener('click', async () => {
+      if (!aiBridge) return;
+      aiBridge.setCfg({ url: urlInp.value.trim(), model: modelInp.value.trim() });
+      syncCfgUi();
+      statusLine.className = 'hw-tutor-status mono';
+      statusLine.textContent = 'Testing local model…';
+      const r = await aiBridge.testConnection();
+      if (r.detectedModel) {
+        aiBridge.setCfg({ model: r.detectedModel });
+        syncCfgUi();
+      }
+      statusLine.className = 'hw-tutor-status mono ' + (r.ok ? 'is-ok' : 'is-err');
+      statusLine.textContent = r.text;
+    });
+    cfgToggle.addEventListener('click', () => {
+      cfgWrap.hidden = !cfgWrap.hidden;
+    });
+
+    const quickRow = h('div', 'hw-tutor-quick');
+    const logEl = h('div', 'hw-tutor-log');
+    const appendMsg = (role, text, isErr = false) => {
+      const box = h('div', 'hw-tutor-msg' + (role === 'user' ? ' is-user' : isErr ? ' is-err' : ' is-bot'));
+      box.append(
+        h('span', 'hw-tutor-who', role === 'user' ? 'You' : (isErr ? 'Connection Error' : 'Local Tutor')),
+        document.createTextNode(text)
+      );
+      logEl.appendChild(box);
+      logEl.scrollTop = logEl.scrollHeight;
+      return box;
+    };
+
+    const resetWelcome = () => {
+      logEl.replaceChildren();
+      appendMsg('bot', 'Ask your local LLM about the current bit/nibble/byte stage, why your output fails, or how an RV32I instruction works. Click ⚙ Setup to switch between llama.cpp, Ollama, or LM Studio.');
+    };
+    resetWelcome();
+    clrLogBtn.addEventListener('click', resetWelcome);
+
+    const form = h('div', 'hw-tutor-form');
+    const qInput = h('input', 'rf-script-name hw-tutor-in');
+    qInput.type = 'text';
+    qInput.placeholder = 'Ask your local LLM about this stage…';
+    qInput.setAttribute('aria-label', 'Ask local LLM tutor');
+    const sendBtn = h('button', 'rf-btn rf-primary', 'Ask');
+    sendBtn.type = 'button';
+
+    let busy = false;
+    const sendQuestion = async (qText) => {
+      const q = String(qText || '').trim();
+      if (!q || busy) return;
+      if (!aiBridge) {
+        appendMsg('bot', 'Local AI bridge is unavailable on this page.', true);
+        return;
+      }
+      busy = true;
+      sendBtn.disabled = true;
+      qInput.value = '';
+      appendMsg('user', q);
+      const thinking = appendMsg('bot', 'Thinking…');
+      try {
+        const reply = await aiBridge.ask({ mode: 'student', userQuestion: q });
+        thinking.remove();
+        appendMsg('bot', reply);
+      } catch (err) {
+        thinking.remove();
+        cfgWrap.hidden = false;
+        appendMsg('bot', err?.message || String(err), true);
+      } finally {
+        busy = false;
+        sendBtn.disabled = false;
+        qInput.focus();
+      }
+    };
+
+    for (const [lbl, prompt] of [
+      ['Why does this fail?', 'Look at my current BAD vs GOOD bits and current program. Why does my output fail or what should I try next?'],
+      ['Explain this op', 'Explain how the recommended RV32I instruction for this stage works on these bits.'],
+      ['Give a hint', 'Give me one short hint for the mask or value to enter without spoiling the full solution.'],
+    ]) {
+      const qb = h('button', 'rf-sbtn', lbl);
+      qb.type = 'button';
+      qb.addEventListener('click', () => sendQuestion(prompt));
+      quickRow.appendChild(qb);
+    }
+
+    qInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        sendQuestion(qInput.value);
+      }
+    });
+    sendBtn.addEventListener('click', () => sendQuestion(qInput.value));
+    form.append(qInput, sendBtn);
+
+    hwTutorBoxEl.append(quickRow, logEl, form);
+    syncCfgUi();
+
+    if (hwTutorBtn) {
+      hwTutorBtn.addEventListener('click', () => {
+        hwTutorBoxEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        qInput.focus();
+      });
+    }
+  }
+
+  mountHwTutorPanel();
   render();
 
   if (telemetry) {
@@ -2297,6 +2774,7 @@ export function createMemTreeController({
       const rid = ex.mt_w_active_region();
       const rows = ex.mt_w_cur_rows();
       const bits = ex.mt_w_cur_bits();
+      const sim = simulateRegionTrace(rid);
       const sampleRows = [];
       for (let r = 0; r < Math.min(rows, 4); r++) {
         const bad = ex.mt_w_bad(r) >>> 0;
@@ -2314,6 +2792,7 @@ export function createMemTreeController({
       return {
         activeRegion: rid,
         title: readStr(ex, ex.mt_w_reg_title(rid)),
+        bits,
         shape: SHAPE_NAMES[ex.mt_w_reg_shape(rid)] || '',
         fault: FAULT_NAMES[ex.mt_w_reg_fault(rid)] || '',
         hint: readStr(ex, ex.mt_w_reg_hint(rid)),
@@ -2332,6 +2811,8 @@ export function createMemTreeController({
         lastUsedSteps: ex.mt_w_last_used(),
         overStreak: ex.mt_w_over_streak(rid),
         cpuBooted: ex.mt_w_cpu_booted() === 1,
+        sandboxOut0: bits <= 8 ? binStr(sim.finalOut0, bits) : hex32(sim.finalOut0, Math.ceil(bits / 4)),
+        sandboxDiffMask: bits <= 8 ? binStr((sim.finalOut0 ^ sim.good0) & sim.mask, bits) : hex32((sim.finalOut0 ^ sim.good0) & sim.mask, Math.ceil(bits / 4)),
         sampleRows,
         program,
         lastRunMsg,
