@@ -1,14 +1,15 @@
 // BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
+import { makeOpIcon } from './op_icons.js?v=20261216.99';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey } from './storage.js?v=20261215.23';
 import { createBloom } from './bloom.js?v=20261215.23';
 import { createFx } from './theme.js?v=20261215.23';
 import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.23';
 import { createBoxes } from './boot.js?v=20261215.23';
-import { createBits } from './bits.js?v=20261215.23';
-import { createBubbles } from './bubbles.js?v=20261215.23';
+import { createBits } from './bits.js?v=20261216.99';
+import { createBubbles } from './bubbles.js?v=20261216.99';
 import { createGrid } from './grid.js?v=20261215.23';
 import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
@@ -705,7 +706,10 @@ function openPalette(title, onPick, current = -1, mode = 'add') {
     if (boot && !allowed) continue;
     b.dataset.op = String(op);
     b.style.setProperty('--c', css(classRgb(ex.pal_class(op))));
-    b.querySelector('.opn').textContent = C.s('pal_name', op);
+    const opName = C.s('pal_name', op);
+    const ic = makeOpIcon(opName, 'op-ic');
+    if (ic) { b.classList.add('has-ic'); b.prepend(ic); }
+    b.querySelector('.opn').textContent = opName;
     b.querySelector('.opf').textContent = C.s('pal_form', op) + (op === current ? '   (current)' : '');
     b.querySelector('.opd').textContent = allowed ? C.s('pal_note', op) : 'Burnt out. Not available in this puzzle.';
     if (boot) { b.querySelector('.opf').textContent = C.s('pal_form', op); b.querySelector('.opd').textContent = FORM[ex.pal_class(op)] || ''; }

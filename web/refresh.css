@@ -2188,3 +2188,18 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+/* Opcode microchip SVG icons (flat Nuklear-safe) */
+.rf-chip,
+.mt-pal .rf-sbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rf-op-ic {
+  width: 18px;
+  height: 18px;
+  display: block;
+  flex-shrink: 0;
+}

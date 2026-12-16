@@ -1422,3 +1422,14 @@ a.btn {
     max-width: 780px;
   }
 }
+
+/* ---------- Opcode microchip SVG icons ---------- */
+.op.has-ic {
+  grid-template-columns: 40px 70px 1fr;
+  grid-template-areas: "ic n f" "ic d d";
+  align-items: center;
+}
+.op .op-ic { grid-area: ic; width: 36px; height: 36px; display: block; flex-shrink: 0; }
+.bb-op-ic { width: 26px; height: 26px; display: block; flex-shrink: 0; }
+.bb-ops.two-row .bb-op-ic { width: 20px; height: 20px; }
+.bcol-op-ic { width: 22px; height: 22px; display: block; flex-shrink: 0; }

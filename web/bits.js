@@ -2,6 +2,7 @@
 // Bonus round "Bits". Thin view over core/mini_bits.c (all game state is in C): draws the field on a 2D canvas,
 // handles taps, and synthesises sound with WebAudio. Procedural visuals and audio only, no image or sound files.
 // Mini game logic based on Hexa by Wilyarti Howard.
+import { makeOpIcon } from './op_icons.js?v=20261216.99';
 import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.23';
 import { drawRobot } from './world.js?v=20261215.23';
 
@@ -212,6 +213,8 @@ export function createBits({ ex, bloom, root, store, persist, look, onSound, loc
   const colOpBtns = {};
   for (const [bit, mn, sub, nc] of COL_OPS) {
     const b = h('button', 'bcol-op mono'); b.type = 'button'; b.style.setProperty('--nc', nc);
+    const ic = makeOpIcon(mn, 'op-ic bcol-op-ic');
+    if (ic) b.append(ic);
     b.append(h('b', null, mn), h('small', null, sub));
     b.addEventListener('click', () => tapColOp(bit, mn));
     colOpBtns[bit] = b; colOpsRow.append(b);

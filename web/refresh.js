@@ -6,7 +6,8 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.96';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.96';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.99';
+import { makeOpIcon } from './op_icons.js?v=20261216.99';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -1748,8 +1749,11 @@ function renderSheet() {
     const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : (idx === 18 ? 1 : 0));
     const testRs1 = (idx === 4 || idx === 5 || idx >= 18) ? 3 : 0;
     if (!ex.rf_op_unlocked(idx, testRs1, testImm)) return;
-    const b = h('button', 'rf-chip mono' + (draft.op === idx ? ' is-on' : ''), name);
+    const b = h('button', 'rf-chip mono' + (draft.op === idx ? ' is-on' : ''));
     b.type = 'button';
+    const ic = makeOpIcon(name, 'op-ic rf-op-ic');
+    if (ic) b.append(ic);
+    b.append(document.createTextNode(name));
     b.addEventListener('click', () => {
       draft.op = idx;
       if (idx === 4 || idx === 5 || idx >= 18) draft.rs1 = 3;

@@ -1,6 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Rules v2 Size Budgets & Earnings Upgrades (Issues #69, #74, #86).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
+import { makeOpIcon } from './op_icons.js?v=20261216.99';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261216.91';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
@@ -1581,7 +1582,10 @@ export function createMemTreeController({
       const activePalette = rid <= 3 ? PALETTE_SINGLE_OPS : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
-        const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'), (unlocked ? '+ ' : '📖 ') + item.label);
+        const btn = h('button', 'rf-sbtn' + (unlocked ? '' : ' is-locked'));
+        const ic = unlocked ? makeOpIcon(item.label, 'op-ic rf-op-ic') : null;
+        if (ic) btn.append(ic, document.createTextNode(item.label));
+        else btn.textContent = (unlocked ? '+ ' : '📖 ') + item.label;
         btn.type = 'button';
         btn.addEventListener('click', () => {
           if (!unlocked) {
