@@ -7,7 +7,7 @@ import {
   BUBBLE_META, LEVELS,
   levelForStage, unlockedLevelCount, getStageSpec,
   createGameState, findValidMoves, trySwap, useCommandBooster, ensureJellyBoard,
-} from './bubbles_engine.js?v=20261215.40';
+} from './bubbles_engine.js?v=20261215.41';
 
 const SAVE_KEY = 'burnout_bubble_crush_v1';
 const $ = (id) => document.getElementById(id);

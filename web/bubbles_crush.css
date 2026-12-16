@@ -1,5 +1,6 @@
 /* BURNOUT: Bubble Crush — Shameless Candy-Crush Pastel Glossy UI (Strict CSP, zero inline styles). */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 html, body {
   margin: 0;
   min-height: 100%;
@@ -29,8 +30,9 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  flex-wrap: wrap;
 }
 .bc-logo {
   font-weight: 900;
