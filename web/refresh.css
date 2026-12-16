@@ -289,20 +289,27 @@
   border-left: 0;
   border-right: 0;
   border-bottom: 0;
-  z-index: 16;
+  z-index: 22;
+  max-height: calc(100dvh - var(--nk-hud-h) - var(--nk-goal-h) - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px) - 52px);
   transition: height 150ms ease, background-color 150ms ease;
 }
 
 .rf-code-sheet[data-snap="PEEK"] {
-  height: calc((100dvh - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px)) * 0.35);
+  height: calc((100dvh - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px)) * 0.32);
 }
 
 .rf-code-sheet[data-snap="HALF"] {
-  height: calc((100dvh - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px)) * 0.55);
+  height: calc((100dvh - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px)) * 0.54);
 }
 
 .rf-code-sheet[data-snap="FULL"] {
-  height: calc((100dvh - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px)) * 0.90);
+  height: calc(100dvh - var(--nk-hud-h) - var(--nk-goal-h) - var(--nk-nav-h) - env(safe-area-inset-bottom, 0px) - 52px);
+}
+
+.rf-hdr-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .rf-sheet-handle {

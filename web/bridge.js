@@ -257,9 +257,10 @@ function render() {
 }
 
 async function boot() {
-  const resp = await fetch('bridge.wasm?v=20261216.92');
-  const inst = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
-  ex = inst.exports;
+  const resp = await fetch('bridge.wasm?v=20261216.93');
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} loading bridge.wasm`);
+  const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+  ex = instance.exports;
   ex.br_init();
 
   try {
