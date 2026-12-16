@@ -90,9 +90,10 @@ enum {
 enum {
     MT_RES_INCOMPLETE  = 0, /* program finished but broken bits remain */
     MT_RES_OVER_BUDGET = 1, /* fixed, or ran out of ticks > budget: "not yet", no penalty */
-    MT_RES_OK          = 2, /* fixed within budget: bounty paid + auto-advance */
-    MT_RES_PAR         = 3, /* fixed at or under par: bounty + 50% par bonus + auto-advance */
-    MT_RES_LOCKED      = 4  /* region not powered up yet or program uses a locked opcode */
+    MT_RES_OK          = 2, /* region quiz completed within budget: bounty paid + auto-advance */
+    MT_RES_PAR         = 3, /* region quiz completed at or under par: bounty + 50% par bonus */
+    MT_RES_LOCKED      = 4, /* region not powered up yet or program uses a locked opcode */
+    MT_RES_STEP_OK     = 5  /* quiz question passed; next variant of same fault type loaded */
 };
 
 typedef struct {
@@ -180,6 +181,8 @@ typedef struct {
     u16 best_ticks[MT_MAX_REGIONS];
     u32 best_bounty[MT_MAX_REGIONS];
     u8  over_budget_streak[MT_MAX_REGIONS]; /* triggers course modal at >= 3 */
+    u8  quiz_step[MT_MAX_REGIONS];          /* passed questions 0..quiz_total for each region */
+    u16 quiz_mistakes[MT_MAX_REGIONS];      /* non-penalizing mistakes made on each region */
     u8  unlock_lvl[MT_MAX_UNLOCKS];         /* current level 0..max_level */
     u32 chapter_done_mask;                  /* bit ch = chapter ch completed */
     MtInstr prog[MT_MAX_PROG];
@@ -196,6 +199,7 @@ const MemNode       *mt_node_get(u32 id);
 u32                  mt_region_count(void);
 const MemRegionSpec *mt_region_get(u32 rid);
 u32                  mt_region_budget(u32 rid); /* par + max(2, ceil(par / 4)) */
+u32                  mt_region_quiz_total(u32 rid); /* questions required to permanently repair rid */
 u32                  mt_calc_bounty(u32 base, u32 used, u32 budget, u32 par);
 
 /* Unlock tree (single currency: recovered_bytes) */
@@ -226,6 +230,7 @@ u32  mt_boot_cpu(MemTreeState *s); /* strictly requires all 10 regions (0x3FF) *
 
 /* Reference RV32I solutions & VM execution */
 const MtInstr *mt_ref_prog(u32 rid, u32 *out_len);
+const MtInstr *mt_ref_prog_step(u32 rid, u32 step, u32 *out_len);
 void           mt_load_ref_prog(MemTreeState *s, u32 rid);
 u32            mt_run_program(MemTreeState *s, const MtInstr *prog, u32 len, MtRunResult *out);
 u32            mt_fmt_instr(char *out, u32 cap, const MtInstr *in);

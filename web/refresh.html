@@ -16,8 +16,8 @@
 <title>BURNOUT · Refresh</title>
 <link rel="manifest" href="refresh-manifest.json?v=20261216.39">
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="refresh.css?v=20261216.48">
-<script type="module" src="refresh.js?v=20261216.48"></script>
+<link rel="stylesheet" href="refresh.css?v=20261216.49">
+<script type="module" src="refresh.js?v=20261216.49"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app rf-ws">
@@ -102,8 +102,9 @@
     <div class="rf-code-hint">
       <span class="rf-code-hint-txt">Drone Sandbox · Repairs earn B</span>
       <div class="rf-code-hint-acts">
-        <a class="rf-sbtn" href="docs.html?v=20261216.48" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
+        <a class="rf-sbtn" href="docs.html?v=20261216.49" target="_blank" rel="noopener" title="Open command documentation &amp; loops tutorial">📘 Docs</a>
         <button id="rf-code-text-btn" class="rf-sbtn" type="button" title="Switch between visual blocks and keyboard text editor">⌨ Text</button>
+        <button id="rf-code-open-lib" class="rf-sbtn" type="button" title="Save source code as reusable macros &amp; functions">📦 Macros</button>
         <button id="rf-code-open-mt" class="rf-sbtn" type="button">🧠 Memory</button>
         <button id="rf-code-open-ul" class="rf-sbtn is-save" type="button">🌳 Unlocks</button>
       </div>
@@ -138,6 +139,7 @@
     <div class="rf-win-bar">
       <span class="rf-win-title">🛠 Tool Board</span>
       <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
         <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
       </div>
     </div>
@@ -160,6 +162,7 @@
     <div class="rf-win-bar">
       <span class="rf-win-title">🔍 Tooltip &amp; Inspector</span>
       <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
         <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
       </div>
     </div>
@@ -288,11 +291,25 @@
     </div>
   </section>
 
+  <!-- Collapsible Floating Window 7: Register Usage Statistics & Mastery -->
+  <section id="rf-win-mastery" class="rf-win rf-win-mastery" hidden aria-label="Register usage statistics and mastery">
+    <div class="rf-win-bar">
+      <span class="rf-win-title">📊 Register Mastery</span>
+      <span id="rf-mastery-status" class="rf-script-status mono">0%</span>
+      <div class="rf-win-actions">
+        <button class="rf-win-btn" type="button" data-win-max title="Expand / Compact">⤢</button>
+        <button class="rf-win-btn" type="button" data-win-close title="Collapse">−</button>
+      </div>
+    </div>
+    <div id="rf-mastery-body" class="rf-win-body rm-body"></div>
+  </section>
+
   <!-- Bottom Floating Dock: Expand / Collapse Everything -->
   <nav class="rf-dock" aria-label="Workspace windows">
     <button id="rf-dock-memtree" class="rf-dock-btn is-on" type="button" aria-pressed="true">🧠 Memory</button>
     <button id="rf-dock-unlocks" class="rf-dock-btn" type="button" aria-pressed="false">🌳 Unlocks</button>
     <button id="rf-dock-code" class="rf-dock-btn" type="button" aria-pressed="false">💻 Code</button>
+    <button id="rf-dock-mastery" class="rf-dock-btn" type="button" aria-pressed="false">📊 Regs</button>
     <button id="rf-dock-tools" class="rf-dock-btn" type="button" aria-pressed="false">🛠 Tools</button>
     <button id="rf-dock-tooltip" class="rf-dock-btn" type="button" aria-pressed="false">🔍 Tip</button>
     <button id="rf-dock-ai" class="rf-dock-btn" type="button" aria-pressed="false">🤖 AI</button>

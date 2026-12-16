@@ -4,9 +4,10 @@ import { loadCore } from './core.js?v=20261215.37';
 import { drawRobot } from './world.js?v=20261215.37';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.37';
 import { createRefreshMusic } from './music.js?v=20261215.37';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261215.37';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.45';
-import { createMemTreeController } from './refresh_memtree.js?v=20261216.47';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.49';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.49';
+import { createMemTreeController } from './refresh_memtree.js?v=20261216.49';
+import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.49';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey,
@@ -2196,7 +2197,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261216.47');
+  core = await loadCore('./refresh.wasm?v=20261216.49');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2213,6 +2214,28 @@ async function boot() {
   loadProgress();
   ex.rf_farm_apply();
 
+  const regMastery = createRegisterMastery({
+    storage: localStorage,
+    onChange: () => {
+      renderRegisterMasteryPanel($('rf-mastery-body'), $('rf-mastery-status'), regMastery);
+    },
+  });
+  const recordCurrentDroneProgMastery = () => {
+    const ops = [];
+    const n = ex.rf_prog_len();
+    for (let i = 0; i < n; i++) {
+      ops.push({
+        op: ex.rf_instr_op(i),
+        rd: ex.rf_instr_rd(i),
+        rs1: ex.rf_instr_rs1(i),
+        rs2: ex.rf_instr_rs2(i),
+        imm: ex.rf_instr_imm(i),
+      });
+    }
+    if (ops.length > 0) regMastery.recordDroneOps(ops);
+  };
+  renderRegisterMasteryPanel($('rf-mastery-body'), $('rf-mastery-status'), regMastery);
+
   $('rf-fs-btn').addEventListener('click', toggleFullscreen);
   $('rf-upg-btn').addEventListener('click', () => { if (workspace) workspace.setPanelOpen('unlocks', true); else openTree(); });
   $('rf-board-btn').addEventListener('click', () => { openBoard(); });
@@ -2221,23 +2244,38 @@ async function boot() {
   $('rf-board-refresh').addEventListener('click', fetchScoreboard);
   const libUi = createRefreshLibraryUI({
     ex, mem: ex.memory, str: (fn, ...a) => core.s(fn, ...a),
+    getCurrentProgramText: () => {
+      const lines = [];
+      const n = ex.rf_prog_len();
+      for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
+      return lines.join('\n');
+    },
+    parseProgramText: (src) => assembleDroneText(src),
     onInsertCall: ({ entry, callImm }) => {
       let at = ex.rf_prog_len();
+      let inserted = 0;
       if (entry.kind === 2) {
         // Macro: insert expanded real instructions directly (strip honesty)
         for (const op of (entry.ops || [])) {
-          ex.rf_prog_insert(at++, op.op, op.rd || 0, op.rs1 || 0, op.rs2 || 0, op.imm || 0);
+          if (ex.rf_insert(at, op.op, op.rd || 0, op.rs1 || 0, op.rs2 || 0, op.imm || 0)) {
+            at++;
+            inserted++;
+          }
         }
       } else {
         // Function: insert li a0..aN placeholders + jal ra, func
         for (let a = 0; a < (entry.nargs || 0) && a < 4; a++) {
-          ex.rf_prog_insert(at++, 0, 10 + a, 0, 0, 0);
+          if (ex.rf_insert(at, 0, 10 + a, 0, 0, 0)) { at++; inserted++; }
         }
-        ex.rf_prog_insert(at++, 10, 1, 0, 0, callImm);
+        if (ex.rf_insert(at, 10, 1, 0, 0, callImm)) { at++; inserted++; }
       }
       ex.rf_ulib_link_main();
-      renderProgram();
+      dirty = true;
+      if (workspace) workspace.markDirty();
+      if (codeTextMode) syncCodeTextAreaFromProg();
+      renderAll();
       saveProgress();
+      showBanner(`Inserted ${entry.kind === 2 ? 'macro' : 'function'} "${entry.name}" (${inserted} line${inserted === 1 ? '' : 's'}).`, true);
     },
     onCoachNote: (msg) => {
       telemetry.emit('coach_warning', { msg: String(msg || '').slice(0, 120) });
@@ -2246,6 +2284,7 @@ async function boot() {
     },
   });
   if ($('rf-lib-btn')) $('rf-lib-btn').addEventListener('click', () => { telemetry.emit('lib_open', {}); libUi.open('lib'); });
+  if ($('rf-code-open-lib')) $('rf-code-open-lib').addEventListener('click', () => { telemetry.emit('lib_open', { from: 'code_bar' }); libUi.open('lib'); });
   if ($('rf-lib-modal')) $('rf-lib-modal').addEventListener('click', (e) => { if (e.target === $('rf-lib-modal')) $('rf-lib-modal').hidden = true; });
   const syncMusUi = () => {
     const p = music.getPrefs();
@@ -2410,6 +2449,7 @@ async function boot() {
     if (dirty) {
       ex.rf_farm_apply();
       dirty = false;
+      recordCurrentDroneProgMastery();
       saveProgress();
       telemetry.emit('sandbox_apply', { lines: ex.rf_prog_len(), paused: userPaused });
       if (userPaused) {
@@ -2427,6 +2467,7 @@ async function boot() {
       renderHud();
     } else {
       userPaused = false;
+      recordCurrentDroneProgMastery();
       startRun();
       saveProgress();
       telemetry.emit('sandbox_run', { lines: ex.rf_run_len() });
@@ -2436,7 +2477,7 @@ async function boot() {
   $('rf-step').addEventListener('click', () => {
     userPaused = true;
     stopRun();
-    if (dirty) { ex.rf_farm_apply(); dirty = false; }
+    if (dirty) { ex.rf_farm_apply(); dirty = false; recordCurrentDroneProgMastery(); }
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
     if (ex.rf_status() !== 0) ex.rf_farm_apply();
     const st = stepDroneTick();
@@ -2536,6 +2577,7 @@ async function boot() {
     }
     ex.rf_farm_apply();
     dirty = false;
+    recordCurrentDroneProgMastery();
     saveProgress();
     telemetry.emit('sandbox_text_apply', { lines: res.insns.length });
     if (workspace) workspace.markDirty();
@@ -2783,6 +2825,9 @@ async function boot() {
     onOpenUnlocks: () => {
       if (workspace) workspace.setPanelOpen('unlocks', true);
     },
+    onProgramExecuted: (ops) => {
+      regMastery.recordMemTreeOps(ops);
+    },
     onBytesChanged: (bytes) => {
       syncRfBankToMtBytes(bytes);
       saveProgress();
@@ -2814,6 +2859,7 @@ async function boot() {
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem('burnout_memtree_v2');
         localStorage.removeItem('burnout_rf_scripts_v1');
+        localStorage.removeItem(REG_MASTERY_KEY);
       } catch {}
       location.reload();
     });
@@ -2863,6 +2909,7 @@ async function boot() {
       program: prog,
     };
   });
+  telemetry.registerStateProvider('register_mastery', () => regMastery.getSummary());
   syncBoardGridFromMemTree();
   if (location.hash.includes('node=')) {
     workspace.setPanelOpen('memtree', true);

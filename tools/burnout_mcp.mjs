@@ -7,6 +7,7 @@
 
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
+import { createRegisterMastery } from '../web/reg_mastery.js';
 
 const DECODER = new TextDecoder();
 
@@ -65,7 +66,7 @@ const TIER_NAMES = [
 
 const ORE_NAMES = ['Soft', 'Deep', 'Leaky', 'Coupled', 'Toggle', 'Dense', 'Short'];
 const FAULT_NAMES = ['Flipped (xori)', 'Stuck-at-1 (andi)', 'Stuck-at-0 (ori)', 'Shifted (srli/slli)', 'Lost (RAID xor)', 'Mixed (syndrome xor)'];
-const MT_OUTCOME_NAMES = ['INCOMPLETE', 'OVER_BUDGET', 'OK', 'PAR', 'LOCKED'];
+const MT_OUTCOME_NAMES = ['INCOMPLETE', 'OVER_BUDGET', 'OK', 'PAR', 'LOCKED', 'STEP_OK'];
 
 function parseIntLit(tok, consts, labels, linePc, byteStep = 4) {
   if (tok == null) return NaN;
@@ -377,6 +378,7 @@ class BurnoutSession {
   constructor() {
     this.rf = loadWasmSync('../web/refresh.wasm');
     this.core = loadWasmSync('../web/core.wasm');
+    this.regMastery = createRegisterMastery();
     this.resetBlank();
   }
 
@@ -388,8 +390,39 @@ class BurnoutSession {
     this.rf.mt_w_init();
     this.rf.i2c_w_init();
     this.core.init();
+    this.regMastery.reset();
     this.syncRfBankToMtBytes(0);
     return this.getFullState();
+  }
+
+  recordDroneProgMastery() {
+    const ops = [];
+    const n = this.rf.rf_prog_len();
+    for (let i = 0; i < n; i++) {
+      ops.push({
+        op: this.rf.rf_instr_op(i),
+        rd: this.rf.rf_instr_rd(i),
+        rs1: this.rf.rf_instr_rs1(i),
+        rs2: this.rf.rf_instr_rs2(i),
+        imm: this.rf.rf_instr_imm(i),
+      });
+    }
+    if (ops.length) this.regMastery.recordDroneOps(ops);
+  }
+
+  recordMemTreeProgMastery() {
+    const ops = [];
+    const n = this.rf.mt_w_prog_len();
+    for (let i = 0; i < n; i++) {
+      ops.push({
+        op: this.rf.mt_w_prog_get_op(i),
+        rd: this.rf.mt_w_prog_get_rd(i),
+        rs1: this.rf.mt_w_prog_get_rs1(i),
+        rs2: this.rf.mt_w_prog_get_rs2(i),
+        imm: this.rf.mt_w_prog_get_imm(i),
+      });
+    }
+    if (ops.length) this.regMastery.recordMemTreeOps(ops);
   }
 
   rfStr(fn, ...args) { return readStr(this.rf, 'text_ptr', fn, ...args); }
@@ -560,6 +593,9 @@ class BurnoutSession {
       power_cost_bytes: this.rf.mt_w_reg_power_cost(r),
       powered: this.rf.mt_w_is_powered(r) === 1,
       repaired: this.rf.mt_w_is_repaired(r) === 1,
+      quiz_step: this.rf.mt_w_quiz_step(r),
+      quiz_total: this.rf.mt_w_quiz_total(r),
+      quiz_mistakes: this.rf.mt_w_quiz_mistakes(r),
       can_power_now: this.rf.mt_w_can_power_region(r, curDroneTier) === 1,
       gates: {
         prior_region_repaired: r === 0 || this.rf.mt_w_is_repaired(r - 1) === 1,
@@ -593,6 +629,9 @@ class BurnoutSession {
         title: this.mtStr('mt_w_reg_title', r),
         powered: this.rf.mt_w_is_powered(r) === 1,
         repaired: this.rf.mt_w_is_repaired(r) === 1,
+        quiz_step: this.rf.mt_w_quiz_step(r),
+        quiz_total: this.rf.mt_w_quiz_total(r),
+        quiz_mistakes: this.rf.mt_w_quiz_mistakes(r),
         power_cost: this.rf.mt_w_reg_power_cost(r),
         bounty: this.rf.mt_w_reg_bytes(r),
         req_drone_tier: this.rf.mt_w_reg_req_drone_tier(r),
@@ -680,6 +719,7 @@ class BurnoutSession {
         total_puzzles: this.core.puzzle_count(),
         chapters_done: chaptersDone,
       },
+      register_mastery: this.regMastery.getSummary(),
     };
   }
 }
@@ -985,6 +1025,11 @@ const TOOLS = [
       },
     },
   },
+  {
+    name: 'register_mastery',
+    description: 'Inspect per-register usage statistics and weighted facet mastery across x0, ra, sp, gp, t0..t3, a0, a1.',
+    inputSchema: { type: 'object', properties: {} },
+  },
 ];
 
 // ---------- Tool Execution Router ----------
@@ -1007,7 +1052,10 @@ function callTool(name, args = {}) {
         const ins = res.insns[i];
         session.rf.rf_insert(i, ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
       }
-      if (args.apply !== false) session.rf.rf_farm_apply();
+      if (args.apply !== false) {
+        session.rf.rf_farm_apply();
+        session.recordDroneProgMastery();
+      }
       return { ok: true, applied: args.apply !== false, program: session.getDroneProgram() };
     }
 
@@ -1031,7 +1079,10 @@ function callTool(name, args = {}) {
           : session.rf.rf_set(idx, parsed.op, parsed.rd, parsed.rs1, parsed.rs2, parsed.imm);
         if (!ok) return { ok: false, error: `${act} failed (line cap or invalid index).` };
       }
-      if (args.apply !== false) session.rf.rf_farm_apply();
+      if (args.apply !== false) {
+        session.rf.rf_farm_apply();
+        session.recordDroneProgMastery();
+      }
       return { ok: true, applied: args.apply !== false, program: session.getDroneProgram() };
     }
 
@@ -1200,7 +1251,19 @@ function callTool(name, args = {}) {
 
     case 'memtree_run_program': {
       const rid = session.rf.mt_w_active_region();
+      const progSnap = [];
+      const plen = session.rf.mt_w_prog_len();
+      for (let i = 0; i < plen; i++) {
+        progSnap.push({
+          op: session.rf.mt_w_prog_get_op(i),
+          rd: session.rf.mt_w_prog_get_rd(i),
+          rs1: session.rf.mt_w_prog_get_rs1(i),
+          rs2: session.rf.mt_w_prog_get_rs2(i),
+          imm: session.rf.mt_w_prog_get_imm(i),
+        });
+      }
       const outcome = session.rf.mt_w_run_prog();
+      if (outcome !== 4 && progSnap.length) session.regMastery.recordMemTreeOps(progSnap);
       const used = session.rf.mt_w_last_used();
       const budget = session.rf.mt_w_last_budget();
       const bounty = session.rf.mt_w_last_bounty();
@@ -1211,9 +1274,12 @@ function callTool(name, args = {}) {
         gridExpanded = session.syncBoardGridFromMemTree();
       }
       return {
-        ok: outcome === 2 || outcome === 3,
+        ok: outcome === 2 || outcome === 3 || outcome === 5,
         region_ran: rid,
         outcome: MT_OUTCOME_NAMES[outcome] || String(outcome),
+        quiz_step: session.rf.mt_w_quiz_step(rid),
+        quiz_total: session.rf.mt_w_quiz_total(rid),
+        quiz_mistakes: session.rf.mt_w_quiz_mistakes(rid),
         used_ticks: used,
         budget_ticks: budget,
         bounty_bytes: bounty,
@@ -1417,6 +1483,9 @@ function callTool(name, args = {}) {
       const hits = DOCS_MARKDOWN.split('\n').filter((l) => l.toLowerCase().includes(q));
       return { query: q, matches: hits.length ? hits : ['No direct match; call docs_lookup with no query for the full manual.'] };
     }
+
+    case 'register_mastery':
+      return session.regMastery.getSummary();
 
     default:
       throw Object.assign(new Error(`Unknown tool: ${name}`), { code: -32601 });

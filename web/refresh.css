@@ -2089,7 +2089,7 @@ html, body {
   color: #065F46;
 }
 .mt-prog-head {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 4px;
 }
 .mt-prog-head strong {
@@ -2114,12 +2114,16 @@ html, body {
   padding: 0 8px;
   font-size: 11px;
 }
+.mt-tree,
+.mt-region {
+  min-width: 0;
+}
 @media (min-width: 640px) {
   .mt-split {
-    grid-template-columns: minmax(210px, 0.95fr) minmax(260px, 1.3fr);
+    grid-template-columns: minmax(175px, 0.85fr) minmax(0, 1.45fr);
   }
   .mt-tree {
-    max-height: 400px;
+    max-height: 440px;
   }
 }
 
@@ -2169,15 +2173,15 @@ html, body {
   padding-bottom: 4px;
 }
 
-/* Code Window Sandbox hint bar: crisp single-row layout */
+/* Code Window Sandbox hint bar: wrapping layout so all actions fit */
 .rf-code-hint {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: space-between;
   padding: 4px 7px;
-  gap: 6px;
+  gap: 4px 6px;
 }
 .rf-code-hint-txt {
-  flex: 1 1 auto;
+  flex: 1 1 120px;
   min-width: 0;
   font-size: 10.5px;
   font-weight: 700;
@@ -2188,56 +2192,85 @@ html, body {
 .rf-code-hint-acts {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 4px;
-  flex: 0 0 auto;
+  flex: 0 1 auto;
 }
 
-/* Balanced desktop floating window sizing & non-overlapping defaults */
+/* Balanced desktop floating window sizing & full width+height expansion */
 @media (min-width: 760px) {
   .rf-win-memtree {
     left: 12px;
     right: auto;
     bottom: 60px;
-    width: min(560px, 46vw);
-    max-height: min(540px, calc(100dvh - 196px));
+    width: min(680px, calc(100vw - 24px));
+    max-height: min(580px, calc(100dvh - 186px));
   }
   .rf-win-memtree.is-tall {
-    max-height: calc(100dvh - 140px);
+    width: min(940px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px);
   }
   .rf-win-tools {
     left: 12px;
     right: auto;
     top: 140px;
     bottom: auto;
-    width: 332px;
+    width: 344px;
     max-height: calc(100dvh - 214px);
+  }
+  .rf-win-tools.is-tall {
+    width: min(540px, calc(100vw - 24px));
+    max-height: calc(100dvh - 140px);
   }
   .rf-win-tooltip {
     left: 12px;
     right: auto;
     bottom: 60px;
-    width: 356px;
-    max-height: 38dvh;
+    width: 372px;
+    max-height: 40dvh;
+  }
+  .rf-win-tooltip.is-tall {
+    width: min(560px, calc(100vw - 24px));
+    max-height: calc(100dvh - 140px);
   }
   .rf-win-code {
     left: auto;
     right: 12px;
     bottom: 60px;
-    width: 360px;
-    max-height: min(540px, calc(100dvh - 196px));
+    width: 396px;
+    max-height: min(560px, calc(100dvh - 186px));
+  }
+  .rf-win-code.is-tall {
+    width: min(640px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px);
   }
   .rf-win-unlocks {
     left: auto;
     right: 12px;
     bottom: 60px;
-    width: 376px;
-    max-height: min(540px, calc(100dvh - 196px));
+    width: 390px;
+    max-height: min(560px, calc(100dvh - 186px));
+  }
+  .rf-win-unlocks.is-tall {
+    width: min(680px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px);
+  }
+  .rf-win-mastery {
+    left: auto;
+    right: 12px;
+    bottom: 60px;
+    width: 420px;
+    max-height: min(560px, calc(100dvh - 186px));
+  }
+  .rf-win-mastery.is-tall {
+    width: min(720px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px);
   }
 }
 @media (min-width: 1280px) {
   .rf-win-unlocks {
-    right: 384px;
-    width: 376px;
+    right: 420px;
+    width: 390px;
   }
 }
 
@@ -2253,11 +2286,12 @@ html, body {
     left: auto;
     right: 12px;
     bottom: 60px;
-    width: 384px;
-    max-height: min(560px, calc(100dvh - 196px));
+    width: 396px;
+    max-height: min(560px, calc(100dvh - 186px));
   }
   .rf-win-ai.is-tall {
-    max-height: calc(100dvh - 140px);
+    width: min(620px, calc(100vw - 24px));
+    max-height: calc(100dvh - 120px);
   }
 }
 .rf-ai-body {
@@ -2556,4 +2590,208 @@ html, body {
 .rf-code-text-tip {
   font-size: 10px;
   color: #64748B;
+}
+
+/* Corner Resize Handle for Expandable Floating Windows */
+.rf-win-resizer {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+  z-index: 4;
+  border-radius: 4px 0 11px 0;
+  background: linear-gradient(135deg, transparent 48%, rgba(100, 116, 139, 0.35) 50%, transparent 56%, rgba(100, 116, 139, 0.55) 68%, transparent 74%, rgba(100, 116, 139, 0.65) 86%);
+  touch-action: none;
+}
+.rf-win-resizer:hover {
+  background: linear-gradient(135deg, transparent 48%, rgba(37, 99, 235, 0.45) 50%, transparent 56%, rgba(37, 99, 235, 0.7) 68%, transparent 74%, rgba(37, 99, 235, 0.85) 86%);
+}
+
+/* Memory Tree Multi-Question Quiz Strip */
+.mt-quiz-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: #EFF6FF;
+  border: 1px solid #BFDBFE;
+  font-size: 11px;
+  color: #1E3A8A;
+}
+.mt-quiz-bar.is-done {
+  background: #ECFDF5;
+  border-color: #A7F3D0;
+  color: #065F46;
+}
+.mt-quiz-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mt-qdot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: #FFFFFF;
+  border: 1.5px solid #93C5FD;
+  color: #64748B;
+}
+.mt-qdot.is-pass {
+  background: #10B981;
+  border-color: #059669;
+  color: #FFFFFF;
+}
+.mt-qdot.is-cur {
+  background: #2563EB;
+  border-color: #1D4ED8;
+  color: #FFFFFF;
+}
+.mt-quiz-meta {
+  font-size: 10.5px;
+  color: #475569;
+}
+
+/* Register Usage & Mastery Floating Window */
+.rf-win-mastery {
+  left: 10px;
+  right: 10px;
+  bottom: 60px;
+  max-height: 70dvh;
+}
+.rm-body {
+  padding: 6px 8px 10px;
+  gap: 8px;
+}
+.rm-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+}
+.rm-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #0F172A;
+}
+.rm-summary-sub {
+  font-size: 10.5px;
+  color: #475569;
+  line-height: 1.35;
+}
+.rm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 6px;
+}
+.rm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+}
+.rm-card.is-mastered {
+  background: #ECFDF5;
+  border-color: #6EE7B7;
+}
+.rm-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.rm-reg-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0F172A;
+}
+.rm-reg-role {
+  font-size: 10px;
+  color: #64748B;
+}
+.rm-reg-pct {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2563EB;
+}
+.rm-card.is-mastered .rm-reg-pct {
+  color: #059669;
+}
+.rm-prog {
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  appearance: none;
+  background: #E2E8F0;
+}
+.rm-prog::-webkit-progress-bar {
+  background: #E2E8F0;
+  border-radius: 999px;
+}
+.rm-prog::-webkit-progress-value {
+  background: linear-gradient(90deg, #3B82F6, #10B981);
+  border-radius: 999px;
+}
+.rm-prog::-moz-progress-bar {
+  background: linear-gradient(90deg, #3B82F6, #10B981);
+  border-radius: 999px;
+}
+.rm-facets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.rm-facet {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #64748B;
+}
+.rm-facet.is-hit {
+  background: #DCFCE7;
+  border-color: #86EFAC;
+  color: #166534;
+}
+.rm-uses {
+  font-size: 10px;
+  color: #64748B;
+}
+
+/* Macro Source Code Editor inside Library Modal */
+.rf-lib-src-ta {
+  width: 100%;
+  box-sizing: border-box;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: #0F172A;
+  color: #E2E8F0;
+  font-size: 11px;
+  line-height: 1.45;
+  padding: 7px 8px;
+  resize: vertical;
+  min-height: 82px;
 }

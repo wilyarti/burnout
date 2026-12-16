@@ -39,17 +39,17 @@ static const MemNode k_nodes[MT_MAX_NODES] = {
 /* 11-region size ladder with exponential power-up costs, joined Drone tier & Unlock Tree gates.
  * Note: Region 7 (rv_jal) maps to puzzle 26 (Ch2), matching core/skills.c. */
 static const MemRegionSpec k_regions[MT_MAX_REGIONS] = {
-    {  0,  6, FLT_FLIP,   RSH_ROW,     1u,  1u,    1u,    30u,     0u, 0u, (1u<<0),         "Single Bit (1×1)",         "Flip bit 0 with xori a0, a0, 1.",                    "xori", 5u,  0u, 0u },
-    {  1,  7, FLT_STUCK1, RSH_ROW,     1u,  4u,    1u,    60u,    80u, 1u, (1u<<1),         "Nibble Strip (1×4)",       "Clear stuck-at-1 bits with andi a0, a0, 5.",         "andi", 36u, 4u, 0u },
-    {  2,  8, FLT_STUCK0, RSH_ROW,     1u,  8u,    1u,   120u,   200u, 2u, (1u<<2),         "Byte Strip (1×8)",         "Restore stuck-at-0 bits with ori a0, a0, 0xA5.",     "ori",  36u, 4u, 0u },
-    {  3,  9, FLT_SHIFT,  RSH_ROW,     1u, 32u,    1u,   250u,   500u, 3u, (1u<<3),         "Aligned Word (1×32)",      "Realign shifted bits with srli a0, a0, 2.",          "srli", 37u, 4u, 0u },
-    {  4, 10, FLT_STUCK1, RSH_LSHAPE,  4u, 32u,   34u,   550u,  1200u, 4u, (1u<<4)|(1u<<5), "L-Shape Cache (4×32)",     "Walk 4 words with lw/sw + and + slli + bne.",        "bne",  27u, 2u, 0u },
-    {  5, 11, FLT_STUCK1, RSH_RING,    8u, 32u,   66u,  1100u,  2800u, 5u, (1u<<5),         "Ring Buffer (8×32)",       "Wrap perimeter with andi 7 + lw/sw + blt.",          "lw",   41u, 5u, 0u },
-    {  6, 12, FLT_MIXED,  RSH_HOLES,  16u, 32u,  153u,  2400u,  6500u, 6u, (1u<<6),         "Hole Page (16×32)",        "Read HOLE(gp), skip holes with bne, fix with xor.",  "xor",  30u, 2u, 0x2492u },
-    {  7, 13, FLT_MIXED,  RSH_REMAP,  32u, 32u,  419u,  5000u, 15000u, 7u, (1u<<7),         "Spare-Row Remap (32×32)",  "Read REMAP(gp), wrap with andi 31, call jal helper.","jal",  26u, 2u, 0u },
-    {  8, 14, FLT_FLIP,   RSH_FB,     16u, 16u,  130u, 11000u, 35000u, 8u, (1u<<8),         "L1 Framebuffer (16×16)",   "Loop 16 rows with xor syndrome to reveal emblem.",   "xor",  30u, 2u, 0u },
-    {  9, 15, FLT_MIXED,  RSH_DMA,   128u, 32u, 1154u, 24000u, 80000u, 9u, (1u<<9),         "Main RAM Block (128×32)",  "Sweep 128 words (512 B) with lw/sw + xor + blt.",    "lw",   41u, 5u, 0u },
-    { 10, 16, FLT_MIXED,  RSH_BOOT,    1u, 32u,    1u, 50000u,     0u, 9u, (1u<<9),         "CPU Boot Core",            "Repair all 10 memory regions to boot the CPU.",      "ecall",57u, 8u, 0u }
+    {  0,  6, FLT_FLIP,   RSH_ROW,     1u,  1u,    1u,    30u,     0u, 0u, (1u<<0),         "Single Bit (1×1)",         "Flip bit 0 with xori a0, a0, 1 (works for 0→1 and 1→0).", "xori", 5u,  0u, 0u },
+    {  1,  7, FLT_STUCK1, RSH_ROW,     1u,  4u,    1u,    60u,    80u, 1u, (1u<<1),         "Nibble Strip (1×4)",       "Clear stuck-at-1 bits with andi a0, a0, <GOOD mask>.",     "andi", 36u, 4u, 0u },
+    {  2,  8, FLT_STUCK0, RSH_ROW,     1u,  8u,    1u,   120u,   200u, 2u, (1u<<2),         "Byte Strip (1×8)",         "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.",    "ori",  36u, 4u, 0u },
+    {  3,  9, FLT_SHIFT,  RSH_ROW,     1u, 32u,    1u,   250u,   500u, 3u, (1u<<3),         "Aligned Word (1×32)",      "Realign shifted bits with srli a0, a0, <shift amount>.",   "srli", 37u, 4u, 0u },
+    {  4, 10, FLT_STUCK1, RSH_LSHAPE,  4u, 32u,   34u,   550u,  1200u, 4u, (1u<<4)|(1u<<5), "L-Shape Cache (4×32)",     "Walk 4 words with lw/sw + and + slli + bne.",              "bne",  27u, 2u, 0u },
+    {  5, 11, FLT_STUCK1, RSH_RING,    8u, 32u,   66u,  1100u,  2800u, 5u, (1u<<5),         "Ring Buffer (8×32)",       "Wrap perimeter with andi 7 + lw/sw + blt.",                "lw",   41u, 5u, 0u },
+    {  6, 12, FLT_MIXED,  RSH_HOLES,  16u, 32u,  153u,  2400u,  6500u, 6u, (1u<<6),         "Hole Page (16×32)",        "Read HOLE(gp), skip holes with bne, fix with xor.",        "xor",  30u, 2u, 0x2492u },
+    {  7, 13, FLT_MIXED,  RSH_REMAP,  32u, 32u,  419u,  5000u, 15000u, 7u, (1u<<7),         "Spare-Row Remap (32×32)",  "Read REMAP(gp), wrap with andi 31, call jal helper.",      "jal",  26u, 2u, 0u },
+    {  8, 14, FLT_FLIP,   RSH_FB,     16u, 16u,  130u, 11000u, 35000u, 8u, (1u<<8),         "L1 Framebuffer (16×16)",   "Loop 16 rows with xor syndrome to reveal emblem.",         "xor",  30u, 2u, 0u },
+    {  9, 15, FLT_MIXED,  RSH_DMA,   128u, 32u, 1154u, 24000u, 80000u, 9u, (1u<<9),         "Main RAM Block (128×32)",  "Sweep 128 words (512 B) with lw/sw + xor + blt.",          "lw",   41u, 5u, 0u },
+    { 10, 16, FLT_MIXED,  RSH_BOOT,    1u, 32u,    1u, 50000u,     0u, 9u, (1u<<9),         "CPU Boot Core",            "Repair all 10 memory regions to boot the CPU.",            "ecall",57u, 8u, 0u }
 };
 
 /* Unified Unlock Tree (TFWR-style n/n cards, exponential byte costs, single currency: recovered_bytes) */
@@ -85,11 +85,17 @@ static const u16 k_fb_art[16] = {
 #define R_A0 10u
 #define R_A1 11u
 
-/* Verified real RV32I reference programs for Regions 0..9 */
-static const MtInstr k_ref0[] = { { MTOP_XORI, R_A0, R_A0, 0, 1 } };
-static const MtInstr k_ref1[] = { { MTOP_ANDI, R_A0, R_A0, 0, 5 } };
-static const MtInstr k_ref2[] = { { MTOP_ORI,  R_A0, R_A0, 0, 0xA5 } };
-static const MtInstr k_ref3[] = { { MTOP_SRLI, R_A0, R_A0, 0, 2 } };
+/* Verified real RV32I reference programs for Regions 0..9 (including quiz step variants for R1..R3) */
+static const MtInstr k_ref0[]   = { { MTOP_XORI, R_A0, R_A0, 0, 1 } };
+static const MtInstr k_ref1[]   = { { MTOP_ANDI, R_A0, R_A0, 0, 5 } };
+static const MtInstr k_ref1_1[] = { { MTOP_ANDI, R_A0, R_A0, 0, 10 } };
+static const MtInstr k_ref1_2[] = { { MTOP_ANDI, R_A0, R_A0, 0, 3 } };
+static const MtInstr k_ref2[]   = { { MTOP_ORI,  R_A0, R_A0, 0, 0xA5 } };
+static const MtInstr k_ref2_1[] = { { MTOP_ORI,  R_A0, R_A0, 0, 0x5A } };
+static const MtInstr k_ref2_2[] = { { MTOP_ORI,  R_A0, R_A0, 0, 0xC3 } };
+static const MtInstr k_ref3[]   = { { MTOP_SRLI, R_A0, R_A0, 0, 2 } };
+static const MtInstr k_ref3_1[] = { { MTOP_SRLI, R_A0, R_A0, 0, 1 } };
+static const MtInstr k_ref3_2[] = { { MTOP_SRLI, R_A0, R_A0, 0, 3 } };
 
 static const MtInstr k_ref4[] = {
     { MTOP_LI,   R_T0, 0,    0,    0 },
@@ -205,10 +211,38 @@ const MtInstr *mt_ref_prog(u32 rid, u32 *out_len) {
     return tbl[rid];
 }
 
+const MtInstr *mt_ref_prog_step(u32 rid, u32 step, u32 *out_len) {
+    if (rid == 1u) {
+        if (out_len) *out_len = 1u;
+        if (step == 1u) return k_ref1_1;
+        if (step >= 2u) return k_ref1_2;
+        return k_ref1;
+    }
+    if (rid == 2u) {
+        if (out_len) *out_len = 1u;
+        if (step == 1u) return k_ref2_1;
+        if (step >= 2u) return k_ref2_2;
+        return k_ref2;
+    }
+    if (rid == 3u) {
+        if (out_len) *out_len = 1u;
+        if (step == 1u) return k_ref3_1;
+        if (step >= 2u) return k_ref3_2;
+        return k_ref3;
+    }
+    return mt_ref_prog(rid, out_len);
+}
+
 u32 mt_node_count(void) { return MT_MAX_NODES; }
 const MemNode *mt_node_get(u32 id) { return (id < MT_MAX_NODES) ? &k_nodes[id] : &k_nodes[0]; }
 u32 mt_region_count(void) { return MT_MAX_REGIONS; }
 const MemRegionSpec *mt_region_get(u32 rid) { return (rid < MT_MAX_REGIONS) ? &k_regions[rid] : &k_regions[0]; }
+
+u32 mt_region_quiz_total(u32 rid) {
+    if (rid < 4u) return 3u;
+    if (rid < 10u) return 2u;
+    return 1u;
+}
 
 u32 mt_region_budget(u32 rid) {
     u32 par = mt_region_get(rid)->par;
@@ -338,15 +372,18 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
 
     u32 mask = width_mask(sp->bits);
     u32 already = (s->repaired_mask >> rid) & 1u;
+    u32 qstep = (rid < MT_MAX_REGIONS) ? (u32)s->quiz_step[rid] : 0u;
+    u32 qtot = mt_region_quiz_total(rid);
+    if (qstep >= qtot) qstep = qtot - 1u;
 
     for (u32 r = 0u; r < sp->rows && r < MT_MAX_WORDS; r++) {
         u32 g = 0u;
-        if (rid == 0u)      g = 1u;
-        else if (rid == 1u) g = 0x5u;
-        else if (rid == 2u) g = 0xA5u;
-        else if (rid == 3u) g = 0x12345678u;
+        if (rid == 0u)      g = (qstep & 1u) ? 0u : 1u;
+        else if (rid == 1u) g = (qstep == 0u) ? 0x5u : (qstep == 1u ? 0xAu : 0x3u);
+        else if (rid == 2u) g = (qstep == 0u) ? 0xA5u : (qstep == 1u ? 0x5Au : 0xC3u);
+        else if (rid == 3u) g = (qstep == 0u) ? 0x12345678u : (qstep == 1u ? 0x0A5A3C1Eu : 0x013579BDu);
         else if (rid == 8u) g = (u32)k_fb_art[r & 15u];
-        else                g = ((0xA55A1357u ^ (r * 0x01010101u) ^ (rid * 0x11111111u)) & mask);
+        else                g = ((0xA55A1357u ^ (r * 0x01010101u) ^ (rid * 0x11111111u) ^ (qstep * 0x07070707u)) & mask);
         s->good[r] = g;
         if (already || is_hole_row(rid, r)) {
             s->bad[r] = g;
@@ -355,19 +392,23 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
         if (rid == 0u) {
             s->bad[r] = g ^ 1u;
         } else if (rid == 1u) {
-            s->bad[r] = 0xFu; /* bits 1 & 3 stuck-at-1; fixed by andi 5 */
+            s->bad[r] = 0xFu; /* stuck-at-1 bits; clear to match GOOD via andi */
         } else if (rid == 2u) {
-            s->bad[r] = 0x00u; /* stuck-at-0; fixed by ori 0xA5 */
+            s->bad[r] = (qstep == 0u) ? 0x00u : (qstep == 1u ? 0x02u : 0x81u); /* stuck-at-0; restore via ori */
         } else if (sp->fault == FLT_STUCK1) {
-            s->bad[r] = (g | 0x3Cu) & mask;
+            u32 stuck = (qstep == 0u) ? 0x3Cu : 0xC30u;
+            s->bad[r] = (g | stuck) & mask;
         } else if (sp->fault == FLT_STUCK0) {
-            s->bad[r] = g & ~0x3Cu;
+            u32 stuck = (qstep == 0u) ? 0x3Cu : 0xC30u;
+            s->bad[r] = g & ~stuck;
         } else if (sp->fault == FLT_SHIFT) {
-            s->bad[r] = (g << 2u) & mask;
+            u32 sh = (qstep == 0u) ? 2u : (qstep == 1u ? 1u : 3u);
+            s->bad[r] = (g << sh) & mask;
         } else if (rid == 8u) {
-            s->bad[r] = g ^ (((r & 1u) ? 0x5555u : 0xAAAAu) & mask);
+            u32 pat = (qstep == 0u) ? ((r & 1u) ? 0x5555u : 0xAAAAu) : ((r & 1u) ? 0x3333u : 0xCCCCu);
+            s->bad[r] = g ^ (pat & mask);
         } else {
-            u32 syn = (0x0F0F00F0u ^ (r * 0x00130029u)) & mask;
+            u32 syn = ((qstep == 0u ? 0x0F0F00F0u : 0x333300CCu) ^ (r * 0x00130029u)) & mask;
             if (!syn) syn = 1u;
             s->bad[r] = g ^ syn;
         }
@@ -378,7 +419,8 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
 void mt_load_ref_prog(MemTreeState *s, u32 rid) {
     if (!s) return;
     u32 n = 0u;
-    const MtInstr *p = mt_ref_prog(rid, &n);
+    u32 step = (rid < MT_MAX_REGIONS) ? (u32)s->quiz_step[rid] : 0u;
+    const MtInstr *p = mt_ref_prog_step(rid, step, &n);
     if (!p || n > MT_MAX_PROG) { s->prog_len = 0u; return; }
     for (u32 i = 0u; i < n; i++) s->prog[i] = p[i];
     s->prog_len = n;
@@ -542,6 +584,7 @@ u32 mt_run_program(MemTreeState *s, const MtInstr *prog, u32 len, MtRunResult *o
 
     if (broken > 0u) {
         res.outcome = (used > budget) ? MT_RES_OVER_BUDGET : MT_RES_INCOMPLETE;
+        if (s->quiz_mistakes[rid] < 65535u) s->quiz_mistakes[rid]++;
         if (res.outcome == MT_RES_OVER_BUDGET && s->over_budget_streak[rid] < 255u) {
             s->over_budget_streak[rid]++;
         }
@@ -555,6 +598,7 @@ u32 mt_run_program(MemTreeState *s, const MtInstr *prog, u32 len, MtRunResult *o
     if (used > budget) {
         /* Over budget -> "not yet": no state change, no bytes, increments streak */
         res.outcome = MT_RES_OVER_BUDGET;
+        if (s->quiz_mistakes[rid] < 65535u) s->quiz_mistakes[rid]++;
         if (s->over_budget_streak[rid] < 255u) s->over_budget_streak[rid]++;
         mt_select_region(s, rid);
         s->last_run = res;
@@ -562,13 +606,29 @@ u32 mt_run_program(MemTreeState *s, const MtInstr *prog, u32 len, MtRunResult *o
         return res.outcome;
     }
 
-    /* Success within budget! Commit repaired words, pay bounty (or delta on replay), auto-advance */
-    for (u32 r = 0u; r < sp->rows && r < MT_MAX_WORDS; r++) s->bad[r] = work_bad[r];
+    /* Success within budget! Check multi-question quiz progress before final repair */
     s->over_budget_streak[rid] = 0u;
-    u32 bounty = mt_calc_bounty(sp->bytes_reward, used, budget, par);
     u32 was_repaired = (s->repaired_mask >> rid) & 1u;
+    u32 qtot = mt_region_quiz_total(rid);
+
+    if (!was_repaired && (u32)s->quiz_step[rid] + 1u < qtot) {
+        s->quiz_step[rid]++;
+        mt_select_region(s, rid); /* Load next fault variant of same type; keep editor code intact */
+        s->last_out_valid = 0u;   /* Clear stale output diff for the newly loaded question */
+        res.outcome = MT_RES_STEP_OK;
+        res.bounty_paid = 0u;
+        res.next_region = rid;
+        s->last_run = res;
+        if (out) *out = res;
+        return res.outcome;
+    }
+
+    /* Final question passed (or replay on already repaired region) -> permanently repair & pay bounty */
+    for (u32 r = 0u; r < sp->rows && r < MT_MAX_WORDS; r++) s->bad[r] = work_bad[r];
+    u32 bounty = mt_calc_bounty(sp->bytes_reward, used, budget, par);
 
     if (!was_repaired) {
+        s->quiz_step[rid] = (u8)qtot;
         s->repaired_mask |= (1u << rid);
         s->best_ticks[rid] = (u16)used;
         s->best_bounty[rid] = bounty;
@@ -784,6 +844,16 @@ MT_EXPORT u32 mt_w_parity_word(void)         { return g_mt.parity_word; }
 MT_EXPORT u32 mt_w_is_repaired(u32 r)        { return (r < MT_MAX_REGIONS) ? ((g_mt.repaired_mask >> r) & 1u) : 0u; }
 MT_EXPORT u32 mt_w_over_streak(u32 r)        { return (r < MT_MAX_REGIONS) ? g_mt.over_budget_streak[r] : 0u; }
 MT_EXPORT u32 mt_w_best_ticks(u32 r)         { return (r < MT_MAX_REGIONS) ? g_mt.best_ticks[r] : 0u; }
+MT_EXPORT u32 mt_w_quiz_step(u32 r)          { return (r < MT_MAX_REGIONS) ? (u32)g_mt.quiz_step[r] : 0u; }
+MT_EXPORT u32 mt_w_quiz_total(u32 r)         { return mt_region_quiz_total(r); }
+MT_EXPORT u32 mt_w_quiz_mistakes(u32 r)      { return (r < MT_MAX_REGIONS) ? (u32)g_mt.quiz_mistakes[r] : 0u; }
+MT_EXPORT void mt_w_set_quiz_step(u32 r, u32 step) {
+    if (r < MT_MAX_REGIONS) {
+        u32 tot = mt_region_quiz_total(r);
+        g_mt.quiz_step[r] = (u8)(step > tot ? tot : step);
+        if (r == g_mt.active_region) mt_select_region(&g_mt, r);
+    }
+}
 
 /* Region program editor & real RV32I execution exports */
 MT_EXPORT void mt_w_prog_clear(void)         { g_mt.prog_len = 0u; }
@@ -823,6 +893,11 @@ MT_EXPORT u32 mt_w_prog_fmt(u32 idx) {
     if (idx >= g_mt.prog_len) return 0u;
     return mt_fmt_instr(g_mt_text, sizeof g_mt_text, &g_mt.prog[idx]);
 }
+MT_EXPORT u32 mt_w_prog_get_op(u32 idx)      { return idx < g_mt.prog_len ? (u32)g_mt.prog[idx].op : 0u; }
+MT_EXPORT u32 mt_w_prog_get_rd(u32 idx)      { return idx < g_mt.prog_len ? (u32)g_mt.prog[idx].rd : 0u; }
+MT_EXPORT u32 mt_w_prog_get_rs1(u32 idx)     { return idx < g_mt.prog_len ? (u32)g_mt.prog[idx].rs1 : 0u; }
+MT_EXPORT u32 mt_w_prog_get_rs2(u32 idx)     { return idx < g_mt.prog_len ? (u32)g_mt.prog[idx].rs2 : 0u; }
+MT_EXPORT i32 mt_w_prog_get_imm(u32 idx)     { return idx < g_mt.prog_len ? g_mt.prog[idx].imm : 0; }
 MT_EXPORT u32 mt_w_run_prog(void) {
     return mt_run_program(&g_mt, g_mt.prog, g_mt.prog_len, 0);
 }
@@ -860,6 +935,9 @@ MT_EXPORT void mt_w_set_state(u32 mask, u32 bytes) {
     g_mt.repaired_mask = mask;
     g_mt.powered_mask |= (mask | 1u);
     g_mt.recovered_bytes = bytes;
+    for (u32 r = 0u; r < MT_MAX_REGIONS; r++) {
+        if ((mask >> r) & 1u) g_mt.quiz_step[r] = (u8)mt_region_quiz_total(r);
+    }
     if ((mask >> 10u) & 1u) g_mt.cpu_booted = 1u;
     mt_select_region(&g_mt, g_mt.active_region);
 }

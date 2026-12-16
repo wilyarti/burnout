@@ -198,6 +198,7 @@ export function createMemTreeController({
   getDroneTierName = (t) => `Tier ${t}`,
   onOpenTools,
   onOpenUnlocks,
+  onProgramExecuted,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const win = document.getElementById('rf-win-memtree');
@@ -287,6 +288,11 @@ export function createMemTreeController({
           }
         }
       }
+      if (Array.isArray(saved.quizSteps) && ex.mt_w_set_quiz_step) {
+        for (let r = 0; r < saved.quizSteps.length && r < 11; r++) {
+          ex.mt_w_set_quiz_step(r, saved.quizSteps[r] | 0);
+        }
+      }
       if (typeof saved.selectedRegion === 'number') {
         ex.mt_w_select_region(saved.selectedRegion);
       }
@@ -298,12 +304,17 @@ export function createMemTreeController({
     try {
       const unlocks = [];
       for (let u = 0; u < ex.mt_w_unlock_count(); u++) unlocks.push(ex.mt_w_unlock_lvl(u));
+      const quizSteps = [];
+      if (ex.mt_w_quiz_step) {
+        for (let r = 0; r < 11; r++) quizSteps.push(ex.mt_w_quiz_step(r));
+      }
       localStorage.setItem(MT_SAVE_KEY, JSON.stringify({
         repairedMask: ex.mt_w_repaired_mask() >>> 0,
         poweredMask: (ex.mt_w_powered_mask ? ex.mt_w_powered_mask() : 1) >>> 0,
         recoveredBytes: ex.mt_w_recovered_bytes() >>> 0,
         selectedRegion: ex.mt_w_active_region() >>> 0,
         unlocks,
+        quizSteps,
       }));
     } catch {}
   }
@@ -349,9 +360,13 @@ export function createMemTreeController({
     const isPowered = rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
     const powerCost = ex.mt_w_reg_power_cost ? ex.mt_w_reg_power_cost(rid) : 0;
 
+    const qStep = ex.mt_w_quiz_step ? ex.mt_w_quiz_step(rid) : 0;
+    const qTot = ex.mt_w_quiz_total ? ex.mt_w_quiz_total(rid) : 1;
+    const qTag = (rid < 10 && qTot > 1 && !ex.mt_w_is_repaired(rid)) ? ` · Q${Math.min(qStep + 1, qTot)}/${qTot}` : '';
+
     if (ngTitleEl) {
       ngTitleEl.textContent = rid < 10
-        ? (isPowered ? `Next: ${title}` : `🔒 Gate: ${title} (${powerCost} B)`)
+        ? (isPowered ? `Next: ${title}${qTag}` : `🔒 Gate: ${title} (${powerCost} B)`)
         : `Final: CPU Boot (${fixed}/10)`;
     }
     if (ngRegionBtn) {
@@ -639,7 +654,11 @@ export function createMemTreeController({
       row.append(h('span', 'mt-node-name', `${icon} ${name}`));
       if (rid >= 0) {
         const pCost = (rid < 10 && ex.mt_w_reg_power_cost) ? ex.mt_w_reg_power_cost(rid) : 0;
-        const badgeTxt = isRepaired ? 'Fixed' : (rid === 10 ? 'CPU' : (isPowered ? `#${rid + 1}` : `${pCost}B`));
+        const qStep = (rid < 10 && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(rid) : 0;
+        const qTot = (rid < 10 && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(rid) : 1;
+        const badgeTxt = isRepaired
+          ? 'Fixed'
+          : (rid === 10 ? 'CPU' : (isPowered ? `${qStep}/${qTot}` : `${pCost}B`));
         row.append(h('span', 'mt-node-meta mono', badgeTxt));
       }
 
@@ -664,14 +683,31 @@ export function createMemTreeController({
   function runCurrentProgram() {
     const ridBefore = ex.mt_w_active_region();
     const progLines = [];
+    const progOps = [];
     const pLenBefore = ex.mt_w_prog_len();
-    for (let i = 0; i < pLenBefore; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
+    for (let i = 0; i < pLenBefore; i++) {
+      progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
+      if (ex.mt_w_prog_get_op) {
+        progOps.push({
+          op: ex.mt_w_prog_get_op(i),
+          rd: ex.mt_w_prog_get_rd(i),
+          rs1: ex.mt_w_prog_get_rs1(i),
+          rs2: ex.mt_w_prog_get_rs2(i),
+          imm: ex.mt_w_prog_get_imm(i),
+        });
+      }
+    }
     const outcome = ex.mt_w_run_prog();
+    if (onProgramExecuted && progOps.length > 0 && outcome !== 4) {
+      onProgramExecuted(progOps, { rid: ridBefore, outcome });
+    }
     const used = ex.mt_w_last_used();
     const budget = ex.mt_w_last_budget();
     const bounty = ex.mt_w_last_bounty();
     const nextR = ex.mt_w_last_next();
-    const outcomeNames = ['incomplete', 'over_budget', 'ok', 'par', 'locked'];
+    const qStepNow = ex.mt_w_quiz_step ? ex.mt_w_quiz_step(ridBefore) : 0;
+    const qTot = ex.mt_w_quiz_total ? ex.mt_w_quiz_total(ridBefore) : 1;
+    const outcomeNames = ['incomplete', 'over_budget', 'ok', 'par', 'locked', 'step_ok'];
     emit('region_run', {
       rid: ridBefore,
       outcome: outcomeNames[outcome] || String(outcome),
@@ -680,6 +716,8 @@ export function createMemTreeController({
       par: ex.mt_w_reg_par(ridBefore),
       bounty,
       nextRid: nextR,
+      quizStep: qStepNow,
+      quizTotal: qTot,
       lines: progLines.length,
       prog: progLines.slice(0, 12),
     });
@@ -687,11 +725,16 @@ export function createMemTreeController({
     if (outcome === 4) {
       lastRunTone = 'is-warn';
       lastRunMsg = '🔒 Locked — power up this region and unlock all required opcodes in 🌳 Unlocks first.';
+    } else if (outcome === 5) {
+      const rem = Math.max(0, qTot - qStepNow);
+      lastRunTone = 'is-ok';
+      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (${used}/${budget} ticks)! New fault variant loaded — solve ${rem} more of this type to repair region.`;
+      saveState();
     } else if (outcome === 2 || outcome === 3) {
       lastRunTone = 'is-ok';
       lastRunMsg = outcome === 3
-        ? `★ Par clear! Used ${used}/${budget} ticks · +${bounty} B (incl. +50% par bonus).`
-        : `✅ Repaired! Used ${used}/${budget} ticks · +${bounty} B.`;
+        ? `★ Quiz cleared (${qTot}/${qTot}) at par! Used ${used}/${budget} ticks · +${bounty} B (incl. +50% par bonus).`
+        : `✅ Region quiz cleared (${qTot}/${qTot})! Used ${used}/${budget} ticks · +${bounty} B.`;
       if (nextR !== ridBefore) {
         lastRunMsg += ` Auto-advanced to Region ${nextR}.`;
         emit('region_select', { rid: nextR, auto: true });
@@ -722,13 +765,13 @@ export function createMemTreeController({
     } else if (outcome === 1) {
       lastRunTone = 'is-warn';
       const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
-      lastRunMsg = `Not stable yet: used ${used} / budget ${budget} ticks. No penalty — edit & rerun. Hint: ${hint}`;
+      lastRunMsg = `Not stable yet: used ${used} / budget ${budget} ticks. Mistakes allowed — edit & rerun. Hint: ${hint}`;
     } else {
       lastRunTone = 'is-warn';
       const hint = readStr(ex, ex.mt_w_reg_hint(ridBefore));
       lastRunMsg = pLenBefore === 0
         ? `Empty program — add unlocked RV32I instructions from the palette below. Hint: ${hint}`
-        : `Not repaired yet (${used}/${budget} ticks). Hint: ${hint}`;
+        : `Not repaired yet (${used}/${budget} ticks) — check OUT diff below and retry. Hint: ${hint}`;
     }
     render();
   }
@@ -977,6 +1020,25 @@ export function createMemTreeController({
     if (!isPowered) {
       regionBoxEl.appendChild(renderRegionGateCard(rid));
       return;
+    }
+
+    // Multi-Question Verification Quiz Progress Strip
+    if (ex.mt_w_quiz_total) {
+      const qTot = ex.mt_w_quiz_total(rid);
+      const qStep = isRepaired ? qTot : ex.mt_w_quiz_step(rid);
+      const mistakes = ex.mt_w_quiz_mistakes ? ex.mt_w_quiz_mistakes(rid) : 0;
+      const qBar = h('div', 'mt-quiz-bar' + (isRepaired ? ' is-done' : ''));
+      const left = h('strong', '', isRepaired
+        ? `✓ Verification Quiz Passed (${qTot}/${qTot})`
+        : `Verification Quiz · Question ${Math.min(qStep + 1, qTot)} of ${qTot}`);
+      const dots = h('div', 'mt-quiz-dots');
+      for (let q = 0; q < qTot; q++) {
+        const cls = q < qStep ? ' is-pass' : (q === qStep && !isRepaired ? ' is-cur' : '');
+        dots.appendChild(h('span', 'mt-qdot mono' + cls, q < qStep ? '✓' : String(q + 1)));
+      }
+      const meta = h('span', 'mt-quiz-meta mono', `Mistakes: ${mistakes} · retries unlimited`);
+      qBar.append(left, dots, meta);
+      regionBoxEl.appendChild(qBar);
     }
 
     if (lastRunMsg) {
