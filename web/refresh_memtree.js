@@ -1,7 +1,7 @@
 // BURNOUT: EMP Memory Tree, Real RV32I Region Runner, Rules v2 Size Budgets & Earnings Upgrades (Issues #69, #74, #86).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261216.51';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261216.91';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -255,6 +255,7 @@ export function createMemTreeController({
   const courseModal = createCourseModal({
     rfEx: ex,
     telemetry,
+    onVisibilityChange: onQuizOpenChange,
     onChapterCompleted: () => {
       dismissedSuggest.clear();
       dismissedMissingInsn.clear();
@@ -737,6 +738,7 @@ export function createMemTreeController({
           lastLoopHint = false;
           ex.mt_w_select_region(rid);
           ex.mt_w_prog_clear();
+          if (onRegionSelected) onRegionSelected(rid);
           emit('region_select', { rid, name, powered: isPowered });
           saveState();
           render();
@@ -749,6 +751,7 @@ export function createMemTreeController({
   }
 
   function runCurrentProgram() {
+    if (onRegionRunState) onRegionRunState(true);
     const ridBefore = ex.mt_w_active_region();
     const wasRepaired = ex.mt_w_is_repaired(ridBefore) === 1;
     const progLines = [];

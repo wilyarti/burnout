@@ -49,6 +49,7 @@ test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refres
 	python3 tests/test_coach_report.py
 	node tests/smoke.mjs
 	node tests/test_mcp.mjs
+	node tests/test_ui_state.mjs
 
 serve: web/core.wasm
 	cd web && python3 -m http.server 8080
