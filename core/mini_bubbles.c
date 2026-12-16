@@ -973,6 +973,7 @@ static u32 after_change_full(MiniBub *m) {
         total_hits += runs;
         m->cascade_depth = depth + 1u;
         if (m->cascade_depth >= 2u && m->row_charges < 3u) m->row_charges++;
+        if (m->cascade_depth >= 2u && m->op_charges < 4u) m->op_charges++;
         push(m, depth == 0u ? BBE_POP : BBE_CASCADE, mask, depth == 0u ? runs : m->cascade_depth);
         m3_refill_lw(m, mask | junk_cleared);
     }
@@ -1001,6 +1002,7 @@ static void m3_init_board(MiniBub *m, u32 stage, u32 seed) {
     m->full_board = 1u;
     m->locked = 1u; /* x0 is always grounded to 0 */
     m->row_charges = 1u;
+    m->op_charges = 3u;
 
     /* Progressive op unlocks every ~4 stages, with xor + swap + slli from stage 0 */
     m->palette = (1u << BBO_SWAP) | (1u << BBO_XOR) | (1u << BBO_SLLI) | (1u << BBO_LW);
@@ -1053,7 +1055,7 @@ typedef struct {
     u32 reg[BB_CELLS];
     u8  pwr[BB_CELLS];
     u32 q[BB_NEXT];
-    u32 rng, deck_pos, junk_mask, stuck_mask, goal_count, build_count, score, row_charges, moves, won;
+    u32 rng, deck_pos, junk_mask, stuck_mask, goal_count, build_count, score, row_charges, op_charges, moves, won;
 } M3Compact;
 
 static void m3_save_compact(const MiniBub *m, M3Compact *s) {
@@ -1062,7 +1064,7 @@ static void m3_save_compact(const MiniBub *m, M3Compact *s) {
     s->rng = m->rng; s->deck_pos = m->deck_pos;
     s->junk_mask = m->junk_mask; s->stuck_mask = m->stuck_mask;
     s->goal_count = m->goal_count; s->build_count = m->build_count;
-    s->score = m->score; s->row_charges = m->row_charges;
+    s->score = m->score; s->row_charges = m->row_charges; s->op_charges = m->op_charges;
     s->moves = m->moves; s->won = m->won;
 }
 
@@ -1072,7 +1074,7 @@ static void m3_load_compact(MiniBub *m, const M3Compact *s) {
     m->rng = s->rng; m->deck_pos = s->deck_pos;
     m->junk_mask = s->junk_mask; m->stuck_mask = s->stuck_mask;
     m->goal_count = s->goal_count; m->build_count = s->build_count;
-    m->score = s->score; m->row_charges = s->row_charges;
+    m->score = s->score; m->row_charges = s->row_charges; m->op_charges = s->op_charges;
     m->moves = s->moves; m->won = s->won;
     m->q_head = 0u; m->q_n = 0u; m->m3_strip_n = 0u; m->n = 0u; m->over_budget = 0u;
 }
@@ -1313,11 +1315,13 @@ u32 bb_exec_swap(MiniBub *m, u32 a, u32 b) {
 u32 bb_exec_op_drag(MiniBub *m, u32 op, u32 src_a, u32 dst_b) {
     if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, dst_b); return 0u; }
     if (!is_binop(op) || !((m->palette >> op) & 1u)) { push(m, BBE_REJECT, BBR_OP, op); return 0u; }
+    if (m->op_charges == 0u) { push(m, BBE_REJECT, BBR_NO_CHARGE, dst_b); return 0u; }
     if (!m3_playable(m, src_a) || !m3_playable(m, dst_b) || !m3_adjacent(src_a, dst_b)) {
         push(m, BBE_REJECT, BBR_ARGS, dst_b);
         return 0u;
     }
 
+    m->op_charges--;
     u32 nv = m3_alu_result(op, m->reg[dst_b], m->reg[src_a]);
     m->reg[dst_b] = nv;
     m3_emit(m, (u8)op, (u8)dst_b, (u8)dst_b, (u8)src_a, 0);
@@ -1366,6 +1370,29 @@ u32 bb_exec_row_op(MiniBub *m, u32 row, u32 is_srli) {
     }
     push(m, BBE_ROW_OP, row, op);
     if (refill) m3_refill_lw(m, refill);
+    after_change_full(m);
+    return 1u;
+}
+
+
+u32 bb_exec_cell_shift(MiniBub *m, u32 cell, u32 is_srli) {
+    if (!m->full_board || m->won) { push(m, BBE_REJECT, BBR_WON, cell); return 0u; }
+    if (!m3_playable(m, cell)) { push(m, BBE_REJECT, BBR_LOCKED, cell); return 0u; }
+    u32 op = is_srli ? BBO_SRLI : BBO_SLLI;
+    if (!((m->palette >> op) & 1u)) { push(m, BBE_REJECT, BBR_OP, op); return 0u; }
+    if (m->op_charges == 0u) { push(m, BBE_REJECT, BBR_NO_CHARGE, cell); return 0u; }
+
+    m->op_charges--;
+    m->moves++;
+    u32 nv = is_srli ? ((m->reg[cell] & 0xFFu) >> 1u) : ((m->reg[cell] << 1u) & 0xFFu);
+    m->reg[cell] = nv;
+    m3_emit(m, (u8)op, (u8)cell, (u8)cell, 0u, 1);
+    push(m, BBE_EXEC, op, cell);
+    if (m->goal_kind == BBG_BUILD_VAL && nv == m->goal_value) m->build_count++;
+    if (nv == 0u) {
+        m->pwr[cell] = BBP_NONE;
+        m3_refill_lw(m, 1u << cell);
+    }
     after_change_full(m);
     return 1u;
 }

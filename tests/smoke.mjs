@@ -667,15 +667,20 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (ex.bub_strip_len() < 1 || ex.bub_prog_word(0) === 0) mbc++;
   if (ex.bub_replay_ok() !== 1) mbc++;
 
-  // #89: Row op (slli) via core.wasm
+  // #89: Single-bubble shift (slli) + limited op_charges + row op via core.wasm
   ex.bub_start_match3(0, 7777);
+  const ch0 = ex.bub_op_charges();
+  if (ch0 < 1) mbc++;
+  if (ex.bub_cell_shift(9, 0) !== 1) mbc++;
+  if (ex.bub_op_charges() > ch0) mbc++;
+  if (ex.bub_replay_ok() !== 1) mbc++;
   if (ex.bub_row_charges() < 1) mbc++;
   if (ex.bub_row_op(1, 0) !== 1) mbc++;
   if (ex.bub_replay_ok() !== 1) mbc++;
 
-  // #89: Standalone bubbles.html structure (Register Crush, zero Candy Crush branding, no loss screen)
+  // #89: Standalone bubbles.html structure (bottom command panel, zero Candy Crush branding, no loss screen)
   const bHtml = readFileSync(new URL('../web/bubbles.html', import.meta.url), 'utf8');
-  if (!bHtml.includes('bc-op-wheel') || !bHtml.includes('bc-row-popover') || !bHtml.includes('bc-strip-list')) mbc++;
+  if (!bHtml.includes('bc-cmd-panel') || !bHtml.includes('bc-cmd-bar') || !bHtml.includes('bc-strip-list')) mbc++;
   if (!bHtml.includes('bc-deck-slots') || !bHtml.includes('bc-over-banner') || !bHtml.includes('bc-details-btn')) mbc++;
   if (/candy crush|out of moves/i.test(bHtml)) mbc++;
   if (mbc) { console.log('bubbles_crush_standalone failed:', mbc); fail++; } else console.log('bubbles_crush_standalone ok');

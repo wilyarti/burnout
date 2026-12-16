@@ -316,6 +316,8 @@ EXPORT u32  bub_moves(void);
 EXPORT u32  bub_budget(void);
 EXPORT u32  bub_over_budget(void);
 EXPORT u32  bub_row_charges(void);
+EXPORT u32  bub_op_charges(void);
+EXPORT u32  bub_cell_shift(u32 cell, u32 is_srli);
 EXPORT u32  bub_build_count(void);
 EXPORT u32  bub_strip_len(void);
 EXPORT u32  bub_prog_word(u32 i);

@@ -1,19 +1,29 @@
 /* BURNOUT: Register Crush — Thin ES6 Canvas Renderer & Controller driven by core.wasm (Issues #88 & #89).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
  * Strict CSP: zero inline styles/scripts, zero innerHTML. Idle-stopping canvas loop (#41). */
-import { loadCore } from './core.js?v=20261215.43';
+import { loadCore } from './core.js?v=20261215.44';
 import {
   COLS, ROWS, CELLS, STAGES_PER_LEVEL, TOTAL_STAGES,
   BIT_COLOURS, OP_ADD, OP_XOR, OP_OR, OP_AND, OP_SUB, OP_SLLI, OP_SRLI, OP_SWAP,
   PWR_NONE, PWR_SHIFT, PWR_RAINBOW, PWR_MASK,
   GOAL_LINES, GOAL_JUNK, GOAL_TARGET_REG, GOAL_BUILD_VAL, GOAL_SCORE,
   DIFF_EASY, DIFF_NORMAL, DIFF_HARD, COMBO_CALLOUTS, OP_META, LEVELS,
-  stripeBands, popcount8, dailySeed, stageSeed, levelForStage,
-} from './bubbles_engine.js?v=20261215.43';
+  stripeBands, dailySeed, stageSeed, levelForStage,
+} from './bubbles_engine.js?v=20261215.44';
 
 const SAVE_KEY = 'burnout_register_crush_v2';
 const $ = (id) => document.getElementById(id);
 const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const CMD_LIST = [
+  { op: OP_SLLI, name: 'slli', cap: 'shift ×2',   kind: 'shift' },
+  { op: OP_SRLI, name: 'srli', cap: 'shift ÷2',   kind: 'shift' },
+  { op: OP_XOR,  name: 'xor',  cap: 'cancel bits', kind: 'bin' },
+  { op: OP_AND,  name: 'and',  cap: 'shared bits', kind: 'bin' },
+  { op: OP_OR,   name: 'or',   cap: 'join bits',   kind: 'bin' },
+  { op: OP_ADD,  name: 'add',  cap: 'add two',     kind: 'bin' },
+  { op: OP_SUB,  name: 'sub',  cap: 'subtract',    kind: 'bin' },
+];
 
 /* ---------- Persistence ---------- */
 function loadSave() {
@@ -106,16 +116,18 @@ let mapLevel = levelForStage(curStage);
 let dailyMode = false;
 let chillMode = false;
 
+/* Default interaction = direct swap. Bottom command panel arms a single-bubble shift or 2-bubble op. */
 let selectedCell = -1;
 let dragStart = null;
-let wheelPair = null; /* { src, dst } */
-let hintMove = 0;     /* packed (kind<<16)|(op<<12)|(a<<6)|b */
+let armedOp = 0;       /* 0 = direct swap mode, else OP_SLLI / OP_SRLI / OP_XOR / OP_AND / OP_OR / OP_ADD / OP_SUB */
+let armedSrc = -1;     /* first tapped bubble for 2-bubble bitwise/ALU ops */
+let hintMove = 0;      /* packed (kind<<16)|(op<<12)|(a<<6)|b */
 let prevRegs = new Uint32Array(CELLS);
 
 /* Lightweight FX (stops RAF completely when idle #41) */
 const particles = [];
 const floaters = [];
-const morphs = new Map(); /* cellIdx -> { oldVal, newVal, start, dur, xorDissolve } */
+const morphs = new Map();
 let callout = null;
 let shakeUntil = 0;
 let shakeMag = 0;
@@ -171,20 +183,17 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
   const nowTs = opts.nowTs || 0;
 
   c2d.save();
-  /* Drop shadow */
   c2d.fillStyle = 'rgba(54, 44, 61, 0.15)';
   c2d.beginPath();
   c2d.arc(cx, cy + rad * 0.1, rad * 0.98, 0, Math.PI * 2);
   c2d.fill();
 
-  /* Clip to pebble circle */
   c2d.save();
   c2d.beginPath();
   c2d.arc(cx, cy, rad, 0, Math.PI * 2);
   c2d.clip();
 
   if (u === 255) {
-    /* Conic rainbow wildcard (#88) */
     const step = (Math.PI * 2) / BIT_COLOURS.length;
     for (let i = 0; i < BIT_COLOURS.length; i++) {
       c2d.fillStyle = BIT_COLOURS[i];
@@ -201,7 +210,6 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
     c2d.fillStyle = BIT_COLOURS[bands[0]];
     c2d.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
   } else {
-    /* Multi-bit vertical stripes: width = 2*rad / popcount(v) in bit order (#88) */
     const t = morph ? Math.min(1, (nowTs - morph.start) / morph.dur) : 1;
     const oldBands = morph ? stripeBands(morph.oldVal) : bands;
     const union = Array.from(new Set([...oldBands, ...bands])).sort((a, b) => a - b);
@@ -224,7 +232,6 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
     }
   }
 
-  /* Soft glossy top highlight */
   const gloss = c2d.createLinearGradient(cx, cy - rad, cx, cy + rad * 0.4);
   gloss.addColorStop(0, 'rgba(255, 255, 255, 0.52)');
   gloss.addColorStop(0.55, 'rgba(255, 255, 255, 0.12)');
@@ -233,14 +240,17 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
   c2d.fillRect(cx - rad, cy - rad, rad * 2, rad * 1.4);
   c2d.restore();
 
-  /* Crisp border */
-  c2d.strokeStyle = opts.selected ? '#5B3B8C' : opts.hint ? '#2E9B63' : opts.nearMiss ? '#D99B16' : 'rgba(255,255,255,0.92)';
-  c2d.lineWidth = (opts.selected || opts.hint) ? 3.5 : opts.nearMiss ? 2.6 : 2;
+  /* Border highlight for selected, op-target, hint, or near-miss */
+  c2d.strokeStyle = opts.selected ? '#2563EB'
+    : opts.target ? '#16A34A'
+    : opts.hint ? '#2E9B63'
+    : opts.nearMiss ? '#D99B16'
+    : 'rgba(255,255,255,0.92)';
+  c2d.lineWidth = (opts.selected || opts.target || opts.hint) ? 3.5 : opts.nearMiss ? 2.6 : 2;
   c2d.beginPath();
   c2d.arc(cx, cy, rad, 0, Math.PI * 2);
   c2d.stroke();
 
-  /* Per-bit mini shapes (max 4, #88) */
   if (!opts.mini && u > 0) {
     const showBits = u === 255 ? [2] : bands.slice(0, 4);
     const sp = Math.min(rad * 0.44, (rad * 1.2) / Math.max(1, showBits.length));
@@ -251,7 +261,6 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
     }
   }
 
-  /* Decimal register value label */
   if (u > 0) {
     const txt = String(u);
     const fs = opts.mini
@@ -268,7 +277,6 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
     c2d.fillText(txt, cx, ty);
   }
 
-  /* Special overlays (distinct from bit stripes: outline + glyph pill, #88) */
   if (opts.pwr === PWR_SHIFT) {
     c2d.strokeStyle = '#0284C7';
     c2d.lineWidth = 3;
@@ -285,9 +293,13 @@ export function drawStripedBubble(c2d, cx, cy, rad, val, opts = {}) {
     drawBadge(c2d, cx + rad * 0.65, cy - rad * 0.65, '★', '#D99B16');
   }
 
-  /* Stuck-at-1 bit indicator (#89) */
   if (opts.stuck) {
     drawBadge(c2d, cx - rad * 0.65, cy + rad * 0.65, '1', '#B45309');
+  }
+
+  /* Preview value pill when an adjacent target is ready for a 2-bubble op */
+  if (opts.previewVal != null) {
+    drawPreviewTag(c2d, cx, cy + rad * 0.85, `→${opts.previewVal}`);
   }
 
   c2d.restore();
@@ -305,7 +317,20 @@ function drawBadge(c2d, x, y, ch, bg) {
   c2d.restore();
 }
 
-/* Helper to render a mini striped bubble chip inside DOM (deck & op wheel ghost preview) */
+function drawPreviewTag(c2d, x, y, txt) {
+  c2d.save();
+  c2d.font = '900 11px ui-monospace, monospace';
+  const tw = c2d.measureText(txt).width + 10;
+  c2d.fillStyle = '#166534';
+  c2d.beginPath();
+  c2d.roundRect(x - tw / 2, y - 8, tw, 16, 8);
+  c2d.fill();
+  c2d.fillStyle = '#FFFFFF';
+  c2d.textAlign = 'center'; c2d.textBaseline = 'middle';
+  c2d.fillText(txt, x, y + 0.5);
+  c2d.restore();
+}
+
 function makeChipCanvas(val, size = 30) {
   const cv = document.createElement('canvas');
   cv.width = size * 2;
@@ -369,6 +394,12 @@ function cellCenter(idx) {
   return { x: pad + (c + 0.5) * cw, y: pad + (r + 0.5) * ch, cw, ch };
 }
 
+function areAdjacent(a, b) {
+  const ra = Math.floor(a / COLS), ca = a % COLS;
+  const rb = Math.floor(b / COLS), cb = b % COLS;
+  return Math.abs(ra - rb) + Math.abs(ca - cb) === 1;
+}
+
 function renderFrame(nowTs) {
   rafId = 0;
   if (!C) return;
@@ -392,18 +423,15 @@ function renderFrame(nowTs) {
   const hintA = (hintMove >> 6) & 63;
   const hintB = hintMove & 63;
 
-  /* 8x4 Soft pastel tile grid */
   for (let r = 0; r < ROWS; r++) {
     for (let c = 0; c < COLS; c++) {
       const idx = r * COLS + c;
       const x = pad + c * cw, y = pad + r * ch;
-      const isHintRow = (hintMove !== 0 && hintKind === 2 && hintA === r);
-      ctx.fillStyle = isHintRow ? '#E4F8E9' : ((r + c) % 2 === 0 ? '#FAF5EB' : '#F2EADD');
+      ctx.fillStyle = (r + c) % 2 === 0 ? '#FAF5EB' : '#F2EADD';
       ctx.beginPath();
       ctx.roundRect(x + 2, y + 2, cw - 4, ch - 4, 12);
       ctx.fill();
 
-      /* Register label x0..x31 when Details toggle is ON (#89, docs/STYLE.md) */
       if (save.detailsOn) {
         ctx.fillStyle = '#8B7B99';
         ctx.font = '800 10px ui-monospace, monospace';
@@ -414,11 +442,9 @@ function renderFrame(nowTs) {
     }
   }
 
-  /* Draw cells x0..x31 */
   for (let idx = 0; idx < CELLS; idx++) {
     const { x: cx, y: cy } = cellCenter(idx);
     if (idx === 0) {
-      /* x0 = grey ground drain */
       ctx.fillStyle = '#D5CFC7';
       ctx.beginPath(); ctx.arc(cx, cy, rad * 0.88, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#9E958A'; ctx.lineWidth = 2.5; ctx.stroke();
@@ -431,7 +457,6 @@ function renderFrame(nowTs) {
       continue;
     }
     if ((junkMask >>> idx) & 1) {
-      /* Corrupted rock-like junk cell (cleared by adjacent pops) */
       ctx.fillStyle = '#C7C1D4';
       ctx.beginPath(); ctx.roundRect(cx - rad * 0.9, cy - rad * 0.9, rad * 1.8, rad * 1.8, 12); ctx.fill();
       ctx.strokeStyle = '#7D7491'; ctx.lineWidth = 2.5; ctx.stroke();
@@ -441,21 +466,27 @@ function renderFrame(nowTs) {
       ctx.fillText('JUNK', cx, cy);
       continue;
     }
+
     const val = ex.bub_reg(idx) >>> 0;
     const pwr = ex.bub_pwr(idx);
     const stuck = Boolean((stuckMask >>> idx) & 1);
     const nearMiss = Boolean((nearMask >>> idx) & 1);
-    const isSel = selectedCell === idx || (wheelPair && (wheelPair.src === idx || wheelPair.dst === idx));
+    const isSel = selectedCell === idx || armedSrc === idx;
+    const isTarget = armedOp !== 0 && armedSrc > 0 && areAdjacent(armedSrc, idx);
+    let previewVal = null;
+    if (isTarget) {
+      const pv = ex.bub_preview_op(armedOp, armedSrc, idx) >>> 0;
+      if (pv !== 0xFFFFFFFF) previewVal = pv;
+    }
     const isHint = hintMove !== 0 && hintKind !== 2 && (hintA === idx || hintB === idx);
     let morph = morphs.get(idx) || null;
     if (morph && nowTs >= morph.start + morph.dur) { morphs.delete(idx); morph = null; }
 
     drawStripedBubble(ctx, cx, cy, rad, val, {
-      pwr, stuck, nearMiss, selected: isSel, hint: isHint, morph, nowTs,
+      pwr, stuck, nearMiss, selected: isSel, target: isTarget, hint: isHint, previewVal, morph, nowTs,
     });
   }
 
-  /* Particles */
   const dt = 0.016;
   for (let i = particles.length - 1; i >= 0; i--) {
     const pt = particles[i];
@@ -468,7 +499,6 @@ function renderFrame(nowTs) {
     ctx.restore();
   }
 
-  /* Floaters */
   for (let i = floaters.length - 1; i >= 0; i--) {
     const fl = floaters[i];
     fl.life += dt;
@@ -483,7 +513,6 @@ function renderFrame(nowTs) {
     ctx.restore();
   }
 
-  /* Combo callout */
   if (callout) {
     const p = (nowTs - callout.start) / callout.dur;
     if (p >= 1) callout = null;
@@ -507,7 +536,13 @@ function renderFrame(nowTs) {
   if (hasActiveFx(nowTs)) rafId = requestAnimationFrame(renderFrame);
 }
 
-/* ---------- HUD, Visible Next-3 lw Deck, Row Handles & RV32I Program Strip ---------- */
+/* ---------- HUD, Visible Next-3 lw Deck, Bottom Command Panel & RV32I Strip ---------- */
+function popcount32(x) {
+  let n = 0;
+  for (let i = 0; i < 32; i++) if ((x >>> i) & 1) n++;
+  return n;
+}
+
 function renderHud() {
   if (!C) return;
   const ex = C.ex;
@@ -533,7 +568,6 @@ function renderHud() {
   document.querySelector('.bc-hud-moves')?.classList.toggle('is-warn', over || (!chillMode && budget > 0 && moves >= budget - 1));
   $('bc-over-banner').hidden = !over;
 
-  /* Goal progress */
   let progPct = 0;
   if (chillMode) {
     $('bc-goal-txt').textContent = `Endless · ${gc} lines popped`;
@@ -574,24 +608,85 @@ function renderHud() {
     deckEl.appendChild(chip);
   }
 
-  /* Row shift handles */
-  const charges = ex.bub_row_charges();
-  $('bc-row-charges').textContent = `⚡${charges}`;
-  const hintKind = (hintMove >> 16) & 3;
-  const hintRow = (hintMove >> 6) & 63;
-  document.querySelectorAll('.bc-row-btn').forEach((btn) => {
-    const r = Number(btn.dataset.row);
-    btn.disabled = charges <= 0 || ex.bub_won() === 1;
-    btn.classList.toggle('is-hint', hintMove !== 0 && hintKind === 2 && hintRow === r);
-  });
-
+  renderCommandPanel();
   renderProgramStrip();
 }
 
-function popcount32(x) {
-  let n = 0;
-  for (let i = 0; i < 32; i++) if ((x >>> i) & 1) n++;
-  return n;
+function renderCommandPanel() {
+  if (!C) return;
+  const ex = C.ex;
+  const pal = ex.bub_palette() >>> 0;
+  const charges = ex.bub_op_charges();
+  const won = ex.bub_won() === 1;
+
+  const chEl = $('bc-op-charges');
+  chEl.textContent = charges > 0 ? `⚡ ${charges} left` : '⚡ 0 left (2× cascade +1)';
+  chEl.classList.toggle('is-empty', charges <= 0);
+
+  /* Step prompt bar (Bubble Rows style) */
+  const stepBar = $('bc-step-bar');
+  if (armedOp && charges > 0 && !won) {
+    const meta = CMD_LIST.find((c) => c.op === armedOp);
+    if (meta && meta.kind === 'shift') {
+      $('bc-step-msg').textContent = `${meta.name} (${meta.cap}): Tap any single bubble to shift`;
+      $('bc-step-undo').hidden = true;
+    } else if (meta) {
+      if (armedSrc < 0) {
+        $('bc-step-msg').textContent = `${meta.name}: 1. Tap Bubble A (source)`;
+        $('bc-step-undo').hidden = true;
+      } else {
+        const sv = ex.bub_reg(armedSrc) >>> 0;
+        const lbl = save.detailsOn ? `x${armedSrc} (${sv})` : `${sv}`;
+        $('bc-step-msg').textContent = `${meta.name}: 1. Source ${lbl} → 2. Tap adjacent Target B`;
+        $('bc-step-undo').hidden = false;
+      }
+    }
+    stepBar.hidden = false;
+  } else {
+    stepBar.hidden = true;
+  }
+
+  /* Command buttons at bottom */
+  const bar = $('bc-cmd-bar');
+  bar.replaceChildren();
+  for (const item of CMD_LIST) {
+    const unlocked = Boolean((pal >>> item.op) & 1);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bc-cmd-btn' + (armedOp === item.op ? ' is-armed' : '');
+    btn.disabled = !unlocked || charges <= 0 || won;
+    btn.title = unlocked
+      ? `${item.name}: ${item.cap} (uses 1 charge)`
+      : `Unlocks in a later stage`;
+    const opLbl = document.createElement('span');
+    opLbl.className = 'bc-cmd-op';
+    opLbl.textContent = unlocked ? item.name : `🔒 ${item.name}`;
+    const capLbl = document.createElement('span');
+    capLbl.className = 'bc-cmd-cap';
+    capLbl.textContent = item.cap;
+    btn.append(opLbl, capLbl);
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      if (armedOp === item.op) {
+        disarmCommand();
+      } else {
+        armedOp = item.op;
+        armedSrc = -1;
+        selectedCell = -1;
+        renderCommandPanel();
+        scheduleDraw();
+      }
+    });
+    bar.appendChild(btn);
+  }
+}
+
+function disarmCommand() {
+  armedOp = 0;
+  armedSrc = -1;
+  selectedCell = -1;
+  renderCommandPanel();
+  scheduleDraw();
 }
 
 function renderProgramStrip() {
@@ -621,112 +716,6 @@ function renderProgramStrip() {
   list.scrollTop = list.scrollHeight;
 }
 
-/* ---------- Op-Drag Wheel with Striped Ghost Previews (#89) ---------- */
-function openOpWheel(src, dst) {
-  if (!C) return;
-  const ex = C.ex;
-  wheelPair = { src, dst };
-  $('bc-row-popover').hidden = true;
-  const grid = $('bc-wheel-grid');
-  grid.replaceChildren();
-  const srcVal = ex.bub_reg(src) >>> 0;
-  const dstVal = ex.bub_reg(dst) >>> 0;
-  const srcLbl = save.detailsOn ? `x${src} (${srcVal})` : `${srcVal}`;
-  const dstLbl = save.detailsOn ? `x${dst} (${dstVal})` : `${dstVal}`;
-  $('bc-wheel-title').textContent = `Op: ${srcLbl} → ${dstLbl}`;
-
-  /* Always offer Swap (3x xor) first */
-  const swapCard = document.createElement('button');
-  swapCard.type = 'button';
-  swapCard.className = 'bc-op-card';
-  const swInfo = document.createElement('span');
-  swInfo.className = 'bc-op-info';
-  const swName = document.createElement('span');
-  swName.className = 'bc-op-name';
-  swName.textContent = 'swap';
-  const swSub = document.createElement('span');
-  swSub.className = 'bc-op-sub';
-  swSub.textContent = '3× xor';
-  swInfo.append(swName, swSub);
-  swapCard.append(makeChipCanvas(srcVal, 28), swInfo);
-  swapCard.addEventListener('click', () => {
-    closeWheels();
-    execCoreAction(() => ex.bub_swap(src, dst), OP_SWAP, dst);
-  });
-  grid.appendChild(swapCard);
-
-  /* Unlocked ALU ops with live striped ghost previews */
-  const pal = ex.bub_palette() >>> 0;
-  for (const op of [OP_XOR, OP_OR, OP_AND, OP_ADD, OP_SUB]) {
-    if (!((pal >>> op) & 1)) continue;
-    const prev = ex.bub_preview_op(op, src, dst) >>> 0;
-    if (prev === 0xFFFFFFFF) continue;
-    const meta = OP_META[op];
-    const card = document.createElement('button');
-    card.type = 'button';
-    card.className = 'bc-op-card';
-    const info = document.createElement('span');
-    info.className = 'bc-op-info';
-    const nm = document.createElement('span');
-    nm.className = 'bc-op-name';
-    nm.textContent = `${meta.name} → ${prev}`;
-    const sb = document.createElement('span');
-    sb.className = 'bc-op-sub';
-    sb.textContent = prev === 0 ? 'clears to 0' : meta.caption;
-    info.append(nm, sb);
-    card.append(makeChipCanvas(prev, 28), info);
-    card.addEventListener('click', () => {
-      closeWheels();
-      execCoreAction(() => ex.bub_op_drag(op, src, dst), op, dst);
-    });
-    grid.appendChild(card);
-  }
-
-  $('bc-op-wheel').hidden = false;
-  scheduleDraw();
-}
-
-function openRowPopover(row) {
-  if (!C) return;
-  const ex = C.ex;
-  if (ex.bub_row_charges() <= 0 || ex.bub_won()) return;
-  closeWheels();
-  const pal = ex.bub_palette() >>> 0;
-  $('bc-row-pop-title').textContent = `Row ${row} (x${row * COLS}–x${row * COLS + 7}) — shift lane (⚡${ex.bub_row_charges()} left)`;
-  const box = $('bc-row-pop-btns');
-  box.replaceChildren();
-
-  const ops = [{ op: OP_SLLI, isSrli: 0, label: 'slli 1 (×2)', sub: 'Shift every stripe one colour up' }];
-  if ((pal >>> OP_SRLI) & 1) {
-    ops.push({ op: OP_SRLI, isSrli: 1, label: 'srli 1 (÷2)', sub: 'Shift every stripe one colour down' });
-  }
-  for (const item of ops) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'bc-op-card';
-    const info = document.createElement('span');
-    info.className = 'bc-op-info';
-    const nm = document.createElement('span'); nm.className = 'bc-op-name'; nm.textContent = item.label;
-    const sb = document.createElement('span'); sb.className = 'bc-op-sub'; sb.textContent = item.sub;
-    info.append(nm, sb);
-    btn.appendChild(info);
-    btn.addEventListener('click', () => {
-      closeWheels();
-      execCoreAction(() => ex.bub_row_op(row, item.isSrli), item.op, row * COLS + 3);
-    });
-    box.appendChild(btn);
-  }
-  $('bc-row-popover').hidden = false;
-}
-
-function closeWheels() {
-  wheelPair = null;
-  selectedCell = -1;
-  $('bc-op-wheel').hidden = true;
-  $('bc-row-popover').hidden = true;
-  scheduleDraw();
-}
-
 /* ---------- Executing Core Actions & Processing Events ---------- */
 function snapshotRegs() {
   for (let i = 0; i < CELLS; i++) prevRegs[i] = C.ex.bub_reg(i) >>> 0;
@@ -746,7 +735,6 @@ function execCoreAction(fn, opUsed, focusCell) {
   hintMove = 0;
   $('bc-hint-banner').hidden = true;
 
-  /* Detect stripe morphs (150ms animation #88) & XOR cancelled band dissolve */
   const nowTs = performance.now();
   for (let i = 1; i < CELLS; i++) {
     const nv = ex.bub_reg(i) >>> 0;
@@ -761,13 +749,12 @@ function execCoreAction(fn, opUsed, focusCell) {
     }
   }
 
-  /* Drain C events for FX + sound */
   let maxDepth = 0;
   let evType;
   while ((evType = ex.bub_event()) !== 0) {
     const a = ex.bub_ev_a() >>> 0;
     const b = ex.bub_ev_b() >>> 0;
-    if (evType === 2 || evType === 9) { /* BBE_POP or BBE_CASCADE */
+    if (evType === 2 || evType === 9) {
       const depth = evType === 9 ? Math.max(2, b) : 1;
       if (depth > maxDepth) maxDepth = depth;
       playPop(depth);
@@ -779,12 +766,12 @@ function execCoreAction(fn, opUsed, focusCell) {
           addParticles(x, y, col, 8);
         }
       }
-    } else if (evType === 13) { /* BBE_ROW_OP */
+    } else if (evType === 1 && (opUsed === OP_SLLI || opUsed === OP_SRLI)) {
       playShiftSound();
-    } else if (evType === 11) { /* BBE_POWERUP */
+    } else if (evType === 11) {
       const { x, y } = cellCenter(a);
       addFloater(x, y, b === PWR_RAINBOW ? 'li 255!' : b === PWR_MASK ? 'andi 3×3!' : 'slli row!', '#5B3B8C');
-    } else if (evType === 14) { /* BBE_STUCK_CLEAR */
+    } else if (evType === 14) {
       const { x, y } = cellCenter(a);
       addFloater(x, y, 'Bit cleared!', '#166534');
     }
@@ -803,9 +790,7 @@ function execCoreAction(fn, opUsed, focusCell) {
   renderHud();
   scheduleDraw();
 
-  if (ex.bub_won() === 1) {
-    onStageWon();
-  }
+  if (ex.bub_won() === 1) onStageWon();
 }
 
 function onStageWon() {
@@ -854,7 +839,11 @@ function maybeShowNewToy(stage) {
     if (!meta || !((pal >>> op) & 1)) continue;
     if (stage >= meta.introStage && !save.seenOps[op]) {
       $('bc-toy-title').textContent = `New RV32I Op: ${meta.name} (${meta.short})`;
-      $('bc-toy-desc').textContent = meta.demo;
+      $('bc-toy-desc').textContent = op === OP_SLLI
+        ? 'Tap slli in the command bar below, then tap any single bubble to double it (×2)!'
+        : op === OP_SRLI
+          ? 'Tap srli in the command bar below, then tap any single bubble to halve it (÷2)!'
+          : meta.demo;
       $('bc-toy-lesson').href = meta.lesson;
       toyBanner.dataset.op = String(op);
       toyBanner.hidden = false;
@@ -876,7 +865,9 @@ function startStage(stageIdx, opts = {}) {
   C.ex.bub_set_endless(chillMode ? 1 : 0);
   C.ex.bub_start_match3(curStage, curSeed);
   snapshotRegs();
-  closeWheels();
+  armedOp = 0;
+  armedSrc = -1;
+  selectedCell = -1;
   hintMove = 0;
   $('bc-hint-banner').hidden = true;
   $('bc-modal').hidden = true;
@@ -968,7 +959,7 @@ function showMap(open) {
   else scheduleDraw();
 }
 
-/* ---------- Pointer Input (Tap Swap + Op-Drag Wheel) ---------- */
+/* ---------- Pointer Input (Direct Swap by default; Armed Bottom Command targets board) ---------- */
 function cellFromPointer(e) {
   const rect = canvas.getBoundingClientRect();
   const pad = 10 / canvas.width;
@@ -980,12 +971,6 @@ function cellFromPointer(e) {
   return r * COLS + c;
 }
 
-function areAdjacent(a, b) {
-  const ra = Math.floor(a / COLS), ca = a % COLS;
-  const rb = Math.floor(b / COLS), cb = b % COLS;
-  return Math.abs(ra - rb) + Math.abs(ca - cb) === 1;
-}
-
 canvas.addEventListener('pointerdown', (e) => {
   if (!C || C.ex.bub_won()) return;
   const idx = cellFromPointer(e);
@@ -994,7 +979,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 
 canvas.addEventListener('pointermove', (e) => {
-  if (!dragStart || dragStart.dragged) return;
+  if (!dragStart || dragStart.dragged || armedOp !== 0) return;
   const dx = e.clientX - dragStart.x;
   const dy = e.clientY - dragStart.y;
   if (Math.hypot(dx, dy) < 20) return;
@@ -1005,25 +990,62 @@ canvas.addEventListener('pointermove', (e) => {
   if (nr >= 0 && nr < ROWS && nc >= 0 && nc < COLS) {
     const dst = nr * COLS + nc;
     if (dst > 0 && !((C.ex.bub_junk_mask() >>> dst) & 1)) {
-      openOpWheel(dragStart.idx, dst);
+      selectedCell = -1;
+      execCoreAction(() => C.ex.bub_swap(dragStart.idx, dst), OP_SWAP, dst);
     }
   }
 });
 
-canvas.addEventListener('pointerup', (e) => {
+canvas.addEventListener('pointerup', () => {
   if (!dragStart) return;
   const wasDrag = dragStart.dragged;
   const idx = dragStart.idx;
   dragStart = null;
   if (wasDrag || !C || C.ex.bub_won()) return;
 
+  /* Mode 1: Bottom command is armed (single-bubble shift OR 2-bubble bitwise/ALU op) */
+  if (armedOp !== 0) {
+    if (armedOp === OP_SLLI || armedOp === OP_SRLI) {
+      const op = armedOp;
+      const isSrli = op === OP_SRLI ? 1 : 0;
+      disarmCommand();
+      execCoreAction(() => C.ex.bub_cell_shift(idx, isSrli), op, idx);
+      return;
+    }
+    /* Two-bubble bitwise/ALU op: step 1 = source A, step 2 = adjacent target B */
+    if (armedSrc < 0) {
+      armedSrc = idx;
+      renderCommandPanel();
+      scheduleDraw();
+      return;
+    }
+    if (armedSrc === idx) {
+      armedSrc = -1;
+      renderCommandPanel();
+      scheduleDraw();
+      return;
+    }
+    if (areAdjacent(armedSrc, idx)) {
+      const op = armedOp;
+      const src = armedSrc;
+      disarmCommand();
+      execCoreAction(() => C.ex.bub_op_drag(op, src, idx), op, idx);
+      return;
+    }
+    /* Tapped a non-adjacent bubble -> switch source A to it */
+    armedSrc = idx;
+    renderCommandPanel();
+    scheduleDraw();
+    return;
+  }
+
+  /* Mode 2: Default direct Swap on tapping two adjacent bubbles */
   if (selectedCell > 0 && areAdjacent(selectedCell, idx)) {
-    openOpWheel(selectedCell, idx);
+    const a = selectedCell;
     selectedCell = -1;
+    execCoreAction(() => C.ex.bub_swap(a, idx), OP_SWAP, idx);
   } else {
     selectedCell = (selectedCell === idx) ? -1 : idx;
-    $('bc-op-wheel').hidden = true;
-    $('bc-row-popover').hidden = true;
     scheduleDraw();
   }
 });
@@ -1046,11 +1068,12 @@ for (let d = 0; d < 3; d++) {
   });
 }
 
-document.querySelectorAll('.bc-row-btn').forEach((btn) => {
-  btn.addEventListener('click', () => openRowPopover(Number(btn.dataset.row)));
+$('bc-step-undo').addEventListener('click', () => {
+  armedSrc = -1;
+  renderCommandPanel();
+  scheduleDraw();
 });
-$('bc-wheel-cancel').addEventListener('click', closeWheels);
-$('bc-row-pop-cancel').addEventListener('click', closeWheels);
+$('bc-step-cancel').addEventListener('click', disarmCommand);
 
 $('bc-map-toggle').addEventListener('click', () => showMap($('bc-map-view').hidden));
 $('bc-open-map-btn').addEventListener('click', () => showMap(true));
@@ -1070,6 +1093,7 @@ $('bc-details-btn').addEventListener('click', () => {
   save.detailsOn = !save.detailsOn;
   writeSave(save);
   $('bc-details-btn').setAttribute('aria-pressed', String(save.detailsOn));
+  renderCommandPanel();
   renderProgramStrip();
   scheduleDraw();
 });
@@ -1099,12 +1123,12 @@ $('bc-hint-btn').addEventListener('click', () => {
   const a = (hintMove >> 6) & 63;
   const b = hintMove & 63;
   if (kind === 0) {
-    $('bc-hint-msg').textContent = `💡 Hint: Swap highlighted bubbles (x${a} ↔ x${b})!`;
+    $('bc-hint-msg').textContent = `💡 Hint: Swap the highlighted bubbles (x${a} ↔ x${b})!`;
   } else if (kind === 1) {
     const nm = OP_META[op]?.name || 'op';
-    $('bc-hint-msg').textContent = `💡 Hint: Drag x${a} onto x${b} and choose ${nm}!`;
+    $('bc-hint-msg').textContent = `💡 Hint: Click ${nm} below, tap x${a} then x${b}!`;
   } else {
-    $('bc-hint-msg').textContent = `💡 Hint: Tap Row Handle R${a} and shift (${op === OP_SRLI ? 'srli' : 'slli'})!`;
+    $('bc-hint-msg').textContent = `💡 Hint: Click ${op === OP_SRLI ? 'srli' : 'slli'} below and tap a bubble in row ${a}!`;
   }
   $('bc-hint-banner').hidden = false;
   renderHud();
@@ -1121,7 +1145,7 @@ async function init() {
   $('bc-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
   $('bc-details-btn').setAttribute('aria-pressed', String(save.detailsOn));
   syncDifficultyButtons();
-  C = await loadCore('./core.wasm?v=20261215.43');
+  C = await loadCore('./core.wasm?v=20261215.44');
   startStage(curStage);
 }
 

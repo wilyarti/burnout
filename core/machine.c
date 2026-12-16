@@ -1545,6 +1545,8 @@ u32  bub_moves(void) { return g_machine.bub.moves; }
 u32  bub_budget(void) { return g_machine.bub.budget; }
 u32  bub_over_budget(void) { return g_machine.bub.over_budget; }
 u32  bub_row_charges(void) { return g_machine.bub.row_charges; }
+u32  bub_op_charges(void) { return g_machine.bub.op_charges; }
+u32  bub_cell_shift(u32 cell, u32 is_srli) { return bb_exec_cell_shift(&g_machine.bub, cell, is_srli); }
 u32  bub_build_count(void) { return g_machine.bub.build_count; }
 u32  bub_strip_len(void) { return g_machine.bub.full_board ? g_machine.bub.m3_strip_n : g_machine.bub.n; }
 u32  bub_prog_word(u32 i) { return bb_encode_ins(bb_ins(0, i)); }

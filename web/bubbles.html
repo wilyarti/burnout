@@ -10,13 +10,13 @@
 <meta name="theme-color" content="#F7F1E5">
 <title>BURNOUT · Register Crush</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bubbles_crush.css?v=20261215.43">
-<script type="module" src="bubbles_crush.js?v=20261215.43"></script>
+<link rel="stylesheet" href="bubbles_crush.css?v=20261215.44">
+<script type="module" src="bubbles_crush.js?v=20261215.44"></script>
 </head>
 <body>
 <div class="bc-app">
   <header class="bc-topbar">
-    <a class="bc-pill bc-back" href="index.html?v=20261215.43">← BURNOUT</a>
+    <a class="bc-pill bc-back" href="index.html?v=20261215.44">← BURNOUT</a>
     <div class="bc-title-wrap">
       <span class="bc-logo">🫧 Register Crush</span>
       <span id="bc-unlock-pill" class="bc-subpill">Lv 0 · Stage 1</span>
@@ -108,43 +108,32 @@
       <button id="bc-hint-close" class="bc-btn bc-btn-soft bc-btn-xs" type="button">✕</button>
     </div>
 
-    <!-- 8x4 Register Grid Canvas + Row Shift Handles -->
-    <div class="bc-board-row">
-      <div class="bc-board-shell">
-        <canvas id="bc-canvas" class="bc-canvas" width="640" height="340" aria-label="8 by 4 RV32I register board"></canvas>
-      </div>
-      <div class="bc-row-handles" aria-label="Row lane shift ops">
-        <div id="bc-row-charges" class="bc-row-charges" title="Row shift charges">⚡1</div>
-        <button class="bc-row-btn" data-row="0" type="button" title="Shift Row 0 (x0–x7)">R0 «</button>
-        <button class="bc-row-btn" data-row="1" type="button" title="Shift Row 1 (x8–x15)">R1 «</button>
-        <button class="bc-row-btn" data-row="2" type="button" title="Shift Row 2 (x16–x23)">R2 «</button>
-        <button class="bc-row-btn" data-row="3" type="button" title="Shift Row 3 (x24–x31)">R3 «</button>
-      </div>
+    <!-- Full-Width 8x4 Register Grid Canvas (drag/tap two neighbours to swap directly) -->
+    <div class="bc-board-shell">
+      <canvas id="bc-canvas" class="bc-canvas" width="640" height="340" aria-label="8 by 4 RV32I register board"></canvas>
     </div>
 
-    <!-- Row Op Popover (slli / srli on selected row) -->
-    <div id="bc-row-popover" class="bc-op-wheel" hidden aria-label="Row shift options">
-      <div class="bc-wheel-head">
-        <span id="bc-row-pop-title" class="bc-wheel-title">Row 0 lane op</span>
-        <button id="bc-row-pop-cancel" class="bc-btn bc-btn-soft bc-btn-xs" type="button">Cancel</button>
+    <!-- Bottom Command Panel (Single-Bubble Shifts & Limited Bitwise/ALU Ops) -->
+    <section id="bc-cmd-panel" class="bc-cmd-panel" aria-label="RV32I Commands">
+      <div class="bc-cmd-head">
+        <span class="bc-cmd-title">⚡ RV32I Commands <small>(drag or tap 2 to swap)</small></span>
+        <span id="bc-op-charges" class="bc-charges" title="Recharge +1 on a 2× cascade">⚡ 3 left</span>
       </div>
-      <div id="bc-row-pop-btns" class="bc-wheel-grid"></div>
-    </div>
-
-    <!-- Op-Drag Radial/Pill Wheel with Striped Ghost Previews -->
-    <div id="bc-op-wheel" class="bc-op-wheel" hidden aria-label="Choose RV32I operation">
-      <div class="bc-wheel-head">
-        <span id="bc-wheel-title" class="bc-wheel-title">Choose op on neighbour</span>
-        <button id="bc-wheel-cancel" class="bc-btn bc-btn-soft bc-btn-xs" type="button">Cancel</button>
+      <div id="bc-step-bar" class="bc-step-bar" hidden aria-live="polite">
+        <span id="bc-step-msg" class="bc-step-msg"></span>
+        <div class="bc-step-actions">
+          <button id="bc-step-undo" class="bc-btn bc-btn-soft bc-btn-xs" type="button" hidden>← Undo tap</button>
+          <button id="bc-step-cancel" class="bc-btn bc-btn-soft bc-btn-xs" type="button">Cancel</button>
+        </div>
       </div>
-      <div id="bc-wheel-grid" class="bc-wheel-grid"></div>
-    </div>
+      <div id="bc-cmd-bar" class="bc-cmd-bar"></div>
+    </section>
 
     <!-- Live RV32I Program Strip -->
     <section class="bc-strip-box" aria-label="RV32I Program Strip">
       <div class="bc-strip-head">
         <span class="bc-strip-title">📜 RV32I Program Strip <small id="bc-strip-count">(0 ops)</small></span>
-        <span id="bc-replay-pill" class="bc-replay-pill">✓ Verified</span>
+        <span id="bc-replay-pill" class="bc-replay-pill">✓ Replay verified</span>
       </div>
       <ol id="bc-strip-list" class="bc-strip-list"></ol>
     </section>
