@@ -5,6 +5,7 @@
 // Colours: one pastel per bit value (1..128), chosen in OKLab for similar lightness and wide hue spread, then searched so every
 // pair stays apart under normal vision, protanopia and deuteranopia (min OKLab distance about 0.07). Each bit also has a shape,
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
+import { makeOpIcon } from './op_icons.js?v=20261216.99';
 import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.23';
 
 const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
@@ -137,7 +138,7 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   const opsRow = h('div', 'bb-ops');
   const deltaRow = h('div', 'bb-delta'); deltaRow.hidden = true;
   const dMinus = h('button', 'bb-op', ''), dPlus = h('button', 'bb-op', '');
-  for (const [b, t, c] of [[dMinus, 'addi x5, x5, -1', 'row up'], [dPlus, 'addi x5, x5, 1', 'row down']]) { b.type = 'button'; b.append(h('b', null, t), h('small', null, c)); deltaRow.append(b); }
+  for (const [b, t, c] of [[dMinus, 'addi x5, x5, -1', 'row up'], [dPlus, 'addi x5, x5, 1', 'row down']]) { b.type = 'button'; const ic = makeOpIcon('addi', 'op-ic bb-op-ic'); if (ic) b.append(ic); b.append(h('b', null, t), h('small', null, c)); deltaRow.append(b); }
   dMinus.addEventListener('click', () => onDelta(-1, false)); dPlus.addEventListener('click', () => onDelta(1, false));
   builder.append(prompt, opsRow, deltaRow);
   const ctl = h('div', 'bb-ctl');
@@ -148,6 +149,8 @@ export function createBubbles({ C, ex, root, store, persist, look, sfx, lockin }
   root.replaceChildren(hud, top, phases, tutorBar, msg, stage, progHead, prog, builder, ctl, hand);
   for (let op = 1; op <= OP_MAX; op++) {
     const b = h('button', 'bb-op'); b.type = 'button'; b.dataset.op = OPS[op];
+    const ic = makeOpIcon(OPS[op], 'op-ic bb-op-ic');
+    if (ic) b.append(ic);
     b.append(h('b', null, OPS[op]), h('small', null, CAPTION[op]));
     b.addEventListener('click', () => onOp(op, false)); opEl[op] = b; opsRow.append(b);
   }
