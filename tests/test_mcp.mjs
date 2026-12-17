@@ -213,11 +213,11 @@ try {
   assert.equal(tolHard.tolerance, 120);
   assert.equal(tolHard.diff_mult_x100, 200);
 
-  // 4. Rule 1: Drone farm pays 0 Bytes; early CPU boot blocked; locked ops rejected before lesson+quiz
+  // 4. Funnel economy: Drone mining pays Bytes into shared bank; early CPU boot blocked; locked ops rejected
   await tool('drone_set_program', { code: 'sw x0, REPAIR(gp)' });
   const drStep = await tool('drone_step', { ticks: 24 });
-  assert.equal(drStep.bytes_earned, 0, 'Rules v2: drone farm must pay 0 Bytes');
-  assert.equal(drStep.bytes_total, 0);
+  assert.ok(drStep.bytes_earned > 0, `Drone mining must earn Bytes (got ${drStep.bytes_earned})`);
+  assert.equal(drStep.bytes_total, drStep.bytes_earned);
 
   const earlyBoot = await tool('memtree_boot_cpu');
   assert.equal(earlyBoot.ok, false);

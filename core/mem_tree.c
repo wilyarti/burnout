@@ -740,10 +740,11 @@ void mt_init(MemTreeState *s) {
     mt_select_region(s, 0u);
 }
 
-/* Rule 1: Drone farm no longer pays Bytes. Kept as a no-op symbol for binary compatibility. */
+/* Credit drone-mined Bytes into the shared single-currency Byte bank. */
 void mt_credit_drone_bytes(MemTreeState *s, u32 delta) {
-    (void)s;
-    (void)delta;
+    if (!s || delta == 0u) return;
+    s->recovered_bytes += delta;
+    s->total_bytes_earned += delta;
 }
 
 u32 mt_broken_bits_word(const MemTreeState *s, u32 row) {

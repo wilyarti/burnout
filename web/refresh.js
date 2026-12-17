@@ -318,9 +318,16 @@ function syncMtBytesFromRfBank(saveNow = true) {
   if (memTree) memTree.syncExternalBytes(saveNow);
 }
 
-/* Rules v2 (Issue #86): Drone animation never pays Bytes */
+/* Drone mining feeds the shared single-currency Byte bank */
 function stepDroneTick() {
-  return ex.rf_step();
+  const before = ex.rf_bank_power() >>> 0;
+  const st = ex.rf_step();
+  const after = ex.rf_bank_power() >>> 0;
+  if (after > before && ex.mt_w_add_bytes) {
+    ex.mt_w_add_bytes(after - before);
+    if (memTree) memTree.syncExternalBytes(false);
+  }
+  return st;
 }
 
 function activeQuestIdx() {
@@ -1354,12 +1361,100 @@ function renderWideLeft() {
   el.append(romBox);
 }
 
+function renderFunnelTip() {
+  const box = $('rf-funnel-tip');
+  const stageEl = $('rf-funnel-stage');
+  const txtEl = $('rf-funnel-txt');
+  const codeEl = $('rf-funnel-code');
+  if (!box || !stageEl || !txtEl || !codeEl || !ex) return;
+
+  const w = ex.rf_w();
+  const h = ex.rf_h();
+  const ft = ex.rf_field_tier();
+  const bytes = ex.mt_w_recovered_bytes ? (ex.mt_w_recovered_bytes() >>> 0) : (ex.rf_bank_power() >>> 0);
+  const a64 = isArm64();
+
+  const n = ex.rf_prog_len();
+  let hasRepair = false, hasMove = false, hasLi = false, hasLoop = false, hasSense = false;
+  for (let i = 0; i < n; i++) {
+    const op = ex.rf_instr_op(i);
+    const imm = ex.rf_instr_imm(i);
+    if ((op === 5 && imm === 4) || (op >= 18 && op <= 20)) hasRepair = true;
+    if ((op === 5 && imm === 0) || op === 18) hasMove = true;
+    if (op === 0) hasLi = true;
+    if (op === 11 || (op >= 6 && op <= 9)) hasLoop = true;
+    if (op === 4 && (imm === 8 || imm === 24 || imm === 20)) hasSense = true;
+  }
+
+  let msg = '';
+  let hint = '';
+  if (ft === 0) {
+    if (!hasRepair) {
+      msg = 'Step 1: Add REPAIR to mine this bit (+1 B/t), then tap ▶ Run.';
+    } else if (bytes < 50) {
+      msg = `Mining +1 B/t (${bytes}/50 B). Let it mine + solve Bit in Map (+40 B) to unlock 2×1 & MOVE.`;
+    } else {
+      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 2×1 to unlock MOVE, li & j.`;
+    }
+    hint = a64
+      ? 'str xzr, [x28, #REPAIR]   // mine cell (+1 B/tick)'
+      : 'sw x0, REPAIR(gp)         # mine cell (+1 B/tick)';
+  } else if (ft === 1) {
+    if (!hasLi || !hasMove) {
+      msg = '2 bits live! Load EAST (1) into a reg, REPAIR, then MOVE east to mine both cells.';
+    } else if (!hasLoop) {
+      msg = 'Add j -8 at the end so the drone loops REPAIR + MOVE continuously (+2 B/t).';
+    } else if (bytes < 140) {
+      msg = `Sweeping 2×1 (${bytes}/140 B). Mine + solve Nibble in Map (+80 B) to unlock 4×1.`;
+    } else {
+      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 4×1 (Nibble).`;
+    }
+    hint = a64
+      ? 'mov x0, #EAST             // 1 = east\nstr xzr, [x28, #REPAIR]   // mine current cell\nstr x0, [x28, #MOVE]      // step east (wraps 2×1)\nb #-8                     // loop REPAIR + MOVE'
+      : 'li t0, EAST               # 1 = east\nsw x0, REPAIR(gp)         # mine current cell\nsw t0, MOVE(gp)           # step east (wraps 2×1)\nj -8                      # loop REPAIR + MOVE';
+  } else if (ft === 2) {
+    if (!hasMove || !hasLoop) {
+      msg = '4-bit strip! Load EAST, then loop REPAIR + MOVE to sweep all 4 cells (+4 B/t).';
+    } else if (bytes < 420) {
+      msg = `Sweeping 4×1 (${bytes}/420 B). Mine + solve Byte in Map to unlock 4×4 (2D grid).`;
+    } else {
+      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 4×4 (2D grid).`;
+    }
+    hint = a64
+      ? 'mov x0, #EAST\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]\nb #-8'
+      : 'li t0, EAST               # walk east across 4 bits\nsw x0, REPAIR(gp)         # mine cell\nsw t0, MOVE(gp)           # advance (wraps at edge)\nj -8                      # repeat';
+  } else if (ft === 3) {
+    if (!hasMove || !hasLoop) {
+      msg = '2D 4×4 grid! Sweep a row with a counter (addi + bne), then step SOUTH to the next row.';
+    } else if (bytes < 1400) {
+      msg = `2D grid (${bytes}/1400 B). Sweep rows with a counter + SOUTH step to save for 8×8.`;
+    } else {
+      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 8×8 (64-bit array).`;
+    }
+    hint = a64
+      ? 'mov x0, #EAST\nmov x1, #SOUTH\nmov x2, #4\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]\nsubs x2, x2, #1\ncbnz x2, #-12\nstr x1, [x28, #MOVE]\nb #-24'
+      : 'li t0, EAST               # row direction\nli t1, SOUTH              # next-row direction\nli t2, 4                  # 4 cells per row\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)\naddi t2, t2, -1\nbne t2, x0, -12           # finish row\nsw t1, MOVE(gp)           # drop down 1 row\nj -24                     # reset counter';
+  } else {
+    msg = hasSense
+      ? '8×8 smart sweeper active! Upgrade Clock Speed & ARM64 NEON for max Byte/tick.'
+      : '8×8 full array! Poll SENSE/CELL to skip Shorts (-4 B) and double-tap Deep faults (+2 B/t).';
+    hint = a64
+      ? 'ldr x3, [x28, #SENSE]\ncbz x3, #8\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]'
+      : 'lw t3, SENSE(gp)          # 1=needs repair, 0=healthy\nbeq t3, x0, 8             # skip healthy cells\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)';
+  }
+
+  stageEl.textContent = `${w}×${h}`;
+  txtEl.textContent = msg;
+  codeEl.textContent = hint;
+}
+
 function renderAll(nowTs) {
   renderHud();
   renderCanvas(nowTs);
   renderShopStrip();
   renderWideLeft();
   renderProgram();
+  renderFunnelTip();
 }
 
 /* --- 4-Branch Microcontroller Skill Tree Sheet (does NOT stop live repair!) --- */
@@ -2335,7 +2430,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261217.112');
+  core = await loadCore('./refresh.wasm?v=20261217.103');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -2655,6 +2750,16 @@ async function boot() {
     telemetry.emit('sandbox_reset', {});
     showBanner('Drone reset to (0,0) and capacitor recharged — bank ⚡ kept.', false);
     renderAll();
+  });
+
+  $('rf-funnel-hint-btn')?.addEventListener('click', () => {
+    const codeEl = $('rf-funnel-code');
+    const btn = $('rf-funnel-hint-btn');
+    if (!codeEl || !btn) return;
+    const open = codeEl.hidden;
+    codeEl.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? 'Hide' : '💡 Hint';
   });
 
   $('rf-clear').addEventListener('click', () => {

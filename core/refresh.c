@@ -434,6 +434,8 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
     if (op >= ROP_ARM_POST_MINE) return 0u;
     u32 t = s->farm_mode ? s->unlocked_tier
                          : (s->level > s->unlocked_tier ? s->level : s->unlocked_tier);
+    /* Expanding board to 2x1 (two bits) or larger unlocks MOVE, li, and j */
+    if (s->farm_mode && s->field_tier >= 1u && t < 2u) t = 2u;
     switch (op) {
     case ROP_SW:
         if (rs1 == R_GP && imm == REF_OFF_MINE) return 1u;
@@ -1796,7 +1798,9 @@ u32 ref_step(RefreshState *s) {
         delta = gen + (i32)rich_bonus - cost;
         s->net_last = delta;
         s->power += delta;
-        /* Rules v2 (Issue #86): drone farm is animation/flavour only — 0 Byte income */
+        if (delta > 0) {
+            s->bank_power += (u32)delta;
+        }
         s->ticks++;
 
         /* Rolling 32-tick power rate * 10 */
@@ -2160,6 +2164,7 @@ static u32 ref_sync_field_tier(RefreshState *s, u32 min_tier) {
         s->ttl[i] = 0u; s->flash[i] = 0u; s->tough_hits[i] = 0u;
     }
     s->field_tier = min_tier;
+    if (s->field_tier >= 1u && s->unlocked_tier < 2u) s->unlocked_tier = 2u;
     refresh_farm_params(s);
     for (u32 bank = 0u; bank < REF_BANKS; bank++) {
         u32 base = bank * REF_CELLS;
