@@ -2,6 +2,10 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles/scripts (strict CSP). All execution & grading in web/bridge.wasm.
 
+import {
+  earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill,
+} from './hub_economy.js?v=20261217.118';
+
 const SAVE_KEY = 'burnout_bridge_v1';
 const REGS = ['x0', 'sp', 'a0', 'a1', 'a2', 'a3', 't0', 't1', 't2', 's0'];
 const REG_MAP = Object.fromEntries(REGS.map((r, i) => [r, i]));
@@ -124,11 +128,24 @@ function bitsToFloatStr(u) {
 
 function saveSolved() {
   try {
+    const mask = ex.br_solved_mask() >>> 0;
+    const puz = ex.br_active_puzzle();
     localStorage.setItem(SAVE_KEY, JSON.stringify({
-      solvedMask: ex.br_solved_mask(),
-      puzzle: ex.br_active_puzzle(),
+      solvedMask: mask,
+      puzzle: puz,
       theme: document.documentElement.dataset.theme || 'pastel',
     }));
+    if (((mask >>> puz) & 1) === 1) {
+      const rewardBytes = 40 + puz * 10;
+      earnSharedBytes(rewardBytes, 'bridge', {
+        idempotencyKey: `bridge:puz_${puz}`,
+        clear: true,
+        label: `Bridge Puzzle #${puz + 1} (+${rewardBytes} B)`,
+      });
+      recordMastery('pipeline_hw', 24, { gameId: 'bridge', subskill: `bridge_p${puz + 1}`, clear: true });
+      recordMastery('control_flow', 10, { gameId: 'bridge', subskill: 'cisc_lower' });
+      recordMastery('memory_ptrs', 10, { gameId: 'bridge', subskill: 'sram_patch' });
+    }
   } catch {}
 }
 
@@ -262,6 +279,8 @@ async function boot() {
   const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
   ex = instance.exports;
   ex.br_init();
+  mountSharedStatusPill(document.querySelector('.br-bar'), { className: 'br-btn', compact: true });
+  recordGameSession('bridge');
 
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');

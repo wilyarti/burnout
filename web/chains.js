@@ -1,7 +1,10 @@
 // BURNOUT: Chains — Visual Linked-List Assembly Game with Candy Crush-style DDA Pointer Faults.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261215.23';
+import { loadCore } from './core.js?v=20261217.118';
 import { drawRobot } from './world.js?v=20261215.23';
+import {
+  earnSharedBytes, addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill,
+} from './hub_economy.js?v=20261217.118';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -248,7 +251,17 @@ function renderAll() {
 function handleStatus(st) {
   if (st === 1) {
     stopRun();
-    showBanner(`★ Cleared ${STAGES[ex.ch_w_stage()].name}! (+100 pts · Streak ${ex.ch_w_win_streak()})`, true);
+    const sIdx = ex.ch_w_stage();
+    const rewardBytes = 30 + sIdx * 10;
+    const res = earnSharedBytes(rewardBytes, 'chains', {
+      idempotencyKey: `chains:stage_${sIdx}`,
+      clear: true,
+      label: `Chains ${STAGES[sIdx].name} (+${rewardBytes} B)`,
+    });
+    recordMastery('memory_ptrs', 22, { gameId: 'chains', subskill: `linked_list_s${sIdx + 1}`, clear: true });
+    recordMastery('control_flow', 12, { gameId: 'chains', subskill: 'ptr_loop' });
+    const bTxt = res.awarded > 0 ? ` · +${res.awarded} B` : '';
+    showBanner(`★ Cleared ${STAGES[sIdx].name}! (+100 pts${bTxt} · Streak ${ex.ch_w_win_streak()})`, true);
   } else if (st === 3) {
     stopRun();
     const fNode = ex.ch_w_fault_node();
@@ -314,7 +327,15 @@ async function boot() {
   $('ch-hint-btn').addEventListener('click', () => showBanner('Hint: ' + STAGES[ex.ch_w_stage()].hint, false));
   $('ch-patch-btn').addEventListener('click', () => {
     if (ex.ch_w_patch_fault()) {
-      showBanner('🔧 Clutch Patch applied! Pointer repaired (+50 bonus) — resuming run!', true);
+      const sIdx = ex.ch_w_stage();
+      const res = earnSharedBytes(15, 'chains', {
+        idempotencyKey: `chains:clutch_${sIdx}`,
+        label: `Chains Clutch Pointer Patch (+15 B)`,
+      });
+      recordMastery('memory_ptrs', 14, { gameId: 'chains', subskill: 'sw_ptr_patch' });
+      addRobotCalm(5, 'chains');
+      const bTxt = res.awarded > 0 ? ` · +${res.awarded} B` : '';
+      showBanner(`🔧 Clutch Patch applied! Pointer repaired (+50 bonus${bTxt}) — resuming run!`, true);
       renderAll();
       startRun();
     }
@@ -337,6 +358,8 @@ async function boot() {
     else if (e.key === ' ') { e.preventDefault(); $('ch-step').click(); }
     else if (e.key >= '1' && e.key <= '6') { stopRun(); ex.ch_w_load_stage(Number(e.key) - 1); showBanner('', false); renderAll(); }
   });
+  mountSharedStatusPill(document.querySelector('.rf-bar'), { className: 'rf-btn rf-pill', compact: true });
+  recordGameSession('chains');
   renderAll();
 }
 

@@ -5,6 +5,7 @@
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { css, ramp, PASTELS, CYBER, ACID, HOTPINK, FAULT } from './palette.js?v=20261215.23';
 import { drawRobot } from './world.js?v=20261215.23';
+import { addRobotCalm, recordBitBash } from './hub_economy.js?v=20261217.118';
 
 const MBE_FLIP = 1, MBE_REJECT = 2, MBE_FIRE = 3, MBE_POP = 4, MBE_OVER = 6;
 const PK_DEAD = 0, PK_FALLING = 1, PK_LOCKED = 2;
@@ -40,7 +41,10 @@ const COL_OPS = [
   [MBO_SLLI, 'slli', 'x7 << 1',    '#11E3FF'],
   [MBO_SRLI, 'srli', 'x7 >> 1',    '#2DFF46'],
 ];
-const addStressRelief = (pts) => { try { const v = Number(localStorage.getItem('burnout_stress_relief_v1') || '0'); localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, (isFinite(v) ? v : 0) + pts))); } catch {} };
+const addStressRelief = (pts) => {
+  addRobotCalm(pts, 'in_bits');
+  recordBitBash({ kind: 'pop', gameId: 'in_bits', inputMode: 'keys', bitsUsed: 8 });
+};
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
 const bin8 = (v) => (v & 255).toString(2).padStart(8, '0').replace(/(.{4})(?=.)/g, '$1 ');

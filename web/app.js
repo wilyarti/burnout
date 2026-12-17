@@ -14,9 +14,12 @@ import { createGrid } from './grid.js?v=20261215.23';
 import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
 import { createWorld, createPlatformer } from './world.js?v=20261215.23';
-import { createMiniGames } from './minigames.js?v=20261215.23';
+import { createMiniGames } from './minigames.js?v=20261217.118';
 import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261215.23';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
+import {
+  earnSharedBytes, recordMastery, mountSharedStatusPill,
+} from './hub_economy.js?v=20261217.118';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -100,10 +103,21 @@ function persist() {
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 function parseRefreshDeepLink() {
-  const out = { p: null, ret: null };
+  const out = { p: null, ret: null, mode: null, miniId: null };
   try {
     const hstr = (location.hash || '').replace(/^#/, '');
     if (!hstr) return out;
+    const low = hstr.toLowerCase();
+    if (low === 'map' || low === 'world') { out.mode = 'world'; return out; }
+    if (low === 'bits') { out.mode = 'bits'; return out; }
+    if (low === 'bubbles') { out.mode = 'bubbles'; return out; }
+    if (low === 'grid') { out.mode = 'grid'; return out; }
+    if (low === 'mini' || low.startsWith('mini:')) {
+      out.mode = 'mini';
+      const sub = low.split(':')[1] || 'odo';
+      if (['odo', 'shift', 'fde', 'shelf', 'mc'].includes(sub)) out.miniId = sub;
+      return out;
+    }
     const params = new URLSearchParams(hstr);
     if (params.has('p')) {
       const n = Number(params.get('p'));
@@ -117,6 +131,18 @@ function parseRefreshDeepLink() {
   return out;
 }
 const refreshDeepLink = parseRefreshDeepLink();
+const CHAPTER_DOMAINS = [
+  'registers_alu', // Ch 0 Boot
+  'registers_alu', // Ch 1 Regs
+  'control_flow',  // Ch 2 PC / Branches
+  'binary_bits',   // Ch 3 Decoder / 32-bit
+  'bitwise_ops',   // Ch 4 ALU / Bitwise
+  'memory_ptrs',   // Ch 5 RAM / lw sw
+  'simd_vector',   // Ch 6 SIMD / Vector
+  'pipeline_hw',   // Ch 7 Pipeline
+  'pipeline_hw',   // Ch 8 Cache
+  'pipeline_hw',   // Ch 9 Boot
+];
 function recordLearnedPuzzle(p) {
   try {
     const raw = localStorage.getItem(LEARNED_PUZ_KEY);
@@ -124,6 +150,18 @@ function recordLearnedPuzzle(p) {
     const set = new Set(Array.isArray(arr) ? arr : []);
     set.add(p);
     localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(set)));
+    const ch = ex ? Math.max(0, Math.min(9, ex.puzzle_chapter(p) | 0)) : 0;
+    const rewardBytes = 20 + ch * 8;
+    earnSharedBytes(rewardBytes, 'campaign', {
+      idempotencyKey: `campaign:p_${p}`,
+      clear: true,
+      label: `Campaign Ch ${ch} Puzzle #${p} (+${rewardBytes} B)`,
+    });
+    recordMastery(CHAPTER_DOMAINS[ch] || 'registers_alu', 18, {
+      gameId: 'campaign',
+      subskill: `ch${ch}_p${p}`,
+      clear: true,
+    });
   } catch {}
 }
 
@@ -162,8 +200,14 @@ async function main() {
   special = createSpecial({ C, ex, root: $('specialcard'), sfx, onCheck: runTest });
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
+  mountSharedStatusPill(document.querySelector('.top-acts'), { className: 'pill', compact: true, prepend: true });
   const initP = (refreshDeepLink.p != null && refreshDeepLink.p < ex.puzzle_count()) ? refreshDeepLink.p : startIndex();
   selectPuzzle(initP);
+  if (refreshDeepLink.mode === 'world') openWorld();
+  else if (refreshDeepLink.mode === 'bits') openEmbeddedBits();
+  else if (refreshDeepLink.mode === 'bubbles') openBubbles();
+  else if (refreshDeepLink.mode === 'grid') openGrid();
+  else if (refreshDeepLink.mode === 'mini') openMiniGames(refreshDeepLink.miniId || 'odo');
   readyForSnap = true;
 }
 
@@ -839,7 +883,15 @@ function bitsUnlocked() {
 function syncSoundBtn(on) { const b = $('sound-btn'); if (!b) return; b.textContent = on ? '🔊' : '🔇'; b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 function renderTabs() { $('ch-bits').textContent = 'Bits ⚡'; }
 function openBits() {
-  location.href = 'bits.html?v=20261216.51';
+  location.href = 'bits.html?v=20261217.118';
+}
+function openEmbeddedBits() {
+  if (bitsOn) return;
+  stopRun(); cancelBoot(); closeSheet(); bloom.steady('pc', null, CYBER, 0.45);
+  if (bubOn) { bubOn = false; bub.hide(); }
+  if (gridOn) { gridOn = false; grid.hide(); }
+  if (worldOn) { worldOn = false; world.hide(); } mgOn = false; boot = false; bitsOn = true;
+  applyChapter(); bits.show(); persist();
 }
 function openBubbles() {
   if (bubOn) return;

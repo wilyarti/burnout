@@ -809,4 +809,24 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (bpFail) { console.log('bit_puzzle failed:', bpFail); fail++; } else console.log('bit_puzzle ok');
 }
 
+// Unified All Games Hub, Shared Bytes, Robot Calm & Bit-Bashing Mastery (web/games.* + web/hub_economy.js)
+{
+  let ghFail = 0;
+  const ghHtml = readFileSync(new URL('../web/games.html', import.meta.url), 'utf8');
+  const ghCss = readFileSync(new URL('../web/games.css', import.meta.url), 'utf8');
+  const ghJs = readFileSync(new URL('../web/games.js', import.meta.url), 'utf8');
+  const ecoJs = readFileSync(new URL('../web/hub_economy.js', import.meta.url), 'utf8');
+  if (!ghHtml.includes('Content-Security-Policy') || !ghHtml.includes('gh-domain-grid') || !ghHtml.includes('gh-bit-weights')) ghFail++;
+  if (/box-shadow/.test(ghCss)) ghFail++;
+  if (/\.innerHTML\b|\.outerHTML\b|\.style\./.test(ghJs)) ghFail++;
+  if (/\.innerHTML\b|\.outerHTML\b|\.style\./.test(ecoJs)) ghFail++;
+  if (!ecoJs.includes('recordBitBash') || !ecoJs.includes('addRobotCalm') || !ecoJs.includes('earnSharedBytes')) ghFail++;
+  // Verify every standalone HTML page links back to games.html
+  for (const page of ['../web/index.html', '../web/refresh.html', '../web/bits.html', '../web/bubbles.html', '../web/bit-puzzle.html', '../web/chains.html', '../web/bridge.html', '../web/skills.html']) {
+    const html = readFileSync(new URL(page, import.meta.url), 'utf8');
+    if (!html.includes('games.html')) ghFail++;
+  }
+  if (ghFail) { console.log('unified_games_hub failed:', ghFail); fail++; } else console.log('unified_games_hub ok');
+}
+
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

@@ -2,7 +2,7 @@
 // Loads core.wasm (no imports, fixed memory) and gives string helpers.
 export async function loadCore(url) {
   const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) throw new Error('core.wasm: HTTP ' + res.status);
+  if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
   const { instance } = await WebAssembly.instantiate(await res.arrayBuffer(), {});
   const ex = instance.exports;
   const dec = new TextDecoder();

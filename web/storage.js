@@ -3,7 +3,15 @@
 
 const DB_NAME = 'burnout_persist_v1';
 const STORE_NAME = 'kv';
-const BACKUP_KEYS = ['burnout.v1', 'burnout_refresh_v2', 'burnout_profile_v1'];
+const BACKUP_KEYS = [
+  'burnout.v1',
+  'burnout_refresh_v2',
+  'burnout_memtree_v3',
+  'burnout_profile_v1',
+  'burnout_hub_v1',
+  'burnout_reg_mastery_v1',
+  'burnout_bit_puzzle_v1',
+];
 
 let dbPromise = null;
 let persistedFlag = false;

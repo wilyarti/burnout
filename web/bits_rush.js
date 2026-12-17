@@ -12,8 +12,11 @@ import {
   comboMultiplier, speedRank, hex2, formatVal, sumFormula,
 } from './bits_engine.js?v=20261216.51';
 
+import {
+  addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill,
+} from './hub_economy.js?v=20261217.118';
+
 const SAVE_KEY = 'burnout_bits_blitz_v1';
-const STRESS_KEY = 'burnout_stress_relief_v1';
 
 // Vibrant lane & bit-key neon palette (bits 7..0)
 const KEY_COLORS = ['#FF33B8', '#FF4F7B', '#FF8C24', '#FFE44D', '#B6FF2E', '#2DFF7A', '#18E6FF', '#B05CFF'];
@@ -36,11 +39,8 @@ const h = (tag, cls, text) => {
 };
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-function addStressRelief(pts) {
-  try {
-    const v = Number(localStorage.getItem(STRESS_KEY) || '0');
-    localStorage.setItem(STRESS_KEY, String(Math.min(100, (Number.isFinite(v) ? v : 0) + pts)));
-  } catch {}
+function addStressRelief(pts, label = '') {
+  addRobotCalm(pts, 'bits_blitz', label);
 }
 
 function loadSave() {
@@ -504,6 +504,7 @@ function startRun() {
   hyperFlash = 0;
   lastComboShown = 0;
   lastTs = 0;
+  recordGameSession('bits_blitz');
   renderOverlay();
   syncInputDeck();
   syncHud();
@@ -698,6 +699,7 @@ function processEvents() {
   for (const ev of evs) {
     if (ev.type === 'flip') {
       audio.flip(ev.bit, ev.on);
+      recordBitBash({ kind: 'flip', gameId: 'bits_blitz', inputMode: state.inputMode, bit: ev.bit });
     } else if (ev.type === 'reject') {
       audio.reject();
       const el = keyEls[ev.bit];
@@ -709,6 +711,8 @@ function processEvents() {
       }
     } else if (ev.type === 'op') {
       audio.flip(ev.opId & 7, true);
+      const opName = String(ev.asm || '').trim().split(/\s+/)[0] || 'xori';
+      recordBitBash({ kind: 'op', gameId: 'bits_blitz', inputMode: state.inputMode, opName, imm: ev.reg });
     } else if (ev.type === 'clear') {
       audio.flip(0, false);
     } else if (ev.type === 'fire') {
@@ -724,7 +728,28 @@ function processEvents() {
       audio.pop(ev.combo, ev.speedGrade, ev.wasBoss);
       spawnExplosion(pos.cx, pos.cy, c, ev.wasBoss || ev.isClutch || ev.speedGrade === 'INSTANT');
       shakeAmt = Math.max(shakeAmt, ev.wasBoss ? 11 : ev.isClutch ? 8 : ev.speedGrade === 'INSTANT' ? 5 : 3);
-      addStressRelief(ev.wasBoss ? 10 : 3);
+      addStressRelief(ev.wasBoss ? 10 : 3, ev.wasBoss ? 'Bits Boss Calm' : '');
+      recordBitBash({
+        kind: 'pop',
+        gameId: 'bits_blitz',
+        inputMode: state.inputMode,
+        bitsUsed: state.bits || 4,
+        wasBoss: !!ev.wasBoss,
+        isPerfect: !!ev.isPerfect,
+        hexMode: !!state.isHex,
+        value: ev.value || state.reg,
+      });
+      // Basic bit-bashing (keys mode) adds Robot Calm + Binary Mastery only.
+      // RV32I / Col bitwise op modes also earn Shared Bytes!
+      let earnedBytes = 0;
+      if (state.inputMode !== INPUT_MODES.KEYS) {
+        const bAmt = ev.wasBoss ? 12 : 4;
+        const r = earnSharedBytes(bAmt, 'bits_blitz', {
+          clear: true,
+          label: `Bits Blitz (${state.inputMode.toUpperCase()}) +${bAmt} B`,
+        });
+        earnedBytes = r.awarded;
+      }
 
       // Speed & bonus callout
       let tag = `+${ev.gained}`;
@@ -735,6 +760,7 @@ function processEvents() {
       else if (ev.speedGrade === 'INSTANT') { tag = `⚡ INSTANT! +${ev.gained}`; col = '#18E6FF'; sc = 1.16; }
       else if (ev.speedGrade === 'BLAZING') { tag = `🔥 BLAZING +${ev.gained}`; col = '#FFE44D'; sc = 1.08; }
       else if (ev.isPerfect) { tag = `🎯 CLEAN +${ev.gained}`; col = '#5EFF5A'; sc = 1.05; }
+      if (earnedBytes > 0) tag += ` · +${earnedBytes}B`;
       addFloater(pos.cx, pos.cy - 10, tag, col, sc);
 
       if (state.score > (save.best[state.mode] || 0)) {
@@ -758,6 +784,10 @@ function processEvents() {
       addFloater(cw / 2, ch * 0.52, '⚡ EMP SHOCKWAVE!', '#18E6FF', 1.25);
     } else if (ev.type === 'board_clear') {
       audio.boardClear();
+      addStressRelief(6, 'Bits Board Clear Calm');
+      if (state.inputMode !== INPUT_MODES.KEYS) {
+        earnSharedBytes(10, 'bits_blitz', { label: 'Bits Blitz Board Clear +10 B' });
+      }
       addFloater(cw / 2, ch * 0.34, `✨ BOARD CLEAR! +${ev.bonus}`, '#5EFF5A', 1.22);
     } else if (ev.type === 'tier_up') {
       addFloater(cw / 2, ch * 0.25, `🚀 LV ${ev.tier + 1} · ${ev.name.toUpperCase()}!`, '#FF33B8', 1.2);
@@ -1398,6 +1428,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // Boot
+mountSharedStatusPill(document.querySelector('.bb-top-actions'), { className: 'bb-pill', compact: true, prepend: true });
 resizeCanvas();
 syncInputDeck();
 syncHud();

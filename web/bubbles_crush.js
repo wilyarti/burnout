@@ -8,6 +8,9 @@ import {
   levelForStage, unlockedLevelCount, getStageSpec,
   createGameState, findValidMoves, trySwap, useCommandBooster, ensureJellyBoard,
 } from './bubbles_engine.js?v=20261215.46';
+import {
+  addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill,
+} from './hub_economy.js?v=20261217.118';
 
 const SAVE_KEY = 'burnout_bubble_crush_v1';
 const $ = (id) => document.getElementById(id);
@@ -669,20 +672,30 @@ function handleStageWin(stars) {
   if (!chillMode) save.winStreak = (save.winStreak || 0) + 1;
   writeSave(save);
 
-  /* Credit BURNOUT stress relief for Refresh! */
-  try {
-    const curRel = Number(localStorage.getItem('burnout_stress_relief_v1') || '0');
-    localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, curRel + 15)));
-  } catch (_) {}
+  /* Credit BURNOUT Robot Calm + Register Mastery (basic arcade adds Calm + Mastery, no Byte farming) */
+  addRobotCalm(15, 'bubble_crush', `Bubble Crush Stage ${curStage + 1} Calm`);
+  const lvMeta = LEVELS[levelForStage(curStage)] || LEVELS[0];
+  recordMastery('registers_alu', 10 + stars * 3, {
+    gameId: 'bubble_crush',
+    subskill: lvMeta ? `${lvMeta.reg}_${lvMeta.cmd}` : 'reg_match',
+    clear: true,
+    label: `Bubble Crush Lv ${levelForStage(curStage)} (${stars}★)`,
+  });
+  recordMastery('hardware_io', 4, { gameId: 'bubble_crush', subskill: 'calm_break' });
 
   $('bc-modal-stars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('bc-modal-title').textContent = 'STAGE CLEAR!';
-  $('bc-modal-msg').textContent = `Score ${state.score.toLocaleString()} · Max cascade ${state.comboMax}× · 👑 Streak ${save.winStreak}`;
+  $('bc-modal-msg').textContent = `Score ${state.score.toLocaleString()} · Max cascade ${state.comboMax}× · 👑 Streak ${save.winStreak} · 😌 +15 Calm`;
   $('bc-modal-next').hidden = curStage + 1 >= TOTAL_STAGES;
 
   const unlockCard = $('bc-unlock-card');
   if (newUnlockedLv > prevUnlockedLv) {
     const unlockedInfo = LEVELS[newUnlockedLv - 1];
+    recordMastery('bitwise_ops', 14, {
+      gameId: 'bubble_crush',
+      subskill: `unlock_${unlockedInfo.cmd}`,
+      label: `Unlocked ${unlockedInfo.reg} · ${unlockedInfo.cmd}`,
+    });
     $('bc-unlock-name').textContent = `${unlockedInfo.icon} ${unlockedInfo.reg} · ${unlockedInfo.cmd} (${unlockedInfo.title})`;
     $('bc-unlock-desc').textContent = unlockedInfo.desc;
     unlockCard.hidden = false;
@@ -1198,6 +1211,8 @@ $('bc-modal-map').addEventListener('click', () => { $('bc-modal').hidden = true;
 $('bc-modal-next').addEventListener('click', () => startStage(Math.min(TOTAL_STAGES - 1, curStage + 1)));
 
 /* Init */
+mountSharedStatusPill(document.querySelector('.bc-top-actions'), { className: 'bc-pill', compact: true, prepend: true });
+recordGameSession('bubble_crush');
 $('bc-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
 $('bc-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
 startStage(curStage);

@@ -120,6 +120,14 @@
   background: var(--nk-subhead);
 }
 
+.rf-hub-link {
+  border-left: 0;
+  border-right: 1px solid var(--nk-border);
+  text-decoration: none;
+  min-width: 40px;
+  padding: 0 9px;
+}
+
 .rf-bank {
   color: var(--nk-ok);
   padding: 0 11px;

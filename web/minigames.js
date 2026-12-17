@@ -3,6 +3,10 @@
 // Registers vs Memory (lw/sw shelf), and Machine-code builder.
 // All game state lives in C (core/mini_games.c); this file is a thin tap-only view.
 
+import {
+  addRobotCalm, earnSharedBytes, recordMastery,
+} from './hub_economy.js?v=20261217.118';
+
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex8 = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(8, '0');
 const hex2 = (v) => '0x' + (v & 255).toString(16).toUpperCase().padStart(2, '0');
@@ -22,6 +26,40 @@ export function createMiniGames({ C, ex, root, sfx }) {
   let shelfSelReg = 1, shelfSelSlot = 0;
   let hintOpen = false;
   let msg = '';
+  const awardedInSession = new Set();
+
+  function awardMicroDone(id, chIdx) {
+    const k = `${id}:${chIdx}`;
+    if (awardedInSession.has(k)) return '';
+    awardedInSession.add(k);
+    if (id === 'odo') {
+      addRobotCalm(8, 'mg_odo', 'Odometer Wrap Calm');
+      recordMastery('binary_bits', 12, { gameId: 'mg_odo', subskill: 'twos_comp_wrap', clear: true });
+      return ' · 😌 +8 Calm · +12 Binary Mastery';
+    }
+    if (id === 'shift') {
+      addRobotCalm(8, 'mg_shift', 'Bit Shift Calm');
+      recordMastery('bitwise_ops', 12, { gameId: 'mg_shift', subskill: 'slli_srli_slide', clear: true });
+      return ' · 😌 +8 Calm · +12 Bitwise Mastery';
+    }
+    if (id === 'fde') {
+      const r = earnSharedBytes(15, 'mg_fde', { idempotencyKey: `mg_fde:${chIdx}`, clear: true, label: `F·D·E Cycle #${chIdx + 1} (+15 B)` });
+      recordMastery('pipeline_hw', 16, { gameId: 'mg_fde', subskill: 'fetch_decode_exec', clear: true });
+      return r.awarded > 0 ? ` · +${r.awarded} Shared B` : ' · +16 Pipeline Mastery';
+    }
+    if (id === 'shelf') {
+      const r = earnSharedBytes(15, 'mg_shelf', { idempotencyKey: `mg_shelf:${chIdx}`, clear: true, label: `lw/sw Shelf #${chIdx + 1} (+15 B)` });
+      recordMastery('memory_ptrs', 16, { gameId: 'mg_shelf', subskill: 'lw_sw_shelf', clear: true });
+      return r.awarded > 0 ? ` · +${r.awarded} Shared B` : ' · +16 Memory Mastery';
+    }
+    if (id === 'mc') {
+      const r = earnSharedBytes(20, 'mg_mc', { idempotencyKey: `mg_mc:${chIdx}`, clear: true, label: `32-bit Word #${chIdx + 1} (+20 B)` });
+      recordMastery('binary_bits', 16, { gameId: 'mg_mc', subskill: 'rv32i_word_encode', clear: true });
+      recordMastery('pipeline_hw', 10, { gameId: 'mg_mc', subskill: 'instr_fields' });
+      return r.awarded > 0 ? ` · +${r.awarded} Shared B` : ' · +26 Encoding Mastery';
+    }
+    return '';
+  }
 
   const nav = h('div', 'mg-nav');
   const navBtns = {};
@@ -123,7 +161,10 @@ export function createMiniGames({ C, ex, root, sfx }) {
       mkBtn('+10', () => { const w = ex.odo_add(10);  if (w) msg = 'Wrapped around!'; }),
     );
     card.append(ctl);
-    if (done) card.append(h('p', 'status good', '✓ Goal reached! That is how 8-bit overflow & two\'s complement work.'));
+    if (done) {
+      const note = awardMicroDone('odo', odoCh);
+      card.append(h('p', 'status good', '✓ Goal reached! That is how 8-bit overflow & two\'s complement work.' + note));
+    }
     else if (msg) card.append(h('p', 'status', msg));
     card.append(hintBlock(hints[odoCh]));
     body.replaceChildren(card);
@@ -167,7 +208,10 @@ export function createMiniGames({ C, ex, root, sfx }) {
       mkBtn('Reset', () => { ex.shift_start(shiftCh); }, 'btn ghost'),
     );
     card.append(ctl);
-    if (done) card.append(h('p', 'status good', '✓ Reached ' + target + ' in ' + slides + ' slide' + (slides === 1 ? '' : 's') + '!'));
+    if (done) {
+      const note = awardMicroDone('shift', shiftCh);
+      card.append(h('p', 'status good', '✓ Reached ' + target + ' in ' + slides + ' slide' + (slides === 1 ? '' : 's') + '!' + note));
+    }
     else if (lost) card.append(h('p', 'status', 'A 1-bit slid off the end and was lost!'));
     card.append(hintBlock(hints[shiftCh % hints.length]));
     body.replaceChildren(card);
@@ -211,7 +255,10 @@ export function createMiniGames({ C, ex, root, sfx }) {
     );
     card.append(regs);
 
-    if (done) card.append(h('p', 'status good', '✓ Program finished in ' + ex.fde_steps() + ' ticks!'), mkBtn('Play again', () => ex.fde_start(fdeCh), 'btn wide'));
+    if (done) {
+      const note = awardMicroDone('fde', fdeCh);
+      card.append(h('p', 'status good', '✓ Program finished in ' + ex.fde_steps() + ' ticks!' + note), mkBtn('Play again', () => ex.fde_start(fdeCh), 'btn wide'));
+    }
     else if (msg) card.append(h('p', 'status', msg));
     card.append(hintBlock('Every CPU repeats the same 3-beat rhythm: Fetch the word at PC, Decode what it means, Execute it and advance PC.'));
     body.replaceChildren(card);
@@ -269,7 +316,10 @@ export function createMiniGames({ C, ex, root, sfx }) {
     );
     card.append(ctl);
     card.append(h('p', 'dim mono small', 'Total cycles spent: ' + cost + ' (register ops = 1, RAM lw/sw = 5)'));
-    if (done) card.append(h('p', 'status good', '✓ Shelf challenge complete in ' + cost + ' cycles!'));
+    if (done) {
+      const note = awardMicroDone('shelf', shelfCh);
+      card.append(h('p', 'status good', '✓ Shelf challenge complete in ' + cost + ' cycles!' + note));
+    }
     card.append(hintBlock(hints[shelfCh]));
     body.replaceChildren(card);
   }
@@ -322,7 +372,10 @@ export function createMiniGames({ C, ex, root, sfx }) {
         : pick('imm', 4, [['0', 0], ['1', 1], ['3', 3], ['5', 5], ['7', 7]]),
     );
 
-    if (done) card.append(h('p', 'status good', '✓ Exact 32-bit machine word ' + hex8(word) + '!'));
+    if (done) {
+      const note = awardMicroDone('mc', mcCh);
+      card.append(h('p', 'status good', '✓ Exact 32-bit machine word ' + hex8(word) + '!' + note));
+    }
     card.append(hintBlock('RISC-V packs every instruction into 32 bits: opcode in bits 0..6, rd in 7..11, funct3 in 12..14, rs1 in 15..19, and imm or rs2+funct7 in bits 20..31.'));
     body.replaceChildren(card);
   }

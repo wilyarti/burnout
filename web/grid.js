@@ -2,6 +2,7 @@
 // Grid 8x8 — thin ES6 view over core/mini_grid.c (flat C99 + BFS solvability proof).
 // Pure DOM built with createElement/textContent (no innerHTML, strict CSP).
 import { SFX_TAP, SFX_OK, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.23';
+import { addRobotCalm, recordMastery } from './hub_economy.js?v=20261217.118';
 
 const ROWS = 8, COLS = 8;
 const MGOP_SLLI = 1, MGOP_SRLI = 2, MGOP_XORI = 4, MGOP_ORI = 8, MGOP_ANDI = 16, MGOP_NOT = 32, MGOP_ADDI = 64, MGOP_CLR = 128;
@@ -32,7 +33,10 @@ const LEVEL_TAGS = [
 ];
 
 const highestBit = (n) => ((n & 0xFF) ? (31 - Math.clz32(n & 0xFF)) : 0);
-const addStressRelief = (pts) => { try { const v = Number(localStorage.getItem('burnout_stress_relief_v1') || '0'); localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, (isFinite(v) ? v : 0) + pts))); } catch {} };
+const addStressRelief = (pts) => {
+  addRobotCalm(pts, 'in_grid');
+  recordMastery('memory_ptrs', Math.max(6, Math.round(pts)), { gameId: 'in_grid', subskill: 'grid_8x8_addr', clear: true });
+};
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);

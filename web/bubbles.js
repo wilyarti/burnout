@@ -7,6 +7,7 @@
 // so colour is never the only cue. A value is drawn as stripes of its set bits; 255 (all eight) is a rainbow wildcard.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { SFX_TAP, SFX_HOP, SFX_DRAIN, SFX_OK, SFX_MISMATCH, SFX_POP, SFX_UNLOCK } from './sfx.js?v=20261215.23';
+import { addRobotCalm, recordMastery } from './hub_economy.js?v=20261217.118';
 
 const OP_LI = 1, OP_MV = 2, OP_ADD = 3, OP_ADDI = 4, OP_XOR = 5, OP_OR = 6, OP_AND = 7, OP_SLLI = 8, OP_SRLI = 9, OP_SUB = 10, OP_MAX = 10;
 const E_EXEC = 1, E_POP = 2, E_REJECT = 3, E_UNDO = 4, E_MATCH = 5, E_NEXT = 6, E_DEAL = 7, E_SHIFT_LOSS = 8;
@@ -60,7 +61,10 @@ const REJECT = {
 };
 const isBinOp = (op) => op === OP_ADD || op === OP_XOR || op === OP_OR || op === OP_AND || op === OP_SUB;
 const isShift = (op) => op === OP_SLLI || op === OP_SRLI;
-const addStressRelief = (pts) => { try { const v = Number(localStorage.getItem('burnout_stress_relief_v1') || '0'); localStorage.setItem('burnout_stress_relief_v1', String(Math.min(100, (isFinite(v) ? v : 0) + pts))); } catch {} };
+const addStressRelief = (pts) => {
+  addRobotCalm(pts, 'in_bubbles');
+  recordMastery('registers_alu', Math.max(4, Math.round(pts)), { gameId: 'in_bubbles', subskill: 'reg_bubble_match', clear: true });
+};
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starText = (n) => '★'.repeat(n) + '☆'.repeat(3 - n);

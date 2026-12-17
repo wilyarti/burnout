@@ -14,7 +14,11 @@ import { initCoachUI } from './coach_tutor.js?v=20261216.50';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey, removeKeys,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261216.98';
+} from './storage.js?v=20261217.118';
+import {
+  consumePendingBytes, syncAuthoritativeBytes, consumePendingCalm, syncDroneStress,
+  recordMastery,
+} from './hub_economy.js?v=20261217.118';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -1180,6 +1184,7 @@ function renderHud() {
   }
   const mtBytes = ex.mt_w_recovered_bytes ? ex.mt_w_recovered_bytes() : bank;
   $('rf-upg-btn').textContent = `${mtBytes} B`;
+  syncAuthoritativeBytes(mtBytes);
 
   $('rf-rate').textContent = fmtRate(ex.rf_rate_x10());
   $('rf-best').textContent = 'Best ' + fmtRate(ex.rf_best_rate_x10());
@@ -1205,6 +1210,7 @@ function renderHud() {
   }
   if (ex.rf_stress && $('rf-stress-val')) {
     const st = ex.rf_stress();
+    syncDroneStress(st);
     const icon = st >= 75 ? '🥵' : st >= 45 ? '😰' : '😌';
     $('rf-stress-val').textContent = `${icon} ${st}%`;
     $('rf-stress-sub').textContent = st >= 75 ? '50% yield!' : st >= 45 ? 'Warm' : 'Calm';
@@ -3811,6 +3817,7 @@ async function boot() {
     },
     onBytesChanged: (bytes) => {
       syncRfBankToMtBytes(bytes);
+      syncAuthoritativeBytes(bytes);
       saveProgress();
       renderHud();
       renderShopStrip();
@@ -3819,8 +3826,17 @@ async function boot() {
     onCoachRun: () => coach?.onRun(),
     onCoachPurchase: (uid, cost) => coach?.onPurchase(uid, cost),
     onCoachRegion: () => coach?.onRegionChanged(),
-    onRegionRepaired: (_rid, bytes, info) => {
-      syncRfBankToMtBytes(ex.mt_w_recovered_bytes());
+    onRegionRepaired: (rid, bytes, info) => {
+      const mtNow = ex.mt_w_recovered_bytes();
+      syncRfBankToMtBytes(mtNow);
+      syncAuthoritativeBytes(mtNow);
+      const rDomain = rid <= 1 ? 'binary_bits'
+        : rid === 2 ? 'bitwise_ops'
+          : rid === 3 ? 'memory_ptrs'
+            : rid <= 5 ? 'control_flow'
+              : rid <= 7 ? 'hardware_io'
+                : 'simd_vector';
+      recordMastery(rDomain, 24, { gameId: 'refresh', subskill: `memtree_r${rid}`, clear: true });
       const sync = syncBoardGridFromMemTree();
       if (sync.grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);
@@ -3927,21 +3943,42 @@ async function boot() {
   if (location.hash.includes('node=')) {
     workspace.setPanelOpen('memtree', true);
   }
-  const consumeStressRelief = () => {
+  const consumeExternalHubRewards = () => {
     try {
-      const raw = Number(localStorage.getItem('burnout_stress_relief_v1') || '0');
-      if (raw > 0 && ex.rf_relax) {
+      const notes = [];
+      const ext = consumePendingBytes();
+      if (ext.amount > 0 && ex.mt_w_recovered_bytes && ex.mt_w_set_bytes) {
+        const curMt = ex.mt_w_recovered_bytes() >>> 0;
+        const nextMt = curMt + ext.amount;
+        ex.mt_w_set_bytes(nextMt);
+        syncRfBankToMtBytes(nextMt);
+        syncAuthoritativeBytes(nextMt);
+        if (memTree) memTree.syncExternalBytes(true);
+        saveProgress();
+        notes.push(`💾 +${ext.amount} Shared B synced from other games`);
+      } else if (ex.mt_w_recovered_bytes) {
+        syncAuthoritativeBytes(ex.mt_w_recovered_bytes() >>> 0);
+      }
+
+      const calmPts = consumePendingCalm();
+      if (calmPts > 0 && ex.rf_relax) {
         const before = ex.rf_stress ? ex.rf_stress() : 0;
-        ex.rf_relax(Math.min(100, Math.round(raw)));
-        localStorage.removeItem('burnout_stress_relief_v1');
-        if (before > 0) { triggerBotAnim(5, 1600); showBanner(`😌 Drone cooled down from mini-games! Stress −${Math.min(before, Math.round(raw))}%`, true); }
+        ex.rf_relax(Math.min(100, Math.round(calmPts)));
+        if (before > 0) {
+          triggerBotAnim(5, 1600);
+          notes.push(`😌 Drone cooled down −${Math.min(before, Math.round(calmPts))}% stress`);
+        }
+      }
+      if (notes.length) {
+        showBanner(notes.join(' · '), true);
         renderHud();
+        renderShopStrip();
       }
     } catch {}
   };
-  consumeStressRelief();
-  window.addEventListener('focus', consumeStressRelief);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) consumeStressRelief(); });
+  consumeExternalHubRewards();
+  window.addEventListener('focus', consumeExternalHubRewards);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) consumeExternalHubRewards(); });
   $('rf-stress-btn')?.addEventListener('click', () => {
     const st = ex.rf_stress ? ex.rf_stress() : 0;
     const b = $('rf-banner');
@@ -3949,12 +3986,14 @@ async function boot() {
     b.hidden = false;
     b.className = 'rf-banner';
     b.replaceChildren(
-      document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Chill break: `),
-      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'bits.html?v=20261216.51' }),
+      document.createTextNode(`Drone Stress ${st}%${st >= 75 ? ' (recovery rate halved!)' : ''}. Calm break: `),
+      Object.assign(h('a', 'rf-sbtn', '🎮 All Games'), { href: 'games.html?v=20261217.118' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'index.html?v=20261215.38#bubbles' }),
+      Object.assign(h('a', 'rf-sbtn', '⚡ Bits'), { href: 'bits.html?v=20261217.118' }),
       document.createTextNode(' '),
-      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261215.38#grid' }),
+      Object.assign(h('a', 'rf-sbtn', '🫧 Bubbles'), { href: 'bubbles.html?v=20261217.118' }),
+      document.createTextNode(' '),
+      Object.assign(h('a', 'rf-sbtn', '◼ Grid'), { href: 'index.html?v=20261217.118#grid' }),
     );
   });
   syncCanvasSize();

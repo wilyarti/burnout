@@ -1,7 +1,10 @@
 // BURNOUT: RISC-V Bit Puzzle — Standalone DOM view over deterministic C99/WASM core.
 // Zero innerHTML, zero inline styles (strict CSP).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-import { loadCore } from './core.js?v=20261217.115';
+import { loadCore } from './core.js?v=20261217.118';
+import {
+  earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill,
+} from './hub_economy.js?v=20261217.118';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -86,12 +89,29 @@ function loadSaved() {
 function saveProgress() {
   try {
     const e = core.ex;
+    const prevMask = savedMask >>> 0;
     savedMask = (savedMask | (e.bp_completed_mask() >>> 0)) >>> 0;
     bestScore = Math.max(bestScore, e.bp_score() >>> 0);
     localStorage.setItem(STORAGE_KEY, JSON.stringify({
       completedMask: savedMask,
       bestScore,
     }));
+    const rewardBytes = 25 + stage * 10;
+    const res = earnSharedBytes(rewardBytes, 'bit_puzzle', {
+      idempotencyKey: `bit_puzzle:stage_${stage}`,
+      clear: true,
+      label: `Bit Puzzle Stage ${stage + 1}: ${STAGES[stage].name} (+${rewardBytes} B)`,
+    });
+    const domain = stage >= 6 ? 'simd_vector' : (stage === 4 || stage === 5 ? 'registers_alu' : 'bitwise_ops');
+    recordMastery(domain, 22, {
+      gameId: 'bit_puzzle',
+      subskill: `stage_${stage + 1}`,
+      clear: ((prevMask >>> stage) & 1) === 0,
+      label: `Bit Puzzle Stage ${stage + 1} cleared`,
+    });
+    if (res.awarded > 0) {
+      lastNote = `Stage ${stage + 1} cleared! +${res.awarded} Shared Bytes earned (Bank: ${res.total} B).`;
+    }
   } catch {}
 }
 
@@ -132,7 +152,13 @@ function applyOp(op) {
   else if (op === 7) ok = e.bp_op(7, selected, selected, p, 0);
 
   if (ok) {
-    lastNote = `Executed ${OP_NAMES[op]} on ${REG_NAMES[selected]} → ${hex8(e.bp_reg(selected))}.`;
+    const opLabel = OP_NAMES[op] || 'op';
+    const domain = op === 6 ? 'simd_vector' : (op === 4 || op === 5 ? 'registers_alu' : 'bitwise_ops');
+    recordMastery(domain, op === 6 ? 6 : 3, {
+      gameId: 'bit_puzzle',
+      subskill: opLabel.toLowerCase().replace(/[^a-z0-9_.]/g, '_'),
+    });
+    lastNote = `Executed ${opLabel} on ${REG_NAMES[selected]} → ${hex8(e.bp_reg(selected))}.`;
     if (e.bp_done() === 1) saveProgress();
     render();
   }
@@ -438,9 +464,210 @@ function render() {
   renderTraceAndObjectives();
 }
 
+/* 1:1 JS mirror of core/bit_puzzle.c so the game is playable even before `make web/bit_puzzle.wasm` is run. */
+function createFallbackCore() {
+  const DEFS = [
+    { dim: 3, shuffles: 4,  par: 1, reg: [0x55, 0x0F, 0x33, 0xAA], target0: 0x05 },
+    { dim: 3, shuffles: 6,  par: 2, reg: [0x55, 0x0F, 0x33, 0xAA], target0: 0x0A },
+    { dim: 4, shuffles: 6,  par: 2, reg: [0x0F, 0x05, 0x33, 0xAA], target0: 0x0A },
+    { dim: 4, shuffles: 8,  par: 2, reg: [0xA0, 0x0F, 0x14, 0x55], target0: 0x28 },
+    { dim: 4, shuffles: 8,  par: 2, reg: [0x12, 0x24, 0x0F, 0xAA], target0: 0x36 },
+    { dim: 5, shuffles: 10, par: 2, reg: [0x5A, 0x3C, 0x0F, 0xAA], target0: 0x66 },
+    { dim: 5, shuffles: 10, par: 3, reg: [0xC3, 0x0F, 0x30, 0xAA], target0: 0x0C },
+    { dim: 6, shuffles: 12, par: 2, reg: [0x55, 0x6A, 0x0F, 0xAA], target0: 0xBF },
+  ];
+  const g = {
+    board: new Uint32Array(36), dim: 3, n: 9, blank: 8,
+    reg: new Uint32Array(4), target: new Uint32Array(4),
+    stage: 0, seed: 0, score: 0, ops: 0, moves: 0, done: 0, completedMask: 0, rng: 0,
+    trace: [], undo: [],
+  };
+  const rnd = () => {
+    let x = (g.rng || 0x9e3779b9) >>> 0;
+    x = (x ^ (x << 13)) >>> 0;
+    x = (x ^ (x >>> 17)) >>> 0;
+    x = (x ^ (x << 5)) >>> 0;
+    g.rng = x;
+    return x;
+  };
+  const isBoardSolved = () => {
+    for (let i = 0; i < g.n; i++) {
+      if (g.board[i] !== (i + 1 === g.n ? 0 : i + 1)) return 0;
+    }
+    return 1;
+  };
+  const pushUndo = () => {
+    if (g.undo.length >= 64) g.undo.shift();
+    g.undo.push({
+      reg: Uint32Array.from(g.reg),
+      board: Uint32Array.from(g.board),
+      blank: g.blank, ops: g.ops, moves: g.moves, traceLen: g.trace.length,
+    });
+  };
+  const checkWin = () => {
+    if (g.done) return;
+    if (g.reg[0] === g.target[0] && isBoardSolved()) {
+      if (((g.completedMask >>> g.stage) & 1) === 0) {
+        const def = DEFS[g.stage];
+        let bonus = 100 + g.stage * 25;
+        if (g.ops <= def.par) bonus += 50;
+        if (g.moves <= g.n) bonus += 25;
+        g.score += bonus;
+        g.completedMask = (g.completedMask | (1 << g.stage)) >>> 0;
+      }
+      g.done = 1;
+    }
+  };
+  const ex = {
+    bp_init(st, seed) {
+      g.stage = ((st >>> 0) % DEFS.length);
+      const def = DEFS[g.stage];
+      g.dim = def.dim; g.n = def.dim * def.dim;
+      g.seed = (seed >>> 0) || ((0xB17B17 + g.stage * 131) >>> 0);
+      g.rng = g.seed; g.ops = 0; g.moves = 0; g.done = 0;
+      g.trace = []; g.undo = [];
+      g.board.fill(0);
+      for (let i = 0; i < g.n; i++) g.board[i] = (i + 1 === g.n) ? 0 : i + 1;
+      g.blank = g.n - 1;
+      let prev = 99;
+      for (let k = 0; k < def.shuffles; k++) {
+        const opts = [];
+        const p = g.blank, r = Math.floor(p / g.dim), c = p % g.dim;
+        if (r > 0 && p - g.dim !== prev) opts.push(p - g.dim);
+        if (r + 1 < g.dim && p + g.dim !== prev) opts.push(p + g.dim);
+        if (c > 0 && p - 1 !== prev) opts.push(p - 1);
+        if (c + 1 < g.dim && p + 1 !== prev) opts.push(p + 1);
+        if (opts.length) {
+          const q = opts[rnd() % opts.length];
+          g.board[p] = g.board[q]; g.board[q] = 0; prev = p; g.blank = q;
+        }
+      }
+      if (isBoardSolved() && g.blank > 0) {
+        const q = g.blank - 1;
+        g.board[g.blank] = g.board[q]; g.board[q] = 0; g.blank = q;
+      }
+      for (let i = 0; i < 4; i++) { g.reg[i] = def.reg[i]; g.target[i] = def.reg[i]; }
+      g.target[0] = def.target0;
+    },
+    bp_can_move(cell) {
+      if (cell < 0 || cell >= g.n || cell === g.blank || g.done) return 0;
+      return (Math.floor(cell / g.dim) === Math.floor(g.blank / g.dim) || (cell % g.dim) === (g.blank % g.dim)) ? 1 : 0;
+    },
+    bp_move(cell) {
+      if (!ex.bp_can_move(cell)) return 0;
+      pushUndo();
+      const cr = Math.floor(cell / g.dim), cc = cell % g.dim;
+      const br = Math.floor(g.blank / g.dim), bc = g.blank % g.dim;
+      if (cr === br) {
+        if (cc < bc) for (let c = bc; c > cc; c--) g.board[br * g.dim + c] = g.board[br * g.dim + c - 1];
+        else for (let c = bc; c < cc; c++) g.board[br * g.dim + c] = g.board[br * g.dim + c + 1];
+      } else {
+        if (cr < br) for (let r = br; r > cr; r--) g.board[r * g.dim + bc] = g.board[(r - 1) * g.dim + bc];
+        else for (let r = br; r < cr; r++) g.board[r * g.dim + bc] = g.board[(r + 1) * g.dim + bc];
+      }
+      g.board[cell] = 0; g.blank = cell; g.moves++;
+      checkWin();
+      return 1;
+    },
+    bp_move_dir(dir) {
+      if (g.done || !g.dim) return 0;
+      const br = Math.floor(g.blank / g.dim), bc = g.blank % g.dim;
+      let tr = br, tc = bc;
+      if (dir === 0) { if (br + 1 >= g.dim) return 0; tr = br + 1; }
+      else if (dir === 1) { if (bc === 0) return 0; tc = bc - 1; }
+      else if (dir === 2) { if (br === 0) return 0; tr = br - 1; }
+      else if (dir === 3) { if (bc + 1 >= g.dim) return 0; tc = bc + 1; }
+      else return 0;
+      return ex.bp_move(tr * g.dim + tc);
+    },
+    bp_op(op, rd, rs1, rs2, imm) {
+      if (rd >= 4 || rs1 >= 4 || rs2 >= 4 || g.done) return 0;
+      const a = g.reg[rs1], b = g.reg[rs2], oldRd = g.reg[rd];
+      if (op === 6) {
+        if (rd === rs2) return 0;
+        pushUndo();
+        g.trace.push({ op, rd, imm: rs2, before: oldRd, after: b });
+        if (g.trace.length > 24) g.trace.shift();
+        g.reg[rd] = b; g.reg[rs2] = oldRd; g.ops++;
+        checkWin();
+        return 1;
+      }
+      let v = a;
+      if (op === 1) v = a ^ (imm & 0xFF);
+      else if (op === 2) v = a << (imm & 7);
+      else if (op === 3) v = a & (imm & 0xFF);
+      else if (op === 4) v = a + b;
+      else if (op === 5) v = a ^ b;
+      else if (op === 7) {
+        v = 0;
+        for (let lane = 0; lane < 4; lane++) {
+          const z = Math.min(3, ((a >>> (lane * 2)) & 3) + ((b >>> (lane * 2)) & 3));
+          v |= z << (lane * 2);
+        }
+      } else if (op === 8) v = (a & 0xFF) >>> (imm & 7);
+      else if (op === 9) v = a | (imm & 0xFF);
+      else return 0;
+      v &= 0xFF;
+      pushUndo();
+      g.trace.push({
+        op, rd, imm: (op === 4 || op === 5 || op === 7) ? rs2 : (imm & 0xFF),
+        before: oldRd, after: v,
+      });
+      if (g.trace.length > 24) g.trace.shift();
+      g.reg[rd] = v; g.ops++;
+      checkWin();
+      return 1;
+    },
+    bp_undo() {
+      if (!g.undo.length || g.done) return 0;
+      const s = g.undo.pop();
+      g.reg.set(s.reg); g.board.set(s.board);
+      g.blank = s.blank; g.ops = s.ops; g.moves = s.moves;
+      g.trace.length = Math.min(g.trace.length, s.traceLen);
+      return 1;
+    },
+    bp_reset() { ex.bp_init(g.stage, g.seed); return 1; },
+    bp_grid_dim: () => g.dim,
+    bp_grid_count: () => g.n,
+    bp_cell: (i) => (i < g.n ? g.board[i] : 0),
+    bp_blank: () => g.blank,
+    bp_home_count() {
+      let c = 0;
+      for (let i = 0; i + 1 < g.n; i++) if (g.board[i] === i + 1) c++;
+      return c;
+    },
+    bp_board_solved: () => isBoardSolved(),
+    bp_reg_solved: () => (g.reg[0] === g.target[0] ? 1 : 0),
+    bp_reg: (i) => (i < 4 ? g.reg[i] : 0),
+    bp_target: (i) => (i < 4 ? g.target[i] : 0),
+    bp_stage: () => g.stage,
+    bp_stage_count: () => DEFS.length,
+    bp_par: () => DEFS[g.stage].par,
+    bp_score: () => g.score,
+    bp_ops_used: () => g.ops,
+    bp_moves_used: () => g.moves,
+    bp_undo_count: () => g.undo.length,
+    bp_done: () => g.done,
+    bp_completed_mask: () => g.completedMask,
+    bp_trace_count: () => g.trace.length,
+    bp_trace_op: (i) => (g.trace[i] ? g.trace[i].op : 0),
+    bp_trace_rd: (i) => (g.trace[i] ? g.trace[i].rd : 0),
+    bp_trace_imm: (i) => (g.trace[i] ? g.trace[i].imm : 0),
+    bp_trace_before: (i) => (g.trace[i] ? g.trace[i].before : 0),
+    bp_trace_after: (i) => (g.trace[i] ? g.trace[i].after : 0),
+  };
+  return { ex };
+}
+
 async function boot() {
   loadSaved();
-  core = await loadCore('bit_puzzle.wasm?v=20261217.115');
+  mountSharedStatusPill(document.querySelector('.top'), { className: 'back', compact: true });
+  recordGameSession('bit_puzzle');
+  try {
+    core = await loadCore('bit_puzzle.wasm?v=20261217.118');
+  } catch {
+    core = createFallbackCore();
+  }
 
   $('undo').addEventListener('click', () => {
     if (core.ex.bp_undo()) {
