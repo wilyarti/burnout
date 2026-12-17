@@ -1,4 +1,5 @@
-/* BURNOUT: Bubble Crush — Shameless Candy-Crush Pastel Glossy UI (Strict CSP, zero inline styles). */
+/* BURNOUT: Bubble Crush — Shameless Candy-Crush Pastel Glossy UI + Desktop Dockable Layout & Winamp FX.
+ * Strict CSP: zero inline styles. */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 html, body {
@@ -19,11 +20,90 @@ html, body {
   gap: 6px;
 }
 
+.bc-desktop-only { display: none; }
+
 .bc-play-view {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
+
+.bc-dock {
+  display: contents;
+}
+
+.bc-panel[data-panel="hud"] { order: 1; }
+.bc-center-stage {
+  order: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  width: 100%;
+}
+.bc-panel[data-panel="deck"] { order: 3; }
+.bc-panel[data-panel="fx"] { order: 4; }
+
+/* Draggable Dockable Panel Shell */
+.bc-panel {
+  background: rgba(255, 255, 255, 0.90);
+  border: 2px solid #F9A8D4;
+  border-radius: 14px;
+  padding: 6px 7px 7px;
+  box-shadow: 0 3px 0 rgba(219, 39, 119, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.14s ease, opacity 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.bc-panel.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.97);
+  border-color: #9333EA;
+}
+.bc-panel.is-drop-before {
+  border-top: 4px solid #EC4899;
+}
+.bc-panel.is-drop-after {
+  border-bottom: 4px solid #EC4899;
+}
+
+.bc-panel-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 3px;
+  border-bottom: 1.5px dashed rgba(219, 39, 119, 0.22);
+  user-select: none;
+}
+.bc-panel-grip {
+  font-size: 11px;
+  font-weight: 900;
+  color: #701A75;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+.bc-panel-bar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.bc-panel-swap {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1.5px solid #F9A8D4;
+  background: #FFF5FA;
+  color: #9D174D;
+  font: 900 12px/1 inherit;
+  cursor: pointer;
+}
+.bc-panel-swap:hover { background: #FCE7F3; border-color: #EC4899; }
+.bc-panel-swap:active { transform: translateY(1px); }
 
 .bc-topbar {
   display: flex;
@@ -100,10 +180,10 @@ html, body {
 .bc-hud-card {
   background: linear-gradient(180deg, #FFFFFF 0%, #FFF7FB 100%);
   border: 2px solid #F9A8D4;
-  border-radius: 13px;
+  border-radius: 12px;
   padding: 4px 6px;
   text-align: center;
-  box-shadow: 0 3px 0 rgba(219, 39, 119, 0.12);
+  box-shadow: 0 2px 0 rgba(219, 39, 119, 0.12);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -134,6 +214,12 @@ html, body {
 }
 .bc-goal-txt { font-size: 12px; font-weight: 800; color: #3A2449; }
 
+.bc-hud-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
 .bc-star-track {
   position: relative;
   height: 9px;
@@ -162,6 +248,67 @@ html, body {
 .bc-sm2 { left: 70%; }
 .bc-sm3 { left: 96%; }
 .bc-star-mark.is-lit { color: #F59E0B; text-shadow: 0 0 6px #FDE047; }
+
+/* Winamp / Milkdrop Retro LCD Visualizer Deck */
+.bc-winamp-box {
+  background: linear-gradient(180deg, #101624 0%, #090D16 100%);
+  border: 2px solid #3B2D59;
+  border-radius: 10px;
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.75);
+}
+.bc-fx-panel.is-hype .bc-winamp-box {
+  border-color: #FACC15;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.45), inset 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+.bc-eq-canvas {
+  display: block;
+  width: 100%;
+  height: 54px;
+  border-radius: 6px;
+  background: #060911;
+}
+.bc-winamp-ticker {
+  font-family: ui-monospace, "JetBrains Mono", "Fira Code", monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  color: #39FF14;
+  background: #05080F;
+  border: 1px solid #1E293B;
+  border-radius: 5px;
+  padding: 3px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 0 6px rgba(57, 255, 20, 0.55);
+}
+.bc-fx-panel.is-hype .bc-winamp-ticker {
+  color: #FEF08A;
+  text-shadow: 0 0 8px rgba(250, 204, 21, 0.85);
+}
+.bc-fx-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+.bc-toggle-btn[aria-pressed="true"] {
+  background: #FCE7F3;
+  border-color: #EC4899;
+  color: #BE185D;
+}
+.bc-btn-llama {
+  background: linear-gradient(180deg, #9333EA 0%, #6D28D9 100%);
+  color: #FEF08A;
+  border: 1.5px solid #FACC15;
+  box-shadow: 0 2px 0 #4C1D95;
+}
+.bc-btn-llama:hover {
+  background: linear-gradient(180deg, #A855F7 0%, #7C3AED 100%);
+}
 
 /* Floating dismissible booster targeting popup (never scrunches the 8x8 board) */
 .bc-booster-banner {
@@ -220,9 +367,9 @@ html, body {
 /* Compact Overclock Fever Meter (2x Score + Free Specials!) */
 .bc-fever-wrap {
   position: relative;
-  height: 17px;
+  height: 19px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.92);
   border: 1.5px solid #F9A8D4;
   overflow: hidden;
   box-shadow: 0 2px 0 rgba(219, 39, 119, 0.10);
@@ -244,7 +391,7 @@ html, body {
   height: 100%;
   font-size: 10px;
   font-weight: 900;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
   color: #4A1D60;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
 }
@@ -262,15 +409,16 @@ html, body {
 
 /* 8x8 Canvas Board Shell */
 .bc-board-shell {
+  width: 100%;
   background: linear-gradient(145deg, #6D28D9 0%, #DB2777 50%, #F59E0B 100%);
-  padding: 4px;
-  border-radius: 17px;
-  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.22), inset 0 2px 3px rgba(255,255,255,0.45);
+  padding: 5px;
+  border-radius: 18px;
+  box-shadow: 0 8px 22px rgba(109, 40, 217, 0.26), inset 0 2px 3px rgba(255,255,255,0.45);
   transition: box-shadow 0.25s ease;
 }
 .bc-board-shell.is-fever {
-  background: repeating-linear-gradient(135deg, #FF3B7F 0 10px, #FDE047 10px 20px, #00D4FF 20px 30px);
-  box-shadow: 0 0 22px rgba(250, 204, 21, 0.65), 0 6px 18px rgba(219, 39, 119, 0.34);
+  background: repeating-linear-gradient(135deg, #FF3B7F 0 12px, #FDE047 12px 24px, #00D4FF 24px 36px);
+  box-shadow: 0 0 28px rgba(250, 204, 21, 0.72), 0 8px 24px rgba(219, 39, 119, 0.38);
 }
 .bc-canvas {
   display: block;
@@ -282,35 +430,7 @@ html, body {
   cursor: pointer;
 }
 
-/* Compact Register & Command Booster Deck + Inline Action Bar */
-.bc-deck {
-  background: rgba(255, 255, 255, 0.90);
-  border: 2px solid #F9A8D4;
-  border-radius: 13px;
-  padding: 5px 6px 6px;
-  box-shadow: 0 3px 0 rgba(219, 39, 119, 0.12);
-}
-.bc-deck-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 5px;
-  flex-wrap: nowrap;
-}
-.bc-deck-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  flex-shrink: 0;
-}
-.bc-deck-title {
-  font-size: 11px;
-  font-weight: 900;
-  color: #701A75;
-  white-space: nowrap;
-}
+/* Register Commands Deck */
 .bc-charges {
   font-size: 10.5px;
   font-weight: 900;
@@ -328,7 +448,7 @@ html, body {
   flex-shrink: 0;
 }
 
-/* All 13 RV32I Register Commands visible at once in a compact 7x2 grid */
+/* All 13 RV32I Register Commands visible at once (compact 7x2 grid on mobile) */
 .bc-cmd-bar {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -339,7 +459,7 @@ html, body {
 .bc-cmd-btn {
   min-width: 0;
   min-height: 31px;
-  padding: 2px 2px;
+  padding: 2px 3px;
   border-radius: 8px;
   border: 1.5px solid #C084FC;
   background: linear-gradient(180deg, #FFFFFF 0%, #FAF5FF 100%);
@@ -394,6 +514,17 @@ html, body {
   text-overflow: ellipsis;
   max-width: 100%;
 }
+.bc-cmd-sub {
+  display: none;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #6B21A8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.bc-cmd-btn.is-locked .bc-cmd-sub { color: #64748B; }
 
 /* Glossy Candy Buttons */
 .bc-btn {
@@ -419,8 +550,8 @@ html, body {
   box-shadow: 0 3px 0 rgba(219, 39, 119, 0.16);
 }
 .bc-btn-compact {
-  min-height: 25px;
-  padding: 3px 8px;
+  min-height: 27px;
+  padding: 4px 7px;
   border-radius: 8px;
   font-size: 11px;
   box-shadow: 0 2px 0 rgba(190, 24, 93, 0.18);
@@ -428,7 +559,133 @@ html, body {
 .bc-btn-pink.bc-btn-compact {
   box-shadow: 0 2px 0 #9D174D;
 }
+.bc-btn-llama.bc-btn-compact {
+  box-shadow: 0 2px 0 #4C1D95;
+}
 .bc-btn-xs { min-height: 28px; padding: 4px 10px; font-size: 11px; border-radius: 10px; }
+
+/* ---------- Desktop Wide Reflow (>= 920px): Huge Central Board + Draggable Side Docks ---------- */
+@media (min-width: 920px) {
+  .bc-desktop-only { display: inline-flex; }
+  .bc-panel-swap { display: inline-flex; }
+  .bc-panel-grip { cursor: grab; }
+  .bc-panel-grip:active { cursor: grabbing; }
+
+  .bc-app {
+    max-width: 1460px;
+    min-height: 100dvh;
+    padding: 8px 14px 12px;
+    gap: 8px;
+  }
+
+  .bc-play-view {
+    flex: 1 1 auto;
+    display: grid;
+    grid-template-columns: 276px minmax(0, 1fr) 276px;
+    align-items: start;
+    gap: 14px;
+  }
+  .bc-play-view.has-empty-left:not(.is-dragging-panel) {
+    grid-template-columns: 0px minmax(0, 1fr) 294px;
+    gap: 0 14px;
+  }
+  .bc-play-view.has-empty-right:not(.is-dragging-panel) {
+    grid-template-columns: 294px minmax(0, 1fr) 0px;
+    gap: 0 14px;
+  }
+  .bc-play-view.has-empty-left:not(.is-dragging-panel) .bc-dock-left,
+  .bc-play-view.has-empty-right:not(.is-dragging-panel) .bc-dock-right {
+    display: none;
+  }
+
+  .bc-dock {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 180px;
+    border-radius: 16px;
+    transition: background 0.15s ease, outline-color 0.15s ease;
+  }
+  .bc-panel[data-panel],
+  .bc-center-stage {
+    order: 0;
+  }
+  .bc-play-view.is-dragging-panel .bc-dock {
+    min-height: calc(100dvh - 88px);
+    padding: 6px;
+    border: 2px dashed rgba(147, 51, 234, 0.35);
+    background: rgba(255, 255, 255, 0.35);
+  }
+  .bc-dock.is-drag-over {
+    border-color: #EC4899 !important;
+    background: rgba(252, 231, 243, 0.65) !important;
+    box-shadow: inset 0 0 20px rgba(236, 72, 153, 0.20);
+  }
+  .bc-play-view.is-dragging-panel .bc-dock.is-empty::after {
+    content: "Drop panel here";
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+    font-size: 13px;
+    font-weight: 900;
+    color: #9333EA;
+    opacity: 0.85;
+  }
+
+  .bc-center-stage {
+    align-self: center;
+    padding: 2px 0;
+  }
+  .bc-board-shell {
+    width: min(calc(100dvh - 68px), 100%, 840px);
+    padding: 6px;
+    border-radius: 20px;
+  }
+  .bc-canvas {
+    border-radius: 15px;
+  }
+
+  .bc-panel {
+    padding: 9px 10px 10px;
+    gap: 8px;
+  }
+
+  /* Reflow Stage HUD into a clean sidebar card: Moves + Score top row, Goal full-width below */
+  .bc-hud {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .bc-hud-moves { order: 1; }
+  .bc-hud-score { order: 2; }
+  .bc-hud-goal { order: 3; grid-column: 1 / -1; padding: 7px 9px; gap: 4px; }
+  .bc-hud-val { font-size: 22px; }
+  .bc-goal-txt { font-size: 13px; }
+
+  /* Spacious 2-column Register Commands grid in the side dock */
+  .bc-cmd-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .bc-cmd-btn {
+    min-height: 44px;
+    padding: 5px 6px;
+    border-radius: 10px;
+    gap: 2px;
+  }
+  .bc-cmd-ico { font-size: 11px; }
+  .bc-cmd-reg { font-size: 10px; }
+  .bc-cmd-name { font-size: 12px; }
+  .bc-cmd-sub { display: block; }
+
+  .bc-eq-canvas { height: 64px; }
+  .bc-map-view {
+    max-width: 680px;
+    width: 100%;
+    margin: 0 auto;
+  }
+}
 
 @media (max-width: 390px) {
   .bc-cmd-bar { grid-template-columns: repeat(5, minmax(0, 1fr)); }

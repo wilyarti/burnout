@@ -137,9 +137,8 @@ const ARM64_TIERS = [
 
 const ARM64_PRESETS = [
   { title: 'Repair cell',     label: 'str REPAIR',        op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { title: 'Step (x0 dir)',   label: 'str MOVE x0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
-  { title: 'Set dir → EAST',  label: 'mov x0, #EAST',     op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
-  { title: 'Set dir ↓ SOUTH', label: 'mov x1, #SOUTH',    op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { title: 'Move drone',      label: 'str MOVE x0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { title: 'Set direction',   label: 'mov x0, #EAST',     op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
   { title: 'Loop to start',   label: 'b → line 00',       op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8, autoLoop: true },
   { title: 'Repair + step →', label: 'str+ REPAIR,#EAST', op: 18, rd: 0, rs1: 3, rs2: 0, imm: 1 },
   { title: '2× cell burst',   label: 'stp 2× REPAIR',     op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 },
@@ -187,10 +186,8 @@ const QUESTS = [
 
 const PRESETS = [
   { title: 'Repair cell',     label: 'sw REPAIR',        op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { title: 'Step (t0 dir)',   label: 'sw MOVE t0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
-  { title: 'Step (t1 dir)',   label: 'sw MOVE t1',       op: 5,  rd: 0, rs1: 3, rs2: 6, imm: 0 },
-  { title: 'Set dir → EAST',  label: 'li t0, EAST',      op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
-  { title: 'Set dir ↓ SOUTH', label: 'li t1, SOUTH',     op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { title: 'Move drone',      label: 'sw MOVE t0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { title: 'Set direction',   label: 'li t0, EAST',      op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
   { title: 'Loop to start',   label: 'j → line 00',      op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8, autoLoop: true },
   { title: 'Count down t2',   label: 'addi t2, t2, -1',  op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
   { title: 'Loop if t2 ≠ 0',  label: 'bne t2, x0, -12',  op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
@@ -1868,7 +1865,16 @@ function commitSheetDraft(d) {
   const ok = isNew
     ? ex.rf_insert(at, op, rd, rs1, rs2, imm)
     : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
-  if (!ok) { showBanner('Locked op or line cap reached!', false); return false; }
+  if (!ok) {
+    const cap = ex.rf_line_cap ? ex.rf_line_cap() : 0;
+    const msg = (isNew && cap > 0 && ex.rf_prog_len() >= cap)
+      ? `Line cap reached (${ex.rf_prog_len()}/${cap}) — delete a line or edit an existing one.`
+      : 'Locked instruction or line cap reached!';
+    const noteEl = $('rf-sheet-note');
+    if (noteEl) { noteEl.textContent = msg; noteEl.hidden = false; }
+    showBanner(msg, false);
+    return false;
+  }
   dirty = true;
   saveProgress();
   telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
@@ -1987,6 +1993,24 @@ function describeDraft(d = draft) {
   return '';
 }
 
+let sheetPresetEntries = [];
+
+function isPresetMatch(p, loopOff) {
+  const immVal = p.autoLoop ? loopOff : p.imm;
+  if (draft.op !== p.op || draft.rs1 !== p.rs1) return false;
+  if (p.op === 0) return draft.imm >= 0 && draft.imm <= 3 && (draft.rd === 5 || draft.rd === 6);
+  if (p.op === 5 && p.imm === 0) return draft.imm === 0;
+  return draft.rd === p.rd && draft.rs2 === p.rs2 && draft.imm === immVal;
+}
+
+function syncPresetHighlight() {
+  for (const entry of sheetPresetEntries) {
+    const matched = isPresetMatch(entry.preset, entry.loopOff);
+    entry.el.classList.toggle('is-on', matched);
+    entry.el.setAttribute('aria-pressed', matched ? 'true' : 'false');
+  }
+}
+
 function updateSheetPreview() {
   const ok = !!ex.rf_op_unlocked(draft.op, draft.rs1, draft.imm);
   $('rf-preview').textContent = ok ? fmtDraft() : fmtDraft() + '  (locked)';
@@ -1998,6 +2022,7 @@ function updateSheetPreview() {
     descEl.classList.toggle('is-locked', !ok);
   }
   $('rf-sheet-save').disabled = !ok;
+  syncPresetHighlight();
 }
 
 function makeRegSelect(curVal, ids, onChange) {
@@ -2106,21 +2131,32 @@ function renderSheet() {
   $('rf-sheet-save').textContent = isAdd ? 'Insert' : 'Save';
   $('rf-sheet-del').hidden = isAdd;
   const pHint = $('rf-presets-hint');
-  if (pHint) pHint.textContent = isAdd ? 'Click to insert immediately' : 'Click to load into editor';
+  if (pHint) pHint.textContent = isAdd ? 'Click to load · double-click to insert' : 'Click to load into params';
 
   const noteEl = $('rf-sheet-note');
-  if (noteEl) noteEl.hidden = true;
+  if (noteEl) {
+    const cap = ex.rf_line_cap ? ex.rf_line_cap() : 0;
+    if (isAdd && cap > 0 && ex.rf_prog_len() >= cap) {
+      noteEl.textContent = `Program is at the ${cap}-line limit — remove a line or click an existing line to edit it.`;
+      noteEl.hidden = false;
+    } else {
+      noteEl.hidden = true;
+    }
+  }
 
-  // 1. Quick Actions (1-click insert in Add mode, fill in Edit mode)
+  // 1. Quick Actions (click loads into Modify Params below; double-click inserts immediately in Add mode)
   const pWrap = $('rf-presets');
   pWrap.replaceChildren();
+  sheetPresetEntries = [];
   const presetList = isArm64() ? ARM64_PRESETS : PRESETS;
   const loopOff = curIdx > 0 ? -curIdx * 4 : 0;
   for (const p of presetList) {
     const immVal = p.autoLoop ? loopOff : p.imm;
     if (!ex.rf_op_unlocked(p.op, p.rs1, immVal)) continue;
-    const card = h('button', 'rf-preset-card');
+    const isMatch = isPresetMatch(p, loopOff);
+    const card = h('button', 'rf-preset-card' + (isMatch ? ' is-on' : ''));
     card.type = 'button';
+    card.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
     const asmText = p.autoLoop
       ? (isArm64() ? `b #${immVal}` : `j ${immVal}`)
       : p.label;
@@ -2129,14 +2165,16 @@ function renderSheet() {
       h('span', 'rf-preset-asm mono', asmText),
     );
     card.addEventListener('click', () => {
-      const next = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
-      if (isAdd) {
-        commitSheetDraft(next);
-      } else {
-        draft = next;
-        renderSheet();
-      }
+      draft = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
+      renderSheet();
     });
+    card.addEventListener('dblclick', () => {
+      const next = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
+      draft = next;
+      if (isAdd) commitSheetDraft(next);
+      else renderSheet();
+    });
+    sheetPresetEntries.push({ el: card, preset: p, loopOff });
     pWrap.append(card);
   }
 
