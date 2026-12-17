@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- BURNOUT: RISC-V Bit Puzzle — Standalone Bitwise + Sliding Puzzle Game.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#f5f3ee">
+<meta name="description" content="BURNOUT RISC-V Bit Puzzle: transform RV32I registers with bitwise ops and SIMD while solving progressive sliding bit boards.">
+<title>BURNOUT · RISC-V Bit Puzzle</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="bit-puzzle.css?v=20261217.115">
+<script type="module" src="bit-puzzle.js?v=20261217.115"></script>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <a class="back" href="index.html">← BURNOUT</a>
+    <div class="brand">
+      <h1>RV32 <span>RISC-V Bit Puzzle</span></h1>
+      <p id="stage-label">Stage 1 of 8 · Mask Low Nibble</p>
+    </div>
+    <nav id="stage-pills" class="stage-pills" aria-label="Stage selector"></nav>
+    <div class="progress">
+      <label for="progress">STAGE PROGRESS</label>
+      <progress id="progress" value="0" max="8"></progress>
+      <b id="progress-label">0 / 8 stages complete</b>
+    </div>
+    <strong class="points">★ <span id="score">0</span></strong>
+    <button id="next" class="next-btn" type="button" disabled>Next Stage →</button>
+  </header>
+
+  <div class="layout">
+    <section class="panel ops" aria-label="RV32I instructions">
+      <div class="panel-head">
+        <h2>⌘ PROGRAM / OPS</h2>
+        <span id="mask-pill" class="pill mono">mask 0x01</span>
+      </div>
+      <div id="op-list" class="op-list"></div>
+      <div class="op-actions">
+        <button id="undo" class="act-btn" type="button" disabled title="Undo last op or slide (Z / Ctrl+Z)">↶ Undo</button>
+        <button id="reset" class="act-btn" type="button" title="Restart current stage (R)">↻ Restart</button>
+        <button id="hint-btn" class="act-btn" type="button" aria-expanded="false">💡 Hint</button>
+      </div>
+      <div id="hint-box" class="tip" hidden></div>
+      <div class="goal">
+        <strong class="goal-lbl">GOAL</strong>
+        <p id="goal-text">Transform a0 to its target value and sort the board.</p>
+      </div>
+    </section>
+
+    <section class="panel board-panel" aria-label="Sliding puzzle board">
+      <div class="panel-head">
+        <h2>▦ SLIDING BOARD <small id="board-dim">(3×3)</small></h2>
+        <span id="board-status" class="pill mono">0/8 placed</span>
+      </div>
+      <div id="board" class="board dim-3" role="grid" aria-label="Sliding bit puzzle"></div>
+      <p class="board-help">Click any tile in the blank's row or column (or use Arrow keys / WASD) to slide. Green tiles are in their home slot.</p>
+    </section>
+
+    <section class="panel inspector" aria-label="Bit inspector and registers">
+      <div class="panel-head">
+        <h2>⌕ BIT INSPECTOR</h2>
+        <span id="selected-pill" class="pill mono">a0</span>
+      </div>
+      <div id="bit-grid" class="bit-grid mono" aria-label="8-bit register comparison"></div>
+      <div class="mask-tools">
+        <span class="mask-help">Click MASK bits above to set immediate for xori / ori.</span>
+        <button id="mask-diff" class="mini-btn" type="button" title="Set mask to current XOR target">Use Diff</button>
+        <button id="mask-clear" class="mini-btn" type="button">Clear</button>
+      </div>
+      <div class="legend">
+        <span class="leg-ok">✓ GOOD</span>
+        <span class="leg-bad">✕ DIFF</span>
+        <span class="leg-mask">■ MASK</span>
+      </div>
+      <h3>REGISTERS (CLICK TO SELECT)</h3>
+      <div id="registers" class="registers"></div>
+    </section>
+  </div>
+
+  <section class="bottom">
+    <div class="panel trace" aria-label="Instruction execution trace">
+      <div class="panel-head">
+        <h2>☷ STEP TRACE</h2>
+        <span id="ops-stat" class="pill mono">0 ops · 0 slides</span>
+      </div>
+      <div id="trace" class="trace-list"></div>
+    </div>
+    <div class="panel objectives" aria-label="Stage objectives">
+      <h2>☑ OBJECTIVES</h2>
+      <ul id="obj-list" class="obj-list"></ul>
+    </div>
+  </section>
+
+  <div id="message" class="message" role="status" aria-live="polite">Loading RISC-V Bit Puzzle core…</div>
+</main>
+</body>
+</html>
