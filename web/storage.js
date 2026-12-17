@@ -80,11 +80,38 @@ async function idbDelete(key) {
   });
 }
 
+export const ALL_PROGRESS_KEYS = [
+  'burnout.v1',
+  'burnout_refresh_v2',
+  'burnout_memtree_v3',
+  'burnout_memtree_v2',
+  'burnout_rf_scripts_v1',
+  'burnout_hub_v1',
+  'burnout_reg_mastery_v1',
+  'burnout_learned_puzzles_v1',
+  'burnout_chapters_done_v1',
+  'burnout.lib.v1',
+  'burnout_stress_relief_v1',
+  'burnout_bits_blitz_v1',
+  'burnout_bubble_crush_v1',
+  'burnout_bit_puzzle_v1',
+  'burnout_bridge_v1',
+  'burnout_skills_seen_v1',
+  'burnout.coach.pknow.v1',
+  'burnout.coach.log.v1',
+  'burnout_telemetry_v1',
+  'burnout_leaderboard_cache_v1',
+];
+
 export async function removeKeys(keys) {
   for (const key of keys) {
     try { localStorage.removeItem(key); } catch {}
     try { await idbDelete(key); } catch {}
   }
+}
+
+export async function resetAllBurnoutProgress() {
+  await removeKeys(ALL_PROGRESS_KEYS);
 }
 
 export async function initPersistentStorage() {

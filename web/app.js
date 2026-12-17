@@ -3,7 +3,7 @@
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { loadCore } from './core.js?v=20261215.23';
-import { initPersistentStorage, saveKey } from './storage.js?v=20261215.23';
+import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import { createBloom } from './bloom.js?v=20261215.23';
 import { createFx } from './theme.js?v=20261215.23';
 import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.23';
@@ -964,9 +964,16 @@ function openSettings() {
   snd.addEventListener('change', () => { sfx.set(snd.checked); bits.setSound(snd.checked); });
   const exp = h('button', 'btn ghost wide', 'Export session (JSON)');
   exp.addEventListener('click', exportSession);
+  const resetAll = h('button', 'btn ghost wide', '↺ Reset All Progress (All Games)');
+  resetAll.type = 'button';
+  resetAll.addEventListener('click', async () => {
+    if (!confirm('Delete ALL saved BURNOUT progress across every game (Campaign, Refresh, Shared Bytes, Robot Calm, Mastery, Bits, Bubbles, Bit Puzzle, Chains, Bridge)? This cannot be undone.')) return;
+    await resetAllBurnoutProgress();
+    location.reload();
+  });
   const note = h('p', 'dim small', 'Session data (events, skill mastery, stars) stays on this device unless you export it. Stored events: ' + save.history.length + '/' + HISTORY_CAP + '.');
   const about = h('p', 'dim small', 'About: Mini game logic based on Hexa by Wilyarti Howard. Font: Nunito (OFL). All visuals, robot sprites, and WebAudio sounds are procedural; zero third-party binary assets. See docs/ASSETS.md.');
-  openSheet('Settings', [thl, th, slab, lab, f, fm, exp, note, about], 'Done');
+  openSheet('Settings', [thl, th, slab, lab, f, fm, exp, resetAll, note, about], 'Done');
 }
 function sessionJson() {
   persist();

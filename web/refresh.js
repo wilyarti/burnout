@@ -12,9 +12,9 @@ import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } fr
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
 import {
-  initPersistentStorage, isStoragePersisted, saveKey, loadKey, removeKeys,
+  initPersistentStorage, isStoragePersisted, saveKey, loadKey, removeKeys, resetAllBurnoutProgress,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261217.118';
+} from './storage.js?v=20261217.121';
 import {
   consumePendingBytes, syncAuthoritativeBytes, consumePendingCalm, syncDroneStress,
   recordMastery,
@@ -3868,10 +3868,21 @@ async function boot() {
           'burnout_chapters_done_v1',
           'burnout.lib.v1',
           'burnout_stress_relief_v1',
+          'burnout_hub_v1',
           'burnout.coach.pknow.v1',
           'burnout.coach.log.v1',
         ]);
       } catch {}
+      location.reload();
+    });
+  }
+  const resetAllBtn = $('rf-reset-all-btn');
+  if (resetAllBtn) {
+    resetAllBtn.addEventListener('click', async () => {
+      if (!confirm('Delete ALL saved BURNOUT progress across EVERY game (Campaign, Refresh, Shared Bytes, Robot Calm, Mastery, Bits Blitz, Bubble Crush, Bit Puzzle, Chains, Bridge)? This cannot be undone.')) return;
+      isResettingRun = true;
+      running = false;
+      try { await resetAllBurnoutProgress(); } catch {}
       location.reload();
     });
   }

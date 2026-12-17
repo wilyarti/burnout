@@ -125,6 +125,17 @@ body {
   color: var(--gh-accent-ink);
 }
 
+.gh-btn-danger {
+  color: #b82e2e;
+  border-color: #d68585;
+}
+
+.gh-btn-danger:hover {
+  background: #b82e2e;
+  border-color: #b82e2e;
+  color: #ffffff;
+}
+
 /* KPI Strip */
 .gh-kpis {
   display: grid;

@@ -2,7 +2,7 @@
 // Strict CSP compliant (zero innerHTML, zero outerHTML, zero inline style mutations).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { initPersistentStorage } from './storage.js?v=20261217.120';
+import { initPersistentStorage, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import {
   GAME_CATALOG, LEARNING_DOMAINS,
   getSharedBytes, getPendingBytes, getCalmStatus, getMasterySummary,
@@ -249,6 +249,12 @@ async function boot() {
     document.documentElement.dataset.theme = next;
     try { localStorage.setItem('burnout_theme_v1', next); } catch {}
     syncThemeBtn();
+  });
+
+  $('gh-reset-btn')?.addEventListener('click', async () => {
+    if (!confirm('Delete ALL saved BURNOUT progress across every game (Campaign, Refresh, Shared Bytes, Robot Calm, Mastery, Bits Blitz, Bubble Crush, Bit Puzzle, Chains, Bridge)? This cannot be undone.')) return;
+    await resetAllBurnoutProgress();
+    location.reload();
   });
 
   for (const btn of document.querySelectorAll('#gh-filters .gh-tab')) {
