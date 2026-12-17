@@ -1,0 +1,108 @@
+<!doctype html>
+<!-- BURNOUT: All Games Hub — Unified Launcher, Shared Bytes Bank, Robot Calm & Cross-Game Learning Mastery.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#ebe6de">
+<meta name="description" content="BURNOUT All Games Hub: every standalone game and in-game mini-game grouped together with shared Bytes currency, Robot Calm cooldowns, and unified learning mastery.">
+<title>BURNOUT · All Games Hub</title>
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261217.118"></script>
+<link rel="stylesheet" href="nk.css?v=20261216.97">
+<link rel="stylesheet" href="games.css?v=20261217.118">
+<script type="module" src="games.js?v=20261217.118"></script>
+</head>
+<body>
+<main class="gh-app">
+  <header class="gh-top">
+    <div class="gh-brand">
+      <h1>BURNOUT <span>All Games Hub</span></h1>
+      <p class="gh-sub">Every standalone game &amp; in-game drill · Shared Bytes currency · Basic drills add Robot Calm · All learning mapped to Mastery</p>
+    </div>
+    <div class="gh-top-acts">
+      <a class="gh-btn gh-btn-primary" href="refresh.html?v=20261217.118">⚡ Refresh Vault</a>
+      <a class="gh-btn" href="index.html?v=20261217.118">🗺 Campaign</a>
+      <button id="gh-theme-btn" class="gh-btn" type="button">Theme: Pastel</button>
+    </div>
+  </header>
+
+  <!-- Unified Economy, Robot Calm, Mastery & Bit-Bashing Telemetry -->
+  <section class="gh-kpis" aria-label="Unified player status">
+    <article class="gh-kpi gh-kpi-bytes">
+      <div class="gh-kpi-head">
+        <span class="gh-kpi-lbl">SHARED CURRENCY</span>
+        <span id="gh-bytes-pending" class="gh-badge gh-badge-bytes mono" hidden>+0 B pending</span>
+      </div>
+      <strong id="gh-bytes-val" class="gh-kpi-val mono">0 B</strong>
+      <p id="gh-bytes-sub" class="gh-kpi-sub">Earned in Campaigns, Bit Puzzle, Chains, Bridge, Refresh &amp; RV32I drills. Spent in Refresh.</p>
+    </article>
+
+    <article class="gh-kpi gh-kpi-calm">
+      <div class="gh-kpi-head">
+        <span class="gh-kpi-lbl">ROBOT CALM</span>
+        <span id="gh-stress-pill" class="gh-badge gh-badge-calm mono">Stress —</span>
+      </div>
+      <strong id="gh-calm-val" class="gh-kpi-val mono">😌 +0</strong>
+      <p id="gh-calm-sub" class="gh-kpi-sub">Basic arcade &amp; bit-bashing drills cool Refresh Drone Thermal Stress instead of farming Bytes.</p>
+    </article>
+
+    <article class="gh-kpi gh-kpi-mastery">
+      <div class="gh-kpi-head">
+        <span class="gh-kpi-lbl">LEARNING MASTERY</span>
+        <span id="gh-reg-pill" class="gh-badge mono">0/32 regs</span>
+      </div>
+      <strong id="gh-mastery-val" class="gh-kpi-val mono">0%</strong>
+      <progress id="gh-mastery-prog" class="gh-prog" max="100" value="0" aria-label="Overall learning mastery"></progress>
+      <p id="gh-mastery-sub" class="gh-kpi-sub">0 XP across 8 architecture domains.</p>
+    </article>
+
+    <article class="gh-kpi gh-kpi-bits">
+      <div class="gh-kpi-head">
+        <span class="gh-kpi-lbl">BIT-BASHING MAP</span>
+        <a class="gh-badge gh-badge-link" href="bits.html?v=20261217.118">bits.html →</a>
+      </div>
+      <strong id="gh-bits-val" class="gh-kpi-val mono">0 pops</strong>
+      <div id="gh-bit-weights" class="gh-bit-weights mono" aria-label="Practiced bit positions 128 down to 1"></div>
+      <p id="gh-bits-sub" class="gh-kpi-sub">Every bit flip, hex match &amp; RV32I op in Bits Blitz maps directly to Binary &amp; Bitwise Mastery.</p>
+    </article>
+  </section>
+
+  <!-- Filter Bar -->
+  <nav id="gh-filters" class="gh-filters" aria-label="Filter game groups">
+    <button class="gh-tab is-on" type="button" data-filter="all">All Games (16)</button>
+    <button class="gh-tab" type="button" data-filter="campaign">Core &amp; Shared Bytes (6)</button>
+    <button class="gh-tab" type="button" data-filter="arcade">Arcade &amp; Robot Calm (5)</button>
+    <button class="gh-tab" type="button" data-filter="micro">In-Game Micro-Drills (5)</button>
+    <button class="gh-tab" type="button" data-filter="mastery">🎓 Mastery Map</button>
+  </nav>
+
+  <!-- Grouped Game Sections -->
+  <div id="gh-groups" class="gh-groups"></div>
+
+  <!-- 8-Domain Learning & Mastery Map -->
+  <section id="gh-mastery-sec" class="gh-panel" aria-label="Learning and mastery breakdown">
+    <div class="gh-panel-head">
+      <div>
+        <h2>🎓 Cross-Game Learning &amp; Mastery Map</h2>
+        <p class="gh-panel-sub">Every game — including basic bit-bashing in Bits Blitz — feeds concrete subskills and XP into these 8 domains.</p>
+      </div>
+      <a class="gh-btn" href="skills.html?v=20261217.118">🌳 Open 40-Op Skill Tree</a>
+    </div>
+    <div id="gh-domain-grid" class="gh-domain-grid"></div>
+  </section>
+
+  <!-- Recent Cross-Game Activity -->
+  <section class="gh-panel" aria-label="Recent rewards and mastery activity">
+    <div class="gh-panel-head">
+      <h2>📜 Recent Shared Ledger</h2>
+      <span class="gh-panel-sub mono">Auto-synced across all pages</span>
+    </div>
+    <ul id="gh-log" class="gh-log"></ul>
+  </section>
+</main>
+</body>
+</html>
