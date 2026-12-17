@@ -826,6 +826,32 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
     const html = readFileSync(new URL(page, import.meta.url), 'utf8');
     if (!html.includes('games.html')) ghFail++;
   }
+  // Runtime check: hub_economy recordBitBash (flip/op/pop), addRobotCalm, earnSharedBytes, and reg_mastery recordNamedOp
+  const memLS = new Map();
+  const prevLS = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (memLS.has(k) ? memLS.get(k) : null),
+    setItem: (k, v) => { memLS.set(k, String(v)); },
+    removeItem: (k) => { memLS.delete(k); },
+  };
+  try {
+    const eco = await import(new URL('../web/hub_economy.js', import.meta.url).href);
+    eco.recordBitBash({ kind: 'flip', gameId: 'bits_blitz', inputMode: 'keys', bit: 3 });
+    eco.recordBitBash({ kind: 'op', gameId: 'bits_blitz', inputMode: 'rv32i', opName: 'xori', imm: 5 });
+    eco.recordBitBash({ kind: 'pop', gameId: 'bits_blitz', inputMode: 'keys', bitsUsed: 8, value: 0x55, isPerfect: true });
+    eco.addRobotCalm(10, 'bits_blitz');
+    const bRes = eco.earnSharedBytes(25, 'bit_puzzle', { idempotencyKey: 'smoke_bp_0' });
+    const bDup = eco.earnSharedBytes(25, 'bit_puzzle', { idempotencyKey: 'smoke_bp_0' });
+    const sum = eco.getMasterySummary();
+    if (bRes.awarded !== 25 || bDup.awarded !== 0 || eco.getSharedBytes() !== 25) ghFail++;
+    if (eco.getCalmStatus().pending !== 10 || sum.bitBash.pops < 1 || sum.bitBash.flips < 1) ghFail++;
+    if (sum.regSummary.totalOps < 2 || sum.regSummary.totalRegs !== 10) ghFail++;
+  } catch (e) {
+    console.log('hub_economy runtime error:', e);
+    ghFail++;
+  } finally {
+    globalThis.localStorage = prevLS;
+  }
   if (ghFail) { console.log('unified_games_hub failed:', ghFail); fail++; } else console.log('unified_games_hub ok');
 }
 

@@ -2,8 +2,8 @@
 // Strict CSP compliant (zero innerHTML, zero outerHTML, zero inline style mutations).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { saveKey } from './storage.js?v=20261217.118';
-import { createRegisterMastery } from './reg_mastery.js?v=20261217.118';
+import { saveKey } from './storage.js?v=20261217.120';
+import { createRegisterMastery } from './reg_mastery.js?v=20261217.120';
 
 export const HUB_KEY = 'burnout_hub_v1';
 export const STRESS_KEY = 'burnout_stress_relief_v1';
@@ -566,7 +566,12 @@ export function recordGameSession(gameId) {
 let sharedRegMastery = null;
 function getRegMastery() {
   if (!sharedRegMastery) {
-    try { sharedRegMastery = createRegisterMastery(); } catch { sharedRegMastery = null; }
+    try {
+      const store = typeof localStorage !== 'undefined' ? localStorage : null;
+      sharedRegMastery = createRegisterMastery({ storage: store });
+    } catch {
+      sharedRegMastery = null;
+    }
   }
   return sharedRegMastery;
 }
@@ -617,9 +622,11 @@ export function recordBitBash(event) {
     persistHubState(st);
 
     const rm = getRegMastery();
-    if (rm) {
-      const reg = isCol ? 7 : 10; // x7 (t2) or a0 (x10)
-      rm.recordGenericOp(opName, reg, reg, isCol ? 6 : 0, event.imm || 0);
+    if (rm && typeof rm.recordNamedOp === 'function') {
+      try {
+        const reg = isCol ? 7 : 10; // x7 (t2) or a0 (x10)
+        rm.recordNamedOp(opName, reg, reg, isCol ? 6 : 0, event.imm || 0);
+      } catch {}
     }
     return;
   }
@@ -661,9 +668,11 @@ export function recordBitBash(event) {
 
     // Even basic bit-bashing pops train a0 bit-masking in reg_mastery.js
     const rm = getRegMastery();
-    if (rm) {
-      const targetReg = inputMode === 'col' ? 7 : 10;
-      rm.recordGenericOp(inputMode === 'keys' ? 'xori' : 'ori', targetReg, targetReg, 0, (event.value | 0) & 0xff);
+    if (rm && typeof rm.recordNamedOp === 'function') {
+      try {
+        const targetReg = inputMode === 'col' ? 7 : 10;
+        rm.recordNamedOp(inputMode === 'keys' ? 'xori' : 'ori', targetReg, targetReg, 0, (event.value | 0) & 0xff);
+      } catch {}
     }
   }
 }
@@ -705,7 +714,15 @@ export function getMasterySummary() {
   const overallPct = Math.round(domains.reduce((a, d) => a + d.pct, 0) / domains.length);
   const totalXp = domains.reduce((a, d) => a + d.xp, 0);
   const rm = getRegMastery();
-  const regSummary = rm ? rm.getSummary() : { masteredCount: 0, totalRegs: 32, totalOps: 0, pct: 0 };
+  const rawReg = rm ? rm.getSummary() : null;
+  const regSummary = rawReg
+    ? {
+        masteredCount: rawReg.masteredCount | 0,
+        totalRegs: rawReg.totalRegisters || 10,
+        totalOps: rawReg.totalUses | 0,
+        pct: rawReg.overallPct | 0,
+      }
+    : { masteredCount: 0, totalRegs: 10, totalOps: 0, pct: 0 };
 
   return {
     overallPct,

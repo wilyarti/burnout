@@ -2,11 +2,11 @@
 // Strict CSP compliant (zero innerHTML, zero outerHTML, zero inline style mutations).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { initPersistentStorage } from './storage.js?v=20261217.118';
+import { initPersistentStorage } from './storage.js?v=20261217.120';
 import {
   GAME_CATALOG, LEARNING_DOMAINS,
   getSharedBytes, getPendingBytes, getCalmStatus, getMasterySummary,
-} from './hub_economy.js?v=20261217.118';
+} from './hub_economy.js?v=20261217.120';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {

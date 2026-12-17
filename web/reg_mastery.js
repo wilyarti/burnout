@@ -312,9 +312,27 @@ export function createRegisterMastery({ storage = null, onChange = null } = {}) 
     if (onChange) onChange(getSummary());
   }
 
+  function recordNamedOp(opName, rd = 0, rs1 = 0, rs2 = 0, imm = 0) {
+    const mn = String(opName || '').toLowerCase();
+    if (mn === 'li') recordGenericOp('li', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'addi') recordGenericOp('arith_i', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'add' || mn === 'sub') recordGenericOp('arith_r', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'xori' || mn === 'andi' || mn === 'ori' || mn === 'slli' || mn === 'srli') recordGenericOp('bit_i', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'xor' || mn === 'and' || mn === 'or') recordGenericOp('bit_r', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'lw' || mn === 'lbu' || mn === 'lb') recordGenericOp('lw', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'sw' || mn === 'sb') recordGenericOp('sw', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'beq' || mn === 'bne' || mn === 'blt' || mn === 'bge') recordGenericOp('branch', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'jal') recordGenericOp('jal', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else if (mn === 'jalr' || mn === 'ret') recordGenericOp('jalr', rd | 0, rs1 | 0, rs2 | 0, imm | 0);
+    else return;
+    save();
+    if (onChange) onChange(getSummary());
+  }
+
   return {
     recordDroneOps,
     recordMemTreeOps,
+    recordNamedOp,
     getSummary,
     reset,
   };

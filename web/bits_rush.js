@@ -14,7 +14,7 @@ import {
 
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill,
-} from './hub_economy.js?v=20261217.118';
+} from './hub_economy.js?v=20261217.120';
 
 const SAVE_KEY = 'burnout_bits_blitz_v1';
 
@@ -1254,19 +1254,19 @@ function frame(ts) {
   const dtMs = lastTs ? Math.min(100, ts - lastTs) : 16;
   lastTs = ts;
 
-  if (state && overlayKind === 'none') {
-    tickBlitz(state, dtMs);
-    processEvents();
-    syncHud();
-  }
-  drawArena(ts, dtMs / 1000);
-
   const keepAlive = overlayKind === 'none' || particles.length > 0 || rings.length > 0 || floaters.length > 0 || shakeAmt > 0.2;
   if (keepAlive) {
     rafId = requestAnimationFrame(frame);
   } else {
     lastTs = 0;
   }
+
+  if (state && overlayKind === 'none') {
+    tickBlitz(state, dtMs);
+    processEvents();
+    syncHud();
+  }
+  drawArena(ts, dtMs / 1000);
 }
 
 function ensureLoop() {
