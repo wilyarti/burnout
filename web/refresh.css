@@ -2738,6 +2738,44 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   flex-shrink: 0;
 }
 
+.mt-course-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mt-course-dot:hover {
+  border-color: var(--nk-accent);
+  color: var(--nk-accent);
+}
+
+.mt-course-dot.is-done {
+  background: var(--nk-ok-bg);
+  color: var(--nk-ok);
+  border-color: var(--nk-ok);
+}
+
+.mt-course-dot.is-cur {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-color: var(--nk-accent-border);
+  font-weight: 700;
+}
+
+.mt-course-dot.is-done.is-cur {
+  border-bottom: 3px solid var(--nk-ok);
+}
+
 .mt-course-ptitle {
   font-size: 13px;
 }

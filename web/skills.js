@@ -342,10 +342,6 @@ async function boot() {
     document.querySelectorAll('.sk-tab').forEach((t) => t.classList.toggle('on', t === b));
     render();
   });
-  $('sk-theme').addEventListener('click', () => {
-    const neon = document.body.classList.toggle('neon');
-    $('sk-theme').textContent = neon ? '⚡ Neon' : '✨ Soft';
-  });
   $('sk-sheet-close').addEventListener('click', () => { $('sk-sheet').hidden = true; });
   $('sk-sheet').addEventListener('click', (e) => { if (e.target === $('sk-sheet')) $('sk-sheet').hidden = true; });
 

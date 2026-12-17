@@ -233,23 +233,8 @@ function renderAll() {
   renderActivityLog(mastery);
 }
 
-function syncThemeBtn() {
-  const cur = document.documentElement.dataset.theme || 'pastel';
-  const dark = cur === 'nuklear' || cur === 'dark' || cur === 'neon';
-  $('gh-theme-btn').textContent = dark ? 'Theme: Dark' : 'Theme: Pastel';
-}
-
 async function boot() {
   await initPersistentStorage();
-  syncThemeBtn();
-
-  $('gh-theme-btn').addEventListener('click', () => {
-    const cur = document.documentElement.dataset.theme || 'pastel';
-    const next = (cur === 'nuklear' || cur === 'dark' || cur === 'neon') ? 'pastel' : 'nuklear';
-    document.documentElement.dataset.theme = next;
-    try { localStorage.setItem('burnout_theme_v1', next); } catch {}
-    syncThemeBtn();
-  });
 
   $('gh-reset-btn')?.addEventListener('click', async () => {
     if (!confirm('Delete ALL saved BURNOUT progress across every game (Campaign, Refresh, Shared Bytes, Robot Calm, Mastery, Bits Blitz, Bubble Crush, Bit Puzzle, Chains, Bridge)? This cannot be undone.')) return;

@@ -12,6 +12,9 @@ import {
 import {
   addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill,
 } from './hub_economy.js?v=20261217.118';
+import {
+  getSavedTheme, normalizeTheme, applyUnifiedTheme,
+} from './theme_switcher.js?v=20261217.125';
 
 const SAVE_KEY = 'burnout_bubble_crush_v1';
 const LAYOUT_KEY = 'burnout_bc_layout_v1';
@@ -56,7 +59,7 @@ function loadSave() {
         soundOn: d.soundOn !== false,
         voiceOn: d.voiceOn !== false,
         milkdropOn: d.milkdropOn !== false,
-        theme: d.theme === 'synthwave' ? 'synthwave' : 'candy',
+        theme: getSavedTheme(normalizeTheme(d.theme, 'pastel')),
       };
     }
   } catch (_) {}
@@ -68,7 +71,7 @@ function loadSave() {
     soundOn: true,
     voiceOn: true,
     milkdropOn: true,
-    theme: 'candy',
+    theme: getSavedTheme('pastel'),
   };
 }
 
@@ -822,6 +825,7 @@ const ROAD_PTS = [
 function drawRoadBackground(lv) {
   const W = roadCanvas.width, H = roadCanvas.height;
   const isSynth = save.theme === 'synthwave';
+  const isNuklear = save.theme === 'nuklear';
   roadCtx.clearRect(0, 0, W, H);
 
   const sky = roadCtx.createLinearGradient(0, 0, 0, H);
@@ -829,6 +833,10 @@ function drawRoadBackground(lv) {
     sky.addColorStop(0, '#070614');
     sky.addColorStop(0.45, '#1F1554');
     sky.addColorStop(1, '#2D1048');
+  } else if (isNuklear) {
+    sky.addColorStop(0, '#1b1f23');
+    sky.addColorStop(0.5, '#212529');
+    sky.addColorStop(1, '#262b30');
   } else {
     sky.addColorStop(0, '#BAE6FD');
     sky.addColorStop(0.42, '#DCFCE7');
@@ -862,6 +870,16 @@ function drawRoadBackground(lv) {
       roadCtx.lineTo(x, H);
       roadCtx.stroke();
     }
+  } else if (isNuklear) {
+    /* Clean technical drafting grid */
+    roadCtx.strokeStyle = 'rgba(214, 220, 226, 0.07)';
+    roadCtx.lineWidth = 1;
+    for (let y = 24; y < H; y += 28) {
+      roadCtx.beginPath(); roadCtx.moveTo(0, y); roadCtx.lineTo(W, y); roadCtx.stroke();
+    }
+    for (let x = 24; x < W; x += 28) {
+      roadCtx.beginPath(); roadCtx.moveTo(x, 0); roadCtx.lineTo(x, H); roadCtx.stroke();
+    }
   } else {
     const hillCols = ['#BBF7D0', '#FDE68A', '#FBCFE8'];
     for (let i = 0; i < 3; i++) {
@@ -884,26 +902,28 @@ function drawRoadBackground(lv) {
 
   roadCtx.lineCap = 'round';
   roadCtx.lineJoin = 'round';
-  roadCtx.strokeStyle = isSynth ? '#FF33B8' : '#F9A8D4';
+  roadCtx.strokeStyle = isSynth ? '#FF33B8' : (isNuklear ? '#4a88ba' : '#F9A8D4');
   roadCtx.lineWidth = 34;
   drawCurve(); roadCtx.stroke();
 
-  roadCtx.strokeStyle = isSynth ? '#131033' : '#FFFDF7';
+  roadCtx.strokeStyle = isSynth ? '#131033' : (isNuklear ? '#2c3136' : '#FFFDF7');
   roadCtx.lineWidth = 24;
   drawCurve(); roadCtx.stroke();
 
   roadCtx.setLineDash([10, 10]);
-  roadCtx.strokeStyle = isSynth ? '#18E6FF' : LEVELS[lv].accent;
+  roadCtx.strokeStyle = isSynth ? '#18E6FF' : (isNuklear ? '#909aa4' : LEVELS[lv].accent);
   roadCtx.lineWidth = 4;
   drawCurve(); roadCtx.stroke();
   roadCtx.setLineDash([]);
 
   const decos = isSynth
     ? [[0.10, 0.78, '#FF33B8'], [0.88, 0.85, '#18E6FF'], [0.88, 0.48, '#FFE44D'], [0.12, 0.24, '#B05CFF'], [0.86, 0.12, '#5EFF5A']]
-    : [[0.10, 0.78, '#FF5EA8'], [0.88, 0.85, '#38BDF8'], [0.88, 0.48, '#FACC15'], [0.12, 0.24, '#A855F7'], [0.86, 0.12, '#22C55E']];
+    : isNuklear
+      ? [[0.10, 0.78, '#4a88ba'], [0.88, 0.85, '#58c98a'], [0.88, 0.48, '#e2a94b'], [0.12, 0.24, '#7db8f0'], [0.86, 0.12, '#909aa4']]
+      : [[0.10, 0.78, '#FF5EA8'], [0.88, 0.85, '#38BDF8'], [0.88, 0.48, '#FACC15'], [0.12, 0.24, '#A855F7'], [0.86, 0.12, '#22C55E']];
   for (const [dx, dy, col] of decos) {
     const x = dx * W, y = dy * H;
-    roadCtx.fillStyle = isSynth ? '#9FA8D6' : '#FFFFFF';
+    roadCtx.fillStyle = isSynth ? '#9FA8D6' : (isNuklear ? '#3e454d' : '#FFFFFF');
     roadCtx.fillRect(x - 3, y, 6, 22);
     roadCtx.fillStyle = col;
     roadCtx.beginPath();
@@ -1324,8 +1344,8 @@ function drawMiniWinampEq(nowTs) {
 }
 
 function drawMilkdropBackdrop(W, H, nowTs, isFever) {
-  /* Deep cosmic / synthwave base */
-  ctx.fillStyle = save.theme === 'synthwave' ? '#090818' : '#150B2B';
+  /* Deep cosmic / synthwave / nuklear base */
+  ctx.fillStyle = save.theme === 'synthwave' ? '#090818' : (save.theme === 'nuklear' ? '#1b1f23' : '#150B2B');
   ctx.fillRect(0, 0, W, H);
   if (!save.milkdropOn) return;
 
@@ -1585,19 +1605,24 @@ function renderFrame(nowTs) {
 
   /* 2. Translucent Checkerboard Tiles (lets Milkdrop shimmer through while keeping bubbles crisp!) */
   const isSynth = save.theme === 'synthwave';
+  const isNuklear = save.theme === 'nuklear';
   const tileA = isSynth
     ? (save.milkdropOn ? 'rgba(20, 17, 50, 0.66)' : '#141132')
-    : (save.milkdropOn ? 'rgba(36, 21, 69, 0.70)' : '#241545');
+    : isNuklear
+      ? (save.milkdropOn ? 'rgba(44, 49, 54, 0.72)' : '#2c3136')
+      : (save.milkdropOn ? 'rgba(36, 21, 69, 0.70)' : '#241545');
   const tileB = isSynth
     ? (save.milkdropOn ? 'rgba(11, 9, 30, 0.72)' : '#0B091E')
-    : (save.milkdropOn ? 'rgba(24, 14, 48, 0.76)' : '#1D1138');
+    : isNuklear
+      ? (save.milkdropOn ? 'rgba(33, 37, 41, 0.78)' : '#212529')
+      : (save.milkdropOn ? 'rgba(24, 14, 48, 0.76)' : '#1D1138');
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
       const x = c * cellPx, y = r * cellPx;
       ctx.fillStyle = (r + c) % 2 === 0 ? tileA : tileB;
       ctx.fillRect(x, y, cellPx, cellPx);
-      if (isSynth) {
-        ctx.strokeStyle = 'rgba(24, 230, 255, 0.08)';
+      if (isSynth || isNuklear) {
+        ctx.strokeStyle = isSynth ? 'rgba(24, 230, 255, 0.08)' : 'rgba(214, 220, 226, 0.06)';
         ctx.lineWidth = 1;
         ctx.strokeRect(x + 0.5, y + 0.5, cellPx - 1, cellPx - 1);
       }
@@ -1932,18 +1957,15 @@ window.addEventListener('pointerup', () => { dragStart = null; });
 
 /* ---------- UI Buttons & Theme ---------- */
 function applyTheme() {
-  const isSynth = save.theme === 'synthwave';
-  if (isSynth) document.documentElement.setAttribute('data-theme', 'synthwave');
-  else document.documentElement.removeAttribute('data-theme');
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', isSynth ? '#0D0B21' : '#FF7EB3');
-  const btn = $('bc-theme-btn');
-  if (btn) {
-    btn.setAttribute('aria-pressed', String(isSynth));
-    btn.textContent = isSynth ? '⚡ Synthwave' : '🍬 Candy';
-  }
+  save.theme = applyUnifiedTheme(save.theme, { persist: false, silent: true });
   if ($('bc-map-view') && !$('bc-map-view').hidden) renderRoadMap();
 }
+
+window.addEventListener('burnout:theme-change', (e) => {
+  save.theme = normalizeTheme(e.detail?.theme, save.theme);
+  writeSave(save);
+  if ($('bc-map-view') && !$('bc-map-view').hidden) renderRoadMap();
+});
 
 function syncAudioFxButtons() {
   $('bc-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
@@ -1956,12 +1978,6 @@ function syncAudioFxButtons() {
     voiceBtn.textContent = save.voiceOn ? '🗣️ Voice' : '🔇 Voice';
   }
 }
-
-$('bc-theme-btn')?.addEventListener('click', () => {
-  save.theme = save.theme === 'synthwave' ? 'candy' : 'synthwave';
-  writeSave(save);
-  applyTheme();
-});
 $('bc-map-toggle').addEventListener('click', () => showMap($('bc-map-view').hidden));
 $('bc-open-map-btn').addEventListener('click', () => showMap(true));
 $('bc-play-current').addEventListener('click', () => { startStage(curStage); showMap(false); });

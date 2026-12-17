@@ -6,7 +6,14 @@ import {
   createUiStore,
   cycleSheetSnap,
   THEMES,
-} from './refresh_ui_state.js?v=20261216.91';
+} from './refresh_ui_state.js?v=20261217.125';
+import {
+  GLOBAL_THEME_KEY,
+  THEME_META,
+  getSavedTheme,
+  nextThemeOf,
+  applyUnifiedTheme,
+} from './theme_switcher.js?v=20261217.125';
 
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
 const UI_PREFS_KEY = 'burnout_rf_ui_prefs_v1';
@@ -186,6 +193,8 @@ export function createRefreshWorkspace({
       if (THEMES.includes(raw.theme)) savedPrefs.theme = raw.theme;
       if (typeof raw.ghostEnabled === 'boolean') savedPrefs.ghostEnabled = raw.ghostEnabled;
     }
+    const globalTheme = getSavedTheme(savedPrefs.theme || 'pastel');
+    if (THEMES.includes(globalTheme)) savedPrefs.theme = globalTheme;
   } catch {}
 
   const screenEls = new Map();
@@ -210,6 +219,7 @@ export function createRefreshWorkspace({
   const regsToggleBtn = document.getElementById('rf-dock-mastery');
   const ghostToggleEl = document.getElementById('rf-ghost-toggle');
   const themeBtns = Array.from(document.querySelectorAll('[data-theme-choice]'));
+  const themeCycleBtn = document.getElementById('rf-theme-cycle');
   const appEl = document.getElementById('rf-app');
   let prevScreen = null;
   let prevTheme = null;
@@ -225,10 +235,14 @@ export function createRefreshWorkspace({
   }
 
   function renderUi(state, derived) {
-    // Theme attribute (pastel default or nuklear dark)
-    document.documentElement.dataset.theme = state.theme;
-    const themeMeta = document.querySelector('meta[name="theme-color"]');
-    if (themeMeta) themeMeta.setAttribute('content', state.theme === 'nuklear' ? '#212529' : '#ebe6de');
+    // Theme attribute synced across all BURNOUT pages (nuklear | synthwave | pastel)
+    applyUnifiedTheme(state.theme, { persist: prevTheme !== null && prevTheme !== state.theme, silent: true });
+    if (themeCycleBtn) {
+      const meta = THEME_META[state.theme] || THEME_META.pastel;
+      const next = THEME_META[nextThemeOf(meta.id)];
+      themeCycleBtn.textContent = meta.label;
+      themeCycleBtn.title = `Theme: ${meta.shortLabel} — click for ${next.shortLabel} (Nuklear · Synthwave · Pastel)`;
+    }
     if (appEl) appEl.dataset.activeScreen = state.screen;
 
     // Strictly one screen visible
@@ -365,13 +379,23 @@ export function createRefreshWorkspace({
 
   // Explicit ghost toggle (👁) and Pause control opacity; keep sheet see-through while interacting
 
-  // Settings theme & ghost toggles
+  // Settings theme & ghost toggles + top-bar 3-theme cycler
   for (const b of themeBtns) {
     b.addEventListener('click', () => {
       setUi({ theme: b.dataset.themeChoice });
       emit('theme_change', { theme: b.dataset.themeChoice });
     });
   }
+  themeCycleBtn?.addEventListener('click', () => {
+    const next = nextThemeOf(getUi().theme);
+    setUi({ theme: next });
+    emit('theme_change', { theme: next });
+  });
+  window.addEventListener('storage', (e) => {
+    if (e.key === GLOBAL_THEME_KEY && THEMES.includes(e.newValue) && getUi().theme !== e.newValue) {
+      setUi({ theme: e.newValue });
+    }
+  });
   ghostToggleEl?.addEventListener('change', () => {
     setUi({ ghostEnabled: !!ghostToggleEl.checked });
   });

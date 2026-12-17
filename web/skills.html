@@ -5,8 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>BURNOUT — Skill Tree</title>
-<link rel="stylesheet" href="nk.css?v=20261216.100">
+<meta name="theme-color" content="#ebe6de">
+<script src="theme-init.js?v=20261217.125"></script>
+<link rel="stylesheet" href="nk.css?v=20261217.125">
 <link rel="stylesheet" href="skills.css?v=20261216.100">
+<link rel="stylesheet" href="themes.css?v=20261217.125">
 </head>
 <body>
 <header class="sk-top">
@@ -15,7 +18,7 @@
     <h1 class="sk-title">Skill Tree</h1>
     <div id="sk-stats" class="sk-stats" aria-live="polite">Loading…</div>
   </div>
-  <button id="sk-theme" class="sk-btn" type="button" aria-label="Toggle Neon theme">✨ Soft</button>
+  <button id="sk-theme" class="sk-btn" type="button" data-theme-cycle aria-label="Cycle theme">🌸 Pastel</button>
 </header>
 
 <nav id="sk-tabs" class="sk-tabs" aria-label="Filter branch">
@@ -54,6 +57,7 @@
   </div>
 </div>
 
-<script type="module" src="skills.js?v=20261217.112"></script>
+<script type="module" src="theme_switcher.js?v=20261217.125"></script>
+<script type="module" src="skills.js?v=20261217.125"></script>
 </body>
 </html>

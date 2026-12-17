@@ -2,7 +2,7 @@
 <!-- BURNOUT: BITS BLITZ — Standalone High-Speed Binary & RV32I Arcade Game.
      Mini-game heritage inspired by Hexa by Wilyarti Howard.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
-<html lang="en">
+<html lang="en" data-theme="synthwave">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,18 +11,22 @@
 <meta name="theme-color" content="#0D0B21">
 <title>BURNOUT · BITS BLITZ ⚡</title>
 <link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261217.125"></script>
 <link rel="stylesheet" href="bits_rush.css?v=20261217.120">
+<link rel="stylesheet" href="themes.css?v=20261217.125">
+<script type="module" src="theme_switcher.js?v=20261217.125"></script>
 <script type="module" src="bits_rush.js?v=20261217.120"></script>
 </head>
 <body>
 <div class="bb-app">
   <header class="bb-topbar">
-    <a class="bb-pill bb-back" href="games.html?v=20261217.118">← Games</a>
+    <a class="bb-pill bb-back" href="games.html?v=20261217.125">← Games</a>
     <div class="bb-brand">
       <span class="bb-logo">⚡ BITS BLITZ</span>
       <span id="bb-best-pill" class="bb-best-pill" title="Best Score">🏆 0</span>
     </div>
     <div class="bb-top-actions">
+      <button id="bb-theme-btn" class="bb-pill" type="button" data-theme-cycle title="Cycle theme: Nuklear · Synthwave · Pastel">⚡ Synthwave</button>
       <button id="bb-mode-btn" class="bb-pill bb-pill-accent" type="button" title="Switch Game Mode">⚡ Blitz</button>
       <button id="bb-fmt-btn" class="bb-pill" type="button" title="Toggle Decimal / Hex">DEC</button>
       <button id="bb-sound-btn" class="bb-pill" type="button" aria-pressed="true" aria-label="Toggle sound">🔊</button>

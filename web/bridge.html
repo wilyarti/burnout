@@ -11,8 +11,11 @@
 <meta name="description" content="BURNOUT Act II: Socket 0 — The Scorched Co-Processor. Lower CISC ops to RV32I, route around dead multipliers and forwarding paths, beat watchdogs, and emulate a dead x87 FPU in pure integer assembly.">
 <title>BURNOUT · Act II: Socket 0 Bridge</title>
 <link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261217.125"></script>
 <link rel="stylesheet" href="bridge.css?v=20261217.118">
-<script type="module" src="bridge.js?v=20261217.118"></script>
+<link rel="stylesheet" href="themes.css?v=20261217.125">
+<script type="module" src="theme_switcher.js?v=20261217.125"></script>
+<script type="module" src="bridge.js?v=20261217.125"></script>
 </head>
 <body>
 <main class="br-app">
@@ -20,7 +23,7 @@
     <a class="br-btn" href="games.html?v=20261217.118">← Games</a>
     <span class="br-title">🔌 Socket 0 · Bridge</span>
     <span id="br-progress" class="mono">0/14</span>
-    <button id="br-theme-btn" class="br-btn" type="button">Theme: Pastel</button>
+    <button id="br-theme-btn" class="br-btn" type="button" data-theme-cycle data-theme-prefix="Theme: ">Theme: Pastel</button>
   </header>
 
   <section class="br-win" aria-label="Socket 0 Story and Wings">

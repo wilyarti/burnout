@@ -282,14 +282,6 @@ async function boot() {
   mountSharedStatusPill(document.querySelector('.br-bar'), { className: 'br-btn', compact: true });
   recordGameSession('bridge');
 
-  try {
-    const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-    if (saved && saved.theme === 'nuklear') {
-      document.documentElement.dataset.theme = 'nuklear';
-      $('br-theme-btn').textContent = 'Theme: Nuklear';
-    }
-  } catch {}
-
   const palEl = $('br-pal');
   for (const snippet of QUICK_PALETTE) {
     const b = h('button', 'br-btn mono', '+ ' + snippet);
@@ -332,12 +324,6 @@ async function boot() {
   $('br-sol-btn').addEventListener('click', () => {
     ex.br_load_solution(ex.br_active_puzzle());
     render();
-  });
-  $('br-theme-btn').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'nuklear' ? 'pastel' : 'nuklear';
-    document.documentElement.dataset.theme = next;
-    $('br-theme-btn').textContent = next === 'nuklear' ? 'Theme: Nuklear' : 'Theme: Pastel';
-    saveSolved();
   });
 
   render();

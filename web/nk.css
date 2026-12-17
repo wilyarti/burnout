@@ -81,11 +81,47 @@
   --nk-stage-ink-dim: #909aa4;
 }
 
+/* Synthwave / Neon Dracula Flat Nuklear Skin (matches bits.html palette; zero radius/shadows/gradients) */
+[data-theme="synthwave"] {
+  --nk-bg: #090818;
+  --nk-panel: #131033;
+  --nk-header: #1a1544;
+  --nk-subhead: #201a52;
+  --nk-border: #3a3478;
+  --nk-border-strong: #ff33b8;
+  --nk-text: #f5f7ff;
+  --nk-text-dim: #9fa8d6;
+  --nk-accent: #ff33b8;
+  --nk-accent-hover: #b05cff;
+  --nk-accent-ink: #ffffff;
+  --nk-accent-border: #18e6ff;
+  --nk-input: #0d0b24;
+  --nk-zebra: #191542;
+  --nk-track: #070614;
+  --nk-ok: #5eff5a;
+  --nk-ok-bg: #112d1d;
+  --nk-warn: #ffe44d;
+  --nk-warn-bg: #352b10;
+  --nk-err: #ff3b6b;
+  --nk-err-bg: #3a1024;
+
+  /* Themed Stage Canvas Tokens (midnight synthwave) */
+  --nk-stage-bg: #0d0b24;
+  --nk-stage-grid: rgba(24, 230, 255, 0.10);
+  --nk-stage-die: #131033;
+  --nk-stage-die-border: #b05cff;
+  --nk-stage-cell-off: #1b1644;
+  --nk-stage-cell-border: #3d3880;
+  --nk-stage-ink: #f5f7ff;
+  --nk-stage-ink-dim: #9fa8d6;
+}
+
 @media (min-width: 900px) {
   :root,
   [data-theme="pastel"],
   [data-theme="soft"],
-  [data-theme="nuklear"] {
+  [data-theme="nuklear"],
+  [data-theme="synthwave"] {
     --nk-font-size: 13px;
     --nk-nav-h: 42px;
     --nk-hud-h: 34px;

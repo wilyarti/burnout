@@ -1,45 +1,71 @@
-// BURNOUT: EMP repair (index.html) — Nuklear Chrome Bridge (Theme Sync, SVG Icons, Chapter Tree).
+// BURNOUT: EMP repair (index.html) — Nuklear Chrome Bridge (Unified 3-Theme Sync, SVG Icons, Chapter Tree).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
-// Zero innerHTML, zero inline styles (strict CSP). Keeps index.html visually aligned with refresh.html.
+// Zero innerHTML, zero inline styles (strict CSP). Keeps index.html visually aligned with all BURNOUT pages.
 
-const RF_UI_PREFS_KEY = 'burnout_rf_ui_prefs_v1';
-const THEME_COLORS = { soft: '#ebe6de', focus: '#212529', neon: '#05060B' };
-const THEME_LABELS = { soft: 'Pastel', focus: 'Dark', neon: 'Neon' };
+import {
+  GLOBAL_THEME_KEY, THEME_META, normalizeTheme, nextThemeOf,
+} from './theme_switcher.js?v=20261217.125';
 
-function syncThemeChrome() {
-  const theme = document.documentElement.dataset.theme || 'soft';
+const CAMPAIGN_IDX = { pastel: 0, nuklear: 1, synthwave: 2 };
+let lastMirroredTheme = '';
+
+function mirrorGlobalStorage(norm) {
+  if (!norm || norm === lastMirroredTheme) return;
+  lastMirroredTheme = norm;
+  try { localStorage.setItem(GLOBAL_THEME_KEY, norm); } catch (_) {}
+  try {
+    const raw = JSON.parse(localStorage.getItem('burnout_rf_ui_prefs_v1') || '{}');
+    if (raw && typeof raw === 'object') {
+      raw.theme = norm;
+      localStorage.setItem('burnout_rf_ui_prefs_v1', JSON.stringify(raw));
+    }
+  } catch (_) {}
+  try {
+    const bc = JSON.parse(localStorage.getItem('burnout_bubble_crush_v1') || 'null');
+    if (bc && typeof bc === 'object') {
+      bc.theme = norm;
+      localStorage.setItem('burnout_bubble_crush_v1', JSON.stringify(bc));
+    }
+  } catch (_) {}
+}
+
+function syncThemeChrome(persist = false) {
+  const de = document.documentElement;
+  const norm = normalizeTheme(de.dataset.theme, 'pastel');
+  const meta = THEME_META[norm];
+  const next = THEME_META[nextThemeOf(norm)];
+  if (de.dataset.burnoutTheme !== norm) de.dataset.burnoutTheme = norm;
+
   const btn = document.getElementById('theme-toggle');
   if (btn) {
-    btn.textContent = THEME_LABELS[theme] || 'Pastel';
-    btn.setAttribute('aria-pressed', theme === 'focus' ? 'true' : 'false');
+    btn.textContent = meta.label;
+    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel)`;
+    btn.setAttribute('aria-pressed', norm === 'synthwave' ? 'true' : 'false');
   }
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta && THEME_COLORS[theme]) meta.setAttribute('content', THEME_COLORS[theme]);
+  const metaTag = document.querySelector('meta[name="theme-color"]');
+  if (metaTag && meta.metaColor) metaTag.setAttribute('content', meta.metaColor);
+  if (persist) mirrorGlobalStorage(norm);
 }
 
-function mirrorToRefreshPrefs(targetTheme) {
-  try {
-    const raw = JSON.parse(localStorage.getItem(RF_UI_PREFS_KEY) || '{}');
-    raw.theme = targetTheme === 'focus' ? 'nuklear' : 'pastel';
-    localStorage.setItem(RF_UI_PREFS_KEY, JSON.stringify(raw));
-  } catch {}
-}
-
-function togglePastelDark() {
-  const cur = document.documentElement.dataset.theme || 'soft';
-  const nextIdx = cur === 'focus' ? 0 : 1; // 0 = Soft (Pastel Nuklear), 1 = Focus (Sokol Dark Nuklear)
+function applyCampaignTheme(targetNorm, persist = true) {
+  const norm = normalizeTheme(targetNorm, 'pastel');
+  const idx = CAMPAIGN_IDX[norm] ?? 0;
   const settingsBtn = document.getElementById('settings');
   const closeBtn = document.getElementById('sheet-close');
   if (settingsBtn && closeBtn) {
     settingsBtn.click();
     const btns = document.querySelectorAll('#sheet-body .themebtn');
-    if (btns[nextIdx]) btns[nextIdx].click();
+    if (btns[idx]) btns[idx].click();
     closeBtn.click();
   } else {
-    document.documentElement.dataset.theme = nextIdx === 1 ? 'focus' : 'soft';
+    document.documentElement.dataset.theme = THEME_META[norm].campaignId;
   }
-  mirrorToRefreshPrefs(nextIdx === 1 ? 'focus' : 'soft');
-  syncThemeChrome();
+  syncThemeChrome(persist);
+}
+
+function cycleCampaignTheme() {
+  const cur = normalizeTheme(document.documentElement.dataset.theme, 'pastel');
+  applyCampaignTheme(nextThemeOf(cur), true);
 }
 
 function syncChapterTreeFromBoard() {
@@ -102,14 +128,23 @@ function initNuklearBridge() {
     syncChapterTreeFromBoard();
   }
 
-  // 3. Keep Pastel/Dark toggle & meta theme-color synced with <html data-theme>
+  // 3. Keep 3-theme cycle button (Nuklear -> Synthwave -> Pastel) & meta theme-color synced with <html data-theme>
   const themeBtn = document.getElementById('theme-toggle');
-  if (themeBtn) themeBtn.addEventListener('click', togglePastelDark);
-  new MutationObserver(syncThemeChrome).observe(document.documentElement, {
+  if (themeBtn) themeBtn.addEventListener('click', cycleCampaignTheme);
+  new MutationObserver(() => syncThemeChrome(true)).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],
   });
-  syncThemeChrome();
+  syncThemeChrome(false);
+
+  // Sync cross-tab theme updates from other BURNOUT pages
+  window.addEventListener('storage', (e) => {
+    if (e.key === GLOBAL_THEME_KEY && e.newValue) {
+      const target = normalizeTheme(e.newValue, '');
+      const cur = normalizeTheme(document.documentElement.dataset.theme, 'pastel');
+      if (target && target !== cur) applyCampaignTheme(target, false);
+    }
+  });
 
   // 4. Relabel Settings theme cards cleanly when Settings sheet opens
   const sheetBody = document.getElementById('sheet-body');
@@ -118,9 +153,9 @@ function initNuklearBridge() {
       const btns = sheetBody.querySelectorAll('.themebtn');
       if (btns.length === 3) {
         const labels = [
-          ['Pastel', 'Nuklear pastel (default)'],
-          ['Dark', 'Sokol Nuklear dark'],
-          ['Neon', 'classic glowing neon'],
+          ['🌸 Pastel', 'Nuklear pastel (default)'],
+          ['⬛ Nuklear', 'Sokol Nuklear dark slate'],
+          ['⚡ Synthwave', 'Neon Dracula / Bits Blitz glow'],
         ];
         btns.forEach((b, idx) => {
           const bold = b.querySelector('b');

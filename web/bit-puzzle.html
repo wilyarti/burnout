@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- BURNOUT: RISC-V Bit Puzzle — Standalone Bitwise + Sliding Puzzle Game.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
-<html lang="en">
+<html lang="en" data-theme="pastel">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -11,7 +11,10 @@
 <meta name="description" content="BURNOUT RISC-V Bit Puzzle: transform RV32I registers with bitwise ops and SIMD while solving progressive sliding bit boards.">
 <title>BURNOUT · RISC-V Bit Puzzle</title>
 <link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261217.125"></script>
 <link rel="stylesheet" href="bit-puzzle.css?v=20261217.118">
+<link rel="stylesheet" href="themes.css?v=20261217.125">
+<script type="module" src="theme_switcher.js?v=20261217.125"></script>
 <script type="module" src="bit-puzzle.js?v=20261217.118"></script>
 </head>
 <body>
@@ -29,6 +32,7 @@
       <b id="progress-label">0 / 8 stages complete</b>
     </div>
     <strong class="points">★ <span id="score">0</span></strong>
+    <button id="bp-theme-btn" class="act-btn" type="button" data-theme-cycle>🌸 Pastel</button>
     <button id="next" class="next-btn" type="button" disabled>Next Stage →</button>
   </header>
 

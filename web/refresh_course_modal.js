@@ -610,6 +610,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         String(idx + 1)
       );
       dot.type = 'button';
+      if (idx === curPos) dot.setAttribute('aria-current', 'step');
       const dotTitle = it.type === 'warmup'
         ? it.warmup.title
         : (readCoreStr(cx, 'puzzle_title', it.pIdx) || `Puzzle ${it.pIdx + 1}`);

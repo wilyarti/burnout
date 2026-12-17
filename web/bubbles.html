@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- BURNOUT: Bubble Crush — Standalone Candy-Crush-style Match-3 with RV32I Register & Command Unlocks.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
-<html lang="en">
+<html lang="en" data-theme="pastel">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -10,20 +10,22 @@
 <meta name="theme-color" content="#FF7EB3">
 <title>BURNOUT · Bubble Crush</title>
 <link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261217.125"></script>
 <link rel="stylesheet" href="bubbles_crush.css?v=20261217.124">
-<script type="module" src="bubbles_crush.js?v=20261217.124"></script>
+<link rel="stylesheet" href="themes.css?v=20261217.125">
+<script type="module" src="bubbles_crush.js?v=20261217.125"></script>
 </head>
 <body>
 <div class="bc-app">
   <header class="bc-topbar">
-    <a class="bc-pill bc-back" href="games.html?v=20261217.124">← Games</a>
+    <a class="bc-pill bc-back" href="games.html?v=20261217.125">← Games</a>
     <div class="bc-title-wrap">
       <span class="bc-logo">🫧 Bubble Crush</span>
       <span id="bc-unlock-pill" class="bc-subpill">Lv 0 · x0 li</span>
       <span id="bc-streak-pill" class="bc-streak-pill" hidden title="Win streak drops free powerups at stage start!">👑 1</span>
     </div>
     <div class="bc-top-actions">
-      <button id="bc-theme-btn" class="bc-pill" type="button" aria-pressed="false" title="Switch between Candy Pastel &amp; Synthwave Neon (Bits Blitz) theme">🌃 Synthwave</button>
+      <button id="bc-theme-btn" class="bc-pill" type="button" data-theme-cycle title="Cycle theme: Nuklear · Synthwave · Pastel">🌸 Pastel</button>
       <button id="bc-map-toggle" class="bc-pill" type="button" title="Toggle Saga Road Map">🗺 Map</button>
       <button id="bc-chill-btn" class="bc-pill" type="button" aria-pressed="false" title="Toggle Endless Chill Mode">∞ Chill</button>
       <button id="bc-layout-reset" class="bc-pill bc-desktop-only" type="button" title="Reset side dock panels to default">↺ Panels</button>
