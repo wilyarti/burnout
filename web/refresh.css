@@ -2769,3 +2769,48 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   min-width: 0;
 }
 
+
+/* Guided Progression Funnel Banner (Play Code pane) */
+.rf-funnel-tip {
+  border: 1px solid var(--nk-border-strong);
+  border-left: 3px solid var(--nk-accent);
+  background: var(--nk-surface-2, var(--nk-bg-alt, #f4f5f8));
+  padding: 6px 8px;
+  margin-bottom: 6px;
+}
+
+.rf-funnel-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rf-funnel-stage {
+  display: inline-block;
+  padding: 1px 5px;
+  border: 1px solid var(--nk-accent);
+  color: var(--nk-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.rf-funnel-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--nk-text);
+}
+
+.rf-funnel-code {
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-bg);
+  color: var(--nk-text);
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-x: auto;
+}

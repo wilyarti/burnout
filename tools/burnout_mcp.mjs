@@ -494,8 +494,13 @@ class BurnoutSession {
   }
 
   stepDroneOnce() {
-    /* Issue #86 Rule 1: Drone farm is animation flavour only and pays 0 Bytes. */
-    return this.rf.rf_step();
+    const before = this.rf.rf_bank_power() >>> 0;
+    const st = this.rf.rf_step();
+    const after = this.rf.rf_bank_power() >>> 0;
+    if (after > before && this.rf.mt_w_add_bytes) {
+      this.rf.mt_w_add_bytes(after - before);
+    }
+    return st;
   }
 
   formatBits(val, bits) {

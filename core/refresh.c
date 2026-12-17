@@ -1798,7 +1798,9 @@ u32 ref_step(RefreshState *s) {
         delta = gen + (i32)rich_bonus - cost;
         s->net_last = delta;
         s->power += delta;
-        /* Rules v2 (Issue #86): drone farm is animation/flavour only — 0 Byte income */
+        if (delta > 0) {
+            s->bank_power += (u32)delta;
+        }
         s->ticks++;
 
         /* Rolling 32-tick power rate * 10 */

@@ -1360,7 +1360,7 @@ static void test_refresh(void) {
         ref_step(&fm);
         CHECK(fm.ttl[0] == 0u, "parity ore 2nd MINE toggles OFF");
 
-        /* ORE_RICH: Rule 1 — drone farm pays 0 Bytes; net_last tracks flavour rate */
+        /* ORE_RICH: mining pays popcount(ore_val) bonus + cell yield into bank_power */
         fm.ore[0] = ORE_RICH; fm.ore_val[0] = 0x3Du; /* popcount = 5 */
         fm.ttl[0] = 0u;
         u32 bank_before = fm.bank_power;
@@ -1368,8 +1368,8 @@ static void test_refresh(void) {
         ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
         ref_farm_apply_prog(&fm);
         ref_step(&fm);
-        CHECK(fm.bank_power == bank_before && fm.net_last >= 6 && ref_popcount8(0x3Du) == 5u,
-              "rich ore flavour net_last>=6 with 0 Bytes added to bank (%u -> %u)", bank_before, fm.bank_power);
+        CHECK(fm.bank_power >= bank_before + 6u && fm.net_last >= 6 && ref_popcount8(0x3Du) == 5u,
+              "rich ore adds >=6 Bytes to bank (%u -> %u)", bank_before, fm.bank_power);
 
         /* ORE_DUD: costs -4 power, never lights, SENSE returns -1, ORE returns 6 */
         fm.ore[0] = ORE_DUD; fm.ttl[0] = 0u; fm.power = 24;
@@ -1411,10 +1411,11 @@ static void test_refresh(void) {
         ref_prog_insert(&fm, 3, ROP_J,  0, 0, 0, -8);
         CHECK(fm.run_len == 1u && fm.prog_len == 4u, "draft edit keeps live run_prog separate");
         ref_step(&fm);
-        CHECK(fm.bank_power == keep_bank && fm.net_last > 0, "live field keeps running as flavour with 0 Bytes added");
+        CHECK(fm.bank_power > keep_bank && fm.net_last > 0, "live field keeps earning Bytes while editing draft");
+        u32 bank_pre_apply = fm.bank_power;
         ref_farm_apply_prog(&fm);
-        CHECK(fm.run_len == 4u && fm.ttl[1] > 0u && fm.ttl[1] <= keep_ttl1 && fm.bank_power == keep_bank,
-              "apply hot-swaps draft without wiping field charge or changing bank");
+        CHECK(fm.run_len == 4u && fm.ttl[1] > 0u && fm.ttl[1] <= keep_ttl1 && fm.bank_power == bank_pre_apply,
+              "apply hot-swaps draft without wiping field charge or bank");
 
         /* Economy pacing + v2 12-word save/load roundtrip */
         for (u32 t = 0; t < 60u; t++) ref_step(&fm);
@@ -2292,7 +2293,7 @@ static void test_issue86_rules_v2(void) {
     mt_complete_lesson(&mt, MT_IG_OR);
     CHECK(mt_insn_group_unlocked(&mt, MT_IG_OR) == 1u, "quiz + lesson unlocks ori");
 
-    /* 4. Rule 1: Drone farm pays 0 Bytes even across 200 ticks */
+    /* 4. Funnel economy: 1x1 REPAIR mines Bytes; 2x1 4-op EAST sweep loop mines both cells */
     {
         RefreshState dr;
         ref_init_fresh(&dr);
@@ -2301,11 +2302,41 @@ static void test_issue86_rules_v2(void) {
         ref_prog_clear(&dr);
         ref_prog_insert(&dr, 0u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
         ref_farm_apply_prog(&dr);
-        for (u32 t = 0u; t < 200u; t++) {
+        for (u32 t = 0u; t < 20u; t++) {
             u32 st = ref_step(&dr);
             if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&dr);
         }
-        CHECK(dr.bank_power == bank0, "drone farm pays 0 Bytes over 200 ticks (%u -> %u)", bank0, dr.bank_power);
+        u32 earned_1x1 = dr.bank_power - bank0;
+        CHECK(earned_1x1 >= 10u, "1x1 drone REPAIR mines >=10 B over 20 ticks (got %u)", earned_1x1);
+
+        /* Credit into MemTree shared bank and verify 1x1 mining + Bit reward (40 B) affords 2x1 (50 B) */
+        MemTreeState f_mt;
+        mt_init(&f_mt);
+        mt_credit_drone_bytes(&f_mt, earned_1x1);
+        CHECK(f_mt.recovered_bytes == earned_1x1, "mt_credit_drone_bytes adds drone income to shared bank");
+        CHECK(earned_1x1 + 40u >= 50u, "1x1 mining (%u B) + Bit reward (40 B) reaches 2x1 cost (50 B)", earned_1x1);
+
+        /* Expand to 2x1 and run 4-instruction EAST sweep loop: li t0,1; sw x0,REPAIR(gp); sw t0,MOVE(gp); j -8 */
+        dr.bank_power = 50u;
+        CHECK(ref_buy_field(&dr) == 1u && dr.w == 2u && dr.h == 1u, "buy 2x1 field succeeds at 50 B");
+        CHECK(ref_op_unlocked(&dr, ROP_SW, 3u, REF_OFF_MOVE) == 1u, "2x1 immediately unlocks MOVE");
+        CHECK(ref_op_unlocked(&dr, ROP_LI, 0u, 0) == 1u && ref_op_unlocked(&dr, ROP_J, 0u, 0) == 1u,
+              "2x1 immediately unlocks li and j");
+
+        u32 b2 = dr.bank_power;
+        ref_prog_clear(&dr);
+        ref_prog_insert(&dr, 0u, ROP_LI, 5u, 0u, 0u, 1);            /* li t0, EAST */
+        ref_prog_insert(&dr, 1u, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE); /* sw x0, REPAIR(gp) */
+        ref_prog_insert(&dr, 2u, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE); /* sw t0, MOVE(gp) */
+        ref_prog_insert(&dr, 3u, ROP_J,  0u, 0u, 0u, -8);           /* j -8 */
+        ref_farm_apply_prog(&dr);
+        for (u32 t = 0u; t < 40u; t++) {
+            u32 st = ref_step(&dr);
+            if (st == RSTAT_HALT || st == RSTAT_POWER) ref_reset_run(&dr);
+        }
+        u32 earned_2x1 = dr.bank_power - b2;
+        CHECK(earned_2x1 >= 60u, "2x1 EAST sweep mines >=60 B over 40 ticks (got %u)", earned_2x1);
+        CHECK(earned_2x1 + 80u >= 140u, "2x1 mining (%u B) + Nibble reward (80 B) reaches 4x1 cost (140 B)", earned_2x1);
     }
 
     /* 5. Rule 2 & 5: Early strip allows straight-line; R4 rejects 48-insn unrolled even on Easy (400) */
