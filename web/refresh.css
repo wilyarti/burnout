@@ -1727,7 +1727,112 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 
 .rf-hw-modal-tb {
+  position: relative;
   flex-wrap: wrap;
+}
+
+.rf-hw-alerts-btn {
+  gap: 5px;
+}
+
+.rf-hw-alerts-btn.is-warn {
+  background: var(--nk-warn-bg);
+  color: var(--nk-warn);
+  border-color: var(--nk-warn);
+}
+
+.rf-hw-alerts-btn.is-err {
+  background: var(--nk-err-bg);
+  color: var(--nk-err);
+  border-color: var(--nk-err);
+}
+
+.rf-hw-alerts-btn.is-ok {
+  background: var(--nk-ok-bg);
+  color: var(--nk-ok);
+  border-color: var(--nk-ok);
+}
+
+.rf-alert-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--nk-text-dim);
+  color: #ffffff;
+}
+
+.rf-hw-alerts-btn.is-warn .rf-alert-badge {
+  background: var(--nk-warn);
+}
+
+.rf-hw-alerts-btn.is-err .rf-alert-badge {
+  background: var(--nk-err);
+}
+
+.rf-hw-alerts-btn.is-ok .rf-alert-badge {
+  background: var(--nk-ok);
+}
+
+.rf-hw-alerts-pop {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 8px;
+  z-index: 40;
+  width: min(460px, calc(100% - 16px));
+  max-height: min(62dvh, 460px);
+  display: flex;
+  flex-direction: column;
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border: 2px solid var(--nk-border-strong);
+}
+
+.rf-hw-alerts-pop[hidden] {
+  display: none;
+}
+
+.rf-hw-alerts-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--nk-header);
+  border-bottom: 1px solid var(--nk-border);
+  font-size: 12.5px;
+}
+
+.rf-hw-alerts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.rf-hw-alert-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.rf-hw-alert-card > span:first-child {
+  flex: 1 1 200px;
+}
+
+.rf-hw-alerts-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: var(--nk-text-dim);
+  text-align: center;
 }
 
 .rf-hw-modal-body {

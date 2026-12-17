@@ -10,6 +10,7 @@
 #include "../core/mem_tree.h"
 #include "../core/coach.h"
 #include "../core/i2c.h"
+#include "../core/bit_puzzle.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -2512,6 +2513,54 @@ static void test_issue78_progression_coach(void) {
     CHECK(strstr(jbuf, "\"grounding_op\"") != NULL, "snapshot has grounding_op");
     CHECK(strstr(jbuf, "\"monitors\"") != NULL, "snapshot has monitors");
 }
+
+static void test_bit_puzzle(void) {
+    /* Stage 0: 3x3, a0=0x55 -> target 0x05 via andi 0x0F */
+    bp_init(0u, 1234u);
+    CHECK(bp_stage() == 0u && bp_grid_dim() == 3u && bp_grid_count() == 9u, "bp stage 0 dims 3x3");
+    CHECK(bp_board_solved() == 0u, "bp stage 0 starts shuffled");
+    CHECK(bp_reg(0u) == 0x55u && bp_target(0u) == 0x05u, "bp stage 0 seed & target");
+    CHECK(bp_op(BP_OP_ANDI, 0u, 0u, 0u, 0x0Fu) == 1u && bp_reg(0u) == 0x05u, "bp ANDI solves stage 0 reg");
+    CHECK(bp_reg_solved() == 1u && bp_done() == 0u, "bp requires both reg and board solved");
+    CHECK(bp_undo() == 1u && bp_reg(0u) == 0x55u && bp_ops_used() == 0u, "bp undo restores reg & ops");
+
+    /* Stage 1: mask + shift left -> 0x0A, plus swap & srli/ori */
+    bp_init(1u, 1234u);
+    CHECK(bp_op(BP_OP_ANDI, 0u, 0u, 0u, 0x0Fu) == 1u && bp_reg(0u) == 0x05u, "bp stage 1 andi");
+    CHECK(bp_op(BP_OP_SLLI, 0u, 0u, 0u, 1u) == 1u && bp_reg(0u) == 0x0Au && bp_reg_solved() == 1u, "bp stage 1 slli -> 0x0A");
+    CHECK(bp_op(BP_OP_SRLI, 0u, 0u, 0u, 1u) == 1u && bp_reg(0u) == 0x05u, "bp srli reverses slli");
+    CHECK(bp_op(BP_OP_ORI, 0u, 0u, 0u, 0x80u) == 1u && bp_reg(0u) == 0x85u, "bp ori sets high bit");
+    {
+        u32 a = bp_reg(0u), b = bp_reg(1u);
+        CHECK(bp_op(BP_OP_SWAP, 0u, 0u, 1u, 0u) == 1u && bp_reg(0u) == b && bp_reg(1u) == a, "bp swap works");
+    }
+
+    /* Stage 2..7: verify every stage has a clean, par-compliant solution */
+    bp_init(2u, 42u);
+    CHECK(bp_grid_dim() == 4u && bp_op(BP_OP_XOR, 0u, 0u, 1u, 0u) == 1u && bp_reg_solved() == 1u, "bp stage 2 xor -> 0x0A");
+    bp_init(3u, 42u);
+    CHECK(bp_op(BP_OP_SRLI, 0u, 0u, 0u, 1u) == 1u && bp_op(BP_OP_SRLI, 0u, 0u, 0u, 1u) == 1u && bp_reg_solved() == 1u, "bp stage 3 srli -> 0x28");
+    bp_init(4u, 42u);
+    CHECK(bp_op(BP_OP_ADD, 0u, 0u, 1u, 0u) == 1u && bp_reg_solved() == 1u, "bp stage 4 add -> 0x36");
+    bp_init(5u, 42u);
+    CHECK(bp_grid_dim() == 5u && bp_op(BP_OP_XOR, 0u, 0u, 1u, 0u) == 1u && bp_reg_solved() == 1u, "bp stage 5 xor -> 0x66");
+    bp_init(6u, 42u);
+    CHECK(bp_op(BP_OP_ANDI, 0u, 0u, 0u, 0x0Fu) == 1u && bp_op(BP_OP_SLLI, 0u, 0u, 0u, 1u) == 1u && bp_op(BP_OP_SLLI, 0u, 0u, 0u, 1u) == 1u && bp_reg_solved() == 1u, "bp stage 6 -> 0x0C");
+    bp_init(7u, 42u);
+    CHECK(bp_grid_dim() == 6u && bp_op(BP_OP_SIMD, 0u, 0u, 1u, 0u) == 1u && bp_reg(0u) == 0xBFu && bp_reg_solved() == 1u, "bp stage 7 SIMD vadd.u2 -> 0xBF");
+
+    /* Sliding board multi-tile move + undo + no score farming before clear */
+    bp_init(0u, 777u);
+    u32 score0 = bp_score();
+    u32 blank0 = bp_blank();
+    u32 target_cell = (blank0 % 3u == 0u) ? (blank0 + 2u) : (blank0 - (blank0 % 3u));
+    CHECK(bp_can_move(target_cell) == 1u, "bp allows multi-tile row slide");
+    CHECK(bp_move(target_cell) == 1u && bp_blank() == target_cell && bp_moves_used() == 1u, "bp multi-tile move shifts blank");
+    CHECK(bp_score() == score0, "bp does not farm score per slide");
+    CHECK(bp_undo() == 1u && bp_blank() == blank0 && bp_moves_used() == 0u, "bp undo reverses slide");
+    CHECK(bp_reset() == 1u && bp_ops_used() == 0u && bp_moves_used() == 0u, "bp reset clears counters");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -2554,6 +2603,7 @@ int main(void) {
     test_mem_tree_and_lessons();
     test_issue86_rules_v2();
     test_issue78_progression_coach();
+    test_bit_puzzle();
     printf("%d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

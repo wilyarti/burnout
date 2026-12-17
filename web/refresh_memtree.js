@@ -499,6 +499,12 @@ export function createMemTreeController({
   const hwSandboxEl = document.getElementById('rf-hw-sandbox');
   const hwTutorBoxEl = document.getElementById('rf-hw-tutor-box');
   const hwTutorBtn = document.getElementById('rf-hw-tutor-btn');
+  const hwAlertsBtn = document.getElementById('rf-hw-alerts-btn');
+  const hwAlertsLbl = document.getElementById('rf-hw-alerts-lbl');
+  const hwAlertsBadge = document.getElementById('rf-hw-alerts-badge');
+  const hwAlertsPop = document.getElementById('rf-hw-alerts-pop');
+  const hwAlertsClose = document.getElementById('rf-hw-alerts-close');
+  const hwAlertsList = document.getElementById('rf-hw-alerts-list');
   const hwModalIcEl = document.getElementById('rf-hw-modal-ic');
   const hwModalTitleEl = document.getElementById('rf-hw-modal-title');
   const hwPrevBtn = document.getElementById('rf-hw-prev');
@@ -581,6 +587,9 @@ export function createMemTreeController({
   let pcSweepTimer = 0;
   let sandboxStepIdx = -1; // -1 = show final state after executing program; >=0 = inspect specific step
   let pendingFocusImmIdx = -1;
+  let hwAlertsOpen = false;
+  let lastAlertRid = -1;
+  const hwAlertsData = { missing: null, runNotice: null, verdict: null };
   const invalidImmErrors = new Map(); // lineIdx -> { raw, badge, msg }
 
   function clearProgState() {
@@ -1408,6 +1417,9 @@ export function createMemTreeController({
     regionBoxEl.appendChild(head);
     regionBoxEl.appendChild(h('div', 'mt-reg-fault', `${FAULT_NAMES[flt] || ''} — ${hint}`));
 
+    hwAlertsData.missing = null;
+    hwAlertsData.runNotice = null;
+
     if (shape === 7) {
       regionBoxEl.appendChild(renderCpuBootEnding());
       return;
@@ -1419,33 +1431,16 @@ export function createMemTreeController({
       return;
     }
 
-    // Rule 1: Missing instruction prompt ("Needs <insn>: take the lesson" + "Try anyway")
+    // Rule 1: Missing instruction prompt — routed to toolbar warning-triangle popover (no layout shift)
     const missingIg = ex.mt_w_region_missing_insn ? ex.mt_w_region_missing_insn(rid) : 0;
     if (missingIg > 0 && !dismissedMissingInsn.has(`r${rid}_g${missingIg}`)) {
-      const mnem = readStr(ex, ex.mt_w_insn_group_mnem(missingIg));
-      const ch = ex.mt_w_insn_group_chapter(missingIg);
-      const puz = ex.mt_w_insn_group_lesson(missingIg);
-      const banner = h('div', 'mt-missing-insn');
-      banner.append(h('span', '', `Needs ${mnem}: take the lesson & quiz (Ch ${ch}) to unlock`));
-      const acts = h('span', 'mt-missing-insn-acts');
-      const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
-      takeBtn.type = 'button';
-      takeBtn.addEventListener('click', () => courseModal.openChapter(ch, puz, mnem.toLowerCase()));
-      const tryBtn = h('button', 'rf-sbtn', 'Skip & Unlock');
-      tryBtn.type = 'button';
-      tryBtn.addEventListener('click', () => {
-        dismissedMissingInsn.add(`r${rid}_g${missingIg}`);
-        if (typeof ex.mt_w_complete_lesson === 'function') ex.mt_w_complete_lesson(missingIg);
-        if (typeof ex.mt_w_pass_quiz === 'function') ex.mt_w_pass_quiz(missingIg);
-        saveMt();
-        lastRunTone = 'is-ok';
-        lastRunMsg = `✓ Unlocked ${mnem} — ready to solve this region!`;
-        emit('missing_insn_try_anyway', { rid, insnGroup: missingIg, mnem, unlocked: true });
-        render();
-      });
-      acts.append(takeBtn, tryBtn);
-      banner.append(acts);
-      regionBoxEl.appendChild(banner);
+      hwAlertsData.missing = {
+        rid,
+        missingIg,
+        mnem: readStr(ex, ex.mt_w_insn_group_mnem(missingIg)),
+        ch: ex.mt_w_insn_group_chapter(missingIg),
+        puz: ex.mt_w_insn_group_lesson(missingIg),
+      };
     }
 
     // Multi-Question Verification Quiz Progress Strip
@@ -1467,17 +1462,13 @@ export function createMemTreeController({
       regionBoxEl.appendChild(qBar);
     }
 
-    // Rule 2: "Too long: try a loop" gentle guidance with direct link to Ch 2: Loops
-    if (lastLoopHint) {
-      const lh = h('div', 'mt-loop-hint');
-      lh.append(h('span', '', lastRunMsg));
-      const loopBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Ch 2: Loops');
-      loopBtn.type = 'button';
-      loopBtn.addEventListener('click', () => courseModal.openChapter(2, 16));
-      lh.append(loopBtn);
-      regionBoxEl.appendChild(lh);
-    } else if (lastRunMsg) {
-      regionBoxEl.appendChild(h('div', 'mt-run-msg ' + lastRunTone, lastRunMsg));
+    // Rule 2 & run status messages — routed to toolbar warning-triangle popover (no layout shift)
+    if (lastLoopHint || lastRunMsg) {
+      hwAlertsData.runNotice = {
+        isLoopHint: lastLoopHint,
+        tone: lastLoopHint ? 'is-warn' : (lastRunTone || 'is-warn'),
+        msg: lastRunMsg,
+      };
     }
 
     const hasLastOut = ex.mt_w_last_out_valid && ex.mt_w_last_out_valid() === 1 && ex.mt_w_last_out_region() === rid;
@@ -2387,26 +2378,28 @@ export function createMemTreeController({
 
     if (rid >= 10) {
       const fixed = countRepaired10();
-      const vBox = h('div', 'hw-sb-verdict ' + (fixed >= 10 ? 'is-ok' : 'is-warn'));
-      vBox.appendChild(h('div', 'hw-sb-verdict-title', fixed >= 10 ? '✓ All 10 Memory Stages Online' : `Waiting on ${10 - fixed} Hardware Stage(s)`));
-      const ul = h('ul', 'hw-sb-verdict-list');
-      ul.appendChild(h('li', '', fixed >= 10
-        ? 'Mainframe memory bus verified from Bit (1-bit) through 512B Main RAM. Boot the CPU on the left!'
-        : 'Click earlier stages along the top hardware tree (Bit → Nibble → Byte → … → RAM) to repair them first.'));
-      vBox.appendChild(ul);
-      hwSandboxEl.appendChild(vBox);
+      hwAlertsData.verdict = {
+        tone: fixed >= 10 ? 'is-ok' : 'is-warn',
+        title: fixed >= 10 ? '✓ All 10 Memory Stages Online' : `Waiting on ${10 - fixed} Hardware Stage(s)`,
+        reasons: [fixed >= 10
+          ? 'Mainframe memory bus verified from Bit (1-bit) through 512B Main RAM. Boot the CPU on the left!'
+          : 'Click earlier stages along the top hardware tree (Bit → Nibble → Byte → … → RAM) to repair them first.'],
+      };
+      renderHwAlerts();
       return;
     }
 
     if (!isPowered) {
       const prevStage = HW_STAGES[Math.max(0, rid - 1)];
-      const vBox = h('div', 'hw-sb-verdict is-warn');
-      vBox.appendChild(h('div', 'hw-sb-verdict-title', `Stage Locked — Repair ${prevStage.short} First`));
-      const ul = h('ul', 'hw-sb-verdict-list');
-      ul.appendChild(h('li', '', `Hardware powers up sequentially along the single-branch tree at 0 B cost.`));
-      ul.appendChild(h('li', '', `Use the ← button above or click ${prevStage.short} in the top progression tree.`));
-      vBox.appendChild(ul);
-      hwSandboxEl.appendChild(vBox);
+      hwAlertsData.verdict = {
+        tone: 'is-warn',
+        title: `Stage Locked — Repair ${prevStage.short} First`,
+        reasons: [
+          'Hardware powers up sequentially along the single-branch tree at 0 B cost.',
+          `Use the ◀ Prev button above or click ${prevStage.short} in the top progression tree.`,
+        ],
+      };
+      renderHwAlerts();
       return;
     }
 
@@ -2491,12 +2484,8 @@ export function createMemTreeController({
       }
     }
 
-    const vBox = h('div', 'hw-sb-verdict ' + verdictTone);
-    vBox.appendChild(h('div', 'hw-sb-verdict-title', verdictTitle));
-    const vList = h('ul', 'hw-sb-verdict-list');
-    for (const rTxt of reasons) vList.appendChild(h('li', '', rTxt));
-    vBox.appendChild(vList);
-    hwSandboxEl.appendChild(vBox);
+    hwAlertsData.verdict = { tone: verdictTone, title: verdictTitle, reasons };
+    renderHwAlerts();
 
     // 2. Bit-by-Bit Diff Inspector (Row 0 BAD / OUT / GOOD / XOR)
     const bitSec = h('div', 'hw-sb-section');
@@ -2751,6 +2740,158 @@ export function createMemTreeController({
     renderHwSandbox();
   }
 
+  function setHwAlertsOpen(open) {
+    hwAlertsOpen = !!open;
+    if (hwAlertsPop) hwAlertsPop.hidden = !hwAlertsOpen;
+    if (hwAlertsBtn) hwAlertsBtn.setAttribute('aria-expanded', hwAlertsOpen ? 'true' : 'false');
+  }
+
+  function renderHwAlerts() {
+    const rid = ex.mt_w_active_region();
+    if (rid !== lastAlertRid) {
+      lastAlertRid = rid;
+      setHwAlertsOpen(false);
+    }
+
+    const { missing, runNotice, verdict } = hwAlertsData;
+    let warnCount = 0;
+    let hasErr = false;
+    let hasOk = false;
+    const tipParts = [];
+
+    if (missing) {
+      warnCount++;
+      tipParts.push(`Needs ${missing.mnem} (Ch ${missing.ch})`);
+    }
+    if (runNotice && runNotice.msg) {
+      if (runNotice.tone === 'is-ok') hasOk = true;
+      else {
+        warnCount++;
+        if (runNotice.tone === 'is-err') hasErr = true;
+      }
+      tipParts.push(runNotice.msg);
+    }
+    if (verdict) {
+      if (verdict.tone === 'is-ok') hasOk = true;
+      else {
+        warnCount++;
+        if (verdict.tone === 'is-err') hasErr = true;
+      }
+      tipParts.push(verdict.title);
+    }
+
+    if (hwAlertsBtn) {
+      hwAlertsBtn.classList.toggle('is-err', hasErr);
+      hwAlertsBtn.classList.toggle('is-warn', !hasErr && warnCount > 0);
+      hwAlertsBtn.classList.toggle('is-ok', !hasErr && warnCount === 0 && hasOk);
+      hwAlertsBtn.title = tipParts.length
+        ? `${tipParts[0]} (click to view all notices)`
+        : 'Stage warnings & notices';
+    }
+    if (hwAlertsLbl) {
+      if (hasErr) hwAlertsLbl.textContent = 'Alerts';
+      else if (warnCount > 0) hwAlertsLbl.textContent = 'Notices';
+      else if (hasOk) hwAlertsLbl.textContent = 'Ready';
+      else hwAlertsLbl.textContent = 'Notices';
+    }
+    if (hwAlertsBadge) {
+      hwAlertsBadge.hidden = warnCount === 0;
+      hwAlertsBadge.textContent = String(warnCount);
+    }
+
+    if (!hwAlertsList) return;
+    hwAlertsList.replaceChildren();
+
+    if (missing) {
+      const card = h('div', 'mt-missing-insn rf-hw-alert-card');
+      card.append(h('span', '', `Needs ${missing.mnem}: take the lesson & quiz (Ch ${missing.ch}) to unlock`));
+      const acts = h('span', 'mt-missing-insn-acts');
+      const takeBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Take lesson');
+      takeBtn.type = 'button';
+      takeBtn.addEventListener('click', () => {
+        setHwAlertsOpen(false);
+        courseModal.openChapter(missing.ch, missing.puz, missing.mnem.toLowerCase());
+      });
+      const tryBtn = h('button', 'rf-sbtn', 'Skip & Unlock');
+      tryBtn.type = 'button';
+      tryBtn.addEventListener('click', () => {
+        dismissedMissingInsn.add(`r${missing.rid}_g${missing.missingIg}`);
+        if (typeof ex.mt_w_complete_lesson === 'function') ex.mt_w_complete_lesson(missing.missingIg);
+        if (typeof ex.mt_w_pass_quiz === 'function') ex.mt_w_pass_quiz(missing.missingIg);
+        saveMt();
+        lastRunTone = 'is-ok';
+        lastRunMsg = `✓ Unlocked ${missing.mnem} — ready to solve this region!`;
+        emit('missing_insn_try_anyway', { rid: missing.rid, insnGroup: missing.missingIg, mnem: missing.mnem, unlocked: true });
+        render();
+      });
+      acts.append(takeBtn, tryBtn);
+      card.append(acts);
+      hwAlertsList.appendChild(card);
+    }
+
+    if (runNotice && runNotice.msg) {
+      if (runNotice.isLoopHint) {
+        const lh = h('div', 'mt-loop-hint rf-hw-alert-card');
+        lh.append(h('span', '', runNotice.msg));
+        const acts = h('span', 'mt-missing-insn-acts');
+        const loopBtn = h('button', 'rf-btn rf-primary rf-pill', '📖 Ch 2: Loops');
+        loopBtn.type = 'button';
+        loopBtn.addEventListener('click', () => {
+          setHwAlertsOpen(false);
+          courseModal.openChapter(2, 16);
+        });
+        const disBtn = h('button', 'rf-sbtn', 'Dismiss');
+        disBtn.type = 'button';
+        disBtn.addEventListener('click', () => { lastLoopHint = false; lastRunMsg = ''; render(); });
+        acts.append(loopBtn, disBtn);
+        lh.append(acts);
+        hwAlertsList.appendChild(lh);
+      } else {
+        const msgBox = h('div', 'mt-run-msg rf-hw-alert-card ' + runNotice.tone);
+        msgBox.append(h('span', '', runNotice.msg));
+        const disBtn = h('button', 'rf-sbtn', 'Dismiss');
+        disBtn.type = 'button';
+        disBtn.addEventListener('click', () => { lastRunMsg = ''; render(); });
+        msgBox.append(disBtn);
+        hwAlertsList.appendChild(msgBox);
+      }
+    }
+
+    if (verdict) {
+      const vBox = h('div', 'hw-sb-verdict ' + verdict.tone);
+      vBox.appendChild(h('div', 'hw-sb-verdict-title', verdict.title));
+      const vList = h('ul', 'hw-sb-verdict-list');
+      for (const rTxt of verdict.reasons) vList.appendChild(h('li', '', rTxt));
+      vBox.appendChild(vList);
+      hwAlertsList.appendChild(vBox);
+    }
+
+    if (hwAlertsList.childElementCount === 0) {
+      hwAlertsList.appendChild(h('div', 'rf-hw-alerts-empty', 'No warnings or notices for this stage.'));
+    }
+  }
+
+  if (hwAlertsBtn) {
+    hwAlertsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setHwAlertsOpen(!hwAlertsOpen);
+    });
+  }
+  if (hwAlertsClose) {
+    hwAlertsClose.addEventListener('click', () => setHwAlertsOpen(false));
+  }
+  document.addEventListener('pointerdown', (e) => {
+    if (!hwAlertsOpen || !hwAlertsPop) return;
+    if (hwAlertsPop.contains(e.target) || (hwAlertsBtn && hwAlertsBtn.contains(e.target))) return;
+    setHwAlertsOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && hwAlertsOpen) {
+      e.stopPropagation();
+      setHwAlertsOpen(false);
+    }
+  }, true);
+
   function render() {
     renderToleranceBar();
     renderHwProgressionStrip();
@@ -2762,6 +2903,7 @@ export function createMemTreeController({
     renderAddressDecode(currentAddr);
     renderRegion();
     renderHwSandbox();
+    renderHwAlerts();
   }
 
   if (addrInputEl) {

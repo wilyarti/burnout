@@ -789,4 +789,24 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (brFail) { console.log('bridge_act2 failed:', brFail); fail++; } else console.log('bridge_act2 ok');
 }
 
+// Standalone RISC-V Bit Puzzle (web/bit_puzzle.wasm + web/bit-puzzle.*)
+{
+  let bpFail = 0;
+  const bpMod = new WebAssembly.Module(readFileSync(new URL('../web/bit_puzzle.wasm', import.meta.url)));
+  const bpx = (await WebAssembly.instantiate(bpMod, {})).exports;
+  bpx.bp_init(0, 1234);
+  if (bpx.bp_grid_dim() !== 3 || bpx.bp_reg(0) !== 0x55 || bpx.bp_target(0) !== 0x05) bpFail++;
+  if (!bpx.bp_op(3, 0, 0, 0, 0x0F) || bpx.bp_reg(0) !== 0x05 || bpx.bp_reg_solved() !== 1) bpFail++;
+  if (!bpx.bp_undo() || bpx.bp_reg(0) !== 0x55) bpFail++;
+  bpx.bp_init(7, 42);
+  if (bpx.bp_grid_dim() !== 6 || !bpx.bp_op(7, 0, 0, 1, 0) || bpx.bp_reg(0) !== 0xBF) bpFail++;
+  const bpHtml = readFileSync(new URL('../web/bit-puzzle.html', import.meta.url), 'utf8');
+  const bpJs = readFileSync(new URL('../web/bit-puzzle.js', import.meta.url), 'utf8');
+  const bpCss = readFileSync(new URL('../web/bit-puzzle.css', import.meta.url), 'utf8');
+  if (!/wasm-unsafe-eval/.test(bpHtml)) bpFail++;
+  if (/\.innerHTML\b|\.outerHTML\b|\.style\./.test(bpJs)) bpFail++;
+  if (/box-shadow/.test(bpCss)) bpFail++;
+  if (bpFail) { console.log('bit_puzzle failed:', bpFail); fail++; } else console.log('bit_puzzle ok');
+}
+
 console.log(fail ? 'SMOKE FAIL' : 'smoke ok'); process.exit(fail ? 1 : 0);

@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261217.113">
-<script type="module" src="refresh.js?v=20261217.113"></script>
+<link rel="stylesheet" href="refresh.css?v=20261217.114">
+<script type="module" src="refresh.js?v=20261217.114"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -599,6 +599,11 @@
         </button>
       </div>
       <span class="rf-tb-sep" aria-hidden="true"></span>
+      <button id="rf-hw-alerts-btn" class="rf-btn rf-tb-btn rf-hw-alerts-btn" type="button" aria-expanded="false" aria-controls="rf-hw-alerts-pop" title="Stage warnings &amp; notices (click to read or ignore)">
+        <svg class="nk-ic rf-alert-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5L2.5 20h19L12 3.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/><path d="M12 9.5v4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/><circle cx="12" cy="17.2" r="1.15" fill="currentColor"/></svg>
+        <span id="rf-hw-alerts-lbl" class="rf-tb-lbl">Notices</span>
+        <span id="rf-hw-alerts-badge" class="rf-alert-badge mono" hidden>0</span>
+      </button>
       <button id="rf-hw-lesson" class="rf-btn rf-tb-btn" type="button" title="Open chapter lesson &amp; quiz">
         <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h7v14H4zM13 5.5h7v14h-7z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         <span class="rf-tb-lbl">Lesson</span>
@@ -611,6 +616,13 @@
         <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M9 7V5h6v2M8 7v12h8V7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/></svg>
         <span class="rf-tb-lbl">Clear</span>
       </button>
+      <div id="rf-hw-alerts-pop" class="rf-hw-alerts-pop" hidden role="region" aria-label="Stage warnings and notices">
+        <div class="rf-hw-alerts-head">
+          <strong id="rf-hw-alerts-title">Stage Warnings &amp; Notices</strong>
+          <button id="rf-hw-alerts-close" class="rf-sbtn" type="button">Close</button>
+        </div>
+        <div id="rf-hw-alerts-list" class="rf-hw-alerts-list"></div>
+      </div>
     </div>
     <div class="rf-hw-modal-body">
       <div class="rf-hw-modal-col rf-hw-modal-editor">

@@ -10,7 +10,7 @@ WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
   -Wl,--initial-memory=131072 -Wl,--max-memory=131072 -Wl,-z,stack-size=16384
 
-all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm
+all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm
 
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
@@ -27,6 +27,9 @@ web/skills.wasm: core/skills.c core/util.c core/skills.h core/util.h
 web/bridge.wasm: core/bridge.c core/util.c core/bridge.h core/util.h
 	$(CLANG) $(WASM_FLAGS) core/bridge.c core/util.c -o $@
 
+web/bit_puzzle.wasm: core/bit_puzzle.c core/util.c core/bit_puzzle.h core/util.h
+	$(CLANG) $(WASM_FLAGS) core/bit_puzzle.c core/util.c -o $@
+
 verify: tools/verify_score
 
 tools/verify_score: tools/verify_score.c $(SRC) $(HDRS)
@@ -41,10 +44,10 @@ tools/econ_sim: tools/econ_sim.c $(REF_SRC) $(HDRS)
 tools/gen_course_map: tools/gen_course_map.c $(REF_SRC) $(HDRS)
 	$(CC) -std=c99 -O2 -Wall -Wextra -Wpedantic tools/gen_course_map.c $(REF_SRC) -o $@
 
-tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c $(HDRS)
-	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c -o $@
+tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c core/bit_puzzle.c $(HDRS)
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c core/bit_puzzle.c -o $@
 
-test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm
+test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm
 	./tests/test_core
 	./tools/econ_sim
 	python3 tests/test_rules_v2_grep.py
