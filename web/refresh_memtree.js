@@ -123,17 +123,17 @@ const h = (tag, cls, text) => {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const HW_STAGES = [
-  { short: 'Bit',    spec: '1-bit',  full: 'Single Bit (1×1)' },
-  { short: 'Nibble', spec: '4-bit',  full: 'Nibble Strip (1×4)' },
-  { short: 'Byte',   spec: '8-bit',  full: 'Byte Strip (1×8)' },
-  { short: 'Cell',   spec: 'lw/sw',  full: 'Single Cell R/W (1×8)' },
-  { short: 'Loop',   spec: '12×8',   full: '4×4 Row Loop' },
-  { short: 'Frame',  spec: '16×16',  full: 'L1 Framebuffer' },
-  { short: 'Holes',  spec: '16×32',  full: 'Hole Page (8×8)' },
-  { short: 'Shift',  spec: '12×8',   full: 'Byte Shift Array' },
-  { short: 'Ring',   spec: '16×32',  full: 'Ring Buffer' },
-  { short: 'Remap',  spec: '32×32',  full: 'Spare-Row Remap' },
-  { short: 'CPU',    spec: 'Boot',   full: 'CPU Boot Core' },
+  { short: 'PWR_EN',   spec: '1-bit',  full: 'PWR_EN Latch (1-bit)',      story: 'Toggle the 1-bit power-on latch to energize the mainboard rail.' },
+  { short: 'FAULT',    spec: '4-bit',  full: 'FAULT_CLR Mask (4-bit)',    story: 'Clear stuck-at-1 EMP fault flags across all 4 PMIC power rails.' },
+  { short: 'PERIPH',   spec: '8-bit',  full: 'PERIPH_EN Reg (8-bit)',     story: 'Set enable bits in the 8-bit peripheral register to wake bus clocks.' },
+  { short: 'DRAM_CFG', spec: 'lw/sw',  full: 'DRAM_CFG Reg (1×8 R/W)',    story: 'First MMIO read-modify-write (lw → xori → sw) to bring up DRAM config.' },
+  { short: 'SCRUB',    spec: '12×8',   full: 'DRAM Bank Scrub (12×8)',    story: 'Sweep a 12-byte DRAM bank with a counted bne loop to clear errors.' },
+  { short: 'OLED',     spec: '16×16',  full: 'OLED Framebuffer (16×16)',  story: 'Decode the 16×16 status OLED VRAM to light up the boot emblem.' },
+  { short: 'PAGES',    spec: '16×32',  full: 'Bad-Page Table (16×32)',    story: 'Check per-page status bytes with lbu, skip healthy pages, scrub faults.' },
+  { short: 'RX_SYNC',  spec: '12×8',   full: 'RX Bit-Slip Align (12×8)',  story: 'Realign bit-shifted serial telemetry bytes with a right-shift loop.' },
+  { short: 'DMA_RING', spec: '16×32',  full: 'DMA Ring Buffer (16×32)',   story: 'Wrap circular DMA indices with andi 15 and scale word offsets with slli 2.' },
+  { short: 'PPR_MAP',  spec: '32×32',  full: 'Spare-Row PPR (32×32)',     story: 'Remap dead DRAM rows via Post-Package Repair table and jal helper.' },
+  { short: 'CPU',      spec: 'Boot',   full: 'CPU Boot Core',             story: 'All 10 subsystems online — release reset vector to boot the mainframe CPU.' },
 ];
 
 const REG_LABELS = [
@@ -491,6 +491,9 @@ export function createMemTreeController({
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
   const win = document.getElementById('rf-screen-map') || document.getElementById('rf-win-memtree');
   const treeListEl = document.getElementById('rf-mt-tree');
+  const hwBoardHostEl = document.getElementById('rf-hw-board-svg-host');
+  const hwBoardCountEl = document.getElementById('rf-hw-board-count');
+  const hwBoardCapEl = document.getElementById('rf-hw-board-caption');
   const addrInputEl = document.getElementById('rf-mt-addr');
   const addrFieldsEl = document.getElementById('rf-mt-fields');
   const decodeStripEl = document.getElementById('rf-mt-decode-strip');
@@ -2064,6 +2067,168 @@ export function createMemTreeController({
   }
 
   /** Render the top progressing single-branch hardware tree (Bit -> Nibble -> Byte -> ... -> CPU). */
+  function renderHardwareBoardSvg() {
+    if (!hwBoardHostEl) return;
+    const repMask = ex.mt_w_repaired_mask() >>> 0;
+    const powMask = ex.mt_w_powered_mask() >>> 0;
+    const curRid = ex.mt_w_active_region();
+    const cpuBooted = !!(ex.mt_w_cpu_booted && ex.mt_w_cpu_booted());
+
+    let onlineCount = 0;
+    for (let r = 0; r < 10; r++) if ((repMask >>> r) & 1) onlineCount++;
+    if (hwBoardCountEl) {
+      hwBoardCountEl.textContent = cpuBooted ? 'CPU BOOTED' : `${onlineCount}/10 ONLINE`;
+      hwBoardCountEl.className = 'mono rf-tab-pill' + (cpuBooted || onlineCount === 10 ? ' pos' : '');
+    }
+
+    const svgEl = (tag, attrs) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      if (attrs) for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+      return el;
+    };
+
+    const svg = svgEl('svg', {
+      viewBox: '0 0 640 248',
+      class: 'rf-hw-board-svg',
+      role: 'img',
+      'aria-label': 'Interactive EMP recovery mainboard schematic showing subsystem bring-up status',
+    });
+
+    // PCB substrate + 4 corner mounting holes + silkscreen header
+    svg.appendChild(svgEl('rect', { x: 4, y: 4, width: 632, height: 240, class: 'hw-pcb-bg' }));
+    for (const [cx, cy] of [[16, 16], [624, 16], [16, 232], [624, 232]]) {
+      svg.appendChild(svgEl('circle', { cx, cy, r: 4, class: 'hw-pcb-hole' }));
+    }
+    const silk = svgEl('text', { x: 30, y: 20, class: 'hw-pcb-silk' });
+    silk.textContent = 'BURNOUT MAINBOARD REV 4.2 · HARDWARE BRING-UP SEQUENCE';
+    svg.appendChild(silk);
+
+    // Chip layout coordinates (Row 1: R0..R3, Row 2: R4..R7, Row 3: R8..R9 + R10 CPU CORE)
+    const chips = [
+      { id: 0,  x: 24,  y: 34,  w: 126, h: 52, code: 'R0 · 1b',   name: 'PWR_EN',   sub: 'Power Latch' },
+      { id: 1,  x: 180, y: 34,  w: 126, h: 52, code: 'R1 · 4b',   name: 'FAULT_CLR', sub: '4-Rail PMIC' },
+      { id: 2,  x: 336, y: 34,  w: 126, h: 52, code: 'R2 · 8b',   name: 'PERIPH_EN', sub: 'Bus Clocks' },
+      { id: 3,  x: 492, y: 34,  w: 126, h: 52, code: 'R3 · R/W',  name: 'DRAM_CFG', sub: 'MMIO Ctrl' },
+
+      { id: 4,  x: 492, y: 108, w: 126, h: 52, code: 'R4 · 12×8', name: 'SCRUB',    sub: 'DRAM Bank' },
+      { id: 5,  x: 336, y: 108, w: 126, h: 52, code: 'R5 · 16×16',name: 'OLED',     sub: 'Status VRAM' },
+      { id: 6,  x: 180, y: 108, w: 126, h: 52, code: 'R6 · 16×32',name: 'PAGE_TBL', sub: 'L2 Bad-Page' },
+      { id: 7,  x: 24,  y: 108, w: 126, h: 52, code: 'R7 · 12×8', name: 'RX_SYNC',  sub: 'Serial Align' },
+
+      { id: 8,  x: 24,  y: 180, w: 146, h: 52, code: 'R8 · 16×32',name: 'DMA_RING', sub: 'Ring Buffer' },
+      { id: 9,  x: 204, y: 180, w: 146, h: 52, code: 'R9 · 32×32',name: 'PPR_MAP',  sub: 'Spare-Row' },
+      { id: 10, x: 392, y: 176, w: 224, h: 58, code: 'R10 · BOOT',name: 'CPU CORE', sub: cpuBooted ? 'BOOTED · ONLINE' : 'Reset Vector' },
+    ];
+
+    // Copper bus traces connecting R(i) -> R(i+1)
+    const traces = [
+      { from: 0,  d: 'M150 60 H180' },
+      { from: 1,  d: 'M306 60 H336' },
+      { from: 2,  d: 'M462 60 H492' },
+      { from: 3,  d: 'M555 86 V108' },
+      { from: 4,  d: 'M492 134 H462' },
+      { from: 5,  d: 'M336 134 H306' },
+      { from: 6,  d: 'M180 134 H150' },
+      { from: 7,  d: 'M87 160 V180' },
+      { from: 8,  d: 'M170 206 H204' },
+      { from: 9,  d: 'M350 206 H392' },
+    ];
+
+    for (const tr of traces) {
+      const done = ((repMask >>> tr.from) & 1) !== 0;
+      const nextActive = curRid === tr.from + 1;
+      const cls = 'hw-trace' + (done ? ' is-lit' : (nextActive ? ' is-active' : ''));
+      svg.appendChild(svgEl('path', { d: tr.d, class: cls }));
+    }
+
+    // Draw each IC chip
+    for (const c of chips) {
+      const isDone = c.id === 10 ? cpuBooted : (((repMask >>> c.id) & 1) !== 0);
+      const isPow = c.id === 10 ? (onlineCount >= 10) : (((powMask >>> c.id) & 1) !== 0);
+      const isCur = curRid === c.id;
+      const cls = 'hw-chip' + (isDone ? ' is-done' : (isCur ? ' is-active' : (isPow ? ' is-ready' : ' is-locked')));
+
+      const g = svgEl('g', { class: cls, tabindex: isPow || isDone ? '0' : '-1', role: 'button', 'aria-label': `${c.name} (${c.sub})` });
+
+      // IC pins along top & bottom edges
+      const pinCount = c.id === 10 ? 8 : 5;
+      for (let pIdx = 0; pIdx < pinCount; pIdx++) {
+        const px = c.x + 14 + pIdx * ((c.w - 28) / Math.max(1, pinCount - 1));
+        g.appendChild(svgEl('line', { x1: px, y1: c.y - 4, x2: px, y2: c.y, class: 'hw-chip-pin' }));
+        g.appendChild(svgEl('line', { x1: px, y1: c.y + c.h, x2: px, y2: c.y + c.h + 4, class: 'hw-chip-pin' }));
+      }
+
+      // Main IC package body
+      g.appendChild(svgEl('rect', { x: c.x, y: c.y, width: c.w, height: c.h, class: 'hw-chip-body' }));
+
+      // Status LED square in top-right corner
+      g.appendChild(svgEl('rect', { x: c.x + c.w - 13, y: c.y + 6, width: 7, height: 7, class: 'hw-chip-led' }));
+
+      // Code tag, subsystem name, subtitle
+      const tCode = svgEl('text', { x: c.x + 8, y: c.y + 14, class: 'hw-chip-code' });
+      tCode.textContent = c.code;
+      const tName = svgEl('text', { x: c.x + 8, y: c.y + 30, class: 'hw-chip-name' });
+      tName.textContent = c.name;
+      const tSub = svgEl('text', { x: c.x + 8, y: c.y + 43, class: 'hw-chip-sub' });
+      tSub.textContent = isDone ? '● ONLINE' : (isPow ? c.sub : '○ OFFLINE');
+      g.append(tCode, tName, tSub);
+
+      // R5 OLED mini 4x4 pixel display inside the chip
+      if (c.id === 5) {
+        const ox = c.x + c.w - 38;
+        const oy = c.y + 18;
+        g.appendChild(svgEl('rect', { x: ox, y: oy, width: 28, height: 24, class: 'hw-oled-screen' }));
+        const emblem = [
+          0, 1, 1, 0,
+          1, 1, 1, 1,
+          1, 0, 0, 1,
+          0, 1, 1, 0,
+        ];
+        for (let py = 0; py < 4; py++) {
+          for (let px = 0; px < 4; px++) {
+            const on = emblem[py * 4 + px] === 1;
+            g.appendChild(svgEl('rect', {
+              x: ox + 3 + px * 6,
+              y: oy + 3 + py * 5,
+              width: 4,
+              height: 3.5,
+              class: 'hw-oled-px' + (on ? ' is-on' : ''),
+            }));
+          }
+        }
+      }
+
+      if (isPow || isDone) {
+        const activateChip = () => {
+          ex.mt_w_select_region(c.id);
+          clearProgState();
+          saveState();
+          render();
+          if (onOpenHwModal) onOpenHwModal(c.id);
+          else if (onRegionSelected) onRegionSelected(c.id);
+        };
+        g.addEventListener('click', activateChip);
+        g.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') {
+            ev.preventDefault();
+            activateChip();
+          }
+        });
+      }
+
+      svg.appendChild(g);
+    }
+
+    hwBoardHostEl.replaceChildren(svg);
+
+    if (hwBoardCapEl) {
+      const st = HW_STAGES[curRid] || HW_STAGES[0];
+      const curDone = curRid === 10 ? cpuBooted : (((repMask >>> curRid) & 1) !== 0);
+      const stateLbl = curDone ? 'ONLINE' : 'POWERED — READY TO ACTIVATE';
+      hwBoardCapEl.textContent = `${st.full} · ${stateLbl} — ${st.story}`;
+    }
+  }
+
   function renderHwProgressionStrip() {
     if (!hwStripEl) return;
     hwStripEl.replaceChildren();
@@ -2754,6 +2919,7 @@ export function createMemTreeController({
   function render() {
     renderToleranceBar();
     renderHwProgressionStrip();
+    renderHardwareBoardSvg();
     renderHwModalHeader();
     renderNextGoalStrip();
     renderCourseSuggestion();
@@ -3066,6 +3232,7 @@ export function createMemTreeController({
     syncExternalBytes(saveNow = false) {
       if (saveNow) saveState();
       renderHwProgressionStrip();
+      renderHardwareBoardSvg();
       renderNextGoalStrip();
       renderUnlockTree();
     },

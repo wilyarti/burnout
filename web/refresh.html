@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261217.104">
-<script type="module" src="refresh.js?v=20261217.104"></script>
+<link rel="stylesheet" href="refresh.css?v=20261217.105">
+<script type="module" src="refresh.js?v=20261217.105"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -254,6 +254,14 @@
     </div>
     <div class="nk-window-body">
       <div id="rf-course-suggest" class="mt-suggest" hidden aria-live="polite"></div>
+      <section id="rf-hw-board-wrap" class="rf-hw-board-wrap" aria-label="Mainboard Hardware Bring-Up Schematic">
+        <div class="rf-hw-board-head">
+          <strong>⚡ Mainboard Bring-Up Schematic</strong>
+          <span id="rf-hw-board-count" class="mono rf-tab-pill">0/10 ONLINE</span>
+        </div>
+        <div id="rf-hw-board-svg-host" class="rf-hw-board-svg-host"></div>
+        <div id="rf-hw-board-caption" class="rf-hw-board-caption">Tap any powered IC on the board to repair &amp; activate its hardware subsystem.</div>
+      </section>
       <div id="rf-mt-tree" class="mt-tree" aria-label="DRAM to CPU hierarchy"></div>
       <div class="rf-tree-box">
         <div class="mt-prog-head">
