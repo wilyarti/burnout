@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261217.103">
-<script type="module" src="refresh.js?v=20261217.103"></script>
+<link rel="stylesheet" href="refresh.css?v=20261217.104">
+<script type="module" src="refresh.js?v=20261217.104"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -130,6 +130,9 @@
         </button>
       </div>
       <span class="rf-tb-sep" aria-hidden="true"></span>
+      <button id="rf-tip-btn" class="rf-btn rf-tb-btn rf-tb-tip" type="button" title="No hint available right now" aria-label="Next step hint" disabled>
+        <svg class="nk-ic rf-bulb-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="rf-bulb-glass" d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/><path d="M9.5 18.5h5M10.5 21h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"/></svg>
+      </button>
       <button id="rf-help-btn" class="rf-btn rf-tb-btn rf-tb-help" type="button" title="Hint ladder &amp; AI help" aria-label="Help">
         <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2-2.5 3.7" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg>
         <span class="rf-tb-lbl">Help</span>
@@ -155,14 +158,6 @@
       <!-- TAB 1: Code Execution Window (Drone Control Loop) -->
       <div id="rf-pane-code" class="rf-play-pane" role="tabpanel" aria-labelledby="rf-tab-code">
         <div id="rf-win-code" class="rf-drone-pane">
-          <div id="rf-funnel-tip" class="rf-funnel-tip" aria-live="polite">
-            <div class="rf-funnel-row">
-              <span id="rf-funnel-stage" class="rf-funnel-stage mono">1×1</span>
-              <span id="rf-funnel-txt" class="rf-funnel-txt"></span>
-              <button id="rf-funnel-hint-btn" class="rf-sbtn" type="button" aria-expanded="false">💡 Hint</button>
-            </div>
-            <pre id="rf-funnel-code" class="rf-funnel-code mono" hidden></pre>
-          </div>
           <div class="rf-tutor-bar">
             <button id="rf-add-btn" class="rf-btn rf-accent" type="button">＋ Op</button>
             <button id="rf-code-text-btn" class="rf-sbtn" type="button">⌨ Text</button>
@@ -659,6 +654,22 @@
 </div>
 
 <!-- OVERLAY: INSTR (Instruction editor, Demo, Bus Drivers, Library, Skill Tree — strictly one active at a time) -->
+<div id="rf-funnel-modal" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rf-funnel-title">
+  <div class="rf-sheet-card">
+    <div class="rf-sheet-head">
+      <div class="rf-funnel-head-title">
+        <span id="rf-funnel-stage" class="rf-funnel-stage mono">1×1</span>
+        <strong id="rf-funnel-title">Next Step Hint</strong>
+      </div>
+      <button id="rf-funnel-close" class="rf-sbtn" type="button">Close</button>
+    </div>
+    <div class="rf-sheet-body">
+      <p id="rf-funnel-txt" class="rf-funnel-modal-txt"></p>
+      <pre id="rf-funnel-code" class="rf-funnel-code mono" hidden></pre>
+    </div>
+  </div>
+</div>
+
 <div id="rf-sheet" class="rf-sheet" data-overlay-panel="INSTR" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">

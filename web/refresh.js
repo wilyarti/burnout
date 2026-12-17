@@ -5,7 +5,7 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261216.96';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.104';
 import { createMemTreeController } from './refresh_memtree.js?v=20261217.112';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -1361,13 +1361,8 @@ function renderWideLeft() {
   el.append(romBox);
 }
 
-function renderFunnelTip() {
-  const box = $('rf-funnel-tip');
-  const stageEl = $('rf-funnel-stage');
-  const txtEl = $('rf-funnel-txt');
-  const codeEl = $('rf-funnel-code');
-  if (!box || !stageEl || !txtEl || !codeEl || !ex) return;
-
+function computeFunnelHint() {
+  if (!ex) return null;
   const w = ex.rf_w();
   const h = ex.rf_h();
   const ft = ex.rf_field_tier();
@@ -1386,66 +1381,123 @@ function renderFunnelTip() {
     if (op === 4 && (imm === 8 || imm === 24 || imm === 20)) hasSense = true;
   }
 
-  let msg = '';
-  let hint = '';
+  const stage = `${w}×${h}`;
   if (ft === 0) {
     if (!hasRepair) {
-      msg = 'Step 1: Add REPAIR to mine this bit (+1 B/t), then tap ▶ Run.';
-    } else if (bytes < 50) {
-      msg = `Mining +1 B/t (${bytes}/50 B). Let it mine + solve Bit in Map (+40 B) to unlock 2×1 & MOVE.`;
-    } else {
-      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 2×1 to unlock MOVE, li & j.`;
+      return {
+        stage,
+        msg: 'Add REPAIR to mine this bit (+1 B/tick), then tap ▶ Run. Mining + the Bit puzzle in Map (+40 B) gives 50 B to unlock 2×1 & MOVE.',
+        code: a64
+          ? 'str xzr, [x28, #REPAIR]   // mine cell (+1 B/tick)'
+          : 'sw x0, REPAIR(gp)         # mine cell (+1 B/tick)',
+      };
     }
-    hint = a64
-      ? 'str xzr, [x28, #REPAIR]   // mine cell (+1 B/tick)'
-      : 'sw x0, REPAIR(gp)         # mine cell (+1 B/tick)';
-  } else if (ft === 1) {
-    if (!hasLi || !hasMove) {
-      msg = '2 bits live! Load EAST (1) into a reg, REPAIR, then MOVE east to mine both cells.';
-    } else if (!hasLoop) {
-      msg = 'Add j -8 at the end so the drone loops REPAIR + MOVE continuously (+2 B/t).';
-    } else if (bytes < 140) {
-      msg = `Sweeping 2×1 (${bytes}/140 B). Mine + solve Nibble in Map (+80 B) to unlock 4×1.`;
-    } else {
-      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 4×1 (Nibble).`;
+    if (bytes >= 50) {
+      return {
+        stage,
+        msg: `You have ${bytes} B — enough to expand! Open Upgrades → Expand to 2×1 to unlock MOVE, li & j.`,
+        code: '',
+      };
     }
-    hint = a64
-      ? 'mov x0, #EAST             // 1 = east\nstr xzr, [x28, #REPAIR]   // mine current cell\nstr x0, [x28, #MOVE]      // step east (wraps 2×1)\nb #-8                     // loop REPAIR + MOVE'
-      : 'li t0, EAST               # 1 = east\nsw x0, REPAIR(gp)         # mine current cell\nsw t0, MOVE(gp)           # step east (wraps 2×1)\nj -8                      # loop REPAIR + MOVE';
-  } else if (ft === 2) {
-    if (!hasMove || !hasLoop) {
-      msg = '4-bit strip! Load EAST, then loop REPAIR + MOVE to sweep all 4 cells (+4 B/t).';
-    } else if (bytes < 420) {
-      msg = `Sweeping 4×1 (${bytes}/420 B). Mine + solve Byte in Map to unlock 4×4 (2D grid).`;
-    } else {
-      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 4×4 (2D grid).`;
-    }
-    hint = a64
-      ? 'mov x0, #EAST\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]\nb #-8'
-      : 'li t0, EAST               # walk east across 4 bits\nsw x0, REPAIR(gp)         # mine cell\nsw t0, MOVE(gp)           # advance (wraps at edge)\nj -8                      # repeat';
-  } else if (ft === 3) {
-    if (!hasMove || !hasLoop) {
-      msg = '2D 4×4 grid! Sweep a row with a counter (addi + bne), then step SOUTH to the next row.';
-    } else if (bytes < 1400) {
-      msg = `2D grid (${bytes}/1400 B). Sweep rows with a counter + SOUTH step to save for 8×8.`;
-    } else {
-      msg = `Ready (${bytes} B)! Open Upgrades → Expand to 8×8 (64-bit array).`;
-    }
-    hint = a64
-      ? 'mov x0, #EAST\nmov x1, #SOUTH\nmov x2, #4\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]\nsubs x2, x2, #1\ncbnz x2, #-12\nstr x1, [x28, #MOVE]\nb #-24'
-      : 'li t0, EAST               # row direction\nli t1, SOUTH              # next-row direction\nli t2, 4                  # 4 cells per row\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)\naddi t2, t2, -1\nbne t2, x0, -12           # finish row\nsw t1, MOVE(gp)           # drop down 1 row\nj -24                     # reset counter';
-  } else {
-    msg = hasSense
-      ? '8×8 smart sweeper active! Upgrade Clock Speed & ARM64 NEON for max Byte/tick.'
-      : '8×8 full array! Poll SENSE/CELL to skip Shorts (-4 B) and double-tap Deep faults (+2 B/t).';
-    hint = a64
-      ? 'ldr x3, [x28, #SENSE]\ncbz x3, #8\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]'
-      : 'lw t3, SENSE(gp)          # 1=needs repair, 0=healthy\nbeq t3, x0, 8             # skip healthy cells\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)';
+    return null;
   }
+  if (ft === 1) {
+    if (!hasLi || !hasMove) {
+      return {
+        stage,
+        msg: '2 bits live! Store EAST (1) in a register, REPAIR the current cell, then MOVE east (wraps around) and loop with j -8 to mine both bits (+2 B/t).',
+        code: a64
+          ? 'mov x0, #EAST             // 1 = east\nstr xzr, [x28, #REPAIR]   // mine current cell\nstr x0, [x28, #MOVE]      // step east (wraps 2×1)\nb #-8                     // loop REPAIR + MOVE'
+          : 'li t0, EAST               # 1 = east\nsw x0, REPAIR(gp)         # mine current cell\nsw t0, MOVE(gp)           # step east (wraps 2×1)\nj -8                      # loop REPAIR + MOVE',
+      };
+    }
+    if (!hasLoop) {
+      return {
+        stage,
+        msg: 'Add a jump at the end so the drone repeats REPAIR + MOVE continuously instead of halting.',
+        code: a64
+          ? 'b #-8                     // loop back to REPAIR'
+          : 'j -8                      # loop back to REPAIR',
+      };
+    }
+    if (bytes >= 140) {
+      return {
+        stage,
+        msg: `You have ${bytes} B! Open Upgrades → Expand to 4×1 (Nibble) for 4× mining throughput.`,
+        code: '',
+      };
+    }
+    return null;
+  }
+  if (ft === 2) {
+    if (!hasMove || !hasLoop) {
+      return {
+        stage,
+        msg: '4-bit strip! Load EAST into a register, then loop REPAIR + MOVE to keep all 4 cells glowing (+4 B/t).',
+        code: a64
+          ? 'mov x0, #EAST\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]\nb #-8'
+          : 'li t0, EAST               # walk east across 4 bits\nsw x0, REPAIR(gp)         # mine cell\nsw t0, MOVE(gp)           # advance (wraps at edge)\nj -8                      # repeat',
+      };
+    }
+    if (bytes >= 420) {
+      return {
+        stage,
+        msg: `You have ${bytes} B! Open Upgrades → Expand to 4×4 (2D grid).`,
+        code: '',
+      };
+    }
+    return null;
+  }
+  if (ft === 3) {
+    if (!hasMove || !hasLoop) {
+      return {
+        stage,
+        msg: '2D 4×4 grid! Sweep a row with a counter (addi + bne), then step SOUTH to drop to the next row.',
+        code: a64
+          ? 'mov x0, #EAST\nmov x1, #SOUTH\nmov x2, #4\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]\nsubs x2, x2, #1\ncbnz x2, #-12\nstr x1, [x28, #MOVE]\nb #-24'
+          : 'li t0, EAST               # row direction\nli t1, SOUTH              # next-row direction\nli t2, 4                  # 4 cells per row\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)\naddi t2, t2, -1\nbne t2, x0, -12           # finish row\nsw t1, MOVE(gp)           # drop down 1 row\nj -24                     # reset counter',
+      };
+    }
+    if (bytes >= 1400) {
+      return {
+        stage,
+        msg: `You have ${bytes} B! Open Upgrades → Expand to 8×8 (64-bit array).`,
+        code: '',
+      };
+    }
+    return null;
+  }
+  if (!hasSense) {
+    return {
+      stage,
+      msg: '8×8 full array! Poll SENSE/CELL to skip Shorts (-4 B) and double-tap Deep faults (+2 B/t).',
+      code: a64
+        ? 'ldr x3, [x28, #SENSE]\ncbz x3, #8\nstr xzr, [x28, #REPAIR]\nstr x0, [x28, #MOVE]'
+        : 'lw t3, SENSE(gp)          # 1=needs repair, 0=healthy\nbeq t3, x0, 8             # skip healthy cells\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)',
+    };
+  }
+  return null;
+}
 
-  stageEl.textContent = `${w}×${h}`;
-  txtEl.textContent = msg;
-  codeEl.textContent = hint;
+function renderFunnelTip() {
+  const btn = $('rf-tip-btn');
+  const stageEl = $('rf-funnel-stage');
+  const txtEl = $('rf-funnel-txt');
+  const codeEl = $('rf-funnel-code');
+  const hint = computeFunnelHint();
+
+  if (btn) {
+    const lit = !!hint;
+    btn.disabled = !lit;
+    btn.classList.toggle('is-lit', lit);
+    btn.title = lit ? `Hint available (${hint.stage})` : 'No hint available right now';
+  }
+  if (hint && stageEl && txtEl && codeEl) {
+    stageEl.textContent = hint.stage;
+    txtEl.textContent = hint.msg;
+    codeEl.textContent = hint.code;
+    codeEl.hidden = !hint.code;
+  }
 }
 
 function renderAll(nowTs) {
@@ -2752,14 +2804,21 @@ async function boot() {
     renderAll();
   });
 
-  $('rf-funnel-hint-btn')?.addEventListener('click', () => {
-    const codeEl = $('rf-funnel-code');
-    const btn = $('rf-funnel-hint-btn');
-    if (!codeEl || !btn) return;
-    const open = codeEl.hidden;
-    codeEl.hidden = !open;
-    btn.setAttribute('aria-expanded', String(open));
-    btn.textContent = open ? 'Hide' : '💡 Hint';
+  $('rf-tip-btn')?.addEventListener('click', () => {
+    if (!computeFunnelHint()) return;
+    renderFunnelTip();
+    if (workspace) workspace.openInstrOverlay('rf-funnel-modal');
+    else $('rf-funnel-modal').hidden = false;
+  });
+  $('rf-funnel-close')?.addEventListener('click', () => {
+    if (workspace) workspace.closeOverlay();
+    else $('rf-funnel-modal').hidden = true;
+  });
+  $('rf-funnel-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('rf-funnel-modal')) {
+      if (workspace) workspace.closeOverlay();
+      else $('rf-funnel-modal').hidden = true;
+    }
   });
 
   $('rf-clear').addEventListener('click', () => {
