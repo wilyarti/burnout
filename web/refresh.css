@@ -419,7 +419,8 @@
 .rf-hdr-acts {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
+  flex-shrink: 0;
 }
 
 .rf-sheet-handle {
@@ -465,15 +466,23 @@
   display: inline-flex;
   align-items: stretch;
   align-self: stretch;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.rf-play-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .rf-play-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   min-height: 34px;
-  padding: 0 11px;
+  padding: 0 8px;
+  flex-shrink: 0;
   background: transparent;
   color: var(--nk-text-dim);
   border: 0;

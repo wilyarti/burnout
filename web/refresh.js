@@ -2335,7 +2335,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261217.112');
+  core = await loadCore('./refresh.wasm?v=20261217.102');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',

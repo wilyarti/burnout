@@ -1435,6 +1435,40 @@ static void test_refresh(void) {
         CHECK(ref_load_blob(&fm2, v2) == 0u, "v2 load rejects bad version");
     }
 
+    /* 6b-bis. Expanding board to 2x1 (two bits) or 4x1 (nibble) MUST unlock MOVE, li, and j */
+    {
+        RefreshState mv;
+        ref_init_fresh(&mv);
+        ref_farm_init(&mv);
+        CHECK(mv.field_tier == 0u && mv.w == 1u && mv.h == 1u, "fresh farm starts 1x1");
+        CHECK(ref_op_unlocked(&mv, ROP_SW, 3u, REF_OFF_MINE) == 1u, "REPAIR unlocked at 1x1");
+        CHECK(ref_op_unlocked(&mv, ROP_SW, 3u, REF_OFF_MOVE) == 0u, "MOVE locked at 1x1");
+        CHECK(ref_op_unlocked(&mv, ROP_LI, 0u, 0) == 0u, "li locked at 1x1");
+        CHECK(ref_op_unlocked(&mv, ROP_J, 0u, 0) == 0u, "j locked at 1x1");
+
+        /* Simulate expanding to 2x1 (two bits) even when unlocked_tier is still 0 (restored save) */
+        mv.field_tier = 1u;
+        mv.w = 2u; mv.h = 1u;
+        CHECK(ref_op_unlocked(&mv, ROP_SW, 3u, REF_OFF_MOVE) == 1u, "MOVE unlocked at 2x1 (two bits)");
+        CHECK(ref_op_unlocked(&mv, ROP_LI, 0u, 0) == 1u, "li unlocked at 2x1 (two bits)");
+        CHECK(ref_op_unlocked(&mv, ROP_J, 0u, 0) == 1u, "j unlocked at 2x1 (two bits)");
+
+        /* Verify drone can actually execute li + MOVE across the 2x1 board */
+        ref_prog_clear(&mv);
+        CHECK(ref_prog_insert(&mv, 0u, ROP_LI, 5u, 0u, 0u, 1) == 1u, "insert li t0, EAST");
+        CHECK(ref_prog_insert(&mv, 1u, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE) == 1u, "insert sw t0, MOVE(gp)");
+        CHECK(ref_prog_insert(&mv, 2u, ROP_J, 0u, 0u, 0u, -4) == 1u, "insert j -4");
+        ref_reset_run(&mv);
+        ref_step(&mv); /* li t0, EAST */
+        ref_step(&mv); /* sw t0, MOVE(gp) */
+        CHECK(mv.drone_x == 1u, "drone actually moved east on 2x1 board");
+
+        /* Same check at 4x1 (nibble) */
+        mv.field_tier = 2u;
+        mv.w = 4u; mv.h = 1u;
+        CHECK(ref_op_unlocked(&mv, ROP_SW, 3u, REF_OFF_MOVE) == 1u, "MOVE unlocked at 4x1 (nibble)");
+    }
+
     /* 6c. Issue #48: I2C bus state machine, 5-step reference drivers, jal/jalr drill_init return address & 2-cell drill */
     {
         I2cBus bus;
