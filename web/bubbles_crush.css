@@ -851,3 +851,283 @@ html, body {
 .bc-pos-6 { left: 54%; top: 31%; }
 .bc-pos-7 { left: 76%; top: 20%; }
 .bc-pos-gate { left: 50%; top: 8%; }
+
+/* ============================================================================
+ * OPTIONAL THEME: SYNTHWAVE / NEON DRACULA (matches bits.html / Bits Blitz)
+ * Activated via <html data-theme="synthwave">
+ * ============================================================================ */
+html[data-theme="synthwave"],
+html[data-theme="synthwave"] body {
+  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+  color: #F5F7FF;
+}
+
+html[data-theme="synthwave"] .bc-logo {
+  background: linear-gradient(90deg, #18E6FF 0%, #FF33B8 55%, #FFE44D 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+
+html[data-theme="synthwave"] .bc-subpill {
+  background: rgba(24, 230, 255, 0.12);
+  color: #7CF6FF;
+  border-color: rgba(24, 230, 255, 0.42);
+}
+
+html[data-theme="synthwave"] .bc-streak-pill {
+  background: rgba(255, 228, 77, 0.18);
+  color: #FFE44D;
+  border-color: rgba(255, 228, 77, 0.55);
+  box-shadow: 0 0 12px rgba(255, 228, 77, 0.28);
+}
+
+html[data-theme="synthwave"] .bc-pill {
+  background: rgba(26, 22, 64, 0.92);
+  border-color: rgba(140, 165, 255, 0.28);
+  color: #F5F7FF;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45);
+}
+html[data-theme="synthwave"] .bc-pill:hover {
+  border-color: rgba(24, 230, 255, 0.7);
+}
+html[data-theme="synthwave"] .bc-back {
+  color: #BFEFFF;
+}
+html[data-theme="synthwave"] .bc-pill[aria-pressed="true"] {
+  background: linear-gradient(135deg, rgba(255, 51, 184, 0.30), rgba(24, 230, 255, 0.26));
+  border-color: rgba(255, 51, 184, 0.78);
+  color: #FFFFFF;
+  box-shadow: 0 0 12px rgba(255, 51, 184, 0.32);
+}
+
+/* Panels & Docks */
+html[data-theme="synthwave"] .bc-panel {
+  background: rgba(20, 17, 50, 0.90);
+  border-color: rgba(140, 165, 255, 0.28);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+html[data-theme="synthwave"] .bc-panel.is-dragging {
+  border-color: #18E6FF;
+  box-shadow: 0 0 18px rgba(24, 230, 255, 0.45);
+}
+html[data-theme="synthwave"] .bc-panel.is-drop-before { border-top-color: #18E6FF; }
+html[data-theme="synthwave"] .bc-panel.is-drop-after { border-bottom-color: #18E6FF; }
+
+html[data-theme="synthwave"] .bc-panel-bar {
+  border-bottom-color: rgba(140, 165, 255, 0.24);
+}
+html[data-theme="synthwave"] .bc-panel-grip {
+  color: #18E6FF;
+}
+html[data-theme="synthwave"] .bc-panel-swap {
+  background: rgba(26, 22, 64, 0.95);
+  border-color: rgba(140, 165, 255, 0.32);
+  color: #BFEFFF;
+}
+html[data-theme="synthwave"] .bc-panel-swap:hover {
+  background: rgba(255, 51, 184, 0.25);
+  border-color: #FF33B8;
+  color: #FFFFFF;
+}
+
+html[data-theme="synthwave"] .bc-play-view.is-dragging-panel .bc-dock {
+  border-color: rgba(24, 230, 255, 0.45);
+  background: rgba(20, 17, 50, 0.45);
+}
+html[data-theme="synthwave"] .bc-dock.is-drag-over {
+  border-color: #FF33B8 !important;
+  background: rgba(255, 51, 184, 0.16) !important;
+  box-shadow: inset 0 0 24px rgba(255, 51, 184, 0.28);
+}
+html[data-theme="synthwave"] .bc-play-view.is-dragging-panel .bc-dock.is-empty::after {
+  color: #18E6FF;
+}
+
+/* HUD Cards */
+html[data-theme="synthwave"] .bc-hud-card {
+  background: rgba(13, 11, 36, 0.90);
+  border-color: rgba(140, 165, 255, 0.26);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+}
+html[data-theme="synthwave"] .bc-hud-lbl { color: #9FA8D6; }
+html[data-theme="synthwave"] .bc-hud-val { color: #F5F7FF; }
+html[data-theme="synthwave"] .bc-hud-score .bc-hud-val { color: #FFE44D; }
+html[data-theme="synthwave"] .bc-hud-moves .bc-hud-val { color: #18E6FF; }
+html[data-theme="synthwave"] .bc-hud-moves.is-low {
+  background: rgba(66, 12, 34, 0.92);
+  border-color: rgba(255, 59, 107, 0.9);
+}
+html[data-theme="synthwave"] .bc-hud-moves.is-low .bc-hud-val { color: #FF5D8F; }
+html[data-theme="synthwave"] .bc-goal-txt { color: #E2E8FF; }
+
+html[data-theme="synthwave"] .bc-star-track {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(140, 165, 255, 0.30);
+}
+html[data-theme="synthwave"] .bc-star-fill {
+  background: linear-gradient(90deg, #18E6FF, #FF33B8, #FFE44D);
+}
+html[data-theme="synthwave"] .bc-star-mark {
+  color: #475569;
+  text-shadow: none;
+}
+html[data-theme="synthwave"] .bc-star-mark.is-lit {
+  color: #FFE44D;
+  text-shadow: 0 0 8px #FFE44D;
+}
+
+/* Fever Bar & Winamp Deck */
+html[data-theme="synthwave"] .bc-fever-wrap {
+  background: rgba(9, 8, 24, 0.92);
+  border-color: rgba(176, 92, 255, 0.48);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.55);
+}
+html[data-theme="synthwave"] .bc-fever-fill {
+  background: linear-gradient(90deg, #18E6FF 0%, #B05CFF 48%, #FF33B8 100%);
+}
+html[data-theme="synthwave"] .bc-fever-lbl {
+  color: #F5F7FF;
+  text-shadow: 0 1px 3px rgba(7, 6, 20, 0.95);
+}
+html[data-theme="synthwave"] .bc-fever-wrap.is-fever {
+  border-color: #FFE44D;
+  box-shadow: 0 0 16px rgba(255, 51, 184, 0.65);
+}
+
+html[data-theme="synthwave"] .bc-winamp-box {
+  background: #070614;
+  border-color: rgba(24, 230, 255, 0.34);
+}
+html[data-theme="synthwave"] .bc-fx-panel.is-hype .bc-winamp-box {
+  border-color: #FF33B8;
+  box-shadow: 0 0 16px rgba(255, 51, 184, 0.55), inset 0 1px 6px rgba(0, 0, 0, 0.85);
+}
+html[data-theme="synthwave"] .bc-winamp-ticker {
+  color: #5EFF5A;
+  background: #04030D;
+  border-color: rgba(24, 230, 255, 0.24);
+}
+
+/* Board Frame */
+html[data-theme="synthwave"] .bc-board-shell {
+  background: linear-gradient(145deg, #18E6FF 0%, #B05CFF 48%, #FF33B8 100%);
+  box-shadow: 0 0 28px rgba(24, 230, 255, 0.24), 0 10px 28px rgba(0, 0, 0, 0.62);
+}
+html[data-theme="synthwave"] .bc-board-shell.is-fever {
+  background: repeating-linear-gradient(135deg, #FF33B8 0 12px, #FFE44D 12px 24px, #18E6FF 24px 36px);
+  box-shadow: 0 0 34px rgba(255, 51, 184, 0.65), 0 0 22px rgba(24, 230, 255, 0.45);
+}
+html[data-theme="synthwave"] .bc-canvas {
+  background: #090818;
+}
+
+/* Register Command Deck */
+html[data-theme="synthwave"] .bc-charges {
+  background: rgba(255, 228, 77, 0.16);
+  color: #FFE44D;
+  border-color: rgba(255, 228, 77, 0.55);
+}
+html[data-theme="synthwave"] .bc-cmd-btn {
+  background: linear-gradient(180deg, #1A1642 0%, #110E2E 100%);
+  border-color: rgba(176, 92, 255, 0.48);
+  color: #F5F7FF;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+html[data-theme="synthwave"] .bc-cmd-btn:hover:not(:disabled) {
+  border-color: #18E6FF;
+  box-shadow: 0 0 10px rgba(24, 230, 255, 0.28);
+}
+html[data-theme="synthwave"] .bc-cmd-reg { color: #18E6FF; }
+html[data-theme="synthwave"] .bc-cmd-sub { color: #9FA8D6; }
+html[data-theme="synthwave"] .bc-cmd-btn.is-armed {
+  background: linear-gradient(180deg, rgba(255, 228, 77, 0.28) 0%, rgba(255, 51, 184, 0.30) 100%);
+  border-color: #FFE44D;
+  box-shadow: 0 0 0 2px rgba(255, 228, 77, 0.48), 0 0 14px rgba(255, 51, 184, 0.35);
+}
+html[data-theme="synthwave"] .bc-cmd-btn.is-armed .bc-cmd-reg,
+html[data-theme="synthwave"] .bc-cmd-btn.is-armed .bc-cmd-name { color: #FFE44D; }
+html[data-theme="synthwave"] .bc-cmd-btn.is-locked {
+  background: rgba(15, 13, 34, 0.65);
+  border-color: rgba(140, 165, 255, 0.14);
+  color: #64748B;
+  opacity: 0.52;
+}
+html[data-theme="synthwave"] .bc-cmd-btn.is-locked .bc-cmd-reg,
+html[data-theme="synthwave"] .bc-cmd-btn.is-locked .bc-cmd-sub { color: #64748B; }
+
+/* Buttons */
+html[data-theme="synthwave"] .bc-btn-soft {
+  background: rgba(26, 22, 64, 0.92);
+  color: #F5F7FF;
+  border-color: rgba(140, 165, 255, 0.34);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.50);
+}
+html[data-theme="synthwave"] .bc-btn-soft:hover {
+  border-color: #18E6FF;
+}
+html[data-theme="synthwave"] .bc-toggle-btn[aria-pressed="true"] {
+  background: linear-gradient(135deg, rgba(255, 51, 184, 0.32), rgba(24, 230, 255, 0.24));
+  border-color: #FF33B8;
+  color: #FFFFFF;
+}
+html[data-theme="synthwave"] .bc-btn-pink {
+  background: linear-gradient(135deg, #FF33B8 0%, #B05CFF 100%);
+  color: #FFFFFF;
+  box-shadow: 0 2px 0 #581C87, 0 0 12px rgba(255, 51, 184, 0.32);
+}
+html[data-theme="synthwave"] .bc-btn-llama {
+  background: linear-gradient(135deg, #18E6FF 0%, #B05CFF 52%, #FF33B8 100%);
+  color: #FFFFFF;
+  border-color: #FFE44D;
+  box-shadow: 0 2px 0 #3B0764, 0 0 12px rgba(24, 230, 255, 0.32);
+}
+
+/* Floating Booster Banner */
+html[data-theme="synthwave"] .bc-booster-banner {
+  background: linear-gradient(90deg, #1F1554, #3B0764);
+  border-color: #18E6FF;
+  color: #F5F7FF;
+  box-shadow: 0 0 24px rgba(24, 230, 255, 0.35), 0 10px 24px rgba(0, 0, 0, 0.55);
+}
+
+/* Saga Road Map & Modal */
+html[data-theme="synthwave"] .bc-map-view {
+  background: rgba(20, 17, 50, 0.92);
+  border-color: rgba(24, 230, 255, 0.42);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+html[data-theme="synthwave"] .bc-map-title { color: #FF33B8; }
+html[data-theme="synthwave"] .bc-map-sub { color: #9FA8D6; }
+html[data-theme="synthwave"] .bc-lv-badge {
+  background: rgba(255, 51, 184, 0.22);
+  color: #FF8AE0;
+  border: 1px solid rgba(255, 51, 184, 0.48);
+}
+html[data-theme="synthwave"] .bc-map-prog {
+  background: rgba(13, 11, 36, 0.90);
+  color: #BFEFFF;
+  border-color: rgba(24, 230, 255, 0.32);
+}
+html[data-theme="synthwave"] .bc-road-wrap {
+  border-color: rgba(255, 51, 184, 0.48);
+  background: linear-gradient(180deg, #0D0B24 0%, #1F1554 55%, #2D1048 100%);
+}
+html[data-theme="synthwave"] .bc-modal {
+  background: rgba(7, 6, 20, 0.78);
+}
+html[data-theme="synthwave"] .bc-modal-card {
+  background: linear-gradient(180deg, #1A1544 0%, #0D0B24 100%);
+  border-color: #FF33B8;
+  box-shadow: 0 0 36px rgba(255, 51, 184, 0.35), 0 16px 40px rgba(0, 0, 0, 0.65);
+}
+html[data-theme="synthwave"] .bc-modal-title { color: #18E6FF; }
+html[data-theme="synthwave"] .bc-modal-msg { color: #CBD5FF; }
+html[data-theme="synthwave"] .bc-unlock-card {
+  background: linear-gradient(135deg, rgba(255, 51, 184, 0.20) 0%, rgba(24, 230, 255, 0.18) 100%);
+  border-color: #FFE44D;
+}
+html[data-theme="synthwave"] .bc-unlock-badge { color: #FFE44D; }
+html[data-theme="synthwave"] .bc-unlock-name { color: #18E6FF; }
+html[data-theme="synthwave"] .bc-unlock-desc { color: #E2E8FF; }

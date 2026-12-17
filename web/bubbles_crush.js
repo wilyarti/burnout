@@ -56,6 +56,7 @@ function loadSave() {
         soundOn: d.soundOn !== false,
         voiceOn: d.voiceOn !== false,
         milkdropOn: d.milkdropOn !== false,
+        theme: d.theme === 'synthwave' ? 'synthwave' : 'candy',
       };
     }
   } catch (_) {}
@@ -67,6 +68,7 @@ function loadSave() {
     soundOn: true,
     voiceOn: true,
     milkdropOn: true,
+    theme: 'candy',
   };
 }
 
@@ -819,21 +821,55 @@ const ROAD_PTS = [
 
 function drawRoadBackground(lv) {
   const W = roadCanvas.width, H = roadCanvas.height;
+  const isSynth = save.theme === 'synthwave';
   roadCtx.clearRect(0, 0, W, H);
 
   const sky = roadCtx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, '#BAE6FD');
-  sky.addColorStop(0.42, '#DCFCE7');
-  sky.addColorStop(1, '#FEF9C3');
+  if (isSynth) {
+    sky.addColorStop(0, '#070614');
+    sky.addColorStop(0.45, '#1F1554');
+    sky.addColorStop(1, '#2D1048');
+  } else {
+    sky.addColorStop(0, '#BAE6FD');
+    sky.addColorStop(0.42, '#DCFCE7');
+    sky.addColorStop(1, '#FEF9C3');
+  }
   roadCtx.fillStyle = sky;
   roadCtx.fillRect(0, 0, W, H);
 
-  const hillCols = ['#BBF7D0', '#FDE68A', '#FBCFE8'];
-  for (let i = 0; i < 3; i++) {
-    roadCtx.fillStyle = hillCols[i];
+  if (isSynth) {
+    /* Outrun synthwave horizon sun + neon cyan grid */
+    const sunG = roadCtx.createLinearGradient(0, H * 0.05, 0, H * 0.34);
+    sunG.addColorStop(0, '#FFE44D');
+    sunG.addColorStop(0.55, '#FF33B8');
+    sunG.addColorStop(1, 'rgba(176, 92, 255, 0.1)');
+    roadCtx.fillStyle = sunG;
     roadCtx.beginPath();
-    roadCtx.ellipse(W * (0.2 + i * 0.35), H * (0.95 - i * 0.22), W * 0.45, H * 0.16, 0, 0, Math.PI * 2);
+    roadCtx.arc(W * 0.5, H * 0.22, W * 0.22, 0, Math.PI * 2);
     roadCtx.fill();
+
+    roadCtx.strokeStyle = 'rgba(24, 230, 255, 0.16)';
+    roadCtx.lineWidth = 1.2;
+    for (let y = H * 0.34; y < H; y += 26) {
+      roadCtx.beginPath();
+      roadCtx.moveTo(0, y);
+      roadCtx.lineTo(W, y);
+      roadCtx.stroke();
+    }
+    for (let x = -W * 0.4; x <= W * 1.4; x += 64) {
+      roadCtx.beginPath();
+      roadCtx.moveTo(W * 0.5, H * 0.32);
+      roadCtx.lineTo(x, H);
+      roadCtx.stroke();
+    }
+  } else {
+    const hillCols = ['#BBF7D0', '#FDE68A', '#FBCFE8'];
+    for (let i = 0; i < 3; i++) {
+      roadCtx.fillStyle = hillCols[i];
+      roadCtx.beginPath();
+      roadCtx.ellipse(W * (0.2 + i * 0.35), H * (0.95 - i * 0.22), W * 0.45, H * 0.16, 0, 0, Math.PI * 2);
+      roadCtx.fill();
+    }
   }
 
   const drawCurve = () => {
@@ -848,24 +884,26 @@ function drawRoadBackground(lv) {
 
   roadCtx.lineCap = 'round';
   roadCtx.lineJoin = 'round';
-  roadCtx.strokeStyle = '#F9A8D4';
+  roadCtx.strokeStyle = isSynth ? '#FF33B8' : '#F9A8D4';
   roadCtx.lineWidth = 34;
   drawCurve(); roadCtx.stroke();
 
-  roadCtx.strokeStyle = '#FFFDF7';
+  roadCtx.strokeStyle = isSynth ? '#131033' : '#FFFDF7';
   roadCtx.lineWidth = 24;
   drawCurve(); roadCtx.stroke();
 
   roadCtx.setLineDash([10, 10]);
-  roadCtx.strokeStyle = LEVELS[lv].accent;
+  roadCtx.strokeStyle = isSynth ? '#18E6FF' : LEVELS[lv].accent;
   roadCtx.lineWidth = 4;
   drawCurve(); roadCtx.stroke();
   roadCtx.setLineDash([]);
 
-  const decos = [[0.10, 0.78, '#FF5EA8'], [0.88, 0.85, '#38BDF8'], [0.88, 0.48, '#FACC15'], [0.12, 0.24, '#A855F7'], [0.86, 0.12, '#22C55E']];
+  const decos = isSynth
+    ? [[0.10, 0.78, '#FF33B8'], [0.88, 0.85, '#18E6FF'], [0.88, 0.48, '#FFE44D'], [0.12, 0.24, '#B05CFF'], [0.86, 0.12, '#5EFF5A']]
+    : [[0.10, 0.78, '#FF5EA8'], [0.88, 0.85, '#38BDF8'], [0.88, 0.48, '#FACC15'], [0.12, 0.24, '#A855F7'], [0.86, 0.12, '#22C55E']];
   for (const [dx, dy, col] of decos) {
     const x = dx * W, y = dy * H;
-    roadCtx.fillStyle = '#FFFFFF';
+    roadCtx.fillStyle = isSynth ? '#9FA8D6' : '#FFFFFF';
     roadCtx.fillRect(x - 3, y, 6, 22);
     roadCtx.fillStyle = col;
     roadCtx.beginPath();
@@ -1286,8 +1324,8 @@ function drawMiniWinampEq(nowTs) {
 }
 
 function drawMilkdropBackdrop(W, H, nowTs, isFever) {
-  /* Deep cosmic base */
-  ctx.fillStyle = '#150B2B';
+  /* Deep cosmic / synthwave base */
+  ctx.fillStyle = save.theme === 'synthwave' ? '#090818' : '#150B2B';
   ctx.fillRect(0, 0, W, H);
   if (!save.milkdropOn) return;
 
@@ -1546,13 +1584,23 @@ function renderFrame(nowTs) {
   drawMilkdropBackdrop(W, H, nowTs, isFever);
 
   /* 2. Translucent Checkerboard Tiles (lets Milkdrop shimmer through while keeping bubbles crisp!) */
-  const tileA = save.milkdropOn ? 'rgba(36, 21, 69, 0.70)' : '#241545';
-  const tileB = save.milkdropOn ? 'rgba(24, 14, 48, 0.76)' : '#1D1138';
+  const isSynth = save.theme === 'synthwave';
+  const tileA = isSynth
+    ? (save.milkdropOn ? 'rgba(20, 17, 50, 0.66)' : '#141132')
+    : (save.milkdropOn ? 'rgba(36, 21, 69, 0.70)' : '#241545');
+  const tileB = isSynth
+    ? (save.milkdropOn ? 'rgba(11, 9, 30, 0.72)' : '#0B091E')
+    : (save.milkdropOn ? 'rgba(24, 14, 48, 0.76)' : '#1D1138');
   for (let r = 0; r < GRID; r++) {
     for (let c = 0; c < GRID; c++) {
       const x = c * cellPx, y = r * cellPx;
       ctx.fillStyle = (r + c) % 2 === 0 ? tileA : tileB;
       ctx.fillRect(x, y, cellPx, cellPx);
+      if (isSynth) {
+        ctx.strokeStyle = 'rgba(24, 230, 255, 0.08)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, cellPx - 1, cellPx - 1);
+      }
 
       const j = state.jelly ? state.jelly[r][c] : 0;
       if (j > 0) {
@@ -1882,7 +1930,21 @@ canvas.addEventListener('pointermove', (e) => {
 
 window.addEventListener('pointerup', () => { dragStart = null; });
 
-/* ---------- UI Buttons ---------- */
+/* ---------- UI Buttons & Theme ---------- */
+function applyTheme() {
+  const isSynth = save.theme === 'synthwave';
+  if (isSynth) document.documentElement.setAttribute('data-theme', 'synthwave');
+  else document.documentElement.removeAttribute('data-theme');
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', isSynth ? '#0D0B21' : '#FF7EB3');
+  const btn = $('bc-theme-btn');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(isSynth));
+    btn.textContent = isSynth ? '⚡ Synthwave' : '🍬 Candy';
+  }
+  if ($('bc-map-view') && !$('bc-map-view').hidden) renderRoadMap();
+}
+
 function syncAudioFxButtons() {
   $('bc-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
   $('bc-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
@@ -1895,6 +1957,11 @@ function syncAudioFxButtons() {
   }
 }
 
+$('bc-theme-btn')?.addEventListener('click', () => {
+  save.theme = save.theme === 'synthwave' ? 'candy' : 'synthwave';
+  writeSave(save);
+  applyTheme();
+});
 $('bc-map-toggle').addEventListener('click', () => showMap($('bc-map-view').hidden));
 $('bc-open-map-btn').addEventListener('click', () => showMap(true));
 $('bc-play-current').addEventListener('click', () => { startStage(curStage); showMap(false); });
@@ -1942,6 +2009,7 @@ $('bc-modal-next').addEventListener('click', () => startStage(Math.min(TOTAL_STA
 
 /* Init */
 initDockablePanels();
+applyTheme();
 mountSharedStatusPill(document.querySelector('.bc-top-actions'), { className: 'bc-pill', compact: true, prepend: true });
 recordGameSession('bubble_crush');
 syncAudioFxButtons();
