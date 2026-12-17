@@ -17,8 +17,8 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="nk.css?v=20261216.96">
-<link rel="stylesheet" href="refresh.css?v=20261217.104">
-<script type="module" src="refresh.js?v=20261217.104"></script>
+<link rel="stylesheet" href="refresh.css?v=20261217.113">
+<script type="module" src="refresh.js?v=20261217.113"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -673,22 +673,34 @@
 <div id="rf-sheet" class="rf-sheet" data-overlay-panel="INSTR" hidden role="dialog" aria-modal="true" aria-label="Instruction editor">
   <div class="rf-sheet-card">
     <div class="rf-sheet-head">
-      <strong id="rf-sheet-title">Add instruction</strong>
-      <button id="rf-sheet-close" class="rf-btn" type="button">Done</button>
+      <strong id="rf-sheet-title">Add Drone Instruction</strong>
+      <button id="rf-sheet-close" class="rf-btn" type="button">Cancel</button>
     </div>
     <div class="nk-window-body rf-sheet-body">
-      <div id="rf-sheet-note" class="rf-sheet-note"></div>
-      <div class="rf-sheet-pickers">
+      <div id="rf-sheet-note" class="rf-sheet-note" hidden></div>
+      <div class="rf-sheet-sec">
+        <div class="rf-sheet-sec-head">
+          <span class="rf-sheet-sec-lbl">Quick Actions</span>
+          <span id="rf-presets-hint" class="rf-sheet-sec-sub">Click to insert immediately</span>
+        </div>
         <div id="rf-presets" class="rf-presets"></div>
+      </div>
+      <div class="rf-sheet-sec">
+        <div class="rf-sheet-sec-head">
+          <span class="rf-sheet-sec-lbl">Custom Instruction</span>
+          <span class="rf-sheet-sec-sub">Pick an operation &amp; configure</span>
+        </div>
         <div id="rf-ops" class="rf-ops"></div>
       </div>
       <div id="rf-fields" class="rf-fields"></div>
     </div>
     <div class="rf-sheet-preview-bar">
       <div id="rf-preview" class="rf-preview mono"></div>
+      <div id="rf-preview-desc" class="rf-preview-desc"></div>
     </div>
     <div class="rf-sheet-foot">
       <button id="rf-sheet-del" class="rf-btn rf-danger" type="button" hidden>Delete</button>
+      <span class="rf-grow"></span>
       <button id="rf-sheet-save" class="rf-btn rf-primary" type="button">Insert</button>
     </div>
   </div>

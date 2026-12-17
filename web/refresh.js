@@ -33,11 +33,58 @@ const ARM64_REG_NAME = {
   0: 'xzr', 5: 'x0', 6: 'x1', 7: 'x2', 28: 'x3', 3: 'x28', 2: 'sp', 10: 'x4', 1: 'x30',
 };
 const DIRS = ['NORTH', 'EAST', 'SOUTH', 'WEST'];
+const DIR_ARROWS = ['↑', '→', '↓', '←'];
 const MMIO_SLOTS = {
   0: 'MOVE', 4: 'REPAIR', 8: 'SENSE', 12: 'TICKS',
   16: 'POSX', 20: 'ROWMASK', 24: 'CELL', 28: 'VAL',
   32: 'GPIO', 36: 'SPI', 40: 'UART', 44: 'BANK',
+  48: 'MOVED', 52: 'SCAN', 56: 'STRESS',
 };
+const OP_HINTS = [
+  'Load number / dir', 'Add / count', 'Add regs', 'Subtract regs',
+  'Read sensor', 'Send command', 'Branch if =', 'Branch if ≠',
+  'Branch if <', 'Branch if ≥', 'Call helper', 'Jump / loop',
+  'Bitmask AND', 'Shift left', 'Shift right', 'Bitwise OR',
+  'Bitwise XOR', 'Return', 'Repair + step', '2× repair', '4× SIMD sweep',
+];
+const REG_ROLES = {
+  5: 'dir / temp 1',
+  6: 'dir / sensor',
+  7: 'loop counter',
+  28: 'scratch',
+  10: 'arg / result',
+  0: 'always 0',
+  3: 'drone I/O',
+  2: 'stack RAM',
+  1: 'return addr',
+};
+const DATA_REG_IDS = [5, 6, 7, 28, 10];
+const SRC_REG_IDS = [5, 6, 7, 28, 10, 0];
+const WRITE_SLOTS = [
+  { imm: 4,  name: 'REPAIR', hint: 'Pulse the repair beam on the cell under the drone' },
+  { imm: 0,  name: 'MOVE',   hint: 'Step 1 cell in the direction held by a register' },
+  { imm: 44, name: 'BANK',   hint: 'Switch active DRAM bank index' },
+  { imm: 36, name: 'SPI',    hint: 'Write command byte to SPI sensor bus' },
+  { imm: 40, name: 'UART',   hint: 'Send telemetry byte over UART' },
+];
+const READ_SLOTS = [
+  { imm: 8,  name: 'SENSE',   hint: '1 = intact, 0 = dark, -1 = Short fault' },
+  { imm: 24, name: 'CELL',    hint: 'Fault type ID under drone (0 Soft .. 6 Short)' },
+  { imm: 20, name: 'ROWMASK', hint: 'Bitmask of intact cells in current row' },
+  { imm: 28, name: 'VAL',     hint: 'Data value stored in current cell' },
+  { imm: 12, name: 'TICKS',   hint: 'Remaining charge ticks on current cell' },
+  { imm: 16, name: 'POSX',    hint: 'Drone column index (0 .. width-1)' },
+  { imm: 44, name: 'BANK',    hint: 'Active DRAM bank index' },
+  { imm: 48, name: 'MOVED',   hint: 'Gyro flag: 1 if drone moved last tick' },
+  { imm: 52, name: 'SCAN',    hint: 'Lidar fault preview of next cell ahead' },
+  { imm: 56, name: 'STRESS',  hint: 'Thermal stress reading from Cooler sensor' },
+];
+const ROM_HELPERS = [
+  { imm: 256,  name: 'drill_init',   hint: 'Initialize bus probe driver' },
+  { imm: 512,  name: 'scanner_read', hint: 'Read SPI row scanner helper' },
+  { imm: 768,  name: 'beacon_tx',    hint: 'Transmit UART telemetry beacon' },
+  { imm: 1024, name: 'has_moved',    hint: 'Query Gyro motion helper' },
+];
 const REGS = [
   { id: 0, name: 'x0' }, { id: 5, name: 't0' }, { id: 6, name: 't1' },
   { id: 7, name: 't2' }, { id: 28, name: 't3' }, { id: 3, name: 'gp' },
@@ -85,23 +132,23 @@ const ARM64_TIERS = [
 ];
 
 const ARM64_PRESETS = [
-  { label: 'str REPAIR',           op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { label: 'str MOVE x0',          op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
-  { label: 'mov x0, #EAST',        op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
-  { label: 'mov x1, #SOUTH',       op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
-  { label: 'b #-8',                op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8 },
-  { label: 'str+ REPAIR,#EAST',    op: 18, rd: 0, rs1: 3, rs2: 0, imm: 1 },
-  { label: 'stp 2× REPAIR',        op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { label: 'st1 {v0.4s} 4×',       op: 20, rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { label: 'subs x2,x2,#1',        op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
-  { label: 'cbnz x2, #-12',        op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
-  { label: 'ldr SENSE',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
-  { label: 'ldr CELL',             op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
-  { label: 'ldr ROWMASK',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
-  { label: 'bl drill_init',        op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
-  { label: 'bl scanner_read',      op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
-  { label: 'bl beacon_tx',         op: 10, rd: 1, rs1: 0, rs2: 0, imm: 768 },
-  { label: 'ret',                  op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
+  { title: 'Repair cell',     label: 'str REPAIR',        op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { title: 'Step (x0 dir)',   label: 'str MOVE x0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { title: 'Set dir → EAST',  label: 'mov x0, #EAST',     op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
+  { title: 'Set dir ↓ SOUTH', label: 'mov x1, #SOUTH',    op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { title: 'Loop to start',   label: 'b → line 00',       op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8, autoLoop: true },
+  { title: 'Repair + step →', label: 'str+ REPAIR,#EAST', op: 18, rd: 0, rs1: 3, rs2: 0, imm: 1 },
+  { title: '2× cell burst',   label: 'stp 2× REPAIR',     op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { title: '4× SIMD sweep',   label: 'st1 {v0.4s} 4×',    op: 20, rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { title: 'Count down x2',   label: 'subs x2,x2,#1',     op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
+  { title: 'Loop while x2≠0', label: 'cbnz x2, #-12',     op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
+  { title: 'Read SENSE',      label: 'ldr SENSE',         op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
+  { title: 'Read fault type', label: 'ldr CELL',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
+  { title: 'Read row bits',   label: 'ldr ROWMASK',       op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
+  { title: 'Init bus probe',  label: 'bl drill_init',     op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
+  { title: 'Read SPI scan',   label: 'bl scanner_read',   op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
+  { title: 'Send UART ping',  label: 'bl beacon_tx',      op: 10, rd: 1, rs1: 0, rs2: 0, imm: 768 },
+  { title: 'Return',          label: 'ret',               op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
 ];
 
 /* Isolated 1-2 cell single-instruction demos — NEVER shows quest/field solutions */
@@ -135,30 +182,30 @@ const QUESTS = [
 ];
 
 const PRESETS = [
-  { label: 'sw REPAIR',         op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
-  { label: 'sw MOVE t0',        op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
-  { label: 'sw MOVE t1',        op: 5,  rd: 0, rs1: 3, rs2: 6, imm: 0 },
-  { label: 'li EAST',           op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
-  { label: 'li SOUTH',          op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
-  { label: 'j -8',              op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8 },
-  { label: 't2 -= 1',           op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
-  { label: 'bne -12',           op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
-  { label: 'lw SENSE',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
-  { label: 'lw CELL',           op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
-  { label: 'lw ROWMASK',        op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
-  { label: 'lw VAL',            op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 28 },
-  { label: 'andi t3,t1,1',      op: 12, rd: 28,rs1: 6, rs2: 0, imm: 1 },
-  { label: 'srli t1,t1,1',      op: 14, rd: 6, rs1: 6, rs2: 0, imm: 1 },
-  { label: 'lw TICKS',          op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 12 },
-  { label: 'bge t1,t3,8',       op: 9,  rd: 0, rs1: 6, rs2: 28,imm: 8 },
-  { label: 'jal drill_init',    op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
-  { label: 'jal scanner_read',  op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
-  { label: 'jal beacon_tx',     op: 10, rd: 1, rs1: 0, rs2: 0, imm: 768 },
-  { label: 'sw BANK t0',        op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 44 },
-  { label: 'sw t0, -4(sp)',     op: 5,  rd: 0, rs1: 2, rs2: 5, imm: -4 },
-  { label: 'lw t0, -4(sp)',     op: 4,  rd: 5, rs1: 2, rs2: 0, imm: -4 },
-  { label: 'jal ra, 12',        op: 10, rd: 1, rs1: 0, rs2: 0, imm: 12 },
-  { label: 'ret (jalr)',        op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
+  { title: 'Repair cell',     label: 'sw REPAIR',        op: 5,  rd: 0, rs1: 3, rs2: 0, imm: 4 },
+  { title: 'Step (t0 dir)',   label: 'sw MOVE t0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 0 },
+  { title: 'Step (t1 dir)',   label: 'sw MOVE t1',       op: 5,  rd: 0, rs1: 3, rs2: 6, imm: 0 },
+  { title: 'Set dir → EAST',  label: 'li t0, EAST',      op: 0,  rd: 5, rs1: 0, rs2: 0, imm: 1 },
+  { title: 'Set dir ↓ SOUTH', label: 'li t1, SOUTH',     op: 0,  rd: 6, rs1: 0, rs2: 0, imm: 2 },
+  { title: 'Loop to start',   label: 'j → line 00',      op: 11, rd: 0, rs1: 0, rs2: 0, imm: -8, autoLoop: true },
+  { title: 'Count down t2',   label: 'addi t2, t2, -1',  op: 1,  rd: 7, rs1: 7, rs2: 0, imm: -1 },
+  { title: 'Loop if t2 ≠ 0',  label: 'bne t2, x0, -12',  op: 7,  rd: 0, rs1: 7, rs2: 0, imm: -12 },
+  { title: 'Read SENSE',      label: 'lw t1, SENSE',     op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 8 },
+  { title: 'Read fault type', label: 'lw t1, CELL',      op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 24 },
+  { title: 'Read row bits',   label: 'lw t1, ROWMASK',   op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 20 },
+  { title: 'Read cell value', label: 'lw t1, VAL',       op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 28 },
+  { title: 'Test bit 0',      label: 'andi t3, t1, 1',   op: 12, rd: 28,rs1: 6, rs2: 0, imm: 1 },
+  { title: 'Shift right 1',   label: 'srli t1, t1, 1',   op: 14, rd: 6, rs1: 6, rs2: 0, imm: 1 },
+  { title: 'Read charge',     label: 'lw t1, TICKS',     op: 4,  rd: 6, rs1: 3, rs2: 0, imm: 12 },
+  { title: 'Skip if t1 ≥ t3', label: 'bge t1, t3, 8',    op: 9,  rd: 0, rs1: 6, rs2: 28,imm: 8 },
+  { title: 'Init bus probe',  label: 'jal drill_init',   op: 10, rd: 1, rs1: 0, rs2: 0, imm: 256 },
+  { title: 'Read SPI scan',   label: 'jal scanner_read', op: 10, rd: 1, rs1: 0, rs2: 0, imm: 512 },
+  { title: 'Send UART ping',  label: 'jal beacon_tx',    op: 10, rd: 1, rs1: 0, rs2: 0, imm: 768 },
+  { title: 'Switch bank',     label: 'sw BANK t0',       op: 5,  rd: 0, rs1: 3, rs2: 5, imm: 44 },
+  { title: 'Save to stack',   label: 'sw t0, -4(sp)',    op: 5,  rd: 0, rs1: 2, rs2: 5, imm: -4 },
+  { title: 'Load from stack', label: 'lw t0, -4(sp)',    op: 4,  rd: 5, rs1: 2, rs2: 0, imm: -4 },
+  { title: 'Call helper',     label: 'jal ra, 12',       op: 10, rd: 1, rs1: 0, rs2: 0, imm: 12 },
+  { title: 'Return',          label: 'ret',              op: 17, rd: 0, rs1: 1, rs2: 0, imm: 0 },
 ];
 
 const $ = (id) => document.getElementById(id);
@@ -1796,37 +1843,41 @@ function playDemo() {
   if (workspace) workspace.openInstrOverlay('rf-demo'); else $('rf-demo').hidden = false;
 }
 
-/* --- Tap-only instruction editor (unlock-gated, live-edit safe) --- */
-function opFields(op) {
-  if (op === 18) return ['imm'];
-  if (op === 19 || op === 20) return [];
-  if (op === 0) return ['rd', 'imm'];
-  if (op === 1 || op === 12 || op === 13 || op === 14) return ['rd', 'rs1', 'imm'];
-  if (op === 2 || op === 3 || op === 15 || op === 16) return ['rd', 'rs1', 'rs2'];
-  if (op === 4 || op === 17) return ['rd', 'rs1', 'imm'];
-  if (op === 5) return ['rs2', 'rs1', 'imm'];
-  if (op >= 6 && op <= 9) return ['rs1', 'rs2', 'imm'];
-  if (op === 10) return ['rd', 'imm'];
-  return ['imm'];
-}
-
-function cycleReg(cur, delta) {
-  const idx = Math.max(0, REGS.findIndex((r) => r.id === cur));
-  return REGS[(idx + delta + REGS.length) % REGS.length].id;
-}
-
+/* --- Human-friendly instruction editor (unlock-gated, live-edit safe) --- */
 function slotLabel(off, isStore) {
   if (off === 12 && isStore) return 'TURN';
   return MMIO_SLOTS[off] || String(off);
 }
 
-function fmtDraft() {
+function getCurrentLineIdx() {
+  if (editIdx >= 0) return editIdx;
+  if (insertAtIdx >= 0) return insertAtIdx;
+  return ex.rf_prog_len();
+}
+
+function commitSheetDraft(d) {
+  const { op, rd, rs1, rs2, imm } = d;
+  const isNew = editIdx < 0;
+  const at = insertAtIdx >= 0 ? insertAtIdx : ex.rf_prog_len();
+  const ok = isNew
+    ? ex.rf_insert(at, op, rd, rs1, rs2, imm)
+    : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
+  if (!ok) { showBanner('Locked op or line cap reached!', false); return false; }
+  dirty = true;
+  saveProgress();
+  telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
+  if (workspace) workspace.markDirty();
+  closeSheet();
+  renderAll();
+  return true;
+}
+
+function fmtDraft(d = draft) {
   const rn = (r) => regName(r);
-  const d = draft;
   if (isArm64()) {
-    if (d.op === 18) return `str xzr, [x28, #MINE], #${DIRS[d.imm & 3]}`;
-    if (d.op === 19) return 'stp x0, x1, [x28, #MINE]  // dual-cell burst';
-    if (d.op === 20) return 'st1 {v0.4s}, [x28, #MINE]  // NEON 4-cell sweep';
+    if (d.op === 18) return `str xzr, [x28, #REPAIR], #${DIRS[d.imm & 3]}`;
+    if (d.op === 19) return 'stp x0, x1, [x28, #REPAIR]  // dual-cell burst';
+    if (d.op === 20) return 'st1 {v0.4s}, [x28, #REPAIR]  // NEON 4-cell sweep';
     if (d.op === 0) {
       const val = ((d.rd === 5 || d.rd === 6) && d.imm >= 0 && d.imm <= 3) ? ('#' + DIRS[d.imm]) : ('#' + d.imm);
       return `mov ${rn(d.rd)}, ${val}`;
@@ -1840,6 +1891,7 @@ function fmtDraft() {
     if (d.op === 10 && d.rd === 1 && d.imm === 256) return 'bl drill_init';
     if (d.op === 10 && d.rd === 1 && d.imm === 512) return 'bl scanner_read';
     if (d.op === 10 && d.rd === 1 && d.imm === 768) return 'bl beacon_tx';
+    if (d.op === 10 && d.rd === 1 && d.imm === 1024) return 'bl has_moved';
     if (d.op === 10) return `bl #${d.imm}`;
     if (d.op === 11) return `b #${d.imm}`;
     if (d.op === 17) return 'ret';
@@ -1848,47 +1900,241 @@ function fmtDraft() {
   }
   if (d.op === 0) {
     const val = ((d.rd === 5 || d.rd === 6) && d.imm >= 0 && d.imm <= 3) ? DIRS[d.imm] : String(d.imm);
-    return `li ${rn(d.rd)}, ${val}  # addi ${rn(d.rd)}, x0, ${d.imm}`;
+    return `li ${rn(d.rd)}, ${val}`;
   }
   if (d.op === 4) return `lw ${rn(d.rd)}, ${d.rs1 === 3 ? slotLabel(d.imm, false) : d.imm}(${rn(d.rs1)})`;
   if (d.op === 5) return `sw ${rn(d.rs2)}, ${d.rs1 === 3 ? slotLabel(d.imm, true) : d.imm}(${rn(d.rs1)})`;
-  if (d.op === 11) return `j ${d.imm}  # jal x0, ${d.imm}`;
-  if (d.op === 17 && d.rd === 0 && d.rs1 === 1 && d.imm === 0) return 'ret  # jalr x0, 0(ra)';
+  if (d.op === 11) return `j ${d.imm}`;
+  if (d.op === 17 && d.rd === 0 && d.rs1 === 1 && d.imm === 0) return 'ret';
   if (d.op === 17) return `jalr ${rn(d.rd)}, ${d.imm}(${rn(d.rs1)})`;
   if (d.op === 10 && d.rd === 1 && d.imm === 256) return 'jal ra, drill_init';
   if (d.op === 10 && d.rd === 1 && d.imm === 512) return 'jal ra, scanner_read';
   if (d.op === 10 && d.rd === 1 && d.imm === 768) return 'jal ra, beacon_tx';
+  if (d.op === 10 && d.rd === 1 && d.imm === 1024) return 'jal ra, has_moved';
   if (d.op === 10) return `jal ${rn(d.rd)}, ${d.imm}`;
   if (d.op >= 6 && d.op <= 9) return `${OPS[d.op]} ${rn(d.rs1)}, ${rn(d.rs2)}, ${d.imm}`;
   if (d.op === 2 || d.op === 3 || d.op === 15 || d.op === 16) return `${OPS[d.op]} ${rn(d.rd)}, ${rn(d.rs1)}, ${rn(d.rs2)}`;
   return `${OPS[d.op]} ${rn(d.rd)}, ${rn(d.rs1)}, ${d.imm}`;
 }
 
-function renderSheet() {
-  $('rf-sheet-title').textContent = editIdx < 0 ? 'Add Drone instruction (live board)' : `Edit line ${editIdx * 4}`;
-  $('rf-sheet-save').textContent = editIdx < 0 ? 'Insert' : 'Save';
-  $('rf-sheet-del').hidden = editIdx < 0;
-  const noteEl = $('rf-sheet-note');
-  if (noteEl) {
-    noteEl.textContent = ex.rf_unlocked_tier() < 2
-      ? 'Drone Sandbox ops — take lessons in 📘 Learn or open 🗺 Map to repair Memory Tree regions.'
-      : 'Drone Sandbox ops (live board). For Memory Tree bit-repair ops (xori, andi, ori…), open 🧠 Memory.';
+function describeJumpTarget(imm) {
+  const curIdx = getCurrentLineIdx();
+  const n = ex.rf_prog_len();
+  const tgtIdx = curIdx + Math.round(imm / 4);
+  if (imm % 4 === 0 && tgtIdx >= 0 && tgtIdx < n) {
+    const code = core.s('rf_fmt_instr', tgtIdx, 0);
+    return `Line ${String(tgtIdx * 4).padStart(2, '0')} (${code})`;
   }
+  if (imm % 4 === 0 && tgtIdx === n) return 'End of program';
+  return `${imm >= 0 ? '+' : ''}${imm} bytes`;
+}
 
+function describeDraft(d = draft) {
+  const rn = (r) => regName(r);
+  if (d.op === 5) {
+    if (d.rs1 === 3) {
+      if (d.imm === 4) return 'Pulse the repair beam on the cell under the drone.';
+      if (d.imm === 0) return `Step the drone 1 cell in the direction held in ${rn(d.rs2)}.`;
+      const s = WRITE_SLOTS.find((x) => x.imm === d.imm);
+      return s ? `${s.hint} (using ${rn(d.rs2)}).` : `Write ${rn(d.rs2)} to drone I/O slot ${d.imm}.`;
+    }
+    return `Save ${rn(d.rs2)} into stack RAM at ${d.imm}(${rn(d.rs1)}).`;
+  }
+  if (d.op === 4) {
+    if (d.rs1 === 3) {
+      const s = READ_SLOTS.find((x) => x.imm === d.imm);
+      return s ? `Read ${s.name} into ${rn(d.rd)} — ${s.hint}.` : `Read drone sensor ${d.imm} into ${rn(d.rd)}.`;
+    }
+    return `Load value from stack RAM ${d.imm}(${rn(d.rs1)}) into ${rn(d.rd)}.`;
+  }
+  if (d.op === 0) {
+    const dirNote = (d.imm >= 0 && d.imm <= 3) ? ` (${DIR_ARROWS[d.imm]} ${DIRS[d.imm]})` : '';
+    return `Store ${d.imm}${dirNote} into ${rn(d.rd)}.`;
+  }
+  if (d.op === 1) {
+    if (d.rd === d.rs1 && d.imm < 0) return `Subtract ${-d.imm} from ${rn(d.rd)}.`;
+    if (d.rd === d.rs1 && d.imm >= 0) return `Add ${d.imm} to ${rn(d.rd)}.`;
+    return `Set ${rn(d.rd)} = ${rn(d.rs1)} ${d.imm < 0 ? '-' : '+'} ${Math.abs(d.imm)}.`;
+  }
+  if (d.op === 2) return `Set ${rn(d.rd)} = ${rn(d.rs1)} + ${rn(d.rs2)}.`;
+  if (d.op === 3) return `Set ${rn(d.rd)} = ${rn(d.rs1)} - ${rn(d.rs2)}.`;
+  if (d.op === 11) return `Jump unconditionally to ${describeJumpTarget(d.imm)}.`;
+  if (d.op >= 6 && d.op <= 9) {
+    const sym = ['==', '≠', '<', '≥'][d.op - 6];
+    const rhs = d.rs2 === 0 ? '0' : rn(d.rs2);
+    return `If ${rn(d.rs1)} ${sym} ${rhs}, jump to ${describeJumpTarget(d.imm)}.`;
+  }
+  if (d.op === 10) {
+    const helper = ROM_HELPERS.find((x) => x.imm === d.imm);
+    if (helper) return `Call ROM helper ${helper.name} — ${helper.hint}.`;
+    return `Call subroutine at ${describeJumpTarget(d.imm)} and save return address in ${rn(d.rd)}.`;
+  }
+  if (d.op === 12) return `Keep only bits matching mask ${d.imm}: ${rn(d.rd)} = ${rn(d.rs1)} & ${d.imm}.`;
+  if (d.op === 13) return `Shift ${rn(d.rs1)} left by ${d.imm} bit${d.imm === 1 ? '' : 's'} into ${rn(d.rd)}.`;
+  if (d.op === 14) return `Shift ${rn(d.rs1)} right by ${d.imm} bit${d.imm === 1 ? '' : 's'} into ${rn(d.rd)}.`;
+  if (d.op === 15) return `Bitwise OR: ${rn(d.rd)} = ${rn(d.rs1)} | ${rn(d.rs2)}.`;
+  if (d.op === 16) return `Bitwise XOR: ${rn(d.rd)} = ${rn(d.rs1)} ^ ${rn(d.rs2)}.`;
+  if (d.op === 17) return 'Return to the instruction after the last call (jal / bl).';
+  if (d.op === 18) return `Repair current cell and step ${DIR_ARROWS[d.imm & 3]} ${DIRS[d.imm & 3]} in a single tick.`;
+  if (d.op === 19) return 'Restore the current cell and its eastern neighbour in 1 tick.';
+  if (d.op === 20) return 'SIMD sweep: restore 4 cells in the current row in 1 tick.';
+  return '';
+}
+
+function updateSheetPreview() {
+  const ok = !!ex.rf_op_unlocked(draft.op, draft.rs1, draft.imm);
+  $('rf-preview').textContent = ok ? fmtDraft() : fmtDraft() + '  (locked)';
+  const descEl = $('rf-preview-desc');
+  if (descEl) {
+    descEl.textContent = ok
+      ? describeDraft()
+      : 'This combination is still locked — unlock more instructions in Upgrades or the Memory Tree.';
+    descEl.classList.toggle('is-locked', !ok);
+  }
+  $('rf-sheet-save').disabled = !ok;
+}
+
+function makeRegSelect(curVal, ids, onChange) {
+  const sel = h('select', 'rf-field-sel mono');
+  const list = ids.includes(curVal) ? ids : [curVal, ...ids];
+  for (const id of list) {
+    const role = REG_ROLES[id] || '';
+    const opt = h('option', '', role ? `${regName(id)} — ${role}` : regName(id));
+    opt.value = String(id);
+    if (id === curVal) opt.selected = true;
+    sel.append(opt);
+  }
+  sel.addEventListener('change', () => onChange(parseInt(sel.value, 10)));
+  return sel;
+}
+
+function makeFieldRow(labelText, controlEl, hintText = '') {
+  const row = h('div', 'rf-field-row');
+  row.append(h('label', 'rf-field-lbl', labelText));
+  const body = h('div', 'rf-field-ctrl');
+  body.append(controlEl);
+  if (hintText) body.append(h('div', 'rf-field-hint', hintText));
+  row.append(body);
+  return row;
+}
+
+function makeNumberInput(val, min, max, step, onLive) {
+  const inp = h('input', 'rf-field-num mono');
+  inp.type = 'number';
+  inp.min = String(min);
+  inp.max = String(max);
+  inp.step = String(step);
+  inp.value = String(val);
+  inp.addEventListener('input', () => {
+    const n = parseInt(inp.value, 10);
+    if (!Number.isNaN(n)) onLive(Math.max(min, Math.min(max, n)));
+  });
+  inp.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !$('rf-sheet-save').disabled) {
+      e.preventDefault();
+      commitSheetDraft(draft);
+    }
+  });
+  return inp;
+}
+
+function makeJumpTargetRow(fWrap) {
+  const curIdx = getCurrentLineIdx();
+  const n = ex.rf_prog_len();
+  const wrap = h('div', 'rf-jump-ctrl');
+  const sel = h('select', 'rf-field-sel mono');
+  let matched = false;
+  for (let i = 0; i < n; i++) {
+    const off = (i - curIdx) * 4;
+    const code = core.s('rf_fmt_instr', i, 0);
+    const opt = h('option', '', `Line ${String(i * 4).padStart(2, '0')} · ${code} (${off >= 0 ? '+' : ''}${off})`);
+    opt.value = String(off);
+    if (draft.imm === off) { opt.selected = true; matched = true; }
+    sel.append(opt);
+  }
+  const endOff = (n - curIdx) * 4;
+  const endOpt = h('option', '', `End of program (${endOff >= 0 ? '+' : ''}${endOff})`);
+  endOpt.value = String(endOff);
+  if (!matched && draft.imm === endOff) { endOpt.selected = true; matched = true; }
+  sel.append(endOpt);
+
+  const customOpt = h('option', '', `Custom offset (${draft.imm >= 0 ? '+' : ''}${draft.imm} B)`);
+  customOpt.value = 'custom';
+  if (!matched) customOpt.selected = true;
+  sel.append(customOpt);
+
+  const numInp = makeNumberInput(draft.imm, -256, 768, 4, (v) => {
+    draft.imm = v;
+    let found = false;
+    for (const o of sel.options) {
+      if (o.value === String(v)) { sel.value = String(v); found = true; break; }
+    }
+    if (!found) {
+      customOpt.textContent = `Custom offset (${v >= 0 ? '+' : ''}${v} B)`;
+      sel.value = 'custom';
+    }
+    updateSheetPreview();
+  });
+  numInp.classList.add('rf-field-num-sm');
+  numInp.setAttribute('aria-label', 'Byte offset');
+
+  sel.addEventListener('change', () => {
+    if (sel.value === 'custom') return;
+    draft.imm = parseInt(sel.value, 10);
+    numInp.value = String(draft.imm);
+    updateSheetPreview();
+  });
+
+  const numWrap = h('div', 'rf-offset-wrap');
+  numWrap.append(h('span', 'rf-offset-tag', 'Bytes'), numInp);
+  wrap.append(sel, numWrap);
+  fWrap.append(makeFieldRow('Jump to', wrap, 'Each line is 4 bytes — picking a line computes the byte offset automatically.'));
+}
+
+function renderSheet() {
+  const isAdd = editIdx < 0;
+  const curIdx = getCurrentLineIdx();
+  $('rf-sheet-title').textContent = isAdd
+    ? (insertAtIdx >= 0 ? `Insert before Line ${String(insertAtIdx * 4).padStart(2, '0')}` : 'Add Drone Instruction')
+    : `Edit Line ${String(editIdx * 4).padStart(2, '0')}`;
+  $('rf-sheet-save').textContent = isAdd ? 'Insert' : 'Save';
+  $('rf-sheet-del').hidden = isAdd;
+  const pHint = $('rf-presets-hint');
+  if (pHint) pHint.textContent = isAdd ? 'Click to insert immediately' : 'Click to load into editor';
+
+  const noteEl = $('rf-sheet-note');
+  if (noteEl) noteEl.hidden = true;
+
+  // 1. Quick Actions (1-click insert in Add mode, fill in Edit mode)
   const pWrap = $('rf-presets');
   pWrap.replaceChildren();
   const presetList = isArm64() ? ARM64_PRESETS : PRESETS;
+  const loopOff = curIdx > 0 ? -curIdx * 4 : 0;
   for (const p of presetList) {
-    if (!ex.rf_op_unlocked(p.op, p.rs1, p.imm)) continue;
-    const b = h('button', 'rf-chip is-preset mono', p.label);
-    b.type = 'button';
-    b.addEventListener('click', () => {
-      draft = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: p.imm };
-      renderSheet();
+    const immVal = p.autoLoop ? loopOff : p.imm;
+    if (!ex.rf_op_unlocked(p.op, p.rs1, immVal)) continue;
+    const card = h('button', 'rf-preset-card');
+    card.type = 'button';
+    const asmText = p.autoLoop
+      ? (isArm64() ? `b #${immVal}` : `j ${immVal}`)
+      : p.label;
+    card.append(
+      h('span', 'rf-preset-title', p.title || p.label),
+      h('span', 'rf-preset-asm mono', asmText),
+    );
+    card.addEventListener('click', () => {
+      const next = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
+      if (isAdd) {
+        commitSheetDraft(next);
+      } else {
+        draft = next;
+        renderSheet();
+      }
     });
-    pWrap.append(b);
+    pWrap.append(card);
   }
 
+  // 2. Operation Picker (icon + mnemonic + plain-English hint)
   const oWrap = $('rf-ops');
   oWrap.replaceChildren();
   const opLabels = isArm64() ? ARM64_OPS : OPS;
@@ -1896,60 +2142,279 @@ function renderSheet() {
     const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : (idx === 18 ? 1 : 0));
     const testRs1 = (idx === 4 || idx === 5 || idx >= 18) ? 3 : 0;
     if (!ex.rf_op_unlocked(idx, testRs1, testImm)) return;
-    const b = h('button', 'rf-chip mono' + (draft.op === idx ? ' is-on' : ''));
+    const b = h('button', 'rf-op-card' + (draft.op === idx ? ' is-on' : ''));
     b.type = 'button';
     const ic = makeOpIcon(name, 'op-ic rf-op-ic');
     if (ic) b.append(ic);
-    b.append(document.createTextNode(name));
+    const meta = h('span', 'rf-op-meta');
+    meta.append(
+      h('span', 'rf-op-name mono', name),
+      h('span', 'rf-op-hint', OP_HINTS[idx] || ''),
+    );
+    b.append(meta);
     b.addEventListener('click', () => {
       draft.op = idx;
-      if (idx === 4 || idx === 5 || idx >= 18) draft.rs1 = 3;
-      if (idx === 5 && !ex.rf_op_unlocked(5, 3, draft.imm)) draft.imm = 4;
-      if (idx === 18) draft.imm = 1;
+      if (idx === 5) {
+        draft.rs1 = 3;
+        if (!ex.rf_op_unlocked(5, 3, draft.imm)) draft.imm = 4;
+        if (draft.imm === 4) draft.rs2 = 0;
+        else if (draft.rs2 === 0) draft.rs2 = 5;
+      } else if (idx === 4) {
+        draft.rs1 = 3;
+        if (draft.rd === 0) draft.rd = 6;
+        if (!ex.rf_op_unlocked(4, 3, draft.imm)) draft.imm = 8;
+      } else if (idx === 0) {
+        if (draft.rd === 0) draft.rd = 5;
+        if (draft.imm < 0 || draft.imm > 16) draft.imm = 1;
+      } else if (idx === 11) {
+        draft.imm = curIdx > 0 ? -curIdx * 4 : 0;
+      } else if (idx >= 6 && idx <= 9) {
+        if (draft.rs1 === 0) draft.rs1 = 7;
+        draft.imm = curIdx > 0 ? -curIdx * 4 : 8;
+      } else if (idx === 1) {
+        if (draft.rd === 0) draft.rd = 7;
+        if (draft.rs1 === 0) draft.rs1 = draft.rd;
+        if (draft.imm === 0 || draft.imm === 4) draft.imm = -1;
+      } else if (idx === 10) {
+        draft.rd = 1;
+        const firstHelper = ROM_HELPERS.find((x) => ex.rf_op_unlocked(10, 0, x.imm));
+        draft.imm = firstHelper ? firstHelper.imm : 8;
+      } else if (idx === 17) {
+        draft.rd = 0; draft.rs1 = 1; draft.imm = 0;
+      } else if (idx === 18) {
+        draft.rs1 = 3; draft.imm = 1;
+      } else if (idx === 19 || idx === 20) {
+        draft.rs1 = 3; draft.imm = 4;
+      } else if (idx === 12 || idx === 13 || idx === 14) {
+        if (draft.rd === 0) draft.rd = 28;
+        if (draft.rs1 === 0) draft.rs1 = 6;
+        if (draft.imm <= 0) draft.imm = 1;
+      } else {
+        if (draft.rd === 0) draft.rd = 5;
+        if (draft.rs1 === 0) draft.rs1 = 5;
+        if (draft.rs2 === 0) draft.rs2 = 6;
+      }
       renderSheet();
     });
     oWrap.append(b);
   });
 
+  // 3. Smart Context-Aware Parameter Builder
   const fWrap = $('rf-fields');
   fWrap.replaceChildren();
-  for (const key of opFields(draft.op)) {
-    const row = h('div', 'rf-field');
-    const lbl = key === 'imm' ? ((draft.op >= 6 && draft.op <= 11) ? 'offset' : (draft.op === 4 || draft.op === 5 ? 'slot' : 'val')) : key;
-    row.append(h('span', 'rf-field-label mono', lbl));
-    const st = h('div', 'rf-stepper');
-    if (key === 'imm') {
-      const step = (draft.op >= 4 && draft.op <= 11) ? 4 : 1;
-      for (const delta of [-step * 4, -step, step, step * 4]) {
-        const b = h('button', 'rf-btn rf-pill mono', delta > 0 ? `+${delta}` : String(delta));
+  const stackUnlocked = !!ex.rf_op_unlocked(5, 2, -4);
+
+  if (draft.op === 5) {
+    // Store / Drone command
+    if (stackUnlocked) {
+      const seg = h('div', 'rf-chip-group');
+      const bIo = h('button', 'rf-slot-chip' + (draft.rs1 === 3 ? ' is-on' : ''), 'Drone I/O (gp)');
+      bIo.type = 'button';
+      bIo.addEventListener('click', () => { draft.rs1 = 3; draft.imm = 4; draft.rs2 = 0; renderSheet(); });
+      const bSp = h('button', 'rf-slot-chip' + (draft.rs1 === 2 ? ' is-on' : ''), 'Stack RAM (sp)');
+      bSp.type = 'button';
+      bSp.addEventListener('click', () => { draft.rs1 = 2; draft.imm = -4; if (draft.rs2 === 0) draft.rs2 = 5; renderSheet(); });
+      seg.append(bIo, bSp);
+      fWrap.append(makeFieldRow('Target', seg));
+    } else if (draft.rs1 !== 3) {
+      draft.rs1 = 3;
+    }
+
+    if (draft.rs1 === 3) {
+      const slotsWrap = h('div', 'rf-chip-group');
+      const unlockedWrite = WRITE_SLOTS.filter((s) => ex.rf_op_unlocked(5, 3, s.imm));
+      let activeSlot = unlockedWrite.find((s) => s.imm === draft.imm);
+      for (const s of unlockedWrite) {
+        const b = h('button', 'rf-slot-chip mono' + (draft.imm === s.imm ? ' is-on' : ''), s.name);
         b.type = 'button';
         b.addEventListener('click', () => {
-          draft.imm = Math.max(-256, Math.min(768, draft.imm + delta));
+          draft.imm = s.imm;
+          if (s.imm === 4) draft.rs2 = 0;
+          else if (draft.rs2 === 0) draft.rs2 = 5;
           renderSheet();
         });
-        st.append(b);
+        slotsWrap.append(b);
       }
-      let displayVal = String(draft.imm);
-      if (draft.op === 18) displayVal = DIRS[draft.imm & 3];
-      else if ((draft.op === 4 || draft.op === 5) && draft.rs1 === 3) displayVal = slotLabel(draft.imm, draft.op === 5);
-      else if (draft.op === 0 && (draft.rd === 5 || draft.rd === 6) && draft.imm >= 0 && draft.imm <= 3) displayVal = DIRS[draft.imm];
-      st.insertBefore(h('strong', 'mono', displayVal), st.children[2]);
+      fWrap.append(makeFieldRow('Command', slotsWrap, activeSlot ? activeSlot.hint : ''));
+
+      if (draft.imm === 4) {
+        draft.rs2 = 0;
+        fWrap.append(h('div', 'rf-field-info', 'No register needed — REPAIR pulses the cell directly under the drone.'));
+      } else {
+        const lbl = draft.imm === 0 ? 'Direction reg' : 'Value reg';
+        const hint = draft.imm === 0 ? 'Load NORTH/EAST/SOUTH/WEST into this register first using li.' : '';
+        fWrap.append(makeFieldRow(lbl, makeRegSelect(draft.rs2, SRC_REG_IDS, (v) => {
+          draft.rs2 = v;
+          updateSheetPreview();
+        }), hint));
+      }
     } else {
-      const prev = h('button', 'rf-btn rf-pill', '◀');
-      prev.type = 'button';
-      prev.addEventListener('click', () => { draft[key] = cycleReg(draft[key], -1); renderSheet(); });
-      const val = h('strong', 'mono', regName(draft[key]));
-      const next = h('button', 'rf-btn rf-pill', '▶');
-      next.type = 'button';
-      next.addEventListener('click', () => { draft[key] = cycleReg(draft[key], 1); renderSheet(); });
-      st.append(prev, val, next);
+      fWrap.append(makeFieldRow('Value reg', makeRegSelect(draft.rs2, SRC_REG_IDS, (v) => {
+        draft.rs2 = v;
+        updateSheetPreview();
+      })));
+      const offRow = h('div', 'rf-num-row');
+      const num = makeNumberInput(draft.imm, -64, 60, 4, (v) => { draft.imm = v; updateSheetPreview(); });
+      offRow.append(num);
+      for (const q of [-4, -8, -12, -16]) {
+        const b = h('button', 'rf-qchip mono' + (draft.imm === q ? ' is-on' : ''), String(q));
+        b.type = 'button';
+        b.addEventListener('click', () => { draft.imm = q; renderSheet(); });
+        offRow.append(b);
+      }
+      fWrap.append(makeFieldRow('Stack offset', offRow, 'Byte offset from sp (multiples of 4).'));
     }
-    row.append(st);
-    fWrap.append(row);
+  } else if (draft.op === 4) {
+    // Load / Read Sensor
+    if (stackUnlocked) {
+      const seg = h('div', 'rf-chip-group');
+      const bIo = h('button', 'rf-slot-chip' + (draft.rs1 === 3 ? ' is-on' : ''), 'Drone Sensor (gp)');
+      bIo.type = 'button';
+      bIo.addEventListener('click', () => { draft.rs1 = 3; draft.imm = 8; renderSheet(); });
+      const bSp = h('button', 'rf-slot-chip' + (draft.rs1 === 2 ? ' is-on' : ''), 'Stack RAM (sp)');
+      bSp.type = 'button';
+      bSp.addEventListener('click', () => { draft.rs1 = 2; draft.imm = -4; renderSheet(); });
+      seg.append(bIo, bSp);
+      fWrap.append(makeFieldRow('Source', seg));
+    } else if (draft.rs1 !== 3) {
+      draft.rs1 = 3;
+    }
+
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(draft.rd, DATA_REG_IDS, (v) => {
+      draft.rd = v;
+      updateSheetPreview();
+    })));
+
+    if (draft.rs1 === 3) {
+      const slotsWrap = h('div', 'rf-chip-group');
+      const unlockedRead = READ_SLOTS.filter((s) => ex.rf_op_unlocked(4, 3, s.imm));
+      const activeSlot = unlockedRead.find((s) => s.imm === draft.imm);
+      for (const s of unlockedRead) {
+        const b = h('button', 'rf-slot-chip mono' + (draft.imm === s.imm ? ' is-on' : ''), s.name);
+        b.type = 'button';
+        b.addEventListener('click', () => { draft.imm = s.imm; renderSheet(); });
+        slotsWrap.append(b);
+      }
+      fWrap.append(makeFieldRow('Sensor', slotsWrap, activeSlot ? activeSlot.hint : ''));
+    } else {
+      const offRow = h('div', 'rf-num-row');
+      offRow.append(makeNumberInput(draft.imm, -64, 60, 4, (v) => { draft.imm = v; updateSheetPreview(); }));
+      for (const q of [-4, -8, -12, -16]) {
+        const b = h('button', 'rf-qchip mono' + (draft.imm === q ? ' is-on' : ''), String(q));
+        b.type = 'button';
+        b.addEventListener('click', () => { draft.imm = q; renderSheet(); });
+        offRow.append(b);
+      }
+      fWrap.append(makeFieldRow('Stack offset', offRow, 'Byte offset from sp (multiples of 4).'));
+    }
+  } else if (draft.op === 0) {
+    // Load Immediate / Direction
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(draft.rd, DATA_REG_IDS, (v) => {
+      draft.rd = v;
+      updateSheetPreview();
+    })));
+    const valWrap = h('div', 'rf-val-stack');
+    const dirRow = h('div', 'rf-chip-group');
+    DIRS.forEach((dName, di) => {
+      const b = h('button', 'rf-slot-chip' + (draft.imm === di ? ' is-on' : ''), `${DIR_ARROWS[di]} ${dName} (${di})`);
+      b.type = 'button';
+      b.addEventListener('click', () => { draft.imm = di; renderSheet(); });
+      dirRow.append(b);
+    });
+    const numRow = h('div', 'rf-num-row');
+    numRow.append(makeNumberInput(draft.imm, -256, 768, 1, (v) => { draft.imm = v; updateSheetPreview(); }));
+    for (const q of [4, 8, 16]) {
+      const b = h('button', 'rf-qchip mono' + (draft.imm === q ? ' is-on' : ''), String(q));
+      b.type = 'button';
+      b.addEventListener('click', () => { draft.imm = q; renderSheet(); });
+      numRow.append(b);
+    }
+    valWrap.append(dirRow, numRow);
+    fWrap.append(makeFieldRow('Value', valWrap, 'Pick a compass direction for MOVE, or enter any counter/constant.'));
+  } else if (draft.op === 11) {
+    // Unconditional Jump
+    makeJumpTargetRow(fWrap);
+  } else if (draft.op >= 6 && draft.op <= 9) {
+    // Conditional Branch
+    const sym = ['==', '≠', '<', '≥'][draft.op - 6];
+    const condRow = h('div', 'rf-cond-row');
+    condRow.append(
+      makeRegSelect(draft.rs1, SRC_REG_IDS, (v) => { draft.rs1 = v; updateSheetPreview(); }),
+      h('span', 'rf-cond-op mono', sym),
+      makeRegSelect(draft.rs2, SRC_REG_IDS, (v) => { draft.rs2 = v; updateSheetPreview(); }),
+    );
+    fWrap.append(makeFieldRow('If', condRow, 'Compare two registers (choose x0 / always 0 for zero checks).'));
+    makeJumpTargetRow(fWrap);
+  } else if (draft.op === 10) {
+    // jal / bl (ROM helpers + subroutines)
+    const helpers = ROM_HELPERS.filter((x) => ex.rf_op_unlocked(10, 0, x.imm));
+    if (helpers.length) {
+      const hWrap = h('div', 'rf-chip-group');
+      const activeH = helpers.find((x) => x.imm === draft.imm);
+      for (const hp of helpers) {
+        const b = h('button', 'rf-slot-chip mono' + (draft.imm === hp.imm ? ' is-on' : ''), hp.name);
+        b.type = 'button';
+        b.addEventListener('click', () => { draft.rd = 1; draft.imm = hp.imm; renderSheet(); });
+        hWrap.append(b);
+      }
+      fWrap.append(makeFieldRow('Bus Helper', hWrap, activeH ? activeH.hint : 'Pick a built-in ROM driver helper.'));
+    }
+    if (ex.rf_op_unlocked(10, 0, 8)) {
+      makeJumpTargetRow(fWrap);
+    }
+  } else if (draft.op === 1 || draft.op === 12 || draft.op === 13 || draft.op === 14) {
+    // Register + Immediate ALU (addi, andi, slli, srli)
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(draft.rd, DATA_REG_IDS, (v) => {
+      draft.rd = v;
+      updateSheetPreview();
+    })));
+    fWrap.append(makeFieldRow('Source reg', makeRegSelect(draft.rs1, SRC_REG_IDS, (v) => {
+      draft.rs1 = v;
+      updateSheetPreview();
+    })));
+    const quick = draft.op === 1 ? [-1, 1, -4, 4] : (draft.op === 12 ? [1, 3, 7, 15] : [1, 2, 4, 8]);
+    const lbl = draft.op === 1 ? 'Add amount' : (draft.op === 12 ? 'Bitmask' : 'Shift bits');
+    const numRow = h('div', 'rf-num-row');
+    numRow.append(makeNumberInput(draft.imm, -256, 768, 1, (v) => { draft.imm = v; updateSheetPreview(); }));
+    for (const q of quick) {
+      const b = h('button', 'rf-qchip mono' + (draft.imm === q ? ' is-on' : ''), (draft.op === 1 && q > 0) ? `+${q}` : String(q));
+      b.type = 'button';
+      b.addEventListener('click', () => { draft.imm = q; renderSheet(); });
+      numRow.append(b);
+    }
+    fWrap.append(makeFieldRow(lbl, numRow));
+  } else if (draft.op === 2 || draft.op === 3 || draft.op === 15 || draft.op === 16) {
+    // Register-Register ALU (add, sub, or, xor)
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(draft.rd, DATA_REG_IDS, (v) => {
+      draft.rd = v;
+      updateSheetPreview();
+    })));
+    fWrap.append(makeFieldRow('Left reg', makeRegSelect(draft.rs1, SRC_REG_IDS, (v) => {
+      draft.rs1 = v;
+      updateSheetPreview();
+    })));
+    fWrap.append(makeFieldRow('Right reg', makeRegSelect(draft.rs2, SRC_REG_IDS, (v) => {
+      draft.rs2 = v;
+      updateSheetPreview();
+    })));
+  } else if (draft.op === 17) {
+    // ret / jalr
+    fWrap.append(h('div', 'rf-field-info', 'Returns execution to the line immediately after the last jal / bl call.'));
+  } else if (draft.op === 18) {
+    // ARM64 post-index Repair + Step
+    const dirRow = h('div', 'rf-chip-group');
+    DIRS.forEach((dName, di) => {
+      const b = h('button', 'rf-slot-chip' + ((draft.imm & 3) === di ? ' is-on' : ''), `${DIR_ARROWS[di]} ${dName}`);
+      b.type = 'button';
+      b.addEventListener('click', () => { draft.imm = di; renderSheet(); });
+      dirRow.append(b);
+    });
+    fWrap.append(makeFieldRow('Step dir', dirRow, 'Repairs the current cell and steps 1 square in the same tick.'));
+  } else if (draft.op === 19 || draft.op === 20) {
+    fWrap.append(h('div', 'rf-field-info', describeDraft()));
   }
-  const ok = !!ex.rf_op_unlocked(draft.op, draft.rs1, draft.imm);
-  $('rf-preview').textContent = ok ? fmtDraft() : fmtDraft() + ' (locked)';
-  $('rf-sheet-save').disabled = !ok;
+
+  updateSheetPreview();
 }
 
 function openSheet(idx, insertBefore = -1) {
@@ -1967,9 +2432,6 @@ function openSheet(idx, insertBefore = -1) {
     draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
   }
   renderSheet();
-  if (insertAtIdx >= 0) {
-    $('rf-sheet-title').textContent = `Insert before line ${String(insertAtIdx * 4).padStart(2, '0')}`;
-  }
   if (workspace) workspace.openInstrOverlay('rf-sheet'); else $('rf-sheet').hidden = false;
 }
 
@@ -2845,19 +3307,7 @@ async function boot() {
     renderAll();
   });
   $('rf-sheet-save').addEventListener('click', () => {
-    const { op, rd, rs1, rs2, imm } = draft;
-    const isNew = editIdx < 0;
-    const at = insertAtIdx >= 0 ? insertAtIdx : ex.rf_prog_len();
-    const ok = isNew
-      ? ex.rf_insert(at, op, rd, rs1, rs2, imm)
-      : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
-    if (!ok) { showBanner('Locked op or line cap reached!', false); return; }
-    dirty = true;
-    saveProgress();
-    telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
-    if (workspace) workspace.markDirty();
-    closeSheet();
-    renderAll();
+    commitSheetDraft(draft);
   });
 
   // Code window keyboard text mode + quick single-line entry
