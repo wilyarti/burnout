@@ -593,7 +593,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
     const isWarmup = item.type === 'warmup';
     const w = isWarmup ? item.warmup : null;
     const pIdx = isWarmup ? -1 : item.pIdx;
-    const pKind = isWarmup ? 0 : (typeof cx.puzzle_kind === 'function' ? cx.puzzle_kind() : 0);
+    const pKind = isWarmup ? 0 : (typeof cx.puzzle_kind === 'function' ? cx.puzzle_kind(pIdx) : 0);
     const firstCore = chapterItems.find((it) => it.type === 'core');
     const benchPIdx = isWarmup ? (firstCore ? firstCore.pIdx : 0) : pIdx;
 
@@ -640,17 +640,21 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
       }
       bodyEl.replaceChildren();
       const singleCol = h('div', 'rf-hw-modal-col');
+      const kindLabel = pKind === 4 ? 'Logic Gate Bench'
+        : pKind === 5 ? 'Cache Controller Bench'
+        : 'Interactive Decoder / Encoder Bench';
       singleCol.append(
-        h('strong', 'mt-course-ptitle', `${curPos + 1}/${chapterItems.length} · ${pTitle}${parLines ? ` (par ${parLines}L)` : ''}`)
+        h('strong', 'mt-course-ptitle', `${curPos + 1}/${chapterItems.length} · ${pTitle}${parLines ? ` (par ${parLines} ${pKind === 4 ? 'gates' : 'L'})` : ''}`)
       );
       if (pIntro) singleCol.append(h('p', 'mt-course-brief', pIntro));
       if (pGoal) singleCol.append(h('p', 'mt-course-goal', `Goal: ${pGoal}`));
+      if (pHint) singleCol.append(h('div', 'mt-course-hint', `💡 ${pHint}`));
       singleCol.append(
-        h('div', 'mt-course-status', 'This hardware lab uses the interactive circuit/decoder bench.')
+        h('div', 'mt-course-status', `This hardware lab uses the ${kindLabel} (not RV32I assembly code). Open it in the Full Bench to wire and test it.`)
       );
       const actions = h('div', 'mt-course-actions');
-      const fullLink = h('a', 'rf-btn rf-primary', 'Open Hardware Lab ↗');
-      fullLink.href = `index.html?v=20261215.37#p=${benchPIdx}&return=${encodeURIComponent('refresh.html')}`;
+      const fullLink = h('a', 'rf-btn rf-primary', `Open ${kindLabel} ↗`);
+      fullLink.href = `index.html?v=20261217.125#p=${benchPIdx}&return=${encodeURIComponent('refresh.html')}`;
       actions.append(fullLink);
       singleCol.append(actions);
       bodyEl.appendChild(singleCol);
