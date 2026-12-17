@@ -2770,47 +2770,58 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 
 
-/* Guided Progression Funnel Banner (Play Code pane) */
-.rf-funnel-tip {
-  border: 1px solid var(--nk-border-strong);
-  border-left: 3px solid var(--nk-accent);
-  background: var(--nk-surface-2, var(--nk-bg-alt, #f4f5f8));
-  padding: 6px 8px;
-  margin-bottom: 6px;
+/* Guided Progression Funnel Lightbulb & Hint Modal */
+.rf-tb-tip {
+  color: var(--nk-text-dim);
+  opacity: 0.42;
 }
 
-.rf-funnel-row {
-  display: flex;
+.rf-tb-tip:disabled {
+  cursor: default;
+}
+
+.rf-tb-tip.is-lit {
+  opacity: 1;
+  color: #b45309;
+  border-color: #d97706;
+  background: #fef3c7;
+}
+
+.rf-tb-tip.is-lit .rf-bulb-glass {
+  fill: #fbbf24;
+}
+
+.rf-funnel-head-title {
+  display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .rf-funnel-stage {
   display: inline-block;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border: 1px solid var(--nk-accent);
   color: var(--nk-accent);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
 }
 
-.rf-funnel-txt {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 11.5px;
-  line-height: 1.3;
+.rf-funnel-modal-txt {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--nk-text);
 }
 
 .rf-funnel-code {
-  margin: 6px 0 0;
-  padding: 6px 8px;
+  margin: 0;
+  padding: 8px 10px;
   border: 1px solid var(--nk-border);
   background: var(--nk-bg);
   color: var(--nk-text);
-  font-size: 11px;
-  line-height: 1.35;
+  font-size: 12px;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-x: auto;
 }
