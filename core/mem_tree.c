@@ -69,7 +69,7 @@ static const MemRegionSpec k_regions[MT_MAX_REGIONS] = {
     {  2,  8, FLT_STUCK0, RSH_ROW,     1u,  8u, 0u,  1u,    1u,   4u,  1u,   160u, (1u<<MT_IG_OR),      0u, 0u,
        "Byte Strip (1×8)",        "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.",                    "ori",  36u, 4u, 0u },
     {  3,  9, FLT_FLIP,   RSH_ROW,     1u,  8u, 0u,  3u,    3u,   3u,  3u,   320u, (1u<<MT_IG_MEM),     1u, 0u,
-       "Single Cell R/W (1×8)",   "Load byte with lw t0, 0(a0), flip mask with xori, store with sw t0, 0(a0).", "lw", 41u, 5u, 0u },
+       "Single Cell R/W (1×8)",   "Cell lives in RAM slot 0(a0): lw t0, 0(a0) -> xori t0, t0, <mask> -> sw t0, 0(a0).", "lw", 41u, 5u, 0u },
     {  4, 10, FLT_STUCK1, RSH_LSHAPE, 12u,  8u, 1u,  6u,   72u,  36u,  6u,   800u, (1u<<MT_IG_AND)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM), 1u, 0u,
        "4×4 Row Loop (12×8)",     "Loop a2 bytes from a0: lw, andi <mask>, sw, addi a0 +4, addi a2 -1, bne -5.", "bne", 27u, 2u, 0u },
     {  5, 11, FLT_FLIP,   RSH_FB,     16u, 16u, 1u,  8u,  128u,  64u,  8u,  1400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,

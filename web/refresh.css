@@ -990,6 +990,28 @@
   color: var(--nk-text-dim);
 }
 
+.mt-pal-unlock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px dashed var(--nk-warn, #c4881a);
+  background: var(--nk-subhead);
+  font-size: 12px;
+}
+
+.mt-pal-unlock-txt {
+  font-weight: 600;
+  color: var(--nk-text);
+}
+
+.mt-pal-unlock-acts {
+  display: inline-flex;
+  gap: 5px;
+}
+
 /* Memory Tree Map Nodes, Upgrades & Leaderboard */
 .mt-tree,
 .mt-unlocks-grid,

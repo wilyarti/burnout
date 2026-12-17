@@ -42,7 +42,7 @@ const SMALL_PRELOAD_HDR = [
   '# a0 = active 1-bit cell (holds input & output bit)',
   '# a0 = active 4-bit nibble (holds input & output nibble)',
   '# a0 = active 8-bit byte (holds input & output byte)',
-  '# a0 = 0x8000_0000 (cell address)  ·  load into t0 with lw, fix with xori, store back with sw',
+  '# RAM stage: cell lives in memory at a0 (0x8000_0000), not inside a0 · 1) lw t0, 0(a0)  2) fix t0  3) sw t0, 0(a0)',
 ];
 
 function stageFocusOp(rid) {
@@ -82,12 +82,12 @@ const PALETTE_SINGLE_OPS = [
 ];
 
 const PALETTE_CELL_RW_OPS = [
-  { op: 12, label: 'lw',   tip: 'lw t0, 0(a0) — Load byte from cell address a0', rd: 5,  rs1: 10, rs2: 0, imm: 0, insnGroup: 5, focusOp: 'lw' },
-  { op: 4,  label: 'xori', tip: 'xori t0, t0, mask — Flip bits in t0',            rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 0, focusOp: 'xori' },
-  { op: 5,  label: 'andi', tip: 'andi t0, t0, mask — Clear bits in t0',           rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 1, focusOp: 'andi' },
-  { op: 6,  label: 'ori',  tip: 'ori t0, t0, mask — Set bits in t0',              rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 2, focusOp: 'ori' },
-  { op: 13, label: 'sw',   tip: 'sw t0, 0(a0) — Store fixed byte back to a0',     rd: 0,  rs1: 10, rs2: 5, imm: 0, insnGroup: 5, focusOp: 'sw' },
-  { op: 1,  label: 'nop',  tip: 'nop — No operation (addi x0, x0, 0)',            rd: 0,  rs1: 0,  rs2: 0, imm: 0, insnGroup: 0, focusOp: '' },
+  { op: 12, label: 'lw',   tip: 'lw t0, 0(a0) — Load cell from 32-bit RAM slot at a0 into temp t0', rd: 5,  rs1: 10, rs2: 0, imm: 0, insnGroup: 5, focusOp: 'lw' },
+  { op: 4,  label: 'xori', tip: 'xori t0, t0, mask — Flip bits in temp register t0',                rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 0, focusOp: 'xori' },
+  { op: 5,  label: 'andi', tip: 'andi t0, t0, mask — Clear bits in temp register t0',               rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 1, focusOp: 'andi' },
+  { op: 6,  label: 'ori',  tip: 'ori t0, t0, mask — Set bits in temp register t0',                  rd: 5,  rs1: 5,  rs2: 0, imm: 0, insnGroup: 2, focusOp: 'ori' },
+  { op: 13, label: 'sw',   tip: 'sw t0, 0(a0) — Store fixed t0 back into RAM slot at a0',           rd: 0,  rs1: 10, rs2: 5, imm: 0, insnGroup: 5, focusOp: 'sw' },
+  { op: 1,  label: 'nop',  tip: 'nop — No operation (addi x0, x0, 0)',                              rd: 0,  rs1: 0,  rs2: 0, imm: 0, insnGroup: 0, focusOp: '' },
 ];
 
 const PALETTE_LOOP_OPS = [
@@ -1680,7 +1680,7 @@ export function createMemTreeController({
         const regOptLabel = (r) => {
           const nm = REG_LABELS[r] || `x${r}`;
           if (rid <= 2) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
-          if (rid === 3) return r === 10 ? 'a0 (cell ptr)' : (r === 5 ? 't0 (byte)' : nm);
+          if (rid === 3) return r === 10 ? 'a0 (RAM addr)' : (r === 5 ? 't0 (temp reg)' : nm);
           const role = LOOP_REG_ROLES[nm];
           return role ? `${nm} (${role})` : nm;
         };
@@ -2016,9 +2016,9 @@ export function createMemTreeController({
         const btn = h('button', 'rf-sbtn mono' + (unlocked ? '' : ' is-locked'));
         const ic = unlocked ? makeOpIcon(item.label, 'op-ic rf-op-ic') : null;
         if (ic) btn.append(ic, document.createTextNode(item.label));
-        else btn.textContent = (unlocked ? '+ ' : '📖 ') + item.label;
+        else btn.textContent = (unlocked ? '+ ' : '🔒 ') + item.label;
         btn.type = 'button';
-        btn.title = item.tip || item.label;
+        btn.title = unlocked ? (item.tip || item.label) : `${item.label} is locked — click to learn or unlock (0 B)`;
         btn.addEventListener('click', () => {
           if (!unlocked) {
             const g = item.insnGroup;
@@ -2040,6 +2040,34 @@ export function createMemTreeController({
         pal.appendChild(btn);
       }
       progWrap.appendChild(pal);
+
+      // Compact inline unlock strip right under the palette (never shifts program boxes above)
+      if (missingIg > 0) {
+        const gName = readStr(ex, ex.mt_w_insn_group_name(missingIg));
+        const gCh = ex.mt_w_insn_group_chapter(missingIg);
+        const gPuz = ex.mt_w_insn_group_lesson(missingIg);
+        const gMnem = readStr(ex, ex.mt_w_insn_group_mnem(missingIg));
+        const uRow = h('div', 'mt-pal-unlock');
+        uRow.appendChild(h('span', 'mt-pal-unlock-txt', `🔒 This stage needs ${gName} (0 B):`));
+        const uActs = h('span', 'mt-pal-unlock-acts');
+        const learnBtn = h('button', 'rf-sbtn rf-primary', `📖 Learn Ch ${gCh}`);
+        learnBtn.type = 'button';
+        learnBtn.addEventListener('click', () => courseModal.openChapter(gCh, gPuz, gMnem.toLowerCase()));
+        const skipBtn = h('button', 'rf-sbtn', 'Unlock Now');
+        skipBtn.type = 'button';
+        skipBtn.addEventListener('click', () => {
+          if (ex.mt_w_complete_lesson) ex.mt_w_complete_lesson(missingIg);
+          if (ex.mt_w_pass_quiz) ex.mt_w_pass_quiz(missingIg);
+          dismissedMissingInsn.add(`r${rid}_g${missingIg}`);
+          lastRunTone = 'is-ok';
+          lastRunMsg = `✓ Unlocked ${gName} — ready to solve!`;
+          saveState();
+          render();
+        });
+        uActs.append(learnBtn, skipBtn);
+        uRow.appendChild(uActs);
+        progWrap.appendChild(uRow);
+      }
 
       const runRow = h('div', 'mt-reg-actions');
       const runBtn = h('button', 'rf-btn rf-primary', '▶ Run Program');
@@ -2452,7 +2480,19 @@ export function createMemTreeController({
         ? `Step ${inspected.step}/${sim.trace.length} · ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'} Still Wrong`
         : `Failed: Row 0 Output Off by ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'}`;
       if (liveOut0 === sim.bad0 && !inspected) {
-        reasons.push(`Output stayed equal to BAD (${fmtStageVal(sim.bad0, sim.bits)}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0] (remember sw t0, 0(a0))' : 'a0'}.`);
+        if (rid === 3) {
+          const hasLw = sim.trace.some((s) => s.op === 12 || s.op === 20);
+          const hasSw = sim.trace.some((s) => s.op === 13);
+          if (!hasLw) {
+            reasons.push('Missing lw: t0 starts at 0 because the cell lives in RAM at a0 (0x80000000). Add lw t0, 0(a0) first!');
+          } else if (!hasSw) {
+            reasons.push('Missing sw: t0 changed, but RAM[0x80000000] was not written back yet. Add sw t0, 0(a0) at the end!');
+          } else {
+            reasons.push(`RAM[a0] stayed equal to BAD (${fmtStageVal(sim.bad0, sim.bits)}) — check your xori/andi/ori mask on t0.`);
+          }
+        } else {
+          reasons.push(`Output stayed equal to BAD (${fmtStageVal(sim.bad0, sim.bits)}) — your instructions didn't change ${sim.isLoopRegion ? 'mem[a0] (remember sw t0, 0(a0))' : 'a0'}.`);
+        }
       }
       if (sim.fault === 3) {
         reasons.push(`Shifted-bit fault: BAD (${fmtStageVal(sim.bad0, sim.bits)}) is shifted left relative to GOOD (${fmtStageVal(sim.good0, sim.bits)}) — slide the bits right with srli t0, t0, <shift>.`);
@@ -2655,6 +2695,31 @@ export function createMemTreeController({
         cell.title = `${nameLbl} = ${val} (${fmtStageVal(val, sim.bits)})`;
         regGrid.appendChild(cell);
       }
+    } else if (rid === 3) {
+      // Single Cell R/W: visualize RAM[a0] alongside a0 (RAM addr) and t0 (temp reg)
+      const a0Val = liveRegs.a0 >>> 0;
+      const t0Val = (liveRegs.t0 >>> 0) & 0xFF;
+      const ramVal = (liveOut0 >>> 0) & 0xFF;
+      const t0Loaded = sim.trace.some((s) => s.op === 12 || s.op === 20);
+
+      const mkCell = (name, main, subL, subR, extraCls, title) => {
+        const c = h('div', 'hw-sb-reg mt-csb-reg' + (extraCls ? ' ' + extraCls : ''));
+        const top = h('div', 'mt-csb-reg-top');
+        top.append(h('span', 'hw-sb-reg-name', name), h('strong', '', main));
+        const sub = h('div', 'mt-csb-reg-sub');
+        sub.append(h('span', '', subL), h('span', '', subR));
+        c.append(top, sub);
+        c.title = title;
+        return c;
+      };
+
+      const bRam = binStr(ramVal, 8);
+      const bT0 = binStr(t0Val, 8);
+      regGrid.append(
+        mkCell('a0 (RAM addr)', hex32(a0Val, 8), 'points to cell', 'PTR', '', 'a0 holds the memory address 0x80000000 of the RAM cell (not the byte value itself)'),
+        mkCell('RAM[a0] (cell)', `${bRam.slice(0, 4)} ${bRam.slice(4)}`, `${ramVal} · ${hex32(ramVal, 2)}`, ramVal === sim.good0 ? '✓ MATCH' : 'OUT', ramVal === sim.good0 ? 'is-ok' : 'is-out', `Live value stored in RAM at 0(a0) = ${ramVal} (${hex32(ramVal, 2)})`),
+        mkCell('t0 (temp reg)', `${bT0.slice(0, 4)} ${bT0.slice(4)}`, t0Loaded ? `${t0Val} · ${hex32(t0Val, 2)}` : 'empty — run lw', 'TEMP', inspected && inspected.changedReg === 't0' ? 'is-changed' : '', `Temp register t0 = ${t0Val} (${hex32(t0Val, 2)}) — load with lw t0, 0(a0), modify, then save with sw t0, 0(a0)`),
+      );
     } else {
       for (const rk of activeRegKeys) {
         const changed = inspected && inspected.changedReg === rk;
