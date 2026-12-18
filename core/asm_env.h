@@ -86,7 +86,8 @@ typedef enum {
     ASM_CMD_RECT_FILL = 1,
     ASM_CMD_RECT_STROKE = 2,
     ASM_CMD_LINE = 3,
-    ASM_CMD_TEXT = 4
+    ASM_CMD_TEXT = 4,
+    ASM_CMD_LED_DISC = 5
 } AsmDrawKind;
 
 enum {
