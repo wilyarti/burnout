@@ -2542,6 +2542,215 @@ export function createMemTreeController({
     };
   }
 
+  /** Prototype animated MCU -> PMIC FAULT_CLR (4-rail) circuit schematic for Stage 2 (rid === 1). */
+  function buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits }) {
+    const sec = h('div', 'hw-sb-section hw-cir-sec');
+    const allOk = diffBits.length === 0 && pLen > 0;
+    const activeStep = inspected || (sim.trace.length > 0 ? sim.trace[sim.trace.length - 1] : null);
+    const hasOp = pLen > 0 && !!activeStep;
+
+    const kick = h('div', 'hw-sb-kicker');
+    const statusTxt = allOk
+      ? '✓ ALL 4 RAILS OK · PWR_OK LIT'
+      : hasOp
+        ? `STEP #${activeStep.step} · ${diffBits.length} FAULT${diffBits.length === 1 ? '' : 'S'} ACTIVE`
+        : `${diffBits.length} STUCK FAULT${diffBits.length === 1 ? '' : 'S'} · IDLE`;
+    kick.append(
+      h('span', '', 'Live Circuit · MCU → PMIC FAULT_CLR'),
+      h('span', 'mono ' + (allOk ? 'hw-cir-st-ok' : 'hw-cir-st-err'), statusTxt)
+    );
+    sec.appendChild(kick);
+
+    const svg = svgEl('svg', {
+      viewBox: '0 0 470 164',
+      class: 'hw-cir-svg' + (allOk ? ' is-all-ok' : hasOp ? ' is-running' : ' is-idle'),
+      role: 'img',
+      'aria-label': 'Animated circuit diagram showing RV32I MCU driving the 4-bit PMIC FAULT_CLR register and 4 power rail LEDs',
+    });
+
+    // PCB substrate + corner mounting holes + silkscreen header
+    svg.appendChild(svgEl('rect', { x: 2, y: 2, width: 466, height: 160, class: 'hw-cir-pcb' }));
+    for (const [hx, hy] of [[10, 10], [460, 10], [10, 154], [460, 154]]) {
+      svg.appendChild(svgEl('circle', { cx: hx, cy: hy, r: 3, class: 'hw-cir-hole' }));
+    }
+    const topSilk = svgEl('text', { x: 20, y: 14, class: 'hw-cir-silk' });
+    topSilk.textContent = 'RV32I BUS → PMIC FAULT_CLR (0x4000_0004) → 4-RAIL STATUS LEDs';
+    svg.appendChild(topSilk);
+
+    const ys = [46, 68, 90, 112]; // rows for b3, b2, b1, b0
+    const railNames = ['3V3', '1V8', 'DDR', 'CORE'];
+
+    // --- LEFT IC: RV32I MCU ---
+    const mcuCls = 'hw-cir-ic' + (allOk ? ' is-ok' : hasOp ? ' is-active' : '');
+    const mcuG = svgEl('g', { class: mcuCls });
+    for (const y of ys) {
+      mcuG.appendChild(svgEl('line', { x1: 8, y1: y, x2: 14, y2: y, class: 'hw-cir-pin' }));
+      mcuG.appendChild(svgEl('line', { x1: 126, y1: y, x2: 132, y2: y, class: 'hw-cir-pin' }));
+    }
+    mcuG.appendChild(svgEl('rect', { x: 14, y: 24, width: 112, height: 114, class: 'hw-cir-ic-body' }));
+    mcuG.appendChild(svgEl('path', { d: 'M62 24 A8 8 0 0 0 78 24', class: 'hw-cir-notch' }));
+
+    const mcuTitle = svgEl('text', { x: 70, y: 41, 'text-anchor': 'middle', class: 'hw-cir-title' });
+    mcuTitle.textContent = 'RV32I MCU';
+    mcuG.appendChild(mcuTitle);
+
+    // Live a0 register readout inside MCU
+    mcuG.appendChild(svgEl('rect', { x: 22, y: 48, width: 96, height: 34, class: 'hw-cir-regbox' }));
+    const a0Bin = (liveOut0 & 0xF).toString(2).padStart(4, '0');
+    const a0Line = svgEl('text', { x: 70, y: 63, 'text-anchor': 'middle', class: 'hw-cir-regval' });
+    a0Line.textContent = `a0 = ${a0Bin}`;
+    const a0Hex = svgEl('text', { x: 70, y: 76, 'text-anchor': 'middle', class: 'hw-cir-sub' });
+    a0Hex.textContent = `0x${(liveOut0 & 0xF).toString(16).toUpperCase()} · dec ${liveOut0 & 0xF}`;
+    mcuG.append(a0Line, a0Hex);
+
+    // Active instruction box inside MCU
+    mcuG.appendChild(svgEl('rect', { x: 22, y: 89, width: 96, height: 22, class: 'hw-cir-opbox' }));
+    const opTxt = svgEl('text', { x: 70, y: 103, 'text-anchor': 'middle', class: 'hw-cir-optxt' });
+    const rawAsm = hasOp ? String(activeStep.asm || '').replace(/\s+/g, ' ').trim() : 'IDLE (0 ops)';
+    opTxt.textContent = rawAsm.length > 15 ? rawAsm.slice(0, 14) + '…' : rawAsm;
+    mcuG.appendChild(opTxt);
+
+    // MCU status indicator
+    mcuG.appendChild(svgEl('rect', {
+      x: 24, y: 120, width: 7, height: 7,
+      class: 'hw-cir-mcu-led' + (allOk ? ' is-ok' : hasOp ? ' is-run' : ''),
+    }));
+    const mcuStat = svgEl('text', { x: 36, y: 127, class: 'hw-cir-sub' });
+    mcuStat.textContent = allOk ? 'BUS VERIFIED' : hasOp ? 'DRIVING BUS' : 'AWAITING OP';
+    mcuG.appendChild(mcuStat);
+    svg.appendChild(mcuG);
+
+    // Determine optional per-bit ALU mask tag from active op (andi=5, xori=4, ori=6)
+    const opCode = hasOp ? activeStep.op : -1;
+    const opSym = opCode === 5 ? '&' : opCode === 4 ? '^' : opCode === 6 ? '|' : '';
+    const opImm = hasOp ? ((activeStep.imm >>> 0) & 0xF) : 0;
+
+    // --- MIDDLE IC: PMIC FAULT_CLR REGISTER ---
+    const pmicG = svgEl('g', { class: 'hw-cir-ic' + (allOk ? ' is-ok' : ' is-err') });
+    pmicG.appendChild(svgEl('rect', { x: 196, y: 22, width: 122, height: 118, class: 'hw-cir-ic-body' }));
+    const pmicTitle = svgEl('text', { x: 257, y: 34, 'text-anchor': 'middle', class: 'hw-cir-title' });
+    pmicTitle.textContent = 'PMIC · FAULT_CLR';
+    pmicG.appendChild(pmicTitle);
+
+    // --- COLLECTOR BUS + MASTER PWR_OK LAMP ---
+    const colG = svgEl('g', { class: 'hw-cir-collector' });
+    colG.appendChild(svgEl('line', {
+      x1: 398, y1: ys[0], x2: 398, y2: ys[3],
+      class: 'hw-cir-wire' + (allOk ? ' is-ok' : ''),
+    }));
+    colG.appendChild(svgEl('line', {
+      x1: 398, y1: 79, x2: 412, y2: 79,
+      class: 'hw-cir-wire' + (allOk ? ' is-ok' : ''),
+    }));
+    if (allOk) {
+      colG.appendChild(svgEl('line', {
+        x1: 398, y1: 79, x2: 412, y2: 79,
+        class: 'hw-cir-pulse is-ok d0',
+      }));
+    }
+
+    // Per-bit bus traces (MCU -> PMIC -> Rail LED -> Collector)
+    for (let i = 0; i < 4; i++) {
+      const bitIdx = 3 - i; // b3, b2, b1, b0
+      const y = ys[i];
+      const curBit = (liveOut0 >>> bitIdx) & 1;
+      const badBit = (sim.bad0 >>> bitIdx) & 1;
+      const goodBit = (sim.good0 >>> bitIdx) & 1;
+      const isBitOk = curBit === goodBit;
+      const wasCleared = badBit !== goodBit && isBitOk;
+      const delayCls = `d${i}`;
+
+      // 1. Trace: MCU pin (132) -> PMIC pin (196)
+      const wireCls = 'hw-cir-wire' + (isBitOk ? ' is-ok' : ' is-err');
+      svg.appendChild(svgEl('line', { x1: 132, y1: y, x2: 196, y2: y, class: wireCls }));
+
+      // Animated data pulse traveling MCU -> PMIC
+      if (hasOp || !isBitOk) {
+        const pulseCls = 'hw-cir-pulse ' + delayCls + (
+          wasCleared ? ' is-fast-ok' : isBitOk ? ' is-ok' : hasOp ? ' is-err' : ' is-warn'
+        );
+        svg.appendChild(svgEl('line', { x1: 132, y1: y, x2: 196, y2: y, class: pulseCls }));
+      }
+
+      // Optional inline bitmask badge on the bus wire when an immediate bit op is active
+      if (opSym) {
+        const mBit = (opImm >>> bitIdx) & 1;
+        const gateCls = 'hw-cir-gate' + (wasCleared ? ' is-ok' : !isBitOk ? ' is-err' : '');
+        svg.appendChild(svgEl('rect', { x: 151, y: y - 7, width: 26, height: 14, class: gateCls }));
+        const gTxt = svgEl('text', { x: 164, y: y + 3, 'text-anchor': 'middle', class: 'hw-cir-gatetxt' });
+        gTxt.textContent = `${opSym}${mBit}`;
+        svg.appendChild(gTxt);
+      }
+
+      // 2. Register latch cell inside PMIC
+      const cellCls = 'hw-cir-latch' + (isBitOk ? ' is-ok' : ' is-err');
+      pmicG.appendChild(svgEl('rect', { x: 204, y: y - 8, width: 106, height: 16, class: cellCls }));
+      const lblLeft = svgEl('text', { x: 209, y: y + 3, class: 'hw-cir-latch-lbl' });
+      lblLeft.textContent = `b${bitIdx} ${railNames[i]}`;
+      const lblRight = svgEl('text', { x: 305, y: y + 3, 'text-anchor': 'end', class: 'hw-cir-latch-val' });
+      lblRight.textContent = isBitOk ? `${curBit} · OK` : `${curBit} ≠ ${goodBit}`;
+      pmicG.append(lblLeft, lblRight);
+
+      // 3. Output trace: PMIC right edge (318) -> Rail LED (354)
+      svg.appendChild(svgEl('line', { x1: 318, y1: y, x2: 354, y2: y, class: wireCls }));
+      svg.appendChild(svgEl('line', {
+        x1: 318, y1: y, x2: 354, y2: y,
+        class: 'hw-cir-pulse ' + delayCls + (isBitOk ? ' is-ok' : ' is-err'),
+      }));
+
+      // 4. Rail Status LED + Collector tap
+      const ledCls = 'hw-cir-led' + (isBitOk ? ' is-ok' : ' is-err');
+      svg.appendChild(svgEl('circle', { cx: 360, cy: y, r: 5.5, class: ledCls }));
+      const ledLbl = svgEl('text', { x: 369, y: y + 3, class: 'hw-cir-ledtxt' + (isBitOk ? ' is-ok' : ' is-err') });
+      ledLbl.textContent = isBitOk ? 'ON' : 'FLT';
+      svg.appendChild(ledLbl);
+
+      colG.appendChild(svgEl('line', {
+        x1: 390, y1: y, x2: 398, y2: y,
+        class: 'hw-cir-wire' + (isBitOk ? ' is-ok' : ''),
+      }));
+    }
+
+    svg.appendChild(pmicG);
+    svg.appendChild(colG);
+
+    // --- MASTER PWR_OK LAMP (Rightmost Output) ---
+    const lampG = svgEl('g', { class: 'hw-cir-lamp' + (allOk ? ' is-lit' : ' is-fault') });
+    lampG.appendChild(svgEl('rect', { x: 412, y: 46, width: 46, height: 66, class: 'hw-cir-lamp-box' }));
+
+    // Schematic light rays around lamp (lit when all 4 rails OK)
+    const cx = 435;
+    const cy = 73;
+    const rays = [
+      [0, -14, 0, -19], [10, -10, 14, -14], [14, 0, 19, 0], [10, 10, 14, 14],
+      [0, 14, 0, 19], [-10, 10, -14, 14], [-14, 0, -19, 0], [-10, -10, -14, -14],
+    ];
+    for (const [x1, y1, x2, y2] of rays) {
+      lampG.appendChild(svgEl('line', {
+        x1: cx + x1, y1: cy + y1, x2: cx + x2, y2: cy + y2,
+        class: 'hw-cir-ray',
+      }));
+    }
+    lampG.appendChild(svgEl('circle', { cx, cy, r: 10, class: 'hw-cir-lamp-bulb' }));
+    const lampState = svgEl('text', { x: 435, y: 104, 'text-anchor': 'middle', class: 'hw-cir-lamp-lbl' });
+    lampState.textContent = allOk ? 'PWR OK' : 'FAULT';
+    lampG.appendChild(lampState);
+    svg.appendChild(lampG);
+
+    // Bottom live caption inside PCB silkscreen
+    const botSilk = svgEl('text', { x: 20, y: 154, class: 'hw-cir-foot' + (allOk ? ' is-ok' : '') });
+    if (allOk) {
+      botSilk.textContent = '✓ Fault latches cleared — 3V3, 1V8, DDR & CORE rails energized!';
+    } else {
+      const badRails = diffBits.map((b) => `b${b} (${railNames[3 - b]})`).join(', ');
+      botSilk.textContent = `Fault active on ${badRails} — drive a0 with andi a0, a0, ${sim.good0 & 0xF} to clear`;
+    }
+    svg.appendChild(botSilk);
+
+    sec.appendChild(svg);
+    return sec;
+  }
+
   /** Render the right-hand Mini Execution & Failure Diagnostic Sandbox inside #rf-hw-modal. */
   function renderHwSandbox() {
     if (!hwSandboxEl) return;
@@ -2691,6 +2900,11 @@ export function createMemTreeController({
 
     hwAlertsData.verdict = { tone: verdictTone, title: verdictTitle, reasons };
     renderHwAlerts();
+
+    // 1b. Live Animated MCU -> Register -> Hardware Circuit Prototype (Stage 2: FAULT_CLR 4-bit PMIC)
+    if (rid === 1) {
+      hwSandboxEl.appendChild(buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits }));
+    }
 
     // 2. Bit-by-Bit Diff Inspector (Row 0 BAD / OUT / GOOD / XOR)
     const bitSec = h('div', 'hw-sb-section');

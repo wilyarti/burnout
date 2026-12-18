@@ -3508,3 +3508,337 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   line-height: 1.35;
   color: var(--nk-text);
 }
+
+/* Live Animated MCU -> Register -> Hardware Circuit Diagram (Flat Nuklear; zero radius/shadow/gradient) */
+.hw-cir-sec {
+  padding-bottom: 8px;
+}
+
+.hw-cir-st-ok {
+  color: var(--nk-ok);
+  font-weight: 700;
+}
+
+.hw-cir-st-err {
+  color: var(--nk-err);
+  font-weight: 700;
+}
+
+.hw-cir-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 4px;
+}
+
+.hw-cir-pcb {
+  fill: var(--nk-bg);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.4;
+}
+
+.hw-cir-hole {
+  fill: var(--nk-panel);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1;
+}
+
+.hw-cir-silk {
+  fill: var(--nk-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 7.8px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.hw-cir-foot {
+  fill: var(--nk-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8.2px;
+  font-weight: 600;
+}
+
+.hw-cir-foot.is-ok {
+  fill: var(--nk-ok);
+}
+
+.hw-cir-ic-body {
+  fill: var(--nk-panel);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.5;
+}
+
+.hw-cir-ic.is-active .hw-cir-ic-body {
+  stroke: var(--nk-accent);
+}
+
+.hw-cir-ic.is-ok .hw-cir-ic-body {
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-ic.is-err .hw-cir-ic-body {
+  stroke: var(--nk-err);
+}
+
+.hw-cir-notch {
+  fill: var(--nk-bg);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.3;
+}
+
+.hw-cir-pin {
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.8;
+}
+
+.hw-cir-ic.is-ok .hw-cir-pin {
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-title {
+  fill: var(--nk-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.hw-cir-sub {
+  fill: var(--nk-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 7.5px;
+}
+
+.hw-cir-regbox,
+.hw-cir-opbox {
+  fill: var(--nk-input);
+  stroke: var(--nk-border);
+  stroke-width: 1;
+}
+
+.hw-cir-regval {
+  fill: var(--nk-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.hw-cir-optxt {
+  fill: var(--nk-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8.2px;
+  font-weight: 700;
+}
+
+.hw-cir-mcu-led {
+  fill: var(--nk-border-strong);
+}
+
+.hw-cir-mcu-led.is-run {
+  fill: var(--nk-accent);
+  animation: hwCirBlink 0.9s steps(2, end) infinite;
+}
+
+.hw-cir-mcu-led.is-ok {
+  fill: var(--nk-ok);
+}
+
+.hw-cir-wire {
+  fill: none;
+  stroke: var(--nk-border-strong);
+  stroke-width: 2;
+  opacity: 0.45;
+}
+
+.hw-cir-wire.is-ok {
+  stroke: var(--nk-ok);
+  opacity: 0.5;
+}
+
+.hw-cir-wire.is-err {
+  stroke: var(--nk-err);
+  opacity: 0.45;
+}
+
+.hw-cir-pulse {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-dasharray: 6 10;
+  stroke-linecap: square;
+  animation: hwBusFlow 0.9s linear infinite;
+}
+
+.hw-cir-pulse.is-warn {
+  stroke: var(--nk-warn);
+  animation-duration: 1.5s;
+}
+
+.hw-cir-pulse.is-err {
+  stroke: var(--nk-err);
+  animation-duration: 0.85s;
+}
+
+.hw-cir-pulse.is-ok {
+  stroke: var(--nk-ok);
+  animation-duration: 0.95s;
+}
+
+.hw-cir-pulse.is-fast-ok {
+  stroke: var(--nk-ok);
+  stroke-width: 2.8;
+  animation-duration: 0.55s;
+}
+
+.hw-cir-pulse.d1 { animation-delay: -0.18s; }
+.hw-cir-pulse.d2 { animation-delay: -0.36s; }
+.hw-cir-pulse.d3 { animation-delay: -0.54s; }
+
+.hw-cir-gate {
+  fill: var(--nk-subhead);
+  stroke: var(--nk-accent);
+  stroke-width: 1.1;
+}
+
+.hw-cir-gate.is-ok {
+  fill: var(--nk-ok-bg);
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-gate.is-err {
+  fill: var(--nk-err-bg);
+  stroke: var(--nk-err);
+}
+
+.hw-cir-gatetxt {
+  fill: var(--nk-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.hw-cir-latch {
+  fill: var(--nk-input);
+  stroke: var(--nk-border);
+  stroke-width: 1;
+}
+
+.hw-cir-latch.is-ok {
+  fill: var(--nk-ok-bg);
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-latch.is-err {
+  fill: var(--nk-err-bg);
+  stroke: var(--nk-err);
+}
+
+.hw-cir-latch-lbl,
+.hw-cir-latch-val {
+  fill: var(--nk-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.hw-cir-led {
+  stroke-width: 1.4;
+}
+
+.hw-cir-led.is-ok {
+  fill: var(--nk-ok);
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-led.is-err {
+  fill: var(--nk-err);
+  stroke: var(--nk-err);
+  animation: hwCirBlink 1.1s ease-in-out infinite;
+}
+
+.hw-cir-ledtxt {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 7.5px;
+  font-weight: 700;
+}
+
+.hw-cir-ledtxt.is-ok { fill: var(--nk-ok); }
+.hw-cir-ledtxt.is-err { fill: var(--nk-err); }
+
+.hw-cir-lamp-box {
+  fill: var(--nk-panel);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.4;
+}
+
+.hw-cir-lamp.is-lit .hw-cir-lamp-box {
+  fill: var(--nk-ok-bg);
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-lamp.is-fault .hw-cir-lamp-box {
+  fill: var(--nk-err-bg);
+  stroke: var(--nk-err);
+}
+
+.hw-cir-lamp-bulb {
+  fill: var(--nk-border);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.5;
+}
+
+.hw-cir-lamp.is-lit .hw-cir-lamp-bulb {
+  fill: var(--nk-ok);
+  stroke: var(--nk-ok);
+}
+
+.hw-cir-lamp.is-fault .hw-cir-lamp-bulb {
+  fill: var(--nk-err);
+  stroke: var(--nk-err);
+  animation: hwCirBlink 1.2s ease-in-out infinite;
+}
+
+.hw-cir-ray {
+  stroke: var(--nk-ok);
+  stroke-width: 1.8;
+  stroke-linecap: square;
+  opacity: 0;
+}
+
+.hw-cir-lamp.is-lit .hw-cir-ray {
+  opacity: 1;
+  animation: hwRayPulse 1.1s ease-in-out infinite;
+}
+
+.hw-cir-lamp-lbl {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 8px;
+  font-weight: 800;
+  fill: var(--nk-text);
+}
+
+.hw-cir-lamp.is-lit .hw-cir-lamp-lbl { fill: var(--nk-ok); }
+.hw-cir-lamp.is-fault .hw-cir-lamp-lbl { fill: var(--nk-err); }
+
+@keyframes hwBusFlow {
+  from { stroke-dashoffset: 32; }
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes hwCirBlink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+@keyframes hwRayPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hw-cir-pulse,
+  .hw-cir-led.is-err,
+  .hw-cir-mcu-led.is-run,
+  .hw-cir-lamp.is-fault .hw-cir-lamp-bulb,
+  .hw-cir-lamp.is-lit .hw-cir-ray {
+    animation: none;
+  }
+}
