@@ -1,0 +1,586 @@
+/* BURNOUT: Unified 3-Theme Stylesheet (nuklear | synthwave | pastel) across all HTML pages.
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+ * Strict CSP compliant. Loaded after page-specific CSS to guarantee identical 3-theme cycling everywhere. */
+
+/* ============================================================================
+ * 1. GAMES HUB (games.html / games.css --gh-* tokens)
+ * ============================================================================ */
+html[data-theme="pastel"] {
+  --gh-bg: #ebe6de;
+  --gh-panel: #f7f4ee;
+  --gh-card: #ffffff;
+  --gh-ink: #1e2430;
+  --gh-muted: #5a6270;
+  --gh-border: #c9c0b2;
+  --gh-accent: #2e66b8;
+  --gh-accent-ink: #ffffff;
+  --gh-bytes: #1d7a46;
+  --gh-bytes-bg: #e4f5ea;
+  --gh-calm: #0f7485;
+  --gh-calm-bg: #e1f4f7;
+  --gh-hybrid: #7c4d00;
+  --gh-hybrid-bg: #fcf2dc;
+  --gh-meta: #5a4399;
+  --gh-meta-bg: #efeafd;
+}
+
+html[data-theme="nuklear"] {
+  --gh-bg: #212529;
+  --gh-panel: #2c3136;
+  --gh-card: #22262a;
+  --gh-ink: #d6dce2;
+  --gh-muted: #909aa4;
+  --gh-border: #3e454d;
+  --gh-accent: #2e5d84;
+  --gh-accent-ink: #f2f6fa;
+  --gh-bytes: #58c98a;
+  --gh-bytes-bg: #1c3427;
+  --gh-calm: #54d8ed;
+  --gh-calm-bg: #14323a;
+  --gh-hybrid: #e2a94b;
+  --gh-hybrid-bg: #3b2d18;
+  --gh-meta: #9fb8f5;
+  --gh-meta-bg: #243044;
+}
+
+html[data-theme="synthwave"] {
+  --gh-bg: #090818;
+  --gh-panel: #131033;
+  --gh-card: #1a1544;
+  --gh-ink: #f5f7ff;
+  --gh-muted: #9fa8d6;
+  --gh-border: rgba(140, 165, 255, 0.30);
+  --gh-accent: #ff33b8;
+  --gh-accent-ink: #ffffff;
+  --gh-bytes: #5eff5a;
+  --gh-bytes-bg: rgba(94, 255, 90, 0.14);
+  --gh-calm: #18e6ff;
+  --gh-calm-bg: rgba(24, 230, 255, 0.14);
+  --gh-hybrid: #ffe44d;
+  --gh-hybrid-bg: rgba(255, 228, 77, 0.15);
+  --gh-meta: #b05cff;
+  --gh-meta-bg: rgba(176, 92, 255, 0.18);
+}
+
+html[data-theme="synthwave"] body:has(.gh-app) {
+  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+}
+html[data-theme="synthwave"] .gh-brand h1 span { color: #18E6FF; }
+html[data-theme="synthwave"] .gh-btn:hover { border-color: #18E6FF; }
+
+/* ============================================================================
+ * 2. RISC-V BIT PUZZLE (bit-puzzle.html / bit-puzzle.css --bp-* tokens)
+ * ============================================================================ */
+html[data-theme="nuklear"] {
+  --bp-bg: #212529;
+  --bp-panel: #2c3136;
+  --bp-sub: #343a40;
+  --bp-border: #3e454d;
+  --bp-border-strong: #56606a;
+  --bp-text: #d6dce2;
+  --bp-dim: #909aa4;
+  --bp-accent: #39719f;
+  --bp-accent-ink: #f2f6fa;
+  --bp-ok: #58c98a;
+  --bp-ok-bg: #1c3427;
+  --bp-bad: #e86b7a;
+  --bp-bad-bg: #3a1d22;
+  --bp-warn: #e2a94b;
+  --bp-warn-bg: #3b2d18;
+  --bp-mask: #8fb8e6;
+  --bp-mask-bg: #243547;
+}
+
+html[data-theme="synthwave"] {
+  --bp-bg: #090818;
+  --bp-panel: #131033;
+  --bp-sub: #1c1747;
+  --bp-border: rgba(140, 165, 255, 0.30);
+  --bp-border-strong: #18e6ff;
+  --bp-text: #f5f7ff;
+  --bp-dim: #9fa8d6;
+  --bp-accent: #ff33b8;
+  --bp-accent-ink: #ffffff;
+  --bp-ok: #5eff5a;
+  --bp-ok-bg: rgba(94, 255, 90, 0.14);
+  --bp-bad: #ff3b6b;
+  --bp-bad-bg: rgba(255, 59, 107, 0.18);
+  --bp-warn: #ffe44d;
+  --bp-warn-bg: rgba(255, 228, 77, 0.16);
+  --bp-mask: #18e6ff;
+  --bp-mask-bg: rgba(24, 230, 255, 0.16);
+}
+
+html[data-theme="synthwave"] body:has(.board-panel) {
+  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+}
+html[data-theme="nuklear"] .tile,
+html[data-theme="synthwave"] .tile {
+  color: var(--bp-text);
+}
+
+/* ============================================================================
+ * 3. SOCKET 0 BRIDGE (bridge.html / bridge.css)
+ * ============================================================================ */
+html[data-theme="synthwave"] {
+  --nk-bg: #090818;
+  --nk-panel: #131033;
+  --nk-header: #1a1544;
+  --nk-subhead: #201a52;
+  --nk-border: rgba(140, 165, 255, 0.32);
+  --nk-border-strong: #ff33b8;
+  --nk-text: #f5f7ff;
+  --nk-text-dim: #9fa8d6;
+  --nk-accent: #ff33b8;
+  --nk-accent-hover: #b05cff;
+  --nk-accent-ink: #ffffff;
+  --nk-accent-border: #18e6ff;
+  --nk-input: #0d0b24;
+  --nk-zebra: #191542;
+  --nk-track: #070614;
+  --nk-ok: #5eff5a;
+  --nk-ok-bg: rgba(94, 255, 90, 0.14);
+  --nk-warn: #ffe44d;
+  --nk-warn-bg: rgba(255, 228, 77, 0.16);
+  --nk-err: #ff3b6b;
+  --nk-err-bg: rgba(255, 59, 107, 0.18);
+  color-scheme: dark;
+}
+html[data-theme="synthwave"] body:has(.br-app) {
+  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+}
+html[data-theme="synthwave"] .br-title {
+  color: #18e6ff;
+}
+html[data-theme="synthwave"] .br-btn:hover {
+  border-color: #18e6ff;
+}
+
+/* ============================================================================
+ * 4. BITS BLITZ (bits.html / bits_rush.css) — Add Nuklear & Pastel Themes
+ * ============================================================================ */
+html[data-theme="nuklear"] body:has(.bb-app),
+html[data-theme="nuklear"]:has(.bb-app) {
+  --bg-0: #1b1f23;
+  --bg-1: #212529;
+  --card: #2c3136;
+  --card-border: #3e454d;
+  --ink: #d6dce2;
+  --ink-dim: #909aa4;
+  --neon-pink: #5aa0e9;
+  --neon-cyan: #7db8f0;
+  --neon-lime: #58c98a;
+  --neon-gold: #e2a94b;
+  --neon-orange: #e2a94b;
+  --neon-purple: #7a8fa6;
+  --danger: #e86b7a;
+  background: #212529;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bb-logo {
+  background: none;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bb-pill,
+html[data-theme="nuklear"] .bb-btn-soft,
+html[data-theme="nuklear"] .bb-hud-card,
+html[data-theme="nuklear"] .bb-regbar,
+html[data-theme="nuklear"] .bb-col-deck,
+html[data-theme="nuklear"] .bb-ov-card,
+html[data-theme="nuklear"] .bb-mode-chip,
+html[data-theme="nuklear"] .bb-seg {
+  background: #2c3136;
+  border-color: #3e454d;
+  border-radius: 0;
+  box-shadow: none;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bb-pill-accent,
+html[data-theme="nuklear"] .bb-btn-neon,
+html[data-theme="nuklear"] .bb-mode-chip.is-on,
+html[data-theme="nuklear"] .bb-seg-btn.is-on {
+  background: #2e5d84;
+  border-color: #4a88ba;
+  color: #f2f6fa;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bb-back { color: #9ec5ea; }
+html[data-theme="nuklear"] .bb-stage {
+  border-radius: 0;
+  border-color: #3e454d;
+  box-shadow: none;
+  background: #1b1f23;
+}
+html[data-theme="nuklear"] .bb-hyper-wrap {
+  border-radius: 0;
+  background: #1b1f23;
+  border-color: #3e454d;
+}
+html[data-theme="nuklear"] .bb-hyper-fill {
+  background: #2e5d84;
+  border-radius: 0;
+}
+html[data-theme="nuklear"] .bb-key,
+html[data-theme="nuklear"] .bb-op-btn {
+  border-radius: 0;
+  background: #2c3136;
+  border-color: #49525c;
+  box-shadow: none;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bb-key.is-on {
+  background: #2e5d84;
+  border-color: #7db8f0;
+  box-shadow: none;
+  color: #ffffff;
+}
+html[data-theme="nuklear"] .bb-btn-emp {
+  border-radius: 0;
+  background: #3b2d18;
+  border-color: #e2a94b;
+  color: #e2a94b;
+  box-shadow: none;
+}
+
+/* Bits Blitz — Pastel Theme */
+html[data-theme="pastel"] body:has(.bb-app),
+html[data-theme="pastel"]:has(.bb-app) {
+  --bg-0: #f4eef8;
+  --bg-1: #faf8f4;
+  --card: rgba(255, 255, 255, 0.92);
+  --card-border: #f9a8d4;
+  --ink: #3a2449;
+  --ink-dim: #6c647d;
+  --neon-pink: #d61f69;
+  --neon-cyan: #0284c7;
+  --neon-lime: #15803d;
+  --neon-gold: #b45309;
+  --neon-orange: #c2410c;
+  --neon-purple: #7c3aed;
+  --danger: #e11d48;
+  background: linear-gradient(165deg, #FFE4F2 0%, #FFF4D9 46%, #DDF6FF 100%);
+  color: #3a2449;
+}
+html[data-theme="pastel"] .bb-logo {
+  background: linear-gradient(90deg, #D61F69 0%, #7C3AED 55%, #0284C7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html[data-theme="pastel"] .bb-best-pill {
+  background: #FEF3C7;
+  border-color: #F59E0B;
+  color: #92400E;
+}
+html[data-theme="pastel"] .bb-pill,
+html[data-theme="pastel"] .bb-btn-soft {
+  background: #FFFFFF;
+  border-color: #F9A8D4;
+  color: #4A1D60;
+}
+html[data-theme="pastel"] .bb-pill-accent {
+  background: #FCE7F3;
+  border-color: #EC4899;
+  color: #9D174D;
+}
+html[data-theme="pastel"] .bb-back { color: #7E22CE; }
+html[data-theme="pastel"] .bb-hud-card,
+html[data-theme="pastel"] .bb-regbar,
+html[data-theme="pastel"] .bb-col-deck {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #F9A8D4;
+  box-shadow: 0 3px 0 rgba(219, 39, 119, 0.12);
+}
+html[data-theme="pastel"] .bb-life-val { color: #0284C7; }
+html[data-theme="pastel"] .bb-score-val { color: #3A2449; }
+html[data-theme="pastel"] .bb-combo-val { color: #BE185D; }
+html[data-theme="pastel"] .bb-ppm-val { color: #7C3AED; }
+html[data-theme="pastel"] .bb-combo-track { background: #F3E8FF; }
+html[data-theme="pastel"] .bb-hyper-wrap {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: #F9A8D4;
+}
+html[data-theme="pastel"] .bb-hyper-lbl {
+  color: #4A1D60;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+html[data-theme="pastel"] .bb-stage {
+  border-color: #C084FC;
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.18);
+}
+html[data-theme="pastel"] .bb-ov-card {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF5FA 100%);
+  border-color: #F472B6;
+  color: #3A2449;
+}
+html[data-theme="pastel"] .bb-ov-title { color: #BE185D; }
+html[data-theme="pastel"] .bb-ov-desc,
+html[data-theme="pastel"] .bb-ov-keys { color: #581C87; }
+html[data-theme="pastel"] .bb-ov-keys b { color: #BE185D; }
+html[data-theme="pastel"] .bb-stat-box,
+html[data-theme="pastel"] .bb-mode-chip {
+  background: #FAF5FF;
+  border-color: #D8B4FE;
+  color: #3B0764;
+}
+html[data-theme="pastel"] .bb-mode-chip.is-on {
+  background: #FCE7F3;
+  border-color: #EC4899;
+}
+html[data-theme="pastel"] .bb-reg-val { color: #3A2449; }
+html[data-theme="pastel"] .bb-reg-hex { color: #7C3AED; }
+html[data-theme="pastel"] .bb-reg-sum { color: #6C647D; }
+html[data-theme="pastel"] .bb-key,
+html[data-theme="pastel"] .bb-op-btn {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FAF5FF 100%);
+  border-color: #C084FC;
+  color: #3B0764;
+  box-shadow: 0 3px 0 rgba(126, 34, 206, 0.16);
+}
+html[data-theme="pastel"] .bb-key.is-on {
+  background: linear-gradient(180deg, #FF5EA8 0%, #DB2777 100%);
+  border-color: #9D174D;
+  color: #FFFFFF;
+}
+html[data-theme="pastel"] .bb-key.is-on .bb-key-w,
+html[data-theme="pastel"] .bb-key.is-on .bb-key-v,
+html[data-theme="pastel"] .bb-key.is-on .bb-key-k {
+  color: #FFFFFF;
+}
+html[data-theme="pastel"] .bb-op-btn b { color: #7C3AED; }
+html[data-theme="pastel"] .bb-seg {
+  background: rgba(255, 255, 255, 0.90);
+  border-color: #F9A8D4;
+}
+html[data-theme="pastel"] .bb-seg-btn { color: #581C87; }
+html[data-theme="pastel"] .bb-seg-btn.is-on {
+  background: #FCE7F3;
+  color: #BE185D;
+}
+
+/* ============================================================================
+ * 5. BUBBLE CRUSH (bubbles.html / bubbles_crush.css) — Add Nuklear Theme
+ * (Pastel is default; Synthwave already lives in bubbles_crush.css)
+ * ============================================================================ */
+html[data-theme="nuklear"],
+html[data-theme="nuklear"] body:has(.bc-app) {
+  background: #212529;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bc-logo {
+  color: #d6dce2;
+  text-shadow: none;
+}
+html[data-theme="nuklear"] .bc-subpill,
+html[data-theme="nuklear"] .bc-pill,
+html[data-theme="nuklear"] .bc-panel-swap,
+html[data-theme="nuklear"] .bc-btn-soft {
+  background: #2c3136;
+  border-color: #3e454d;
+  color: #d6dce2;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-pill[aria-pressed="true"],
+html[data-theme="nuklear"] .bc-toggle-btn[aria-pressed="true"],
+html[data-theme="nuklear"] .bc-btn-pink,
+html[data-theme="nuklear"] .bc-btn-llama {
+  background: #2e5d84;
+  border-color: #4a88ba;
+  color: #f2f6fa;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-streak-pill,
+html[data-theme="nuklear"] .bc-charges {
+  background: #3b2d18;
+  border-color: #e2a94b;
+  color: #e2a94b;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-panel,
+html[data-theme="nuklear"] .bc-hud-card,
+html[data-theme="nuklear"] .bc-map-view,
+html[data-theme="nuklear"] .bc-modal-card {
+  background: #2c3136;
+  border-color: #3e454d;
+  border-radius: 0;
+  box-shadow: none;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bc-hud-card { background: #22262a; }
+html[data-theme="nuklear"] .bc-panel-bar { border-bottom-color: #3e454d; }
+html[data-theme="nuklear"] .bc-panel-grip,
+html[data-theme="nuklear"] .bc-hud-lbl,
+html[data-theme="nuklear"] .bc-map-sub { color: #909aa4; }
+html[data-theme="nuklear"] .bc-hud-val,
+html[data-theme="nuklear"] .bc-goal-txt,
+html[data-theme="nuklear"] .bc-map-title,
+html[data-theme="nuklear"] .bc-modal-title,
+html[data-theme="nuklear"] .bc-modal-msg { color: #d6dce2; }
+html[data-theme="nuklear"] .bc-star-track,
+html[data-theme="nuklear"] .bc-fever-wrap {
+  background: #1b1f23;
+  border-color: #3e454d;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-star-fill,
+html[data-theme="nuklear"] .bc-fever-fill {
+  background: #2e5d84;
+  border-radius: 0;
+}
+html[data-theme="nuklear"] .bc-fever-lbl {
+  color: #f2f6fa;
+  text-shadow: none;
+}
+html[data-theme="nuklear"] .bc-board-shell {
+  background: #3e454d;
+  padding: 2px;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-canvas,
+html[data-theme="nuklear"] .bc-winamp-box,
+html[data-theme="nuklear"] .bc-eq-canvas,
+html[data-theme="nuklear"] .bc-winamp-ticker,
+html[data-theme="nuklear"] .bc-road-wrap,
+html[data-theme="nuklear"] .bc-lv-badge,
+html[data-theme="nuklear"] .bc-map-prog,
+html[data-theme="nuklear"] .bc-unlock-card,
+html[data-theme="nuklear"] .bc-booster-banner {
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-winamp-box {
+  background: #1b1f23;
+  border-color: #3e454d;
+}
+html[data-theme="nuklear"] .bc-cmd-btn {
+  background: #22262a;
+  border-color: #3e454d;
+  border-radius: 0;
+  color: #d6dce2;
+  box-shadow: none;
+}
+html[data-theme="nuklear"] .bc-cmd-reg { color: #7db8f0; }
+html[data-theme="nuklear"] .bc-cmd-sub { color: #909aa4; }
+html[data-theme="nuklear"] .bc-cmd-btn.is-armed {
+  background: #2e5d84;
+  border-color: #7db8f0;
+  color: #ffffff;
+}
+html[data-theme="nuklear"] .bc-cmd-btn.is-locked {
+  background: #1e2226;
+  border-color: #2f353b;
+  color: #6b747e;
+}
+html[data-theme="nuklear"] .bc-lv-badge,
+html[data-theme="nuklear"] .bc-map-prog,
+html[data-theme="nuklear"] .bc-unlock-card,
+html[data-theme="nuklear"] .bc-booster-banner {
+  background: #22262a;
+  border-color: #4a88ba;
+  color: #d6dce2;
+}
+html[data-theme="nuklear"] .bc-unlock-name { color: #7db8f0; }
+html[data-theme="nuklear"] .bc-unlock-desc { color: #909aa4; }
+html[data-theme="nuklear"] .bc-play-view.is-dragging-panel .bc-dock {
+  border-radius: 0;
+  border-color: #4a88ba;
+  background: rgba(46, 93, 132, 0.14);
+}
+
+/* ============================================================================
+ * 6. CAMPAIGN (index.html / style.css + index_nk.css) — Synthwave / Neon Dracula
+ * Campaign uses data-theme="neon" + data-burnout-theme="synthwave"
+ * ============================================================================ */
+html[data-app="campaign"][data-burnout-theme="synthwave"],
+html[data-app="campaign"][data-theme="neon"] {
+  --nk-bg: #090818;
+  --nk-panel: #131033;
+  --nk-header: #1a1544;
+  --nk-subhead: #201a52;
+  --nk-border: rgba(140, 165, 255, 0.30);
+  --nk-border-strong: #ff33b8;
+  --nk-text: #f5f7ff;
+  --nk-text-dim: #9fa8d6;
+  --nk-accent: #ff33b8;
+  --nk-accent-hover: #b05cff;
+  --nk-accent-ink: #ffffff;
+  --nk-accent-border: #18e6ff;
+  --nk-input: #0d0b24;
+  --nk-zebra: #191542;
+  --nk-track: #070614;
+  --nk-ok: #5eff5a;
+  --nk-ok-bg: rgba(94, 255, 90, 0.14);
+  --nk-warn: #ffe44d;
+  --nk-warn-bg: rgba(255, 228, 77, 0.16);
+  --nk-err: #ff3b6b;
+  --nk-err-bg: rgba(255, 59, 107, 0.18);
+  --bg: #090818;
+  --panel: #131033;
+  --fg: #f5f7ff;
+  --dim: #9fa8d6;
+  --edge: rgba(140, 165, 255, 0.32);
+  --edge2: rgba(24, 230, 255, 0.36);
+  --edge3: #ff33b8;
+  --surf: #0d0b24;
+  --surf2: #1c1747;
+  --sheet: #131033;
+  --field: #0d0b24;
+  --curbg: #201a52;
+  --mute: #9fa8d6;
+  --accent: #ff33b8;
+  --cyber: #18e6ff;
+  --ok: #5eff5a;
+  --acid: #5eff5a;
+  --bad: #ff3b6b;
+  --fault: #ff3b6b;
+  --gold: #ffe44d;
+  --amber: #ffe44d;
+  color-scheme: dark;
+}
+html[data-app="campaign"][data-burnout-theme="synthwave"] body,
+html[data-app="campaign"][data-theme="neon"] body {
+  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+  color: #f5f7ff;
+}
+html[data-app="campaign"][data-burnout-theme="synthwave"] .logo,
+html[data-app="campaign"][data-theme="neon"] .logo {
+  background: linear-gradient(90deg, #18E6FF 0%, #FF33B8 55%, #FFE44D 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+html[data-app="campaign"][data-burnout-theme="synthwave"] .pill,
+html[data-app="campaign"][data-theme="neon"] .pill,
+html[data-app="campaign"][data-burnout-theme="synthwave"] .icon,
+html[data-app="campaign"][data-theme="neon"] .icon {
+  background: rgba(26, 22, 64, 0.92);
+  border-color: rgba(140, 165, 255, 0.34);
+  color: #f5f7ff;
+}
+html[data-app="campaign"][data-burnout-theme="synthwave"] .chtab.on,
+html[data-app="campaign"][data-theme="neon"] .chtab.on {
+  border-color: #ff33b8;
+  color: #18e6ff;
+}
+
+/* ============================================================================
+ * 7. DOCS, SKILLS & CHAINS — Synthwave Polish on top of nk.css
+ * ============================================================================ */
+html[data-theme="synthwave"] body:has(.doc-main),
+html[data-theme="synthwave"] body:has(.sk-main) {
+  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+}
+html[data-theme="synthwave"] .doc-brand h1,
+html[data-theme="synthwave"] .sk-title {
+  color: #18e6ff;
+}
+html[data-theme="synthwave"] .doc-pre,
+html[data-theme="synthwave"] .sk-d-enc {
+  border-color: rgba(24, 230, 255, 0.34);
+}
