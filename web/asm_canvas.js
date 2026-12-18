@@ -2,4 +2,4 @@
  * SPDX-License-Identifier: BSD-2-Clause
  *
  * Re-export of the reusable WASM code execution & canvas library (web/lib/asm_env.js). */
-export * from './lib/asm_env.js?v=20261218.134';
+export * from './lib/asm_env.js?v=20261218.135';
