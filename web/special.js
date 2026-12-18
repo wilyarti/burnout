@@ -2,8 +2,6 @@
 // Interactive puzzle cards for Ch3 (Decoder/Encode/Illegal), Ch4 (Full Adder gates), Ch7 (Cache),
 // plus extra debugger readouts for Ch5+ RAM, Ch6 SIMD vectors, and Ch8-9 MMIO/CSR peripherals.
 
-import { mountAsmCanvas, ASM_UNIT } from './lib/asm_env.js?v=20261218.137';
-
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex8 = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(8, '0');
 
@@ -11,13 +9,11 @@ export const PK_CODE = 0, PK_ENCODE = 1, PK_DECODE = 2, PK_ILLEGAL = 3, PK_GATES
 
 const GATE_MAX = 8;
 const GATE_OP_NAME = ['', 'XOR', 'AND', 'OR'];
-const GATE_OP_ASM  = ['', 'xor', 'and', 'or'];
-const WIRE_REGS = ['a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 't0', 't1', 't2'];
 
 function wireShort(idx) {
-  if (idx === 0) return 'w0·A';
-  if (idx === 1) return 'w1·B';
-  if (idx === 2) return 'w2·Cin';
+  if (idx === 0) return 'A (w0)';
+  if (idx === 1) return 'B (w1)';
+  if (idx === 2) return 'Cin (w2)';
   return 'w' + idx;
 }
 
@@ -36,20 +32,319 @@ function evalGateNetlist(gates, a, b, cin) {
   return w;
 }
 
-function buildGateAsm(gates, outSum, outCout) {
-  const lines = [];
-  for (let i = 0; i < gates.length; i++) {
-    const g = gates[i];
-    const rd = WIRE_REGS[3 + i];
-    const r1 = WIRE_REGS[g.in1];
-    const r2 = WIRE_REGS[g.in2];
-    lines.push(`${GATE_OP_ASM[g.kind]} ${rd}, ${r1}, ${r2}`);
+// ---------- HiDPI ANSI/IEEE Logic Gate Schematic Renderer ----------
+function drawGateSymbol(ctx, kind, x, y, w, hh, fill, stroke) {
+  const cy = y + hh / 2;
+  ctx.save();
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  if (kind === 2) {
+    // AND gate: flat left, semicircular right
+    const r = hh / 2;
+    const mid = x + w - r;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(mid, y);
+    ctx.arc(mid, cy, r, -Math.PI / 2, Math.PI / 2, false);
+    ctx.lineTo(x, y + hh);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else {
+    // OR / XOR gate: curved back, pointed nose
+    const ox = kind === 1 ? x + 6 : x;
+    const gw = kind === 1 ? w - 6 : w;
+    ctx.beginPath();
+    ctx.moveTo(ox, y);
+    ctx.quadraticCurveTo(ox + gw * 0.55, y, ox + gw, cy);
+    ctx.quadraticCurveTo(ox + gw * 0.55, y + hh, ox, y + hh);
+    ctx.quadraticCurveTo(ox + gw * 0.24, cy, ox, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (kind === 1) {
+      // XOR extra input arc
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + gw * 0.24, cy, x, y + hh);
+      ctx.stroke();
+    }
   }
-  const sumReg = WIRE_REGS[outSum] || 'a0';
-  const coutReg = WIRE_REGS[outCout] || 'a0';
-  lines.push(`slli t3, ${coutReg}, 1`);
-  lines.push(`or t4, t3, ${sumReg}`);
-  return lines.join('\n');
+  ctx.restore();
+}
+
+function drawGateSchematic(canvas, state) {
+  const { gates, outSum, outCout, sel, dark } = state;
+  const cssW = Math.max(320, Math.floor(canvas.clientWidth || 640));
+  const ng = gates.length;
+
+  // Topological depth per wire: inputs=0, gates=1+max(in1,in2)
+  const depth = [0, 0, 0];
+  for (let i = 0; i < ng; i++) {
+    const g = gates[i];
+    depth.push(1 + Math.max(depth[g.in1] || 0, depth[g.in2] || 0));
+  }
+  const maxGateDepth = ng > 0 ? Math.max(...depth.slice(3)) : 0;
+  const cols = [];
+  for (let d = 0; d <= maxGateDepth; d++) cols.push([]);
+  cols[0] = [0, 1, 2];
+  for (let i = 0; i < ng; i++) cols[depth[3 + i]].push(3 + i);
+
+  const maxRowsInCol = Math.max(3, ...cols.map((c) => c.length));
+  const cssH = Math.max(210, 44 + maxRowsInCol * 56);
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+  canvas.style.height = cssH + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  // Palette (clean engineering schematic: crisp dark or crisp paper)
+  const bg      = dark ? '#111620' : '#f8fafc';
+  const gridCol = dark ? '#1b2333' : '#e2e8f0';
+  const ink     = dark ? '#e2e8f0' : '#0f172a';
+  const muted   = dark ? '#94a3b8' : '#64748b';
+  const gateBg  = dark ? '#1b2436' : '#ffffff';
+  const gateBd  = dark ? '#475569' : '#334155';
+  const sigHi   = dark ? '#4ade80' : '#16a34a';
+  const sigLo   = dark ? '#64748b' : '#94a3b8';
+  const errCol  = dark ? '#f87171' : '#dc2626';
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  // Subtle schematic dot grid
+  ctx.fillStyle = gridCol;
+  for (let gx = 16; gx < cssW; gx += 20) {
+    for (let gy = 16; gy < cssH; gy += 20) {
+      ctx.fillRect(gx, gy, 1.5, 1.5);
+    }
+  }
+
+  const padL = 16, padR = 16;
+  const inBoxW = 68, inBoxH = 34;
+  const outBoxW = 78, outBoxH = 36;
+  const gateW = 58, gateH = 34;
+
+  const leftX = padL;
+  const rightX = cssW - padR - outBoxW;
+  const midStart = leftX + inBoxW + 26;
+  const midEnd = rightX - 26;
+
+  // Compute pin positions for every wire (output anchor) and gate input anchors
+  const wireOut = []; // { x, y }
+  const gatePos = []; // { x, y, in1x, in1y, in2x, in2y }
+  const inputHits = []; // clickable A/B/Cin boxes
+
+  // Column 0: A, B, Cin inputs
+  const inNames = ['A', 'B', 'Cin'];
+  const inStep = (cssH - 36) / 3;
+  for (let i = 0; i < 3; i++) {
+    const cy = 18 + inStep * (i + 0.5);
+    const y = Math.round(cy - inBoxH / 2);
+    wireOut[i] = { x: leftX + inBoxW, y: cy };
+    inputHits.push({ idx: i, x: leftX, y, w: inBoxW, h: inBoxH });
+  }
+
+  // Gate columns 1..maxGateDepth
+  for (let d = 1; d <= maxGateDepth; d++) {
+    const list = cols[d];
+    const frac = maxGateDepth === 1 ? 0.5 : (d - 0.5) / maxGateDepth;
+    const gx = Math.round(midStart + frac * Math.max(40, midEnd - midStart - gateW));
+    const step = (cssH - 32) / Math.max(1, list.length);
+    list.forEach((wIdx, rowIdx) => {
+      const cy = 16 + step * (rowIdx + 0.5);
+      const gy = Math.round(cy - gateH / 2);
+      const g = gates[wIdx - 3];
+      const inOff = g.kind === 2 ? 0 : (g.kind === 1 ? 3 : 6);
+      gatePos[wIdx - 3] = {
+        x: gx, y: gy, cy,
+        in1x: gx + inOff, in1y: gy + gateH * 0.29,
+        in2x: gx + inOff, in2y: gy + gateH * 0.71,
+      };
+      wireOut[wIdx] = { x: gx + gateW, y: cy };
+    });
+  }
+
+  // Right column: Sum and Cout output terminals
+  const outDefs = [
+    { label: 'Sum',  wire: outSum,  want: sel.wantSum,  got: sel.gotSum,  cy: cssH * 0.34 },
+    { label: 'Cout', wire: outCout, want: sel.wantCout, got: sel.gotCout, cy: cssH * 0.66 },
+  ];
+
+  // Count fanout per wire to draw junction dots cleanly
+  const fanout = new Array(3 + ng).fill(0);
+  gates.forEach((g) => { fanout[g.in1]++; fanout[g.in2]++; });
+  outDefs.forEach((o) => { if (o.wire < fanout.length) fanout[o.wire]++; });
+
+  // Helper: route an orthogonal wire with gentle channel staggering
+  let routeIdx = 0;
+  function drawWire(sx, sy, dx, dy, bit) {
+    const active = bit === 1;
+    ctx.save();
+    ctx.strokeStyle = active ? sigHi : sigLo;
+    ctx.lineWidth = active ? 2.4 : 1.6;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const gap = dx - sx;
+    const stagger = ((routeIdx++ % 5) - 2) * 6;
+    const midX = Math.max(sx + 10, Math.min(dx - 10, sx + gap * 0.5 + stagger));
+
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    if (Math.abs(sy - dy) < 1.5) {
+      ctx.lineTo(dx, dy);
+    } else {
+      ctx.lineTo(midX, sy);
+      ctx.lineTo(midX, dy);
+      ctx.lineTo(dx, dy);
+    }
+    ctx.stroke();
+
+    // Small terminal dot at destination pin
+    ctx.fillStyle = active ? sigHi : sigLo;
+    ctx.beginPath();
+    ctx.arc(dx, dy, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Empty-state blueprint hint in center when 0 gates wired
+  if (ng === 0) {
+    ctx.save();
+    ctx.setLineDash([5, 5]);
+    ctx.strokeStyle = muted;
+    ctx.lineWidth = 1.2;
+    const bx = leftX + inBoxW + 24;
+    const bw = Math.max(80, rightX - bx - 24);
+    ctx.strokeRect(bx, 34, bw, cssH - 68);
+    ctx.setLineDash([]);
+    ctx.fillStyle = muted;
+    ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Add XOR, AND, OR gates below', bx + bw / 2, cssH / 2 - 10);
+    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText('Click A, B, or Cin pins on the left to toggle 0 / 1', bx + bw / 2, cssH / 2 + 12);
+    ctx.restore();
+  }
+
+  // Draw all gate input wires
+  for (let i = 0; i < ng; i++) {
+    const g = gates[i];
+    const gp = gatePos[i];
+    const s1 = wireOut[g.in1];
+    const s2 = wireOut[g.in2];
+    if (s1) drawWire(s1.x, s1.y, gp.in1x, gp.in1y, sel.w[g.in1] || 0);
+    if (s2) drawWire(s2.x, s2.y, gp.in2x, gp.in2y, sel.w[g.in2] || 0);
+  }
+
+  // Draw Sum and Cout output wires
+  outDefs.forEach((o) => {
+    const src = wireOut[o.wire];
+    if (src) drawWire(src.x, src.y, rightX, o.cy, sel.w[o.wire] || 0);
+  });
+
+  // Draw junction dots at fanout > 1 sources
+  for (let wIdx = 0; wIdx < wireOut.length; wIdx++) {
+    if (fanout[wIdx] > 1) {
+      const p = wireOut[wIdx];
+      ctx.fillStyle = (sel.w[wIdx] || 0) ? sigHi : sigLo;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Draw Input Pin Boxes (A, B, Cin)
+  ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace';
+  ctx.textBaseline = 'middle';
+  inputHits.forEach((box) => {
+    const bit = sel.w[box.idx] || 0;
+    ctx.fillStyle = bit ? (dark ? 'rgba(34,197,94,0.22)' : '#dcfce7') : gateBg;
+    ctx.strokeStyle = bit ? sigHi : gateBd;
+    ctx.lineWidth = bit ? 2 : 1.5;
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
+
+    ctx.fillStyle = ink;
+    ctx.textAlign = 'left';
+    ctx.fillText(inNames[box.idx], box.x + 8, box.y + box.h / 2 - 5);
+    ctx.fillStyle = muted;
+    ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText('w' + box.idx, box.x + 8, box.y + box.h / 2 + 8);
+
+    ctx.fillStyle = bit ? sigHi : muted;
+    ctx.font = '700 15px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(bit), box.x + box.w - 8, box.y + box.h / 2);
+    ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace';
+  });
+
+  // Draw Logic Gate Symbols + wire ID + live bit
+  for (let i = 0; i < ng; i++) {
+    const g = gates[i];
+    const gp = gatePos[i];
+    const wIdx = 3 + i;
+    const bit = sel.w[wIdx] || 0;
+    const stroke = bit ? sigHi : gateBd;
+    const fill = bit ? (dark ? '#172d22' : '#f0fdf4') : gateBg;
+
+    drawGateSymbol(ctx, g.kind, gp.x, gp.y, gateW, gateH, fill, stroke);
+
+    // Gate op label centered inside symbol
+    ctx.fillStyle = ink;
+    ctx.font = '700 10px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const textCx = g.kind === 1 ? gp.x + gateW * 0.54 : gp.x + gateW * 0.46;
+    ctx.fillText(GATE_OP_NAME[g.kind], textCx, gp.cy);
+
+    // Wire name + live bit neatly above the gate
+    ctx.fillStyle = bit ? sigHi : muted;
+    ctx.font = '700 10px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText(`w${wIdx}=${bit}`, gp.x + gateW * 0.5, gp.y - 7);
+  }
+
+  // Draw Output Terminals (Sum, Cout)
+  outDefs.forEach((o) => {
+    const oy = Math.round(o.cy - outBoxH / 2);
+    const ok = o.got === o.want;
+    ctx.fillStyle = ok ? (dark ? 'rgba(34,197,94,0.18)' : '#dcfce7') : (dark ? 'rgba(248,113,113,0.16)' : '#fee2e2');
+    ctx.strokeStyle = ok ? sigHi : errCol;
+    ctx.lineWidth = 2;
+    ctx.fillRect(rightX, oy, outBoxW, outBoxH);
+    ctx.strokeRect(rightX, oy, outBoxW, outBoxH);
+
+    ctx.fillStyle = ink;
+    ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(o.label, rightX + 8, o.cy - 6);
+
+    ctx.fillStyle = muted;
+    ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText('w' + o.wire + ' · want ' + o.want, rightX + 8, o.cy + 8);
+
+    ctx.fillStyle = ok ? sigHi : errCol;
+    ctx.font = '700 15px ui-monospace, Menlo, Consolas, monospace';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(o.got), rightX + outBoxW - 7, o.cy - 4);
+  });
+
+  ctx.restore();
+  return inputHits;
 }
 
 export function createSpecial({ C, ex, root, sfx, onCheck }) {
@@ -60,9 +355,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
   let gates = [];
   let outSum = 0, outCout = 0;
   let sumPicked = false, coutPicked = false;
-  let activeRow = 7; // Default to A=1, B=1, Cin=1 (Sum=1, Cout=1)
-  let gateCanvasHost = null;
-  let gateCanvas = null;
+  let activeRow = 7; // Default to A=1, B=1, Cin=1
   let cacheState = { ways: 1, line: 4, pol: 1, wp: 0, pre: 0, tr: 0 };
   let manualSlots = [0, 0, 0, 0, 0, 0];
 
@@ -183,7 +476,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     const totalWires = 3 + ng;
     const okCore = !!ex.gate_ui_eval();
 
-    // Evaluate all 8 truth-table rows in human-readable binary order (000 .. 111)
+    // Evaluate all 8 truth-table rows in binary order (000 .. 111)
     const rows = [];
     let passCount = 0;
     for (let r = 0; r < 8; r++) {
@@ -203,21 +496,12 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     const sel = rows[activeRow] || rows[0];
     const wrap = h('div', 'spec-wrap ga-bench');
 
-    // 1. Header bar with live pass count
+    // 1. Header bar with live status + Undo / Clear
     const hdr = h('div', 'ga-hdr');
-    hdr.append(h('h2', null, '1-Bit Full Adder Gate Bench'));
+    hdr.append(h('h2', null, '1-Bit Full Adder Schematic'));
+    const hdrRight = h('div', 'ga-hdr-right');
     const statusCls = 'ga-pill mono' + (passCount === 8 && okCore ? ' ok' : '');
-    hdr.append(h('span', statusCls, `${ng}/${GATE_MAX} gates · ${passCount}/8 rows ${passCount === 8 ? 'PASS ✓' : ''}`));
-    wrap.append(hdr);
-
-    wrap.append(h('p', 'dim small ga-sub',
-      'Fixed inputs: w0 = A, w1 = B, w2 = Cin. Each gate outputs the next wire (w3, w4, …). Click any truth-table row to probe live wires in the WASM canvas.'));
-
-    // 2. Dark IDE Netlist Panel (shows every wired gate + live bit value for selected row)
-    const netBox = h('div', 'ga-netlist');
-    const netBar = h('div', 'ga-netbar mono');
-    netBar.append(h('span', 'ga-netfile', `netlist.gates  ·  probing A=${sel.A} B=${sel.B} Cin=${sel.Cin}`));
-    const netActs = h('div', 'ga-netacts');
+    hdrRight.append(h('span', statusCls, `${ng}/${GATE_MAX} gates · ${passCount}/8 PASS`));
     const undoBtn = mkBtn('Undo', () => {
       if (gates.length > 0) {
         gates.pop();
@@ -227,51 +511,19 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     undoBtn.disabled = ng === 0;
     const clrBtn = mkBtn('Clear', () => resetGates(), 'btn danger small ga-mini');
     clrBtn.disabled = ng === 0;
-    netActs.append(undoBtn, clrBtn);
-    netBar.append(netActs);
-    netBox.append(netBar);
+    hdrRight.append(undoBtn, clrBtn);
+    hdr.append(hdrRight);
+    wrap.append(hdr);
 
-    const netBody = h('div', 'ga-netbody mono');
-    const inLabels = [
-      ['w0', 'a0', 'Input A', sel.w[0]],
-      ['w1', 'a1', 'Input B', sel.w[1]],
-      ['w2', 'a2', 'Input Cin', sel.w[2]],
-    ];
-    inLabels.forEach(([wn, rn, desc, bit], idx) => {
-      const row = h('div', 'ga-netline is-in');
-      row.append(
-        h('span', 'ga-ln', wn),
-        h('span', 'ga-expr', `${desc}  (${rn})`),
-      );
-      if (outSum === idx) row.append(h('span', 'ga-tag sum', 'Sum'));
-      if (outCout === idx) row.append(h('span', 'ga-tag cout', 'Cout'));
-      row.append(h('span', 'ga-bit' + (bit ? ' hi' : ''), String(bit)));
-      netBody.append(row);
-    });
+    // 2. Interactive Logic Gate Schematic Canvas (top and center!)
+    const schemBox = h('div', 'ga-schem-wrap');
+    const canvas = h('canvas', 'ga-schem-canvas');
+    schemBox.append(canvas);
+    wrap.append(schemBox);
 
-    if (ng === 0) {
-      netBody.append(h('div', 'ga-empty', '# No gates wired yet — choose in1 & in2 below and click + XOR, + AND, or + OR to create w3'));
-    } else {
-      gates.forEach((g, idx) => {
-        const wn = 3 + idx;
-        const bit = sel.w[wn] || 0;
-        const row = h('div', 'ga-netline');
-        row.append(
-          h('span', 'ga-ln', 'w' + wn),
-          h('span', 'ga-expr', `${wireShort(g.in1)} ${GATE_OP_NAME[g.kind]} ${wireShort(g.in2)}  (${WIRE_REGS[wn]})`),
-        );
-        if (outSum === wn) row.append(h('span', 'ga-tag sum', 'Sum'));
-        if (outCout === wn) row.append(h('span', 'ga-tag cout', 'Cout'));
-        row.append(h('span', 'ga-bit' + (bit ? ' hi' : ''), String(bit)));
-        netBody.append(row);
-      });
-    }
-    netBox.append(netBody);
-    wrap.append(netBox);
-
-    // 3. Gate Builder: pick in1, in2, then add XOR / AND / OR
+    // 3. Gate Builder Strip (add XOR / AND / OR gates -> next wire w3..w10)
     const builder = h('div', 'ga-section');
-    const nextWireLabel = ng < GATE_MAX ? `Add next gate → w${3 + ng}` : `Gate limit reached (${GATE_MAX}/${GATE_MAX})`;
+    const nextWireLabel = ng < GATE_MAX ? `Add gate → w${3 + ng}` : `Gate limit reached (${GATE_MAX}/${GATE_MAX})`;
     builder.append(h('div', 'ga-sec-title mono', nextWireLabel));
 
     const p1 = h('div', 'mc-pick');
@@ -290,27 +542,23 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
       if (gates.length >= GATE_MAX) return;
       gates.push({ kind, in1: gateIn1, in2: gateIn2 });
       const newW = 2 + gates.length;
-      if (!sumPicked) {
-        if (gates.length <= 2) outSum = newW;
-      }
-      if (!coutPicked) {
-        outCout = newW;
-      }
+      if (!sumPicked && gates.length <= 2) outSum = newW;
+      if (!coutPicked) outCout = newW;
       syncGatesToCore();
     };
 
     const addRow = h('div', 'mg-row3');
-    const bXor = mkBtn(`+ XOR (${wireShort(gateIn1)} ^ ${wireShort(gateIn2)})`, () => addGate(1), 'btn small');
-    const bAnd = mkBtn(`+ AND (${wireShort(gateIn1)} & ${wireShort(gateIn2)})`, () => addGate(2), 'btn small');
-    const bOr  = mkBtn(`+ OR (${wireShort(gateIn1)} | ${wireShort(gateIn2)})`,  () => addGate(3), 'btn small');
+    const bXor = mkBtn(`+ XOR`, () => addGate(1), 'btn small');
+    const bAnd = mkBtn(`+ AND`, () => addGate(2), 'btn small');
+    const bOr  = mkBtn(`+ OR`,  () => addGate(3), 'btn small');
     if (ng >= GATE_MAX) { bXor.disabled = true; bAnd.disabled = true; bOr.disabled = true; }
     addRow.append(bXor, bAnd, bOr);
     builder.append(addRow);
     wrap.append(builder);
 
-    // 4. Explicit Sum & Cout output wire selectors
+    // 4. Output wire selectors (Sum and Cout terminals)
     const outSec = h('div', 'ga-section');
-    outSec.append(h('div', 'ga-sec-title mono', 'Output wires (which wires drive Sum and Cout?)'));
+    outSec.append(h('div', 'ga-sec-title mono', 'Output terminals (wire to Sum & Cout)'));
     const pSum = h('div', 'mc-pick');
     pSum.append(h('span', 'dim small mono ga-lbl', 'Sum →'));
     for (let i = 0; i < totalWires; i++) {
@@ -324,9 +572,9 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     outSec.append(pSum, pCout);
     wrap.append(outSec);
 
-    // 5. Live 8-Row Truth Table (clickable to probe any row in WASM canvas)
+    // 5. Live 8-Row Truth Table (click any row to probe live signals on the schematic)
     const ttSec = h('div', 'ga-section');
-    ttSec.append(h('div', 'ga-sec-title mono', 'Live 8-Row Truth Table (click any row to trace in WASM)'));
+    ttSec.append(h('div', 'ga-sec-title mono', 'Truth Table (click any row to test on the schematic)'));
     const tbl = h('table', 'ga-tt mono');
     const thead = h('thead');
     const htr = h('tr');
@@ -356,40 +604,31 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     ttSec.append(tbl);
     wrap.append(ttSec);
 
-    // 6. Standardised WASM Execution Canvas (web/asm_env.wasm)
-    const wasmSec = h('div', 'ga-section');
-    wasmSec.append(h('div', 'ga-sec-title mono',
-      `WASM Bit-Diff & Gate Trace · Row A=${sel.A}, B=${sel.B}, Cin=${sel.Cin} → b1=Cout (${wireShort(outCout)}), b0=Sum (${wireShort(outSum)})`));
-    if (!gateCanvasHost) {
-      gateCanvasHost = h('div', 'ga-wasm-host');
-      gateCanvas = mountAsmCanvas(gateCanvasHost);
-    }
-    wasmSec.append(gateCanvasHost);
-    wrap.append(wasmSec);
-
-    // 7. Single Primary Submit Button
+    // 6. Single Primary Submit Button
     const submitLbl = passCount === 8 && okCore ? 'Submit Full Adder (8/8 PASS) ✓' : `Check Truth Table (${passCount}/8 passing)`;
     wrap.append(mkBtn(submitLbl, () => onCheck(), 'btn wide'));
 
     root.replaceChildren(wrap);
 
-    // Sync WASM canvas after DOM attachment so ResizeObserver measures exact width
-    if (gateCanvas) {
-      const asmSource = buildGateAsm(gates, outSum, outCout);
-      gateCanvas.sync({
-        unitBits: ASM_UNIT.CRUMB,
-        targetReg: 29, // t4 = (Cout << 1) | Sum
-        badVal: 0,
-        goodVal: (sel.wantCout << 1) | sel.wantSum,
-        initRegs: [
-          [10, sel.A],   // a0 = w0 (A)
-          [11, sel.B],   // a1 = w1 (B)
-          [12, sel.Cin], // a2 = w2 (Cin)
-        ],
-        source: asmSource,
-        runSteps: 64,
-      });
-    }
+    // Draw the live schematic canvas after DOM attachment so clientWidth is measured accurately
+    const isDark = (document.documentElement.dataset.theme || '').toLowerCase() === 'dark';
+    const inputHits = drawGateSchematic(canvas, { gates, outSum, outCout, sel, dark: isDark });
+
+    // Allow clicking A, B, or Cin directly on the schematic to toggle input bits live
+    canvas.addEventListener('click', (ev) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = ev.clientX - rect.left;
+      const y = ev.clientY - rect.top;
+      for (const box of inputHits) {
+        if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
+          const bitMask = box.idx === 0 ? 4 : (box.idx === 1 ? 2 : 1);
+          activeRow ^= bitMask;
+          sfx.drain();
+          render();
+          return;
+        }
+      }
+    });
   }
 
   function renderCache() {
