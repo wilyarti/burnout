@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-app="asm-bench" data-theme="soft" data-burnout-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<title>BURNOUT · WASM Code Execution Environment</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="nk.css?v=20261218.131">
+<link rel="stylesheet" href="themes.css?v=20261218.131">
+<link rel="stylesheet" href="asm_bench.css?v=20261218.131">
+<script type="module" src="asm_bench.js?v=20261218.131"></script>
+</head>
+<body>
+<main class="ab-wrap">
+  <header class="ab-bar">
+    <div>
+      <h1 class="ab-title">BURNOUT · Standardised WASM Execution Environment</h1>
+      <div class="ab-sub">Freestanding C99 → WebAssembly lexer, hardware unit types, RV32I engine, trace recorder &amp; canvas renderer</div>
+    </div>
+    <div class="ab-row">
+      <button type="button" id="ab-theme-btn" class="ab-btn">Dark Canvas</button>
+      <a href="refresh.html" class="ab-btn">Refresh</a>
+      <a href="index.html" class="ab-btn">Overworld</a>
+    </div>
+  </header>
+
+  <section class="ab-bar" aria-label="Presets and Hardware Unit Types">
+    <div class="ab-row" id="ab-presets"></div>
+    <div class="ab-row" id="ab-units"></div>
+  </section>
+
+  <div class="ab-grid">
+    <section class="ab-panel">
+      <div class="ab-label">RV32I Source (Lexed &amp; Executed in WASM)</div>
+      <textarea id="ab-src" class="ab-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+      <div class="ab-row">
+        <button type="button" id="ab-run" class="ab-btn ab-btn-primary">Run</button>
+        <button type="button" id="ab-step" class="ab-btn">Step</button>
+        <button type="button" id="ab-reset" class="ab-btn">Reset</button>
+      </div>
+      <div id="ab-telemetry" class="ab-status">Loading asm_env.wasm…</div>
+    </section>
+
+    <section class="ab-panel">
+      <div class="ab-label">WASM Canvas Output (Click any trace row to scrub state)</div>
+      <div class="ab-canvas-host">
+        <canvas id="ab-canvas" class="ab-canvas"></canvas>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

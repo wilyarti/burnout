@@ -6,8 +6,9 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
-import { createMemTreeController } from './refresh_memtree.js?v=20261218.130';
+import { createMemTreeController } from './refresh_memtree.js?v=20261218.132';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.132';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -1259,6 +1260,37 @@ function renderHud() {
   }
 }
 
+let rfAsm = null;
+function ensureDroneAsmCanvas() {
+  if (!rfAsm) {
+    const host = $('rf-asm-canvas-host');
+    if (host) rfAsm = mountAsmCanvas(host);
+  }
+  return rfAsm;
+}
+function syncDroneAsmCanvas() {
+  const inst = ensureDroneAsmCanvas();
+  if (!inst || !ex) return;
+  const n = ex.rf_prog_len();
+  const lines = [];
+  for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
+  const rid = typeof ex.mt_w_active_region === 'function' ? ex.mt_w_active_region() : 2;
+  const unitBits = rid === 0 ? 1 : (rid === 1 ? 4 : (rid <= 4 ? 8 : (rid === 5 ? 16 : 32)));
+  const initRegs = [];
+  for (let r = 1; r < 16; r++) initRegs.push([r, ex.rf_reg(r) >>> 0]);
+  const a0 = ex.rf_reg(10) >>> 0;
+  inst.sync({
+    unitBits,
+    targetReg: 10,
+    badVal: a0,
+    goodVal: a0,
+    initRegs,
+    source: lines.join('\n'),
+    runSteps: n > 0 ? 32 : 0,
+    selectedTrace: -1,
+  });
+}
+
 function renderProgram() {
   const list = $('rf-prog');
   list.replaceChildren();
@@ -1270,6 +1302,7 @@ function renderProgram() {
 
   if (n === 0) {
     list.append(h('li', 'rf-empty', 'Draft is empty. Tap "+ Op" to build, then tap ⚡ Apply (your field keeps running!).'));
+    syncDroneAsmCanvas();
     return;
   }
 
@@ -1381,6 +1414,7 @@ function renderProgram() {
       list.append(exp);
     }
   }
+  syncDroneAsmCanvas();
 }
 
 function renderWideLeft() {
