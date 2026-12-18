@@ -322,17 +322,19 @@ static const RefTierDef k_tiers[REF_TIERS] = {
     {  4,4,  96, 16,  16,   32,    0, 11,  4,   90, 540,  0x00u, 0x00u, 11, k_sol9 }, /* Tier 11: Hardware IRQ */
 };
 
-/* --- Persistent field tiers (1x1 -> 2x1 -> 4x1 -> 4x4 -> 8x8) --- */
+/* --- Persistent field tiers (1x1 -> 2x1 -> 4x1 -> 4x2 -> 4x4 -> 8x4 -> 8x8) --- */
 typedef struct {
     u32 w, h, decay_ticks, line_cap, cost;
 } RefFieldDef;
 
 static const RefFieldDef k_fields[REF_FIELD_TIERS] = {
-    { 1, 1,  26,  6,    0 },
-    { 2, 1,  34, 10,   50 },
-    { 4, 1,  48, 14,  140 },
-    { 4, 4,  84, 20,  420 },
-    { 8, 8, 175, 28, 1400 },
+    { 1, 1,  26,  6,    0 }, /* 0: 1-bit  (1 cell)  */
+    { 2, 1,  34, 10,   50 }, /* 1: 2-bit  (2 cells) */
+    { 4, 1,  48, 14,  140 }, /* 2: 4-bit  (4 cells) */
+    { 4, 2,  64, 16,  260 }, /* 3: 8-bit  (8 cells) */
+    { 4, 4,  84, 20,  420 }, /* 4: 16-bit (16 cells) */
+    { 8, 4, 128, 24,  840 }, /* 5: 32-bit (32 cells) */
+    { 8, 8, 175, 28, 1400 }, /* 6: 64-bit (64 cells) */
 };
 
 /* Ore unlock costs (index 0 = Plain is free) */
@@ -2165,6 +2167,7 @@ static u32 ref_sync_field_tier(RefreshState *s, u32 min_tier) {
     }
     s->field_tier = min_tier;
     if (s->field_tier >= 1u && s->unlocked_tier < 2u) s->unlocked_tier = 2u;
+    if (s->field_tier >= 3u && s->unlocked_tier < 3u) s->unlocked_tier = 3u;
     refresh_farm_params(s);
     for (u32 bank = 0u; bank < REF_BANKS; bank++) {
         u32 base = bank * REF_CELLS;
