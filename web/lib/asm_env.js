@@ -37,13 +37,14 @@ const CMD_RECT_FILL   = 1;
 const CMD_RECT_STROKE = 2;
 const CMD_LINE        = 3;
 const CMD_TEXT        = 4;
+const CMD_LED_DISC    = 5;
 const CMD_STRIDE_I32  = 8; /* 32 bytes per AsmDrawCmd */
 
 const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.137', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.142', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */
@@ -77,6 +78,129 @@ export function isDarkTheme() {
   const bt = (el.dataset.burnoutTheme || '').toLowerCase();
   return t === 'dark' || bt === 'dark' || bt === 'crt' || bt === 'amber' || bt === 'phosphor';
 }
+
+
+/* ---------- Neon Bloom Disc Renderer & Palettes (from radio-browser-mono core/vis/vis_core.c) ---------- */
+const DISC_LUT_N = 256;
+const gDiscSqrt = new Float32Array(DISC_LUT_N);
+const gDiscHot  = new Uint16Array(DISC_LUT_N);
+const gDiscGlow = new Uint16Array(DISC_LUT_N);
+let gDiscLutReady = false;
+
+function initDiscLut() {
+  if (gDiscLutReady) return;
+  const invGlowRatio = 1.0 / 2.15;
+  const coreRatio    = 0.62 * invGlowRatio;
+  const invCoreRatio = 1.0 / coreRatio;
+  const invOuterSpan = 1.0 / (1.0 - invGlowRatio);
+
+  for (let i = 0; i < DISC_LUT_N; i++) {
+    const dn = Math.sqrt(i / (DISC_LUT_N - 1));
+    gDiscSqrt[i] = dn;
+
+    if (dn < coreRatio) {
+      const u = 1.0 - dn * invCoreRatio;
+      const h = Math.round(u * u * 0.42 * 256.0);
+      gDiscHot[i] = h < 0 ? 0 : (h > 256 ? 256 : h);
+    } else {
+      gDiscHot[i] = 0;
+    }
+
+    if (dn >= invGlowRatio) {
+      const u = Math.max(0.0, 1.0 - (dn - invGlowRatio) * invOuterSpan);
+      const g = Math.round(u * u * 0.44 * 256.0);
+      gDiscGlow[i] = g < 0 ? 0 : (g > 256 ? 256 : g);
+    } else {
+      gDiscGlow[i] = 0;
+    }
+  }
+  gDiscLutReady = true;
+}
+
+function fillDiscAA(rgba32, w, h, cx, cy, r, cr, cg, cb) {
+  if (r <= 0.1) return;
+  if (!gDiscLutReady) initDiscLut();
+
+  const rGlow  = r * 2.15;
+  const rGlow2 = rGlow * rGlow;
+  let x0 = Math.floor(cx - rGlow - 1.0);
+  let y0 = Math.floor(cy - rGlow - 1.0);
+  let x1 = Math.ceil(cx + rGlow + 1.0);
+  let y1 = Math.ceil(cy + rGlow + 1.0);
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 >= w) x1 = w - 1;
+  if (y1 >= h) y1 = h - 1;
+
+  const rIn  = Math.max(0.0, r - 0.65);
+  const rOut = r + 0.65;
+  const rIn2  = rIn * rIn;
+  const rOut2 = rOut * rOut;
+  const invRGlow2Lut = (DISC_LUT_N - 1) / rGlow2;
+  const invAA256 = 256.0 / Math.max(1e-4, rOut - rIn);
+
+  for (let y = y0; y <= y1; y++) {
+    const dy = (y + 0.5) - cy;
+    const dy2 = dy * dy;
+    const rowOff = y * w;
+
+    for (let x = x0; x <= x1; x++) {
+      const dx = (x + 0.5) - cx;
+      const d2 = dx * dx + dy2;
+      if (d2 >= rGlow2) continue;
+
+      let idx = (d2 * invRGlow2Lut) | 0;
+      if (idx >= DISC_LUT_N) idx = DISC_LUT_N - 1;
+
+      if (d2 <= rIn2) {
+        let sr = cr, sg = cg, sb = cb;
+        const hot = gDiscHot[idx];
+        if (hot > 0) {
+          sr += ((255 - sr) * hot) >> 8;
+          sg += ((255 - sg) * hot) >> 8;
+          sb += ((255 - sb) * hot) >> 8;
+        }
+        rgba32[rowOff + x] = (0xFF000000 | ((sb > 255 ? 255 : sb) << 16) | ((sg > 255 ? 255 : sg) << 8) | (sr > 255 ? 255 : sr)) >>> 0;
+      } else if (d2 <= rOut2) {
+        let sr = cr, sg = cg, sb = cb;
+        const hot = gDiscHot[idx];
+        if (hot > 0) {
+          sr += ((255 - sr) * hot) >> 8;
+          sg += ((255 - sg) * hot) >> 8;
+          sb += ((255 - sb) * hot) >> 8;
+        }
+        const d = rGlow * gDiscSqrt[idx];
+        let alpha = ((rOut - d) * invAA256) | 0;
+        if (alpha < 0) alpha = 0;
+        else if (alpha > 256) alpha = 256;
+        const dst = rgba32[rowOff + x];
+        const dr = dst & 0xFF;
+        const dg = (dst >>> 8) & 0xFF;
+        const db = (dst >>> 16) & 0xFF;
+        const nr = dr + (((sr - dr) * alpha) >> 8);
+        const ng = dg + (((sg - dg) * alpha) >> 8);
+        const nb = db + (((sb - db) * alpha) >> 8);
+        rgba32[rowOff + x] = (0xFF000000 | ((nb < 0 ? 0 : nb > 255 ? 255 : nb) << 16) | ((ng < 0 ? 0 : ng > 255 ? 255 : ng) << 8) | (nr < 0 ? 0 : nr > 255 ? 255 : nr)) >>> 0;
+      } else {
+        const glow = gDiscGlow[idx];
+        if (glow > 0) {
+          const dst = rgba32[rowOff + x];
+          let dr = (dst & 0xFF) + ((cr * glow) >> 8);
+          let dg = ((dst >>> 8) & 0xFF) + ((cg * glow) >> 8);
+          let db = ((dst >>> 16) & 0xFF) + ((cb * glow) >> 8);
+          if (dr > 255) dr = 255;
+          if (dg > 255) dg = 255;
+          if (db > 255) db = 255;
+          rgba32[rowOff + x] = (0xFF000000 | (db << 16) | (dg << 8) | dr) >>> 0;
+        }
+      }
+    }
+  }
+}
+
+export const VIS_PAL_NAMES = Object.freeze([
+  'neon-rainbow', 'neon-cyber', 'neon-acid', 'neon-plasma', 'neon-sunset',
+]);
 
 function rgbaString(c) {
   const r = (c >>> 24) & 0xff;
@@ -171,6 +295,11 @@ export class AsmEnv {
     const u32 = new Uint32Array(this.mem.buffer, cmdPtr, cmdCount * CMD_STRIDE_I32);
     const bytes = new Uint8Array(this.mem.buffer);
 
+    const litLeds = [];
+    let bandMinY = backingH;
+    let bandMaxY = 0;
+
+    /* Pass 1: Background rects, borders, lines, and unlit recessed LED lenses */
     for (let i = 0; i < cmdCount; i++) {
       const base = i * CMD_STRIDE_I32;
       const kind = i32[base];
@@ -194,21 +323,60 @@ export class AsmEnv {
         ctx.moveTo(x + 0.5, y + 0.5);
         ctx.lineTo(w + 0.5, h + 0.5);
         ctx.stroke();
-      } else if (kind === CMD_TEXT) {
-        const off = u32[base + 6];
-        const packed = u32[base + 7];
-        const len = packed & 0xffff;
-        const bold = (packed & (1 << 16)) !== 0;
-        const center = (packed & (1 << 17)) !== 0;
-        const right = (packed & (1 << 18)) !== 0;
-        const fontPx = ((packed >>> 20) & 0xff) || 12;
-
-        ctx.fillStyle = rgbaString(col);
-        ctx.font = `${bold ? '700 ' : '400 '}${fontPx}px ${FONT_STACK}`;
-        ctx.textAlign = center ? 'center' : (right ? 'right' : 'left');
-        const str = textDecoder.decode(bytes.subarray(txtPtr + off, txtPtr + off + len));
-        ctx.fillText(str, x, y);
+      } else if (kind === CMD_LED_DISC) {
+        const r = Math.max(1.5, w * 0.1);
+        if (h === 0) {
+          ctx.fillStyle = rgbaString(col);
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          const pcx = x * dpr;
+          const pcy = y * dpr;
+          const pr  = r * dpr;
+          const halo = Math.ceil(pr * 2.15 + 2);
+          if (pcy - halo < bandMinY) bandMinY = Math.max(0, Math.floor(pcy - halo));
+          if (pcy + halo > bandMaxY) bandMaxY = Math.min(backingH, Math.ceil(pcy + halo));
+          litLeds.push(pcx, pcy, pr, (col >>> 24) & 0xFF, (col >>> 16) & 0xFF, (col >>> 8) & 0xFF);
+        }
       }
+    }
+
+    /* Pass 2: Exact 3-zone LUT neon bloom shader (white-hot core + AA rim + additive outer halo) */
+    if (litLeds.length > 0 && bandMaxY > bandMinY) {
+      const bandH = bandMaxY - bandMinY;
+      const imgData = ctx.getImageData(0, bandMinY, backingW, bandH);
+      const rgba32 = new Uint32Array(imgData.data.buffer);
+      for (let j = 0; j < litLeds.length; j += 6) {
+        fillDiscAA(
+          rgba32, backingW, bandH,
+          litLeds[j], litLeds[j + 1] - bandMinY, litLeds[j + 2],
+          litLeds[j + 3], litLeds[j + 4], litLeds[j + 5]
+        );
+      }
+      ctx.putImageData(imgData, 0, bandMinY);
+    }
+
+    /* Pass 3: Razor-sharp monospace text over the front panel */
+    for (let i = 0; i < cmdCount; i++) {
+      const base = i * CMD_STRIDE_I32;
+      if (i32[base] !== CMD_TEXT) continue;
+      const x    = i32[base + 1];
+      const y    = i32[base + 2];
+      const col  = u32[base + 5];
+      const off = u32[base + 6];
+      const packed = u32[base + 7];
+      const len = packed & 0xffff;
+      const bold = (packed & (1 << 16)) !== 0;
+      const center = (packed & (1 << 17)) !== 0;
+      const right = (packed & (1 << 18)) !== 0;
+      const fontPx = ((packed >>> 20) & 0xff) || 12;
+
+      ctx.fillStyle = rgbaString(col);
+      ctx.font = `${bold ? '700 ' : '400 '}${fontPx}px ${FONT_STACK}`;
+      ctx.textAlign = center ? 'center' : (right ? 'right' : 'left');
+      const str = textDecoder.decode(bytes.subarray(txtPtr + off, txtPtr + off + len));
+      ctx.fillText(str, x, y);
     }
   }
 }

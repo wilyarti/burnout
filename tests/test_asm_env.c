@@ -132,17 +132,23 @@ static void test_display_list_and_hit_test(void) {
     assert(fh > 160u && fh < 2000u);
 
     const AsmDrawCmd *cmds = (const AsmDrawCmd *)asm_env_cmd_ptr();
+    u32 led_count = 0u;
     for (u32 i = 0u; i < cmds_n; i++) {
-        assert(cmds[i].kind >= ASM_CMD_RECT_FILL && cmds[i].kind <= ASM_CMD_TEXT);
+        assert(cmds[i].kind >= ASM_CMD_RECT_FILL && cmds[i].kind <= ASM_CMD_LED_DISC);
         if (cmds[i].kind == ASM_CMD_TEXT) {
             u32 len = cmds[i].text_len & 0xFFFFu;
             assert(cmds[i].text_off + len <= ASM_TEXT_POOL);
         }
-        /* Ensure no bit-box overflows the 360px mobile width */
+        /* Ensure no bit-box or LED disc overflows the 360px mobile width */
         if (cmds[i].kind == ASM_CMD_RECT_FILL || cmds[i].kind == ASM_CMD_RECT_STROKE) {
             assert(cmds[i].x >= 0 && cmds[i].x + cmds[i].w <= 360);
         }
+        if (cmds[i].kind == ASM_CMD_LED_DISC) {
+            led_count++;
+            assert(cmds[i].x >= 0 && cmds[i].x <= 360);
+        }
     }
+    assert(led_count >= 16u);
 
     /* Dark mode desktop viewport + hit testing on trace rows */
     u32 cmds_d = asm_env_build_frame(720u, 1u);
