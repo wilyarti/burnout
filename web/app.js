@@ -2,7 +2,7 @@
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.134';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.137';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import { createBloom } from './bloom.js?v=20261215.23';
@@ -47,7 +47,7 @@ let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tu
   grid: { level: 0, stars: [], clears: 0 } };
 let regEls = [], lineEls = [], endEl = null;
 let running = false, runTimer = 0;
-let bits, bitsOn = false, bub, bubOn = false, grid, gridOn = false, world, worldOn = false, mg, mgOn = false, sfx, plat, special, showAbi = false;
+let bits, bitsOn = false, bub, bubOn = false, grid, gridOn = false, world, worldOn = false, mg, mgOn = false, sfx, plat, special, showAbi = false, showAllRegs = false;
 let boxes, boot = false, passed = false, hintShown = false, readyForSnap = false;   // chapter 0 view state (all game state is in C)
 let animSeq = 0, demoSeq = 0, animP = Promise.resolve(), demoClicking = false, guideEl = null;
 let sheetKind = '', sheetCtx = null, keypadGet = null, shownSet = 0;
@@ -271,6 +271,7 @@ function bind() {
   $('modebar-menu').addEventListener('click', openModesSheet);
   $('modebar-top').addEventListener('click', () => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
   $('abi-toggle').addEventListener('click', () => { showAbi = !showAbi; ex.abi_names_set(showAbi ? 1 : 0); $('abi-toggle').classList.toggle('on', showAbi); buildRegs(); renderProg(); updateDebug(); });
+  $('regs-toggle')?.addEventListener('click', () => { showAllRegs = !showAllRegs; $('regs-toggle').classList.toggle('on', showAllRegs); updateRegs(0); });
   $('nudge-shift').addEventListener('click', () => openMiniGames('shift'));
   $('b0-reset').addEventListener('click', () => selectPuzzle(ex.puzzle_index()));
   $('b0-hint').addEventListener('click', onHint);
@@ -519,13 +520,43 @@ function buildRegs() {
     regEls.push({ row, dec: row.querySelector('.rdec'), hex: row.querySelector('.rhex'), bin: row.querySelector('.rbin'), want: row.querySelector('.rwant'), role });
   }
 }
+function computeVisibleRegMask() {
+  const n = regEls.length;
+  let mask = 0;
+  for (let r = 0; r < n; r++) {
+    if (regEls[r].role !== 0) mask |= (1 << r);
+    if ((ex.reg_value(r) >>> 0) !== 0) mask |= (1 << r);
+  }
+  const plen = ex.prog_len();
+  for (let i = 0; i < plen; i++) {
+    const op = ex.prog_op(i);
+    const na = ex.pal_nargs(op);
+    for (let k = 0; k < na; k++) {
+      if (ex.pal_kind(op, k) === OPK_REG) {
+        const rr = ex.prog_arg(i, k) | 0;
+        if (rr >= 0 && rr < n) mask |= (1 << rr);
+      }
+    }
+  }
+  /* Include 1 spare temp register (lowest unused r > 0) so players see a free scratch slot */
+  for (let r = 1; r < n; r++) {
+    if (!(mask & (1 << r))) { mask |= (1 << r); break; }
+  }
+  return mask;
+}
 function updateRegs(changed) {
   const n = regEls.length;
+  const visMask = computeVisibleRegMask();
+  let hiddenCount = 0;
   for (let r = 0; r < n; r++) {
     const e = regEls[r], v = ex.reg_value(r);
+    const isVis = showAllRegs || !!(visMask & (1 << r)) || !!(changed & (1 << r));
+    e.row.hidden = !isVis;
+    if (!isVis) hiddenCount++;
     e.dec.textContent = sdec(v);
     e.hex.textContent = hex(v);
     e.bin.textContent = bin(v);
+    e.bin.hidden = !showAllRegs;
     e.row.classList.toggle('hot', !!(changed & (1 << r)));
     if (e.role & 2) {
       const w = ex.reg_want(r);
@@ -533,6 +564,11 @@ function updateRegs(changed) {
       e.want.textContent = (ok ? '✓ ' : 'target ') + sdec(w);
       e.want.classList.toggle('ok', ok);
     } else e.want.textContent = '';
+  }
+  const tog = $('regs-toggle');
+  if (tog) {
+    tog.hidden = (!showAllRegs && hiddenCount === 0);
+    tog.textContent = showAllRegs ? 'Used only' : `All ${n}`;
   }
 }
 

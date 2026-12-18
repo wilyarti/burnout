@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.134';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.134';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.137';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.137';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -1636,7 +1636,8 @@ export function createMemTreeController({
     // Real RV32I Program Editor & Runner
     const progWrap = h('div', 'mt-prog-box');
     const progHead = h('div', 'mt-prog-head');
-    progHead.append(h('strong', '', `RV32I Program (${pLen}/${budgetSize} · par ${parSize})`));
+    const asmFile = `${(stage.short || 'prog').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.s`;
+    progHead.append(h('strong', 'mono', `${asmFile} · ${pLen}/${budgetSize} · par ${parSize}`));
     const txtBtn = h('button', 'rf-sbtn' + (mtTextMode ? ' is-save' : ''), mtTextMode ? '🧱 Blocks' : '⌨ Text');
     txtBtn.type = 'button';
     txtBtn.title = 'Toggle hand-typed RV32I text editor';
@@ -1644,21 +1645,7 @@ export function createMemTreeController({
       mtTextMode = !mtTextMode;
       render();
     });
-    const lessonBtn = h('button', 'rf-sbtn', '📖 Lesson');
-    lessonBtn.type = 'button';
-    lessonBtn.title = 'Open the interactive RV32I lesson & quiz for this region';
-    lessonBtn.addEventListener('click', () => {
-      courseModal.openChapter(ex.mt_w_reg_chapter(rid), ex.mt_w_reg_lesson(rid), stageFocusOp(rid));
-    });
-    const clrBtn = h('button', 'rf-sbtn is-del', 'Clear');
-    clrBtn.type = 'button';
-    clrBtn.addEventListener('click', () => {
-      clearProgState();
-      lastLoopHint = false;
-      emit('region_prog_clear', { rid });
-      render();
-    });
-    progHead.append(txtBtn, lessonBtn, clrBtn);
+    progHead.append(txtBtn);
     progWrap.appendChild(progHead);
 
     const pushOrInsertMt = (op, rd, rs1, rs2, imm, label, autoFocusImm = false) => {
@@ -2151,14 +2138,7 @@ export function createMemTreeController({
         progWrap.appendChild(uRow);
       }
 
-      const runRow = h('div', 'mt-reg-actions');
-      const runBtn = h('button', 'rf-btn rf-primary', '▶ Run Program');
-      runBtn.type = 'button';
-      runBtn.id = 'rf-mt-run-btn';
-      runBtn.disabled = pLen === 0;
-      runBtn.addEventListener('click', runCurrentProgram);
-      runRow.appendChild(runBtn);
-      progWrap.appendChild(runRow);
+      /* Top toolbar Run & Verify executes & verifies; edits also run live in WASM */
     }
 
     regionBoxEl.appendChild(progWrap);
