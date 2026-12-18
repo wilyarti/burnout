@@ -3842,3 +3842,58 @@ details.mt-addr-details[open] .mt-addr-sum-val {
     animation: none;
   }
 }
+
+/* Structured Plain-English Educational Brief inside Hardware Modal */
+.mt-edu-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--nk-border-strong);
+  border-left: 3px solid var(--nk-accent);
+  background: var(--nk-bg);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.mt-edu-row {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 8px;
+  align-items: baseline;
+}
+
+.mt-edu-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--nk-text-dim);
+}
+
+.mt-edu-txt {
+  color: var(--nk-text);
+}
+
+.hw-sb-details > summary.hw-sb-summary {
+  cursor: pointer;
+  list-style: none;
+  margin-bottom: 0;
+}
+
+.hw-sb-details > summary.hw-sb-summary::-webkit-details-marker {
+  display: none;
+}
+
+.hw-sb-details > summary.hw-sb-summary > span:first-child::before {
+  content: '▸ ';
+}
+
+.hw-sb-details[open] > summary.hw-sb-summary {
+  margin-bottom: 8px;
+}
+
+.hw-sb-details[open] > summary.hw-sb-summary > span:first-child::before {
+  content: '▾ ';
+}
