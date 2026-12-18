@@ -10,7 +10,7 @@ WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
   -Wl,--initial-memory=131072 -Wl,--max-memory=131072 -Wl,-z,stack-size=16384
 
-all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm
+all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm
 
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
@@ -30,6 +30,9 @@ web/bridge.wasm: core/bridge.c core/util.c core/bridge.h core/util.h
 web/bit_puzzle.wasm: core/bit_puzzle.c core/util.c core/bit_puzzle.h core/util.h
 	$(CLANG) $(WASM_FLAGS) core/bit_puzzle.c core/util.c -o $@
 
+web/asm_env.wasm: core/asm_env.c core/asm_env.h
+	$(CLANG) $(WASM_FLAGS) core/asm_env.c -o $@
+
 verify: tools/verify_score
 
 tools/verify_score: tools/verify_score.c $(SRC) $(HDRS)
@@ -47,8 +50,12 @@ tools/gen_course_map: tools/gen_course_map.c $(REF_SRC) $(HDRS)
 tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c core/bit_puzzle.c $(HDRS)
 	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/modules.c core/i2c.c core/mem_tree.c core/coach.c core/chains.c core/skills.c core/bit_puzzle.c -o $@
 
-test: tests/test_core tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm
+tests/test_asm_env: tests/test_asm_env.c core/asm_env.c core/asm_env.h
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_asm_env.c core/asm_env.c -o $@
+
+test: tests/test_core tests/test_asm_env tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm
 	./tests/test_core
+	./tests/test_asm_env
 	./tools/econ_sim
 	python3 tests/test_rules_v2_grep.py
 	python3 tests/test_leaderboard.py
@@ -67,6 +74,6 @@ mcp: web/refresh.wasm web/core.wasm
 	node tools/burnout_mcp.mjs
 
 clean:
-	rm -f tests/test_core tools/verify_score tools/econ_sim tools/gen_course_map
+	rm -f tests/test_core tests/test_asm_env tools/verify_score tools/econ_sim tools/gen_course_map
 
 .PHONY: all verify econ test serve telemetry mcp clean
