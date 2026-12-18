@@ -12,7 +12,6 @@ for (const f of [
   'web/refresh.js',
   'web/app.js',
   'web/asm_bench.js',
-  'web/special.js',
 ]) {
   assert.match(read(f), /lib\/asm_env\.js/, `${f} must import web/lib/asm_env.js`);
 }
@@ -70,7 +69,11 @@ for (const [unit, bad, good, code] of [
 }
 
 
-// 7. Full Adder 5-gate RV32I equivalent executes cleanly in web/asm_env.wasm for all 8 truth-table rows
+// 7. Full Adder schematic uses HiDPI logic-gate canvas (no misplaced assembler canvas)
+assert.match(read('web/special.js'), /drawGateSchematic/, 'Full Adder bench must render logic-gate schematic canvas');
+assert.doesNotMatch(read('web/special.js'), /mountAsmCanvas/, 'Full Adder gate bench must not show an assembler canvas');
+
+// 8. Verify 5-gate Full Adder logic in web/asm_env.wasm as well
 const fullAdderAsm = [
   'xor a3, a0, a1',
   'xor a4, a3, a2',
