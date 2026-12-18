@@ -136,6 +136,59 @@ const HW_STAGES = [
   { short: 'CPU',      spec: 'Boot',   full: 'CPU Boot Core',             story: 'All 10 subsystems online — release reset vector to boot the mainframe CPU.' },
 ];
 
+const STAGE_EDU = [
+  {
+    hw: 'The mainboard power-on latch (PWR_EN) is stuck in the wrong state.',
+    rule: 'xori (XOR immediate) flips any bit where the mask has a 1 (0→1, 1→0) and leaves 0 bits alone.',
+    how: 'Flip bit 0 with: xori a0, a0, 1',
+  },
+  {
+    hw: 'An EMP tripped the 4-rail PMIC fault latch (3V3, 1V8, DDR, CORE), sticking bits to 1.',
+    rule: 'andi (AND immediate) keeps a bit ONLY where both inputs are 1. A 0 in your mask clears a stuck bit to 0.',
+    how: 'Add the bit weights (b3=8, b2=4, b1=2, b0=1) of the 1s in GOOD to get your mask, then run: andi a0, a0, <mask>',
+  },
+  {
+    hw: 'The 8-bit peripheral enable register (PERIPH_EN) has dead 0 bits keeping bus clocks off.',
+    rule: 'ori (OR immediate) forces a bit to 1 wherever your mask has a 1, while leaving existing 1s untouched.',
+    how: 'Use the GOOD value (decimal or 0x hex) as your mask to turn those bits on: ori a0, a0, <GOOD>',
+  },
+  {
+    hw: 'DRAM_CFG lives in memory at address a0, not inside a CPU register.',
+    rule: 'CPU instructions cannot edit memory directly: load into t0 (lw), flip the broken bits (xori), then store back (sw).',
+    how: '3-step read-modify-write: lw t0, 0(a0) → xori t0, t0, <XOR mask> → sw t0, 0(a0)',
+  },
+  {
+    hw: '12 consecutive bytes in DRAM Bank 1 have stuck-at-1 bits — too many to patch one by one.',
+    rule: 'Use a counted loop: patch mem[a0], advance pointer a0 by +4 bytes, decrement counter a2 by -1, and branch back with bne while a2 ≠ 0.',
+    how: 'lw t0, 0(a0) → andi t0, t0, <mask> → sw t0, 0(a0) → addi a0, a0, 4 → addi a2, a2, -1 → bne a2, x0, -20',
+  },
+  {
+    hw: 'The 16×16 OLED status framebuffer is scrambled; its repair syndrome lives in a parallel buffer at a4.',
+    rule: 'Walk two pointers together: load the damaged row from 0(a0) and its syndrome from 0(a4), xor them, store to 0(a0), and step both by +4.',
+    how: 'Loop a2 rows: lw t0, 0(a0) + lw t1, 0(a4) → xor t0, t0, t1 → sw t0, 0(a0) → advance a0, a4, decrement a2, bne.',
+  },
+  {
+    hw: 'Some L2 cache pages are healthy ("holes") and must not be touched; a1 holds a 1-byte damage flag per row.',
+    rule: 'Load the damage byte with lbu t0, 0(a1). If it equals 0 (healthy), skip the repair block with beq t0, x0, <offset>.',
+    how: 'Check lbu at a1, beq over the xor/sw when 0, then advance a0 (+4), a1 (+1), a4 (+4), and loop a2.',
+  },
+  {
+    hw: 'A clock glitch shifted 12 incoming serial RX bytes to the left.',
+    rule: 'srli (Shift Right Logical Immediate) slides every bit right by N positions and fills the left with 0s.',
+    how: 'Loop a2 bytes: lw t0, 0(a0) → srli t0, t0, <shift> → sw t0, 0(a0) → advance a0 (+4) and decrement a2.',
+  },
+  {
+    hw: 'The 16-word DMA ring buffer wraps around from index 15 back to 0.',
+    rule: 'For power-of-2 ring sizes, andi idx, idx, 15 wraps modulo 16 in 1 op, and slli off, idx, 2 multiplies by 4 bytes/word.',
+    how: 'Wrap index with andi 15, scale by 4 with slli 2, add base a0/a4, xor-repair, and loop with blt.',
+  },
+  {
+    hw: 'Dead DRAM rows are redirected through a Post-Package Repair (PPR) address table at a5.',
+    rule: 'Load the real row pointer from 0(a5), then jump to a reusable fix_word helper with jal ra, <offset> (return with ret).',
+    how: 'Loop through a5/a4, call jal fix_word for each row, and end the helper with ret (jalr x0, 0(ra)).',
+  },
+];
+
 const REG_LABELS = [
   'x0', 'ra', 'sp', 'gp', 'tp', 't0', 't1', 't2', 's0', 's1',
   'a0', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7',
@@ -1418,7 +1471,20 @@ export function createMemTreeController({
     head.append(badges);
     if (isStar) head.append(h('span', 'mt-star-badge mono', '★ Par'));
     regionBoxEl.appendChild(head);
-    regionBoxEl.appendChild(h('div', 'mt-reg-fault', `${FAULT_NAMES[flt] || ''} — ${hint}`));
+    const edu = STAGE_EDU[rid];
+    if (edu) {
+      const eduCard = h('div', 'mt-edu-card');
+      const r1 = h('div', 'mt-edu-row');
+      r1.append(h('span', 'mt-edu-lbl', 'Hardware'), h('span', 'mt-edu-txt', edu.hw));
+      const r2 = h('div', 'mt-edu-row');
+      r2.append(h('span', 'mt-edu-lbl', 'How it works'), h('span', 'mt-edu-txt', edu.rule));
+      const r3 = h('div', 'mt-edu-row');
+      r3.append(h('span', 'mt-edu-lbl', 'How to solve'), h('span', 'mt-edu-txt mono', edu.how));
+      eduCard.append(r1, r2, r3);
+      regionBoxEl.appendChild(eduCard);
+    } else {
+      regionBoxEl.appendChild(h('div', 'mt-reg-fault', `${FAULT_NAMES[flt] || ''} — ${hint}`));
+    }
 
     hwAlertsData.missing = null;
     hwAlertsData.runNotice = null;
@@ -2543,9 +2609,9 @@ export function createMemTreeController({
   }
 
   /** Prototype animated MCU -> PMIC FAULT_CLR (4-rail) circuit schematic for Stage 2 (rid === 1). */
-  function buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits }) {
+  function buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits, isRepaired }) {
     const sec = h('div', 'hw-sb-section hw-cir-sec');
-    const allOk = diffBits.length === 0 && pLen > 0;
+    const allOk = diffBits.length === 0 && (pLen > 0 || isRepaired);
     const activeStep = inspected || (sim.trace.length > 0 ? sim.trace[sim.trace.length - 1] : null);
     const hasOp = pLen > 0 && !!activeStep;
 
@@ -2686,7 +2752,7 @@ export function createMemTreeController({
       const cellCls = 'hw-cir-latch' + (isBitOk ? ' is-ok' : ' is-err');
       pmicG.appendChild(svgEl('rect', { x: 204, y: y - 8, width: 106, height: 16, class: cellCls }));
       const lblLeft = svgEl('text', { x: 209, y: y + 3, class: 'hw-cir-latch-lbl' });
-      lblLeft.textContent = `b${bitIdx} ${railNames[i]}`;
+      lblLeft.textContent = `b${bitIdx}(${1 << bitIdx}) ${railNames[i]}`;
       const lblRight = svgEl('text', { x: 305, y: y + 3, 'text-anchor': 'end', class: 'hw-cir-latch-val' });
       lblRight.textContent = isBitOk ? `${curBit} · OK` : `${curBit} ≠ ${goodBit}`;
       pmicG.append(lblLeft, lblRight);
@@ -2903,17 +2969,28 @@ export function createMemTreeController({
 
     // 1b. Live Animated MCU -> Register -> Hardware Circuit Prototype (Stage 2: FAULT_CLR 4-bit PMIC)
     if (rid === 1) {
-      hwSandboxEl.appendChild(buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits }));
+      hwSandboxEl.appendChild(buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits, isRepaired }));
     }
 
-    // 2. Bit-by-Bit Diff Inspector (Row 0 BAD / OUT / GOOD / XOR)
-    const bitSec = h('div', 'hw-sb-section');
-    const bitKick = h('div', 'hw-sb-kicker');
-    bitKick.append(
-      h('span', '', `Row 0 Bit Inspector (${sim.bits}-bit)`),
-      h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
-    );
-    bitSec.appendChild(bitKick);
+    // 2. Bit-by-Bit Diff Inspector (collapsed by default on rid === 1 where Live Circuit already shows all 4 bits)
+    const hasCircuit = rid === 1;
+    const bitSec = hasCircuit ? h('details', 'hw-sb-section hw-sb-details') : h('div', 'hw-sb-section');
+    if (hasCircuit) {
+      if (pLen > 0 && diffBits.length > 0) bitSec.open = true;
+      const sum = h('summary', 'hw-sb-kicker hw-sb-summary');
+      sum.append(
+        h('span', '', `Bit Math Breakdown (BAD / GOOD / XOR)`),
+        h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
+      );
+      bitSec.appendChild(sum);
+    } else {
+      const bitKick = h('div', 'hw-sb-kicker');
+      bitKick.append(
+        h('span', '', `Row 0 Bit Inspector (${sim.bits}-bit)`),
+        h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
+      );
+      bitSec.appendChild(bitKick);
+    }
 
     const bitTable = h('div', 'hw-sb-bit-table mono');
     const hexDigits = Math.max(1, Math.ceil(sim.bits / 4));
@@ -3116,7 +3193,9 @@ export function createMemTreeController({
       }
     }
     regSec.appendChild(regGrid);
-    hwSandboxEl.appendChild(regSec);
+    if (!(singleStage && activeRegKeys.length === 1)) {
+      hwSandboxEl.appendChild(regSec);
+    }
 
     // 4. Interactive Execution Step Trace
     const traceSec = h('div', 'hw-sb-section');
