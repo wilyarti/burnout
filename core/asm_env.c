@@ -804,23 +804,26 @@ enum {
     TF_RIGHT  = 1u << 18
 };
 
-ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 dark_mode) {
-    if (width_px < 300u) width_px = 300u;
+ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
+    if (width_px < 280u) width_px = 280u;
     if (width_px > 1200u) width_px = 1200u;
     i32 W = (i32)width_px;
+
+    int dark_mode  = (flags & 1u) != 0u;
+    int show_lexer = (flags & 2u) != 0u || g.error_count > 0u;
+    int hide_bits  = (flags & 4u) != 0u;
 
     g.cmd_count = 0u;
     g.text_used = 0u;
     g.hit_count = 0u;
 
-    /* Theme palette (0xRRGGBBAA) */
-    u32 c_bg      = dark_mode ? 0x0F131AFFu : 0xF5F6F8FFu;
-    u32 c_surf    = dark_mode ? 0x171D27FFu : 0xFFFFFFFFu;
-    u32 c_surf2   = dark_mode ? 0x1F2735FFu : 0xEEF1F6FFu;
-    u32 c_border  = dark_mode ? 0x334155FFu : 0xB8C2D1FFu;
-    u32 c_text    = dark_mode ? 0xE6EDF7FFu : 0x161B26FFu;
-    u32 c_dim     = dark_mode ? 0x94A3B8FFu : 0x546075FFu;
-    u32 c_accent  = dark_mode ? 0x60A5FAFFu : 0x2563EBFFu;
+    /* Theme palette (0xRRGGBBAA) — flat, clean, zero nested card frames */
+    u32 c_bg      = dark_mode ? 0x111620FFu : 0xFAF9F6FFu;
+    u32 c_surf2   = dark_mode ? 0x1A2230FFu : 0xEFECE6FFu;
+    u32 c_border  = dark_mode ? 0x2E3B4EFFu : 0xD2CCC0FFu;
+    u32 c_text    = dark_mode ? 0xE6EDF7FFu : 0x1A1D24FFu;
+    u32 c_dim     = dark_mode ? 0x94A3B8FFu : 0x5B616EFFu;
+    u32 c_accent  = dark_mode ? 0x4F8EF7FFu : 0x2E5EA8FFu;
     u32 c_ok      = dark_mode ? 0x4ADE80FFu : 0x15803DFFu;
     u32 c_ok_bg   = dark_mode ? 0x052E16FFu : 0xDCFCE7FFu;
     u32 c_err     = dark_mode ? 0xF87171FFu : 0xB91C1CFFu;
@@ -830,200 +833,212 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 dark_mode) {
     u32 c_sym     = dark_mode ? 0xC084FCFFu : 0x7C3AEDFFu;
     u32 c_reg     = dark_mode ? 0x2DD4BFFFu : 0x0F766EFFu;
 
-    /* Reserve background rect (updated with final height at end) */
-    emit_rect(ASM_CMD_RECT_FILL, 0, 0, W, 400, c_bg);
+    /* Full-bleed background (height updated at end) */
+    emit_rect(ASM_CMD_RECT_FILL, 0, 0, W, 300, c_bg);
 
-    i32 pad = 10;
-    i32 y = pad;
+    i32 pad = 6;
+    i32 y = 0;
 
-    /* --- SECTION 1: HEADER BAR (Unit Type + Verdict) --- */
-    emit_rect(ASM_CMD_RECT_FILL, pad, y, W - pad * 2, 32, c_surf2);
-    emit_rect(ASM_CMD_RECT_STROKE, pad, y, W - pad * 2, 32, c_border);
+    /* --- SECTION 1: SLIM FULL-BLEED STATUS BAR (28px, vertically centered) --- */
+    i32 hdr_h = 28;
+    emit_rect(ASM_CMD_RECT_FILL, 0, y, W, hdr_h, c_surf2);
 
     const char *uname = asm_unit_name(g.unit);
-    emit_rect(ASM_CMD_RECT_FILL, pad + 6, y + 6, 94, 20, c_accent);
-    emit_text(pad + 53, y + 20, uname, 0xFFFFFFFFu, 11, TF_BOLD | TF_CENTER);
+    i32 pill_w = 82;
+    emit_rect(ASM_CMD_RECT_FILL, pad, y + 4, pill_w, 20, c_accent);
+    emit_text(pad + pill_w / 2, y + hdr_h / 2, uname, 0xFFFFFFFFu, 10, TF_BOLD | TF_CENTER);
 
     u32 outv = current_out_val();
     u32 diff = (outv ^ g.good_val) & asm_unit_mask(g.unit);
     u32 bits_off = popcnt32(diff);
 
-    const char *st_lbl = "READY";
+    char st_buf[24];
+    u32 st_n = 0u;
     u32 st_col = c_dim;
-    if (g.error_count > 0u) { st_lbl = "SYNTAX ERROR"; st_col = c_err; }
-    else if (diff == 0u && g.trace_count > 0u) { st_lbl = "MATCH OK"; st_col = c_ok; }
-    else if (bits_off > 0u && g.trace_count > 0u) { st_lbl = "MISMATCH"; st_col = c_err; }
-    else if (g.status == ASM_STAT_RUNNING) { st_lbl = "STEPPING"; st_col = c_warn; }
+    if (g.error_count > 0u) {
+        const char *s = "SYNTAX ERR";
+        while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
+        st_col = c_err;
+    } else if (hide_bits) {
+        const char *s = g.trace_count > 0u ? "LIVE WASM" : "READY";
+        while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
+        st_col = g.trace_count > 0u ? c_ok : c_dim;
+    } else if (diff == 0u && g.trace_count > 0u) {
+        const char *s = "MATCH OK";
+        while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
+        st_col = c_ok;
+    } else if (bits_off > 0u) {
+        st_n = fmt_u32_dec(st_buf, bits_off);
+        const char *s = bits_off == 1u ? " BIT OFF" : " BITS OFF";
+        for (u32 k = 0u; s[k]; k++) st_buf[st_n++] = s[k];
+        st_col = c_err;
+    } else {
+        const char *s = "READY";
+        while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
+    }
+    emit_text_n(pad + pill_w + 8, y + hdr_h / 2, st_buf, st_n, st_col, 11, TF_BOLD);
 
-    emit_text(pad + 110, y + 20, st_lbl, st_col, 12, TF_BOLD);
-
-    char stat_buf[32];
+    char stat_buf[24];
     u32 sn = 0u;
     stat_buf[sn++] = 'S'; stat_buf[sn++] = 'T'; stat_buf[sn++] = 'E'; stat_buf[sn++] = 'P'; stat_buf[sn++] = ' ';
     sn += fmt_u32_dec(stat_buf + sn, g.trace_count);
-    emit_text_n(W - pad - 10, y + 20, stat_buf, sn, c_dim, 11, TF_RIGHT);
-    y += 40;
+    emit_text_n(W - pad, y + hdr_h / 2, stat_buf, sn, c_dim, 10, TF_RIGHT);
 
-    /* --- SECTION 2: SINGLE-LINE TYPED BIT-UNIT INSPECTOR (GUARANTEED NO WRAP!) --- */
-    u32 show_bits = g.unit <= 8u ? g.unit : 8u; /* 1, 2, 4, or 8 single-row bit boxes (16/32 shown as 4/8 hex nibbles) */
-    int hex_mode = g.unit > 8u;
-    u32 cols = hex_mode ? (g.unit / 4u) : show_bits;
+    y += hdr_h;
 
-    i32 lbl_w = 48;
-    i32 val_w = 78;
-    i32 inner_w = W - pad * 2 - 16;
-    i32 grid_w = inner_w - lbl_w - val_w;
-    i32 gap = 4;
-    i32 cell_w = (grid_w - (i32)(cols - 1u) * gap) / (i32)cols;
-    if (cell_w > 34) cell_w = 34;
-    if (cell_w < 18) cell_w = 18;
-    i32 cell_h = 22;
-
-    i32 bit_box_h = 128;
-    emit_rect(ASM_CMD_RECT_FILL, pad, y, W - pad * 2, bit_box_h, c_surf);
-    emit_rect(ASM_CMD_RECT_STROKE, pad, y, W - pad * 2, bit_box_h, c_border);
-
-    i32 bx = pad + 8;
-    i32 by = y + 16;
-    emit_text(bx, by, "VAL", c_dim, 10, TF_BOLD);
-    for (u32 i = 0u; i < cols; i++) {
-        u32 bit_pos = cols - 1u - i;
-        i32 cx = bx + lbl_w + (i32)i * (cell_w + gap);
-        char wbuf[8];
-        u32 wn = 0u;
-        if (hex_mode) { wbuf[wn++] = 'n'; wn += fmt_u32_dec(wbuf + wn, bit_pos); }
-        else          { wn = fmt_u32_dec(wbuf, 1u << bit_pos); }
-        emit_text_n(cx + cell_w / 2, by, wbuf, wn, c_dim, 10, TF_CENTER);
-    }
-    emit_text(W - pad - 10, by, "DEC / HEX", c_dim, 10, TF_RIGHT);
-    by += 10;
-
-    /* 4 rows: IN/BAD, OUT, WANT/GOOD, XOR */
-    const char *row_lbls[4] = { "BAD", "OUT", "GOOD", "XOR" };
-    u32 row_vals[4] = { g.bad_val, outv, g.good_val, diff };
     u32 hex_digs = g.unit <= 4u ? 1u : (g.unit <= 8u ? 2u : (g.unit <= 16u ? 4u : 8u));
 
-    for (u32 r = 0u; r < 4u; r++) {
-        emit_text(bx, by + 15, row_lbls[r], r == 1u ? c_text : c_dim, 11, TF_BOLD);
+    /* --- SECTION 2: SINGLE-LINE TYPED BIT-UNIT INSPECTOR (ZERO CLIPPING) --- */
+    if (!hide_bits) {
+        u32 show_bits = g.unit <= 8u ? g.unit : 8u;
+        int hex_mode = g.unit > 8u;
+        u32 cols = hex_mode ? (g.unit / 4u) : show_bits;
+
+        i32 lbl_w = W < 360 ? 34 : 42;
+        i32 val_w = W < 360 ? 58 : 74;
+        i32 gap   = W < 360 ? 2 : 4;
+        i32 grid_w = W - pad * 2 - lbl_w - val_w;
+        i32 cell_w = (grid_w - (i32)(cols - 1u) * gap) / (i32)cols;
+        if (cell_w > 32) cell_w = 32;
+        if (cell_w < 16) cell_w = 16;
+        i32 cell_h = 22;
+
+        i32 by = y + 12;
+        emit_text(pad, by, "VAL", c_dim, 9, TF_BOLD);
         for (u32 i = 0u; i < cols; i++) {
-            u32 pos = cols - 1u - i;
-            i32 cx = bx + lbl_w + (i32)i * (cell_w + gap);
-            u32 v = hex_mode ? ((row_vals[r] >> (pos * 4u)) & 0xFu) : ((row_vals[r] >> pos) & 1u);
-            u32 gv = hex_mode ? ((g.good_val >> (pos * 4u)) & 0xFu) : ((g.good_val >> pos) & 1u);
+            u32 bit_pos = cols - 1u - i;
+            i32 cx = pad + lbl_w + (i32)i * (cell_w + gap);
+            char wbuf[8];
+            u32 wn = 0u;
+            if (hex_mode) { wbuf[wn++] = 'n'; wn += fmt_u32_dec(wbuf + wn, bit_pos); }
+            else          { wn = fmt_u32_dec(wbuf, 1u << bit_pos); }
+            emit_text_n(cx + cell_w / 2, by, wbuf, wn, c_dim, 9, TF_CENTER);
+        }
+        emit_text(W - pad, by, "DEC/HEX", c_dim, 9, TF_RIGHT);
+        by += 10;
 
-            u32 bg = c_surf2, bd = c_border, tc = c_text;
-            if (r == 1u) {
-                if (v == gv) { bg = c_ok_bg; bd = c_ok; tc = c_ok; }
-                else         { bg = c_err_bg; bd = c_err; tc = c_err; }
-            } else if (r == 3u && v != 0u) {
-                bg = c_warn_bg; bd = c_warn; tc = c_warn;
+        const char *row_lbls[4] = { "BAD", "OUT", "GOOD", "XOR" };
+        u32 row_vals[4] = { g.bad_val, outv, g.good_val, diff };
+
+        for (u32 r = 0u; r < 4u; r++) {
+            i32 mid_y = by + cell_h / 2;
+            emit_text(pad, mid_y, row_lbls[r], r == 1u ? c_text : c_dim, 10, TF_BOLD);
+            for (u32 i = 0u; i < cols; i++) {
+                u32 pos = cols - 1u - i;
+                i32 cx = pad + lbl_w + (i32)i * (cell_w + gap);
+                u32 v = hex_mode ? ((row_vals[r] >> (pos * 4u)) & 0xFu) : ((row_vals[r] >> pos) & 1u);
+                u32 gv = hex_mode ? ((g.good_val >> (pos * 4u)) & 0xFu) : ((g.good_val >> pos) & 1u);
+
+                u32 bg = c_surf2, bd = c_border, tc = c_text;
+                if (r == 1u) {
+                    if (v == gv) { bg = c_ok_bg; bd = c_ok; tc = c_ok; }
+                    else         { bg = c_err_bg; bd = c_err; tc = c_err; }
+                } else if (r == 3u && v != 0u) {
+                    bg = c_warn_bg; bd = c_warn; tc = c_warn;
+                }
+                emit_rect(ASM_CMD_RECT_FILL, cx, by, cell_w, cell_h, bg);
+                emit_rect(ASM_CMD_RECT_STROKE, cx, by, cell_w, cell_h, bd);
+
+                char ch[2];
+                if (r == 3u && !hex_mode) ch[0] = v ? '^' : '.';
+                else ch[0] = "0123456789ABCDEF"[v & 0xFu];
+                emit_text_n(cx + cell_w / 2, mid_y, ch, 1u, tc, 12, TF_BOLD | TF_CENTER);
             }
-            emit_rect(ASM_CMD_RECT_FILL, cx, by, cell_w, cell_h, bg);
-            emit_rect(ASM_CMD_RECT_STROKE, cx, by, cell_w, cell_h, bd);
-
-            char ch[2];
-            if (r == 3u && !hex_mode) ch[0] = v ? '^' : '.';
-            else ch[0] = "0123456789ABCDEF"[v & 0xFu];
-            emit_text_n(cx + cell_w / 2, by + 15, ch, 1u, tc, 12, TF_BOLD | TF_CENTER);
+            char vbuf[24];
+            u32 vn = 0u;
+            if (r != 3u && g.unit <= 16u) {
+                vn += fmt_u32_dec(vbuf + vn, row_vals[r]);
+                vbuf[vn++] = ' ';
+            }
+            vn += fmt_hex(vbuf + vn, row_vals[r], hex_digs);
+            emit_text_n(W - pad, mid_y, vbuf, vn, r == 1u ? c_text : c_dim, 10, TF_RIGHT);
+            by += cell_h + 4;
         }
-        char vbuf[24];
-        u32 vn = 0u;
-        if (r != 3u && g.unit <= 16u) {
-            vn += fmt_u32_dec(vbuf + vn, row_vals[r]);
-            vbuf[vn++] = ' ';
+        y = by + 4;
         }
-        vn += fmt_hex(vbuf + vn, row_vals[r], hex_digs);
-        emit_text_n(W - pad - 10, by + 15, vbuf, vn, r == 1u ? c_text : c_dim, 11, TF_RIGHT);
-        by += cell_h + 4;
-    }
-    y += bit_box_h + 8;
 
-    /* --- SECTION 3: LEXED & SYNTAX-HIGHLIGHTED CODE VIEW --- */
-    u32 vis_lines = g.line_count > 0u ? g.line_count : 1u;
-    if (vis_lines > 12u) vis_lines = 12u;
-    i32 line_h = 20;
-    i32 code_h = 24 + (i32)vis_lines * line_h + (g.error_count > 0u ? 22 : 0);
+    /* --- SECTION 3: LEXED CODE VIEW (Standalone workbench or on syntax error) --- */
+    if (show_lexer) {
+        u32 vis_lines = g.line_count > 0u ? g.line_count : 1u;
+        if (vis_lines > 12u) vis_lines = 12u;
+        i32 line_h = 20;
 
-    emit_rect(ASM_CMD_RECT_FILL, pad, y, W - pad * 2, code_h, c_surf);
-    emit_rect(ASM_CMD_RECT_STROKE, pad, y, W - pad * 2, code_h, c_border);
-    emit_text(pad + 8, y + 15, "WASM LEXER & PROGRAM", c_dim, 10, TF_BOLD);
+        emit_text(pad, y + 11, "LEXER TOKENS", c_dim, 9, TF_BOLD);
+        char tcnt[24];
+        u32 tn = fmt_u32_dec(tcnt, g.tok_count);
+        const char *tsuf = " TOK";
+        for (u32 k = 0u; tsuf[k]; k++) tcnt[tn++] = tsuf[k];
+        emit_text_n(W - pad, y + 11, tcnt, tn, c_dim, 9, TF_RIGHT);
 
-    char tcnt[24];
-    u32 tn = fmt_u32_dec(tcnt, g.tok_count);
-    const char *tsuf = " TOKENS";
-    for (u32 k = 0u; tsuf[k]; k++) tcnt[tn++] = tsuf[k];
-    emit_text_n(W - pad - 10, y + 15, tcnt, tn, c_dim, 10, TF_RIGHT);
-
-    i32 cy = y + 22;
-    i32 active_ln = -1;
-    if (g.selected_trace >= 0 && (u32)g.selected_trace < g.trace_count) {
-        active_ln = (i32)g.trace[g.selected_trace].line_idx;
-    } else if (g.pc < g.insn_count) {
-        active_ln = (i32)g.insns[g.pc].line_idx;
-    }
-
-    u32 ti = 0u;
-    for (u32 ln = 0u; ln < vis_lines; ln++) {
-        if ((i32)ln == active_ln) {
-            emit_rect(ASM_CMD_RECT_FILL, pad + 2, cy, W - pad * 2 - 4, line_h, c_warn_bg);
+        i32 cy = y + 20;
+        i32 active_ln = -1;
+        if (g.selected_trace >= 0 && (u32)g.selected_trace < g.trace_count) {
+            active_ln = (i32)g.trace[g.selected_trace].line_idx;
+        } else if (g.pc < g.insn_count) {
+            active_ln = (i32)g.insns[g.pc].line_idx;
         }
-        /* Line gutter */
-        char lnb[6];
-        u32 lnn = fmt_u32_dec(lnb, ln + 1u);
-        emit_text_n(pad + 24, cy + 14, lnb, lnn, c_dim, 11, TF_RIGHT);
-        emit_line(pad + 30, cy, pad + 30, cy + line_h, c_border);
 
-        /* Render lexed tokens with exact per-token syntax colors */
-        while (ti < g.tok_count && g.toks[ti].line < ln) ti++;
-        i32 tx = pad + 38;
-        while (ti < g.tok_count && g.toks[ti].line == ln) {
-            const AsmToken *tk = &g.toks[ti++];
-            u32 col = c_text;
-            u32 flg = 0u;
-            if (tk->kind == ASM_TOK_MNEM)         { col = c_accent; flg = TF_BOLD; }
-            else if (tk->kind == ASM_TOK_REG)     { col = c_reg;    flg = TF_BOLD; }
-            else if (tk->kind == ASM_TOK_IMM)     { col = c_warn;   }
-            else if (tk->kind == ASM_TOK_SYM)     { col = c_sym;    flg = TF_BOLD; }
-            else if (tk->kind == ASM_TOK_LABEL)   { col = c_ok;     flg = TF_BOLD; }
-            else if (tk->kind == ASM_TOK_COMMENT) { col = c_dim;    }
-            else if (tk->kind == ASM_TOK_ERROR)   { col = c_err;    flg = TF_BOLD; }
+        u32 ti = 0u;
+        for (u32 ln = 0u; ln < vis_lines; ln++) {
+            i32 mid_y = cy + line_h / 2;
+            if ((i32)ln == active_ln) {
+                emit_rect(ASM_CMD_RECT_FILL, 0, cy, W, line_h, c_warn_bg);
+            }
+            char lnb[6];
+            u32 lnn = fmt_u32_dec(lnb, ln + 1u);
+            emit_text_n(pad + 16, mid_y, lnb, lnn, c_dim, 10, TF_RIGHT);
+            emit_line(pad + 22, cy, pad + 22, cy + line_h, c_border);
 
-            i32 tok_x = pad + 38 + (i32)tk->col * 7;
-            if (tok_x < tx) tok_x = tx;
-            emit_text_n(tok_x, cy + 14, g.src + tk->offset, tk->len, col, 12, flg);
-            tx = tok_x + (i32)tk->len * 7 + 4;
+            while (ti < g.tok_count && g.toks[ti].line < ln) ti++;
+            i32 tx = pad + 28;
+            while (ti < g.tok_count && g.toks[ti].line == ln) {
+                const AsmToken *tk = &g.toks[ti++];
+                u32 col = c_text;
+                u32 flg = 0u;
+                if (tk->kind == ASM_TOK_MNEM)         { col = c_accent; flg = TF_BOLD; }
+                else if (tk->kind == ASM_TOK_REG)     { col = c_reg;    flg = TF_BOLD; }
+                else if (tk->kind == ASM_TOK_IMM)     { col = c_warn;   }
+                else if (tk->kind == ASM_TOK_SYM)     { col = c_sym;    flg = TF_BOLD; }
+                else if (tk->kind == ASM_TOK_LABEL)   { col = c_ok;     flg = TF_BOLD; }
+                else if (tk->kind == ASM_TOK_COMMENT) { col = c_dim;    }
+                else if (tk->kind == ASM_TOK_ERROR)   { col = c_err;    flg = TF_BOLD; }
+
+                i32 tok_x = pad + 28 + (i32)tk->col * 7;
+                if (tok_x < tx) tok_x = tx;
+                emit_text_n(tok_x, mid_y, g.src + tk->offset, tk->len, col, 11, flg);
+                tx = tok_x + (i32)tk->len * 7 + 4;
+            }
+            cy += line_h;
         }
-        cy += line_h;
-    }
+        if (g.error_count > 0u) {
+            emit_rect(ASM_CMD_RECT_FILL, 0, cy, W, 20, c_err_bg);
+            emit_text(pad, cy + 10, g.error_msg, c_err, 10, TF_BOLD);
+            cy += 20;
+        }
+        y = cy + 4;
+        }
 
-    if (g.error_count > 0u) {
-        emit_rect(ASM_CMD_RECT_FILL, pad + 2, cy, W - pad * 2 - 4, 20, c_err_bg);
-        emit_text(pad + 8, cy + 14, g.error_msg, c_err, 11, TF_BOLD);
-    }
-    y += code_h + 8;
+    /* --- SECTION 4: COMPACT CLICKABLE TRACE (TAP ROW TO SCRUB) --- */
+    u32 show_tr = g.trace_count < 6u ? g.trace_count : 6u;
+    emit_text(pad, y + 11, "TRACE (TAP TO SCRUB)", c_dim, 9, TF_BOLD);
+    i32 ty = y + 20;
 
-    /* --- SECTION 4: EXECUTION TRACE (CLICKABLE IN WASM) --- */
-    u32 show_tr = g.trace_count < 8u ? g.trace_count : 8u;
-    i32 tr_h = 26 + (show_tr > 0u ? (i32)show_tr * 22 : 24);
-    emit_rect(ASM_CMD_RECT_FILL, pad, y, W - pad * 2, tr_h, c_surf);
-    emit_rect(ASM_CMD_RECT_STROKE, pad, y, W - pad * 2, tr_h, c_border);
-    emit_text(pad + 8, y + 16, "WASM EXECUTION TRACE (TAP ROW TO SCRUB)", c_dim, 10, TF_BOLD);
-
-    i32 ty = y + 22;
     if (show_tr == 0u) {
-        emit_text(pad + 8, ty + 14, "Click Step or Run to execute inside WebAssembly.", c_dim, 11, 0u);
+        emit_text(pad, ty + 10, "Edit an op or value to run instantly in WASM.", c_dim, 10, 0u);
+        ty += 22;
     } else {
         u32 start_t = g.trace_count > show_tr ? (g.trace_count - show_tr) : 0u;
         for (u32 k = 0u; k < show_tr; k++) {
             u32 tidx = start_t + k;
             const AsmTraceFrame *tf = &g.trace[tidx];
             int is_sel = (g.selected_trace == (i32)tidx);
+            i32 row_h = 20;
             if (is_sel) {
-                emit_rect(ASM_CMD_RECT_FILL, pad + 2, ty, W - pad * 2 - 4, 20, c_warn_bg);
+                emit_rect(ASM_CMD_RECT_FILL, 0, ty, W, row_h, c_warn_bg);
             }
             if (g.hit_count < ASM_MAX_TRACE) {
                 g.hit_boxes[g.hit_count].y0 = ty;
-                g.hit_boxes[g.hit_count].y1 = ty + 20;
+                g.hit_boxes[g.hit_count].y1 = ty + row_h;
                 g.hit_boxes[g.hit_count].trace_idx = (i32)tidx;
                 g.hit_count++;
             }
@@ -1048,28 +1063,30 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 dark_mode) {
                 rn += fmt_hex(row + rn, tf->mem_addr, 2u);
                 row[rn++] = ']';
             } else if (tf->branch_taken) {
-                const char *br = "BRANCH TAKEN";
+                const char *br = "BRANCH";
                 for (u32 m = 0u; br[m]; m++) row[rn++] = br[m];
             }
-            emit_text_n(pad + 8, ty + 14, row, rn, is_sel ? c_text : c_dim, 11, is_sel ? TF_BOLD : 0u);
+            emit_text_n(pad, ty + row_h / 2, row, rn, is_sel ? c_text : c_dim, 11, is_sel ? TF_BOLD : 0u);
 
-            u32 bo = popcnt32(tf->diff_mask);
-            if (bo == 0u) {
-                emit_text(W - pad - 10, ty + 14, "MATCH", c_ok, 11, TF_BOLD | TF_RIGHT);
-            } else {
-                char eb[16];
-                u32 en = fmt_u32_dec(eb, bo);
-                const char *es = " off";
-                for (u32 m = 0u; es[m]; m++) eb[en++] = es[m];
-                emit_text_n(W - pad - 10, ty + 14, eb, en, c_err, 11, TF_RIGHT);
+            if (!hide_bits) {
+                u32 bo = popcnt32(tf->diff_mask);
+                if (bo == 0u) {
+                    emit_text(W - pad, ty + row_h / 2, "MATCH", c_ok, 10, TF_BOLD | TF_RIGHT);
+                } else {
+                    char eb[16];
+                    u32 en = fmt_u32_dec(eb, bo);
+                    const char *es = " off";
+                    for (u32 m = 0u; es[m]; m++) eb[en++] = es[m];
+                    emit_text_n(W - pad, ty + row_h / 2, eb, en, c_err, 10, TF_RIGHT);
+                }
             }
-            ty += 22;
+            ty += row_h + 1;
         }
     }
-    y += tr_h + pad;
+    y = ty + 4;
 
     g.frame_height = (u32)y;
-    g.cmds[0].h = y; /* update full-height background fill */
+    g.cmds[0].h = y;
     return g.cmd_count;
 }
 

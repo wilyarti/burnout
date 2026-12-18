@@ -617,9 +617,9 @@ details.mt-addr-details > summary::-webkit-details-marker {
 .asm-env-host {
   width: 100%;
   overflow-x: hidden;
-  border: 1px solid var(--nk-border, #c8c1b4);
-  background: var(--nk-bg, #f5f2eb);
-  margin-top: 6px;
+  border: none;
+  background: transparent;
+  margin-top: 0;
 }
 .asm-env-canvas {
   display: block;

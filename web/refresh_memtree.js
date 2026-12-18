@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.132';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.132';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.134';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.134';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -2846,16 +2846,7 @@ export function createMemTreeController({
     const isPowered = rid >= 10 ? (countRepaired10() >= 10) : (!ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1);
 
     // Header card with large bespoke hardware SVG
-    const head = h('div', 'hw-sb-head');
-    const chip = h('div', 'hw-sb-chip');
-    chip.appendChild(createHwStageSvg(rid, 'rf-hw-svg'));
-    const hTxt = h('div', 'hw-sb-head-txt');
-    hTxt.append(
-      h('strong', '', `${stage.short} · Mini Execution Sandbox`),
-      h('span', 'mono', `${SHAPE_NAMES[shape] || ''} · Budget ${pLen}/${budgetSize} · Par ${parSize}`)
-    );
-    head.append(chip, hTxt);
-    hwSandboxEl.appendChild(head);
+    /* Stage title & budget already shown in modal header — render canvas flush */
 
     if (rid >= 10) {
       const fixed = countRepaired10();
@@ -2997,14 +2988,7 @@ export function createMemTreeController({
       [7,  (sim.initRegs?.t2 ?? 0) >>> 0],
     ];
     const initMem = rid >= 3 ? [[0, sim.bad0 >>> 0], [1, sim.good0 >>> 0]] : null;
-    const wasmSec = h('div', 'hw-sb-section');
-    const wasmKick = h('div', 'hw-sb-kicker');
-    wasmKick.append(
-      h('span', '', `WASM Execution Canvas (${sim.bits}-bit)`),
-      h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
-    );
-    wasmSec.append(wasmKick, hwAsmHost);
-    hwSandboxEl.appendChild(wasmSec);
+    hwSandboxEl.appendChild(hwAsmHost);
     hwAsm.sync({
       unitBits: sim.bits,
       targetReg: rid === 3 ? 5 : 10,

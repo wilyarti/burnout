@@ -3897,3 +3897,60 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 .hw-sb-details[open] > summary.hw-sb-summary > span:first-child::before {
   content: '▾ ';
 }
+
+/* Mobile full-screen modals, zero nested borders, compact transport toolbar */
+#rf-tb-drone.rf-transport {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rf-tb-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (max-width: 759px) {
+  #rf-hw-modal.rf-sheet,
+  #rf-course-modal.rf-sheet {
+    padding: 0;
+  }
+
+  #rf-hw-modal .rf-hw-modal-card,
+  #rf-course-modal .rf-hw-modal-card {
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    max-height: 100dvh;
+    border: 0;
+  }
+
+  .rf-hw-modal-body {
+    padding: 6px 0;
+    gap: 6px;
+  }
+
+  .rf-hw-modal-col {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .rf-hw-sandbox {
+    border-top: 0;
+    padding: 0;
+  }
+
+  .rf-hw-sandbox .hw-sb-section,
+  .rf-hw-sandbox .hw-tutor-box {
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding: 8px;
+  }
+
+  .rf-hw-modal-editor .mt-region {
+    border: 0;
+    padding: 0;
+    background: transparent;
+  }
+}
