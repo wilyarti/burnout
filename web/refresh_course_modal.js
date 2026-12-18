@@ -3,7 +3,7 @@
 // Reuses web/core.wasm C puzzle VM, debugger, registers, palette & test checker directly (zero copies, strict CSP).
 import { loadCore } from './core.js?v=20261215.37';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.137';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.139';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -1336,9 +1336,9 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
       const primaryOutReg = outRegs.length > 0 ? outRegs[0] : (inRegs.length > 0 ? inRegs[0] : 1);
       const initRegPairs = [];
       for (let r = 1; r < curSim.regCount; r++) {
-        initRegPairs.push([r, (curSim.inRegs[r] | 0) >>> 0]);
+        initRegPairs.push([r, (curSim.initRegs[r] | 0) >>> 0]);
       }
-      const badV = (curSim.inRegs[primaryOutReg] | 0) >>> 0;
+      const badV = (curSim.initRegs[primaryOutReg] | 0) >>> 0;
       const goodV = (curSim.wantRegs[primaryOutReg] | 0) >>> 0;
       rightCol.appendChild(courseAsmHost);
       courseAsm.sync({

@@ -6,9 +6,9 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
-import { createMemTreeController } from './refresh_memtree.js?v=20261218.138';
+import { createMemTreeController } from './refresh_memtree.js?v=20261218.139';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.138';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.139';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -582,7 +582,7 @@ function runLoop(ts) {
       if (qDone) {
         const q = QUESTS[qDone - 1];
         hintLevel = 0;
-        if (lockin) lockin.trigger(ex.rf_row_mask(ex.rf_drone_y()), ex.rf_run_len(), { squashEl: $('rf-canvas').parentElement, regEl: $('rf-canvas').parentElement, codeEl: $('rf-prog') });
+        if (lockin) lockin.trigger(typeof ex.rf_row_mask === 'function' ? ex.rf_row_mask(ex.rf_drone_y()) : 0, ex.rf_run_len(), { squashEl: $('rf-canvas').parentElement, regEl: $('rf-canvas').parentElement, codeEl: $('rf-prog') });
         const detailNote = showDetails ? (' ' + LATCH_DETAIL) : '';
         showBanner(`★ Quest done: ${q.name} (+${q.reward} B)!${detailNote}`, true);
         saveProgress();
