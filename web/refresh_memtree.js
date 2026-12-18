@@ -1299,6 +1299,7 @@ export function createMemTreeController({
       emit('region_repaired', { rid: ridBefore, bounty, isPar: isStar, progSize, budgetSize, steps });
       saveState();
       if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
+      if (onRegionRepaired && !wasRepaired) onRegionRepaired(ridBefore, bounty, null);
     } else if (outcome === 1) {
       lastRunTone = 'is-warn';
       lastLoopHint = tooLongHint;
