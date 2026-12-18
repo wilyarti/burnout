@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.137';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.137';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.138';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.138';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -1636,7 +1636,8 @@ export function createMemTreeController({
     // Real RV32I Program Editor & Runner
     const progWrap = h('div', 'mt-prog-box');
     const progHead = h('div', 'mt-prog-head');
-    const asmFile = `${(stage.short || 'prog').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.s`;
+    const stageMeta = HW_STAGES[rid] || { short: 'prog' };
+    const asmFile = `${(stageMeta.short || 'prog').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.s`;
     progHead.append(h('strong', 'mono', `${asmFile} · ${pLen}/${budgetSize} · par ${parSize}`));
     const txtBtn = h('button', 'rf-sbtn' + (mtTextMode ? ' is-save' : ''), mtTextMode ? '🧱 Blocks' : '⌨ Text');
     txtBtn.type = 'button';
