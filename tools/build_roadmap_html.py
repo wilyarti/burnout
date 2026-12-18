@@ -328,7 +328,7 @@ def build_html(data: dict) -> str:
     border: 1px solid var(--border-strong); color: var(--text-dim);
   }}
 
-  /* Complete Mainframe Circuit Board Unit */
+  /* Complete Real FR-4 Mainframe PCB Unit */
   .unit-panel {{
     background: var(--surface); border: 2px solid var(--border-strong);
     margin-bottom: 18px; padding: 12px 14px;
@@ -344,51 +344,50 @@ def build_html(data: dict) -> str:
     display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   }}
   .unit-slider {{ width: 150px; accent-color: var(--accent); cursor: pointer; }}
-  .unit-svg-wrap {{ width: 100%; overflow-x: auto; }}
+  .unit-svg-wrap {{ width: 100%; overflow-x: auto; background: #0a100d; padding: 6px; border: 1px solid #1e2e26; }}
   .unit-svg {{
-    display: block; width: 100%; min-width: 640px; height: auto; user-select: none;
+    display: block; width: 100%; min-width: 680px; height: auto; user-select: none;
   }}
-  .pcb-board {{ fill: #0e1e18; stroke: #2c4a3e; stroke-width: 2.5; }}
-  .pcb-zone {{ fill: rgba(255,255,255,0.03); stroke: #28473b; stroke-width: 1; stroke-dasharray: 4 3; }}
-  .pcb-zone-lbl {{
-    fill: #7fa896; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+  .pcb-trace {{
+    fill: none; stroke: #1d5c3b; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+    transition: stroke 180ms ease, filter 180ms ease;
   }}
-  .pcb-silk {{
-    fill: #9ec4b2; font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em;
-  }}
-  .pcb-hole {{ fill: #09130f; stroke: #d4a84f; stroke-width: 2; }}
-  .pcb-bus {{
-    fill: none; stroke: #284238; stroke-width: 2.5; stroke-linecap: square; stroke-linejoin: miter;
+  .pcb-trace-thin {{
+    fill: none; stroke: #195134; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round;
     transition: stroke 180ms ease;
   }}
-  .pcb-bus.is-pwr {{ stroke: #473822; }}
-  .pcb-bus.is-lit {{ stroke: #22c55e; stroke-width: 3; }}
-  .pcb-bus.is-lit.is-pwr {{ stroke: #f59e0b; stroke-width: 3; }}
-  .pcb-bus.is-active {{ stroke: #60a5fa; stroke-width: 3; stroke-dasharray: 6 4; }}
-  .pcb-bus-lbl {{
-    fill: #6d9685; font-family: var(--mono); font-size: 8px; font-weight: 700;
+  .pcb-trace.is-pwr {{ stroke: #2c6e49; stroke-width: 3.2; }}
+  .pcb-trace.is-lit {{ stroke: #4ade80; filter: url(#glow-g); }}
+  .pcb-trace-thin.is-lit {{ stroke: #4ade80; }}
+  .pcb-trace.is-lit.is-pwr {{ stroke: #fbbf24; filter: url(#glow-a); }}
+  .pcb-trace.is-active {{ stroke: #38bdf8; stroke-dasharray: 5 4; }}
+  .pcb-silk {{
+    fill: rgba(235, 245, 238, 0.82); font-family: var(--mono); font-size: 8.5px; font-weight: 700; letter-spacing: 0.06em;
+  }}
+  .pcb-ref {{
+    fill: rgba(226, 238, 230, 0.72); font-family: var(--mono); font-size: 7.5px; font-weight: 700;
   }}
   .pcb-ic {{ cursor: pointer; }}
-  .pcb-ic-body {{
-    fill: #16222c; stroke: #445a6b; stroke-width: 1.6; transition: fill 180ms ease, stroke 180ms ease;
+  .pcb-ic:hover .pcb-pkg {{ stroke: #94a3b8; }}
+  .pcb-pkg {{
+    fill: url(#ic-epoxy); stroke: #0a0d12; stroke-width: 1.4;
+    transition: stroke 180ms ease;
   }}
-  .pcb-ic-pin {{ stroke: #8c98ad; stroke-width: 1.5; }}
-  .pcb-ic.is-done .pcb-ic-body {{ fill: #123324; stroke: #22c55e; stroke-width: 2; }}
-  .pcb-ic.is-done .pcb-ic-pin {{ stroke: #22c55e; }}
-  .pcb-ic.is-active .pcb-ic-body {{ fill: #2b2210; stroke: #f59e0b; stroke-width: 2.4; }}
-  .pcb-ic.is-active .pcb-ic-pin {{ stroke: #f59e0b; }}
-  .pcb-ic.is-selected .pcb-ic-body {{ stroke: #60a5fa; stroke-width: 2.8; }}
-  .pcb-ic-tag {{ fill: #8ba3b8; font-family: var(--mono); font-size: 8px; font-weight: 700; }}
-  .pcb-ic-name {{ fill: #e6edf7; font-family: var(--mono); font-size: 10.5px; font-weight: 800; }}
-  .pcb-ic-sub {{ fill: #9bb0c4; font-family: var(--mono); font-size: 8px; }}
-  .pcb-ic.is-done .pcb-ic-sub {{ fill: #86efac; }}
-  .pcb-ic.is-active .pcb-ic-sub {{ fill: #fde68a; }}
-  .pcb-led {{ fill: #334155; }}
-  .pcb-ic.is-done .pcb-led {{ fill: #22c55e; }}
-  .pcb-ic.is-active .pcb-led {{ fill: #f59e0b; }}
-  .pcb-oled-bg {{ fill: #070b10; stroke: #334155; stroke-width: 1; }}
-  .pcb-oled-px {{ fill: #1e293b; }}
-  .pcb-ic.is-done .pcb-oled-px.is-on {{ fill: #22c55e; }}
+  .pcb-ic.is-selected .pcb-pkg {{ stroke: #38bdf8; stroke-width: 2.4; }}
+  .pcb-ic.is-active .pcb-pkg {{ stroke: #fbbf24; stroke-width: 2.1; }}
+  .pcb-ic.is-done .pcb-pkg {{ stroke: #22c55e; stroke-width: 1.8; }}
+  .pcb-pad {{ fill: url(#enig-gold); }}
+  .pcb-lead {{ fill: url(#tin-lead); }}
+  .pcb-laser-ref {{ fill: #94a3b8; font-family: var(--mono); font-size: 7.5px; font-weight: 700; }}
+  .pcb-laser-name {{ fill: #e2e8f0; font-family: var(--mono); font-size: 10px; font-weight: 800; letter-spacing: 0.04em; }}
+  .pcb-laser-sub {{ fill: #7b8ca3; font-family: var(--mono); font-size: 7.5px; }}
+  .pcb-ic.is-done .pcb-laser-sub {{ fill: #4ade80; }}
+  .pcb-ic.is-active .pcb-laser-sub {{ fill: #fbbf24; }}
+  .pcb-smd-led {{ fill: #26303d; stroke: #0f172a; stroke-width: 0.7; }}
+  .pcb-ic.is-done .pcb-smd-led {{ fill: #22c55e; filter: url(#glow-g); }}
+  .pcb-ic.is-active .pcb-smd-led {{ fill: #f59e0b; filter: url(#glow-a); }}
+  .pcb-oled-px {{ fill: #122029; }}
+  .pcb-ic.is-done .pcb-oled-px.is-on {{ fill: #38bdf8; filter: url(#glow-g); }}
   .unit-footer {{
     margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
@@ -582,12 +581,12 @@ function buildUnitBoardPanel() {{
   const title = el('div', 'unit-title');
   const onlineTxt = state.bringUpStep >= 11 ? 'CPU BOOTED (11/11)' : `${{state.bringUpStep}}/10 SUBSYSTEMS ONLINE`;
   title.append(
-    el('span', '', 'Complete Machine Unit · BURNOUT Mainframe PCB'),
+    el('span', '', 'BURNOUT Mainframe PCB · Physical Board View'),
     el('span', 'pill ' + (state.bringUpStep >= 11 ? 'is-ok' : 'is-accent'), onlineTxt)
   );
 
   const ctrls = el('div', 'unit-controls');
-  const sliderLbl = el('span', 'mono toc-sub', `Bring-Up Step: ${{state.bringUpStep}}/11`);
+  const sliderLbl = el('span', 'mono toc-sub', `Bring-Up: ${{state.bringUpStep}}/11`);
   const slider = document.createElement('input');
   slider.type = 'range';
   slider.min = '0';
@@ -602,7 +601,7 @@ function buildUnitBoardPanel() {{
     render();
   }});
 
-  const playBtn = el('button', 'ctrl-btn', state.animTimer ? '⏸ Pause' : '▶ Animate Bring-Up');
+  const playBtn = el('button', 'ctrl-btn', state.animTimer ? '⏸ Pause' : '▶ Power-On Sequence');
   playBtn.type = 'button';
   playBtn.addEventListener('click', () => {{
     if (state.animTimer) {{
@@ -627,88 +626,207 @@ function buildUnitBoardPanel() {{
   head.append(title, ctrls);
   panel.appendChild(head);
 
-  // Build Complete Unit PCB SVG (viewBox 860 x 370)
   const svg = s('svg', {{
-    viewBox: '0 0 860 370',
+    viewBox: '0 0 880 410',
     class: 'unit-svg',
     role: 'img',
-    'aria-label': 'Complete BURNOUT mainframe circuit board showing how all 11 hardware bring-up stages connect into one machine',
+    'aria-label': 'Physical FR-4 green PCB of the BURNOUT mainframe showing all 11 repairable ICs, copper traces, capacitors, crystal oscillator, and edge connector',
   }});
 
-  // Main PCB green-black substrate + brass mounting holes + silkscreen
-  svg.appendChild(s('rect', {{ x: 6, y: 6, width: 848, height: 358, class: 'pcb-board' }}));
-  for (const [cx, cy] of [[22, 22], [838, 22], [22, 348], [838, 348]]) {{
-    svg.appendChild(s('circle', {{ cx, cy, r: 5.5, class: 'pcb-hole' }}));
+  // Defs: realistic FR-4 solder mask, fiberglass weave pattern, matte epoxy ICs, brushed IHS, ENIG gold, LED glow
+  const defs = s('defs');
+  const pat = s('pattern', {{ id: 'fr4-weave', width: 8, height: 8, patternUnits: 'userSpaceOnUse' }});
+  pat.appendChild(s('rect', {{ width: 8, height: 8, fill: '#0f3d26' }}));
+  pat.appendChild(s('path', {{ d: 'M0 0 H8 M0 4 H8 M0 0 V8 M4 0 V8', stroke: '#134a2e', 'stroke-width': 0.6 }}));
+  defs.appendChild(pat);
+
+  const gEpoxy = s('linearGradient', {{ id: 'ic-epoxy', x1: '0', y1: '0', x2: '1', y2: '1' }});
+  gEpoxy.appendChild(s('stop', {{ offset: '0%', 'stop-color': '#272c35' }}));
+  gEpoxy.appendChild(s('stop', {{ offset: '100%', 'stop-color': '#12151a' }}));
+  defs.appendChild(gEpoxy);
+
+  const gIhs = s('linearGradient', {{ id: 'cpu-ihs', x1: '0', y1: '0', x2: '1', y2: '1' }});
+  gIhs.appendChild(s('stop', {{ offset: '0%', 'stop-color': '#cbd5e1' }}));
+  gIhs.appendChild(s('stop', {{ offset: '50%', 'stop-color': '#94a3b8' }}));
+  gIhs.appendChild(s('stop', {{ offset: '100%', 'stop-color': '#64748b' }}));
+  defs.appendChild(gIhs);
+
+  const gGold = s('linearGradient', {{ id: 'enig-gold', x1: '0', y1: '0', x2: '0', y2: '1' }});
+  gGold.appendChild(s('stop', {{ offset: '0%', 'stop-color': '#f5d061' }}));
+  gGold.appendChild(s('stop', {{ offset: '100%', 'stop-color': '#b78628' }}));
+  defs.appendChild(gGold);
+
+  const gTin = s('linearGradient', {{ id: 'tin-lead', x1: '0', y1: '0', x2: '0', y2: '1' }});
+  gTin.appendChild(s('stop', {{ offset: '0%', 'stop-color': '#e2e8f0' }}));
+  gTin.appendChild(s('stop', {{ offset: '100%', 'stop-color': '#94a3b8' }}));
+  defs.appendChild(gTin);
+
+  const gCap = s('radialGradient', {{ id: 'alu-cap', cx: '35%', cy: '35%', r: '65%' }});
+  gCap.appendChild(s('stop', {{ offset: '0%', 'stop-color': '#f1f5f9' }}));
+  gCap.appendChild(s('stop', {{ offset: '70%', 'stop-color': '#94a3b8' }}));
+  gCap.appendChild(s('stop', {{ offset: '100%', 'stop-color': '#475569' }}));
+  defs.appendChild(gCap);
+
+  const mkGlow = (id, col) => {{
+    const f = s('filter', {{ id, x: '-40%', y: '-40%', width: '180%', height: '180%' }});
+    f.appendChild(s('feDropShadow', {{ dx: 0, dy: 0, stdDeviation: 2.2, 'flood-color': col, 'flood-opacity': 0.9 }}));
+    return f;
+  }};
+  defs.appendChild(mkGlow('glow-g', '#22c55e'));
+  defs.appendChild(mkGlow('glow-a', '#f59e0b'));
+  svg.appendChild(defs);
+
+  // 1. Routed FR-4 PCB Substrate with notched PCI-style bottom edge connector
+  svg.appendChild(s('path', {{
+    d: 'M24 14 H856 L868 26 V362 L856 374 H650 V398 H250 V374 H24 L12 362 V26 Z',
+    fill: 'url(#fr4-weave)', stroke: '#1f6b43', 'stroke-width': 2.4,
+  }}));
+  // Subtle inner copper pour keepout outline
+  svg.appendChild(s('rect', {{ x: 24, y: 24, width: 832, height: 338, fill: 'none', stroke: '#185435', 'stroke-width': 1.2 }}));
+
+  // Gold ENIG edge-connector fingers along bottom tab (PCIe/bus edge)
+  for (let fx = 262; fx <= 634; fx += 12) {{
+    if (fx > 420 && fx < 444) continue; // keying notch gap
+    svg.appendChild(s('rect', {{ x: fx, y: 376, width: 7, height: 20, rx: 1, fill: 'url(#enig-gold)' }}));
   }}
-  svg.appendChild(s('text', {{ x: 38, y: 25, class: 'pcb-silk' }}, 'BURNOUT MAINFRAME UNIT · REV 4.2 · EMP RECOVERY ARCHITECTURE'));
+  // Keying notch on edge connector
+  svg.appendChild(s('rect', {{ x: 424, y: 382, width: 16, height: 18, fill: '#0a100d' }}));
 
-  // 4 Architectural Zones on the single PCB
-  svg.appendChild(s('rect', {{ x: 24, y: 40, width: 196, height: 306, class: 'pcb-zone' }}));
-  svg.appendChild(s('text', {{ x: 34, y: 55, class: 'pcb-zone-lbl' }}, 'ZONE 1 · POWER & CLOCKS'));
+  // 4 Gold-plated NPTH mounting holes with annular rings
+  for (const [cx, cy] of [[32, 34], [848, 34], [32, 354], [848, 354]]) {{
+    svg.appendChild(s('circle', {{ cx, cy, r: 10, fill: 'url(#enig-gold)' }}));
+    svg.appendChild(s('circle', {{ cx, cy, r: 6, fill: '#0a100d' }}));
+    for (let a = 0; a < 8; a++) {{
+      const ang = (a * Math.PI) / 4;
+      svg.appendChild(s('circle', {{ cx: cx + Math.cos(ang) * 8, cy: cy + Math.sin(ang) * 8, r: 1.1, fill: '#0a100d' }}));
+    }}
+  }}
 
-  svg.appendChild(s('rect', {{ x: 236, y: 40, width: 364, height: 186, class: 'pcb-zone' }}));
-  svg.appendChild(s('text', {{ x: 246, y: 55, class: 'pcb-zone-lbl' }}, 'ZONE 2 · DRAM & CACHE MEMORY BUS'));
+  // Ground-plane stitching vias around board perimeter
+  const via = (vx, vy, r = 2.6) => {{
+    const vg = s('g');
+    vg.appendChild(s('circle', {{ cx: vx, cy: vy, r, fill: 'url(#enig-gold)' }}));
+    vg.appendChild(s('circle', {{ cx: vx, cy: vy, r: r * 0.45, fill: '#09150f' }}));
+    svg.appendChild(vg);
+  }};
+  for (let vx = 80; vx <= 800; vx += 60) {{ via(vx, 32, 2.2); via(vx, 358, 2.2); }}
 
-  svg.appendChild(s('rect', {{ x: 236, y: 238, width: 364, height: 108, class: 'pcb-zone' }}));
-  svg.appendChild(s('text', {{ x: 246, y: 253, class: 'pcb-zone-lbl' }}, 'ZONE 3 · DISPLAY, SERIAL I/O & DMA'));
+  // Board Silkscreen
+  svg.appendChild(s('text', {{ x: 54, y: 40, class: 'pcb-silk' }}, 'BURNOUT-MF42  REV 4.2  94V-0  E314159  FR-4'));
+  svg.appendChild(s('text', {{ x: 690, y: 40, class: 'pcb-silk' }}, 'RV32I EMP-RECOVERY'));
 
-  svg.appendChild(s('rect', {{ x: 616, y: 40, width: 220, height: 306, class: 'pcb-zone' }}));
-  svg.appendChild(s('text', {{ x: 626, y: 55, class: 'pcb-zone-lbl' }}, 'ZONE 4 · MAINFRAME CPU'));
-
-  // External DC Power Jack entering left edge into R0
-  svg.appendChild(s('rect', {{ x: 6, y: 84, width: 18, height: 32, fill: '#334155', stroke: '#94a3b8', 'stroke-width': 1.2 }}));
-  svg.appendChild(s('text', {{ x: 30, y: 74, class: 'pcb-bus-lbl' }}, '+12V IN'));
-
-  // Architectural Copper Traces (power rails in amber when lit, data/memory buses in green when lit)
+  // 2. 45-degree Chamfered Copper Bus Traces (multi-lane realistic PCB routing)
   const traces = [
-    {{ req: 0,  pwr: true,  d: 'M24 100 H44' }},                                   // DC In -> R0
-    {{ req: 0,  pwr: true,  d: 'M122 126 V154' }},                                 // R0 PWR_EN -> R1 PMIC
-    {{ req: 1,  pwr: true,  d: 'M122 214 V252' }},                                 // R1 PMIC -> R2 PERIPH_EN
-    {{ req: 1,  pwr: true,  d: 'M200 176 H648 V124' }},                            // R1 4-Rail Power Spine -> CPU CORE
-    {{ req: 2,  pwr: false, d: 'M200 282 H224 V98 H254' }},                        // R2 Clocks -> R3 DRAM_CFG
-    {{ req: 2,  pwr: false, d: 'M200 296 H254' }},                                 // R2 Periph En -> R7 RX_SYNC
-    {{ req: 3,  pwr: false, d: 'M394 98 H434' }},                                  // R3 DRAM_CFG -> R4 DRAM Bank
-    {{ req: 4,  pwr: false, d: 'M510 126 V154' }},                                 // R4 DRAM Bank -> R6 Bad-Page Table
-    {{ req: 4,  pwr: false, d: 'M584 98 H648' }},                                  // R4 -> CPU Memory Port
-    {{ req: 5,  pwr: false, d: 'M726 248 V266' }},                                 // CPU -> R5 OLED Status Bezel
-    {{ req: 6,  pwr: false, d: 'M434 182 H394' }},                                 // R6 Page Table -> R9 Spare-Row PPR
-    {{ req: 7,  pwr: false, d: 'M394 298 H434' }},                                 // R7 RX_SYNC -> R8 DMA_RING
-    {{ req: 8,  pwr: false, d: 'M584 298 H628 V212 H648' }},                       // R8 DMA_RING -> CPU DMA Port
-    {{ req: 9,  pwr: false, d: 'M324 210 V224 H608 V162 H648' }},                  // R9 PPR_MAP -> CPU Clean RAM Bus
+    // DC Barrel Jack -> R0 PWR_EN -> R1 PMIC -> Power spine to CPU & DRAM
+    {{ req: 0, pwr: true,  d: 'M30 98 H64' }},
+    {{ req: 0, pwr: true,  d: 'M134 128 V146 L142 154 V168' }},
+    {{ req: 1, pwr: true,  d: 'M142 224 V246 L134 254 V268' }},
+    {{ req: 1, pwr: true,  d: 'M208 182 H234 L246 170 H604 L622 152 H652' }},
+    {{ req: 1, pwr: true,  d: 'M208 190 H238 L250 178 H608 L626 160 H652', thin: true }},
+    // R2 PERIPH_EN -> Clock & Bus enables to R3 DRAM_CFG & R7 RX_SYNC
+    {{ req: 2, pwr: false, d: 'M208 286 H232 L246 272 V110 L258 98 H274' }},
+    {{ req: 2, pwr: false, d: 'M208 298 H248 L258 308 H274' }},
+    // R3 DRAM_CFG -> R4 DRAM BANK (parallel 3-lane memory bus)
+    {{ req: 3, pwr: false, d: 'M404 92 H446' }},
+    {{ req: 3, pwr: false, d: 'M404 98 H446', thin: true }},
+    {{ req: 3, pwr: false, d: 'M404 104 H446', thin: true }},
+    // R4 DRAM BANK -> CPU Memory Port & R6 PAGE_TBL
+    {{ req: 4, pwr: false, d: 'M586 92 H634 L646 104 H652' }},
+    {{ req: 4, pwr: false, d: 'M586 98 H630 L642 110 H652', thin: true }},
+    {{ req: 4, pwr: false, d: 'M516 126 V164' }},
+    // R6 PAGE_TBL -> R9 PPR_MAP
+    {{ req: 6, pwr: false, d: 'M446 196 H404' }},
+    {{ req: 6, pwr: false, d: 'M446 202 H404', thin: true }},
+    // R9 PPR_MAP -> CPU Clean Remap Bus
+    {{ req: 9, pwr: false, d: 'M339 224 V242 L351 254 H614 L632 236 V186 H652' }},
+    // R7 RX_SYNC -> R8 DMA_RING -> CPU DMA Port
+    {{ req: 7, pwr: false, d: 'M404 304 H446' }},
+    {{ req: 7, pwr: false, d: 'M404 310 H446', thin: true }},
+    {{ req: 8, pwr: false, d: 'M586 304 H618 L636 286 V218 H652' }},
+    // CPU -> R5 OLED FPC Ribbon
+    {{ req: 5, pwr: false, d: 'M734 252 V276' }},
+    {{ req: 5, pwr: false, d: 'M742 252 V276', thin: true }},
+    {{ req: 5, pwr: false, d: 'M726 252 V276', thin: true }},
   ];
 
   for (const tr of traces) {{
     const isLit = state.bringUpStep > tr.req;
     const isAct = state.bringUpStep === tr.req;
-    const cls = 'pcb-bus' + (tr.pwr ? ' is-pwr' : '') + (isLit ? ' is-lit' : (isAct ? ' is-active' : ''));
+    const base = tr.thin ? 'pcb-trace-thin' : 'pcb-trace';
+    const cls = base + (tr.pwr ? ' is-pwr' : '') + (isLit ? ' is-lit' : (isAct ? ' is-active' : ''));
     svg.appendChild(s('path', {{ d: tr.d, class: cls }}));
   }}
 
-  // Bus Silkscreen Labels
-  svg.appendChild(s('text', {{ x: 416, y: 171, class: 'pcb-bus-lbl' }}, '3V3 / 1V8 / DDR / CORE RAILS'));
-  svg.appendChild(s('text', {{ x: 594, y: 92, class: 'pcb-bus-lbl' }}, 'MEM BUS'));
-  svg.appendChild(s('text', {{ x: 594, y: 292, class: 'pcb-bus-lbl' }}, 'DMA'));
+  // Vias at key trace turns
+  for (const [vx, vy] of [[246, 170], [604, 170], [246, 272], [614, 254], [618, 304], [425, 98], [425, 199], [425, 307]]) {{
+    via(vx, vy, 2.8);
+  }}
 
-  // All 11 Hardware Subsystems placed physically on the unit PCB
+  // 3. Realistic Physical Discrete Components (DC Barrel Jack, Caps, Inductor, Crystal, SMD Resistors)
+  // J1: DC Power Barrel Jack on left edge
+  svg.appendChild(s('rect', {{ x: 6, y: 78, width: 32, height: 40, rx: 2, fill: '#181c22', stroke: '#475569', 'stroke-width': 1.2 }}));
+  svg.appendChild(s('rect', {{ x: 6, y: 88, width: 10, height: 20, fill: '#94a3b8' }}));
+  svg.appendChild(s('text', {{ x: 10, y: 72, class: 'pcb-ref' }}, 'J1 +12V'));
+
+  // Electrolytic Aluminum Capacitors (C1, C2, C3 near power rail)
+  const drawElecCap = (cx, cy, r, ref) => {{
+    svg.appendChild(s('circle', {{ cx, cy, r: r + 1.5, fill: '#0b1410' }}));
+    svg.appendChild(s('circle', {{ cx, cy, r, fill: 'url(#alu-cap)', stroke: '#334155', 'stroke-width': 1 }}));
+    svg.appendChild(s('path', {{ d: `M${{cx - r * 0.7}} ${{cy - r * 0.7}} A${{r}} ${{r}} 0 0 1 ${{cx + r * 0.7}} ${{cy - r * 0.7}} Z`, fill: '#1e293b' }}));
+    svg.appendChild(s('line', {{ x1: cx - r * 0.55, y1: cy + 1, x2: cx + r * 0.55, y2: cy + 1, stroke: '#475569', 'stroke-width': 0.9 }}));
+    svg.appendChild(s('text', {{ x: cx - 7, y: cy + r + 9, class: 'pcb-ref' }}, ref));
+  }};
+  drawElecCap(44, 154, 10, 'C1');
+  drawElecCap(44, 196, 10, 'C2');
+  drawElecCap(44, 240, 8.5, 'C3');
+
+  // L1: Shielded Power Inductor (4R7) beside PMIC
+  svg.appendChild(s('rect', {{ x: 214, y: 122, width: 22, height: 22, rx: 3, fill: '#272c35', stroke: '#64748b', 'stroke-width': 1.2 }}));
+  svg.appendChild(s('circle', {{ cx: 225, cy: 133, r: 7.5, fill: '#1e242c', stroke: '#475569', 'stroke-width': 1 }}));
+  svg.appendChild(s('text', {{ x: 217, y: 136, class: 'pcb-laser-ref' }}, '4R7'));
+  svg.appendChild(s('text', {{ x: 218, y: 118, class: 'pcb-ref' }}, 'L1'));
+
+  // Y1: 24.000 MHz Metallic Quartz Crystal Oscillator next to R2 PERIPH_EN
+  svg.appendChild(s('rect', {{ x: 34, y: 278, width: 20, height: 34, rx: 8, fill: 'url(#tin-lead)', stroke: '#475569', 'stroke-width': 1.1 }}));
+  svg.appendChild(s('rect', {{ x: 38, y: 282, width: 12, height: 26, rx: 5, fill: '#cbd5e1', stroke: '#94a3b8', 'stroke-width': 0.8 }}));
+  svg.appendChild(s('text', {{ x: 36, y: 273, class: 'pcb-ref' }}, 'Y1'));
+  svg.appendChild(s('text', {{ x: 28, y: 322, class: 'pcb-ref' }}, '24MHz'));
+
+  // SMD Ceramic Capacitors & 0603 Resistors scattered authentically near IC power pins
+  const drawSmd = (x, y, horiz, isCap) => {{
+    const w = horiz ? 10 : 5;
+    const h = horiz ? 5 : 10;
+    svg.appendChild(s('rect', {{ x, y, width: w, height: h, fill: 'url(#tin-lead)' }}));
+    svg.appendChild(s('rect', {{
+      x: horiz ? x + 2 : x, y: horiz ? y : y + 2,
+      width: horiz ? w - 4 : w, height: horiz ? h : h - 4,
+      fill: isCap ? '#a16207' : '#111827',
+    }}));
+  }};
+  for (const [sx, sy, hz, cap] of [
+    [280, 56, true, true], [300, 56, true, true], [360, 56, true, false],
+    [460, 56, true, true], [485, 56, true, true], [550, 56, true, false],
+    [280, 146, true, true], [460, 146, true, true], [540, 146, true, false],
+    [280, 342, true, true], [460, 342, true, true], [540, 342, true, false],
+    [664, 62, true, true], [684, 62, true, true], [760, 62, true, true], [780, 62, true, false],
+    [822, 112, false, true], [822, 134, false, false], [822, 198, false, true],
+  ]) {{
+    drawSmd(sx, sy, hz, cap);
+  }}
+
+  // 4. All 11 Real IC Packages (with ENIG gold pads, gull-wing leads, Pin-1 dot, laser etching, SMD LEDs)
   const chips = [
-    // Zone 1: Power & Clocks (Left)
-    {{ id: 0,  x: 44,  y: 72,  w: 156, h: 54, tag: 'R0 · 1-BIT',  name: 'PWR_EN',    sub: 'Power-On Latch' }},
-    {{ id: 1,  x: 44,  y: 154, w: 156, h: 60, tag: 'R1 · 4-BIT',  name: 'FAULT_CLR', sub: '4-Rail PMIC' }},
-    {{ id: 2,  x: 44,  y: 252, w: 156, h: 60, tag: 'R2 · 8-BIT',  name: 'PERIPH_EN', sub: 'Clock & Bus Gate' }},
-
-    // Zone 2: Memory & Cache (Center-Top)
-    {{ id: 3,  x: 254, y: 72,  w: 140, h: 54, tag: 'R3 · 1×8',    name: 'DRAM_CFG',  sub: 'MMIO Ctrl Reg' }},
-    {{ id: 4,  x: 434, y: 72,  w: 150, h: 54, tag: 'R4 · 12×8',   name: 'DRAM BANK', sub: 'Bank 1 Scrubber' }},
-    {{ id: 9,  x: 254, y: 154, w: 140, h: 56, tag: 'R9 · 32×32',  name: 'PPR_MAP',   sub: 'Spare-Row Remap' }},
-    {{ id: 6,  x: 434, y: 154, w: 150, h: 56, tag: 'R6 · 16×32',  name: 'PAGE_TBL',  sub: 'L2 Bad-Page Map' }},
-
-    // Zone 3: Serial I/O & DMA (Center-Bottom)
-    {{ id: 7,  x: 254, y: 270, w: 140, h: 56, tag: 'R7 · 12×8',   name: 'RX_SYNC',   sub: 'Serial Bit-Slip' }},
-    {{ id: 8,  x: 434, y: 270, w: 150, h: 56, tag: 'R8 · 16×32',  name: 'DMA_RING',  sub: 'Circular DMA' }},
-
-    // Zone 4: Mainframe CPU & Status OLED Bezel (Right)
-    {{ id: 10, x: 648, y: 76,  w: 156, h: 172, tag: 'R10 · RESET', name: 'CPU CORE',  sub: 'RV32I Mainframe' }},
-    {{ id: 5,  x: 648, y: 266, w: 156, h: 64,  tag: 'R5 · 16×16',  name: 'OLED VRAM', sub: 'Status Display' }},
+    {{ id: 0,  ref: 'U1',  x: 64,  y: 74,  w: 140, h: 52, tag: 'R0 · 1-BIT',  name: 'PWR_EN',    sub: 'MOSFET LATCH' }},
+    {{ id: 1,  ref: 'U2',  x: 68,  y: 168, w: 140, h: 56, tag: 'R1 · 4-BIT',  name: 'PMIC-4R',   sub: 'FAULT_CLR' }},
+    {{ id: 2,  ref: 'U3',  x: 68,  y: 268, w: 140, h: 56, tag: 'R2 · 8-BIT',  name: 'PERIPH_EN', sub: 'CLK / IO GATE' }},
+    {{ id: 3,  ref: 'U4',  x: 274, y: 72,  w: 130, h: 54, tag: 'R3 · 1×8',    name: 'DRAM_CFG',  sub: 'MMIO CTRL' }},
+    {{ id: 4,  ref: 'U5',  x: 446, y: 72,  w: 140, h: 54, tag: 'R4 · 12×8',   name: 'DRAM-B1',   sub: 'BANK SCRUB' }},
+    {{ id: 9,  ref: 'U10', x: 274, y: 168, w: 130, h: 56, tag: 'R9 · 32×32',  name: 'PPR_MAP',   sub: 'SPARE REMAP' }},
+    {{ id: 6,  ref: 'U7',  x: 446, y: 168, w: 140, h: 56, tag: 'R6 · 16×32',  name: 'L2-PAGES',  sub: 'BAD-PAGE TBL' }},
+    {{ id: 7,  ref: 'U8',  x: 274, y: 276, w: 130, h: 56, tag: 'R7 · 12×8',   name: 'RX_SYNC',   sub: 'SERIAL PHY' }},
+    {{ id: 8,  ref: 'U9',  x: 446, y: 276, w: 140, h: 56, tag: 'R8 · 16×32',  name: 'DMA_RING',  sub: '16W RING BUF' }},
+    {{ id: 10, ref: 'U11', x: 652, y: 82,  w: 158, h: 170, tag: 'R10 · RESET', name: 'RV32I-CPU', sub: 'MAINFRAME' }},
+    {{ id: 5,  ref: 'DS1', x: 652, y: 276, w: 158, h: 66,  tag: 'R5 · 16×16',  name: 'OLED-16',   sub: 'STATUS VRAM' }},
   ];
 
   for (const c of chips) {{
@@ -716,49 +834,74 @@ function buildUnitBoardPanel() {{
     const isAct = state.bringUpStep === c.id;
     const isSel = state.selectedId === c.id;
     const cls = 'pcb-ic' + (isDone ? ' is-done' : (isAct ? ' is-active' : '')) + (isSel ? ' is-selected' : '');
-    const g = s('g', {{ class: cls, tabindex: '0', role: 'button', 'aria-label': `R${{c.id}} ${{c.name}} — ${{c.sub}}` }});
+    const g = s('g', {{ class: cls, tabindex: '0', role: 'button', 'aria-label': `R${{c.id}} ${{c.name}} (${{c.ref}}) — ${{c.sub}}` }});
 
-    // IC pins
-    const pins = c.id === 10 ? 7 : 5;
-    for (let i = 0; i < pins; i++) {{
-      const px = c.x + 14 + i * ((c.w - 28) / (pins - 1));
-      g.appendChild(s('line', {{ x1: px, y1: c.y - 4, x2: px, y2: c.y, class: 'pcb-ic-pin' }}));
-      g.appendChild(s('line', {{ x1: px, y1: c.y + c.h, x2: px, y2: c.y + c.h + 4, class: 'pcb-ic-pin' }}));
-    }}
-    if (c.id === 10) {{
-      for (let i = 0; i < 6; i++) {{
-        const py = c.y + 18 + i * ((c.h - 36) / 5);
-        g.appendChild(s('line', {{ x1: c.x - 4, y1: py, x2: c.x, y2: py, class: 'pcb-ic-pin' }}));
-        g.appendChild(s('line', {{ x1: c.x + c.w, y1: py, x2: c.x + c.w + 4, y2: py, class: 'pcb-ic-pin' }}));
+    // Silkscreen RefDes above chip
+    g.appendChild(s('text', {{ x: c.x + 2, y: c.y - 8, class: 'pcb-ref' }}, c.ref));
+
+    // Gold ENIG pads + Silver Gull-Wing IC leads
+    if (c.id !== 5) {{
+      const topPins = c.id === 10 ? 12 : 8;
+      for (let i = 0; i < topPins; i++) {{
+        const px = c.x + 10 + i * ((c.w - 20) / (topPins - 1));
+        g.appendChild(s('rect', {{ x: px - 2, y: c.y - 7, width: 4, height: 7, class: 'pcb-pad' }}));
+        g.appendChild(s('rect', {{ x: px - 1.3, y: c.y - 5, width: 2.6, height: 5, class: 'pcb-lead' }}));
+        g.appendChild(s('rect', {{ x: px - 2, y: c.y + c.h, width: 4, height: 7, class: 'pcb-pad' }}));
+        g.appendChild(s('rect', {{ x: px - 1.3, y: c.y + c.h, width: 2.6, height: 5, class: 'pcb-lead' }}));
+      }}
+      if (c.id === 10) {{
+        for (let i = 0; i < 11; i++) {{
+          const py = c.y + 12 + i * ((c.h - 24) / 10);
+          g.appendChild(s('rect', {{ x: c.x - 7, y: py - 2, width: 7, height: 4, class: 'pcb-pad' }}));
+          g.appendChild(s('rect', {{ x: c.x - 5, y: py - 1.3, width: 5, height: 2.6, class: 'pcb-lead' }}));
+          g.appendChild(s('rect', {{ x: c.x + c.w, y: py - 2, width: 7, height: 4, class: 'pcb-pad' }}));
+          g.appendChild(s('rect', {{ x: c.x + c.w, y: py - 1.3, width: 5, height: 2.6, class: 'pcb-lead' }}));
+        }}
+      }}
+    }} else {{
+      // Copper-amber FPC ribbon cable entering OLED top edge
+      g.appendChild(s('rect', {{ x: c.x + 56, y: c.y - 10, width: 44, height: 12, fill: '#b45309', stroke: '#78350f', 'stroke-width': 1 }}));
+      for (let rx = c.x + 61; rx < c.x + 96; rx += 5) {{
+        g.appendChild(s('line', {{ x1: rx, y1: c.y - 10, x2: rx, y2: c.y + 2, stroke: '#f5d061', 'stroke-width': 1.2 }}));
       }}
     }}
 
-    g.appendChild(s('rect', {{ x: c.x, y: c.y, width: c.w, height: c.h, class: 'pcb-ic-body' }}));
-    g.appendChild(s('rect', {{ x: c.x + c.w - 14, y: c.y + 7, width: 7, height: 7, class: 'pcb-led' }}));
+    // Matte-black epoxy IC package with slight corner bevel
+    g.appendChild(s('rect', {{ x: c.x, y: c.y, width: c.w, height: c.h, rx: 2, class: 'pcb-pkg' }}));
 
-    g.appendChild(s('text', {{ x: c.x + 10, y: c.y + 15, class: 'pcb-ic-tag' }}, c.tag));
-    g.appendChild(s('text', {{ x: c.x + 10, y: c.y + 33, class: 'pcb-ic-name' }}, c.name));
-    const stText = isDone ? '● ONLINE' : (isAct ? '◐ NEXT TO REPAIR' : c.sub);
-    g.appendChild(s('text', {{ x: c.x + 10, y: c.y + 47, class: 'pcb-ic-sub' }}, stText));
+    // Pin-1 laser dimple in top-left corner
+    g.appendChild(s('circle', {{ cx: c.x + 7, cy: c.y + 7, r: 2.2, fill: '#0b0e14', stroke: '#475569', 'stroke-width': 0.7 }}));
 
-    // Special visual details inside key ICs
+    // 0603 SMD Status LED mounted next to top-right corner of the IC
+    g.appendChild(s('rect', {{ x: c.x + c.w - 15, y: c.y + 6, width: 9, height: 5, rx: 0.8, class: 'pcb-smd-led' }}));
+
     if (c.id === 10) {{
-      // CPU internal die square
-      g.appendChild(s('rect', {{ x: c.x + 26, y: c.y + 66, width: c.w - 52, height: 68, fill: isDone ? '#052e16' : '#0f172a', stroke: isDone ? '#22c55e' : '#475569', 'stroke-width': 1.5 }}));
-      g.appendChild(s('text', {{ x: c.x + c.w / 2, y: c.y + 98, 'text-anchor': 'middle', class: 'pcb-ic-name' }}, isDone ? 'BOOTED' : 'HALTED'));
-      g.appendChild(s('text', {{ x: c.x + c.w / 2, y: c.y + 114, 'text-anchor': 'middle', class: 'pcb-ic-sub' }}, isDone ? 'ECALL OK' : 'RESET HELD'));
-    }} else if (c.id === 5) {{
-      // Mini 4x4 OLED display panel inside R5
-      const ox = c.x + c.w - 42;
-      const oy = c.y + 20;
-      g.appendChild(s('rect', {{ x: ox, y: oy, width: 32, height: 28, class: 'pcb-oled-bg' }}));
-      const pat = [0,1,1,0, 1,1,1,1, 1,0,0,1, 0,1,1,0];
-      for (let py = 0; py < 4; py++) {{
-        for (let px = 0; px < 4; px++) {{
-          g.appendChild(s('rect', {{
-            x: ox + 4 + px * 6.5, y: oy + 4 + py * 5.5, width: 4.5, height: 4,
-            class: 'pcb-oled-px' + (pat[py * 4 + px] ? ' is-on' : ''),
-          }}));
+      // Brushed Aluminum IHS Heatspreader on CPU Core
+      g.appendChild(s('rect', {{ x: c.x + 18, y: c.y + 22, width: c.w - 36, height: c.h - 44, rx: 4, fill: 'url(#cpu-ihs)', stroke: '#475569', 'stroke-width': 1.4 }}));
+      g.appendChild(s('rect', {{ x: c.x + 24, y: c.y + 28, width: c.w - 48, height: c.h - 56, rx: 2, fill: 'none', stroke: 'rgba(15,23,42,0.35)', 'stroke-width': 1 }}));
+      g.appendChild(s('text', {{ x: c.x + c.w / 2, y: c.y + 56, 'text-anchor': 'middle', fill: '#0f172a', class: 'mono', 'font-size': 8.5, 'font-weight': 800 }}, 'R10 · RESET VECTOR'));
+      g.appendChild(s('text', {{ x: c.x + c.w / 2, y: c.y + 84, 'text-anchor': 'middle', fill: '#0f172a', class: 'mono', 'font-size': 13, 'font-weight': 900 }}, 'RV32I-CPU'));
+      g.appendChild(s('text', {{ x: c.x + c.w / 2, y: c.y + 106, 'text-anchor': 'middle', fill: isDone ? '#14532d' : '#334155', class: 'mono', 'font-size': 10, 'font-weight': 800 }}, isDone ? '● BOOTED' : (isAct ? '◐ READY' : '○ HALTED')));
+      g.appendChild(s('text', {{ x: c.x + c.w / 2, y: c.y + 126, 'text-anchor': 'middle', fill: '#334155', class: 'mono', 'font-size': 7.5, 'font-weight': 700 }}, 'ZERO ULTRA 2026'));
+    }} else {{
+      g.appendChild(s('text', {{ x: c.x + 14, y: c.y + 16, class: 'pcb-laser-ref' }}, c.tag));
+      g.appendChild(s('text', {{ x: c.x + 10, y: c.y + 33, class: 'pcb-laser-name' }}, c.name));
+      const stText = isDone ? '● ONLINE' : (isAct ? '◐ NEXT REPAIR' : c.sub);
+      g.appendChild(s('text', {{ x: c.x + 10, y: c.y + 47, class: 'pcb-laser-sub' }}, stText));
+
+      if (c.id === 5) {{
+        // Glass OLED window with 4x4 pixel emblem
+        const ox = c.x + c.w - 46;
+        const oy = c.y + 18;
+        g.appendChild(s('rect', {{ x: ox, y: oy, width: 38, height: 34, rx: 1, fill: '#04090e', stroke: '#334155', 'stroke-width': 1.2 }}));
+        const pat = [0,1,1,0, 1,1,1,1, 1,0,0,1, 0,1,1,0];
+        for (let py = 0; py < 4; py++) {{
+          for (let px = 0; px < 4; px++) {{
+            g.appendChild(s('rect', {{
+              x: ox + 5 + px * 7.5, y: oy + 5 + py * 6.5, width: 5.5, height: 4.5,
+              class: 'pcb-oled-px' + (pat[py * 4 + px] ? ' is-on' : ''),
+            }}));
+          }}
         }}
       }}
     }}
@@ -783,10 +926,10 @@ function buildUnitBoardPanel() {{
   const foot = el('div', 'unit-footer');
   const activeRegion = DATA.regions[state.selectedId] || DATA.regions[0];
   const activeEdu = DATA.stage_edu[state.selectedId] || {{ hw: '' }};
-  foot.appendChild(el('div', '', `Selected: R${{activeRegion.id}} · ${{activeRegion.title}} — ${{activeEdu.hw}}`));
+  foot.appendChild(el('div', '', `Selected IC: R${{activeRegion.id}} · ${{activeRegion.title}} — ${{activeEdu.hw}}`));
 
   const leg = el('div', 'unit-legend');
-  for (const [cls, lbl] of [['leg-off', 'Offline'], ['leg-act', 'Next to Repair'], ['leg-on', 'Online']]) {{
+  for (const [cls, lbl] of [['leg-off', 'Unpowered'], ['leg-act', 'Next to Repair'], ['leg-on', 'Energized / Online']]) {{
     const sp = el('span', '');
     sp.append(el('span', 'leg-dot ' + cls), document.createTextNode(lbl));
     leg.appendChild(sp);
