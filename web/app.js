@@ -2,6 +2,7 @@
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.132';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import { createBloom } from './bloom.js?v=20261215.23';
@@ -536,6 +537,43 @@ function updateRegs(changed) {
 }
 
 // ---------- program ----------
+let owAsm = null;
+function ensureOverworldAsmCanvas() {
+  if (!owAsm) {
+    const host = $('ow-asm-canvas-host');
+    if (host) owAsm = mountAsmCanvas(host);
+  }
+  return owAsm;
+}
+function syncOverworldAsmCanvas() {
+  const inst = ensureOverworldAsmCanvas();
+  if (!inst || !ex || !C) return;
+  const n = ex.prog_len();
+  const lines = [];
+  for (let i = 0; i < n; i++) lines.push(C.s('line_text', i));
+  const nregs = ex.reg_count();
+  let targetReg = 1;
+  const initRegs = [];
+  for (let r = 1; r < nregs; r++) {
+    const v = ex.reg_value(r) >>> 0;
+    initRegs.push([r, v]);
+    if (ex.reg_role(r) & 2) targetReg = r;
+  }
+  const want = (ex.reg_role(targetReg) & 2) ? (ex.reg_want(targetReg) >>> 0) : (ex.reg_value(targetReg) >>> 0);
+  const bad = ex.reg_value(targetReg) >>> 0;
+  const unitBits = (want <= 0xFF && bad <= 0xFF && typeof ex.puzzle_id === 'function' && ex.puzzle_id() <= 12) ? 8 : 32;
+  inst.sync({
+    unitBits,
+    targetReg,
+    badVal: bad,
+    goodVal: want,
+    initRegs,
+    source: lines.join('\n'),
+    runSteps: n > 0 ? 64 : 0,
+    selectedTrace: -1,
+  });
+}
+
 function renderProg() {
   const ol = $('prog'); ol.replaceChildren(); lineEls = [];
   const n = ex.prog_len(), bytes = ex.insn_bytes(), nregs = ex.reg_count();
@@ -586,6 +624,7 @@ function renderProg() {
   endEl = h('li', 'line end mono', '— end of program —');
   ol.append(endEl);
   $('add').disabled = n >= ex.prog_max();
+  syncOverworldAsmCanvas();
 }
 function edited(focusLine = -1) {
   stopRun();

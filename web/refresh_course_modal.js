@@ -3,6 +3,7 @@
 // Reuses web/core.wasm C puzzle VM, debugger, registers, palette & test checker directly (zero copies, strict CSP).
 import { loadCore } from './core.js?v=20261215.37';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.132';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -462,6 +463,13 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
   let solvedInModal = loadLearnedPuzzles();
   let lastCheckMsg = '';
   let lastCheckOk = false;
+  const courseAsmHost = h('div', 'asm-env-host');
+  const courseAsm = mountAsmCanvas(courseAsmHost, {
+    onTraceSelect(idx) {
+      sandboxStepIdx = idx;
+      renderUI();
+    },
+  });
   let showHint = false;
   let activeSetIdx = 0;
   // -1 = final execution state, -2 = initial inputs before step 1, >=0 = index in trace
@@ -1321,272 +1329,35 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
       vBox.appendChild(vList);
       rightCol.appendChild(vBox);
 
-      // 2. Inputs & Outputs Inspector (bit / nibble / byte / word width-matched + active mask preview)
-      const ioSec = h('div', 'hw-sb-section');
-      const ioKick = h('div', 'hw-sb-kicker');
-      ioKick.append(
-        h('span', '', `Inputs & Outputs (${widthLabel})`),
+      // 2-4. Standardised WASM Execution Environment Canvas (Lexer + Unit Types + Trace)
+      const asmLines = isWarmup
+        ? warmupProg.map(fmtWarmupAsm)
+        : Array.from({ length: curPlen }, (_, idx) => readCoreStr(cx, 'line_text', idx));
+      const primaryOutReg = outRegs.length > 0 ? outRegs[0] : (inRegs.length > 0 ? inRegs[0] : 1);
+      const initRegPairs = [];
+      for (let r = 1; r < curSim.regCount; r++) {
+        initRegPairs.push([r, (curSim.inRegs[r] | 0) >>> 0]);
+      }
+      const badV = (curSim.inRegs[primaryOutReg] | 0) >>> 0;
+      const goodV = (curSim.wantRegs[primaryOutReg] | 0) >>> 0;
+      const wasmSec = h('div', 'hw-sb-section');
+      const wasmKick = h('div', 'hw-sb-kicker');
+      wasmKick.append(
+        h('span', '', `WASM Execution Canvas (${widthLabel})`),
         h('span', 'mono', mismatches.length === 0 ? '✓ Match' : `${mismatches.length} mismatch`)
       );
-      ioSec.appendChild(ioKick);
-
-      const renderBitRow = (lbl, val, wantVal, mode, decOverride = null) => {
-        const row = h('div', 'hw-sb-bit-row');
-        row.appendChild(h('span', 'hw-sb-bit-lbl', lbl));
-        const cells = h('div', 'hw-sb-bits');
-        if (bitWidth <= 16) {
-          for (let b = bitWidth - 1; b >= 0; b--) {
-            const bit = (val >>> b) & 1;
-            const gBit = (wantVal >>> b) & 1;
-            let cls = 'hw-sb-bit';
-            let txt = String(bit);
-            if (mode === 'out') cls += bit === gBit ? ' is-match' : ' is-mismatch';
-            else if (mode === 'diff') {
-              cls += bit ? ' is-flip' : '';
-              txt = bit ? '^' : '·';
-            } else if (mode === 'mask' && bit === 1) {
-              cls += ' is-mask1';
-            }
-            if (bitWidth > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
-            const cell = h('span', cls, txt);
-            cell.title = `Bit ${b}: ${bit}`;
-            cells.appendChild(cell);
-          }
-        } else {
-          for (let nib = 7; nib >= 0; nib--) {
-            const shift = nib * 4;
-            const nv = (val >>> shift) & 0xF;
-            const gv = (wantVal >>> shift) & 0xF;
-            let cls = 'hw-sb-bit';
-            if (mode === 'out') cls += nv === gv ? ' is-match' : ' is-mismatch';
-            else if (mode === 'diff' && nv !== 0) cls += ' is-flip';
-            const cell = h('span', cls, nv.toString(16).toUpperCase());
-            cell.title = `Bits [${shift + 3}:${shift}] = 0x${nv.toString(16).toUpperCase()}`;
-            cells.appendChild(cell);
-          }
-        }
-        const maskedVal = (val >>> 0) & widthMask;
-        const maskedHex = bitWidth === 1 ? String(maskedVal & 1) : fmtHex(maskedVal, hexDigits);
-        const rightVal = mode === 'diff'
-          ? h('span', 'hw-sb-hex', maskedHex)
-          : h('span', 'mt-csb-dec', decOverride != null ? String(decOverride) : `${bitWidth === 1 ? (maskedVal & 1) : (val | 0)}`);
-        row.append(cells, rightVal);
-        if (mode !== 'diff' && bitWidth > 1) {
-          row.appendChild(h('span', 'hw-sb-hex', maskedHex));
-        }
-        return row;
-      };
-
-      const activeStep = curInsp || (curSim.trace.length ? curSim.trace[curSim.trace.length - 1] : null);
-      const maskOpSym = activeStep && activeStep.imm != null
-        ? (activeStep.opName === 'andi' ? '&' : activeStep.opName === 'ori' ? '|' : activeStep.opName === 'xori' ? '^' : null)
-        : null;
-
-      const renderBitHeaderRows = () => {
-        const frag = document.createDocumentFragment();
-        const posRow = h('div', 'hw-sb-bit-row is-hdr');
-        posRow.appendChild(h('span', 'hw-sb-bit-lbl', 'BITS'));
-        const posCells = h('div', 'hw-sb-bits');
-        if (bitWidth <= 16) {
-          for (let b = bitWidth - 1; b >= 0; b--) {
-            let cls = 'hw-sb-bit-hdr';
-            if (bitWidth > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
-            const c = h('span', cls, `b${b}`);
-            c.title = `Bit ${b} (value ${1 << b})`;
-            posCells.appendChild(c);
-          }
-        } else {
-          for (let nib = 7; nib >= 0; nib--) {
-            const c = h('span', 'hw-sb-bit-hdr', `n${nib}`);
-            c.title = `Hex nibble ${nib} (bits [${nib * 4 + 3}:${nib * 4}])`;
-            posCells.appendChild(c);
-          }
-        }
-        posRow.append(posCells, h('span', 'mt-csb-dec', 'DEC'));
-        if (bitWidth > 1) posRow.appendChild(h('span', 'hw-sb-hex', 'HEX'));
-        frag.appendChild(posRow);
-
-        if (bitWidth <= 8) {
-          const wtRow = h('div', 'hw-sb-bit-row is-hdr');
-          wtRow.appendChild(h('span', 'hw-sb-bit-lbl', 'VAL'));
-          const wtCells = h('div', 'hw-sb-bits');
-          for (let b = bitWidth - 1; b >= 0; b--) {
-            let cls = 'hw-sb-bit-hdr';
-            if (bitWidth > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
-            wtCells.appendChild(h('span', cls, String(1 << b)));
-          }
-          wtRow.append(wtCells, h('span', 'mt-csb-dec', ''));
-          if (bitWidth > 1) wtRow.appendChild(h('span', 'hw-sb-hex', ''));
-          frag.appendChild(wtRow);
-        }
-        return frag;
-      };
-
-      const bitTable = h('div', 'hw-sb-bit-table mono');
-      bitTable.appendChild(renderBitHeaderRows());
-      if (inRegs.length > 0 || maskOpSym) {
-        const inGrp = h('div', 'mt-csb-group');
-        inGrp.appendChild(h('div', 'mt-csb-sublbl', maskOpSym ? 'Inputs & Bitmask' : 'Inputs'));
-        for (const r of inRegs) {
-          inGrp.appendChild(renderBitRow(`${curSim.regNames[r]} IN`, curSim.initRegs[r], curSim.initRegs[r], 'raw'));
-        }
-        if (maskOpSym) {
-          inGrp.appendChild(renderBitRow(`MASK ${maskOpSym}`, activeStep.imm, 0, 'mask', activeStep.imm));
-        }
-        bitTable.appendChild(inGrp);
-      }
-      if (outRegs.length > 0) {
-        const outGrp = h('div', 'mt-csb-group');
-        outGrp.appendChild(h('div', 'mt-csb-sublbl', 'Outputs vs Expected'));
-        for (const r of outRegs) {
-          const curVal = curLiveRegs[r] | 0;
-          const wantVal = curSim.wantRegs[r] | 0;
-          const diffVal = (curVal ^ wantVal) >>> 0;
-          const outLbl = curInsp ? `S${curInsp.step} ${curSim.regNames[r]}` : `${curSim.regNames[r]} OUT`;
-          outGrp.append(
-            renderBitRow(outLbl, curVal, wantVal, 'out'),
-            renderBitRow('WANT', wantVal, wantVal, 'raw'),
-            renderBitRow('XOR', diffVal, 0, 'diff')
-          );
-        }
-        bitTable.appendChild(outGrp);
-      }
-      ioSec.appendChild(bitTable);
-      rightCol.appendChild(ioSec);
-
-      // 3. Live Sandbox Registers — show ONLY registers used by this puzzle or current program
-      const usedRegs = new Set();
-      for (let r = 0; r < curSim.regCount; r++) {
-        if (curSim.roles[r] !== 0) usedRegs.add(r);
-      }
-      if (isWarmup) {
-        for (const ins of warmupProg) {
-          const spec = WARMUP_OP_SPEC[ins.op] || { kind: 'imm' };
-          if (ins.rd >= 0 && ins.rd < curSim.regCount) usedRegs.add(ins.rd);
-          if (ins.rs1 >= 0 && ins.rs1 < curSim.regCount) usedRegs.add(ins.rs1);
-          if (spec.kind === 'reg' && ins.rs2 >= 0 && ins.rs2 < curSim.regCount) usedRegs.add(ins.rs2);
-        }
-      } else {
-        for (let i = 0; i < curPlen; i++) {
-          const op = cx.prog_op(i);
-          const nargs = cx.pal_nargs(op);
-          for (let a = 0; a < nargs; a++) {
-            if (cx.pal_kind(op, a) === 1) {
-              const r = cx.prog_arg(i, a) | 0;
-              if (r >= 0 && r < curSim.regCount) usedRegs.add(r);
-            }
-          }
-        }
-      }
-      for (const st of curSim.trace) {
-        for (let r = 0; r < curSim.regCount; r++) {
-          if (st.changedMask & (1 << r)) usedRegs.add(r);
-        }
-      }
-      if (curSim.discardedAny) usedRegs.add(0);
-      if (usedRegs.size === 0 && curSim.regCount > 1) usedRegs.add(1);
-      const visibleRegs = Array.from(usedRegs).sort((a, b) => a - b);
-
-      const regSec = h('div', 'hw-sb-section');
-      const regKick = h('div', 'hw-sb-kicker');
-      regKick.append(
-        h('span', '', `${visibleRegs.length === 1 ? 'Active Register' : 'Sandbox Registers'} (${bitWidth}-bit)`),
-        h('span', 'mono', curInitView
-          ? 'Initial'
-          : (curInsp
-            ? `After step ${curInsp.step} (line ${curInsp.pc + 1})`
-            : `Final (${curSim.trace.length} step${curSim.trace.length === 1 ? '' : 's'})`))
-      );
-      regSec.appendChild(regKick);
-
-      const regGrid = h('div', 'hw-sb-regs mono' + (visibleRegs.length === 1 ? ' is-single' : ''));
-      for (const r of visibleRegs) {
-        const role = curSim.roles[r];
-        const val = curLiveRegs[r] | 0;
-        const want = curSim.wantRegs[r] | 0;
-        const isOut = (role & 2) !== 0;
-        const isIn = (role & 1) !== 0;
-        const match = isOut && val === want;
-        const changed = curInsp && ((curInsp.changedMask & (1 << r)) !== 0);
-        const cell = h(
-          'div',
-          'hw-sb-reg mt-csb-reg' +
-            (changed ? ' is-changed' : '') +
-            (isOut ? (match ? ' is-ok' : ' is-out') : (isIn ? ' is-in' : ''))
-        );
-        const masked = (val >>> 0) & widthMask;
-        let mainValTxt;
-        let subVal;
-        if (bitWidth === 1) {
-          mainValTxt = String(masked & 1);
-          subVal = '1-bit';
-        } else if (bitWidth === 4) {
-          mainValTxt = fmtBin(masked, 4);
-          subVal = `${fmtHex(masked, 1)} · ${masked}`;
-        } else if (bitWidth === 8 && isWarmup) {
-          const b8 = fmtBin(masked, 8);
-          mainValTxt = `${b8.slice(0, 4)} ${b8.slice(4)}`;
-          subVal = `${fmtHex(masked, 2)} · ${masked}`;
-        } else {
-          mainValTxt = String(val);
-          subVal = fmtHex(masked, hexDigits);
-        }
-        const top = h('div', 'mt-csb-reg-top');
-        const regRoleLbl = regOptionLabel(r, curSim, visibleRegs.length === 1, unitNameForBits(bitWidth));
-        top.append(
-          h('span', 'hw-sb-reg-name', regRoleLbl),
-          h('strong', '', mainValTxt)
-        );
-        const sub = h('div', 'mt-csb-reg-sub');
-        const roleTxt = r === 0 ? 'always 0' : (role === 3 ? (match ? '✓ MATCH' : `→${want}`) : isOut ? (match ? '✓ MATCH' : `→${want}`) : isIn ? 'input' : 'temp');
-        sub.append(
-          h('span', '', subVal),
-          h('span', '', roleTxt)
-        );
-        cell.append(top, sub);
-        cell.title = `${curSim.regNames[r]} = ${val} (${bitWidth === 1 ? (masked & 1) : fmtHex(masked, hexDigits)})${isOut ? ` · target ${want}` : ''}`;
-        regGrid.appendChild(cell);
-      }
-      regSec.appendChild(regGrid);
-      rightCol.appendChild(regSec);
-
-      // 4. Step-by-Step Execution Trace
-      const traceSec = h('div', 'hw-sb-section');
-      const traceKick = h('div', 'hw-sb-kicker');
-      traceKick.append(
-        h('span', '', 'Step-by-Step Execution Trace'),
-        h('span', 'mono', `${curSim.trace.length} step${curSim.trace.length === 1 ? '' : 's'}`)
-      );
-      traceSec.appendChild(traceKick);
-
-      const traceList = h('div', 'hw-sb-trace mono');
-      if (curSim.trace.length === 0) {
-        traceList.appendChild(h('div', 'hw-sb-empty', 'Add instructions on the left, then click Step or any trace line to inspect exact register & bit changes.'));
-      } else {
-        curSim.trace.forEach((st, idx) => {
-          const isCur = !curInitView && (curInsp ? idx === curStepIdx : idx === curSim.trace.length - 1);
-          const row = h('button', 'hw-sb-step' + (isCur ? ' is-cur' : ''));
-          row.type = 'button';
-          let deltaTxt = 'no change';
-          if (st.discardedMask & 1) {
-            deltaTxt = 'x0 write ignored';
-          } else if (st.deltas.length > 0) {
-            deltaTxt = st.deltas.map((d) => `${d.name}: ${d.before}→${d.after}`).join(', ');
-          }
-          row.append(
-            h('span', 'hw-sb-step-idx', `#${st.step}`),
-            h('span', 'hw-sb-step-asm', `[${String(st.pc + 1).padStart(2, '0')}] ${st.asm}`),
-            h('span', 'hw-sb-step-delta', deltaTxt)
-          );
-          row.addEventListener('click', () => {
-            sandboxStepIdx = idx;
-            renderUI();
-          });
-          traceList.appendChild(row);
-        });
-      }
-      traceSec.appendChild(traceList);
-      rightCol.appendChild(traceSec);
+      wasmSec.append(wasmKick, courseAsmHost);
+      rightCol.appendChild(wasmSec);
+      courseAsm.sync({
+        unitBits: bitWidth,
+        targetReg: primaryOutReg,
+        badVal: badV,
+        goodVal: goodV,
+        initRegs: initRegPairs,
+        source: asmLines.join('\n'),
+        runSteps: curPlen > 0 ? MAX_SANDBOX_STEPS : 0,
+        selectedTrace: curInitView ? -1 : (curInsp ? curStepIdx : -1),
+      });
     }
 
     renderRightSandbox();

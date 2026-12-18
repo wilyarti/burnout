@@ -612,3 +612,17 @@ details.mt-addr-details > summary::-webkit-details-marker {
     min-height: 32px;
   }
 }
+
+/* Standardised WASM Code Execution Canvas host (web/lib/asm_env.js) */
+.asm-env-host {
+  width: 100%;
+  overflow-x: hidden;
+  border: 1px solid var(--nk-border, #c8c1b4);
+  background: var(--nk-bg, #f5f2eb);
+  margin-top: 6px;
+}
+.asm-env-canvas {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}

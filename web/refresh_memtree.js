@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261217.127';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.132';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.132';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -642,6 +643,18 @@ export function createMemTreeController({
   let activePcLine = 0;
   let pcSweepTimer = 0;
   let sandboxStepIdx = -1; // -1 = show final state after executing program; >=0 = inspect specific step
+  const hwAsmHost = h('div', 'asm-env-host');
+  const hwAsm = mountAsmCanvas(hwAsmHost, {
+    onTraceSelect(idx) {
+      stopPcSweep();
+      sandboxStepIdx = idx;
+      const rid = ex.mt_w_active_region();
+      const sim = simulateRegionTrace(rid);
+      if (sim.trace[idx]) activePcLine = sim.trace[idx].pc;
+      applyPcHighlightDom();
+      renderHwSandbox();
+    },
+  });
   let pendingFocusImmIdx = -1;
   let hwAlertsOpen = false;
   let lastAlertRid = -1;
@@ -2972,268 +2985,37 @@ export function createMemTreeController({
       hwSandboxEl.appendChild(buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits, isRepaired }));
     }
 
-    // 2. Bit-by-Bit Diff Inspector (collapsed by default on rid === 1 where Live Circuit already shows all 4 bits)
-    const hasCircuit = rid === 1;
-    const bitSec = hasCircuit ? h('details', 'hw-sb-section hw-sb-details') : h('div', 'hw-sb-section');
-    if (hasCircuit) {
-      if (pLen > 0 && diffBits.length > 0) bitSec.open = true;
-      const sum = h('summary', 'hw-sb-kicker hw-sb-summary');
-      sum.append(
-        h('span', '', `Bit Math Breakdown (BAD / GOOD / XOR)`),
-        h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
-      );
-      bitSec.appendChild(sum);
-    } else {
-      const bitKick = h('div', 'hw-sb-kicker');
-      bitKick.append(
-        h('span', '', `Row 0 Bit Inspector (${sim.bits}-bit)`),
-        h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
-      );
-      bitSec.appendChild(bitKick);
-    }
-
-    const bitTable = h('div', 'hw-sb-bit-table mono');
-    const hexDigits = Math.max(1, Math.ceil(sim.bits / 4));
-    const renderBitRow = (lbl, val, mode) => {
-      const row = h('div', 'hw-sb-bit-row');
-      row.appendChild(h('span', 'hw-sb-bit-lbl', lbl));
-      const cells = h('div', 'hw-sb-bits');
-      if (sim.bits <= 16) {
-        for (let b = sim.bits - 1; b >= 0; b--) {
-          const bit = (val >>> b) & 1;
-          const gBit = (sim.good0 >>> b) & 1;
-          let cls = 'hw-sb-bit';
-          let txt = String(bit);
-          if (mode === 'out') cls += bit === gBit ? ' is-match' : ' is-mismatch';
-          else if (mode === 'diff') {
-            cls += bit ? ' is-flip' : '';
-            txt = bit ? '^' : '·';
-          } else if (mode === 'mask' && bit === 1) {
-            cls += ' is-mask1';
-          }
-          if (sim.bits > 4 && b > 0 && b % 4 === 0) cls += ' is-nib-gap';
-          const cell = h('span', cls, txt);
-          cell.title = `Bit ${b}: ${bit}`;
-          cells.appendChild(cell);
-        }
-      } else {
-        // 32-bit grouped into 8 hex nibbles for crisp scanability
-        for (let nib = 7; nib >= 0; nib--) {
-          const shift = nib * 4;
-          const nv = (val >>> shift) & 0xF;
-          const gv = (sim.good0 >>> shift) & 0xF;
-          let cls = 'hw-sb-bit';
-          if (mode === 'out') cls += nv === gv ? ' is-match' : ' is-mismatch';
-          else if (mode === 'diff' && nv !== 0) cls += ' is-flip';
-          else if (mode === 'mask' && nv !== 0) cls += ' is-mask1';
-          const cell = h('span', cls, nv.toString(16).toUpperCase());
-          cell.title = `Bits [${shift + 3}:${shift}] = 0x${nv.toString(16).toUpperCase()}`;
-          cells.appendChild(cell);
-        }
-      }
-      const maskedVal = (val >>> 0) & sim.mask;
-      const rightTxt = (sim.bits >= 4 && sim.bits <= 8 && mode !== 'diff')
-        ? `${maskedVal} · ${fmtStageShort(val, sim.bits)}`
-        : fmtStageShort(val, sim.bits);
-      row.append(cells, h('span', 'hw-sb-hex', rightTxt));
-      return row;
-    };
-
-    const activeStep = inspected || (sim.trace.length ? sim.trace[sim.trace.length - 1] : null);
-    const maskSym = activeStep
-      ? (activeStep.op === 5 ? '&' : activeStep.op === 6 ? '|' : activeStep.op === 4 ? '^' : null)
-      : null;
-
-    const renderBitHdrRow = (lbl, kind) => {
-      const row = h('div', 'hw-sb-bit-row is-hdr');
-      row.appendChild(h('span', 'hw-sb-bit-lbl', lbl));
-      const cells = h('div', 'hw-sb-bits');
-      if (sim.bits <= 16) {
-        for (let b = sim.bits - 1; b >= 0; b--) {
-          const cls = 'hw-sb-bit-hdr' + (sim.bits > 4 && b > 0 && b % 4 === 0 ? ' is-nib-gap' : '');
-          const txt = kind === 'idx' ? `b${b}` : String(1 << b);
-          const cell = h('span', cls, txt);
-          cell.title = `Bit ${b} (decimal value ${1 << b})`;
-          cells.appendChild(cell);
-        }
-      } else {
-        for (let nib = 7; nib >= 0; nib--) {
-          const shift = nib * 4;
-          const cell = h('span', 'hw-sb-bit-hdr', `n${nib}`);
-          cell.title = `Hex nibble ${nib}: bits [${shift + 3}:${shift}]`;
-          cells.appendChild(cell);
-        }
-      }
-      row.append(cells, h('span', 'hw-sb-hex', kind === 'idx' ? 'DEC · HEX' : ''));
-      return row;
-    };
-
-    bitTable.appendChild(renderBitHdrRow('BITS', 'idx'));
-    if (sim.bits <= 8) {
-      bitTable.appendChild(renderBitHdrRow('VAL', 'weight'));
-    }
-
-    bitTable.appendChild(renderBitRow('BAD', sim.bad0, 'raw'));
-    if (maskSym) {
-      bitTable.appendChild(renderBitRow(`MASK ${maskSym}`, activeStep.imm >>> 0, 'mask'));
-    }
-    bitTable.append(
-      renderBitRow(inspected ? `S${inspected.step}` : 'OUT', liveOut0, 'out'),
-      renderBitRow('GOOD', sim.good0, 'raw'),
-      renderBitRow('XOR', diffMask, 'diff')
+    // 2-4. Standardised WASM Execution Environment Canvas (Lexer + Unit Types + Trace)
+    const progLines = [];
+    for (let i = 0; i < pLen; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
+    const initRegs = [
+      [10, (sim.initRegs?.a0 ?? sim.bad0) >>> 0],
+      [11, (sim.initRegs?.a1 ?? sim.good0) >>> 0],
+      [12, (sim.initRegs?.a2 ?? sim.rows) >>> 0],
+      [5,  (sim.initRegs?.t0 ?? 0) >>> 0],
+      [6,  (sim.initRegs?.t1 ?? 0) >>> 0],
+      [7,  (sim.initRegs?.t2 ?? 0) >>> 0],
+    ];
+    const initMem = rid >= 3 ? [[0, sim.bad0 >>> 0], [1, sim.good0 >>> 0]] : null;
+    const wasmSec = h('div', 'hw-sb-section');
+    const wasmKick = h('div', 'hw-sb-kicker');
+    wasmKick.append(
+      h('span', '', `WASM Execution Canvas (${sim.bits}-bit)`),
+      h('span', 'mono', diffBits.length === 0 ? '0 bits off' : `${diffBits.length} ${diffBits.length === 1 ? 'bit' : 'bits'} off`)
     );
-    bitSec.appendChild(bitTable);
-    hwSandboxEl.appendChild(bitSec);
-
-    // 3. Live Register State — show ONLY the register(s) actually used by this stage
-    const regSec = h('div', 'hw-sb-section');
-    const regKick = h('div', 'hw-sb-kicker');
-    const writtenRegs = new Set();
-    for (const st of sim.trace) {
-      if (st.changedReg && Object.prototype.hasOwnProperty.call(liveRegs, st.changedReg)) {
-        writtenRegs.add(st.changedReg);
-      }
-    }
-    const singleStage = rid <= 2;
-    const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
-    const stageRegKeys = rid === 3
-      ? ['a0', 't0']
-      : (rid === 4 || rid === 7)
-        ? ['a0', 'a2', 't0']
-        : rid === 5
-          ? ['a0', 'a2', 'a4', 't0', 't1']
-          : rid === 6
-            ? ['a0', 'a1', 'a2', 'a4', 't0', 't1']
-            : rid === 8
-              ? ['a0', 'a2', 'a4', 't0', 't1', 't2', 't3']
-              : ['a0', 'a2', 'a4', 'a5', 't0', 't1', 't2', 'ra'];
-    const activeRegKeys = singleStage
-      ? ['a0', ...Array.from(writtenRegs).filter((k) => k !== 'a0')]
-      : stageRegKeys.concat(Array.from(writtenRegs).filter((k) => !stageRegKeys.includes(k)));
-    regKick.append(
-      h('span', '', singleStage
-        ? (activeRegKeys.length === 1 ? `Active Register (${sim.bits}-bit ${unitLbl})` : `Sandbox Registers (${sim.bits}-bit)`)
-        : 'Sandbox Registers'),
-      h('span', 'mono', inspected ? `After step ${inspected.step} (PC ${inspected.pc})` : (sim.trace.length ? `Final (${sim.trace.length} step${sim.trace.length === 1 ? '' : 's'})` : 'Initial'))
-    );
-    regSec.appendChild(regKick);
-    const regGrid = h('div', 'hw-sb-regs mono' + (activeRegKeys.length === 1 ? ' is-single' : ''));
-    if (singleStage) {
-      for (const rk of activeRegKeys) {
-        const isOutReg = rk === 'a0';
-        const changed = inspected && inspected.changedReg === rk;
-        const roleCls = isOutReg ? (liveOut0 === sim.good0 ? ' is-ok' : ' is-out') : '';
-        const cell = h('div', 'hw-sb-reg mt-csb-reg' + roleCls + (changed ? ' is-changed' : ''));
-        const val = (liveRegs[rk] >>> 0) & sim.mask;
-        let mainTxt;
-        let subLeft;
-        if (sim.bits === 1) {
-          mainTxt = String(val & 1);
-          subLeft = '1-bit';
-        } else if (sim.bits === 4) {
-          mainTxt = binStr(val, 4);
-          subLeft = `${val} · 0x${val.toString(16).toUpperCase()}`;
-        } else if (sim.bits === 8) {
-          const b8 = binStr(val, 8);
-          mainTxt = `${b8.slice(0, 4)} ${b8.slice(4)}`;
-          subLeft = `${val} · ${hex32(val, 2)}`;
-        } else {
-          mainTxt = hex32(val, 8);
-          subLeft = '32-bit';
-        }
-        const roleLbl = isOutReg ? (liveOut0 === sim.good0 ? '✓ MATCH' : 'OUT') : 'TEMP';
-        const nameLbl = isOutReg ? `a0 (${unitLbl})` : `${rk} (temp)`;
-        const top = h('div', 'mt-csb-reg-top');
-        top.append(h('span', 'hw-sb-reg-name', nameLbl), h('strong', '', mainTxt));
-        const sub = h('div', 'mt-csb-reg-sub');
-        sub.append(h('span', '', subLeft), h('span', '', roleLbl));
-        cell.append(top, sub);
-        cell.title = `${nameLbl} = ${val} (${fmtStageVal(val, sim.bits)})`;
-        regGrid.appendChild(cell);
-      }
-    } else if (rid === 3) {
-      // Single Cell R/W: visualize RAM[a0] alongside a0 (RAM addr) and t0 (temp reg)
-      const a0Val = liveRegs.a0 >>> 0;
-      const t0Val = (liveRegs.t0 >>> 0) & 0xFF;
-      const ramVal = (liveOut0 >>> 0) & 0xFF;
-      const t0Loaded = sim.trace.some((s) => s.op === 12 || s.op === 20);
-
-      const mkCell = (name, main, subL, subR, extraCls, title) => {
-        const c = h('div', 'hw-sb-reg mt-csb-reg' + (extraCls ? ' ' + extraCls : ''));
-        const top = h('div', 'mt-csb-reg-top');
-        top.append(h('span', 'hw-sb-reg-name', name), h('strong', '', main));
-        const sub = h('div', 'mt-csb-reg-sub');
-        sub.append(h('span', '', subL), h('span', '', subR));
-        c.append(top, sub);
-        c.title = title;
-        return c;
-      };
-
-      const bRam = binStr(ramVal, 8);
-      const bT0 = binStr(t0Val, 8);
-      regGrid.append(
-        mkCell('a0 (RAM addr)', hex32(a0Val, 8), 'points to cell', 'PTR', '', 'a0 holds the memory address 0x80000000 of the RAM cell (not the byte value itself)'),
-        mkCell('RAM[a0] (cell)', `${bRam.slice(0, 4)} ${bRam.slice(4)}`, `${ramVal} · ${hex32(ramVal, 2)}`, ramVal === sim.good0 ? '✓ MATCH' : 'OUT', ramVal === sim.good0 ? 'is-ok' : 'is-out', `Live value stored in RAM at 0(a0) = ${ramVal} (${hex32(ramVal, 2)})`),
-        mkCell('t0 (temp reg)', `${bT0.slice(0, 4)} ${bT0.slice(4)}`, t0Loaded ? `${t0Val} · ${hex32(t0Val, 2)}` : 'empty — run lw', 'TEMP', inspected && inspected.changedReg === 't0' ? 'is-changed' : '', `Temp register t0 = ${t0Val} (${hex32(t0Val, 2)}) — load with lw t0, 0(a0), modify, then save with sw t0, 0(a0)`),
-      );
-    } else {
-      for (const rk of activeRegKeys) {
-        const changed = inspected && inspected.changedReg === rk;
-        const cell = h('div', 'hw-sb-reg mt-csb-reg' + (changed ? ' is-changed' : ''));
-        const val = liveRegs[rk] >>> 0;
-        const valTxt = val < 0x10000 ? hex32(val, Math.max(4, Math.min(8, hexDigits))) : hex32(val, 8);
-        const role = LOOP_REG_ROLES[rk] || 'reg';
-        const top = h('div', 'mt-csb-reg-top');
-        top.append(h('span', 'hw-sb-reg-name', rk), h('strong', '', valTxt));
-        const sub = h('div', 'mt-csb-reg-sub');
-        sub.append(h('span', '', role), h('span', '', `${val}`));
-        cell.append(top, sub);
-        cell.title = `${rk} (${role}) = ${val} (${hex32(val, 8)})`;
-        regGrid.appendChild(cell);
-      }
-    }
-    regSec.appendChild(regGrid);
-    if (!(singleStage && activeRegKeys.length === 1)) {
-      hwSandboxEl.appendChild(regSec);
-    }
-
-    // 4. Interactive Execution Step Trace
-    const traceSec = h('div', 'hw-sb-section');
-    const traceKick = h('div', 'hw-sb-kicker');
-    traceKick.append(
-      h('span', '', 'Step-by-Step Execution Trace'),
-      h('span', 'mono', `${sim.trace.length} step${sim.trace.length === 1 ? '' : 's'}`)
-    );
-    traceSec.appendChild(traceKick);
-    const traceList = h('div', 'hw-sb-trace mono');
-    if (sim.trace.length === 0) {
-      traceList.appendChild(h('div', 'hw-sb-empty', 'Add instructions on the left, then tap Step or click any trace line to see exact register & bit changes.'));
-    } else {
-      sim.trace.forEach((st, idx) => {
-        const isCur = inspected ? (idx === sandboxStepIdx) : (idx === sim.trace.length - 1);
-        const row = h('button', 'hw-sb-step' + (isCur ? ' is-cur' : ''));
-        row.type = 'button';
-        let delta = st.note || 'no-op';
-        if (st.changedReg) {
-          delta = `${st.changedReg}: ${fmtStageShort(st.before, sim.bits)}→${fmtStageShort(st.after, sim.bits)}`;
-        }
-        row.append(
-          h('span', 'hw-sb-step-idx', `#${st.step}`),
-          h('span', 'hw-sb-step-asm', `[${String(st.pc).padStart(2, '0')}] ${st.asm}`),
-          h('span', 'hw-sb-step-delta', delta)
-        );
-        row.addEventListener('click', () => {
-          stopPcSweep();
-          sandboxStepIdx = idx;
-          activePcLine = st.pc;
-          applyPcHighlightDom();
-          renderHwSandbox();
-        });
-        traceList.appendChild(row);
-      });
-    }
-    traceSec.appendChild(traceList);
-    hwSandboxEl.appendChild(traceSec);
+    wasmSec.append(wasmKick, hwAsmHost);
+    hwSandboxEl.appendChild(wasmSec);
+    hwAsm.sync({
+      unitBits: sim.bits,
+      targetReg: rid === 3 ? 5 : 10,
+      badVal: sim.bad0 >>> 0,
+      goodVal: sim.good0 >>> 0,
+      initRegs,
+      initMem,
+      source: progLines.join('\n'),
+      runSteps: pLen > 0 ? 64 : 0,
+      selectedTrace: inspected ? sandboxStepIdx : -1,
+    });
   }
 
   function stepSandbox() {

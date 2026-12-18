@@ -1,8 +1,8 @@
 /* BURNOUT: EMP repair. Copyright (c) 2026 Zero Ultra Pty Ltd.
  * SPDX-License-Identifier: BSD-2-Clause
  *
- * Interactive workbench wiring for web/asm_bench.html. */
-import { createAsmCanvasEnv } from './asm_canvas.js?v=20261218.131';
+ * Interactive workbench wiring for web/asm_bench.html using web/lib/asm_env.js. */
+import { createAsmCanvasEnv, ASM_STATUS_NAMES } from './lib/asm_env.js?v=20261218.132';
 
 const UNITS = [
   { bits: 1,  label: 'BIT (1b)' },
@@ -62,8 +62,6 @@ const PRESETS = [
   },
 ];
 
-const STATUS_NAMES = ['READY', 'RUNNING', 'HALTED', 'MATCH', 'MISMATCH', 'PARSE_ERR', 'STEP_CAP'];
-
 async function boot() {
   const canvas = document.getElementById('ab-canvas');
   const srcEl = document.getElementById('ab-src');
@@ -79,7 +77,7 @@ async function boot() {
   const env = await createAsmCanvasEnv(canvas, {
     darkMode: dark,
     onStateChange(t) {
-      const stName = STATUS_NAMES[t.status] || String(t.status);
+      const stName = ASM_STATUS_NAMES[t.status] || String(t.status);
       const err = t.errorCount > 0 ? ` · ERR line ${t.errorLine + 1}` : '';
       telEl.textContent = `${stName} · ${t.tokenCount} tok · ${t.insnCount} ops · trace ${t.traceCount} · out 0x${t.outVal.toString(16).toUpperCase()} · diff 0x${t.diffMask.toString(16).toUpperCase()}${err}`;
     },
