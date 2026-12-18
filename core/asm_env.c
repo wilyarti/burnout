@@ -191,6 +191,8 @@ static struct {
     AsmTraceFrame trace[ASM_MAX_TRACE];
     u32           trace_count;
     i32           selected_trace; /* -1 = latest/live */
+    u32           live_steps;
+    u8            has_live_state;
 
     /* WASM Display-List output */
     AsmDrawCmd    cmds[ASM_MAX_CMDS];
@@ -527,6 +529,8 @@ ASM_EXPORT void asm_env_reset(void) {
     g.pc = 0u;
     g.trace_count = 0u;
     g.selected_trace = -1;
+    g.live_steps = 0u;
+    g.has_live_state = 0u;
     g.status = g.error_count > 0u ? ASM_STAT_PARSE_ERR : ASM_STAT_READY;
 }
 
@@ -579,6 +583,13 @@ ASM_EXPORT void asm_env_set_init_reg(u32 reg, u32 val) {
 ASM_EXPORT void asm_env_set_init_mem(u32 word_idx, u32 val) {
     if (word_idx < ASM_MEM_WORDS) g.init_mem[word_idx] = val;
     asm_env_reset();
+}
+
+ASM_EXPORT void asm_env_set_live_state(u32 pc_bytes, u32 step_count) {
+    g.pc = pc_bytes / 4u;
+    g.live_steps = step_count;
+    g.has_live_state = 1u;
+    g.status = ASM_STAT_READY;
 }
 
 static u32 current_out_val(void) {
@@ -879,9 +890,10 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
         st_col = c_err;
     } else if (hide_bits) {
-        const char *s = g.trace_count > 0u ? "LIVE WASM" : "READY";
+        int is_live = (g.trace_count > 0u || g.has_live_state);
+        const char *s = is_live ? "LIVE WASM" : "READY";
         while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
-        st_col = g.trace_count > 0u ? c_ok : c_dim;
+        st_col = is_live ? c_ok : c_dim;
     } else if (diff == 0u && g.trace_count > 0u) {
         const char *s = "MATCH OK";
         while (s[st_n]) { st_buf[st_n] = s[st_n]; st_n++; }
@@ -900,7 +912,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     char stat_buf[24];
     u32 sn = 0u;
     stat_buf[sn++] = 'S'; stat_buf[sn++] = 'T'; stat_buf[sn++] = 'E'; stat_buf[sn++] = 'P'; stat_buf[sn++] = ' ';
-    sn += fmt_u32_dec(stat_buf + sn, g.trace_count);
+    sn += fmt_u32_dec(stat_buf + sn, g.has_live_state ? g.live_steps : g.trace_count);
     emit_text_n(W - pad, y + hdr_h / 2, stat_buf, sn, c_dim, 10, TF_RIGHT);
 
     y += hdr_h;
@@ -1165,7 +1177,11 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     i32 ty = y + 20;
 
     if (show_tr == 0u) {
-        emit_text(pad, ty + 10, "Edit an op or value to run instantly in WASM.", c_dim, 10, 0u);
+        if (g.has_live_state) {
+            emit_text(pad, ty + 10, "Live drone CPU registers synced to current PC.", c_dim, 10, 0u);
+        } else {
+            emit_text(pad, ty + 10, "Edit an op or value to run instantly in WASM.", c_dim, 10, 0u);
+        }
         ty += 22;
     } else {
         u32 start_t = g.trace_count > show_tr ? (g.trace_count - show_tr) : 0u;

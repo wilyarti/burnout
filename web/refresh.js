@@ -8,7 +8,7 @@ import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
 import { createMemTreeController } from './refresh_memtree.js?v=20261218.143';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.143';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.147';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -368,10 +368,21 @@ function syncMtBytesFromRfBank(saveNow = true) {
   if (memTree) memTree.syncExternalBytes(saveNow);
 }
 
+let droneStepCount = 0;
+
+function applyDroneProgramState() {
+  if (!ex) return;
+  ex.rf_farm_apply();
+  droneStepCount = 0;
+  dirty = false;
+  if (typeof recordCurrentDroneProgMastery === 'function') recordCurrentDroneProgMastery();
+}
+
 /* Drone mining feeds the shared single-currency Byte bank */
 function stepDroneTick() {
   const before = ex.rf_bank_power() >>> 0;
   const st = ex.rf_step();
+  droneStepCount++;
   const after = ex.rf_bank_power() >>> 0;
   if (after > before && ex.mt_w_add_bytes) {
     ex.mt_w_add_bytes(after - before);
@@ -523,15 +534,14 @@ function stopRun() {
 
 function startRun() {
   if (dirty) {
-    ex.rf_farm_apply();
-    dirty = false;
+    applyDroneProgramState();
     saveProgress();
   }
   if (ex.rf_run_len() === 0) {
     showBanner('Tap "+ Op" to add instructions, then tap ⚡ Apply.', false);
     return;
   }
-  if (ex.rf_status() !== 0) ex.rf_farm_apply();
+  if (ex.rf_status() !== 0) { ex.rf_farm_apply(); droneStepCount = 0; }
   running = true;
   if (music) music.setRunning(true);
   lastStepAt = 0;
@@ -1278,7 +1288,7 @@ function syncDroneAsmCanvas() {
   const rid = typeof ex.mt_w_active_region === 'function' ? ex.mt_w_active_region() : 2;
   const unitBits = rid === 0 ? 1 : (rid === 1 ? 4 : (rid <= 4 ? 8 : (rid === 5 ? 16 : 32)));
   const initRegs = [];
-  for (let r = 1; r < 16; r++) initRegs.push([r, ex.rf_reg(r) >>> 0]);
+  for (let r = 1; r < 32; r++) initRegs.push([r, ex.rf_reg(r) >>> 0]);
   const a0 = ex.rf_reg(10) >>> 0;
   inst.sync({
     unitBits,
@@ -1287,7 +1297,9 @@ function syncDroneAsmCanvas() {
     goodVal: a0,
     initRegs,
     source: lines.join('\n'),
-    runSteps: n > 0 ? 32 : 0,
+    runSteps: 0,
+    livePc: ex.rf_pc() >>> 0,
+    liveSteps: droneStepCount,
     selectedTrace: -1,
     hideBits: true,
   });
@@ -1367,21 +1379,21 @@ function renderProgram() {
       mkRowBtn('+', '', `Insert line before ${String(i * 4).padStart(2, '0')}`, false, () => openSheet(-1, i)),
       mkRowBtn('↑', '', 'Move line up', i === 0, () => {
         if (ex.rf_move && ex.rf_move(i, -1)) {
-          dirty = true; saveProgress();
+          applyDroneProgramState(); saveProgress();
           if (workspace) workspace.markDirty();
           renderAll();
         }
       }),
       mkRowBtn('↓', '', 'Move line down', i === n - 1, () => {
         if (ex.rf_move && ex.rf_move(i, 1)) {
-          dirty = true; saveProgress();
+          applyDroneProgramState(); saveProgress();
           if (workspace) workspace.markDirty();
           renderAll();
         }
       }),
       mkRowBtn('×', 'is-del', 'Delete line', false, () => {
         if (ex.rf_delete(i)) {
-          dirty = true; saveProgress();
+          applyDroneProgramState(); saveProgress();
           telemetry?.emit('sandbox_op_delete', { idx: i });
           if (workspace) workspace.markDirty();
           renderAll();
@@ -1912,7 +1924,7 @@ function commitSheetDraft(d) {
     showBanner(msg, false);
     return false;
   }
-  dirty = true;
+  applyDroneProgramState();
   saveProgress();
   telemetry?.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
   if (workspace) workspace.markDirty();
@@ -3321,7 +3333,7 @@ async function boot() {
     stopRun();
     if (dirty) { ex.rf_farm_apply(); dirty = false; recordCurrentDroneProgMastery(); }
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
-    if (ex.rf_status() !== 0) ex.rf_farm_apply();
+    if (ex.rf_status() !== 0) { ex.rf_farm_apply(); droneStepCount = 0; }
     const st = stepDroneTick();
     telemetry.emit('sandbox_step', { pc: ex.rf_pc(), status: st });
     capturePopup(performance.now());
@@ -3341,6 +3353,7 @@ async function boot() {
 
   $('rf-reset').addEventListener('click', () => {
     ex.rf_reset();
+    droneStepCount = 0;
     dirty = false;
     telemetry.emit('sandbox_reset', {});
     showBanner('Drone reset to (0,0) and capacitor recharged — bank ⚡ kept.', false);
@@ -3365,12 +3378,14 @@ async function boot() {
   });
 
   $('rf-clear').addEventListener('click', () => {
+    stopRun();
     ex.rf_clear();
-    dirty = true;
+    applyDroneProgramState();
+    saveProgress();
     telemetry.emit('sandbox_clear', {});
     if (workspace) workspace.markDirty();
     if (codeTextMode) syncCodeTextAreaFromProg();
-    showBanner('Draft cleared — live field keeps running until you tap ⚡ Apply.', false);
+    showBanner('Program cleared and drone CPU reset.', false);
     renderAll();
   });
 
@@ -3379,7 +3394,7 @@ async function boot() {
   $('rf-sheet-del').addEventListener('click', () => {
     if (editIdx >= 0) {
       ex.rf_delete(editIdx);
-      dirty = true;
+      applyDroneProgramState();
       saveProgress();
       telemetry.emit('sandbox_op_delete', { idx: editIdx });
       if (workspace) workspace.markDirty();
@@ -3434,9 +3449,7 @@ async function boot() {
       const ins = res.insns[i];
       ex.rf_insert(i, ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
     }
-    ex.rf_farm_apply();
-    dirty = false;
-    recordCurrentDroneProgMastery();
+    applyDroneProgramState();
     saveProgress();
     telemetry.emit('sandbox_text_apply', { lines: res.insns.length });
     if (workspace) workspace.markDirty();
@@ -3473,7 +3486,7 @@ async function boot() {
       return;
     }
     inp.value = '';
-    dirty = true;
+    applyDroneProgramState();
     saveProgress();
     telemetry?.emit('sandbox_op_typed', { raw });
     if (workspace) workspace.markDirty();
@@ -3646,7 +3659,7 @@ async function boot() {
     ex,
     telemetry,
     onProgramChanged: () => {
-      dirty = true;
+      applyDroneProgramState();
       saveProgress();
       if (codeTextMode) syncCodeTextAreaFromProg();
       renderAll();
