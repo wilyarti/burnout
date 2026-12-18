@@ -3328,3 +3328,183 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   white-space: pre-wrap;
   overflow-x: auto;
 }
+
+/* Mainboard Hardware Bring-Up SVG Schematic (Map screen) */
+.rf-hw-board-wrap {
+  border: 1px solid var(--nk-border-strong);
+  background: var(--nk-surface);
+  padding: 8px;
+  margin-bottom: 10px;
+}
+
+.rf-hw-board-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 12px;
+}
+
+.rf-hw-board-svg-host {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.rf-hw-board-svg {
+  display: block;
+  width: 100%;
+  min-width: 310px;
+  height: auto;
+  user-select: none;
+}
+
+.hw-pcb-bg {
+  fill: var(--nk-bg);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.5;
+}
+
+.hw-pcb-hole {
+  fill: var(--nk-surface);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.2;
+}
+
+.hw-pcb-silk {
+  fill: var(--nk-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.hw-trace {
+  fill: none;
+  stroke: var(--nk-border-strong);
+  stroke-width: 2;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  opacity: 0.5;
+}
+
+.hw-trace.is-active {
+  stroke: #d97706;
+  opacity: 0.95;
+}
+
+.hw-trace.is-lit {
+  stroke: #16a34a;
+  stroke-width: 2.4;
+  opacity: 1;
+}
+
+.hw-chip {
+  cursor: pointer;
+}
+
+.hw-chip.is-locked {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.hw-chip-body {
+  fill: var(--nk-surface);
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.5;
+}
+
+.hw-chip-pin {
+  stroke: var(--nk-border-strong);
+  stroke-width: 1.4;
+}
+
+.hw-chip.is-ready .hw-chip-body {
+  stroke: #2563eb;
+  stroke-width: 1.8;
+}
+
+.hw-chip.is-active .hw-chip-body {
+  fill: #fef3c7;
+  stroke: #d97706;
+  stroke-width: 2.2;
+}
+
+.hw-chip.is-done .hw-chip-body {
+  fill: #dcfce7;
+  stroke: #16a34a;
+  stroke-width: 1.8;
+}
+
+.hw-chip.is-done .hw-chip-pin {
+  stroke: #16a34a;
+}
+
+.hw-chip-code {
+  fill: var(--nk-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 8px;
+  font-weight: 700;
+}
+
+.hw-chip-name {
+  fill: var(--nk-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.hw-chip-sub {
+  fill: var(--nk-text-dim);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 7.5px;
+}
+
+.hw-chip.is-done .hw-chip-name,
+.hw-chip.is-done .hw-chip-code {
+  fill: #14532d;
+}
+
+.hw-chip.is-active .hw-chip-name,
+.hw-chip.is-active .hw-chip-code {
+  fill: #78350f;
+}
+
+.hw-chip-led {
+  fill: var(--nk-border-strong);
+}
+
+.hw-chip.is-ready .hw-chip-led {
+  fill: #2563eb;
+}
+
+.hw-chip.is-active .hw-chip-led {
+  fill: #d97706;
+}
+
+.hw-chip.is-done .hw-chip-led {
+  fill: #16a34a;
+}
+
+.hw-oled-screen {
+  fill: #111827;
+  stroke: var(--nk-border-strong);
+  stroke-width: 1;
+}
+
+.hw-oled-px {
+  fill: #374151;
+}
+
+.hw-chip.is-done .hw-oled-px.is-on {
+  fill: #22c55e;
+}
+
+.rf-hw-board-caption {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--nk-border);
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--nk-text);
+}

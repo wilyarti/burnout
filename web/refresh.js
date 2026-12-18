@@ -6,7 +6,7 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
-import { createMemTreeController } from './refresh_memtree.js?v=20261217.127';
+import { createMemTreeController } from './refresh_memtree.js?v=20261218.128';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
@@ -2988,7 +2988,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261217.103');
+  core = await loadCore('./refresh.wasm?v=20261217.105');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
