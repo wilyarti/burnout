@@ -12,6 +12,7 @@ for (const f of [
   'web/refresh.js',
   'web/app.js',
   'web/asm_bench.js',
+  'web/special.js',
 ]) {
   assert.match(read(f), /lib\/asm_env\.js/, `${f} must import web/lib/asm_env.js`);
 }
@@ -66,6 +67,32 @@ for (const [unit, bad, good, code] of [
       }
     }
   }
+}
+
+
+// 7. Full Adder 5-gate RV32I equivalent executes cleanly in web/asm_env.wasm for all 8 truth-table rows
+const fullAdderAsm = [
+  'xor a3, a0, a1',
+  'xor a4, a3, a2',
+  'and a5, a0, a1',
+  'and a6, a3, a2',
+  'or a7, a5, a6',
+  'slli t3, a7, 1',
+  'or t4, t3, a4',
+].join('\n');
+for (let r = 0; r < 8; r++) {
+  const A = (r >> 2) & 1, B = (r >> 1) & 1, Cin = r & 1;
+  const want = ((((A + B + Cin) >> 1) & 1) << 1) | ((A + B + Cin) & 1);
+  ex.asm_env_configure(2, 29, 0, want);
+  ex.asm_env_set_init_reg(10, A);
+  ex.asm_env_set_init_reg(11, B);
+  ex.asm_env_set_init_reg(12, Cin);
+  ex.asm_env_reset();
+  const enc = new TextEncoder().encode(fullAdderAsm);
+  new Uint8Array(ex.memory.buffer, ex.asm_env_src_ptr(), enc.length).set(enc);
+  ex.asm_env_set_source(enc.length);
+  ex.asm_env_run(64);
+  assert.equal(ex.asm_env_diff_mask(), 0, `Full Adder WASM row ${A}${B}${Cin} must match`);
 }
 
 console.log('PASS: test_layout_audit (all 5 screens, zero duplicate Run buttons, zero scroll traps, zero WASM overflow across 320/360/720px)');
