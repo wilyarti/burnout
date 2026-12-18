@@ -208,6 +208,78 @@
     padding: 24px; text-align: center; background: var(--surface);
     border: 1px solid var(--border-strong); color: var(--text-dim);
   }
+
+  /* Complete Mainframe Circuit Board Unit */
+  .unit-panel {
+    background: var(--surface); border: 2px solid var(--border-strong);
+    margin-bottom: 18px; padding: 12px 14px;
+  }
+  .unit-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 10px;
+  }
+  .unit-title {
+    font-weight: 800; font-size: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .unit-controls {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .unit-slider { width: 150px; accent-color: var(--accent); cursor: pointer; }
+  .unit-svg-wrap { width: 100%; overflow-x: auto; }
+  .unit-svg {
+    display: block; width: 100%; min-width: 640px; height: auto; user-select: none;
+  }
+  .pcb-board { fill: #0e1e18; stroke: #2c4a3e; stroke-width: 2.5; }
+  .pcb-zone { fill: rgba(255,255,255,0.03); stroke: #28473b; stroke-width: 1; stroke-dasharray: 4 3; }
+  .pcb-zone-lbl {
+    fill: #7fa896; font-family: var(--mono); font-size: 9px; font-weight: 700; letter-spacing: 0.1em;
+  }
+  .pcb-silk {
+    fill: #9ec4b2; font-family: var(--mono); font-size: 9.5px; font-weight: 700; letter-spacing: 0.08em;
+  }
+  .pcb-hole { fill: #09130f; stroke: #d4a84f; stroke-width: 2; }
+  .pcb-bus {
+    fill: none; stroke: #284238; stroke-width: 2.5; stroke-linecap: square; stroke-linejoin: miter;
+    transition: stroke 180ms ease;
+  }
+  .pcb-bus.is-pwr { stroke: #473822; }
+  .pcb-bus.is-lit { stroke: #22c55e; stroke-width: 3; }
+  .pcb-bus.is-lit.is-pwr { stroke: #f59e0b; stroke-width: 3; }
+  .pcb-bus.is-active { stroke: #60a5fa; stroke-width: 3; stroke-dasharray: 6 4; }
+  .pcb-bus-lbl {
+    fill: #6d9685; font-family: var(--mono); font-size: 8px; font-weight: 700;
+  }
+  .pcb-ic { cursor: pointer; }
+  .pcb-ic-body {
+    fill: #16222c; stroke: #445a6b; stroke-width: 1.6; transition: fill 180ms ease, stroke 180ms ease;
+  }
+  .pcb-ic-pin { stroke: #8c98ad; stroke-width: 1.5; }
+  .pcb-ic.is-done .pcb-ic-body { fill: #123324; stroke: #22c55e; stroke-width: 2; }
+  .pcb-ic.is-done .pcb-ic-pin { stroke: #22c55e; }
+  .pcb-ic.is-active .pcb-ic-body { fill: #2b2210; stroke: #f59e0b; stroke-width: 2.4; }
+  .pcb-ic.is-active .pcb-ic-pin { stroke: #f59e0b; }
+  .pcb-ic.is-selected .pcb-ic-body { stroke: #60a5fa; stroke-width: 2.8; }
+  .pcb-ic-tag { fill: #8ba3b8; font-family: var(--mono); font-size: 8px; font-weight: 700; }
+  .pcb-ic-name { fill: #e6edf7; font-family: var(--mono); font-size: 10.5px; font-weight: 800; }
+  .pcb-ic-sub { fill: #9bb0c4; font-family: var(--mono); font-size: 8px; }
+  .pcb-ic.is-done .pcb-ic-sub { fill: #86efac; }
+  .pcb-ic.is-active .pcb-ic-sub { fill: #fde68a; }
+  .pcb-led { fill: #334155; }
+  .pcb-ic.is-done .pcb-led { fill: #22c55e; }
+  .pcb-ic.is-active .pcb-led { fill: #f59e0b; }
+  .pcb-oled-bg { fill: #070b10; stroke: #334155; stroke-width: 1; }
+  .pcb-oled-px { fill: #1e293b; }
+  .pcb-ic.is-done .pcb-oled-px.is-on { fill: #22c55e; }
+  .unit-footer {
+    margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; font-size: 12.5px;
+  }
+  .unit-legend { display: flex; gap: 12px; flex-wrap: wrap; font-family: var(--mono); font-size: 11px; color: var(--text-dim); }
+  .leg-dot { display: inline-block; width: 9px; height: 9px; margin-right: 4px; vertical-align: middle; }
+  .leg-off { background: #334155; }
+  .leg-act { background: #f59e0b; }
+  .leg-on { background: #22c55e; }
 </style>
 </head>
 <body>
@@ -241,6 +313,8 @@ const state = {
   query: '',
   singleMode: false,
   selectedId: 0,
+  bringUpStep: 0,   // 0..11 simulated repairs completed on the unit PCB
+  animTimer: null,
   theme: 'light',
 };
 
@@ -375,6 +449,241 @@ function renderStepper(items, curIdx, idKey) {
   return bar;
 }
 
+function buildUnitBoardPanel() {
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const s = (tag, attrs, txt) => {
+    const n = document.createElementNS(SVG_NS, tag);
+    if (attrs) for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    if (txt !== undefined) n.textContent = String(txt);
+    return n;
+  };
+
+  const panel = el('section', 'unit-panel');
+  const head = el('div', 'unit-head');
+  const title = el('div', 'unit-title');
+  const onlineTxt = state.bringUpStep >= 11 ? 'CPU BOOTED (11/11)' : `${state.bringUpStep}/10 SUBSYSTEMS ONLINE`;
+  title.append(
+    el('span', '', 'Complete Machine Unit · BURNOUT Mainframe PCB'),
+    el('span', 'pill ' + (state.bringUpStep >= 11 ? 'is-ok' : 'is-accent'), onlineTxt)
+  );
+
+  const ctrls = el('div', 'unit-controls');
+  const sliderLbl = el('span', 'mono toc-sub', `Bring-Up Step: ${state.bringUpStep}/11`);
+  const slider = document.createElement('input');
+  slider.type = 'range';
+  slider.min = '0';
+  slider.max = '11';
+  slider.value = String(state.bringUpStep);
+  slider.className = 'unit-slider';
+  slider.setAttribute('aria-label', 'Simulate hardware bring-up progress');
+  slider.addEventListener('input', (e) => {
+    stopUnitAnim();
+    state.bringUpStep = Number(e.target.value);
+    state.selectedId = Math.min(10, state.bringUpStep);
+    render();
+  });
+
+  const playBtn = el('button', 'ctrl-btn', state.animTimer ? '⏸ Pause' : '▶ Animate Bring-Up');
+  playBtn.type = 'button';
+  playBtn.addEventListener('click', () => {
+    if (state.animTimer) {
+      stopUnitAnim();
+      render();
+      return;
+    }
+    if (state.bringUpStep >= 11) state.bringUpStep = 0;
+    state.animTimer = setInterval(() => {
+      if (state.bringUpStep >= 11) {
+        stopUnitAnim();
+        render();
+        return;
+      }
+      state.bringUpStep++;
+      state.selectedId = Math.min(10, state.bringUpStep);
+      render();
+    }, 850);
+    render();
+  });
+  ctrls.append(sliderLbl, slider, playBtn);
+  head.append(title, ctrls);
+  panel.appendChild(head);
+
+  // Build Complete Unit PCB SVG (viewBox 860 x 370)
+  const svg = s('svg', {
+    viewBox: '0 0 860 370',
+    class: 'unit-svg',
+    role: 'img',
+    'aria-label': 'Complete BURNOUT mainframe circuit board showing how all 11 hardware bring-up stages connect into one machine',
+  });
+
+  // Main PCB green-black substrate + brass mounting holes + silkscreen
+  svg.appendChild(s('rect', { x: 6, y: 6, width: 848, height: 358, class: 'pcb-board' }));
+  for (const [cx, cy] of [[22, 22], [838, 22], [22, 348], [838, 348]]) {
+    svg.appendChild(s('circle', { cx, cy, r: 5.5, class: 'pcb-hole' }));
+  }
+  svg.appendChild(s('text', { x: 38, y: 25, class: 'pcb-silk' }, 'BURNOUT MAINFRAME UNIT · REV 4.2 · EMP RECOVERY ARCHITECTURE'));
+
+  // 4 Architectural Zones on the single PCB
+  svg.appendChild(s('rect', { x: 24, y: 40, width: 196, height: 306, class: 'pcb-zone' }));
+  svg.appendChild(s('text', { x: 34, y: 55, class: 'pcb-zone-lbl' }, 'ZONE 1 · POWER & CLOCKS'));
+
+  svg.appendChild(s('rect', { x: 236, y: 40, width: 364, height: 186, class: 'pcb-zone' }));
+  svg.appendChild(s('text', { x: 246, y: 55, class: 'pcb-zone-lbl' }, 'ZONE 2 · DRAM & CACHE MEMORY BUS'));
+
+  svg.appendChild(s('rect', { x: 236, y: 238, width: 364, height: 108, class: 'pcb-zone' }));
+  svg.appendChild(s('text', { x: 246, y: 253, class: 'pcb-zone-lbl' }, 'ZONE 3 · DISPLAY, SERIAL I/O & DMA'));
+
+  svg.appendChild(s('rect', { x: 616, y: 40, width: 220, height: 306, class: 'pcb-zone' }));
+  svg.appendChild(s('text', { x: 626, y: 55, class: 'pcb-zone-lbl' }, 'ZONE 4 · MAINFRAME CPU'));
+
+  // External DC Power Jack entering left edge into R0
+  svg.appendChild(s('rect', { x: 6, y: 84, width: 18, height: 32, fill: '#334155', stroke: '#94a3b8', 'stroke-width': 1.2 }));
+  svg.appendChild(s('text', { x: 30, y: 74, class: 'pcb-bus-lbl' }, '+12V IN'));
+
+  // Architectural Copper Traces (power rails in amber when lit, data/memory buses in green when lit)
+  const traces = [
+    { req: 0,  pwr: true,  d: 'M24 100 H44' },                                   // DC In -> R0
+    { req: 0,  pwr: true,  d: 'M122 126 V154' },                                 // R0 PWR_EN -> R1 PMIC
+    { req: 1,  pwr: true,  d: 'M122 214 V252' },                                 // R1 PMIC -> R2 PERIPH_EN
+    { req: 1,  pwr: true,  d: 'M200 176 H648 V124' },                            // R1 4-Rail Power Spine -> CPU CORE
+    { req: 2,  pwr: false, d: 'M200 282 H224 V98 H254' },                        // R2 Clocks -> R3 DRAM_CFG
+    { req: 2,  pwr: false, d: 'M200 296 H254' },                                 // R2 Periph En -> R7 RX_SYNC
+    { req: 3,  pwr: false, d: 'M394 98 H434' },                                  // R3 DRAM_CFG -> R4 DRAM Bank
+    { req: 4,  pwr: false, d: 'M510 126 V154' },                                 // R4 DRAM Bank -> R6 Bad-Page Table
+    { req: 4,  pwr: false, d: 'M584 98 H648' },                                  // R4 -> CPU Memory Port
+    { req: 5,  pwr: false, d: 'M726 248 V266' },                                 // CPU -> R5 OLED Status Bezel
+    { req: 6,  pwr: false, d: 'M434 182 H394' },                                 // R6 Page Table -> R9 Spare-Row PPR
+    { req: 7,  pwr: false, d: 'M394 298 H434' },                                 // R7 RX_SYNC -> R8 DMA_RING
+    { req: 8,  pwr: false, d: 'M584 298 H628 V212 H648' },                       // R8 DMA_RING -> CPU DMA Port
+    { req: 9,  pwr: false, d: 'M324 210 V224 H608 V162 H648' },                  // R9 PPR_MAP -> CPU Clean RAM Bus
+  ];
+
+  for (const tr of traces) {
+    const isLit = state.bringUpStep > tr.req;
+    const isAct = state.bringUpStep === tr.req;
+    const cls = 'pcb-bus' + (tr.pwr ? ' is-pwr' : '') + (isLit ? ' is-lit' : (isAct ? ' is-active' : ''));
+    svg.appendChild(s('path', { d: tr.d, class: cls }));
+  }
+
+  // Bus Silkscreen Labels
+  svg.appendChild(s('text', { x: 416, y: 171, class: 'pcb-bus-lbl' }, '3V3 / 1V8 / DDR / CORE RAILS'));
+  svg.appendChild(s('text', { x: 594, y: 92, class: 'pcb-bus-lbl' }, 'MEM BUS'));
+  svg.appendChild(s('text', { x: 594, y: 292, class: 'pcb-bus-lbl' }, 'DMA'));
+
+  // All 11 Hardware Subsystems placed physically on the unit PCB
+  const chips = [
+    // Zone 1: Power & Clocks (Left)
+    { id: 0,  x: 44,  y: 72,  w: 156, h: 54, tag: 'R0 · 1-BIT',  name: 'PWR_EN',    sub: 'Power-On Latch' },
+    { id: 1,  x: 44,  y: 154, w: 156, h: 60, tag: 'R1 · 4-BIT',  name: 'FAULT_CLR', sub: '4-Rail PMIC' },
+    { id: 2,  x: 44,  y: 252, w: 156, h: 60, tag: 'R2 · 8-BIT',  name: 'PERIPH_EN', sub: 'Clock & Bus Gate' },
+
+    // Zone 2: Memory & Cache (Center-Top)
+    { id: 3,  x: 254, y: 72,  w: 140, h: 54, tag: 'R3 · 1×8',    name: 'DRAM_CFG',  sub: 'MMIO Ctrl Reg' },
+    { id: 4,  x: 434, y: 72,  w: 150, h: 54, tag: 'R4 · 12×8',   name: 'DRAM BANK', sub: 'Bank 1 Scrubber' },
+    { id: 9,  x: 254, y: 154, w: 140, h: 56, tag: 'R9 · 32×32',  name: 'PPR_MAP',   sub: 'Spare-Row Remap' },
+    { id: 6,  x: 434, y: 154, w: 150, h: 56, tag: 'R6 · 16×32',  name: 'PAGE_TBL',  sub: 'L2 Bad-Page Map' },
+
+    // Zone 3: Serial I/O & DMA (Center-Bottom)
+    { id: 7,  x: 254, y: 270, w: 140, h: 56, tag: 'R7 · 12×8',   name: 'RX_SYNC',   sub: 'Serial Bit-Slip' },
+    { id: 8,  x: 434, y: 270, w: 150, h: 56, tag: 'R8 · 16×32',  name: 'DMA_RING',  sub: 'Circular DMA' },
+
+    // Zone 4: Mainframe CPU & Status OLED Bezel (Right)
+    { id: 10, x: 648, y: 76,  w: 156, h: 172, tag: 'R10 · RESET', name: 'CPU CORE',  sub: 'RV32I Mainframe' },
+    { id: 5,  x: 648, y: 266, w: 156, h: 64,  tag: 'R5 · 16×16',  name: 'OLED VRAM', sub: 'Status Display' },
+  ];
+
+  for (const c of chips) {
+    const isDone = state.bringUpStep > c.id;
+    const isAct = state.bringUpStep === c.id;
+    const isSel = state.selectedId === c.id;
+    const cls = 'pcb-ic' + (isDone ? ' is-done' : (isAct ? ' is-active' : '')) + (isSel ? ' is-selected' : '');
+    const g = s('g', { class: cls, tabindex: '0', role: 'button', 'aria-label': `R${c.id} ${c.name} — ${c.sub}` });
+
+    // IC pins
+    const pins = c.id === 10 ? 7 : 5;
+    for (let i = 0; i < pins; i++) {
+      const px = c.x + 14 + i * ((c.w - 28) / (pins - 1));
+      g.appendChild(s('line', { x1: px, y1: c.y - 4, x2: px, y2: c.y, class: 'pcb-ic-pin' }));
+      g.appendChild(s('line', { x1: px, y1: c.y + c.h, x2: px, y2: c.y + c.h + 4, class: 'pcb-ic-pin' }));
+    }
+    if (c.id === 10) {
+      for (let i = 0; i < 6; i++) {
+        const py = c.y + 18 + i * ((c.h - 36) / 5);
+        g.appendChild(s('line', { x1: c.x - 4, y1: py, x2: c.x, y2: py, class: 'pcb-ic-pin' }));
+        g.appendChild(s('line', { x1: c.x + c.w, y1: py, x2: c.x + c.w + 4, y2: py, class: 'pcb-ic-pin' }));
+      }
+    }
+
+    g.appendChild(s('rect', { x: c.x, y: c.y, width: c.w, height: c.h, class: 'pcb-ic-body' }));
+    g.appendChild(s('rect', { x: c.x + c.w - 14, y: c.y + 7, width: 7, height: 7, class: 'pcb-led' }));
+
+    g.appendChild(s('text', { x: c.x + 10, y: c.y + 15, class: 'pcb-ic-tag' }, c.tag));
+    g.appendChild(s('text', { x: c.x + 10, y: c.y + 33, class: 'pcb-ic-name' }, c.name));
+    const stText = isDone ? '● ONLINE' : (isAct ? '◐ NEXT TO REPAIR' : c.sub);
+    g.appendChild(s('text', { x: c.x + 10, y: c.y + 47, class: 'pcb-ic-sub' }, stText));
+
+    // Special visual details inside key ICs
+    if (c.id === 10) {
+      // CPU internal die square
+      g.appendChild(s('rect', { x: c.x + 26, y: c.y + 66, width: c.w - 52, height: 68, fill: isDone ? '#052e16' : '#0f172a', stroke: isDone ? '#22c55e' : '#475569', 'stroke-width': 1.5 }));
+      g.appendChild(s('text', { x: c.x + c.w / 2, y: c.y + 98, 'text-anchor': 'middle', class: 'pcb-ic-name' }, isDone ? 'BOOTED' : 'HALTED'));
+      g.appendChild(s('text', { x: c.x + c.w / 2, y: c.y + 114, 'text-anchor': 'middle', class: 'pcb-ic-sub' }, isDone ? 'ECALL OK' : 'RESET HELD'));
+    } else if (c.id === 5) {
+      // Mini 4x4 OLED display panel inside R5
+      const ox = c.x + c.w - 42;
+      const oy = c.y + 20;
+      g.appendChild(s('rect', { x: ox, y: oy, width: 32, height: 28, class: 'pcb-oled-bg' }));
+      const pat = [0,1,1,0, 1,1,1,1, 1,0,0,1, 0,1,1,0];
+      for (let py = 0; py < 4; py++) {
+        for (let px = 0; px < 4; px++) {
+          g.appendChild(s('rect', {
+            x: ox + 4 + px * 6.5, y: oy + 4 + py * 5.5, width: 4.5, height: 4,
+            class: 'pcb-oled-px' + (pat[py * 4 + px] ? ' is-on' : ''),
+          }));
+        }
+      }
+    }
+
+    const selectChip = () => {
+      stopUnitAnim();
+      state.selectedId = c.id;
+      render();
+      document.getElementById(`item-hw-${c.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    g.addEventListener('click', selectChip);
+    g.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); selectChip(); }
+    });
+    svg.appendChild(g);
+  }
+
+  const wrap = el('div', 'unit-svg-wrap');
+  wrap.appendChild(svg);
+  panel.appendChild(wrap);
+
+  const foot = el('div', 'unit-footer');
+  const activeRegion = DATA.regions[state.selectedId] || DATA.regions[0];
+  const activeEdu = DATA.stage_edu[state.selectedId] || { hw: '' };
+  foot.appendChild(el('div', '', `Selected: R${activeRegion.id} · ${activeRegion.title} — ${activeEdu.hw}`));
+
+  const leg = el('div', 'unit-legend');
+  for (const [cls, lbl] of [['leg-off', 'Offline'], ['leg-act', 'Next to Repair'], ['leg-on', 'Online']]) {
+    const sp = el('span', '');
+    sp.append(el('span', 'leg-dot ' + cls), document.createTextNode(lbl));
+    leg.appendChild(sp);
+  }
+  foot.appendChild(leg);
+  panel.appendChild(foot);
+  return panel;
+}
+
+function stopUnitAnim() {
+  if (state.animTimer) {
+    clearInterval(state.animTimer);
+    state.animTimer = null;
+  }
+}
+
 function renderHwTrack(main) {
   const items = DATA.regions.filter(r => {
     const edu = DATA.stage_edu[r.id] || { hw: '', rule: '', how: '' };
@@ -391,6 +700,7 @@ function renderHwTrack(main) {
     statBox('Progression Rule', 'Sequential · 0 B Gate')
   );
   main.appendChild(strip);
+  main.appendChild(buildUnitBoardPanel());
 
   if (items.length === 0) {
     main.appendChild(el('div', 'empty-msg', 'No hardware stages match your filter.'));
