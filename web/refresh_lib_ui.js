@@ -272,7 +272,7 @@ export function syncLibraryToWasm(ex, mem, entries) {
 
 /** Create & mount the Library + Test Bench + Module Data-Sheet modal controller. */
 export function createRefreshLibraryUI({
-  ex, mem, str, onInsertCall, onCoachNote, getCurrentProgramText, parseProgramText,
+  ex, mem, str, onInsertCall, onLibraryChanged, onCoachNote, getCurrentProgramText, parseProgramText,
 }) {
   const modal = document.getElementById('rf-lib-modal');
   const body = document.getElementById('rf-lib-body');
@@ -326,7 +326,7 @@ export function createRefreshLibraryUI({
 
   function renderLibTab() {
     const intro = el('p', 'ds-note',
-      'Macros expand their source code inline into your Code window at 0 call cost. Functions exist once and cost jal + ret (2 cycles per call).');
+      'Macros insert as collapsible Scratch-style blocks and expand inline at 0 call cost before running in WASM. Functions exist once and cost jal + ret (2 cycles per call).');
     body.appendChild(intro);
 
     // Quick creator form with full source code textarea + "Load Current Code" shortcut
@@ -427,6 +427,7 @@ export function createRefreshLibraryUI({
       else state.entries.push(entryObj);
       saveUserLibrary(state);
       sync();
+      if (typeof onLibraryChanged === 'function') onLibraryChanged();
       render();
     });
     body.appendChild(form);
@@ -464,7 +465,7 @@ export function createRefreshLibraryUI({
             e.ops = res.insns;
           }
           editingIdx = -1;
-          saveUserLibrary(state); sync(); render();
+          saveUserLibrary(state); sync(); if (typeof onLibraryChanged === 'function') onLibraryChanged(); render();
         });
         cancelEd.addEventListener('click', () => { editingIdx = -1; render(); });
         edRow.appendChild(saveEd);
@@ -478,7 +479,7 @@ export function createRefreshLibraryUI({
       }
 
       const acts = el('div', 'lib-acts');
-      const insBtn = el('button', 'rf-btn primary', e.kind === RFUNC_MACRO ? '↳ Insert Lines' : '↳ Insert Call');
+      const insBtn = el('button', 'rf-btn primary', e.kind === RFUNC_MACRO ? '↳ Insert Block' : '↳ Insert Call');
       insBtn.type = 'button';
       insBtn.addEventListener('click', () => {
         const slotMap = sync();

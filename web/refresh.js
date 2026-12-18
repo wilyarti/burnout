@@ -4,7 +4,7 @@ import { loadCore } from './core.js?v=20261215.38';
 import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.148';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
 import { createMemTreeController } from './refresh_memtree.js?v=20261218.143';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
@@ -379,6 +379,95 @@ function applyDroneProgramState() {
   if (typeof recordCurrentDroneProgMastery === 'function') recordCurrentDroneProgMastery();
 }
 
+/* --- ES6 Macro Block Preprocessor (Scratch-style collapsible blocks -> flat WASM instructions) --- */
+let droneBlocks = [];
+
+function findMacroByName(name) {
+  if (!libUi || typeof libUi.getEntries !== 'function') return null;
+  return libUi.getEntries().find((e) => e.kind === 2 && e.name === name) || null;
+}
+
+function syncBlocksFromWasm() {
+  if (!ex) return;
+  const n = ex.rf_prog_len();
+  droneBlocks = [];
+  for (let i = 0; i < n; i++) {
+    droneBlocks.push({
+      kind: 'op',
+      op: ex.rf_instr_op(i),
+      rd: ex.rf_instr_rd(i),
+      rs1: ex.rf_instr_rs1(i),
+      rs2: ex.rf_instr_rs2(i),
+      imm: ex.rf_instr_imm(i),
+      _flatStart: i,
+      _flatLen: 1,
+    });
+  }
+}
+
+function expandDroneBlocksPreview(blocks = droneBlocks) {
+  const flat = [];
+  for (const b of blocks) {
+    b._flatStart = flat.length;
+    if (b.kind === 'macro') {
+      const entry = findMacroByName(b.name);
+      const ops = entry && Array.isArray(entry.ops) ? entry.ops : [];
+      b._missing = !entry;
+      b._flatLen = ops.length;
+      for (const op of ops) {
+        flat.push({
+          op: op.op | 0,
+          rd: (op.rd || 0) | 0,
+          rs1: (op.rs1 || 0) | 0,
+          rs2: (op.rs2 || 0) | 0,
+          imm: (op.imm || 0) | 0,
+        });
+      }
+    } else {
+      b._flatLen = 1;
+      flat.push({
+        op: b.op | 0,
+        rd: (b.rd || 0) | 0,
+        rs1: (b.rs1 || 0) | 0,
+        rs2: (b.rs2 || 0) | 0,
+        imm: (b.imm || 0) | 0,
+      });
+    }
+  }
+  return flat;
+}
+
+function compileDroneBlocksToWasm(candidateBlocks = droneBlocks) {
+  if (!ex) return { ok: false, error: 'WASM not ready' };
+  const flat = expandDroneBlocksPreview(candidateBlocks);
+  const cap = ex.rf_line_cap ? ex.rf_line_cap() : 64;
+  if (flat.length > cap) {
+    return { ok: false, error: `Expanded program exceeds ${cap}-line cap (${flat.length}/${cap}).` };
+  }
+  for (const ins of flat) {
+    if (ex.rf_op_unlocked && !ex.rf_op_unlocked(ins.op, ins.rs1, ins.imm)) {
+      return { ok: false, error: `${OPS[ins.op] || 'Instruction'} is locked at this tier — repair later hardware stages to unlock it.` };
+    }
+  }
+  droneBlocks = candidateBlocks;
+  ex.rf_clear();
+  for (let i = 0; i < flat.length; i++) {
+    const ins = flat[i];
+    ex.rf_insert(i, ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
+  }
+  if (typeof ex.rf_ulib_link_main === 'function') ex.rf_ulib_link_main();
+  applyDroneProgramState();
+  return { ok: true, flatLen: flat.length };
+}
+
+function ensureBlocksSynced() {
+  const flat = expandDroneBlocksPreview(droneBlocks);
+  const n = ex ? ex.rf_prog_len() : 0;
+  if (flat.length !== n) {
+    syncBlocksFromWasm();
+  }
+}
+
 /* Drone mining feeds the shared single-currency Byte bank */
 function stepDroneTick() {
   const before = ex.rf_bank_power() >>> 0;
@@ -420,7 +509,10 @@ function saveProgress() {
     for (let i = 0; i < n; i++) {
       prog.push([ex.rf_instr_op(i), ex.rf_instr_rd(i), ex.rf_instr_rs1(i), ex.rf_instr_rs2(i), ex.rf_instr_imm(i)]);
     }
-    saveKey(STORAGE_KEY, { words, prog, paused: userPaused });
+    const blocks = droneBlocks.map((b) => (b.kind === 'macro'
+      ? { kind: 'macro', name: b.name }
+      : { kind: 'op', op: b.op, rd: b.rd, rs1: b.rs1, rs2: b.rs2, imm: b.imm }));
+    saveKey(STORAGE_KEY, { words, prog, blocks, paused: userPaused });
   } catch {}
 }
 
@@ -433,13 +525,26 @@ function loadProgress() {
       for (let i = 0; i < wc; i++) ex.rf_load_stage(i, obj.words[i] >>> 0);
       ex.rf_load_commit();
     }
-    if (obj && Array.isArray(obj.prog) && obj.prog.length > 0) {
+    if (obj && Array.isArray(obj.blocks) && obj.blocks.length > 0) {
+      droneBlocks = obj.blocks.map((b) => (b && b.kind === 'macro'
+        ? { kind: 'macro', name: String(b.name || ''), expanded: false }
+        : { kind: 'op', op: b.op | 0, rd: b.rd | 0, rs1: b.rs1 | 0, rs2: b.rs2 | 0, imm: b.imm | 0 }));
+      const flat = expandDroneBlocksPreview(droneBlocks);
+      if (flat.length > 0) {
+        ex.rf_clear();
+        for (let i = 0; i < flat.length; i++) {
+          const ins = flat[i];
+          ex.rf_insert(i, ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
+        }
+      }
+    } else if (obj && Array.isArray(obj.prog) && obj.prog.length > 0) {
       ex.rf_clear();
       for (const ins of obj.prog) {
         if (Array.isArray(ins) && ins.length === 5) {
           ex.rf_insert(ex.rf_prog_len(), ins[0], ins[1], ins[2], ins[3], ins[4]);
         }
       }
+      syncBlocksFromWasm();
     }
     if (obj && typeof obj.paused === 'boolean') {
       userPaused = obj.paused;
@@ -1309,14 +1414,15 @@ function syncDroneAsmCanvas() {
 function renderProgram() {
   const list = $('rf-prog');
   list.replaceChildren();
+  ensureBlocksSynced();
   const n = ex.rf_prog_len();
   const rawPc = ex.rf_pc();
   const pcIdx = rawPc >> 2;
   const inRomKind = rawPc >= 768 ? 768 : (rawPc >= 512 ? 512 : (rawPc >= 256 ? 256 : 0));
   const callerIdx = inRomKind ? ((ex.rf_reg(1) - 4) >> 2) : -1;
 
-  if (n === 0) {
-    list.append(h('li', 'rf-empty', 'Draft is empty. Tap "+ Op" to build, then tap ⚡ Apply (your field keeps running!).'));
+  if (droneBlocks.length === 0) {
+    list.append(h('li', 'rf-empty', 'Program is empty. Click "+ Op" or "+ Macro" to build.'));
     syncDroneAsmCanvas();
     return;
   }
@@ -1327,7 +1433,106 @@ function renderProgram() {
     if (ht > maxHits) maxHits = ht;
   }
 
-  for (let i = 0; i < n; i++) {
+  const mkRowBtn = (txt, cls, title, disabled, onClick) => {
+    const b = h('button', 'rf-rbtn' + (cls ? ' ' + cls : ''), txt);
+    b.type = 'button';
+    b.title = title;
+    b.disabled = !!disabled;
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+    return b;
+  };
+
+  for (let bi = 0; bi < droneBlocks.length; bi++) {
+    const blk = droneBlocks[bi];
+    const flatStart = blk._flatStart | 0;
+    const flatLen = blk._flatLen | 0;
+
+    if (blk.kind === 'macro') {
+      const inMacroPc = !dirty && flatLen > 0 && pcIdx >= flatStart && pcIdx < flatStart + flatLen;
+      const li = h('li', 'rf-row is-macro-block' + (inMacroPc ? ' is-pc' : ''));
+      const startPcHex = String(flatStart * 4).padStart(2, '0');
+      const endPcHex = flatLen > 1 ? String((flatStart + flatLen - 1) * 4).padStart(2, '0') : '';
+      const pcSpan = h('span', 'rf-pc-num mono', endPcHex ? `${startPcHex}–${endPcHex}` : startPcHex);
+      const badge = h('span', 'rf-macro-badge mono', 'MACRO');
+      const nameEl = h('span', 'rf-asm rf-macro-name mono', `${blk.name}()`);
+      const metaTxt = blk._missing
+        ? 'missing!'
+        : (inMacroPc ? `▸ ${pcIdx - flatStart + 1}/${flatLen}` : `${flatLen}L · 0c`);
+      const metaEl = h('span', 'rf-macro-meta mono' + (inMacroPc ? ' is-live' : ''), metaTxt);
+      li.append(pcSpan, badge, nameEl, metaEl);
+
+      const acts = h('span', 'rf-row-acts');
+      acts.append(
+        mkRowBtn(blk.expanded ? '▾' : '▸', '', blk.expanded ? 'Collapse macro lines' : 'Expand macro lines', false, () => {
+          blk.expanded = !blk.expanded;
+          renderProgram();
+        }),
+        mkRowBtn('+', '', `Insert before macro ${blk.name}`, false, () => openSheet(-1, bi)),
+        mkRowBtn('↑', '', 'Move macro block up', bi === 0, () => {
+          const next = droneBlocks.slice();
+          [next[bi - 1], next[bi]] = [next[bi], next[bi - 1]];
+          const res = compileDroneBlocksToWasm(next);
+          if (res.ok) { saveProgress(); if (workspace) workspace.markDirty(); renderAll(); }
+        }),
+        mkRowBtn('↓', '', 'Move macro block down', bi === droneBlocks.length - 1, () => {
+          const next = droneBlocks.slice();
+          [next[bi], next[bi + 1]] = [next[bi + 1], next[bi]];
+          const res = compileDroneBlocksToWasm(next);
+          if (res.ok) { saveProgress(); if (workspace) workspace.markDirty(); renderAll(); }
+        }),
+        mkRowBtn('×', 'is-del', `Delete macro block ${blk.name}`, false, () => {
+          const next = droneBlocks.slice();
+          next.splice(bi, 1);
+          const res = compileDroneBlocksToWasm(next);
+          if (res.ok) {
+            saveProgress();
+            telemetry?.emit('sandbox_op_delete', { idx: bi, macro: blk.name });
+            if (workspace) workspace.markDirty();
+            renderAll();
+          }
+        })
+      );
+      li.append(acts);
+      li.addEventListener('click', () => {
+        blk.expanded = !blk.expanded;
+        renderProgram();
+      });
+      list.append(li);
+
+      if (blk.expanded) {
+        const exp = h('li', 'rf-macro-expand mono');
+        const head = h('div', 'rf-macro-expand-head');
+        head.append(h('strong', null, `${blk.name}() · expanded ${flatLen} line${flatLen === 1 ? '' : 's'} (0c call)`));
+        const edBtn = h('button', 'rf-btn rf-btn-xs', 'Edit in Library');
+        edBtn.type = 'button';
+        edBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (libUi) libUi.open('lib');
+          if (workspace) workspace.openInstrOverlay('rf-lib-modal');
+        });
+        head.append(edBtn);
+        exp.append(head);
+        if (flatLen === 0) {
+          exp.append(h('div', 'rf-macro-exp-line', '(Macro not found or empty — open Library to edit)'));
+        } else {
+          for (let k = 0; k < flatLen; k++) {
+            const fi = flatStart + k;
+            const subPc = !dirty && fi === pcIdx;
+            const row = h('div', 'rf-macro-exp-line' + (subPc ? ' is-pc' : ''));
+            row.append(
+              h('span', 'rf-macro-exp-pc', String(fi * 4).padStart(2, '0')),
+              h('span', null, core.s('rf_fmt_instr', fi, showDetails ? 1 : 0))
+            );
+            exp.append(row);
+          }
+        }
+        list.append(exp);
+      }
+      continue;
+    }
+
+    const i = flatStart;
+    if (i >= n) continue;
     const op = ex.rf_instr_op(i);
     const rd = ex.rf_instr_rd(i);
     const imm = ex.rf_instr_imm(i);
@@ -1368,34 +1573,27 @@ function renderProgram() {
 
     /* Inline per-line controls: insert before (+), move up (↑), move down (↓), delete (×) */
     const acts = h('span', 'rf-row-acts');
-    const mkRowBtn = (txt, cls, title, disabled, onClick) => {
-      const b = h('button', 'rf-rbtn' + (cls ? ' ' + cls : ''), txt);
-      b.type = 'button';
-      b.title = title;
-      b.disabled = !!disabled;
-      b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
-      return b;
-    };
     acts.append(
-      mkRowBtn('+', '', `Insert line before ${String(i * 4).padStart(2, '0')}`, false, () => openSheet(-1, i)),
-      mkRowBtn('↑', '', 'Move line up', i === 0, () => {
-        if (ex.rf_move && ex.rf_move(i, -1)) {
-          applyDroneProgramState(); saveProgress();
-          if (workspace) workspace.markDirty();
-          renderAll();
-        }
+      mkRowBtn('+', '', `Insert before ${String(i * 4).padStart(2, '0')}`, false, () => openSheet(-1, bi)),
+      mkRowBtn('↑', '', 'Move line up', bi === 0, () => {
+        const next = droneBlocks.slice();
+        [next[bi - 1], next[bi]] = [next[bi], next[bi - 1]];
+        const res = compileDroneBlocksToWasm(next);
+        if (res.ok) { saveProgress(); if (workspace) workspace.markDirty(); renderAll(); }
       }),
-      mkRowBtn('↓', '', 'Move line down', i === n - 1, () => {
-        if (ex.rf_move && ex.rf_move(i, 1)) {
-          applyDroneProgramState(); saveProgress();
-          if (workspace) workspace.markDirty();
-          renderAll();
-        }
+      mkRowBtn('↓', '', 'Move line down', bi === droneBlocks.length - 1, () => {
+        const next = droneBlocks.slice();
+        [next[bi], next[bi + 1]] = [next[bi + 1], next[bi]];
+        const res = compileDroneBlocksToWasm(next);
+        if (res.ok) { saveProgress(); if (workspace) workspace.markDirty(); renderAll(); }
       }),
       mkRowBtn('×', 'is-del', 'Delete line', false, () => {
-        if (ex.rf_delete(i)) {
-          applyDroneProgramState(); saveProgress();
-          telemetry?.emit('sandbox_op_delete', { idx: i });
+        const next = droneBlocks.slice();
+        next.splice(bi, 1);
+        const res = compileDroneBlocksToWasm(next);
+        if (res.ok) {
+          saveProgress();
+          telemetry?.emit('sandbox_op_delete', { idx: bi });
           if (workspace) workspace.markDirty();
           renderAll();
         }
@@ -1408,7 +1606,7 @@ function renderProgram() {
         libExpanded = (libExpanded === i) ? -1 : i;
         renderProgram();
       } else {
-        openSheet(i);
+        openSheet(bi);
       }
     });
     list.append(li);
@@ -1419,7 +1617,7 @@ function renderProgram() {
       head.append(h('strong', null, `drill_init (I2C ROM · ${ex.rf_lib_len()} lines)`));
       const ed = h('button', 'rf-btn rf-pill', 'Edit call');
       ed.type = 'button';
-      ed.addEventListener('click', (e) => { e.stopPropagation(); openSheet(i); });
+      ed.addEventListener('click', (e) => { e.stopPropagation(); openSheet(bi); });
       head.append(ed);
       exp.append(head);
       const ln = ex.rf_lib_len();
@@ -1902,30 +2100,29 @@ function slotLabel(off, isStore) {
 }
 
 function getCurrentLineIdx() {
-  if (editIdx >= 0) return editIdx;
-  if (insertAtIdx >= 0) return insertAtIdx;
+  ensureBlocksSynced();
+  if (editIdx >= 0 && editIdx < droneBlocks.length) return droneBlocks[editIdx]._flatStart | 0;
+  if (insertAtIdx >= 0 && insertAtIdx < droneBlocks.length) return droneBlocks[insertAtIdx]._flatStart | 0;
   return ex.rf_prog_len();
 }
 
 function commitSheetDraft(d) {
+  ensureBlocksSynced();
   const { op, rd, rs1, rs2, imm } = d;
   const isNew = editIdx < 0;
-  const at = insertAtIdx >= 0 ? insertAtIdx : ex.rf_prog_len();
-  const ok = isNew
-    ? ex.rf_insert(at, op, rd, rs1, rs2, imm)
-    : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
-  if (!ok) {
-    const cap = ex.rf_line_cap ? ex.rf_line_cap() : 64;
-    const unlocked = ex.rf_op_unlocked ? ex.rf_op_unlocked(op, rs1, imm) === 1 : true;
-    const msg = !unlocked
-      ? `${OPS[op] || 'Instruction'} is locked at this tier — repair later hardware stages to unlock it.`
-      : `Program buffer full (${ex.rf_prog_len()}/${cap}) — delete a line or edit an existing one.`;
+  const at = (insertAtIdx >= 0 && insertAtIdx <= droneBlocks.length) ? insertAtIdx : droneBlocks.length;
+  const next = droneBlocks.slice();
+  const blk = { kind: 'op', op, rd, rs1, rs2, imm };
+  if (isNew) next.splice(at, 0, blk);
+  else next[editIdx] = blk;
+  const res = compileDroneBlocksToWasm(next);
+  if (!res.ok) {
+    const msg = res.error || 'Could not update instruction.';
     const noteEl = $('rf-sheet-note');
     if (noteEl) { noteEl.textContent = msg; noteEl.hidden = false; }
     showBanner(msg, false);
     return false;
   }
-  applyDroneProgramState();
   saveProgress();
   telemetry?.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
   if (workspace) workspace.markDirty();
@@ -2535,16 +2732,12 @@ function renderSheet() {
 }
 
 function openSheet(idx, insertBefore = -1) {
+  ensureBlocksSynced();
   editIdx = idx;
   insertAtIdx = idx < 0 ? insertBefore : -1;
-  if (idx >= 0) {
-    draft = {
-      op: ex.rf_instr_op(idx),
-      rd: ex.rf_instr_rd(idx),
-      rs1: ex.rf_instr_rs1(idx),
-      rs2: ex.rf_instr_rs2(idx),
-      imm: ex.rf_instr_imm(idx),
-    };
+  if (idx >= 0 && idx < droneBlocks.length && droneBlocks[idx].kind === 'op') {
+    const b = droneBlocks[idx];
+    draft = { op: b.op, rd: b.rd, rs1: b.rs1, rs2: b.rs2, imm: b.imm };
   } else {
     draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
   }
@@ -2699,6 +2892,11 @@ function parseDroneAsmLine(rawLine, labels = null, linePc = 0) {
   return { error: `Unknown op "${parts[0]}"` };
 }
 
+function matchMacroDirective(body) {
+  const m = body.match(/^(?:@|macro\s+)([A-Za-z_][\w]*)\s*(?:\(\s*\))?$/i);
+  return m ? m[1] : null;
+}
+
 function assembleDroneText(source) {
   const rawLines = source.split('\n');
   const labels = {};
@@ -2707,14 +2905,19 @@ function assembleDroneText(source) {
     const s = raw.replace(/(#|;|\/\/).*$/, '').trim();
     if (!s) continue;
     const m = s.match(/^([A-Za-z_][\w]*):\s*(.*)$/);
-    if (m) {
-      labels[m[1].toLowerCase()] = pc;
-      if (m[2].trim()) pc += 4;
+    const body = m ? m[2].trim() : s;
+    if (m) labels[m[1].toLowerCase()] = pc;
+    if (!body) continue;
+    const macName = matchMacroDirective(body);
+    if (macName) {
+      const ent = findMacroByName(macName);
+      pc += (ent && Array.isArray(ent.ops) ? ent.ops.length : 0) * 4;
     } else {
       pc += 4;
     }
   }
   const insns = [];
+  const blocks = [];
   pc = 0;
   for (let ln = 0; ln < rawLines.length; ln++) {
     const s = rawLines[ln].replace(/(#|;|\/\/).*$/, '').trim();
@@ -2722,6 +2925,17 @@ function assembleDroneText(source) {
     const m = s.match(/^([A-Za-z_][\w]*):\s*(.*)$/);
     const body = m ? m[2].trim() : s;
     if (!body) continue;
+    const macName = matchMacroDirective(body);
+    if (macName) {
+      const ent = findMacroByName(macName);
+      if (!ent) return { error: `Line ${ln + 1}: Unknown macro "${macName}". Save it in Macros first.` };
+      blocks.push({ kind: 'macro', name: ent.name, expanded: false });
+      for (const op of (ent.ops || [])) {
+        insns.push({ op: op.op | 0, rd: (op.rd || 0) | 0, rs1: (op.rs1 || 0) | 0, rs2: (op.rs2 || 0) | 0, imm: (op.imm || 0) | 0 });
+        pc += 4;
+      }
+      continue;
+    }
     const parsed = parseDroneAsmLine(body, labels, pc);
     if (parsed.empty) continue;
     if (parsed.error) return { error: `Line ${ln + 1}: ${parsed.error}` };
@@ -2729,20 +2943,24 @@ function assembleDroneText(source) {
       return { error: `Line ${ln + 1}: "${body}" is locked — complete its lesson in 📘 Learn first.` };
     }
     insns.push(parsed);
+    blocks.push({ kind: 'op', op: parsed.op, rd: parsed.rd, rs1: parsed.rs1, rs2: parsed.rs2, imm: parsed.imm });
     pc += 4;
   }
   if (insns.length > ex.rf_line_cap()) {
     return { error: `Too many lines (${insns.length}/${ex.rf_line_cap()}). Upgrade Line Cap or shorten your loop.` };
   }
-  return { insns };
+  return { insns, blocks };
 }
 
 function syncCodeTextAreaFromProg() {
   const ta = $('rf-code-ta');
   if (!ta) return;
+  ensureBlocksSynced();
   const lines = [];
-  const n = ex.rf_prog_len();
-  for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
+  for (const b of droneBlocks) {
+    if (b.kind === 'macro') lines.push(`@${b.name}`);
+    else lines.push(core.s('rf_fmt_instr', b._flatStart | 0, 0));
+  }
   ta.value = lines.join('\n');
 }
 
@@ -3116,30 +3334,42 @@ async function boot() {
     },
     parseProgramText: (src) => assembleDroneText(src),
     onInsertCall: ({ entry, callImm, insertAt = -1 }) => {
-      let at = (insertAt >= 0 && insertAt <= ex.rf_prog_len()) ? insertAt : ex.rf_prog_len();
-      let inserted = 0;
+      ensureBlocksSynced();
+      const at = (insertAt >= 0 && insertAt <= droneBlocks.length) ? insertAt : droneBlocks.length;
+      const next = droneBlocks.slice();
       if (entry.kind === 2) {
-        // Macro: insert expanded real instructions directly (strip honesty)
-        for (const op of (entry.ops || [])) {
-          if (ex.rf_insert(at, op.op, op.rd || 0, op.rs1 || 0, op.rs2 || 0, op.imm || 0)) {
-            at++;
-            inserted++;
-          }
-        }
+        // Insert as a single collapsible Scratch-style macro block (expands in ES6 preprocessor before WASM)
+        next.splice(at, 0, { kind: 'macro', name: entry.name, expanded: false });
       } else {
         // Function: insert li a0..aN placeholders + jal ra, func
+        const add = [];
         for (let a = 0; a < (entry.nargs || 0) && a < 4; a++) {
-          if (ex.rf_insert(at, 0, 10 + a, 0, 0, 0)) { at++; inserted++; }
+          add.push({ kind: 'op', op: 0, rd: 10 + a, rs1: 0, rs2: 0, imm: 0 });
         }
-        if (ex.rf_insert(at, 10, 1, 0, 0, callImm)) { at++; inserted++; }
+        add.push({ kind: 'op', op: 10, rd: 1, rs1: 0, rs2: 0, imm: callImm });
+        next.splice(at, 0, ...add);
       }
-      ex.rf_ulib_link_main();
-      applyDroneProgramState();
+      const res = compileDroneBlocksToWasm(next);
+      if (!res.ok) {
+        showBanner(res.error || 'Could not insert macro.', false);
+        return;
+      }
       if (workspace) workspace.markDirty();
       if (codeTextMode) syncCodeTextAreaFromProg();
       renderAll();
       saveProgress();
-      showBanner(`Inserted ${entry.kind === 2 ? 'macro' : 'function'} "${entry.name}" (${inserted} line${inserted === 1 ? '' : 's'}).`, true);
+      const lineCnt = entry.kind === 2 ? (entry.ops || []).length : ((entry.nargs || 0) + 1);
+      showBanner(`Inserted ${entry.kind === 2 ? 'MACRO block' : 'function'} "${entry.name}" (${lineCnt} expanded line${lineCnt === 1 ? '' : 's'}).`, true);
+    },
+    onLibraryChanged: () => {
+      if (droneBlocks.some((b) => b.kind === 'macro')) {
+        const res = compileDroneBlocksToWasm(droneBlocks);
+        if (res.ok) {
+          saveProgress();
+          if (codeTextMode) syncCodeTextAreaFromProg();
+          renderAll();
+        }
+      }
     },
     onCoachNote: (msg) => {
       telemetry.emit('coach_warning', { msg: String(msg || '').slice(0, 120) });
@@ -3147,6 +3377,7 @@ async function boot() {
       if (b) { b.hidden = false; b.textContent = 'Coach: ' + msg; }
     },
   });
+  if (droneBlocks.some((b) => b.kind === 'macro')) compileDroneBlocksToWasm(droneBlocks);
   if ($('rf-lib-btn')) $('rf-lib-btn').addEventListener('click', () => { telemetry.emit('lib_open', {}); libUi.open('lib'); if (workspace) workspace.openInstrOverlay('rf-lib-modal'); });
   if ($('rf-code-open-lib')) $('rf-code-open-lib').addEventListener('click', () => { telemetry.emit('lib_open', { from: 'code_bar' }); libUi.open('lib'); if (workspace) workspace.openInstrOverlay('rf-lib-modal'); });
   if ($('rf-lib-close')) $('rf-lib-close').addEventListener('click', () => { if (workspace) workspace.closeOverlay(); });
@@ -3413,8 +3644,8 @@ async function boot() {
 
   $('rf-clear').addEventListener('click', () => {
     stopRun();
-    ex.rf_clear();
-    applyDroneProgramState();
+    droneBlocks = [];
+    compileDroneBlocksToWasm(droneBlocks);
     saveProgress();
     telemetry.emit('sandbox_clear', {});
     if (workspace) workspace.markDirty();
@@ -3426,12 +3657,15 @@ async function boot() {
   $('rf-sheet-close').addEventListener('click', closeSheet);
   $('rf-sheet').addEventListener('click', (e) => { if (e.target === $('rf-sheet')) closeSheet(); });
   $('rf-sheet-del').addEventListener('click', () => {
-    if (editIdx >= 0) {
-      ex.rf_delete(editIdx);
-      applyDroneProgramState();
-      saveProgress();
-      telemetry.emit('sandbox_op_delete', { idx: editIdx });
-      if (workspace) workspace.markDirty();
+    ensureBlocksSynced();
+    if (editIdx >= 0 && editIdx < droneBlocks.length) {
+      const next = droneBlocks.slice();
+      next.splice(editIdx, 1);
+      if (compileDroneBlocksToWasm(next).ok) {
+        saveProgress();
+        telemetry?.emit('sandbox_op_delete', { idx: editIdx });
+        if (workspace) workspace.markDirty();
+      }
     }
     closeSheet();
     renderAll();
@@ -3478,12 +3712,8 @@ async function boot() {
     if (!ta) return;
     const res = assembleDroneText(ta.value);
     if (res.error) { showBanner(res.error, false); return; }
-    ex.rf_clear();
-    for (let i = 0; i < res.insns.length; i++) {
-      const ins = res.insns[i];
-      ex.rf_insert(i, ins.op, ins.rd, ins.rs1, ins.rs2, ins.imm);
-    }
-    applyDroneProgramState();
+    const comp = compileDroneBlocksToWasm(res.blocks || []);
+    if (!comp.ok) { showBanner(comp.error || 'Apply failed.', false); return; }
     saveProgress();
     telemetry.emit('sandbox_text_apply', { lines: res.insns.length });
     if (workspace) workspace.markDirty();
@@ -3508,6 +3738,24 @@ async function boot() {
       showBanner('Type an instruction first (e.g. sw x0, REPAIR(gp)).', false);
       return;
     }
+    const macName = matchMacroDirective(raw);
+    if (macName) {
+      const ent = findMacroByName(macName);
+      if (!ent) { showBanner(`Unknown macro "${macName}" — save it in Macros first.`, false); return; }
+      ensureBlocksSynced();
+      const next = droneBlocks.slice();
+      next.push({ kind: 'macro', name: ent.name, expanded: false });
+      const comp = compileDroneBlocksToWasm(next);
+      if (!comp.ok) { showBanner(comp.error || 'Line cap reached.', false); return; }
+      inp.value = '';
+      saveProgress();
+      if (workspace) workspace.markDirty();
+      showBanner('', false);
+      if (codeTextMode) syncCodeTextAreaFromProg();
+      renderAll();
+      inp.focus();
+      return;
+    }
     const res = parseDroneAsmLine(raw, null, ex.rf_prog_len() * 4);
     if (res.empty) return;
     if (res.error) { showBanner(res.error, false); return; }
@@ -3515,12 +3763,15 @@ async function boot() {
       showBanner(`"${raw}" is locked — complete its lesson in 📘 Learn first.`, false);
       return;
     }
-    if (!ex.rf_insert(ex.rf_prog_len(), res.op, res.rd, res.rs1, res.rs2, res.imm)) {
-      showBanner('Line cap reached (' + ex.rf_line_cap() + ').', false);
+    ensureBlocksSynced();
+    const next = droneBlocks.slice();
+    next.push({ kind: 'op', op: res.op, rd: res.rd, rs1: res.rs1, rs2: res.rs2, imm: res.imm });
+    const comp = compileDroneBlocksToWasm(next);
+    if (!comp.ok) {
+      showBanner(comp.error || 'Line cap reached (' + ex.rf_line_cap() + ').', false);
       return;
     }
     inp.value = '';
-    applyDroneProgramState();
     saveProgress();
     telemetry?.emit('sandbox_op_typed', { raw });
     if (workspace) workspace.markDirty();

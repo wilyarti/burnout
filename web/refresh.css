@@ -4221,3 +4221,235 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   border-color: #166534;
   font-weight: 700;
 }
+
+
+/* --- Scratch-style Macro Blocks in Drone Code --- */
+.rf-row.is-macro-block {
+  background: #1a1530;
+  color: #ede9fe;
+  border-left: 4px solid #8b5cf6;
+  border-top: 1px solid #31255a;
+  border-bottom: 1px solid #31255a;
+}
+
+.rf-row.is-macro-block:hover {
+  background: #221b3d;
+}
+
+.rf-row.is-macro-block.is-pc {
+  background: #3b2273;
+  border-left-color: #c4b5fd;
+  color: #ffffff;
+}
+
+.rf-macro-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background: #7c3aed;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.rf-macro-name {
+  font-weight: 700;
+  color: #e9d5ff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rf-row.is-macro-block.is-pc .rf-macro-name {
+  color: #ffffff;
+}
+
+.rf-macro-meta {
+  font-size: 10px;
+  color: #a78bfa;
+  padding: 1px 5px;
+  border: 1px solid #4c1d95;
+  background: #120e24;
+  flex-shrink: 0;
+}
+
+.rf-macro-meta.is-live {
+  background: #4c1d95;
+  color: #fde047;
+  border-color: #a78bfa;
+  font-weight: 700;
+}
+
+.rf-macro-expand {
+  list-style: none;
+  margin: 0;
+  padding: 6px 8px 6px 14px;
+  background: #110d20;
+  border-left: 4px solid #6d28d9;
+  border-bottom: 1px solid #31255a;
+  color: #cbd5e1;
+  font-size: 11px;
+}
+
+.rf-macro-expand-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #281e4a;
+  color: #c4b5fd;
+  font-size: 11px;
+}
+
+.rf-macro-exp-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 4px;
+  line-height: 1.45;
+}
+
+.rf-macro-exp-line.is-pc {
+  background: #3b2273;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.rf-macro-exp-pc {
+  color: #7c8aa5;
+  min-width: 22px;
+}
+
+.rf-macro-exp-line.is-pc .rf-macro-exp-pc {
+  color: #fde047;
+}
+
+/* --- Library · Test Bench · Data Sheets Modal --- */
+.lib-intro {
+  margin: 0 0 10px 0;
+  font-size: 12px;
+  color: var(--nk-dim);
+}
+
+.lib-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+}
+
+.lib-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lib-row input[type="text"],
+.lib-row select {
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-surface);
+  color: var(--nk-text);
+  font-size: 12px;
+}
+
+.lib-row input[type="text"] {
+  flex: 1 1 160px;
+}
+
+.lib-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 92px;
+  padding: 8px;
+  border: 1px solid var(--nk-border);
+  background: #0d1117;
+  color: #e6edf7;
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.lib-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lib-card {
+  border: 1px solid var(--nk-border);
+  background: var(--nk-surface);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lib-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lib-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+}
+
+.lib-badge.macro {
+  background: #7c3aed;
+}
+
+.lib-badge.func {
+  background: #2563eb;
+}
+
+.lib-sig {
+  font-size: 13px;
+  color: var(--nk-text);
+}
+
+.lib-meta {
+  font-size: 11px;
+  color: var(--nk-dim);
+  margin-left: auto;
+}
+
+.ds-code {
+  margin: 0;
+  padding: 8px 10px;
+  background: #0d1117;
+  color: #e6edf7;
+  border: 1px solid var(--nk-border);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+.lib-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ds-err {
+  margin: 0;
+  color: #dc2626;
+  font-size: 12px;
+  font-weight: 600;
+}
