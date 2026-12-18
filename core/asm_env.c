@@ -885,7 +885,6 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     emit_text_n(W - pad, y + hdr_h / 2, stat_buf, sn, c_dim, 10, TF_RIGHT);
 
     y += hdr_h;
-    emit_line(0, y, W, y, c_border);
 
     u32 hex_digs = g.unit <= 4u ? 1u : (g.unit <= 8u ? 2u : (g.unit <= 16u ? 4u : 8u));
 
@@ -956,8 +955,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             by += cell_h + 4;
         }
         y = by + 4;
-        emit_line(0, y, W, y, c_border);
-    }
+        }
 
     /* --- SECTION 3: LEXED CODE VIEW (Standalone workbench or on syntax error) --- */
     if (show_lexer) {
@@ -1018,8 +1016,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             cy += 20;
         }
         y = cy + 4;
-        emit_line(0, y, W, y, c_border);
-    }
+        }
 
     /* --- SECTION 4: COMPACT CLICKABLE TRACE (TAP ROW TO SCRUB) --- */
     u32 show_tr = g.trace_count < 6u ? g.trace_count : 6u;

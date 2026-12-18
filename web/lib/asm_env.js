@@ -43,7 +43,7 @@ const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.133', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.134', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */

@@ -17,10 +17,10 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261217.125"></script>
-<link rel="stylesheet" href="nk.css?v=20261218.133">
-<link rel="stylesheet" href="refresh.css?v=20261218.130">
+<link rel="stylesheet" href="nk.css?v=20261218.134">
+<link rel="stylesheet" href="refresh.css?v=20261218.134">
 <link rel="stylesheet" href="themes.css?v=20261217.125">
-<script type="module" src="refresh.js?v=20261218.133"></script>
+<script type="module" src="refresh.js?v=20261218.134"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -134,6 +134,13 @@
         </button>
       </div>
       <span class="rf-tb-sep" aria-hidden="true"></span>
+      <div class="rf-tb-group rf-tb-edit">
+        <button id="rf-add-btn" class="rf-btn rf-tb-btn rf-accent" type="button" title="Add instruction">＋ Op</button>
+        <button id="rf-code-text-btn" class="rf-btn rf-tb-btn" type="button" title="Edit assembly text">⌨ Text</button>
+        <button id="rf-clear" class="rf-btn rf-tb-btn rf-danger" type="button" title="Clear program">🗑 Clear</button>
+        <button id="rf-dry-btn" class="rf-btn rf-tb-btn" type="button" title="Dry-run 16 ticks">🧪 16t</button>
+      </div>
+      <span class="rf-tb-sep" aria-hidden="true"></span>
       <button id="rf-tip-btn" class="rf-btn rf-tb-btn rf-tb-tip" type="button" title="No hint available right now" aria-label="Next step hint" disabled>
         <svg class="nk-ic rf-bulb-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="rf-bulb-glass" d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/><path d="M9.5 18.5h5M10.5 21h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"/></svg>
       </button>
@@ -162,12 +169,6 @@
       <!-- TAB 1: Code Execution Window (Drone Control Loop) -->
       <div id="rf-pane-code" class="rf-play-pane" role="tabpanel" aria-labelledby="rf-tab-code">
         <div id="rf-win-code" class="rf-drone-pane">
-          <div class="rf-tutor-bar">
-            <button id="rf-add-btn" class="rf-btn rf-accent" type="button">＋ Op</button>
-            <button id="rf-code-text-btn" class="rf-sbtn" type="button">⌨ Text</button>
-            <button id="rf-clear" class="rf-btn rf-danger" type="button">🗑 Clear</button>
-            <button id="rf-dry-btn" class="rf-sbtn" type="button">🧪 16t</button>
-          </div>
           <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Drone draft program">
             <ol id="rf-prog" class="rf-prog mono"></ol>
           </section>
