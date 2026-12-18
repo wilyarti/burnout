@@ -4134,3 +4134,23 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   border-top: 1px solid #263042;
   padding: 8px;
 }
+
+/* Ensure odd Drone Code lines stay dark #141923 (never white-on-white) */
+.rf-drone-pane .rf-prog > .rf-row:nth-child(odd):not(.is-pc) {
+  background: #141923;
+  color: #e6edf7;
+}
+.rf-drone-pane .rf-prog > .rf-row:nth-child(even):not(.is-pc) {
+  background: #181f2c;
+  color: #e6edf7;
+}
+.rf-drone-pane .rf-prog > .rf-row .rf-code {
+  color: #e6edf7;
+}
+/* Ready-to-advance Next button highlight (manual click after Run & Verify passes) */
+.rf-sbtn.is-next-ready {
+  background: #15803d;
+  color: #ffffff;
+  border-color: #166534;
+  font-weight: 700;
+}

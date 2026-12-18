@@ -566,6 +566,7 @@ ASM_EXPORT void asm_env_configure(u32 unit_bits, u32 target_reg, u32 bad_val, u3
     u32 m = asm_unit_mask(g.unit);
     g.bad_val = bad_val & m;
     g.good_val = good_val & m;
+    for (u32 i = 0u; i < 32u; i++) g.init_regs[i] = 0u;
     g.init_regs[g.target_reg] = g.bad_val;
     asm_env_reset();
 }
@@ -908,9 +909,16 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     u32 hex_digs = g.unit <= 4u ? 1u : (g.unit <= 8u ? 2u : (g.unit <= 16u ? 4u : 8u));
 
     /* --- SECTION 2: MTMC-16 ACTIVE REGISTERS NEON LED FRONT PANEL --- */
+    u32 used_mask = 0u;
+    for (u32 i = 0u; i < g.insn_count; i++) {
+        if (g.insns[i].rd  > 0u && g.insns[i].rd  < 32u) used_mask |= (1u << g.insns[i].rd);
+        if (g.insns[i].rs1 > 0u && g.insns[i].rs1 < 32u) used_mask |= (1u << g.insns[i].rs1);
+        if (g.insns[i].rs2 > 0u && g.insns[i].rs2 < 32u) used_mask |= (1u << g.insns[i].rs2);
+    }
+
     u8 active_regs[8];
     u32 n_active = 0u;
-    if (g.target_reg > 0u && g.target_reg < 32u) {
+    if (!hide_bits && g.target_reg > 0u && g.target_reg < 32u) {
         add_active_reg(active_regs, &n_active, 8u, g.target_reg);
     }
     for (u32 i = 0u; i < g.insn_count; i++) {
@@ -924,7 +932,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         }
     }
     if (n_active == 0u) {
-        add_active_reg(active_regs, &n_active, 8u, 10u); /* a0 fallback */
+        add_active_reg(active_regs, &n_active, 8u, g.target_reg > 0u ? g.target_reg : 10u);
     }
 
     i32 lbl_w  = 34;
@@ -982,40 +990,50 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
 
     i32 led_row_h = 19;
 
-    /* Emit each active register row */
+    u32 c_unused_txt = 0x475569FFu;
+    u32 c_unused_led = 0x1A2230FFu;
+
+    /* Emit each register row (greyed out when not actively referenced by the program) */
     for (u32 ri = 0u; ri < n_active; ri++) {
         u8 reg_id = active_regs[ri];
-        int is_tgt = (reg_id == g.target_reg);
+        int is_tgt = (!hide_bits && reg_id == g.target_reg);
+        int is_used = ((used_mask >> reg_id) & 1u) != 0u || is_tgt;
         u32 rval = is_tgt ? outv : g.regs[reg_id];
         i32 mid_y = by + led_row_h / 2;
 
         const char *rname = k_abi_regs[reg_id & 31u];
-        emit_text(pad, mid_y, rname, is_tgt ? c_cyan : c_text, 10, TF_BOLD);
+        u32 name_col = !is_used ? c_unused_txt : (is_tgt ? c_cyan : c_text);
+        emit_text(pad, mid_y, rname, name_col, 10, is_used ? TF_BOLD : 0u);
 
         for (u32 i = 0u; i < led_bits; i++) {
             u32 bpos = led_bits - 1u - i;
             u32 gcount = i / 4u;
             i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
             u32 bit = (rval >> bpos) & 1u;
-            u32 lcol = c_led_off;
-            if (bit) {
-                if (is_tgt && !hide_bits) {
-                    u32 gbit = (g.good_val >> bpos) & 1u;
-                    lcol = (bit == gbit) ? c_ok : c_err;
-                } else {
-                    lcol = c_err; /* Classic MTMC-16 crimson neon */
+            if (!is_used) {
+                emit_led(cx, mid_y, r10, 0, bit ? c_unused_txt : c_unused_led);
+            } else {
+                u32 lcol = c_led_off;
+                if (bit) {
+                    if (is_tgt) {
+                        u32 gbit = (g.good_val >> bpos) & 1u;
+                        lcol = (bit == gbit) ? c_ok : c_err;
+                    } else {
+                        lcol = c_err; /* Classic MTMC-16 crimson neon */
+                    }
                 }
+                emit_led(cx, mid_y, r10, (i32)bit, lcol);
             }
-            emit_led(cx, mid_y, r10, (i32)bit, lcol);
         }
 
+        u32 val_col = !is_used ? c_unused_txt : (is_tgt ? c_text : c_dim);
         char hbuf[16];
         u32 hn = fmt_hex(hbuf, rval & umask, hex_digs);
-        emit_text_n(hex_x, mid_y, hbuf, hn, is_tgt ? c_text : c_dim, 10, TF_RIGHT);
+        emit_text_n(hex_x, mid_y, hbuf, hn, val_col, 10, TF_RIGHT);
         if (show_dec) {
             char dbuf[16];
             u32 dn = fmt_u32_dec(dbuf, rval & umask);
-            emit_text_n(dec_x, mid_y, dbuf, dn, is_tgt ? c_text : c_dim, 10, TF_RIGHT);
+            emit_text_n(dec_x, mid_y, dbuf, dn, val_col, 10, TF_RIGHT);
         }
         by += led_row_h;
     }
