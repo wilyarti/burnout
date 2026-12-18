@@ -762,6 +762,18 @@ export function createRefreshLibraryUI({
       render();
       if (modal) modal.hidden = false;
     },
+    getEntries() {
+      return state.entries.slice();
+    },
+    insertByName(name, insertAt = -1) {
+      const slotMap = sync();
+      const found = slotMap.find((m) => m.entry.name === name);
+      if (found && typeof onInsertCall === 'function') {
+        onInsertCall({ slot: found.slot, entry: found.entry, callImm: REF_USER_CALL_BASE + found.slot, insertAt });
+        return true;
+      }
+      return false;
+    },
     sync,
   };
 }

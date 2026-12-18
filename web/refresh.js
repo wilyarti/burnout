@@ -4,7 +4,7 @@ import { loadCore } from './core.js?v=20261215.38';
 import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.148';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
 import { createMemTreeController } from './refresh_memtree.js?v=20261218.143';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
@@ -235,6 +235,7 @@ let wrapAnim = null;
 let canvasCssW = 0, canvasCssH = 0;
 let workspace = null;
 let telemetry = null;
+let libUi = null;
 // Animated 2D Bot Sprite Sheet (9x6 grid of 128x128 frames: Idle, Move, Repair, Bump, Stressed, Happy)
 const BOT_CELL = 128;
 const BOT_ROWS = [
@@ -2193,6 +2194,29 @@ function renderSheet() {
     }
   }
 
+  // 0. Saved Macros & Functions (Add mode)
+  const macSec = $('rf-sheet-macros-sec');
+  const macWrap = $('rf-sheet-macros');
+  if (macSec && macWrap) {
+    macWrap.replaceChildren();
+    const entries = (isAdd && libUi && typeof libUi.getEntries === 'function') ? libUi.getEntries() : [];
+    macSec.hidden = !isAdd || entries.length === 0;
+    for (const ent of entries) {
+      const btn = h('button', 'rf-sheet-macro-btn mono');
+      btn.type = 'button';
+      btn.append(
+        h('span', 'rf-sheet-macro-tag', ent.kind === 2 ? 'MACRO' : 'FUNC'),
+        document.createTextNode(`${ent.name} (${(ent.ops || []).length}L)`)
+      );
+      btn.addEventListener('click', () => {
+        const targetAt = insertAtIdx >= 0 ? insertAtIdx : -1;
+        closeSheet();
+        libUi.insertByName(ent.name, targetAt);
+      });
+      macWrap.appendChild(btn);
+    }
+  }
+
   // 1. Quick Actions (click loads into Modify Params below; double-click inserts immediately in Add mode)
   const pWrap = $('rf-presets');
   pWrap.replaceChildren();
@@ -3082,7 +3106,7 @@ async function boot() {
   $('rf-board-close')?.addEventListener('click', closeBoard);
   $('rf-board')?.addEventListener('click', (e) => { if (e.target === $('rf-board')) closeBoard(); });
   $('rf-board-refresh').addEventListener('click', fetchScoreboard);
-  const libUi = createRefreshLibraryUI({
+  libUi = createRefreshLibraryUI({
     ex, mem: ex.memory, str: (fn, ...a) => core.s(fn, ...a),
     getCurrentProgramText: () => {
       const lines = [];
@@ -3091,8 +3115,8 @@ async function boot() {
       return lines.join('\n');
     },
     parseProgramText: (src) => assembleDroneText(src),
-    onInsertCall: ({ entry, callImm }) => {
-      let at = ex.rf_prog_len();
+    onInsertCall: ({ entry, callImm, insertAt = -1 }) => {
+      let at = (insertAt >= 0 && insertAt <= ex.rf_prog_len()) ? insertAt : ex.rf_prog_len();
       let inserted = 0;
       if (entry.kind === 2) {
         // Macro: insert expanded real instructions directly (strip honesty)
@@ -3110,7 +3134,7 @@ async function boot() {
         if (ex.rf_insert(at, 10, 1, 0, 0, callImm)) { at++; inserted++; }
       }
       ex.rf_ulib_link_main();
-      dirty = true;
+      applyDroneProgramState();
       if (workspace) workspace.markDirty();
       if (codeTextMode) syncCodeTextAreaFromProg();
       renderAll();
@@ -3292,6 +3316,16 @@ async function boot() {
       return;
     }
     openSheet(-1);
+  });
+  $('rf-add-macro-btn')?.addEventListener('click', () => {
+    telemetry?.emit('lib_open', { from: 'toolbar_macro_btn' });
+    if (libUi) libUi.open('lib');
+    if (workspace) workspace.openInstrOverlay('rf-lib-modal');
+  });
+  $('rf-sheet-macros-manage')?.addEventListener('click', () => {
+    closeSheet();
+    if (libUi) libUi.open('lib');
+    if (workspace) workspace.openInstrOverlay('rf-lib-modal');
   });
 
   $('rf-run').addEventListener('click', () => {

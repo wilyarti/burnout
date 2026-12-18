@@ -3899,15 +3899,82 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 
 /* Mobile full-screen modals, zero nested borders, compact transport toolbar */
-#rf-tb-drone.rf-transport {
+#rf-tb-drone.rf-transport-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px 8px;
+}
+
+.rf-tb-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rf-tb-row .rf-tb-run {
+  min-width: 78px;
+  min-height: 30px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.rf-tb-row .rf-tb-btn {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.rf-tb-util {
+  margin-left: auto;
+}
+
+.rf-tb-util .rf-tb-tip {
+  margin-left: 0;
+}
+
+.rf-tb-clear {
+  margin-left: auto;
+}
+
+.rf-sheet-macros {
+  display: flex;
   flex-wrap: wrap;
   gap: 4px;
 }
 
-.rf-tb-edit {
+.rf-sheet-macro-btn {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 5px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-surface);
+  color: var(--nk-text);
+  cursor: pointer;
+}
+
+.rf-sheet-macro-btn:hover {
+  border-color: var(--nk-accent);
+  background: var(--nk-subhead);
+}
+
+.rf-sheet-macro-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--nk-accent);
+  text-transform: uppercase;
+}
+
+.rf-btn-xs {
+  padding: 2px 7px;
+  font-size: 11px;
+  min-height: 22px;
 }
 
 @media (max-width: 759px) {
