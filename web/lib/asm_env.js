@@ -43,7 +43,7 @@ const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.132', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.133', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */
@@ -144,10 +144,10 @@ export class AsmEnv {
     };
   }
 
-  blitToCanvas(canvasEl, darkMode = false) {
+  blitToCanvas(canvasEl, flags = 0) {
     const ex = this.ex;
     const cssWidth = Math.max(280, Math.floor(canvasEl.clientWidth || canvasEl.parentElement?.clientWidth || 360));
-    const cmdCount = ex.asm_env_build_frame(cssWidth, darkMode ? 1 : 0);
+    const cmdCount = ex.asm_env_build_frame(cssWidth, flags | 0);
     const cssHeight = Math.max(120, ex.asm_env_frame_height());
     const dpr = Math.min(3, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
 
@@ -163,7 +163,7 @@ export class AsmEnv {
     const ctx = canvasEl.getContext('2d');
     if (!ctx) return;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.textBaseline = 'top';
+    ctx.textBaseline = 'middle';
 
     const cmdPtr = ex.asm_env_cmd_ptr() >>> 0;
     const txtPtr = ex.asm_env_text_ptr() >>> 0;
@@ -219,6 +219,8 @@ export class AsmEnv {
 export async function createAsmCanvasEnv(canvasEl, opts = {}) {
   const env = await AsmEnv.create(opts.wasmUrl || DEFAULT_WASM_URL);
   let darkOverride = typeof opts.darkMode === 'boolean' ? opts.darkMode : null;
+  let showLexer = opts.showLexer !== undefined ? Boolean(opts.showLexer) : true;
+  let hideBits = Boolean(opts.hideBits);
   const onStateChange = typeof opts.onStateChange === 'function' ? opts.onStateChange : null;
   const onTraceSelect = typeof opts.onTraceSelect === 'function' ? opts.onTraceSelect : null;
 
@@ -231,7 +233,8 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
   }
 
   function render() {
-    env.blitToCanvas(canvasEl, resolveDark());
+    const flags = (resolveDark() ? 1 : 0) | (showLexer ? 2 : 0) | (hideBits ? 4 : 0);
+    env.blitToCanvas(canvasEl, flags);
   }
 
   function setConfig(cfg = {}) {
@@ -248,6 +251,8 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
 
   function sync(spec = {}) {
     if (typeof spec.darkMode === 'boolean') darkOverride = spec.darkMode;
+    if (typeof spec.showLexer === 'boolean') showLexer = spec.showLexer;
+    if (typeof spec.hideBits === 'boolean') hideBits = spec.hideBits;
     env.configure({
       unitBits:  spec.unitBits  ?? ASM_UNIT.BYTE,
       targetReg: spec.targetReg ?? 10,
@@ -342,7 +347,7 @@ export function mountAsmCanvas(hostEl, opts = {}) {
   let pendingSync = null;
   let destroyed = false;
 
-  const ready = createAsmCanvasEnv(canvas, opts).then((ctrl) => {
+  const ready = createAsmCanvasEnv(canvas, { showLexer: false, ...opts }).then((ctrl) => {
     if (destroyed) {
       ctrl.destroy();
       return null;

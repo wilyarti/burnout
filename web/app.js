@@ -2,7 +2,7 @@
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.132';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.133';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import { createBloom } from './bloom.js?v=20261215.23';
@@ -638,6 +638,7 @@ function edited(focusLine = -1) {
 // ---------- debugger ----------
 function setStatus(text, kind = '') { const s = $('status'); s.textContent = text; s.className = 'status' + (kind ? ' ' + kind : ''); }
 function updateDebug(changed = 0) {
+  syncOverworldAsmCanvas();
   updateRegs(changed);
   const pc = ex.dbg_pc(), st = ex.dbg_status();
   lineEls.forEach((li, i) => li.classList.toggle('cur', i === pc && st === RUN_READY));
