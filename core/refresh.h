@@ -17,7 +17,7 @@
 #define REF_TOTAL_CELLS (REF_BANKS * REF_CELLS)
 #define REF_TIERS       12u
 #define REF_ARM64_TIERS 8u
-#define REF_FIELD_TIERS 5u
+#define REF_FIELD_TIERS 7u
 #define REF_QUESTS      10u
 #define REF_MMIO_BASE   0x10000000u
 #define REF_RAM_BASE    0x10000100u
@@ -165,7 +165,7 @@ typedef struct {
 
     /* Persistent farm state */
     u32 farm_mode;
-    u32 field_tier;                   /* 0..4 -> 1x1, 2x1, 4x1, 4x4, 8x8 */
+    u32 field_tier;                   /* 0..6 -> 1x1, 2x1, 4x1, 4x2, 4x4, 8x4, 8x8 */
     u32 ore_mask;                     /* bitmask of unlocked ore types */
     u32 quest_mask;                   /* bitmask of completed quests (bits 0..9) */
     u32 quest_sustain;

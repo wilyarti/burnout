@@ -17,10 +17,10 @@
 <link rel="manifest" href="refresh-manifest.json?v=20261216.91">
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261217.125"></script>
-<link rel="stylesheet" href="nk.css?v=20261218.143">
-<link rel="stylesheet" href="refresh.css?v=20261218.143">
+<link rel="stylesheet" href="nk.css?v=20261218.145">
+<link rel="stylesheet" href="refresh.css?v=20261218.149">
 <link rel="stylesheet" href="themes.css?v=20261217.125">
-<script type="module" src="refresh.js?v=20261218.143"></script>
+<script type="module" src="refresh.js?v=20261218.149"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -118,36 +118,42 @@
     </div>
 
     <!-- Real IDE Transport Toolbar (Code Execution Window) -->
-    <div id="rf-tb-drone" class="rf-transport" role="toolbar" aria-label="Drone code transport">
-      <button id="rf-run" class="rf-btn rf-primary rf-tb-run" type="button" title="Run / Pause drone loop (Enter)" aria-label="Run or Pause">
-        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 20,12 6,20" fill="currentColor"/></svg>
-        <span>Run</span>
-      </button>
-      <div class="rf-tb-group">
-        <button id="rf-step" class="rf-btn rf-tb-btn" type="button" title="Step one instruction (Space)" aria-label="Step">
-          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5,5 15,12 5,19" fill="currentColor"/><rect x="17" y="5" width="2.4" height="14" fill="currentColor"/></svg>
-          <span class="rf-tb-lbl">Step</span>
+    <div id="rf-tb-drone" class="rf-transport rf-transport-stack" role="toolbar" aria-label="Drone code transport">
+      <div class="rf-tb-row">
+        <button id="rf-run" class="rf-btn rf-primary rf-tb-run" type="button" title="Run / Pause drone loop (Enter)" aria-label="Run or Pause">
+          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 20,12 6,20" fill="currentColor"/></svg>
+          <span>Run</span>
         </button>
-        <button id="rf-fast" class="rf-btn rf-tb-btn mono" type="button" aria-pressed="false" title="Toggle 4× speed" aria-label="Toggle 4x speed">4×</button>
-        <button id="rf-reset" class="rf-btn rf-tb-btn" type="button" title="Reset drone state" aria-label="Reset">
-          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
-        </button>
+        <div class="rf-tb-group">
+          <button id="rf-step" class="rf-btn rf-tb-btn" type="button" title="Step one instruction (Space)" aria-label="Step">
+            <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="5,5 15,12 5,19" fill="currentColor"/><rect x="17" y="5" width="2.4" height="14" fill="currentColor"/></svg>
+            <span class="rf-tb-lbl">Step</span>
+          </button>
+          <button id="rf-fast" class="rf-btn rf-tb-btn mono" type="button" aria-pressed="false" title="Toggle 4× speed" aria-label="Toggle 4x speed">4×</button>
+          <button id="rf-reset" class="rf-btn rf-tb-btn" type="button" title="Reset drone state" aria-label="Reset">
+            <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.5M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+          </button>
+        </div>
+        <div class="rf-tb-group rf-tb-util">
+          <button id="rf-tip-btn" class="rf-btn rf-tb-btn rf-tb-tip" type="button" title="No hint available right now" aria-label="Next step hint" disabled>
+            <svg class="nk-ic rf-bulb-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="rf-bulb-glass" d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/><path d="M9.5 18.5h5M10.5 21h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"/></svg>
+          </button>
+          <button id="rf-help-btn" class="rf-btn rf-tb-btn rf-tb-help" type="button" title="Hint ladder &amp; AI help" aria-label="Help">
+            <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2-2.5 3.7" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg>
+          </button>
+        </div>
       </div>
-      <span class="rf-tb-sep" aria-hidden="true"></span>
-      <div class="rf-tb-group rf-tb-edit">
-        <button id="rf-add-btn" class="rf-btn rf-tb-btn rf-accent" type="button" title="Add instruction">＋ Op</button>
-        <button id="rf-code-text-btn" class="rf-btn rf-tb-btn" type="button" title="Edit assembly text">⌨ Text</button>
-        <button id="rf-clear" class="rf-btn rf-tb-btn rf-danger" type="button" title="Clear program">🗑 Clear</button>
-        <button id="rf-dry-btn" class="rf-btn rf-tb-btn" type="button" title="Dry-run 16 ticks">🧪 16t</button>
+      <div class="rf-tb-row rf-tb-row-edit">
+        <div class="rf-tb-group">
+          <button id="rf-add-btn" class="rf-btn rf-tb-btn rf-accent" type="button" title="Add instruction">＋ Op</button>
+          <button id="rf-add-macro-btn" class="rf-btn rf-tb-btn" type="button" title="Insert or manage macros &amp; functions">＋ Macro</button>
+        </div>
+        <div class="rf-tb-group">
+          <button id="rf-code-text-btn" class="rf-btn rf-tb-btn" type="button" title="Toggle assembly text editor">⌨ Text</button>
+          <button id="rf-dry-btn" class="rf-btn rf-tb-btn" type="button" title="Dry-run 16 ticks">🧪 16t</button>
+        </div>
+        <button id="rf-clear" class="rf-btn rf-tb-btn rf-danger rf-tb-clear" type="button" title="Clear program">🗑 Clear</button>
       </div>
-      <span class="rf-tb-sep" aria-hidden="true"></span>
-      <button id="rf-tip-btn" class="rf-btn rf-tb-btn rf-tb-tip" type="button" title="No hint available right now" aria-label="Next step hint" disabled>
-        <svg class="nk-ic rf-bulb-ic" viewBox="0 0 24 24" aria-hidden="true"><path class="rf-bulb-glass" d="M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.2 1.4 1.2 2.3h5c0-.9.5-1.7 1.2-2.3A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/><path d="M9.5 18.5h5M10.5 21h3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="square"/></svg>
-      </button>
-      <button id="rf-help-btn" class="rf-btn rf-tb-btn rf-tb-help" type="button" title="Hint ladder &amp; AI help" aria-label="Help">
-        <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .8c0 1.7-2.5 2-2.5 3.7" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="17.2" r="1" fill="currentColor"/></svg>
-        <span class="rf-tb-lbl">Help</span>
-      </button>
     </div>
 
     <!-- Foldable Register Strip (ui.regsOpen) -->
@@ -172,7 +178,7 @@
           <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Drone draft program">
             <ol id="rf-prog" class="rf-prog mono"></ol>
           </section>
-          <div id="rf-code-quick-row" class="rf-code-quick-row">
+          <div id="rf-code-quick-row" class="rf-code-quick-row" hidden>
             <input id="rf-code-quick-in" class="rf-script-name mono" type="text" spellcheck="false" autocomplete="off" aria-label="Type drone assembly instruction" placeholder="Type op &amp; Enter (e.g. sw x0, REPAIR(gp))…">
             <button id="rf-code-quick-add" class="rf-sbtn is-save" type="button" aria-label="Add instruction">+</button>
           </div>
@@ -709,6 +715,13 @@
     </div>
     <div class="nk-window-body rf-sheet-body">
       <div id="rf-sheet-note" class="rf-sheet-note" hidden></div>
+      <div id="rf-sheet-macros-sec" class="rf-sheet-sec" hidden>
+        <div class="rf-sheet-sec-head">
+          <span class="rf-sheet-sec-lbl">Saved Macros &amp; Functions</span>
+          <button id="rf-sheet-macros-manage" class="rf-btn rf-btn-xs" type="button">Manage…</button>
+        </div>
+        <div id="rf-sheet-macros" class="rf-sheet-macros"></div>
+      </div>
       <div class="rf-sheet-sec">
         <div class="rf-sheet-sec-head">
           <span class="rf-sheet-sec-lbl">Quick Actions</span>

@@ -44,7 +44,7 @@ const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.143', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261218.147', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */
@@ -245,6 +245,11 @@ export class AsmEnv {
   }
 
   reset() { this.ex.asm_env_reset(); }
+  setLiveState(pcBytes, stepCount = 0) {
+    if (typeof this.ex.asm_env_set_live_state === 'function') {
+      this.ex.asm_env_set_live_state(pcBytes >>> 0, stepCount >>> 0);
+    }
+  }
   step() { return this.ex.asm_env_step(); }
   run(maxSteps = 64) { return this.ex.asm_env_run(maxSteps | 0); }
   selectTrace(idx) { this.ex.asm_env_select_trace(idx | 0); }
@@ -432,6 +437,8 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
     if (spec.source !== undefined) env.setSource(spec.source);
     if (typeof spec.runSteps === 'number' && spec.runSteps > 0) {
       env.run(spec.runSteps);
+    } else if (typeof spec.livePc === 'number') {
+      env.setLiveState(spec.livePc, spec.liveSteps ?? 0);
     }
     if (typeof spec.selectedTrace === 'number') {
       env.selectTrace(spec.selectedTrace);
