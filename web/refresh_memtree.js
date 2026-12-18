@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.142';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.142';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261218.143';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.143';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -564,6 +564,7 @@ export function createMemTreeController({
   const hwAlertsList = document.getElementById('rf-hw-alerts-list');
   const hwModalIcEl = document.getElementById('rf-hw-modal-ic');
   const hwModalTitleEl = document.getElementById('rf-hw-modal-title');
+  const hwStageStripEl = document.getElementById('rf-hw-stage-strip');
   const hwPrevBtn = document.getElementById('rf-hw-prev');
   const hwNextBtn = document.getElementById('rf-hw-next');
   const bytesBadgeEl = document.getElementById('rf-mt-bytes');
@@ -662,6 +663,7 @@ export function createMemTreeController({
   const invalidImmErrors = new Map(); // lineIdx -> { raw, badge, msg }
 
   function clearProgState() {
+    pendingAdvance = null;
     stopPcSweep();
     activePcLine = 0;
     sandboxStepIdx = -1;
@@ -708,6 +710,7 @@ export function createMemTreeController({
     pcSweepTimer = setTimeout(stepNext, 95);
   }
   let mtTextMode = false;
+  let pendingAdvance = null;
   let dismissedSuggest = new Set();
   let dismissedMissingInsn = new Set();
   let freshBootPromptDismissed = false;
@@ -1222,6 +1225,7 @@ export function createMemTreeController({
         });
       }
     }
+    const preSim = simulateRegionTrace(ridBefore);
     const outcome = ex.mt_w_run_prog();
     if (onProgramExecuted && progOps.length > 0 && outcome !== 4) {
       onProgramExecuted(progOps, { rid: ridBefore, outcome });
@@ -1264,9 +1268,15 @@ export function createMemTreeController({
       lastRunMsg = 'Not unlocked yet — repair the prior region first or complete the lesson + quiz for locked instructions.';
     } else if (outcome === 5) {
       const rem = Math.max(0, qTot - qStepNow);
-      clearProgState();
+      pendingAdvance = {
+        kind: 'quiz',
+        fromRid: ridBefore,
+        toRid: ridBefore,
+        snapSim: preSim,
+        snapProg: progLines.slice(),
+      };
       lastRunTone = 'is-ok';
-      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (size ${progSize}/${budgetSize}, ${steps} steps)! Code cleared for next variant — ${rem} more to repair region.`;
+      lastRunMsg = `✅ Question ${qStepNow}/${qTot} passed (size ${progSize}/${budgetSize}, ${steps} steps)! Click Next Question ▶ for the next variant (${rem} remaining).`;
       saveState();
     } else if (outcome === 2 || outcome === 3) {
       lastRunTone = 'is-ok';
@@ -1276,33 +1286,19 @@ export function createMemTreeController({
         ? `★ Par Star! Size ${progSize}/${parSize} (${steps} steps) · ${bountyTxt}.`
         : `✅ Repaired! Size ${progSize}/${budgetSize} (${steps} steps) · ${bountyTxt}.`;
       if (nextR !== ridBefore) {
-        clearProgState();
-        lastRunMsg += ` Hardware auto-advanced to R${nextR} (0 B) — code cleared for new stage.`;
-        emit('region_select', { rid: nextR, auto: true });
+        ex.mt_w_select_region(ridBefore);
+        pendingAdvance = {
+          kind: 'stage',
+          fromRid: ridBefore,
+          toRid: nextR,
+          snapSim: preSim,
+          snapProg: progLines.slice(),
+        };
+        lastRunMsg += ` Click Next Stage ▶ to continue to Stage ${nextR + 1}.`;
       }
       emit('region_repaired', { rid: ridBefore, bounty, isPar: isStar, progSize, budgetSize, steps });
       saveState();
       if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
-      if (onRegionRepaired && !wasRepaired) {
-        const fromName = readStr(ex, ex.mt_w_reg_title(ridBefore));
-        const toName = readStr(ex, ex.mt_w_reg_title(nextR));
-        const toBud = ex.mt_w_reg_budget_size ? ex.mt_w_reg_budget_size(nextR) : ex.mt_w_reg_budget(nextR);
-        const toPar = ex.mt_w_reg_par_size ? ex.mt_w_reg_par_size(nextR) : ex.mt_w_reg_par(nextR);
-        const toShape = SHAPE_NAMES[ex.mt_w_reg_shape(nextR)] || '';
-        const toMeta = nextR >= 10
-          ? 'All 10 memory regions restored — boot the Mainframe CPU now!'
-          : `Auto-powered (0 B): ${toName} (${toShape}) · size budget ${toBud} · par ${toPar}`;
-        onRegionRepaired(ridBefore, bounty, {
-          fromRid: ridBefore,
-          toRid: nextR,
-          fromName,
-          toName,
-          toMeta,
-          isPar: isStar,
-          used: progSize,
-          budget: budgetSize,
-        });
-      }
     } else if (outcome === 1) {
       lastRunTone = 'is-warn';
       lastLoopHint = tooLongHint;
@@ -2396,8 +2392,38 @@ export function createMemTreeController({
     if (hwModalTitleEl) {
       hwModalTitleEl.textContent = `Stage ${rid + 1}/${HW_STAGES.length} · ${stage.short} — ${title}`;
     }
+    if (hwStageStripEl) {
+      hwStageStripEl.replaceChildren();
+      for (let i = 0; i < HW_STAGES.length; i++) {
+        const rep = ex.mt_w_is_repaired ? ex.mt_w_is_repaired(i) === 1 : false;
+        const pwr = ex.mt_w_is_powered ? ex.mt_w_is_powered(i) === 1 : i === 0;
+        const cur = i === rid;
+        const btn = h('button', 'mt-cdot mono' + (cur ? ' is-cur' : '') + (rep ? ' is-done' : '') + (!pwr && !rep && !cur ? ' is-locked' : ''), String(i + 1));
+        btn.type = 'button';
+        btn.title = `Stage ${i + 1}: ${HW_STAGES[i].short} — ${HW_STAGES[i].full}`;
+        btn.addEventListener('click', () => {
+          pendingAdvance = null;
+          ex.mt_w_select_region(i);
+          clearProgState();
+          if (onCoachRegion) onCoachRegion(i);
+          zoomedRow = -1;
+          lastLoopHint = false;
+          emit('region_select', { rid: i });
+          saveState();
+          render();
+        });
+        hwStageStripEl.appendChild(btn);
+      }
+    }
     if (hwPrevBtn) hwPrevBtn.disabled = rid <= 0;
-    if (hwNextBtn) hwNextBtn.disabled = rid >= HW_STAGES.length - 1;
+    if (hwNextBtn) {
+      const hasPending = !!pendingAdvance;
+      hwNextBtn.disabled = !hasPending && rid >= HW_STAGES.length - 1;
+      hwNextBtn.classList.toggle('is-next-ready', hasPending);
+      hwNextBtn.textContent = hasPending
+        ? (pendingAdvance.kind === 'quiz' ? 'Next Question ▶' : 'Next Stage ▶')
+        : 'Next ▶';
+    }
   }
 
   /** Step-by-step RV32I sandbox simulator for live failure diagnostics inside #rf-hw-modal. */
@@ -2957,28 +2983,30 @@ export function createMemTreeController({
       hwSandboxEl.appendChild(buildFaultClrCircuitSection({ sim, inspected, liveOut0, pLen, diffBits, isRepaired }));
     }
 
-    // 2-4. Standardised WASM Execution Environment Canvas (Lexer + Unit Types + Trace)
-    const progLines = [];
-    for (let i = 0; i < pLen; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
-    const initRegs = [
-      [10, (sim.initRegs?.a0 ?? sim.bad0) >>> 0],
-      [11, (sim.initRegs?.a1 ?? sim.good0) >>> 0],
-      [12, (sim.initRegs?.a2 ?? sim.rows) >>> 0],
-      [5,  (sim.initRegs?.t0 ?? 0) >>> 0],
-      [6,  (sim.initRegs?.t1 ?? 0) >>> 0],
-      [7,  (sim.initRegs?.t2 ?? 0) >>> 0],
-    ];
-    const initMem = rid >= 3 ? [[0, sim.bad0 >>> 0], [1, sim.good0 >>> 0]] : null;
+    // 2-4. Standardised WASM Execution Environment Canvas (MTMC-16 Active Register LED Panel)
+    const snap = pendingAdvance && pendingAdvance.fromRid === rid ? pendingAdvance : null;
+    const activeSim = snap ? snap.snapSim : sim;
+    const progLines = snap ? snap.snapProg : [];
+    if (!snap) {
+      for (let i = 0; i < pLen; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
+    }
+    const initRegs = [[10, (activeSim.initRegs?.a0 ?? activeSim.bad0) >>> 0]];
+    if (rid >= 3) {
+      if (activeSim.initRegs?.a1) initRegs.push([11, activeSim.initRegs.a1 >>> 0]);
+      if (activeSim.initRegs?.a2 || activeSim.rows > 1) initRegs.push([12, (activeSim.initRegs?.a2 ?? activeSim.rows) >>> 0]);
+      if (activeSim.initRegs?.a4) initRegs.push([14, activeSim.initRegs.a4 >>> 0]);
+    }
+    const initMem = rid >= 3 ? [[0, activeSim.bad0 >>> 0], [1, activeSim.good0 >>> 0]] : null;
     hwSandboxEl.appendChild(hwAsmHost);
     hwAsm.sync({
-      unitBits: sim.bits,
+      unitBits: activeSim.bits,
       targetReg: rid === 3 ? 5 : 10,
-      badVal: sim.bad0 >>> 0,
-      goodVal: sim.good0 >>> 0,
+      badVal: activeSim.bad0 >>> 0,
+      goodVal: activeSim.good0 >>> 0,
       initRegs,
       initMem,
       source: progLines.join('\n'),
-      runSteps: pLen > 0 ? 64 : 0,
+      runSteps: progLines.length > 0 ? 64 : 0,
       selectedTrace: inspected ? sandboxStepIdx : -1,
     });
   }
@@ -3452,6 +3480,35 @@ export function createMemTreeController({
     stepSandbox,
     resetSandboxTrace,
     getActiveRegion: () => ex.mt_w_active_region(),
+    advanceNext() {
+      if (pendingAdvance) {
+        const adv = pendingAdvance;
+        pendingAdvance = null;
+        clearProgState();
+        if (adv.kind === 'stage' && adv.toRid !== adv.fromRid) {
+          ex.mt_w_select_region(adv.toRid);
+          if (onCoachRegion) onCoachRegion(adv.toRid);
+          emit('region_select', { rid: adv.toRid });
+        }
+        zoomedRow = -1;
+        lastLoopHint = false;
+        lastRunMsg = '';
+        saveState();
+        render();
+        return;
+      }
+      const cur = ex.mt_w_active_region();
+      if (cur < HW_STAGES.length - 1) {
+        ex.mt_w_select_region(cur + 1);
+        clearProgState();
+        if (onCoachRegion) onCoachRegion(cur + 1);
+        zoomedRow = -1;
+        lastLoopHint = false;
+        emit('region_select', { rid: cur + 1 });
+        saveState();
+        render();
+      }
+    },
     clearCurrentProgram() {
       clearProgState();
       lastLoopHint = false;

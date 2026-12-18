@@ -2,7 +2,7 @@
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.142';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.143';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import { createBloom } from './bloom.js?v=20261215.23';
@@ -16,7 +16,7 @@ import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
 import { createWorld, createPlatformer } from './world.js?v=20261215.23';
 import { createMiniGames } from './minigames.js?v=20261217.118';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261218.141';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261218.143';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill,

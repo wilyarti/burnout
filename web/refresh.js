@@ -6,9 +6,9 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261216.50';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261217.125';
-import { createMemTreeController } from './refresh_memtree.js?v=20261218.142';
+import { createMemTreeController } from './refresh_memtree.js?v=20261218.143';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.142';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.143';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261216.42';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -3569,8 +3569,7 @@ async function boot() {
   });
   $('rf-hw-next')?.addEventListener('click', () => {
     if (!memTree) return;
-    const cur = memTree.getActiveRegion();
-    if (cur < 10) memTree.selectNode(cur + 1);
+    memTree.advanceNext();
   });
   $('rf-hw-run')?.addEventListener('click', () => { if (memTree) memTree.runCurrentProgram(); });
   $('rf-hw-step')?.addEventListener('click', () => { if (memTree) memTree.stepSandbox(); });
