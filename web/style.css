@@ -1433,3 +1433,136 @@ a.btn {
 .bb-op-ic { width: 26px; height: 26px; display: block; flex-shrink: 0; }
 .bb-ops.two-row .bb-op-ic { width: 20px; height: 20px; }
 .bcol-op-ic { width: 22px; height: 22px; display: block; flex-shrink: 0; }
+
+/* ---------- 1-Bit Full Adder Gate Bench (Ch4 · #41) ---------- */
+.ga-bench { display: grid; gap: 12px; }
+.ga-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ga-hdr h2 { margin: 0; }
+.ga-sub { margin: 0; }
+.ga-pill {
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid var(--edge3, #cbd5e1);
+  background: var(--surf, #f8fafc);
+  color: var(--ink, #1e293b);
+  border-radius: 0;
+}
+.ga-pill.ok {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.12);
+  color: #15803d;
+}
+:root[data-theme="dark"] .ga-pill.ok { color: #4ade80; }
+
+/* Dark IDE Netlist Panel (matches flat-Nuklear dark IDE window) */
+.ga-netlist {
+  background: #141923;
+  border: 1px solid #2b354a;
+  color: #e2e8f0;
+  border-radius: 0;
+}
+.ga-netbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #1d2433;
+  border-bottom: 1px solid #2b354a;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.ga-netacts { display: flex; gap: 6px; }
+.ga-mini { min-height: 26px; padding: 2px 8px; font-size: 11px; }
+.ga-netbody { display: grid; }
+.ga-netline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid #1e2636;
+  font-size: 13px;
+}
+.ga-netline:last-child { border-bottom: 0; }
+.ga-netline.is-in { color: #94a3b8; background: #10151e; }
+.ga-ln {
+  min-width: 34px;
+  color: #64748b;
+  font-weight: 700;
+  padding-right: 6px;
+  border-right: 1px solid #232c3f;
+}
+.ga-expr { flex: 1 1 auto; }
+.ga-tag {
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid currentColor;
+  border-radius: 0;
+}
+.ga-tag.sum { color: #38bdf8; background: rgba(56, 189, 248, 0.12); }
+.ga-tag.cout { color: #fbbf24; background: rgba(251, 191, 36, 0.12); }
+.ga-bit {
+  min-width: 24px;
+  text-align: center;
+  padding: 1px 6px;
+  font-weight: 700;
+  background: #0f131b;
+  border: 1px solid #334155;
+  color: #94a3b8;
+}
+.ga-bit.hi {
+  background: rgba(34, 197, 94, 0.2);
+  border-color: #22c55e;
+  color: #4ade80;
+}
+.ga-empty {
+  padding: 10px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.ga-section { display: grid; gap: 6px; }
+.ga-sec-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--dim, #64748b);
+}
+.ga-lbl { min-width: 48px; }
+
+/* Live 8-Row Truth Table */
+.ga-tt {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  border: 1px solid var(--edge2, #cbd5e1);
+}
+.ga-tt th, .ga-tt td {
+  padding: 5px 6px;
+  text-align: center;
+  border-bottom: 1px solid var(--edge2, #e2e8f0);
+}
+.ga-tt thead th {
+  background: var(--surf2, #f1f5f9);
+  font-weight: 700;
+  font-size: 11px;
+}
+.ga-tt tbody tr { cursor: pointer; }
+.ga-tt tbody tr.is-ok { background: rgba(22, 163, 74, 0.08); }
+.ga-tt tbody tr.is-bad { background: rgba(220, 38, 38, 0.07); }
+.ga-tt tbody tr.is-sel {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+  font-weight: 700;
+}
+.ga-tt tbody tr.is-ok td:last-child { color: #16a34a; font-weight: 700; }
+.ga-tt tbody tr.is-bad td:last-child { color: #dc2626; font-weight: 700; }
+
+.ga-wasm-host {
+  width: 100%;
+  min-height: 110px;
+  border: none;
+}
