@@ -234,6 +234,7 @@ let hintLevel = 0;
 let wrapAnim = null;
 let canvasCssW = 0, canvasCssH = 0;
 let workspace = null;
+let telemetry = null;
 // Animated 2D Bot Sprite Sheet (9x6 grid of 128x128 frames: Idle, Move, Repair, Bump, Stressed, Happy)
 const BOT_CELL = 128;
 const BOT_ROWS = [
@@ -1381,7 +1382,7 @@ function renderProgram() {
       mkRowBtn('×', 'is-del', 'Delete line', false, () => {
         if (ex.rf_delete(i)) {
           dirty = true; saveProgress();
-          telemetry.emit('sandbox_op_delete', { idx: i });
+          telemetry?.emit('sandbox_op_delete', { idx: i });
           if (workspace) workspace.markDirty();
           renderAll();
         }
@@ -1904,7 +1905,7 @@ function commitSheetDraft(d) {
     const cap = ex.rf_line_cap ? ex.rf_line_cap() : 64;
     const unlocked = ex.rf_op_unlocked ? ex.rf_op_unlocked(op, rs1, imm) === 1 : true;
     const msg = !unlocked
-      ? `${OPS[op]?.name || 'Instruction'} is locked at this tier — repair later hardware stages to unlock it.`
+      ? `${OPS[op] || 'Instruction'} is locked at this tier — repair later hardware stages to unlock it.`
       : `Program buffer full (${ex.rf_prog_len()}/${cap}) — delete a line or edit an existing one.`;
     const noteEl = $('rf-sheet-note');
     if (noteEl) { noteEl.textContent = msg; noteEl.hidden = false; }
@@ -1913,7 +1914,7 @@ function commitSheetDraft(d) {
   }
   dirty = true;
   saveProgress();
-  telemetry.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
+  telemetry?.emit(isNew ? 'sandbox_op_insert' : 'sandbox_op_edit', { op, rd, rs1, rs2, imm, at });
   if (workspace) workspace.markDirty();
   closeSheet();
   renderAll();
@@ -3018,7 +3019,7 @@ function submitScoreViaGitHub() {
 }
 
 async function boot() {
-  const telemetry = createTelemetryRuntime({ page: 'refresh' });
+  telemetry = createTelemetryRuntime({ page: 'refresh' });
   telemetry.installDomHooks(document);
   const aiBridge = createAiBridge({ telemetry });
   mountAiPanel({ telemetry, aiBridge });
@@ -3402,7 +3403,7 @@ async function boot() {
       btn.classList.toggle('is-save', codeTextMode);
     }
     if (progWrap) progWrap.hidden = codeTextMode;
-    if (qRow) qRow.hidden = codeTextMode;
+    if (qRow) qRow.hidden = !codeTextMode;
     if (tWrap) tWrap.hidden = !codeTextMode;
     if (codeTextMode) {
       syncCodeTextAreaFromProg();
@@ -3455,7 +3456,11 @@ async function boot() {
     const inp = $('rf-code-quick-in');
     if (!inp) return;
     const raw = inp.value.trim();
-    if (!raw) return;
+    if (!raw) {
+      inp.focus();
+      showBanner('Type an instruction first (e.g. sw x0, REPAIR(gp)).', false);
+      return;
+    }
     const res = parseDroneAsmLine(raw, null, ex.rf_prog_len() * 4);
     if (res.empty) return;
     if (res.error) { showBanner(res.error, false); return; }
@@ -3470,10 +3475,12 @@ async function boot() {
     inp.value = '';
     dirty = true;
     saveProgress();
-    telemetry.emit('sandbox_op_typed', { raw });
+    telemetry?.emit('sandbox_op_typed', { raw });
     if (workspace) workspace.markDirty();
     showBanner('', false);
+    if (codeTextMode) syncCodeTextAreaFromProg();
     renderAll();
+    inp.focus();
   };
   $('rf-code-quick-add')?.addEventListener('click', submitQuickOp);
   $('rf-code-quick-in')?.addEventListener('keydown', (e) => {
