@@ -1901,10 +1901,11 @@ function commitSheetDraft(d) {
     ? ex.rf_insert(at, op, rd, rs1, rs2, imm)
     : ex.rf_set(editIdx, op, rd, rs1, rs2, imm);
   if (!ok) {
-    const cap = ex.rf_line_cap ? ex.rf_line_cap() : 0;
-    const msg = (isNew && cap > 0 && ex.rf_prog_len() >= cap)
-      ? `Line cap reached (${ex.rf_prog_len()}/${cap}) — delete a line or edit an existing one.`
-      : 'Locked instruction or line cap reached!';
+    const cap = ex.rf_line_cap ? ex.rf_line_cap() : 64;
+    const unlocked = ex.rf_op_unlocked ? ex.rf_op_unlocked(op, rs1, imm) === 1 : true;
+    const msg = !unlocked
+      ? `${OPS[op]?.name || 'Instruction'} is locked at this tier — repair later hardware stages to unlock it.`
+      : `Program buffer full (${ex.rf_prog_len()}/${cap}) — delete a line or edit an existing one.`;
     const noteEl = $('rf-sheet-note');
     if (noteEl) { noteEl.textContent = msg; noteEl.hidden = false; }
     showBanner(msg, false);
@@ -3023,7 +3024,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261218.144');
+  core = await loadCore('./refresh.wasm?v=20261218.145');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',

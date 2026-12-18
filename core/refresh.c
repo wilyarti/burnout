@@ -499,8 +499,8 @@ static void refresh_farm_params(RefreshState *s) {
     s->w = fd->w;
     s->h = fd->h;
     s->decay_ticks = fd->decay_ticks + (fd->decay_ticks * s->upg_fade) / 4u;
-    s->line_cap = fd->line_cap + s->upg_cap * 4u;
-    if (s->line_cap > REF_MAX_PROG) s->line_cap = REF_MAX_PROG;
+    (void)fd->line_cap;
+    s->line_cap = REF_MAX_PROG; /* Full 64-line sandbox buffer: allow unrolled sweeps on 4x2 / 4x4 / 8x8 */
     s->start_power = 24;
     s->power_div = 1u;
 }
