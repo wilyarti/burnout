@@ -6,7 +6,7 @@ import { initPersistentStorage, resetAllBurnoutProgress } from './storage.js?v=2
 import {
   GAME_CATALOG, LEARNING_DOMAINS,
   getSharedBytes, getPendingBytes, getCalmStatus, getMasterySummary,
-} from './hub_economy.js?v=20261217.120';
+} from './hub_economy.js?v=20261218.152';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {

@@ -1,0 +1,1417 @@
+// BURNOUT: BITS CRUSH — Binary Arcade × Candy Crush × Slot-Machine Loot Fusion.
+// Strict CSP compliant (zero innerHTML, zero inline styles, zero TTS/speechSynthesis).
+// Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
+
+import {
+  addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
+} from './hub_economy.js?v=20261217.120';
+
+const SAVE_KEY = 'burnout_bits_crush_v1';
+const LANES = 5;
+const FIELD_W = 560;
+const FIELD_H = 330;
+const DANGER_Y = 286;
+
+// Fixed rainbow place-value colors (bit 0 = 1 -> Blue ... bit 7 = 128 -> Red)
+const BIT_COLORS = [
+  '#3D5AFE', // bit 0 (1)   Blue
+  '#0094FF', // bit 1 (2)   Sky
+  '#00FFE6', // bit 2 (4)   Aqua
+  '#00FF59', // bit 3 (8)   Green
+  '#4AFF00', // bit 4 (16)  Lime
+  '#E6FF00', // bit 5 (32)  Yellow
+  '#FF9C00', // bit 6 (64)  Orange
+  '#FF2929', // bit 7 (128) Red
+];
+const KEY_HINTS = ['8', '7', '6', '5', '4', '3', '2', '1']; // bit 0..7 -> key '8'..'1'
+const CANDY_CALLOUTS = ['SWEET!', 'TASTY!', 'DELICIOUS!', 'DIVINE!', 'SUGAR CRUSH!', 'UNSTOPPABLE!', 'GODLIKE!'];
+
+// Slow, long-level progression curve (with higher-level Gatekeeper right before Level Up)
+const LEVEL_DEFS = [
+  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 26, spawnMs: 2550, hexChance: 0.0,  bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: false },
+  { lv: 2, name: '4-BIT',     bits: 4, maxVal: 15,  clears: 26, speed: 29, spawnMs: 2400, hexChance: 0.0,  bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: false },
+  { lv: 3, name: '4-BIT+',    bits: 5, maxVal: 23,  clears: 30, speed: 32, spawnMs: 2250, hexChance: 0.15, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: false },
+  { lv: 4, name: '5-BIT',     bits: 5, maxVal: 31,  clears: 35, speed: 35, spawnMs: 2150, hexChance: 0.22, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
+  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 37, spawnMs: 2050, hexChance: 0.30, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: false },
+  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 39, spawnMs: 1980, hexChance: 0.45, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
+  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 41, spawnMs: 1900, hexChance: 0.45, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
+  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1820, hexChance: 0.50, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
+];
+
+function getLevelDef(lv) {
+  if (lv <= LEVEL_DEFS.length) return LEVEL_DEFS[lv - 1];
+  const extra = lv - LEVEL_DEFS.length;
+  return {
+    lv,
+    name: `8-BIT+${extra}`,
+    bits: 8,
+    maxVal: 255,
+    clears: 56 + extra * 8,
+    speed: Math.min(62, 43 + extra * 2.5),
+    spawnMs: Math.max(1250, 1820 - extra * 75),
+    hexChance: 0.55,
+    bossBits: 8,
+    bossMin: 180,
+    bossMax: 255,
+    bossHex: true,
+  };
+}
+
+// 8 Permanent Unlocks / Passives (earned from crackable Loot Crates!)
+const PASSIVE_DEFS = [
+  { id: 'shield_plus', icon: '🛡️', name: 'Sugar Shield',   desc: 'Start every run with +1 max Shield (4 total).' },
+  { id: 'combo_ext',   icon: '⏱️', name: 'Turbo Combo',    desc: '+35% longer combo decay window for huge chains.' },
+  { id: 'fever_fast',  icon: '🔥', name: 'Fever Reactor',  desc: '+28% faster Sugar Fever meter charge.' },
+  { id: 'gold_magnet', icon: '🪙', name: 'Golden Magnet',  desc: '2× chance for Golden Coin Packets to drop.' },
+  { id: 'slot_luck',   icon: '🍀', name: 'Lucky 7s',       desc: '+20% higher jackpot & triple-match odds in Slots.' },
+  { id: 'fast_bonus',  icon: '⚡', name: 'Plasma Clock',   desc: '+25% extra points & coins on Instant/Lightning kills.' },
+  { id: 'frost_cap',   icon: '❄️', name: 'Frost Reserve',  desc: 'Start every run with +1 bonus Freeze power-up.' },
+  { id: 'prism_fx',    icon: '🌈', name: 'Prism Confetti', desc: 'Extra rainbow particle fireworks & +10% base score.' },
+];
+
+const SLOT_SYMS = ['💎', '🎁', '⚡', '❄️', '🍒', '🔥'];
+
+const $ = (id) => document.getElementById(id);
+const h = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+
+/* ---------- Persistent Save ---------- */
+function loadSave() {
+  const def = {
+    bestScore: 0,
+    bestLevel: 1,
+    coins: 60,
+    spins: 1,
+    crates: 1,
+    soundOn: true,
+    fmtHex: false,
+    passives: [],
+    totalCratesOpened: 0,
+  };
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    if (raw && typeof raw === 'object') {
+      return { ...def, ...raw, passives: Array.isArray(raw.passives) ? raw.passives : [] };
+    }
+  } catch {}
+  return def;
+}
+
+const save = loadSave();
+function persistSave() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {}
+}
+const hasPassive = (id) => save.passives.includes(id);
+
+/* ---------- Procedural Web Audio Synthesizer (Zero TTS / Zero External Files) ---------- */
+let audioCtx = null;
+let masterGain = null;
+const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
+const BIT_NOTES  = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+
+function ensureAudio() {
+  if (!save.soundOn) return null;
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    audioCtx = new AC();
+    masterGain = audioCtx.createGain();
+    masterGain.gain.value = 0.42;
+    masterGain.connect(audioCtx.destination);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function tone(freq, dur, type = 'sine', vol = 0.22, delay = 0, slideTo = 0) {
+  const ac = ensureAudio();
+  if (!ac || !masterGain) return;
+  const now = ac.currentTime + delay;
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(Math.max(40, freq), now);
+  if (slideTo > 0) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + dur);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.linearRampToValueAtTime(vol, now + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
+}
+
+function sfxBitFlip(bit, isOn) {
+  const f = BIT_NOTES[bit & 7];
+  tone(isOn ? f * 1.5 : f * 0.9, 0.075, isOn ? 'triangle' : 'sine', isOn ? 0.24 : 0.14, 0, isOn ? f * 2.0 : f * 0.65);
+}
+
+function sfxMatch(combo, timingTier) {
+  const idx = Math.min(PENTATONIC.length - 1, Math.max(0, combo - 1));
+  const f = PENTATONIC[idx];
+  tone(f, 0.16, 'triangle', 0.28, 0, f * 1.04);
+  tone(f * 1.5, 0.18, 'sine', 0.16, 0.035);
+  if (timingTier >= 2) {
+    tone(f * 2.0, 0.16, 'sine', 0.18, 0.065);
+  }
+}
+
+function sfxMultiKill() {
+  [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+    tone(f, 0.22, 'triangle', 0.22, i * 0.045);
+  });
+}
+
+function sfxCoin() {
+  tone(1318.5, 0.09, 'sine', 0.18, 0);
+  tone(1760.0, 0.14, 'sine', 0.20, 0.055);
+}
+
+function sfxFeverStart() {
+  tone(110, 0.45, 'sawtooth', 0.22, 0, 55);
+  [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5].forEach((f, i) => {
+    tone(f, 0.24, 'triangle', 0.2, 0.04 + i * 0.05);
+  });
+}
+
+function sfxGatekeeperSpawn() {
+  tone(220, 0.28, 'sawtooth', 0.24, 0, 146.8);
+  tone(293.66, 0.28, 'sawtooth', 0.22, 0.18, 196.0);
+  tone(110, 0.42, 'triangle', 0.28, 0.32, 82.4);
+}
+
+function sfxLevelUp() {
+  [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+    tone(f, 0.28, 'triangle', 0.24, i * 0.06);
+  });
+}
+
+function sfxDamage() {
+  tone(190, 0.26, 'sawtooth', 0.28, 0, 62);
+  tone(135, 0.28, 'square', 0.16, 0.05, 50);
+}
+
+function sfxPowerUp(kind) {
+  if (kind === 'emp') {
+    tone(420, 0.32, 'sawtooth', 0.24, 0, 75);
+    tone(880, 0.22, 'sine', 0.18, 0.04, 1760);
+  } else if (kind === 'freeze') {
+    [1567.98, 1318.5, 1046.5, 1760].forEach((f, i) => tone(f, 0.22, 'sine', 0.16, i * 0.05));
+  } else if (kind === 'zap') {
+    tone(1400, 0.16, 'sawtooth', 0.2, 0, 320);
+    tone(1046.5, 0.16, 'triangle', 0.22, 0.06, 1567.98);
+  } else {
+    sfxFeverStart();
+  }
+}
+
+function sfxSlotTick() { tone(740, 0.032, 'square', 0.12); }
+function sfxSlotStop(idx) { tone(440 + idx * 140, 0.11, 'triangle', 0.24, 0, 520 + idx * 160); }
+function sfxJackpot() {
+  const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093.0];
+  notes.forEach((f, i) => tone(f, 0.26, 'triangle', 0.24, i * 0.055));
+  for (let i = 0; i < 6; i++) tone(1600 + (i % 2) * 320, 0.08, 'sine', 0.15, 0.35 + i * 0.07);
+}
+function sfxCrateTap(n) { tone(320 + n * 130, 0.09, 'triangle', 0.24, 0, 420 + n * 150); }
+function sfxCrateOpen() {
+  sfxJackpot();
+}
+
+/* ---------- Game State ---------- */
+const state = {
+  phase: 'title', // 'title' | 'playing' | 'paused' | 'over'
+  reg: 0,
+  score: 0,
+  runCoins: 0,
+  level: 1,
+  levelClears: 0,
+  gatekeeperActive: false,
+  gatekeepersBeaten: 0,
+  shields: 3,
+  maxShields: 3,
+  combo: 0,
+  maxCombo: 0,
+  comboMs: 0,
+  comboMaxMs: 4200,
+  fever: 0,          // 0..100
+  feverMs: 0,        // >0 when Sugar Fever active
+  freezeMs: 0,       // >0 when Frozen
+  lastKillAt: 0,
+  fastestMs: 999999,
+  totalClears: 0,
+  spawnTimerMs: 600,
+  nextId: 1,
+  packets: [],       // { id, lane, y, val, hex, speed, bornAt, isGolden, isBoss, bossBits, scale }
+  lasers: [],        // { x1, y1, x2, y2, color, life, maxLife }
+  particles: [],     // { x, y, vx, vy, r, color, life, maxLife, star }
+  rings: [],         // { x, y, r, maxR, color, life, maxLife }
+  floaters: [],      // { x, y, text, sub, color, life, maxLife }
+  shakeMs: 0,
+  shakeMag: 0,
+  pwr: { emp: 2, freeze: 1, zap: 1, fever: 1 },
+  crateTaps: 0,
+  spinning: false,
+};
+
+function enabledBitCount() {
+  const def = getLevelDef(state.level);
+  if (state.gatekeeperActive) {
+    const boss = state.packets.find((p) => p.isBoss);
+    return Math.max(def.bits, boss ? boss.bossBits : def.bossBits);
+  }
+  return def.bits;
+}
+
+function startNewRun() {
+  state.phase = 'playing';
+  state.reg = 0;
+  state.score = 0;
+  state.runCoins = 0;
+  state.level = 1;
+  state.levelClears = 0;
+  state.gatekeeperActive = false;
+  state.gatekeepersBeaten = 0;
+  state.maxShields = hasPassive('shield_plus') ? 4 : 3;
+  state.shields = state.maxShields;
+  state.combo = 0;
+  state.maxCombo = 0;
+  state.comboMs = 0;
+  state.comboMaxMs = hasPassive('combo_ext') ? 5600 : 4200;
+  state.fever = 0;
+  state.feverMs = 0;
+  state.freezeMs = 0;
+  state.lastKillAt = performance.now();
+  state.fastestMs = 999999;
+  state.totalClears = 0;
+  state.spawnTimerMs = 450;
+  state.packets = [];
+  state.lasers = [];
+  state.particles = [];
+  state.rings = [];
+  state.floaters = [];
+  state.pwr = {
+    emp: 2,
+    freeze: hasPassive('frost_cap') ? 2 : 1,
+    zap: 1,
+    fever: 1,
+  };
+  $('bcx-overlay').hidden = true;
+  $('bcx-boss-alert').hidden = true;
+  spawnPacket();
+  renderAllUi();
+}
+
+/* ---------- Spawning & Gatekeeper Logic ---------- */
+function laneX(lane) {
+  const pad = 48;
+  const span = FIELD_W - pad * 2;
+  return pad + (span * lane) / (LANES - 1);
+}
+
+function pickFreeLane() {
+  const occ = new Set();
+  for (const p of state.packets) {
+    if (p.y < 88) occ.add(p.lane);
+  }
+  const free = [];
+  for (let i = 0; i < LANES; i++) if (!occ.has(i)) free.push(i);
+  const pool = free.length ? free : [0, 1, 2, 3, 4];
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function spawnPacket() {
+  if (state.gatekeeperActive) return;
+  const def = getLevelDef(state.level);
+  const maxOnScreen = state.level <= 2 ? 3 : (state.level <= 5 ? 4 : 5);
+  if (state.packets.length >= maxOnScreen) return;
+
+  const lane = pickFreeLane();
+  let val = 1 + Math.floor(Math.random() * def.maxVal);
+  // 20% chance to echo an existing packet's value for juicy multi-kill double crushes!
+  if (state.packets.length > 0 && Math.random() < 0.2) {
+    val = state.packets[Math.floor(Math.random() * state.packets.length)].val;
+  }
+  if (val === state.reg && val > 1) val = (val ^ 1) || 1;
+
+  const goldOdds = (state.feverMs > 0 ? 0.34 : 0.12) * (hasPassive('gold_magnet') ? 1.9 : 1.0);
+  const isGolden = Math.random() < goldOdds;
+  const isHex = save.fmtHex || (Math.random() < def.hexChance);
+
+  state.packets.push({
+    id: state.nextId++,
+    lane,
+    y: -26,
+    val,
+    hex: isHex,
+    speed: def.speed * (0.9 + Math.random() * 0.24),
+    bornAt: performance.now(),
+    isGolden,
+    isBoss: false,
+    bossBits: def.bits,
+    scale: 1,
+  });
+}
+
+function spawnGatekeeperBoss() {
+  const def = getLevelDef(state.level);
+  state.gatekeeperActive = true;
+  // Push back / clear normal packets with sparkles so the spotlight is 100% on the Boss!
+  for (const p of state.packets) {
+    burstParticles(laneX(p.lane), p.y, '#FFD43B', 10);
+  }
+  state.packets = [];
+  state.reg = 0;
+
+  // Pick a challenging higher-tier value with at least 3 set bits when possible
+  let val = def.bossMin + Math.floor(Math.random() * Math.max(1, def.bossMax - def.bossMin + 1));
+  for (let tries = 0; tries < 10; tries++) {
+    const c = def.bossMin + Math.floor(Math.random() * Math.max(1, def.bossMax - def.bossMin + 1));
+    const pop = c.toString(2).split('1').length - 1;
+    if (pop >= 3) { val = c; break; }
+  }
+
+  state.packets.push({
+    id: state.nextId++,
+    lane: 2,
+    y: -28,
+    val,
+    hex: def.bossHex || save.fmtHex,
+    speed: Math.max(18, def.speed * 0.62), // slower descent, higher bit-width tension
+    bornAt: performance.now(),
+    isGolden: false,
+    isBoss: true,
+    bossBits: def.bossBits,
+    scale: 1.25,
+  });
+
+  $('bcx-boss-title').textContent = `👑 LV ${state.level + 1} GATEKEEPER (${def.bossBits}-BIT)!`;
+  $('bcx-boss-sub').textContent = `Higher-tier challenge before Level ${state.level + 1} — crush it for a Loot Crate + Free Spin!`;
+  $('bcx-boss-alert').hidden = false;
+  state.shakeMs = 280;
+  state.shakeMag = 6;
+  sfxGatekeeperSpawn();
+  renderKeys();
+}
+
+/* ---------- Effects ---------- */
+function burstParticles(x, y, color, count = 18, rainbow = false) {
+  const total = hasPassive('prism_fx') ? Math.round(count * 1.4) : count;
+  for (let i = 0; i < total; i++) {
+    const ang = (Math.PI * 2 * i) / total + (Math.random() - 0.5) * 0.5;
+    const spd = 70 + Math.random() * 210;
+    const col = (rainbow || hasPassive('prism_fx'))
+      ? BIT_COLORS[Math.floor(Math.random() * BIT_COLORS.length)]
+      : color;
+    state.particles.push({
+      x, y,
+      vx: Math.cos(ang) * spd,
+      vy: Math.sin(ang) * spd - 30,
+      r: 3 + Math.random() * 4.5,
+      color: col,
+      life: 0,
+      maxLife: 420 + Math.random() * 340,
+      star: Math.random() < 0.45,
+    });
+  }
+}
+
+function addRing(x, y, color, maxR = 68) {
+  state.rings.push({ x, y, r: 8, maxR, color, life: 0, maxLife: 360 });
+}
+
+function addFloater(x, y, text, sub = '', color = '#FFE782') {
+  state.floaters.push({ x, y, text, sub, color, life: 0, maxLife: 950 });
+}
+
+function topSetBitColor(val) {
+  for (let b = 7; b >= 0; b--) {
+    if ((val >> b) & 1) return BIT_COLORS[b];
+  }
+  return '#FF3DB4';
+}
+
+/* ---------- Matching, Timing Bonuses, Combos & Level Ups ---------- */
+function checkMatches(forceTarget = null) {
+  if (state.phase !== 'playing') return;
+  const hits = forceTarget
+    ? [forceTarget]
+    : state.packets.filter((p) => p.val === state.reg);
+  if (hits.length === 0) return;
+
+  const now = performance.now();
+  const multi = hits.length;
+  let clearedBoss = false;
+
+  for (const p of hits) {
+    const px = laneX(p.lane);
+    const py = p.y;
+    const col = p.isBoss ? '#FFD43B' : (p.isGolden ? '#FFE44D' : topSetBitColor(p.val));
+
+    // Laser beam from bottom register core to packet
+    state.lasers.push({ x1: FIELD_W / 2, y1: FIELD_H - 8, x2: px, y2: py, color: col, life: 0, maxLife: 240 });
+    burstParticles(px, py, col, p.isBoss ? 48 : 24, p.isBoss || multi > 1);
+    addRing(px, py, col, p.isBoss ? 120 : 72);
+
+    // Timing bonus
+    const elapsed = Math.max(150, Math.min(now - p.bornAt, now - state.lastKillAt));
+    if (elapsed < state.fastestMs) state.fastestMs = elapsed;
+    let timingMult = 1.0;
+    let timingLbl = '';
+    let timingTier = 0;
+    if (elapsed < 1100) {
+      timingMult = hasPassive('fast_bonus') ? 3.5 : 3.0;
+      timingLbl = '⚡ INSTANT ×3!';
+      timingTier = 2;
+    } else if (elapsed < 2000) {
+      timingMult = hasPassive('fast_bonus') ? 2.3 : 2.0;
+      timingLbl = '🔥 LIGHTNING ×2!';
+      timingTier = 2;
+    } else if (elapsed < 3200) {
+      timingMult = 1.5;
+      timingLbl = '✨ QUICK ×1.5';
+      timingTier = 1;
+    }
+
+    state.combo++;
+    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    state.comboMs = state.comboMaxMs;
+    state.totalClears++;
+
+    const comboMult = Math.min(20, 1 + Math.floor(state.combo / 2));
+    const feverMult = state.feverMs > 0 ? 2 : 1;
+    const prismMult = hasPassive('prism_fx') ? 1.1 : 1.0;
+    const bossMult = p.isBoss ? 5 : 1;
+    const basePts = (60 + state.level * 25) * bossMult;
+    const pts = Math.round(basePts * comboMult * timingMult * feverMult * prismMult * (multi > 1 ? multi : 1));
+    state.score += pts;
+
+    // Coins
+    let coins = (p.isGolden ? 18 : 4) * feverMult + (timingTier >= 2 ? 4 : 0) + (p.isBoss ? 50 : 0);
+    if (multi > 1) coins += 12 * multi;
+    save.coins += coins;
+    state.runCoins += coins;
+    if (p.isGolden) sfxCoin();
+
+    // Fever charge
+    if (state.feverMs <= 0) {
+      const fGain = (9 + timingTier * 4 + (multi > 1 ? 10 : 0)) * (hasPassive('fever_fast') ? 1.28 : 1.0);
+      state.fever = Math.min(100, state.fever + fGain);
+      if (state.fever >= 100) triggerSugarFever();
+    }
+
+    // Milestone: every 10-combo chain grants a Free Slot Spin!
+    if (state.combo > 0 && state.combo % 10 === 0) {
+      save.spins++;
+      addFloater(FIELD_W / 2, 74, `🎰 ${state.combo}× CHAIN! +1 FREE SPIN!`, '', '#FF79D1');
+      sfxCoin();
+    }
+
+    const callout = p.isBoss
+      ? '👑 GATEKEEPER CRUSHED!'
+      : (multi > 1
+        ? `💥 ${multi}× MULTI-CRUSH!`
+        : (state.combo >= 4 ? CANDY_CALLOUTS[Math.min(CANDY_CALLOUTS.length - 1, Math.floor(state.combo / 3))] : `+${pts}`));
+
+    addFloater(px, py - 10, callout, timingLbl || `+${pts} · +${coins}🪙`, col);
+
+    // Feed shared Burnout mastery & Robot Calm
+    recordBitBash({ gameId: 'bits_crush', inputMode: 'keys', targetVal: p.val, ok: true });
+    addRobotCalm(p.isBoss ? 8 : 2, 'bits_crush', p.isBoss ? 'Gatekeeper crushed' : 'Bit crush');
+
+    if (p.isBoss) {
+      clearedBoss = true;
+    } else {
+      state.levelClears++;
+    }
+    sfxMatch(state.combo, timingTier);
+  }
+
+  if (multi > 1) {
+    sfxMultiKill();
+    state.shakeMs = 220;
+    state.shakeMag = 5;
+  }
+
+  const hitIds = new Set(hits.map((p) => p.id));
+  state.packets = state.packets.filter((p) => !hitIds.has(p.id));
+  state.reg = 0;
+  state.lastKillAt = now;
+
+  if (clearedBoss) {
+    onLevelUp();
+  } else {
+    const def = getLevelDef(state.level);
+    // Candy-Crush twist: 1 clear before Level Up -> spawn higher-level Gatekeeper!
+    if (!state.gatekeeperActive && state.levelClears >= def.clears - 1) {
+      spawnGatekeeperBoss();
+    }
+  }
+
+  if (state.score > save.bestScore) save.bestScore = state.score;
+  persistSave();
+  renderAllUi();
+}
+
+function triggerSugarFever() {
+  state.fever = 100;
+  state.feverMs = 8500;
+  state.shakeMs = 300;
+  state.shakeMag = 6;
+  sfxFeverStart();
+  addFloater(FIELD_W / 2, 130, '🔥 SUGAR FEVER! 2× SCORE & SLOW-MO!', 'GOLDEN COINS RAINING!', '#FFD43B');
+  burstParticles(FIELD_W / 2, 140, '#FFD43B', 42, true);
+}
+
+function onLevelUp() {
+  state.gatekeeperActive = false;
+  state.gatekeepersBeaten++;
+  $('bcx-boss-alert').hidden = true;
+  state.level++;
+  state.levelClears = 0;
+  if (state.level > save.bestLevel) save.bestLevel = state.level;
+
+  // Juicy level-up rewards: Guaranteed Loot Crate + Free Slot Spin + Shared Bytes!
+  save.crates++;
+  save.spins++;
+  earnSharedBytes(25 + state.level * 10, 'bits_crush', `Level ${state.level} Gatekeeper`);
+  if (state.shields < state.maxShields) state.shields++;
+
+  sfxLevelUp();
+  state.shakeMs = 350;
+  state.shakeMag = 7;
+  burstParticles(FIELD_W / 2, FIELD_H / 2, '#FFD43B', 60, true);
+  addFloater(FIELD_W / 2, 110, `🎉 LEVEL ${state.level} UNLOCKED!`, '+1 🎁 CRATE · +1 🎰 SPIN · +1 🛡️', '#2DFF7A');
+  persistSave();
+  renderKeys();
+}
+
+function onPacketBreach(p) {
+  state.shields--;
+  state.combo = 0;
+  state.comboMs = 0;
+  state.shakeMs = 340;
+  state.shakeMag = 9;
+  sfxDamage();
+  burstParticles(laneX(p.lane), DANGER_Y, '#FF3B5C', 28);
+
+  if (p.isBoss) {
+    // Classic Candy Crush "SO CLOSE!" setback: knock back 3 clears before retrying Gatekeeper!
+    state.gatekeeperActive = false;
+    $('bcx-boss-alert').hidden = true;
+    state.levelClears = Math.max(0, state.levelClears - 3);
+    addFloater(FIELD_W / 2, 150, '💔 GATEKEEPER ESCAPED!', '-3 PROGRESS · LOCK IN!', '#FF3B5C');
+    renderKeys();
+  } else {
+    addFloater(laneX(p.lane), DANGER_Y - 22, '💥 SHIELD HIT!', '', '#FF3B5C');
+  }
+
+  if (state.shields <= 0) {
+    endRun();
+  }
+}
+
+function endRun() {
+  state.phase = 'over';
+  state.gatekeeperActive = false;
+  $('bcx-boss-alert').hidden = true;
+  if (state.score > save.bestScore) save.bestScore = state.score;
+  persistSave();
+  recordGameSession('bits_crush', { score: state.score, level: state.level, maxCombo: state.maxCombo });
+
+  $('bcx-ov-badge').textContent = 'RUN COMPLETE';
+  $('bcx-ov-title').textContent = state.gatekeepersBeaten > 0 ? '🏆 SUGAR RUSH!' : '💥 CPU BREACHED!';
+  $('bcx-ov-desc').textContent = 'Spend your coins & tokens on the 🎰 Slot Machine or crack open 🎁 Loot Crates for permanent upgrades!';
+  $('bcx-ov-stats').hidden = false;
+  $('bcx-st-score').textContent = state.score.toLocaleString();
+  $('bcx-st-lv').textContent = String(state.level);
+  $('bcx-st-combo').textContent = `${state.maxCombo}×`;
+  $('bcx-st-fast').textContent = state.fastestMs < 999999 ? `${(state.fastestMs / 1000).toFixed(2)}s` : '—';
+  $('bcx-st-boss').textContent = String(state.gatekeepersBeaten);
+  $('bcx-st-coins').textContent = String(state.runCoins);
+  $('bcx-play-btn').textContent = '▶ PLAY AGAIN';
+  $('bcx-overlay').hidden = false;
+  renderAllUi();
+}
+
+/* ---------- Power-Ups ---------- */
+function usePowerUp(kind) {
+  if (state.phase !== 'playing') return;
+  if ((state.pwr[kind] || 0) <= 0) return;
+
+  if (kind === 'emp') {
+    state.pwr.emp--;
+    sfxPowerUp('emp');
+    state.shakeMs = 280;
+    state.shakeMag = 7;
+    addRing(FIELD_W / 2, DANGER_Y, '#FFD43B', 260);
+    // Destroy lowest non-boss packet (or push boss way back!)
+    let lowest = null;
+    for (const p of state.packets) {
+      if (!lowest || p.y > lowest.y) lowest = p;
+    }
+    for (const p of state.packets) p.y = Math.max(-10, p.y - 95);
+    if (lowest && !lowest.isBoss) {
+      checkMatches(lowest);
+    } else if (lowest && lowest.isBoss) {
+      addFloater(laneX(lowest.lane), lowest.y, '⚡ EMP PUSHBACK!', 'BOSS KNOCKED BACK!', '#FFD43B');
+    }
+  } else if (kind === 'freeze') {
+    state.pwr.freeze--;
+    state.freezeMs = 6000;
+    sfxPowerUp('freeze');
+    addFloater(FIELD_W / 2, 140, '❄️ TIME FREEZE (6s)!', 'CHAIN EASY KILLS!', '#18E6FF');
+  } else if (kind === 'zap') {
+    if (state.packets.length === 0) return;
+    state.pwr.zap--;
+    sfxPowerUp('zap');
+    let lowest = state.packets[0];
+    for (const p of state.packets) if (p.y > lowest.y) lowest = p;
+    state.reg = lowest.val;
+    checkMatches(lowest);
+  } else if (kind === 'fever') {
+    state.pwr.fever--;
+    triggerSugarFever();
+  }
+  renderAllUi();
+}
+
+/* ---------- Bit Key Input ---------- */
+function flipBit(bit) {
+  if (state.phase !== 'playing') return;
+  if (bit >= enabledBitCount()) return;
+  state.reg ^= (1 << bit);
+  const isOn = ((state.reg >> bit) & 1) === 1;
+  sfxBitFlip(bit, isOn);
+  renderKeys();
+  renderRegBar();
+  checkMatches();
+}
+
+function clearReg() {
+  if (state.phase !== 'playing') return;
+  state.reg = 0;
+  tone(220, 0.06, 'sine', 0.14, 0, 140);
+  renderKeys();
+  renderRegBar();
+}
+
+/* ---------- 3-Reel Slot Machine ---------- */
+let wasPlayingBeforeModal = false;
+function pauseForModal() {
+  if (state.phase === 'playing') {
+    wasPlayingBeforeModal = true;
+    state.phase = 'paused';
+  }
+}
+function resumeFromModal() {
+  if (wasPlayingBeforeModal && state.phase === 'paused') {
+    state.phase = 'playing';
+  }
+  wasPlayingBeforeModal = false;
+}
+
+function openSlotModal() {
+  pauseForModal();
+  $('bcx-slot-modal').hidden = false;
+  renderSlotUi();
+}
+
+function closeSlotModal() {
+  if (state.spinning) return;
+  $('bcx-slot-modal').hidden = true;
+  resumeFromModal();
+  renderAllUi();
+}
+
+function renderSlotUi() {
+  $('bcx-slot-spins-lbl').textContent = `🎟 ${save.spins} Free Spin${save.spins === 1 ? '' : 's'}`;
+  $('bcx-slot-coins-lbl').textContent = `🪙 ${save.coins} Coins`;
+  $('bcx-spin-free-btn').disabled = state.spinning || save.spins <= 0;
+  $('bcx-spin-coin-btn').disabled = state.spinning || save.coins < 60;
+}
+
+function spinSlots(useCoins) {
+  if (state.spinning) return;
+  if (useCoins) {
+    if (save.coins < 60) return;
+    save.coins -= 60;
+  } else {
+    if (save.spins <= 0) return;
+    save.spins--;
+  }
+  persistSave();
+  state.spinning = true;
+  renderSlotUi();
+  $('bcx-slot-result').textContent = 'Spinning... 🎰';
+
+  const reels = [$('bcx-reel-0'), $('bcx-reel-1'), $('bcx-reel-2')];
+  reels.forEach((r) => { r.classList.remove('is-win'); r.classList.add('is-spinning'); });
+
+  // Roll outcome (Lucky 7s passive boosts triple/double odds!)
+  const luck = hasPassive('slot_luck') ? 0.2 : 0;
+  const roll = Math.random();
+  let finalSyms;
+  if (roll < 0.24 + luck) {
+    // Triple Jackpot!
+    const sym = SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)];
+    finalSyms = [sym, sym, sym];
+  } else if (roll < 0.72 + luck * 0.5) {
+    // Pair win!
+    const sym = SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)];
+    let other = SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)];
+    if (other === sym) other = SLOT_SYMS[(SLOT_SYMS.indexOf(sym) + 1) % SLOT_SYMS.length];
+    finalSyms = [sym, sym, other];
+  } else {
+    // 3 distinct (still pays small consolation coins so it always feels fun!)
+    finalSyms = ['🍒', '⚡', '❄️'];
+  }
+
+  let ticks = 0;
+  const iv = setInterval(() => {
+    ticks++;
+    sfxSlotTick();
+    for (let i = 0; i < 3; i++) {
+      if (ticks < 8 + i * 6) {
+        reels[i].textContent = SLOT_SYMS[Math.floor(Math.random() * SLOT_SYMS.length)];
+      } else if (ticks === 8 + i * 6) {
+        reels[i].textContent = finalSyms[i];
+        reels[i].classList.remove('is-spinning');
+        sfxSlotStop(i);
+      }
+    }
+    if (ticks >= 22) {
+      clearInterval(iv);
+      state.spinning = false;
+      resolveSlotOutcome(finalSyms, reels);
+    }
+  }, 65);
+}
+
+function resolveSlotOutcome(syms, reels) {
+  const [a, b, c] = syms;
+  let msg = '';
+  if (a === b && b === c) {
+    reels.forEach((r) => r.classList.add('is-win'));
+    sfxJackpot();
+    if (a === '💎') {
+      save.crates += 2;
+      save.coins += 500;
+      msg = '💎💎💎 MYTHIC JACKPOT! +2 Loot Crates & +500 Coins!';
+    } else if (a === '🎁') {
+      save.crates += 2;
+      msg = '🎁🎁🎁 CRATE BONANZA! +2 Loot Crates!';
+    } else if (a === '⚡') {
+      state.pwr.emp += 3; state.pwr.zap += 2;
+      msg = '⚡⚡⚡ POWER SURGE! +3 EMP & +2 Auto-Zap!';
+    } else if (a === '❄️') {
+      state.pwr.freeze += 3; state.pwr.fever += 2;
+      msg = '❄️❄️❄️ CRYO FEVER! +3 Freeze & +2 Sugar Fever!';
+    } else if (a === '🔥') {
+      state.pwr.fever += 3; save.coins += 200;
+      msg = '🔥🔥🔥 INFERNO! +3 Sugar Fever & +200 Coins!';
+    } else {
+      save.coins += 250;
+      if (state.shields < state.maxShields) state.shields++;
+      msg = '🍒🍒🍒 CHERRY JACKPOT! +250 Coins & +1 Shield!';
+    }
+  } else if (a === b || b === c || a === c) {
+    const pair = a === b ? a : (b === c ? b : a);
+    reels.forEach((r, i) => { if (syms[i] === pair) r.classList.add('is-win'); });
+    sfxCoin();
+    if (pair === '🎁' || pair === '💎') {
+      save.crates += 1;
+      msg = `${pair}${pair} BONUS WIN! +1 Loot Crate!`;
+    } else if (pair === '⚡') {
+      state.pwr.emp += 1; state.pwr.zap += 1;
+      msg = '⚡⚡ MINI-WIN! +1 EMP & +1 Auto-Zap!';
+    } else if (pair === '❄️') {
+      state.pwr.freeze += 1;
+      msg = '❄️❄️ MINI-WIN! +1 Time Freeze!';
+    } else if (pair === '🔥') {
+      state.pwr.fever += 1;
+      msg = '🔥🔥 MINI-WIN! +1 Sugar Fever!';
+    } else {
+      save.coins += 90;
+      msg = '🍒🍒 SWEET PAIR! +90 Coins!';
+    }
+  } else {
+    save.coins += 25;
+    tone(523.25, 0.12, 'sine', 0.16);
+    msg = 'Lucky Spark! +25 Consolation Coins!';
+  }
+  $('bcx-slot-result').textContent = msg;
+  persistSave();
+  renderSlotUi();
+  renderAllUi();
+}
+
+/* ---------- Crackable Loot Crates & Permanent Unlocks ---------- */
+function openLootModal() {
+  pauseForModal();
+  state.crateTaps = 0;
+  $('bcx-loot-reveal').hidden = true;
+  $('bcx-loot-modal').hidden = false;
+  renderLootUi();
+}
+
+function closeLootModal() {
+  $('bcx-loot-modal').hidden = true;
+  resumeFromModal();
+  renderAllUi();
+}
+
+function renderLootUi() {
+  $('bcx-crate-stock').textContent = `Crates: ${save.crates}`;
+  const cBtn = $('bcx-crate-btn');
+  cBtn.disabled = save.crates <= 0;
+  $('bcx-crate-icon').textContent = save.crates > 0 ? (state.crateTaps === 0 ? '🎁' : (state.crateTaps === 1 ? '📦' : '✨')) : '🔒';
+  $('bcx-crate-tap').textContent = save.crates > 0
+    ? `TAP ${3 - state.crateTaps}× TO CRACK OPEN!`
+    : 'WIN CRATES FROM GATEKEEPERS & SLOTS';
+  $('bcx-buy-crate-btn').disabled = save.coins < 120;
+
+  const grid = $('bcx-unlocks-grid');
+  grid.replaceChildren();
+  for (const p of PASSIVE_DEFS) {
+    const owned = hasPassive(p.id);
+    const card = h('div', 'bcx-unlock-card' + (owned ? ' is-owned' : ''));
+    const top = h('div', 'bcx-unlock-top');
+    top.append(h('span', null, `${p.icon} ${p.name}`), h('span', null, owned ? '✓ ACTIVE' : '🔒'));
+    card.append(top, h('div', 'bcx-unlock-desc', p.desc));
+    grid.append(card);
+  }
+}
+
+function tapLootCrate() {
+  if (save.crates <= 0) return;
+  const cBtn = $('bcx-crate-btn');
+  cBtn.classList.remove('is-shake');
+  void cBtn.offsetWidth;
+  cBtn.classList.add('is-shake');
+  state.crateTaps++;
+
+  if (state.crateTaps < 3) {
+    sfxCrateTap(state.crateTaps);
+    renderLootUi();
+    return;
+  }
+
+  // Crack open!
+  state.crateTaps = 0;
+  save.crates--;
+  save.totalCratesOpened++;
+  sfxCrateOpen();
+
+  const locked = PASSIVE_DEFS.filter((p) => !hasPassive(p.id));
+  let rewardMsg = '';
+  if (locked.length > 0 && Math.random() < 0.72) {
+    const pick = locked[Math.floor(Math.random() * locked.length)];
+    save.passives.push(pick.id);
+    if (pick.id === 'shield_plus') { state.maxShields = 4; state.shields = Math.min(4, state.shields + 1); }
+    if (pick.id === 'combo_ext') state.comboMaxMs = 5600;
+    rewardMsg = `🌟 NEW PERMANENT UNLOCK: ${pick.icon} ${pick.name} — ${pick.desc}`;
+  } else {
+    state.pwr.emp += 2;
+    state.pwr.freeze += 1;
+    state.pwr.zap += 1;
+    state.pwr.fever += 1;
+    save.coins += 140;
+    save.spins += 1;
+    rewardMsg = '🎉 EPIC POWER PACK! +2 EMP, +1 Freeze, +1 Zap, +1 Fever, +1 Spin & +140 Coins!';
+  }
+
+  const rev = $('bcx-loot-reveal');
+  rev.textContent = rewardMsg;
+  rev.hidden = false;
+  persistSave();
+  renderLootUi();
+  renderAllUi();
+}
+
+function buyLootCrate() {
+  if (save.coins < 120) return;
+  save.coins -= 120;
+  save.crates++;
+  sfxCoin();
+  persistSave();
+  renderLootUi();
+  renderAllUi();
+}
+
+/* ---------- UI Rendering ---------- */
+function renderKeys() {
+  const grid = $('bcx-keys-grid');
+  if (grid.children.length !== 8) {
+    grid.replaceChildren();
+    for (let b = 7; b >= 0; b--) {
+      const btn = h('button', 'bcx-key');
+      btn.type = 'button';
+      btn.dataset.bit = String(b);
+      btn.append(
+        h('span', 'bcx-key-hint', KEY_HINTS[b]),
+        h('span', 'bcx-key-bit', '0'),
+        h('span', 'bcx-key-wt', String(1 << b))
+      );
+      btn.addEventListener('click', () => flipBit(b));
+      grid.append(btn);
+    }
+  }
+  const en = enabledBitCount();
+  for (const btn of grid.children) {
+    const b = Number(btn.dataset.bit);
+    const locked = b >= en;
+    const isOn = ((state.reg >> b) & 1) === 1;
+    btn.classList.toggle('is-locked', locked);
+    btn.classList.toggle('is-on', isOn && !locked);
+    btn.disabled = locked;
+    btn.querySelector('.bcx-key-bit').textContent = isOn ? '1' : '0';
+  }
+}
+
+function renderRegBar() {
+  $('bcx-reg-val').textContent = String(state.reg);
+  $('bcx-reg-hex').textContent = '0x' + state.reg.toString(16).toUpperCase().padStart(2, '0');
+  const parts = [];
+  for (let b = 7; b >= 0; b--) if ((state.reg >> b) & 1) parts.push(String(1 << b));
+  $('bcx-reg-sum').textContent = parts.length ? parts.join(' + ') : 'Flip rainbow bits to match!';
+}
+
+function renderAllUi() {
+  const def = getLevelDef(state.level);
+  $('bcx-coins-pill').textContent = `🪙 ${save.coins}`;
+  $('bcx-best-pill').textContent = `🏆 ${save.bestScore.toLocaleString()}`;
+  $('bcx-spins-cnt').textContent = String(save.spins);
+  $('bcx-crates-cnt').textContent = String(save.crates);
+  $('bcx-slot-btn').classList.toggle('has-alert', save.spins > 0);
+  $('bcx-loot-btn').classList.toggle('has-alert', save.crates > 0);
+  $('bcx-fmt-btn').textContent = save.fmtHex ? 'HEX' : 'DEC';
+  $('bcx-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
+  $('bcx-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
+
+  $('bcx-life-val').textContent = '🛡️'.repeat(Math.max(0, state.shields)) + '🖤'.repeat(Math.max(0, state.maxShields - state.shields));
+  $('bcx-lv-lbl').textContent = `LV ${state.level} · ${def.name}`;
+  $('bcx-lv-prog-txt').textContent = state.gatekeeperActive
+    ? '👑 BOSS!'
+    : `${state.levelClears} / ${def.clears}`;
+  const lvPct = state.gatekeeperActive ? 98 : Math.min(96, Math.round((state.levelClears * 100) / def.clears));
+  $('bcx-lv-fill').style.width = `${lvPct}%`;
+
+  const comboMult = Math.min(20, 1 + Math.floor(state.combo / 2));
+  $('bcx-combo-val').textContent = `${comboMult}×`;
+  $('bcx-streak-txt').textContent = `${state.combo} CHAIN`;
+  $('bcx-combo-fill').style.width = `${Math.max(0, Math.min(100, (state.comboMs / state.comboMaxMs) * 100))}%`;
+  $('bcx-score-val').textContent = state.score.toLocaleString();
+
+  const fevPct = state.feverMs > 0 ? Math.round((state.feverMs / 8500) * 100) : Math.round(state.fever);
+  $('bcx-fever-fill').style.width = `${Math.max(0, Math.min(100, fevPct))}%`;
+  $('bcx-fever-wrap').classList.toggle('is-active', state.feverMs > 0);
+  $('bcx-app').classList.toggle('is-fever', state.feverMs > 0);
+  $('bcx-fever-lbl').textContent = state.feverMs > 0
+    ? `🔥 SUGAR FEVER ACTIVE · 2× SCORE! (${(state.feverMs / 1000).toFixed(1)}s)`
+    : `🔥 SUGAR FEVER · ${Math.round(state.fever)}%`;
+
+  $('bcx-cnt-emp').textContent = String(state.pwr.emp);
+  $('bcx-cnt-freeze').textContent = String(state.pwr.freeze);
+  $('bcx-cnt-zap').textContent = String(state.pwr.zap);
+  $('bcx-cnt-fever').textContent = String(state.pwr.fever);
+  $('bcx-pwr-emp').disabled = state.phase !== 'playing' || state.pwr.emp <= 0;
+  $('bcx-pwr-freeze').disabled = state.phase !== 'playing' || state.pwr.freeze <= 0;
+  $('bcx-pwr-zap').disabled = state.phase !== 'playing' || state.pwr.zap <= 0 || state.packets.length === 0;
+  $('bcx-pwr-fever').disabled = state.phase !== 'playing' || state.pwr.fever <= 0;
+
+  const pStrip = $('bcx-passives-strip');
+  pStrip.replaceChildren();
+  if (save.passives.length === 0) {
+    pStrip.textContent = 'Crack 🎁 Loot Crates to unlock permanent passives!';
+  } else {
+    for (const id of save.passives) {
+      const pd = PASSIVE_DEFS.find((x) => x.id === id);
+      if (pd) pStrip.append(h('span', 'bcx-passive-chip', `${pd.icon} ${pd.name}`));
+    }
+  }
+  renderKeys();
+  renderRegBar();
+}
+
+/* ---------- Canvas Renderer ---------- */
+const canvas = $('bcx-canvas');
+const ctx = canvas.getContext('2d');
+
+function drawRoundedRect(x, y, w, hh, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + hh, r);
+  ctx.arcTo(x + w, y + hh, x, y + hh, r);
+  ctx.arcTo(x, y + hh, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawStar(x, y, r, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 5; i++) {
+    const a = (i * 4 * Math.PI) / 5 - Math.PI / 2;
+    const px = x + Math.cos(a) * r;
+    const py = y + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+function renderCanvas(now) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  if (canvas.width !== FIELD_W * dpr || canvas.height !== FIELD_H * dpr) {
+    canvas.width = FIELD_W * dpr;
+    canvas.height = FIELD_H * dpr;
+  }
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  if (state.shakeMs > 0) {
+    const sx = (Math.random() - 0.5) * state.shakeMag * 2;
+    const sy = (Math.random() - 0.5) * state.shakeMag * 2;
+    ctx.translate(sx, sy);
+  }
+
+  // Glossy candy-synth background
+  const bg = ctx.createLinearGradient(0, 0, 0, FIELD_H);
+  if (state.feverMs > 0) {
+    bg.addColorStop(0, '#3d0c5c');
+    bg.addColorStop(0.5, '#260842');
+    bg.addColorStop(1, '#18052c');
+  } else if (state.freezeMs > 0) {
+    bg.addColorStop(0, '#0a2540');
+    bg.addColorStop(1, '#091229');
+  } else {
+    bg.addColorStop(0, '#1e0b3a');
+    bg.addColorStop(1, '#0d051f');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, FIELD_W, FIELD_H);
+
+  // 5 glowing lane rails
+  for (let i = 0; i < LANES; i++) {
+    const lx = laneX(i);
+    ctx.strokeStyle = state.feverMs > 0
+      ? 'rgba(255, 212, 59, 0.22)'
+      : 'rgba(255, 121, 209, 0.14)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lx, 0);
+    ctx.lineTo(lx, DANGER_Y);
+    ctx.stroke();
+  }
+
+  // Danger laser line
+  const dangerGlow = ctx.createLinearGradient(0, DANGER_Y - 12, 0, DANGER_Y + 12);
+  dangerGlow.addColorStop(0, 'rgba(255, 59, 92, 0)');
+  dangerGlow.addColorStop(0.5, 'rgba(255, 59, 92, 0.5)');
+  dangerGlow.addColorStop(1, 'rgba(255, 59, 92, 0)');
+  ctx.fillStyle = dangerGlow;
+  ctx.fillRect(0, DANGER_Y - 12, FIELD_W, 24);
+  ctx.strokeStyle = '#FF3B5C';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath();
+  ctx.moveTo(0, DANGER_Y);
+  ctx.lineTo(FIELD_W, DANGER_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Bottom CPU emitter core
+  ctx.fillStyle = '#FF3DB4';
+  ctx.beginPath();
+  ctx.arc(FIELD_W / 2, FIELD_H - 4, 16, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#FFE782';
+  ctx.beginPath();
+  ctx.arc(FIELD_W / 2, FIELD_H - 4, 8, Math.PI, 0);
+  ctx.fill();
+
+  // Falling candy-neon packets
+  for (const p of state.packets) {
+    const px = laneX(p.lane);
+    const py = p.y;
+    const pulse = 1 + Math.sin(now * 0.008 + p.id) * 0.04;
+    const w = (p.isBoss ? 124 : 76) * pulse;
+    const hh = (p.isBoss ? 52 : 40) * pulse;
+    const col = p.isBoss ? '#FFD43B' : (p.isGolden ? '#FFE44D' : topSetBitColor(p.val));
+
+    // Outer glow
+    ctx.save();
+    ctx.shadowColor = col;
+    ctx.shadowBlur = p.isBoss ? 24 : 14;
+    drawRoundedRect(px - w / 2, py - hh / 2, w, hh, p.isBoss ? 16 : 13);
+    const fillG = ctx.createLinearGradient(px, py - hh / 2, px, py + hh / 2);
+    if (p.isBoss) {
+      fillG.addColorStop(0, '#ff2e93');
+      fillG.addColorStop(1, '#7a0c52');
+    } else if (p.isGolden) {
+      fillG.addColorStop(0, '#ffe866');
+      fillG.addColorStop(1, '#d48200');
+    } else {
+      fillG.addColorStop(0, '#3b1566');
+      fillG.addColorStop(1, '#1a0933');
+    }
+    ctx.fillStyle = fillG;
+    ctx.fill();
+    ctx.lineWidth = p.isBoss ? 3 : 2.5;
+    ctx.strokeStyle = col;
+    ctx.stroke();
+    ctx.restore();
+
+    // Glossy candy top highlight
+    drawRoundedRect(px - w / 2 + 6, py - hh / 2 + 4, w - 12, hh * 0.32, 6);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.fill();
+
+    // Value label
+    const txt = p.hex
+      ? '0x' + p.val.toString(16).toUpperCase().padStart(2, '0')
+      : String(p.val);
+    ctx.font = `900 ${p.isBoss ? 22 : 18}px ui-monospace, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = p.isGolden ? '#291200' : '#FFFFFF';
+    ctx.fillText(p.isBoss ? `👑 ${txt}` : (p.isGolden ? `🪙 ${txt}` : txt), px, py + 1);
+
+    // Freeze ice outline
+    if (state.freezeMs > 0) {
+      drawRoundedRect(px - w / 2 - 2, py - hh / 2 - 2, w + 4, hh + 4, 15);
+      ctx.strokeStyle = 'rgba(24, 230, 255, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  }
+
+  // Plasma laser beams
+  for (const l of state.lasers) {
+    const a = 1 - l.life / l.maxLife;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = l.color;
+    ctx.lineWidth = 7 * a;
+    ctx.shadowColor = l.color;
+    ctx.shadowBlur = 16;
+    ctx.beginPath();
+    ctx.moveTo(l.x1, l.y1);
+    ctx.lineTo(l.x2, l.y2);
+    ctx.stroke();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2.5 * a;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Shockwave rings
+  for (const r of state.rings) {
+    const t = r.life / r.maxLife;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = r.color;
+    ctx.lineWidth = 3.5 * (1 - t);
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r + (r.maxR - r.r) * t, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Confetti / star particles
+  for (const pt of state.particles) {
+    const a = Math.max(0, 1 - pt.life / pt.maxLife);
+    ctx.save();
+    ctx.globalAlpha = a;
+    if (pt.star) drawStar(pt.x, pt.y, pt.r * 1.2, pt.color);
+    else {
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.r * a, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // Floating Candy-Crush callouts
+  for (const f of state.floaters) {
+    const t = f.life / f.maxLife;
+    const a = t < 0.7 ? 1 : (1 - (t - 0.7) / 0.3);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.font = '900 17px Nunito, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(15, 5, 32, 0.9)';
+    ctx.strokeText(f.text, f.x, f.y - t * 34);
+    ctx.fillStyle = f.color;
+    ctx.fillText(f.text, f.x, f.y - t * 34);
+    if (f.sub) {
+      ctx.font = '800 11px ui-monospace, monospace';
+      ctx.strokeText(f.sub, f.x, f.y - t * 34 + 17);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(f.sub, f.x, f.y - t * 34 + 17);
+    }
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/* ---------- Main Game Loop ---------- */
+let lastTs = performance.now();
+function loop(now) {
+  const dt = Math.min(50, Math.max(0, now - lastTs));
+  lastTs = now;
+
+  if (state.phase === 'playing') {
+    if (state.shakeMs > 0) state.shakeMs = Math.max(0, state.shakeMs - dt);
+    if (state.freezeMs > 0) state.freezeMs = Math.max(0, state.freezeMs - dt);
+    if (state.feverMs > 0) {
+      state.feverMs = Math.max(0, state.feverMs - dt);
+      if (state.feverMs === 0) state.fever = 0;
+    }
+
+    if (state.combo > 0) {
+      state.comboMs -= dt;
+      if (state.comboMs <= 0) {
+        state.combo = 0;
+        state.comboMs = 0;
+      }
+    }
+
+    // Spawn packets
+    const def = getLevelDef(state.level);
+    if (!state.gatekeeperActive && state.freezeMs <= 0) {
+      state.spawnTimerMs -= dt;
+      if (state.spawnTimerMs <= 0) {
+        spawnPacket();
+        state.spawnTimerMs = def.spawnMs * (state.feverMs > 0 ? 0.85 : 1.0);
+      }
+    }
+
+    // Move falling packets
+    const speedScale = state.freezeMs > 0 ? 0 : (state.feverMs > 0 ? 0.55 : 1.0);
+    const breached = [];
+    for (const p of state.packets) {
+      p.y += (p.speed * speedScale * dt) / 1000;
+      if (p.y >= DANGER_Y) breached.push(p);
+    }
+    if (breached.length > 0) {
+      const bIds = new Set(breached.map((p) => p.id));
+      state.packets = state.packets.filter((p) => !bIds.has(p.id));
+      for (const p of breached) onPacketBreach(p);
+    }
+
+    // Update HUD bars smoothly
+    $('bcx-combo-fill').style.width = `${Math.max(0, Math.min(100, (state.comboMs / state.comboMaxMs) * 100))}%`;
+    if (state.feverMs > 0) {
+      $('bcx-fever-fill').style.width = `${Math.round((state.feverMs / 8500) * 100)}%`;
+      $('bcx-fever-lbl').textContent = `🔥 SUGAR FEVER ACTIVE · 2× SCORE! (${(state.feverMs / 1000).toFixed(1)}s)`;
+    }
+  }
+
+  // Update visual FX even during pause/title
+  for (const l of state.lasers) l.life += dt;
+  state.lasers = state.lasers.filter((l) => l.life < l.maxLife);
+  for (const r of state.rings) r.life += dt;
+  state.rings = state.rings.filter((r) => r.life < r.maxLife);
+  for (const pt of state.particles) {
+    pt.life += dt;
+    pt.x += (pt.vx * dt) / 1000;
+    pt.y += (pt.vy * dt) / 1000;
+    pt.vy += (280 * dt) / 1000;
+  }
+  state.particles = state.particles.filter((pt) => pt.life < pt.maxLife);
+  for (const f of state.floaters) f.life += dt;
+  state.floaters = state.floaters.filter((f) => f.life < f.maxLife);
+
+  renderCanvas(now);
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Event Wiring ---------- */
+$('bcx-play-btn').addEventListener('click', () => { ensureAudio(); startNewRun(); });
+$('bcx-restart-btn').addEventListener('click', () => { ensureAudio(); startNewRun(); });
+$('bcx-pause-btn').addEventListener('click', () => {
+  if (state.phase === 'playing') {
+    state.phase = 'paused';
+    $('bcx-pause-btn').textContent = '▶';
+  } else if (state.phase === 'paused') {
+    state.phase = 'playing';
+    $('bcx-pause-btn').textContent = '⏸';
+  }
+});
+
+$('bcx-fmt-btn').addEventListener('click', () => {
+  save.fmtHex = !save.fmtHex;
+  persistSave();
+  renderAllUi();
+});
+$('bcx-sound-btn').addEventListener('click', () => {
+  save.soundOn = !save.soundOn;
+  persistSave();
+  renderAllUi();
+});
+
+$('bcx-pwr-emp').addEventListener('click', () => usePowerUp('emp'));
+$('bcx-pwr-freeze').addEventListener('click', () => usePowerUp('freeze'));
+$('bcx-pwr-zap').addEventListener('click', () => usePowerUp('zap'));
+$('bcx-pwr-fever').addEventListener('click', () => usePowerUp('fever'));
+$('bcx-clr-btn').addEventListener('click', clearReg);
+
+$('bcx-slot-btn').addEventListener('click', openSlotModal);
+$('bcx-ov-slot-btn').addEventListener('click', openSlotModal);
+$('bcx-slot-close').addEventListener('click', closeSlotModal);
+$('bcx-spin-free-btn').addEventListener('click', () => spinSlots(false));
+$('bcx-spin-coin-btn').addEventListener('click', () => spinSlots(true));
+
+$('bcx-loot-btn').addEventListener('click', openLootModal);
+$('bcx-ov-loot-btn').addEventListener('click', openLootModal);
+$('bcx-loot-close').addEventListener('click', closeLootModal);
+$('bcx-crate-btn').addEventListener('click', tapLootCrate);
+$('bcx-buy-crate-btn').addEventListener('click', buyLootCrate);
+
+window.addEventListener('keydown', (e) => {
+  if (!$('bcx-slot-modal').hidden) {
+    if (e.key === 'Escape') closeSlotModal();
+    return;
+  }
+  if (!$('bcx-loot-modal').hidden) {
+    if (e.key === 'Escape') closeLootModal();
+    return;
+  }
+  if (e.key >= '1' && e.key <= '8') {
+    e.preventDefault();
+    flipBit(8 - Number(e.key));
+  } else if (e.key === 'c' || e.key === 'C' || e.key === 'Backspace') {
+    e.preventDefault();
+    clearReg();
+  } else if (e.key === 'Tab') {
+    e.preventDefault();
+    save.fmtHex = !save.fmtHex;
+    persistSave();
+    renderAllUi();
+  } else if (e.key === 'q' || e.key === 'Q' || e.key === ' ') {
+    e.preventDefault();
+    usePowerUp('emp');
+  } else if (e.key === 'w' || e.key === 'W') {
+    e.preventDefault();
+    usePowerUp('freeze');
+  } else if (e.key === 'e' || e.key === 'E') {
+    e.preventDefault();
+    usePowerUp('zap');
+  } else if (e.key === 'r' || e.key === 'R') {
+    e.preventDefault();
+    usePowerUp('fever');
+  } else if (e.key === 'p' || e.key === 'P') {
+    $('bcx-pause-btn').click();
+  }
+});
+
+renderAllUi();
+requestAnimationFrame(loop);
