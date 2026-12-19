@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.175';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.176';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.175';
+const WASM_URL = './bits_crush.wasm?v=20261219.176';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -469,14 +469,12 @@ function drainSfxQueue() {
       case 19: // CRATE_TAP
         tone(320 + arg0 * 130, 0.09, 'triangle', 0.24, 0, 420 + arg0 * 150);
         break;
-      case 21: { // MORSE_DIT: crisp 600 Hz flat-top CW dit at selected speed
-        const u = getMorseUnitSec();
-        cwPulse(u, 0.50, 0);
+      case 21: { // MORSE_DIT: crisp 600 Hz flat-top CW dit (fixed 92ms tone, group timing scales with speed)
+        cwPulse(0.092, 0.50, 0);
         break;
       }
-      case 22: { // MORSE_DAH: sustained 3:1 600 Hz flat-top CW dah at selected speed
-        const u = getMorseUnitSec();
-        cwPulse(u * 3, 0.50, 0);
+      case 22: { // MORSE_DAH: sustained 3:1 600 Hz flat-top CW dah (fixed 276ms tone, group timing scales with speed)
+        cwPulse(0.276, 0.50, 0);
         break;
       }
       case 23: { // MORSE_PLAY: strict ITU 1:3:1 600 Hz CW broadcast at selected speed

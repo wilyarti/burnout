@@ -1155,10 +1155,10 @@ void bc_set_game_mode(bc_machine_t *m, uint32_t mode) {
   }
 }
 
-static float bc_morse_commit_timeout_ms(const bc_machine_t *m, uint32_t is_dah) {
-  if (m->save.morse_speed == BC_MORSE_SLOW) return (is_dah ? 450.0f : 150.0f) + 520.0f;
-  if (m->save.morse_speed == BC_MORSE_FAST) return (is_dah ? 165.0f : 55.0f) + 300.0f;
-  return (is_dah ? 276.0f : 92.0f) + 400.0f;
+static float bc_morse_group_timeout_ms(const bc_machine_t *m) {
+  if (m->save.morse_speed == BC_MORSE_SLOW) return 950.0f;
+  if (m->save.morse_speed == BC_MORSE_FAST) return 480.0f;
+  return 680.0f;
 }
 
 void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
@@ -1184,8 +1184,12 @@ void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
     m->morse_len = 0u;
     m->morse_timeout_ms = 0.0f;
     m->morse_timeout_max_ms = 0.0f;
+  } else if (match_idx < 0 && !has_longer_prefix) {
+    /* Dead-end sequence that matches no packet and no prefix: commit immediately as miss */
+    bc_morse_commit(m);
   } else {
-    float to = bc_morse_commit_timeout_ms(m, is_dah);
+    /* Uniform group/cluster gap window (same for dit or dah) */
+    float to = bc_morse_group_timeout_ms(m);
     m->morse_timeout_ms = to;
     m->morse_timeout_max_ms = to;
   }
