@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.177';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.178';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.177';
+const WASM_URL = './bits_crush.wasm?v=20261219.178';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -830,6 +830,9 @@ function syncHudAndKeys() {
   // Active Mode deck visibility & tab highlight
   const mode = W.bcw_game_mode();
   const isTxMode = mode === MODE_MORSE || mode === MODE_PANGRAM;
+  const spamLocked = W.bcw_spam_lock_ms() > 0;
+  const deckEl = document.querySelector('.bcx-deck');
+  if (deckEl) deckEl.classList.toggle('is-spam-locked', spamLocked);
   const isStraightKey = isTxMode && W.bcw_morse_is_straight_key() !== 0;
   $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
   $('bcx-morse-deck').hidden = !isTxMode;
@@ -973,6 +976,7 @@ function formatFloaterText(code, arg0, arg1) {
     case 15: return '⚡ EMP PUSHBACK!';
     case 16: return '🎰 +1 FREE SPIN!';
     case 17: return `⬆️ LEVEL ${arg0}!`;
+    case 18: return '🚫 NO SPAMMING!';
     default: return '';
   }
 }

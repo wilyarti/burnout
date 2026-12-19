@@ -140,6 +140,7 @@
 #define BC_CALL_EMP_PUSH        15u
 #define BC_CALL_FREE_SPIN       16u
 #define BC_CALL_LEVEL_UP        17u
+#define BC_CALL_SPAM            18u
 
 typedef struct {
   uint32_t id;
@@ -337,6 +338,12 @@ typedef struct {
   uint32_t pangram_pos;
   uint32_t pangram_len;
   uint8_t  pangram_text[64];
+
+  /* Anti-Spam Filter (blocks blind button-mashing across all modes) */
+  float    spam_heat;
+  float    spam_lock_ms;
+  float    last_input_ms;
+  uint32_t consec_misses;
 
   /* Shift Crush (Assembler) state (zero malloc) */
   bc_shift_row_t shift_rows[BC_SHIFT_MAX_ROWS];

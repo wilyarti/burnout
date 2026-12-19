@@ -682,6 +682,56 @@ static void bc_on_packet_breach(bc_machine_t *m, const bc_packet_t *p) {
 }
 
 /* ---------- Core Matching Logic ---------- */
+static void bc_spam_cool_on_hit(bc_machine_t *m) {
+  m->consec_misses = 0u;
+  m->spam_heat -= 28.0f;
+  if (m->spam_heat < 0.0f) m->spam_heat = 0.0f;
+}
+
+static void bc_spam_trigger_lock(bc_machine_t *m, float lock_ms) {
+  m->spam_lock_ms = lock_ms;
+  m->spam_heat = 45.0f;
+  m->reg = 0u;
+  m->typed_len = 0u;
+  m->morse_len = 0u;
+  m->morse_timeout_ms = 0.0f;
+  m->morse_timeout_max_ms = 0.0f;
+  m->straight_key_down = 0u;
+  m->straight_key_hold_ms = 0.0f;
+  m->combo = 0u;
+  m->combo_ms = 0.0f;
+  m->shake_ms = 220.0f;
+  m->shake_mag = 7.0f;
+  bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 34.0f, BC_CALL_SPAM, 0u, 0u, 0xFF2958FFu);
+}
+
+/* Returns 1 if input is blocked by anti-spam lockout */
+static int bc_spam_check_tap(bc_machine_t *m, float min_gap_ms) {
+  if (m->spam_lock_ms > 0.0f) return 1;
+  if (m->now_ms <= 0.0f) return 0;
+  float gap = m->now_ms - m->last_input_ms;
+  m->last_input_ms = m->now_ms;
+  if (gap >= 0.0f && gap < min_gap_ms) {
+    m->spam_heat += 26.0f;
+    if (m->spam_heat >= 100.0f) {
+      bc_spam_trigger_lock(m, 1300.0f);
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void bc_spam_record_miss(bc_machine_t *m, int is_rx) {
+  m->consec_misses++;
+  m->spam_heat += (m->consec_misses >= 2u) ? 42.0f : 26.0f;
+  if (m->spam_heat >= 100.0f || m->consec_misses >= 3u) {
+    bc_spam_trigger_lock(m, is_rx ? 1500.0f : 1200.0f);
+  } else if (is_rx && m->consec_misses >= 2u) {
+    m->spam_lock_ms = 450.0f;
+  }
+}
+
 static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
   if (m->phase != BC_PHASE_PLAYING) return 0u;
   int hit_indices[BC_MAX_PACKETS];
@@ -702,6 +752,7 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
     }
   }
   if (hit_count == 0u) return 0u;
+  bc_spam_cool_on_hit(m);
 
   int cleared_boss = 0;
   float last_px = BC_FIELD_W * 0.5f;
@@ -901,6 +952,10 @@ void bc_start_run(bc_machine_t *m) {
   m->scope_pulse_grade = 1u;
   m->form_score_pct = 100u;
   m->last_form_grade = 0u;
+  m->spam_heat = 0.0f;
+  m->spam_lock_ms = 0.0f;
+  m->last_input_ms = -1000.0f;
+  m->consec_misses = 0u;
   bc_zero(m->scope_env, (uint32_t)sizeof(m->scope_env));
   bc_zero(m->scope_grade, (uint32_t)sizeof(m->scope_grade));
   m->scope_head = 0u;
@@ -953,6 +1008,7 @@ static void bc_reparse_typed(bc_machine_t *m) {
 void bc_flip_bit(bc_machine_t *m, uint32_t bit) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (bit >= bc_enabled_bits(m)) return;
+  if (bc_spam_check_tap(m, 95.0f)) return;
   m->typed_len = 0u;
   m->reg ^= (1u << bit);
   uint32_t is_on = (m->reg >> bit) & 1u;
@@ -962,6 +1018,7 @@ void bc_flip_bit(bc_machine_t *m, uint32_t bit) {
 
 void bc_type_bit(bc_machine_t *m, uint32_t bit_val) {
   if (m->phase != BC_PHASE_PLAYING) return;
+  if (bc_spam_check_tap(m, 75.0f)) return;
   uint32_t w = bc_enabled_bits(m);
   if (m->typed_len >= w) return;
   m->typed_bits[m->typed_len++] = bit_val ? (uint8_t)'1' : (uint8_t)'0';
@@ -1233,6 +1290,7 @@ static uint32_t bc_pangram_target_char(const bc_machine_t *m) {
 }
 
 static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
+  bc_spam_cool_on_hit(m);
   float cx = BC_FIELD_W * 0.5f;
   float cy = m->field_h * 0.44f;
   uint32_t col = bc_top_bit_color(ch);
@@ -1273,6 +1331,7 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
 static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audio) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
+  if (emit_audio && bc_spam_check_tap(m, 85.0f)) return;
   if (m->morse_len >= 6u) m->morse_len = 0u;
   m->morse_buf[m->morse_len++] = is_dah ? (uint8_t)'-' : (uint8_t)'.';
   if (emit_audio) {
@@ -1332,6 +1391,7 @@ void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
 void bc_morse_key_down(bc_machine_t *m) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
+  if (bc_spam_check_tap(m, 75.0f)) return;
   m->straight_key_down = 1u;
   m->straight_key_hold_ms = 0.0f;
 }
@@ -1402,6 +1462,7 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
     m->combo_ms = 0.0f;
     bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
     bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
+    bc_spam_record_miss(m, 0);
     return 0u;
   }
   int match_idx = -1;
@@ -1421,6 +1482,7 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
   }
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
   bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
+  bc_spam_record_miss(m, 0);
   return 0u;
 }
 
@@ -1493,6 +1555,7 @@ void bc_morse_rx_replay(bc_machine_t *m) {
 
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch) {
   if (m->save.game_mode != BC_MODE_MORSE_RX || m->phase != BC_PHASE_PLAYING) return 0u;
+  if (bc_spam_check_tap(m, 140.0f)) return 0u;
   int idx = bc_active_target_idx(m);
   if (idx < 0) return 0u;
   if (m->packets[idx].val == ch) {
@@ -1502,12 +1565,13 @@ uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch) {
     bc_sync_morse_rx_target(m, 0.0f);
     return killed;
   }
-  /* Wrong guess: buzz, break combo, replay the CW signal so ear learns it! */
+  /* Wrong guess: buzz, break combo, feed anti-spam filter, replay CW so ear learns it! */
   m->combo = 0u;
   m->combo_ms = 0.0f;
   m->shake_ms = 140.0f; m->shake_mag = 5.0f;
   bc_emit_sfx(m, BC_SFX_WRONG, ch, 0u);
   bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, ch, 0u, 0xFF5A7AFFu);
+  bc_spam_record_miss(m, 1);
   bc_morse_rx_replay(m);
   return 0u;
 }
@@ -1727,6 +1791,14 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       }
     }
 
+    if (m->spam_lock_ms > 0.0f) {
+      m->spam_lock_ms -= dt_ms;
+      if (m->spam_lock_ms < 0.0f) m->spam_lock_ms = 0.0f;
+    }
+    if (m->spam_heat > 0.0f) {
+      m->spam_heat -= dt_ms * 0.022f;
+      if (m->spam_heat < 0.0f) m->spam_heat = 0.0f;
+    }
     m->form_strictness = bc_compute_strictness(m);
     if (m->straight_key_down) {
       m->straight_key_hold_ms += dt_ms;
@@ -2075,3 +2147,4 @@ BC_EXPORT uint8_t        *bcw_pangram_ptr(void)                          { retur
 BC_EXPORT uint32_t        bcw_pangram_len(void)                          { return g_machine.pangram_len; }
 BC_EXPORT uint32_t        bcw_pangram_pos(void)                          { return g_machine.pangram_pos; }
 BC_EXPORT uint32_t        bcw_pangram_idx(void)                          { return g_machine.pangram_idx; }
+BC_EXPORT float           bcw_spam_lock_ms(void)                         { return g_machine.spam_lock_ms; }
