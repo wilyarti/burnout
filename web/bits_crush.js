@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.173';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.174';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.173';
+const WASM_URL = './bits_crush.wasm?v=20261219.174';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -511,11 +511,54 @@ function drainSfxQueue() {
 function morseCodeToStr(code) {
   const len = (code >>> 8) & 7;
   const bits = code & 0xFF;
-  let out = '';
+  const parts = [];
   for (let i = 0; i < len; i++) {
-    out += ((bits >> (len - 1 - i)) & 1) ? '—' : '·';
+    parts.push(((bits >> (len - 1 - i)) & 1) ? '▬' : '●');
   }
-  return out;
+  return parts.join(' ');
+}
+
+function drawMorseGlyphs(ctx, code, cx, cy, scale) {
+  const len = (code >>> 8) & 7;
+  const bits = code & 0xFF;
+  if (len <= 0) return;
+  const dotW = 5.6 * scale;
+  const dahW = 13.5 * scale;
+  const h    = 5.2 * scale;
+  const gap  = 5.0 * scale;
+
+  let totalW = 0;
+  for (let i = 0; i < len; i++) {
+    const isDah = ((bits >> (len - 1 - i)) & 1) !== 0;
+    totalW += isDah ? dahW : dotW;
+    if (i + 1 < len) totalW += gap;
+  }
+
+  let x = cx - totalW * 0.5;
+  ctx.save();
+  ctx.lineWidth = Math.max(1.5, 2.0 * scale);
+  ctx.strokeStyle = 'rgba(10, 4, 24, 0.94)';
+  ctx.fillStyle = '#00FFE6';
+  for (let i = 0; i < len; i++) {
+    const isDah = ((bits >> (len - 1 - i)) & 1) !== 0;
+    if (isDah) {
+      const rx = h * 0.5;
+      const y = cy - rx;
+      ctx.beginPath();
+      ctx.roundRect(x, y, dahW, h, rx);
+      ctx.stroke();
+      ctx.fill();
+      x += dahW + gap;
+    } else {
+      const r = dotW * 0.5;
+      ctx.beginPath();
+      ctx.arc(x + r, cy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fill();
+      x += dotW + gap;
+    }
+  }
+  ctx.restore();
 }
 
 const shiftRowBtns = [];
@@ -766,12 +809,14 @@ function syncHudAndKeys() {
   // Mode-aware register bar readout
   if (mode === MODE_MORSE) {
     const mLen = W.bcw_morse_len();
-    let mStr = '';
-    for (let i = 0; i < mLen; i++) mStr += memU8[morsePtrU8 + i] === 45 ? '—' : '·';
-    $('bcx-reg-val').textContent = mStr || '—';
+    const mParts = [];
+    for (let i = 0; i < mLen; i++) mParts.push(memU8[morsePtrU8 + i] === 45 ? '▬' : '●');
+    $('bcx-reg-val').textContent = mParts.length ? mParts.join(' ') : '· · ·';
     $('bcx-reg-hex').textContent = '600Hz';
     $('bcx-reg-caret').hidden = true;
-    $('bcx-reg-enter').hidden = mLen === 0;
+    $('bcx-reg-enter').hidden = true;
+    const tFill = $('bcx-morse-timer-fill');
+    if (tFill) tFill.style.transform = `scaleX(${Math.max(0, Math.min(1, W.bcw_morse_timeout_ratio())).toFixed(3)})`;
   } else if (mode === MODE_MORSE_RX) {
     $('bcx-reg-val').textContent = '🎧 LISTEN';
     $('bcx-reg-hex').textContent = '600Hz';
@@ -964,11 +1009,7 @@ function renderTextOverlay(dpr) {
     ctx.fillText(label, px, py + yOff);
 
     if (isMorseMode && W.bcw_level() <= 2) {
-      const hint = morseCodeToStr(W.bcw_morse_code_for_char(val));
-      ctx.font = `900 ${Math.round(13 * Math.min(sx, 1.1))}px ui-monospace, monospace`;
-      ctx.fillStyle = '#00FFE6';
-      ctx.strokeText(hint, px, py + 12 * sy);
-      ctx.fillText(hint, px, py + 12 * sy);
+      drawMorseGlyphs(ctx, W.bcw_morse_code_for_char(val), px, py + 13 * sy, Math.min(sx, 1.15));
     }
 
     if (isBoss) {
@@ -1331,12 +1372,12 @@ function wireEvents() {
   $('bcx-morse-speed-pill').addEventListener('click', cycleMorseSpeed);
   $('bcx-morse-speed-btn').addEventListener('click', cycleMorseSpeed);
 
-  // Morse Iambic Paddles (instant pointerdown + explosive neon bloom)
+  // Morse Iambic Paddles (instant pointerdown + explosive neon bloom; auto-commits on real Morse gap timeout)
   $('bcx-morse-dit').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
-    triggerKeyBloom($('bcx-morse-dit'), 0.20, 0.54);
+    triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
     W.bcw_morse_tap(0);
     syncHudAndKeys();
   });
@@ -1344,16 +1385,8 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
-    triggerKeyBloom($('bcx-morse-dah'), 0.55, 0.86);
+    triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
     W.bcw_morse_tap(1);
-    syncHudAndKeys();
-  });
-  $('bcx-morse-send').addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (!W) return;
-    ensureAudio();
-    triggerKeyBloom($('bcx-morse-send'), 0.87, 0.13);
-    W.bcw_morse_commit();
     syncHudAndKeys();
   });
 

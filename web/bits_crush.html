@@ -12,14 +12,14 @@
 <meta name="theme-color" content="#130724">
 <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261219.173">
-<script type="module" src="bits_crush.js?v=20261219.173"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261219.174">
+<script type="module" src="bits_crush.js?v=20261219.174"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261219.173" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261219.174" aria-label="Back to Games Hub">←</a>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
       <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins">🪙 0</span>
@@ -109,18 +109,19 @@
       <div id="bcx-keys-grid" class="bcx-keys-grid"></div>
 
       <div id="bcx-morse-deck" class="bcx-morse-deck" hidden>
-        <button id="bcx-morse-dit" class="bcx-paddle bcx-paddle-dit" type="button">
-          <span class="bcx-paddle-sym">·</span>
-          <span class="bcx-paddle-lbl">DIT</span>
-        </button>
-        <button id="bcx-morse-dah" class="bcx-paddle bcx-paddle-dah" type="button">
-          <span class="bcx-paddle-sym">—</span>
-          <span class="bcx-paddle-lbl">DAH</span>
-        </button>
-        <button id="bcx-morse-send" class="bcx-paddle bcx-paddle-send" type="button">
-          <span class="bcx-paddle-sym">📡</span>
-          <span class="bcx-paddle-lbl">SEND</span>
-        </button>
+        <div class="bcx-morse-timer" aria-hidden="true">
+          <div id="bcx-morse-timer-fill" class="bcx-morse-timer-fill"></div>
+        </div>
+        <div class="bcx-morse-paddles">
+          <button id="bcx-morse-dit" class="bcx-paddle bcx-paddle-dit" type="button">
+            <span class="bcx-paddle-sym">●</span>
+            <span class="bcx-paddle-lbl">DIT</span>
+          </button>
+          <button id="bcx-morse-dah" class="bcx-paddle bcx-paddle-dah" type="button">
+            <span class="bcx-paddle-sym">▬</span>
+            <span class="bcx-paddle-lbl">DAH</span>
+          </button>
+        </div>
       </div>
 
       <div id="bcx-shift-deck" class="bcx-shift-deck" hidden>

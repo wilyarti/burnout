@@ -309,6 +309,8 @@ typedef struct {
   /* Morse Crush state (zero malloc) */
   uint8_t  morse_buf[8];   /* '.' or '-' characters */
   uint32_t morse_len;
+  float    morse_timeout_ms;
+  float    morse_timeout_max_ms;
   uint8_t  rx_choices[8];  /* Active letter choices for BC_MODE_MORSE_RX */
   uint32_t rx_choice_count;
   uint32_t rx_last_pkt_id;
