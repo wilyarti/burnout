@@ -12,14 +12,14 @@
 <meta name="theme-color" content="#130724">
 <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261219.176">
-<script type="module" src="bits_crush.js?v=20261219.176"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261219.177">
+<script type="module" src="bits_crush.js?v=20261219.177"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261219.176" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261219.177" aria-label="Back to Games Hub">←</a>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
       <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins">🪙 0</span>
@@ -94,6 +94,7 @@
         <span id="bcx-reg-hex" class="bcx-reg-hex">0x00</span>
         <span id="bcx-cw-led" class="bcx-cw-led" hidden aria-hidden="true"></span>
         <button id="bcx-morse-speed-pill" class="bcx-speed-pill" type="button" hidden title="Toggle Morse Speed (Slow / Med / Fast)">⚡ MED</button>
+        <button id="bcx-morse-key-pill" class="bcx-speed-pill bcx-key-pill" type="button" hidden title="Switch Paddles vs Manual Straight Key">🎛️ PAD</button>
         <span id="bcx-reg-sum" class="bcx-reg-sum bcx-desktop-only"></span>
       </div>
       <div class="bcx-pwr-bar" role="group" aria-label="Power-ups">
@@ -112,7 +113,7 @@
         <div class="bcx-morse-timer" aria-hidden="true">
           <div id="bcx-morse-timer-fill" class="bcx-morse-timer-fill"></div>
         </div>
-        <div class="bcx-morse-paddles">
+        <div id="bcx-morse-paddles" class="bcx-morse-paddles">
           <button id="bcx-morse-dit" class="bcx-paddle bcx-paddle-dit" type="button">
             <span class="bcx-paddle-sym">●</span>
             <span class="bcx-paddle-lbl">DIT</span>
@@ -122,6 +123,14 @@
             <span class="bcx-paddle-lbl">DAH</span>
           </button>
         </div>
+        <button id="bcx-morse-straight-key" class="bcx-paddle bcx-straight-key" type="button" hidden>
+          <span class="bcx-paddle-sym">🔑 STRAIGHT KEY</span>
+          <span class="bcx-paddle-lbl">TAP SHORT = ● DIT · HOLD LONG = ▬ DAH</span>
+          <span class="bcx-hold-meter" aria-hidden="true">
+            <span id="bcx-key-hold-fill" class="bcx-hold-fill"></span>
+            <span class="bcx-hold-tick"></span>
+          </span>
+        </button>
       </div>
 
       <div id="bcx-shift-deck" class="bcx-shift-deck" hidden>
@@ -159,6 +168,7 @@
       <button id="bcx-tab-binary" class="bcx-mode-tab is-active" type="button" data-mode="0">🍬 BINARY</button>
       <button id="bcx-tab-morse" class="bcx-mode-tab" type="button" data-mode="1">📡 MORSE TX</button>
       <button id="bcx-tab-morse-rx" class="bcx-mode-tab" type="button" data-mode="3">🎧 MORSE RX</button>
+      <button id="bcx-tab-pangram" class="bcx-mode-tab" type="button" data-mode="4">🦊 QUICK FOX</button>
       <button id="bcx-tab-shift" class="bcx-mode-tab" type="button" data-mode="2">⚙️ SHIFT ASM</button>
     </div>
     <p id="bcx-ov-desc" class="bcx-ov-desc">Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier <b>👑 Gatekeeper</b> before every Level Up.</p>

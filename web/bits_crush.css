@@ -1253,3 +1253,55 @@ html, body {
 .bcx-paddle-dit.is-bloom { color: #00f0ff; }
 .bcx-paddle-dah.is-bloom { color: #ff44d6; }
 .bcx-paddle-send.is-bloom { color: #ffe14d; }
+
+.bcx-key-pill {
+  border-color: rgba(255, 212, 59, 0.52);
+  background: rgba(255, 212, 59, 0.14);
+  color: #fff3b0;
+}
+.bcx-morse-paddles[hidden],
+.bcx-straight-key[hidden] {
+  display: none !important;
+}
+.bcx-straight-key {
+  width: 100%;
+  min-height: 76px;
+  background: linear-gradient(180deg, #2b1454 0%, #160930 100%);
+  border: 2px solid #ffd43b;
+  box-shadow: 0 4px 0 #704300, 0 0 22px rgba(255, 212, 59, 0.35);
+  gap: 5px;
+  padding: 8px 14px;
+}
+.bcx-straight-key.is-key-down {
+  transform: translateY(2px) scale(0.985);
+  background: linear-gradient(180deg, #00d2ff 0%, #7c2ae8 100%);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #fff, 0 0 32px #00ffe6, 0 0 58px rgba(255, 61, 180, 0.65);
+}
+.bcx-hold-meter {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 260px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.bcx-hold-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #00ffe6 0%, #00ff59 42%, #ffd43b 48%, #ff3db4 100%);
+}
+.bcx-hold-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 46%;
+  width: 2px;
+  background: #ffffff;
+  box-shadow: 0 0 6px #fff;
+}
