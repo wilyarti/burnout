@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.185';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.186';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.185';
+const WASM_URL = './bits_crush.wasm?v=20261219.186';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -36,6 +36,20 @@ const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HE
 // C99 core constants (mirrored from core/bits_crush.h)
 const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3;
 const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4;
+const PANGRAM_DRILL_TITLES = [
+  '1943 E/T WARMUP',
+  '2-CODE WORDS',
+  'TM 11-459 BASICS',
+  '1936 KOCH SET',
+  'RADIO DISPATCH',
+  '1943 FIELD CQ',
+  'SHORT SENTENCE',
+  'HARD LETTERS',
+  'QUICK FOX PANGRAM',
+  'PANGRAM II',
+  'PANGRAM III',
+  'PANGRAM IV',
+];
 const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX'];
 const MODE_DESCS = [
   'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
@@ -1003,7 +1017,7 @@ function syncHudAndKeys() {
   const modeHud = W.bcw_game_mode();
   const lvName = level <= LEVEL_NAMES.length ? LEVEL_NAMES[level - 1] : `8-BIT+${level - LEVEL_NAMES.length}`;
   $('bcx-lv-lbl').textContent = modeHud === MODE_PANGRAM
-    ? `FOX ${(W.bcw_pangram_idx() % 4) + 1}/4 · ${STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED'}`
+    ? `DRILL ${(W.bcw_pangram_idx() % PANGRAM_DRILL_TITLES.length) + 1}/${PANGRAM_DRILL_TITLES.length} ⏭ · ${STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED'}`
     : `LV ${level} · ${lvName}`;
   $('bcx-lv-prog-txt').textContent = boss ? '👑 BOSS!' : `${lvClears}/${lvTarget}`;
   $('bcx-lv-fill').style.transform = `scaleX(${Math.min(1, lvClears / Math.max(1, lvTarget)).toFixed(3)})`;
@@ -1070,7 +1084,7 @@ function syncHudAndKeys() {
   if (isCardMode) {
     $('bcx-cb-life').textContent = '🛡️'.repeat(shields) + '💔'.repeat(Math.max(0, maxShields - shields));
     $('bcx-cb-lv').textContent = mode === MODE_PANGRAM
-      ? `FOX ${(W.bcw_pangram_idx() % 4) + 1}/4`
+      ? `DRILL ${(W.bcw_pangram_idx() % PANGRAM_DRILL_TITLES.length) + 1}/${PANGRAM_DRILL_TITLES.length} ⏭`
       : `LV ${level}`;
     $('bcx-cb-score').textContent = score.toLocaleString();
     $('bcx-cb-speed').textContent = MORSE_SPEED_SHORT[mSpeed];
@@ -1224,7 +1238,7 @@ function formatFloaterText(code, arg0, arg1) {
     case 16: return '🎰 +1 FREE SPIN!';
     case 17: return `⬆️ LEVEL ${arg0}!`;
     case 18: return '🚫 NO SPAMMING!';
-    case 19: return '↺ MISTAKE! RESTART';
+    case 19: return arg0 > 0 ? `💔 ${arg0} ${arg0 === 1 ? 'LIFE' : 'LIVES'} LEFT!` : '↺ 0 LIVES · RESTART!';
     case 20: return '⏱️ WINDOW MISSED!';
     case 21: return arg0 >= 5 ? '⚡⚡ HYPER ZAP!' : '⚡ MEGA ZAP!';
     default: return '';
@@ -1444,7 +1458,9 @@ function renderTextOverlay(dpr) {
 
       ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = '#FFE27A';
-      ctx.fillText(`🦊 QUICK FOX ${(pIdx % 4) + 1}/4 · MISTAKE = RESTART`, cssW * 0.5, pillY + 11);
+      const dIdx = pIdx % PANGRAM_DRILL_TITLES.length;
+      const dTitle = PANGRAM_DRILL_TITLES[dIdx] || 'QUICK FOX';
+      ctx.fillText(`🦊 ${dIdx + 1}/${PANGRAM_DRILL_TITLES.length} · ${dTitle} · ${W.bcw_shields()}♥`, cssW * 0.5, pillY + 11);
 
       const progPad = 10;
       const progW = pillW - progPad * 2;
@@ -2146,6 +2162,15 @@ function wireEvents() {
   $('bcx-pwr-zap').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(2); syncHudAndKeys(); } });
   $('bcx-pwr-fever').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(3); syncHudAndKeys(); } });
   $('bcx-clr-btn').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_clear_reg(); syncHudAndKeys(); } });
+  const skipPangramDrill = () => {
+    if (!W || W.bcw_game_mode() !== MODE_PANGRAM || W.bcw_phase() !== PHASE_PLAYING) return;
+    ensureAudio();
+    W.bcw_pangram_next();
+    pangramScrollInit = false;
+    syncHudAndKeys();
+  };
+  $('bcx-lv-lbl')?.addEventListener('click', skipPangramDrill);
+  $('bcx-cb-lv')?.addEventListener('click', skipPangramDrill);
 
   // Direct Keyboard Binary Entry + Arcade Hotkeys
   window.addEventListener('keydown', (e) => {

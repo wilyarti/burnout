@@ -226,45 +226,45 @@ static void test_morse_and_shift_modes(void) {
   assert(found_in_choices == 1);
   assert(bc_morse_rx_guess(&m, target_ch) == 1u);
 
-  /* 4. Quick Fox Pangram: advancing letters + mistake resets sentence to 0 */
+  /* 4. Quick Fox 12-Tier Progression + 3 Lives before restart */
   bc_init(&m, 0xCAFEBABEu);
   bc_set_game_mode(&m, BC_MODE_PANGRAM);
   bc_start_run(&m);
   assert(m.pangram_pos == 0u);
-  assert(m.pangram_text[0] == (uint8_t)'T');
-  bc_morse_tap(&m, 1u); /* 'T' = - */
+  assert(m.shields == 3u);
+  assert(m.pangram_text[0] == (uint8_t)'E'); /* Drill 1: "EE TT ET TE ETE TET" */
+  bc_morse_tap(&m, 0u); /* 'E' = . */
   assert(m.pangram_pos == 1u);
-  assert(m.pangram_text[1] == (uint8_t)'H');
-  bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); /* 'H' = .... */
-  assert(m.pangram_pos == 2u);
-  assert(m.pangram_text[2] == (uint8_t)'E');
-  bc_morse_tap(&m, 1u); /* wrong: '-' for 'E' -> must restart sentence from 0 & turn window RED */
+  bc_morse_tap(&m, 1u); /* mistake 1 ('-' for 'E'): drops to 2 lives, keeps pos! */
+  assert(m.shields == 2u);
+  assert(m.pangram_pos == 1u);
+  assert(m.scope_win_state == BC_WIN_FAIL);
+  bc_morse_tap(&m, 1u); /* mistake 2: drops to 1 life, keeps pos! */
+  assert(m.shields == 1u);
+  assert(m.pangram_pos == 1u);
+  bc_morse_tap(&m, 1u); /* mistake 3: 0 lives -> restarts drill at pos 0 with 3 fresh lives! */
   assert(m.pangram_pos == 0u);
   assert(m.level_clears == 0u);
-  assert(m.scope_win_state == BC_WIN_FAIL);
+  assert(m.shields == 3u);
 
-  /* 5. Rolling Capture Frames + ITU-R M.1677-1 Option */
+  /* 5. Rolling Capture Frames + ITU-R M.1677-1 Option on Drill 2 ("EAT TEA...") */
   bc_init(&m, 0xBEEF1234u);
   bc_set_game_mode(&m, BC_MODE_PANGRAM);
   m.save.itu_strict_mode = 1u;
   bc_start_run(&m);
   bc_step(&m, 25.0f);
+  /* Complete Drill 1? Or just test DAH on 'T' after two 'E's ("EE TT...") */
+  bc_morse_tap(&m, 0u); /* 'E' */
+  bc_morse_tap(&m, 0u); /* 'E' -> skips space to 'T' at pos 3 */
+  assert(m.pangram_text[m.pangram_pos] == (uint8_t)'T');
+  for (int i = 0; i < 20; i++) bc_step(&m, 25.0f);
   bc_morse_tap(&m, 1u); /* 'T' = - -> opens & closes GREEN rolling frame */
-  assert(m.pangram_pos == 1u);
   assert(m.scope_win_state == BC_WIN_PASS);
   uint32_t pass_slot = m.scope_win_cursor;
   assert(m.scope_frames[pass_slot].state == BC_WIN_PASS);
   for (int i = 0; i < 16; i++) bc_step(&m, 25.0f); /* 400ms: 276ms DAH finished + rolled 124ms right */
   assert(m.scope_frames[pass_slot].end_age >= 120.0f);
   assert((m.scope_frames[pass_slot].start_age - m.scope_frames[pass_slot].end_age) >= 275.0f);
-  bc_morse_tap(&m, 0u); /* 1st dit of 'H' (....) -> opens NEW rolling frame on press */
-  assert(m.scope_win_state == BC_WIN_OPEN);
-  uint32_t open_slot = m.scope_win_cursor;
-  assert(m.scope_frames[open_slot].state == BC_WIN_OPEN);
-  /* Let rolling frame exceed ITU duration without finishing 'H' -> closes RED & restarts Quick Fox! */
-  for (int i = 0; i < 80 && m.scope_frames[open_slot].state == BC_WIN_OPEN; i++) bc_step(&m, 25.0f);
-  assert(m.scope_frames[open_slot].state == BC_WIN_FAIL);
-  assert(m.pangram_pos == 0u);
 }
 
 

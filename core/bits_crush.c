@@ -79,7 +79,17 @@ static const uint32_t k_shift_row_colors[4] = {
   0xFF2929FFu, 0x00FF59FFu, 0x00FFE6FFu, 0xFFD43BFFu
 };
 
-static const char *const k_pangrams[4] = {
+#define BC_PANGRAM_COUNT 12u
+/* 1936 Koch & 1943 U.S. Army Signal Corps TM 11-459 progressive CW curriculum -> Quick Fox pangrams */
+static const char *const k_pangrams[BC_PANGRAM_COUNT] = {
+  "EE TT ET TE ETE TET",
+  "EAT TEA MAN TEN ANT AIM",
+  "SEND TEST TIME SITE MEAN",
+  "MARK STAR MASK RUST ARM",
+  "CODE WIRE ECHO SIGNAL RADIO",
+  "CQ CQ DE W1AW OVER AR",
+  "THE CAT SAT ON THE MAT",
+  "FIVE QUICK JUMPS OVER BOX",
   "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG",
   "PACK MY BOX WITH FIVE DOZEN LIQUOR JUGS",
   "SPHINX OF BLACK QUARTZ JUDGE MY VOW",
@@ -88,7 +98,7 @@ static const char *const k_pangrams[4] = {
 
 static uint32_t bc_compute_strictness(const bc_machine_t *m) {
   if (m->save.game_mode == BC_MODE_PANGRAM) {
-    uint32_t s = m->pangram_idx;
+    uint32_t s = (m->pangram_idx % BC_PANGRAM_COUNT) / 3u;
     return s > 3u ? 3u : s;
   }
   if (m->level <= 2u) return 0u; /* RELAXED */
@@ -99,8 +109,8 @@ static uint32_t bc_compute_strictness(const bc_machine_t *m) {
 
 uint32_t bc_morse_is_straight_key(const bc_machine_t *m) {
   if (m->save.morse_key_mode == 1u) return 1u;
-  if (m->save.morse_key_mode == 2u) return 0u;
-  if (m->save.game_mode == BC_MODE_PANGRAM) return m->pangram_idx >= 2u ? 1u : 0u;
+  if (m->save.morse_key_mode == 2u || m->save.morse_key_mode == 3u) return 0u;
+  if (m->save.game_mode == BC_MODE_PANGRAM) return (m->pangram_idx % BC_PANGRAM_COUNT) >= 9u ? 1u : 0u;
   return m->level >= 6u ? 1u : 0u;
 }
 
@@ -221,8 +231,8 @@ static void bc_scope_win_close(bc_machine_t *m, uint32_t result_state, uint32_t 
 }
 
 static void bc_pangram_load(bc_machine_t *m, uint32_t idx) {
-  m->pangram_idx = idx;
-  const char *src = k_pangrams[idx % 4u];
+  m->pangram_idx = idx % BC_PANGRAM_COUNT;
+  const char *src = k_pangrams[m->pangram_idx];
   uint32_t n = 0u;
   while (src[n] != 0 && n < 63u) {
     m->pangram_text[n] = (uint8_t)src[n];
@@ -234,6 +244,11 @@ static void bc_pangram_load(bc_machine_t *m, uint32_t idx) {
   while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
     m->pangram_pos++;
   }
+  m->shields = m->max_shields > 0u ? m->max_shields : 3u;
+  m->level_clears = 0u;
+  m->morse_len = 0u;
+  m->morse_timeout_ms = 0.0f;
+  m->morse_timeout_max_ms = 0.0f;
   m->form_strictness = bc_compute_strictness(m);
 }
 
@@ -1418,20 +1433,30 @@ static uint32_t bc_pangram_target_char(const bc_machine_t *m) {
 
 static void bc_pangram_mistake(bc_machine_t *m) {
   bc_scope_win_close(m, BC_WIN_FAIL, 0u);
-  m->pangram_pos = 0u;
-  while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
-    m->pangram_pos++;
-  }
-  m->level_clears = 0u;
   m->morse_len = 0u;
   m->morse_timeout_ms = 0.0f;
   m->morse_timeout_max_ms = 0.0f;
   m->combo = 0u;
   m->combo_ms = 0.0f;
-  m->shake_ms = 240.0f;
-  m->shake_mag = 9.0f;
+  if (m->shields > 0u) m->shields--;
+  if (m->shields == 0u) {
+    /* All 3 shields spent: restart current drill with 3 fresh shields */
+    m->pangram_pos = 0u;
+    while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
+      m->pangram_pos++;
+    }
+    m->level_clears = 0u;
+    m->shields = m->max_shields > 0u ? m->max_shields : 3u;
+    m->shake_ms = 260.0f;
+    m->shake_mag = 10.0f;
+    bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.32f, BC_CALL_RESTART, 0u, 0u, 0xFF2958FFu);
+  } else {
+    /* Stay on current letter and show remaining lives */
+    m->shake_ms = 170.0f;
+    m->shake_mag = 6.5f;
+    bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.32f, BC_CALL_RESTART, m->shields, 0u, 0xFF9F1CFFu);
+  }
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
-  bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.32f, BC_CALL_RESTART, 0u, 0u, 0xFF2958FFu);
   bc_spam_record_miss(m, 0);
 }
 
@@ -2501,4 +2526,6 @@ BC_EXPORT uint8_t        *bcw_pangram_ptr(void)                          { retur
 BC_EXPORT uint32_t        bcw_pangram_len(void)                          { return g_machine.pangram_len; }
 BC_EXPORT uint32_t        bcw_pangram_pos(void)                          { return g_machine.pangram_pos; }
 BC_EXPORT uint32_t        bcw_pangram_idx(void)                          { return g_machine.pangram_idx; }
+BC_EXPORT uint32_t        bcw_pangram_count(void)                        { return BC_PANGRAM_COUNT; }
+BC_EXPORT void            bcw_pangram_next(void)                         { bc_pangram_load(&g_machine, g_machine.pangram_idx + 1u); }
 BC_EXPORT float           bcw_spam_lock_ms(void)                         { return g_machine.spam_lock_ms; }
