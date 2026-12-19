@@ -49,9 +49,9 @@ static u32 rainbow_color_rgba(i32 spectrum) {
     return (rr << 24) | (gg << 16) | (bb << 8) | 0xFFu;
 }
 
-/* Map register value -> cool blue/cyan at low values heating through green -> yellow -> orange -> red -> magenta */
-static u32 reg_value_rainbow_rgba(u32 val) {
-    i32 spec = 127 - (i32)((val * 8u) % 192u);
+/* Fixed rainbow colour per bit place-value (1=blue, 2=sky, 4=cyan, 8=green, 16=lime, 32=yellow, 64=orange, 128=red, 256+=magenta) */
+static u32 bit_pos_rainbow_rgba(u32 bpos) {
+    i32 spec = 127 - (i32)((bpos * 18u) % 192u);
     return rainbow_color_rgba(spec);
 }
 
@@ -1057,7 +1057,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                         u32 gbit = (g.good_val >> bpos) & 1u;
                         lcol = (bit == gbit) ? c_ok : c_err;
                     } else {
-                        lcol = reg_value_rainbow_rgba(rval & umask);
+                        lcol = bit_pos_rainbow_rgba(bpos);
                     }
                 }
                 emit_led(cx, mid_y, r10, (i32)bit, lcol);
