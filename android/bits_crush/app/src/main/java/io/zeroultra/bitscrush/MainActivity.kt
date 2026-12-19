@@ -10,6 +10,8 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
@@ -134,10 +136,12 @@ class MainActivity : AppCompatActivity() {
             val btn = Button(this).apply {
                 text = weightVal.toString()
                 setTextColor(Color.WHITE)
-                textSize = 13f
+                textSize = 12f
+                maxLines = 1
+                setPadding(0, 0, 0, 0)
                 typeface = Typeface.DEFAULT_BOLD
                 setBackgroundColor(Color.parseColor("#1D1135"))
-                layoutParams = LinearLayout.LayoutParams(0, 220, 1f).apply { setMargins(4, 0, 4, 0) }
+                layoutParams = LinearLayout.LayoutParams(0, 180, 1f).apply { setMargins(3, 0, 3, 0) }
                 setOnTouchListener { _, ev ->
                     if (ev.action == MotionEvent.ACTION_DOWN) {
                         glView.queueEvent { NativeCore.flipBit(bit) }
@@ -149,6 +153,13 @@ class MainActivity : AppCompatActivity() {
             pianoRow.addView(btn)
         }
         root.addView(pianoRow)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
         setContentView(root)
     }
 
