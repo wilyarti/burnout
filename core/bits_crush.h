@@ -26,6 +26,8 @@
 #define BC_MODE_PANGRAM     4u /* Quick Fox Pangram Progression Mode (full A-Z sentences) */
 
 #define BC_SCOPE_SAMPLES    256u
+#define BC_MAX_SCOPE_FRAMES 6u
+#define BC_SCOPE_SPAN_MS    2400.0f
 #define BC_WIN_IDLE         0u
 #define BC_WIN_OPEN         1u
 #define BC_WIN_PASS         2u
@@ -265,7 +267,15 @@ typedef struct {
   uint32_t game_mode;      /* BC_MODE_* (0=Binary, 1=Morse, 2=Shift, 3=MorseRX, 4=Pangram) */
   uint32_t morse_speed;    /* BC_MORSE_SLOW(0) / MED(1) / FAST(2) */
   uint32_t morse_key_mode; /* 0=Auto (Paddles Lv1-5, Straight Key Lv6+), 1=Straight Key, 2=Paddles */
+  uint32_t itu_strict_mode;/* 0=Arcade (forgiving), 1=ITU-R M.1677-1 (exact WPM + 1u gaps + letter windows) */
 } bc_save_t;
+
+typedef struct {
+  uint32_t state;      /* BC_WIN_IDLE(0), OPEN(1), PASS(2), FAIL(3) */
+  float    start_age;  /* ms elapsed since frame opened on 1st pulse press */
+  float    end_age;    /* ms elapsed since frame closed (0 while OPEN) */
+  float    dur_ms;     /* target window duration (ms) for this letter + spec */
+} bc_scope_frame_t;
 
 /* Single Mega-Struct holding 100% of game state (zero malloc, zero hidden static state) */
 typedef struct {
@@ -335,11 +345,14 @@ typedef struct {
   float    straight_key_hold_ms;
   float    scope_pulse_ms;
   uint32_t scope_pulse_grade;
-  uint32_t scope_win_state;      /* 0=IDLE, 1=OPEN, 2=PASS, 3=FAIL */
-  float    scope_win_elapsed_ms; /* Left-to-right capture sweep elapsed (ms) */
-  float    scope_win_dur_ms;     /* Set capture window duration (ms) */
-  float    scope_win_hold_ms;    /* Hold duration to show PASS (green) or FAIL (red) */
-  uint32_t scope_win_cursor;     /* Last written sample index [0..BC_SCOPE_SAMPLES-1] */
+  uint32_t scope_win_state;      /* 0=IDLE, 1=OPEN, 2=PASS, 3=FAIL (latest frame state) */
+  float    scope_win_elapsed_ms; /* Active open frame elapsed (ms) */
+  float    scope_win_dur_ms;     /* Active/next frame duration (ms) */
+  float    scope_win_hold_ms;    /* Unused legacy pad */
+  uint32_t scope_win_cursor;     /* Active open frame index in scope_frames[] */
+  float    scope_sample_accum_ms;/* Sub-sample accumulator for exact 2400ms/256 rolling rate */
+  float    morse_gap_ms;         /* Silence gap since previous dit/dah ended (for ITU 1u check) */
+  bc_scope_frame_t scope_frames[BC_MAX_SCOPE_FRAMES];
   uint32_t form_strictness; /* 0=RELAXED, 1=STANDARD, 2=STRICT, 3=PRO CW */
   uint32_t form_score_pct;  /* 0..100 rolling form accuracy */
   uint32_t last_form_grade; /* 0=none, 1=CLEAN, 2=SLOPPY, 3=OUT_OF_SPEC */
