@@ -141,6 +141,7 @@
 #define BC_CALL_FREE_SPIN       16u
 #define BC_CALL_LEVEL_UP        17u
 #define BC_CALL_SPAM            18u
+#define BC_CALL_RESTART         19u
 
 typedef struct {
   uint32_t id;

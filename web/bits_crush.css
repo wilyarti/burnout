@@ -343,9 +343,10 @@ html, body {
 
 .bcx-regbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px 6px;
   padding: 4px 6px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.04);
@@ -373,9 +374,10 @@ html, body {
 
 .bcx-reg-readout {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .bcx-reg-tag {
@@ -389,10 +391,12 @@ html, body {
 
 .bcx-reg-val {
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--gold);
   letter-spacing: 0.03em;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .bcx-reg-caret[hidden],
@@ -1206,8 +1210,9 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 26px;
-  padding: 0 9px;
+  height: 24px;
+  padding: 0 7px;
+  flex-shrink: 0;
   border-radius: 999px;
   border: 1.5px solid rgba(0, 255, 230, 0.45);
   background: rgba(0, 255, 230, 0.14);

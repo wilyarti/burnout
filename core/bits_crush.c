@@ -1289,6 +1289,24 @@ static uint32_t bc_pangram_target_char(const bc_machine_t *m) {
   return (uint32_t)m->pangram_text[m->pangram_pos];
 }
 
+static void bc_pangram_mistake(bc_machine_t *m) {
+  m->pangram_pos = 0u;
+  while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
+    m->pangram_pos++;
+  }
+  m->level_clears = 0u;
+  m->morse_len = 0u;
+  m->morse_timeout_ms = 0.0f;
+  m->morse_timeout_max_ms = 0.0f;
+  m->combo = 0u;
+  m->combo_ms = 0.0f;
+  m->shake_ms = 240.0f;
+  m->shake_mag = 9.0f;
+  bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.32f, BC_CALL_RESTART, 0u, 0u, 0xFF2958FFu);
+  bc_spam_record_miss(m, 0);
+}
+
 static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
   bc_spam_cool_on_hit(m);
   float cx = BC_FIELD_W * 0.5f;
@@ -1434,6 +1452,10 @@ void bc_morse_key_up(bc_machine_t *m) {
   m->form_score_pct = (m->form_score_pct * 3u + target_pct) / 4u;
 
   if (reject) {
+    if (m->save.game_mode == BC_MODE_PANGRAM) {
+      bc_pangram_mistake(m);
+      return;
+    }
     m->morse_len = 0u;
     m->morse_timeout_ms = 0.0f;
     m->morse_timeout_max_ms = 0.0f;
@@ -1458,11 +1480,7 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
     m->morse_timeout_ms = 0.0f;
     m->morse_timeout_max_ms = 0.0f;
     if (ok) { bc_pangram_hit(m, tgt); return 1u; }
-    m->combo = 0u;
-    m->combo_ms = 0.0f;
-    bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
-    bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
-    bc_spam_record_miss(m, 0);
+    bc_pangram_mistake(m);
     return 0u;
   }
   int match_idx = -1;
@@ -2085,7 +2103,7 @@ BC_EXPORT uint32_t bcw_score(void)               { return g_machine.score; }
 BC_EXPORT uint32_t bcw_run_coins(void)           { return g_machine.run_coins; }
 BC_EXPORT uint32_t bcw_level(void)               { return g_machine.level; }
 BC_EXPORT uint32_t bcw_level_clears(void)        { return g_machine.level_clears; }
-BC_EXPORT uint32_t bcw_level_target(void)        { return bc_level_clears_target(g_machine.level); }
+BC_EXPORT uint32_t bcw_level_target(void)        { return (g_machine.save.game_mode == BC_MODE_PANGRAM && g_machine.pangram_len > 0u) ? g_machine.pangram_len : bc_level_clears_target(g_machine.level); }
 BC_EXPORT uint32_t bcw_level_bits(void)          { return bc_level_bits(g_machine.level); }
 BC_EXPORT uint32_t bcw_enabled_bits(void)        { return bc_enabled_bits(&g_machine); }
 BC_EXPORT uint32_t bcw_gatekeeper_active(void)   { return g_machine.gatekeeper_active; }

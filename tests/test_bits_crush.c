@@ -225,6 +225,22 @@ static void test_morse_and_shift_modes(void) {
   for (uint32_t i = 0; i < m.rx_choice_count; i++) if (m.rx_choices[i] == (uint8_t)target_ch) found_in_choices = 1;
   assert(found_in_choices == 1);
   assert(bc_morse_rx_guess(&m, target_ch) == 1u);
+
+  /* 4. Quick Fox Pangram: advancing letters + mistake resets sentence to 0 */
+  bc_init(&m, 0xCAFEBABEu);
+  bc_set_game_mode(&m, BC_MODE_PANGRAM);
+  bc_start_run(&m);
+  assert(m.pangram_pos == 0u);
+  assert(m.pangram_text[0] == (uint8_t)'T');
+  bc_morse_tap(&m, 1u); /* 'T' = - */
+  assert(m.pangram_pos == 1u);
+  assert(m.pangram_text[1] == (uint8_t)'H');
+  bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); /* 'H' = .... */
+  assert(m.pangram_pos == 2u);
+  assert(m.pangram_text[2] == (uint8_t)'E');
+  bc_morse_tap(&m, 1u); /* wrong: '-' for 'E' -> must restart sentence from 0 */
+  assert(m.pangram_pos == 0u);
+  assert(m.level_clears == 0u);
 }
 
 
