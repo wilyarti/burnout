@@ -1484,10 +1484,10 @@ function renderTextOverlay(dpr) {
 
       const pacerOn = W.bcw_pangram_pacer() !== 0;
       const pacerPos = W.bcw_pangram_pacer_pos();
-      const pIdx = Math.min(Math.floor(pacerPos), pLen - 1);
-      const pNext = Math.min(pIdx + 1, pLen - 1);
-      const pFrac = Math.max(0, Math.min(1, pacerPos - pIdx));
-      const pacerCharX = charX[pIdx] + (charX[pNext] - charX[pIdx]) * pFrac;
+      const pacerIdx = Math.min(Math.floor(pacerPos), pLen - 1);
+      const pacerNext = Math.min(pacerIdx + 1, pLen - 1);
+      const pacerFrac = Math.max(0, Math.min(1, pacerPos - pacerIdx));
+      const pacerCharX = charX[pacerIdx] + (charX[pacerNext] - charX[pacerIdx]) * pacerFrac;
       const targetScroll = (pacerOn && pacerPos > 0.01)
         ? Math.max(charX[Math.min(pPos, pLen - 1)], pacerCharX)
         : charX[Math.min(pPos, pLen - 1)];
