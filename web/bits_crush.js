@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.194';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.195';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261220.194';
+const WASM_URL = './bits_crush.wasm?v=20261220.195';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -1402,7 +1402,7 @@ function renderTextOverlay(dpr) {
     ctx.font = `900 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(10, 4, 24, 0.92)';
-    const showMorseLegend = isMorseMode && W.bcw_level() <= 6;
+    const showMorseLegend = isMorseMode;
     const yOff = showMorseLegend ? -5 * sy : (isBoss ? 4 : 1);
     ctx.strokeText(label, px, py + yOff);
     ctx.fillStyle = isBoss ? '#FFF3B0' : (isGold ? '#FFE97D' : '#FFFFFF');

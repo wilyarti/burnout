@@ -273,9 +273,9 @@ uint32_t bc_morse_code_for_char(uint32_t ch) {
 }
 
 static uint32_t bc_koch_pool_size(uint32_t lv) {
-  static const uint32_t k_sizes[7] = { 4u, 8u, 12u, 17u, 22u, 26u, 36u };
+  static const uint32_t k_sizes[6] = { 4u, 8u, 12u, 17u, 22u, 26u };
   if (lv == 0u) return 4u;
-  return lv <= 7u ? k_sizes[lv - 1u] : 36u;
+  return lv <= 6u ? k_sizes[lv - 1u] : 26u;
 }
 
 static uint32_t bc_morse_match_buf(const bc_machine_t *m, uint32_t ch) {
@@ -898,7 +898,7 @@ static void bc_spawn_packet(bc_machine_t *m) {
     uint32_t pool = bc_koch_pool_size(m->level);
     if (mastered + 4u > pool) {
       pool = mastered + 4u;
-      if (pool > 36u) pool = 36u;
+      if (pool > 26u) pool = 26u;
     }
     uint32_t best_val = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
     uint32_t best_score = 0u;
