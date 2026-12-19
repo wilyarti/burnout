@@ -1,4 +1,4 @@
-package au.com.zeroultra.bitscrush
+package io.zeroultra.bitscrush
 
 /**
  * Zero-allocation JNI bridge to the shared freestanding C99 core (core/bits_crush.c)

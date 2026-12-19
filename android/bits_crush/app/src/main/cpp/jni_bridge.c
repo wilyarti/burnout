@@ -10,7 +10,7 @@
 /* Single static mega-struct provided by core/bits_crush.c via bcw_machine_ptr() */
 extern bc_machine_t *bcw_machine_ptr(void);
 
-#define JNI_FN(ret, name) JNIEXPORT ret JNICALL Java_au_com_zeroultra_bitscrush_NativeCore_##name
+#define JNI_FN(ret, name) JNIEXPORT ret JNICALL Java_io_zeroultra_bitscrush_NativeCore_##name
 
 JNI_FN(void, init)(JNIEnv *env, jclass cls, jint seed) {
   (void)env; (void)cls;

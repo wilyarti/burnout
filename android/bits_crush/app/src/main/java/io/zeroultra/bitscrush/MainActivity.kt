@@ -1,4 +1,4 @@
-package au.com.zeroultra.bitscrush
+package io.zeroultra.bitscrush
 
 import android.graphics.Color
 import android.graphics.Typeface

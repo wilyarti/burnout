@@ -1,4 +1,4 @@
-package au.com.zeroultra.bitscrush
+package io.zeroultra.bitscrush
 
 import android.content.Context
 import android.media.AudioAttributes
