@@ -509,6 +509,8 @@ function startNewRun() {
     fever: 1,
   };
   $('bcx-overlay').hidden = true;
+  $('bcx-ov-secondary').hidden = true;
+  $('bcx-settings-modal').hidden = true;
   $('bcx-boss-alert').hidden = true;
   spawnPacket();
   startMusicLoop();
@@ -838,6 +840,7 @@ function endRun() {
   $('bcx-ov-title').textContent = state.gatekeepersBeaten > 0 ? '🏆 SUGAR RUSH!' : '💥 CPU BREACHED!';
   $('bcx-ov-desc').textContent = 'Spend your coins & tokens on the 🎰 Slot Machine or crack open 🎁 Loot Crates for permanent upgrades!';
   $('bcx-ov-stats').hidden = false;
+  $('bcx-ov-secondary').hidden = false;
   $('bcx-st-score').textContent = state.score.toLocaleString();
   $('bcx-st-lv').textContent = String(state.level);
   $('bcx-st-combo').textContent = `${state.maxCombo}×`;
@@ -1298,6 +1301,7 @@ function renderKeys() {
     }
   }
   const en = enabledBitCount();
+  grid.classList.toggle('is-nibble-mode', en === 4);
   grid.classList.toggle('is-byte-mode', en === 8);
   const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0)
     ? (en - state.typedBuf.length)
@@ -1346,9 +1350,12 @@ function renderAllUi() {
   const fmtBtn = $('bcx-fmt-btn');
   fmtBtn.textContent = save.hexMode === 'off' ? 'HEX: OFF' : (save.hexMode === 'all' ? 'HEX: ALL' : 'HEX: MIX');
   fmtBtn.classList.toggle('is-off', save.hexMode === 'off');
-  $('bcx-music-btn').textContent = (save.soundOn && save.musicOn) ? '🎵' : '🔕';
-  $('bcx-music-btn').setAttribute('aria-pressed', String(save.soundOn && save.musicOn));
-  $('bcx-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
+  const mOn = save.soundOn && save.musicOn;
+  $('bcx-music-btn').textContent = mOn ? '🎵 ON' : '🔕 OFF';
+  $('bcx-music-btn').classList.toggle('is-off', !mOn);
+  $('bcx-music-btn').setAttribute('aria-pressed', String(mOn));
+  $('bcx-sound-btn').textContent = save.soundOn ? '🔊 ON' : '🔇 OFF';
+  $('bcx-sound-btn').classList.toggle('is-off', !save.soundOn);
   $('bcx-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
 
   $('bcx-life-val').textContent = '🛡️'.repeat(Math.max(0, state.shields)) + '🖤'.repeat(Math.max(0, state.maxShields - state.shields));
@@ -1361,7 +1368,7 @@ function renderAllUi() {
 
   const comboMult = Math.min(20, 1 + Math.floor(state.combo / 2));
   $('bcx-combo-val').textContent = `${comboMult}×`;
-  $('bcx-streak-txt').textContent = `${state.combo} CHAIN`;
+  $('bcx-streak-txt').textContent = state.combo > 0 ? `${state.combo}🔥` : '';
   $('bcx-combo-fill').style.width = `${Math.max(0, Math.min(100, (state.comboMs / state.comboMaxMs) * 100))}%`;
   $('bcx-score-val').textContent = state.score.toLocaleString();
 
@@ -1371,7 +1378,7 @@ function renderAllUi() {
   $('bcx-app').classList.toggle('is-fever', state.feverMs > 0);
   $('bcx-fever-lbl').textContent = state.feverMs > 0
     ? `🔥 SUGAR FEVER ACTIVE · 2× SCORE! (${(state.feverMs / 1000).toFixed(1)}s)`
-    : `🔥 SUGAR FEVER · ${Math.round(state.fever)}%`;
+    : `🔥 FEVER ${Math.round(state.fever)}%`;
 
   $('bcx-cnt-emp').textContent = String(state.pwr.emp);
   $('bcx-cnt-freeze').textContent = String(state.pwr.freeze);
@@ -1385,7 +1392,7 @@ function renderAllUi() {
   const pStrip = $('bcx-passives-strip');
   pStrip.replaceChildren();
   if (save.passives.length === 0) {
-    pStrip.textContent = 'Crack 🎁 Loot Crates to unlock permanent passives!';
+    pStrip.textContent = 'None unlocked yet — open 🎁 Loot Crates!';
   } else {
     for (const id of save.passives) {
       const pd = PASSIVE_DEFS.find((x) => x.id === id);
@@ -1697,15 +1704,36 @@ function loop(now) {
 }
 
 /* ---------- Event Wiring ---------- */
+function openSettingsModal() {
+  pauseForModal();
+  $('bcx-pause-btn').textContent = state.phase === 'paused' ? '▶ RESUME' : '✕ CLOSE';
+  $('bcx-settings-modal').hidden = false;
+  renderAllUi();
+}
+function closeSettingsModal() {
+  $('bcx-settings-modal').hidden = true;
+  resumeFromModal();
+  renderAllUi();
+}
+
+$('bcx-settings-btn').addEventListener('click', openSettingsModal);
+$('bcx-settings-close').addEventListener('click', closeSettingsModal);
 $('bcx-play-btn').addEventListener('click', () => { ensureAudio(); startNewRun(); });
-$('bcx-restart-btn').addEventListener('click', () => { ensureAudio(); startNewRun(); });
+$('bcx-restart-btn').addEventListener('click', () => {
+  $('bcx-settings-modal').hidden = true;
+  wasPlayingBeforeModal = false;
+  ensureAudio();
+  startNewRun();
+});
 $('bcx-pause-btn').addEventListener('click', () => {
+  if (!$('bcx-settings-modal').hidden) {
+    closeSettingsModal();
+    return;
+  }
   if (state.phase === 'playing') {
-    state.phase = 'paused';
-    $('bcx-pause-btn').textContent = '▶';
+    openSettingsModal();
   } else if (state.phase === 'paused') {
-    state.phase = 'playing';
-    $('bcx-pause-btn').textContent = '⏸';
+    closeSettingsModal();
   }
 });
 
@@ -1755,6 +1783,10 @@ $('bcx-buy-crate-btn').addEventListener('click', buyLootCrate);
 
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('bcx-settings-modal').hidden) {
+    if (e.key === 'Escape') closeSettingsModal();
+    return;
+  }
   if (!$('bcx-slot-modal').hidden) {
     if (e.key === 'Escape') closeSlotModal();
     return;

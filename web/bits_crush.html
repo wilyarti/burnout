@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- BURNOUT: BITS CRUSH — High-Speed Binary Arcade × Candy Crush × Slot-Machine Loot Fusion.
-     Rules of Bits Blitz with glossy candy visuals, procedural Web Audio SFX (no TTS),
+<!-- BURNOUT: BITS CRUSH — Mobile-First Binary Arcade × Candy Crush × Slot-Machine Loot Fusion.
+     Rules of Bits Blitz with glossy candy visuals, procedural Web Audio SFX & additive soundtrack (no TTS),
      slot-machine jackpots, crackable loot boxes, power-ups, long levels & pre-level-up Gatekeeper bosses.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="synthwave">
@@ -9,41 +9,46 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
-<meta name="theme-color" content="#1A0B2E">
+<meta name="theme-color" content="#130724">
 <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261219.159">
-<script type="module" src="bits_crush.js?v=20261219.159"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261219.160">
+<script type="module" src="bits_crush.js?v=20261219.160"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
+  <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261218.152">← Games</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261219.160" aria-label="Back to Games Hub">←</a>
     <div class="bcx-brand">
-      <span class="bcx-logo">🍬 BITS CRUSH</span>
-      <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins (spend on Slots &amp; Loot Boxes)">🪙 0</span>
-      <span id="bcx-best-pill" class="bcx-pill bcx-pill-best" title="Best Score">🏆 0</span>
+      <span class="bcx-logo">BITS CRUSH</span>
+      <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins">🪙 0</span>
+      <span id="bcx-best-pill" class="bcx-pill bcx-pill-best bcx-desktop-only" title="Best Score">🏆 0</span>
     </div>
     <div class="bcx-top-actions">
-      <button id="bcx-slot-btn" class="bcx-pill bcx-pill-pink" type="button" title="Open 3-Reel Bonus Slot Machine">🎰 <span id="bcx-spins-cnt">1</span></button>
-      <button id="bcx-loot-btn" class="bcx-pill bcx-pill-violet" type="button" title="Open Loot Crates &amp; Unlocks">🎁 <span id="bcx-crates-cnt">0</span></button>
-      <button id="bcx-fmt-btn" class="bcx-pill" type="button" title="H: Cycle Hex packets (Mix / All / Off)">HEX: MIX</button>
-      <button id="bcx-music-btn" class="bcx-pill" type="button" aria-pressed="true" aria-label="Toggle music" title="M: Toggle soundtrack">🎵</button>
-      <button id="bcx-sound-btn" class="bcx-pill" type="button" aria-pressed="true" aria-label="Toggle sound" title="Toggle all audio">🔊</button>
+      <button id="bcx-slot-btn" class="bcx-pill bcx-pill-pink" type="button" title="3-Reel Slot Machine">🎰 <span id="bcx-spins-cnt">1</span></button>
+      <button id="bcx-loot-btn" class="bcx-pill bcx-pill-violet" type="button" title="Loot Crates &amp; Unlocks">🎁 <span id="bcx-crates-cnt">0</span></button>
+      <button id="bcx-settings-btn" class="bcx-pill" type="button" aria-label="Settings &amp; Pause" title="Settings, Audio, Hex &amp; Pause">⚙️</button>
     </div>
   </header>
 
-  <!-- 4-Card Candy-Arcade HUD -->
+  <!-- Single Slim Borderless HUD Strip -->
   <section class="bcx-hud" aria-label="Game status">
-    <div id="bcx-hud-life" class="bcx-hud-card bcx-hud-life">
-      <span class="bcx-hud-lbl">SHIELDS</span>
+    <div class="bcx-hud-col bcx-hud-col-left">
       <div id="bcx-life-val" class="bcx-life-val" aria-live="polite">🛡️🛡️🛡️</div>
+      <div class="bcx-combo-inline">
+        <span id="bcx-combo-val" class="bcx-combo-val">1×</span>
+        <span id="bcx-streak-txt" class="bcx-streak-txt">0</span>
+        <div class="bcx-combo-track" aria-label="Combo decay meter">
+          <div id="bcx-combo-fill" class="bcx-combo-fill"></div>
+        </div>
+      </div>
     </div>
 
-    <div id="bcx-hud-level" class="bcx-hud-card bcx-hud-level">
+    <div class="bcx-hud-col bcx-hud-col-mid">
       <div class="bcx-hud-row">
         <span id="bcx-lv-lbl" class="bcx-hud-lbl">LV 1 · 3-BIT</span>
-        <span id="bcx-lv-prog-txt" class="bcx-lv-prog-txt">0 / 22</span>
+        <span id="bcx-lv-prog-txt" class="bcx-lv-prog-txt">0/22</span>
       </div>
       <div class="bcx-lv-track" aria-label="Level progress toward Gatekeeper">
         <div id="bcx-lv-fill" class="bcx-lv-fill"></div>
@@ -51,29 +56,19 @@
       </div>
     </div>
 
-    <div id="bcx-hud-combo" class="bcx-hud-card bcx-hud-combo">
-      <div class="bcx-hud-row">
-        <span id="bcx-combo-val" class="bcx-combo-val">1×</span>
-        <span id="bcx-streak-txt" class="bcx-streak-txt">0 CHAIN</span>
-      </div>
-      <div class="bcx-combo-track" aria-label="Combo decay meter">
-        <div id="bcx-combo-fill" class="bcx-combo-fill"></div>
-      </div>
-    </div>
-
-    <div class="bcx-hud-card bcx-hud-score">
+    <div class="bcx-hud-col bcx-hud-col-right">
       <span id="bcx-mult-lbl" class="bcx-hud-lbl">SCORE</span>
       <strong id="bcx-score-val" class="bcx-score-val">0</strong>
     </div>
   </section>
 
-  <!-- Sugar Fever Overdrive Bar -->
+  <!-- Slim Integrated Sugar Fever Meter -->
   <div id="bcx-fever-wrap" class="bcx-fever-wrap" aria-label="Sugar Fever Overdrive meter">
     <div id="bcx-fever-fill" class="bcx-fever-fill"></div>
-    <span id="bcx-fever-lbl" class="bcx-fever-lbl">🔥 SUGAR FEVER · 0%</span>
+    <span id="bcx-fever-lbl" class="bcx-fever-lbl">🔥 FEVER 0%</span>
   </div>
 
-  <!-- Main Falling-Candy-Bytes Arena -->
+  <!-- Hero Falling-Candy-Bytes Arena -->
   <main id="bcx-stage" class="bcx-stage">
     <canvas id="bcx-canvas" class="bcx-canvas" width="560" height="330" aria-label="Bits Crush arcade arena"></canvas>
 
@@ -85,65 +80,89 @@
         <span id="bcx-boss-sub">Higher-tier challenge before Level 2!</span>
       </div>
     </div>
-
-    <!-- Start / Pause / Game Over Overlay -->
-    <div id="bcx-overlay" class="bcx-overlay" role="dialog" aria-modal="true" aria-labelledby="bcx-ov-title">
-      <div class="bcx-ov-card">
-        <div id="bcx-ov-badge" class="bcx-ov-badge">BINARY ARCADE × CANDY CRUSH × SLOTS</div>
-        <h1 id="bcx-ov-title" class="bcx-ov-title">🍬 BITS CRUSH ⚡</h1>
-        <p id="bcx-ov-desc" class="bcx-ov-desc">Flip rainbow bit keys to shatter falling packets! Chain fast kills for Sugar Fever, spin the 3-reel jackpot slot, crack loot crates, and survive the higher-level <b>👑 Gatekeeper</b> right before every Level Up.</p>
-
-        <div id="bcx-ov-stats" class="bcx-ov-stats" hidden>
-          <div class="bcx-stat-box"><span class="bcx-stat-k">SCORE</span><strong id="bcx-st-score" class="bcx-stat-v">0</strong></div>
-          <div class="bcx-stat-box"><span class="bcx-stat-k">LEVEL</span><strong id="bcx-st-lv" class="bcx-stat-v">1</strong></div>
-          <div class="bcx-stat-box"><span class="bcx-stat-k">MAX COMBO</span><strong id="bcx-st-combo" class="bcx-stat-v">0×</strong></div>
-          <div class="bcx-stat-box"><span class="bcx-stat-k">FASTEST</span><strong id="bcx-st-fast" class="bcx-stat-v">—</strong></div>
-          <div class="bcx-stat-box"><span class="bcx-stat-k">GATEKEEPERS</span><strong id="bcx-st-boss" class="bcx-stat-v">0</strong></div>
-          <div class="bcx-stat-box"><span class="bcx-stat-k">COINS WON</span><strong id="bcx-st-coins" class="bcx-stat-v">0</strong></div>
-        </div>
-
-        <div class="bcx-ov-actions">
-          <button id="bcx-play-btn" class="bcx-btn bcx-btn-candy" type="button">▶ START CRUSHING</button>
-          <button id="bcx-ov-slot-btn" class="bcx-btn bcx-btn-gold" type="button">🎰 Slot Machine</button>
-          <button id="bcx-ov-loot-btn" class="bcx-btn bcx-btn-violet" type="button">🎁 Loot &amp; Unlocks</button>
-        </div>
-        <p class="bcx-ov-keys">Type <b>0/1</b> + <b>Enter</b> (Bytes: <b>nibble · Tab · nibble · Enter</b>) · <b>Esc</b> Del Nibble · <b>H</b> Hex On/Off · <b>Q/W/E/R</b> Power-Ups</p>
-      </div>
-    </div>
   </main>
 
-  <!-- Live x5 Register Readout + 4 Arcade Power-Ups -->
-  <section id="bcx-regbar" class="bcx-regbar" aria-label="Register x5 readout and power-ups">
-    <div class="bcx-reg-readout">
-      <span class="bcx-reg-tag">x5</span>
-      <strong id="bcx-reg-val" class="bcx-reg-val">0</strong>
-      <span id="bcx-reg-caret" class="bcx-reg-caret" hidden></span>
-      <span id="bcx-reg-enter" class="bcx-reg-enter" hidden>⏎ ENTER</span>
-      <span id="bcx-reg-hex" class="bcx-reg-hex">0x00</span>
-      <span id="bcx-reg-sum" class="bcx-reg-sum">Type binary 0/1 + Enter or tap piano keys</span>
+  <!-- Unified Bottom Controls Dock (x5 + Power-Ups + Dynamic Piano Keyboard) -->
+  <section class="bcx-dock" aria-label="Binary encoder and piano keys">
+    <div id="bcx-regbar" class="bcx-regbar">
+      <div class="bcx-reg-readout">
+        <span class="bcx-reg-tag">x5</span>
+        <strong id="bcx-reg-val" class="bcx-reg-val">0</strong>
+        <span id="bcx-reg-caret" class="bcx-reg-caret" hidden></span>
+        <span id="bcx-reg-enter" class="bcx-reg-enter" hidden>⏎</span>
+        <span id="bcx-reg-hex" class="bcx-reg-hex">0x00</span>
+        <span id="bcx-reg-sum" class="bcx-reg-sum bcx-desktop-only"></span>
+      </div>
+      <div class="bcx-pwr-bar" role="group" aria-label="Power-ups">
+        <button id="bcx-pwr-emp" class="bcx-pwr bcx-pwr-emp" type="button" title="Q: EMP pushback">⚡<span id="bcx-cnt-emp">2</span></button>
+        <button id="bcx-pwr-freeze" class="bcx-pwr bcx-pwr-frz" type="button" title="W: Freeze 6s">❄️<span id="bcx-cnt-freeze">1</span></button>
+        <button id="bcx-pwr-zap" class="bcx-pwr bcx-pwr-zap" type="button" title="E: Auto-Zap">🎯<span id="bcx-cnt-zap">1</span></button>
+        <button id="bcx-pwr-fever" class="bcx-pwr bcx-pwr-fev" type="button" title="R: Sugar Fever">🔥<span id="bcx-cnt-fever">1</span></button>
+        <button id="bcx-clr-btn" class="bcx-pwr bcx-pwr-clr" type="button" title="C: Clear x5">CLR</button>
+      </div>
     </div>
-    <div class="bcx-pwr-bar" role="group" aria-label="Power-ups">
-      <button id="bcx-pwr-emp" class="bcx-pwr bcx-pwr-emp" type="button" title="Q: Vaporize lowest threat + pushback">⚡ <span id="bcx-cnt-emp">2</span></button>
-      <button id="bcx-pwr-freeze" class="bcx-pwr bcx-pwr-frz" type="button" title="W: Freeze all packets for 6s">❄️ <span id="bcx-cnt-freeze">1</span></button>
-      <button id="bcx-pwr-zap" class="bcx-pwr bcx-pwr-zap" type="button" title="E: Auto-lock &amp; shatter closest packet">🎯 <span id="bcx-cnt-zap">1</span></button>
-      <button id="bcx-pwr-fever" class="bcx-pwr bcx-pwr-fev" type="button" title="R: Instant Sugar Fever (2× score + slow-mo)">🔥 <span id="bcx-cnt-fever">1</span></button>
-      <button id="bcx-clr-btn" class="bcx-pwr bcx-pwr-clr" type="button" title="C: Clear encoder (Esc deletes last nibble)">CLR</button>
+
+    <div class="bcx-deck" aria-label="Rainbow piano bit keys">
+      <div id="bcx-keys-grid" class="bcx-keys-grid is-nibble-mode"></div>
     </div>
   </section>
+</div>
 
-  <!-- 8 Rainbow Place-Value Candy Bit Keys -->
-  <section class="bcx-deck" aria-label="8-bit rainbow register keys">
-    <div id="bcx-keys-grid" class="bcx-keys-grid"></div>
-  </section>
+<!-- Start / Game Over Full-Viewport Modal Overlay (Never Clipped) -->
+<div id="bcx-overlay" class="bcx-overlay" role="dialog" aria-modal="true" aria-labelledby="bcx-ov-title">
+  <div class="bcx-ov-card">
+    <div id="bcx-ov-badge" class="bcx-ov-badge">BINARY ARCADE × CANDY CRUSH</div>
+    <h1 id="bcx-ov-title" class="bcx-ov-title">🍬 BITS CRUSH ⚡</h1>
+    <p id="bcx-ov-desc" class="bcx-ov-desc">Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier <b>👑 Gatekeeper</b> before every Level Up.</p>
 
-  <!-- Compact Footer Controls -->
-  <footer class="bcx-footbar">
+    <div id="bcx-ov-stats" class="bcx-ov-stats" hidden>
+      <div class="bcx-stat-box"><span class="bcx-stat-k">SCORE</span><strong id="bcx-st-score" class="bcx-stat-v">0</strong></div>
+      <div class="bcx-stat-box"><span class="bcx-stat-k">LEVEL</span><strong id="bcx-st-lv" class="bcx-stat-v">1</strong></div>
+      <div class="bcx-stat-box"><span class="bcx-stat-k">MAX COMBO</span><strong id="bcx-st-combo" class="bcx-stat-v">0×</strong></div>
+      <div class="bcx-stat-box"><span class="bcx-stat-k">FASTEST</span><strong id="bcx-st-fast" class="bcx-stat-v">—</strong></div>
+      <div class="bcx-stat-box"><span class="bcx-stat-k">GATEKEEPERS</span><strong id="bcx-st-boss" class="bcx-stat-v">0</strong></div>
+      <div class="bcx-stat-box"><span class="bcx-stat-k">COINS</span><strong id="bcx-st-coins" class="bcx-stat-v">0</strong></div>
+    </div>
+
+    <div class="bcx-ov-actions">
+      <button id="bcx-play-btn" class="bcx-btn bcx-btn-candy" type="button">▶ START CRUSHING</button>
+      <div id="bcx-ov-secondary" class="bcx-ov-secondary" hidden>
+        <button id="bcx-ov-slot-btn" class="bcx-btn bcx-btn-gold" type="button">🎰 Slots</button>
+        <button id="bcx-ov-loot-btn" class="bcx-btn bcx-btn-violet" type="button">🎁 Loot</button>
+      </div>
+    </div>
+    <p class="bcx-ov-keys bcx-desktop-only">Keyboard: <b>0/1 + Enter</b> (Bytes: <b>nibble · Tab · nibble · Enter</b>) · <b>Esc</b> Del Nibble · <b>H</b> Hex · <b>M</b> Music · <b>Q/W/E/R</b> Power-Ups</p>
+  </div>
+</div>
+
+<!-- ⚙️ SETTINGS & PAUSE MODAL -->
+<div id="bcx-settings-modal" class="bcx-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bcx-set-title">
+  <div class="bcx-modal-card bcx-set-card">
+    <div class="bcx-modal-head">
+      <h2 id="bcx-set-title">⚙️ OPTIONS</h2>
+      <button id="bcx-settings-close" class="bcx-pill" type="button" aria-label="Close options">✕</button>
+    </div>
+    <div class="bcx-set-list">
+      <div class="bcx-set-row">
+        <span class="bcx-set-lbl">Hex Packets (H)</span>
+        <button id="bcx-fmt-btn" class="bcx-pill bcx-set-btn" type="button">HEX: MIX</button>
+      </div>
+      <div class="bcx-set-row">
+        <span class="bcx-set-lbl">Soundtrack (M)</span>
+        <button id="bcx-music-btn" class="bcx-pill bcx-set-btn" type="button" aria-pressed="true">🎵 ON</button>
+      </div>
+      <div class="bcx-set-row">
+        <span class="bcx-set-lbl">All Audio</span>
+        <button id="bcx-sound-btn" class="bcx-pill bcx-set-btn" type="button" aria-pressed="true">🔊 ON</button>
+      </div>
+    </div>
+    <div class="bcx-set-actions">
+      <button id="bcx-pause-btn" class="bcx-btn bcx-btn-candy" type="button">▶ RESUME</button>
+      <button id="bcx-restart-btn" class="bcx-btn bcx-btn-violet" type="button">↻ RESTART RUN</button>
+    </div>
+    <h3 class="bcx-unlocks-head">Active Passives</h3>
     <div id="bcx-passives-strip" class="bcx-passives-strip" aria-label="Active unlocked passives"></div>
-    <div class="bcx-foot-right">
-      <button id="bcx-pause-btn" class="bcx-pill bcx-pill-sm" type="button" title="P: Pause">⏸</button>
-      <button id="bcx-restart-btn" class="bcx-pill bcx-pill-sm" type="button" title="Restart run">↻</button>
-    </div>
-  </footer>
+  </div>
 </div>
 
 <!-- 🎰 3-REEL JACKPOT SLOT MACHINE MODAL -->
@@ -151,7 +170,7 @@
   <div class="bcx-modal-card bcx-slot-card">
     <div class="bcx-modal-head">
       <h2 id="bcx-slot-title">🎰 SUGAR JACKPOT SLOTS</h2>
-      <button id="bcx-slot-close" class="bcx-pill" type="button">✕</button>
+      <button id="bcx-slot-close" class="bcx-pill" type="button" aria-label="Close slots">✕</button>
     </div>
     <div class="bcx-slot-meta">
       <span id="bcx-slot-spins-lbl" class="bcx-badge bcx-badge-pink">🎟 1 Free Spin</span>
@@ -185,7 +204,7 @@
   <div class="bcx-modal-card bcx-loot-card">
     <div class="bcx-modal-head">
       <h2 id="bcx-loot-title">🎁 LOOT CRATES &amp; UNLOCKS</h2>
-      <button id="bcx-loot-close" class="bcx-pill" type="button">✕</button>
+      <button id="bcx-loot-close" class="bcx-pill" type="button" aria-label="Close loot">✕</button>
     </div>
     <div class="bcx-loot-stage">
       <button id="bcx-crate-btn" class="bcx-crate-btn" type="button" aria-label="Tap crate to crack open">

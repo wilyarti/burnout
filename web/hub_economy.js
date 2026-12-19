@@ -151,7 +151,7 @@ export const GAME_CATALOG = Object.freeze([
     group: 'arcade',
     title: 'Bits Crush · Jackpot Arcade',
     short: 'Bits Crush',
-    href: 'bits_crush.html?v=20261219.159',
+    href: 'bits_crush.html?v=20261219.160',
     rewardKind: 'hybrid',
     rewardLabel: '🎰 Slots · Loot Crates · Boss +Bytes · Robot Calm',
     desc: 'High-octane Candy-Crush × Bits Blitz arcade: rainbow bit keys, multi-combos, Sugar Fever, 3-reel jackpot slots, crackable loot crates, and pre-level-up Gatekeeper bosses.',
