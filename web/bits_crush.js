@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.184';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.185';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.184';
+const WASM_URL = './bits_crush.wasm?v=20261219.185';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -697,34 +697,34 @@ function drawMorseGlyphs(ctx, code, cx, cy, scale, baseColor = '#00FFE6', matche
 
 /* ---------- Interactive Morse Code Card Pro PCB (Dichotomic Binary Tree) ---------- */
 const PCB_NODES = [
-  // Left branch (DAH = Rectangles)
-  { code: '-',    parent: '',    ch: 'T', x: 132, y: 34,  lx: 132, ly: 21, dah: true  },
-  { code: '--',   parent: '-',   ch: 'M', x: 92,  y: 34,  lx: 92,  ly: 21, dah: true  },
-  { code: '---',  parent: '--',  ch: 'O', x: 50,  y: 34,  lx: 50,  ly: 21, dah: true  },
-  { code: '--.',  parent: '--',  ch: 'G', x: 92,  y: 66,  lx: 106, ly: 69, dah: false },
-  { code: '--.-', parent: '--.', ch: 'Q', x: 50,  y: 66,  lx: 50,  ly: 81, dah: true  },
-  { code: '--..', parent: '--.', ch: 'Z', x: 92,  y: 94,  lx: 106, ly: 97, dah: false },
-  { code: '-.',   parent: '-',   ch: 'N', x: 132, y: 114, lx: 146, ly: 117, dah: false },
-  { code: '-.-',  parent: '-.',  ch: 'K', x: 92,  y: 114, lx: 92,  ly: 103, dah: true  },
-  { code: '-.--', parent: '-.-', ch: 'Y', x: 50,  y: 114, lx: 50,  ly: 103, dah: true  },
-  { code: '-.-.', parent: '-.-', ch: 'C', x: 92,  y: 142, lx: 106, ly: 145, dah: false },
-  { code: '-..',  parent: '-.',  ch: 'D', x: 132, y: 156, lx: 146, ly: 159, dah: false },
-  { code: '-..-', parent: '-..', ch: 'X', x: 92,  y: 156, lx: 73,  ly: 159, dah: true  },
-  { code: '-...', parent: '-..', ch: 'B', x: 132, y: 180, lx: 115, ly: 183, dah: false },
-  // Right branch (DIT = Circles)
-  { code: '.',    parent: '',    ch: 'E', x: 188, y: 34,  lx: 188, ly: 21, dah: false },
-  { code: '..',   parent: '.',   ch: 'I', x: 224, y: 34,  lx: 224, ly: 21, dah: false },
-  { code: '...',  parent: '..',  ch: 'S', x: 260, y: 34,  lx: 260, ly: 21, dah: false },
-  { code: '....', parent: '...', ch: 'H', x: 294, y: 34,  lx: 294, ly: 21, dah: false },
-  { code: '...-', parent: '...', ch: 'V', x: 260, y: 68,  lx: 276, ly: 71, dah: true  },
-  { code: '..-',  parent: '..',  ch: 'U', x: 224, y: 68,  lx: 207, ly: 71, dah: true  },
-  { code: '..-.', parent: '..-', ch: 'F', x: 224, y: 98,  lx: 238, ly: 101, dah: false },
-  { code: '.-',   parent: '.',   ch: 'A', x: 188, y: 120, lx: 171, ly: 123, dah: true  },
-  { code: '.-.',  parent: '.-',  ch: 'R', x: 224, y: 120, lx: 224, ly: 135, dah: false },
-  { code: '.-..', parent: '.-.', ch: 'L', x: 260, y: 120, lx: 274, ly: 123, dah: false },
-  { code: '.--',  parent: '.-',  ch: 'W', x: 188, y: 156, lx: 171, ly: 159, dah: true  },
-  { code: '.--.', parent: '.--', ch: 'P', x: 224, y: 156, lx: 238, ly: 159, dah: false },
-  { code: '.---', parent: '.--', ch: 'J', x: 188, y: 180, lx: 205, ly: 183, dah: true  },
+  // Left branch (DIT = Circles — standard CW paddle: DIT left, DAH right)
+  { code: '.',    parent: '',    ch: 'E', x: 132, y: 34,  lx: 132, ly: 21, dah: false },
+  { code: '..',   parent: '.',   ch: 'I', x: 96,  y: 34,  lx: 96,  ly: 21, dah: false },
+  { code: '...',  parent: '..',  ch: 'S', x: 60,  y: 34,  lx: 60,  ly: 21, dah: false },
+  { code: '....', parent: '...', ch: 'H', x: 26,  y: 34,  lx: 26,  ly: 21, dah: false },
+  { code: '...-', parent: '...', ch: 'V', x: 60,  y: 68,  lx: 44,  ly: 71, dah: true  },
+  { code: '..-',  parent: '..',  ch: 'U', x: 96,  y: 68,  lx: 113, ly: 71, dah: true  },
+  { code: '..-.', parent: '..-', ch: 'F', x: 96,  y: 98,  lx: 82,  ly: 101, dah: false },
+  { code: '.-',   parent: '.',   ch: 'A', x: 132, y: 120, lx: 149, ly: 123, dah: true  },
+  { code: '.-.',  parent: '.-',  ch: 'R', x: 96,  y: 120, lx: 96,  ly: 135, dah: false },
+  { code: '.-..', parent: '.-.', ch: 'L', x: 60,  y: 120, lx: 46,  ly: 123, dah: false },
+  { code: '.--',  parent: '.-',  ch: 'W', x: 132, y: 156, lx: 149, ly: 159, dah: true  },
+  { code: '.--.', parent: '.--', ch: 'P', x: 96,  y: 156, lx: 82,  ly: 159, dah: false },
+  { code: '.---', parent: '.--', ch: 'J', x: 132, y: 180, lx: 115, ly: 183, dah: true  },
+  // Right branch (DAH = Rectangles — standard CW paddle: DIT left, DAH right)
+  { code: '-',    parent: '',    ch: 'T', x: 188, y: 34,  lx: 188, ly: 21, dah: true  },
+  { code: '--',   parent: '-',   ch: 'M', x: 228, y: 34,  lx: 228, ly: 21, dah: true  },
+  { code: '---',  parent: '--',  ch: 'O', x: 270, y: 34,  lx: 270, ly: 21, dah: true  },
+  { code: '--.',  parent: '--',  ch: 'G', x: 228, y: 66,  lx: 214, ly: 69, dah: false },
+  { code: '--.-', parent: '--.', ch: 'Q', x: 270, y: 66,  lx: 270, ly: 81, dah: true  },
+  { code: '--..', parent: '--.', ch: 'Z', x: 228, y: 94,  lx: 214, ly: 97, dah: false },
+  { code: '-.',   parent: '-',   ch: 'N', x: 188, y: 114, lx: 174, ly: 117, dah: false },
+  { code: '-.-',  parent: '-.',  ch: 'K', x: 228, y: 114, lx: 243, ly: 105, dah: true  },
+  { code: '-.--', parent: '-.-', ch: 'Y', x: 270, y: 114, lx: 270, ly: 103, dah: true  },
+  { code: '-.-.', parent: '-.-', ch: 'C', x: 228, y: 142, lx: 214, ly: 145, dah: false },
+  { code: '-..',  parent: '-.',  ch: 'D', x: 188, y: 156, lx: 174, ly: 159, dah: false },
+  { code: '-..-', parent: '-..', ch: 'X', x: 228, y: 156, lx: 247, ly: 159, dah: true  },
+  { code: '-...', parent: '-..', ch: 'B', x: 188, y: 180, lx: 205, ly: 183, dah: false },
 ];
 const pcbNodeEls = new Map();
 const pcbTraceEls = new Map();
@@ -2157,10 +2157,10 @@ function wireEvents() {
       if (!$('bcx-loot-modal').hidden) { closeLoot(); return; }
       if (W.bcw_phase() === PHASE_PLAYING) {
       const mode = W.bcw_game_mode();
-      if (mode === MODE_MORSE) {
-        if (e.key === '.' || k === 'z' || e.key === 'ArrowLeft') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(0); syncHudAndKeys(); return; }
-        if (e.key === '-' || k === 'x' || e.key === 'ArrowRight') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(1); syncHudAndKeys(); return; }
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); syncHudAndKeys(); return; }
+      if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
+        if (e.key === '.' || k === 'z' || e.key === 'ArrowLeft') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(0); drainSfxQueue(); syncHudAndKeys(); return; }
+        if (e.key === '-' || k === 'x' || e.key === 'ArrowRight') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(1); drainSfxQueue(); syncHudAndKeys(); return; }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); drainSfxQueue(); syncHudAndKeys(); return; }
         if (e.key === 'Backspace') { e.preventDefault(); W.bcw_clear_reg(); syncHudAndKeys(); return; }
       } else if (mode === MODE_MORSE_RX) {
     $('bcx-reg-val').textContent = '🎧 LISTEN';
