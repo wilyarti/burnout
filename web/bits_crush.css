@@ -462,18 +462,18 @@ html, body {
   align-items: stretch;
 }
 
-/* In Nibble mode, hide locked upper bits so 8 4 2 1 are 4 wide, thumb-friendly piano keys! */
-.bcx-keys-grid.is-nibble-mode {
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
+/* Always show all 8 piano keys with a subtle nibble divider between 16 and 8 */
+.bcx-keys-grid .bcx-key[data-bit="4"] {
+  margin-right: 5px;
 }
 
-.bcx-keys-grid.is-nibble-mode .bcx-key.is-locked {
-  display: none;
-}
-
-.bcx-keys-grid.is-byte-mode .bcx-key[data-bit="4"] {
-  margin-right: 6px;
+.bcx-key.is-locked {
+  opacity: 0.34;
+  cursor: not-allowed;
+  background: linear-gradient(180deg, #1b0f30 0%, #120822 100%);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: rgba(210, 196, 238, 0.55);
+  box-shadow: 0 5px 0 #080312;
 }
 
 .bcx-key {
@@ -539,14 +539,10 @@ html, body {
 
 .bcx-key-wt {
   font-family: var(--font-mono);
-  font-size: 18px;
+  font-size: 14px;
   font-weight: 900;
   letter-spacing: -0.02em;
   line-height: 1;
-}
-
-.bcx-keys-grid.is-byte-mode .bcx-key-wt {
-  font-size: 14px;
 }
 
 /* Fixed rainbow place-value LEDs (128=Red -> 64=Orange -> 32=Yellow -> 16=Lime -> 8=Green -> 4=Aqua -> 2=Sky -> 1=Blue) */
@@ -986,7 +982,8 @@ html, body {
   .bcx-pwr-bar { gap: 3px; }
   .bcx-pwr { min-width: 34px; min-height: 32px; padding: 0 5px; font-size: 11px; }
   .bcx-deck { padding: 5px 5px 8px; }
-  .bcx-key { min-height: 82px; padding: 0 2px 9px; }
+  .bcx-key { min-height: 82px; padding: 0 1px 9px; }
+  .bcx-key-wt { font-size: 12px; }
   .bcx-unlocks-grid { grid-template-columns: 1fr; }
   .bcx-slot-actions { grid-template-columns: 1fr; }
 }
