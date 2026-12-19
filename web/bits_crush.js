@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.182';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.183';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.182';
+const WASM_URL = './bits_crush.wasm?v=20261219.183';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -453,12 +453,32 @@ function drainSfxQueue() {
         tone(f * 2, 0.04, 'sine', 0.07, 0);
         break;
       }
-      case 4: { // MATCH
+      case 4: { // MATCH (arg1 >= 11 encodes Morse zap power tier 1..5)
         const idx = Math.min(PENTATONIC.length - 1, Math.max(0, arg0 - 1));
         const f = PENTATONIC[idx];
-        tone(f, 0.16, 'triangle', 0.28, 0, f * 1.04);
-        tone(f * 1.5, 0.18, 'sine', 0.16, 0.035);
-        if (arg1 >= 2) tone(f * 2.0, 0.16, 'sine', 0.18, 0.065);
+        if (arg1 >= 11) {
+          const zlen = Math.min(5, arg1 - 10);
+          if (zlen === 1) {
+            tone(f * 1.25, 0.075, 'triangle', 0.15, 0, f * 1.45);
+          } else if (zlen === 2) {
+            tone(f, 0.13, 'triangle', 0.22, 0, f * 1.08);
+            tone(f * 1.5, 0.12, 'sine', 0.14, 0.03);
+          } else if (zlen === 3) {
+            tone(160, 0.14, 'sine', 0.20, 0, 72);
+            tone(f, 0.18, 'triangle', 0.26, 0, f * 1.05);
+            tone(f * 1.5, 0.18, 'sine', 0.18, 0.03);
+            tone(f * 2.0, 0.16, 'triangle', 0.16, 0.06);
+          } else {
+            tone(130, 0.28, 'sine', 0.34, 0, 42);
+            tone(220, 0.22, 'sawtooth', 0.14, 0, 88);
+            const chord = zlen >= 5 ? [1, 1.25, 1.5, 2.0, 2.5] : [1, 1.25, 1.5, 2.0];
+            chord.forEach((mul, k) => tone(f * mul, 0.26, k % 2 ? 'sine' : 'triangle', 0.22, k * 0.032, f * mul * 1.04));
+          }
+        } else {
+          tone(f, 0.16, 'triangle', 0.28, 0, f * 1.04);
+          tone(f * 1.5, 0.18, 'sine', 0.16, 0.035);
+          if (arg1 >= 2) tone(f * 2.0, 0.16, 'sine', 0.18, 0.065);
+        }
         break;
       }
       case 5: // MULTI_KILL
@@ -1136,6 +1156,7 @@ function formatFloaterText(code, arg0, arg1) {
     case 18: return '🚫 NO SPAMMING!';
     case 19: return '↺ MISTAKE! RESTART';
     case 20: return '⏱️ WINDOW MISSED!';
+    case 21: return arg0 >= 5 ? '⚡⚡ HYPER ZAP!' : '⚡ MEGA ZAP!';
     default: return '';
   }
 }
@@ -1879,6 +1900,13 @@ function wireEvents() {
     ensureAudio();
     selectGameMode((W.bcw_game_mode() + 1) % 5);
   });
+  const cycleMorseSpeed = () => {
+    if (!W) return;
+    ensureAudio();
+    W.bcw_set_morse_speed((W.bcw_morse_speed() + 1) % 3);
+    persistWasmSave();
+    syncHudAndKeys();
+  };
   const cycleMorseKeyMode = () => {
     if (!W) return;
     ensureAudio();
@@ -1918,13 +1946,6 @@ function wireEvents() {
       if (W) { W.bcw_clear_reg(); syncHudAndKeys(); }
     });
   }
-  const cycleMorseSpeed = () => {
-    if (!W) return;
-    ensureAudio();
-    W.bcw_set_morse_speed((W.bcw_morse_speed() + 1) % 3);
-    persistWasmSave();
-    syncHudAndKeys();
-  };
   $('bcx-morse-speed-pill').addEventListener('click', cycleMorseSpeed);
   $('bcx-morse-speed-btn').addEventListener('click', cycleMorseSpeed);
   if ($('bcx-itu-btn')) {

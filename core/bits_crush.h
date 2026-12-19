@@ -149,6 +149,7 @@
 #define BC_CALL_SPAM            18u
 #define BC_CALL_RESTART         19u
 #define BC_CALL_WIN_MISS        20u
+#define BC_CALL_MEGA_ZAP        21u
 
 typedef struct {
   uint32_t id;

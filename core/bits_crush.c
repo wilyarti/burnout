@@ -117,6 +117,7 @@ void bc_toggle_morse_key_mode(bc_machine_t *m) {
 
 static void bc_zero(void *dst, uint32_t bytes);
 static const bc_morse_entry_t *bc_morse_lookup(uint32_t ch);
+static uint32_t bc_morse_zap_powerup(bc_machine_t *m, uint32_t ch, float tx, float ty, uint32_t col, int allow_emp_splash);
 
 static float bc_morse_unit_ms(const bc_machine_t *m) {
   uint32_t sp = m->save.morse_speed % 3u;
@@ -862,11 +863,16 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
     int is_gold = (p->flags & BC_PKT_GOLDEN) != 0u;
     uint32_t col = is_boss ? 0xFFD43BFFu : (is_gold ? 0xFFE44DFFu : bc_top_bit_color(p->val));
 
-    bc_add_laser(m, BC_FIELD_W * 0.5f, m->field_h - 8.0f, px, py, col);
-    uint32_t coin_fx = is_boss ? 16u : (is_gold ? 10u : (hit_count > 1u ? 6u : 3u));
-    bc_burst_particles(m, px, py, col, is_boss ? 120u : (hit_count > 1u ? 72u : 52u), is_boss || hit_count > 1u || m->fever_ms > 0.0f, coin_fx);
-    bc_add_ring(m, px, py, col, is_boss ? 240.0f : 135.0f);
-    bc_add_ring(m, px, py, 0xFFFFFFFFu, is_boss ? 150.0f : 78.0f);
+    if (m->save.game_mode == BC_MODE_MORSE && !is_boss) {
+      uint32_t zlen = bc_morse_zap_powerup(m, p->val, px, py, col, 1);
+      if (zlen >= 3u) m->score += (zlen == 3u ? 80u : (zlen == 4u ? 240u : 420u));
+    } else {
+      bc_add_laser(m, BC_FIELD_W * 0.5f, m->field_h - 8.0f, px, py, col);
+      uint32_t coin_fx = is_boss ? 16u : (is_gold ? 10u : (hit_count > 1u ? 6u : 3u));
+      bc_burst_particles(m, px, py, col, is_boss ? 120u : (hit_count > 1u ? 72u : 52u), is_boss || hit_count > 1u || m->fever_ms > 0.0f, coin_fx);
+      bc_add_ring(m, px, py, col, is_boss ? 240.0f : 135.0f);
+      bc_add_ring(m, px, py, 0xFFFFFFFFu, is_boss ? 150.0f : 78.0f);
+    }
 
     float elapsed = m->now_ms - p->born_ms;
     float since_last = m->now_ms - m->last_kill_ms;
@@ -938,7 +944,8 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
     if (is_boss) cleared_boss = 1;
     else m->level_clears++;
 
-    bc_emit_sfx(m, BC_SFX_MATCH, m->combo, timing_tier);
+    uint32_t sfx_arg1 = (m->save.game_mode == BC_MODE_MORSE) ? (10u + (uint32_t)bc_morse_lookup(p->val)->len) : timing_tier;
+    bc_emit_sfx(m, BC_SFX_MATCH, m->combo, sfx_arg1);
     p->flags = 0u;
   }
 
@@ -1412,27 +1419,92 @@ static void bc_pangram_mistake(bc_machine_t *m) {
   bc_spam_record_miss(m, 0);
 }
 
+/* Morse Charge-Up Zap Power-Up: scales beam count, explosion, fever, shake, splash push & score by code length (1..5) */
+static uint32_t bc_morse_zap_powerup(bc_machine_t *m, uint32_t ch, float tx, float ty, uint32_t col, int allow_emp_splash) {
+  uint32_t len = (uint32_t)bc_morse_lookup(ch)->len;
+  if (len < 1u) len = 1u;
+  if (len > 5u) len = 5u;
+
+  float dock_x = BC_FIELD_W * 0.5f;
+  float dock_y = m->field_h - 8.0f;
+
+  if (len == 1u) {
+    /* Little zap (E, T) */
+    bc_add_laser(m, dock_x, dock_y, tx, ty, col);
+    bc_burst_particles(m, tx, ty, col, 14u, 0, 1u);
+    bc_add_ring(m, tx, ty, col, 56.0f);
+  } else if (len == 2u) {
+    /* Dual spark (A, I, M, N) */
+    bc_add_laser(m, dock_x, dock_y, tx, ty, col);
+    bc_burst_particles(m, tx, ty, col, 28u, 0, 2u);
+    bc_add_ring(m, tx, ty, col, 96.0f);
+    bc_trigger_shockwave(m, tx, ty, 120.0f, 55.0f);
+    if (m->shake_mag < 2.5f) { m->shake_ms = 90.0f; m->shake_mag = 2.5f; }
+  } else if (len == 3u) {
+    /* Super zap (K, S, O, R, D, G, U, W) */
+    bc_add_laser(m, dock_x - 14.0f, dock_y, tx, ty, col);
+    bc_add_laser(m, dock_x + 14.0f, dock_y, tx, ty, 0xFFFFFFFFu);
+    bc_burst_particles(m, tx, ty, col, 50u, 1, 3u);
+    bc_add_ring(m, tx, ty, col, 150.0f);
+    bc_add_ring(m, tx, ty, 0xFFFFFFFFu, 80.0f);
+    bc_trigger_shockwave(m, tx, ty, 220.0f, 95.0f);
+    if (m->shake_mag < 5.5f) { m->shake_ms = 140.0f; m->shake_mag = 5.5f; }
+  } else {
+    /* Massive 4+ code Mega-Zap Power-Up (Y, Q, H, X, Z, V, F, L, P, J, B, C, digits) */
+    uint32_t extra = (len >= 5u) ? 1u : 0u;
+    bc_add_laser(m, dock_x - 30.0f, dock_y, tx, ty, 0xFFD43BFFu);
+    bc_add_laser(m, dock_x,         dock_y, tx, ty, 0xFFFFFFFFu);
+    bc_add_laser(m, dock_x + 30.0f, dock_y, tx, ty, col);
+    if (extra) bc_add_laser(m, dock_x - 52.0f, dock_y, tx, ty, 0x00FFE6FFu);
+    bc_burst_particles(m, tx, ty, col, 82u + extra * 22u, 1, 5u + extra * 2u);
+    bc_add_ring(m, tx, ty, 0xFFD43BFFu, 220.0f + (float)extra * 40.0f);
+    bc_add_ring(m, tx, ty, 0xFFFFFFFFu, 124.0f);
+    bc_trigger_shockwave(m, tx, ty, 340.0f + (float)extra * 60.0f, 155.0f);
+    m->shake_ms = 230.0f;
+    m->shake_mag = 9.5f + (float)extra * 2.5f;
+    m->chroma_ms = 190.0f;
+    m->flash_ms = 115.0f;
+    bc_add_floater(m, tx, ty - 42.0f, BC_CALL_MEGA_ZAP, len, 0u, 0xFFD43BFFu);
+  }
+
+  float fever_add = (len == 1u) ? 2.0f : (len == 2u ? 5.0f : (len == 3u ? 9.0f : (len == 4u ? 16.0f : 22.0f)));
+  if (m->fever_ms <= 0.0f) {
+    m->fever += fever_add;
+    if (m->fever >= 100.0f) bc_trigger_fever(m);
+  }
+
+  if (allow_emp_splash && len >= 3u) {
+    float push = (len == 3u) ? 24.0f : (len == 4u ? 52.0f : 74.0f);
+    for (uint32_t i = 0u; i < BC_MAX_PACKETS; i++) {
+      if ((m->packets[i].flags & BC_PKT_ACTIVE) == 0u) continue;
+      m->packets[i].y -= push;
+      if (m->packets[i].y < 24.0f) m->packets[i].y = 24.0f;
+    }
+  }
+
+  return len;
+}
+
 static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
   bc_spam_cool_on_hit(m);
-  float cx = BC_FIELD_W * 0.5f;
-  float cy = m->field_h * 0.44f;
+  float cx = BC_FIELD_W * 0.32f;
+  float cy = m->field_h * 0.45f;
   uint32_t col = bc_top_bit_color(ch);
   m->combo++;
   if (m->combo > m->max_combo) m->max_combo = m->combo;
   m->combo_ms = m->combo_max_ms;
   m->total_clears++;
-  uint32_t pts = (120u + m->combo * 15u) * (m->fever_ms > 0.0f ? 2u : 1u);
+  uint32_t zlen = bc_morse_zap_powerup(m, ch, cx, cy, col, 0);
+  uint32_t len_mult = (zlen == 1u) ? 100u : (zlen == 2u ? 120u : (zlen == 3u ? 150u : (zlen == 4u ? 200u : 250u)));
+  uint32_t pts = ((120u + m->combo * 15u) * len_mult) / 100u;
+  if (m->fever_ms > 0.0f) pts *= 2u;
   if (m->last_form_grade == 1u) pts = (pts * 5u) / 4u;
   m->score += pts;
-  m->save.coins += 2u;
-  m->run_coins += 2u;
+  m->save.coins += (zlen >= 4u) ? 4u : 2u;
+  m->run_coins += (zlen >= 4u) ? 4u : 2u;
   if (m->score > m->save.best_score) m->save.best_score = m->score;
-  bc_add_laser(m, cx, m->field_h - 8.0f, cx, cy, col);
-  bc_burst_particles(m, cx, cy, col, 44u, m->combo >= 5u, 2u);
-  bc_add_ring(m, cx, cy, col, 130.0f);
-  bc_trigger_shockwave(m, cx, cy, 260.0f, 110.0f);
-  bc_emit_sfx(m, BC_SFX_MATCH, m->combo, 1u);
-  bc_add_floater(m, cx, cy - 22.0f, BC_CALL_PTS, pts, 2u, col);
+  bc_emit_sfx(m, BC_SFX_MATCH, m->combo, 10u + zlen);
+  bc_add_floater(m, cx, cy - 22.0f, BC_CALL_PTS, pts, zlen, col);
 
   m->pangram_pos++;
   while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
@@ -1477,6 +1549,10 @@ static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audi
   }
   m->morse_gap_ms = 0.0f;
   m->morse_buf[m->morse_len++] = is_dah ? (uint8_t)'-' : (uint8_t)'.';
+  {
+    uint32_t ch_col = (m->morse_len >= 4u) ? 0xFFD43BFFu : (m->morse_len == 3u ? 0xFF3DB4FFu : 0x00FFE6FFu);
+    bc_burst_particles(m, BC_FIELD_W * 0.5f, m->field_h - 12.0f, ch_col, 4u + m->morse_len * 4u, m->morse_len >= 3u, 0u);
+  }
   if (emit_audio) {
     float unit = bc_morse_unit_ms(m);
     bc_emit_sfx(m, is_dah ? BC_SFX_MORSE_DAH : BC_SFX_MORSE_DIT, m->morse_len, 0u);
