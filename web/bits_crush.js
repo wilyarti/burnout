@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.186';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.187';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.186';
+const WASM_URL = './bits_crush.wasm?v=20261219.187';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -2172,35 +2172,17 @@ function wireEvents() {
   $('bcx-lv-lbl')?.addEventListener('click', skipPangramDrill);
   $('bcx-cb-lv')?.addEventListener('click', skipPangramDrill);
 
-  // Direct Keyboard Binary Entry + Arcade Hotkeys
+  // Direct Keyboard Binary Entry + Arcade Hotkeys (DIT left: Z / . / ← / J, DAH right: X / - / → / K, Straight Key: Space)
+  let kbStraightKeyDown = false;
   window.addEventListener('keydown', (e) => {
     if (!W) return;
+    if (e.repeat) return;
     const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-overlay').hidden;
     if (e.key === 'Escape') {
       if (!$('bcx-settings-modal').hidden) { closeSettings(); return; }
       if (!$('bcx-slot-modal').hidden) { closeSlots(); return; }
       if (!$('bcx-loot-modal').hidden) { closeLoot(); return; }
       if (W.bcw_phase() === PHASE_PLAYING) {
-      const mode = W.bcw_game_mode();
-      if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
-        if (e.key === '.' || k === 'z' || e.key === 'ArrowLeft') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(0); drainSfxQueue(); syncHudAndKeys(); return; }
-        if (e.key === '-' || k === 'x' || e.key === 'ArrowRight') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(1); drainSfxQueue(); syncHudAndKeys(); return; }
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); drainSfxQueue(); syncHudAndKeys(); return; }
-        if (e.key === 'Backspace') { e.preventDefault(); W.bcw_clear_reg(); syncHudAndKeys(); return; }
-      } else if (mode === MODE_MORSE_RX) {
-    $('bcx-reg-val').textContent = '🎧 LISTEN';
-    $('bcx-reg-hex').textContent = 'CW RX 650Hz';
-    $('bcx-reg-caret').hidden = true;
-    $('bcx-reg-enter').hidden = true;
-    syncRxButtons();
-  } else if (mode === MODE_SHIFT) {
-        if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), -1); syncHudAndKeys(); return; }
-        if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), 1); syncHudAndKeys(); return; }
-        if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + W.bcw_shift_row_count() - 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
-        if (e.key === 'ArrowDown' || k === 's') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
-        if (e.key >= '1' && e.key <= '4') { e.preventDefault(); W.bcw_shift_select(Number(e.key) - 1); syncHudAndKeys(); return; }
-        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_shift_fuse(); syncHudAndKeys(); return; }
-      }
         e.preventDefault();
         W.bcw_esc_delete_nibble();
         syncHudAndKeys();
@@ -2211,6 +2193,36 @@ function wireEvents() {
 
     const k = e.key.toLowerCase();
     if (W.bcw_phase() === PHASE_PLAYING) {
+      const mode = W.bcw_game_mode();
+      if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
+        if (e.key === '.' || k === 'z' || k === 'j' || e.key === 'ArrowLeft') {
+          e.preventDefault(); ensureAudio(); W.bcw_morse_tap(0); drainSfxQueue(); syncHudAndKeys(); return;
+        }
+        if (e.key === '-' || k === 'x' || k === 'k' || e.key === 'ArrowRight') {
+          e.preventDefault(); ensureAudio(); W.bcw_morse_tap(1); drainSfxQueue(); syncHudAndKeys(); return;
+        }
+        if (e.key === ' ') {
+          e.preventDefault(); ensureAudio();
+          if (W.bcw_morse_is_straight_key()) {
+            kbStraightKeyDown = true;
+            W.bcw_morse_key_down();
+            drainSfxQueue();
+          } else {
+            W.bcw_morse_commit();
+            drainSfxQueue();
+          }
+          syncHudAndKeys(); return;
+        }
+        if (e.key === 'Enter') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); drainSfxQueue(); syncHudAndKeys(); return; }
+        if (e.key === 'Backspace') { e.preventDefault(); W.bcw_clear_reg(); syncHudAndKeys(); return; }
+      } else if (mode === MODE_SHIFT) {
+        if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), -1); drainSfxQueue(); syncHudAndKeys(); return; }
+        if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), 1); drainSfxQueue(); syncHudAndKeys(); return; }
+        if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + W.bcw_shift_row_count() - 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
+        if (e.key === 'ArrowDown' || k === 's') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
+        if (e.key >= '1' && e.key <= '4') { e.preventDefault(); W.bcw_shift_select(Number(e.key) - 1); syncHudAndKeys(); return; }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_shift_fuse(); drainSfxQueue(); syncHudAndKeys(); return; }
+      }
       if (e.key === '0' || e.key === '1') {
         e.preventDefault();
         ensureAudio();
