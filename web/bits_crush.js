@@ -707,48 +707,22 @@ function flipBit(bit) {
   checkMatches();
 }
 
-function isHexTypingMode() {
-  return save.fmtHex || state.typedBuf.startsWith('0x') || state.packets.some((p) => p.hex);
-}
-
 function parseTypedBuf(buf) {
   if (!buf) return 0;
-  let n = 0;
-  if (buf.startsWith('0x')) {
-    const hexPart = buf.slice(2);
-    n = hexPart ? parseInt(hexPart, 16) : 0;
-  } else if (save.fmtHex || /[A-F]/i.test(buf)) {
-    n = parseInt(buf, 16);
-  } else {
-    n = parseInt(buf, 10);
-  }
+  const n = parseInt(buf, 2);
   if (!Number.isFinite(n) || n < 0) return 0;
-  return Math.min(255, n);
+  return n & ((1 << enabledBitCount()) - 1);
 }
 
 function handleTypedChar(ch) {
   if (state.phase !== 'playing') return;
+  if (ch !== '0' && ch !== '1') return;
   ensureAudio();
-  const c = ch.toUpperCase();
-  if (c === 'X') {
-    if (state.typedBuf === '0') {
-      state.typedBuf = '0x';
-      state.reg = 0;
-      sfxTypeKey(0);
-      renderKeys();
-      renderRegBar();
-    }
-    return;
-  }
-  const hexMode = state.typedBuf.startsWith('0x') || save.fmtHex;
-  const maxLen = state.typedBuf.startsWith('0x') ? 4 : (hexMode ? 2 : 3);
-  if (state.typedBuf.length >= maxLen) return;
-  const nextBuf = state.typedBuf + (state.typedBuf.startsWith('0x') ? c : c);
-  const parsed = parseTypedBuf(nextBuf);
-  if (!hexMode && parsed > 255) return;
-  state.typedBuf = nextBuf;
-  state.reg = parsed;
-  sfxTypeKey(parsed);
+  const maxBits = enabledBitCount();
+  if (state.typedBuf.length >= maxBits) return;
+  state.typedBuf += ch;
+  state.reg = parseTypedBuf(state.typedBuf);
+  sfxTypeKey(state.reg);
   renderKeys();
   renderRegBar();
 }
@@ -1057,14 +1031,11 @@ function renderKeys() {
       const btn = h('button', 'bcx-key');
       btn.type = 'button';
       btn.dataset.bit = String(b);
-      btn.setAttribute('aria-label', `2 to the ${b} (${1 << b})`);
+      btn.setAttribute('aria-label', String(1 << b));
       const led = h('span', 'bcx-key-led');
       const body = h('span', 'bcx-key-body');
-      const foot = h('span', 'bcx-key-foot');
-      const pow = h('span', 'bcx-key-pow', '2');
-      pow.append(h('sup', null, String(b)));
-      foot.append(pow, h('span', 'bcx-key-wt', String(1 << b)));
-      btn.append(led, body, foot);
+      const wt = h('span', 'bcx-key-wt', String(1 << b));
+      btn.append(led, body, wt);
       btn.addEventListener('click', () => flipBit(b));
       grid.append(btn);
     }
@@ -1087,12 +1058,14 @@ function renderRegBar() {
   $('bcx-reg-val').textContent = typing ? state.typedBuf : String(state.reg);
   $('bcx-reg-caret').hidden = !typing;
   $('bcx-reg-enter').hidden = !typing;
-  $('bcx-reg-hex').textContent = '0x' + state.reg.toString(16).toUpperCase().padStart(2, '0');
+  $('bcx-reg-hex').textContent = typing
+    ? `= ${state.reg} (0x${state.reg.toString(16).toUpperCase().padStart(2, '0')})`
+    : '0x' + state.reg.toString(16).toUpperCase().padStart(2, '0');
   const parts = [];
   for (let b = 7; b >= 0; b--) if ((state.reg >> b) & 1) parts.push(String(1 << b));
   $('bcx-reg-sum').textContent = parts.length
     ? parts.join(' + ')
-    : (typing ? 'Press Enter to fire!' : 'Type a number + Enter or tap piano keys');
+    : (typing ? 'Press Enter to fire!' : 'Type binary 0/1 + Enter or tap piano keys');
 }
 
 function renderAllUi() {
@@ -1388,7 +1361,10 @@ function loop(now) {
     if (state.freezeMs > 0) state.freezeMs = Math.max(0, state.freezeMs - dt);
     if (state.feverMs > 0) {
       state.feverMs = Math.max(0, state.feverMs - dt);
-      if (state.feverMs === 0) state.fever = 0;
+      if (state.feverMs === 0) {
+        state.fever = 0;
+        renderAllUi();
+      }
     }
 
     if (state.combo > 0) {
@@ -1512,17 +1488,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state.phase === 'playing') {
-    if (e.key >= '0' && e.key <= '9') {
-      e.preventDefault();
-      handleTypedChar(e.key);
-      return;
-    }
-    if ((e.key === 'x' || e.key === 'X') && state.typedBuf === '0') {
-      e.preventDefault();
-      handleTypedChar('x');
-      return;
-    }
-    if (/^[a-fA-F]$/.test(e.key) && (save.fmtHex || state.typedBuf.startsWith('0x') || (state.typedBuf.length > 0 && state.packets.some((p) => p.hex)))) {
+    if (e.key === '0' || e.key === '1') {
       e.preventDefault();
       handleTypedChar(e.key);
       return;
@@ -1549,13 +1515,13 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'w' || e.key === 'W') {
     e.preventDefault();
     usePowerUp('freeze');
-  } else if ((e.key === 'e' || e.key === 'E') && !save.fmtHex && !state.typedBuf.startsWith('0x')) {
+  } else if (e.key === 'e' || e.key === 'E') {
     e.preventDefault();
     usePowerUp('zap');
   } else if (e.key === 'r' || e.key === 'R') {
     e.preventDefault();
     usePowerUp('fever');
-  } else if ((e.key === 'c' || e.key === 'C') && !save.fmtHex && !state.typedBuf.startsWith('0x')) {
+  } else if (e.key === 'c' || e.key === 'C') {
     e.preventDefault();
     clearReg();
   } else if (e.key === 'p' || e.key === 'P') {
