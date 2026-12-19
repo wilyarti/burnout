@@ -47,7 +47,7 @@ static const bc_level_def_t k_levels[8] = {
   { 8u, 255u, 56u, 43.0f, 1420.0f, 8u, 175u, 255u },
 };
 
-static const uint32_t k_easy_lv1[10] = { 1u, 2u, 4u, 3u, 5u, 6u, 1u, 2u, 4u, 7u };
+static const uint32_t k_easy_lv1[10] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 3u, 5u, 6u };
 static const uint32_t k_easy_lv2[12] = { 1u, 2u, 4u, 8u, 3u, 5u, 6u, 9u, 10u, 12u, 7u, 15u };
 
 /* ---------- Freestanding Math & Zero-Alloc Helpers ---------- */
@@ -96,14 +96,22 @@ static float bc_atan2f(float y, float x) {
   return r;
 }
 
-/* xorshift32 deterministic PRNG */
+/* PCG32-XSH-RR PRNG (64-bit state, zero malloc, statistically uniform low & high bits) */
 static uint32_t bc_rng_u32(bc_machine_t *m) {
-  uint32_t x = m->rng_state ? m->rng_state : 0xA3C59AC3u;
-  x ^= x << 13;
-  x ^= x >> 17;
-  x ^= x << 5;
-  m->rng_state = x;
-  return x;
+  uint64_t oldstate = m->rng_state;
+  m->rng_state = oldstate * 6364136223846793005ULL + 1442695040888963407ULL;
+  uint32_t xorshifted = (uint32_t)(((oldstate >> 18u) ^ oldstate) >> 27u);
+  uint32_t rot = (uint32_t)(oldstate >> 59u);
+  return (xorshifted >> rot) | (xorshifted << ((0u - rot) & 31u));
+}
+
+static void bc_rng_seed(bc_machine_t *m, uint32_t seed) {
+  uint64_t z = ((uint64_t)seed << 32) ^ (uint64_t)(seed * 2654435761u) ^ 0x9E3779B97F4A7C15ULL;
+  z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+  z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+  m->rng_state = (z ^ (z >> 31)) | 1ULL;
+  (void)bc_rng_u32(m);
+  (void)bc_rng_u32(m);
 }
 
 static float bc_rng_f01(bc_machine_t *m) {
@@ -360,28 +368,35 @@ static void bc_spawn_packet(bc_machine_t *m) {
   }
   if (slot < 0) return;
 
-  uint32_t val;
-  if (m->level == 1u) {
-    val = k_easy_lv1[bc_rng_u32(m) % 10u];
-  } else if (m->level == 2u && bc_rng_f01(m) < 0.72f) {
-    val = k_easy_lv2[bc_rng_u32(m) % 12u];
-  } else {
-    val = 1u + (bc_rng_u32(m) % def.max_val);
+  uint32_t val = 1u;
+  for (int tries = 0; tries < 8; tries++) {
+    if (m->level == 1u) {
+      val = k_easy_lv1[bc_rng_u32(m) % 10u];
+    } else if (m->level == 2u && bc_rng_f01(m) < 0.65f) {
+      val = k_easy_lv2[bc_rng_u32(m) % 12u];
+    } else {
+      val = 1u + (bc_rng_u32(m) % def.max_val);
+    }
+    if (val != m->last_spawn_val && val != m->reg) break;
   }
 
-  /* 28% chance to echo an existing packet's value for juicy multi-crush chains */
+  /* In Random mode only, 16% chance to echo an existing packet for multi-crush chains */
   uint32_t cnt = bc_active_packet_count(m);
-  if (cnt > 0u && bc_rng_f01(m) < 0.28f) {
+  if (m->save.target_mode == 0u && cnt > 0u && bc_rng_f01(m) < 0.16f) {
     uint32_t pick = bc_rng_u32(m) % cnt;
     uint32_t seen = 0;
     for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
       if (m->packets[i].flags & BC_PKT_ACTIVE) {
-        if (seen == pick) { val = m->packets[i].val; break; }
+        if (seen == pick && m->packets[i].val != m->last_spawn_val) {
+          val = m->packets[i].val;
+          break;
+        }
         seen++;
       }
     }
   }
   if (val == m->reg && val > 1u) val = (val ^ 1u) ? (val ^ 1u) : 1u;
+  m->last_spawn_val = val;
 
   float gold_odds = (m->fever_ms > 0.0f ? 0.34f : 0.12f)
                     * (bc_has_passive(m, BC_PASSIVE_GOLD_MAGNET) ? 1.9f : 1.0f);
@@ -545,9 +560,10 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
     uint32_t col = is_boss ? 0xFFD43BFFu : (is_gold ? 0xFFE44DFFu : bc_top_bit_color(p->val));
 
     bc_add_laser(m, BC_FIELD_W * 0.5f, m->field_h - 8.0f, px, py, col);
-    uint32_t coin_fx = is_boss ? 10u : (is_gold ? 6u : (hit_count > 1u ? 4u : 2u));
-    bc_burst_particles(m, px, py, col, is_boss ? 64u : 30u, is_boss || hit_count > 1u, coin_fx);
-    bc_add_ring(m, px, py, col, is_boss ? 160.0f : 92.0f);
+    uint32_t coin_fx = is_boss ? 16u : (is_gold ? 10u : (hit_count > 1u ? 6u : 3u));
+    bc_burst_particles(m, px, py, col, is_boss ? 120u : (hit_count > 1u ? 72u : 52u), is_boss || hit_count > 1u || m->fever_ms > 0.0f, coin_fx);
+    bc_add_ring(m, px, py, col, is_boss ? 240.0f : 135.0f);
+    bc_add_ring(m, px, py, 0xFFFFFFFFu, is_boss ? 150.0f : 78.0f);
 
     float elapsed = m->now_ms - p->born_ms;
     float since_last = m->now_ms - m->last_kill_ms;
@@ -626,15 +642,16 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
   /* Over-the-top impact juice: hit-stop + shockwave + chromatic aberration */
   if (hit_count > 1u || cleared_boss) {
     bc_emit_sfx(m, BC_SFX_MULTI_KILL, hit_count, 0u);
-    m->hitstop_ms = cleared_boss ? 55.0f : 28.0f;
-    m->shake_ms = cleared_boss ? 340.0f : 240.0f;
-    m->shake_mag = cleared_boss ? 9.0f : 6.0f;
-    m->flash_ms = cleared_boss ? 220.0f : 110.0f;
-    bc_trigger_shockwave(m, last_px, last_py, 440.0f, 180.0f);
+    m->hitstop_ms = cleared_boss ? 65.0f : 34.0f;
+    m->shake_ms = cleared_boss ? 420.0f : 290.0f;
+    m->shake_mag = cleared_boss ? 14.0f : 9.0f;
+    m->flash_ms = cleared_boss ? 280.0f : 160.0f;
+    bc_trigger_shockwave(m, last_px, last_py, 540.0f, 260.0f);
   } else {
-    m->shake_ms = 90.0f;
-    m->shake_mag = 2.5f;
-    bc_trigger_shockwave(m, last_px, last_py, 260.0f, 70.0f);
+    m->shake_ms = 140.0f;
+    m->shake_mag = 4.5f;
+    m->flash_ms = 75.0f;
+    bc_trigger_shockwave(m, last_px, last_py, 360.0f, 145.0f);
   }
 
   m->reg = 0u;
@@ -656,7 +673,7 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
 /* ---------- Public Pure C99 API ---------- */
 void bc_init(bc_machine_t *m, uint32_t seed) {
   bc_zero(m, (uint32_t)sizeof(*m));
-  m->rng_state = seed ? seed : 0x51F15EEDu;
+  bc_rng_seed(m, seed ? seed : 0x51F15EEDu);
   m->phase = BC_PHASE_TITLE;
   m->level = 1u;
   m->shields = 3u;
@@ -1138,34 +1155,7 @@ void bc_build_gpu_frame(bc_machine_t *m) {
   fx->flash_amt = bc_clampf(m->flash_ms / 260.0f, 0.0f, 1.0f);
   fx->hitstop_amt = bc_clampf(m->hitstop_ms / 50.0f, 0.0f, 1.0f);
 
-  /* 2. Bottom emitter core */
-  float em_sz = 38.0f + fx->beat_pulse * 10.0f;
-  bc_push_quad(m, BC_FIELD_W * 0.5f, m->field_h - 4.0f, em_sz, em_sz,
-               m->fever_ms > 0.0f ? 0xFFD43BFFu : 0xFF3DB4FFu, 1.0f, BC_QUAD_EMITTER, 0.0f, fx->beat_pulse, 0.0f);
-
-  /* 3. Shockwave rings */
-  for (uint32_t i = 0; i < BC_MAX_RINGS; i++) {
-    const bc_ring_t *r = &m->rings[i];
-    if (!r->active) continue;
-    float t = r->life_ms / r->max_ms;
-    float rad = r->r + (r->max_r - r->r) * t;
-    bc_push_quad(m, r->x, r->y, rad * 2.0f, rad * 2.0f, r->color_rgba, 1.0f - t, BC_QUAD_RING, 0.0f, t, 0.0f);
-  }
-
-  /* 4. Plasma laser beams */
-  for (uint32_t i = 0; i < BC_MAX_LASERS; i++) {
-    const bc_laser_t *l = &m->lasers[i];
-    if (!l->active) continue;
-    float a = 1.0f - l->life_ms / l->max_ms;
-    float dx = l->x2 - l->x1;
-    float dy = l->y2 - l->y1;
-    float len = bc_sqrtf(dx * dx + dy * dy);
-    float ang = bc_atan2f(dy, dx);
-    bc_push_quad(m, (l->x1 + l->x2) * 0.5f, (l->y1 + l->y2) * 0.5f,
-                 len, 18.0f * a + 4.0f, l->color_rgba, a, BC_QUAD_LASER, ang, a, 0.0f);
-  }
-
-  /* 5. Falling glossy candy-neon packets + sequential active halo */
+  /* 2. Falling glossy candy-neon packets FIRST (alpha-blended) */
   uint32_t seq_active_id = (m->save.target_mode == 1u) ? bc_active_target_id(m) : 0u;
   for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
     const bc_packet_t *p = &m->packets[i];
@@ -1177,17 +1167,52 @@ void bc_build_gpu_frame(bc_machine_t *m) {
 
     float px = bc_lane_x(p->lane);
     float py = p->y;
-    float pulse = 1.0f + bc_sinf(now_s * (is_seq_active ? 12.0f : 7.0f) + (float)p->id) * (is_seq_active ? 0.07f : 0.04f);
-    float w = (is_boss ? 128.0f : 80.0f) * pulse;
-    float h = (is_boss ? 54.0f : 42.0f) * pulse;
+    float pulse = 1.0f + bc_sinf(now_s * (is_seq_active ? 13.0f : 7.0f) + (float)p->id) * (is_seq_active ? 0.08f : 0.045f);
+    float w = (is_boss ? 134.0f : 84.0f) * pulse;
+    float h = (is_boss ? 58.0f : 44.0f) * pulse;
     uint32_t col = is_seq_active ? 0x00FFE6FFu
                                  : (is_boss ? 0xFFD43BFFu : (is_gold ? 0xFFE44DFFu : bc_top_bit_color(p->val)));
-
-    if (is_seq_active) {
-      bc_push_quad(m, px, py, w + 24.0f, h + 24.0f, 0xFFD43BFFu, 0.95f, BC_QUAD_HALO, 0.0f, now_s, 1.0f);
-    }
     float p1 = is_boss ? 2.0f : (is_gold ? 1.0f : 0.0f);
-    bc_push_quad(m, px, py, w, h, col, is_seq_wait ? 0.56f : 1.0f, BC_QUAD_PACKET, 0.0f, fx->beat_pulse, p1);
+    bc_push_quad(m, px, py, w, h, col, is_seq_wait ? 0.55f : 1.0f, BC_QUAD_PACKET, 0.0f, fx->beat_pulse, p1);
+  }
+  m->opaque_quad_count = m->quad_count;
+
+  /* 3. ALL ADDITIVE HDR ENERGY QUADS BELOW (rendered with gl.SRC_ALPHA, gl.ONE!) */
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    const bc_packet_t *p = &m->packets[i];
+    if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
+    if (seq_active_id != 0u && p->id == seq_active_id) {
+      int is_boss = (p->flags & BC_PKT_BOSS) != 0u;
+      bc_push_quad(m, bc_lane_x(p->lane), p->y, is_boss ? 172.0f : 122.0f, is_boss ? 94.0f : 82.0f,
+                   0x00FFE6FFu, 1.0f, BC_QUAD_HALO, 0.0f, now_s, 1.0f);
+    }
+  }
+
+  /* Bottom plasma emitter core */
+  float em_sz = 58.0f + fx->beat_pulse * 22.0f;
+  bc_push_quad(m, BC_FIELD_W * 0.5f, m->field_h - 4.0f, em_sz, em_sz,
+               m->fever_ms > 0.0f ? 0xFFD43BFFu : 0xFF3DB4FFu, 1.0f, BC_QUAD_EMITTER, 0.0f, fx->beat_pulse, 0.0f);
+
+  /* Expanding energy shockwave rings */
+  for (uint32_t i = 0; i < BC_MAX_RINGS; i++) {
+    const bc_ring_t *r = &m->rings[i];
+    if (!r->active) continue;
+    float t = r->life_ms / r->max_ms;
+    float rad = r->r + (r->max_r - r->r) * t;
+    bc_push_quad(m, r->x, r->y, rad * 2.0f, rad * 2.0f, r->color_rgba, 1.0f - t, BC_QUAD_RING, 0.0f, t, 0.0f);
+  }
+
+  /* Blazing thick plasma laser beams */
+  for (uint32_t i = 0; i < BC_MAX_LASERS; i++) {
+    const bc_laser_t *l = &m->lasers[i];
+    if (!l->active) continue;
+    float a = 1.0f - l->life_ms / l->max_ms;
+    float dx = l->x2 - l->x1;
+    float dy = l->y2 - l->y1;
+    float len = bc_sqrtf(dx * dx + dy * dy);
+    float ang = bc_atan2f(dy, dx);
+    bc_push_quad(m, (l->x1 + l->x2) * 0.5f, (l->y1 + l->y2) * 0.5f,
+                 len, 34.0f * a + 8.0f, l->color_rgba, a, BC_QUAD_LASER, ang, a, 0.0f);
   }
 
   /* 6. GPU Shards, Star Confetti & Magnetic Gold Coins */
@@ -1226,6 +1251,7 @@ BC_EXPORT uint32_t bcw_buy_crate(void)                  { return bc_buy_crate(&g
 BC_EXPORT bc_machine_t   *bcw_machine_ptr(void)         { return &g_machine; }
 BC_EXPORT bc_quad_t      *bcw_quads_ptr(void)           { return g_machine.quads; }
 BC_EXPORT uint32_t        bcw_quad_count(void)          { return g_machine.quad_count; }
+BC_EXPORT uint32_t        bcw_opaque_quad_count(void)   { return g_machine.opaque_quad_count; }
 BC_EXPORT bc_postfx_t    *bcw_postfx_ptr(void)          { return &g_machine.postfx; }
 BC_EXPORT bc_packet_t    *bcw_packets_ptr(void)         { return g_machine.packets; }
 BC_EXPORT bc_floater_t   *bcw_floaters_ptr(void)        { return g_machine.floaters; }

@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.167';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.168';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.167';
+const WASM_URL = './bits_crush.wasm?v=20261219.168';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -788,7 +788,7 @@ function tick(now) {
   }
 
   if (glRenderer) {
-    glRenderer.render(quadsView, W.bcw_quad_count(), postfxView);
+    glRenderer.render(quadsView, W.bcw_quad_count(), W.bcw_opaque_quad_count(), postfxView);
   }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   renderTextOverlay(dpr);
@@ -1087,7 +1087,9 @@ async function boot() {
   memF32 = new Float32Array(buf);
   memU8  = new Uint8Array(buf);
 
-  W.bcw_init((Date.now() ^ 0x51F15EED) >>> 0);
+  let seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0;
+  try { const r = new Uint32Array(1); crypto.getRandomValues(r); seed = (r[0] ^ seed) >>> 0; } catch {}
+  W.bcw_init(seed || 0x51F15EED);
   saveView = new Uint32Array(buf, W.bcw_save_ptr(), 11);
   quadsView = new Float32Array(buf, W.bcw_quads_ptr(), MAX_QUADS * 12);
   postfxView = new Float32Array(buf, W.bcw_postfx_ptr(), 16);

@@ -1,8 +1,11 @@
-/* BURNOUT: BITS CRUSH — WebGL2 Multi-Pass Over-The-Top GPU Juice Renderer.
+/* BURNOUT: BITS CRUSH — WebGL2 MAXIMUM OVER-THE-TOP GPU JUICE RENDERER.
  * Zero-copy Float32Array upload directly from C99 g_machine.quads + g_machine.postfx.
- * Passes: (1) Synthwave BG + Instanced SDF Quads -> HDR Scene FBO
- *         (2) Half-res Bright Extract + Separable 9-tap Gaussian Bloom (H + V)
- *         (3) Post-FX Composite: Radial Shockwave Warp + RGB Chromatic Aberration + ACES Tone-Map + Flash
+ * Passes:
+ *   (1) 3D Synthwave Horizon Grid + 28-Bar Reactive EQ Spectrum + Hyperspace Starfield
+ *       + Alpha-blended Glossy Candy-Neon Packets + ADDITIVE HDR Plasma/Stars/Shards/Coins
+ *   (2) Dual-Radius Half-Res HDR Bloom (Bright Extract + 2x Separable 9-tap Gaussian Blur)
+ *   (3) Post-FX Composite: Beat-Thump Zoom + Heavy Radial Shockwave Screen-Warp
+ *       + RGB Chromatic Aberration + Additive HDR Bloom + ACES Filmic Tone-Map
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
 const QUAD_FLOATS = 12;
@@ -36,72 +39,117 @@ vec3 hsv2rgb(vec3 c) {
   return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
 }
 
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
 void main() {
-  /* Convert UV (origin bottom-left) to field coords (origin top-left) */
   vec2 uv = v_uv;
   vec2 fp = vec2(uv.x * u_field.x, (1.0 - uv.y) * u_field.y) - u_shake;
 
-  /* Deep synthwave candy gradient */
-  vec3 topCol = vec3(0.06, 0.02, 0.14);
-  vec3 midCol = vec3(0.11, 0.03, 0.22);
-  vec3 botCol = vec3(0.18, 0.04, 0.26);
+  /* 1. Deep synthwave cosmic nebula + animated aurora waves */
+  vec3 topCol = vec3(0.05, 0.015, 0.14);
+  vec3 midCol = vec3(0.13, 0.025, 0.27);
+  vec3 botCol = vec3(0.24, 0.04, 0.34);
   vec3 col = mix(botCol, midCol, smoothstep(0.0, 0.55, uv.y));
   col = mix(col, topCol, smoothstep(0.55, 1.0, uv.y));
 
-  /* Beat-synced radial core pulse behind the cannon */
-  float dCore = length(vec2((uv.x - 0.5) * 1.4, uv.y));
-  vec3 pulseCol = mix(vec3(1.0, 0.20, 0.65), vec3(1.0, 0.82, 0.20), u_fever);
-  col += pulseCol * exp(-dCore * 3.4) * (0.14 + u_beat * 0.26);
+  float aurora = sin(uv.x * 5.0 + u_time * 1.1) * cos(uv.y * 4.0 - u_time * 0.8);
+  vec3 auroraCol = mix(vec3(0.55, 0.08, 0.95), vec3(0.0, 0.95, 1.0), 0.5 + 0.5 * aurora);
+  col += auroraCol * (0.09 + u_beat * 0.12) * smoothstep(0.1, 0.9, uv.y);
 
-  /* Perspective scrolling neon synthwave grid */
-  float persp = 1.0 / (0.25 + uv.y * 1.35);
-  float gx = (uv.x - 0.5) * persp * 6.5;
-  float gy = persp * 2.2 - u_time * (1.2 + u_fever * 2.6);
-  float lineX = smoothstep(0.05, 0.0, abs(fract(gx) - 0.5));
-  float lineY = smoothstep(0.06, 0.0, abs(fract(gy) - 0.5));
-  float grid = max(lineX, lineY) * smoothstep(0.92, 0.08, uv.y) * 0.22;
-  vec3 gridCol = mix(vec3(0.45, 0.15, 0.95), hsv2rgb(vec3(fract(u_time * 0.28 + uv.y * 0.35), 0.85, 1.0)), u_fever);
-  col += gridCol * grid * (1.0 + u_beat * 0.9);
+  /* 2. Beat-synced plasma core glow behind the bottom cannon */
+  float dCore = length(vec2((uv.x - 0.5) * 1.25, uv.y));
+  vec3 pulseCol = mix(vec3(1.0, 0.16, 0.72), vec3(1.0, 0.85, 0.12), u_fever);
+  col += pulseCol * exp(-dCore * 2.8) * (0.28 + u_beat * 0.52);
 
-  /* 5 lane vertical neon guides */
+  /* 3. High-contrast 3D Perspective Synthwave Outrun Grid */
+  float persp = 1.0 / (0.18 + uv.y * 1.45);
+  float gx = (uv.x - 0.5) * persp * 6.0;
+  float gy = persp * 2.6 - u_time * (1.8 + u_fever * 4.2);
+  float lineX = smoothstep(0.075, 0.0, abs(fract(gx) - 0.5));
+  float lineY = smoothstep(0.085, 0.0, abs(fract(gy) - 0.5));
+  float grid = max(lineX, lineY) * smoothstep(0.96, 0.05, uv.y);
+  vec3 gridCol = mix(
+    mix(vec3(0.95, 0.12, 0.85), vec3(0.0, 0.92, 1.0), uv.y),
+    hsv2rgb(vec3(fract(u_time * 0.35 + uv.y * 0.5), 0.92, 1.0)),
+    u_fever
+  );
+  col += gridCol * grid * (0.48 + u_beat * 0.65);
+
+  /* 4. 3-Layer Parallax Hyperspace Starfield (streaks faster during Fever!) */
+  for (int layer = 0; layer < 3; layer++) {
+    float fl = float(layer + 1);
+    vec2 suv = uv * vec2(14.0 + fl * 9.0, 18.0 + fl * 8.0);
+    suv.y += u_time * (0.9 + fl * 0.85) * (1.0 + u_fever * 3.2);
+    vec2 id = floor(suv);
+    vec2 gv = fract(suv) - 0.5;
+    float rnd = hash21(id + fl * 17.3);
+    if (rnd > 0.74) {
+      vec2 off = vec2(hash21(id + 3.1) - 0.5, hash21(id + 9.7) - 0.5) * 0.55;
+      vec2 d = gv - off;
+      d.y /= (1.0 + u_fever * 4.5 + fl * 0.4); /* warp stretch! */
+      float star = exp(-length(d) * 14.0) * (0.55 + 0.45 * sin(u_time * 6.0 + rnd * 20.0));
+      vec3 sCol = hsv2rgb(vec3(fract(rnd + u_time * 0.12), 0.55 + u_fever * 0.4, 1.0));
+      col += sCol * star * (0.65 + u_fever * 0.9);
+    }
+  }
+
+  /* 5. 28-Bar Audio-Reactive Neon EQ Spectrum Visualizer along the bottom shield */
+  float bars = 28.0;
+  float bx = uv.x * bars;
+  float bIdx = floor(bx);
+  float bIn = abs(fract(bx) - 0.5);
+  float barMask = smoothstep(0.42, 0.28, bIn);
+  float wave = 0.5 + 0.5 * sin(bIdx * 0.55 + u_time * 7.5) * cos(bIdx * 0.28 - u_time * 4.2);
+  float centerBias = 1.0 - abs(uv.x - 0.5) * 1.1;
+  float barH = (0.045 + wave * 0.11 * centerBias) * (0.75 + u_beat * 1.45 + u_fever * 0.65);
+  float eq = barMask * smoothstep(barH, barH - 0.015, uv.y) * smoothstep(0.0, 0.02, uv.y);
+  vec3 eqCol = hsv2rgb(vec3(fract(bIdx / bars * 0.75 + 0.55 + u_time * 0.15 * u_fever), 0.9, 1.0));
+  col += eqCol * eq * (0.55 + u_beat * 0.65);
+
+  /* 6. 5 subtle lane neon rails */
   float laneW = u_field.x / 5.0;
   float laneDist = abs(mod(fp.x + laneW * 0.5, laneW) - laneW * 0.5);
-  float laneLine = smoothstep(1.3, 0.0, laneDist) * step(laneW * 0.5, fp.x) * step(fp.x, u_field.x - laneW * 0.5);
-  col += vec3(0.65, 0.35, 1.0) * laneLine * (0.10 + u_beat * 0.08);
+  float laneLine = smoothstep(1.5, 0.0, laneDist) * step(laneW * 0.5, fp.x) * step(fp.x, u_field.x - laneW * 0.5);
+  col += vec3(0.55, 0.28, 1.0) * laneLine * (0.14 + u_beat * 0.14);
 
-  /* Sugar Fever hyper-speed warp streaks */
-  if (u_fever > 0.05) {
-    vec2 c = uv - vec2(0.5, 0.42);
+  /* 7. Sugar Fever Full-Screen Rainbow Light-Speed Warp Tunnel */
+  if (u_fever > 0.08) {
+    vec2 c = uv - vec2(0.5, 0.44);
     float ang = atan(c.y, c.x);
     float rad = length(c);
-    float streak = pow(max(0.0, sin(ang * 26.0 + u_time * 6.0)), 6.0);
-    float move = fract(rad * 4.0 - u_time * 3.2);
-    float beam = streak * smoothstep(0.0, 0.35, move) * smoothstep(1.0, 0.5, move) * smoothstep(0.08, 0.55, rad);
-    vec3 rCol = hsv2rgb(vec3(fract(ang / 6.283185 + u_time * 0.4), 0.9, 1.0));
-    col += rCol * beam * u_fever * 0.72;
+    float streak = pow(max(0.0, sin(ang * 32.0 + u_time * 8.0)), 4.0);
+    float move = fract(rad * 4.5 - u_time * 4.4);
+    float beam = streak * smoothstep(0.0, 0.3, move) * smoothstep(1.0, 0.45, move) * smoothstep(0.06, 0.45, rad);
+    vec3 rCol = hsv2rgb(vec3(fract(ang / 6.283185 + u_time * 0.55), 0.95, 1.0));
+    col += rCol * beam * u_fever * 1.25;
   }
 
-  /* Danger shield laser line at danger_y */
-  float dDanger = abs(fp.y - u_danger_y);
-  float dash = step(0.35, fract((fp.x + u_time * 55.0) / 22.0));
-  float dangerCore = exp(-dDanger * 0.55) * (0.55 + 0.45 * dash);
-  float dangerHalo = exp(-dDanger * 0.09) * 0.32;
-  vec3 dangerCol = mix(vec3(1.0, 0.22, 0.55), vec3(1.0, 0.85, 0.22), u_boss * (0.5 + 0.5 * sin(u_time * 12.0)));
-  col += dangerCol * (dangerCore * 1.45 + dangerHalo) * (1.0 + u_beat * 0.5);
+  /* 8. Animated Electric Plasma Danger Shield Line at danger_y */
+  float jitter = sin(fp.x * 0.09 + u_time * 24.0) * 1.8 * (0.5 + u_beat);
+  float dDanger = abs(fp.y - (u_danger_y + jitter));
+  float dash = step(0.28, fract((fp.x + u_time * 75.0) / 20.0));
+  float dangerCore = exp(-dDanger * 0.52) * (0.65 + 0.35 * dash);
+  float dangerHalo = exp(-dDanger * 0.08) * 0.45;
+  vec3 dangerCol = mix(vec3(1.0, 0.18, 0.62), vec3(1.0, 0.88, 0.15), u_boss * (0.5 + 0.5 * sin(u_time * 14.0)));
+  col += dangerCol * (dangerCore * 1.9 + dangerHalo) * (1.0 + u_beat * 0.65);
 
-  /* Gatekeeper Boss crimson/gold edge tension */
+  /* 9. Gatekeeper Boss Crimson/Gold Edge Danger Pulse */
   if (u_boss > 0.01) {
-    float edge = smoothstep(0.35, 0.98, length((uv - 0.5) * vec2(1.4, 1.15)));
-    float bPulse = 0.55 + 0.45 * sin(u_time * 9.0);
-    col += vec3(1.0, 0.16, 0.38) * edge * u_boss * bPulse * 0.42;
+    float edge = smoothstep(0.28, 0.96, length((uv - 0.5) * vec2(1.42, 1.18)));
+    float bPulse = 0.55 + 0.45 * sin(u_time * 11.0);
+    col += vec3(1.0, 0.12, 0.35) * edge * u_boss * bPulse * 0.72;
   }
 
-  /* Time Freeze crystalline frost overlay */
+  /* 10. Time Freeze Icy Crystalline Frost Vignette */
   if (u_freeze > 0.01) {
-    float edge = smoothstep(0.25, 0.95, length((uv - 0.5) * vec2(1.45, 1.15)));
-    float crystal = 0.5 + 0.5 * sin(uv.x * 48.0 + u_time * 2.0) * cos(uv.y * 48.0 - u_time * 1.5);
-    col = mix(col, vec3(0.04, 0.22, 0.40), u_freeze * 0.28);
-    col += vec3(0.25, 0.88, 1.0) * edge * (0.35 + 0.25 * crystal) * u_freeze;
+    float edge = smoothstep(0.22, 0.92, length((uv - 0.5) * vec2(1.45, 1.15)));
+    float crystal = 0.5 + 0.5 * sin(uv.x * 54.0 + u_time * 2.5) * cos(uv.y * 54.0 - u_time * 2.0);
+    col = mix(col, vec3(0.02, 0.25, 0.48), u_freeze * 0.35);
+    col += vec3(0.25, 0.92, 1.0) * edge * (0.55 + 0.35 * crystal) * u_freeze;
   }
 
   fragColor = vec4(col, 1.0);
@@ -178,116 +226,109 @@ void main() {
   float alpha = v_color.a;
 
   if (kind == 0) {
-    /* BC_QUAD_PACKET: Glossy HDR candy-neon rounded pill */
+    /* BC_QUAD_PACKET: Glossy HDR candy-neon capsule with electric rim + specular sweep */
     vec2 px = v_local * (v_size * 0.5);
-    vec2 halfSz = v_size * 0.5 - vec2(2.0);
-    float rad = min(13.0, halfSz.y * 0.65);
+    vec2 halfSz = v_size * 0.5 - vec2(3.0);
+    float rad = min(14.0, halfSz.y * 0.7);
     float d = sdRoundBox(px, halfSz, rad);
-    if (d > 3.5) discard;
+    if (d > 6.0) discard;
 
-    float bodyMask = 1.0 - smoothstep(-1.0, 1.0, d);
-    float border = smoothstep(2.2, 0.0, abs(d));
-    float outerGlow = exp(-max(d, 0.0) * 0.65) * 0.55;
+    float bodyMask = 1.0 - smoothstep(-1.2, 1.2, d);
+    float border = smoothstep(2.8, 0.0, abs(d));
+    float outerGlow = exp(-max(d, 0.0) * 0.42) * 0.95;
 
-    /* Candy glass dark core + rich neon gradient + glossy top specular */
     float grad = clamp(0.5 - v_local.y * 0.5, 0.0, 1.0);
-    vec3 darkCore = mix(vec3(0.08, 0.03, 0.16), base * 0.42, grad);
-    float gloss = smoothstep(0.18, 0.85, -v_local.y) * smoothstep(0.95, 0.65, abs(v_local.x)) * 0.42;
+    vec3 darkCore = mix(vec3(0.06, 0.02, 0.16), base * 0.55, grad);
+    float gloss = smoothstep(0.12, 0.88, -v_local.y) * smoothstep(0.95, 0.58, abs(v_local.x)) * 0.58;
+    float sweep = fract(v_local.x * 0.55 - u_time * (p1 > 0.5 ? 1.8 : 0.7));
+    float shimmer = smoothstep(0.14, 0.0, abs(sweep - 0.5)) * (p1 > 0.5 ? 0.85 : 0.25);
 
-    /* Extra gold/boss shimmer sweep */
-    float shimmer = 0.0;
-    if (p1 > 0.5) {
-      float sweep = fract(v_local.x * 0.65 - u_time * 1.4);
-      shimmer = smoothstep(0.16, 0.0, abs(sweep - 0.5)) * 0.55;
-    }
-
-    vec3 col = darkCore + base * (0.28 + p0 * 0.25) + vec3(1.0) * (gloss + shimmer);
-    /* Hot HDR neon rim */
-    col += (base * 1.65 + vec3(0.35)) * border * (1.1 + p0 * 0.45);
-    vec3 outCol = col * bodyMask + base * 1.45 * outerGlow * (1.0 - bodyMask);
-    float outA = max(bodyMask, outerGlow * 0.85) * alpha;
+    vec3 col = darkCore + base * (0.38 + p0 * 0.35) + vec3(1.0) * (gloss + shimmer);
+    col += (base * 2.2 + vec3(0.55)) * border * (1.25 + p0 * 0.55);
+    vec3 outCol = col * bodyMask + base * 1.9 * outerGlow * (1.0 - bodyMask);
+    float outA = max(bodyMask, outerGlow * 0.92) * alpha;
     fragColor = vec4(outCol, outA);
     return;
   }
 
   if (kind == 1) {
-    /* BC_QUAD_LASER: Blazing plasma beam with white-hot core */
-    float dy = abs(v_local.y);
-    float core = exp(-dy * dy * 14.0);
-    float halo = exp(-dy * 3.0);
-    float endFade = smoothstep(1.0, 0.88, abs(v_local.x));
-    float ripple = 0.85 + 0.15 * sin(v_local.x * 24.0 - u_time * 40.0);
-    vec3 col = (base * 1.8 * halo + vec3(1.35) * core) * ripple;
-    fragColor = vec4(col, clamp((halo * 0.85 + core) * endFade * alpha, 0.0, 1.0));
+    /* BC_QUAD_LASER (Additive): Blazing incandescent plasma beam with electric crackle */
+    float wave = sin(v_local.x * 28.0 - u_time * 55.0) * 0.12;
+    float dy = abs(v_local.y + wave);
+    float core = exp(-dy * dy * 18.0);
+    float halo = exp(-dy * 2.4);
+    float endFade = smoothstep(1.0, 0.85, abs(v_local.x));
+    vec3 col = (base * 2.4 * halo + vec3(1.8) * core);
+    fragColor = vec4(col, clamp((halo + core) * endFade * alpha, 0.0, 1.0));
     return;
   }
 
   if (kind == 2) {
-    /* BC_QUAD_RING: Expanding energy shockwave ring */
+    /* BC_QUAD_RING (Additive): Blazing shockwave energy ring */
     float r = length(v_local);
-    float band = exp(-pow((r - 0.86) * 11.0, 2.0));
-    if (band < 0.01) discard;
-    vec3 col = base * 1.9 + vec3(0.45) * band;
-    fragColor = vec4(col, band * alpha);
+    float band = exp(-pow((r - 0.84) * 9.5, 2.0));
+    float inner = exp(-pow((r - 0.72) * 16.0, 2.0)) * 0.45;
+    if (band + inner < 0.01) discard;
+    vec3 col = base * 2.4 + vec3(0.85) * band;
+    fragColor = vec4(col, (band + inner) * alpha);
     return;
   }
 
   if (kind == 3) {
-    /* BC_QUAD_SHARD: Spinning glossy diamond candy shard */
-    float d = abs(v_local.x) * 1.15 + abs(v_local.y) * 0.82;
+    /* BC_QUAD_SHARD (Additive): Incandescent spinning diamond shard */
+    float d = abs(v_local.x) * 1.15 + abs(v_local.y) * 0.78;
     if (d > 1.0) discard;
-    float edge = 1.0 - smoothstep(0.75, 1.0, d);
-    float core = 1.0 - smoothstep(0.0, 0.55, d);
-    vec3 col = base * 1.55 + vec3(0.75) * core;
+    float edge = 1.0 - smoothstep(0.6, 1.0, d);
+    float core = 1.0 - smoothstep(0.0, 0.45, d);
+    vec3 col = base * 2.1 + vec3(1.1) * core;
     fragColor = vec4(col, edge * alpha);
     return;
   }
 
   if (kind == 4) {
-    /* BC_QUAD_STAR: 5-point HDR neon star confetti */
-    float d = sdStar5(v_local, 0.82, 0.42);
-    if (d > 0.18) discard;
-    float mask = 1.0 - smoothstep(-0.04, 0.08, d);
-    float core = exp(-length(v_local) * 3.2);
-    vec3 col = base * 1.65 + vec3(0.95) * core;
+    /* BC_QUAD_STAR (Additive): Glowing 5-point HDR neon star confetti */
+    float d = sdStar5(v_local, 0.85, 0.42);
+    if (d > 0.22) discard;
+    float mask = 1.0 - smoothstep(-0.05, 0.12, d);
+    float core = exp(-length(v_local) * 2.8);
+    vec3 col = base * 2.2 + vec3(1.3) * core;
     fragColor = vec4(col, mask * alpha);
     return;
   }
 
   if (kind == 5) {
-    /* BC_QUAD_COIN: Spinning 3D-foreshortened golden coin flying to counter */
-    float spin = max(0.24, abs(cos(u_time * 14.0 + p0 * 9.0)));
+    /* BC_QUAD_COIN (Additive): Blazing spinning 3D gold coin */
+    float spin = max(0.24, abs(cos(u_time * 16.0 + p0 * 9.0)));
     vec2 cp = vec2(v_local.x / spin, v_local.y);
     float r = length(cp);
     if (r > 1.0) discard;
-    float edge = 1.0 - smoothstep(0.84, 1.0, r);
-    float rim = smoothstep(0.12, 0.0, abs(r - 0.72));
-    float gleam = smoothstep(0.45, 0.0, length(cp - vec2(-0.28, -0.32)));
-    vec3 gold = vec3(1.0, 0.84, 0.18) * 1.45 + vec3(1.0, 0.96, 0.65) * (rim * 0.55 + gleam * 0.9);
+    float edge = 1.0 - smoothstep(0.78, 1.0, r);
+    float gleam = smoothstep(0.5, 0.0, length(cp - vec2(-0.25, -0.3)));
+    vec3 gold = vec3(1.0, 0.82, 0.12) * 1.9 + vec3(1.2, 1.1, 0.7) * gleam;
     fragColor = vec4(gold, edge * alpha);
     return;
   }
 
   if (kind == 6) {
-    /* BC_QUAD_HALO: Rotating lock-on target halo for Sequential active target */
+    /* BC_QUAD_HALO (Additive): Rotating electric lock-on target halo */
     vec2 px = v_local * (v_size * 0.5);
-    vec2 halfSz = v_size * 0.5 - vec2(4.0);
-    float d = sdRoundBox(px, halfSz, 16.0);
-    float ring = exp(-abs(d) * 0.55);
+    vec2 halfSz = v_size * 0.5 - vec2(6.0);
+    float d = sdRoundBox(px, halfSz, 18.0);
+    float ring = exp(-abs(d) * 0.38);
     float ang = atan(v_local.y, v_local.x);
-    float dashes = 0.55 + 0.45 * sin(ang * 8.0 + u_time * 8.0);
+    float dashes = 0.5 + 0.5 * sin(ang * 8.0 + u_time * 10.0);
     if (ring < 0.02) discard;
-    vec3 col = mix(vec3(0.0, 1.0, 0.92), vec3(1.0, 0.88, 0.22), 0.5 + 0.5 * sin(u_time * 6.0));
-    fragColor = vec4(col * 1.65, ring * dashes * alpha);
+    vec3 col = mix(vec3(0.0, 1.0, 0.95), vec3(1.0, 0.92, 0.18), 0.5 + 0.5 * sin(u_time * 8.0));
+    fragColor = vec4(col * 2.3, ring * dashes * alpha);
     return;
   }
 
-  /* BC_QUAD_EMITTER (7): Bottom plasma cannon core */
+  /* BC_QUAD_EMITTER (7) (Additive): Pulsing plasma cannon core */
   float r = length(v_local);
   if (r > 1.0) discard;
-  float core = exp(-r * r * 5.0);
-  float glow = exp(-r * 2.4);
-  vec3 col = base * 1.65 * glow + vec3(1.2) * core;
+  float core = exp(-r * r * 4.5);
+  float glow = exp(-r * 2.0);
+  vec3 col = base * 2.2 * glow + vec3(1.6) * core;
   fragColor = vec4(col, glow * alpha);
 }`;
 
@@ -299,8 +340,8 @@ uniform sampler2D u_tex;
 void main() {
   vec3 c = texture(u_tex, v_uv).rgb;
   float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-  float knee = smoothstep(0.58, 1.15, lum);
-  fragColor = vec4(c * knee * 1.25, 1.0);
+  float knee = smoothstep(0.28, 0.85, lum);
+  fragColor = vec4(c * knee * 1.45, 1.0);
 }`;
 
 const FS_BLUR = `#version 300 es
@@ -337,21 +378,23 @@ vec3 aces(vec3 x) {
 }
 
 void main() {
-  vec2 uv = v_uv;
+  /* 1. Subtle kick-drum zoom pump */
+  float zoom = 1.0 - (u_beat * 0.012 + u_fever * 0.015);
+  vec2 uv = (v_uv - 0.5) * zoom + 0.5;
 
-  /* 1. Radial shockwave screen-warp distortion */
+  /* 2. Heavy Radial Shockwave Screen-Warp distortion */
   if (u_shock.z > 0.001 && u_shock.z < 0.999) {
     vec2 center = vec2(u_shock.x, 1.0 - u_shock.y);
     vec2 delta = uv - center;
     float dist = length(delta);
-    float radius = u_shock.z * 0.85;
-    float band = exp(-pow((dist - radius) * 14.0, 2.0));
-    float strength = (1.0 - u_shock.z) * 0.032 * band;
+    float radius = u_shock.z * 0.92;
+    float band = exp(-pow((dist - radius) * 11.0, 2.0));
+    float strength = (1.0 - u_shock.z) * 0.068 * band;
     uv += normalize(delta + vec2(0.0001)) * strength;
   }
 
-  /* 2. RGB Chromatic Aberration burst (hits + Fever + Beat) */
-  float ca = u_chroma * 0.011 + u_fever * 0.0028 + u_beat * 0.0014;
+  /* 3. Punchy RGB Chromatic Aberration burst (hits + Fever + Beat) */
+  float ca = u_chroma * 0.026 + u_fever * 0.0065 + u_beat * 0.0028;
   vec2 caDir = (uv - 0.5) * ca;
   vec3 scene;
   scene.r = texture(u_scene, uv + caDir).r;
@@ -359,14 +402,14 @@ void main() {
   scene.b = texture(u_scene, uv - caDir).b;
 
   vec3 bloom = texture(u_bloom, uv).rgb;
-  vec3 col = scene + bloom * (0.95 + u_fever * 0.45 + u_beat * 0.25);
+  vec3 col = scene + bloom * (1.35 + u_fever * 0.65 + u_beat * 0.38);
 
-  /* 3. Impact white-gold screen flash */
-  col += vec3(1.0, 0.92, 0.78) * u_flash * 0.34;
+  /* 4. Impact white-gold screen flash */
+  col += vec3(1.0, 0.92, 0.78) * u_flash * 0.42;
 
-  /* 4. Filmic ACES tone-mapping + subtle arcade scanline polish */
+  /* 5. Filmic ACES tone-mapping + subtle arcade scanline polish */
   col = aces(col);
-  float scan = 0.975 + 0.025 * sin(uv.y * 540.0 + u_time * 4.0);
+  float scan = 0.965 + 0.035 * sin(uv.y * 540.0 + u_time * 5.0);
   col *= scan;
 
   fragColor = vec4(col, 1.0);
@@ -440,10 +483,7 @@ export function createBitsCrushGL(canvas) {
   const progComp = linkProgram(gl, VS_FULLSCREEN, FS_COMPOSITE);
   if (!progBg || !progQuad || !progBright || !progBlur || !progComp) return null;
 
-  /* Empty VAO for fullscreen triangle passes */
   const fsVao = gl.createVertexArray();
-
-  /* Instanced quad VAO */
   const quadVao = gl.createVertexArray();
   gl.bindVertexArray(quadVao);
 
@@ -528,7 +568,7 @@ export function createBitsCrushGL(canvas) {
     ensureTargets(w, h);
   }
 
-  function render(quadsView, quadCount, fx) {
+  function render(quadsView, quadCount, opaqueCount, fx) {
     if (!rtScene) ensureTargets(canvas.width || 560, canvas.height || 330);
 
     const timeSec = fx[0];
@@ -547,7 +587,7 @@ export function createBitsCrushGL(canvas) {
     const boss    = fx[13];
     const flash   = fx[14];
 
-    /* Pass 1: Scene FBO (Synthwave Background + Instanced SDF Quads) */
+    /* Pass 1: Scene FBO (Synthwave BG + EQ + Starfield + Opaque Packets + Additive HDR FX) */
     gl.bindFramebuffer(gl.FRAMEBUFFER, rtScene.fbo);
     gl.viewport(0, 0, rtScene.w, rtScene.h);
     gl.disable(gl.BLEND);
@@ -565,20 +605,34 @@ export function createBitsCrushGL(canvas) {
 
     if (quadCount > 0) {
       const n = Math.min(quadCount, MAX_QUADS);
+      const nOpaque = Math.min(opaqueCount | 0, n);
+      const nAdditive = n - nOpaque;
+
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(progQuad);
       gl.uniform2f(uQuad.field, fieldW, fieldH);
       gl.uniform2f(uQuad.shake, shakeX, shakeY);
       gl.uniform1f(uQuad.time, timeSec);
       gl.bindVertexArray(quadVao);
       gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, quadsView.subarray(0, n * QUAD_FLOATS));
-      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, n);
+
+      /* 1a. Alpha-blended glossy candy-neon packets */
+      if (nOpaque > 0) {
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, quadsView.subarray(0, nOpaque * QUAD_FLOATS));
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nOpaque);
+      }
+
+      /* 1b. TRUE ADDITIVE BLENDING (SRC_ALPHA, ONE) for incandescent lasers, rings, stars, shards, coins! */
+      if (nAdditive > 0) {
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, quadsView.subarray(nOpaque * QUAD_FLOATS, n * QUAD_FLOATS));
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, nAdditive);
+      }
       gl.disable(gl.BLEND);
     }
 
-    /* Pass 2a: Half-res HDR Bright-Pass Extract -> rtBloomA */
+    /* Pass 2: Dual-Radius Half-Res HDR Bloom (Bright Extract + 2x H/V Separable Gaussian Blur) */
     gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomA.fbo);
     gl.viewport(0, 0, rtBloomA.w, rtBloomA.h);
     gl.useProgram(progBright);
@@ -588,21 +642,32 @@ export function createBitsCrushGL(canvas) {
     gl.bindVertexArray(fsVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    /* Pass 2b: Horizontal Gaussian Blur -> rtBloomB */
-    gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomB.fbo);
     gl.useProgram(progBlur);
-    gl.bindTexture(gl.TEXTURE_2D, rtBloomA.tex);
     gl.uniform1i(uBlur.tex, 0);
-    gl.uniform2f(uBlur.dir, 1.4 / rtBloomA.w, 0.0);
+
+    // Tight bloom pass (1.8x spread)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomB.fbo);
+    gl.bindTexture(gl.TEXTURE_2D, rtBloomA.tex);
+    gl.uniform2f(uBlur.dir, 1.8 / rtBloomA.w, 0.0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    /* Pass 2c: Vertical Gaussian Blur -> rtBloomA */
     gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomA.fbo);
     gl.bindTexture(gl.TEXTURE_2D, rtBloomB.tex);
-    gl.uniform2f(uBlur.dir, 0.0, 1.4 / rtBloomA.h);
+    gl.uniform2f(uBlur.dir, 0.0, 1.8 / rtBloomA.h);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    /* Pass 3: Final Composite to Screen (Shockwave Warp + Chromatic Aberration + Bloom + Flash) */
+    // Wide atmospheric bloom pass (3.8x spread)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomB.fbo);
+    gl.bindTexture(gl.TEXTURE_2D, rtBloomA.tex);
+    gl.uniform2f(uBlur.dir, 3.8 / rtBloomA.w, 0.0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rtBloomA.fbo);
+    gl.bindTexture(gl.TEXTURE_2D, rtBloomB.tex);
+    gl.uniform2f(uBlur.dir, 0.0, 3.8 / rtBloomA.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    /* Pass 3: Final Composite to Screen (Beat Zoom + Heavy Shockwave Warp + RGB Split + Bloom + Flash) */
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, curW, curH);
     gl.useProgram(progComp);
