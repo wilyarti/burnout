@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.169';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.170';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.169';
+const WASM_URL = './bits_crush.wasm?v=20261219.170';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -35,12 +35,13 @@ const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HE
 
 // C99 core constants (mirrored from core/bits_crush.h)
 const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3;
-const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2;
-const MODE_LABELS = ['🍬 BINARY', '📡 MORSE', '⚙️ SHIFT ASM'];
+const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3;
+const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX'];
 const MODE_DESCS = [
   'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
   'Koch Method CW arcade! Listen to the 650 Hz sidetone and tap · DIT / — DAH paddles to crush falling letters. Level 1–2 shows hints while your ear locks in!',
   'Assembler Barrel-Shifter! Slide register rows (x1–x4) left/right (ROL / ROR) to align every colored bitfield into the TARGET mask, then slam ⚡ FUSE (OR)!',
+  'Audio-First Morse Copy! Each falling signal broadcasts 650 Hz CW audio — listen closely and tap the matching letter to decode & crush it!',
 ];
 const PKT_ACTIVE = 1, PKT_HEX = 2, PKT_GOLDEN = 4, PKT_BOSS = 8;
 const MAX_PACKETS = 16, MAX_FLOATERS = 24, MAX_QUADS = 1024;
@@ -69,6 +70,8 @@ let sfxPtrU32 = 0;
 let typedPtrU8 = 0;
 let morsePtrU8 = 0;
 let shiftRowsPtrU32 = 0;
+let rxChoicesPtrU8 = 0;
+let lastRxSig = '';
 
 let glRenderer = null;
 let fieldH = 330;
@@ -108,7 +111,7 @@ function hydrateSaveIntoWasm() {
   saveView[8] = (raw.targetMode === 'seq' || raw.targetMode === 1) ? 1 : 0;
   saveView[9] = raw.soundOn === false ? 0 : 1;
   saveView[10] = raw.musicOn === false ? 0 : 1;
-  saveView[11] = (raw.gameMode | 0) % 3;
+  saveView[11] = (raw.gameMode | 0) % 4;
 }
 
 function persistWasmSave() {
@@ -404,7 +407,7 @@ function drainSfxQueue() {
         for (let b = 0; b < mLen; b++) {
           const isDah = ((mBits >> (mLen - 1 - b)) & 1) !== 0;
           const dur = isDah ? 0.165 : 0.055;
-          tone(660, dur, 'sine', 0.16, off);
+          tone(660, dur, 'sine', W.bcw_game_mode() === MODE_MORSE_RX ? 0.34 : 0.16, off);
           off += dur + 0.055;
         }
         break;
@@ -472,14 +475,41 @@ function syncShiftRowButtons() {
   }
 }
 
+
+function syncRxButtons() {
+  if (!W) return;
+  const cnt = W.bcw_rx_choice_count();
+  let sig = String(cnt);
+  for (let i = 0; i < cnt; i++) sig += ':' + memU8[rxChoicesPtrU8 + i];
+  if (sig === lastRxSig) return;
+  lastRxSig = sig;
+  const grid = $('bcx-rx-grid');
+  if (!grid) return;
+  grid.replaceChildren();
+  for (let i = 0; i < cnt; i++) {
+    const ch = memU8[rxChoicesPtrU8 + i];
+    const lbl = String.fromCharCode(ch);
+    const btn = h('button', 'bcx-rx-tile', lbl);
+    btn.type = 'button';
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!W) return;
+      ensureAudio();
+      W.bcw_morse_rx_guess(ch);
+      syncHudAndKeys();
+    });
+    grid.appendChild(btn);
+  }
+}
+
 function selectGameMode(mode) {
   if (!W) return;
   W.bcw_set_game_mode(mode);
   persistWasmSave();
   if (!$('bcx-overlay').hidden) {
     $('bcx-ov-desc').textContent = MODE_DESCS[mode] || MODE_DESCS[0];
-    $('bcx-ov-title').textContent = mode === MODE_MORSE ? '📡 MORSE CRUSH ⚡'
-      : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡');
+    $('bcx-ov-title').textContent = mode === MODE_MORSE ? '📡 MORSE TX ⚡'
+      : (mode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡' : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡'));
   }
   syncHudAndKeys();
 }
@@ -634,6 +664,8 @@ function syncHudAndKeys() {
   $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
   $('bcx-morse-deck').hidden = mode !== MODE_MORSE;
   $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
+  $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX;
+  if (musicGain) musicGain.gain.value = (mode === MODE_MORSE_RX) ? 0.10 : 0.38;
   $('bcx-gamemode-btn').textContent = MODE_LABELS[mode] || MODE_LABELS[0];
   document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
     btn.classList.toggle('is-active', Number(btn.dataset.mode) === mode);
@@ -648,6 +680,12 @@ function syncHudAndKeys() {
     $('bcx-reg-hex').textContent = 'CW 650Hz';
     $('bcx-reg-caret').hidden = true;
     $('bcx-reg-enter').hidden = mLen === 0;
+  } else if (mode === MODE_MORSE_RX) {
+    $('bcx-reg-val').textContent = '🎧 LISTEN';
+    $('bcx-reg-hex').textContent = 'CW RX 650Hz';
+    $('bcx-reg-caret').hidden = true;
+    $('bcx-reg-enter').hidden = true;
+    syncRxButtons();
   } else if (mode === MODE_SHIFT) {
     const target = W.bcw_shift_target();
     const sel = W.bcw_shift_sel();
@@ -785,7 +823,7 @@ function renderTextOverlay(dpr) {
   ctx.translate(shakeX, shakeY);
 
   // 1. Packet labels (decimal / hex numbers, boss crown, sequential target caret)
-  const seqTargetId = saveView[8] ? W.bcw_active_target_id() : 0;
+  const seqTargetId = (saveView[8] || W.bcw_game_mode() === MODE_MORSE_RX) ? W.bcw_active_target_id() : 0;
   const laneW = FIELD_W / LANES;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -817,10 +855,12 @@ function renderTextOverlay(dpr) {
     }
 
     ctx.globalAlpha = isSeqWait ? 0.58 : 1.0;
-    const isMorseMode = W.bcw_game_mode() === MODE_MORSE;
-    const label = isMorseMode
-      ? String.fromCharCode(val)
-      : (isHex ? `0x${val.toString(16).toUpperCase().padStart(2, '0')}` : String(val));
+    const curMode = W.bcw_game_mode();
+    const isMorseMode = curMode === MODE_MORSE;
+    const isMorseRx = curMode === MODE_MORSE_RX;
+    const label = isMorseRx
+      ? (isSeqActive ? '🔊' : '📡')
+      : (isMorseMode ? String.fromCharCode(val) : (isHex ? `0x${val.toString(16).toUpperCase().padStart(2, '0')}` : String(val)));
 
     const fontPx = Math.round((isBoss ? 22 : (isMorseMode ? 22 : 19)) * Math.min(sx, 1.15));
     ctx.font = `900 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -1184,7 +1224,7 @@ function wireEvents() {
   $('bcx-gamemode-btn').addEventListener('click', () => {
     if (!W) return;
     ensureAudio();
-    selectGameMode((W.bcw_game_mode() + 1) % 3);
+    selectGameMode((W.bcw_game_mode() + 1) % 4);
   });
 
   // Morse Iambic Paddles (instant pointerdown)
@@ -1208,6 +1248,14 @@ function wireEvents() {
     ensureAudio();
     W.bcw_morse_commit();
     syncHudAndKeys();
+  });
+
+  // Morse RX Replay button
+  $('bcx-rx-replay').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_morse_rx_replay();
   });
 
   // Shift Crush ASM Paddles (instant pointerdown)
@@ -1282,7 +1330,13 @@ function wireEvents() {
         if (e.key === '-' || k === 'x' || e.key === 'ArrowRight') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(1); syncHudAndKeys(); return; }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); syncHudAndKeys(); return; }
         if (e.key === 'Backspace') { e.preventDefault(); W.bcw_clear_reg(); syncHudAndKeys(); return; }
-      } else if (mode === MODE_SHIFT) {
+      } else if (mode === MODE_MORSE_RX) {
+    $('bcx-reg-val').textContent = '🎧 LISTEN';
+    $('bcx-reg-hex').textContent = 'CW RX 650Hz';
+    $('bcx-reg-caret').hidden = true;
+    $('bcx-reg-enter').hidden = true;
+    syncRxButtons();
+  } else if (mode === MODE_SHIFT) {
         if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), -1); syncHudAndKeys(); return; }
         if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), 1); syncHudAndKeys(); return; }
         if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + W.bcw_shift_row_count() - 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
@@ -1384,6 +1438,7 @@ async function boot() {
   saveView = new Uint32Array(buf, W.bcw_save_ptr(), 12);
   morsePtrU8 = W.bcw_morse_ptr();
   shiftRowsPtrU32 = W.bcw_shift_rows_ptr() >>> 2;
+  rxChoicesPtrU8 = W.bcw_rx_choices_ptr();
   quadsView = new Float32Array(buf, W.bcw_quads_ptr(), MAX_QUADS * 12);
   postfxView = new Float32Array(buf, W.bcw_postfx_ptr(), 16);
   packetsPtrU32 = W.bcw_packets_ptr() >>> 2;

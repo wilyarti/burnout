@@ -29,6 +29,8 @@ object NativeCore {
     external fun shiftSelect(row: Int)
     external fun shiftSlide(row: Int, dir: Int)
     external fun shiftFuse(): Int
+    external fun morseRxGuess(ch: Int): Int
+    external fun morseRxReplay()
 
     external fun readHud(outArr: IntArray)
     external fun drainSfx(outArr: IntArray): Int
