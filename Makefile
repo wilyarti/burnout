@@ -10,7 +10,12 @@ WASM_FLAGS := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
   -Wl,--initial-memory=131072 -Wl,--max-memory=131072 -Wl,-z,stack-size=16384
 
-all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm
+WASM_FLAGS_256K := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisibility=hidden \
+  -mbulk-memory -Wall -Wextra -Wpedantic -ffile-prefix-map=$(CURDIR)=. \
+  -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
+  -Wl,--initial-memory=262144 -Wl,--max-memory=262144 -Wl,-z,stack-size=16384
+
+all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm web/bits_crush.wasm
 
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
@@ -33,6 +38,9 @@ web/bit_puzzle.wasm: core/bit_puzzle.c core/util.c core/bit_puzzle.h core/util.h
 web/asm_env.wasm: core/asm_env.c core/asm_env.h
 	$(CLANG) $(WASM_FLAGS) core/asm_env.c -o $@
 
+web/bits_crush.wasm: core/bits_crush.c core/bits_crush.h
+	$(CLANG) $(WASM_FLAGS_256K) core/bits_crush.c -o $@
+
 verify: tools/verify_score
 
 tools/verify_score: tools/verify_score.c $(SRC) $(HDRS)
@@ -53,9 +61,13 @@ tests/test_core: tests/test_core.c $(SRC) core/refresh.c core/ref_lib.c core/mod
 tests/test_asm_env: tests/test_asm_env.c core/asm_env.c core/asm_env.h
 	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_asm_env.c core/asm_env.c -o $@
 
-test: tests/test_core tests/test_asm_env tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm
+tests/test_bits_crush: tests/test_bits_crush.c core/bits_crush.c core/bits_crush.h
+	$(CC) -std=c99 -O1 -g -Wall -Wextra -Wpedantic -fsanitize=address,undefined tests/test_bits_crush.c core/bits_crush.c -o $@
+
+test: tests/test_core tests/test_asm_env tests/test_bits_crush tools/verify_score tools/econ_sim web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm web/bits_crush.wasm
 	./tests/test_core
 	./tests/test_asm_env
+	./tests/test_bits_crush
 	./tools/econ_sim
 	python3 tests/test_rules_v2_grep.py
 	python3 tests/test_leaderboard.py
@@ -74,6 +86,6 @@ mcp: web/refresh.wasm web/core.wasm
 	node tools/burnout_mcp.mjs
 
 clean:
-	rm -f tests/test_core tests/test_asm_env tools/verify_score tools/econ_sim tools/gen_course_map
+	rm -f tests/test_core tests/test_asm_env tests/test_bits_crush tools/verify_score tools/econ_sim tools/gen_course_map
 
 .PHONY: all verify econ test serve telemetry mcp clean

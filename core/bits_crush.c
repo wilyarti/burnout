@@ -1,0 +1,1269 @@
+/* BURNOUT: BITS CRUSH — Pure Freestanding C99 Core (Zero malloc, Zero libc, Single g_machine).
+ * Compiles to standalone WASM32 (-nostdlib -ffreestanding) and native Android NDK ARM64.
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
+
+#include "bits_crush.h"
+
+#if defined(__wasm__)
+#define BC_EXPORT __attribute__((visibility("default")))
+#else
+#define BC_EXPORT
+#endif
+
+/* Single Mega-Struct holding 100% of Bits Crush state (zero heap allocation) */
+static bc_machine_t g_machine;
+
+/* Fixed rainbow place-value colors (0xRRGGBBAA): bit 0 (1)=Blue .. bit 7 (128)=Red */
+static const uint32_t k_bit_colors[8] = {
+  0x3D5AFEFFu, /* 1   Blue   */
+  0x0094FFFFu, /* 2   Sky    */
+  0x00FFE6FFu, /* 4   Aqua   */
+  0x00FF59FFu, /* 8   Green  */
+  0x4AFF00FFu, /* 16  Lime   */
+  0xE6FF00FFu, /* 32  Yellow */
+  0xFF9C00FFu, /* 64  Orange */
+  0xFF2929FFu, /* 128 Red    */
+};
+
+typedef struct {
+  uint32_t bits;
+  uint32_t max_val;
+  uint32_t clears;
+  float    speed;
+  float    spawn_ms;
+  uint32_t boss_bits;
+  uint32_t boss_min;
+  uint32_t boss_max;
+} bc_level_def_t;
+
+static const bc_level_def_t k_levels[8] = {
+  { 3u,   7u, 22u, 20.0f, 1450.0f, 5u,  16u,  31u },
+  { 4u,  15u, 26u, 23.0f, 1420.0f, 6u,  33u,  63u },
+  { 5u,  23u, 30u, 27.0f, 1480.0f, 7u,  65u, 127u },
+  { 5u,  31u, 35u, 31.0f, 1500.0f, 7u,  70u, 127u },
+  { 6u,  63u, 40u, 34.0f, 1520.0f, 8u, 130u, 255u },
+  { 6u,  63u, 45u, 37.0f, 1500.0f, 8u, 140u, 255u },
+  { 7u, 127u, 50u, 40.0f, 1460.0f, 8u, 165u, 255u },
+  { 8u, 255u, 56u, 43.0f, 1420.0f, 8u, 175u, 255u },
+};
+
+static const uint32_t k_easy_lv1[10] = { 1u, 2u, 4u, 3u, 5u, 6u, 1u, 2u, 4u, 7u };
+static const uint32_t k_easy_lv2[12] = { 1u, 2u, 4u, 8u, 3u, 5u, 6u, 9u, 10u, 12u, 7u, 15u };
+
+/* ---------- Freestanding Math & Zero-Alloc Helpers ---------- */
+static void bc_zero(void *dst, uint32_t bytes) {
+  uint8_t *p = (uint8_t *)dst;
+  for (uint32_t i = 0; i < bytes; i++) p[i] = 0;
+}
+
+static float bc_clampf(float v, float lo, float hi) {
+  return v < lo ? lo : (v > hi ? hi : v);
+}
+
+static float bc_sinf(float x) {
+  const float pi = 3.14159265f;
+  const float two_pi = 6.28318531f;
+  while (x > pi) x -= two_pi;
+  while (x < -pi) x += two_pi;
+  /* Bhaskara / parabolic-refined fast sine */
+  float y = (1.27323954f * x) - (0.405284735f * x * (x < 0.0f ? -x : x));
+  return 0.225f * (y * (y < 0.0f ? -y : y) - y) + y;
+}
+
+static float bc_cosf(float x) {
+  return bc_sinf(x + 1.57079633f);
+}
+
+static float bc_sqrtf(float x) {
+  if (x <= 0.0f) return 0.0f;
+  float r = x;
+  for (int i = 0; i < 6; i++) r = 0.5f * (r + x / r);
+  return r;
+}
+
+static float bc_atan2f(float y, float x) {
+  const float pi = 3.14159265f;
+  const float half_pi = 1.57079633f;
+  if (x == 0.0f) return y > 0.0f ? half_pi : (y < 0.0f ? -half_pi : 0.0f);
+  float ax = x < 0.0f ? -x : x;
+  float ay = y < 0.0f ? -y : y;
+  float a = (ax < ay ? ax / ay : ay / ax);
+  float s = a * a;
+  float r = ((-0.0464964749f * s + 0.15931422f) * s - 0.327622764f) * s * a + a;
+  if (ay > ax) r = half_pi - r;
+  if (x < 0.0f) r = pi - r;
+  if (y < 0.0f) r = -r;
+  return r;
+}
+
+/* xorshift32 deterministic PRNG */
+static uint32_t bc_rng_u32(bc_machine_t *m) {
+  uint32_t x = m->rng_state ? m->rng_state : 0xA3C59AC3u;
+  x ^= x << 13;
+  x ^= x >> 17;
+  x ^= x << 5;
+  m->rng_state = x;
+  return x;
+}
+
+static float bc_rng_f01(bc_machine_t *m) {
+  return (float)(bc_rng_u32(m) & 0x00FFFFFFu) / 16777216.0f;
+}
+
+static uint32_t bc_popcount(uint32_t v) {
+  uint32_t c = 0;
+  while (v) { c += v & 1u; v >>= 1; }
+  return c;
+}
+
+static uint32_t bc_top_bit_color(uint32_t val) {
+  for (int b = 7; b >= 0; b--) {
+    if ((val >> (uint32_t)b) & 1u) return k_bit_colors[b];
+  }
+  return k_bit_colors[0];
+}
+
+static float bc_lane_x(uint32_t lane) {
+  const float pad = 56.0f;
+  const float span = BC_FIELD_W - pad * 2.0f;
+  return pad + (span * (float)lane) / (float)(BC_LANES - 1u);
+}
+
+static bc_level_def_t bc_get_level_def(uint32_t lv) {
+  if (lv == 0u) lv = 1u;
+  if (lv <= 8u) return k_levels[lv - 1u];
+  uint32_t extra = lv - 8u;
+  bc_level_def_t d;
+  d.bits = 8u;
+  d.max_val = 255u;
+  d.clears = 56u + extra * 8u;
+  d.speed = 43.0f + (float)extra * 2.5f;
+  if (d.speed > 62.0f) d.speed = 62.0f;
+  d.spawn_ms = 1420.0f - (float)extra * 45.0f;
+  if (d.spawn_ms < 980.0f) d.spawn_ms = 980.0f;
+  d.boss_bits = 8u;
+  d.boss_min = 180u;
+  d.boss_max = 255u;
+  return d;
+}
+
+static int bc_has_passive(const bc_machine_t *m, uint32_t mask) {
+  return (m->save.passives_mask & mask) != 0u;
+}
+
+/* ---------- Event Queues (SFX + Haptics & Google Play Games v2) ---------- */
+static void bc_emit_sfx(bc_machine_t *m, uint32_t type, uint32_t arg0, uint32_t arg1) {
+  if (m->sfx_count < BC_MAX_SFX_EVENTS) {
+    bc_sfx_event_t *e = &m->sfx_queue[m->sfx_count++];
+    e->type = type;
+    e->arg0 = arg0;
+    e->arg1 = arg1;
+  }
+}
+
+static void bc_emit_pgs(bc_machine_t *m, uint32_t type, uint32_t id, uint32_t value) {
+  if (m->pgs_count < BC_MAX_PGS_EVENTS) {
+    bc_pgs_event_t *e = &m->pgs_queue[m->pgs_count++];
+    e->type = type;
+    e->id = id;
+    e->value = value;
+  }
+}
+
+/* ---------- Visual FX Emitters (Zero-Alloc Fixed Pools) ---------- */
+static void bc_add_ring(bc_machine_t *m, float x, float y, uint32_t rgba, float max_r) {
+  for (uint32_t i = 0; i < BC_MAX_RINGS; i++) {
+    if (!m->rings[i].active) {
+      bc_ring_t *r = &m->rings[i];
+      r->active = 1u;
+      r->color_rgba = rgba;
+      r->x = x; r->y = y;
+      r->r = 8.0f; r->max_r = max_r;
+      r->life_ms = 0.0f; r->max_ms = 380.0f;
+      return;
+    }
+  }
+}
+
+static void bc_add_laser(bc_machine_t *m, float x1, float y1, float x2, float y2, uint32_t rgba) {
+  for (uint32_t i = 0; i < BC_MAX_LASERS; i++) {
+    if (!m->lasers[i].active) {
+      bc_laser_t *l = &m->lasers[i];
+      l->active = 1u;
+      l->color_rgba = rgba;
+      l->x1 = x1; l->y1 = y1; l->x2 = x2; l->y2 = y2;
+      l->life_ms = 0.0f; l->max_ms = 260.0f;
+      return;
+    }
+  }
+}
+
+static void bc_add_floater(bc_machine_t *m, float x, float y, uint32_t code,
+                           uint32_t arg0, uint32_t arg1, uint32_t rgba) {
+  for (uint32_t i = 0; i < BC_MAX_FLOATERS; i++) {
+    if (!m->floaters[i].active) {
+      bc_floater_t *f = &m->floaters[i];
+      f->active = 1u;
+      f->code = code;
+      f->arg0 = arg0;
+      f->arg1 = arg1;
+      f->color_rgba = rgba;
+      f->x = x; f->y = y;
+      f->life_ms = 0.0f; f->max_ms = 960.0f;
+      return;
+    }
+  }
+}
+
+static void bc_trigger_shockwave(bc_machine_t *m, float x, float y, float dur_ms, float chroma_ms) {
+  m->shock_x = bc_clampf(x / BC_FIELD_W, 0.05f, 0.95f);
+  m->shock_y = bc_clampf(y / m->field_h, 0.05f, 0.95f);
+  m->shock_ms = dur_ms;
+  m->shock_max_ms = dur_ms;
+  if (chroma_ms > m->chroma_ms) m->chroma_ms = chroma_ms;
+}
+
+static void bc_burst_particles(bc_machine_t *m, float x, float y, uint32_t rgba,
+                               uint32_t count, int rainbow, uint32_t coins_count) {
+  if (bc_has_passive(m, BC_PASSIVE_PRISM_FX)) {
+    count = (count * 14u) / 10u;
+    rainbow = 1;
+  }
+  uint32_t spawned = 0;
+  for (uint32_t i = 0; i < BC_MAX_PARTICLES && spawned < count; i++) {
+    if (!m->particles[i].active) {
+      bc_particle_t *pt = &m->particles[i];
+      float ang = (6.28318531f * (float)spawned) / (float)(count > 0u ? count : 1u)
+                  + (bc_rng_f01(m) - 0.5f) * 0.6f;
+      float spd = 95.0f + bc_rng_f01(m) * 280.0f;
+      pt->active = 1u;
+      pt->kind = (bc_rng_f01(m) < 0.48f) ? BC_PT_STAR : BC_PT_SHARD;
+      pt->color_rgba = rainbow ? k_bit_colors[bc_rng_u32(m) & 7u] : rgba;
+      pt->x = x; pt->y = y;
+      pt->vx = bc_cosf(ang) * spd;
+      pt->vy = bc_sinf(ang) * spd - 55.0f;
+      pt->r = 4.0f + bc_rng_f01(m) * 6.5f;
+      pt->rot = bc_rng_f01(m) * 6.28318531f;
+      pt->vrot = (bc_rng_f01(m) - 0.5f) * 14.0f;
+      pt->life_ms = 0.0f;
+      pt->max_ms = 460.0f + bc_rng_f01(m) * 380.0f;
+      spawned++;
+    }
+  }
+  /* Magnetic gold coins curving up toward the top coin counter! */
+  uint32_t c_spawned = 0;
+  for (uint32_t i = 0; i < BC_MAX_PARTICLES && c_spawned < coins_count; i++) {
+    if (!m->particles[i].active) {
+      bc_particle_t *pt = &m->particles[i];
+      pt->active = 1u;
+      pt->kind = BC_PT_COIN;
+      pt->color_rgba = 0xFFD43BFFu;
+      pt->x = x + (bc_rng_f01(m) - 0.5f) * 28.0f;
+      pt->y = y + (bc_rng_f01(m) - 0.5f) * 18.0f;
+      pt->vx = (bc_rng_f01(m) - 0.5f) * 180.0f;
+      pt->vy = -90.0f - bc_rng_f01(m) * 120.0f;
+      pt->r = 8.5f;
+      pt->rot = bc_rng_f01(m) * 6.28318531f;
+      pt->vrot = 12.0f;
+      pt->life_ms = 0.0f;
+      pt->max_ms = 680.0f + (float)c_spawned * 45.0f;
+      c_spawned++;
+    }
+  }
+}
+
+/* ---------- Queries ---------- */
+uint32_t bc_enabled_bits(const bc_machine_t *m) {
+  bc_level_def_t def = bc_get_level_def(m->level);
+  uint32_t needed = def.bits;
+  if (m->gatekeeper_active) {
+    uint32_t bbits = def.boss_bits;
+    for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+      if ((m->packets[i].flags & (BC_PKT_ACTIVE | BC_PKT_BOSS)) == (BC_PKT_ACTIVE | BC_PKT_BOSS)) {
+        bbits = m->packets[i].boss_bits;
+        break;
+      }
+    }
+    if (bbits > needed) needed = bbits;
+  }
+  return needed > 4u ? 8u : 4u;
+}
+
+uint32_t bc_level_clears_target(uint32_t lv) {
+  return bc_get_level_def(lv).clears;
+}
+
+uint32_t bc_level_bits(uint32_t lv) {
+  return bc_get_level_def(lv).bits;
+}
+
+float bc_current_bpm(const bc_machine_t *m) {
+  float bpm = 114.0f + (float)(m->level > 0u ? m->level - 1u : 0u) * 7.0f;
+  if (bpm > 168.0f) bpm = 168.0f;
+  if (m->fever_ms > 0.0f) bpm += 12.0f;
+  if (m->gatekeeper_active) bpm += 8.0f;
+  if (m->freeze_ms > 0.0f) bpm *= 0.68f;
+  return bpm;
+}
+
+static int bc_active_target_idx(const bc_machine_t *m) {
+  int best = -1;
+  float best_y = -1e9f;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if ((m->packets[i].flags & BC_PKT_ACTIVE) && m->packets[i].y > best_y) {
+      best_y = m->packets[i].y;
+      best = (int)i;
+    }
+  }
+  return best;
+}
+
+uint32_t bc_active_target_id(const bc_machine_t *m) {
+  int idx = bc_active_target_idx(m);
+  return idx >= 0 ? m->packets[idx].id : 0u;
+}
+
+static uint32_t bc_active_packet_count(const bc_machine_t *m) {
+  uint32_t c = 0;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if (m->packets[i].flags & BC_PKT_ACTIVE) c++;
+  }
+  return c;
+}
+
+/* ---------- Spawning & Gatekeeper ---------- */
+static uint32_t bc_pick_free_lane(bc_machine_t *m) {
+  uint32_t occ = 0;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if ((m->packets[i].flags & BC_PKT_ACTIVE) && m->packets[i].y < 92.0f) {
+      occ |= (1u << m->packets[i].lane);
+    }
+  }
+  uint32_t free_lanes[BC_LANES];
+  uint32_t fn = 0;
+  for (uint32_t l = 0; l < BC_LANES; l++) {
+    if (((occ >> l) & 1u) == 0u) free_lanes[fn++] = l;
+  }
+  if (fn > 0u) return free_lanes[bc_rng_u32(m) % fn];
+  return bc_rng_u32(m) % BC_LANES;
+}
+
+static void bc_spawn_packet(bc_machine_t *m) {
+  if (m->gatekeeper_active) return;
+  bc_level_def_t def = bc_get_level_def(m->level);
+  uint32_t max_on = m->level <= 2u ? 5u : 6u;
+  if (bc_active_packet_count(m) >= max_on) return;
+
+  int slot = -1;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if ((m->packets[i].flags & BC_PKT_ACTIVE) == 0u) { slot = (int)i; break; }
+  }
+  if (slot < 0) return;
+
+  uint32_t val;
+  if (m->level == 1u) {
+    val = k_easy_lv1[bc_rng_u32(m) % 10u];
+  } else if (m->level == 2u && bc_rng_f01(m) < 0.72f) {
+    val = k_easy_lv2[bc_rng_u32(m) % 12u];
+  } else {
+    val = 1u + (bc_rng_u32(m) % def.max_val);
+  }
+
+  /* 28% chance to echo an existing packet's value for juicy multi-crush chains */
+  uint32_t cnt = bc_active_packet_count(m);
+  if (cnt > 0u && bc_rng_f01(m) < 0.28f) {
+    uint32_t pick = bc_rng_u32(m) % cnt;
+    uint32_t seen = 0;
+    for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+      if (m->packets[i].flags & BC_PKT_ACTIVE) {
+        if (seen == pick) { val = m->packets[i].val; break; }
+        seen++;
+      }
+    }
+  }
+  if (val == m->reg && val > 1u) val = (val ^ 1u) ? (val ^ 1u) : 1u;
+
+  float gold_odds = (m->fever_ms > 0.0f ? 0.34f : 0.12f)
+                    * (bc_has_passive(m, BC_PASSIVE_GOLD_MAGNET) ? 1.9f : 1.0f);
+  uint32_t flags = BC_PKT_ACTIVE;
+  if (m->save.hex_mode) flags |= BC_PKT_HEX;
+  if (bc_rng_f01(m) < gold_odds) flags |= BC_PKT_GOLDEN;
+
+  bc_packet_t *p = &m->packets[slot];
+  p->id = m->next_id++;
+  p->flags = flags;
+  p->lane = bc_pick_free_lane(m);
+  p->val = val;
+  p->boss_bits = def.bits;
+  p->y = -26.0f;
+  p->speed = def.speed * (0.9f + bc_rng_f01(m) * 0.24f);
+  p->born_ms = m->now_ms;
+  p->scale = 1.0f;
+}
+
+static void bc_spawn_gatekeeper(bc_machine_t *m) {
+  bc_level_def_t def = bc_get_level_def(m->level);
+  m->gatekeeper_active = 1u;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if (m->packets[i].flags & BC_PKT_ACTIVE) {
+      bc_burst_particles(m, bc_lane_x(m->packets[i].lane), m->packets[i].y, 0xFFD43BFFu, 12u, 1, 0u);
+      m->packets[i].flags = 0u;
+    }
+  }
+  m->reg = 0u;
+  m->typed_len = 0u;
+
+  uint32_t span = def.boss_max >= def.boss_min ? (def.boss_max - def.boss_min + 1u) : 1u;
+  uint32_t val = def.boss_min + (bc_rng_u32(m) % span);
+  for (int tries = 0; tries < 10; tries++) {
+    uint32_t cand = def.boss_min + (bc_rng_u32(m) % span);
+    if (bc_popcount(cand) >= 3u) { val = cand; break; }
+  }
+
+  bc_packet_t *p = &m->packets[0];
+  p->id = m->next_id++;
+  p->flags = BC_PKT_ACTIVE | BC_PKT_BOSS | (m->save.hex_mode ? BC_PKT_HEX : 0u);
+  p->lane = 2u;
+  p->val = val;
+  p->boss_bits = def.boss_bits;
+  p->y = -28.0f;
+  p->speed = def.speed * 0.62f;
+  if (p->speed < 18.0f) p->speed = 18.0f;
+  p->born_ms = m->now_ms;
+  p->scale = 1.25f;
+
+  m->shake_ms = 320.0f;
+  m->shake_mag = 7.0f;
+  bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, 40.0f, 420.0f, 160.0f);
+  bc_emit_sfx(m, BC_SFX_BOSS_SPAWN, def.boss_bits, m->level + 1u);
+}
+
+static void bc_trigger_fever(bc_machine_t *m) {
+  m->fever = 100.0f;
+  m->fever_ms = 8500.0f;
+  m->shake_ms = 360.0f;
+  m->shake_mag = 8.0f;
+  m->flash_ms = 240.0f;
+  bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, m->field_h * 0.5f, 520.0f, 220.0f);
+  bc_add_ring(m, BC_FIELD_W * 0.5f, m->field_h * 0.5f, 0xFF3DB4FFu, 280.0f);
+  bc_burst_particles(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, 0xFFD43BFFu, 48u, 1, 0u);
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.35f, BC_CALL_FEVER, 0u, 0u, 0xFFD43BFFu);
+  bc_emit_sfx(m, BC_SFX_FEVER, 0u, 0u);
+  bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_SUGAR_FEVER, 1u);
+}
+
+static void bc_on_level_up(bc_machine_t *m) {
+  m->gatekeeper_active = 0u;
+  m->gatekeepers_beaten++;
+  m->level++;
+  m->level_clears = 0u;
+  if (m->level > m->save.best_level) m->save.best_level = m->level;
+
+  m->save.crates += 1u;
+  m->save.spins += 1u;
+  uint32_t bonus_coins = 80u + m->level * 20u;
+  m->save.coins += bonus_coins;
+  m->run_coins += bonus_coins;
+
+  m->flash_ms = 320.0f;
+  m->shake_ms = 380.0f;
+  m->shake_mag = 8.0f;
+  bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, 560.0f, 240.0f);
+  bc_burst_particles(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, 0xFFD43BFFu, 72u, 1, 10u);
+  bc_add_ring(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, 0xFFD43BFFu, 280.0f);
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.36f, BC_CALL_LEVEL_UP, m->level, bonus_coins, 0xFFD43BFFu);
+  bc_emit_sfx(m, BC_SFX_LEVEL_UP, m->level, bonus_coins);
+
+  bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_FIRST_BOSS, 1u);
+  if (m->gatekeepers_beaten >= 5u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_BOSS_5, 1u);
+  if (m->level >= 8u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_BYTE_MASTER, 1u);
+  bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+  m->spawn_timer_ms = 900.0f;
+}
+
+static void bc_game_over(bc_machine_t *m) {
+  m->phase = BC_PHASE_OVER;
+  m->gatekeeper_active = 0u;
+  if (m->score > m->save.best_score) m->save.best_score = m->score;
+  bc_emit_pgs(m, BC_PGS_SUBMIT_SCORE, m->save.hex_mode * 2u + m->save.target_mode, m->score);
+  bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+}
+
+static void bc_on_packet_breach(bc_machine_t *m, const bc_packet_t *p) {
+  bc_emit_sfx(m, BC_SFX_DAMAGE, (p->flags & BC_PKT_BOSS) ? 1u : 0u, 0u);
+  m->shake_ms = 340.0f;
+  m->shake_mag = 9.0f;
+  m->chroma_ms = 220.0f;
+  m->combo = 0u;
+  m->combo_ms = 0.0f;
+  bc_burst_particles(m, bc_lane_x(p->lane), m->danger_y, 0xFF3B5CFFu, 32u, 0, 0u);
+
+  if (p->flags & BC_PKT_BOSS) {
+    m->gatekeeper_active = 0u;
+    m->level_clears = m->level_clears > 3u ? (m->level_clears - 3u) : 0u;
+    bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, BC_CALL_BOSS_ESCAPED, 3u, 0u, 0xFF3B5CFFu);
+  } else {
+    bc_add_floater(m, bc_lane_x(p->lane), m->danger_y - 24.0f, BC_CALL_SHIELD_HIT, 0u, 0u, 0xFF3B5CFFu);
+  }
+  if (m->shields > 0u) m->shields--;
+  if (m->shields == 0u) bc_game_over(m);
+}
+
+/* ---------- Core Matching Logic ---------- */
+static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
+  if (m->phase != BC_PHASE_PLAYING) return 0u;
+  int hit_indices[BC_MAX_PACKETS];
+  uint32_t hit_count = 0u;
+
+  if (forced_idx >= 0 && (m->packets[forced_idx].flags & BC_PKT_ACTIVE)) {
+    hit_indices[hit_count++] = forced_idx;
+  } else if (m->save.target_mode == 1u) {
+    int act = bc_active_target_idx(m);
+    if (act >= 0 && m->packets[act].val == m->reg) {
+      hit_indices[hit_count++] = act;
+    }
+  } else {
+    for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+      if ((m->packets[i].flags & BC_PKT_ACTIVE) && m->packets[i].val == m->reg) {
+        hit_indices[hit_count++] = (int)i;
+      }
+    }
+  }
+  if (hit_count == 0u) return 0u;
+
+  int cleared_boss = 0;
+  float last_px = BC_FIELD_W * 0.5f;
+  float last_py = m->field_h * 0.5f;
+
+  for (uint32_t hi = 0; hi < hit_count; hi++) {
+    bc_packet_t *p = &m->packets[hit_indices[hi]];
+    float px = bc_lane_x(p->lane);
+    float py = p->y;
+    last_px = px; last_py = py;
+    int is_boss = (p->flags & BC_PKT_BOSS) != 0u;
+    int is_gold = (p->flags & BC_PKT_GOLDEN) != 0u;
+    uint32_t col = is_boss ? 0xFFD43BFFu : (is_gold ? 0xFFE44DFFu : bc_top_bit_color(p->val));
+
+    bc_add_laser(m, BC_FIELD_W * 0.5f, m->field_h - 8.0f, px, py, col);
+    uint32_t coin_fx = is_boss ? 10u : (is_gold ? 6u : (hit_count > 1u ? 4u : 2u));
+    bc_burst_particles(m, px, py, col, is_boss ? 64u : 30u, is_boss || hit_count > 1u, coin_fx);
+    bc_add_ring(m, px, py, col, is_boss ? 160.0f : 92.0f);
+
+    float elapsed = m->now_ms - p->born_ms;
+    float since_last = m->now_ms - m->last_kill_ms;
+    if (since_last < elapsed) elapsed = since_last;
+    if (elapsed < 150.0f) elapsed = 150.0f;
+    if (elapsed < m->fastest_ms) m->fastest_ms = elapsed;
+
+    float timing_mult = 1.0f;
+    uint32_t timing_tier = 0u;
+    if (elapsed < 1100.0f) {
+      timing_mult = bc_has_passive(m, BC_PASSIVE_FAST_BONUS) ? 3.5f : 3.0f;
+      timing_tier = 3u;
+    } else if (elapsed < 2000.0f) {
+      timing_mult = bc_has_passive(m, BC_PASSIVE_FAST_BONUS) ? 2.3f : 2.0f;
+      timing_tier = 2u;
+    } else if (elapsed < 3200.0f) {
+      timing_mult = 1.5f;
+      timing_tier = 1u;
+    }
+
+    m->combo++;
+    if (m->combo > m->max_combo) m->max_combo = m->combo;
+    m->combo_ms = m->combo_max_ms;
+    m->total_clears++;
+
+    uint32_t combo_mult = 1u + (m->combo / 2u);
+    if (combo_mult > 20u) combo_mult = 20u;
+    uint32_t fever_mult = m->fever_ms > 0.0f ? 2u : 1u;
+    float prism_mult = bc_has_passive(m, BC_PASSIVE_PRISM_FX) ? 1.1f : 1.0f;
+    uint32_t boss_mult = is_boss ? 5u : 1u;
+    float base_pts = (float)((60u + m->level * 25u) * boss_mult);
+    uint32_t pts = (uint32_t)(base_pts * (float)combo_mult * timing_mult * (float)fever_mult
+                              * prism_mult * (float)(hit_count > 1u ? hit_count : 1u));
+    m->score += pts;
+
+    uint32_t coins = (is_gold ? 18u : 4u) * fever_mult + (timing_tier >= 2u ? 4u : 0u) + (is_boss ? 50u : 0u);
+    if (hit_count > 1u) coins += 12u * hit_count;
+    m->save.coins += coins;
+    m->run_coins += coins;
+    if (is_gold) bc_emit_sfx(m, BC_SFX_COIN, coins, 0u);
+
+    if (m->fever_ms <= 0.0f) {
+      float f_gain = (float)(9u + timing_tier * 3u + (hit_count > 1u ? 10u : 0u))
+                     * (bc_has_passive(m, BC_PASSIVE_FEVER_FAST) ? 1.28f : 1.0f);
+      m->fever += f_gain;
+      if (m->fever >= 100.0f) bc_trigger_fever(m);
+    }
+
+    if (m->combo > 0u && (m->combo % 10u) == 0u) {
+      m->save.spins++;
+      bc_add_floater(m, BC_FIELD_W * 0.5f, 76.0f, BC_CALL_FREE_SPIN, m->combo, 0u, 0xFF79D1FFu);
+      bc_emit_sfx(m, BC_SFX_COIN, m->combo, 1u);
+    }
+
+    uint32_t call_code = BC_CALL_PTS;
+    if (is_boss) call_code = BC_CALL_BOSS_CRUSHED;
+    else if (hit_count > 1u) call_code = BC_CALL_MULTI;
+    else if (m->combo >= 4u) {
+      uint32_t ci = m->combo / 3u;
+      if (ci > 6u) ci = 6u;
+      call_code = BC_CALL_SWEET + ci;
+    }
+    bc_add_floater(m, px, py - 10.0f, call_code, hit_count > 1u ? hit_count : pts, timing_tier, col);
+
+    if (m->total_clears == 1u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_FIRST_CRUSH, 1u);
+    if (m->combo == 10u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_CHAIN_10, 1u);
+    if (m->combo == 25u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_CHAIN_25, 1u);
+
+    if (is_boss) cleared_boss = 1;
+    else m->level_clears++;
+
+    bc_emit_sfx(m, BC_SFX_MATCH, m->combo, timing_tier);
+    p->flags = 0u;
+  }
+
+  /* Over-the-top impact juice: hit-stop + shockwave + chromatic aberration */
+  if (hit_count > 1u || cleared_boss) {
+    bc_emit_sfx(m, BC_SFX_MULTI_KILL, hit_count, 0u);
+    m->hitstop_ms = cleared_boss ? 55.0f : 28.0f;
+    m->shake_ms = cleared_boss ? 340.0f : 240.0f;
+    m->shake_mag = cleared_boss ? 9.0f : 6.0f;
+    m->flash_ms = cleared_boss ? 220.0f : 110.0f;
+    bc_trigger_shockwave(m, last_px, last_py, 440.0f, 180.0f);
+  } else {
+    m->shake_ms = 90.0f;
+    m->shake_mag = 2.5f;
+    bc_trigger_shockwave(m, last_px, last_py, 260.0f, 70.0f);
+  }
+
+  m->reg = 0u;
+  m->typed_len = 0u;
+  m->last_kill_ms = m->now_ms;
+
+  if (cleared_boss) {
+    bc_on_level_up(m);
+  } else {
+    bc_level_def_t def = bc_get_level_def(m->level);
+    if (!m->gatekeeper_active && m->level_clears >= def.clears - 1u) {
+      bc_spawn_gatekeeper(m);
+    }
+  }
+  if (m->score > m->save.best_score) m->save.best_score = m->score;
+  return hit_count;
+}
+
+/* ---------- Public Pure C99 API ---------- */
+void bc_init(bc_machine_t *m, uint32_t seed) {
+  bc_zero(m, (uint32_t)sizeof(*m));
+  m->rng_state = seed ? seed : 0x51F15EEDu;
+  m->phase = BC_PHASE_TITLE;
+  m->level = 1u;
+  m->shields = 3u;
+  m->max_shields = 3u;
+  m->combo_max_ms = 4200.0f;
+  m->fastest_ms = 999999.0f;
+  m->field_h = 330.0f;
+  m->danger_y = 288.0f;
+  m->next_id = 1u;
+  m->pwr[BC_PWR_EMP] = 2u;
+  m->pwr[BC_PWR_FREEZE] = 1u;
+  m->pwr[BC_PWR_ZAP] = 1u;
+  m->pwr[BC_PWR_FEVER] = 1u;
+  m->save.best_level = 1u;
+  m->save.coins = 60u;
+  m->save.spins = 1u;
+  m->save.crates = 1u;
+  m->save.sound_on = 1u;
+  m->save.music_on = 1u;
+  m->save.hex_mode = 0u;
+  m->save.target_mode = 0u;
+}
+
+void bc_start_run(bc_machine_t *m) {
+  m->phase = BC_PHASE_PLAYING;
+  m->reg = 0u;
+  m->typed_len = 0u;
+  m->score = 0u;
+  m->run_coins = 0u;
+  m->level = 1u;
+  m->level_clears = 0u;
+  m->gatekeeper_active = 0u;
+  m->gatekeepers_beaten = 0u;
+  m->max_shields = bc_has_passive(m, BC_PASSIVE_SHIELD_PLUS) ? 4u : 3u;
+  m->shields = m->max_shields;
+  m->combo = 0u;
+  m->max_combo = 0u;
+  m->combo_ms = 0.0f;
+  m->combo_max_ms = bc_has_passive(m, BC_PASSIVE_COMBO_EXT) ? 5600.0f : 4200.0f;
+  m->fever = 0.0f;
+  m->fever_ms = 0.0f;
+  m->freeze_ms = 0.0f;
+  m->last_kill_ms = m->now_ms;
+  m->fastest_ms = 999999.0f;
+  m->total_clears = 0u;
+  m->spawn_timer_ms = 450.0f;
+  m->shake_ms = 0.0f;
+  m->hitstop_ms = 0.0f;
+  m->chroma_ms = 0.0f;
+  m->flash_ms = 0.0f;
+  m->shock_ms = 0.0f;
+
+  m->pwr[BC_PWR_EMP] = 2u;
+  m->pwr[BC_PWR_FREEZE] = bc_has_passive(m, BC_PASSIVE_FROST_CAP) ? 2u : 1u;
+  m->pwr[BC_PWR_ZAP] = 1u;
+  m->pwr[BC_PWR_FEVER] = 1u;
+
+  bc_zero(m->packets, (uint32_t)sizeof(m->packets));
+  bc_zero(m->lasers, (uint32_t)sizeof(m->lasers));
+  bc_zero(m->particles, (uint32_t)sizeof(m->particles));
+  bc_zero(m->rings, (uint32_t)sizeof(m->rings));
+  bc_zero(m->floaters, (uint32_t)sizeof(m->floaters));
+
+  bc_spawn_packet(m);
+  bc_spawn_packet(m);
+}
+
+void bc_set_field_height(bc_machine_t *m, float field_h) {
+  float h = bc_clampf(field_h, 280.0f, 760.0f);
+  m->field_h = h;
+  m->danger_y = h - 42.0f;
+}
+
+static void bc_reparse_typed(bc_machine_t *m) {
+  uint32_t w = bc_enabled_bits(m);
+  uint32_t val = 0u;
+  for (uint32_t i = 0; i < w; i++) {
+    uint32_t bit = (i < m->typed_len && m->typed_bits[i] == (uint8_t)'1') ? 1u : 0u;
+    val = (val << 1) | bit;
+  }
+  m->reg = val & ((1u << w) - 1u);
+}
+
+void bc_flip_bit(bc_machine_t *m, uint32_t bit) {
+  if (m->phase != BC_PHASE_PLAYING) return;
+  if (bit >= bc_enabled_bits(m)) return;
+  m->typed_len = 0u;
+  m->reg ^= (1u << bit);
+  uint32_t is_on = (m->reg >> bit) & 1u;
+  bc_emit_sfx(m, is_on ? BC_SFX_BIT_ON : BC_SFX_BIT_OFF, bit, is_on);
+  bc_check_matches_internal(m, -1);
+}
+
+void bc_type_bit(bc_machine_t *m, uint32_t bit_val) {
+  if (m->phase != BC_PHASE_PLAYING) return;
+  uint32_t w = bc_enabled_bits(m);
+  if (m->typed_len >= w) return;
+  m->typed_bits[m->typed_len++] = bit_val ? (uint8_t)'1' : (uint8_t)'0';
+  bc_reparse_typed(m);
+  bc_emit_sfx(m, BC_SFX_TYPE_KEY, m->reg, m->typed_len);
+}
+
+void bc_backspace(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING) return;
+  if (m->typed_len > 0u) {
+    m->typed_len--;
+    bc_reparse_typed(m);
+    bc_emit_sfx(m, BC_SFX_CLEAR, 1u, 0u);
+  } else if (m->reg != 0u) {
+    bc_clear_reg(m);
+  }
+}
+
+void bc_tab_nibble(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING) return;
+  uint32_t w = bc_enabled_bits(m);
+  if (w == 8u) {
+    if (m->typed_len < 4u) {
+      while (m->typed_len < 4u) m->typed_bits[m->typed_len++] = (uint8_t)'0';
+      bc_reparse_typed(m);
+    } else if (m->typed_len > 4u && m->typed_len < 8u) {
+      while (m->typed_len < 8u) m->typed_bits[m->typed_len++] = (uint8_t)'0';
+      bc_reparse_typed(m);
+    }
+  } else if (m->typed_len > 0u && m->typed_len < 4u) {
+    while (m->typed_len < 4u) m->typed_bits[m->typed_len++] = (uint8_t)'0';
+    bc_reparse_typed(m);
+  }
+  bc_emit_sfx(m, BC_SFX_TAB_HOP, m->typed_len, w);
+}
+
+void bc_esc_delete_nibble(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING) return;
+  if (m->typed_len > 4u) {
+    m->typed_len = 4u;
+    bc_reparse_typed(m);
+    bc_emit_sfx(m, BC_SFX_CLEAR, 2u, 0u);
+  } else if (m->typed_len > 0u) {
+    m->typed_len = 0u;
+    m->reg = 0u;
+    bc_emit_sfx(m, BC_SFX_CLEAR, 0u, 0u);
+  } else if (m->reg != 0u) {
+    if (bc_enabled_bits(m) == 8u && (m->reg & 0x0Fu) != 0u && (m->reg & 0xF0u) != 0u) {
+      m->reg &= 0xF0u;
+      bc_emit_sfx(m, BC_SFX_CLEAR, 2u, 0u);
+    } else {
+      bc_clear_reg(m);
+    }
+  }
+}
+
+void bc_clear_reg(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING) return;
+  m->reg = 0u;
+  m->typed_len = 0u;
+  bc_emit_sfx(m, BC_SFX_CLEAR, 0u, 0u);
+}
+
+uint32_t bc_submit_encoder(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING) return 0u;
+  if (m->typed_len == 0u && m->reg == 0u) return 0u;
+  uint32_t hits = bc_check_matches_internal(m, -1);
+  if (hits > 0u) return hits;
+
+  /* Wrong! */
+  uint32_t wrong_val = m->reg;
+  m->combo = 0u;
+  m->combo_ms = 0.0f;
+  m->shake_ms = 180.0f;
+  m->shake_mag = 5.0f;
+  m->chroma_ms = 140.0f;
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, wrong_val, 0u, 0xFF3B5CFFu);
+  bc_emit_sfx(m, BC_SFX_WRONG, wrong_val, 0u);
+  m->typed_len = 0u;
+  m->reg = 0u;
+  return 0u;
+}
+
+uint32_t bc_use_powerup(bc_machine_t *m, uint32_t kind) {
+  if (m->phase != BC_PHASE_PLAYING || kind >= 4u) return 0u;
+  if (m->pwr[kind] == 0u) return 0u;
+
+  if (kind == BC_PWR_EMP) {
+    m->pwr[BC_PWR_EMP]--;
+    bc_emit_sfx(m, BC_SFX_PWR_EMP, 0u, 0u);
+    m->shake_ms = 300.0f;
+    m->shake_mag = 8.0f;
+    bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, m->danger_y, 460.0f, 180.0f);
+    bc_add_ring(m, BC_FIELD_W * 0.5f, m->danger_y, 0xFFD43BFFu, 300.0f);
+    int lowest = bc_active_target_idx(m);
+    for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+      if (m->packets[i].flags & BC_PKT_ACTIVE) {
+        m->packets[i].y -= 95.0f;
+        if (m->packets[i].y < -10.0f) m->packets[i].y = -10.0f;
+      }
+    }
+    if (lowest >= 0) {
+      if ((m->packets[lowest].flags & BC_PKT_BOSS) == 0u) {
+        bc_check_matches_internal(m, lowest);
+      } else {
+        bc_add_floater(m, bc_lane_x(m->packets[lowest].lane), m->packets[lowest].y,
+                       BC_CALL_EMP_PUSH, 0u, 0u, 0xFFD43BFFu);
+      }
+    }
+  } else if (kind == BC_PWR_FREEZE) {
+    m->pwr[BC_PWR_FREEZE]--;
+    m->freeze_ms = 6000.0f;
+    bc_emit_sfx(m, BC_SFX_PWR_FREEZE, 0u, 0u);
+    bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.42f, BC_CALL_FREEZE, 0u, 0u, 0x18E6FFFFu);
+  } else if (kind == BC_PWR_ZAP) {
+    int lowest = bc_active_target_idx(m);
+    if (lowest < 0) return 0u;
+    m->pwr[BC_PWR_ZAP]--;
+    bc_emit_sfx(m, BC_SFX_PWR_ZAP, 0u, 0u);
+    m->reg = m->packets[lowest].val;
+    bc_check_matches_internal(m, lowest);
+  } else if (kind == BC_PWR_FEVER) {
+    m->pwr[BC_PWR_FEVER]--;
+    bc_trigger_fever(m);
+  }
+  return 1u;
+}
+
+void bc_toggle_hex_mode(bc_machine_t *m) {
+  m->save.hex_mode = m->save.hex_mode ? 0u : 1u;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if (m->packets[i].flags & BC_PKT_ACTIVE) {
+      if (m->save.hex_mode) m->packets[i].flags |= BC_PKT_HEX;
+      else m->packets[i].flags &= ~BC_PKT_HEX;
+    }
+  }
+}
+
+void bc_toggle_target_mode(bc_machine_t *m) {
+  m->save.target_mode = m->save.target_mode ? 0u : 1u;
+}
+
+void bc_set_paused(bc_machine_t *m, uint32_t paused) {
+  if (paused && m->phase == BC_PHASE_PLAYING) m->phase = BC_PHASE_PAUSED;
+  else if (!paused && m->phase == BC_PHASE_PAUSED) m->phase = BC_PHASE_PLAYING;
+}
+
+/* ---------- 3-Reel Slot Machine & Crackable Loot Crates ---------- */
+uint32_t bc_spin_slots(bc_machine_t *m, uint32_t use_coins) {
+  if (use_coins) {
+    if (m->save.coins < 60u) return 0u;
+    m->save.coins -= 60u;
+  } else {
+    if (m->save.spins == 0u) return 0u;
+    m->save.spins--;
+  }
+  float luck = bc_has_passive(m, BC_PASSIVE_SLOT_LUCK) ? 0.20f : 0.0f;
+  float roll = bc_rng_f01(m);
+  uint32_t a, b, c;
+  if (roll < 0.24f + luck) {
+    a = bc_rng_u32(m) % 6u; b = a; c = a;
+    m->last_slot_tier = 2u;
+    bc_emit_sfx(m, BC_SFX_JACKPOT, a, 0u);
+    if (a == 0u) {
+      m->save.crates += 2u; m->save.coins += 500u;
+      bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_MYTHIC_JACKPOT, 1u);
+    } else if (a == 1u) { m->save.crates += 2u; }
+    else if (a == 2u) { m->pwr[BC_PWR_EMP] += 3u; m->pwr[BC_PWR_ZAP] += 2u; }
+    else if (a == 3u) { m->pwr[BC_PWR_FREEZE] += 3u; m->pwr[BC_PWR_FEVER] += 2u; }
+    else if (a == 4u) { m->save.coins += 250u; if (m->shields < m->max_shields) m->shields++; }
+    else { m->pwr[BC_PWR_FEVER] += 3u; m->save.coins += 200u; }
+  } else if (roll < 0.72f + luck * 0.5f) {
+    a = bc_rng_u32(m) % 6u; b = a;
+    c = (a + 1u + (bc_rng_u32(m) % 5u)) % 6u;
+    m->last_slot_tier = 1u;
+    bc_emit_sfx(m, BC_SFX_SLOT_WIN, a, 0u);
+    if (a == 0u || a == 1u) m->save.crates += 1u;
+    else if (a == 2u) { m->pwr[BC_PWR_EMP] += 1u; m->pwr[BC_PWR_ZAP] += 1u; }
+    else if (a == 3u) m->pwr[BC_PWR_FREEZE] += 1u;
+    else if (a == 5u) m->pwr[BC_PWR_FEVER] += 1u;
+    else m->save.coins += 90u;
+  } else {
+    a = 4u; b = 2u; c = 3u;
+    m->last_slot_tier = 0u;
+    m->save.coins += 25u;
+    bc_emit_sfx(m, BC_SFX_COIN, 25u, 0u);
+  }
+  m->last_slot_syms[0] = a;
+  m->last_slot_syms[1] = b;
+  m->last_slot_syms[2] = c;
+  bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+  return 1u;
+}
+
+uint32_t bc_tap_crate(bc_machine_t *m) {
+  if (m->save.crates == 0u) return 0u;
+  m->crate_taps++;
+  if (m->crate_taps < 3u) {
+    bc_emit_sfx(m, BC_SFX_CRATE_TAP, m->crate_taps, 0u);
+    return m->crate_taps;
+  }
+  m->crate_taps = 0u;
+  m->save.crates--;
+  m->save.total_crates_opened++;
+  bc_emit_sfx(m, BC_SFX_CRATE_OPEN, 0u, 0u);
+
+  uint32_t locked[8];
+  uint32_t ln = 0u;
+  for (uint32_t i = 0; i < 8u; i++) {
+    if (((m->save.passives_mask >> i) & 1u) == 0u) locked[ln++] = i;
+  }
+  if (ln > 0u && bc_rng_f01(m) < 0.72f) {
+    uint32_t pick = locked[bc_rng_u32(m) % ln];
+    m->save.passives_mask |= (1u << pick);
+    m->last_crate_passive = pick;
+    if (pick == 0u) { m->max_shields = 4u; if (m->shields < 4u) m->shields++; }
+    if (pick == 1u) m->combo_max_ms = 5600.0f;
+  } else {
+    m->last_crate_passive = 255u;
+    m->pwr[BC_PWR_EMP] += 2u;
+    m->pwr[BC_PWR_FREEZE] += 1u;
+    m->pwr[BC_PWR_ZAP] += 1u;
+    m->pwr[BC_PWR_FEVER] += 1u;
+    m->save.coins += 140u;
+    m->save.spins += 1u;
+  }
+  bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+  return 3u;
+}
+
+uint32_t bc_buy_crate(bc_machine_t *m) {
+  if (m->save.coins < 120u) return 0u;
+  m->save.coins -= 120u;
+  m->save.crates++;
+  bc_emit_sfx(m, BC_SFX_COIN, 120u, 0u);
+  bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+  return 1u;
+}
+
+/* ---------- Main Fixed-Step Tick + GPU Instance Quad Builder ---------- */
+void bc_step(bc_machine_t *m, float dt_ms) {
+  if (dt_ms < 0.0f) dt_ms = 0.0f;
+  if (dt_ms > 50.0f) dt_ms = 50.0f;
+  m->now_ms += dt_ms;
+
+  /* Beat-synced pulse oscillator locked to current soundtrack BPM */
+  float bps = bc_current_bpm(m) / 60.0f;
+  m->beat_phase += (dt_ms * 0.001f) * bps;
+  while (m->beat_phase >= 1.0f) m->beat_phase -= 1.0f;
+
+  if (m->shake_ms > 0.0f) { m->shake_ms -= dt_ms; if (m->shake_ms < 0.0f) m->shake_ms = 0.0f; }
+  if (m->chroma_ms > 0.0f) { m->chroma_ms -= dt_ms; if (m->chroma_ms < 0.0f) m->chroma_ms = 0.0f; }
+  if (m->flash_ms > 0.0f) { m->flash_ms -= dt_ms; if (m->flash_ms < 0.0f) m->flash_ms = 0.0f; }
+  if (m->shock_ms > 0.0f) { m->shock_ms -= dt_ms; if (m->shock_ms < 0.0f) m->shock_ms = 0.0f; }
+
+  float sim_dt = dt_ms;
+  if (m->hitstop_ms > 0.0f) {
+    m->hitstop_ms -= dt_ms;
+    if (m->hitstop_ms < 0.0f) m->hitstop_ms = 0.0f;
+    sim_dt = dt_ms * 0.12f; /* juicy slow-mo micro hit-stop */
+  }
+
+  if (m->phase == BC_PHASE_PLAYING) {
+    if (m->freeze_ms > 0.0f) { m->freeze_ms -= sim_dt; if (m->freeze_ms < 0.0f) m->freeze_ms = 0.0f; }
+    if (m->fever_ms > 0.0f) {
+      m->fever_ms -= sim_dt;
+      if (m->fever_ms <= 0.0f) { m->fever_ms = 0.0f; m->fever = 0.0f; }
+    }
+    if (m->combo > 0u) {
+      m->combo_ms -= sim_dt;
+      if (m->combo_ms <= 0.0f) { m->combo = 0u; m->combo_ms = 0.0f; }
+    }
+
+    bc_level_def_t def = bc_get_level_def(m->level);
+    if (!m->gatekeeper_active && m->freeze_ms <= 0.0f) {
+      m->spawn_timer_ms -= sim_dt;
+      if (m->spawn_timer_ms <= 0.0f) {
+        bc_spawn_packet(m);
+        m->spawn_timer_ms = def.spawn_ms * (m->fever_ms > 0.0f ? 0.85f : 1.0f);
+      }
+    }
+
+    float speed_scale = m->freeze_ms > 0.0f ? 0.0f : (m->fever_ms > 0.0f ? 0.55f : 1.0f);
+    float height_scale = m->field_h / 330.0f;
+    for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+      bc_packet_t *p = &m->packets[i];
+      if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
+      p->y += (p->speed * height_scale * speed_scale * sim_dt) / 1000.0f;
+      if (p->y >= m->danger_y) {
+        bc_packet_t copy = *p;
+        p->flags = 0u;
+        bc_on_packet_breach(m, &copy);
+      }
+    }
+  }
+
+  /* Update lasers, rings, particles (including magnetic coins!), floaters */
+  for (uint32_t i = 0; i < BC_MAX_LASERS; i++) {
+    if (!m->lasers[i].active) continue;
+    m->lasers[i].life_ms += dt_ms;
+    if (m->lasers[i].life_ms >= m->lasers[i].max_ms) m->lasers[i].active = 0u;
+  }
+  for (uint32_t i = 0; i < BC_MAX_RINGS; i++) {
+    if (!m->rings[i].active) continue;
+    m->rings[i].life_ms += dt_ms;
+    if (m->rings[i].life_ms >= m->rings[i].max_ms) m->rings[i].active = 0u;
+  }
+  for (uint32_t i = 0; i < BC_MAX_PARTICLES; i++) {
+    bc_particle_t *pt = &m->particles[i];
+    if (!pt->active) continue;
+    pt->life_ms += dt_ms;
+    if (pt->life_ms >= pt->max_ms) { pt->active = 0u; continue; }
+    float s = dt_ms * 0.001f;
+    if (pt->kind == BC_PT_COIN) {
+      /* Curve magnetically toward top-left coin counter */
+      float tx = BC_FIELD_W * 0.36f;
+      float ty = -18.0f;
+      float t = pt->life_ms / pt->max_ms;
+      float pull = 6.0f + t * 24.0f;
+      pt->vx += (tx - pt->x) * pull * s;
+      pt->vy += (ty - pt->y) * pull * s;
+      pt->vx *= 0.94f;
+      pt->vy *= 0.94f;
+    } else {
+      pt->vy += 320.0f * s;
+    }
+    pt->x += pt->vx * s;
+    pt->y += pt->vy * s;
+    pt->rot += pt->vrot * s;
+  }
+  for (uint32_t i = 0; i < BC_MAX_FLOATERS; i++) {
+    if (!m->floaters[i].active) continue;
+    m->floaters[i].life_ms += dt_ms;
+    if (m->floaters[i].life_ms >= m->floaters[i].max_ms) m->floaters[i].active = 0u;
+  }
+
+  bc_build_gpu_frame(m);
+}
+
+static void bc_push_quad(bc_machine_t *m, float x, float y, float w, float h,
+                         uint32_t rgba, float alpha_mul, uint32_t kind,
+                         float rot, float p0, float p1) {
+  if (m->quad_count >= BC_MAX_QUADS) return;
+  bc_quad_t *q = &m->quads[m->quad_count++];
+  q->x = x; q->y = y; q->w = w; q->h = h;
+  q->r = (float)((rgba >> 24) & 0xFFu) / 255.0f;
+  q->g = (float)((rgba >> 16) & 0xFFu) / 255.0f;
+  q->b = (float)((rgba >>  8) & 0xFFu) / 255.0f;
+  q->a = ((float)(rgba & 0xFFu) / 255.0f) * alpha_mul;
+  q->kind = (float)kind;
+  q->rot = rot;
+  q->p0 = p0;
+  q->p1 = p1;
+}
+
+void bc_build_gpu_frame(bc_machine_t *m) {
+  m->quad_count = 0u;
+  float now_s = m->now_ms * 0.001f;
+
+  /* 1. Post-FX uniform block */
+  bc_postfx_t *fx = &m->postfx;
+  fx->time_sec = now_s;
+  fx->field_w = BC_FIELD_W;
+  fx->field_h = m->field_h;
+  fx->danger_y = m->danger_y;
+  if (m->shake_ms > 0.0f) {
+    fx->shake_x = (bc_rng_f01(m) - 0.5f) * m->shake_mag * 2.0f;
+    fx->shake_y = (bc_rng_f01(m) - 0.5f) * m->shake_mag * 2.0f;
+  } else {
+    fx->shake_x = 0.0f;
+    fx->shake_y = 0.0f;
+  }
+  fx->chroma_amt = bc_clampf(m->chroma_ms / 220.0f, 0.0f, 1.0f);
+  fx->fever_amt = m->fever_ms > 0.0f ? 1.0f : bc_clampf(m->fever / 100.0f, 0.0f, 0.35f);
+  fx->freeze_amt = bc_clampf(m->freeze_ms / 1500.0f, 0.0f, 1.0f);
+  /* Sharp kick-drum thump curve (1.0 on beat, exponential decay) */
+  float bp = 1.0f - m->beat_phase;
+  fx->beat_pulse = (m->phase == BC_PHASE_PLAYING) ? (bp * bp * bp) : 0.15f;
+  fx->shock_x = m->shock_x;
+  fx->shock_y = m->shock_y;
+  fx->shock_t = (m->shock_ms > 0.0f && m->shock_max_ms > 0.0f)
+                ? (1.0f - m->shock_ms / m->shock_max_ms) : 0.0f;
+  fx->boss_amt = m->gatekeeper_active ? 1.0f : 0.0f;
+  fx->flash_amt = bc_clampf(m->flash_ms / 260.0f, 0.0f, 1.0f);
+  fx->hitstop_amt = bc_clampf(m->hitstop_ms / 50.0f, 0.0f, 1.0f);
+
+  /* 2. Bottom emitter core */
+  float em_sz = 38.0f + fx->beat_pulse * 10.0f;
+  bc_push_quad(m, BC_FIELD_W * 0.5f, m->field_h - 4.0f, em_sz, em_sz,
+               m->fever_ms > 0.0f ? 0xFFD43BFFu : 0xFF3DB4FFu, 1.0f, BC_QUAD_EMITTER, 0.0f, fx->beat_pulse, 0.0f);
+
+  /* 3. Shockwave rings */
+  for (uint32_t i = 0; i < BC_MAX_RINGS; i++) {
+    const bc_ring_t *r = &m->rings[i];
+    if (!r->active) continue;
+    float t = r->life_ms / r->max_ms;
+    float rad = r->r + (r->max_r - r->r) * t;
+    bc_push_quad(m, r->x, r->y, rad * 2.0f, rad * 2.0f, r->color_rgba, 1.0f - t, BC_QUAD_RING, 0.0f, t, 0.0f);
+  }
+
+  /* 4. Plasma laser beams */
+  for (uint32_t i = 0; i < BC_MAX_LASERS; i++) {
+    const bc_laser_t *l = &m->lasers[i];
+    if (!l->active) continue;
+    float a = 1.0f - l->life_ms / l->max_ms;
+    float dx = l->x2 - l->x1;
+    float dy = l->y2 - l->y1;
+    float len = bc_sqrtf(dx * dx + dy * dy);
+    float ang = bc_atan2f(dy, dx);
+    bc_push_quad(m, (l->x1 + l->x2) * 0.5f, (l->y1 + l->y2) * 0.5f,
+                 len, 18.0f * a + 4.0f, l->color_rgba, a, BC_QUAD_LASER, ang, a, 0.0f);
+  }
+
+  /* 5. Falling glossy candy-neon packets + sequential active halo */
+  uint32_t seq_active_id = (m->save.target_mode == 1u) ? bc_active_target_id(m) : 0u;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    const bc_packet_t *p = &m->packets[i];
+    if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
+    int is_boss = (p->flags & BC_PKT_BOSS) != 0u;
+    int is_gold = (p->flags & BC_PKT_GOLDEN) != 0u;
+    int is_seq_active = (seq_active_id != 0u && p->id == seq_active_id);
+    int is_seq_wait = (seq_active_id != 0u && p->id != seq_active_id);
+
+    float px = bc_lane_x(p->lane);
+    float py = p->y;
+    float pulse = 1.0f + bc_sinf(now_s * (is_seq_active ? 12.0f : 7.0f) + (float)p->id) * (is_seq_active ? 0.07f : 0.04f);
+    float w = (is_boss ? 128.0f : 80.0f) * pulse;
+    float h = (is_boss ? 54.0f : 42.0f) * pulse;
+    uint32_t col = is_seq_active ? 0x00FFE6FFu
+                                 : (is_boss ? 0xFFD43BFFu : (is_gold ? 0xFFE44DFFu : bc_top_bit_color(p->val)));
+
+    if (is_seq_active) {
+      bc_push_quad(m, px, py, w + 24.0f, h + 24.0f, 0xFFD43BFFu, 0.95f, BC_QUAD_HALO, 0.0f, now_s, 1.0f);
+    }
+    float p1 = is_boss ? 2.0f : (is_gold ? 1.0f : 0.0f);
+    bc_push_quad(m, px, py, w, h, col, is_seq_wait ? 0.56f : 1.0f, BC_QUAD_PACKET, 0.0f, fx->beat_pulse, p1);
+  }
+
+  /* 6. GPU Shards, Star Confetti & Magnetic Gold Coins */
+  for (uint32_t i = 0; i < BC_MAX_PARTICLES; i++) {
+    const bc_particle_t *pt = &m->particles[i];
+    if (!pt->active) continue;
+    float a = 1.0f - pt->life_ms / pt->max_ms;
+    uint32_t qk = pt->kind == BC_PT_COIN ? BC_QUAD_COIN
+                : (pt->kind == BC_PT_STAR ? BC_QUAD_STAR : BC_QUAD_SHARD);
+    float sz = pt->kind == BC_PT_COIN ? (pt->r * 2.2f) : (pt->r * 2.4f * (0.4f + 0.6f * a));
+    bc_push_quad(m, pt->x, pt->y, sz, sz, pt->color_rgba, a, qk, pt->rot, a, 0.0f);
+  }
+}
+
+/* ---------- Exported WASM / NDK Single-Instance g_machine Shims ---------- */
+BC_EXPORT void     bcw_init(uint32_t seed)              { bc_init(&g_machine, seed); }
+BC_EXPORT void     bcw_start_run(void)                  { bc_start_run(&g_machine); }
+BC_EXPORT void     bcw_set_field_height(float h)        { bc_set_field_height(&g_machine, h); }
+BC_EXPORT void     bcw_step(float dt_ms)                { bc_step(&g_machine, dt_ms); }
+BC_EXPORT void     bcw_flip_bit(uint32_t bit)           { bc_flip_bit(&g_machine, bit); }
+BC_EXPORT void     bcw_type_bit(uint32_t b)             { bc_type_bit(&g_machine, b); }
+BC_EXPORT void     bcw_backspace(void)                  { bc_backspace(&g_machine); }
+BC_EXPORT void     bcw_tab_nibble(void)                 { bc_tab_nibble(&g_machine); }
+BC_EXPORT void     bcw_esc_delete_nibble(void)          { bc_esc_delete_nibble(&g_machine); }
+BC_EXPORT void     bcw_clear_reg(void)                  { bc_clear_reg(&g_machine); }
+BC_EXPORT uint32_t bcw_submit_encoder(void)             { return bc_submit_encoder(&g_machine); }
+BC_EXPORT uint32_t bcw_use_powerup(uint32_t kind)       { return bc_use_powerup(&g_machine, kind); }
+BC_EXPORT void     bcw_toggle_hex_mode(void)            { bc_toggle_hex_mode(&g_machine); }
+BC_EXPORT void     bcw_toggle_target_mode(void)         { bc_toggle_target_mode(&g_machine); }
+BC_EXPORT void     bcw_set_paused(uint32_t p)           { bc_set_paused(&g_machine, p); }
+BC_EXPORT uint32_t bcw_spin_slots(uint32_t use_coins)   { return bc_spin_slots(&g_machine, use_coins); }
+BC_EXPORT uint32_t bcw_tap_crate(void)                  { return bc_tap_crate(&g_machine); }
+BC_EXPORT uint32_t bcw_buy_crate(void)                  { return bc_buy_crate(&g_machine); }
+
+/* Zero-copy pointers into g_machine for WebGL2 / GLES3 / UI / Audio / Play Games */
+BC_EXPORT bc_machine_t   *bcw_machine_ptr(void)         { return &g_machine; }
+BC_EXPORT bc_quad_t      *bcw_quads_ptr(void)           { return g_machine.quads; }
+BC_EXPORT uint32_t        bcw_quad_count(void)          { return g_machine.quad_count; }
+BC_EXPORT bc_postfx_t    *bcw_postfx_ptr(void)          { return &g_machine.postfx; }
+BC_EXPORT bc_packet_t    *bcw_packets_ptr(void)         { return g_machine.packets; }
+BC_EXPORT bc_floater_t   *bcw_floaters_ptr(void)        { return g_machine.floaters; }
+BC_EXPORT bc_sfx_event_t *bcw_sfx_ptr(void)             { return g_machine.sfx_queue; }
+BC_EXPORT uint32_t        bcw_sfx_count(void)           { return g_machine.sfx_count; }
+BC_EXPORT void            bcw_sfx_clear(void)           { g_machine.sfx_count = 0u; }
+BC_EXPORT bc_pgs_event_t *bcw_pgs_ptr(void)             { return g_machine.pgs_queue; }
+BC_EXPORT uint32_t        bcw_pgs_count(void)           { return g_machine.pgs_count; }
+BC_EXPORT void            bcw_pgs_clear(void)           { g_machine.pgs_count = 0u; }
+BC_EXPORT bc_save_t      *bcw_save_ptr(void)            { return &g_machine.save; }
+
+/* Scalar HUD getters for thin JS/Kotlin bindings */
+BC_EXPORT uint32_t bcw_phase(void)               { return g_machine.phase; }
+BC_EXPORT uint32_t bcw_reg(void)                 { return g_machine.reg; }
+BC_EXPORT uint32_t bcw_typed_len(void)           { return g_machine.typed_len; }
+BC_EXPORT uint8_t *bcw_typed_ptr(void)           { return g_machine.typed_bits; }
+BC_EXPORT uint32_t bcw_score(void)               { return g_machine.score; }
+BC_EXPORT uint32_t bcw_run_coins(void)           { return g_machine.run_coins; }
+BC_EXPORT uint32_t bcw_level(void)               { return g_machine.level; }
+BC_EXPORT uint32_t bcw_level_clears(void)        { return g_machine.level_clears; }
+BC_EXPORT uint32_t bcw_level_target(void)        { return bc_level_clears_target(g_machine.level); }
+BC_EXPORT uint32_t bcw_level_bits(void)          { return bc_level_bits(g_machine.level); }
+BC_EXPORT uint32_t bcw_enabled_bits(void)        { return bc_enabled_bits(&g_machine); }
+BC_EXPORT uint32_t bcw_gatekeeper_active(void)   { return g_machine.gatekeeper_active; }
+BC_EXPORT uint32_t bcw_gatekeepers_beaten(void)  { return g_machine.gatekeepers_beaten; }
+BC_EXPORT uint32_t bcw_shields(void)             { return g_machine.shields; }
+BC_EXPORT uint32_t bcw_max_shields(void)         { return g_machine.max_shields; }
+BC_EXPORT uint32_t bcw_combo(void)               { return g_machine.combo; }
+BC_EXPORT uint32_t bcw_max_combo(void)           { return g_machine.max_combo; }
+BC_EXPORT float    bcw_combo_ratio(void)         { return g_machine.combo_max_ms > 0.0f ? (g_machine.combo_ms / g_machine.combo_max_ms) : 0.0f; }
+BC_EXPORT float    bcw_fever(void)               { return g_machine.fever; }
+BC_EXPORT float    bcw_fever_ms(void)            { return g_machine.fever_ms; }
+BC_EXPORT float    bcw_freeze_ms(void)           { return g_machine.freeze_ms; }
+BC_EXPORT float    bcw_fastest_ms(void)          { return g_machine.fastest_ms; }
+BC_EXPORT float    bcw_current_bpm(void)         { return bc_current_bpm(&g_machine); }
+BC_EXPORT uint32_t bcw_pwr(uint32_t k)           { return k < 4u ? g_machine.pwr[k] : 0u; }
+BC_EXPORT uint32_t bcw_crate_taps(void)          { return g_machine.crate_taps; }
+BC_EXPORT uint32_t bcw_last_crate_passive(void)  { return g_machine.last_crate_passive; }
+BC_EXPORT uint32_t bcw_last_slot_sym(uint32_t i) { return i < 3u ? g_machine.last_slot_syms[i] : 0u; }
+BC_EXPORT uint32_t bcw_last_slot_tier(void)      { return g_machine.last_slot_tier; }
+BC_EXPORT uint32_t bcw_active_target_id(void)    { return bc_active_target_id(&g_machine); }
