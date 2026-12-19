@@ -272,10 +272,8 @@ typedef struct {
   uint32_t itu_strict_mode;/* 0=Arcade (forgiving), 1=ITU-R M.1677-1 (exact WPM + 1u gaps + letter windows) */
   uint32_t pangram_pacer;  /* 0=Free pace, 1=ITU-R WPM scrolling pacer in Quick Fox */
   uint32_t laser_bar_mode; /* 0=RF Frame Encoder, 1=Laser Burst Reactor */
-  uint8_t  letter_mastery[26]; /* 0..100 persistent mastery per A-Z letter (>=80 mastered) */
+  uint8_t  letter_mastery[26]; /* Computed mastery weights (0..100) persisted on pause/finish only */
   uint8_t  _pad_mastery[2];
-  uint16_t letter_hits[26];    /* total clean hits per A-Z letter */
-  uint16_t letter_miss[26];    /* total errors/misses per A-Z letter */
 } bc_save_t;
 
 typedef struct {
@@ -386,6 +384,15 @@ typedef struct {
   uint32_t laser_miss_run;
   uint32_t laser_bursts_fired;
 
+  /* SIMD-Vectorized Statistical Knowledge Analyser (32 lanes = 8 x f32x4, RAM-only, never persisted) */
+  float    stat_acc_ewma[32];    /* Per-letter hit accuracy EWMA (0..1) */
+  float    stat_pace_ewma[32];   /* Per-letter ITU-R M.1677-1 pace accuracy EWMA (0..1) */
+  float    stat_form_ewma[32];   /* Per-letter keying form precision EWMA (0..1) */
+  float    stat_itu_units[32];   /* Exact ITU-R M.1677-1 dot-unit length per A-Z */
+  float    stat_weight[32];      /* Vectorized mastery weight (0..1) */
+  float    stat_priority[32];    /* Vectorized spawn priority weight per A-Z */
+  uint32_t stat_samples[32];     /* Transient session sample count per letter */
+
   /* Anti-Spam Filter (blocks blind button-mashing across all modes) */
   float    spam_heat;
   float    spam_lock_ms;
@@ -461,6 +468,8 @@ void     bc_toggle_pangram_pacer(bc_machine_t *m);
 void     bc_toggle_laser_bar_mode(bc_machine_t *m);
 uint32_t bc_trigger_laser_burst(bc_machine_t *m);
 uint32_t bc_mastered_letter_count(const bc_machine_t *m);
+void     bc_analyzer_hydrate_weights(bc_machine_t *m);
+void     bc_analyzer_recompute_simd(bc_machine_t *m);
 uint32_t bc_morse_commit(bc_machine_t *m);
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
 void     bc_morse_rx_replay(bc_machine_t *m);
