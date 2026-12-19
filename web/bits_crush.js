@@ -28,14 +28,14 @@ const CANDY_CALLOUTS = ['SWEET!', 'TASTY!', 'DELICIOUS!', 'DIVINE!', 'SUGAR CRUS
 
 // Slow, long-level progression curve (with higher-level Gatekeeper right before Level Up)
 const LEVEL_DEFS = [
-  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 26, spawnMs: 2550, hexChance: 0.0,  bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: false },
-  { lv: 2, name: '4-BIT',     bits: 4, maxVal: 15,  clears: 26, speed: 29, spawnMs: 2400, hexChance: 0.0,  bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: false },
-  { lv: 3, name: '4-BIT+',    bits: 5, maxVal: 23,  clears: 30, speed: 32, spawnMs: 2250, hexChance: 0.15, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: false },
-  { lv: 4, name: '5-BIT',     bits: 5, maxVal: 31,  clears: 35, speed: 35, spawnMs: 2150, hexChance: 0.22, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
-  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 37, spawnMs: 2050, hexChance: 0.30, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: false },
-  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 39, spawnMs: 1980, hexChance: 0.45, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
-  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 41, spawnMs: 1900, hexChance: 0.45, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
-  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1820, hexChance: 0.50, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
+  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 26, spawnMs: 2550, hexChance: 0.18, bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: true  },
+  { lv: 2, name: '4-BIT HEX', bits: 4, maxVal: 15,  clears: 26, speed: 29, spawnMs: 2400, hexChance: 0.30, bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: true  },
+  { lv: 3, name: '5-BIT',     bits: 5, maxVal: 23,  clears: 30, speed: 32, spawnMs: 2250, hexChance: 0.36, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: true  },
+  { lv: 4, name: '5-BIT+',    bits: 5, maxVal: 31,  clears: 35, speed: 35, spawnMs: 2150, hexChance: 0.40, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
+  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 37, spawnMs: 2050, hexChance: 0.45, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: true  },
+  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 39, spawnMs: 1980, hexChance: 0.50, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
+  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 41, spawnMs: 1900, hexChance: 0.50, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
+  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1820, hexChance: 0.55, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
 ];
 
 function getLevelDef(lv) {
@@ -88,14 +88,19 @@ function loadSave() {
     spins: 1,
     crates: 1,
     soundOn: true,
-    fmtHex: false,
+    musicOn: true,
+    hexMode: 'mix', // 'mix' | 'all' | 'off'
     passives: [],
     totalCratesOpened: 0,
   };
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
-      return { ...def, ...raw, passives: Array.isArray(raw.passives) ? raw.passives : [] };
+      const merged = { ...def, ...raw, passives: Array.isArray(raw.passives) ? raw.passives : [] };
+      if (!['mix', 'all', 'off'].includes(merged.hexMode)) {
+        merged.hexMode = raw.fmtHex ? 'all' : 'mix';
+      }
+      return merged;
     }
   } catch {}
   return def;
@@ -110,6 +115,8 @@ const hasPassive = (id) => save.passives.includes(id);
 /* ---------- Procedural Web Audio Synthesizer (Zero TTS / Zero External Files) ---------- */
 let audioCtx = null;
 let masterGain = null;
+let musicGain = null;
+let noiseBuf = null;
 const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
 const BIT_NOTES  = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
 
@@ -122,6 +129,14 @@ function ensureAudio() {
     masterGain = audioCtx.createGain();
     masterGain.gain.value = 0.42;
     masterGain.connect(audioCtx.destination);
+    musicGain = audioCtx.createGain();
+    musicGain.gain.value = 0.38;
+    musicGain.connect(masterGain);
+    // Reusable 0.5s white noise buffer for hats/snares
+    const len = Math.floor(audioCtx.sampleRate * 0.5);
+    noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
   }
   if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   return audioCtx;
@@ -190,6 +205,18 @@ function sfxLevelUp() {
   });
 }
 
+function sfxTypeKey(val) {
+  const idx = Math.abs(val || 0) % 8;
+  const f = 330 + idx * 55;
+  tone(f, 0.065, 'triangle', 0.16, 0, f * 1.01);
+  tone(f * 2, 0.04, 'sine', 0.07, 0);
+}
+
+function sfxWrong() {
+  tone(175, 0.18, 'sawtooth', 0.24, 0, 118);
+  tone(132, 0.22, 'square', 0.16, 0.04, 88);
+}
+
 function sfxDamage() {
   tone(190, 0.26, 'sawtooth', 0.28, 0, 62);
   tone(135, 0.28, 'square', 0.16, 0.05, 50);
@@ -221,10 +248,189 @@ function sfxCrateOpen() {
   sfxJackpot();
 }
 
+/* ---------- Additive Adaptive Arcade Soundtrack (Speeds Up With Levels) ---------- */
+// 4-bar C-major / A-minor progression (harmonizes with BIT_NOTES & PENTATONIC SFX):
+// Bar 0: Am (A-C-E), Bar 1: F (F-A-C), Bar 2: C (C-E-G), Bar 3: G (G-B-D)
+const MUSIC_BASS = [110.00, 87.31, 130.81, 98.00]; // A2, F2, C3, G2
+const MUSIC_CHORDS = [
+  [220.00, 261.63, 329.63, 440.00], // Am
+  [174.61, 220.00, 261.63, 349.23], // F
+  [261.63, 329.63, 392.00, 523.25], // C
+  [196.00, 246.94, 293.66, 392.00], // G
+];
+const LEAD_NOTES = [
+  523.25, 0, 659.25, 0, 783.99, 0, 659.25, 587.33, 523.25, 0, 440.00, 0, 523.25, 0, 659.25, 0,
+  523.25, 0, 659.25, 0, 698.46, 0, 659.25, 523.25, 440.00, 0, 523.25, 0, 698.46, 0, 659.25, 0,
+  783.99, 0, 659.25, 0, 523.25, 0, 659.25, 783.99, 1046.5, 0, 783.99, 0, 659.25, 0, 523.25, 0,
+  783.99, 0, 880.00, 0, 783.99, 0, 659.25, 587.33, 587.33, 0, 659.25, 0, 783.99, 0, 0, 0,
+];
+const BOSS_LEAD = [
+  440.00, 440.00, 0, 523.25, 493.88, 0, 440.00, 0, 392.00, 0, 440.00, 523.25, 659.25, 0, 587.33, 0,
+];
+
+let musicStep = 0;
+let nextNoteAt = 0;
+let musicTimer = null;
+
+function currentMusicBpm() {
+  let bpm = Math.min(168, 114 + (state.level - 1) * 7);
+  if (state.feverMs > 0) bpm += 12;
+  if (state.gatekeeperActive) bpm += 8;
+  if (state.freezeMs > 0) bpm *= 0.68;
+  return bpm;
+}
+
+function playAdditiveNote(ac, freq, at, dur, vol, harmonics) {
+  if (!musicGain || freq <= 0) return;
+  for (const [mult, amp, type] of harmonics) {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq * mult, at);
+    const peak = vol * amp;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(peak, at + 0.009);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g);
+    g.connect(musicGain);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
+}
+
+function playKick(ac, at, vol) {
+  if (!musicGain) return;
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(142, at);
+  osc.frequency.exponentialRampToValueAtTime(42, at + 0.11);
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+  osc.connect(g);
+  g.connect(musicGain);
+  osc.start(at);
+  osc.stop(at + 0.15);
+}
+
+function playNoiseHit(ac, at, dur, vol, hpFreq) {
+  if (!musicGain || !noiseBuf) return;
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuf;
+  const filt = ac.createBiquadFilter();
+  filt.type = 'highpass';
+  filt.frequency.setValueAtTime(hpFreq, at);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(filt);
+  filt.connect(g);
+  g.connect(musicGain);
+  src.start(at);
+  src.stop(at + dur + 0.01);
+}
+
+function scheduleMusicStep(ac, step, at, stepDur) {
+  const bar = Math.floor(step / 16) % 4;
+  const s16 = step % 16;
+  const lv = state.level;
+  const fever = state.feverMs > 0;
+  const boss = state.gatekeeperActive;
+
+  // LAYER 1 (Lv 1+): Kick + Additive Sub/Pulse Bass
+  if (s16 % 4 === 0 || (boss && s16 === 14)) {
+    playKick(ac, at, fever ? 0.56 : 0.46);
+  }
+  if (s16 % 2 === 0) {
+    const baseF = MUSIC_BASS[bar];
+    const oct = (s16 % 4 === 2) ? 2.0 : 1.0;
+    playAdditiveNote(ac, baseF * oct, at, stepDur * 1.65, 0.24, [
+      [1, 1.0, 'triangle'],
+      [2, 0.28, 'sine'],
+    ]);
+  }
+
+  // LAYER 2 (Lv 2+ or Combo >= 3 or Fever/Boss): Hi-Hats + Snare
+  if (lv >= 2 || state.combo >= 3 || fever || boss) {
+    if (s16 === 4 || s16 === 12) {
+      playNoiseHit(ac, at, 0.095, 0.22, 1400);
+      playAdditiveNote(ac, 185, at, 0.06, 0.14, [[1, 1.0, 'triangle']]);
+    }
+    if (s16 % 2 === 1) {
+      playNoiseHit(ac, at, s16 % 4 === 3 ? 0.055 : 0.03, 0.11, 6800);
+    }
+  }
+
+  // LAYER 3 (Lv 3+ or Combo >= 6 or Fever/Boss): Sparkly Additive 16th-Note Arpeggio
+  if (lv >= 3 || state.combo >= 6 || fever || boss) {
+    const chord = MUSIC_CHORDS[bar];
+    const arpIdx = [0, 1, 2, 3, 2, 1, 0, 2][s16 % 8];
+    const arpFreq = chord[arpIdx] * (fever ? 2 : 1);
+    playAdditiveNote(ac, arpFreq, at, stepDur * 0.9, 0.12, [
+      [1, 1.0, 'sine'],
+      [2, 0.45, 'sine'],
+      [3, 0.2, 'sine'],
+    ]);
+  }
+
+  // LAYER 4 (Lv 4+ or Fever/Boss): Catchy Additive Lead Melody
+  if (lv >= 4 || fever || boss) {
+    const f = boss ? BOSS_LEAD[s16] : LEAD_NOTES[step % 64];
+    if (f > 0) {
+      playAdditiveNote(ac, f, at, stepDur * 1.75, boss ? 0.15 : 0.13, [
+        [1, 1.0, 'triangle'],
+        [2, 0.35, 'sine'],
+        [4, 0.12, 'sine'],
+      ]);
+    }
+  }
+
+  // LAYER 5 (Lv 6+ or Sugar Fever): High-Octave Shimmer Bell Counter-Arp
+  if (lv >= 6 || fever) {
+    if (s16 === 0 || s16 === 6 || s16 === 10 || s16 === 14) {
+      const chord = MUSIC_CHORDS[bar];
+      const shimmerF = chord[(s16 >> 1) % 4] * 4;
+      playAdditiveNote(ac, shimmerF, at, stepDur * 1.4, 0.075, [
+        [1, 1.0, 'sine'],
+        [2, 0.3, 'sine'],
+      ]);
+    }
+  }
+}
+
+function tickMusicScheduler() {
+  if (state.phase !== 'playing' || !save.soundOn || !save.musicOn || document.hidden) return;
+  const ac = ensureAudio();
+  if (!ac || ac.state !== 'running') return;
+  if (nextNoteAt < ac.currentTime) nextNoteAt = ac.currentTime + 0.03;
+  const lookAhead = ac.currentTime + 0.12;
+  while (nextNoteAt < lookAhead) {
+    const stepDur = 60 / currentMusicBpm() / 4; // 16th note
+    scheduleMusicStep(ac, musicStep, nextNoteAt, stepDur);
+    nextNoteAt += stepDur;
+    musicStep = (musicStep + 1) % 64;
+  }
+}
+
+function startMusicLoop() {
+  if (musicTimer) return;
+  musicStep = 0;
+  nextNoteAt = 0;
+  musicTimer = setInterval(tickMusicScheduler, 35);
+}
+
+function stopMusicLoop() {
+  if (musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+  }
+}
+
 /* ---------- Game State ---------- */
 const state = {
   phase: 'title', // 'title' | 'playing' | 'paused' | 'over'
   reg: 0,
+  typedBuf: '',
   score: 0,
   runCoins: 0,
   level: 1,
@@ -259,16 +465,19 @@ const state = {
 
 function enabledBitCount() {
   const def = getLevelDef(state.level);
+  let needed = def.bits;
   if (state.gatekeeperActive) {
     const boss = state.packets.find((p) => p.isBoss);
-    return Math.max(def.bits, boss ? boss.bossBits : def.bossBits);
+    needed = Math.max(needed, boss ? boss.bossBits : def.bossBits);
   }
-  return def.bits;
+  // Always Nibble (4-bit) minimum; switch to Byte (8-bit) when > 4 bits are active
+  return needed > 4 ? 8 : 4;
 }
 
 function startNewRun() {
   state.phase = 'playing';
   state.reg = 0;
+  state.typedBuf = '';
   state.score = 0;
   state.runCoins = 0;
   state.level = 1;
@@ -302,6 +511,7 @@ function startNewRun() {
   $('bcx-overlay').hidden = true;
   $('bcx-boss-alert').hidden = true;
   spawnPacket();
+  startMusicLoop();
   renderAllUi();
 }
 
@@ -339,7 +549,7 @@ function spawnPacket() {
 
   const goldOdds = (state.feverMs > 0 ? 0.34 : 0.12) * (hasPassive('gold_magnet') ? 1.9 : 1.0);
   const isGolden = Math.random() < goldOdds;
-  const isHex = save.fmtHex || (Math.random() < def.hexChance);
+  const isHex = save.hexMode === 'off' ? false : (save.hexMode === 'all' || Math.random() < def.hexChance);
 
   state.packets.push({
     id: state.nextId++,
@@ -379,7 +589,7 @@ function spawnGatekeeperBoss() {
     lane: 2,
     y: -28,
     val,
-    hex: def.bossHex || save.fmtHex,
+    hex: save.hexMode === 'off' ? false : (save.hexMode === 'all' || def.bossHex),
     speed: Math.max(18, def.speed * 0.62), // slower descent, higher bit-width tension
     bornAt: performance.now(),
     isGolden: false,
@@ -539,6 +749,7 @@ function checkMatches(forceTarget = null) {
   const hitIds = new Set(hits.map((p) => p.id));
   state.packets = state.packets.filter((p) => !hitIds.has(p.id));
   state.reg = 0;
+  state.typedBuf = '';
   state.lastKillAt = now;
 
   if (clearedBoss) {
@@ -616,6 +827,7 @@ function onPacketBreach(p) {
 
 function endRun() {
   state.phase = 'over';
+  stopMusicLoop();
   state.gatekeeperActive = false;
   $('bcx-boss-alert').hidden = true;
   if (state.score > save.bestScore) save.bestScore = state.score;
@@ -679,10 +891,11 @@ function usePowerUp(kind) {
   renderAllUi();
 }
 
-/* ---------- Bit Key Input ---------- */
+/* ---------- Bit Key & Direct Keyboard Encoder Input ---------- */
 function flipBit(bit) {
   if (state.phase !== 'playing') return;
   if (bit >= enabledBitCount()) return;
+  state.typedBuf = '';
   state.reg ^= (1 << bit);
   const isOn = ((state.reg >> bit) & 1) === 1;
   sfxBitFlip(bit, isOn);
@@ -691,9 +904,133 @@ function flipBit(bit) {
   checkMatches();
 }
 
+function parseTypedBuf(buf) {
+  if (!buf) return 0;
+  const w = enabledBitCount();
+  const padded = buf.slice(0, w).padEnd(w, '0');
+  const n = parseInt(padded, 2);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n & ((1 << w) - 1);
+}
+
+function handleTypedChar(ch) {
+  if (state.phase !== 'playing') return;
+  if (ch !== '0' && ch !== '1') return;
+  ensureAudio();
+  const maxBits = enabledBitCount();
+  if (state.typedBuf.length >= maxBits) return;
+  state.typedBuf += ch;
+  state.reg = parseTypedBuf(state.typedBuf);
+  sfxTypeKey(state.reg);
+  renderKeys();
+  renderRegBar();
+}
+
+function handleBackspace() {
+  if (state.phase !== 'playing') return;
+  if (state.typedBuf.length > 0) {
+    state.typedBuf = state.typedBuf.slice(0, -1);
+    state.reg = parseTypedBuf(state.typedBuf);
+    tone(260, 0.05, 'sine', 0.12, 0, 190);
+    renderKeys();
+    renderRegBar();
+  } else if (state.reg !== 0) {
+    clearReg();
+  }
+}
+
+function handleTabNibble() {
+  if (state.phase !== 'playing') return;
+  const w = enabledBitCount();
+  ensureAudio();
+  if (w === 8) {
+    if (state.typedBuf.length < 4) {
+      // Pad & lock high nibble, jump to low nibble
+      state.typedBuf = state.typedBuf.padEnd(4, '0');
+      state.reg = parseTypedBuf(state.typedBuf);
+      tone(520, 0.055, 'triangle', 0.14, 0, 660);
+    } else if (state.typedBuf.length === 4) {
+      // Already at nibble boundary (e.g. typed 4 bits + Tab): crisp confirmation tick
+      tone(580, 0.045, 'triangle', 0.12, 0, 700);
+    } else if (state.typedBuf.length < 8) {
+      // Pad low nibble to finish the byte
+      state.typedBuf = state.typedBuf.padEnd(8, '0');
+      state.reg = parseTypedBuf(state.typedBuf);
+      tone(660, 0.055, 'triangle', 0.14, 0, 780);
+    }
+  } else if (state.typedBuf.length > 0 && state.typedBuf.length < 4) {
+    state.typedBuf = state.typedBuf.padEnd(4, '0');
+    state.reg = parseTypedBuf(state.typedBuf);
+    tone(520, 0.055, 'triangle', 0.14, 0, 660);
+  }
+  renderKeys();
+  renderRegBar();
+}
+
+function handleEscDeleteNibble() {
+  if (state.phase !== 'playing') return;
+  ensureAudio();
+  if (state.typedBuf.length > 4) {
+    // Delete the low nibble, keeping the high nibble intact
+    state.typedBuf = state.typedBuf.slice(0, 4);
+    state.reg = parseTypedBuf(state.typedBuf);
+    tone(280, 0.07, 'sine', 0.16, 0, 180);
+    renderKeys();
+    renderRegBar();
+  } else if (state.typedBuf.length > 0) {
+    // Delete the first/only nibble
+    state.typedBuf = '';
+    state.reg = 0;
+    tone(220, 0.07, 'sine', 0.16, 0, 140);
+    renderKeys();
+    renderRegBar();
+  } else if (state.reg !== 0) {
+    // Mouse/touch piano keys: delete low nibble first in byte mode, else clear all
+    if (enabledBitCount() === 8 && (state.reg & 0x0F) !== 0 && (state.reg & 0xF0) !== 0) {
+      state.reg &= 0xF0;
+      tone(280, 0.07, 'sine', 0.16, 0, 180);
+      renderKeys();
+      renderRegBar();
+    } else {
+      clearReg();
+    }
+  }
+}
+
+function submitEncoder() {
+  if (state.phase !== 'playing') return;
+  if (state.typedBuf.length === 0 && state.reg === 0) return;
+  ensureAudio();
+  const hits = state.packets.filter((p) => p.val === state.reg);
+  if (hits.length > 0) {
+    checkMatches();
+    return;
+  }
+  // Wrong answer: if it's wrong, it's wrong!
+  const wrongVal = state.reg;
+  const wrongTxt = state.typedBuf || String(wrongVal);
+  sfxWrong();
+  state.combo = 0;
+  state.comboMs = 0;
+  state.shakeMs = 170;
+  state.shakeMag = 4.5;
+  addFloater(FIELD_W / 2, DANGER_Y - 26, `✖ MISS! (${wrongTxt})`, 'COMBO RESET', '#FF3B5C');
+  recordBitBash({ gameId: 'bits_crush', inputMode: 'keys', targetVal: wrongVal, ok: false });
+
+  const regbar = $('bcx-regbar');
+  regbar.classList.remove('is-wrong');
+  void regbar.offsetWidth;
+  regbar.classList.add('is-wrong');
+
+  state.typedBuf = '';
+  state.reg = 0;
+  renderAllUi();
+}
+
 function clearReg() {
   if (state.phase !== 'playing') return;
   state.reg = 0;
+  state.typedBuf = '';
   tone(220, 0.06, 'sine', 0.14, 0, 140);
   renderKeys();
   renderRegBar();
@@ -951,33 +1288,51 @@ function renderKeys() {
       const btn = h('button', 'bcx-key');
       btn.type = 'button';
       btn.dataset.bit = String(b);
-      btn.append(
-        h('span', 'bcx-key-hint', KEY_HINTS[b]),
-        h('span', 'bcx-key-bit', '0'),
-        h('span', 'bcx-key-wt', String(1 << b))
-      );
+      btn.setAttribute('aria-label', String(1 << b));
+      const led = h('span', 'bcx-key-led');
+      const body = h('span', 'bcx-key-body');
+      const wt = h('span', 'bcx-key-wt', String(1 << b));
+      btn.append(led, body, wt);
       btn.addEventListener('click', () => flipBit(b));
       grid.append(btn);
     }
   }
   const en = enabledBitCount();
+  grid.classList.toggle('is-byte-mode', en === 8);
+  const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0)
+    ? (en - state.typedBuf.length)
+    : -1;
   for (const btn of grid.children) {
     const b = Number(btn.dataset.bit);
     const locked = b >= en;
     const isOn = ((state.reg >> b) & 1) === 1;
     btn.classList.toggle('is-locked', locked);
     btn.classList.toggle('is-on', isOn && !locked);
+    btn.classList.toggle('is-cursor', !locked && b === cursorBit);
+    btn.setAttribute('aria-pressed', String(isOn && !locked));
     btn.disabled = locked;
-    btn.querySelector('.bcx-key-bit').textContent = isOn ? '1' : '0';
   }
 }
 
 function renderRegBar() {
-  $('bcx-reg-val').textContent = String(state.reg);
-  $('bcx-reg-hex').textContent = '0x' + state.reg.toString(16).toUpperCase().padStart(2, '0');
+  const w = enabledBitCount();
+  const modeTag = w === 8 ? 'BYTE' : 'NIBBLE';
+  const typing = state.typedBuf.length > 0;
+  $('bcx-regbar').classList.toggle('is-armed', typing);
+  const padded = typing ? state.typedBuf.padEnd(w, '_') : '';
+  $('bcx-reg-val').textContent = typing
+    ? (w === 8 ? `${padded.slice(0, 4)} ${padded.slice(4)}` : padded)
+    : String(state.reg);
+  $('bcx-reg-caret').hidden = true;
+  $('bcx-reg-enter').hidden = !typing;
+  $('bcx-reg-hex').textContent = typing
+    ? `= ${state.reg} (0x${state.reg.toString(16).toUpperCase().padStart(2, '0')})`
+    : `${modeTag} · 0x${state.reg.toString(16).toUpperCase().padStart(2, '0')}`;
   const parts = [];
   for (let b = 7; b >= 0; b--) if ((state.reg >> b) & 1) parts.push(String(1 << b));
-  $('bcx-reg-sum').textContent = parts.length ? parts.join(' + ') : 'Flip rainbow bits to match!';
+  $('bcx-reg-sum').textContent = parts.length
+    ? parts.join(' + ')
+    : (typing ? (w === 8 && state.typedBuf.length <= 4 ? 'Tab → low nibble · Enter to fire' : 'Press Enter to fire!') : (w === 8 ? 'nibble · Tab · nibble · Enter' : 'Type 4-bit nibble (0/1) + Enter'));
 }
 
 function renderAllUi() {
@@ -988,7 +1343,11 @@ function renderAllUi() {
   $('bcx-crates-cnt').textContent = String(save.crates);
   $('bcx-slot-btn').classList.toggle('has-alert', save.spins > 0);
   $('bcx-loot-btn').classList.toggle('has-alert', save.crates > 0);
-  $('bcx-fmt-btn').textContent = save.fmtHex ? 'HEX' : 'DEC';
+  const fmtBtn = $('bcx-fmt-btn');
+  fmtBtn.textContent = save.hexMode === 'off' ? 'HEX: OFF' : (save.hexMode === 'all' ? 'HEX: ALL' : 'HEX: MIX');
+  fmtBtn.classList.toggle('is-off', save.hexMode === 'off');
+  $('bcx-music-btn').textContent = (save.soundOn && save.musicOn) ? '🎵' : '🔕';
+  $('bcx-music-btn').setAttribute('aria-pressed', String(save.soundOn && save.musicOn));
   $('bcx-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
   $('bcx-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
 
@@ -1273,7 +1632,10 @@ function loop(now) {
     if (state.freezeMs > 0) state.freezeMs = Math.max(0, state.freezeMs - dt);
     if (state.feverMs > 0) {
       state.feverMs = Math.max(0, state.feverMs - dt);
-      if (state.feverMs === 0) state.fever = 0;
+      if (state.feverMs === 0) {
+        state.fever = 0;
+        renderAllUi();
+      }
     }
 
     if (state.combo > 0) {
@@ -1347,13 +1709,28 @@ $('bcx-pause-btn').addEventListener('click', () => {
   }
 });
 
-$('bcx-fmt-btn').addEventListener('click', () => {
-  save.fmtHex = !save.fmtHex;
+function cycleHexMode() {
+  const order = ['mix', 'all', 'off'];
+  save.hexMode = order[(order.indexOf(save.hexMode) + 1) % order.length];
+  // Immediately update on-screen packets when toggling HEX OFF or ALL
+  if (save.hexMode === 'off') {
+    for (const p of state.packets) p.hex = false;
+  } else if (save.hexMode === 'all') {
+    for (const p of state.packets) p.hex = true;
+  }
+  persistSave();
+  renderAllUi();
+}
+$('bcx-fmt-btn').addEventListener('click', cycleHexMode);
+$('bcx-music-btn').addEventListener('click', () => {
+  save.musicOn = !save.musicOn;
+  if (save.musicOn && state.phase === 'playing') { ensureAudio(); startMusicLoop(); }
   persistSave();
   renderAllUi();
 });
 $('bcx-sound-btn').addEventListener('click', () => {
   save.soundOn = !save.soundOn;
+  if (save.soundOn && save.musicOn && state.phase === 'playing') { ensureAudio(); startMusicLoop(); }
   persistSave();
   renderAllUi();
 });
@@ -1377,6 +1754,7 @@ $('bcx-crate-btn').addEventListener('click', tapLootCrate);
 $('bcx-buy-crate-btn').addEventListener('click', buyLootCrate);
 
 window.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('bcx-slot-modal').hidden) {
     if (e.key === 'Escape') closeSlotModal();
     return;
@@ -1385,17 +1763,41 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeLootModal();
     return;
   }
-  if (e.key >= '1' && e.key <= '8') {
+  if (e.key === 'Enter') {
     e.preventDefault();
-    flipBit(8 - Number(e.key));
-  } else if (e.key === 'c' || e.key === 'C' || e.key === 'Backspace') {
+    if (state.phase === 'title' || state.phase === 'over') {
+      ensureAudio();
+      startNewRun();
+    } else if (state.phase === 'playing') {
+      submitEncoder();
+    }
+    return;
+  }
+  if (state.phase === 'playing') {
+    if (e.key === '0' || e.key === '1') {
+      e.preventDefault();
+      handleTypedChar(e.key);
+      return;
+    }
+    if (e.key === 'Backspace') {
+      e.preventDefault();
+      handleBackspace();
+      return;
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      handleEscDeleteNibble();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      handleTabNibble();
+      return;
+    }
+  }
+  if (e.key === 'h' || e.key === 'H') {
     e.preventDefault();
-    clearReg();
-  } else if (e.key === 'Tab') {
-    e.preventDefault();
-    save.fmtHex = !save.fmtHex;
-    persistSave();
-    renderAllUi();
+    cycleHexMode();
   } else if (e.key === 'q' || e.key === 'Q' || e.key === ' ') {
     e.preventDefault();
     usePowerUp('emp');
@@ -1408,6 +1810,11 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'r' || e.key === 'R') {
     e.preventDefault();
     usePowerUp('fever');
+  } else if (e.key === 'c' || e.key === 'C') {
+    e.preventDefault();
+    clearReg();
+  } else if (e.key === 'm' || e.key === 'M') {
+    $('bcx-music-btn').click();
   } else if (e.key === 'p' || e.key === 'P') {
     $('bcx-pause-btn').click();
   }
