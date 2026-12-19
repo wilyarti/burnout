@@ -296,13 +296,15 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 13px;
+  padding: 4px 12px;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(255, 30, 120, 0.95), rgba(255, 168, 0, 0.95));
-  border: 2px solid #fff3b0;
-  box-shadow: 0 0 18px rgba(255, 61, 180, 0.85);
+  background: linear-gradient(90deg, rgba(255, 30, 120, 0.24), rgba(255, 168, 0, 0.24));
+  border: 1.5px solid rgba(255, 243, 176, 0.52);
+  box-shadow: 0 0 14px rgba(255, 61, 180, 0.32);
+  pointer-events: none;
   z-index: 5;
   max-width: 94%;
+  opacity: 0.78;
   animation: bcxBossBounce 0.65s ease-in-out infinite alternate;
 }
 
