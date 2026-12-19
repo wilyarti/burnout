@@ -31,6 +31,8 @@ object NativeCore {
     external fun shiftFuse(): Int
     external fun morseRxGuess(ch: Int): Int
     external fun morseRxReplay()
+    external fun setMorseSpeed(speed: Int)
+    external fun getMorseSpeed(): Int
 
     external fun readHud(outArr: IntArray)
     external fun drainSfx(outArr: IntArray): Int
