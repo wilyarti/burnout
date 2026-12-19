@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.183';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.184';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.183';
+const WASM_URL = './bits_crush.wasm?v=20261219.184';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -203,7 +203,7 @@ function ensureAudio() {
   if (!audioCtx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
-    audioCtx = new AC();
+    try { audioCtx = new AC({ latencyHint: 'interactive' }); } catch { audioCtx = new AC(); }
     masterGain = audioCtx.createGain();
     masterGain.gain.value = 0.42;
     masterGain.connect(audioCtx.destination);
@@ -238,42 +238,112 @@ function tone(freq, dur, type = 'sine', vol = 0.22, delay = 0, slideTo = 0) {
 }
 
 
-/* True flat-top 600 Hz CW telegraph tone (3ms attack -> 100% flat sustain -> 3ms release) + synced signal light */
+/* Zero-latency always-running 600 Hz hardware VCA CW carrier + brass contact click + iambic queue */
 const activeCwNodes = [];
 const activeCwTimers = [];
-let liveKeyOsc = null;
-let liveKeyGain = null;
-function cwKeyDown() {
-  const ac = ensureAudio();
-  if (!ac || !masterGain) return;
-  cwKeyUp();
-  const t0 = ac.currentTime;
+let txCarrierOsc = null;
+let txCarrierGain = null;
+let cwTxQueueEnd = 0;
+
+function ensureTxCarrier(ac) {
+  if (txCarrierOsc && txCarrierGain) return true;
+  if (!ac || !masterGain) return false;
+  txCarrierOsc = ac.createOscillator();
+  txCarrierGain = ac.createGain();
+  txCarrierOsc.type = 'sine';
+  txCarrierOsc.frequency.setValueAtTime(600, ac.currentTime);
+  txCarrierGain.gain.setValueAtTime(0.0001, ac.currentTime);
+  txCarrierOsc.connect(txCarrierGain);
+  txCarrierGain.connect(masterGain);
+  txCarrierOsc.start(ac.currentTime);
+  return true;
+}
+
+function playBrassClick(ac, t0) {
+  // Ultra-crisp 1.8ms mechanical brass telegraph contact tick
   const osc = ac.createOscillator();
   const g = ac.createGain();
-  osc.type = 'sine';
-  osc.frequency.setValueAtTime(600, t0);
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.linearRampToValueAtTime(0.52, t0 + 0.003);
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(2700, t0);
+  osc.frequency.exponentialRampToValueAtTime(950, t0 + 0.0022);
+  g.gain.setValueAtTime(0.055, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.0022);
   osc.connect(g);
   g.connect(masterGain);
   osc.start(t0);
-  liveKeyOsc = osc;
-  liveKeyGain = g;
+  osc.stop(t0 + 0.003);
+}
+
+function hapticSnap(ms) {
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
+}
+
+function cwKeyDown() {
+  const ac = ensureAudio();
+  if (!ac || !ensureTxCarrier(ac)) return;
+  const t0 = ac.currentTime;
+  cwTxQueueEnd = 0;
+  txCarrierGain.gain.cancelScheduledValues(t0);
+  txCarrierGain.gain.setValueAtTime(Math.max(0.0001, txCarrierGain.gain.value), t0);
+  txCarrierGain.gain.linearRampToValueAtTime(0.54, t0 + 0.002);
+  playBrassClick(ac, t0);
+  hapticSnap(10);
   setCwLamp(true);
 }
 function cwKeyUp() {
-  if (liveKeyOsc && liveKeyGain && audioCtx) {
+  if (txCarrierGain && audioCtx) {
     const t0 = audioCtx.currentTime;
     try {
-      liveKeyGain.gain.cancelScheduledValues(t0);
-      liveKeyGain.gain.setValueAtTime(liveKeyGain.gain.value, t0);
-      liveKeyGain.gain.linearRampToValueAtTime(0.0001, t0 + 0.004);
-      liveKeyOsc.stop(t0 + 0.008);
+      txCarrierGain.gain.cancelScheduledValues(t0);
+      txCarrierGain.gain.setValueAtTime(Math.max(0.0001, txCarrierGain.gain.value), t0);
+      txCarrierGain.gain.linearRampToValueAtTime(0.0001, t0 + 0.0025);
     } catch {}
   }
-  liveKeyOsc = null;
-  liveKeyGain = null;
   setCwLamp(false);
+}
+
+function cwTxKeyerPulse(isDah) {
+  const ac = ensureAudio();
+  if (!ac || !ensureTxCarrier(ac)) return;
+  const now = ac.currentTime;
+  const unit = getMorseUnitSec();
+  const dur = isDah ? unit * 3 : unit;
+  const gap = Math.max(0.024, unit * 0.85);
+  const ramp = 0.0022;
+
+  let t0;
+  if (now >= cwTxQueueEnd) {
+    // Instant bare-metal fire: 0.0ms wait!
+    t0 = now;
+    txCarrierGain.gain.cancelScheduledValues(now);
+    txCarrierGain.gain.setValueAtTime(Math.max(0.0001, txCarrierGain.gain.value), now);
+  } else if (cwTxQueueEnd - now > unit * 1.8) {
+    // Ultra-fast burst cap: cleanly gate off for 20ms then snap into new pulse so audio never lags behind thumb
+    txCarrierGain.gain.cancelScheduledValues(now);
+    txCarrierGain.gain.setValueAtTime(Math.max(0.0001, txCarrierGain.gain.value), now);
+    txCarrierGain.gain.linearRampToValueAtTime(0.0001, now + 0.0025);
+    t0 = now + 0.022;
+  } else {
+    // Crisp iambic keyer queue right behind previous pulse + 1u silence gap (zero mush!)
+    t0 = cwTxQueueEnd;
+  }
+
+  const holdEnd = Math.max(t0 + ramp + 0.008, t0 + dur - ramp);
+  const tEnd = holdEnd + ramp;
+  txCarrierGain.gain.setValueAtTime(0.0001, t0);
+  txCarrierGain.gain.linearRampToValueAtTime(0.52, t0 + ramp);
+  txCarrierGain.gain.setValueAtTime(0.52, holdEnd);
+  txCarrierGain.gain.linearRampToValueAtTime(0.0001, tEnd);
+  playBrassClick(ac, t0);
+  hapticSnap(isDah ? 14 : 7);
+
+  cwTxQueueEnd = tEnd + gap;
+
+  const onDelay = Math.max(0, (t0 - now) * 1000);
+  const offDelay = Math.max(10, (tEnd - now) * 1000);
+  const tidOn = setTimeout(() => setCwLamp(true), onDelay);
+  const tidOff = setTimeout(() => setCwLamp(false), offDelay);
+  activeCwTimers.push(tidOn, tidOff);
 }
 function setCwLamp(on) {
   const led = $('bcx-cw-led');
@@ -535,12 +605,12 @@ function drainSfxQueue() {
       case 19: // CRATE_TAP
         tone(320 + arg0 * 130, 0.09, 'triangle', 0.24, 0, 420 + arg0 * 150);
         break;
-      case 21: { // MORSE_DIT: crisp 600 Hz flat-top CW dit (fixed 92ms tone, group timing scales with speed)
-        cwPulse(0.092, 0.50, 0);
+      case 21: { // MORSE_DIT: zero-latency WPM-scaled hardware keyer dit
+        cwTxKeyerPulse(false);
         break;
       }
-      case 22: { // MORSE_DAH: sustained 3:1 600 Hz flat-top CW dah (fixed 276ms tone, group timing scales with speed)
-        cwPulse(0.276, 0.50, 0);
+      case 22: { // MORSE_DAH: zero-latency WPM-scaled hardware keyer dah
+        cwTxKeyerPulse(true);
         break;
       }
       case 23: { // MORSE_PLAY: strict ITU 1:3:1 600 Hz CW broadcast at selected speed
@@ -1923,11 +1993,14 @@ function wireEvents() {
   if ($('bcx-cb-speed')) $('bcx-cb-speed').addEventListener('click', cycleMorseSpeed);
   if ($('bcx-cb-fs')) $('bcx-cb-fs').addEventListener('click', toggleCardFullscreen);
   if ($('bcx-cb-opt')) $('bcx-cb-opt').addEventListener('click', () => $('bcx-settings-btn').click());
+  if ($('bcx-morse-deck')) {
+    $('bcx-morse-deck').addEventListener('contextmenu', (e) => e.preventDefault());
+  }
   if ($('bcx-card-dah')) {
     $('bcx-card-dah').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       ensureAudio();
-      if (W) { W.bcw_morse_tap(1); syncHudAndKeys(); }
+      if (W) { W.bcw_morse_tap(1); drainSfxQueue(); syncHudAndKeys(); }
       triggerKeyBloom($('bcx-card-dah'), 0.25, 0.86);
     });
   }
@@ -1935,7 +2008,7 @@ function wireEvents() {
     $('bcx-card-dit').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       ensureAudio();
-      if (W) { W.bcw_morse_tap(0); syncHudAndKeys(); }
+      if (W) { W.bcw_morse_tap(0); drainSfxQueue(); syncHudAndKeys(); }
       triggerKeyBloom($('bcx-card-dit'), 0.75, 0.54);
     });
   }
@@ -1963,16 +2036,18 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
-    triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
     W.bcw_morse_tap(0);
+    drainSfxQueue();
+    triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
     syncHudAndKeys();
   });
   $('bcx-morse-dah').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
-    triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
     W.bcw_morse_tap(1);
+    drainSfxQueue();
+    triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
     syncHudAndKeys();
   });
 
@@ -1993,6 +2068,7 @@ function wireEvents() {
     cwKeyUp();
     if (W) {
       W.bcw_morse_key_up();
+      drainSfxQueue();
       syncHudAndKeys();
     }
   };
