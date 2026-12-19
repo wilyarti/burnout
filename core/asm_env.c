@@ -29,6 +29,32 @@ static u32 popcnt32(u32 x) {
     return c;
 }
 
+/* Classic 192-step neon rainbow from radio-browser-mono (0=red, 32=yellow, 63=green, 95=cyan, 127=blue, 159=magenta) */
+static u32 rainbow_color_rgba(i32 spectrum) {
+    spectrum = ((spectrum % 192) + 192) % 192;
+    u32 r = 0u, g_ch = 0u, b = 0u;
+    u32 sector = (u32)(spectrum >> 5);
+    u32 amp = (u32)(spectrum & 0x1F);
+    switch (sector) {
+    case 0u: r = 31u;       g_ch = amp;      b = 0u;        break; /* red -> yellow */
+    case 1u: r = 31u - amp; g_ch = 31u;      b = 0u;        break; /* yellow -> green */
+    case 2u: r = 0u;        g_ch = 31u;      b = amp;       break; /* green -> cyan */
+    case 3u: r = 0u;        g_ch = 31u - amp; b = 31u;      break; /* cyan -> blue */
+    case 4u: r = amp;       g_ch = 0u;       b = 31u;       break; /* blue -> magenta */
+    default: r = 31u;       g_ch = 0u;       b = 31u - amp; break; /* magenta -> red */
+    }
+    u32 rr = (r * 255u) / 31u;
+    u32 gg = (g_ch * 255u) / 31u;
+    u32 bb = (b * 255u) / 31u;
+    return (rr << 24) | (gg << 16) | (bb << 8) | 0xFFu;
+}
+
+/* Map register value -> cool blue/cyan at low values heating through green -> yellow -> orange -> red -> magenta */
+static u32 reg_value_rainbow_rgba(u32 val) {
+    i32 spec = 127 - (i32)((val * 8u) % 192u);
+    return rainbow_color_rgba(spec);
+}
+
 /* --- Unit Types --- */
 u32 asm_unit_mask(u32 unit) {
     if (unit <= 1u)  return 0x1u;
@@ -1031,7 +1057,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                         u32 gbit = (g.good_val >> bpos) & 1u;
                         lcol = (bit == gbit) ? c_ok : c_err;
                     } else {
-                        lcol = c_err; /* Classic MTMC-16 crimson neon */
+                        lcol = reg_value_rainbow_rgba(rval & umask);
                     }
                 }
                 emit_led(cx, mid_y, r10, (i32)bit, lcol);
