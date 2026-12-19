@@ -341,10 +341,10 @@ void cw_audio_drain(bc_machine_t *m) {
       case BC_SFX_MORSE_PLAY: {
         /* Play full CW character for RX listen mode */
         uint32_t packed = bc_morse_code_for_char(a0);
-        uint32_t len = packed & 0xFFu;
-        uint32_t bits = packed >> 8u;
+        uint32_t len = (packed >> 8u) & 0xFFu;
+        uint32_t bits = packed & 0xFFu;
         for (uint32_t k = 0; k < len; k++) {
-          int is_dah = (int)((bits >> k) & 1u);
+          int is_dah = (int)((bits >> (len - 1u - k)) & 1u);
           push_cw_pulse(is_dah ? u * 3.0f : u, u, 600.0f, 0);
         }
         break;
