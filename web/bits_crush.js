@@ -89,7 +89,8 @@ function loadSave() {
     crates: 1,
     soundOn: true,
     musicOn: true,
-    hexMode: 'mix', // 'mix' | 'all' | 'off'
+    hexMode: 'dec', // 'dec' | 'hex' (never mixed)
+    targetMode: 'any', // 'any' | 'seq'
     passives: [],
     totalCratesOpened: 0,
   };
@@ -97,8 +98,11 @@ function loadSave() {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
       const merged = { ...def, ...raw, passives: Array.isArray(raw.passives) ? raw.passives : [] };
-      if (!['mix', 'all', 'off'].includes(merged.hexMode)) {
-        merged.hexMode = raw.fmtHex ? 'all' : 'mix';
+      if (merged.hexMode !== 'dec' && merged.hexMode !== 'hex') {
+        merged.hexMode = (raw.hexMode === 'all' || raw.fmtHex) ? 'hex' : 'dec';
+      }
+      if (merged.targetMode !== 'any' && merged.targetMode !== 'seq') {
+        merged.targetMode = 'any';
       }
       return merged;
     }
@@ -562,7 +566,7 @@ function spawnPacket() {
 
   const goldOdds = (state.feverMs > 0 ? 0.34 : 0.12) * (hasPassive('gold_magnet') ? 1.9 : 1.0);
   const isGolden = Math.random() < goldOdds;
-  const isHex = save.hexMode === 'off' ? false : (save.hexMode === 'all' || Math.random() < def.hexChance);
+  const isHex = save.hexMode === 'hex';
 
   state.packets.push({
     id: state.nextId++,
@@ -602,7 +606,7 @@ function spawnGatekeeperBoss() {
     lane: 2,
     y: -28,
     val,
-    hex: save.hexMode === 'off' ? false : (save.hexMode === 'all' || def.bossHex),
+    hex: save.hexMode === 'hex',
     speed: Math.max(18, def.speed * 0.62), // slower descent, higher bit-width tension
     bornAt: performance.now(),
     isGolden: false,
@@ -658,11 +662,26 @@ function topSetBitColor(val) {
 }
 
 /* ---------- Matching, Timing Bonuses, Combos & Level Ups ---------- */
+function getActiveTarget() {
+  if (state.packets.length === 0) return null;
+  let lowest = state.packets[0];
+  for (const p of state.packets) {
+    if (p.y > lowest.y) lowest = p;
+  }
+  return lowest;
+}
+
+function getMatchingPackets() {
+  if (save.targetMode === 'seq') {
+    const active = getActiveTarget();
+    return (active && active.val === state.reg) ? [active] : [];
+  }
+  return state.packets.filter((p) => p.val === state.reg);
+}
+
 function checkMatches(forceTarget = null) {
   if (state.phase !== 'playing') return;
-  const hits = forceTarget
-    ? [forceTarget]
-    : state.packets.filter((p) => p.val === state.reg);
+  const hits = forceTarget ? [forceTarget] : getMatchingPackets();
   if (hits.length === 0) return;
 
   const now = performance.now();
@@ -1015,7 +1034,7 @@ function submitEncoder() {
   if (state.phase !== 'playing') return;
   if (state.typedBuf.length === 0 && state.reg === 0) return;
   ensureAudio();
-  const hits = state.packets.filter((p) => p.val === state.reg);
+  const hits = getMatchingPackets();
   if (hits.length > 0) {
     checkMatches();
     return;
@@ -1362,8 +1381,10 @@ function renderAllUi() {
   $('bcx-slot-btn').classList.toggle('has-alert', save.spins > 0);
   $('bcx-loot-btn').classList.toggle('has-alert', save.crates > 0);
   const fmtBtn = $('bcx-fmt-btn');
-  fmtBtn.textContent = save.hexMode === 'off' ? 'HEX: OFF' : (save.hexMode === 'all' ? 'HEX: ALL' : 'HEX: MIX');
-  fmtBtn.classList.toggle('is-off', save.hexMode === 'off');
+  fmtBtn.textContent = save.hexMode === 'hex' ? 'HEX (0x)' : 'DEC (0–9)';
+  fmtBtn.classList.toggle('is-off', false);
+  const modeBtn = $('bcx-mode-btn');
+  modeBtn.textContent = save.targetMode === 'seq' ? 'SEQUENTIAL' : 'RANDOM';
   const mOn = save.soundOn && save.musicOn;
   $('bcx-music-btn').textContent = mOn ? '🎵 ON' : '🔕 OFF';
   $('bcx-music-btn').classList.toggle('is-off', !mOn);
@@ -1523,18 +1544,43 @@ function renderCanvas(now) {
   ctx.fill();
 
   // Falling candy-neon packets
+  const seqActiveId = (save.targetMode === 'seq' && state.packets.length > 0)
+    ? getActiveTarget()?.id
+    : null;
   for (const p of state.packets) {
+    const isSeqActive = seqActiveId !== null && p.id === seqActiveId;
+    const isSeqWaiting = seqActiveId !== null && p.id !== seqActiveId;
     const px = laneX(p.lane);
     const py = p.y;
-    const pulse = 1 + Math.sin(now * 0.008 + p.id) * 0.04;
+    const pulse = 1 + Math.sin(now * (isSeqActive ? 0.014 : 0.008) + p.id) * (isSeqActive ? 0.065 : 0.04);
     const w = (p.isBoss ? 124 : 76) * pulse;
     const hh = (p.isBoss ? 52 : 40) * pulse;
-    const col = p.isBoss ? '#FFD43B' : (p.isGolden ? '#FFE44D' : topSetBitColor(p.val));
+    const col = isSeqActive
+      ? '#00FFE6'
+      : (p.isBoss ? '#FFD43B' : (p.isGolden ? '#FFE44D' : topSetBitColor(p.val)));
 
-    // Outer glow
+    // Outer glow (extra-bright pulsing lock-on aura for active target in Sequential mode)
     ctx.save();
+    if (isSeqWaiting) ctx.globalAlpha = 0.56;
+    if (isSeqActive) {
+      ctx.save();
+      ctx.shadowColor = '#FFD43B';
+      ctx.shadowBlur = 32;
+      drawRoundedRect(px - w / 2 - 5, py - hh / 2 - 5, w + 10, hh + 10, p.isBoss ? 20 : 17);
+      ctx.strokeStyle = '#FFD43B';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#FFD43B';
+      ctx.beginPath();
+      ctx.moveTo(px, py - hh / 2 - 8);
+      ctx.lineTo(px - 7, py - hh / 2 - 17);
+      ctx.lineTo(px + 7, py - hh / 2 - 17);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
     ctx.shadowColor = col;
-    ctx.shadowBlur = p.isBoss ? 24 : 14;
+    ctx.shadowBlur = isSeqActive ? 28 : (p.isBoss ? 24 : 14);
     drawRoundedRect(px - w / 2, py - hh / 2, w, hh, p.isBoss ? 16 : 13);
     const fillG = ctx.createLinearGradient(px, py - hh / 2, px, py + hh / 2);
     if (p.isBoss) {
@@ -1759,19 +1805,20 @@ $('bcx-pause-btn').addEventListener('click', () => {
   }
 });
 
-function cycleHexMode() {
-  const order = ['mix', 'all', 'off'];
-  save.hexMode = order[(order.indexOf(save.hexMode) + 1) % order.length];
-  // Immediately update on-screen packets when toggling HEX OFF or ALL
-  if (save.hexMode === 'off') {
-    for (const p of state.packets) p.hex = false;
-  } else if (save.hexMode === 'all') {
-    for (const p of state.packets) p.hex = true;
-  }
+function toggleHexMode() {
+  save.hexMode = save.hexMode === 'hex' ? 'dec' : 'hex';
+  const isHex = save.hexMode === 'hex';
+  for (const p of state.packets) p.hex = isHex;
   persistSave();
   renderAllUi();
 }
-$('bcx-fmt-btn').addEventListener('click', cycleHexMode);
+function toggleTargetMode() {
+  save.targetMode = save.targetMode === 'seq' ? 'any' : 'seq';
+  persistSave();
+  renderAllUi();
+}
+$('bcx-fmt-btn').addEventListener('click', toggleHexMode);
+$('bcx-mode-btn').addEventListener('click', toggleTargetMode);
 $('bcx-music-btn').addEventListener('click', () => {
   save.musicOn = !save.musicOn;
   if (save.musicOn && state.phase === 'playing') { ensureAudio(); startMusicLoop(); }
@@ -1851,7 +1898,10 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.key === 'h' || e.key === 'H') {
     e.preventDefault();
-    cycleHexMode();
+    toggleHexMode();
+  } else if (e.key === 't' || e.key === 'T') {
+    e.preventDefault();
+    toggleTargetMode();
   } else if (e.key === 'q' || e.key === 'Q' || e.key === ' ') {
     e.preventDefault();
     usePowerUp('emp');
