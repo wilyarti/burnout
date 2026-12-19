@@ -37,6 +37,7 @@ static const char *const FS_BG_330 =
 "in vec2 fragTexCoord;\n"
 "in vec4 fragColor;\n"
 "out vec4 finalColor;\n"
+"uniform vec2  u_res;\n"
 "uniform float u_time;\n"
 "uniform float u_fever;\n"
 "uniform float u_freeze;\n"
@@ -53,7 +54,7 @@ static const char *const FS_BG_330 =
 "  return fract(p.x * p.y);\n"
 "}\n"
 "void main() {\n"
-"  vec2 uv = vec2(fragTexCoord.x, 1.0 - fragTexCoord.y);\n"
+"  vec2 uv = gl_FragCoord.xy / max(u_res, vec2(1.0));\n"
 "  float kp = u_key_pulse.y;\n"
 "  /* 1. Deep Pitch-Obsidian Void */\n"
 "  vec3 col = mix(vec3(0.042, 0.014, 0.105), vec3(0.010, 0.005, 0.030), smoothstep(0.0, 0.85, uv.y));\n"
@@ -302,6 +303,16 @@ static void ui_text_centered(const char *txt, float cx, float cy, float size, Co
   ui_text(txt, cx - w * 0.5f, cy - size * 0.5f, size, col);
 }
 
+static void ui_text_outlined(const char *txt, float cx, float cy, float size, Color fill, Color outline) {
+  float w = ui_measure(txt, size);
+  float x = cx - w * 0.5f;
+  float y = cy - size * 0.5f;
+  static const float ox[8] = { -1.8f, 1.8f, 0.0f, 0.0f, -1.3f, 1.3f, -1.3f, 1.3f };
+  static const float oy[8] = { 0.0f, 0.0f, -1.8f, 1.8f, -1.3f, -1.3f, 1.3f, 1.3f };
+  for (int i = 0; i < 8; i++) ui_text(txt, x + ox[i], y + oy[i], size, outline);
+  ui_text(txt, x, y, size, fill);
+}
+
 static Color rgba_u32(uint32_t c, uint8_t alpha_override) {
   Color out;
   out.r = (unsigned char)((c >> 24) & 0xFFu);
@@ -410,22 +421,24 @@ static void draw_morse_glyphs(uint32_t ch, float cx, float cy, float unit, uint3
       col = match ? (Color){ 0, 255, 115, 255 } : (Color){ 255, 55, 95, 255 };
     }
     if (is_dah) {
-      Rectangle rr = { x, cy - dot_w * 0.44f, dah_w, dot_w * 0.88f };
+      Rectangle rr = { x, cy - dot_w * 0.42f, dah_w, dot_w * 0.84f };
       if (glow) {
         BeginBlendMode(BLEND_ADDITIVE);
-        Rectangle gr = { rr.x - 3, rr.y - 3, rr.width + 6, rr.height + 6 };
-        DrawRectangleRounded(gr, 0.5f, 4, (Color){ col.r, col.g, col.b, 110 });
+        Rectangle gr = { rr.x - 2, rr.y - 2, rr.width + 4, rr.height + 4 };
+        DrawRectangleRounded(gr, 0.5f, 4, (Color){ col.r, col.g, col.b, 95 });
         EndBlendMode();
       }
-      DrawRectangleRounded(rr, 0.5f, 4, col);
+      DrawRectangleRounded((Rectangle){ rr.x - 1.2f, rr.y - 1.2f, rr.width + 2.4f, rr.height + 2.4f }, 0.5f, 6, (Color){ 8, 10, 22, 225 });
+      DrawRectangleRounded(rr, 0.5f, 6, col);
       x += dah_w + gap;
     } else {
       float gx = x + dot_w * 0.5f;
       if (glow) {
         BeginBlendMode(BLEND_ADDITIVE);
-        DrawCircle((int)gx, (int)cy, dot_w * 0.95f, (Color){ col.r, col.g, col.b, 115 });
+        DrawCircle((int)gx, (int)cy, dot_w * 0.88f, (Color){ col.r, col.g, col.b, 95 });
         EndBlendMode();
       }
+      DrawCircle((int)gx, (int)cy, dot_w * 0.5f + 1.3f, (Color){ 8, 10, 22, 225 });
       DrawCircle((int)gx, (int)cy, dot_w * 0.5f, col);
       x += dot_w + gap;
     }
@@ -438,7 +451,7 @@ static void draw_rf_scope(const bc_machine_t *m, Rectangle box) {
 
   const char *spec = m->save.itu_strict_mode ? "ITU-R M.1677-1" : "ARCADE";
   char hdr[96];
-  snprintf(hdr, sizeof(hdr), "RF LIVE  ·  %s  ·  600 Hz CW", spec);
+  snprintf(hdr, sizeof(hdr), "RF LIVE  |  %s  |  600 Hz CW", spec);
   ui_text(hdr, box.x + 12, box.y + 6, 13, (Color){ 115, 235, 255, 225 });
 
   float mid_y = box.y + box.height * 0.58f;
@@ -595,25 +608,29 @@ static int draw_cw_paddle(Rectangle r, int is_dah, const char *label, const char
   float glow = flash + (pressed ? 0.85f : (hov ? 0.25f : 0.0f));
   if (glow > 1.0f) glow = 1.0f;
 
-  Color base_c = is_dah ? (Color){ 195, 26, 170, 255 } : (Color){ 0, 168, 245, 255 };
-  Color hi_c   = is_dah ? (Color){ 255, 82, 225, 255 } : (Color){ 55, 238, 255, 255 };
-  Color brd_c  = is_dah ? (Color){ 255, 145, 240, 255 } : (Color){ 130, 250, 255, 255 };
+  Color dark_c = is_dah ? (Color){ 46, 12, 48, 255 } : (Color){ 8, 36, 58, 255 };
+  Color lit_c  = is_dah ? (Color){ 165, 28, 138, 255 } : (Color){ 0, 148, 215, 255 };
+  Color hi_c   = is_dah ? (Color){ 255, 72, 210, 255 } : (Color){ 0, 240, 255, 255 };
+  Color fill_c = {
+    (unsigned char)(dark_c.r + (lit_c.r - dark_c.r) * glow),
+    (unsigned char)(dark_c.g + (lit_c.g - dark_c.g) * glow),
+    (unsigned char)(dark_c.b + (lit_c.b - dark_c.b) * glow),
+    255
+  };
 
   if (glow > 0.02f) {
     BeginBlendMode(BLEND_ADDITIVE);
-    Rectangle gr = { r.x - 8, r.y - 8, r.width + 16, r.height + 16 };
-    DrawRectangleRounded(gr, 0.26f, 12, (Color){ hi_c.r, hi_c.g, hi_c.b, (uint8_t)(glow * 165.0f) });
+    Rectangle gr = { r.x - 6, r.y - 6, r.width + 12, r.height + 12 };
+    DrawRectangleRounded(gr, 0.24f, 12, (Color){ hi_c.r, hi_c.g, hi_c.b, (uint8_t)(glow * 120.0f) });
     EndBlendMode();
   }
 
   Rectangle dr = pressed ? (Rectangle){ r.x, r.y + 2, r.width, r.height - 2 } : r;
-  DrawRectangleRounded(dr, 0.24f, 12, ColorBrightness(base_c, glow * 0.25f));
-  /* Glossy rounded top half sheen */
-  DrawRectangleRounded((Rectangle){ dr.x + 6, dr.y + 4, dr.width - 12, dr.height * 0.44f },
-                       0.35f, 10, (Color){ hi_c.r, hi_c.g, hi_c.b, 125 });
-  DrawRectangleRounded((Rectangle){ dr.x + 14, dr.y + 6, dr.width - 28, dr.height * 0.18f },
-                       0.5f, 8, (Color){ 255, 255, 255, 65 });
-  DrawRectangleRoundedLinesEx(dr, 0.24f, 12, 2.5f, brd_c);
+  DrawRectangleRounded(dr, 0.22f, 12, fill_c);
+  /* Subtle recessed top specular rim (thin glass edge, not a giant flat bar) */
+  DrawRectangleRounded((Rectangle){ dr.x + 12, dr.y + 4, dr.width - 24, 3.0f },
+                       0.5f, 4, (Color){ hi_c.r, hi_c.g, hi_c.b, (uint8_t)(85 + glow * 140) });
+  DrawRectangleRoundedLinesEx(dr, 0.22f, 12, 2.4f, hi_c);
 
   float cx = dr.x + dr.width * 0.5f;
   float cy = dr.y + dr.height * 0.36f;
@@ -641,6 +658,7 @@ int main(void) {
   Shader sh_blur   = LoadShaderFromMemory(NULL, FS_BLUR_330);
   Shader sh_post   = LoadShaderFromMemory(NULL, FS_POST_330);
 
+  int loc_bg_res    = GetShaderLocation(sh_bg, "u_res");
   int loc_bg_time   = GetShaderLocation(sh_bg, "u_time");
   int loc_bg_fever  = GetShaderLocation(sh_bg, "u_fever");
   int loc_bg_freeze = GetShaderLocation(sh_bg, "u_freeze");
@@ -811,6 +829,8 @@ int main(void) {
     float u_beat = g_m.postfx.beat_pulse;
     float u_boss = g_m.postfx.boss_amt;
     float kp_vec[3] = { g_key_pulse_x, g_key_pulse, g_key_pulse_hue };
+    float bg_res[2] = { (float)fw_i, (float)fh_i };
+    SetShaderValue(sh_bg, loc_bg_res,    bg_res,    SHADER_UNIFORM_VEC2);
     SetShaderValue(sh_bg, loc_bg_time,   &u_time,   SHADER_UNIFORM_FLOAT);
     SetShaderValue(sh_bg, loc_bg_fever,  &u_fever,  SHADER_UNIFORM_FLOAT);
     SetShaderValue(sh_bg, loc_bg_freeze, &u_freeze, SHADER_UNIFORM_FLOAT);
@@ -874,7 +894,7 @@ int main(void) {
     if (g_m.save.game_mode == BC_MODE_PANGRAM && g_m.pangram_len > 0u) {
       uint32_t dIdx = g_m.pangram_idx % 12u;
       char banner[96];
-      snprintf(banner, sizeof(banner), "DRILL %u/12  ·  %s  ·  %u LIVES", dIdx + 1u, k_drill_titles[dIdx], g_m.shields);
+      snprintf(banner, sizeof(banner), "DRILL %u/12  |  %s  |  %u LIVES", dIdx + 1u, k_drill_titles[dIdx], g_m.shields);
       Rectangle pill = { (float)fw_i * 0.5f - 220.0f, 14.0f, 440.0f, 36.0f };
       DrawRectangleRounded(pill, 0.45f, 8, (Color){ 10, 6, 26, 225 });
       DrawRectangleRoundedLinesEx(pill, 0.45f, 8, 1.8f, (Color){ 0, 240, 255, 155 });
@@ -963,47 +983,58 @@ int main(void) {
         float lane_x = ((float)p->lane + 0.5f) * (BC_FIELD_W / (float)BC_LANES);
         float px_c = lane_x * sx + shx;
         float py_c = p->y * sy + shy;
-        float pw = 104.0f;
-        float ph = 62.0f;
+        float pw = 108.0f;
+        float ph = 64.0f;
         Rectangle pr = { px_c - pw * 0.5f, py_c - ph * 0.5f, pw, ph };
         int is_tgt = (p->id == active_tgt);
-        Color col = is_tgt ? (Color){ 0, 255, 245, 255 } : (Color){ 255, 205, 72, 255 };
+        Color col = is_tgt ? (Color){ 0, 255, 245, 255 } : (Color){ 255, 208, 72, 255 };
+        Color body = is_tgt ? (Color){ 16, 175, 205, 238 } : (Color){ 152, 110, 28, 236 };
+        Color inner_b = is_tgt ? (Color){ 10, 118, 152, 245 } : (Color){ 112, 78, 18, 242 };
 
+        /* Tight layered neon outer rim glow (feeds GPU HDR bloom without muddy halo box) */
         BeginBlendMode(BLEND_ADDITIVE);
-        Rectangle gr = { pr.x - 10, pr.y - 10, pr.width + 20, pr.height + 20 };
-        DrawRectangleRounded(gr, 0.30f, 8, (Color){ col.r, col.g, col.b, is_tgt ? 130 : 65 });
+        DrawRectangleRoundedLinesEx((Rectangle){ pr.x - 4, pr.y - 4, pr.width + 8, pr.height + 8 },
+                                    0.32f, 10, is_tgt ? 7.0f : 4.5f,
+                                    (Color){ col.r, col.g, col.b, is_tgt ? 95 : 52 });
+        if (is_tgt) {
+          DrawRectangleRoundedLinesEx((Rectangle){ pr.x - 9, pr.y - 9, pr.width + 18, pr.height + 18 },
+                                      0.36f, 10, 4.0f, (Color){ 0, 245, 255, 55 });
+        }
         EndBlendMode();
 
-        DrawRectangleRounded(pr, 0.26f, 8, is_tgt ? (Color){ 18, 72, 98, 248 } : (Color){ 72, 54, 18, 240 });
-        DrawRectangleRoundedLinesEx(pr, 0.26f, 8, is_tgt ? 3.2f : 2.2f, col);
-        /* Top specular glass highlight */
-        DrawRectangleRounded((Rectangle){ pr.x + 8, pr.y + 4, pr.width - 16, 14 }, 0.5f, 6, (Color){ 255, 255, 255, 65 });
+        /* Candy-neon pill body + subtle inner depth */
+        DrawRectangleRounded(pr, 0.30f, 10, body);
+        DrawRectangleRounded((Rectangle){ pr.x + 3, pr.y + ph * 0.42f, pr.width - 6, ph * 0.52f }, 0.28f, 8, inner_b);
+        /* Thin crisp top glass specular edge (never washes out the letter) */
+        DrawRectangleRounded((Rectangle){ pr.x + 12, pr.y + 3, pr.width - 24, 3.5f }, 0.5f, 4, (Color){ 255, 255, 255, 115 });
+        DrawRectangleRoundedLinesEx(pr, 0.30f, 10, is_tgt ? 3.2f : 2.4f, col);
 
         /* Corner lock-on brackets for active target */
         if (is_tgt) {
-          float b = 12.0f, pad = 7.0f;
-          Color lc = { 255, 238, 120, 245 };
-          DrawLineEx((Vector2){ pr.x - pad, pr.y - pad }, (Vector2){ pr.x - pad + b, pr.y - pad }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x - pad, pr.y - pad }, (Vector2){ pr.x - pad, pr.y - pad + b }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y - pad }, (Vector2){ pr.x + pr.width + pad - b, pr.y - pad }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y - pad }, (Vector2){ pr.x + pr.width + pad, pr.y - pad + b }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x - pad, pr.y + pr.height + pad }, (Vector2){ pr.x - pad + b, pr.y + pr.height + pad }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x - pad, pr.y + pr.height + pad }, (Vector2){ pr.x - pad, pr.y + pr.height + pad - b }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y + pr.height + pad }, (Vector2){ pr.x + pr.width + pad - b, pr.y + pr.height + pad }, 2.6f, lc);
-          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y + pr.height + pad }, (Vector2){ pr.x + pr.width + pad, pr.y + pr.height + pad - b }, 2.6f, lc);
+          float b = 13.0f, pad = 7.0f;
+          Color lc = { 120, 255, 255, 255 };
+          DrawLineEx((Vector2){ pr.x - pad, pr.y - pad }, (Vector2){ pr.x - pad + b, pr.y - pad }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x - pad, pr.y - pad }, (Vector2){ pr.x - pad, pr.y - pad + b }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y - pad }, (Vector2){ pr.x + pr.width + pad - b, pr.y - pad }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y - pad }, (Vector2){ pr.x + pr.width + pad, pr.y - pad + b }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x - pad, pr.y + pr.height + pad }, (Vector2){ pr.x - pad + b, pr.y + pr.height + pad }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x - pad, pr.y + pr.height + pad }, (Vector2){ pr.x - pad, pr.y + pr.height + pad - b }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y + pr.height + pad }, (Vector2){ pr.x + pr.width + pad - b, pr.y + pr.height + pad }, 3.0f, lc);
+          DrawLineEx((Vector2){ pr.x + pr.width + pad, pr.y + pr.height + pad }, (Vector2){ pr.x + pr.width + pad, pr.y + pr.height + pad - b }, 3.0f, lc);
         }
 
         if (g_m.save.game_mode == BC_MODE_MORSE) {
           char chs[2] = { (char)p->val, '\0' };
-          ui_text_centered(chs, px_c, py_c - 9.0f, 30, WHITE);
-          draw_morse_glyphs(p->val, px_c, py_c + 17.0f, 5.8f,
-                            is_tgt ? g_m.morse_len : 0u, is_tgt ? g_m.morse_buf : NULL, col, is_tgt);
+          ui_text_outlined(chs, px_c, py_c - 10.0f, 32, WHITE, (Color){ 10, 8, 22, 245 });
+          draw_morse_glyphs(p->val, px_c, py_c + 17.0f, 7.2f,
+                            is_tgt ? g_m.morse_len : 0u, is_tgt ? g_m.morse_buf : NULL,
+                            (Color){ 0, 245, 255, 255 }, is_tgt);
         } else if (g_m.save.game_mode == BC_MODE_MORSE_RX) {
-          ui_text_centered("?", px_c, py_c, 32, col);
+          ui_text_outlined("?", px_c, py_c, 34, col, (Color){ 10, 8, 22, 245 });
         } else {
           char vs[24];
           snprintf(vs, sizeof(vs), "%u", p->val);
-          ui_text_centered(vs, px_c, py_c, 28, WHITE);
+          ui_text_outlined(vs, px_c, py_c, 30, WHITE, (Color){ 10, 8, 22, 245 });
         }
       }
     }
@@ -1146,7 +1177,7 @@ int main(void) {
     DrawRectangle(0, 53, (int)((float)W * f_pct), 20,
                   g_m.fever_ms > 0.0f ? (Color){ 255, 55, 165, 120 } : (Color){ 255, 145, 35, 65 });
     char ft[64];
-    if (g_m.fever_ms > 0.0f) snprintf(ft, sizeof(ft), "SUGAR FEVER ACTIVE  ·  2x SCORE!  (%.1fs)", g_m.fever_ms / 1000.0f);
+    if (g_m.fever_ms > 0.0f) snprintf(ft, sizeof(ft), "SUGAR FEVER ACTIVE  |  2x SCORE!  (%.1fs)", g_m.fever_ms / 1000.0f);
     else snprintf(ft, sizeof(ft), "FEVER %u%%", (unsigned)g_m.fever);
     ui_text_centered(ft, (float)W * 0.5f, 63.0f, 12,
                      g_m.fever_ms > 0.0f ? (Color){ 255, 235, 130, 255 } : (Color){ 220, 210, 245, 215 });
@@ -1175,7 +1206,7 @@ int main(void) {
         DrawRectangleRounded(skr, 0.24f, 12, held ? (Color){ 245, 180, 35, 255 } : (Color){ 54, 38, 18, 255 });
         DrawRectangleRoundedLinesEx(skr, 0.24f, 12, 2.6f, (Color){ 255, 218, 85, 255 });
         ui_text_centered("STRAIGHT KEY   [HOLD SPACE]", skr.x + skr.width * 0.5f, skr.y + skr.height * 0.42f, 20, WHITE);
-        ui_text_centered("SHORT TAP = DIT   ·   LONG HOLD = DAH", skr.x + skr.width * 0.5f, skr.y + skr.height * 0.68f, 13, (Color){ 255, 235, 175, 220 });
+        ui_text_centered("SHORT TAP = DIT   |   LONG HOLD = DAH", skr.x + skr.width * 0.5f, skr.y + skr.height * 0.68f, 13, (Color){ 255, 235, 175, 220 });
         if (hov && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) { straight_down = 1; g_key_pulse = 1.0f; g_key_pulse_x = 0.5f; g_key_pulse_hue = 0.13f; bc_morse_key_down(&g_m); cw_audio_set_key_down(1); cw_audio_drain(&g_m); }
         if (straight_down && IsMouseButtonReleased(MOUSE_BUTTON_LEFT)) { straight_down = 0; bc_morse_key_up(&g_m); cw_audio_set_key_down(0); cw_audio_drain(&g_m); }
       } else {
@@ -1194,7 +1225,7 @@ int main(void) {
       }
 
       if (!is_card) {
-        ui_text_centered("M: MODE   ·   S: SPEED   ·   C: PAD/KEY/CARD   ·   I: ITU-R   ·   TAB: SKIP DRILL   ·   F11: FULLSCREEN",
+        ui_text_centered("M: MODE   |   S: SPEED   |   C: PAD/KEY/CARD   |   I: ITU-R   |   TAB: SKIP DRILL   |   F11: FULLSCREEN",
                          (float)W * 0.5f, (float)H - 14.0f, 12, (Color){ 145, 170, 220, 210 });
       }
     } else if (g_m.save.game_mode == BC_MODE_SHIFT) {
