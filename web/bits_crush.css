@@ -605,12 +605,12 @@ html, body {
 }
 
 .bcx-key.is-cursor:not(.is-locked) {
-  border-color: #18e6ff;
-  box-shadow: 0 7px 0 #0c0518, 0 0 14px rgba(24, 230, 255, 0.55), inset 0 0 10px rgba(24, 230, 255, 0.25);
+  border-color: #ffffff;
+  box-shadow: 0 5px 0 #0c0518, 0 0 16px rgba(255, 255, 255, 0.5), inset 0 0 12px rgba(255, 255, 255, 0.2);
 }
 
 .bcx-key.is-cursor.is-on:not(.is-locked) {
-  outline: 2px solid #18e6ff;
+  outline: 2px solid #ffffff;
   outline-offset: -2px;
 }
 

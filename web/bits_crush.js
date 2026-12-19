@@ -1045,8 +1045,8 @@ function renderKeys() {
     }
   }
   const en = enabledBitCount();
-  const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0 && state.typedBuf.length < en)
-    ? (en - 1 - state.typedBuf.length)
+  const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0)
+    ? (en - state.typedBuf.length)
     : -1;
   for (const btn of grid.children) {
     const b = Number(btn.dataset.bit);
@@ -1068,7 +1068,7 @@ function renderRegBar() {
   $('bcx-reg-val').textContent = typing
     ? state.typedBuf.padEnd(w, '_')
     : String(state.reg);
-  $('bcx-reg-caret').hidden = !typing || state.typedBuf.length >= w;
+  $('bcx-reg-caret').hidden = true;
   $('bcx-reg-enter').hidden = !typing;
   $('bcx-reg-hex').textContent = typing
     ? `= ${state.reg} (0x${state.reg.toString(16).toUpperCase().padStart(2, '0')})`
