@@ -186,7 +186,12 @@ function simulateCourseTrace(cx, setIdx) {
       if ((finalRegs[r] | 0) !== (wantRegs[r] | 0)) outputsMatch = false;
     }
   }
-  const passed = hasOutputs && outputsMatch && !loopCapHit && status !== RUN_ERROR && (plen > 0 || outputsMatch);
+  const extraPass = typeof cx.dbg_passed === 'function' ? (cx.dbg_passed() !== 0) : null;
+  const passed = !loopCapHit && status !== RUN_ERROR && (
+    extraPass !== null
+      ? (plen > 0 && extraPass)
+      : (hasOutputs && outputsMatch && (plen > 0 || outputsMatch))
+  );
 
   if (mute) cx.log_mute(0);
 
@@ -478,7 +483,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
 
   async function ensureCore() {
     if (core) return core;
-    core = await loadCore('./core.wasm?v=20261215.37');
+    core = await loadCore('./core.wasm?v=20261220.190');
     if (core && core.ex && typeof core.ex.init === 'function') {
       core.ex.init();
     }
@@ -1303,6 +1308,12 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         if (curSim.discardedAny) {
           reasons.push('Note: a write to x0 was discarded because x0 is hardwired to 0.');
         }
+      } else if (!curSim.passed) {
+        verdictTone = curInitView ? 'is-warn' : 'is-err';
+        verdictTitle = curInitView
+          ? `Initial State (Before Step 1) · Set ${activeSetIdx + 1}/${nSets}`
+          : `Failed on Set ${activeSetIdx + 1}/${nSets}: Memory / State Mismatch`;
+        reasons.push('Target RAM or peripheral state does not match yet. Check addresses, offsets, and base registers.');
       } else if (curPassingSets < nSets) {
         const firstFail = curSims.findIndex((s) => !s.passed);
         verdictTone = 'is-warn';
@@ -1319,6 +1330,9 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         for (const r of outRegs) {
           const v = curLiveRegs[r] | 0;
           reasons.push(`${curSim.regNames[r]} = ${fmtValDesc(v)} matches target (${curPlen} op${curPlen === 1 ? '' : 's'}, ${curSim.cycles} cyc).`);
+        }
+        if (!outRegs.length) {
+          reasons.push(`RAM / state matches target (${curPlen} op${curPlen === 1 ? '' : 's'}, ${curSim.cycles} cyc).`);
         }
       }
 

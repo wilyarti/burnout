@@ -103,6 +103,7 @@ EXPORT u32 dbg_pc(void);
 EXPORT u32 dbg_cycles(void);
 EXPORT u32 dbg_branched(void);
 EXPORT u32 dbg_irq_fired(void);
+EXPORT u32 dbg_passed(void);
 EXPORT u32 mem_byte(u32 addr);
 EXPORT u32 mem_changed_addr(void);
 EXPORT u32 mem_changed_len(void);
