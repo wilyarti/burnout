@@ -474,7 +474,13 @@ static void parse_tokens(void) {
                 ins.rd = ops[0]->reg_id;
                 ins.imm = ops[1]->num_val;
                 ins.rs1 = ops[2]->reg_id;
-            } else { ok = 0; set_err(ln, "Usage: lw rd, off(rs1)"); }
+            } else if (nops == 3u && ops[0]->kind == ASM_TOK_REG &&
+                ops[1]->kind == ASM_TOK_REG &&
+                (ops[2]->kind == ASM_TOK_IMM || ops[2]->kind == ASM_TOK_SYM)) {
+                ins.rd = ops[0]->reg_id;
+                ins.rs1 = ops[1]->reg_id;
+                ins.imm = ops[2]->num_val;
+            } else { ok = 0; set_err(ln, "Usage: lw rd, off(rs1) or lw rd, rs1, imm"); }
             break;
 
         case ASM_OP_SW:
@@ -484,7 +490,13 @@ static void parse_tokens(void) {
                 ins.rs2 = ops[0]->reg_id;
                 ins.imm = ops[1]->num_val;
                 ins.rs1 = ops[2]->reg_id;
-            } else { ok = 0; set_err(ln, "Usage: sw rs2, off(rs1)"); }
+            } else if (nops == 3u && ops[0]->kind == ASM_TOK_REG &&
+                ops[1]->kind == ASM_TOK_REG &&
+                (ops[2]->kind == ASM_TOK_IMM || ops[2]->kind == ASM_TOK_SYM)) {
+                ins.rs2 = ops[0]->reg_id;
+                ins.rs1 = ops[1]->reg_id;
+                ins.imm = ops[2]->num_val;
+            } else { ok = 0; set_err(ln, "Usage: sw rs2, off(rs1) or sw rs2, rs1, imm"); }
             break;
 
         case ASM_OP_BEQ: case ASM_OP_BNE: case ASM_OP_BLT: case ASM_OP_BGE:
