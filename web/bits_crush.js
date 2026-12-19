@@ -272,11 +272,13 @@ const state = {
 
 function enabledBitCount() {
   const def = getLevelDef(state.level);
+  let needed = def.bits;
   if (state.gatekeeperActive) {
     const boss = state.packets.find((p) => p.isBoss);
-    return Math.max(def.bits, boss ? boss.bossBits : def.bossBits);
+    needed = Math.max(needed, boss ? boss.bossBits : def.bossBits);
   }
-  return def.bits;
+  // Always Nibble (4-bit) minimum; switch to Byte (8-bit) when > 4 bits are active
+  return needed > 4 ? 8 : 4;
 }
 
 function startNewRun() {
@@ -709,9 +711,11 @@ function flipBit(bit) {
 
 function parseTypedBuf(buf) {
   if (!buf) return 0;
-  const n = parseInt(buf, 2);
+  const w = enabledBitCount();
+  const padded = buf.slice(0, w).padEnd(w, '0');
+  const n = parseInt(padded, 2);
   if (!Number.isFinite(n) || n < 0) return 0;
-  return n & ((1 << enabledBitCount()) - 1);
+  return n & ((1 << w) - 1);
 }
 
 function handleTypedChar(ch) {
@@ -1041,31 +1045,39 @@ function renderKeys() {
     }
   }
   const en = enabledBitCount();
+  const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0 && state.typedBuf.length < en)
+    ? (en - 1 - state.typedBuf.length)
+    : -1;
   for (const btn of grid.children) {
     const b = Number(btn.dataset.bit);
     const locked = b >= en;
     const isOn = ((state.reg >> b) & 1) === 1;
     btn.classList.toggle('is-locked', locked);
     btn.classList.toggle('is-on', isOn && !locked);
+    btn.classList.toggle('is-cursor', !locked && b === cursorBit);
     btn.setAttribute('aria-pressed', String(isOn && !locked));
     btn.disabled = locked;
   }
 }
 
 function renderRegBar() {
+  const w = enabledBitCount();
+  const modeTag = w === 8 ? 'BYTE' : 'NIBBLE';
   const typing = state.typedBuf.length > 0;
   $('bcx-regbar').classList.toggle('is-armed', typing);
-  $('bcx-reg-val').textContent = typing ? state.typedBuf : String(state.reg);
-  $('bcx-reg-caret').hidden = !typing;
+  $('bcx-reg-val').textContent = typing
+    ? state.typedBuf.padEnd(w, '_')
+    : String(state.reg);
+  $('bcx-reg-caret').hidden = !typing || state.typedBuf.length >= w;
   $('bcx-reg-enter').hidden = !typing;
   $('bcx-reg-hex').textContent = typing
     ? `= ${state.reg} (0x${state.reg.toString(16).toUpperCase().padStart(2, '0')})`
-    : '0x' + state.reg.toString(16).toUpperCase().padStart(2, '0');
+    : `${modeTag} · 0x${state.reg.toString(16).toUpperCase().padStart(2, '0')}`;
   const parts = [];
   for (let b = 7; b >= 0; b--) if ((state.reg >> b) & 1) parts.push(String(1 << b));
   $('bcx-reg-sum').textContent = parts.length
     ? parts.join(' + ')
-    : (typing ? 'Press Enter to fire!' : 'Type binary 0/1 + Enter or tap piano keys');
+    : (typing ? 'Press Enter to fire!' : `Type ${w}-bit ${modeTag.toLowerCase()} (0/1) + Enter`);
 }
 
 function renderAllUi() {

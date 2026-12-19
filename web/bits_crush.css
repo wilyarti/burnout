@@ -604,6 +604,16 @@ html, body {
   transform: translateY(5px);
 }
 
+.bcx-key.is-cursor:not(.is-locked) {
+  border-color: #18e6ff;
+  box-shadow: 0 7px 0 #0c0518, 0 0 14px rgba(24, 230, 255, 0.55), inset 0 0 10px rgba(24, 230, 255, 0.25);
+}
+
+.bcx-key.is-cursor.is-on:not(.is-locked) {
+  outline: 2px solid #18e6ff;
+  outline-offset: -2px;
+}
+
 .bcx-key.is-locked {
   opacity: 0.16;
   cursor: not-allowed;
