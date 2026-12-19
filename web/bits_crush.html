@@ -12,14 +12,14 @@
 <meta name="theme-color" content="#130724">
 <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261219.181">
-<script type="module" src="bits_crush.js?v=20261219.181"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261219.182">
+<script type="module" src="bits_crush.js?v=20261219.182"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261219.181" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261219.182" aria-label="Back to Games Hub">←</a>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
       <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins">🪙 0</span>
@@ -66,6 +66,19 @@
   <div id="bcx-fever-wrap" class="bcx-fever-wrap" aria-label="Sugar Fever Overdrive meter">
     <div id="bcx-fever-fill" class="bcx-fever-fill"></div>
     <span id="bcx-fever-lbl" class="bcx-fever-lbl">🔥 FEVER 0%</span>
+  </div>
+
+  <!-- Ultra-Slim Compact Header Bar (shown only in Morse Card Pro PCB Mode) -->
+  <div id="bcx-card-bar" class="bcx-card-bar" hidden>
+    <span id="bcx-cb-life" class="bcx-cb-life">🛡️🛡️🛡️</span>
+    <span id="bcx-cb-lv" class="bcx-cb-lv">LV 1</span>
+    <strong id="bcx-cb-score" class="bcx-cb-score">0</strong>
+    <div class="bcx-cb-actions">
+      <button id="bcx-cb-speed" class="bcx-speed-pill" type="button" title="Toggle Morse Speed">⚡ MED</button>
+      <button id="bcx-cb-key" class="bcx-speed-pill bcx-key-pill" type="button" title="Switch Keyboard Mode">🃏 CARD</button>
+      <button id="bcx-cb-fs" class="bcx-speed-pill" type="button" title="Toggle Fullscreen">⛶</button>
+      <button id="bcx-cb-opt" class="bcx-speed-pill" type="button" title="Options">⚙️</button>
+    </div>
   </div>
 
   <!-- Hero Falling-Candy-Bytes Arena -->
@@ -131,6 +144,14 @@
             <span class="bcx-hold-tick"></span>
           </span>
         </button>
+        <div id="bcx-morse-card" class="bcx-morse-card" hidden>
+          <div id="bcx-card-svg-host" class="bcx-card-svg-host" aria-label="Morse Code Card Pro interactive PCB"></div>
+          <div class="bcx-card-pads">
+            <button id="bcx-card-dah" class="bcx-card-pad bcx-card-pad-dah" type="button">▬ DAH</button>
+            <button id="bcx-card-clr" class="bcx-card-pad bcx-card-pad-clr" type="button" title="Clear active Morse buffer">((●))</button>
+            <button id="bcx-card-dit" class="bcx-card-pad bcx-card-pad-dit" type="button">● DIT</button>
+          </div>
+        </div>
       </div>
 
       <div id="bcx-shift-deck" class="bcx-shift-deck" hidden>

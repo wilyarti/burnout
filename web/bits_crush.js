@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.181';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.182';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.181';
+const WASM_URL = './bits_crush.wasm?v=20261219.182';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -135,7 +135,7 @@ function hydrateSaveIntoWasm() {
   saveView[10] = raw.musicOn === false ? 0 : 1;
   saveView[11] = (raw.gameMode | 0) % 5;
   saveView[12] = (raw.morseSpeed != null ? (raw.morseSpeed | 0) : 1) % 3;
-  saveView[13] = (raw.morseKeyMode | 0) % 3;
+  saveView[13] = (raw.morseKeyMode | 0) % 4;
   saveView[14] = raw.ituStrictMode ? 1 : 0;
 }
 
@@ -605,6 +605,112 @@ function drawMorseGlyphs(ctx, code, cx, cy, scale, baseColor = '#00FFE6', matche
   ctx.restore();
 }
 
+/* ---------- Interactive Morse Code Card Pro PCB (Dichotomic Binary Tree) ---------- */
+const PCB_NODES = [
+  // Left branch (DAH = Rectangles)
+  { code: '-',    parent: '',    ch: 'T', x: 132, y: 34,  lx: 132, ly: 21, dah: true  },
+  { code: '--',   parent: '-',   ch: 'M', x: 92,  y: 34,  lx: 92,  ly: 21, dah: true  },
+  { code: '---',  parent: '--',  ch: 'O', x: 50,  y: 34,  lx: 50,  ly: 21, dah: true  },
+  { code: '--.',  parent: '--',  ch: 'G', x: 92,  y: 66,  lx: 106, ly: 69, dah: false },
+  { code: '--.-', parent: '--.', ch: 'Q', x: 50,  y: 66,  lx: 50,  ly: 81, dah: true  },
+  { code: '--..', parent: '--.', ch: 'Z', x: 92,  y: 94,  lx: 106, ly: 97, dah: false },
+  { code: '-.',   parent: '-',   ch: 'N', x: 132, y: 114, lx: 146, ly: 117, dah: false },
+  { code: '-.-',  parent: '-.',  ch: 'K', x: 92,  y: 114, lx: 92,  ly: 103, dah: true  },
+  { code: '-.--', parent: '-.-', ch: 'Y', x: 50,  y: 114, lx: 50,  ly: 103, dah: true  },
+  { code: '-.-.', parent: '-.-', ch: 'C', x: 92,  y: 142, lx: 106, ly: 145, dah: false },
+  { code: '-..',  parent: '-.',  ch: 'D', x: 132, y: 156, lx: 146, ly: 159, dah: false },
+  { code: '-..-', parent: '-..', ch: 'X', x: 92,  y: 156, lx: 73,  ly: 159, dah: true  },
+  { code: '-...', parent: '-..', ch: 'B', x: 132, y: 180, lx: 115, ly: 183, dah: false },
+  // Right branch (DIT = Circles)
+  { code: '.',    parent: '',    ch: 'E', x: 188, y: 34,  lx: 188, ly: 21, dah: false },
+  { code: '..',   parent: '.',   ch: 'I', x: 224, y: 34,  lx: 224, ly: 21, dah: false },
+  { code: '...',  parent: '..',  ch: 'S', x: 260, y: 34,  lx: 260, ly: 21, dah: false },
+  { code: '....', parent: '...', ch: 'H', x: 294, y: 34,  lx: 294, ly: 21, dah: false },
+  { code: '...-', parent: '...', ch: 'V', x: 260, y: 68,  lx: 276, ly: 71, dah: true  },
+  { code: '..-',  parent: '..',  ch: 'U', x: 224, y: 68,  lx: 207, ly: 71, dah: true  },
+  { code: '..-.', parent: '..-', ch: 'F', x: 224, y: 98,  lx: 238, ly: 101, dah: false },
+  { code: '.-',   parent: '.',   ch: 'A', x: 188, y: 120, lx: 171, ly: 123, dah: true  },
+  { code: '.-.',  parent: '.-',  ch: 'R', x: 224, y: 120, lx: 224, ly: 135, dah: false },
+  { code: '.-..', parent: '.-.', ch: 'L', x: 260, y: 120, lx: 274, ly: 123, dah: false },
+  { code: '.--',  parent: '.-',  ch: 'W', x: 188, y: 156, lx: 171, ly: 159, dah: true  },
+  { code: '.--.', parent: '.--', ch: 'P', x: 224, y: 156, lx: 238, ly: 159, dah: false },
+  { code: '.---', parent: '.--', ch: 'J', x: 188, y: 180, lx: 205, ly: 183, dah: true  },
+];
+const pcbNodeEls = new Map();
+const pcbTraceEls = new Map();
+
+function buildMorseCardPCB() {
+  const host = $('bcx-card-svg-host');
+  if (!host || host.firstChild) return;
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs) => {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+    return n;
+  };
+  const svg = el('svg', { viewBox: '0 0 320 194', class: 'bcx-card-svg', role: 'img', 'aria-label': 'Morse Code Card Pro Tree' });
+
+  const tL = el('text', { x: 46, y: 12, class: 'bcx-pcb-title', 'text-anchor': 'start' });
+  tL.textContent = 'MORSE';
+  const tR = el('text', { x: 274, y: 12, class: 'bcx-pcb-title', 'text-anchor': 'end' });
+  tR.textContent = 'CODE';
+  svg.append(tL, tR);
+  svg.append(el('circle', { cx: 304, cy: 11, r: 5.5, fill: '#f1ebd5', stroke: '#c8bc96', 'stroke-width': 1.5 }));
+  svg.append(el('path', { d: 'M152 10 L168 10 L160 22 Z M160 10 L160 34', class: 'bcx-pcb-trace' }));
+
+  const byCode = new Map();
+  for (const n of PCB_NODES) byCode.set(n.code, n);
+
+  for (const n of PCB_NODES) {
+    const p = n.parent ? byCode.get(n.parent) : { x: 160, y: 34 };
+    const line = el('line', { x1: p.x, y1: p.y, x2: n.x, y2: n.y, class: 'bcx-pcb-trace' });
+    svg.append(line);
+    pcbTraceEls.set(n.code, line);
+  }
+
+  for (const n of PCB_NODES) {
+    const shape = n.dah
+      ? el('rect', { x: n.x - 8, y: n.y - 4.5, width: 16, height: 9, rx: 2, class: 'bcx-pcb-node' })
+      : el('circle', { cx: n.x, cy: n.y, r: 5.5, class: 'bcx-pcb-node' });
+    svg.append(shape);
+    pcbNodeEls.set(n.code, shape);
+    const lbl = el('text', { x: n.lx, y: n.ly, class: 'bcx-pcb-lbl', 'text-anchor': 'middle' });
+    lbl.textContent = n.ch;
+    svg.append(lbl);
+  }
+
+  host.append(svg);
+}
+
+function syncMorseCardLEDs(morseStr, targetCharCode) {
+  if (!pcbNodeEls.size) return;
+  const litPrefixes = new Set();
+  for (let i = 1; i <= morseStr.length; i++) litPrefixes.add(morseStr.slice(0, i));
+  for (const n of PCB_NODES) {
+    const nodeEl = pcbNodeEls.get(n.code);
+    const trEl = pcbTraceEls.get(n.code);
+    const isLit = litPrefixes.has(n.code);
+    const isTgt = targetCharCode && n.ch.charCodeAt(0) === targetCharCode;
+    nodeEl.classList.toggle('is-lit-dah', isLit && n.dah);
+    nodeEl.classList.toggle('is-lit-dit', isLit && !n.dah);
+    nodeEl.classList.toggle('is-target', !isLit && !!isTgt);
+    if (trEl) {
+      trEl.classList.toggle('is-lit-dah', isLit && n.dah);
+      trEl.classList.toggle('is-lit-dit', isLit && !n.dah);
+    }
+  }
+}
+
+function toggleCardFullscreen() {
+  try {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  } catch {}
+}
+
 const shiftRowBtns = [];
 function buildShiftRowButtons() {
   const wrap = $('bcx-shift-rows');
@@ -841,11 +947,21 @@ function syncHudAndKeys() {
   const spamLocked = W.bcw_spam_lock_ms() > 0;
   const deckEl = document.querySelector('.bcx-deck');
   if (deckEl) deckEl.classList.toggle('is-spam-locked', spamLocked);
-  const isStraightKey = isTxMode && W.bcw_morse_is_straight_key() !== 0;
+  const keyModeVal = W.bcw_morse_key_mode ? W.bcw_morse_key_mode() : 0;
+  const isCardMode = isTxMode && keyModeVal === 3;
+  const isStraightKey = isTxMode && !isCardMode && W.bcw_morse_is_straight_key() !== 0;
+  const appEl = $('bcx-app');
+  if (appEl) {
+    const wasCompact = appEl.classList.contains('is-card-compact');
+    appEl.classList.toggle('is-card-compact', isCardMode);
+    if (wasCompact !== isCardMode) requestAnimationFrame(resizeStage);
+  }
+  if ($('bcx-card-bar')) $('bcx-card-bar').hidden = !isCardMode;
   $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
   $('bcx-morse-deck').hidden = !isTxMode;
-  $('bcx-morse-paddles').hidden = isStraightKey;
+  $('bcx-morse-paddles').hidden = isStraightKey || isCardMode;
   $('bcx-morse-straight-key').hidden = !isStraightKey;
+  if ($('bcx-morse-card')) $('bcx-morse-card').hidden = !isCardMode;
   $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
   $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX;
   if (musicGain) {
@@ -859,7 +975,17 @@ function syncHudAndKeys() {
   $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
   if ($('bcx-itu-btn')) $('bcx-itu-btn').textContent = saveView[14] ? '📡 ITU-R M.1677' : '🎮 ARCADE';
   $('bcx-morse-key-pill').hidden = !isTxMode;
-  $('bcx-morse-key-pill').textContent = isStraightKey ? '🔑 KEY' : '🎛️ PAD';
+  const keyPillTxt = isCardMode ? '🃏 CARD' : (isStraightKey ? '🔑 KEY' : '🎛️ PAD');
+  $('bcx-morse-key-pill').textContent = keyPillTxt;
+  if (isCardMode) {
+    $('bcx-cb-life').textContent = '🛡️'.repeat(shields) + '💔'.repeat(Math.max(0, maxShields - shields));
+    $('bcx-cb-lv').textContent = mode === MODE_PANGRAM
+      ? `FOX ${(W.bcw_pangram_idx() % 4) + 1}/4`
+      : `LV ${level}`;
+    $('bcx-cb-score').textContent = score.toLocaleString();
+    $('bcx-cb-speed').textContent = MORSE_SPEED_SHORT[mSpeed];
+    $('bcx-cb-key').textContent = keyPillTxt;
+  }
   $('bcx-gamemode-btn').textContent = MODE_LABELS[mode] || MODE_LABELS[0];
   document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
     btn.classList.toggle('is-active', Number(btn.dataset.mode) === mode);
@@ -869,7 +995,29 @@ function syncHudAndKeys() {
   if (isTxMode) {
     const mLen = W.bcw_morse_len();
     const mParts = [];
-    for (let i = 0; i < mLen; i++) mParts.push(memU8[morsePtrU8 + i] === 45 ? '▬' : '●');
+    let mRaw = '';
+    for (let i = 0; i < mLen; i++) {
+      const c = memU8[morsePtrU8 + i];
+      mParts.push(c === 45 ? '▬' : '●');
+      mRaw += c === 45 ? '-' : '.';
+    }
+    if (isCardMode) {
+      let tgtCode = 0;
+      if (mode === MODE_PANGRAM && pangramPtrU8) {
+        const pPos = W.bcw_pangram_pos();
+        if (pPos < W.bcw_pangram_len()) tgtCode = memU8[pangramPtrU8 + pPos];
+      } else {
+        const sid = W.bcw_active_target_id();
+        for (let i = 0; i < MAX_PACKETS; i++) {
+          const b = packetsPtrU32 + i * PKT_STRIDE_U32;
+          if ((memU32[b + 1] & PKT_ACTIVE) && (sid === 0 || memU32[b] === sid)) {
+            tgtCode = memU32[b + 3];
+            break;
+          }
+        }
+      }
+      syncMorseCardLEDs(mRaw, tgtCode);
+    }
     $('bcx-reg-val').textContent = mParts.length ? mParts.join(' ') : '· · ·';
     $('bcx-reg-hex').textContent = STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED';
     $('bcx-reg-caret').hidden = true;
@@ -1370,7 +1518,7 @@ function renderTextOverlay(dpr) {
         const endAge   = memF32[base + 2];
         const durMs    = memF32[base + 3];
         const xLead    = innerL + (startAge / SPAN_MS) * innerW; // opening edge rolling right
-        const xTrail   = innerL + (endAge / SPAN_MS) * innerW;   // closing edge (innerL while OPEN)
+        const xTrail   = innerL + (Math.max(0, endAge) / SPAN_MS) * innerW;   // closing edge (pinned at innerL until pulse finishes)
         const bx = Math.min(xTrail, xLead);
         const bw = Math.max(4, xLead - xTrail);
 
@@ -1731,14 +1879,45 @@ function wireEvents() {
     ensureAudio();
     selectGameMode((W.bcw_game_mode() + 1) % 5);
   });
-  $('bcx-morse-key-pill').addEventListener('click', () => {
+  const cycleMorseKeyMode = () => {
     if (!W) return;
     ensureAudio();
     cwKeyUp();
     W.bcw_toggle_morse_key_mode();
+    if (W.bcw_morse_key_mode && W.bcw_morse_key_mode() === 3 && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
     persistWasmSave();
     syncHudAndKeys();
-  });
+  };
+  $('bcx-morse-key-pill').addEventListener('click', cycleMorseKeyMode);
+  if ($('bcx-cb-key')) $('bcx-cb-key').addEventListener('click', cycleMorseKeyMode);
+  if ($('bcx-cb-speed')) $('bcx-cb-speed').addEventListener('click', cycleMorseSpeed);
+  if ($('bcx-cb-fs')) $('bcx-cb-fs').addEventListener('click', toggleCardFullscreen);
+  if ($('bcx-cb-opt')) $('bcx-cb-opt').addEventListener('click', () => $('bcx-settings-btn').click());
+  if ($('bcx-card-dah')) {
+    $('bcx-card-dah').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudio();
+      if (W) { W.bcw_morse_tap(1); syncHudAndKeys(); }
+      triggerKeyBloom($('bcx-card-dah'), 0.25, 0.86);
+    });
+  }
+  if ($('bcx-card-dit')) {
+    $('bcx-card-dit').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudio();
+      if (W) { W.bcw_morse_tap(0); syncHudAndKeys(); }
+      triggerKeyBloom($('bcx-card-dit'), 0.75, 0.54);
+    });
+  }
+  if ($('bcx-card-clr')) {
+    $('bcx-card-clr').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      ensureAudio();
+      if (W) { W.bcw_clear_reg(); syncHudAndKeys(); }
+    });
+  }
   const cycleMorseSpeed = () => {
     if (!W) return;
     ensureAudio();
@@ -1959,6 +2138,7 @@ function wireEvents() {
 async function boot() {
   buildPianoKeys();
   buildShiftRowButtons();
+  buildMorseCardPCB();
   wireEvents();
 
   let instance;

@@ -105,8 +105,12 @@ uint32_t bc_morse_is_straight_key(const bc_machine_t *m) {
 }
 
 void bc_toggle_morse_key_mode(bc_machine_t *m) {
-  uint32_t cur = bc_morse_is_straight_key(m);
-  m->save.morse_key_mode = cur ? 2u : 1u;
+  uint32_t cur = m->save.morse_key_mode;
+  if (cur == 0u) cur = bc_morse_is_straight_key(m) ? 1u : 2u;
+  /* Cycle: Paddles (2) -> Straight Key (1) -> Morse Card Pro PCB (3) -> Paddles (2) */
+  if (cur == 2u) m->save.morse_key_mode = 1u;
+  else if (cur == 1u) m->save.morse_key_mode = 3u;
+  else m->save.morse_key_mode = 2u;
   m->straight_key_down = 0u;
   m->straight_key_hold_ms = 0.0f;
 }
@@ -191,15 +195,12 @@ static void bc_scope_win_open(bc_machine_t *m) {
 }
 
 static void bc_scope_win_close(bc_machine_t *m, uint32_t result_state, uint32_t is_dah_hint) {
+  (void)is_dah_hint;
   uint32_t slot = m->scope_win_cursor % BC_MAX_SCOPE_FRAMES;
   if (m->scope_frames[slot].state == BC_WIN_OPEN) {
-    float unit = bc_morse_unit_ms(m);
-    float min_span = is_dah_hint ? (unit * 3.0f) : unit;
-    if (m->scope_frames[slot].start_age < min_span) {
-      m->scope_frames[slot].start_age = min_span;
-    }
     m->scope_frames[slot].state = result_state;
-    m->scope_frames[slot].end_age = 0.0f;
+    /* Keep trailing edge pinned at x=0 until the active RF pulse finishes writing! */
+    m->scope_frames[slot].end_age = (m->scope_pulse_ms > 0.0f) ? -m->scope_pulse_ms : 0.0f;
   }
   m->scope_win_state = result_state;
   m->morse_gap_ms = 0.0f;
@@ -2369,6 +2370,7 @@ BC_EXPORT float           bcw_scope_win_dur_ms(void)                     { retur
 BC_EXPORT bc_scope_frame_t *bcw_scope_frames_ptr(void)                   { return g_machine.scope_frames; }
 BC_EXPORT void            bcw_set_itu_strict(uint32_t on)                { g_machine.save.itu_strict_mode = on ? 1u : 0u; }
 BC_EXPORT uint32_t        bcw_itu_strict(void)                           { return g_machine.save.itu_strict_mode; }
+BC_EXPORT uint32_t        bcw_morse_key_mode(void)                       { return g_machine.save.morse_key_mode; }
 BC_EXPORT void            bcw_morse_key_down(void)                       { bc_morse_key_down(&g_machine); }
 BC_EXPORT void            bcw_morse_key_up(void)                         { bc_morse_key_up(&g_machine); }
 BC_EXPORT uint32_t        bcw_morse_is_straight_key(void)                { return bc_morse_is_straight_key(&g_machine); }
