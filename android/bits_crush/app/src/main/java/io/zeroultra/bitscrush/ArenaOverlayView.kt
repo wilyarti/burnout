@@ -185,7 +185,10 @@ class ArenaOverlayView(
         strokePaint.strokeWidth = 1.6f * dp
         canvas.drawRoundRect(drillPillRect, 17f * dp, 17f * dp, strokePaint)
 
-        val banner = "DRILL ${dIdx + 1}/12 · ${DRILL_TITLES[dIdx]} · $shields LIVES ›"
+        val pacerOn = meta[26] != 0
+        val wpmTxt = when (morseSpeed) { 0 -> "8 WPM"; 2 -> "22 WPM"; else -> "13 WPM" }
+        val banner = if (pacerOn) "DRILL ${dIdx + 1}/12 · PACER $wpmTxt · $shields LIVES ›"
+                     else "DRILL ${dIdx + 1}/12 · ${DRILL_TITLES[dIdx]} · $shields LIVES ›"
         textPaint.color = Color.rgb(255, 228, 125)
         textPaint.textSize = 11.5f * dp
         canvas.drawText(banner, w * 0.5f, drillPillRect.top + 17f * dp, textPaint)
@@ -212,12 +215,23 @@ class ArenaOverlayView(
             charX[i] = cur + step * 0.5f
             cur += step
         }
-        val targetScroll = if (pangramPos < pLen) charX[pangramPos] else cur
+        val pacerOn2 = meta[26] != 0
+        val pacerPosF = (meta[27] / 100f).coerceIn(0f, pLen.toFloat())
+        var pacerPx = cur
+        if (pLen > 0) {
+            val pi = pacerPosF.toInt().coerceIn(0, pLen - 1)
+            val pf = pacerPosF - pi
+            val x0 = charX[pi]
+            val x1 = if (pi + 1 < pLen) charX[pi + 1] else cur
+            pacerPx = x0 + (x1 - x0) * pf
+        }
+        val curPosPx = if (pangramPos < pLen) charX[pangramPos] else cur
+        val targetScroll = if (pacerOn2) maxOf(curPosPx, pacerPx) else curPosPx
         if (!scrollInit) {
             scrollX = targetScroll
             scrollInit = true
         } else {
-            scrollX += (targetScroll - scrollX) * 0.24f
+            scrollX += (targetScroll - scrollX) * (if (pacerOn2) 0.35f else 0.24f)
         }
 
         val focusX = w * 0.34f
@@ -261,6 +275,18 @@ class ArenaOverlayView(
                 else -> Color.argb(195, 115, 220, 255)
             }
             drawMorseGlyphs(canvas, ch, x, ribY + 21f * dp, if (isCur) 5.8f * dp else 4.2f * dp, if (isCur) morseLen else 0, glyphCol)
+        }
+        if (pacerOn2) {
+            val pxBar = focusX + (pacerPx - scrollX) + shx
+            strokePaint.color = Color.argb(120, 255, 60, 175)
+            strokePaint.strokeWidth = 7f * dp
+            canvas.drawLine(pxBar, ribY - bandH, pxBar, ribY + bandH, strokePaint)
+            strokePaint.color = Color.rgb(255, 225, 110)
+            strokePaint.strokeWidth = 2.2f * dp
+            canvas.drawLine(pxBar, ribY - bandH, pxBar, ribY + bandH, strokePaint)
+            textPaint.color = Color.rgb(255, 225, 110)
+            textPaint.textSize = 9.5f * dp
+            canvas.drawText("ITU PACER", pxBar, ribY - bandH - 4f * dp, textPaint)
         }
     }
 

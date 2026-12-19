@@ -129,6 +129,11 @@ JNI_FN(void, pangramNext)(JNIEnv *env, jclass cls) {
   bc_pangram_next(bcw_machine_ptr());
 }
 
+JNI_FN(void, togglePangramPacer)(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls;
+  bc_toggle_pangram_pacer(bcw_machine_ptr());
+}
+
 JNI_FN(jint, morseCodeForChar)(JNIEnv *env, jclass cls, jint ch) {
   (void)env; (void)cls;
   return (jint)bc_morse_code_for_char((uint32_t)ch);
@@ -306,6 +311,8 @@ JNI_FN(void, readOverlayState)(JNIEnv *env, jclass cls,
     }
   }
   meta[25] = (jint)tgt_val;
+  meta[26] = (jint)m->save.pangram_pacer;
+  meta[27] = (jint)(m->pangram_pacer_pos * 100.0f);
   (*env)->SetIntArrayRegion(env, outMeta, 0, 32, meta);
 
   jint sf[BC_MAX_SCOPE_FRAMES * 3];

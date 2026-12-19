@@ -37,6 +37,7 @@ object NativeCore {
     external fun toggleMorseKeyMode()
     external fun toggleItuStrict()
     external fun pangramNext()
+    external fun togglePangramPacer()
     external fun morseCodeForChar(ch: Int): Int
     external fun shiftSelect(row: Int)
     external fun shiftSlide(row: Int, dir: Int)

@@ -728,6 +728,10 @@ int main(void) {
         bc_pangram_next(&g_m);
         g_scroll_init = 0;
       }
+      if (IsKeyPressed(KEY_P) && mode == BC_MODE_PANGRAM) {
+        bc_toggle_pangram_pacer(&g_m);
+        persist_save(&g_m);
+      }
 
       if (mode == BC_MODE_MORSE || mode == BC_MODE_PANGRAM) {
         if (IsKeyPressed(KEY_Z) || IsKeyPressed(KEY_PERIOD) || IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_J)) {
@@ -894,7 +898,9 @@ int main(void) {
     if (g_m.save.game_mode == BC_MODE_PANGRAM && g_m.pangram_len > 0u) {
       uint32_t dIdx = g_m.pangram_idx % 12u;
       char banner[96];
-      snprintf(banner, sizeof(banner), "DRILL %u/12  |  %s  |  %u LIVES", dIdx + 1u, k_drill_titles[dIdx], g_m.shields);
+      const char *wpm_lbl = (g_m.save.morse_speed == 0u) ? "8 WPM" : (g_m.save.morse_speed == 2u ? "22 WPM" : "13 WPM");
+      if (g_m.save.pangram_pacer) snprintf(banner, sizeof(banner), "DRILL %u/12  |  PACER %s  |  %u LIVES", dIdx + 1u, wpm_lbl, g_m.shields);
+      else snprintf(banner, sizeof(banner), "DRILL %u/12  |  %s  |  %u LIVES", dIdx + 1u, k_drill_titles[dIdx], g_m.shields);
       Rectangle pill = { (float)fw_i * 0.5f - 220.0f, 14.0f, 440.0f, 36.0f };
       DrawRectangleRounded(pill, 0.45f, 8, (Color){ 10, 6, 26, 225 });
       DrawRectangleRoundedLinesEx(pill, 0.45f, 8, 1.8f, (Color){ 0, 240, 255, 155 });
@@ -912,9 +918,22 @@ int main(void) {
         char_x[i] = cur + step * 0.5f;
         cur += step;
       }
-      float tgt_scroll = (g_m.pangram_pos < g_m.pangram_len) ? char_x[g_m.pangram_pos] : cur;
+      float pacer_px = cur;
+      if (g_m.pangram_len > 0u) {
+        float pp = g_m.pangram_pacer_pos;
+        if (pp < 0.0f) pp = 0.0f;
+        if (pp > (float)g_m.pangram_len) pp = (float)g_m.pangram_len;
+        uint32_t pi = (uint32_t)pp;
+        if (pi >= g_m.pangram_len) pi = g_m.pangram_len - 1u;
+        float pf = pp - (float)pi;
+        float x0 = char_x[pi];
+        float x1 = (pi + 1u < g_m.pangram_len) ? char_x[pi + 1u] : cur;
+        pacer_px = x0 + (x1 - x0) * pf;
+      }
+      float cur_px = (g_m.pangram_pos < g_m.pangram_len) ? char_x[g_m.pangram_pos] : cur;
+      float tgt_scroll = (g_m.save.pangram_pacer && pacer_px > cur_px) ? pacer_px : cur_px;
       if (!g_scroll_init) { g_scroll_x = tgt_scroll; g_scroll_init = 1; }
-      else g_scroll_x += (tgt_scroll - g_scroll_x) * 0.22f;
+      else g_scroll_x += (tgt_scroll - g_scroll_x) * (g_m.save.pangram_pacer ? 0.34f : 0.22f);
 
       float focus_x = (float)fw_i * 0.34f;
       float rib_y = (float)fh_i * 0.48f;
@@ -949,6 +968,14 @@ int main(void) {
                           is_cur ? g_m.morse_buf : NULL,
                           is_done ? (Color){ 0, 255, 115, 130 } : (is_cur ? (Color){ 255, 225, 95, 255 } : (Color){ 115, 220, 255, 190 }),
                           is_cur);
+      }
+      if (g_m.save.pangram_pacer) {
+        float px_bar = focus_x + (pacer_px - g_scroll_x) + shx;
+        BeginBlendMode(BLEND_ADDITIVE);
+        DrawLineEx((Vector2){ px_bar, rib_y - 60.0f }, (Vector2){ px_bar, rib_y + 60.0f }, 8.0f, (Color){ 255, 55, 175, 130 });
+        EndBlendMode();
+        DrawLineEx((Vector2){ px_bar, rib_y - 60.0f }, (Vector2){ px_bar, rib_y + 60.0f }, 2.6f, (Color){ 255, 230, 110, 255 });
+        ui_text_centered("ITU PACER", px_bar, rib_y - 72.0f, 12, (Color){ 255, 230, 110, 255 });
       }
     } else if (g_m.save.game_mode == BC_MODE_SHIFT) {
       char tgt_txt[64];
@@ -1155,10 +1182,17 @@ int main(void) {
     if (g_m.save.game_mode == BC_MODE_PANGRAM) {
       char dbtn[32];
       snprintf(dbtn, sizeof(dbtn), "DRILL %u/12 >", (g_m.pangram_idx % 12u) + 1u);
-      if (draw_pill((Rectangle){ px, 9, 118, 34 }, dbtn,
-                    (Color){ 36, 24, 58, 255 }, (Color){ 255, 220, 90, 235 }, (Color){ 255, 238, 145, 255 }, 14)) {
+      if (draw_pill((Rectangle){ px, 9, 112, 34 }, dbtn,
+                    (Color){ 36, 24, 58, 255 }, (Color){ 255, 220, 90, 235 }, (Color){ 255, 238, 145, 255 }, 13)) {
         bc_pangram_next(&g_m);
         g_scroll_init = 0;
+      }
+      px += 118.0f;
+      if (draw_pill((Rectangle){ px, 9, 102, 34 }, g_m.save.pangram_pacer ? "PACER ON" : "PACER OFF",
+                    g_m.save.pangram_pacer ? (Color){ 78, 16, 62, 255 } : (Color){ 24, 22, 52, 255 },
+                    g_m.save.pangram_pacer ? (Color){ 255, 85, 200, 240 } : (Color){ 115, 130, 190, 180 }, WHITE, 13)) {
+        bc_toggle_pangram_pacer(&g_m);
+        persist_save(&g_m);
       }
     }
 

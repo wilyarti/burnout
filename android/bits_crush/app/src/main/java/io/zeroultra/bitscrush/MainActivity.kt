@@ -13,6 +13,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -179,16 +180,14 @@ class MainActivity : AppCompatActivity() {
         keyModeBtn = makeHudPill("🃏 CARD", "#2E2410", "#F0C850", "#FFE999") {
             glView.queueEvent { NativeCore.toggleMorseKeyMode() }
         }
-        val lbBtn = makeHudPill("🏆", "#1A1533", "#605590") { playGames.showLeaderboard() }
-        val achBtn = makeHudPill("🎖️", "#1A1533", "#605590") { playGames.showAchievements() }
+        val gearBtn = makeHudPill("⚙", "#1A1533", "#00E5FF", "#E8F9FF") { showOptionsMenu() }
 
         topBar.addView(shieldsText)
         topBar.addView(levelScoreText)
         topBar.addView(modeBtn)
         topBar.addView(speedBtn)
         topBar.addView(keyModeBtn)
-        topBar.addView(lbBtn)
-        topBar.addView(achBtn)
+        topBar.addView(gearBtn)
         root.addView(topBar)
 
         // ---------- FEVER PROGRESS STRIP ----------
@@ -648,6 +647,57 @@ class MainActivity : AppCompatActivity() {
         System.arraycopy(scopeF, 0, overlayView.scopeFrames, 0, 18)
         System.arraycopy(bytes, 0, overlayView.bytes, 0, 176)
         overlayView.invalidate()
+    }
+
+
+    private fun showOptionsMenu() {
+        val mode = hudBuf[20].coerceIn(0, 4)
+        val speed = hudBuf[21].coerceIn(0, 2)
+        val keyMode = hudBuf[22].coerceIn(0, 3)
+        val ituStrict = hudBuf[23] != 0
+        val pacerOn = metaBuf[26] != 0
+        val drillNum = (hudBuf[24] % 12 + 12) % 12 + 1
+        val wpmStr = when (speed) { 0 -> "8 WPM"; 2 -> "22 WPM"; else -> "13 WPM" }
+
+        val items = arrayOf(
+            "Game Mode:  ${MODE_NAMES[mode]}  (Tap to cycle)",
+            "CW Speed:  ${SPEED_NAMES[speed]} ($wpmStr)",
+            "Keyer Style:  ${if (keyMode == 3) "MORSE CARD PRO" else if (keyMode == 2) "DUAL PADDLE" else "STRAIGHT KEY"}",
+            "Quick Fox Pacer:  ${if (pacerOn) "ON (ITU-R $wpmStr)" else "OFF (Free Pace)"}",
+            "Timing Spec:  ${if (ituStrict) "ITU-R M.1677-1 STRICT" else "ARCADE"}",
+            "Skip Quick Fox Drill  (Drill $drillNum/12 → Next)",
+            "🏆 Play Games Leaderboard",
+            "🎖️ Play Games Achievements",
+            "🔄 Restart Run"
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle("⚙  BITS CRUSH OPTIONS")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> glView.queueEvent {
+                        NativeCore.setGameMode((hudBuf[20] + 1) % 5)
+                        NativeCore.startRun()
+                    }
+                    1 -> glView.queueEvent { NativeCore.setMorseSpeed((hudBuf[21] + 1) % 3) }
+                    2 -> glView.queueEvent { NativeCore.toggleMorseKeyMode() }
+                    3 -> glView.queueEvent { NativeCore.togglePangramPacer() }
+                    4 -> glView.queueEvent { NativeCore.toggleItuStrict() }
+                    5 -> glView.queueEvent {
+                        if (hudBuf[20] != NativeCore.MODE_PANGRAM) {
+                            NativeCore.setGameMode(NativeCore.MODE_PANGRAM)
+                            NativeCore.startRun()
+                        } else {
+                            NativeCore.pangramNext()
+                        }
+                    }
+                    6 -> playGames.showLeaderboard()
+                    7 -> playGames.showAchievements()
+                    8 -> glView.queueEvent { NativeCore.startRun() }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
     }
 
     override fun onPause() {
