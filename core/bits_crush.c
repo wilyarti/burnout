@@ -841,6 +841,8 @@ void bc_start_run(bc_machine_t *m) {
   m->pwr[BC_PWR_FEVER] = 1u;
 
   m->morse_len = 0u;
+  m->morse_timeout_ms = 0.0f;
+  m->morse_timeout_max_ms = 0.0f;
   bc_zero(m->morse_buf, (uint32_t)sizeof(m->morse_buf));
   bc_zero(m->rx_choices, (uint32_t)sizeof(m->rx_choices));
   m->rx_choice_count = 0u;
@@ -957,6 +959,8 @@ void bc_clear_reg(bc_machine_t *m) {
   m->reg = 0u;
   m->typed_len = 0u;
   m->morse_len = 0u;
+  m->morse_timeout_ms = 0.0f;
+  m->morse_timeout_max_ms = 0.0f;
   bc_emit_sfx(m, BC_SFX_CLEAR, 0u, 0u);
 }
 
@@ -1151,6 +1155,12 @@ void bc_set_game_mode(bc_machine_t *m, uint32_t mode) {
   }
 }
 
+static float bc_morse_commit_timeout_ms(const bc_machine_t *m, uint32_t is_dah) {
+  if (m->save.morse_speed == BC_MORSE_SLOW) return (is_dah ? 450.0f : 150.0f) + 520.0f;
+  if (m->save.morse_speed == BC_MORSE_FAST) return (is_dah ? 165.0f : 55.0f) + 300.0f;
+  return (is_dah ? 276.0f : 92.0f) + 400.0f;
+}
+
 void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
   if (m->phase != BC_PHASE_PLAYING || m->save.game_mode != BC_MODE_MORSE) return;
   if (m->morse_len >= 6u) m->morse_len = 0u;
@@ -1172,6 +1182,12 @@ void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
     m->reg = m->packets[match_idx].val;
     bc_check_matches_internal(m, -1);
     m->morse_len = 0u;
+    m->morse_timeout_ms = 0.0f;
+    m->morse_timeout_max_ms = 0.0f;
+  } else {
+    float to = bc_morse_commit_timeout_ms(m, is_dah);
+    m->morse_timeout_ms = to;
+    m->morse_timeout_max_ms = to;
   }
 }
 
@@ -1187,6 +1203,8 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
     if (bc_morse_match_buf(m, p->val)) { match_idx = (int)i; break; }
   }
   m->morse_len = 0u;
+  m->morse_timeout_ms = 0.0f;
+  m->morse_timeout_max_ms = 0.0f;
   if (match_idx >= 0) {
     m->reg = m->packets[match_idx].val;
     return bc_check_matches_internal(m, -1);
@@ -1499,6 +1517,13 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       }
     }
 
+    if (m->save.game_mode == BC_MODE_MORSE && m->morse_len > 0u && m->morse_timeout_ms > 0.0f) {
+      m->morse_timeout_ms -= dt_ms;
+      if (m->morse_timeout_ms <= 0.0f) {
+        m->morse_timeout_ms = 0.0f;
+        bc_morse_commit(m);
+      }
+    }
     bc_sync_morse_rx_target(m, sim_dt);
     float speed_scale = m->freeze_ms > 0.0f ? 0.0f : (m->fever_ms > 0.0f ? 0.55f : 1.0f);
     float height_scale = m->field_h / 330.0f;
@@ -1789,6 +1814,7 @@ BC_EXPORT uint32_t        bcw_morse_speed(void)                          { retur
 BC_EXPORT void            bcw_morse_tap(uint32_t is_dah)                 { bc_morse_tap(&g_machine, is_dah); }
 BC_EXPORT uint32_t        bcw_morse_commit(void)                         { return bc_morse_commit(&g_machine); }
 BC_EXPORT uint32_t        bcw_morse_len(void)                            { return g_machine.morse_len; }
+BC_EXPORT float           bcw_morse_timeout_ratio(void)                  { return g_machine.morse_timeout_max_ms > 0.0f ? (g_machine.morse_timeout_ms / g_machine.morse_timeout_max_ms) : 0.0f; }
 BC_EXPORT uint8_t        *bcw_morse_ptr(void)                            { return g_machine.morse_buf; }
 BC_EXPORT uint32_t        bcw_morse_code_for_char(uint32_t ch)           { return bc_morse_code_for_char(ch); }
 BC_EXPORT void            bcw_shift_select(uint32_t row)                 { bc_shift_select(&g_machine, row); }
