@@ -12,8 +12,8 @@
 <meta name="theme-color" content="#1A0B2E">
 <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261218.152">
-<script type="module" src="bits_crush.js?v=20261218.152"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261219.153">
+<script type="module" src="bits_crush.js?v=20261219.153"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
@@ -106,25 +106,27 @@
           <button id="bcx-ov-slot-btn" class="bcx-btn bcx-btn-gold" type="button">🎰 Slot Machine</button>
           <button id="bcx-ov-loot-btn" class="bcx-btn bcx-btn-violet" type="button">🎁 Loot &amp; Unlocks</button>
         </div>
-        <p class="bcx-ov-keys">Keys <b>1–8</b> flip bits · <b>Q/W/E/R</b> Power-Ups · <b>C</b> Clear · <b>Tab</b> DEC/HEX · <b>P</b> Pause</p>
+        <p class="bcx-ov-keys">Type any number + <b>Enter</b> to fire (or tap piano keys) · <b>Q/W/E/R</b> Power-Ups · <b>Esc</b> Clear · <b>Tab</b> DEC/HEX · <b>P</b> Pause</p>
       </div>
     </div>
   </main>
 
   <!-- Live x5 Register Readout + 4 Arcade Power-Ups -->
-  <section class="bcx-regbar" aria-label="Register x5 readout and power-ups">
+  <section id="bcx-regbar" class="bcx-regbar" aria-label="Register x5 readout and power-ups">
     <div class="bcx-reg-readout">
       <span class="bcx-reg-tag">x5</span>
       <strong id="bcx-reg-val" class="bcx-reg-val">0</strong>
+      <span id="bcx-reg-caret" class="bcx-reg-caret" hidden></span>
+      <span id="bcx-reg-enter" class="bcx-reg-enter" hidden>⏎ ENTER</span>
       <span id="bcx-reg-hex" class="bcx-reg-hex">0x00</span>
-      <span id="bcx-reg-sum" class="bcx-reg-sum">Flip rainbow bits to match!</span>
+      <span id="bcx-reg-sum" class="bcx-reg-sum">Type a number + Enter or tap piano keys</span>
     </div>
     <div class="bcx-pwr-bar" role="group" aria-label="Power-ups">
       <button id="bcx-pwr-emp" class="bcx-pwr bcx-pwr-emp" type="button" title="Q: Vaporize lowest threat + pushback">⚡ <span id="bcx-cnt-emp">2</span></button>
       <button id="bcx-pwr-freeze" class="bcx-pwr bcx-pwr-frz" type="button" title="W: Freeze all packets for 6s">❄️ <span id="bcx-cnt-freeze">1</span></button>
       <button id="bcx-pwr-zap" class="bcx-pwr bcx-pwr-zap" type="button" title="E: Auto-lock &amp; shatter closest packet">🎯 <span id="bcx-cnt-zap">1</span></button>
       <button id="bcx-pwr-fever" class="bcx-pwr bcx-pwr-fev" type="button" title="R: Instant Sugar Fever (2× score + slow-mo)">🔥 <span id="bcx-cnt-fever">1</span></button>
-      <button id="bcx-clr-btn" class="bcx-pwr bcx-pwr-clr" type="button" title="C / Backspace: Clear x5">CLR</button>
+      <button id="bcx-clr-btn" class="bcx-pwr bcx-pwr-clr" type="button" title="Esc: Clear encoder">CLR</button>
     </div>
   </section>
 
