@@ -22,6 +22,7 @@
 #define BC_MODE_BINARY      0u /* Classic Bits Crush: binary/hex arcade */
 #define BC_MODE_MORSE       1u /* Morse Crush: Koch method CW rhythm arcade */
 #define BC_MODE_SHIFT       2u /* Shift Crush: Assembler barrel-shifter & bitfield packer */
+#define BC_MODE_MORSE_RX    3u /* Morse RX: Audio-first CW copy (hear sound, pick letter) */
 
 #define BC_SHIFT_MAX_ROWS   4u
 
@@ -302,6 +303,10 @@ typedef struct {
   /* Morse Crush state (zero malloc) */
   uint8_t  morse_buf[8];   /* '.' or '-' characters */
   uint32_t morse_len;
+  uint8_t  rx_choices[8];  /* Active letter choices for BC_MODE_MORSE_RX */
+  uint32_t rx_choice_count;
+  uint32_t rx_last_pkt_id;
+  float    rx_replay_ms;
 
   /* Shift Crush (Assembler) state (zero malloc) */
   bc_shift_row_t shift_rows[BC_SHIFT_MAX_ROWS];
@@ -363,6 +368,8 @@ float    bc_current_bpm(const bc_machine_t *m);
 void     bc_set_game_mode(bc_machine_t *m, uint32_t mode);
 void     bc_morse_tap(bc_machine_t *m, uint32_t is_dah);
 uint32_t bc_morse_commit(bc_machine_t *m);
+uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
+void     bc_morse_rx_replay(bc_machine_t *m);
 void     bc_shift_select(bc_machine_t *m, uint32_t row);
 void     bc_shift_slide(bc_machine_t *m, uint32_t row, int32_t dir);
 uint32_t bc_shift_fuse(bc_machine_t *m);

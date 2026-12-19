@@ -207,7 +207,26 @@ static void test_morse_and_shift_modes(void) {
   assert(m.total_clears == clears_before + 1u);
   bc_step(&m, 16.666f);
   assert(m.quad_count > 20u);
+
+  /* 3. Morse RX (Audio Copy: hear CW tone, pick matching letter) */
+  bc_init(&m, 0x11223344u);
+  bc_set_game_mode(&m, BC_MODE_MORSE_RX);
+  bc_start_run(&m);
+  bc_step(&m, 20.0f);
+  assert(m.rx_choice_count == 4u);
+  uint32_t tid = bc_active_target_id(&m);
+  assert(tid != 0u);
+  uint32_t target_ch = 0u;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    if ((m.packets[i].flags & BC_PKT_ACTIVE) && m.packets[i].id == tid) target_ch = m.packets[i].val;
+  }
+  assert(target_ch != 0u);
+  int found_in_choices = 0;
+  for (uint32_t i = 0; i < m.rx_choice_count; i++) if (m.rx_choices[i] == (uint8_t)target_ch) found_in_choices = 1;
+  assert(found_in_choices == 1);
+  assert(bc_morse_rx_guess(&m, target_ch) == 1u);
 }
+
 
 int main(void) {
 

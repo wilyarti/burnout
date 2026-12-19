@@ -637,7 +637,7 @@ html, body {
 
 .bcx-ov-stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   margin-bottom: 14px;
 }
@@ -822,7 +822,7 @@ html, body {
 
 .bcx-reels {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 10px;
   margin-bottom: 10px;
 }
@@ -1005,7 +1005,7 @@ html, body {
 /* ---------- 3-Mode Selector & Morse / Shift ASM Decks ---------- */
 .bcx-mode-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
   margin: 10px 0 12px;
 }
@@ -1114,3 +1114,52 @@ html, body {
 .bcx-keys-grid[hidden] {
   display: none !important;
 }
+
+.bcx-rx-deck {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  width: 100%;
+  align-items: stretch;
+}
+.bcx-rx-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.bcx-rx-tile {
+  min-height: 44px;
+  border-radius: 12px;
+  border: 2px solid rgba(0, 255, 230, 0.35);
+  background: linear-gradient(180deg, #27134e 0%, #15082e 100%);
+  color: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 900;
+  font-size: 20px;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 3px 0 #0a0318, 0 0 12px rgba(0, 255, 230, 0.22);
+  transition: transform 0.06s ease, box-shadow 0.1s ease;
+}
+.bcx-rx-tile:active {
+  transform: translateY(2px) scale(0.96);
+  background: linear-gradient(180deg, #00ffe6 0%, #0094ff 100%);
+  color: #090318;
+  box-shadow: 0 0 22px rgba(0, 255, 230, 0.85);
+}
+.bcx-rx-replay {
+  min-width: 78px;
+  padding: 0 10px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 212, 59, 0.55);
+  background: linear-gradient(180deg, #ffd43b 0%, #ff8c00 100%);
+  color: #1f0c00;
+  font-weight: 900;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 4px 0 #8a4400, 0 0 18px rgba(255, 212, 59, 0.45);
+}
+.bcx-rx-replay:active { transform: translateY(2px) scale(0.97); }
+.bcx-rx-deck[hidden] { display: none !important; }

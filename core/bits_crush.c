@@ -451,7 +451,7 @@ static void bc_spawn_packet(bc_machine_t *m) {
   if (slot < 0) return;
 
   uint32_t val = 1u;
-  if (m->save.game_mode == BC_MODE_MORSE) {
+  if (m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_MORSE_RX) {
     uint32_t pool = bc_koch_pool_size(m->level);
     for (int tries = 0; tries < 8; tries++) {
       val = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
@@ -504,7 +504,9 @@ static void bc_spawn_packet(bc_machine_t *m) {
   p->speed = def.speed * (0.9f + bc_rng_f01(m) * 0.24f);
   p->born_ms = m->now_ms;
   p->scale = 1.0f;
-  if (m->save.game_mode == BC_MODE_MORSE) {
+  if (m->save.game_mode == BC_MODE_MORSE_RX) {
+    p->speed *= 0.72f;
+  } else if (m->save.game_mode == BC_MODE_MORSE) {
     bc_emit_sfx(m, BC_SFX_MORSE_PLAY, val, bc_morse_code_for_char(val));
   }
 }
@@ -529,7 +531,7 @@ static void bc_spawn_gatekeeper(bc_machine_t *m) {
     return;
   }
   uint32_t val;
-  if (m->save.game_mode == BC_MODE_MORSE) {
+  if (m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_MORSE_RX) {
     uint32_t lo = bc_koch_pool_size(m->level);
     uint32_t hi = bc_koch_pool_size(m->level + 1u);
     if (hi <= lo) lo = 0u;
@@ -841,6 +843,10 @@ void bc_start_run(bc_machine_t *m) {
 
   m->morse_len = 0u;
   bc_zero(m->morse_buf, (uint32_t)sizeof(m->morse_buf));
+  bc_zero(m->rx_choices, (uint32_t)sizeof(m->rx_choices));
+  m->rx_choice_count = 0u;
+  m->rx_last_pkt_id = 0u;
+  m->rx_replay_ms = 0.0f;
   bc_zero(m->shift_rows, (uint32_t)sizeof(m->shift_rows));
   m->shift_row_count = 0u;
   m->shift_sel = 0u;
@@ -1134,7 +1140,7 @@ uint32_t bc_buy_crate(bc_machine_t *m) {
 
 /* ---------- Mode Switching, Morse Crush & Shift Crush (Assembler) ---------- */
 void bc_set_game_mode(bc_machine_t *m, uint32_t mode) {
-  if (mode > BC_MODE_SHIFT) mode = BC_MODE_BINARY;
+  if (mode > BC_MODE_MORSE_RX) mode = BC_MODE_BINARY;
   m->save.game_mode = mode;
   m->morse_len = 0u;
   m->typed_len = 0u;
@@ -1188,6 +1194,81 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
   }
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
   bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
+  return 0u;
+}
+
+
+static void bc_refresh_rx_choices(bc_machine_t *m, uint32_t target_ch) {
+  uint32_t pool = bc_koch_pool_size(m->level + (m->gatekeeper_active ? 1u : 0u));
+  if (pool < 4u) pool = 4u;
+  uint32_t want = pool <= 4u ? 4u : 8u;
+  uint8_t list[8];
+  uint32_t n = 0u;
+  list[n++] = (uint8_t)target_ch;
+
+  /* Pick distinct decoys from the active Koch pool */
+  for (int tries = 0; tries < 96 && n < want; tries++) {
+    uint8_t cand = k_koch_order[bc_rng_u32(m) % pool];
+    int dup = 0;
+    for (uint32_t i = 0; i < n; i++) if (list[i] == cand) { dup = 1; break; }
+    if (!dup) list[n++] = cand;
+  }
+  /* Sort alphabetically for fast mobile scanning */
+  for (uint32_t i = 0; i < n; i++) {
+    for (uint32_t j = i + 1u; j < n; j++) {
+      if (list[j] < list[i]) { uint8_t tmp = list[i]; list[i] = list[j]; list[j] = tmp; }
+    }
+  }
+  for (uint32_t i = 0; i < n; i++) m->rx_choices[i] = list[i];
+  m->rx_choice_count = n;
+}
+
+static void bc_sync_morse_rx_target(bc_machine_t *m, float dt_ms) {
+  if (m->save.game_mode != BC_MODE_MORSE_RX || m->phase != BC_PHASE_PLAYING) return;
+  int idx = bc_active_target_idx(m);
+  if (idx < 0) return;
+  const bc_packet_t *p = &m->packets[idx];
+  if (p->id != m->rx_last_pkt_id) {
+    m->rx_last_pkt_id = p->id;
+    bc_refresh_rx_choices(m, p->val);
+    bc_emit_sfx(m, BC_SFX_MORSE_PLAY, p->val, bc_morse_code_for_char(p->val));
+    m->rx_replay_ms = 2300.0f;
+  } else {
+    m->rx_replay_ms -= dt_ms;
+    if (m->rx_replay_ms <= 0.0f) {
+      bc_emit_sfx(m, BC_SFX_MORSE_PLAY, p->val, bc_morse_code_for_char(p->val));
+      m->rx_replay_ms = 2300.0f;
+    }
+  }
+}
+
+void bc_morse_rx_replay(bc_machine_t *m) {
+  if (m->save.game_mode != BC_MODE_MORSE_RX || m->phase != BC_PHASE_PLAYING) return;
+  int idx = bc_active_target_idx(m);
+  if (idx < 0) return;
+  const bc_packet_t *p = &m->packets[idx];
+  bc_emit_sfx(m, BC_SFX_MORSE_PLAY, p->val, bc_morse_code_for_char(p->val));
+  m->rx_replay_ms = 2300.0f;
+}
+
+uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch) {
+  if (m->save.game_mode != BC_MODE_MORSE_RX || m->phase != BC_PHASE_PLAYING) return 0u;
+  int idx = bc_active_target_idx(m);
+  if (idx < 0) return 0u;
+  if (m->packets[idx].val == ch) {
+    m->reg = ch;
+    uint32_t killed = bc_check_matches_internal(m, idx);
+    m->rx_last_pkt_id = 0u;
+    bc_sync_morse_rx_target(m, 0.0f);
+    return killed;
+  }
+  /* Wrong guess: buzz, break combo, replay the CW signal so ear learns it! */
+  m->combo = 0u;
+  m->combo_ms = 0.0f;
+  m->shake_ms = 140.0f; m->shake_mag = 5.0f;
+  bc_emit_sfx(m, BC_SFX_WRONG, ch, 0u);
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, ch, 0u, 0xFF5A7AFFu);
+  bc_morse_rx_replay(m);
   return 0u;
 }
 
@@ -1406,6 +1487,7 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       }
     }
 
+    bc_sync_morse_rx_target(m, sim_dt);
     float speed_scale = m->freeze_ms > 0.0f ? 0.0f : (m->fever_ms > 0.0f ? 0.55f : 1.0f);
     float height_scale = m->field_h / 330.0f;
     for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
@@ -1545,7 +1627,7 @@ void bc_build_gpu_frame(bc_machine_t *m) {
   }
 
   /* 2b. Falling glossy candy-neon packets FIRST (alpha-blended) */
-  uint32_t seq_active_id = (m->save.target_mode == 1u) ? bc_active_target_id(m) : 0u;
+  uint32_t seq_active_id = (m->save.target_mode == 1u || m->save.game_mode == BC_MODE_MORSE_RX) ? bc_active_target_id(m) : 0u;
   for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
     const bc_packet_t *p = &m->packets[i];
     if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
@@ -1703,3 +1785,8 @@ BC_EXPORT uint32_t        bcw_shift_row_count(void)                      { retur
 BC_EXPORT uint32_t        bcw_shift_sel(void)                            { return g_machine.shift_sel; }
 BC_EXPORT uint32_t        bcw_shift_target(void)                         { return g_machine.shift_target; }
 BC_EXPORT float           bcw_shift_ratio(void)                          { return g_machine.shift_max_ms > 0.0f ? (g_machine.shift_ms / g_machine.shift_max_ms) : 0.0f; }
+
+BC_EXPORT uint32_t        bcw_morse_rx_guess(uint32_t ch)                { return bc_morse_rx_guess(&g_machine, ch); }
+BC_EXPORT void            bcw_morse_rx_replay(void)                      { bc_morse_rx_replay(&g_machine); }
+BC_EXPORT uint8_t        *bcw_rx_choices_ptr(void)                       { return g_machine.rx_choices; }
+BC_EXPORT uint32_t        bcw_rx_choice_count(void)                      { return g_machine.rx_choice_count; }

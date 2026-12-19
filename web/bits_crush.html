@@ -12,14 +12,14 @@
 <meta name="theme-color" content="#130724">
 <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261219.169">
-<script type="module" src="bits_crush.js?v=20261219.169"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261219.170">
+<script type="module" src="bits_crush.js?v=20261219.170"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261219.169" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261219.170" aria-label="Back to Games Hub">←</a>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
       <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins">🪙 0</span>
@@ -138,6 +138,11 @@
           </button>
         </div>
       </div>
+
+      <div id="bcx-rx-deck" class="bcx-rx-deck" hidden>
+        <div id="bcx-rx-grid" class="bcx-rx-grid" role="group" aria-label="Decode Morse letter"></div>
+        <button id="bcx-rx-replay" class="bcx-rx-replay" type="button" title="Space: Replay CW signal">🔁 REPLAY</button>
+      </div>
     </div>
   </section>
 </div>
@@ -149,7 +154,8 @@
     <h1 id="bcx-ov-title" class="bcx-ov-title">🍬 BITS CRUSH ⚡</h1>
     <div class="bcx-mode-tabs" role="tablist" aria-label="Game Mode">
       <button id="bcx-tab-binary" class="bcx-mode-tab is-active" type="button" data-mode="0">🍬 BINARY</button>
-      <button id="bcx-tab-morse" class="bcx-mode-tab" type="button" data-mode="1">📡 MORSE</button>
+      <button id="bcx-tab-morse" class="bcx-mode-tab" type="button" data-mode="1">📡 MORSE TX</button>
+      <button id="bcx-tab-morse-rx" class="bcx-mode-tab" type="button" data-mode="3">🎧 MORSE RX</button>
       <button id="bcx-tab-shift" class="bcx-mode-tab" type="button" data-mode="2">⚙️ SHIFT ASM</button>
     </div>
     <p id="bcx-ov-desc" class="bcx-ov-desc">Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier <b>👑 Gatekeeper</b> before every Level Up.</p>
