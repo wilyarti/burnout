@@ -195,13 +195,26 @@ static void bc_scope_win_open(bc_machine_t *m) {
   m->morse_gap_ms = 0.0f;
 }
 
+static float bc_scope_remaining_ms(const bc_machine_t *m) {
+  float rem = m->scope_pulse_ms + m->scope_gap_ms;
+  float unit = bc_morse_unit_ms(m);
+  float gap = unit * 0.85f;
+  uint32_t h = m->scope_q_head;
+  while (h != m->scope_q_tail) {
+    rem += (m->scope_q_is_dah[h & 7u] ? (unit * 3.0f) : unit);
+    h = (h + 1u) & 7u;
+    if (h != m->scope_q_tail) rem += gap;
+  }
+  return rem;
+}
+
 static void bc_scope_win_close(bc_machine_t *m, uint32_t result_state, uint32_t is_dah_hint) {
   (void)is_dah_hint;
   uint32_t slot = m->scope_win_cursor % BC_MAX_SCOPE_FRAMES;
   if (m->scope_frames[slot].state == BC_WIN_OPEN) {
     m->scope_frames[slot].state = result_state;
-    /* Keep trailing edge pinned at x=0 until the active RF pulse finishes writing! */
-    m->scope_frames[slot].end_age = (m->scope_pulse_ms > 0.0f) ? -m->scope_pulse_ms : 0.0f;
+    float rem = bc_scope_remaining_ms(m);
+    m->scope_frames[slot].end_age = (rem > 0.0f) ? -rem : 0.0f;
   }
   m->scope_win_state = result_state;
   m->morse_gap_ms = 0.0f;
@@ -1068,6 +1081,9 @@ void bc_start_run(bc_machine_t *m) {
   m->scope_win_cursor = 0u;
   m->scope_sample_accum_ms = 0.0f;
   m->morse_gap_ms = 0.0f;
+  m->scope_gap_ms = 0.0f;
+  m->scope_q_head = 0u;
+  m->scope_q_tail = 0u;
   bc_zero(m->scope_frames, (uint32_t)sizeof(m->scope_frames));
   bc_zero(m->morse_buf, (uint32_t)sizeof(m->morse_buf));
   bc_zero(m->rx_choices, (uint32_t)sizeof(m->rx_choices));
@@ -1526,7 +1542,10 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
 static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audio) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
-  if (emit_audio && bc_spam_check_tap(m, 85.0f)) return;
+  if (emit_audio) {
+    float min_gap = (m->save.morse_speed == BC_MORSE_FAST) ? 55.0f : (m->save.morse_speed == BC_MORSE_SLOW ? 85.0f : 72.0f);
+    if (bc_spam_check_tap(m, min_gap)) return;
+  }
   if (m->morse_len >= 6u) m->morse_len = 0u;
   if (m->scope_win_state != BC_WIN_OPEN) {
     bc_scope_win_open(m);
@@ -1556,8 +1575,13 @@ static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audi
   if (emit_audio) {
     float unit = bc_morse_unit_ms(m);
     bc_emit_sfx(m, is_dah ? BC_SFX_MORSE_DAH : BC_SFX_MORSE_DIT, m->morse_len, 0u);
-    m->scope_pulse_ms = is_dah ? (unit * 3.0f) : unit;
-    m->scope_pulse_grade = 1u;
+    if (m->scope_pulse_ms <= 0.0f && m->scope_gap_ms <= 0.0f) {
+      m->scope_pulse_ms = is_dah ? (unit * 3.0f) : unit;
+      m->scope_pulse_grade = 1u;
+    } else if (((m->scope_q_tail + 1u) & 7u) != m->scope_q_head) {
+      m->scope_q_is_dah[m->scope_q_tail & 7u] = (uint8_t)(is_dah ? 1u : 0u);
+      m->scope_q_tail = (m->scope_q_tail + 1u) & 7u;
+    }
   }
 
   if (m->save.game_mode == BC_MODE_PANGRAM) {
@@ -2059,7 +2083,25 @@ void bc_step(bc_machine_t *m, float dt_ms) {
     }
     if (m->scope_pulse_ms > 0.0f) {
       m->scope_pulse_ms -= dt_ms;
-      if (m->scope_pulse_ms < 0.0f) m->scope_pulse_ms = 0.0f;
+      if (m->scope_pulse_ms <= 0.0f) {
+        m->scope_pulse_ms = 0.0f;
+        if (m->scope_q_head != m->scope_q_tail) {
+          float g = bc_morse_unit_ms(m) * 0.85f;
+          m->scope_gap_ms = g > 24.0f ? g : 24.0f;
+        }
+      }
+    } else if (m->scope_gap_ms > 0.0f) {
+      m->scope_gap_ms -= dt_ms;
+      if (m->scope_gap_ms <= 0.0f) {
+        m->scope_gap_ms = 0.0f;
+        if (m->scope_q_head != m->scope_q_tail) {
+          uint32_t q_dah = (uint32_t)m->scope_q_is_dah[m->scope_q_head & 7u];
+          m->scope_q_head = (m->scope_q_head + 1u) & 7u;
+          float unit = bc_morse_unit_ms(m);
+          m->scope_pulse_ms = q_dah ? (unit * 3.0f) : unit;
+          m->scope_pulse_grade = 1u;
+        }
+      }
     }
     {
       /* Continuous rolling RF waveform (exact 2400ms / 256 = 9.375ms per sample) */

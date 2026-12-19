@@ -353,6 +353,10 @@ typedef struct {
   uint32_t scope_win_cursor;     /* Active open frame index in scope_frames[] */
   float    scope_sample_accum_ms;/* Sub-sample accumulator for exact 2400ms/256 rolling rate */
   float    morse_gap_ms;         /* Silence gap since previous dit/dah ended (for ITU 1u check) */
+  float    scope_gap_ms;         /* Crisp 1u silence gap between queued TX pulses on RF scope */
+  uint8_t  scope_q_is_dah[8];    /* Fixed 8-slot hardware keyer pulse queue for RF scope */
+  uint32_t scope_q_head;
+  uint32_t scope_q_tail;
   bc_scope_frame_t scope_frames[BC_MAX_SCOPE_FRAMES];
   uint32_t form_strictness; /* 0=RELAXED, 1=STANDARD, 2=STRICT, 3=PRO CW */
   uint32_t form_score_pct;  /* 0..100 rolling form accuracy */
