@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.187';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.188';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.187';
+const WASM_URL = './bits_crush.wasm?v=20261220.188';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -1078,6 +1078,7 @@ function syncHudAndKeys() {
   $('bcx-morse-speed-pill').textContent = MORSE_SPEED_SHORT[mSpeed];
   $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
   if ($('bcx-itu-btn')) $('bcx-itu-btn').textContent = saveView[14] ? '📡 ITU-R M.1677' : '🎮 ARCADE';
+  if ($('bcx-pacer-btn')) $('bcx-pacer-btn').textContent = W.bcw_pangram_pacer() ? '🏃 ITU PACER ON' : '⏸ FREE PACE';
   $('bcx-morse-key-pill').hidden = !isTxMode;
   const keyPillTxt = isCardMode ? '🃏 CARD' : (isStraightKey ? '🔑 KEY' : '🎛️ PAD');
   $('bcx-morse-key-pill').textContent = keyPillTxt;
@@ -1481,7 +1482,15 @@ function renderTextOverlay(dpr) {
         cursor += wStep;
       }
 
-      const targetScroll = charX[Math.min(pPos, pLen - 1)];
+      const pacerOn = W.bcw_pangram_pacer() !== 0;
+      const pacerPos = W.bcw_pangram_pacer_pos();
+      const pIdx = Math.min(Math.floor(pacerPos), pLen - 1);
+      const pNext = Math.min(pIdx + 1, pLen - 1);
+      const pFrac = Math.max(0, Math.min(1, pacerPos - pIdx));
+      const pacerCharX = charX[pIdx] + (charX[pNext] - charX[pIdx]) * pFrac;
+      const targetScroll = (pacerOn && pacerPos > 0.01)
+        ? Math.max(charX[Math.min(pPos, pLen - 1)], pacerCharX)
+        : charX[Math.min(pPos, pLen - 1)];
       if (!pangramScrollInit) {
         pangramScrollX = targetScroll;
         pangramScrollInit = true;
@@ -1569,6 +1578,38 @@ function renderTextOverlay(dpr) {
             drawMorseGlyphs(ctx, mCode, x, morseY, glyphScale, 'rgba(0, 255, 230, 0.82)', 0);
           }
         }
+        ctx.restore();
+      }
+
+      if (pacerOn) {
+        const pacerX = focusX + (pacerCharX - pangramScrollX);
+        const behind = pacerPos - pPos;
+        const barCol = behind > 1.4 ? '#FF295C' : '#FFD43B';
+        ctx.save();
+        ctx.strokeStyle = barCol;
+        ctx.lineWidth = 3;
+        ctx.shadowColor = barCol;
+        ctx.shadowBlur = 12;
+        ctx.beginPath();
+        ctx.moveTo(pacerX, tapeY - tapeH * 0.5 - 4);
+        ctx.lineTo(pacerX, tapeY + tapeH * 0.5 + 4);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        const wpmVal = Math.round(1.2 / MORSE_UNIT_SEC[W.bcw_morse_speed() % 3]);
+        const tagTxt = pacerPos > 0.01 ? `ITU PACER · ${wpmVal} WPM` : `ITU PACER READY · ${wpmVal} WPM`;
+        ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+        const tw = ctx.measureText(tagTxt).width + 14;
+        const tx = Math.max(tw * 0.5 + 8, Math.min(cssW - tw * 0.5 - 8, pacerX));
+        const ty = tapeY + tapeH * 0.5 + 18;
+        ctx.fillStyle = 'rgba(8, 3, 20, 0.90)';
+        ctx.strokeStyle = barCol;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.roundRect(tx - tw * 0.5, ty - 10, tw, 20, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = barCol;
+        ctx.fillText(tagTxt, tx, ty + 1);
         ctx.restore();
       }
 
@@ -2046,6 +2087,15 @@ function wireEvents() {
       syncHudAndKeys();
     });
   }
+  if ($('bcx-pacer-btn')) {
+    $('bcx-pacer-btn').addEventListener('click', () => {
+      if (!W) return;
+      ensureAudio();
+      W.bcw_toggle_pangram_pacer();
+      persistWasmSave();
+      syncHudAndKeys();
+    });
+  }
 
   // Morse Iambic Paddles (instant pointerdown + explosive neon bloom; auto-commits on real Morse gap timeout)
   $('bcx-morse-dit').addEventListener('pointerdown', (e) => {
@@ -2215,6 +2265,7 @@ function wireEvents() {
         }
         if (e.key === 'Enter') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); drainSfxQueue(); syncHudAndKeys(); return; }
         if (e.key === 'Backspace') { e.preventDefault(); W.bcw_clear_reg(); syncHudAndKeys(); return; }
+        if (k === 'p' && mode === MODE_PANGRAM) { e.preventDefault(); ensureAudio(); W.bcw_toggle_pangram_pacer(); persistWasmSave(); syncHudAndKeys(); return; }
       } else if (mode === MODE_SHIFT) {
         if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), -1); drainSfxQueue(); syncHudAndKeys(); return; }
         if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), 1); drainSfxQueue(); syncHudAndKeys(); return; }

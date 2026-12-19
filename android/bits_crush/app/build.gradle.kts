@@ -4,12 +4,12 @@ plugins {
 }
 
 android {
-    namespace = "au.com.zeroultra.bitscrush"
+    namespace = "io.zeroultra.bitscrush"
     compileSdk = 35
     ndkVersion = "27.1.12297006"
 
     defaultConfig {
-        applicationId = "au.com.zeroultra.bitscrush"
+        applicationId = "io.zeroultra.bitscrush"
         minSdk = 26
         targetSdk = 35
         versionCode = 1

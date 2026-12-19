@@ -15,6 +15,9 @@ add_library(bits_crush SHARED
 
 target_include_directories(bits_crush PRIVATE "${CORE_DIR}")
 
+# Android 15+ 16 KB page-size ELF LOAD segment alignment
+target_link_options(bits_crush PRIVATE "-Wl,-z,max-page-size=16384")
+
 target_link_libraries(bits_crush
     GLESv3
     EGL

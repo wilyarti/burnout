@@ -1142,6 +1142,20 @@ static u32 check_extra_state(u32 idx, u32 s, const Cpu *c, const i32 *in, Buf *m
     return 1u;
 }
 
+u32 dbg_passed(void) {
+    const Puzzle *p = cur();
+    u32 s = g_machine.run.set;
+    if (g_machine.run.status != RUN_DONE || s >= p->nsets) return 0u;
+    u32 want[MAX_IO] = {0};
+    puzzle_expect(g_machine.puzzle, p->in[s], want);
+    for (u32 k = 0; k < p->nout; ++k) {
+        if (g_machine.run.cpu.x[p->out_reg[k]] != want[k]) return 0u;
+    }
+    char tmp[128];
+    Buf m = buf_init(tmp, sizeof tmp);
+    return check_extra_state(g_machine.puzzle, s, &g_machine.run.cpu, p->in[s], &m);
+}
+
 static u32 finish_check(u32 ok, u32 res, u32 maxc, u32 fail_set) {
     const Puzzle *p = cur();
     g_machine.run.fail_set = ok ? 0 : fail_set;

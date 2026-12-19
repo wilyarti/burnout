@@ -269,6 +269,7 @@ typedef struct {
   uint32_t morse_speed;    /* BC_MORSE_SLOW(0) / MED(1) / FAST(2) */
   uint32_t morse_key_mode; /* 0=Auto (Paddles Lv1-5, Straight Key Lv6+), 1=Straight Key, 2=Paddles */
   uint32_t itu_strict_mode;/* 0=Arcade (forgiving), 1=ITU-R M.1677-1 (exact WPM + 1u gaps + letter windows) */
+  uint32_t pangram_pacer;  /* 0=Free pace, 1=ITU-R WPM scrolling pacer in Quick Fox */
 } bc_save_t;
 
 typedef struct {
@@ -367,6 +368,7 @@ typedef struct {
   uint32_t pangram_pos;
   uint32_t pangram_len;
   uint8_t  pangram_text[64];
+  float    pangram_pacer_pos; /* Fractional char index of ITU-R WPM pacer */
 
   /* Anti-Spam Filter (blocks blind button-mashing across all modes) */
   float    spam_heat;
@@ -439,6 +441,7 @@ void     bc_morse_key_up(bc_machine_t *m);
 uint32_t bc_morse_is_straight_key(const bc_machine_t *m);
 void     bc_toggle_morse_key_mode(bc_machine_t *m);
 void     bc_pangram_next(bc_machine_t *m);
+void     bc_toggle_pangram_pacer(bc_machine_t *m);
 uint32_t bc_morse_commit(bc_machine_t *m);
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
 void     bc_morse_rx_replay(bc_machine_t *m);

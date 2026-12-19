@@ -25,6 +25,7 @@ typedef struct {
   uint32_t gap_samples;
   float    freq;
   uint8_t  with_click;
+  uint8_t  preempt; /* 1 = live TX tap: snap-cut long previous tail so DAH bursts never lag */
 } cw_pulse_t;
 
 typedef struct {
@@ -74,16 +75,18 @@ static float       g_click_env  = 0.0f;
 static double      g_click_ph   = 0.0;
 static sfx_voice_t g_voices[SFX_MAX_VOICES];
 
-static void push_cw_pulse(float dur_sec, float gap_sec, float freq, uint8_t with_click) {
+static void push_cw_pulse(float dur_sec, float gap_sec, float freq, uint8_t with_click, uint8_t preempt) {
   uint32_t h = atomic_load_explicit(&g_cw_head, memory_order_relaxed);
   uint32_t t = atomic_load_explicit(&g_cw_tail, memory_order_acquire);
-  /* Cap queue depth to 4 pulses so audio never lags far behind fast thumb/key bursts */
-  if ((h - t) >= 4u) return;
+  /* For live TX keyer taps, keep queue ultra-shallow (max 2) so DAH bursts never pile up */
+  uint32_t max_q = preempt ? 2u : 12u;
+  if ((h - t) >= max_q) return;
   cw_pulse_t *p = &g_cw_q[h & (CW_Q_CAP - 1u)];
   p->on_samples  = (uint32_t)(dur_sec * (float)CW_SR);
   p->gap_samples = (uint32_t)(gap_sec * (float)CW_SR);
   p->freq        = freq;
   p->with_click  = with_click;
+  p->preempt     = preempt;
   atomic_store_explicit(&g_cw_head, h + 1u, memory_order_release);
 }
 
@@ -148,19 +151,30 @@ static void cw_audio_callback(void *buffer, unsigned int frames) {
 
   for (unsigned int i = 0; i < frames; i++) {
     /* Advance queued CW pulses if straight key is not currently held */
-    if (!key_held && g_cw_on_rem == 0u && g_cw_gap_rem == 0u) {
+    if (!key_held) {
       uint32_t ct = atomic_load_explicit(&g_cw_tail, memory_order_relaxed);
       uint32_t ch = atomic_load_explicit(&g_cw_head, memory_order_acquire);
       if (ct != ch) {
         const cw_pulse_t *p = &g_cw_q[ct & (CW_Q_CAP - 1u)];
-        g_cw_on_rem  = p->on_samples;
-        g_cw_gap_rem = p->gap_samples;
-        g_cw_freq    = p->freq;
-        if (p->with_click) {
-          g_click_env = 0.20f;
-          g_click_ph = 0.0;
+        /* If a live TX tap arrives while a long DAH tail is still playing, snap-cut cleanly
+         * with a crisp 16 ms silence gap so audio never lags behind fast fingers (zero mush). */
+        if (p->preempt && (g_cw_on_rem > 0u || g_cw_gap_rem > (CW_SR * 16u / 1000u))) {
+          uint32_t snap_gap = CW_SR * 16u / 1000u; /* 16 ms clean separation */
+          g_cw_on_rem = 0u;
+          if (g_cw_gap_rem == 0u || g_cw_gap_rem > snap_gap) {
+            g_cw_gap_rem = snap_gap;
+          }
         }
-        atomic_store_explicit(&g_cw_tail, ct + 1u, memory_order_release);
+        if (g_cw_on_rem == 0u && g_cw_gap_rem == 0u) {
+          g_cw_on_rem  = p->on_samples;
+          g_cw_gap_rem = p->gap_samples;
+          g_cw_freq    = p->freq;
+          if (p->with_click) {
+            g_click_env = 0.20f;
+            g_click_ph = 0.0;
+          }
+          atomic_store_explicit(&g_cw_tail, ct + 1u, memory_order_release);
+        }
       }
     }
 
@@ -332,20 +346,20 @@ void cw_audio_drain(bc_machine_t *m) {
         push_sfx(1046.5f, 1046.5f, 0.24f, 0.24f, 0, 0.18f);
         break;
       case BC_SFX_MORSE_DIT:
-        push_cw_pulse(u, gap, 600.0f, 1);
+        push_cw_pulse(u, gap, 600.0f, 1, 1);
         break;
       case BC_SFX_MORSE_DAH:
-        push_cw_pulse(u * 3.0f, gap, 600.0f, 1);
+        push_cw_pulse(u * 3.0f, gap, 600.0f, 1, 1);
         break;
 
       case BC_SFX_MORSE_PLAY: {
         /* Play full CW character for RX listen mode */
         uint32_t packed = bc_morse_code_for_char(a0);
-        uint32_t len = packed & 0xFFu;
-        uint32_t bits = packed >> 8u;
+        uint32_t len = (packed >> 8u) & 0xFFu;
+        uint32_t bits = packed & 0xFFu;
         for (uint32_t k = 0; k < len; k++) {
-          int is_dah = (int)((bits >> k) & 1u);
-          push_cw_pulse(is_dah ? u * 3.0f : u, u, 600.0f, 0);
+          int is_dah = (int)((bits >> (len - 1u - k)) & 1u);
+          push_cw_pulse(is_dah ? u * 3.0f : u, u, 600.0f, 0, 0);
         }
         break;
       }

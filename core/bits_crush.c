@@ -244,6 +244,7 @@ static void bc_pangram_load(bc_machine_t *m, uint32_t idx) {
   while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
     m->pangram_pos++;
   }
+  m->pangram_pacer_pos = (float)m->pangram_pos;
   m->shields = m->max_shields > 0u ? m->max_shields : 3u;
   m->level_clears = 0u;
   m->morse_len = 0u;
@@ -1456,6 +1457,7 @@ static void bc_pangram_mistake(bc_machine_t *m) {
     m->shake_mag = 6.5f;
     bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.32f, BC_CALL_RESTART, m->shields, 0u, 0xFF9F1CFFu);
   }
+  m->pangram_pacer_pos = (float)m->pangram_pos;
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
   bc_spam_record_miss(m, 0);
 }
@@ -2063,6 +2065,28 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       if (m->combo_ms <= 0.0f) { m->combo = 0u; m->combo_ms = 0.0f; }
     }
 
+    if (m->save.game_mode == BC_MODE_PANGRAM && m->save.pangram_pacer && m->pangram_len > 0u) {
+      if (m->pangram_pacer_pos < (float)m->pangram_pos) {
+        m->pangram_pacer_pos = (float)m->pangram_pos;
+      }
+      /* Start scrolling once the player keys the first element */
+      if (m->pangram_pos > 0u || m->morse_len > 0u || m->pangram_pacer_pos > 0.01f) {
+        uint32_t pidx = (uint32_t)m->pangram_pacer_pos;
+        uint8_t pch = (pidx < m->pangram_len) ? m->pangram_text[pidx] : (uint8_t)'E';
+        float itu_u = (pch == (uint8_t)' ') ? 4.0f : ((float)bc_letter_itu_units((uint32_t)pch) + 3.0f);
+        float char_ms = itu_u * bc_morse_unit_ms(m);
+        if (char_ms < 80.0f) char_ms = 80.0f;
+        m->pangram_pacer_pos += sim_dt / char_ms;
+        if (m->pangram_pacer_pos > (float)m->pangram_len) {
+          m->pangram_pacer_pos = (float)m->pangram_len;
+        }
+        /* Falling > 2.5 chars behind the ITU-R WPM pacer costs 1 shield and resyncs */
+        if (m->pangram_pacer_pos - (float)m->pangram_pos > 2.5f) {
+          bc_pangram_mistake(m);
+        }
+      }
+    }
+
     if (m->save.game_mode == BC_MODE_SHIFT) {
       if (m->freeze_ms <= 0.0f && m->shift_ms > 0.0f) {
         m->shift_ms -= sim_dt * (m->fever_ms > 0.0f ? 0.55f : 1.0f);
@@ -2528,5 +2552,12 @@ BC_EXPORT uint32_t        bcw_pangram_pos(void)                          { retur
 BC_EXPORT uint32_t        bcw_pangram_idx(void)                          { return g_machine.pangram_idx; }
 BC_EXPORT uint32_t        bcw_pangram_count(void)                        { return BC_PANGRAM_COUNT; }
 void bc_pangram_next(bc_machine_t *m) { bc_pangram_load(m, m->pangram_idx + 1u); }
+void bc_toggle_pangram_pacer(bc_machine_t *m) {
+  m->save.pangram_pacer = m->save.pangram_pacer ? 0u : 1u;
+  m->pangram_pacer_pos = (float)m->pangram_pos;
+}
 BC_EXPORT void            bcw_pangram_next(void)                         { bc_pangram_next(&g_machine); }
+BC_EXPORT void            bcw_toggle_pangram_pacer(void)                 { bc_toggle_pangram_pacer(&g_machine); }
+BC_EXPORT uint32_t        bcw_pangram_pacer(void)                        { return g_machine.save.pangram_pacer; }
+BC_EXPORT float           bcw_pangram_pacer_pos(void)                    { return g_machine.pangram_pacer_pos; }
 BC_EXPORT float           bcw_spam_lock_ms(void)                         { return g_machine.spam_lock_ms; }

@@ -1,4 +1,4 @@
-package au.com.zeroultra.bitscrush
+package io.zeroultra.bitscrush
 
 /**
  * Zero-allocation JNI bridge to the shared freestanding C99 core (core/bits_crush.c)
@@ -8,6 +8,12 @@ object NativeCore {
     init {
         System.loadLibrary("bits_crush")
     }
+
+    const val MODE_BINARY   = 0
+    const val MODE_MORSE    = 1
+    const val MODE_SHIFT    = 2
+    const val MODE_MORSE_RX = 3
+    const val MODE_PANGRAM  = 4
 
     external fun init(seed: Int)
     external fun startRun()
@@ -25,7 +31,14 @@ object NativeCore {
     external fun tapCrate(): Int
     external fun setGameMode(mode: Int)
     external fun morseTap(isDah: Boolean)
+    external fun morseKeyDown()
+    external fun morseKeyUp()
     external fun morseCommit(): Int
+    external fun toggleMorseKeyMode()
+    external fun toggleItuStrict()
+    external fun pangramNext()
+    external fun togglePangramPacer()
+    external fun morseCodeForChar(ch: Int): Int
     external fun shiftSelect(row: Int)
     external fun shiftSlide(row: Int, dir: Int)
     external fun shiftFuse(): Int
@@ -35,6 +48,9 @@ object NativeCore {
     external fun getMorseSpeed(): Int
 
     external fun readHud(outArr: IntArray)
+    external fun readPackets(outArr: IntArray): Int
+    external fun readFloaters(outArr: IntArray): Int
+    external fun readOverlayState(outMeta: IntArray, outScopeFrames: IntArray, outBytes: ByteArray)
     external fun drainSfx(outArr: IntArray): Int
     external fun drainPgs(outArr: IntArray): Int
     external fun exportSaveBytes(): ByteArray

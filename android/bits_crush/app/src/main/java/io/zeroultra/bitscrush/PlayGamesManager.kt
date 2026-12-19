@@ -1,4 +1,4 @@
-package au.com.zeroultra.bitscrush
+package io.zeroultra.bitscrush
 
 import android.app.Activity
 import com.google.android.gms.games.PlayGames
