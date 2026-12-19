@@ -1026,7 +1026,7 @@ static int bc_spam_check_tap(bc_machine_t *m, float min_gap_ms) {
   float gap = m->now_ms - m->last_input_ms;
   m->last_input_ms = m->now_ms;
   if (gap >= 0.0f && gap < min_gap_ms) {
-    m->spam_heat += 26.0f;
+    m->spam_heat += 18.0f;
     if (m->spam_heat >= 100.0f) {
       bc_spam_trigger_lock(m, 1300.0f);
       return 1;
@@ -1370,7 +1370,7 @@ void bc_flip_bit(bc_machine_t *m, uint32_t bit) {
 
 void bc_type_bit(bc_machine_t *m, uint32_t bit_val) {
   if (m->phase != BC_PHASE_PLAYING) return;
-  if (bc_spam_check_tap(m, 75.0f)) return;
+  if (bc_spam_check_tap(m, 28.0f)) return;
   uint32_t w = bc_enabled_bits(m);
   if (m->typed_len >= w) return;
   m->typed_bits[m->typed_len++] = bit_val ? (uint8_t)'1' : (uint8_t)'0';
@@ -1788,7 +1788,7 @@ static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audi
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
   if (emit_audio) {
-    float min_gap = (m->save.morse_speed == BC_MORSE_FAST) ? 55.0f : (m->save.morse_speed == BC_MORSE_SLOW ? 85.0f : 72.0f);
+    float min_gap = 28.0f; /* allow rapid 2-thumb iambic keying (R, U, K, C) */
     if (bc_spam_check_tap(m, min_gap)) return;
   }
   if (m->morse_len >= 6u) m->morse_len = 0u;
