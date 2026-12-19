@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.178';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.179';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.178';
+const WASM_URL = './bits_crush.wasm?v=20261219.179';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -79,6 +79,8 @@ let rxChoicesPtrU8 = 0;
 let scopeEnvPtrU8 = 0;
 let scopeGradePtrU8 = 0;
 let pangramPtrU8 = 0;
+let pangramScrollX = 0;
+let pangramScrollInit = false;
 let lastRxSig = '';
 
 let glRenderer = null;
@@ -557,7 +559,7 @@ function morseCodeToStr(code) {
   return parts.join(' ');
 }
 
-function drawMorseGlyphs(ctx, code, cx, cy, scale) {
+function drawMorseGlyphs(ctx, code, cx, cy, scale, baseColor = '#00FFE6', matchedCount = 0) {
   const len = (code >>> 8) & 7;
   const bits = code & 0xFF;
   if (len <= 0) return;
@@ -577,9 +579,9 @@ function drawMorseGlyphs(ctx, code, cx, cy, scale) {
   ctx.save();
   ctx.lineWidth = Math.max(1.5, 2.0 * scale);
   ctx.strokeStyle = 'rgba(10, 4, 24, 0.94)';
-  ctx.fillStyle = '#00FFE6';
   for (let i = 0; i < len; i++) {
     const isDah = ((bits >> (len - 1 - i)) & 1) !== 0;
+    ctx.fillStyle = (i < matchedCount) ? '#00FF59' : baseColor;
     if (isDah) {
       const rx = h * 0.5;
       const y = cy - rx;
@@ -799,8 +801,11 @@ function syncHudAndKeys() {
   $('bcx-streak-txt').textContent = combo > 0 ? `${combo}🔥` : '0';
   $('bcx-combo-fill').style.transform = `scaleX(${Math.max(0, Math.min(1, comboRatio)).toFixed(3)})`;
 
+  const modeHud = W.bcw_game_mode();
   const lvName = level <= LEVEL_NAMES.length ? LEVEL_NAMES[level - 1] : `8-BIT+${level - LEVEL_NAMES.length}`;
-  $('bcx-lv-lbl').textContent = `LV ${level} · ${lvName}`;
+  $('bcx-lv-lbl').textContent = modeHud === MODE_PANGRAM
+    ? `FOX ${(W.bcw_pangram_idx() % 4) + 1}/4 · ${STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED'}`
+    : `LV ${level} · ${lvName}`;
   $('bcx-lv-prog-txt').textContent = boss ? '👑 BOSS!' : `${lvClears}/${lvTarget}`;
   $('bcx-lv-fill').style.transform = `scaleX(${Math.min(1, lvClears / Math.max(1, lvTarget)).toFixed(3)})`;
   $('bcx-score-val').textContent = score.toLocaleString();
@@ -977,6 +982,7 @@ function formatFloaterText(code, arg0, arg1) {
     case 16: return '🎰 +1 FREE SPIN!';
     case 17: return `⬆️ LEVEL ${arg0}!`;
     case 18: return '🚫 NO SPAMMING!';
+    case 19: return '↺ MISTAKE! RESTART';
     default: return '';
   }
 }
@@ -1166,80 +1172,158 @@ function renderTextOverlay(dpr) {
     ctx.fillText(txt, x, y);
   }
 
-  /* Pangram Progression Stage ("THE QUICK BROWN FOX...") */
+  /* Pangram Progression Stage: Horizontal Scrolling Ticker Tape with Morse Code Below Every Letter */
   const gMode = W.bcw_game_mode();
   if (gMode === MODE_PANGRAM && W.bcw_phase() === PHASE_PLAYING && pangramPtrU8) {
     const pLen = W.bcw_pangram_len();
     const pPos = W.bcw_pangram_pos();
     const pIdx = W.bcw_pangram_idx();
-    let sentence = '';
-    for (let i = 0; i < pLen; i++) sentence += String.fromCharCode(memU8[pangramPtrU8 + i]);
+    const mLen = W.bcw_morse_len();
 
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    if (pLen > 0) {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
 
-    const cardW = w - 24;
-    const cardH = 54 * sy;
-    ctx.fillStyle = 'rgba(10, 4, 24, 0.84)';
-    ctx.strokeStyle = 'rgba(0, 255, 230, 0.42)';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.roundRect(12, 10, cardW, cardH, 12);
-    ctx.fill();
-    ctx.stroke();
-
-    const mid = sentence.lastIndexOf(' ', Math.floor(sentence.length * 0.54));
-    const lines = mid > 0 ? [sentence.slice(0, mid), sentence.slice(mid + 1)] : [sentence];
-    const lineStarts = mid > 0 ? [0, mid + 1] : [0];
-    const fz = Math.max(11, Math.round(13.5 * Math.min(sx, 1.15)));
-    ctx.font = `900 ${fz}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-    const charW = fz * 0.64;
-
-    for (let li = 0; li < lines.length; li++) {
-      const ln = lines[li];
-      const baseIdx = lineStarts[li];
-      const ly = 10 + (lines.length === 1 ? cardH * 0.5 : (li === 0 ? cardH * 0.32 : cardH * 0.70));
-      const startX = w * 0.5 - (ln.length * charW) * 0.5 + charW * 0.5;
-      for (let ci = 0; ci < ln.length; ci++) {
-        const gIdx = baseIdx + ci;
-        const cx = startX + ci * charW;
-        if (gIdx < pPos) ctx.fillStyle = '#00FF59';
-        else if (gIdx === pPos) ctx.fillStyle = '#FFD43B';
-        else ctx.fillStyle = 'rgba(210, 195, 245, 0.48)';
-        ctx.fillText(ln[ci], cx, ly);
-      }
-    }
-
-    if (pPos < pLen) {
-      const tgtCh = memU8[pangramPtrU8 + pPos];
-      const cy = h * 0.44;
-      const boxW = 128 * sx;
-      const boxH = 82 * sy;
-      ctx.fillStyle = 'rgba(18, 8, 42, 0.90)';
-      ctx.strokeStyle = '#00FFE6';
-      ctx.lineWidth = 2.5;
+      // Top status pill + sentence progress bar
+      const pillW = Math.min(cssW - 24, 340);
+      const pillH = 30;
+      const pillX = (cssW - pillW) * 0.5;
+      const pillY = 12;
+      ctx.fillStyle = 'rgba(10, 4, 24, 0.86)';
+      ctx.strokeStyle = 'rgba(0, 255, 230, 0.42)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(w * 0.5 - boxW * 0.5, cy - boxH * 0.5, boxW, boxH, 18);
+      ctx.roundRect(pillX, pillY, pillW, pillH, 10);
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = `900 ${Math.round(38 * Math.min(sx, 1.2))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText(String.fromCharCode(tgtCh), w * 0.5, cy - (pIdx < 2 ? 10 * sy : 0));
-      if (pIdx < 2) {
-        drawMorseGlyphs(ctx, W.bcw_morse_code_for_char(tgtCh), w * 0.5, cy + 22 * sy, Math.min(sx, 1.25));
+      ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillStyle = '#FFE27A';
+      ctx.fillText(`🦊 QUICK FOX ${(pIdx % 4) + 1}/4 · MISTAKE = RESTART`, cssW * 0.5, pillY + 11);
+
+      const progPad = 10;
+      const progW = pillW - progPad * 2;
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillRect(pillX + progPad, pillY + pillH - 7, progW, 3);
+      ctx.fillStyle = '#00FF59';
+      ctx.fillRect(pillX + progPad, pillY + pillH - 7, progW * Math.min(1, pPos / Math.max(1, pLen)), 3);
+
+      // Compute cumulative X positions along the scrolling ribbon
+      const cellW = Math.max(58, Math.min(76, cssW * 0.175));
+      const spaceW = cellW * 0.46;
+      const charX = new Float32Array(pLen);
+      let cursor = 0;
+      for (let i = 0; i < pLen; i++) {
+        const isSp = memU8[pangramPtrU8 + i] === 32;
+        const wStep = isSp ? spaceW : cellW;
+        charX[i] = cursor + wStep * 0.5;
+        cursor += wStep;
       }
+
+      const targetScroll = charX[Math.min(pPos, pLen - 1)];
+      if (!pangramScrollInit) {
+        pangramScrollX = targetScroll;
+        pangramScrollInit = true;
+      } else {
+        const diff = targetScroll - pangramScrollX;
+        if (Math.abs(diff) < 0.5) pangramScrollX = targetScroll;
+        else pangramScrollX += diff * (diff < -cellW * 1.5 ? 0.24 : 0.20);
+      }
+
+      // Scrolling ticker track band
+      const tapeH = Math.min(136, Math.max(106, cssH * 0.30));
+      const tapeY = Math.max(pillY + pillH + tapeH * 0.5 + 16, cssH * 0.45);
+      ctx.fillStyle = 'rgba(8, 3, 20, 0.84)';
+      ctx.fillRect(0, tapeY - tapeH * 0.5, cssW, tapeH);
+      ctx.strokeStyle = 'rgba(0, 255, 230, 0.32)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, tapeY - tapeH * 0.5);
+      ctx.lineTo(cssW, tapeY - tapeH * 0.5);
+      ctx.moveTo(0, tapeY + tapeH * 0.5);
+      ctx.lineTo(cssW, tapeY + tapeH * 0.5);
+      ctx.stroke();
+
+      // Active target focus reticle (slightly left of center so upcoming letters scroll in from right)
+      const focusX = cssW * 0.32;
+      const focusW = cellW + 10;
+      const focusH = tapeH - 12;
+      ctx.fillStyle = 'rgba(0, 255, 230, 0.12)';
+      ctx.strokeStyle = '#00FFE6';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(focusX - focusW * 0.5, tapeY - focusH * 0.5, focusW, focusH, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      // Top pointer caret above active slot
+      ctx.font = '900 13px system-ui, sans-serif';
+      ctx.fillStyle = '#FFD43B';
+      ctx.fillText('▼', focusX, tapeY - tapeH * 0.5 - 10);
+
+      // Draw every letter + its Morse code directly below it
+      const letterY = tapeY - tapeH * 0.16;
+      const morseY  = tapeY + tapeH * 0.22;
+      const glyphScale = Math.max(0.68, Math.min(0.92, cellW / 72));
+      const activeLetterSz = Math.round(Math.max(28, Math.min(40, tapeH * 0.31)));
+      const sideLetterSz   = Math.round(Math.max(22, Math.min(31, tapeH * 0.24)));
+
+      for (let i = 0; i < pLen; i++) {
+        const x = focusX + (charX[i] - pangramScrollX);
+        if (x < -cellW || x > cssW + cellW) continue;
+
+        const edgeDist = Math.min(x, cssW - x);
+        const edgeAlpha = Math.max(0.15, Math.min(1, edgeDist / (cellW * 0.85)));
+        const ch = memU8[pangramPtrU8 + i];
+
+        ctx.save();
+        ctx.globalAlpha = edgeAlpha;
+
+        if (ch === 32) {
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(x, tapeY - tapeH * 0.24);
+          ctx.lineTo(x, tapeY + tapeH * 0.24);
+          ctx.stroke();
+        } else {
+          const isDone   = i < pPos;
+          const isActive = i === pPos;
+
+          ctx.font = `900 ${isActive ? activeLetterSz : sideLetterSz}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(8, 3, 20, 0.92)';
+          const chStr = String.fromCharCode(ch);
+          ctx.strokeText(chStr, x, letterY);
+          ctx.fillStyle = isDone ? '#00FF59' : (isActive ? '#FFFFFF' : 'rgba(232, 224, 255, 0.88)');
+          ctx.fillText(chStr, x, letterY);
+
+          const mCode = W.bcw_morse_code_for_char(ch);
+          if (isDone) {
+            ctx.globalAlpha = edgeAlpha * 0.65;
+            drawMorseGlyphs(ctx, mCode, x, morseY, glyphScale, '#00FF59', 0);
+          } else if (isActive) {
+            drawMorseGlyphs(ctx, mCode, x, morseY, glyphScale * 1.08, '#00FFE6', mLen);
+          } else {
+            drawMorseGlyphs(ctx, mCode, x, morseY, glyphScale, 'rgba(0, 255, 230, 0.82)', 0);
+          }
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
     }
-    ctx.restore();
+  } else {
+    pangramScrollInit = false;
   }
 
   /* Live Ultra-Fast Transient RF Carrier Oscilloscope (Morse TX, Morse RX & Quick Fox) */
   if ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8) {
-    const scopeH = 44 * sy;
-    const scopeY = h - scopeH - 8;
+    const scopeH = Math.max(40, Math.min(54, 44 * sy));
+    const scopeY = cssH - scopeH - 8;
     const scopeX = 10;
-    const scopeW = w - 20;
+    const scopeW = cssW - 20;
     const midY = scopeY + scopeH * 0.55;
     const ampMax = scopeH * 0.36;
 
