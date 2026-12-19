@@ -173,11 +173,49 @@ static void test_boss_level_up_slots_crates_gpu(void) {
   assert(m.pgs_count > 0u);
 }
 
+
+static void test_morse_and_shift_modes(void) {
+  /* 1. Morse Crush (Koch Method + Iambic Dit/Dah) */
+  bc_init(&m, 0x55AA1234u);
+  bc_set_game_mode(&m, BC_MODE_MORSE);
+  bc_start_run(&m);
+  assert(m.save.game_mode == BC_MODE_MORSE);
+  memset(m.packets, 0, sizeof(m.packets));
+  m.packets[0] = (bc_packet_t){ .id = 1u, .flags = BC_PKT_ACTIVE, .lane = 2u, .val = (uint32_t)'A', .y = 140.0f, .speed = 20.0f, .scale = 1.0f };
+  /* 'A' = .- -> auto-crushes immediately because no longer prefix is on screen */
+  bc_morse_tap(&m, 0u);
+  assert(m.morse_len == 1u);
+  bc_morse_tap(&m, 1u);
+  assert(m.morse_len == 0u);
+  assert((m.packets[0].flags & BC_PKT_ACTIVE) == 0u);
+  assert(m.total_clears == 1u);
+
+  /* 2. Shift Crush (Assembler Barrel-Shifter & Bitfield Packer) */
+  bc_init(&m, 0x778899AAu);
+  bc_set_game_mode(&m, BC_MODE_SHIFT);
+  bc_start_run(&m);
+  assert(m.save.game_mode == BC_MODE_SHIFT);
+  assert(m.shift_row_count == 3u);
+  uint32_t clears_before = m.total_clears;
+  /* Slide each row right until it matches target_mask (max 8 rotations) -> auto-fuses! */
+  for (uint32_t r = 0; r < m.shift_row_count && m.total_clears == clears_before; r++) {
+    for (int step = 0; step < 8 && m.total_clears == clears_before; step++) {
+      if (m.shift_rows[r].value == m.shift_rows[r].target_mask) break;
+      bc_shift_slide(&m, r, 1);
+    }
+  }
+  assert(m.total_clears == clears_before + 1u);
+  bc_step(&m, 16.666f);
+  assert(m.quad_count > 20u);
+}
+
 int main(void) {
+
   test_size_and_init();
   test_msb_nibble_and_byte_entry();
   test_pure_dec_hex_and_sequential();
   test_boss_level_up_slots_crates_gpu();
+  test_morse_and_shift_modes();
   printf("ALL BITS CRUSH C99 TESTS PASSED! (quad_count=%u, pgs_events=%u)\n",
          m.quad_count, m.pgs_count);
   return 0;

@@ -23,6 +23,12 @@ object NativeCore {
     external fun setPaused(paused: Boolean)
     external fun spinSlots(useCoins: Boolean): Int
     external fun tapCrate(): Int
+    external fun setGameMode(mode: Int)
+    external fun morseTap(isDah: Boolean)
+    external fun morseCommit(): Int
+    external fun shiftSelect(row: Int)
+    external fun shiftSlide(row: Int, dir: Int)
+    external fun shiftFuse(): Int
 
     external fun readHud(outArr: IntArray)
     external fun drainSfx(outArr: IntArray): Int

@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.168';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.169';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.168';
+const WASM_URL = './bits_crush.wasm?v=20261219.169';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -35,6 +35,13 @@ const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HE
 
 // C99 core constants (mirrored from core/bits_crush.h)
 const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3;
+const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2;
+const MODE_LABELS = ['🍬 BINARY', '📡 MORSE', '⚙️ SHIFT ASM'];
+const MODE_DESCS = [
+  'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
+  'Koch Method CW arcade! Listen to the 650 Hz sidetone and tap · DIT / — DAH paddles to crush falling letters. Level 1–2 shows hints while your ear locks in!',
+  'Assembler Barrel-Shifter! Slide register rows (x1–x4) left/right (ROL / ROR) to align every colored bitfield into the TARGET mask, then slam ⚡ FUSE (OR)!',
+];
 const PKT_ACTIVE = 1, PKT_HEX = 2, PKT_GOLDEN = 4, PKT_BOSS = 8;
 const MAX_PACKETS = 16, MAX_FLOATERS = 24, MAX_QUADS = 1024;
 const PKT_STRIDE_U32 = 9, FLT_STRIDE_U32 = 9, SFX_STRIDE_U32 = 3;
@@ -60,6 +67,8 @@ let packetsPtrU32 = 0;
 let floatersPtrU32 = 0;
 let sfxPtrU32 = 0;
 let typedPtrU8 = 0;
+let morsePtrU8 = 0;
+let shiftRowsPtrU32 = 0;
 
 let glRenderer = null;
 let fieldH = 330;
@@ -99,6 +108,7 @@ function hydrateSaveIntoWasm() {
   saveView[8] = (raw.targetMode === 'seq' || raw.targetMode === 1) ? 1 : 0;
   saveView[9] = raw.soundOn === false ? 0 : 1;
   saveView[10] = raw.musicOn === false ? 0 : 1;
+  saveView[11] = (raw.gameMode | 0) % 3;
 }
 
 function persistWasmSave() {
@@ -121,6 +131,7 @@ function persistWasmSave() {
     targetMode: saveView[8] ? 'seq' : 'any',
     soundOn: saveView[9] !== 0,
     musicOn: saveView[10] !== 0,
+    gameMode: saveView[11] >>> 0,
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(obj)); } catch {}
 }
@@ -380,11 +391,97 @@ function drainSfxQueue() {
       case 19: // CRATE_TAP
         tone(320 + arg0 * 130, 0.09, 'triangle', 0.24, 0, 420 + arg0 * 150);
         break;
+      case 21: // MORSE_DIT (650 Hz short CW pulse)
+        tone(650, 0.068, 'sine', 0.28, 0);
+        break;
+      case 22: // MORSE_DAH (650 Hz long CW pulse)
+        tone(650, 0.20, 'sine', 0.28, 0);
+        break;
+      case 23: { // MORSE_PLAY (play full CW character rhythm when packet spawns)
+        const mLen = (arg1 >>> 8) & 7;
+        const mBits = arg1 & 0xFF;
+        let off = 0.02;
+        for (let b = 0; b < mLen; b++) {
+          const isDah = ((mBits >> (mLen - 1 - b)) & 1) !== 0;
+          const dur = isDah ? 0.165 : 0.055;
+          tone(660, dur, 'sine', 0.16, off);
+          off += dur + 0.055;
+        }
+        break;
+      }
+      case 24: // SHIFT_SLIDE (crisp mechanical barrel-shift click)
+        tone(arg1 === 0 ? 480 : 380, 0.048, 'triangle', 0.22, 0, arg1 === 0 ? 640 : 290);
+        break;
+      case 25: // SHIFT_FUSE (massive register OR fusion blast!)
+        [440, 554.37, 659.25, 880, 1108.73].forEach((f, k) => tone(f, 0.24, 'triangle', 0.24, k * 0.035));
+        break;
       default: break;
     }
   }
   W.bcw_sfx_clear();
   W.bcw_pgs_clear();
+}
+
+
+function morseCodeToStr(code) {
+  const len = (code >>> 8) & 7;
+  const bits = code & 0xFF;
+  let out = '';
+  for (let i = 0; i < len; i++) {
+    out += ((bits >> (len - 1 - i)) & 1) ? '—' : '·';
+  }
+  return out;
+}
+
+const shiftRowBtns = [];
+function buildShiftRowButtons() {
+  const wrap = $('bcx-shift-rows');
+  if (!wrap) return;
+  wrap.replaceChildren();
+  shiftRowBtns.length = 0;
+  for (let r = 0; r < 4; r++) {
+    const btn = h('button', 'bcx-shift-row-btn', `x${r + 1}`);
+    btn.type = 'button';
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (!W) return;
+      ensureAudio();
+      W.bcw_shift_select(r);
+      syncHudAndKeys();
+    });
+    wrap.appendChild(btn);
+    shiftRowBtns.push(btn);
+  }
+}
+
+function syncShiftRowButtons() {
+  if (!W) return;
+  const cnt = W.bcw_shift_row_count();
+  const sel = W.bcw_shift_sel();
+  for (let r = 0; r < 4; r++) {
+    const btn = shiftRowBtns[r];
+    if (!btn) continue;
+    btn.hidden = r >= cnt;
+    const base = shiftRowsPtrU32 + r * 4;
+    const val = memU32[base];
+    const tgt = memU32[base + 1];
+    const locked = cnt > r && val === tgt;
+    btn.classList.toggle('is-active', r === sel);
+    btn.classList.toggle('is-locked', locked);
+    btn.textContent = locked ? `✓ x${r + 1}` : `x${r + 1}`;
+  }
+}
+
+function selectGameMode(mode) {
+  if (!W) return;
+  W.bcw_set_game_mode(mode);
+  persistWasmSave();
+  if (!$('bcx-overlay').hidden) {
+    $('bcx-ov-desc').textContent = MODE_DESCS[mode] || MODE_DESCS[0];
+    $('bcx-ov-title').textContent = mode === MODE_MORSE ? '📡 MORSE CRUSH ⚡'
+      : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡');
+  }
+  syncHudAndKeys();
 }
 
 /* ---------- Piano Keys & Passives UI ---------- */
@@ -532,15 +629,44 @@ function syncHudAndKeys() {
     $('bcx-boss-sub').textContent = `Higher-tier challenge before Level ${level + 1} — crush it for a Loot Crate + Free Spin!`;
   }
 
-  // Register readout
-  $('bcx-reg-val').textContent = String(reg);
-  $('bcx-reg-hex').textContent = `0x${reg.toString(16).toUpperCase().padStart(2, '0')}`;
-  $('bcx-reg-caret').hidden = typedLen === 0;
-  $('bcx-reg-enter').hidden = typedLen === 0;
-  if (typedLen > 0) {
-    let bitsStr = '';
-    for (let i = 0; i < typedLen; i++) bitsStr += String.fromCharCode(memU8[typedPtrU8 + i]);
-    $('bcx-reg-caret').textContent = bitsStr;
+  // Active Mode deck visibility & tab highlight
+  const mode = W.bcw_game_mode();
+  $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
+  $('bcx-morse-deck').hidden = mode !== MODE_MORSE;
+  $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
+  $('bcx-gamemode-btn').textContent = MODE_LABELS[mode] || MODE_LABELS[0];
+  document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
+    btn.classList.toggle('is-active', Number(btn.dataset.mode) === mode);
+  });
+
+  // Mode-aware register bar readout
+  if (mode === MODE_MORSE) {
+    const mLen = W.bcw_morse_len();
+    let mStr = '';
+    for (let i = 0; i < mLen; i++) mStr += memU8[morsePtrU8 + i] === 45 ? '—' : '·';
+    $('bcx-reg-val').textContent = mStr || '—';
+    $('bcx-reg-hex').textContent = 'CW 650Hz';
+    $('bcx-reg-caret').hidden = true;
+    $('bcx-reg-enter').hidden = mLen === 0;
+  } else if (mode === MODE_SHIFT) {
+    const target = W.bcw_shift_target();
+    const sel = W.bcw_shift_sel();
+    $('bcx-reg-val').textContent = `OR 0x${reg.toString(16).toUpperCase().padStart(2, '0')}`;
+    $('bcx-reg-hex').textContent = `TGT 0x${target.toString(16).toUpperCase().padStart(2, '0')}`;
+    $('bcx-reg-caret').hidden = false;
+    $('bcx-reg-caret').textContent = `x${sel + 1}`;
+    $('bcx-reg-enter').hidden = true;
+    syncShiftRowButtons();
+  } else {
+    $('bcx-reg-val').textContent = String(reg);
+    $('bcx-reg-hex').textContent = `0x${reg.toString(16).toUpperCase().padStart(2, '0')}`;
+    $('bcx-reg-caret').hidden = typedLen === 0;
+    $('bcx-reg-enter').hidden = typedLen === 0;
+    if (typedLen > 0) {
+      let bitsStr = '';
+      for (let i = 0; i < typedLen; i++) bitsStr += String.fromCharCode(memU8[typedPtrU8 + i]);
+      $('bcx-reg-caret').textContent = bitsStr;
+    }
   }
 
   // Power-up counts
@@ -691,17 +817,27 @@ function renderTextOverlay(dpr) {
     }
 
     ctx.globalAlpha = isSeqWait ? 0.58 : 1.0;
-    const label = isHex
-      ? `0x${val.toString(16).toUpperCase().padStart(2, '0')}`
-      : String(val);
+    const isMorseMode = W.bcw_game_mode() === MODE_MORSE;
+    const label = isMorseMode
+      ? String.fromCharCode(val)
+      : (isHex ? `0x${val.toString(16).toUpperCase().padStart(2, '0')}` : String(val));
 
-    const fontPx = Math.round((isBoss ? 22 : 19) * Math.min(sx, 1.15));
+    const fontPx = Math.round((isBoss ? 22 : (isMorseMode ? 22 : 19)) * Math.min(sx, 1.15));
     ctx.font = `900 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(10, 4, 24, 0.92)';
-    ctx.strokeText(label, px, py + (isBoss ? 4 : 1));
+    const yOff = isMorseMode && W.bcw_level() <= 2 ? -4 * sy : (isBoss ? 4 : 1);
+    ctx.strokeText(label, px, py + yOff);
     ctx.fillStyle = isBoss ? '#FFF3B0' : (isGold ? '#FFE97D' : '#FFFFFF');
-    ctx.fillText(label, px, py + (isBoss ? 4 : 1));
+    ctx.fillText(label, px, py + yOff);
+
+    if (isMorseMode && W.bcw_level() <= 2) {
+      const hint = morseCodeToStr(W.bcw_morse_code_for_char(val));
+      ctx.font = `900 ${Math.round(13 * Math.min(sx, 1.1))}px ui-monospace, monospace`;
+      ctx.fillStyle = '#00FFE6';
+      ctx.strokeText(hint, px, py + 12 * sy);
+      ctx.fillText(hint, px, py + 12 * sy);
+    }
 
     if (isBoss) {
       ctx.font = `800 ${Math.round(13 * Math.min(sx, 1.1))}px system-ui, sans-serif`;
@@ -718,6 +854,60 @@ function renderTextOverlay(dpr) {
     }
   }
   ctx.globalAlpha = 1.0;
+
+  // 1b. Shift Crush (Assembler) Target Mask + Register x1..x4 Bit Labels + Countdown Bar
+  if (W.bcw_game_mode() === MODE_SHIFT && W.bcw_shift_row_count() > 0) {
+    const rows = W.bcw_shift_row_count();
+    const sel = W.bcw_shift_sel();
+    const startX = 104, gapX = 58;
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${Math.round(11 * Math.min(sx, 1.15))}px ui-monospace, monospace`;
+    ctx.fillStyle = '#FFE27A';
+    ctx.fillText('TARGET', 38 * sx, 48 * sy);
+
+    for (let b = 0; b < 8; b++) {
+      const bit = 7 - b;
+      const cx = (startX + b * gapX) * sx;
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.fillText(`b${bit}`, cx, 48 * sy);
+    }
+
+    for (let r = 0; r < rows; r++) {
+      const base = shiftRowsPtrU32 + r * 4;
+      const val = memU32[base];
+      const tgt = memU32[base + 1];
+      const locked = val === tgt;
+      const ry = (108 + r * 58) * sy;
+
+      ctx.font = `900 ${Math.round(13 * Math.min(sx, 1.15))}px ui-monospace, monospace`;
+      ctx.fillStyle = locked ? '#00FF59' : (r === sel ? '#00FFE6' : '#D2BFFF');
+      ctx.fillText(locked ? `✓x${r + 1}` : `x${r + 1}`, 38 * sx, ry);
+
+      ctx.font = `900 ${Math.round(17 * Math.min(sx, 1.15))}px ui-monospace, monospace`;
+      for (let b = 0; b < 8; b++) {
+        const bit = 7 - b;
+        const cx = (startX + b * gapX) * sx;
+        const isOn = ((val >> bit) & 1) !== 0;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(10,4,24,0.9)';
+        ctx.strokeText(isOn ? '1' : '0', cx, ry);
+        ctx.fillStyle = isOn ? '#FFFFFF' : 'rgba(200,180,240,0.45)';
+        ctx.fillText(isOn ? '1' : '0', cx, ry);
+      }
+    }
+
+    // Glowing countdown timer bar above danger_y
+    const ratio = Math.max(0, Math.min(1, W.bcw_shift_ratio()));
+    const barW = (FIELD_W - 80) * sx;
+    const barX = 40 * sx;
+    const barY = (postfxView[3] - 18) * sy;
+    ctx.fillStyle = 'rgba(20, 8, 42, 0.72)';
+    ctx.fillRect(barX, barY, barW, 8 * sy);
+    ctx.fillStyle = ratio < 0.25 ? '#FF2929' : (ratio < 0.5 ? '#FFD43B' : '#00FFE6');
+    ctx.fillRect(barX, barY, barW * ratio, 8 * sy);
+  }
 
   // 2. Floating candy callouts & score pops
   for (let i = 0; i < MAX_FLOATERS; i++) {
@@ -984,6 +1174,92 @@ function wireEvents() {
     }
   });
 
+  // 3-Mode selector tabs & Options modal mode cycler
+  document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ensureAudio();
+      selectGameMode(Number(btn.dataset.mode) || 0);
+    });
+  });
+  $('bcx-gamemode-btn').addEventListener('click', () => {
+    if (!W) return;
+    ensureAudio();
+    selectGameMode((W.bcw_game_mode() + 1) % 3);
+  });
+
+  // Morse Iambic Paddles (instant pointerdown)
+  $('bcx-morse-dit').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_morse_tap(0);
+    syncHudAndKeys();
+  });
+  $('bcx-morse-dah').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_morse_tap(1);
+    syncHudAndKeys();
+  });
+  $('bcx-morse-send').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_morse_commit();
+    syncHudAndKeys();
+  });
+
+  // Shift Crush ASM Paddles (instant pointerdown)
+  $('bcx-shift-left').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_shift_slide(W.bcw_shift_sel(), -1);
+    syncHudAndKeys();
+  });
+  $('bcx-shift-right').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_shift_slide(W.bcw_shift_sel(), 1);
+    syncHudAndKeys();
+  });
+  $('bcx-shift-fuse').addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (!W) return;
+    ensureAudio();
+    W.bcw_shift_fuse();
+    syncHudAndKeys();
+  });
+
+  // Direct tap/swipe on the arena canvas to select & slide rows in Shift Crush!
+  let swipeStartX = 0, swipeRow = 0, swipeActive = false;
+  stageEl.addEventListener('pointerdown', (e) => {
+    if (!W || W.bcw_game_mode() !== MODE_SHIFT || W.bcw_phase() !== PHASE_PLAYING) return;
+    const rect = stageEl.getBoundingClientRect();
+    const fy = ((e.clientY - rect.top) / rect.height) * fieldH;
+    const r = Math.round((fy - 108) / 58);
+    if (r >= 0 && r < W.bcw_shift_row_count()) {
+      ensureAudio();
+      swipeRow = r;
+      swipeStartX = e.clientX;
+      swipeActive = true;
+      W.bcw_shift_select(r);
+      syncHudAndKeys();
+    }
+  });
+  stageEl.addEventListener('pointermove', (e) => {
+    if (!swipeActive || !W) return;
+    const dx = e.clientX - swipeStartX;
+    if (Math.abs(dx) >= 28) {
+      W.bcw_shift_slide(swipeRow, dx > 0 ? 1 : -1);
+      swipeStartX = e.clientX;
+      syncHudAndKeys();
+    }
+  });
+  window.addEventListener('pointerup', () => { swipeActive = false; });
+
   // Power-ups & Clear
   $('bcx-pwr-emp').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(0); syncHudAndKeys(); } });
   $('bcx-pwr-freeze').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(1); syncHudAndKeys(); } });
@@ -1000,6 +1276,20 @@ function wireEvents() {
       if (!$('bcx-slot-modal').hidden) { closeSlots(); return; }
       if (!$('bcx-loot-modal').hidden) { closeLoot(); return; }
       if (W.bcw_phase() === PHASE_PLAYING) {
+      const mode = W.bcw_game_mode();
+      if (mode === MODE_MORSE) {
+        if (e.key === '.' || k === 'z' || e.key === 'ArrowLeft') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(0); syncHudAndKeys(); return; }
+        if (e.key === '-' || k === 'x' || e.key === 'ArrowRight') { e.preventDefault(); ensureAudio(); W.bcw_morse_tap(1); syncHudAndKeys(); return; }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_morse_commit(); syncHudAndKeys(); return; }
+        if (e.key === 'Backspace') { e.preventDefault(); W.bcw_clear_reg(); syncHudAndKeys(); return; }
+      } else if (mode === MODE_SHIFT) {
+        if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), -1); syncHudAndKeys(); return; }
+        if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); ensureAudio(); W.bcw_shift_slide(W.bcw_shift_sel(), 1); syncHudAndKeys(); return; }
+        if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + W.bcw_shift_row_count() - 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
+        if (e.key === 'ArrowDown' || k === 's') { e.preventDefault(); W.bcw_shift_select((W.bcw_shift_sel() + 1) % W.bcw_shift_row_count()); syncHudAndKeys(); return; }
+        if (e.key >= '1' && e.key <= '4') { e.preventDefault(); W.bcw_shift_select(Number(e.key) - 1); syncHudAndKeys(); return; }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ensureAudio(); W.bcw_shift_fuse(); syncHudAndKeys(); return; }
+      }
         e.preventDefault();
         W.bcw_esc_delete_nibble();
         syncHudAndKeys();
@@ -1058,6 +1348,7 @@ function wireEvents() {
 /* ---------- Boot WASM + WebGL2 ---------- */
 async function boot() {
   buildPianoKeys();
+  buildShiftRowButtons();
   wireEvents();
 
   let instance;
@@ -1090,7 +1381,9 @@ async function boot() {
   let seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0;
   try { const r = new Uint32Array(1); crypto.getRandomValues(r); seed = (r[0] ^ seed) >>> 0; } catch {}
   W.bcw_init(seed || 0x51F15EED);
-  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 11);
+  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 12);
+  morsePtrU8 = W.bcw_morse_ptr();
+  shiftRowsPtrU32 = W.bcw_shift_rows_ptr() >>> 2;
   quadsView = new Float32Array(buf, W.bcw_quads_ptr(), MAX_QUADS * 12);
   postfxView = new Float32Array(buf, W.bcw_postfx_ptr(), 16);
   packetsPtrU32 = W.bcw_packets_ptr() >>> 2;

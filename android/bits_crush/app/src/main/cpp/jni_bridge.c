@@ -164,3 +164,33 @@ JNI_FN(void, importSaveBytes)(JNIEnv *env, jclass cls, jbyteArray data) {
   bc_machine_t *m = bcw_machine_ptr();
   (*env)->GetByteArrayRegion(env, data, 0, (jsize)sizeof(bc_save_t), (jbyte *)&m->save);
 }
+
+JNI_FN(void, setGameMode)(JNIEnv *env, jclass cls, jint mode) {
+  (void)env; (void)cls;
+  bc_set_game_mode(bcw_machine_ptr(), (uint32_t)mode);
+}
+
+JNI_FN(void, morseTap)(JNIEnv *env, jclass cls, jboolean isDah) {
+  (void)env; (void)cls;
+  bc_morse_tap(bcw_machine_ptr(), isDah ? 1u : 0u);
+}
+
+JNI_FN(jint, morseCommit)(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls;
+  return (jint)bc_morse_commit(bcw_machine_ptr());
+}
+
+JNI_FN(void, shiftSelect)(JNIEnv *env, jclass cls, jint row) {
+  (void)env; (void)cls;
+  bc_shift_select(bcw_machine_ptr(), (uint32_t)row);
+}
+
+JNI_FN(void, shiftSlide)(JNIEnv *env, jclass cls, jint row, jint dir) {
+  (void)env; (void)cls;
+  bc_shift_slide(bcw_machine_ptr(), (uint32_t)row, (int32_t)dir);
+}
+
+JNI_FN(jint, shiftFuse)(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls;
+  return (jint)bc_shift_fuse(bcw_machine_ptr());
+}

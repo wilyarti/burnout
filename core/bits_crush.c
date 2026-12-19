@@ -50,6 +50,88 @@ static const bc_level_def_t k_levels[8] = {
 static const uint32_t k_easy_lv1[10] = { 1u, 2u, 3u, 4u, 5u, 6u, 7u, 3u, 5u, 6u };
 static const uint32_t k_easy_lv2[12] = { 1u, 2u, 4u, 8u, 3u, 5u, 6u, 9u, 10u, 12u, 7u, 15u };
 
+/* ---------- ITU International Morse Table & Koch Unlock Order (Zero malloc) ---------- */
+typedef struct {
+  uint8_t ch;
+  uint8_t len;
+  uint8_t bits; /* MSB-first: 0 = dit '.', 1 = dah '-' */
+} bc_morse_entry_t;
+
+static const bc_morse_entry_t k_morse_table[36] = {
+  {'A', 2, 0x01u}, {'B', 4, 0x08u}, {'C', 4, 0x0Au}, {'D', 3, 0x04u},
+  {'E', 1, 0x00u}, {'F', 4, 0x02u}, {'G', 3, 0x06u}, {'H', 4, 0x00u},
+  {'I', 2, 0x00u}, {'J', 4, 0x07u}, {'K', 3, 0x05u}, {'L', 4, 0x04u},
+  {'M', 2, 0x03u}, {'N', 2, 0x02u}, {'O', 3, 0x07u}, {'P', 4, 0x06u},
+  {'Q', 4, 0x0Du}, {'R', 3, 0x02u}, {'S', 3, 0x00u}, {'T', 1, 0x01u},
+  {'U', 3, 0x01u}, {'V', 4, 0x01u}, {'W', 3, 0x03u}, {'X', 4, 0x09u},
+  {'Y', 4, 0x0Bu}, {'Z', 4, 0x0Cu},
+  {'0', 5, 0x1Fu}, {'1', 5, 0x0Fu}, {'2', 5, 0x07u}, {'3', 5, 0x03u},
+  {'4', 5, 0x01u}, {'5', 5, 0x00u}, {'6', 5, 0x10u}, {'7', 5, 0x18u},
+  {'8', 5, 0x1Cu}, {'9', 5, 0x1Eu}
+};
+
+static const uint8_t k_koch_order[36] = {
+  'E','T','A','N', 'I','M','S','O', 'R','K','D','U', 'G','W','L','F','C',
+  'P','H','B','V','Y', 'Q','J','X','Z', '5','0','1','9','2','8','3','7','4','6'
+};
+
+static const uint32_t k_shift_row_colors[4] = {
+  0xFF2929FFu, 0x00FF59FFu, 0x00FFE6FFu, 0xFFD43BFFu
+};
+
+static const bc_morse_entry_t *bc_morse_lookup(uint32_t ch) {
+  for (uint32_t i = 0; i < 36u; i++) {
+    if (k_morse_table[i].ch == (uint8_t)ch) return &k_morse_table[i];
+  }
+  return &k_morse_table[4];
+}
+
+uint32_t bc_morse_code_for_char(uint32_t ch) {
+  const bc_morse_entry_t *e = bc_morse_lookup(ch);
+  return ((uint32_t)e->len << 8) | (uint32_t)e->bits;
+}
+
+static uint32_t bc_koch_pool_size(uint32_t lv) {
+  static const uint32_t k_sizes[7] = { 4u, 8u, 12u, 17u, 22u, 26u, 36u };
+  if (lv == 0u) return 4u;
+  return lv <= 7u ? k_sizes[lv - 1u] : 36u;
+}
+
+static uint32_t bc_morse_match_buf(const bc_machine_t *m, uint32_t ch) {
+  const bc_morse_entry_t *e = bc_morse_lookup(ch);
+  if (m->morse_len != (uint32_t)e->len) return 0u;
+  for (uint32_t i = 0; i < m->morse_len; i++) {
+    uint32_t bit = (e->bits >> (e->len - 1u - i)) & 1u;
+    uint8_t want = bit ? (uint8_t)'-' : (uint8_t)'.';
+    if (m->morse_buf[i] != want) return 0u;
+  }
+  return 1u;
+}
+
+static uint32_t bc_morse_is_strict_prefix(const bc_machine_t *m, uint32_t ch) {
+  const bc_morse_entry_t *e = bc_morse_lookup(ch);
+  if (m->morse_len >= (uint32_t)e->len) return 0u;
+  for (uint32_t i = 0; i < m->morse_len; i++) {
+    uint32_t bit = (e->bits >> (e->len - 1u - i)) & 1u;
+    uint8_t want = bit ? (uint8_t)'-' : (uint8_t)'.';
+    if (m->morse_buf[i] != want) return 0u;
+  }
+  return 1u;
+}
+
+static uint32_t bc_rol8(uint32_t v, uint32_t n) {
+  n &= 7u; v &= 0xFFu;
+  return ((v << n) | (v >> ((8u - n) & 7u))) & 0xFFu;
+}
+
+static uint32_t bc_ror8(uint32_t v, uint32_t n) {
+  n &= 7u; v &= 0xFFu;
+  return ((v >> n) | (v << ((8u - n) & 7u))) & 0xFFu;
+}
+
+static void bc_spawn_shift_puzzle(bc_machine_t *m, int is_boss);
+
+
 /* ---------- Freestanding Math & Zero-Alloc Helpers ---------- */
 static void bc_zero(void *dst, uint32_t bytes) {
   uint8_t *p = (uint8_t *)dst;
@@ -357,7 +439,7 @@ static uint32_t bc_pick_free_lane(bc_machine_t *m) {
 }
 
 static void bc_spawn_packet(bc_machine_t *m) {
-  if (m->gatekeeper_active) return;
+  if (m->gatekeeper_active || m->save.game_mode == BC_MODE_SHIFT) return;
   bc_level_def_t def = bc_get_level_def(m->level);
   uint32_t max_on = m->level <= 2u ? 5u : 6u;
   if (bc_active_packet_count(m) >= max_on) return;
@@ -369,15 +451,23 @@ static void bc_spawn_packet(bc_machine_t *m) {
   if (slot < 0) return;
 
   uint32_t val = 1u;
-  for (int tries = 0; tries < 8; tries++) {
-    if (m->level == 1u) {
-      val = k_easy_lv1[bc_rng_u32(m) % 10u];
-    } else if (m->level == 2u && bc_rng_f01(m) < 0.65f) {
-      val = k_easy_lv2[bc_rng_u32(m) % 12u];
-    } else {
-      val = 1u + (bc_rng_u32(m) % def.max_val);
+  if (m->save.game_mode == BC_MODE_MORSE) {
+    uint32_t pool = bc_koch_pool_size(m->level);
+    for (int tries = 0; tries < 8; tries++) {
+      val = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
+      if (val != m->last_spawn_val) break;
     }
-    if (val != m->last_spawn_val && val != m->reg) break;
+  } else {
+    for (int tries = 0; tries < 8; tries++) {
+      if (m->level == 1u) {
+        val = k_easy_lv1[bc_rng_u32(m) % 10u];
+      } else if (m->level == 2u && bc_rng_f01(m) < 0.65f) {
+        val = k_easy_lv2[bc_rng_u32(m) % 12u];
+      } else {
+        val = 1u + (bc_rng_u32(m) % def.max_val);
+      }
+      if (val != m->last_spawn_val && val != m->reg) break;
+    }
   }
 
   /* In Random mode only, 16% chance to echo an existing packet for multi-crush chains */
@@ -414,6 +504,9 @@ static void bc_spawn_packet(bc_machine_t *m) {
   p->speed = def.speed * (0.9f + bc_rng_f01(m) * 0.24f);
   p->born_ms = m->now_ms;
   p->scale = 1.0f;
+  if (m->save.game_mode == BC_MODE_MORSE) {
+    bc_emit_sfx(m, BC_SFX_MORSE_PLAY, val, bc_morse_code_for_char(val));
+  }
 }
 
 static void bc_spawn_gatekeeper(bc_machine_t *m) {
@@ -428,11 +521,26 @@ static void bc_spawn_gatekeeper(bc_machine_t *m) {
   m->reg = 0u;
   m->typed_len = 0u;
 
-  uint32_t span = def.boss_max >= def.boss_min ? (def.boss_max - def.boss_min + 1u) : 1u;
-  uint32_t val = def.boss_min + (bc_rng_u32(m) % span);
-  for (int tries = 0; tries < 10; tries++) {
-    uint32_t cand = def.boss_min + (bc_rng_u32(m) % span);
-    if (bc_popcount(cand) >= 3u) { val = cand; break; }
+  if (m->save.game_mode == BC_MODE_SHIFT) {
+    bc_spawn_shift_puzzle(m, 1);
+    m->shake_ms = 320.0f; m->shake_mag = 8.0f;
+    bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, 70.0f, 440.0f, 180.0f);
+    bc_emit_sfx(m, BC_SFX_BOSS_SPAWN, 4u, m->level + 1u);
+    return;
+  }
+  uint32_t val;
+  if (m->save.game_mode == BC_MODE_MORSE) {
+    uint32_t lo = bc_koch_pool_size(m->level);
+    uint32_t hi = bc_koch_pool_size(m->level + 1u);
+    if (hi <= lo) lo = 0u;
+    val = (uint32_t)k_koch_order[lo + (bc_rng_u32(m) % (hi - lo))];
+  } else {
+    uint32_t span = def.boss_max >= def.boss_min ? (def.boss_max - def.boss_min + 1u) : 1u;
+    val = def.boss_min + (bc_rng_u32(m) % span);
+    for (int tries = 0; tries < 10; tries++) {
+      uint32_t cand = def.boss_min + (bc_rng_u32(m) % span);
+      if (bc_popcount(cand) >= 3u) { val = cand; break; }
+    }
   }
 
   bc_packet_t *p = &m->packets[0];
@@ -731,14 +839,28 @@ void bc_start_run(bc_machine_t *m) {
   m->pwr[BC_PWR_ZAP] = 1u;
   m->pwr[BC_PWR_FEVER] = 1u;
 
+  m->morse_len = 0u;
+  bc_zero(m->morse_buf, (uint32_t)sizeof(m->morse_buf));
+  bc_zero(m->shift_rows, (uint32_t)sizeof(m->shift_rows));
+  m->shift_row_count = 0u;
+  m->shift_sel = 0u;
+  m->shift_target = 0u;
+  m->shift_ms = 0.0f;
+  m->shift_max_ms = 14000.0f;
+
   bc_zero(m->packets, (uint32_t)sizeof(m->packets));
   bc_zero(m->lasers, (uint32_t)sizeof(m->lasers));
   bc_zero(m->particles, (uint32_t)sizeof(m->particles));
   bc_zero(m->rings, (uint32_t)sizeof(m->rings));
   bc_zero(m->floaters, (uint32_t)sizeof(m->floaters));
 
-  bc_spawn_packet(m);
-  bc_spawn_packet(m);
+  if (m->save.game_mode == BC_MODE_SHIFT) {
+    bc_spawn_shift_puzzle(m, 0);
+  } else {
+    bc_spawn_packet(m);
+    bc_spawn_packet(m);
+  }
+  bc_build_gpu_frame(m);
 }
 
 void bc_set_field_height(bc_machine_t *m, float field_h) {
@@ -829,6 +951,7 @@ void bc_clear_reg(bc_machine_t *m) {
   if (m->phase != BC_PHASE_PLAYING) return;
   m->reg = 0u;
   m->typed_len = 0u;
+  m->morse_len = 0u;
   bc_emit_sfx(m, BC_SFX_CLEAR, 0u, 0u);
 }
 
@@ -1008,6 +1131,216 @@ uint32_t bc_buy_crate(bc_machine_t *m) {
   return 1u;
 }
 
+
+/* ---------- Mode Switching, Morse Crush & Shift Crush (Assembler) ---------- */
+void bc_set_game_mode(bc_machine_t *m, uint32_t mode) {
+  if (mode > BC_MODE_SHIFT) mode = BC_MODE_BINARY;
+  m->save.game_mode = mode;
+  m->morse_len = 0u;
+  m->typed_len = 0u;
+  m->reg = 0u;
+  if (m->phase == BC_PHASE_PLAYING) {
+    bc_start_run(m);
+  } else {
+    bc_build_gpu_frame(m);
+  }
+}
+
+void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
+  if (m->phase != BC_PHASE_PLAYING || m->save.game_mode != BC_MODE_MORSE) return;
+  if (m->morse_len >= 6u) m->morse_len = 0u;
+  m->morse_buf[m->morse_len++] = is_dah ? (uint8_t)'-' : (uint8_t)'.';
+  bc_emit_sfx(m, is_dah ? BC_SFX_MORSE_DAH : BC_SFX_MORSE_DIT, m->morse_len, 0u);
+
+  int match_idx = -1;
+  int has_longer_prefix = 0;
+  uint32_t seq_id = (m->save.target_mode == 1u) ? bc_active_target_id(m) : 0u;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    const bc_packet_t *p = &m->packets[i];
+    if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
+    if (seq_id != 0u && p->id != seq_id) continue;
+    if (bc_morse_match_buf(m, p->val)) match_idx = (int)i;
+    if (bc_morse_is_strict_prefix(m, p->val)) has_longer_prefix = 1;
+  }
+
+  if (match_idx >= 0 && !has_longer_prefix) {
+    m->reg = m->packets[match_idx].val;
+    bc_check_matches_internal(m, -1);
+    m->morse_len = 0u;
+  }
+}
+
+uint32_t bc_morse_commit(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING || m->save.game_mode != BC_MODE_MORSE) return 0u;
+  if (m->morse_len == 0u) return 0u;
+  int match_idx = -1;
+  uint32_t seq_id = (m->save.target_mode == 1u) ? bc_active_target_id(m) : 0u;
+  for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
+    const bc_packet_t *p = &m->packets[i];
+    if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
+    if (seq_id != 0u && p->id != seq_id) continue;
+    if (bc_morse_match_buf(m, p->val)) { match_idx = (int)i; break; }
+  }
+  m->morse_len = 0u;
+  if (match_idx >= 0) {
+    m->reg = m->packets[match_idx].val;
+    return bc_check_matches_internal(m, -1);
+  }
+  bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
+  bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
+  return 0u;
+}
+
+static void bc_update_shift_reg(bc_machine_t *m) {
+  uint32_t acc = 0u;
+  for (uint32_t i = 0; i < m->shift_row_count; i++) acc |= (m->shift_rows[i].value & 0xFFu);
+  m->reg = acc;
+}
+
+static void bc_spawn_shift_puzzle(bc_machine_t *m, int is_boss) {
+  uint32_t rows = (is_boss || m->level >= 3u) ? 4u : 3u;
+  m->shift_row_count = rows;
+  m->shift_sel = 0u;
+  bc_zero(m->shift_rows, (uint32_t)sizeof(m->shift_rows));
+
+  static const uint32_t k_masks_3[3] = { 0xE0u, 0x1Cu, 0x03u };
+  static const uint32_t k_masks_4[4] = { 0xC0u, 0x30u, 0x0Cu, 0x03u };
+  uint32_t layout_rot = bc_rng_u32(m) & 7u;
+  uint32_t target = 0u;
+
+  for (uint32_t i = 0; i < rows; i++) {
+    uint32_t base_mask = (rows == 4u) ? k_masks_4[i] : k_masks_3[i];
+    uint32_t pat = base_mask;
+    if (m->level >= 2u && (bc_rng_u32(m) & 1u) == 0u) {
+      uint32_t masked = base_mask & (0x55u + (bc_rng_u32(m) & 0xAAu));
+      if (masked != 0u) pat = masked;
+    }
+    uint32_t tmask = bc_rol8(pat, layout_rot);
+    uint32_t scramble = 1u + (bc_rng_u32(m) % 7u);
+    uint32_t val = bc_rol8(tmask, scramble);
+    if (val == tmask) val = bc_rol8(tmask, 1u);
+
+    m->shift_rows[i].target_mask = tmask;
+    m->shift_rows[i].value = val;
+    m->shift_rows[i].color_rgba = k_shift_row_colors[i & 3u];
+    m->shift_rows[i].shift_delta = 0;
+    target |= tmask;
+  }
+  m->shift_target = target;
+  float base_t = is_boss ? 18000.0f : (15500.0f - (float)(m->level - 1u) * 850.0f);
+  if (base_t < 8500.0f) base_t = 8500.0f;
+  m->shift_max_ms = base_t;
+  m->shift_ms = base_t;
+  bc_update_shift_reg(m);
+}
+
+static int bc_shift_is_aligned(const bc_machine_t *m) {
+  if (m->shift_row_count == 0u) return 0;
+  for (uint32_t i = 0; i < m->shift_row_count; i++) {
+    if (m->shift_rows[i].value != m->shift_rows[i].target_mask) return 0;
+  }
+  return 1;
+}
+
+void bc_shift_select(bc_machine_t *m, uint32_t row) {
+  if (m->save.game_mode != BC_MODE_SHIFT || m->shift_row_count == 0u) return;
+  m->shift_sel = row % m->shift_row_count;
+  bc_emit_sfx(m, BC_SFX_TAB_HOP, m->shift_sel, 0u);
+}
+
+void bc_shift_slide(bc_machine_t *m, uint32_t row, int32_t dir) {
+  if (m->phase != BC_PHASE_PLAYING || m->save.game_mode != BC_MODE_SHIFT) return;
+  if (row >= m->shift_row_count) row = m->shift_sel;
+  if (row >= m->shift_row_count) return;
+  m->shift_sel = row;
+  bc_shift_row_t *r = &m->shift_rows[row];
+  if (dir < 0) {
+    r->value = bc_rol8(r->value, 1u);
+    r->shift_delta--;
+  } else {
+    r->value = bc_ror8(r->value, 1u);
+    r->shift_delta++;
+  }
+  bc_update_shift_reg(m);
+  bc_emit_sfx(m, BC_SFX_SHIFT_SLIDE, row, dir < 0 ? 0u : 1u);
+
+  if (r->value == r->target_mask) {
+    bc_emit_sfx(m, BC_SFX_BIT_ON, row + 4u, 0u);
+    if (bc_shift_is_aligned(m)) {
+      bc_shift_fuse(m);
+      return;
+    }
+    for (uint32_t k = 1u; k < m->shift_row_count; k++) {
+      uint32_t nxt = (row + k) % m->shift_row_count;
+      if (m->shift_rows[nxt].value != m->shift_rows[nxt].target_mask) {
+        m->shift_sel = nxt;
+        break;
+      }
+    }
+  }
+}
+
+uint32_t bc_shift_fuse(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING || m->save.game_mode != BC_MODE_SHIFT) return 0u;
+  if (!bc_shift_is_aligned(m)) {
+    bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
+    m->shake_ms = 140.0f; m->shake_mag = 5.0f;
+    bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, BC_CALL_MISS, m->reg, 0u, 0xFF5A7AFFu);
+    return 0u;
+  }
+
+  int is_boss = m->gatekeeper_active != 0u;
+  float cy = m->field_h * 0.48f;
+  for (uint32_t i = 0; i < m->shift_row_count; i++) {
+    float ry = 108.0f + (float)i * 58.0f;
+    bc_add_laser(m, 40.0f, ry, BC_FIELD_W - 40.0f, ry, m->shift_rows[i].color_rgba);
+    bc_burst_particles(m, BC_FIELD_W * 0.5f, ry, m->shift_rows[i].color_rgba, is_boss ? 36u : 22u, 1, 2u);
+  }
+  bc_add_ring(m, BC_FIELD_W * 0.5f, cy, 0x00FFE6FFu, 220.0f);
+  bc_add_ring(m, BC_FIELD_W * 0.5f, cy, 0xFFD43BFFu, 140.0f);
+  m->hitstop_ms = is_boss ? 65.0f : 32.0f;
+  m->shake_ms = is_boss ? 420.0f : 260.0f;
+  m->shake_mag = is_boss ? 13.0f : 8.0f;
+  m->flash_ms = is_boss ? 280.0f : 150.0f;
+  bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, cy, 520.0f, 240.0f);
+  bc_emit_sfx(m, BC_SFX_SHIFT_FUSE, m->combo + 1u, is_boss ? 1u : 0u);
+
+  m->combo++;
+  if (m->combo > m->max_combo) m->max_combo = m->combo;
+  m->combo_ms = m->combo_max_ms;
+  m->total_clears++;
+
+  float ratio = m->shift_max_ms > 0.0f ? (m->shift_ms / m->shift_max_ms) : 0.5f;
+  uint32_t timing_tier = ratio > 0.65f ? 3u : (ratio > 0.4f ? 2u : 1u);
+  uint32_t mult = (1u + m->combo / 2u) * (m->fever_ms > 0.0f ? 2u : 1u);
+  uint32_t pts = (180u + m->level * 60u) * mult * (is_boss ? 4u : 1u);
+  m->score += pts;
+  uint32_t coins = (12u + timing_tier * 4u + (is_boss ? 50u : 0u)) * (m->fever_ms > 0.0f ? 2u : 1u);
+  m->save.coins += coins;
+  m->run_coins += coins;
+  if (m->score > m->save.best_score) m->save.best_score = m->score;
+
+  if (m->fever_ms <= 0.0f) {
+    m->fever += 20.0f * (bc_has_passive(m, BC_PASSIVE_FEVER_FAST) ? 1.28f : 1.0f);
+    if (m->fever >= 100.0f) bc_trigger_fever(m);
+  }
+  bc_add_floater(m, BC_FIELD_W * 0.5f, cy - 20.0f, is_boss ? BC_CALL_BOSS_CRUSHED : BC_CALL_PTS, pts, coins, 0x00FFE6FFu);
+
+  if (is_boss) {
+    bc_on_level_up(m);
+    bc_spawn_shift_puzzle(m, 0);
+  } else {
+    m->level_clears++;
+    if (m->level_clears >= bc_level_clears_target(m->level) / 2u) {
+      bc_spawn_gatekeeper(m);
+    } else {
+      bc_spawn_shift_puzzle(m, 0);
+    }
+  }
+  bc_emit_pgs(m, BC_PGS_SUBMIT_SCORE, 0u, m->score);
+  return 1u;
+}
+
 /* ---------- Main Fixed-Step Tick + GPU Instance Quad Builder ---------- */
 void bc_step(bc_machine_t *m, float dt_ms) {
   if (dt_ms < 0.0f) dt_ms = 0.0f;
@@ -1042,8 +1375,30 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       if (m->combo_ms <= 0.0f) { m->combo = 0u; m->combo_ms = 0.0f; }
     }
 
+    if (m->save.game_mode == BC_MODE_SHIFT) {
+      if (m->freeze_ms <= 0.0f && m->shift_ms > 0.0f) {
+        m->shift_ms -= sim_dt * (m->fever_ms > 0.0f ? 0.55f : 1.0f);
+        if (m->shift_ms <= 0.0f) {
+          m->shift_ms = 0.0f;
+          m->combo = 0u;
+          m->combo_ms = 0.0f;
+          if (m->shields > 0u) m->shields--;
+          bc_emit_sfx(m, BC_SFX_DAMAGE, m->shields, 0u);
+          m->shake_ms = 320.0f; m->shake_mag = 10.0f; m->chroma_ms = 200.0f;
+          bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, BC_CALL_SHIELD_HIT, 0u, 0u, 0xFF3D77FFu);
+          if (m->shields == 0u) {
+            m->phase = BC_PHASE_OVER;
+            if (m->score > m->save.best_score) m->save.best_score = m->score;
+            bc_emit_pgs(m, BC_PGS_SUBMIT_SCORE, 0u, m->score);
+            bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+          } else {
+            bc_spawn_shift_puzzle(m, m->gatekeeper_active != 0u);
+          }
+        }
+      }
+    }
     bc_level_def_t def = bc_get_level_def(m->level);
-    if (!m->gatekeeper_active && m->freeze_ms <= 0.0f) {
+    if (m->save.game_mode != BC_MODE_SHIFT && !m->gatekeeper_active && m->freeze_ms <= 0.0f) {
       m->spawn_timer_ms -= sim_dt;
       if (m->spawn_timer_ms <= 0.0f) {
         bc_spawn_packet(m);
@@ -1155,7 +1510,41 @@ void bc_build_gpu_frame(bc_machine_t *m) {
   fx->flash_amt = bc_clampf(m->flash_ms / 260.0f, 0.0f, 1.0f);
   fx->hitstop_amt = bc_clampf(m->hitstop_ms / 50.0f, 0.0f, 1.0f);
 
-  /* 2. Falling glossy candy-neon packets FIRST (alpha-blended) */
+  /* 2. Shift Crush (Assembler) glowing bit-register rows + Target Mask bar */
+  if (m->save.game_mode == BC_MODE_SHIFT && m->shift_row_count > 0u) {
+    float cell_w = 52.0f;
+    float cell_h = 38.0f;
+    float start_x = 104.0f;
+    float gap_x = 58.0f;
+    for (uint32_t b = 0; b < 8u; b++) {
+      uint32_t bit = 7u - b;
+      float cx = start_x + (float)b * gap_x;
+      uint32_t col = 0x2A1A4AFFu;
+      float p1 = 0.0f;
+      for (uint32_t r = 0; r < m->shift_row_count; r++) {
+        if ((m->shift_rows[r].target_mask >> bit) & 1u) {
+          col = m->shift_rows[r].color_rgba;
+          p1 = 1.0f;
+          break;
+        }
+      }
+      bc_push_quad(m, cx, 48.0f, cell_w, 30.0f, col, p1 > 0.5f ? 0.92f : 0.35f, BC_QUAD_PACKET, 0.0f, fx->beat_pulse, p1);
+    }
+    for (uint32_t r = 0; r < m->shift_row_count; r++) {
+      const bc_shift_row_t *sr = &m->shift_rows[r];
+      float ry = 108.0f + (float)r * 58.0f;
+      int locked = (sr->value == sr->target_mask);
+      for (uint32_t b = 0; b < 8u; b++) {
+        uint32_t bit = 7u - b;
+        float cx = start_x + (float)b * gap_x;
+        int is_on = ((sr->value >> bit) & 1u) != 0u;
+        uint32_t col = is_on ? sr->color_rgba : 0x1E1038FFu;
+        bc_push_quad(m, cx, ry, cell_w, cell_h, col, is_on ? 1.0f : 0.42f, BC_QUAD_PACKET, 0.0f, fx->beat_pulse, locked ? 2.0f : (is_on ? 1.0f : 0.0f));
+      }
+    }
+  }
+
+  /* 2b. Falling glossy candy-neon packets FIRST (alpha-blended) */
   uint32_t seq_active_id = (m->save.target_mode == 1u) ? bc_active_target_id(m) : 0u;
   for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
     const bc_packet_t *p = &m->packets[i];
@@ -1178,6 +1567,10 @@ void bc_build_gpu_frame(bc_machine_t *m) {
   m->opaque_quad_count = m->quad_count;
 
   /* 3. ALL ADDITIVE HDR ENERGY QUADS BELOW (rendered with gl.SRC_ALPHA, gl.ONE!) */
+  if (m->save.game_mode == BC_MODE_SHIFT && m->shift_sel < m->shift_row_count) {
+    float ry = 108.0f + (float)m->shift_sel * 58.0f;
+    bc_push_quad(m, 307.0f, ry, 476.0f, 54.0f, m->shift_rows[m->shift_sel].color_rgba, 0.95f, BC_QUAD_HALO, 0.0f, now_s, 1.0f);
+  }
   for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
     const bc_packet_t *p = &m->packets[i];
     if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
@@ -1293,3 +1686,20 @@ BC_EXPORT uint32_t bcw_last_crate_passive(void)  { return g_machine.last_crate_p
 BC_EXPORT uint32_t bcw_last_slot_sym(uint32_t i) { return i < 3u ? g_machine.last_slot_syms[i] : 0u; }
 BC_EXPORT uint32_t bcw_last_slot_tier(void)      { return g_machine.last_slot_tier; }
 BC_EXPORT uint32_t bcw_active_target_id(void)    { return bc_active_target_id(&g_machine); }
+
+/* Mode switching, Morse Crush & Shift Crush exports */
+BC_EXPORT void            bcw_set_game_mode(uint32_t mode)               { bc_set_game_mode(&g_machine, mode); }
+BC_EXPORT uint32_t        bcw_game_mode(void)                            { return g_machine.save.game_mode; }
+BC_EXPORT void            bcw_morse_tap(uint32_t is_dah)                 { bc_morse_tap(&g_machine, is_dah); }
+BC_EXPORT uint32_t        bcw_morse_commit(void)                         { return bc_morse_commit(&g_machine); }
+BC_EXPORT uint32_t        bcw_morse_len(void)                            { return g_machine.morse_len; }
+BC_EXPORT uint8_t        *bcw_morse_ptr(void)                            { return g_machine.morse_buf; }
+BC_EXPORT uint32_t        bcw_morse_code_for_char(uint32_t ch)           { return bc_morse_code_for_char(ch); }
+BC_EXPORT void            bcw_shift_select(uint32_t row)                 { bc_shift_select(&g_machine, row); }
+BC_EXPORT void            bcw_shift_slide(uint32_t row, int32_t dir)     { bc_shift_slide(&g_machine, row, dir); }
+BC_EXPORT uint32_t        bcw_shift_fuse(void)                           { return bc_shift_fuse(&g_machine); }
+BC_EXPORT bc_shift_row_t *bcw_shift_rows_ptr(void)                       { return g_machine.shift_rows; }
+BC_EXPORT uint32_t        bcw_shift_row_count(void)                      { return g_machine.shift_row_count; }
+BC_EXPORT uint32_t        bcw_shift_sel(void)                            { return g_machine.shift_sel; }
+BC_EXPORT uint32_t        bcw_shift_target(void)                         { return g_machine.shift_target; }
+BC_EXPORT float           bcw_shift_ratio(void)                          { return g_machine.shift_max_ms > 0.0f ? (g_machine.shift_ms / g_machine.shift_max_ms) : 0.0f; }

@@ -1001,3 +1001,116 @@ html, body {
   .bcx-unlocks-grid { grid-template-columns: 1fr; }
   .bcx-slot-actions { grid-template-columns: 1fr; }
 }
+
+/* ---------- 3-Mode Selector & Morse / Shift ASM Decks ---------- */
+.bcx-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0 12px;
+}
+.bcx-mode-tab {
+  min-height: 40px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(255, 255, 255, 0.16);
+  background: rgba(25, 10, 50, 0.78);
+  color: #cbb8f0;
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.bcx-mode-tab.is-active {
+  background: linear-gradient(135deg, #ff2e93 0%, #8a2be2 100%);
+  border-color: #ffe27a;
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255, 46, 147, 0.55);
+}
+
+.bcx-morse-deck {
+  display: grid;
+  grid-template-columns: 1.25fr 1.25fr 0.85fr;
+  gap: 8px;
+  width: 100%;
+}
+.bcx-shift-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.bcx-shift-rows {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+.bcx-shift-row-btn {
+  min-height: 32px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(255, 255, 255, 0.18);
+  background: rgba(24, 10, 48, 0.85);
+  color: #d8c8ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 900;
+  font-size: 12px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bcx-shift-row-btn.is-active {
+  border-color: #00ffe6;
+  background: rgba(0, 255, 230, 0.22);
+  color: #fff;
+  box-shadow: 0 0 12px rgba(0, 255, 230, 0.45);
+}
+.bcx-shift-row-btn.is-locked {
+  border-color: #00ff59;
+  color: #80ffb3;
+}
+.bcx-shift-btns {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  gap: 8px;
+}
+
+.bcx-paddle {
+  min-height: 76px;
+  border-radius: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: #fff;
+  font-weight: 900;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.06s ease, box-shadow 0.1s ease;
+}
+.bcx-paddle:active { transform: translateY(2px) scale(0.97); }
+.bcx-paddle-sym { font-size: 26px; line-height: 1; }
+.bcx-paddle-lbl { font-size: 11px; letter-spacing: 0.08em; opacity: 0.92; }
+
+.bcx-paddle-dit {
+  background: linear-gradient(180deg, #00d2ff 0%, #0072ff 100%);
+  box-shadow: 0 4px 0 #00398a, 0 0 22px rgba(0, 210, 255, 0.55);
+}
+.bcx-paddle-dah {
+  background: linear-gradient(180deg, #ff3db4 0%, #a200ff 100%);
+  box-shadow: 0 4px 0 #57008a, 0 0 22px rgba(255, 61, 180, 0.55);
+}
+.bcx-paddle-send {
+  background: linear-gradient(180deg, #ffd43b 0%, #ff8c00 100%);
+  color: #1f0c00;
+  box-shadow: 0 4px 0 #8a4400, 0 0 22px rgba(255, 212, 59, 0.55);
+}
+.bcx-morse-deck[hidden],
+.bcx-shift-deck[hidden],
+.bcx-keys-grid[hidden] {
+  display: none !important;
+}
