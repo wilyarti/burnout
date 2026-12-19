@@ -23,6 +23,9 @@
 #define BC_MODE_MORSE       1u /* Morse Crush: Koch method CW rhythm arcade */
 #define BC_MODE_SHIFT       2u /* Shift Crush: Assembler barrel-shifter & bitfield packer */
 #define BC_MODE_MORSE_RX    3u /* Morse RX: Audio-first CW copy (hear sound, pick letter) */
+#define BC_MODE_PANGRAM     4u /* Quick Fox Pangram Progression Mode (full A-Z sentences) */
+
+#define BC_SCOPE_SAMPLES    256u
 
 /* Morse CW speed presets (strict ITU 1:3:1 dit:dah:gap ratios) */
 #define BC_MORSE_SLOW       0u /* ~8 WPM  (150ms dit, 450ms dah) */
@@ -252,8 +255,9 @@ typedef struct {
   uint32_t target_mode;    /* 0 = RANDOM (any), 1 = SEQUENTIAL */
   uint32_t sound_on;       /* 0/1 */
   uint32_t music_on;       /* 0/1 */
-  uint32_t game_mode;      /* BC_MODE_* (0=Binary, 1=Morse, 2=Shift, 3=MorseRX) */
+  uint32_t game_mode;      /* BC_MODE_* (0=Binary, 1=Morse, 2=Shift, 3=MorseRX, 4=Pangram) */
   uint32_t morse_speed;    /* BC_MORSE_SLOW(0) / MED(1) / FAST(2) */
+  uint32_t morse_key_mode; /* 0=Auto (Paddles Lv1-5, Straight Key Lv6+), 1=Straight Key, 2=Paddles */
 } bc_save_t;
 
 /* Single Mega-Struct holding 100% of game state (zero malloc, zero hidden static state) */
@@ -316,6 +320,24 @@ typedef struct {
   uint32_t rx_last_pkt_id;
   float    rx_replay_ms;
 
+  /* Live Transient RF Waveform Scope + Manual Straight Key + Form Grading */
+  uint8_t  scope_env[BC_SCOPE_SAMPLES];
+  uint8_t  scope_grade[BC_SCOPE_SAMPLES];
+  uint32_t scope_head;
+  uint32_t straight_key_down;
+  float    straight_key_hold_ms;
+  float    scope_pulse_ms;
+  uint32_t scope_pulse_grade;
+  uint32_t form_strictness; /* 0=RELAXED, 1=STANDARD, 2=STRICT, 3=PRO CW */
+  uint32_t form_score_pct;  /* 0..100 rolling form accuracy */
+  uint32_t last_form_grade; /* 0=none, 1=CLEAN, 2=SLOPPY, 3=OUT_OF_SPEC */
+
+  /* Pangram Progression Mode ("THE QUICK BROWN FOX...") */
+  uint32_t pangram_idx;
+  uint32_t pangram_pos;
+  uint32_t pangram_len;
+  uint8_t  pangram_text[64];
+
   /* Shift Crush (Assembler) state (zero malloc) */
   bc_shift_row_t shift_rows[BC_SHIFT_MAX_ROWS];
   uint32_t shift_row_count;
@@ -376,6 +398,10 @@ float    bc_current_bpm(const bc_machine_t *m);
 void     bc_set_game_mode(bc_machine_t *m, uint32_t mode);
 void     bc_set_morse_speed(bc_machine_t *m, uint32_t speed);
 void     bc_morse_tap(bc_machine_t *m, uint32_t is_dah);
+void     bc_morse_key_down(bc_machine_t *m);
+void     bc_morse_key_up(bc_machine_t *m);
+uint32_t bc_morse_is_straight_key(const bc_machine_t *m);
+void     bc_toggle_morse_key_mode(bc_machine_t *m);
 uint32_t bc_morse_commit(bc_machine_t *m);
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
 void     bc_morse_rx_replay(bc_machine_t *m);

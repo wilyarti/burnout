@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.176';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.177';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.176';
+const WASM_URL = './bits_crush.wasm?v=20261219.177';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -35,14 +35,16 @@ const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HE
 
 // C99 core constants (mirrored from core/bits_crush.h)
 const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3;
-const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3;
-const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX'];
+const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4;
+const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX'];
 const MODE_DESCS = [
   'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
-  'Koch Method CW arcade! Crisp 600 Hz telegraph tone with Slow / Med / Fast speed selector — tap · DIT / — DAH paddles to crush falling letters!',
+  'Koch Method CW arcade! Live transient RF waveform scope, full A–Z dot/dash legend until mastered, and graduation to a manual Straight Key at Level 6+!',
   'Assembler Barrel-Shifter! Slide register rows (x1–x4) left/right (ROL / ROR) to align every colored bitfield into the TARGET mask, then slam ⚡ FUSE (OR)!',
-  'Audio-First Morse Copy! Crisp 600 Hz CW broadcasts with Slow / Med / Fast speed selector & synced light flash — listen and tap the matching letter!',
+  'Audio-First Morse Copy! Crisp 600 Hz CW broadcasts with Slow / Med / Fast speed selector & live RF waveform — listen and tap the matching letter!',
+  'Pangram Progression! Key "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG" & more full-alphabet sentences with rising form strictness and Straight Key mastery!',
 ];
+const STRICT_LABELS = ['RELAXED', 'STANDARD', 'STRICT', 'PRO CW'];
 const MORSE_UNIT_SEC = [0.150, 0.092, 0.055]; // Slow (~8 WPM), Med (~13 WPM), Fast (~22 WPM)
 const MORSE_SPEED_SHORT = ['🐢 SLOW', '⚡ MED', '🚀 FAST'];
 const MORSE_SPEED_LONG  = ['🐢 SLOW · 8 WPM', '⚡ MED · 13 WPM', '🚀 FAST · 22 WPM'];
@@ -74,6 +76,9 @@ let typedPtrU8 = 0;
 let morsePtrU8 = 0;
 let shiftRowsPtrU32 = 0;
 let rxChoicesPtrU8 = 0;
+let scopeEnvPtrU8 = 0;
+let scopeGradePtrU8 = 0;
+let pangramPtrU8 = 0;
 let lastRxSig = '';
 
 let glRenderer = null;
@@ -125,8 +130,9 @@ function hydrateSaveIntoWasm() {
   saveView[8] = (raw.targetMode === 'seq' || raw.targetMode === 1) ? 1 : 0;
   saveView[9] = raw.soundOn === false ? 0 : 1;
   saveView[10] = raw.musicOn === false ? 0 : 1;
-  saveView[11] = (raw.gameMode | 0) % 4;
+  saveView[11] = (raw.gameMode | 0) % 5;
   saveView[12] = (raw.morseSpeed != null ? (raw.morseSpeed | 0) : 1) % 3;
+  saveView[13] = (raw.morseKeyMode | 0) % 3;
 }
 
 function persistWasmSave() {
@@ -151,6 +157,7 @@ function persistWasmSave() {
     musicOn: saveView[10] !== 0,
     gameMode: saveView[11] >>> 0,
     morseSpeed: saveView[12] >>> 0,
+    morseKeyMode: saveView[13] >>> 0,
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(obj)); } catch {}
 }
@@ -229,6 +236,40 @@ function tone(freq, dur, type = 'sine', vol = 0.22, delay = 0, slideTo = 0) {
 /* True flat-top 600 Hz CW telegraph tone (3ms attack -> 100% flat sustain -> 3ms release) + synced signal light */
 const activeCwNodes = [];
 const activeCwTimers = [];
+let liveKeyOsc = null;
+let liveKeyGain = null;
+function cwKeyDown() {
+  const ac = ensureAudio();
+  if (!ac || !masterGain) return;
+  cwKeyUp();
+  const t0 = ac.currentTime;
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(600, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(0.52, t0 + 0.003);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(t0);
+  liveKeyOsc = osc;
+  liveKeyGain = g;
+  setCwLamp(true);
+}
+function cwKeyUp() {
+  if (liveKeyOsc && liveKeyGain && audioCtx) {
+    const t0 = audioCtx.currentTime;
+    try {
+      liveKeyGain.gain.cancelScheduledValues(t0);
+      liveKeyGain.gain.setValueAtTime(liveKeyGain.gain.value, t0);
+      liveKeyGain.gain.linearRampToValueAtTime(0.0001, t0 + 0.004);
+      liveKeyOsc.stop(t0 + 0.008);
+    } catch {}
+  }
+  liveKeyOsc = null;
+  liveKeyGain = null;
+  setCwLamp(false);
+}
 function setCwLamp(on) {
   const led = $('bcx-cw-led');
   const rep = $('bcx-rx-replay');
@@ -633,7 +674,9 @@ function selectGameMode(mode) {
   if (!$('bcx-overlay').hidden) {
     $('bcx-ov-desc').textContent = MODE_DESCS[mode] || MODE_DESCS[0];
     $('bcx-ov-title').textContent = mode === MODE_MORSE ? '📡 MORSE TX ⚡'
-      : (mode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡' : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡'));
+      : (mode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡'
+        : (mode === MODE_PANGRAM ? '🦊 QUICK FOX CW'
+          : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡')));
   }
   syncHudAndKeys();
 }
@@ -786,35 +829,46 @@ function syncHudAndKeys() {
 
   // Active Mode deck visibility & tab highlight
   const mode = W.bcw_game_mode();
+  const isTxMode = mode === MODE_MORSE || mode === MODE_PANGRAM;
+  const isStraightKey = isTxMode && W.bcw_morse_is_straight_key() !== 0;
   $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
-  $('bcx-morse-deck').hidden = mode !== MODE_MORSE;
+  $('bcx-morse-deck').hidden = !isTxMode;
+  $('bcx-morse-paddles').hidden = isStraightKey;
+  $('bcx-morse-straight-key').hidden = !isStraightKey;
   $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
   $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX;
   if (musicGain) {
-    musicGain.gain.value = (mode === MODE_MORSE_RX) ? 0.07 : (mode === MODE_MORSE ? 0.14 : 0.38);
+    musicGain.gain.value = (mode === MODE_MORSE_RX) ? 0.07 : (isTxMode ? 0.14 : 0.38);
   }
   const mSpeed = W.bcw_morse_speed() % 3;
-  const isMorse = mode === MODE_MORSE || mode === MODE_MORSE_RX;
+  const isMorse = isTxMode || mode === MODE_MORSE_RX;
   $('bcx-cw-led').hidden = !isMorse;
   $('bcx-morse-speed-pill').hidden = !isMorse;
   $('bcx-morse-speed-pill').textContent = MORSE_SPEED_SHORT[mSpeed];
   $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
+  $('bcx-morse-key-pill').hidden = !isTxMode;
+  $('bcx-morse-key-pill').textContent = isStraightKey ? '🔑 KEY' : '🎛️ PAD';
   $('bcx-gamemode-btn').textContent = MODE_LABELS[mode] || MODE_LABELS[0];
   document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
     btn.classList.toggle('is-active', Number(btn.dataset.mode) === mode);
   });
 
   // Mode-aware register bar readout
-  if (mode === MODE_MORSE) {
+  if (isTxMode) {
     const mLen = W.bcw_morse_len();
     const mParts = [];
     for (let i = 0; i < mLen; i++) mParts.push(memU8[morsePtrU8 + i] === 45 ? '▬' : '●');
     $('bcx-reg-val').textContent = mParts.length ? mParts.join(' ') : '· · ·';
-    $('bcx-reg-hex').textContent = '600Hz';
+    $('bcx-reg-hex').textContent = STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED';
     $('bcx-reg-caret').hidden = true;
     $('bcx-reg-enter').hidden = true;
     const tFill = $('bcx-morse-timer-fill');
     if (tFill) tFill.style.transform = `scaleX(${Math.max(0, Math.min(1, W.bcw_morse_timeout_ratio())).toFixed(3)})`;
+    const hFill = $('bcx-key-hold-fill');
+    if (hFill) {
+      const holdRatio = Math.min(1, W.bcw_straight_key_hold_ms() / 400);
+      hFill.style.transform = `scaleX(${holdRatio.toFixed(3)})`;
+    }
   } else if (mode === MODE_MORSE_RX) {
     $('bcx-reg-val').textContent = '🎧 LISTEN';
     $('bcx-reg-hex').textContent = '600Hz';
@@ -1001,12 +1055,13 @@ function renderTextOverlay(dpr) {
     ctx.font = `900 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, monospace`;
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(10, 4, 24, 0.92)';
-    const yOff = isMorseMode && W.bcw_level() <= 2 ? -4 * sy : (isBoss ? 4 : 1);
+    const showMorseLegend = isMorseMode && W.bcw_level() <= 6;
+    const yOff = showMorseLegend ? -5 * sy : (isBoss ? 4 : 1);
     ctx.strokeText(label, px, py + yOff);
     ctx.fillStyle = isBoss ? '#FFF3B0' : (isGold ? '#FFE97D' : '#FFFFFF');
     ctx.fillText(label, px, py + yOff);
 
-    if (isMorseMode && W.bcw_level() <= 2) {
+    if (showMorseLegend) {
       drawMorseGlyphs(ctx, W.bcw_morse_code_for_char(val), px, py + 13 * sy, Math.min(sx, 1.15));
     }
 
@@ -1105,6 +1160,138 @@ function renderTextOverlay(dpr) {
     ctx.strokeText(txt, x, y);
     ctx.fillStyle = rgbaToCss(rgba, alpha);
     ctx.fillText(txt, x, y);
+  }
+
+  /* Pangram Progression Stage ("THE QUICK BROWN FOX...") */
+  const gMode = W.bcw_game_mode();
+  if (gMode === MODE_PANGRAM && W.bcw_phase() === PHASE_PLAYING && pangramPtrU8) {
+    const pLen = W.bcw_pangram_len();
+    const pPos = W.bcw_pangram_pos();
+    const pIdx = W.bcw_pangram_idx();
+    let sentence = '';
+    for (let i = 0; i < pLen; i++) sentence += String.fromCharCode(memU8[pangramPtrU8 + i]);
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    const cardW = w - 24;
+    const cardH = 54 * sy;
+    ctx.fillStyle = 'rgba(10, 4, 24, 0.84)';
+    ctx.strokeStyle = 'rgba(0, 255, 230, 0.42)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(12, 10, cardW, cardH, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    const mid = sentence.lastIndexOf(' ', Math.floor(sentence.length * 0.54));
+    const lines = mid > 0 ? [sentence.slice(0, mid), sentence.slice(mid + 1)] : [sentence];
+    const lineStarts = mid > 0 ? [0, mid + 1] : [0];
+    const fz = Math.max(11, Math.round(13.5 * Math.min(sx, 1.15)));
+    ctx.font = `900 ${fz}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    const charW = fz * 0.64;
+
+    for (let li = 0; li < lines.length; li++) {
+      const ln = lines[li];
+      const baseIdx = lineStarts[li];
+      const ly = 10 + (lines.length === 1 ? cardH * 0.5 : (li === 0 ? cardH * 0.32 : cardH * 0.70));
+      const startX = w * 0.5 - (ln.length * charW) * 0.5 + charW * 0.5;
+      for (let ci = 0; ci < ln.length; ci++) {
+        const gIdx = baseIdx + ci;
+        const cx = startX + ci * charW;
+        if (gIdx < pPos) ctx.fillStyle = '#00FF59';
+        else if (gIdx === pPos) ctx.fillStyle = '#FFD43B';
+        else ctx.fillStyle = 'rgba(210, 195, 245, 0.48)';
+        ctx.fillText(ln[ci], cx, ly);
+      }
+    }
+
+    if (pPos < pLen) {
+      const tgtCh = memU8[pangramPtrU8 + pPos];
+      const cy = h * 0.44;
+      const boxW = 128 * sx;
+      const boxH = 82 * sy;
+      ctx.fillStyle = 'rgba(18, 8, 42, 0.90)';
+      ctx.strokeStyle = '#00FFE6';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(w * 0.5 - boxW * 0.5, cy - boxH * 0.5, boxW, boxH, 18);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `900 ${Math.round(38 * Math.min(sx, 1.2))}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(String.fromCharCode(tgtCh), w * 0.5, cy - (pIdx < 2 ? 10 * sy : 0));
+      if (pIdx < 2) {
+        drawMorseGlyphs(ctx, W.bcw_morse_code_for_char(tgtCh), w * 0.5, cy + 22 * sy, Math.min(sx, 1.25));
+      }
+    }
+    ctx.restore();
+  }
+
+  /* Live Ultra-Fast Transient RF Carrier Oscilloscope (Morse TX, Morse RX & Quick Fox) */
+  if ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8) {
+    const scopeH = 44 * sy;
+    const scopeY = h - scopeH - 8;
+    const scopeX = 10;
+    const scopeW = w - 20;
+    const midY = scopeY + scopeH * 0.55;
+    const ampMax = scopeH * 0.36;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(5, 2, 16, 0.82)';
+    ctx.strokeStyle = 'rgba(0, 255, 230, 0.28)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(scopeX, scopeY, scopeW, scopeH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(0, 255, 230, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(scopeX + 4, midY);
+    ctx.lineTo(scopeX + scopeW - 4, midY);
+    ctx.stroke();
+
+    const N = 256;
+    const head = W.bcw_scope_head();
+    const dx = (scopeW - 8) / (N - 1);
+    const tPhase = performance.now() * 0.08;
+    let prevX = scopeX + 4;
+    let prevY = midY;
+
+    for (let i = 0; i < N; i++) {
+      const idx = (head + 1 + i) & 255;
+      const env = memU8[scopeEnvPtrU8 + idx] / 255;
+      const grd = memU8[scopeGradePtrU8 + idx];
+      const x = scopeX + 4 + i * dx;
+      const carrier = env > 0.02
+        ? Math.sin(i * 1.45 + tPhase) * env * ampMax
+        : Math.sin(i * 0.7 + tPhase * 0.3) * 0.8;
+      const y = midY - carrier;
+
+      if (i > 0) {
+        ctx.strokeStyle = grd === 3 ? '#FF2958' : (grd === 2 ? '#FFD43B' : (env > 0.02 ? '#00FFE6' : 'rgba(0, 255, 230, 0.38)'));
+        ctx.lineWidth = env > 0.02 ? 2.0 : 1.1;
+        ctx.beginPath();
+        ctx.moveTo(prevX, prevY);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      prevX = x;
+      prevY = y;
+    }
+
+    const strict = STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED';
+    const pct = W.bcw_form_score_pct();
+    const lGrade = W.bcw_last_form_grade();
+    ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = lGrade === 3 ? '#FF2958' : (lGrade === 2 ? '#FFD43B' : '#00FFE6');
+    ctx.fillText(`RF SCOPE · FORM: ${strict} · ${pct}%`, scopeX + 8, scopeY + 4);
+    ctx.restore();
   }
 
   ctx.restore();
@@ -1358,7 +1545,15 @@ function wireEvents() {
   $('bcx-gamemode-btn').addEventListener('click', () => {
     if (!W) return;
     ensureAudio();
-    selectGameMode((W.bcw_game_mode() + 1) % 4);
+    selectGameMode((W.bcw_game_mode() + 1) % 5);
+  });
+  $('bcx-morse-key-pill').addEventListener('click', () => {
+    if (!W) return;
+    ensureAudio();
+    cwKeyUp();
+    W.bcw_toggle_morse_key_mode();
+    persistWasmSave();
+    syncHudAndKeys();
   });
   const cycleMorseSpeed = () => {
     if (!W) return;
@@ -1386,6 +1581,33 @@ function wireEvents() {
     triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
     W.bcw_morse_tap(1);
     syncHudAndKeys();
+  });
+
+  // Manual Straight Telegraph Key (live hold-to-key 600 Hz oscillator + transient RF waveform)
+  const skBtn = $('bcx-morse-straight-key');
+  const startStraightKey = (e) => {
+    if (e) e.preventDefault();
+    if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
+    ensureAudio();
+    skBtn.classList.add('is-key-down');
+    triggerKeyBloom(skBtn, 0.50, 0.52);
+    cwKeyDown();
+    W.bcw_morse_key_down();
+  };
+  const releaseStraightKey = (e) => {
+    if (e) e.preventDefault();
+    skBtn.classList.remove('is-key-down');
+    cwKeyUp();
+    if (W) {
+      W.bcw_morse_key_up();
+      syncHudAndKeys();
+    }
+  };
+  skBtn.addEventListener('pointerdown', startStraightKey);
+  skBtn.addEventListener('pointerup', releaseStraightKey);
+  skBtn.addEventListener('pointercancel', releaseStraightKey);
+  skBtn.addEventListener('pointerleave', (e) => {
+    if (skBtn.classList.contains('is-key-down')) releaseStraightKey(e);
   });
 
   // Morse RX Replay button
@@ -1576,10 +1798,13 @@ async function boot() {
   let seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0;
   try { const r = new Uint32Array(1); crypto.getRandomValues(r); seed = (r[0] ^ seed) >>> 0; } catch {}
   W.bcw_init(seed || 0x51F15EED);
-  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 13);
+  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 14);
   morsePtrU8 = W.bcw_morse_ptr();
   shiftRowsPtrU32 = W.bcw_shift_rows_ptr() >>> 2;
   rxChoicesPtrU8 = W.bcw_rx_choices_ptr();
+  scopeEnvPtrU8 = W.bcw_scope_env_ptr();
+  scopeGradePtrU8 = W.bcw_scope_grade_ptr();
+  pangramPtrU8 = W.bcw_pangram_ptr();
   quadsView = new Float32Array(buf, W.bcw_quads_ptr(), MAX_QUADS * 12);
   postfxView = new Float32Array(buf, W.bcw_postfx_ptr(), 16);
   packetsPtrU32 = W.bcw_packets_ptr() >>> 2;
