@@ -28,14 +28,14 @@ const CANDY_CALLOUTS = ['SWEET!', 'TASTY!', 'DELICIOUS!', 'DIVINE!', 'SUGAR CRUS
 
 // Slow, long-level progression curve (with higher-level Gatekeeper right before Level Up)
 const LEVEL_DEFS = [
-  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 26, spawnMs: 2550, hexChance: 0.0,  bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: false },
-  { lv: 2, name: '4-BIT',     bits: 4, maxVal: 15,  clears: 26, speed: 29, spawnMs: 2400, hexChance: 0.0,  bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: false },
-  { lv: 3, name: '4-BIT+',    bits: 5, maxVal: 23,  clears: 30, speed: 32, spawnMs: 2250, hexChance: 0.15, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: false },
-  { lv: 4, name: '5-BIT',     bits: 5, maxVal: 31,  clears: 35, speed: 35, spawnMs: 2150, hexChance: 0.22, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
-  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 37, spawnMs: 2050, hexChance: 0.30, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: false },
-  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 39, spawnMs: 1980, hexChance: 0.45, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
-  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 41, spawnMs: 1900, hexChance: 0.45, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
-  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1820, hexChance: 0.50, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
+  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 26, spawnMs: 2550, hexChance: 0.18, bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: true  },
+  { lv: 2, name: '4-BIT HEX', bits: 4, maxVal: 15,  clears: 26, speed: 29, spawnMs: 2400, hexChance: 0.30, bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: true  },
+  { lv: 3, name: '5-BIT',     bits: 5, maxVal: 23,  clears: 30, speed: 32, spawnMs: 2250, hexChance: 0.36, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: true  },
+  { lv: 4, name: '5-BIT+',    bits: 5, maxVal: 31,  clears: 35, speed: 35, spawnMs: 2150, hexChance: 0.40, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
+  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 37, spawnMs: 2050, hexChance: 0.45, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: true  },
+  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 39, spawnMs: 1980, hexChance: 0.50, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
+  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 41, spawnMs: 1900, hexChance: 0.50, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
+  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1820, hexChance: 0.55, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
 ];
 
 function getLevelDef(lv) {
@@ -89,14 +89,18 @@ function loadSave() {
     crates: 1,
     soundOn: true,
     musicOn: true,
-    fmtHex: false,
+    hexMode: 'mix', // 'mix' | 'all' | 'off'
     passives: [],
     totalCratesOpened: 0,
   };
   try {
     const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
     if (raw && typeof raw === 'object') {
-      return { ...def, ...raw, passives: Array.isArray(raw.passives) ? raw.passives : [] };
+      const merged = { ...def, ...raw, passives: Array.isArray(raw.passives) ? raw.passives : [] };
+      if (!['mix', 'all', 'off'].includes(merged.hexMode)) {
+        merged.hexMode = raw.fmtHex ? 'all' : 'mix';
+      }
+      return merged;
     }
   } catch {}
   return def;
@@ -545,7 +549,7 @@ function spawnPacket() {
 
   const goldOdds = (state.feverMs > 0 ? 0.34 : 0.12) * (hasPassive('gold_magnet') ? 1.9 : 1.0);
   const isGolden = Math.random() < goldOdds;
-  const isHex = save.fmtHex || (Math.random() < def.hexChance);
+  const isHex = save.hexMode === 'off' ? false : (save.hexMode === 'all' || Math.random() < def.hexChance);
 
   state.packets.push({
     id: state.nextId++,
@@ -585,7 +589,7 @@ function spawnGatekeeperBoss() {
     lane: 2,
     y: -28,
     val,
-    hex: def.bossHex || save.fmtHex,
+    hex: save.hexMode === 'off' ? false : (save.hexMode === 'all' || def.bossHex),
     speed: Math.max(18, def.speed * 0.62), // slower descent, higher bit-width tension
     bornAt: performance.now(),
     isGolden: false,
@@ -935,6 +939,64 @@ function handleBackspace() {
   }
 }
 
+function handleTabNibble() {
+  if (state.phase !== 'playing') return;
+  const w = enabledBitCount();
+  ensureAudio();
+  if (w === 8) {
+    if (state.typedBuf.length < 4) {
+      // Pad & lock high nibble, jump to low nibble
+      state.typedBuf = state.typedBuf.padEnd(4, '0');
+      state.reg = parseTypedBuf(state.typedBuf);
+      tone(520, 0.055, 'triangle', 0.14, 0, 660);
+    } else if (state.typedBuf.length === 4) {
+      // Already at nibble boundary (e.g. typed 4 bits + Tab): crisp confirmation tick
+      tone(580, 0.045, 'triangle', 0.12, 0, 700);
+    } else if (state.typedBuf.length < 8) {
+      // Pad low nibble to finish the byte
+      state.typedBuf = state.typedBuf.padEnd(8, '0');
+      state.reg = parseTypedBuf(state.typedBuf);
+      tone(660, 0.055, 'triangle', 0.14, 0, 780);
+    }
+  } else if (state.typedBuf.length > 0 && state.typedBuf.length < 4) {
+    state.typedBuf = state.typedBuf.padEnd(4, '0');
+    state.reg = parseTypedBuf(state.typedBuf);
+    tone(520, 0.055, 'triangle', 0.14, 0, 660);
+  }
+  renderKeys();
+  renderRegBar();
+}
+
+function handleEscDeleteNibble() {
+  if (state.phase !== 'playing') return;
+  ensureAudio();
+  if (state.typedBuf.length > 4) {
+    // Delete the low nibble, keeping the high nibble intact
+    state.typedBuf = state.typedBuf.slice(0, 4);
+    state.reg = parseTypedBuf(state.typedBuf);
+    tone(280, 0.07, 'sine', 0.16, 0, 180);
+    renderKeys();
+    renderRegBar();
+  } else if (state.typedBuf.length > 0) {
+    // Delete the first/only nibble
+    state.typedBuf = '';
+    state.reg = 0;
+    tone(220, 0.07, 'sine', 0.16, 0, 140);
+    renderKeys();
+    renderRegBar();
+  } else if (state.reg !== 0) {
+    // Mouse/touch piano keys: delete low nibble first in byte mode, else clear all
+    if (enabledBitCount() === 8 && (state.reg & 0x0F) !== 0 && (state.reg & 0xF0) !== 0) {
+      state.reg &= 0xF0;
+      tone(280, 0.07, 'sine', 0.16, 0, 180);
+      renderKeys();
+      renderRegBar();
+    } else {
+      clearReg();
+    }
+  }
+}
+
 function submitEncoder() {
   if (state.phase !== 'playing') return;
   if (state.typedBuf.length === 0 && state.reg === 0) return;
@@ -1236,6 +1298,7 @@ function renderKeys() {
     }
   }
   const en = enabledBitCount();
+  grid.classList.toggle('is-byte-mode', en === 8);
   const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0)
     ? (en - state.typedBuf.length)
     : -1;
@@ -1256,8 +1319,9 @@ function renderRegBar() {
   const modeTag = w === 8 ? 'BYTE' : 'NIBBLE';
   const typing = state.typedBuf.length > 0;
   $('bcx-regbar').classList.toggle('is-armed', typing);
+  const padded = typing ? state.typedBuf.padEnd(w, '_') : '';
   $('bcx-reg-val').textContent = typing
-    ? state.typedBuf.padEnd(w, '_')
+    ? (w === 8 ? `${padded.slice(0, 4)} ${padded.slice(4)}` : padded)
     : String(state.reg);
   $('bcx-reg-caret').hidden = true;
   $('bcx-reg-enter').hidden = !typing;
@@ -1268,7 +1332,7 @@ function renderRegBar() {
   for (let b = 7; b >= 0; b--) if ((state.reg >> b) & 1) parts.push(String(1 << b));
   $('bcx-reg-sum').textContent = parts.length
     ? parts.join(' + ')
-    : (typing ? 'Press Enter to fire!' : `Type ${w}-bit ${modeTag.toLowerCase()} (0/1) + Enter`);
+    : (typing ? (w === 8 && state.typedBuf.length <= 4 ? 'Tab → low nibble · Enter to fire' : 'Press Enter to fire!') : (w === 8 ? 'nibble · Tab · nibble · Enter' : 'Type 4-bit nibble (0/1) + Enter'));
 }
 
 function renderAllUi() {
@@ -1279,7 +1343,9 @@ function renderAllUi() {
   $('bcx-crates-cnt').textContent = String(save.crates);
   $('bcx-slot-btn').classList.toggle('has-alert', save.spins > 0);
   $('bcx-loot-btn').classList.toggle('has-alert', save.crates > 0);
-  $('bcx-fmt-btn').textContent = save.fmtHex ? 'HEX' : 'DEC';
+  const fmtBtn = $('bcx-fmt-btn');
+  fmtBtn.textContent = save.hexMode === 'off' ? 'HEX: OFF' : (save.hexMode === 'all' ? 'HEX: ALL' : 'HEX: MIX');
+  fmtBtn.classList.toggle('is-off', save.hexMode === 'off');
   $('bcx-music-btn').textContent = (save.soundOn && save.musicOn) ? '🎵' : '🔕';
   $('bcx-music-btn').setAttribute('aria-pressed', String(save.soundOn && save.musicOn));
   $('bcx-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
@@ -1643,11 +1709,19 @@ $('bcx-pause-btn').addEventListener('click', () => {
   }
 });
 
-$('bcx-fmt-btn').addEventListener('click', () => {
-  save.fmtHex = !save.fmtHex;
+function cycleHexMode() {
+  const order = ['mix', 'all', 'off'];
+  save.hexMode = order[(order.indexOf(save.hexMode) + 1) % order.length];
+  // Immediately update on-screen packets when toggling HEX OFF or ALL
+  if (save.hexMode === 'off') {
+    for (const p of state.packets) p.hex = false;
+  } else if (save.hexMode === 'all') {
+    for (const p of state.packets) p.hex = true;
+  }
   persistSave();
   renderAllUi();
-});
+}
+$('bcx-fmt-btn').addEventListener('click', cycleHexMode);
 $('bcx-music-btn').addEventListener('click', () => {
   save.musicOn = !save.musicOn;
   if (save.musicOn && state.phase === 'playing') { ensureAudio(); startMusicLoop(); }
@@ -1712,15 +1786,18 @@ window.addEventListener('keydown', (e) => {
     }
     if (e.key === 'Escape') {
       e.preventDefault();
-      clearReg();
+      handleEscDeleteNibble();
+      return;
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      handleTabNibble();
       return;
     }
   }
-  if (e.key === 'Tab') {
+  if (e.key === 'h' || e.key === 'H') {
     e.preventDefault();
-    save.fmtHex = !save.fmtHex;
-    persistSave();
-    renderAllUi();
+    cycleHexMode();
   } else if (e.key === 'q' || e.key === 'Q' || e.key === ' ') {
     e.preventDefault();
     usePowerUp('emp');

@@ -614,6 +614,15 @@ html, body {
   outline-offset: -2px;
 }
 
+.bcx-keys-grid.is-byte-mode .bcx-key[data-bit="4"] {
+  margin-right: 6px;
+}
+
+.bcx-pill.is-off {
+  opacity: 0.55;
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
 .bcx-key.is-locked {
   opacity: 0.16;
   cursor: not-allowed;
