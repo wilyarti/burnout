@@ -254,8 +254,9 @@ static void test_morse_and_shift_modes(void) {
   assert(m.scope_win_state == BC_WIN_PASS);
   uint32_t pass_slot = m.scope_win_cursor;
   assert(m.scope_frames[pass_slot].state == BC_WIN_PASS);
-  for (int i = 0; i < 10; i++) bc_step(&m, 25.0f); /* closed frame rolls left -> right with waveform */
-  assert(m.scope_frames[pass_slot].end_age >= 240.0f);
+  for (int i = 0; i < 16; i++) bc_step(&m, 25.0f); /* 400ms: 276ms DAH finished + rolled 124ms right */
+  assert(m.scope_frames[pass_slot].end_age >= 120.0f);
+  assert((m.scope_frames[pass_slot].start_age - m.scope_frames[pass_slot].end_age) >= 275.0f);
   bc_morse_tap(&m, 0u); /* 1st dit of 'H' (....) -> opens NEW rolling frame on press */
   assert(m.scope_win_state == BC_WIN_OPEN);
   uint32_t open_slot = m.scope_win_cursor;
