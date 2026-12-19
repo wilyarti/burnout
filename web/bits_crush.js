@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.166';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.167';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.166';
+const WASM_URL = './bits_crush.wasm?v=20261219.167';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -1063,6 +1063,7 @@ async function boot() {
   let instance;
   try {
     const resp = await fetch(WASM_URL);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${WASM_URL}`);
     if (WebAssembly.instantiateStreaming) {
       try {
         ({ instance } = await WebAssembly.instantiateStreaming(resp.clone(), {}));
