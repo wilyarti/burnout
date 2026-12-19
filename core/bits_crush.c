@@ -805,6 +805,7 @@ void bc_init(bc_machine_t *m, uint32_t seed) {
   m->save.music_on = 1u;
   m->save.hex_mode = 0u;
   m->save.target_mode = 0u;
+  m->save.morse_speed = BC_MORSE_MED;
 }
 
 void bc_start_run(bc_machine_t *m) {
@@ -1223,6 +1224,19 @@ static void bc_refresh_rx_choices(bc_machine_t *m, uint32_t target_ch) {
   m->rx_choice_count = n;
 }
 
+static float bc_rx_replay_interval_ms(const bc_machine_t *m) {
+  if (m->save.morse_speed == BC_MORSE_SLOW) return 3800.0f;
+  if (m->save.morse_speed == BC_MORSE_FAST) return 1800.0f;
+  return 2500.0f;
+}
+
+void bc_set_morse_speed(bc_machine_t *m, uint32_t speed) {
+  m->save.morse_speed = speed % 3u;
+  if (m->save.game_mode == BC_MODE_MORSE_RX && m->phase == BC_PHASE_PLAYING) {
+    bc_morse_rx_replay(m);
+  }
+}
+
 static void bc_sync_morse_rx_target(bc_machine_t *m, float dt_ms) {
   if (m->save.game_mode != BC_MODE_MORSE_RX || m->phase != BC_PHASE_PLAYING) return;
   int idx = bc_active_target_idx(m);
@@ -1232,12 +1246,12 @@ static void bc_sync_morse_rx_target(bc_machine_t *m, float dt_ms) {
     m->rx_last_pkt_id = p->id;
     bc_refresh_rx_choices(m, p->val);
     bc_emit_sfx(m, BC_SFX_MORSE_PLAY, p->val, bc_morse_code_for_char(p->val));
-    m->rx_replay_ms = 2300.0f;
+    m->rx_replay_ms = bc_rx_replay_interval_ms(m);
   } else {
     m->rx_replay_ms -= dt_ms;
     if (m->rx_replay_ms <= 0.0f) {
       bc_emit_sfx(m, BC_SFX_MORSE_PLAY, p->val, bc_morse_code_for_char(p->val));
-      m->rx_replay_ms = 2300.0f;
+      m->rx_replay_ms = bc_rx_replay_interval_ms(m);
     }
   }
 }
@@ -1248,7 +1262,7 @@ void bc_morse_rx_replay(bc_machine_t *m) {
   if (idx < 0) return;
   const bc_packet_t *p = &m->packets[idx];
   bc_emit_sfx(m, BC_SFX_MORSE_PLAY, p->val, bc_morse_code_for_char(p->val));
-  m->rx_replay_ms = 2300.0f;
+  m->rx_replay_ms = bc_rx_replay_interval_ms(m);
 }
 
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch) {
@@ -1772,6 +1786,8 @@ BC_EXPORT uint32_t bcw_active_target_id(void)    { return bc_active_target_id(&g
 /* Mode switching, Morse Crush & Shift Crush exports */
 BC_EXPORT void            bcw_set_game_mode(uint32_t mode)               { bc_set_game_mode(&g_machine, mode); }
 BC_EXPORT uint32_t        bcw_game_mode(void)                            { return g_machine.save.game_mode; }
+BC_EXPORT void            bcw_set_morse_speed(uint32_t speed)            { bc_set_morse_speed(&g_machine, speed); }
+BC_EXPORT uint32_t        bcw_morse_speed(void)                          { return g_machine.save.morse_speed; }
 BC_EXPORT void            bcw_morse_tap(uint32_t is_dah)                 { bc_morse_tap(&g_machine, is_dah); }
 BC_EXPORT uint32_t        bcw_morse_commit(void)                         { return bc_morse_commit(&g_machine); }
 BC_EXPORT uint32_t        bcw_morse_len(void)                            { return g_machine.morse_len; }

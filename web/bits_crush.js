@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.171';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.172';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.171';
+const WASM_URL = './bits_crush.wasm?v=20261219.172';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -39,10 +39,13 @@ const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3;
 const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX'];
 const MODE_DESCS = [
   'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
-  'Koch Method CW arcade! Listen to the 650 Hz sidetone and tap · DIT / — DAH paddles to crush falling letters. Level 1–2 shows hints while your ear locks in!',
+  'Koch Method CW arcade! Crisp 600 Hz telegraph tone with Slow / Med / Fast speed selector — tap · DIT / — DAH paddles to crush falling letters!',
   'Assembler Barrel-Shifter! Slide register rows (x1–x4) left/right (ROL / ROR) to align every colored bitfield into the TARGET mask, then slam ⚡ FUSE (OR)!',
-  'Audio-First Morse Copy! Each falling signal broadcasts 650 Hz CW audio — listen closely and tap the matching letter to decode & crush it!',
+  'Audio-First Morse Copy! Crisp 600 Hz CW broadcasts with Slow / Med / Fast speed selector & synced light flash — listen and tap the matching letter!',
 ];
+const MORSE_UNIT_SEC = [0.150, 0.092, 0.055]; // Slow (~8 WPM), Med (~13 WPM), Fast (~22 WPM)
+const MORSE_SPEED_SHORT = ['🐢 SLOW', '⚡ MED', '🚀 FAST'];
+const MORSE_SPEED_LONG  = ['🐢 SLOW · 8 WPM', '⚡ MED · 13 WPM', '🚀 FAST · 22 WPM'];
 const PKT_ACTIVE = 1, PKT_HEX = 2, PKT_GOLDEN = 4, PKT_BOSS = 8;
 const MAX_PACKETS = 16, MAX_FLOATERS = 24, MAX_QUADS = 1024;
 const PKT_STRIDE_U32 = 9, FLT_STRIDE_U32 = 9, SFX_STRIDE_U32 = 3;
@@ -112,6 +115,7 @@ function hydrateSaveIntoWasm() {
   saveView[9] = raw.soundOn === false ? 0 : 1;
   saveView[10] = raw.musicOn === false ? 0 : 1;
   saveView[11] = (raw.gameMode | 0) % 4;
+  saveView[12] = (raw.morseSpeed != null ? (raw.morseSpeed | 0) : 1) % 3;
 }
 
 function persistWasmSave() {
@@ -135,6 +139,7 @@ function persistWasmSave() {
     soundOn: saveView[9] !== 0,
     musicOn: saveView[10] !== 0,
     gameMode: saveView[11] >>> 0,
+    morseSpeed: saveView[12] >>> 0,
   };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(obj)); } catch {}
 }
@@ -210,27 +215,42 @@ function tone(freq, dur, type = 'sine', vol = 0.22, delay = 0, slideTo = 0) {
 }
 
 
-/* True flat-top CW Morse telegraph tone (5ms attack -> 100% flat sustain -> 5ms release, 700 Hz) */
+/* True flat-top 600 Hz CW telegraph tone (3ms attack -> 100% flat sustain -> 3ms release) + synced signal light */
 const activeCwNodes = [];
+const activeCwTimers = [];
+function setCwLamp(on) {
+  const led = $('bcx-cw-led');
+  const rep = $('bcx-rx-replay');
+  if (led) led.classList.toggle('is-cw-lit', on);
+  if (rep) rep.classList.toggle('is-cw-lit', on);
+}
 function stopActiveCw() {
   while (activeCwNodes.length) {
     const n = activeCwNodes.pop();
     try { n.stop(); n.disconnect(); } catch {}
   }
+  while (activeCwTimers.length) {
+    clearTimeout(activeCwTimers.pop());
+  }
+  setCwLamp(false);
+}
+function getMorseUnitSec() {
+  const idx = W ? (W.bcw_morse_speed() % 3) : 1;
+  return MORSE_UNIT_SEC[idx] || 0.092;
 }
 
-function cwPulse(durSec, vol = 0.36, delaySec = 0) {
+function cwPulse(durSec, vol = 0.50, delaySec = 0) {
   const ac = ensureAudio();
   if (!ac || !masterGain) return;
   const t0 = ac.currentTime + delaySec;
-  const ramp = 0.005;
-  const holdEnd = Math.max(t0 + ramp + 0.01, t0 + durSec - ramp);
+  const ramp = 0.003;
+  const holdEnd = Math.max(t0 + ramp + 0.008, t0 + durSec - ramp);
   const tEnd = holdEnd + ramp;
 
   const osc = ac.createOscillator();
   const g = ac.createGain();
   osc.type = 'sine';
-  osc.frequency.setValueAtTime(700, t0);
+  osc.frequency.setValueAtTime(600, t0);
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.linearRampToValueAtTime(vol, t0 + ramp);
   g.gain.setValueAtTime(vol, holdEnd);
@@ -239,12 +259,18 @@ function cwPulse(durSec, vol = 0.36, delaySec = 0) {
   osc.connect(g);
   g.connect(masterGain);
   osc.start(t0);
-  osc.stop(tEnd + 0.01);
+  osc.stop(tEnd + 0.008);
   activeCwNodes.push(osc);
   osc.onended = () => {
     const idx = activeCwNodes.indexOf(osc);
     if (idx >= 0) activeCwNodes.splice(idx, 1);
   };
+
+  // Synced visual light signal flash (matches DiMorse light signal)
+  const onMs = Math.max(0, Math.round(delaySec * 1000));
+  const offMs = Math.max(onMs + 15, Math.round((delaySec + durSec) * 1000));
+  activeCwTimers.push(setTimeout(() => setCwLamp(true), onMs));
+  activeCwTimers.push(setTimeout(() => setCwLamp(false), offMs));
 }
 
 function scheduleMusicStep(t, step) {
@@ -432,18 +458,22 @@ function drainSfxQueue() {
       case 19: // CRATE_TAP
         tone(320 + arg0 * 130, 0.09, 'triangle', 0.24, 0, 420 + arg0 * 150);
         break;
-      case 21: // MORSE_DIT: crisp 80ms flat-top 700 Hz CW dit
-        cwPulse(0.080, 0.38, 0);
+      case 21: { // MORSE_DIT: crisp 600 Hz flat-top CW dit at selected speed
+        const u = getMorseUnitSec();
+        cwPulse(u, 0.50, 0);
         break;
-      case 22: // MORSE_DAH: sustained 240ms (3:1 ratio) flat-top 700 Hz CW dah
-        cwPulse(0.240, 0.38, 0);
+      }
+      case 22: { // MORSE_DAH: sustained 3:1 600 Hz flat-top CW dah at selected speed
+        const u = getMorseUnitSec();
+        cwPulse(u * 3, 0.50, 0);
         break;
-      case 23: { // MORSE_PLAY: strict ITU 1:3:1 CW character broadcast (80ms dit, 240ms dah, 80ms gap)
+      }
+      case 23: { // MORSE_PLAY: strict ITU 1:3:1 600 Hz CW broadcast at selected speed
         stopActiveCw();
         const mLen = (arg1 >>> 8) & 7;
         const mBits = arg1 & 0xFF;
-        const vol = W.bcw_game_mode() === MODE_MORSE_RX ? 0.42 : 0.22;
-        const unit = 0.080;
+        const vol = W.bcw_game_mode() === MODE_MORSE_RX ? 0.56 : 0.38;
+        const unit = getMorseUnitSec();
         let off = 0.03;
         for (let b = 0; b < mLen; b++) {
           const isDah = ((mBits >> (mLen - 1 - b)) & 1) !== 0;
@@ -706,7 +736,15 @@ function syncHudAndKeys() {
   $('bcx-morse-deck').hidden = mode !== MODE_MORSE;
   $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
   $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX;
-  if (musicGain) musicGain.gain.value = (mode === MODE_MORSE_RX) ? 0.10 : 0.38;
+  if (musicGain) {
+    musicGain.gain.value = (mode === MODE_MORSE_RX) ? 0.07 : (mode === MODE_MORSE ? 0.14 : 0.38);
+  }
+  const mSpeed = W.bcw_morse_speed() % 3;
+  const isMorse = mode === MODE_MORSE || mode === MODE_MORSE_RX;
+  $('bcx-cw-led').hidden = !isMorse;
+  $('bcx-morse-speed-pill').hidden = !isMorse;
+  $('bcx-morse-speed-pill').textContent = MORSE_SPEED_SHORT[mSpeed];
+  $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
   $('bcx-gamemode-btn').textContent = MODE_LABELS[mode] || MODE_LABELS[0];
   document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
     btn.classList.toggle('is-active', Number(btn.dataset.mode) === mode);
@@ -718,12 +756,12 @@ function syncHudAndKeys() {
     let mStr = '';
     for (let i = 0; i < mLen; i++) mStr += memU8[morsePtrU8 + i] === 45 ? '—' : '·';
     $('bcx-reg-val').textContent = mStr || '—';
-    $('bcx-reg-hex').textContent = 'CW 650Hz';
+    $('bcx-reg-hex').textContent = '600Hz';
     $('bcx-reg-caret').hidden = true;
     $('bcx-reg-enter').hidden = mLen === 0;
   } else if (mode === MODE_MORSE_RX) {
     $('bcx-reg-val').textContent = '🎧 LISTEN';
-    $('bcx-reg-hex').textContent = 'CW RX 650Hz';
+    $('bcx-reg-hex').textContent = '600Hz';
     $('bcx-reg-caret').hidden = true;
     $('bcx-reg-enter').hidden = true;
     syncRxButtons();
@@ -1267,6 +1305,15 @@ function wireEvents() {
     ensureAudio();
     selectGameMode((W.bcw_game_mode() + 1) % 4);
   });
+  const cycleMorseSpeed = () => {
+    if (!W) return;
+    ensureAudio();
+    W.bcw_set_morse_speed((W.bcw_morse_speed() + 1) % 3);
+    persistWasmSave();
+    syncHudAndKeys();
+  };
+  $('bcx-morse-speed-pill').addEventListener('click', cycleMorseSpeed);
+  $('bcx-morse-speed-btn').addEventListener('click', cycleMorseSpeed);
 
   // Morse Iambic Paddles (instant pointerdown)
   $('bcx-morse-dit').addEventListener('pointerdown', (e) => {
@@ -1476,7 +1523,7 @@ async function boot() {
   let seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0;
   try { const r = new Uint32Array(1); crypto.getRandomValues(r); seed = (r[0] ^ seed) >>> 0; } catch {}
   W.bcw_init(seed || 0x51F15EED);
-  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 12);
+  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 13);
   morsePtrU8 = W.bcw_morse_ptr();
   shiftRowsPtrU32 = W.bcw_shift_rows_ptr() >>> 2;
   rxChoicesPtrU8 = W.bcw_rx_choices_ptr();

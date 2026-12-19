@@ -1163,3 +1163,44 @@ html, body {
 }
 .bcx-rx-replay:active { transform: translateY(2px) scale(0.97); }
 .bcx-rx-deck[hidden] { display: none !important; }
+
+.bcx-cw-led {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1.5px solid rgba(255, 255, 255, 0.28);
+  transition: background 0.03s ease, box-shadow 0.03s ease, transform 0.03s ease;
+  flex-shrink: 0;
+}
+.bcx-cw-led.is-cw-lit {
+  background: #ff2b4a;
+  border-color: #fff;
+  box-shadow: 0 0 12px #ff2b4a, 0 0 22px #ffd43b;
+  transform: scale(1.22);
+}
+.bcx-cw-led[hidden] { display: none !important; }
+.bcx-speed-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(0, 255, 230, 0.45);
+  background: rgba(0, 255, 230, 0.14);
+  color: #e6ffff;
+  font-weight: 800;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  touch-action: manipulation;
+  white-space: nowrap;
+}
+.bcx-speed-pill:active { transform: scale(0.95); }
+.bcx-speed-pill[hidden] { display: none !important; }
+.bcx-rx-replay.is-cw-lit {
+  box-shadow: 0 4px 0 #8a4400, 0 0 26px #fff, 0 0 36px #ff2b4a;
+  filter: brightness(1.18);
+}

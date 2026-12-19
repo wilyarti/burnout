@@ -204,3 +204,13 @@ JNI_FN(void, morseRxReplay)(JNIEnv *env, jclass cls) {
   (void)env; (void)cls;
   bc_morse_rx_replay(bcw_machine_ptr());
 }
+
+JNI_FN(void, setMorseSpeed)(JNIEnv *env, jclass cls, jint speed) {
+  (void)env; (void)cls;
+  bc_set_morse_speed(bcw_machine_ptr(), (uint32_t)speed);
+}
+
+JNI_FN(jint, getMorseSpeed)(JNIEnv *env, jclass cls) {
+  (void)env; (void)cls;
+  return (jint)bcw_machine_ptr()->save.morse_speed;
+}

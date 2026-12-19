@@ -24,6 +24,11 @@
 #define BC_MODE_SHIFT       2u /* Shift Crush: Assembler barrel-shifter & bitfield packer */
 #define BC_MODE_MORSE_RX    3u /* Morse RX: Audio-first CW copy (hear sound, pick letter) */
 
+/* Morse CW speed presets (strict ITU 1:3:1 dit:dah:gap ratios) */
+#define BC_MORSE_SLOW       0u /* ~8 WPM  (150ms dit, 450ms dah) */
+#define BC_MORSE_MED        1u /* ~13 WPM (92ms dit,  276ms dah) */
+#define BC_MORSE_FAST       2u /* ~22 WPM (55ms dit,  165ms dah) */
+
 #define BC_SHIFT_MAX_ROWS   4u
 
 /* Game phases */
@@ -247,7 +252,8 @@ typedef struct {
   uint32_t target_mode;    /* 0 = RANDOM (any), 1 = SEQUENTIAL */
   uint32_t sound_on;       /* 0/1 */
   uint32_t music_on;       /* 0/1 */
-  uint32_t game_mode;      /* BC_MODE_* (0=Binary, 1=Morse, 2=Shift) */
+  uint32_t game_mode;      /* BC_MODE_* (0=Binary, 1=Morse, 2=Shift, 3=MorseRX) */
+  uint32_t morse_speed;    /* BC_MORSE_SLOW(0) / MED(1) / FAST(2) */
 } bc_save_t;
 
 /* Single Mega-Struct holding 100% of game state (zero malloc, zero hidden static state) */
@@ -366,6 +372,7 @@ uint32_t bc_level_bits(uint32_t lv);
 uint32_t bc_active_target_id(const bc_machine_t *m);
 float    bc_current_bpm(const bc_machine_t *m);
 void     bc_set_game_mode(bc_machine_t *m, uint32_t mode);
+void     bc_set_morse_speed(bc_machine_t *m, uint32_t speed);
 void     bc_morse_tap(bc_machine_t *m, uint32_t is_dah);
 uint32_t bc_morse_commit(bc_machine_t *m);
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
