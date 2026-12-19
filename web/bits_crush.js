@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.195';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.196';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261220.195';
+const WASM_URL = './bits_crush.wasm?v=20261220.196';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -2276,16 +2276,53 @@ function wireEvents() {
   if ($('bcx-laser-bar-pill')) $('bcx-laser-bar-pill').addEventListener('click', toggleLaserBar);
   if ($('bcx-laser-bar-btn')) $('bcx-laser-bar-btn').addEventListener('click', toggleLaserBar);
 
-  // Tap directly on the bottom RF Frame Encoder / Laser Burst bar on canvas to toggle
+  // Arena canvas pointer events: bottom bar tap-to-toggle + desktop mouse Left=DIT / Right=DAH
+  const isDesktopMouse = (e) => e.pointerType === 'mouse' && (typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches);
   $('bcx-canvas').addEventListener('pointerdown', (e) => {
-    if (!W || !bottomBarRect || W.bcw_phase() !== PHASE_PLAYING) return;
+    if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-overlay').hidden;
+    if (modalOpen) return;
+
     const rect = $('bcx-canvas').getBoundingClientRect();
     const cx = e.clientX - rect.left;
     const cy = e.clientY - rect.top;
-    if (cx >= bottomBarRect.x && cx <= bottomBarRect.x + bottomBarRect.w &&
+
+    // 1. Bottom RF Frame Encoder / Laser Burst bar toggle takes priority
+    if (bottomBarRect &&
+        cx >= bottomBarRect.x && cx <= bottomBarRect.x + bottomBarRect.w &&
         cy >= bottomBarRect.y && cy <= bottomBarRect.y + bottomBarRect.h) {
+      if (e.button === 0 || e.pointerType !== 'mouse') {
+        e.preventDefault();
+        toggleLaserBar();
+      }
+      return;
+    }
+
+    // 2. Desktop mouse keying inside the arena target area: Left-click = DIT, Right-click = DAH
+    const mode = W.bcw_game_mode();
+    if (isDesktopMouse(e) && (mode === MODE_MORSE || mode === MODE_PANGRAM)) {
+      if (e.button === 0) {
+        e.preventDefault();
+        ensureAudio();
+        W.bcw_morse_tap(0);
+        drainSfxQueue();
+        triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
+        syncHudAndKeys();
+      } else if (e.button === 2) {
+        e.preventDefault();
+        ensureAudio();
+        W.bcw_morse_tap(1);
+        drainSfxQueue();
+        triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.90);
+        syncHudAndKeys();
+      }
+    }
+  });
+  $('bcx-canvas').addEventListener('contextmenu', (e) => {
+    if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
+    const mode = W.bcw_game_mode();
+    if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
       e.preventDefault();
-      toggleLaserBar();
     }
   });
 
