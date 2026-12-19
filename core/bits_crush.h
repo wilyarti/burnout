@@ -1,0 +1,331 @@
+/* BURNOUT: BITS CRUSH — Freestanding C99 Core (Zero malloc, Single g_machine Mega-Struct).
+ * Compiles to standalone WASM32 (-nostdlib -ffreestanding) and native Android NDK ARM64.
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
+
+#ifndef BURNOUT_BITS_CRUSH_H
+#define BURNOUT_BITS_CRUSH_H
+
+#include <stdint.h>
+
+#define BC_LANES            5
+#define BC_FIELD_W          560.0f
+#define BC_MAX_PACKETS      16
+#define BC_MAX_LASERS       16
+#define BC_MAX_PARTICLES    512
+#define BC_MAX_RINGS        24
+#define BC_MAX_FLOATERS     24
+#define BC_MAX_SFX_EVENTS   32
+#define BC_MAX_PGS_EVENTS   16
+#define BC_MAX_QUADS        1024
+
+/* Game phases */
+#define BC_PHASE_TITLE      0u
+#define BC_PHASE_PLAYING    1u
+#define BC_PHASE_PAUSED     2u
+#define BC_PHASE_OVER       3u
+
+/* Packet flags */
+#define BC_PKT_ACTIVE       (1u << 0)
+#define BC_PKT_HEX          (1u << 1)
+#define BC_PKT_GOLDEN       (1u << 2)
+#define BC_PKT_BOSS         (1u << 3)
+
+/* Particle kinds */
+#define BC_PT_SHARD         0u
+#define BC_PT_STAR          1u
+#define BC_PT_COIN          2u /* magnetic coin flying to coin counter */
+#define BC_PT_SPARK         3u
+
+/* Passive bitmask flags */
+#define BC_PASSIVE_SHIELD_PLUS  (1u << 0)
+#define BC_PASSIVE_COMBO_EXT    (1u << 1)
+#define BC_PASSIVE_FEVER_FAST   (1u << 2)
+#define BC_PASSIVE_GOLD_MAGNET  (1u << 3)
+#define BC_PASSIVE_SLOT_LUCK    (1u << 4)
+#define BC_PASSIVE_FAST_BONUS   (1u << 5)
+#define BC_PASSIVE_FROST_CAP    (1u << 6)
+#define BC_PASSIVE_PRISM_FX     (1u << 7)
+
+/* Power-up kinds */
+#define BC_PWR_EMP          0u
+#define BC_PWR_FREEZE       1u
+#define BC_PWR_ZAP          2u
+#define BC_PWR_FEVER        3u
+
+/* SFX + Haptic event types emitted by C99 core */
+#define BC_SFX_BIT_ON       1u
+#define BC_SFX_BIT_OFF      2u
+#define BC_SFX_TYPE_KEY     3u
+#define BC_SFX_MATCH        4u
+#define BC_SFX_MULTI_KILL   5u
+#define BC_SFX_COIN         6u
+#define BC_SFX_FEVER        7u
+#define BC_SFX_BOSS_SPAWN   8u
+#define BC_SFX_LEVEL_UP     9u
+#define BC_SFX_DAMAGE       10u
+#define BC_SFX_WRONG        11u
+#define BC_SFX_PWR_EMP      12u
+#define BC_SFX_PWR_FREEZE   13u
+#define BC_SFX_PWR_ZAP      14u
+#define BC_SFX_CLEAR        15u
+#define BC_SFX_TAB_HOP      16u
+#define BC_SFX_SLOT_WIN     17u
+#define BC_SFX_JACKPOT      18u
+#define BC_SFX_CRATE_TAP    19u
+#define BC_SFX_CRATE_OPEN   20u
+
+/* Google Play Games Services v2 events emitted by C99 core */
+#define BC_PGS_SUBMIT_SCORE     1u
+#define BC_PGS_UNLOCK_ACH       2u
+#define BC_PGS_INCREMENT_ACH    3u
+#define BC_PGS_CLOUD_SAVE       4u
+
+/* Achievement IDs */
+#define BC_ACH_FIRST_CRUSH      1u
+#define BC_ACH_CHAIN_10         2u
+#define BC_ACH_CHAIN_25         3u
+#define BC_ACH_FIRST_BOSS       4u
+#define BC_ACH_BOSS_5           5u
+#define BC_ACH_SUGAR_FEVER      6u
+#define BC_ACH_BYTE_MASTER      7u
+#define BC_ACH_MYTHIC_JACKPOT   8u
+
+/* GPU Quad kinds for WebGL2 / GLES3 instanced renderer */
+#define BC_QUAD_PACKET          0u
+#define BC_QUAD_LASER           1u
+#define BC_QUAD_RING            2u
+#define BC_QUAD_SHARD           3u
+#define BC_QUAD_STAR            4u
+#define BC_QUAD_COIN            5u
+#define BC_QUAD_HALO            6u
+#define BC_QUAD_EMITTER         7u
+
+/* Callout codes for crisp overlay text */
+#define BC_CALL_PTS             0u
+#define BC_CALL_SWEET           1u
+#define BC_CALL_TASTY           2u
+#define BC_CALL_DELICIOUS       3u
+#define BC_CALL_DIVINE          4u
+#define BC_CALL_SUGAR_CRUSH     5u
+#define BC_CALL_UNSTOPPABLE     6u
+#define BC_CALL_GODLIKE         7u
+#define BC_CALL_MULTI           8u
+#define BC_CALL_BOSS_CRUSHED    9u
+#define BC_CALL_SHIELD_HIT      10u
+#define BC_CALL_BOSS_ESCAPED    11u
+#define BC_CALL_MISS            12u
+#define BC_CALL_FEVER           13u
+#define BC_CALL_FREEZE          14u
+#define BC_CALL_EMP_PUSH        15u
+#define BC_CALL_FREE_SPIN       16u
+#define BC_CALL_LEVEL_UP        17u
+
+typedef struct {
+  uint32_t id;
+  uint32_t flags;
+  uint32_t lane;
+  uint32_t val;
+  uint32_t boss_bits;
+  float    y;
+  float    speed;
+  float    born_ms;
+  float    scale;
+} bc_packet_t;
+
+typedef struct {
+  uint32_t active;
+  uint32_t color_rgba;
+  float    x1, y1, x2, y2;
+  float    life_ms;
+  float    max_ms;
+} bc_laser_t;
+
+typedef struct {
+  uint32_t active;
+  uint32_t kind;
+  uint32_t color_rgba;
+  float    x, y, vx, vy;
+  float    r;
+  float    rot;
+  float    vrot;
+  float    life_ms;
+  float    max_ms;
+} bc_particle_t;
+
+typedef struct {
+  uint32_t active;
+  uint32_t color_rgba;
+  float    x, y;
+  float    r, max_r;
+  float    life_ms;
+  float    max_ms;
+} bc_ring_t;
+
+typedef struct {
+  uint32_t active;
+  uint32_t code;
+  uint32_t arg0;       /* points / multi / level / wrong val */
+  uint32_t arg1;       /* coins / timing tier */
+  uint32_t color_rgba;
+  float    x, y;
+  float    life_ms;
+  float    max_ms;
+} bc_floater_t;
+
+typedef struct {
+  uint32_t type;
+  uint32_t arg0;
+  uint32_t arg1;
+} bc_sfx_event_t;
+
+typedef struct {
+  uint32_t type;
+  uint32_t id;
+  uint32_t value;
+} bc_pgs_event_t;
+
+/* Packed 12-float GPU instance quad (48 bytes) for zero-copy WebGL2 / GLES3 upload */
+typedef struct {
+  float x, y, w, h;        /* center x,y and size w,h in field coords */
+  float r, g, b, a;        /* linear RGBA color */
+  float kind;              /* BC_QUAD_* */
+  float rot;               /* radians */
+  float p0;                /* extra param (glow / progress / shine) */
+  float p1;                /* extra param (boss / gold / active flags) */
+} bc_quad_t;
+
+/* Packed 16-float Post-FX uniform block (64 bytes) for GPU shaders */
+typedef struct {
+  float time_sec;
+  float field_w;
+  float field_h;
+  float danger_y;
+  float shake_x;
+  float shake_y;
+  float chroma_amt;        /* 0..1 RGB chromatic aberration burst */
+  float fever_amt;         /* 0..1 Sugar Fever hyper-warp */
+  float freeze_amt;        /* 0..1 Time Freeze frost overlay */
+  float beat_pulse;        /* 0..1 synced to soundtrack kick drum */
+  float shock_x;           /* 0..1 normalized UV shockwave center X */
+  float shock_y;           /* 0..1 normalized UV shockwave center Y */
+  float shock_t;           /* 0..1 shockwave expansion progress (0=inactive) */
+  float boss_amt;          /* 0..1 Gatekeeper red/gold tension */
+  float flash_amt;         /* 0..1 white/gold screen impact flash */
+  float hitstop_amt;       /* 0..1 micro freeze-frame intensity */
+} bc_postfx_t;
+
+/* Persistent profile/save data stored inside g_machine (flat, zero-malloc) */
+typedef struct {
+  uint32_t best_score;
+  uint32_t best_level;
+  uint32_t coins;
+  uint32_t spins;
+  uint32_t crates;
+  uint32_t passives_mask;
+  uint32_t total_crates_opened;
+  uint32_t hex_mode;       /* 0 = DEC, 1 = HEX (never mixed) */
+  uint32_t target_mode;    /* 0 = RANDOM (any), 1 = SEQUENTIAL */
+  uint32_t sound_on;       /* 0/1 */
+  uint32_t music_on;       /* 0/1 */
+} bc_save_t;
+
+/* Single Mega-Struct holding 100% of game state (zero malloc, zero hidden static state) */
+typedef struct {
+  uint32_t phase;
+  uint32_t reg;
+  uint32_t typed_len;
+  uint8_t  typed_bits[8];  /* '0' or '1' characters */
+
+  uint32_t score;
+  uint32_t run_coins;
+  uint32_t level;
+  uint32_t level_clears;
+  uint32_t gatekeeper_active;
+  uint32_t gatekeepers_beaten;
+  uint32_t shields;
+  uint32_t max_shields;
+  uint32_t combo;
+  uint32_t max_combo;
+  uint32_t total_clears;
+  uint32_t next_id;
+
+  float    now_ms;
+  float    last_kill_ms;
+  float    fastest_ms;
+  float    combo_ms;
+  float    combo_max_ms;
+  float    fever;          /* 0..100 */
+  float    fever_ms;       /* >0 when active */
+  float    freeze_ms;      /* >0 when active */
+  float    spawn_timer_ms;
+  float    shake_ms;
+  float    shake_mag;
+  float    hitstop_ms;
+  float    chroma_ms;
+  float    flash_ms;
+  float    shock_ms;
+  float    shock_max_ms;
+  float    shock_x;
+  float    shock_y;
+  float    field_h;
+  float    danger_y;
+  float    beat_phase;
+
+  uint32_t pwr[4];         /* emp, freeze, zap, fever */
+  uint32_t crate_taps;
+  uint32_t last_slot_syms[3];
+  uint32_t last_slot_tier; /* 0=consolation, 1=pair, 2=triple */
+  uint32_t last_crate_passive; /* 0..7 or 255 if power pack */
+  uint32_t rng_state;
+
+  bc_save_t save;
+
+  bc_packet_t   packets[BC_MAX_PACKETS];
+  bc_laser_t    lasers[BC_MAX_LASERS];
+  bc_particle_t particles[BC_MAX_PARTICLES];
+  bc_ring_t     rings[BC_MAX_RINGS];
+  bc_floater_t  floaters[BC_MAX_FLOATERS];
+
+  bc_sfx_event_t sfx_queue[BC_MAX_SFX_EVENTS];
+  uint32_t       sfx_count;
+
+  bc_pgs_event_t pgs_queue[BC_MAX_PGS_EVENTS];
+  uint32_t       pgs_count;
+
+  /* Zero-copy GPU render outputs rebuilt each tick */
+  bc_quad_t   quads[BC_MAX_QUADS];
+  uint32_t    quad_count;
+  bc_postfx_t postfx;
+} bc_machine_t;
+
+/* Pure C99 logic API (all state passed via bc_machine_t *m) */
+void     bc_init(bc_machine_t *m, uint32_t seed);
+void     bc_start_run(bc_machine_t *m);
+void     bc_set_field_height(bc_machine_t *m, float field_h);
+void     bc_step(bc_machine_t *m, float dt_ms);
+
+void     bc_flip_bit(bc_machine_t *m, uint32_t bit);
+void     bc_type_bit(bc_machine_t *m, uint32_t bit_val);
+void     bc_backspace(bc_machine_t *m);
+void     bc_tab_nibble(bc_machine_t *m);
+void     bc_esc_delete_nibble(bc_machine_t *m);
+void     bc_clear_reg(bc_machine_t *m);
+uint32_t bc_submit_encoder(bc_machine_t *m);
+uint32_t bc_use_powerup(bc_machine_t *m, uint32_t kind);
+
+void     bc_toggle_hex_mode(bc_machine_t *m);
+void     bc_toggle_target_mode(bc_machine_t *m);
+void     bc_set_paused(bc_machine_t *m, uint32_t paused);
+
+uint32_t bc_spin_slots(bc_machine_t *m, uint32_t use_coins);
+uint32_t bc_tap_crate(bc_machine_t *m);
+uint32_t bc_buy_crate(bc_machine_t *m);
+
+uint32_t bc_enabled_bits(const bc_machine_t *m);
+uint32_t bc_level_clears_target(uint32_t lv);
+uint32_t bc_level_bits(uint32_t lv);
+uint32_t bc_active_target_id(const bc_machine_t *m);
+float    bc_current_bpm(const bc_machine_t *m);
+void     bc_build_gpu_frame(bc_machine_t *m);
+
+#endif /* BURNOUT_BITS_CRUSH_H */
