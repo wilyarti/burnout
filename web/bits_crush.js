@@ -88,6 +88,7 @@ function loadSave() {
     spins: 1,
     crates: 1,
     soundOn: true,
+    musicOn: true,
     fmtHex: false,
     passives: [],
     totalCratesOpened: 0,
@@ -110,6 +111,8 @@ const hasPassive = (id) => save.passives.includes(id);
 /* ---------- Procedural Web Audio Synthesizer (Zero TTS / Zero External Files) ---------- */
 let audioCtx = null;
 let masterGain = null;
+let musicGain = null;
+let noiseBuf = null;
 const PENTATONIC = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5, 1567.98, 1760.0];
 const BIT_NOTES  = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
 
@@ -122,6 +125,14 @@ function ensureAudio() {
     masterGain = audioCtx.createGain();
     masterGain.gain.value = 0.42;
     masterGain.connect(audioCtx.destination);
+    musicGain = audioCtx.createGain();
+    musicGain.gain.value = 0.38;
+    musicGain.connect(masterGain);
+    // Reusable 0.5s white noise buffer for hats/snares
+    const len = Math.floor(audioCtx.sampleRate * 0.5);
+    noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const ch = noiseBuf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
   }
   if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
   return audioCtx;
@@ -233,6 +244,184 @@ function sfxCrateOpen() {
   sfxJackpot();
 }
 
+/* ---------- Additive Adaptive Arcade Soundtrack (Speeds Up With Levels) ---------- */
+// 4-bar C-major / A-minor progression (harmonizes with BIT_NOTES & PENTATONIC SFX):
+// Bar 0: Am (A-C-E), Bar 1: F (F-A-C), Bar 2: C (C-E-G), Bar 3: G (G-B-D)
+const MUSIC_BASS = [110.00, 87.31, 130.81, 98.00]; // A2, F2, C3, G2
+const MUSIC_CHORDS = [
+  [220.00, 261.63, 329.63, 440.00], // Am
+  [174.61, 220.00, 261.63, 349.23], // F
+  [261.63, 329.63, 392.00, 523.25], // C
+  [196.00, 246.94, 293.66, 392.00], // G
+];
+const LEAD_NOTES = [
+  523.25, 0, 659.25, 0, 783.99, 0, 659.25, 587.33, 523.25, 0, 440.00, 0, 523.25, 0, 659.25, 0,
+  523.25, 0, 659.25, 0, 698.46, 0, 659.25, 523.25, 440.00, 0, 523.25, 0, 698.46, 0, 659.25, 0,
+  783.99, 0, 659.25, 0, 523.25, 0, 659.25, 783.99, 1046.5, 0, 783.99, 0, 659.25, 0, 523.25, 0,
+  783.99, 0, 880.00, 0, 783.99, 0, 659.25, 587.33, 587.33, 0, 659.25, 0, 783.99, 0, 0, 0,
+];
+const BOSS_LEAD = [
+  440.00, 440.00, 0, 523.25, 493.88, 0, 440.00, 0, 392.00, 0, 440.00, 523.25, 659.25, 0, 587.33, 0,
+];
+
+let musicStep = 0;
+let nextNoteAt = 0;
+let musicTimer = null;
+
+function currentMusicBpm() {
+  let bpm = Math.min(168, 114 + (state.level - 1) * 7);
+  if (state.feverMs > 0) bpm += 12;
+  if (state.gatekeeperActive) bpm += 8;
+  if (state.freezeMs > 0) bpm *= 0.68;
+  return bpm;
+}
+
+function playAdditiveNote(ac, freq, at, dur, vol, harmonics) {
+  if (!musicGain || freq <= 0) return;
+  for (const [mult, amp, type] of harmonics) {
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = type || 'sine';
+    osc.frequency.setValueAtTime(freq * mult, at);
+    const peak = vol * amp;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.linearRampToValueAtTime(peak, at + 0.009);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    osc.connect(g);
+    g.connect(musicGain);
+    osc.start(at);
+    osc.stop(at + dur + 0.02);
+  }
+}
+
+function playKick(ac, at, vol) {
+  if (!musicGain) return;
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(142, at);
+  osc.frequency.exponentialRampToValueAtTime(42, at + 0.11);
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
+  osc.connect(g);
+  g.connect(musicGain);
+  osc.start(at);
+  osc.stop(at + 0.15);
+}
+
+function playNoiseHit(ac, at, dur, vol, hpFreq) {
+  if (!musicGain || !noiseBuf) return;
+  const src = ac.createBufferSource();
+  src.buffer = noiseBuf;
+  const filt = ac.createBiquadFilter();
+  filt.type = 'highpass';
+  filt.frequency.setValueAtTime(hpFreq, at);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(vol, at);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  src.connect(filt);
+  filt.connect(g);
+  g.connect(musicGain);
+  src.start(at);
+  src.stop(at + dur + 0.01);
+}
+
+function scheduleMusicStep(ac, step, at, stepDur) {
+  const bar = Math.floor(step / 16) % 4;
+  const s16 = step % 16;
+  const lv = state.level;
+  const fever = state.feverMs > 0;
+  const boss = state.gatekeeperActive;
+
+  // LAYER 1 (Lv 1+): Kick + Additive Sub/Pulse Bass
+  if (s16 % 4 === 0 || (boss && s16 === 14)) {
+    playKick(ac, at, fever ? 0.56 : 0.46);
+  }
+  if (s16 % 2 === 0) {
+    const baseF = MUSIC_BASS[bar];
+    const oct = (s16 % 4 === 2) ? 2.0 : 1.0;
+    playAdditiveNote(ac, baseF * oct, at, stepDur * 1.65, 0.24, [
+      [1, 1.0, 'triangle'],
+      [2, 0.28, 'sine'],
+    ]);
+  }
+
+  // LAYER 2 (Lv 2+ or Combo >= 3 or Fever/Boss): Hi-Hats + Snare
+  if (lv >= 2 || state.combo >= 3 || fever || boss) {
+    if (s16 === 4 || s16 === 12) {
+      playNoiseHit(ac, at, 0.095, 0.22, 1400);
+      playAdditiveNote(ac, 185, at, 0.06, 0.14, [[1, 1.0, 'triangle']]);
+    }
+    if (s16 % 2 === 1) {
+      playNoiseHit(ac, at, s16 % 4 === 3 ? 0.055 : 0.03, 0.11, 6800);
+    }
+  }
+
+  // LAYER 3 (Lv 3+ or Combo >= 6 or Fever/Boss): Sparkly Additive 16th-Note Arpeggio
+  if (lv >= 3 || state.combo >= 6 || fever || boss) {
+    const chord = MUSIC_CHORDS[bar];
+    const arpIdx = [0, 1, 2, 3, 2, 1, 0, 2][s16 % 8];
+    const arpFreq = chord[arpIdx] * (fever ? 2 : 1);
+    playAdditiveNote(ac, arpFreq, at, stepDur * 0.9, 0.12, [
+      [1, 1.0, 'sine'],
+      [2, 0.45, 'sine'],
+      [3, 0.2, 'sine'],
+    ]);
+  }
+
+  // LAYER 4 (Lv 4+ or Fever/Boss): Catchy Additive Lead Melody
+  if (lv >= 4 || fever || boss) {
+    const f = boss ? BOSS_LEAD[s16] : LEAD_NOTES[step % 64];
+    if (f > 0) {
+      playAdditiveNote(ac, f, at, stepDur * 1.75, boss ? 0.15 : 0.13, [
+        [1, 1.0, 'triangle'],
+        [2, 0.35, 'sine'],
+        [4, 0.12, 'sine'],
+      ]);
+    }
+  }
+
+  // LAYER 5 (Lv 6+ or Sugar Fever): High-Octave Shimmer Bell Counter-Arp
+  if (lv >= 6 || fever) {
+    if (s16 === 0 || s16 === 6 || s16 === 10 || s16 === 14) {
+      const chord = MUSIC_CHORDS[bar];
+      const shimmerF = chord[(s16 >> 1) % 4] * 4;
+      playAdditiveNote(ac, shimmerF, at, stepDur * 1.4, 0.075, [
+        [1, 1.0, 'sine'],
+        [2, 0.3, 'sine'],
+      ]);
+    }
+  }
+}
+
+function tickMusicScheduler() {
+  if (state.phase !== 'playing' || !save.soundOn || !save.musicOn || document.hidden) return;
+  const ac = ensureAudio();
+  if (!ac || ac.state !== 'running') return;
+  if (nextNoteAt < ac.currentTime) nextNoteAt = ac.currentTime + 0.03;
+  const lookAhead = ac.currentTime + 0.12;
+  while (nextNoteAt < lookAhead) {
+    const stepDur = 60 / currentMusicBpm() / 4; // 16th note
+    scheduleMusicStep(ac, musicStep, nextNoteAt, stepDur);
+    nextNoteAt += stepDur;
+    musicStep = (musicStep + 1) % 64;
+  }
+}
+
+function startMusicLoop() {
+  if (musicTimer) return;
+  musicStep = 0;
+  nextNoteAt = 0;
+  musicTimer = setInterval(tickMusicScheduler, 35);
+}
+
+function stopMusicLoop() {
+  if (musicTimer) {
+    clearInterval(musicTimer);
+    musicTimer = null;
+  }
+}
+
 /* ---------- Game State ---------- */
 const state = {
   phase: 'title', // 'title' | 'playing' | 'paused' | 'over'
@@ -318,6 +507,7 @@ function startNewRun() {
   $('bcx-overlay').hidden = true;
   $('bcx-boss-alert').hidden = true;
   spawnPacket();
+  startMusicLoop();
   renderAllUi();
 }
 
@@ -633,6 +823,7 @@ function onPacketBreach(p) {
 
 function endRun() {
   state.phase = 'over';
+  stopMusicLoop();
   state.gatekeeperActive = false;
   $('bcx-boss-alert').hidden = true;
   if (state.score > save.bestScore) save.bestScore = state.score;
@@ -1089,6 +1280,8 @@ function renderAllUi() {
   $('bcx-slot-btn').classList.toggle('has-alert', save.spins > 0);
   $('bcx-loot-btn').classList.toggle('has-alert', save.crates > 0);
   $('bcx-fmt-btn').textContent = save.fmtHex ? 'HEX' : 'DEC';
+  $('bcx-music-btn').textContent = (save.soundOn && save.musicOn) ? '🎵' : '🔕';
+  $('bcx-music-btn').setAttribute('aria-pressed', String(save.soundOn && save.musicOn));
   $('bcx-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
   $('bcx-sound-btn').setAttribute('aria-pressed', String(save.soundOn));
 
@@ -1455,8 +1648,15 @@ $('bcx-fmt-btn').addEventListener('click', () => {
   persistSave();
   renderAllUi();
 });
+$('bcx-music-btn').addEventListener('click', () => {
+  save.musicOn = !save.musicOn;
+  if (save.musicOn && state.phase === 'playing') { ensureAudio(); startMusicLoop(); }
+  persistSave();
+  renderAllUi();
+});
 $('bcx-sound-btn').addEventListener('click', () => {
   save.soundOn = !save.soundOn;
+  if (save.soundOn && save.musicOn && state.phase === 'playing') { ensureAudio(); startMusicLoop(); }
   persistSave();
   renderAllUi();
 });
@@ -1536,6 +1736,8 @@ window.addEventListener('keydown', (e) => {
   } else if (e.key === 'c' || e.key === 'C') {
     e.preventDefault();
     clearReg();
+  } else if (e.key === 'm' || e.key === 'M') {
+    $('bcx-music-btn').click();
   } else if (e.key === 'p' || e.key === 'P') {
     $('bcx-pause-btn').click();
   }
