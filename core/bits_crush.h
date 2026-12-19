@@ -276,7 +276,8 @@ typedef struct {
   uint32_t last_slot_syms[3];
   uint32_t last_slot_tier; /* 0=consolation, 1=pair, 2=triple */
   uint32_t last_crate_passive; /* 0..7 or 255 if power pack */
-  uint32_t rng_state;
+  uint64_t rng_state;
+  uint32_t last_spawn_val;
 
   bc_save_t save;
 
@@ -295,6 +296,7 @@ typedef struct {
   /* Zero-copy GPU render outputs rebuilt each tick */
   bc_quad_t   quads[BC_MAX_QUADS];
   uint32_t    quad_count;
+  uint32_t    opaque_quad_count;
   bc_postfx_t postfx;
 } bc_machine_t;
 
