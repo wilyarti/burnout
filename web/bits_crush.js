@@ -28,14 +28,14 @@ const CANDY_CALLOUTS = ['SWEET!', 'TASTY!', 'DELICIOUS!', 'DIVINE!', 'SUGAR CRUS
 
 // Slow, long-level progression curve (with higher-level Gatekeeper right before Level Up)
 const LEVEL_DEFS = [
-  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 26, spawnMs: 2550, hexChance: 0.18, bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: true  },
-  { lv: 2, name: '4-BIT HEX', bits: 4, maxVal: 15,  clears: 26, speed: 29, spawnMs: 2400, hexChance: 0.30, bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: true  },
-  { lv: 3, name: '5-BIT',     bits: 5, maxVal: 23,  clears: 30, speed: 32, spawnMs: 2250, hexChance: 0.36, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: true  },
-  { lv: 4, name: '5-BIT+',    bits: 5, maxVal: 31,  clears: 35, speed: 35, spawnMs: 2150, hexChance: 0.40, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
-  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 37, spawnMs: 2050, hexChance: 0.45, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: true  },
-  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 39, spawnMs: 1980, hexChance: 0.50, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
-  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 41, spawnMs: 1900, hexChance: 0.50, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
-  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1820, hexChance: 0.55, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
+  { lv: 1, name: '3-BIT',     bits: 3, maxVal: 7,   clears: 22, speed: 20, spawnMs: 1450, hexChance: 0.18, bossBits: 5, bossMin: 16,  bossMax: 31,  bossHex: true  },
+  { lv: 2, name: '4-BIT HEX', bits: 4, maxVal: 15,  clears: 26, speed: 23, spawnMs: 1420, hexChance: 0.30, bossBits: 6, bossMin: 33,  bossMax: 63,  bossHex: true  },
+  { lv: 3, name: '5-BIT',     bits: 5, maxVal: 23,  clears: 30, speed: 27, spawnMs: 1480, hexChance: 0.36, bossBits: 7, bossMin: 65,  bossMax: 127, bossHex: true  },
+  { lv: 4, name: '5-BIT+',    bits: 5, maxVal: 31,  clears: 35, speed: 31, spawnMs: 1500, hexChance: 0.40, bossBits: 7, bossMin: 70,  bossMax: 127, bossHex: true  },
+  { lv: 5, name: '6-BIT',     bits: 6, maxVal: 63,  clears: 40, speed: 34, spawnMs: 1520, hexChance: 0.45, bossBits: 8, bossMin: 130, bossMax: 255, bossHex: true  },
+  { lv: 6, name: '6-BIT HEX', bits: 6, maxVal: 63,  clears: 45, speed: 37, spawnMs: 1500, hexChance: 0.50, bossBits: 8, bossMin: 140, bossMax: 255, bossHex: true  },
+  { lv: 7, name: '7-BIT',     bits: 7, maxVal: 127, clears: 50, speed: 40, spawnMs: 1460, hexChance: 0.50, bossBits: 8, bossMin: 165, bossMax: 255, bossHex: true  },
+  { lv: 8, name: '8-BIT',     bits: 8, maxVal: 255, clears: 56, speed: 43, spawnMs: 1420, hexChance: 0.55, bossBits: 8, bossMin: 175, bossMax: 255, bossHex: true  },
 ];
 
 function getLevelDef(lv) {
@@ -513,6 +513,7 @@ function startNewRun() {
   $('bcx-settings-modal').hidden = true;
   $('bcx-boss-alert').hidden = true;
   spawnPacket();
+  spawnPacket();
   startMusicLoop();
   renderAllUi();
 }
@@ -538,13 +539,23 @@ function pickFreeLane() {
 function spawnPacket() {
   if (state.gatekeeperActive) return;
   const def = getLevelDef(state.level);
-  const maxOnScreen = state.level <= 2 ? 3 : (state.level <= 5 ? 4 : 5);
+  const maxOnScreen = state.level <= 2 ? 5 : 6;
   if (state.packets.length >= maxOnScreen) return;
 
   const lane = pickFreeLane();
-  let val = 1 + Math.floor(Math.random() * def.maxVal);
-  // 20% chance to echo an existing packet's value for juicy multi-kill double crushes!
-  if (state.packets.length > 0 && Math.random() < 0.2) {
+  // On early levels, bias heavily toward easy 1-bit & 2-bit numbers so players can chain fast!
+  const easyLv1 = [1, 2, 4, 3, 5, 6, 1, 2, 4, 7];
+  const easyLv2 = [1, 2, 4, 8, 3, 5, 6, 9, 10, 12, 7, 15];
+  let val;
+  if (state.level === 1) {
+    val = easyLv1[Math.floor(Math.random() * easyLv1.length)];
+  } else if (state.level === 2 && Math.random() < 0.72) {
+    val = easyLv2[Math.floor(Math.random() * easyLv2.length)];
+  } else {
+    val = 1 + Math.floor(Math.random() * def.maxVal);
+  }
+  // 28% chance to echo an existing packet's value for juicy multi-kill double crushes!
+  if (state.packets.length > 0 && Math.random() < 0.28) {
     val = state.packets[Math.floor(Math.random() * state.packets.length)].val;
   }
   if (val === state.reg && val > 1) val = (val ^ 1) || 1;
@@ -1296,12 +1307,15 @@ function renderKeys() {
       const body = h('span', 'bcx-key-body');
       const wt = h('span', 'bcx-key-wt', String(1 << b));
       btn.append(led, body, wt);
-      btn.addEventListener('click', () => flipBit(b));
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        flipBit(b);
+      });
       grid.append(btn);
     }
   }
   const en = enabledBitCount();
-  grid.classList.toggle('is-nibble-mode', en === 4);
   grid.classList.toggle('is-byte-mode', en === 8);
   const cursorBit = (state.phase === 'playing' && state.typedBuf.length > 0)
     ? (en - state.typedBuf.length)
