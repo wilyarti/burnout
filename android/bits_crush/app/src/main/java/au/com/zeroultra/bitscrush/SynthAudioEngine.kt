@@ -55,8 +55,8 @@ class SynthAudioEngine(context: Context) {
                     playTone(165.0, 140, 0.30f)
                     haptic(35, 160)
                 }
-                21 -> { playTone(650.0, 68, 0.35f); haptic(18, 90) }   // MORSE_DIT
-                22 -> { playTone(650.0, 200, 0.35f); haptic(55, 160) } // MORSE_DAH
+                21 -> { playCw(700.0, 80, 0.42f); haptic(18, 90) }     // MORSE_DIT
+                22 -> { playCw(700.0, 240, 0.42f); haptic(55, 160) }   // MORSE_DAH
                 24 -> { playTone(460.0, 45, 0.25f); haptic(10, 70) }   // SHIFT_SLIDE
                 25 -> { playTone(880.0, 220, 0.40f); haptic(65, 255) } // SHIFT_FUSE
                 12, 13, 14 -> { // EMP / FREEZE / ZAP
@@ -71,6 +71,46 @@ class SynthAudioEngine(context: Context) {
         val v = vibrator ?: return
         if (!v.hasVibrator()) return
         v.vibrate(VibrationEffect.createOneShot(ms, amp.coerceIn(1, 255)))
+    }
+
+
+    private fun playCw(freqHz: Double, durMs: Int, vol: Float) {
+        thread(isDaemon = true) {
+            val sr = 22050
+            val samples = (sr * durMs) / 1000
+            val ramp = (sr * 5) / 1000
+            val pcm = ShortArray(samples)
+            for (i in 0 until samples) {
+                val env = when {
+                    i < ramp -> i.toDouble() / ramp
+                    i > samples - ramp -> (samples - i).toDouble() / ramp
+                    else -> 1.0
+                }
+                val s = sin(2.0 * PI * freqHz * i.toDouble() / sr) * env * vol * Short.MAX_VALUE
+                pcm[i] = s.toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            }
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_GAME)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sr)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setBufferSizeInBytes(pcm.size * 2)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .build()
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            Thread.sleep((durMs + 30).toLong())
+            track.release()
+        }
     }
 
     private fun playTone(freqHz: Double, durMs: Int, vol: Float) {
