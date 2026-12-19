@@ -106,16 +106,16 @@ class MainActivity : AppCompatActivity() {
         return TextView(this).apply {
             this.text = text
             setTextColor(Color.parseColor(textHex))
-            textSize = 11f
+            textSize = 10f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             gravity = Gravity.CENTER
             background = makePillBg(fillHex, strokeHex, 14, 1)
-            setPadding(dp(9), dp(5), dp(9), dp(5))
+            setPadding(dp(6), dp(4), dp(6), dp(4))
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(dp(3), 0, dp(3), 0) }
+            ).apply { setMargins(dp(2), 0, dp(2), 0) }
             setOnClickListener { onClick() }
         }
     }
@@ -158,7 +158,7 @@ class MainActivity : AppCompatActivity() {
         levelScoreText = TextView(this).apply {
             text = "LV 1  0"
             setTextColor(Color.parseColor("#70F5FF"))
-            textSize = 12f
+            textSize = 11f
             typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -563,7 +563,7 @@ class MainActivity : AppCompatActivity() {
         val ituStrict = hud[23]
 
         shieldsText.text = if (shields > 0) "🛡️".repeat(shields) else "💀"
-        levelScoreText.text = "LV $level  $score"
+        levelScoreText.text = "L$level $score"
         modeBtn.text = MODE_NAMES[mode]
         speedBtn.text = "⚡ ${SPEED_NAMES[speed]}"
         keyModeBtn.text = if (keyMode == 3) "🃏 CARD" else KEY_NAMES[keyMode]

@@ -216,7 +216,7 @@ JNI_FN(jint, readPackets)(JNIEnv *env, jclass cls, jintArray outArr) {
   for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
     const bc_packet_t *p = &m->packets[i];
     if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
-    float lx = ((float)p->lane + 0.5f) * (BC_FIELD_W / (float)BC_LANES);
+    float lx = 56.0f + ((BC_FIELD_W - 112.0f) * (float)p->lane) / (float)(BC_LANES - 1u);
     tmp[count * 7 + 0] = (jint)p->id;
     tmp[count * 7 + 1] = (jint)p->lane;
     tmp[count * 7 + 2] = (jint)(lx * 100.0f);

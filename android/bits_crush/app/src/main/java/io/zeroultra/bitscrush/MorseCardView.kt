@@ -94,9 +94,9 @@ class MorseCardView(context: Context) : View(context) {
 
         // Legends + lanyard hole + center antenna
         textPaint.color = Color.argb(230, 238, 229, 200)
-        textPaint.textSize = (11f * sy).coerceIn(10f * dp, 15f * dp)
-        canvas.drawText("MORSE", ox + 58f * sx, oy + 14f * sy, textPaint)
-        canvas.drawText("CODE", ox + 258f * sx, oy + 14f * sy, textPaint)
+        textPaint.textSize = (9.5f * sy).coerceIn(8.5f * dp, 12f * dp)
+        canvas.drawText("MORSE", ox + 78f * sx, oy + 10.5f * sy, textPaint)
+        canvas.drawText("CODE", ox + 242f * sx, oy + 10.5f * sy, textPaint)
 
         fillPaint.color = Color.rgb(242, 235, 214)
         canvas.drawCircle(ox + 302f * sx, oy + 12f * sy, 5f * sx, fillPaint)

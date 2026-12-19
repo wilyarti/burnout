@@ -27,7 +27,7 @@ class ArenaOverlayView(
 ) : View(context) {
 
     private companion object {
-        const val BC_FIELD_W = 420f
+        const val BC_FIELD_W = 560f
         const val BC_SCOPE_SAMPLES = 96
         const val BC_MAX_SCOPE_FRAMES = 6
         val DRILL_TITLES = arrayOf(
