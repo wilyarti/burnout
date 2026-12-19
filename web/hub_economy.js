@@ -147,6 +147,17 @@ export const GAME_CATALOG = Object.freeze([
 
   // GROUP 2: Arcade, Bit-Bashing & Calm Games (Robot Calm + Mastery; Advanced Modes also earn Bytes)
   {
+    id: 'bits_crush',
+    group: 'arcade',
+    title: 'Bits Crush · Jackpot Arcade',
+    short: 'Bits Crush',
+    href: 'bits_crush.html?v=20261218.152',
+    rewardKind: 'hybrid',
+    rewardLabel: '🎰 Slots · Loot Crates · Boss +Bytes · Robot Calm',
+    desc: 'High-octane Candy-Crush × Bits Blitz arcade: rainbow bit keys, multi-combos, Sugar Fever, 3-reel jackpot slots, crackable loot crates, and pre-level-up Gatekeeper bosses.',
+    domains: ['binary_bits', 'bitwise_ops', 'registers_alu'],
+  },
+  {
     id: 'bits_blitz',
     group: 'arcade',
     title: 'Bits Blitz · Speed Binary & RV32I',
