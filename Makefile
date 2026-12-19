@@ -39,7 +39,7 @@ web/asm_env.wasm: core/asm_env.c core/asm_env.h
 	$(CLANG) $(WASM_FLAGS) core/asm_env.c -o $@
 
 web/bits_crush.wasm: core/bits_crush.c core/bits_crush.h
-	$(CLANG) $(WASM_FLAGS_256K) core/bits_crush.c -o $@
+	$(CLANG) $(WASM_FLAGS_256K) -msimd128 core/bits_crush.c -o $@
 
 verify: tools/verify_score
 

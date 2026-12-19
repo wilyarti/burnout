@@ -3,6 +3,9 @@
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
 #include "bits_crush.h"
+#ifdef __wasm_simd128__
+#include <wasm_simd128.h>
+#endif
 
 #if defined(__wasm__)
 #define BC_EXPORT __attribute__((visibility("default")))
@@ -624,21 +627,107 @@ uint32_t bc_mastered_letter_count(const bc_machine_t *m) {
   return cnt;
 }
 
-static void bc_record_letter_hit(bc_machine_t *m, uint32_t ch, uint32_t timing_pct, uint32_t speed_pct) {
+static float bc_speed_tier_weight(const bc_machine_t *m) {
+  /* Accuracy mastery ceiling scaled by selected ITU WPM speed tier */
+  if (m->save.morse_speed == BC_MORSE_SLOW) return 0.80f; /* 8 WPM  */
+  if (m->save.morse_speed == BC_MORSE_MED)  return 0.92f; /* 13 WPM */
+  return 1.00f;                                           /* 22 WPM */
+}
+
+void bc_analyzer_recompute_simd(bc_machine_t *m) {
+  float tier_cap = bc_speed_tier_weight(m);
+#ifdef __wasm_simd128__
+  /* 8 x f32x4 WASM128 SIMD vectorized pass across all 26 letters (padded to 32 lanes):
+     w[i]    = clamp(0.55*acc[i] + 0.30*pace[i] + 0.15*form[i], 0, 1) * tier_cap
+     prio[i] = (1.05 - w[i]) * (1.0 + 0.04 * itu_units[i]) */
+  v128_t v_w_acc  = wasm_f32x4_splat(0.55f);
+  v128_t v_w_pace = wasm_f32x4_splat(0.30f);
+  v128_t v_w_form = wasm_f32x4_splat(0.15f);
+  v128_t v_cap    = wasm_f32x4_splat(tier_cap);
+  v128_t v_zero   = wasm_f32x4_splat(0.0f);
+  v128_t v_one    = wasm_f32x4_splat(1.0f);
+  v128_t v_105    = wasm_f32x4_splat(1.05f);
+  v128_t v_004    = wasm_f32x4_splat(0.04f);
+
+  for (uint32_t i = 0u; i < 32u; i += 4u) {
+    v128_t acc  = wasm_v128_load(&m->stat_acc_ewma[i]);
+    v128_t pace = wasm_v128_load(&m->stat_pace_ewma[i]);
+    v128_t form = wasm_v128_load(&m->stat_form_ewma[i]);
+    v128_t itu  = wasm_v128_load(&m->stat_itu_units[i]);
+
+    v128_t raw = wasm_f32x4_add(
+      wasm_f32x4_add(wasm_f32x4_mul(acc, v_w_acc), wasm_f32x4_mul(pace, v_w_pace)),
+      wasm_f32x4_mul(form, v_w_form)
+    );
+    v128_t clamped = wasm_f32x4_min(v_one, wasm_f32x4_max(v_zero, raw));
+    v128_t w = wasm_f32x4_mul(clamped, v_cap);
+    wasm_v128_store(&m->stat_weight[i], w);
+
+    v128_t inv  = wasm_f32x4_sub(v_105, w);
+    v128_t mult = wasm_f32x4_add(v_one, wasm_f32x4_mul(itu, v_004));
+    v128_t prio = wasm_f32x4_mul(inv, mult);
+    wasm_v128_store(&m->stat_priority[i], prio);
+  }
+#else
+  for (uint32_t i = 0u; i < 32u; i++) {
+    float raw = 0.55f * m->stat_acc_ewma[i] + 0.30f * m->stat_pace_ewma[i] + 0.15f * m->stat_form_ewma[i];
+    float w = bc_clampf(raw, 0.0f, 1.0f) * tier_cap;
+    m->stat_weight[i] = w;
+    m->stat_priority[i] = (1.05f - w) * (1.0f + 0.04f * m->stat_itu_units[i]);
+  }
+#endif
+  /* Quantize computed weights (0..1 -> 0..100) for compact persistent storage on pause/finish */
+  for (uint32_t i = 0u; i < 26u; i++) {
+    if (m->stat_samples[i] > 0u) {
+      int q = (int)(m->stat_weight[i] * 100.0f + 0.5f);
+      if (q < 0) q = 0;
+      if (q > 100) q = 100;
+      m->save.letter_mastery[i] = (uint8_t)q;
+    }
+  }
+}
+
+void bc_analyzer_hydrate_weights(bc_machine_t *m) {
+  for (uint32_t i = 0u; i < 32u; i++) {
+    if (i < 26u) {
+      float w = (float)m->save.letter_mastery[i] * 0.01f;
+      m->stat_acc_ewma[i]  = w;
+      m->stat_pace_ewma[i] = w;
+      m->stat_form_ewma[i] = w;
+      m->stat_itu_units[i] = bc_letter_itu_units('A' + i);
+      m->stat_weight[i]    = w;
+      m->stat_samples[i]   = 0u;
+    } else {
+      m->stat_acc_ewma[i]  = 0.0f;
+      m->stat_pace_ewma[i] = 0.0f;
+      m->stat_form_ewma[i] = 0.0f;
+      m->stat_itu_units[i] = 1.0f;
+      m->stat_weight[i]    = 0.0f;
+      m->stat_samples[i]   = 0u;
+    }
+  }
+  bc_analyzer_recompute_simd(m);
+}
+
+static void bc_record_letter_hit(bc_machine_t *m, uint32_t ch, float pace_acc, float form_acc) {
   if (ch < 'A' || ch > 'Z') return;
   uint32_t idx = ch - 'A';
-  if (m->save.letter_hits[idx] < 65535u) m->save.letter_hits[idx]++;
-  uint32_t gain = 14u + (timing_pct >= 85u ? 5u : 0u) + (speed_pct >= 75u ? 5u : 0u);
-  uint32_t nv = (uint32_t)m->save.letter_mastery[idx] + gain;
-  m->save.letter_mastery[idx] = (uint8_t)(nv > 100u ? 100u : nv);
+  float alpha = 0.28f; /* Bayesian/EWMA learning rate */
+  m->stat_acc_ewma[idx]  = (1.0f - alpha) * m->stat_acc_ewma[idx]  + alpha * 1.0f;
+  m->stat_pace_ewma[idx] = (1.0f - alpha) * m->stat_pace_ewma[idx] + alpha * bc_clampf(pace_acc, 0.0f, 1.0f);
+  m->stat_form_ewma[idx] = (1.0f - alpha) * m->stat_form_ewma[idx] + alpha * bc_clampf(form_acc, 0.0f, 1.0f);
+  m->stat_samples[idx]++;
+  bc_analyzer_recompute_simd(m);
 }
 
 static void bc_record_letter_miss(bc_machine_t *m, uint32_t ch) {
   if (ch < 'A' || ch > 'Z') return;
   uint32_t idx = ch - 'A';
-  if (m->save.letter_miss[idx] < 65535u) m->save.letter_miss[idx]++;
-  uint32_t cur = (uint32_t)m->save.letter_mastery[idx];
-  m->save.letter_mastery[idx] = (uint8_t)(cur > 8u ? (cur - 8u) : 0u);
+  float alpha = 0.26f;
+  m->stat_acc_ewma[idx]  = (1.0f - alpha) * m->stat_acc_ewma[idx];
+  m->stat_pace_ewma[idx] = 0.85f * m->stat_pace_ewma[idx];
+  m->stat_samples[idx]++;
+  bc_analyzer_recompute_simd(m);
 }
 
 static void bc_pangram_load(bc_machine_t *m, uint32_t idx);
@@ -748,23 +837,27 @@ static void bc_laser_on_hit(bc_machine_t *m, uint32_t ch, float clear_ms) {
   }
   m->laser_timing_pct = (m->laser_timing_pct * 2u + timing) / 3u;
 
-  /* II. Encode Speed (0..100) relative to active WPM / arcade pace */
+  /* II. Encode Pace Accuracy (0..100) scaled by exact ITU-R M.1677-1 per-letter dot-unit length & active WPM */
   float unit = bc_morse_unit_ms(m);
-  float fast_ref = unit * 11.0f;
-  float slow_ref = unit * 34.0f;
+  float letter_units = (ch >= 'A' && ch <= 'Z') ? m->stat_itu_units[ch - 'A'] : 5.0f;
+  if (letter_units < 1.0f) letter_units = bc_letter_itu_units(ch);
+  /* Exact ITU character duration = (element dot-units + 3u inter-char gap) * unit_ms */
+  float itu_target_ms = (letter_units + 3.0f) * unit;
+  float fast_ref = itu_target_ms * 1.45f;
+  float slow_ref = itu_target_ms * 3.80f;
   float sp_f = 100.0f;
   if (clear_ms > fast_ref) {
-    sp_f = 100.0f - ((clear_ms - fast_ref) / (slow_ref - fast_ref)) * 65.0f;
+    sp_f = 100.0f - ((clear_ms - fast_ref) / (slow_ref - fast_ref)) * 70.0f;
   }
-  uint32_t speed = (uint32_t)bc_clampf(sp_f, 30.0f, 100.0f);
+  uint32_t speed = (uint32_t)bc_clampf(sp_f, 25.0f, 100.0f);
   m->laser_speed_pct = (m->laser_speed_pct * 2u + speed) / 3u;
 
   /* III. Error Rate -> Accuracy (0..100) */
   uint32_t tot = m->laser_hits_run + m->laser_miss_run;
   m->laser_acc_pct = tot > 0u ? (m->laser_hits_run * 100u) / tot : 100u;
 
-  /* Persistent per-letter mastery tracking */
-  bc_record_letter_hit(m, ch, timing, speed);
+  /* Feed SIMD-vectorized Bayesian/EWMA mastery analyzer (accuracy at selected SLOW/MED/FAST WPM) */
+  bc_record_letter_hit(m, ch, (float)speed * 0.01f, (float)timing * 0.01f);
 
   /* Charge Laser Burst reactor from weighted Timing (40%) + Speed (35%) + Accuracy (25%) */
   float composite = 0.40f * (float)timing + 0.35f * (float)speed + 0.25f * (float)m->laser_acc_pct;
@@ -812,10 +905,8 @@ static void bc_spawn_packet(bc_machine_t *m) {
     for (int tries = 0; tries < 8; tries++) {
       uint32_t cand = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
       if (cand == m->last_spawn_val) continue;
-      uint32_t mast = (cand >= 'A' && cand <= 'Z') ? (uint32_t)m->save.letter_mastery[cand - 'A'] : 50u;
-      uint32_t code_len = (bc_morse_code_for_char(cand) >> 8) & 0xFFu;
-      /* Prefer unmastered letters & harder multi-element codes as mastery grows */
-      uint32_t w = (110u - mast) + code_len * (mastered >= 6u ? 18u : 6u) + (bc_rng_u32(m) % 35u);
+      float prio = (cand >= 'A' && cand <= 'Z') ? m->stat_priority[cand - 'A'] : 0.75f;
+      uint32_t w = (uint32_t)(prio * 100.0f) + (bc_rng_u32(m) % 35u);
       if (w > best_score) { best_score = w; best_val = cand; }
     }
     val = best_val;
@@ -1226,6 +1317,7 @@ void bc_init(bc_machine_t *m, uint32_t seed) {
   m->save.morse_speed = BC_MORSE_MED;
   m->save.morse_key_mode = 0u;
   m->form_score_pct = 100u;
+  bc_analyzer_hydrate_weights(m);
   bc_pangram_load(m, 0u);
 }
 
@@ -1517,7 +1609,7 @@ void bc_toggle_target_mode(bc_machine_t *m) {
 }
 
 void bc_set_paused(bc_machine_t *m, uint32_t paused) {
-  if (paused && m->phase == BC_PHASE_PLAYING) m->phase = BC_PHASE_PAUSED;
+  if (paused && m->phase == BC_PHASE_PLAYING) { bc_analyzer_recompute_simd(m); m->phase = BC_PHASE_PAUSED; }
   else if (!paused && m->phase == BC_PHASE_PAUSED) m->phase = BC_PHASE_PLAYING;
 }
 
@@ -2793,12 +2885,18 @@ BC_EXPORT uint32_t        bcw_laser_timing_pct(void)                     { retur
 BC_EXPORT uint32_t        bcw_laser_speed_pct(void)                      { return g_machine.laser_speed_pct; }
 BC_EXPORT uint32_t        bcw_laser_acc_pct(void)                        { return g_machine.laser_acc_pct; }
 BC_EXPORT uint8_t        *bcw_letter_mastery_ptr(void)                   { return g_machine.save.letter_mastery; }
-BC_EXPORT uint16_t       *bcw_letter_hits_ptr(void)                      { return g_machine.save.letter_hits; }
-BC_EXPORT uint16_t       *bcw_letter_miss_ptr(void)                      { return g_machine.save.letter_miss; }
 BC_EXPORT uint32_t        bcw_mastered_count(void)                       { return bc_mastered_letter_count(&g_machine); }
+BC_EXPORT void            bcw_hydrate_weights(void)                      { bc_analyzer_hydrate_weights(&g_machine); }
+BC_EXPORT void            bcw_finalize_weights(void)                     { bc_analyzer_recompute_simd(&g_machine); }
+BC_EXPORT uint32_t        bcw_simd_enabled(void)                         {
+#ifdef __wasm_simd128__
+  return 1u;
+#else
+  return 0u;
+#endif
+}
 BC_EXPORT void            bcw_reset_letter_mastery(void)                 {
   bc_zero(g_machine.save.letter_mastery, 26u);
-  bc_zero(g_machine.save.letter_hits, (uint32_t)sizeof(g_machine.save.letter_hits));
-  bc_zero(g_machine.save.letter_miss, (uint32_t)sizeof(g_machine.save.letter_miss));
+  bc_analyzer_hydrate_weights(&g_machine);
 }
 BC_EXPORT float           bcw_spam_lock_ms(void)                         { return g_machine.spam_lock_ms; }

@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.193';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.194';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261220.193';
+const WASM_URL = './bits_crush.wasm?v=20261220.194';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -124,8 +124,6 @@ let lastFrameMs = 0;
 const LAST_PLAYER_KEY = 'burnout_bits_crush_last_player';
 let activePlayerName = '';
 let letterMasteryView = null;
-let letterHitsView = null;
-let letterMissView = null;
 let bottomBarRect = null; // { x, y, w, h } for direct tap-to-toggle RF Encoder <-> Laser Burst
 
 function normalizePlayerName(name) {
@@ -204,20 +202,17 @@ function hydrateSaveIntoWasm(name = activePlayerName) {
   saveView[14] = raw.ituStrictMode ? 1 : 0;
   saveView[15] = raw.pangramPacer ? 1 : 0;
   saveView[16] = raw.laserBarMode ? 1 : 0;
-  if (letterMasteryView && Array.isArray(raw.letterMastery)) {
-    for (let i = 0; i < 26; i++) letterMasteryView[i] = Math.max(0, Math.min(100, raw.letterMastery[i] | 0));
+  const storedW = Array.isArray(raw.letterWeights) ? raw.letterWeights : raw.letterMastery;
+  if (letterMasteryView && Array.isArray(storedW)) {
+    for (let i = 0; i < 26; i++) letterMasteryView[i] = Math.max(0, Math.min(100, storedW[i] | 0));
   }
-  if (letterHitsView && Array.isArray(raw.letterHits)) {
-    for (let i = 0; i < 26; i++) letterHitsView[i] = Math.max(0, Math.min(65535, raw.letterHits[i] | 0));
-  }
-  if (letterMissView && Array.isArray(raw.letterMiss)) {
-    for (let i = 0; i < 26; i++) letterMissView[i] = Math.max(0, Math.min(65535, raw.letterMiss[i] | 0));
-  }
+  if (W && typeof W.bcw_hydrate_weights === 'function') W.bcw_hydrate_weights();
   updateProfileMetaUI();
 }
 
 function persistWasmSave() {
   if (!saveView) return;
+  if (W && typeof W.bcw_finalize_weights === 'function') W.bcw_finalize_weights();
   const mask = saveView[5] >>> 0;
   const passives = [];
   for (let i = 0; i < PASSIVE_DEFS.length; i++) {
@@ -243,9 +238,7 @@ function persistWasmSave() {
     ituStrictMode: saveView[14] !== 0,
     pangramPacer: saveView[15] !== 0,
     laserBarMode: saveView[16] !== 0,
-    letterMastery: letterMasteryView ? Array.from(letterMasteryView) : [],
-    letterHits: letterHitsView ? Array.from(letterHitsView) : [],
-    letterMiss: letterMissView ? Array.from(letterMissView) : [],
+    letterWeights: letterMasteryView ? Array.from(letterMasteryView) : [],
   };
   try {
     const key = encodePlayerStorageKey(activePlayerName);
@@ -1982,7 +1975,6 @@ function tick(now) {
     if (clears > prevTotalClears) recordBitBash(clears - prevTotalClears);
     prevTotalClears = clears;
     persistWasmSave();
-    persistWasmSave();
   }
 
   if (keyPulse[1] > 0.001) {
@@ -1998,7 +1990,7 @@ function tick(now) {
 
 /* ---------- Modals: Settings, Slots, Loot Crates ---------- */
 function openSettings() {
-  if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
+  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
   renderPassivesUI();
   syncHudAndKeys();
   $('bcx-settings-modal').hidden = false;
@@ -2580,8 +2572,8 @@ async function boot() {
   W.bcw_init(seed || 0x51F15EED);
   saveView = new Uint32Array(buf, W.bcw_save_ptr(), 17);
   letterMasteryView = new Uint8Array(buf, W.bcw_letter_mastery_ptr(), 26);
-  letterHitsView = new Uint16Array(buf, W.bcw_letter_hits_ptr(), 26);
-  letterMissView = new Uint16Array(buf, W.bcw_letter_miss_ptr(), 26);
+  window.addEventListener('pagehide', () => { if (W) persistWasmSave(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && W) persistWasmSave(); });
   try {
     activePlayerName = normalizePlayerName(localStorage.getItem(LAST_PLAYER_KEY) || '');
     if ($('bcx-player-name')) $('bcx-player-name').value = activePlayerName;
