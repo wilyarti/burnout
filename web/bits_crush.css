@@ -1496,3 +1496,56 @@ html, body {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* Operator Callsign / Named Persistent Mastery Profile */
+.bcx-profile-row {
+  margin: 10px 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+.bcx-profile-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #00ffe6;
+  text-transform: uppercase;
+}
+.bcx-profile-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(0, 255, 230, 0.45);
+  background: rgba(8, 3, 20, 0.85);
+  color: #ffffff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  outline: none;
+}
+.bcx-profile-input:focus {
+  border-color: #ffd43b;
+  box-shadow: 0 0 0 2px rgba(255, 212, 59, 0.25);
+}
+.bcx-profile-meta {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe27a;
+}
+.bcx-laser-pill {
+  border-color: rgba(255, 61, 180, 0.55) !important;
+  color: #ff85d0 !important;
+}
+.bcx-laser-pill.is-laser {
+  border-color: #00ffe6 !important;
+  color: #00ffe6 !important;
+  box-shadow: 0 0 10px rgba(0, 255, 230, 0.35);
+}
+.bcx-laser-pill.is-overdrive {
+  border-color: #ffd43b !important;
+  color: #ffd43b !important;
+  box-shadow: 0 0 14px rgba(255, 212, 59, 0.55);
+}

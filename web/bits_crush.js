@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.188';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.192';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261220.188';
+const WASM_URL = './bits_crush.wasm?v=20261220.192';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -49,6 +49,10 @@ const PANGRAM_DRILL_TITLES = [
   'PANGRAM II',
   'PANGRAM III',
   'PANGRAM IV',
+  'MASTERED: QUARTZ',
+  'MASTERED: WALTZ',
+  'MASTERED: ZEPPELIN',
+  'MASTERED: EXQUISITE',
 ];
 const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX'];
 const MODE_DESCS = [
@@ -116,18 +120,65 @@ let prevTotalClears = 0;
 let slotSpinning = false;
 let lastFrameMs = 0;
 
-/* ---------- Persistent Save Sync (localStorage <-> C99 g_machine.save) ---------- */
-function readLocalSave() {
+/* ---------- Named Operator Persistent Save (localStorage <-> C99 g_machine.save) ---------- */
+const LAST_PLAYER_KEY = 'burnout_bits_crush_last_player';
+let activePlayerName = '';
+let letterMasteryView = null;
+let letterHitsView = null;
+let letterMissView = null;
+let bottomBarRect = null; // { x, y, w, h } for direct tap-to-toggle RF Encoder <-> Laser Burst
+
+function normalizePlayerName(name) {
+  return String(name || '').trim().replace(/\s+/g, ' ').slice(0, 20);
+}
+
+function encodePlayerStorageKey(name) {
+  const norm = normalizePlayerName(name).toLowerCase();
+  if (!norm) return SAVE_KEY;
+  let hex = '';
+  for (let i = 0; i < norm.length; i++) {
+    hex += norm.charCodeAt(i).toString(16).padStart(2, '0');
+  }
+  return `burnout_bits_crush_p_${hex}`;
+}
+
+function updateProfileMetaUI() {
+  const metaEl = $('bcx-profile-meta');
+  if (!metaEl || !W) return;
+  const mastered = W.bcw_mastered_count();
+  const startLv = Math.min(8, 1 + Math.floor(mastered / 4));
+  const startDrill = Math.min(PANGRAM_DRILL_TITLES.length, 1 + Math.floor(mastered / 2));
+  const tag = activePlayerName ? `📡 ${activePlayerName.toUpperCase()} · ` : 'GUEST · ';
+  metaEl.textContent = `${tag}${mastered}/26 MASTERED · START LV ${startLv} · DRILL ${startDrill}/${PANGRAM_DRILL_TITLES.length}`;
+}
+
+function readLocalSave(name = activePlayerName) {
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    const key = encodePlayerStorageKey(name);
+    let raw = JSON.parse(localStorage.getItem(key) || 'null');
+    if (!raw && !normalizePlayerName(name)) {
+      raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+    }
     if (raw && typeof raw === 'object') return raw;
   } catch {}
   return null;
 }
 
-function hydrateSaveIntoWasm() {
-  const raw = readLocalSave();
-  if (!raw || !saveView) return;
+function hydrateSaveIntoWasm(name = activePlayerName) {
+  if (!saveView) return;
+  const raw = readLocalSave(name);
+  if (W && typeof W.bcw_reset_letter_mastery === 'function') W.bcw_reset_letter_mastery();
+  if (!raw) {
+    saveView[0] = 0;
+    saveView[1] = 1;
+    saveView[2] = 60;
+    saveView[3] = 1;
+    saveView[4] = 1;
+    saveView[5] = 0;
+    saveView[6] = 0;
+    updateProfileMetaUI();
+    return;
+  }
   saveView[0] = (raw.bestScore | 0) >>> 0;
   saveView[1] = Math.max(1, (raw.bestLevel | 0)) >>> 0;
   saveView[2] = Math.max(0, (raw.coins ?? 60) | 0) >>> 0;
@@ -151,6 +202,18 @@ function hydrateSaveIntoWasm() {
   saveView[12] = (raw.morseSpeed != null ? (raw.morseSpeed | 0) : 1) % 3;
   saveView[13] = (raw.morseKeyMode | 0) % 4;
   saveView[14] = raw.ituStrictMode ? 1 : 0;
+  saveView[15] = raw.pangramPacer ? 1 : 0;
+  saveView[16] = raw.laserBarMode ? 1 : 0;
+  if (letterMasteryView && Array.isArray(raw.letterMastery)) {
+    for (let i = 0; i < 26; i++) letterMasteryView[i] = Math.max(0, Math.min(100, raw.letterMastery[i] | 0));
+  }
+  if (letterHitsView && Array.isArray(raw.letterHits)) {
+    for (let i = 0; i < 26; i++) letterHitsView[i] = Math.max(0, Math.min(65535, raw.letterHits[i] | 0));
+  }
+  if (letterMissView && Array.isArray(raw.letterMiss)) {
+    for (let i = 0; i < 26; i++) letterMissView[i] = Math.max(0, Math.min(65535, raw.letterMiss[i] | 0));
+  }
+  updateProfileMetaUI();
 }
 
 function persistWasmSave() {
@@ -161,6 +224,7 @@ function persistWasmSave() {
     if ((mask >> i) & 1) passives.push(PASSIVE_DEFS[i].id);
   }
   const obj = {
+    playerName: activePlayerName,
     bestScore: saveView[0] >>> 0,
     bestLevel: saveView[1] >>> 0,
     coins: saveView[2] >>> 0,
@@ -177,8 +241,18 @@ function persistWasmSave() {
     morseSpeed: saveView[12] >>> 0,
     morseKeyMode: saveView[13] >>> 0,
     ituStrictMode: saveView[14] !== 0,
+    pangramPacer: saveView[15] !== 0,
+    laserBarMode: saveView[16] !== 0,
+    letterMastery: letterMasteryView ? Array.from(letterMasteryView) : [],
+    letterHits: letterHitsView ? Array.from(letterHitsView) : [],
+    letterMiss: letterMissView ? Array.from(letterMissView) : [],
   };
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(obj)); } catch {}
+  try {
+    const key = encodePlayerStorageKey(activePlayerName);
+    localStorage.setItem(key, JSON.stringify(obj));
+    if (activePlayerName) localStorage.setItem(LAST_PLAYER_KEY, activePlayerName);
+  } catch {}
+  updateProfileMetaUI();
 }
 
 /* ---------- Procedural Web Audio Synthesizer & 5-Layer Additive Soundtrack ---------- */
@@ -1079,6 +1153,16 @@ function syncHudAndKeys() {
   $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
   if ($('bcx-itu-btn')) $('bcx-itu-btn').textContent = saveView[14] ? '📡 ITU-R M.1677' : '🎮 ARCADE';
   if ($('bcx-pacer-btn')) $('bcx-pacer-btn').textContent = W.bcw_pangram_pacer() ? '🏃 ITU PACER ON' : '⏸ FREE PACE';
+  const lBarMode = W.bcw_laser_bar_mode();
+  const lChg = Math.round(W.bcw_laser_charge());
+  const lOvMs = W.bcw_laser_overdrive_ms();
+  if ($('bcx-laser-bar-btn')) $('bcx-laser-bar-btn').textContent = lBarMode ? '⚡ LASER BURST' : '📡 RF ENCODER';
+  if ($('bcx-laser-bar-pill')) {
+    const lp = $('bcx-laser-bar-pill');
+    lp.textContent = lOvMs > 0 ? '⚡ 2× OVERDRIVE' : (lBarMode ? `⚡ ${lChg}%` : `📡 RF · ⚡${lChg}%`);
+    lp.classList.toggle('is-laser', lBarMode !== 0);
+    lp.classList.toggle('is-overdrive', lOvMs > 0);
+  }
   $('bcx-morse-key-pill').hidden = !isTxMode;
   const keyPillTxt = isCardMode ? '🃏 CARD' : (isStraightKey ? '🔑 KEY' : '🎛️ PAD');
   $('bcx-morse-key-pill').textContent = keyPillTxt;
@@ -1242,6 +1326,7 @@ function formatFloaterText(code, arg0, arg1) {
     case 19: return arg0 > 0 ? `💔 ${arg0} ${arg0 === 1 ? 'LIFE' : 'LIVES'} LEFT!` : '↺ 0 LIVES · RESTART!';
     case 20: return '⏱️ WINDOW MISSED!';
     case 21: return arg0 >= 5 ? '⚡⚡ HYPER ZAP!' : '⚡ MEGA ZAP!';
+    case 22: return `⚡ LASER BURST! +${arg1 || 4}× COMBO`;
     default: return '';
   }
 }
@@ -1484,10 +1569,10 @@ function renderTextOverlay(dpr) {
 
       const pacerOn = W.bcw_pangram_pacer() !== 0;
       const pacerPos = W.bcw_pangram_pacer_pos();
-      const pIdx = Math.min(Math.floor(pacerPos), pLen - 1);
-      const pNext = Math.min(pIdx + 1, pLen - 1);
-      const pFrac = Math.max(0, Math.min(1, pacerPos - pIdx));
-      const pacerCharX = charX[pIdx] + (charX[pNext] - charX[pIdx]) * pFrac;
+      const pacerIdx = Math.min(Math.floor(pacerPos), pLen - 1);
+      const pacerNext = Math.min(pacerIdx + 1, pLen - 1);
+      const pacerFrac = Math.max(0, Math.min(1, pacerPos - pacerIdx));
+      const pacerCharX = charX[pacerIdx] + (charX[pacerNext] - charX[pacerIdx]) * pacerFrac;
       const targetScroll = (pacerOn && pacerPos > 0.01)
         ? Math.max(charX[Math.min(pPos, pLen - 1)], pacerCharX)
         : charX[Math.min(pPos, pLen - 1)];
@@ -1619,12 +1704,92 @@ function renderTextOverlay(dpr) {
     pangramScrollInit = false;
   }
 
-  /* Live Rolling RF Waveform (Left -> Right with RF Noise Floor) + Dynamic Rolling Capture Frames */
-  if ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8) {
+  /* Toggleable Bottom Frame Encoder (0) <-> Laser Burst Reactor (1) */
+  const laserBarOn = W.bcw_laser_bar_mode() !== 0;
+  const showBottomBar = laserBarOn || ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8);
+  bottomBarRect = null;
+  if (showBottomBar && W.bcw_phase() === PHASE_PLAYING) {
     const scopeH = Math.max(50, Math.min(64, 54 * sy));
     const scopeY = cssH - scopeH - 8;
     const scopeX = 10;
     const scopeW = cssW - 20;
+    bottomBarRect = { x: scopeX, y: scopeY, w: scopeW, h: scopeH };
+
+    if (laserBarOn) {
+      const chg = Math.max(0, Math.min(100, W.bcw_laser_charge()));
+      const ovMs = W.bcw_laser_overdrive_ms();
+      const tPct = W.bcw_laser_timing_pct();
+      const sPct = W.bcw_laser_speed_pct();
+      const aPct = W.bcw_laser_acc_pct();
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.012);
+      ctx.save();
+      ctx.fillStyle = ovMs > 0 ? 'rgba(26, 8, 44, 0.88)' : 'rgba(6, 3, 20, 0.84)';
+      ctx.strokeStyle = ovMs > 0 ? '#FFD43B' : (chg >= 80 ? '#FF3DB4' : 'rgba(0, 255, 230, 0.45)');
+      ctx.lineWidth = ovMs > 0 ? 2.2 : 1.5;
+      ctx.beginPath();
+      ctx.roundRect(scopeX, scopeY, scopeW, scopeH, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      // Header + 3 live power-up drivers (Timing, Speed, Accuracy)
+      ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = ovMs > 0 ? '#FFD43B' : '#00FFE6';
+      const headTxt = ovMs > 0
+        ? `⚡ LASER OVERDRIVE 2× · ${(ovMs / 1000).toFixed(1)}s`
+        : `⚡ LASER BURST ${Math.round(chg)}% · TIMING ${tPct}% · SPD ${sPct}% · ACC ${aPct}%`;
+      ctx.fillText(headTxt, scopeX + 10, scopeY + 6);
+
+      // Right-corner toggle badge
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255, 226, 122, 0.85)';
+      ctx.fillText('📡 RF [TAP]', scopeX + scopeW - 10, scopeY + 6);
+
+      // Plasma Charge Bar
+      const barX = scopeX + 10;
+      const barY = scopeY + 24;
+      const barW = scopeW - 20;
+      const barH = Math.max(16, scopeH - 32);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.beginPath();
+      ctx.roundRect(barX, barY, barW, barH, 8);
+      ctx.fill();
+
+      const fillFrac = ovMs > 0 ? Math.min(1, ovMs / 6500) : (chg / 100);
+      if (fillFrac > 0.005) {
+        const grad = ctx.createLinearGradient(barX, barY, barX + barW, barY);
+        if (ovMs > 0) {
+          grad.addColorStop(0, '#FFD43B');
+          grad.addColorStop(0.5, '#FF3DB4');
+          grad.addColorStop(1, '#00FFE6');
+        } else {
+          grad.addColorStop(0, '#00FFE6');
+          grad.addColorStop(0.65, '#9B5CFF');
+          grad.addColorStop(1, '#FF3DB4');
+        }
+        ctx.save();
+        ctx.shadowColor = ovMs > 0 ? '#FFD43B' : '#00FFE6';
+        ctx.shadowBlur = 10 + pulse * 8;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.roundRect(barX, barY, Math.max(10, barW * fillFrac), barH, 8);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Centered charge status text
+      ctx.font = '900 10px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(
+        ovMs > 0 ? '⚡ SCREEN CLEARED · 2× COMBO OVERDRIVE ⚡' : `CHARGE ${Math.round(chg)}% — AUTO-BURST AT 100%`,
+        barX + barW * 0.5,
+        barY + barH * 0.5 + 0.5
+      );
+      ctx.restore();
+    } else if ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8) {
     const innerL = scopeX + 6;
     const innerW = scopeW - 12;
     const midY = scopeY + scopeH * 0.58;
@@ -1771,7 +1936,11 @@ function renderTextOverlay(dpr) {
       ctx.fillStyle = '#00FFE6';
       ctx.fillText(`RF LIVE · RX 600Hz · ${specTag}`, scopeX + 6, scopeY + 2);
     }
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#FF85D0';
+    ctx.fillText(`⚡ LASER ${Math.round(W.bcw_laser_charge())}% [TAP]`, scopeX + scopeW - 6, scopeY + 2);
     ctx.restore();
+    }
   }
 
   ctx.restore();
@@ -1812,6 +1981,7 @@ function tick(now) {
   if (clears !== prevTotalClears) {
     if (clears > prevTotalClears) recordBitBash(clears - prevTotalClears);
     prevTotalClears = clears;
+    persistWasmSave();
     persistWasmSave();
   }
 
@@ -1925,6 +2095,14 @@ function closeLoot() {
 function wireEvents() {
   $('bcx-play-btn').addEventListener('click', () => {
     if (!W) return;
+    if ($('bcx-player-name')) {
+      const entered = normalizePlayerName($('bcx-player-name').value);
+      if (entered !== activePlayerName) {
+        activePlayerName = entered;
+        hydrateSaveIntoWasm(activePlayerName);
+      }
+      persistWasmSave();
+    }
     ensureAudio();
     $('bcx-overlay').hidden = true;
     W.bcw_start_run();
@@ -2094,6 +2272,49 @@ function wireEvents() {
       W.bcw_toggle_pangram_pacer();
       persistWasmSave();
       syncHudAndKeys();
+    });
+  }
+  const toggleLaserBar = () => {
+    if (!W) return;
+    ensureAudio();
+    W.bcw_toggle_laser_bar_mode();
+    persistWasmSave();
+    syncHudAndKeys();
+  };
+  if ($('bcx-laser-bar-pill')) $('bcx-laser-bar-pill').addEventListener('click', toggleLaserBar);
+  if ($('bcx-laser-bar-btn')) $('bcx-laser-bar-btn').addEventListener('click', toggleLaserBar);
+
+  // Tap directly on the bottom RF Frame Encoder / Laser Burst bar on canvas to toggle
+  $('bcx-canvas').addEventListener('pointerdown', (e) => {
+    if (!W || !bottomBarRect || W.bcw_phase() !== PHASE_PLAYING) return;
+    const rect = $('bcx-canvas').getBoundingClientRect();
+    const cx = e.clientX - rect.left;
+    const cy = e.clientY - rect.top;
+    if (cx >= bottomBarRect.x && cx <= bottomBarRect.x + bottomBarRect.w &&
+        cy >= bottomBarRect.y && cy <= bottomBarRect.y + bottomBarRect.h) {
+      e.preventDefault();
+      toggleLaserBar();
+    }
+  });
+
+  // Operator Callsign input encodes persistent profile storage
+  if ($('bcx-player-name')) {
+    const nameInput = $('bcx-player-name');
+    const applyProfileName = () => {
+      activePlayerName = normalizePlayerName(nameInput.value);
+      if (W) {
+        hydrateSaveIntoWasm(activePlayerName);
+        renderPassivesUI();
+        syncHudAndKeys();
+      }
+    };
+    nameInput.addEventListener('input', applyProfileName);
+    nameInput.addEventListener('change', () => {
+      applyProfileName();
+      if (activePlayerName) {
+        try { localStorage.setItem(LAST_PLAYER_KEY, activePlayerName); } catch {}
+      }
+      persistWasmSave();
     });
   }
 
@@ -2308,6 +2529,7 @@ function wireEvents() {
       if (k === 'r') { W.bcw_use_powerup(3); syncHudAndKeys(); return; }
     }
     if (k === 'h') { W.bcw_toggle_hex_mode(); persistWasmSave(); syncHudAndKeys(); }
+    else if (k === 'l') { W.bcw_toggle_laser_bar_mode(); persistWasmSave(); syncHudAndKeys(); }
     else if (k === 't') { W.bcw_toggle_target_mode(); persistWasmSave(); syncHudAndKeys(); }
     else if (k === 'm') {
       saveView[10] = saveView[10] ? 0 : 1;
@@ -2356,7 +2578,14 @@ async function boot() {
   let seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0;
   try { const r = new Uint32Array(1); crypto.getRandomValues(r); seed = (r[0] ^ seed) >>> 0; } catch {}
   W.bcw_init(seed || 0x51F15EED);
-  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 15);
+  saveView = new Uint32Array(buf, W.bcw_save_ptr(), 17);
+  letterMasteryView = new Uint8Array(buf, W.bcw_letter_mastery_ptr(), 26);
+  letterHitsView = new Uint16Array(buf, W.bcw_letter_hits_ptr(), 26);
+  letterMissView = new Uint16Array(buf, W.bcw_letter_miss_ptr(), 26);
+  try {
+    activePlayerName = normalizePlayerName(localStorage.getItem(LAST_PLAYER_KEY) || '');
+    if ($('bcx-player-name')) $('bcx-player-name').value = activePlayerName;
+  } catch {}
   morsePtrU8 = W.bcw_morse_ptr();
   shiftRowsPtrU32 = W.bcw_shift_rows_ptr() >>> 2;
   rxChoicesPtrU8 = W.bcw_rx_choices_ptr();

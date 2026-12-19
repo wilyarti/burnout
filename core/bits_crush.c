@@ -79,8 +79,8 @@ static const uint32_t k_shift_row_colors[4] = {
   0xFF2929FFu, 0x00FF59FFu, 0x00FFE6FFu, 0xFFD43BFFu
 };
 
-#define BC_PANGRAM_COUNT 12u
-/* 1936 Koch & 1943 U.S. Army Signal Corps TM 11-459 progressive CW curriculum -> Quick Fox pangrams */
+#define BC_PANGRAM_COUNT 16u
+/* 1936 Koch & 1943 U.S. Army Signal Corps TM 11-459 progressive CW curriculum -> Quick Fox & Mastered Hard Words */
 static const char *const k_pangrams[BC_PANGRAM_COUNT] = {
   "EE TT ET TE ETE TET",
   "EAT TEA MAN TEN ANT AIM",
@@ -93,7 +93,11 @@ static const char *const k_pangrams[BC_PANGRAM_COUNT] = {
   "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG",
   "PACK MY BOX WITH FIVE DOZEN LIQUOR JUGS",
   "SPHINX OF BLACK QUARTZ JUDGE MY VOW",
-  "JACKDAWS LOVE MY BIG SPHINX OF QUARTZ"
+  "JACKDAWS LOVE MY BIG SPHINX OF QUARTZ",
+  "QUARTZ VEXES JAZZY SPHINX",
+  "WALTZ NYMPH FOR QUICK JIGS VEX",
+  "ZEPPELIN JAZZ FIXTURE QUARTZ",
+  "EXQUISITE JAZZ PHOBIA QUARTZ VEX"
 };
 
 static uint32_t bc_compute_strictness(const bc_machine_t *m) {
@@ -612,6 +616,177 @@ static uint32_t bc_pick_free_lane(bc_machine_t *m) {
   return bc_rng_u32(m) % BC_LANES;
 }
 
+uint32_t bc_mastered_letter_count(const bc_machine_t *m) {
+  uint32_t cnt = 0u;
+  for (uint32_t i = 0u; i < 26u; i++) {
+    if (m->save.letter_mastery[i] >= 80u) cnt++;
+  }
+  return cnt;
+}
+
+static void bc_record_letter_hit(bc_machine_t *m, uint32_t ch, uint32_t timing_pct, uint32_t speed_pct) {
+  if (ch < 'A' || ch > 'Z') return;
+  uint32_t idx = ch - 'A';
+  if (m->save.letter_hits[idx] < 65535u) m->save.letter_hits[idx]++;
+  uint32_t gain = 14u + (timing_pct >= 85u ? 5u : 0u) + (speed_pct >= 75u ? 5u : 0u);
+  uint32_t nv = (uint32_t)m->save.letter_mastery[idx] + gain;
+  m->save.letter_mastery[idx] = (uint8_t)(nv > 100u ? 100u : nv);
+}
+
+static void bc_record_letter_miss(bc_machine_t *m, uint32_t ch) {
+  if (ch < 'A' || ch > 'Z') return;
+  uint32_t idx = ch - 'A';
+  if (m->save.letter_miss[idx] < 65535u) m->save.letter_miss[idx]++;
+  uint32_t cur = (uint32_t)m->save.letter_mastery[idx];
+  m->save.letter_mastery[idx] = (uint8_t)(cur > 8u ? (cur - 8u) : 0u);
+}
+
+static void bc_pangram_load(bc_machine_t *m, uint32_t idx);
+static void bc_trigger_fever(bc_machine_t *m);
+
+uint32_t bc_trigger_laser_burst(bc_machine_t *m) {
+  if (m->phase != BC_PHASE_PLAYING) return 0u;
+  if (m->laser_charge < 100.0f) return 0u;
+  m->laser_charge = 0.0f;
+  m->laser_overdrive_ms = 6500.0f;
+  m->laser_bursts_fired++;
+  m->combo += 4u;
+  if (m->combo > m->max_combo) m->max_combo = m->combo;
+  m->combo_ms = m->combo_max_ms;
+
+  float dock_x = BC_FIELD_W * 0.5f;
+  float dock_y = m->field_h - 14.0f;
+  uint32_t cleared = 0u;
+
+  if (m->save.game_mode == BC_MODE_PANGRAM) {
+    /* Sweep neon laser fan across the Quick Fox ribbon and auto-blast up to 3 letters */
+    for (uint32_t b = 0u; b < 5u; b++) {
+      float tx = 80.0f + (float)b * 100.0f;
+      float ty = m->field_h * 0.45f;
+      uint32_t col = (b & 1u) ? 0x00FFE6FFu : 0xFF3DB4FFu;
+      bc_add_laser(m, dock_x, dock_y, tx, ty, col);
+      bc_burst_particles(m, tx, ty, col, 24u, 1, 2u);
+    }
+    for (uint32_t step = 0u; step < 3u && m->pangram_pos < m->pangram_len; step++) {
+      uint8_t ch = m->pangram_text[m->pangram_pos];
+      if (ch != (uint8_t)' ') {
+        cleared++;
+        m->total_clears++;
+        m->score += 220u + m->combo * 20u;
+        m->save.coins += 4u;
+        m->run_coins += 4u;
+      }
+      m->pangram_pos++;
+      while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
+        m->pangram_pos++;
+      }
+    }
+    m->level_clears = m->pangram_pos;
+    if (m->pangram_pacer_pos < (float)m->pangram_pos) m->pangram_pacer_pos = (float)m->pangram_pos;
+    if (m->shields < m->max_shields) m->shields++;
+    if (m->pangram_pos >= m->pangram_len) {
+      m->level++;
+      if (m->level > m->save.best_level) m->save.best_level = m->level;
+      m->save.crates++;
+      m->save.spins++;
+      bc_emit_sfx(m, BC_SFX_LEVEL_UP, m->level, 0u);
+      bc_pangram_load(m, m->pangram_idx + 1u);
+    }
+  } else {
+    /* Clear all active falling packets on screen with converging laser beams */
+    for (uint32_t i = 0u; i < BC_MAX_PACKETS; i++) {
+      bc_packet_t *p = &m->packets[i];
+      if ((p->flags & BC_PKT_ACTIVE) == 0u) continue;
+      float px = bc_lane_x(p->lane);
+      float py = p->y;
+      uint32_t col = (p->flags & BC_PKT_BOSS) ? 0xFFD43BFFu : 0x00FFE6FFu;
+      bc_add_laser(m, dock_x - 24.0f, dock_y, px, py, col);
+      bc_add_laser(m, dock_x + 24.0f, dock_y, px, py, 0xFF3DB4FFu);
+      bc_burst_particles(m, px, py, col, 48u, 1, 4u);
+      bc_add_ring(m, px, py, 0xFFD43BFFu, 160.0f);
+      if (p->flags & BC_PKT_BOSS) {
+        m->gatekeeper_active = 0u;
+        m->gatekeepers_beaten++;
+      }
+      p->flags = 0u;
+      cleared++;
+      m->total_clears++;
+      m->level_clears++;
+    }
+    uint32_t bonus_pts = (350u + cleared * 240u) * (1u + m->combo / 3u);
+    m->score += bonus_pts;
+    m->save.coins += 12u + cleared * 4u;
+    m->run_coins += 12u + cleared * 4u;
+    if (m->save.game_mode == BC_MODE_MORSE_RX) {
+      m->rx_last_pkt_id = 0u;
+    }
+  }
+
+  if (m->score > m->save.best_score) m->save.best_score = m->score;
+  if (m->fever_ms <= 0.0f) {
+    m->fever += 28.0f;
+    if (m->fever >= 100.0f) bc_trigger_fever(m);
+  }
+  bc_trigger_shockwave(m, dock_x, m->field_h * 0.5f, 440.0f, 190.0f);
+  bc_add_ring(m, dock_x, dock_y - 20.0f, 0x00FFE6FFu, 360.0f);
+  bc_add_ring(m, dock_x, dock_y - 20.0f, 0xFFD43BFFu, 240.0f);
+  m->shake_ms = 340.0f;
+  m->shake_mag = 12.0f;
+  m->chroma_ms = 260.0f;
+  m->flash_ms = 140.0f;
+  bc_emit_sfx(m, BC_SFX_FEVER, cleared, m->combo);
+  bc_add_floater(m, dock_x, m->field_h * 0.36f, BC_CALL_LASER_BURST, cleared, m->combo, 0x00FFE6FFu);
+  return 1u;
+}
+
+static void bc_laser_on_hit(bc_machine_t *m, uint32_t ch, float clear_ms) {
+  m->laser_hits_run++;
+  /* I. Perfect Timing (0..100) */
+  uint32_t timing = (m->last_form_grade == 1u || m->last_form_grade == 0u) ? 100u : (m->last_form_grade == 2u ? 65u : 25u);
+  if (m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_PANGRAM) {
+    timing = (timing * 2u + m->form_score_pct) / 3u;
+  }
+  m->laser_timing_pct = (m->laser_timing_pct * 2u + timing) / 3u;
+
+  /* II. Encode Speed (0..100) relative to active WPM / arcade pace */
+  float unit = bc_morse_unit_ms(m);
+  float fast_ref = unit * 11.0f;
+  float slow_ref = unit * 34.0f;
+  float sp_f = 100.0f;
+  if (clear_ms > fast_ref) {
+    sp_f = 100.0f - ((clear_ms - fast_ref) / (slow_ref - fast_ref)) * 65.0f;
+  }
+  uint32_t speed = (uint32_t)bc_clampf(sp_f, 30.0f, 100.0f);
+  m->laser_speed_pct = (m->laser_speed_pct * 2u + speed) / 3u;
+
+  /* III. Error Rate -> Accuracy (0..100) */
+  uint32_t tot = m->laser_hits_run + m->laser_miss_run;
+  m->laser_acc_pct = tot > 0u ? (m->laser_hits_run * 100u) / tot : 100u;
+
+  /* Persistent per-letter mastery tracking */
+  bc_record_letter_hit(m, ch, timing, speed);
+
+  /* Charge Laser Burst reactor from weighted Timing (40%) + Speed (35%) + Accuracy (25%) */
+  float composite = 0.40f * (float)timing + 0.35f * (float)speed + 0.25f * (float)m->laser_acc_pct;
+  float gain = composite * 0.21f; /* ~5 clean fast accurate clears = 100% burst */
+  m->laser_charge = bc_clampf(m->laser_charge + gain, 0.0f, 100.0f);
+  if (m->laser_charge >= 100.0f) {
+    bc_trigger_laser_burst(m);
+  }
+}
+
+static void bc_laser_on_miss(bc_machine_t *m, uint32_t ch) {
+  m->laser_miss_run++;
+  uint32_t tot = m->laser_hits_run + m->laser_miss_run;
+  m->laser_acc_pct = tot > 0u ? (m->laser_hits_run * 100u) / tot : 100u;
+  m->laser_charge = bc_clampf(m->laser_charge - 10.0f, 0.0f, 100.0f);
+  bc_record_letter_miss(m, ch);
+}
+
+void bc_toggle_laser_bar_mode(bc_machine_t *m) {
+  m->save.laser_bar_mode = m->save.laser_bar_mode ? 0u : 1u;
+}
+
 static void bc_spawn_packet(bc_machine_t *m) {
   if (m->gatekeeper_active || m->save.game_mode == BC_MODE_SHIFT) return;
   bc_level_def_t def = bc_get_level_def(m->level);
@@ -626,11 +801,24 @@ static void bc_spawn_packet(bc_machine_t *m) {
 
   uint32_t val = 1u;
   if (m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_MORSE_RX) {
+    uint32_t mastered = bc_mastered_letter_count(m);
     uint32_t pool = bc_koch_pool_size(m->level);
-    for (int tries = 0; tries < 8; tries++) {
-      val = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
-      if (val != m->last_spawn_val) break;
+    if (mastered + 4u > pool) {
+      pool = mastered + 4u;
+      if (pool > 36u) pool = 36u;
     }
+    uint32_t best_val = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
+    uint32_t best_score = 0u;
+    for (int tries = 0; tries < 8; tries++) {
+      uint32_t cand = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
+      if (cand == m->last_spawn_val) continue;
+      uint32_t mast = (cand >= 'A' && cand <= 'Z') ? (uint32_t)m->save.letter_mastery[cand - 'A'] : 50u;
+      uint32_t code_len = (bc_morse_code_for_char(cand) >> 8) & 0xFFu;
+      /* Prefer unmastered letters & harder multi-element codes as mastery grows */
+      uint32_t w = (110u - mast) + code_len * (mastered >= 6u ? 18u : 6u) + (bc_rng_u32(m) % 35u);
+      if (w > best_score) { best_score = w; best_val = cand; }
+    }
+    val = best_val;
   } else {
     for (int tries = 0; tries < 8; tries++) {
       if (m->level == 1u) {
@@ -929,7 +1117,7 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
 
     uint32_t combo_mult = 1u + (m->combo / 2u);
     if (combo_mult > 20u) combo_mult = 20u;
-    uint32_t fever_mult = m->fever_ms > 0.0f ? 2u : 1u;
+    uint32_t fever_mult = (m->fever_ms > 0.0f ? 2u : 1u) * (m->laser_overdrive_ms > 0.0f ? 2u : 1u);
     float prism_mult = bc_has_passive(m, BC_PASSIVE_PRISM_FX) ? 1.1f : 1.0f;
     uint32_t boss_mult = is_boss ? 5u : 1u;
     float base_pts = (float)((60u + m->level * 25u) * boss_mult);
@@ -949,6 +1137,7 @@ static uint32_t bc_check_matches_internal(bc_machine_t *m, int forced_idx) {
       m->fever += f_gain;
       if (m->fever >= 100.0f) bc_trigger_fever(m);
     }
+    bc_laser_on_hit(m, p->val, elapsed);
 
     if (m->combo > 0u && (m->combo % 10u) == 0u) {
       m->save.spins++;
@@ -1046,8 +1235,24 @@ void bc_start_run(bc_machine_t *m) {
   m->typed_len = 0u;
   m->score = 0u;
   m->run_coins = 0u;
-  m->level = 1u;
+  {
+    uint32_t mastered = bc_mastered_letter_count(m);
+    uint32_t start_lv = 1u;
+    if (m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_MORSE_RX) {
+      start_lv = 1u + (mastered / 4u);
+      if (start_lv > 8u) start_lv = 8u;
+    }
+    m->level = start_lv;
+  }
   m->level_clears = 0u;
+  m->laser_charge = 0.0f;
+  m->laser_overdrive_ms = 0.0f;
+  m->laser_timing_pct = 100u;
+  m->laser_speed_pct = 100u;
+  m->laser_acc_pct = 100u;
+  m->laser_hits_run = 0u;
+  m->laser_miss_run = 0u;
+  m->laser_bursts_fired = 0u;
   m->gatekeeper_active = 0u;
   m->gatekeepers_beaten = 0u;
   m->max_shields = bc_has_passive(m, BC_PASSIVE_SHIELD_PLUS) ? 4u : 3u;
@@ -1122,7 +1327,12 @@ void bc_start_run(bc_machine_t *m) {
   if (m->save.game_mode == BC_MODE_SHIFT) {
     bc_spawn_shift_puzzle(m, 0);
   } else if (m->save.game_mode == BC_MODE_PANGRAM) {
-    bc_pangram_load(m, 0u);
+    {
+      uint32_t mastered = bc_mastered_letter_count(m);
+      uint32_t start_drill = mastered / 2u;
+      if (start_drill >= BC_PANGRAM_COUNT) start_drill = BC_PANGRAM_COUNT - 1u;
+      bc_pangram_load(m, start_drill);
+    }
   } else {
     bc_spawn_packet(m);
     bc_spawn_packet(m);
@@ -1457,6 +1667,7 @@ static void bc_pangram_mistake(bc_machine_t *m) {
     m->shake_mag = 6.5f;
     bc_add_floater(m, BC_FIELD_W * 0.5f, m->field_h * 0.32f, BC_CALL_RESTART, m->shields, 0u, 0xFF9F1CFFu);
   }
+  bc_laser_on_miss(m, bc_pangram_target_char(m));
   m->pangram_pacer_pos = (float)m->pangram_pos;
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
   bc_spam_record_miss(m, 0);
@@ -1541,6 +1752,7 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
   uint32_t len_mult = (zlen == 1u) ? 100u : (zlen == 2u ? 120u : (zlen == 3u ? 150u : (zlen == 4u ? 200u : 250u)));
   uint32_t pts = ((120u + m->combo * 15u) * len_mult) / 100u;
   if (m->fever_ms > 0.0f) pts *= 2u;
+  if (m->laser_overdrive_ms > 0.0f) pts *= 2u;
   if (m->last_form_grade == 1u) pts = (pts * 5u) / 4u;
   m->score += pts;
   m->save.coins += (zlen >= 4u) ? 4u : 2u;
@@ -1548,6 +1760,12 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
   if (m->score > m->save.best_score) m->save.best_score = m->score;
   bc_emit_sfx(m, BC_SFX_MATCH, m->combo, 10u + zlen);
   bc_add_floater(m, cx, cy - 22.0f, BC_CALL_PTS, pts, zlen, col);
+  {
+    float el = m->now_ms - m->last_kill_ms;
+    if (el < 120.0f) el = 120.0f;
+    m->last_kill_ms = m->now_ms;
+    bc_laser_on_hit(m, ch, el);
+  }
 
   m->pangram_pos++;
   while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
@@ -1788,6 +2006,7 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
   bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
   bc_spam_record_miss(m, 0);
+  bc_laser_on_miss(m, 0u);
   return 0u;
 }
 
@@ -1876,6 +2095,7 @@ uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch) {
   m->shake_ms = 140.0f; m->shake_mag = 5.0f;
   bc_emit_sfx(m, BC_SFX_WRONG, ch, 0u);
   bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, ch, 0u, 0xFF5A7AFFu);
+  bc_laser_on_miss(m, m->packets[idx].val);
   bc_spam_record_miss(m, 1);
   bc_morse_rx_replay(m);
   return 0u;
@@ -2056,6 +2276,10 @@ void bc_step(bc_machine_t *m, float dt_ms) {
 
   if (m->phase == BC_PHASE_PLAYING) {
     if (m->freeze_ms > 0.0f) { m->freeze_ms -= sim_dt; if (m->freeze_ms < 0.0f) m->freeze_ms = 0.0f; }
+    if (m->laser_overdrive_ms > 0.0f) {
+      m->laser_overdrive_ms -= sim_dt;
+      if (m->laser_overdrive_ms < 0.0f) m->laser_overdrive_ms = 0.0f;
+    }
     if (m->fever_ms > 0.0f) {
       m->fever_ms -= sim_dt;
       if (m->fever_ms <= 0.0f) { m->fever_ms = 0.0f; m->fever = 0.0f; }
@@ -2560,4 +2784,21 @@ BC_EXPORT void            bcw_pangram_next(void)                         { bc_pa
 BC_EXPORT void            bcw_toggle_pangram_pacer(void)                 { bc_toggle_pangram_pacer(&g_machine); }
 BC_EXPORT uint32_t        bcw_pangram_pacer(void)                        { return g_machine.save.pangram_pacer; }
 BC_EXPORT float           bcw_pangram_pacer_pos(void)                    { return g_machine.pangram_pacer_pos; }
+BC_EXPORT void            bcw_toggle_laser_bar_mode(void)                { bc_toggle_laser_bar_mode(&g_machine); }
+BC_EXPORT uint32_t        bcw_laser_bar_mode(void)                       { return g_machine.save.laser_bar_mode; }
+BC_EXPORT uint32_t        bcw_trigger_laser_burst(void)                  { return bc_trigger_laser_burst(&g_machine); }
+BC_EXPORT float           bcw_laser_charge(void)                         { return g_machine.laser_charge; }
+BC_EXPORT float           bcw_laser_overdrive_ms(void)                   { return g_machine.laser_overdrive_ms; }
+BC_EXPORT uint32_t        bcw_laser_timing_pct(void)                     { return g_machine.laser_timing_pct; }
+BC_EXPORT uint32_t        bcw_laser_speed_pct(void)                      { return g_machine.laser_speed_pct; }
+BC_EXPORT uint32_t        bcw_laser_acc_pct(void)                        { return g_machine.laser_acc_pct; }
+BC_EXPORT uint8_t        *bcw_letter_mastery_ptr(void)                   { return g_machine.save.letter_mastery; }
+BC_EXPORT uint16_t       *bcw_letter_hits_ptr(void)                      { return g_machine.save.letter_hits; }
+BC_EXPORT uint16_t       *bcw_letter_miss_ptr(void)                      { return g_machine.save.letter_miss; }
+BC_EXPORT uint32_t        bcw_mastered_count(void)                       { return bc_mastered_letter_count(&g_machine); }
+BC_EXPORT void            bcw_reset_letter_mastery(void)                 {
+  bc_zero(g_machine.save.letter_mastery, 26u);
+  bc_zero(g_machine.save.letter_hits, (uint32_t)sizeof(g_machine.save.letter_hits));
+  bc_zero(g_machine.save.letter_miss, (uint32_t)sizeof(g_machine.save.letter_miss));
+}
 BC_EXPORT float           bcw_spam_lock_ms(void)                         { return g_machine.spam_lock_ms; }

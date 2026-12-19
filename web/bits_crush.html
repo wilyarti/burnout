@@ -13,14 +13,14 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261220.188">
-<script type="module" src="bits_crush.js?v=20261220.188"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261220.192">
+<script type="module" src="bits_crush.js?v=20261220.192"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261220.188" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261220.192" aria-label="Back to Games Hub">←</a>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
       <span id="bcx-coins-pill" class="bcx-pill bcx-pill-gold" title="Arcade Coins">🪙 0</span>
@@ -109,6 +109,7 @@
         <span id="bcx-cw-led" class="bcx-cw-led" hidden aria-hidden="true"></span>
         <button id="bcx-morse-speed-pill" class="bcx-speed-pill" type="button" hidden title="Toggle Morse Speed (Slow / Med / Fast)">⚡ MED</button>
         <button id="bcx-morse-key-pill" class="bcx-speed-pill bcx-key-pill" type="button" hidden title="Switch Paddles vs Manual Straight Key">🎛️ PAD</button>
+        <button id="bcx-laser-bar-pill" class="bcx-speed-pill bcx-laser-pill" type="button" title="Toggle RF Frame Encoder ↔ Laser Burst Reactor (L)">⚡ 0%</button>
         <span id="bcx-reg-sum" class="bcx-reg-sum bcx-desktop-only"></span>
       </div>
       <div class="bcx-pwr-bar" role="group" aria-label="Power-ups">
@@ -204,6 +205,12 @@
       <div class="bcx-stat-box"><span class="bcx-stat-k">COINS</span><strong id="bcx-st-coins" class="bcx-stat-v">0</strong></div>
     </div>
 
+    <div class="bcx-profile-row">
+      <label class="bcx-profile-lbl" for="bcx-player-name">OPERATOR CALLSIGN (SAVES MASTERY)</label>
+      <input id="bcx-player-name" class="bcx-profile-input" type="text" maxlength="20" placeholder="Enter your name..." autocomplete="nickname" spellcheck="false">
+      <div id="bcx-profile-meta" class="bcx-profile-meta">0/26 LETTERS MASTERED · START LV 1</div>
+    </div>
+
     <div class="bcx-ov-actions">
       <button id="bcx-play-btn" class="bcx-btn bcx-btn-candy" type="button">▶ START CRUSHING</button>
       <div id="bcx-ov-secondary" class="bcx-ov-secondary" hidden>
@@ -238,6 +245,10 @@
       <div class="bcx-set-row">
         <span class="bcx-set-lbl">Quick Fox Pacer (P)</span>
         <button id="bcx-pacer-btn" class="bcx-pill bcx-set-btn" type="button">⏸ FREE PACE</button>
+      </div>
+      <div class="bcx-set-row">
+        <span class="bcx-set-lbl">Bottom Bar (L)</span>
+        <button id="bcx-laser-bar-btn" class="bcx-pill bcx-set-btn" type="button">📡 RF ENCODER</button>
       </div>
       <div class="bcx-set-row">
         <span class="bcx-set-lbl">Number Base (H)</span>
