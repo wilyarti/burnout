@@ -1296,7 +1296,11 @@ function renderKeys() {
       const body = h('span', 'bcx-key-body');
       const wt = h('span', 'bcx-key-wt', String(1 << b));
       btn.append(led, body, wt);
-      btn.addEventListener('click', () => flipBit(b));
+      btn.addEventListener('pointerdown', (e) => {
+        if (e.button > 0) return;
+        e.preventDefault();
+        flipBit(b);
+      });
       grid.append(btn);
     }
   }
