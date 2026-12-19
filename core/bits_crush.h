@@ -18,6 +18,13 @@
 #define BC_MAX_PGS_EVENTS   16
 #define BC_MAX_QUADS        1024
 
+/* Game modes (all 3 playable inside the same app & g_machine) */
+#define BC_MODE_BINARY      0u /* Classic Bits Crush: binary/hex arcade */
+#define BC_MODE_MORSE       1u /* Morse Crush: Koch method CW rhythm arcade */
+#define BC_MODE_SHIFT       2u /* Shift Crush: Assembler barrel-shifter & bitfield packer */
+
+#define BC_SHIFT_MAX_ROWS   4u
+
 /* Game phases */
 #define BC_PHASE_TITLE      0u
 #define BC_PHASE_PLAYING    1u
@@ -73,6 +80,11 @@
 #define BC_SFX_JACKPOT      18u
 #define BC_SFX_CRATE_TAP    19u
 #define BC_SFX_CRATE_OPEN   20u
+#define BC_SFX_MORSE_DIT    21u
+#define BC_SFX_MORSE_DAH    22u
+#define BC_SFX_MORSE_PLAY   23u
+#define BC_SFX_SHIFT_SLIDE  24u
+#define BC_SFX_SHIFT_FUSE   25u
 
 /* Google Play Games Services v2 events emitted by C99 core */
 #define BC_PGS_SUBMIT_SCORE     1u
@@ -214,6 +226,13 @@ typedef struct {
   float hitstop_amt;       /* 0..1 micro freeze-frame intensity */
 } bc_postfx_t;
 
+typedef struct {
+  uint32_t value;        /* current 8-bit register value */
+  uint32_t target_mask;  /* target 8-bit aligned bitfield position */
+  uint32_t color_rgba;   /* neon color for this register's bitfield */
+  int32_t  shift_delta;  /* net shifts applied (+ right / - left) */
+} bc_shift_row_t;
+
 /* Persistent profile/save data stored inside g_machine (flat, zero-malloc) */
 typedef struct {
   uint32_t best_score;
@@ -227,6 +246,7 @@ typedef struct {
   uint32_t target_mode;    /* 0 = RANDOM (any), 1 = SEQUENTIAL */
   uint32_t sound_on;       /* 0/1 */
   uint32_t music_on;       /* 0/1 */
+  uint32_t game_mode;      /* BC_MODE_* (0=Binary, 1=Morse, 2=Shift) */
 } bc_save_t;
 
 /* Single Mega-Struct holding 100% of game state (zero malloc, zero hidden static state) */
@@ -279,6 +299,18 @@ typedef struct {
   uint64_t rng_state;
   uint32_t last_spawn_val;
 
+  /* Morse Crush state (zero malloc) */
+  uint8_t  morse_buf[8];   /* '.' or '-' characters */
+  uint32_t morse_len;
+
+  /* Shift Crush (Assembler) state (zero malloc) */
+  bc_shift_row_t shift_rows[BC_SHIFT_MAX_ROWS];
+  uint32_t shift_row_count;
+  uint32_t shift_sel;
+  uint32_t shift_target;
+  float    shift_ms;
+  float    shift_max_ms;
+
   bc_save_t save;
 
   bc_packet_t   packets[BC_MAX_PACKETS];
@@ -328,6 +360,13 @@ uint32_t bc_level_clears_target(uint32_t lv);
 uint32_t bc_level_bits(uint32_t lv);
 uint32_t bc_active_target_id(const bc_machine_t *m);
 float    bc_current_bpm(const bc_machine_t *m);
+void     bc_set_game_mode(bc_machine_t *m, uint32_t mode);
+void     bc_morse_tap(bc_machine_t *m, uint32_t is_dah);
+uint32_t bc_morse_commit(bc_machine_t *m);
+void     bc_shift_select(bc_machine_t *m, uint32_t row);
+void     bc_shift_slide(bc_machine_t *m, uint32_t row, int32_t dir);
+uint32_t bc_shift_fuse(bc_machine_t *m);
+uint32_t bc_morse_code_for_char(uint32_t ch);
 void     bc_build_gpu_frame(bc_machine_t *m);
 
 #endif /* BURNOUT_BITS_CRUSH_H */

@@ -55,6 +55,10 @@ class SynthAudioEngine(context: Context) {
                     playTone(165.0, 140, 0.30f)
                     haptic(35, 160)
                 }
+                21 -> { playTone(650.0, 68, 0.35f); haptic(18, 90) }   // MORSE_DIT
+                22 -> { playTone(650.0, 200, 0.35f); haptic(55, 160) } // MORSE_DAH
+                24 -> { playTone(460.0, 45, 0.25f); haptic(10, 70) }   // SHIFT_SLIDE
+                25 -> { playTone(880.0, 220, 0.40f); haptic(65, 255) } // SHIFT_FUSE
                 12, 13, 14 -> { // EMP / FREEZE / ZAP
                     playTone(880.0, 180, 0.35f)
                     haptic(40, 200)
