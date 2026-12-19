@@ -150,6 +150,7 @@
 #define BC_CALL_RESTART         19u
 #define BC_CALL_WIN_MISS        20u
 #define BC_CALL_MEGA_ZAP        21u
+#define BC_CALL_LASER_BURST     22u
 
 typedef struct {
   uint32_t id;
@@ -270,6 +271,11 @@ typedef struct {
   uint32_t morse_key_mode; /* 0=Auto (Paddles Lv1-5, Straight Key Lv6+), 1=Straight Key, 2=Paddles */
   uint32_t itu_strict_mode;/* 0=Arcade (forgiving), 1=ITU-R M.1677-1 (exact WPM + 1u gaps + letter windows) */
   uint32_t pangram_pacer;  /* 0=Free pace, 1=ITU-R WPM scrolling pacer in Quick Fox */
+  uint32_t laser_bar_mode; /* 0=RF Frame Encoder, 1=Laser Burst Reactor */
+  uint8_t  letter_mastery[26]; /* 0..100 persistent mastery per A-Z letter (>=80 mastered) */
+  uint8_t  _pad_mastery[2];
+  uint16_t letter_hits[26];    /* total clean hits per A-Z letter */
+  uint16_t letter_miss[26];    /* total errors/misses per A-Z letter */
 } bc_save_t;
 
 typedef struct {
@@ -370,6 +376,16 @@ typedef struct {
   uint8_t  pangram_text[64];
   float    pangram_pacer_pos; /* Fractional char index of ITU-R WPM pacer */
 
+  /* Laser Burst Reactor (powered by Timing + Encode Speed + Error Rate) */
+  float    laser_charge;       /* 0..100 charge meter; fires burst at 100 */
+  float    laser_overdrive_ms; /* >0 after burst: 2x combo/score overdrive */
+  uint32_t laser_timing_pct;   /* 0..100 rolling perfect-timing score */
+  uint32_t laser_speed_pct;    /* 0..100 rolling encode-speed score */
+  uint32_t laser_acc_pct;      /* 0..100 rolling accuracy (100 - error rate) */
+  uint32_t laser_hits_run;
+  uint32_t laser_miss_run;
+  uint32_t laser_bursts_fired;
+
   /* Anti-Spam Filter (blocks blind button-mashing across all modes) */
   float    spam_heat;
   float    spam_lock_ms;
@@ -442,6 +458,9 @@ uint32_t bc_morse_is_straight_key(const bc_machine_t *m);
 void     bc_toggle_morse_key_mode(bc_machine_t *m);
 void     bc_pangram_next(bc_machine_t *m);
 void     bc_toggle_pangram_pacer(bc_machine_t *m);
+void     bc_toggle_laser_bar_mode(bc_machine_t *m);
+uint32_t bc_trigger_laser_burst(bc_machine_t *m);
+uint32_t bc_mastered_letter_count(const bc_machine_t *m);
 uint32_t bc_morse_commit(bc_machine_t *m);
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
 void     bc_morse_rx_replay(bc_machine_t *m);
