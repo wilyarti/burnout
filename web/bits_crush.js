@@ -9,8 +9,8 @@ import {
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const LANES = 5;
 const FIELD_W = 560;
-const FIELD_H = 330;
-const DANGER_Y = 286;
+let FIELD_H = 330;
+let DANGER_Y = 286;
 
 // Fixed rainbow place-value colors (bit 0 = 1 -> Blue ... bit 7 = 128 -> Red)
 const BIT_COLORS = [
@@ -519,7 +519,7 @@ function startNewRun() {
 
 /* ---------- Spawning & Gatekeeper Logic ---------- */
 function laneX(lane) {
-  const pad = 48;
+  const pad = 56;
   const span = FIELD_W - pad * 2;
   return pad + (span * lane) / (LANES - 1);
 }
@@ -1431,6 +1431,14 @@ function drawStar(x, y, r, color) {
 }
 
 function renderCanvas(now) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width > 40 && rect.height > 40) {
+    const nextH = Math.max(280, Math.min(760, Math.round(FIELD_W * (rect.height / rect.width))));
+    if (Math.abs(nextH - FIELD_H) >= 4) {
+      FIELD_H = nextH;
+      DANGER_Y = FIELD_H - 42;
+    }
+  }
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   if (canvas.width !== FIELD_W * dpr || canvas.height !== FIELD_H * dpr) {
     canvas.width = FIELD_W * dpr;
@@ -1667,7 +1675,7 @@ function loop(now) {
     const speedScale = state.freezeMs > 0 ? 0 : (state.feverMs > 0 ? 0.55 : 1.0);
     const breached = [];
     for (const p of state.packets) {
-      p.y += (p.speed * speedScale * dt) / 1000;
+      p.y += (p.speed * (FIELD_H / 330) * speedScale * dt) / 1000;
       if (p.y >= DANGER_Y) breached.push(p);
     }
     if (breached.length > 0) {

@@ -37,12 +37,13 @@ html, body {
 
 .bcx-app {
   max-width: 680px;
-  min-height: 100dvh;
+  height: 100dvh;
   margin: 0 auto;
-  padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
+  padding: env(safe-area-inset-top, 0px) 0 0;
   display: flex;
   flex-direction: column;
   gap: 0;
+  overflow: hidden;
 }
 
 .bcx-app.is-fever {
@@ -274,22 +275,16 @@ html, body {
 /* --- Hero Falling-Candy-Bytes Arena --- */
 .bcx-stage {
   position: relative;
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 1 1 0;
+  min-height: 0;
   background: #0d051f;
   overflow: hidden;
-  min-height: 230px;
 }
 
 .bcx-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  max-height: 400px;
-  object-fit: contain;
-  aspect-ratio: 560 / 330;
 }
 
 .bcx-boss-alert {
@@ -976,10 +971,17 @@ html, body {
 @media (max-width: 560px) {
   .bcx-desktop-only { display: none; }
   .bcx-logo { display: none; }
-  .bcx-regbar { flex-wrap: wrap; gap: 5px; }
-  .bcx-pwr-bar { width: 100%; justify-content: space-between; }
-  .bcx-pwr { flex: 1; }
-  .bcx-key { min-height: 98px; }
+  .bcx-topbar { padding: 6px 8px 5px; }
+  .bcx-hud { padding: 4px 10px; gap: 6px; }
+  .bcx-score-val { font-size: 17px; }
+  .bcx-dock { padding: 5px 6px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 5px; }
+  .bcx-regbar { flex-wrap: nowrap; gap: 4px; padding: 3px 4px; }
+  .bcx-reg-hex { display: none; }
+  .bcx-reg-val { font-size: 16px; }
+  .bcx-pwr-bar { gap: 3px; }
+  .bcx-pwr { min-width: 34px; min-height: 32px; padding: 0 5px; font-size: 11px; }
+  .bcx-deck { padding: 5px 5px 8px; }
+  .bcx-key { min-height: 82px; padding: 0 2px 9px; }
   .bcx-unlocks-grid { grid-template-columns: 1fr; }
   .bcx-slot-actions { grid-template-columns: 1fr; }
 }
