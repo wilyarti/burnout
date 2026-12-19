@@ -1305,3 +1305,9 @@ html, body {
   background: #ffffff;
   box-shadow: 0 0 6px #fff;
 }
+
+.bcx-deck.is-spam-locked {
+  opacity: 0.42;
+  filter: saturate(0.25) drop-shadow(0 0 12px rgba(255, 41, 88, 0.75));
+  pointer-events: none;
+}
