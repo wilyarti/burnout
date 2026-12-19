@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=BURNOUT: Bits Crush
+GenericName=Zero-Latency Morse CW & Binary Arcade
+Comment=Bare-metal C11 + raylib Morse CW keyer, Quick Fox drills, RF oscilloscope & binary arcade
+Exec=bitscrush
+Terminal=false
+Categories=Game;Education;
+Keywords=morse;cw;binary;ham;radio;arcade;

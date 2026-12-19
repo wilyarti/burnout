@@ -438,6 +438,7 @@ void     bc_morse_key_down(bc_machine_t *m);
 void     bc_morse_key_up(bc_machine_t *m);
 uint32_t bc_morse_is_straight_key(const bc_machine_t *m);
 void     bc_toggle_morse_key_mode(bc_machine_t *m);
+void     bc_pangram_next(bc_machine_t *m);
 uint32_t bc_morse_commit(bc_machine_t *m);
 uint32_t bc_morse_rx_guess(bc_machine_t *m, uint32_t ch);
 void     bc_morse_rx_replay(bc_machine_t *m);

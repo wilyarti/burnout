@@ -2527,5 +2527,6 @@ BC_EXPORT uint32_t        bcw_pangram_len(void)                          { retur
 BC_EXPORT uint32_t        bcw_pangram_pos(void)                          { return g_machine.pangram_pos; }
 BC_EXPORT uint32_t        bcw_pangram_idx(void)                          { return g_machine.pangram_idx; }
 BC_EXPORT uint32_t        bcw_pangram_count(void)                        { return BC_PANGRAM_COUNT; }
-BC_EXPORT void            bcw_pangram_next(void)                         { bc_pangram_load(&g_machine, g_machine.pangram_idx + 1u); }
+void bc_pangram_next(bc_machine_t *m) { bc_pangram_load(m, m->pangram_idx + 1u); }
+BC_EXPORT void            bcw_pangram_next(void)                         { bc_pangram_next(&g_machine); }
 BC_EXPORT float           bcw_spam_lock_ms(void)                         { return g_machine.spam_lock_ms; }
