@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.170';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.171';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.170';
+const WASM_URL = './bits_crush.wasm?v=20261219.171';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -209,6 +209,44 @@ function tone(freq, dur, type = 'sine', vol = 0.22, delay = 0, slideTo = 0) {
   osc.stop(now + dur + 0.02);
 }
 
+
+/* True flat-top CW Morse telegraph tone (5ms attack -> 100% flat sustain -> 5ms release, 700 Hz) */
+const activeCwNodes = [];
+function stopActiveCw() {
+  while (activeCwNodes.length) {
+    const n = activeCwNodes.pop();
+    try { n.stop(); n.disconnect(); } catch {}
+  }
+}
+
+function cwPulse(durSec, vol = 0.36, delaySec = 0) {
+  const ac = ensureAudio();
+  if (!ac || !masterGain) return;
+  const t0 = ac.currentTime + delaySec;
+  const ramp = 0.005;
+  const holdEnd = Math.max(t0 + ramp + 0.01, t0 + durSec - ramp);
+  const tEnd = holdEnd + ramp;
+
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(700, t0);
+  g.gain.setValueAtTime(0.0001, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + ramp);
+  g.gain.setValueAtTime(vol, holdEnd);
+  g.gain.linearRampToValueAtTime(0.0001, tEnd);
+
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(t0);
+  osc.stop(tEnd + 0.01);
+  activeCwNodes.push(osc);
+  osc.onended = () => {
+    const idx = activeCwNodes.indexOf(osc);
+    if (idx >= 0) activeCwNodes.splice(idx, 1);
+  };
+}
+
 function scheduleMusicStep(t, step) {
   if (!audioCtx || !musicGain || !W) return;
   const lv = W.bcw_level();
@@ -394,21 +432,24 @@ function drainSfxQueue() {
       case 19: // CRATE_TAP
         tone(320 + arg0 * 130, 0.09, 'triangle', 0.24, 0, 420 + arg0 * 150);
         break;
-      case 21: // MORSE_DIT (650 Hz short CW pulse)
-        tone(650, 0.068, 'sine', 0.28, 0);
+      case 21: // MORSE_DIT: crisp 80ms flat-top 700 Hz CW dit
+        cwPulse(0.080, 0.38, 0);
         break;
-      case 22: // MORSE_DAH (650 Hz long CW pulse)
-        tone(650, 0.20, 'sine', 0.28, 0);
+      case 22: // MORSE_DAH: sustained 240ms (3:1 ratio) flat-top 700 Hz CW dah
+        cwPulse(0.240, 0.38, 0);
         break;
-      case 23: { // MORSE_PLAY (play full CW character rhythm when packet spawns)
+      case 23: { // MORSE_PLAY: strict ITU 1:3:1 CW character broadcast (80ms dit, 240ms dah, 80ms gap)
+        stopActiveCw();
         const mLen = (arg1 >>> 8) & 7;
         const mBits = arg1 & 0xFF;
-        let off = 0.02;
+        const vol = W.bcw_game_mode() === MODE_MORSE_RX ? 0.42 : 0.22;
+        const unit = 0.080;
+        let off = 0.03;
         for (let b = 0; b < mLen; b++) {
           const isDah = ((mBits >> (mLen - 1 - b)) & 1) !== 0;
-          const dur = isDah ? 0.165 : 0.055;
-          tone(660, dur, 'sine', W.bcw_game_mode() === MODE_MORSE_RX ? 0.34 : 0.16, off);
-          off += dur + 0.055;
+          const dur = isDah ? unit * 3 : unit;
+          cwPulse(dur, vol, off);
+          off += dur + unit;
         }
         break;
       }
