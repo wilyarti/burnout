@@ -243,24 +243,26 @@ static void test_morse_and_shift_modes(void) {
   assert(m.level_clears == 0u);
   assert(m.scope_win_state == BC_WIN_FAIL);
 
-  /* 5. Triggered Capture Window: opens on 1st pulse, sweeps left->right, late pulse misses window -> RED FAIL */
+  /* 5. Rolling Capture Frames + ITU-R M.1677-1 Option */
   bc_init(&m, 0xBEEF1234u);
   bc_set_game_mode(&m, BC_MODE_PANGRAM);
+  m.save.itu_strict_mode = 1u;
   bc_start_run(&m);
-  bc_step(&m, 200.0f);
-  bc_morse_tap(&m, 1u); /* 'T' = - -> instant PASS */
+  bc_step(&m, 25.0f);
+  bc_morse_tap(&m, 1u); /* 'T' = - -> opens & closes GREEN rolling frame */
   assert(m.pangram_pos == 1u);
   assert(m.scope_win_state == BC_WIN_PASS);
-  for (int i = 0; i < 20; i++) bc_step(&m, 25.0f); /* 500ms: hold expires -> back to IDLE */
-  assert(m.scope_win_state == BC_WIN_IDLE);
-  bc_morse_tap(&m, 0u); /* 1st dit of 'H' (....) -> opens capture window! */
+  uint32_t pass_slot = m.scope_win_cursor;
+  assert(m.scope_frames[pass_slot].state == BC_WIN_PASS);
+  for (int i = 0; i < 10; i++) bc_step(&m, 25.0f); /* closed frame rolls left -> right with waveform */
+  assert(m.scope_frames[pass_slot].end_age >= 240.0f);
+  bc_morse_tap(&m, 0u); /* 1st dit of 'H' (....) -> opens NEW rolling frame on press */
   assert(m.scope_win_state == BC_WIN_OPEN);
-  for (int i = 0; i < 12; i++) bc_step(&m, 25.0f); /* 300ms: sweep advances left -> right */
-  assert(m.scope_win_state == BC_WIN_OPEN);
-  assert(m.scope_win_cursor > 10u);
-  /* Let window expire without finishing 'H' -> late pulse misses window -> RED FAIL & restart! */
-  for (int i = 0; i < 80 && m.scope_win_state == BC_WIN_OPEN; i++) bc_step(&m, 25.0f);
-  assert(m.scope_win_state == BC_WIN_FAIL);
+  uint32_t open_slot = m.scope_win_cursor;
+  assert(m.scope_frames[open_slot].state == BC_WIN_OPEN);
+  /* Let rolling frame exceed ITU duration without finishing 'H' -> closes RED & restarts Quick Fox! */
+  for (int i = 0; i < 80 && m.scope_frames[open_slot].state == BC_WIN_OPEN; i++) bc_step(&m, 25.0f);
+  assert(m.scope_frames[open_slot].state == BC_WIN_FAIL);
   assert(m.pangram_pos == 0u);
 }
 
