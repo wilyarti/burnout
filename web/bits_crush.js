@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.172';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.173';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.172';
+const WASM_URL = './bits_crush.wasm?v=20261219.173';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -77,6 +77,17 @@ let rxChoicesPtrU8 = 0;
 let lastRxSig = '';
 
 let glRenderer = null;
+const keyPulse = new Float32Array([0.5, 0.0, 0.55]); // [xNorm, intensity, hue]
+function triggerKeyBloom(el, xNorm = 0.5, hue = 0.55) {
+  keyPulse[0] = xNorm;
+  keyPulse[1] = 1.0;
+  keyPulse[2] = hue;
+  if (el) {
+    el.classList.remove('is-bloom');
+    void el.offsetWidth;
+    el.classList.add('is-bloom');
+  }
+}
 let fieldH = 330;
 let prevPhase = PHASE_TITLE;
 let prevTotalClears = 0;
@@ -566,6 +577,7 @@ function syncRxButtons() {
       e.preventDefault();
       if (!W) return;
       ensureAudio();
+      triggerKeyBloom(btn, (i + 0.5) / Math.max(1, cnt), (0.48 + i * 0.09) % 1);
       W.bcw_morse_rx_guess(ch);
       syncHudAndKeys();
     });
@@ -605,6 +617,7 @@ function buildPianoKeys() {
       e.preventDefault();
       if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
       ensureAudio();
+      triggerKeyBloom(btn, (7 - bit + 0.5) / 8, (0.64 - bit * 0.09 + 1) % 1);
       W.bcw_flip_bit(bit);
       syncHudAndKeys();
     });
@@ -1096,8 +1109,11 @@ function tick(now) {
     persistWasmSave();
   }
 
+  if (keyPulse[1] > 0.001) {
+    keyPulse[1] = Math.max(0, keyPulse[1] - dt * 0.0028);
+  }
   if (glRenderer) {
-    glRenderer.render(quadsView, W.bcw_quad_count(), W.bcw_opaque_quad_count(), postfxView);
+    glRenderer.render(quadsView, W.bcw_quad_count(), W.bcw_opaque_quad_count(), postfxView, keyPulse);
   }
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   renderTextOverlay(dpr);
@@ -1315,11 +1331,12 @@ function wireEvents() {
   $('bcx-morse-speed-pill').addEventListener('click', cycleMorseSpeed);
   $('bcx-morse-speed-btn').addEventListener('click', cycleMorseSpeed);
 
-  // Morse Iambic Paddles (instant pointerdown)
+  // Morse Iambic Paddles (instant pointerdown + explosive neon bloom)
   $('bcx-morse-dit').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
+    triggerKeyBloom($('bcx-morse-dit'), 0.20, 0.54);
     W.bcw_morse_tap(0);
     syncHudAndKeys();
   });
@@ -1327,6 +1344,7 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
+    triggerKeyBloom($('bcx-morse-dah'), 0.55, 0.86);
     W.bcw_morse_tap(1);
     syncHudAndKeys();
   });
@@ -1334,6 +1352,7 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
+    triggerKeyBloom($('bcx-morse-send'), 0.87, 0.13);
     W.bcw_morse_commit();
     syncHudAndKeys();
   });
@@ -1343,14 +1362,16 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
+    triggerKeyBloom($('bcx-rx-replay'), 0.88, 0.13);
     W.bcw_morse_rx_replay();
   });
 
-  // Shift Crush ASM Paddles (instant pointerdown)
+  // Shift Crush ASM Paddles (instant pointerdown + bloom)
   $('bcx-shift-left').addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
+    triggerKeyBloom($('bcx-shift-left'), 0.20, 0.54);
     W.bcw_shift_slide(W.bcw_shift_sel(), -1);
     syncHudAndKeys();
   });
@@ -1358,6 +1379,7 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
+    triggerKeyBloom($('bcx-shift-right'), 0.82, 0.86);
     W.bcw_shift_slide(W.bcw_shift_sel(), 1);
     syncHudAndKeys();
   });

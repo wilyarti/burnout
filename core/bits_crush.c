@@ -506,8 +506,6 @@ static void bc_spawn_packet(bc_machine_t *m) {
   p->scale = 1.0f;
   if (m->save.game_mode == BC_MODE_MORSE_RX) {
     p->speed *= 0.72f;
-  } else if (m->save.game_mode == BC_MODE_MORSE) {
-    bc_emit_sfx(m, BC_SFX_MORSE_PLAY, val, bc_morse_code_for_char(val));
   }
 }
 

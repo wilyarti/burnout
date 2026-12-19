@@ -33,6 +33,7 @@ uniform float u_fever;
 uniform float u_freeze;
 uniform float u_beat;
 uniform float u_boss;
+uniform vec4  u_key_pulse; /* x_norm, intensity (0..1), hue (0..1), unused */
 
 vec3 hsv2rgb(vec3 c) {
   vec3 p = abs(fract(c.xxx + vec3(1.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0);
@@ -49,35 +50,48 @@ void main() {
   vec2 uv = v_uv;
   vec2 fp = vec2(uv.x * u_field.x, (1.0 - uv.y) * u_field.y) - u_shake;
 
-  /* 1. Deep synthwave cosmic nebula + animated aurora waves */
-  vec3 topCol = vec3(0.05, 0.015, 0.14);
-  vec3 midCol = vec3(0.13, 0.025, 0.27);
-  vec3 botCol = vec3(0.24, 0.04, 0.34);
-  vec3 col = mix(botCol, midCol, smoothstep(0.0, 0.55, uv.y));
-  col = mix(col, topCol, smoothstep(0.55, 1.0, uv.y));
+  /* 1. WEIRD Liquid Domain-Warped Acid-Plasma Ocean */
+  float kp = u_key_pulse.y;
+  vec2 wp = uv * 2.0 - 1.0;
+  float t = u_time * (0.85 + u_fever * 0.9);
+  vec2 q = wp + 0.28 * vec2(sin(wp.y * 3.8 + t * 1.7), cos(wp.x * 3.4 - t * 1.4));
+  vec2 r = q  + 0.22 * vec2(cos(q.y * 5.2 - t * 2.1 + kp * 2.0), sin(q.x * 4.8 + t * 1.9));
+  float plasma = sin(r.x * 4.2 + t) + cos(r.y * 4.2 - t * 1.3) + sin((r.x + r.y) * 3.1 + t * 0.9);
+  float oilHue = fract(0.66 + plasma * 0.16 + u_time * 0.07 + u_fever * 0.35);
+  vec3 col = hsv2rgb(vec3(oilHue, 0.82, 0.14 + 0.09 * sin(plasma * 2.2) + u_beat * 0.08));
 
-  float aurora = sin(uv.x * 5.0 + u_time * 1.1) * cos(uv.y * 4.0 - u_time * 0.8);
-  vec3 auroraCol = mix(vec3(0.55, 0.08, 0.95), vec3(0.0, 0.95, 1.0), 0.5 + 0.5 * aurora);
-  col += auroraCol * (0.09 + u_beat * 0.12) * smoothstep(0.1, 0.9, uv.y);
+  /* 1b. 6-Fold Hypnotic Kaleidoscopic Sacred-Geometry Vortex */
+  vec2 kc = uv - vec2(0.5, 0.52);
+  float kr = length(kc);
+  float ka = atan(kc.y, kc.x) + u_time * (0.32 + u_fever * 0.9) + kr * (2.6 + kp * 2.4);
+  float sector = 3.14159265 / 3.0;
+  ka = abs(mod(ka, sector) - sector * 0.5);
+  vec2 kp2 = vec2(cos(ka), sin(ka)) * kr;
+  float mandala = sin(kp2.x * 26.0 - u_time * 3.2) * cos(kp2.y * 26.0 + u_time * 2.7);
+  float rings = smoothstep(0.65, 0.98, abs(mandala)) * smoothstep(0.95, 0.08, kr);
+  vec3 mandCol = hsv2rgb(vec3(fract(kr * 1.4 - u_time * 0.28 + 0.45), 0.95, 1.0));
+  col += mandCol * rings * (0.22 + u_beat * 0.34 + kp * 0.38 + u_fever * 0.45);
 
-  /* 2. Beat-synced plasma core glow behind the bottom cannon */
-  float dCore = length(vec2((uv.x - 0.5) * 1.25, uv.y));
-  vec3 pulseCol = mix(vec3(1.0, 0.16, 0.72), vec3(1.0, 0.85, 0.12), u_fever);
-  col += pulseCol * exp(-dCore * 2.8) * (0.28 + u_beat * 0.52);
+  /* 2. Key-Press HDR Neon Bloom Plume rising from the exact pressed key! */
+  if (kp > 0.01) {
+    vec3 kCol = hsv2rgb(vec3(u_key_pulse.z, 0.92, 1.0));
+    vec2 kd = vec2((uv.x - u_key_pulse.x) * 1.45, uv.y * 1.15);
+    float kOrb = exp(-length(kd) * 3.6);
+    float kBeam = exp(-abs(uv.x - u_key_pulse.x) * 10.0) * exp(-uv.y * 2.6);
+    float kRing = exp(-pow((length(kd) - (1.0 - kp) * 0.85) * 14.0, 2.0));
+    col += (kCol * 2.4 + vec3(0.85)) * (kOrb * 0.85 + kBeam * 0.65 + kRing * 0.75) * kp;
+  }
 
-  /* 3. High-contrast 3D Perspective Synthwave Outrun Grid */
-  float persp = 1.0 / (0.18 + uv.y * 1.45);
-  float gx = (uv.x - 0.5) * persp * 6.0;
-  float gy = persp * 2.6 - u_time * (1.8 + u_fever * 4.2);
-  float lineX = smoothstep(0.075, 0.0, abs(fract(gx) - 0.5));
-  float lineY = smoothstep(0.085, 0.0, abs(fract(gy) - 0.5));
-  float grid = max(lineX, lineY) * smoothstep(0.96, 0.05, uv.y);
-  vec3 gridCol = mix(
-    mix(vec3(0.95, 0.12, 0.85), vec3(0.0, 0.92, 1.0), uv.y),
-    hsv2rgb(vec3(fract(u_time * 0.35 + uv.y * 0.5), 0.92, 1.0)),
-    u_fever
-  );
-  col += gridCol * grid * (0.48 + u_beat * 0.65);
+  /* 3. Melting / Warped 3D Perspective Psychedelic Grid */
+  float melt = sin(uv.y * 10.0 - u_time * 3.4) * (0.045 + kp * 0.06 + u_fever * 0.05);
+  float persp = 1.0 / (0.16 + uv.y * 1.42);
+  float gx = (uv.x - 0.5 + melt) * persp * 6.0;
+  float gy = persp * 2.6 - u_time * (2.1 + u_fever * 4.8) + cos(uv.x * 9.0 + u_time * 2.8) * 0.35;
+  float lineX = smoothstep(0.08, 0.0, abs(fract(gx) - 0.5));
+  float lineY = smoothstep(0.09, 0.0, abs(fract(gy) - 0.5));
+  float grid = max(lineX, lineY) * smoothstep(0.96, 0.04, uv.y);
+  vec3 gridCol = hsv2rgb(vec3(fract(0.82 - uv.y * 0.45 + u_time * 0.14 + u_fever * 0.35), 0.96, 1.0));
+  col += gridCol * grid * (0.48 + u_beat * 0.65 + kp * 0.45);
 
   /* 4. 3-Layer Parallax Hyperspace Starfield (streaks faster during Fever!) */
   for (int layer = 0; layer < 3; layer++) {
@@ -370,46 +384,74 @@ uniform float u_time;
 uniform float u_chroma;
 uniform float u_fever;
 uniform float u_beat;
-uniform vec3  u_shock;   /* shock_x, shock_y (top-left norm), shock_t (0..1) */
+uniform vec3  u_shock;     /* shock_x, shock_y (top-left norm), shock_t (0..1) */
 uniform float u_flash;
+uniform vec4  u_key_pulse; /* x_norm, intensity, hue, 0 */
 
 vec3 aces(vec3 x) {
   return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+vec3 hueShift(vec3 col, float angle) {
+  const vec3 k = vec3(0.57735, 0.57735, 0.57735);
+  float cosA = cos(angle);
+  return col * cosA + cross(k, col) * sin(angle) + k * dot(k, col) * (1.0 - cosA);
+}
+
 void main() {
-  /* 1. Subtle kick-drum zoom pump */
-  float zoom = 1.0 - (u_beat * 0.012 + u_fever * 0.015);
+  float kp = u_key_pulse.y;
+
+  /* 1. Breathing psychedelic zoom + liquid lens wobble */
+  float zoom = 1.0 - (u_beat * 0.018 + u_fever * 0.024 + kp * 0.018);
   vec2 uv = (v_uv - 0.5) * zoom + 0.5;
+  float liquidAmt = 0.0032 + u_fever * 0.0085 + kp * 0.0065 + u_chroma * 0.012;
+  uv.x += sin(uv.y * 13.0 + u_time * 4.6) * liquidAmt;
+  uv.y += cos(uv.x * 11.0 - u_time * 3.9) * liquidAmt * 0.8;
+
+  /* 1b. Weird cyber-VHS horizontal glitch slice tear on impacts & key presses */
+  float glitchPower = u_chroma * 0.85 + u_flash * 0.65 + kp * 0.22;
+  if (glitchPower > 0.04) {
+    float bandY = floor(uv.y * 22.0 + floor(u_time * 24.0));
+    float rnd = fract(sin(bandY * 91.73) * 43758.5453);
+    if (rnd > 0.72) {
+      uv.x += (rnd - 0.86) * 0.12 * glitchPower;
+    }
+  }
 
   /* 2. Heavy Radial Shockwave Screen-Warp distortion */
   if (u_shock.z > 0.001 && u_shock.z < 0.999) {
     vec2 center = vec2(u_shock.x, 1.0 - u_shock.y);
     vec2 delta = uv - center;
     float dist = length(delta);
-    float radius = u_shock.z * 0.92;
-    float band = exp(-pow((dist - radius) * 11.0, 2.0));
-    float strength = (1.0 - u_shock.z) * 0.068 * band;
+    float radius = u_shock.z * 0.95;
+    float band = exp(-pow((dist - radius) * 10.0, 2.0));
+    float strength = (1.0 - u_shock.z) * 0.095 * band;
     uv += normalize(delta + vec2(0.0001)) * strength;
   }
 
-  /* 3. Punchy RGB Chromatic Aberration burst (hits + Fever + Beat) */
-  float ca = u_chroma * 0.026 + u_fever * 0.0065 + u_beat * 0.0028;
-  vec2 caDir = (uv - 0.5) * ca;
+  /* 3. Trippy RGB Prism Chromatic Split (hits + Fever + Beat + Key Press) */
+  float ca = u_chroma * 0.042 + u_fever * 0.012 + u_beat * 0.005 + kp * 0.011;
+  vec2 caDir = (uv - 0.5) * ca + vec2(sin(u_time * 9.0) * ca * 0.35, 0.0);
   vec3 scene;
   scene.r = texture(u_scene, uv + caDir).r;
   scene.g = texture(u_scene, uv).g;
   scene.b = texture(u_scene, uv - caDir).b;
 
   vec3 bloom = texture(u_bloom, uv).rgb;
-  vec3 col = scene + bloom * (1.35 + u_fever * 0.65 + u_beat * 0.38);
+  vec3 col = scene + bloom * (1.55 + u_fever * 0.85 + u_beat * 0.45 + kp * 1.45);
 
-  /* 4. Impact white-gold screen flash */
-  col += vec3(1.0, 0.92, 0.78) * u_flash * 0.42;
+  /* 3b. Weird subtle iridescent hue-twist on Fever / impacts / key blooms */
+  float twist = u_fever * sin(u_time * 3.5 + uv.y * 4.0) * 0.48 + u_chroma * 0.42 + kp * 0.16;
+  if (abs(twist) > 0.01) {
+    col = mix(col, hueShift(col, twist), clamp(u_fever * 0.65 + u_chroma * 0.6 + kp * 0.25, 0.0, 0.75));
+  }
 
-  /* 5. Filmic ACES tone-mapping + subtle arcade scanline polish */
+  /* 4. Impact psychedelic-gold flash */
+  col += vec3(1.0, 0.88, 0.96) * u_flash * 0.48;
+
+  /* 5. Filmic ACES tone-mapping + phosphor CRT scanlines */
   col = aces(col);
-  float scan = 0.965 + 0.035 * sin(uv.y * 540.0 + u_time * 5.0);
+  float scan = 0.94 + 0.06 * sin(uv.y * 480.0 + u_time * 8.0);
   col *= scan;
 
   fragColor = vec4(col, 1.0);
@@ -516,6 +558,7 @@ export function createBitsCrushGL(canvas) {
     freeze: gl.getUniformLocation(progBg, "u_freeze"),
     beat: gl.getUniformLocation(progBg, "u_beat"),
     boss: gl.getUniformLocation(progBg, "u_boss"),
+    keyPulse: gl.getUniformLocation(progBg, "u_key_pulse"),
   };
   const uQuad = {
     field: gl.getUniformLocation(progQuad, "u_field"),
@@ -536,6 +579,7 @@ export function createBitsCrushGL(canvas) {
     beat: gl.getUniformLocation(progComp, "u_beat"),
     shock: gl.getUniformLocation(progComp, "u_shock"),
     flash: gl.getUniformLocation(progComp, "u_flash"),
+    keyPulse: gl.getUniformLocation(progComp, "u_key_pulse"),
   };
 
   let rtScene = null;
@@ -568,7 +612,10 @@ export function createBitsCrushGL(canvas) {
     ensureTargets(w, h);
   }
 
-  function render(quadsView, quadCount, opaqueCount, fx) {
+  function render(quadsView, quadCount, opaqueCount, fx, keyPulse) {
+    const kpX   = keyPulse ? keyPulse[0] : 0.5;
+    const kpInt = keyPulse ? keyPulse[1] : 0.0;
+    const kpHue = keyPulse ? keyPulse[2] : 0.55;
     if (!rtScene) ensureTargets(canvas.width || 560, canvas.height || 330);
 
     const timeSec = fx[0];
@@ -600,6 +647,7 @@ export function createBitsCrushGL(canvas) {
     gl.uniform1f(uBg.freeze, freeze);
     gl.uniform1f(uBg.beat, beat);
     gl.uniform1f(uBg.boss, boss);
+    gl.uniform4f(uBg.keyPulse, kpX, kpInt, kpHue, 0.0);
     gl.bindVertexArray(fsVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
@@ -683,6 +731,7 @@ export function createBitsCrushGL(canvas) {
     gl.uniform1f(uComp.beat, beat);
     gl.uniform3f(uComp.shock, shockX, shockY, shockT);
     gl.uniform1f(uComp.flash, flash);
+    gl.uniform4f(uComp.keyPulse, kpX, kpInt, kpHue, 0.0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

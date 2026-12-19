@@ -1204,3 +1204,31 @@ html, body {
   box-shadow: 0 4px 0 #8a4400, 0 0 26px #fff, 0 0 36px #ff2b4a;
   filter: brightness(1.18);
 }
+
+@keyframes bcx-key-bloom {
+  0% {
+    filter: brightness(2.05) saturate(1.65);
+    box-shadow: 0 0 0 3px #fff, 0 0 26px 8px currentColor, 0 0 58px 18px rgba(255, 255, 255, 0.65);
+    transform: translateY(-2px) scale(1.06);
+  }
+  40% {
+    filter: brightness(1.55) saturate(1.35);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 38px 14px currentColor, 0 0 72px 22px rgba(255, 61, 180, 0.45);
+    transform: translateY(1px) scale(1.02);
+  }
+  100% {
+    filter: brightness(1) saturate(1);
+    transform: translateY(0) scale(1);
+  }
+}
+.bcx-paddle.is-bloom,
+.bcx-key.is-bloom,
+.bcx-rx-tile.is-bloom,
+.bcx-rx-replay.is-bloom,
+.bcx-pwr.is-bloom {
+  animation: bcx-key-bloom 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 6;
+}
+.bcx-paddle-dit.is-bloom { color: #00f0ff; }
+.bcx-paddle-dah.is-bloom { color: #ff44d6; }
+.bcx-paddle-send.is-bloom { color: #ffe14d; }
