@@ -26,6 +26,10 @@
 #define BC_MODE_PANGRAM     4u /* Quick Fox Pangram Progression Mode (full A-Z sentences) */
 
 #define BC_SCOPE_SAMPLES    256u
+#define BC_WIN_IDLE         0u
+#define BC_WIN_OPEN         1u
+#define BC_WIN_PASS         2u
+#define BC_WIN_FAIL         3u
 
 /* Morse CW speed presets (strict ITU 1:3:1 dit:dah:gap ratios) */
 #define BC_MORSE_SLOW       0u /* ~8 WPM  (150ms dit, 450ms dah) */
@@ -142,6 +146,7 @@
 #define BC_CALL_LEVEL_UP        17u
 #define BC_CALL_SPAM            18u
 #define BC_CALL_RESTART         19u
+#define BC_CALL_WIN_MISS        20u
 
 typedef struct {
   uint32_t id;
@@ -330,6 +335,11 @@ typedef struct {
   float    straight_key_hold_ms;
   float    scope_pulse_ms;
   uint32_t scope_pulse_grade;
+  uint32_t scope_win_state;      /* 0=IDLE, 1=OPEN, 2=PASS, 3=FAIL */
+  float    scope_win_elapsed_ms; /* Left-to-right capture sweep elapsed (ms) */
+  float    scope_win_dur_ms;     /* Set capture window duration (ms) */
+  float    scope_win_hold_ms;    /* Hold duration to show PASS (green) or FAIL (red) */
+  uint32_t scope_win_cursor;     /* Last written sample index [0..BC_SCOPE_SAMPLES-1] */
   uint32_t form_strictness; /* 0=RELAXED, 1=STANDARD, 2=STRICT, 3=PRO CW */
   uint32_t form_score_pct;  /* 0..100 rolling form accuracy */
   uint32_t last_form_grade; /* 0=none, 1=CLEAN, 2=SLOPPY, 3=OUT_OF_SPEC */

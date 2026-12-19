@@ -111,6 +111,48 @@ void bc_toggle_morse_key_mode(bc_machine_t *m) {
   m->straight_key_hold_ms = 0.0f;
 }
 
+static float bc_scope_window_dur_ms(const bc_machine_t *m) {
+  uint32_t sp = m->save.morse_speed % 3u;
+  float base = (sp == BC_MORSE_SLOW) ? 2400.0f : (sp == BC_MORSE_FAST ? 1250.0f : 1750.0f);
+  uint32_t strict = bc_compute_strictness(m);
+  float mult = (strict == 0u) ? 1.00f : (strict == 1u ? 0.92f : (strict == 2u ? 0.84f : 0.76f));
+  return base * mult;
+}
+
+static void bc_zero(void *dst, uint32_t bytes);
+
+static void bc_scope_win_open(bc_machine_t *m) {
+  bc_zero(m->scope_env, (uint32_t)sizeof(m->scope_env));
+  bc_zero(m->scope_grade, (uint32_t)sizeof(m->scope_grade));
+  m->scope_win_state = BC_WIN_OPEN;
+  m->scope_win_elapsed_ms = 0.0f;
+  m->scope_win_dur_ms = bc_scope_window_dur_ms(m);
+  m->scope_win_hold_ms = 0.0f;
+  m->scope_win_cursor = 0u;
+}
+
+static void bc_scope_win_close(bc_machine_t *m, uint32_t result_state, uint32_t is_dah_hint) {
+  if (result_state == BC_WIN_PASS) {
+    /* Ensure instant 1-tap hits still show a crisp visible RF burst inside the frame */
+    uint32_t min_len = is_dah_hint ? 38u : 18u;
+    if (m->scope_win_cursor < min_len) {
+      for (uint32_t i = m->scope_win_cursor; i <= min_len && i < BC_SCOPE_SAMPLES; i++) {
+        m->scope_env[i] = 255u;
+        m->scope_grade[i] = 1u;
+      }
+      m->scope_win_cursor = min_len;
+    }
+    m->scope_win_hold_ms = 360.0f;
+  } else {
+    /* Paint captured pulses red on fail */
+    for (uint32_t i = 0u; i < BC_SCOPE_SAMPLES; i++) {
+      if (m->scope_env[i] > 0u) m->scope_grade[i] = 3u;
+    }
+    m->scope_win_hold_ms = 750.0f;
+  }
+  m->scope_win_state = result_state;
+}
+
 static void bc_pangram_load(bc_machine_t *m, uint32_t idx) {
   m->pangram_idx = idx;
   const char *src = k_pangrams[idx % 4u];
@@ -959,6 +1001,11 @@ void bc_start_run(bc_machine_t *m) {
   bc_zero(m->scope_env, (uint32_t)sizeof(m->scope_env));
   bc_zero(m->scope_grade, (uint32_t)sizeof(m->scope_grade));
   m->scope_head = 0u;
+  m->scope_win_state = BC_WIN_IDLE;
+  m->scope_win_elapsed_ms = 0.0f;
+  m->scope_win_dur_ms = bc_scope_window_dur_ms(m);
+  m->scope_win_hold_ms = 0.0f;
+  m->scope_win_cursor = 0u;
   bc_zero(m->morse_buf, (uint32_t)sizeof(m->morse_buf));
   bc_zero(m->rx_choices, (uint32_t)sizeof(m->rx_choices));
   m->rx_choice_count = 0u;
@@ -1290,6 +1337,7 @@ static uint32_t bc_pangram_target_char(const bc_machine_t *m) {
 }
 
 static void bc_pangram_mistake(bc_machine_t *m) {
+  bc_scope_win_close(m, BC_WIN_FAIL, 0u);
   m->pangram_pos = 0u;
   while (m->pangram_pos < m->pangram_len && m->pangram_text[m->pangram_pos] == (uint8_t)' ') {
     m->pangram_pos++;
@@ -1351,6 +1399,9 @@ static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audi
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
   if (emit_audio && bc_spam_check_tap(m, 85.0f)) return;
   if (m->morse_len >= 6u) m->morse_len = 0u;
+  if (m->scope_win_state != BC_WIN_OPEN) {
+    bc_scope_win_open(m);
+  }
   m->morse_buf[m->morse_len++] = is_dah ? (uint8_t)'-' : (uint8_t)'.';
   if (emit_audio) {
     bc_emit_sfx(m, is_dah ? BC_SFX_MORSE_DAH : BC_SFX_MORSE_DIT, m->morse_len, 0u);
@@ -1364,11 +1415,12 @@ static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audi
       m->morse_len = 0u;
       m->morse_timeout_ms = 0.0f;
       m->morse_timeout_max_ms = 0.0f;
+      bc_scope_win_close(m, BC_WIN_PASS, is_dah);
       bc_pangram_hit(m, tgt);
     } else if (tgt != 0u && bc_morse_is_strict_prefix(m, tgt)) {
-      float to = bc_morse_group_timeout_ms(m);
-      m->morse_timeout_ms = to;
-      m->morse_timeout_max_ms = to;
+      /* Capture window sweep IS the deadline for completing the letter */
+      m->morse_timeout_ms = 0.0f;
+      m->morse_timeout_max_ms = 0.0f;
     } else {
       bc_morse_commit(m);
     }
@@ -1392,12 +1444,18 @@ static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audi
     m->morse_len = 0u;
     m->morse_timeout_ms = 0.0f;
     m->morse_timeout_max_ms = 0.0f;
+    bc_scope_win_close(m, BC_WIN_PASS, is_dah);
   } else if (match_idx < 0 && !has_longer_prefix) {
     bc_morse_commit(m);
-  } else {
+  } else if (match_idx >= 0) {
+    /* Ambiguous prefix (matches a short letter AND a longer letter): auto-commit after group gap */
     float to = bc_morse_group_timeout_ms(m);
     m->morse_timeout_ms = to;
     m->morse_timeout_max_ms = to;
+  } else {
+    /* Pure prefix (waiting for more dits/dahs): capture window sweep IS the deadline */
+    m->morse_timeout_ms = 0.0f;
+    m->morse_timeout_max_ms = 0.0f;
   }
 }
 
@@ -1410,6 +1468,9 @@ void bc_morse_key_down(bc_machine_t *m) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
   if (bc_spam_check_tap(m, 75.0f)) return;
+  if (m->scope_win_state != BC_WIN_OPEN) {
+    bc_scope_win_open(m);
+  }
   m->straight_key_down = 1u;
   m->straight_key_hold_ms = 0.0f;
 }
@@ -1456,6 +1517,7 @@ void bc_morse_key_up(bc_machine_t *m) {
       bc_pangram_mistake(m);
       return;
     }
+    bc_scope_win_close(m, BC_WIN_FAIL, 0u);
     m->morse_len = 0u;
     m->morse_timeout_ms = 0.0f;
     m->morse_timeout_max_ms = 0.0f;
@@ -1495,9 +1557,11 @@ uint32_t bc_morse_commit(bc_machine_t *m) {
   m->morse_timeout_ms = 0.0f;
   m->morse_timeout_max_ms = 0.0f;
   if (match_idx >= 0) {
+    bc_scope_win_close(m, BC_WIN_PASS, 0u);
     m->reg = m->packets[match_idx].val;
     return bc_check_matches_internal(m, -1);
   }
+  bc_scope_win_close(m, BC_WIN_FAIL, 0u);
   bc_emit_sfx(m, BC_SFX_WRONG, 0u, 0u);
   bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 26.0f, BC_CALL_MISS, 0u, 0u, 0xFF5A7AFFu);
   bc_spam_record_miss(m, 0);
@@ -1829,10 +1893,54 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       uint32_t keyed = (m->straight_key_down != 0u || m->scope_pulse_ms > 0.0f) ? 1u : 0u;
       uint8_t env_val = keyed ? 255u : 0u;
       uint8_t grd_val = keyed ? (uint8_t)(m->straight_key_down ? (m->straight_key_hold_ms > 400.0f ? 2u : 1u) : m->scope_pulse_grade) : 0u;
-      for (uint32_t s = 0; s < 2u; s++) {
-        m->scope_head = (m->scope_head + 1u) % BC_SCOPE_SAMPLES;
-        m->scope_env[m->scope_head] = env_val;
-        m->scope_grade[m->scope_head] = grd_val;
+      if (m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_PANGRAM) {
+        if (m->scope_win_state == BC_WIN_OPEN) {
+          m->scope_win_elapsed_ms += dt_ms;
+          float dur = m->scope_win_dur_ms > 100.0f ? m->scope_win_dur_ms : 1500.0f;
+          float ratio = m->scope_win_elapsed_ms / dur;
+          if (ratio > 1.0f) ratio = 1.0f;
+          uint32_t tgt_idx = (uint32_t)(ratio * (float)(BC_SCOPE_SAMPLES - 1u));
+          if (tgt_idx >= BC_SCOPE_SAMPLES) tgt_idx = BC_SCOPE_SAMPLES - 1u;
+          for (uint32_t si = m->scope_win_cursor; si <= tgt_idx; si++) {
+            m->scope_env[si] = env_val;
+            m->scope_grade[si] = grd_val;
+          }
+          m->scope_win_cursor = tgt_idx;
+          if (m->scope_win_elapsed_ms >= dur) {
+            /* Window closed at right edge: any late/incomplete dit or dah misses the frame -> FAIL! */
+            m->straight_key_down = 0u;
+            m->straight_key_hold_ms = 0.0f;
+            if (m->save.game_mode == BC_MODE_PANGRAM) {
+              bc_pangram_mistake(m);
+            } else {
+              uint32_t hit = bc_morse_commit(m);
+              if (!hit) {
+                bc_scope_win_close(m, BC_WIN_FAIL, 0u);
+                m->combo = 0u;
+                m->combo_ms = 0.0f;
+                m->shake_ms = 220.0f;
+                m->shake_mag = 8.0f;
+                bc_add_floater(m, BC_FIELD_W * 0.5f, m->danger_y - 44.0f, BC_CALL_WIN_MISS, 0u, 0u, 0xFF2958FFu);
+              }
+            }
+          }
+        } else if (m->scope_win_state == BC_WIN_PASS || m->scope_win_state == BC_WIN_FAIL) {
+          m->scope_win_hold_ms -= dt_ms;
+          if (m->scope_win_hold_ms <= 0.0f) {
+            m->scope_win_hold_ms = 0.0f;
+            m->scope_win_state = BC_WIN_IDLE;
+            m->scope_win_elapsed_ms = 0.0f;
+            m->scope_win_cursor = 0u;
+            bc_zero(m->scope_env, (uint32_t)sizeof(m->scope_env));
+            bc_zero(m->scope_grade, (uint32_t)sizeof(m->scope_grade));
+          }
+        }
+      } else {
+        for (uint32_t s = 0; s < 2u; s++) {
+          m->scope_head = (m->scope_head + 1u) % BC_SCOPE_SAMPLES;
+          m->scope_env[m->scope_head] = env_val;
+          m->scope_grade[m->scope_head] = grd_val;
+        }
       }
     }
     if ((m->save.game_mode == BC_MODE_MORSE || m->save.game_mode == BC_MODE_PANGRAM)
@@ -2133,7 +2241,13 @@ BC_EXPORT uint32_t        bcw_morse_speed(void)                          { retur
 BC_EXPORT void            bcw_morse_tap(uint32_t is_dah)                 { bc_morse_tap(&g_machine, is_dah); }
 BC_EXPORT uint32_t        bcw_morse_commit(void)                         { return bc_morse_commit(&g_machine); }
 BC_EXPORT uint32_t        bcw_morse_len(void)                            { return g_machine.morse_len; }
-BC_EXPORT float           bcw_morse_timeout_ratio(void)                  { return g_machine.morse_timeout_max_ms > 0.0f ? (g_machine.morse_timeout_ms / g_machine.morse_timeout_max_ms) : 0.0f; }
+BC_EXPORT float           bcw_morse_timeout_ratio(void)                  {
+  if (g_machine.scope_win_state == BC_WIN_OPEN && g_machine.scope_win_dur_ms > 0.0f) {
+    float r = 1.0f - (g_machine.scope_win_elapsed_ms / g_machine.scope_win_dur_ms);
+    return r > 0.0f ? r : 0.0f;
+  }
+  return g_machine.morse_timeout_max_ms > 0.0f ? (g_machine.morse_timeout_ms / g_machine.morse_timeout_max_ms) : 0.0f;
+}
 BC_EXPORT uint8_t        *bcw_morse_ptr(void)                            { return g_machine.morse_buf; }
 BC_EXPORT uint32_t        bcw_morse_code_for_char(uint32_t ch)           { return bc_morse_code_for_char(ch); }
 BC_EXPORT void            bcw_shift_select(uint32_t row)                 { bc_shift_select(&g_machine, row); }
@@ -2153,6 +2267,9 @@ BC_EXPORT uint32_t        bcw_rx_choice_count(void)                      { retur
 BC_EXPORT uint8_t        *bcw_scope_env_ptr(void)                        { return g_machine.scope_env; }
 BC_EXPORT uint8_t        *bcw_scope_grade_ptr(void)                      { return g_machine.scope_grade; }
 BC_EXPORT uint32_t        bcw_scope_head(void)                           { return g_machine.scope_head; }
+BC_EXPORT uint32_t        bcw_scope_win_state(void)                      { return g_machine.scope_win_state; }
+BC_EXPORT float           bcw_scope_win_ratio(void)                      { return g_machine.scope_win_dur_ms > 0.0f ? (g_machine.scope_win_elapsed_ms / g_machine.scope_win_dur_ms) : 0.0f; }
+BC_EXPORT float           bcw_scope_win_dur_ms(void)                     { return g_machine.scope_win_dur_ms > 0.0f ? g_machine.scope_win_dur_ms : bc_scope_window_dur_ms(&g_machine); }
 BC_EXPORT void            bcw_morse_key_down(void)                       { bc_morse_key_down(&g_machine); }
 BC_EXPORT void            bcw_morse_key_up(void)                         { bc_morse_key_up(&g_machine); }
 BC_EXPORT uint32_t        bcw_morse_is_straight_key(void)                { return bc_morse_is_straight_key(&g_machine); }
