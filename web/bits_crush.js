@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.179';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261219.180';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261219.179';
+const WASM_URL = './bits_crush.wasm?v=20261219.180';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -983,6 +983,7 @@ function formatFloaterText(code, arg0, arg1) {
     case 17: return `⬆️ LEVEL ${arg0}!`;
     case 18: return '🚫 NO SPAMMING!';
     case 19: return '↺ MISTAKE! RESTART';
+    case 20: return '⏱️ WINDOW MISSED!';
     default: return '';
   }
 }
@@ -1318,67 +1319,165 @@ function renderTextOverlay(dpr) {
     pangramScrollInit = false;
   }
 
-  /* Live Ultra-Fast Transient RF Carrier Oscilloscope (Morse TX, Morse RX & Quick Fox) */
+  /* Triggered Left-to-Right Capture Window RF Oscilloscope (Morse TX & Quick Fox) + Rolling Scope (RX) */
   if ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8) {
-    const scopeH = Math.max(40, Math.min(54, 44 * sy));
+    const scopeH = Math.max(48, Math.min(62, 52 * sy));
     const scopeY = cssH - scopeH - 8;
     const scopeX = 10;
     const scopeW = cssW - 20;
-    const midY = scopeY + scopeH * 0.55;
-    const ampMax = scopeH * 0.36;
+    const innerL = scopeX + 6;
+    const innerW = scopeW - 12;
+    const midY = scopeY + scopeH * 0.58;
+    const ampMax = scopeH * 0.32;
+    const isWindowed = (gMode === MODE_MORSE || gMode === MODE_PANGRAM);
+    const winState = isWindowed ? W.bcw_scope_win_state() : 0; // 0=IDLE, 1=OPEN, 2=PASS, 3=FAIL
+    const winRatio = isWindowed ? Math.max(0, Math.min(1, W.bcw_scope_win_ratio())) : 0;
+    const winDurMs = isWindowed ? W.bcw_scope_win_dur_ms() : 0;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(5, 2, 16, 0.82)';
-    ctx.strokeStyle = 'rgba(0, 255, 230, 0.28)';
-    ctx.lineWidth = 1;
+    // Window frame background + border colored by trigger state (Red on FAIL, Green on PASS, Cyan on OPEN)
+    const isFail = winState === 3;
+    const isPass = winState === 2;
+    const isOpen = winState === 1;
+    ctx.fillStyle = isFail
+      ? 'rgba(90, 8, 24, 0.90)'
+      : (isPass ? 'rgba(6, 52, 26, 0.88)' : (isOpen ? 'rgba(6, 14, 34, 0.88)' : 'rgba(5, 2, 16, 0.82)'));
+    ctx.strokeStyle = isFail
+      ? '#FF2958'
+      : (isPass ? '#00FF59' : (isOpen ? (winRatio > 0.78 ? '#FFD43B' : '#00FFE6') : 'rgba(0, 255, 230, 0.32)'));
+    ctx.lineWidth = (isFail || isPass || isOpen) ? 2.2 : 1.1;
     ctx.beginPath();
-    ctx.roundRect(scopeX, scopeY, scopeW, scopeH, 8);
+    ctx.roundRect(scopeX, scopeY, scopeW, scopeH, 9);
     ctx.fill();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(0, 255, 230, 0.14)';
+    // Swept active window fill (left -> right) when OPEN
+    if (isWindowed && isOpen) {
+      const sweepW = innerW * winRatio;
+      ctx.fillStyle = winRatio > 0.78 ? 'rgba(255, 212, 59, 0.14)' : 'rgba(0, 255, 230, 0.11)';
+      ctx.fillRect(innerL, scopeY + 15, sweepW, scopeH - 19);
+    }
+
+    // Subtle 25/50/75% timing grid + baseline + closing gate bar on right edge
+    ctx.strokeStyle = isFail ? 'rgba(255, 80, 110, 0.25)' : 'rgba(0, 255, 230, 0.14)';
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(scopeX + 4, midY);
-    ctx.lineTo(scopeX + scopeW - 4, midY);
+    ctx.moveTo(innerL, midY);
+    ctx.lineTo(innerL + innerW, midY);
+    if (isWindowed) {
+      for (let q = 1; q <= 3; q++) {
+        const gx = innerL + innerW * (q * 0.25);
+        ctx.moveTo(gx, scopeY + 16);
+        ctx.lineTo(gx, scopeY + scopeH - 4);
+      }
+    }
     ctx.stroke();
 
+    if (isWindowed) {
+      // Closing gate marker on right edge
+      ctx.strokeStyle = isFail ? '#FF2958' : (isOpen && winRatio > 0.75 ? '#FF2958' : 'rgba(255, 61, 180, 0.55)');
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(innerL + innerW, scopeY + 15);
+      ctx.lineTo(innerL + innerW, scopeY + scopeH - 4);
+      ctx.stroke();
+    }
+
     const N = 256;
-    const head = W.bcw_scope_head();
-    const dx = (scopeW - 8) / (N - 1);
-    const tPhase = performance.now() * 0.08;
-    let prevX = scopeX + 4;
-    let prevY = midY;
+    const dx = innerW / (N - 1);
+    const tPhase = performance.now() * 0.09;
 
-    for (let i = 0; i < N; i++) {
-      const idx = (head + 1 + i) & 255;
-      const env = memU8[scopeEnvPtrU8 + idx] / 255;
-      const grd = memU8[scopeGradePtrU8 + idx];
-      const x = scopeX + 4 + i * dx;
-      const carrier = env > 0.02
-        ? Math.sin(i * 1.45 + tPhase) * env * ampMax
-        : Math.sin(i * 0.7 + tPhase * 0.3) * 0.8;
-      const y = midY - carrier;
-
-      if (i > 0) {
-        ctx.strokeStyle = grd === 3 ? '#FF2958' : (grd === 2 ? '#FFD43B' : (env > 0.02 ? '#00FFE6' : 'rgba(0, 255, 230, 0.38)'));
-        ctx.lineWidth = env > 0.02 ? 2.0 : 1.1;
+    if (isWindowed) {
+      // Triggered left-to-right sweep: draw captured samples 0..maxI
+      const maxI = isOpen ? Math.min(N - 1, Math.floor(winRatio * (N - 1))) : (winState === 0 ? 0 : N - 1);
+      if (maxI > 0) {
+        let prevX = innerL;
+        let prevY = midY;
+        for (let i = 0; i <= maxI; i++) {
+          const env = memU8[scopeEnvPtrU8 + i] / 255;
+          const grd = memU8[scopeGradePtrU8 + i];
+          const x = innerL + i * dx;
+          const carrier = env > 0.02
+            ? Math.sin(i * 1.55 + tPhase) * env * ampMax
+            : 0;
+          const y = midY - carrier;
+          if (i > 0) {
+            ctx.strokeStyle = isFail
+              ? (env > 0.02 ? '#FF2958' : 'rgba(255, 41, 88, 0.45)')
+              : (isPass
+                ? (env > 0.02 ? '#00FF59' : 'rgba(0, 255, 89, 0.42)')
+                : (grd === 3 ? '#FF2958' : (grd === 2 ? '#FFD43B' : (env > 0.02 ? '#00FFE6' : 'rgba(0, 255, 230, 0.36)'))));
+            ctx.lineWidth = env > 0.02 ? 2.2 : 1.1;
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+          }
+          prevX = x;
+          prevY = y;
+        }
+      }
+      // Bright sweeping cursor beam when OPEN
+      if (isOpen) {
+        const sxBeam = innerL + innerW * winRatio;
+        ctx.strokeStyle = winRatio > 0.78 ? '#FFD43B' : '#FFFFFF';
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.moveTo(prevX, prevY);
-        ctx.lineTo(x, y);
+        ctx.moveTo(sxBeam, scopeY + 15);
+        ctx.lineTo(sxBeam, scopeY + scopeH - 4);
         ctx.stroke();
       }
-      prevX = x;
-      prevY = y;
+    } else {
+      // Rolling oscilloscope for Morse RX
+      const head = W.bcw_scope_head();
+      let prevX = innerL;
+      let prevY = midY;
+      for (let i = 0; i < N; i++) {
+        const idx = (head + 1 + i) & 255;
+        const env = memU8[scopeEnvPtrU8 + idx] / 255;
+        const grd = memU8[scopeGradePtrU8 + idx];
+        const x = innerL + i * dx;
+        const carrier = env > 0.02
+          ? Math.sin(i * 1.45 + tPhase) * env * ampMax
+          : Math.sin(i * 0.7 + tPhase * 0.3) * 0.8;
+        const y = midY - carrier;
+        if (i > 0) {
+          ctx.strokeStyle = grd === 3 ? '#FF2958' : (grd === 2 ? '#FFD43B' : (env > 0.02 ? '#00FFE6' : 'rgba(0, 255, 230, 0.38)'));
+          ctx.lineWidth = env > 0.02 ? 2.0 : 1.1;
+          ctx.beginPath();
+          ctx.moveTo(prevX, prevY);
+          ctx.lineTo(x, y);
+          ctx.stroke();
+        }
+        prevX = x;
+        prevY = y;
+      }
     }
 
     const strict = STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED';
-    const pct = W.bcw_form_score_pct();
-    const lGrade = W.bcw_last_form_grade();
     ctx.font = '800 10px ui-monospace, SFMono-Regular, Menlo, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillStyle = lGrade === 3 ? '#FF2958' : (lGrade === 2 ? '#FFD43B' : '#00FFE6');
-    ctx.fillText(`RF SCOPE · FORM: ${strict} · ${pct}%`, scopeX + 8, scopeY + 4);
+    if (isWindowed) {
+      if (isFail) {
+        ctx.fillStyle = '#FF5C7A';
+        ctx.fillText('RF WINDOW · ✕ MISSED FRAME — FAIL!', scopeX + 8, scopeY + 3);
+      } else if (isPass) {
+        ctx.fillStyle = '#00FF59';
+        ctx.fillText('RF WINDOW · ✓ LOCKED IN FRAME', scopeX + 8, scopeY + 3);
+      } else if (isOpen) {
+        const remMs = Math.max(0, Math.round(winDurMs * (1 - winRatio)));
+        ctx.fillStyle = winRatio > 0.78 ? '#FFD43B' : '#00FFE6';
+        ctx.fillText(`RF WINDOW · OPEN · ${remMs}ms LEFT · ${strict}`, scopeX + 8, scopeY + 3);
+      } else {
+        ctx.fillStyle = 'rgba(0, 255, 230, 0.82)';
+        ctx.fillText(`RF WINDOW · ARMED (${(winDurMs / 1000).toFixed(2)}s) · ${strict}`, scopeX + 8, scopeY + 3);
+      }
+    } else {
+      const pct = W.bcw_form_score_pct();
+      ctx.fillStyle = '#00FFE6';
+      ctx.fillText(`RF SCOPE · RX 600Hz · ${strict} · ${pct}%`, scopeX + 8, scopeY + 3);
+    }
     ctx.restore();
   }
 

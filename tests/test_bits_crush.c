@@ -238,9 +238,30 @@ static void test_morse_and_shift_modes(void) {
   bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); bc_morse_tap(&m, 0u); /* 'H' = .... */
   assert(m.pangram_pos == 2u);
   assert(m.pangram_text[2] == (uint8_t)'E');
-  bc_morse_tap(&m, 1u); /* wrong: '-' for 'E' -> must restart sentence from 0 */
+  bc_morse_tap(&m, 1u); /* wrong: '-' for 'E' -> must restart sentence from 0 & turn window RED */
   assert(m.pangram_pos == 0u);
   assert(m.level_clears == 0u);
+  assert(m.scope_win_state == BC_WIN_FAIL);
+
+  /* 5. Triggered Capture Window: opens on 1st pulse, sweeps left->right, late pulse misses window -> RED FAIL */
+  bc_init(&m, 0xBEEF1234u);
+  bc_set_game_mode(&m, BC_MODE_PANGRAM);
+  bc_start_run(&m);
+  bc_step(&m, 200.0f);
+  bc_morse_tap(&m, 1u); /* 'T' = - -> instant PASS */
+  assert(m.pangram_pos == 1u);
+  assert(m.scope_win_state == BC_WIN_PASS);
+  for (int i = 0; i < 20; i++) bc_step(&m, 25.0f); /* 500ms: hold expires -> back to IDLE */
+  assert(m.scope_win_state == BC_WIN_IDLE);
+  bc_morse_tap(&m, 0u); /* 1st dit of 'H' (....) -> opens capture window! */
+  assert(m.scope_win_state == BC_WIN_OPEN);
+  for (int i = 0; i < 12; i++) bc_step(&m, 25.0f); /* 300ms: sweep advances left -> right */
+  assert(m.scope_win_state == BC_WIN_OPEN);
+  assert(m.scope_win_cursor > 10u);
+  /* Let window expire without finishing 'H' -> late pulse misses window -> RED FAIL & restart! */
+  for (int i = 0; i < 80 && m.scope_win_state == BC_WIN_OPEN; i++) bc_step(&m, 25.0f);
+  assert(m.scope_win_state == BC_WIN_FAIL);
+  assert(m.pangram_pos == 0u);
 }
 
 
