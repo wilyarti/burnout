@@ -4057,106 +4057,106 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 
 /* ============================================================================
  * Unified IDE Code Entry Window (Stage Modal, Course Modal & Drone Code Tab)
- * Clear button hierarchy: Transport bar = Execute/Reset; Tab bar = Mode;
- * Code buffer = Dark monospace editor + integrated prompt + attached op strip.
+ * Uses active theme tokens (--nk-*) so execution instructions, modals, and
+ * code buffers match Pastel, Simple, Nuklear, Dracula, and Synthwave seamlessly.
  * ============================================================================ */
 .mt-prog-box {
-  background: #141923;
-  border: 1px solid #2b3548;
+  background: var(--nk-panel);
+  border: 1px solid var(--nk-border);
   gap: 0;
-  color: #e6edf7;
+  color: var(--nk-text);
 }
 
 .mt-prog-box .mt-prog-head {
-  background: #1d2433;
-  border-bottom: 1px solid #2b3548;
+  background: var(--nk-header);
+  border-bottom: 1px solid var(--nk-border);
   padding: 5px 8px;
   gap: 6px;
 }
 
 .mt-prog-box .mt-prog-head strong {
-  color: #e6edf7;
+  color: var(--nk-text);
   font-size: 12px;
   letter-spacing: 0.02em;
 }
 
 .mt-prog-box .mt-prog-head .rf-sbtn {
-  background: #242e42;
-  color: #e6edf7;
-  border-color: #3b4a66;
+  background: var(--nk-subhead);
+  color: var(--nk-text);
+  border-color: var(--nk-border);
 }
 
 .mt-prog-box .mt-prog-list,
 .rf-drone-pane .rf-prog,
 .mt-cprog {
-  background: #141923;
+  background: var(--nk-input);
   border: 0;
-  color: #e6edf7;
+  color: var(--nk-text);
 }
 
 .rf-drone-pane .rf-prog-wrap {
-  background: #141923;
-  border: 1px solid #2b3548;
+  background: var(--nk-input);
+  border: 1px solid var(--nk-border);
 }
 
 .mt-prog-box .mt-prog-line,
 .rf-drone-pane .rf-row,
 .mt-cprog .mt-cprog-row {
-  background: #141923;
-  color: #e6edf7;
-  border-bottom: 1px solid #222b3b;
+  background: var(--nk-input);
+  color: var(--nk-text);
+  border-bottom: 1px solid var(--nk-border);
 }
 
 .mt-prog-box .mt-prog-line:nth-child(even),
 .rf-drone-pane .rf-row:nth-child(even) {
-  background: #181f2c;
+  background: var(--nk-zebra);
 }
 
 .mt-prog-box .mt-prog-num,
 .rf-drone-pane .rf-pc-num,
 .mt-cprog .mt-cprog-idx {
-  background: #0f131b;
-  color: #6d7c96;
-  border-right: 1px solid #263042;
+  background: var(--nk-subhead);
+  color: var(--nk-text-dim);
+  border-right: 1px solid var(--nk-border);
 }
 
 .mt-prog-box .mt-prog-op,
 .mt-cprog .mt-cprog-op {
-  color: #7dd3fc;
+  color: var(--nk-accent);
   font-weight: 700;
 }
 
 .mt-prog-box .mt-prog-reg-pill,
-.mt-cprog .mt-prog-reg-pill {
-  background: #1e293b;
-  color: #2dd4bf;
-  border-color: #334155;
+.mt-cprog .mt-cprog-reg-pill {
+  background: var(--nk-subhead);
+  color: var(--nk-ok);
+  border-color: var(--nk-border);
 }
 
 .mt-prog-box .mt-prog-arg-lbl {
-  color: #94a3b8;
+  color: var(--nk-text-dim);
 }
 
 .mt-prog-box .mt-prog-sel,
 .mt-prog-box .mt-prog-imm,
 .mt-cprog .mt-cinput {
-  background: #0b0f17;
-  color: #fbbf24;
-  border: 1px solid #3b4a66;
+  background: var(--nk-panel);
+  color: var(--nk-warn);
+  border: 1px solid var(--nk-border-strong);
 }
 
 .mt-prog-box .mt-prog-empty,
 .rf-drone-pane .rf-empty,
 .mt-cprog .mt-cprog-empty {
-  color: #6b9e78;
-  background: #141923;
+  color: var(--nk-text-dim);
+  background: var(--nk-input);
   font-style: normal;
 }
 
 .mt-prog-box .mt-quick-row,
 .rf-drone-pane .rf-code-quick-row {
-  background: #0f131b;
-  border-top: 1px solid #263042;
+  background: var(--nk-header);
+  border-top: 1px solid var(--nk-border);
   padding: 4px 6px;
   gap: 6px;
 }
@@ -4164,55 +4164,67 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 .mt-prog-box .mt-quick-row input,
 .rf-drone-pane .rf-code-quick-row input {
   background: transparent;
-  color: #e6edf7;
+  color: var(--nk-text);
   border: 0;
   padding: 4px 4px;
 }
 
 .mt-prog-box .mt-quick-row input::placeholder,
 .rf-drone-pane .rf-code-quick-row input::placeholder {
-  color: #64748b;
+  color: var(--nk-text-dim);
 }
 
 .mt-prog-box .mt-palette {
-  background: #1a2130;
-  border-top: 1px solid #263042;
+  background: var(--nk-subhead);
+  border-top: 1px solid var(--nk-border);
   padding: 6px;
   gap: 5px;
 }
 
 .mt-prog-box .mt-palette .mt-pal-btn,
 .mt-prog-box .mt-palette button {
-  background: #242e42;
-  color: #e6edf7;
-  border-color: #3b4a66;
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border-color: var(--nk-border);
 }
 
 .mt-prog-box .mt-palette button:hover:not(:disabled) {
-  border-color: #60a5fa;
-  background: #2b3852;
+  border-color: var(--nk-accent);
+  background: var(--nk-header);
 }
 
 .mt-prog-box .mt-prog-ta,
 .rf-drone-pane .rf-code-ta {
-  background: #0f131b;
-  color: #e6edf7;
+  background: var(--nk-input);
+  color: var(--nk-text);
   border: 0;
-  border-top: 1px solid #263042;
+  border-top: 1px solid var(--nk-border);
   padding: 8px;
 }
 
-/* Ensure odd Drone Code lines stay dark #141923 (never white-on-white) */
+/* Theme-matched Drone Code rows + crisp active PC highlight */
 .rf-drone-pane .rf-prog > .rf-row:nth-child(odd):not(.is-pc) {
-  background: #141923;
-  color: #e6edf7;
+  background: var(--nk-input);
+  color: var(--nk-text);
 }
 .rf-drone-pane .rf-prog > .rf-row:nth-child(even):not(.is-pc) {
-  background: #181f2c;
-  color: #e6edf7;
+  background: var(--nk-zebra);
+  color: var(--nk-text);
 }
 .rf-drone-pane .rf-prog > .rf-row .rf-code {
-  color: #e6edf7;
+  color: var(--nk-text);
+}
+.rf-drone-pane .rf-prog > .rf-row.is-pc,
+.mt-prog-box .mt-prog-line.is-pc {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-left-color: var(--nk-accent-ink);
+}
+.rf-drone-pane .rf-prog > .rf-row.is-pc .rf-code,
+.rf-drone-pane .rf-prog > .rf-row.is-pc .rf-pc-num,
+.mt-prog-box .mt-prog-line.is-pc .mt-prog-num {
+  color: var(--nk-accent-ink);
+  background: var(--nk-accent-hover);
 }
 /* Ready-to-advance Next button highlight (manual click after Run & Verify passes) */
 .rf-sbtn.is-next-ready {

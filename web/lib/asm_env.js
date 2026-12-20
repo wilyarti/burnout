@@ -231,6 +231,8 @@ const ASM_THEME_PALETTES = Object.freeze({
     0xC084FCFF: 0xBD93F9FF, /* sym */
     0x2DD4BFFF: 0xFF79C6FF, /* reg */
     0x380E18FF: 0x343746FF, /* unlit LED */
+    0x475569FF: 0x6272A4FF, /* unused row txt */
+    0x1A2230FF: 0x2E303EFF, /* unused row LED */
   },
   synthwave: {
     light: false,
@@ -251,6 +253,8 @@ const ASM_THEME_PALETTES = Object.freeze({
     0xC084FCFF: 0xFF7EDBFF,
     0x2DD4BFFF: 0x36F9F6FF,
     0x380E18FF: 0x34294FFF,
+    0x475569FF: 0x848BBDFF,
+    0x1A2230FF: 0x2A2139FF,
   },
   nuklear: {
     light: false,
@@ -271,6 +275,8 @@ const ASM_THEME_PALETTES = Object.freeze({
     0xC084FCFF: 0x9FB8F5FF,
     0x2DD4BFFF: 0x7DB8F0FF,
     0x380E18FF: 0x2C3136FF,
+    0x475569FF: 0x6C757DFF,
+    0x1A2230FF: 0x282D32FF,
   },
   simple: {
     light: true,
@@ -291,6 +297,8 @@ const ASM_THEME_PALETTES = Object.freeze({
     0xC084FCFF: 0x4F46E5FF,
     0x2DD4BFFF: 0x2563EBFF,
     0x380E18FF: 0xE2E8F0FF,
+    0x475569FF: 0x94A3B8FF,
+    0x1A2230FF: 0xE2E8F0FF,
   },
   pastel: {
     light: true,
@@ -311,6 +319,8 @@ const ASM_THEME_PALETTES = Object.freeze({
     0xC084FCFF: 0x5A4399FF,
     0x2DD4BFFF: 0x2E66B8FF,
     0x380E18FF: 0xDDD6C9FF,
+    0x475569FF: 0x8E8578FF,
+    0x1A2230FF: 0xE5DFD3FF,
   },
 });
 
