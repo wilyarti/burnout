@@ -562,11 +562,45 @@ export function createMemTreeController({
   const hwAlertsPop = document.getElementById('rf-hw-alerts-pop');
   const hwAlertsClose = document.getElementById('rf-hw-alerts-close');
   const hwAlertsList = document.getElementById('rf-hw-alerts-list');
+  const hwModalEl = document.getElementById('rf-hw-modal');
+  const hwViewModeBtn = document.getElementById('rf-hw-view-mode');
   const hwModalIcEl = document.getElementById('rf-hw-modal-ic');
   const hwModalTitleEl = document.getElementById('rf-hw-modal-title');
   const hwStageStripEl = document.getElementById('rf-hw-stage-strip');
   const hwPrevBtn = document.getElementById('rf-hw-prev');
   const hwNextBtn = document.getElementById('rf-hw-next');
+  const CLEAN_VIEW_STORAGE_KEY = 'burnout_hw_clean_view';
+  let hwCleanView = (() => {
+    try { return localStorage.getItem(CLEAN_VIEW_STORAGE_KEY) !== '0'; } catch { return true; }
+  })();
+  let hwCleanHintOpen = false;
+  let hwCleanTutorOpen = false;
+  let hwCleanLastRid = -1;
+  const syncHwViewMode = () => {
+    if (hwModalEl) {
+      hwModalEl.classList.toggle('is-clean-view', hwCleanView);
+      hwModalEl.classList.toggle('is-tutor-open', hwCleanTutorOpen);
+    }
+    if (hwViewModeBtn) {
+      hwViewModeBtn.textContent = hwCleanView ? '⊞ Full' : '⊟ Clean';
+      hwViewModeBtn.setAttribute('aria-pressed', hwCleanView ? 'true' : 'false');
+      hwViewModeBtn.title = hwCleanView
+        ? 'Switch to Full modal view (all panels expanded)'
+        : 'Switch to Clean view (compact single-screen layout)';
+    }
+    if (hwTutorBtn) {
+      hwTutorBtn.classList.toggle('is-active', hwCleanView && hwCleanTutorOpen);
+      hwTutorBtn.setAttribute('aria-expanded', (!hwCleanView || hwCleanTutorOpen) ? 'true' : 'false');
+    }
+  };
+  if (hwViewModeBtn) {
+    hwViewModeBtn.addEventListener('click', () => {
+      hwCleanView = !hwCleanView;
+      try { localStorage.setItem(CLEAN_VIEW_STORAGE_KEY, hwCleanView ? '1' : '0'); } catch {}
+      syncHwViewMode();
+    });
+  }
+  syncHwViewMode();
   const bytesBadgeEl = document.getElementById('rf-mt-bytes');
   const decodeAnimBtn = document.getElementById('rf-mt-anim-btn');
   const addrDetailsEl = document.getElementById('rf-mt-addr-details');
@@ -1481,9 +1515,18 @@ export function createMemTreeController({
     head.append(badges);
     if (isStar) head.append(h('span', 'mt-star-badge mono', '★ Par'));
     regionBoxEl.appendChild(head);
+    if (rid !== hwCleanLastRid) {
+      hwCleanLastRid = rid;
+      hwCleanHintOpen = false;
+    }
     const edu = STAGE_EDU[rid];
     if (edu) {
-      const eduCard = h('div', 'mt-edu-card');
+      const cleanGoal = h('div', 'mt-clean-goal');
+      cleanGoal.appendChild(h('span', 'mt-clean-goal-txt', edu.hw));
+      const hintBtn = h('button', 'rf-sbtn mt-clean-hint-btn' + (hwCleanHintOpen ? ' is-open' : ''), hwCleanHintOpen ? '✕ Hint' : '💡 Hint');
+      hintBtn.type = 'button';
+      hintBtn.setAttribute('aria-expanded', hwCleanHintOpen ? 'true' : 'false');
+      const eduCard = h('div', 'mt-edu-card' + (hwCleanHintOpen ? ' is-hint-open' : ''));
       const r1 = h('div', 'mt-edu-row');
       r1.append(h('span', 'mt-edu-lbl', 'Hardware'), h('span', 'mt-edu-txt', edu.hw));
       const r2 = h('div', 'mt-edu-row');
@@ -1491,7 +1534,15 @@ export function createMemTreeController({
       const r3 = h('div', 'mt-edu-row');
       r3.append(h('span', 'mt-edu-lbl', 'How to solve'), h('span', 'mt-edu-txt mono', edu.how));
       eduCard.append(r1, r2, r3);
-      regionBoxEl.appendChild(eduCard);
+      hintBtn.addEventListener('click', () => {
+        hwCleanHintOpen = !hwCleanHintOpen;
+        eduCard.classList.toggle('is-hint-open', hwCleanHintOpen);
+        hintBtn.classList.toggle('is-open', hwCleanHintOpen);
+        hintBtn.textContent = hwCleanHintOpen ? '✕ Hint' : '💡 Hint';
+        hintBtn.setAttribute('aria-expanded', hwCleanHintOpen ? 'true' : 'false');
+      });
+      cleanGoal.appendChild(hintBtn);
+      regionBoxEl.append(cleanGoal, eduCard);
     } else {
       regionBoxEl.appendChild(h('div', 'mt-reg-fault', `${FAULT_NAMES[flt] || ''} — ${hint}`));
     }
@@ -1569,7 +1620,7 @@ export function createMemTreeController({
     } else if (shape === 6) {
       regionBoxEl.appendChild(renderSemanticZoomHeatmap());
     } else {
-      const list = h('div', 'mt-rows-list');
+      const list = h('div', 'mt-rows-list' + (rows <= 1 ? ' is-single-row' : ''));
       const showRows = Math.min(rows, 4);
       for (let r = 0; r < showRows; r++) {
         const bad = ex.mt_w_bad(r) >>> 0;
@@ -1622,7 +1673,7 @@ export function createMemTreeController({
 
     // Rule 5: Read-only preloaded registers header above program strip
     if (rid < SMALL_PRELOAD_HDR.length) {
-      regionBoxEl.appendChild(h('div', 'mt-preload-hdr mono', SMALL_PRELOAD_HDR[rid]));
+      regionBoxEl.appendChild(h('div', 'mt-preload-hdr mono is-simple-preload', SMALL_PRELOAD_HDR[rid]));
     } else if (ex.mt_w_reg_preload_hdr) {
       const hdrText = readStr(ex, ex.mt_w_reg_preload_hdr(rid));
       if (hdrText) {
@@ -2080,7 +2131,7 @@ export function createMemTreeController({
           : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
-        const btn = h('button', 'rf-sbtn mono' + (unlocked ? '' : ' is-locked'));
+        const btn = h('button', 'rf-sbtn mono' + (unlocked ? '' : ' is-locked') + (item.label === 'nop' ? ' mt-op-nop' : ''));
         const ic = unlocked ? makeOpIcon(item.label, 'op-ic rf-op-ic') : null;
         if (ic) btn.append(ic, document.createTextNode(item.label));
         else btn.textContent = (unlocked ? '+ ' : '🔒 ') + item.label;
@@ -3396,6 +3447,11 @@ export function createMemTreeController({
 
     if (hwTutorBtn) {
       hwTutorBtn.addEventListener('click', () => {
+        if (hwCleanView) {
+          hwCleanTutorOpen = !hwCleanTutorOpen;
+          syncHwViewMode();
+          if (!hwCleanTutorOpen) return;
+        }
         hwTutorBoxEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         qInput.focus();
       });
