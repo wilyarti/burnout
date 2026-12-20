@@ -3,7 +3,7 @@
 // Reuses web/core.wasm C puzzle VM, debugger, registers, palette & test checker directly (zero copies, strict CSP).
 import { loadCore } from './core.js?v=20261215.37';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261220.189';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.203';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';

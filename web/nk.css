@@ -151,13 +151,50 @@
   --nk-stage-ink-dim: #94a3b8;
 }
 
+
+/* Dracula Theme (modeled on IntelliJ / JetBrains Dracula: #282A36, #21222C, #44475A, #BD93F9) */
+[data-theme="dracula"] {
+  --nk-bg: #282a36;
+  --nk-panel: #21222c;
+  --nk-header: #343746;
+  --nk-subhead: #2e303e;
+  --nk-border: #44475a;
+  --nk-border-strong: #6272a4;
+  --nk-text: #f8f8f2;
+  --nk-text-dim: #6272a4;
+  --nk-accent: #bd93f9;
+  --nk-accent-hover: #caa6ff;
+  --nk-accent-ink: #1e1f29;
+  --nk-accent-border: #bd93f9;
+  --nk-input: #1e1f29;
+  --nk-zebra: #2c2e3b;
+  --nk-track: #191a21;
+  --nk-ok: #50fa7b;
+  --nk-ok-bg: rgba(80, 250, 123, 0.14);
+  --nk-warn: #ffb86c;
+  --nk-warn-bg: rgba(255, 184, 108, 0.14);
+  --nk-err: #ff5555;
+  --nk-err-bg: rgba(255, 85, 85, 0.16);
+
+  /* Themed Stage Canvas Tokens (IntelliJ Dracula) */
+  --nk-stage-bg: #21222c;
+  --nk-stage-grid: rgba(98, 114, 164, 0.14);
+  --nk-stage-die: #191a21;
+  --nk-stage-die-border: #44475a;
+  --nk-stage-cell-off: #282a36;
+  --nk-stage-cell-border: #44475a;
+  --nk-stage-ink: #f8f8f2;
+  --nk-stage-ink-dim: #6272a4;
+}
+
 @media (min-width: 900px) {
   :root,
   [data-theme="pastel"],
   [data-theme="soft"],
   [data-theme="nuklear"],
   [data-theme="synthwave"],
-  [data-theme="simple"] {
+  [data-theme="simple"],
+  [data-theme="dracula"] {
     --nk-font-size: 13px;
     --nk-nav-h: 42px;
     --nk-hud-h: 34px;

@@ -6,14 +6,14 @@ import {
   createUiStore,
   cycleSheetSnap,
   THEMES,
-} from './refresh_ui_state.js?v=20261221.201';
+} from './refresh_ui_state.js?v=20261221.202';
 import {
   GLOBAL_THEME_KEY,
   THEME_META,
   getSavedTheme,
   nextThemeOf,
   applyUnifiedTheme,
-} from './theme_switcher.js?v=20261221.200';
+} from './theme_switcher.js?v=20261221.202';
 
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
 const UI_PREFS_KEY = 'burnout_rf_ui_prefs_v1';

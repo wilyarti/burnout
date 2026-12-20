@@ -210,6 +210,123 @@ function rgbaString(c) {
   return a >= 0.996 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${a.toFixed(3)})`;
 }
 
+/* Map core/asm_env.c fixed RGBA constants onto the active BURNOUT theme palette */
+const ASM_THEME_PALETTES = Object.freeze({
+  dracula: {
+    light: false,
+    0x070A10FF: 0x282A36FF, /* bg */
+    0x101624FF: 0x21222CFF, /* header / surf2 */
+    0x243044FF: 0x44475AFF, /* border */
+    0xE6EDF7FF: 0xF8F8F2FF, /* text */
+    0x8B98AEFF: 0x9AA7D6FF, /* dim */
+    0x2E6CE6FF: 0xBD93F9FF, /* accent pill */
+    0xFFFFFFFF: 0x1E1F29FF, /* pill text */
+    0x39FF14FF: 0x50FA7BFF, /* ok / green */
+    0xFF1E3CFF: 0xFF5555FF, /* err / red */
+    0x3D0A14FF: 0x44222BFF, /* err bg */
+    0xFFE600FF: 0xF1FA8CFF, /* warn / yellow */
+    0x2B2105FF: 0x3D3725FF, /* warn bg */
+    0x00FFF5FF: 0x8BE9FDFF, /* cyan */
+    0xFF5500FF: 0xFFB86CFF, /* orange / PC */
+    0xC084FCFF: 0xBD93F9FF, /* sym */
+    0x2DD4BFFF: 0xFF79C6FF, /* reg */
+    0x380E18FF: 0x343746FF, /* unlit LED */
+  },
+  synthwave: {
+    light: false,
+    0x070A10FF: 0x241B2FFF,
+    0x101624FF: 0x171520FF,
+    0x243044FF: 0x463465FF,
+    0xE6EDF7FF: 0xF4EEE4FF,
+    0x8B98AEFF: 0xB6B1B1FF,
+    0x2E6CE6FF: 0xFF7EDBFF,
+    0xFFFFFFFF: 0x171520FF,
+    0x39FF14FF: 0x72F1B8FF,
+    0xFF1E3CFF: 0xFE4450FF,
+    0x3D0A14FF: 0x441928FF,
+    0xFFE600FF: 0xFEDE5DFF,
+    0x2B2105FF: 0x3B2E1CFF,
+    0x00FFF5FF: 0x36F9F6FF,
+    0xFF5500FF: 0xF97E72FF,
+    0xC084FCFF: 0xFF7EDBFF,
+    0x2DD4BFFF: 0x36F9F6FF,
+    0x380E18FF: 0x34294FFF,
+  },
+  nuklear: {
+    light: false,
+    0x070A10FF: 0x1F2327FF,
+    0x101624FF: 0x2C3136FF,
+    0x243044FF: 0x3E454DFF,
+    0xE6EDF7FF: 0xD6DCE2FF,
+    0x8B98AEFF: 0x909AA4FF,
+    0x2E6CE6FF: 0x2E5D84FF,
+    0xFFFFFFFF: 0xF2F6FAFF,
+    0x39FF14FF: 0x58C98AFF,
+    0xFF1E3CFF: 0xE86B7AFF,
+    0x3D0A14FF: 0x3A1D22FF,
+    0xFFE600FF: 0xE2A94BFF,
+    0x2B2105FF: 0x3B2D18FF,
+    0x00FFF5FF: 0x54D8EDFF,
+    0xFF5500FF: 0xE2A94BFF,
+    0xC084FCFF: 0x9FB8F5FF,
+    0x2DD4BFFF: 0x7DB8F0FF,
+    0x380E18FF: 0x2C3136FF,
+  },
+  simple: {
+    light: true,
+    0x070A10FF: 0xFFFFFFFF,
+    0x101624FF: 0xF8FAFCFF,
+    0x243044FF: 0xD8E0EAFF,
+    0xE6EDF7FF: 0x111827FF,
+    0x8B98AEFF: 0x64748BFF,
+    0x2E6CE6FF: 0x2563EBFF,
+    0xFFFFFFFF: 0xFFFFFFFF,
+    0x39FF14FF: 0x16A34AFF,
+    0xFF1E3CFF: 0xDC2626FF,
+    0x3D0A14FF: 0xFEE2E2FF,
+    0xFFE600FF: 0xD97706FF,
+    0x2B2105FF: 0xFEF9C3FF,
+    0x00FFF5FF: 0x0284C7FF,
+    0xFF5500FF: 0xEA580CFF,
+    0xC084FCFF: 0x4F46E5FF,
+    0x2DD4BFFF: 0x2563EBFF,
+    0x380E18FF: 0xE2E8F0FF,
+  },
+  pastel: {
+    light: true,
+    0x070A10FF: 0xF7F4EEFF,
+    0x101624FF: 0xEBE6DEFF,
+    0x243044FF: 0xC9C0B2FF,
+    0xE6EDF7FF: 0x1E2430FF,
+    0x8B98AEFF: 0x5A6270FF,
+    0x2E6CE6FF: 0x2E66B8FF,
+    0xFFFFFFFF: 0xFFFFFFFF,
+    0x39FF14FF: 0x1D7A46FF,
+    0xFF1E3CFF: 0xC83E4DFF,
+    0x3D0A14FF: 0xFCE8EAFF,
+    0xFFE600FF: 0xB4690EFF,
+    0x2B2105FF: 0xFCF2DCFF,
+    0x00FFF5FF: 0x0F7485FF,
+    0xFF5500FF: 0xC25B1AFF,
+    0xC084FCFF: 0x5A4399FF,
+    0x2DD4BFFF: 0x2E66B8FF,
+    0x380E18FF: 0xDDD6C9FF,
+  },
+});
+
+function activeAsmPalette() {
+  if (typeof document === 'undefined') return null;
+  const el = document.documentElement;
+  const key = (el.dataset.burnoutTheme || el.dataset.theme || '').toLowerCase();
+  return ASM_THEME_PALETTES[key] || null;
+}
+
+function mapThemeColor(col, pal) {
+  if (!pal) return col >>> 0;
+  const mapped = pal[col >>> 0];
+  return mapped !== undefined ? mapped : (col >>> 0);
+}
+
 export class AsmEnv {
   constructor(instance) {
     this.instance = instance;
@@ -300,6 +417,8 @@ export class AsmEnv {
     const u32 = new Uint32Array(this.mem.buffer, cmdPtr, cmdCount * CMD_STRIDE_I32);
     const bytes = new Uint8Array(this.mem.buffer);
 
+    const pal = activeAsmPalette();
+    const isLight = Boolean(pal && pal.light);
     const litLeds = [];
     let bandMinY = backingH;
     let bandMaxY = 0;
@@ -312,7 +431,7 @@ export class AsmEnv {
       const y    = i32[base + 2];
       const w    = i32[base + 3];
       const h    = i32[base + 4];
-      const col  = u32[base + 5];
+      const col  = mapThemeColor(u32[base + 5], pal);
 
       if (kind === CMD_RECT_FILL) {
         ctx.fillStyle = rgbaString(col);
@@ -335,6 +454,18 @@ export class AsmEnv {
           ctx.beginPath();
           ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
+        } else if (isLight) {
+          /* Crisp high-contrast LED pip on light paper surfaces */
+          ctx.save();
+          ctx.fillStyle = rgbaString(col);
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.beginPath();
+          ctx.arc(x - r * 0.25, y - r * 0.25, r * 0.34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else {
           const pcx = x * dpr;
           const pcy = y * dpr;
@@ -368,7 +499,7 @@ export class AsmEnv {
       if (i32[base] !== CMD_TEXT) continue;
       const x    = i32[base + 1];
       const y    = i32[base + 2];
-      const col  = u32[base + 5];
+      const col  = mapThemeColor(u32[base + 5], pal);
       const off = u32[base + 6];
       const packed = u32[base + 7];
       const len = packed & 0xffff;
@@ -474,7 +605,7 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
   let mo = null;
   if (typeof MutationObserver === 'function' && typeof document !== 'undefined') {
     mo = new MutationObserver(() => {
-      if (darkOverride === null) render();
+      render();
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-burnout-theme'] });
   }
