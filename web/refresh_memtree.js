@@ -3,7 +3,7 @@
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261220.190';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.203';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.204';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
