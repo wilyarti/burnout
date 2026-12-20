@@ -1,4 +1,4 @@
-// BURNOUT: Unified Pre-Paint Theme Loader (nuklear | synthwave | pastel).
+// BURNOUT: Unified Pre-Paint Theme Loader (nuklear | synthwave | pastel | simple).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Runs before first paint (classic script, strict CSP) so every page opens in the saved theme with zero flash.
 (function () {
@@ -6,6 +6,7 @@
     if (v === 'nuklear' || v === 'focus' || v === 'dark') return 'nuklear';
     if (v === 'synthwave' || v === 'neon') return 'synthwave';
     if (v === 'pastel' || v === 'soft') return 'pastel';
+    if (v === 'simple' || v === 'clean' || v === 'crisp') return 'simple';
     return '';
   }
   try {
@@ -23,7 +24,7 @@
     if (!t && s && s.theme) t = norm(s.theme);
 
     if (d.dataset.app === 'campaign') {
-      var cmap = { pastel: 'soft', nuklear: 'focus', synthwave: 'neon' };
+      var cmap = { pastel: 'soft', nuklear: 'focus', synthwave: 'neon', simple: 'soft' };
       var chosen = t || norm(d.dataset.theme) || 'pastel';
       d.dataset.burnoutTheme = chosen;
       d.dataset.theme = cmap[chosen];

@@ -1,4 +1,4 @@
-/* BURNOUT: Unified 3-Theme Stylesheet (nuklear | synthwave | pastel) across all HTML pages.
+/* BURNOUT: Unified 4-Theme Stylesheet (nuklear | synthwave | pastel | simple) across all HTML pages.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
  * Strict CSP compliant. Loaded after page-specific CSS to guarantee identical 3-theme cycling everywhere. */
 
@@ -44,29 +44,35 @@ html[data-theme="nuklear"] {
 }
 
 html[data-theme="synthwave"] {
-  --gh-bg: #090818;
-  --gh-panel: #131033;
-  --gh-card: #1a1544;
-  --gh-ink: #f5f7ff;
-  --gh-muted: #9fa8d6;
-  --gh-border: rgba(140, 165, 255, 0.30);
-  --gh-accent: #ff33b8;
-  --gh-accent-ink: #ffffff;
-  --gh-bytes: #5eff5a;
-  --gh-bytes-bg: rgba(94, 255, 90, 0.14);
-  --gh-calm: #18e6ff;
-  --gh-calm-bg: rgba(24, 230, 255, 0.14);
-  --gh-hybrid: #ffe44d;
-  --gh-hybrid-bg: rgba(255, 228, 77, 0.15);
-  --gh-meta: #b05cff;
-  --gh-meta-bg: rgba(176, 92, 255, 0.18);
+  --gh-bg: #262335;
+  --gh-panel: #241b2f;
+  --gh-card: #2a2139;
+  --gh-ink: #f4eee4;
+  --gh-muted: #b6b1b1;
+  --gh-border: #463465;
+  --gh-accent: #ff7edb;
+  --gh-accent-ink: #171520;
+  --gh-bytes: #72f1b8;
+  --gh-bytes-bg: rgba(114, 241, 184, 0.14);
+  --gh-calm: #36f9f6;
+  --gh-calm-bg: rgba(54, 249, 246, 0.14);
+  --gh-hybrid: #fede5d;
+  --gh-hybrid-bg: rgba(254, 222, 93, 0.15);
+  --gh-meta: #f97e72;
+  --gh-meta-bg: rgba(249, 126, 114, 0.16);
 }
 
 html[data-theme="synthwave"] body:has(.gh-app) {
-  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
 }
-html[data-theme="synthwave"] .gh-brand h1 span { color: #18E6FF; }
-html[data-theme="synthwave"] .gh-btn:hover { border-color: #18E6FF; }
+html[data-theme="synthwave"] .gh-brand h1 span {
+  color: #36f9f6;
+  text-shadow: 0 0 2px #001716, 0 0 3px #03edf975, 0 0 8px #03edf975;
+}
+html[data-theme="synthwave"] .gh-btn:hover {
+  border-color: #36f9f6;
+  box-shadow: 0 0 10px rgba(54, 249, 246, 0.25);
+}
 
 /* ============================================================================
  * 2. RISC-V BIT PUZZLE (bit-puzzle.html / bit-puzzle.css --bp-* tokens)
@@ -92,27 +98,27 @@ html[data-theme="nuklear"] {
 }
 
 html[data-theme="synthwave"] {
-  --bp-bg: #090818;
-  --bp-panel: #131033;
-  --bp-sub: #1c1747;
-  --bp-border: rgba(140, 165, 255, 0.30);
-  --bp-border-strong: #18e6ff;
-  --bp-text: #f5f7ff;
-  --bp-dim: #9fa8d6;
-  --bp-accent: #ff33b8;
-  --bp-accent-ink: #ffffff;
-  --bp-ok: #5eff5a;
-  --bp-ok-bg: rgba(94, 255, 90, 0.14);
-  --bp-bad: #ff3b6b;
-  --bp-bad-bg: rgba(255, 59, 107, 0.18);
-  --bp-warn: #ffe44d;
-  --bp-warn-bg: rgba(255, 228, 77, 0.16);
-  --bp-mask: #18e6ff;
-  --bp-mask-bg: rgba(24, 230, 255, 0.16);
+  --bp-bg: #262335;
+  --bp-panel: #241b2f;
+  --bp-sub: #34294f;
+  --bp-border: #463465;
+  --bp-border-strong: #36f9f6;
+  --bp-text: #f4eee4;
+  --bp-dim: #b6b1b1;
+  --bp-accent: #ff7edb;
+  --bp-accent-ink: #171520;
+  --bp-ok: #72f1b8;
+  --bp-ok-bg: rgba(114, 241, 184, 0.14);
+  --bp-bad: #fe4450;
+  --bp-bad-bg: rgba(254, 68, 80, 0.18);
+  --bp-warn: #fede5d;
+  --bp-warn-bg: rgba(254, 222, 93, 0.16);
+  --bp-mask: #36f9f6;
+  --bp-mask-bg: rgba(54, 249, 246, 0.16);
 }
 
 html[data-theme="synthwave"] body:has(.board-panel) {
-  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
 }
 html[data-theme="nuklear"] .tile,
 html[data-theme="synthwave"] .tile {
@@ -123,37 +129,39 @@ html[data-theme="synthwave"] .tile {
  * 3. SOCKET 0 BRIDGE (bridge.html / bridge.css)
  * ============================================================================ */
 html[data-theme="synthwave"] {
-  --nk-bg: #090818;
-  --nk-panel: #131033;
-  --nk-header: #1a1544;
-  --nk-subhead: #201a52;
-  --nk-border: rgba(140, 165, 255, 0.32);
-  --nk-border-strong: #ff33b8;
-  --nk-text: #f5f7ff;
-  --nk-text-dim: #9fa8d6;
-  --nk-accent: #ff33b8;
-  --nk-accent-hover: #b05cff;
-  --nk-accent-ink: #ffffff;
-  --nk-accent-border: #18e6ff;
-  --nk-input: #0d0b24;
-  --nk-zebra: #191542;
-  --nk-track: #070614;
-  --nk-ok: #5eff5a;
-  --nk-ok-bg: rgba(94, 255, 90, 0.14);
-  --nk-warn: #ffe44d;
-  --nk-warn-bg: rgba(255, 228, 77, 0.16);
-  --nk-err: #ff3b6b;
-  --nk-err-bg: rgba(255, 59, 107, 0.18);
+  --nk-bg: #262335;
+  --nk-panel: #241b2f;
+  --nk-header: #2a2139;
+  --nk-subhead: #34294f;
+  --nk-border: #463465;
+  --nk-border-strong: #ff7edb;
+  --nk-text: #f4eee4;
+  --nk-text-dim: #b6b1b1;
+  --nk-accent: #ff7edb;
+  --nk-accent-hover: #fc28a8;
+  --nk-accent-ink: #171520;
+  --nk-accent-border: #36f9f6;
+  --nk-input: #171520;
+  --nk-zebra: #2a2139;
+  --nk-track: #171520;
+  --nk-ok: #72f1b8;
+  --nk-ok-bg: rgba(114, 241, 184, 0.14);
+  --nk-warn: #fede5d;
+  --nk-warn-bg: rgba(254, 222, 93, 0.14);
+  --nk-err: #fe4450;
+  --nk-err-bg: rgba(254, 68, 80, 0.16);
   color-scheme: dark;
 }
 html[data-theme="synthwave"] body:has(.br-app) {
-  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
 }
 html[data-theme="synthwave"] .br-title {
-  color: #18e6ff;
+  color: #36f9f6;
+  text-shadow: 0 0 2px #001716, 0 0 3px #03edf975, 0 0 8px #03edf975;
 }
 html[data-theme="synthwave"] .br-btn:hover {
-  border-color: #18e6ff;
+  border-color: #36f9f6;
+  box-shadow: 0 0 10px rgba(54, 249, 246, 0.25);
 }
 
 /* ============================================================================
@@ -494,93 +502,417 @@ html[data-theme="nuklear"] .bc-play-view.is-dragging-panel .bc-dock {
 }
 
 /* ============================================================================
- * 6. CAMPAIGN (index.html / style.css + index_nk.css) — Synthwave / Neon Dracula
- * Campaign uses data-theme="neon" + data-burnout-theme="synthwave"
+ * 6. CAMPAIGN (index.html / style.css + index_nk.css) — SynthWave '84
+ * Modeled on robb0wen/synthwave-vscode (#262335 / #241b2f / #2a2139 -> #34294f,
+ * neon pink #ff7edb, electric cyan #36f9f6, mint #72f1b8, sunset gold #fede5d)
  * ============================================================================ */
 html[data-app="campaign"][data-burnout-theme="synthwave"],
 html[data-app="campaign"][data-theme="neon"] {
-  --nk-bg: #090818;
-  --nk-panel: #131033;
-  --nk-header: #1a1544;
-  --nk-subhead: #201a52;
-  --nk-border: rgba(140, 165, 255, 0.30);
-  --nk-border-strong: #ff33b8;
-  --nk-text: #f5f7ff;
-  --nk-text-dim: #9fa8d6;
-  --nk-accent: #ff33b8;
-  --nk-accent-hover: #b05cff;
-  --nk-accent-ink: #ffffff;
-  --nk-accent-border: #18e6ff;
-  --nk-input: #0d0b24;
-  --nk-zebra: #191542;
-  --nk-track: #070614;
-  --nk-ok: #5eff5a;
-  --nk-ok-bg: rgba(94, 255, 90, 0.14);
-  --nk-warn: #ffe44d;
-  --nk-warn-bg: rgba(255, 228, 77, 0.16);
-  --nk-err: #ff3b6b;
-  --nk-err-bg: rgba(255, 59, 107, 0.18);
-  --bg: #090818;
-  --panel: #131033;
-  --fg: #f5f7ff;
-  --dim: #9fa8d6;
-  --edge: rgba(140, 165, 255, 0.32);
-  --edge2: rgba(24, 230, 255, 0.36);
-  --edge3: #ff33b8;
-  --surf: #0d0b24;
-  --surf2: #1c1747;
-  --sheet: #131033;
-  --field: #0d0b24;
-  --curbg: #201a52;
-  --mute: #9fa8d6;
-  --accent: #ff33b8;
-  --cyber: #18e6ff;
-  --ok: #5eff5a;
-  --acid: #5eff5a;
-  --bad: #ff3b6b;
-  --fault: #ff3b6b;
-  --gold: #ffe44d;
-  --amber: #ffe44d;
+  --nk-bg: #262335;
+  --nk-panel: #241b2f;
+  --nk-header: #2a2139;
+  --nk-subhead: #34294f;
+  --nk-border: #463465;
+  --nk-border-strong: #ff7edb;
+  --nk-text: #f4eee4;
+  --nk-text-dim: #b6b1b1;
+  --nk-accent: #ff7edb;
+  --nk-accent-hover: #fc28a8;
+  --nk-accent-ink: #171520;
+  --nk-accent-border: #36f9f6;
+  --nk-input: #171520;
+  --nk-zebra: #2a2139;
+  --nk-track: #171520;
+  --nk-ok: #72f1b8;
+  --nk-ok-bg: rgba(114, 241, 184, 0.14);
+  --nk-warn: #fede5d;
+  --nk-warn-bg: rgba(254, 222, 93, 0.14);
+  --nk-err: #fe4450;
+  --nk-err-bg: rgba(254, 68, 80, 0.16);
+  --bg: #262335;
+  --panel: #241b2f;
+  --fg: #f4eee4;
+  --dim: #b6b1b1;
+  --edge: #463465;
+  --edge2: #614d85;
+  --edge3: #ff7edb;
+  --surf: #2a2139;
+  --surf2: #34294f;
+  --sheet: #241b2f;
+  --field: #171520;
+  --curbg: #34294f;
+  --mute: #b6b1b1;
+  --accent: #ff7edb;
+  --cyber: #36f9f6;
+  --ok: #72f1b8;
+  --acid: #72f1b8;
+  --bad: #fe4450;
+  --fault: #fe4450;
+  --gold: #fede5d;
+  --amber: #f97e72;
   color-scheme: dark;
 }
 html[data-app="campaign"][data-burnout-theme="synthwave"] body,
 html[data-app="campaign"][data-theme="neon"] body {
-  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
-  color: #f5f7ff;
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
+  color: #f4eee4;
 }
 html[data-app="campaign"][data-burnout-theme="synthwave"] .logo,
 html[data-app="campaign"][data-theme="neon"] .logo {
-  background: linear-gradient(90deg, #18E6FF 0%, #FF33B8 55%, #FFE44D 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: #fdfdfd;
+  text-shadow: 0 0 2px #100c0f, 0 0 5px #dc078e80, 0 0 14px #ff7edb88;
 }
 html[data-app="campaign"][data-burnout-theme="synthwave"] .pill,
 html[data-app="campaign"][data-theme="neon"] .pill,
 html[data-app="campaign"][data-burnout-theme="synthwave"] .icon,
 html[data-app="campaign"][data-theme="neon"] .icon {
-  background: rgba(26, 22, 64, 0.92);
-  border-color: rgba(140, 165, 255, 0.34);
-  color: #f5f7ff;
+  background: #241b2f;
+  border-color: #463465;
+  color: #f4eee4;
 }
 html[data-app="campaign"][data-burnout-theme="synthwave"] .chtab.on,
 html[data-app="campaign"][data-theme="neon"] .chtab.on {
-  border-color: #ff33b8;
-  color: #18e6ff;
+  border-color: #ff7edb;
+  color: #36f9f6;
+  text-shadow: 0 0 2px #001716, 0 0 3px #03edf975, 0 0 8px #03edf975;
+  box-shadow: inset 0 -2px 0 #fc28a8, 0 2px 10px rgba(252, 40, 168, 0.28);
 }
 
 /* ============================================================================
- * 7. DOCS, SKILLS & CHAINS — Synthwave Polish on top of nk.css
+ * 7. SYNTHWAVE '84 CHROME & NEON DREAMS GLOW (robb0wen/synthwave-vscode)
+ * Applies authentic dusk-violet gradient, sunset underline bar, & subtle glow
  * ============================================================================ */
-html[data-theme="synthwave"] body:has(.doc-main),
-html[data-theme="synthwave"] body:has(.sk-main) {
-  background: radial-gradient(120% 85% at 50% 0%, #1F1554 0%, #0D0B24 55%, #070614 100%);
+html[data-theme="synthwave"] body {
+  background-image: linear-gradient(to bottom, #2a2139 75%, #34294f);
+  color: #f4eee4;
 }
+html[data-theme="synthwave"] .rf-topbar,
+html[data-theme="synthwave"] .rf-sheet-head,
+html[data-theme="synthwave"] .nk-bar {
+  background: #241b2f;
+  border-bottom: 2px solid transparent;
+  border-image: linear-gradient(90deg, #fc28a8, #03edf9) 1;
+}
+html[data-theme="synthwave"] .rf-primary,
+html[data-theme="synthwave"] .btn:not(.ghost):not(.danger) {
+  background: linear-gradient(90deg, #fc28a8 0%, #ff7edb 100%);
+  border-color: #ff7edb;
+  color: #171520;
+  font-weight: 700;
+  box-shadow: 0 0 12px rgba(255, 126, 219, 0.32);
+}
+html[data-theme="synthwave"] .rf-hw-modal-title,
 html[data-theme="synthwave"] .doc-brand h1,
 html[data-theme="synthwave"] .sk-title {
-  color: #18e6ff;
+  color: #36f9f6;
+  text-shadow: 0 0 2px #001716, 0 0 3px #03edf975, 0 0 8px #03edf975;
 }
+html[data-theme="synthwave"] .mt-prog-box,
 html[data-theme="synthwave"] .doc-pre,
 html[data-theme="synthwave"] .sk-d-enc {
-  border-color: rgba(24, 230, 255, 0.34);
+  background: #171520;
+  border-color: #614d85;
+  box-shadow: 0 0 14px rgba(54, 249, 246, 0.12);
+}
+html[data-theme="synthwave"] .mt-prog-op,
+html[data-theme="synthwave"] .bc-logo {
+  color: #ff7edb;
+  text-shadow: 0 0 2px #100c0f, 0 0 5px #dc078e55, 0 0 10px #ff7edb44;
+}
+html[data-theme="synthwave"] .mt-qdot.is-pass,
+html[data-theme="synthwave"] .ga-pill.ok {
+  color: #72f1b8;
+  border-color: #72f1b8;
+  text-shadow: 0 0 2px #100c0f, 0 0 8px #257c5575;
+}
+html[data-theme="synthwave"] .mt-qdot.is-cur {
+  background: #34294f;
+  border-color: #36f9f6;
+  color: #36f9f6;
+  box-shadow: 0 0 8px rgba(54, 249, 246, 0.35);
+}
+html[data-theme="synthwave"] .mt-pal-unlock {
+  border-color: #fede5d;
+  background: rgba(254, 222, 93, 0.08);
+  color: #fede5d;
+}
+html[data-theme="synthwave"] body:has(.bb-app),
+html[data-theme="synthwave"]:has(.bb-app) {
+  --bg-0: #171520;
+  --bg-1: #262335;
+  --card: #241b2f;
+  --card-border: #463465;
+  --ink: #f4eee4;
+  --ink-dim: #b6b1b1;
+  --neon-pink: #ff7edb;
+  --neon-cyan: #36f9f6;
+  --neon-lime: #72f1b8;
+  --neon-gold: #fede5d;
+  --neon-orange: #f97e72;
+  --neon-purple: #b893ce;
+  --danger: #fe4450;
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
+  color: #f4eee4;
+}
+html[data-theme="synthwave"],
+html[data-theme="synthwave"] body:has(.bc-app) {
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
+  color: #f4eee4;
+}
+
+/* ============================================================================
+ * 8. SIMPLE THEME (crisp white paper + cobalt blue + midnight LED console)
+ * Modeled on the clean single-screen PERIPH_EN prototype across all pages
+ * ============================================================================ */
+html[data-theme="simple"] {
+  --gh-bg: #f4f6fa;
+  --gh-panel: #ffffff;
+  --gh-card: #ffffff;
+  --gh-ink: #111827;
+  --gh-muted: #4b5563;
+  --gh-border: #d8e0ea;
+  --gh-accent: #2563eb;
+  --gh-accent-ink: #ffffff;
+  --gh-bytes: #16a34a;
+  --gh-bytes-bg: #dcfce7;
+  --gh-calm: #0284c7;
+  --gh-calm-bg: #e0f2fe;
+  --gh-hybrid: #a16207;
+  --gh-hybrid-bg: #fef9c3;
+  --gh-meta: #4f46e5;
+  --gh-meta-bg: #eef2ff;
+
+  --bp-bg: #f4f6fa;
+  --bp-panel: #ffffff;
+  --bp-sub: #f8fafc;
+  --bp-border: #d8e0ea;
+  --bp-border-strong: #2563eb;
+  --bp-text: #111827;
+  --bp-dim: #4b5563;
+  --bp-accent: #2563eb;
+  --bp-accent-ink: #ffffff;
+  --bp-ok: #16a34a;
+  --bp-ok-bg: #dcfce7;
+  --bp-bad: #dc2626;
+  --bp-bad-bg: #fee2e2;
+  --bp-warn: #a16207;
+  --bp-warn-bg: #fef9c3;
+  --bp-mask: #2563eb;
+  --bp-mask-bg: #eff6ff;
+
+  --nk-bg: #f4f6fa;
+  --nk-panel: #ffffff;
+  --nk-header: #f8fafc;
+  --nk-subhead: #eef2f7;
+  --nk-border: #d8e0ea;
+  --nk-border-strong: #c2cedd;
+  --nk-text: #111827;
+  --nk-text-dim: #4b5563;
+  --nk-accent: #2563eb;
+  --nk-accent-hover: #1d4ed8;
+  --nk-accent-ink: #ffffff;
+  --nk-accent-border: #1d4ed8;
+  --nk-input: #ffffff;
+  --nk-zebra: #f8fafc;
+  --nk-track: #e5e9f0;
+  --nk-ok: #16a34a;
+  --nk-ok-bg: #dcfce7;
+  --nk-warn: #a16207;
+  --nk-warn-bg: #fef9c3;
+  --nk-err: #dc2626;
+  --nk-err-bg: #fee2e2;
+  color-scheme: light;
+}
+
+html[data-theme="simple"] body {
+  background: #f4f6fa;
+  color: #111827;
+}
+
+html[data-theme="simple"] .rf-sheet-card,
+html[data-theme="simple"] .rf-hw-modal-card,
+html[data-theme="simple"] .gh-card,
+html[data-theme="simple"] .bc-panel,
+html[data-theme="simple"] .bc-hud-card,
+html[data-theme="simple"] .bc-modal-card {
+  background: #ffffff;
+  border: 1px solid #d8e0ea;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="simple"] .rf-btn,
+html[data-theme="simple"] .rf-sbtn,
+html[data-theme="simple"] .gh-btn,
+html[data-theme="simple"] .br-btn {
+  border-radius: 8px;
+  border-color: #d8e0ea;
+  background: #ffffff;
+  color: #111827;
+}
+
+html[data-theme="simple"] .rf-btn.rf-primary,
+html[data-theme="simple"] .rf-sbtn.rf-primary,
+html[data-theme="simple"] .mt-qdot.is-cur {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+html[data-theme="simple"] .rf-btn.rf-primary:hover,
+html[data-theme="simple"] .rf-sbtn.rf-primary:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+html[data-theme="simple"] .mt-qdot {
+  border-radius: 7px;
+  border-color: #d8e0ea;
+}
+
+html[data-theme="simple"] .mt-qdot.is-pass {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #16a34a;
+}
+
+html[data-theme="simple"] .mt-clean-goal {
+  background: #f8fafc;
+  border-color: #d8e0ea;
+  border-radius: 10px;
+}
+
+html[data-theme="simple"] .mt-prog-box {
+  background: #ffffff;
+  border: 1px solid #d8e0ea;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+html[data-theme="simple"] .mt-prog-head {
+  background: #0d111a;
+  color: #e5e7eb;
+  border-bottom: 1px solid #1f2937;
+}
+
+html[data-theme="simple"] .mt-prog-list,
+html[data-theme="simple"] .mt-prog-ta,
+html[data-theme="simple"] .mt-quick-row {
+  background: #141b2d;
+  color: #e5e7eb;
+}
+
+html[data-theme="simple"] .mt-pal .rf-sbtn.is-locked {
+  background: #fef9c3;
+  border-color: #facc15;
+  color: #854d0e;
+}
+
+html[data-theme="simple"] .mt-pal-unlock {
+  background: #fffbeb;
+  border-top: 1px dashed #eab308;
+  border-color: #eab308;
+  color: #713f12;
+  border-radius: 0 0 10px 10px;
+}
+
+/* Simple Theme — Bits Blitz & Bubble Crush */
+html[data-theme="simple"] body:has(.bb-app),
+html[data-theme="simple"]:has(.bb-app) {
+  --bg-0: #eef2f7;
+  --bg-1: #f4f6fa;
+  --card: #ffffff;
+  --card-border: #d8e0ea;
+  --ink: #111827;
+  --ink-dim: #4b5563;
+  --neon-pink: #2563eb;
+  --neon-cyan: #0284c7;
+  --neon-lime: #16a34a;
+  --neon-gold: #ca8a04;
+  --neon-orange: #ea580c;
+  --neon-purple: #4f46e5;
+  --danger: #dc2626;
+  background: #f4f6fa;
+  color: #111827;
+}
+html[data-theme="simple"] .bb-logo,
+html[data-theme="simple"] .bc-logo {
+  background: none;
+  color: #111827;
+  text-shadow: none;
+}
+html[data-theme="simple"] .bb-pill,
+html[data-theme="simple"] .bb-btn-soft,
+html[data-theme="simple"] .bb-hud-card,
+html[data-theme="simple"] .bb-regbar,
+html[data-theme="simple"] .bb-col-deck,
+html[data-theme="simple"] .bb-ov-card,
+html[data-theme="simple"] .bb-mode-chip,
+html[data-theme="simple"] .bb-seg,
+html[data-theme="simple"] .bc-subpill,
+html[data-theme="simple"] .bc-pill,
+html[data-theme="simple"] .bc-panel-swap,
+html[data-theme="simple"] .bc-btn-soft {
+  background: #ffffff;
+  border-color: #d8e0ea;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+html[data-theme="simple"] .bb-pill-accent,
+html[data-theme="simple"] .bb-btn-neon,
+html[data-theme="simple"] .bb-mode-chip.is-on,
+html[data-theme="simple"] .bb-seg-btn.is-on,
+html[data-theme="simple"] .bc-pill[aria-pressed="true"],
+html[data-theme="simple"] .bc-toggle-btn[aria-pressed="true"],
+html[data-theme="simple"] .bc-btn-pink,
+html[data-theme="simple"] .bc-btn-llama {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  box-shadow: none;
+}
+
+/* Simple Theme — Campaign (index.html) */
+html[data-app="campaign"][data-burnout-theme="simple"] {
+  --bg: #f4f6fa;
+  --panel: #ffffff;
+  --fg: #111827;
+  --dim: #4b5563;
+  --edge: #d8e0ea;
+  --edge2: #c2cedd;
+  --edge3: #2563eb;
+  --surf: #ffffff;
+  --surf2: #f8fafc;
+  --sheet: #ffffff;
+  --field: #ffffff;
+  --curbg: #eff6ff;
+  --mute: #4b5563;
+  --accent: #2563eb;
+  --cyber: #0284c7;
+  --ok: #16a34a;
+  --acid: #16a34a;
+  --bad: #dc2626;
+  --fault: #dc2626;
+  --gold: #ca8a04;
+  --amber: #d97706;
+  color-scheme: light;
+}
+html[data-app="campaign"][data-burnout-theme="simple"] body {
+  background: #f4f6fa;
+  color: #111827;
+}
+html[data-app="campaign"][data-burnout-theme="simple"] .logo {
+  background: none;
+  color: #111827;
+}
+html[data-app="campaign"][data-burnout-theme="simple"] .btn:not(.ghost):not(.danger) {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+  border-radius: 8px;
+}
+html[data-app="campaign"][data-burnout-theme="simple"] .chtab.on {
+  border-color: #2563eb;
+  color: #2563eb;
+  background: #eff6ff;
 }

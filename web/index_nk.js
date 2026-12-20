@@ -4,7 +4,7 @@
 
 import {
   GLOBAL_THEME_KEY, THEME_META, normalizeTheme, nextThemeOf,
-} from './theme_switcher.js?v=20261217.125';
+} from './theme_switcher.js?v=20261221.200';
 
 const CAMPAIGN_IDX = { pastel: 0, nuklear: 1, synthwave: 2 };
 let lastMirroredTheme = '';

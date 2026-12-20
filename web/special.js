@@ -79,7 +79,7 @@ function drawGateSymbol(ctx, kind, x, y, w, hh, fill, stroke) {
 }
 
 function drawGateSchematic(canvas, state) {
-  const { gates, outSum, outCout, sel, dark } = state;
+  const { gates, outSum, outCout, sel, sumPassCount = 0, coutPassCount = 0, dark } = state;
   const cssW = Math.max(320, Math.floor(canvas.clientWidth || 640));
   const ng = gates.length;
 
@@ -90,13 +90,15 @@ function drawGateSchematic(canvas, state) {
     depth.push(1 + Math.max(depth[g.in1] || 0, depth[g.in2] || 0));
   }
   const maxGateDepth = ng > 0 ? Math.max(...depth.slice(3)) : 0;
+  const outCol = maxGateDepth + 1;
   const cols = [];
   for (let d = 0; d <= maxGateDepth; d++) cols.push([]);
   cols[0] = [0, 1, 2];
   for (let i = 0; i < ng; i++) cols[depth[3 + i]].push(3 + i);
 
   const maxRowsInCol = Math.max(3, ...cols.map((c) => c.length));
-  const cssH = Math.max(210, 44 + maxRowsInCol * 56);
+  const topPad = 28, botPad = 28;
+  const cssH = Math.max(236, topPad + botPad + maxRowsInCol * 64);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
   if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
@@ -118,6 +120,7 @@ function drawGateSchematic(canvas, state) {
   const gateBd  = dark ? '#475569' : '#334155';
   const sigHi   = dark ? '#4ade80' : '#16a34a';
   const sigLo   = dark ? '#64748b' : '#94a3b8';
+  const warnCol = dark ? '#fbbf24' : '#d97706';
   const errCol  = dark ? '#f87171' : '#dc2626';
 
   ctx.fillStyle = bg;
@@ -131,28 +134,29 @@ function drawGateSchematic(canvas, state) {
     }
   }
 
-  const padL = 16, padR = 16;
-  const inBoxW = 68, inBoxH = 34;
-  const outBoxW = 78, outBoxH = 36;
-  const gateW = 58, gateH = 34;
+  const padL = 12, padR = 12;
+  const inBoxW = 62, inBoxH = 34;
+  const outBoxW = 84, outBoxH = 38;
+  const gateW = 54, gateH = 32;
 
   const leftX = padL;
   const rightX = cssW - padR - outBoxW;
-  const midStart = leftX + inBoxW + 26;
-  const midEnd = rightX - 26;
+  const midStart = leftX + inBoxW + 24;
+  const midEnd = rightX - 24;
 
   // Compute pin positions for every wire (output anchor) and gate input anchors
-  const wireOut = []; // { x, y }
-  const gatePos = []; // { x, y, in1x, in1y, in2x, in2y }
+  const wireOut = []; // { x, y, col }
+  const gatePos = []; // { x, y, cy, col, in1x, in1y, in2x, in2y }
   const inputHits = []; // clickable A/B/Cin boxes
 
   // Column 0: A, B, Cin inputs
   const inNames = ['A', 'B', 'Cin'];
-  const inStep = (cssH - 36) / 3;
+  const usableH = cssH - topPad - botPad;
+  const inStep = usableH / 3;
   for (let i = 0; i < 3; i++) {
-    const cy = 18 + inStep * (i + 0.5);
+    const cy = topPad + inStep * (i + 0.5);
     const y = Math.round(cy - inBoxH / 2);
-    wireOut[i] = { x: leftX + inBoxW, y: cy };
+    wireOut[i] = { x: leftX + inBoxW, y: cy, col: 0 };
     inputHits.push({ idx: i, x: leftX, y, w: inBoxW, h: inBoxH });
   }
 
@@ -160,26 +164,26 @@ function drawGateSchematic(canvas, state) {
   for (let d = 1; d <= maxGateDepth; d++) {
     const list = cols[d];
     const frac = maxGateDepth === 1 ? 0.5 : (d - 0.5) / maxGateDepth;
-    const gx = Math.round(midStart + frac * Math.max(40, midEnd - midStart - gateW));
-    const step = (cssH - 32) / Math.max(1, list.length);
+    const gx = Math.round(midStart + frac * Math.max(24, midEnd - midStart - gateW));
+    const step = usableH / Math.max(1, list.length);
     list.forEach((wIdx, rowIdx) => {
-      const cy = 16 + step * (rowIdx + 0.5);
+      const cy = topPad + step * (rowIdx + 0.5);
       const gy = Math.round(cy - gateH / 2);
       const g = gates[wIdx - 3];
       const inOff = g.kind === 2 ? 0 : (g.kind === 1 ? 3 : 6);
       gatePos[wIdx - 3] = {
-        x: gx, y: gy, cy,
+        x: gx, y: gy, cy, col: d,
         in1x: gx + inOff, in1y: gy + gateH * 0.29,
         in2x: gx + inOff, in2y: gy + gateH * 0.71,
       };
-      wireOut[wIdx] = { x: gx + gateW, y: cy };
+      wireOut[wIdx] = { x: gx + gateW, y: cy, col: d };
     });
   }
 
   // Right column: Sum and Cout output terminals
   const outDefs = [
-    { label: 'Sum',  wire: outSum,  want: sel.wantSum,  got: sel.gotSum,  cy: cssH * 0.34 },
-    { label: 'Cout', wire: outCout, want: sel.wantCout, got: sel.gotCout, cy: cssH * 0.66 },
+    { label: 'Sum',  wire: outSum,  want: sel.wantSum,  got: sel.gotSum,  passCount: sumPassCount,  cy: topPad + usableH * 0.30 },
+    { label: 'Cout', wire: outCout, want: sel.wantCout, got: sel.gotCout, passCount: coutPassCount, cy: topPad + usableH * 0.70 },
   ];
 
   // Count fanout per wire to draw junction dots cleanly
@@ -187,30 +191,53 @@ function drawGateSchematic(canvas, state) {
   gates.forEach((g) => { fanout[g.in1]++; fanout[g.in2]++; });
   outDefs.forEach((o) => { if (o.wire < fanout.length) fanout[o.wire]++; });
 
-  // Helper: route an orthogonal wire with gentle channel staggering
+  // Helper: route orthogonal wires cleanly; wires skipping gate columns use top/bottom bypass rails
+  // so they NEVER pass behind gate symbols and look falsely connected.
   let routeIdx = 0;
-  function drawWire(sx, sy, dx, dy, bit) {
+  let topBypassIdx = 0;
+  let botBypassIdx = 0;
+  function drawWire(sx, sy, dx, dy, bit, srcCol, dstCol, isOutput = false) {
     const active = bit === 1;
     ctx.save();
     ctx.strokeStyle = active ? sigHi : sigLo;
     ctx.lineWidth = active ? 2.4 : 1.6;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-
-    const gap = dx - sx;
-    const stagger = ((routeIdx++ % 5) - 2) * 6;
-    const midX = Math.max(sx + 10, Math.min(dx - 10, sx + gap * 0.5 + stagger));
+    if (isOutput && srcCol === 0 && maxGateDepth > 0) {
+      ctx.setLineDash([4, 3]);
+    }
 
     ctx.beginPath();
     ctx.moveTo(sx, sy);
-    if (Math.abs(sy - dy) < 1.5) {
+
+    if (dstCol > srcCol + 1 && maxGateDepth > 0) {
+      // Bypass intermediate gate column(s) via dedicated top or bottom channel
+      const goTop = ((sy + dy) * 0.5) < cssH * 0.5;
+      const laneIdx = goTop ? (topBypassIdx++) : (botBypassIdx++);
+      const laneY = goTop
+        ? (8 + (laneIdx % 3) * 6)
+        : (cssH - 8 - (laneIdx % 3) * 6);
+      const exitX = sx + 8 + (laneIdx % 3) * 4;
+      const entryX = dx - 8 - (laneIdx % 3) * 4;
+      ctx.lineTo(exitX, sy);
+      ctx.lineTo(exitX, laneY);
+      ctx.lineTo(entryX, laneY);
+      ctx.lineTo(entryX, dy);
       ctx.lineTo(dx, dy);
     } else {
-      ctx.lineTo(midX, sy);
-      ctx.lineTo(midX, dy);
-      ctx.lineTo(dx, dy);
+      const gap = dx - sx;
+      const stagger = ((routeIdx++ % 5) - 2) * 4;
+      const midX = Math.max(sx + 8, Math.min(dx - 8, sx + gap * 0.5 + stagger));
+      if (Math.abs(sy - dy) < 1.5) {
+        ctx.lineTo(dx, dy);
+      } else {
+        ctx.lineTo(midX, sy);
+        ctx.lineTo(midX, dy);
+        ctx.lineTo(dx, dy);
+      }
     }
     ctx.stroke();
+    ctx.setLineDash([]);
 
     // Small terminal dot at destination pin
     ctx.fillStyle = active ? sigHi : sigLo;
@@ -226,9 +253,9 @@ function drawGateSchematic(canvas, state) {
     ctx.setLineDash([5, 5]);
     ctx.strokeStyle = muted;
     ctx.lineWidth = 1.2;
-    const bx = leftX + inBoxW + 24;
-    const bw = Math.max(80, rightX - bx - 24);
-    ctx.strokeRect(bx, 34, bw, cssH - 68);
+    const bx = leftX + inBoxW + 20;
+    const bw = Math.max(80, rightX - bx - 20);
+    ctx.strokeRect(bx, 38, bw, cssH - 76);
     ctx.setLineDash([]);
     ctx.fillStyle = muted;
     ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
@@ -236,7 +263,7 @@ function drawGateSchematic(canvas, state) {
     ctx.textBaseline = 'middle';
     ctx.fillText('Add XOR, AND, OR gates below', bx + bw / 2, cssH / 2 - 10);
     ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText('Click A, B, or Cin pins on the left to toggle 0 / 1', bx + bw / 2, cssH / 2 + 12);
+    ctx.fillText('Tap A, B, or Cin to toggle 0 / 1', bx + bw / 2, cssH / 2 + 12);
     ctx.restore();
   }
 
@@ -246,14 +273,14 @@ function drawGateSchematic(canvas, state) {
     const gp = gatePos[i];
     const s1 = wireOut[g.in1];
     const s2 = wireOut[g.in2];
-    if (s1) drawWire(s1.x, s1.y, gp.in1x, gp.in1y, sel.w[g.in1] || 0);
-    if (s2) drawWire(s2.x, s2.y, gp.in2x, gp.in2y, sel.w[g.in2] || 0);
+    if (s1) drawWire(s1.x, s1.y, gp.in1x, gp.in1y, sel.w[g.in1] || 0, s1.col, gp.col);
+    if (s2) drawWire(s2.x, s2.y, gp.in2x, gp.in2y, sel.w[g.in2] || 0, s2.col, gp.col);
   }
 
   // Draw Sum and Cout output wires
   outDefs.forEach((o) => {
     const src = wireOut[o.wire];
-    if (src) drawWire(src.x, src.y, rightX, o.cy, sel.w[o.wire] || 0);
+    if (src) drawWire(src.x, src.y, rightX, o.cy, sel.w[o.wire] || 0, src.col, outCol, true);
   });
 
   // Draw junction dots at fanout > 1 sources
@@ -280,19 +307,19 @@ function drawGateSchematic(canvas, state) {
 
     ctx.fillStyle = ink;
     ctx.textAlign = 'left';
-    ctx.fillText(inNames[box.idx], box.x + 8, box.y + box.h / 2 - 5);
+    ctx.fillText(inNames[box.idx], box.x + 7, box.y + box.h / 2 - 5);
     ctx.fillStyle = muted;
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText('w' + box.idx, box.x + 8, box.y + box.h / 2 + 8);
+    ctx.fillText('w' + box.idx, box.x + 7, box.y + box.h / 2 + 8);
 
     ctx.fillStyle = bit ? sigHi : muted;
     ctx.font = '700 15px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(String(bit), box.x + box.w - 8, box.y + box.h / 2);
+    ctx.fillText(String(bit), box.x + box.w - 7, box.y + box.h / 2);
     ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace';
   });
 
-  // Draw Logic Gate Symbols + wire ID + live bit
+  // Draw Logic Gate Symbols + clean pill label for wire ID & live bit
   for (let i = 0; i < ng; i++) {
     const g = gates[i];
     const gp = gatePos[i];
@@ -311,18 +338,32 @@ function drawGateSchematic(canvas, state) {
     const textCx = g.kind === 1 ? gp.x + gateW * 0.54 : gp.x + gateW * 0.46;
     ctx.fillText(GATE_OP_NAME[g.kind], textCx, gp.cy);
 
-    // Wire name + live bit neatly above the gate
-    ctx.fillStyle = bit ? sigHi : muted;
+    // Wire name + live bit on a small opaque backdrop above the gate so wires never clash
+    const lbl = `w${wIdx}=${bit}`;
     ctx.font = '700 10px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(`w${wIdx}=${bit}`, gp.x + gateW * 0.5, gp.y - 7);
+    const tw = ctx.measureText(lbl).width + 6;
+    const lx = gp.x + gateW * 0.5;
+    const ly = gp.y - 9;
+    ctx.fillStyle = bg;
+    ctx.fillRect(lx - tw / 2, ly - 6, tw, 12);
+    ctx.fillStyle = bit ? sigHi : muted;
+    ctx.fillText(lbl, lx, ly);
   }
 
-  // Draw Output Terminals (Sum, Cout)
+  // Draw Output Terminals (Sum, Cout): green ONLY when all 8/8 truth-table rows match
   outDefs.forEach((o) => {
     const oy = Math.round(o.cy - outBoxH / 2);
-    const ok = o.got === o.want;
-    ctx.fillStyle = ok ? (dark ? 'rgba(34,197,94,0.18)' : '#dcfce7') : (dark ? 'rgba(248,113,113,0.16)' : '#fee2e2');
-    ctx.strokeStyle = ok ? sigHi : errCol;
+    const allOk = o.passCount === 8;
+    const rowOk = o.got === o.want;
+    const bdCol = allOk ? sigHi : (rowOk ? warnCol : errCol);
+    const fillCol = allOk
+      ? (dark ? 'rgba(34,197,94,0.18)' : '#dcfce7')
+      : rowOk
+        ? (dark ? 'rgba(251,191,36,0.12)' : '#fef3c7')
+        : (dark ? 'rgba(248,113,113,0.16)' : '#fee2e2');
+
+    ctx.fillStyle = fillCol;
+    ctx.strokeStyle = bdCol;
     ctx.lineWidth = 2;
     ctx.fillRect(rightX, oy, outBoxW, outBoxH);
     ctx.strokeRect(rightX, oy, outBoxW, outBoxH);
@@ -331,16 +372,16 @@ function drawGateSchematic(canvas, state) {
     ctx.font = '700 12px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(o.label, rightX + 8, o.cy - 6);
+    ctx.fillText(o.label, rightX + 7, o.cy - 7);
 
     ctx.fillStyle = muted;
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText('w' + o.wire + ' · want ' + o.want, rightX + 8, o.cy + 8);
+    ctx.fillText(`w${o.wire} · ${o.passCount}/8`, rightX + 7, o.cy + 8);
 
-    ctx.fillStyle = ok ? sigHi : errCol;
-    ctx.font = '700 15px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillStyle = bdCol;
+    ctx.font = '700 14px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'right';
-    ctx.fillText(String(o.got), rightX + outBoxW - 7, o.cy - 4);
+    ctx.fillText(rowOk ? String(o.got) : `${o.got}≠${o.want}`, rightX + outBoxW - 6, o.cy - 5);
   });
 
   ctx.restore();
@@ -479,6 +520,8 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     // Evaluate all 8 truth-table rows in binary order (000 .. 111)
     const rows = [];
     let passCount = 0;
+    let sumPassCount = 0;
+    let coutPassCount = 0;
     for (let r = 0; r < 8; r++) {
       const A = (r >> 2) & 1;
       const B = (r >> 1) & 1;
@@ -488,10 +531,41 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
       const wantCout = ((A + B + Cin) >> 1) & 1;
       const gotSum = w[outSum] || 0;
       const gotCout = w[outCout] || 0;
-      const pass = gotSum === wantSum && gotCout === wantCout;
+      const sumOk = gotSum === wantSum;
+      const coutOk = gotCout === wantCout;
+      if (sumOk) sumPassCount++;
+      if (coutOk) coutPassCount++;
+      const pass = sumOk && coutOk;
       if (pass) passCount++;
       rows.push({ r, A, B, Cin, w, wantSum, wantCout, gotSum, gotCout, pass });
     }
+
+    const wireTiny = (i) => (i === 0 ? 'A' : i === 1 ? 'B' : i === 2 ? 'Cin' : `w${i}`);
+    const wireDesc = (i) => {
+      if (i === 0) return 'A (w0)';
+      if (i === 1) return 'B (w1)';
+      if (i === 2) return 'Cin (w2)';
+      const g = gates[i - 3];
+      return g ? `w${i}: ${GATE_OP_NAME[g.kind]}(${wireTiny(g.in1)}, ${wireTiny(g.in2)})` : `w${i}`;
+    };
+    const mkWireSelect = (curVal, ariaLbl, onChange) => {
+      const selEl = document.createElement('select');
+      selEl.className = 'ga-select mono';
+      selEl.setAttribute('aria-label', ariaLbl);
+      for (let i = 0; i < totalWires; i++) {
+        const opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = wireDesc(i);
+        if (i === curVal) opt.selected = true;
+        selEl.appendChild(opt);
+      }
+      selEl.addEventListener('change', () => {
+        onChange(Number(selEl.value) | 0);
+        sfx.drain();
+        render();
+      });
+      return selEl;
+    };
 
     const sel = rows[activeRow] || rows[0];
     const wrap = h('div', 'spec-wrap ga-bench');
@@ -515,28 +589,27 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     hdr.append(hdrRight);
     wrap.append(hdr);
 
+    // Compact 1-line Full Adder spec so the goal is obvious at a glance
+    wrap.append(h('div', 'ga-goal mono', 'Goal: Sum = A ⊕ B ⊕ Cin   ·   Cout = (A·B) + (Cin·(A⊕B))'));
+
     // 2. Interactive Logic Gate Schematic Canvas (top and center!)
     const schemBox = h('div', 'ga-schem-wrap');
     const canvas = h('canvas', 'ga-schem-canvas');
     schemBox.append(canvas);
     wrap.append(schemBox);
 
-    // 3. Gate Builder Strip (add XOR / AND / OR gates -> next wire w3..w10)
+    // 3. Compact Gate Builder (2 inline dropdowns + 3 gate buttons)
     const builder = h('div', 'ga-section');
     const nextWireLabel = ng < GATE_MAX ? `Add gate → w${3 + ng}` : `Gate limit reached (${GATE_MAX}/${GATE_MAX})`;
     builder.append(h('div', 'ga-sec-title mono', nextWireLabel));
 
-    const p1 = h('div', 'mc-pick');
-    p1.append(h('span', 'dim small mono ga-lbl', 'in1'));
-    for (let i = 0; i < totalWires; i++) {
-      p1.append(mkBtn(wireShort(i), () => { gateIn1 = i; }, 'btn small' + (gateIn1 === i ? '' : ' ghost')));
-    }
-    const p2 = h('div', 'mc-pick');
-    p2.append(h('span', 'dim small mono ga-lbl', 'in2'));
-    for (let i = 0; i < totalWires; i++) {
-      p2.append(mkBtn(wireShort(i), () => { gateIn2 = i; }, 'btn small' + (gateIn2 === i ? '' : ' ghost')));
-    }
-    builder.append(p1, p2);
+    const inGrid = h('div', 'ga-pick-grid');
+    const f1 = h('label', 'ga-field');
+    f1.append(h('span', 'dim small mono ga-lbl', 'in1'), mkWireSelect(gateIn1, 'Gate input 1', (v) => { gateIn1 = v; }));
+    const f2 = h('label', 'ga-field');
+    f2.append(h('span', 'dim small mono ga-lbl', 'in2'), mkWireSelect(gateIn2, 'Gate input 2', (v) => { gateIn2 = v; }));
+    inGrid.append(f1, f2);
+    builder.append(inGrid);
 
     const addGate = (kind) => {
       if (gates.length >= GATE_MAX) return;
@@ -548,33 +621,35 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     };
 
     const addRow = h('div', 'mg-row3');
-    const bXor = mkBtn(`+ XOR`, () => addGate(1), 'btn small');
-    const bAnd = mkBtn(`+ AND`, () => addGate(2), 'btn small');
-    const bOr  = mkBtn(`+ OR`,  () => addGate(3), 'btn small');
+    const bXor = mkBtn('+ XOR', () => addGate(1), 'btn small');
+    const bAnd = mkBtn('+ AND', () => addGate(2), 'btn small');
+    const bOr  = mkBtn('+ OR',  () => addGate(3), 'btn small');
     if (ng >= GATE_MAX) { bXor.disabled = true; bAnd.disabled = true; bOr.disabled = true; }
     addRow.append(bXor, bAnd, bOr);
     builder.append(addRow);
     wrap.append(builder);
 
-    // 4. Output wire selectors (Sum and Cout terminals)
+    // 4. Compact Output Terminals (Sum & Cout side-by-side dropdowns with per-output score)
     const outSec = h('div', 'ga-section');
     outSec.append(h('div', 'ga-sec-title mono', 'Output terminals (wire to Sum & Cout)'));
-    const pSum = h('div', 'mc-pick');
-    pSum.append(h('span', 'dim small mono ga-lbl', 'Sum →'));
-    for (let i = 0; i < totalWires; i++) {
-      pSum.append(mkBtn(wireShort(i), () => { outSum = i; sumPicked = true; syncGatesToCore(); }, 'btn small' + (outSum === i ? '' : ' ghost')));
-    }
-    const pCout = h('div', 'mc-pick');
-    pCout.append(h('span', 'dim small mono ga-lbl', 'Cout →'));
-    for (let i = 0; i < totalWires; i++) {
-      pCout.append(mkBtn(wireShort(i), () => { outCout = i; coutPicked = true; syncGatesToCore(); }, 'btn small' + (outCout === i ? '' : ' ghost')));
-    }
-    outSec.append(pSum, pCout);
+    const outGrid = h('div', 'ga-pick-grid');
+    const fSum = h('label', 'ga-field');
+    fSum.append(
+      h('span', 'mono ga-lbl' + (sumPassCount === 8 ? ' ga-ok' : ' dim'), `Sum (${sumPassCount}/8)`),
+      mkWireSelect(outSum, 'Sum output wire', (v) => { outSum = v; sumPicked = true; syncGatesToCore(); })
+    );
+    const fCout = h('label', 'ga-field');
+    fCout.append(
+      h('span', 'mono ga-lbl' + (coutPassCount === 8 ? ' ga-ok' : ' dim'), `Cout (${coutPassCount}/8)`),
+      mkWireSelect(outCout, 'Cout output wire', (v) => { outCout = v; coutPicked = true; syncGatesToCore(); })
+    );
+    outGrid.append(fSum, fCout);
+    outSec.append(outGrid);
     wrap.append(outSec);
 
     // 5. Live 8-Row Truth Table (click any row to probe live signals on the schematic)
     const ttSec = h('div', 'ga-section');
-    ttSec.append(h('div', 'ga-sec-title mono', 'Truth Table (click any row to test on the schematic)'));
+    ttSec.append(h('div', 'ga-sec-title mono', 'Truth Table (tap any row to test on schematic)'));
     const tbl = h('table', 'ga-tt mono');
     const thead = h('thead');
     const htr = h('tr');
@@ -612,7 +687,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
 
     // Draw the live schematic canvas after DOM attachment so clientWidth is measured accurately
     const isDark = (document.documentElement.dataset.theme || '').toLowerCase() === 'dark';
-    const inputHits = drawGateSchematic(canvas, { gates, outSum, outCout, sel, dark: isDark });
+    const inputHits = drawGateSchematic(canvas, { gates, outSum, outCout, sel, sumPassCount, coutPassCount, dark: isDark });
 
     // Allow clicking A, B, or Cin directly on the schematic to toggle input bits live
     canvas.addEventListener('click', (ev) => {
