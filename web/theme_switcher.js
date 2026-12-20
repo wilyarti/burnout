@@ -1,9 +1,9 @@
-// BURNOUT: Unified 3-Theme Switcher (nuklear -> synthwave -> pastel) across all HTML pages.
+// BURNOUT: Unified 4-Theme Switcher (nuklear -> synthwave -> pastel -> simple) across all HTML pages.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Strict CSP: zero inline styles, zero innerHTML.
 
 export const GLOBAL_THEME_KEY = 'burnout_theme_v1';
-export const THEME_ORDER = Object.freeze(['nuklear', 'synthwave', 'pastel']);
+export const THEME_ORDER = Object.freeze(['nuklear', 'synthwave', 'pastel', 'simple']);
 
 export const THEME_META = Object.freeze({
   nuklear: {
@@ -18,7 +18,7 @@ export const THEME_META = Object.freeze({
     label: '⚡ Synthwave',
     shortLabel: 'Synthwave',
     campaignId: 'neon',
-    metaColor: '#0D0B21',
+    metaColor: '#262335',
   },
   pastel: {
     id: 'pastel',
@@ -27,12 +27,20 @@ export const THEME_META = Object.freeze({
     campaignId: 'soft',
     metaColor: '#ebe6de',
   },
+  simple: {
+    id: 'simple',
+    label: '◻ Simple',
+    shortLabel: 'Simple',
+    campaignId: 'soft',
+    metaColor: '#f4f6fa',
+  },
 });
 
 export function normalizeTheme(val, fallback = 'pastel') {
   if (val === 'nuklear' || val === 'focus' || val === 'dark') return 'nuklear';
   if (val === 'synthwave' || val === 'neon') return 'synthwave';
   if (val === 'pastel' || val === 'soft') return 'pastel';
+  if (val === 'simple' || val === 'clean' || val === 'crisp') return 'simple';
   return fallback;
 }
 
@@ -102,7 +110,7 @@ export function syncThemeButtons(theme = getCurrentTheme()) {
   document.querySelectorAll('[data-theme-cycle]').forEach((btn) => {
     const prefix = btn.dataset.themePrefix || '';
     btn.textContent = prefix ? `${prefix}${meta.shortLabel}` : meta.label;
-    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel)`;
+    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel · Simple)`;
     btn.setAttribute('aria-label', `Theme ${meta.shortLabel}, switch to ${next.shortLabel}`);
     btn.setAttribute('aria-pressed', meta.id === 'synthwave' ? 'true' : 'false');
   });

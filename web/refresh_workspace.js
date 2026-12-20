@@ -13,7 +13,7 @@ import {
   getSavedTheme,
   nextThemeOf,
   applyUnifiedTheme,
-} from './theme_switcher.js?v=20261217.125';
+} from './theme_switcher.js?v=20261221.200';
 
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
 const UI_PREFS_KEY = 'burnout_rf_ui_prefs_v1';
