@@ -14,7 +14,7 @@ import {
 } from './hub_economy.js?v=20261217.118';
 import {
   getSavedTheme, normalizeTheme, applyUnifiedTheme,
-} from './theme_switcher.js?v=20261221.200';
+} from './theme_switcher.js?v=20261221.202';
 
 const SAVE_KEY = 'burnout_bubble_crush_v1';
 const LAYOUT_KEY = 'burnout_bc_layout_v1';

@@ -5,7 +5,7 @@
 export const SCREENS = Object.freeze(['MAP', 'PLAY', 'LEARN', 'UPGRADES', 'BOARD', 'SETTINGS']);
 export const SHEETS = Object.freeze(['PEEK', 'HALF', 'FULL']);
 export const OVERLAYS = Object.freeze(['NONE', 'HELP', 'MENU', 'QUIZ', 'INSTR', 'TRANSITION']);
-export const THEMES = Object.freeze(['pastel', 'nuklear', 'synthwave', 'simple']);
+export const THEMES = Object.freeze(['pastel', 'nuklear', 'synthwave', 'simple', 'dracula']);
 
 export const SHEET_HEIGHT_PCT = Object.freeze({
   PEEK: 35,

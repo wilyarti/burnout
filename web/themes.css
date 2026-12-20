@@ -1,4 +1,4 @@
-/* BURNOUT: Unified 4-Theme Stylesheet (nuklear | synthwave | pastel | simple) across all HTML pages.
+/* BURNOUT: Unified 5-Theme Stylesheet (nuklear | synthwave | pastel | simple | dracula) across all HTML pages.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
  * Strict CSP compliant. Loaded after page-specific CSS to guarantee identical 3-theme cycling everywhere. */
 
@@ -915,4 +915,284 @@ html[data-app="campaign"][data-burnout-theme="simple"] .chtab.on {
   border-color: #2563eb;
   color: #2563eb;
   background: #eff6ff;
+}
+
+
+/* ============================================================================
+ * 9. DRACULA THEME (IntelliJ / JetBrains Dracula Palette)
+ * Background #282A36 · Panels #21222C · Selection/Border #44475A · Muted #6272A4
+ * Foreground #F8F8F2 · Purple #BD93F9 · Pink #FF79C6 · Cyan #8BE9FD
+ * Green #50FA7B · Orange #FFB86C · Yellow #F1FA8C · Red #FF5555
+ * ============================================================================ */
+html[data-theme="dracula"] {
+  --gh-bg: #282a36;
+  --gh-panel: #21222c;
+  --gh-card: #2c2e3b;
+  --gh-ink: #f8f8f2;
+  --gh-muted: #9aa7d6;
+  --gh-border: #44475a;
+  --gh-accent: #bd93f9;
+  --gh-accent-ink: #1e1f29;
+  --gh-bytes: #50fa7b;
+  --gh-bytes-bg: rgba(80, 250, 123, 0.14);
+  --gh-calm: #8be9fd;
+  --gh-calm-bg: rgba(139, 233, 253, 0.14);
+  --gh-hybrid: #ffb86c;
+  --gh-hybrid-bg: rgba(255, 184, 108, 0.15);
+  --gh-meta: #ff79c6;
+  --gh-meta-bg: rgba(255, 121, 198, 0.16);
+
+  --bp-bg: #282a36;
+  --bp-panel: #21222c;
+  --bp-sub: #343746;
+  --bp-border: #44475a;
+  --bp-border-strong: #bd93f9;
+  --bp-text: #f8f8f2;
+  --bp-dim: #9aa7d6;
+  --bp-accent: #bd93f9;
+  --bp-accent-ink: #1e1f29;
+  --bp-ok: #50fa7b;
+  --bp-ok-bg: rgba(80, 250, 123, 0.14);
+  --bp-bad: #ff5555;
+  --bp-bad-bg: rgba(255, 85, 85, 0.18);
+  --bp-warn: #ffb86c;
+  --bp-warn-bg: rgba(255, 184, 108, 0.16);
+  --bp-mask: #8be9fd;
+  --bp-mask-bg: rgba(139, 233, 253, 0.16);
+
+  --nk-bg: #282a36;
+  --nk-panel: #21222c;
+  --nk-header: #343746;
+  --nk-subhead: #2e303e;
+  --nk-border: #44475a;
+  --nk-border-strong: #6272a4;
+  --nk-text: #f8f8f2;
+  --nk-text-dim: #9aa7d6;
+  --nk-accent: #bd93f9;
+  --nk-accent-hover: #caa6ff;
+  --nk-accent-ink: #1e1f29;
+  --nk-accent-border: #bd93f9;
+  --nk-input: #1e1f29;
+  --nk-zebra: #2c2e3b;
+  --nk-track: #191a21;
+  --nk-ok: #50fa7b;
+  --nk-ok-bg: rgba(80, 250, 123, 0.14);
+  --nk-warn: #ffb86c;
+  --nk-warn-bg: rgba(255, 184, 108, 0.14);
+  --nk-err: #ff5555;
+  --nk-err-bg: rgba(255, 85, 85, 0.16);
+  color-scheme: dark;
+}
+
+html[data-theme="dracula"] body {
+  background: #282a36;
+  color: #f8f8f2;
+}
+
+/* IntelliJ-style flat crisp toolbars, tabs, & panels */
+html[data-theme="dracula"] .rf-topbar,
+html[data-theme="dracula"] .rf-sheet-head,
+html[data-theme="dracula"] .nk-bar {
+  background: #21222c;
+  border-bottom: 1px solid #44475a;
+}
+
+html[data-theme="dracula"] .rf-sheet-card,
+html[data-theme="dracula"] .rf-hw-modal-card {
+  background: #282a36;
+  border: 1px solid #44475a;
+}
+
+html[data-theme="dracula"] .rf-btn,
+html[data-theme="dracula"] .rf-sbtn,
+html[data-theme="dracula"] .gh-btn,
+html[data-theme="dracula"] .br-btn {
+  background: #343746;
+  border-color: #44475a;
+  color: #f8f8f2;
+}
+
+html[data-theme="dracula"] .rf-btn:hover,
+html[data-theme="dracula"] .rf-sbtn:hover,
+html[data-theme="dracula"] .gh-btn:hover,
+html[data-theme="dracula"] .br-btn:hover {
+  background: #44475a;
+  border-color: #6272a4;
+}
+
+html[data-theme="dracula"] .rf-btn.rf-primary,
+html[data-theme="dracula"] .rf-sbtn.rf-primary {
+  background: #bd93f9;
+  border-color: #bd93f9;
+  color: #1e1f29;
+  font-weight: 700;
+}
+
+html[data-theme="dracula"] .rf-btn.rf-primary:hover,
+html[data-theme="dracula"] .rf-sbtn.rf-primary:hover {
+  background: #caa6ff;
+  border-color: #caa6ff;
+}
+
+html[data-theme="dracula"] .rf-hw-modal-title,
+html[data-theme="dracula"] .doc-brand h1,
+html[data-theme="dracula"] .sk-title,
+html[data-theme="dracula"] .br-title,
+html[data-theme="dracula"] .gh-brand h1 span {
+  color: #8be9fd;
+}
+
+html[data-theme="dracula"] .mt-prog-box,
+html[data-theme="dracula"] .doc-pre,
+html[data-theme="dracula"] .sk-d-enc {
+  background: #1e1f29;
+  border-color: #44475a;
+}
+
+html[data-theme="dracula"] .mt-prog-head {
+  background: #21222c;
+  color: #f8f8f2;
+  border-bottom: 1px solid #44475a;
+}
+
+html[data-theme="dracula"] .mt-prog-op {
+  color: #ff79c6;
+}
+
+html[data-theme="dracula"] .mt-qdot.is-pass,
+html[data-theme="dracula"] .ga-pill.ok {
+  background: rgba(80, 250, 123, 0.14);
+  border-color: #50fa7b;
+  color: #50fa7b;
+}
+
+html[data-theme="dracula"] .mt-qdot.is-cur {
+  background: #44475a;
+  border-color: #bd93f9;
+  color: #bd93f9;
+}
+
+html[data-theme="dracula"] .mt-pal .rf-sbtn.is-locked,
+html[data-theme="dracula"] .mt-pal-unlock {
+  background: rgba(255, 184, 108, 0.10);
+  border-color: #ffb86c;
+  color: #f1fa8c;
+}
+
+/* Dracula — Bits Blitz & Bubble Crush */
+html[data-theme="dracula"] body:has(.bb-app),
+html[data-theme="dracula"]:has(.bb-app) {
+  --bg-0: #1e1f29;
+  --bg-1: #282a36;
+  --card: #21222c;
+  --card-border: #44475a;
+  --ink: #f8f8f2;
+  --ink-dim: #9aa7d6;
+  --neon-pink: #ff79c6;
+  --neon-cyan: #8be9fd;
+  --neon-lime: #50fa7b;
+  --neon-gold: #f1fa8c;
+  --neon-orange: #ffb86c;
+  --neon-purple: #bd93f9;
+  --danger: #ff5555;
+  background: #282a36;
+  color: #f8f8f2;
+}
+html[data-theme="dracula"] .bb-logo,
+html[data-theme="dracula"] .bc-logo {
+  background: none;
+  color: #bd93f9;
+  text-shadow: none;
+}
+html[data-theme="dracula"] .bb-pill,
+html[data-theme="dracula"] .bb-btn-soft,
+html[data-theme="dracula"] .bb-hud-card,
+html[data-theme="dracula"] .bb-regbar,
+html[data-theme="dracula"] .bb-col-deck,
+html[data-theme="dracula"] .bb-ov-card,
+html[data-theme="dracula"] .bb-mode-chip,
+html[data-theme="dracula"] .bb-seg,
+html[data-theme="dracula"] .bc-subpill,
+html[data-theme="dracula"] .bc-pill,
+html[data-theme="dracula"] .bc-panel-swap,
+html[data-theme="dracula"] .bc-btn-soft,
+html[data-theme="dracula"] .bc-panel,
+html[data-theme="dracula"] .bc-hud-card,
+html[data-theme="dracula"] .bc-modal-card {
+  background: #21222c;
+  border-color: #44475a;
+  color: #f8f8f2;
+  box-shadow: none;
+}
+html[data-theme="dracula"] .bb-pill-accent,
+html[data-theme="dracula"] .bb-btn-neon,
+html[data-theme="dracula"] .bb-mode-chip.is-on,
+html[data-theme="dracula"] .bb-seg-btn.is-on,
+html[data-theme="dracula"] .bc-pill[aria-pressed="true"],
+html[data-theme="dracula"] .bc-toggle-btn[aria-pressed="true"],
+html[data-theme="dracula"] .bc-btn-pink,
+html[data-theme="dracula"] .bc-btn-llama {
+  background: #bd93f9;
+  border-color: #bd93f9;
+  color: #1e1f29;
+  box-shadow: none;
+}
+html[data-theme="dracula"] .bb-key,
+html[data-theme="dracula"] .bb-op-btn,
+html[data-theme="dracula"] .bc-cmd-btn {
+  background: #2c2e3b;
+  border-color: #44475a;
+  color: #f8f8f2;
+  box-shadow: none;
+}
+html[data-theme="dracula"] .bb-key.is-on,
+html[data-theme="dracula"] .bc-cmd-btn.is-armed {
+  background: #44475a;
+  border-color: #bd93f9;
+  color: #8be9fd;
+}
+
+/* Dracula — Campaign (index.html) */
+html[data-app="campaign"][data-burnout-theme="dracula"] {
+  --bg: #282a36;
+  --panel: #21222c;
+  --fg: #f8f8f2;
+  --dim: #9aa7d6;
+  --edge: #44475a;
+  --edge2: #6272a4;
+  --edge3: #bd93f9;
+  --surf: #21222c;
+  --surf2: #343746;
+  --sheet: #21222c;
+  --field: #1e1f29;
+  --curbg: #44475a;
+  --mute: #9aa7d6;
+  --accent: #bd93f9;
+  --cyber: #8be9fd;
+  --ok: #50fa7b;
+  --acid: #50fa7b;
+  --bad: #ff5555;
+  --fault: #ff5555;
+  --gold: #f1fa8c;
+  --amber: #ffb86c;
+  color-scheme: dark;
+}
+html[data-app="campaign"][data-burnout-theme="dracula"] body {
+  background: #282a36;
+  color: #f8f8f2;
+}
+html[data-app="campaign"][data-burnout-theme="dracula"] .logo {
+  background: none;
+  color: #bd93f9;
+}
+html[data-app="campaign"][data-burnout-theme="dracula"] .btn:not(.ghost):not(.danger) {
+  background: #bd93f9;
+  border-color: #bd93f9;
+  color: #1e1f29;
+  font-weight: 700;
+}
+html[data-app="campaign"][data-burnout-theme="dracula"] .chtab.on {
+  background: #44475a;
+  border-color: #bd93f9;
+  color: #8be9fd;
 }

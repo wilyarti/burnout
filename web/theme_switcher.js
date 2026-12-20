@@ -1,9 +1,9 @@
-// BURNOUT: Unified 4-Theme Switcher (nuklear -> synthwave -> pastel -> simple) across all HTML pages.
+// BURNOUT: Unified 5-Theme Switcher (nuklear -> synthwave -> pastel -> simple -> dracula) across all HTML pages.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Strict CSP: zero inline styles, zero innerHTML.
 
 export const GLOBAL_THEME_KEY = 'burnout_theme_v1';
-export const THEME_ORDER = Object.freeze(['nuklear', 'synthwave', 'pastel', 'simple']);
+export const THEME_ORDER = Object.freeze(['nuklear', 'synthwave', 'pastel', 'simple', 'dracula']);
 
 export const THEME_META = Object.freeze({
   nuklear: {
@@ -34,6 +34,13 @@ export const THEME_META = Object.freeze({
     campaignId: 'soft',
     metaColor: '#f4f6fa',
   },
+  dracula: {
+    id: 'dracula',
+    label: '🧛 Dracula',
+    shortLabel: 'Dracula',
+    campaignId: 'focus',
+    metaColor: '#282a36',
+  },
 });
 
 export function normalizeTheme(val, fallback = 'pastel') {
@@ -41,6 +48,7 @@ export function normalizeTheme(val, fallback = 'pastel') {
   if (val === 'synthwave' || val === 'neon') return 'synthwave';
   if (val === 'pastel' || val === 'soft') return 'pastel';
   if (val === 'simple' || val === 'clean' || val === 'crisp') return 'simple';
+  if (val === 'dracula' || val === 'darcula') return 'dracula';
   return fallback;
 }
 
@@ -110,7 +118,7 @@ export function syncThemeButtons(theme = getCurrentTheme()) {
   document.querySelectorAll('[data-theme-cycle]').forEach((btn) => {
     const prefix = btn.dataset.themePrefix || '';
     btn.textContent = prefix ? `${prefix}${meta.shortLabel}` : meta.label;
-    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel · Simple)`;
+    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel · Simple · Dracula)`;
     btn.setAttribute('aria-label', `Theme ${meta.shortLabel}, switch to ${next.shortLabel}`);
     btn.setAttribute('aria-pressed', meta.id === 'synthwave' ? 'true' : 'false');
   });
