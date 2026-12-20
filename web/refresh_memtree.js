@@ -3072,13 +3072,18 @@ export function createMemTreeController({
     if (!snap) {
       for (let i = 0; i < pLen; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
     }
-    const initRegs = [[10, (activeSim.initRegs?.a0 ?? activeSim.bad0) >>> 0]];
-    if (rid >= 3) {
-      if (activeSim.initRegs?.a1) initRegs.push([11, activeSim.initRegs.a1 >>> 0]);
-      if (activeSim.initRegs?.a2 || activeSim.rows > 1) initRegs.push([12, (activeSim.initRegs?.a2 ?? activeSim.rows) >>> 0]);
-      if (activeSim.initRegs?.a4) initRegs.push([14, activeSim.initRegs.a4 >>> 0]);
+    const usesMem = rid >= 3 && rid < 10;
+    const initRegs = usesMem
+      ? [[10, 0], [5, 0]]
+      : [[10, activeSim.bad0 >>> 0]];
+    if (usesMem && activeSim.rows > 1) {
+      initRegs.push([12, activeSim.rows >>> 0]);
     }
-    const initMem = rid >= 3 ? [[0, activeSim.bad0 >>> 0], [1, activeSim.good0 >>> 0]] : null;
+    const initMem = usesMem
+      ? (activeSim.rows > 1
+          ? [[0, activeSim.bad0 >>> 0], [1, (ex.mt_w_bad(1) >>> 0) & (activeSim.bits >= 32 ? 0xFFFFFFFF : ((1 << activeSim.bits) - 1))]]
+          : [[0, activeSim.bad0 >>> 0]])
+      : null;
     hwSandboxEl.appendChild(hwAsmHost);
     hwAsm.sync({
       unitBits: activeSim.bits,
