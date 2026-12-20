@@ -3,7 +3,7 @@
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261220.190';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.204';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.206';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -1260,6 +1260,34 @@ export function createMemTreeController({
       }
     }
     const preSim = simulateRegionTrace(ridBefore);
+    const STAGE_REQUIRED_OPS = {
+      0: { ops: [4], label: 'xori' },
+      1: { ops: [5, 10], label: 'andi' },
+      2: { ops: [6, 11], label: 'ori' },
+      3: { ops: [12, 20], ops2: [13], label: 'lw + sw' },
+      4: { ops: [5, 10], ops2: [14, 15, 16, 17], label: 'andi + branch (bne)' },
+      5: { ops: [9], label: 'xor' },
+      6: { ops: [14], label: 'beq' },
+      7: { ops: [8], label: 'srli' },
+      8: { ops: [7], label: 'slli' },
+      9: { ops: [18], label: 'jal' },
+    };
+    const reqSpec = STAGE_REQUIRED_OPS[ridBefore];
+    if (reqSpec && progOps.length > 0) {
+      const hasPrimary = progOps.some((ins) => reqSpec.ops.includes(ins.op));
+      const hasSecondary = !reqSpec.ops2 || progOps.some((ins) => reqSpec.ops2.includes(ins.op));
+      if (!hasPrimary || !hasSecondary) {
+        lastRunTone = 'is-warn';
+        lastRunMsg = `This stage teaches ${reqSpec.label} — solve it using ${reqSpec.label} instead of bypassing with another instruction.`;
+        if (onRegionRunState) onRegionRunState(false);
+        render();
+        if (hwAlertsPop) {
+          hwAlertsPop.hidden = false;
+          if (hwAlertsBtn) hwAlertsBtn.setAttribute('aria-expanded', 'true');
+        }
+        return;
+      }
+    }
     const outcome = ex.mt_w_run_prog();
     if (onProgramExecuted && progOps.length > 0 && outcome !== 4) {
       onProgramExecuted(progOps, { rid: ridBefore, outcome });
@@ -1522,6 +1550,8 @@ export function createMemTreeController({
     const edu = STAGE_EDU[rid];
     if (edu) {
       const cleanGoal = h('div', 'mt-clean-goal');
+      const reqTag = (HW_STAGES[rid] && rid <= 9) ? ['xori','andi','ori','lw/sw','bne','xor','beq','srli','slli','jal'][rid] : '';
+      if (reqTag) cleanGoal.appendChild(h('span', 'mt-clean-op-badge mono', `Use: ${reqTag}`));
       cleanGoal.appendChild(h('span', 'mt-clean-goal-txt', edu.hw));
       const hintBtn = h('button', 'rf-sbtn mt-clean-hint-btn' + (hwCleanHintOpen ? ' is-open' : ''), hwCleanHintOpen ? '✕ Hint' : '💡 Hint');
       hintBtn.type = 'button';

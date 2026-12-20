@@ -1093,32 +1093,27 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     emit_line(pad, by, W - pad, by, c_border);
     by += 5;
 
-    /* GOOD and XOR target reference LED rows (when bit-diff is active) */
+    /* GOOD target reference LED row only (no synthetic XOR row) */
     if (!hide_bits) {
-        const char *ref_lbls[2] = { "GOOD", "XOR" };
-        u32 ref_vals[2] = { g.good_val & umask, diff };
-        u32 ref_cols[2] = { c_cyan, c_warn };
-
-        for (u32 rr = 0u; rr < 2u; rr++) {
-            i32 mid_y = by + led_row_h / 2;
-            emit_text(pad, mid_y, ref_lbls[rr], rr == 0u ? c_cyan : (diff ? c_warn : c_dim), 10, TF_BOLD);
-            for (u32 i = 0u; i < led_bits; i++) {
-                u32 bpos = led_bits - 1u - i;
-                u32 gcount = i / 4u;
-                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
-                u32 bit = (ref_vals[rr] >> bpos) & 1u;
-                emit_led(cx, mid_y, r10, (i32)bit, bit ? ref_cols[rr] : c_led_off);
-            }
-            char hbuf[16];
-            u32 hn = fmt_hex(hbuf, ref_vals[rr], hex_digs);
-            emit_text_n(hex_x, mid_y, hbuf, hn, c_dim, 10, TF_RIGHT);
-            if (show_dec) {
-                char dbuf[16];
-                u32 dn = fmt_u32_dec(dbuf, ref_vals[rr]);
-                emit_text_n(dec_x, mid_y, dbuf, dn, c_dim, 10, TF_RIGHT);
-            }
-            by += led_row_h;
+        u32 good_masked = g.good_val & umask;
+        i32 mid_y = by + led_row_h / 2;
+        emit_text(pad, mid_y, "GOOD", c_cyan, 10, TF_BOLD);
+        for (u32 i = 0u; i < led_bits; i++) {
+            u32 bpos = led_bits - 1u - i;
+            u32 gcount = i / 4u;
+            i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
+            u32 bit = (good_masked >> bpos) & 1u;
+            emit_led(cx, mid_y, r10, (i32)bit, bit ? c_cyan : c_led_off);
         }
+        char hbuf[16];
+        u32 hn = fmt_hex(hbuf, good_masked, hex_digs);
+        emit_text_n(hex_x, mid_y, hbuf, hn, c_dim, 10, TF_RIGHT);
+        if (show_dec) {
+            char dbuf[16];
+            u32 dn = fmt_u32_dec(dbuf, good_masked);
+            emit_text_n(dec_x, mid_y, dbuf, dn, c_dim, 10, TF_RIGHT);
+        }
+        by += led_row_h;
     }
 
     /* PC (Instruction Pointer) LED row */
