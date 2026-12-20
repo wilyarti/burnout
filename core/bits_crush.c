@@ -273,9 +273,9 @@ uint32_t bc_morse_code_for_char(uint32_t ch) {
 }
 
 static uint32_t bc_koch_pool_size(uint32_t lv) {
-  static const uint32_t k_sizes[7] = { 4u, 8u, 12u, 17u, 22u, 26u, 36u };
+  static const uint32_t k_sizes[6] = { 4u, 8u, 12u, 17u, 22u, 26u };
   if (lv == 0u) return 4u;
-  return lv <= 7u ? k_sizes[lv - 1u] : 36u;
+  return lv <= 6u ? k_sizes[lv - 1u] : 26u;
 }
 
 static uint32_t bc_morse_match_buf(const bc_machine_t *m, uint32_t ch) {
@@ -898,7 +898,7 @@ static void bc_spawn_packet(bc_machine_t *m) {
     uint32_t pool = bc_koch_pool_size(m->level);
     if (mastered + 4u > pool) {
       pool = mastered + 4u;
-      if (pool > 36u) pool = 36u;
+      if (pool > 26u) pool = 26u;
     }
     uint32_t best_val = (uint32_t)k_koch_order[bc_rng_u32(m) % pool];
     uint32_t best_score = 0u;
@@ -1129,7 +1129,7 @@ static int bc_spam_check_tap(bc_machine_t *m, float min_gap_ms) {
 static void bc_spam_record_miss(bc_machine_t *m, int is_rx) {
   m->consec_misses++;
   m->spam_heat += (m->consec_misses >= 2u) ? 42.0f : 26.0f;
-  if (m->spam_heat >= 100.0f || m->consec_misses >= 3u) {
+  if (m->spam_heat >= 100.0f || m->consec_misses >= (is_rx ? 3u : 4u)) {
     bc_spam_trigger_lock(m, is_rx ? 1500.0f : 1200.0f);
   } else if (is_rx && m->consec_misses >= 2u) {
     m->spam_lock_ms = 450.0f;
@@ -1879,10 +1879,7 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
 static void bc_morse_submit_elem(bc_machine_t *m, uint32_t is_dah, int emit_audio) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
-  if (emit_audio) {
-    float min_gap = 28.0f; /* allow rapid 2-thumb iambic keying (R, U, K, C) */
-    if (bc_spam_check_tap(m, min_gap)) return;
-  }
+  if (m->spam_lock_ms > 0.0f) return; /* never punish fast CW keying; only block during miss-spam lockout */
   if (m->morse_len >= 6u) m->morse_len = 0u;
   if (m->scope_win_state != BC_WIN_OPEN) {
     bc_scope_win_open(m);
@@ -1979,7 +1976,7 @@ void bc_morse_tap(bc_machine_t *m, uint32_t is_dah) {
 void bc_morse_key_down(bc_machine_t *m) {
   if (m->phase != BC_PHASE_PLAYING) return;
   if (m->save.game_mode != BC_MODE_MORSE && m->save.game_mode != BC_MODE_PANGRAM) return;
-  if (bc_spam_check_tap(m, 75.0f)) return;
+  if (m->spam_lock_ms > 0.0f) return;
   if (m->scope_win_state != BC_WIN_OPEN) {
     bc_scope_win_open(m);
   } else if (m->save.itu_strict_mode && m->morse_len > 0u) {
