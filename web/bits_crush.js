@@ -6,10 +6,10 @@
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
-import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.196';
+import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261220.196';
+const WASM_URL = './bits_crush.wasm?v=20261220.197';
 const LANES = 5;
 const FIELD_W = 560;
 
