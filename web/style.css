@@ -1510,3 +1510,42 @@ a.btn {
 }
 .ga-tt tbody tr.is-ok td:last-child { color: #16a34a; font-weight: 700; }
 .ga-tt tbody tr.is-bad td:last-child { color: #dc2626; font-weight: 700; }
+
+/* Compact Full Adder Gate Builder controls */
+.ga-goal {
+  font-size: 0.78rem;
+  color: var(--muted, #64748b);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.10);
+}
+.ga-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.ga-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ga-select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  font-size: 0.82rem;
+  border-radius: 6px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: var(--panel, #ffffff);
+  color: var(--ink, #0f172a);
+}
+:root[data-theme="dark"] .ga-select {
+  background: #1b2436;
+  border-color: #334155;
+  color: #e2e8f0;
+}
+.ga-lbl.ga-ok {
+  color: #16a34a;
+  font-weight: 700;
+}
