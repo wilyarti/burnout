@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261220.190';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.206';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261221.207';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.207';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';

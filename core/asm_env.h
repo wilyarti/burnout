@@ -59,6 +59,8 @@ typedef enum {
     ASM_OP_LW,
     ASM_OP_SW,
     ASM_OP_LBU,
+    ASM_OP_LB,
+    ASM_OP_SB,
     ASM_OP_BEQ,
     ASM_OP_BNE,
     ASM_OP_BLT,
@@ -98,7 +100,7 @@ enum {
     ASM_MAX_LABELS = 32,
     ASM_MAX_TRACE  = 64,
     ASM_MEM_WORDS  = 64,
-    ASM_MAX_CMDS   = 1024,
+    ASM_MAX_CMDS   = 2048,
     ASM_TEXT_POOL  = 8192
 };
 
@@ -161,6 +163,10 @@ ASM_EXPORT u32       asm_env_set_source(u32 len);
 ASM_EXPORT void      asm_env_configure(u32 unit_bits, u32 target_reg, u32 bad_val, u32 good_val);
 ASM_EXPORT void      asm_env_set_init_reg(u32 reg, u32 val);
 ASM_EXPORT void      asm_env_set_init_mem(u32 word_idx, u32 val);
+ASM_EXPORT void      asm_env_set_init_mem_addr(u32 byte_addr, u32 val);
+ASM_EXPORT u32       asm_env_mem_count(void);
+ASM_EXPORT u32       asm_env_mem_addr(u32 idx);
+ASM_EXPORT u32       asm_env_mem_val(u32 idx);
 ASM_EXPORT void      asm_env_set_live_state(u32 pc_bytes, u32 step_count);
 
 ASM_EXPORT void      asm_env_reset(void);

@@ -167,6 +167,42 @@ static void test_display_list_and_hit_test(void) {
     assert(asm_env_hit_test(100, -10) == -1);
 }
 
+static void test_ram_copy_and_display(void) {
+    asm_env_init();
+    asm_env_configure(ASM_UNIT_WORD, 1u, 0u, 0u);
+    asm_env_set_init_reg(2u, 0x3F0u); /* untouched sp should not clutter */
+    asm_env_set_init_mem_addr(0x100u, 0x12345678u);
+    load_src("lw x1, 256(x0)\nsw x1, 260(x0)\n");
+    assert(asm_env_error_count() == 0u);
+    asm_env_run(16u);
+    assert(asm_env_reg(1u) == 0x12345678u);
+    assert(asm_env_mem_count() == 2u);
+    assert(asm_env_mem_addr(0u) == 0x100u);
+    assert(asm_env_mem_val(0u) == 0x12345678u);
+    assert(asm_env_mem_addr(1u) == 0x104u);
+    assert(asm_env_mem_val(1u) == 0x12345678u);
+
+    /* Render frame with hide_bits=1 (RAM-only puzzle) and verify RAM addresses appear in text pool */
+    u32 cmds = asm_env_build_frame(480u, 4u);
+    assert(cmds > 20u && cmds < ASM_MAX_CMDS);
+    const char *pool = (const char *)asm_env_text_ptr();
+    const AsmDrawCmd *cl = (const AsmDrawCmd *)asm_env_cmd_ptr();
+    int saw_ram = 0, saw_100 = 0, saw_104 = 0, saw_sp = 0;
+    for (u32 i = 0u; i < cmds; i++) {
+        if (cl[i].kind != ASM_CMD_TEXT) continue;
+        u32 len = cl[i].text_len & 0xFFFFu;
+        const char *s = pool + cl[i].text_off;
+        if (len == 3u && memcmp(s, "RAM", 3) == 0) saw_ram = 1;
+        if (len == 5u && memcmp(s, "0x100", 5) == 0) saw_100 = 1;
+        if (len == 5u && memcmp(s, "0x104", 5) == 0) saw_104 = 1;
+        if (len == 2u && memcmp(s, "sp", 2) == 0) saw_sp = 1;
+    }
+    assert(saw_ram == 1);
+    assert(saw_100 == 1);
+    assert(saw_104 == 1);
+    assert(saw_sp == 0);
+}
+
 int main(void) {
     test_unit_types();
     test_pwr_en_bit_and_fault_nibble();
@@ -174,6 +210,7 @@ int main(void) {
     test_loop_mem_and_subroutine();
     test_symbols_and_errors();
     test_display_list_and_hit_test();
-    printf("PASS: test_asm_env (6 suites)\n");
+    test_ram_copy_and_display();
+    printf("PASS: test_asm_env (7 suites)\n");
     return 0;
 }

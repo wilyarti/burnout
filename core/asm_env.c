@@ -91,7 +91,7 @@ static const char *const k_abi_regs[32] = {
 
 static const char *const k_op_names[ASM_OP_COUNT] = {
     "nop","li","mv","addi","add","sub","xori","andi","ori","xor","and","or",
-    "slli","srli","lw","sw","lbu","beq","bne","blt","bge","j","jal","jalr","ret"
+    "slli","srli","lw","sw","lbu","lb","sb","beq","bne","blt","bge","j","jal","jalr","ret"
 };
 
 typedef struct { const char *name; i32 val; } AsmSymDef;
@@ -207,11 +207,16 @@ static struct {
     u32           bad_val;
     u32           good_val;
     u32           init_regs[32];
-    u32           init_mem[ASM_MEM_WORDS];
+    u32           init_mem_addr[ASM_MEM_WORDS];
+    u32           init_mem_val[ASM_MEM_WORDS];
+    u32           init_mem_count;
 
     /* Live execution state */
     u32           regs[32];
-    u32           mem[ASM_MEM_WORDS];
+    u32           mem_addr[ASM_MEM_WORDS];
+    u32           mem_val[ASM_MEM_WORDS];
+    u8            mem_flags[ASM_MEM_WORDS]; /* 1=init, 2=read, 4=written */
+    u32           mem_count;
     u32           pc;
     u32           status;
     AsmTraceFrame trace[ASM_MAX_TRACE];
@@ -467,7 +472,7 @@ static void parse_tokens(void) {
             } else { ok = 0; set_err(ln, "Usage: op rd, rs1, rs2"); }
             break;
 
-        case ASM_OP_LW: case ASM_OP_LBU:
+        case ASM_OP_LW: case ASM_OP_LBU: case ASM_OP_LB:
             if (nops == 3u && ops[0]->kind == ASM_TOK_REG &&
                 (ops[1]->kind == ASM_TOK_IMM || ops[1]->kind == ASM_TOK_SYM) &&
                 ops[2]->kind == ASM_TOK_REG) {
@@ -483,7 +488,7 @@ static void parse_tokens(void) {
             } else { ok = 0; set_err(ln, "Usage: lw rd, off(rs1) or lw rd, rs1, imm"); }
             break;
 
-        case ASM_OP_SW:
+        case ASM_OP_SW: case ASM_OP_SB:
             if (nops == 3u && ops[0]->kind == ASM_TOK_REG &&
                 (ops[1]->kind == ASM_TOK_IMM || ops[1]->kind == ASM_TOK_SYM) &&
                 ops[2]->kind == ASM_TOK_REG) {
@@ -560,10 +565,27 @@ static void parse_tokens(void) {
 }
 
 /* --- 3. Execution Engine & Trace Recorder --- */
+static i32 mem_find_or_alloc(u32 aligned_addr) {
+    for (u32 i = 0u; i < g.mem_count; i++) {
+        if (g.mem_addr[i] == aligned_addr) return (i32)i;
+    }
+    if (g.mem_count >= ASM_MEM_WORDS) return -1;
+    u32 idx = g.mem_count++;
+    g.mem_addr[idx] = aligned_addr;
+    g.mem_val[idx] = 0u;
+    g.mem_flags[idx] = 0u;
+    return (i32)idx;
+}
+
 ASM_EXPORT void asm_env_reset(void) {
     for (u32 i = 0u; i < 32u; i++) g.regs[i] = g.init_regs[i];
     g.regs[0] = 0u;
-    for (u32 i = 0u; i < ASM_MEM_WORDS; i++) g.mem[i] = g.init_mem[i];
+    g.mem_count = g.init_mem_count;
+    for (u32 i = 0u; i < g.init_mem_count; i++) {
+        g.mem_addr[i] = g.init_mem_addr[i];
+        g.mem_val[i] = g.init_mem_val[i];
+        g.mem_flags[i] = 1u; /* seeded */
+    }
     g.pc = 0u;
     g.trace_count = 0u;
     g.selected_trace = -1;
@@ -584,7 +606,8 @@ ASM_EXPORT void asm_env_init(void) {
     g.bad_val = 0xA0u;
     g.good_val = 0xA5u;
     for (u32 i = 0u; i < 32u; i++) g.init_regs[i] = 0u;
-    for (u32 i = 0u; i < ASM_MEM_WORDS; i++) g.init_mem[i] = 0u;
+    g.init_mem_count = 0u;
+    g.mem_count = 0u;
     g.init_regs[10] = g.bad_val;
     asm_env_reset();
 }
@@ -609,6 +632,7 @@ ASM_EXPORT void asm_env_configure(u32 unit_bits, u32 target_reg, u32 bad_val, u3
     g.bad_val = bad_val & m;
     g.good_val = good_val & m;
     for (u32 i = 0u; i < 32u; i++) g.init_regs[i] = 0u;
+    g.init_mem_count = 0u;
     g.init_regs[g.target_reg] = g.bad_val;
     asm_env_reset();
 }
@@ -618,10 +642,32 @@ ASM_EXPORT void asm_env_set_init_reg(u32 reg, u32 val) {
     asm_env_reset();
 }
 
-ASM_EXPORT void asm_env_set_init_mem(u32 word_idx, u32 val) {
-    if (word_idx < ASM_MEM_WORDS) g.init_mem[word_idx] = val;
+ASM_EXPORT void asm_env_set_init_mem_addr(u32 byte_addr, u32 val) {
+    u32 aligned = byte_addr & ~3u;
+    for (u32 i = 0u; i < g.init_mem_count; i++) {
+        if (g.init_mem_addr[i] == aligned) {
+            g.init_mem_val[i] = val;
+            asm_env_reset();
+            return;
+        }
+    }
+    if (g.init_mem_count < ASM_MEM_WORDS) {
+        g.init_mem_addr[g.init_mem_count] = aligned;
+        g.init_mem_val[g.init_mem_count] = val;
+        g.init_mem_count++;
+    }
     asm_env_reset();
 }
+
+ASM_EXPORT void asm_env_set_init_mem(u32 word_idx, u32 val) {
+    if (word_idx < ASM_MEM_WORDS) {
+        asm_env_set_init_mem_addr(word_idx * 4u, val);
+    }
+}
+
+ASM_EXPORT u32 asm_env_mem_count(void) { return g.mem_count; }
+ASM_EXPORT u32 asm_env_mem_addr(u32 idx) { return idx < g.mem_count ? g.mem_addr[idx] : 0u; }
+ASM_EXPORT u32 asm_env_mem_val(u32 idx) { return idx < g.mem_count ? g.mem_val[idx] : 0u; }
 
 ASM_EXPORT void asm_env_set_live_state(u32 pc_bytes, u32 step_count) {
     g.pc = pc_bytes / 4u;
@@ -674,21 +720,48 @@ ASM_EXPORT u32 asm_env_step(void) {
     case ASM_OP_SRLI: if (in->rd) g.regs[in->rd] = g.regs[in->rs1] >> ((u32)in->imm & 31u); break;
     case ASM_OP_LW: {
         mem_addr = g.regs[in->rs1] + (u32)in->imm;
-        u32 idx = (mem_addr >> 2) & (ASM_MEM_WORDS - 1u);
-        if (in->rd) g.regs[in->rd] = g.mem[idx];
+        i32 slot = mem_find_or_alloc(mem_addr & ~3u);
+        if (slot >= 0) {
+            g.mem_flags[slot] |= 2u;
+            if (in->rd) g.regs[in->rd] = g.mem_val[slot];
+        } else if (in->rd) {
+            g.regs[in->rd] = 0u;
+        }
         break;
     }
-    case ASM_OP_LBU: {
+    case ASM_OP_LBU:
+    case ASM_OP_LB: {
         mem_addr = g.regs[in->rs1] + (u32)in->imm;
-        u32 idx = (mem_addr >> 2) & (ASM_MEM_WORDS - 1u);
+        i32 slot = mem_find_or_alloc(mem_addr & ~3u);
         u32 shift = (mem_addr & 3u) * 8u;
-        if (in->rd) g.regs[in->rd] = (g.mem[idx] >> shift) & 0xFFu;
+        u32 bv = 0u;
+        if (slot >= 0) {
+            g.mem_flags[slot] |= 2u;
+            bv = (g.mem_val[slot] >> shift) & 0xFFu;
+        }
+        if (in->rd) {
+            g.regs[in->rd] = (in->op == ASM_OP_LB && (bv & 0x80u)) ? (bv | 0xFFFFFF00u) : bv;
+        }
         break;
     }
     case ASM_OP_SW: {
         mem_addr = g.regs[in->rs1] + (u32)in->imm;
-        u32 idx = (mem_addr >> 2) & (ASM_MEM_WORDS - 1u);
-        g.mem[idx] = g.regs[in->rs2];
+        i32 slot = mem_find_or_alloc(mem_addr & ~3u);
+        if (slot >= 0) {
+            g.mem_val[slot] = g.regs[in->rs2];
+            g.mem_flags[slot] |= 4u;
+        }
+        is_store = 1u;
+        break;
+    }
+    case ASM_OP_SB: {
+        mem_addr = g.regs[in->rs1] + (u32)in->imm;
+        i32 slot = mem_find_or_alloc(mem_addr & ~3u);
+        if (slot >= 0) {
+            u32 shift = (mem_addr & 3u) * 8u;
+            g.mem_val[slot] = (g.mem_val[slot] & ~(0xFFu << shift)) | ((g.regs[in->rs2] & 0xFFu) << shift);
+            g.mem_flags[slot] |= 4u;
+        }
         is_store = 1u;
         break;
     }
@@ -739,7 +812,7 @@ ASM_EXPORT u32 asm_env_step(void) {
     tf->op = in->op;
     tf->rd = in->rd;
     tf->before_val = before;
-    tf->after_val = g.regs[in->rd];
+    tf->after_val = is_store ? (in->op == ASM_OP_SB ? (g.regs[in->rs2] & 0xFFu) : g.regs[in->rs2]) : g.regs[in->rd];
     tf->out_val = outv;
     tf->diff_mask = diff;
     tf->mem_addr = mem_addr;
@@ -815,6 +888,11 @@ static u32 fmt_hex(char *buf, u32 v, u32 digits) {
         buf[2u + digits - 1u - i] = hx[(v >> (i * 4u)) & 0xFu];
     }
     return 2u + digits;
+}
+
+static u32 fmt_addr_hex(char *buf, u32 addr) {
+    u32 digs = addr > 0xFFFFu ? 8u : (addr > 0xFFFu ? 4u : (addr > 0xFFu ? 3u : 2u));
+    return fmt_hex(buf, addr, digs);
 }
 
 static void emit_rect(i32 kind, i32 x, i32 y, i32 w, i32 h, u32 color) {
@@ -978,14 +1056,17 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     }
     for (u32 r = 1u; r < 32u; r++) {
         if (g.init_regs[r] != 0u || g.regs[r] != 0u) {
+            if (r == 2u && ((used_mask >> 2u) & 1u) == 0u && g.regs[2] == g.init_regs[2]) {
+                continue;
+            }
             add_active_reg(active_regs, &n_active, 8u, (u8)r);
         }
     }
-    if (n_active == 0u) {
+    if (n_active == 0u && g.mem_count == 0u) {
         add_active_reg(active_regs, &n_active, 8u, g.target_reg > 0u ? g.target_reg : 10u);
     }
 
-    i32 lbl_w  = 34;
+    i32 lbl_w  = g.mem_count > 0u ? 42 : 34;
     i32 show_dec = (W >= 340) ? 1 : 0;
     i32 dec_w  = show_dec ? (g.unit > 16u ? 46 : 36) : 0;
     i32 hex_w  = (hex_digs <= 2u) ? 38 : (hex_digs <= 4u ? 52 : 76);
@@ -1089,9 +1170,11 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     }
 
     /* MTMC-16 horizontal separator between general registers and target/system rows */
-    by += 3;
-    emit_line(pad, by, W - pad, by, c_border);
-    by += 5;
+    if (n_active > 0u) {
+        by += 3;
+        emit_line(pad, by, W - pad, by, c_border);
+        by += 5;
+    }
 
     /* GOOD target reference LED row only (no synthetic XOR row) */
     if (!hide_bits) {
@@ -1137,6 +1220,55 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             emit_text_n(dec_x, mid_y, dbuf, dn, c_dim, 10, TF_RIGHT);
         }
         by += led_row_h;
+    }
+
+    /* --- SECTION 2b: LIVE RAM MEMORY REGION (when seeded or accessed by lw/sw/lbu/lb/sb) --- */
+    if (g.mem_count > 0u) {
+        by += 3;
+        emit_line(pad, by, W - pad, by, c_border);
+        by += 11;
+        emit_text(pad, by, "RAM", c_dim, 9, TF_BOLD);
+        emit_text(hex_x, by, "HEX", c_dim, 9, TF_BOLD | TF_RIGHT);
+        if (show_dec) emit_text(dec_x, by, "DEC", c_dim, 9, TF_BOLD | TF_RIGHT);
+        by += 10;
+
+        u32 show_mem = g.mem_count < 8u ? g.mem_count : 8u;
+        for (u32 mi = 0u; mi < show_mem; mi++) {
+            i32 mid_y = by + led_row_h / 2;
+            u32 maddr = g.mem_addr[mi];
+            u32 mval  = g.mem_val[mi];
+            u8  mflg  = g.mem_flags[mi];
+            int is_written = (mflg & 4u) != 0u;
+            int is_read    = (mflg & 2u) != 0u;
+
+            char abuf[16];
+            u32 an = fmt_addr_hex(abuf, maddr);
+            u32 acol = is_written ? c_ok : (is_read ? c_cyan : c_text);
+            emit_text_n(pad, mid_y, abuf, an, acol, 9, TF_BOLD);
+
+            for (u32 i = 0u; i < led_bits; i++) {
+                u32 bpos = led_bits - 1u - i;
+                u32 gcount = i / 4u;
+                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
+                u32 bit = (mval >> bpos) & 1u;
+                u32 lcol = c_led_off;
+                if (bit) {
+                    lcol = is_written ? c_ok : bit_pos_rainbow_rgba(bpos);
+                }
+                emit_led(cx, mid_y, r10, (i32)bit, lcol);
+            }
+
+            u32 vcol = is_written ? c_ok : (is_read ? c_text : c_dim);
+            char hbuf[16];
+            u32 hn = fmt_hex(hbuf, mval & umask, hex_digs);
+            emit_text_n(hex_x, mid_y, hbuf, hn, vcol, 10, is_written ? (TF_RIGHT | TF_BOLD) : TF_RIGHT);
+            if (show_dec) {
+                char dbuf[16];
+                u32 dn = fmt_u32_dec(dbuf, mval & umask);
+                emit_text_n(dec_x, mid_y, dbuf, dn, vcol, 10, TF_RIGHT);
+            }
+            by += led_row_h;
+        }
     }
 
     y = by + 4;
@@ -1250,8 +1382,10 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             } else if (tf->is_store) {
                 const char *st = "MEM[";
                 for (u32 m = 0u; st[m]; m++) row[rn++] = st[m];
-                rn += fmt_hex(row + rn, tf->mem_addr, 2u);
+                rn += fmt_addr_hex(row + rn, tf->mem_addr);
                 row[rn++] = ']';
+                row[rn++] = ' '; row[rn++] = '='; row[rn++] = ' ';
+                rn += fmt_hex(row + rn, tf->after_val & umask, hex_digs);
             } else if (tf->branch_taken) {
                 const char *br = "BRANCH";
                 for (u32 m = 0u; br[m]; m++) row[rn++] = br[m];

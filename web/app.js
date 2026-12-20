@@ -2,7 +2,7 @@
 // Thin UI shell. All CPU, puzzle, grading and telemetry state lives in C (core.wasm).
 // DOM is built from <template>s with textContent only (no innerHTML).
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261218.143';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.207';
 import { loadCore } from './core.js?v=20261215.23';
 import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
 import { createBloom } from './bloom.js?v=20261215.23';
@@ -589,21 +589,36 @@ function syncOverworldAsmCanvas() {
   for (let i = 0; i < n; i++) lines.push(C.s('line_text', i));
   const nregs = ex.reg_count();
   let targetReg = 1;
+  let hasOutReg = false;
   const initRegs = [];
   for (let r = 1; r < nregs; r++) {
     const v = ex.reg_value(r) >>> 0;
     initRegs.push([r, v]);
-    if (ex.reg_role(r) & 2) targetReg = r;
+    if (ex.reg_role(r) & 2) { targetReg = r; hasOutReg = true; }
   }
-  const want = (ex.reg_role(targetReg) & 2) ? (ex.reg_want(targetReg) >>> 0) : (ex.reg_value(targetReg) >>> 0);
+  const initMemAddr = [];
+  if (typeof ex.mem_byte === 'function') {
+    for (let a = 0x100; a < 0x140; a += 4) {
+      const w = ((ex.mem_byte(a) & 0xFF)
+        | ((ex.mem_byte(a + 1) & 0xFF) << 8)
+        | ((ex.mem_byte(a + 2) & 0xFF) << 16)
+        | ((ex.mem_byte(a + 3) & 0xFF) << 24)) >>> 0;
+      if (w !== 0) initMemAddr.push([a, w]);
+    }
+  }
+  const want = hasOutReg ? (ex.reg_want(targetReg) >>> 0) : (ex.reg_value(targetReg) >>> 0);
   const bad = ex.reg_value(targetReg) >>> 0;
-  const unitBits = (want <= 0xFF && bad <= 0xFF && typeof ex.puzzle_id === 'function' && ex.puzzle_id() <= 12) ? 8 : 32;
+  const unitBits = (!hasOutReg || initMemAddr.length > 0)
+    ? 32
+    : ((want <= 0xFF && bad <= 0xFF && typeof ex.puzzle_id === 'function' && ex.puzzle_id() <= 12) ? 8 : 32);
   inst.sync({
     unitBits,
     targetReg,
     badVal: bad,
     goodVal: want,
     initRegs,
+    initMemAddr: initMemAddr.length > 0 ? initMemAddr : null,
+    hideBits: !hasOutReg,
     source: lines.join('\n'),
     runSteps: n > 0 ? 64 : 0,
     selectedTrace: -1,
