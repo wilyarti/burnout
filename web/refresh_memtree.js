@@ -696,11 +696,21 @@ export function createMemTreeController({
   const hwAlertsData = { missing: null, runNotice: null, verdict: null };
   const invalidImmErrors = new Map(); // lineIdx -> { raw, badge, msg }
 
-  function clearProgState() {
+  function onProgramMutated() {
+    const hadPending = !!pendingAdvance;
     pendingAdvance = null;
+    lastRunMsg = '';
+    lastLoopHint = false;
+    hwAlertsData.runNotice = null;
+    sandboxStepIdx = -1;
+    if (hwAlertsOpen) setHwAlertsOpen(false);
+    if (hadPending) renderHwModalHeader();
+  }
+
+  function clearProgState() {
+    onProgramMutated();
     stopPcSweep();
     activePcLine = 0;
-    sandboxStepIdx = -1;
     mtInsertAt = -1;
     invalidImmErrors.clear();
     ex.mt_w_prog_clear();
@@ -1728,7 +1738,7 @@ export function createMemTreeController({
     progWrap.appendChild(progHead);
 
     const pushOrInsertMt = (op, rd, rs1, rs2, imm, label, autoFocusImm = false) => {
-      sandboxStepIdx = -1;
+      onProgramMutated();
       invalidImmErrors.clear();
       let insertedIdx = ex.mt_w_prog_len();
       if (mtInsertAt >= 0 && mtInsertAt <= ex.mt_w_prog_len() && ex.mt_w_prog_insert) {
@@ -1744,9 +1754,9 @@ export function createMemTreeController({
 
     const updateMtInstr = (idx, op, rd, rs1, rs2, imm) => {
       if (!ex.mt_w_prog_del || !ex.mt_w_prog_insert) return;
+      onProgramMutated();
       ex.mt_w_prog_del(idx);
       ex.mt_w_prog_insert(idx, op, rd, rs1, rs2, imm);
-      sandboxStepIdx = -1;
     };
 
     if (mtTextMode) {
@@ -2061,6 +2071,7 @@ export function createMemTreeController({
           upB.title = 'Move line up';
           upB.addEventListener('click', (e) => {
             e.stopPropagation();
+            onProgramMutated();
             invalidImmErrors.clear();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, -1);
             if (activePcLine === i) activePcLine = Math.max(0, i - 1);
@@ -2072,6 +2083,7 @@ export function createMemTreeController({
           dnB.title = 'Move line down';
           dnB.addEventListener('click', (e) => {
             e.stopPropagation();
+            onProgramMutated();
             invalidImmErrors.clear();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, 1);
             if (activePcLine === i) activePcLine = Math.min(pLen - 1, i + 1);
@@ -2082,6 +2094,7 @@ export function createMemTreeController({
           delB.title = 'Delete line';
           delB.addEventListener('click', (e) => {
             e.stopPropagation();
+            onProgramMutated();
             invalidImmErrors.clear();
             if (ex.mt_w_prog_del) ex.mt_w_prog_del(i);
             const nextLen = ex.mt_w_prog_len();
@@ -3057,7 +3070,7 @@ export function createMemTreeController({
       }
     }
 
-    hwAlertsData.verdict = { tone: verdictTone, title: verdictTitle, reasons };
+    hwAlertsData.verdict = null;
     renderHwAlerts();
 
     // 1b. Live Animated MCU -> Register -> Hardware Circuit Prototype (Stage 2: FAULT_CLR 4-bit PMIC)
@@ -3096,6 +3109,19 @@ export function createMemTreeController({
       runSteps: progLines.length > 0 ? 64 : 0,
       selectedTrace: inspected ? sandboxStepIdx : -1,
     });
+
+    // Live error / mismatch / ready verdict directly below asm-env-canvas
+    if (!snap && (verdictTitle || reasons.length > 0)) {
+      const vBox = h('div', 'hw-sb-verdict ' + verdictTone);
+      vBox.style.marginTop = '8px';
+      vBox.appendChild(h('div', 'hw-sb-verdict-title', verdictTitle));
+      if (reasons.length > 0) {
+        const vList = h('ul', 'hw-sb-verdict-list');
+        for (const rTxt of reasons) vList.appendChild(h('li', '', rTxt));
+        vBox.appendChild(vList);
+      }
+      hwSandboxEl.appendChild(vBox);
+    }
   }
 
   function stepSandbox() {
