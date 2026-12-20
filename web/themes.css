@@ -790,16 +790,22 @@ html[data-theme="simple"] .mt-prog-box {
 }
 
 html[data-theme="simple"] .mt-prog-head {
-  background: #0d111a;
-  color: #e5e7eb;
-  border-bottom: 1px solid #1f2937;
+  background: #f8fafc;
+  color: #111827;
+  border-bottom: 1px solid #d8e0ea;
 }
 
 html[data-theme="simple"] .mt-prog-list,
 html[data-theme="simple"] .mt-prog-ta,
-html[data-theme="simple"] .mt-quick-row {
-  background: #141b2d;
-  color: #e5e7eb;
+html[data-theme="simple"] .mt-quick-row,
+html[data-theme="simple"] .rf-prog {
+  background: #ffffff;
+  color: #111827;
+  border-color: #d8e0ea;
+}
+
+html[data-theme="simple"] .mt-prog-op {
+  color: #2563eb;
 }
 
 html[data-theme="simple"] .mt-pal .rf-sbtn.is-locked {
