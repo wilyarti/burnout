@@ -44,7 +44,7 @@ const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261221.207', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261221.210', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */
@@ -222,6 +222,7 @@ const ASM_THEME_PALETTES = Object.freeze({
     0x2E6CE6FF: 0xBD93F9FF, /* accent pill */
     0xFFFFFFFF: 0x1E1F29FF, /* pill text */
     0x39FF14FF: 0x50FA7BFF, /* ok / green */
+    0x0A2E14FF: 0x1F3A2BFF, /* ok bg */
     0xFF1E3CFF: 0xFF5555FF, /* err / red */
     0x3D0A14FF: 0x44222BFF, /* err bg */
     0xFFE600FF: 0xF1FA8CFF, /* warn / yellow */
@@ -244,6 +245,7 @@ const ASM_THEME_PALETTES = Object.freeze({
     0x2E6CE6FF: 0xFF7EDBFF,
     0xFFFFFFFF: 0x171520FF,
     0x39FF14FF: 0x72F1B8FF,
+    0x0A2E14FF: 0x1B3834FF,
     0xFF1E3CFF: 0xFE4450FF,
     0x3D0A14FF: 0x441928FF,
     0xFFE600FF: 0xFEDE5DFF,
@@ -266,6 +268,7 @@ const ASM_THEME_PALETTES = Object.freeze({
     0x2E6CE6FF: 0x2E5D84FF,
     0xFFFFFFFF: 0xF2F6FAFF,
     0x39FF14FF: 0x58C98AFF,
+    0x0A2E14FF: 0x1B3328FF,
     0xFF1E3CFF: 0xE86B7AFF,
     0x3D0A14FF: 0x3A1D22FF,
     0xFFE600FF: 0xE2A94BFF,
@@ -288,6 +291,7 @@ const ASM_THEME_PALETTES = Object.freeze({
     0x2E6CE6FF: 0x2563EBFF,
     0xFFFFFFFF: 0xFFFFFFFF,
     0x39FF14FF: 0x16A34AFF,
+    0x0A2E14FF: 0xDCFCE7FF,
     0xFF1E3CFF: 0xDC2626FF,
     0x3D0A14FF: 0xFEE2E2FF,
     0xFFE600FF: 0xD97706FF,
@@ -310,6 +314,7 @@ const ASM_THEME_PALETTES = Object.freeze({
     0x2E6CE6FF: 0x2E66B8FF,
     0xFFFFFFFF: 0xFFFFFFFF,
     0x39FF14FF: 0x1D7A46FF,
+    0x0A2E14FF: 0xDCEFE3FF,
     0xFF1E3CFF: 0xC83E4DFF,
     0x3D0A14FF: 0xFCE8EAFF,
     0xFFE600FF: 0xB4690EFF,
@@ -538,6 +543,7 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
   let darkOverride = typeof opts.darkMode === 'boolean' ? opts.darkMode : null;
   let showLexer = opts.showLexer !== undefined ? Boolean(opts.showLexer) : true;
   let hideBits = Boolean(opts.hideBits);
+  let targetIsMem = Boolean(opts.targetIsMem);
   const onStateChange = typeof opts.onStateChange === 'function' ? opts.onStateChange : null;
   const onTraceSelect = typeof opts.onTraceSelect === 'function' ? opts.onTraceSelect : null;
 
@@ -550,7 +556,7 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
   }
 
   function render() {
-    const flags = (resolveDark() ? 1 : 0) | (showLexer ? 2 : 0) | (hideBits ? 4 : 0);
+    const flags = (resolveDark() ? 1 : 0) | (showLexer ? 2 : 0) | (hideBits ? 4 : 0) | (targetIsMem ? 8 : 0);
     env.blitToCanvas(canvasEl, flags);
   }
 
@@ -570,6 +576,7 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
     if (typeof spec.darkMode === 'boolean') darkOverride = spec.darkMode;
     if (typeof spec.showLexer === 'boolean') showLexer = spec.showLexer;
     if (typeof spec.hideBits === 'boolean') hideBits = spec.hideBits;
+    targetIsMem = Boolean(spec.targetIsMem);
     env.configure({
       unitBits:  spec.unitBits  ?? ASM_UNIT.BYTE,
       targetReg: spec.targetReg ?? 10,
