@@ -3,7 +3,7 @@
 // Reuses web/core.wasm C puzzle VM, debugger, registers, palette & test checker directly (zero copies, strict CSP).
 import { loadCore } from './core.js?v=20261215.37';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.204';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
 
 const LEARNED_PUZ_KEY = 'burnout_learned_puzzles_v1';
 const CHAPTERS_DONE_KEY = 'burnout_chapters_done_v1';
@@ -121,6 +121,16 @@ function simulateCourseTrace(cx, setIdx) {
     initRegs.push(cx.reg_value(r) | 0);
     wantRegs.push(cx.reg_want(r) | 0);
   }
+  const initMemAddr = [];
+  if (typeof cx.mem_byte === 'function') {
+    for (let a = 0x100; a < 0x140; a += 4) {
+      const w = ((cx.mem_byte(a) & 0xFF)
+        | ((cx.mem_byte(a + 1) & 0xFF) << 8)
+        | ((cx.mem_byte(a + 2) & 0xFF) << 16)
+        | ((cx.mem_byte(a + 3) & 0xFF) << 24)) >>> 0;
+      if (w !== 0) initMemAddr.push([a, w]);
+    }
+  }
 
   const trace = [];
   let status = typeof cx.dbg_status === 'function' ? cx.dbg_status() : RUN_DONE;
@@ -201,6 +211,7 @@ function simulateCourseTrace(cx, setIdx) {
     regNames,
     roles,
     initRegs,
+    initMemAddr,
     wantRegs,
     finalRegs,
     trace,
@@ -1256,7 +1267,13 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
           sampleVals.push(curLiveRegs[r], curSim.wantRegs[r]);
         }
       }
-      const bitWidth = chooseBitWidth(sampleVals, fixedBitWidth);
+      if (Array.isArray(curSim.initMemAddr)) {
+        for (const [, v] of curSim.initMemAddr) sampleVals.push(v);
+      }
+      const isRamOnly = outRegs.length === 0;
+      const bitWidth = isRamOnly && (curChapter >= 5 || (curSim.initMemAddr && curSim.initMemAddr.length > 0))
+        ? 32
+        : chooseBitWidth(sampleVals, fixedBitWidth);
       const hexDigits = Math.max(1, Math.ceil(bitWidth / 4));
       const widthMask = bitWidth >= 32 ? 0xFFFFFFFF : ((1 << bitWidth) - 1);
       const widthLabel = bitWidth === 1
@@ -1361,6 +1378,8 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         badVal: badV,
         goodVal: goodV,
         initRegs: initRegPairs,
+        initMemAddr: curSim.initMemAddr || null,
+        hideBits: isRamOnly,
         source: asmLines.join('\n'),
         runSteps: curPlen > 0 ? MAX_SANDBOX_STEPS : 0,
         selectedTrace: curInitView ? -1 : (curInsp ? curStepIdx : -1),

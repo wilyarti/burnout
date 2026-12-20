@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261220.190';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.204';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261221.211';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -696,11 +696,21 @@ export function createMemTreeController({
   const hwAlertsData = { missing: null, runNotice: null, verdict: null };
   const invalidImmErrors = new Map(); // lineIdx -> { raw, badge, msg }
 
-  function clearProgState() {
+  function onProgramMutated() {
+    const hadPending = !!pendingAdvance;
     pendingAdvance = null;
+    lastRunMsg = '';
+    lastLoopHint = false;
+    hwAlertsData.runNotice = null;
+    sandboxStepIdx = -1;
+    if (hwAlertsOpen) setHwAlertsOpen(false);
+    if (hadPending) renderHwModalHeader();
+  }
+
+  function clearProgState() {
+    onProgramMutated();
     stopPcSweep();
     activePcLine = 0;
-    sandboxStepIdx = -1;
     mtInsertAt = -1;
     invalidImmErrors.clear();
     ex.mt_w_prog_clear();
@@ -1260,6 +1270,34 @@ export function createMemTreeController({
       }
     }
     const preSim = simulateRegionTrace(ridBefore);
+    const STAGE_REQUIRED_OPS = {
+      0: { ops: [4], label: 'xori' },
+      1: { ops: [5, 10], label: 'andi' },
+      2: { ops: [6, 11], label: 'ori' },
+      3: { ops: [12, 20], ops2: [13], label: 'lw + sw' },
+      4: { ops: [5, 10], ops2: [14, 15, 16, 17], label: 'andi + branch (bne)' },
+      5: { ops: [9], label: 'xor' },
+      6: { ops: [14], label: 'beq' },
+      7: { ops: [8], label: 'srli' },
+      8: { ops: [7], label: 'slli' },
+      9: { ops: [18], label: 'jal' },
+    };
+    const reqSpec = STAGE_REQUIRED_OPS[ridBefore];
+    if (reqSpec && progOps.length > 0) {
+      const hasPrimary = progOps.some((ins) => reqSpec.ops.includes(ins.op));
+      const hasSecondary = !reqSpec.ops2 || progOps.some((ins) => reqSpec.ops2.includes(ins.op));
+      if (!hasPrimary || !hasSecondary) {
+        lastRunTone = 'is-warn';
+        lastRunMsg = `This stage teaches ${reqSpec.label} — solve it using ${reqSpec.label} instead of bypassing with another instruction.`;
+        if (onRegionRunState) onRegionRunState(false);
+        render();
+        if (hwAlertsPop) {
+          hwAlertsPop.hidden = false;
+          if (hwAlertsBtn) hwAlertsBtn.setAttribute('aria-expanded', 'true');
+        }
+        return;
+      }
+    }
     const outcome = ex.mt_w_run_prog();
     if (onProgramExecuted && progOps.length > 0 && outcome !== 4) {
       onProgramExecuted(progOps, { rid: ridBefore, outcome });
@@ -1522,6 +1560,8 @@ export function createMemTreeController({
     const edu = STAGE_EDU[rid];
     if (edu) {
       const cleanGoal = h('div', 'mt-clean-goal');
+      const reqTag = (HW_STAGES[rid] && rid <= 9) ? ['xori','andi','ori','lw/sw','bne','xor','beq','srli','slli','jal'][rid] : '';
+      if (reqTag) cleanGoal.appendChild(h('span', 'mt-clean-op-badge mono', `Use: ${reqTag}`));
       cleanGoal.appendChild(h('span', 'mt-clean-goal-txt', edu.hw));
       const hintBtn = h('button', 'rf-sbtn mt-clean-hint-btn' + (hwCleanHintOpen ? ' is-open' : ''), hwCleanHintOpen ? '✕ Hint' : '💡 Hint');
       hintBtn.type = 'button';
@@ -1698,7 +1738,7 @@ export function createMemTreeController({
     progWrap.appendChild(progHead);
 
     const pushOrInsertMt = (op, rd, rs1, rs2, imm, label, autoFocusImm = false) => {
-      sandboxStepIdx = -1;
+      onProgramMutated();
       invalidImmErrors.clear();
       let insertedIdx = ex.mt_w_prog_len();
       if (mtInsertAt >= 0 && mtInsertAt <= ex.mt_w_prog_len() && ex.mt_w_prog_insert) {
@@ -1714,9 +1754,9 @@ export function createMemTreeController({
 
     const updateMtInstr = (idx, op, rd, rs1, rs2, imm) => {
       if (!ex.mt_w_prog_del || !ex.mt_w_prog_insert) return;
+      onProgramMutated();
       ex.mt_w_prog_del(idx);
       ex.mt_w_prog_insert(idx, op, rd, rs1, rs2, imm);
-      sandboxStepIdx = -1;
     };
 
     if (mtTextMode) {
@@ -2031,6 +2071,7 @@ export function createMemTreeController({
           upB.title = 'Move line up';
           upB.addEventListener('click', (e) => {
             e.stopPropagation();
+            onProgramMutated();
             invalidImmErrors.clear();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, -1);
             if (activePcLine === i) activePcLine = Math.max(0, i - 1);
@@ -2042,6 +2083,7 @@ export function createMemTreeController({
           dnB.title = 'Move line down';
           dnB.addEventListener('click', (e) => {
             e.stopPropagation();
+            onProgramMutated();
             invalidImmErrors.clear();
             if (ex.mt_w_prog_move) ex.mt_w_prog_move(i, 1);
             if (activePcLine === i) activePcLine = Math.min(pLen - 1, i + 1);
@@ -2052,6 +2094,7 @@ export function createMemTreeController({
           delB.title = 'Delete line';
           delB.addEventListener('click', (e) => {
             e.stopPropagation();
+            onProgramMutated();
             invalidImmErrors.clear();
             if (ex.mt_w_prog_del) ex.mt_w_prog_del(i);
             const nextLen = ex.mt_w_prog_len();
@@ -2541,7 +2584,7 @@ export function createMemTreeController({
     }
 
     const readWord = (addr) => {
-      const a = (addr >>> 0) & ~3;
+      const a = ((addr >>> 0) & ~3) >>> 0;
       if (memBad.has(a)) return memBad.get(a) >>> 0;
       if (memAux.has(a)) return memAux.get(a) >>> 0;
       if (memRemap.has(a)) return memRemap.get(a) >>> 0;
@@ -2553,7 +2596,7 @@ export function createMemTreeController({
       return readWord(a) & 0xFF;
     };
     const writeWord = (addr, val) => {
-      const a = (addr >>> 0) & ~3;
+      const a = ((addr >>> 0) & ~3) >>> 0;
       memBad.set(a, val >>> 0);
     };
 
@@ -3019,15 +3062,17 @@ export function createMemTreeController({
     } else {
       verdictTone = 'is-ok';
       verdictTitle = isRepaired
-        ? '✓ Verified & Repaired'
+        ? '✓ Stage Already Repaired (All Variants Passed)'
         : (inspected ? `✓ Row 0 Matches at Step ${inspected.step}!` : '✓ Row 0 Matches Target — Click Run & Verify');
-      reasons.push(`OUT = ${fmtStageVal(liveOut0, sim.bits)} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
+      reasons.push(isRepaired
+        ? `Hardware is clean (BAD = GOOD = ${fmtStageVal(sim.good0, sim.bits)}). Click Next ▶ to continue to the next stage.`
+        : `OUT = ${fmtStageVal(liveOut0, sim.bits)} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
       if (sim.rows > 1) {
         reasons.push(`Click Run & Verify to validate all ${sim.rows} rows in the real WASM RV32I core.`);
       }
     }
 
-    hwAlertsData.verdict = { tone: verdictTone, title: verdictTitle, reasons };
+    hwAlertsData.verdict = null;
     renderHwAlerts();
 
     // 1b. Live Animated MCU -> Register -> Hardware Circuit Prototype (Stage 2: FAULT_CLR 4-bit PMIC)
@@ -3042,17 +3087,23 @@ export function createMemTreeController({
     if (!snap) {
       for (let i = 0; i < pLen; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
     }
-    const initRegs = [[10, (activeSim.initRegs?.a0 ?? activeSim.bad0) >>> 0]];
-    if (rid >= 3) {
-      if (activeSim.initRegs?.a1) initRegs.push([11, activeSim.initRegs.a1 >>> 0]);
-      if (activeSim.initRegs?.a2 || activeSim.rows > 1) initRegs.push([12, (activeSim.initRegs?.a2 ?? activeSim.rows) >>> 0]);
-      if (activeSim.initRegs?.a4) initRegs.push([14, activeSim.initRegs.a4 >>> 0]);
+    const usesMem = rid >= 3 && rid < 10;
+    const initRegs = usesMem
+      ? [[10, 0], [5, 0]]
+      : [[10, activeSim.bad0 >>> 0]];
+    if (usesMem && activeSim.rows > 1) {
+      initRegs.push([12, activeSim.rows >>> 0]);
     }
-    const initMem = rid >= 3 ? [[0, activeSim.bad0 >>> 0], [1, activeSim.good0 >>> 0]] : null;
+    const initMem = usesMem
+      ? (activeSim.rows > 1
+          ? [[0, activeSim.bad0 >>> 0], [1, (ex.mt_w_bad(1) >>> 0) & (activeSim.bits >= 32 ? 0xFFFFFFFF : ((1 << activeSim.bits) - 1))]]
+          : [[0, activeSim.bad0 >>> 0]])
+      : null;
     hwSandboxEl.appendChild(hwAsmHost);
     hwAsm.sync({
       unitBits: activeSim.bits,
       targetReg: rid === 3 ? 5 : 10,
+      targetIsMem: usesMem,
       badVal: activeSim.bad0 >>> 0,
       goodVal: activeSim.good0 >>> 0,
       initRegs,
@@ -3061,6 +3112,19 @@ export function createMemTreeController({
       runSteps: progLines.length > 0 ? 64 : 0,
       selectedTrace: inspected ? sandboxStepIdx : -1,
     });
+
+    // Live error / mismatch / ready verdict directly below asm-env-canvas
+    if (!snap && (verdictTitle || reasons.length > 0)) {
+      const vBox = h('div', 'hw-sb-verdict ' + verdictTone);
+      vBox.style.marginTop = '8px';
+      vBox.appendChild(h('div', 'hw-sb-verdict-title', verdictTitle));
+      if (reasons.length > 0) {
+        const vList = h('ul', 'hw-sb-verdict-list');
+        for (const rTxt of reasons) vList.appendChild(h('li', '', rTxt));
+        vBox.appendChild(vList);
+      }
+      hwSandboxEl.appendChild(vBox);
+    }
   }
 
   function stepSandbox() {
