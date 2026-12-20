@@ -614,6 +614,7 @@ html[data-theme="synthwave"] .sk-d-enc {
   border-color: #614d85;
   box-shadow: 0 0 14px rgba(54, 249, 246, 0.12);
 }
+html[data-theme="synthwave"] .mt-prog-box .mt-prog-op,
 html[data-theme="synthwave"] .mt-prog-op,
 html[data-theme="synthwave"] .bc-logo {
   color: #ff7edb;
@@ -1061,6 +1062,7 @@ html[data-theme="dracula"] .mt-prog-head {
   border-bottom: 1px solid #44475a;
 }
 
+html[data-theme="dracula"] .mt-prog-box .mt-prog-op,
 html[data-theme="dracula"] .mt-prog-op {
   color: #ff79c6;
 }

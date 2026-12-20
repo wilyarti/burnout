@@ -4141,7 +4141,7 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 .mt-prog-box .mt-prog-imm,
 .mt-cprog .mt-cinput {
   background: var(--nk-panel);
-  color: var(--nk-warn);
+  color: var(--nk-text);
   border: 1px solid var(--nk-border-strong);
 }
 
@@ -4216,15 +4216,36 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 .rf-drone-pane .rf-prog > .rf-row.is-pc,
 .mt-prog-box .mt-prog-line.is-pc {
-  background: var(--nk-accent);
-  color: var(--nk-accent-ink);
-  border-left-color: var(--nk-accent-ink);
+  background: color-mix(in srgb, var(--nk-accent) 16%, var(--nk-input));
+  color: var(--nk-text);
+  border-left: 3px solid var(--nk-accent);
 }
-.rf-drone-pane .rf-prog > .rf-row.is-pc .rf-code,
+.rf-drone-pane .rf-prog > .rf-row.is-pc .rf-code {
+  color: var(--nk-text);
+  background: transparent;
+}
 .rf-drone-pane .rf-prog > .rf-row.is-pc .rf-pc-num,
 .mt-prog-box .mt-prog-line.is-pc .mt-prog-num {
+  background: var(--nk-accent);
   color: var(--nk-accent-ink);
-  background: var(--nk-accent-hover);
+  border-right-color: var(--nk-accent);
+}
+.mt-prog-box .mt-prog-line.is-pc .mt-prog-op {
+  color: var(--nk-accent);
+}
+.mt-prog-box .mt-prog-line.is-pc .mt-prog-arg-lbl {
+  color: var(--nk-text-dim);
+}
+.mt-prog-box .mt-prog-line.is-pc .mt-prog-reg-pill {
+  background: var(--nk-panel);
+  color: var(--nk-ok);
+  border-color: var(--nk-border-strong);
+}
+.mt-prog-box .mt-prog-line.is-pc .mt-prog-sel,
+.mt-prog-box .mt-prog-line.is-pc .mt-prog-imm {
+  background: var(--nk-panel);
+  color: var(--nk-text);
+  border-color: var(--nk-accent);
 }
 /* Ready-to-advance Next button highlight (manual click after Run & Verify passes) */
 .rf-sbtn.is-next-ready {
