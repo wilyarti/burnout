@@ -2,8 +2,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261221.210';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.210';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261221.211';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -2584,7 +2584,7 @@ export function createMemTreeController({
     }
 
     const readWord = (addr) => {
-      const a = (addr >>> 0) & ~3;
+      const a = ((addr >>> 0) & ~3) >>> 0;
       if (memBad.has(a)) return memBad.get(a) >>> 0;
       if (memAux.has(a)) return memAux.get(a) >>> 0;
       if (memRemap.has(a)) return memRemap.get(a) >>> 0;
@@ -2596,7 +2596,7 @@ export function createMemTreeController({
       return readWord(a) & 0xFF;
     };
     const writeWord = (addr, val) => {
-      const a = (addr >>> 0) & ~3;
+      const a = ((addr >>> 0) & ~3) >>> 0;
       memBad.set(a, val >>> 0);
     };
 
@@ -3062,9 +3062,11 @@ export function createMemTreeController({
     } else {
       verdictTone = 'is-ok';
       verdictTitle = isRepaired
-        ? '✓ Verified & Repaired'
+        ? '✓ Stage Already Repaired (All Variants Passed)'
         : (inspected ? `✓ Row 0 Matches at Step ${inspected.step}!` : '✓ Row 0 Matches Target — Click Run & Verify');
-      reasons.push(`OUT = ${fmtStageVal(liveOut0, sim.bits)} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
+      reasons.push(isRepaired
+        ? `Hardware is clean (BAD = GOOD = ${fmtStageVal(sim.good0, sim.bits)}). Click Next ▶ to continue to the next stage.`
+        : `OUT = ${fmtStageVal(liveOut0, sim.bits)} matches GOOD (${pLen}/${budgetSize} ops, par ${parSize}).`);
       if (sim.rows > 1) {
         reasons.push(`Click Run & Verify to validate all ${sim.rows} rows in the real WASM RV32I core.`);
       }

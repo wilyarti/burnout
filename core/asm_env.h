@@ -137,6 +137,8 @@ typedef struct {
     u32 mem_addr;
     u8  branch_taken;
     u8  is_store;
+    u32 regs_snap[32];
+    u32 mem_snap[8];
 } AsmTraceFrame;
 
 /* Flat 32-byte draw command struct for zero-overhead WASM -> Canvas2D blitting */

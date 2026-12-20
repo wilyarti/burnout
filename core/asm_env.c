@@ -818,6 +818,8 @@ ASM_EXPORT u32 asm_env_step(void) {
     tf->mem_addr = mem_addr;
     tf->branch_taken = branch_taken;
     tf->is_store = is_store;
+    for (u32 ri = 0u; ri < 32u; ri++) tf->regs_snap[ri] = g.regs[ri];
+    for (u32 mi = 0u; mi < 8u; mi++) tf->mem_snap[mi] = (mi < g.mem_count) ? g.mem_val[mi] : 0u;
 
     g.pc = next_pc;
     g.selected_trace = (i32)(g.trace_count - 1u);
@@ -995,8 +997,14 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     emit_rect(ASM_CMD_RECT_FILL, pad, y + 4, pill_w, 18, c_accent);
     emit_text(pad + pill_w / 2, y + hdr_h / 2, uname, 0xFFFFFFFFu, 10, TF_BOLD | TF_CENTER);
 
+    const AsmTraceFrame *sel_tf = (g.selected_trace >= 0 && (u32)g.selected_trace < g.trace_count)
+        ? &g.trace[g.selected_trace] : 0;
+    const u32 *view_regs = sel_tf ? sel_tf->regs_snap : g.regs;
+    u32 view_pc = sel_tf ? ((u32)sel_tf->pc + 1u) : g.pc;
+    u32 view_mem0 = (sel_tf && g.mem_count > 0u) ? sel_tf->mem_snap[0] : (g.mem_count > 0u ? g.mem_val[0] : 0u);
+
     u32 umask = asm_unit_mask(g.unit);
-    u32 outv = target_is_mem ? (g.mem_val[0] & umask) : current_out_val();
+    u32 outv = target_is_mem ? (view_mem0 & umask) : (view_regs[g.target_reg] & umask);
     u32 diff = (outv ^ g.good_val) & umask;
     u32 bits_off = popcnt32(diff);
 
@@ -1131,7 +1139,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         u8 reg_id = active_regs[ri];
         int is_tgt = (!hide_bits && !target_is_mem && reg_id == g.target_reg);
         int is_used = ((used_mask >> reg_id) & 1u) != 0u || is_tgt;
-        u32 rval = is_tgt ? outv : g.regs[reg_id];
+        u32 rval = is_tgt ? outv : view_regs[reg_id];
         i32 mid_y = by + led_row_h / 2;
 
         if (is_tgt) {
@@ -1162,6 +1170,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                 emit_led(cx, mid_y, r10, 0, bit ? c_unused_txt : c_unused_led);
             } else {
                 u32 lcol = c_led_off;
+                i32 led_mode = (i32)bit;
                 if (bit) {
                     if (is_tgt) {
                         u32 gbit = (g.good_val >> bpos) & 1u;
@@ -1169,8 +1178,11 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                     } else {
                         lcol = bit_pos_rainbow_rgba(bpos);
                     }
+                } else if (is_tgt && (((g.good_val >> bpos) & 1u) != 0u)) {
+                    led_mode = 2; /* missing 1-bit ring */
+                    lcol = c_err;
                 }
-                emit_led(cx, mid_y, r10, (i32)bit, lcol);
+                emit_led(cx, mid_y, r10, led_mode, lcol);
             }
         }
 
@@ -1219,7 +1231,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     /* PC (Instruction Pointer) LED row */
     {
         i32 mid_y = by + led_row_h / 2;
-        u32 pc_bytes = g.pc * 4u;
+        u32 pc_bytes = view_pc * 4u;
         emit_text(pad, mid_y, "PC", c_orange, 10, TF_BOLD);
         for (u32 i = 0u; i < led_bits; i++) {
             u32 bpos = led_bits - 1u - i;
@@ -1253,7 +1265,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         for (u32 mi = 0u; mi < show_mem; mi++) {
             i32 mid_y = by + led_row_h / 2;
             u32 maddr = g.mem_addr[mi];
-            u32 mval  = g.mem_val[mi];
+            u32 mval  = (sel_tf && mi < 8u) ? sel_tf->mem_snap[mi] : g.mem_val[mi];
             u8  mflg  = g.mem_flags[mi];
             int is_written = (mflg & 4u) != 0u;
             int is_read    = (mflg & 2u) != 0u;
@@ -1279,6 +1291,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                 i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
                 u32 bit = (mval >> bpos) & 1u;
                 u32 lcol = c_led_off;
+                i32 led_mode = (i32)bit;
                 if (bit) {
                     if (is_mem_tgt) {
                         u32 gbit = (g.good_val >> bpos) & 1u;
@@ -1286,8 +1299,11 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                     } else {
                         lcol = is_written ? c_ok : bit_pos_rainbow_rgba(bpos);
                     }
+                } else if (is_mem_tgt && (((g.good_val >> bpos) & 1u) != 0u)) {
+                    led_mode = 2; /* missing 1-bit ring */
+                    lcol = c_err;
                 }
-                emit_led(cx, mid_y, r10, (i32)bit, lcol);
+                emit_led(cx, mid_y, r10, led_mode, lcol);
             }
 
             u32 vcol = is_mem_tgt ? c_text : (is_written ? c_ok : (is_read ? c_text : c_dim));
@@ -1425,14 +1441,33 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             emit_text_n(pad, ty + row_h / 2, row, rn, is_sel ? c_text : c_dim, 11, is_sel ? TF_BOLD : 0u);
 
             if (!hide_bits) {
-                u32 bo = popcnt32(tf->diff_mask);
+                u32 st_out = target_is_mem ? (tf->mem_snap[0] & umask) : (tf->out_val & umask);
+                u32 st_diff = (st_out ^ g.good_val) & umask;
+                u32 bo = popcnt32(st_diff);
                 if (bo == 0u) {
                     emit_text(W - pad, ty + row_h / 2, "MATCH", c_ok, 10, TF_BOLD | TF_RIGHT);
                 } else {
-                    char eb[16];
+                    char eb[32];
                     u32 en = fmt_u32_dec(eb, bo);
                     const char *es = " off";
                     for (u32 m = 0u; es[m]; m++) eb[en++] = es[m];
+                    if (bo <= 3u && W >= 320) {
+                        eb[en++] = ' '; eb[en++] = '(';
+                        u32 added = 0u;
+                        for (i32 b = (i32)g.unit - 1; b >= 0; b--) {
+                            if ((st_diff >> (u32)b) & 1u) {
+                                if (added > 0u) eb[en++] = ',';
+                                if (g.unit <= 8u) {
+                                    en += fmt_u32_dec(eb + en, 1u << (u32)b);
+                                } else {
+                                    eb[en++] = 'b';
+                                    en += fmt_u32_dec(eb + en, (u32)b);
+                                }
+                                added++;
+                            }
+                        }
+                        eb[en++] = ')';
+                    }
                     emit_text_n(W - pad, ty + row_h / 2, eb, en, c_err, 10, TF_RIGHT);
                 }
             }

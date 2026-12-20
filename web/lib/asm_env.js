@@ -44,7 +44,7 @@ const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261221.210', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261221.211', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */
@@ -472,6 +472,18 @@ export class AsmEnv {
           ctx.beginPath();
           ctx.arc(x, y, r, 0, Math.PI * 2);
           ctx.fill();
+        } else if (h === 2) {
+          /* Missing 1-bit indicator: unlit core + crisp red ring showing bit needs to be turned ON */
+          const offCol = mapThemeColor(0x380E18FF, pal);
+          ctx.fillStyle = rgbaString(offCol);
+          ctx.beginPath();
+          ctx.arc(x, y, Math.max(1.2, r - 0.8), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = rgbaString(col);
+          ctx.lineWidth = Math.max(1.5, r * 0.34);
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.stroke();
         } else if (isLight) {
           /* Crisp high-contrast LED pip on light paper surfaces */
           ctx.save();
