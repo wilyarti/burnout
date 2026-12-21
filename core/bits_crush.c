@@ -735,6 +735,7 @@ static void bc_trigger_fever(bc_machine_t *m);
 
 uint32_t bc_trigger_laser_burst(bc_machine_t *m) {
   if (m->phase != BC_PHASE_PLAYING) return 0u;
+  if (m->save.game_mode == BC_MODE_PANGRAM) return 0u; /* Laser power-up disabled in Quick Fox */
   if (m->laser_charge < 100.0f) return 0u;
   m->laser_charge = 0.0f;
   m->laser_overdrive_ms = 6500.0f;
@@ -859,6 +860,13 @@ static void bc_laser_on_hit(bc_machine_t *m, uint32_t ch, float clear_ms) {
   /* Feed SIMD-vectorized Bayesian/EWMA mastery analyzer (accuracy at selected SLOW/MED/FAST WPM) */
   bc_record_letter_hit(m, ch, (float)speed * 0.01f, (float)timing * 0.01f);
 
+  /* Laser Burst power-up is disabled in Quick Fox (BC_MODE_PANGRAM) */
+  if (m->save.game_mode == BC_MODE_PANGRAM) {
+    m->laser_charge = 0.0f;
+    m->laser_overdrive_ms = 0.0f;
+    return;
+  }
+
   /* Charge Laser Burst reactor from weighted Timing (40%) + Speed (35%) + Accuracy (25%) */
   float composite = 0.40f * (float)timing + 0.35f * (float)speed + 0.25f * (float)m->laser_acc_pct;
   float gain = composite * 0.21f; /* ~5 clean fast accurate clears = 100% burst */
@@ -872,11 +880,15 @@ static void bc_laser_on_miss(bc_machine_t *m, uint32_t ch) {
   m->laser_miss_run++;
   uint32_t tot = m->laser_hits_run + m->laser_miss_run;
   m->laser_acc_pct = tot > 0u ? (m->laser_hits_run * 100u) / tot : 100u;
-  m->laser_charge = bc_clampf(m->laser_charge - 10.0f, 0.0f, 100.0f);
+  m->laser_charge = (m->save.game_mode == BC_MODE_PANGRAM) ? 0.0f : bc_clampf(m->laser_charge - 10.0f, 0.0f, 100.0f);
   bc_record_letter_miss(m, ch);
 }
 
 void bc_toggle_laser_bar_mode(bc_machine_t *m) {
+  if (m->save.game_mode == BC_MODE_PANGRAM) {
+    m->save.laser_bar_mode = 0u;
+    return;
+  }
   m->save.laser_bar_mode = m->save.laser_bar_mode ? 0u : 1u;
 }
 

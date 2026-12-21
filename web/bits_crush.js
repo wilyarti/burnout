@@ -1146,12 +1146,18 @@ function syncHudAndKeys() {
   $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
   if ($('bcx-itu-btn')) $('bcx-itu-btn').textContent = saveView[14] ? '📡 ITU-R M.1677' : '🎮 ARCADE';
   if ($('bcx-pacer-btn')) $('bcx-pacer-btn').textContent = W.bcw_pangram_pacer() ? '🏃 ITU PACER ON' : '⏸ FREE PACE';
-  const lBarMode = W.bcw_laser_bar_mode();
+  const isQuickFox = mode === MODE_PANGRAM;
+  const lBarMode = isQuickFox ? 0 : W.bcw_laser_bar_mode();
   const lChg = Math.round(W.bcw_laser_charge());
   const lOvMs = W.bcw_laser_overdrive_ms();
-  if ($('bcx-laser-bar-btn')) $('bcx-laser-bar-btn').textContent = lBarMode ? '⚡ LASER BURST' : '📡 RF ENCODER';
+  if ($('bcx-laser-bar-btn')) {
+    const lb = $('bcx-laser-bar-btn');
+    lb.disabled = isQuickFox;
+    lb.textContent = isQuickFox ? '⚡ LASER OFF (QUICK FOX)' : (lBarMode ? '⚡ LASER BURST' : '📡 RF ENCODER');
+  }
   if ($('bcx-laser-bar-pill')) {
     const lp = $('bcx-laser-bar-pill');
+    lp.hidden = isQuickFox;
     lp.textContent = lOvMs > 0 ? '⚡ 2× OVERDRIVE' : (lBarMode ? `⚡ ${lChg}%` : `📡 RF · ⚡${lChg}%`);
     lp.classList.toggle('is-laser', lBarMode !== 0);
     lp.classList.toggle('is-overdrive', lOvMs > 0);
@@ -1697,8 +1703,9 @@ function renderTextOverlay(dpr) {
     pangramScrollInit = false;
   }
 
-  /* Toggleable Bottom Frame Encoder (0) <-> Laser Burst Reactor (1) */
-  const laserBarOn = W.bcw_laser_bar_mode() !== 0;
+  /* Toggleable Bottom Frame Encoder (0) <-> Laser Burst Reactor (1); disabled in Quick Fox */
+  const isQuickFoxMode = gMode === MODE_PANGRAM;
+  const laserBarOn = !isQuickFoxMode && W.bcw_laser_bar_mode() !== 0;
   const showBottomBar = laserBarOn || ((gMode === MODE_MORSE || gMode === MODE_MORSE_RX || gMode === MODE_PANGRAM) && scopeEnvPtrU8);
   bottomBarRect = null;
   if (showBottomBar && W.bcw_phase() === PHASE_PLAYING) {
@@ -1929,9 +1936,11 @@ function renderTextOverlay(dpr) {
       ctx.fillStyle = '#00FFE6';
       ctx.fillText(`RF LIVE · RX 600Hz · ${specTag}`, scopeX + 6, scopeY + 2);
     }
-    ctx.textAlign = 'right';
-    ctx.fillStyle = '#FF85D0';
-    ctx.fillText(`⚡ LASER ${Math.round(W.bcw_laser_charge())}% [TAP]`, scopeX + scopeW - 6, scopeY + 2);
+    if (!isQuickFoxMode) {
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FF85D0';
+      ctx.fillText(`⚡ LASER ${Math.round(W.bcw_laser_charge())}% [TAP]`, scopeX + scopeW - 6, scopeY + 2);
+    }
     ctx.restore();
     }
   }
@@ -2267,7 +2276,7 @@ function wireEvents() {
     });
   }
   const toggleLaserBar = () => {
-    if (!W) return;
+    if (!W || W.bcw_game_mode() === MODE_PANGRAM) return;
     ensureAudio();
     W.bcw_toggle_laser_bar_mode();
     persistWasmSave();
@@ -2558,7 +2567,7 @@ function wireEvents() {
       if (k === 'r') { W.bcw_use_powerup(3); syncHudAndKeys(); return; }
     }
     if (k === 'h') { W.bcw_toggle_hex_mode(); persistWasmSave(); syncHudAndKeys(); }
-    else if (k === 'l') { W.bcw_toggle_laser_bar_mode(); persistWasmSave(); syncHudAndKeys(); }
+    else if (k === 'l' && W.bcw_game_mode() !== MODE_PANGRAM) { W.bcw_toggle_laser_bar_mode(); persistWasmSave(); syncHudAndKeys(); }
     else if (k === 't') { W.bcw_toggle_target_mode(); persistWasmSave(); syncHudAndKeys(); }
     else if (k === 'm') {
       saveView[10] = saveView[10] ? 0 : 1;
