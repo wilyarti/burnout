@@ -4572,3 +4572,278 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   color: var(--nk-accent-ink);
   white-space: nowrap;
 }
+
+/* === DRAM Cell & Fault Field Guide ("The Farmer Was Replaced"-style Manual) === */
+.rf-docs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.rf-docs-cell-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+.rf-docs-cell-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--nk-surface2, #f1f5f9);
+  border: 1px solid var(--nk-border, #cbd5e1);
+  border-radius: 6px;
+  color: var(--nk-text, #1e293b);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.12s, background 0.12s;
+}
+.rf-docs-cell-btn:hover {
+  border-color: var(--nk-accent, #2563eb);
+  background: var(--nk-surface, #fff);
+}
+.rf-docs-cell-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.rf-docs-cell-meta strong { font-size: 12px; }
+.rf-docs-cell-meta span { font-size: 11px; color: var(--nk-text-dim, #64748b); }
+
+.rf-insp-guide-btn {
+  flex: 0 0 auto;
+  font-weight: 700;
+  color: var(--nk-accent, #2563eb);
+  border-color: var(--nk-accent, #2563eb);
+}
+
+.rf-cell-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  background-image: url('assets/tiles_sheet.webp?v=20261215.39');
+  background-size: 800% 200%;
+  background-repeat: no-repeat;
+  image-rendering: auto;
+  border: 1px solid var(--nk-border, #cbd5e1);
+  overflow: hidden;
+}
+.rf-cell-thumb.is-lg {
+  width: 84px;
+  height: 84px;
+  border-radius: 10px;
+}
+.rf-cell-thumb-glyph {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+.rf-cell-thumb.is-lg .rf-cell-thumb-glyph {
+  top: 5px;
+  right: 7px;
+  font-size: 18px;
+}
+.rf-cell-thumb-warn {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 800;
+  color: #f0abfc;
+  text-shadow: 0 1px 4px rgba(5, 6, 11, 0.95);
+  pointer-events: none;
+}
+.rf-cell-thumb.is-lg .rf-cell-thumb-warn {
+  font-size: 32px;
+}
+
+.rf-guide-card {
+  width: min(760px, 95vw);
+  max-height: min(86vh, 660px);
+  display: flex;
+  flex-direction: column;
+}
+.rf-guide-layout {
+  display: grid;
+  grid-template-columns: 205px 1fr;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+.rf-guide-nav {
+  border-right: 1px solid var(--nk-border, #cbd5e1);
+  background: var(--nk-surface2, #f1f5f9);
+  padding: 8px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.rf-guide-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nk-text, #1e293b);
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.rf-guide-nav-item:hover {
+  background: var(--nk-surface, #fff);
+  border-color: var(--nk-border, #cbd5e1);
+}
+.rf-guide-nav-item.is-active {
+  background: var(--nk-surface, #fff);
+  border-color: var(--nk-accent, #2563eb);
+  box-shadow: inset 3px 0 0 var(--nk-accent, #2563eb);
+}
+.rf-guide-nav-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.rf-guide-nav-txt strong { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rf-guide-nav-txt span { font-size: 11px; color: var(--nk-text-dim, #64748b); }
+
+.rf-guide-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  background: var(--nk-surface, #fff);
+  color: var(--nk-text, #1e293b);
+}
+.rf-guide-hdr {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rf-guide-hdr h3 {
+  margin: 0;
+  font-size: 17px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rf-guide-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rf-guide-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--nk-border, #cbd5e1);
+  background: var(--nk-surface2, #f1f5f9);
+  color: var(--nk-text, #1e293b);
+}
+.rf-guide-pill.is-good { color: var(--nk-ok, #16a34a); border-color: var(--nk-ok, #16a34a); }
+.rf-guide-pill.is-bad  { color: var(--nk-err, #dc2626); border-color: var(--nk-err, #dc2626); }
+
+.rf-guide-photos {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--nk-surface2, #f1f5f9);
+  border: 1px solid var(--nk-border, #cbd5e1);
+}
+.rf-guide-photo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.rf-guide-photo-card span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nk-text-dim, #64748b);
+}
+.rf-guide-arrow {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--nk-text-dim, #64748b);
+}
+
+.rf-guide-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rf-guide-sec-lbl {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--nk-text-dim, #64748b);
+}
+.rf-guide-sec p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.48;
+}
+.rf-guide-code {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--nk-surface2, #f1f5f9);
+  border: 1px solid var(--nk-border, #cbd5e1);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-x: auto;
+  color: var(--nk-text, #1e293b);
+}
+.rf-guide-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rf-guide-page {
+  font-size: 12px;
+  color: var(--nk-text-dim, #64748b);
+}
+
+@media (max-width: 640px) {
+  .rf-guide-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .rf-guide-nav {
+    flex-direction: row;
+    border-right: none;
+    border-bottom: 1px solid var(--nk-border, #cbd5e1);
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 6px;
+  }
+  .rf-guide-nav-item {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+  }
+  .rf-guide-nav-txt span { display: none; }
+}

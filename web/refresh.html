@@ -18,9 +18,9 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261221.202"></script>
 <link rel="stylesheet" href="nk.css?v=20261221.202">
-<link rel="stylesheet" href="refresh.css?v=20261221.206">
+<link rel="stylesheet" href="refresh.css?v=20261221.212">
 <link rel="stylesheet" href="themes.css?v=20261221.205">
-<script type="module" src="refresh.js?v=20261221.211"></script>
+<script type="module" src="refresh.js?v=20261221.212"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -29,6 +29,7 @@
     <canvas id="rf-canvas" class="rf-canvas" aria-label="DRAM memory bank repair field and robot"></canvas>
     <div class="rf-zoom-ctl" aria-label="Board camera controls">
       <span id="rf-zoom-pct" class="rf-zpct mono" hidden>100%</span>
+      <button id="rf-cell-guide-btn" class="rf-zbtn" type="button" aria-label="Open DRAM Cell Field Guide" title="DRAM Cell Field Guide (photos &amp; repair tips)">📖</button>
       <button id="rf-insp-toggle" class="rf-zbtn" type="button" aria-pressed="false" aria-label="Toggle live tile inspector" title="Inspect DRAM tile">🔍</button>
       <button id="rf-zoom-fit" class="rf-zbtn" type="button" aria-label="Recentre board" title="Recentre board">⌖</button>
     </div>
@@ -81,6 +82,7 @@
         <div id="rf-stage-tile-tip" class="rf-stage-insp-tile">Tap any DRAM cell on the stage to inspect its fault class and charge.</div>
         <div id="rf-stage-drone-tip" class="rf-stage-insp-drone mono"></div>
       </div>
+      <button id="rf-stage-insp-guide" class="rf-mini-btn rf-insp-guide-btn" type="button" title="Open Cell Field Guide for this tile">Guide ▸</button>
       <button id="rf-stage-insp-close" class="rf-mini-btn" type="button" aria-label="Close inspector" title="Close inspector">✕</button>
     </div>
   </div>
@@ -236,16 +238,11 @@
           </div>
         </div>
         <div class="rf-tree-box">
-          <strong>DRAM Fault Classes</strong>
-          <div class="rf-ref-list">
-            <div><strong class="mono">Soft</strong> — +1 B/t · Repair once, fades steadily</div>
-            <div><strong class="mono">◆ Deep</strong> — +2 B/t · Needs 2 REPAIR pulses in a row</div>
-            <div><strong class="mono">⚡ Leaky</strong> — +3 B/t · Fades 3× faster (poll TICKS)</div>
-            <div><strong class="mono">∞ Coupled</strong> — +3 B/t · Needs left &amp; right neighbours alive</div>
-            <div><strong class="mono">⇄ Toggle</strong> — +2 B/t · Flips on/off (check SENSE first)</div>
-            <div><strong class="mono">★ Dense</strong> — +2 B/t · Instant popcount(VAL) restore bonus</div>
-            <div><strong class="mono">✕ Short</strong> — -4 B · Skip with SENSE/CELL</div>
+          <div class="rf-docs-head">
+            <strong>DRAM Cell &amp; Fault Field Guide</strong>
+            <button id="rf-docs-guide-btn" class="rf-mini-btn" type="button">Open Guide ▸</button>
           </div>
+          <div id="rf-docs-cell-list" class="rf-docs-cell-list"></div>
         </div>
         <div class="rf-tutor-bar">
           <button id="rf-play-lesson-btn" class="rf-btn rf-primary" type="button">Region Lesson</button>
@@ -830,6 +827,24 @@
       <button id="rf-lib-tab-sheets" class="rf-seg-btn" type="button">📄 Data Sheets</button>
     </div>
     <div id="rf-lib-body" class="rf-lib-body"></div>
+  </div>
+</div>
+
+<div id="rf-cell-guide" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rf-guide-title">
+  <div class="rf-sheet-card rf-guide-card">
+    <div class="rf-sheet-head">
+      <strong id="rf-guide-title">📖 DRAM Cell Field Guide</strong>
+      <button id="rf-guide-close" class="rf-btn" type="button">Close</button>
+    </div>
+    <div class="rf-guide-layout">
+      <nav id="rf-guide-nav" class="rf-guide-nav" aria-label="DRAM cell types"></nav>
+      <article id="rf-guide-body" class="rf-guide-body" aria-live="polite"></article>
+    </div>
+    <div class="rf-sheet-foot rf-guide-foot">
+      <button id="rf-guide-prev" class="rf-btn" type="button">◀ Prev</button>
+      <span id="rf-guide-page" class="mono rf-guide-page">1 / 8</span>
+      <button id="rf-guide-next" class="rf-btn rf-primary" type="button">Next ▶</button>
+    </div>
   </div>
 </div>
 </body>
