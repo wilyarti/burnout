@@ -270,7 +270,7 @@ export function createRefreshWorkspace({
       ghostBtn.classList.toggle('is-on', derived.ghostActive);
       ghostBtn.setAttribute('aria-pressed', derived.ghostActive ? 'true' : 'false');
     }
-    if (regsPanelEl) regsPanelEl.hidden = !derived.regsOpen;
+    if (regsPanelEl && !regsPanelEl.closest('#rf-pane-regs')) regsPanelEl.hidden = !derived.regsOpen;
     if (regsToggleBtn) {
       regsToggleBtn.classList.toggle('is-on', derived.regsOpen);
       regsToggleBtn.setAttribute('aria-pressed', derived.regsOpen ? 'true' : 'false');

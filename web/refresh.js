@@ -5,7 +5,7 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.202';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
 import { createMemTreeController } from './refresh_memtree.js?v=20261221.211';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
@@ -1457,6 +1457,8 @@ function syncDroneAsmCanvas() {
   const n = ex.rf_prog_len();
   const lines = [];
   for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
+  // Ensure live drone registers (t0, t1, t2, t3, a0) always render in the WASM LED view
+  lines.push('add x0, t0, t1', 'add x0, t2, t3', 'add x0, a0, x0');
   const rid = typeof ex.mt_w_active_region === 'function' ? ex.mt_w_active_region() : 2;
   const unitBits = rid === 0 ? 1 : (rid === 1 ? 4 : (rid <= 4 ? 8 : (rid === 5 ? 16 : 32)));
   const initRegs = [];
@@ -1514,7 +1516,7 @@ function popcount8Js(v) {
   return c;
 }
 
-function recordRegHint(op, rd, rs1, imm) {
+function recordRegHint(op, rd, rs1, imm, forceAuto = false) {
   if (!rd || rd === 0) return;
   if (op === 4 && rs1 === 3) {
     const map = {
@@ -1522,9 +1524,20 @@ function recordRegHint(op, rd, rs1, imm) {
       24: 'cell', 28: 'val', 44: 'bank', 48: 'moved',
       52: 'scan', 56: 'stress',
     };
-    regAutoHint.set(rd, map[imm] || 'num');
+    const nextMode = map[imm] || 'num';
+    regAutoHint.set(rd, nextMode);
+    if (forceAuto) {
+      regUserMode.set(rd, 'auto');
+      const rowObj = regDecoderRows.get(rd);
+      if (rowObj && rowObj.sel) rowObj.sel.value = 'auto';
+    }
   } else if (op === 0) {
     regAutoHint.set(rd, ((rd === 5 || rd === 6) && imm >= 0 && imm <= 3) ? 'dir' : 'num');
+    if (forceAuto) {
+      regUserMode.set(rd, 'auto');
+      const rowObj = regDecoderRows.get(rd);
+      if (rowObj && rowObj.sel) rowObj.sel.value = 'auto';
+    }
   } else if (op === 1 || op === 2 || op === 3 || op === 12 || op === 13 || op === 14 || op === 15 || op === 16) {
     regAutoHint.set(rd, 'num');
   }
@@ -1629,6 +1642,21 @@ function renderRegDecoder() {
     const autoTag = (userMode === 'auto' && autoMode !== 'num') ? `${autoMode.toUpperCase()}: ` : '';
     rowObj.valEl.textContent = autoTag + dec.text;
     rowObj.valEl.className = 'rf-reg-dec-val is-' + dec.tone;
+  }
+  const miniTxt = $('rf-reg-mini-txt');
+  if (miniTxt) {
+    const parts = [];
+    for (const r of DECODER_REGS) {
+      const raw = ex.rf_reg(r) >>> 0;
+      const userMode = regUserMode.get(r) || 'auto';
+      const autoMode = regAutoHint.get(r) || 'num';
+      const effMode = userMode === 'auto' ? autoMode : userMode;
+      if (effMode !== 'num' || raw !== 0) {
+        const dec = decodeRegValue(raw, effMode);
+        parts.push(`${regName(r)}: ${dec.text}`);
+      }
+    }
+    miniTxt.textContent = parts.length ? parts.join('  ·  ') : 'All regs 0 — run a sensor op to decode.';
   }
 }
 
@@ -2590,6 +2618,98 @@ function makeJumpTargetRow(fWrap) {
   fWrap.append(makeFieldRow('Jump to', wrap, 'Each line is 4 bytes — picking a line computes the byte offset automatically.'));
 }
 
+/* --- IDE-style Op Categories (Load/Store, Bitwise & Math, Branching) & Compact Snippet Bar --- */
+const OP_CAT_LIST = [
+  { key: 'ls',  label: 'Load / Store' },
+  { key: 'bit', label: 'Bitwise & Math' },
+  { key: 'br',  label: 'Branching' },
+];
+function opCategory(opIdx) {
+  if (opIdx === 0 || opIdx === 4 || opIdx === 5 || opIdx >= 18) return 'ls';
+  if (opIdx === 1 || opIdx === 2 || opIdx === 3 || (opIdx >= 12 && opIdx <= 16)) return 'bit';
+  return 'br';
+}
+function presetGroupLabel(p) {
+  if (p.op === 4 && p.rs1 === 3) return 'Sensors (lw)';
+  if ((p.op === 5 && p.rs1 === 3) || p.op === 0 || p.op >= 18) return 'Drone & Direction';
+  if (p.op === 12 || p.op === 13 || p.op === 14 || p.op === 15 || p.op === 16) return 'Bitwise';
+  return 'Loops & Counters';
+}
+function isPinnedPreset(p) {
+  if (p.op === 5 && p.rs1 === 3 && (p.imm === 4 || p.imm === 0)) return true; // Repair, Move
+  if (p.op === 4 && p.rs1 === 3 && (p.imm === 8 || p.imm === 24)) return true; // SENSE, CELL
+  return false;
+}
+function shortPinLabel(p) {
+  if (p.op === 5 && p.imm === 4) return 'Repair';
+  if (p.op === 5 && p.imm === 0) return 'Move';
+  if (p.op === 4 && p.imm === 8) return 'SENSE';
+  if (p.op === 4 && p.imm === 24) return 'CELL';
+  return p.title || p.label;
+}
+function renderSnippetBar(pWrap, selEl, presetList, loopOff, currentDraft, entriesOut, onSelect, onInstant) {
+  pWrap.replaceChildren();
+  entriesOut.length = 0;
+  const unlocked = [];
+  for (const p of presetList) {
+    const immVal = p.autoLoop ? loopOff : p.imm;
+    if (!ex.rf_op_unlocked(p.op, p.rs1, immVal)) continue;
+    unlocked.push({ p, immVal });
+  }
+  const matchFn = (p, immVal) => {
+    if (currentDraft.op !== p.op || currentDraft.rs1 !== p.rs1) return false;
+    if (p.op === 0) return currentDraft.imm >= 0 && currentDraft.imm <= 3 && (currentDraft.rd === 5 || currentDraft.rd === 6);
+    if (p.op === 5 && p.imm === 0) return currentDraft.imm === 0;
+    return currentDraft.rd === p.rd && currentDraft.rs2 === p.rs2 && currentDraft.imm === immVal;
+  };
+  for (const { p, immVal } of unlocked) {
+    if (!isPinnedPreset(p)) continue;
+    const isMatch = matchFn(p, immVal);
+    const chip = h('button', 'rf-pin-chip mono' + (isMatch ? ' is-on' : ''), shortPinLabel(p));
+    chip.type = 'button';
+    chip.title = `${p.title || p.label} (${p.label}) — click to load, double-click to execute`;
+    chip.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    chip.addEventListener('click', () => onSelect({ op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal }));
+    chip.addEventListener('dblclick', () => onInstant({ op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal }));
+    entriesOut.push({ el: chip, preset: p, loopOff });
+    pWrap.append(chip);
+  }
+  if (selEl) {
+    selEl.replaceChildren();
+    const defOpt = h('option', '', 'Snippets ▾');
+    defOpt.value = '';
+    selEl.append(defOpt);
+    const groups = new Map();
+    unlocked.forEach((item, idx) => {
+      const g = presetGroupLabel(item.p);
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g).push({ ...item, idx });
+    });
+    for (const [gLabel, items] of groups.entries()) {
+      const og = document.createElement('optgroup');
+      og.label = gLabel;
+      for (const { p, immVal, idx } of items) {
+        const asmText = p.autoLoop ? (isArm64() ? `b #${immVal}` : `j ${immVal}`) : p.label;
+        const opt = h('option', '', `${p.title || p.label}  (${asmText})`);
+        opt.value = String(idx);
+        og.append(opt);
+      }
+      selEl.append(og);
+    }
+    selEl.onchange = () => {
+      const idx = parseInt(selEl.value, 10);
+      if (!Number.isNaN(idx) && unlocked[idx]) {
+        const { p, immVal } = unlocked[idx];
+        onSelect({ op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal });
+      }
+      selEl.value = '';
+    };
+  }
+}
+
+let sheetOpCat = 'ls';
+let labOpCat = 'ls';
+
 function renderSheet() {
   const isAdd = editIdx < 0;
   const curIdx = getCurrentLineIdx();
@@ -2635,49 +2755,34 @@ function renderSheet() {
     }
   }
 
-  // 1. Quick Actions (click loads into Modify Params below; double-click inserts immediately in Add mode)
+  // 1. Compact IDE Snippet Bar (4 pinned chips + categorized dropdown)
   const pWrap = $('rf-presets');
-  pWrap.replaceChildren();
-  sheetPresetEntries = [];
   const presetList = isArm64() ? ARM64_PRESETS : PRESETS;
   const loopOff = curIdx > 0 ? -curIdx * 4 : 0;
-  for (const p of presetList) {
-    const immVal = p.autoLoop ? loopOff : p.imm;
-    if (!ex.rf_op_unlocked(p.op, p.rs1, immVal)) continue;
-    const isMatch = isPresetMatch(p, loopOff);
-    const card = h('button', 'rf-preset-card' + (isMatch ? ' is-on' : ''));
-    card.type = 'button';
-    card.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
-    const asmText = p.autoLoop
-      ? (isArm64() ? `b #${immVal}` : `j ${immVal}`)
-      : p.label;
-    card.append(
-      h('span', 'rf-preset-title', p.title || p.label),
-      h('span', 'rf-preset-asm mono', asmText),
-    );
-    card.addEventListener('click', () => {
-      draft = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
-      renderSheet();
-    });
-    card.addEventListener('dblclick', () => {
-      const next = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
-      draft = next;
-      if (isAdd) commitSheetDraft(next);
-      else renderSheet();
-    });
-    sheetPresetEntries.push({ el: card, preset: p, loopOff });
-    pWrap.append(card);
-  }
+  renderSnippetBar(
+    pWrap, $('rf-sheet-snippet-sel'), presetList, loopOff, draft, sheetPresetEntries,
+    (next) => { draft = next; sheetOpCat = opCategory(next.op); renderSheet(); },
+    (next) => { draft = next; sheetOpCat = opCategory(next.op); if (isAdd) commitSheetDraft(next); else renderSheet(); }
+  );
 
-  // 2. Operation Picker (icon + mnemonic + plain-English hint)
+  // 2. Categorized Operation Picker (Load/Store | Bitwise & Math | Branching)
+  const catWrap = $('rf-sheet-cat-tabs');
+  if (catWrap) {
+    catWrap.querySelectorAll('.rf-op-cat-btn').forEach((btn) => {
+      const key = btn.dataset.opCat;
+      btn.classList.toggle('is-on', sheetOpCat === key);
+      btn.onclick = () => { sheetOpCat = key; renderSheet(); };
+    });
+  }
   const oWrap = $('rf-ops');
   oWrap.replaceChildren();
   const opLabels = isArm64() ? ARM64_OPS : OPS;
   opLabels.forEach((name, idx) => {
+    if (opCategory(idx) !== sheetOpCat) return;
     const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : (idx === 18 ? 1 : 0));
     const testRs1 = (idx === 4 || idx === 5 || idx >= 18) ? 3 : 0;
     if (!ex.rf_op_unlocked(idx, testRs1, testImm)) return;
-    const b = h('button', 'rf-op-card' + (draft.op === idx ? ' is-on' : ''));
+    const b = h('button', 'rf-op-pill' + (draft.op === idx ? ' is-on' : ''));
     b.type = 'button';
     const ic = makeOpIcon(name, 'op-ic rf-op-ic');
     if (ic) b.append(ic);
@@ -2962,6 +3067,7 @@ function openSheet(idx, insertBefore = -1) {
   } else {
     draft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
   }
+  sheetOpCat = opCategory(draft.op);
   renderSheet();
   if (workspace) workspace.openInstrOverlay('rf-sheet'); else $('rf-sheet').hidden = false;
 }
@@ -3033,7 +3139,7 @@ function execLabCommand(cmd) {
     branchNote = 'Control-flow op tested · program PC unchanged in Lab mode';
   }
 
-  recordRegHint(cmd.op, cmd.rd, cmd.rs1, cmd.imm);
+  recordRegHint(cmd.op, cmd.rd, cmd.rs1, cmd.imm, true);
   const st = ex.rf_exec_immediate(cmd.op, cmd.rd, cmd.rs1, cmd.rs2, cmd.imm);
   droneStepCount++;
 
@@ -3120,46 +3226,31 @@ function renderLabPane() {
   const curIdx = ex.rf_prog_len();
   const loopOff = curIdx > 0 ? -curIdx * 4 : 0;
 
-  // 1. Quick Actions (click loads into params; double-click executes immediately)
-  pWrap.replaceChildren();
-  labPresetEntries = [];
+  // 1. Compact IDE Snippet Bar (4 pinned chips + categorized dropdown)
   const presetList = isArm64() ? ARM64_PRESETS : PRESETS;
-  for (const p of presetList) {
-    const immVal = p.autoLoop ? loopOff : p.imm;
-    if (!ex.rf_op_unlocked(p.op, p.rs1, immVal)) continue;
-    const isMatch = isLabPresetMatch(p, loopOff);
-    const card = h('button', 'rf-preset-card' + (isMatch ? ' is-on' : ''));
-    card.type = 'button';
-    card.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
-    const asmText = p.autoLoop
-      ? (isArm64() ? `b #${immVal}` : `j ${immVal}`)
-      : p.label;
-    card.append(
-      h('span', 'rf-preset-title', p.title || p.label),
-      h('span', 'rf-preset-asm mono', asmText),
-    );
-    card.addEventListener('click', () => {
-      labDraft = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
-      renderLabPane();
-    });
-    card.addEventListener('dblclick', () => {
-      const next = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
-      labDraft = next;
-      renderLabPane();
-      execLabCommand(next);
-    });
-    labPresetEntries.push({ el: card, preset: p, loopOff });
-    pWrap.append(card);
-  }
+  renderSnippetBar(
+    pWrap, $('rf-lab-snippet-sel'), presetList, loopOff, labDraft, labPresetEntries,
+    (next) => { labDraft = next; labOpCat = opCategory(next.op); renderLabPane(); },
+    (next) => { labDraft = next; labOpCat = opCategory(next.op); renderLabPane(); execLabCommand(next); }
+  );
 
-  // 2. Operation Picker
+  // 2. Categorized Operation Picker (Load/Store | Bitwise & Math | Branching)
+  const catWrap = $('rf-lab-cat-tabs');
+  if (catWrap) {
+    catWrap.querySelectorAll('.rf-op-cat-btn').forEach((btn) => {
+      const key = btn.dataset.opCat;
+      btn.classList.toggle('is-on', labOpCat === key);
+      btn.onclick = () => { labOpCat = key; renderLabPane(); };
+    });
+  }
   oWrap.replaceChildren();
   const opLabels = isArm64() ? ARM64_OPS : OPS;
   opLabels.forEach((name, idx) => {
+    if (opCategory(idx) !== labOpCat) return;
     const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : (idx === 18 ? 1 : 0));
     const testRs1 = (idx === 4 || idx === 5 || idx >= 18) ? 3 : 0;
     if (!ex.rf_op_unlocked(idx, testRs1, testImm)) return;
-    const b = h('button', 'rf-op-card' + (labDraft.op === idx ? ' is-on' : ''));
+    const b = h('button', 'rf-op-pill' + (labDraft.op === idx ? ' is-on' : ''));
     b.type = 'button';
     const ic = makeOpIcon(name, 'op-ic rf-op-ic');
     if (ic) b.append(ic);
@@ -3323,7 +3414,7 @@ function renderLabPane() {
       for (const s of unlockedRead) {
         const b = h('button', 'rf-slot-chip mono' + (labDraft.imm === s.imm ? ' is-on' : ''), s.name);
         b.type = 'button';
-        b.addEventListener('click', () => { labDraft.imm = s.imm; renderLabPane(); });
+        b.addEventListener('click', () => { labDraft.imm = s.imm; if (!labDraft.rd) labDraft.rd = 6; renderLabPane(); });
         slotsWrap.append(b);
       }
       fWrap.append(makeFieldRow('Sensor', slotsWrap, activeSlot ? activeSlot.hint : ''));
@@ -4500,7 +4591,7 @@ async function boot() {
   }
 
   const setPlayTab = (tab) => {
-    activePlayTab = (tab === 'lab' || tab === 'macros' || tab === 'docs') ? tab : 'code';
+    activePlayTab = (tab === 'lab' || tab === 'macros' || tab === 'docs' || tab === 'regs') ? tab : 'code';
     const playEl = $('rf-screen-play');
     if (playEl) playEl.dataset.playTab = activePlayTab;
     const tabs = [
@@ -4508,6 +4599,7 @@ async function boot() {
       ['lab', $('rf-tab-lab'), $('rf-pane-lab')],
       ['macros', $('rf-tab-macros'), $('rf-pane-macros')],
       ['docs', $('rf-tab-docs'), $('rf-pane-docs')],
+      ['regs', $('rf-tab-regs'), $('rf-pane-regs')],
     ];
     for (const [key, btn, pane] of tabs) {
       const on = activePlayTab === key;
@@ -4529,6 +4621,8 @@ async function boot() {
   $('rf-tab-lab')?.addEventListener('click', () => setPlayTab('lab'));
   $('rf-tab-macros')?.addEventListener('click', () => setPlayTab('macros'));
   $('rf-tab-docs')?.addEventListener('click', () => setPlayTab('docs'));
+  $('rf-tab-regs')?.addEventListener('click', () => setPlayTab('regs'));
+  $('rf-reg-mini-open')?.addEventListener('click', () => setPlayTab('regs'));
 
   $('rf-lab-run')?.addEventListener('click', () => execLabCommand(labDraft));
   $('rf-lab-insert')?.addEventListener('click', () => {
