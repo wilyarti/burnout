@@ -1959,3 +1959,12 @@ body.is-mp-child .bcx-pill {
 }
 
 body.is-standalone .bcx-back { display: none !important; }
+
+@media (min-width: 980px) {
+  .bcx-app {
+    max-width: 820px;
+  }
+  body.is-mp-child .bcx-app {
+    max-width: none;
+  }
+}

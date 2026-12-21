@@ -3512,9 +3512,15 @@ function openMultiplayer() {
   populateMpUserSelects();
   const u1 = $('bcx-mp-user-1')?.value || '';
   const u2 = $('bcx-mp-user-2')?.value || '';
-  const base = window.location.pathname;
-  $('bcx-mp-frame-1').src = `${base}?mp=1&slot=1&user=${encodeURIComponent(u1)}`;
-  $('bcx-mp-frame-2').src = `${base}?mp=1&slot=2&user=${encodeURIComponent(u2)}`;
+  const mkUrl = (slot, user) => {
+    const u = new URL(window.location.href);
+    u.searchParams.set('mp', '1');
+    u.searchParams.set('slot', String(slot));
+    u.searchParams.set('user', user);
+    return u.toString();
+  };
+  $('bcx-mp-frame-1').src = mkUrl(1, u1);
+  $('bcx-mp-frame-2').src = mkUrl(2, u2);
   $('bcx-mp-host').hidden = false;
   mpHostOpen = true;
 }
