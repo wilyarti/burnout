@@ -531,6 +531,11 @@ function ensureBlocksSynced() {
 
 /* Drone mining feeds the shared single-currency Byte bank */
 function stepDroneTick() {
+  const pcBefore = ex.rf_pc() >>> 0;
+  const idxBefore = pcBefore >> 2;
+  if (pcBefore < 256 && idxBefore < ex.rf_prog_len()) {
+    recordRegHint(ex.rf_instr_op(idxBefore), ex.rf_instr_rd(idxBefore), ex.rf_instr_rs1(idxBefore), ex.rf_instr_imm(idxBefore));
+  }
   const before = ex.rf_bank_power() >>> 0;
   const st = ex.rf_step();
   droneStepCount++;
@@ -1470,6 +1475,161 @@ function syncDroneAsmCanvas() {
     selectedTrace: -1,
     hideBits: true,
   });
+  renderRegDecoder();
+}
+
+/* --- Live Register Decoder (decodes raw WASM register numbers into hardware meanings) --- */
+const DECODER_REGS = [5, 6, 7, 28, 10]; // t0, t1, t2, t3, a0
+const REG_DECODE_MODES = [
+  ['auto',    'Auto'],
+  ['cell',    'CELL'],
+  ['sense',   'SENSE'],
+  ['dir',     'DIR'],
+  ['rowmask', 'ROWMASK'],
+  ['scan',    'SCAN'],
+  ['moved',   'MOVED'],
+  ['ticks',   'TICKS'],
+  ['posx',    'POSX'],
+  ['val',     'VAL'],
+  ['stress',  'STRESS'],
+  ['bank',    'BANK'],
+  ['num',     'Num'],
+];
+const CELL_DECODE_TABLE = [
+  { label: 'Soft',      detail: '+1 B/t · 1-hit',        tone: 'info' },
+  { label: '◆ Deep',    detail: '+2 B/t · 2-hit',        tone: 'warn' },
+  { label: '⚡ Leaky',  detail: '+3 B/t · 3× fade',      tone: 'warn' },
+  { label: '∞ Coupled', detail: '+3 B/t w/ L+R lit',     tone: 'info' },
+  { label: '⇄ Toggle',  detail: 'flips on↔off',          tone: 'warn' },
+  { label: '★ Dense',   detail: 'popcount bonus',        tone: 'ok'   },
+  { label: '✕ Short',   detail: '-4 pwr · skip!',        tone: 'bad'  },
+];
+const regAutoHint = new Map();
+const regUserMode = new Map();
+const regDecoderRows = new Map();
+
+function popcount8Js(v) {
+  let x = v & 0xFF, c = 0;
+  while (x) { c += x & 1; x >>= 1; }
+  return c;
+}
+
+function recordRegHint(op, rd, rs1, imm) {
+  if (!rd || rd === 0) return;
+  if (op === 4 && rs1 === 3) {
+    const map = {
+      8: 'sense', 12: 'ticks', 16: 'posx', 20: 'rowmask',
+      24: 'cell', 28: 'val', 44: 'bank', 48: 'moved',
+      52: 'scan', 56: 'stress',
+    };
+    regAutoHint.set(rd, map[imm] || 'num');
+  } else if (op === 0) {
+    regAutoHint.set(rd, ((rd === 5 || rd === 6) && imm >= 0 && imm <= 3) ? 'dir' : 'num');
+  } else if (op === 1 || op === 2 || op === 3 || op === 12 || op === 13 || op === 14 || op === 15 || op === 16) {
+    regAutoHint.set(rd, 'num');
+  }
+}
+
+function decodeRegValue(rawVal, mode) {
+  const u = rawVal >>> 0;
+  const s = rawVal | 0;
+  const w = ex ? Math.max(1, ex.rf_w()) : 4;
+  if (mode === 'cell') {
+    const c = CELL_DECODE_TABLE[u];
+    if (c) return { text: `${c.label} (${c.detail})`, tone: c.tone };
+    return { text: `Unknown cell (${u})`, tone: 'muted' };
+  }
+  if (mode === 'sense') {
+    if (s === -1 || u === 0xFFFFFFFF) return { text: '✕ Short / Dud (-1)', tone: 'bad' };
+    if (u === 1) return { text: '✓ Healthy / Lit (1)', tone: 'ok' };
+    if (u === 0) return { text: '○ Faded / Dark (0)', tone: 'muted' };
+    return { text: `Sense ${s}`, tone: 'muted' };
+  }
+  if (mode === 'dir') {
+    const d = u & 3;
+    return { text: `${DIR_ARROWS[d]} ${DIRS[d]} (${d})`, tone: 'info' };
+  }
+  if (mode === 'rowmask') {
+    const mask = u & ((1 << w) - 1);
+    const bits = mask.toString(2).padStart(w, '0');
+    const pop = popcount8Js(mask);
+    return { text: `0b${bits} (${pop}/${w} lit)`, tone: pop === w ? 'ok' : 'info' };
+  }
+  if (mode === 'scan') {
+    const blocked = [];
+    if (u & 1) blocked.push('N');
+    if (u & 2) blocked.push('E');
+    if (u & 4) blocked.push('S');
+    if (u & 8) blocked.push('W');
+    return blocked.length
+      ? { text: `⚠ Blocked: ${blocked.join(', ')}`, tone: 'bad' }
+      : { text: '✓ All 4 dirs clear', tone: 'ok' };
+  }
+  if (mode === 'moved') {
+    return u ? { text: '✓ Moved OK (1)', tone: 'ok' } : { text: '⚠ Blocked (0)', tone: 'bad' };
+  }
+  if (mode === 'ticks') {
+    return u > 0 ? { text: `${u}t charge left`, tone: u <= 3 ? 'warn' : 'ok' } : { text: '0t (Faded)', tone: 'muted' };
+  }
+  if (mode === 'posx') {
+    return { text: `Col x = ${u}`, tone: 'info' };
+  }
+  if (mode === 'val') {
+    const b = u & 0xFF;
+    const pop = popcount8Js(b);
+    return { text: `0x${b.toString(16).toUpperCase().padStart(2, '0')} (${pop} bits · +${pop} B)`, tone: 'ok' };
+  }
+  if (mode === 'stress') {
+    const st = u >= 75 ? '⚠ Overheated' : (u >= 40 ? 'Warm' : 'Nominal');
+    return { text: `${u}% · ${st}`, tone: u >= 75 ? 'bad' : (u >= 40 ? 'warn' : 'ok') };
+  }
+  if (mode === 'bank') {
+    return { text: `DRAM Bank ${u & 1}`, tone: 'info' };
+  }
+  if (s < 0) return { text: `${s} (0x${(u & 0xFF).toString(16).toUpperCase().padStart(2, '0')})`, tone: 'muted' };
+  if (u === 0) return { text: '0', tone: 'muted' };
+  return { text: `${u} · 0x${u.toString(16).toUpperCase().padStart(2, '0')}`, tone: 'muted' };
+}
+
+function renderRegDecoder() {
+  const wrap = $('rf-reg-dec-rows');
+  if (!wrap || !ex) return;
+  for (const r of DECODER_REGS) {
+    let rowObj = regDecoderRows.get(r);
+    if (!rowObj) {
+      const row = h('div', 'rf-reg-dec-row');
+      const nameEl = h('span', 'rf-reg-dec-name mono', regName(r));
+      const rawEl = h('span', 'rf-reg-dec-raw mono', '0');
+      const valEl = h('span', 'rf-reg-dec-val', '0');
+      const sel = h('select', 'rf-reg-dec-sel mono');
+      sel.setAttribute('aria-label', `Decode format for ${regName(r)}`);
+      for (const [mv, ml] of REG_DECODE_MODES) {
+        const opt = h('option', '', ml);
+        opt.value = mv;
+        sel.append(opt);
+      }
+      sel.value = regUserMode.get(r) || 'auto';
+      sel.addEventListener('change', () => {
+        regUserMode.set(r, sel.value);
+        renderRegDecoder();
+      });
+      row.append(nameEl, rawEl, valEl, sel);
+      wrap.append(row);
+      rowObj = { row, nameEl, rawEl, valEl, sel };
+      regDecoderRows.set(r, rowObj);
+    }
+    const raw = ex.rf_reg(r) >>> 0;
+    const signed = raw | 0;
+    const userMode = regUserMode.get(r) || 'auto';
+    const autoMode = regAutoHint.get(r) || 'num';
+    const effMode = userMode === 'auto' ? autoMode : userMode;
+    const dec = decodeRegValue(raw, effMode);
+    rowObj.nameEl.textContent = regName(r);
+    rowObj.rawEl.textContent = signed === -1 ? '-1' : String(raw);
+    const autoTag = (userMode === 'auto' && autoMode !== 'num') ? `${autoMode.toUpperCase()}: ` : '';
+    rowObj.valEl.textContent = autoTag + dec.text;
+    rowObj.valEl.className = 'rf-reg-dec-val is-' + dec.tone;
+  }
 }
 
 function renderProgram() {
@@ -2808,6 +2968,457 @@ function openSheet(idx, insertBefore = -1) {
 
 function closeSheet() { if (workspace) workspace.closeOverlay(); else $('rf-sheet').hidden = true; insertAtIdx = -1; }
 
+/* --- Experimentation Lab Tab (Immediate Single-Instruction Runner) --- */
+let labDraft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
+let labPresetEntries = [];
+
+function isLabPresetMatch(p, loopOff) {
+  const immVal = p.autoLoop ? loopOff : p.imm;
+  if (labDraft.op !== p.op || labDraft.rs1 !== p.rs1) return false;
+  if (p.op === 0) return labDraft.imm >= 0 && labDraft.imm <= 3 && (labDraft.rd === 5 || labDraft.rd === 6);
+  if (p.op === 5 && p.imm === 0) return labDraft.imm === 0;
+  return labDraft.rd === p.rd && labDraft.rs2 === p.rs2 && labDraft.imm === immVal;
+}
+
+function updateLabPreview() {
+  const prevEl = $('rf-lab-preview');
+  if (!prevEl || !ex) return;
+  const ok = !!ex.rf_op_unlocked(labDraft.op, labDraft.rs1, labDraft.imm);
+  prevEl.textContent = ok ? fmtDraft(labDraft) : fmtDraft(labDraft) + '  (locked)';
+  const descEl = $('rf-lab-desc');
+  if (descEl) {
+    descEl.textContent = ok
+      ? describeDraft(labDraft)
+      : 'This combination is still locked — unlock more instructions in Upgrades or the Memory Tree.';
+    descEl.classList.toggle('is-locked', !ok);
+  }
+  const runBtn = $('rf-lab-run');
+  if (runBtn) runBtn.disabled = !ok;
+  const insBtn = $('rf-lab-insert');
+  if (insBtn) insBtn.disabled = !ok;
+  for (const entry of labPresetEntries) {
+    const matched = isLabPresetMatch(entry.preset, entry.loopOff);
+    entry.el.classList.toggle('is-on', matched);
+    entry.el.setAttribute('aria-pressed', matched ? 'true' : 'false');
+  }
+}
+
+function execLabCommand(cmd) {
+  if (!ex || typeof ex.rf_exec_immediate !== 'function') return;
+  if (!ex.rf_op_unlocked(cmd.op, cmd.rs1, cmd.imm)) {
+    showBanner('That instruction is still locked.', false);
+    return;
+  }
+  if (running) { userPaused = true; stopRun(); }
+
+  const prevX = ex.rf_drone_x(), prevY = ex.rf_drone_y();
+  const w = ex.rf_w();
+  const prevCell = prevY * w + prevX;
+  const prevTtl = ex.rf_cell_ttl(prevCell);
+  const prevOre = ex.rf_cell_ore(prevCell);
+  const prevRdVal = cmd.rd ? (ex.rf_reg(cmd.rd) >>> 0) : 0;
+  const prevBank = ex.rf_bank_power() >>> 0;
+
+  // Evaluate branch condition before stepping (PC is preserved on immediate run)
+  let branchNote = '';
+  if (cmd.op >= 6 && cmd.op <= 9) {
+    const a = ex.rf_reg(cmd.rs1) >>> 0;
+    const b = ex.rf_reg(cmd.rs2) >>> 0;
+    const taken = cmd.op === 6 ? (a === b)
+      : cmd.op === 7 ? (a !== b)
+      : cmd.op === 8 ? ((a | 0) < (b | 0))
+      : ((a | 0) >= (b | 0));
+    branchNote = `Condition ${taken ? 'TAKEN (true)' : 'NOT TAKEN (false)'} · program PC unchanged`;
+  } else if (cmd.op === 11 || cmd.op === 10 || cmd.op === 17) {
+    branchNote = 'Control-flow op tested · program PC unchanged in Lab mode';
+  }
+
+  recordRegHint(cmd.op, cmd.rd, cmd.rs1, cmd.imm);
+  const st = ex.rf_exec_immediate(cmd.op, cmd.rd, cmd.rs1, cmd.rs2, cmd.imm);
+  droneStepCount++;
+
+  const afterBank = ex.rf_bank_power() >>> 0;
+  if (afterBank > prevBank && ex.mt_w_add_bytes) {
+    ex.mt_w_add_bytes(afterBank - prevBank);
+    if (memTree) memTree.syncExternalBytes(true);
+  }
+
+  const asm = fmtDraft(cmd);
+  let msg = '';
+  let tone = 'info';
+
+  if (cmd.op === 4 && cmd.rs1 === 3) {
+    const afterVal = ex.rf_reg(cmd.rd) >>> 0;
+    const mode = regAutoHint.get(cmd.rd) || 'num';
+    const dec = decodeRegValue(afterVal, mode);
+    msg = `${regName(cmd.rd)} = ${(afterVal | 0) === -1 ? -1 : afterVal} → ${dec.text}`;
+    tone = dec.tone;
+  } else if (cmd.op === 5 && cmd.rs1 === 3 && cmd.imm === 4) {
+    const afterTtl = ex.rf_cell_ttl(prevCell);
+    const oreInfo = CELL_DECODE_TABLE[prevOre] || CELL_DECODE_TABLE[0];
+    if (prevOre === 6) {
+      msg = `✕ Hit Short at (${prevX}, ${prevY}) · -4 power (skip Shorts!)`;
+      tone = 'bad';
+    } else if (prevOre === 1 && prevTtl === 0 && afterTtl === 0) {
+      msg = `◆ Deep cell (${prevX}, ${prevY}) · hit 1/2 — run REPAIR once more to light`;
+      tone = 'warn';
+    } else if (prevOre === 4 && prevTtl > 0 && afterTtl === 0) {
+      msg = `⇄ Toggle cell (${prevX}, ${prevY}) flipped OFF`;
+      tone = 'warn';
+    } else {
+      msg = `✓ Repaired (${prevX}, ${prevY}) · ${oreInfo.label} (${afterTtl}t charge)`;
+      tone = 'ok';
+    }
+  } else if (cmd.op === 5 && cmd.rs1 === 3 && cmd.imm === 0) {
+    const nx = ex.rf_drone_x(), ny = ex.rf_drone_y();
+    const dir = (ex.rf_reg(cmd.rs2) >>> 0) & 3;
+    if (nx === prevX && ny === prevY && (w > 1 || ex.rf_h() > 1)) {
+      msg = `⚠ Move ${DIR_ARROWS[dir]} ${DIRS[dir]} BLOCKED by Glitch · stayed at (${nx}, ${ny})`;
+      tone = 'bad';
+    } else {
+      const nextOre = CELL_DECODE_TABLE[ex.rf_cell_ore(ny * w + nx)] || CELL_DECODE_TABLE[0];
+      msg = `Moved ${DIR_ARROWS[dir]} ${DIRS[dir]} → (${nx}, ${ny}) · under drone: ${nextOre.label}`;
+      tone = 'ok';
+    }
+  } else if (branchNote) {
+    msg = branchNote;
+    tone = 'info';
+  } else if (cmd.rd && cmd.rd !== 0) {
+    const afterVal = ex.rf_reg(cmd.rd) >>> 0;
+    const mode = regAutoHint.get(cmd.rd) || 'num';
+    const dec = decodeRegValue(afterVal, mode);
+    msg = `${regName(cmd.rd)}: ${prevRdVal} → ${afterVal} (${dec.text})`;
+    tone = 'ok';
+  } else {
+    msg = `Executed · drone at (${ex.rf_drone_x()}, ${ex.rf_drone_y()})`;
+    tone = 'ok';
+  }
+
+  const resEl = $('rf-lab-result');
+  if (resEl) {
+    resEl.className = 'rf-lab-result mono is-' + tone;
+    resEl.replaceChildren(
+      h('span', 'rf-lab-res-tag', asm),
+      h('span', 'rf-lab-res-msg', msg),
+    );
+  }
+
+  capturePopup(performance.now());
+  const wdir = ex.rf_last_wrap();
+  if (wdir) wrapAnim = { dir: wdir, startTs: performance.now() };
+  saveProgress();
+  renderAll();
+  if (st !== 0) handleStopStatus(st);
+}
+
+function renderLabPane() {
+  const pWrap = $('rf-lab-presets');
+  const oWrap = $('rf-lab-ops');
+  const fWrap = $('rf-lab-fields');
+  if (!pWrap || !oWrap || !fWrap || !ex) return;
+
+  const curIdx = ex.rf_prog_len();
+  const loopOff = curIdx > 0 ? -curIdx * 4 : 0;
+
+  // 1. Quick Actions (click loads into params; double-click executes immediately)
+  pWrap.replaceChildren();
+  labPresetEntries = [];
+  const presetList = isArm64() ? ARM64_PRESETS : PRESETS;
+  for (const p of presetList) {
+    const immVal = p.autoLoop ? loopOff : p.imm;
+    if (!ex.rf_op_unlocked(p.op, p.rs1, immVal)) continue;
+    const isMatch = isLabPresetMatch(p, loopOff);
+    const card = h('button', 'rf-preset-card' + (isMatch ? ' is-on' : ''));
+    card.type = 'button';
+    card.setAttribute('aria-pressed', isMatch ? 'true' : 'false');
+    const asmText = p.autoLoop
+      ? (isArm64() ? `b #${immVal}` : `j ${immVal}`)
+      : p.label;
+    card.append(
+      h('span', 'rf-preset-title', p.title || p.label),
+      h('span', 'rf-preset-asm mono', asmText),
+    );
+    card.addEventListener('click', () => {
+      labDraft = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
+      renderLabPane();
+    });
+    card.addEventListener('dblclick', () => {
+      const next = { op: p.op, rd: p.rd, rs1: p.rs1, rs2: p.rs2, imm: immVal };
+      labDraft = next;
+      renderLabPane();
+      execLabCommand(next);
+    });
+    labPresetEntries.push({ el: card, preset: p, loopOff });
+    pWrap.append(card);
+  }
+
+  // 2. Operation Picker
+  oWrap.replaceChildren();
+  const opLabels = isArm64() ? ARM64_OPS : OPS;
+  opLabels.forEach((name, idx) => {
+    const testImm = idx === 5 ? 4 : (idx === 4 ? 8 : (idx === 18 ? 1 : 0));
+    const testRs1 = (idx === 4 || idx === 5 || idx >= 18) ? 3 : 0;
+    if (!ex.rf_op_unlocked(idx, testRs1, testImm)) return;
+    const b = h('button', 'rf-op-card' + (labDraft.op === idx ? ' is-on' : ''));
+    b.type = 'button';
+    const ic = makeOpIcon(name, 'op-ic rf-op-ic');
+    if (ic) b.append(ic);
+    const meta = h('span', 'rf-op-meta');
+    meta.append(
+      h('span', 'rf-op-name mono', name),
+      h('span', 'rf-op-hint', OP_HINTS[idx] || ''),
+    );
+    b.append(meta);
+    b.addEventListener('click', () => {
+      labDraft.op = idx;
+      if (idx === 5) {
+        labDraft.rs1 = 3;
+        if (!ex.rf_op_unlocked(5, 3, labDraft.imm)) labDraft.imm = 4;
+        if (labDraft.imm === 4) labDraft.rs2 = 0;
+        else if (labDraft.rs2 === 0) labDraft.rs2 = 5;
+      } else if (idx === 4) {
+        labDraft.rs1 = 3;
+        if (labDraft.rd === 0) labDraft.rd = 6;
+        if (!ex.rf_op_unlocked(4, 3, labDraft.imm)) labDraft.imm = 8;
+      } else if (idx === 0) {
+        if (labDraft.rd === 0) labDraft.rd = 5;
+        if (labDraft.imm < 0 || labDraft.imm > 16) labDraft.imm = 1;
+      } else if (idx === 11) {
+        labDraft.imm = loopOff;
+      } else if (idx >= 6 && idx <= 9) {
+        if (labDraft.rs1 === 0) labDraft.rs1 = 7;
+        labDraft.imm = curIdx > 0 ? loopOff : 8;
+      } else if (idx === 1) {
+        if (labDraft.rd === 0) labDraft.rd = 7;
+        if (labDraft.rs1 === 0) labDraft.rs1 = labDraft.rd;
+        if (labDraft.imm === 0 || labDraft.imm === 4) labDraft.imm = -1;
+      } else if (idx === 10) {
+        labDraft.rd = 1;
+        const firstHelper = ROM_HELPERS.find((x) => ex.rf_op_unlocked(10, 0, x.imm));
+        labDraft.imm = firstHelper ? firstHelper.imm : 8;
+      } else if (idx === 17) {
+        labDraft.rd = 0; labDraft.rs1 = 1; labDraft.imm = 0;
+      } else if (idx === 18) {
+        labDraft.rs1 = 3; labDraft.imm = 1;
+      } else if (idx === 19 || idx === 20) {
+        labDraft.rs1 = 3; labDraft.imm = 4;
+      } else if (idx === 12 || idx === 13 || idx === 14) {
+        if (labDraft.rd === 0) labDraft.rd = 28;
+        if (labDraft.rs1 === 0) labDraft.rs1 = 6;
+        if (labDraft.imm <= 0) labDraft.imm = 1;
+      } else {
+        if (labDraft.rd === 0) labDraft.rd = 5;
+        if (labDraft.rs1 === 0) labDraft.rs1 = 5;
+        if (labDraft.rs2 === 0) labDraft.rs2 = 6;
+      }
+      renderLabPane();
+    });
+    oWrap.append(b);
+  });
+
+  // 3. Context-Aware Parameter Builder (mirrors + Op modal)
+  fWrap.replaceChildren();
+  const stackUnlocked = !!ex.rf_op_unlocked(5, 2, -4);
+  const mkLabNum = (val, min, max, step, onLive) => {
+    const inp = h('input', 'rf-field-num mono');
+    inp.type = 'number';
+    inp.min = String(min);
+    inp.max = String(max);
+    inp.step = String(step);
+    inp.value = String(val);
+    inp.addEventListener('input', () => {
+      const n = parseInt(inp.value, 10);
+      if (!Number.isNaN(n)) onLive(Math.max(min, Math.min(max, n)));
+    });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !$('rf-lab-run')?.disabled) {
+        e.preventDefault();
+        execLabCommand(labDraft);
+      }
+    });
+    return inp;
+  };
+
+  if (labDraft.op === 5) {
+    if (stackUnlocked) {
+      const seg = h('div', 'rf-chip-group');
+      const bIo = h('button', 'rf-slot-chip' + (labDraft.rs1 === 3 ? ' is-on' : ''), 'Drone I/O (gp)');
+      bIo.type = 'button';
+      bIo.addEventListener('click', () => { labDraft.rs1 = 3; labDraft.imm = 4; labDraft.rs2 = 0; renderLabPane(); });
+      const bSp = h('button', 'rf-slot-chip' + (labDraft.rs1 === 2 ? ' is-on' : ''), 'Stack RAM (sp)');
+      bSp.type = 'button';
+      bSp.addEventListener('click', () => { labDraft.rs1 = 2; labDraft.imm = -4; if (labDraft.rs2 === 0) labDraft.rs2 = 5; renderLabPane(); });
+      seg.append(bIo, bSp);
+      fWrap.append(makeFieldRow('Target', seg));
+    } else if (labDraft.rs1 !== 3) {
+      labDraft.rs1 = 3;
+    }
+
+    if (labDraft.rs1 === 3) {
+      const slotsWrap = h('div', 'rf-chip-group');
+      const unlockedWrite = WRITE_SLOTS.filter((s) => ex.rf_op_unlocked(5, 3, s.imm));
+      const activeSlot = unlockedWrite.find((s) => s.imm === labDraft.imm);
+      for (const s of unlockedWrite) {
+        const b = h('button', 'rf-slot-chip mono' + (labDraft.imm === s.imm ? ' is-on' : ''), s.name);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          labDraft.imm = s.imm;
+          if (s.imm === 4) labDraft.rs2 = 0;
+          else if (labDraft.rs2 === 0) labDraft.rs2 = 5;
+          renderLabPane();
+        });
+        slotsWrap.append(b);
+      }
+      fWrap.append(makeFieldRow('Command', slotsWrap, activeSlot ? activeSlot.hint : ''));
+      if (labDraft.imm === 4) {
+        labDraft.rs2 = 0;
+        fWrap.append(h('div', 'rf-field-info', 'No register needed — REPAIR pulses the cell directly under the drone.'));
+      } else {
+        const lbl = labDraft.imm === 0 ? 'Direction reg' : 'Value reg';
+        const hint = labDraft.imm === 0 ? 'Load NORTH/EAST/SOUTH/WEST into this register first using li.' : '';
+        fWrap.append(makeFieldRow(lbl, makeRegSelect(labDraft.rs2, SRC_REG_IDS, (v) => {
+          labDraft.rs2 = v;
+          updateLabPreview();
+        }), hint));
+      }
+    } else {
+      fWrap.append(makeFieldRow('Value reg', makeRegSelect(labDraft.rs2, SRC_REG_IDS, (v) => {
+        labDraft.rs2 = v;
+        updateLabPreview();
+      })));
+      const offRow = h('div', 'rf-num-row');
+      offRow.append(mkLabNum(labDraft.imm, -64, 60, 4, (v) => { labDraft.imm = v; updateLabPreview(); }));
+      for (const q of [-4, -8, -12, -16]) {
+        const b = h('button', 'rf-qchip mono' + (labDraft.imm === q ? ' is-on' : ''), String(q));
+        b.type = 'button';
+        b.addEventListener('click', () => { labDraft.imm = q; renderLabPane(); });
+        offRow.append(b);
+      }
+      fWrap.append(makeFieldRow('Stack offset', offRow, 'Byte offset from sp (multiples of 4).'));
+    }
+  } else if (labDraft.op === 4) {
+    if (stackUnlocked) {
+      const seg = h('div', 'rf-chip-group');
+      const bIo = h('button', 'rf-slot-chip' + (labDraft.rs1 === 3 ? ' is-on' : ''), 'Drone Sensor (gp)');
+      bIo.type = 'button';
+      bIo.addEventListener('click', () => { labDraft.rs1 = 3; labDraft.imm = 8; renderLabPane(); });
+      const bSp = h('button', 'rf-slot-chip' + (labDraft.rs1 === 2 ? ' is-on' : ''), 'Stack RAM (sp)');
+      bSp.type = 'button';
+      bSp.addEventListener('click', () => { labDraft.rs1 = 2; labDraft.imm = -4; renderLabPane(); });
+      seg.append(bIo, bSp);
+      fWrap.append(makeFieldRow('Source', seg));
+    } else if (labDraft.rs1 !== 3) {
+      labDraft.rs1 = 3;
+    }
+
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(labDraft.rd, DATA_REG_IDS, (v) => {
+      labDraft.rd = v;
+      updateLabPreview();
+    })));
+
+    if (labDraft.rs1 === 3) {
+      const slotsWrap = h('div', 'rf-chip-group');
+      const unlockedRead = READ_SLOTS.filter((s) => ex.rf_op_unlocked(4, 3, s.imm));
+      const activeSlot = unlockedRead.find((s) => s.imm === labDraft.imm);
+      for (const s of unlockedRead) {
+        const b = h('button', 'rf-slot-chip mono' + (labDraft.imm === s.imm ? ' is-on' : ''), s.name);
+        b.type = 'button';
+        b.addEventListener('click', () => { labDraft.imm = s.imm; renderLabPane(); });
+        slotsWrap.append(b);
+      }
+      fWrap.append(makeFieldRow('Sensor', slotsWrap, activeSlot ? activeSlot.hint : ''));
+    } else {
+      const offRow = h('div', 'rf-num-row');
+      offRow.append(mkLabNum(labDraft.imm, -64, 60, 4, (v) => { labDraft.imm = v; updateLabPreview(); }));
+      for (const q of [-4, -8, -12, -16]) {
+        const b = h('button', 'rf-qchip mono' + (labDraft.imm === q ? ' is-on' : ''), String(q));
+        b.type = 'button';
+        b.addEventListener('click', () => { labDraft.imm = q; renderLabPane(); });
+        offRow.append(b);
+      }
+      fWrap.append(makeFieldRow('Stack offset', offRow, 'Byte offset from sp (multiples of 4).'));
+    }
+  } else if (labDraft.op === 0) {
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(labDraft.rd, DATA_REG_IDS, (v) => {
+      labDraft.rd = v;
+      updateLabPreview();
+    })));
+    const valWrap = h('div', 'rf-val-stack');
+    const dirRow = h('div', 'rf-chip-group');
+    DIRS.forEach((dName, di) => {
+      const b = h('button', 'rf-slot-chip' + (labDraft.imm === di ? ' is-on' : ''), `${DIR_ARROWS[di]} ${dName} (${di})`);
+      b.type = 'button';
+      b.addEventListener('click', () => { labDraft.imm = di; renderLabPane(); });
+      dirRow.append(b);
+    });
+    const numRow = h('div', 'rf-num-row');
+    numRow.append(mkLabNum(labDraft.imm, -256, 768, 1, (v) => { labDraft.imm = v; updateLabPreview(); }));
+    for (const q of [4, 8, 16]) {
+      const b = h('button', 'rf-qchip mono' + (labDraft.imm === q ? ' is-on' : ''), String(q));
+      b.type = 'button';
+      b.addEventListener('click', () => { labDraft.imm = q; renderLabPane(); });
+      numRow.append(b);
+    }
+    valWrap.append(dirRow, numRow);
+    fWrap.append(makeFieldRow('Value', valWrap, 'Pick a compass direction for MOVE, or enter any counter/constant.'));
+  } else if (labDraft.op >= 6 && labDraft.op <= 9) {
+    const sym = ['==', '≠', '<', '≥'][labDraft.op - 6];
+    const condRow = h('div', 'rf-cond-row');
+    condRow.append(
+      makeRegSelect(labDraft.rs1, SRC_REG_IDS, (v) => { labDraft.rs1 = v; updateLabPreview(); }),
+      h('span', 'rf-cond-op mono', sym),
+      makeRegSelect(labDraft.rs2, SRC_REG_IDS, (v) => { labDraft.rs2 = v; updateLabPreview(); }),
+    );
+    fWrap.append(makeFieldRow('Test if', condRow, 'Tests the branch condition against live registers without altering program PC.'));
+  } else if (labDraft.op === 1 || labDraft.op === 12 || labDraft.op === 13 || labDraft.op === 14) {
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(labDraft.rd, DATA_REG_IDS, (v) => {
+      labDraft.rd = v;
+      updateLabPreview();
+    })));
+    fWrap.append(makeFieldRow('Source reg', makeRegSelect(labDraft.rs1, SRC_REG_IDS, (v) => {
+      labDraft.rs1 = v;
+      updateLabPreview();
+    })));
+    const quick = labDraft.op === 1 ? [-1, 1, -4, 4] : (labDraft.op === 12 ? [1, 3, 7, 15] : [1, 2, 4, 8]);
+    const lbl = labDraft.op === 1 ? 'Add amount' : (labDraft.op === 12 ? 'Bitmask' : 'Shift bits');
+    const numRow = h('div', 'rf-num-row');
+    numRow.append(mkLabNum(labDraft.imm, -256, 768, 1, (v) => { labDraft.imm = v; updateLabPreview(); }));
+    for (const q of quick) {
+      const b = h('button', 'rf-qchip mono' + (labDraft.imm === q ? ' is-on' : ''), (labDraft.op === 1 && q > 0) ? `+${q}` : String(q));
+      b.type = 'button';
+      b.addEventListener('click', () => { labDraft.imm = q; renderLabPane(); });
+      numRow.append(b);
+    }
+    fWrap.append(makeFieldRow(lbl, numRow));
+  } else if (labDraft.op === 2 || labDraft.op === 3 || labDraft.op === 15 || labDraft.op === 16) {
+    fWrap.append(makeFieldRow('Save into', makeRegSelect(labDraft.rd, DATA_REG_IDS, (v) => {
+      labDraft.rd = v;
+      updateLabPreview();
+    })));
+    fWrap.append(makeFieldRow('Left reg', makeRegSelect(labDraft.rs1, SRC_REG_IDS, (v) => {
+      labDraft.rs1 = v;
+      updateLabPreview();
+    })));
+    fWrap.append(makeFieldRow('Right reg', makeRegSelect(labDraft.rs2, SRC_REG_IDS, (v) => {
+      labDraft.rs2 = v;
+      updateLabPreview();
+    })));
+  } else if (labDraft.op === 18) {
+    const dirRow = h('div', 'rf-chip-group');
+    DIRS.forEach((dName, di) => {
+      const b = h('button', 'rf-slot-chip' + ((labDraft.imm & 3) === di ? ' is-on' : ''), `${DIR_ARROWS[di]} ${dName}`);
+      b.type = 'button';
+      b.addEventListener('click', () => { labDraft.imm = di; renderLabPane(); });
+      dirRow.append(b);
+    });
+    fWrap.append(makeFieldRow('Step dir', dirRow, 'Repairs the current cell and steps 1 square in the same tick.'));
+  } else {
+    fWrap.append(h('div', 'rf-field-info', describeDraft(labDraft)));
+  }
+
+  updateLabPreview();
+}
+
 /* --- Keyboard Assembly Parser for Drone Sandbox (RV32I + ARM64 aliases + labels + hex/bin) --- */
 const DRONE_REGS = {
   x0: 0, zero: 0, xzr: 0, ra: 1, x30: 1, lr: 1, sp: 2, gp: 3, x3: 3,
@@ -3679,6 +4290,7 @@ async function boot() {
 
   $('rf-reset').addEventListener('click', () => {
     ex.rf_reset();
+    regAutoHint.clear();
     droneStepCount = 0;
     dirty = false;
     telemetry.emit('sandbox_reset', {});
@@ -3888,11 +4500,12 @@ async function boot() {
   }
 
   const setPlayTab = (tab) => {
-    activePlayTab = (tab === 'macros' || tab === 'docs') ? tab : 'code';
+    activePlayTab = (tab === 'lab' || tab === 'macros' || tab === 'docs') ? tab : 'code';
     const playEl = $('rf-screen-play');
     if (playEl) playEl.dataset.playTab = activePlayTab;
     const tabs = [
       ['code', $('rf-tab-code'), $('rf-pane-code')],
+      ['lab', $('rf-tab-lab'), $('rf-pane-lab')],
       ['macros', $('rf-tab-macros'), $('rf-pane-macros')],
       ['docs', $('rf-tab-docs'), $('rf-pane-docs')],
     ];
@@ -3906,12 +4519,25 @@ async function boot() {
     }
     const drTb = $('rf-tb-drone');
     if (drTb) drTb.hidden = activePlayTab !== 'code';
+    const liveWrap = $('rf-live-machine-wrap');
+    if (liveWrap) liveWrap.hidden = !(activePlayTab === 'code' || activePlayTab === 'lab');
+    if (activePlayTab === 'lab') renderLabPane();
     telemetry.emit('play_tab_change', { tab: activePlayTab });
   };
 
   $('rf-tab-code')?.addEventListener('click', () => setPlayTab('code'));
+  $('rf-tab-lab')?.addEventListener('click', () => setPlayTab('lab'));
   $('rf-tab-macros')?.addEventListener('click', () => setPlayTab('macros'));
   $('rf-tab-docs')?.addEventListener('click', () => setPlayTab('docs'));
+
+  $('rf-lab-run')?.addEventListener('click', () => execLabCommand(labDraft));
+  $('rf-lab-insert')?.addEventListener('click', () => {
+    if (!ex || !ex.rf_op_unlocked(labDraft.op, labDraft.rs1, labDraft.imm)) return;
+    editIdx = -1;
+    insertAtIdx = -1;
+    commitSheetDraft({ ...labDraft });
+    showBanner(`Added "${fmtDraft(labDraft)}" to Code.`, false);
+  });
 
   // Macros & Docs tab action shortcuts
   $('rf-play-lib-btn')?.addEventListener('click', () => $('rf-lib-btn')?.click());

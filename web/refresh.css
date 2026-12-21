@@ -4847,3 +4847,171 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   }
   .rf-guide-nav-txt span { display: none; }
 }
+
+/* --- Experimentation Lab Tab & Live Register Decoder --- */
+.rf-lab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rf-lab-pane[hidden] { display: none; }
+
+.rf-lab-result {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--nk-border, #cbd5e1);
+  background: var(--nk-surface2, #f8fafc);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.rf-lab-result.is-ok   { border-color: #2e7d32; background: #edf7ed; color: #1b5e20; }
+.rf-lab-result.is-warn { border-color: #b45309; background: #fffbeb; color: #92400e; }
+.rf-lab-result.is-bad  { border-color: #c62828; background: #fef2f2; color: #991b1b; }
+.rf-lab-result.is-info { border-color: #2563eb; background: #eff6ff; color: #1e40af; }
+
+.rf-lab-res-tag {
+  display: inline-block;
+  padding: 1px 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: var(--nk-surface, #ffffff);
+  border: 1px solid currentColor;
+  white-space: nowrap;
+}
+.rf-lab-res-msg {
+  flex: 1 1 160px;
+  font-family: inherit;
+}
+
+.rf-lab-presets,
+.rf-lab-ops {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.rf-lab-pane .rf-preset-card,
+.rf-lab-pane .rf-op-card {
+  padding: 5px 7px;
+}
+.rf-lab-pane .rf-preset-title,
+.rf-lab-pane .rf-op-name {
+  font-size: 11.5px;
+}
+.rf-lab-pane .rf-preset-asm,
+.rf-lab-pane .rf-op-hint {
+  font-size: 10.5px;
+}
+
+.rf-lab-exec-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--nk-border, #cbd5e1);
+  background: var(--nk-surface2, #f8fafc);
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+}
+.rf-lab-preview-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.rf-lab-exec-bar .rf-preview {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+.rf-lab-exec-bar .rf-preview-desc {
+  margin-top: 2px;
+  font-size: 11px;
+}
+.rf-lab-exec-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.rf-lab-run-btn {
+  white-space: nowrap;
+  font-weight: 700;
+}
+
+.rf-live-machine-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.rf-live-machine-wrap[hidden] { display: none; }
+
+.rf-reg-decoder {
+  border: 1px solid var(--nk-border, #cbd5e1);
+  background: var(--nk-surface, #ffffff);
+  padding: 6px 8px;
+}
+.rf-reg-dec-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 5px;
+  margin-bottom: 5px;
+  border-bottom: 1px solid var(--nk-border, #cbd5e1);
+}
+.rf-reg-dec-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--nk-text, #1e293b);
+}
+.rf-reg-dec-sub {
+  font-size: 10px;
+  color: var(--nk-text-dim, #64748b);
+}
+.rf-reg-dec-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rf-reg-dec-row {
+  display: grid;
+  grid-template-columns: 32px 34px minmax(0, 1fr) 82px;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+}
+.rf-reg-dec-name {
+  font-weight: 700;
+  color: var(--nk-text, #1e293b);
+}
+.rf-reg-dec-raw {
+  text-align: right;
+  color: var(--nk-text-dim, #64748b);
+  font-size: 11px;
+}
+.rf-reg-dec-val {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 2px 5px;
+  border: 1px solid var(--nk-border, #e2e8f0);
+  background: var(--nk-surface2, #f8fafc);
+  font-size: 11px;
+}
+.rf-reg-dec-val.is-ok    { border-color: #2e7d32; background: #edf7ed; color: #1b5e20; font-weight: 600; }
+.rf-reg-dec-val.is-warn  { border-color: #b45309; background: #fffbeb; color: #92400e; font-weight: 600; }
+.rf-reg-dec-val.is-bad   { border-color: #c62828; background: #fef2f2; color: #991b1b; font-weight: 600; }
+.rf-reg-dec-val.is-info  { border-color: #2563eb; background: #eff6ff; color: #1e40af; font-weight: 600; }
+.rf-reg-dec-val.is-muted { color: var(--nk-text-dim, #64748b); }
+
+.rf-reg-dec-sel {
+  font-size: 10.5px;
+  padding: 2px 3px;
+  border: 1px solid var(--nk-border, #cbd5e1);
+  background: var(--nk-surface, #ffffff);
+  color: var(--nk-text, #1e293b);
+}

@@ -100,6 +100,10 @@
           <span>Code</span>
           <span id="rf-dirty-lbl" class="rf-tab-pill mono">Live</span>
         </button>
+        <button id="rf-tab-lab" class="rf-play-tab" type="button" role="tab" aria-selected="false" aria-controls="rf-pane-lab" data-play-tab="lab">
+          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/></svg>
+          <span>Lab</span>
+        </button>
         <button id="rf-tab-macros" class="rf-play-tab" type="button" role="tab" aria-selected="false" aria-controls="rf-pane-macros" data-play-tab="macros">
           <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="8" height="7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="13" width="18" height="7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
           <span>Macros</span>
@@ -190,8 +194,55 @@
               <button id="rf-code-apply-text" class="rf-btn rf-primary" type="button">✓ Apply</button>
             </div>
           </section>
-          <div id="rf-asm-canvas-host" class="asm-env-host" aria-label="WASM code execution canvas"></div>
         </div>
+      </div>
+
+      <!-- TAB 2: Immediate Experimentation Lab (Single-Op Runner) -->
+      <div id="rf-pane-lab" class="rf-play-pane rf-lab-pane" role="tabpanel" aria-labelledby="rf-tab-lab" hidden>
+        <div id="rf-lab-result" class="rf-lab-result mono" aria-live="polite">
+          <span class="rf-lab-res-tag">LAB</span>
+          <span class="rf-lab-res-msg">Pick any command below and click <strong>Run Now</strong> (or double-click a Quick Action) to execute immediately on the live drone without changing your program.</span>
+        </div>
+
+        <div class="rf-sheet-sec">
+          <div class="rf-sec-head">
+            <span class="rf-sec-lbl">Quick Actions</span>
+            <span class="rf-sec-hint">Click to load · double-click to run now</span>
+          </div>
+          <div id="rf-lab-presets" class="rf-presets rf-lab-presets"></div>
+        </div>
+
+        <div class="rf-sheet-sec">
+          <div class="rf-sec-head">
+            <span class="rf-sec-lbl">Modify Params</span>
+            <span class="rf-sec-hint">Operation &amp; parameters</span>
+          </div>
+          <div id="rf-lab-ops" class="rf-ops rf-lab-ops"></div>
+          <div id="rf-lab-fields" class="rf-fields"></div>
+        </div>
+
+        <div class="rf-lab-exec-bar">
+          <div class="rf-lab-preview-wrap">
+            <div id="rf-lab-preview" class="rf-preview mono">sw x0, REPAIR(gp)</div>
+            <div id="rf-lab-desc" class="rf-preview-desc">Pulse the repair beam on the cell under the drone.</div>
+          </div>
+          <div class="rf-lab-exec-btns">
+            <button id="rf-lab-run" class="rf-btn rf-primary rf-lab-run-btn" type="button" title="Execute this single instruction immediately on the live drone">⚡ Run Now</button>
+            <button id="rf-lab-insert" class="rf-btn" type="button" title="Append this instruction to your Code program">＋ Code</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Live WASM Machine + Live Register Decoder (visible in Code & Lab tabs) -->
+      <div id="rf-live-machine-wrap" class="rf-live-machine-wrap">
+        <div id="rf-asm-canvas-host" class="asm-env-host" aria-label="WASM code execution canvas"></div>
+        <section id="rf-reg-decoder" class="rf-reg-decoder" aria-label="Live register decoder">
+          <div class="rf-reg-dec-hdr">
+            <span class="rf-reg-dec-title">REGISTER DECODER</span>
+            <span class="rf-reg-dec-sub mono">Auto-tracks sensor loads · override any reg</span>
+          </div>
+          <div id="rf-reg-dec-rows" class="rf-reg-dec-rows"></div>
+        </section>
       </div>
 
       <!-- TAB 2: Macros & Library -->

@@ -2631,6 +2631,42 @@ static void test_logic_gates_course(void) {
     CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES | RES_BONUS), "p73 Full Adder Lab passes with bonus");
 }
 
+static void test_refresh_exec_immediate(void) {
+    RefreshState s;
+    ref_farm_init(&s);
+    u32 orig_len = s.prog_len;
+    u32 orig_run_len = s.run_len;
+    u32 orig_pc = s.pc;
+    u32 orig_x = s.drone_x;
+
+    /* 1. li t0, 1 (EAST) */
+    ref_exec_immediate(&s, ROP_LI, 5u, 0u, 0u, 1);
+    CHECK(s.regs[5] == 1u, "exec_immediate li t0, 1 sets t0=1");
+    CHECK(s.prog_len == orig_len && s.run_len == orig_run_len && s.pc == orig_pc,
+          "exec_immediate preserves prog_len, run_len, and pc");
+
+    /* 2. lw t1, CELL(gp) */
+    u32 expected_ore = (u32)s.ore[s.active_bank * REF_CELLS + s.drone_y * s.w + s.drone_x];
+    ref_exec_immediate(&s, ROP_LW, 6u, 3u, 0u, REF_OFF_ORE);
+    CHECK(s.regs[6] == expected_ore, "exec_immediate lw t1, CELL(gp) reads cell type");
+
+    /* 3. sw x0, REPAIR(gp) -> lights cell (unless dud/tough) and increments total_mines */
+    u32 mines_before = s.total_mines;
+    ref_exec_immediate(&s, ROP_SW, 0u, 3u, 0u, REF_OFF_MINE);
+    CHECK(s.total_mines == mines_before + 1u, "exec_immediate sw REPAIR fires repair");
+
+    /* 4. lw t1, SENSE(gp) -> reads sense */
+    ref_exec_immediate(&s, ROP_LW, 6u, 3u, 0u, REF_OFF_SENSE);
+    u32 cell = s.active_bank * REF_CELLS + s.drone_y * s.w + s.drone_x;
+    u32 expected_sense = (s.ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s.ttl[cell] > 0u) ? 1u : 0u);
+    CHECK(s.regs[6] == expected_sense, "exec_immediate lw t1, SENSE(gp) matches cell sense");
+
+    /* 5. sw t0, MOVE(gp) -> moves east (wrapping modulo s.w) */
+    ref_exec_immediate(&s, ROP_SW, 0u, 3u, 5u, REF_OFF_MOVE);
+    CHECK(s.drone_x == ((orig_x + 1u) & (s.w - 1u)), "exec_immediate sw t0, MOVE(gp) moves drone east");
+    CHECK(s.pc == orig_pc && s.prog_len == orig_len, "exec_immediate still preserves pc and prog_len");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -2659,6 +2695,7 @@ int main(void) {
     test_ch2_to_ch9();
     test_minigames_and_world_sfx();
     test_refresh();
+    test_refresh_exec_immediate();
     test_refresh_arm64();
     test_refresh_music_ring();
     test_chains_linked_lists_and_dda();
