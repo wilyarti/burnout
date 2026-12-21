@@ -265,6 +265,16 @@ static void test_morse_and_shift_modes(void) {
   for (int i = 0; i < 16; i++) bc_step(&m, 25.0f); /* 400ms: 276ms DAH finished + rolled 124ms right */
   assert(m.scope_frames[pass_slot].end_age >= 120.0f);
   assert((m.scope_frames[pass_slot].start_age - m.scope_frames[pass_slot].end_age) >= 275.0f);
+
+  /* 6. Laser Burst power-up must stay disabled in Quick Fox (BC_MODE_PANGRAM) */
+  assert(m.laser_charge == 0.0f);
+  assert(m.laser_bursts_fired == 0u);
+  assert(m.laser_overdrive_ms == 0.0f);
+  m.laser_charge = 100.0f;
+  assert(bc_trigger_laser_burst(&m) == 0u);
+  assert(m.laser_bursts_fired == 0u);
+  bc_toggle_laser_bar_mode(&m);
+  assert(m.save.laser_bar_mode == 0u);
 }
 
 
