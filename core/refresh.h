@@ -301,6 +301,7 @@ u32  ref_prog_delete(RefreshState *s, u32 idx);
 u32  ref_prog_move(RefreshState *s, u32 idx, i32 delta);
 void ref_load_solution(RefreshState *s, u32 level);
 u32  ref_step(RefreshState *s);
+u32  ref_exec_immediate(RefreshState *s, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm);
 u32  ref_alive_count(const RefreshState *s);
 u32  ref_row_mask(const RefreshState *s, u32 y);
 u32  ref_sol_len(u32 level);

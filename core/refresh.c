@@ -1878,6 +1878,58 @@ u32 ref_step(RefreshState *s) {
 }
 
 /* Non-destructive 16-tick sandbox dry-run of the current draft prog[] */
+u32 ref_exec_immediate(RefreshState *s, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
+    if (s->status == RSTAT_WON || s->status == RSTAT_POWER) return s->status;
+    RefInstr ins = { (u8)op, (u8)rd, (u8)rs1, (u8)rs2, (i16)imm };
+    u32 w = ref_encode_word(&ins);
+
+    u32 saved_pc     = s->pc;
+    u32 saved_status = s->status;
+    u32 saved_hits0  = s->line_hits[0];
+
+    if (s->farm_mode) {
+        u32      saved_len  = s->run_len;
+        RefInstr saved_op0  = s->run_prog[0];
+        u32      saved_w0   = s->run_words[0];
+
+        s->run_len     = 1u;
+        s->run_prog[0] = ins;
+        s->run_words[0]= w;
+        s->pc          = 0u;
+        s->status      = RSTAT_READY;
+
+        u32 st = ref_step(s);
+
+        s->run_len      = saved_len;
+        s->run_prog[0]  = saved_op0;
+        s->run_words[0] = saved_w0;
+        s->line_hits[0] = saved_hits0;
+        s->pc           = saved_pc;
+        if (st != RSTAT_WON && st != RSTAT_POWER) s->status = saved_status;
+        return s->status;
+    } else {
+        u32      saved_len  = s->prog_len;
+        RefInstr saved_op0  = s->prog[0];
+        u32      saved_w0   = s->words[0];
+
+        s->prog_len    = 1u;
+        s->prog[0]     = ins;
+        s->words[0]    = w;
+        s->pc          = 0u;
+        s->status      = RSTAT_READY;
+
+        u32 st = ref_step(s);
+
+        s->prog_len     = saved_len;
+        s->prog[0]      = saved_op0;
+        s->words[0]     = saved_w0;
+        s->line_hits[0] = saved_hits0;
+        s->pc           = saved_pc;
+        if (st != RSTAT_WON && st != RSTAT_POWER) s->status = saved_status;
+        return s->status;
+    }
+}
+
 u32 ref_dry_run_16(const RefreshState *s, u32 *out_rate_x10, u32 *out_wasted, u32 *out_halted) {
     g_rf_dry = *s;
     g_rf_dry.farm_mode = 1u;
@@ -2127,6 +2179,9 @@ RF_EXPORT void rf_reset(void)         { ref_reset_run(&g_rf); }
 RF_EXPORT void rf_clear(void)         { ref_prog_clear(&g_rf); }
 RF_EXPORT void rf_load_sol(u32 level) { ref_load_solution(&g_rf, level); }
 RF_EXPORT u32  rf_step(void)          { return ref_step(&g_rf); }
+RF_EXPORT u32  rf_exec_immediate(u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
+    return ref_exec_immediate(&g_rf, op, rd, rs1, rs2, imm);
+}
 
 RF_EXPORT u32 rf_insert(u32 idx, u32 op, u32 rd, u32 rs1, u32 rs2, i32 imm) {
     return ref_prog_insert(&g_rf, idx, op, rd, rs1, rs2, imm);
@@ -2318,6 +2373,7 @@ RF_EXPORT u32 rf_cell_alpha(u32 idx){ return ref_cell_bloom_alpha(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_rad(u32 idx)  { return ref_cell_bloom_radius(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_pulse(u32 idx){ return ref_cell_pulse(&g_rf, idx); }
 RF_EXPORT u32 rf_reg(u32 r)         { return r < 32u ? g_rf.regs[r] : 0u; }
+RF_EXPORT void rf_set_reg(u32 r, u32 v) { if (r > 0u && r < 32u) g_rf.regs[r] = v; }
 RF_EXPORT u32 rf_word(u32 idx)      { return idx < g_rf.prog_len ? (g_rf.arch_mode == RARCH_ARM64 ? ref_encode_arm64_word(&g_rf.prog[idx]) : g_rf.words[idx]) : 0u; }
 RF_EXPORT u32 rf_instr_op(u32 idx)  { return idx < g_rf.prog_len ? g_rf.prog[idx].op : 0u; }
 RF_EXPORT u32 rf_instr_rd(u32 idx)  { return idx < g_rf.prog_len ? g_rf.prog[idx].rd : 0u; }

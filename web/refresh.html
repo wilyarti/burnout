@@ -18,9 +18,9 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261221.202"></script>
 <link rel="stylesheet" href="nk.css?v=20261221.202">
-<link rel="stylesheet" href="refresh.css?v=20261221.212">
+<link rel="stylesheet" href="refresh.css?v=20261221.220">
 <link rel="stylesheet" href="themes.css?v=20261221.205">
-<script type="module" src="refresh.js?v=20261221.212"></script>
+<script type="module" src="refresh.js?v=20261221.220"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -100,6 +100,10 @@
           <span>Code</span>
           <span id="rf-dirty-lbl" class="rf-tab-pill mono">Live</span>
         </button>
+        <button id="rf-tab-lab" class="rf-play-tab" type="button" role="tab" aria-selected="false" aria-controls="rf-pane-lab" data-play-tab="lab">
+          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13,2 4,14 11,14 10,22 20,10 13,10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="miter"/></svg>
+          <span>Lab</span>
+        </button>
         <button id="rf-tab-macros" class="rf-play-tab" type="button" role="tab" aria-selected="false" aria-controls="rf-pane-macros" data-play-tab="macros">
           <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="8" height="7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="3" y="13" width="18" height="7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
           <span>Macros</span>
@@ -108,14 +112,15 @@
           <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5V4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10h8M8 14h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="square"/></svg>
           <span>Docs</span>
         </button>
+        <button id="rf-tab-regs" class="rf-play-tab" type="button" role="tab" aria-selected="false" aria-controls="rf-pane-regs" data-play-tab="regs">
+          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
+          <span>Regs</span>
+        </button>
       </div>
       <div class="rf-hdr-acts">
         <button id="rf-sheet-ghost-btn" class="rf-sbtn rf-hdr-btn" type="button" aria-pressed="false" title="Toggle see-through overlay">👁</button>
         <button id="rf-sheet-collapse-btn" class="rf-sbtn rf-hdr-btn" type="button" aria-label="Collapse or expand control panel" title="Collapse / expand panel">▾</button>
-        <button id="rf-dock-mastery" class="rf-sbtn rf-hdr-btn" type="button" aria-pressed="false" title="Toggle register strip">
-          <svg class="nk-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"/></svg>
-          <span>Regs</span>
-        </button>
+
       </div>
     </div>
 
@@ -158,19 +163,6 @@
       </div>
     </div>
 
-    <!-- Foldable Register Strip (ui.regsOpen) -->
-    <section id="rf-win-mastery" class="rf-sheet-regs" hidden aria-label="Live registers and mastery">
-      <div id="rf-regs" class="rf-regs mono"></div>
-      <div id="rf-telemetry" class="rf-mmio mono"></div>
-      <details class="nk-details">
-        <summary>
-          <span>📊 Register Mastery</span>
-          <span id="rf-mastery-status" class="mono">0%</span>
-        </summary>
-        <div id="rf-mastery-body" class="rm-body"></div>
-      </details>
-    </section>
-
     <div class="nk-window-body">
       <div id="rf-banner" class="rf-banner" hidden></div>
 
@@ -190,8 +182,53 @@
               <button id="rf-code-apply-text" class="rf-btn rf-primary" type="button">✓ Apply</button>
             </div>
           </section>
-          <div id="rf-asm-canvas-host" class="asm-env-host" aria-label="WASM code execution canvas"></div>
         </div>
+      </div>
+
+      <!-- TAB 2: Immediate Experimentation Lab (Single-Op Runner) -->
+      <div id="rf-pane-lab" class="rf-play-pane rf-lab-pane" role="tabpanel" aria-labelledby="rf-tab-lab" hidden>
+        <div id="rf-lab-result" class="rf-lab-result mono" aria-live="polite">
+          <span class="rf-lab-res-tag">LAB</span>
+          <span class="rf-lab-res-msg">Pick an op or snippet and run immediately on the live drone.</span>
+          <button id="rf-lab-result-close" class="rf-dismiss-btn" type="button" aria-label="Dismiss lab notice" title="Dismiss">✕</button>
+        </div>
+
+        <div class="rf-snippet-bar">
+          <div id="rf-lab-presets" class="rf-snippet-pins"></div>
+          <select id="rf-lab-snippet-sel" class="rf-snippet-sel mono" aria-label="Command snippets"></select>
+        </div>
+
+        <div class="rf-op-picker-box">
+          <div id="rf-lab-cat-tabs" class="rf-op-cat-tabs" role="tablist" aria-label="Instruction category">
+            <button type="button" class="rf-op-cat-btn is-on" data-op-cat="ls">Load / Store</button>
+            <button type="button" class="rf-op-cat-btn" data-op-cat="bit">Bitwise &amp; Math</button>
+            <button type="button" class="rf-op-cat-btn" data-op-cat="br">Branching</button>
+          </div>
+          <div id="rf-lab-ops" class="rf-ops-compact"></div>
+          <div id="rf-lab-fields" class="rf-fields"></div>
+        </div>
+
+        <div class="rf-lab-exec-bar">
+          <div class="rf-lab-preview-wrap">
+            <div id="rf-lab-preview" class="rf-preview mono">sw x0, REPAIR(gp)</div>
+            <div id="rf-lab-desc" class="rf-preview-desc">Pulse the repair beam on the cell under the drone.</div>
+          </div>
+          <div class="rf-lab-exec-btns">
+            <button id="rf-lab-run" class="rf-btn rf-primary rf-lab-run-btn" type="button" title="Execute this single instruction immediately on the live drone">⚡ Run Now</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Shared Live WASM Machine + Auto-Decoded Registers (visible in Code & Lab tabs) -->
+      <div id="rf-live-machine-wrap" class="rf-live-machine-wrap">
+        <div id="rf-asm-canvas-host" class="asm-env-host" aria-label="WASM code execution canvas"></div>
+        <section id="rf-reg-decoder" class="rf-reg-decoder" aria-label="Auto-decoded live registers">
+          <div class="rf-reg-dec-hdr">
+            <span class="rf-reg-dec-title">AUTO REGISTER DECODER</span>
+            <span id="rf-reg-dec-sub" class="rf-reg-dec-sub mono">Inferred from live ops</span>
+          </div>
+          <div id="rf-reg-dec-rows" class="rf-reg-dec-rows"></div>
+        </section>
       </div>
 
       <!-- TAB 2: Macros & Library -->
@@ -250,6 +287,21 @@
           <a class="rf-btn" href="docs.html?v=20261216.96" target="_blank" rel="noopener">Command Docs</a>
           <a class="rf-btn" href="skills.html?v=20261216.96">Course Map</a>
         </div>
+      </div>
+
+      <!-- TAB 5: Registers, Live Decoder & Mastery -->
+      <div id="rf-pane-regs" class="rf-play-pane rf-regs-pane" role="tabpanel" aria-labelledby="rf-tab-regs" hidden>
+        <section id="rf-win-mastery" class="rf-tree-box rf-regs-telemetry-box" aria-label="Live registers and mastery">
+          <div id="rf-regs" class="rf-regs mono"></div>
+          <div id="rf-telemetry" class="rf-mmio mono"></div>
+          <details class="nk-details" open>
+            <summary>
+              <span>📊 Register Mastery</span>
+              <span id="rf-mastery-status" class="mono">0%</span>
+            </summary>
+            <div id="rf-mastery-body" class="rm-body"></div>
+          </details>
+        </section>
       </div>
     </div>
   </section>
@@ -722,17 +774,25 @@
       </div>
       <div class="rf-sheet-sec">
         <div class="rf-sheet-sec-head">
-          <span class="rf-sheet-sec-lbl">Quick Actions</span>
+          <span class="rf-sheet-sec-lbl">Snippets</span>
           <span id="rf-presets-hint" class="rf-sheet-sec-sub">Click to load · double-click to insert</span>
         </div>
-        <div id="rf-presets" class="rf-presets"></div>
+        <div class="rf-snippet-bar">
+          <div id="rf-presets" class="rf-snippet-pins"></div>
+          <select id="rf-sheet-snippet-sel" class="rf-snippet-sel mono" aria-label="Command snippets"></select>
+        </div>
       </div>
       <div class="rf-sheet-sec">
         <div class="rf-sheet-sec-head">
-          <span class="rf-sheet-sec-lbl">Modify Params</span>
-          <span class="rf-sheet-sec-sub">Operation &amp; parameters</span>
+          <span class="rf-sheet-sec-lbl">Operation</span>
+          <span class="rf-sheet-sec-sub">Grouped by instruction type</span>
         </div>
-        <div id="rf-ops" class="rf-ops"></div>
+        <div id="rf-sheet-cat-tabs" class="rf-op-cat-tabs" role="tablist" aria-label="Instruction category">
+          <button type="button" class="rf-op-cat-btn is-on" data-op-cat="ls">Load / Store</button>
+          <button type="button" class="rf-op-cat-btn" data-op-cat="bit">Bitwise &amp; Math</button>
+          <button type="button" class="rf-op-cat-btn" data-op-cat="br">Branching</button>
+        </div>
+        <div id="rf-ops" class="rf-ops-compact"></div>
       </div>
       <div id="rf-fields" class="rf-fields"></div>
     </div>
