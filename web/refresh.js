@@ -806,11 +806,28 @@ function handleStopStatus(st) {
   }
 }
 
+function makeDismissBtn(targetEl, label = 'Dismiss') {
+  const btn = h('button', 'rf-dismiss-btn', '✕');
+  btn.type = 'button';
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  btn.addEventListener('click', () => { targetEl.hidden = true; });
+  return btn;
+}
+
 function showBanner(msg, isWin) {
   const b = $('rf-banner');
-  b.textContent = msg;
   b.className = 'rf-banner' + (isWin ? ' is-win' : '');
-  b.hidden = !msg;
+  if (!msg) {
+    b.replaceChildren();
+    b.hidden = true;
+    return;
+  }
+  b.replaceChildren(
+    h('span', 'rf-banner-txt', msg),
+    makeDismissBtn(b, 'Dismiss banner'),
+  );
+  b.hidden = false;
 }
 
 /* --- Colour-blind-safe glowing keycap canvas (no 0/1 digits inside cells) --- */
@@ -3202,10 +3219,12 @@ function execLabCommand(cmd) {
 
   const resEl = $('rf-lab-result');
   if (resEl) {
+    resEl.hidden = false;
     resEl.className = 'rf-lab-result mono is-' + tone;
     resEl.replaceChildren(
       h('span', 'rf-lab-res-tag', asm),
       h('span', 'rf-lab-res-msg', msg),
+      makeDismissBtn(resEl, 'Dismiss lab result'),
     );
   }
 
@@ -4625,6 +4644,7 @@ async function boot() {
   $('rf-reg-mini-open')?.addEventListener('click', () => setPlayTab('regs'));
 
   $('rf-lab-run')?.addEventListener('click', () => execLabCommand(labDraft));
+  $('rf-lab-result-close')?.addEventListener('click', () => { const el = $('rf-lab-result'); if (el) el.hidden = true; });
   $('rf-lab-insert')?.addEventListener('click', () => {
     if (!ex || !ex.rf_op_unlocked(labDraft.op, labDraft.rs1, labDraft.imm)) return;
     editIdx = -1;
