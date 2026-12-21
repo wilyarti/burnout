@@ -6,23 +6,13 @@ plugins {
 android {
     namespace = "io.zeroultra.bitscrush"
     compileSdk = 35
-    ndkVersion = "27.1.12297006"
 
     defaultConfig {
         applicationId = "io.zeroultra.bitscrush"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
-
-        externalNativeBuild {
-            cmake {
-                cFlags("-std=c99", "-O3", "-Wall", "-Wextra")
-            }
-        }
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
+        versionCode = 2
+        versionName = "2.0.0"
     }
 
     buildTypes {
@@ -34,12 +24,8 @@ android {
                 "proguard-rules.pro"
             )
         }
-    }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
+        debug {
+            isMinifyEnabled = false
         }
     }
 
@@ -47,13 +33,40 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    androidResources {
+        // Keep WASM uncompressed inside the APK for fast WebViewAssetLoader streaming
+        noCompress += listOf("wasm")
+    }
+}
+
+val syncWebAssets by tasks.registering(Copy::class) {
+    val webDir = rootProject.file("../../web")
+    onlyIf { webDir.exists() }
+    from(webDir) {
+        include(
+            "bits_crush.html",
+            "bits_crush.js",
+            "bits_crush_gl.js",
+            "bits_crush.css",
+            "bits_crush.wasm",
+            "hub_economy.js",
+            "assets/bits_crush_logo.svg"
+        )
+    }
+    into(file("src/main/assets"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncWebAssets)
 }
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.gms:play-services-games-v2:20.1.2")
+    implementation("androidx.webkit:webkit:1.12.1")
 }
