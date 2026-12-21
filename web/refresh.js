@@ -110,6 +110,67 @@ const ORES = [
   { name: 'Short',    glyph: '✕', rgb: [239, 68, 68],   rate: '-4 B', desc: 'Costs -4 B if pulsed — skip with SENSE/CELL.' },
 ];
 
+/* Navigable Field Guide data ("The Farmer Was Replaced"-style manual) */
+const CELL_GUIDE = [
+  {
+    col: 0, cellId: 'CELL = 0', name: 'Soft Cell', glyph: '', color: '#11e3ff',
+    rate: '+1 B/t', rateTone: 'is-good', sensor: 'SENSE(gp)',
+    what: 'Standard DRAM memory cell. Starts unpowered (grey-blue). Once repaired, it glows cyan and pays +1 Byte per tick until its charge bar drains.',
+    how: 'Send a single REPAIR pulse while standing on the cell, then move on. Loop back before its charge bar empties to keep it earning.',
+    code: 'sw x0, REPAIR(gp)   # repair once\nli t0, EAST\nsw t0, MOVE(gp)     # step to next cell',
+  },
+  {
+    col: 1, cellId: 'CELL = 1', name: 'Deep Fault', glyph: '◆', color: '#ff9700',
+    rate: '+2 B/t', rateTone: 'is-good', sensor: 'CELL(gp) == 1',
+    what: 'Heavy-oxidation cell marked with dark gold traces and an orange ◆ diamond. Pays double (+2 B/t) when restored, glowing bright copper-gold.',
+    how: 'Needs TWO REPAIR pulses in a row before leaving. One pulse only primes it (a small orange dot appears at the bottom); a second pulse restores full charge.',
+    code: 'sw x0, REPAIR(gp)   # pulse 1 (prime)\nsw x0, REPAIR(gp)   # pulse 2 (restore)',
+  },
+  {
+    col: 2, cellId: 'CELL = 2', name: 'Leaky Cell', glyph: '⚡', color: '#ff006c',
+    rate: '+3 B/t', rateTone: 'is-good', sensor: 'TICKS(gp)',
+    what: 'High-yield capacitor marked with ⚡. Pays +3 B/t while charged, but leaks charge 3× faster than a Soft cell.',
+    how: 'Keep your sweep loop short, or read TICKS(gp) (remaining charge ticks) and refresh Leaky cells early before they drop to 0.',
+    code: 'lw t1, TICKS(gp)    # remaining charge\nli t2, 6\nbge t1, t2, 8       # skip if >= 6t left\nsw x0, REPAIR(gp)   # top up leaky cell',
+  },
+  {
+    col: 3, cellId: 'CELL = 3', name: 'Coupled Cell', glyph: '∞', color: '#2dff46',
+    rate: '+3 B/t', rateTone: 'is-good', sensor: 'ROWMASK(gp)',
+    what: 'Linked capacitor marked with green ∞. Only pays its +3 B/t yield when BOTH its left and right neighbour cells are currently charged.',
+    how: 'Sweep across the whole row so adjacent cells stay charged together. When linked neighbours are alive, neon tethers connect them.',
+    code: '# Sweep across the full row so left & right\n# neighbours stay charged at the same time:\nsw x0, REPAIR(gp)\nli t0, EAST\nsw t0, MOVE(gp)',
+  },
+  {
+    col: 4, cellId: 'CELL = 4', name: 'Toggle Cell', glyph: '⇄', color: '#a855f7',
+    rate: '+2 B/t', rateTone: 'is-good', sensor: 'SENSE(gp)',
+    what: 'Bistable latch cell marked with purple ⇄. Pulsing REPAIR flips its state: off → on, OR on → off! Blindly repairing an already-charged Toggle turns it OFF.',
+    how: 'Read SENSE(gp) first (0 = dead, 1 = already charged) and skip REPAIR whenever SENSE is non-zero.',
+    code: 'lw t1, SENSE(gp)    # 1 if already alive\nbne t1, x0, 8       # skip if already ON\nsw x0, REPAIR(gp)   # only pulse when OFF',
+  },
+  {
+    col: 5, cellId: 'CELL = 5', name: 'Dense Cell', glyph: '★', color: '#facc15',
+    rate: '+2 B/t + bonus', rateTone: 'is-good', sensor: 'VAL(gp)',
+    what: 'High-density cell marked with gold ★. Pays +2 B/t plus an instant Byte bonus equal to the number of 1-bits (popcount) in VAL(gp) when restored.',
+    how: 'Repair it whenever it drains to harvest the instant popcount bonus repeatedly.',
+    code: 'lw t1, SENSE(gp)\nbne t1, x0, 8       # wait until drained\nsw x0, REPAIR(gp)   # collect +popcnt(VAL)',
+  },
+  {
+    col: 6, cellId: 'CELL = 6', name: 'Shorted Cell', glyph: '✕', color: '#ef4444',
+    rate: '-4 B penalty', rateTone: 'is-bad', sensor: 'CELL(gp) == 6',
+    what: 'Dead short-circuit marked with red ✕. Pulsing REPAIR on a Shorted cell zaps your bank for -4 Bytes and never generates income.',
+    how: 'Check CELL(gp) before repairing and branch past REPAIR whenever CELL equals 6.',
+    code: 'lw t1, CELL(gp)     # read fault class ID\nli t2, 6            # 6 = Shorted cell\nbeq t1, t2, 8       # skip REPAIR!\nsw x0, REPAIR(gp)',
+  },
+  {
+    col: 7, cellId: 'SCAN(gp)', name: 'Glitch Hazard', glyph: '⚠', color: '#f0abfc',
+    rate: 'Obstacle', rateTone: 'is-bad', sensor: 'SCAN(gp) / MOVED(gp)',
+    isGlitch: true,
+    what: 'Cracked magenta ⚠ distortion that spawns on high-power 4×4+ banks. It temporarily blocks the cell underneath — the drone cannot step onto it, and it shifts every ~36 ticks.',
+    how: 'Read SCAN(gp) for adjacent glitches (bit 0 = N, bit 1 = E, bit 2 = S, bit 3 = W), or check MOVED(gp) == 0 after a blocked MOVE to steer around it. LiDAR upgrades reduce glitch count.',
+    code: 'lw t1, SCAN(gp)     # bit1 (2) = glitch EAST\nandi t1, t1, 2\nbne t1, x0, 12      # if blocked, go SOUTH\nli t0, EAST\nsw t0, MOVE(gp)',
+  },
+];
+
 const TIER_UNLOCKS = [
   { name: 'REPAIR',             desc: 'Restore the DRAM cell under the repair bot.' },
   { name: 'MOVE + li dirs',     desc: 'Load NORTH/EAST/SOUTH/WEST and step across cells.' },
@@ -3920,6 +3981,138 @@ async function boot() {
     const bar = $('rf-stage-inspector');
     setStageInspectorOpen(bar ? bar.hidden : true);
   });
+  let lastInspectedGuideIdx = 0;
+  let cellGuideIdx = 0;
+
+  const makeCellThumb = (entry, charged = false, large = false) => {
+    const d = h('div', 'rf-cell-thumb' + (large ? ' is-lg' : ''));
+    const xPct = (entry.col / 7) * 100;
+    const yPct = charged && !entry.isGlitch ? 100 : 0;
+    d.style.backgroundPosition = `${xPct.toFixed(4)}% ${yPct}%`;
+    if (entry.isGlitch) {
+      d.appendChild(h('span', 'rf-cell-thumb-warn', '⚠'));
+    } else if (entry.glyph) {
+      const g = h('span', 'rf-cell-thumb-glyph', entry.glyph);
+      g.style.color = charged ? '#0b1020' : entry.color;
+      d.appendChild(g);
+    }
+    return d;
+  };
+
+  const renderCellGuide = () => {
+    const navEl = $('rf-guide-nav');
+    const bodyEl = $('rf-guide-body');
+    const pageEl = $('rf-guide-page');
+    const prevBtn = $('rf-guide-prev');
+    const nextBtn = $('rf-guide-next');
+    if (!navEl || !bodyEl) return;
+
+    cellGuideIdx = ((cellGuideIdx % CELL_GUIDE.length) + CELL_GUIDE.length) % CELL_GUIDE.length;
+    const cur = CELL_GUIDE[cellGuideIdx];
+
+    navEl.replaceChildren();
+    CELL_GUIDE.forEach((entry, idx) => {
+      const btn = h('button', 'rf-guide-nav-item' + (idx === cellGuideIdx ? ' is-active' : ''));
+      btn.type = 'button';
+      btn.appendChild(makeCellThumb(entry, !entry.isGlitch, false));
+      const txt = h('div', 'rf-guide-nav-txt');
+      txt.append(
+        h('strong', '', `${entry.glyph ? entry.glyph + ' ' : ''}${entry.name}`),
+        h('span', 'mono', `${entry.rate}`)
+      );
+      btn.appendChild(txt);
+      btn.addEventListener('click', () => {
+        cellGuideIdx = idx;
+        renderCellGuide();
+      });
+      navEl.appendChild(btn);
+    });
+
+    bodyEl.replaceChildren();
+    const hdr = h('div', 'rf-guide-hdr');
+    hdr.appendChild(h('h3', '', `${cur.glyph ? cur.glyph + ' ' : ''}${cur.name}`));
+    const badges = h('div', 'rf-guide-badges');
+    badges.append(
+      h('span', 'rf-guide-pill mono', cur.cellId),
+      h('span', 'rf-guide-pill mono ' + cur.rateTone, cur.rate),
+      h('span', 'rf-guide-pill mono', `Sensor: ${cur.sensor}`)
+    );
+    hdr.appendChild(badges);
+    bodyEl.appendChild(hdr);
+
+    const photos = h('div', 'rf-guide-photos');
+    if (cur.isGlitch) {
+      const p1 = h('div', 'rf-guide-photo-card');
+      p1.append(makeCellThumb(cur, false, true), h('span', '', 'Glitch Hazard (Impassable)'));
+      photos.appendChild(p1);
+    } else {
+      const p1 = h('div', 'rf-guide-photo-card');
+      p1.append(makeCellThumb(cur, false, true), h('span', '', 'Unpowered / Dead'));
+      const p2 = h('div', 'rf-guide-photo-card');
+      p2.append(makeCellThumb(cur, true, true), h('span', '', 'Repaired / Charged'));
+      photos.append(p1, h('span', 'rf-guide-arrow', '→'), p2);
+    }
+    bodyEl.appendChild(photos);
+
+    const secWhat = h('div', 'rf-guide-sec');
+    secWhat.append(h('span', 'rf-guide-sec-lbl', 'What It Does'), h('p', '', cur.what));
+    const secHow = h('div', 'rf-guide-sec');
+    secHow.append(h('span', 'rf-guide-sec-lbl', 'How to Repair / Handle'), h('p', '', cur.how));
+    const secCode = h('div', 'rf-guide-sec');
+    secCode.append(h('span', 'rf-guide-sec-lbl', 'RV32I Example'), h('pre', 'rf-guide-code mono', cur.code));
+    bodyEl.append(secWhat, secHow, secCode);
+
+    if (pageEl) pageEl.textContent = `${cellGuideIdx + 1} / ${CELL_GUIDE.length}`;
+    if (prevBtn) prevBtn.disabled = cellGuideIdx === 0;
+    if (nextBtn) nextBtn.disabled = cellGuideIdx === CELL_GUIDE.length - 1;
+  };
+
+  const openCellGuide = (idx = lastInspectedGuideIdx) => {
+    const modal = $('rf-cell-guide');
+    if (!modal) return;
+    cellGuideIdx = Math.max(0, Math.min(CELL_GUIDE.length - 1, idx | 0));
+    renderCellGuide();
+    modal.hidden = false;
+  };
+  const closeCellGuide = () => {
+    const modal = $('rf-cell-guide');
+    if (modal) modal.hidden = true;
+  };
+
+  $('rf-cell-guide-btn')?.addEventListener('click', () => openCellGuide(lastInspectedGuideIdx));
+  $('rf-stage-insp-guide')?.addEventListener('click', () => openCellGuide(lastInspectedGuideIdx));
+  $('rf-docs-guide-btn')?.addEventListener('click', () => openCellGuide(lastInspectedGuideIdx));
+  $('rf-guide-close')?.addEventListener('click', closeCellGuide);
+  $('rf-guide-prev')?.addEventListener('click', () => { if (cellGuideIdx > 0) { cellGuideIdx--; renderCellGuide(); } });
+  $('rf-guide-next')?.addEventListener('click', () => { if (cellGuideIdx < CELL_GUIDE.length - 1) { cellGuideIdx++; renderCellGuide(); } });
+  $('rf-cell-guide')?.addEventListener('click', (e) => { if (e.target === $('rf-cell-guide')) closeCellGuide(); });
+  window.addEventListener('keydown', (e) => {
+    const modal = $('rf-cell-guide');
+    if (!modal || modal.hidden) return;
+    if (e.key === 'Escape') { closeCellGuide(); }
+    else if (e.key === 'ArrowLeft' && cellGuideIdx > 0) { cellGuideIdx--; renderCellGuide(); }
+    else if (e.key === 'ArrowRight' && cellGuideIdx < CELL_GUIDE.length - 1) { cellGuideIdx++; renderCellGuide(); }
+  });
+
+  // Populate interactive sprite-backed Cell list inside the Docs tab
+  const docsCellList = $('rf-docs-cell-list');
+  if (docsCellList) {
+    docsCellList.replaceChildren();
+    CELL_GUIDE.forEach((entry, idx) => {
+      const btn = h('button', 'rf-docs-cell-btn');
+      btn.type = 'button';
+      btn.appendChild(makeCellThumb(entry, !entry.isGlitch, false));
+      const meta = h('div', 'rf-docs-cell-meta');
+      meta.append(
+        h('strong', '', `${entry.glyph ? entry.glyph + ' ' : ''}${entry.name}`),
+        h('span', 'mono', entry.rate)
+      );
+      btn.appendChild(meta);
+      btn.addEventListener('click', () => openCellGuide(idx));
+      docsCellList.appendChild(btn);
+    });
+  }
+
   const updateTileTip = (tile) => {
     const el = $('rf-tile-tip');
     const playEl = $('rf-play-tile-tip');
@@ -3931,8 +4124,12 @@ async function boot() {
       const idx = tile.y * w + tile.x;
       const ore = ex.rf_cell_ore ? ex.rf_cell_ore(idx) : 0;
       const ttl = ex.rf_cell_ttl ? ex.rf_cell_ttl(idx) : 0;
+      const isGlitch = ex.rf_glitch_at && ex.rf_glitch_at(idx);
       const info = ORES[ore] || ORES[0];
-      text = `Tile (${tile.x}, ${tile.y}) · ${info.glyph ? info.glyph + ' ' : ''}${info.name} (${info.rate}) — ${info.desc} · Charge: ${ttl}t`;
+      lastInspectedGuideIdx = isGlitch ? 7 : Math.max(0, Math.min(6, ore));
+      text = isGlitch
+        ? `Tile (${tile.x}, ${tile.y}) · ⚠ Glitch Hazard (blocks ${info.name}) — Impassable distortion; steer around with SCAN(gp) or MOVED(gp).`
+        : `Tile (${tile.x}, ${tile.y}) · ${info.glyph ? info.glyph + ' ' : ''}${info.name} (${info.rate}) — ${info.desc} · Charge: ${ttl}t`;
       setStageInspectorOpen(true);
     }
     if (el) el.textContent = text;
