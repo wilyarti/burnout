@@ -9,7 +9,12 @@ import {
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261220.197';
+const WASM_URL = './bits_crush.wasm?v=20261222.222';
+const MP_PARAMS = new URLSearchParams(window.location.search);
+const IS_MP_CHILD = MP_PARAMS.get('mp') === '1';
+const MP_SLOT = MP_PARAMS.get('slot') === '2' ? 2 : 1;
+const MP_INIT_USER = MP_PARAMS.has('user') ? MP_PARAMS.get('user') : null;
+const IS_STANDALONE = MP_PARAMS.get('standalone') === '1';
 const LANES = 5;
 const FIELD_W = 560;
 
@@ -122,6 +127,8 @@ let lastFrameMs = 0;
 
 /* ---------- Named Operator Persistent Save (localStorage <-> C99 g_machine.save) ---------- */
 const LAST_PLAYER_KEY = 'burnout_bits_crush_last_player';
+const USERS_LIST_KEY = 'burnout_bits_crush_users_v1';
+const KEYBINDS_KEY = 'burnout_bits_crush_keybinds_v1';
 let activePlayerName = '';
 let letterMasteryView = null;
 let bottomBarRect = null; // { x, y, w, h } for direct tap-to-toggle RF Encoder <-> Laser Burst
@@ -140,7 +147,71 @@ function encodePlayerStorageKey(name) {
   return `burnout_bits_crush_p_${hex}`;
 }
 
+function decodePlayerStorageKey(key) {
+  if (!key || !key.startsWith('burnout_bits_crush_p_')) return '';
+  const hex = key.slice('burnout_bits_crush_p_'.length);
+  if (!hex || hex.length % 2 !== 0) return '';
+  let out = '';
+  for (let i = 0; i < hex.length; i += 2) {
+    const code = parseInt(hex.slice(i, i + 2), 16);
+    if (!Number.isFinite(code)) return '';
+    out += String.fromCharCode(code);
+  }
+  return normalizePlayerName(out);
+}
+
+function registerUserName(name) {
+  const norm = normalizePlayerName(name);
+  if (!norm) return;
+  try {
+    const list = JSON.parse(localStorage.getItem(USERS_LIST_KEY) || '[]');
+    const clean = Array.isArray(list) ? list.map(normalizePlayerName).filter(Boolean) : [];
+    const exists = clean.some((n) => n.toLowerCase() === norm.toLowerCase());
+    if (!exists) {
+      clean.push(norm);
+      localStorage.setItem(USERS_LIST_KEY, JSON.stringify(clean));
+    }
+  } catch {}
+}
+
+function listSavedUsers() {
+  const seen = new Map();
+  try {
+    const list = JSON.parse(localStorage.getItem(USERS_LIST_KEY) || '[]');
+    if (Array.isArray(list)) {
+      for (const item of list) {
+        const norm = normalizePlayerName(item);
+        if (norm) seen.set(norm.toLowerCase(), norm);
+      }
+    }
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('burnout_bits_crush_p_')) {
+        let name = '';
+        try {
+          const parsed = JSON.parse(localStorage.getItem(k) || 'null');
+          if (parsed && parsed.playerName) name = normalizePlayerName(parsed.playerName);
+        } catch {}
+        if (!name) name = decodePlayerStorageKey(k);
+        if (name && !seen.has(name.toLowerCase())) seen.set(name.toLowerCase(), name);
+      }
+    }
+  } catch {}
+  if (activePlayerName && !seen.has(activePlayerName.toLowerCase())) {
+    seen.set(activePlayerName.toLowerCase(), activePlayerName);
+  }
+  return ['', ...Array.from(seen.values()).sort((a, b) => a.localeCompare(b))];
+}
+
+function syncUserButtonLabel() {
+  const lbl = $('bcx-user-label');
+  if (lbl) lbl.textContent = activePlayerName || 'Guest';
+  const input = $('bcx-player-name');
+  if (input && document.activeElement !== input) input.value = activePlayerName;
+}
+
 function updateProfileMetaUI() {
+  syncUserButtonLabel();
   const metaEl = $('bcx-profile-meta');
   if (!metaEl || !W) return;
   const mastered = W.bcw_mastered_count();
@@ -243,7 +314,12 @@ function persistWasmSave() {
   try {
     const key = encodePlayerStorageKey(activePlayerName);
     localStorage.setItem(key, JSON.stringify(obj));
-    if (activePlayerName) localStorage.setItem(LAST_PLAYER_KEY, activePlayerName);
+    if (activePlayerName) {
+      registerUserName(activePlayerName);
+      if (!IS_MP_CHILD) localStorage.setItem(LAST_PLAYER_KEY, activePlayerName);
+    } else if (!IS_MP_CHILD) {
+      localStorage.removeItem(LAST_PLAYER_KEY);
+    }
   } catch {}
   updateProfileMetaUI();
 }
@@ -1971,6 +2047,7 @@ function resizeStage() {
 /* ---------- Main 60-120 FPS Loop ---------- */
 function tick(now) {
   requestAnimationFrame(tick);
+  if (!IS_MP_CHILD) pollGamepads();
   if (!W) return;
   const dt = lastFrameMs ? Math.min(50, Math.max(1, now - lastFrameMs)) : 16.666;
   lastFrameMs = now;
@@ -2289,7 +2366,7 @@ function wireEvents() {
   const isDesktopMouse = (e) => e.pointerType === 'mouse' && (typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches);
   $('bcx-canvas').addEventListener('pointerdown', (e) => {
     if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-overlay').hidden;
     if (modalOpen) return;
 
     const rect = $('bcx-canvas').getBoundingClientRect();
@@ -2486,8 +2563,31 @@ function wireEvents() {
   window.addEventListener('keydown', (e) => {
     if (!W) return;
     if (e.repeat) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-overlay').hidden;
+    if (bindCapture) {
+      e.preventDefault();
+      if (e.key === 'Escape') { cancelBindCapture(); return; }
+      applyCapturedKey(e.code);
+      return;
+    }
+    if (IS_MP_CHILD && !isTextInputFocused()) {
+      window.parent.postMessage({ type: 'bcx-child-key', code: e.code, down: true }, window.location.origin);
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ' ') {
+        e.preventDefault();
+      }
+      return;
+    }
+    if (mpHostOpen && $('bcx-keys-modal').hidden && $('bcx-users-modal').hidden) {
+      if (e.key === 'Escape') { closeMultiplayer(); return; }
+      if (!isTextInputFocused() && routeMultiplayerKey(e.code, true)) {
+        e.preventDefault();
+        return;
+      }
+      return;
+    }
     if (e.key === 'Escape') {
+      if (!$('bcx-keys-modal').hidden) { closeKeysModal(); return; }
+      if (!$('bcx-users-modal').hidden) { closeUsersModal(); return; }
       if (!$('bcx-settings-modal').hidden) { closeSettings(); return; }
       if (!$('bcx-slot-modal').hidden) { closeSlots(); return; }
       if (!$('bcx-loot-modal').hidden) { closeLoot(); return; }
@@ -2499,6 +2599,16 @@ function wireEvents() {
       return;
     }
     if (modalOpen) return;
+
+    // Check Player 1 configured keybind first (supports custom keyboard layout alongside NES pad)
+    if (!IS_MP_CHILD && !isTextInputFocused()) {
+      const p1Act = matchPlayerKeyAction('p1', e.code);
+      if (p1Act) {
+        e.preventDefault();
+        performGameAction(p1Act, true);
+        return;
+      }
+    }
 
     const k = e.key.toLowerCase();
     if (W.bcw_phase() === PHASE_PLAYING) {
@@ -2577,6 +2687,35 @@ function wireEvents() {
     }
     else if (k === 'p') { openSettings(); }
   });
+
+  window.addEventListener('keyup', (e) => {
+    if (kbStraightKeyDown && e.key === ' ') {
+      kbStraightKeyDown = false;
+      if (W && W.bcw_morse_is_straight_key()) {
+        cwKeyUp();
+        W.bcw_morse_key_up();
+        drainSfxQueue();
+        syncHudAndKeys();
+      }
+    }
+    if (IS_MP_CHILD && !isTextInputFocused()) {
+      window.parent.postMessage({ type: 'bcx-child-key', code: e.code, down: false }, window.location.origin);
+      return;
+    }
+    if (mpHostOpen && $('bcx-keys-modal').hidden) {
+      routeMultiplayerKey(e.code, false);
+      return;
+    }
+    if (!IS_MP_CHILD && !isTextInputFocused()) {
+      const p1Act = matchPlayerKeyAction('p1', e.code);
+      if (p1Act) performGameAction(p1Act, false);
+    }
+  });
+
+  // Switch Users, Config Keys (P1/P2 + NES Gamepads), and 2P Split Screen wiring
+  wireUserSwitcherEvents();
+  wireKeyConfigEvents();
+  wireMultiplayerEvents();
 }
 
 /* ---------- Boot WASM + WebGL2 ---------- */
@@ -2620,10 +2759,22 @@ async function boot() {
   letterMasteryView = new Uint8Array(buf, W.bcw_letter_mastery_ptr(), 26);
   window.addEventListener('pagehide', () => { if (W) persistWasmSave(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && W) persistWasmSave(); });
-  try {
-    activePlayerName = normalizePlayerName(localStorage.getItem(LAST_PLAYER_KEY) || '');
-    if ($('bcx-player-name')) $('bcx-player-name').value = activePlayerName;
-  } catch {}
+  if (IS_STANDALONE) document.body.classList.add('is-standalone');
+  if (IS_MP_CHILD) {
+    document.body.classList.add('is-mp-child');
+    document.body.dataset.mpSlot = String(MP_SLOT);
+    const badge = $('bcx-mp-slot-badge');
+    if (badge) {
+      badge.textContent = `P${MP_SLOT}`;
+      badge.hidden = false;
+    }
+    activePlayerName = normalizePlayerName(MP_INIT_USER || '');
+  } else {
+    try {
+      activePlayerName = normalizePlayerName(localStorage.getItem(LAST_PLAYER_KEY) || '');
+    } catch {}
+  }
+  syncUserButtonLabel();
   morsePtrU8 = W.bcw_morse_ptr();
   shiftRowsPtrU32 = W.bcw_shift_rows_ptr() >>> 2;
   rxChoicesPtrU8 = W.bcw_rx_choices_ptr();
@@ -2652,5 +2803,775 @@ async function boot() {
   syncHudAndKeys();
   requestAnimationFrame(tick);
 }
+
+/* ============================================================================
+ * SWITCH USERS, P1/P2 KEY & NES GAMEPAD CONFIG, AND 2P SPLIT-SCREEN HOST
+ * ============================================================================ */
+
+function isTextInputFocused() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
+/* ---------- 1. Switch Users Modal ---------- */
+function switchActiveUser(name) {
+  const norm = normalizePlayerName(name);
+  if (W) persistWasmSave();
+  activePlayerName = norm;
+  if (norm) registerUserName(norm);
+  if (!IS_MP_CHILD) {
+    try {
+      if (norm) localStorage.setItem(LAST_PLAYER_KEY, norm);
+      else localStorage.removeItem(LAST_PLAYER_KEY);
+    } catch {}
+  }
+  if (W) {
+    hydrateSaveIntoWasm(activePlayerName);
+    renderPassivesUI();
+    syncHudAndKeys();
+  }
+  syncUserButtonLabel();
+  populateMpUserSelects();
+}
+
+function deleteUserProfile(name) {
+  const norm = normalizePlayerName(name);
+  if (!norm) return;
+  try {
+    localStorage.removeItem(encodePlayerStorageKey(norm));
+    const list = JSON.parse(localStorage.getItem(USERS_LIST_KEY) || '[]');
+    if (Array.isArray(list)) {
+      const next = list.filter((n) => normalizePlayerName(n).toLowerCase() !== norm.toLowerCase());
+      localStorage.setItem(USERS_LIST_KEY, JSON.stringify(next));
+    }
+  } catch {}
+  if (activePlayerName.toLowerCase() === norm.toLowerCase()) {
+    switchActiveUser('');
+  } else {
+    populateMpUserSelects();
+  }
+  renderUsersModal();
+}
+
+function renderUsersModal() {
+  const listEl = $('bcx-users-list');
+  if (!listEl) return;
+  listEl.textContent = '';
+  const users = listSavedUsers();
+  for (const name of users) {
+    const isCurrent = name.toLowerCase() === activePlayerName.toLowerCase();
+    const raw = readLocalSave(name);
+    const best = raw && raw.bestScore ? Number(raw.bestScore) : 0;
+    const coins = raw && raw.coins != null ? Number(raw.coins) : 60;
+    const weights = raw && Array.isArray(raw.letterWeights) ? raw.letterWeights : [];
+    const mastered = weights.filter((w) => w >= 80).length;
+
+    const row = document.createElement('div');
+    row.className = 'bcx-user-row' + (isCurrent ? ' is-active' : '');
+    row.setAttribute('role', 'listitem');
+
+    const info = document.createElement('div');
+    info.className = 'bcx-user-info';
+
+    const title = document.createElement('div');
+    title.className = 'bcx-user-name';
+    title.textContent = name ? `👤 ${name}` : '👤 Guest (Default)';
+    if (isCurrent) {
+      const pill = document.createElement('span');
+      pill.className = 'bcx-user-active-pill';
+      pill.textContent = 'ACTIVE';
+      title.appendChild(pill);
+    }
+
+    const stats = document.createElement('div');
+    stats.className = 'bcx-user-stats';
+    stats.textContent = `🏆 ${best.toLocaleString()} · 🪙 ${coins.toLocaleString()} · ${mastered}/26 Mastered`;
+
+    info.appendChild(title);
+    info.appendChild(stats);
+
+    const actions = document.createElement('div');
+    actions.className = 'bcx-user-actions';
+
+    if (!isCurrent) {
+      const swBtn = document.createElement('button');
+      swBtn.type = 'button';
+      swBtn.className = 'bcx-pill bcx-pill-cyan';
+      swBtn.textContent = 'Switch';
+      swBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        switchActiveUser(name);
+        closeUsersModal();
+      });
+      actions.appendChild(swBtn);
+    }
+
+    if (name) {
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'bcx-pill bcx-user-del';
+      delBtn.title = `Delete ${name}`;
+      delBtn.textContent = '🗑️';
+      delBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteUserProfile(name);
+      });
+      actions.appendChild(delBtn);
+    }
+
+    row.addEventListener('click', () => {
+      if (!isCurrent) switchActiveUser(name);
+      closeUsersModal();
+    });
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    listEl.appendChild(row);
+  }
+}
+
+function openUsersModal() {
+  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  $('bcx-settings-modal').hidden = true;
+  renderUsersModal();
+  $('bcx-users-modal').hidden = false;
+  if ($('bcx-new-user-input')) $('bcx-new-user-input').value = '';
+}
+
+function closeUsersModal() {
+  $('bcx-users-modal').hidden = true;
+  if (W && W.bcw_phase() === PHASE_PAUSED && $('bcx-mp-host').hidden) {
+    W.bcw_set_paused(0);
+    startMusicLoop();
+  }
+  syncHudAndKeys();
+}
+
+function wireUserSwitcherEvents() {
+  $('bcx-user-btn')?.addEventListener('click', openUsersModal);
+  $('bcx-ov-switch-user')?.addEventListener('click', openUsersModal);
+  $('bcx-set-user-btn')?.addEventListener('click', openUsersModal);
+  $('bcx-users-close')?.addEventListener('click', closeUsersModal);
+  const addUser = () => {
+    const inp = $('bcx-new-user-input');
+    if (!inp) return;
+    const name = normalizePlayerName(inp.value);
+    if (!name) return;
+    registerUserName(name);
+    switchActiveUser(name);
+    if (W) persistWasmSave();
+    inp.value = '';
+    closeUsersModal();
+  };
+  $('bcx-new-user-btn')?.addEventListener('click', addUser);
+  $('bcx-new-user-input')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); addUser(); }
+  });
+}
+
+/* ---------- 2. Unified Action Executor (Keyboard, NES Gamepad & 2P postMessage) ---------- */
+function performGameAction(action, isDown) {
+  if (!W) return;
+  const phase = W.bcw_phase();
+
+  // Start / Restart from Title or Game Over using NES Start / Submit button!
+  if ((phase === PHASE_TITLE || phase === PHASE_OVER) && isDown && action === 'submit') {
+    ensureAudio();
+    $('bcx-overlay').hidden = true;
+    W.bcw_start_run();
+    prevPhase = PHASE_PLAYING;
+    prevTotalClears = 0;
+    startMusicLoop();
+    syncHudAndKeys();
+    return;
+  }
+
+  if (phase !== PHASE_PLAYING) return;
+  const mode = W.bcw_game_mode();
+
+  if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
+    if (W.bcw_morse_is_straight_key() && (action === 'submit' || action === 'dit')) {
+      if (isDown) {
+        ensureAudio();
+        cwKeyDown();
+        W.bcw_morse_key_down();
+      } else {
+        cwKeyUp();
+        W.bcw_morse_key_up();
+        drainSfxQueue();
+      }
+      syncHudAndKeys();
+      return;
+    }
+    if (!isDown) return;
+    ensureAudio();
+    if (action === 'dit') {
+      W.bcw_morse_tap(0);
+      triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
+    } else if (action === 'dah') {
+      W.bcw_morse_tap(1);
+      triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
+    } else if (action === 'submit') {
+      W.bcw_morse_commit();
+    } else if (action === 'clear') {
+      W.bcw_clear_reg();
+    } else if (action === 'up') {
+      W.bcw_use_powerup(0);
+    } else if (action === 'down') {
+      W.bcw_use_powerup(1);
+    }
+    drainSfxQueue();
+    syncHudAndKeys();
+    return;
+  }
+
+  if (!isDown) return;
+  ensureAudio();
+
+  if (mode === MODE_SHIFT) {
+    if (action === 'dit') {
+      W.bcw_shift_slide(W.bcw_shift_sel(), -1);
+      triggerKeyBloom($('bcx-shift-left'), 0.20, 0.54);
+    } else if (action === 'dah') {
+      W.bcw_shift_slide(W.bcw_shift_sel(), 1);
+      triggerKeyBloom($('bcx-shift-right'), 0.82, 0.86);
+    } else if (action === 'up') {
+      W.bcw_shift_select((W.bcw_shift_sel() + W.bcw_shift_row_count() - 1) % W.bcw_shift_row_count());
+    } else if (action === 'down') {
+      W.bcw_shift_select((W.bcw_shift_sel() + 1) % W.bcw_shift_row_count());
+    } else if (action === 'submit') {
+      W.bcw_shift_fuse();
+    } else if (action === 'clear') {
+      W.bcw_clear_reg();
+    }
+    drainSfxQueue();
+    syncHudAndKeys();
+    return;
+  }
+
+  if (mode === MODE_MORSE_RX) {
+    const rxBtns = document.querySelectorAll('#bcx-rx-grid .bcx-rx-tile');
+    if (action === 'submit') {
+      W.bcw_morse_rx_replay();
+    } else if (action === 'dit' && rxBtns[0]) {
+      rxBtns[0].click();
+    } else if (action === 'dah' && rxBtns[1]) {
+      rxBtns[1].click();
+    } else if (action === 'up' && rxBtns[2]) {
+      rxBtns[2].click();
+    } else if (action === 'down' && rxBtns[3]) {
+      rxBtns[3].click();
+    }
+    drainSfxQueue();
+    syncHudAndKeys();
+    return;
+  }
+
+  // MODE_BINARY (default)
+  if (action === 'dit') W.bcw_type_bit(0);
+  else if (action === 'dah') W.bcw_type_bit(1);
+  else if (action === 'submit') W.bcw_submit_encoder();
+  else if (action === 'clear') W.bcw_backspace();
+  else if (action === 'up') W.bcw_tab_nibble();
+  else if (action === 'down') W.bcw_use_powerup(0);
+  drainSfxQueue();
+  syncHudAndKeys();
+}
+
+/* ---------- 3. Config Keys & Generic USB / Bluetooth NES Controller Engine ---------- */
+const BIND_ACTIONS = [
+  { id: 'dit',    label: 'DIT / Bit 0 / Left',  hint: 'NES B or D-Pad ◀' },
+  { id: 'dah',    label: 'DAH / Bit 1 / Right', hint: 'NES A or D-Pad ▶' },
+  { id: 'submit', label: 'Submit / Fuse / Start', hint: 'NES Start' },
+  { id: 'clear',  label: 'Clear / Backspace',   hint: 'NES Select' },
+  { id: 'up',     label: 'Row Up / Tab / EMP',  hint: 'NES D-Pad ▲' },
+  { id: 'down',   label: 'Row Down / Freeze',   hint: 'NES D-Pad ▼' },
+];
+
+function defaultKeybinds() {
+  return {
+    p1: {
+      padIndex: 0,
+      bindings: {
+        dit:    { key: 'KeyZ',      gp: 'B:1' },
+        dah:    { key: 'KeyX',      gp: 'B:0' },
+        submit: { key: 'Enter',     gp: 'B:9' },
+        clear:  { key: 'Backspace', gp: 'B:8' },
+        up:     { key: 'ArrowUp',   gp: 'A:1-' },
+        down:   { key: 'ArrowDown', gp: 'A:1+' },
+      },
+    },
+    p2: {
+      padIndex: 1,
+      bindings: {
+        dit:    { key: 'KeyJ', gp: 'B:1' },
+        dah:    { key: 'KeyK', gp: 'B:0' },
+        submit: { key: 'KeyO', gp: 'B:9' },
+        clear:  { key: 'KeyP', gp: 'B:8' },
+        up:     { key: 'KeyI', gp: 'A:1-' },
+        down:   { key: 'KeyM', gp: 'A:1+' },
+      },
+    },
+  };
+}
+
+function loadKeybinds() {
+  const def = defaultKeybinds();
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEYBINDS_KEY) || 'null');
+    if (raw && raw.p1 && raw.p2) {
+      for (const p of ['p1', 'p2']) {
+        if (typeof raw[p].padIndex === 'number') def[p].padIndex = raw[p].padIndex;
+        if (raw[p].bindings && typeof raw[p].bindings === 'object') {
+          for (const act of BIND_ACTIONS) {
+            const b = raw[p].bindings[act.id];
+            if (b && typeof b === 'object') {
+              def[p].bindings[act.id] = {
+                key: typeof b.key === 'string' ? b.key : def[p].bindings[act.id].key,
+                gp: typeof b.gp === 'string' ? b.gp : def[p].bindings[act.id].gp,
+              };
+            }
+          }
+        }
+      }
+    }
+  } catch {}
+  return def;
+}
+
+let keybinds = loadKeybinds();
+let bindCapture = null; // { player: 'p1'|'p2', actionIdx: number, mode: 'any'|'key'|'gp', wizard: boolean }
+const prevGamepadTokens = new Map(); // padIndex -> Set<string>
+let lastGpStatusSig = '';
+
+function saveKeybinds() {
+  try { localStorage.setItem(KEYBINDS_KEY, JSON.stringify(keybinds)); } catch {}
+}
+
+function formatKeyCode(code) {
+  if (!code) return '—';
+  return code
+    .replace(/^Key/, '')
+    .replace(/^Digit/, '')
+    .replace('ArrowLeft', '◀')
+    .replace('ArrowRight', '▶')
+    .replace('ArrowUp', '▲')
+    .replace('ArrowDown', '▼')
+    .replace('Backspace', '⌫')
+    .replace('Enter', '⏎')
+    .replace('Space', 'SPC');
+}
+
+function formatGpCode(gp) {
+  if (!gp) return '—';
+  if (gp.startsWith('B:')) return `Btn ${gp.slice(2)}`;
+  if (gp.startsWith('A:')) return `Axis ${gp.slice(2)}`;
+  return gp;
+}
+
+function matchPlayerKeyAction(playerKey, code) {
+  const cfg = keybinds[playerKey];
+  if (!cfg || !code) return null;
+  for (const act of BIND_ACTIONS) {
+    if (cfg.bindings[act.id]?.key === code) return act.id;
+  }
+  return null;
+}
+
+function getConnectedGamepads() {
+  if (typeof navigator.getGamepads !== 'function') return [];
+  const raw = navigator.getGamepads() || [];
+  const out = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] && raw[i].connected) out.push(raw[i]);
+  }
+  return out;
+}
+
+function readGamepadActiveTokens(gp) {
+  const tokens = new Set();
+  if (!gp) return tokens;
+  if (gp.buttons) {
+    for (let i = 0; i < gp.buttons.length; i++) {
+      const b = gp.buttons[i];
+      if (b && (b.pressed || b.value > 0.5)) tokens.add(`B:${i}`);
+    }
+  }
+  if (gp.axes) {
+    for (let i = 0; i < gp.axes.length; i++) {
+      const v = gp.axes[i];
+      if (v < -0.55) tokens.add(`A:${i}-`);
+      else if (v > 0.55) tokens.add(`A:${i}+`);
+    }
+  }
+  return tokens;
+}
+
+function renderPadSelects() {
+  const pads = getConnectedGamepads();
+  for (const p of ['p1', 'p2']) {
+    const sel = $(`bcx-pad-sel-${p}`);
+    if (!sel) continue;
+    sel.textContent = '';
+    const optNone = document.createElement('option');
+    optNone.value = '-1';
+    optNone.textContent = 'Keyboard Only';
+    sel.appendChild(optNone);
+    for (let idx = 0; idx < 4; idx++) {
+      const found = pads.find((g) => g.index === idx);
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      const shortName = found ? found.id.replace(/\s*\(.*?\)\s*/g, '').slice(0, 22) : 'Not connected';
+      opt.textContent = `Pad #${idx + 1}: ${shortName}`;
+      sel.appendChild(opt);
+    }
+    sel.value = String(keybinds[p].padIndex);
+  }
+
+  const statusEl = $('bcx-gp-status');
+  if (statusEl) {
+    if (pads.length === 0) {
+      statusEl.textContent = '🎮 No USB / Bluetooth controller awake yet — plug in or press any button on your NES pad.';
+    } else {
+      const names = pads.map((g) => `#${g.index + 1} ${g.id.replace(/\s*\(.*?\)\s*/g, '').slice(0, 28)}`).join(' · ');
+      statusEl.textContent = `🎮 ${pads.length} controller${pads.length === 1 ? '' : 's'} ready: ${names}`;
+    }
+  }
+}
+
+function renderBindLists() {
+  for (const p of ['p1', 'p2']) {
+    const host = $(`bcx-bind-list-${p}`);
+    if (!host) continue;
+    host.textContent = '';
+    BIND_ACTIONS.forEach((act, idx) => {
+      const b = keybinds[p].bindings[act.id];
+      const isRowListening = bindCapture && bindCapture.player === p && bindCapture.actionIdx === idx;
+      const row = document.createElement('div');
+      row.className = 'bcx-bind-row' + (isRowListening ? ' is-listening' : '');
+
+      const lbl = document.createElement('div');
+      lbl.className = 'bcx-bind-lbl';
+      lbl.textContent = act.label;
+      const sub = document.createElement('span');
+      sub.className = 'bcx-bind-sub';
+      sub.textContent = act.hint;
+      lbl.appendChild(sub);
+
+      const btns = document.createElement('div');
+      btns.className = 'bcx-bind-btns';
+
+      const kBtn = document.createElement('button');
+      kBtn.type = 'button';
+      kBtn.className = 'bcx-bind-chip' + (isRowListening && bindCapture.mode !== 'gp' ? ' is-listening' : '');
+      kBtn.textContent = isRowListening && bindCapture.mode === 'key' ? 'PRESS…' : `⌨ ${formatKeyCode(b.key)}`;
+      kBtn.title = 'Click to bind Keyboard key';
+      kBtn.addEventListener('click', () => startBindCapture(p, idx, 'key', false));
+
+      const gBtn = document.createElement('button');
+      gBtn.type = 'button';
+      gBtn.className = 'bcx-bind-chip is-gp' + (isRowListening && bindCapture.mode !== 'key' ? ' is-listening' : '');
+      gBtn.textContent = isRowListening && bindCapture.mode === 'gp' ? 'PRESS…' : `🎮 ${formatGpCode(b.gp)}`;
+      gBtn.title = 'Click to bind USB / Bluetooth NES button or D-Pad';
+      gBtn.addEventListener('click', () => startBindCapture(p, idx, 'gp', false));
+
+      btns.appendChild(kBtn);
+      btns.appendChild(gBtn);
+      row.appendChild(lbl);
+      row.appendChild(btns);
+      host.appendChild(row);
+    });
+  }
+
+  const promptEl = $('bcx-keys-prompt');
+  if (promptEl) {
+    if (bindCapture) {
+      const act = BIND_ACTIONS[bindCapture.actionIdx];
+      const who = bindCapture.player === 'p1' ? 'PLAYER 1' : 'PLAYER 2';
+      const what = bindCapture.mode === 'key' ? 'a KEYBOARD key'
+        : (bindCapture.mode === 'gp' ? 'an NES CONTROLLER button or D-Pad direction' : 'a KEY or NES CONTROLLER button/D-Pad');
+      promptEl.textContent = `Listening for ${who} → ${act.label}: press ${what} now (Esc cancels)`;
+      promptEl.hidden = false;
+    } else {
+      promptEl.hidden = true;
+    }
+  }
+}
+
+function startBindCapture(player, actionIdx, mode, wizard) {
+  bindCapture = { player, actionIdx, mode, wizard };
+  renderBindLists();
+}
+
+function cancelBindCapture() {
+  bindCapture = null;
+  renderBindLists();
+}
+
+function advanceBindCapture() {
+  if (!bindCapture) return;
+  if (bindCapture.wizard && bindCapture.actionIdx + 1 < BIND_ACTIONS.length) {
+    bindCapture.actionIdx += 1;
+  } else {
+    bindCapture = null;
+  }
+  saveKeybinds();
+  renderPadSelects();
+  renderBindLists();
+}
+
+function applyCapturedKey(code) {
+  if (!bindCapture || bindCapture.mode === 'gp') return;
+  const act = BIND_ACTIONS[bindCapture.actionIdx];
+  keybinds[bindCapture.player].bindings[act.id].key = code;
+  advanceBindCapture();
+}
+
+function applyCapturedGamepad(padIndex, token) {
+  if (!bindCapture || bindCapture.mode === 'key') return;
+  const act = BIND_ACTIONS[bindCapture.actionIdx];
+  keybinds[bindCapture.player].bindings[act.id].gp = token;
+  if (keybinds[bindCapture.player].padIndex < 0 || bindCapture.wizard) {
+    keybinds[bindCapture.player].padIndex = padIndex;
+  }
+  advanceBindCapture();
+}
+
+function pollGamepads() {
+  const pads = getConnectedGamepads();
+  const keysOpen = $('bcx-keys-modal') && !$('bcx-keys-modal').hidden;
+  if (keysOpen) {
+    const sig = pads.map((g) => `${g.index}:${g.id}`).join('|');
+    if (sig !== lastGpStatusSig) {
+      lastGpStatusSig = sig;
+      renderPadSelects();
+    }
+  }
+
+  for (const gp of pads) {
+    const curr = readGamepadActiveTokens(gp);
+    const prev = prevGamepadTokens.get(gp.index) || new Set();
+
+    // Newly pressed tokens
+    for (const tok of curr) {
+      if (!prev.has(tok)) {
+        if (keysOpen && bindCapture) {
+          applyCapturedGamepad(gp.index, tok);
+        } else if (mpHostOpen && !keysOpen) {
+          dispatchGamepadTokenToPlayer('p1', 1, gp.index, tok, true);
+          dispatchGamepadTokenToPlayer('p2', 2, gp.index, tok, true);
+        } else if (!keysOpen && $('bcx-users-modal').hidden && $('bcx-settings-modal').hidden && $('bcx-slot-modal').hidden && $('bcx-loot-modal').hidden) {
+          dispatchGamepadTokenSingle(gp.index, tok, true);
+        }
+      }
+    }
+    // Newly released tokens (for Straight Key hold-release)
+    for (const tok of prev) {
+      if (!curr.has(tok)) {
+        if (mpHostOpen && !keysOpen) {
+          dispatchGamepadTokenToPlayer('p1', 1, gp.index, tok, false);
+          dispatchGamepadTokenToPlayer('p2', 2, gp.index, tok, false);
+        } else if (!keysOpen) {
+          dispatchGamepadTokenSingle(gp.index, tok, false);
+        }
+      }
+    }
+    prevGamepadTokens.set(gp.index, curr);
+  }
+}
+
+function dispatchGamepadTokenSingle(padIndex, token, isDown) {
+  const cfg = keybinds.p1;
+  if (!cfg || cfg.padIndex < 0) return;
+  if (cfg.padIndex !== padIndex) return;
+  for (const act of BIND_ACTIONS) {
+    if (cfg.bindings[act.id]?.gp === token) {
+      performGameAction(act.id, isDown);
+      return;
+    }
+  }
+}
+
+function dispatchGamepadTokenToPlayer(playerKey, slot, padIndex, token, isDown) {
+  const cfg = keybinds[playerKey];
+  if (!cfg || cfg.padIndex < 0 || cfg.padIndex !== padIndex) return;
+  for (const act of BIND_ACTIONS) {
+    if (cfg.bindings[act.id]?.gp === token) {
+      sendMpInput(slot, act.id, isDown);
+      return;
+    }
+  }
+}
+
+function openKeysModal() {
+  if (!mpHostOpen && W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  $('bcx-settings-modal').hidden = true;
+  bindCapture = null;
+  lastGpStatusSig = '';
+  renderPadSelects();
+  renderBindLists();
+  $('bcx-keys-modal').hidden = false;
+}
+
+function closeKeysModal() {
+  bindCapture = null;
+  saveKeybinds();
+  $('bcx-keys-modal').hidden = true;
+  if (!mpHostOpen && W && W.bcw_phase() === PHASE_PAUSED) {
+    W.bcw_set_paused(0);
+    startMusicLoop();
+  }
+  syncHudAndKeys();
+}
+
+function wireKeyConfigEvents() {
+  $('bcx-keys-btn')?.addEventListener('click', openKeysModal);
+  $('bcx-ov-keys-btn')?.addEventListener('click', openKeysModal);
+  $('bcx-set-keys-btn')?.addEventListener('click', openKeysModal);
+  $('bcx-mp-keys-btn')?.addEventListener('click', openKeysModal);
+  $('bcx-keys-close')?.addEventListener('click', closeKeysModal);
+  $('bcx-keys-done')?.addEventListener('click', closeKeysModal);
+  $('bcx-keys-reset')?.addEventListener('click', () => {
+    keybinds = defaultKeybinds();
+    bindCapture = null;
+    saveKeybinds();
+    renderPadSelects();
+    renderBindLists();
+  });
+  $('bcx-wizard-p1')?.addEventListener('click', () => startBindCapture('p1', 0, 'any', true));
+  $('bcx-wizard-p2')?.addEventListener('click', () => startBindCapture('p2', 0, 'any', true));
+  for (const p of ['p1', 'p2']) {
+    $(`bcx-pad-sel-${p}`)?.addEventListener('change', (e) => {
+      keybinds[p].padIndex = Number(e.target.value);
+      saveKeybinds();
+    });
+  }
+  window.addEventListener('gamepadconnected', () => {
+    if ($('bcx-keys-modal') && !$('bcx-keys-modal').hidden) renderPadSelects();
+  });
+  window.addEventListener('gamepaddisconnected', () => {
+    if ($('bcx-keys-modal') && !$('bcx-keys-modal').hidden) renderPadSelects();
+  });
+}
+
+/* ---------- 4. 2-Player Split-Screen Host (Wide Screens >= 980px Only) ---------- */
+let mpHostOpen = false;
+
+function isWideScreen() {
+  return window.innerWidth >= 980;
+}
+
+function populateMpUserSelects() {
+  const users = listSavedUsers();
+  const s1 = $('bcx-mp-user-1');
+  const s2 = $('bcx-mp-user-2');
+  if (!s1 || !s2) return;
+  const prev1 = s1.value || activePlayerName || '';
+  const prev2 = s2.value || (users.find((u) => u && u.toLowerCase() !== prev1.toLowerCase()) || '');
+  for (const [sel, chosen] of [[s1, prev1], [s2, prev2]]) {
+    sel.textContent = '';
+    for (const u of users) {
+      const opt = document.createElement('option');
+      opt.value = u;
+      opt.textContent = u || 'Guest';
+      sel.appendChild(opt);
+    }
+    sel.value = users.includes(chosen) ? chosen : '';
+  }
+}
+
+function sendMpMessage(slot, payload) {
+  const frame = $(slot === 1 ? 'bcx-mp-frame-1' : 'bcx-mp-frame-2');
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage(payload, window.location.origin);
+  }
+}
+
+function sendMpInput(slot, action, down) {
+  sendMpMessage(slot, { type: 'bcx-input', action, down });
+}
+
+function routeMultiplayerKey(code, down) {
+  let matched = false;
+  const a1 = matchPlayerKeyAction('p1', code);
+  if (a1) { sendMpInput(1, a1, down); matched = true; }
+  const a2 = matchPlayerKeyAction('p2', code);
+  if (a2) { sendMpInput(2, a2, down); matched = true; }
+  return matched;
+}
+
+function openMultiplayer() {
+  if (IS_MP_CHILD || !isWideScreen()) return;
+  if (W) {
+    if (W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
+    persistWasmSave();
+  }
+  stopMusicLoop();
+  populateMpUserSelects();
+  const u1 = $('bcx-mp-user-1')?.value || '';
+  const u2 = $('bcx-mp-user-2')?.value || '';
+  const base = window.location.pathname;
+  $('bcx-mp-frame-1').src = `${base}?mp=1&slot=1&user=${encodeURIComponent(u1)}`;
+  $('bcx-mp-frame-2').src = `${base}?mp=1&slot=2&user=${encodeURIComponent(u2)}`;
+  $('bcx-mp-host').hidden = false;
+  mpHostOpen = true;
+}
+
+function closeMultiplayer() {
+  mpHostOpen = false;
+  $('bcx-mp-host').hidden = true;
+  $('bcx-mp-frame-1').src = 'about:blank';
+  $('bcx-mp-frame-2').src = 'about:blank';
+  if (W) {
+    hydrateSaveIntoWasm(activePlayerName);
+    renderPassivesUI();
+    syncHudAndKeys();
+  }
+}
+
+function wireMultiplayerEvents() {
+  $('bcx-mp-btn')?.addEventListener('click', openMultiplayer);
+  $('bcx-ov-mp-btn')?.addEventListener('click', openMultiplayer);
+  $('bcx-mp-exit-btn')?.addEventListener('click', closeMultiplayer);
+  $('bcx-mp-start-both')?.addEventListener('click', () => {
+    sendMpMessage(1, { type: 'bcx-start-run' });
+    sendMpMessage(2, { type: 'bcx-start-run' });
+  });
+  $('bcx-mp-user-1')?.addEventListener('change', (e) => {
+    sendMpMessage(1, { type: 'bcx-set-user', name: e.target.value });
+  });
+  $('bcx-mp-user-2')?.addEventListener('change', (e) => {
+    sendMpMessage(2, { type: 'bcx-set-user', name: e.target.value });
+  });
+
+  window.addEventListener('resize', () => {
+    if (mpHostOpen && !isWideScreen()) closeMultiplayer();
+  });
+
+  window.addEventListener('message', (e) => {
+    if (e.origin !== window.location.origin) return;
+    const msg = e.data;
+    if (!msg || typeof msg !== 'object') return;
+    if (IS_MP_CHILD) {
+      if (msg.type === 'bcx-input' && typeof msg.action === 'string') {
+        performGameAction(msg.action, Boolean(msg.down));
+      } else if (msg.type === 'bcx-set-user') {
+        switchActiveUser(msg.name || '');
+      } else if (msg.type === 'bcx-start-run' && W) {
+        ensureAudio();
+        $('bcx-overlay').hidden = true;
+        W.bcw_start_run();
+        prevPhase = PHASE_PLAYING;
+        prevTotalClears = 0;
+        syncHudAndKeys();
+      }
+    } else if (mpHostOpen && msg.type === 'bcx-child-key' && $('bcx-keys-modal').hidden) {
+      routeMultiplayerKey(msg.code, Boolean(msg.down));
+    }
+  });
+}
+
 
 boot();
