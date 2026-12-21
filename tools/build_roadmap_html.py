@@ -1282,7 +1282,7 @@ render();
 
 
 def main() -> None:
-    out_path = Path(sys.argv[1]) if len(sys.argv) > 1 else (REPO / "docs/roadmap.html")
+    out_path = Path(sys.argv[1]) if len(sys.argv) > 1 else (REPO / "web/roadmap.html")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     data = dump_curriculum_json()
     html_out = build_html(data)

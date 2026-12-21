@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BURNOUT · Programmatic Curriculum &amp; Hardware Roadmap</title>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --surface: #ffffff;
+    --surface-2: #eef1f6;
+    --border: #cfd6e2;
+    --border-strong: #8c98ad;
+    --text: #161b26;
+    --text-dim: #546075;
+    --accent: #2563eb;
+    --accent-bg: #dbeafe;
+    --ok: #15803d;
+    --ok-bg: #dcfce7;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --err: #b91c1c;
+    --err-bg: #fee2e2;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  [data-theme="dark"] {
+    --bg: #0f131a;
+    --surface: #171d27;
+    --surface-2: #1f2735;
+    --border: #2c3648;
+    --border-strong: #4b5a75;
+    --text: #e6edf7;
+    --text-dim: #97a5bd;
+    --accent: #60a5fa;
+    --accent-bg: #172554;
+    --ok: #4ade80;
+    --ok-bg: #052e16;
+    --warn: #fbbf24;
+    --warn-bg: #451a03;
+    --err: #f87171;
+    --err-bg: #450a0a;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 14px; line-height: 1.5;
+  }
+  .mono { font-family: var(--mono); }
+
+  /* Top Bar */
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+    padding: 10px 16px;
+    background: var(--surface); border-bottom: 2px solid var(--border-strong);
+  }
+  .brand {
+    font-weight: 800; font-size: 15px; letter-spacing: 0.03em;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .brand-tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 2px 6px; border: 1px solid var(--accent); color: var(--accent); background: var(--accent-bg);
+  }
+  .track-tabs {
+    display: flex; gap: 4px; flex-wrap: wrap;
+  }
+  .tab-btn {
+    padding: 6px 12px; cursor: pointer; font-weight: 700; font-size: 12.5px;
+    background: var(--surface-2); color: var(--text);
+    border: 1px solid var(--border-strong);
+  }
+  .tab-btn.is-on {
+    background: var(--accent); color: #fff; border-color: var(--accent);
+  }
+  .top-right {
+    margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  }
+  .search-in {
+    padding: 5px 9px; min-width: 210px; font-size: 12.5px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
+  }
+  .ctrl-btn {
+    padding: 5px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--border-strong);
+  }
+  .ctrl-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Layout */
+  .layout {
+    display: grid; grid-template-columns: 270px minmax(0, 1fr);
+    min-height: calc(100vh - 54px);
+  }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { position: static !important; max-height: none !important; border-right: 0 !important; border-bottom: 2px solid var(--border-strong); }
+  }
+  .sidebar {
+    position: sticky; top: 54px; align-self: start;
+    max-height: calc(100vh - 54px); overflow-y: auto;
+    background: var(--surface); border-right: 1px solid var(--border-strong);
+    padding: 10px 0;
+  }
+  .toc-group-hdr {
+    padding: 8px 14px 4px; font-size: 10.5px; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-dim);
+  }
+  .toc-item {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    width: 100%; text-align: left; border: 0; background: transparent;
+    padding: 6px 14px; cursor: pointer; color: var(--text); font-size: 12.5px;
+    border-left: 3px solid transparent;
+  }
+  .toc-item:hover { background: var(--surface-2); }
+  .toc-item.is-active {
+    background: var(--accent-bg); border-left-color: var(--accent); font-weight: 700;
+  }
+  .toc-sub { font-family: var(--mono); font-size: 10.5px; color: var(--text-dim); flex-shrink: 0; }
+
+  /* Main Content */
+  .main {
+    padding: 18px 24px 64px; max-width: 980px; width: 100%;
+  }
+  .summary-strip {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 10px; margin-bottom: 18px;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border-strong); padding: 10px 12px;
+  }
+  .stat-lbl { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); }
+  .stat-val { font-family: var(--mono); font-size: 18px; font-weight: 800; margin-top: 2px; }
+
+  .chapter-banner {
+    margin: 22px 0 10px; padding: 8px 12px;
+    background: var(--surface-2); border: 1px solid var(--border-strong); border-left: 4px solid var(--accent);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .chapter-banner h2 { margin: 0; font-size: 14.5px; }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--border-strong);
+    margin-bottom: 14px; scroll-margin-top: 72px;
+  }
+  .card-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border);
+  }
+  .card-title { font-weight: 800; font-size: 14.5px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    padding: 2px 6px; border: 1px solid var(--border-strong); background: var(--surface);
+  }
+  .pill.is-accent { border-color: var(--accent); color: var(--accent); background: var(--accent-bg); }
+  .pill.is-ok { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+  .pill.is-warn { border-color: var(--warn); color: var(--warn); background: var(--warn-bg); }
+
+  .card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .edu-grid {
+    display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 6px 10px;
+    padding: 8px 10px; background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    font-size: 12.5px;
+  }
+  .edu-k { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-dim); padding-top: 1px; }
+
+  .meta-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+  .jump-link {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+    padding: 3px 8px; cursor: pointer;
+    border: 1px solid var(--accent); color: var(--accent); background: var(--accent-bg);
+  }
+  .jump-link:hover { background: var(--accent); color: #fff; }
+
+  .code-box {
+    margin: 0; padding: 8px 10px; background: var(--bg); border: 1px solid var(--border);
+    font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-x: auto;
+  }
+
+  /* Quiz / Bit tables */
+  .q-list { display: flex; flex-direction: column; gap: 8px; }
+  .q-card { border: 1px solid var(--border); background: var(--bg); padding: 8px 10px; }
+  .q-head { font-family: var(--mono); font-size: 11.5px; font-weight: 700; margin-bottom: 6px; color: var(--text-dim); }
+  .bit-table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
+  .bit-table th, .bit-table td {
+    border: 1px solid var(--border); padding: 4px 8px; text-align: left;
+  }
+  .bit-table th { background: var(--surface-2); font-size: 10.5px; color: var(--text-dim); }
+  .bad-val { color: var(--err); font-weight: 700; }
+  .good-val { color: var(--ok); font-weight: 700; }
+
+  .ops-row { display: flex; flex-wrap: wrap; gap: 4px; }
+  .op-chip {
+    font-family: var(--mono); font-size: 11px; padding: 2px 6px;
+    border: 1px solid var(--border-strong); background: var(--surface-2);
+  }
+
+  .stepper {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding-top: 8px; border-top: 1px solid var(--border);
+  }
+  .hint-details summary {
+    cursor: pointer; font-size: 12px; font-weight: 700; color: var(--warn);
+  }
+  .hint-details p { margin: 6px 0 0; font-size: 12.5px; }
+  .empty-msg {
+    padding: 24px; text-align: center; background: var(--surface);
+    border: 1px solid var(--border-strong); color: var(--text-dim);
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span>BURNOUT</span>
+    <span class="brand-tag">CURRICULUM ROADMAP</span>
+  </div>
+  <nav class="track-tabs" role="tablist" aria-label="Curriculum tracks">
+    <button class="tab-btn is-on" data-track="hw" type="button">Track 1 · Hardware Bring-Up (11)</button>
+    <button class="tab-btn" data-track="course" type="button">Track 2 · RV32I Course (67)</button>
+    <button class="tab-btn" data-track="drone" type="button">Drone Funnel (5 Tiers)</button>
+  </nav>
+  <div class="top-right">
+    <input id="search-in" class="search-in" type="search" placeholder="Filter by op, stage, title, hint…">
+    <button id="mode-btn" class="ctrl-btn" type="button" title="Toggle Read-All vs Single-Card walkthrough">Mode: All</button>
+    <button id="theme-btn" class="ctrl-btn" type="button">Theme</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside id="sidebar" class="sidebar" aria-label="Roadmap navigation"></aside>
+  <main id="main" class="main"></main>
+</div>
+
+<script>
+const DATA = {"insn_groups": [{"id": 0, "chapter": 0, "lesson_puzzle": 5, "slug": "rv_xori", "label": "xori / li / addi", "mnem": "xori"}, {"id": 1, "chapter": 4, "lesson_puzzle": 36, "slug": "rv_andi", "label": "andi / and", "mnem": "andi"}, {"id": 2, "chapter": 4, "lesson_puzzle": 36, "slug": "rv_ori", "label": "ori / or", "mnem": "ori"}, {"id": 3, "chapter": 4, "lesson_puzzle": 37, "slug": "rv_srli", "label": "srli / slli", "mnem": "srli"}, {"id": 4, "chapter": 2, "lesson_puzzle": 27, "slug": "rv_bne", "label": "beq / bne / blt", "mnem": "bne"}, {"id": 5, "chapter": 5, "lesson_puzzle": 41, "slug": "rv_lw", "label": "lw / sw / lbu", "mnem": "lw"}, {"id": 6, "chapter": 2, "lesson_puzzle": 30, "slug": "rv_xor", "label": "xor / add / sub", "mnem": "xor"}, {"id": 7, "chapter": 5, "lesson_puzzle": 44, "slug": "rv_jal", "label": "jal / ret", "mnem": "jal"}], "regions": [{"id": 0, "title": "PWR_EN Latch (1-bit)", "fix_hint": "Flip bit 0 with xori a0, a0, 1 (works for 0→1 and 1→0).", "req_insn": "xori", "preload": "# a0 = word (bad)  a1 = target (good)  a2 = 1  a3 = 0x1", "rows": 1, "bits": 1, "fault": 0, "needs_loops": 0, "par_size": 1, "par_steps": 1, "unrolled_size": 1, "bytes_reward": 40, "req_ig_mask": 1, "chapter": 0, "lesson_puzzle": 5, "budgets": {"hard": 2, "normal": 2, "relaxed": 2, "easy": 4}, "questions": [{"q": 1, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 0, "good": 1, "dmg": 1}]}, {"q": 2, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 1, "good": 0, "dmg": 1}]}, {"q": 3, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 0, "good": 1, "dmg": 1}]}]}, {"id": 1, "title": "FAULT_CLR Mask (4-bit)", "fix_hint": "Clear stuck-at-1 bits with andi a0, a0, <GOOD mask>.", "req_insn": "andi", "preload": "# a0 = word (bad)  a1 = target (good)  a2 = 1  a3 = 0xF", "rows": 1, "bits": 4, "fault": 1, "needs_loops": 0, "par_size": 1, "par_steps": 1, "unrolled_size": 4, "bytes_reward": 80, "req_ig_mask": 2, "chapter": 4, "lesson_puzzle": 36, "budgets": {"hard": 2, "normal": 2, "relaxed": 2, "easy": 4}, "questions": [{"q": 1, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 15, "good": 5, "dmg": 2}]}, {"q": 2, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 15, "good": 10, "dmg": 2}]}, {"q": 3, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 15, "good": 3, "dmg": 2}]}]}, {"id": 2, "title": "PERIPH_EN Reg (8-bit)", "fix_hint": "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.", "req_insn": "ori", "preload": "# a0 = word (bad)  a1 = target (good)  a2 = 1  a3 = 0xFF", "rows": 1, "bits": 8, "fault": 2, "needs_loops": 0, "par_size": 1, "par_steps": 1, "unrolled_size": 4, "bytes_reward": 160, "req_ig_mask": 4, "chapter": 4, "lesson_puzzle": 36, "budgets": {"hard": 2, "normal": 2, "relaxed": 2, "easy": 4}, "questions": [{"q": 1, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 0, "good": 165, "dmg": 3}]}, {"q": 2, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 2, "good": 90, "dmg": 3}]}, {"q": 3, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 129, "good": 195, "dmg": 3}]}]}, {"id": 3, "title": "DRAM_CFG Reg (1×8 R/W)", "fix_hint": "Cell lives in RAM slot 0(a0): lw t0, 0(a0) -> xori t0, t0, <mask> -> sw t0, 0(a0).", "req_insn": "lw", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 1  a3 = 0xFF  a4 = 0x8000_0800 (syndrome)", "rows": 1, "bits": 8, "fault": 0, "needs_loops": 0, "par_size": 3, "par_steps": 3, "unrolled_size": 3, "bytes_reward": 320, "req_ig_mask": 32, "chapter": 5, "lesson_puzzle": 41, "budgets": {"hard": 4, "normal": 5, "relaxed": 6, "easy": 12}, "questions": [{"q": 1, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 85, "good": 90, "dmg": 1}]}, {"q": 2, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 166, "good": 165, "dmg": 1}]}, {"q": 3, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 57, "good": 60, "dmg": 1}]}]}, {"id": 4, "title": "DRAM Bank Scrub (12×8)", "fix_hint": "Loop a2 bytes from a0: lw, andi <mask>, sw, addi a0 +4, addi a2 -1, bne -5.", "req_insn": "bne", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 12  a3 = 0xFF  a4 = 0x8000_0800 (clear mask)", "rows": 12, "bits": 8, "fault": 1, "needs_loops": 1, "par_size": 6, "par_steps": 72, "unrolled_size": 36, "bytes_reward": 800, "req_ig_mask": 50, "chapter": 2, "lesson_puzzle": 27, "budgets": {"hard": 8, "normal": 9, "relaxed": 12, "easy": 24}, "questions": [{"q": 1, "rows_total": 12, "sample_rows": [{"row": 0, "bad": 123, "good": 81, "dmg": 2}, {"row": 1, "bad": 111, "good": 69, "dmg": 2}, {"row": 2, "bad": 123, "good": 81, "dmg": 2}, {"row": 3, "bad": 239, "good": 69, "dmg": 2}]}, {"q": 2, "rows_total": 12, "sample_rows": [{"row": 0, "bad": 53, "good": 5, "dmg": 2}, {"row": 1, "bad": 53, "good": 5, "dmg": 2}, {"row": 2, "bad": 63, "good": 15, "dmg": 2}, {"row": 3, "bad": 127, "good": 15, "dmg": 2}]}]}, {"id": 5, "title": "OLED Framebuffer (16×16)", "fix_hint": "Loop 16 rows: lw from a0 & syndrome a4, xor to reveal the emblem.", "req_insn": "xor", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 16  a3 = 0xFFFF  a4 = 0x8000_0800 (syndrome)", "rows": 16, "bits": 16, "fault": 0, "needs_loops": 1, "par_size": 8, "par_steps": 128, "unrolled_size": 64, "bytes_reward": 1400, "req_ig_mask": 112, "chapter": 2, "lesson_puzzle": 30, "budgets": {"hard": 10, "normal": 12, "relaxed": 16, "easy": 32}, "questions": [{"q": 1, "rows_total": 16, "sample_rows": [{"row": 0, "bad": 43690, "good": 0, "dmg": 1}, {"row": 1, "bad": 23205, "good": 4080, "dmg": 1}, {"row": 2, "bad": 46418, "good": 8184, "dmg": 1}, {"row": 3, "bad": 26985, "good": 15420, "dmg": 1}]}, {"q": 2, "rows_total": 16, "sample_rows": [{"row": 0, "bad": 52428, "good": 0, "dmg": 1}, {"row": 1, "bad": 15555, "good": 4080, "dmg": 1}, {"row": 2, "bad": 54068, "good": 8184, "dmg": 1}, {"row": 3, "bad": 3855, "good": 15420, "dmg": 1}]}]}, {"id": 6, "title": "Bad-Page Table (16×32)", "fix_hint": "Read damage byte with lbu t0, 0(a1); skip 0 (OK) with beq; xor a4.", "req_insn": "beq", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 16  a3 = 0xFFFFFFFF  a4 = 0x8000_0800 (syndrome)", "rows": 16, "bits": 32, "fault": 5, "needs_loops": 1, "par_size": 11, "par_steps": 160, "unrolled_size": 48, "bytes_reward": 2400, "req_ig_mask": 112, "chapter": 2, "lesson_puzzle": 26, "budgets": {"hard": 14, "normal": 17, "relaxed": 22, "easy": 44}, "questions": [{"q": 1, "rows_total": 16, "sample_rows": [{"row": 0, "bad": 3425924545, "good": 3275519281, "dmg": 1}, {"row": 1, "bad": 3258807344, "good": 3258807344, "dmg": 0}, {"row": 2, "bad": 3457644433, "good": 3242096435, "dmg": 1}, {"row": 3, "bad": 3473503929, "good": 3225384498, "dmg": 1}]}, {"q": 2, "rows_total": 16, "sample_rows": [{"row": 0, "bad": 4144526074, "good": 3292230198, "dmg": 1}, {"row": 1, "bad": 3308942135, "good": 3308942135, "dmg": 0}, {"row": 2, "bad": 4113330346, "good": 3325653044, "dmg": 1}, {"row": 3, "bad": 4096946562, "good": 3342364981, "dmg": 1}]}]}, {"id": 7, "title": "RX Bit-Slip Align (12×8)", "fix_hint": "Loop a2 bytes from a0: lw, srli t0, t0, <shift>, sw, advance a0 +4, bne.", "req_insn": "srli", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 12  a3 = 0xFF  a4 = 0x8000_0800 (syndrome)", "rows": 12, "bits": 8, "fault": 3, "needs_loops": 1, "par_size": 6, "par_steps": 72, "unrolled_size": 36, "bytes_reward": 4800, "req_ig_mask": 56, "chapter": 4, "lesson_puzzle": 37, "budgets": {"hard": 8, "normal": 9, "relaxed": 12, "easy": 24}, "questions": [{"q": 1, "rows_total": 12, "sample_rows": [{"row": 0, "bad": 84, "good": 21, "dmg": 4}, {"row": 1, "bad": 124, "good": 31, "dmg": 4}, {"row": 2, "bad": 28, "good": 7, "dmg": 4}, {"row": 3, "bad": 212, "good": 53, "dmg": 4}]}, {"q": 2, "rows_total": 12, "sample_rows": [{"row": 0, "bad": 86, "good": 43, "dmg": 4}, {"row": 1, "bad": 118, "good": 59, "dmg": 4}, {"row": 2, "bad": 30, "good": 15, "dmg": 4}, {"row": 3, "bad": 38, "good": 19, "dmg": 4}]}]}, {"id": 8, "title": "DMA Ring Buffer (16×32)", "fix_hint": "Wrap index with andi 15, scale by 4 with slli 2, fix a0 with a4 + blt.", "req_insn": "slli", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 16  a3 = 0xFFFFFFFF  a4 = 0x8000_0800 (clear mask)", "rows": 16, "bits": 32, "fault": 1, "needs_loops": 1, "par_size": 11, "par_steps": 161, "unrolled_size": 64, "bytes_reward": 7200, "req_ig_mask": 122, "chapter": 4, "lesson_puzzle": 37, "budgets": {"hard": 14, "normal": 17, "relaxed": 22, "easy": 44}, "questions": [{"q": 1, "rows_total": 16, "sample_rows": [{"row": 0, "bad": 771726335, "good": 768777183, "dmg": 2}, {"row": 1, "bad": 754948862, "good": 752065246, "dmg": 2}, {"row": 2, "bad": 805280253, "good": 802200029, "dmg": 2}, {"row": 3, "bad": 788502780, "good": 785488092, "dmg": 2}]}, {"q": 2, "rows_total": 16, "sample_rows": [{"row": 0, "bad": 802528504, "good": 718642392, "dmg": 2}, {"row": 1, "bad": 802463225, "good": 735354329, "dmg": 2}, {"row": 2, "bad": 802660090, "good": 685219546, "dmg": 2}, {"row": 3, "bad": 802594811, "good": 701931483, "dmg": 2}]}]}, {"id": 9, "title": "Spare-Row PPR (32×32)", "fix_hint": "Load remapped addr from a5, call jal fix_word helper to xor syndrome.", "req_insn": "jal", "preload": "# a0 = 0x8000_0000 (words)  a1 = 0x8000_0400 (dmg)  a2 = 32  a3 = 0xFFFFFFFF  a4 = 0x8000_0800 (syndrome)  a5 = 0x8000_0C00 (remap)", "rows": 32, "bits": 32, "fault": 5, "needs_loops": 1, "par_size": 13, "par_steps": 385, "unrolled_size": 128, "bytes_reward": 14400, "req_ig_mask": 240, "chapter": 5, "lesson_puzzle": 44, "budgets": {"hard": 16, "normal": 20, "relaxed": 26, "easy": 52}, "questions": [{"q": 1, "rows_total": 32, "sample_rows": [{"row": 0, "bad": 869042750, "good": 1019448014, "dmg": 1}, {"row": 1, "bad": 853445398, "good": 1036159951, "dmg": 1}, {"row": 2, "bad": 837322862, "good": 1052870860, "dmg": 1}, {"row": 3, "bad": 821463366, "good": 1069582797, "dmg": 1}]}, {"q": 2, "rows_total": 32, "sample_rows": [{"row": 0, "bad": 150441221, "good": 1002737097, "dmg": 1}, {"row": 1, "bad": 166038573, "good": 986025160, "dmg": 1}, {"row": 2, "bad": 181636949, "good": 969314251, "dmg": 1}, {"row": 3, "bad": 198020733, "good": 952602314, "dmg": 1}]}]}, {"id": 10, "title": "CPU Boot Core", "fix_hint": "Repair all 10 memory regions to boot the CPU.", "req_insn": "ecall", "preload": "# a0 = word (bad)  a1 = target (good)  a2 = 1  a3 = 0xFFFFFFFF", "rows": 1, "bits": 32, "fault": 5, "needs_loops": 0, "par_size": 1, "par_steps": 1, "unrolled_size": 1, "bytes_reward": 25000, "req_ig_mask": 0, "chapter": 8, "lesson_puzzle": 57, "budgets": {"hard": 2, "normal": 2, "relaxed": 2, "easy": 4}, "questions": [{"q": 1, "rows_total": 1, "sample_rows": [{"row": 0, "bad": 16759053, "good": 267434493, "dmg": 1}]}]}], "puzzles": [{"id": 0, "chapter": 1, "lesson": 0, "round": 0, "kind": "code", "title": "Power on", "line": "", "intro": "The EMP wiped the register file. A register is a tiny box inside the CPU that holds one 32-bit number, and instructions are the only way to change it.", "goal": "Put 5 in x1.", "hint": "Tap + add instruction, pick li, set the box to x1 and the number to 5. Stuck? Tap Show me the taps.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li", "addi", "add", "sub", "mv"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 5}]}, {"id": 1, "chapter": 1, "lesson": 0, "round": 0, "kind": "code", "title": "Adder", "line": "", "intro": "Sensors now feed numbers into x1 and x2. add reads two registers and writes their sum into a third.", "goal": "Make x3 = x1 + x2. It's tested with 4 different inputs, so a fixed number won't pass.", "hint": "Tap + add instruction, pick add. Set the first box to x3, then x1 and x2. Stuck? Tap Show me the taps.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 4, "nsol": 1, "allowed_ops": ["li", "addi", "add", "sub", "mv"], "regs": [{"name": "x1", "role": 1, "in": 2, "want": 0}, {"name": "x2", "role": 1, "in": 3, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 5}]}, {"id": 2, "chapter": 1, "lesson": 0, "round": 0, "kind": "code", "title": "Ground wire", "line": "", "intro": "x0 is soldered to ground: it always reads 0, and anything written to it is thrown away. The old firmware forgot that. Step through it and watch x0 refuse the 5.", "goal": "Fix it so x2 = 5 - x1.", "hint": "Park the 5 in a real register (like x3), then sub x2, x3, x1.", "bonus": "", "par_lines": 2, "par_cycles": 2, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv"], "regs": [{"name": "x1", "role": 1, "in": 1, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 4}]}, {"id": 3, "chapter": 1, "lesson": 0, "round": 0, "kind": "code", "title": "Times four", "line": "", "intro": "The multiplier is fried. All you have left is add and mv. Adding a number to itself doubles it.", "goal": "Make x2 = 4 x x1, using only add and mv.", "hint": "Double, then double again.", "bonus": "", "par_lines": 2, "par_cycles": 2, "nsets": 4, "nsol": 0, "allowed_ops": ["add", "mv"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 12}]}, {"id": 4, "chapter": 1, "lesson": 0, "round": 0, "kind": "code", "title": "Crossed wires", "line": "", "intro": "x1 and x2 got swapped. A register forgets its old value the moment you write to it, so park one value somewhere safe first.", "goal": "Swap x1 and x2.", "hint": "mv x3, x1 saves x1 before you overwrite it.", "bonus": "Bonus: swap without touching any other register. add and sub can undo each other.", "par_lines": 3, "par_cycles": 3, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv"], "regs": [{"name": "x1", "role": 3, "in": 1, "want": 2}, {"name": "x2", "role": 3, "in": 2, "want": 1}]}, {"id": 5, "chapter": 0, "lesson": 0, "round": 0, "kind": "code", "title": "li", "line": "li (load immediate): write a constant into a register", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 7}]}, {"id": 6, "chapter": 0, "lesson": 0, "round": 1, "kind": "code", "title": "li", "line": "li (load immediate): write a constant into a register", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li"], "regs": [{"name": "x2", "role": 2, "in": 0, "want": 4}]}, {"id": 7, "chapter": 0, "lesson": 0, "round": 2, "kind": "code", "title": "li", "line": "li (load immediate): write a constant into a register", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li"], "regs": [{"name": "x3", "role": 2, "in": 0, "want": 9}]}, {"id": 8, "chapter": 0, "lesson": 1, "round": 0, "kind": "code", "title": "mv", "line": "mv: copy one register into another", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["mv"], "regs": [{"name": "x1", "role": 1, "in": 5, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 5}]}, {"id": 9, "chapter": 0, "lesson": 1, "round": 1, "kind": "code", "title": "mv", "line": "mv: copy one register into another", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["mv"], "regs": [{"name": "x2", "role": 1, "in": 8, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 8}]}, {"id": 10, "chapter": 0, "lesson": 1, "round": 2, "kind": "code", "title": "mv", "line": "mv: copy one register into another", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["mv"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 3}]}, {"id": 11, "chapter": 0, "lesson": 2, "round": 0, "kind": "code", "title": "addi", "line": "addi: add an immediate to a register", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["addi"], "regs": [{"name": "x1", "role": 3, "in": 3, "want": 4}]}, {"id": 12, "chapter": 0, "lesson": 2, "round": 1, "kind": "code", "title": "addi", "line": "addi: add an immediate to a register", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["addi"], "regs": [{"name": "x2", "role": 3, "in": 6, "want": 7}]}, {"id": 13, "chapter": 0, "lesson": 2, "round": 2, "kind": "code", "title": "addi", "line": "addi: add an immediate to a register", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["addi"], "regs": [{"name": "x3", "role": 3, "in": 9, "want": 11}]}, {"id": 14, "chapter": 0, "lesson": 3, "round": 0, "kind": "code", "title": "add", "line": "add: sum two registers into a third", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["add"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x2", "role": 1, "in": 4, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 7}]}, {"id": 15, "chapter": 0, "lesson": 3, "round": 1, "kind": "code", "title": "add", "line": "add: sum two registers into a third", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["add"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 7}, {"name": "x2", "role": 1, "in": 5, "want": 0}, {"name": "x3", "role": 1, "in": 2, "want": 0}]}, {"id": 16, "chapter": 0, "lesson": 3, "round": 2, "kind": "code", "title": "add", "line": "add: sum two registers into a third", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["add"], "regs": [{"name": "x1", "role": 1, "in": 4, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 11}, {"name": "x3", "role": 1, "in": 7, "want": 0}]}, {"id": 17, "chapter": 0, "lesson": 4, "round": 0, "kind": "code", "title": "double", "line": "add with one register as both sources doubles it", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["add"], "regs": [{"name": "x1", "role": 3, "in": 4, "want": 8}]}, {"id": 18, "chapter": 0, "lesson": 4, "round": 1, "kind": "code", "title": "double", "line": "add with one register as both sources doubles it", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["add"], "regs": [{"name": "x2", "role": 3, "in": 3, "want": 6}]}, {"id": 19, "chapter": 0, "lesson": 4, "round": 2, "kind": "code", "title": "double", "line": "add with one register as both sources doubles it", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["add"], "regs": [{"name": "x3", "role": 3, "in": 5, "want": 10}]}, {"id": 20, "chapter": 0, "lesson": 5, "round": 0, "kind": "code", "title": "li + add", "line": "Load a constant, then add it", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 2, "par_cycles": 2, "nsets": 2, "nsol": 2, "allowed_ops": ["li", "add"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 8}]}, {"id": 21, "chapter": 0, "lesson": 5, "round": 1, "kind": "code", "title": "li + add", "line": "Load a constant, then add it", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 2, "par_cycles": 2, "nsets": 2, "nsol": 2, "allowed_ops": ["li", "add"], "regs": [{"name": "x1", "role": 1, "in": 2, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 6}]}, {"id": 22, "chapter": 0, "lesson": 5, "round": 2, "kind": "code", "title": "li + add", "line": "Load a constant, then add it", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 2, "par_cycles": 2, "nsets": 2, "nsol": 2, "allowed_ops": ["li", "add"], "regs": [{"name": "x2", "role": 1, "in": 1, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 7}]}, {"id": 23, "chapter": 0, "lesson": 6, "round": 0, "kind": "code", "title": "x0", "line": "x0 is hardwired to 0: writes are discarded", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li", "mv"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 5}]}, {"id": 24, "chapter": 0, "lesson": 6, "round": 1, "kind": "code", "title": "x0", "line": "x0 is hardwired to 0: writes are discarded", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li", "mv"], "regs": [{"name": "x2", "role": 2, "in": 0, "want": 6}]}, {"id": 25, "chapter": 0, "lesson": 6, "round": 2, "kind": "code", "title": "x0", "line": "x0 is hardwired to 0: writes are discarded", "intro": "", "goal": "", "hint": "", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 1, "allowed_ops": ["li", "mv"], "regs": [{"name": "x1", "role": 1, "in": 9, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 9}]}, {"id": 26, "chapter": 2, "lesson": 0, "round": 0, "kind": "code", "title": "Max of two", "line": "", "intro": "The program counter (PC) points to the next instruction. A branch (bge, blt, beq, bne) lets PC jump to another line instead of stepping by 4 bytes. A taken branch costs 2 cycles.", "goal": "Put the larger of x1 and x2 into x3.", "hint": "Copy x1 into x3, then use bge x1, x2 to skip over mv x3, x2.", "bonus": "", "par_lines": 3, "par_cycles": 4, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x2", "role": 1, "in": 7, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 7}]}, {"id": 27, "chapter": 2, "lesson": 0, "round": 0, "kind": "code", "title": "Countdown", "line": "", "intro": "Jumping backward creates a loop. Each time around, subtract 1 from the counter until it hits zero.", "goal": "Loop x1 down to 0 and count how many steps it took in x2.", "hint": "Start x2 at 0. If x1 == 0, jump to the end. Otherwise addi x1, x1, -1; addi x2, x2, 1; bne x1, x0, loop.", "bonus": "", "par_lines": 5, "par_cycles": 30, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr"], "regs": [{"name": "x1", "role": 1, "in": 0, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 0}]}, {"id": 28, "chapter": 2, "lesson": 0, "round": 0, "kind": "code", "title": "Sum 1..n", "line": "", "intro": "A loop can build a running total. Add the current counter into an accumulator before counting down.", "goal": "Put 1 + 2 + ... + x1 into x2 (for x1 >= 0).", "hint": "Clear x2. While x1 > 0: add x2, x2, x1; addi x1, x1, -1; bne x1, x0, loop.", "bonus": "", "par_lines": 5, "par_cycles": 27, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr"], "regs": [{"name": "x1", "role": 1, "in": 0, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 0}]}, {"id": 29, "chapter": 2, "lesson": 0, "round": 0, "kind": "code", "title": "Multiply", "line": "", "intro": "Without a hardware multiplier, repeated addition computes x1 * x2. Watch out when x2 is 0.", "goal": "Put x1 * x2 into x3 (x2 >= 0).", "hint": "Start x3 at 0. If x2 == 0, branch to the end. Loop: add x3, x3, x1; addi x2, x2, -1; bne x2, x0, loop.", "bonus": "", "par_lines": 5, "par_cycles": 24, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x2", "role": 1, "in": 4, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 12}]}, {"id": 30, "chapter": 2, "lesson": 0, "round": 0, "kind": "code", "title": "Absolute value", "line": "", "intro": "Negative numbers need flipping: 0 - x1 turns -5 into 5. Positive numbers stay as they are.", "goal": "Put |x1| into x2.", "hint": "Copy x1 to x2, then bge x1, x0 to skip sub x2, x0, x1.", "bonus": "Bonus: branch-free using srai/xor/sub (no branches taken).", "par_lines": 3, "par_cycles": 4, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu"], "regs": [{"name": "x1", "role": 1, "in": 5, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 5}]}, {"id": 31, "chapter": 3, "lesson": 0, "round": 0, "kind": "encode", "title": "Hand-encode", "line": "", "intro": "Every RISC-V instruction is one 32-bit number split into colour-coded fields: opcode (bits 6:0), rd (11:7), funct3 (14:12), rs1 (19:15), and imm (31:20).", "goal": "Tap the fields to build addi x1, x0, 5 (0x00500093).", "hint": "opcode = 0x13 (I-type ALU), rd = x1 (1), funct3 = 0, rs1 = x0 (0), imm = 5.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui"], "regs": []}, {"id": 32, "chapter": 3, "lesson": 0, "round": 0, "kind": "decode", "title": "Decode words", "line": "", "intro": "The decoder reads the opcode, funct3, and funct7 bits to know which operation a 32-bit word means.", "goal": "Pick the matching instruction for all three 32-bit words.", "hint": "Opcode 0x13 is addi; opcode 0x33 with funct7 0x00 is add, and with funct7 0x20 is sub.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui"], "regs": []}, {"id": 33, "chapter": 3, "lesson": 0, "round": 0, "kind": "illegal", "title": "Spot illegal", "line": "", "intro": "Not every 32-bit pattern is a valid RISC-V instruction. All-zero (0x00000000) is reserved as illegal so uninitialised memory traps cleanly.", "goal": "Tap the illegal machine word among the four candidates.", "hint": "Look at the lowest 7 bits (the opcode). Three words have valid opcodes (0x13 or 0x33); one is 0x00000000.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui"], "regs": []}, {"id": 34, "chapter": 3, "lesson": 0, "round": 0, "kind": "code", "title": "Sign extension", "line": "", "intro": "The 12-bit immediate in addi is sign-extended to 32 bits: 0xFFF has top bit 1, so it becomes -1 (0xFFFFFFFF).", "goal": "Put -1 (0xFFFFFFFF) into x1 using one instruction.", "hint": "addi x1, x0, -1 (or li x1, -1) encodes 0xFFF in bits 31:20.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 4294967295}]}, {"id": 35, "chapter": 3, "lesson": 0, "round": 0, "kind": "code", "title": "Big constant", "line": "", "intro": "lui loads the top 20 bits of a register. Because addi sign-extends its 12-bit immediate, adding -1 (0xFFF) subtracts 1 from the upper half!", "goal": "Load 0x12345FFF into x1 using lui and addi.", "hint": "Load 0x12346 (74566) with lui, then addi x1, x1, -1. The +1 compensates for the negative sign extension.", "bonus": "", "par_lines": 2, "par_cycles": 2, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 305422335}]}, {"id": 36, "chapter": 4, "lesson": 0, "round": 0, "kind": "code", "title": "Clear low bits", "line": "", "intro": "Bitwise AND keeps a bit only where both inputs are 1. A mask of -16 (0xFFFFFFF0) clears the bottom 4 bits.", "goal": "Make x2 = x1 with its lowest 4 bits cleared to 0.", "hint": "Use andi x2, x1, -16.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu"], "regs": [{"name": "x1", "role": 1, "in": 47, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 32}]}, {"id": 37, "chapter": 4, "lesson": 0, "round": 0, "kind": "code", "title": "Times ten", "line": "", "intro": "Shifting left by k multiplies by 2^k. Ten is 8 + 2, so (x1 << 3) + (x1 << 1) multiplies by 10 without a loop.", "goal": "Make x2 = x1 * 10 using shifts and adds.", "hint": "slli x3, x1, 3 gives 8*x1; slli x4, x1, 1 gives 2*x1; add them into x2.", "bonus": "", "par_lines": 3, "par_cycles": 3, "nsets": 4, "nsol": 0, "allowed_ops": ["add", "mv", "slli", "srli", "srai"], "regs": [{"name": "x1", "role": 1, "in": 3, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 30}]}, {"id": 38, "chapter": 4, "lesson": 0, "round": 0, "kind": "code", "title": "Is negative?", "line": "", "intro": "RISC-V has no status flags register (unlike Arm NZCV). Instead, slti sets a register to 1 or 0 directly, or srli by 31 reads the sign bit.", "goal": "Set x2 = 1 if x1 < 0, else 0 — without any branches.", "hint": "slti x2, x1, 0 (or srli x2, x1, 31) does it in 1 instruction.", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 4, "nsol": 0, "allowed_ops": ["andi", "ori", "xori", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu"], "regs": [{"name": "x1", "role": 1, "in": 4294967295, "want": 0}, {"name": "x2", "role": 2, "in": 0, "want": 1}]}, {"id": 39, "chapter": 4, "lesson": 0, "round": 0, "kind": "code", "title": "Signed vs unsigned", "line": "", "intro": "In two's complement, -1 is 0xFFFFFFFF: tiny as a signed number, huge as an unsigned number. slt compares signed; sltu compares unsigned.", "goal": "Set x3 = 1 if unsigned x1 < unsigned x2, else 0.", "hint": "Use sltu x3, x1, x2. Watch what happens when x1 = -1 and x2 = 5!", "bonus": "", "par_lines": 1, "par_cycles": 1, "nsets": 4, "nsol": 0, "allowed_ops": ["slt", "sltu", "slti", "sltiu"], "regs": [{"name": "x1", "role": 1, "in": 2, "want": 0}, {"name": "x2", "role": 1, "in": 5, "want": 0}, {"name": "x3", "role": 2, "in": 0, "want": 1}]}, {"id": 40, "chapter": 4, "lesson": 0, "round": 0, "kind": "gates", "title": "Full adder", "line": "", "intro": "Inside the ALU, addition is built from logic gates. A 1-bit full adder takes A, B, and Cin and produces Sum and Cout.", "goal": "Wire XOR, AND, and OR gates so Sum and Cout match all 8 rows of the truth table.", "hint": "Sum = (A xor B) xor Cin. Cout = (A and B) or ((A xor B) and Cin).", "bonus": "Bonus: build it using at most 5 gates.", "par_lines": 5, "par_cycles": 5, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu"], "regs": []}, {"id": 41, "chapter": 5, "lesson": 0, "round": 0, "kind": "code", "title": "Copy word", "line": "", "intro": "RAM is a big shelf of bytes addressed by number. lw reads a 4-byte word (3 cycles); sw writes one. Word addresses must be multiples of 4.", "goal": "Copy the 32-bit word at RAM 0x100 into RAM 0x104.", "hint": "lw x1, x0, 256 loads from 0x100; sw x1, x0, 260 stores to 0x104.", "bonus": "", "par_lines": 2, "par_cycles": 6, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 42, "chapter": 5, "lesson": 0, "round": 0, "kind": "code", "title": "Array sum", "line": "", "intro": "An array of words sits in consecutive 4-byte slots: 0x100, 0x104, 0x108, 0x10C. Step a pointer by 4 each loop, or load each offset.", "goal": "Sum the 4 words at RAM 0x100..0x10C into x1.", "hint": "Load base 256 into x3, load 4 words with offsets 0, 4, 8, 12, and add them into x1.", "bonus": "", "par_lines": 8, "par_cycles": 16, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 8}, {"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 43, "chapter": 5, "lesson": 0, "round": 0, "kind": "code", "title": "Reverse array", "line": "", "intro": "Reversing an array in place swaps slot 0 with slot 3, and slot 1 with slot 2, without needing a second array.", "goal": "Reverse the 4 words at RAM 0x100..0x10C in place.", "hint": "Load 0x100 and 0x10C into x1 and x2, store them swapped, then do the same for 0x104 and 0x108.", "bonus": "", "par_lines": 9, "par_cycles": 25, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 44, "chapter": 5, "lesson": 0, "round": 0, "kind": "code", "title": "Double twice", "line": "", "intro": "call jumps to a function and saves the return address in ra (x1). ret jumps back to ra. Use the stack (sp = x2) if a function calls another.", "goal": "Write a function that doubles a0 (x10), and call it twice so a0 = 4 * a0.", "hint": "call L3; call L3; j end; L3: add x10, x10, x10; ret.", "bonus": "", "par_lines": 5, "par_cycles": 14, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}, {"name": "x10", "role": 3, "in": 3, "want": 12}]}, {"id": 45, "chapter": 5, "lesson": 0, "round": 0, "kind": "code", "title": "Factorial", "line": "", "intro": "A recursive function calls itself, so it must save ra (x1) and its argument on the stack (sp = x2) before each call, and restore them before ret.", "goal": "Compute factorial(a0) in a0 (x10) for small a0 (0..5).", "hint": "Check base case a0 <= 1 -> return 1. Or loop with stack frame saving ra. Bonus: use <= 32 stack bytes.", "bonus": "Bonus: use at most 32 bytes of stack.", "par_lines": 10, "par_cycles": 50, "nsets": 4, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}, {"name": "x10", "role": 3, "in": 0, "want": 1}]}, {"id": 46, "chapter": 6, "lesson": 0, "round": 0, "kind": "code", "title": "Vector add", "line": "", "intro": "SIMD (Single Instruction, Multiple Data) runs one instruction across 4 16-bit lanes at once in v0..v3 — just like ESP32-P4 PIE, Arm NEON, RVV, and WASM SIMD128.", "goal": "Add the two 4-sample blocks at 0x100 and 0x108, storing the result at 0x110.", "hint": "vld v0, x0, 256; vld v1, x0, 264; vadd v2, v0, v1; vst v2, x0, 272.", "bonus": "", "par_lines": 4, "par_cycles": 10, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 47, "chapter": 6, "lesson": 0, "round": 0, "kind": "code", "title": "Audio mix", "line": "", "intro": "Normal addition wraps on overflow (a loud pop in audio!). Saturating add (vqadd) clips smoothly at +32767 and -32768.", "goal": "Mix two 4-sample audio buffers at 0x100 and 0x108 with saturating add into 0x110.", "hint": "Use vld, vld, vqadd v2, v0, v1, vst.", "bonus": "", "par_lines": 4, "par_cycles": 10, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 48, "chapter": 6, "lesson": 0, "round": 0, "kind": "code", "title": "Branchless clamp", "line": "", "intro": "Vector lanes cannot branch individually. Instead, vmask builds a per-lane mask and vsel picks values without a single branch.", "goal": "Clamp the 4 samples at 0x100 so no lane exceeds the limit in 0x108; store at 0x110.", "hint": "vld v0 (samples), vld v1 (limit); vmask v2, v0, v1; vsel v2, v1, v0; vst v2, x0, 272.", "bonus": "", "par_lines": 5, "par_cycles": 11, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 49, "chapter": 6, "lesson": 0, "round": 0, "kind": "code", "title": "Horizontal sum", "line": "", "intro": "A horizontal reduction collapses all 4 vector lanes into one scalar register. Adding vectors first keeps the reduction to one vhsum.", "goal": "Sum all 8 16-bit samples at 0x100..0x10F into x1.", "hint": "vld v0, x0, 256; vld v1, x0, 264; vadd v0, v0, v1; vhsum x1, v0.", "bonus": "", "par_lines": 4, "par_cycles": 8, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 27}, {"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 50, "chapter": 6, "lesson": 0, "round": 0, "kind": "code", "title": "Stereo de-interleave", "line": "", "intro": "Audio often arrives interleaved (L0, R0, L1, R1 — AoS). Splitting into separate L and R arrays (SoA) lets SIMD process each channel cleanly.", "goal": "De-interleave 8 stereo samples at 0x100..0x10F into L (0x110) and R (0x118).", "hint": "vld v0, x0, 256; vld v1, x0, 264; vdeint v2, v0, v1; vst v2, x0, 272; vst v3, x0, 280.", "bonus": "", "par_lines": 5, "par_cycles": 13, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 51, "chapter": 6, "lesson": 0, "round": 0, "kind": "code", "title": "4-tap FIR", "line": "", "intro": "A 4-tap FIR filter multiplies 4 audio samples by 4 filter weights and sums the products. vmac does all 4 multiply-accumulates in 1 cycle!", "goal": "Compute the 4-tap FIR dot product of samples (0x100) and taps (0x108) into x1.", "hint": "li x1, 0; vld v0, x0, 256; vld v1, x0, 264; vmac x1, v0, v1.", "bonus": "Bonus: complete in at most 8 cycles.", "par_lines": 4, "par_cycles": 8, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x1", "role": 2, "in": 0, "want": 30}, {"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 52, "chapter": 7, "lesson": 0, "round": 0, "kind": "cache", "title": "Manual cache", "line": "", "intro": "A cache is a tiny fast desk next to the CPU (1 cycle on hit, 50 cycles on RAM miss). Choose which of 2 slots holds each incoming address.", "goal": "Place lines for the 6-access trace (0, 4, 0, 4, 8, 4) to get at least 3 hits.", "hint": "Put address 0 in slot 0 and address 4 in slot 1. When 8 arrives, evict slot 0 so 4 stays cached!", "bonus": "", "par_lines": 1, "par_cycles": 153, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 53, "chapter": 7, "lesson": 0, "round": 0, "kind": "cache", "title": "Conflict thrash", "line": "", "intro": "In a direct-mapped cache, two addresses that map to the same slot kick each other out on every access (thrashing).", "goal": "Eliminate the conflict misses on trace 0, 16, 0, 16... by choosing set associativity.", "hint": "Switch from 1-way (direct-mapped) to 2-way set-associative.", "bonus": "", "par_lines": 1, "par_cycles": 106, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 54, "chapter": 7, "lesson": 0, "round": 0, "kind": "cache", "title": "Loop replacement", "line": "", "intro": "When a set is full, the replacement policy chooses which line to evict. LRU keeps recently used lines; FIFO evicts the oldest loaded.", "goal": "Configure the cache policy so the looping trace finishes in at most 255 cycles.", "hint": "Pick 4-way (or 3-line fully associative) with LRU replacement.", "bonus": "", "par_lines": 1, "par_cycles": 255, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 55, "chapter": 7, "lesson": 0, "round": 0, "kind": "cache", "title": "Write policy", "line": "", "intro": "Write-through sends every store straight to slow RAM. Write-back marks the cache line dirty and writes RAM only once on eviction.", "goal": "Cut the cycle count of repeated writes to addresses 0 and 4 below 220 cycles.", "hint": "Switch write policy from write-through to write-back.", "bonus": "", "par_lines": 1, "par_cycles": 210, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 56, "chapter": 7, "lesson": 0, "round": 0, "kind": "cache", "title": "Matrix transpose", "line": "", "intro": "Walking memory in row-major order reads neighbours sitting in the same cache line (spatial locality). Column-major jumps across lines.", "goal": "Use 16-byte lines and row-major order to finish the 16-access matrix sweep in <= 220 cycles.", "hint": "Set line size to 16 bytes and switch order to Row-major. Bonus: turn on next-line prefetch!", "bonus": "Bonus: enable next-line prefetch for <= 120 cycles.", "par_lines": 1, "par_cycles": 212, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 57, "chapter": 8, "lesson": 0, "round": 0, "kind": "code", "title": "LED on", "line": "", "intro": "Peripherals live at special memory addresses (MMIO). Writing to GPIO_OUT (address 0x400 = 1024) lights up the LEDs on the board.", "goal": "Turn on LED 2 (bit 2, value 4) by writing to GPIO_OUT (0x400).", "hint": "li x1, 4; sw x1, x0, 1024.", "bonus": "", "par_lines": 2, "par_cycles": 4, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 58, "chapter": 8, "lesson": 0, "round": 0, "kind": "code", "title": "Button mirror", "line": "", "intro": "Reading GPIO_IN (0x404 = 1028) samples the board's button. Polling reads it and copies the state to GPIO_OUT (0x400 = 1024).", "goal": "Read GPIO_IN (1028) and mirror bit 0 onto GPIO_OUT (1024).", "hint": "lw x1, x0, 1028; andi x1, x1, 1; sw x1, x0, 1024.", "bonus": "", "par_lines": 3, "par_cycles": 7, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 59, "chapter": 8, "lesson": 0, "round": 0, "kind": "code", "title": "UART echo", "line": "", "intro": "A UART sends and receives serial bytes. Check UART_STAT (1048): while bit 0 is 1, read UART_RX (1044) and write it to UART_TX (1040).", "goal": "Echo every waiting byte from UART_RX to UART_TX.", "hint": "Loop: lw x1, x0, 1048; beq x1, x0, end; lw x2, x0, 1044; sw x2, x0, 1040; j loop.", "bonus": "", "par_lines": 5, "par_cycles": 45, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 60, "chapter": 8, "lesson": 0, "round": 0, "kind": "code", "title": "Timer ISR", "line": "", "intro": "Instead of polling, an interrupt pauses main code, jumps to mtvec, runs your handler, and mret resumes where it left off. Save any register you touch!", "goal": "Configure a timer interrupt that sets LED 0 (GPIO_OUT = 1) while keeping x1 = 42 intact.", "hint": "Set mtvec to the ISR byte address, enable mie (128) & mstatus (8), set TIMG_CMP (1036) = 10, wait, and in ISR set GPIO_OUT, clear TIMG_CLR (1056), mret.", "bonus": "", "par_lines": 14, "par_cycles": 40, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x1", "role": 2, "in": 42, "want": 42}, {"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 61, "chapter": 8, "lesson": 0, "round": 0, "kind": "code", "title": "Shared counter", "line": "", "intro": "When both main code and an ISR increment a shared counter at RAM 0x100, the ISR must save/restore its scratch register so main's work isn't corrupted.", "goal": "Increment RAM[0x100] once in main and once in the timer ISR so RAM[0x100] == 2.", "hint": "Enable timer IRQ (cmp=12). Main loads, adds 1, stores to 0x100, waits for IRQ. ISR uses x5 (or saves/restores) to add 1 to 0x100, clears timer, mret.", "bonus": "Bonus: low interrupt latency (total <= 50 cycles).", "par_lines": 18, "par_cycles": 55, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 62, "chapter": 9, "lesson": 0, "round": 0, "kind": "code", "title": "Timer blink", "line": "", "intro": "The computer is almost whole! This simplified ESP32-P4 HP-core map puts GPIO at 0x400 (mirrors GPIO_OUT_REG 0x60004000), Timer at 0x408, UART at 0x410, and DAC FIFO at 0x41C.", "goal": "Wait until TIMG_CNT (1032) reaches at least 8, then turn on LED 0 (GPIO_OUT = 1).", "hint": "Loop: lw x1, x0, 1032; li x2, 8; blt x1, x2, loop; li x3, 1; sw x3, x0, 1024.", "bonus": "", "par_lines": 5, "par_cycles": 25, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 63, "chapter": 9, "lesson": 0, "round": 0, "kind": "code", "title": "Debounce button", "line": "", "intro": "Real buttons bounce between 0 and 1 before settling. Only accept a press when 3 consecutive reads of GPIO_IN (1028) are 1.", "goal": "Read GPIO_IN until 3 reads in a row are 1 (or stop after 6 reads); set GPIO_OUT = 1 only if debounced.", "hint": "Track consecutive 1s in x2. On 0, reset x2 = 0. On 1, addi x2, x2, 1; when x2 == 3, write 1 to GPIO_OUT.", "bonus": "", "par_lines": 10, "par_cycles": 65, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 64, "chapter": 9, "lesson": 0, "round": 0, "kind": "code", "title": "UART command", "line": "", "intro": "Tiny serial parsers power real firmware. Read one command byte from UART_RX (1044): if it equals 'L' (76), turn on LED 0 and reply 'K' (75) to UART_TX (1040).", "goal": "Parse UART_RX: on 'L' (76), set GPIO_OUT = 1 and echo 'K' (75); otherwise leave GPIO_OUT = 0.", "hint": "lw x1, x0, 1044; li x2, 76; bne x1, x2, end; li x3, 1; sw x3, x0, 1024; li x3, 75; sw x3, x0, 1040.", "bonus": "", "par_lines": 7, "par_cycles": 16, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 65, "chapter": 9, "lesson": 0, "round": 0, "kind": "code", "title": "Square wave", "line": "", "intro": "An I2S/DAC FIFO plays audio by consuming signed 16-bit samples written to DAC_FIFO (1052). Alternating +1000 and -1000 creates a clean square wave.", "goal": "Push 4 samples (+1000, -1000, +1000, -1000) into DAC_FIFO (1052).", "hint": "li x1, 1000; li x2, -1000; sw x1, x0, 1052; sw x2, x0, 1052; repeat once.", "bonus": "", "par_lines": 6, "par_cycles": 16, "nsets": 1, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}, {"id": 66, "chapter": 9, "lesson": 0, "round": 0, "kind": "code", "title": "DSP audio mixer", "line": "", "intro": "Final repair! Combine SIMD vector mixing with the DAC FIFO: mix two 4-sample audio streams with saturating add and stream all 4 mixed samples to DAC_FIFO (1052).", "goal": "Mix 0x100 and 0x108 with vqadd, then push all 4 16-bit samples to DAC_FIFO (1052).", "hint": "vld v0, x0, 256; vld v1, x0, 264; vqadd v2, v0, v1; vst v2, x0, 272; then lh each of the 4 halfwords and sw to 1052.", "bonus": "Bonus: complete in at most 42 cycles.", "par_lines": 12, "par_cycles": 42, "nsets": 3, "nsol": 0, "allowed_ops": ["li", "addi", "add", "sub", "mv", "beq", "bne", "blt", "bge", "j", "jal", "jalr", "lui", "and", "or", "xor", "andi", "ori", "xori", "sll", "srl", "sra", "slli", "srli", "srai", "slt", "sltu", "slti", "sltiu", "lw", "sw", "lh", "sh", "lb", "lbu", "sb", "call", "ret", "vld", "vst", "vadd", "vqadd", "vmask", "vsel", "vhsum", "vdeint", "vmac", "csrrw", "csrrs", "mret"], "regs": [{"name": "x2", "role": 0, "in": 1008, "want": 0}]}], "chapter_titles": {"0": "Ch 0 · Boot Camp (Watch / Copy / Do)", "1": "Ch 1 · Registers & Arithmetic", "2": "Ch 2 · Branches & Loops", "3": "Ch 3 · Machine Code & Encoding", "4": "Ch 4 · Bit Masks & Shifts", "5": "Ch 5 · Memory, Pointers & Functions", "6": "Ch 6 · SIMD & Branchless Ops", "7": "Ch 7 · Cache & Locality", "8": "Ch 8 · MMIO & Peripherals", "9": "Ch 9 · Timers, Debounce & UART"}, "stage_edu": [{"hw": "The mainboard power-on latch (PWR_EN) is stuck in the wrong state.", "rule": "xori flips any bit where the mask is 1 (0→1, 1→0) and leaves 0 bits alone.", "how": "xori a0, a0, 1"}, {"hw": "An EMP tripped the 4-rail PMIC fault latch (3V3, 1V8, DDR, CORE), sticking bits to 1.", "rule": "andi keeps a bit ONLY where both inputs are 1. A 0 in your mask clears a stuck bit to 0.", "how": "andi a0, a0, <GOOD mask>  (weights: b3=8, b2=4, b1=2, b0=1)"}, {"hw": "The 8-bit peripheral enable register (PERIPH_EN) has dead 0 bits keeping bus clocks off.", "rule": "ori forces a bit to 1 wherever your mask has a 1, while leaving existing 1s untouched.", "how": "ori a0, a0, <GOOD>"}, {"hw": "DRAM_CFG lives in memory at address a0, not inside a CPU register.", "rule": "Load into t0 (lw), flip the broken bits (xori), then store back to 0(a0) (sw).", "how": "lw t0, 0(a0) → xori t0, t0, <XOR> → sw t0, 0(a0)"}, {"hw": "12 consecutive bytes in DRAM Bank 1 have stuck-at-1 bits — too many to patch one by one.", "rule": "Loop with pointer a0 (+4/iter) and counter a2 (-1/iter), branching back with bne while a2 ≠ 0.", "how": "lw t0, 0(a0) → andi → sw → addi a0, a0, 4 → addi a2, a2, -1 → bne a2, x0, -20"}, {"hw": "The 16×16 OLED status framebuffer is scrambled; its repair syndrome lives at a4.", "rule": "Walk two pointers (a0 and a4) together, xor row with syndrome, store back, step both by +4.", "how": "lw t0, 0(a0) + lw t1, 0(a4) → xor → sw → advance a0/a4, loop a2"}, {"hw": "Some L2 cache pages are healthy ('holes') and must be skipped; a1 holds a 1-byte damage flag per row.", "rule": "Load damage byte with lbu t0, 0(a1). If 0, jump over the repair with beq t0, x0, <offset>.", "how": "lbu t0, 0(a1) → beq skip → lw/lw/xor/sw → advance a0(+4), a1(+1), a4(+4), loop a2"}, {"hw": "A clock glitch shifted 12 incoming serial RX bytes to the left.", "rule": "srli slides every bit right by N positions and fills the left with 0s.", "how": "lw t0, 0(a0) → srli t0, t0, <shift> → sw t0, 0(a0) → advance a0(+4), loop a2"}, {"hw": "The 16-word DMA ring buffer wraps around from index 15 back to 0.", "rule": "andi idx, idx, 15 wraps modulo 16 in 1 op; slli off, idx, 2 scales by 4 bytes/word.", "how": "Wrap idx (andi 15) → scale (slli 2) → add base a0/a4 → xor-repair → loop with blt"}, {"hw": "Dead DRAM rows are redirected through a Post-Package Repair (PPR) address table at a5.", "rule": "Load the remapped row pointer from 0(a5) and call a reusable fix_word helper with jal / ret.", "how": "Loop a5/a4 → jal ra, fix_word → end helper with ret (jalr x0, 0(ra))"}, {"hw": "All 10 memory and peripheral subsystems are online.", "rule": "Release the reset vector to boot the mainframe CPU.", "how": "Boot CPU (all 10 hardware stages repaired)"}], "drone_tiers": [{"tier": 0, "grid": "1×1 (1 bit)", "cost": "0 B (Start)", "unlocks": "sw x0, REPAIR(gp)", "goal": "Mine +1 B/tick on the starter cell. Mining + R0 PWR_EN (+40 B) reaches 50 B.", "code": "sw x0, REPAIR(gp)         # mine starter bit (+1 B/tick)"}, {"tier": 1, "grid": "2×1 (2 bits)", "cost": "50 B", "unlocks": "MOVE (sw rs2, MOVE(gp)), li, j", "goal": "Load EAST (1) into t0, loop REPAIR + MOVE to sweep both bits (+2 B/t). Mining + R1 FAULT_CLR (+80 B) reaches 140 B.", "code": "li t0, EAST               # 1 = east\nsw x0, REPAIR(gp)         # mine current cell\nsw t0, MOVE(gp)           # step east (wraps 2×1)\nj -8                      # loop REPAIR + MOVE"}, {"tier": 2, "grid": "4×1 (Nibble)", "cost": "140 B", "unlocks": "4-bit strip throughput (+4 B/t), 14-line cap", "goal": "Keep all 4 cells glowing with an EAST sweep loop. Mining + R2 PERIPH_EN (+160 B) & R3 DRAM_CFG (+320 B) easily reaches 420 B.", "code": "li t0, EAST\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)\nj -8"}, {"tier": 3, "grid": "4×4 (2D Grid)", "cost": "420 B", "unlocks": "2D row/col sweeping, 20-line cap", "goal": "Add a row counter (addi + bne) and step SOUTH at the end of each 4-cell row to sweep all 16 cells.", "code": "li t0, EAST\nli t1, SOUTH\nli t2, 4\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)\naddi t2, t2, -1\nbne t2, x0, -12\nsw t1, MOVE(gp)\nj -24"}, {"tier": 4, "grid": "8×8 (64-bit Array)", "cost": "1400 B", "unlocks": "Full 64-cell array, 28-line cap, SENSE/CELL smart sweeping", "goal": "Poll SENSE(gp) / CELL(gp) to skip healthy cells and Short faults (-4 B), and double-tap Deep faults (+2 B/t).", "code": "lw t3, SENSE(gp)          # 1=needs repair, 0=healthy\nbeq t3, x0, 8             # skip healthy cell\nsw x0, REPAIR(gp)\nsw t0, MOVE(gp)"}]};
+
+const state = {
+  track: 'hw',      // 'hw' | 'course' | 'drone'
+  query: '',
+  singleMode: false,
+  selectedId: 0,
+  theme: 'light',
+};
+
+const igById = new Map(DATA.insn_groups.map(g => [g.id, g]));
+const puzzleById = new Map(DATA.puzzles.map(p => [p.id, p]));
+
+// Map each course chapter/puzzle to the Hardware Bring-Up regions it unlocks
+const regionsByChapter = new Map();
+for (const r of DATA.regions) {
+  if (r.id >= 10) continue;
+  const list = regionsByChapter.get(r.chapter) || [];
+  list.push(r);
+  regionsByChapter.set(r.chapter, list);
+}
+
+function fmtBin(val, bits) {
+  const u = (val >>> 0);
+  const mask = bits >= 32 ? 0xFFFFFFFF : (((1 << bits) - 1) >>> 0);
+  const v = (u & mask) >>> 0;
+  if (bits <= 8) {
+    const s = v.toString(2).padStart(bits, '0');
+    return bits === 8 ? s.slice(0, 4) + '_' + s.slice(4) : s;
+  }
+  return '0x' + v.toString(16).toUpperCase().padStart(Math.ceil(bits / 4), '0');
+}
+
+function fmtHex(val, bits) {
+  const u = (val >>> 0);
+  const mask = bits >= 32 ? 0xFFFFFFFF : (((1 << bits) - 1) >>> 0);
+  const v = (u & mask) >>> 0;
+  return '0x' + v.toString(16).toUpperCase().padStart(Math.max(1, Math.ceil(bits / 4)), '0');
+}
+
+function el(tag, cls, txt) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (txt !== undefined && txt !== null) n.textContent = String(txt);
+  return n;
+}
+
+function matchesQuery(text) {
+  if (!state.query) return true;
+  return text.toLowerCase().includes(state.query);
+}
+
+function jumpTo(track, id) {
+  state.track = track;
+  state.selectedId = id;
+  state.query = '';
+  document.getElementById('search-in').value = '';
+  render();
+  const target = document.getElementById(`item-${track}-${id}`);
+  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderSidebar(items) {
+  const sb = document.getElementById('sidebar');
+  sb.replaceChildren();
+  if (state.track === 'hw') {
+    sb.appendChild(el('div', 'toc-group-hdr', 'Track 1 · Hardware Bring-Up'));
+    for (const r of items) {
+      const btn = el('button', 'toc-item' + (state.selectedId === r.id ? ' is-active' : ''));
+      btn.type = 'button';
+      btn.append(
+        el('span', '', `R${r.id} · ${r.title.split(' (')[0]}`),
+        el('span', 'toc-sub', r.id < 10 ? `${r.questions.length}Q` : 'BOOT')
+      );
+      btn.addEventListener('click', () => {
+        state.selectedId = r.id;
+        render();
+        document.getElementById(`item-hw-${r.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      sb.appendChild(btn);
+    }
+  } else if (state.track === 'course') {
+    let lastCh = -1;
+    for (const p of items) {
+      if (p.chapter !== lastCh) {
+        lastCh = p.chapter;
+        sb.appendChild(el('div', 'toc-group-hdr', DATA.chapter_titles[p.chapter] || `Chapter ${p.chapter}`));
+      }
+      const btn = el('button', 'toc-item' + (state.selectedId === p.id ? ' is-active' : ''));
+      btn.type = 'button';
+      const rnd = p.chapter === 0 ? ['Watch', 'Copy', 'Do'][p.round] || '' : p.kind;
+      btn.append(
+        el('span', '', `#${p.id + 1} ${p.title}`),
+        el('span', 'toc-sub', rnd)
+      );
+      btn.addEventListener('click', () => {
+        state.selectedId = p.id;
+        render();
+        document.getElementById(`item-course-${p.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      sb.appendChild(btn);
+    }
+  } else {
+    sb.appendChild(el('div', 'toc-group-hdr', 'Drone Mining Funnel'));
+    for (const d of items) {
+      const btn = el('button', 'toc-item' + (state.selectedId === d.tier ? ' is-active' : ''));
+      btn.type = 'button';
+      btn.append(el('span', '', `Tier ${d.tier} · ${d.grid}`), el('span', 'toc-sub', d.cost));
+      btn.addEventListener('click', () => {
+        state.selectedId = d.tier;
+        render();
+        document.getElementById(`item-drone-${d.tier}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      sb.appendChild(btn);
+    }
+  }
+}
+
+function renderStepper(items, curIdx, idKey) {
+  const bar = el('div', 'stepper');
+  const prevBtn = el('button', 'ctrl-btn', '← Previous');
+  prevBtn.type = 'button';
+  prevBtn.disabled = curIdx <= 0;
+  prevBtn.addEventListener('click', () => {
+    state.selectedId = items[curIdx - 1][idKey];
+    render();
+    document.getElementById(`item-${state.track}-${state.selectedId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  const pos = el('span', 'mono toc-sub', `${curIdx + 1} / ${items.length}`);
+  const nextBtn = el('button', 'ctrl-btn', 'Next →');
+  nextBtn.type = 'button';
+  nextBtn.disabled = curIdx >= items.length - 1;
+  nextBtn.addEventListener('click', () => {
+    state.selectedId = items[curIdx + 1][idKey];
+    render();
+    document.getElementById(`item-${state.track}-${state.selectedId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  bar.append(prevBtn, pos, nextBtn);
+  return bar;
+}
+
+function renderHwTrack(main) {
+  const items = DATA.regions.filter(r => {
+    const edu = DATA.stage_edu[r.id] || { hw: '', rule: '', how: '' };
+    return matchesQuery(`${r.title} ${r.req_insn} ${r.fix_hint} ${edu.hw} ${edu.rule} ${edu.how} R${r.id}`);
+  });
+  renderSidebar(items);
+
+  const totalQs = DATA.regions.reduce((a, r) => a + r.questions.length, 0);
+  const strip = el('div', 'summary-strip');
+  strip.append(
+    statBox('Track 1 Stages', '10 Hardware + CPU Boot'),
+    statBox('Verification Quizzes', `${totalQs} Total Questions`),
+    statBox('Total Bounties (Base)', `${DATA.regions.reduce((a, r) => a + r.bytes_reward, 0).toLocaleString()} B`),
+    statBox('Progression Rule', 'Sequential · 0 B Gate')
+  );
+  main.appendChild(strip);
+
+  if (items.length === 0) {
+    main.appendChild(el('div', 'empty-msg', 'No hardware stages match your filter.'));
+    return;
+  }
+
+  const visible = state.singleMode
+    ? [items.find(x => x.id === state.selectedId) || items[0]]
+    : items;
+
+  for (const r of visible) {
+    const idx = items.findIndex(x => x.id === r.id);
+    const card = el('article', 'card');
+    card.id = `item-hw-${r.id}`;
+
+    const head = el('div', 'card-head');
+    const title = el('div', 'card-title');
+    title.append(
+      el('span', 'pill is-accent', `R${r.id}`),
+      el('span', '', r.title)
+    );
+    const right = el('div', 'meta-row');
+    right.append(
+      el('span', 'pill is-ok', `+${r.bytes_reward.toLocaleString()} B`),
+      el('span', 'pill', `Par ${r.par_size} ops`),
+      el('span', 'pill', r.needs_loops ? 'Loops Required' : 'Straight-line OK')
+    );
+    head.append(title, right);
+
+    const body = el('div', 'card-body');
+    const edu = DATA.stage_edu[r.id];
+    if (edu) {
+      const grid = el('div', 'edu-grid');
+      grid.append(
+        el('div', 'edu-k', 'Hardware'), el('div', '', edu.hw),
+        el('div', 'edu-k', 'How it works'), el('div', '', edu.rule),
+        el('div', 'edu-k', 'Target Op'), el('div', 'mono', edu.how)
+      );
+      body.appendChild(grid);
+    }
+
+    // Unlock requirements + jump to Track 2 lesson
+    const reqRow = el('div', 'meta-row');
+    reqRow.appendChild(el('strong', '', 'Required to pass:'));
+    const reqGroups = [];
+    for (let g = 0; g < 8; g++) {
+      if ((r.req_ig_mask >> g) & 1) {
+        const ig = igById.get(g);
+        if (ig) reqGroups.push(ig);
+      }
+    }
+    if (reqGroups.length) {
+      for (const ig of reqGroups) {
+        const btn = el('button', 'jump-link', `Unlock ${ig.label} (Ch ${ig.chapter} · Puzzle #${ig.lesson_puzzle + 1}) →`);
+        btn.type = 'button';
+        btn.addEventListener('click', () => jumpTo('course', ig.lesson_puzzle));
+        reqRow.appendChild(btn);
+      }
+    } else {
+      reqRow.appendChild(el('span', 'pill is-ok', 'Repair R0–R9 to unlock CPU Boot'));
+    }
+    reqRow.appendChild(el('span', 'pill', `Budgets: Hard ${r.budgets.hard} · Norm ${r.budgets.normal} · Relx ${r.budgets.relaxed} · Easy ${r.budgets.easy}`));
+    body.appendChild(reqRow);
+
+    if (r.id < 10) {
+      body.appendChild(el('pre', 'code-box', r.preload));
+
+      // Every Verification Quiz Question
+      const qWrap = el('div', 'q-list');
+      for (const q of r.questions) {
+        const qc = el('div', 'q-card');
+        qc.appendChild(el('div', 'q-head', `Verification Question ${q.q} of ${r.questions.length} · ${q.rows_total} row${q.rows_total === 1 ? '' : 's'} × ${r.bits}-bit`));
+        const tbl = el('table', 'bit-table');
+        const thead = el('thead');
+        const hr = el('tr');
+        for (const htxt of ['Row', 'BAD (Input)', 'GOOD (Target)', 'XOR Diff', 'Hex (BAD → GOOD)']) {
+          hr.appendChild(el('th', '', htxt));
+        }
+        thead.appendChild(hr);
+        tbl.appendChild(thead);
+
+        const tbody = el('tbody');
+        for (const row of q.sample_rows) {
+          const tr = el('tr');
+          const diff = ((row.bad ^ row.good) >>> 0);
+          tr.append(
+            el('td', '', `Row ${row.row}`),
+            el('td', 'bad-val', fmtBin(row.bad, r.bits)),
+            el('td', 'good-val', fmtBin(row.good, r.bits)),
+            el('td', '', fmtBin(diff, r.bits)),
+            el('td', '', `${fmtHex(row.bad, r.bits)} → ${fmtHex(row.good, r.bits)}`)
+          );
+          tbody.appendChild(tr);
+        }
+        if (q.rows_total > q.sample_rows.length) {
+          const tr = el('tr');
+          const td = el('td', 'toc-sub', `… +${q.rows_total - q.sample_rows.length} more rows in this region`);
+          td.colSpan = 5;
+          tr.appendChild(td);
+          tbody.appendChild(tr);
+        }
+        tbl.appendChild(tbody);
+        qc.appendChild(tbl);
+        qWrap.appendChild(qc);
+      }
+      body.appendChild(qWrap);
+    }
+
+    body.appendChild(renderStepper(items, idx, 'id'));
+    card.append(head, body);
+    main.appendChild(card);
+  }
+}
+
+function renderCourseTrack(main) {
+  const items = DATA.puzzles.filter(p =>
+    matchesQuery(`${p.title} ${p.intro} ${p.goal} ${p.hint} ${p.allowed_ops.join(' ')} ch${p.chapter} #${p.id + 1}`)
+  );
+  renderSidebar(items);
+
+  const strip = el('div', 'summary-strip');
+  strip.append(
+    statBox('Total Lessons / Puzzles', `${DATA.puzzles.length}`),
+    statBox('Chapters', 'Ch 0 (Boot Camp) + Ch 1–9'),
+    statBox('Instruction Groups', `${DATA.insn_groups.length} Unlock Bridges`),
+    statBox('Matching Filter', `${items.length} shown`)
+  );
+  main.appendChild(strip);
+
+  if (items.length === 0) {
+    main.appendChild(el('div', 'empty-msg', 'No course lessons match your filter.'));
+    return;
+  }
+
+  const visible = state.singleMode
+    ? [items.find(x => x.id === state.selectedId) || items[0]]
+    : items;
+
+  let lastCh = -1;
+  for (const p of visible) {
+    const idx = items.findIndex(x => x.id === p.id);
+    if (!state.singleMode && p.chapter !== lastCh) {
+      lastCh = p.chapter;
+      const chBanner = el('div', 'chapter-banner');
+      chBanner.appendChild(el('h2', '', DATA.chapter_titles[p.chapter] || `Chapter ${p.chapter}`));
+      const linked = regionsByChapter.get(p.chapter) || [];
+      if (linked.length) {
+        const row = el('div', 'meta-row');
+        for (const r of linked) {
+          const b = el('button', 'jump-link', `Feeds R${r.id} · ${r.title.split(' (')[0]} →`);
+          b.type = 'button';
+          b.addEventListener('click', () => jumpTo('hw', r.id));
+          row.appendChild(b);
+        }
+        chBanner.appendChild(row);
+      }
+      main.appendChild(chBanner);
+    }
+
+    const card = el('article', 'card');
+    card.id = `item-course-${p.id}`;
+
+    const head = el('div', 'card-head');
+    const title = el('div', 'card-title');
+    title.append(
+      el('span', 'pill is-accent', `#${p.id + 1}`),
+      el('span', '', p.title)
+    );
+    if (p.chapter === 0) {
+      const rnd = ['Watch', 'Copy', 'Do'][p.round] || 'Step';
+      title.appendChild(el('span', 'pill is-warn', `Lesson ${p.lesson + 1} · ${rnd}`));
+    } else {
+      title.appendChild(el('span', 'pill', `Ch ${p.chapter} · ${p.kind.toUpperCase()}`));
+    }
+
+    const right = el('div', 'meta-row');
+    right.append(
+      el('span', 'pill is-ok', `Par ${p.par_lines}L / ${p.par_cycles}c`),
+      el('span', 'pill', `${p.nsets} test set${p.nsets === 1 ? '' : 's'}`)
+    );
+    head.append(title, right);
+
+    const body = el('div', 'card-body');
+    const grid = el('div', 'edu-grid');
+    if (p.intro) grid.append(el('div', 'edu-k', 'Lesson'), el('div', '', p.intro));
+    if (p.goal) grid.append(el('div', 'edu-k', 'Goal'), el('div', '', p.goal));
+    if (p.bonus) grid.append(el('div', 'edu-k', 'Bonus'), el('div', '', p.bonus));
+    body.appendChild(grid);
+
+    if (p.regs.length) {
+      const tbl = el('table', 'bit-table');
+      const thead = el('thead');
+      const hr = el('tr');
+      for (const htxt of ['Register', 'Role', 'Initial Value', 'Expected (Want)']) hr.appendChild(el('th', '', htxt));
+      thead.appendChild(hr);
+      tbl.appendChild(thead);
+      const tbody = el('tbody');
+      for (const rg of p.regs) {
+        const tr = el('tr');
+        const roleTxt = rg.role === 1 ? 'IN' : rg.role === 2 ? 'OUT' : 'INIT';
+        tr.append(
+          el('td', '', rg.name),
+          el('td', '', roleTxt),
+          el('td', '', `${rg.in} (0x${(rg.in >>> 0).toString(16).toUpperCase()})`),
+          el('td', rg.role === 2 ? 'good-val' : '', rg.role === 2 ? `${rg.want} (0x${(rg.want >>> 0).toString(16).toUpperCase()})` : '—')
+        );
+        tbody.appendChild(tr);
+      }
+      tbl.appendChild(tbody);
+      body.appendChild(tbl);
+    }
+
+    if (p.allowed_ops.length) {
+      const opsWrap = el('div', 'ops-row');
+      opsWrap.appendChild(el('span', 'edu-k', 'Allowed ops:'));
+      for (const op of p.allowed_ops) opsWrap.appendChild(el('span', 'op-chip', op));
+      body.appendChild(opsWrap);
+    }
+
+    if (p.hint) {
+      const det = el('details', 'hint-details');
+      det.append(el('summary', '', '💡 Show Lesson Hint'), el('p', '', p.hint));
+      body.appendChild(det);
+    }
+
+    body.appendChild(renderStepper(items, idx, 'id'));
+    card.append(head, body);
+    main.appendChild(card);
+  }
+}
+
+function renderDroneTrack(main) {
+  const items = DATA.drone_tiers.filter(d =>
+    matchesQuery(`${d.grid} ${d.unlocks} ${d.goal} ${d.code}`)
+  );
+  renderSidebar(items);
+
+  const strip = el('div', 'summary-strip');
+  strip.append(
+    statBox('Drone Board Tiers', '5 Expansions (1×1 → 8×8)'),
+    statBox('Shared Economy', 'Drone Bytes + Hardware Bounties'),
+    statBox('Funnel Rule', '2×1 Unlocks MOVE, li & j')
+  );
+  main.appendChild(strip);
+
+  const visible = state.singleMode
+    ? [items.find(x => x.tier === state.selectedId) || items[0]]
+    : items;
+
+  for (const d of visible) {
+    const idx = items.findIndex(x => x.tier === d.tier);
+    const card = el('article', 'card');
+    card.id = `item-drone-${d.tier}`;
+
+    const head = el('div', 'card-head');
+    const title = el('div', 'card-title');
+    title.append(el('span', 'pill is-accent', `Tier ${d.tier}`), el('span', '', d.grid));
+    head.append(title, el('span', 'pill is-ok', d.cost));
+
+    const body = el('div', 'card-body');
+    const grid = el('div', 'edu-grid');
+    grid.append(
+      el('div', 'edu-k', 'Unlocks'), el('div', 'mono', d.unlocks),
+      el('div', 'edu-k', 'Funnel Goal'), el('div', '', d.goal)
+    );
+    body.append(grid, el('pre', 'code-box', d.code), renderStepper(items, idx, 'tier'));
+    card.append(head, body);
+    main.appendChild(card);
+  }
+}
+
+function statBox(lbl, val) {
+  const d = el('div', 'stat-card');
+  d.append(el('div', 'stat-lbl', lbl), el('div', 'stat-val', val));
+  return d;
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  for (const b of document.querySelectorAll('.tab-btn')) {
+    b.classList.toggle('is-on', b.dataset.track === state.track);
+  }
+  document.getElementById('mode-btn').textContent = state.singleMode ? 'Mode: Step-by-Step' : 'Mode: All';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  if (state.track === 'hw') renderHwTrack(main);
+  else if (state.track === 'course') renderCourseTrack(main);
+  else renderDroneTrack(main);
+}
+
+for (const b of document.querySelectorAll('.tab-btn')) {
+  b.addEventListener('click', () => {
+    state.track = b.dataset.track;
+    state.selectedId = 0;
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+}
+document.getElementById('search-in').addEventListener('input', (e) => {
+  state.query = e.target.value.trim().toLowerCase();
+  render();
+});
+document.getElementById('mode-btn').addEventListener('click', () => {
+  state.singleMode = !state.singleMode;
+  render();
+});
+document.getElementById('theme-btn').addEventListener('click', () => {
+  state.theme = state.theme === 'dark' ? 'light' : 'dark';
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
