@@ -1540,8 +1540,7 @@ const CELL_DECODE_TABLE = [
   { label: '✕ Short',   detail: '-4 pwr · skip!',        tone: 'bad'  },
 ];
 const regAutoHint = new Map();
-const regUserMode = new Map();
-const regDecoderRows = new Map();
+const labAutoHint = new Map();
 
 function popcount8Js(v) {
   let x = v & 0xFF, c = 0;
@@ -1549,30 +1548,20 @@ function popcount8Js(v) {
   return c;
 }
 
-function recordRegHint(op, rd, rs1, imm, forceAuto = false) {
+function recordRegHint(op, rd, rs1, imm, forLab = false) {
   if (!rd || rd === 0) return;
+  const targetMap = forLab ? labAutoHint : regAutoHint;
   if (op === 4 && rs1 === 3) {
     const map = {
       8: 'sense', 12: 'ticks', 16: 'posx', 20: 'rowmask',
       24: 'cell', 28: 'val', 44: 'bank', 48: 'moved',
       52: 'scan', 56: 'stress',
     };
-    const nextMode = map[imm] || 'num';
-    regAutoHint.set(rd, nextMode);
-    if (forceAuto) {
-      regUserMode.set(rd, 'auto');
-      const rowObj = regDecoderRows.get(rd);
-      if (rowObj && rowObj.sel) rowObj.sel.value = 'auto';
-    }
+    targetMap.set(rd, map[imm] || 'num');
   } else if (op === 0) {
-    regAutoHint.set(rd, ((rd === 5 || rd === 6) && imm >= 0 && imm <= 3) ? 'dir' : 'num');
-    if (forceAuto) {
-      regUserMode.set(rd, 'auto');
-      const rowObj = regDecoderRows.get(rd);
-      if (rowObj && rowObj.sel) rowObj.sel.value = 'auto';
-    }
+    targetMap.set(rd, ((rd === 5 || rd === 6) && imm >= 0 && imm <= 3) ? 'dir' : 'num');
   } else if (op === 1 || op === 2 || op === 3 || op === 12 || op === 13 || op === 14 || op === 15 || op === 16) {
-    regAutoHint.set(rd, 'num');
+    targetMap.set(rd, 'num');
   }
 }
 
@@ -1640,43 +1629,36 @@ function decodeRegValue(rawVal, mode) {
 function renderRegDecoder() {
   const wrap = $('rf-reg-dec-rows');
   if (!wrap || !ex) return;
-  for (const r of DECODER_REGS) {
-    let rowObj = regDecoderRows.get(r);
-    if (!rowObj) {
-      const row = h('div', 'rf-reg-dec-row');
-      const nameEl = h('span', 'rf-reg-dec-name mono', regName(r));
-      const rawEl = h('span', 'rf-reg-dec-raw mono', '0');
-      const valEl = h('span', 'rf-reg-dec-val', '0');
-      const sel = h('select', 'rf-reg-dec-sel mono');
-      sel.setAttribute('aria-label', `Decode format for ${regName(r)}`);
-      for (const [mv, ml] of REG_DECODE_MODES) {
-        const opt = h('option', '', ml);
-        opt.value = mv;
-        sel.append(opt);
-      }
-      sel.value = regUserMode.get(r) || 'auto';
-      sel.addEventListener('change', () => {
-        regUserMode.set(r, sel.value);
-        renderRegDecoder();
-      });
-      row.append(nameEl, rawEl, valEl, sel);
-      wrap.append(row);
-      rowObj = { row, nameEl, rawEl, valEl, sel };
-      regDecoderRows.set(r, rowObj);
-    }
-    const raw = ex.rf_reg(r) >>> 0;
-    const signed = raw | 0;
-    const userMode = regUserMode.get(r) || 'auto';
-    const autoMode = regAutoHint.get(r) || 'num';
-    const effMode = userMode === 'auto' ? autoMode : userMode;
-    const dec = decodeRegValue(raw, effMode);
-    rowObj.nameEl.textContent = regName(r);
-    rowObj.rawEl.textContent = signed === -1 ? '-1' : String(raw);
-    const autoTag = (userMode === 'auto' && autoMode !== 'num') ? `${autoMode.toUpperCase()}: ` : '';
-    rowObj.valEl.textContent = autoTag + dec.text;
-    rowObj.valEl.className = 'rf-reg-dec-val is-' + dec.tone;
-  }
+  const inLab = activePlayTab === 'lab';
+  const hintMap = inLab ? labAutoHint : regAutoHint;
+  const subEl = $('rf-reg-dec-sub');
+  if (subEl) subEl.textContent = inLab ? 'Lab state · inferred types' : 'Live CPU · inferred types';
 
+  wrap.replaceChildren();
+  let shown = 0;
+  for (const r of DECODER_REGS) {
+    const raw = inLab ? (labRegs[r] >>> 0) : (ex.rf_reg(r) >>> 0);
+    const hasHint = hintMap.has(r);
+    if (!hasHint && raw === 0) continue;
+    const mode = hintMap.get(r) || 'num';
+    const signed = raw | 0;
+    const dec = decodeRegValue(raw, mode);
+
+    const row = h('div', 'rf-reg-dec-row rf-reg-dec-auto');
+    row.append(
+      h('span', 'rf-reg-dec-name mono', regName(r)),
+      h('span', 'rf-reg-dec-raw mono', signed === -1 ? '-1' : String(raw)),
+      h('span', 'rf-reg-dec-type mono', mode.toUpperCase()),
+      h('span', 'rf-reg-dec-val is-' + dec.tone, dec.text),
+    );
+    wrap.append(row);
+    shown++;
+  }
+  if (shown === 0) {
+    wrap.append(h('div', 'rf-reg-dec-empty mono', inLab
+      ? 'No active registers yet — run a Lab op to auto-decode.'
+      : 'No active registers yet — run or step your code to auto-decode.'));
+  }
 }
 
 function renderProgram() {
@@ -3104,6 +3086,7 @@ function resetLabMachine() {
   labRegs.fill(0);
   labHistory = [];
   labStepCount = 0;
+  labAutoHint.clear();
   const resEl = $('rf-lab-result');
   if (resEl) {
     resEl.className = 'rf-lab-result mono';
@@ -3212,7 +3195,7 @@ function execLabCommand(cmd) {
 
   if (cmd.op === 4 && cmd.rs1 === 3) {
     const afterVal = labRegs[cmd.rd] >>> 0;
-    const mode = regAutoHint.get(cmd.rd) || 'num';
+    const mode = labAutoHint.get(cmd.rd) || 'num';
     const dec = decodeRegValue(afterVal, mode);
     msg = `${regName(cmd.rd)} = ${(afterVal | 0) === -1 ? -1 : afterVal} → ${dec.text}`;
     tone = dec.tone;
@@ -3248,7 +3231,7 @@ function execLabCommand(cmd) {
     tone = 'info';
   } else if (cmd.rd && cmd.rd !== 0) {
     const afterVal = labRegs[cmd.rd] >>> 0;
-    const mode = regAutoHint.get(cmd.rd) || 'num';
+    const mode = labAutoHint.get(cmd.rd) || 'num';
     const dec = decodeRegValue(afterVal, mode);
     msg = `${regName(cmd.rd)}: ${prevRdVal} → ${afterVal} (${dec.text})`;
     tone = 'ok';

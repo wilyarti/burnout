@@ -4964,10 +4964,25 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 }
 .rf-reg-dec-row {
   display: grid;
-  grid-template-columns: 32px 34px minmax(0, 1fr) 82px;
+  grid-template-columns: 28px 30px 64px minmax(0, 1fr);
   align-items: center;
   gap: 6px;
   font-size: 11.5px;
+}
+.rf-reg-dec-type {
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+  padding: 2px 4px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+  color: var(--nk-text-dim);
+  white-space: nowrap;
+}
+.rf-reg-dec-empty {
+  font-size: 11px;
+  color: var(--nk-text-dim);
+  padding: 2px 0;
 }
 .rf-reg-dec-name {
   font-weight: 700;

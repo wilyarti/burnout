@@ -219,9 +219,16 @@
         </div>
       </div>
 
-      <!-- Shared Live WASM Machine (visible in Code & Lab tabs) -->
+      <!-- Shared Live WASM Machine + Auto-Decoded Registers (visible in Code & Lab tabs) -->
       <div id="rf-live-machine-wrap" class="rf-live-machine-wrap">
         <div id="rf-asm-canvas-host" class="asm-env-host" aria-label="WASM code execution canvas"></div>
+        <section id="rf-reg-decoder" class="rf-reg-decoder" aria-label="Auto-decoded live registers">
+          <div class="rf-reg-dec-hdr">
+            <span class="rf-reg-dec-title">AUTO REGISTER DECODER</span>
+            <span id="rf-reg-dec-sub" class="rf-reg-dec-sub mono">Inferred from live ops</span>
+          </div>
+          <div id="rf-reg-dec-rows" class="rf-reg-dec-rows"></div>
+        </section>
       </div>
 
       <!-- TAB 2: Macros & Library -->
@@ -284,14 +291,6 @@
 
       <!-- TAB 5: Registers, Live Decoder & Mastery -->
       <div id="rf-pane-regs" class="rf-play-pane rf-regs-pane" role="tabpanel" aria-labelledby="rf-tab-regs" hidden>
-        <section id="rf-reg-decoder" class="rf-reg-decoder" aria-label="Live register decoder">
-          <div class="rf-reg-dec-hdr">
-            <span class="rf-reg-dec-title">LIVE REGISTER DECODER</span>
-            <span class="rf-reg-dec-sub mono">Auto-tracks sensor loads · override any reg</span>
-          </div>
-          <div id="rf-reg-dec-rows" class="rf-reg-dec-rows"></div>
-        </section>
-
         <section id="rf-win-mastery" class="rf-tree-box rf-regs-telemetry-box" aria-label="Live registers and mastery">
           <div id="rf-regs" class="rf-regs mono"></div>
           <div id="rf-telemetry" class="rf-mmio mono"></div>
