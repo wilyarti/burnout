@@ -1460,6 +1460,7 @@ function renderHud() {
   }
 }
 
+let activePlayTab = 'code';
 let rfAsm = null;
 function ensureDroneAsmCanvas() {
   if (!rfAsm) {
@@ -3136,8 +3137,6 @@ function updateLabPreview() {
   }
   const runBtn = $('rf-lab-run');
   if (runBtn) runBtn.disabled = !ok;
-  const insBtn = $('rf-lab-insert');
-  if (insBtn) insBtn.disabled = !ok;
   for (const entry of labPresetEntries) {
     const matched = isLabPresetMatch(entry.preset, entry.loopOff);
     entry.el.classList.toggle('is-on', matched);
@@ -4621,7 +4620,7 @@ async function boot() {
   } else {
     window.addEventListener('resize', syncCanvasSize);
   }
-  let activePlayTab = 'code';
+  activePlayTab = 'code';
   let returnToHwModal = false;
 
   const isHwModalOpen = () => {
@@ -4690,13 +4689,6 @@ async function boot() {
 
   $('rf-lab-run')?.addEventListener('click', () => execLabCommand(labDraft));
   $('rf-lab-result-close')?.addEventListener('click', () => { const el = $('rf-lab-result'); if (el) el.hidden = true; });
-  $('rf-lab-insert')?.addEventListener('click', () => {
-    if (!ex || !ex.rf_op_unlocked(labDraft.op, labDraft.rs1, labDraft.imm)) return;
-    editIdx = -1;
-    insertAtIdx = -1;
-    commitSheetDraft({ ...labDraft });
-    showBanner(`Added "${fmtDraft(labDraft)}" to Code.`, false);
-  });
 
   // Macros & Docs tab action shortcuts
   $('rf-play-lib-btn')?.addEventListener('click', () => $('rf-lib-btn')?.click());
