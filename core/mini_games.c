@@ -344,14 +344,17 @@ void gate_set_out(GateSim *s, u32 sum_w, u32 cout_w) {
     s->out_sum = (u8)sum_w;
     s->out_cout = (u8)cout_w;
 }
-u32 gate_eval_full_adder(const GateSim *s) {
+u32 gate_eval_challenge(const GateSim *s, u32 chal) {
     u32 max_w = 3u + s->ngates;
-    if (s->out_sum >= max_w || s->out_cout >= max_w) return 0;
-    for (u32 m = 0; m < 8u; ++m) {
+    u32 two_out = (chal == GATE_CHAL_HALF_ADDER || chal == GATE_CHAL_FULL_ADDER) ? 1u : 0u;
+    u32 nrows = (chal <= GATE_CHAL_HALF_ADDER) ? 4u : 8u;
+    if (s->out_sum >= max_w) return 0u;
+    if (two_out && s->out_cout >= max_w) return 0u;
+    for (u32 m = 0; m < nrows; ++m) {
         u8 w[3 + MAX_GATES];
         w[0] = (u8)(m & 1u);
         w[1] = (u8)((m >> 1) & 1u);
-        w[2] = (u8)((m >> 2) & 1u);
+        w[2] = (u8)(nrows == 8u ? ((m >> 2) & 1u) : 0u);
         for (u32 i = 0; i < s->ngates; ++i) {
             u8 a = w[s->g[i].in1], b = w[s->g[i].in2];
             u8 o = 0;
@@ -360,11 +363,24 @@ u32 gate_eval_full_adder(const GateSim *s) {
             else if (s->g[i].kind == GATE_OR)  o = a | b;
             w[3u + i] = o;
         }
-        u8 want_sum  = (u8)((w[0] + w[1] + w[2]) & 1u);
-        u8 want_cout = (u8)(((w[0] + w[1] + w[2]) >> 1) & 1u);
-        if (w[s->out_sum] != want_sum || w[s->out_cout] != want_cout) return 0;
+        u8 a = w[0], b = w[1], cin = w[2];
+        u8 want1 = 0u, want2 = 0u;
+        switch (chal) {
+        case GATE_CHAL_AND:        want1 = (u8)(a & b); break;
+        case GATE_CHAL_OR:         want1 = (u8)(a | b); break;
+        case GATE_CHAL_XOR:        want1 = (u8)(a ^ b); break;
+        case GATE_CHAL_HALF_ADDER: want1 = (u8)(a ^ b); want2 = (u8)(a & b); break;
+        case GATE_CHAL_SUM3:       want1 = (u8)((a + b + cin) & 1u); break;
+        case GATE_CHAL_CARRY3:     want1 = (u8)(((a + b + cin) >> 1) & 1u); break;
+        default:                   want1 = (u8)((a + b + cin) & 1u); want2 = (u8)(((a + b + cin) >> 1) & 1u); break;
+        }
+        if (w[s->out_sum] != want1) return 0u;
+        if (two_out && w[s->out_cout] != want2) return 0u;
     }
     return 1u;
+}
+u32 gate_eval_full_adder(const GateSim *s) {
+    return gate_eval_challenge(s, GATE_CHAL_FULL_ADDER);
 }
 
 /* ---------- Chapter 7: Cache controller simulator ---------- */

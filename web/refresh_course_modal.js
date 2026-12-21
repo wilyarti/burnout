@@ -14,15 +14,16 @@ const MAX_SANDBOX_STEPS = 64;
 
 const CHAPTER_NAMES = [
   'Ch 0 · Boot Camp (li, addi, add)',
-  'Ch 1 · Registers & Wiring',
-  'Ch 2 · Branches, Loops & XOR (bne, blt, jal, xor)',
-  'Ch 3 · Decoder & Constants (lui, auipc)',
-  'Ch 4 · Bit, Nibble & Byte Ops (xori, andi, ori, srli)',
-  'Ch 5 · 32-bit Words, Memory & Functions',
-  'Ch 6 · SIMD Vector Ops',
-  'Ch 7 · Cache & Memory Hierarchy',
-  'Ch 8 · Interrupts & System Calls',
-  'Ch 9 · Final Mainframe Integration',
+  'Ch 1 · Logic Gates (AND, OR, XOR, Half & Full Adder)',
+  'Ch 2 · Registers & Wiring',
+  'Ch 3 · Branches, Loops & XOR (bne, blt, jal, xor)',
+  'Ch 4 · Decoder & Constants (lui, auipc)',
+  'Ch 5 · Bit, Nibble & Byte Ops (xori, andi, ori, srli)',
+  'Ch 6 · 32-bit Words, Memory & Functions',
+  'Ch 7 · SIMD Vector Ops',
+  'Ch 8 · Cache & Memory Hierarchy',
+  'Ch 9 · Interrupts & System Calls',
+  'Ch 10 · Final Mainframe Integration',
 ];
 
 // Core 32-bit Word ALU puzzles (Clear low bits -16, Times ten, Is negative?, Signed vs unsigned)
@@ -240,7 +241,7 @@ const WARMUP_OP_SPEC = {
 };
 
 const WARMUP_BY_CHAPTER = {
-  4: [
+  5: [
     {
       id: 'w_ch4_bit_xor',
       focusOp: 'xori',
@@ -1392,7 +1393,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
 
   async function openChapter(ch, startPuzzle = -1, focusOp = '') {
     if (!modal) return;
-    curChapter = Math.max(0, Math.min(9, ch | 0));
+    curChapter = Math.max(0, Math.min(10, ch | 0));
     if (onVisibilityChange) onVisibilityChange(true); else modal.hidden = false;
     if (tbEl) {
       tbEl.replaceChildren();

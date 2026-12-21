@@ -54,7 +54,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_REG_WRITE) | SK(SK_IMMEDIATE),
       OPC_CH1, 8, 0, 1, 1, {0}, {1}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 1, .nsol = 1, .sol = {{OPC_LOADIMM, {1, 5, 0}}} },
+      .chapter = 2, .nsol = 1, .sol = {{OPC_LOADIMM, {1, 5, 0}}} },
     { "Adder",
       "Sensors now feed numbers into x1 and x2. add reads two registers and writes their sum into a third.",
       "Make x3 = x1 + x2. It's tested with 4 different inputs, so a fixed number won't pass.",
@@ -62,7 +62,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_REG_WRITE) | SK(SK_ADD) | SK(SK_OPERAND_ORDER),
       OPC_CH1, 8, 2, 1, 4, {1, 2}, {3}, {{2, 3}, {10, -4}, {100, 23}, {-7, -8}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 1, .nsol = 1, .sol = {{OPC_ADD, {3, 1, 2}}} },
+      .chapter = 2, .nsol = 1, .sol = {{OPC_ADD, {3, 1, 2}}} },
     { "Ground wire",
       "x0 is soldered to ground: it always reads 0, and anything written to it is thrown away. The old firmware forgot that. Step through it and watch x0 refuse the 5.",
       "Fix it so x2 = 5 - x1.",
@@ -70,7 +70,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_X0_ZERO) | SK(SK_OPERAND_ORDER) | SK(SK_IMMEDIATE),
       OPC_CH1, 8, 1, 1, 4, {1}, {2}, {{1}, {5}, {9}, {-3}}, 2, 2, 0,
-      2, {{OPC_ADDIMM, {0, 0, 5}}, {OPC_SUB, {2, 0, 1}}}, .chapter = 1, .nsol = 0 },
+      2, {{OPC_ADDIMM, {0, 0, 5}}, {OPC_SUB, {2, 0, 1}}}, .chapter = 2, .nsol = 0 },
     { "Times four",
       "The multiplier is fried. All you have left is add and mv. Adding a number to itself doubles it.",
       "Make x2 = 4 x x1, using only add and mv.",
@@ -78,7 +78,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_ADD) | SK(SK_ADD_AS_MULTIPLY),
       OPC_ADD | OPC_MOVE, 8, 1, 1, 4, {1}, {2}, {{3}, {-5}, {0}, {250}}, 2, 2, 0, 0, {{0, {0}}},
-      .chapter = 1, .nsol = 0 },
+      .chapter = 2, .nsol = 0 },
     { "Crossed wires",
       "x1 and x2 got swapped. A register forgets its old value the moment you write to it, so park one value somewhere safe first.",
       "Swap x1 and x2.",
@@ -86,7 +86,7 @@ static const Puzzle k_puzzles[] = {
       "Bonus: swap without touching any other register. add and sub can undo each other.",
       SK(SK_REG_WRITE) | SK(SK_TEMP_REGISTER) | SK(SK_OPERAND_ORDER),
       OPC_CH1, 8, 2, 2, 4, {1, 2}, {1, 2}, {{1, 2}, {7, -3}, {0, 42}, {-100, 100}}, 3, 3,
-      (1u << 1) | (1u << 2), 0, {{0, {0}}}, .chapter = 1, .nsol = 0 },
+      (1u << 1) | (1u << 2), 0, {{0, {0}}}, .chapter = 2, .nsol = 0 },
 
     /* ===== Chapter 0: Boot camp (indices 5..25 — keep stable!) ===== */
 #define BC(les, rnd, ttl, ln, alw, sk) .chapter = 0, .lesson = les, .round = rnd, .title = ttl, .line = ln, .allow = alw, .skills = sk, .nregs = 4
@@ -154,7 +154,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_BRANCH_COND) | SK(SK_BRANCH_TARGET),
       CH2_OPS, 8, 2, 1, 4, {1, 2}, {3}, {{3, 7}, {9, 2}, {-5, -1}, {4, 4}}, 3, 4, 0, 0, {{0, {0}}},
-      .chapter = 2 },
+      .chapter = 3 },
     { "Countdown",
       "Jumping backward creates a loop. Each time around, subtract 1 from the counter until it hits zero.",
       "Loop x1 down to 0 and count how many steps it took in x2.",
@@ -162,7 +162,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LOOP_COUNTER) | SK(SK_BRANCH_COND) | SK(SK_BRANCH_TARGET),
       CH2_OPS, 8, 1, 1, 4, {1}, {2}, {{0}, {1}, {4}, {7}}, 5, 30, 0, 0, {{0, {0}}},
-      .chapter = 2 },
+      .chapter = 3 },
     { "Sum 1..n",
       "A loop can build a running total. Add the current counter into an accumulator before counting down.",
       "Put 1 + 2 + ... + x1 into x2 (for x1 >= 0).",
@@ -170,7 +170,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LOOP_COUNTER) | SK(SK_ADD) | SK(SK_BRANCH_TARGET),
       CH2_OPS, 8, 1, 1, 4, {1}, {2}, {{0}, {1}, {4}, {6}}, 5, 27, 0, 0, {{0, {0}}},
-      .chapter = 2 },
+      .chapter = 3 },
     { "Multiply",
       "Without a hardware multiplier, repeated addition computes x1 * x2. Watch out when x2 is 0.",
       "Put x1 * x2 into x3 (x2 >= 0).",
@@ -178,7 +178,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LOOP_COUNTER) | SK(SK_BRANCH_COND) | SK(SK_ADD),
       CH2_OPS, 8, 2, 1, 4, {1, 2}, {3}, {{3, 4}, {-2, 5}, {7, 0}, {6, 3}}, 5, 24, 0, 0, {{0, {0}}},
-      .chapter = 2 },
+      .chapter = 3 },
     { "Absolute value",
       "Negative numbers need flipping: 0 - x1 turns -5 into 5. Positive numbers stay as they are.",
       "Put |x1| into x2.",
@@ -186,7 +186,7 @@ static const Puzzle k_puzzles[] = {
       "Bonus: branch-free using srai/xor/sub (no branches taken).",
       SK(SK_BRANCH_COND) | SK(SK_TWOS_COMP),
       CH4_OPS, 8, 1, 1, 4, {1}, {2}, {{5}, {-5}, {0}, {-42}}, 3, 4, 1u, 0, {{0, {0}}},
-      .chapter = 2 },
+      .chapter = 3 },
 
     /* ===== Chapter 3: Decoder & encoding (indices 31..35) ===== */
     { "Hand-encode",
@@ -196,7 +196,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_FIELD_LAYOUT),
       CH3_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 3, .kind = PK_ENCODE },
+      .chapter = 4, .kind = PK_ENCODE },
     { "Decode words",
       "The decoder reads the opcode, funct3, and funct7 bits to know which operation a 32-bit word means.",
       "Pick the matching instruction for all three 32-bit words.",
@@ -204,7 +204,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_FIELD_LAYOUT),
       CH3_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 3, .kind = PK_DECODE },
+      .chapter = 4, .kind = PK_DECODE },
     { "Spot illegal",
       "Not every 32-bit pattern is a valid RISC-V instruction. All-zero (0x00000000) is reserved as illegal so uninitialised memory traps cleanly.",
       "Tap the illegal machine word among the four candidates.",
@@ -212,7 +212,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_FIELD_LAYOUT),
       CH3_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 3, .kind = PK_ILLEGAL },
+      .chapter = 4, .kind = PK_ILLEGAL },
     { "Sign extension",
       "The 12-bit immediate in addi is sign-extended to 32 bits: 0xFFF has top bit 1, so it becomes -1 (0xFFFFFFFF).",
       "Put -1 (0xFFFFFFFF) into x1 using one instruction.",
@@ -220,7 +220,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SIGN_EXTEND) | SK(SK_IMMEDIATE),
       CH3_OPS, 8, 0, 1, 1, {0}, {1}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 3 },
+      .chapter = 4 },
     { "Big constant",
       "lui loads the top 20 bits of a register. Because addi sign-extends its 12-bit immediate, adding -1 (0xFFF) subtracts 1 from the upper half!",
       "Load 0x12345FFF into x1 using lui and addi.",
@@ -228,7 +228,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LUI_ADDI) | SK(SK_SIGN_EXTEND),
       CH3_OPS, 8, 0, 1, 1, {0}, {1}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
-      .chapter = 3 },
+      .chapter = 4 },
 
     /* ===== Chapter 4: ALU, binary & flags (indices 36..40) ===== */
     { "Clear low bits",
@@ -238,7 +238,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_BIT_MASK),
       CH4_OPS, 8, 1, 1, 4, {1}, {2}, {{0x2f}, {0x10}, {0xff}, {0x1234}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 4 },
+      .chapter = 5 },
     { "Times ten",
       "Shifting left by k multiplies by 2^k. Ten is 8 + 2, so (x1 << 3) + (x1 << 1) multiplies by 10 without a loop.",
       "Make x2 = x1 * 10 using shifts and adds.",
@@ -246,7 +246,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SHIFT_MUL) | SK(SK_ADD),
       OPC_SHIFTIMM | OPC_ADD | OPC_MOVE, 8, 1, 1, 4, {1}, {2}, {{3}, {-4}, {0}, {25}}, 3, 3, 0, 0, {{0, {0}}},
-      .chapter = 4 },
+      .chapter = 5 },
     { "Is negative?",
       "RISC-V has no status flags register (unlike Arm NZCV). Instead, slti sets a register to 1 or 0 directly, or srli by 31 reads the sign bit.",
       "Set x2 = 1 if x1 < 0, else 0 — without any branches.",
@@ -254,7 +254,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_TWOS_COMP) | SK(SK_BIT_MASK),
       OPC_CMP | OPC_SHIFTIMM | OPC_LOGICIMM, 8, 1, 1, 4, {1}, {2}, {{-1}, {0}, {42}, {-1000}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 4 },
+      .chapter = 5 },
     { "Signed vs unsigned",
       "In two's complement, -1 is 0xFFFFFFFF: tiny as a signed number, huge as an unsigned number. slt compares signed; sltu compares unsigned.",
       "Set x3 = 1 if unsigned x1 < unsigned x2, else 0.",
@@ -262,15 +262,15 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_TWOS_COMP),
       OPC_CMP, 8, 2, 1, 4, {1, 2}, {3}, {{2, 5}, {-1, 5}, {5, -1}, {7, 7}}, 1, 1, 0, 0, {{0, {0}}},
-      .chapter = 4 },
+      .chapter = 5 },
     { "Full adder",
       "Inside the ALU, addition is built from logic gates. A 1-bit full adder takes A, B, and Cin and produces Sum and Cout.",
       "Wire XOR, AND, and OR gates so Sum and Cout match all 8 rows of the truth table.",
-      "Sum = (A xor B) xor Cin. Cout = (A and B) or ((A xor B) and Cin).",
+      "Sum = (A xor B) xor Cin. Cout = (A and B) or ((A xor B) and Cin). Need a step-by-step walkthrough? Try Ch 1 · Logic Gates!",
       "Bonus: build it using at most 5 gates.",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 5, 5, 1u, 0, {{0, {0}}},
-      .chapter = 4, .kind = PK_GATES },
+      .chapter = 5, .kind = PK_GATES },
 
     /* ===== Chapter 5: RAM, stack & calls (indices 41..45) ===== */
     { "Copy word",
@@ -280,7 +280,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LOAD_STORE) | SK(SK_ALIGNMENT),
       CH5_OPS, 16, 0, 0, 4, {0}, {0}, {{42}, {-7}, {0}, {12345}}, 2, 6, 0, 0, {{0, {0}}},
-      .chapter = 5 },
+      .chapter = 6 },
     { "Array sum",
       "An array of words sits in consecutive 4-byte slots: 0x100, 0x104, 0x108, 0x10C. Step a pointer by 4 each loop, or load each offset.",
       "Sum the 4 words at RAM 0x100..0x10C into x1.",
@@ -288,7 +288,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LOAD_STORE) | SK(SK_LOOP_COUNTER),
       CH5_OPS, 16, 0, 1, 4, {0}, {1}, {{1, 2, 3}, {10, -5, 4}, {0, 0, 0}, {100, 200, -50}}, 8, 16, 0, 0, {{0, {0}}},
-      .chapter = 5 },
+      .chapter = 6 },
     { "Reverse array",
       "Reversing an array in place swaps slot 0 with slot 3, and slot 1 with slot 2, without needing a second array.",
       "Reverse the 4 words at RAM 0x100..0x10C in place.",
@@ -296,7 +296,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_LOAD_STORE) | SK(SK_TEMP_REGISTER),
       CH5_OPS, 16, 0, 0, 3, {0}, {0}, {{1, 2, 3}, {10, 20, 30}, {-1, 0, 5}}, 9, 25, 0, 0, {{0, {0}}},
-      .chapter = 5 },
+      .chapter = 6 },
     { "Double twice",
       "call jumps to a function and saves the return address in ra (x1). ret jumps back to ra. Use the stack (sp = x2) if a function calls another.",
       "Write a function that doubles a0 (x10), and call it twice so a0 = 4 * a0.",
@@ -304,7 +304,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_STACK_FRAME) | SK(SK_BRANCH_TARGET),
       CH5_OPS, 16, 1, 1, 4, {10}, {10}, {{3}, {7}, {-5}, {0}}, 5, 14, 0, 0, {{0, {0}}},
-      .chapter = 5 },
+      .chapter = 6 },
     { "Factorial",
       "A recursive function calls itself, so it must save ra (x1) and its argument on the stack (sp = x2) before each call, and restore them before ret.",
       "Compute factorial(a0) in a0 (x10) for small a0 (0..5).",
@@ -312,7 +312,7 @@ static const Puzzle k_puzzles[] = {
       "Bonus: use at most 32 bytes of stack.",
       SK(SK_STACK_FRAME) | SK(SK_LOOP_COUNTER),
       CH5_OPS, 16, 1, 1, 4, {10}, {10}, {{0}, {1}, {4}, {5}}, 10, 50, 1u, 0, {{0, {0}}},
-      .chapter = 5 },
+      .chapter = 6 },
 
     /* ===== Chapter 6: SIMD vector unit (indices 46..51) ===== */
     { "Vector add",
@@ -322,7 +322,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SIMD_LANES) | SK(SK_LOAD_STORE),
       CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{10, 20, 30}, {-5, 100, 50}, {1, 2, 3}}, 4, 10, 0, 0, {{0, {0}}},
-      .chapter = 6 },
+      .chapter = 7 },
     { "Audio mix",
       "Normal addition wraps on overflow (a loud pop in audio!). Saturating add (vqadd) clips smoothly at +32767 and -32768.",
       "Mix two 4-sample audio buffers at 0x100 and 0x108 with saturating add into 0x110.",
@@ -330,7 +330,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SATURATION) | SK(SK_SIMD_LANES),
       CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{20000, 20000, -25000}, {1000, 2000, 3000}, {32000, -32000, 500}}, 4, 10, 0, 0, {{0, {0}}},
-      .chapter = 6 },
+      .chapter = 7 },
     { "Branchless clamp",
       "Vector lanes cannot branch individually. Instead, vmask builds a per-lane mask and vsel picks values without a single branch.",
       "Clamp the 4 samples at 0x100 so no lane exceeds the limit in 0x108; store at 0x110.",
@@ -338,7 +338,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SIMD_LANES) | SK(SK_BIT_MASK),
       CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{50, 120, 80}, {10, 20, 30}, {200, -5, 100}}, 5, 11, 0, 0, {{0, {0}}},
-      .chapter = 6 },
+      .chapter = 7 },
     { "Horizontal sum",
       "A horizontal reduction collapses all 4 vector lanes into one scalar register. Adding vectors first keeps the reduction to one vhsum.",
       "Sum all 8 16-bit samples at 0x100..0x10F into x1.",
@@ -346,7 +346,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SIMD_REDUCE) | SK(SK_SIMD_LANES),
       CH6_OPS, 16, 0, 1, 3, {0}, {1}, {{1, 2, 3}, {10, -5, 20}, {100, 50, -25}}, 4, 8, 0, 0, {{0, {0}}},
-      .chapter = 6 },
+      .chapter = 7 },
     { "Stereo de-interleave",
       "Audio often arrives interleaved (L0, R0, L1, R1 — AoS). Splitting into separate L and R arrays (SoA) lets SIMD process each channel cleanly.",
       "De-interleave 8 stereo samples at 0x100..0x10F into L (0x110) and R (0x118).",
@@ -354,7 +354,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_SIMD_LANES) | SK(SK_LOAD_STORE),
       CH6_OPS, 16, 0, 0, 3, {0}, {0}, {{1, 2, 3}, {10, 20, 30}, {-5, 5, 15}}, 5, 13, 0, 0, {{0, {0}}},
-      .chapter = 6 },
+      .chapter = 7 },
     { "4-tap FIR",
       "A 4-tap FIR filter multiplies 4 audio samples by 4 filter weights and sums the products. vmac does all 4 multiply-accumulates in 1 cycle!",
       "Compute the 4-tap FIR dot product of samples (0x100) and taps (0x108) into x1.",
@@ -362,7 +362,7 @@ static const Puzzle k_puzzles[] = {
       "Bonus: complete in at most 8 cycles.",
       SK(SK_SIMD_REDUCE) | SK(SK_DSP_PIPELINE),
       CH6_OPS, 16, 0, 1, 3, {0}, {1}, {{1, 2, 3}, {10, 20, 30}, {-2, 4, -6}}, 4, 8, 1u, 0, {{0, {0}}},
-      .chapter = 6 },
+      .chapter = 7 },
 
     /* ===== Chapter 7: Cache (indices 52..56) ===== */
     { "Manual cache",
@@ -372,7 +372,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_CACHE_LOCALITY),
       CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 153, 0, 0, {{0, {0}}},
-      .chapter = 7, .kind = PK_CACHE },
+      .chapter = 8, .kind = PK_CACHE },
     { "Conflict thrash",
       "In a direct-mapped cache, two addresses that map to the same slot kick each other out on every access (thrashing).",
       "Eliminate the conflict misses on trace 0, 16, 0, 16... by choosing set associativity.",
@@ -380,7 +380,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_CACHE_POLICY) | SK(SK_CACHE_LOCALITY),
       CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 106, 0, 0, {{0, {0}}},
-      .chapter = 7, .kind = PK_CACHE },
+      .chapter = 8, .kind = PK_CACHE },
     { "Loop replacement",
       "When a set is full, the replacement policy chooses which line to evict. LRU keeps recently used lines; FIFO evicts the oldest loaded.",
       "Configure the cache policy so the looping trace finishes in at most 255 cycles.",
@@ -388,7 +388,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_CACHE_POLICY),
       CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 255, 0, 0, {{0, {0}}},
-      .chapter = 7, .kind = PK_CACHE },
+      .chapter = 8, .kind = PK_CACHE },
     { "Write policy",
       "Write-through sends every store straight to slow RAM. Write-back marks the cache line dirty and writes RAM only once on eviction.",
       "Cut the cycle count of repeated writes to addresses 0 and 4 below 220 cycles.",
@@ -396,7 +396,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_CACHE_POLICY),
       CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 210, 0, 0, {{0, {0}}},
-      .chapter = 7, .kind = PK_CACHE },
+      .chapter = 8, .kind = PK_CACHE },
     { "Matrix transpose",
       "Walking memory in row-major order reads neighbours sitting in the same cache line (spatial locality). Column-major jumps across lines.",
       "Use 16-byte lines and row-major order to finish the 16-access matrix sweep in <= 220 cycles.",
@@ -404,7 +404,7 @@ static const Puzzle k_puzzles[] = {
       "Bonus: enable next-line prefetch for <= 120 cycles.",
       SK(SK_CACHE_LAYOUT) | SK(SK_CACHE_LOCALITY),
       CH6_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 212, 1u, 0, {{0, {0}}},
-      .chapter = 7, .kind = PK_CACHE },
+      .chapter = 8, .kind = PK_CACHE },
 
     /* ===== Chapter 8: Interrupts & peripherals (indices 57..61) ===== */
     { "LED on",
@@ -414,7 +414,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_MMIO) | SK(SK_LOAD_STORE),
       CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 2, 4, 0, 0, {{0, {0}}},
-      .chapter = 8 },
+      .chapter = 9 },
     { "Button mirror",
       "Reading GPIO_IN (0x404 = 1028) samples the board's button. Polling reads it and copies the state to GPIO_OUT (0x400 = 1024).",
       "Read GPIO_IN (1028) and mirror bit 0 onto GPIO_OUT (1024).",
@@ -422,7 +422,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_MMIO) | SK(SK_BIT_MASK),
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{0}, {1}, {3}}, 3, 7, 0, 0, {{0, {0}}},
-      .chapter = 8 },
+      .chapter = 9 },
     { "UART echo",
       "A UART sends and receives serial bytes. Check UART_STAT (1048): while bit 0 is 1, read UART_RX (1044) and write it to UART_TX (1040).",
       "Echo every waiting byte from UART_RX to UART_TX.",
@@ -430,7 +430,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_MMIO) | SK(SK_LOOP_COUNTER),
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{1}, {2}, {3}}, 5, 45, 0, 0, {{0, {0}}},
-      .chapter = 8 },
+      .chapter = 9 },
     { "Timer ISR",
       "Instead of polling, an interrupt pauses main code, jumps to mtvec, runs your handler, and mret resumes where it left off. Save any register you touch!",
       "Configure a timer interrupt that sets LED 0 (GPIO_OUT = 1) while keeping x1 = 42 intact.",
@@ -438,7 +438,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_ISR_CONTEXT) | SK(SK_MMIO),
       CH8_OPS, 16, 0, 1, 1, {0}, {1}, {{0}}, 14, 40, 0, 0, {{0, {0}}},
-      .chapter = 8 },
+      .chapter = 9 },
     { "Shared counter",
       "When both main code and an ISR increment a shared counter at RAM 0x100, the ISR must save/restore its scratch register so main's work isn't corrupted.",
       "Increment RAM[0x100] once in main and once in the timer ISR so RAM[0x100] == 2.",
@@ -446,7 +446,7 @@ static const Puzzle k_puzzles[] = {
       "Bonus: low interrupt latency (total <= 50 cycles).",
       SK(SK_SHARED_STATE) | SK(SK_ISR_CONTEXT),
       CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 18, 55, 1u, 0, {{0, {0}}},
-      .chapter = 8 },
+      .chapter = 9 },
 
     /* ===== Chapter 9: Final repair — ESP32-P4-like memory map (indices 62..66) ===== */
     { "Timer blink",
@@ -456,7 +456,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_MEMORY_MAP) | SK(SK_MMIO),
       CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 5, 25, 0, 0, {{0, {0}}},
-      .chapter = 9 },
+      .chapter = 10 },
     { "Debounce button",
       "Real buttons bounce between 0 and 1 before settling. Only accept a press when 3 consecutive reads of GPIO_IN (1028) are 1.",
       "Read GPIO_IN until 3 reads in a row are 1 (or stop after 6 reads); set GPIO_OUT = 1 only if debounced.",
@@ -464,7 +464,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_MEMORY_MAP) | SK(SK_LOOP_COUNTER),
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{0}, {1}, {2}}, 10, 65, 0, 0, {{0, {0}}},
-      .chapter = 9 },
+      .chapter = 10 },
     { "UART command",
       "Tiny serial parsers power real firmware. Read one command byte from UART_RX (1044): if it equals 'L' (76), turn on LED 0 and reply 'K' (75) to UART_TX (1040).",
       "Parse UART_RX: on 'L' (76), set GPIO_OUT = 1 and echo 'K' (75); otherwise leave GPIO_OUT = 0.",
@@ -472,7 +472,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_MEMORY_MAP) | SK(SK_BRANCH_COND),
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{76}, {65}, {0}}, 7, 16, 0, 0, {{0, {0}}},
-      .chapter = 9 },
+      .chapter = 10 },
     { "Square wave",
       "An I2S/DAC FIFO plays audio by consuming signed 16-bit samples written to DAC_FIFO (1052). Alternating +1000 and -1000 creates a clean square wave.",
       "Push 4 samples (+1000, -1000, +1000, -1000) into DAC_FIFO (1052).",
@@ -480,7 +480,7 @@ static const Puzzle k_puzzles[] = {
       "",
       SK(SK_DSP_PIPELINE) | SK(SK_MEMORY_MAP),
       CH8_OPS, 16, 0, 0, 1, {0}, {0}, {{0}}, 6, 16, 0, 0, {{0, {0}}},
-      .chapter = 9 },
+      .chapter = 10 },
     { "DSP audio mixer",
       "Final repair! Combine SIMD vector mixing with the DAC FIFO: mix two 4-sample audio streams with saturating add and stream all 4 mixed samples to DAC_FIFO (1052).",
       "Mix 0x100 and 0x108 with vqadd, then push all 4 16-bit samples to DAC_FIFO (1052).",
@@ -488,7 +488,65 @@ static const Puzzle k_puzzles[] = {
       "Bonus: complete in at most 42 cycles.",
       SK(SK_DSP_PIPELINE) | SK(SK_SATURATION) | SK(SK_MEMORY_MAP),
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{1000, 2000, 3000}, {25000, 20000, -30000}, {-500, 500, 0}}, 12, 42, 1u, 0, {{0, {0}}},
-      .chapter = 9 },
+      .chapter = 10 },
+
+    /* ===== Chapter 1: Logic Gates (indices 67..73) ===== */
+    { "AND Gate",
+      "An AND gate outputs 1 only when BOTH inputs A and B are 1. In binary addition, 1 + 1 = 10 produces a carry-out of 1 — that carry is literally A AND B.",
+      "Wire 1 AND gate so Out = A · B matches all 4 rows of the truth table.",
+      "Keep in1 = A (w0) and in2 = B (w1), click + AND to create w3, then connect Out to w3.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "OR Gate",
+      "An OR gate outputs 1 when EITHER input A or B (or both) is 1. Adders use OR to merge two carry signals: if either stage overflows, Carry Out becomes 1.",
+      "Wire 1 OR gate so Out = A + B matches all 4 rows of the truth table.",
+      "Keep in1 = A (w0) and in2 = B (w1), click + OR to create w3, then connect Out to w3.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "XOR Gate",
+      "An XOR (exclusive OR) gate outputs 1 only when A and B are DIFFERENT. Look at 1-bit binary addition without carry: 0+0=0, 0+1=1, 1+0=1, 1+1=0 — that is XOR!",
+      "Wire 1 XOR gate so Out = A ⊕ B matches all 4 rows of the truth table.",
+      "Keep in1 = A (w0) and in2 = B (w1), click + XOR to create w3, then connect Out to w3.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Half Adder",
+      "Adding two 1-bit numbers A and B gives a 2-bit result (Cout, Sum): 0+0=00, 0+1=01, 1+0=01, 1+1=10. Combine XOR (for Sum) and AND (for Cout) to build your first adder!",
+      "Wire XOR and AND gates so Sum = A ⊕ B and Cout = A · B match all 4 rows.",
+      "Add XOR(A, B) -> w3 and AND(A, B) -> w4. Connect Sum = w3 and Cout = w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "3-Bit Sum",
+      "A full adder adds three bits: A, B, and Carry-In (Cin). Because XOR is associative, you can chain two XOR gates: first A ⊕ B, then XOR that wire with Cin.",
+      "Chain two XOR gates so Sum = (A ⊕ B) ⊕ Cin matches all 8 rows.",
+      "Step 1: XOR(A, B) -> w3. Step 2: set in1 = w3, in2 = Cin (w2), click + XOR -> w4. Connect Sum = w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Carry Out",
+      "When adding A + B + Cin, Carry Out is 1 whenever at least two inputs are 1. Either A and B are BOTH 1 (A·B), OR one of them is 1 (A⊕B) AND Cin is 1.",
+      "Wire gates so Cout = (A·B) + (Cin·(A⊕B)) matches all 8 rows of the truth table.",
+      "w3 = XOR(A, B), w4 = AND(A, B), w5 = AND(w3, Cin), w6 = OR(w4, w5). Connect Cout = w6.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 4, 4, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Full Adder Lab",
+      "Put it all together! Notice w3 = A ⊕ B is used by BOTH Sum (w3 ⊕ Cin) and Carry (w3 · Cin). Reusing w3 lets you build a complete 1-bit Full Adder in just 5 gates.",
+      "Wire XOR, AND, and OR gates so both Sum and Cout match all 8 rows.",
+      "w3 = XOR(A,B), w4 = XOR(w3,Cin) [Sum], w5 = AND(A,B), w6 = AND(w3,Cin), w7 = OR(w5,w6) [Cout].",
+      "Bonus: build it using at most 5 gates.",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 5, 5, 1u, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
 };
 #undef SK
 #define NPUZ ((u32)(sizeof k_puzzles / sizeof k_puzzles[0]))
@@ -1043,7 +1101,12 @@ void gate_ui_reset(void) { gate_reset(&g_machine.run.gates); }
 u32  gate_ui_add(u32 kind, u32 in1, u32 in2) { sfx_push(&g_machine.sfx, SFX_TAP); return gate_add(&g_machine.run.gates, kind, in1, in2); }
 void gate_ui_set_out(u32 sum_w, u32 cout_w) { gate_set_out(&g_machine.run.gates, sum_w, cout_w); }
 u32  gate_ui_count(void) { return g_machine.run.gates.ngates; }
-u32  gate_ui_eval(void) { return gate_eval_full_adder(&g_machine.run.gates); }
+u32  gate_ui_challenge(void) {
+    u32 p = g_machine.puzzle;
+    if (p >= 67u && p <= 73u) return p - 67u;
+    return GATE_CHAL_FULL_ADDER;
+}
+u32  gate_ui_eval(void) { return gate_eval_challenge(&g_machine.run.gates, gate_ui_challenge()); }
 
 void cache_ui_reset(void) { cache_reset(&g_machine.run.cache); }
 void cache_ui_set(u32 ways, u32 line_bytes, u32 policy, u32 write_pol, u32 prefetch, u32 transpose_order) {
@@ -1194,13 +1257,17 @@ u32 check(void) {
         return finish_check(ok, ok ? (RES_WORKS | RES_LINES | RES_CYCLES) : 0u, 1u, 0u);
     }
     if (p->kind == PK_GATES) {
-        u32 ok = gate_eval_full_adder(&g_machine.run.gates);
+        u32 chal = gate_ui_challenge();
+        u32 ok = gate_eval_challenge(&g_machine.run.gates, chal);
         u32 n = g_machine.run.gates.ngates;
+        u32 nrows = (chal <= GATE_CHAL_HALF_ADDER) ? 4u : 8u;
         u32 res = 0;
         if (ok) {
-            res = RES_WORKS | (n <= p->par_lines ? (RES_LINES | RES_CYCLES) : 0u) | (n <= 5u ? RES_BONUS : 0u);
-            buf_s(&m, "All 8 truth-table rows pass! "); buf_i(&m, (i32)n); buf_s(&m, " gates.");
-        } else buf_s(&m, "Truth table mismatch. Check Sum and Cout wires.");
+            res = RES_WORKS | (n <= p->par_lines ? (RES_LINES | RES_CYCLES) : 0u)
+                | ((p->bonus_mask && n <= 5u) ? RES_BONUS : 0u);
+            buf_s(&m, "All "); buf_i(&m, (i32)nrows); buf_s(&m, " truth-table rows pass! ");
+            buf_i(&m, (i32)n); buf_s(&m, n == 1u ? " gate." : " gates.");
+        } else buf_s(&m, "Truth table mismatch. Check your gates and output wire(s).");
         return finish_check(ok, res, n, 0u);
     }
     if (p->kind == PK_CACHE) {

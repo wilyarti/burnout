@@ -8,15 +8,16 @@ const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) 
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const AREAS = [
-  { ch: 1, code: 'REG',   name: 'Registers',  x: 0.14, y: 0.78 },
-  { ch: 2, code: 'PC',    name: 'Branches',   x: 0.36, y: 0.72 },
-  { ch: 3, code: 'DEC',   name: 'Decoder',    x: 0.62, y: 0.76 },
-  { ch: 4, code: 'ALU',   name: 'ALU & Bits', x: 0.84, y: 0.62 },
-  { ch: 5, code: 'RAM',   name: 'Memory',     x: 0.74, y: 0.42 },
-  { ch: 6, code: 'SIMD',  name: 'Vectors',    x: 0.48, y: 0.46 },
-  { ch: 7, code: 'CACHE', name: 'Cache',      x: 0.22, y: 0.40 },
-  { ch: 8, code: 'IRQ',   name: 'Interrupts', x: 0.34, y: 0.20 },
-  { ch: 9, code: 'BOOT',  name: 'Final Boot', x: 0.72, y: 0.16 },
+  { ch: 1,  code: 'GATES', name: 'Logic Gates', x: 0.11, y: 0.84 },
+  { ch: 2,  code: 'REG',   name: 'Registers',   x: 0.32, y: 0.78 },
+  { ch: 3,  code: 'PC',    name: 'Branches',    x: 0.56, y: 0.74 },
+  { ch: 4,  code: 'DEC',   name: 'Decoder',     x: 0.80, y: 0.72 },
+  { ch: 5,  code: 'ALU',   name: 'ALU & Bits',  x: 0.86, y: 0.50 },
+  { ch: 6,  code: 'RAM',   name: 'Memory',      x: 0.64, y: 0.44 },
+  { ch: 7,  code: 'SIMD',  name: 'Vectors',     x: 0.40, y: 0.46 },
+  { ch: 8,  code: 'CACHE', name: 'Cache',       x: 0.18, y: 0.38 },
+  { ch: 9,  code: 'IRQ',   name: 'Interrupts',  x: 0.36, y: 0.18 },
+  { ch: 10, code: 'BOOT',  name: 'Final Boot',  x: 0.72, y: 0.16 },
 ];
 
 // Reusable cute procedural repair robot (pastel rounded body, blinking eyes, waving arm, antenna).

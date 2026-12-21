@@ -65,37 +65,37 @@ static const MemRegionSpec k_regions[MT_MAX_REGIONS] = {
     {  0,  6, FLT_FLIP,   RSH_ROW,     1u,  1u, 0u,  1u,    1u,   1u,  1u,    40u, (1u<<MT_IG_STARTER), 0u, 0u,
        "PWR_EN Latch (1-bit)",        "Flip bit 0 with xori a0, a0, 1 (works for 0→1 and 1→0).",                 "xori",  5u, 0u, 0u },
     {  1,  7, FLT_STUCK1, RSH_ROW,     1u,  4u, 0u,  1u,    1u,   4u,  1u,    80u, (1u<<MT_IG_AND),     0u, 0u,
-       "FAULT_CLR Mask (4-bit)",      "Clear stuck-at-1 bits with andi a0, a0, <GOOD mask>.",                     "andi", 36u, 4u, 0u },
+       "FAULT_CLR Mask (4-bit)",      "Clear stuck-at-1 bits with andi a0, a0, <GOOD mask>.",                     "andi", 36u, 5u, 0u },
     {  2,  8, FLT_STUCK0, RSH_ROW,     1u,  8u, 0u,  1u,    1u,   4u,  1u,   160u, (1u<<MT_IG_OR),      0u, 0u,
-       "PERIPH_EN Reg (8-bit)",        "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.",                    "ori",  36u, 4u, 0u },
+       "PERIPH_EN Reg (8-bit)",        "Restore stuck-at-0 bits with ori a0, a0, <GOOD mask>.",                    "ori",  36u, 5u, 0u },
     {  3,  9, FLT_FLIP,   RSH_ROW,     1u,  8u, 0u,  3u,    3u,   3u,  3u,   320u, (1u<<MT_IG_MEM),     1u, 0u,
-       "DRAM_CFG Reg (1×8 R/W)",   "Cell lives in RAM slot 0(a0): lw t0, 0(a0) -> xori t0, t0, <mask> -> sw t0, 0(a0).", "lw", 41u, 5u, 0u },
+       "DRAM_CFG Reg (1×8 R/W)",   "Cell lives in RAM slot 0(a0): lw t0, 0(a0) -> xori t0, t0, <mask> -> sw t0, 0(a0).", "lw", 41u, 6u, 0u },
     {  4, 10, FLT_STUCK1, RSH_LSHAPE, 12u,  8u, 1u,  6u,   72u,  36u,  6u,   800u, (1u<<MT_IG_AND)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM), 1u, 0u,
-       "DRAM Bank Scrub (12×8)",     "Loop a2 bytes from a0: lw, andi <mask>, sw, addi a0 +4, addi a2 -1, bne -5.", "bne", 27u, 2u, 0u },
+       "DRAM Bank Scrub (12×8)",     "Loop a2 bytes from a0: lw, andi <mask>, sw, addi a0 +4, addi a2 -1, bne -5.", "bne", 27u, 3u, 0u },
     {  5, 11, FLT_FLIP,   RSH_FB,     16u, 16u, 1u,  8u,  128u,  64u,  8u,  1400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "OLED Framebuffer (16×16)",  "Loop 16 rows: lw from a0 & syndrome a4, xor to reveal the emblem.",        "xor",  30u, 2u, 0u },
+       "OLED Framebuffer (16×16)",  "Loop 16 rows: lw from a0 & syndrome a4, xor to reveal the emblem.",        "xor",  30u, 3u, 0u },
     {  6, 12, FLT_MIXED,  RSH_HOLES,  16u, 32u, 1u, 11u,  160u,  48u, 11u,  2400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "Bad-Page Table (16×32)",       "Read damage byte with lbu t0, 0(a1); skip 0 (OK) with beq; xor a4.",       "beq",  26u, 2u, 0x0492u },
+       "Bad-Page Table (16×32)",       "Read damage byte with lbu t0, 0(a1); skip 0 (OK) with beq; xor a4.",       "beq",  26u, 3u, 0x0492u },
     {  7, 13, FLT_SHIFT,  RSH_ROW,    12u,  8u, 1u,  6u,   72u,  36u,  6u,  4800u, (1u<<MT_IG_SHIFT)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM), 1u, 0u,
-       "RX Bit-Slip Align (12×8)", "Loop a2 bytes from a0: lw, srli t0, t0, <shift>, sw, advance a0 +4, bne.", "srli", 37u, 4u, 0u },
+       "RX Bit-Slip Align (12×8)", "Loop a2 bytes from a0: lw, srli t0, t0, <shift>, sw, advance a0 +4, bne.", "srli", 37u, 5u, 0u },
     {  8, 14, FLT_STUCK1, RSH_RING,   16u, 32u, 1u, 11u,  161u,  64u, 11u,  7200u, (1u<<MT_IG_AND)|(1u<<MT_IG_SHIFT)|(1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU), 1u, 0u,
-       "DMA Ring Buffer (16×32)",     "Wrap index with andi 15, scale by 4 with slli 2, fix a0 with a4 + blt.",   "slli", 37u, 4u, 0u },
+       "DMA Ring Buffer (16×32)",     "Wrap index with andi 15, scale by 4 with slli 2, fix a0 with a4 + blt.",   "slli", 37u, 5u, 0u },
     {  9, 15, FLT_MIXED,  RSH_REMAP,  32u, 32u, 1u, 13u,  385u, 128u, 13u, 14400u, (1u<<MT_IG_BRANCH)|(1u<<MT_IG_MEM)|(1u<<MT_IG_ALU)|(1u<<MT_IG_FUNC), 1u, 1u,
-       "Spare-Row PPR (32×32)", "Load remapped addr from a5, call jal fix_word helper to xor syndrome.",    "jal",  44u, 5u, 0u },
+       "Spare-Row PPR (32×32)", "Load remapped addr from a5, call jal fix_word helper to xor syndrome.",    "jal",  44u, 6u, 0u },
     { 10, 16, FLT_MIXED,  RSH_BOOT,    1u, 32u, 0u,  1u,    1u,   1u,  1u, 25000u, 0u, 0u, 0u,
-       "CPU Boot Core",           "Repair all 10 memory regions to boot the CPU.",                            "ecall",57u, 8u, 0u }
+       "CPU Boot Core",           "Repair all 10 memory regions to boot the CPU.",                            "ecall",57u, 9u, 0u }
 };
 
 /* Rule 1: Instruction groups unlocked ONLY by lesson completion + passing quiz */
 static const MtInsnGroup k_insn_groups[MT_MAX_INSN_GROUPS] = {
     { MT_IG_STARTER, 0u,  5u, (1u<<MTOP_XORI)|(1u<<MTOP_LI)|(1u<<MTOP_ADDI),                    "rv_xori", "xori / li / addi", "xori" },
-    { MT_IG_AND,     4u, 36u, (1u<<MTOP_ANDI)|(1u<<MTOP_AND),                                   "rv_andi", "andi / and",       "andi" },
-    { MT_IG_OR,      4u, 36u, (1u<<MTOP_ORI)|(1u<<MTOP_OR),                                     "rv_ori",  "ori / or",         "ori"  },
-    { MT_IG_SHIFT,   4u, 37u, (1u<<MTOP_SRLI)|(1u<<MTOP_SLLI),                                  "rv_srli", "srli / slli",      "srli" },
-    { MT_IG_BRANCH,  2u, 27u, (1u<<MTOP_BEQ)|(1u<<MTOP_BNE)|(1u<<MTOP_BLT)|(1u<<MTOP_BGE),      "rv_bne",  "beq / bne / blt",  "bne"  },
-    { MT_IG_MEM,     5u, 41u, (1u<<MTOP_LW)|(1u<<MTOP_SW)|(1u<<MTOP_LBU),                       "rv_lw",   "lw / sw / lbu",    "lw"   },
-    { MT_IG_ALU,     2u, 30u, (1u<<MTOP_XOR)|(1u<<MTOP_ADD)|(1u<<MTOP_SUB),                     "rv_xor",  "xor / add / sub",  "xor"  },
-    { MT_IG_FUNC,    5u, 44u, (1u<<MTOP_JAL)|(1u<<MTOP_JALR),                                   "rv_jal",  "jal / ret",        "jal"  }
+    { MT_IG_AND,     5u, 36u, (1u<<MTOP_ANDI)|(1u<<MTOP_AND),                                   "rv_andi", "andi / and",       "andi" },
+    { MT_IG_OR,      5u, 36u, (1u<<MTOP_ORI)|(1u<<MTOP_OR),                                     "rv_ori",  "ori / or",         "ori"  },
+    { MT_IG_SHIFT,   5u, 37u, (1u<<MTOP_SRLI)|(1u<<MTOP_SLLI),                                  "rv_srli", "srli / slli",      "srli" },
+    { MT_IG_BRANCH,  3u, 27u, (1u<<MTOP_BEQ)|(1u<<MTOP_BNE)|(1u<<MTOP_BLT)|(1u<<MTOP_BGE),      "rv_bne",  "beq / bne / blt",  "bne"  },
+    { MT_IG_MEM,     6u, 41u, (1u<<MTOP_LW)|(1u<<MTOP_SW)|(1u<<MTOP_LBU),                       "rv_lw",   "lw / sw / lbu",    "lw"   },
+    { MT_IG_ALU,     3u, 30u, (1u<<MTOP_XOR)|(1u<<MTOP_ADD)|(1u<<MTOP_SUB),                     "rv_xor",  "xor / add / sub",  "xor"  },
+    { MT_IG_FUNC,    6u, 44u, (1u<<MTOP_JAL)|(1u<<MTOP_JALR),                                   "rv_jal",  "jal / ret",        "jal"  }
 };
 
 /* Rule 4: Earnings-only Byte upgrades.
@@ -469,7 +469,7 @@ u32 mt_pass_quiz(MemTreeState *s, u32 group_id) {
 }
 
 u32 mt_complete_chapter(MemTreeState *s, u32 ch) {
-    if (!s || ch >= 10u) return 0u;
+    if (!s || ch >= 11u) return 0u;
     s->chapter_done_mask |= (1u << ch);
     for (u32 g = 0u; g < MT_MAX_INSN_GROUPS; g++) {
         if (k_insn_groups[g].chapter == ch) {
@@ -480,7 +480,7 @@ u32 mt_complete_chapter(MemTreeState *s, u32 ch) {
 }
 
 u32 mt_pass_chapter_quiz(MemTreeState *s, u32 ch) {
-    if (!s || ch >= 10u) return 0u;
+    if (!s || ch >= 11u) return 0u;
     for (u32 g = 0u; g < MT_MAX_INSN_GROUPS; g++) {
         if (k_insn_groups[g].chapter == ch) {
             mt_pass_quiz(s, g);
@@ -1398,7 +1398,7 @@ MT_EXPORT u32 mt_w_complete_lesson(u32 g)    { return mt_complete_lesson(&g_mt, 
 MT_EXPORT u32 mt_w_pass_quiz(u32 g)          { return mt_pass_quiz(&g_mt, g); }
 MT_EXPORT u32 mt_w_complete_chapter(u32 ch)  { return mt_complete_chapter(&g_mt, ch); }
 MT_EXPORT u32 mt_w_pass_chapter_quiz(u32 ch) { return mt_pass_chapter_quiz(&g_mt, ch); }
-MT_EXPORT u32 mt_w_chapter_done(u32 ch)      { return (ch < 10u) ? ((g_mt.chapter_done_mask >> ch) & 1u) : 0u; }
+MT_EXPORT u32 mt_w_chapter_done(u32 ch)      { return (ch < 11u) ? ((g_mt.chapter_done_mask >> ch) & 1u) : 0u; }
 MT_EXPORT u32 mt_w_op_unlocked(u32 op)       { return mt_op_unlocked(&g_mt, op); }
 MT_EXPORT u32 mt_w_region_missing_insn(u32 r){ return mt_region_missing_insn_group(&g_mt, r); }
 MT_EXPORT u32 mt_w_can_power_region(u32 r, u32 dt) { return mt_can_power_region(&g_mt, r, dt); }

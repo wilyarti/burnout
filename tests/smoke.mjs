@@ -74,6 +74,14 @@ const sols = [
   [['lw', 1, 0, 1044], ['li', 2, 76], ['bne', 1, 2, 7], ['li', 3, 1], ['sw', 3, 0, 1024], ['li', 3, 75], ['sw', 3, 0, 1040]],
   [['li', 1, 1000], ['li', 2, -1000], ['sw', 1, 0, 1052], ['sw', 2, 0, 1052], ['sw', 1, 0, 1052], ['sw', 2, 0, 1052]],
   [['vld', 0, 0, 256], ['vld', 1, 0, 264], ['vqadd', 2, 0, 1], ['vst', 2, 0, 272], ['lh', 1, 0, 272], ['sw', 1, 0, 1052], ['lh', 1, 0, 274], ['sw', 1, 0, 1052], ['lh', 1, 0, 276], ['sw', 1, 0, 1052], ['lh', 1, 0, 278], ['sw', 1, 0, 1052]],
+  // Ch 1 (67..73): Logic Gates
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(2, 0, 1); ex.gate_ui_set_out(3, 0); },
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(3, 0, 1); ex.gate_ui_set_out(3, 0); },
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(1, 0, 1); ex.gate_ui_set_out(3, 0); },
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(1, 0, 1); ex.gate_ui_add(2, 0, 1); ex.gate_ui_set_out(3, 4); },
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(1, 0, 1); ex.gate_ui_add(1, 3, 2); ex.gate_ui_set_out(4, 0); },
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(1, 0, 1); ex.gate_ui_add(2, 0, 1); ex.gate_ui_add(2, 3, 2); ex.gate_ui_add(3, 4, 5); ex.gate_ui_set_out(6, 0); },
+  () => { ex.gate_ui_reset(); ex.gate_ui_add(1, 0, 1); ex.gate_ui_add(1, 3, 2); ex.gate_ui_add(2, 0, 1); ex.gate_ui_add(2, 3, 2); ex.gate_ui_add(3, 5, 6); ex.gate_ui_set_out(4, 7); },
 ];
 
 let fail = 0;
@@ -486,8 +494,8 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rx74.mt_w_upgrade_count() !== 8 || rx74.mt_w_insn_group_count() !== 8) m74++;
   if (rx74.mt_w_prog_len() !== 0 || rx74.mt_w_powered_mask() !== 1) m74++;
   if (rx74.mt_w_tolerance_get() !== 150 || rx74.mt_w_diff_mult() !== 150) m74++;
-  if (rx74.mt_w_reg_lesson(7) !== 37 || rx74.mt_w_reg_chapter(7) !== 4) m74++;
-  if (rx74.mt_w_reg_lesson(9) !== 44 || rx74.mt_w_reg_chapter(9) !== 5) m74++;
+  if (rx74.mt_w_reg_lesson(7) !== 37 || rx74.mt_w_reg_chapter(7) !== 5) m74++;
+  if (rx74.mt_w_reg_lesson(9) !== 44 || rx74.mt_w_reg_chapter(9) !== 6) m74++;
   // Over-budget 3x (size 3 > Normal budget 2 on R0) triggers streak == 3 without awarding bytes
   rx74.mt_w_select_region(0);
   rx74.mt_w_prog_clear();
@@ -535,7 +543,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rx74.mt_w_chapter_done(0) !== 1) m74++;
   const skMod74 = new WebAssembly.Module(readFileSync(new URL('../web/skills.wasm', import.meta.url)));
   const sx74 = (await WebAssembly.instantiate(skMod74, {})).exports;
-  if (sx74.sk_chapter(0) > 9 && sx74.sk_chapter(0) !== 255) m74++;
+  if (sx74.sk_chapter(0) > 10 && sx74.sk_chapter(0) !== 255) m74++;
   // UI DOM IDs & zero mining/coin wording
   const rfHtml74 = readFileSync(new URL('../web/refresh.html', import.meta.url), 'utf8');
   for (const id of [

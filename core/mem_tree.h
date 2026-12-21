@@ -196,14 +196,14 @@ typedef struct {
     const char *fix_hint;
     const char *req_insn;           /* primary instruction mnemonic taught/needed */
     u8          lesson_puzzle;      /* index.html puzzle index teaching req_insn */
-    u8          chapter;            /* index.html chapter 0..9 */
+    u8          chapter;            /* index.html chapter 0..10 */
     u32         hole_mask;          /* bit r = 1 means row r is an intact hole (RSH_HOLES) */
 } MemRegionSpec;
 
 /* Rule 1: Lesson + Quiz instruction group spec */
 typedef struct {
     u8          id;            /* MT_IG_* */
-    u8          chapter;       /* course chapter 0..9 */
+    u8          chapter;       /* course chapter 0..10 */
     u8          lesson_puzzle; /* course puzzle index 0..66 */
     u32         op_mask;       /* bitmask of MTOP_* unlocked once lesson AND quiz pass */
     const char *skill_id;      /* matching ID in core/skills.c */

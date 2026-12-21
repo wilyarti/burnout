@@ -10,6 +10,58 @@ export const PK_CODE = 0, PK_ENCODE = 1, PK_DECODE = 2, PK_ILLEGAL = 3, PK_GATES
 const GATE_MAX = 8;
 const GATE_OP_NAME = ['', 'XOR', 'AND', 'OR'];
 
+const GATE_CHALLENGES = [
+  {
+    id: 0,
+    title: 'Lesson 1 · AND Gate Schematic',
+    goal: 'Goal: Out = A · B   (1 only when BOTH A and B are 1)',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: A & B, want2: 0 }),
+  },
+  {
+    id: 1,
+    title: 'Lesson 2 · OR Gate Schematic',
+    goal: 'Goal: Out = A + B   (1 when EITHER A or B is 1)',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: A | B, want2: 0 }),
+  },
+  {
+    id: 2,
+    title: 'Lesson 3 · XOR Gate Schematic',
+    goal: 'Goal: Out = A ⊕ B   (1 when A and B DIFFER — 1-bit sum!)',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: A ^ B, want2: 0 }),
+  },
+  {
+    id: 3,
+    title: 'Lesson 4 · Half Adder Schematic',
+    goal: 'Goal: Sum = A ⊕ B   ·   Cout = A · B   (adds A + B)',
+    nInputs: 2, nOutputs: 2, out1: 'Sum', out2: 'Cout',
+    evalWant: (A, B) => ({ want1: A ^ B, want2: A & B }),
+  },
+  {
+    id: 4,
+    title: 'Lesson 5 · 3-Bit Sum Schematic',
+    goal: 'Goal: Sum = (A ⊕ B) ⊕ Cin   (chain two XOR gates)',
+    nInputs: 3, nOutputs: 1, out1: 'Sum', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: (A + B + Cin) & 1, want2: 0 }),
+  },
+  {
+    id: 5,
+    title: 'Lesson 6 · Carry Out Schematic',
+    goal: 'Goal: Cout = (A·B) + (Cin·(A⊕B))   (1 when ≥ 2 inputs are 1)',
+    nInputs: 3, nOutputs: 1, out1: 'Cout', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: ((A + B + Cin) >> 1) & 1, want2: 0 }),
+  },
+  {
+    id: 6,
+    title: '1-Bit Full Adder Schematic',
+    goal: 'Goal: Sum = A ⊕ B ⊕ Cin   ·   Cout = (A·B) + (Cin·(A⊕B))',
+    nInputs: 3, nOutputs: 2, out1: 'Sum', out2: 'Cout',
+    evalWant: (A, B, Cin) => ({ want1: (A + B + Cin) & 1, want2: ((A + B + Cin) >> 1) & 1 }),
+  },
+];
+
 function wireShort(idx) {
   if (idx === 0) return 'A (w0)';
   if (idx === 1) return 'B (w1)';
@@ -79,7 +131,10 @@ function drawGateSymbol(ctx, kind, x, y, w, hh, fill, stroke) {
 }
 
 function drawGateSchematic(canvas, state) {
-  const { gates, outSum, outCout, sel, sumPassCount = 0, coutPassCount = 0, dark } = state;
+  const { gates, outSum, outCout, sel, sumPassCount = 0, coutPassCount = 0, dark, chal = GATE_CHALLENGES[6] } = state;
+  const nInputs = chal.nInputs || 3;
+  const nOutputs = chal.nOutputs || 2;
+  const totalRows = nInputs === 2 ? 4 : 8;
   const cssW = Math.max(320, Math.floor(canvas.clientWidth || 640));
   const ng = gates.length;
 
@@ -93,7 +148,7 @@ function drawGateSchematic(canvas, state) {
   const outCol = maxGateDepth + 1;
   const cols = [];
   for (let d = 0; d <= maxGateDepth; d++) cols.push([]);
-  cols[0] = [0, 1, 2];
+  cols[0] = nInputs === 2 ? [0, 1] : [0, 1, 2];
   for (let i = 0; i < ng; i++) cols[depth[3 + i]].push(3 + i);
 
   const maxRowsInCol = Math.max(3, ...cols.map((c) => c.length));
@@ -149,11 +204,11 @@ function drawGateSchematic(canvas, state) {
   const gatePos = []; // { x, y, cy, col, in1x, in1y, in2x, in2y }
   const inputHits = []; // clickable A/B/Cin boxes
 
-  // Column 0: A, B, Cin inputs
+  // Column 0: A, B (, Cin) inputs
   const inNames = ['A', 'B', 'Cin'];
   const usableH = cssH - topPad - botPad;
-  const inStep = usableH / 3;
-  for (let i = 0; i < 3; i++) {
+  const inStep = usableH / nInputs;
+  for (let i = 0; i < nInputs; i++) {
     const cy = topPad + inStep * (i + 0.5);
     const y = Math.round(cy - inBoxH / 2);
     wireOut[i] = { x: leftX + inBoxW, y: cy, col: 0 };
@@ -180,11 +235,13 @@ function drawGateSchematic(canvas, state) {
     });
   }
 
-  // Right column: Sum and Cout output terminals
-  const outDefs = [
-    { label: 'Sum',  wire: outSum,  want: sel.wantSum,  got: sel.gotSum,  passCount: sumPassCount,  cy: topPad + usableH * 0.30 },
-    { label: 'Cout', wire: outCout, want: sel.wantCout, got: sel.gotCout, passCount: coutPassCount, cy: topPad + usableH * 0.70 },
-  ];
+  // Right column: 1 or 2 output terminals
+  const outDefs = nOutputs === 1
+    ? [{ label: chal.out1, wire: outSum, want: sel.want1, got: sel.got1, passCount: sumPassCount, cy: topPad + usableH * 0.50 }]
+    : [
+        { label: chal.out1, wire: outSum,  want: sel.want1, got: sel.got1, passCount: sumPassCount,  cy: topPad + usableH * 0.30 },
+        { label: chal.out2, wire: outCout, want: sel.want2, got: sel.got2, passCount: coutPassCount, cy: topPad + usableH * 0.70 },
+      ];
 
   // Count fanout per wire to draw junction dots cleanly
   const fanout = new Array(3 + ng).fill(0);
@@ -263,7 +320,7 @@ function drawGateSchematic(canvas, state) {
     ctx.textBaseline = 'middle';
     ctx.fillText('Add XOR, AND, OR gates below', bx + bw / 2, cssH / 2 - 10);
     ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText('Tap A, B, or Cin to toggle 0 / 1', bx + bw / 2, cssH / 2 + 12);
+    ctx.fillText(nInputs === 2 ? 'Tap A or B to toggle 0 / 1' : 'Tap A, B, or Cin to toggle 0 / 1', bx + bw / 2, cssH / 2 + 12);
     ctx.restore();
   }
 
@@ -285,7 +342,7 @@ function drawGateSchematic(canvas, state) {
 
   // Draw junction dots at fanout > 1 sources
   for (let wIdx = 0; wIdx < wireOut.length; wIdx++) {
-    if (fanout[wIdx] > 1) {
+    if (fanout[wIdx] > 1 && wireOut[wIdx]) {
       const p = wireOut[wIdx];
       ctx.fillStyle = (sel.w[wIdx] || 0) ? sigHi : sigLo;
       ctx.beginPath();
@@ -353,7 +410,7 @@ function drawGateSchematic(canvas, state) {
   // Draw Output Terminals (Sum, Cout): green ONLY when all 8/8 truth-table rows match
   outDefs.forEach((o) => {
     const oy = Math.round(o.cy - outBoxH / 2);
-    const allOk = o.passCount === 8;
+    const allOk = o.passCount === totalRows;
     const rowOk = o.got === o.want;
     const bdCol = allOk ? sigHi : (rowOk ? warnCol : errCol);
     const fillCol = allOk
@@ -376,7 +433,7 @@ function drawGateSchematic(canvas, state) {
 
     ctx.fillStyle = muted;
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(`w${o.wire} · ${o.passCount}/8`, rightX + 7, o.cy + 8);
+    ctx.fillText(`w${o.wire} · ${o.passCount}/${totalRows}`, rightX + 7, o.cy + 8);
 
     ctx.fillStyle = bdCol;
     ctx.font = '700 14px ui-monospace, Menlo, Consolas, monospace';
@@ -513,31 +570,37 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
 
   function renderGates() {
     syncGatesToCore();
+    const chalIdx = typeof ex.gate_ui_challenge === 'function' ? ex.gate_ui_challenge() : 6;
+    const chal = GATE_CHALLENGES[chalIdx] || GATE_CHALLENGES[6];
+    const nInputs = chal.nInputs;
+    const nOutputs = chal.nOutputs;
+    const totalRows = nInputs === 2 ? 4 : 8;
+    if (activeRow >= totalRows) activeRow = totalRows - 1;
+
     const ng = gates.length;
     const totalWires = 3 + ng;
     const okCore = !!ex.gate_ui_eval();
 
-    // Evaluate all 8 truth-table rows in binary order (000 .. 111)
+    // Evaluate all truth-table rows in binary order (00..11 or 000..111)
     const rows = [];
     let passCount = 0;
     let sumPassCount = 0;
     let coutPassCount = 0;
-    for (let r = 0; r < 8; r++) {
-      const A = (r >> 2) & 1;
-      const B = (r >> 1) & 1;
-      const Cin = r & 1;
+    for (let r = 0; r < totalRows; r++) {
+      const A = nInputs === 2 ? ((r >> 1) & 1) : ((r >> 2) & 1);
+      const B = nInputs === 2 ? (r & 1) : ((r >> 1) & 1);
+      const Cin = nInputs === 2 ? 0 : (r & 1);
       const w = evalGateNetlist(gates, A, B, Cin);
-      const wantSum = (A + B + Cin) & 1;
-      const wantCout = ((A + B + Cin) >> 1) & 1;
-      const gotSum = w[outSum] || 0;
-      const gotCout = w[outCout] || 0;
-      const sumOk = gotSum === wantSum;
-      const coutOk = gotCout === wantCout;
-      if (sumOk) sumPassCount++;
-      if (coutOk) coutPassCount++;
-      const pass = sumOk && coutOk;
+      const { want1, want2 } = chal.evalWant(A, B, Cin);
+      const got1 = w[outSum] || 0;
+      const got2 = nOutputs === 2 ? (w[outCout] || 0) : 0;
+      const ok1 = got1 === want1;
+      const ok2 = nOutputs === 1 ? true : (got2 === want2);
+      if (ok1) sumPassCount++;
+      if (ok2) coutPassCount++;
+      const pass = ok1 && ok2;
       if (pass) passCount++;
-      rows.push({ r, A, B, Cin, w, wantSum, wantCout, gotSum, gotCout, pass });
+      rows.push({ r, A, B, Cin, w, want1, want2, got1, got2, pass });
     }
 
     const wireTiny = (i) => (i === 0 ? 'A' : i === 1 ? 'B' : i === 2 ? 'Cin' : `w${i}`);
@@ -553,6 +616,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
       selEl.className = 'ga-select mono';
       selEl.setAttribute('aria-label', ariaLbl);
       for (let i = 0; i < totalWires; i++) {
+        if (nInputs === 2 && i === 2) continue; // Hide unused Cin wire on 2-input lessons
         const opt = document.createElement('option');
         opt.value = String(i);
         opt.textContent = wireDesc(i);
@@ -572,10 +636,10 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
 
     // 1. Header bar with live status + Undo / Clear
     const hdr = h('div', 'ga-hdr');
-    hdr.append(h('h2', null, '1-Bit Full Adder Schematic'));
+    hdr.append(h('h2', null, chal.title));
     const hdrRight = h('div', 'ga-hdr-right');
-    const statusCls = 'ga-pill mono' + (passCount === 8 && okCore ? ' ok' : '');
-    hdrRight.append(h('span', statusCls, `${ng}/${GATE_MAX} gates · ${passCount}/8 PASS`));
+    const statusCls = 'ga-pill mono' + (passCount === totalRows && okCore ? ' ok' : '');
+    hdrRight.append(h('span', statusCls, `${ng}/${GATE_MAX} gates · ${passCount}/${totalRows} PASS`));
     const undoBtn = mkBtn('Undo', () => {
       if (gates.length > 0) {
         gates.pop();
@@ -589,10 +653,11 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     hdr.append(hdrRight);
     wrap.append(hdr);
 
-    // Compact 1-line Full Adder spec so the goal is obvious at a glance
-    wrap.append(h('div', 'ga-goal mono', 'Goal: Sum = A ⊕ B ⊕ Cin   ·   Cout = (A·B) + (Cin·(A⊕B))'));
+    // Compact 1-line goal spec + quick gate reference strip
+    wrap.append(h('div', 'ga-goal mono', chal.goal));
+    wrap.append(h('div', 'dim small mono', 'Gate rules:  AND = 1 iff both 1   ·   OR = 1 if either 1   ·   XOR = 1 iff inputs differ'));
 
-    // 2. Interactive Logic Gate Schematic Canvas (top and center!)
+    // 2. Interactive Logic Gate Schematic Canvas
     const schemBox = h('div', 'ga-schem-wrap');
     const canvas = h('canvas', 'ga-schem-canvas');
     schemBox.append(canvas);
@@ -603,6 +668,8 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     const nextWireLabel = ng < GATE_MAX ? `Add gate → w${3 + ng}` : `Gate limit reached (${GATE_MAX}/${GATE_MAX})`;
     builder.append(h('div', 'ga-sec-title mono', nextWireLabel));
 
+    if (nInputs === 2 && gateIn1 === 2) gateIn1 = 0;
+    if (nInputs === 2 && gateIn2 === 2) gateIn2 = 1;
     const inGrid = h('div', 'ga-pick-grid');
     const f1 = h('label', 'ga-field');
     f1.append(h('span', 'dim small mono ga-lbl', 'in1'), mkWireSelect(gateIn1, 'Gate input 1', (v) => { gateIn1 = v; }));
@@ -615,8 +682,12 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
       if (gates.length >= GATE_MAX) return;
       gates.push({ kind, in1: gateIn1, in2: gateIn2 });
       const newW = 2 + gates.length;
-      if (!sumPicked && gates.length <= 2) outSum = newW;
-      if (!coutPicked) outCout = newW;
+      if (nOutputs === 1) {
+        if (!sumPicked) outSum = newW;
+      } else {
+        if (!sumPicked && gates.length <= 2) outSum = newW;
+        if (!coutPicked) outCout = newW;
+      }
       syncGatesToCore();
     };
 
@@ -629,43 +700,52 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     builder.append(addRow);
     wrap.append(builder);
 
-    // 4. Compact Output Terminals (Sum & Cout side-by-side dropdowns with per-output score)
+    // 4. Compact Output Terminals (1 or 2 dropdowns with per-output score)
     const outSec = h('div', 'ga-section');
-    outSec.append(h('div', 'ga-sec-title mono', 'Output terminals (wire to Sum & Cout)'));
+    outSec.append(h('div', 'ga-sec-title mono', nOutputs === 1
+      ? `Output terminal (wire to ${chal.out1})`
+      : `Output terminals (wire to ${chal.out1} & ${chal.out2})`));
     const outGrid = h('div', 'ga-pick-grid');
     const fSum = h('label', 'ga-field');
     fSum.append(
-      h('span', 'mono ga-lbl' + (sumPassCount === 8 ? ' ga-ok' : ' dim'), `Sum (${sumPassCount}/8)`),
-      mkWireSelect(outSum, 'Sum output wire', (v) => { outSum = v; sumPicked = true; syncGatesToCore(); })
+      h('span', 'mono ga-lbl' + (sumPassCount === totalRows ? ' ga-ok' : ' dim'), `${chal.out1} (${sumPassCount}/${totalRows})`),
+      mkWireSelect(outSum, `${chal.out1} output wire`, (v) => { outSum = v; sumPicked = true; syncGatesToCore(); })
     );
-    const fCout = h('label', 'ga-field');
-    fCout.append(
-      h('span', 'mono ga-lbl' + (coutPassCount === 8 ? ' ga-ok' : ' dim'), `Cout (${coutPassCount}/8)`),
-      mkWireSelect(outCout, 'Cout output wire', (v) => { outCout = v; coutPicked = true; syncGatesToCore(); })
-    );
-    outGrid.append(fSum, fCout);
+    outGrid.append(fSum);
+    if (nOutputs === 2) {
+      const fCout = h('label', 'ga-field');
+      fCout.append(
+        h('span', 'mono ga-lbl' + (coutPassCount === totalRows ? ' ga-ok' : ' dim'), `${chal.out2} (${coutPassCount}/${totalRows})`),
+        mkWireSelect(outCout, `${chal.out2} output wire`, (v) => { outCout = v; coutPicked = true; syncGatesToCore(); })
+      );
+      outGrid.append(fCout);
+    }
     outSec.append(outGrid);
     wrap.append(outSec);
 
-    // 5. Live 8-Row Truth Table (click any row to probe live signals on the schematic)
+    // 5. Live Truth Table (click any row to probe live signals on the schematic)
     const ttSec = h('div', 'ga-section');
     ttSec.append(h('div', 'ga-sec-title mono', 'Truth Table (tap any row to test on schematic)'));
     const tbl = h('table', 'ga-tt mono');
     const thead = h('thead');
     const htr = h('tr');
-    ['A', 'B', 'Cin', 'Want (Cout,Sum)', 'Yours (Cout,Sum)', 'Row'].forEach((t) => htr.append(h('th', null, t)));
+    const colsHdr = nInputs === 2
+      ? (nOutputs === 1 ? ['A', 'B', `Want (${chal.out1})`, `Yours (${chal.out1})`, 'Row']
+                        : ['A', 'B', `Want (${chal.out2},${chal.out1})`, `Yours (${chal.out2},${chal.out1})`, 'Row'])
+      : (nOutputs === 1 ? ['A', 'B', 'Cin', `Want (${chal.out1})`, `Yours (${chal.out1})`, 'Row']
+                        : ['A', 'B', 'Cin', `Want (${chal.out2},${chal.out1})`, `Yours (${chal.out2},${chal.out1})`, 'Row']);
+    colsHdr.forEach((t) => htr.append(h('th', null, t)));
     thead.append(htr);
     tbl.append(thead);
 
     const tbody = h('tbody');
     rows.forEach((row) => {
       const tr = h('tr', (row.pass ? 'is-ok' : 'is-bad') + (row.r === activeRow ? ' is-sel' : ''));
+      tr.append(h('td', null, String(row.A)), h('td', null, String(row.B)));
+      if (nInputs === 3) tr.append(h('td', null, String(row.Cin)));
       tr.append(
-        h('td', null, String(row.A)),
-        h('td', null, String(row.B)),
-        h('td', null, String(row.Cin)),
-        h('td', null, `${row.wantCout}${row.wantSum}`),
-        h('td', null, `${row.gotCout}${row.gotSum}`),
+        h('td', null, nOutputs === 1 ? String(row.want1) : `${row.want2}${row.want1}`),
+        h('td', null, nOutputs === 1 ? String(row.got1) : `${row.got2}${row.got1}`),
         h('td', null, row.pass ? '✓' : '✗'),
       );
       tr.addEventListener('click', () => {
@@ -680,14 +760,16 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     wrap.append(ttSec);
 
     // 6. Single Primary Submit Button
-    const submitLbl = passCount === 8 && okCore ? 'Submit Full Adder (8/8 PASS) ✓' : `Check Truth Table (${passCount}/8 passing)`;
+    const submitLbl = passCount === totalRows && okCore
+      ? `Submit Circuit (${totalRows}/${totalRows} PASS) ✓`
+      : `Check Truth Table (${passCount}/${totalRows} passing)`;
     wrap.append(mkBtn(submitLbl, () => onCheck(), 'btn wide'));
 
     root.replaceChildren(wrap);
 
     // Draw the live schematic canvas after DOM attachment so clientWidth is measured accurately
     const isDark = (document.documentElement.dataset.theme || '').toLowerCase() === 'dark';
-    const inputHits = drawGateSchematic(canvas, { gates, outSum, outCout, sel, sumPassCount, coutPassCount, dark: isDark });
+    const inputHits = drawGateSchematic(canvas, { gates, outSum, outCout, sel, sumPassCount, coutPassCount, dark: isDark, chal });
 
     // Allow clicking A, B, or Cin directly on the schematic to toggle input bits live
     canvas.addEventListener('click', (ev) => {
@@ -696,7 +778,9 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
       const y = ev.clientY - rect.top;
       for (const box of inputHits) {
         if (x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h) {
-          const bitMask = box.idx === 0 ? 4 : (box.idx === 1 ? 2 : 1);
+          const bitMask = nInputs === 2
+            ? (box.idx === 0 ? 2 : 1)
+            : (box.idx === 0 ? 4 : (box.idx === 1 ? 2 : 1));
           activeRow ^= bitMask;
           sfx.drain();
           render();
@@ -760,11 +844,11 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
 
 // ---------- Extra Debugger Panels (RAM for Ch5+, SIMD for Ch6, MMIO/CSR for Ch8-9) ----------
 export function renderExtraDebug(ex, box, ch) {
-  if (ch < 5 || ch === 7) { box.hidden = true; box.replaceChildren(); return; }
+  if (ch < 6 || ch === 8) { box.hidden = true; box.replaceChildren(); return; }
   box.hidden = false;
   const nodes = [];
 
-  if (ch === 5 || ch === 6 || ch >= 8) {
+  if (ch === 6 || ch === 7 || ch >= 9) {
     nodes.push(h('div', 'dim small mono', 'RAM (0x100 .. 0x11C)'));
     const grid = h('div', 'ram-grid');
     for (let a = 0x100; a < 0x120; a += 4) {
@@ -776,7 +860,7 @@ export function renderExtraDebug(ex, box, ch) {
     nodes.push(grid);
   }
 
-  if (ch === 6 || ch === 9) {
+  if (ch === 7 || ch === 10) {
     nodes.push(h('div', 'dim small mono', 'SIMD Vector Registers (4 × 16-bit lanes)'));
     for (let v = 0; v < 4; v++) {
       const row = h('div', 'simd-row mono');
@@ -788,7 +872,7 @@ export function renderExtraDebug(ex, box, ch) {
     }
   }
 
-  if (ch >= 8) {
+  if (ch >= 9) {
     nodes.push(h('div', 'dim small mono', 'Peripherals & Interrupts (MMIO / CSR)'));
     const gpio = ex.mmio_gpio_out();
     const leds = h('div', 'mmio-leds');

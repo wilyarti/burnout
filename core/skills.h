@@ -7,7 +7,7 @@
 
 #define SKILL_MAX_REQ   4u
 #define SKILL_NO_LESSON 0xFFu
-#define SKILL_MAX_PUZ   66u /* index.html puzzles 0..66 */
+#define SKILL_MAX_PUZ   73u /* index.html puzzles 0..73 */
 
 enum {
     SK_KIND_ROOT     = 0,
