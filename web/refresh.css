@@ -5123,24 +5123,6 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   opacity: 0.9;
 }
 
-.rf-reg-mini {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 7px;
-  border: 1px solid var(--nk-border);
-  background: var(--nk-subhead);
-  color: var(--nk-text);
-  font-size: 11px;
-}
-.rf-reg-mini-txt {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--nk-text);
-}
 
 .rf-regs-pane {
   display: flex;

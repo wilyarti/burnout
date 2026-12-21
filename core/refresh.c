@@ -2373,6 +2373,7 @@ RF_EXPORT u32 rf_cell_alpha(u32 idx){ return ref_cell_bloom_alpha(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_rad(u32 idx)  { return ref_cell_bloom_radius(&g_rf, idx); }
 RF_EXPORT u32 rf_cell_pulse(u32 idx){ return ref_cell_pulse(&g_rf, idx); }
 RF_EXPORT u32 rf_reg(u32 r)         { return r < 32u ? g_rf.regs[r] : 0u; }
+RF_EXPORT void rf_set_reg(u32 r, u32 v) { if (r > 0u && r < 32u) g_rf.regs[r] = v; }
 RF_EXPORT u32 rf_word(u32 idx)      { return idx < g_rf.prog_len ? (g_rf.arch_mode == RARCH_ARM64 ? ref_encode_arm64_word(&g_rf.prog[idx]) : g_rf.words[idx]) : 0u; }
 RF_EXPORT u32 rf_instr_op(u32 idx)  { return idx < g_rf.prog_len ? g_rf.prog[idx].op : 0u; }
 RF_EXPORT u32 rf_instr_rd(u32 idx)  { return idx < g_rf.prog_len ? g_rf.prog[idx].rd : 0u; }

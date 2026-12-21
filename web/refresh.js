@@ -1471,16 +1471,31 @@ function ensureDroneAsmCanvas() {
 function syncDroneAsmCanvas() {
   const inst = ensureDroneAsmCanvas();
   if (!inst || !ex) return;
-  const n = ex.rf_prog_len();
-  const lines = [];
-  for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
-  // Ensure live drone registers (t0, t1, t2, t3, a0) always render in the WASM LED view
-  lines.push('add x0, t0, t1', 'add x0, t2, t3', 'add x0, a0, x0');
   const rid = typeof ex.mt_w_active_region === 'function' ? ex.mt_w_active_region() : 2;
   const unitBits = rid === 0 ? 1 : (rid === 1 ? 4 : (rid <= 4 ? 8 : (rid === 5 ? 16 : 32)));
+  const inLab = activePlayTab === 'lab';
+  const lines = [];
   const initRegs = [];
-  for (let r = 1; r < 32; r++) initRegs.push([r, ex.rf_reg(r) >>> 0]);
-  const a0 = ex.rf_reg(10) >>> 0;
+  let livePc = 0;
+  let liveSteps = 0;
+  let a0 = 0;
+
+  if (inLab) {
+    // Separate Lab state machine: only commands run in this Lab session & only registers used by them
+    for (const entry of labHistory) lines.push(entry.asm);
+    for (let r = 1; r < 32; r++) initRegs.push([r, labRegs[r] >>> 0]);
+    a0 = labRegs[10] >>> 0;
+    livePc = (labHistory.length * 4) >>> 0;
+    liveSteps = labStepCount;
+  } else {
+    const n = ex.rf_prog_len();
+    for (let i = 0; i < n; i++) lines.push(core.s('rf_fmt_instr', i, 0));
+    for (let r = 1; r < 32; r++) initRegs.push([r, ex.rf_reg(r) >>> 0]);
+    a0 = ex.rf_reg(10) >>> 0;
+    livePc = ex.rf_pc() >>> 0;
+    liveSteps = droneStepCount;
+  }
+
   inst.sync({
     unitBits,
     targetReg: 10,
@@ -1489,8 +1504,8 @@ function syncDroneAsmCanvas() {
     initRegs,
     source: lines.join('\n'),
     runSteps: 0,
-    livePc: ex.rf_pc() >>> 0,
-    liveSteps: droneStepCount,
+    livePc,
+    liveSteps,
     selectedTrace: -1,
     hideBits: true,
   });
@@ -1660,21 +1675,7 @@ function renderRegDecoder() {
     rowObj.valEl.textContent = autoTag + dec.text;
     rowObj.valEl.className = 'rf-reg-dec-val is-' + dec.tone;
   }
-  const miniTxt = $('rf-reg-mini-txt');
-  if (miniTxt) {
-    const parts = [];
-    for (const r of DECODER_REGS) {
-      const raw = ex.rf_reg(r) >>> 0;
-      const userMode = regUserMode.get(r) || 'auto';
-      const autoMode = regAutoHint.get(r) || 'num';
-      const effMode = userMode === 'auto' ? autoMode : userMode;
-      if (effMode !== 'num' || raw !== 0) {
-        const dec = decodeRegValue(raw, effMode);
-        parts.push(`${regName(r)}: ${dec.text}`);
-      }
-    }
-    miniTxt.textContent = parts.length ? parts.join('  ·  ') : 'All regs 0 — run a sensor op to decode.';
-  }
+
 }
 
 function renderProgram() {
@@ -2819,7 +2820,7 @@ function renderSheet() {
       } else if (idx === 4) {
         draft.rs1 = 3;
         if (draft.rd === 0) draft.rd = 6;
-        if (!ex.rf_op_unlocked(4, 3, draft.imm)) draft.imm = 8;
+        if (!READ_SLOTS.some((s) => s.imm === draft.imm) || !ex.rf_op_unlocked(4, 3, draft.imm)) draft.imm = 8;
       } else if (idx === 0) {
         if (draft.rd === 0) draft.rd = 5;
         if (draft.imm < 0 || draft.imm > 16) draft.imm = 1;
@@ -3091,9 +3092,27 @@ function openSheet(idx, insertBefore = -1) {
 
 function closeSheet() { if (workspace) workspace.closeOverlay(); else $('rf-sheet').hidden = true; insertAtIdx = -1; }
 
-/* --- Experimentation Lab Tab (Immediate Single-Instruction Runner) --- */
+/* --- Experimentation Lab Tab (Separate Manual-Step State Machine) --- */
 let labDraft = { op: 5, rd: 0, rs1: 3, rs2: 0, imm: 4 };
 let labPresetEntries = [];
+const labRegs = new Uint32Array(32);
+let labHistory = [];
+let labStepCount = 0;
+
+function resetLabMachine() {
+  labRegs.fill(0);
+  labHistory = [];
+  labStepCount = 0;
+  const resEl = $('rf-lab-result');
+  if (resEl) {
+    resEl.className = 'rf-lab-result mono';
+    resEl.replaceChildren(
+      h('span', 'rf-lab-res-tag', 'LAB'),
+      h('span', 'rf-lab-res-msg', 'Lab state reset — run any op to step manually.'),
+      makeDismissBtn(resEl, 'Dismiss lab notice'),
+    );
+  }
+}
 
 function isLabPresetMatch(p, loopOff) {
   const immVal = p.autoLoop ? loopOff : p.imm;
@@ -3139,26 +3158,46 @@ function execLabCommand(cmd) {
   const prevCell = prevY * w + prevX;
   const prevTtl = ex.rf_cell_ttl(prevCell);
   const prevOre = ex.rf_cell_ore(prevCell);
-  const prevRdVal = cmd.rd ? (ex.rf_reg(cmd.rd) >>> 0) : 0;
+  const prevRdVal = cmd.rd ? (labRegs[cmd.rd] >>> 0) : 0;
   const prevBank = ex.rf_bank_power() >>> 0;
 
-  // Evaluate branch condition before stepping (PC is preserved on immediate run)
+  // Evaluate branch condition against Lab's own register state
   let branchNote = '';
   if (cmd.op >= 6 && cmd.op <= 9) {
-    const a = ex.rf_reg(cmd.rs1) >>> 0;
-    const b = ex.rf_reg(cmd.rs2) >>> 0;
+    const a = labRegs[cmd.rs1] >>> 0;
+    const b = labRegs[cmd.rs2] >>> 0;
     const taken = cmd.op === 6 ? (a === b)
       : cmd.op === 7 ? (a !== b)
       : cmd.op === 8 ? ((a | 0) < (b | 0))
       : ((a | 0) >= (b | 0));
-    branchNote = `Condition ${taken ? 'TAKEN (true)' : 'NOT TAKEN (false)'} · program PC unchanged`;
+    branchNote = `Condition ${taken ? 'TAKEN (true)' : 'NOT TAKEN (false)'}`;
   } else if (cmd.op === 11 || cmd.op === 10 || cmd.op === 17) {
-    branchNote = 'Control-flow op tested · program PC unchanged in Lab mode';
+    branchNote = 'Control-flow op tested in Lab';
+  }
+
+  // Isolate Lab's register file from the Code program's registers
+  const savedCodeRegs = new Uint32Array(32);
+  const hasSetReg = typeof ex.rf_set_reg === 'function';
+  if (hasSetReg) {
+    for (let r = 1; r < 32; r++) {
+      savedCodeRegs[r] = ex.rf_reg(r) >>> 0;
+      ex.rf_set_reg(r, labRegs[r] >>> 0);
+    }
   }
 
   recordRegHint(cmd.op, cmd.rd, cmd.rs1, cmd.imm, true);
   const st = ex.rf_exec_immediate(cmd.op, cmd.rd, cmd.rs1, cmd.rs2, cmd.imm);
-  droneStepCount++;
+
+  if (hasSetReg) {
+    for (let r = 1; r < 32; r++) {
+      labRegs[r] = ex.rf_reg(r) >>> 0;
+      ex.rf_set_reg(r, savedCodeRegs[r] >>> 0);
+    }
+  } else {
+    for (let r = 1; r < 32; r++) labRegs[r] = ex.rf_reg(r) >>> 0;
+  }
+  labRegs[0] = 0;
+  labStepCount++;
 
   const afterBank = ex.rf_bank_power() >>> 0;
   if (afterBank > prevBank && ex.mt_w_add_bytes) {
@@ -3167,11 +3206,13 @@ function execLabCommand(cmd) {
   }
 
   const asm = fmtDraft(cmd);
+  labHistory.push({ asm, op: cmd.op, rd: cmd.rd, rs1: cmd.rs1, rs2: cmd.rs2, imm: cmd.imm });
+  if (labHistory.length > 64) labHistory.shift();
   let msg = '';
   let tone = 'info';
 
   if (cmd.op === 4 && cmd.rs1 === 3) {
-    const afterVal = ex.rf_reg(cmd.rd) >>> 0;
+    const afterVal = labRegs[cmd.rd] >>> 0;
     const mode = regAutoHint.get(cmd.rd) || 'num';
     const dec = decodeRegValue(afterVal, mode);
     msg = `${regName(cmd.rd)} = ${(afterVal | 0) === -1 ? -1 : afterVal} → ${dec.text}`;
@@ -3194,7 +3235,7 @@ function execLabCommand(cmd) {
     }
   } else if (cmd.op === 5 && cmd.rs1 === 3 && cmd.imm === 0) {
     const nx = ex.rf_drone_x(), ny = ex.rf_drone_y();
-    const dir = (ex.rf_reg(cmd.rs2) >>> 0) & 3;
+    const dir = (labRegs[cmd.rs2] >>> 0) & 3;
     if (nx === prevX && ny === prevY && (w > 1 || ex.rf_h() > 1)) {
       msg = `⚠ Move ${DIR_ARROWS[dir]} ${DIRS[dir]} BLOCKED by Glitch · stayed at (${nx}, ${ny})`;
       tone = 'bad';
@@ -3207,7 +3248,7 @@ function execLabCommand(cmd) {
     msg = branchNote;
     tone = 'info';
   } else if (cmd.rd && cmd.rd !== 0) {
-    const afterVal = ex.rf_reg(cmd.rd) >>> 0;
+    const afterVal = labRegs[cmd.rd] >>> 0;
     const mode = regAutoHint.get(cmd.rd) || 'num';
     const dec = decodeRegValue(afterVal, mode);
     msg = `${regName(cmd.rd)}: ${prevRdVal} → ${afterVal} (${dec.text})`;
@@ -3289,7 +3330,7 @@ function renderLabPane() {
       } else if (idx === 4) {
         labDraft.rs1 = 3;
         if (labDraft.rd === 0) labDraft.rd = 6;
-        if (!ex.rf_op_unlocked(4, 3, labDraft.imm)) labDraft.imm = 8;
+        if (!READ_SLOTS.some((s) => s.imm === labDraft.imm) || !ex.rf_op_unlocked(4, 3, labDraft.imm)) labDraft.imm = 8;
       } else if (idx === 0) {
         if (labDraft.rd === 0) labDraft.rd = 5;
         if (labDraft.imm < 0 || labDraft.imm > 16) labDraft.imm = 1;
@@ -4610,7 +4651,11 @@ async function boot() {
   }
 
   const setPlayTab = (tab) => {
+    const prevTab = activePlayTab;
     activePlayTab = (tab === 'lab' || tab === 'macros' || tab === 'docs' || tab === 'regs') ? tab : 'code';
+    if (prevTab === 'lab' || activePlayTab === 'lab') {
+      resetLabMachine();
+    }
     const playEl = $('rf-screen-play');
     if (playEl) playEl.dataset.playTab = activePlayTab;
     const tabs = [
@@ -4633,6 +4678,7 @@ async function boot() {
     const liveWrap = $('rf-live-machine-wrap');
     if (liveWrap) liveWrap.hidden = !(activePlayTab === 'code' || activePlayTab === 'lab');
     if (activePlayTab === 'lab') renderLabPane();
+    if (activePlayTab === 'code' || activePlayTab === 'lab') syncDroneAsmCanvas();
     telemetry.emit('play_tab_change', { tab: activePlayTab });
   };
 
@@ -4641,7 +4687,6 @@ async function boot() {
   $('rf-tab-macros')?.addEventListener('click', () => setPlayTab('macros'));
   $('rf-tab-docs')?.addEventListener('click', () => setPlayTab('docs'));
   $('rf-tab-regs')?.addEventListener('click', () => setPlayTab('regs'));
-  $('rf-reg-mini-open')?.addEventListener('click', () => setPlayTab('regs'));
 
   $('rf-lab-run')?.addEventListener('click', () => execLabCommand(labDraft));
   $('rf-lab-result-close')?.addEventListener('click', () => { const el = $('rf-lab-result'); if (el) el.hidden = true; });
