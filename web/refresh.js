@@ -3084,6 +3084,10 @@ let labStepCount = 0;
 
 function resetLabMachine() {
   labRegs.fill(0);
+  if (ex) {
+    labRegs[2] = ex.rf_reg(2) >>> 0; // preserve sp (stack RAM)
+    labRegs[3] = ex.rf_reg(3) >>> 0; // preserve gp (REF_MMIO_BASE)
+  }
   labHistory = [];
   labStepCount = 0;
   labAutoHint.clear();
@@ -3157,13 +3161,15 @@ function execLabCommand(cmd) {
     branchNote = 'Control-flow op tested in Lab';
   }
 
-  // Isolate Lab's register file from the Code program's registers
+  // Isolate Lab's register file from the Code program's registers (always keeping gp=MMIO & sp=RAM valid)
+  if (!labRegs[3]) labRegs[3] = ex.rf_reg(3) >>> 0;
+  if (!labRegs[2]) labRegs[2] = ex.rf_reg(2) >>> 0;
   const savedCodeRegs = new Uint32Array(32);
   const hasSetReg = typeof ex.rf_set_reg === 'function';
   if (hasSetReg) {
     for (let r = 1; r < 32; r++) {
       savedCodeRegs[r] = ex.rf_reg(r) >>> 0;
-      ex.rf_set_reg(r, labRegs[r] >>> 0);
+      if (r !== 3) ex.rf_set_reg(r, labRegs[r] >>> 0);
     }
   }
 
