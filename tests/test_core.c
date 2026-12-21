@@ -182,8 +182,8 @@ static u32 follow_guide(void) {
 
 static void test_bootcamp(void) {
     init();
-    CHECK(puzzle_count() == 67, "puzzle count %u", puzzle_count());
-    for (u32 i = 0; i < 5; ++i) CHECK(puzzle_chapter(i) == 1, "puzzle %u is chapter 1", i);
+    CHECK(puzzle_count() == 74, "puzzle count %u", puzzle_count());
+    for (u32 i = 0; i < 5; ++i) CHECK(puzzle_chapter(i) == 2, "puzzle %u is chapter 2", i);
     u32 lessons = 0, ch0 = 0;
     for (u32 i = 5; i < 26; ++i) {
         CHECK(puzzle_chapter(i) == 0, "puzzle %u is chapter 0", i);
@@ -845,7 +845,7 @@ static void test_minigames_and_world_sfx(void) {
     init();
     CHECK(world_unlocked() == 1u && world_area() == 0u, "only area 0 unlocked initially");
     world_select(1); CHECK(world_area() == 0u, "locked area 1 refused");
-    for (u32 i = 0; i < 5; ++i) stars_set(i, RES_WORKS);
+    for (u32 i = 67; i <= 73; ++i) stars_set(i, RES_WORKS);
     CHECK((world_unlocked() & 3u) == 3u, "area 1 unlocked after Ch1 solved");
     world_select(1); CHECK(world_area() == 1u, "unlocked area 1 selectable");
 
@@ -2370,9 +2370,9 @@ static void test_issue86_rules_v2(void) {
     mt_init(&mt);
     mt_set_tolerance(&mt, MT_TOL_HARD);
     /* Unlock all instruction groups via chapter lessons + quizzes (0 upgrades bought!) */
-    mt_complete_chapter(&mt, 4u); mt_pass_chapter_quiz(&mt, 4u);
-    mt_complete_chapter(&mt, 2u); mt_pass_chapter_quiz(&mt, 2u);
     mt_complete_chapter(&mt, 5u); mt_pass_chapter_quiz(&mt, 5u);
+    mt_complete_chapter(&mt, 3u); mt_pass_chapter_quiz(&mt, 3u);
+    mt_complete_chapter(&mt, 6u); mt_pass_chapter_quiz(&mt, 6u);
     for (u32 r = 0u; r < 10u; r++) {
         CHECK(((mt.powered_mask >> r) & 1u) == 1u, "R%u auto-powered at 0 Bytes after prior repair", r);
         CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
@@ -2561,6 +2561,76 @@ static void test_bit_puzzle(void) {
     CHECK(bp_reset() == 1u && bp_ops_used() == 0u && bp_moves_used() == 0u, "bp reset clears counters");
 }
 
+
+static void test_logic_gates_course(void) {
+    init();
+    /* Chapter 1: 7 Logic Gates puzzles (67..73) */
+    for (u32 p = 67; p <= 73; ++p) {
+        CHECK(puzzle_chapter(p) == 1u, "p%u is chapter 1", p);
+        CHECK(puzzle_kind(p) == PK_GATES, "p%u is PK_GATES", p);
+    }
+
+    /* 67: AND Gate */
+    puzzle_select(67);
+    CHECK(gate_ui_challenge() == GATE_CHAL_AND, "p67 chal AND");
+    CHECK(check() == 0u, "p67 blank fails");
+    gate_ui_reset(); gate_ui_add(GATE_AND, 0, 1); gate_ui_set_out(3, 0);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES), "p67 AND passes at par 1");
+
+    /* 68: OR Gate */
+    puzzle_select(68);
+    CHECK(gate_ui_challenge() == GATE_CHAL_OR, "p68 chal OR");
+    gate_ui_reset(); gate_ui_add(GATE_OR, 0, 1); gate_ui_set_out(3, 0);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES), "p68 OR passes at par 1");
+
+    /* 69: XOR Gate */
+    puzzle_select(69);
+    CHECK(gate_ui_challenge() == GATE_CHAL_XOR, "p69 chal XOR");
+    gate_ui_reset(); gate_ui_add(GATE_XOR, 0, 1); gate_ui_set_out(3, 0);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES), "p69 XOR passes at par 1");
+
+    /* 70: Half Adder */
+    puzzle_select(70);
+    CHECK(gate_ui_challenge() == GATE_CHAL_HALF_ADDER, "p70 chal Half Adder");
+    gate_ui_reset();
+    gate_ui_add(GATE_XOR, 0, 1); /* w3 = A^B */
+    gate_ui_add(GATE_AND, 0, 1); /* w4 = A&B */
+    gate_ui_set_out(3, 4);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES), "p70 Half Adder passes at par 2");
+
+    /* 71: 3-Bit Sum */
+    puzzle_select(71);
+    CHECK(gate_ui_challenge() == GATE_CHAL_SUM3, "p71 chal 3-Bit Sum");
+    gate_ui_reset();
+    gate_ui_add(GATE_XOR, 0, 1); /* w3 = A^B */
+    gate_ui_add(GATE_XOR, 3, 2); /* w4 = (A^B)^Cin */
+    gate_ui_set_out(4, 0);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES), "p71 3-Bit Sum passes at par 2");
+
+    /* 72: Carry Out */
+    puzzle_select(72);
+    CHECK(gate_ui_challenge() == GATE_CHAL_CARRY3, "p72 chal Carry Out");
+    gate_ui_reset();
+    gate_ui_add(GATE_XOR, 0, 1); /* w3 = A^B */
+    gate_ui_add(GATE_AND, 0, 1); /* w4 = A&B */
+    gate_ui_add(GATE_AND, 3, 2); /* w5 = (A^B)&Cin */
+    gate_ui_add(GATE_OR,  4, 5); /* w6 = Cout */
+    gate_ui_set_out(6, 0);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES), "p72 Carry Out passes at par 4");
+
+    /* 73: Full Adder Lab (5 gates + bonus) */
+    puzzle_select(73);
+    CHECK(gate_ui_challenge() == GATE_CHAL_FULL_ADDER, "p73 chal Full Adder");
+    gate_ui_reset();
+    gate_ui_add(GATE_XOR, 0, 1); /* w3 = A^B */
+    gate_ui_add(GATE_XOR, 3, 2); /* w4 = Sum */
+    gate_ui_add(GATE_AND, 0, 1); /* w5 = A&B */
+    gate_ui_add(GATE_AND, 3, 2); /* w6 = (A^B)&Cin */
+    gate_ui_add(GATE_OR,  5, 6); /* w7 = Cout */
+    gate_ui_set_out(4, 7);
+    CHECK(check() == (RES_WORKS | RES_LINES | RES_CYCLES | RES_BONUS), "p73 Full Adder Lab passes with bonus");
+}
+
 int main(void) {
     init();
     test_encodings();
@@ -2569,6 +2639,7 @@ int main(void) {
     test_editor();
     test_telemetry();
     test_bootcamp();
+    test_logic_gates_course();
     test_times_four();
     test_bits_math();
     test_bits_play();

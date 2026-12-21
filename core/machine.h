@@ -44,7 +44,7 @@ EXPORT u32 puzzle_count(void);
 EXPORT u32 puzzle_index(void);
 EXPORT void puzzle_select(u32 i);
 EXPORT u32 puzzle_title(u32 i);
-EXPORT u32 puzzle_chapter(u32 i);   /* 0 = boot camp, 1..9 = chapters */
+EXPORT u32 puzzle_chapter(u32 i);   /* 0 = boot camp, 1..10 = chapters */
 EXPORT u32 puzzle_kind(u32 i);      /* PK_* */
 EXPORT u32 puzzle_lesson(u32 i);    /* boot camp lesson number, 0-based */
 EXPORT u32 puzzle_round(u32 i);     /* boot camp: 0 = watch, 1 = copy, 2 = do */
@@ -130,6 +130,7 @@ EXPORT u32  gate_ui_add(u32 kind, u32 in1, u32 in2);
 EXPORT void gate_ui_set_out(u32 sum_w, u32 cout_w);
 EXPORT u32  gate_ui_count(void);
 EXPORT u32  gate_ui_eval(void);
+EXPORT u32  gate_ui_challenge(void);
 
 EXPORT void cache_ui_reset(void);
 EXPORT void cache_ui_set(u32 ways, u32 line_bytes, u32 policy, u32 write_pol, u32 prefetch, u32 transpose_order);

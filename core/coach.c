@@ -19,11 +19,11 @@
 static const CoachNode k_course_nodes[COACH_MAX_NODES] = {
     /* Chapters (0..5) — optional/recommended lessons teaching skills */
     {  0, CNODE_CHAPTER, 0u, CSK_XORI,   0ULL,                   SK(CSK_XORI),                                           0ULL,       0u,   0u, 20u, "ch0_boot",   "Ch 0 · Boot Camp (xori, li, addi)" },
-    {  1, CNODE_CHAPTER, 4u, CSK_ANDI,   B(0),                   SK(CSK_ANDI)|SK(CSK_ORI)|SK(CSK_SHIFT),                 0ULL,       0u,   0u, 30u, "ch4_bits",   "Ch 4 · Bit Masks & Shifts" },
-    {  2, CNODE_CHAPTER, 2u, CSK_BRANCH, B(1),                   SK(CSK_BRANCH)|SK(CSK_XOR)|SK(CSK_JAL),                 0ULL,       0u,   0u, 35u, "ch2_branch", "Ch 2 · Branches, Loops & XOR" },
-    {  3, CNODE_CHAPTER, 5u, CSK_LWSW,   B(2),                   SK(CSK_LWSW),                                           0ULL,       0u,   0u, 35u, "ch5_mem",    "Ch 5 · Memory Load/Store" },
-    {  4, CNODE_CHAPTER, 6u, CSK_SIMD,   B(3),                   SK(CSK_SIMD),                                           0ULL,       0u,   0u, 30u, "ch6_simd",   "Ch 6 · SIMD Vector Ops" },
-    {  5, CNODE_CHAPTER, 8u, CSK_ECALL,  B(4),                   SK(CSK_ECALL),                                          0ULL,       0u,   0u, 25u, "ch8_irq",    "Ch 8 · System Boot & ecall" },
+    {  1, CNODE_CHAPTER, 5u, CSK_ANDI,   B(0),                   SK(CSK_ANDI)|SK(CSK_ORI)|SK(CSK_SHIFT),                 0ULL,       0u,   0u, 30u, "ch4_bits",   "Ch 5 · Bit Masks & Shifts" },
+    {  2, CNODE_CHAPTER, 3u, CSK_BRANCH, B(1),                   SK(CSK_BRANCH)|SK(CSK_XOR)|SK(CSK_JAL),                 0ULL,       0u,   0u, 35u, "ch2_branch", "Ch 3 · Branches, Loops & XOR" },
+    {  3, CNODE_CHAPTER, 6u, CSK_LWSW,   B(2),                   SK(CSK_LWSW),                                           0ULL,       0u,   0u, 35u, "ch5_mem",    "Ch 6 · Memory Load/Store" },
+    {  4, CNODE_CHAPTER, 7u, CSK_SIMD,   B(3),                   SK(CSK_SIMD),                                           0ULL,       0u,   0u, 30u, "ch6_simd",   "Ch 7 · SIMD Vector Ops" },
+    {  5, CNODE_CHAPTER, 9u, CSK_ECALL,  B(4),                   SK(CSK_ECALL),                                          0ULL,       0u,   0u, 25u, "ch8_irq",    "Ch 9 · System Boot & ecall" },
 
     /* Instruction Group Unlocks (6..14) — Rules v2: unlocked by lesson + quiz (0 Byte cost) */
     {  6, CNODE_UNLOCK,  1u, CSK_ANDI,   B(15),                  SK(CSK_ANDI),                                           0ULL,       0u,   0u,  5u, "ul_andi",    "Lesson+Quiz: andi / and" },
@@ -33,7 +33,7 @@ static const CoachNode k_course_nodes[COACH_MAX_NODES] = {
     { 10, CNODE_UNLOCK,  6u, CSK_XOR,    B(9),                   SK(CSK_XOR),                                            0ULL,       0u,   0u,  5u, "ul_xor",     "Lesson+Quiz: xor / add / sub" },
     { 11, CNODE_UNLOCK,  3u, CSK_SHIFT,  B(10),                  SK(CSK_SHIFT),                                          0ULL,       0u,   0u,  5u, "ul_shift",   "Lesson+Quiz: srli / slli" },
     { 12, CNODE_UNLOCK,  7u, CSK_JAL,    B(11),                  SK(CSK_JAL),                                            0ULL,       0u,   0u,  5u, "ul_jal",     "Lesson+Quiz: jal / ret" },
-    { 13, CNODE_UNLOCK,  8u, CSK_SIMD,   B(10),                  SK(CSK_SIMD),                                           0ULL,       0u,   0u,  5u, "ul_simd",    "Optional: Ch 6 SIMD" },
+    { 13, CNODE_UNLOCK,  8u, CSK_SIMD,   B(10),                  SK(CSK_SIMD),                                           0ULL,       0u,   0u,  5u, "ul_simd",    "Optional: Ch 7 SIMD" },
     { 14, CNODE_UNLOCK,  9u, CSK_ECALL,  B(12),                  SK(CSK_ECALL),                                          0ULL,       0u,   0u,  5u, "ul_dma",     "Ready: CPU Boot Sequence" },
 
     /* Memory Tree Regions (15..24) — unified lockstep RV32I runs against size budgets */
@@ -253,7 +253,7 @@ void coach_abstract(CoachEngine *e, const MemTreeState *mt, u16 cur_puzzle) {
     for (u32 i = 6u; i <= 12u; i++) {
         if (mt_insn_group_unlocked(mt, (u32)k_node_ig[i - 6u])) done |= B(i);
     }
-    if ((mt->chapter_done_mask >> 6u) & 1u) done |= B(13u);
+    if ((mt->chapter_done_mask >> 7u) & 1u) done |= B(13u);
     if ((mt->repaired_mask & 0x3FFu) == 0x3FFu) done |= B(14u);
     /* Regions (nodes 15..24 map to regions 0..9) */
     for (u32 i = 15u; i <= 24u; i++) {

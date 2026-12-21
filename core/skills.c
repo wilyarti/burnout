@@ -30,59 +30,60 @@ static const SkillNode k_skills[] = {
      *   T7-8 (Multi-Core, Traps & Boot):     fence, ecall, ebreak */
     { "rv_addi",  SK_KIND_INSN, SK_GAME_CORE, 1, 1, 1,  5,  8, 0, "addi",  "Add immediate (also li / mv / nop).", "I-type 0x13 f3=0", {"root",0,0,0}, "R0 · Single Bit / Boot Camp", "index.html#p=5" },
     { "rv_xori",  SK_KIND_INSN, SK_GAME_CORE, 1, 1, 1,  5,  8, 0, "xori",  "Bitwise XOR immediate (flip bits, xori -1 = NOT).", "I-type 0x13 f3=4", {"root",0,0,0}, "R0 · Single Bit (1×1)", "index.html#p=5" },
-    { "rv_andi",  SK_KIND_INSN, SK_GAME_CORE, 1, 1, 2, 36, 36, 4, "andi",  "Bitwise AND immediate (clear stuck-at-1 & wrap masks).", "I-type 0x13 f3=7", {"rv_xori",0,0,0}, "R1 · Nibble Strip (1×4)", "index.html#p=36" },
-    { "rv_ori",   SK_KIND_INSN, SK_GAME_CORE, 1, 1, 3, 36, 37, 4, "ori",   "Bitwise OR immediate (set stuck-at-0 bits).", "I-type 0x13 f3=6", {"rv_andi",0,0,0}, "R2 · Byte Strip (1×8)", "index.html#p=36" },
+    { "rv_andi",  SK_KIND_INSN, SK_GAME_CORE, 1, 1, 2, 36, 36, 5, "andi",  "Bitwise AND immediate (clear stuck-at-1 & wrap masks).", "I-type 0x13 f3=7", {"rv_xori",0,0,0}, "R1 · Nibble Strip (1×4)", "index.html#p=36" },
+    { "rv_ori",   SK_KIND_INSN, SK_GAME_CORE, 1, 1, 3, 36, 37, 5, "ori",   "Bitwise OR immediate (set stuck-at-0 bits).", "I-type 0x13 f3=6", {"rv_andi",0,0,0}, "R2 · Byte Strip (1×8)", "index.html#p=36" },
 
-    { "rv_lw",    SK_KIND_INSN, SK_GAME_CORE, 2, 1, 4, 41, 42, 5, "lw",    "Load 32-bit word from memory/MMIO.", "I-type 0x03 f3=2", {"rv_ori",0,0,0}, "R3 · Single Cell R/W (1×8)", "index.html#p=41" },
-    { "rv_sw",    SK_KIND_INSN, SK_GAME_CORE, 2, 1, 4, 41, 42, 5, "sw",    "Store 32-bit word to memory/MMIO.", "S-type 0x23 f3=2", {"rv_lw",0,0,0}, "R3 · Single Cell R/W (1×8)", "index.html#p=41" },
+    { "rv_lw",    SK_KIND_INSN, SK_GAME_CORE, 2, 1, 4, 41, 42, 6, "lw",    "Load 32-bit word from memory/MMIO.", "I-type 0x03 f3=2", {"rv_ori",0,0,0}, "R3 · Single Cell R/W (1×8)", "index.html#p=41" },
+    { "rv_sw",    SK_KIND_INSN, SK_GAME_CORE, 2, 1, 4, 41, 42, 6, "sw",    "Store 32-bit word to memory/MMIO.", "S-type 0x23 f3=2", {"rv_lw",0,0,0}, "R3 · Single Cell R/W (1×8)", "index.html#p=41" },
 
-    { "rv_bne",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 5, 27, 28, 2, "bne",   "Branch if not equal (first counted loop).", "B-type 0x63 f3=1", {"rv_sw","rv_addi",0,0}, "R4 · 4×4 Row Loop + Deep", "index.html#p=27" },
+    { "rv_bne",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 5, 27, 28, 3, "bne",   "Branch if not equal (first counted loop).", "B-type 0x63 f3=1", {"rv_sw","rv_addi",0,0}, "R4 · 4×4 Row Loop + Deep", "index.html#p=27" },
     { "rv_add",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6,  9, 12, 0, "add",   "Add two registers (pointer + offset).", "R-type 0x33 f3=0 f7=0x00", {"rv_addi","rv_bne",0,0}, "R5 · Framebuffer / Boot Camp", "index.html#p=9" },
     { "rv_sub",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 13, 15, 0, "sub",   "Subtract two registers.", "R-type 0x33 f3=0 f7=0x20", {"rv_add",0,0,0}, "R5 · Framebuffer / Ch2", "index.html#p=13" },
-    { "rv_xor",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 30, 30, 2, "xor",   "Bitwise XOR (2-pointer syndrome & RAID parity).", "R-type 0x33 f3=4", {"rv_xori","rv_bne",0,0}, "R5 · L1 Framebuffer (16×16)", "index.html#p=30" },
-    { "rv_and",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 36, 36, 4, "and",   "Bitwise AND between two registers.", "R-type 0x33 f3=7", {"rv_andi","rv_add",0,0}, "Ch4 / Ring Buffer", "index.html#p=36" },
-    { "rv_or",    SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 36, 37, 4, "or",    "Bitwise OR between two registers.", "R-type 0x33 f3=6", {"rv_ori","rv_add",0,0}, "Ch4 / Bits", "index.html#p=36" },
+    { "rv_xor",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 30, 30, 3, "xor",   "Bitwise XOR (2-pointer syndrome & RAID parity).", "R-type 0x33 f3=4", {"rv_xori","rv_bne",0,0}, "R5 · L1 Framebuffer (16×16)", "index.html#p=30" },
+    { "rv_and",   SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 36, 36, 5, "and",   "Bitwise AND between two registers.", "R-type 0x33 f3=7", {"rv_andi","rv_add",0,0}, "Ch4 / Ring Buffer", "index.html#p=36" },
+    { "rv_or",    SK_KIND_INSN, SK_GAME_CORE, 3, 1, 6, 36, 37, 5, "or",    "Bitwise OR between two registers.", "R-type 0x33 f3=6", {"rv_ori","rv_add",0,0}, "Ch4 / Bits", "index.html#p=36" },
 
-    { "rv_lbu",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 7, 42, 43, 5, "lbu",   "Load unsigned 8-bit byte (damage flags).", "I-type 0x03 f3=4", {"rv_lw","rv_bne",0,0}, "R6 · 8×8 Hole Page", "index.html#p=42" },
-    { "rv_beq",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 7, 26, 27, 2, "beq",   "Branch if equal (skip intact/shorted cells).", "B-type 0x63 f3=0", {"rv_bne","rv_lbu",0,0}, "R6 · 8×8 Holes + Short/Toggle", "index.html#p=26" },
-    { "rv_blt",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 9, 28, 29, 2, "blt",   "Branch if less than (signed loop bound).", "B-type 0x63 f3=4", {"rv_beq",0,0,0}, "R8 · Ring Buffer / Ch2", "index.html#p=28" },
-    { "rv_bge",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 9, 29, 29, 2, "bge",   "Branch if greater or equal (signed).", "B-type 0x63 f3=5", {"rv_blt",0,0,0}, "Chapter 2", "index.html#p=29" },
-    { "rv_lui",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 0, 35, 35, 3, "lui",   "Load upper 20-bit immediate.", "U-type 0x37", {"rv_addi",0,0,0}, "Chapter 3", "index.html#p=35" },
-    { "rv_auipc", SK_KIND_INSN, SK_GAME_CORE, 4, 1, 0, 34, 35, 3, "auipc", "Add upper immediate to PC.", "U-type 0x17", {"rv_lui",0,0,0}, "Chapter 3", "index.html#p=34" },
+    { "rv_lbu",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 7, 42, 43, 6, "lbu",   "Load unsigned 8-bit byte (damage flags).", "I-type 0x03 f3=4", {"rv_lw","rv_bne",0,0}, "R6 · 8×8 Hole Page", "index.html#p=42" },
+    { "rv_beq",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 7, 26, 27, 3, "beq",   "Branch if equal (skip intact/shorted cells).", "B-type 0x63 f3=0", {"rv_bne","rv_lbu",0,0}, "R6 · 8×8 Holes + Short/Toggle", "index.html#p=26" },
+    { "rv_blt",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 9, 28, 29, 3, "blt",   "Branch if less than (signed loop bound).", "B-type 0x63 f3=4", {"rv_beq",0,0,0}, "R8 · Ring Buffer / Ch2", "index.html#p=28" },
+    { "rv_bge",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 9, 29, 29, 3, "bge",   "Branch if greater or equal (signed).", "B-type 0x63 f3=5", {"rv_blt",0,0,0}, "Chapter 2", "index.html#p=29" },
+    { "rv_lui",   SK_KIND_INSN, SK_GAME_CORE, 4, 1, 0, 35, 35, 4, "lui",   "Load upper 20-bit immediate.", "U-type 0x37", {"rv_addi",0,0,0}, "Chapter 3", "index.html#p=35" },
+    { "rv_auipc", SK_KIND_INSN, SK_GAME_CORE, 4, 1, 0, 34, 35, 4, "auipc", "Add upper immediate to PC.", "U-type 0x17", {"rv_lui",0,0,0}, "Chapter 3", "index.html#p=34" },
 
-    { "rv_srli",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 8, 37, 38, 4, "srli",  "Shift right logical immediate (8-bit shift array).", "I-type 0x13 f3=5 f7=0x00", {"rv_beq",0,0,0}, "R7 · Byte Shift + Leaky/Dense", "index.html#p=37" },
-    { "rv_slli",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 9, 37, 38, 4, "slli",  "Shift left logical immediate (×4 word stride).", "I-type 0x13 f3=1", {"rv_srli",0,0,0}, "R8 · Ring Buffer (16×32)", "index.html#p=37" },
-    { "rv_srai",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 4, "srai",  "Shift right arithmetic immediate (sign-keep).", "I-type 0x13 f3=5 f7=0x20", {"rv_srli",0,0,0}, "Chapter 4", "index.html#p=38" },
-    { "rv_sll",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 37, 38, 4, "sll",   "Shift left logical by register.", "R-type 0x33 f3=1", {"rv_slli",0,0,0}, "Chapter 4", "index.html#p=37" },
-    { "rv_srl",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 37, 38, 4, "srl",   "Shift right logical by register.", "R-type 0x33 f3=5 f7=0x00", {"rv_srli",0,0,0}, "Chapter 4", "index.html#p=37" },
-    { "rv_sra",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 4, "sra",   "Shift right arithmetic by register.", "R-type 0x33 f3=5 f7=0x20", {"rv_srai",0,0,0}, "Chapter 4", "index.html#p=38" },
-    { "rv_bltu",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 4, "bltu",  "Branch if less than (unsigned).", "B-type 0x63 f3=6", {"rv_blt",0,0,0}, "Chapter 4", "index.html#p=38" },
-    { "rv_bgeu",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 4, "bgeu",  "Branch if greater or equal (unsigned).", "B-type 0x63 f3=7", {"rv_bge",0,0,0}, "Chapter 4", "index.html#p=38" },
-    { "rv_slti",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 4, "slti",  "Set less than immediate (signed).", "I-type 0x13 f3=2", {"rv_blt",0,0,0}, "Chapter 4", "index.html#p=39" },
-    { "rv_sltiu", SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 4, "sltiu", "Set less than immediate (unsigned).", "I-type 0x13 f3=3", {"rv_slti",0,0,0}, "Chapter 4", "index.html#p=39" },
-    { "rv_slt",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 4, "slt",   "Set less than (signed).", "R-type 0x33 f3=2", {"rv_slti",0,0,0}, "Chapter 4", "index.html#p=39" },
-    { "rv_sltu",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 4, "sltu",  "Set less than (unsigned).", "R-type 0x33 f3=3", {"rv_slt",0,0,0}, "Chapter 4", "index.html#p=39" },
+    { "rv_srli",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 8, 37, 38, 5, "srli",  "Shift right logical immediate (8-bit shift array).", "I-type 0x13 f3=5 f7=0x00", {"rv_beq",0,0,0}, "R7 · Byte Shift + Leaky/Dense", "index.html#p=37" },
+    { "rv_slli",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 9, 37, 38, 5, "slli",  "Shift left logical immediate (×4 word stride).", "I-type 0x13 f3=1", {"rv_srli",0,0,0}, "R8 · Ring Buffer (16×32)", "index.html#p=37" },
+    { "rv_srai",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 5, "srai",  "Shift right arithmetic immediate (sign-keep).", "I-type 0x13 f3=5 f7=0x20", {"rv_srli",0,0,0}, "Chapter 4", "index.html#p=38" },
+    { "rv_sll",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 37, 38, 5, "sll",   "Shift left logical by register.", "R-type 0x33 f3=1", {"rv_slli",0,0,0}, "Chapter 4", "index.html#p=37" },
+    { "rv_srl",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 37, 38, 5, "srl",   "Shift right logical by register.", "R-type 0x33 f3=5 f7=0x00", {"rv_srli",0,0,0}, "Chapter 4", "index.html#p=37" },
+    { "rv_sra",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 5, "sra",   "Shift right arithmetic by register.", "R-type 0x33 f3=5 f7=0x20", {"rv_srai",0,0,0}, "Chapter 4", "index.html#p=38" },
+    { "rv_bltu",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 5, "bltu",  "Branch if less than (unsigned).", "B-type 0x63 f3=6", {"rv_blt",0,0,0}, "Chapter 4", "index.html#p=38" },
+    { "rv_bgeu",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 38, 39, 5, "bgeu",  "Branch if greater or equal (unsigned).", "B-type 0x63 f3=7", {"rv_bge",0,0,0}, "Chapter 4", "index.html#p=38" },
+    { "rv_slti",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 5, "slti",  "Set less than immediate (signed).", "I-type 0x13 f3=2", {"rv_blt",0,0,0}, "Chapter 4", "index.html#p=39" },
+    { "rv_sltiu", SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 5, "sltiu", "Set less than immediate (unsigned).", "I-type 0x13 f3=3", {"rv_slti",0,0,0}, "Chapter 4", "index.html#p=39" },
+    { "rv_slt",   SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 5, "slt",   "Set less than (signed).", "R-type 0x33 f3=2", {"rv_slti",0,0,0}, "Chapter 4", "index.html#p=39" },
+    { "rv_sltu",  SK_KIND_INSN, SK_GAME_CORE, 5, 1, 0, 39, 40, 5, "sltu",  "Set less than (unsigned).", "R-type 0x33 f3=3", {"rv_slt",0,0,0}, "Chapter 4", "index.html#p=39" },
 
-    { "rv_lh",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 5, "lh",    "Load signed 16-bit halfword.", "I-type 0x03 f3=1", {"rv_lbu",0,0,0}, "Chapter 5", "index.html#p=42" },
-    { "rv_lb",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 5, "lb",    "Load signed 8-bit byte.", "I-type 0x03 f3=0", {"rv_lh",0,0,0}, "Chapter 5", "index.html#p=42" },
-    { "rv_lhu",   SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 5, "lhu",   "Load unsigned 16-bit halfword.", "I-type 0x03 f3=5", {"rv_lh",0,0,0}, "Chapter 5", "index.html#p=42" },
-    { "rv_sh",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 5, "sh",    "Store 16-bit halfword.", "S-type 0x23 f3=1", {"rv_sw",0,0,0}, "Chapter 5", "index.html#p=42" },
-    { "rv_sb",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 5, "sb",    "Store 8-bit byte.", "S-type 0x23 f3=0", {"rv_sh",0,0,0}, "Chapter 5", "index.html#p=42" },
-    { "rv_jal",   SK_KIND_INSN, SK_GAME_CORE, 6, 1, 10,44, 45, 5, "jal",   "Jump and link (call subroutine).", "J-type 0x6F", {"rv_slli","rv_beq",0,0}, "R9 · Spare-Row Remap + Functions", "index.html#p=44" },
-    { "rv_jalr",  SK_KIND_INSN, SK_GAME_CORE, 6, 1, 10,44, 45, 5, "jalr",  "Jump and link register (ret = jalr x0, 0(ra)).", "I-type 0x67 f3=0", {"rv_jal",0,0,0}, "R9 · Spare-Row Remap + Functions", "index.html#p=44" },
+    { "rv_lh",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 6, "lh",    "Load signed 16-bit halfword.", "I-type 0x03 f3=1", {"rv_lbu",0,0,0}, "Chapter 5", "index.html#p=42" },
+    { "rv_lb",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 6, "lb",    "Load signed 8-bit byte.", "I-type 0x03 f3=0", {"rv_lh",0,0,0}, "Chapter 5", "index.html#p=42" },
+    { "rv_lhu",   SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 6, "lhu",   "Load unsigned 16-bit halfword.", "I-type 0x03 f3=5", {"rv_lh",0,0,0}, "Chapter 5", "index.html#p=42" },
+    { "rv_sh",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 6, "sh",    "Store 16-bit halfword.", "S-type 0x23 f3=1", {"rv_sw",0,0,0}, "Chapter 5", "index.html#p=42" },
+    { "rv_sb",    SK_KIND_INSN, SK_GAME_CORE, 6, 1, 0, 42, 43, 6, "sb",    "Store 8-bit byte.", "S-type 0x23 f3=0", {"rv_sh",0,0,0}, "Chapter 5", "index.html#p=42" },
+    { "rv_jal",   SK_KIND_INSN, SK_GAME_CORE, 6, 1, 10, 44, 45, 6, "jal",   "Jump and link (call subroutine).", "J-type 0x6F", {"rv_slli","rv_beq",0,0}, "R9 · Spare-Row Remap + Functions", "index.html#p=44" },
+    { "rv_jalr",  SK_KIND_INSN, SK_GAME_CORE, 6, 1, 10, 44, 45, 6, "jalr",  "Jump and link register (ret = jalr x0, 0(ra)).", "I-type 0x67 f3=0", {"rv_jal",0,0,0}, "R9 · Spare-Row Remap + Functions", "index.html#p=44" },
 
-    { "rv_fence", SK_KIND_INSN, SK_GAME_CORE, 7, 1, 16,57, 61, 8, "fence", "Memory ordering barrier for multi-core.", "I-type 0x0F f3=0", {"rv_sw","rv_lw",0,0}, "Chapter 8 / Refresh T16", "index.html#p=57" },
-    { "rv_ecall", SK_KIND_INSN, SK_GAME_CORE, 8, 1, 15,57, 61, 8, "ecall", "Environment call (trap to supervisor/OS).", "I-type 0x73 imm=0", {"rv_jalr",0,0,0}, "R10 · CPU Boot / Ch8", "index.html#p=57" },
-    { "rv_ebreak",SK_KIND_INSN, SK_GAME_CORE, 8, 1, 15,57, 61, 8, "ebreak","Debugger breakpoint trap.", "I-type 0x73 imm=1", {"rv_ecall",0,0,0}, "Chapter 8", "index.html#p=57" },
+    { "rv_fence", SK_KIND_INSN, SK_GAME_CORE, 7, 1, 16, 57, 61, 9, "fence", "Memory ordering barrier for multi-core.", "I-type 0x0F f3=0", {"rv_sw","rv_lw",0,0}, "Chapter 8 / Refresh T16", "index.html#p=57" },
+    { "rv_ecall", SK_KIND_INSN, SK_GAME_CORE, 8, 1, 15, 57, 61, 9, "ecall", "Environment call (trap to supervisor/OS).", "I-type 0x73 imm=0", {"rv_jalr",0,0,0}, "R10 · CPU Boot / Ch8", "index.html#p=57" },
+    { "rv_ebreak",SK_KIND_INSN, SK_GAME_CORE, 8, 1, 15, 57, 61, 9, "ebreak","Debugger breakpoint trap.", "I-type 0x73 imm=1", {"rv_ecall",0,0,0}, "Chapter 8", "index.html#p=57" },
 
     /* --- Extensions taught (M, A, V, Zicsr, mret/wfi) --- */
-    { "ext_m",     SK_KIND_INSN, SK_GAME_CORE, 7, 0, 17, 62, 66, 9, "mul (M)",        "32-bit hardware multiply for PWM & DSP.", "R-type 0x33 f7=0x01", {"rv_add",0,0,0}, "Refresh T17", "refresh.html" },
-    { "ext_a",     SK_KIND_INSN, SK_GAME_CORE, 7, 0, 16, 57, 61, 8, "amoadd.w (A)",   "Atomic read-modify-write for Dual-Core.", "AMO 0x2F", {"rv_fence",0,0,0}, "Chapter 8 / Refresh T16", "index.html#p=57" },
-    { "ext_v",     SK_KIND_INSN, SK_GAME_CORE, 8, 0, 18, 46, 51, 6, "vadd.vv (V)",    "4-lane SIMD vector parallel arithmetic.", "OP-V 0x57", {"rv_add","rv_slli",0,0}, "Chapter 6 / Refresh T18", "index.html#p=46" },
-    { "ext_zicsr", SK_KIND_INSN, SK_GAME_CORE, 8, 0, 15, 57, 61, 8, "csrrs (Zicsr)",  "Control & Status Register read/set.", "SYSTEM 0x73 f3=2", {"rv_ecall",0,0,0}, "Chapter 8", "index.html#p=57" },
-    { "ext_mret",  SK_KIND_INSN, SK_GAME_CORE, 8, 0, 15, 57, 61, 8, "mret / wfi",     "Return from interrupt & wait-for-IRQ.", "0x30200073 / 0x10500073", {"ext_zicsr",0,0,0}, "Chapter 8 / Refresh T15", "index.html#p=57" },
+    { "ext_m",     SK_KIND_INSN, SK_GAME_CORE, 7, 0, 17, 62, 66, 10, "mul (M)",        "32-bit hardware multiply for PWM & DSP.", "R-type 0x33 f7=0x01", {"rv_add",0,0,0}, "Refresh T17", "refresh.html" },
+    { "ext_a",     SK_KIND_INSN, SK_GAME_CORE, 7, 0, 16, 57, 61, 9, "amoadd.w (A)",   "Atomic read-modify-write for Dual-Core.", "AMO 0x2F", {"rv_fence",0,0,0}, "Chapter 8 / Refresh T16", "index.html#p=57" },
+    { "ext_v",     SK_KIND_INSN, SK_GAME_CORE, 8, 0, 18, 46, 51, 7, "vadd.vv (V)",    "4-lane SIMD vector parallel arithmetic.", "OP-V 0x57", {"rv_add","rv_slli",0,0}, "Chapter 6 / Refresh T18", "index.html#p=46" },
+    { "ext_zicsr", SK_KIND_INSN, SK_GAME_CORE, 8, 0, 15, 57, 61, 9, "csrrs (Zicsr)",  "Control & Status Register read/set.", "SYSTEM 0x73 f3=2", {"rv_ecall",0,0,0}, "Chapter 8", "index.html#p=57" },
+    { "ext_mret",  SK_KIND_INSN, SK_GAME_CORE, 8, 0, 15, 57, 61, 9, "mret / wfi",     "Return from interrupt & wait-for-IRQ.", "0x30200073 / 0x10500073", {"ext_zicsr",0,0,0}, "Chapter 8 / Refresh T15", "index.html#p=57" },
 
     /* --- Mini-Game Levels (Bits, Grid, Bubbles, Chains) --- */
+    { "lvl_gates",  SK_KIND_LEVEL, SK_GAME_CORE,    1, 0, 0, 67, 73, 1, "Ch 1 · Logic Gates", "7-step logic gates course: AND, OR, XOR, Half Adder, Carry & Full Adder.", "A⊕B, A·B", {"root",0,0,0}, "Chapter 1 · Gates", "index.html#p=67" },
     { "lvl_bits",   SK_KIND_LEVEL, SK_GAME_BITS,    1, 0, 0, NL, NL, NL, "Bits ⚡",          "Binary & bitwise logic puzzles (OR, AND, XOR, shifts).", "", {"root",0,0,0}, "Always playable", "index.html#bits" },
     { "lvl_grid",   SK_KIND_LEVEL, SK_GAME_BITS,    2, 0, 0, NL, NL, NL, "Grid ◼",          "2D memory & path-routing logic grid.", "", {"lvl_bits",0,0,0}, "Always playable", "index.html#grid" },
     { "lvl_bub",    SK_KIND_LEVEL, SK_GAME_BUBBLES, 1, 0, 0, NL, NL, NL, "Bubbles L1–L12",  "Register file lessons: li, mv, add, shifts, bit ops.", "", {"root",0,0,0}, "Always playable", "index.html#bub" },
@@ -96,25 +97,25 @@ static const SkillNode k_skills[] = {
 
     /* --- Refresh Unified Lockstep Stages R0..R9 + Advanced Hardware T11..T20 --- */
     { "ref_t01", SK_KIND_LEVEL, SK_GAME_REFRESH, 1, 0, 1,   5,  8, 0, "R0 · Single Bit (1×1)",    "1×1 Soft cell · Flip 1 bit with xori.", "xori a0, a0, 1", {"rv_xori",0,0,0}, "Stage 1 · 1×1 Soft", "refresh.html" },
-    { "ref_t02", SK_KIND_LEVEL, SK_GAME_REFRESH, 1, 0, 2,  36, 36, 4, "R1 · Nibble Strip (1×4)",  "2×1 Soft board · Clear stuck-at-1 nibble with andi.", "andi a0, a0, <mask>", {"ref_t01","rv_andi",0,0}, "Stage 2 · 2×1 Soft", "refresh.html" },
-    { "ref_t03", SK_KIND_LEVEL, SK_GAME_REFRESH, 1, 0, 3,  36, 37, 4, "R2 · Byte Strip (1×8)",    "4×1 Soft board · Set stuck-at-0 byte with ori.", "ori a0, a0, <mask>", {"ref_t02","rv_ori",0,0}, "Stage 3 · 4×1 Soft", "refresh.html" },
-    { "ref_t04", SK_KIND_LEVEL, SK_GAME_REFRESH, 2, 0, 4,  41, 42, 5, "R3 · Single Cell R/W",     "4×1 Soft board · First lw/xori/sw memory round-trip.", "lw/xori/sw 0(a0)", {"ref_t03","rv_lw","rv_sw",0}, "Stage 4 · 4×1 lw/sw", "refresh.html" },
-    { "ref_t05", SK_KIND_LEVEL, SK_GAME_REFRESH, 3, 0, 5,  27, 28, 2, "R4 · 4×4 Loop + Deep",     "4×4 board + ◆ Deep (2-hit) · First counted bne loop.", "bne a2, x0, -5", {"ref_t04","rv_bne",0,0}, "Stage 5 · 4×4 + Deep", "refresh.html" },
-    { "ref_t06", SK_KIND_LEVEL, SK_GAME_REFRESH, 3, 0, 6,  30, 30, 2, "R5 · L1 Framebuffer",      "4×4 board · Dual-pointer (a0+a4) xor emblem repair.", "xor t0, t0, t1", {"ref_t05","rv_xor",0,0}, "Stage 6 · 16×16 FB", "refresh.html" },
-    { "ref_t07", SK_KIND_LEVEL, SK_GAME_REFRESH, 4, 0, 7,  26, 27, 2, "R6 · 8×8 Holes + Macros",  "8×8 board + ✕ Short & ⇄ Toggle · lbu + beq skip + Macros.", "beq t0, x0, +5", {"ref_t06","rv_lbu","rv_beq",0}, "Stage 7 · 8×8 + Short/Toggle", "refresh.html" },
-    { "ref_t08", SK_KIND_LEVEL, SK_GAME_REFRESH, 5, 0, 8,  37, 38, 4, "R7 · Shift Array + Leaky", "8×8 + ⚡ Leaky & ★ Dense · 8-bit binary srli loop.", "srli t0, t0, <sh>", {"ref_t07","rv_srli",0,0}, "Stage 8 · Leaky/Dense", "refresh.html" },
-    { "ref_t09", SK_KIND_LEVEL, SK_GAME_REFRESH, 5, 0, 9,  37, 38, 4, "R8 · Ring Buffer (16×32)", "8×8 + TICKS/blt · andi 15 wrap + slli 2 stride.", "slli t1, t1, 2", {"ref_t08","rv_slli","rv_blt",0}, "Stage 9 · Ring Wrap", "refresh.html" },
-    { "ref_t10", SK_KIND_LEVEL, SK_GAME_REFRESH, 6, 0, 10, 44, 45, 5, "R9 · Remap + Functions",   "Dual-Bank + ∞ Coupled · Indirect a5 + jal/ret functions.", "jal ra, fix_word", {"ref_t09","rv_jal","rv_jalr",0}, "Stage 10 · Coupled + Funcs", "refresh.html" },
-    { "ref_t11", SK_KIND_LEVEL, SK_GAME_REFRESH, 6, 0, 11, 30, 30, 2, "T11 · UART Telemetry",     "8N1 diagnostic beacon with XOR checksum.", "sw t1, UART(gp)", {"ref_t10","rv_xor",0,0}, "Solve UART Bus puzzle", "refresh.html" },
-    { "ref_t12", SK_KIND_LEVEL, SK_GAME_REFRESH, 6, 0, 12, 36, 36, 4, "T12 · RX Ring Buffer",     "16-word circular buffer with andi 15 wrap.", "andi t1, t1, 15", {"ref_t11","rv_andi",0,0}, "Recover T12 bytes", "refresh.html" },
-    { "ref_t13", SK_KIND_LEVEL, SK_GAME_REFRESH, 7, 0, 13, 44, 45, 5, "T13 · Call Stack Frame",   "Nested calls, 256B stack & calling-convention coach.", "jal ra, fn; ret", {"ref_t12","rv_jalr",0,0}, "Recover T13 bytes", "refresh.html" },
-    { "ref_t14", SK_KIND_LEVEL, SK_GAME_REFRESH, 7, 0, 14, 41, 45, 5, "T14 · Free-List Map",      "Dynamic memory block linked-list in RAM.", "lw a0, 4(a0)", {"ref_t13","lvl_chains",0,0}, "Recover T14 bytes", "refresh.html" },
-    { "ref_t15", SK_KIND_LEVEL, SK_GAME_REFRESH, 8, 0, 15, 57, 61, 8, "T15 · Timer IRQ",          "Periodic timer interrupt with register save/restore.", "", {"ref_t14","ext_mret",0,0}, "Recover T15 bytes", "refresh.html" },
-    { "ref_t16", SK_KIND_LEVEL, SK_GAME_REFRESH, 8, 0, 16, 57, 61, 8, "T16 · Dual-Core AMO",      "Second repair bot + atomic shared counter.", "amoadd.w", {"ref_t15","ext_a",0,0}, "Recover T16 bytes", "refresh.html" },
-    { "ref_t17", SK_KIND_LEVEL, SK_GAME_REFRESH, 9, 0, 17, 62, 66, 9, "T17 · mul + Fan PWM",      "Hardware multiplier closed-loop cooling.", "mul", {"ref_t16","ext_m",0,0}, "Recover T17 bytes", "refresh.html" },
-    { "ref_t18", SK_KIND_LEVEL, SK_GAME_REFRESH, 9, 0, 18, 46, 51, 6, "T18 · SIMD Vector",        "4-lane parallel repair sweep (SWAR / RVV).", "vadd.vv", {"ref_t17","ext_v",0,0}, "Recover T18 bytes", "refresh.html" },
-    { "ref_t19", SK_KIND_LEVEL, SK_GAME_REFRESH, 10,0, 19, 62, 66, 9, "T19 · ECC + Flash",        "Hamming parity repair & erase-before-write Flash.", "", {"ref_t18",0,0,0}, "Recover T19 bytes", "refresh.html" },
-    { "ref_t20", SK_KIND_LEVEL, SK_GAME_REFRESH, 10,0, 20, 62, 66, 9, "T20 · CPU Boot DMA",       "DMA burst engine + CPU boot: restore mainframe.", "", {"ref_t19",0,0,0}, "Final Refresh Tier", "refresh.html" },
+    { "ref_t02", SK_KIND_LEVEL, SK_GAME_REFRESH, 1, 0, 2, 36, 36, 5, "R1 · Nibble Strip (1×4)",  "2×1 Soft board · Clear stuck-at-1 nibble with andi.", "andi a0, a0, <mask>", {"ref_t01","rv_andi",0,0}, "Stage 2 · 2×1 Soft", "refresh.html" },
+    { "ref_t03", SK_KIND_LEVEL, SK_GAME_REFRESH, 1, 0, 3, 36, 37, 5, "R2 · Byte Strip (1×8)",    "4×1 Soft board · Set stuck-at-0 byte with ori.", "ori a0, a0, <mask>", {"ref_t02","rv_ori",0,0}, "Stage 3 · 4×1 Soft", "refresh.html" },
+    { "ref_t04", SK_KIND_LEVEL, SK_GAME_REFRESH, 2, 0, 4, 41, 42, 6, "R3 · Single Cell R/W",     "4×1 Soft board · First lw/xori/sw memory round-trip.", "lw/xori/sw 0(a0)", {"ref_t03","rv_lw","rv_sw",0}, "Stage 4 · 4×1 lw/sw", "refresh.html" },
+    { "ref_t05", SK_KIND_LEVEL, SK_GAME_REFRESH, 3, 0, 5, 27, 28, 3, "R4 · 4×4 Loop + Deep",     "4×4 board + ◆ Deep (2-hit) · First counted bne loop.", "bne a2, x0, -5", {"ref_t04","rv_bne",0,0}, "Stage 5 · 4×4 + Deep", "refresh.html" },
+    { "ref_t06", SK_KIND_LEVEL, SK_GAME_REFRESH, 3, 0, 6, 30, 30, 3, "R5 · L1 Framebuffer",      "4×4 board · Dual-pointer (a0+a4) xor emblem repair.", "xor t0, t0, t1", {"ref_t05","rv_xor",0,0}, "Stage 6 · 16×16 FB", "refresh.html" },
+    { "ref_t07", SK_KIND_LEVEL, SK_GAME_REFRESH, 4, 0, 7, 26, 27, 3, "R6 · 8×8 Holes + Macros",  "8×8 board + ✕ Short & ⇄ Toggle · lbu + beq skip + Macros.", "beq t0, x0, +5", {"ref_t06","rv_lbu","rv_beq",0}, "Stage 7 · 8×8 + Short/Toggle", "refresh.html" },
+    { "ref_t08", SK_KIND_LEVEL, SK_GAME_REFRESH, 5, 0, 8, 37, 38, 5, "R7 · Shift Array + Leaky", "8×8 + ⚡ Leaky & ★ Dense · 8-bit binary srli loop.", "srli t0, t0, <sh>", {"ref_t07","rv_srli",0,0}, "Stage 8 · Leaky/Dense", "refresh.html" },
+    { "ref_t09", SK_KIND_LEVEL, SK_GAME_REFRESH, 5, 0, 9, 37, 38, 5, "R8 · Ring Buffer (16×32)", "8×8 + TICKS/blt · andi 15 wrap + slli 2 stride.", "slli t1, t1, 2", {"ref_t08","rv_slli","rv_blt",0}, "Stage 9 · Ring Wrap", "refresh.html" },
+    { "ref_t10", SK_KIND_LEVEL, SK_GAME_REFRESH, 6, 0, 10, 44, 45, 6, "R9 · Remap + Functions",   "Dual-Bank + ∞ Coupled · Indirect a5 + jal/ret functions.", "jal ra, fix_word", {"ref_t09","rv_jal","rv_jalr",0}, "Stage 10 · Coupled + Funcs", "refresh.html" },
+    { "ref_t11", SK_KIND_LEVEL, SK_GAME_REFRESH, 6, 0, 11, 30, 30, 3, "T11 · UART Telemetry",     "8N1 diagnostic beacon with XOR checksum.", "sw t1, UART(gp)", {"ref_t10","rv_xor",0,0}, "Solve UART Bus puzzle", "refresh.html" },
+    { "ref_t12", SK_KIND_LEVEL, SK_GAME_REFRESH, 6, 0, 12, 36, 36, 5, "T12 · RX Ring Buffer",     "16-word circular buffer with andi 15 wrap.", "andi t1, t1, 15", {"ref_t11","rv_andi",0,0}, "Recover T12 bytes", "refresh.html" },
+    { "ref_t13", SK_KIND_LEVEL, SK_GAME_REFRESH, 7, 0, 13, 44, 45, 6, "T13 · Call Stack Frame",   "Nested calls, 256B stack & calling-convention coach.", "jal ra, fn; ret", {"ref_t12","rv_jalr",0,0}, "Recover T13 bytes", "refresh.html" },
+    { "ref_t14", SK_KIND_LEVEL, SK_GAME_REFRESH, 7, 0, 14, 41, 45, 6, "T14 · Free-List Map",      "Dynamic memory block linked-list in RAM.", "lw a0, 4(a0)", {"ref_t13","lvl_chains",0,0}, "Recover T14 bytes", "refresh.html" },
+    { "ref_t15", SK_KIND_LEVEL, SK_GAME_REFRESH, 8, 0, 15, 57, 61, 9, "T15 · Timer IRQ",          "Periodic timer interrupt with register save/restore.", "", {"ref_t14","ext_mret",0,0}, "Recover T15 bytes", "refresh.html" },
+    { "ref_t16", SK_KIND_LEVEL, SK_GAME_REFRESH, 8, 0, 16, 57, 61, 9, "T16 · Dual-Core AMO",      "Second repair bot + atomic shared counter.", "amoadd.w", {"ref_t15","ext_a",0,0}, "Recover T16 bytes", "refresh.html" },
+    { "ref_t17", SK_KIND_LEVEL, SK_GAME_REFRESH, 9, 0, 17, 62, 66, 10, "T17 · mul + Fan PWM",      "Hardware multiplier closed-loop cooling.", "mul", {"ref_t16","ext_m",0,0}, "Recover T17 bytes", "refresh.html" },
+    { "ref_t18", SK_KIND_LEVEL, SK_GAME_REFRESH, 9, 0, 18, 46, 51, 7, "T18 · SIMD Vector",        "4-lane parallel repair sweep (SWAR / RVV).", "vadd.vv", {"ref_t17","ext_v",0,0}, "Recover T18 bytes", "refresh.html" },
+    { "ref_t19", SK_KIND_LEVEL, SK_GAME_REFRESH, 10,0, 19, 62, 66, 10, "T19 · ECC + Flash",        "Hamming parity repair & erase-before-write Flash.", "", {"ref_t18",0,0,0}, "Recover T19 bytes", "refresh.html" },
+    { "ref_t20", SK_KIND_LEVEL, SK_GAME_REFRESH, 10,0, 20, 62, 66, 10, "T20 · CPU Boot DMA",       "DMA burst engine + CPU boot: restore mainframe.", "", {"ref_t19",0,0,0}, "Final Refresh Tier", "refresh.html" },
 
     /* --- Hardware Upgrades U1..U14 (#49) with Data Sheet links --- */
     { "upg_u01", SK_KIND_UPGRADE, SK_GAME_REFRESH, 4, 0, 7,  NL, NL, NL, "U1 · I2C Dual Probe",    "2-cell repair via I2C ROM driver.", "", {"ref_t07",0,0,0}, "Unlock T07", "refresh.html" },
@@ -240,15 +241,16 @@ u32 skills_validate_dag(void) {
  * maps to a valid existing puzzle in index.html (0..SKILL_MAX_PUZ). */
 u8 skills_puzzle_chapter(u8 p) {
     if (p >= 5u && p <= 25u) return 0u;
-    if (p <= 4u)             return 1u;
-    if (p >= 26u && p <= 30u) return 2u;
-    if (p >= 31u && p <= 35u) return 3u;
-    if (p >= 36u && p <= 40u) return 4u;
-    if (p >= 41u && p <= 45u) return 5u;
-    if (p >= 46u && p <= 51u) return 6u;
-    if (p >= 52u && p <= 56u) return 7u;
-    if (p >= 57u && p <= 61u) return 8u;
-    if (p >= 62u && p <= 66u) return 9u;
+    if (p >= 67u && p <= 73u) return 1u;
+    if (p <= 4u)             return 2u;
+    if (p >= 26u && p <= 30u) return 3u;
+    if (p >= 31u && p <= 35u) return 4u;
+    if (p >= 36u && p <= 40u) return 5u;
+    if (p >= 41u && p <= 45u) return 6u;
+    if (p >= 46u && p <= 51u) return 7u;
+    if (p >= 52u && p <= 56u) return 8u;
+    if (p >= 57u && p <= 61u) return 9u;
+    if (p >= 62u && p <= 66u) return 10u;
     return SKILL_NO_LESSON;
 }
 

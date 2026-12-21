@@ -14,9 +14,9 @@ import { createBubbles } from './bubbles.js?v=20261217.104';
 import { createGrid } from './grid.js?v=20261215.23';
 import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
-import { createWorld, createPlatformer } from './world.js?v=20261215.23';
+import { createWorld, createPlatformer } from './world.js?v=20261221.213';
 import { createMiniGames } from './minigames.js?v=20261217.118';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261220.199';
+import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261221.213';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill,
@@ -30,7 +30,7 @@ const STORE = 'burnout.v1';
 const THEMES = ['soft', 'focus', 'neon'];       // index = THEME_* in C
 const CHROME = ['#FFF8EF', '#11141B', '#05060B'];
 const HISTORY_CAP = 2000;          // persisted events
-const PARTS = ['REG', 'PC', 'DEC', 'ALU', 'RAM', 'SIMD', 'CACHE', 'IRQ', 'BOOT'];
+const PARTS = ['GATES', 'REG', 'PC', 'DEC', 'ALU', 'RAM', 'SIMD', 'CACHE', 'IRQ', 'BOOT'];
 const RES_WORKS = 1, RES_LINES = 2, RES_CYCLES = 4, RES_BONUS = 8;
 const OPK_REG = 1, OPK_IMM = 2, OPK_LABEL = 3, OPK_VREG = 4, OPK_CSR = 5;
 const RUN_READY = 0, RUN_DONE = 1, RUN_ERROR = 2;
@@ -134,15 +134,16 @@ function parseRefreshDeepLink() {
 const refreshDeepLink = parseRefreshDeepLink();
 const CHAPTER_DOMAINS = [
   'registers_alu', // Ch 0 Boot
-  'registers_alu', // Ch 1 Regs
-  'control_flow',  // Ch 2 PC / Branches
-  'binary_bits',   // Ch 3 Decoder / 32-bit
-  'bitwise_ops',   // Ch 4 ALU / Bitwise
-  'memory_ptrs',   // Ch 5 RAM / lw sw
-  'simd_vector',   // Ch 6 SIMD / Vector
-  'pipeline_hw',   // Ch 7 Pipeline
+  'bitwise_ops',   // Ch 1 Logic Gates
+  'registers_alu', // Ch 2 Regs
+  'control_flow',  // Ch 3 PC / Branches
+  'binary_bits',   // Ch 4 Decoder / 32-bit
+  'bitwise_ops',   // Ch 5 ALU / Bitwise
+  'memory_ptrs',   // Ch 6 RAM / lw sw
+  'simd_vector',   // Ch 7 SIMD / Vector
   'pipeline_hw',   // Ch 8 Cache
-  'pipeline_hw',   // Ch 9 Boot
+  'pipeline_hw',   // Ch 9 IRQ
+  'pipeline_hw',   // Ch 10 Boot
 ];
 function recordLearnedPuzzle(p) {
   try {
@@ -151,7 +152,7 @@ function recordLearnedPuzzle(p) {
     const set = new Set(Array.isArray(arr) ? arr : []);
     set.add(p);
     localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(set)));
-    const ch = ex ? Math.max(0, Math.min(9, ex.puzzle_chapter(p) | 0)) : 0;
+    const ch = ex ? Math.max(0, Math.min(10, ex.puzzle_chapter(p) | 0)) : 0;
     const rewardBytes = 20 + ch * 8;
     earnSharedBytes(rewardBytes, 'campaign', {
       idempotencyKey: `campaign:p_${p}`,
@@ -171,7 +172,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261215.23');
+    C = await loadCore('core.wasm?v=20261221.213');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -186,7 +187,7 @@ async function main() {
   for (let i = 0; i < ex.puzzle_count(); i++) {
     const ch = ex.puzzle_chapter(i);
     if (ch === 0) { if (!nLessons) bootFirst = i; nLessons = Math.max(nLessons, ex.puzzle_lesson(i) + 1); }
-    else if (ch === 1) ch1Last = i;
+    else if (ch === 2) ch1Last = i;
   }
   sfx = createSfx({ ex, look: () => ex.theme_get(), store: () => save.bits, persist, onChange: syncSoundBtn });
   lockin = createLockin({ ex, prefix: 'lockin_', sfx });
@@ -261,7 +262,7 @@ function bind() {
     if (r >= 0 && r <= 2 && first + r !== p) selectPuzzle(first + r);
   });
   $('ch-map').addEventListener('click', openWorld);
-  for (let ch = 0; ch <= 9; ch++) {
+  for (let ch = 0; ch <= 10; ch++) {
     const el = $('ch-' + ch);
     if (el) el.addEventListener('click', () => openChapter(ch));
   }
@@ -361,7 +362,7 @@ function applyChapter() {
   $('ch-bub').classList.toggle('on', bubOn);
   $('ch-grid').classList.toggle('on', gridOn);
   $('ch-mg').classList.toggle('on', mgOn);
-  for (let ch = 0; ch <= 9; ch++) {
+  for (let ch = 0; ch <= 10; ch++) {
     const el = $('ch-' + ch);
     if (el) el.classList.toggle('on', !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
   }
@@ -427,7 +428,7 @@ function chapterSolved(ch) {
   const list = chapterPuzzles(ch);
   return list.length > 0 && list.every((i) => !!(ex.stars_get(i) & RES_WORKS));
 }
-function allSolved() { for (let ch = 1; ch <= 9; ch++) if (!chapterSolved(ch)) return false; return true; }
+function allSolved() { for (let ch = 1; ch <= 10; ch++) if (!chapterSolved(ch)) return false; return true; }
 function renderBoard() {
   renderTabs();
   const ol = $('board'); ol.replaceChildren();
@@ -456,7 +457,7 @@ function renderPuzzles() {
     const m = ex.stars_get(i);
     chip.querySelector('.cn').textContent = String(idx + 1);
     chip.querySelector('.ct').textContent = C.s('puzzle_title', i);
-    chip.querySelector('.cs').textContent = starText(m, i === ch1Last || i === 30 || i === 40 || i === 45 || i === 51 || i === 56 || i === 61 || i === 66);
+    chip.querySelector('.cs').textContent = starText(m, i === 73 || i === ch1Last || i === 30 || i === 40 || i === 45 || i === 51 || i === 56 || i === 61 || i === 66);
     chip.classList.toggle('on', i === cur);
     chip.classList.toggle('solved', !!(m & RES_WORKS));
     chip.setAttribute('aria-current', i === cur ? 'true' : 'false');
@@ -794,9 +795,9 @@ function showResult(r, msg, before) {
       nodes.push(buildLevelLeaderboardNode({ level: p, cycles: ex.check_cycles(), size: nW, words, ver: '20261215.23' }));
     }
   }
-  if (ok && curCh === 9 && lastInCh) {
-    nodes.push(h('p', 'result-msg', '🎉 Computer fully repaired! All 9 parts are back online.'));
-  } else if (ok && lastInCh && curCh >= 1 && curCh < 9) {
+  if (ok && curCh === 10 && lastInCh) {
+    nodes.push(h('p', 'result-msg', '🎉 Computer fully repaired! All 10 parts are back online.'));
+  } else if (ok && lastInCh && curCh >= 1 && curCh < 10) {
     const nextChBtn = h('button', 'btn wide', 'Next chapter (' + (curCh + 1) + ' · ' + PARTS[curCh] + ') →');
     nextChBtn.addEventListener('click', () => { closeSheet(); openChapter(curCh + 1); });
     nodes.push(nextChBtn);
@@ -1018,7 +1019,7 @@ function openModesSheet() {
   addBtn('Chains 🔗', () => { location.href = 'chains.html?v=20261215.23'; }, false);
   addBtn('🌳 Skills', () => { location.href = 'skills.html?v=20261215.23'; }, false);
   addBtn('🎮 Mini', () => openMiniGames('odo'), mgOn);
-  for (let ch = 1; ch <= 9; ch++) {
+  for (let ch = 1; ch <= 10; ch++) {
     addBtn(ch + ' · ' + PARTS[ch - 1], () => openChapter(ch), !boot && !bitsOn && !bubOn && !gridOn && !worldOn && !mgOn && curCh === ch);
   }
   openSheet('Switch Mode', [body], 'Close', 'modes');
@@ -1245,7 +1246,7 @@ function renderBootCard() {
 }
 function nextInfo() {
   const p = ex.puzzle_index(), q = p + 1;
-  if (q >= ex.puzzle_count() || ex.puzzle_chapter(q) !== 0) return { to: 0, label: 'Chapter 1' };
+  if (q >= ex.puzzle_count() || ex.puzzle_chapter(q) !== 0) return { to: 67, label: 'Chapter 1 · Gates' };
   if (ex.puzzle_lesson(q) !== ex.puzzle_lesson(p)) return { to: q + (2 - ex.puzzle_round(q)), label: 'Next lesson' };
   return { to: q, label: ['Watch', 'Copy', 'Do'][ex.puzzle_round(q)] };
 }

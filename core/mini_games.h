@@ -17,7 +17,7 @@ void sfx_push(SfxQ *q, u32 id);
 u32  sfx_pop(SfxQ *q);
 
 /* ---------- #9: Overworld chapter map ---------- */
-#define WORLD_AREAS 9u
+#define WORLD_AREAS 10u
 typedef struct { u32 area; u32 unlocked_mask; } Overworld;
 
 /* ---------- #11: Odometer (overflow & two's complement) ---------- */
@@ -102,19 +102,29 @@ void mb_mc_start(MiniMc *m, u32 challenge);
 u32  mb_mc_set(MiniMc *m, u32 field, u32 value);
 u32  mb_mc_done(const MiniMc *m);
 
-/* ---------- Chapter 4 Puzzle 5: 1-bit full adder gate simulator ---------- */
+/* ---------- Chapter 1 (Logic Gates) & Chapter 5 (Full Adder) gate simulator ---------- */
 enum { GATE_NONE = 0, GATE_XOR = 1, GATE_AND = 2, GATE_OR = 3 };
+enum {
+    GATE_CHAL_AND        = 0u, /* 2-in (A,B), 1-out: Out = A & B */
+    GATE_CHAL_OR         = 1u, /* 2-in (A,B), 1-out: Out = A | B */
+    GATE_CHAL_XOR        = 2u, /* 2-in (A,B), 1-out: Out = A ^ B */
+    GATE_CHAL_HALF_ADDER = 3u, /* 2-in (A,B), 2-out: Sum = A^B, Cout = A&B */
+    GATE_CHAL_SUM3       = 4u, /* 3-in (A,B,Cin), 1-out: Sum = A^B^Cin */
+    GATE_CHAL_CARRY3     = 5u, /* 3-in (A,B,Cin), 1-out: Cout = (A&B)|(Cin&(A^B)) */
+    GATE_CHAL_FULL_ADDER = 6u  /* 3-in (A,B,Cin), 2-out: Sum & Cout */
+};
 #define MAX_GATES 8u
 typedef struct { u8 kind, in1, in2; } Gate; /* inputs: 0=A, 1=B, 2=Cin, 3..10 = gate 0..7 */
 typedef struct {
     u32  ngates;
     Gate g[MAX_GATES];
-    u8   out_sum;   /* wire index for Sum */
-    u8   out_cout;  /* wire index for Cout */
+    u8   out_sum;   /* wire index for primary output (Out / Sum / Cout) */
+    u8   out_cout;  /* wire index for secondary output (Cout on 2-out challenges) */
 } GateSim;
 void gate_reset(GateSim *s);
 u32  gate_add(GateSim *s, u32 kind, u32 in1, u32 in2);
 void gate_set_out(GateSim *s, u32 sum_w, u32 cout_w);
+u32  gate_eval_challenge(const GateSim *s, u32 chal); /* returns 1 if all truth-table rows match */
 u32  gate_eval_full_adder(const GateSim *s); /* returns 1 if all 8 truth-table rows match */
 
 /* ---------- Chapter 7: Cache controller simulator ---------- */

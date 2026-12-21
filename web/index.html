@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="index_nk.css?v=20261221.202">
 <link rel="stylesheet" href="themes.css?v=20261221.203">
 <script type="module" src="index_nk.js?v=20261217.125"></script>
-<script type="module" src="app.js?v=20261221.211"></script>
+<script type="module" src="app.js?v=20261221.213"></script>
 </head>
 <body>
 <canvas id="bloom" aria-hidden="true"></canvas>
@@ -98,51 +98,56 @@
       </a>
     </nav>
 
-    <!-- Single-Branch Hardware Chapter Progression Tree (1 Regs -> 2 PC -> ... -> 9 Boot) -->
+    <!-- Single-Branch Hardware Chapter Progression Tree (1 Gates -> 2 Regs -> ... -> 10 Boot) -->
     <nav id="chapters" class="chapters" aria-label="Hardware chapter progression">
       <button id="ch-1" class="chtab ch-node" type="button" data-ch="1">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9.5h18M3 14.5h18M9 4v16" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="11" y="6" width="8" height="2" fill="currentColor"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">1 · Regs</span><span class="ch-sub mono">RF</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8h4M2 16h4M18 12h4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 5h5a7 7 0 0 1 0 14H6V5Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">1 · Gates</span><span class="ch-sub mono">LOG</span></span>
       </button>
       <span class="ch-link" data-after-ch="1" aria-hidden="true"></span>
       <button id="ch-2" class="chtab ch-node" type="button" data-ch="2">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="12" height="14" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 9h6M6 12h6M6 15h4M15 12h6M18 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">2 · PC</span><span class="ch-sub mono">JMP</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 9.5h18M3 14.5h18M9 4v16" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="11" y="6" width="8" height="2" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">2 · Regs</span><span class="ch-sub mono">RF</span></span>
       </button>
       <span class="ch-link" data-after-ch="2" aria-hidden="true"></span>
       <button id="ch-3" class="chtab ch-node" type="button" data-ch="3">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v12M13 6v12M17 6v12" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="4.5" y="9" width="2" height="6" fill="currentColor"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">3 · Dec</span><span class="ch-sub mono">32b</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="12" height="14" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M6 9h6M6 12h6M6 15h4M15 12h6M18 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">3 · PC</span><span class="ch-sub mono">JMP</span></span>
       </button>
       <span class="ch-link" data-after-ch="3" aria-hidden="true"></span>
       <button id="ch-4" class="chtab ch-node" type="button" data-ch="4">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="4,4 11,4 14,9 17,4 20,4 16,20 8,20" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 14h5M12 11.5v5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">4 · ALU</span><span class="ch-sub mono">OPS</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 6v12M13 6v12M17 6v12" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="4.5" y="9" width="2" height="6" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">4 · Dec</span><span class="ch-sub mono">32b</span></span>
       </button>
       <span class="ch-link" data-after-ch="4" aria-hidden="true"></span>
       <button id="ch-5" class="chtab ch-node" type="button" data-ch="5">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h20v10h-8v-2h-4v2H2V7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="9.5" width="3" height="4.5" fill="currentColor"/><rect x="9.5" y="9.5" width="3" height="4.5" fill="currentColor"/><rect x="16.5" y="9.5" width="3" height="4.5" fill="currentColor"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">5 · RAM</span><span class="ch-sub mono">MEM</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="4,4 11,4 14,9 17,4 20,4 16,20 8,20" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 14h5M12 11.5v5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">5 · ALU</span><span class="ch-sub mono">OPS</span></span>
       </button>
       <span class="ch-link" data-after-ch="5" aria-hidden="true"></span>
       <button id="ch-6" class="chtab ch-node" type="button" data-ch="6">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="8" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="18" y="4" width="3" height="16" fill="currentColor"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">6 · SIMD</span><span class="ch-sub mono">4×W</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 7h20v10h-8v-2h-4v2H2V7Z" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="4.5" y="9.5" width="3" height="4.5" fill="currentColor"/><rect x="9.5" y="9.5" width="3" height="4.5" fill="currentColor"/><rect x="16.5" y="9.5" width="3" height="4.5" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">6 · RAM</span><span class="ch-sub mono">MEM</span></span>
       </button>
       <span class="ch-link" data-after-ch="6" aria-hidden="true"></span>
       <button id="ch-7" class="chtab ch-node" type="button" data-ch="7">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h10v8h6v8H4V4Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 12h10M9 4v16" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="16" y="5" width="4" height="4" fill="currentColor"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">7 · Cache</span><span class="ch-sub mono">L1</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="8" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="13" y="4" width="4" height="16" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="18" y="4" width="3" height="16" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">7 · SIMD</span><span class="ch-sub mono">4×W</span></span>
       </button>
       <span class="ch-link" data-after-ch="7" aria-hidden="true"></span>
       <button id="ch-8" class="chtab ch-node" type="button" data-ch="8">
-        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14h4l2-7 3 12 3-9 2 4h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">8 · IRQ</span><span class="ch-sub mono">ISR</span></span>
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h10v8h6v8H4V4Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 12h10M9 4v16" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="16" y="5" width="4" height="4" fill="currentColor"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">8 · Cache</span><span class="ch-sub mono">L1</span></span>
       </button>
       <span class="ch-link" data-after-ch="8" aria-hidden="true"></span>
       <button id="ch-9" class="chtab ch-node" type="button" data-ch="9">
+        <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14h4l2-7 3 12 3-9 2 4h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="miter"/></svg>
+        <span class="ch-meta"><span class="ch-lbl">9 · IRQ</span><span class="ch-sub mono">ISR</span></span>
+      </button>
+      <span class="ch-link" data-after-ch="9" aria-hidden="true"></span>
+      <button id="ch-10" class="chtab ch-node" type="button" data-ch="10">
         <svg class="ch-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v3M12 2v3M16 2v3M8 19v3M12 19v3M16 19v3M2 8h3M2 12h3M2 16h3M19 8h3M19 12h3M19 16h3" fill="none" stroke="currentColor" stroke-width="1.3"/><rect x="5" y="5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"/><polygon points="13,8 9.5,12.5 12,12.5 11,16 14.5,11.5 12,11.5" fill="currentColor"/></svg>
-        <span class="ch-meta"><span class="ch-lbl">9 · Boot</span><span class="ch-sub mono">CPU</span></span>
+        <span class="ch-meta"><span class="ch-lbl">10 · Boot</span><span class="ch-sub mono">CPU</span></span>
       </button>
     </nav>
 
