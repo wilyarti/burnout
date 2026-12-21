@@ -14,6 +14,8 @@ const MP_PARAMS = new URLSearchParams(window.location.search);
 const IS_MP_CHILD = MP_PARAMS.get('mp') === '1';
 const MP_SLOT = MP_PARAMS.get('slot') === '2' ? 2 : 1;
 const MP_INIT_USER = MP_PARAMS.has('user') ? MP_PARAMS.get('user') : null;
+const MP_INIT_MODE = MP_PARAMS.has('mode') ? Number(MP_PARAMS.get('mode')) : null;
+const MP_AUTOSTART = MP_PARAMS.get('autostart') === '1';
 const IS_STANDALONE = MP_PARAMS.get('standalone') === '1';
 const LANES = 5;
 const FIELD_W = 560;
@@ -2790,6 +2792,9 @@ async function boot() {
   typedPtrU8 = W.bcw_typed_ptr();
 
   hydrateSaveIntoWasm();
+  if (IS_MP_CHILD && MP_INIT_MODE !== null && Number.isFinite(MP_INIT_MODE)) {
+    W.bcw_set_game_mode(MP_INIT_MODE % 5);
+  }
   glRenderer = createBitsCrushGL(glCanvas);
   resizeStage();
 
@@ -2800,6 +2805,12 @@ async function boot() {
   }
 
   renderPassivesUI();
+  if (IS_MP_CHILD && MP_AUTOSTART) {
+    $('bcx-overlay').hidden = true;
+    W.bcw_start_run();
+    prevPhase = PHASE_PLAYING;
+    prevTotalClears = 0;
+  }
   syncHudAndKeys();
   requestAnimationFrame(tick);
 }
@@ -3405,11 +3416,35 @@ function dispatchGamepadTokenToPlayer(playerKey, slot, padIndex, token, isDown) 
   }
 }
 
-function openKeysModal() {
-  if (!mpHostOpen && W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+let mpSetupMode = 0;
+let keysModalPurpose = 'keys'; // 'keys' | '2p'
+
+function openKeysModal(purpose = 'keys') {
+  // Never allow changing keys while an active 2P split-screen match is running
+  if (IS_MP_CHILD || mpHostOpen) return;
+  if (purpose === '2p' && !isWideScreen()) return;
+  keysModalPurpose = purpose;
+  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
   $('bcx-settings-modal').hidden = true;
   bindCapture = null;
   lastGpStatusSig = '';
+
+  const is2p = purpose === '2p';
+  const titleEl = $('bcx-keys-title');
+  if (titleEl) titleEl.textContent = is2p ? '👥 2P MATCH SETUP · PROFILES & KEYS' : '🎮 CONFIG KEYS · P1 & P2';
+  if ($('bcx-mp-setup-mode')) $('bcx-mp-setup-mode').hidden = !is2p;
+  if ($('bcx-mp-launch-btn')) $('bcx-mp-launch-btn').hidden = !is2p;
+  if ($('bcx-keys-done')) $('bcx-keys-done').hidden = is2p;
+  document.querySelectorAll('.bcx-mp-only-ctrl').forEach((el) => { el.hidden = !is2p; });
+
+  if (is2p) {
+    mpSetupMode = W ? W.bcw_game_mode() : 0;
+    document.querySelectorAll('.bcx-mp-mode-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', Number(btn.dataset.mpMode) === mpSetupMode);
+    });
+    populateMpUserSelects();
+  }
+
   renderPadSelects();
   renderBindLists();
   $('bcx-keys-modal').hidden = false;
@@ -3418,6 +3453,7 @@ function openKeysModal() {
 function closeKeysModal() {
   bindCapture = null;
   saveKeybinds();
+  keysModalPurpose = 'keys';
   $('bcx-keys-modal').hidden = true;
   if (!mpHostOpen && W && W.bcw_phase() === PHASE_PAUSED) {
     W.bcw_set_paused(0);
@@ -3427,10 +3463,24 @@ function closeKeysModal() {
 }
 
 function wireKeyConfigEvents() {
-  $('bcx-keys-btn')?.addEventListener('click', openKeysModal);
-  $('bcx-ov-keys-btn')?.addEventListener('click', openKeysModal);
-  $('bcx-set-keys-btn')?.addEventListener('click', openKeysModal);
-  $('bcx-mp-keys-btn')?.addEventListener('click', openKeysModal);
+  $('bcx-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  $('bcx-ov-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  $('bcx-set-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  document.querySelectorAll('.bcx-mp-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mpSetupMode = Number(btn.dataset.mpMode) || 0;
+      document.querySelectorAll('.bcx-mp-mode-btn').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.mpMode) === mpSetupMode);
+      });
+    });
+  });
+  $('bcx-mp-launch-btn')?.addEventListener('click', () => {
+    bindCapture = null;
+    saveKeybinds();
+    $('bcx-keys-modal').hidden = true;
+    keysModalPurpose = 'keys';
+    launchMultiplayerMatch();
+  });
   $('bcx-keys-close')?.addEventListener('click', closeKeysModal);
   $('bcx-keys-done')?.addEventListener('click', closeKeysModal);
   $('bcx-keys-reset')?.addEventListener('click', () => {
@@ -3503,20 +3553,28 @@ function routeMultiplayerKey(code, down) {
 }
 
 function openMultiplayer() {
+  openKeysModal('2p');
+}
+
+function launchMultiplayerMatch() {
   if (IS_MP_CHILD || !isWideScreen()) return;
   if (W) {
     if (W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
     persistWasmSave();
   }
   stopMusicLoop();
-  populateMpUserSelects();
   const u1 = $('bcx-mp-user-1')?.value || '';
   const u2 = $('bcx-mp-user-2')?.value || '';
+  if ($('bcx-mp-p1-name')) $('bcx-mp-p1-name').textContent = u1 || 'Guest';
+  if ($('bcx-mp-p2-name')) $('bcx-mp-p2-name').textContent = u2 || 'Guest';
+  if ($('bcx-mp-title')) $('bcx-mp-title').textContent = `2P · ${MODE_LABELS[mpSetupMode] || 'BITS CRUSH'}`;
   const mkUrl = (slot, user) => {
     const u = new URL(window.location.href);
     u.searchParams.set('mp', '1');
     u.searchParams.set('slot', String(slot));
     u.searchParams.set('user', user);
+    u.searchParams.set('mode', String(mpSetupMode));
+    u.searchParams.set('autostart', '1');
     return u.toString();
   };
   $('bcx-mp-frame-1').src = mkUrl(1, u1);

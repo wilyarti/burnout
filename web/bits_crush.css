@@ -1968,3 +1968,54 @@ body.is-standalone .bcx-back { display: none !important; }
     max-width: none;
   }
 }
+
+/* Locked 2P child settings & unified 2P setup screen */
+body.is-mp-child #bcx-set-keys-row,
+body.is-mp-child #bcx-set-user-row,
+body.is-mp-child #bcx-user-btn {
+  display: none !important;
+}
+.bcx-mp-player-name {
+  font-weight: 800;
+  font-size: 13px;
+  color: #fff;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bcx-mp-setup-mode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: rgba(255, 61, 180, 0.1);
+  border: 1px solid rgba(255, 61, 180, 0.35);
+}
+.bcx-mp-setup-mode[hidden] { display: none !important; }
+.bcx-mp-setup-lbl {
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #ffb3e6;
+}
+.bcx-mp-mode-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.bcx-mp-mode-btn.is-active {
+  border-color: #00ffe6;
+  background: rgba(0, 255, 230, 0.22);
+  color: #fff;
+  box-shadow: 0 0 10px rgba(0, 255, 230, 0.3);
+}
+.bcx-keys-foot-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}

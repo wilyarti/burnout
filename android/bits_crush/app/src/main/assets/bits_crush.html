@@ -13,14 +13,14 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261222.224">
-<script type="module" src="bits_crush.js?v=20261222.224"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261222.225">
+<script type="module" src="bits_crush.js?v=20261222.225"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261222.224" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261222.225" aria-label="Back to Games Hub">←</a>
     <span id="bcx-mp-slot-badge" class="bcx-pill bcx-mp-slot-badge" hidden>P1</span>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
@@ -238,17 +238,16 @@
   <header class="bcx-mp-bar">
     <div class="bcx-mp-player-ctrl">
       <span class="bcx-mp-tag bcx-mp-tag-p1">P1</span>
-      <select id="bcx-mp-user-1" class="bcx-mp-select" aria-label="Player 1 profile"></select>
+      <span id="bcx-mp-p1-name" class="bcx-mp-player-name">Guest</span>
     </div>
     <div class="bcx-mp-center">
-      <span class="bcx-mp-title">🍬 2P SPLIT SCREEN ⚡</span>
-      <button id="bcx-mp-keys-btn" class="bcx-pill" type="button" title="Configure P1 &amp; P2 Keys / NES Controllers">🎮 Keys</button>
-      <button id="bcx-mp-start-both" class="bcx-pill bcx-pill-pink" type="button" title="Start or Restart Both Games">▶ Start Both</button>
+      <span id="bcx-mp-title" class="bcx-mp-title">🍬 2P SPLIT SCREEN ⚡</span>
+      <button id="bcx-mp-start-both" class="bcx-pill bcx-pill-pink" type="button" title="Restart Both Games">↻ Restart Both</button>
     </div>
     <div class="bcx-mp-player-ctrl">
       <span class="bcx-mp-tag bcx-mp-tag-p2">P2</span>
-      <select id="bcx-mp-user-2" class="bcx-mp-select" aria-label="Player 2 profile"></select>
-      <button id="bcx-mp-exit-btn" class="bcx-pill" type="button" title="Exit 2P Split Screen">✕ Exit</button>
+      <span id="bcx-mp-p2-name" class="bcx-mp-player-name">Guest</span>
+      <button id="bcx-mp-exit-btn" class="bcx-pill" type="button" title="Exit 2P Split Screen">✕ Exit 2P</button>
     </div>
   </header>
   <div class="bcx-mp-grid">
@@ -273,27 +272,39 @@
   </div>
 </div>
 
-<!-- 🎮 CONFIG KEYS & NES CONTROLLERS MODAL (P1 + P2) -->
+<!-- 🎮 CONFIG KEYS & UNIFIED 2P SETUP MODAL (P1 + P2) -->
 <div id="bcx-keys-modal" class="bcx-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bcx-keys-title">
   <div class="bcx-modal-card bcx-keys-card">
     <div class="bcx-modal-head">
       <h2 id="bcx-keys-title">🎮 CONFIG KEYS · P1 &amp; P2</h2>
-      <button id="bcx-keys-close" class="bcx-pill" type="button" aria-label="Close key config">✕</button>
+      <button id="bcx-keys-close" class="bcx-pill" type="button" aria-label="Close config">✕</button>
+    </div>
+    <div id="bcx-mp-setup-mode" class="bcx-mp-setup-mode" hidden>
+      <span class="bcx-mp-setup-lbl">MATCH MODE</span>
+      <div class="bcx-mp-mode-pills" role="group" aria-label="2P Match Mode">
+        <button class="bcx-pill bcx-mp-mode-btn is-active" type="button" data-mp-mode="0">🍬 BINARY</button>
+        <button class="bcx-pill bcx-mp-mode-btn" type="button" data-mp-mode="1">📡 MORSE TX</button>
+        <button class="bcx-pill bcx-mp-mode-btn" type="button" data-mp-mode="3">🎧 MORSE RX</button>
+        <button class="bcx-pill bcx-mp-mode-btn" type="button" data-mp-mode="4">🦊 QUICK FOX</button>
+        <button class="bcx-pill bcx-mp-mode-btn" type="button" data-mp-mode="2">⚙️ SHIFT ASM</button>
+      </div>
     </div>
     <div id="bcx-gp-status" class="bcx-gp-status">Scanning USB / Bluetooth controllers… Press any button on your NES pad to wake it.</div>
     <div id="bcx-keys-prompt" class="bcx-keys-prompt" hidden></div>
     <div class="bcx-keys-cols">
-      <section class="bcx-keys-col" aria-label="Player 1 bindings">
+      <section class="bcx-keys-col" aria-label="Player 1 setup">
         <div class="bcx-keys-col-head">
           <span class="bcx-mp-tag bcx-mp-tag-p1">PLAYER 1</span>
+          <select id="bcx-mp-user-1" class="bcx-mp-select bcx-mp-only-ctrl" aria-label="Player 1 profile" hidden></select>
           <select id="bcx-pad-sel-p1" class="bcx-mp-select" aria-label="Player 1 Gamepad"></select>
           <button id="bcx-wizard-p1" class="bcx-pill bcx-pill-cyan" type="button" title="Bind all 6 NES/Keyboard actions in order">⚡ Bind All</button>
         </div>
         <div id="bcx-bind-list-p1" class="bcx-bind-list"></div>
       </section>
-      <section class="bcx-keys-col" aria-label="Player 2 bindings">
+      <section class="bcx-keys-col" aria-label="Player 2 setup">
         <div class="bcx-keys-col-head">
           <span class="bcx-mp-tag bcx-mp-tag-p2">PLAYER 2</span>
+          <select id="bcx-mp-user-2" class="bcx-mp-select bcx-mp-only-ctrl" aria-label="Player 2 profile" hidden></select>
           <select id="bcx-pad-sel-p2" class="bcx-mp-select" aria-label="Player 2 Gamepad"></select>
           <button id="bcx-wizard-p2" class="bcx-pill bcx-pill-pink" type="button" title="Bind all 6 NES/Keyboard actions in order">⚡ Bind All</button>
         </div>
@@ -302,7 +313,10 @@
     </div>
     <div class="bcx-keys-foot">
       <button id="bcx-keys-reset" class="bcx-pill" type="button">↺ Reset Defaults</button>
-      <button id="bcx-keys-done" class="bcx-btn bcx-btn-candy" type="button">✓ SAVE &amp; CLOSE</button>
+      <div class="bcx-keys-foot-right">
+        <button id="bcx-keys-done" class="bcx-btn bcx-btn-candy" type="button">✓ SAVE &amp; CLOSE</button>
+        <button id="bcx-mp-launch-btn" class="bcx-btn bcx-btn-cyan" type="button" hidden>▶ LAUNCH 2P MATCH</button>
+      </div>
     </div>
   </div>
 </div>
@@ -351,11 +365,11 @@
         <span class="bcx-set-lbl">All Audio</span>
         <button id="bcx-sound-btn" class="bcx-pill bcx-set-btn" type="button" aria-pressed="true">🔊 ON</button>
       </div>
-      <div class="bcx-set-row">
+      <div id="bcx-set-user-row" class="bcx-set-row">
         <span class="bcx-set-lbl">Operator Profile</span>
         <button id="bcx-set-user-btn" class="bcx-pill bcx-set-btn" type="button">👤 Switch User</button>
       </div>
-      <div class="bcx-set-row">
+      <div id="bcx-set-keys-row" class="bcx-set-row">
         <span class="bcx-set-lbl">Keys &amp; NES Pads</span>
         <button id="bcx-set-keys-btn" class="bcx-pill bcx-set-btn" type="button">🎮 Config P1/P2</button>
       </div>
