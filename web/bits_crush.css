@@ -610,6 +610,35 @@ html, body {
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.72);
 }
 
+.bcx-overlay.is-win .bcx-ov-card {
+  background: linear-gradient(180deg, rgba(16, 62, 46, 0.98), rgba(9, 28, 24, 0.98));
+  border-color: rgba(52, 211, 153, 0.85);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78), 0 0 34px rgba(52, 211, 153, 0.35);
+}
+.bcx-overlay.is-win .bcx-ov-badge {
+  background: rgba(250, 204, 21, 0.22);
+  border-color: rgba(250, 204, 21, 0.75);
+  color: #fde047;
+}
+.bcx-overlay.is-win .bcx-ov-title {
+  color: #6ee7b7;
+  text-shadow: 0 0 22px rgba(52, 211, 153, 0.65);
+}
+.bcx-overlay.is-loss .bcx-ov-card {
+  background: linear-gradient(180deg, rgba(68, 15, 32, 0.98), rgba(30, 8, 18, 0.98));
+  border-color: rgba(244, 63, 94, 0.82);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.78), 0 0 34px rgba(244, 63, 94, 0.32);
+}
+.bcx-overlay.is-loss .bcx-ov-badge {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.75);
+  color: #fda4af;
+}
+.bcx-overlay.is-loss .bcx-ov-title {
+  color: #fb7185;
+  text-shadow: 0 0 22px rgba(244, 63, 94, 0.6);
+}
+
 .bcx-ov-badge {
   display: inline-block;
   padding: 3px 10px;
