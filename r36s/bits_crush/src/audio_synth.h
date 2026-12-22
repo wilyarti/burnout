@@ -2,9 +2,11 @@
 #define AUDIO_SYNTH_H
 
 /* Real-time 44.1 kHz stereo synthwave soundtrack + 600 Hz CW tone & arcade SFX engine.
- * Lock-free ring/voice triggers + ITU-R CW audio sequencer for MORSE RX copy training. */
+ * Zero powf() in the audio callback (precomputed MIDI LUT) + pthread mutex sync
+ * for glitch-free audio on Linux (PulseAudio/PipeWire/ALSA) and R36S RK3326. */
 
 #include <math.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -59,18 +61,22 @@ typedef struct {
 } audio_engine_t;
 
 static audio_engine_t g_audio;
-
-static float midi_to_hz(int midi) {
-  return 440.0f * powf(2.0f, (float)(midi - 69) / 12.0f);
-}
+static float g_midi_hz[128];
+static pthread_mutex_t g_audio_mu = PTHREAD_MUTEX_INITIALIZER;
 
 static void audio_init_state(void) {
+  pthread_mutex_lock(&g_audio_mu);
   memset(&g_audio, 0, sizeof(g_audio));
   g_audio.music_on = 1;
   g_audio.hat_rng = 0xCAFEBABEu;
+  for (int m = 0; m < 128; m++) {
+    g_midi_hz[m] = 440.0f * powf(2.0f, (float)(m - 69) / 12.0f);
+  }
+  pthread_mutex_unlock(&g_audio_mu);
 }
 
 static void audio_trigger_voice(int type, float freq, float dur, float pan, float gain) {
+  pthread_mutex_lock(&g_audio_mu);
   int slot = 0;
   for (int i = 0; i < MAX_VOICES; i++) {
     if (!g_audio.voices[i].active) { slot = i; break; }
@@ -86,6 +92,7 @@ static void audio_trigger_voice(int type, float freq, float dur, float pan, floa
   v->pan = pan;
   v->gain = gain;
   v->rng = 0x1337u + (uint32_t)(slot * 997);
+  pthread_mutex_unlock(&g_audio_mu);
 }
 
 static void audio_play_cw_dur(float dur, float pan) {
@@ -97,14 +104,18 @@ static void audio_play_cw_dur(float dur, float pan) {
 static void audio_play_dit(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.075f, pan, 0.42f); }
 static inline void audio_play_dah(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.210f, pan, 0.42f); }
 static void audio_play_crush(float pan, int combo) {
-  float base = 523.25f * powf(1.06f, (float)(combo > 8 ? 8 : combo));
-  audio_trigger_voice(VOICE_CRUSH, base, 0.22f, pan, 0.34f);
+  int c = combo > 8 ? 8 : (combo < 0 ? 0 : combo);
+  static const float k_comb_mult[9] = {
+    1.000f, 1.060f, 1.124f, 1.191f, 1.262f, 1.338f, 1.419f, 1.504f, 1.594f
+  };
+  audio_trigger_voice(VOICE_CRUSH, 523.25f * k_comb_mult[c], 0.22f, pan, 0.34f);
 }
 static void audio_play_hit(float pan)   { audio_trigger_voice(VOICE_HIT, 130.0f, 0.26f, pan, 0.45f); }
 static void audio_play_fever(void)      { audio_trigger_voice(VOICE_FEVER, 330.0f, 0.55f, 0.0f, 0.40f); }
 
 static void audio_play_morse_code(const char *code, float unit_s) {
   if (!code || !code[0]) return;
+  pthread_mutex_lock(&g_audio_mu);
   g_audio.rx_playing = 0;
   int len = (int)strlen(code);
   if (len > 7) len = 7;
@@ -117,10 +128,13 @@ static void audio_play_morse_code(const char *code, float unit_s) {
   g_audio.rx_timer = 0.0f;
   g_audio.rx_phase = 0.0f;
   g_audio.rx_playing = 1;
+  pthread_mutex_unlock(&g_audio_mu);
 }
 
 static void audio_stop_morse_rx(void) {
+  pthread_mutex_lock(&g_audio_mu);
   g_audio.rx_playing = 0;
+  pthread_mutex_unlock(&g_audio_mu);
 }
 
 static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
@@ -142,50 +156,54 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
     { 55, 59, 62 }  /* G */
   };
 
+  pthread_mutex_lock(&g_audio_mu);
   for (int i = 0; i < frames; i++) {
     float L = 0.0f, R = 0.0f;
     float cw_sig = 0.0f;
 
     if (g_audio.music_on) {
       g_audio.music_time += dt;
-      float step_f = g_audio.music_time / 0.1171875f;
-      int step = ((int)step_f) % 64;
+      /* Keep music_time wrapped cleanly every 64 steps (7.5s) to avoid float precision drift */
+      if (g_audio.music_time >= 7.5f) g_audio.music_time -= 7.5f;
+      float step_f = g_audio.music_time * 8.5333333f; /* 1 / 0.1171875 */
+      int step = ((int)step_f) & 63;
       float step_frac = step_f - floorf(step_f);
-      int bar = (step / 16) % 4;
+      int bar = (step >> 4) & 3;
 
-      /* Duck music slightly while MORSE RX tone is transmitting for crisp copy */
       float mduck = g_audio.rx_playing ? 0.35f : 1.0f;
 
-      int qstep = step % 4;
+      int qstep = step & 3;
       float kick = 0.0f;
       if (qstep == 0 && step_frac < 0.85f) {
         float kt = step_frac * 0.1171875f;
-        float kf = 135.0f * expf(-kt * 26.0f) + 42.0f;
-        kick = sinf(2.0f * (float)M_PI * kf * kt) * expf(-kt * 16.0f) * 0.24f;
-        g_audio.beat_pulse = expf(-kt * 14.0f);
+        float kenv = expf(-kt * 16.0f);
+        float kf = 135.0f * kenv * kenv + 42.0f;
+        kick = sinf(6.2831853f * kf * kt) * kenv * 0.24f;
+        g_audio.beat_pulse = kenv;
       } else {
         g_audio.beat_pulse *= 0.9994f;
       }
 
       float hat = 0.0f;
-      if ((step % 2) == 1 && step_frac < 0.25f) {
+      if ((step & 1) == 1 && step_frac < 0.25f) {
         g_audio.hat_rng = g_audio.hat_rng * 1664525u + 1013904223u;
         float n = ((float)((int32_t)(g_audio.hat_rng >> 16) & 0x7FFF) / 16384.0f) - 1.0f;
         hat = n * (1.0f - step_frac * 4.0f) * 0.035f;
       }
 
-      int bnote = bass_roots[bar] + ((step % 4 == 2) ? 12 : 0);
-      float bf = midi_to_hz(bnote);
+      int bnote = bass_roots[bar] + ((qstep == 2) ? 12 : 0);
+      float bf = g_midi_hz[bnote];
       g_audio.bass_phase += bf * dt;
       if (g_audio.bass_phase >= 1.0f) g_audio.bass_phase -= 1.0f;
-      float bass_env = expf(-step_frac * 3.8f);
+      float bass_env = 1.0f - step_frac;
+      bass_env *= bass_env;
       float saw = (2.0f * g_audio.bass_phase - 1.0f);
-      float sub = sinf(2.0f * (float)M_PI * g_audio.bass_phase);
+      float sub = sinf(6.2831853f * g_audio.bass_phase);
       float bass = (saw * 0.55f + sub * 0.45f) * bass_env * 0.14f;
 
       float padL = 0.0f, padR = 0.0f;
       for (int c = 0; c < 3; c++) {
-        float pf = midi_to_hz(chords[bar][c]);
+        float pf = g_midi_hz[chords[bar][c]];
         g_audio.pad_phase[c] += pf * dt;
         if (g_audio.pad_phase[c] >= 1.0f) g_audio.pad_phase[c] -= 1.0f;
         float tri = 4.0f * fabsf(g_audio.pad_phase[c] - 0.5f) - 1.0f;
@@ -194,14 +212,15 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         else { padL += tri * 0.022f; padR += tri * 0.032f; }
       }
 
-      int ln = lead_notes[step % 32];
+      int ln = lead_notes[step & 31];
       float lead = 0.0f;
       if (ln > 0) {
-        float lf = midi_to_hz(ln);
+        float lf = g_midi_hz[ln];
         g_audio.lead_phase += lf * dt;
         if (g_audio.lead_phase >= 1.0f) g_audio.lead_phase -= 1.0f;
         float pulse = (g_audio.lead_phase < 0.25f) ? 1.0f : -1.0f;
-        float lenv = expf(-step_frac * 4.5f);
+        float lenv = (1.0f - step_frac);
+        lenv *= lenv * lenv;
         lead = pulse * lenv * 0.055f;
       }
 
@@ -219,11 +238,12 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
       if (!g_audio.rx_in_gap) {
         float ramp = 0.005f;
         float env = 1.0f;
-        if (g_audio.rx_timer < ramp) env = 0.5f * (1.0f - cosf((float)M_PI * g_audio.rx_timer / ramp));
-        else if (g_audio.rx_timer > dur - ramp) env = 0.5f * (1.0f - cosf((float)M_PI * (dur - g_audio.rx_timer) / ramp));
+        if (g_audio.rx_timer < ramp) env = g_audio.rx_timer / ramp;
+        else if (g_audio.rx_timer > dur - ramp) env = (dur - g_audio.rx_timer) / ramp;
+        if (env < 0.0f) env = 0.0f;
         g_audio.rx_phase += 650.0f * dt;
         if (g_audio.rx_phase >= 1.0f) g_audio.rx_phase -= 1.0f;
-        float s = sinf(2.0f * (float)M_PI * g_audio.rx_phase) * env * 0.48f;
+        float s = sinf(6.2831853f * g_audio.rx_phase) * env * 0.48f;
         L += s;
         R += s;
         cw_sig += s;
@@ -255,11 +275,12 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
       if (vc->type == VOICE_CW_TONE) {
         float ramp = 0.005f;
         float env = 1.0f;
-        if (vc->t < ramp) env = 0.5f * (1.0f - cosf((float)M_PI * vc->t / ramp));
-        else if (vc->t > vc->dur - ramp) env = 0.5f * (1.0f - cosf((float)M_PI * (vc->dur - vc->t) / ramp));
+        if (vc->t < ramp) env = vc->t / ramp;
+        else if (vc->t > vc->dur - ramp) env = (vc->dur - vc->t) / ramp;
+        if (env < 0.0f) env = 0.0f;
         vc->phase += vc->freq * dt;
         if (vc->phase >= 1.0f) vc->phase -= 1.0f;
-        s = sinf(2.0f * (float)M_PI * vc->phase) * env * vc->gain;
+        s = sinf(6.2831853f * vc->phase) * env * vc->gain;
         cw_sig += s;
       } else if (vc->type == VOICE_CRUSH) {
         static const float mults[4] = { 1.0f, 1.25f, 1.5f, 2.0f };
@@ -270,21 +291,23 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         if (vc->phase >= 1.0f) vc->phase -= 1.0f;
         float sq = (vc->phase < 0.3f) ? 1.0f : -1.0f;
         float env = (1.0f - vc->t / vc->dur);
-        s = (sq * 0.5f + sinf(2.0f * (float)M_PI * vc->phase) * 0.5f) * env * vc->gain;
+        s = (sq * 0.5f + sinf(6.2831853f * vc->phase) * 0.5f) * env * vc->gain;
       } else if (vc->type == VOICE_HIT) {
         vc->rng = vc->rng * 1664525u + 1013904223u;
         float n = ((float)((int32_t)(vc->rng >> 16) & 0x7FFF) / 16384.0f) - 1.0f;
-        float f = vc->freq * (1.0f - 0.65f * (vc->t / vc->dur));
+        float prog = vc->t / vc->dur;
+        float f = vc->freq * (1.0f - 0.65f * prog);
         vc->phase += f * dt;
         if (vc->phase >= 1.0f) vc->phase -= 1.0f;
-        float env = powf(1.0f - vc->t / vc->dur, 1.6f);
-        s = (sinf(2.0f * (float)M_PI * vc->phase) * 0.65f + n * 0.35f) * env * vc->gain;
+        float env = (1.0f - prog) * (1.0f - prog);
+        s = (sinf(6.2831853f * vc->phase) * 0.65f + n * 0.35f) * env * vc->gain;
       } else if (vc->type == VOICE_FEVER) {
-        float f = vc->freq + 900.0f * (vc->t / vc->dur);
+        float prog = vc->t / vc->dur;
+        float f = vc->freq + 900.0f * prog;
         vc->phase += f * dt;
         if (vc->phase >= 1.0f) vc->phase -= 1.0f;
-        float env = sinf((float)M_PI * (vc->t / vc->dur));
-        s = sinf(2.0f * (float)M_PI * vc->phase) * env * vc->gain;
+        float env = sinf(3.14159265f * prog);
+        s = sinf(6.2831853f * vc->phase) * env * vc->gain;
       }
 
       float gL = (vc->pan <= 0.0f) ? 1.0f : (1.0f - vc->pan * 0.5f);
@@ -303,6 +326,7 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
       g_audio.scope_pos = (g_audio.scope_pos + 1) & (SCOPE_SAMPLES - 1);
     }
   }
+  pthread_mutex_unlock(&g_audio_mu);
 }
 
 #endif /* AUDIO_SYNTH_H */
