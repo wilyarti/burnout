@@ -1,6 +1,7 @@
 // Mutual-Consent WebRTC Voice Chat for Bits Crush Online Multiplayer.
+// Automatic centered popup appears AFTER joining a room with another player.
 // Strict gate: zero microphone access and zero WebRTC signaling until BOTH signed-in
-// (ch-authd) players explicitly confirm via the "Voice Chat Available" popup.
+// (radio.dingbat.app / ch-authd) players explicitly confirm.
 // Strict CSP compliant (zero innerHTML, zero inline styles).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
@@ -16,7 +17,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
   let myAuthenticated = false;
   let roomCode = '';
   let roomPlayers = [];
-  let dismissedForRoom = '';
+  let dismissedKey = '';
   let localAllowed = false;
   let voiceActive = false;
   let muted = false;
@@ -39,46 +40,61 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
     return (roomPlayers || []).filter((p) => p && p.authenticated);
   }
 
-  function getConsentedPeers() {
-    return (roomPlayers || []).filter((p) => p && p.authenticated && p.voice_allowed);
-  }
-
   function renderUI() {
     const promptEl = $('bcx-voice-prompt');
     const promptTitle = $('bcx-voice-prompt-title');
     const promptText = $('bcx-voice-prompt-text');
+    const allowBtn = $('bcx-voice-allow-btn');
+    const signinLink = $('bcx-voice-signin-link');
     const barEl = $('bcx-voice-bar');
     const barLabel = $('bcx-voice-bar-label');
     const muteBtn = $('bcx-voice-mute-btn');
     const endBtn = $('bcx-voice-end-btn');
-    const roomBtn = $('bcx-room-voice-btn');
 
+    const totalPlayers = (roomPlayers || []).length;
     const authPlayers = getAuthPlayers();
-    const eligible = Boolean(roomCode && myAuthenticated && authPlayers.length >= 2);
+    const bothAuthed = Boolean(roomCode && myAuthenticated && authPlayers.length >= 2);
     const otherAsking = authPlayers.find((p) => p.id !== myId && p.voice_allowed);
 
-    if (roomBtn) {
-      roomBtn.hidden = !eligible;
-      if (voiceActive) roomBtn.textContent = '🎙️ Voice Live';
-      else if (localAllowed) roomBtn.textContent = '🎙️ Waiting…';
-      else roomBtn.textContent = '🎙️ Voice Chat';
+    // Popup triggers automatically AFTER a second player joins the room (2+ players present)
+    let promptState = '';
+    if (roomCode && totalPlayers >= 2 && !localAllowed && !voiceActive) {
+      if (bothAuthed) {
+        promptState = otherAsking ? `${roomCode}:invite` : `${roomCode}:ready`;
+      } else if (!myAuthenticated) {
+        promptState = `${roomCode}:signin`;
+      }
     }
 
-    // Show mutual-consent popup only when eligible, not yet allowed, and not dismissed for this room
-    const shouldShowPrompt = eligible && !localAllowed && !voiceActive && (dismissedForRoom !== roomCode || Boolean(otherAsking && dismissedForRoom !== `${roomCode}:asked`));
+    const shouldShowPrompt = Boolean(promptState && dismissedKey !== promptState);
     if (promptEl) {
       promptEl.hidden = !shouldShowPrompt;
       if (shouldShowPrompt) {
-        if (promptTitle) promptTitle.textContent = otherAsking ? '🎙️ Voice Chat Invite' : '🎙️ Voice Chat Available';
-        if (promptText) {
-          promptText.textContent = otherAsking
-            ? `${otherAsking.name} wants to enable voice chat. Allow? Your mic stays off until you confirm.`
-            : 'Both players are signed in via dingbat.app. Allow voice chat? Neither mic turns on until both players confirm.';
+        if (bothAuthed) {
+          if (promptTitle) promptTitle.textContent = otherAsking ? '🎙️ Voice Chat Invite' : '🎙️ Voice Chat Available';
+          if (promptText) {
+            promptText.textContent = otherAsking
+              ? `${otherAsking.name} wants to enable voice chat. Allow? Your mic stays off until you confirm.`
+              : 'Voice chat is available for this room. Allow voice chat? Neither mic turns on until both players confirm.';
+          }
+          if (allowBtn) allowBtn.hidden = false;
+          if (signinLink) signinLink.hidden = true;
+        } else {
+          if (promptTitle) promptTitle.textContent = '🎙️ Voice Chat Available';
+          if (promptText) {
+            promptText.textContent = 'Sign in with your radio.dingbat.app account to enable mutual-consent voice chat in this room.';
+          }
+          if (allowBtn) allowBtn.hidden = true;
+          if (signinLink) {
+            const next = encodeURIComponent(window.location.pathname + window.location.search);
+            signinLink.href = `account.html?next=${next}`;
+            signinLink.hidden = false;
+          }
         }
       }
     }
 
-    // Show floating active/waiting voice bar
+    // Floating active/waiting voice bar
     if (barEl) {
       if (voiceActive) {
         barEl.hidden = false;
@@ -94,7 +110,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
           muteBtn.textContent = muted ? '🎙️ Unmute' : '🔇 Mute';
         }
         if (endBtn) endBtn.textContent = '✕ End';
-      } else if (localAllowed && eligible) {
+      } else if (localAllowed && bothAuthed) {
         barEl.hidden = false;
         barEl.classList.remove('is-live');
         if (barLabel) barLabel.textContent = '🎙️ Waiting for other player to allow voice…';
@@ -229,7 +245,6 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
     for (const peer of others) {
       const existed = peers.has(peer.id);
       const entry = ensurePeerConnection(peer.id, peer.name);
-      // Deterministic offerer avoids SDP glare: lexicographically smaller ID creates the offer
       if (!existed && myId < peer.id) {
         try {
           const offer = await entry.pc.createOffer();
@@ -242,7 +257,6 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
   }
 
   async function handleVoiceSignal(msg) {
-    // Client-side defense in depth (server also enforces mutual consent)
     if (!localAllowed || !voiceActive) return;
     const fromId = msg.from || '';
     const fromName = msg.from_name || 'Player';
@@ -277,24 +291,22 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
   }
 
   function allowVoice() {
-    if (!roomCode || !myAuthenticated) {
-      notify('Sign in to dingbat.app to use voice chat.', true);
-      return;
-    }
+    if (!roomCode || !myAuthenticated) return;
     localAllowed = true;
     send({ type: 'voice_consent', allow: true });
     renderUI();
   }
 
   function declineOrEndVoice() {
-    const hadInvite = getAuthPlayers().some((p) => p.id !== myId && p.voice_allowed);
-    dismissedForRoom = hadInvite ? `${roomCode}:asked` : roomCode;
-    const wasAllowed = localAllowed || voiceActive;
+    const authPlayers = getAuthPlayers();
+    const otherAsking = authPlayers.find((p) => p.id !== myId && p.voice_allowed);
+    if (!myAuthenticated) dismissedKey = `${roomCode}:signin`;
+    else dismissedKey = otherAsking ? `${roomCode}:invite` : `${roomCode}:ready`;
+
+    const wasActiveOrAllowed = localAllowed || voiceActive;
     localAllowed = false;
     teardownMedia();
-    if (roomCode && myAuthenticated && wasAllowed) {
-      send({ type: 'voice_consent', allow: false });
-    } else if (roomCode && myAuthenticated && !wasAllowed) {
+    if (roomCode && myAuthenticated && (wasActiveOrAllowed || otherAsking)) {
       send({ type: 'voice_consent', allow: false });
     }
     renderUI();
@@ -314,10 +326,6 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
     $('bcx-voice-decline-btn')?.addEventListener('click', declineOrEndVoice);
     $('bcx-voice-mute-btn')?.addEventListener('click', toggleMute);
     $('bcx-voice-end-btn')?.addEventListener('click', declineOrEndVoice);
-    $('bcx-room-voice-btn')?.addEventListener('click', () => {
-      if (localAllowed || voiceActive) declineOrEndVoice();
-      else allowVoice();
-    });
   }
 
   return {
@@ -332,7 +340,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
       if (nextCode !== roomCode) {
         teardownMedia();
         localAllowed = false;
-        dismissedForRoom = '';
+        dismissedKey = '';
         roomCode = nextCode;
       }
       roomPlayers = (room && Array.isArray(room.players)) ? room.players : [];
@@ -361,7 +369,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
       roomCode = '';
       roomPlayers = [];
       localAllowed = false;
-      dismissedForRoom = '';
+      dismissedKey = '';
       teardownMedia();
       renderUI();
     },

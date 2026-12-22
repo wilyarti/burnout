@@ -3,7 +3,7 @@
 // Strict CSP compliant (zero innerHTML, zero inline styles, zero TTS/speechSynthesis).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { createVoiceChatController } from './voice_chat.js?v=20261222.233';
+import { createVoiceChatController } from './voice_chat.js?v=20261222.234';
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';

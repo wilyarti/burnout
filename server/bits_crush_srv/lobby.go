@@ -370,7 +370,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if !player.Authenticated {
-				player.sendJSON(map[string]any{"type": "error", "message": "Sign in with your dingbat.app account to use voice chat"})
+				player.sendJSON(map[string]any{"type": "error", "message": "Sign in with your radio.dingbat.app account to use voice chat"})
 				continue
 			}
 			allow, _ := msg["allow"].(bool)
