@@ -2,7 +2,7 @@
 #define AUDIO_SYNTH_H
 
 /* Real-time 44.1 kHz stereo synthwave soundtrack + 600 Hz CW tone & arcade SFX engine.
- * Lock-free ring/voice triggers for crisp zero-click audio on R36S RK3326. */
+ * Lock-free ring/voice triggers + ITU-R CW audio sequencer for MORSE RX copy training. */
 
 #include <math.h>
 #include <stdint.h>
@@ -46,6 +46,16 @@ typedef struct {
   synth_voice_t voices[MAX_VOICES];
   float scope[SCOPE_SAMPLES];
   int scope_pos;
+
+  /* Exact-ratio 600 Hz ITU CW sequencer for MORSE RX audio copy */
+  char rx_seq[8];
+  int rx_len;
+  int rx_idx;
+  int rx_in_gap;
+  float rx_unit;
+  float rx_timer;
+  float rx_phase;
+  int rx_playing;
 } audio_engine_t;
 
 static audio_engine_t g_audio;
@@ -78,14 +88,40 @@ static void audio_trigger_voice(int type, float freq, float dur, float pan, floa
   v->rng = 0x1337u + (uint32_t)(slot * 997);
 }
 
+static void audio_play_cw_dur(float dur, float pan) {
+  if (dur < 0.035f) dur = 0.035f;
+  if (dur > 0.55f) dur = 0.55f;
+  audio_trigger_voice(VOICE_CW_TONE, 600.0f, dur, pan, 0.42f);
+}
+
 static void audio_play_dit(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.075f, pan, 0.42f); }
-static void audio_play_dah(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.210f, pan, 0.42f); }
+static inline void audio_play_dah(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.210f, pan, 0.42f); }
 static void audio_play_crush(float pan, int combo) {
   float base = 523.25f * powf(1.06f, (float)(combo > 8 ? 8 : combo));
   audio_trigger_voice(VOICE_CRUSH, base, 0.22f, pan, 0.34f);
 }
 static void audio_play_hit(float pan)   { audio_trigger_voice(VOICE_HIT, 130.0f, 0.26f, pan, 0.45f); }
 static void audio_play_fever(void)      { audio_trigger_voice(VOICE_FEVER, 330.0f, 0.55f, 0.0f, 0.40f); }
+
+static void audio_play_morse_code(const char *code, float unit_s) {
+  if (!code || !code[0]) return;
+  g_audio.rx_playing = 0;
+  int len = (int)strlen(code);
+  if (len > 7) len = 7;
+  memcpy(g_audio.rx_seq, code, (size_t)len);
+  g_audio.rx_seq[len] = '\0';
+  g_audio.rx_len = len;
+  g_audio.rx_idx = 0;
+  g_audio.rx_in_gap = 0;
+  g_audio.rx_unit = (unit_s < 0.045f) ? 0.045f : (unit_s > 0.18f ? 0.18f : unit_s);
+  g_audio.rx_timer = 0.0f;
+  g_audio.rx_phase = 0.0f;
+  g_audio.rx_playing = 1;
+}
+
+static void audio_stop_morse_rx(void) {
+  g_audio.rx_playing = 0;
+}
 
 static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
   (void)userdata;
@@ -117,7 +153,9 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
       float step_frac = step_f - floorf(step_f);
       int bar = (step / 16) % 4;
 
-      /* Kick pulse on every 4th 16th-note (quarter note) */
+      /* Duck music slightly while MORSE RX tone is transmitting for crisp copy */
+      float mduck = g_audio.rx_playing ? 0.35f : 1.0f;
+
       int qstep = step % 4;
       float kick = 0.0f;
       if (qstep == 0 && step_frac < 0.85f) {
@@ -129,7 +167,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         g_audio.beat_pulse *= 0.9994f;
       }
 
-      /* Subtle crisp synthwave hi-hat on off-beats */
       float hat = 0.0f;
       if ((step % 2) == 1 && step_frac < 0.25f) {
         g_audio.hat_rng = g_audio.hat_rng * 1664525u + 1013904223u;
@@ -137,7 +174,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         hat = n * (1.0f - step_frac * 4.0f) * 0.035f;
       }
 
-      /* Driving 8th-note synthwave bass */
       int bnote = bass_roots[bar] + ((step % 4 == 2) ? 12 : 0);
       float bf = midi_to_hz(bnote);
       g_audio.bass_phase += bf * dt;
@@ -147,7 +183,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
       float sub = sinf(2.0f * (float)M_PI * g_audio.bass_phase);
       float bass = (saw * 0.55f + sub * 0.45f) * bass_env * 0.14f;
 
-      /* Warm stereo synth pad chord */
       float padL = 0.0f, padR = 0.0f;
       for (int c = 0; c < 3; c++) {
         float pf = midi_to_hz(chords[bar][c]);
@@ -159,7 +194,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         else { padL += tri * 0.022f; padR += tri * 0.032f; }
       }
 
-      /* Bright neon 25% pulse lead */
       int ln = lead_notes[step % 32];
       float lead = 0.0f;
       if (ln > 0) {
@@ -171,10 +205,43 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         lead = pulse * lenv * 0.055f;
       }
 
-      L += kick + hat + bass + padL + lead * 0.9f;
-      R += kick + hat + bass + padR + lead * 1.1f;
+      L += (kick + hat + bass + padL + lead * 0.9f) * mduck;
+      R += (kick + hat + bass + padR + lead * 1.1f) * mduck;
     } else {
       g_audio.beat_pulse *= 0.999f;
+    }
+
+    /* MORSE RX ITU-R 1:3:1 audio sequencer */
+    if (g_audio.rx_playing && g_audio.rx_idx < g_audio.rx_len) {
+      char sym = g_audio.rx_seq[g_audio.rx_idx];
+      float dur = g_audio.rx_in_gap ? g_audio.rx_unit : (sym == '-' ? g_audio.rx_unit * 3.0f : g_audio.rx_unit);
+      g_audio.rx_timer += dt;
+      if (!g_audio.rx_in_gap) {
+        float ramp = 0.005f;
+        float env = 1.0f;
+        if (g_audio.rx_timer < ramp) env = 0.5f * (1.0f - cosf((float)M_PI * g_audio.rx_timer / ramp));
+        else if (g_audio.rx_timer > dur - ramp) env = 0.5f * (1.0f - cosf((float)M_PI * (dur - g_audio.rx_timer) / ramp));
+        g_audio.rx_phase += 650.0f * dt;
+        if (g_audio.rx_phase >= 1.0f) g_audio.rx_phase -= 1.0f;
+        float s = sinf(2.0f * (float)M_PI * g_audio.rx_phase) * env * 0.48f;
+        L += s;
+        R += s;
+        cw_sig += s;
+      }
+      if (g_audio.rx_timer >= dur) {
+        g_audio.rx_timer = 0.0f;
+        if (g_audio.rx_in_gap) {
+          g_audio.rx_in_gap = 0;
+          g_audio.rx_idx++;
+          if (g_audio.rx_idx >= g_audio.rx_len) g_audio.rx_playing = 0;
+        } else {
+          if (g_audio.rx_idx + 1 < g_audio.rx_len) {
+            g_audio.rx_in_gap = 1;
+          } else {
+            g_audio.rx_playing = 0;
+          }
+        }
+      }
     }
 
     /* Mix active SFX + 600 Hz CW tones */
@@ -186,7 +253,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
 
       float s = 0.0f;
       if (vc->type == VOICE_CW_TONE) {
-        /* Pure 600 Hz CW sine with 5 ms raised-cosine ramp */
         float ramp = 0.005f;
         float env = 1.0f;
         if (vc->t < ramp) env = 0.5f * (1.0f - cosf((float)M_PI * vc->t / ramp));
@@ -196,7 +262,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
         s = sinf(2.0f * (float)M_PI * vc->phase) * env * vc->gain;
         cw_sig += s;
       } else if (vc->type == VOICE_CRUSH) {
-        /* 4-note ascending arcade sparkle arpeggio */
         static const float mults[4] = { 1.0f, 1.25f, 1.5f, 2.0f };
         int idx = (int)(vc->t / (vc->dur * 0.25f));
         if (idx > 3) idx = 3;
@@ -228,7 +293,6 @@ static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
       R += s * gR;
     }
 
-    /* Soft limiter */
     if (L > 0.95f) L = 0.95f; else if (L < -0.95f) L = -0.95f;
     if (R > 0.95f) R = 0.95f; else if (R < -0.95f) R = -0.95f;
     out[i * 2 + 0] = L;
