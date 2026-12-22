@@ -3701,38 +3701,43 @@ let replayPlayback = null;  // { data, evIdx } while playing back a replay
 let serverRunToken = null;  // { run_id, seed, mode, sig } if Go server issued one
 
 function createRecordingWasmProxy(raw) {
-  return new Proxy(raw, {
-    get(target, prop, receiver) {
-      const val = Reflect.get(target, prop, receiver);
-      if (typeof val !== 'function') return val;
-
-      if (prop === 'bcw_start_run') {
-        return (...args) => {
-          if (!replayPlayback) {
-            beginReplayRecording();
-          }
-          return val.apply(target, args);
-        };
-      }
-
-      const op = REPLAY_OP_MAP[prop];
-      if (op) {
-        return (...args) => {
-          // Block live user inputs while watching a replay
-          if (replayPlayback) return 0;
-          if (activeRecording && target.bcw_phase() === PHASE_PLAYING) {
-            const arg = prop === 'bcw_shift_slide'
-              ? (Number(args[1]) || 0)
-              : (args.length > 0 ? (Number(args[0]) | 0) : 0);
-            const ev = arg ? { t: simTick, o: op, a: arg } : { t: simTick, o: op };
-            activeRecording.events.push(ev);
-          }
-          return val.apply(target, args);
-        };
-      }
-      return val.bind(target);
-    },
-  });
+  // WebAssembly.Instance.exports has non-writable, non-configurable properties,
+  // so wrapping it directly in a JS Proxy violates the Proxy get-trap invariant.
+  const out = {};
+  for (const prop of Object.keys(raw)) {
+    const val = raw[prop];
+    if (typeof val !== 'function') {
+      out[prop] = val;
+      continue;
+    }
+    if (prop === 'bcw_start_run') {
+      out[prop] = (...args) => {
+        if (!replayPlayback) {
+          beginReplayRecording();
+        }
+        return val.apply(raw, args);
+      };
+      continue;
+    }
+    const op = REPLAY_OP_MAP[prop];
+    if (op) {
+      out[prop] = (...args) => {
+        // Block live user inputs while watching a replay
+        if (replayPlayback) return 0;
+        if (activeRecording && raw.bcw_phase() === PHASE_PLAYING) {
+          const arg = prop === 'bcw_shift_slide'
+            ? (Number(args[1]) || 0)
+            : (args.length > 0 ? (Number(args[0]) | 0) : 0);
+          const ev = arg ? { t: simTick, o: op, a: arg } : { t: simTick, o: op };
+          activeRecording.events.push(ev);
+        }
+        return val.apply(raw, args);
+      };
+      continue;
+    }
+    out[prop] = val;
+  }
+  return out;
 }
 
 function beginReplayRecording() {
