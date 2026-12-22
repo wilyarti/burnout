@@ -2051,6 +2051,7 @@ function resizeStage() {
 function tick(now) {
   requestAnimationFrame(tick);
   if (!IS_MP_CHILD) pollGamepads();
+  if (mpHostOpen) return;
   if (!W) return;
   const dt = lastFrameMs ? Math.min(50, Math.max(1, now - lastFrameMs)) : 16.666;
   lastFrameMs = now;
@@ -2574,8 +2575,8 @@ function wireEvents() {
       return;
     }
     if (IS_MP_CHILD && !isTextInputFocused()) {
-      window.parent.postMessage({ type: 'bcx-child-key', code: e.code, down: true }, window.location.origin);
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ' ') {
+      window.parent.postMessage({ type: 'bcx-child-key', code: e.code, down: true }, mpTargetOrigin());
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Tab') {
         e.preventDefault();
       }
       return;
@@ -2703,7 +2704,7 @@ function wireEvents() {
       }
     }
     if (IS_MP_CHILD && !isTextInputFocused()) {
-      window.parent.postMessage({ type: 'bcx-child-key', code: e.code, down: false }, window.location.origin);
+      window.parent.postMessage({ type: 'bcx-child-key', code: e.code, down: false }, mpTargetOrigin());
       return;
     }
     if (mpHostOpen && $('bcx-keys-modal').hidden) {
@@ -2816,6 +2817,7 @@ async function boot() {
     W.bcw_start_run();
     prevPhase = PHASE_PLAYING;
     prevTotalClears = 0;
+    requestAnimationFrame(resizeStage);
   }
   syncHudAndKeys();
   requestAnimationFrame(tick);
@@ -3512,11 +3514,15 @@ function wireKeyConfigEvents() {
   });
 }
 
-/* ---------- 4. 2-Player Split-Screen Host (Wide Screens >= 980px Only) ---------- */
+/* ---------- 4. 2-Player Split-Screen Host (Wide Screens >= 760px Only) ---------- */
 let mpHostOpen = false;
 
+function mpTargetOrigin() {
+  return (window.location.origin && window.location.origin !== 'null') ? window.location.origin : '*';
+}
+
 function isWideScreen() {
-  return window.innerWidth >= 980;
+  return window.innerWidth >= 760;
 }
 
 function populateMpUserSelects() {
@@ -3541,7 +3547,7 @@ function populateMpUserSelects() {
 function sendMpMessage(slot, payload) {
   const frame = $(slot === 1 ? 'bcx-mp-frame-1' : 'bcx-mp-frame-2');
   if (frame && frame.contentWindow) {
-    frame.contentWindow.postMessage(payload, window.location.origin);
+    frame.contentWindow.postMessage(payload, mpTargetOrigin());
   }
 }
 
@@ -3573,6 +3579,13 @@ function launchMultiplayerMatch() {
   const u2 = $('bcx-mp-user-2')?.value || '';
   if ($('bcx-mp-p1-name')) $('bcx-mp-p1-name').textContent = u1 || 'Guest';
   if ($('bcx-mp-p2-name')) $('bcx-mp-p2-name').textContent = u2 || 'Guest';
+  const fmtHint = (p) => {
+    const b = keybinds[p]?.bindings;
+    if (!b) return '';
+    return `${formatKeyCode(b.dit?.key)}/${formatKeyCode(b.dah?.key)}/${formatKeyCode(b.submit?.key)}`;
+  };
+  if ($('bcx-mp-p1-keys')) $('bcx-mp-p1-keys').textContent = fmtHint('p1');
+  if ($('bcx-mp-p2-keys')) $('bcx-mp-p2-keys').textContent = fmtHint('p2');
   if ($('bcx-mp-title')) $('bcx-mp-title').textContent = `2P · ${MODE_LABELS[mpSetupMode] || 'BITS CRUSH'}`;
   const mkUrl = (slot, user) => {
     const u = new URL(window.location.href);
@@ -3583,10 +3596,14 @@ function launchMultiplayerMatch() {
     u.searchParams.set('autostart', '1');
     return u.toString();
   };
-  $('bcx-mp-frame-1').src = mkUrl(1, u1);
-  $('bcx-mp-frame-2').src = mkUrl(2, u2);
   $('bcx-mp-host').hidden = false;
   mpHostOpen = true;
+  $('bcx-mp-frame-1').src = mkUrl(1, u1);
+  $('bcx-mp-frame-2').src = mkUrl(2, u2);
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+  window.focus();
 }
 
 function closeMultiplayer() {
@@ -3621,7 +3638,8 @@ function wireMultiplayerEvents() {
   });
 
   window.addEventListener('message', (e) => {
-    if (e.origin !== window.location.origin) return;
+    const allowedOrigin = window.location.origin;
+    if (allowedOrigin && allowedOrigin !== 'null' && e.origin !== allowedOrigin) return;
     const msg = e.data;
     if (!msg || typeof msg !== 'object') return;
     if (IS_MP_CHILD) {
@@ -3636,8 +3654,13 @@ function wireMultiplayerEvents() {
         prevPhase = PHASE_PLAYING;
         prevTotalClears = 0;
         syncHudAndKeys();
+        requestAnimationFrame(resizeStage);
       }
     } else if (mpHostOpen && msg.type === 'bcx-child-key' && $('bcx-keys-modal').hidden) {
+      if (msg.code === 'Escape' && msg.down) {
+        closeMultiplayer();
+        return;
+      }
       routeMultiplayerKey(msg.code, Boolean(msg.down));
     }
   });
