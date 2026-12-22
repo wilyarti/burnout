@@ -26,22 +26,27 @@
 
 #define AUDIO_F32SYS 0x8120u
 
-#define SDL_QUIT              0x100u
-#define SDL_KEYDOWN           0x300u
-#define SDL_KEYUP             0x301u
-#define SDL_JOYAXISMOTION     0x600u
-#define SDL_JOYHATMOTION      0x602u
-#define SDL_JOYBUTTONDOWN     0x603u
-#define SDL_JOYBUTTONUP       0x604u
-#define SDL_JOYDEVICEADDED    0x605u
-#define SDL_CONTROLLERBUTTONDOWN 0x651u
-#define SDL_CONTROLLERBUTTONUP   0x652u
-#define SDL_CONTROLLERDEVICEADDED 0x653u
+#define SDL_QUIT                   0x100u
+#define SDL_KEYDOWN                0x300u
+#define SDL_KEYUP                  0x301u
+#define SDL_JOYAXISMOTION          0x600u
+#define SDL_JOYHATMOTION           0x602u
+#define SDL_JOYBUTTONDOWN          0x603u
+#define SDL_JOYBUTTONUP            0x604u
+#define SDL_JOYDEVICEADDED         0x605u
+#define SDL_CONTROLLERAXISMOTION   0x650u
+#define SDL_CONTROLLERBUTTONDOWN   0x651u
+#define SDL_CONTROLLERBUTTONUP     0x652u
+#define SDL_CONTROLLERDEVICEADDED  0x653u
 
 #define SDL_HAT_UP    0x01
 #define SDL_HAT_RIGHT 0x02
 #define SDL_HAT_DOWN  0x04
 #define SDL_HAT_LEFT  0x08
+
+/* SDL_GameControllerAxis */
+#define SDL_CONTROLLER_AXIS_TRIGGERLEFT  4
+#define SDL_CONTROLLER_AXIS_TRIGGERRIGHT 5
 
 /* SDL_GameControllerButton */
 #define SDL_CONTROLLER_BUTTON_A             0
@@ -65,7 +70,11 @@
 #define SDLK_SPACE     32
 #define SDLK_a         'a'
 #define SDLK_b         'b'
+#define SDLK_e         'e'
+#define SDLK_l         'l'
 #define SDLK_m         'm'
+#define SDLK_q         'q'
+#define SDLK_r         'r'
 #define SDLK_x         'x'
 #define SDLK_z         'z'
 #define SDLK_RIGHT     0x4000004Fu
@@ -119,6 +128,16 @@ typedef struct {
   uint32_t type;
   uint32_t timestamp;
   int32_t which;
+  uint8_t axis;
+  uint8_t padding1, padding2, padding3;
+  int16_t value;
+  uint16_t padding4;
+} SDL_ControllerAxisEvent;
+
+typedef struct {
+  uint32_t type;
+  uint32_t timestamp;
+  int32_t which;
   uint8_t button;
   uint8_t state;
   uint8_t padding1, padding2;
@@ -151,6 +170,7 @@ typedef struct {
 typedef union {
   uint32_t type;
   SDL_KeyboardEvent key;
+  SDL_ControllerAxisEvent caxis;
   SDL_ControllerButtonEvent cbutton;
   SDL_ControllerDeviceEvent cdevice;
   SDL_JoyButtonEvent jbutton;

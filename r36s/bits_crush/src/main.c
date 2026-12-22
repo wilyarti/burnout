@@ -1,7 +1,7 @@
 /* BURNOUT: BITS CRUSH - Native R36S Linux PortMaster Edition (640x480 60FPS)
  * Maximum-graphics curved synthwave warp grid, SDF glowing packet cards with Morse pills,
- * live RF oscilloscope, plasma lasers, particle explosions, Fever Burst, 1P Solo & 2P Split,
- * 44.1 kHz stereo synthwave soundtrack + phase-accurate 600 Hz CW tones.
+ * live RF oscilloscope, plasma lasers, particle explosions, manual L/R Specials & Power-Ups,
+ * 1P Solo & 2P Split, 44.1 kHz stereo synthwave soundtrack + phase-accurate 600 Hz CW tones.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
 #include <math.h>
@@ -61,7 +61,7 @@ typedef struct {
   int active;
   float x, y;
   float life;
-  char text[16];
+  char text[18];
   uint8_t r, g, b;
 } popup_t;
 
@@ -74,8 +74,9 @@ typedef struct {
   int combo;
   int max_combo;
   int score;
-  float fever;        /* 0..100 */
+  float fever;        /* 0..100 special energy (50 per L/R special) */
   float fever_flash;
+  float emp_timer;    /* >0 = EMP Slow power-up active */
   float shake;
   float hit_flash;
   float dit_glow;
@@ -219,13 +220,15 @@ static void spawn_packet(player_t *p, int bx, int bw) {
 
 static void award_clear(player_t *p, int idx, float fx, float fy, int bx, int bw, int is_boss) {
   float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
+  float prev_fever = p->fever;
   p->clears++;
   p->combo++;
   if (p->combo > p->max_combo) p->max_combo = p->combo;
   int mult = 1 + p->combo / 4;
   int pts = (is_boss ? 250 : 100) * mult;
   p->score += pts;
-  p->fever += is_boss ? 34.0f : 18.0f;
+  p->fever += is_boss ? 34.0f : 22.0f;
+  if (p->fever > 100.0f) p->fever = 100.0f;
 
   int next_lv = 1 + p->clears / 7;
   if (next_lv > p->level) p->level = next_lv;
@@ -234,25 +237,81 @@ static void award_clear(player_t *p, int idx, float fx, float fy, int bx, int bw
   spawn_laser(p, (float)(bx + bw / 2), 348.0f, fx, fy, 40, 235, 255);
   spawn_explosion(p, fx, fy, is_boss ? 255 : 255, is_boss ? 65 : 210, is_boss ? 160 : 50, is_boss ? 42 : 26);
 
-  char buf[16];
+  char buf[18];
   snprintf(buf, sizeof(buf), "+%d", pts);
   spawn_popup(p, fx, fy - 12.0f, buf, 255, 235, 95);
 
-  /* Auto-trigger Fever Laser Burst at 100%! */
-  if (p->fever >= 100.0f) {
-    p->fever = 0.0f;
-    p->fever_flash = 0.65f;
-    p->shake = 7.0f;
-    audio_play_fever();
-    spawn_popup(p, (float)(bx + bw / 2), 180.0f, "LASER BURST!", 80, 245, 255);
-    for (int i = 0; i < MAX_PKTS; i++) {
-      if (p->pkts[i].active) {
-        spawn_laser(p, (float)(bx + bw / 2), 348.0f, p->pkts[i].x, p->pkts[i].y, 255, 70, 200);
-        spawn_explosion(p, p->pkts[i].x, p->pkts[i].y, 80, 245, 255, 22);
-        p->pkts[i].active = 0;
-        p->score += 120;
-      }
+  if (prev_fever < 50.0f && p->fever >= 50.0f) {
+    spawn_popup(p, (float)(bx + bw / 2), 160.0f, "L/R READY!", 80, 245, 255);
+  }
+}
+
+/* L1 / L2 Special: LASER BURST - wipes all active packets on screen (costs 50% charge) */
+static void player_fire_laser_burst(player_t *p, int idx, int bx, int bw) {
+  if (!p->alive) return;
+  (void)idx;
+  if (p->fever < 50.0f) {
+    spawn_popup(p, (float)(bx + bw / 2), 312.0f, "NEED 50% CHG", 255, 110, 145);
+    return;
+  }
+  p->fever -= 50.0f;
+  p->fever_flash = 0.65f;
+  p->shake = 7.5f;
+  audio_play_fever();
+
+  if (p->mode == MODE_QUICKFOX) {
+    int qlen = (int)strlen(k_quickfox);
+    p->fox_pos++;
+    if (p->fox_pos >= qlen) { p->fox_pos = 0; p->fox_loops++; }
+    p->score += 250;
+    p->clears++;
+    spawn_laser(p, (float)(bx + bw / 2), 348.0f, (float)(bx + bw / 2), 190.0f, 255, 70, 200);
+    spawn_explosion(p, (float)(bx + bw / 2), 190.0f, 80, 245, 255, 36);
+    spawn_popup(p, (float)(bx + bw / 2), 162.0f, "LASER BURST!", 80, 245, 255);
+    return;
+  }
+
+  int wiped = 0;
+  for (int i = 0; i < MAX_PKTS; i++) {
+    if (p->pkts[i].active) {
+      spawn_laser(p, (float)(bx + bw / 2), 348.0f, p->pkts[i].x, p->pkts[i].y, 255, 70, 200);
+      spawn_explosion(p, p->pkts[i].x, p->pkts[i].y, 80, 245, 255, 26);
+      p->score += p->pkts[i].is_boss ? 200 : 120;
+      p->pkts[i].active = 0;
+      p->clears++;
+      wiped++;
     }
+  }
+  if (wiped == 0) {
+    /* Still fire a dramatic plasma sweep across the grid */
+    spawn_laser(p, (float)(bx + bw / 2), 348.0f, (float)(bx + bw / 4), 90.0f, 255, 70, 200);
+    spawn_laser(p, (float)(bx + bw / 2), 348.0f, (float)(bx + (bw * 3) / 4), 90.0f, 80, 245, 255);
+    p->score += 100;
+  }
+  spawn_popup(p, (float)(bx + bw / 2), 178.0f, "LASER BURST!", 80, 245, 255);
+}
+
+/* R1 / R2 Power-Up: EMP SLOW + SHIELD BOOST (costs 50% charge) */
+static void player_fire_emp_powerup(player_t *p, int idx, int bx, int bw) {
+  if (!p->alive) return;
+  (void)idx;
+  if (p->fever < 50.0f) {
+    spawn_popup(p, (float)(bx + bw / 2), 312.0f, "NEED 50% CHG", 255, 110, 145);
+    return;
+  }
+  p->fever -= 50.0f;
+  p->emp_timer = 5.5f;
+  p->fever_flash = 0.45f;
+  p->shake = 4.0f;
+  audio_play_fever();
+  spawn_explosion(p, (float)(bx + bw / 2), 260.0f, 70, 210, 255, 32);
+
+  if (p->shields < 3) {
+    p->shields++;
+    spawn_popup(p, (float)(bx + bw / 2), 178.0f, "EMP + SHIELD!", 110, 255, 190);
+  } else {
+    p->score += 300;
+    spawn_popup(p, (float)(bx + bw / 2), 178.0f, "EMP SLOW +300!", 110, 235, 255);
   }
 }
 
@@ -369,6 +428,7 @@ static void player_update(player_t *p, int idx, float dt, int bx, int bw) {
   if (p->shake > 0.0f) p->shake = fmaxf(0.0f, p->shake - dt * 24.0f);
   if (p->hit_flash > 0.0f) p->hit_flash = fmaxf(0.0f, p->hit_flash - dt * 2.5f);
   if (p->fever_flash > 0.0f) p->fever_flash = fmaxf(0.0f, p->fever_flash - dt * 1.8f);
+  if (p->emp_timer > 0.0f) p->emp_timer = fmaxf(0.0f, p->emp_timer - dt);
 
   /* Update particles, lasers, popups even after game over */
   for (int i = 0; i < MAX_PARTS; i++) {
@@ -400,7 +460,8 @@ static void player_update(player_t *p, int idx, float dt, int bx, int bw) {
   }
 
   if (p->mode != MODE_QUICKFOX) {
-    p->spawn_cd -= dt;
+    float spd_mult = (p->emp_timer > 0.0f) ? 0.35f : 1.0f;
+    p->spawn_cd -= dt * spd_mult;
     if (p->spawn_cd <= 0.0f) {
       spawn_packet(p, bx, bw);
       float cd = 2.05f - (float)p->level * 0.14f;
@@ -411,7 +472,7 @@ static void player_update(player_t *p, int idx, float dt, int bx, int bw) {
     float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
     for (int i = 0; i < MAX_PKTS; i++) {
       if (!p->pkts[i].active) continue;
-      p->pkts[i].y += p->pkts[i].speed * dt;
+      p->pkts[i].y += p->pkts[i].speed * spd_mult * dt;
       if (p->pkts[i].y >= 332.0f) {
         spawn_explosion(p, p->pkts[i].x, 336.0f, 255, 50, 70, 28);
         p->pkts[i].active = 0;
@@ -456,6 +517,11 @@ static void render_board(player_t *p, int idx, int bx, int bw) {
 
   /* 1. Curved 3D Synthwave Warp Grid + Starfield */
   draw_synthwave_bg(g_time, g_audio.beat_pulse, p->fever_flash + p->fever * 0.003f, bx, bx + bw);
+
+  /* Subtle electric-blue tint when EMP Slow power-up is active */
+  if (p->emp_timer > 0.01f) {
+    draw_rect_alpha(bx, 44, bw, 300, 20, 145, 255, 36);
+  }
 
   /* 2. Top HUD Glass Bar */
   draw_rect_alpha(bx, 0, bw, 44, 10, 6, 28, 210);
@@ -548,9 +614,11 @@ static void render_board(player_t *p, int idx, int bx, int bw) {
                        p->popups[i].r, p->popups[i].g, p->popups[i].b, a);
   }
 
-  /* 5. Live RF Oscilloscope & Fever Charge Deck (y = 342..404) */
+  /* 5. Live RF Oscilloscope & Special Charge Deck (y = 342..404) */
+  int sp_ready = (p->fever >= 50.0f);
   draw_neon_card((float)(bx + bw / 2), 372.0f, (float)(bw / 2 - 10), 28.0f, 9.0f,
-                 48, 210, 255, 10, 12, 34, 8.0f, 0.40f);
+                 sp_ready ? 255 : 48, sp_ready ? 80 : 210, sp_ready ? 215 : 255,
+                 10, 12, 34, sp_ready ? 11.0f : 8.0f, sp_ready ? 0.55f : 0.40f);
 
   /* Live oscilloscope waveform */
   int sc_x0 = bx + 18, sc_w = bw - 36;
@@ -565,20 +633,29 @@ static void render_board(player_t *p, int idx, int bx, int bw) {
     prev_x = sx; prev_y = sy;
   }
 
-  /* Fever Charge Bar along top of RF deck */
-  int fbw = (int)((float)(bw - 28) * (p->fever / 100.0f));
+  /* Special Charge Bar along top of RF deck (50% tick = 1 special ready) */
+  int bar_max = bw - 28;
+  int fbw = (int)((float)bar_max * (p->fever / 100.0f));
+  draw_rect_alpha(bx + 14, 348, bar_max, 5, 35, 30, 75, 170);
   if (fbw > 2) {
-    draw_rect_alpha(bx + 14, 348, fbw, 5, 255, 70, 210, 230);
-    draw_rect_alpha(bx + 14, 348, fbw, 2, 160, 250, 255, 220);
+    draw_rect_alpha(bx + 14, 348, fbw, 5, sp_ready ? 255 : 80, sp_ready ? 70 : 185, sp_ready ? 210 : 255, 235);
+    draw_rect_alpha(bx + 14, 348, fbw, 2, 180, 252, 255, 225);
   }
+  /* 50% threshold notch */
+  draw_rect_alpha(bx + 14 + bar_max / 2, 347, 2, 7, 255, 255, 255, 220);
 
-  /* Live Input Buffer display inside RF deck */
+  /* Live Input Buffer / Special Prompt inside RF deck */
   if (p->mode == MODE_BINARY) {
     snprintf(hud, sizeof(hud), "REG: %d (%dB)", p->reg_val, p->typed_len);
     draw_text_centered(bx + bw / 2, 366, hud, 2, 210, 250, 255, 255);
   } else {
     if (p->morse_len > 0) {
       draw_morse_pills((float)(bx + bw / 2), 374.0f, p->morse_buf);
+    } else if (p->emp_timer > 0.01f) {
+      snprintf(hud, sizeof(hud), "EMP SLOW %.1fS", p->emp_timer);
+      draw_text_centered(bx + bw / 2, 367, hud, 1, 110, 255, 210, 240);
+    } else if (sp_ready) {
+      draw_text_centered(bx + bw / 2, 367, "L:LASER BURST   R:EMP+SHIELD", 1, 255, 215, 120, 240);
     } else {
       draw_text_centered(bx + bw / 2, 367, "RF LIVE - KEY CW", 1, 130, 200, 240, 190);
     }
@@ -627,7 +704,7 @@ static void render_board(player_t *p, int idx, int bx, int bw) {
     snprintf(hud, sizeof(hud), "MAX COMBO: %dX", p->max_combo);
     draw_text_centered(bx + bw / 2, 234, hud, 2, 110, 235, 255, 255);
     if (idx == 0) {
-      draw_text_centered(bx + bw / 2, 304, "START:RETRY  B:TITLE", 2, 220, 235, 255, 255);
+      draw_text_centered(bx + bw / 2, 304, "A/START:RETRY   B:TITLE", 2, 220, 235, 255, 255);
     }
   }
 }
@@ -658,15 +735,15 @@ static void render_title(void) {
     draw_text(350, (int)cy - 7, vals[i], 2, sel ? 80 : 195, sel ? 248 : 210, 255, 255);
   }
 
-  /* Pulsing Press Start Pill */
+  /* Pulsing Press A / B / Start Pill */
   float pulse = 0.55f + 0.45f * sinf(g_time * 4.5f);
-  draw_neon_card(320.0f, 362.0f, 188.0f, 22.0f, 11.0f,
+  draw_neon_card(320.0f, 362.0f, 224.0f, 22.0f, 11.0f,
                  255, 52, 175, 76, 14, 54, 14.0f * pulse, 0.72f * pulse);
-  draw_text_centered(320, 354, "PRESS START TO CRUSH!", 2, 255, 245, 252, 255);
+  draw_text_centered(320, 354, "PRESS A / B / START!", 2, 255, 245, 252, 255);
 
   /* Controls Footer */
-  draw_text_centered(320, 412, "B/LEFT/L1:DIT(0)   A/RIGHT/R1:DAH(1)", 2, 130, 235, 255, 235);
-  draw_text_centered(320, 438, "X:SUBMIT   Y:CLEAR   SELECT:MUSIC   SEL+START:EXIT", 1, 185, 175, 235, 215);
+  draw_text_centered(320, 410, "B/LT:DIT(0)  A/RT:DAH(1)  L:LASER  R:EMP", 2, 130, 235, 255, 235);
+  draw_text_centered(320, 438, "DPAD:MENU  X:FIRE  Y:CLR  SEL:MUSIC  SEL+B/ST:EXIT", 1, 185, 175, 235, 215);
 }
 
 static void start_match(void) {
@@ -757,14 +834,26 @@ int main(int argc, char **argv) {
 
   /* Open up to 2 gamepads / joysticks (R36S built-in + optional USB-C OTG P2) */
   int32_t pad_ids[2] = { -1, -1 };
+  int pad_is_gc[2] = { 0, 0 };
+  int l2_held[2] = { 0, 0 };
+  int r2_held[2] = { 0, 0 };
   int npads = S.NumJoysticks();
+  fprintf(stderr, "Bits Crush: detected %d joystick(s)\n", npads);
   for (int i = 0; i < npads && i < 2; i++) {
     if (S.IsGameController(i)) {
       SDL_GameController *c = S.GameControllerOpen(i);
-      if (c) pad_ids[i] = S.JoystickInstanceID(S.GameControllerGetJoystick(c));
+      if (c) {
+        pad_ids[i] = S.JoystickInstanceID(S.GameControllerGetJoystick(c));
+        pad_is_gc[i] = 1;
+        fprintf(stderr, "  pad %d: opened as GameController (id=%d)\n", i, pad_ids[i]);
+      }
     } else {
       SDL_Joystick *j = S.JoystickOpen(i);
-      if (j) pad_ids[i] = S.JoystickInstanceID(j);
+      if (j) {
+        pad_ids[i] = S.JoystickInstanceID(j);
+        pad_is_gc[i] = 0;
+        fprintf(stderr, "  pad %d: opened as raw Joystick (id=%d)\n", i, pad_ids[i]);
+      }
     }
   }
 
@@ -788,14 +877,19 @@ int main(int argc, char **argv) {
       int act_dit = 0, act_dah = 0, act_sub = 0, act_clr = 0;
       int act_up = 0, act_dn = 0, act_lt = 0, act_rt = 0;
       int act_start = 0, act_sel = 0;
+      int act_laser = 0, act_emp = 0;
 
       if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
         int sym = ev.key.keysym.sym;
         if (sym == SDLK_ESCAPE) { running = 0; break; }
         if (sym == SDLK_UP) act_up = 1;
         if (sym == SDLK_DOWN) act_dn = 1;
-        if (sym == SDLK_LEFT || sym == SDLK_z || sym == SDLK_b) { act_lt = 1; act_dit = 1; }
-        if (sym == SDLK_RIGHT || sym == SDLK_x || sym == SDLK_a) { act_rt = 1; act_dah = 1; }
+        if (sym == SDLK_LEFT) { act_lt = 1; act_dit = 1; }
+        if (sym == SDLK_RIGHT) { act_rt = 1; act_dah = 1; }
+        if (sym == SDLK_z || sym == SDLK_b) act_dit = 1;
+        if (sym == SDLK_x || sym == SDLK_a) act_dah = 1;
+        if (sym == SDLK_q || sym == SDLK_l) act_laser = 1;
+        if (sym == SDLK_e || sym == SDLK_r) act_emp = 1;
         if (sym == SDLK_SPACE) act_sub = 1;
         if (sym == SDLK_BACKSPACE) act_clr = 1;
         if (sym == SDLK_RETURN) act_start = 1;
@@ -806,24 +900,60 @@ int main(int argc, char **argv) {
         uint8_t b = ev.cbutton.button;
         if (b == SDL_CONTROLLER_BUTTON_BACK || b == SDL_CONTROLLER_BUTTON_GUIDE) sel_held = down;
         if (down) {
-          if (b == SDL_CONTROLLER_BUTTON_START && sel_held) { running = 0; break; }
+          if ((b == SDL_CONTROLLER_BUTTON_START || b == SDL_CONTROLLER_BUTTON_B) && sel_held) {
+            running = 0; break;
+          }
           if (b == SDL_CONTROLLER_BUTTON_DPAD_UP) act_up = 1;
           if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN) act_dn = 1;
           if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT) { act_lt = 1; act_dit = 1; }
           if (b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) { act_rt = 1; act_dah = 1; }
-          if (b == SDL_CONTROLLER_BUTTON_B || b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) act_dit = 1;
-          if (b == SDL_CONTROLLER_BUTTON_A || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) act_dah = 1;
+          if (b == SDL_CONTROLLER_BUTTON_B) act_dit = 1;
+          if (b == SDL_CONTROLLER_BUTTON_A) act_dah = 1;
+          if (b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) act_laser = 1;
+          if (b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) act_emp = 1;
           if (b == SDL_CONTROLLER_BUTTON_X) act_sub = 1;
           if (b == SDL_CONTROLLER_BUTTON_Y) act_clr = 1;
           if (b == SDL_CONTROLLER_BUTTON_START) act_start = 1;
           if (b == SDL_CONTROLLER_BUTTON_BACK) act_sel = 1;
         }
+      } else if (ev.type == SDL_CONTROLLERAXISMOTION) {
+        pidx = (pad_ids[1] >= 0 && ev.caxis.which == pad_ids[1]) ? 1 : 0;
+        if (ev.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERLEFT) {
+          int pressed = (ev.caxis.value > 16000);
+          if (pressed && !l2_held[pidx]) act_laser = 1;
+          l2_held[pidx] = pressed;
+        } else if (ev.caxis.axis == SDL_CONTROLLER_AXIS_TRIGGERRIGHT) {
+          int pressed = (ev.caxis.value > 16000);
+          if (pressed && !r2_held[pidx]) act_emp = 1;
+          r2_held[pidx] = pressed;
+        }
+      } else if (ev.type == SDL_JOYBUTTONDOWN || ev.type == SDL_JOYBUTTONUP) {
+        /* Raw joystick fallback when SDL_GameController DB does not match the handheld pad */
+        pidx = (pad_ids[1] >= 0 && ev.jbutton.which == pad_ids[1]) ? 1 : 0;
+        if (!pad_is_gc[pidx]) {
+          int down = (ev.type == SDL_JOYBUTTONDOWN);
+          uint8_t b = ev.jbutton.button;
+          if (b == 8 || b == 10 || b == 12) sel_held = down;
+          if (down) {
+            if ((b == 9 || b == 11 || b == 13 || b == 1) && sel_held) { running = 0; break; }
+            if (b == 0) act_dah = 1;        /* A */
+            else if (b == 1) act_dit = 1;   /* B */
+            else if (b == 2) act_sub = 1;   /* X */
+            else if (b == 3) act_clr = 1;   /* Y */
+            else if (b == 4 || b == 6) act_laser = 1; /* L1 / L2 */
+            else if (b == 5 || b == 7) act_emp = 1;   /* R1 / R2 */
+            else if (b == 8 || b == 10 || b == 12) act_sel = 1;   /* SELECT / FN */
+            else if (b == 9 || b == 11 || b == 13) act_start = 1; /* START */
+          }
+        }
       } else if (ev.type == SDL_JOYHATMOTION) {
         pidx = (pad_ids[1] >= 0 && ev.jhat.which == pad_ids[1]) ? 1 : 0;
-        if (ev.jhat.value & SDL_HAT_UP) act_up = 1;
-        if (ev.jhat.value & SDL_HAT_DOWN) act_dn = 1;
-        if (ev.jhat.value & SDL_HAT_LEFT) { act_lt = 1; act_dit = 1; }
-        if (ev.jhat.value & SDL_HAT_RIGHT) { act_rt = 1; act_dah = 1; }
+        if (!pad_is_gc[pidx]) {
+          if (ev.jhat.value & SDL_HAT_UP) act_up = 1;
+          if (ev.jhat.value & SDL_HAT_DOWN) act_dn = 1;
+          if (ev.jhat.value & SDL_HAT_LEFT) { act_lt = 1; act_dit = 1; }
+          if (ev.jhat.value & SDL_HAT_RIGHT) { act_rt = 1; act_dah = 1; }
+        }
       }
 
       if (act_sel) {
@@ -833,12 +963,13 @@ int main(int argc, char **argv) {
       if (g_state == 0) {
         if (act_up) g_menu_row = (g_menu_row + 2) % 3;
         if (act_dn) g_menu_row = (g_menu_row + 1) % 3;
-        if (act_lt || act_rt || act_dah) {
+        if (act_lt || act_rt) {
           if (g_menu_row == 0) g_two_player = !g_two_player;
-          else if (g_menu_row == 1) g_mode = (g_mode + 1) % 3;
+          else if (g_menu_row == 1) g_mode = (g_mode + (act_rt ? 1 : 2)) % 3;
           else g_audio.music_on = !g_audio.music_on;
+        } else if (act_start || act_dah || act_dit) {
+          start_match();
         }
-        if (act_start) start_match();
       } else if (g_state == 1) {
         int bx = g_two_player ? (pidx == 0 ? 0 : 320) : 0;
         int bw = g_two_player ? 320 : 640;
@@ -847,10 +978,12 @@ int main(int argc, char **argv) {
           if (act_dah) player_input_dah(&g_p[pidx], pidx, bx, bw);
           if (act_sub) player_submit(&g_p[pidx], pidx, bx, bw);
           if (act_clr) player_clear(&g_p[pidx]);
+          if (act_laser) player_fire_laser_burst(&g_p[pidx], pidx, bx, bw);
+          if (act_emp) player_fire_emp_powerup(&g_p[pidx], pidx, bx, bw);
         }
       } else {
-        if (act_start) start_match();
-        if (act_dit) g_state = 0;
+        if (act_start || act_dah) start_match();
+        else if (act_dit) g_state = 0;
       }
     }
 

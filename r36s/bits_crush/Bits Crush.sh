@@ -16,10 +16,19 @@ fi
 [ -f "$controlfolder/control.txt" ] && source "$controlfolder/control.txt"
 
 GAMEDIR="$(dirname "$0")/bitscrush"
+LOGFILE="$GAMEDIR/log.txt"
 cd "$GAMEDIR" || exit 1
 
-export SDL_GAMECONTROLLERCONFIG_FILE="$controlfolder/gamecontrollerdb.txt"
-export SDL_VIDEO_KMSDRM_CRTCID=0
+if [ -f "$controlfolder/gamecontrollerdb.txt" ]; then
+  export SDL_GAMECONTROLLERCONFIG_FILE="$controlfolder/gamecontrollerdb.txt"
+fi
 
-chmod +x ./bits_crush.aarch64
-./bits_crush.aarch64 > "$GAMEDIR/log.txt" 2>&1
+chmod +x ./bits_crush.aarch64 2>/dev/null
+
+{
+  echo "=== Bits Crush R36S launch $(date) ==="
+  uname -a
+  ldd ./bits_crush.aarch64 2>&1
+  ./bits_crush.aarch64
+  echo "=== Exit code: $? ==="
+} > "$LOGFILE" 2>&1
