@@ -2,6 +2,7 @@
 set -euo pipefail
 
 SERVICE="bitcrush.service"
+REPO_DIR="/var/www/burnout"
 CMD="${1:-status}"
 
 usage() {
@@ -9,6 +10,7 @@ usage() {
 Usage: bitcrush <command>
 
 Commands:
+  update        git pull in /var/www/burnout, rebuild Go server, and restart
   start         Start the Bits Crush Go server
   stop          Stop the Bits Crush Go server
   restart       Restart the Bits Crush Go server
@@ -22,6 +24,20 @@ EOF
 }
 
 case "$CMD" in
+  update)
+    echo "[1/3] Pulling latest repo in $REPO_DIR..."
+    git -C "$REPO_DIR" pull --ff-only
+    chmod -R a+rX "$REPO_DIR/web"
+    echo "[2/3] Rebuilding Go server -> /usr/local/bin/bits_crush_srv..."
+    (
+      cd "$REPO_DIR/server/bits_crush_srv"
+      CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /usr/local/bin/bits_crush_srv .
+    )
+    chmod 0755 /usr/local/bin/bits_crush_srv
+    echo "[3/3] Restarting $SERVICE..."
+    sudo systemctl restart "$SERVICE"
+    sudo systemctl status "$SERVICE" --no-pager
+    ;;
   start)        sudo systemctl start "$SERVICE" && sudo systemctl status "$SERVICE" --no-pager ;;
   stop)         sudo systemctl stop "$SERVICE" && echo "Stopped $SERVICE" ;;
   restart)      sudo systemctl restart "$SERVICE" && sudo systemctl status "$SERVICE" --no-pager ;;

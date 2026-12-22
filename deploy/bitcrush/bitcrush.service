@@ -8,11 +8,11 @@ Wants=network-online.target
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/var/www/bitcrush
+WorkingDirectory=/var/www/burnout/web
 EnvironmentFile=/etc/bitcrush/bitcrush.env
 ExecStart=/usr/local/bin/bits_crush_srv \
   -addr 127.0.0.1:8095 \
-  -wasm /var/www/bitcrush/bits_crush.wasm
+  -wasm /var/www/burnout/web/bits_crush.wasm
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
@@ -22,7 +22,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadOnlyPaths=/var/www/bitcrush
+ReadOnlyPaths=/var/www/burnout/web
 
 StandardOutput=journal
 StandardError=journal
