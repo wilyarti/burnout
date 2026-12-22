@@ -13,14 +13,14 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261222.225">
-<script type="module" src="bits_crush.js?v=20261222.225"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261222.226">
+<script type="module" src="bits_crush.js?v=20261222.226"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261222.225" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261222.226" aria-label="Back to Games Hub">←</a>
     <span id="bcx-mp-slot-badge" class="bcx-pill bcx-mp-slot-badge" hidden>P1</span>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
@@ -90,6 +90,12 @@
   <main id="bcx-stage" class="bcx-stage">
     <canvas id="bcx-gl" class="bcx-canvas-gl" width="560" height="330" aria-hidden="true"></canvas>
     <canvas id="bcx-canvas" class="bcx-canvas" width="560" height="330" aria-label="Bits Crush arcade arena"></canvas>
+
+    <!-- Replay Playback Banner -->
+    <div id="bcx-replay-banner" class="bcx-replay-banner" hidden>
+      <span id="bcx-replay-label" class="bcx-replay-label">🎬 REPLAY</span>
+      <button id="bcx-replay-stop" class="bcx-pill bcx-pill-pink" type="button">✕ Stop</button>
+    </div>
 
     <!-- Gatekeeper Alert Banner -->
     <div id="bcx-boss-alert" class="bcx-boss-alert" hidden>
@@ -223,6 +229,7 @@
       <div class="bcx-ov-util-row">
         <button id="bcx-ov-mp-btn" class="bcx-btn bcx-btn-cyan bcx-wide-only" type="button">👥 2P SPLIT SCREEN</button>
         <button id="bcx-ov-keys-btn" class="bcx-btn bcx-btn-dark" type="button">🎮 CONFIG KEYS</button>
+        <button id="bcx-replay-btn" class="bcx-btn bcx-btn-violet" type="button" hidden>🎬 WATCH BEST REPLAY</button>
       </div>
       <div id="bcx-ov-secondary" class="bcx-ov-secondary" hidden>
         <button id="bcx-ov-slot-btn" class="bcx-btn bcx-btn-gold" type="button">🎰 Slots</button>

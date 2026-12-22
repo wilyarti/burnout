@@ -2019,3 +2019,28 @@ body.is-mp-child #bcx-user-btn {
   align-items: center;
   gap: 8px;
 }
+
+/* Deterministic Replay Banner */
+.bcx-replay-banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px 5px 14px;
+  border-radius: 999px;
+  background: rgba(16, 7, 34, 0.92);
+  border: 1.5px solid rgba(24, 230, 255, 0.7);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.55);
+}
+.bcx-replay-banner[hidden] { display: none !important; }
+.bcx-replay-label {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  color: #8bf6ff;
+  white-space: nowrap;
+}
