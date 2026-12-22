@@ -2287,28 +2287,22 @@ body.is-mp-child #bcx-ov-online-btn {
 }
 
 .bcx-voice-bar {
-  position: fixed;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  z-index: 970;
+  position: relative;
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  max-width: calc(100vw - 20px);
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  background: rgba(15, 23, 42, 0.94);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+  gap: 8px;
+  padding: 4px 10px;
+  background: rgba(12, 5, 28, 0.94);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.35);
   color: #e2e8f0;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 800;
 }
 .bcx-voice-bar.is-live {
-  border-color: rgba(34, 197, 94, 0.65);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 16px rgba(34, 197, 94, 0.24);
+  background: rgba(8, 28, 22, 0.94);
+  border-bottom-color: rgba(34, 197, 94, 0.55);
 }
 .bcx-voice-bar-label {
   white-space: nowrap;
@@ -2319,6 +2313,12 @@ body.is-mp-child #bcx-ov-online-btn {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+}
+.bcx-voice-bar-actions .bcx-pill {
+  padding: 2px 9px;
+  font-size: 11px;
+  min-height: 0;
 }
 .bcx-voice-end-btn {
   border-color: rgba(244, 63, 94, 0.5);
