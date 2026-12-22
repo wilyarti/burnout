@@ -15,7 +15,15 @@ fi
 
 [ -f "$controlfolder/control.txt" ] && source "$controlfolder/control.txt"
 
-GAMEDIR="$(dirname "$0")/bitscrush"
+BASEDIR="$(cd "$(dirname "$0")" && pwd)"
+if [ -x "$BASEDIR/bitscrush/bits_crush.aarch64" ] || [ -f "$BASEDIR/bitscrush/bits_crush.aarch64" ]; then
+  GAMEDIR="$BASEDIR/bitscrush"
+elif [ -x "$BASEDIR/bits_crush/bits_crush.aarch64" ] || [ -f "$BASEDIR/bits_crush/bits_crush.aarch64" ]; then
+  GAMEDIR="$BASEDIR/bits_crush"
+else
+  GAMEDIR="$BASEDIR"
+fi
+
 LOGFILE="$GAMEDIR/log.txt"
 cd "$GAMEDIR" || exit 1
 
@@ -27,6 +35,7 @@ chmod +x ./bits_crush.aarch64 2>/dev/null
 
 {
   echo "=== Bits Crush R36S launch $(date) ==="
+  echo "GAMEDIR=$GAMEDIR"
   uname -a
   ldd ./bits_crush.aarch64 2>&1
   ./bits_crush.aarch64

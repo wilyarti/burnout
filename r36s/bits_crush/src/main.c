@@ -1981,7 +1981,7 @@ int main(int argc, char **argv) {
   want.freq = 44100;
   want.format = AUDIO_F32SYS;
   want.channels = 2;
-  want.samples = 512;
+  want.samples = 1024;
   want.callback = audio_sdl_callback;
   SDL_AudioDeviceID adev = S.OpenAudioDevice(NULL, 0, &want, &have, 0);
   if (adev) S.PauseAudioDevice(adev, 0);
@@ -2222,6 +2222,8 @@ int main(int argc, char **argv) {
     S.RenderClear(ren);
     S.RenderCopy(ren, tex, NULL, NULL);
     S.RenderPresent(ren);
+    uint32_t frame_ms = S.GetTicks() - now;
+    if (frame_ms < 15u) S.Delay(15u - frame_ms);
   }
 
   profiles_save();
