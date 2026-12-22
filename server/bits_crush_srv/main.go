@@ -33,12 +33,12 @@ func main() {
 	addr := flag.String("addr", "127.0.0.1:8095", "HTTP listen address")
 	wasmPath := flag.String("wasm", "../../web/bits_crush.wasm", "Path to bits_crush.wasm")
 	mysqlDSN := flag.String("dsn", os.Getenv("BITS_CRUSH_MYSQL_DSN"), "MySQL DSN (or BITS_CRUSH_MYSQL_DSN env)")
-	authdURL := flag.String("authd", os.Getenv("CH_AUTHD_URL"), "Local ch-authd HTTP base URL (default http://127.0.0.1:8081)")
+	authdURL := flag.String("authd", os.Getenv("CH_AUTHD_URL"), "Local ch-authd HTTP base URL (default http://127.0.0.1:8080)")
 	webDir := flag.String("web", "", "Optional static web directory to serve (e.g. ../../web)")
 	flag.Parse()
 
 	if *authdURL == "" {
-		*authdURL = "http://127.0.0.1:8081"
+		*authdURL = "http://127.0.0.1:8080"
 	}
 
 	ctx := context.Background()
@@ -79,8 +79,10 @@ func main() {
 	mux.HandleFunc("GET /api/auth/me", srv.handleAuthMe)
 
 	// Universal cross-game cloud save sync (covers all 17 Burnout games via storage.js)
+	mux.HandleFunc("GET /api/sync/manifest", srv.handleSyncManifest)
 	mux.HandleFunc("GET /api/sync/pull", srv.handleSyncPull)
 	mux.HandleFunc("POST /api/sync/push", srv.handleSyncPush)
+	mux.HandleFunc("DELETE /api/sync", srv.handleSyncDelete)
 
 	// Unified cross-game profile, stats, sessions, progress & telemetry (all HTML games)
 	mux.HandleFunc("GET /api/profile", srv.handleGetProfile)
@@ -119,18 +121,40 @@ func main() {
 	}
 }
 
+func isAllowedOrigin(origin string) bool {
+	if origin == "" {
+		return false
+	}
+	switch origin {
+	case "https://bitcrush.dingbat.app", "https://radio.dingbat.app", "https://dingbat.app":
+		return true
+	}
+	if strings.HasPrefix(origin, "http://127.0.0.1:") ||
+		strings.HasPrefix(origin, "http://localhost:") ||
+		origin == "http://127.0.0.1" ||
+		origin == "http://localhost" {
+		return true
+	}
+	if extra := os.Getenv("CORS_ALLOWED_ORIGINS"); extra != "" {
+		for _, part := range strings.Split(extra, ",") {
+			if strings.TrimSpace(part) == origin {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		if origin != "" {
+		if isAllowedOrigin(origin) {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Set("Access-Control-Allow-Credentials", "true")
 			w.Header().Set("Vary", "Origin")
-		} else {
-			w.Header().Set("Access-Control-Allow-Origin", "*")
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, If-None-Match")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -206,7 +230,40 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]any{"ok": dbOK, "db": dbOK, "tick_ms": FixedTickMs})
 }
 
-// --- Universal Cross-Game Cloud Save Sync (/api/sync/pull & /api/sync/push) ---
+// --- Universal Cross-Game Cloud Save Sync (/api/sync/manifest, /pull, /push, DELETE /api/sync) ---
+
+func (s *Server) handleSyncManifest(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	manifest, err := s.store.PullUserSaveManifest(u.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load manifest"})
+		return
+	}
+	if manifest == nil {
+		manifest = []UserSaveMeta{}
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "u:%d;", u.ID)
+	for _, m := range manifest {
+		fmt.Fprintf(h, "%s:%d:%s;", m.Key, m.Rev, m.Hash)
+	}
+	etag := `W/"` + hex.EncodeToString(h.Sum(nil)[:12]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-cache")
+	if inm := strings.TrimSpace(r.Header.Get("If-None-Match")); inm != "" && inm == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":     u,
+		"etag":     etag,
+		"manifest": manifest,
+	})
+}
 
 func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 	u, _ := s.currentUser(r)
@@ -214,7 +271,25 @@ func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
 		return
 	}
-	items, err := s.store.PullUserSaves(u.ID)
+	var filterKeys []string
+	if rawKeys := strings.TrimSpace(r.URL.Query().Get("keys")); rawKeys != "" {
+		for _, part := range strings.Split(rawKeys, ",") {
+			k := strings.TrimSpace(part)
+			if k == "" {
+				continue
+			}
+			if !isValidIdent(k, 64) {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid save key in filter"})
+				return
+			}
+			filterKeys = append(filterKeys, k)
+			if len(filterKeys) > 32 {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "too many keys"})
+				return
+			}
+		}
+	}
+	items, err := s.store.PullUserSaves(u.ID, filterKeys...)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load saves"})
 		return
@@ -225,6 +300,72 @@ func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"user":  u,
 		"saves": items,
+	})
+}
+
+func (s *Server) handleSyncDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 10) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		Password     string   `json:"password"`
+		Keys         []string `json:"keys"`
+		All          bool     `json:"all"`
+		IncludeStats bool     `json:"include_stats"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reset payload"})
+		return
+	}
+	if req.Password == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "password confirmation required"})
+		return
+	}
+	if !req.All && len(req.Keys) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "specify keys or all: true"})
+		return
+	}
+	if len(req.Keys) > 32 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "too many keys"})
+		return
+	}
+	for _, k := range req.Keys {
+		if !isValidIdent(k, 64) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid save key"})
+			return
+		}
+	}
+
+	status, body, err := s.auth.Reauthenticate(r.Context(), u.Username, req.Password)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "auth server unavailable"})
+		return
+	}
+	if status != http.StatusOK {
+		if status == http.StatusTooManyRequests {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write(body)
+			return
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "incorrect password"})
+		return
+	}
+
+	deleted, err := s.store.DeleteUserSaves(u.ID, req.Keys, req.All, req.IncludeStats)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to reset cloud saves"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"deleted": deleted,
 	})
 }
 

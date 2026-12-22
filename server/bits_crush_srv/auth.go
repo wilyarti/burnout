@@ -142,6 +142,33 @@ func (a *AuthClient) callAuthdJSON(ctx context.Context, path string, body any, b
 	return resp.StatusCode, respBody, err
 }
 
+
+// Reauthenticate verifies a user's password directly against ch-authd for step-up protected actions
+// (such as destructive cloud save resets) and immediately revokes the ephemeral verification token.
+func (a *AuthClient) Reauthenticate(ctx context.Context, username, password string) (int, []byte, error) {
+	if username == "" || password == "" || a.baseURL == "" {
+		return http.StatusUnauthorized, []byte(`{"error":"password required"}`), nil
+	}
+	payload := map[string]string{
+		"username": username,
+		"password": password,
+		"client":   "native",
+	}
+	status, body, err := a.callAuthdJSON(ctx, "/api/login", payload, "")
+	if err != nil {
+		return 0, nil, err
+	}
+	if status == http.StatusOK {
+		var loginResp struct {
+			Token string `json:"token"`
+		}
+		if err := json.Unmarshal(body, &loginResp); err == nil && loginResp.Token != "" {
+			_, _, _ = a.callAuthdJSON(ctx, "/api/logout", map[string]any{}, loginResp.Token)
+		}
+	}
+	return status, body, nil
+}
+
 func setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
 	isHTTPS := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 	http.SetCookie(w, &http.Cookie{

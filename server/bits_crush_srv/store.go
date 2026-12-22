@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -10,6 +12,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	mysql "github.com/go-sql-driver/mysql"
@@ -41,6 +44,13 @@ type UserSaveItem struct {
 	Payload   json.RawMessage `json:"payload"`
 	Rev       uint32          `json:"rev"`
 	UpdatedAt int64           `json:"updated_at"`
+}
+
+type UserSaveMeta struct {
+	Key       string `json:"key"`
+	Hash      string `json:"hash"`
+	Rev       uint32 `json:"rev"`
+	UpdatedAt int64  `json:"updated_at"`
 }
 
 type GameScoreEntry struct {
@@ -383,12 +393,59 @@ func (s *Store) GetReplay(id int64) (*ReplayV1, error) {
 	return &r, nil
 }
 
-// PullUserSaves returns all cloud-synced game save keys for a ch-authd user_id.
-func (s *Store) PullUserSaves(userID uint32) ([]UserSaveItem, error) {
+// PullUserSaveManifest returns lightweight key/hash/rev metadata without transferring payloads.
+func (s *Store) PullUserSaveManifest(userID uint32) ([]UserSaveMeta, error) {
 	rows, err := s.db.Query(
 		`SELECT save_key, payload_gz, rev, updated_at FROM user_saves WHERE user_id = ? ORDER BY save_key ASC`,
 		userID,
 	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []UserSaveMeta
+	for rows.Next() {
+		var m UserSaveMeta
+		var gz []byte
+		if err := rows.Scan(&m.Key, &gz, &m.Rev, &m.UpdatedAt); err != nil {
+			return nil, err
+		}
+		raw, err := gunzipBytes(gz, 512<<10)
+		if err != nil {
+			continue
+		}
+		sum := sha256.Sum256(raw)
+		m.Hash = hex.EncodeToString(sum[:])
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// PullUserSaves returns cloud-synced game save keys for a ch-authd user_id (optionally filtered by keys).
+func (s *Store) PullUserSaves(userID uint32, keys ...string) ([]UserSaveItem, error) {
+	var (
+		rows *sql.Rows
+		err  error
+	)
+	if len(keys) > 0 {
+		placeholders := strings.Repeat("?,", len(keys))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, 0, len(keys)+1)
+		args = append(args, userID)
+		for _, k := range keys {
+			args = append(args, k)
+		}
+		rows, err = s.db.Query(
+			`SELECT save_key, payload_gz, rev, updated_at FROM user_saves WHERE user_id = ? AND save_key IN (`+placeholders+`) ORDER BY save_key ASC`,
+			args...,
+		)
+	} else {
+		rows, err = s.db.Query(
+			`SELECT save_key, payload_gz, rev, updated_at FROM user_saves WHERE user_id = ? ORDER BY save_key ASC`,
+			userID,
+		)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -445,6 +502,63 @@ func (s *Store) PushUserSaves(userID uint32, items []UserSaveItem) (map[string]u
 		return nil, err
 	}
 	return revs, nil
+}
+
+
+// DeleteUserSaves removes selected or all cloud save keys for a user_id (and optionally clears stats/progress).
+func (s *Store) DeleteUserSaves(userID uint32, keys []string, deleteAll bool, includeStats bool) (int64, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	var total int64
+	if deleteAll {
+		res, err := tx.Exec(`DELETE FROM user_saves WHERE user_id = ?`, userID)
+		if err != nil {
+			return 0, err
+		}
+		if n, err := res.RowsAffected(); err == nil {
+			total += n
+		}
+	} else if len(keys) > 0 {
+		placeholders := strings.Repeat("?,", len(keys))
+		placeholders = placeholders[:len(placeholders)-1]
+		args := make([]any, 0, len(keys)+1)
+		args = append(args, userID)
+		for _, k := range keys {
+			args = append(args, k)
+		}
+		res, err := tx.Exec(`DELETE FROM user_saves WHERE user_id = ? AND save_key IN (`+placeholders+`)`, args...)
+		if err != nil {
+			return 0, err
+		}
+		if n, err := res.RowsAffected(); err == nil {
+			total += n
+		}
+	}
+
+	if includeStats {
+		for _, q := range []string{
+			`DELETE FROM game_stats WHERE user_id = ?`,
+			`DELETE FROM puzzle_progress WHERE user_id = ?`,
+			`DELETE FROM player_profiles WHERE user_id = ?`,
+		} {
+			res, err := tx.Exec(q, userID)
+			if err != nil {
+				return 0, err
+			}
+			if n, err := res.RowsAffected(); err == nil {
+				total += n
+			}
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return total, nil
 }
 
 // SaveScore stores a score entry for any Burnout game & board.
