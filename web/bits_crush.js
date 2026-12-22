@@ -236,6 +236,136 @@ function readLocalSave(name = activePlayerName) {
   return null;
 }
 
+const ECONOMY_VERSION = 2;
+const STARTER_PWR = [1, 1, 1, 0];
+let pwrView = null;
+let serverEconomyState = null;
+let serverEconomyAuthed = false;
+let localPwrCache = STARTER_PWR.slice();
+let crateLocalTaps = 0;
+let crateLastTapMs = 0;
+let crateInFlight = false;
+let crateBuyInFlight = false;
+let lastVerifiedRunSubmitted = false;
+
+function initWasmPowerupView(buf) {
+  pwrView = null;
+  if (!W || typeof W.bcw_machine_ptr !== 'function' || typeof W.bcw_pwr !== 'function') return;
+  const mPtr = W.bcw_machine_ptr() >>> 0;
+  const probeOffset = (byteOff) => {
+    if (mPtr + byteOff + 16 > buf.byteLength) return false;
+    const view = new Uint32Array(buf, mPtr + byteOff, 4);
+    const orig = view[0];
+    const sentinel = orig === 77 ? 78 : 77;
+    view[0] = sentinel;
+    const matched = (W.bcw_pwr(0) === sentinel);
+    view[0] = orig;
+    if (matched) { pwrView = view; return true; }
+    return false;
+  };
+  if (probeOffset(152)) return;
+  // Fallback scan in case WASM struct layout changes in a future build
+  for (let off = 64; off <= 512; off += 4) {
+    if (probeOffset(off)) return;
+  }
+}
+
+function applyActivePowerupsToWasm() {
+  if (!pwrView) return;
+  const src = (serverEconomyState && Array.isArray(serverEconomyState.pwr) && serverEconomyState.pwr.length === 4)
+    ? serverEconomyState.pwr
+    : localPwrCache;
+  for (let i = 0; i < 4; i++) {
+    pwrView[i] = Math.max(0, (src[i] | 0)) >>> 0;
+  }
+}
+
+function applyServerEconomy(econ, shouldPersist = true) {
+  if (!econ || !saveView) return;
+  serverEconomyState = econ;
+  serverEconomyAuthed = true;
+  saveView[2] = Math.max(0, (econ.coins | 0)) >>> 0;
+  saveView[3] = Math.max(0, (econ.spins | 0)) >>> 0;
+  saveView[4] = Math.max(0, (econ.crates | 0)) >>> 0;
+  saveView[5] = ((econ.passives_mask | 0) & 0xFF) >>> 0;
+  saveView[6] = Math.max(0, (econ.total_crates_opened | 0)) >>> 0;
+  if (Array.isArray(econ.pwr) && econ.pwr.length === 4) {
+    localPwrCache = econ.pwr.map((v) => Math.max(0, (v | 0)) >>> 0);
+    applyActivePowerupsToWasm();
+  }
+  if (shouldPersist) persistWasmSave();
+  syncHudAndKeys();
+  if ($('bcx-loot-modal') && !$('bcx-loot-modal').hidden) syncLootModal();
+  if ($('bcx-slot-modal') && !$('bcx-slot-modal').hidden) syncSlotsModal();
+}
+
+async function fetchServerEconomy() {
+  if (IS_MP_CHILD) return null;
+  const apiBase = getServerBaseUrl();
+  if (!apiBase) return null;
+  try {
+    const resp = await fetch(`${apiBase}/api/economy`, {
+      method: 'GET',
+      credentials: 'include',
+    });
+    if (resp.status === 401) {
+      serverEconomyAuthed = false;
+      serverEconomyState = null;
+      return null;
+    }
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    if (data && data.economy) {
+      applyServerEconomy(data.economy, true);
+      return data.economy;
+    }
+  } catch {}
+  return null;
+}
+
+function notifyServerPowerupUsed(kind) {
+  if (pwrView) {
+    localPwrCache = [pwrView[0], pwrView[1], pwrView[2], pwrView[3]];
+  }
+  persistWasmSave();
+  if (IS_MP_CHILD || !serverEconomyAuthed) return;
+  const apiBase = getServerBaseUrl();
+  if (!apiBase) return;
+  fetch(`${apiBase}/api/economy/powerup/use`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ kind: kind & 3 }),
+  })
+    .then((r) => (r.ok || r.status === 400 ? r.json() : null))
+    .then((data) => {
+      if (data && data.economy) applyServerEconomy(data.economy, true);
+    })
+    .catch(() => {});
+}
+
+function claimServerRunReward(score, level, gatekeepers, runCoins) {
+  if (IS_MP_CHILD || !serverEconomyAuthed) return;
+  const apiBase = getServerBaseUrl();
+  if (!apiBase) return;
+  fetch(`${apiBase}/api/economy/run/reward`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      score: Math.max(0, score | 0),
+      level: Math.max(1, level | 0),
+      gatekeepers: Math.max(0, gatekeepers | 0),
+      run_coins: Math.max(0, runCoins | 0),
+    }),
+  })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (data && data.economy) applyServerEconomy(data.economy, true);
+    })
+    .catch(() => {});
+}
+
 function hydrateSaveIntoWasm(name = activePlayerName) {
   if (!saveView) return;
   const raw = readLocalSave(name);
@@ -248,24 +378,43 @@ function hydrateSaveIntoWasm(name = activePlayerName) {
     saveView[4] = 1;
     saveView[5] = 0;
     saveView[6] = 0;
+    localPwrCache = STARTER_PWR.slice();
+    applyActivePowerupsToWasm();
+    if (serverEconomyState) applyServerEconomy(serverEconomyState, false);
     updateProfileMetaUI();
     return;
   }
   saveView[0] = (raw.bestScore | 0) >>> 0;
   saveView[1] = Math.max(1, (raw.bestLevel | 0)) >>> 0;
-  saveView[2] = Math.max(0, (raw.coins ?? 60) | 0) >>> 0;
-  saveView[3] = Math.max(0, (raw.spins ?? 1) | 0) >>> 0;
-  saveView[4] = Math.max(0, (raw.crates ?? 1) | 0) >>> 0;
-  let mask = 0;
-  if (typeof raw.passivesMask === 'number') {
-    mask = raw.passivesMask >>> 0;
-  } else if (Array.isArray(raw.passives)) {
-    for (let i = 0; i < PASSIVE_DEFS.length; i++) {
-      if (raw.passives.includes(PASSIVE_DEFS[i].id)) mask |= (1 << i);
+  const needsEconomyReset = (raw.economyVersion | 0) < ECONOMY_VERSION;
+  if (needsEconomyReset) {
+    saveView[2] = 60;
+    saveView[3] = 1;
+    saveView[4] = 1;
+    saveView[5] = 0;
+    saveView[6] = 0;
+    localPwrCache = STARTER_PWR.slice();
+  } else {
+    saveView[2] = Math.max(0, (raw.coins ?? 60) | 0) >>> 0;
+    saveView[3] = Math.max(0, (raw.spins ?? 1) | 0) >>> 0;
+    saveView[4] = Math.max(0, (raw.crates ?? 1) | 0) >>> 0;
+    let mask = 0;
+    if (typeof raw.passivesMask === 'number') {
+      mask = raw.passivesMask >>> 0;
+    } else if (Array.isArray(raw.passives)) {
+      for (let i = 0; i < PASSIVE_DEFS.length; i++) {
+        if (raw.passives.includes(PASSIVE_DEFS[i].id)) mask |= (1 << i);
+      }
+    }
+    saveView[5] = (mask & 0xFF) >>> 0;
+    saveView[6] = Math.max(0, (raw.totalCratesOpened | 0)) >>> 0;
+    if (Array.isArray(raw.pwr) && raw.pwr.length === 4) {
+      localPwrCache = raw.pwr.map((v) => Math.max(0, (v | 0)) >>> 0);
+    } else {
+      localPwrCache = STARTER_PWR.slice();
     }
   }
-  saveView[5] = mask >>> 0;
-  saveView[6] = Math.max(0, (raw.totalCratesOpened | 0)) >>> 0;
+  applyActivePowerupsToWasm();
   saveView[7] = (raw.hexMode === 'hex' || raw.hexMode === 1 || raw.fmtHex) ? 1 : 0;
   saveView[8] = (raw.targetMode === 'seq' || raw.targetMode === 1) ? 1 : 0;
   saveView[9] = raw.soundOn === false ? 0 : 1;
@@ -281,6 +430,8 @@ function hydrateSaveIntoWasm(name = activePlayerName) {
     for (let i = 0; i < 26; i++) letterMasteryView[i] = Math.max(0, Math.min(100, storedW[i] | 0));
   }
   if (W && typeof W.bcw_hydrate_weights === 'function') W.bcw_hydrate_weights();
+  if (serverEconomyState) applyServerEconomy(serverEconomyState, false);
+  if (needsEconomyReset) persistWasmSave();
   updateProfileMetaUI();
 }
 
@@ -293,6 +444,7 @@ function persistWasmSave() {
     if ((mask >> i) & 1) passives.push(PASSIVE_DEFS[i].id);
   }
   const obj = {
+    economyVersion: ECONOMY_VERSION,
     playerName: activePlayerName,
     bestScore: saveView[0] >>> 0,
     bestLevel: saveView[1] >>> 0,
@@ -302,6 +454,7 @@ function persistWasmSave() {
     passivesMask: mask,
     passives,
     totalCratesOpened: saveView[6] >>> 0,
+    pwr: pwrView ? [pwrView[0] >>> 0, pwrView[1] >>> 0, pwrView[2] >>> 0, pwrView[3] >>> 0] : localPwrCache.slice(),
     hexMode: saveView[7] ? 'hex' : 'dec',
     targetMode: saveView[8] ? 'seq' : 'any',
     soundOn: saveView[9] !== 0,
@@ -1369,6 +1522,10 @@ function showGameOverModal(mpOutcome) {
     if (runCoins > 0) earnSharedBytes(Math.max(1, Math.round(runCoins / 6)));
     recordGameSession('bits_crush', { score, level: lv, bestCombo: W.bcw_max_combo() });
     addRobotCalm(Math.min(12, Math.floor(lv * 2)));
+    if (!lastVerifiedRunSubmitted) {
+      claimServerRunReward(score, lv, W.bcw_gatekeepers_beaten(), runCoins);
+    }
+    lastVerifiedRunSubmitted = false;
   }
 
   const ov = $('bcx-overlay');
@@ -2185,6 +2342,7 @@ function openSlots() {
   if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
   syncSlotsModal();
   $('bcx-slot-modal').hidden = false;
+  fetchServerEconomy();
 }
 function closeSlots() {
   $('bcx-slot-modal').hidden = true;
@@ -2192,14 +2350,63 @@ function closeSlots() {
   syncHudAndKeys();
 }
 
-function runSlotSpin(useCoins) {
+async function runSlotSpin(useCoins) {
   if (slotSpinning || !W) return;
   ensureAudio();
-  if (!W.bcw_spin_slots(useCoins ? 1 : 0)) return;
   slotSpinning = true;
   syncSlotsModal();
-  const finalSyms = [W.bcw_last_slot_sym(0), W.bcw_last_slot_sym(1), W.bcw_last_slot_sym(2)];
-  const tier = W.bcw_last_slot_tier();
+
+  let finalSyms = null;
+  let tier = 0;
+  let serverEconAfter = null;
+  let usedServer = false;
+
+  const apiBase = !IS_MP_CHILD ? getServerBaseUrl() : '';
+  if (apiBase) {
+    try {
+      const resp = await fetch(`${apiBase}/api/economy/slot/spin`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ use_coins: !!useCoins }),
+      });
+      if (resp.status === 401) {
+        serverEconomyAuthed = false;
+        serverEconomyState = null;
+      } else {
+        usedServer = true;
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok || !data || !data.result) {
+          if (data && data.economy) applyServerEconomy(data.economy, true);
+          $('bcx-slot-result').textContent = (data && data.error) ? `⚠️ ${data.error}` : '⚠️ Spin unavailable right now.';
+          slotSpinning = false;
+          syncSlotsModal();
+          return;
+        }
+        finalSyms = data.result.syms;
+        tier = data.result.tier | 0;
+        serverEconAfter = data.economy || null;
+      }
+    } catch {
+      if (serverEconomyAuthed) {
+        $('bcx-slot-result').textContent = '⚠️ Server unreachable — try again.';
+        slotSpinning = false;
+        syncSlotsModal();
+        return;
+      }
+    }
+  }
+
+  if (!usedServer) {
+    if (!W.bcw_spin_slots(useCoins ? 1 : 0)) {
+      slotSpinning = false;
+      syncSlotsModal();
+      return;
+    }
+    finalSyms = [W.bcw_last_slot_sym(0), W.bcw_last_slot_sym(1), W.bcw_last_slot_sym(2)];
+    tier = W.bcw_last_slot_tier();
+  }
+
   const reels = [$('bcx-reel-0'), $('bcx-reel-1'), $('bcx-reel-2')];
   let step = 0;
   const iv = setInterval(() => {
@@ -2215,8 +2422,16 @@ function runSlotSpin(useCoins) {
     if (step >= 20) {
       clearInterval(iv);
       slotSpinning = false;
-      drainSfxQueue();
-      persistWasmSave();
+      if (serverEconAfter) {
+        applyServerEconomy(serverEconAfter, true);
+        if (tier === 2) { tone(880, 0.12, 'triangle', 0.22); tone(1174, 0.22, 'triangle', 0.22); }
+        else if (tier === 1) { tone(660, 0.12, 'triangle', 0.18); }
+        else { tone(440, 0.08, 'sine', 0.14); }
+      } else {
+        drainSfxQueue();
+        if (pwrView) localPwrCache = [pwrView[0], pwrView[1], pwrView[2], pwrView[3]];
+        persistWasmSave();
+      }
       const sTxt = finalSyms.map((i) => SLOT_SYMS[i % SLOT_SYMS.length]).join(' ');
       $('bcx-slot-result').textContent = tier === 2
         ? `🎉 JACKPOT ${sTxt}! Massive reward added to your stash!`
@@ -2230,21 +2445,26 @@ function runSlotSpin(useCoins) {
 function syncLootModal() {
   if (!saveView || !W) return;
   const crates = saveView[4];
-  const taps = W.bcw_crate_taps();
   $('bcx-crate-stock').textContent = `Crates: ${crates}`;
-  $('bcx-crate-btn').disabled = crates === 0;
-  $('bcx-buy-crate-btn').disabled = saveView[2] < 120;
-  $('bcx-crate-tap').textContent = crates === 0
-    ? 'NO CRATES — BEAT A GATEKEEPER OR BUY ONE!'
-    : (taps === 0 ? 'TAP 3× TO CRACK OPEN!' : `CRACKING... (${taps}/3)`);
+  $('bcx-crate-btn').disabled = crateInFlight || crates === 0;
+  $('bcx-buy-crate-btn').disabled = crateBuyInFlight || crateInFlight || saveView[2] < 120;
+  if (crateInFlight) {
+    $('bcx-crate-tap').textContent = 'VERIFYING WITH SERVER...';
+  } else {
+    $('bcx-crate-tap').textContent = crates === 0
+      ? 'NO CRATES — BEAT A GATEKEEPER OR BUY ONE!'
+      : (crateLocalTaps === 0 ? 'TAP 3× TO CRACK OPEN!' : `CRACKING... (${crateLocalTaps}/3)`);
+  }
   renderPassivesUI();
 }
 
 function openLoot() {
   if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
+  crateLocalTaps = 0;
   $('bcx-loot-reveal').hidden = true;
   syncLootModal();
   $('bcx-loot-modal').hidden = false;
+  fetchServerEconomy();
 }
 function closeLoot() {
   $('bcx-loot-modal').hidden = true;
@@ -2333,30 +2553,129 @@ function wireEvents() {
   $('bcx-loot-btn').addEventListener('click', openLoot);
   $('bcx-ov-loot-btn').addEventListener('click', openLoot);
   $('bcx-loot-close').addEventListener('click', closeLoot);
-  $('bcx-crate-btn').addEventListener('click', () => {
-    if (!W) return;
-    ensureAudio();
-    const res = W.bcw_tap_crate();
-    drainSfxQueue();
-    if (res === 3) {
-      persistWasmSave();
-      const idx = W.bcw_last_crate_passive();
-      const rev = $('bcx-loot-reveal');
-      rev.hidden = false;
-      if (idx < PASSIVE_DEFS.length) {
-        const p = PASSIVE_DEFS[idx];
-        rev.textContent = `🎉 UNLOCKED PERMANENT PASSIVE: ${p.icon} ${p.name} — ${p.desc}`;
-      } else {
-        rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +2 EMP, +2 Freeze, +2 Zap, +1 Fever & +120 Coins!';
-      }
+  const crateBtnEl = $('bcx-crate-btn');
+  crateBtnEl.setAttribute('draggable', 'false');
+  crateBtnEl.addEventListener('dragstart', (e) => e.preventDefault());
+  crateBtnEl.addEventListener('click', async (e) => {
+    if (!W || !saveView || crateInFlight || saveView[4] === 0) return;
+    // Block drag-clicking / rapid butterfly spam (require >= 180ms between taps)
+    const now = performance.now();
+    if (now - crateLastTapMs < 180) {
+      e.preventDefault();
+      return;
     }
+    crateLastTapMs = now;
+    ensureAudio();
+
+    if (crateLocalTaps < 2) {
+      crateLocalTaps++;
+      tone(340 + crateLocalTaps * 150, 0.065, 'triangle', 0.2);
+      syncLootModal();
+      return;
+    }
+
+    // 3rd tap: lock button immediately so no further clicks can fire while opening
+    crateInFlight = true;
+    crateLocalTaps = 0;
     syncLootModal();
-    syncHudAndKeys();
+
+    const rev = $('bcx-loot-reveal');
+    try {
+      const apiBase = !IS_MP_CHILD ? getServerBaseUrl() : '';
+      let usedServer = false;
+      if (apiBase) {
+        try {
+          const resp = await fetch(`${apiBase}/api/economy/crate/open`, {
+            method: 'POST',
+            credentials: 'include',
+          });
+          if (resp.status === 401) {
+            serverEconomyAuthed = false;
+            serverEconomyState = null;
+          } else {
+            usedServer = true;
+            const data = await resp.json().catch(() => null);
+            if (resp.ok && data && data.economy && data.reward) {
+              applyServerEconomy(data.economy, true);
+              tone(523, 0.08, 'triangle', 0.2);
+              tone(784, 0.16, 'triangle', 0.22);
+              rev.hidden = false;
+              if (data.reward.kind === 'passive' && data.reward.passive_index < PASSIVE_DEFS.length) {
+                const p = PASSIVE_DEFS[data.reward.passive_index];
+                rev.textContent = `🎉 UNLOCKED PERMANENT PASSIVE: ${p.icon} ${p.name} — ${p.desc}`;
+              } else {
+                rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +2 EMP, +1 Freeze, +1 Zap, +1 Fever, +140 Coins & +1 Spin!';
+              }
+            } else {
+              if (data && data.economy) applyServerEconomy(data.economy, true);
+              rev.hidden = false;
+              rev.textContent = (data && data.error) ? `⚠️ ${data.error}` : '⚠️ Could not open crate.';
+            }
+          }
+        } catch {
+          if (serverEconomyAuthed) {
+            rev.hidden = false;
+            rev.textContent = '⚠️ Server unreachable — crate not opened.';
+            usedServer = true;
+          }
+        }
+      }
+
+      // Guest / offline fallback (still protected by crateInFlight + 180ms anti-drag debounce)
+      if (!usedServer) {
+        let res = 0;
+        for (let t = 0; t < 3 && res !== 3; t++) res = W.bcw_tap_crate();
+        drainSfxQueue();
+        if (res === 3) {
+          if (pwrView) localPwrCache = [pwrView[0], pwrView[1], pwrView[2], pwrView[3]];
+          persistWasmSave();
+          const idx = W.bcw_last_crate_passive();
+          rev.hidden = false;
+          if (idx < PASSIVE_DEFS.length) {
+            const p = PASSIVE_DEFS[idx];
+            rev.textContent = `🎉 UNLOCKED PERMANENT PASSIVE: ${p.icon} ${p.name} — ${p.desc}`;
+          } else {
+            rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +2 EMP, +1 Freeze, +1 Zap, +1 Fever, +140 Coins & +1 Spin!';
+          }
+        }
+      }
+    } finally {
+      crateInFlight = false;
+      crateLastTapMs = performance.now();
+      syncLootModal();
+      syncHudAndKeys();
+    }
   });
-  $('bcx-buy-crate-btn').addEventListener('click', () => {
-    if (!W) return;
-    if (W.bcw_buy_crate()) {
-      persistWasmSave();
+  $('bcx-buy-crate-btn').addEventListener('click', async () => {
+    if (!W || !saveView || crateBuyInFlight || crateInFlight || saveView[2] < 120) return;
+    crateBuyInFlight = true;
+    syncLootModal();
+    try {
+      const apiBase = !IS_MP_CHILD ? getServerBaseUrl() : '';
+      let usedServer = false;
+      if (apiBase) {
+        try {
+          const resp = await fetch(`${apiBase}/api/economy/crate/buy`, {
+            method: 'POST',
+            credentials: 'include',
+          });
+          if (resp.status === 401) {
+            serverEconomyAuthed = false;
+            serverEconomyState = null;
+          } else {
+            usedServer = true;
+            const data = await resp.json().catch(() => null);
+            if (data && data.economy) applyServerEconomy(data.economy, true);
+          }
+        } catch {
+          if (serverEconomyAuthed) usedServer = true;
+        }
+      }
+      if (!usedServer && W.bcw_buy_crate()) {
+        persistWasmSave();
+      }
+    } finally {
+      crateBuyInFlight = false;
       syncLootModal();
       syncHudAndKeys();
     }
@@ -2853,6 +3172,7 @@ async function boot() {
   W.bcw_init(currentRunSeed);
   saveView = new Uint32Array(buf, W.bcw_save_ptr(), 17);
   letterMasteryView = new Uint8Array(buf, W.bcw_letter_mastery_ptr(), 26);
+  initWasmPowerupView(buf);
   window.addEventListener('pagehide', () => { if (W) persistWasmSave(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && W) persistWasmSave(); });
   if (IS_STANDALONE) document.body.classList.add('is-standalone');
@@ -2886,6 +3206,7 @@ async function boot() {
   typedPtrU8 = W.bcw_typed_ptr();
 
   hydrateSaveIntoWasm();
+  fetchServerEconomy();
   if (IS_MP_CHILD && MP_INIT_MODE !== null && Number.isFinite(MP_INIT_MODE)) {
     W.bcw_set_game_mode(MP_INIT_MODE % 5);
   }
@@ -3827,7 +4148,11 @@ function createRecordingWasmProxy(raw) {
         if (!replayPlayback) {
           beginReplayRecording();
         }
-        return val.apply(raw, args);
+        const res = val.apply(raw, args);
+        if (!replayPlayback) {
+          applyActivePowerupsToWasm();
+        }
+        return res;
       };
       continue;
     }
@@ -3843,7 +4168,11 @@ function createRecordingWasmProxy(raw) {
           const ev = arg ? { t: simTick, o: op, a: arg } : { t: simTick, o: op };
           activeRecording.events.push(ev);
         }
-        return val.apply(raw, args);
+        const res = val.apply(raw, args);
+        if (prop === 'bcw_use_powerup' && res && !replayPlayback) {
+          notifyServerPowerupUsed(Number(args[0]) & 3);
+        }
+        return res;
       };
       continue;
     }
@@ -3875,6 +4204,7 @@ function beginReplayRecording() {
   if (!IS_MP_CHILD && apiBase) {
     fetch(`${apiBase}/api/runs/start`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode }),
     })
@@ -3915,16 +4245,25 @@ function finalizeReplayRecording() {
       const tok = serverRunToken;
       serverRunToken = null;
       const apiBaseSub = getServerBaseUrl();
-      if (apiBaseSub) fetch(`${apiBaseSub}/api/runs/submit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          run_id: tok.run_id,
-          sig: tok.sig,
-          player_name: activePlayerName || 'Guest',
-          replay: rec,
-        }),
-      }).catch(() => {});
+      if (apiBaseSub) {
+        lastVerifiedRunSubmitted = true;
+        fetch(`${apiBaseSub}/api/runs/submit`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            run_id: tok.run_id,
+            sig: tok.sig,
+            player_name: activePlayerName || 'Guest',
+            replay: rec,
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (data && data.economy) applyServerEconomy(data.economy, true);
+          })
+          .catch(() => {});
+      }
     }
   }
   syncBestReplayButton();
