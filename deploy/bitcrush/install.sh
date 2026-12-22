@@ -46,12 +46,16 @@ if [[ ! -f "$ENV_FILE" ]]; then
   SECRET="$(openssl rand -hex 32)"
   cat > "$ENV_FILE" << EOF
 BITS_CRUSH_HMAC_SECRET=${SECRET}
-BITS_CRUSH_MYSQL_DSN=bitcrush:CHANGE_ME_STRONG_PASSWORD@tcp(127.0.0.1:3306)/bitcrush?parseTime=true&charset=utf8mb4
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=bitcrush
+DB_USERNAME=bitcrush
+DB_PASSWORD='CHANGE_ME_STRONG_PASSWORD'
 CH_AUTHD_URL=http://127.0.0.1:8081
 EOF
   chown root:www-data "$ENV_FILE"
   chmod 0640 "$ENV_FILE"
-  echo "  Created $ENV_FILE — UPDATE BITS_CRUSH_MYSQL_DSN & CH_AUTHD_URL, then run: bitcrush restart"
+  echo "  Created $ENV_FILE — UPDATE DB_PASSWORD & CH_AUTHD_URL, then run: bitcrush restart"
 else
   echo "  Keeping existing $ENV_FILE"
 fi
@@ -83,5 +87,5 @@ fi
 echo ""
 echo "Done! Next steps if this is a fresh install:"
 echo "  1. Edit deploy/bitcrush/mysql_setup.sql (set password) and run: sudo mysql < deploy/bitcrush/mysql_setup.sql"
-echo "  2. Update BITS_CRUSH_MYSQL_DSN and CH_AUTHD_URL in /etc/bitcrush/bitcrush.env"
+echo "  2. Update DB_PASSWORD (keep single quotes for special chars like !) and CH_AUTHD_URL in /etc/bitcrush/bitcrush.env"
 echo "  3. Run: bitcrush restart && bitcrush health"
