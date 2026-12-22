@@ -11,10 +11,10 @@ host: bits_crush.x86_64
 
 arm64: bits_crush.aarch64
 
-bits_crush.x86_64: src/main.c src/sdl2_dyn.h src/audio_synth.h src/gfx_neon.h
+bits_crush.x86_64: src/main.c src/sdl2_dyn.h src/audio_synth.h src/gfx_neon.h src/profiles_bayes.h
 	$(CC_HOST) $(CFLAGS) src/main.c -o $@ $(LDFLAGS)
 
-bits_crush.aarch64: src/main.c src/sdl2_dyn.h src/audio_synth.h src/gfx_neon.h
+bits_crush.aarch64: src/main.c src/sdl2_dyn.h src/audio_synth.h src/gfx_neon.h src/profiles_bayes.h
 	$(CC_ARM64) $(CFLAGS) -march=armv8-a+crc+simd -mtune=cortex-a35 src/main.c -o $@ $(LDFLAGS)
 
 clean:

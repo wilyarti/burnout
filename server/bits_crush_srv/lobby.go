@@ -24,23 +24,28 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 type LobbyPlayer struct {
-	ID            string `json:"id"`
-	Name          string `json:"name"`
-	Authenticated bool   `json:"authenticated"`
-	AuthUserID    uint32 `json:"auth_user_id,omitempty"`
-	VoiceAllowed  bool   `json:"voice_allowed"`
-	VoiceDeclined bool   `json:"voice_declined"`
-	Ready         bool   `json:"ready"`
-	Host          bool   `json:"host"`
-	Score         uint32 `json:"score"`
-	Level         uint32 `json:"level"`
-	Shields       uint32 `json:"shields"`
-	MaxShields    uint32 `json:"max_shields"`
-	Combo         uint32 `json:"combo"`
-	Alive         bool   `json:"alive"`
-	Finished      bool   `json:"finished"`
-	conn          *websocket.Conn
-	sendMu        sync.Mutex
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Authenticated  bool    `json:"authenticated"`
+	AuthUserID     uint32  `json:"auth_user_id,omitempty"`
+	VoiceAllowed   bool    `json:"voice_allowed"`
+	VoiceDeclined  bool    `json:"voice_declined"`
+	Ready          bool    `json:"ready"`
+	Host           bool    `json:"host"`
+	Score          uint32  `json:"score"`
+	Level          uint32  `json:"level"`
+	Shields        uint32  `json:"shields"`
+	MaxShields     uint32  `json:"max_shields"`
+	Combo          uint32  `json:"combo"`
+	Heat           uint32  `json:"heat"`
+	CrownSec       float64 `json:"crown_sec"`
+	TargetMode     string  `json:"target_mode,omitempty"`
+	TargetID       string  `json:"target_id,omitempty"`
+	Alive          bool    `json:"alive"`
+	Finished       bool    `json:"finished"`
+	LastAttackerID string  `json:"-"`
+	conn           *websocket.Conn
+	sendMu         sync.Mutex
 }
 
 func (p *LobbyPlayer) sendJSON(v any) {
@@ -51,12 +56,126 @@ func (p *LobbyPlayer) sendJSON(v any) {
 }
 
 type Room struct {
-	Code    string         `json:"code"`
-	Mode    uint32         `json:"mode"`
-	Rules   string         `json:"rules"`  // "race" | "versus"
-	Status  string         `json:"status"` // "waiting" | "playing"
-	Seed    uint32         `json:"seed,omitempty"`
-	Players []*LobbyPlayer `json:"players"`
+	Code      string         `json:"code"`
+	Mode      uint32         `json:"mode"`
+	Rules     string         `json:"rules"`  // "race" | "versus" | "koth"
+	Status    string         `json:"status"` // "waiting" | "playing"
+	Seed      uint32         `json:"seed,omitempty"`
+	KingID    string         `json:"king_id,omitempty"`
+	KingSince time.Time      `json:"-"`
+	Players   []*LobbyPlayer `json:"players"`
+}
+
+func updateCrownLocked(room *Room) (changed bool, kingID string, kingName string) {
+	if room == nil || room.Rules != "koth" || room.Status != "playing" {
+		return false, "", ""
+	}
+	now := time.Now()
+	if room.KingID != "" && !room.KingSince.IsZero() {
+		elapsed := now.Sub(room.KingSince).Seconds()
+		if elapsed > 0 && elapsed < 30 {
+			for _, p := range room.Players {
+				if p.ID == room.KingID && p.Alive && !p.Finished {
+					p.CrownSec += elapsed
+					break
+				}
+			}
+		}
+	}
+	room.KingSince = now
+
+	var best *LobbyPlayer
+	for _, p := range room.Players {
+		if !p.Alive || p.Finished {
+			continue
+		}
+		if best == nil || p.Score > best.Score || (p.Score == best.Score && p.ID == room.KingID) {
+			best = p
+		}
+	}
+	newID := ""
+	newName := ""
+	if best != nil {
+		newID = best.ID
+		newName = best.Name
+	}
+	changed = (newID != "" && newID != room.KingID)
+	room.KingID = newID
+	return changed, newID, newName
+}
+
+func resolveTargetsLocked(room *Room, sender *LobbyPlayer, mode string, explicitID string) []*LobbyPlayer {
+	if room == nil || sender == nil {
+		return nil
+	}
+	aliveRivals := make([]*LobbyPlayer, 0, len(room.Players))
+	for _, p := range room.Players {
+		if p.ID != sender.ID && p.Alive && !p.Finished {
+			aliveRivals = append(aliveRivals, p)
+		}
+	}
+	if len(aliveRivals) == 0 {
+		return nil
+	}
+	if explicitID != "" {
+		for _, p := range aliveRivals {
+			if p.ID == explicitID {
+				return []*LobbyPlayer{p}
+			}
+		}
+	}
+	if room.Rules == "versus" && len(aliveRivals) == 1 {
+		return aliveRivals
+	}
+	// King Multi-Counter: if the King attacks in KOTH, hit up to 2 challengers targeting them!
+	if room.Rules == "koth" && room.KingID == sender.ID {
+		attackers := make([]*LobbyPlayer, 0, 2)
+		for _, p := range aliveRivals {
+			if p.TargetID == sender.ID || p.ID == sender.LastAttackerID {
+				attackers = append(attackers, p)
+				if len(attackers) >= 2 {
+					break
+				}
+			}
+		}
+		if len(attackers) > 0 {
+			return attackers
+		}
+	}
+	switch mode {
+	case "counter":
+		if sender.LastAttackerID != "" {
+			for _, p := range aliveRivals {
+				if p.ID == sender.LastAttackerID {
+					return []*LobbyPlayer{p}
+				}
+			}
+		}
+	case "ko":
+		best := aliveRivals[0]
+		for _, p := range aliveRivals[1:] {
+			if p.Heat > best.Heat || (p.Heat == best.Heat && p.Shields < best.Shields) {
+				best = p
+			}
+		}
+		return []*LobbyPlayer{best}
+	default: // "king"
+		if room.KingID != "" && room.KingID != sender.ID {
+			for _, p := range aliveRivals {
+				if p.ID == room.KingID {
+					return []*LobbyPlayer{p}
+				}
+			}
+		}
+	}
+	// Fallback: highest score alive rival
+	best := aliveRivals[0]
+	for _, p := range aliveRivals[1:] {
+		if p.Score > best.Score {
+			best = p
+		}
+	}
+	return []*LobbyPlayer{best}
 }
 
 type RoomSummary struct {
@@ -173,7 +292,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			name, _ := msg["name"].(string)
 			modeF, _ := msg["mode"].(float64)
 			rules, _ := msg["rules"].(string)
-			if rules != "versus" {
+			if rules != "versus" && rules != "koth" {
 				rules = "race"
 			}
 			if !player.Authenticated {
@@ -243,12 +362,22 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			currentRoom.Status = "playing"
 			currentRoom.Seed = randSeed()
+			currentRoom.KingID = ""
+			currentRoom.KingSince = time.Now()
 			for _, p := range currentRoom.Players {
 				p.Score = 0
 				p.Level = 1
 				p.Combo = 0
+				p.Heat = 0
+				p.CrownSec = 0
+				p.TargetMode = "king"
+				p.TargetID = ""
+				p.LastAttackerID = ""
 				p.Alive = true
 				p.Finished = false
+			}
+			if currentRoom.Rules == "koth" && len(currentRoom.Players) > 0 {
+				currentRoom.KingID = currentRoom.Players[0].ID
 			}
 			seed := currentRoom.Seed
 			mode := currentRoom.Mode
@@ -282,8 +411,28 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			if v, ok := msg["combo"].(float64); ok {
 				player.Combo = uint32(v)
 			}
+			if v, ok := msg["heat"].(float64); ok {
+				if v < 0 {
+					v = 0
+				} else if v > 100 {
+					v = 100
+				}
+				player.Heat = uint32(v)
+			}
+			if tm, ok := msg["target_mode"].(string); ok && (tm == "king" || tm == "counter" || tm == "ko") {
+				player.TargetMode = tm
+			}
 			if v, ok := msg["alive"].(bool); ok {
 				player.Alive = v
+			}
+			crownChanged, kingID, kingName := updateCrownLocked(currentRoom)
+			if currentRoom.Rules == "koth" || currentRoom.Rules == "versus" {
+				tgts := resolveTargetsLocked(currentRoom, player, player.TargetMode, "")
+				if len(tgts) > 0 {
+					player.TargetID = tgts[0].ID
+				} else {
+					player.TargetID = ""
+				}
 			}
 			snap := map[string]any{
 				"type":        "rival_state",
@@ -294,17 +443,32 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				"shields":     player.Shields,
 				"max_shields": player.MaxShields,
 				"combo":       player.Combo,
+				"heat":        player.Heat,
+				"crown_sec":   player.CrownSec,
+				"king_id":     kingID,
+				"target_id":   player.TargetID,
+				"target_mode": player.TargetMode,
 				"alive":       player.Alive,
 			}
 			h.mu.Unlock()
 			h.broadcastOthers(currentRoom, player.ID, snap)
+			if crownChanged {
+				h.broadcastRoom(currentRoom, map[string]any{
+					"type":      "crown_change",
+					"king_id":   kingID,
+					"king_name": kingName,
+				})
+			}
 
 		case "attack":
-			if currentRoom == nil || currentRoom.Status != "playing" || currentRoom.Rules != "versus" {
+			if currentRoom == nil || currentRoom.Status != "playing" || (currentRoom.Rules != "versus" && currentRoom.Rules != "koth") {
 				continue
 			}
 			kind, _ := msg["kind"].(string)
 			powerF, _ := msg["power"].(float64)
+			parry, _ := msg["parry"].(bool)
+			explicitTarget, _ := msg["target_id"].(string)
+			tm, _ := msg["target_mode"].(string)
 			power := int(powerF)
 			if power < 1 {
 				power = 1
@@ -312,12 +476,29 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			if power > 3 {
 				power = 3
 			}
-			h.broadcastOthers(currentRoom, player.ID, map[string]any{
-				"type":  "incoming_attack",
-				"from":  player.Name,
-				"kind":  kind,
-				"power": power,
-			})
+			h.mu.Lock()
+			if tm == "king" || tm == "counter" || tm == "ko" {
+				player.TargetMode = tm
+			}
+			targets := resolveTargetsLocked(currentRoom, player, player.TargetMode, explicitTarget)
+			for _, t := range targets {
+				t.LastAttackerID = player.ID
+			}
+			if len(targets) > 0 {
+				player.TargetID = targets[0].ID
+			}
+			h.mu.Unlock()
+			for _, t := range targets {
+				t.sendJSON(map[string]any{
+					"type":    "incoming_attack",
+					"from_id": player.ID,
+					"from":    player.Name,
+					"to_id":   t.ID,
+					"kind":    kind,
+					"power":   power,
+					"parry":   parry,
+				})
+			}
 
 		case "finish":
 			if currentRoom == nil || currentRoom.Status != "playing" {
@@ -340,6 +521,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			winnerID := ""
 			winnerName := ""
 			if matchDone {
+				updateCrownLocked(currentRoom)
 				currentRoom.Status = "waiting"
 				for _, p := range currentRoom.Players {
 					p.Ready = p.Host
@@ -454,8 +636,8 @@ func (h *LobbyHub) joinRoom(code string, p *LobbyPlayer) (*Room, string) {
 	if room.Status != "waiting" {
 		return nil, "Match already in progress"
 	}
-	if len(room.Players) >= 4 {
-		return nil, "Room is full (max 4 players)"
+	if len(room.Players) >= 8 {
+		return nil, "Room is full (max 8 players)"
 	}
 	room.Players = append(room.Players, p)
 	return room, ""

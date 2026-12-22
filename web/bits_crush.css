@@ -2254,14 +2254,65 @@ body.is-mp-child #bcx-ov-online-btn {
   color: #c8ffdc;
   font-weight: 800;
 }
+.bcx-rival-chip.is-king {
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(250, 204, 21, 0.85);
+  color: #fef08a;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.35);
+}
+.bcx-rival-chip.is-targeting-me {
+  border-color: rgba(244, 63, 94, 0.92);
+  background: rgba(244, 63, 94, 0.22);
+  box-shadow: 0 0 12px rgba(244, 63, 94, 0.45);
+}
+.bcx-rival-chip.is-my-target {
+  outline: 1.5px solid #22d3ee;
+  outline-offset: 1px;
+}
 .bcx-rival-chip.is-ko {
-  opacity: 0.55;
-  border-color: rgba(255, 59, 92, 0.55);
+  opacity: 0.48;
+  border-color: rgba(255, 59, 92, 0.45);
   color: #ff9eb0;
 }
+.bcx-rival-heat {
+  display: inline-flex;
+  align-items: flex-end;
+  width: 6px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.bcx-rival-heat-fill {
+  width: 100%;
+  border-radius: 2px;
+  background: #34d399;
+  transition: height 0.12s linear;
+}
+.bcx-rival-heat-fill.is-warn { background: #fbbf24; }
+.bcx-rival-heat-fill.is-crit { background: #f43f5e; }
+.bcx-target-btn {
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(34, 211, 238, 0.65);
+  background: rgba(14, 116, 144, 0.35);
+  color: #a5f3fc;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.bcx-target-btn:hover { background: rgba(34, 211, 238, 0.35); color: #fff; }
 .bcx-rival-alert {
   color: #ffd43b;
   font-weight: 900;
+}
+.bcx-stage.is-king {
+  box-shadow: inset 0 0 32px rgba(250, 204, 21, 0.36), inset 0 0 0 2px rgba(250, 204, 21, 0.72);
+}
+.bcx-stage.is-under-attack {
+  box-shadow: inset 0 0 38px rgba(244, 63, 94, 0.52), inset 0 0 0 2px rgba(244, 63, 94, 0.88);
 }
 
 /* Mutual-Consent Online Voice Chat Popup & Floating Control Bar */

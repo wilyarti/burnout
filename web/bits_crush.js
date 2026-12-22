@@ -1514,6 +1514,28 @@ function renderTextOverlay(dpr) {
     const isSeqActive = seqTargetId !== 0 && id === seqTargetId;
     const isSeqWait = seqTargetId !== 0 && id !== seqTargetId;
 
+    // Online Jammer Card crimson aura + attacker callsign badge
+    const jammer = onlineMatchActive ? jammerTags.get(id) : null;
+    if (jammer) {
+      const rw = (isBoss ? 128 : 84) * sx;
+      const rh = (isBoss ? 54 : 42) * sy;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.95)';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 14;
+      ctx.strokeRect(px - rw * 0.5, py - rh * 0.5, rw, rh);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(136, 19, 55, 0.92)';
+      const tag = `⚔️ ${jammer.fromName}`;
+      ctx.font = `800 ${Math.max(9, Math.round(10 * sx))}px var(--font-mono, monospace)`;
+      const tw = ctx.measureText(tag).width + 10;
+      ctx.fillRect(px - tw * 0.5, py - rh * 0.5 - 15, tw, 14);
+      ctx.fillStyle = '#fecdd3';
+      ctx.fillText(tag, px, py - rh * 0.5 - 8);
+      ctx.restore();
+    }
+
     // Fallback capsule fill if WebGL2 wasn't available
     if (!glRenderer) {
       const rw = (isBoss ? 124 : 78) * sx;
@@ -2074,6 +2096,9 @@ function renderTextOverlay(dpr) {
     }
   }
 
+  if (onlineMatchActive) {
+    renderCombatOverlay(cssW, cssH);
+  }
   ctx.restore();
 }
 
@@ -2112,10 +2137,14 @@ function tick(now) {
   // Sync shared BURNOUT hub economy when clears happen
   const clears = W.bcw_level_clears();
   if (clears !== prevTotalClears) {
-    if (clears > prevTotalClears) recordBitBash(clears - prevTotalClears);
+    if (clears > prevTotalClears) {
+      recordBitBash(clears - prevTotalClears);
+      onOnlinePacketCleared();
+    }
     prevTotalClears = clears;
     persistWasmSave();
   }
+  tickOnlineCombat(dt);
 
   if (keyPulse[1] > 0.001) {
     keyPulse[1] = Math.max(0, keyPulse[1] - dt * 0.0028);
@@ -4045,7 +4074,18 @@ let lobbyPlayerId = '';
 let lobbyRoom = null;
 let onlineMatchActive = false;
 let onlineRules = 'race';
+let onlineKingId = '';
+let onlineTargetMode = 'king'; // 'king' | 'counter' | 'ko'
+let onlineMyTargetId = '';
+let onlineMyCrownSec = 0;
+let onlineLastCrownTickMs = 0;
 let onlineRivals = new Map(); // player_id -> state
+const incomingThreats = []; // { fromId, fromName, kind, power, parry, startMs, fireMs }
+const jammerTags = new Map(); // pktId -> { fromId, fromName, kind, power }
+const combatBeams = []; // { x0, y0, x1, y1, color, life, maxLife, label }
+let combatBannerText = '';
+let combatBannerColor = '#22d3ee';
+let combatBannerUntil = 0;
 let onlineAlertText = '';
 let onlineAlertUntil = 0;
 let lastOnlineSyncMs = 0;
@@ -4185,22 +4225,37 @@ function handleLobbyMessage(msg) {
       startOnlineMatch(msg.seed >>> 0, msg.mode | 0, msg.rules || 'race');
       break;
     case 'rival_state':
+      if (msg.king_id) onlineKingId = msg.king_id;
       if (msg.player_id && msg.player_id !== lobbyPlayerId) {
         onlineRivals.set(msg.player_id, msg);
         renderRivalBar();
       }
       break;
+    case 'crown_change':
+      onlineKingId = msg.king_id || '';
+      if (onlineMatchActive && onlineRules === 'koth') {
+        const iAmKing = onlineKingId === lobbyPlayerId;
+        combatBannerText = iAmKing ? '👑 YOU CLAIMED THE CROWN!' : `👑 ${msg.king_name || 'Rival'} TOOK THE CROWN!`;
+        combatBannerColor = iAmKing ? '#facc15' : '#f97316';
+        combatBannerUntil = performance.now() + 2400;
+        renderRivalBar();
+      }
+      break;
     case 'incoming_attack':
-      if (onlineMatchActive && onlineRules === 'versus' && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+      if (onlineMatchActive && (onlineRules === 'versus' || onlineRules === 'koth') && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+        const nowMs = performance.now();
         const power = Math.max(1, Math.min(3, msg.power | 0));
-        // Surge incoming packets forward using deterministic fixed ticks!
-        const surgeTicks = power * 18;
-        for (let i = 0; i < surgeTicks; i++) {
-          W_RAW.bcw_step(FIXED_TICK_MS);
-          simTick++;
-        }
-        onlineAlertText = `⚔️ ${msg.from || 'Rival'} sent ${msg.kind || 'SURGE'}!`;
-        onlineAlertUntil = performance.now() + 2600;
+        incomingThreats.push({
+          fromId: msg.from_id || '',
+          fromName: msg.from || 'Rival',
+          kind: msg.kind || 'SURGE',
+          power,
+          parry: Boolean(msg.parry),
+          startMs: nowMs,
+          fireMs: nowMs + 1600,
+        });
+        onlineAlertText = `⚠️ ${msg.from || 'Rival'}: ${msg.kind || 'SURGE'}!`;
+        onlineAlertUntil = nowMs + 2200;
         renderRivalBar();
       }
       break;
@@ -4265,8 +4320,8 @@ function renderOpenRooms(rooms) {
     row.className = 'bcx-room-item';
     const info = document.createElement('span');
     const modeLbl = MODE_LABELS[r.mode] || 'BITS CRUSH';
-    const ruleLbl = r.rules === 'versus' ? '⚔️ Versus' : '🏁 Race';
-    info.textContent = `${r.code} · ${r.host_name} · ${modeLbl} · ${ruleLbl} (${r.player_count}/4)`;
+    const ruleLbl = r.rules === 'koth' ? '👑 KOTH' : (r.rules === 'versus' ? '⚔️ Versus' : '🏁 Race');
+    info.textContent = `${r.code} · ${r.host_name} · ${modeLbl} · ${ruleLbl} (${r.player_count}/8)`;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'bcx-pill bcx-pill-cyan';
@@ -4294,7 +4349,7 @@ function renderLobbyView() {
   if ($('bcx-room-code')) $('bcx-room-code').textContent = lobbyRoom.code;
   if ($('bcx-room-meta')) {
     const m = MODE_LABELS[lobbyRoom.mode] || 'BITS CRUSH';
-    const rl = lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE';
+    const rl = lobbyRoom.rules === 'koth' ? '👑 KING OF THE HILL' : (lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE');
     $('bcx-room-meta').textContent = `${m} · ${rl}`;
   }
   const listEl = $('bcx-room-players');
@@ -4328,12 +4383,22 @@ function startOnlineMatch(seed, mode, rules) {
   onlineMatchActive = true;
   onlineRules = rules || 'race';
   onlineRivals.clear();
+  incomingThreats.length = 0;
+  jammerTags.clear();
+  combatBeams.length = 0;
+  onlineKingId = (lobbyRoom && lobbyRoom.king_id) ? lobbyRoom.king_id : (lobbyRoom?.players?.[0]?.id || '');
+  onlineMyCrownSec = 0;
+  onlineLastCrownTickMs = performance.now();
+  onlineMyTargetId = '';
   onlineAlertText = '';
+  combatBannerText = (onlineRules === 'koth') ? '👑 KING OF THE HILL — CLAIM THE CROWN!' : '';
+  combatBannerColor = '#facc15';
+  combatBannerUntil = performance.now() + 2400;
   lastAttackCombo = 0;
   lastAttackBosses = 0;
   for (const p of (lobbyRoom?.players || [])) {
     if (p.id !== lobbyPlayerId) {
-      onlineRivals.set(p.id, { player_id: p.id, name: p.name, score: 0, shields: 3, max_shields: 3, combo: 0, alive: true });
+      onlineRivals.set(p.id, { player_id: p.id, name: p.name, score: 0, shields: 3, max_shields: 3, combo: 0, heat: 0, crown_sec: 0, alive: true });
     }
   }
   currentRunSeed = seed >>> 0;
@@ -4354,6 +4419,205 @@ function startOnlineMatch(seed, mode, rules) {
   syncHudAndKeys();
 }
 
+function computeLocalHeat() {
+  if (!W_RAW || !memU32 || !memF32) return 0;
+  const dangerY = postfxView[3] || fieldH || 300;
+  let maxY = 0;
+  for (let i = 0; i < MAX_PACKETS; i++) {
+    const base = packetsPtrU32 + i * PKT_STRIDE_U32;
+    if ((memU32[base + 1] & PKT_ACTIVE) === 0) continue;
+    const py = memF32[base + 5];
+    if (py > maxY) maxY = py;
+  }
+  return Math.max(0, Math.min(100, Math.round((maxY / dangerY) * 100)));
+}
+
+function findLowestActivePacket() {
+  if (!W_RAW || !memU32 || !memF32) return null;
+  let best = null;
+  for (let i = 0; i < MAX_PACKETS; i++) {
+    const base = packetsPtrU32 + i * PKT_STRIDE_U32;
+    if ((memU32[base + 1] & PKT_ACTIVE) === 0) continue;
+    const py = memF32[base + 5];
+    if (!best || py > best.y) {
+      best = { id: memU32[base], lane: memU32[base + 2], y: py };
+    }
+  }
+  return best;
+}
+
+function cycleOnlineTargetMode() {
+  const order = ['king', 'counter', 'ko'];
+  onlineTargetMode = order[(order.indexOf(onlineTargetMode) + 1) % order.length];
+  renderRivalBar();
+}
+
+function onOnlinePacketCleared() {
+  if (!onlineMatchActive || (onlineRules !== 'versus' && onlineRules !== 'koth')) return;
+  const nowMs = performance.now();
+
+  if (incomingThreats.length > 0) {
+    const threat = incomingThreats.shift();
+    combatBeams.push({
+      x0: 0.5, y0: 0.85, x1: 0.5, y1: 0.0,
+      color: '#22d3ee', life: 0.45, maxLife: 0.45,
+      label: `🛡️ PARRIED → ${threat.fromName}!`,
+    });
+    combatBannerText = `🛡️ PARRIED ${threat.fromName} — COUNTER SENT!`;
+    combatBannerColor = '#22d3ee';
+    combatBannerUntil = nowMs + 1900;
+    sendLobby({
+      type: 'attack',
+      kind: '🛡️ PARRY COUNTER',
+      power: 1,
+      parry: true,
+      target_id: threat.fromId || '',
+      target_mode: onlineTargetMode,
+    });
+    renderRivalBar();
+  }
+
+  if (jammerTags.size > 0 && memU32) {
+    const activeIds = new Set();
+    for (let i = 0; i < MAX_PACKETS; i++) {
+      const base = packetsPtrU32 + i * PKT_STRIDE_U32;
+      if ((memU32[base + 1] & PKT_ACTIVE) !== 0) activeIds.add(memU32[base]);
+    }
+    for (const [pktId, tag] of jammerTags.entries()) {
+      if (!activeIds.has(pktId)) {
+        jammerTags.delete(pktId);
+        combatBeams.push({
+          x0: 0.5, y0: 0.55, x1: 0.5, y1: 0.0,
+          color: '#34d399', life: 0.40, maxLife: 0.40,
+          label: `⚡ JAMMER CRUSHED!`,
+        });
+        combatBannerText = `⚡ CRUSHED ${tag.fromName}'S JAMMER!`;
+        combatBannerColor = '#34d399';
+        combatBannerUntil = nowMs + 1600;
+      }
+    }
+  }
+}
+
+function tickOnlineCombat(dtMs) {
+  const dt = dtMs * 0.001;
+  for (let i = combatBeams.length - 1; i >= 0; i--) {
+    combatBeams[i].life -= dt;
+    if (combatBeams[i].life <= 0) combatBeams.splice(i, 1);
+  }
+  if (!onlineMatchActive) {
+    if (stageEl) {
+      stageEl.classList.remove('is-king', 'is-under-attack');
+    }
+    return;
+  }
+  const nowMs = performance.now();
+  if (onlineRules === 'koth' && onlineKingId === lobbyPlayerId && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+    onlineMyCrownSec += (nowMs - onlineLastCrownTickMs) * 0.001;
+  }
+  onlineLastCrownTickMs = nowMs;
+
+  while (incomingThreats.length > 0 && nowMs >= incomingThreats[0].fireMs) {
+    const t = incomingThreats.shift();
+    if (W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+      const surgeTicks = t.power * 16;
+      for (let i = 0; i < surgeTicks; i++) {
+        W_RAW.bcw_step(FIXED_TICK_MS);
+        simTick++;
+      }
+      const pkt = findLowestActivePacket();
+      if (pkt) {
+        jammerTags.set(pkt.id, { fromId: t.fromId, fromName: t.fromName, kind: t.kind, power: t.power });
+      }
+      combatBeams.push({
+        x0: 0.5, y0: 0.0, x1: pkt ? ((pkt.lane + 0.5) / LANES) : 0.5, y1: 0.65,
+        color: '#f43f5e', life: 0.50, maxLife: 0.50,
+        label: `⚔️ ${t.fromName} HIT!`,
+      });
+      combatBannerText = `💥 ${t.fromName} JAMMED YOUR SIGNAL!`;
+      combatBannerColor = '#fb7185';
+      combatBannerUntil = nowMs + 1800;
+    }
+  }
+
+  if (stageEl) {
+    stageEl.classList.toggle('is-king', onlineRules === 'koth' && onlineKingId === lobbyPlayerId);
+    stageEl.classList.toggle('is-under-attack', incomingThreats.length > 0);
+  }
+}
+
+function renderCombatOverlay(cssW, cssH) {
+  const nowMs = performance.now();
+
+  if (onlineRules === 'koth' && onlineKingId === lobbyPlayerId) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.lineWidth = 1.5;
+    const bw = Math.min(280, cssW - 24);
+    const bx = (cssW - bw) * 0.5;
+    ctx.fillRect(bx, 6, bw, 22);
+    ctx.strokeRect(bx, 6, bw, 22);
+    ctx.font = '900 11px var(--font-mono, monospace)';
+    ctx.fillStyle = '#fef08a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`👑 YOU ARE THE KING · ${onlineMyCrownSec.toFixed(1)}s · MULTI-COUNTER`, cssW * 0.5, 17);
+    ctx.restore();
+  }
+
+  if (incomingThreats.length > 0) {
+    const t = incomingThreats[0];
+    const rem = Math.max(0, t.fireMs - nowMs);
+    const frac = Math.min(1, rem / Math.max(1, t.fireMs - t.startMs));
+    const y0 = (onlineRules === 'koth' && onlineKingId === lobbyPlayerId) ? 34 : 8;
+    const bw = Math.min(340, cssW - 20);
+    const bx = (cssW - bw) * 0.5;
+    ctx.save();
+    ctx.fillStyle = 'rgba(136, 19, 55, 0.90)';
+    ctx.strokeStyle = '#fb7185';
+    ctx.lineWidth = 2;
+    ctx.fillRect(bx, y0, bw, 28);
+    ctx.strokeRect(bx, y0, bw, 28);
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(bx + 2, y0 + 22, (bw - 4) * frac, 4);
+    ctx.font = '900 11px var(--font-mono, monospace)';
+    ctx.fillStyle = '#ffe4e6';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`⚠️ ${t.fromName}: ${t.kind} — CLEAR TO PARRY (${(rem / 1000).toFixed(1)}s)`, cssW * 0.5, y0 + 11);
+    ctx.restore();
+  }
+
+  for (const b of combatBeams) {
+    const a = Math.max(0, b.life / b.maxLife);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = b.color;
+    ctx.shadowColor = b.color;
+    ctx.shadowBlur = 16;
+    ctx.lineWidth = 5 * a + 1;
+    ctx.beginPath();
+    ctx.moveTo(b.x0 * cssW, b.y0 * cssH);
+    ctx.lineTo(b.x1 * cssW, b.y1 * cssH);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (combatBannerText && nowMs < combatBannerUntil) {
+    const y = (incomingThreats.length > 0 ? 74 : 44);
+    ctx.save();
+    ctx.font = '900 13px var(--font-mono, monospace)';
+    ctx.fillStyle = combatBannerColor;
+    ctx.shadowColor = combatBannerColor;
+    ctx.shadowBlur = 12;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(combatBannerText, cssW * 0.5, y);
+    ctx.restore();
+  }
+}
+
 function renderRivalBar() {
   const bar = $('bcx-rival-bar');
   if (!bar) return;
@@ -4363,11 +4627,44 @@ function renderRivalBar() {
   }
   bar.hidden = false;
   bar.textContent = '';
+
+  if (onlineRules === 'koth' || onlineRules === 'versus') {
+    const tBtn = document.createElement('button');
+    tBtn.type = 'button';
+    tBtn.className = 'bcx-target-btn';
+    const lbl = onlineTargetMode === 'king' ? '👑 KING' : (onlineTargetMode === 'counter' ? '🛡️ COUNTER' : '💀 KO');
+    tBtn.textContent = `🎯 ${lbl}`;
+    tBtn.title = 'Click or press T to switch attack target (KING / COUNTER / KO)';
+    tBtn.addEventListener('click', cycleOnlineTargetMode);
+    bar.appendChild(tBtn);
+  }
+
   for (const r of onlineRivals.values()) {
+    const isKing = onlineRules === 'koth' && onlineKingId && r.player_id === onlineKingId && r.alive !== false;
+    const isTargetingMe = r.alive !== false && r.target_id === lobbyPlayerId;
+    const isMyTarget = r.alive !== false && onlineMyTargetId && r.player_id === onlineMyTargetId;
     const chip = document.createElement('span');
-    chip.className = 'bcx-rival-chip' + (r.alive === false ? ' is-ko' : '');
+    chip.className = 'bcx-rival-chip'
+      + (r.alive === false ? ' is-ko' : '')
+      + (isKing ? ' is-king' : '')
+      + (isTargetingMe ? ' is-targeting-me' : '')
+      + (isMyTarget ? ' is-my-target' : '');
+
+    const heat = Math.max(0, Math.min(100, Number(r.heat || 0)));
+    const heatWrap = document.createElement('span');
+    heatWrap.className = 'bcx-rival-heat';
+    const heatFill = document.createElement('span');
+    heatFill.className = 'bcx-rival-heat-fill' + (heat >= 72 ? ' is-crit' : (heat >= 45 ? ' is-warn' : ''));
+    heatFill.style.height = `${r.alive === false ? 0 : Math.max(12, heat)}%`;
+    heatWrap.appendChild(heatFill);
+    chip.appendChild(heatWrap);
+
+    const prefix = (isKing ? '👑 ' : '') + (isTargetingMe ? '🎯 ' : '') + (isMyTarget ? '⚔️ ' : '');
     const sh = r.alive === false ? '💀 KO' : `🛡️${r.shields ?? 3}`;
-    chip.textContent = `${r.name}: ${Number(r.score || 0).toLocaleString()} · ${sh} · ${r.combo || 0}×`;
+    const crownPart = (onlineRules === 'koth' && Number(r.crown_sec || 0) >= 1) ? ` · 👑${Math.round(r.crown_sec)}s` : '';
+    const txt = document.createElement('span');
+    txt.textContent = `${prefix}${r.name}: ${Number(r.score || 0).toLocaleString()} · ${sh}${crownPart}`;
+    chip.appendChild(txt);
     bar.appendChild(chip);
   }
   if (onlineAlertText && performance.now() < onlineAlertUntil) {
@@ -4386,16 +4683,45 @@ function tickOnlineMatchSync() {
 
   const combo = W_RAW.bcw_combo();
   const bosses = W_RAW.bcw_gatekeepers_beaten();
-  if (onlineRules === 'versus' && W_RAW.bcw_phase() === PHASE_PLAYING) {
+  const heat = computeLocalHeat();
+
+  if (onlineRules === 'koth' || onlineRules === 'versus') {
+    const aliveList = Array.from(onlineRivals.values()).filter((r) => r.alive !== false);
+    if (aliveList.length > 0) {
+      if (onlineTargetMode === 'king' && onlineKingId && onlineKingId !== lobbyPlayerId && aliveList.some((r) => r.player_id === onlineKingId)) {
+        onlineMyTargetId = onlineKingId;
+      } else if (onlineTargetMode === 'ko') {
+        aliveList.sort((a, b) => (b.heat || 0) - (a.heat || 0));
+        onlineMyTargetId = aliveList[0].player_id;
+      } else {
+        aliveList.sort((a, b) => (b.score || 0) - (a.score || 0));
+        onlineMyTargetId = aliveList[0].player_id;
+      }
+    } else {
+      onlineMyTargetId = '';
+    }
+  }
+
+  if ((onlineRules === 'versus' || onlineRules === 'koth') && W_RAW.bcw_phase() === PHASE_PLAYING) {
     if (combo >= 4 && combo >= lastAttackCombo + 4) {
       lastAttackCombo = combo;
-      sendLobby({ type: 'attack', kind: `${combo}× COMBO SURGE`, power: combo >= 12 ? 3 : (combo >= 8 ? 2 : 1) });
+      sendLobby({
+        type: 'attack',
+        kind: `${combo}× COMBO SURGE`,
+        power: combo >= 12 ? 3 : (combo >= 8 ? 2 : 1),
+        target_mode: onlineTargetMode,
+      });
     } else if (combo < 4) {
       lastAttackCombo = 0;
     }
     if (bosses > lastAttackBosses) {
       lastAttackBosses = bosses;
-      sendLobby({ type: 'attack', kind: '👑 GATEKEEPER CRUSH', power: 2 });
+      sendLobby({
+        type: 'attack',
+        kind: '👑 GATEKEEPER CRUSH',
+        power: 2,
+        target_mode: onlineTargetMode,
+      });
     }
   }
 
@@ -4406,6 +4732,8 @@ function tickOnlineMatchSync() {
     shields: W_RAW.bcw_shields(),
     max_shields: W_RAW.bcw_max_shields(),
     combo,
+    heat,
+    target_mode: onlineTargetMode,
     alive: W_RAW.bcw_phase() !== PHASE_OVER,
   });
   renderRivalBar();
