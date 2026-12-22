@@ -1603,13 +1603,15 @@ body[data-mp-slot="2"] .bcx-mp-slot-badge {
 
 .bcx-ov-util-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   width: 100%;
 }
 .bcx-ov-util-row .bcx-btn {
-  flex: 1 1 0;
+  flex: 1 1 130px;
   padding: 10px 12px;
   font-size: 13px;
+  border-radius: 14px;
 }
 .bcx-btn-cyan {
   background: linear-gradient(180deg, #18e6ff, #0b8db5);
