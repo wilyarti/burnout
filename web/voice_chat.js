@@ -66,7 +66,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
       }
     }
 
-    const shouldShowPrompt = Boolean(promptState && dismissedKey !== promptState);
+    const shouldShowPrompt = Boolean(promptState && dismissedKey !== promptState && dismissedKey !== `${roomCode}:invite`);
     if (promptEl) {
       promptEl.hidden = !shouldShowPrompt;
       if (shouldShowPrompt) {
@@ -230,8 +230,10 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
     } catch (err) {
       teardownMedia();
       localAllowed = false;
+      dismissedKey = `${roomCode}:invite`;
       send({ type: 'voice_consent', allow: false });
-      notify(err?.message || 'Microphone access denied — voice chat disabled.', true);
+      const reason = err && err.name ? `${err.name}: ${err.message || ''}` : 'Microphone access denied';
+      notify(`Voice unavailable (${reason.trim()})`, true);
       renderUI();
       return;
     }
@@ -290,8 +292,26 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
     } catch {}
   }
 
-  function allowVoice() {
+  async function allowVoice() {
     if (!roomCode || !myAuthenticated) return;
+    const otherAsking = getAuthPlayers().some((p) => p.id !== myId && p.voice_allowed);
+    if (otherAsking) {
+      // Other player already confirmed: request mic inside the click user-gesture (required by Chrome)
+      const btn = $('bcx-voice-allow-btn');
+      if (btn) btn.disabled = true;
+      try {
+        await ensureMicrophone();
+      } catch (err) {
+        dismissedKey = `${roomCode}:invite`;
+        localAllowed = false;
+        const reason = err && err.name ? `${err.name}: ${err.message || ''}` : 'Microphone permission denied';
+        notify(`Voice unavailable (${reason.trim()})`, true);
+        renderUI();
+        return;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
     localAllowed = true;
     send({ type: 'voice_consent', allow: true });
     renderUI();
