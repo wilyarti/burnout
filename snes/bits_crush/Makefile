@@ -23,21 +23,21 @@ SMCONVFLAGS := -s -o $(SOUNDBANK) -V -b 5 -f
 musics: $(SOUNDBANK).obj
 
 arcade_font.pic: assets/arcade_font.bmp
-	@echo "Converting shaded 16-bit arcade font..."
+	@echo "Converting outlined 16-bit arcade font..."
 	$(GFXCONV) -s 8 -o 16 -u 16 -e 1 -p -t bmp -i $<
 	@mv -f assets/arcade_font.pic arcade_font.pic
 	@mv -f assets/arcade_font.pal arcade_font.pal
 
 bg_grid.pic: assets/bg_grid.bmp
-	@echo "Converting synthwave BG1 cyber-grid..."
+	@echo "Converting 16-color scrolling Pacific Archipelago BG1..."
 	$(GFXCONV) -s 8 -o 16 -u 16 -p -m -t bmp -i $<
 	@mv -f assets/bg_grid.pic bg_grid.pic
 	@mv -f assets/bg_grid.pal bg_grid.pal
 	@mv -f assets/bg_grid.map bg_grid.map
 
 sprites.pic: assets/sprites.bmp
-	@echo "Converting 16x16 OAM hardware sprites..."
-	$(GFXCONV) -s 16 -o 16 -u 16 -p -t bmp -i $<
+	@echo "Converting 32x32 + 16x16 OAM aircraft & FX sprites..."
+	$(GFXCONV) -s 8 -o 16 -u 16 -p -t bmp -i $<
 	@mv -f assets/sprites.pic sprites.pic
 	@mv -f assets/sprites.pal sprites.pal
 
