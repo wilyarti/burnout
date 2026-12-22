@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SERVICE="bitcrush.service"
+CMD="${1:-status}"
+
+usage() {
+  cat << 'EOF'
+Usage: bitcrush <command>
+
+Commands:
+  start         Start the Bits Crush Go server
+  stop          Stop the Bits Crush Go server
+  restart       Restart the Bits Crush Go server
+  status        Show systemd service status
+  enable        Enable auto-start on boot
+  disable       Disable auto-start on boot
+  logs          Follow live service logs (Ctrl+C to exit)
+  health        Check local Go server + HTTPS endpoint health
+  reload-nginx  Test Nginx config and reload
+EOF
+}
+
+case "$CMD" in
+  start)        sudo systemctl start "$SERVICE" && sudo systemctl status "$SERVICE" --no-pager ;;
+  stop)         sudo systemctl stop "$SERVICE" && echo "Stopped $SERVICE" ;;
+  restart)      sudo systemctl restart "$SERVICE" && sudo systemctl status "$SERVICE" --no-pager ;;
+  status)       sudo systemctl status "$SERVICE" --no-pager ;;
+  enable)       sudo systemctl enable "$SERVICE" ;;
+  disable)      sudo systemctl disable "$SERVICE" ;;
+  logs)         sudo journalctl -u "$SERVICE" -f -n 100 ;;
+  health)
+    echo "--- Local Go backend (127.0.0.1:8095) ---"
+    curl -fsS http://127.0.0.1:8095/api/health && echo ""
+    echo "--- Public HTTPS (bitcrush.dingbat.app) ---"
+    curl -fsS https://bitcrush.dingbat.app/api/health && echo ""
+    ;;
+  reload-nginx) sudo nginx -t && sudo systemctl reload nginx ;;
+  -h|--help|help) usage ;;
+  *)
+    echo "Unknown command: $CMD" >&2
+    usage
+    exit 1
+    ;;
+esac

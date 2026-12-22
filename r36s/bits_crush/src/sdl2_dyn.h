@@ -44,25 +44,6 @@
 #define SDL_HAT_DOWN  0x04
 #define SDL_HAT_LEFT  0x08
 
-/* SDL_GameControllerAxis */
-#define SDL_CONTROLLER_AXIS_TRIGGERLEFT  4
-#define SDL_CONTROLLER_AXIS_TRIGGERRIGHT 5
-
-/* SDL_GameControllerButton */
-#define SDL_CONTROLLER_BUTTON_A             0
-#define SDL_CONTROLLER_BUTTON_B             1
-#define SDL_CONTROLLER_BUTTON_X             2
-#define SDL_CONTROLLER_BUTTON_Y             3
-#define SDL_CONTROLLER_BUTTON_BACK          4
-#define SDL_CONTROLLER_BUTTON_GUIDE         5
-#define SDL_CONTROLLER_BUTTON_START         6
-#define SDL_CONTROLLER_BUTTON_LEFTSHOULDER  9
-#define SDL_CONTROLLER_BUTTON_RIGHTSHOULDER 10
-#define SDL_CONTROLLER_BUTTON_DPAD_UP       11
-#define SDL_CONTROLLER_BUTTON_DPAD_DOWN     12
-#define SDL_CONTROLLER_BUTTON_DPAD_LEFT     13
-#define SDL_CONTROLLER_BUTTON_DPAD_RIGHT    14
-
 /* SDL_Keycode */
 #define SDLK_RETURN    13
 #define SDLK_ESCAPE    27
@@ -132,16 +113,7 @@ typedef struct {
   uint8_t padding1, padding2, padding3;
   int16_t value;
   uint16_t padding4;
-} SDL_ControllerAxisEvent;
-
-typedef struct {
-  uint32_t type;
-  uint32_t timestamp;
-  int32_t which;
-  uint8_t button;
-  uint8_t state;
-  uint8_t padding1, padding2;
-} SDL_ControllerButtonEvent;
+} SDL_JoyAxisEvent;
 
 typedef struct {
   uint32_t type;
@@ -161,18 +133,10 @@ typedef struct {
   uint8_t padding1, padding2;
 } SDL_JoyButtonEvent;
 
-typedef struct {
-  uint32_t type;
-  uint32_t timestamp;
-  int32_t which;
-} SDL_ControllerDeviceEvent;
-
 typedef union {
   uint32_t type;
   SDL_KeyboardEvent key;
-  SDL_ControllerAxisEvent caxis;
-  SDL_ControllerButtonEvent cbutton;
-  SDL_ControllerDeviceEvent cdevice;
+  SDL_JoyAxisEvent jaxis;
   SDL_JoyButtonEvent jbutton;
   SDL_JoyHatEvent jhat;
   uint8_t padding[56];
@@ -204,11 +168,8 @@ typedef struct {
   void (*PauseAudioDevice)(SDL_AudioDeviceID dev, int pause_on);
   void (*CloseAudioDevice)(SDL_AudioDeviceID dev);
   int (*NumJoysticks)(void);
-  int (*IsGameController)(int idx);
-  SDL_GameController *(*GameControllerOpen)(int idx);
   SDL_Joystick *(*JoystickOpen)(int idx);
   int32_t (*JoystickInstanceID)(SDL_Joystick *j);
-  SDL_Joystick *(*GameControllerGetJoystick)(SDL_GameController *c);
 } sdl2_api_t;
 
 static sdl2_api_t S;
@@ -249,11 +210,8 @@ static int sdl2_load(void) {
   LOAD_SYM(PauseAudioDevice, "SDL_PauseAudioDevice");
   LOAD_SYM(CloseAudioDevice, "SDL_CloseAudioDevice");
   LOAD_SYM(NumJoysticks, "SDL_NumJoysticks");
-  LOAD_SYM(IsGameController, "SDL_IsGameController");
-  LOAD_SYM(GameControllerOpen, "SDL_GameControllerOpen");
   LOAD_SYM(JoystickOpen, "SDL_JoystickOpen");
   LOAD_SYM(JoystickInstanceID, "SDL_JoystickInstanceID");
-  LOAD_SYM(GameControllerGetJoystick, "SDL_GameControllerGetJoystick");
 #undef LOAD_SYM
   return 1;
 }
