@@ -58,6 +58,8 @@ typedef struct {
 
   /* Per-frame SFX trigger bitmask (cleared by caller after playing) */
   uint8_t       sfx_flags;
+  uint8_t       last_fx_lane;
+  uint8_t       last_fx_row;
 
   bc_snes_pkt_t pkts[BC_SNES_MAX_PACKETS];
 } bc_snes_player_t;
@@ -69,6 +71,7 @@ void        bc_snes_input_dah_or_1(bc_snes_player_t *p);
 void        bc_snes_input_submit(bc_snes_player_t *p);
 void        bc_snes_input_clear(bc_snes_player_t *p);
 const char *bc_snes_morse_for_char(char ch);
+void        bc_snes_morse_copy(char ch, char *out);
 char        bc_snes_decode_morse(const char *buf, uint8_t len);
 char        bc_snes_quickfox_char(uint8_t pos);
 uint8_t     bc_snes_quickfox_len(void);

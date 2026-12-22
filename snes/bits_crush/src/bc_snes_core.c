@@ -25,6 +25,13 @@ const char *bc_snes_morse_for_char(char ch) {
   return "";
 }
 
+void bc_snes_morse_copy(char ch, char *out) {
+  const char *s = bc_snes_morse_for_char(ch);
+  uint8_t i = 0;
+  while (s[i] && i < 5) { out[i] = s[i]; i++; }
+  out[i] = '\0';
+}
+
 char bc_snes_decode_morse(const char *buf, uint8_t len) {
   uint8_t i, j;
   if (len == 0 || len > BC_SNES_MAX_MORSE_LEN) return 0;
@@ -144,6 +151,8 @@ static uint8_t try_crush_value(bc_snes_player_t *p, uint8_t target) {
   }
   if (best >= 0) {
     uint8_t was_boss = p->pkts[best].is_boss;
+    p->last_fx_lane = p->pkts[best].lane;
+    p->last_fx_row = (uint8_t)(p->pkts[best].y_fp >> BC_SNES_ROW_SHIFT);
     p->pkts[best].active = 0;
     award_clear(p, was_boss);
     return 1;

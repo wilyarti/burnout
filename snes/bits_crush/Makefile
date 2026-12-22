@@ -22,17 +22,30 @@ SMCONVFLAGS := -s -o $(SOUNDBANK) -V -b 5 -f
 
 musics: $(SOUNDBANK).obj
 
-pvsneslibfont.pic: assets/pvsneslibfont.bmp
-	@echo "Converting font..."
-	$(GFXCONV) -s 8 -o 2 -u 16 -p -e 1 -t bmp -i $<
-	@mv -f assets/pvsneslibfont.pic pvsneslibfont.pic
-	@mv -f assets/pvsneslibfont.pal pvsneslibfont.pal
+arcade_font.pic: assets/arcade_font.bmp
+	@echo "Converting shaded 16-bit arcade font..."
+	$(GFXCONV) -s 8 -o 16 -u 16 -e 1 -p -t bmp -i $<
+	@mv -f assets/arcade_font.pic arcade_font.pic
+	@mv -f assets/arcade_font.pal arcade_font.pal
 
-bitmaps: pvsneslibfont.pic
+bg_grid.pic: assets/bg_grid.bmp
+	@echo "Converting synthwave BG1 cyber-grid..."
+	$(GFXCONV) -s 8 -o 16 -u 16 -p -m -t bmp -i $<
+	@mv -f assets/bg_grid.pic bg_grid.pic
+	@mv -f assets/bg_grid.pal bg_grid.pal
+	@mv -f assets/bg_grid.map bg_grid.map
+
+sprites.pic: assets/sprites.bmp
+	@echo "Converting 16x16 OAM hardware sprites..."
+	$(GFXCONV) -s 16 -o 16 -u 16 -p -t bmp -i $<
+	@mv -f assets/sprites.pic sprites.pic
+	@mv -f assets/sprites.pal sprites.pal
+
+bitmaps: arcade_font.pic bg_grid.pic sprites.pic
 
 all: musics bitmaps $(ROMNAME).sfc
 
 clean: cleanBuildRes cleanRom cleanGfx cleanAudio
-	rm -f pvsneslibfont.pic pvsneslibfont.pal
+	rm -f arcade_font.pic arcade_font.pal bg_grid.pic bg_grid.pal bg_grid.map sprites.pic sprites.pal
 
 endif
