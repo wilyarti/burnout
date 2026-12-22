@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Ubuntu installer for bitcrush.dingbat.app (Nginx + Certbot TLS + Go systemd service)
+# Ubuntu installer for bitcrush.dingbat.app (Nginx + Certbot TLS + Go systemd + MySQL + ch-authd)
 # Run from the repository root:
 #   sudo bash deploy/bitcrush/install.sh [certbot-email@example.com]
 set -euo pipefail
@@ -15,7 +15,6 @@ CERTBOT_EMAIL="${1:-}"
 
 DOMAIN="bitcrush.dingbat.app"
 WEB_DST="/var/www/bitcrush"
-DATA_DIR="/var/lib/bitcrush"
 ENV_DIR="/etc/bitcrush"
 ENV_FILE="$ENV_DIR/bitcrush.env"
 
@@ -36,20 +35,23 @@ if ! command -v go >/dev/null 2>&1; then
 fi
 (
   cd "$REPO_ROOT/server/bits_crush_srv"
+  go mod tidy
   CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /usr/local/bin/bits_crush_srv .
 )
 chmod 0755 /usr/local/bin/bits_crush_srv
 
-echo "[4/7] Preparing runtime directory & HMAC secret..."
-mkdir -p "$DATA_DIR" "$ENV_DIR"
-chown -R www-data:www-data "$DATA_DIR"
-chmod 0750 "$DATA_DIR"
+echo "[4/7] Preparing /etc/bitcrush/bitcrush.env..."
+mkdir -p "$ENV_DIR"
 if [[ ! -f "$ENV_FILE" ]]; then
   SECRET="$(openssl rand -hex 32)"
-  printf 'BITS_CRUSH_HMAC_SECRET=%s\n' "$SECRET" > "$ENV_FILE"
+  cat > "$ENV_FILE" << EOF
+BITS_CRUSH_HMAC_SECRET=${SECRET}
+BITS_CRUSH_MYSQL_DSN=bitcrush:CHANGE_ME_STRONG_PASSWORD@tcp(127.0.0.1:3306)/bitcrush?parseTime=true&charset=utf8mb4
+CH_AUTHD_URL=http://127.0.0.1:8081
+EOF
   chown root:www-data "$ENV_FILE"
   chmod 0640 "$ENV_FILE"
-  echo "  Generated new secret in $ENV_FILE"
+  echo "  Created $ENV_FILE — UPDATE BITS_CRUSH_MYSQL_DSN & CH_AUTHD_URL, then run: bitcrush restart"
 else
   echo "  Keeping existing $ENV_FILE"
 fi
@@ -58,7 +60,12 @@ echo "[5/7] Installing systemd service & bitcrush helper CLI..."
 install -m 0644 "$SCRIPT_DIR/bitcrush.service" /etc/systemd/system/bitcrush.service
 install -m 0755 "$SCRIPT_DIR/bitcrush-ctl" /usr/local/bin/bitcrush
 systemctl daemon-reload
-systemctl enable --now bitcrush.service
+systemctl enable bitcrush.service
+if grep -q "CHANGE_ME_STRONG_PASSWORD" "$ENV_FILE"; then
+  echo "  Skipping service start until you run deploy/bitcrush/mysql_setup.sql and set the real password in $ENV_FILE"
+else
+  systemctl restart bitcrush.service
+fi
 
 echo "[6/7] Enabling Nginx site $DOMAIN..."
 install -m 0644 "$SCRIPT_DIR/bitcrush.dingbat.app.nginx.conf" "/etc/nginx/sites-available/$DOMAIN"
@@ -74,7 +81,7 @@ else
 fi
 
 echo ""
-echo "Done! Verify with:"
-echo "  bitcrush status"
-echo "  bitcrush health"
-echo "  bitcrush logs"
+echo "Done! Next steps if this is a fresh install:"
+echo "  1. Edit deploy/bitcrush/mysql_setup.sql (set password) and run: sudo mysql < deploy/bitcrush/mysql_setup.sql"
+echo "  2. Update BITS_CRUSH_MYSQL_DSN and CH_AUTHD_URL in /etc/bitcrush/bitcrush.env"
+echo "  3. Run: bitcrush restart && bitcrush health"

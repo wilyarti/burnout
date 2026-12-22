@@ -10,11 +10,12 @@ import (
 	"io"
 	"time"
 
-	_ "modernc.org/sqlite"
+	_ "github.com/go-sql-driver/mysql"
 )
 
 type LeaderboardEntry struct {
 	ID          int64  `json:"id"`
+	UserID      uint32 `json:"user_id"`
 	PlayerName  string `json:"player_name"`
 	Mode        uint32 `json:"mode"`
 	Score       uint32 `json:"score"`
@@ -33,47 +34,109 @@ type RunTokenRecord struct {
 	UsedAt   sql.NullInt64
 }
 
+type UserSaveItem struct {
+	Key       string          `json:"key"`
+	Payload   json.RawMessage `json:"payload"`
+	Rev       uint32          `json:"rev"`
+	UpdatedAt int64           `json:"updated_at"`
+}
+
+type GameScoreEntry struct {
+	ID        int64           `json:"id"`
+	UserID    uint32          `json:"user_id"`
+	Username  string          `json:"username"`
+	GameID    string          `json:"game_id"`
+	BoardKey  string          `json:"board_key"`
+	Score     int64           `json:"score"`
+	Meta      json.RawMessage `json:"meta,omitempty"`
+	Verified  bool            `json:"verified"`
+	CreatedAt int64           `json:"created_at"`
+}
+
 type Store struct {
 	db *sql.DB
 }
 
-func OpenStore(dbPath string) (*Store, error) {
-	db, err := sql.Open("sqlite", dbPath)
+func OpenStore(mysqlDSN string) (*Store, error) {
+	if mysqlDSN == "" {
+		return nil, errors.New("MySQL DSN is required (set BITS_CRUSH_MYSQL_DSN or -dsn)")
+	}
+	db, err := sql.Open("mysql", mysqlDSN)
 	if err != nil {
 		return nil, err
 	}
-	schema := `
-	PRAGMA journal_mode=WAL;
-	CREATE TABLE IF NOT EXISTS run_tokens (
-		run_id TEXT PRIMARY KEY,
-		seed INTEGER NOT NULL,
-		mode INTEGER NOT NULL,
-		issued_at INTEGER NOT NULL,
-		used_at INTEGER,
-		client_ip TEXT NOT NULL
-	);
-	CREATE TABLE IF NOT EXISTS leaderboard (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		player_name TEXT NOT NULL,
-		mode INTEGER NOT NULL,
-		score INTEGER NOT NULL,
-		level INTEGER NOT NULL,
-		max_combo INTEGER NOT NULL,
-		gatekeepers INTEGER NOT NULL,
-		duration_ms INTEGER NOT NULL,
-		replay_gz BLOB NOT NULL,
-		created_at INTEGER NOT NULL
-	);
-	CREATE INDEX IF NOT EXISTS idx_lb_mode_score ON leaderboard (mode, score DESC);
-	`
-	if _, err := db.Exec(schema); err != nil {
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(5 * time.Minute)
+
+	if err := db.Ping(); err != nil {
 		_ = db.Close()
-		return nil, err
+		return nil, fmt.Errorf("mysql ping failed: %w", err)
 	}
+
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS run_tokens (
+			run_id     VARCHAR(64) NOT NULL PRIMARY KEY,
+			seed       INT UNSIGNED NOT NULL,
+			mode       INT UNSIGNED NOT NULL,
+			issued_at  BIGINT NOT NULL,
+			used_at    BIGINT NULL,
+			client_ip  VARCHAR(64) NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS leaderboard (
+			id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id     INT UNSIGNED NOT NULL DEFAULT 0,
+			player_name VARCHAR(32) NOT NULL,
+			mode        INT UNSIGNED NOT NULL,
+			score       INT UNSIGNED NOT NULL,
+			level       INT UNSIGNED NOT NULL,
+			max_combo   INT UNSIGNED NOT NULL,
+			gatekeepers INT UNSIGNED NOT NULL,
+			duration_ms INT UNSIGNED NOT NULL,
+			replay_gz   MEDIUMBLOB NOT NULL,
+			created_at  BIGINT NOT NULL,
+			INDEX idx_lb_mode_score (mode, score DESC, id ASC),
+			INDEX idx_lb_user (user_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS user_saves (
+			user_id    INT UNSIGNED NOT NULL,
+			save_key   VARCHAR(64) NOT NULL,
+			payload_gz MEDIUMBLOB NOT NULL,
+			rev        INT UNSIGNED NOT NULL DEFAULT 1,
+			updated_at BIGINT NOT NULL,
+			PRIMARY KEY (user_id, save_key)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS scores (
+			id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id    INT UNSIGNED NOT NULL,
+			username   VARCHAR(32) NOT NULL,
+			game_id    VARCHAR(32) NOT NULL,
+			board_key  VARCHAR(64) NOT NULL,
+			score      BIGINT NOT NULL,
+			meta_json  JSON NULL,
+			verified   TINYINT(1) NOT NULL DEFAULT 0,
+			created_at BIGINT NOT NULL,
+			INDEX idx_scores_board_desc (game_id, board_key, score DESC, id ASC),
+			INDEX idx_scores_board_asc  (game_id, board_key, score ASC, id ASC),
+			INDEX idx_scores_user       (user_id, game_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+	}
+
+	for _, q := range stmts {
+		if _, err := db.Exec(q); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("schema migration failed: %w", err)
+		}
+	}
+
 	return &Store{db: db}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Ping() error  { return s.db.Ping() }
 
 func (s *Store) SaveRunToken(runID string, seed, mode uint32, issuedAt int64, ip string) error {
 	_, err := s.db.Exec(
@@ -83,7 +146,7 @@ func (s *Store) SaveRunToken(runID string, seed, mode uint32, issuedAt int64, ip
 	return err
 }
 
-// ConsumeRunToken atomically verifies a run token exists and marks it used once.
+// ConsumeRunToken atomically locks, verifies, and marks a run token used once.
 func (s *Store) ConsumeRunToken(runID string) (*RunTokenRecord, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -93,7 +156,7 @@ func (s *Store) ConsumeRunToken(runID string) (*RunTokenRecord, error) {
 
 	var rec RunTokenRecord
 	err = tx.QueryRow(
-		`SELECT run_id, seed, mode, issued_at, used_at FROM run_tokens WHERE run_id = ?`,
+		`SELECT run_id, seed, mode, issued_at, used_at FROM run_tokens WHERE run_id = ? FOR UPDATE`,
 		runID,
 	).Scan(&rec.RunID, &rec.Seed, &rec.Mode, &rec.IssuedAt, &rec.UsedAt)
 	if err != nil {
@@ -112,23 +175,40 @@ func (s *Store) ConsumeRunToken(runID string) (*RunTokenRecord, error) {
 	return &rec, nil
 }
 
-func (s *Store) SaveVerifiedRun(playerName string, r *ReplayV1, res *VerifiedResult) (int64, error) {
+func gzipBytes(raw []byte) ([]byte, error) {
+	var gzBuf bytes.Buffer
+	gw := gzip.NewWriter(&gzBuf)
+	if _, err := gw.Write(raw); err != nil {
+		return nil, err
+	}
+	if err := gw.Close(); err != nil {
+		return nil, err
+	}
+	return gzBuf.Bytes(), nil
+}
+
+func gunzipBytes(gz []byte, maxBytes int64) ([]byte, error) {
+	gr, err := gzip.NewReader(bytes.NewReader(gz))
+	if err != nil {
+		return nil, err
+	}
+	defer gr.Close()
+	return io.ReadAll(io.LimitReader(gr, maxBytes))
+}
+
+func (s *Store) SaveVerifiedRun(userID uint32, playerName string, r *ReplayV1, res *VerifiedResult) (int64, error) {
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return 0, err
 	}
-	var gzBuf bytes.Buffer
-	gw := gzip.NewWriter(&gzBuf)
-	if _, err := gw.Write(raw); err != nil {
-		return 0, err
-	}
-	if err := gw.Close(); err != nil {
+	gz, err := gzipBytes(raw)
+	if err != nil {
 		return 0, err
 	}
 	result, err := s.db.Exec(
-		`INSERT INTO leaderboard (player_name, mode, score, level, max_combo, gatekeepers, duration_ms, replay_gz, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		playerName, r.Mode, res.Score, res.Level, res.MaxCombo, res.Gatekeepers, res.DurationMs, gzBuf.Bytes(), time.Now().Unix(),
+		`INSERT INTO leaderboard (user_id, player_name, mode, score, level, max_combo, gatekeepers, duration_ms, replay_gz, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, playerName, r.Mode, res.Score, res.Level, res.MaxCombo, res.Gatekeepers, res.DurationMs, gz, time.Now().Unix(),
 	)
 	if err != nil {
 		return 0, err
@@ -141,7 +221,7 @@ func (s *Store) TopLeaderboard(mode uint32, limit int) ([]LeaderboardEntry, erro
 		limit = 20
 	}
 	rows, err := s.db.Query(
-		`SELECT id, player_name, mode, score, level, max_combo, gatekeepers, duration_ms, created_at
+		`SELECT id, user_id, player_name, mode, score, level, max_combo, gatekeepers, duration_ms, created_at
 		 FROM leaderboard WHERE mode = ? ORDER BY score DESC, id ASC LIMIT ?`,
 		mode, limit,
 	)
@@ -153,7 +233,7 @@ func (s *Store) TopLeaderboard(mode uint32, limit int) ([]LeaderboardEntry, erro
 	var out []LeaderboardEntry
 	for rows.Next() {
 		var e LeaderboardEntry
-		if err := rows.Scan(&e.ID, &e.PlayerName, &e.Mode, &e.Score, &e.Level, &e.MaxCombo, &e.Gatekeepers, &e.DurationMs, &e.CreatedAt); err != nil {
+		if err := rows.Scan(&e.ID, &e.UserID, &e.PlayerName, &e.Mode, &e.Score, &e.Level, &e.MaxCombo, &e.Gatekeepers, &e.DurationMs, &e.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, e)
@@ -167,12 +247,7 @@ func (s *Store) GetReplay(id int64) (*ReplayV1, error) {
 	if err != nil {
 		return nil, fmt.Errorf("replay not found: %w", err)
 	}
-	gr, err := gzip.NewReader(bytes.NewReader(gzBytes))
-	if err != nil {
-		return nil, err
-	}
-	defer gr.Close()
-	raw, err := io.ReadAll(io.LimitReader(gr, 2<<20))
+	raw, err := gunzipBytes(gzBytes, 2<<20)
 	if err != nil {
 		return nil, err
 	}
@@ -181,4 +256,123 @@ func (s *Store) GetReplay(id int64) (*ReplayV1, error) {
 		return nil, err
 	}
 	return &r, nil
+}
+
+// PullUserSaves returns all cloud-synced game save keys for a ch-authd user_id.
+func (s *Store) PullUserSaves(userID uint32) ([]UserSaveItem, error) {
+	rows, err := s.db.Query(
+		`SELECT save_key, payload_gz, rev, updated_at FROM user_saves WHERE user_id = ? ORDER BY save_key ASC`,
+		userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []UserSaveItem
+	for rows.Next() {
+		var item UserSaveItem
+		var gz []byte
+		if err := rows.Scan(&item.Key, &gz, &item.Rev, &item.UpdatedAt); err != nil {
+			return nil, err
+		}
+		raw, err := gunzipBytes(gz, 512<<10)
+		if err != nil {
+			continue
+		}
+		item.Payload = json.RawMessage(raw)
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// PushUserSaves upserts one or more Burnout localStorage keys for a user_id.
+func (s *Store) PushUserSaves(userID uint32, items []UserSaveItem) (map[string]uint32, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	now := time.Now().Unix()
+	revs := make(map[string]uint32, len(items))
+	for _, it := range items {
+		gz, err := gzipBytes(it.Payload)
+		if err != nil {
+			return nil, err
+		}
+		_, err = tx.Exec(
+			`INSERT INTO user_saves (user_id, save_key, payload_gz, rev, updated_at)
+			 VALUES (?, ?, ?, 1, ?)
+			 ON DUPLICATE KEY UPDATE payload_gz = VALUES(payload_gz), rev = rev + 1, updated_at = VALUES(updated_at)`,
+			userID, it.Key, gz, now,
+		)
+		if err != nil {
+			return nil, err
+		}
+		var newRev uint32
+		if err := tx.QueryRow(`SELECT rev FROM user_saves WHERE user_id = ? AND save_key = ?`, userID, it.Key).Scan(&newRev); err != nil {
+			return nil, err
+		}
+		revs[it.Key] = newRev
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return revs, nil
+}
+
+// SaveScore stores a score entry for any Burnout game & board.
+func (s *Store) SaveScore(userID uint32, username, gameID, boardKey string, score int64, meta json.RawMessage, verified bool) (int64, error) {
+	var metaArg any
+	if len(meta) > 0 && json.Valid(meta) {
+		metaArg = string(meta)
+	}
+	vFlag := 0
+	if verified {
+		vFlag = 1
+	}
+	res, err := s.db.Exec(
+		`INSERT INTO scores (user_id, username, game_id, board_key, score, meta_json, verified, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, username, gameID, boardKey, score, metaArg, vFlag, time.Now().Unix(),
+	)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+// TopScores queries top leaderboard entries for any game & board (desc by default, asc for cycles/size).
+func (s *Store) TopScores(gameID, boardKey string, orderAsc bool, limit int) ([]GameScoreEntry, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	q := `SELECT id, user_id, username, game_id, board_key, score, meta_json, verified, created_at
+	      FROM scores WHERE game_id = ? AND board_key = ? ORDER BY score DESC, id ASC LIMIT ?`
+	if orderAsc {
+		q = `SELECT id, user_id, username, game_id, board_key, score, meta_json, verified, created_at
+		     FROM scores WHERE game_id = ? AND board_key = ? ORDER BY score ASC, id ASC LIMIT ?`
+	}
+	rows, err := s.db.Query(q, gameID, boardKey, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []GameScoreEntry
+	for rows.Next() {
+		var e GameScoreEntry
+		var meta sql.NullString
+		var ver int
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Username, &e.GameID, &e.BoardKey, &e.Score, &meta, &ver, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		if meta.Valid {
+			e.Meta = json.RawMessage(meta.String)
+		}
+		e.Verified = ver != 0
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }

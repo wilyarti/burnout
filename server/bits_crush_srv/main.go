@@ -23,17 +23,23 @@ import (
 type Server struct {
 	verifier *WasmVerifier
 	store    *Store
+	auth     *AuthClient
 	hmacKey  []byte
 	rlMu     sync.Mutex
 	rlHits   map[string][]time.Time
 }
 
 func main() {
-	addr := flag.String("addr", ":8095", "HTTP listen address")
+	addr := flag.String("addr", "127.0.0.1:8095", "HTTP listen address")
 	wasmPath := flag.String("wasm", "../../web/bits_crush.wasm", "Path to bits_crush.wasm")
-	dbPath := flag.String("db", "bits_crush.db", "Path to SQLite database")
+	mysqlDSN := flag.String("dsn", os.Getenv("BITS_CRUSH_MYSQL_DSN"), "MySQL DSN (or BITS_CRUSH_MYSQL_DSN env)")
+	authdURL := flag.String("authd", os.Getenv("CH_AUTHD_URL"), "Local ch-authd HTTP base URL (default http://127.0.0.1:8081)")
 	webDir := flag.String("web", "", "Optional static web directory to serve (e.g. ../../web)")
 	flag.Parse()
+
+	if *authdURL == "" {
+		*authdURL = "http://127.0.0.1:8081"
+	}
 
 	ctx := context.Background()
 	verifier, err := NewWasmVerifier(ctx, *wasmPath)
@@ -42,9 +48,9 @@ func main() {
 	}
 	defer verifier.Close(ctx)
 
-	store, err := OpenStore(*dbPath)
+	store, err := OpenStore(*mysqlDSN)
 	if err != nil {
-		log.Fatalf("sqlite init failed: %v", err)
+		log.Fatalf("mysql init failed: %v", err)
 	}
 	defer store.Close()
 
@@ -58,17 +64,35 @@ func main() {
 	srv := &Server{
 		verifier: verifier,
 		store:    store,
+		auth:     NewAuthClient(*authdURL),
 		hmacKey:  hmacKey,
 		rlHits:   make(map[string][]time.Time),
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", srv.handleHealth)
+
+	// ch-authd BFF authentication (zero duplicate accounts; uses radio.dingbat.app's C authd)
+	mux.HandleFunc("POST /api/auth/register", srv.handleAuthRegister)
+	mux.HandleFunc("POST /api/auth/login", srv.handleAuthLogin)
+	mux.HandleFunc("POST /api/auth/logout", srv.handleAuthLogout)
+	mux.HandleFunc("GET /api/auth/me", srv.handleAuthMe)
+
+	// Universal cross-game cloud save sync (covers all 17 Burnout games via storage.js)
+	mux.HandleFunc("GET /api/sync/pull", srv.handleSyncPull)
+	mux.HandleFunc("POST /api/sync/push", srv.handleSyncPush)
+
+	// Generic multi-game leaderboards
+	mux.HandleFunc("POST /api/scores", srv.handlePostScore)
+	mux.HandleFunc("GET /api/scores/{game}/{board}", srv.handleGetScores)
+
+	// Authoritative Bits Crush WASM-verified runs & replays
 	mux.HandleFunc("POST /api/runs/start", srv.handleStartRun)
 	mux.HandleFunc("POST /api/runs/submit", srv.handleSubmitRun)
 	mux.HandleFunc("GET /api/leaderboard", srv.handleLeaderboard)
-	lobby := NewLobbyHub()
 	mux.HandleFunc("GET /api/replays/{id}", srv.handleGetReplay)
+
+	lobby := NewLobbyHub()
 	mux.HandleFunc("GET /ws/lobby", lobby.HandleWS)
 
 	if *webDir != "" {
@@ -76,7 +100,7 @@ func main() {
 		log.Printf("Serving static web files from %s", *webDir)
 	}
 
-	log.Printf("Bits Crush authoritative Go server listening on %s (wasm=%s, db=%s)", *addr, *wasmPath, *dbPath)
+	log.Printf("Burnout / Bits Crush Go server listening on %s (wasm=%s, authd=%s)", *addr, *wasmPath, *authdURL)
 	if err := http.ListenAndServe(*addr, withCORS(mux)); err != nil {
 		log.Fatal(err)
 	}
@@ -84,9 +108,16 @@ func main() {
 
 func withCORS(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		origin := r.Header.Get("Origin")
+		if origin != "" {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+			w.Header().Set("Vary", "Origin")
+		} else {
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
@@ -126,6 +157,21 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
+func isValidIdent(s string, maxLen int) bool {
+	if len(s) == 0 || len(s) > maxLen {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+			(c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *Server) signToken(runID string, seed, mode uint32, issuedAt int64) string {
 	mac := hmac.New(sha256.New, s.hmacKey)
 	fmt.Fprintf(mac, "%s:%d:%d:%d", runID, seed, mode, issuedAt)
@@ -139,8 +185,138 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tick_ms": FixedTickMs})
+	dbOK := s.store.Ping() == nil
+	status := http.StatusOK
+	if !dbOK {
+		status = http.StatusServiceUnavailable
+	}
+	writeJSON(w, status, map[string]any{"ok": dbOK, "db": dbOK, "tick_ms": FixedTickMs})
 }
+
+// --- Universal Cross-Game Cloud Save Sync (/api/sync/pull & /api/sync/push) ---
+
+func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	items, err := s.store.PullUserSaves(u.ID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load saves"})
+		return
+	}
+	if items == nil {
+		items = []UserSaveItem{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"user":  u,
+		"saves": items,
+	})
+}
+
+func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 60) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		Saves []UserSaveItem `json:"saves"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid sync payload"})
+		return
+	}
+	if len(req.Saves) == 0 || len(req.Saves) > 32 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "saves count must be 1..32"})
+		return
+	}
+	for _, it := range req.Saves {
+		if !isValidIdent(it.Key, 64) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid save key"})
+			return
+		}
+		if len(it.Payload) == 0 || len(it.Payload) > 256<<10 || !json.Valid(it.Payload) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid or oversized save payload"})
+			return
+		}
+	}
+	revs, err := s.store.PushUserSaves(u.ID, req.Saves)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save progress"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "revs": revs})
+}
+
+// --- Generic Multi-Game Leaderboards (/api/scores) ---
+
+func (s *Server) handlePostScore(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 30) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		GameID   string          `json:"game_id"`
+		BoardKey string          `json:"board_key"`
+		Score    int64           `json:"score"`
+		Meta     json.RawMessage `json:"meta"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	if !isValidIdent(req.GameID, 32) || !isValidIdent(req.BoardKey, 64) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game_id or board_key"})
+		return
+	}
+	if req.Score < 0 || req.Score > 1_000_000_000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "score out of bounds"})
+		return
+	}
+	id, err := s.store.SaveScore(u.ID, u.Username, req.GameID, req.BoardKey, req.Score, req.Meta, false)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save score"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id, "username": u.Username})
+}
+
+func (s *Server) handleGetScores(w http.ResponseWriter, r *http.Request) {
+	gameID := r.PathValue("game")
+	boardKey := r.PathValue("board")
+	if !isValidIdent(gameID, 32) || !isValidIdent(boardKey, 64) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game or board"})
+		return
+	}
+	orderAsc := strings.EqualFold(r.URL.Query().Get("order"), "asc")
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	entries, err := s.store.TopScores(gameID, boardKey, orderAsc, limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to query scores"})
+		return
+	}
+	if entries == nil {
+		entries = []GameScoreEntry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"game_id":   gameID,
+		"board_key": boardKey,
+		"entries":   entries,
+	})
+}
+
+// --- Authoritative Bits Crush WASM-Verified Runs & Replays ---
 
 func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
@@ -227,7 +403,12 @@ func (s *Server) handleSubmitRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var userID uint32
 	name := strings.TrimSpace(req.PlayerName)
+	if u, _ := s.currentUser(r); u != nil {
+		userID = u.ID
+		name = u.Username
+	}
 	if name == "" {
 		name = "Guest"
 	}
@@ -236,7 +417,7 @@ func (s *Server) handleSubmitRun(w http.ResponseWriter, r *http.Request) {
 	}
 	req.Replay.PlayerName = name
 
-	replayID, err := s.store.SaveVerifiedRun(name, &req.Replay, verified)
+	replayID, err := s.store.SaveVerifiedRun(userID, name, &req.Replay, verified)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save leaderboard entry"})
 		return
