@@ -93,6 +93,8 @@ export const ALL_PROGRESS_KEYS = [
   'burnout.lib.v1',
   'burnout_stress_relief_v1',
   'burnout_bits_blitz_v1',
+  'burnout_bits_crush_v1',
+  'burnout_chains_v1',
   'burnout_bubble_crush_v1',
   'burnout_bit_puzzle_v1',
   'burnout_bridge_v1',

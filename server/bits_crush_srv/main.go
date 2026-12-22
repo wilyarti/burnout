@@ -82,6 +82,19 @@ func main() {
 	mux.HandleFunc("GET /api/sync/pull", srv.handleSyncPull)
 	mux.HandleFunc("POST /api/sync/push", srv.handleSyncPush)
 
+	// Unified cross-game profile, stats, sessions, progress & telemetry (all HTML games)
+	mux.HandleFunc("GET /api/profile", srv.handleGetProfile)
+	mux.HandleFunc("PUT /api/profile", srv.handlePutProfile)
+	mux.HandleFunc("POST /api/profile", srv.handlePutProfile)
+	mux.HandleFunc("GET /api/stats", srv.handleGetStats)
+	mux.HandleFunc("POST /api/stats", srv.handlePostStats)
+	mux.HandleFunc("GET /api/sessions", srv.handleGetSessions)
+	mux.HandleFunc("POST /api/sessions", srv.handlePostSession)
+	mux.HandleFunc("GET /api/progress", srv.handleGetProgress)
+	mux.HandleFunc("POST /api/progress", srv.handlePostProgress)
+	mux.HandleFunc("POST /api/telemetry", srv.handlePostTelemetry)
+	mux.HandleFunc("GET /api/games/summary", srv.handlePublicGamesSummary)
+
 	// Generic multi-game leaderboards
 	mux.HandleFunc("POST /api/scores", srv.handlePostScore)
 	mux.HandleFunc("GET /api/scores/{game}/{board}", srv.handleGetScores)
@@ -116,7 +129,7 @@ func withCORS(next http.Handler) http.Handler {
 		} else {
 			w.Header().Set("Access-Control-Allow-Origin", "*")
 		}
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

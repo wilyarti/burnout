@@ -1,4 +1,4 @@
-// BURNOUT: Shared Cloud Auth (via C ch-authd BFF) + Cross-Game Save Sync + Multi-Game Scores.
+// Unified Cloud Auth (ch-authd BFF) + Save Sync + Stats / Sessions / Progress / Telemetry API client.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 import { ALL_PROGRESS_KEYS, loadKey, saveKey, setProfile } from './storage.js';
@@ -121,6 +121,82 @@ export function queueCloudSave(key, obj) {
       });
     } catch {}
   }, SYNC_DEBOUNCE_MS);
+}
+
+// --- Unified Profile, Stats, Sessions, Progress & Telemetry APIs ---
+
+export async function fetchProfile() {
+  const { ok, body } = await apiFetch('/api/profile', { method: 'GET' });
+  return ok ? body : null;
+}
+
+export async function pushProfile(profile) {
+  if (!cachedUser || !profile) return null;
+  const { ok, body } = await apiFetch('/api/profile', {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  });
+  return ok ? body : null;
+}
+
+export async function fetchCloudStats(gameId = '') {
+  const q = gameId ? `?game=${encodeURIComponent(gameId)}` : '';
+  const { ok, body } = await apiFetch(`/api/stats${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.stats) ? body.stats : [];
+}
+
+export async function postCloudStats(payload) {
+  if (!cachedUser || !payload || !payload.game_id) return false;
+  const { ok } = await apiFetch('/api/stats', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  return ok;
+}
+
+export async function recordCloudSession(session) {
+  if (!cachedUser || !session || !session.game_id) return null;
+  const { ok, body } = await apiFetch('/api/sessions', {
+    method: 'POST',
+    body: JSON.stringify(session),
+  });
+  return ok ? body : null;
+}
+
+export async function fetchCloudSessions(gameId = '', limit = 25) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (gameId) q.set('game', gameId);
+  const { ok, body } = await apiFetch(`/api/sessions?${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.sessions) ? body.sessions : [];
+}
+
+export async function fetchCloudProgress(gameId = '') {
+  const q = gameId ? `?game=${encodeURIComponent(gameId)}` : '';
+  const { ok, body } = await apiFetch(`/api/progress${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.progress) ? body.progress : [];
+}
+
+export async function upsertCloudProgress(items) {
+  if (!cachedUser || !Array.isArray(items) || items.length === 0) return false;
+  const { ok } = await apiFetch('/api/progress', {
+    method: 'POST',
+    body: JSON.stringify({ items }),
+  });
+  return ok;
+}
+
+export async function sendCloudTelemetry(events) {
+  if (!cachedUser || !Array.isArray(events) || events.length === 0) return false;
+  const { ok } = await apiFetch('/api/telemetry', {
+    method: 'POST',
+    body: JSON.stringify({ events }),
+  });
+  return ok;
+}
+
+export async function fetchGamesSummary() {
+  const { ok, body } = await apiFetch('/api/games/summary', { method: 'GET' });
+  return ok && body && Array.isArray(body.games) ? body.games : [];
 }
 
 export async function submitGameScore(gameId, boardKey, score, meta = null) {

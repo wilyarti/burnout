@@ -170,6 +170,84 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			INDEX idx_scores_board_asc  (game_id, board_key, score ASC, id ASC),
 			INDEX idx_scores_user       (user_id, game_id)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS player_profiles (
+			user_id         INT UNSIGNED NOT NULL PRIMARY KEY,
+			username        VARCHAR(32) NOT NULL,
+			bytes_bank      BIGINT NOT NULL DEFAULT 0,
+			bytes_earned    BIGINT NOT NULL DEFAULT 0,
+			robot_calm      BIGINT NOT NULL DEFAULT 0,
+			total_sessions  INT UNSIGNED NOT NULL DEFAULT 0,
+			total_play_sec  BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			bit_bashes      BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			mastered_count  INT UNSIGNED NOT NULL DEFAULT 0,
+			campaign_done   INT UNSIGNED NOT NULL DEFAULT 0,
+			refresh_region  INT UNSIGNED NOT NULL DEFAULT 0,
+			bits_crush_best INT UNSIGNED NOT NULL DEFAULT 0,
+			last_game_id    VARCHAR(32) NOT NULL DEFAULT '',
+			updated_at      BIGINT NOT NULL,
+			INDEX idx_pp_bytes (bytes_earned DESC),
+			INDEX idx_pp_bc_best (bits_crush_best DESC)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS game_stats (
+			user_id        INT UNSIGNED NOT NULL,
+			game_id        VARCHAR(32) NOT NULL,
+			plays          INT UNSIGNED NOT NULL DEFAULT 0,
+			wins           INT UNSIGNED NOT NULL DEFAULT 0,
+			best_score     BIGINT NOT NULL DEFAULT 0,
+			best_level     INT UNSIGNED NOT NULL DEFAULT 0,
+			best_combo     INT UNSIGNED NOT NULL DEFAULT 0,
+			total_score    BIGINT NOT NULL DEFAULT 0,
+			total_play_sec BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			streak         INT UNSIGNED NOT NULL DEFAULT 0,
+			metrics_json   JSON NULL,
+			last_played_at BIGINT NOT NULL,
+			PRIMARY KEY (user_id, game_id),
+			INDEX idx_gs_game_score (game_id, best_score DESC)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS game_sessions (
+			id          BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id     INT UNSIGNED NOT NULL,
+			username    VARCHAR(32) NOT NULL,
+			game_id     VARCHAR(32) NOT NULL,
+			mode        VARCHAR(32) NOT NULL DEFAULT '',
+			score       BIGINT NOT NULL DEFAULT 0,
+			level       INT UNSIGNED NOT NULL DEFAULT 0,
+			best_combo  INT UNSIGNED NOT NULL DEFAULT 0,
+			duration_ms INT UNSIGNED NOT NULL DEFAULT 0,
+			completed   TINYINT(1) NOT NULL DEFAULT 0,
+			meta_json   JSON NULL,
+			created_at  BIGINT NOT NULL,
+			INDEX idx_sess_user_game (user_id, game_id, id DESC),
+			INDEX idx_sess_game_time (game_id, created_at DESC)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS puzzle_progress (
+			user_id     INT UNSIGNED NOT NULL,
+			game_id     VARCHAR(32) NOT NULL,
+			item_id     VARCHAR(64) NOT NULL,
+			status      VARCHAR(16) NOT NULL DEFAULT 'seen',
+			best_cycles INT UNSIGNED NOT NULL DEFAULT 0,
+			best_size   INT UNSIGNED NOT NULL DEFAULT 0,
+			attempts    INT UNSIGNED NOT NULL DEFAULT 1,
+			meta_json   JSON NULL,
+			updated_at  BIGINT NOT NULL,
+			PRIMARY KEY (user_id, game_id, item_id),
+			INDEX idx_pp_user_game (user_id, game_id)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS telemetry_events (
+			id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id      INT UNSIGNED NOT NULL,
+			game_id      VARCHAR(32) NOT NULL,
+			event_type   VARCHAR(48) NOT NULL,
+			payload_json JSON NULL,
+			created_at   BIGINT NOT NULL,
+			INDEX idx_tel_user_time (user_id, created_at DESC),
+			INDEX idx_tel_game_type (game_id, event_type, created_at DESC)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 
 	for _, q := range stmts {
