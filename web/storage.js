@@ -151,6 +151,9 @@ export function saveKey(key, obj) {
     const raw = JSON.stringify(obj);
     localStorage.setItem(key, raw);
     idbSet(key, raw);
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('burnout:save', { detail: { key, value: obj } }));
+    }
   } catch {}
 }
 

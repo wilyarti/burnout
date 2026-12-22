@@ -1,29 +1,27 @@
 [Unit]
-Description=BURNOUT: Bits Crush Authoritative Go Server
+Description=BURNOUT / Bits Crush Authoritative Go Server (MySQL + ch-authd)
 Documentation=https://bitcrush.dingbat.app
-After=network-online.target
+After=network-online.target mysql.service
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=www-data
 Group=www-data
-WorkingDirectory=/var/lib/bitcrush
+WorkingDirectory=/var/www/bitcrush
 EnvironmentFile=/etc/bitcrush/bitcrush.env
 ExecStart=/usr/local/bin/bits_crush_srv \
   -addr 127.0.0.1:8095 \
-  -wasm /var/www/bitcrush/bits_crush.wasm \
-  -db /var/lib/bitcrush/bits_crush.db
+  -wasm /var/www/bitcrush/bits_crush.wasm
 Restart=always
 RestartSec=3
 LimitNOFILE=65536
 
-# Basic systemd hardening
+# Systemd hardening
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/bitcrush
 ReadOnlyPaths=/var/www/bitcrush
 
 StandardOutput=journal
