@@ -1,0 +1,15 @@
+*.sfc
+*.sym
+*.obj
+*.ps
+*.asp
+*.pic
+*.pal
+*.inc
+*_data.as
+linkfile
+assets/soundbank.asm
+assets/soundbank.h
+assets/soundbank.bnk
+assets/soundbank.obj
+src/*.asm

@@ -1,4 +1,4 @@
-.PHONY: all clean host-test
+.PHONY: all clean host-test bitmaps musics
 
 ifeq ($(MAKECMDGOALS),host-test)
 host-test:
@@ -11,33 +11,28 @@ ifeq ($(strip $(PVSNESLIB_HOME)),)
 $(error "Please set PVSNESLIB_HOME in your environment. export PVSNESLIB_HOME=/path/to/pvsneslib")
 endif
 
-export TOPDIR := $(CURDIR)
+# Effects .it MUST be first, music .it second (smconv -f)
+AUDIOFILES := assets/sfx.it assets/soundtrack.it
+export SOUNDBANK := assets/soundbank
+export ROMNAME := bits_crush
+
 include ${PVSNESLIB_HOME}/devkitsnes/snes_rules
 
-export ROMNAME := bits_crush
-export SOURCES := src
-export INCLUDES := src .
+SMCONVFLAGS := -s -o $(SOUNDBANK) -V -b 5 -f
 
-SMCONVFLAGS := -s -o soundbank -v -b 5
-AUDIOFILES  := assets/soundtrack.it
+musics: $(SOUNDBANK).obj
 
-BRR_FILES := assets/sfx_dit.brr assets/sfx_dah.brr assets/sfx_crush.brr assets/sfx_hit.brr
+pvsneslibfont.pic: assets/pvsneslibfont.bmp
+	@echo "Converting font..."
+	$(GFXCONV) -s 8 -o 2 -u 16 -p -e 1 -t bmp -i $<
+	@mv -f assets/pvsneslibfont.pic pvsneslibfont.pic
+	@mv -f assets/pvsneslibfont.pal pvsneslibfont.pal
 
-all: soundbank.asm $(BRR_FILES) pvsneslibfont.pic $(ROMNAME).sfc
+bitmaps: pvsneslibfont.pic
 
-soundbank.asm: $(AUDIOFILES)
-	@echo "Converting Impulse Tracker soundtrack -> SPC700 soundbank..."
-	$(SMCONV) $(SMCONVFLAGS) $(AUDIOFILES)
-
-assets/%.brr: assets/%.wav
-	@echo "Encoding $< -> $@ (SPC700 BRR)..."
-	$(BRRCONV) $< $@
-
-pvsneslibfont.pic:
-	@cp $(PVSNESLIB_HOME)/pvsneslib/source/pvsneslibfont.png pvsneslibfont.png 2>/dev/null || true
-	$(GFXCONV) -s 8 -o 2 -u 16 -p -e 0 -i pvsneslibfont.png
+all: musics bitmaps $(ROMNAME).sfc
 
 clean: cleanBuildRes cleanRom cleanGfx cleanAudio
-	rm -f soundbank.asm soundbank.h soundbank.bnk $(BRR_FILES) pvsneslibfont.pic pvsneslibfont.pal
+	rm -f pvsneslibfont.pic pvsneslibfont.pal
 
 endif
