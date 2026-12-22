@@ -1351,19 +1351,69 @@ function syncHudAndKeys() {
   prevPhase = phase;
 }
 
-function showGameOverModal() {
+let onlineOverlayReturnToLobby = false;
+let localMpMatchEnded = false;
+
+function clearOverlayOutcomeClasses() {
+  const ov = $('bcx-overlay');
+  if (ov) ov.classList.remove('is-win', 'is-loss');
+}
+
+function showGameOverModal(mpOutcome) {
   stopMusicLoop();
   persistWasmSave();
   const score = W.bcw_score();
   const lv = W.bcw_level();
   const runCoins = W.bcw_run_coins();
-  if (runCoins > 0) earnSharedBytes(Math.max(1, Math.round(runCoins / 6)));
-  recordGameSession('bits_crush', { score, level: lv, bestCombo: W.bcw_max_combo() });
-  addRobotCalm(Math.min(12, Math.floor(lv * 2)));
+  if (!mpOutcome || !mpOutcome.skipRecord) {
+    if (runCoins > 0) earnSharedBytes(Math.max(1, Math.round(runCoins / 6)));
+    recordGameSession('bits_crush', { score, level: lv, bestCombo: W.bcw_max_combo() });
+    addRobotCalm(Math.min(12, Math.floor(lv * 2)));
+  }
 
-  $('bcx-ov-badge').textContent = 'RUN COMPLETE';
-  $('bcx-ov-title').textContent = score >= saveView[0] && score > 0 ? '🏆 NEW HIGH SCORE!' : '💥 SHIELDS DOWN!';
-  $('bcx-ov-desc').textContent = 'Spin the Jackpot Slots or crack your Loot Crates for permanent upgrades, then dive back in!';
+  const ov = $('bcx-overlay');
+  clearOverlayOutcomeClasses();
+  onlineOverlayReturnToLobby = false;
+
+  if (mpOutcome && (mpOutcome.outcome === 'win' || mpOutcome.outcome === 'loss')) {
+    const isWin = mpOutcome.outcome === 'win';
+    ov.classList.add(isWin ? 'is-win' : 'is-loss');
+    $('bcx-ov-badge').textContent = isWin ? '🏆 2P VICTORY' : '💀 2P DEFEAT';
+    $('bcx-ov-title').textContent = isWin ? '🏆 YOU WIN!' : '💀 YOU LOST';
+    if (isWin) {
+      $('bcx-ov-desc').textContent = mpOutcome.reason === 'disconnect'
+        ? `${mpOutcome.opponentName || 'Your opponent'} left the match — victory is yours!${mpOutcome.standingsText ? ' · ' + mpOutcome.standingsText : ''}`
+        : `You outlasted ${mpOutcome.opponentName || 'your rival'}!${mpOutcome.standingsText ? ' · ' + mpOutcome.standingsText : ''}`;
+    } else {
+      $('bcx-ov-desc').textContent = `${mpOutcome.opponentName ? mpOutcome.opponentName + ' won the match!' : 'Your shields went down first!'}${mpOutcome.standingsText ? ' · ' + mpOutcome.standingsText : ''}`;
+    }
+    if (mpOutcome.isOnline) {
+      onlineOverlayReturnToLobby = true;
+      $('bcx-play-btn').textContent = '🌐 BACK TO LOBBY';
+    } else {
+      $('bcx-play-btn').textContent = '▶ PLAY AGAIN';
+    }
+  } else if (onlineMatchActive) {
+    ov.classList.add('is-loss');
+    onlineOverlayReturnToLobby = true;
+    $('bcx-ov-badge').textContent = '💀 2P DEFEAT';
+    $('bcx-ov-title').textContent = '💀 YOU LOST';
+    $('bcx-ov-desc').textContent = 'Your shields went down! Finalising match results...';
+    $('bcx-play-btn').textContent = '🌐 BACK TO LOBBY';
+  } else if (IS_MP_CHILD) {
+    ov.classList.add('is-loss');
+    $('bcx-ov-badge').textContent = '💀 2P DEFEAT';
+    $('bcx-ov-title').textContent = '💀 YOU LOST';
+    $('bcx-ov-desc').textContent = 'Your shields went down first! Click Start Both above for a rematch.';
+    $('bcx-play-btn').textContent = '▶ PLAY AGAIN';
+    window.parent.postMessage({ type: 'bcx-child-ko', slot: MP_SLOT, name: activePlayerName || `P${MP_SLOT}`, score }, mpTargetOrigin());
+  } else {
+    $('bcx-ov-badge').textContent = 'RUN COMPLETE';
+    $('bcx-ov-title').textContent = score >= saveView[0] && score > 0 ? '🏆 NEW HIGH SCORE!' : '💥 SHIELDS DOWN!';
+    $('bcx-ov-desc').textContent = 'Spin the Jackpot Slots or crack your Loot Crates for permanent upgrades, then dive back in!';
+    $('bcx-play-btn').textContent = '▶ PLAY AGAIN';
+  }
+
   $('bcx-ov-stats').hidden = false;
   $('bcx-ov-secondary').hidden = false;
   $('bcx-st-score').textContent = score.toLocaleString();
@@ -1373,8 +1423,7 @@ function showGameOverModal() {
   $('bcx-st-fast').textContent = fast < 90000 ? `${(fast / 1000).toFixed(2)}s` : '—';
   $('bcx-st-boss').textContent = String(W.bcw_gatekeepers_beaten());
   $('bcx-st-coins').textContent = `+${runCoins}`;
-  $('bcx-play-btn').textContent = '▶ PLAY AGAIN';
-  $('bcx-overlay').hidden = false;
+  ov.hidden = false;
 }
 
 /* ---------- 2D Transparent Text Overlay (Crisp Typography Over WebGL2) ---------- */
@@ -2178,6 +2227,14 @@ function closeLoot() {
 function wireEvents() {
   $('bcx-play-btn').addEventListener('click', () => {
     if (!W) return;
+    clearOverlayOutcomeClasses();
+    if (onlineOverlayReturnToLobby) {
+      onlineOverlayReturnToLobby = false;
+      $('bcx-overlay').hidden = true;
+      renderLobbyView();
+      $('bcx-lobby-modal').hidden = false;
+      return;
+    }
     if ($('bcx-player-name')) {
       const entered = normalizePlayerName($('bcx-player-name').value);
       if (entered !== activePlayerName) {
@@ -3624,6 +3681,7 @@ function wireMultiplayerEvents() {
   $('bcx-ov-mp-btn')?.addEventListener('click', openMultiplayer);
   $('bcx-mp-exit-btn')?.addEventListener('click', closeMultiplayer);
   $('bcx-mp-start-both')?.addEventListener('click', () => {
+    localMpMatchEnded = false;
     sendMpMessage(1, { type: 'bcx-start-run' });
     sendMpMessage(2, { type: 'bcx-start-run' });
   });
@@ -3650,12 +3708,36 @@ function wireMultiplayerEvents() {
         switchActiveUser(msg.name || '');
       } else if (msg.type === 'bcx-start-run' && W) {
         ensureAudio();
+        clearOverlayOutcomeClasses();
         $('bcx-overlay').hidden = true;
         W.bcw_start_run();
         prevPhase = PHASE_PLAYING;
         prevTotalClears = 0;
         syncHudAndKeys();
         requestAnimationFrame(resizeStage);
+      } else if (msg.type === 'bcx-mp-result' && W) {
+        if (W.bcw_phase() === PHASE_PLAYING) {
+          W.bcw_set_paused(1);
+        }
+        const myScore = W.bcw_score();
+        const oppScore = Number(msg.opponentScore || 0);
+        showGameOverModal({
+          outcome: msg.outcome === 'win' ? 'win' : 'loss',
+          opponentName: msg.opponentName || `P${MP_SLOT === 1 ? 2 : 1}`,
+          standingsText: `${myScore.toLocaleString()} vs ${oppScore.toLocaleString()}`,
+          isOnline: false,
+        });
+      }
+    } else if (mpHostOpen && msg.type === 'bcx-child-ko') {
+      if (!localMpMatchEnded) {
+        localMpMatchEnded = true;
+        const winnerSlot = msg.slot === 1 ? 2 : 1;
+        sendMpMessage(winnerSlot, {
+          type: 'bcx-mp-result',
+          outcome: 'win',
+          opponentName: msg.name || `P${msg.slot}`,
+          opponentScore: msg.score || 0,
+        });
       }
     } else if (mpHostOpen && msg.type === 'bcx-child-key' && $('bcx-keys-modal').hidden) {
       if (msg.code === 'Escape' && msg.down) {
@@ -4122,18 +4204,48 @@ function handleLobbyMessage(msg) {
         renderRivalBar();
       }
       break;
-    case 'match_over':
+    case 'match_over': {
+      const wasActive = onlineMatchActive;
       onlineMatchActive = false;
       lobbyRoom = msg.room || lobbyRoom;
       if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
-      if ($('bcx-room-standings') && Array.isArray(msg.standings)) {
-        const lines = msg.standings.map((p, idx) => `${idx === 0 ? '🏆' : `#${idx + 1}`} ${p.name}: ${Number(p.score || 0).toLocaleString()}`);
-        $('bcx-room-standings').textContent = `MATCH RESULTS · ${lines.join('   |   ')}`;
-        $('bcx-room-standings').hidden = false;
+      const standings = Array.isArray(msg.standings) ? msg.standings : [];
+      let standingsSummary = '';
+      if (standings.length) {
+        const lines = standings.map((p, idx) => `${idx === 0 ? '🏆' : `#${idx + 1}`} ${p.name}: ${Number(p.score || 0).toLocaleString()}`);
+        standingsSummary = lines.join(' · ');
+        if ($('bcx-room-standings')) {
+          $('bcx-room-standings').textContent = `MATCH RESULTS · ${lines.join('   |   ')}`;
+          $('bcx-room-standings').hidden = false;
+        }
       }
       renderLobbyView();
-      $('bcx-lobby-modal').hidden = false;
+      if (wasActive && W_RAW) {
+        const alreadyOver = W_RAW.bcw_phase() === PHASE_OVER;
+        if (!alreadyOver && W_RAW.bcw_phase() === PHASE_PLAYING) {
+          W_RAW.bcw_set_paused(1);
+          if (!replayPlayback && activeRecording) finalizeReplayRecording();
+        }
+        const winnerId = msg.winner_id || (standings[0]?.id ?? '');
+        const winnerName = msg.winner_name || (standings[0]?.name ?? '');
+        const iWon = winnerId ? winnerId === lobbyPlayerId : !alreadyOver;
+        const otherPlayer = standings.find((p) => p.id !== lobbyPlayerId);
+        const oppName = iWon
+          ? (msg.loser_name || otherPlayer?.name || 'your rival')
+          : (winnerName || otherPlayer?.name || 'your rival');
+        showGameOverModal({
+          outcome: iWon ? 'win' : 'loss',
+          opponentName: oppName,
+          standingsText: standingsSummary,
+          isOnline: true,
+          reason: msg.reason || 'ko',
+          skipRecord: alreadyOver,
+        });
+      } else {
+        $('bcx-lobby-modal').hidden = false;
+      }
       break;
+    }
   }
 }
 
@@ -4229,6 +4341,8 @@ function startOnlineMatch(seed, mode, rules) {
   hydrateSaveIntoWasm(activePlayerName);
   W_RAW.bcw_set_game_mode(mode % 5);
   resizeStage();
+  clearOverlayOutcomeClasses();
+  onlineOverlayReturnToLobby = false;
   $('bcx-lobby-modal').hidden = true;
   $('bcx-overlay').hidden = true;
   ensureAudio();

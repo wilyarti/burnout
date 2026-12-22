@@ -329,30 +329,44 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			player.Alive = false
 			player.Finished = true
-			allDone := true
+			aliveCount := 0
 			for _, p := range currentRoom.Players {
-				if !p.Finished {
-					allDone = false
-					break
+				if p.Alive && !p.Finished {
+					aliveCount++
 				}
 			}
+			matchDone := aliveCount == 0 || (len(currentRoom.Players) >= 2 && aliveCount <= 1)
 			var standings []*LobbyPlayer
-			if allDone {
+			winnerID := ""
+			winnerName := ""
+			if matchDone {
 				currentRoom.Status = "waiting"
 				for _, p := range currentRoom.Players {
 					p.Ready = p.Host
 				}
 				standings = append([]*LobbyPlayer(nil), currentRoom.Players...)
 				sort.Slice(standings, func(i, j int) bool {
+					ai := standings[i].Alive && !standings[i].Finished
+					aj := standings[j].Alive && !standings[j].Finished
+					if ai != aj {
+						return ai
+					}
 					return standings[i].Score > standings[j].Score
 				})
+				if len(standings) > 0 {
+					winnerID = standings[0].ID
+					winnerName = standings[0].Name
+				}
 			}
 			h.mu.Unlock()
-			if allDone {
+			if matchDone {
 				h.broadcastRoom(currentRoom, map[string]any{
-					"type":      "match_over",
-					"standings": standings,
-					"room":      currentRoom,
+					"type":        "match_over",
+					"winner_id":   winnerID,
+					"winner_name": winnerName,
+					"reason":      "ko",
+					"standings":   standings,
+					"room":        currentRoom,
 				})
 			} else {
 				h.broadcastOthers(currentRoom, player.ID, map[string]any{
@@ -465,8 +479,50 @@ func (h *LobbyHub) leaveRoom(room *Room, p *LobbyPlayer) {
 		room.Players[0].Host = true
 		room.Players[0].Ready = true
 	}
+	var matchOverStandings []*LobbyPlayer
+	winnerID := ""
+	winnerName := ""
+	if room.Status == "playing" {
+		aliveCount := 0
+		for _, m := range room.Players {
+			if m.Alive && !m.Finished {
+				aliveCount++
+			}
+		}
+		if aliveCount <= 1 {
+			room.Status = "waiting"
+			for _, m := range room.Players {
+				m.Ready = m.Host
+			}
+			matchOverStandings = append([]*LobbyPlayer(nil), room.Players...)
+			sort.Slice(matchOverStandings, func(i, j int) bool {
+				ai := matchOverStandings[i].Alive && !matchOverStandings[i].Finished
+				aj := matchOverStandings[j].Alive && !matchOverStandings[j].Finished
+				if ai != aj {
+					return ai
+				}
+				return matchOverStandings[i].Score > matchOverStandings[j].Score
+			})
+			if len(matchOverStandings) > 0 {
+				winnerID = matchOverStandings[0].ID
+				winnerName = matchOverStandings[0].Name
+			}
+		}
+	}
 	h.mu.Unlock()
-	h.broadcastRoom(room, map[string]any{"type": "room_state", "room": room})
+	if matchOverStandings != nil {
+		h.broadcastRoom(room, map[string]any{
+			"type":        "match_over",
+			"winner_id":   winnerID,
+			"winner_name": winnerName,
+			"reason":      "disconnect",
+			"loser_name":  p.Name,
+			"standings":   matchOverStandings,
+			"room":        room,
+		})
+	} else {
+		h.broadcastRoom(room, map[string]any{"type": "room_state", "room": room})
+	}
 	h.broadcastVoiceStatus(room)
 }
 
