@@ -13,7 +13,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261222.234">
+<link rel="stylesheet" href="bits_crush.css?v=20261222.236">
 <script type="module" src="bits_crush.js?v=20261222.235"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
@@ -90,6 +90,15 @@
 
   <!-- Live Online Rival HUD Strip -->
   <div id="bcx-rival-bar" class="bcx-rival-bar" hidden aria-live="polite"></div>
+
+  <!-- Docked Online Voice Chat Control Strip (above arena, clear of paddles) -->
+  <div id="bcx-voice-bar" class="bcx-voice-bar" hidden role="status" aria-live="polite">
+    <span id="bcx-voice-bar-label" class="bcx-voice-bar-label">🎙️ Voice</span>
+    <div class="bcx-voice-bar-actions">
+      <button id="bcx-voice-mute-btn" class="bcx-pill bcx-pill-cyan" type="button" hidden>🔇 Mute</button>
+      <button id="bcx-voice-end-btn" class="bcx-pill bcx-voice-end-btn" type="button">✕ End</button>
+    </div>
+  </div>
 
   <!-- Hero Falling-Candy-Bytes Arena -->
   <main id="bcx-stage" class="bcx-stage">
@@ -535,12 +544,5 @@
   </div>
 </div>
 
-<div id="bcx-voice-bar" class="bcx-voice-bar" hidden role="status" aria-live="polite">
-  <span id="bcx-voice-bar-label" class="bcx-voice-bar-label">🎙️ Voice</span>
-  <div class="bcx-voice-bar-actions">
-    <button id="bcx-voice-mute-btn" class="bcx-pill bcx-pill-cyan" type="button" hidden>🔇 Mute</button>
-    <button id="bcx-voice-end-btn" class="bcx-pill bcx-voice-end-btn" type="button">✕ End</button>
-  </div>
-</div>
 </body>
 </html>
