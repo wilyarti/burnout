@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
+	"os"
 	"time"
 
-	_ "github.com/go-sql-driver/mysql"
+	mysql "github.com/go-sql-driver/mysql"
 )
 
 type LeaderboardEntry struct {
@@ -57,11 +59,56 @@ type Store struct {
 	db *sql.DB
 }
 
-func OpenStore(mysqlDSN string) (*Store, error) {
-	if mysqlDSN == "" {
-		return nil, errors.New("MySQL DSN is required (set BITS_CRUSH_MYSQL_DSN or -dsn)")
+func firstEnv(keys ...string) string {
+	for _, k := range keys {
+		if v := os.Getenv(k); v != "" {
+			return v
+		}
 	}
-	db, err := sql.Open("mysql", mysqlDSN)
+	return ""
+}
+
+func resolveMySQLDSN(explicitDSN string) (string, error) {
+	if explicitDSN != "" {
+		return explicitDSN, nil
+	}
+	pass := firstEnv("DB_PASSWORD", "DB_PASS", "BITS_CRUSH_DB_PASSWORD")
+	user := firstEnv("DB_USERNAME", "DB_USER", "BITS_CRUSH_DB_USER")
+	dbName := firstEnv("DB_DATABASE", "DB_NAME", "BITS_CRUSH_DB_NAME")
+	host := firstEnv("DB_HOST", "BITS_CRUSH_DB_HOST")
+	port := firstEnv("DB_PORT", "BITS_CRUSH_DB_PORT")
+	if user == "" && pass == "" && dbName == "" {
+		return "", errors.New("MySQL config required: set DB_USERNAME/DB_PASSWORD/DB_DATABASE (or BITS_CRUSH_MYSQL_DSN / -dsn)")
+	}
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	if port == "" {
+		port = "3306"
+	}
+	if user == "" {
+		user = "bitcrush"
+	}
+	if dbName == "" {
+		dbName = "bitcrush"
+	}
+	cfg := mysql.NewConfig()
+	cfg.User = user
+	cfg.Passwd = pass
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(host, port)
+	cfg.DBName = dbName
+	cfg.ParseTime = true
+	cfg.Params = map[string]string{"charset": "utf8mb4"}
+	return cfg.FormatDSN(), nil
+}
+
+func OpenStore(mysqlDSN string) (*Store, error) {
+	dsn, err := resolveMySQLDSN(mysqlDSN)
+	if err != nil {
+		return nil, err
+	}
+	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, err
 	}
