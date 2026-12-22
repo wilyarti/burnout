@@ -67,7 +67,9 @@ func main() {
 	mux.HandleFunc("POST /api/runs/start", srv.handleStartRun)
 	mux.HandleFunc("POST /api/runs/submit", srv.handleSubmitRun)
 	mux.HandleFunc("GET /api/leaderboard", srv.handleLeaderboard)
+	lobby := NewLobbyHub()
 	mux.HandleFunc("GET /api/replays/{id}", srv.handleGetReplay)
+	mux.HandleFunc("GET /ws/lobby", lobby.HandleWS)
 
 	if *webDir != "" {
 		mux.Handle("/", http.FileServer(http.Dir(*webDir)))

@@ -1038,6 +1038,7 @@ function selectGameMode(mode) {
         : (mode === MODE_PANGRAM ? '🦊 QUICK FOX CW'
           : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡')));
   }
+  tickOnlineMatchSync();
   syncHudAndKeys();
 }
 
@@ -2368,7 +2369,7 @@ function wireEvents() {
   const isDesktopMouse = (e) => e.pointerType === 'mouse' && (typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches);
   $('bcx-canvas').addEventListener('pointerdown', (e) => {
     if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
     if (modalOpen) return;
 
     const rect = $('bcx-canvas').getBoundingClientRect();
@@ -2565,7 +2566,7 @@ function wireEvents() {
   window.addEventListener('keydown', (e) => {
     if (!W) return;
     if (e.repeat) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
     if (bindCapture) {
       e.preventDefault();
       if (e.key === 'Escape') { cancelBindCapture(); return; }
@@ -2588,6 +2589,7 @@ function wireEvents() {
       return;
     }
     if (e.key === 'Escape') {
+      if (!$('bcx-lobby-modal').hidden) { closeLobbyModal(); return; }
       if (!$('bcx-keys-modal').hidden) { closeKeysModal(); return; }
       if (!$('bcx-users-modal').hidden) { closeUsersModal(); return; }
       if (!$('bcx-settings-modal').hidden) { closeSettings(); return; }
@@ -2719,6 +2721,7 @@ function wireEvents() {
   wireKeyConfigEvents();
   wireMultiplayerEvents();
   wireReplayEvents();
+  wireOnlineLobbyEvents();
 }
 
 /* ---------- Boot WASM + WebGL2 ---------- */
@@ -3728,8 +3731,9 @@ function beginReplayRecording() {
     events: [],
   };
   // Opportunistically request a signed run token from same-origin Go server if running
-  if (!IS_MP_CHILD && !IS_STANDALONE && window.location.protocol.startsWith('http')) {
-    fetch('/api/runs/start', {
+  const apiBase = getServerBaseUrl();
+  if (!IS_MP_CHILD && apiBase) {
+    fetch(`${apiBase}/api/runs/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode }),
@@ -3770,7 +3774,8 @@ function finalizeReplayRecording() {
     if (serverRunToken && serverRunToken.seed === rec.seed && serverRunToken.mode === rec.mode) {
       const tok = serverRunToken;
       serverRunToken = null;
-      fetch('/api/runs/submit', {
+      const apiBaseSub = getServerBaseUrl();
+      if (apiBaseSub) fetch(`${apiBaseSub}/api/runs/submit`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -3891,6 +3896,7 @@ function stepSimulationFixed(frameDtMs) {
     }
     if (!replayPlayback && W_RAW.bcw_phase() === PHASE_OVER && activeRecording) {
       finalizeReplayRecording();
+      notifyOnlineMatchFinish();
       return;
     }
   }
@@ -3915,6 +3921,389 @@ function wireReplayEvents() {
     btn.addEventListener('click', () => setTimeout(syncBestReplayButton, 0));
   });
   setTimeout(syncBestReplayButton, 250);
+}
+
+
+/* ============================================================================
+ * ONLINE MULTIPLAYER WEBSOCKET LOBBY (CORS-ENABLED, PURE RACE & VERSUS)
+ * ============================================================================ */
+const SERVER_URL_KEY = 'burnout_bits_crush_server_url_v1';
+
+let lobbyWS = null;
+let lobbyPlayerId = '';
+let lobbyRoom = null;
+let onlineMatchActive = false;
+let onlineRules = 'race';
+let onlineRivals = new Map(); // player_id -> state
+let onlineAlertText = '';
+let onlineAlertUntil = 0;
+let lastOnlineSyncMs = 0;
+let lastAttackCombo = 0;
+let lastAttackBosses = 0;
+
+function getServerBaseUrl() {
+  const qp = MP_PARAMS.get('server');
+  if (qp) return qp.replace(/\/+$/, '');
+  try {
+    const saved = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
+    if (saved) return saved;
+  } catch {}
+  if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    if (window.location.host !== 'appassets.androidplatform.net') {
+      return window.location.origin;
+    }
+  }
+  return '';
+}
+
+function toWebSocketUrl(httpBase) {
+  if (!httpBase) return '';
+  if (httpBase.startsWith('ws://') || httpBase.startsWith('wss://')) return `${httpBase.replace(/\/+$/, '')}/ws/lobby`;
+  if (httpBase.startsWith('https://')) return `wss://${httpBase.slice(8).replace(/\/+$/, '')}/ws/lobby`;
+  if (httpBase.startsWith('http://')) return `ws://${httpBase.slice(7).replace(/\/+$/, '')}/ws/lobby`;
+  return `wss://${httpBase.replace(/\/+$/, '')}/ws/lobby`;
+}
+
+function setLobbyMsg(text, isErr = false) {
+  const el = $('bcx-lobby-msg');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('is-err', isErr);
+}
+
+function setLobbyDot(connected) {
+  const dot = $('bcx-lobby-dot');
+  if (dot) dot.textContent = connected ? '🟢' : '⚪';
+}
+
+function sendLobby(payload) {
+  if (lobbyWS && lobbyWS.readyState === WebSocket.OPEN) {
+    lobbyWS.send(JSON.stringify(payload));
+    return true;
+  }
+  setLobbyMsg('Not connected to server — enter your Go server URL and click Connect.', true);
+  return false;
+}
+
+function connectLobby(explicitUrl) {
+  const base = (explicitUrl != null ? explicitUrl : ($('bcx-lobby-server')?.value || '')).trim().replace(/\/+$/, '') || getServerBaseUrl();
+  if (!base) {
+    setLobbyMsg('Enter your Go server URL (e.g. https://your-host:8095) and click Connect.', true);
+    return;
+  }
+  try { localStorage.setItem(SERVER_URL_KEY, base); } catch {}
+  if ($('bcx-lobby-server')) $('bcx-lobby-server').value = base;
+
+  if (lobbyWS) {
+    try { lobbyWS.close(); } catch {}
+    lobbyWS = null;
+  }
+  const wsUrl = toWebSocketUrl(base);
+  setLobbyMsg(`Connecting to ${wsUrl}…`);
+  setLobbyDot(false);
+
+  const ws = new WebSocket(wsUrl);
+  lobbyWS = ws;
+
+  ws.addEventListener('open', () => {
+    setLobbyDot(true);
+    setLobbyMsg('Connected! Create a room or join a 4-letter code.');
+    sendLobby({ type: 'list_rooms' });
+  });
+
+  ws.addEventListener('close', () => {
+    if (lobbyWS === ws) lobbyWS = null;
+    setLobbyDot(false);
+    lobbyRoom = null;
+    renderLobbyView();
+    setLobbyMsg('Disconnected from lobby server.', true);
+  });
+
+  ws.addEventListener('error', () => {
+    setLobbyDot(false);
+    setLobbyMsg(`Could not reach ${wsUrl}. Make sure the Go server is running.`, true);
+  });
+
+  ws.addEventListener('message', (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    handleLobbyMessage(msg);
+  });
+}
+
+function handleLobbyMessage(msg) {
+  switch (msg.type) {
+    case 'welcome':
+      lobbyPlayerId = msg.player_id || '';
+      renderOpenRooms(msg.rooms || []);
+      renderLobbyView();
+      break;
+    case 'rooms_list':
+      renderOpenRooms(msg.rooms || []);
+      break;
+    case 'room_state':
+      lobbyRoom = msg.room || null;
+      if ($('bcx-room-standings')) $('bcx-room-standings').hidden = true;
+      renderLobbyView();
+      break;
+    case 'left':
+      lobbyRoom = null;
+      onlineMatchActive = false;
+      if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
+      renderOpenRooms(msg.rooms || []);
+      renderLobbyView();
+      break;
+    case 'error':
+      setLobbyMsg(msg.message || 'Lobby error', true);
+      break;
+    case 'match_start':
+      lobbyRoom = msg.room || lobbyRoom;
+      startOnlineMatch(msg.seed >>> 0, msg.mode | 0, msg.rules || 'race');
+      break;
+    case 'rival_state':
+      if (msg.player_id && msg.player_id !== lobbyPlayerId) {
+        onlineRivals.set(msg.player_id, msg);
+        renderRivalBar();
+      }
+      break;
+    case 'incoming_attack':
+      if (onlineMatchActive && onlineRules === 'versus' && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+        const power = Math.max(1, Math.min(3, msg.power | 0));
+        // Surge incoming packets forward using deterministic fixed ticks!
+        const surgeTicks = power * 18;
+        for (let i = 0; i < surgeTicks; i++) {
+          W_RAW.bcw_step(FIXED_TICK_MS);
+          simTick++;
+        }
+        onlineAlertText = `⚔️ ${msg.from || 'Rival'} sent ${msg.kind || 'SURGE'}!`;
+        onlineAlertUntil = performance.now() + 2600;
+        renderRivalBar();
+      }
+      break;
+    case 'match_over':
+      onlineMatchActive = false;
+      lobbyRoom = msg.room || lobbyRoom;
+      if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
+      if ($('bcx-room-standings') && Array.isArray(msg.standings)) {
+        const lines = msg.standings.map((p, idx) => `${idx === 0 ? '🏆' : `#${idx + 1}`} ${p.name}: ${Number(p.score || 0).toLocaleString()}`);
+        $('bcx-room-standings').textContent = `MATCH RESULTS · ${lines.join('   |   ')}`;
+        $('bcx-room-standings').hidden = false;
+      }
+      renderLobbyView();
+      $('bcx-lobby-modal').hidden = false;
+      break;
+  }
+}
+
+function renderOpenRooms(rooms) {
+  const host = $('bcx-lobby-rooms');
+  if (!host) return;
+  host.textContent = '';
+  if (!rooms.length) {
+    const empty = document.createElement('div');
+    empty.className = 'bcx-lobby-msg';
+    empty.textContent = 'No open rooms yet — create one and share the 4-letter code!';
+    host.appendChild(empty);
+    return;
+  }
+  for (const r of rooms) {
+    const row = document.createElement('div');
+    row.className = 'bcx-room-item';
+    const info = document.createElement('span');
+    const modeLbl = MODE_LABELS[r.mode] || 'BITS CRUSH';
+    const ruleLbl = r.rules === 'versus' ? '⚔️ Versus' : '🏁 Race';
+    info.textContent = `${r.code} · ${r.host_name} · ${modeLbl} · ${ruleLbl} (${r.player_count}/4)`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bcx-pill bcx-pill-cyan';
+    btn.textContent = 'Join';
+    btn.addEventListener('click', () => {
+      sendLobby({ type: 'join', code: r.code, name: activePlayerName || 'Guest' });
+    });
+    row.appendChild(info);
+    row.appendChild(btn);
+    host.appendChild(row);
+  }
+}
+
+function renderLobbyView() {
+  const browseEl = $('bcx-lobby-browse');
+  const roomEl = $('bcx-lobby-room');
+  if (!browseEl || !roomEl) return;
+  if (!lobbyRoom) {
+    browseEl.hidden = false;
+    roomEl.hidden = true;
+    return;
+  }
+  browseEl.hidden = true;
+  roomEl.hidden = false;
+  if ($('bcx-room-code')) $('bcx-room-code').textContent = lobbyRoom.code;
+  if ($('bcx-room-meta')) {
+    const m = MODE_LABELS[lobbyRoom.mode] || 'BITS CRUSH';
+    const rl = lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE';
+    $('bcx-room-meta').textContent = `${m} · ${rl}`;
+  }
+  const listEl = $('bcx-room-players');
+  if (listEl) {
+    listEl.textContent = '';
+    const me = (lobbyRoom.players || []).find((p) => p.id === lobbyPlayerId);
+    for (const p of (lobbyRoom.players || [])) {
+      const row = document.createElement('div');
+      row.className = 'bcx-room-player-row';
+      const left = document.createElement('span');
+      left.textContent = `${p.host ? '👑 ' : '👤 '}${p.name}${p.id === lobbyPlayerId ? ' (You)' : ''}`;
+      const right = document.createElement('span');
+      right.textContent = p.ready ? '✅ Ready' : '⏳ Waiting';
+      row.appendChild(left);
+      row.appendChild(right);
+      listEl.appendChild(row);
+    }
+    if ($('bcx-room-start-btn')) {
+      $('bcx-room-start-btn').hidden = !(me && me.host);
+      $('bcx-room-start-btn').disabled = (lobbyRoom.players || []).length < 2;
+    }
+    if ($('bcx-room-ready-btn') && me) {
+      $('bcx-room-ready-btn').textContent = me.ready ? '✓ Ready (Undo)' : '✓ Ready Up';
+    }
+  }
+}
+
+function startOnlineMatch(seed, mode, rules) {
+  if (!W_RAW) return;
+  onlineMatchActive = true;
+  onlineRules = rules || 'race';
+  onlineRivals.clear();
+  onlineAlertText = '';
+  lastAttackCombo = 0;
+  lastAttackBosses = 0;
+  for (const p of (lobbyRoom?.players || [])) {
+    if (p.id !== lobbyPlayerId) {
+      onlineRivals.set(p.id, { player_id: p.id, name: p.name, score: 0, shields: 3, max_shields: 3, combo: 0, alive: true });
+    }
+  }
+  currentRunSeed = seed >>> 0;
+  W_RAW.bcw_init(currentRunSeed);
+  hydrateSaveIntoWasm(activePlayerName);
+  W_RAW.bcw_set_game_mode(mode % 5);
+  resizeStage();
+  $('bcx-lobby-modal').hidden = true;
+  $('bcx-overlay').hidden = true;
+  ensureAudio();
+  W.bcw_start_run();
+  prevPhase = PHASE_PLAYING;
+  prevTotalClears = 0;
+  startMusicLoop();
+  renderRivalBar();
+  syncHudAndKeys();
+}
+
+function renderRivalBar() {
+  const bar = $('bcx-rival-bar');
+  if (!bar) return;
+  if (!onlineMatchActive) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  bar.textContent = '';
+  for (const r of onlineRivals.values()) {
+    const chip = document.createElement('span');
+    chip.className = 'bcx-rival-chip' + (r.alive === false ? ' is-ko' : '');
+    const sh = r.alive === false ? '💀 KO' : `🛡️${r.shields ?? 3}`;
+    chip.textContent = `${r.name}: ${Number(r.score || 0).toLocaleString()} · ${sh} · ${r.combo || 0}×`;
+    bar.appendChild(chip);
+  }
+  if (onlineAlertText && performance.now() < onlineAlertUntil) {
+    const alert = document.createElement('span');
+    alert.className = 'bcx-rival-alert';
+    alert.textContent = onlineAlertText;
+    bar.appendChild(alert);
+  }
+}
+
+function tickOnlineMatchSync() {
+  if (!onlineMatchActive || !W_RAW || !lobbyWS || lobbyWS.readyState !== WebSocket.OPEN) return;
+  const now = performance.now();
+  if (now - lastOnlineSyncMs < 130) return;
+  lastOnlineSyncMs = now;
+
+  const combo = W_RAW.bcw_combo();
+  const bosses = W_RAW.bcw_gatekeepers_beaten();
+  if (onlineRules === 'versus' && W_RAW.bcw_phase() === PHASE_PLAYING) {
+    if (combo >= 4 && combo >= lastAttackCombo + 4) {
+      lastAttackCombo = combo;
+      sendLobby({ type: 'attack', kind: `${combo}× COMBO SURGE`, power: combo >= 12 ? 3 : (combo >= 8 ? 2 : 1) });
+    } else if (combo < 4) {
+      lastAttackCombo = 0;
+    }
+    if (bosses > lastAttackBosses) {
+      lastAttackBosses = bosses;
+      sendLobby({ type: 'attack', kind: '👑 GATEKEEPER CRUSH', power: 2 });
+    }
+  }
+
+  sendLobby({
+    type: 'state',
+    score: W_RAW.bcw_score(),
+    level: W_RAW.bcw_level(),
+    shields: W_RAW.bcw_shields(),
+    max_shields: W_RAW.bcw_max_shields(),
+    combo,
+    alive: W_RAW.bcw_phase() !== PHASE_OVER,
+  });
+  renderRivalBar();
+}
+
+function notifyOnlineMatchFinish() {
+  if (!onlineMatchActive || !W_RAW) return;
+  sendLobby({ type: 'finish', score: W_RAW.bcw_score() });
+}
+
+function openLobbyModal() {
+  if (IS_MP_CHILD || mpHostOpen) return;
+  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  $('bcx-settings-modal').hidden = true;
+  if ($('bcx-lobby-server') && !$('bcx-lobby-server').value) {
+    $('bcx-lobby-server').value = getServerBaseUrl();
+  }
+  $('bcx-lobby-modal').hidden = false;
+  if (!lobbyWS && getServerBaseUrl()) {
+    connectLobby(getServerBaseUrl());
+  }
+  renderLobbyView();
+}
+
+function closeLobbyModal() {
+  $('bcx-lobby-modal').hidden = true;
+  if (!onlineMatchActive && W && W.bcw_phase() === PHASE_PAUSED) {
+    W.bcw_set_paused(0);
+    startMusicLoop();
+  }
+  syncHudAndKeys();
+}
+
+function wireOnlineLobbyEvents() {
+  $('bcx-online-btn')?.addEventListener('click', openLobbyModal);
+  $('bcx-ov-online-btn')?.addEventListener('click', openLobbyModal);
+  $('bcx-lobby-close')?.addEventListener('click', closeLobbyModal);
+  $('bcx-lobby-connect')?.addEventListener('click', () => connectLobby($('bcx-lobby-server')?.value || ''));
+  $('bcx-lobby-refresh')?.addEventListener('click', () => sendLobby({ type: 'list_rooms' }));
+  $('bcx-lobby-create-btn')?.addEventListener('click', () => {
+    const mode = Number($('bcx-lobby-mode')?.value) || 0;
+    const rules = $('bcx-lobby-rules')?.value === 'versus' ? 'versus' : 'race';
+    sendLobby({ type: 'create', name: activePlayerName || 'Guest', mode, rules });
+  });
+  $('bcx-lobby-join-btn')?.addEventListener('click', () => {
+    const code = ($('bcx-lobby-code-in')?.value || '').trim().toUpperCase();
+    if (!code) return;
+    sendLobby({ type: 'join', code, name: activePlayerName || 'Guest' });
+  });
+  $('bcx-room-ready-btn')?.addEventListener('click', () => {
+    const me = (lobbyRoom?.players || []).find((p) => p.id === lobbyPlayerId);
+    sendLobby({ type: 'ready', ready: !(me && me.ready) });
+  });
+  $('bcx-room-start-btn')?.addEventListener('click', () => sendLobby({ type: 'start' }));
+  $('bcx-room-leave-btn')?.addEventListener('click', () => sendLobby({ type: 'leave' }));
 }
 
 

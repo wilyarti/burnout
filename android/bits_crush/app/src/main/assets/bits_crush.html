@@ -8,19 +8,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#130724">
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261222.226">
-<script type="module" src="bits_crush.js?v=20261222.226"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261222.227">
+<script type="module" src="bits_crush.js?v=20261222.227"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
   <!-- Single Clean Top Bar (44px touch targets, zero wrapping) -->
   <header class="bcx-topbar">
-    <a class="bcx-pill bcx-back" href="games.html?v=20261222.226" aria-label="Back to Games Hub">←</a>
+    <a class="bcx-pill bcx-back" href="games.html?v=20261222.227" aria-label="Back to Games Hub">←</a>
     <span id="bcx-mp-slot-badge" class="bcx-pill bcx-mp-slot-badge" hidden>P1</span>
     <div class="bcx-brand">
       <span class="bcx-logo">BITS CRUSH</span>
@@ -30,6 +30,7 @@
     <div class="bcx-top-actions">
       <button id="bcx-user-btn" class="bcx-pill bcx-pill-user" type="button" title="Switch Operator Profile">👤 <span id="bcx-user-label">Guest</span></button>
       <button id="bcx-mp-btn" class="bcx-pill bcx-pill-cyan bcx-wide-only" type="button" title="2-Player Split Screen (Wide Screens)">👥 2P</button>
+      <button id="bcx-online-btn" class="bcx-pill bcx-pill-green" type="button" title="Online Multiplayer Lobby">🌐</button>
       <button id="bcx-keys-btn" class="bcx-pill" type="button" aria-label="Config Keys &amp; Controllers" title="Config Keys &amp; USB/BT NES Controllers">🎮</button>
       <button id="bcx-slot-btn" class="bcx-pill bcx-pill-pink" type="button" title="3-Reel Slot Machine">🎰 <span id="bcx-spins-cnt">1</span></button>
       <button id="bcx-loot-btn" class="bcx-pill bcx-pill-violet" type="button" title="Loot Crates &amp; Unlocks">🎁 <span id="bcx-crates-cnt">0</span></button>
@@ -85,6 +86,9 @@
       <button id="bcx-cb-opt" class="bcx-speed-pill" type="button" title="Options">⚙️</button>
     </div>
   </div>
+
+  <!-- Live Online Rival HUD Strip -->
+  <div id="bcx-rival-bar" class="bcx-rival-bar" hidden aria-live="polite"></div>
 
   <!-- Hero Falling-Candy-Bytes Arena -->
   <main id="bcx-stage" class="bcx-stage">
@@ -228,6 +232,7 @@
       <button id="bcx-play-btn" class="bcx-btn bcx-btn-candy" type="button">▶ START CRUSHING</button>
       <div class="bcx-ov-util-row">
         <button id="bcx-ov-mp-btn" class="bcx-btn bcx-btn-cyan bcx-wide-only" type="button">👥 2P SPLIT SCREEN</button>
+        <button id="bcx-ov-online-btn" class="bcx-btn bcx-btn-green" type="button">🌐 ONLINE LOBBY</button>
         <button id="bcx-ov-keys-btn" class="bcx-btn bcx-btn-dark" type="button">🎮 CONFIG KEYS</button>
         <button id="bcx-replay-btn" class="bcx-btn bcx-btn-violet" type="button" hidden>🎬 WATCH BEST REPLAY</button>
       </div>
@@ -444,6 +449,70 @@
     </div>
     <h3 class="bcx-unlocks-head">Permanent Passives &amp; Unlocks</h3>
     <div id="bcx-unlocks-grid" class="bcx-unlocks-grid"></div>
+  </div>
+</div>
+
+<!-- 🌐 ONLINE MULTIPLAYER LOBBY MODAL -->
+<div id="bcx-lobby-modal" class="bcx-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bcx-lobby-title">
+  <div class="bcx-modal-card bcx-lobby-card">
+    <div class="bcx-modal-head">
+      <h2 id="bcx-lobby-title">🌐 ONLINE LOBBY</h2>
+      <button id="bcx-lobby-close" class="bcx-pill" type="button" aria-label="Close online lobby">✕</button>
+    </div>
+
+    <div class="bcx-lobby-server-row">
+      <span id="bcx-lobby-dot" class="bcx-lobby-dot">⚪</span>
+      <input id="bcx-lobby-server" class="bcx-profile-input" type="url" placeholder="https://your-server:8095" spellcheck="false">
+      <button id="bcx-lobby-connect" class="bcx-pill bcx-pill-cyan" type="button">Connect</button>
+    </div>
+    <div id="bcx-lobby-msg" class="bcx-lobby-msg">Enter your Go server URL (works via CORS from anywhere) or leave blank for same-origin.</div>
+
+    <!-- Browse / Create / Join View -->
+    <div id="bcx-lobby-browse" class="bcx-lobby-section">
+      <div class="bcx-lobby-create">
+        <select id="bcx-lobby-mode" class="bcx-mp-select" aria-label="Lobby Game Mode">
+          <option value="0">🍬 Binary</option>
+          <option value="1" selected>📡 Morse TX</option>
+          <option value="3">🎧 Morse RX</option>
+          <option value="4">🦊 Quick Fox</option>
+          <option value="2">⚙️ Shift ASM</option>
+        </select>
+        <select id="bcx-lobby-rules" class="bcx-mp-select" aria-label="Match Rules">
+          <option value="race">🏁 Pure Race</option>
+          <option value="versus">⚔️ Versus (Attacks)</option>
+        </select>
+        <button id="bcx-lobby-create-btn" class="bcx-btn bcx-btn-candy" type="button">+ Create Room</button>
+      </div>
+
+      <div class="bcx-lobby-join">
+        <input id="bcx-lobby-code-in" class="bcx-profile-input bcx-code-input" type="text" maxlength="6" placeholder="4-LETTER CODE" autocomplete="off" spellcheck="false">
+        <button id="bcx-lobby-join-btn" class="bcx-btn bcx-btn-cyan" type="button">Join Code</button>
+      </div>
+
+      <div class="bcx-lobby-rooms-head">
+        <span>OPEN ROOMS</span>
+        <button id="bcx-lobby-refresh" class="bcx-mini-link" type="button">↻ Refresh</button>
+      </div>
+      <div id="bcx-lobby-rooms" class="bcx-lobby-rooms"></div>
+    </div>
+
+    <!-- Active Room View -->
+    <div id="bcx-lobby-room" class="bcx-lobby-section" hidden>
+      <div class="bcx-room-banner">
+        <div>
+          <span class="bcx-room-code-lbl">ROOM CODE</span>
+          <strong id="bcx-room-code" class="bcx-room-code">----</strong>
+        </div>
+        <span id="bcx-room-meta" class="bcx-badge bcx-badge-violet">📡 MORSE TX · 🏁 RACE</span>
+      </div>
+      <div id="bcx-room-players" class="bcx-room-players"></div>
+      <div id="bcx-room-standings" class="bcx-room-standings" hidden></div>
+      <div class="bcx-room-actions">
+        <button id="bcx-room-ready-btn" class="bcx-btn bcx-btn-cyan" type="button">✓ Ready</button>
+        <button id="bcx-room-start-btn" class="bcx-btn bcx-btn-candy" type="button" hidden>▶ START MATCH</button>
+        <button id="bcx-room-leave-btn" class="bcx-pill" type="button">Leave</button>
+      </div>
+    </div>
   </div>
 </div>
 </body>
