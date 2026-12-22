@@ -15,6 +15,7 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="bits_crush.css?v=20261222.229">
 <script type="module" src="bits_crush.js?v=20261222.229"></script>
+<script type="module" src="auth_badge.js?v=20261222.230"></script>
 </head>
 <body>
 <div id="bcx-app" class="bcx-app">
@@ -222,6 +223,7 @@
     <div class="bcx-profile-row">
       <div class="bcx-profile-head">
         <label class="bcx-profile-lbl" for="bcx-player-name">OPERATOR CALLSIGN (SAVES MASTERY)</label>
+        <a class="bcx-mini-link" data-account-link href="account.html?next=%2Fbits_crush.html">🔐 Sign In</a>
         <button id="bcx-ov-switch-user" class="bcx-mini-link" type="button">👥 Switch User</button>
       </div>
       <input id="bcx-player-name" class="bcx-profile-input" type="text" maxlength="20" placeholder="Enter your name..." autocomplete="nickname" spellcheck="false">
@@ -277,7 +279,7 @@
       <h2 id="bcx-users-title">👤 SWITCH OPERATOR</h2>
       <button id="bcx-users-close" class="bcx-pill" type="button" aria-label="Close user switcher">✕</button>
     </div>
-    <p class="bcx-modal-sub">Each operator keeps their own coins, best score, loot unlocks &amp; Morse mastery.</p>
+    <p class="bcx-modal-sub">Local profiles stay on this device. <a class="bcx-mini-link" data-account-link href="account.html?next=%2Fbits_crush.html">🔐 Cloud Account (CH-40 Login)</a></p>
     <div id="bcx-users-list" class="bcx-users-list" role="list"></div>
     <div class="bcx-users-add">
       <input id="bcx-new-user-input" class="bcx-profile-input" type="text" maxlength="20" placeholder="New operator callsign..." autocomplete="off" spellcheck="false">

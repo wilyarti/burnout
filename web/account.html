@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- Unified Dingbat Account — Single Login & Register for Bits Crush, BURNOUT, Refresh & CH-40.
+     Backed by the shared C ch-authd auth server + MySQL cloud saves.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
+<title>Account · Dingbat Games</title>
+<link rel="stylesheet" href="account.css?v=20261222.230">
+<script type="module" src="account.js?v=20261222.230"></script>
+</head>
+<body>
+<main class="ac-wrap">
+  <section class="ac-card" aria-labelledby="ac-title">
+    <div class="ac-head">
+      <div class="ac-brand">
+        <span class="ac-kicker">dingbat.app · shared account</span>
+        <h1 id="ac-title" class="ac-title">Sign In</h1>
+      </div>
+      <a id="ac-back-link" class="ac-back" href="bits_crush.html">← Bits Crush</a>
+    </div>
+
+    <p class="ac-sub">Same username and password as CH-40 Radio (<code>ch-authd</code>). Your progress syncs across Bits Crush, BURNOUT RV32I, Refresh, and every mini-game.</p>
+
+    <div id="ac-auth-panel">
+      <div class="ac-tabs" role="tablist" aria-label="Account action">
+        <button id="ac-tab-login" class="ac-tab is-active" type="button" role="tab">Sign In</button>
+        <button id="ac-tab-register" class="ac-tab" type="button" role="tab">Create Account</button>
+      </div>
+
+      <form id="ac-form" class="ac-form" novalidate>
+        <div class="ac-field">
+          <label class="ac-lbl" for="ac-username">Username / Callsign</label>
+          <input id="ac-username" class="ac-input" type="text" maxlength="32" autocomplete="username" spellcheck="false" required placeholder="wilyarti">
+        </div>
+        <div class="ac-field">
+          <label class="ac-lbl" for="ac-password">Password</label>
+          <input id="ac-password" class="ac-input" type="password" autocomplete="current-password" required placeholder="••••••••">
+        </div>
+        <div id="ac-confirm-wrap" class="ac-field" hidden>
+          <label class="ac-lbl" for="ac-confirm">Confirm Password</label>
+          <input id="ac-confirm" class="ac-input" type="password" autocomplete="new-password" placeholder="••••••••">
+        </div>
+        <button id="ac-submit-btn" class="ac-btn ac-btn-primary" type="submit">Sign In</button>
+      </form>
+    </div>
+
+    <div id="ac-user-panel" hidden>
+      <div class="ac-user-box">
+        <div>
+          <div id="ac-user-name" class="ac-user-name">—</div>
+          <div id="ac-user-meta" class="ac-user-meta">ch-authd</div>
+        </div>
+      </div>
+
+      <div class="ac-sync-row">
+        <button id="ac-pull-btn" class="ac-btn ac-btn-secondary" type="button">↓ Pull Saves</button>
+        <button id="ac-push-btn" class="ac-btn ac-btn-secondary" type="button">↑ Push Saves</button>
+      </div>
+      <button id="ac-logout-btn" class="ac-btn ac-btn-danger" type="button">Sign Out</button>
+    </div>
+
+    <div id="ac-status" class="ac-status" role="status" aria-live="polite" hidden></div>
+
+    <div class="ac-divider">Jump to</div>
+    <nav class="ac-links" aria-label="Games and apps">
+      <a class="ac-link-tile" href="bits_crush.html">🍬 Bits Crush</a>
+      <a class="ac-link-tile" href="index.html">⚡ BURNOUT RV32I</a>
+      <a class="ac-link-tile" href="refresh.html">🧠 Refresh Vault</a>
+      <a class="ac-link-tile" href="games.html">🎮 All Games</a>
+      <a class="ac-link-tile is-wide" href="https://radio.dingbat.app/rooms">📻 CH-40 Voice Radio (radio.dingbat.app)</a>
+    </nav>
+  </section>
+</main>
+</body>
+</html>
