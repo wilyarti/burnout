@@ -1,0 +1,244 @@
+#ifndef AUDIO_SYNTH_H
+#define AUDIO_SYNTH_H
+
+/* Real-time 44.1 kHz stereo synthwave soundtrack + 600 Hz CW tone & arcade SFX engine.
+ * Lock-free ring/voice triggers for crisp zero-click audio on R36S RK3326. */
+
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+#define AUDIO_SR 44100.0f
+#define MAX_VOICES 12
+#define SCOPE_SAMPLES 128
+
+enum {
+  VOICE_CW_TONE = 1,
+  VOICE_CRUSH   = 2,
+  VOICE_HIT     = 3,
+  VOICE_FEVER   = 4
+};
+
+typedef struct {
+  int active;
+  int type;
+  float phase;
+  float freq;
+  float dur;
+  float t;
+  float pan;   /* -1.0 left .. +1.0 right */
+  float gain;
+  uint32_t rng;
+} synth_voice_t;
+
+typedef struct {
+  int music_on;
+  float music_time;
+  float lead_phase;
+  float bass_phase;
+  float pad_phase[3];
+  float beat_pulse;   /* 0..1 visual pulse exported to renderer */
+  uint32_t hat_rng;
+  synth_voice_t voices[MAX_VOICES];
+  float scope[SCOPE_SAMPLES];
+  int scope_pos;
+} audio_engine_t;
+
+static audio_engine_t g_audio;
+
+static float midi_to_hz(int midi) {
+  return 440.0f * powf(2.0f, (float)(midi - 69) / 12.0f);
+}
+
+static void audio_init_state(void) {
+  memset(&g_audio, 0, sizeof(g_audio));
+  g_audio.music_on = 1;
+  g_audio.hat_rng = 0xCAFEBABEu;
+}
+
+static void audio_trigger_voice(int type, float freq, float dur, float pan, float gain) {
+  int slot = 0;
+  for (int i = 0; i < MAX_VOICES; i++) {
+    if (!g_audio.voices[i].active) { slot = i; break; }
+    if (g_audio.voices[i].t > g_audio.voices[slot].t) slot = i;
+  }
+  synth_voice_t *v = &g_audio.voices[slot];
+  v->active = 1;
+  v->type = type;
+  v->phase = 0.0f;
+  v->freq = freq;
+  v->dur = dur;
+  v->t = 0.0f;
+  v->pan = pan;
+  v->gain = gain;
+  v->rng = 0x1337u + (uint32_t)(slot * 997);
+}
+
+static void audio_play_dit(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.075f, pan, 0.42f); }
+static void audio_play_dah(float pan)   { audio_trigger_voice(VOICE_CW_TONE, 600.0f, 0.210f, pan, 0.42f); }
+static void audio_play_crush(float pan, int combo) {
+  float base = 523.25f * powf(1.06f, (float)(combo > 8 ? 8 : combo));
+  audio_trigger_voice(VOICE_CRUSH, base, 0.22f, pan, 0.34f);
+}
+static void audio_play_hit(float pan)   { audio_trigger_voice(VOICE_HIT, 130.0f, 0.26f, pan, 0.45f); }
+static void audio_play_fever(void)      { audio_trigger_voice(VOICE_FEVER, 330.0f, 0.55f, 0.0f, 0.40f); }
+
+static void audio_sdl_callback(void *userdata, uint8_t *stream, int len) {
+  (void)userdata;
+  float *out = (float *)stream;
+  int frames = len / (int)(sizeof(float) * 2);
+  const float dt = 1.0f / AUDIO_SR;
+
+  /* 64-step synthwave progression (Am - F - C - G) @ 128 BPM (16th note = 0.1171875s) */
+  static const int lead_notes[32] = {
+    69, 0, 72, 0, 76, 0, 72, 71,  69, 0, 64, 0, 69, 0, 72, 0,
+    72, 0, 76, 0, 79, 0, 76, 72,  76, 0, 79, 0, 81, 0, 79, 0
+  };
+  static const int bass_roots[4] = { 45, 41, 48, 43 }; /* A2, F2, C3, G2 */
+  static const int chords[4][3] = {
+    { 57, 60, 64 }, /* Am */
+    { 53, 57, 60 }, /* F */
+    { 60, 64, 67 }, /* C */
+    { 55, 59, 62 }  /* G */
+  };
+
+  for (int i = 0; i < frames; i++) {
+    float L = 0.0f, R = 0.0f;
+    float cw_sig = 0.0f;
+
+    if (g_audio.music_on) {
+      g_audio.music_time += dt;
+      float step_f = g_audio.music_time / 0.1171875f;
+      int step = ((int)step_f) % 64;
+      float step_frac = step_f - floorf(step_f);
+      int bar = (step / 16) % 4;
+
+      /* Kick pulse on every 4th 16th-note (quarter note) */
+      int qstep = step % 4;
+      float kick = 0.0f;
+      if (qstep == 0 && step_frac < 0.85f) {
+        float kt = step_frac * 0.1171875f;
+        float kf = 135.0f * expf(-kt * 26.0f) + 42.0f;
+        kick = sinf(2.0f * (float)M_PI * kf * kt) * expf(-kt * 16.0f) * 0.24f;
+        g_audio.beat_pulse = expf(-kt * 14.0f);
+      } else {
+        g_audio.beat_pulse *= 0.9994f;
+      }
+
+      /* Subtle crisp synthwave hi-hat on off-beats */
+      float hat = 0.0f;
+      if ((step % 2) == 1 && step_frac < 0.25f) {
+        g_audio.hat_rng = g_audio.hat_rng * 1664525u + 1013904223u;
+        float n = ((float)((int32_t)(g_audio.hat_rng >> 16) & 0x7FFF) / 16384.0f) - 1.0f;
+        hat = n * (1.0f - step_frac * 4.0f) * 0.035f;
+      }
+
+      /* Driving 8th-note synthwave bass */
+      int bnote = bass_roots[bar] + ((step % 4 == 2) ? 12 : 0);
+      float bf = midi_to_hz(bnote);
+      g_audio.bass_phase += bf * dt;
+      if (g_audio.bass_phase >= 1.0f) g_audio.bass_phase -= 1.0f;
+      float bass_env = expf(-step_frac * 3.8f);
+      float saw = (2.0f * g_audio.bass_phase - 1.0f);
+      float sub = sinf(2.0f * (float)M_PI * g_audio.bass_phase);
+      float bass = (saw * 0.55f + sub * 0.45f) * bass_env * 0.14f;
+
+      /* Warm stereo synth pad chord */
+      float padL = 0.0f, padR = 0.0f;
+      for (int c = 0; c < 3; c++) {
+        float pf = midi_to_hz(chords[bar][c]);
+        g_audio.pad_phase[c] += pf * dt;
+        if (g_audio.pad_phase[c] >= 1.0f) g_audio.pad_phase[c] -= 1.0f;
+        float tri = 4.0f * fabsf(g_audio.pad_phase[c] - 0.5f) - 1.0f;
+        if (c == 0) { padL += tri * 0.032f; padR += tri * 0.022f; }
+        else if (c == 1) { padL += tri * 0.026f; padR += tri * 0.026f; }
+        else { padL += tri * 0.022f; padR += tri * 0.032f; }
+      }
+
+      /* Bright neon 25% pulse lead */
+      int ln = lead_notes[step % 32];
+      float lead = 0.0f;
+      if (ln > 0) {
+        float lf = midi_to_hz(ln);
+        g_audio.lead_phase += lf * dt;
+        if (g_audio.lead_phase >= 1.0f) g_audio.lead_phase -= 1.0f;
+        float pulse = (g_audio.lead_phase < 0.25f) ? 1.0f : -1.0f;
+        float lenv = expf(-step_frac * 4.5f);
+        lead = pulse * lenv * 0.055f;
+      }
+
+      L += kick + hat + bass + padL + lead * 0.9f;
+      R += kick + hat + bass + padR + lead * 1.1f;
+    } else {
+      g_audio.beat_pulse *= 0.999f;
+    }
+
+    /* Mix active SFX + 600 Hz CW tones */
+    for (int v = 0; v < MAX_VOICES; v++) {
+      synth_voice_t *vc = &g_audio.voices[v];
+      if (!vc->active) continue;
+      vc->t += dt;
+      if (vc->t >= vc->dur) { vc->active = 0; continue; }
+
+      float s = 0.0f;
+      if (vc->type == VOICE_CW_TONE) {
+        /* Pure 600 Hz CW sine with 5 ms raised-cosine ramp */
+        float ramp = 0.005f;
+        float env = 1.0f;
+        if (vc->t < ramp) env = 0.5f * (1.0f - cosf((float)M_PI * vc->t / ramp));
+        else if (vc->t > vc->dur - ramp) env = 0.5f * (1.0f - cosf((float)M_PI * (vc->dur - vc->t) / ramp));
+        vc->phase += vc->freq * dt;
+        if (vc->phase >= 1.0f) vc->phase -= 1.0f;
+        s = sinf(2.0f * (float)M_PI * vc->phase) * env * vc->gain;
+        cw_sig += s;
+      } else if (vc->type == VOICE_CRUSH) {
+        /* 4-note ascending arcade sparkle arpeggio */
+        static const float mults[4] = { 1.0f, 1.25f, 1.5f, 2.0f };
+        int idx = (int)(vc->t / (vc->dur * 0.25f));
+        if (idx > 3) idx = 3;
+        float f = vc->freq * mults[idx];
+        vc->phase += f * dt;
+        if (vc->phase >= 1.0f) vc->phase -= 1.0f;
+        float sq = (vc->phase < 0.3f) ? 1.0f : -1.0f;
+        float env = (1.0f - vc->t / vc->dur);
+        s = (sq * 0.5f + sinf(2.0f * (float)M_PI * vc->phase) * 0.5f) * env * vc->gain;
+      } else if (vc->type == VOICE_HIT) {
+        vc->rng = vc->rng * 1664525u + 1013904223u;
+        float n = ((float)((int32_t)(vc->rng >> 16) & 0x7FFF) / 16384.0f) - 1.0f;
+        float f = vc->freq * (1.0f - 0.65f * (vc->t / vc->dur));
+        vc->phase += f * dt;
+        if (vc->phase >= 1.0f) vc->phase -= 1.0f;
+        float env = powf(1.0f - vc->t / vc->dur, 1.6f);
+        s = (sinf(2.0f * (float)M_PI * vc->phase) * 0.65f + n * 0.35f) * env * vc->gain;
+      } else if (vc->type == VOICE_FEVER) {
+        float f = vc->freq + 900.0f * (vc->t / vc->dur);
+        vc->phase += f * dt;
+        if (vc->phase >= 1.0f) vc->phase -= 1.0f;
+        float env = sinf((float)M_PI * (vc->t / vc->dur));
+        s = sinf(2.0f * (float)M_PI * vc->phase) * env * vc->gain;
+      }
+
+      float gL = (vc->pan <= 0.0f) ? 1.0f : (1.0f - vc->pan * 0.5f);
+      float gR = (vc->pan >= 0.0f) ? 1.0f : (1.0f + vc->pan * 0.5f);
+      L += s * gL;
+      R += s * gR;
+    }
+
+    /* Soft limiter */
+    if (L > 0.95f) L = 0.95f; else if (L < -0.95f) L = -0.95f;
+    if (R > 0.95f) R = 0.95f; else if (R < -0.95f) R = -0.95f;
+    out[i * 2 + 0] = L;
+    out[i * 2 + 1] = R;
+
+    if ((i & 7) == 0) {
+      g_audio.scope[g_audio.scope_pos] = cw_sig * 2.2f + (L + R) * 0.25f;
+      g_audio.scope_pos = (g_audio.scope_pos + 1) & (SCOPE_SAMPLES - 1);
+    }
+  }
+}
+
+#endif /* AUDIO_SYNTH_H */
