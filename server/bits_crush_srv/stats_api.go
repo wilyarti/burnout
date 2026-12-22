@@ -1,0 +1,711 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"time"
+)
+
+// --- Unified Cross-Game Models (all HTML apps on bitcrush.dingbat.app) ---
+
+type PlayerProfile struct {
+	UserID        uint32 `json:"user_id"`
+	Username      string `json:"username"`
+	BytesBank     int64  `json:"bytes_bank"`
+	BytesEarned   int64  `json:"bytes_earned"`
+	RobotCalm     int64  `json:"robot_calm"`
+	TotalSessions uint32 `json:"total_sessions"`
+	TotalPlaySec  uint64 `json:"total_play_sec"`
+	BitBashes     uint64 `json:"bit_bashes"`
+	MasteredCount uint32 `json:"mastered_count"`
+	CampaignDone  uint32 `json:"campaign_done"`
+	RefreshRegion uint32 `json:"refresh_region"`
+	BitsCrushBest uint32 `json:"bits_crush_best"`
+	LastGameID    string `json:"last_game_id"`
+	UpdatedAt     int64  `json:"updated_at"`
+}
+
+type GameStatRow struct {
+	UserID       uint32          `json:"user_id"`
+	GameID       string          `json:"game_id"`
+	Plays        uint32          `json:"plays"`
+	Wins         uint32          `json:"wins"`
+	BestScore    int64           `json:"best_score"`
+	BestLevel    uint32          `json:"best_level"`
+	BestCombo    uint32          `json:"best_combo"`
+	TotalScore   int64           `json:"total_score"`
+	TotalPlaySec uint64          `json:"total_play_sec"`
+	Streak       uint32          `json:"streak"`
+	Metrics      json.RawMessage `json:"metrics,omitempty"`
+	LastPlayedAt int64           `json:"last_played_at"`
+}
+
+type GameSessionRow struct {
+	ID         int64           `json:"id"`
+	UserID     uint32          `json:"user_id"`
+	Username   string          `json:"username"`
+	GameID     string          `json:"game_id"`
+	Mode       string          `json:"mode"`
+	Score      int64           `json:"score"`
+	Level      uint32          `json:"level"`
+	BestCombo  uint32          `json:"best_combo"`
+	DurationMs uint32          `json:"duration_ms"`
+	Completed  bool            `json:"completed"`
+	Meta       json.RawMessage `json:"meta,omitempty"`
+	CreatedAt  int64           `json:"created_at"`
+}
+
+type PuzzleProgressRow struct {
+	GameID     string          `json:"game_id"`
+	ItemID     string          `json:"item_id"`
+	Status     string          `json:"status"` // seen | attempted | solved | mastered
+	BestCycles uint32          `json:"best_cycles"`
+	BestSize   uint32          `json:"best_size"`
+	Attempts   uint32          `json:"attempts"`
+	Meta       json.RawMessage `json:"meta,omitempty"`
+	UpdatedAt  int64           `json:"updated_at"`
+}
+
+type TelemetryEventIn struct {
+	GameID    string          `json:"game_id"`
+	EventType string          `json:"event_type"`
+	Payload   json.RawMessage `json:"payload,omitempty"`
+}
+
+type PublicGameSummary struct {
+	GameID        string `json:"game_id"`
+	UniquePlayers int64  `json:"unique_players"`
+	TotalPlays    int64  `json:"total_plays"`
+	TotalWins     int64  `json:"total_wins"`
+	TopScore      int64  `json:"top_score"`
+}
+
+func nullableJSON(raw json.RawMessage) any {
+	if len(raw) > 0 && json.Valid(raw) {
+		return string(raw)
+	}
+	return nil
+}
+
+// --- Store Methods ---
+
+func (s *Store) GetOrCreateProfile(userID uint32, username string) (*PlayerProfile, error) {
+	now := time.Now().Unix()
+	_, _ = s.db.Exec(
+		`INSERT IGNORE INTO player_profiles (user_id, username, updated_at) VALUES (?, ?, ?)`,
+		userID, username, now,
+	)
+	var p PlayerProfile
+	err := s.db.QueryRow(
+		`SELECT user_id, username, bytes_bank, bytes_earned, robot_calm, total_sessions, total_play_sec,
+		        bit_bashes, mastered_count, campaign_done, refresh_region, bits_crush_best, last_game_id, updated_at
+		 FROM player_profiles WHERE user_id = ?`,
+		userID,
+	).Scan(
+		&p.UserID, &p.Username, &p.BytesBank, &p.BytesEarned, &p.RobotCalm,
+		&p.TotalSessions, &p.TotalPlaySec, &p.BitBashes, &p.MasteredCount,
+		&p.CampaignDone, &p.RefreshRegion, &p.BitsCrushBest, &p.LastGameID, &p.UpdatedAt,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (s *Store) UpsertProfile(p *PlayerProfile) error {
+	now := time.Now().Unix()
+	_, err := s.db.Exec(
+		`INSERT INTO player_profiles (
+			user_id, username, bytes_bank, bytes_earned, robot_calm,
+			bit_bashes, mastered_count, campaign_done, refresh_region, bits_crush_best, last_game_id, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			username        = VALUES(username),
+			bytes_bank      = GREATEST(bytes_bank, VALUES(bytes_bank)),
+			bytes_earned    = GREATEST(bytes_earned, VALUES(bytes_earned)),
+			robot_calm      = GREATEST(robot_calm, VALUES(robot_calm)),
+			bit_bashes      = GREATEST(bit_bashes, VALUES(bit_bashes)),
+			mastered_count  = GREATEST(mastered_count, VALUES(mastered_count)),
+			campaign_done   = GREATEST(campaign_done, VALUES(campaign_done)),
+			refresh_region  = GREATEST(refresh_region, VALUES(refresh_region)),
+			bits_crush_best = GREATEST(bits_crush_best, VALUES(bits_crush_best)),
+			last_game_id    = IF(VALUES(last_game_id) = '', last_game_id, VALUES(last_game_id)),
+			updated_at      = VALUES(updated_at)`,
+		p.UserID, p.Username, p.BytesBank, p.BytesEarned, p.RobotCalm,
+		p.BitBashes, p.MasteredCount, p.CampaignDone, p.RefreshRegion, p.BitsCrushBest, p.LastGameID, now,
+	)
+	return err
+}
+
+func (s *Store) ListGameStats(userID uint32, gameID string) ([]GameStatRow, error) {
+	var rows *sql.Rows
+	var err error
+	if gameID != "" {
+		rows, err = s.db.Query(
+			`SELECT user_id, game_id, plays, wins, best_score, best_level, best_combo,
+			        total_score, total_play_sec, streak, metrics_json, last_played_at
+			 FROM game_stats WHERE user_id = ? AND game_id = ?`,
+			userID, gameID,
+		)
+	} else {
+		rows, err = s.db.Query(
+			`SELECT user_id, game_id, plays, wins, best_score, best_level, best_combo,
+			        total_score, total_play_sec, streak, metrics_json, last_played_at
+			 FROM game_stats WHERE user_id = ? ORDER BY last_played_at DESC`,
+			userID,
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []GameStatRow
+	for rows.Next() {
+		var r GameStatRow
+		var m sql.NullString
+		if err := rows.Scan(
+			&r.UserID, &r.GameID, &r.Plays, &r.Wins, &r.BestScore, &r.BestLevel, &r.BestCombo,
+			&r.TotalScore, &r.TotalPlaySec, &r.Streak, &m, &r.LastPlayedAt,
+		); err != nil {
+			return nil, err
+		}
+		if m.Valid {
+			r.Metrics = json.RawMessage(m.String)
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []GameStatRow{}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpsertGameStats(userID uint32, r *GameStatRow, playDelta, winDelta uint32, scoreDelta int64, secDelta uint64) error {
+	now := time.Now().Unix()
+	_, err := s.db.Exec(
+		`INSERT INTO game_stats (
+			user_id, game_id, plays, wins, best_score, best_level, best_combo,
+			total_score, total_play_sec, streak, metrics_json, last_played_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			plays          = plays + ?,
+			wins           = wins + ?,
+			best_score     = GREATEST(best_score, VALUES(best_score)),
+			best_level     = GREATEST(best_level, VALUES(best_level)),
+			best_combo     = GREATEST(best_combo, VALUES(best_combo)),
+			total_score    = total_score + ?,
+			total_play_sec = total_play_sec + ?,
+			streak         = GREATEST(streak, VALUES(streak)),
+			metrics_json   = COALESCE(VALUES(metrics_json), metrics_json),
+			last_played_at = VALUES(last_played_at)`,
+		userID, r.GameID, playDelta, winDelta, r.BestScore, r.BestLevel, r.BestCombo,
+		scoreDelta, secDelta, r.Streak, nullableJSON(r.Metrics), now,
+		playDelta, winDelta, scoreDelta, secDelta,
+	)
+	return err
+}
+
+func (s *Store) RecordGameSession(userID uint32, username string, sess *GameSessionRow) (int64, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+
+	now := time.Now().Unix()
+	completed := 0
+	var winDelta uint32
+	if sess.Completed {
+		completed = 1
+		winDelta = 1
+	}
+	res, err := tx.Exec(
+		`INSERT INTO game_sessions (user_id, username, game_id, mode, score, level, best_combo, duration_ms, completed, meta_json, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		userID, username, sess.GameID, sess.Mode, sess.Score, sess.Level, sess.BestCombo,
+		sess.DurationMs, completed, nullableJSON(sess.Meta), now,
+	)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+
+	secDelta := uint64(sess.DurationMs / 1000)
+	if _, err := tx.Exec(
+		`INSERT INTO game_stats (
+			user_id, game_id, plays, wins, best_score, best_level, best_combo,
+			total_score, total_play_sec, last_played_at
+		) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+		ON DUPLICATE KEY UPDATE
+			plays          = plays + 1,
+			wins           = wins + ?,
+			best_score     = GREATEST(best_score, VALUES(best_score)),
+			best_level     = GREATEST(best_level, VALUES(best_level)),
+			best_combo     = GREATEST(best_combo, VALUES(best_combo)),
+			total_score    = total_score + VALUES(total_score),
+			total_play_sec = total_play_sec + VALUES(total_play_sec),
+			last_played_at = VALUES(last_played_at)`,
+		userID, sess.GameID, winDelta, sess.Score, sess.Level, sess.BestCombo, sess.Score, secDelta, now,
+		winDelta,
+	); err != nil {
+		return 0, err
+	}
+
+	if _, err := tx.Exec(
+		`INSERT INTO player_profiles (user_id, username, total_sessions, total_play_sec, last_game_id, updated_at)
+		 VALUES (?, ?, 1, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE
+			username       = VALUES(username),
+			total_sessions = total_sessions + 1,
+			total_play_sec = total_play_sec + VALUES(total_play_sec),
+			last_game_id   = VALUES(last_game_id),
+			updated_at     = VALUES(updated_at)`,
+		userID, username, secDelta, sess.GameID, now,
+	); err != nil {
+		return 0, err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+func (s *Store) ListGameSessions(userID uint32, gameID string, limit int) ([]GameSessionRow, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 25
+	}
+	var rows *sql.Rows
+	var err error
+	if gameID != "" {
+		rows, err = s.db.Query(
+			`SELECT id, user_id, username, game_id, mode, score, level, best_combo, duration_ms, completed, meta_json, created_at
+			 FROM game_sessions WHERE user_id = ? AND game_id = ? ORDER BY id DESC LIMIT ?`,
+			userID, gameID, limit,
+		)
+	} else {
+		rows, err = s.db.Query(
+			`SELECT id, user_id, username, game_id, mode, score, level, best_combo, duration_ms, completed, meta_json, created_at
+			 FROM game_sessions WHERE user_id = ? ORDER BY id DESC LIMIT ?`,
+			userID, limit,
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []GameSessionRow
+	for rows.Next() {
+		var r GameSessionRow
+		var comp int
+		var m sql.NullString
+		if err := rows.Scan(
+			&r.ID, &r.UserID, &r.Username, &r.GameID, &r.Mode, &r.Score, &r.Level,
+			&r.BestCombo, &r.DurationMs, &comp, &m, &r.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		r.Completed = comp != 0
+		if m.Valid {
+			r.Meta = json.RawMessage(m.String)
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []GameSessionRow{}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) ListPuzzleProgress(userID uint32, gameID string) ([]PuzzleProgressRow, error) {
+	var rows *sql.Rows
+	var err error
+	if gameID != "" {
+		rows, err = s.db.Query(
+			`SELECT game_id, item_id, status, best_cycles, best_size, attempts, meta_json, updated_at
+			 FROM puzzle_progress WHERE user_id = ? AND game_id = ? ORDER BY item_id ASC`,
+			userID, gameID,
+		)
+	} else {
+		rows, err = s.db.Query(
+			`SELECT game_id, item_id, status, best_cycles, best_size, attempts, meta_json, updated_at
+			 FROM puzzle_progress WHERE user_id = ? ORDER BY game_id ASC, item_id ASC`,
+			userID,
+		)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []PuzzleProgressRow
+	for rows.Next() {
+		var r PuzzleProgressRow
+		var m sql.NullString
+		if err := rows.Scan(&r.GameID, &r.ItemID, &r.Status, &r.BestCycles, &r.BestSize, &r.Attempts, &m, &r.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if m.Valid {
+			r.Meta = json.RawMessage(m.String)
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []PuzzleProgressRow{}
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressRow) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	now := time.Now().Unix()
+	for _, it := range items {
+		attempts := it.Attempts
+		if attempts == 0 {
+			attempts = 1
+		}
+		if _, err := tx.Exec(
+			`INSERT INTO puzzle_progress (user_id, game_id, item_id, status, best_cycles, best_size, attempts, meta_json, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			 ON DUPLICATE KEY UPDATE
+				status      = IF(FIELD(VALUES(status),'seen','attempted','solved','mastered') >= FIELD(status,'seen','attempted','solved','mastered'), VALUES(status), status),
+				best_cycles = IF(VALUES(best_cycles) > 0 AND (best_cycles = 0 OR VALUES(best_cycles) < best_cycles), VALUES(best_cycles), best_cycles),
+				best_size   = IF(VALUES(best_size) > 0 AND (best_size = 0 OR VALUES(best_size) < best_size), VALUES(best_size), best_size),
+				attempts    = attempts + ?,
+				meta_json   = COALESCE(VALUES(meta_json), meta_json),
+				updated_at  = VALUES(updated_at)`,
+			userID, it.GameID, it.ItemID, it.Status, it.BestCycles, it.BestSize, attempts, nullableJSON(it.Meta), now,
+			attempts,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) InsertTelemetryBatch(userID uint32, events []TelemetryEventIn) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	now := time.Now().Unix()
+	for _, ev := range events {
+		if _, err := tx.Exec(
+			`INSERT INTO telemetry_events (user_id, game_id, event_type, payload_json, created_at)
+			 VALUES (?, ?, ?, ?, ?)`,
+			userID, ev.GameID, ev.EventType, nullableJSON(ev.Payload), now,
+		); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) PublicGamesSummary() ([]PublicGameSummary, error) {
+	rows, err := s.db.Query(
+		`SELECT game_id, COUNT(DISTINCT user_id), COALESCE(SUM(plays),0), COALESCE(SUM(wins),0), COALESCE(MAX(best_score),0)
+		 FROM game_stats GROUP BY game_id ORDER BY SUM(plays) DESC`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []PublicGameSummary
+	for rows.Next() {
+		var r PublicGameSummary
+		if err := rows.Scan(&r.GameID, &r.UniquePlayers, &r.TotalPlays, &r.TotalWins, &r.TopScore); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if out == nil {
+		out = []PublicGameSummary{}
+	}
+	return out, rows.Err()
+}
+
+// --- HTTP Handlers ---
+
+func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	profile, err := s.store.GetOrCreateProfile(u.ID, u.Username)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load profile"})
+		return
+	}
+	stats, _ := s.store.ListGameStats(u.ID, "")
+	sessions, _ := s.store.ListGameSessions(u.ID, "", 15)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"profile":  profile,
+		"stats":    stats,
+		"sessions": sessions,
+	})
+}
+
+func (s *Server) handlePutProfile(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 60) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var p PlayerProfile
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&p); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid profile payload"})
+		return
+	}
+	if p.LastGameID != "" && !isValidIdent(p.LastGameID, 32) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid last_game_id"})
+		return
+	}
+	p.UserID = u.ID
+	p.Username = u.Username
+	if err := s.store.UpsertProfile(&p); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update profile"})
+		return
+	}
+	updated, err := s.store.GetOrCreateProfile(u.ID, u.Username)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": updated})
+}
+
+func (s *Server) handleGetStats(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	gameID := r.URL.Query().Get("game")
+	if gameID != "" && !isValidIdent(gameID, 32) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game"})
+		return
+	}
+	stats, err := s.store.ListGameStats(u.ID, gameID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load stats"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"stats": stats})
+}
+
+func (s *Server) handlePostStats(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 60) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		GameID       string          `json:"game_id"`
+		PlayDelta    uint32          `json:"play_delta"`
+		WinDelta     uint32          `json:"win_delta"`
+		ScoreDelta   int64           `json:"score_delta"`
+		PlaySecDelta uint64          `json:"play_sec_delta"`
+		BestScore    int64           `json:"best_score"`
+		BestLevel    uint32          `json:"best_level"`
+		BestCombo    uint32          `json:"best_combo"`
+		Streak       uint32          `json:"streak"`
+		Metrics      json.RawMessage `json:"metrics,omitempty"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid stats payload"})
+		return
+	}
+	if !isValidIdent(req.GameID, 32) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game_id"})
+		return
+	}
+	row := &GameStatRow{
+		GameID:    req.GameID,
+		BestScore: req.BestScore,
+		BestLevel: req.BestLevel,
+		BestCombo: req.BestCombo,
+		Streak:    req.Streak,
+		Metrics:   req.Metrics,
+	}
+	if err := s.store.UpsertGameStats(u.ID, row, req.PlayDelta, req.WinDelta, req.ScoreDelta, req.PlaySecDelta); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update stats"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) handlePostSession(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 60) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var sess GameSessionRow
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&sess); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid session payload"})
+		return
+	}
+	if !isValidIdent(sess.GameID, 32) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game_id"})
+		return
+	}
+	if len(sess.Mode) > 32 {
+		sess.Mode = sess.Mode[:32]
+	}
+	id, err := s.store.RecordGameSession(u.ID, u.Username, &sess)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to record session"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": id})
+}
+
+func (s *Server) handleGetSessions(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	gameID := r.URL.Query().Get("game")
+	if gameID != "" && !isValidIdent(gameID, 32) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game"})
+		return
+	}
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	sessions, err := s.store.ListGameSessions(u.ID, gameID, limit)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load sessions"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sessions": sessions})
+}
+
+func (s *Server) handleGetProgress(w http.ResponseWriter, r *http.Request) {
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	gameID := r.URL.Query().Get("game")
+	if gameID != "" && !isValidIdent(gameID, 32) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game"})
+		return
+	}
+	items, err := s.store.ListPuzzleProgress(u.ID, gameID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load progress"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"progress": items})
+}
+
+func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 60) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		Items []PuzzleProgressRow `json:"items"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid progress payload"})
+		return
+	}
+	if len(req.Items) == 0 || len(req.Items) > 64 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "items count must be 1..64"})
+		return
+	}
+	for _, it := range req.Items {
+		if !isValidIdent(it.GameID, 32) || !isValidIdent(it.ItemID, 64) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game_id or item_id"})
+			return
+		}
+		switch it.Status {
+		case "seen", "attempted", "solved", "mastered":
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid status (seen|attempted|solved|mastered)"})
+			return
+		}
+	}
+	if err := s.store.UpsertPuzzleProgressBatch(u.ID, req.Items); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save progress"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(req.Items)})
+}
+
+func (s *Server) handlePostTelemetry(w http.ResponseWriter, r *http.Request) {
+	if !s.allowIP(clientIP(r), 60) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		Events []TelemetryEventIn `json:"events"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid telemetry payload"})
+		return
+	}
+	if len(req.Events) == 0 || len(req.Events) > 50 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "events count must be 1..50"})
+		return
+	}
+	for _, ev := range req.Events {
+		if !isValidIdent(ev.GameID, 32) || !isValidIdent(ev.EventType, 48) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game_id or event_type"})
+			return
+		}
+	}
+	if err := s.store.InsertTelemetryBatch(u.ID, req.Events); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to store telemetry"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(req.Events)})
+}
+
+func (s *Server) handlePublicGamesSummary(w http.ResponseWriter, r *http.Request) {
+	summary, err := s.store.PublicGamesSummary()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to query summary"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"games": summary})
+}

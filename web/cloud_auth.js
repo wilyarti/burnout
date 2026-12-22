@@ -1,12 +1,104 @@
-// BURNOUT: Shared Cloud Auth (via C ch-authd BFF) + Cross-Game Save Sync + Multi-Game Scores.
+// Unified Cloud Auth (ch-authd BFF) + Manifest-Diff Save Sync + Re-Authed Reset + Stats API client.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { ALL_PROGRESS_KEYS, loadKey, saveKey, setProfile } from './storage.js';
+import { ALL_PROGRESS_KEYS, loadKey, removeKeys, setProfile } from './storage.js';
 
-const SYNC_DEBOUNCE_MS = 1800;
+const MANIFEST_STORAGE_KEY = 'burnout_sync_manifest_v1';
+const PULL_THROTTLE_MS = 60_000;
+const PUSH_COOLDOWN_MS = 5_000;
+
+export const RESET_SCOPES = {
+  all: ALL_PROGRESS_KEYS,
+  burnout: [
+    'burnout.v1',
+    'burnout_hub_v1',
+    'burnout_reg_mastery_v1',
+    'burnout_learned_puzzles_v1',
+    'burnout_chapters_done_v1',
+    'burnout.lib.v1',
+    'burnout_skills_seen_v1',
+    'burnout.coach.pknow.v1',
+    'burnout.coach.log.v1',
+  ],
+  refresh: [
+    'burnout_refresh_v2',
+    'burnout_memtree_v3',
+    'burnout_memtree_v2',
+    'burnout_rf_scripts_v1',
+  ],
+  bits_crush: [
+    'burnout_bits_crush_v1',
+    'burnout_bits_blitz_v1',
+    'burnout_chains_v1',
+    'burnout_bubble_crush_v1',
+    'burnout_bit_puzzle_v1',
+    'burnout_bridge_v1',
+    'burnout_stress_relief_v1',
+  ],
+};
+
 let cachedUser = null;
-let pendingKeys = new Map();
-let syncTimer = null;
+let lifecycleInstalled = false;
+let pullInFlight = false;
+let pushInFlight = false;
+let syncChannel = null;
+
+function fnv1a32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+function localFingerprint(raw) {
+  return `${raw.length}:${fnv1a32(raw)}`;
+}
+
+function readManifest() {
+  try {
+    const raw = localStorage.getItem(MANIFEST_STORAGE_KEY);
+    if (raw) {
+      const m = JSON.parse(raw);
+      if (m && typeof m === 'object' && m.keys && typeof m.keys === 'object') {
+        return m;
+      }
+    }
+  } catch {}
+  return { userId: 0, etag: '', lastPullAt: 0, lastPushAt: 0, keys: {} };
+}
+
+function writeManifest(m) {
+  try {
+    localStorage.setItem(MANIFEST_STORAGE_KEY, JSON.stringify(m));
+  } catch {}
+}
+
+function clearManifest() {
+  try {
+    localStorage.removeItem(MANIFEST_STORAGE_KEY);
+  } catch {}
+}
+
+function ensureManifestForUser(userId) {
+  const m = readManifest();
+  if (m.userId !== userId) {
+    const fresh = { userId, etag: '', lastPullAt: 0, lastPushAt: 0, keys: {} };
+    writeManifest(fresh);
+    return fresh;
+  }
+  return m;
+}
+
+function broadcastSync(msg) {
+  try {
+    if (!syncChannel && typeof BroadcastChannel !== 'undefined') {
+      syncChannel = new BroadcastChannel('burnout_sync');
+    }
+    if (syncChannel) syncChannel.postMessage(msg);
+  } catch {}
+}
 
 async function apiFetch(path, opts = {}) {
   const res = await fetch(path, {
@@ -14,9 +106,12 @@ async function apiFetch(path, opts = {}) {
     headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
     ...opts,
   });
+  if (res.status === 304) {
+    return { ok: true, status: 304, body: null, etag: res.headers.get('ETag') || '' };
+  }
   let body = null;
   try { body = await res.json(); } catch {}
-  return { ok: res.ok, status: res.status, body };
+  return { ok: res.ok, status: res.status, body, etag: res.headers.get('ETag') || '' };
 }
 
 export function getCloudUser() {
@@ -27,6 +122,7 @@ export async function authMe() {
   const { ok, body } = await apiFetch('/api/auth/me', { method: 'GET' });
   if (ok && body && body.authenticated && body.user) {
     cachedUser = body.user;
+    ensureManifestForUser(cachedUser.id);
     if (body.user.username) setProfile(body.user.username);
     return cachedUser;
   }
@@ -44,6 +140,7 @@ export async function authRegister(username, password) {
   }
   if (body && body.user && body.user.id) {
     cachedUser = body.user;
+    ensureManifestForUser(cachedUser.id);
     setProfile(body.user.username);
     await pushAllLocalSaves();
   }
@@ -60,6 +157,7 @@ export async function authLogin(username, password) {
   }
   if (body && body.user && body.user.id) {
     cachedUser = body.user;
+    ensureManifestForUser(cachedUser.id);
     setProfile(body.user.username);
     await pullCloudSaves();
   }
@@ -69,58 +167,364 @@ export async function authLogin(username, password) {
 export async function authLogout() {
   await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
   cachedUser = null;
-  pendingKeys.clear();
+  clearManifest();
 }
 
-export async function pullCloudSaves() {
-  if (!cachedUser) return 0;
-  const { ok, body } = await apiFetch('/api/sync/pull', { method: 'GET' });
-  if (!ok || !body || !Array.isArray(body.saves)) return 0;
-  let applied = 0;
-  for (const item of body.saves) {
-    if (!item || !item.key || item.payload == null) continue;
+// Compute only keys whose localStorage value changed since last confirmed sync.
+function collectDirtySaves(manifest) {
+  const dirty = [];
+  const fingerprints = {};
+  for (const key of ALL_PROGRESS_KEYS) {
+    let raw = null;
+    try { raw = localStorage.getItem(key); } catch {}
+    if (!raw) continue;
+    const fp = localFingerprint(raw);
+    const prev = manifest.keys[key];
+    if (prev && prev.fp === fp) continue;
     try {
-      localStorage.setItem(item.key, JSON.stringify(item.payload));
-      applied++;
+      const parsed = JSON.parse(raw);
+      if (parsed !== null && parsed !== undefined) {
+        dirty.push({ key, payload: parsed });
+        fingerprints[key] = fp;
+      }
     } catch {}
   }
-  return applied;
+  return { dirty, fingerprints };
 }
 
+// Push ONLY keys that actually changed since last sync. Zero API calls if nothing changed.
+export async function syncPushDiff({ force = false, keepalive = false } = {}) {
+  if (!cachedUser || pushInFlight) return { pushed: 0, skipped: true };
+  const manifest = ensureManifestForUser(cachedUser.id);
+  const now = Date.now();
+  if (!force && !keepalive && now - (manifest.lastPushAt || 0) < PUSH_COOLDOWN_MS) {
+    return { pushed: 0, skipped: true };
+  }
+  const { dirty, fingerprints } = collectDirtySaves(manifest);
+  if (dirty.length === 0) {
+    return { pushed: 0, skipped: false };
+  }
+
+  pushInFlight = true;
+  try {
+    const { ok, body } = await apiFetch('/api/sync/push', {
+      method: 'POST',
+      keepalive: Boolean(keepalive),
+      body: JSON.stringify({ saves: dirty }),
+    });
+    if (!ok) return { pushed: 0, ok: false };
+
+    const revs = (body && body.revs) || {};
+    for (const item of dirty) {
+      manifest.keys[item.key] = {
+        ...(manifest.keys[item.key] || {}),
+        fp: fingerprints[item.key],
+        rev: revs[item.key] || (manifest.keys[item.key]?.rev || 1),
+      };
+    }
+    manifest.etag = ''; // Server state advanced; refresh ETag on next pull
+    manifest.lastPushAt = Date.now();
+    writeManifest(manifest);
+    broadcastSync({ type: 'pushed', userId: cachedUser.id, keys: dirty.map((d) => d.key) });
+    return { pushed: dirty.length, ok: true };
+  } catch {
+    return { pushed: 0, ok: false };
+  } finally {
+    pushInFlight = false;
+  }
+}
+
+// Lightweight manifest check (ETag / 304) that only pulls keys changed on the server.
+export async function syncPullDiff({ force = false } = {}) {
+  if (!cachedUser || pullInFlight) return { pulled: 0, skipped: true };
+  const manifest = ensureManifestForUser(cachedUser.id);
+  const now = Date.now();
+  if (!force && now - (manifest.lastPullAt || 0) < PULL_THROTTLE_MS) {
+    return { pulled: 0, skipped: true };
+  }
+
+  pullInFlight = true;
+  try {
+    const headers = {};
+    if (!force && manifest.etag) {
+      headers['If-None-Match'] = manifest.etag;
+    }
+    const res = await apiFetch('/api/sync/manifest', { method: 'GET', headers });
+    if (res.status === 304) {
+      manifest.lastPullAt = Date.now();
+      writeManifest(manifest);
+      return { pulled: 0, notModified: true };
+    }
+    if (!res.ok || !res.body || !Array.isArray(res.body.manifest)) {
+      return { pulled: 0, ok: false };
+    }
+
+    const keysToPull = [];
+    const serverMetaByKey = {};
+    for (const entry of res.body.manifest) {
+      if (!entry || !entry.key) continue;
+      serverMetaByKey[entry.key] = entry;
+      const prev = manifest.keys[entry.key];
+      let localRaw = null;
+      try { localRaw = localStorage.getItem(entry.key); } catch {}
+      const localFp = localRaw ? localFingerprint(localRaw) : '';
+
+      // If local has uncommitted edits compared to last synced fp, don't clobber local
+      if (prev && localFp && prev.fp && localFp !== prev.fp && !force) {
+        continue;
+      }
+      const sameServer = prev && prev.rev === entry.rev && prev.hash === entry.hash && Boolean(localRaw);
+      if (!sameServer) {
+        keysToPull.push(entry.key);
+      }
+    }
+
+    let applied = 0;
+    if (keysToPull.length > 0) {
+      const q = encodeURIComponent(keysToPull.join(','));
+      const pullRes = await apiFetch(`/api/sync/pull?keys=${q}`, { method: 'GET' });
+      if (pullRes.ok && pullRes.body && Array.isArray(pullRes.body.saves)) {
+        for (const item of pullRes.body.saves) {
+          if (!item || !item.key || item.payload == null) continue;
+          try {
+            const raw = JSON.stringify(item.payload);
+            localStorage.setItem(item.key, raw);
+            const meta = serverMetaByKey[item.key] || {};
+            manifest.keys[item.key] = {
+              fp: localFingerprint(raw),
+              rev: item.rev || meta.rev || 1,
+              hash: meta.hash || '',
+            };
+            applied++;
+          } catch {}
+        }
+      }
+    }
+
+    manifest.etag = res.etag || res.body.etag || '';
+    manifest.lastPullAt = Date.now();
+    writeManifest(manifest);
+    if (applied > 0) {
+      broadcastSync({ type: 'pulled', userId: cachedUser.id, count: applied });
+    }
+    return { pulled: applied, ok: true };
+  } catch {
+    return { pulled: 0, ok: false };
+  } finally {
+    pullInFlight = false;
+  }
+}
+
+// Explicit full pull (used on login and Account page "Pull Saves" button).
+export async function pullCloudSaves() {
+  if (!cachedUser) return 0;
+  const res = await syncPullDiff({ force: true });
+  return res.pulled || 0;
+}
+
+// Explicit full push (used on register and Account page "Push Saves" button).
 export async function pushAllLocalSaves() {
   if (!cachedUser) return false;
+  const manifest = ensureManifestForUser(cachedUser.id);
   const saves = [];
+  const fingerprints = {};
   for (const key of ALL_PROGRESS_KEYS) {
     const val = loadKey(key);
-    if (val !== null) saves.push({ key, payload: val });
+    if (val !== null) {
+      const raw = JSON.stringify(val);
+      saves.push({ key, payload: val });
+      fingerprints[key] = localFingerprint(raw);
+    }
   }
   if (saves.length === 0) return true;
-  const { ok } = await apiFetch('/api/sync/push', {
+  const { ok, body } = await apiFetch('/api/sync/push', {
     method: 'POST',
     body: JSON.stringify({ saves }),
+  });
+  if (ok) {
+    const revs = (body && body.revs) || {};
+    for (const s of saves) {
+      manifest.keys[s.key] = {
+        ...(manifest.keys[s.key] || {}),
+        fp: fingerprints[s.key],
+        rev: revs[s.key] || 1,
+      };
+    }
+    manifest.etag = '';
+    manifest.lastPushAt = Date.now();
+    writeManifest(manifest);
+  }
+  return ok;
+}
+
+// Protected reset: requires password re-auth via ch-authd on DELETE /api/sync before wiping local cache.
+export async function resetCloudAndLocalSaves(password, { scope = 'all', keys = null, includeStats = false } = {}) {
+  const isAll = !keys && scope === 'all';
+  const targetKeys = Array.isArray(keys) && keys.length > 0
+    ? keys
+    : (RESET_SCOPES[scope] || ALL_PROGRESS_KEYS);
+
+  let serverDeleted = 0;
+  if (cachedUser) {
+    if (!password) {
+      throw new Error('Enter your password to confirm resetting cloud progress.');
+    }
+    const { ok, status, body } = await apiFetch('/api/sync', {
+      method: 'DELETE',
+      body: JSON.stringify({
+        password,
+        all: isAll,
+        keys: isAll ? [] : targetKeys,
+        include_stats: Boolean(includeStats),
+      }),
+    });
+    if (!ok) {
+      throw new Error((body && (body.error || body.message)) || `Reset failed (${status})`);
+    }
+    serverDeleted = (body && body.deleted) || 0;
+  }
+
+  // Only wipe localStorage + IndexedDB + manifest AFTER server confirms 200 OK
+  await removeKeys(targetKeys);
+  const manifest = readManifest();
+  for (const k of targetKeys) {
+    delete manifest.keys[k];
+  }
+  manifest.etag = '';
+  manifest.lastPullAt = 0;
+  writeManifest(manifest);
+  broadcastSync({ type: 'reset', keys: targetKeys });
+  return { ok: true, serverDeleted, localKeysCleared: targetKeys.length };
+}
+
+// Install lifecycle hooks once per page: zero polling, diff-only push on background/pagehide, throttled manifest pull on focus.
+export function initSyncLifecycle() {
+  if (lifecycleInstalled || typeof window === 'undefined') return;
+  lifecycleInstalled = true;
+
+  document.addEventListener('visibilitychange', () => {
+    if (!cachedUser) return;
+    if (document.visibilityState === 'hidden') {
+      syncPushDiff({ keepalive: true });
+    } else if (document.visibilityState === 'visible') {
+      syncPullDiff();
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (!cachedUser) return;
+    syncPushDiff({ keepalive: true });
+  });
+
+  window.addEventListener('focus', () => {
+    if (!cachedUser) return;
+    syncPullDiff();
+  });
+
+  window.addEventListener('pageshow', (ev) => {
+    if (!cachedUser) return;
+    if (ev.persisted) syncPullDiff();
+  });
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      syncChannel = new BroadcastChannel('burnout_sync');
+      syncChannel.addEventListener('message', (ev) => {
+        if (!ev || !ev.data) return;
+        if (ev.data.type === 'reset') {
+          const m = readManifest();
+          for (const k of (ev.data.keys || [])) delete m.keys[k];
+          m.etag = '';
+          writeManifest(m);
+        }
+      });
+    } catch {}
+  }
+}
+
+// Backwards-compatible no-op/hint hooks (no immediate API spam on every saveKey)
+export function queueCloudSave() {
+  // Diff sync flushes automatically on visibilitychange (hidden) and pagehide.
+}
+
+export function saveAndSync(key, obj) {
+  try { localStorage.setItem(key, JSON.stringify(obj)); } catch {}
+}
+
+// --- Unified Profile, Stats, Sessions, Progress & Telemetry APIs ---
+
+export async function fetchProfile() {
+  const { ok, body } = await apiFetch('/api/profile', { method: 'GET' });
+  return ok ? body : null;
+}
+
+export async function pushProfile(profile) {
+  if (!cachedUser || !profile) return null;
+  const { ok, body } = await apiFetch('/api/profile', {
+    method: 'PUT',
+    body: JSON.stringify(profile),
+  });
+  return ok ? body : null;
+}
+
+export async function fetchCloudStats(gameId = '') {
+  const q = gameId ? `?game=${encodeURIComponent(gameId)}` : '';
+  const { ok, body } = await apiFetch(`/api/stats${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.stats) ? body.stats : [];
+}
+
+export async function postCloudStats(payload) {
+  if (!cachedUser || !payload || !payload.game_id) return false;
+  const { ok } = await apiFetch('/api/stats', {
+    method: 'POST',
+    body: JSON.stringify(payload),
   });
   return ok;
 }
 
-export function queueCloudSave(key, obj) {
-  if (!cachedUser || !key || obj == null) return;
-  pendingKeys.set(key, obj);
-  if (syncTimer) clearTimeout(syncTimer);
-  syncTimer = setTimeout(async () => {
-    syncTimer = null;
-    if (!cachedUser || pendingKeys.size === 0) return;
-    const saves = [];
-    for (const [k, v] of pendingKeys.entries()) {
-      saves.push({ key: k, payload: v });
-    }
-    pendingKeys.clear();
-    try {
-      await apiFetch('/api/sync/push', {
-        method: 'POST',
-        body: JSON.stringify({ saves }),
-      });
-    } catch {}
-  }, SYNC_DEBOUNCE_MS);
+export async function recordCloudSession(session) {
+  if (!cachedUser || !session || !session.game_id) return null;
+  const { ok, body } = await apiFetch('/api/sessions', {
+    method: 'POST',
+    body: JSON.stringify(session),
+  });
+  return ok ? body : null;
+}
+
+export async function fetchCloudSessions(gameId = '', limit = 25) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (gameId) q.set('game', gameId);
+  const { ok, body } = await apiFetch(`/api/sessions?${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.sessions) ? body.sessions : [];
+}
+
+export async function fetchCloudProgress(gameId = '') {
+  const q = gameId ? `?game=${encodeURIComponent(gameId)}` : '';
+  const { ok, body } = await apiFetch(`/api/progress${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.progress) ? body.progress : [];
+}
+
+export async function upsertCloudProgress(items) {
+  if (!cachedUser || !Array.isArray(items) || items.length === 0) return false;
+  const { ok } = await apiFetch('/api/progress', {
+    method: 'POST',
+    body: JSON.stringify({ items }),
+  });
+  return ok;
+}
+
+export async function sendCloudTelemetry(events) {
+  if (!cachedUser || !Array.isArray(events) || events.length === 0) return false;
+  const { ok } = await apiFetch('/api/telemetry', {
+    method: 'POST',
+    body: JSON.stringify({ events }),
+  });
+  return ok;
+}
+
+export async function fetchGamesSummary() {
+  const { ok, body } = await apiFetch('/api/games/summary', { method: 'GET' });
+  return ok && body && Array.isArray(body.games) ? body.games : [];
 }
 
 export async function submitGameScore(gameId, boardKey, score, meta = null) {
@@ -137,19 +541,4 @@ export async function fetchGameScores(gameId, boardKey, { order = 'desc', limit 
     method: 'GET',
   });
   return ok && body && Array.isArray(body.entries) ? body.entries : [];
-}
-
-// Auto-hook saveKey() via CustomEvent dispatched from storage.js
-if (typeof window !== 'undefined') {
-  window.addEventListener('burnout:save', (ev) => {
-    if (ev && ev.detail && ev.detail.key) {
-      queueCloudSave(ev.detail.key, ev.detail.value);
-    }
-  });
-}
-
-// Helper for pages that want to save + sync in one call
-export function saveAndSync(key, obj) {
-  saveKey(key, obj);
-  queueCloudSave(key, obj);
 }

@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#0f172a">
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
 <title>Account · Dingbat Games</title>
-<link rel="stylesheet" href="account.css?v=20261222.230">
-<script type="module" src="account.js?v=20261222.230"></script>
+<link rel="stylesheet" href="account.css?v=20261222.232">
+<script type="module" src="account.js?v=20261222.232"></script>
 </head>
 <body>
 <main class="ac-wrap">
@@ -62,7 +62,33 @@
         <button id="ac-pull-btn" class="ac-btn ac-btn-secondary" type="button">↓ Pull Saves</button>
         <button id="ac-push-btn" class="ac-btn ac-btn-secondary" type="button">↑ Push Saves</button>
       </div>
-      <button id="ac-logout-btn" class="ac-btn ac-btn-danger" type="button">Sign Out</button>
+
+      <details id="ac-reset-details" class="ac-reset-box">
+        <summary class="ac-reset-summary">Reset Progress (Start Again)</summary>
+        <form id="ac-reset-form" class="ac-reset-form" novalidate>
+          <p class="ac-reset-hint">Wipes local cache and deletes selected cloud saves. Re-enter your password to confirm.</p>
+          <div class="ac-field">
+            <label class="ac-lbl" for="ac-reset-scope">Game Scope</label>
+            <select id="ac-reset-scope" class="ac-input">
+              <option value="all">All Games (Full Reset)</option>
+              <option value="burnout">BURNOUT RV32I Only</option>
+              <option value="refresh">Refresh Vault Only</option>
+              <option value="bits_crush">Bits Crush &amp; Mini-Games Only</option>
+            </select>
+          </div>
+          <label class="ac-check">
+            <input id="ac-reset-stats" type="checkbox">
+            <span>Also clear cloud stats &amp; puzzle history</span>
+          </label>
+          <div class="ac-field">
+            <label class="ac-lbl" for="ac-reset-password">Confirm Password</label>
+            <input id="ac-reset-password" class="ac-input" type="password" autocomplete="current-password" required placeholder="Re-enter password">
+          </div>
+          <button id="ac-reset-btn" class="ac-btn ac-btn-danger" type="submit">Verify Password &amp; Reset</button>
+        </form>
+      </details>
+
+      <button id="ac-logout-btn" class="ac-btn ac-btn-secondary" type="button">Sign Out</button>
     </div>
 
     <div id="ac-status" class="ac-status" role="status" aria-live="polite" hidden></div>

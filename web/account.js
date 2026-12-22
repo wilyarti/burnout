@@ -1,4 +1,4 @@
-// Unified Dingbat Account Controller — Sign In / Register / Cloud Sync via ch-authd BFF.
+// Unified Dingbat Account Controller — Sign In / Register / Cloud Sync / Re-Authed Reset via ch-authd BFF.
 // Strict CSP compliant (zero innerHTML, zero inline scripts).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
@@ -9,7 +9,8 @@ import {
   authRegister,
   pullCloudSaves,
   pushAllLocalSaves,
-} from './cloud_auth.js?v=20261222.230';
+  resetCloudAndLocalSaves,
+} from './cloud_auth.js?v=20261222.232';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(window.location.search);
@@ -59,6 +60,7 @@ function syncBackLink() {
 function showSignedIn(user) {
   $('ac-auth-panel').hidden = true;
   $('ac-user-panel').hidden = false;
+  $('ac-title').textContent = 'Account';
   $('ac-user-name').textContent = user.username;
   $('ac-user-meta').textContent = `ID #${user.id}${user.isAdmin ? ' · ADMIN' : ''} · ch-authd`;
 }
@@ -66,6 +68,7 @@ function showSignedIn(user) {
 function showSignedOut() {
   $('ac-auth-panel').hidden = false;
   $('ac-user-panel').hidden = true;
+  $('ac-title').textContent = 'Sign In';
   setMode(mode);
 }
 
@@ -90,7 +93,6 @@ async function handleSubmit(ev) {
       ? await authRegister(username, password)
       : await authLogin(username, password);
     if (user && user.username) {
-      // Also mirror username into Bits Crush last player so 1P/2P picks it up immediately
       try { localStorage.setItem('burnout_bits_crush_last_player', user.username); } catch {}
       const next = safeNextUrl();
       if (next) {
@@ -110,17 +112,47 @@ async function handleSubmit(ev) {
   }
 }
 
+async function handleResetSubmit(ev) {
+  ev.preventDefault();
+  const pwInput = $('ac-reset-password');
+  const password = pwInput ? pwInput.value : '';
+  const scope = $('ac-reset-scope')?.value || 'all';
+  const includeStats = Boolean($('ac-reset-stats')?.checked);
+  if (!password) {
+    setStatus('Re-enter your password to confirm resetting progress.', true);
+    return;
+  }
+  const btn = $('ac-reset-btn');
+  if (btn) btn.disabled = true;
+  setStatus('Verifying password & resetting progress…', false);
+  try {
+    const res = await resetCloudAndLocalSaves(password, { scope, includeStats });
+    if (pwInput) pwInput.value = '';
+    const details = $('ac-reset-details');
+    if (details) details.open = false;
+    setStatus(
+      `Reset complete: cleared ${res.localKeysCleared} local key${res.localKeysCleared === 1 ? '' : 's'} and ${res.serverDeleted} cloud record${res.serverDeleted === 1 ? '' : 's'}.`,
+      false,
+    );
+  } catch (err) {
+    setStatus(err?.message || 'Reset failed.', true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function init() {
   syncBackLink();
   $('ac-tab-login')?.addEventListener('click', () => setMode('login'));
   $('ac-tab-register')?.addEventListener('click', () => setMode('register'));
   $('ac-form')?.addEventListener('submit', handleSubmit);
+  $('ac-reset-form')?.addEventListener('submit', handleResetSubmit);
 
   $('ac-pull-btn')?.addEventListener('click', async () => {
-    setStatus('Pulling cloud saves…', false);
+    setStatus('Checking manifest & pulling changed saves…', false);
     try {
       const n = await pullCloudSaves();
-      setStatus(`Pulled ${n} save record${n === 1 ? '' : 's'} from MySQL.`, false);
+      setStatus(n > 0 ? `Pulled ${n} updated save record${n === 1 ? '' : 's'} from MySQL.` : 'Already up to date with MySQL.', false);
     } catch {
       setStatus('Could not pull cloud saves.', true);
     }

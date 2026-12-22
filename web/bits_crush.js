@@ -3974,14 +3974,15 @@ function getServerBaseUrl() {
   if (qp) return qp.replace(/\/+$/, '');
   try {
     const saved = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
-    if (saved) return saved;
+    if (saved && !/github\.io/i.test(saved)) return saved;
+    if (saved && /github\.io/i.test(saved)) localStorage.removeItem(SERVER_URL_KEY);
   } catch {}
   if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
-    if (window.location.host !== 'appassets.androidplatform.net') {
+    if (window.location.host !== 'appassets.androidplatform.net' && !/github\.io$/i.test(window.location.hostname)) {
       return window.location.origin;
     }
   }
-  return '';
+  return 'https://bitcrush.dingbat.app';
 }
 
 function toWebSocketUrl(httpBase) {

@@ -1,8 +1,8 @@
-// Lightweight header Account badge + automatic cloud save sync hook.
+// Lightweight header Account badge + automatic manifest-diff cloud save sync lifecycle.
 // Load on any game page containing <a data-account-link href="account.html">Account</a>.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { authMe } from './cloud_auth.js?v=20261222.230';
+import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261222.232';
 
 function initAccountLinks() {
   const next = encodeURIComponent(window.location.pathname + window.location.search);
@@ -10,7 +10,8 @@ function initAccountLinks() {
   links.forEach((el) => {
     if (el.tagName === 'A') el.href = `account.html?next=${next}`;
   });
-  if (links.length === 0) return;
+
+  initSyncLifecycle();
 
   authMe().then((user) => {
     if (!user || !user.username) return;
@@ -21,6 +22,8 @@ function initAccountLinks() {
       else el.textContent = `👤 ${user.username}`;
       el.title = `Signed in as ${user.username} — open Account`;
     });
+    // Throttled manifest check (304 Not Modified if unchanged)
+    syncPullDiff();
   }).catch(() => {});
 }
 
