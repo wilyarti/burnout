@@ -24,19 +24,23 @@ var wsUpgrader = websocket.Upgrader{
 }
 
 type LobbyPlayer struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Ready      bool   `json:"ready"`
-	Host       bool   `json:"host"`
-	Score      uint32 `json:"score"`
-	Level      uint32 `json:"level"`
-	Shields    uint32 `json:"shields"`
-	MaxShields uint32 `json:"max_shields"`
-	Combo      uint32 `json:"combo"`
-	Alive      bool   `json:"alive"`
-	Finished   bool   `json:"finished"`
-	conn       *websocket.Conn
-	sendMu     sync.Mutex
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Authenticated bool   `json:"authenticated"`
+	AuthUserID    uint32 `json:"auth_user_id,omitempty"`
+	VoiceAllowed  bool   `json:"voice_allowed"`
+	VoiceDeclined bool   `json:"voice_declined"`
+	Ready         bool   `json:"ready"`
+	Host          bool   `json:"host"`
+	Score         uint32 `json:"score"`
+	Level         uint32 `json:"level"`
+	Shields       uint32 `json:"shields"`
+	MaxShields    uint32 `json:"max_shields"`
+	Combo         uint32 `json:"combo"`
+	Alive         bool   `json:"alive"`
+	Finished      bool   `json:"finished"`
+	conn          *websocket.Conn
+	sendMu        sync.Mutex
 }
 
 func (p *LobbyPlayer) sendJSON(v any) {
@@ -66,10 +70,11 @@ type RoomSummary struct {
 type LobbyHub struct {
 	mu    sync.Mutex
 	rooms map[string]*Room
+	auth  *AuthClient
 }
 
-func NewLobbyHub() *LobbyHub {
-	return &LobbyHub{rooms: make(map[string]*Room)}
+func NewLobbyHub(auth *AuthClient) *LobbyHub {
+	return &LobbyHub{rooms: make(map[string]*Room), auth: auth}
 }
 
 func randCode(n int) string {
@@ -119,6 +124,15 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 		MaxShields: 3,
 		conn:       conn,
 	}
+	if h.auth != nil {
+		if tok := h.auth.extractToken(r); tok != "" {
+			if u, err := h.auth.VerifyToken(r.Context(), tok); err == nil && u != nil {
+				player.Authenticated = true
+				player.AuthUserID = u.ID
+				player.Name = sanitizeName(u.Username)
+			}
+		}
+	}
 	var currentRoom *Room
 
 	defer func() {
@@ -128,12 +142,14 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}()
 
 	player.sendJSON(map[string]any{
-		"type":      "welcome",
-		"player_id": player.ID,
-		"rooms":     h.listWaitingRooms(),
+		"type":          "welcome",
+		"player_id":     player.ID,
+		"authenticated": player.Authenticated,
+		"username":      player.Name,
+		"rooms":         h.listWaitingRooms(),
 	})
 
-	conn.SetReadLimit(16 << 10)
+	conn.SetReadLimit(64 << 10)
 	for {
 		_, raw, err := conn.ReadMessage()
 		if err != nil {
@@ -160,7 +176,11 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			if rules != "versus" {
 				rules = "race"
 			}
-			player.Name = sanitizeName(name)
+			if !player.Authenticated {
+				player.Name = sanitizeName(name)
+			}
+			player.VoiceAllowed = false
+			player.VoiceDeclined = false
 			player.Host = true
 			player.Ready = true
 			player.Finished = false
@@ -176,7 +196,11 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			code, _ := msg["code"].(string)
 			name, _ := msg["name"].(string)
-			player.Name = sanitizeName(name)
+			if !player.Authenticated {
+				player.Name = sanitizeName(name)
+			}
+			player.VoiceAllowed = false
+			player.VoiceDeclined = false
 			player.Host = false
 			player.Ready = false
 			player.Finished = false
@@ -340,6 +364,50 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 					"alive":     false,
 				})
 			}
+		
+		case "voice_consent":
+			if currentRoom == nil {
+				continue
+			}
+			if !player.Authenticated {
+				player.sendJSON(map[string]any{"type": "error", "message": "Sign in with your dingbat.app account to use voice chat"})
+				continue
+			}
+			allow, _ := msg["allow"].(bool)
+			h.mu.Lock()
+			player.VoiceAllowed = allow
+			player.VoiceDeclined = !allow
+			h.mu.Unlock()
+			h.broadcastRoom(currentRoom, map[string]any{"type": "room_state", "room": currentRoom})
+			h.broadcastVoiceStatus(currentRoom)
+
+		case "voice_signal":
+			// Hard server-side gate: never relay WebRTC signaling unless BOTH players are signed in AND opted in.
+			if currentRoom == nil || !player.Authenticated || !player.VoiceAllowed {
+				continue
+			}
+			toID, _ := msg["to"].(string)
+			sig, ok := msg["signal"]
+			if toID == "" || !ok || toID == player.ID {
+				continue
+			}
+			var target *LobbyPlayer
+			h.mu.Lock()
+			for _, p := range currentRoom.Players {
+				if p.ID == toID && p.Authenticated && p.VoiceAllowed {
+					target = p
+					break
+				}
+			}
+			h.mu.Unlock()
+			if target != nil {
+				target.sendJSON(map[string]any{
+					"type":      "voice_signal",
+					"from":      player.ID,
+					"from_name": player.Name,
+					"signal":    sig,
+				})
+			}
 		}
 	}
 }
@@ -399,6 +467,29 @@ func (h *LobbyHub) leaveRoom(room *Room, p *LobbyPlayer) {
 	}
 	h.mu.Unlock()
 	h.broadcastRoom(room, map[string]any{"type": "room_state", "room": room})
+	h.broadcastVoiceStatus(room)
+}
+
+func (h *LobbyHub) broadcastVoiceStatus(room *Room) {
+	h.mu.Lock()
+	peers := make([]map[string]string, 0, len(room.Players))
+	for _, p := range room.Players {
+		if p.Authenticated && p.VoiceAllowed {
+			peers = append(peers, map[string]string{"id": p.ID, "name": p.Name})
+		}
+	}
+	targets := append([]*LobbyPlayer(nil), room.Players...)
+	h.mu.Unlock()
+
+	active := len(peers) >= 2
+	payload := map[string]any{
+		"type":   "voice_status",
+		"active": active,
+		"peers":  peers,
+	}
+	for _, p := range targets {
+		p.sendJSON(payload)
+	}
 }
 
 func (h *LobbyHub) listWaitingRooms() []RoomSummary {

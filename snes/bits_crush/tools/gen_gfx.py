@@ -1,26 +1,60 @@
 #!/usr/bin/env python3
 """
-Generate 16-bit SNES pixel art assets for Bits Crush:
-  1. assets/arcade_font.bmp  (768x8, 16-color indexed: dark space backdrop + crisp ice-white glyphs with shadow)
-  2. assets/bg_grid.bmp      (256x256, 16-color indexed: seamless scrolling synthwave cyber-grid + starfield)
-  3. assets/sprites.bmp      (128x32, 16-color indexed: 16x16 hardware OAM sprites for packet pills, shields,
-                              DIT/DAH pads, laser bolt, 3-frame explosion, divider rail, cursor, crown)
+Generate 16-bit SNES pixel art assets for Bits Crush (Vertical Shmup Edition)
+from CC0 Kenney Pixel Shmup (assets/kenney_shmup/):
+  1. assets/arcade_font.bmp  (768x8, 16-color indexed: crisp white glyphs with dark navy outline/shadow)
+  2. assets/bg_grid.bmp      (256x256, 16-color indexed: seamless scrolling archipelago — ocean, islands,
+                              beaches, trees, villages, dirt roads, craters from Kenney tiles_packed.png)
+  3. assets/sprites.bmp      (128x128, 16-color indexed: OBJ_SIZE16_L32 sheet with 8x 32x32 aircraft
+                              sprites + 16x 16x16 lasers, 4-frame explosions, smoke, shields, reticles)
 """
-import math
 from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "assets"
+KENNEY = ASSETS / "kenney_shmup"
 
 
 def make_pal(colors: list[tuple[int, int, int]]) -> list[int]:
-    flat = []
+    flat: list[int] = []
     for r, g, b in colors[:16]:
-        flat.extend([r, g, b])
+        # Snap to 5-bit SNES BGR555 channel precision (multiples of 8)
+        flat.extend([r & 0xF8, g & 0xF8, b & 0xF8])
     while len(flat) < 256 * 3:
         flat.extend([0, 0, 0])
     return flat
+
+
+def nearest_idx(rgb: tuple[int, int, int], pal: list[tuple[int, int, int]], start: int = 1) -> int:
+    r, g, b = rgb
+    best_i = start
+    best_d = 1 << 30
+    for i in range(start, len(pal)):
+        pr, pg, pb = pal[i]
+        d = (r - pr) * (r - pr) * 2 + (g - pg) * (g - pg) * 3 + (b - pb) * (b - pb)
+        if d < best_d:
+            best_d = d
+            best_i = i
+    return best_i
+
+
+def blit_rgba_to_indexed(
+    src_rgba: Image.Image,
+    dst_px,
+    dst_x: int,
+    dst_y: int,
+    pal: list[tuple[int, int, int]],
+    alpha_thresh: int = 128,
+    start_idx: int = 1,
+) -> None:
+    sp = src_rgba.load()
+    sw, sh = src_rgba.size
+    for y in range(sh):
+        for x in range(sw):
+            r, g, b, a = sp[x, y]
+            if a >= alpha_thresh:
+                dst_px[dst_x + x, dst_y + y] = nearest_idx((r, g, b), pal, start=start_idx)
 
 
 def gen_arcade_font() -> None:
@@ -29,333 +63,320 @@ def gen_arcade_font() -> None:
     sp = src.load()
 
     out = Image.new("P", (w, h), 0)
-    # Index 0 = deep space indigo (SNES CGRAM 0 backdrop + transparent on BG0)
-    # Index 1 = crisp ice-white glyph foreground
-    # Index 2 = deep dark-purple drop shadow for contrast over gold cards
+    # High-contrast 16-bit arcade HUD font: bright white/gold glyphs with dark navy shadow/outline
     pal = [
-        (8, 4, 24),       # 0: deep cosmos indigo (backdrop)
-        (244, 252, 255),  # 1: bright ice white
-        (16, 8, 48),      # 2: drop shadow
-        (255, 216, 64),   # 3: gold
+        (32, 128, 192),   # 0: transparent on BG0 (backdrop ocean blue)
+        (248, 248, 255),  # 1: crisp pure white foreground
+        (16, 20, 40),     # 2: deep navy outline/shadow for readability over bright ocean/islands
+        (255, 224, 72),   # 3: bright arcade gold
     ]
     out.putpalette(make_pal(pal))
     op = out.load()
 
-    # Copy glyphs and add 1px bottom-right shadow inside each 8x8 tile
     for tile in range(w // 8):
         tx = tile * 8
+        # First pass: dark outline around every lit glyph pixel (within 8x8 tile bounds)
+        for y in range(8):
+            for x in range(8):
+                if sp[tx + x, y] != 0:
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            nx, ny = x + dx, y + dy
+                            if 0 <= nx < 8 and 0 <= ny < 8 and sp[tx + nx, ny] == 0:
+                                op[tx + nx, ny] = 2
+        # Second pass: bright white glyph core
         for y in range(8):
             for x in range(8):
                 if sp[tx + x, y] != 0:
                     op[tx + x, y] = 1
-                    if x + 1 < 8 and y + 1 < 8 and sp[tx + x + 1, y + 1] == 0:
-                        op[tx + x + 1, y + 1] = 2
 
     out.save(ASSETS / "arcade_font.bmp")
 
 
-def gen_bg_grid() -> None:
-    """256x256 seamless scrolling synthwave neon grid + twinkling stars."""
-    w, h = 256, 256
-    im = Image.new("P", (w, h), 0)
+def gen_bg_world() -> None:
+    """256x256 (16x16 tiles of 16x16px) seamless scrolling Pacific Archipelago from Kenney Pixel Shmup."""
+    tiles = Image.open(KENNEY / "Tilemap" / "tiles_packed.png") if (KENNEY / "Tilemap").exists() else Image.open(KENNEY / "tiles_packed.png")
+    tiles = tiles.convert("RGBA")
+
+    def get_tile(cx: int, cy: int) -> Image.Image:
+        return tiles.crop((cx * 16, cy * 16, (cx + 1) * 16, (cy + 1) * 16))
+
+    # Curated 16-color SNES palette tailored to Kenney's lush ocean/island/village palette
+    # (Slightly richer Pacific blue ocean so white HUD & yellow lasers pop dramatically!)
     pal = [
-        (8, 4, 24),       # 0: deep cosmos indigo
-        (14, 7, 38),      # 1: dark violet band
-        (22, 11, 56),     # 2: mid-dark purple
-        (36, 20, 88),     # 3: grid outer glow
-        (56, 32, 136),    # 4: grid core indigo
-        (92, 52, 208),    # 5: bright violet grid highlight
-        (152, 56, 224),   # 6: neon purple accent
-        (232, 48, 168),   # 7: hot magenta node
-        (24, 128, 176),   # 8: dim cyan glow
-        (40, 224, 248),   # 9: electric cyan node / star
-        (168, 244, 255),  # 10: bright ice-cyan star core
-        (255, 255, 255),  # 11: pure white sparkle
-        (104, 88, 168),   # 12: distant lavender star
-        (48, 24, 108),    # 13: subtle horizon band
-        (28, 14, 68),     # 14: subtle scanline
-        (255, 208, 64),   # 15: warm gold distant star
+        (40, 136, 192),   # 0: rich Pacific ocean blue (replaces Kenney's pale cyan water)
+        (56, 160, 216),   # 1: lighter ocean shimmer / shallow water
+        (224, 244, 248),  # 2: coastal seafoam white
+        (248, 224, 136),  # 3: sunny beach sand
+        (224, 168, 88),   # 4: warm sand / dirt edge
+        (168, 208, 72),   # 5: bright island grass
+        (128, 176, 56),   # 6: mid grass / tree canopy
+        (64, 112, 56),    # 7: deep forest green
+        (40, 56, 64),     # 8: dark pixel-art outline
+        (192, 128, 88),   # 9: dirt road / clay highland
+        (152, 96, 64),    # 10: dark soil / crater shadow
+        (232, 80, 48),    # 11: red village roof
+        (48, 168, 232),   # 12: blue coastal roof / flag
+        (248, 248, 248),  # 13: pure white highlight
+        (120, 136, 152),  # 14: steel bridge / radar pad
+        (248, 192, 64),   # 15: warm golden dock / roof trim
     ]
+
+    # Map Kenney's pale ocean color (218, 243, 245) -> our richer Pacific ocean blue (40, 136, 192)
+    # while keeping foam white (255, 255, 255) crisp!
+    def remap_terrain_tile(tile_im: Image.Image) -> Image.Image:
+        out = tile_im.copy()
+        p = out.load()
+        for y in range(16):
+            for x in range(16):
+                r, g, b, a = p[x, y]
+                if a < 128:
+                    continue
+                # Kenney's water is roughly (214..228, 238..248, 242..252)
+                if 205 <= r <= 232 and 232 <= g <= 250 and 236 <= b <= 252:
+                    p[x, y] = (40, 136, 192, 255)
+        return out
+
+    # 16x16 grid of 16x16px tiles = 256x256 seamless scrolling archipelago!
+    # Water tile: (6,3); Green island 3x3: cols 1..3, rows 3..5; Brown island 3x3: cols 7..9, rows 3..5
+    # Mini islands: (4,5) grass, (5,5) dots, (10,5) rocky; Trees: (0,3) bush, (0,4) tree, (0,5) twin trees
+    # Red house: (0,6); Blue house: (6,6); Dirt road/patch: (2,4) grass center, (3,9) crater
+    W = (6, 3)   # Ocean
+    G_TL, G_T, G_TR = (1, 3), (2, 3), (3, 3)
+    G_L,  G_C, G_R  = (1, 4), (2, 4), (3, 4)
+    G_BL, G_B, G_BR = (1, 5), (2, 5), (3, 5)
+    B_TL, B_T, B_TR = (7, 3), (8, 3), (9, 3)
+    B_L,  B_C, B_R  = (7, 4), (8, 4), (9, 4)
+    B_BL, B_B, B_BR = (7, 5), (8, 5), (9, 5)
+    MINI_G, DOTS_G, MINI_B = (4, 5), (5, 5), (10, 5)
+    TREE1, TREE2, BUSH = (0, 4), (0, 5), (0, 3)
+    BTREE1, BTREE2 = (6, 4), (6, 5)
+    RHOUSE, BHOUSE, CRATER, DOCK = (0, 6), (6, 6), (3, 9), (1, 9)
+
+    grid = [
+        [W,    W,    W,    W,    W,    W,    DOTS_G, W,    W,    W,    B_TL, B_T,  B_T,  B_TR, W,    W   ],
+        [W,    G_TL, G_T,  G_T,  G_TR, W,    W,      W,    W,    W,    B_L,  BTREE1,B_C, B_R,  W,    W   ],
+        [W,    G_L,  TREE2,RHOUSE,G_R, W,    W,      W,    W,    W,    B_L,  BHOUSE,BTREE2,B_R,W,    W   ],
+        [W,    G_L,  G_C,  DOCK, G_R,  W,    W,      MINI_G,W,   W,    B_BL, B_B,  B_B,  B_BR, W,    W   ],
+        [W,    G_BL, G_B,  G_B,  G_BR, W,    W,      W,    W,    W,    W,    W,    W,    W,    W,    W   ],
+        [W,    W,    W,    W,    W,    W,    W,      W,    W,    W,    W,    W,    DOTS_G,W,   W,    W   ],
+        [W,    W,    MINI_B,W,   W,    G_TL, G_T,    G_T,  G_T,  G_TR, W,    W,    W,    W,    W,    W   ],
+        [W,    W,    W,    W,    W,    G_L,  TREE1,  RHOUSE,TREE2,G_R, W,    W,    W,    W,    W,    W   ],
+        [W,    W,    W,    W,    W,    G_L,  BUSH,   CRATER,G_C, G_R,  W,    W,    W,    MINI_G,W,   W   ],
+        [W,    W,    W,    W,    W,    G_BL, G_B,    G_B,  G_B,  G_BR, W,    W,    W,    W,    W,    W   ],
+        [W,    W,    W,    W,    W,    W,    W,      W,    W,    W,    W,    W,    W,    W,    W,    W   ],
+        [B_TL, B_T,  B_TR, W,    W,    W,    W,      W,    W,    W,    G_TL, G_T,  G_T,  G_T,  G_TR, W   ],
+        [B_L,  BTREE1,B_R, W,    W,    MINI_G,W,     W,    W,    W,    G_L,  TREE2,RHOUSE,TREE1,G_R, W   ],
+        [B_L,  BHOUSE,B_R, W,    W,    W,    W,      W,    W,    W,    G_L,  DOCK, G_C,  BUSH, G_R,  W   ],
+        [B_BL, B_B,  B_BR, W,    W,    W,    W,      DOTS_G,W,   W,    G_BL, G_B,  G_B,  G_B,  G_BR, W   ],
+        [W,    W,    W,    W,    W,    W,    W,      W,    W,    W,    W,    W,    W,    W,    W,    W   ],
+    ]
+
+    im = Image.new("P", (256, 256), 0)
     im.putpalette(make_pal(pal))
     px = im.load()
 
-    # Subtle vertical-tiling cosmic nebula wave
-    for y in range(h):
-        band = math.sin(2.0 * math.pi * y / 128.0)
-        for x in range(w):
-            v = band * 0.5 + math.sin(2.0 * math.pi * x / 256.0) * 0.5
-            if v > 0.45:
-                px[x, y] = 2
-            elif v > 0.0:
-                px[x, y] = 1
-            else:
-                px[x, y] = 0
+    for gy in range(16):
+        for gx in range(16):
+            tcx, tcy = grid[gy][gx]
+            t = remap_terrain_tile(get_tile(tcx, tcy))
+            blit_rgba_to_indexed(t, px, gx * 16, gy * 16, pal, alpha_thresh=128, start_idx=0)
 
-    # Neon synthwave grid (32x32 spacing, seamless 256x256)
-    for y in range(h):
-        gy = y % 32
-        for x in range(w):
-            gx = x % 32
-            on_v = (gx == 0)
-            on_h = (gy == 0)
-            near_v = (gx == 1 or gx == 31)
-            near_h = (gy == 1 or gy == 31)
-            if on_v and on_h:
-                px[x, y] = 9 if ((x // 32 + y // 32) % 2 == 0) else 7
-            elif on_v or on_h:
-                px[x, y] = 5 if (x % 64 == 0 or y % 64 == 0) else 4
-            elif near_v or near_h:
-                if px[x, y] < 3:
-                    px[x, y] = 3
-
-    # Deterministic pixel starfield (twinkling cyan, lavender, gold, white sparkles)
-    rng = 0xBEEF
-    for _ in range(95):
-        rng = (rng * 1103515245 + 12345) & 0x7FFFFFFF
-        sx = (rng >> 8) % w
-        rng = (rng * 1103515245 + 12345) & 0x7FFFFFFF
-        sy = (rng >> 8) % h
-        rng = (rng * 1103515245 + 12345) & 0x7FFFFFFF
-        kind = (rng >> 12) % 10
-        if kind < 5:
-            px[sx, sy] = 12
-        elif kind < 8:
-            px[sx, sy] = 9
-        elif kind == 8:
-            px[sx, sy] = 15
-        else:
-            # 4-point 16-bit sparkle
-            px[sx, sy] = 11
-            for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-                px[(sx + dx) % w, (sy + dy) % h] = 10
+    # Add subtle 16-bit ocean wave sparkles on pure ocean tiles
+    for gy in range(16):
+        for gx in range(16):
+            if grid[gy][gx] == W and ((gx * 7 + gy * 13) % 5 == 0):
+                wx = gx * 16 + ((gx * 5 + gy * 3) % 10) + 2
+                wy = gy * 16 + ((gx * 3 + gy * 7) % 10) + 3
+                px[wx, wy] = 1
+                px[wx + 1, wy] = 1
+                px[wx + 2, wy] = 1
+                if (gx + gy) % 2 == 0:
+                    px[wx + 1, wy - 1] = 2
 
     im.save(ASSETS / "bg_grid.bmp")
 
 
 def gen_sprites() -> None:
-    """128x32 16-color indexed BMP containing 16 (16x16) hardware OAM sprites."""
-    w, h = 128, 32
-    im = Image.new("P", (w, h), 0)
+    """
+    128x128 16-color indexed SNES OAM sheet (OBJ_SIZE16_L32):
+      - Rows 0..1 (y=0..63):  8 chunky 32x32 aircraft from Kenney ships_packed.png
+        Tile IDs (row_32 * 64 + col_32 * 4):
+          0:  P1 Cyan Twin-Engine Fighter (up)
+          4:  P2 Red Heavy Fighter (up)
+          8:  Enemy Green Bomber (down)
+          12: Enemy Gold Heavy Bomber (down)
+          64: Enemy Red Striker (down)
+          68: Enemy Cyan Twin-Fuselage (down)
+          72: Enemy Gold Scout (down)
+          76: Boss Steel Fortress (down)
+      - Rows 2..3 (y=64..95): 16x16 OAM sprites from Kenney tiles_packed.png
+        Row y=64 (tile IDs 128..142 step 2):
+          128: Single yellow laser bolt
+          130: Twin yellow laser bolts
+          132: Explosion frame 1 (star burst)
+          134: Explosion frame 2 (big fiery flash)
+          136: Explosion frame 3 (spinning blast)
+          138: Explosion frame 4 (spark scatter)
+          140: Smoke puff
+          142: Blue energy shield
+        Row y=80 (tile IDs 160..174 step 2):
+          160: Depleted shield outline
+          162: DIT single missile pod
+          164: DAH twin missile pod
+          166: Target lock-on reticle
+          168: Medkit icon
+          170: Power-up 'P' badge (combo crown)
+          172: 2P split-screen steel/amber radar divider rail
+          174: Menu cursor flame arrow (pointing right)
+    """
+    ships = Image.open(KENNEY / "ships_packed.png").convert("RGBA")
+    tiles = Image.open(KENNEY / "tiles_packed.png").convert("RGBA")
+
+    def get_ship(cx: int, cy: int, flip_down: bool = False) -> Image.Image:
+        s = ships.crop((cx * 32, cy * 32, (cx + 1) * 32, (cy + 1) * 32))
+        return s.rotate(180) if flip_down else s
+
+    def get_tile(cx: int, cy: int, rotate: int = 0) -> Image.Image:
+        t = tiles.crop((cx * 16, cy * 16, (cx + 1) * 16, (cy + 1) * 16))
+        return t.rotate(rotate) if rotate else t
+
+    # Rich 16-color sprite palette covering cyan/red/green/gold/steel aircraft + fiery explosions
     pal = [
         (0, 0, 0),        # 0: transparent
-        (16, 10, 44),     # 1: dark midnight card interior
-        (36, 22, 84),     # 2: card inner shade
-        (140, 68, 8),     # 3: gold dark shadow
-        (224, 148, 24),   # 4: gold mid body
-        (255, 212, 56),   # 5: bright gold highlight
-        (255, 248, 168),  # 6: gold specular cream
-        (0, 104, 168),    # 7: cyan dark shadow
-        (24, 200, 244),   # 8: electric cyan body
-        (160, 248, 255),  # 9: cyan specular highlight
-        (144, 12, 88),    # 10: magenta dark shadow
-        (244, 40, 160),   # 11: hot magenta body
-        (255, 168, 224),  # 12: magenta highlight
-        (224, 40, 32),    # 13: plasma red
-        (255, 128, 32),   # 14: fiery orange
-        (255, 255, 255),  # 15: pure white
+        (40, 48, 64),     # 1: dark outline navy-slate (Kenney's signature outline)
+        (112, 128, 152),  # 2: steel mid grey
+        (184, 192, 208),  # 3: steel bright silver
+        (248, 248, 248),  # 4: pure white specular
+        (24, 168, 232),   # 5: cyan fighter body
+        (80, 224, 248),   # 6: cyan bright wing highlight
+        (232, 72, 40),    # 7: crimson red fighter body
+        (248, 128, 64),   # 8: orange-red highlight / fire
+        (160, 208, 48),   # 9: lime-green bomber body
+        (104, 152, 40),   # 10: olive-green bomber shadow
+        (248, 184, 24),   # 11: gold bomber / laser core
+        (248, 232, 88),   # 12: bright yellow explosion / laser glow
+        (192, 120, 16),   # 13: dark gold / amber shadow
+        (16, 104, 168),   # 14: deep blue shield shadow
+        (152, 40, 24),    # 15: deep crimson shadow
     ]
+
+    im = Image.new("P", (128, 128), 0)
     im.putpalette(make_pal(pal))
     px = im.load()
 
-    def put(tx: int, ty: int, x: int, y: int, c: int) -> None:
-        if 0 <= x < 16 and 0 <= y < 16:
-            px[tx * 16 + x, ty * 16 + y] = c
-
-    # --- Tile (0,0), (1,0), (2,0): Glowing 3D Gold Packet Card (Left, Mid, Right) ---
-    for part in range(3):
-        for y in range(1, 15):
-            for x in range(16):
-                # Rounded corners on left (part 0) and right (part 2)
-                if part == 0 and x < 3:
-                    if (y in (1, 14) and x < 3) or (y in (2, 13) and x < 2) or (y in (3, 12) and x < 1):
-                        continue
-                if part == 2 and x > 12:
-                    if (y in (1, 14) and x > 12) or (y in (2, 13) and x > 13) or (y in (3, 12) and x > 14):
-                        continue
-                # Border vs interior
-                is_top = (y == 1)
-                is_top2 = (y == 2)
-                is_bot = (y == 14)
-                is_bot2 = (y == 13)
-                is_left = (part == 0 and x in (0, 1) and 4 <= y <= 11) or (part == 0 and ((y == 2 and x == 2) or (y == 3 and x == 1) or (y == 12 and x == 1) or (y == 13 and x == 2)))
-                is_right = (part == 2 and x in (14, 15) and 4 <= y <= 11) or (part == 2 and ((y == 2 and x == 13) or (y == 3 and x == 14) or (y == 12 and x == 14) or (y == 13 and x == 13)))
-                if is_top:
-                    c = 6
-                elif is_top2:
-                    c = 5
-                elif is_bot:
-                    c = 3
-                elif is_bot2:
-                    c = 4
-                elif is_left:
-                    c = 5 if y < 8 else 4
-                elif is_right:
-                    c = 4 if y < 8 else 3
-                else:
-                    c = 2 if y in (3, 4) else 1
-                put(part, 0, x, y, c)
-        # Subtle glowing cyan signal pips along bottom rim
-        if part == 1:
-            for pip_x in (3, 7, 11):
-                put(part, 0, pip_x, 12, 8)
-                put(part, 0, pip_x + 1, 12, 9)
-
-    # --- Tile (3,0): 3D Cyan Energy Shield ---
-    for y in range(1, 15):
-        half_w = 6 if y < 8 else max(1, 6 - (y - 7))
-        for x in range(8 - half_w, 8 + half_w):
-            if y == 1 or x == 8 - half_w:
-                c = 9
-            elif x == 8 + half_w - 1 or y >= 13:
-                c = 7
-            elif y <= 4 and x < 8:
-                c = 15 if (x == 5 and y == 3) else 9
-            else:
-                c = 8
-            put(3, 0, x, y, c)
-
-    # --- Tile (4,0): Depleted Shield Outline ---
-    for y in range(1, 15):
-        half_w = 6 if y < 8 else max(1, 6 - (y - 7))
-        for x in range(8 - half_w, 8 + half_w):
-            if y == 1 or x == 8 - half_w or x == 8 + half_w - 1 or y == 14:
-                put(4, 0, x, y, 2)
-            else:
-                put(4, 0, x, y, 1)
-
-    # --- Tile (5,0): Glowing Cyan DIT Pad (dot) ---
-    for y in range(2, 14):
-        for x in range(1, 15):
-            if (x in (1, 14) and y in (2, 13)):
-                continue
-            if y == 2 or x == 1:
-                c = 9
-            elif y == 13 or x == 14:
-                c = 7
-            else:
-                c = 8
-            put(5, 0, x, y, c)
-    # Bright white dot in center
-    for dy in range(-2, 3):
-        for dx in range(-2, 3):
-            if dx * dx + dy * dy <= 5:
-                put(5, 0, 8 + dx, 8 + dy, 15)
-
-    # --- Tile (6,0): Glowing Hot-Magenta DAH Pad (dash) ---
-    for y in range(2, 14):
-        for x in range(1, 15):
-            if (x in (1, 14) and y in (2, 13)):
-                continue
-            if y == 2 or x == 1:
-                c = 12
-            elif y == 13 or x == 14:
-                c = 10
-            else:
-                c = 11
-            put(6, 0, x, y, c)
-    # Bright white dash in center
-    for y in range(7, 10):
-        for x in range(4, 12):
-            put(6, 0, x, y, 15)
-
-    # --- Tile (7,0): Neon Gold Menu Cursor Chevron ---
-    for y in range(2, 14):
-        dist = abs(y - 8)
-        tip = 13 - dist
-        tail = 3 + dist // 2
-        for x in range(tail, tip + 1):
-            c = 15 if x == tip else (6 if y < 8 else (5 if x > tail + 1 else 4))
-            put(7, 0, x, y, c)
-
-    # --- Tile (0,1): Plasma Laser Bolt ---
-    for y in range(0, 16):
-        for x in range(5, 11):
-            if x in (7, 8):
-                c = 15
-            elif x in (6, 9):
-                c = 9
-            else:
-                c = 8 if y % 2 == 0 else 11
-            put(0, 1, x, y, c)
-
-    # --- Tile (1,1): Explosion Frame 1 (tight bright starburst) ---
-    for y in range(16):
-        for x in range(16):
-            d = math.hypot(x - 7.5, y - 7.5)
-            if d < 2.8:
-                put(1, 1, x, y, 15)
-            elif d < 4.8:
-                put(1, 1, x, y, 6)
-            elif d < 6.4 and ((x + y) % 2 == 0):
-                put(1, 1, x, y, 5)
-
-    # --- Tile (2,1): Explosion Frame 2 (expanding neon cyan/magenta ring) ---
-    for y in range(16):
-        for x in range(16):
-            d = math.hypot(x - 7.5, y - 7.5)
-            if 5.0 <= d <= 7.2:
-                put(2, 1, x, y, 9 if (x + y) % 2 == 0 else 11)
-            elif 3.0 <= d < 5.0:
-                put(2, 1, x, y, 6)
-            elif d < 2.0:
-                put(2, 1, x, y, 15)
-
-    # --- Tile (3,1): Explosion Frame 3 (scattering sparks) ---
-    sparks = [(2, 3, 9), (13, 2, 6), (1, 11, 11), (14, 12, 9), (7, 1, 15), (8, 14, 5), (3, 7, 12), (12, 8, 8)]
-    for sx, sy, c in sparks:
-        put(3, 1, sx, sy, c)
-        put(3, 1, sx + 1, sy, c)
-
-    # --- Tile (4,1): 2P Center Neon Divider Rail ---
-    for y in range(16):
-        put(4, 1, 6, y, 7)
-        put(4, 1, 7, y, 8 if y % 4 != 0 else 15)
-        put(4, 1, 8, y, 9 if y % 4 == 0 else 8)
-        put(4, 1, 9, y, 10)
-
-    # --- Tile (5,1): Golden Combo Crown ---
-    crown_pts = [
-        (2, 4), (3, 5), (4, 7), (5, 7), (6, 5), (7, 3), (8, 3), (9, 5), (10, 7), (11, 7), (12, 5), (13, 4)
+    # 8x 32x32 aircraft sprites (rows 0..1)
+    plane_defs = [
+        (0, 0, get_ship(0, 0, flip_down=False)),  # 0:  P1 Cyan Twin-Engine Fighter
+        (1, 0, get_ship(1, 0, flip_down=False)),  # 4:  P2 Red Heavy Fighter
+        (2, 0, get_ship(2, 0, flip_down=True)),   # 8:  Enemy Green Bomber
+        (3, 0, get_ship(3, 0, flip_down=True)),   # 12: Enemy Gold Heavy Bomber
+        (0, 1, get_ship(1, 2, flip_down=True)),   # 64: Enemy Red Striker
+        (1, 1, get_ship(0, 2, flip_down=True)),   # 68: Enemy Cyan Twin-Fuselage
+        (2, 1, get_ship(3, 1, flip_down=True)),   # 72: Enemy Gold Scout
+        (3, 1, get_ship(2, 3, flip_down=True)),   # 76: Boss Steel Fortress
     ]
-    for x, top_y in crown_pts:
-        for y in range(top_y, 13):
-            c = 6 if y == top_y else (5 if y < 10 else (4 if y < 12 else 3))
-            put(5, 1, x, y, c)
-    put(5, 1, 7, 9, 9)
-    put(5, 1, 8, 9, 9)
+    for col, row, sprite in plane_defs:
+        blit_rgba_to_indexed(sprite, px, col * 32, row * 32, pal, alpha_thresh=128, start_idx=1)
 
-    # --- Tile (6,1): Shield Hit Red/Orange Burst ---
+    # Row y=64 (16x16 small sprites: tiles 128..142)
+    row2_defs = [
+        (0, get_tile(0, 0)),  # 128: Single laser bolt
+        (1, get_tile(1, 0)),  # 130: Twin laser bolts
+        (2, get_tile(4, 0)),  # 132: Explosion 1
+        (3, get_tile(5, 0)),  # 134: Explosion 2
+        (4, get_tile(6, 0)),  # 136: Explosion 3
+        (5, get_tile(7, 0)),  # 138: Explosion 4
+        (6, get_tile(8, 0)),  # 140: Smoke puff
+        (7, get_tile(2, 2)),  # 142: Blue energy shield
+    ]
+    for col, tile_im in row2_defs:
+        blit_rgba_to_indexed(tile_im, px, col * 16, 64, pal, alpha_thresh=128, start_idx=1)
+
+    # Row y=80 (16x16 small sprites: tiles 160..174)
+    # 160: Depleted shield (dark steel version of shield)
+    sh = get_tile(2, 2)
+    shp = sh.load()
     for y in range(16):
         for x in range(16):
-            d = math.hypot(x - 7.5, y - 7.5)
-            if d < 2.5:
-                put(6, 1, x, y, 15)
-            elif d < 5.0:
-                put(6, 1, x, y, 14)
-            elif d < 7.2 and (abs(x - 7.5) < 2.2 or abs(y - 7.5) < 2.2 or abs(abs(x - 7.5) - abs(y - 7.5)) < 1.8):
-                put(6, 1, x, y, 13)
+            r, g, b, a = shp[x, y]
+            if a >= 128:
+                px[0 * 16 + x, 80 + y] = 1 if (r < 80 and g < 80) else 2
 
-    # --- Tile (7,1): Title Sparkle ---
-    for d in range(-6, 7):
-        c = 15 if abs(d) <= 1 else (9 if abs(d) <= 3 else 8)
-        put(7, 1, 8 + d, 8, c)
-        put(7, 1, 8, 8 + d, c)
-    for dx in (-2, 2):
-        for dy in (-2, 2):
-            put(7, 1, 8 + dx, 8 + dy, 6)
+    row3_defs = [
+        (1, get_tile(0, 1)),              # 162: DIT single missile pod
+        (2, get_tile(1, 1)),              # 164: DAH twin missile pod
+        (3, get_tile(3, 2)),              # 166: Target lock-on reticle
+        (4, get_tile(0, 2)),              # 168: Medkit icon
+        (5, get_tile(1, 2)),              # 170: Power-up 'P' badge
+        (7, get_tile(3, 0, rotate=-90)),  # 174: Menu cursor arrow pointing right
+    ]
+    for col, tile_im in row3_defs:
+        blit_rgba_to_indexed(tile_im, px, col * 16, 80, pal, alpha_thresh=128, start_idx=1)
+
+    # 172 (col 6, y=80): Crisp shaded steel & amber radar divider rail for 2P split screen
+    dx0, dy0 = 6 * 16, 80
+    for y in range(16):
+        px[dx0 + 5, dy0 + y] = 1
+        px[dx0 + 6, dy0 + y] = 2
+        px[dx0 + 7, dy0 + y] = 11 if (y % 4 < 2) else 3
+        px[dx0 + 8, dy0 + y] = 12 if (y % 4 < 2) else 2
+        px[dx0 + 9, dy0 + y] = 1
 
     im.save(ASSETS / "sprites.bmp")
 
 
-def main() -> None:
-    gen_arcade_font()
-    gen_bg_grid()
-    gen_sprites()
-    print("Generated 16-bit SNES graphics assets:")
-    for name in ("arcade_font.bmp", "bg_grid.bmp", "sprites.bmp"):
-        p = ASSETS / name
-        print(f"  {name}: {p.stat().st_size} bytes")
+def render_preview() -> None:
+    """Render a 256x224 pixel-exact preview of 2P split-screen gameplay to /tmp/snes_preview.png."""
+    bg = Image.open(ASSETS / "bg_grid.bmp").convert("RGBA")
+    spr = Image.open(ASSETS / "sprites.bmp").convert("RGBA")
+    # Make palette index 0 transparent on sprites
+    spr_p = Image.open(ASSETS / "sprites.bmp")
+    sp_idx = spr_p.load()
+    sp_rgba = spr.load()
+    for y in range(spr.height):
+        for x in range(spr.width):
+            if sp_idx[x, y] == 0:
+                sp_rgba[x, y] = (0, 0, 0, 0)
+
+    canvas = bg.crop((0, 0, 256, 224)).copy()
+
+    def blit_32(col: int, row: int, x: int, y: int) -> None:
+        tile = spr.crop((col * 32, row * 32, (col + 1) * 32, (row + 1) * 32))
+        canvas.alpha_composite(tile, (x, y))
+
+    def blit_16(col: int, row: int, x: int, y: int) -> None:
+        tile = spr.crop((col * 16, row * 16, (col + 1) * 16, (row + 1) * 16))
+        canvas.alpha_composite(tile, (x, y))
+
+    # Divider rail
+    for y in range(0, 224, 16):
+        blit_16(6, 5, 120, y)
+
+    # P1 & P2 fighters at bottom
+    blit_32(0, 0, 44, 152)   # P1 Cyan Fighter
+    blit_32(1, 0, 178, 152)  # P2 Red Fighter
+
+    # Enemy bombers descending
+    blit_32(2, 0, 12, 44)    # Green bomber
+    blit_32(3, 0, 68, 86)    # Gold bomber
+    blit_32(0, 1, 148, 52)   # Red striker
+    blit_32(3, 1, 198, 96)   # Steel fortress
+
+    # Twin laser + fiery explosion + reticle + shields
+    blit_16(1, 4, 52, 124)   # Twin laser
+    blit_16(3, 4, 76, 94)    # Explosion 2
+    blit_16(3, 5, 76, 94)    # Lock-on reticle
+    for i in range(3):
+        blit_16(7, 4, 4 + i * 16, 14)
+        blit_16(7, 4, 140 + i * 16, 14)
+
+    canvas.resize((512, 448), Image.NEAREST).save("/tmp/snes_preview.png")
 
 
 if __name__ == "__main__":
-    main()
+    gen_arcade_font()
+    gen_bg_world()
+    gen_sprites()
+    render_preview()
+    print("Generated SNES Shmup assets: arcade_font.bmp, bg_grid.bmp, sprites.bmp + /tmp/snes_preview.png")

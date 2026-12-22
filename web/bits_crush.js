@@ -3,6 +3,7 @@
 // Strict CSP compliant (zero innerHTML, zero inline styles, zero TTS/speechSynthesis).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
+import { createVoiceChatController } from './voice_chat.js?v=20261222.233';
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
@@ -4014,6 +4015,8 @@ function sendLobby(payload) {
   return false;
 }
 
+const voiceChat = createVoiceChatController({ sendSignal: sendLobby, onStatusChange: setLobbyMsg });
+
 function connectLobby(explicitUrl) {
   const base = (explicitUrl != null ? explicitUrl : ($('bcx-lobby-server')?.value || '')).trim().replace(/\/+$/, '') || getServerBaseUrl();
   if (!base) {
@@ -4044,6 +4047,7 @@ function connectLobby(explicitUrl) {
     if (lobbyWS === ws) lobbyWS = null;
     setLobbyDot(false);
     lobbyRoom = null;
+    voiceChat.reset();
     renderLobbyView();
     setLobbyMsg('Disconnected from lobby server.', true);
   });
@@ -4064,6 +4068,7 @@ function handleLobbyMessage(msg) {
   switch (msg.type) {
     case 'welcome':
       lobbyPlayerId = msg.player_id || '';
+      voiceChat.onWelcome(lobbyPlayerId, Boolean(msg.authenticated));
       renderOpenRooms(msg.rooms || []);
       renderLobbyView();
       break;
@@ -4073,11 +4078,19 @@ function handleLobbyMessage(msg) {
     case 'room_state':
       lobbyRoom = msg.room || null;
       if ($('bcx-room-standings')) $('bcx-room-standings').hidden = true;
+      voiceChat.onRoomState(lobbyRoom);
       renderLobbyView();
+      break;
+    case 'voice_status':
+      voiceChat.onVoiceStatus(msg);
+      break;
+    case 'voice_signal':
+      voiceChat.onVoiceSignal(msg);
       break;
     case 'left':
       lobbyRoom = null;
       onlineMatchActive = false;
+      voiceChat.reset();
       if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
       renderOpenRooms(msg.rooms || []);
       renderLobbyView();
@@ -4182,7 +4195,8 @@ function renderLobbyView() {
       const left = document.createElement('span');
       left.textContent = `${p.host ? '👑 ' : '👤 '}${p.name}${p.id === lobbyPlayerId ? ' (You)' : ''}`;
       const right = document.createElement('span');
-      right.textContent = p.ready ? '✅ Ready' : '⏳ Waiting';
+      const vBadge = p.voice_allowed ? ' · 🎙️' : (p.voice_declined ? ' · 🔇' : '');
+      right.textContent = (p.ready ? '✅ Ready' : '⏳ Waiting') + vBadge;
       row.appendChild(left);
       row.appendChild(right);
       listEl.appendChild(row);
@@ -4314,6 +4328,7 @@ function closeLobbyModal() {
 function wireOnlineLobbyEvents() {
   $('bcx-online-btn')?.addEventListener('click', openLobbyModal);
   $('bcx-ov-online-btn')?.addEventListener('click', openLobbyModal);
+  voiceChat.wireUI();
   $('bcx-lobby-close')?.addEventListener('click', closeLobbyModal);
   $('bcx-lobby-connect')?.addEventListener('click', () => connectLobby($('bcx-lobby-server')?.value || ''));
   $('bcx-lobby-refresh')?.addEventListener('click', () => sendLobby({ type: 'list_rooms' }));
