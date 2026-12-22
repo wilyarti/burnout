@@ -107,7 +107,7 @@ func main() {
 	mux.HandleFunc("GET /api/leaderboard", srv.handleLeaderboard)
 	mux.HandleFunc("GET /api/replays/{id}", srv.handleGetReplay)
 
-	lobby := NewLobbyHub()
+	lobby := NewLobbyHub(srv.auth)
 	mux.HandleFunc("GET /ws/lobby", lobby.HandleWS)
 
 	if *webDir != "" {

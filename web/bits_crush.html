@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261222.229">
-<script type="module" src="bits_crush.js?v=20261222.231"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261222.233">
+<script type="module" src="bits_crush.js?v=20261222.233"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -513,10 +513,31 @@
       <div id="bcx-room-standings" class="bcx-room-standings" hidden></div>
       <div class="bcx-room-actions">
         <button id="bcx-room-ready-btn" class="bcx-btn bcx-btn-cyan" type="button">✓ Ready</button>
+        <button id="bcx-room-voice-btn" class="bcx-pill bcx-pill-cyan" type="button" hidden>🎙️ Voice Chat</button>
         <button id="bcx-room-start-btn" class="bcx-btn bcx-btn-candy" type="button" hidden>▶ START MATCH</button>
         <button id="bcx-room-leave-btn" class="bcx-pill" type="button">Leave</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- 🎙️ MUTUAL-CONSENT VOICE CHAT POPUP & ACTIVE BAR -->
+<div id="bcx-voice-prompt" class="bcx-voice-prompt" hidden role="dialog" aria-labelledby="bcx-voice-prompt-title">
+  <div class="bcx-voice-prompt-head">
+    <strong id="bcx-voice-prompt-title">🎙️ Voice Chat Available</strong>
+  </div>
+  <p id="bcx-voice-prompt-text" class="bcx-voice-prompt-text">Both players are signed in via dingbat.app. Allow voice chat? Neither mic turns on until both players confirm.</p>
+  <div class="bcx-voice-prompt-actions">
+    <button id="bcx-voice-allow-btn" class="bcx-btn bcx-btn-cyan" type="button">✓ Allow Voice</button>
+    <button id="bcx-voice-decline-btn" class="bcx-pill" type="button">✕ Not Now</button>
+  </div>
+</div>
+
+<div id="bcx-voice-bar" class="bcx-voice-bar" hidden role="status" aria-live="polite">
+  <span id="bcx-voice-bar-label" class="bcx-voice-bar-label">🎙️ Voice</span>
+  <div class="bcx-voice-bar-actions">
+    <button id="bcx-voice-mute-btn" class="bcx-pill bcx-pill-cyan" type="button" hidden>🔇 Mute</button>
+    <button id="bcx-voice-end-btn" class="bcx-pill bcx-voice-end-btn" type="button">✕ End</button>
   </div>
 </div>
 </body>
