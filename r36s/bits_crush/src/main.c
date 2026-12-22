@@ -1,0 +1,890 @@
+/* BURNOUT: BITS CRUSH - Native R36S Linux PortMaster Edition (640x480 60FPS)
+ * Maximum-graphics curved synthwave warp grid, SDF glowing packet cards with Morse pills,
+ * live RF oscilloscope, plasma lasers, particle explosions, Fever Burst, 1P Solo & 2P Split,
+ * 44.1 kHz stereo synthwave soundtrack + phase-accurate 600 Hz CW tones.
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
+
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "sdl2_dyn.h"
+#include "audio_synth.h"
+#include "gfx_neon.h"
+
+#define MODE_BINARY   0
+#define MODE_MORSE    1
+#define MODE_QUICKFOX 2
+
+#define MAX_PKTS      6
+#define MAX_PARTS     128
+#define MAX_LASERS    6
+#define MAX_POPUPS    12
+
+static const char *const k_morse[26] = {
+  ".-",   "-...", "-.-.", "-..",  ".",    "..-.", "--.",  "....", "..",
+  ".---", "-.-",  ".-..", "--",   "-.",   "---",  ".--.", "--.-", ".-.",
+  "...",  "-",    "..-",  "...-", ".--",  "-..-", "-.--", "--.."
+};
+
+static const char k_quickfox[] = "THEQUICKBROWNFOXJUMPSOVERTHELAZYDOG";
+static const char *const k_mode_names[3] = { "BINARY", "MORSE TX", "QUICK FOX" };
+
+typedef struct {
+  int active;
+  int lane;       /* 0..2 */
+  int value;      /* 1..255 or 'A'..'Z' */
+  int is_boss;
+  float x, y;
+  float speed;
+  float spawn_t;
+} pkt_t;
+
+typedef struct {
+  int active;
+  float x, y, vx, vy;
+  float life, max_life;
+  uint8_t r, g, b;
+  float size;
+} particle_t;
+
+typedef struct {
+  int active;
+  float x0, y0, x1, y1;
+  float life;
+  uint8_t r, g, b;
+} laser_t;
+
+typedef struct {
+  int active;
+  float x, y;
+  float life;
+  char text[16];
+  uint8_t r, g, b;
+} popup_t;
+
+typedef struct {
+  int mode;
+  int alive;
+  int shields;
+  int level;
+  int clears;
+  int combo;
+  int max_combo;
+  int score;
+  float fever;        /* 0..100 */
+  float fever_flash;
+  float shake;
+  float hit_flash;
+  float dit_glow;
+  float dah_glow;
+
+  uint32_t rng;
+  float spawn_cd;
+  float morse_cd;
+
+  int reg_val;
+  int typed_len;
+  char morse_buf[8];
+  int morse_len;
+
+  int fox_pos;
+  int fox_loops;
+
+  pkt_t pkts[MAX_PKTS];
+  particle_t parts[MAX_PARTS];
+  laser_t lasers[MAX_LASERS];
+  popup_t popups[MAX_POPUPS];
+} player_t;
+
+static player_t g_p[2];
+static int g_state = 0;       /* 0 = Title, 1 = Playing, 2 = Game Over */
+static int g_two_player = 0;  /* Default 1P Solo on handheld R36S; toggleable to 2P Split */
+static int g_mode = MODE_MORSE;
+static int g_menu_row = 0;
+static float g_time = 0.0f;
+
+static uint32_t rng_next(player_t *p) {
+  p->rng = p->rng * 1664525u + 1013904223u;
+  return p->rng >> 16;
+}
+
+static char decode_morse(const char *buf, int len) {
+  if (len <= 0 || len > 5) return 0;
+  for (int i = 0; i < 26; i++) {
+    if ((int)strlen(k_morse[i]) == len && memcmp(k_morse[i], buf, (size_t)len) == 0) {
+      return (char)('A' + i);
+    }
+  }
+  return 0;
+}
+
+static void spawn_explosion(player_t *p, float x, float y, uint8_t r, uint8_t g, uint8_t b, int count) {
+  int spawned = 0;
+  for (int i = 0; i < MAX_PARTS && spawned < count; i++) {
+    if (!p->parts[i].active) {
+      float ang = ((float)(rng_next(p) % 360)) * ((float)M_PI / 180.0f);
+      float spd = 55.0f + (float)(rng_next(p) % 190);
+      p->parts[i].active = 1;
+      p->parts[i].x = x;
+      p->parts[i].y = y;
+      p->parts[i].vx = cosf(ang) * spd;
+      p->parts[i].vy = sinf(ang) * spd - 35.0f;
+      p->parts[i].max_life = 0.35f + (float)(rng_next(p) % 35) * 0.01f;
+      p->parts[i].life = p->parts[i].max_life;
+      p->parts[i].r = (spawned % 3 == 0) ? 255 : r;
+      p->parts[i].g = (spawned % 3 == 0) ? 250 : g;
+      p->parts[i].b = (spawned % 3 == 0) ? 200 : b;
+      p->parts[i].size = (spawned % 4 == 0) ? 3.0f : 1.8f;
+      spawned++;
+    }
+  }
+}
+
+static void spawn_laser(player_t *p, float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b) {
+  for (int i = 0; i < MAX_LASERS; i++) {
+    if (!p->lasers[i].active) {
+      p->lasers[i].active = 1;
+      p->lasers[i].x0 = x0; p->lasers[i].y0 = y0;
+      p->lasers[i].x1 = x1; p->lasers[i].y1 = y1;
+      p->lasers[i].life = 0.22f;
+      p->lasers[i].r = r; p->lasers[i].g = g; p->lasers[i].b = b;
+      return;
+    }
+  }
+}
+
+static void spawn_popup(player_t *p, float x, float y, const char *txt, uint8_t r, uint8_t g, uint8_t b) {
+  for (int i = 0; i < MAX_POPUPS; i++) {
+    if (!p->popups[i].active) {
+      p->popups[i].active = 1;
+      p->popups[i].x = x;
+      p->popups[i].y = y;
+      p->popups[i].life = 0.85f;
+      snprintf(p->popups[i].text, sizeof(p->popups[i].text), "%s", txt);
+      p->popups[i].r = r; p->popups[i].g = g; p->popups[i].b = b;
+      return;
+    }
+  }
+}
+
+static void player_init(player_t *p, int mode, uint32_t seed) {
+  memset(p, 0, sizeof(*p));
+  p->mode = mode;
+  p->alive = 1;
+  p->shields = 3;
+  p->level = 1;
+  p->rng = seed ? seed : 0x5EED1234u;
+  p->spawn_cd = 0.25f;
+}
+
+static float board_lane_x(int bx, int bw, int lane) {
+  return (float)bx + ((float)lane + 0.5f) * ((float)bw / 3.0f);
+}
+
+static void spawn_packet(player_t *p, int bx, int bw) {
+  int slot = -1;
+  for (int i = 0; i < MAX_PKTS; i++) {
+    if (!p->pkts[i].active) { slot = i; break; }
+  }
+  if (slot < 0) return;
+
+  int lane = (int)(rng_next(p) % 3);
+  int boss = (p->clears > 0 && (p->clears % 8) == 7);
+  int val;
+  if (p->mode == MODE_BINARY) {
+    int bits = 3 + (p->level > 5 ? 5 : p->level);
+    int mask = (1 << bits) - 1;
+    val = 1 + (int)(rng_next(p) % (uint32_t)mask);
+  } else {
+    /* Progressive Morse alphabet unlock */
+    static const char *const k_unlock = "ETIANMSURWDKGOHVFLPJBXCYZQ";
+    int pool = 6 + p->level * 4;
+    if (pool > 26) pool = 26;
+    val = (int)k_unlock[rng_next(p) % (uint32_t)pool];
+  }
+
+  pkt_t *pk = &p->pkts[slot];
+  pk->active = 1;
+  pk->lane = lane;
+  pk->value = val;
+  pk->is_boss = boss;
+  pk->x = board_lane_x(bx, bw, lane);
+  pk->y = 58.0f;
+  pk->speed = (32.0f + (float)p->level * 6.5f) * (boss ? 0.72f : 1.0f);
+  pk->spawn_t = g_time;
+}
+
+static void award_clear(player_t *p, int idx, float fx, float fy, int bx, int bw, int is_boss) {
+  float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
+  p->clears++;
+  p->combo++;
+  if (p->combo > p->max_combo) p->max_combo = p->combo;
+  int mult = 1 + p->combo / 4;
+  int pts = (is_boss ? 250 : 100) * mult;
+  p->score += pts;
+  p->fever += is_boss ? 34.0f : 18.0f;
+
+  int next_lv = 1 + p->clears / 7;
+  if (next_lv > p->level) p->level = next_lv;
+
+  audio_play_crush(pan, p->combo);
+  spawn_laser(p, (float)(bx + bw / 2), 348.0f, fx, fy, 40, 235, 255);
+  spawn_explosion(p, fx, fy, is_boss ? 255 : 255, is_boss ? 65 : 210, is_boss ? 160 : 50, is_boss ? 42 : 26);
+
+  char buf[16];
+  snprintf(buf, sizeof(buf), "+%d", pts);
+  spawn_popup(p, fx, fy - 12.0f, buf, 255, 235, 95);
+
+  /* Auto-trigger Fever Laser Burst at 100%! */
+  if (p->fever >= 100.0f) {
+    p->fever = 0.0f;
+    p->fever_flash = 0.65f;
+    p->shake = 7.0f;
+    audio_play_fever();
+    spawn_popup(p, (float)(bx + bw / 2), 180.0f, "LASER BURST!", 80, 245, 255);
+    for (int i = 0; i < MAX_PKTS; i++) {
+      if (p->pkts[i].active) {
+        spawn_laser(p, (float)(bx + bw / 2), 348.0f, p->pkts[i].x, p->pkts[i].y, 255, 70, 200);
+        spawn_explosion(p, p->pkts[i].x, p->pkts[i].y, 80, 245, 255, 22);
+        p->pkts[i].active = 0;
+        p->score += 120;
+      }
+    }
+  }
+}
+
+static int try_crush(player_t *p, int idx, int val, int bx, int bw) {
+  int best = -1;
+  float best_y = -1.0f;
+  for (int i = 0; i < MAX_PKTS; i++) {
+    if (p->pkts[i].active && p->pkts[i].value == val && p->pkts[i].y > best_y) {
+      best = i;
+      best_y = p->pkts[i].y;
+    }
+  }
+  if (best >= 0) {
+    float fx = p->pkts[best].x, fy = p->pkts[best].y;
+    int boss = p->pkts[best].is_boss;
+    p->pkts[best].active = 0;
+    award_clear(p, idx, fx, fy, bx, bw, boss);
+    return 1;
+  }
+  return 0;
+}
+
+static void player_submit(player_t *p, int idx, int bx, int bw) {
+  if (!p->alive) return;
+  float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
+  if (p->mode == MODE_BINARY) {
+    if (p->typed_len == 0) return;
+    if (!try_crush(p, idx, p->reg_val, bx, bw)) p->combo = 0;
+    p->reg_val = 0;
+    p->typed_len = 0;
+  } else if (p->mode == MODE_MORSE) {
+    if (p->morse_len == 0) return;
+    char ch = decode_morse(p->morse_buf, p->morse_len);
+    p->morse_len = 0;
+    p->morse_buf[0] = '\0';
+    p->morse_cd = 0.0f;
+    if (!ch || !try_crush(p, idx, (int)ch, bx, bw)) {
+      p->combo = 0;
+    }
+  } else {
+    if (p->morse_len == 0) return;
+    char ch = decode_morse(p->morse_buf, p->morse_len);
+    int qlen = (int)strlen(k_quickfox);
+    char expected = k_quickfox[p->fox_pos % qlen];
+    p->morse_len = 0;
+    p->morse_buf[0] = '\0';
+    p->morse_cd = 0.0f;
+    if (ch == expected) {
+      p->fox_pos++;
+      if (p->fox_pos >= qlen) { p->fox_pos = 0; p->fox_loops++; }
+      award_clear(p, idx, (float)(bx + bw / 2), 190.0f, bx, bw, p->fox_pos == 0);
+    } else {
+      p->combo = 0;
+      p->hit_flash = 0.35f;
+      p->shake = 5.0f;
+      audio_play_hit(pan);
+    }
+  }
+}
+
+static void player_input_dit(player_t *p, int idx, int bx, int bw) {
+  if (!p->alive) return;
+  float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
+  p->dit_glow = 1.0f;
+  audio_play_dit(pan);
+  if (p->mode == MODE_BINARY) {
+    if (p->typed_len < 8) {
+      p->reg_val = (p->reg_val << 1);
+      p->typed_len++;
+      if (try_crush(p, idx, p->reg_val, bx, bw)) {
+        p->reg_val = 0; p->typed_len = 0;
+      }
+    }
+  } else {
+    if (p->morse_len < 5) {
+      p->morse_buf[p->morse_len++] = '.';
+      p->morse_buf[p->morse_len] = '\0';
+      p->morse_cd = 0.42f;
+    }
+  }
+}
+
+static void player_input_dah(player_t *p, int idx, int bx, int bw) {
+  if (!p->alive) return;
+  float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
+  p->dah_glow = 1.0f;
+  audio_play_dah(pan);
+  if (p->mode == MODE_BINARY) {
+    if (p->typed_len < 8) {
+      p->reg_val = (p->reg_val << 1) | 1;
+      p->typed_len++;
+      if (try_crush(p, idx, p->reg_val, bx, bw)) {
+        p->reg_val = 0; p->typed_len = 0;
+      }
+    }
+  } else {
+    if (p->morse_len < 5) {
+      p->morse_buf[p->morse_len++] = '-';
+      p->morse_buf[p->morse_len] = '\0';
+      p->morse_cd = 0.42f;
+    }
+  }
+}
+
+static void player_clear(player_t *p) {
+  p->reg_val = 0; p->typed_len = 0;
+  p->morse_len = 0; p->morse_buf[0] = '\0';
+  p->morse_cd = 0.0f;
+}
+
+static void player_update(player_t *p, int idx, float dt, int bx, int bw) {
+  if (p->dit_glow > 0.0f) p->dit_glow = fmaxf(0.0f, p->dit_glow - dt * 5.0f);
+  if (p->dah_glow > 0.0f) p->dah_glow = fmaxf(0.0f, p->dah_glow - dt * 3.5f);
+  if (p->shake > 0.0f) p->shake = fmaxf(0.0f, p->shake - dt * 24.0f);
+  if (p->hit_flash > 0.0f) p->hit_flash = fmaxf(0.0f, p->hit_flash - dt * 2.5f);
+  if (p->fever_flash > 0.0f) p->fever_flash = fmaxf(0.0f, p->fever_flash - dt * 1.8f);
+
+  /* Update particles, lasers, popups even after game over */
+  for (int i = 0; i < MAX_PARTS; i++) {
+    if (!p->parts[i].active) continue;
+    p->parts[i].life -= dt;
+    if (p->parts[i].life <= 0.0f) { p->parts[i].active = 0; continue; }
+    p->parts[i].x += p->parts[i].vx * dt;
+    p->parts[i].y += p->parts[i].vy * dt;
+    p->parts[i].vy += 260.0f * dt;
+  }
+  for (int i = 0; i < MAX_LASERS; i++) {
+    if (!p->lasers[i].active) continue;
+    p->lasers[i].life -= dt;
+    if (p->lasers[i].life <= 0.0f) p->lasers[i].active = 0;
+  }
+  for (int i = 0; i < MAX_POPUPS; i++) {
+    if (!p->popups[i].active) continue;
+    p->popups[i].life -= dt;
+    if (p->popups[i].life <= 0.0f) { p->popups[i].active = 0; continue; }
+    p->popups[i].y -= 36.0f * dt;
+  }
+
+  if (!p->alive) return;
+
+  /* Auto-commit Morse on pause */
+  if (p->mode != MODE_BINARY && p->morse_len > 0 && p->morse_cd > 0.0f) {
+    p->morse_cd -= dt;
+    if (p->morse_cd <= 0.0f) player_submit(p, idx, bx, bw);
+  }
+
+  if (p->mode != MODE_QUICKFOX) {
+    p->spawn_cd -= dt;
+    if (p->spawn_cd <= 0.0f) {
+      spawn_packet(p, bx, bw);
+      float cd = 2.05f - (float)p->level * 0.14f;
+      if (cd < 0.75f) cd = 0.75f;
+      p->spawn_cd = cd;
+    }
+
+    float pan = g_two_player ? (idx == 0 ? -0.55f : 0.55f) : 0.0f;
+    for (int i = 0; i < MAX_PKTS; i++) {
+      if (!p->pkts[i].active) continue;
+      p->pkts[i].y += p->pkts[i].speed * dt;
+      if (p->pkts[i].y >= 332.0f) {
+        spawn_explosion(p, p->pkts[i].x, 336.0f, 255, 50, 70, 28);
+        p->pkts[i].active = 0;
+        p->combo = 0;
+        p->hit_flash = 0.55f;
+        p->shake = 9.0f;
+        audio_play_hit(pan);
+        if (p->shields > 0) p->shields--;
+        if (p->shields == 0) p->alive = 0;
+      }
+    }
+  }
+}
+
+/* Draw glowing Morse dot/dash pills centered under a card label (exact web Bits Crush look!) */
+static void draw_morse_pills(float cx, float cy, const char *code) {
+  int len = (int)strlen(code);
+  if (len == 0) return;
+  float total_w = 0.0f;
+  for (int i = 0; i < len; i++) {
+    total_w += (code[i] == '-') ? 16.0f : 7.0f;
+    if (i + 1 < len) total_w += 5.0f;
+  }
+  float x = cx - total_w * 0.5f;
+  for (int i = 0; i < len; i++) {
+    if (code[i] == '-') {
+      draw_neon_card(x + 8.0f, cy, 8.0f, 3.2f, 3.0f, 255, 56, 175, 255, 130, 215, 5.0f, 0.55f);
+      x += 21.0f;
+    } else {
+      draw_neon_card(x + 3.5f, cy, 3.5f, 3.2f, 3.0f, 40, 235, 255, 160, 250, 255, 5.0f, 0.55f);
+      x += 12.0f;
+    }
+  }
+}
+
+static void render_board(player_t *p, int idx, int bx, int bw) {
+  int ox = 0, oy = 0;
+  if (p->shake > 0.2f) {
+    ox = (int)(sinf(g_time * 90.0f) * p->shake);
+    oy = (int)(cosf(g_time * 75.0f) * p->shake);
+  }
+
+  /* 1. Curved 3D Synthwave Warp Grid + Starfield */
+  draw_synthwave_bg(g_time, g_audio.beat_pulse, p->fever_flash + p->fever * 0.003f, bx, bx + bw);
+
+  /* 2. Top HUD Glass Bar */
+  draw_rect_alpha(bx, 0, bw, 44, 10, 6, 28, 210);
+  draw_neon_line((float)bx, 44.0f, (float)(bx + bw), 44.0f, 80, 180, 255, 0.65f, 2);
+
+  /* 3D Energy Shields */
+  for (int i = 0; i < 3; i++) {
+    draw_shield_icon(bx + 20 + i * 24, 22, i < p->shields);
+  }
+
+  char hud[32];
+  snprintf(hud, sizeof(hud), "LV %d", p->level);
+  draw_text_centered(bx + bw / 2, 10, hud, 2, 175, 230, 255, 255);
+  snprintf(hud, sizeof(hud), "%dX", p->combo > 0 ? p->combo : 1);
+  draw_text_centered(bx + bw / 2, 28, hud, 1, 255, 120, 220, 255);
+
+  snprintf(hud, sizeof(hud), "%d", p->score);
+  draw_text(bx + bw - 12 - (int)strlen(hud) * 12, 14, hud, 2, 255, 228, 96, 255);
+
+  /* 3. Falling Glowing Packet Cards (or Quick Fox Center Stage) */
+  if (p->mode == MODE_QUICKFOX && p->alive) {
+    int qlen = (int)strlen(k_quickfox);
+    char target = k_quickfox[p->fox_pos % qlen];
+    float cx = (float)(bx + bw / 2 + ox);
+    float cy = 190.0f + oy;
+    draw_neon_card(cx, cy, 56.0f, 44.0f, 14.0f, 255, 208, 64, 40, 24, 18, 18.0f, 0.72f);
+    char chs[2] = { target, '\0' };
+    draw_text_centered((int)cx, (int)cy - 26, chs, 5, 255, 252, 230, 255);
+    draw_morse_pills(cx, cy + 24.0f, k_morse[target - 'A']);
+
+    snprintf(hud, sizeof(hud), "QUICK FOX %d/%d", p->fox_pos + 1, qlen);
+    draw_text_centered(bx + bw / 2, 92, hud, 2, 110, 235, 255, 255);
+    snprintf(hud, sizeof(hud), "LOOPS: %d", p->fox_loops);
+    draw_text_centered(bx + bw / 2, 265, hud, 2, 255, 165, 230, 255);
+  } else {
+    float card_hw = (bw >= 500) ? 54.0f : 44.0f;
+    float card_hh = 24.0f;
+    for (int i = 0; i < MAX_PKTS; i++) {
+      if (!p->pkts[i].active) continue;
+      pkt_t *pk = &p->pkts[i];
+      float cx = pk->x + ox;
+      float cy = pk->y + oy;
+
+      /* Outer glow color: Gold (standard), Crimson/Magenta (Gatekeeper), Electric Cyan (Binary) */
+      uint8_t br = 255, bg = 205, bb = 56;
+      uint8_t ir = 52,  ig = 36,  ib = 18;
+      if (pk->is_boss) {
+        br = 255; bg = 64; bb = 136;
+        ir = 64;  ig = 14; ib = 38;
+      } else if (p->mode == MODE_BINARY) {
+        br = 48;  bg = 228; bb = 255;
+        ir = 14;  ig = 40;  ib = 68;
+      }
+
+      draw_neon_card(cx, cy, card_hw, card_hh, 11.0f, br, bg, bb, ir, ig, ib, 13.0f, 0.62f);
+
+      if (p->mode == MODE_BINARY) {
+        char nb[8];
+        snprintf(nb, sizeof(nb), "%d", pk->value);
+        draw_text_centered((int)cx, (int)cy - 10, nb, 3, 240, 252, 255, 255);
+      } else {
+        char ch = (char)pk->value;
+        char cs[2] = { ch, '\0' };
+        int show_hint = (p->level <= 4);
+        draw_text_centered((int)cx, (int)cy - (show_hint ? 18 : 10), cs, 3, 255, 252, 232, 255);
+        if (show_hint && ch >= 'A' && ch <= 'Z') {
+          draw_morse_pills(cx, cy + 12.0f, k_morse[ch - 'A']);
+        }
+      }
+    }
+  }
+
+  /* 4. Plasma Laser Beams & Particle Explosions */
+  for (int i = 0; i < MAX_LASERS; i++) {
+    if (!p->lasers[i].active) continue;
+    float a = p->lasers[i].life / 0.22f;
+    draw_neon_line(p->lasers[i].x0, p->lasers[i].y0, p->lasers[i].x1, p->lasers[i].y1,
+                   p->lasers[i].r, p->lasers[i].g, p->lasers[i].b, a, 3);
+  }
+  for (int i = 0; i < MAX_PARTS; i++) {
+    if (!p->parts[i].active) continue;
+    float a = p->parts[i].life / p->parts[i].max_life;
+    draw_glow_disc(p->parts[i].x, p->parts[i].y, p->parts[i].size, p->parts[i].size * 3.0f,
+                   p->parts[i].r, p->parts[i].g, p->parts[i].b, a);
+  }
+  for (int i = 0; i < MAX_POPUPS; i++) {
+    if (!p->popups[i].active) continue;
+    uint8_t a = (uint8_t)fminf(255.0f, (p->popups[i].life / 0.85f) * 255.0f);
+    draw_text_centered((int)p->popups[i].x, (int)p->popups[i].y, p->popups[i].text, 2,
+                       p->popups[i].r, p->popups[i].g, p->popups[i].b, a);
+  }
+
+  /* 5. Live RF Oscilloscope & Fever Charge Deck (y = 342..404) */
+  draw_neon_card((float)(bx + bw / 2), 372.0f, (float)(bw / 2 - 10), 28.0f, 9.0f,
+                 48, 210, 255, 10, 12, 34, 8.0f, 0.40f);
+
+  /* Live oscilloscope waveform */
+  int sc_x0 = bx + 18, sc_w = bw - 36;
+  float prev_x = (float)sc_x0, prev_y = 374.0f;
+  for (int i = 0; i < 64; i++) {
+    float sx = (float)sc_x0 + ((float)i / 63.0f) * (float)sc_w;
+    int sidx = (g_audio.scope_pos + i * 2) & (SCOPE_SAMPLES - 1);
+    float sy = 374.0f - g_audio.scope[sidx] * 18.0f;
+    if (sy < 350.0f) sy = 350.0f;
+    if (sy > 394.0f) sy = 394.0f;
+    if (i > 0) draw_neon_line(prev_x, prev_y, sx, sy, 60, 240, 255, 0.85f, 2);
+    prev_x = sx; prev_y = sy;
+  }
+
+  /* Fever Charge Bar along top of RF deck */
+  int fbw = (int)((float)(bw - 28) * (p->fever / 100.0f));
+  if (fbw > 2) {
+    draw_rect_alpha(bx + 14, 348, fbw, 5, 255, 70, 210, 230);
+    draw_rect_alpha(bx + 14, 348, fbw, 2, 160, 250, 255, 220);
+  }
+
+  /* Live Input Buffer display inside RF deck */
+  if (p->mode == MODE_BINARY) {
+    snprintf(hud, sizeof(hud), "REG: %d (%dB)", p->reg_val, p->typed_len);
+    draw_text_centered(bx + bw / 2, 366, hud, 2, 210, 250, 255, 255);
+  } else {
+    if (p->morse_len > 0) {
+      draw_morse_pills((float)(bx + bw / 2), 374.0f, p->morse_buf);
+    } else {
+      draw_text_centered(bx + bw / 2, 367, "RF LIVE - KEY CW", 1, 130, 200, 240, 190);
+    }
+  }
+
+  /* 6. Huge Glowing DIT (Cyan) & DAH (Hot Magenta) Arcade Pads (y = 412..468) */
+  float pad_hw = (float)(bw / 4 - 12);
+  float dit_cx = (float)(bx + bw / 4);
+  float dah_cx = (float)(bx + (bw * 3) / 4);
+  float pad_cy = 442.0f;
+
+  draw_neon_card(dit_cx, pad_cy - p->dit_glow * 3.0f, pad_hw, 24.0f, 10.0f,
+                 30, 225, 255,
+                 (uint8_t)(12 + p->dit_glow * 70),
+                 (uint8_t)(95 + p->dit_glow * 120),
+                 (uint8_t)(145 + p->dit_glow * 100),
+                 10.0f + p->dit_glow * 10.0f, 0.55f + p->dit_glow * 0.45f);
+  draw_text_centered((int)dit_cx, (int)(pad_cy - 8 - p->dit_glow * 3.0f),
+                     p->mode == MODE_BINARY ? "0 (B)" : "DIT (B)", 2, 240, 255, 255, 255);
+
+  draw_neon_card(dah_cx, pad_cy - p->dah_glow * 3.0f, pad_hw, 24.0f, 10.0f,
+                 255, 42, 168,
+                 (uint8_t)(125 + p->dah_glow * 100),
+                 (uint8_t)(16 + p->dah_glow * 60),
+                 (uint8_t)(88 + p->dah_glow * 100),
+                 10.0f + p->dah_glow * 10.0f, 0.55f + p->dah_glow * 0.45f);
+  draw_text_centered((int)dah_cx, (int)(pad_cy - 8 - p->dah_glow * 3.0f),
+                     p->mode == MODE_BINARY ? "1 (A)" : "DAH (A)", 2, 255, 240, 250, 255);
+
+  /* Hit Vignette / Fever Flash */
+  if (p->hit_flash > 0.01f) {
+    draw_rect_alpha(bx, 0, bw, FB_H, 255, 25, 55, (uint8_t)(p->hit_flash * 140.0f));
+  }
+  if (p->fever_flash > 0.01f) {
+    draw_rect_alpha(bx, 0, bw, FB_H, 80, 245, 255, (uint8_t)(p->fever_flash * 110.0f));
+  }
+
+  /* Game Over Overlay */
+  if (!p->alive) {
+    draw_rect_alpha(bx, 0, bw, FB_H, 6, 4, 18, 165);
+    draw_neon_card((float)(bx + bw / 2), 210.0f, (float)(bw / 2 - 22), 68.0f, 14.0f,
+                   255, 70, 140, 24, 10, 42, 16.0f, 0.65f);
+    draw_text_centered(bx + bw / 2, 168, "SIGNAL LOST", 3, 255, 95, 155, 255);
+    snprintf(hud, sizeof(hud), "SCORE: %d", p->score);
+    draw_text_centered(bx + bw / 2, 206, hud, 2, 255, 232, 110, 255);
+    snprintf(hud, sizeof(hud), "MAX COMBO: %dX", p->max_combo);
+    draw_text_centered(bx + bw / 2, 234, hud, 2, 110, 235, 255, 255);
+    if (idx == 0) {
+      draw_text_centered(bx + bw / 2, 304, "START:RETRY  B:TITLE", 2, 220, 235, 255, 255);
+    }
+  }
+}
+
+static void render_title(void) {
+  draw_synthwave_bg(g_time, g_audio.beat_pulse, 0.0f, 0, FB_W);
+
+  /* Hero Neon Logo Card */
+  draw_neon_card(320.0f, 92.0f, 250.0f, 52.0f, 18.0f, 48, 224, 255, 16, 10, 44, 20.0f, 0.68f);
+  draw_text_centered(320, 62, "BITS CRUSH", 5, 255, 235, 110, 255);
+  draw_text_centered(320, 110, "R36S NEON ARCADE EDITION", 2, 120, 242, 255, 255);
+
+  /* Menu Options */
+  const char *labels[3] = { "PLAYERS", "MODE", "SOUNDTRACK" };
+  char vals[3][24];
+  snprintf(vals[0], sizeof(vals[0]), "%s", g_two_player ? "2P SPLIT" : "1P SOLO");
+  snprintf(vals[1], sizeof(vals[1]), "%s", k_mode_names[g_mode]);
+  snprintf(vals[2], sizeof(vals[2]), "%s", g_audio.music_on ? "SYNTHWAVE ON" : "OFF");
+
+  for (int i = 0; i < 3; i++) {
+    float cy = 192.0f + (float)i * 52.0f;
+    int sel = (g_menu_row == i);
+    draw_neon_card(320.0f, cy, 210.0f, 20.0f, 10.0f,
+                   sel ? 255 : 85, sel ? 208 : 70, sel ? 64 : 185,
+                   sel ? 46 : 16, sel ? 30 : 12, sel ? 22 : 44,
+                   sel ? 14.0f : 6.0f, sel ? 0.68f : 0.30f);
+    draw_text(136, (int)cy - 7, labels[i], 2, sel ? 255 : 175, sel ? 240 : 185, sel ? 180 : 230, 255);
+    draw_text(350, (int)cy - 7, vals[i], 2, sel ? 80 : 195, sel ? 248 : 210, 255, 255);
+  }
+
+  /* Pulsing Press Start Pill */
+  float pulse = 0.55f + 0.45f * sinf(g_time * 4.5f);
+  draw_neon_card(320.0f, 362.0f, 188.0f, 22.0f, 11.0f,
+                 255, 52, 175, 76, 14, 54, 14.0f * pulse, 0.72f * pulse);
+  draw_text_centered(320, 354, "PRESS START TO CRUSH!", 2, 255, 245, 252, 255);
+
+  /* Controls Footer */
+  draw_text_centered(320, 412, "B/LEFT/L1:DIT(0)   A/RIGHT/R1:DAH(1)", 2, 130, 235, 255, 235);
+  draw_text_centered(320, 438, "X:SUBMIT   Y:CLEAR   SELECT:MUSIC   SEL+START:EXIT", 1, 185, 175, 235, 215);
+}
+
+static void start_match(void) {
+  uint32_t seed = (uint32_t)(g_time * 10000.0f) ^ 0xA5A55A5Au;
+  player_init(&g_p[0], g_mode, seed);
+  if (g_two_player) {
+    player_init(&g_p[1], g_mode, seed);
+  } else {
+    g_p[1].alive = 0;
+  }
+  g_state = 1;
+}
+
+static void write_ppm(const char *path) {
+  FILE *f = fopen(path, "wb");
+  if (!f) return;
+  fprintf(f, "P6\n%d %d\n255\n", FB_W, FB_H);
+  for (int i = 0; i < FB_W * FB_H; i++) {
+    uint32_t p = g_fb[i];
+    uint8_t rgb[3] = { (uint8_t)((p >> 16) & 255), (uint8_t)((p >> 8) & 255), (uint8_t)(p & 255) };
+    fwrite(rgb, 1, 3, f);
+  }
+  fclose(f);
+}
+
+int main(int argc, char **argv) {
+  audio_init_state();
+
+  /* Optional headless screenshot mode for automated visual verification */
+  if (argc >= 3 && strcmp(argv[1], "--screenshot") == 0) {
+    g_two_player = 0;
+    g_mode = MODE_MORSE;
+    start_match();
+    g_p[0].score = 4850;
+    g_p[0].combo = 6;
+    g_p[0].fever = 68.0f;
+    g_p[0].level = 2;
+    spawn_packet(&g_p[0], 0, FB_W); g_p[0].pkts[0].lane = 1; g_p[0].pkts[0].x = board_lane_x(0, FB_W, 1); g_p[0].pkts[0].y = 112.0f; g_p[0].pkts[0].value = 'W';
+    spawn_packet(&g_p[0], 0, FB_W); g_p[0].pkts[1].lane = 0; g_p[0].pkts[1].x = board_lane_x(0, FB_W, 0); g_p[0].pkts[1].y = 198.0f; g_p[0].pkts[1].value = 'J';
+    spawn_packet(&g_p[0], 0, FB_W); g_p[0].pkts[2].lane = 2; g_p[0].pkts[2].x = board_lane_x(0, FB_W, 2); g_p[0].pkts[2].y = 248.0f; g_p[0].pkts[2].value = 'S'; g_p[0].pkts[2].is_boss = 1;
+    strcpy(g_p[0].morse_buf, ".-."); g_p[0].morse_len = 3;
+    g_p[0].dit_glow = 0.85f;
+    spawn_laser(&g_p[0], 320.0f, 348.0f, board_lane_x(0, FB_W, 1), 112.0f, 40, 235, 255);
+    spawn_explosion(&g_p[0], board_lane_x(0, FB_W, 1), 112.0f, 255, 210, 50, 28);
+    spawn_popup(&g_p[0], board_lane_x(0, FB_W, 1), 86.0f, "+200", 255, 235, 95);
+    for (int i = 0; i < SCOPE_SAMPLES; i++) g_audio.scope[i] = sinf((float)i * 0.45f) * 0.7f;
+    g_audio.beat_pulse = 0.65f;
+    g_time = 2.4f;
+    render_board(&g_p[0], 0, 0, FB_W);
+    write_ppm(argv[2]);
+    return 0;
+  }
+
+  if (!sdl2_load()) return 1;
+  S.SetHint("SDL_RENDER_SCALE_QUALITY", "1");
+
+  if (S.Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_JOYSTICK | SDL_INIT_GAMECONTROLLER) != 0) {
+    fprintf(stderr, "SDL_Init failed: %s\n", S.GetError());
+    return 1;
+  }
+
+  SDL_Window *win = S.CreateWindow("BURNOUT: BITS CRUSH",
+                                   SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                   FB_W, FB_H, SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP);
+  if (!win) {
+    win = S.CreateWindow("BURNOUT: BITS CRUSH",
+                         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                         FB_W, FB_H, SDL_WINDOW_SHOWN);
+  }
+  if (!win) { S.Quit(); return 1; }
+
+  S.ShowCursor(0);
+  SDL_Renderer *ren = S.CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+  if (!ren) ren = S.CreateRenderer(win, -1, 0);
+  S.RenderSetLogicalSize(ren, FB_W, FB_H);
+  SDL_Texture *tex = S.CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, FB_W, FB_H);
+
+  /* Open 44.1 kHz stereo audio */
+  SDL_AudioSpec want, have;
+  memset(&want, 0, sizeof(want));
+  want.freq = 44100;
+  want.format = AUDIO_F32SYS;
+  want.channels = 2;
+  want.samples = 512;
+  want.callback = audio_sdl_callback;
+  SDL_AudioDeviceID adev = S.OpenAudioDevice(NULL, 0, &want, &have, 0);
+  if (adev) S.PauseAudioDevice(adev, 0);
+
+  /* Open up to 2 gamepads / joysticks (R36S built-in + optional USB-C OTG P2) */
+  int32_t pad_ids[2] = { -1, -1 };
+  int npads = S.NumJoysticks();
+  for (int i = 0; i < npads && i < 2; i++) {
+    if (S.IsGameController(i)) {
+      SDL_GameController *c = S.GameControllerOpen(i);
+      if (c) pad_ids[i] = S.JoystickInstanceID(S.GameControllerGetJoystick(c));
+    } else {
+      SDL_Joystick *j = S.JoystickOpen(i);
+      if (j) pad_ids[i] = S.JoystickInstanceID(j);
+    }
+  }
+
+  int running = 1;
+  int sel_held = 0;
+  uint32_t last_ms = S.GetTicks();
+
+  while (running) {
+    uint32_t now = S.GetTicks();
+    float dt = (float)(now - last_ms) / 1000.0f;
+    if (dt > 0.05f) dt = 0.05f;
+    if (dt < 0.001f) dt = 0.016f;
+    last_ms = now;
+    g_time += dt;
+
+    SDL_Event ev;
+    while (S.PollEvent(&ev)) {
+      if (ev.type == SDL_QUIT) { running = 0; break; }
+
+      int pidx = 0;
+      int act_dit = 0, act_dah = 0, act_sub = 0, act_clr = 0;
+      int act_up = 0, act_dn = 0, act_lt = 0, act_rt = 0;
+      int act_start = 0, act_sel = 0;
+
+      if (ev.type == SDL_KEYDOWN && !ev.key.repeat) {
+        int sym = ev.key.keysym.sym;
+        if (sym == SDLK_ESCAPE) { running = 0; break; }
+        if (sym == SDLK_UP) act_up = 1;
+        if (sym == SDLK_DOWN) act_dn = 1;
+        if (sym == SDLK_LEFT || sym == SDLK_z || sym == SDLK_b) { act_lt = 1; act_dit = 1; }
+        if (sym == SDLK_RIGHT || sym == SDLK_x || sym == SDLK_a) { act_rt = 1; act_dah = 1; }
+        if (sym == SDLK_SPACE) act_sub = 1;
+        if (sym == SDLK_BACKSPACE) act_clr = 1;
+        if (sym == SDLK_RETURN) act_start = 1;
+        if (sym == SDLK_m) act_sel = 1;
+      } else if (ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_CONTROLLERBUTTONUP) {
+        int down = (ev.type == SDL_CONTROLLERBUTTONDOWN);
+        pidx = (pad_ids[1] >= 0 && ev.cbutton.which == pad_ids[1]) ? 1 : 0;
+        uint8_t b = ev.cbutton.button;
+        if (b == SDL_CONTROLLER_BUTTON_BACK || b == SDL_CONTROLLER_BUTTON_GUIDE) sel_held = down;
+        if (down) {
+          if (b == SDL_CONTROLLER_BUTTON_START && sel_held) { running = 0; break; }
+          if (b == SDL_CONTROLLER_BUTTON_DPAD_UP) act_up = 1;
+          if (b == SDL_CONTROLLER_BUTTON_DPAD_DOWN) act_dn = 1;
+          if (b == SDL_CONTROLLER_BUTTON_DPAD_LEFT) { act_lt = 1; act_dit = 1; }
+          if (b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT) { act_rt = 1; act_dah = 1; }
+          if (b == SDL_CONTROLLER_BUTTON_B || b == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) act_dit = 1;
+          if (b == SDL_CONTROLLER_BUTTON_A || b == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) act_dah = 1;
+          if (b == SDL_CONTROLLER_BUTTON_X) act_sub = 1;
+          if (b == SDL_CONTROLLER_BUTTON_Y) act_clr = 1;
+          if (b == SDL_CONTROLLER_BUTTON_START) act_start = 1;
+          if (b == SDL_CONTROLLER_BUTTON_BACK) act_sel = 1;
+        }
+      } else if (ev.type == SDL_JOYHATMOTION) {
+        pidx = (pad_ids[1] >= 0 && ev.jhat.which == pad_ids[1]) ? 1 : 0;
+        if (ev.jhat.value & SDL_HAT_UP) act_up = 1;
+        if (ev.jhat.value & SDL_HAT_DOWN) act_dn = 1;
+        if (ev.jhat.value & SDL_HAT_LEFT) { act_lt = 1; act_dit = 1; }
+        if (ev.jhat.value & SDL_HAT_RIGHT) { act_rt = 1; act_dah = 1; }
+      }
+
+      if (act_sel) {
+        g_audio.music_on = !g_audio.music_on;
+      }
+
+      if (g_state == 0) {
+        if (act_up) g_menu_row = (g_menu_row + 2) % 3;
+        if (act_dn) g_menu_row = (g_menu_row + 1) % 3;
+        if (act_lt || act_rt || act_dah) {
+          if (g_menu_row == 0) g_two_player = !g_two_player;
+          else if (g_menu_row == 1) g_mode = (g_mode + 1) % 3;
+          else g_audio.music_on = !g_audio.music_on;
+        }
+        if (act_start) start_match();
+      } else if (g_state == 1) {
+        int bx = g_two_player ? (pidx == 0 ? 0 : 320) : 0;
+        int bw = g_two_player ? 320 : 640;
+        if (g_two_player || pidx == 0) {
+          if (act_dit) player_input_dit(&g_p[pidx], pidx, bx, bw);
+          if (act_dah) player_input_dah(&g_p[pidx], pidx, bx, bw);
+          if (act_sub) player_submit(&g_p[pidx], pidx, bx, bw);
+          if (act_clr) player_clear(&g_p[pidx]);
+        }
+      } else {
+        if (act_start) start_match();
+        if (act_dit) g_state = 0;
+      }
+    }
+
+    if (g_state == 0) {
+      render_title();
+    } else {
+      if (g_two_player) {
+        player_update(&g_p[0], 0, dt, 0, 320);
+        player_update(&g_p[1], 1, dt, 320, 320);
+        render_board(&g_p[0], 0, 0, 320);
+        render_board(&g_p[1], 1, 320, 320);
+        /* Glowing neon plasma divider */
+        draw_neon_line(320.0f, 0.0f, 320.0f, (float)FB_H, 80, 235, 255, 0.95f, 3);
+      } else {
+        player_update(&g_p[0], 0, dt, 0, 640);
+        render_board(&g_p[0], 0, 0, 640);
+      }
+      if (g_state == 1 && !g_p[0].alive && (!g_two_player || !g_p[1].alive)) {
+        g_state = 2;
+      }
+    }
+
+    S.UpdateTexture(tex, NULL, g_fb, FB_W * (int)sizeof(uint32_t));
+    S.SetRenderDrawColor(ren, 0, 0, 0, 255);
+    S.RenderClear(ren);
+    S.RenderCopy(ren, tex, NULL, NULL);
+    S.RenderPresent(ren);
+    S.Delay(1);
+  }
+
+  if (adev) S.CloseAudioDevice(adev);
+  S.DestroyTexture(tex);
+  S.DestroyRenderer(ren);
+  S.DestroyWindow(win);
+  S.Quit();
+  return 0;
+}

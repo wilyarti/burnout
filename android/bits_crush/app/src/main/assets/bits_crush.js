@@ -14,6 +14,8 @@ const MP_PARAMS = new URLSearchParams(window.location.search);
 const IS_MP_CHILD = MP_PARAMS.get('mp') === '1';
 const MP_SLOT = MP_PARAMS.get('slot') === '2' ? 2 : 1;
 const MP_INIT_USER = MP_PARAMS.has('user') ? MP_PARAMS.get('user') : null;
+const MP_INIT_MODE = MP_PARAMS.has('mode') ? Number(MP_PARAMS.get('mode')) : null;
+const MP_AUTOSTART = MP_PARAMS.get('autostart') === '1';
 const IS_STANDALONE = MP_PARAMS.get('standalone') === '1';
 const LANES = 5;
 const FIELD_W = 560;
@@ -1036,6 +1038,7 @@ function selectGameMode(mode) {
         : (mode === MODE_PANGRAM ? '🦊 QUICK FOX CW'
           : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡')));
   }
+  tickOnlineMatchSync();
   syncHudAndKeys();
 }
 
@@ -2052,7 +2055,7 @@ function tick(now) {
   const dt = lastFrameMs ? Math.min(50, Math.max(1, now - lastFrameMs)) : 16.666;
   lastFrameMs = now;
 
-  W.bcw_step(dt);
+  stepSimulationFixed(dt);
   drainSfxQueue();
 
   // Sync shared BURNOUT hub economy when clears happen
@@ -2366,7 +2369,7 @@ function wireEvents() {
   const isDesktopMouse = (e) => e.pointerType === 'mouse' && (typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches);
   $('bcx-canvas').addEventListener('pointerdown', (e) => {
     if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
     if (modalOpen) return;
 
     const rect = $('bcx-canvas').getBoundingClientRect();
@@ -2563,7 +2566,7 @@ function wireEvents() {
   window.addEventListener('keydown', (e) => {
     if (!W) return;
     if (e.repeat) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
     if (bindCapture) {
       e.preventDefault();
       if (e.key === 'Escape') { cancelBindCapture(); return; }
@@ -2586,6 +2589,7 @@ function wireEvents() {
       return;
     }
     if (e.key === 'Escape') {
+      if (!$('bcx-lobby-modal').hidden) { closeLobbyModal(); return; }
       if (!$('bcx-keys-modal').hidden) { closeKeysModal(); return; }
       if (!$('bcx-users-modal').hidden) { closeUsersModal(); return; }
       if (!$('bcx-settings-modal').hidden) { closeSettings(); return; }
@@ -2716,6 +2720,8 @@ function wireEvents() {
   wireUserSwitcherEvents();
   wireKeyConfigEvents();
   wireMultiplayerEvents();
+  wireReplayEvents();
+  wireOnlineLobbyEvents();
 }
 
 /* ---------- Boot WASM + WebGL2 ---------- */
@@ -2746,7 +2752,8 @@ async function boot() {
     return;
   }
 
-  W = instance.exports;
+  W_RAW = instance.exports;
+  W = createRecordingWasmProxy(W_RAW);
   const buf = W.memory.buffer;
   memU32 = new Uint32Array(buf);
   memF32 = new Float32Array(buf);
@@ -2754,7 +2761,8 @@ async function boot() {
 
   let seed = (Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0;
   try { const r = new Uint32Array(1); crypto.getRandomValues(r); seed = (r[0] ^ seed) >>> 0; } catch {}
-  W.bcw_init(seed || 0x51F15EED);
+  currentRunSeed = (seed || 0x51F15EED) >>> 0;
+  W.bcw_init(currentRunSeed);
   saveView = new Uint32Array(buf, W.bcw_save_ptr(), 17);
   letterMasteryView = new Uint8Array(buf, W.bcw_letter_mastery_ptr(), 26);
   window.addEventListener('pagehide', () => { if (W) persistWasmSave(); });
@@ -2790,6 +2798,9 @@ async function boot() {
   typedPtrU8 = W.bcw_typed_ptr();
 
   hydrateSaveIntoWasm();
+  if (IS_MP_CHILD && MP_INIT_MODE !== null && Number.isFinite(MP_INIT_MODE)) {
+    W.bcw_set_game_mode(MP_INIT_MODE % 5);
+  }
   glRenderer = createBitsCrushGL(glCanvas);
   resizeStage();
 
@@ -2800,6 +2811,12 @@ async function boot() {
   }
 
   renderPassivesUI();
+  if (IS_MP_CHILD && MP_AUTOSTART) {
+    $('bcx-overlay').hidden = true;
+    W.bcw_start_run();
+    prevPhase = PHASE_PLAYING;
+    prevTotalClears = 0;
+  }
   syncHudAndKeys();
   requestAnimationFrame(tick);
 }
@@ -3405,11 +3422,35 @@ function dispatchGamepadTokenToPlayer(playerKey, slot, padIndex, token, isDown) 
   }
 }
 
-function openKeysModal() {
-  if (!mpHostOpen && W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+let mpSetupMode = 0;
+let keysModalPurpose = 'keys'; // 'keys' | '2p'
+
+function openKeysModal(purpose = 'keys') {
+  // Never allow changing keys while an active 2P split-screen match is running
+  if (IS_MP_CHILD || mpHostOpen) return;
+  if (purpose === '2p' && !isWideScreen()) return;
+  keysModalPurpose = purpose;
+  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
   $('bcx-settings-modal').hidden = true;
   bindCapture = null;
   lastGpStatusSig = '';
+
+  const is2p = purpose === '2p';
+  const titleEl = $('bcx-keys-title');
+  if (titleEl) titleEl.textContent = is2p ? '👥 2P MATCH SETUP · PROFILES & KEYS' : '🎮 CONFIG KEYS · P1 & P2';
+  if ($('bcx-mp-setup-mode')) $('bcx-mp-setup-mode').hidden = !is2p;
+  if ($('bcx-mp-launch-btn')) $('bcx-mp-launch-btn').hidden = !is2p;
+  if ($('bcx-keys-done')) $('bcx-keys-done').hidden = is2p;
+  document.querySelectorAll('.bcx-mp-only-ctrl').forEach((el) => { el.hidden = !is2p; });
+
+  if (is2p) {
+    mpSetupMode = W ? W.bcw_game_mode() : 0;
+    document.querySelectorAll('.bcx-mp-mode-btn').forEach((btn) => {
+      btn.classList.toggle('is-active', Number(btn.dataset.mpMode) === mpSetupMode);
+    });
+    populateMpUserSelects();
+  }
+
   renderPadSelects();
   renderBindLists();
   $('bcx-keys-modal').hidden = false;
@@ -3418,6 +3459,7 @@ function openKeysModal() {
 function closeKeysModal() {
   bindCapture = null;
   saveKeybinds();
+  keysModalPurpose = 'keys';
   $('bcx-keys-modal').hidden = true;
   if (!mpHostOpen && W && W.bcw_phase() === PHASE_PAUSED) {
     W.bcw_set_paused(0);
@@ -3427,10 +3469,24 @@ function closeKeysModal() {
 }
 
 function wireKeyConfigEvents() {
-  $('bcx-keys-btn')?.addEventListener('click', openKeysModal);
-  $('bcx-ov-keys-btn')?.addEventListener('click', openKeysModal);
-  $('bcx-set-keys-btn')?.addEventListener('click', openKeysModal);
-  $('bcx-mp-keys-btn')?.addEventListener('click', openKeysModal);
+  $('bcx-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  $('bcx-ov-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  $('bcx-set-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  document.querySelectorAll('.bcx-mp-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mpSetupMode = Number(btn.dataset.mpMode) || 0;
+      document.querySelectorAll('.bcx-mp-mode-btn').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.mpMode) === mpSetupMode);
+      });
+    });
+  });
+  $('bcx-mp-launch-btn')?.addEventListener('click', () => {
+    bindCapture = null;
+    saveKeybinds();
+    $('bcx-keys-modal').hidden = true;
+    keysModalPurpose = 'keys';
+    launchMultiplayerMatch();
+  });
   $('bcx-keys-close')?.addEventListener('click', closeKeysModal);
   $('bcx-keys-done')?.addEventListener('click', closeKeysModal);
   $('bcx-keys-reset')?.addEventListener('click', () => {
@@ -3503,20 +3559,28 @@ function routeMultiplayerKey(code, down) {
 }
 
 function openMultiplayer() {
+  openKeysModal('2p');
+}
+
+function launchMultiplayerMatch() {
   if (IS_MP_CHILD || !isWideScreen()) return;
   if (W) {
     if (W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
     persistWasmSave();
   }
   stopMusicLoop();
-  populateMpUserSelects();
   const u1 = $('bcx-mp-user-1')?.value || '';
   const u2 = $('bcx-mp-user-2')?.value || '';
+  if ($('bcx-mp-p1-name')) $('bcx-mp-p1-name').textContent = u1 || 'Guest';
+  if ($('bcx-mp-p2-name')) $('bcx-mp-p2-name').textContent = u2 || 'Guest';
+  if ($('bcx-mp-title')) $('bcx-mp-title').textContent = `2P · ${MODE_LABELS[mpSetupMode] || 'BITS CRUSH'}`;
   const mkUrl = (slot, user) => {
     const u = new URL(window.location.href);
     u.searchParams.set('mp', '1');
     u.searchParams.set('slot', String(slot));
     u.searchParams.set('user', user);
+    u.searchParams.set('mode', String(mpSetupMode));
+    u.searchParams.set('autostart', '1');
     return u.toString();
   };
   $('bcx-mp-frame-1').src = mkUrl(1, u1);
@@ -3577,6 +3641,669 @@ function wireMultiplayerEvents() {
       routeMultiplayerKey(msg.code, Boolean(msg.down));
     }
   });
+}
+
+
+/* ============================================================================
+ * DETERMINISTIC 10ms FIXED-TICK REPLAY RECORDER, PLAYBACK & GO SERVER HOOKS
+ * ============================================================================ */
+const FIXED_TICK_MS = 10;
+const BEST_REPLAYS_KEY = 'burnout_bits_crush_best_replays_v1';
+const REPLAY_OP_MAP = {
+  bcw_morse_tap: 1,
+  bcw_morse_key_down: 2,
+  bcw_morse_key_up: 3,
+  bcw_morse_commit: 4,
+  bcw_type_bit: 5,
+  bcw_flip_bit: 6,
+  bcw_submit_encoder: 7,
+  bcw_backspace: 8,
+  bcw_tab_nibble: 9,
+  bcw_esc_delete_nibble: 10,
+  bcw_clear_reg: 11,
+  bcw_use_powerup: 12,
+  bcw_shift_select: 13,
+  bcw_shift_slide: 14,
+  bcw_shift_fuse: 15,
+  bcw_morse_rx_guess: 16,
+  bcw_morse_rx_replay: 17,
+};
+
+let W_RAW = null;
+let currentRunSeed = 0x51F15EED;
+let simAccumMs = 0;
+let simTick = 0;
+let activeRecording = null; // ReplayV1 object while recording
+let replayPlayback = null;  // { data, evIdx } while playing back a replay
+let serverRunToken = null;  // { run_id, seed, mode, sig } if Go server issued one
+
+function createRecordingWasmProxy(raw) {
+  return new Proxy(raw, {
+    get(target, prop, receiver) {
+      const val = Reflect.get(target, prop, receiver);
+      if (typeof val !== 'function') return val;
+
+      if (prop === 'bcw_start_run') {
+        return (...args) => {
+          if (!replayPlayback) {
+            beginReplayRecording();
+          }
+          return val.apply(target, args);
+        };
+      }
+
+      const op = REPLAY_OP_MAP[prop];
+      if (op) {
+        return (...args) => {
+          // Block live user inputs while watching a replay
+          if (replayPlayback) return 0;
+          if (activeRecording && target.bcw_phase() === PHASE_PLAYING) {
+            const arg = prop === 'bcw_shift_slide'
+              ? (Number(args[1]) || 0)
+              : (args.length > 0 ? (Number(args[0]) | 0) : 0);
+            const ev = arg ? { t: simTick, o: op, a: arg } : { t: simTick, o: op };
+            activeRecording.events.push(ev);
+          }
+          return val.apply(target, args);
+        };
+      }
+      return val.bind(target);
+    },
+  });
+}
+
+function beginReplayRecording() {
+  if (!W_RAW) return;
+  simAccumMs = 0;
+  simTick = 0;
+  const mode = W_RAW.bcw_game_mode();
+  activeRecording = {
+    v: 1,
+    tick_ms: FIXED_TICK_MS,
+    seed: currentRunSeed >>> 0,
+    field_h: Math.round(fieldH),
+    mode,
+    morse_speed: W_RAW.bcw_morse_speed(),
+    itu_strict: W_RAW.bcw_itu_strict(),
+    key_mode: W_RAW.bcw_morse_key_mode(),
+    total_ticks: 0,
+    player_name: activePlayerName || 'Guest',
+    events: [],
+  };
+  // Opportunistically request a signed run token from same-origin Go server if running
+  const apiBase = getServerBaseUrl();
+  if (!IS_MP_CHILD && apiBase) {
+    fetch(`${apiBase}/api/runs/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((tok) => {
+        if (tok && tok.run_id && tok.seed) serverRunToken = tok;
+      })
+      .catch(() => {});
+  }
+}
+
+function loadBestReplaysMap() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(BEST_REPLAYS_KEY) || '{}');
+    if (raw && typeof raw === 'object') return raw;
+  } catch {}
+  return {};
+}
+
+function finalizeReplayRecording() {
+  if (!activeRecording || !W_RAW) return;
+  activeRecording.total_ticks = simTick;
+  const finalScore = W_RAW.bcw_score();
+  const modeKey = String(activeRecording.mode);
+  const rec = activeRecording;
+  activeRecording = null;
+
+  if (finalScore > 0 && rec.events.length > 0) {
+    try {
+      const map = loadBestReplaysMap();
+      const prev = map[modeKey];
+      if (!prev || finalScore >= (prev.score || 0)) {
+        map[modeKey] = { score: finalScore, replay: rec };
+        localStorage.setItem(BEST_REPLAYS_KEY, JSON.stringify(map));
+      }
+    } catch {}
+    if (serverRunToken && serverRunToken.seed === rec.seed && serverRunToken.mode === rec.mode) {
+      const tok = serverRunToken;
+      serverRunToken = null;
+      const apiBaseSub = getServerBaseUrl();
+      if (apiBaseSub) fetch(`${apiBaseSub}/api/runs/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          run_id: tok.run_id,
+          sig: tok.sig,
+          player_name: activePlayerName || 'Guest',
+          replay: rec,
+        }),
+      }).catch(() => {});
+    }
+  }
+  syncBestReplayButton();
+}
+
+function syncBestReplayButton() {
+  const btn = $('bcx-replay-btn');
+  if (!btn || !W_RAW) return;
+  const modeKey = String(W_RAW.bcw_game_mode());
+  const map = loadBestReplaysMap();
+  const best = map[modeKey];
+  if (best && best.replay && Array.isArray(best.replay.events) && best.replay.events.length > 0 && !IS_MP_CHILD) {
+    btn.hidden = false;
+    btn.textContent = `🎬 REPLAY BEST (${Number(best.score || 0).toLocaleString()})`;
+  } else {
+    btn.hidden = true;
+  }
+}
+
+function dispatchPlaybackEvent(ev) {
+  if (!W_RAW) return;
+  const arg = ev.a | 0;
+  switch (ev.o) {
+    case 1: W_RAW.bcw_morse_tap(arg & 1); break;
+    case 2: cwKeyDown(); W_RAW.bcw_morse_key_down(); break;
+    case 3: cwKeyUp(); W_RAW.bcw_morse_key_up(); break;
+    case 4: W_RAW.bcw_morse_commit(); break;
+    case 5: W_RAW.bcw_type_bit(arg & 1); break;
+    case 6: W_RAW.bcw_flip_bit(arg & 7); break;
+    case 7: W_RAW.bcw_submit_encoder(); break;
+    case 8: W_RAW.bcw_backspace(); break;
+    case 9: W_RAW.bcw_tab_nibble(); break;
+    case 10: W_RAW.bcw_esc_delete_nibble(); break;
+    case 11: W_RAW.bcw_clear_reg(); break;
+    case 12: W_RAW.bcw_use_powerup(arg & 3); break;
+    case 13: W_RAW.bcw_shift_select(arg); break;
+    case 14: W_RAW.bcw_shift_slide(W_RAW.bcw_shift_sel(), arg < 0 ? -1 : 1); break;
+    case 15: W_RAW.bcw_shift_fuse(); break;
+    case 16: W_RAW.bcw_morse_rx_guess(arg & 0xFF); break;
+    case 17: W_RAW.bcw_morse_rx_replay(); break;
+  }
+}
+
+function startReplayPlayback(replayData) {
+  if (!W_RAW || !replayData || !Array.isArray(replayData.events)) return;
+  persistWasmSave();
+  ensureAudio();
+  activeRecording = null;
+  replayPlayback = { data: replayData, evIdx: 0 };
+  simAccumMs = 0;
+  simTick = 0;
+
+  W_RAW.bcw_init(replayData.seed >>> 0);
+  if (replayData.field_h) W_RAW.bcw_set_field_height(replayData.field_h);
+  W_RAW.bcw_set_game_mode(replayData.mode % 5);
+  W_RAW.bcw_set_morse_speed((replayData.morse_speed | 0) % 3);
+  W_RAW.bcw_set_itu_strict(replayData.itu_strict ? 1 : 0);
+  while (W_RAW.bcw_morse_key_mode() !== ((replayData.key_mode | 0) % 4)) {
+    W_RAW.bcw_toggle_morse_key_mode();
+  }
+  W_RAW.bcw_start_run();
+  $('bcx-overlay').hidden = true;
+  if ($('bcx-replay-banner')) $('bcx-replay-banner').hidden = false;
+  prevPhase = PHASE_PLAYING;
+  syncHudAndKeys();
+}
+
+function stopReplayPlayback() {
+  if (!replayPlayback) return;
+  replayPlayback = null;
+  cwKeyUp();
+  if ($('bcx-replay-banner')) $('bcx-replay-banner').hidden = true;
+  if (W_RAW) {
+    W_RAW.bcw_init(currentRunSeed >>> 0);
+    hydrateSaveIntoWasm(activePlayerName);
+    resizeStage();
+    renderPassivesUI();
+    syncHudAndKeys();
+    $('bcx-overlay').hidden = false;
+  }
+}
+
+function stepSimulationFixed(frameDtMs) {
+  if (!W_RAW) return;
+  const phaseBefore = W_RAW.bcw_phase();
+  if (phaseBefore !== PHASE_PLAYING) {
+    W_RAW.bcw_step(frameDtMs);
+    return;
+  }
+
+  simAccumMs += frameDtMs;
+  let steps = 0;
+  while (simAccumMs >= FIXED_TICK_MS && steps < 10) {
+    if (replayPlayback) {
+      const evs = replayPlayback.data.events;
+      while (replayPlayback.evIdx < evs.length && evs[replayPlayback.evIdx].t <= simTick) {
+        dispatchPlaybackEvent(evs[replayPlayback.evIdx]);
+        replayPlayback.evIdx++;
+      }
+    }
+    W_RAW.bcw_step(FIXED_TICK_MS);
+    simTick++;
+    simAccumMs -= FIXED_TICK_MS;
+    steps++;
+
+    if (replayPlayback && simTick >= replayPlayback.data.total_ticks) {
+      stopReplayPlayback();
+      return;
+    }
+    if (!replayPlayback && W_RAW.bcw_phase() === PHASE_OVER && activeRecording) {
+      finalizeReplayRecording();
+      notifyOnlineMatchFinish();
+      return;
+    }
+  }
+
+  if (replayPlayback && $('bcx-replay-label')) {
+    const curSec = Math.floor((simTick * FIXED_TICK_MS) / 1000);
+    const totSec = Math.floor((replayPlayback.data.total_ticks * FIXED_TICK_MS) / 1000);
+    const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    const who = replayPlayback.data.player_name || 'Best';
+    $('bcx-replay-label').textContent = `🎬 REPLAY · ${who} · ${fmt(curSec)} / ${fmt(totSec)}`;
+  }
+}
+
+function wireReplayEvents() {
+  $('bcx-replay-btn')?.addEventListener('click', () => {
+    if (!W_RAW) return;
+    const best = loadBestReplaysMap()[String(W_RAW.bcw_game_mode())];
+    if (best && best.replay) startReplayPlayback(best.replay);
+  });
+  $('bcx-replay-stop')?.addEventListener('click', stopReplayPlayback);
+  document.querySelectorAll('.bcx-mode-tab').forEach((btn) => {
+    btn.addEventListener('click', () => setTimeout(syncBestReplayButton, 0));
+  });
+  setTimeout(syncBestReplayButton, 250);
+}
+
+
+/* ============================================================================
+ * ONLINE MULTIPLAYER WEBSOCKET LOBBY (CORS-ENABLED, PURE RACE & VERSUS)
+ * ============================================================================ */
+const SERVER_URL_KEY = 'burnout_bits_crush_server_url_v1';
+
+let lobbyWS = null;
+let lobbyPlayerId = '';
+let lobbyRoom = null;
+let onlineMatchActive = false;
+let onlineRules = 'race';
+let onlineRivals = new Map(); // player_id -> state
+let onlineAlertText = '';
+let onlineAlertUntil = 0;
+let lastOnlineSyncMs = 0;
+let lastAttackCombo = 0;
+let lastAttackBosses = 0;
+
+function getServerBaseUrl() {
+  const qp = MP_PARAMS.get('server');
+  if (qp) return qp.replace(/\/+$/, '');
+  try {
+    const saved = (localStorage.getItem(SERVER_URL_KEY) || '').trim().replace(/\/+$/, '');
+    if (saved) return saved;
+  } catch {}
+  if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    if (window.location.host !== 'appassets.androidplatform.net') {
+      return window.location.origin;
+    }
+  }
+  return '';
+}
+
+function toWebSocketUrl(httpBase) {
+  if (!httpBase) return '';
+  if (httpBase.startsWith('ws://') || httpBase.startsWith('wss://')) return `${httpBase.replace(/\/+$/, '')}/ws/lobby`;
+  if (httpBase.startsWith('https://')) return `wss://${httpBase.slice(8).replace(/\/+$/, '')}/ws/lobby`;
+  if (httpBase.startsWith('http://')) return `ws://${httpBase.slice(7).replace(/\/+$/, '')}/ws/lobby`;
+  return `wss://${httpBase.replace(/\/+$/, '')}/ws/lobby`;
+}
+
+function setLobbyMsg(text, isErr = false) {
+  const el = $('bcx-lobby-msg');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.toggle('is-err', isErr);
+}
+
+function setLobbyDot(connected) {
+  const dot = $('bcx-lobby-dot');
+  if (dot) dot.textContent = connected ? '🟢' : '⚪';
+}
+
+function sendLobby(payload) {
+  if (lobbyWS && lobbyWS.readyState === WebSocket.OPEN) {
+    lobbyWS.send(JSON.stringify(payload));
+    return true;
+  }
+  setLobbyMsg('Not connected to server — enter your Go server URL and click Connect.', true);
+  return false;
+}
+
+function connectLobby(explicitUrl) {
+  const base = (explicitUrl != null ? explicitUrl : ($('bcx-lobby-server')?.value || '')).trim().replace(/\/+$/, '') || getServerBaseUrl();
+  if (!base) {
+    setLobbyMsg('Enter your Go server URL (e.g. https://your-host:8095) and click Connect.', true);
+    return;
+  }
+  try { localStorage.setItem(SERVER_URL_KEY, base); } catch {}
+  if ($('bcx-lobby-server')) $('bcx-lobby-server').value = base;
+
+  if (lobbyWS) {
+    try { lobbyWS.close(); } catch {}
+    lobbyWS = null;
+  }
+  const wsUrl = toWebSocketUrl(base);
+  setLobbyMsg(`Connecting to ${wsUrl}…`);
+  setLobbyDot(false);
+
+  const ws = new WebSocket(wsUrl);
+  lobbyWS = ws;
+
+  ws.addEventListener('open', () => {
+    setLobbyDot(true);
+    setLobbyMsg('Connected! Create a room or join a 4-letter code.');
+    sendLobby({ type: 'list_rooms' });
+  });
+
+  ws.addEventListener('close', () => {
+    if (lobbyWS === ws) lobbyWS = null;
+    setLobbyDot(false);
+    lobbyRoom = null;
+    renderLobbyView();
+    setLobbyMsg('Disconnected from lobby server.', true);
+  });
+
+  ws.addEventListener('error', () => {
+    setLobbyDot(false);
+    setLobbyMsg(`Could not reach ${wsUrl}. Make sure the Go server is running.`, true);
+  });
+
+  ws.addEventListener('message', (e) => {
+    let msg;
+    try { msg = JSON.parse(e.data); } catch { return; }
+    handleLobbyMessage(msg);
+  });
+}
+
+function handleLobbyMessage(msg) {
+  switch (msg.type) {
+    case 'welcome':
+      lobbyPlayerId = msg.player_id || '';
+      renderOpenRooms(msg.rooms || []);
+      renderLobbyView();
+      break;
+    case 'rooms_list':
+      renderOpenRooms(msg.rooms || []);
+      break;
+    case 'room_state':
+      lobbyRoom = msg.room || null;
+      if ($('bcx-room-standings')) $('bcx-room-standings').hidden = true;
+      renderLobbyView();
+      break;
+    case 'left':
+      lobbyRoom = null;
+      onlineMatchActive = false;
+      if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
+      renderOpenRooms(msg.rooms || []);
+      renderLobbyView();
+      break;
+    case 'error':
+      setLobbyMsg(msg.message || 'Lobby error', true);
+      break;
+    case 'match_start':
+      lobbyRoom = msg.room || lobbyRoom;
+      startOnlineMatch(msg.seed >>> 0, msg.mode | 0, msg.rules || 'race');
+      break;
+    case 'rival_state':
+      if (msg.player_id && msg.player_id !== lobbyPlayerId) {
+        onlineRivals.set(msg.player_id, msg);
+        renderRivalBar();
+      }
+      break;
+    case 'incoming_attack':
+      if (onlineMatchActive && onlineRules === 'versus' && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+        const power = Math.max(1, Math.min(3, msg.power | 0));
+        // Surge incoming packets forward using deterministic fixed ticks!
+        const surgeTicks = power * 18;
+        for (let i = 0; i < surgeTicks; i++) {
+          W_RAW.bcw_step(FIXED_TICK_MS);
+          simTick++;
+        }
+        onlineAlertText = `⚔️ ${msg.from || 'Rival'} sent ${msg.kind || 'SURGE'}!`;
+        onlineAlertUntil = performance.now() + 2600;
+        renderRivalBar();
+      }
+      break;
+    case 'match_over':
+      onlineMatchActive = false;
+      lobbyRoom = msg.room || lobbyRoom;
+      if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
+      if ($('bcx-room-standings') && Array.isArray(msg.standings)) {
+        const lines = msg.standings.map((p, idx) => `${idx === 0 ? '🏆' : `#${idx + 1}`} ${p.name}: ${Number(p.score || 0).toLocaleString()}`);
+        $('bcx-room-standings').textContent = `MATCH RESULTS · ${lines.join('   |   ')}`;
+        $('bcx-room-standings').hidden = false;
+      }
+      renderLobbyView();
+      $('bcx-lobby-modal').hidden = false;
+      break;
+  }
+}
+
+function renderOpenRooms(rooms) {
+  const host = $('bcx-lobby-rooms');
+  if (!host) return;
+  host.textContent = '';
+  if (!rooms.length) {
+    const empty = document.createElement('div');
+    empty.className = 'bcx-lobby-msg';
+    empty.textContent = 'No open rooms yet — create one and share the 4-letter code!';
+    host.appendChild(empty);
+    return;
+  }
+  for (const r of rooms) {
+    const row = document.createElement('div');
+    row.className = 'bcx-room-item';
+    const info = document.createElement('span');
+    const modeLbl = MODE_LABELS[r.mode] || 'BITS CRUSH';
+    const ruleLbl = r.rules === 'versus' ? '⚔️ Versus' : '🏁 Race';
+    info.textContent = `${r.code} · ${r.host_name} · ${modeLbl} · ${ruleLbl} (${r.player_count}/4)`;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bcx-pill bcx-pill-cyan';
+    btn.textContent = 'Join';
+    btn.addEventListener('click', () => {
+      sendLobby({ type: 'join', code: r.code, name: activePlayerName || 'Guest' });
+    });
+    row.appendChild(info);
+    row.appendChild(btn);
+    host.appendChild(row);
+  }
+}
+
+function renderLobbyView() {
+  const browseEl = $('bcx-lobby-browse');
+  const roomEl = $('bcx-lobby-room');
+  if (!browseEl || !roomEl) return;
+  if (!lobbyRoom) {
+    browseEl.hidden = false;
+    roomEl.hidden = true;
+    return;
+  }
+  browseEl.hidden = true;
+  roomEl.hidden = false;
+  if ($('bcx-room-code')) $('bcx-room-code').textContent = lobbyRoom.code;
+  if ($('bcx-room-meta')) {
+    const m = MODE_LABELS[lobbyRoom.mode] || 'BITS CRUSH';
+    const rl = lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE';
+    $('bcx-room-meta').textContent = `${m} · ${rl}`;
+  }
+  const listEl = $('bcx-room-players');
+  if (listEl) {
+    listEl.textContent = '';
+    const me = (lobbyRoom.players || []).find((p) => p.id === lobbyPlayerId);
+    for (const p of (lobbyRoom.players || [])) {
+      const row = document.createElement('div');
+      row.className = 'bcx-room-player-row';
+      const left = document.createElement('span');
+      left.textContent = `${p.host ? '👑 ' : '👤 '}${p.name}${p.id === lobbyPlayerId ? ' (You)' : ''}`;
+      const right = document.createElement('span');
+      right.textContent = p.ready ? '✅ Ready' : '⏳ Waiting';
+      row.appendChild(left);
+      row.appendChild(right);
+      listEl.appendChild(row);
+    }
+    if ($('bcx-room-start-btn')) {
+      $('bcx-room-start-btn').hidden = !(me && me.host);
+      $('bcx-room-start-btn').disabled = (lobbyRoom.players || []).length < 2;
+    }
+    if ($('bcx-room-ready-btn') && me) {
+      $('bcx-room-ready-btn').textContent = me.ready ? '✓ Ready (Undo)' : '✓ Ready Up';
+    }
+  }
+}
+
+function startOnlineMatch(seed, mode, rules) {
+  if (!W_RAW) return;
+  onlineMatchActive = true;
+  onlineRules = rules || 'race';
+  onlineRivals.clear();
+  onlineAlertText = '';
+  lastAttackCombo = 0;
+  lastAttackBosses = 0;
+  for (const p of (lobbyRoom?.players || [])) {
+    if (p.id !== lobbyPlayerId) {
+      onlineRivals.set(p.id, { player_id: p.id, name: p.name, score: 0, shields: 3, max_shields: 3, combo: 0, alive: true });
+    }
+  }
+  currentRunSeed = seed >>> 0;
+  W_RAW.bcw_init(currentRunSeed);
+  hydrateSaveIntoWasm(activePlayerName);
+  W_RAW.bcw_set_game_mode(mode % 5);
+  resizeStage();
+  $('bcx-lobby-modal').hidden = true;
+  $('bcx-overlay').hidden = true;
+  ensureAudio();
+  W.bcw_start_run();
+  prevPhase = PHASE_PLAYING;
+  prevTotalClears = 0;
+  startMusicLoop();
+  renderRivalBar();
+  syncHudAndKeys();
+}
+
+function renderRivalBar() {
+  const bar = $('bcx-rival-bar');
+  if (!bar) return;
+  if (!onlineMatchActive) {
+    bar.hidden = true;
+    return;
+  }
+  bar.hidden = false;
+  bar.textContent = '';
+  for (const r of onlineRivals.values()) {
+    const chip = document.createElement('span');
+    chip.className = 'bcx-rival-chip' + (r.alive === false ? ' is-ko' : '');
+    const sh = r.alive === false ? '💀 KO' : `🛡️${r.shields ?? 3}`;
+    chip.textContent = `${r.name}: ${Number(r.score || 0).toLocaleString()} · ${sh} · ${r.combo || 0}×`;
+    bar.appendChild(chip);
+  }
+  if (onlineAlertText && performance.now() < onlineAlertUntil) {
+    const alert = document.createElement('span');
+    alert.className = 'bcx-rival-alert';
+    alert.textContent = onlineAlertText;
+    bar.appendChild(alert);
+  }
+}
+
+function tickOnlineMatchSync() {
+  if (!onlineMatchActive || !W_RAW || !lobbyWS || lobbyWS.readyState !== WebSocket.OPEN) return;
+  const now = performance.now();
+  if (now - lastOnlineSyncMs < 130) return;
+  lastOnlineSyncMs = now;
+
+  const combo = W_RAW.bcw_combo();
+  const bosses = W_RAW.bcw_gatekeepers_beaten();
+  if (onlineRules === 'versus' && W_RAW.bcw_phase() === PHASE_PLAYING) {
+    if (combo >= 4 && combo >= lastAttackCombo + 4) {
+      lastAttackCombo = combo;
+      sendLobby({ type: 'attack', kind: `${combo}× COMBO SURGE`, power: combo >= 12 ? 3 : (combo >= 8 ? 2 : 1) });
+    } else if (combo < 4) {
+      lastAttackCombo = 0;
+    }
+    if (bosses > lastAttackBosses) {
+      lastAttackBosses = bosses;
+      sendLobby({ type: 'attack', kind: '👑 GATEKEEPER CRUSH', power: 2 });
+    }
+  }
+
+  sendLobby({
+    type: 'state',
+    score: W_RAW.bcw_score(),
+    level: W_RAW.bcw_level(),
+    shields: W_RAW.bcw_shields(),
+    max_shields: W_RAW.bcw_max_shields(),
+    combo,
+    alive: W_RAW.bcw_phase() !== PHASE_OVER,
+  });
+  renderRivalBar();
+}
+
+function notifyOnlineMatchFinish() {
+  if (!onlineMatchActive || !W_RAW) return;
+  sendLobby({ type: 'finish', score: W_RAW.bcw_score() });
+}
+
+function openLobbyModal() {
+  if (IS_MP_CHILD || mpHostOpen) return;
+  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  $('bcx-settings-modal').hidden = true;
+  if ($('bcx-lobby-server') && !$('bcx-lobby-server').value) {
+    $('bcx-lobby-server').value = getServerBaseUrl();
+  }
+  $('bcx-lobby-modal').hidden = false;
+  if (!lobbyWS && getServerBaseUrl()) {
+    connectLobby(getServerBaseUrl());
+  }
+  renderLobbyView();
+}
+
+function closeLobbyModal() {
+  $('bcx-lobby-modal').hidden = true;
+  if (!onlineMatchActive && W && W.bcw_phase() === PHASE_PAUSED) {
+    W.bcw_set_paused(0);
+    startMusicLoop();
+  }
+  syncHudAndKeys();
+}
+
+function wireOnlineLobbyEvents() {
+  $('bcx-online-btn')?.addEventListener('click', openLobbyModal);
+  $('bcx-ov-online-btn')?.addEventListener('click', openLobbyModal);
+  $('bcx-lobby-close')?.addEventListener('click', closeLobbyModal);
+  $('bcx-lobby-connect')?.addEventListener('click', () => connectLobby($('bcx-lobby-server')?.value || ''));
+  $('bcx-lobby-refresh')?.addEventListener('click', () => sendLobby({ type: 'list_rooms' }));
+  $('bcx-lobby-create-btn')?.addEventListener('click', () => {
+    const mode = Number($('bcx-lobby-mode')?.value) || 0;
+    const rules = $('bcx-lobby-rules')?.value === 'versus' ? 'versus' : 'race';
+    sendLobby({ type: 'create', name: activePlayerName || 'Guest', mode, rules });
+  });
+  $('bcx-lobby-join-btn')?.addEventListener('click', () => {
+    const code = ($('bcx-lobby-code-in')?.value || '').trim().toUpperCase();
+    if (!code) return;
+    sendLobby({ type: 'join', code, name: activePlayerName || 'Guest' });
+  });
+  $('bcx-room-ready-btn')?.addEventListener('click', () => {
+    const me = (lobbyRoom?.players || []).find((p) => p.id === lobbyPlayerId);
+    sendLobby({ type: 'ready', ready: !(me && me.ready) });
+  });
+  $('bcx-room-start-btn')?.addEventListener('click', () => sendLobby({ type: 'start' }));
+  $('bcx-room-leave-btn')?.addEventListener('click', () => sendLobby({ type: 'leave' }));
 }
 
 
