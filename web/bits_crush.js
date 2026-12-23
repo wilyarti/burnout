@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.251';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.253';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 
@@ -1759,10 +1759,13 @@ function syncHudAndKeys() {
   if ($('bcx-mic-pill')) {
     $('bcx-mic-pill').hidden = !isTxMode;
   }
+  const canMobileGyro = !isDesktopNoTouch && ('DeviceOrientationEvent' in window);
   if ($('bcx-tilt-pill')) {
-    const showTilt = skyMode && !isDesktopNoTouch && ('DeviceOrientationEvent' in window);
-    $('bcx-tilt-pill').hidden = !showTilt;
+    $('bcx-tilt-pill').hidden = !(skyMode && canMobileGyro);
     if (!skyMode && skyGyroEnabled) stopSkyGyro();
+  }
+  if ($('bcx-set-tilt-row')) {
+    $('bcx-set-tilt-row').hidden = !canMobileGyro;
   }
   if (isCardMode) {
     $('bcx-cb-life').textContent = '🛡️'.repeat(shields) + '💔'.repeat(Math.max(0, maxShields - shields));
@@ -3335,9 +3338,15 @@ function wireEvents() {
   let skyGyroBaseY = null;
   const syncTiltPill = () => {
     const p = $('bcx-tilt-pill');
-    if (!p) return;
-    p.classList.toggle('is-active', skyGyroEnabled);
-    p.textContent = skyGyroEnabled ? '🧭 TILT ON' : '🧭 TILT';
+    if (p) {
+      p.classList.toggle('is-active', skyGyroEnabled);
+      p.textContent = skyGyroEnabled ? '🧭 TILT ON' : '🧭 TILT';
+    }
+    const sb = $('bcx-tilt-set-btn');
+    if (sb) {
+      sb.classList.toggle('is-active', skyGyroEnabled);
+      sb.textContent = skyGyroEnabled ? '🧭 ON (TILT)' : '🧭 OFF';
+    }
   };
   const onSkyDeviceOrientation = (e) => {
     if (!skyGyroEnabled || !isSkyStrikeMode()) return;
@@ -3400,10 +3409,12 @@ function wireEvents() {
     skyStrike.setTilt(true, 0, 0);
     syncTiltPill();
   }
-  $('bcx-tilt-pill')?.addEventListener('click', () => {
+  const toggleSkyGyro = () => {
     if (skyGyroEnabled) stopSkyGyro();
     else startSkyGyro();
-  });
+  };
+  $('bcx-tilt-pill')?.addEventListener('click', toggleSkyGyro);
+  $('bcx-tilt-set-btn')?.addEventListener('click', toggleSkyGyro);
 
   // --- Instant Character Recognition (ICR 30 WPM) inside 🎧 MORSE RX ---
   let lastIcrLettersKey = '';

@@ -1763,15 +1763,22 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.restore();
     }
 
-    // 10. Top-left Weapon Tier + Radio Call-Ins legend & Top Banner
-    ctx.font = '700 11px ui-monospace, monospace';
+    // 10. Weapon Tier + Radio Call-Ins & BKT telemetry (compact on narrow mobile)
+    const paceX = (0.85 + state.bkt.flow * 0.95).toFixed(1);
+    const compact = w < 500;
+    ctx.font = compact ? '700 10px ui-monospace, monospace' : '700 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
     ctx.textAlign = 'left';
-    ctx.fillText(`GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · ${getControlHint()}`, 12, h - 12);
+    const leftHud = compact
+      ? `LV${state.weaponTier} · SOS/EMP/FOX`
+      : `GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · ${getControlHint()}`;
+    ctx.fillText(leftHud, 10, h - 10);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#c084fc';
-    const paceX = (0.85 + state.bkt.flow * 0.95).toFixed(1);
-    ctx.fillText(`🧠 BKT ${state.bkt.unlocked}/26 (${state.bkt.masteredCount}★) · ${paceX}×`, w - 12, h - 12);
+    const rightHud = compact
+      ? `🧠 ${state.bkt.unlocked}/26 · ${paceX}×`
+      : `🧠 BKT ${state.bkt.unlocked}/26 (${state.bkt.masteredCount}★) · ${paceX}×`;
+    ctx.fillText(rightHud, w - 10, h - 10);
 
     if (state.freezeMs > 0) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
