@@ -84,6 +84,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     pvy: 0,
     bank: 0, // -1..1 visual roll
     invulnMs: 0,
+    respawnMs: 0,
     autoGunTimer: 0,
     dragActive: false,
     dragX: 320,
@@ -115,6 +116,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     mp: {
       enabled: false,
       isHost: true,
+      hostAlive: true,
       selfId: '',
       peers: new Map(),
       worldSyncMs: 0,
@@ -278,7 +280,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.waveTarget = 6;
     state.score = 0;
     state.runCoins = 0;
-    state.maxShields = (passivesMask & 1) ? 6 : 5;
+    state.maxShields = 3;
     state.shields = state.maxShields;
     state.combo = 0;
     state.maxCombo = 0;
@@ -298,6 +300,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.pvy = 0;
     state.bank = 0;
     state.invulnMs = 1200;
+    state.respawnMs = 0;
+    state.mp.hostAlive = true;
     state.morseBuf = '';
     state.morseTimeoutMs = 0;
     state.recentChars = '';
@@ -334,7 +338,7 @@ export function createSkyStrikeEngine(hooks = {}) {
   }
 
   function damagePlayer(msg = 'HULL HIT!') {
-    if (state.invulnMs > 0 || state.phase !== 1) return;
+    if (state.invulnMs > 0 || state.respawnMs > 0 || state.phase !== 1) return;
     state.shields = Math.max(0, state.shields - 1);
     state.combo = 0;
     state.weaponTier = Math.max(1, state.weaponTier - 1);
@@ -346,6 +350,25 @@ export function createSkyStrikeEngine(hooks = {}) {
     addFloater(state.px, state.py - 28, msg, '#fb7185');
     if (sfx.hit) sfx.hit();
     if (state.shields <= 0) {
+      if (state.mp.enabled && !state.mp.isHost && state.mp.hostAlive) {
+        state.respawnMs = 3000;
+        state.morseBuf = '';
+        state.morseTimeoutMs = 0;
+        setBanner('💥 SHOT DOWN — RESPAWNING IN 3s!', '#fb923c', 3000);
+        onSkySync({
+          kind: 'wing',
+          x: +(state.px / Math.max(1, state.w)).toFixed(4),
+          y: +(state.py / Math.max(1, state.h)).toFixed(4),
+          vx: 0, vy: 0, bank: 0,
+          shields: 0, maxShields: state.maxShields, weaponTier: 1,
+          morseBuf: '', alive: false,
+        });
+        return;
+      }
+      if (state.mp.enabled && state.mp.isHost) {
+        state.mp.hostAlive = false;
+        onSkySync({ kind: 'host_down' });
+      }
       state.phase = 3;
       onGameOver(getSnapshot());
     }
@@ -435,7 +458,7 @@ export function createSkyStrikeEngine(hooks = {}) {
   }
 
   function commitMorseChar(ch) {
-    if (!ch || state.phase !== 1) return false;
+    if (!ch || state.phase !== 1 || state.respawnMs > 0) return false;
     // Track radio brevity codes (SOS / EMP / FOX)
     state.recentChars = (state.recentChars + ch).slice(-4);
     state.recentCharsMs = 2600;
@@ -590,7 +613,7 @@ export function createSkyStrikeEngine(hooks = {}) {
   }
 
   function tapMorse(isDah) {
-    if (state.phase !== 1) return;
+    if (state.phase !== 1 || state.respawnMs > 0) return;
     if (state.morseBuf.length >= 6) state.morseBuf = '';
     state.morseBuf += isDah ? '-' : '.';
     state.morseTimeoutMaxMs = speedCommitMs();
@@ -858,6 +881,20 @@ export function createSkyStrikeEngine(hooks = {}) {
       return;
     }
 
+    if (msg.kind === 'host_down') {
+      state.mp.hostAlive = false;
+      if (!state.mp.isHost && state.phase === 1) {
+        if (state.respawnMs > 0) {
+          state.respawnMs = 0;
+          state.phase = 3;
+          onGameOver(getSnapshot());
+        } else {
+          setBanner('⚠️ LEAD PILOT DOWN — NO MORE RESPAWNS!', '#f43f5e', 2800);
+        }
+      }
+      return;
+    }
+
     if (msg.kind === 'brevity' && msg.code) {
       if (msg.code === 'EMP') {
         state.freezeMs = Math.max(state.freezeMs, 4500);
@@ -884,6 +921,27 @@ export function createSkyStrikeEngine(hooks = {}) {
     if (state.freezeMs > 0) state.freezeMs = Math.max(0, state.freezeMs - dtMs);
     if (state.feverMs > 0) state.feverMs = Math.max(0, state.feverMs - dtMs);
     if (state.invulnMs > 0) state.invulnMs = Math.max(0, state.invulnMs - dtMs);
+    if (state.respawnMs > 0) {
+      state.respawnMs = Math.max(0, state.respawnMs - dtMs);
+      if (state.respawnMs === 0) {
+        if (state.mp.hostAlive) {
+          state.px = state.w * 0.5;
+          state.py = state.h - 86;
+          state.pvx = 0;
+          state.pvy = 0;
+          state.bank = 0;
+          state.shields = state.maxShields;
+          state.invulnMs = 2600;
+          state.rings.push({ x: state.px, y: state.py, r: 8, maxR: 96, life: 420, maxLife: 420, color: '#22d3ee' });
+          setBanner('✈️ REDEPLOYED — 3 LIVES!', '#22d3ee', 1800);
+          if (sfx.powerup) sfx.powerup('respawn');
+        } else {
+          state.phase = 3;
+          onGameOver(getSnapshot());
+          return;
+        }
+      }
+    }
     if (state.shakeMs > 0) state.shakeMs = Math.max(0, state.shakeMs - dtMs);
     if (state.flashMs > 0) state.flashMs = Math.max(0, state.flashMs - dtMs);
     if (state.comboMs > 0) {
@@ -1064,7 +1122,7 @@ export function createSkyStrikeEngine(hooks = {}) {
           maxShields: state.maxShields,
           weaponTier: state.weaponTier,
           morseBuf: state.morseBuf,
-          alive: state.phase === 1,
+          alive: state.phase === 1 && state.respawnMs <= 0,
         });
       }
       if (state.mp.isHost) {
@@ -1480,7 +1538,17 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     // 7. Player Starfighter
     if (state.phase === 1 || state.phase === 2) {
-      if (state.invulnMs <= 0 || Math.floor(state.timeMs / 75) % 2 === 0) {
+      if (state.respawnMs > 0) {
+        ctx.save();
+        ctx.globalAlpha = 0.38 + Math.sin(state.timeMs * 0.015) * 0.18;
+        drawFighter(ctx, state.w * 0.5, state.h - 86, 0, '#22d3ee', '#ffffff', 1.0, false);
+        ctx.globalAlpha = 1;
+        ctx.font = '800 13px ui-monospace, monospace';
+        ctx.fillStyle = '#fde047';
+        ctx.textAlign = 'center';
+        ctx.fillText(`✈️ RESPAWNING IN ${(state.respawnMs / 1000).toFixed(1)}s`, state.w * 0.5, state.h - 46);
+        ctx.restore();
+      } else if (state.invulnMs <= 0 || Math.floor(state.timeMs / 75) % 2 === 0) {
         drawFighter(ctx, state.px, state.py, state.bank, '#e2e8f0', '#38bdf8', 1.05, false);
         if (state.feverMs > 0 || state.weaponTier >= 4) {
           ctx.strokeStyle = '#f472b6';
