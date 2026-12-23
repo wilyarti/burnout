@@ -36,6 +36,7 @@ export function createSkyStrikeEngine(hooks = {}) {
   const onScoreEvent = hooks.onScoreEvent || (() => {});
   const onGameOver = hooks.onGameOver || (() => {});
   const onClear = hooks.onClear || (() => {});
+  const getControlHint = hooks.getControlHint || (() => 'FLY: WASD / DRAG');
 
   const state = {
     phase: 0, // 0=TITLE, 1=PLAYING, 2=PAUSED, 3=OVER
@@ -1078,7 +1079,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     ctx.font = '700 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
     ctx.textAlign = 'left';
-    ctx.fillText(`GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · FLY: WASD / DRAG`, 12, h - 12);
+    ctx.fillText(`GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · ${getControlHint()}`, 12, h - 12);
 
     if (state.freezeMs > 0) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
