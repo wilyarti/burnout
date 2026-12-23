@@ -20,6 +20,7 @@ for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code
 
 // Progressive Koch-friendly letter pool unlocked by wave
 const LETTER_POOL = 'ETANIMSORKDUGWHVFLPBQCYZXJ';
+const EASY_GROUND_WORDS = ['AT', 'AN', 'IN', 'ON', 'TO', 'IT', 'AM', 'NO'];
 const GROUND_WORDS = ['SAM', 'RAD', 'GUN', 'AAK', 'BKR', 'HEX', 'TANK', 'BASE', 'FUEL', 'CORE', 'SILO', 'NODE'];
 const BOSS_CORE_WORDS = ['CORE', 'NOVA', 'FLUX', 'APEX', 'ZEUS', 'IRON'];
 const BREVITY_CODES = ['SOS', 'EMP', 'FOX'];
@@ -131,7 +132,7 @@ export function createSkyStrikeEngine(hooks = {}) {
   }
 
   function speedCommitMs() {
-    return state.speedIdx === 0 ? 920 : (state.speedIdx === 2 ? 430 : 650);
+    return state.speedIdx === 0 ? 1050 : (state.speedIdx === 2 ? 480 : 780);
   }
 
   function setBanner(text, color = '#38bdf8', durMs = 2000) {
@@ -175,7 +176,7 @@ export function createSkyStrikeEngine(hooks = {}) {
   }
 
   function pickWaveLetter() {
-    const unlocked = Math.min(LETTER_POOL.length, 6 + state.wave * 3);
+    const unlocked = state.wave === 1 ? 4 : (state.wave === 2 ? 6 : Math.min(LETTER_POOL.length, 3 + state.wave * 3));
     const used = new Set();
     for (const e of state.enemies) {
       if (e.kind === 'air') used.add(e.code);
@@ -200,13 +201,13 @@ export function createSkyStrikeEngine(hooks = {}) {
       x,
       y: -36,
       baseX: x,
-      vx: (rand() - 0.5) * 35,
-      vy: (isAce ? 76 : (48 + Math.min(55, state.wave * 5) + rand() * 24)),
-      swayAmp: 22 + rand() * 36,
-      swayFreq: 1.5 + rand() * 1.4,
+      vx: (rand() - 0.5) * 20,
+      vy: (isAce ? 64 : (26 + Math.min(56, (state.wave - 1) * 7) + rand() * 12)),
+      swayAmp: 12 + Math.min(28, state.wave * 4) + rand() * 10,
+      swayFreq: 0.85 + Math.min(1.4, state.wave * 0.2),
       age: 0,
       hp: isAce ? 2 : 1,
-      fireCd: 1100 + rand() * 1400,
+      fireCd: state.wave === 1 ? 999999 : (2200 + rand() * 1600),
       isAce,
       fromName: opts.fromName || '',
       spawnTime: state.timeMs,
@@ -216,7 +217,9 @@ export function createSkyStrikeEngine(hooks = {}) {
   function spawnGroundTurret() {
     const pad = 64;
     const x = pad + rand() * Math.max(80, state.w - pad * 2);
-    const word = GROUND_WORDS[Math.floor(rand() * Math.min(GROUND_WORDS.length, 5 + state.wave))];
+    const word = state.wave <= 2
+      ? EASY_GROUND_WORDS[Math.floor(rand() * EASY_GROUND_WORDS.length)]
+      : GROUND_WORDS[Math.floor(rand() * Math.min(GROUND_WORDS.length, 4 + state.wave))];
     state.enemies.push({
       id: state.nextId++,
       kind: 'ground',
@@ -226,10 +229,10 @@ export function createSkyStrikeEngine(hooks = {}) {
       y: -48,
       baseX: x,
       vx: 0,
-      vy: 34 + Math.min(18, state.wave * 1.8),
+      vy: 24 + Math.min(20, (state.wave - 1) * 2.5),
       age: 0,
       hp: word.length,
-      fireCd: 1500 + rand() * 900,
+      fireCd: 2600 + rand() * 1200,
       angle: Math.PI * 0.5,
       spawnTime: state.timeMs,
     });
@@ -272,10 +275,10 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.scrollY = 0;
     state.wave = 1;
     state.waveClears = 0;
-    state.waveTarget = 10;
+    state.waveTarget = 6;
     state.score = 0;
     state.runCoins = 0;
-    state.maxShields = (passivesMask & 1) ? 4 : 3;
+    state.maxShields = (passivesMask & 1) ? 6 : 5;
     state.shields = state.maxShields;
     state.combo = 0;
     state.maxCombo = 0;
@@ -308,8 +311,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.rings = [];
     state.floaters = [];
     state.wingmen = [];
-    state.spawnTimerMs = 2200;
-    state.groundTimerMs = 6500;
+    state.spawnTimerMs = 2800;
+    state.groundTimerMs = 9000;
     state.mp.worldSyncMs = 0;
     state.mp.wingSyncMs = 0;
     initTerrain();
@@ -950,11 +953,13 @@ export function createSkyStrikeEngine(hooks = {}) {
         spawnAirEnemy();
         state.spawnTimerMs = Math.max(950, 2600 - state.wave * 150 - squadBonus * 260);
       }
-      state.groundTimerMs -= dtMs * slowScale;
-      const maxGround = state.wave >= 3 ? 2 : 1;
-      if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < maxGround) {
-        spawnGroundTurret();
-        state.groundTimerMs = Math.max(4200, 7200 - state.wave * 320);
+      if (state.wave >= 2) {
+        state.groundTimerMs -= dtMs * slowScale;
+        const maxGround = state.wave >= 4 ? 2 : 1;
+        if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < maxGround) {
+          spawnGroundTurret();
+          state.groundTimerMs = Math.max(4500, 8200 - state.wave * 320);
+        }
       }
     }
 
@@ -970,18 +975,20 @@ export function createSkyStrikeEngine(hooks = {}) {
         } else {
           e.angle = Math.atan2(state.py - e.y, state.px - e.x);
         }
-        e.fireCd -= dtMs * slowScale;
-        if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 140) {
-          const ang = Math.atan2(state.py - e.y, state.px - e.x);
-          const spd = e.kind === 'ground' ? 165 : (145 + Math.min(70, state.wave * 7));
-          state.eBullets.push({
-            x: e.x, y: e.y + 12,
-            vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd,
-            r: e.kind === 'ground' ? 5.5 : 4.5,
-            color: e.kind === 'ground' ? '#fb923c' : '#fb7185',
-          });
-          e.fireCd = e.kind === 'ground' ? 2100 : Math.max(1200, 2400 - state.wave * 100);
+        if (state.wave >= 2) {
+          e.fireCd -= dtMs * slowScale;
+          if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 160) {
+            const ang = Math.atan2(state.py - e.y, state.px - e.x);
+            const spd = e.kind === 'ground' ? (105 + Math.min(60, state.wave * 6)) : (95 + Math.min(85, (state.wave - 1) * 10));
+            state.eBullets.push({
+              x: e.x, y: e.y + 12,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              r: e.kind === 'ground' ? 5.5 : 4.5,
+              color: e.kind === 'ground' ? '#fb923c' : '#fb7185',
+            });
+            e.fireCd = e.kind === 'ground' ? 2800 : Math.max(1400, 3600 - state.wave * 200);
+          }
         }
       }
       // Collision with local player or escaped past bottom
