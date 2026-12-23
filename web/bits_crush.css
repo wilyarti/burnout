@@ -2739,3 +2739,14 @@ body.is-mp-child #bcx-ov-online-btn {
   background: linear-gradient(180deg, rgba(16, 185, 129, 0.25), rgba(6, 78, 59, 0.4));
 }
 .bcx-icr-tile.is-mastered small { color: #6ee7b7; }
+
+.bcx-echo-pill {
+  border-color: rgba(253, 224, 71, 0.55);
+  color: #fde047;
+}
+.bcx-echo-pill.is-active {
+  background: rgba(253, 224, 71, 0.22);
+  border-color: #fde047;
+  color: #fef9c3;
+  box-shadow: 0 0 10px rgba(253, 224, 71, 0.35);
+}
