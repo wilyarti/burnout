@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.253';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.261';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -3406,6 +3406,30 @@ function wireEvents() {
     onStateChange: () => {
       syncMicUi();
 
+      if (W) syncHudAndKeys();
+    },
+    onError: (msg) => {
+      const errEl = $('bcx-mic-err');
+      if (!errEl) return;
+      errEl.textContent = msg || '';
+      errEl.hidden = !msg;
+      if (msg && $('bcx-mic-strip')) {
+        $('bcx-mic-strip').hidden = false;
+        requestAnimationFrame(resizeStage);
+      }
+    },
+  });
+
+  const toggleMicEncoder = async () => {
+    if (!cwMic) return;
+    if (cwMic.isActive()) {
+      cwMic.stop();
+    } else {
+      ensureAudio();
+      await cwMic.start();
+    }
+    syncMicUi();
+
   // --- Mobile-Only Gyro / Tilt Steering for Sky Strike ---
   skyGyroEnabled = false;
   let skyGyroBaseX = null;
@@ -3643,29 +3667,6 @@ function wireEvents() {
       icrTrainer.submitGuess(e.key);
     }
   });
-      if (W) syncHudAndKeys();
-    },
-    onError: (msg) => {
-      const errEl = $('bcx-mic-err');
-      if (!errEl) return;
-      errEl.textContent = msg || '';
-      errEl.hidden = !msg;
-      if (msg && $('bcx-mic-strip')) {
-        $('bcx-mic-strip').hidden = false;
-        requestAnimationFrame(resizeStage);
-      }
-    },
-  });
-
-  const toggleMicEncoder = async () => {
-    if (!cwMic) return;
-    if (cwMic.isActive()) {
-      cwMic.stop();
-    } else {
-      ensureAudio();
-      await cwMic.start();
-    }
-    syncMicUi();
   };
   $('bcx-mic-pill')?.addEventListener('click', toggleMicEncoder);
   $('bcx-mic-set-btn')?.addEventListener('click', toggleMicEncoder);

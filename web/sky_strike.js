@@ -180,6 +180,285 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.floaters.push({ x, y, text, color, life: 950, maxLife: 950 });
   }
 
+
+  // --- 16-bit Retro Pixel-Art Scrolling Tile-Map Texture Cache ---
+  const BAYER_4X4 = [
+    [0,  8,  2,  10],
+    [12, 4,  14, 6],
+    [3,  11, 1,  9],
+    [15, 7,  13, 5],
+  ];
+  const terrainTileCache = new Map();
+
+  function hash2D(ix, iy, seed) {
+    let n = (ix * 374761393 + iy * 668265263 + seed * 2147483647) | 0;
+    n = (n ^ (n >>> 13)) * 1274126177;
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+
+  // Tileable value noise on integer periods (px, py)
+  function tileNoise(u, v, px, py, seed) {
+    const x = u * px;
+    const y = v * py;
+    const x0 = Math.floor(x) % px;
+    const y0 = Math.floor(y) % py;
+    const x1 = (x0 + 1) % px;
+    const y1 = (y0 + 1) % py;
+    const fx = x - Math.floor(x);
+    const fy = y - Math.floor(y);
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const a = hash2D(x0, y0, seed);
+    const b = hash2D(x1, y0, seed);
+    const c = hash2D(x0, y1, seed);
+    const d = hash2D(x1, y1, seed);
+    return (a * (1 - sx) + b * sx) * (1 - sy) + (c * (1 - sx) + d * sx) * sy;
+  }
+
+  function tileFbm(u, v, basePx, basePy, seed) {
+    return tileNoise(u, v, basePx, basePy, seed) * 0.56
+      + tileNoise(u, v, basePx * 2, basePy * 2, seed + 17) * 0.28
+      + tileNoise(u, v, basePx * 4, basePy * 4, seed + 31) * 0.16;
+  }
+
+  function hexToRgb(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+
+  function getTerrainTile(biomeIdx) {
+    if (terrainTileCache.has(biomeIdx)) return terrainTileCache.get(biomeIdx);
+    const tw = 160;
+    const th = 240;
+    const off = document.createElement('canvas');
+    off.width = tw;
+    off.height = th;
+    const octx = off.getContext('2d');
+    const img = octx.createImageData(tw, th);
+    const data = img.data;
+
+    const put = (x, y, rgb, a = 255) => {
+      const ix = ((x % tw) + tw) % tw;
+      const iy = ((y % th) + th) % th;
+      const idx = (iy * tw + ix) * 4;
+      data[idx] = rgb[0];
+      data[idx + 1] = rgb[1];
+      data[idx + 2] = rgb[2];
+      data[idx + 3] = a;
+    };
+
+    if (biomeIdx === 0) {
+      // DEIMOS CANYON — 16-bit layered terracotta mesas, gulches, craters & sandy floor
+      const pal = [
+        hexToRgb('#1f0d0c'), // deep canyon shadow
+        hexToRgb('#351513'), // dark rust floor
+        hexToRgb('#4d1f18'), // red dust
+        hexToRgb('#672b1e'), // mesa wall
+        hexToRgb('#843823'), // plateau mid
+        hexToRgb('#a44c2e'), // sunlit ridge
+        hexToRgb('#c2683e'), // bright rim highlight
+      ];
+      for (let y = 0; y < th; y++) {
+        for (let x = 0; x < tw; x++) {
+          const u = x / tw;
+          const v = y / th;
+          const h = tileFbm(u, v, 4, 6, 11);
+          const hUp = tileFbm(u, ((y - 1 + th) % th) / th, 4, 6, 11);
+          const bayer = BAYER_4X4[y & 3][x & 3] / 16;
+          // Quantize into 6 elevation bands with ordered Bayer dithering
+          const val = h * 5.6 + (bayer - 0.5) * 0.55;
+          let band = Math.max(0, Math.min(pal.length - 1, Math.floor(val)));
+          // Crisp cliff-edge highlight/shadow bevel
+          if (h > 0.52 && hUp <= 0.52) band = 6;
+          else if (h < 0.34 && hUp >= 0.34) band = 0;
+          else if (h > 0.72 && hUp <= 0.72) band = 6;
+          put(x, y, pal[band]);
+        }
+      }
+      // Subtle scattered desert scrub/boulders
+      for (let i = 0; i < 65; i++) {
+        const bx = Math.floor(hash2D(i, 3, 19) * tw);
+        const by = Math.floor(hash2D(i, 7, 23) * th);
+        put(bx, by, hexToRgb('#1a0908'));
+        put(bx + 1, by, hexToRgb('#b55936'));
+        put(bx, by + 1, hexToRgb('#2d110e'));
+      }
+      // Impact craters
+      for (let c = 0; c < 4; c++) {
+        const cx = Math.floor(hash2D(c, 1, 91) * tw);
+        const cy = Math.floor(hash2D(c, 2, 97) * th);
+        const r = 6 + (c % 3) * 3;
+        for (let dy = -r; dy <= r; dy++) {
+          for (let dx = -r; dx <= r; dx++) {
+            const d = Math.hypot(dx, dy);
+            if (d <= r && d >= r - 1.5) {
+              put(cx + dx, cy + dy, dy < 0 ? pal[0] : pal[6]);
+            } else if (d < r - 1.5) {
+              put(cx + dx, cy + dy, d < r * 0.5 ? pal[0] : pal[1]);
+            }
+          }
+        }
+      }
+      // Retro landing strip / road cutting vertically
+      const rx = 28;
+      for (let y = 0; y < th; y++) {
+        for (let dx = -5; dx <= 5; dx++) {
+          const edge = Math.abs(dx) === 5;
+          const dash = dx === 0 && (y % 14) < 7;
+          put(rx + dx, y, edge ? hexToRgb('#281210') : (dash ? hexToRgb('#e2b887') : hexToRgb('#3d3230')));
+        }
+      }
+    } else if (biomeIdx === 1) {
+      // ORBITAL DECK — steel hull plating, rivets, glowing cyan conduits & caution strips
+      const hullDark = hexToRgb('#0e1524');
+      const hullMid = hexToRgb('#182235');
+      const hullHi = hexToRgb('#24324a');
+      const seam = hexToRgb('#090d16');
+      const rivet = hexToRgb('#3b4e6e');
+      const cyan = hexToRgb('#22d3ee');
+      const cyanDim = hexToRgb('#0e7490');
+      const warnY = hexToRgb('#eab308');
+      const warnB = hexToRgb('#111827');
+
+      for (let y = 0; y < th; y++) {
+        for (let x = 0; x < tw; x++) {
+          const px = x % 32;
+          const py = y % 32;
+          const tileSeed = hash2D(Math.floor(x / 32), Math.floor(y / 32), 42);
+          let col = tileSeed < 0.35 ? hullDark : (tileSeed < 0.8 ? hullMid : hullHi);
+          // Bevel & seam
+          if (px === 0 || py === 0) col = seam;
+          else if (px === 1 || py === 1) col = hullHi;
+          else if (px === 31 || py === 31) col = hullDark;
+          // Rivets
+          if ((px === 4 || px === 27) && (py === 4 || py === 27)) col = rivet;
+          // Solar array panel pattern on select tiles
+          if (tileSeed > 0.78 && px >= 4 && px <= 27 && py >= 4 && py <= 27) {
+            col = (px % 4 === 0 || py % 6 === 0) ? seam : hexToRgb('#16314f');
+          }
+          put(x, y, col);
+        }
+      }
+      // Twin power conduit trenches
+      for (const cx of [32, 128]) {
+        for (let y = 0; y < th; y++) {
+          put(cx - 2, y, seam);
+          put(cx - 1, y, cyanDim);
+          put(cx, y, (y % 8 < 5) ? cyan : cyanDim);
+          put(cx + 1, y, cyanDim);
+          put(cx + 2, y, seam);
+        }
+      }
+      // Caution stripes along central runway bay
+      for (let y = 0; y < th; y++) {
+        for (const bx of [64, 95]) {
+          for (let dx = 0; dx < 3; dx++) {
+            put(bx + dx, y, ((x_or(bx + dx, y) >> 2) & 1) ? warnY : warnB);
+          }
+        }
+      }
+      // Docking markings
+      for (let y = 12; y < th; y += 60) {
+        for (let x = 70; x < 90; x++) {
+          if (x % 4 < 2) put(x, y, hexToRgb('#64748b'));
+          if (x % 4 < 2) put(x, y + 1, hexToRgb('#64748b'));
+        }
+      }
+    } else if (biomeIdx === 2) {
+      // COBALT ATOLL — 1942/Raiden ocean, Bayer-dithered reefs, foam, sand, jungle islands & runway
+      const deep = hexToRgb('#071f3b');
+      const midSea = hexToRgb('#0c345d');
+      const shallow = hexToRgb('#126782');
+      const foam = hexToRgb('#c8f4ff');
+      const sand = hexToRgb('#d4b475');
+      const grass = hexToRgb('#1e6e42');
+      const jungle = hexToRgb('#145334');
+      const canopy = hexToRgb('#2d8f52');
+
+      for (let y = 0; y < th; y++) {
+        for (let x = 0; x < tw; x++) {
+          const u = x / tw;
+          const v = y / th;
+          const h = tileFbm(u, v, 3, 5, 73);
+          const bayer = BAYER_4X4[y & 3][x & 3] / 16;
+          let col;
+          if (h < 0.42 + (bayer - 0.5) * 0.08) col = deep;
+          else if (h < 0.53 + (bayer - 0.5) * 0.06) col = midSea;
+          else if (h < 0.60 + (bayer - 0.5) * 0.05) col = shallow;
+          else if (h < 0.635) col = foam;
+          else if (h < 0.685 + (bayer - 0.5) * 0.03) col = sand;
+          else if (h < 0.77 + (bayer - 0.5) * 0.05) col = grass;
+          else col = (bayer > 0.55 ? canopy : jungle);
+          put(x, y, col);
+        }
+      }
+      // Subtle pixel wave crests in deep water
+      for (let i = 0; i < 80; i++) {
+        const wx = Math.floor(hash2D(i, 5, 101) * tw);
+        const wy = Math.floor(hash2D(i, 9, 103) * th);
+        const idx = (wy * tw + wx) * 4;
+        if (data[idx] < 16 && data[idx + 2] < 95) {
+          put(wx, wy, hexToRgb('#1b5b8c'));
+          put(wx + 1, wy, hexToRgb('#2a7bb0'));
+          put(wx + 2, wy, hexToRgb('#1b5b8c'));
+        }
+      }
+      // Retro island airstrip on right side
+      for (let y = 40; y < 140; y++) {
+        for (let dx = -6; dx <= 6; dx++) {
+          const edge = Math.abs(dx) === 6;
+          const dash = dx === 0 && (y % 12) < 6;
+          put(120 + dx, y, edge ? hexToRgb('#1f2937') : (dash ? hexToRgb('#f8fafc') : hexToRgb('#4b5563')));
+        }
+      }
+    } else {
+      // MAGMA FOUNDRY — dark basalt crust, glowing dithered lava rivers & industrial bridges
+      const basalt0 = hexToRgb('#14090c');
+      const basalt1 = hexToRgb('#251116');
+      const basalt2 = hexToRgb('#391920');
+      const crust = hexToRgb('#4f2326');
+      const lavaDark = hexToRgb('#991b1b');
+      const lavaMid = hexToRgb('#ea580c');
+      const lavaHot = hexToRgb('#facc15');
+
+      for (let y = 0; y < th; y++) {
+        for (let x = 0; x < tw; x++) {
+          const u = x / tw;
+          const v = y / th;
+          const h = tileFbm(u, v, 4, 6, 137);
+          const bayer = BAYER_4X4[y & 3][x & 3] / 16;
+          let col;
+          if (h < 0.28) col = lavaHot;
+          else if (h < 0.34 + (bayer - 0.5) * 0.06) col = lavaMid;
+          else if (h < 0.40 + (bayer - 0.5) * 0.06) col = lavaDark;
+          else if (h < 0.50 + (bayer - 0.5) * 0.08) col = basalt0;
+          else if (h < 0.68 + (bayer - 0.5) * 0.08) col = basalt1;
+          else if (h < 0.82 + (bayer - 0.5) * 0.06) col = basalt2;
+          else col = crust;
+          put(x, y, col);
+        }
+      }
+      // Industrial steel catwalks spanning horizontally
+      for (const gy of [56, 168]) {
+        for (let x = 0; x < tw; x++) {
+          for (let dy = -3; dy <= 3; dy++) {
+            const rail = Math.abs(dy) === 3;
+            const truss = (x + dy) % 6 === 0;
+            put(x, gy + dy, rail ? hexToRgb('#64748b') : (truss ? hexToRgb('#334155') : hexToRgb('#1e293b')));
+          }
+        }
+      }
+    }
+
+    octx.putImageData(img, 0, 0);
+    terrainTileCache.set(biomeIdx, off);
+    return off;
+  }
+
+  function x_or(a, b) {
+    return (a + b) | 0;
+  }
+
   function initTerrain() {
     state.terrainProps = [];
     for (let i = 0; i < 24; i++) {
@@ -1524,30 +1803,36 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.translate((rand() - 0.5) * s * 2, (rand() - 0.5) * s * 2);
     }
 
-    // 1. Scrolling Deimos / Atoll Terrain Backdrop
-    ctx.fillStyle = biome.bg;
+    // 1. Scrolling 16-bit Retro Pixel-Art Tile-Map Backdrop
+    const biomeIdx = (state.wave - 1) % BIOMES.length;
+    const tile = getTerrainTile(biomeIdx);
+    const scale = Math.max(2, Math.round(w / 240));
+    const drawW = tile.width * scale;
+    const drawH = tile.height * scale;
+    const scrollOff = ((state.scrollY * 0.85) % drawH + drawH) % drawH;
+
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    for (let tx = 0; tx < w; tx += drawW) {
+      for (let ty = scrollOff - drawH; ty < h; ty += drawH) {
+        ctx.drawImage(tile, tx, Math.floor(ty), drawW, drawH);
+      }
+    }
+    ctx.restore();
+
+    // Subtle dark atmospheric tint so foreground fighters & Morse tags pop crisply
+    ctx.fillStyle = 'rgba(4, 8, 18, 0.22)';
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle scrolling grid / surface strata
-    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
-    ctx.lineWidth = 1;
-    const gridOff = state.scrollY % 48;
-    for (let y = gridOff; y < h; y += 48) {
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-    }
-    for (let x = 0; x < w; x += 64) {
-      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-    }
-
-    // Terrain canyons / islands / deck plates
-    for (const p of state.terrainProps) {
-      ctx.fillStyle = p.kind === 0 ? biome.ridge : biome.cliff;
+    // Sparse parallax retro cloud / haze wisps drifting faster than ground
+    const cloudOff = (state.scrollY * 1.45) % (h + 180);
+    ctx.fillStyle = biome.water ? 'rgba(224, 242, 254, 0.08)' : 'rgba(255, 247, 237, 0.05)';
+    for (let i = 0; i < 4; i++) {
+      const cx = ((i * 197 + 60) % Math.max(120, w));
+      const cy = ((cloudOff + i * (h / 3.2)) % (h + 180)) - 90;
       ctx.beginPath();
-      ctx.roundRect(p.x - p.w * 0.5, p.y - p.h * 0.5, p.w, p.h, biome.water ? 24 : 8);
+      ctx.roundRect(cx - 54, cy - 12, 108, 24, 12);
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.28)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
     }
 
     // 2. Ground Turrets & Bunkers (Layer 1 — below air fighters)
