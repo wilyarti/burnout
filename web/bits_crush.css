@@ -2567,3 +2567,14 @@ body.is-mp-child #bcx-ov-online-btn {
   font-weight: 700;
   color: #fda4af;
 }
+
+.bcx-mic-scope {
+  display: block;
+  width: 100%;
+  height: 46px;
+  border-radius: 7px;
+  background: rgba(5, 9, 22, 0.96);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  cursor: crosshair;
+  touch-action: manipulation;
+}

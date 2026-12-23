@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261223.249">
-<script type="module" src="bits_crush.js?v=20261223.249"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261223.250">
+<script type="module" src="bits_crush.js?v=20261223.250"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -158,14 +158,16 @@
           <button id="bcx-morse-kb-cfg" class="bcx-pill bcx-pill-cyan" type="button" title="Configure keyboard &amp; gamepad bindings">🎮 Keys</button>
         </div>
         <div id="bcx-mic-strip" class="bcx-mic-strip" hidden aria-label="Audio CW Encoder">
+          <canvas id="bcx-mic-scope" class="bcx-mic-scope" width="320" height="46" title="Live FFT spectrum &amp; waveform — tap/click any peak to lock CW frequency"></canvas>
           <div class="bcx-mic-row">
             <span id="bcx-mic-led" class="bcx-mic-led" aria-hidden="true"></span>
-            <div class="bcx-mic-vu" title="Live input level vs key-down threshold">
+            <div class="bcx-mic-vu" title="Live verified tone level vs key-down gate">
               <div id="bcx-mic-vu-fill" class="bcx-mic-vu-fill"></div>
               <div id="bcx-mic-thresh-mark" class="bcx-mic-thresh-mark"></div>
             </div>
             <span id="bcx-mic-hz" class="bcx-mic-hz">--- Hz</span>
-            <button id="bcx-mic-mode-btn" class="bcx-pill bcx-mic-mini-btn" type="button" title="Switch Tone (CW/Whistle) vs Level (Line/Tap)">🎵 TONE</button>
+            <button id="bcx-mic-lock-btn" class="bcx-pill bcx-mic-mini-btn" type="button" title="Lock/Unlock narrowband CW frequency filter (or click FFT)">🔓 AUTO</button>
+            <button id="bcx-mic-mode-btn" class="bcx-pill bcx-mic-mini-btn" type="button" title="Switch FFT+Waveform Tone vs Broadband Level">🎵 FFT</button>
             <button id="bcx-mic-mute-btn" class="bcx-pill bcx-mic-mini-btn" type="button" title="Mute game CW sidetone to prevent mic feedback">🔇 MUTE</button>
             <button id="bcx-mic-stop-btn" class="bcx-pill bcx-mic-mini-btn bcx-mic-stop" type="button" title="Disable Mic CW Encoder">✕</button>
           </div>
@@ -174,7 +176,7 @@
               <option value="">Default Audio Input</option>
             </select>
             <label class="bcx-mic-thresh-lbl" for="bcx-mic-thresh">GATE
-              <input id="bcx-mic-thresh" class="bcx-mic-slider" type="range" min="8" max="90" value="38">
+              <input id="bcx-mic-thresh" class="bcx-mic-slider" type="range" min="8" max="90" value="42">
             </label>
           </div>
           <div id="bcx-mic-err" class="bcx-mic-err" hidden></div>

@@ -9,7 +9,7 @@ import {
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
 import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.248';
-import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.249';
+import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -1679,14 +1679,15 @@ function syncHudAndKeys() {
   $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
   const isDesktopNoTouch = typeof window.matchMedia === 'function'
     && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const micActive = !!(cwMic && cwMic.isActive());
   const hideTouchPaddles = isDesktopNoTouch && !isCardMode;
   $('bcx-morse-deck').hidden = !isTxMode;
-  $('bcx-morse-paddles').hidden = isStraightKey || isCardMode || hideTouchPaddles;
-  $('bcx-morse-straight-key').hidden = !isStraightKey || hideTouchPaddles;
-  if ($('bcx-morse-card')) $('bcx-morse-card').hidden = !isCardMode;
+  $('bcx-morse-paddles').hidden = micActive || isStraightKey || isCardMode || hideTouchPaddles;
+  $('bcx-morse-straight-key').hidden = micActive || !isStraightKey || hideTouchPaddles;
+  if ($('bcx-morse-card')) $('bcx-morse-card').hidden = micActive || !isCardMode;
   const kbBar = $('bcx-morse-kb-bar');
   if (kbBar) {
-    const showKbBar = isTxMode && hideTouchPaddles;
+    const showKbBar = isTxMode && hideTouchPaddles && !micActive;
     const wasHidden = kbBar.hidden;
     kbBar.hidden = !showKbBar;
     if (showKbBar) {
@@ -3140,8 +3141,14 @@ function wireEvents() {
       led.classList.toggle('is-live', active);
       if (!active) led.classList.remove('is-key-down');
     }
+    const lockBtn = $('bcx-mic-lock-btn');
+    if (lockBtn) {
+      lockBtn.textContent = cfg.lockFreq ? `🔒 ${cfg.targetHz}Hz` : '🔓 AUTO';
+      lockBtn.classList.toggle('is-on', !!cfg.lockFreq);
+      lockBtn.hidden = cfg.mode === 'level';
+    }
     if (modeBtn) {
-      modeBtn.textContent = cfg.mode === 'level' ? '🔊 LEVEL' : '🎵 TONE';
+      modeBtn.textContent = cfg.mode === 'level' ? '🔊 LEVEL' : '🎵 FFT';
       modeBtn.classList.toggle('is-on', true);
     }
     if (muteBtn) {
@@ -3203,14 +3210,83 @@ function wireEvents() {
         syncHudAndKeys();
       }
     },
-    onMeter: ({ level, peakHz, active }) => {
+    onMeter: (m) => {
+      const { level, peakHz, purity, keyDown, active, sr, fftSize, freqBuf, timeBuf, bandMinHz, bandMaxHz, lockFreq, targetHz, lockHalfBwHz } = m;
       const vu = $('bcx-mic-vu-fill');
       if (vu) vu.style.transform = `scaleX(${Math.max(0, Math.min(1, level)).toFixed(3)})`;
       const hz = $('bcx-mic-hz');
       if (hz) {
         if (!active) hz.textContent = '--- Hz';
         else if (cwMic.getConfig().mode === 'level') hz.textContent = `${Math.round(level * 100)}%`;
-        else hz.textContent = peakHz > 0 ? `${peakHz} Hz` : '--- Hz';
+        else hz.textContent = peakHz > 0 ? `${peakHz}Hz · ${Math.round((purity || 0) * 100)}%` : '--- Hz';
+      }
+      const sc = $('bcx-mic-scope');
+      if (sc && active && freqBuf && timeBuf) {
+        const sctx = sc.getContext('2d');
+        if (sctx) {
+          const w = sc.width;
+          const h = sc.height;
+          sctx.clearRect(0, 0, w, h);
+          const bMin = bandMinHz || 300;
+          const bMax = bandMaxHz || 1450;
+          const binHz = (sr || 48000) / (fftSize || 2048);
+
+          // Shaded locked passband
+          if (lockFreq && cwMic.getConfig().mode !== 'level') {
+            const x0 = Math.max(0, ((targetHz - lockHalfBwHz - bMin) / (bMax - bMin)) * w);
+            const x1 = Math.min(w, ((targetHz + lockHalfBwHz - bMin) / (bMax - bMin)) * w);
+            sctx.fillStyle = keyDown ? 'rgba(250, 204, 21, 0.22)' : 'rgba(52, 211, 153, 0.16)';
+            sctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+            sctx.strokeStyle = 'rgba(52, 211, 153, 0.7)';
+            sctx.lineWidth = 1;
+            const xc = ((targetHz - bMin) / (bMax - bMin)) * w;
+            sctx.beginPath();
+            sctx.moveTo(xc, 0);
+            sctx.lineTo(xc, h);
+            sctx.stroke();
+          }
+
+          // FFT spectrum bars (300..1450 Hz)
+          const minBin = Math.max(1, Math.floor(bMin / binHz));
+          const maxBin = Math.min(freqBuf.length - 1, Math.ceil(bMax / binHz));
+          const nBins = Math.max(1, maxBin - minBin + 1);
+          const barW = Math.max(1.5, w / nBins);
+          for (let i = minBin; i <= maxBin; i++) {
+            const db = freqBuf[i];
+            const norm = Number.isFinite(db) ? Math.max(0, Math.min(1, (db + 92) / 68)) : 0;
+            const bh = norm * (h - 4);
+            const x = ((i - minBin) / nBins) * w;
+            const binF = i * binHz;
+            const isPeak = peakHz > 0 && Math.abs(binF - peakHz) <= binHz * 1.5;
+            sctx.fillStyle = isPeak
+              ? (keyDown ? '#facc15' : '#34d399')
+              : 'rgba(56, 189, 248, 0.42)';
+            sctx.fillRect(x, h - bh, Math.max(1, barW - 0.6), bh);
+          }
+
+          // Overlaid time-domain waveform (latest 256 samples)
+          sctx.beginPath();
+          sctx.strokeStyle = keyDown ? '#fde047' : 'rgba(110, 231, 183, 0.78)';
+          sctx.lineWidth = 1.25;
+          const nWave = Math.min(256, timeBuf.length);
+          const wStart = timeBuf.length - nWave;
+          const midY = h * 0.42;
+          const ampY = h * 0.36;
+          for (let i = 0; i < nWave; i++) {
+            const x = (i / (nWave - 1)) * w;
+            const y = midY - Math.max(-1, Math.min(1, timeBuf[wStart + i] * 2.2)) * ampY;
+            if (i === 0) sctx.moveTo(x, y);
+            else sctx.lineTo(x, y);
+          }
+          sctx.stroke();
+
+          // Tiny frequency legend
+          sctx.fillStyle = 'rgba(148, 163, 184, 0.75)';
+          sctx.font = '9px ui-monospace, monospace';
+          sctx.fillText('300Hz', 4, 10);
+          sctx.fillText('700Hz', w * 0.35 - 12, 10);
+          sctx.fillText('1450Hz', w - 36, 10);
+        }
       }
     },
     onDevices: (devices) => {
@@ -3232,6 +3308,7 @@ function wireEvents() {
     },
     onStateChange: () => {
       syncMicUi();
+      if (W) syncHudAndKeys();
     },
     onError: (msg) => {
       const errEl = $('bcx-mic-err');
@@ -3259,6 +3336,26 @@ function wireEvents() {
   $('bcx-mic-set-btn')?.addEventListener('click', toggleMicEncoder);
   $('bcx-mic-stop-btn')?.addEventListener('click', () => { cwMic?.stop(); syncMicUi(); });
   $('bcx-mic-device')?.addEventListener('change', (e) => { cwMic?.setDevice(e.target.value); });
+  $('bcx-mic-lock-btn')?.addEventListener('click', () => {
+    if (!cwMic) return;
+    const cfg = cwMic.getConfig();
+    if (cfg.lockFreq) {
+      cwMic.setFreqLock(false);
+    } else {
+      const liveHz = cwMic.getPeakHz();
+      cwMic.setFreqLock(true, liveHz >= 300 && liveHz <= 1450 ? liveHz : cfg.targetHz);
+    }
+    syncMicUi();
+  });
+  $('bcx-mic-scope')?.addEventListener('pointerdown', (e) => {
+    if (!cwMic) return;
+    const sc = $('bcx-mic-scope');
+    const rect = sc.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const hz = Math.round(300 + ratio * (1450 - 300));
+    cwMic.setFreqLock(true, hz);
+    syncMicUi();
+  });
   $('bcx-mic-mode-btn')?.addEventListener('click', () => {
     if (!cwMic) return;
     const next = cwMic.getConfig().mode === 'tone' ? 'level' : 'tone';
