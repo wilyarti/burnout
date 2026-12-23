@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.261';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.262';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -3430,6 +3430,49 @@ function wireEvents() {
     }
     syncMicUi();
 
+  };
+  $('bcx-mic-pill')?.addEventListener('click', toggleMicEncoder);
+  $('bcx-mic-set-btn')?.addEventListener('click', toggleMicEncoder);
+  $('bcx-mic-stop-btn')?.addEventListener('click', () => { cwMic?.stop(); syncMicUi(); });
+  $('bcx-mic-device')?.addEventListener('change', (e) => { cwMic?.setDevice(e.target.value); });
+  $('bcx-mic-lock-btn')?.addEventListener('click', () => {
+    if (!cwMic) return;
+    const cfg = cwMic.getConfig();
+    if (cfg.lockFreq) {
+      cwMic.setFreqLock(false);
+    } else {
+      const liveHz = cwMic.getPeakHz();
+      cwMic.setFreqLock(true, liveHz >= 300 && liveHz <= 1450 ? liveHz : cfg.targetHz);
+    }
+    syncMicUi();
+  });
+  $('bcx-mic-scope')?.addEventListener('pointerdown', (e) => {
+    if (!cwMic) return;
+    const sc = $('bcx-mic-scope');
+    const rect = sc.getBoundingClientRect();
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    const hz = Math.round(300 + ratio * (1450 - 300));
+    cwMic.setFreqLock(true, hz);
+    syncMicUi();
+  });
+  $('bcx-mic-mode-btn')?.addEventListener('click', () => {
+    if (!cwMic) return;
+    const next = cwMic.getConfig().mode === 'tone' ? 'level' : 'tone';
+    cwMic.setMode(next);
+    syncMicUi();
+  });
+  $('bcx-mic-mute-btn')?.addEventListener('click', () => {
+    if (!cwMic) return;
+    cwMic.setMuteSidetone(!cwMic.getConfig().muteSidetone);
+    syncMicUi();
+  });
+  $('bcx-mic-thresh')?.addEventListener('input', (e) => {
+    if (!cwMic) return;
+    cwMic.setThreshold(Number(e.target.value) / 100);
+    syncMicUi();
+  });
+  syncMicUi();
+
   // --- Mobile-Only Gyro / Tilt Steering for Sky Strike ---
   skyGyroEnabled = false;
   let skyGyroBaseX = null;
@@ -3667,48 +3710,7 @@ function wireEvents() {
       icrTrainer.submitGuess(e.key);
     }
   });
-  };
-  $('bcx-mic-pill')?.addEventListener('click', toggleMicEncoder);
-  $('bcx-mic-set-btn')?.addEventListener('click', toggleMicEncoder);
-  $('bcx-mic-stop-btn')?.addEventListener('click', () => { cwMic?.stop(); syncMicUi(); });
-  $('bcx-mic-device')?.addEventListener('change', (e) => { cwMic?.setDevice(e.target.value); });
-  $('bcx-mic-lock-btn')?.addEventListener('click', () => {
-    if (!cwMic) return;
-    const cfg = cwMic.getConfig();
-    if (cfg.lockFreq) {
-      cwMic.setFreqLock(false);
-    } else {
-      const liveHz = cwMic.getPeakHz();
-      cwMic.setFreqLock(true, liveHz >= 300 && liveHz <= 1450 ? liveHz : cfg.targetHz);
-    }
-    syncMicUi();
-  });
-  $('bcx-mic-scope')?.addEventListener('pointerdown', (e) => {
-    if (!cwMic) return;
-    const sc = $('bcx-mic-scope');
-    const rect = sc.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const hz = Math.round(300 + ratio * (1450 - 300));
-    cwMic.setFreqLock(true, hz);
-    syncMicUi();
-  });
-  $('bcx-mic-mode-btn')?.addEventListener('click', () => {
-    if (!cwMic) return;
-    const next = cwMic.getConfig().mode === 'tone' ? 'level' : 'tone';
-    cwMic.setMode(next);
-    syncMicUi();
-  });
-  $('bcx-mic-mute-btn')?.addEventListener('click', () => {
-    if (!cwMic) return;
-    cwMic.setMuteSidetone(!cwMic.getConfig().muteSidetone);
-    syncMicUi();
-  });
-  $('bcx-mic-thresh')?.addEventListener('input', (e) => {
-    if (!cwMic) return;
-    cwMic.setThreshold(Number(e.target.value) / 100);
-    syncMicUi();
-  });
-  syncMicUi();
+
   if ($('bcx-cb-key')) $('bcx-cb-key').addEventListener('click', cycleMorseKeyMode);
   if ($('bcx-cb-speed')) $('bcx-cb-speed').addEventListener('click', cycleMorseSpeed);
   if ($('bcx-cb-fs')) $('bcx-cb-fs').addEventListener('click', toggleCardFullscreen);
