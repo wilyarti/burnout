@@ -11,7 +11,7 @@ import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
 import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.253';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
-import { createEchoCwEngine } from './echo_cw.js?v=20261224.259';
+import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -1767,9 +1767,11 @@ function syncHudAndKeys() {
   $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX || showIcr;
   if ($('bcx-icr-panel')) $('bcx-icr-panel').hidden = !showIcr;
   if ($('bcx-echo-tick-pill')) {
-    $('bcx-echo-tick-pill').hidden = !echoMode;
-    $('bcx-echo-tick-pill').classList.toggle('is-active', echoCw.state.metronomeOn);
-    $('bcx-echo-tick-pill').textContent = echoCw.state.metronomeOn ? '⏱ TICK ✓' : '⏱ TICK';
+    const tp = $('bcx-echo-tick-pill');
+    tp.hidden = !echoMode;
+    tp.classList.toggle('is-active', echoCw.state.metronomeOn);
+    const wantTxt = echoCw.state.metronomeOn ? '⏱ TICK ✓' : '⏱ TICK';
+    if (tp.textContent !== wantTxt) tp.textContent = wantTxt;
   }
   if ($('bcx-echo-replay-pill')) {
     $('bcx-echo-replay-pill').hidden = !echoMode;
@@ -1789,8 +1791,12 @@ function syncHudAndKeys() {
   const isMorse = isTxMode || mode === MODE_MORSE_RX;
   $('bcx-cw-led').hidden = !isMorse;
   $('bcx-morse-speed-pill').hidden = !isMorse;
-  $('bcx-morse-speed-pill').textContent = MORSE_SPEED_SHORT[mSpeed];
-  $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
+  if ($('bcx-morse-speed-pill').textContent !== MORSE_SPEED_SHORT[mSpeed]) {
+    $('bcx-morse-speed-pill').textContent = MORSE_SPEED_SHORT[mSpeed];
+  }
+  if ($('bcx-morse-speed-btn').textContent !== MORSE_SPEED_LONG[mSpeed]) {
+    $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
+  }
   if ($('bcx-itu-btn')) $('bcx-itu-btn').textContent = saveView[14] ? '📡 ITU-R M.1677' : '🎮 ARCADE';
   if ($('bcx-pacer-btn')) $('bcx-pacer-btn').textContent = W.bcw_pangram_pacer() ? '🏃 ITU PACER ON' : '⏸ FREE PACE';
   const isQuickFox = mode === MODE_PANGRAM || mode === MODE_ECHO;
@@ -3481,14 +3487,19 @@ function wireEvents() {
     if (skyGyroEnabled) stopSkyGyro();
     else startSkyGyro();
   };
-  $('bcx-tilt-pill')?.addEventListener('click', toggleSkyGyro);
+  $('bcx-tilt-pill')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    toggleSkyGyro();
+  });
   $('bcx-tilt-set-btn')?.addEventListener('click', toggleSkyGyro);
-  $('bcx-echo-tick-pill')?.addEventListener('click', () => {
+  $('bcx-echo-tick-pill')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
     ensureAudio();
     echoCw.toggleMetronome();
     syncHudAndKeys();
   });
-  $('bcx-echo-replay-pill')?.addEventListener('click', () => {
+  $('bcx-echo-replay-pill')?.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
     ensureAudio();
     echoCw.playTargetWord();
   });
