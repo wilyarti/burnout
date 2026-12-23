@@ -2750,3 +2750,95 @@ body.is-mp-child #bcx-ov-online-btn {
   color: #fef9c3;
   box-shadow: 0 0 10px rgba(253, 224, 71, 0.35);
 }
+
+/* --- Mobile Screen Compression: fit ALL topbar & control-group icons cleanly --- */
+@media (max-width: 600px) {
+  .bcx-topbar {
+    gap: 3px;
+    padding: 4px 5px;
+    overflow: hidden;
+  }
+  .bcx-brand {
+    gap: 3px;
+    min-width: 0;
+    flex: 1 1 auto;
+    overflow: hidden;
+  }
+  .bcx-logo {
+    display: none;
+  }
+  .bcx-top-actions {
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .bcx-topbar .bcx-pill,
+  .bcx-top-actions .bcx-pill {
+    min-height: 30px;
+    min-width: 28px;
+    padding: 0 5px;
+    font-size: 11px;
+    gap: 2px;
+  }
+  #bcx-mp-slot-badge {
+    display: none !important;
+  }
+  /* Hide long username text on phones so Gear/Options icon is never pushed off-screen */
+  .bcx-topbar .bcx-auth-name,
+  .bcx-topbar [class*="auth"] span:not([class*="icon"]):not([class*="avatar"]) {
+    max-width: 52px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #bcx-coins-pill {
+    padding: 0 6px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  /* Control group bar: crisp 2-row layout instead of 4 tall wrapped rows */
+  .bcx-regbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px 5px;
+  }
+  .bcx-reg-readout {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+    padding-bottom: 1px;
+  }
+  .bcx-reg-readout::-webkit-scrollbar {
+    display: none;
+  }
+  .bcx-reg-tag {
+    padding: 1px 4px;
+    font-size: 10px;
+    flex-shrink: 0;
+  }
+  .bcx-speed-pill {
+    height: 24px;
+    padding: 0 6px;
+    font-size: 10px;
+    gap: 2px;
+    flex-shrink: 0;
+  }
+  .bcx-pwr-bar {
+    width: 100%;
+    gap: 4px;
+  }
+  .bcx-pwr {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 28px;
+    padding: 0 4px;
+    font-size: 11px;
+  }
+  /* Slightly tighter DIT/DAH paddles so more playfield fits on phones */
+  .bcx-morse-paddles .bcx-paddle {
+    min-height: 68px;
+  }
+}
