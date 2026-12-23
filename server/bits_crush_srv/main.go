@@ -174,12 +174,13 @@ func withCORS(next http.Handler) http.Handler {
 	})
 }
 
-func (s *Server) allowIP(ip string, maxPerMin int) bool {
+func (s *Server) allowBucket(bucket, ip string, maxPerMin int) bool {
 	s.rlMu.Lock()
 	defer s.rlMu.Unlock()
 	now := time.Now()
 	cutoff := now.Add(-time.Minute)
-	hits := s.rlHits[ip]
+	key := bucket + ":" + ip
+	hits := s.rlHits[key]
 	kept := hits[:0]
 	for _, t := range hits {
 		if t.After(cutoff) {
@@ -187,11 +188,15 @@ func (s *Server) allowIP(ip string, maxPerMin int) bool {
 		}
 	}
 	if len(kept) >= maxPerMin {
-		s.rlHits[ip] = kept
+		s.rlHits[key] = kept
 		return false
 	}
-	s.rlHits[ip] = append(kept, now)
+	s.rlHits[key] = append(kept, now)
 	return true
+}
+
+func (s *Server) allowIP(ip string, maxPerMin int) bool {
+	return s.allowBucket("api", ip, maxPerMin)
 }
 
 func clientIP(r *http.Request) string {
@@ -315,7 +320,7 @@ func (s *Server) handleSyncPull(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSyncDelete(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 10) {
+	if !s.allowBucket("sync_delete", clientIP(r), 15) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -381,7 +386,7 @@ func (s *Server) handleSyncDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 60) {
+	if !s.allowBucket("sync_push", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -422,7 +427,7 @@ func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 // --- Generic Multi-Game Leaderboards (/api/scores) ---
 
 func (s *Server) handlePostScore(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 30) {
+	if !s.allowBucket("scores", clientIP(r), 60) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -485,7 +490,7 @@ func (s *Server) handleGetScores(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
-	if !s.allowIP(ip, 30) {
+	if !s.allowBucket("runs_start", ip, 60) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -524,7 +529,7 @@ func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleSubmitRun(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
-	if !s.allowIP(ip, 20) {
+	if !s.allowBucket("runs_submit", ip, 60) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}

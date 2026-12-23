@@ -462,7 +462,7 @@ func (s *Server) handleGetProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePutProfile(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 60) {
+	if !s.allowBucket("stats", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -514,7 +514,7 @@ func (s *Server) handleGetStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePostStats(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 60) {
+	if !s.allowBucket("stats", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -559,7 +559,7 @@ func (s *Server) handlePostStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePostSession(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 60) {
+	if !s.allowBucket("stats", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -628,7 +628,7 @@ func (s *Server) handleGetProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 60) {
+	if !s.allowBucket("stats", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -668,7 +668,7 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePostTelemetry(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 60) {
+	if !s.allowBucket("stats", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}

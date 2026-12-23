@@ -458,7 +458,7 @@ func (s *Server) handleGetEconomy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleOpenCrate(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 40) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -488,7 +488,7 @@ func (s *Server) handleOpenCrate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleBuyCrate(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 40) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -517,7 +517,7 @@ func (s *Server) handleBuyCrate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSpinSlots(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 40) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -552,7 +552,7 @@ func (s *Server) handleSpinSlots(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleUsePowerup(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 90) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
@@ -593,7 +593,7 @@ func (s *Server) handleUsePowerup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleClaimRunReward(w http.ResponseWriter, r *http.Request) {
-	if !s.allowIP(clientIP(r), 20) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		return
 	}
