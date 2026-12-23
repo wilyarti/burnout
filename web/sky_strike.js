@@ -190,6 +190,145 @@ export function createSkyStrikeEngine(hooks = {}) {
   ];
   const terrainTileCache = new Map();
 
+  // --- Kenney Pixel Shmup (CC0) Sprite Sheet Loader ---
+  const kenneyTiles = new Image();
+  const kenneyShips = new Image();
+  let kenneyTilesReady = false;
+  let kenneyShipsReady = false;
+  const kenneyMapCache = new Map();
+  kenneyTiles.onload = () => { kenneyTilesReady = true; kenneyMapCache.clear(); };
+  kenneyShips.onload = () => { kenneyShipsReady = true; };
+  kenneyTiles.src = './assets/kenney_shmup/tiles_packed.png?v=20261224.262';
+  kenneyShips.src = './assets/kenney_shmup/ships_packed.png?v=20261224.262';
+
+  function blitTile(octx, col, row, gx, gy, tilePx) {
+    octx.drawImage(kenneyTiles, col * 16, row * 16, 16, 16, gx * tilePx, gy * tilePx, tilePx, tilePx);
+  }
+
+  function blitShip(ctx, col, row, x, y, drawSize, flip = false, bank = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(1, -1);
+    ctx.scale(1 - Math.abs(bank) * 0.14, 1);
+    ctx.rotate(bank * 0.16);
+    ctx.imageSmoothingEnabled = false;
+    // Drop shadow
+    ctx.save();
+    ctx.globalAlpha = 0.28;
+    ctx.filter = 'brightness(0)';
+    ctx.drawImage(kenneyShips, col * 32, row * 32, 32, 32, -drawSize * 0.5 + 6, -drawSize * 0.5 + 10, drawSize, drawSize);
+    ctx.restore();
+    // Main sprite
+    ctx.drawImage(kenneyShips, col * 32, row * 32, 32, 32, -drawSize * 0.5, -drawSize * 0.5, drawSize, drawSize);
+    ctx.restore();
+  }
+
+  function getKenneyBiomeMap(biomeIdx) {
+    if (!kenneyTilesReady) return null;
+    if (kenneyMapCache.has(biomeIdx)) return kenneyMapCache.get(biomeIdx);
+
+    const tilePx = 32; // crisp 2× nearest-neighbor of 16×16 Kenney tiles
+    const cols = 12;
+    const rows = 16;
+    const off = document.createElement('canvas');
+    off.width = cols * tilePx;
+    off.height = rows * tilePx;
+    const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = false;
+
+    const isDesert = (biomeIdx % 2 === 0);
+    const ox = isDesert ? 6 : 0; // Desert island tiles start at col 7 (offset +6 vs green col 1)
+
+    // Helper: stamp a rectangular Kenney island with rounded auto-tile corners
+    const drawIsland = (x0, y0, iw, ih, addTown = true) => {
+      for (let dy = 0; dy < ih; dy++) {
+        for (let dx = 0; dx < iw; dx++) {
+          let c = 2 + ox;
+          let r = 4;
+          if (dy === 0 && dx === 0) { c = 1 + ox; r = 3; }
+          else if (dy === 0 && dx === iw - 1) { c = 3 + ox; r = 3; }
+          else if (dy === ih - 1 && dx === 0) { c = 1 + ox; r = 5; }
+          else if (dy === ih - 1 && dx === iw - 1) { c = 3 + ox; r = 5; }
+          else if (dy === 0) { c = 2 + ox; r = 3; }
+          else if (dy === ih - 1) { c = 2 + ox; r = 5; }
+          else if (dx === 0) { c = 1 + ox; r = 4; }
+          else if (dx === iw - 1) { c = 3 + ox; r = 4; }
+          blitTile(octx, c, r, x0 + dx, y0 + dy, tilePx);
+        }
+      }
+      // Decorate interior with Kenney trees, mounds, crates, houses, and flags
+      if (iw >= 3 && ih >= 3) {
+        const seedBase = biomeIdx * 100 + x0 * 7 + y0 * 13;
+        for (let dy = 1; dy < ih - 1; dy++) {
+          for (let dx = 1; dx < iw - 1; dx++) {
+            const h = hash2D(x0 + dx, y0 + dy, seedBase);
+            if (h > 0.78) {
+              blitTile(octx, isDesert ? 6 : 0, h > 0.89 ? 5 : 4, x0 + dx, y0 + dy, tilePx);
+            } else if (addTown && h < 0.14) {
+              blitTile(octx, isDesert ? 6 : 0, 6, x0 + dx, y0 + dy, tilePx);
+            } else if (addTown && h >= 0.14 && h < 0.21) {
+              blitTile(octx, isDesert ? 6 : 0, 8, x0 + dx, y0 + dy, tilePx);
+            } else if (h >= 0.21 && h < 0.28) {
+              blitTile(octx, isDesert ? 9 : 3, 9, x0 + dx, y0 + dy, tilePx);
+            } else if (h >= 0.28 && h < 0.34) {
+              blitTile(octx, isDesert ? 7 : 1, 9, x0 + dx, y0 + dy, tilePx);
+            }
+          }
+        }
+      }
+    };
+
+    if (biomeIdx === 3) {
+      // Badlands / Desert Fortress: full desert floor with water channels & bases
+      for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+          blitTile(octx, 8, 4, gx, gy, tilePx);
+          const h = hash2D(gx, gy, 303);
+          if (h > 0.85) blitTile(octx, 6, 4, gx, gy, tilePx);
+          else if (h < 0.08) blitTile(octx, 9, 9, gx, gy, tilePx);
+          else if (h < 0.13) blitTile(octx, 7, 9, gx, gy, tilePx);
+        }
+      }
+      // Winding river channel down the map
+      for (let gy = 0; gy < rows; gy++) {
+        const rx = 5 + Math.round(Math.sin((gy / rows) * Math.PI * 2) * 1.4);
+        blitTile(octx, 10, 8, rx, gy, tilePx);
+      }
+      // Outpost houses & flags
+      blitTile(octx, 6, 6, 2, 4, tilePx);
+      blitTile(octx, 6, 8, 3, 4, tilePx);
+      blitTile(octx, 6, 6, 9, 11, tilePx);
+      blitTile(octx, 6, 8, 8, 11, tilePx);
+    } else {
+      // Ocean backdrop using Kenney water tile (6,3)
+      for (let gy = 0; gy < rows; gy++) {
+        for (let gx = 0; gx < cols; gx++) {
+          blitTile(octx, 6, 3, gx, gy, tilePx);
+        }
+      }
+      if (biomeIdx === 0) {
+        drawIsland(1, 1, 4, 5, true);
+        drawIsland(7, 4, 4, 6, true);
+        drawIsland(2, 9, 5, 5, true);
+        blitTile(octx, 10, 5, 8, 1, tilePx); // tiny sandbar atoll
+      } else if (biomeIdx === 1) {
+        drawIsland(0, 2, 5, 5, true);
+        drawIsland(6, 1, 5, 4, true);
+        drawIsland(3, 8, 6, 6, true);
+        blitTile(octx, 4, 5, 1, 11, tilePx); // small grassy islet
+      } else {
+        drawIsland(1, 0, 5, 6, true);
+        drawIsland(7, 2, 4, 5, true);
+        drawIsland(0, 8, 4, 5, true);
+        drawIsland(6, 9, 5, 5, true);
+      }
+    }
+
+    kenneyMapCache.set(biomeIdx, off);
+    return off;
+  }
+
+
   function hash2D(ix, iy, seed) {
     let n = (ix * 374761393 + iy * 668265263 + seed * 2147483647) | 0;
     n = (n ^ (n >>> 13)) * 1274126177;
@@ -1805,10 +1944,11 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     // 1. Scrolling 16-bit Retro Pixel-Art Tile-Map Backdrop
     const biomeIdx = (state.wave - 1) % BIOMES.length;
-    const tile = getTerrainTile(biomeIdx);
-    const scale = Math.max(2, Math.round(w / 240));
-    const drawW = tile.width * scale;
-    const drawH = tile.height * scale;
+    const kTile = getKenneyBiomeMap(biomeIdx);
+    const tile = kTile || getTerrainTile(biomeIdx);
+    const scale = kTile ? Math.max(1, w / kTile.width) : Math.max(2, Math.round(w / 240));
+    const drawW = Math.ceil(tile.width * scale);
+    const drawH = Math.ceil(tile.height * scale);
     const scrollOff = ((state.scrollY * 0.85) % drawH + drawH) % drawH;
 
     ctx.save();
@@ -1840,20 +1980,27 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (e.kind !== 'ground') continue;
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.fillStyle = '#334155';
-      ctx.strokeStyle = '#0f172a';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(-18, -18, 36, 36, 6);
-      ctx.fill();
-      ctx.stroke();
-      ctx.rotate(e.angle);
-      ctx.fillStyle = '#94a3b8';
-      ctx.fillRect(0, -4, 20, 8);
-      ctx.fillStyle = '#fb923c';
-      ctx.beginPath();
-      ctx.arc(0, 0, 8, 0, Math.PI * 2);
-      ctx.fill();
+      if (kenneyTilesReady) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(kenneyTiles, 4 * 16, 1 * 16, 16, 16, -20, -20, 40, 40);
+        ctx.rotate(e.angle + Math.PI * 0.5);
+        ctx.drawImage(kenneyTiles, 6 * 16, 1 * 16, 16, 16, -18, -18, 36, 36);
+      } else {
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(-18, -18, 36, 36, 6);
+        ctx.fill();
+        ctx.stroke();
+        ctx.rotate(e.angle);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(0, -4, 20, 8);
+        ctx.fillStyle = '#fb923c';
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
       drawMorseTag(ctx, e.x, e.y + 20, e.code, e.matched, true);
     }
@@ -1879,7 +2026,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     // 4. Air Fighters (Layer 2)
     for (const e of state.enemies) {
       if (e.kind !== 'air') continue;
-      drawFighter(ctx, e.x, e.y, 0, e.isAce ? '#ec4899' : '#e11d48', '#fde047', e.isAce ? 1.1 : 0.92, true);
+      if (kenneyShipsReady) blitShip(ctx, 1, e.isAce ? 0 : 1, e.x, e.y, e.isAce ? 54 : 44, true, 0); else drawFighter(ctx, e.x, e.y, 0, e.isAce ? '#ec4899' : '#e11d48', '#fde047', e.isAce ? 1.1 : 0.92, true);
       if (e.fromName) {
         ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
         ctx.fillStyle = '#f9a8d4';
@@ -1894,18 +2041,26 @@ export function createSkyStrikeEngine(hooks = {}) {
       const b = state.boss;
       ctx.save();
       ctx.translate(b.x, b.y);
-      ctx.fillStyle = '#1e293b';
-      ctx.strokeStyle = '#facc15';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(0, -34);
-      ctx.lineTo(114, -8);
-      ctx.lineTo(96, 30);
-      ctx.lineTo(-96, 30);
-      ctx.lineTo(-114, -8);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      if (kenneyShipsReady) {
+        ctx.imageSmoothingEnabled = false;
+        ctx.save();
+        ctx.scale(1, -1);
+        ctx.drawImage(kenneyShips, 2 * 32, 3 * 32, 32, 32, -88, -46, 176, 92);
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(0, -34);
+        ctx.lineTo(114, -8);
+        ctx.lineTo(96, 30);
+        ctx.lineTo(-96, 30);
+        ctx.lineTo(-114, -8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
 
       const wingsAlive = b.parts.some((p) => p.id !== 'core' && p.alive);
@@ -1925,7 +2080,7 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     // 6. Allied FOX Wingmen
     for (const wm of state.wingmen) {
-      drawFighter(ctx, wm.x, wm.y, 0, '#facc15', '#38bdf8', 0.9, false);
+      if (kenneyShipsReady) blitShip(ctx, 3, 1, wm.x, wm.y, 40, false, 0); else drawFighter(ctx, wm.x, wm.y, 0, '#facc15', '#38bdf8', 0.9, false);
     }
 
     // 6b. Squadron Teammate Starfighters (Co-Op / Online Shared Airspace)
@@ -1983,7 +2138,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         ctx.fillText(`✈️ RESPAWNING IN ${(state.respawnMs / 1000).toFixed(1)}s`, state.w * 0.5, state.h - 46);
         ctx.restore();
       } else if (state.invulnMs <= 0 || Math.floor(state.timeMs / 75) % 2 === 0) {
-        drawFighter(ctx, state.px, state.py, state.bank, '#e2e8f0', '#38bdf8', 1.05, false);
+        if (kenneyShipsReady) blitShip(ctx, 0, state.weaponTier >= 4 ? 0 : (state.weaponTier >= 2 ? 2 : 1), state.px, state.py, 48, false, state.bank); else drawFighter(ctx, state.px, state.py, state.bank, '#e2e8f0', '#38bdf8', 1.05, false);
         if (state.feverMs > 0 || state.weaponTier >= 4) {
           ctx.strokeStyle = '#f472b6';
           ctx.lineWidth = 2;
