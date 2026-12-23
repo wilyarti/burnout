@@ -9,6 +9,7 @@ import {
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
 import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.248';
+import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.249';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -595,7 +596,13 @@ function hapticSnap(ms) {
   try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
 }
 
+let cwMic = null;
+function isMicSidetoneMuted() {
+  return !!(cwMic && cwMic.isActive() && cwMic.getConfig().muteSidetone);
+}
+
 function cwKeyDown() {
+  if (isMicSidetoneMuted()) { setCwLamp(true); return; }
   const ac = ensureAudio();
   if (!ac || !ensureTxCarrier(ac)) return;
   const t0 = ac.currentTime;
@@ -620,6 +627,7 @@ function cwKeyUp() {
 }
 
 function cwTxKeyerPulse(isDah) {
+  if (isMicSidetoneMuted()) { setCwLamp(true); setTimeout(() => setCwLamp(false), isDah ? 160 : 65); return; }
   const ac = ensureAudio();
   if (!ac || !ensureTxCarrier(ac)) return;
   const now = ac.currentTime;
@@ -1732,6 +1740,9 @@ function syncHudAndKeys() {
   $('bcx-morse-key-pill').hidden = !isTxMode;
   const keyPillTxt = isCardMode ? '🃏 CARD' : (isStraightKey ? '🔑 KEY' : '🎛️ PAD');
   $('bcx-morse-key-pill').textContent = keyPillTxt;
+  if ($('bcx-mic-pill')) {
+    $('bcx-mic-pill').hidden = !isTxMode;
+  }
   if (isCardMode) {
     $('bcx-cb-life').textContent = '🛡️'.repeat(shields) + '💔'.repeat(Math.max(0, maxShields - shields));
     $('bcx-cb-lv').textContent = mode === MODE_PANGRAM
@@ -3099,6 +3110,172 @@ function wireEvents() {
     syncHudAndKeys();
   };
   $('bcx-morse-key-pill').addEventListener('click', cycleMorseKeyMode);
+
+  // --- Live Audio CW Encoder (Bluetooth / Line-In / Onboard Mic) ---
+  let micSkyDownAt = 0;
+  let micKeyActiveInGame = false;
+  const syncMicUi = () => {
+    const active = !!(cwMic && cwMic.isActive());
+    const cfg = cwMic ? cwMic.getConfig() : { mode: 'tone', threshold: 0.38, muteSidetone: true };
+    const pill = $('bcx-mic-pill');
+    const strip = $('bcx-mic-strip');
+    const setBtn = $('bcx-mic-set-btn');
+    const led = $('bcx-mic-led');
+    const modeBtn = $('bcx-mic-mode-btn');
+    const muteBtn = $('bcx-mic-mute-btn');
+    const slider = $('bcx-mic-thresh');
+    const mark = $('bcx-mic-thresh-mark');
+    if (pill) {
+      pill.classList.toggle('is-active', active);
+      pill.textContent = active ? '🎤 LIVE' : '🎤 MIC';
+      if (!active) pill.classList.remove('is-key-down');
+    }
+    if (setBtn) setBtn.textContent = active ? '🎤 ON (LIVE)' : '🎤 OFF';
+    if (strip) {
+      const wasHidden = strip.hidden;
+      strip.hidden = !active;
+      if (wasHidden !== strip.hidden) requestAnimationFrame(resizeStage);
+    }
+    if (led) {
+      led.classList.toggle('is-live', active);
+      if (!active) led.classList.remove('is-key-down');
+    }
+    if (modeBtn) {
+      modeBtn.textContent = cfg.mode === 'level' ? '🔊 LEVEL' : '🎵 TONE';
+      modeBtn.classList.toggle('is-on', true);
+    }
+    if (muteBtn) {
+      muteBtn.textContent = cfg.muteSidetone ? '🔇 MUTE' : '🔊 TONE';
+      muteBtn.classList.toggle('is-on', cfg.muteSidetone);
+    }
+    const pct = Math.round(cfg.threshold * 100);
+    if (slider && Number(slider.value) !== pct) slider.value = String(pct);
+    if (mark) mark.style.left = `${pct}%`;
+  };
+
+  cwMic = createCwMicEncoder({
+    onKeyDown: () => {
+      if ($('bcx-mic-led')) $('bcx-mic-led').classList.add('is-key-down');
+      if ($('bcx-mic-pill')) $('bcx-mic-pill').classList.add('is-key-down');
+      setCwLamp(true);
+      if (!W) return;
+      const mode = isSkyStrikeMode() ? MODE_SKY_STRIKE : W.bcw_game_mode();
+      const isTx = mode === MODE_MORSE || mode === MODE_PANGRAM || mode === MODE_SKY_STRIKE;
+      const curPhase = isSkyStrikeMode() ? skyStrike.state.phase : W.bcw_phase();
+      if (!isTx || curPhase !== PHASE_PLAYING) {
+        micKeyActiveInGame = false;
+        return;
+      }
+      micKeyActiveInGame = true;
+      cwKeyDown();
+      if (isSkyStrikeMode()) {
+        micSkyDownAt = performance.now();
+      } else {
+        W.bcw_morse_key_down();
+      }
+    },
+    onKeyUp: (holdMs) => {
+      if ($('bcx-mic-led')) $('bcx-mic-led').classList.remove('is-key-down');
+      if ($('bcx-mic-pill')) $('bcx-mic-pill').classList.remove('is-key-down');
+      cwKeyUp();
+      if (!micKeyActiveInGame || !W) {
+        micKeyActiveInGame = false;
+        micSkyDownAt = 0;
+        return;
+      }
+      micKeyActiveInGame = false;
+      const curPhase = isSkyStrikeMode() ? skyStrike.state.phase : W.bcw_phase();
+      if (curPhase !== PHASE_PLAYING) {
+        micSkyDownAt = 0;
+        return;
+      }
+      if (isSkyStrikeMode()) {
+        const dur = micSkyDownAt > 0 ? (performance.now() - micSkyDownAt) : holdMs;
+        micSkyDownAt = 0;
+        if (dur >= 16) {
+          const unitMs = MORSE_UNIT_SEC[W.bcw_morse_speed() % 3] * 1000;
+          skyStrike.tapMorse(dur >= unitMs * 2.0 ? 1 : 0);
+          syncHudAndKeys();
+        }
+      } else {
+        W.bcw_morse_key_up();
+        drainSfxQueue();
+        syncHudAndKeys();
+      }
+    },
+    onMeter: ({ level, peakHz, active }) => {
+      const vu = $('bcx-mic-vu-fill');
+      if (vu) vu.style.transform = `scaleX(${Math.max(0, Math.min(1, level)).toFixed(3)})`;
+      const hz = $('bcx-mic-hz');
+      if (hz) {
+        if (!active) hz.textContent = '--- Hz';
+        else if (cwMic.getConfig().mode === 'level') hz.textContent = `${Math.round(level * 100)}%`;
+        else hz.textContent = peakHz > 0 ? `${peakHz} Hz` : '--- Hz';
+      }
+    },
+    onDevices: (devices) => {
+      const sel = $('bcx-mic-device');
+      if (!sel) return;
+      const curId = cwMic.getConfig().deviceId;
+      sel.textContent = '';
+      const defOpt = document.createElement('option');
+      defOpt.value = '';
+      defOpt.textContent = 'Default Audio Input (Mic / BT / Line)';
+      sel.appendChild(defOpt);
+      for (const d of devices) {
+        const opt = document.createElement('option');
+        opt.value = d.deviceId;
+        opt.textContent = d.label;
+        if (d.deviceId === curId) opt.selected = true;
+        sel.appendChild(opt);
+      }
+    },
+    onStateChange: () => {
+      syncMicUi();
+    },
+    onError: (msg) => {
+      const errEl = $('bcx-mic-err');
+      if (!errEl) return;
+      errEl.textContent = msg || '';
+      errEl.hidden = !msg;
+      if (msg && $('bcx-mic-strip')) {
+        $('bcx-mic-strip').hidden = false;
+        requestAnimationFrame(resizeStage);
+      }
+    },
+  });
+
+  const toggleMicEncoder = async () => {
+    if (!cwMic) return;
+    if (cwMic.isActive()) {
+      cwMic.stop();
+    } else {
+      ensureAudio();
+      await cwMic.start();
+    }
+    syncMicUi();
+  };
+  $('bcx-mic-pill')?.addEventListener('click', toggleMicEncoder);
+  $('bcx-mic-set-btn')?.addEventListener('click', toggleMicEncoder);
+  $('bcx-mic-stop-btn')?.addEventListener('click', () => { cwMic?.stop(); syncMicUi(); });
+  $('bcx-mic-device')?.addEventListener('change', (e) => { cwMic?.setDevice(e.target.value); });
+  $('bcx-mic-mode-btn')?.addEventListener('click', () => {
+    if (!cwMic) return;
+    const next = cwMic.getConfig().mode === 'tone' ? 'level' : 'tone';
+    cwMic.setMode(next);
+    syncMicUi();
+  });
+  $('bcx-mic-mute-btn')?.addEventListener('click', () => {
+    if (!cwMic) return;
+    cwMic.setMuteSidetone(!cwMic.getConfig().muteSidetone);
+    syncMicUi();
+  });
+  $('bcx-mic-thresh')?.addEventListener('input', (e) => {
+    if (!cwMic) return;
+    cwMic.setThreshold(Number(e.target.value) / 100);
+    syncMicUi();
+  });
+  syncMicUi();
   if ($('bcx-cb-key')) $('bcx-cb-key').addEventListener('click', cycleMorseKeyMode);
   if ($('bcx-cb-speed')) $('bcx-cb-speed').addEventListener('click', cycleMorseSpeed);
   if ($('bcx-cb-fs')) $('bcx-cb-fs').addEventListener('click', toggleCardFullscreen);

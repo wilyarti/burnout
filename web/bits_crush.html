@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261222.241">
-<script type="module" src="bits_crush.js?v=20261222.248"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261223.249">
+<script type="module" src="bits_crush.js?v=20261223.249"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -133,6 +133,7 @@
         <span id="bcx-cw-led" class="bcx-cw-led" hidden aria-hidden="true"></span>
         <button id="bcx-morse-speed-pill" class="bcx-speed-pill" type="button" hidden title="Toggle Morse Speed (Slow / Med / Fast)">⚡ MED</button>
         <button id="bcx-morse-key-pill" class="bcx-speed-pill bcx-key-pill" type="button" hidden title="Switch Paddles vs Manual Straight Key">🎛️ PAD</button>
+        <button id="bcx-mic-pill" class="bcx-speed-pill bcx-mic-pill" type="button" hidden title="Toggle Mic / Bluetooth / Line-In CW Encoder">🎤 MIC</button>
         <button id="bcx-laser-bar-pill" class="bcx-speed-pill bcx-laser-pill" type="button" title="Toggle RF Frame Encoder ↔ Laser Burst Reactor (L)">⚡ 0%</button>
         <span id="bcx-reg-sum" class="bcx-reg-sum bcx-desktop-only"></span>
       </div>
@@ -155,6 +156,28 @@
         <div id="bcx-morse-kb-bar" class="bcx-morse-kb-bar" hidden>
           <span id="bcx-morse-kb-txt" class="bcx-morse-kb-txt"></span>
           <button id="bcx-morse-kb-cfg" class="bcx-pill bcx-pill-cyan" type="button" title="Configure keyboard &amp; gamepad bindings">🎮 Keys</button>
+        </div>
+        <div id="bcx-mic-strip" class="bcx-mic-strip" hidden aria-label="Audio CW Encoder">
+          <div class="bcx-mic-row">
+            <span id="bcx-mic-led" class="bcx-mic-led" aria-hidden="true"></span>
+            <div class="bcx-mic-vu" title="Live input level vs key-down threshold">
+              <div id="bcx-mic-vu-fill" class="bcx-mic-vu-fill"></div>
+              <div id="bcx-mic-thresh-mark" class="bcx-mic-thresh-mark"></div>
+            </div>
+            <span id="bcx-mic-hz" class="bcx-mic-hz">--- Hz</span>
+            <button id="bcx-mic-mode-btn" class="bcx-pill bcx-mic-mini-btn" type="button" title="Switch Tone (CW/Whistle) vs Level (Line/Tap)">🎵 TONE</button>
+            <button id="bcx-mic-mute-btn" class="bcx-pill bcx-mic-mini-btn" type="button" title="Mute game CW sidetone to prevent mic feedback">🔇 MUTE</button>
+            <button id="bcx-mic-stop-btn" class="bcx-pill bcx-mic-mini-btn bcx-mic-stop" type="button" title="Disable Mic CW Encoder">✕</button>
+          </div>
+          <div class="bcx-mic-row bcx-mic-row-ctl">
+            <select id="bcx-mic-device" class="bcx-mic-select" aria-label="Audio input device (Bluetooth, Line-In, or Mic)">
+              <option value="">Default Audio Input</option>
+            </select>
+            <label class="bcx-mic-thresh-lbl" for="bcx-mic-thresh">GATE
+              <input id="bcx-mic-thresh" class="bcx-mic-slider" type="range" min="8" max="90" value="38">
+            </label>
+          </div>
+          <div id="bcx-mic-err" class="bcx-mic-err" hidden></div>
         </div>
         <div id="bcx-morse-paddles" class="bcx-morse-paddles">
           <button id="bcx-morse-dit" class="bcx-paddle bcx-paddle-dit" type="button">
@@ -419,6 +442,10 @@
       <div id="bcx-set-user-row" class="bcx-set-row">
         <span class="bcx-set-lbl">Operator Profile</span>
         <button id="bcx-set-user-btn" class="bcx-pill bcx-set-btn" type="button">👤 Switch User</button>
+      </div>
+      <div id="bcx-set-mic-row" class="bcx-set-row">
+        <span class="bcx-set-lbl">Mic / Line-In CW</span>
+        <button id="bcx-mic-set-btn" class="bcx-pill bcx-set-btn" type="button">🎤 OFF</button>
       </div>
       <div id="bcx-set-keys-row" class="bcx-set-row">
         <span class="bcx-set-lbl">Keys &amp; NES Pads</span>
