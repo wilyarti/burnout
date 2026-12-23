@@ -685,6 +685,7 @@ export function createSkyStrikeEngine(hooks = {}) {
           name: fromName,
           color: peerColor(fromId),
           x: tx, y: ty, tx, ty,
+          vx: 0, vy: 0,
           bank: 0, tbank: 0,
           shields: 3, maxShields: 3, weaponTier: 1,
           morseBuf: '', alive: true, lastSeen: state.timeMs,
@@ -694,6 +695,8 @@ export function createSkyStrikeEngine(hooks = {}) {
       peer.name = fromName;
       peer.tx = tx;
       peer.ty = ty;
+      peer.vx = Number(msg.vx || 0) * w;
+      peer.vy = Number(msg.vy || 0) * h;
       peer.tbank = Number(msg.bank || 0);
       peer.shields = Number(msg.shields ?? 3);
       peer.maxShields = Number(msg.maxShields ?? 3);
@@ -1030,21 +1033,32 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
     }
 
-    // Smoothly interpolate teammate squadron ships & emit live sync packets
+    // Smoothly extrapolate + interpolate teammate ships & emit high-rate sync packets
     if (state.mp.enabled) {
-      const lerpAmt = Math.min(1, dt * 14);
+      const lerpAmt = Math.min(1, dt * 20);
       for (const peer of state.mp.peers.values()) {
+        peer.tx = Math.max(20, Math.min(state.w - 20, peer.tx + (peer.vx || 0) * dt));
+        peer.ty = Math.max(40, Math.min(state.h - 24, peer.ty + (peer.vy || 0) * dt));
         peer.x += (peer.tx - peer.x) * lerpAmt;
         peer.y += (peer.ty - peer.y) * lerpAmt;
         peer.bank += (peer.tbank - peer.bank) * lerpAmt;
       }
       state.mp.wingSyncMs += dtMs;
-      if (state.mp.wingSyncMs >= 55) {
+      if (state.mp.wingSyncMs >= 25) {
+        const elapsedSec = Math.max(0.016, state.mp.wingSyncMs / 1000);
+        const curVx = state.mp.lastPx != null ? (state.px - state.mp.lastPx) / elapsedSec : 0;
+        const curVy = state.mp.lastPy != null ? (state.py - state.mp.lastPy) / elapsedSec : 0;
+        state.mp.lastPx = state.px;
+        state.mp.lastPy = state.py;
         state.mp.wingSyncMs = 0;
+        const iw = 1 / Math.max(1, state.w);
+        const ih = 1 / Math.max(1, state.h);
         onSkySync({
           kind: 'wing',
-          x: +(state.px / Math.max(1, state.w)).toFixed(4),
-          y: +(state.py / Math.max(1, state.h)).toFixed(4),
+          x: +(state.px * iw).toFixed(4),
+          y: +(state.py * ih).toFixed(4),
+          vx: +(curVx * iw).toFixed(3),
+          vy: +(curVy * ih).toFixed(3),
           bank: +state.bank.toFixed(2),
           shields: state.shields,
           maxShields: state.maxShields,
@@ -1055,7 +1069,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
       if (state.mp.isHost) {
         state.mp.worldSyncMs += dtMs;
-        if (state.mp.worldSyncMs >= 70) {
+        if (state.mp.worldSyncMs >= 33) {
           state.mp.worldSyncMs = 0;
           const iw = 1 / Math.max(1, state.w);
           const ih = 1 / Math.max(1, state.h);
