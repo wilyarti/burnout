@@ -357,7 +357,7 @@ export function createEchoCwEngine({
     if (state.listening) clearCwAudio();
     const now = performance.now();
     // If gap exceeds ~4.2 units, previous letter is already finished
-    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > Math.max(600, unitMs() * 7.0)) {
+    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > unitMs() * 6.5) {
       commitCurrentChar();
     }
     recordGapBeforeElement(now);
@@ -378,7 +378,7 @@ export function createEchoCwEngine({
     if (hold < 14) return;
     const isDah = hold >= unitMs() * 2.0;
     state.elemBuf += isDah ? '-' : '.';
-    state.commitTimerMs = Math.max(480, unitMs() * 5.6);
+    state.commitTimerMs = unitMs() * 4.6;
     if (state.elemBuf.length >= 6) commitCurrentChar();
   }
 
@@ -386,13 +386,13 @@ export function createEchoCwEngine({
     if (state.phase !== 1) return;
     if (state.listening) clearCwAudio();
     const now = performance.now();
-    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > Math.max(600, unitMs() * 7.0)) {
+    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > unitMs() * 6.5) {
       commitCurrentChar();
     }
     recordGapBeforeElement(now);
     state.elemBuf += isDah ? '-' : '.';
     state.lastKeyUpAt = now;
-    state.commitTimerMs = Math.max(540, unitMs() * 6.2);
+    state.commitTimerMs = unitMs() * 4.8;
     if (state.elemBuf.length >= 6) commitCurrentChar();
   }
 
@@ -425,7 +425,7 @@ export function createEchoCwEngine({
     }
 
     // Metronome Tick-Tock locked to dit-unit * 2
-    const beatMs = Math.max(220, unitMs() * 4);
+    const beatMs = unitMs() * 4;
     state.beatAccumMs += dtMs;
     if (state.beatAccumMs >= beatMs) {
       state.beatAccumMs -= beatMs;
