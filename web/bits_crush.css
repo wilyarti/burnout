@@ -2428,3 +2428,142 @@ body.is-mp-child #bcx-ov-online-btn {
   border-color: rgba(244, 63, 94, 0.5);
   color: #fda4af;
 }
+
+/* --- Live Audio CW Encoder (Mic / Bluetooth / Line-In) --- */
+.bcx-mic-pill {
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #7dd3fc;
+}
+.bcx-mic-pill.is-active {
+  background: rgba(16, 185, 129, 0.24);
+  border-color: #34d399;
+  color: #6ee7b7;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.35);
+}
+.bcx-mic-pill.is-key-down {
+  background: rgba(250, 204, 21, 0.32);
+  border-color: #fde047;
+  color: #fef08a;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.65);
+}
+.bcx-mic-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 8px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  background: rgba(11, 16, 36, 0.92);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.16);
+}
+.bcx-mic-strip[hidden] {
+  display: none;
+}
+.bcx-mic-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.bcx-mic-row-ctl {
+  flex-wrap: wrap;
+}
+.bcx-mic-led {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #334155;
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  transition: background 40ms linear, box-shadow 40ms linear;
+}
+.bcx-mic-led.is-live {
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.65);
+}
+.bcx-mic-led.is-key-down {
+  background: #facc15;
+  border-color: #fef08a;
+  box-shadow: 0 0 12px #facc15;
+}
+.bcx-mic-vu {
+  position: relative;
+  flex: 1 1 90px;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(30, 41, 59, 0.95);
+  border: 1px solid rgba(100, 116, 139, 0.4);
+  overflow: hidden;
+}
+.bcx-mic-vu-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #22d3ee, #34d399 55%, #facc15 85%, #f43f5e);
+}
+.bcx-mic-thresh-mark {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  left: 38%;
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+.bcx-mic-hz {
+  min-width: 50px;
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #7dd3fc;
+}
+.bcx-mic-mini-btn {
+  padding: 2px 7px;
+  font-size: 10px;
+  min-height: 24px;
+  white-space: nowrap;
+}
+.bcx-mic-mini-btn.is-on {
+  border-color: rgba(52, 211, 153, 0.7);
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.16);
+}
+.bcx-mic-stop {
+  border-color: rgba(244, 63, 94, 0.5);
+  color: #fda4af;
+}
+.bcx-mic-select {
+  flex: 1 1 160px;
+  min-width: 0;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(100, 116, 139, 0.55);
+  color: #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+}
+.bcx-mic-thresh-lbl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.bcx-mic-slider {
+  width: 78px;
+  accent-color: #34d399;
+}
+.bcx-mic-err {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fda4af;
+}
