@@ -1187,6 +1187,186 @@ function syncRxButtons() {
 
 
 /* ---------- SKY STRIKE (Mode 5 — Vertical Morse Arcade Shooter) ---------- */
+const SKY_KEYS_STORAGE = 'burnout_sky_strike_keys_v1';
+const SKY_BIND_ACTIONS = [
+  { id: 'up',     label: 'Fly Up',           hint: 'Move starfighter up' },
+  { id: 'down',   label: 'Fly Down',         hint: 'Move starfighter down' },
+  { id: 'left',   label: 'Fly Left',         hint: 'Bank & fly left' },
+  { id: 'right',  label: 'Fly Right',        hint: 'Bank & fly right' },
+  { id: 'dit',    label: '● DIT (Short)',    hint: 'Short Morse pulse' },
+  { id: 'dah',    label: '▬ DAH (Long)',     hint: 'Long Morse pulse' },
+  { id: 'submit', label: 'Fire / Straight Key', hint: 'Commit letter (or hold in Straight Key mode)' },
+  { id: 'clear',  label: 'Clear Morse',      hint: 'Reset current dots/dashes' },
+  { id: 'pwr0',   label: '⚡ EMP Power-Up',   hint: 'Clear bullets & push back enemies' },
+  { id: 'pwr1',   label: '❄️ Freeze Power-Up', hint: 'Slow enemy movement' },
+  { id: 'pwr2',   label: '💥 Zap Power-Up',   hint: 'Destroy nearest enemies' },
+  { id: 'pwr3',   label: '🔥 Fever Power-Up', hint: '2× score overdrive' },
+];
+
+function defaultSkyKeys() {
+  return {
+    up:     'KeyW',
+    down:   'KeyS',
+    left:   'KeyA',
+    right:  'KeyD',
+    dit:    'ArrowLeft',
+    dah:    'ArrowRight',
+    submit: 'Space',
+    clear:  'Backspace',
+    pwr0:   'Digit1',
+    pwr1:   'Digit2',
+    pwr2:   'Digit3',
+    pwr3:   'Digit4',
+  };
+}
+
+function loadSkyKeys() {
+  const def = defaultSkyKeys();
+  try {
+    const raw = JSON.parse(localStorage.getItem(SKY_KEYS_STORAGE) || 'null');
+    if (raw && typeof raw === 'object') {
+      for (const act of SKY_BIND_ACTIONS) {
+        if (typeof raw[act.id] === 'string' && raw[act.id]) def[act.id] = raw[act.id];
+      }
+    }
+  } catch {}
+  return def;
+}
+
+let skyKeys = loadSkyKeys();
+let skyBindCapture = null; // actionId string or null
+
+function saveSkyKeys() {
+  try { localStorage.setItem(SKY_KEYS_STORAGE, JSON.stringify(skyKeys)); } catch {}
+}
+
+function matchSkyKeyAction(code) {
+  if (!code) return null;
+  for (const act of SKY_BIND_ACTIONS) {
+    if (skyKeys[act.id] === code) return act.id;
+  }
+  return null;
+}
+
+function renderSkyBindList() {
+  const host = $('bcx-sky-bind-list');
+  if (!host) return;
+  host.replaceChildren();
+  const promptEl = $('bcx-sky-keys-prompt');
+  if (promptEl) {
+    if (skyBindCapture) {
+      const act = SKY_BIND_ACTIONS.find((a) => a.id === skyBindCapture);
+      promptEl.hidden = false;
+      promptEl.textContent = `⌨️ Press any key for "${act ? act.label : skyBindCapture}"… (Esc to cancel)`;
+    } else {
+      promptEl.hidden = true;
+    }
+  }
+  for (const act of SKY_BIND_ACTIONS) {
+    const row = h('div', `bcx-bind-row${skyBindCapture === act.id ? ' is-listening' : ''}`);
+    const lbl = h('div', 'bcx-bind-lbl', act.label);
+    lbl.appendChild(h('span', 'bcx-bind-sub', act.hint));
+    const btns = h('div', 'bcx-bind-btns');
+    const chip = h('button', 'bcx-bind-chip', skyBindCapture === act.id ? 'Press key…' : formatKeyCode(skyKeys[act.id]));
+    chip.type = 'button';
+    chip.addEventListener('click', () => {
+      skyBindCapture = (skyBindCapture === act.id) ? null : act.id;
+      renderSkyBindList();
+    });
+    btns.appendChild(chip);
+    row.append(lbl, btns);
+    host.appendChild(row);
+  }
+}
+
+function openSkyKeysModal() {
+  if (IS_MP_CHILD || mpHostOpen) return;
+  if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
+    skyStrike.setPaused(true);
+    persistWasmSave();
+  } else if (W && W.bcw_phase() === PHASE_PLAYING) {
+    W.bcw_set_paused(1);
+    persistWasmSave();
+  }
+  $('bcx-settings-modal').hidden = true;
+  $('bcx-keys-modal').hidden = true;
+  skyBindCapture = null;
+  renderSkyBindList();
+  if ($('bcx-sky-keys-modal')) $('bcx-sky-keys-modal').hidden = false;
+}
+
+function closeSkyKeysModal() {
+  skyBindCapture = null;
+  saveSkyKeys();
+  if ($('bcx-sky-keys-modal')) $('bcx-sky-keys-modal').hidden = true;
+  if (!mpHostOpen) {
+    if (isSkyStrikeMode()) {
+      if (skyStrike.state.phase === PHASE_PAUSED) { skyStrike.setPaused(false); startMusicLoop(); }
+    } else if (W && W.bcw_phase() === PHASE_PAUSED) {
+      W.bcw_set_paused(0);
+      startMusicLoop();
+    }
+  }
+  syncHudAndKeys();
+}
+
+function executeSkyKeyAction(action, isDown) {
+  if (!W || !isSkyStrikeMode()) return false;
+  const phase = skyStrike.state.phase;
+  if ((phase === PHASE_TITLE || phase === PHASE_OVER) && isDown && action === 'submit') {
+    ensureAudio();
+    $('bcx-overlay').hidden = true;
+    startActiveModeRun();
+    startMusicLoop();
+    syncHudAndKeys();
+    return true;
+  }
+  if (phase !== PHASE_PLAYING) return false;
+  if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
+    skyStrike.setKey(action, isDown);
+    return true;
+  }
+  if (W.bcw_morse_is_straight_key() && (action === 'submit' || action === 'dit')) {
+    if (isDown) {
+      ensureAudio();
+      skySkDownAt = performance.now();
+      cwKeyDown();
+    } else {
+      cwKeyUp();
+      if (skySkDownAt > 0) {
+        const dur = performance.now() - skySkDownAt;
+        skySkDownAt = 0;
+        skyStrike.tapMorse(dur >= 170 ? 1 : 0);
+      }
+    }
+    syncHudAndKeys();
+    return true;
+  }
+  if (!isDown) return true;
+  ensureAudio();
+  if (action === 'dit') {
+    skyStrike.tapMorse(0);
+    triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
+  } else if (action === 'dah') {
+    skyStrike.tapMorse(1);
+    triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
+  } else if (action === 'submit') {
+    skyStrike.commitMorseBuffer();
+  } else if (action === 'clear') {
+    skyStrike.clearMorseBuffer();
+  } else if (action === 'pwr0') {
+    useActivePowerup(0);
+  } else if (action === 'pwr1') {
+    useActivePowerup(1);
+  } else if (action === 'pwr2') {
+    useActivePowerup(2);
+  } else if (action === 'pwr3') {
+    useActivePowerup(3);
+  }
+  syncHudAndKeys();
+  return true;
+}
+
 let skySkDownAt = 0;
 
 function submitSkyStrikeScore(snap) {
@@ -1223,9 +1403,7 @@ const skyStrike = createSkyStrikeEngine({
     boss: () => { tone(140, 0.22, 'sawtooth', 0.22); tone(196, 0.26, 'sawtooth', 0.20); },
   },
   getControlHint: () => {
-    const b = keybinds?.p1?.bindings;
-    if (!b) return 'FLY: WASD · DIT: Z · DAH: X';
-    const f = (id) => formatKeyCode(b[id]?.key);
+    const f = (id) => formatKeyCode(skyKeys[id]);
     return `FLY: ${f('up')}${f('left')}${f('down')}${f('right')} · DIT: ${f('dit')} · DAH: ${f('dah')}`;
   },
   onSkySync: (payload) => {
@@ -1509,9 +1687,10 @@ function syncHudAndKeys() {
       const kbTxt = $('bcx-morse-kb-txt');
       if (kbTxt) {
         if (skyMode) {
+          const sf = (id) => formatKeyCode(skyKeys[id]);
           kbTxt.textContent = isStraightKey
-            ? `FLY: ${fk('up')} ${fk('left')} ${fk('down')} ${fk('right')} · 🔑 KEY: ${fk('submit')}/SPC · CLR: ${fk('clear')}`
-            : `FLY: ${fk('up')} ${fk('left')} ${fk('down')} ${fk('right')} · ● DIT: ${fk('dit')} · ▬ DAH: ${fk('dah')} · FIRE: ${fk('submit')} · CLR: ${fk('clear')}`;
+            ? `FLY: ${sf('up')} ${sf('left')} ${sf('down')} ${sf('right')} · 🔑 KEY: ${sf('submit')} · CLR: ${sf('clear')}`
+            : `FLY: ${sf('up')} ${sf('left')} ${sf('down')} ${sf('right')} · ● DIT: ${sf('dit')} · ▬ DAH: ${sf('dah')} · FIRE: ${sf('submit')} · CLR: ${sf('clear')}`;
         } else {
           kbTxt.textContent = isStraightKey
             ? `🔑 STRAIGHT KEY: Hold ${fk('submit')} / SPACE · CLR: ${fk('clear')} · Mouse L/R = DIT/DAH`
@@ -3247,7 +3426,17 @@ function wireEvents() {
   window.addEventListener('keydown', (e) => {
     if (!W) return;
     if (e.repeat) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || ($('bcx-sky-keys-modal') && !$('bcx-sky-keys-modal').hidden) || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
+    if (skyBindCapture) {
+      e.preventDefault();
+      if (e.key === 'Escape') { skyBindCapture = null; renderSkyBindList(); return; }
+      skyKeys[skyBindCapture] = e.code;
+      skyBindCapture = null;
+      saveSkyKeys();
+      renderSkyBindList();
+      syncHudAndKeys();
+      return;
+    }
     if (bindCapture) {
       e.preventDefault();
       if (e.key === 'Escape') { cancelBindCapture(); return; }
@@ -3271,6 +3460,7 @@ function wireEvents() {
     }
     if (e.key === 'Escape') {
       if (!$('bcx-lobby-modal').hidden) { closeLobbyModal(); return; }
+      if ($('bcx-sky-keys-modal') && !$('bcx-sky-keys-modal').hidden) { closeSkyKeysModal(); return; }
       if (!$('bcx-keys-modal').hidden) { closeKeysModal(); return; }
       if (!$('bcx-users-modal').hidden) { closeUsersModal(); return; }
       if (!$('bcx-settings-modal').hidden) { closeSettings(); return; }
@@ -3285,8 +3475,18 @@ function wireEvents() {
     }
     if (modalOpen) return;
 
+    // In Sky Strike, check dedicated Sky Strike keybinds FIRST (WASD + Left/Right arrows default)
+    if (!IS_MP_CHILD && !isTextInputFocused() && isSkyStrikeMode()) {
+      const skyAct = matchSkyKeyAction(e.code);
+      if (skyAct) {
+        e.preventDefault();
+        executeSkyKeyAction(skyAct, true);
+        return;
+      }
+    }
+
     // Check Player 1 configured keybind first (supports custom keyboard layout alongside NES pad)
-    if (!IS_MP_CHILD && !isTextInputFocused()) {
+    if (!IS_MP_CHILD && !isTextInputFocused() && !isSkyStrikeMode()) {
       const p1Act = matchPlayerKeyAction('p1', e.code);
       if (p1Act) {
         e.preventDefault();
@@ -3297,33 +3497,15 @@ function wireEvents() {
 
     const k = e.key.toLowerCase();
     if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
-      // Secondary fallback keys (primary configured bindings already ran via performGameAction above)
-      if (e.key === 'ArrowUp') { e.preventDefault(); skyStrike.setKey('up', true); return; }
-      if (e.key === 'ArrowDown') { e.preventDefault(); skyStrike.setKey('down', true); return; }
-      if (e.key === 'ArrowLeft') { e.preventDefault(); skyStrike.setKey('left', true); return; }
-      if (e.key === 'ArrowRight') { e.preventDefault(); skyStrike.setKey('right', true); return; }
-      if (e.key === '.' || k === 'j') {
+      // Optional secondary Morse fallbacks (primary Sky Strike bindings already ran above)
+      if (e.key === '.' || k === 'z' || k === 'j') {
         e.preventDefault(); ensureAudio(); skyStrike.tapMorse(0); triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54); syncHudAndKeys(); return;
       }
-      if (e.key === '-' || k === 'k') {
+      if (e.key === '-' || k === 'x' || k === 'k') {
         e.preventDefault(); ensureAudio(); skyStrike.tapMorse(1); triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86); syncHudAndKeys(); return;
       }
-      if (e.key === ' ') {
-        e.preventDefault(); ensureAudio();
-        if (W.bcw_morse_is_straight_key()) {
-          kbStraightKeyDown = true;
-          skySkDownAt = performance.now();
-          cwKeyDown();
-        } else {
-          skyStrike.commitMorseBuffer();
-        }
-        syncHudAndKeys(); return;
-      }
+      if (e.key === 'Enter') { e.preventDefault(); ensureAudio(); skyStrike.commitMorseBuffer(); syncHudAndKeys(); return; }
       if (k === 'c') { e.preventDefault(); skyStrike.clearMorseBuffer(); syncHudAndKeys(); return; }
-      if (e.key === '1' || k === 'q') { e.preventDefault(); ensureAudio(); useActivePowerup(0); return; }
-      if (e.key === '2' || k === 'e') { e.preventDefault(); ensureAudio(); useActivePowerup(1); return; }
-      if (e.key === '3' || k === 'r') { e.preventDefault(); ensureAudio(); useActivePowerup(2); return; }
-      if (e.key === '4' || k === 'f') { e.preventDefault(); ensureAudio(); useActivePowerup(3); return; }
     }
     if (!isSkyStrikeMode() && W.bcw_phase() === PHASE_PLAYING) {
       const mode = W.bcw_game_mode();
@@ -3403,11 +3585,9 @@ function wireEvents() {
   });
 
   window.addEventListener('keyup', (e) => {
-    if (isSkyStrikeMode()) {
-      if (e.key === 'ArrowUp') skyStrike.setKey('up', false);
-      if (e.key === 'ArrowDown') skyStrike.setKey('down', false);
-      if (e.key === 'ArrowLeft') skyStrike.setKey('left', false);
-      if (e.key === 'ArrowRight') skyStrike.setKey('right', false);
+    if (isSkyStrikeMode() && !IS_MP_CHILD && !isTextInputFocused()) {
+      const skyAct = matchSkyKeyAction(e.code);
+      if (skyAct) executeSkyKeyAction(skyAct, false);
     }
     if (kbStraightKeyDown && e.key === ' ') {
       kbStraightKeyDown = false;
@@ -3433,7 +3613,7 @@ function wireEvents() {
       routeMultiplayerKey(e.code, false);
       return;
     }
-    if (!IS_MP_CHILD && !isTextInputFocused()) {
+    if (!IS_MP_CHILD && !isTextInputFocused() && !isSkyStrikeMode()) {
       const p1Act = matchPlayerKeyAction('p1', e.code);
       if (p1Act) performGameAction(p1Act, false);
     }
@@ -4244,10 +4424,28 @@ function closeKeysModal() {
 }
 
 function wireKeyConfigEvents() {
-  $('bcx-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
-  $('bcx-ov-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
-  $('bcx-set-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
-  $('bcx-morse-kb-cfg')?.addEventListener('click', () => openKeysModal('keys'));
+  const openActiveKeysModal = () => {
+    if (isSkyStrikeMode()) openSkyKeysModal();
+    else openKeysModal('keys');
+  };
+  $('bcx-keys-btn')?.addEventListener('click', openActiveKeysModal);
+  $('bcx-ov-keys-btn')?.addEventListener('click', openActiveKeysModal);
+  $('bcx-set-keys-btn')?.addEventListener('click', openActiveKeysModal);
+  $('bcx-morse-kb-cfg')?.addEventListener('click', openActiveKeysModal);
+  $('bcx-sky-keys-close')?.addEventListener('click', closeSkyKeysModal);
+  $('bcx-sky-keys-done')?.addEventListener('click', closeSkyKeysModal);
+  $('bcx-sky-keys-reset')?.addEventListener('click', () => {
+    skyKeys = defaultSkyKeys();
+    skyBindCapture = null;
+    saveSkyKeys();
+    renderSkyBindList();
+    syncHudAndKeys();
+  });
+  $('bcx-sky-keys-general')?.addEventListener('click', () => {
+    skyBindCapture = null;
+    if ($('bcx-sky-keys-modal')) $('bcx-sky-keys-modal').hidden = true;
+    openKeysModal('keys');
+  });
   document.querySelectorAll('.bcx-mp-mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       mpSetupMode = Number(btn.dataset.mpMode) || 0;
