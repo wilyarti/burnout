@@ -375,10 +375,11 @@ html, body {
 
 .bcx-reg-readout {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px 5px;
   min-width: 0;
-  flex-shrink: 0;
+  flex: 1 1 auto;
 }
 
 .bcx-reg-tag {
