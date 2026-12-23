@@ -1340,14 +1340,7 @@ function closeSkyKeysModal() {
   saveSkyKeys();
   if ($('bcx-sky-keys-modal')) $('bcx-sky-keys-modal').hidden = true;
   if (!mpHostOpen) {
-    if (isEchoMode()) {
-    echoCw.step(dt);
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    echoCw.render(ctx, dpr);
-    syncHudAndKeys();
-    return;
-  }
-  if (isSkyStrikeMode()) {
+    if (isSkyStrikeMode()) {
       if (skyStrike.state.phase === PHASE_PAUSED) { skyStrike.setPaused(false); startMusicLoop(); }
     } else if (W && W.bcw_phase() === PHASE_PAUSED) {
       W.bcw_set_paused(0);
@@ -1720,6 +1713,7 @@ function syncHudAndKeys() {
 
   // Active Mode deck visibility & tab highlight
   const echoMode = isEchoMode();
+  if ($('bcx-gl')) $('bcx-gl').hidden = echoMode;
   const mode = echoMode ? MODE_ECHO : (skyMode ? MODE_SKY_STRIKE : W.bcw_game_mode());
   const isTxMode = mode === MODE_MORSE || mode === MODE_PANGRAM || mode === MODE_SKY_STRIKE || mode === MODE_ECHO;
   const spamLocked = W.bcw_spam_lock_ms() > 0;
@@ -2744,6 +2738,13 @@ function tick(now) {
   const dt = lastFrameMs ? Math.min(50, Math.max(1, now - lastFrameMs)) : 16.666;
   lastFrameMs = now;
 
+  if (isEchoMode()) {
+    echoCw.step(dt);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    echoCw.render(ctx, dpr);
+    syncHudAndKeys();
+    return;
+  }
   if (isSkyStrikeMode()) {
     skyStrike.step(dt);
     tickOnlineCombat(dt);
@@ -3254,7 +3255,7 @@ function wireEvents() {
       if (!W) return;
       const mode = isEchoMode() ? MODE_ECHO : (isSkyStrikeMode() ? MODE_SKY_STRIKE : W.bcw_game_mode());
       const isTx = mode === MODE_MORSE || mode === MODE_PANGRAM || mode === MODE_SKY_STRIKE || mode === MODE_ECHO;
-      const curPhase = isSkyStrikeMode() ? skyStrike.state.phase : W.bcw_phase();
+      const curPhase = isEchoMode() ? echoCw.state.phase : (isSkyStrikeMode() ? skyStrike.state.phase : W.bcw_phase());
       if (!isTx || curPhase !== PHASE_PLAYING) {
         micKeyActiveInGame = false;
         return;
@@ -3876,7 +3877,7 @@ function wireEvents() {
     if (isSkyStrikeMode()) {
       skyStrike.tapMorse(0);
     } else {
-      if (isEchoMode()) { echoCw.tapMorse(0); } else { W.bcw_morse_tap(0); drainSfxQueue(); }
+      if (isEchoMode()) { cwTxKeyerPulse(false); echoCw.tapMorse(0); } else { W.bcw_morse_tap(0); drainSfxQueue(); }
     }
     triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
     syncHudAndKeys();
@@ -3888,7 +3889,7 @@ function wireEvents() {
     if (isSkyStrikeMode()) {
       skyStrike.tapMorse(1);
     } else {
-      if (isEchoMode()) { echoCw.tapMorse(1); } else { W.bcw_morse_tap(1); drainSfxQueue(); }
+      if (isEchoMode()) { cwTxKeyerPulse(true); echoCw.tapMorse(1); } else { W.bcw_morse_tap(1); drainSfxQueue(); }
     }
     triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
     syncHudAndKeys();
