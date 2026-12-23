@@ -292,11 +292,10 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.rings = [];
     state.floaters = [];
     state.wingmen = [];
-    state.spawnTimerMs = 500;
-    state.groundTimerMs = 2400;
+    state.spawnTimerMs = 2200;
+    state.groundTimerMs = 6500;
     initTerrain();
-    spawnAirEnemy({ x: state.w * 0.35 });
-    spawnAirEnemy({ x: state.w * 0.65 });
+    spawnAirEnemy({ x: state.w * 0.5 });
     setBanner('✈️ SKY STRIKE — FLY + KEY MORSE TO LOCK ON!', '#38bdf8', 2400);
   }
 
@@ -646,18 +645,19 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.px = Math.max(30, Math.min(state.w - 30, state.px));
     state.py = Math.max(state.h * 0.42, Math.min(state.h - 38, state.py));
 
-    // Spawners
+    // Spawners (smooth ramp: Wave 1 = max 2 air, Wave 2-3 = 3, Wave 4-5 = 4, up to 6)
     if (!state.boss) {
       state.spawnTimerMs -= dtMs * slowScale;
-      const maxAir = Math.min(7, 3 + Math.floor(state.wave * 0.7));
+      const maxAir = Math.min(6, 2 + Math.floor(state.wave / 2));
       if (state.spawnTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'air').length < maxAir) {
         spawnAirEnemy();
-        state.spawnTimerMs = Math.max(680, 1750 - state.wave * 110);
+        state.spawnTimerMs = Math.max(1150, 2600 - state.wave * 150);
       }
       state.groundTimerMs -= dtMs * slowScale;
-      if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < 2) {
+      const maxGround = state.wave >= 3 ? 2 : 1;
+      if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < maxGround) {
         spawnGroundTurret();
-        state.groundTimerMs = Math.max(2600, 4600 - state.wave * 220);
+        state.groundTimerMs = Math.max(4200, 7200 - state.wave * 320);
       }
     }
 
@@ -836,47 +836,80 @@ export function createSkyStrikeEngine(hooks = {}) {
     ctx.restore();
   }
 
+  function measureMorseSymbols(code) {
+    if (!code) return 0;
+    const dotW = 6.5;
+    const dashW = 14;
+    const gap = 5;
+    let total = 0;
+    for (let i = 0; i < code.length; i++) {
+      if (i > 0) total += gap;
+      total += code[i] === '-' ? dashW : dotW;
+    }
+    return total;
+  }
+
+  function drawMorseSymbols(ctx, cx, cy, code, color) {
+    if (!code) return;
+    const dotR = 3.25;
+    const dotW = 6.5;
+    const dashW = 14;
+    const dashH = 5.6;
+    const gap = 5;
+    let curX = cx - measureMorseSymbols(code) * 0.5;
+    ctx.fillStyle = color;
+    for (let i = 0; i < code.length; i++) {
+      if (code[i] === '-') {
+        ctx.beginPath();
+        ctx.roundRect(curX, cy - dashH * 0.5, dashW, dashH, 2.8);
+        ctx.fill();
+        curX += dashW + gap;
+      } else {
+        ctx.beginPath();
+        ctx.arc(curX + dotR, cy, dotR, 0, Math.PI * 2);
+        ctx.fill();
+        curX += dotW + gap;
+      }
+    }
+  }
+
   function drawMorseTag(ctx, x, y, text, matched, isGround) {
     ctx.save();
     const label = text;
-    ctx.font = '800 14px ui-monospace, SFMono-Regular, Menlo, monospace';
-    const tw = Math.max(26, ctx.measureText(label).width + 14);
-    const th = isGround ? 22 : 30;
-    const rx = x - tw * 0.5;
+    const nextCh = isGround ? label[matched] : label;
+    const mHint = nextCh ? (CHAR_TO_MORSE[nextCh] || '') : '';
+    ctx.font = '900 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const charW = 13;
+    const textW = isGround ? (label.length * charW) : ctx.measureText(label).width;
+    const morseW = measureMorseSymbols(mHint);
+    const tw = Math.max(40, textW + 20, morseW + 20);
+    const th = mHint ? 40 : 24;
+    const rx = Math.max(6, Math.min(state.w - tw - 6, x - tw * 0.5));
+    const cx = rx + tw * 0.5;
     const ry = y;
-    ctx.fillStyle = 'rgba(9, 13, 28, 0.88)';
+
+    ctx.fillStyle = 'rgba(7, 11, 24, 0.93)';
     ctx.strokeStyle = isGround ? '#fb923c' : '#38bdf8';
-    ctx.lineWidth = 1.6;
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(rx, ry, tw, th, 6);
+    ctx.roundRect(rx, ry, tw, th, 8);
     ctx.fill();
     ctx.stroke();
 
-    // Draw characters (matched highlighted green/gold)
+    // Draw characters (matched highlighted green, active gold, remaining white)
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (isGround) {
-      const charW = 10;
-      const startX = x - ((label.length - 1) * charW) * 0.5;
+      const startX = cx - ((label.length - 1) * charW) * 0.5;
       for (let i = 0; i < label.length; i++) {
         ctx.fillStyle = i < matched ? '#4ade80' : (i === matched ? '#facc15' : '#f8fafc');
-        ctx.fillText(label[i], startX + i * charW, ry + 11);
+        ctx.fillText(label[i], startX + i * charW, ry + 13);
       }
-      // Show Morse hint for the next required letter below ground tag
-      const nextCh = label[matched];
-      const mHint = nextCh ? (CHAR_TO_MORSE[nextCh] || '') : '';
-      if (mHint) {
-        ctx.font = '700 11px ui-monospace, monospace';
-        ctx.fillStyle = '#fde047';
-        ctx.fillText(mHint.replace(/\./g, '●').replace(/-/g, '▬'), x, ry + th + 9);
-      }
+      if (mHint) drawMorseSymbols(ctx, cx, ry + 30, mHint, '#fde047');
     } else {
       ctx.fillStyle = '#ffffff';
-      ctx.fillText(label, x, ry + 10);
-      const mHint = CHAR_TO_MORSE[label] || '';
-      ctx.font = '700 10px ui-monospace, monospace';
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillText(mHint.replace(/\./g, '●').replace(/-/g, '▬'), x, ry + 22);
+      ctx.fillText(label, cx, ry + 13);
+      if (mHint) drawMorseSymbols(ctx, cx, ry + 30, mHint, '#38bdf8');
     }
     ctx.restore();
   }
@@ -1028,10 +1061,17 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
       // Live Morse keying pill right below player fighter
       if (state.morseBuf) {
-        ctx.font = '800 14px ui-monospace, monospace';
-        ctx.fillStyle = '#fde047';
-        ctx.textAlign = 'center';
-        ctx.fillText(state.morseBuf.replace(/\./g, '●').replace(/-/g, '▬'), state.px, state.py + 34);
+        const mw = Math.max(36, measureMorseSymbols(state.morseBuf) + 18);
+        const mx = Math.max(6, Math.min(state.w - mw - 6, state.px - mw * 0.5));
+        const my = state.py + 22;
+        ctx.fillStyle = 'rgba(7, 11, 24, 0.9)';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(mx, my, mw, 20, 10);
+        ctx.fill();
+        ctx.stroke();
+        drawMorseSymbols(ctx, mx + mw * 0.5, my + 10, state.morseBuf, '#fde047');
       }
     }
 
