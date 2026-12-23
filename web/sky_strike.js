@@ -95,6 +95,9 @@ export function createSkyStrikeEngine(hooks = {}) {
     dragActive: false,
     dragX: 320,
     dragY: 420,
+    tiltActive: false,
+    tiltX: 0,
+    tiltY: 0,
     keys: { up: false, down: false, left: false, right: false },
 
     // Morse input & brevity tracker
@@ -569,7 +572,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       });
     }
     // Slight auto-bank toward target when user isn't manually steering
-    if (!state.keys.left && !state.keys.right && !state.dragActive) {
+    if (!state.keys.left && !state.keys.right && !state.dragActive && !state.tiltActive) {
       const dx = tx - state.px;
       state.pvx += Math.max(-180, Math.min(180, dx * 0.65));
     }
@@ -1108,6 +1111,13 @@ export function createSkyStrikeEngine(hooks = {}) {
       state.px += (ix / len) * moveSpd * dt;
       state.py += (iy / len) * moveSpd * dt;
       state.bank += (ix - state.bank) * Math.min(1, dt * 10);
+    } else if (state.tiltActive) {
+      const tiltSpd = 360;
+      const tx = Math.max(-1, Math.min(1, state.tiltX));
+      const ty = Math.max(-1, Math.min(1, state.tiltY));
+      state.px += tx * tiltSpd * dt;
+      state.py += ty * tiltSpd * dt;
+      state.bank += (tx - state.bank) * Math.min(1, dt * 12);
     } else {
       // Gentle auto-weave when steering keys aren't pressed (keeps mobile/straight-key play alive)
       let dodgeX = 0;
@@ -1840,6 +1850,11 @@ export function createSkyStrikeEngine(hooks = {}) {
     setDrag(active, x, y) {
       state.dragActive = !!active;
       if (active) { state.dragX = x; state.dragY = y; }
+    },
+    setTilt(active, x, y) {
+      state.tiltActive = !!active;
+      if (active) { state.tiltX = x; state.tiltY = y; }
+      else { state.tiltX = 0; state.tiltY = 0; }
     },
   };
 }

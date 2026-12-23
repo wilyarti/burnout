@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261223.250">
-<script type="module" src="bits_crush.js?v=20261223.250"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261223.252">
+<script type="module" src="bits_crush.js?v=20261223.252"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -134,6 +134,8 @@
         <button id="bcx-morse-speed-pill" class="bcx-speed-pill" type="button" hidden title="Toggle Morse Speed (Slow / Med / Fast)">⚡ MED</button>
         <button id="bcx-morse-key-pill" class="bcx-speed-pill bcx-key-pill" type="button" hidden title="Switch Paddles vs Manual Straight Key">🎛️ PAD</button>
         <button id="bcx-mic-pill" class="bcx-speed-pill bcx-mic-pill" type="button" hidden title="Toggle Mic / Bluetooth / Line-In CW Encoder">🎤 MIC</button>
+        <button id="bcx-tilt-pill" class="bcx-speed-pill bcx-tilt-pill" type="button" hidden title="Toggle Mobile Gyro Tilt Steering (auto-zeros on enable)">🧭 TILT</button>
+        <button id="bcx-icr-pill" class="bcx-speed-pill bcx-icr-pill" type="button" hidden title="Toggle Instant Character Recognition (30 WPM · Miss-Fast · BKT Learning Zone)">⚡ ICR 30</button>
         <button id="bcx-laser-bar-pill" class="bcx-speed-pill bcx-laser-pill" type="button" title="Toggle RF Frame Encoder ↔ Laser Burst Reactor (L)">⚡ 0%</button>
         <span id="bcx-reg-sum" class="bcx-reg-sum bcx-desktop-only"></span>
       </div>
@@ -230,6 +232,36 @@
       <div id="bcx-rx-deck" class="bcx-rx-deck" hidden>
         <div id="bcx-rx-grid" class="bcx-rx-grid" role="group" aria-label="Decode Morse letter"></div>
         <button id="bcx-rx-replay" class="bcx-rx-replay" type="button" title="Space: Replay CW signal">🔁 REPLAY</button>
+      </div>
+      <div id="bcx-icr-panel" class="bcx-icr-panel" hidden aria-label="Instant Character Recognition trainer">
+        <div class="bcx-icr-top">
+          <div class="bcx-icr-stats">
+            <span id="bcx-icr-badge" class="bcx-icr-badge">⚡ ICR · 30 WPM</span>
+            <span id="bcx-icr-zone" class="bcx-icr-stat">ZONE --%</span>
+            <span id="bcx-icr-bkt" class="bcx-icr-stat">🧠 --%</span>
+            <span id="bcx-icr-streak" class="bcx-icr-stat">🔥 0</span>
+          </div>
+          <div class="bcx-icr-actions">
+            <button id="bcx-icr-run-btn" class="bcx-pill bcx-icr-btn is-primary" type="button">▶ START</button>
+            <button id="bcx-icr-replay-btn" class="bcx-pill bcx-icr-btn" type="button" title="Space: Replay">🔁</button>
+            <button id="bcx-icr-adapt-btn" class="bcx-pill bcx-icr-btn is-on" type="button" title="Auto-adjust timer to stay in 50–75% Learning Zone">AUTO</button>
+            <button id="bcx-icr-next-btn" class="bcx-pill bcx-icr-btn" type="button" title="Unlock next Koch letter">+LTR</button>
+            <button id="bcx-icr-reset-btn" class="bcx-pill bcx-icr-btn" type="button" title="Reset ICR BKT progress">↺</button>
+          </div>
+        </div>
+        <div class="bcx-icr-timer-wrap">
+          <div id="bcx-icr-timer-fill" class="bcx-icr-timer-fill"></div>
+          <span id="bcx-icr-flash" class="bcx-icr-flash">READY — PRESS START</span>
+        </div>
+        <div class="bcx-icr-sliders">
+          <label class="bcx-icr-lbl">SPD <strong id="bcx-icr-wpm-val">30</strong> WPM
+            <input id="bcx-icr-wpm" class="bcx-mic-slider" type="range" min="18" max="45" value="30">
+          </label>
+          <label class="bcx-icr-lbl">WIN <strong id="bcx-icr-win-val">1.00</strong>s
+            <input id="bcx-icr-win" class="bcx-mic-slider" type="range" min="350" max="2000" step="50" value="1000">
+          </label>
+        </div>
+        <div id="bcx-icr-tiles" class="bcx-icr-tiles" role="group" aria-label="ICR letter choices"></div>
       </div>
     </div>
   </section>

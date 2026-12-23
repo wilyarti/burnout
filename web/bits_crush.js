@@ -8,8 +8,9 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.248';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.251';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
+import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -597,6 +598,10 @@ function hapticSnap(ms) {
 }
 
 let cwMic = null;
+let skyGyroEnabled = false;
+let stopSkyGyro = () => {};
+let icrTrainer = null;
+let icrModeActive = false;
 function isMicSidetoneMuted() {
   return !!(cwMic && cwMic.isActive() && cwMic.getConfig().muteSidetone);
 }
@@ -1710,7 +1715,17 @@ function syncHudAndKeys() {
     if (wasHidden !== kbBar.hidden) requestAnimationFrame(resizeStage);
   }
   $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
-  $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX;
+  const showIcr = mode === MODE_MORSE_RX && icrModeActive;
+  $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX || showIcr;
+  if ($('bcx-icr-panel')) $('bcx-icr-panel').hidden = !showIcr;
+  if ($('bcx-icr-pill')) {
+    $('bcx-icr-pill').hidden = mode !== MODE_MORSE_RX;
+    $('bcx-icr-pill').classList.toggle('is-active', showIcr);
+    $('bcx-icr-pill').textContent = showIcr ? '⚡ ICR ON' : '⚡ ICR 30';
+  }
+  if (mode !== MODE_MORSE_RX && icrTrainer && icrTrainer.isRunning()) {
+    icrTrainer.stop();
+  }
   if (musicGain) {
     musicGain.gain.value = (mode === MODE_MORSE_RX) ? 0.07 : (isTxMode ? 0.14 : 0.38);
   }
@@ -1743,6 +1758,11 @@ function syncHudAndKeys() {
   $('bcx-morse-key-pill').textContent = keyPillTxt;
   if ($('bcx-mic-pill')) {
     $('bcx-mic-pill').hidden = !isTxMode;
+  }
+  if ($('bcx-tilt-pill')) {
+    const showTilt = skyMode && !isDesktopNoTouch && ('DeviceOrientationEvent' in window);
+    $('bcx-tilt-pill').hidden = !showTilt;
+    if (!skyMode && skyGyroEnabled) stopSkyGyro();
   }
   if (isCardMode) {
     $('bcx-cb-life').textContent = '🛡️'.repeat(shields) + '💔'.repeat(Math.max(0, maxShields - shields));
@@ -3308,6 +3328,209 @@ function wireEvents() {
     },
     onStateChange: () => {
       syncMicUi();
+
+  // --- Mobile-Only Gyro / Tilt Steering for Sky Strike ---
+  skyGyroEnabled = false;
+  let skyGyroBaseX = null;
+  let skyGyroBaseY = null;
+  const syncTiltPill = () => {
+    const p = $('bcx-tilt-pill');
+    if (!p) return;
+    p.classList.toggle('is-active', skyGyroEnabled);
+    p.textContent = skyGyroEnabled ? '🧭 TILT ON' : '🧭 TILT';
+  };
+  const onSkyDeviceOrientation = (e) => {
+    if (!skyGyroEnabled || !isSkyStrikeMode()) return;
+    if (e.gamma === null || e.beta === null) return;
+    const angle = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+    // Map device tilt axes consistently across portrait and landscape orientations
+    let rawX = e.gamma;
+    let rawY = e.beta;
+    if (angle === 90) {
+      rawX = e.beta;
+      rawY = -e.gamma;
+    } else if (angle === -90 || angle === 270) {
+      rawX = -e.beta;
+      rawY = e.gamma;
+    } else if (angle === 180) {
+      rawX = -e.gamma;
+      rawY = -e.beta;
+    }
+    // Auto-zero to the player's natural holding posture on first reading
+    if (skyGyroBaseX === null || skyGyroBaseY === null) {
+      skyGyroBaseX = rawX;
+      skyGyroBaseY = rawY;
+    }
+    const dx = rawX - skyGyroBaseX;
+    const dy = rawY - skyGyroBaseY;
+    const dead = 3.5;
+    const mapAxis = (deg, maxDeg) => {
+      if (Math.abs(deg) <= dead) return 0;
+      const sign = deg < 0 ? -1 : 1;
+      return sign * Math.min(1, (Math.abs(deg) - dead) / Math.max(1, maxDeg - dead));
+    };
+    const tx = mapAxis(dx, 24);
+    const ty = mapAxis(dy, 20);
+    skyStrike.setTilt(true, tx, ty);
+  };
+  stopSkyGyro = () => {
+    skyGyroEnabled = false;
+    skyGyroBaseX = null;
+    skyGyroBaseY = null;
+    window.removeEventListener('deviceorientation', onSkyDeviceOrientation);
+    skyStrike.setTilt(false, 0, 0);
+    syncTiltPill();
+  };
+  async function startSkyGyro() {
+    if (!('DeviceOrientationEvent' in window)) return;
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') return;
+      } catch {
+        return;
+      }
+    }
+    skyGyroBaseX = null;
+    skyGyroBaseY = null;
+    skyGyroEnabled = true;
+    window.addEventListener('deviceorientation', onSkyDeviceOrientation);
+    skyStrike.setTilt(true, 0, 0);
+    syncTiltPill();
+  }
+  $('bcx-tilt-pill')?.addEventListener('click', () => {
+    if (skyGyroEnabled) stopSkyGyro();
+    else startSkyGyro();
+  });
+
+  // --- Instant Character Recognition (ICR 30 WPM) inside 🎧 MORSE RX ---
+  let lastIcrLettersKey = '';
+  icrTrainer = createMorseIcrTrainer({
+    getAudioCtx: () => ensureAudio(),
+    onUi: (s) => {
+      const badge = $('bcx-icr-badge');
+      const zone = $('bcx-icr-zone');
+      const bktEl = $('bcx-icr-bkt');
+      const strEl = $('bcx-icr-streak');
+      const runBtn = $('bcx-icr-run-btn');
+      const adaptBtn = $('bcx-icr-adapt-btn');
+      const nextBtn = $('bcx-icr-next-btn');
+      const fill = $('bcx-icr-timer-fill');
+      const flash = $('bcx-icr-flash');
+      const wpmVal = $('bcx-icr-wpm-val');
+      const winVal = $('bcx-icr-win-val');
+      const wpmSl = $('bcx-icr-wpm');
+      const winSl = $('bcx-icr-win');
+      const tiles = $('bcx-icr-tiles');
+
+      if (badge) badge.textContent = `⚡ ICR · ${s.wpm} WPM`;
+      if (zone) zone.textContent = s.totalSeen ? `ZONE ${s.accPct}%` : 'ZONE --%';
+      if (bktEl) bktEl.textContent = `🧠 ${s.bktPct}%`;
+      if (strEl) strEl.textContent = `🔥 ${s.streak}`;
+      if (runBtn) runBtn.textContent = s.running ? '⏸ PAUSE' : '▶ START';
+      if (adaptBtn) {
+        adaptBtn.classList.toggle('is-on', !!s.autoAdapt);
+        adaptBtn.textContent = s.autoAdapt ? 'AUTO ✓' : 'MANUAL';
+      }
+      if (nextBtn) {
+        nextBtn.hidden = !s.nextLetter;
+        if (s.nextLetter) nextBtn.textContent = `+${s.nextLetter}`;
+      }
+      if (wpmVal) wpmVal.textContent = String(s.wpm);
+      if (winVal) winVal.textContent = (s.recogMs / 1000).toFixed(2);
+      if (wpmSl && Number(wpmSl.value) !== s.wpm) wpmSl.value = String(s.wpm);
+      if (winSl && Number(winSl.value) !== s.recogMs) winSl.value = String(s.recogMs);
+      if (fill) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, s.progress || 0)).toFixed(3)})`;
+      if (flash) {
+        flash.classList.remove('is-ok', 'is-miss');
+        if (!s.running) flash.textContent = 'READY — PRESS START (TYPE A-Z OR TAP)';
+        else if (s.phase === 'playing') flash.textContent = '🎧 LISTEN...';
+        else if (s.phase === 'waiting') flash.textContent = '⚡ GUESS NOW!';
+        else if (s.phase === 'reveal' && s.lastResult) {
+          if (s.lastResult.ok) {
+            flash.classList.add('is-ok');
+            flash.textContent = `✓ ${s.lastResult.char} (${s.lastResult.rtMs}ms)`;
+          } else {
+            flash.classList.add('is-miss');
+            flash.textContent = `→ ${s.lastResult.char} (MISS FAST)`;
+          }
+        }
+      }
+      if (tiles) {
+        const key = s.letters.join('');
+        if (key !== lastIcrLettersKey) {
+          lastIcrLettersKey = key;
+          tiles.textContent = '';
+          for (const ch of s.letters) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bcx-icr-tile';
+            btn.dataset.ch = ch;
+            const label = document.createElement('span');
+            label.textContent = ch;
+            const pct = document.createElement('small');
+            pct.textContent = `${s.masteryByChar[ch] ?? 20}%`;
+            btn.append(label, pct);
+            btn.addEventListener('pointerdown', (e) => {
+              e.preventDefault();
+              ensureAudio();
+              icrTrainer?.submitGuess(ch);
+            });
+            tiles.appendChild(btn);
+          }
+        } else {
+          for (const btn of tiles.children) {
+            const ch = btn.dataset.ch;
+            const m = s.masteryByChar[ch] ?? 20;
+            btn.classList.toggle('is-mastered', m >= 76);
+            const sm = btn.querySelector('small');
+            if (sm) sm.textContent = `${m}%`;
+          }
+        }
+      }
+    },
+  });
+
+  $('bcx-icr-pill')?.addEventListener('click', () => {
+    ensureAudio();
+    icrModeActive = !icrModeActive;
+    icrTrainer?.setActive(icrModeActive);
+    if (W) syncHudAndKeys();
+    requestAnimationFrame(resizeStage);
+  });
+  $('bcx-icr-run-btn')?.addEventListener('click', () => {
+    ensureAudio();
+    icrTrainer?.toggleRun();
+  });
+  $('bcx-icr-replay-btn')?.addEventListener('click', () => {
+    ensureAudio();
+    icrTrainer?.replayCurrent();
+  });
+  $('bcx-icr-adapt-btn')?.addEventListener('click', () => icrTrainer?.toggleAutoAdapt());
+  $('bcx-icr-next-btn')?.addEventListener('click', () => icrTrainer?.unlockNextLetter());
+  $('bcx-icr-reset-btn')?.addEventListener('click', () => icrTrainer?.resetProgress());
+  $('bcx-icr-wpm')?.addEventListener('input', (e) => icrTrainer?.setWpm(e.target.value));
+  $('bcx-icr-win')?.addEventListener('input', (e) => icrTrainer?.setRecogMs(e.target.value));
+
+  // Direct keyboard A-Z + Space replay when ICR is running in MORSE RX
+  window.addEventListener('keydown', (e) => {
+    if (!icrModeActive || !icrTrainer || !icrTrainer.isRunning()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    if (e.key === ' ') {
+      e.preventDefault();
+      ensureAudio();
+      icrTrainer.replayCurrent();
+      return;
+    }
+    if (/^[a-zA-Z]$/.test(e.key)) {
+      e.preventDefault();
+      ensureAudio();
+      icrTrainer.submitGuess(e.key);
+    }
+  });
       if (W) syncHudAndKeys();
     },
     onError: (msg) => {
