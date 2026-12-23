@@ -37,6 +37,14 @@ export function createSkyStrikeEngine(hooks = {}) {
   const onGameOver = hooks.onGameOver || (() => {});
   const onClear = hooks.onClear || (() => {});
   const getControlHint = hooks.getControlHint || (() => 'FLY: WASD / DRAG');
+  const onSkySync = hooks.onSkySync || (() => {});
+  const SQUAD_COLORS = ['#22d3ee', '#4ade80', '#facc15', '#c084fc', '#fb923c', '#f472b6'];
+  function peerColor(id) {
+    let h = 0;
+    const s = String(id || '');
+    for (let i = 0; i < s.length; i++) h = ((h * 31) + s.charCodeAt(i)) | 0;
+    return SQUAD_COLORS[Math.abs(h) % SQUAD_COLORS.length];
+  }
 
   const state = {
     phase: 0, // 0=TITLE, 1=PLAYING, 2=PAUSED, 3=OVER
@@ -103,6 +111,14 @@ export function createSkyStrikeEngine(hooks = {}) {
     groundTimerMs: 2800,
     nextId: 1,
     rng: 0x51F15EED,
+    mp: {
+      enabled: false,
+      isHost: true,
+      selfId: '',
+      peers: new Map(),
+      worldSyncMs: 0,
+      wingSyncMs: 0,
+    },
   };
 
   function rand() {
@@ -294,9 +310,19 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.wingmen = [];
     state.spawnTimerMs = 2200;
     state.groundTimerMs = 6500;
+    state.mp.worldSyncMs = 0;
+    state.mp.wingSyncMs = 0;
     initTerrain();
-    spawnAirEnemy({ x: state.w * 0.5 });
-    setBanner('✈️ SKY STRIKE — FLY + KEY MORSE TO LOCK ON!', '#38bdf8', 2400);
+    if (!state.mp.enabled || state.mp.isHost) {
+      spawnAirEnemy({ x: state.w * 0.5 });
+    }
+    setBanner(
+      state.mp.enabled
+        ? '✈️ SQUADRON CO-OP — SHARED AIRSPACE LIVE!'
+        : '✈️ SKY STRIKE — FLY + KEY MORSE TO LOCK ON!',
+      '#38bdf8',
+      2400
+    );
   }
 
   function setPaused(p) {
@@ -414,6 +440,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (state.recentChars.endsWith(bc)) {
         state.recentChars = '';
         triggerBrevityCode(bc);
+        if (state.mp.enabled) onSkySync({ kind: 'brevity', code: bc });
         return true;
       }
     }
@@ -430,7 +457,21 @@ export function createSkyStrikeEngine(hooks = {}) {
           part.matched++;
           const hx = b.x + part.ox;
           const hy = b.y + part.oy;
-          fireHomingBolt(hx, hy, part.id === 'core' ? '#facc15' : '#38bdf8', part.id === 'core');
+          const bCol = part.id === 'core' ? '#facc15' : '#38bdf8';
+          fireHomingBolt(hx, hy, bCol, part.id === 'core');
+          if (state.mp.enabled) {
+            onSkySync({
+              kind: 'shot',
+              fx: state.px / Math.max(1, state.w),
+              fy: state.py / Math.max(1, state.h),
+              tx: hx / Math.max(1, state.w),
+              ty: hy / Math.max(1, state.h),
+              color: bCol,
+              isBomb: part.id === 'core',
+              partId: part.id,
+              ch,
+            });
+          }
           if (sfx.clear) sfx.clear();
           if (part.matched >= part.code.length) {
             part.alive = false;
@@ -439,9 +480,15 @@ export function createSkyStrikeEngine(hooks = {}) {
             state.shakeMag = 7;
             if (part.id === 'core') {
               addExplosion(b.x, b.y, '#fb7185', 48, 130);
+              if (state.mp.enabled && state.mp.isHost) {
+                onSkySync({ kind: 'fx', x: b.x / state.w, y: b.y / state.h, color: '#fb7185', r: 130, text: 'DREADNOUGHT DOWN!' });
+              }
               state.boss = null;
               awardKill(b.x, b.y, 1200, true, true);
             } else {
+              if (state.mp.enabled && state.mp.isHost) {
+                onSkySync({ kind: 'fx', x: hx / state.w, y: hy / state.h, color: '#facc15', r: 80, text: 'TURRET DOWN!' });
+              }
               awardKill(hx, hy, 300, false, false);
               const stillWings = b.parts.some((p) => p.id !== 'core' && p.alive);
               if (!stillWings) {
@@ -472,10 +519,26 @@ export function createSkyStrikeEngine(hooks = {}) {
 
       if (target.kind === 'air') {
         fireHomingBolt(target.x, target.y, '#38bdf8', false);
+        if (state.mp.enabled) {
+          onSkySync({
+            kind: 'shot',
+            fx: state.px / Math.max(1, state.w),
+            fy: state.py / Math.max(1, state.h),
+            tx: target.x / Math.max(1, state.w),
+            ty: target.y / Math.max(1, state.h),
+            color: '#38bdf8',
+            isBomb: false,
+            targetId: target.id,
+            ch,
+          });
+        }
         target.hp--;
         if (sfx.clear) sfx.clear();
         if (target.hp <= 0) {
           addExplosion(target.x, target.y, target.isAce ? '#f472b6' : '#38bdf8', 20, 56);
+          if (state.mp.enabled && state.mp.isHost) {
+            onSkySync({ kind: 'fx', x: target.x / state.w, y: target.y / state.h, color: target.isAce ? '#f472b6' : '#38bdf8', r: 56 });
+          }
           state.enemies = state.enemies.filter((e) => e.id !== target.id);
           awardKill(target.x, target.y, target.isAce ? 260 : 120, false, false);
         } else {
@@ -487,9 +550,25 @@ export function createSkyStrikeEngine(hooks = {}) {
       } else {
         target.matched++;
         fireHomingBolt(target.x, target.y, '#fb923c', true);
+        if (state.mp.enabled) {
+          onSkySync({
+            kind: 'shot',
+            fx: state.px / Math.max(1, state.w),
+            fy: state.py / Math.max(1, state.h),
+            tx: target.x / Math.max(1, state.w),
+            ty: target.y / Math.max(1, state.h),
+            color: '#fb923c',
+            isBomb: true,
+            targetId: target.id,
+            ch,
+          });
+        }
         if (sfx.clear) sfx.clear();
         if (target.matched >= target.code.length) {
           addExplosion(target.x, target.y, '#fb923c', 32, 86);
+          if (state.mp.enabled && state.mp.isHost) {
+            onSkySync({ kind: 'fx', x: target.x / state.w, y: target.y / state.h, color: '#fb923c', r: 86 });
+          }
           state.shakeMs = 200;
           state.shakeMag = 6;
           state.enemies = state.enemies.filter((e) => e.id !== target.id);
@@ -575,6 +654,221 @@ export function createSkyStrikeEngine(hooks = {}) {
     setBanner(`⚔️ ${fromName || 'RIVAL'} SENT ${count}× ACE SQUADRON!`, '#fb7185', 2200);
   }
 
+  function setMultiplayer(cfg = {}) {
+    state.mp.enabled = Boolean(cfg.enabled);
+    state.mp.isHost = cfg.isHost !== false;
+    state.mp.selfId = cfg.selfId || '';
+    state.mp.worldSyncMs = 0;
+    state.mp.wingSyncMs = 0;
+    if (!state.mp.enabled) {
+      state.mp.peers.clear();
+    }
+  }
+
+  function handleSkySync(msg) {
+    if (!msg || !state.mp.enabled) return;
+    const fromId = msg.from_id || '';
+    const fromName = msg.from_name || 'Wingman';
+    const w = Math.max(1, state.w);
+    const h = Math.max(1, state.h);
+
+    if (msg.kind === 'wing' && fromId && fromId !== state.mp.selfId) {
+      let peer = state.mp.peers.get(fromId);
+      const tx = Math.max(20, Math.min(w - 20, Number(msg.x || 0.5) * w));
+      const ty = Math.max(40, Math.min(h - 24, Number(msg.y || 0.8) * h));
+      if (!peer) {
+        peer = {
+          id: fromId,
+          name: fromName,
+          color: peerColor(fromId),
+          x: tx, y: ty, tx, ty,
+          bank: 0, tbank: 0,
+          shields: 3, maxShields: 3, weaponTier: 1,
+          morseBuf: '', alive: true, lastSeen: state.timeMs,
+        };
+        state.mp.peers.set(fromId, peer);
+      }
+      peer.name = fromName;
+      peer.tx = tx;
+      peer.ty = ty;
+      peer.tbank = Number(msg.bank || 0);
+      peer.shields = Number(msg.shields ?? 3);
+      peer.maxShields = Number(msg.maxShields ?? 3);
+      peer.weaponTier = Number(msg.weaponTier ?? 1);
+      peer.morseBuf = typeof msg.morseBuf === 'string' ? msg.morseBuf : '';
+      peer.alive = msg.alive !== false;
+      peer.lastSeen = state.timeMs;
+      return;
+    }
+
+    if (msg.kind === 'world' && !state.mp.isHost) {
+      if (typeof msg.scrollY === 'number') {
+        const diff = msg.scrollY - state.scrollY;
+        state.scrollY = Math.abs(diff) > 120 ? msg.scrollY : state.scrollY + diff * 0.45;
+      }
+      if (typeof msg.wave === 'number') state.wave = msg.wave;
+      if (typeof msg.waveClears === 'number') state.waveClears = msg.waveClears;
+      if (typeof msg.waveTarget === 'number') state.waveTarget = msg.waveTarget;
+      if (typeof msg.freezeMs === 'number') state.freezeMs = Math.max(state.freezeMs, msg.freezeMs);
+      if (Array.isArray(msg.enemies)) {
+        state.enemies = msg.enemies.map((e) => ({
+          id: e.id,
+          kind: e.k === 'g' ? 'ground' : 'air',
+          x: e.x * w,
+          baseX: e.x * w,
+          y: e.y * h,
+          vy: e.vy || 60,
+          swayAmp: 0,
+          swayFreq: 0,
+          age: 0,
+          code: e.c || 'E',
+          matched: e.m | 0,
+          hp: e.hp || 1,
+          isAce: Boolean(e.a),
+          fromName: e.fn || '',
+          angle: e.ang || 0,
+          fireCd: 9999,
+          spawnTime: state.timeMs - 300,
+        }));
+      }
+      if (msg.boss) {
+        const b = msg.boss;
+        state.boss = {
+          x: b.x * w,
+          y: b.y * h,
+          targetY: b.y * h,
+          vx: 0,
+          age: 0,
+          fireCd: 9999,
+          parts: (b.parts || []).map((p) => ({
+            id: p.id, ox: p.ox, oy: p.oy, code: p.c, matched: p.m | 0, alive: Boolean(p.a),
+          })),
+        };
+      } else {
+        state.boss = null;
+      }
+      if (Array.isArray(msg.eBullets)) {
+        state.eBullets = msg.eBullets.map((eb) => ({
+          x: eb.x * w,
+          y: eb.y * h,
+          vx: (eb.vx || 0) * w,
+          vy: (eb.vy || 0) * h,
+          r: eb.r || 4.5,
+          color: eb.col || '#fb7185',
+        }));
+      }
+      return;
+    }
+
+    if (msg.kind === 'shot' && fromId !== state.mp.selfId) {
+      const peer = state.mp.peers.get(fromId);
+      const sx = peer ? peer.x : (Number(msg.fx || 0.5) * w);
+      const sy = peer ? (peer.y - 16) : (Number(msg.fy || 0.8) * h - 16);
+      const tx = Number(msg.tx || 0.5) * w;
+      const ty = Number(msg.ty || 0.3) * h;
+      const col = peer ? peer.color : (msg.color || '#22d3ee');
+      state.bullets.push({
+        x: sx, y: sy, tx, ty,
+        color: col,
+        isBomb: Boolean(msg.isBomb),
+        fromName,
+        life: 280,
+        maxLife: 280,
+      });
+      addExplosion(tx, ty, col, 8, 28);
+      if (sfx.fire) sfx.fire();
+
+      // Authoritative Host applies teammate's lock/kill onto shared enemies & boss!
+      if (state.mp.isHost && state.phase === 1) {
+        if (msg.partId && state.boss) {
+          const part = state.boss.parts.find((p) => p.id === msg.partId && p.alive);
+          if (part && part.code[part.matched] === msg.ch) {
+            part.matched++;
+            const hx = state.boss.x + part.ox;
+            const hy = state.boss.y + part.oy;
+            if (part.matched >= part.code.length) {
+              part.alive = false;
+              addExplosion(hx, hy, '#facc15', 28, 76);
+              if (part.id === 'core') {
+                addExplosion(state.boss.x, state.boss.y, '#fb7185', 44, 120);
+                onSkySync({ kind: 'fx', x: state.boss.x / w, y: state.boss.y / h, color: '#fb7185', r: 120, text: `${fromName} KILLED BOSS!` });
+                addFloater(state.boss.x, state.boss.y - 18, `🏆 ${fromName} KILLED BOSS!`, col);
+                state.boss = null;
+                state.bossesBeaten++;
+                state.wave++;
+                state.waveClears = 0;
+                state.waveTarget = 10 + state.wave * 2;
+                setBanner(`🏆 WAVE ${state.wave} — ${BIOMES[(state.wave - 1) % BIOMES.length].name}`, '#4ade80', 2200);
+              } else {
+                onSkySync({ kind: 'fx', x: hx / w, y: hy / h, color: '#facc15', r: 76, text: `${fromName} TURRET!` });
+              }
+            }
+          }
+        } else if (msg.targetId != null) {
+          const t = state.enemies.find((e) => e.id === msg.targetId);
+          if (t) {
+            if (t.kind === 'air') {
+              t.hp--;
+              if (t.hp <= 0) {
+                addExplosion(t.x, t.y, col, 18, 52);
+                addFloater(t.x, t.y - 14, `✦ ${fromName}`, col);
+                onSkySync({ kind: 'fx', x: t.x / w, y: t.y / h, color: col, r: 52 });
+                state.enemies = state.enemies.filter((e) => e.id !== t.id);
+                state.waveClears++;
+                if (!state.boss && state.waveClears >= state.waveTarget) {
+                  if (state.wave % 3 === 0) spawnBoss();
+                  else {
+                    state.wave++;
+                    state.waveClears = 0;
+                    state.waveTarget = 10 + state.wave * 2;
+                    setBanner(`✈️ WAVE ${state.wave} — ${BIOMES[(state.wave - 1) % BIOMES.length].name}`, '#38bdf8', 2200);
+                  }
+                }
+              } else {
+                t.code = pickWaveLetter();
+              }
+            } else if (t.code[t.matched] === msg.ch) {
+              t.matched++;
+              if (t.matched >= t.code.length) {
+                addExplosion(t.x, t.y, '#fb923c', 30, 82);
+                addFloater(t.x, t.y - 14, `💥 ${fromName}`, col);
+                onSkySync({ kind: 'fx', x: t.x / w, y: t.y / h, color: '#fb923c', r: 82 });
+                state.enemies = state.enemies.filter((e) => e.id !== t.id);
+                state.waveClears++;
+              }
+            }
+          }
+        }
+      }
+      return;
+    }
+
+    if (msg.kind === 'fx') {
+      const fx = Number(msg.x || 0.5) * w;
+      const fy = Number(msg.y || 0.3) * h;
+      addExplosion(fx, fy, msg.color || '#38bdf8', 22, Number(msg.r || 60));
+      if (msg.text) addFloater(fx, fy - 18, msg.text, msg.color || '#facc15');
+      if (sfx.explode) sfx.explode();
+      return;
+    }
+
+    if (msg.kind === 'brevity' && msg.code) {
+      if (msg.code === 'EMP') {
+        state.freezeMs = Math.max(state.freezeMs, 4500);
+        state.eBullets = [];
+        setBanner(`📻 ${fromName} CALLED EMP — RADAR FROZEN!`, '#38bdf8', 2200);
+      } else if (msg.code === 'FOX') {
+        for (const ox of [-70, 70]) {
+          state.wingmen.push({ x: Math.max(36, Math.min(w - 36, w * 0.5 + ox)), y: h + 40, vy: -390 });
+        }
+        setBanner(`📻 ${fromName} CALLED FOX-3 AIRSTRIKE!`, '#facc15', 2200);
+      } else if (msg.code === 'SOS') {
+        state.eBullets = [];
+        setBanner(`📻 ${fromName} CALLED SOS — BULLETS CLEARED!`, '#22d3ee', 2000);
+      }
+    }
+  }
+
   function step(dtMs) {
     if (state.phase !== 1) return;
     const dt = Math.min(0.05, dtMs / 1000);
@@ -645,13 +939,16 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.px = Math.max(30, Math.min(state.w - 30, state.px));
     state.py = Math.max(state.h * 0.42, Math.min(state.h - 38, state.py));
 
-    // Spawners (smooth ramp: Wave 1 = max 2 air, Wave 2-3 = 3, Wave 4-5 = 4, up to 6)
-    if (!state.boss) {
+    const isSimOwner = !state.mp.enabled || state.mp.isHost;
+
+    // Spawners (Host-authoritative in multiplayer)
+    if (isSimOwner && !state.boss) {
       state.spawnTimerMs -= dtMs * slowScale;
-      const maxAir = Math.min(6, 2 + Math.floor(state.wave / 2));
+      const squadBonus = state.mp.enabled ? Math.min(2, state.mp.peers.size) : 0;
+      const maxAir = Math.min(7, 2 + Math.floor(state.wave / 2) + squadBonus);
       if (state.spawnTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'air').length < maxAir) {
         spawnAirEnemy();
-        state.spawnTimerMs = Math.max(1150, 2600 - state.wave * 150);
+        state.spawnTimerMs = Math.max(950, 2600 - state.wave * 150 - squadBonus * 260);
       }
       state.groundTimerMs -= dtMs * slowScale;
       const maxGround = state.wave >= 3 ? 2 : 1;
@@ -666,39 +963,41 @@ export function createSkyStrikeEngine(hooks = {}) {
       const e = state.enemies[i];
       e.age += dt * slowScale;
       e.y += e.vy * slowScale * dt;
-      if (e.kind === 'air') {
-        e.x = e.baseX + Math.sin(e.age * e.swayFreq) * e.swayAmp;
-        e.x = Math.max(34, Math.min(state.w - 34, e.x));
-      } else {
-        e.angle = Math.atan2(state.py - e.y, state.px - e.x);
+      if (isSimOwner) {
+        if (e.kind === 'air') {
+          e.x = e.baseX + Math.sin(e.age * e.swayFreq) * e.swayAmp;
+          e.x = Math.max(34, Math.min(state.w - 34, e.x));
+        } else {
+          e.angle = Math.atan2(state.py - e.y, state.px - e.x);
+        }
+        e.fireCd -= dtMs * slowScale;
+        if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 140) {
+          const ang = Math.atan2(state.py - e.y, state.px - e.x);
+          const spd = e.kind === 'ground' ? 165 : (145 + Math.min(70, state.wave * 7));
+          state.eBullets.push({
+            x: e.x, y: e.y + 12,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            r: e.kind === 'ground' ? 5.5 : 4.5,
+            color: e.kind === 'ground' ? '#fb923c' : '#fb7185',
+          });
+          e.fireCd = e.kind === 'ground' ? 2100 : Math.max(1200, 2400 - state.wave * 100);
+        }
       }
-      e.fireCd -= dtMs * slowScale;
-      if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 140) {
-        const ang = Math.atan2(state.py - e.y, state.px - e.x);
-        const spd = e.kind === 'ground' ? 165 : (145 + Math.min(70, state.wave * 7));
-        state.eBullets.push({
-          x: e.x, y: e.y + 12,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          r: e.kind === 'ground' ? 5.5 : 4.5,
-          color: e.kind === 'ground' ? '#fb923c' : '#fb7185',
-        });
-        e.fireCd = e.kind === 'ground' ? 2100 : Math.max(1200, 2400 - state.wave * 100);
-      }
-      // Collision with player or escaped past bottom
+      // Collision with local player or escaped past bottom
       if (Math.hypot(e.x - state.px, e.y - state.py) < (e.kind === 'air' ? 28 : 22) && e.kind === 'air') {
         addExplosion(e.x, e.y, '#fb7185', 16, 46);
-        state.enemies.splice(i, 1);
+        if (isSimOwner) state.enemies.splice(i, 1);
         damagePlayer('COLLISION!');
         continue;
       }
-      if (e.y > state.h + 44) {
+      if (isSimOwner && e.y > state.h + 44) {
         state.enemies.splice(i, 1);
       }
     }
 
-    // Update boss
-    if (state.boss) {
+    // Update boss (Host-authoritative)
+    if (isSimOwner && state.boss) {
       const b = state.boss;
       b.age += dt * slowScale;
       if (b.y < b.targetY) {
@@ -721,6 +1020,75 @@ export function createSkyStrikeEngine(hooks = {}) {
           });
         }
         b.fireCd = 1550;
+      }
+    }
+
+    // Smoothly interpolate teammate squadron ships & emit live sync packets
+    if (state.mp.enabled) {
+      const lerpAmt = Math.min(1, dt * 14);
+      for (const peer of state.mp.peers.values()) {
+        peer.x += (peer.tx - peer.x) * lerpAmt;
+        peer.y += (peer.ty - peer.y) * lerpAmt;
+        peer.bank += (peer.tbank - peer.bank) * lerpAmt;
+      }
+      state.mp.wingSyncMs += dtMs;
+      if (state.mp.wingSyncMs >= 55) {
+        state.mp.wingSyncMs = 0;
+        onSkySync({
+          kind: 'wing',
+          x: +(state.px / Math.max(1, state.w)).toFixed(4),
+          y: +(state.py / Math.max(1, state.h)).toFixed(4),
+          bank: +state.bank.toFixed(2),
+          shields: state.shields,
+          maxShields: state.maxShields,
+          weaponTier: state.weaponTier,
+          morseBuf: state.morseBuf,
+          alive: state.phase === 1,
+        });
+      }
+      if (state.mp.isHost) {
+        state.mp.worldSyncMs += dtMs;
+        if (state.mp.worldSyncMs >= 70) {
+          state.mp.worldSyncMs = 0;
+          const iw = 1 / Math.max(1, state.w);
+          const ih = 1 / Math.max(1, state.h);
+          onSkySync({
+            kind: 'world',
+            scrollY: Math.round(state.scrollY),
+            wave: state.wave,
+            waveClears: state.waveClears,
+            waveTarget: state.waveTarget,
+            freezeMs: Math.round(state.freezeMs),
+            enemies: state.enemies.map((e) => ({
+              id: e.id,
+              k: e.kind === 'ground' ? 'g' : 'a',
+              x: +(e.x * iw).toFixed(4),
+              y: +(e.y * ih).toFixed(4),
+              vy: Math.round(e.vy),
+              c: e.code,
+              m: e.matched,
+              hp: e.hp,
+              a: e.isAce ? 1 : 0,
+              fn: e.fromName || '',
+              ang: +(e.angle || 0).toFixed(2),
+            })),
+            boss: state.boss ? {
+              x: +(state.boss.x * iw).toFixed(4),
+              y: +(state.boss.y * ih).toFixed(4),
+              parts: state.boss.parts.map((p) => ({
+                id: p.id, ox: p.ox, oy: p.oy, c: p.code, m: p.matched, a: p.alive ? 1 : 0,
+              })),
+            } : null,
+            eBullets: state.eBullets.slice(0, 36).map((eb) => ({
+              x: +(eb.x * iw).toFixed(4),
+              y: +(eb.y * ih).toFixed(4),
+              vx: +(eb.vx * iw).toFixed(4),
+              vy: +(eb.vy * ih).toFixed(4),
+              r: eb.r,
+              col: eb.color,
+            })),
+          });
+        }
       }
     }
 
@@ -1047,6 +1415,48 @@ export function createSkyStrikeEngine(hooks = {}) {
       drawFighter(ctx, wm.x, wm.y, 0, '#facc15', '#38bdf8', 0.9, false);
     }
 
+    // 6b. Squadron Teammate Starfighters (Co-Op / Online Shared Airspace)
+    if (state.mp.enabled && state.mp.peers.size > 0) {
+      for (const peer of state.mp.peers.values()) {
+        ctx.save();
+        if (!peer.alive) {
+          ctx.globalAlpha = 0.35;
+          drawFighter(ctx, peer.x, peer.y, 0, '#64748b', '#94a3b8', 0.85, false);
+          ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+          ctx.fillStyle = '#cbd5e1';
+          ctx.textAlign = 'center';
+          ctx.fillText(`💀 ${peer.name}`, peer.x, peer.y - 24);
+        } else {
+          ctx.globalAlpha = 0.92;
+          drawFighter(ctx, peer.x, peer.y, peer.bank, peer.color, '#ffffff', 0.96, false);
+          // Callsign badge above teammate ship
+          ctx.font = '800 11px ui-sans-serif, system-ui, sans-serif';
+          const nw = ctx.measureText(peer.name).width + 12;
+          ctx.fillStyle = 'rgba(7, 11, 24, 0.82)';
+          ctx.strokeStyle = peer.color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(peer.x - nw * 0.5, peer.y - 36, nw, 16, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = peer.color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(peer.name, peer.x, peer.y - 28);
+          // Live Morse keying pill under teammate ship
+          if (peer.morseBuf) {
+            const pmw = Math.max(30, measureMorseSymbols(peer.morseBuf) + 14);
+            ctx.fillStyle = 'rgba(7, 11, 24, 0.85)';
+            ctx.beginPath();
+            ctx.roundRect(peer.x - pmw * 0.5, peer.y + 20, pmw, 16, 8);
+            ctx.fill();
+            drawMorseSymbols(ctx, peer.x, peer.y + 28, peer.morseBuf, peer.color);
+          }
+        }
+        ctx.restore();
+      }
+    }
+
     // 7. Player Starfighter
     if (state.phase === 1 || state.phase === 2) {
       if (state.invulnMs <= 0 || Math.floor(state.timeMs / 75) % 2 === 0) {
@@ -1190,6 +1600,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     clearMorseBuffer,
     usePowerup,
     injectRivalAttack,
+    setMultiplayer,
+    handleSkySync,
     getSnapshot,
     setSpeedIdx(idx) { state.speedIdx = idx % 3; },
     setKey(dir, down) { if (dir in state.keys) state.keys[dir] = !!down; },

@@ -292,7 +292,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			name, _ := msg["name"].(string)
 			modeF, _ := msg["mode"].(float64)
 			rules, _ := msg["rules"].(string)
-			if rules != "versus" && rules != "koth" {
+			if rules != "versus" && rules != "koth" && rules != "coop" {
 				rules = "race"
 			}
 			if !player.Authenticated {
@@ -460,6 +460,14 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 
+		case "sky_sync":
+			if currentRoom == nil || currentRoom.Status != "playing" {
+				continue
+			}
+			msg["from_id"] = player.ID
+			msg["from_name"] = player.Name
+			h.broadcastOthers(currentRoom, player.ID, msg)
+
 		case "attack":
 			if currentRoom == nil || currentRoom.Status != "playing" || (currentRoom.Rules != "versus" && currentRoom.Rules != "koth") {
 				continue
@@ -516,7 +524,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 					aliveCount++
 				}
 			}
-			matchDone := aliveCount == 0 || (len(currentRoom.Players) >= 2 && aliveCount <= 1)
+			matchDone := aliveCount == 0 || (currentRoom.Rules != "coop" && len(currentRoom.Players) >= 2 && aliveCount <= 1)
 			var standings []*LobbyPlayer
 			winnerID := ""
 			winnerName := ""

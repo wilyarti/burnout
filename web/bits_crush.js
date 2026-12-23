@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.242';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.243';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -1228,6 +1228,11 @@ const skyStrike = createSkyStrikeEngine({
     const f = (id) => formatKeyCode(b[id]?.key);
     return `FLY: ${f('up')}${f('left')}${f('down')}${f('right')} · DIT: ${f('dit')} · DAH: ${f('dah')}`;
   },
+  onSkySync: (payload) => {
+    if (onlineMatchActive && lobbyWS && lobbyWS.readyState === WebSocket.OPEN) {
+      sendLobby({ type: 'sky_sync', ...payload });
+    }
+  },
   onClear: (count) => {
     recordBitBash(count || 1);
     onOnlinePacketCleared();
@@ -1249,6 +1254,9 @@ const skyStrike = createSkyStrikeEngine({
 
 function startActiveModeRun(seed) {
   if (isSkyStrikeMode()) {
+    if (!onlineMatchActive) {
+      skyStrike.setMultiplayer({ enabled: false, isHost: true, selfId: '' });
+    }
     const rect = stageEl ? stageEl.getBoundingClientRect() : null;
     if (rect && rect.width >= 40 && rect.height >= 40) {
       skyStrike.resize(rect.width, rect.height);
@@ -4909,6 +4917,7 @@ function handleLobbyMessage(msg) {
     case 'left':
       lobbyRoom = null;
       onlineMatchActive = false;
+      skyStrike.setMultiplayer({ enabled: false, isHost: true, selfId: '' });
       voiceChat.reset();
       if ($('bcx-rival-bar')) $('bcx-rival-bar').hidden = true;
       renderOpenRooms(msg.rooms || []);
@@ -4920,6 +4929,11 @@ function handleLobbyMessage(msg) {
     case 'match_start':
       lobbyRoom = msg.room || lobbyRoom;
       startOnlineMatch(msg.seed >>> 0, msg.mode | 0, msg.rules || 'race');
+      break;
+    case 'sky_sync':
+      if (onlineMatchActive && isSkyStrikeMode()) {
+        skyStrike.handleSkySync(msg);
+      }
       break;
     case 'rival_state':
       if (msg.king_id) onlineKingId = msg.king_id;
@@ -5021,7 +5035,7 @@ function renderOpenRooms(rooms) {
     row.className = 'bcx-room-item';
     const info = document.createElement('span');
     const modeLbl = MODE_LABELS[r.mode] || 'BITS CRUSH';
-    const ruleLbl = r.rules === 'koth' ? '👑 KOTH' : (r.rules === 'versus' ? '⚔️ Versus' : '🏁 Race');
+    const ruleLbl = r.rules === 'coop' ? '🤝 Co-Op' : (r.rules === 'koth' ? '👑 KOTH' : (r.rules === 'versus' ? '⚔️ Versus' : '🏁 Race'));
     info.textContent = `${r.code} · ${r.host_name} · ${modeLbl} · ${ruleLbl} (${r.player_count}/8)`;
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -5050,7 +5064,7 @@ function renderLobbyView() {
   if ($('bcx-room-code')) $('bcx-room-code').textContent = lobbyRoom.code;
   if ($('bcx-room-meta')) {
     const m = MODE_LABELS[lobbyRoom.mode] || 'BITS CRUSH';
-    const rl = lobbyRoom.rules === 'koth' ? '👑 KING OF THE HILL' : (lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE');
+    const rl = lobbyRoom.rules === 'coop' ? '🤝 CO-OP SQUADRON' : (lobbyRoom.rules === 'koth' ? '👑 KING OF THE HILL' : (lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE'));
     $('bcx-room-meta').textContent = `${m} · ${rl}`;
   }
   const listEl = $('bcx-room-players');
@@ -5113,6 +5127,12 @@ function startOnlineMatch(seed, mode, rules) {
   $('bcx-lobby-modal').hidden = true;
   $('bcx-overlay').hidden = true;
   ensureAudio();
+  const mePlayer = (lobbyRoom?.players || []).find((p) => p.id === lobbyPlayerId);
+  skyStrike.setMultiplayer({
+    enabled: currentUiMode === MODE_SKY_STRIKE,
+    isHost: Boolean(mePlayer && mePlayer.host),
+    selfId: lobbyPlayerId,
+  });
   startActiveModeRun(currentRunSeed);
   startMusicLoop();
   renderRivalBar();
@@ -5497,10 +5517,15 @@ function wireOnlineLobbyEvents() {
   $('bcx-lobby-close')?.addEventListener('click', closeLobbyModal);
   $('bcx-lobby-connect')?.addEventListener('click', () => connectLobby($('bcx-lobby-server')?.value || ''));
   $('bcx-lobby-refresh')?.addEventListener('click', () => sendLobby({ type: 'list_rooms' }));
+  $('bcx-lobby-mode')?.addEventListener('change', (e) => {
+    if (Number(e.target.value) === MODE_SKY_STRIKE && $('bcx-lobby-rules')) {
+      $('bcx-lobby-rules').value = 'coop';
+    }
+  });
   $('bcx-lobby-create-btn')?.addEventListener('click', () => {
     const mode = Number($('bcx-lobby-mode')?.value) || 0;
     const rawRule = $('bcx-lobby-rules')?.value;
-    const rules = (rawRule === 'versus' || rawRule === 'koth') ? rawRule : 'race';
+    const rules = (rawRule === 'versus' || rawRule === 'koth' || rawRule === 'coop') ? rawRule : 'race';
     sendLobby({ type: 'create', name: activePlayerName || 'Guest', mode, rules });
   });
   $('bcx-lobby-join-btn')?.addEventListener('click', () => {
