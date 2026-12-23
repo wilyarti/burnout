@@ -8,6 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.240';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -43,7 +44,9 @@ const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HE
 
 // C99 core constants (mirrored from core/bits_crush.h)
 const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3;
-const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4;
+const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4, MODE_SKY_STRIKE = 5;
+let currentUiMode = 0;
+const isSkyStrikeMode = () => currentUiMode === MODE_SKY_STRIKE;
 const PANGRAM_DRILL_TITLES = [
   '1943 E/T WARMUP',
   '2-CODE WORDS',
@@ -62,13 +65,14 @@ const PANGRAM_DRILL_TITLES = [
   'MASTERED: ZEPPELIN',
   'MASTERED: EXQUISITE',
 ];
-const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX'];
+const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX', '✈️ SKY STRIKE'];
 const MODE_DESCS = [
   'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
   'Koch Method CW arcade! Live transient RF waveform scope, full A–Z dot/dash legend until mastered, and graduation to a manual Straight Key at Level 6+!',
   'Assembler Barrel-Shifter! Slide register rows (x1–x4) left/right (ROL / ROR) to align every colored bitfield into the TARGET mask, then slam ⚡ FUSE (OR)!',
   'Audio-First Morse Copy! Crisp 600 Hz CW broadcasts with Slow / Med / Fast speed selector & live RF waveform — listen and tap the matching letter!',
   'Pangram Progression! Key "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG" & more full-alphabet sentences with rising form strictness and Straight Key mastery!',
+  'Vertical Morse Shmup! Fly & dodge (WASD / Arrows / Touch-Drag) while keying Morse to lock homing bolts on fighters, bomb armored ground turrets, and call in SOS / EMP / FOX radio strikes!',
 ];
 const STRICT_LABELS = ['RELAXED', 'STANDARD', 'STRICT', 'PRO CW'];
 const MORSE_UNIT_SEC = [0.150, 0.092, 0.055]; // Slow (~8 WPM), Med (~13 WPM), Fast (~22 WPM)
@@ -1181,20 +1185,122 @@ function syncRxButtons() {
   }
 }
 
+
+/* ---------- SKY STRIKE (Mode 5 — Vertical Morse Arcade Shooter) ---------- */
+let skySkDownAt = 0;
+
+function submitSkyStrikeScore(snap) {
+  if (IS_MP_CHILD || !snap || snap.score <= 0) return;
+  const apiBase = getServerBaseUrl();
+  if (!apiBase) return;
+  fetch(`${apiBase}/api/scores`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      game_id: 'bits_crush',
+      board_key: 'sky_strike',
+      score: Math.max(0, snap.score | 0),
+      meta: {
+        wave: snap.level | 0,
+        max_combo: snap.maxCombo | 0,
+        bosses: snap.bossesBeaten | 0,
+        weapon_tier: snap.weaponTier | 0,
+      },
+    }),
+  }).catch(() => {});
+}
+
+const skyStrike = createSkyStrikeEngine({
+  sfx: {
+    dit: () => tone(600, 0.065, 'sine', 0.22),
+    dah: () => tone(600, 0.175, 'sine', 0.24),
+    fire: () => tone(880, 0.055, 'triangle', 0.15),
+    hit: () => tone(260, 0.075, 'sawtooth', 0.18),
+    explode: () => { tone(120, 0.20, 'sawtooth', 0.24); tone(75, 0.26, 'triangle', 0.20); },
+    damage: () => { tone(160, 0.18, 'sawtooth', 0.26); tone(105, 0.24, 'square', 0.20); },
+    powerup: () => { tone(523, 0.08, 'triangle', 0.20); tone(784, 0.14, 'triangle', 0.22); },
+    boss: () => { tone(140, 0.22, 'sawtooth', 0.22); tone(196, 0.26, 'sawtooth', 0.20); },
+  },
+  onClear: (count) => {
+    recordBitBash(count || 1);
+    onOnlinePacketCleared();
+  },
+  onGameOver: (snap) => {
+    if (saveView && snap) {
+      if (snap.score > saveView[0]) saveView[0] = snap.score >>> 0;
+      if (snap.level > saveView[1]) saveView[1] = snap.level >>> 0;
+      persistWasmSave();
+    }
+    submitSkyStrikeScore(snap);
+    notifyOnlineMatchFinish();
+    if (prevPhase !== PHASE_OVER) {
+      prevPhase = PHASE_OVER;
+      showGameOverModal();
+    }
+  },
+});
+
+function startActiveModeRun(seed) {
+  if (isSkyStrikeMode()) {
+    const rect = stageEl ? stageEl.getBoundingClientRect() : null;
+    if (rect && rect.width >= 40 && rect.height >= 40) {
+      skyStrike.resize(rect.width, rect.height);
+    }
+    const speedIdx = W ? (W.bcw_morse_speed() % 3) : 1;
+    const passivesMask = saveView ? (saveView[5] >>> 0) : 0;
+    skyStrike.startRun(seed || 0, passivesMask, speedIdx);
+    prevPhase = PHASE_PLAYING;
+    prevTotalClears = 0;
+    return;
+  }
+  W.bcw_start_run();
+  prevPhase = PHASE_PLAYING;
+  prevTotalClears = 0;
+}
+
+function useActivePowerup(idx) {
+  if (!W) return;
+  if (isSkyStrikeMode()) {
+    if (skyStrike.state.phase !== PHASE_PLAYING) return;
+    if (W.bcw_pwr(idx) <= 0) return;
+    if (pwrView && pwrView[idx] > 0) {
+      pwrView[idx] = (pwrView[idx] - 1) >>> 0;
+      localPwrCache[idx] = pwrView[idx];
+    }
+    skyStrike.usePowerup(idx);
+    notifyServerPowerupUsed(idx & 3);
+    persistWasmSave();
+    syncHudAndKeys();
+    return;
+  }
+  W.bcw_use_powerup(idx);
+  syncHudAndKeys();
+}
+
 function selectGameMode(mode) {
   if (!W) return;
-  W.bcw_set_game_mode(mode);
+  currentUiMode = Math.max(0, Math.min(5, mode | 0));
+  if (currentUiMode === MODE_SKY_STRIKE) {
+    W.bcw_set_game_mode(MODE_MORSE);
+    if (skyStrike.state.phase === PHASE_PLAYING) skyStrike.setPaused(true);
+  } else {
+    W.bcw_set_game_mode(currentUiMode);
+    if (skyStrike.state.phase === PHASE_PLAYING) skyStrike.setPaused(true);
+  }
   persistWasmSave();
   if (!$('bcx-overlay').hidden) {
-    $('bcx-ov-desc').textContent = MODE_DESCS[mode] || MODE_DESCS[0];
-    $('bcx-ov-title').textContent = mode === MODE_MORSE ? '📡 MORSE TX ⚡'
-      : (mode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡'
-        : (mode === MODE_PANGRAM ? '🦊 QUICK FOX CW'
-          : (mode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡')));
+    $('bcx-ov-desc').textContent = MODE_DESCS[currentUiMode] || MODE_DESCS[0];
+    $('bcx-ov-title').textContent = currentUiMode === MODE_SKY_STRIKE ? '✈️ SKY STRIKE ⚡'
+      : (currentUiMode === MODE_MORSE ? '📡 MORSE TX ⚡'
+        : (currentUiMode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡'
+          : (currentUiMode === MODE_PANGRAM ? '🦊 QUICK FOX CW'
+            : (currentUiMode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡'))));
   }
   tickOnlineMatchSync();
   syncHudAndKeys();
 }
+
 
 /* ---------- Piano Keys & Passives UI ---------- */
 const keyEls = [];
@@ -1288,18 +1394,20 @@ function renderPassivesUI() {
 /* ---------- HUD Sync ---------- */
 function syncHudAndKeys() {
   if (!W || !saveView) return;
-  const phase = W.bcw_phase();
-  const score = W.bcw_score();
-  const level = W.bcw_level();
-  const lvClears = W.bcw_level_clears();
-  const lvTarget = W.bcw_level_target();
-  const shields = W.bcw_shields();
-  const maxShields = W.bcw_max_shields();
-  const combo = W.bcw_combo();
-  const comboRatio = W.bcw_combo_ratio();
-  const fever = W.bcw_fever();
-  const feverMs = W.bcw_fever_ms();
-  const boss = W.bcw_gatekeeper_active() !== 0;
+  const skyMode = isSkyStrikeMode();
+  const skySnap = skyMode ? skyStrike.getSnapshot() : null;
+  const phase = skyMode ? skySnap.phase : W.bcw_phase();
+  const score = skyMode ? skySnap.score : W.bcw_score();
+  const level = skyMode ? skySnap.level : W.bcw_level();
+  const lvClears = skyMode ? skySnap.levelClears : W.bcw_level_clears();
+  const lvTarget = skyMode ? skySnap.levelTarget : W.bcw_level_target();
+  const shields = skyMode ? skySnap.shields : W.bcw_shields();
+  const maxShields = skyMode ? skySnap.maxShields : W.bcw_max_shields();
+  const combo = skyMode ? skySnap.combo : W.bcw_combo();
+  const comboRatio = skyMode ? skySnap.comboRatio : W.bcw_combo_ratio();
+  const fever = skyMode ? skySnap.fever : W.bcw_fever();
+  const feverMs = skyMode ? skySnap.feverMs : W.bcw_fever_ms();
+  const boss = skyMode ? skySnap.bossActive : (W.bcw_gatekeeper_active() !== 0);
   const reg = W.bcw_reg();
   const typedLen = W.bcw_typed_len();
 
@@ -1314,12 +1422,14 @@ function syncHudAndKeys() {
   $('bcx-streak-txt').textContent = combo > 0 ? `${combo}🔥` : '0';
   $('bcx-combo-fill').style.transform = `scaleX(${Math.max(0, Math.min(1, comboRatio)).toFixed(3)})`;
 
-  const modeHud = W.bcw_game_mode();
+  const modeHud = skyMode ? MODE_SKY_STRIKE : W.bcw_game_mode();
   const lvName = level <= LEVEL_NAMES.length ? LEVEL_NAMES[level - 1] : `8-BIT+${level - LEVEL_NAMES.length}`;
-  $('bcx-lv-lbl').textContent = modeHud === MODE_PANGRAM
-    ? `DRILL ${(W.bcw_pangram_idx() % PANGRAM_DRILL_TITLES.length) + 1}/${PANGRAM_DRILL_TITLES.length} ⏭ · ${STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED'}`
-    : `LV ${level} · ${lvName}`;
-  $('bcx-lv-prog-txt').textContent = boss ? '👑 BOSS!' : `${lvClears}/${lvTarget}`;
+  $('bcx-lv-lbl').textContent = skyMode
+    ? `WAVE ${level} · GUN LV${skySnap.weaponTier}`
+    : (modeHud === MODE_PANGRAM
+      ? `DRILL ${(W.bcw_pangram_idx() % PANGRAM_DRILL_TITLES.length) + 1}/${PANGRAM_DRILL_TITLES.length} ⏭ · ${STRICT_LABELS[W.bcw_form_strictness() & 3] || 'RELAXED'}`
+      : `LV ${level} · ${lvName}`);
+  $('bcx-lv-prog-txt').textContent = boss ? (skyMode ? '🛸 DREADNOUGHT!' : '👑 BOSS!') : `${lvClears}/${lvTarget}`;
   $('bcx-lv-fill').style.transform = `scaleX(${Math.min(1, lvClears / Math.max(1, lvTarget)).toFixed(3)})`;
   $('bcx-score-val').textContent = score.toLocaleString();
 
@@ -1340,14 +1450,19 @@ function syncHudAndKeys() {
   const bossAlert = $('bcx-boss-alert');
   bossAlert.hidden = !boss || phase !== PHASE_PLAYING;
   if (boss) {
-    const bossBits = Math.min(8, W.bcw_level_bits() + 2);
-    $('bcx-boss-title').textContent = `👑 LV ${level + 1} GATEKEEPER (${bossBits}-BIT)!`;
-    $('bcx-boss-sub').textContent = `Higher-tier challenge before Level ${level + 1} — crush it for a Loot Crate + Free Spin!`;
+    if (skyMode) {
+      $('bcx-boss-title').textContent = `🛸 WAVE ${level} DREADNOUGHT!`;
+      $('bcx-boss-sub').textContent = 'Destroy wing turrets with single letters, then bomb the CORE callsign!';
+    } else {
+      const bossBits = Math.min(8, W.bcw_level_bits() + 2);
+      $('bcx-boss-title').textContent = `👑 LV ${level + 1} GATEKEEPER (${bossBits}-BIT)!`;
+      $('bcx-boss-sub').textContent = `Higher-tier challenge before Level ${level + 1} — crush it for a Loot Crate + Free Spin!`;
+    }
   }
 
   // Active Mode deck visibility & tab highlight
-  const mode = W.bcw_game_mode();
-  const isTxMode = mode === MODE_MORSE || mode === MODE_PANGRAM;
+  const mode = skyMode ? MODE_SKY_STRIKE : W.bcw_game_mode();
+  const isTxMode = mode === MODE_MORSE || mode === MODE_PANGRAM || mode === MODE_SKY_STRIKE;
   const spamLocked = W.bcw_spam_lock_ms() > 0;
   const deckEl = document.querySelector('.bcx-deck');
   if (deckEl) deckEl.classList.toggle('is-spam-locked', spamLocked);
@@ -1413,7 +1528,23 @@ function syncHudAndKeys() {
   });
 
   // Mode-aware register bar readout
-  if (isTxMode) {
+  if (skyMode) {
+    const mRaw = skySnap.morseBuf || '';
+    const mParts = [];
+    for (let i = 0; i < mRaw.length; i++) mParts.push(mRaw[i] === '-' ? '▬' : '●');
+    if (isCardMode) syncMorseCardLEDs(mRaw, 0);
+    $('bcx-reg-val').textContent = mParts.length ? mParts.join(' ') : '✈️ LOCK ON';
+    $('bcx-reg-hex').textContent = `GUN LV${skySnap.weaponTier}`;
+    $('bcx-reg-caret').hidden = true;
+    $('bcx-reg-enter').hidden = true;
+    const tFill = $('bcx-morse-timer-fill');
+    if (tFill) tFill.style.transform = `scaleX(${Math.max(0, Math.min(1, skySnap.morseTimeoutRatio)).toFixed(3)})`;
+    const hFill = $('bcx-key-hold-fill');
+    if (hFill) {
+      const holdRatio = skySkDownAt > 0 ? Math.min(1, (performance.now() - skySkDownAt) / 400) : 0;
+      hFill.style.transform = `scaleX(${holdRatio.toFixed(3)})`;
+    }
+  } else if (isTxMode) {
     const mLen = W.bcw_morse_len();
     const mParts = [];
     let mRaw = '';
@@ -1514,16 +1645,25 @@ function clearOverlayOutcomeClasses() {
 
 function showGameOverModal(mpOutcome) {
   stopMusicLoop();
+  const skyMode = isSkyStrikeMode();
+  const skySnap = skyMode ? skyStrike.getSnapshot() : null;
+  const score = skyMode ? skySnap.score : W.bcw_score();
+  const lv = skyMode ? skySnap.level : W.bcw_level();
+  const runCoins = skyMode ? skySnap.runCoins : W.bcw_run_coins();
+  const maxCombo = skyMode ? skySnap.maxCombo : W.bcw_max_combo();
+  const fast = skyMode ? skySnap.fastestMs : W.bcw_fastest_ms();
+  const bosses = skyMode ? skySnap.bossesBeaten : W.bcw_gatekeepers_beaten();
+  if (skyMode && saveView) {
+    if (score > saveView[0]) saveView[0] = score >>> 0;
+    if (lv > saveView[1]) saveView[1] = lv >>> 0;
+  }
   persistWasmSave();
-  const score = W.bcw_score();
-  const lv = W.bcw_level();
-  const runCoins = W.bcw_run_coins();
   if (!mpOutcome || !mpOutcome.skipRecord) {
     if (runCoins > 0) earnSharedBytes(Math.max(1, Math.round(runCoins / 6)));
-    recordGameSession('bits_crush', { score, level: lv, bestCombo: W.bcw_max_combo() });
+    recordGameSession('bits_crush', { score, level: lv, bestCombo: maxCombo });
     addRobotCalm(Math.min(12, Math.floor(lv * 2)));
     if (!lastVerifiedRunSubmitted) {
-      claimServerRunReward(score, lv, W.bcw_gatekeepers_beaten(), runCoins);
+      claimServerRunReward(score, lv, bosses, runCoins);
     }
     lastVerifiedRunSubmitted = false;
   }
@@ -1575,10 +1715,9 @@ function showGameOverModal(mpOutcome) {
   $('bcx-ov-secondary').hidden = false;
   $('bcx-st-score').textContent = score.toLocaleString();
   $('bcx-st-lv').textContent = String(lv);
-  $('bcx-st-combo').textContent = `${W.bcw_max_combo()}×`;
-  const fast = W.bcw_fastest_ms();
+  $('bcx-st-combo').textContent = `${maxCombo}×`;
   $('bcx-st-fast').textContent = fast < 90000 ? `${(fast / 1000).toFixed(2)}s` : '—';
-  $('bcx-st-boss').textContent = String(W.bcw_gatekeepers_beaten());
+  $('bcx-st-boss').textContent = String(bosses);
   $('bcx-st-coins').textContent = `+${runCoins}`;
   ov.hidden = false;
 }
@@ -2277,6 +2416,7 @@ function resizeStage() {
   if (glRenderer) glRenderer.resize(pxW, pxH);
   fieldH = Math.max(260, Math.min(920, Math.round(FIELD_W * (rect.height / rect.width))));
   W.bcw_set_field_height(fieldH);
+  skyStrike.resize(rect.width, rect.height);
 }
 
 /* ---------- Main 60-120 FPS Loop ---------- */
@@ -2287,6 +2427,22 @@ function tick(now) {
   if (!W) return;
   const dt = lastFrameMs ? Math.min(50, Math.max(1, now - lastFrameMs)) : 16.666;
   lastFrameMs = now;
+
+  if (isSkyStrikeMode()) {
+    skyStrike.step(dt);
+    tickOnlineCombat(dt);
+    tickOnlineMatchSync();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssW = canvas2d.width / dpr;
+    const cssH = canvas2d.height / dpr;
+    skyStrike.render(ctx, dpr);
+    if (onlineMatchActive) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderCombatOverlay(cssW, cssH);
+    }
+    syncHudAndKeys();
+    return;
+  }
 
   stepSimulationFixed(dt);
   drainSfxQueue();
@@ -2316,14 +2472,18 @@ function tick(now) {
 
 /* ---------- Modals: Settings, Slots, Loot Crates ---------- */
 function openSettings() {
-  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  if (isSkyStrikeMode()) {
+    if (skyStrike.state.phase === PHASE_PLAYING) { skyStrike.setPaused(true); persistWasmSave(); }
+  } else if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
   renderPassivesUI();
   syncHudAndKeys();
   $('bcx-settings-modal').hidden = false;
 }
 function closeSettings() {
   $('bcx-settings-modal').hidden = true;
-  if (W && W.bcw_phase() === PHASE_PAUSED) {
+  if (isSkyStrikeMode()) {
+    if (skyStrike.state.phase === PHASE_PAUSED) { skyStrike.setPaused(false); startMusicLoop(); }
+  } else if (W && W.bcw_phase() === PHASE_PAUSED) {
     W.bcw_set_paused(0);
     startMusicLoop();
   }
@@ -2339,14 +2499,16 @@ function syncSlotsModal() {
 }
 
 function openSlots() {
-  if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
+  if (isSkyStrikeMode()) { if (skyStrike.state.phase === PHASE_PLAYING) skyStrike.setPaused(true); }
+  else if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
   syncSlotsModal();
   $('bcx-slot-modal').hidden = false;
   fetchServerEconomy();
 }
 function closeSlots() {
   $('bcx-slot-modal').hidden = true;
-  if (W && W.bcw_phase() === PHASE_PAUSED) W.bcw_set_paused(0);
+  if (isSkyStrikeMode()) { if (skyStrike.state.phase === PHASE_PAUSED) skyStrike.setPaused(false); }
+  else if (W && W.bcw_phase() === PHASE_PAUSED) W.bcw_set_paused(0);
   syncHudAndKeys();
 }
 
@@ -2459,7 +2621,8 @@ function syncLootModal() {
 }
 
 function openLoot() {
-  if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
+  if (isSkyStrikeMode()) { if (skyStrike.state.phase === PHASE_PLAYING) skyStrike.setPaused(true); }
+  else if (W && W.bcw_phase() === PHASE_PLAYING) W.bcw_set_paused(1);
   crateLocalTaps = 0;
   $('bcx-loot-reveal').hidden = true;
   syncLootModal();
@@ -2468,7 +2631,8 @@ function openLoot() {
 }
 function closeLoot() {
   $('bcx-loot-modal').hidden = true;
-  if (W && W.bcw_phase() === PHASE_PAUSED) W.bcw_set_paused(0);
+  if (isSkyStrikeMode()) { if (skyStrike.state.phase === PHASE_PAUSED) skyStrike.setPaused(false); }
+  else if (W && W.bcw_phase() === PHASE_PAUSED) W.bcw_set_paused(0);
   syncHudAndKeys();
 }
 
@@ -2494,9 +2658,7 @@ function wireEvents() {
     }
     ensureAudio();
     $('bcx-overlay').hidden = true;
-    W.bcw_start_run();
-    prevPhase = PHASE_PLAYING;
-    prevTotalClears = 0;
+    startActiveModeRun();
     startMusicLoop();
     syncHudAndKeys();
   });
@@ -2505,14 +2667,18 @@ function wireEvents() {
   $('bcx-settings-close').addEventListener('click', closeSettings);
   $('bcx-pause-btn').addEventListener('click', () => {
     if (!W) return;
-    if (W.bcw_phase() === PHASE_PAUSED) closeSettings();
-    else { W.bcw_set_paused(1); syncHudAndKeys(); }
+    const curPhase = isSkyStrikeMode() ? skyStrike.state.phase : W.bcw_phase();
+    if (curPhase === PHASE_PAUSED) closeSettings();
+    else {
+      if (isSkyStrikeMode()) skyStrike.setPaused(true);
+      else W.bcw_set_paused(1);
+      syncHudAndKeys();
+    }
   });
   $('bcx-restart-btn').addEventListener('click', () => {
     if (!W) return;
     $('bcx-settings-modal').hidden = true;
-    W.bcw_start_run();
-    prevPhase = PHASE_PLAYING;
+    startActiveModeRun();
     startMusicLoop();
     syncHudAndKeys();
   });
@@ -2691,12 +2857,14 @@ function wireEvents() {
   $('bcx-gamemode-btn').addEventListener('click', () => {
     if (!W) return;
     ensureAudio();
-    selectGameMode((W.bcw_game_mode() + 1) % 5);
+    selectGameMode((currentUiMode + 1) % 6);
   });
   const cycleMorseSpeed = () => {
     if (!W) return;
     ensureAudio();
-    W.bcw_set_morse_speed((W.bcw_morse_speed() + 1) % 3);
+    const nextSpd = (W.bcw_morse_speed() + 1) % 3;
+    W.bcw_set_morse_speed(nextSpd);
+    skyStrike.setSpeedIdx(nextSpd);
     persistWasmSave();
     syncHudAndKeys();
   };
@@ -2723,7 +2891,8 @@ function wireEvents() {
     $('bcx-card-dah').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       ensureAudio();
-      if (W) { W.bcw_morse_tap(1); drainSfxQueue(); syncHudAndKeys(); }
+      if (isSkyStrikeMode()) { skyStrike.tapMorse(1); syncHudAndKeys(); }
+      else if (W) { W.bcw_morse_tap(1); drainSfxQueue(); syncHudAndKeys(); }
       triggerKeyBloom($('bcx-card-dah'), 0.25, 0.86);
     });
   }
@@ -2731,7 +2900,8 @@ function wireEvents() {
     $('bcx-card-dit').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       ensureAudio();
-      if (W) { W.bcw_morse_tap(0); drainSfxQueue(); syncHudAndKeys(); }
+      if (isSkyStrikeMode()) { skyStrike.tapMorse(0); syncHudAndKeys(); }
+      else if (W) { W.bcw_morse_tap(0); drainSfxQueue(); syncHudAndKeys(); }
       triggerKeyBloom($('bcx-card-dit'), 0.75, 0.54);
     });
   }
@@ -2739,7 +2909,8 @@ function wireEvents() {
     $('bcx-card-clr').addEventListener('pointerdown', (e) => {
       e.preventDefault();
       ensureAudio();
-      if (W) { W.bcw_clear_reg(); syncHudAndKeys(); }
+      if (isSkyStrikeMode()) { skyStrike.clearMorseBuffer(); syncHudAndKeys(); }
+      else if (W) { W.bcw_clear_reg(); syncHudAndKeys(); }
     });
   }
   $('bcx-morse-speed-pill').addEventListener('click', cycleMorseSpeed);
@@ -2774,14 +2945,32 @@ function wireEvents() {
 
   // Arena canvas pointer events: bottom bar tap-to-toggle + desktop mouse Left=DIT / Right=DAH
   const isDesktopMouse = (e) => e.pointerType === 'mouse' && (typeof window.matchMedia !== 'function' || window.matchMedia('(pointer: fine)').matches);
+  let skyDragPointerId = null;
   $('bcx-canvas').addEventListener('pointerdown', (e) => {
-    if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
+    if (!W) return;
     const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
     if (modalOpen) return;
 
     const rect = $('bcx-canvas').getBoundingClientRect();
     const cx = e.clientX - rect.left;
     const cy = e.clientY - rect.top;
+
+    if (isSkyStrikeMode()) {
+      if (skyStrike.state.phase !== PHASE_PLAYING) return;
+      if (e.button === 2) {
+        e.preventDefault();
+        ensureAudio();
+        skyStrike.tapMorse(1);
+        syncHudAndKeys();
+        return;
+      }
+      e.preventDefault();
+      ensureAudio();
+      skyDragPointerId = e.pointerId;
+      skyStrike.setDrag(true, cx, cy);
+      return;
+    }
+    if (W.bcw_phase() !== PHASE_PLAYING) return;
 
     // 1. Bottom RF Frame Encoder / Laser Burst bar toggle takes priority
     if (bottomBarRect &&
@@ -2814,8 +3003,26 @@ function wireEvents() {
       }
     }
   });
+  $('bcx-canvas').addEventListener('pointermove', (e) => {
+    if (!isSkyStrikeMode() || skyDragPointerId !== e.pointerId) return;
+    const rect = $('bcx-canvas').getBoundingClientRect();
+    skyStrike.setDrag(true, e.clientX - rect.left, e.clientY - rect.top);
+  });
+  const endSkyDrag = (e) => {
+    if (skyDragPointerId !== null && (!e || e.pointerId === skyDragPointerId)) {
+      skyDragPointerId = null;
+      skyStrike.setDrag(false, 0, 0);
+    }
+  };
+  window.addEventListener('pointerup', endSkyDrag);
+  window.addEventListener('pointercancel', endSkyDrag);
   $('bcx-canvas').addEventListener('contextmenu', (e) => {
-    if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
+    if (!W) return;
+    if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
+      e.preventDefault();
+      return;
+    }
+    if (W.bcw_phase() !== PHASE_PLAYING) return;
     const mode = W.bcw_game_mode();
     if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
       e.preventDefault();
@@ -2848,8 +3055,12 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
-    W.bcw_morse_tap(0);
-    drainSfxQueue();
+    if (isSkyStrikeMode()) {
+      skyStrike.tapMorse(0);
+    } else {
+      W.bcw_morse_tap(0);
+      drainSfxQueue();
+    }
     triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
     syncHudAndKeys();
   });
@@ -2857,8 +3068,12 @@ function wireEvents() {
     e.preventDefault();
     if (!W) return;
     ensureAudio();
-    W.bcw_morse_tap(1);
-    drainSfxQueue();
+    if (isSkyStrikeMode()) {
+      skyStrike.tapMorse(1);
+    } else {
+      W.bcw_morse_tap(1);
+      drainSfxQueue();
+    }
     triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
     syncHudAndKeys();
   });
@@ -2867,17 +3082,31 @@ function wireEvents() {
   const skBtn = $('bcx-morse-straight-key');
   const startStraightKey = (e) => {
     if (e) e.preventDefault();
-    if (!W || W.bcw_phase() !== PHASE_PLAYING) return;
+    const curPhase = isSkyStrikeMode() ? skyStrike.state.phase : (W ? W.bcw_phase() : 0);
+    if (!W || curPhase !== PHASE_PLAYING) return;
     ensureAudio();
     skBtn.classList.add('is-key-down');
     triggerKeyBloom(skBtn, 0.50, 0.52);
     cwKeyDown();
-    W.bcw_morse_key_down();
+    if (isSkyStrikeMode()) {
+      skySkDownAt = performance.now();
+    } else {
+      W.bcw_morse_key_down();
+    }
   };
   const releaseStraightKey = (e) => {
     if (e) e.preventDefault();
     skBtn.classList.remove('is-key-down');
     cwKeyUp();
+    if (isSkyStrikeMode()) {
+      if (skySkDownAt > 0) {
+        const dur = performance.now() - skySkDownAt;
+        skySkDownAt = 0;
+        skyStrike.tapMorse(dur >= 170 ? 1 : 0);
+        syncHudAndKeys();
+      }
+      return;
+    }
     if (W) {
       W.bcw_morse_key_up();
       drainSfxQueue();
@@ -2953,11 +3182,16 @@ function wireEvents() {
   window.addEventListener('pointerup', () => { swipeActive = false; });
 
   // Power-ups & Clear
-  $('bcx-pwr-emp').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(0); syncHudAndKeys(); } });
-  $('bcx-pwr-freeze').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(1); syncHudAndKeys(); } });
-  $('bcx-pwr-zap').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(2); syncHudAndKeys(); } });
-  $('bcx-pwr-fever').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_use_powerup(3); syncHudAndKeys(); } });
-  $('bcx-clr-btn').addEventListener('click', () => { if (W) { ensureAudio(); W.bcw_clear_reg(); syncHudAndKeys(); } });
+  $('bcx-pwr-emp').addEventListener('click', () => { if (W) { ensureAudio(); useActivePowerup(0); } });
+  $('bcx-pwr-freeze').addEventListener('click', () => { if (W) { ensureAudio(); useActivePowerup(1); } });
+  $('bcx-pwr-zap').addEventListener('click', () => { if (W) { ensureAudio(); useActivePowerup(2); } });
+  $('bcx-pwr-fever').addEventListener('click', () => { if (W) { ensureAudio(); useActivePowerup(3); } });
+  $('bcx-clr-btn').addEventListener('click', () => {
+    if (!W) return;
+    ensureAudio();
+    if (isSkyStrikeMode()) { skyStrike.clearMorseBuffer(); syncHudAndKeys(); }
+    else { W.bcw_clear_reg(); syncHudAndKeys(); }
+  });
   const skipPangramDrill = () => {
     if (!W || W.bcw_game_mode() !== MODE_PANGRAM || W.bcw_phase() !== PHASE_PLAYING) return;
     ensureAudio();
@@ -3022,7 +3256,36 @@ function wireEvents() {
     }
 
     const k = e.key.toLowerCase();
-    if (W.bcw_phase() === PHASE_PLAYING) {
+    if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
+      if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); skyStrike.setKey('up', true); return; }
+      if (e.key === 'ArrowDown' || k === 's') { e.preventDefault(); skyStrike.setKey('down', true); return; }
+      if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); skyStrike.setKey('left', true); return; }
+      if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); skyStrike.setKey('right', true); return; }
+      if (e.key === '.' || k === 'z' || k === 'j') {
+        e.preventDefault(); ensureAudio(); skyStrike.tapMorse(0); triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54); syncHudAndKeys(); return;
+      }
+      if (e.key === '-' || k === 'x' || k === 'k') {
+        e.preventDefault(); ensureAudio(); skyStrike.tapMorse(1); triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86); syncHudAndKeys(); return;
+      }
+      if (e.key === ' ') {
+        e.preventDefault(); ensureAudio();
+        if (W.bcw_morse_is_straight_key()) {
+          kbStraightKeyDown = true;
+          skySkDownAt = performance.now();
+          cwKeyDown();
+        } else {
+          skyStrike.commitMorseBuffer();
+        }
+        syncHudAndKeys(); return;
+      }
+      if (e.key === 'Enter') { e.preventDefault(); ensureAudio(); skyStrike.commitMorseBuffer(); syncHudAndKeys(); return; }
+      if (e.key === 'Backspace' || k === 'c') { e.preventDefault(); skyStrike.clearMorseBuffer(); syncHudAndKeys(); return; }
+      if (e.key === '1' || k === 'q') { e.preventDefault(); ensureAudio(); useActivePowerup(0); return; }
+      if (e.key === '2' || k === 'e') { e.preventDefault(); ensureAudio(); useActivePowerup(1); return; }
+      if (e.key === '3' || k === 'r') { e.preventDefault(); ensureAudio(); useActivePowerup(2); return; }
+      if (e.key === '4' || k === 'f') { e.preventDefault(); ensureAudio(); useActivePowerup(3); return; }
+    }
+    if (!isSkyStrikeMode() && W.bcw_phase() === PHASE_PLAYING) {
       const mode = W.bcw_game_mode();
       if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
         if (e.key === '.' || k === 'z' || k === 'j' || e.key === 'ArrowLeft') {
@@ -3100,10 +3363,24 @@ function wireEvents() {
   });
 
   window.addEventListener('keyup', (e) => {
+    if (isSkyStrikeMode()) {
+      const ku = e.key.toLowerCase();
+      if (e.key === 'ArrowUp' || ku === 'w') skyStrike.setKey('up', false);
+      if (e.key === 'ArrowDown' || ku === 's') skyStrike.setKey('down', false);
+      if (e.key === 'ArrowLeft' || ku === 'a') skyStrike.setKey('left', false);
+      if (e.key === 'ArrowRight' || ku === 'd') skyStrike.setKey('right', false);
+    }
     if (kbStraightKeyDown && e.key === ' ') {
       kbStraightKeyDown = false;
-      if (W && W.bcw_morse_is_straight_key()) {
-        cwKeyUp();
+      cwKeyUp();
+      if (isSkyStrikeMode()) {
+        if (skySkDownAt > 0) {
+          const dur = performance.now() - skySkDownAt;
+          skySkDownAt = 0;
+          skyStrike.tapMorse(dur >= 170 ? 1 : 0);
+          syncHudAndKeys();
+        }
+      } else if (W && W.bcw_morse_is_straight_key()) {
         W.bcw_morse_key_up();
         drainSfxQueue();
         syncHudAndKeys();
@@ -4581,7 +4858,7 @@ function handleLobbyMessage(msg) {
       }
       break;
     case 'incoming_attack':
-      if (onlineMatchActive && (onlineRules === 'versus' || onlineRules === 'koth') && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+      if (onlineMatchActive && (onlineRules === 'versus' || onlineRules === 'koth') && (isSkyStrikeMode() ? skyStrike.state.phase === PHASE_PLAYING : (W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING))) {
         const nowMs = performance.now();
         const power = Math.max(1, Math.min(3, msg.power | 0));
         incomingThreats.push({
@@ -4615,10 +4892,14 @@ function handleLobbyMessage(msg) {
       }
       renderLobbyView();
       if (wasActive && W_RAW) {
-        const alreadyOver = W_RAW.bcw_phase() === PHASE_OVER;
-        if (!alreadyOver && W_RAW.bcw_phase() === PHASE_PLAYING) {
-          W_RAW.bcw_set_paused(1);
-          if (!replayPlayback && activeRecording) finalizeReplayRecording();
+        const curPhase = isSkyStrikeMode() ? skyStrike.state.phase : W_RAW.bcw_phase();
+        const alreadyOver = curPhase === PHASE_OVER;
+        if (!alreadyOver && curPhase === PHASE_PLAYING) {
+          if (isSkyStrikeMode()) skyStrike.setPaused(true);
+          else {
+            W_RAW.bcw_set_paused(1);
+            if (!replayPlayback && activeRecording) finalizeReplayRecording();
+          }
         }
         const winnerId = msg.winner_id || (standings[0]?.id ?? '');
         const winnerName = msg.winner_name || (standings[0]?.name ?? '');
@@ -4741,18 +5022,17 @@ function startOnlineMatch(seed, mode, rules) {
     }
   }
   currentRunSeed = seed >>> 0;
+  currentUiMode = Math.max(0, Math.min(5, (mode | 0) % 6));
   W_RAW.bcw_init(currentRunSeed);
   hydrateSaveIntoWasm(activePlayerName);
-  W_RAW.bcw_set_game_mode(mode % 5);
+  W_RAW.bcw_set_game_mode(currentUiMode === MODE_SKY_STRIKE ? MODE_MORSE : currentUiMode);
   resizeStage();
   clearOverlayOutcomeClasses();
   onlineOverlayReturnToLobby = false;
   $('bcx-lobby-modal').hidden = true;
   $('bcx-overlay').hidden = true;
   ensureAudio();
-  W.bcw_start_run();
-  prevPhase = PHASE_PLAYING;
-  prevTotalClears = 0;
+  startActiveModeRun(currentRunSeed);
   startMusicLoop();
   renderRivalBar();
   syncHudAndKeys();
@@ -4851,14 +5131,27 @@ function tickOnlineCombat(dtMs) {
     return;
   }
   const nowMs = performance.now();
-  if (onlineRules === 'koth' && onlineKingId === lobbyPlayerId && W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+  const isLivePlay = isSkyStrikeMode() ? (skyStrike.state.phase === PHASE_PLAYING) : (W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING);
+  if (onlineRules === 'koth' && onlineKingId === lobbyPlayerId && isLivePlay) {
     onlineMyCrownSec += (nowMs - onlineLastCrownTickMs) * 0.001;
   }
   onlineLastCrownTickMs = nowMs;
 
   while (incomingThreats.length > 0 && nowMs >= incomingThreats[0].fireMs) {
     const t = incomingThreats.shift();
-    if (W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
+    if (isSkyStrikeMode()) {
+      if (skyStrike.state.phase === PHASE_PLAYING) {
+        skyStrike.injectRivalAttack(t.fromName, t.power);
+        combatBeams.push({
+          x0: 0.5, y0: 0.0, x1: 0.5, y1: 0.45,
+          color: '#f43f5e', life: 0.50, maxLife: 0.50,
+          label: `⚔️ ${t.fromName} SQUADRON!`,
+        });
+        combatBannerText = `💥 ${t.fromName} SENT AN INTERCEPTOR WAVE!`;
+        combatBannerColor = '#fb7185';
+        combatBannerUntil = nowMs + 1800;
+      }
+    } else if (W_RAW && W_RAW.bcw_phase() === PHASE_PLAYING) {
       const surgeTicks = t.power * 16;
       for (let i = 0; i < surgeTicks; i++) {
         W_RAW.bcw_step(FIXED_TICK_MS);
@@ -5020,9 +5313,12 @@ function tickOnlineMatchSync() {
   if (now - lastOnlineSyncMs < 130) return;
   lastOnlineSyncMs = now;
 
-  const combo = W_RAW.bcw_combo();
-  const bosses = W_RAW.bcw_gatekeepers_beaten();
-  const heat = computeLocalHeat();
+  const skyMode = isSkyStrikeMode();
+  const skySnap = skyMode ? skyStrike.getSnapshot() : null;
+  const combo = skyMode ? skySnap.combo : W_RAW.bcw_combo();
+  const bosses = skyMode ? skySnap.bossesBeaten : W_RAW.bcw_gatekeepers_beaten();
+  const heat = skyMode ? Math.round(skySnap.heat * 100) : computeLocalHeat();
+  const livePhase = skyMode ? skySnap.phase : W_RAW.bcw_phase();
 
   if (onlineRules === 'koth' || onlineRules === 'versus') {
     const aliveList = Array.from(onlineRivals.values()).filter((r) => r.alive !== false);
@@ -5041,7 +5337,7 @@ function tickOnlineMatchSync() {
     }
   }
 
-  if ((onlineRules === 'versus' || onlineRules === 'koth') && W_RAW.bcw_phase() === PHASE_PLAYING) {
+  if ((onlineRules === 'versus' || onlineRules === 'koth') && livePhase === PHASE_PLAYING) {
     if (combo >= 4 && combo >= lastAttackCombo + 4) {
       lastAttackCombo = combo;
       sendLobby({
@@ -5066,26 +5362,29 @@ function tickOnlineMatchSync() {
 
   sendLobby({
     type: 'state',
-    score: W_RAW.bcw_score(),
-    level: W_RAW.bcw_level(),
-    shields: W_RAW.bcw_shields(),
-    max_shields: W_RAW.bcw_max_shields(),
+    score: skyMode ? skySnap.score : W_RAW.bcw_score(),
+    level: skyMode ? skySnap.level : W_RAW.bcw_level(),
+    shields: skyMode ? skySnap.shields : W_RAW.bcw_shields(),
+    max_shields: skyMode ? skySnap.maxShields : W_RAW.bcw_max_shields(),
     combo,
     heat,
     target_mode: onlineTargetMode,
-    alive: W_RAW.bcw_phase() !== PHASE_OVER,
+    alive: livePhase !== PHASE_OVER,
   });
   renderRivalBar();
 }
 
 function notifyOnlineMatchFinish() {
   if (!onlineMatchActive || !W_RAW) return;
-  sendLobby({ type: 'finish', score: W_RAW.bcw_score() });
+  const finalScore = isSkyStrikeMode() ? skyStrike.getSnapshot().score : W_RAW.bcw_score();
+  sendLobby({ type: 'finish', score: finalScore });
 }
 
 function openLobbyModal() {
   if (IS_MP_CHILD || mpHostOpen) return;
-  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  if (isSkyStrikeMode()) {
+    if (skyStrike.state.phase === PHASE_PLAYING) { skyStrike.setPaused(true); persistWasmSave(); }
+  } else if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
   $('bcx-settings-modal').hidden = true;
   if ($('bcx-lobby-server') && !$('bcx-lobby-server').value) {
     $('bcx-lobby-server').value = getServerBaseUrl();
@@ -5099,9 +5398,13 @@ function openLobbyModal() {
 
 function closeLobbyModal() {
   $('bcx-lobby-modal').hidden = true;
-  if (!onlineMatchActive && W && W.bcw_phase() === PHASE_PAUSED) {
-    W.bcw_set_paused(0);
-    startMusicLoop();
+  if (!onlineMatchActive) {
+    if (isSkyStrikeMode()) {
+      if (skyStrike.state.phase === PHASE_PAUSED) { skyStrike.setPaused(false); startMusicLoop(); }
+    } else if (W && W.bcw_phase() === PHASE_PAUSED) {
+      W.bcw_set_paused(0);
+      startMusicLoop();
+    }
   }
   syncHudAndKeys();
 }
@@ -5115,7 +5418,8 @@ function wireOnlineLobbyEvents() {
   $('bcx-lobby-refresh')?.addEventListener('click', () => sendLobby({ type: 'list_rooms' }));
   $('bcx-lobby-create-btn')?.addEventListener('click', () => {
     const mode = Number($('bcx-lobby-mode')?.value) || 0;
-    const rules = $('bcx-lobby-rules')?.value === 'versus' ? 'versus' : 'race';
+    const rawRule = $('bcx-lobby-rules')?.value;
+    const rules = (rawRule === 'versus' || rawRule === 'koth') ? rawRule : 'race';
     sendLobby({ type: 'create', name: activePlayerName || 'Guest', mode, rules });
   });
   $('bcx-lobby-join-btn')?.addEventListener('click', () => {
