@@ -129,23 +129,26 @@ export function createEchoCwEngine({
     state.floaters.push({ x, y, text, color, life: 0, maxLife: 950 });
   }
 
-  function playMetronomeClick(strong) {
-    if (!isSoundOn() || !state.metronomeOn || state.phase !== 1) return;
+  function playMetronomeClick(strong, force = false) {
+    if (!isSoundOn() || (!force && (!state.metronomeOn || state.phase !== 1))) return;
     const ac = getAudioCtx();
     if (!ac) return;
+    if (ac.state === 'suspended') {
+      try { ac.resume(); } catch {}
+    }
     const t0 = ac.currentTime;
     const osc = ac.createOscillator();
     const g = ac.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(strong ? 1180 : 820, t0);
-    osc.frequency.exponentialRampToValueAtTime(strong ? 520 : 390, t0 + 0.028);
+    osc.frequency.setValueAtTime(strong ? 1280 : 880, t0);
+    osc.frequency.exponentialRampToValueAtTime(strong ? 480 : 360, t0 + 0.038);
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(strong ? 0.16 : 0.10, t0 + 0.002);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.036);
+    g.gain.linearRampToValueAtTime(strong ? 0.38 : 0.24, t0 + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.055);
     osc.connect(g);
     g.connect(ac.destination);
     osc.start(t0);
-    osc.stop(t0 + 0.042);
+    osc.stop(t0 + 0.06);
   }
 
   function playTargetWord() {
@@ -354,7 +357,7 @@ export function createEchoCwEngine({
     if (state.listening) clearCwAudio();
     const now = performance.now();
     // If gap exceeds ~4.2 units, previous letter is already finished
-    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > unitMs() * 4.2) {
+    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > Math.max(600, unitMs() * 7.0)) {
       commitCurrentChar();
     }
     recordGapBeforeElement(now);
@@ -375,7 +378,7 @@ export function createEchoCwEngine({
     if (hold < 14) return;
     const isDah = hold >= unitMs() * 2.0;
     state.elemBuf += isDah ? '-' : '.';
-    state.commitTimerMs = unitMs() * 3.1;
+    state.commitTimerMs = Math.max(480, unitMs() * 5.6);
     if (state.elemBuf.length >= 6) commitCurrentChar();
   }
 
@@ -383,13 +386,13 @@ export function createEchoCwEngine({
     if (state.phase !== 1) return;
     if (state.listening) clearCwAudio();
     const now = performance.now();
-    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > unitMs() * 4.2) {
+    if (state.elemBuf.length > 0 && state.lastKeyUpAt > 0 && (now - state.lastKeyUpAt) > Math.max(600, unitMs() * 7.0)) {
       commitCurrentChar();
     }
     recordGapBeforeElement(now);
     state.elemBuf += isDah ? '-' : '.';
     state.lastKeyUpAt = now;
-    state.commitTimerMs = unitMs() * 3.2;
+    state.commitTimerMs = Math.max(540, unitMs() * 6.2);
     if (state.elemBuf.length >= 6) commitCurrentChar();
   }
 
@@ -399,6 +402,11 @@ export function createEchoCwEngine({
 
   function toggleMetronome() {
     state.metronomeOn = !state.metronomeOn;
+    if (state.metronomeOn) {
+      state.beatAccumMs = 0;
+      state.beatPulse = 1.0;
+      playMetronomeClick(true, true);
+    }
     return state.metronomeOn;
   }
 
@@ -417,7 +425,7 @@ export function createEchoCwEngine({
     }
 
     // Metronome Tick-Tock locked to dit-unit * 2
-    const beatMs = Math.max(140, unitMs() * 2);
+    const beatMs = Math.max(220, unitMs() * 4);
     state.beatAccumMs += dtMs;
     if (state.beatAccumMs >= beatMs) {
       state.beatAccumMs -= beatMs;
