@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.240';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.241';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -1222,6 +1222,12 @@ const skyStrike = createSkyStrikeEngine({
     powerup: () => { tone(523, 0.08, 'triangle', 0.20); tone(784, 0.14, 'triangle', 0.22); },
     boss: () => { tone(140, 0.22, 'sawtooth', 0.22); tone(196, 0.26, 'sawtooth', 0.20); },
   },
+  getControlHint: () => {
+    const b = keybinds?.p1?.bindings;
+    if (!b) return 'FLY: WASD · DIT: Z · DAH: X';
+    const f = (id) => formatKeyCode(b[id]?.key);
+    return `FLY: ${f('up')}${f('left')}${f('down')}${f('right')} · DIT: ${f('dit')} · DAH: ${f('dah')}`;
+  },
   onClear: (count) => {
     recordBitBash(count || 1);
     onOnlinePacketCleared();
@@ -1477,10 +1483,36 @@ function syncHudAndKeys() {
   }
   if ($('bcx-card-bar')) $('bcx-card-bar').hidden = !isCardMode;
   $('bcx-keys-grid').hidden = mode !== MODE_BINARY;
+  const isDesktopNoTouch = typeof window.matchMedia === 'function'
+    && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  const hideTouchPaddles = isDesktopNoTouch && !isCardMode;
   $('bcx-morse-deck').hidden = !isTxMode;
-  $('bcx-morse-paddles').hidden = isStraightKey || isCardMode;
-  $('bcx-morse-straight-key').hidden = !isStraightKey;
+  $('bcx-morse-paddles').hidden = isStraightKey || isCardMode || hideTouchPaddles;
+  $('bcx-morse-straight-key').hidden = !isStraightKey || hideTouchPaddles;
   if ($('bcx-morse-card')) $('bcx-morse-card').hidden = !isCardMode;
+  const kbBar = $('bcx-morse-kb-bar');
+  if (kbBar) {
+    const showKbBar = isTxMode && hideTouchPaddles;
+    const wasHidden = kbBar.hidden;
+    kbBar.hidden = !showKbBar;
+    if (showKbBar) {
+      const b = keybinds?.p1?.bindings || {};
+      const fk = (id) => formatKeyCode(b[id]?.key);
+      const kbTxt = $('bcx-morse-kb-txt');
+      if (kbTxt) {
+        if (skyMode) {
+          kbTxt.textContent = isStraightKey
+            ? `FLY: ${fk('up')} ${fk('left')} ${fk('down')} ${fk('right')} · 🔑 KEY: ${fk('submit')}/SPC · CLR: ${fk('clear')}`
+            : `FLY: ${fk('up')} ${fk('left')} ${fk('down')} ${fk('right')} · ● DIT: ${fk('dit')} · ▬ DAH: ${fk('dah')} · FIRE: ${fk('submit')} · CLR: ${fk('clear')}`;
+        } else {
+          kbTxt.textContent = isStraightKey
+            ? `🔑 STRAIGHT KEY: Hold ${fk('submit')} / SPACE · CLR: ${fk('clear')} · Mouse L/R = DIT/DAH`
+            : `● DIT: ${fk('dit')} (or Left-Click) · ▬ DAH: ${fk('dah')} (or Right-Click) · SEND: ${fk('submit')} · CLR: ${fk('clear')}`;
+        }
+      }
+    }
+    if (wasHidden !== kbBar.hidden) requestAnimationFrame(resizeStage);
+  }
   $('bcx-shift-deck').hidden = mode !== MODE_SHIFT;
   $('bcx-rx-deck').hidden = mode !== MODE_MORSE_RX;
   if (musicGain) {
@@ -3257,14 +3289,15 @@ function wireEvents() {
 
     const k = e.key.toLowerCase();
     if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
-      if (e.key === 'ArrowUp' || k === 'w') { e.preventDefault(); skyStrike.setKey('up', true); return; }
-      if (e.key === 'ArrowDown' || k === 's') { e.preventDefault(); skyStrike.setKey('down', true); return; }
-      if (e.key === 'ArrowLeft' || k === 'a') { e.preventDefault(); skyStrike.setKey('left', true); return; }
-      if (e.key === 'ArrowRight' || k === 'd') { e.preventDefault(); skyStrike.setKey('right', true); return; }
-      if (e.key === '.' || k === 'z' || k === 'j') {
+      // Secondary fallback keys (primary configured bindings already ran via performGameAction above)
+      if (e.key === 'ArrowUp') { e.preventDefault(); skyStrike.setKey('up', true); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); skyStrike.setKey('down', true); return; }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); skyStrike.setKey('left', true); return; }
+      if (e.key === 'ArrowRight') { e.preventDefault(); skyStrike.setKey('right', true); return; }
+      if (e.key === '.' || k === 'j') {
         e.preventDefault(); ensureAudio(); skyStrike.tapMorse(0); triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54); syncHudAndKeys(); return;
       }
-      if (e.key === '-' || k === 'x' || k === 'k') {
+      if (e.key === '-' || k === 'k') {
         e.preventDefault(); ensureAudio(); skyStrike.tapMorse(1); triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86); syncHudAndKeys(); return;
       }
       if (e.key === ' ') {
@@ -3278,8 +3311,7 @@ function wireEvents() {
         }
         syncHudAndKeys(); return;
       }
-      if (e.key === 'Enter') { e.preventDefault(); ensureAudio(); skyStrike.commitMorseBuffer(); syncHudAndKeys(); return; }
-      if (e.key === 'Backspace' || k === 'c') { e.preventDefault(); skyStrike.clearMorseBuffer(); syncHudAndKeys(); return; }
+      if (k === 'c') { e.preventDefault(); skyStrike.clearMorseBuffer(); syncHudAndKeys(); return; }
       if (e.key === '1' || k === 'q') { e.preventDefault(); ensureAudio(); useActivePowerup(0); return; }
       if (e.key === '2' || k === 'e') { e.preventDefault(); ensureAudio(); useActivePowerup(1); return; }
       if (e.key === '3' || k === 'r') { e.preventDefault(); ensureAudio(); useActivePowerup(2); return; }
@@ -3364,11 +3396,10 @@ function wireEvents() {
 
   window.addEventListener('keyup', (e) => {
     if (isSkyStrikeMode()) {
-      const ku = e.key.toLowerCase();
-      if (e.key === 'ArrowUp' || ku === 'w') skyStrike.setKey('up', false);
-      if (e.key === 'ArrowDown' || ku === 's') skyStrike.setKey('down', false);
-      if (e.key === 'ArrowLeft' || ku === 'a') skyStrike.setKey('left', false);
-      if (e.key === 'ArrowRight' || ku === 'd') skyStrike.setKey('right', false);
+      if (e.key === 'ArrowUp') skyStrike.setKey('up', false);
+      if (e.key === 'ArrowDown') skyStrike.setKey('down', false);
+      if (e.key === 'ArrowLeft') skyStrike.setKey('left', false);
+      if (e.key === 'ArrowRight') skyStrike.setKey('right', false);
     }
     if (kbStraightKeyDown && e.key === ' ') {
       kbStraightKeyDown = false;
@@ -3678,21 +3709,59 @@ function wireUserSwitcherEvents() {
 /* ---------- 2. Unified Action Executor (Keyboard, NES Gamepad & 2P postMessage) ---------- */
 function performGameAction(action, isDown) {
   if (!W) return;
-  const phase = W.bcw_phase();
+  const skyMode = isSkyStrikeMode();
+  const phase = skyMode ? skyStrike.state.phase : W.bcw_phase();
 
   // Start / Restart from Title or Game Over using NES Start / Submit button!
   if ((phase === PHASE_TITLE || phase === PHASE_OVER) && isDown && action === 'submit') {
     ensureAudio();
     $('bcx-overlay').hidden = true;
-    W.bcw_start_run();
-    prevPhase = PHASE_PLAYING;
-    prevTotalClears = 0;
+    startActiveModeRun();
     startMusicLoop();
     syncHudAndKeys();
     return;
   }
 
   if (phase !== PHASE_PLAYING) return;
+
+  if (skyMode) {
+    if (action === 'up' || action === 'down' || action === 'left' || action === 'right') {
+      skyStrike.setKey(action, isDown);
+      return;
+    }
+    if (W.bcw_morse_is_straight_key() && (action === 'submit' || action === 'dit')) {
+      if (isDown) {
+        ensureAudio();
+        skySkDownAt = performance.now();
+        cwKeyDown();
+      } else {
+        cwKeyUp();
+        if (skySkDownAt > 0) {
+          const dur = performance.now() - skySkDownAt;
+          skySkDownAt = 0;
+          skyStrike.tapMorse(dur >= 170 ? 1 : 0);
+        }
+      }
+      syncHudAndKeys();
+      return;
+    }
+    if (!isDown) return;
+    ensureAudio();
+    if (action === 'dit') {
+      skyStrike.tapMorse(0);
+      triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
+    } else if (action === 'dah') {
+      skyStrike.tapMorse(1);
+      triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
+    } else if (action === 'submit') {
+      skyStrike.commitMorseBuffer();
+    } else if (action === 'clear') {
+      skyStrike.clearMorseBuffer();
+    }
+    syncHudAndKeys();
+    return;
+  }
+
   const mode = W.bcw_game_mode();
 
   if (mode === MODE_MORSE || mode === MODE_PANGRAM) {
@@ -3786,12 +3855,14 @@ function performGameAction(action, isDown) {
 
 /* ---------- 3. Config Keys & Generic USB / Bluetooth NES Controller Engine ---------- */
 const BIND_ACTIONS = [
-  { id: 'dit',    label: 'DIT / Bit 0 / Left',  hint: 'NES B or D-Pad ◀' },
-  { id: 'dah',    label: 'DAH / Bit 1 / Right', hint: 'NES A or D-Pad ▶' },
-  { id: 'submit', label: 'Submit / Fuse / Start', hint: 'NES Start' },
-  { id: 'clear',  label: 'Clear / Backspace',   hint: 'NES Select' },
-  { id: 'up',     label: 'Row Up / Tab / EMP',  hint: 'NES D-Pad ▲' },
-  { id: 'down',   label: 'Row Down / Freeze',   hint: 'NES D-Pad ▼' },
+  { id: 'dit',    label: 'DIT (●) / Bit 0',      hint: 'NES B' },
+  { id: 'dah',    label: 'DAH (▬) / Bit 1',      hint: 'NES A' },
+  { id: 'submit', label: 'Fire / Fuse / Start',  hint: 'NES Start' },
+  { id: 'clear',  label: 'Clear / Backspace',    hint: 'NES Select' },
+  { id: 'up',     label: 'Fly Up / Row Up',      hint: 'NES D-Pad ▲' },
+  { id: 'down',   label: 'Fly Down / Row Down',  hint: 'NES D-Pad ▼' },
+  { id: 'left',   label: 'Fly Left (Sky Strike)',  hint: 'NES D-Pad ◀' },
+  { id: 'right',  label: 'Fly Right (Sky Strike)', hint: 'NES D-Pad ▶' },
 ];
 
 function defaultKeybinds() {
@@ -3803,8 +3874,10 @@ function defaultKeybinds() {
         dah:    { key: 'KeyX',      gp: 'B:0' },
         submit: { key: 'Enter',     gp: 'B:9' },
         clear:  { key: 'Backspace', gp: 'B:8' },
-        up:     { key: 'ArrowUp',   gp: 'A:1-' },
-        down:   { key: 'ArrowDown', gp: 'A:1+' },
+        up:     { key: 'KeyW',      gp: 'A:1-' },
+        down:   { key: 'KeyS',      gp: 'A:1+' },
+        left:   { key: 'KeyA',      gp: 'A:0-' },
+        right:  { key: 'KeyD',      gp: 'A:0+' },
       },
     },
     p2: {
@@ -3816,6 +3889,8 @@ function defaultKeybinds() {
         clear:  { key: 'KeyP', gp: 'B:8' },
         up:     { key: 'KeyI', gp: 'A:1-' },
         down:   { key: 'KeyM', gp: 'A:1+' },
+        left:   { key: 'KeyH', gp: 'A:0-' },
+        right:  { key: 'KeyL', gp: 'A:0+' },
       },
     },
   };
@@ -4117,7 +4192,8 @@ function openKeysModal(purpose = 'keys') {
   if (IS_MP_CHILD || mpHostOpen) return;
   if (purpose === '2p' && !isWideScreen()) return;
   keysModalPurpose = purpose;
-  if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
+  if (isSkyStrikeMode()) { if (skyStrike.state.phase === PHASE_PLAYING) { skyStrike.setPaused(true); persistWasmSave(); } }
+  else if (W && W.bcw_phase() === PHASE_PLAYING) { W.bcw_set_paused(1); persistWasmSave(); }
   $('bcx-settings-modal').hidden = true;
   bindCapture = null;
   lastGpStatusSig = '';
@@ -4148,9 +4224,13 @@ function closeKeysModal() {
   saveKeybinds();
   keysModalPurpose = 'keys';
   $('bcx-keys-modal').hidden = true;
-  if (!mpHostOpen && W && W.bcw_phase() === PHASE_PAUSED) {
-    W.bcw_set_paused(0);
-    startMusicLoop();
+  if (!mpHostOpen) {
+    if (isSkyStrikeMode()) {
+      if (skyStrike.state.phase === PHASE_PAUSED) { skyStrike.setPaused(false); startMusicLoop(); }
+    } else if (W && W.bcw_phase() === PHASE_PAUSED) {
+      W.bcw_set_paused(0);
+      startMusicLoop();
+    }
   }
   syncHudAndKeys();
 }
@@ -4159,6 +4239,7 @@ function wireKeyConfigEvents() {
   $('bcx-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
   $('bcx-ov-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
   $('bcx-set-keys-btn')?.addEventListener('click', () => openKeysModal('keys'));
+  $('bcx-morse-kb-cfg')?.addEventListener('click', () => openKeysModal('keys'));
   document.querySelectorAll('.bcx-mp-mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       mpSetupMode = Number(btn.dataset.mpMode) || 0;

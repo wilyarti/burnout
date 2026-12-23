@@ -1084,6 +1084,30 @@ html, body {
   background: linear-gradient(90deg, #00ffe6, #ffd43b, #ff3db4);
   box-shadow: 0 0 10px rgba(0, 255, 230, 0.75);
 }
+.bcx-morse-kb-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.72);
+  color: #cbd5e1;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.bcx-morse-kb-bar[hidden] {
+  display: none !important;
+}
+.bcx-morse-kb-txt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .bcx-morse-paddles {
   display: grid;
   grid-template-columns: 1fr 1fr;
