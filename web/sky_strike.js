@@ -21,6 +21,12 @@ for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code
 // Progressive Koch-friendly letter pool unlocked by wave
 const LETTER_POOL = 'ETANIMSORKDUGWHVFLPBQCYZXJ';
 const EASY_GROUND_WORDS = ['AT', 'AN', 'IN', 'ON', 'TO', 'IT', 'AM', 'NO'];
+const BKT_STORAGE_KEY = 'burnout_sky_bkt_v1';
+const BKT_INIT = 0.20;
+const BKT_LEARN = 0.22;
+const BKT_SLIP = 0.10;
+const BKT_GUESS = 0.15;
+const BKT_MASTERY = 0.92;
 const GROUND_WORDS = ['SAM', 'RAD', 'GUN', 'AAK', 'BKR', 'HEX', 'TANK', 'BASE', 'FUEL', 'CORE', 'SILO', 'NODE'];
 const BOSS_CORE_WORDS = ['CORE', 'NOVA', 'FLUX', 'APEX', 'ZEUS', 'IRON'];
 const BREVITY_CODES = ['SOS', 'EMP', 'FOX'];
@@ -113,6 +119,13 @@ export function createSkyStrikeEngine(hooks = {}) {
     groundTimerMs: 2800,
     nextId: 1,
     rng: 0x51F15EED,
+    bkt: {
+      pKnow: {},       // letter -> posterior P(know) in [0.05..0.99]
+      unlocked: 4,     // starts at 4 (E, T, A, N) and expands dynamically via BKT
+      flow: 0.25,      // live Bayesian skill/intensity index [0.0 .. 1.6]
+      masteredCount: 0,
+      lastSaveMs: 0,
+    },
     mp: {
       enabled: false,
       isHost: true,
@@ -177,17 +190,120 @@ export function createSkyStrikeEngine(hooks = {}) {
     }
   }
 
+  function bktStep(p, correct, fastBonus = false) {
+    const clamped = Math.max(0.05, Math.min(0.99, p));
+    const post = correct
+      ? (clamped * (1 - BKT_SLIP)) / (clamped * (1 - BKT_SLIP) + (1 - clamped) * BKT_GUESS)
+      : (clamped * BKT_SLIP) / (clamped * BKT_SLIP + (1 - clamped) * (1 - BKT_GUESS));
+    const learnRate = fastBonus ? Math.min(0.36, BKT_LEARN * 1.5) : BKT_LEARN;
+    const next = post + (1 - post) * learnRate;
+    return Math.max(0.05, Math.min(0.99, next));
+  }
+
+  function initBktState() {
+    const pKnow = {};
+    for (let i = 0; i < LETTER_POOL.length; i++) pKnow[LETTER_POOL[i]] = BKT_INIT;
+    let unlocked = 4;
+    try {
+      const saved = typeof localStorage !== 'undefined'
+        ? JSON.parse(localStorage.getItem(BKT_STORAGE_KEY) || 'null')
+        : null;
+      if (saved && saved.pKnow && typeof saved.pKnow === 'object') {
+        for (const ch of LETTER_POOL) {
+          const v = Number(saved.pKnow[ch]);
+          if (Number.isFinite(v)) {
+            pKnow[ch] = Math.max(0.08, Math.min(0.96, v * 0.90 + BKT_INIT * 0.10));
+          }
+        }
+        if (typeof saved.unlocked === 'number') {
+          unlocked = Math.max(4, Math.min(LETTER_POOL.length, Math.round(saved.unlocked)));
+        }
+      }
+    } catch {}
+    state.bkt.pKnow = pKnow;
+    state.bkt.unlocked = unlocked;
+    recomputeBktMetrics(false);
+  }
+
+  function saveBktState() {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(BKT_STORAGE_KEY, JSON.stringify({
+          pKnow: state.bkt.pKnow,
+          unlocked: state.bkt.unlocked,
+        }));
+      }
+    } catch {}
+  }
+
+  function recomputeBktMetrics(allowUnlock = true) {
+    let mastered = 0;
+    let activeSum = 0;
+    const u = state.bkt.unlocked;
+    for (let i = 0; i < LETTER_POOL.length; i++) {
+      const p = state.bkt.pKnow[LETTER_POOL[i]] ?? BKT_INIT;
+      if (p >= BKT_MASTERY) mastered++;
+      if (i < u) activeSum += p;
+    }
+    state.bkt.masteredCount = mastered;
+    const avgUnlocked = activeSum / Math.max(1, u);
+
+    if (allowUnlock && u < LETTER_POOL.length && avgUnlocked >= 0.72) {
+      const add = Math.min(2, LETTER_POOL.length - u);
+      const newly = LETTER_POOL.slice(u, u + add).split('').join(' +');
+      state.bkt.unlocked = u + add;
+      setBanner(`🧠 BAYES UNLOCK: +${newly} (${state.bkt.unlocked}/26)`, '#c084fc', 2100);
+      if (sfx.powerup) sfx.powerup('bayes');
+      saveBktState();
+    }
+  }
+
+  function observeBkt(ch, correct, reactMs = 2400) {
+    if (!ch || !(ch in state.bkt.pKnow)) return;
+    const prev = state.bkt.pKnow[ch] ?? BKT_INIT;
+    const fastBonus = correct && reactMs > 40 && reactMs < 1800;
+    const next = bktStep(prev, correct, fastBonus);
+    state.bkt.pKnow[ch] = next;
+
+    const speedFactor = correct ? Math.max(0.4, Math.min(1.5, 2200 / Math.max(550, reactMs))) : 0;
+    const delta = correct ? (0.065 * speedFactor) : -0.14;
+    const masteryFloor = Math.min(0.65, (state.bkt.masteredCount / 26) * 0.85);
+    state.bkt.flow = Math.max(0.05, Math.min(1.6, Math.max(masteryFloor, state.bkt.flow + delta)));
+
+    recomputeBktMetrics(true);
+    if (state.timeMs - state.bkt.lastSaveMs > 2500) {
+      state.bkt.lastSaveMs = state.timeMs;
+      saveBktState();
+    }
+  }
+
   function pickWaveLetter() {
-    const unlocked = state.wave === 1 ? 4 : (state.wave === 2 ? 6 : Math.min(LETTER_POOL.length, 3 + state.wave * 3));
+    const waveFloor = state.wave === 1 ? 4 : (state.wave === 2 ? 6 : Math.min(LETTER_POOL.length, 3 + state.wave * 3));
+    const unlocked = Math.min(LETTER_POOL.length, Math.max(waveFloor, state.bkt.unlocked));
+    state.bkt.unlocked = unlocked;
     const used = new Set();
     for (const e of state.enemies) {
       if (e.kind === 'air') used.add(e.code);
     }
-    for (let tries = 0; tries < 16; tries++) {
-      const ch = LETTER_POOL[Math.floor(rand() * unlocked)];
-      if (!used.has(ch)) return ch;
+    const candidates = [];
+    let weightSum = 0;
+    for (let i = 0; i < unlocked; i++) {
+      const ch = LETTER_POOL[i];
+      if (used.has(ch)) continue;
+      const p = state.bkt.pKnow[ch] ?? BKT_INIT;
+      const w = Math.pow(1.15 - p, 2);
+      candidates.push({ ch, w });
+      weightSum += w;
     }
-    return LETTER_POOL[Math.floor(rand() * unlocked)];
+    if (candidates.length === 0) {
+      return LETTER_POOL[Math.floor(rand() * unlocked)];
+    }
+    let roll = rand() * weightSum;
+    for (const c of candidates) {
+      roll -= c.w;
+      if (roll <= 0) return c.ch;
+    }
+    return candidates[candidates.length - 1].ch;
   }
 
   function spawnAirEnemy(opts = {}) {
@@ -204,12 +320,12 @@ export function createSkyStrikeEngine(hooks = {}) {
       y: -36,
       baseX: x,
       vx: (rand() - 0.5) * 20,
-      vy: (isAce ? 64 : (26 + Math.min(56, (state.wave - 1) * 7) + rand() * 12)),
-      swayAmp: 12 + Math.min(28, state.wave * 4) + rand() * 10,
-      swayFreq: 0.85 + Math.min(1.4, state.wave * 0.2),
+      vy: (isAce ? 68 : ((26 + Math.min(58, (state.wave - 1) * 7) + rand() * 12) * (0.85 + state.bkt.flow * 0.72))),
+      swayAmp: 10 + Math.min(34, (state.wave * 4) + state.bkt.flow * 14) + rand() * 10,
+      swayFreq: 0.8 + Math.min(1.8, state.wave * 0.2 + state.bkt.flow * 0.55),
       age: 0,
-      hp: isAce ? 2 : 1,
-      fireCd: state.wave === 1 ? 999999 : (2200 + rand() * 1600),
+      hp: (isAce || (state.bkt.flow >= 1.15 && rand() < 0.22)) ? 2 : 1,
+      fireCd: (state.wave === 1 && state.bkt.flow < 0.65) ? 999999 : Math.max(950, (2400 - state.bkt.flow * 800) + rand() * 1200),
       isAce,
       fromName: opts.fromName || '',
       spawnTime: state.timeMs,
@@ -319,6 +435,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.groundTimerMs = 9000;
     state.mp.worldSyncMs = 0;
     state.mp.wingSyncMs = 0;
+    initBktState();
+    state.bkt.flow = Math.min(0.45, 0.18 + (state.bkt.masteredCount / 26) * 0.35);
     initTerrain();
     if (!state.mp.enabled || state.mp.isHost) {
       spawnAirEnemy({ x: state.w * 0.5 });
@@ -481,6 +599,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         const needed = part.code[part.matched];
         if (needed === ch) {
           part.matched++;
+          observeBkt(ch, true, 1600);
           const hx = b.x + part.ox;
           const hy = b.y + part.oy;
           const bCol = part.id === 'core' ? '#facc15' : '#38bdf8';
@@ -542,6 +661,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     if (target) {
       const reactMs = state.timeMs - target.spawnTime;
       if (reactMs > 50 && reactMs < state.fastestMs) state.fastestMs = reactMs;
+      observeBkt(ch, true, reactMs);
 
       if (target.kind === 'air') {
         fireHomingBolt(target.x, target.y, '#38bdf8', false);
@@ -604,7 +724,10 @@ export function createSkyStrikeEngine(hooks = {}) {
       return true;
     }
 
-    // Miss — brief weapon heat drop
+    // Miss — brief weapon heat drop + BKT negative observation on lowest active target
+    const lowestAir = state.enemies.filter((e) => e.kind === 'air').sort((a, b) => b.y - a.y)[0];
+    if (lowestAir) observeBkt(lowestAir.code, false, 4000);
+    else state.bkt.flow = Math.max(0.05, state.bkt.flow - 0.08);
     state.combo = 0;
     state.weaponTier = Math.max(1, state.weaponTier - 1);
     addFloater(state.px, state.py - 28, `${ch}? MISS`, '#f87171');
@@ -1005,21 +1128,23 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     const isSimOwner = !state.mp.enabled || state.mp.isHost;
 
-    // Spawners (Host-authoritative in multiplayer)
+    // Spawners (Host-authoritative; scales smoothly AND rapidly with Bayesian Flow!)
     if (isSimOwner && !state.boss) {
+      const flow = state.bkt.flow;
       state.spawnTimerMs -= dtMs * slowScale;
       const squadBonus = state.mp.enabled ? Math.min(2, state.mp.peers.size) : 0;
-      const maxAir = Math.min(7, 2 + Math.floor(state.wave / 2) + squadBonus);
+      const bktBonus = Math.floor(flow * 2.2);
+      const maxAir = Math.min(8, 2 + Math.floor(state.wave / 2) + bktBonus + squadBonus);
       if (state.spawnTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'air').length < maxAir) {
         spawnAirEnemy();
-        state.spawnTimerMs = Math.max(950, 2600 - state.wave * 150 - squadBonus * 260);
+        state.spawnTimerMs = Math.max(620, (2650 - state.wave * 140 - squadBonus * 240) / (0.85 + flow * 0.95));
       }
-      if (state.wave >= 2) {
+      if (state.wave >= 2 || flow >= 0.65) {
         state.groundTimerMs -= dtMs * slowScale;
-        const maxGround = state.wave >= 4 ? 2 : 1;
+        const maxGround = (state.wave >= 3 || flow >= 0.95) ? 2 : 1;
         if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < maxGround) {
           spawnGroundTurret();
-          state.groundTimerMs = Math.max(4500, 8200 - state.wave * 320);
+          state.groundTimerMs = Math.max(2800, (7800 - state.wave * 300) / (0.85 + flow * 0.75));
         }
       }
     }
@@ -1036,7 +1161,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         } else {
           e.angle = Math.atan2(state.py - e.y, state.px - e.x);
         }
-        if (state.wave >= 2) {
+        if (state.wave >= 2 || state.bkt.flow >= 0.65) {
           e.fireCd -= dtMs * slowScale;
           if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 160) {
             const ang = Math.atan2(state.py - e.y, state.px - e.x);
@@ -1060,6 +1185,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         continue;
       }
       if (isSimOwner && e.y > state.h + 44) {
+        if (e.kind === 'air') observeBkt(e.code, false, 5000);
         state.enemies.splice(i, 1);
       }
     }
@@ -1324,13 +1450,16 @@ export function createSkyStrikeEngine(hooks = {}) {
     ctx.save();
     const label = text;
     const nextCh = isGround ? label[matched] : label;
-    const mHint = nextCh ? (CHAR_TO_MORSE[nextCh] || '') : '';
+    const pKnow = nextCh ? (state.bkt.pKnow[nextCh] ?? BKT_INIT) : BKT_INIT;
+    const isMastered = pKnow >= BKT_MASTERY;
+    const hintAlpha = isMastered ? 0 : (pKnow >= 0.80 ? 0.42 : 1.0);
+    const mHint = (nextCh && hintAlpha > 0) ? (CHAR_TO_MORSE[nextCh] || '') : '';
     ctx.font = '900 15px ui-monospace, SFMono-Regular, Menlo, monospace';
     const charW = 13;
     const textW = isGround ? (label.length * charW) : ctx.measureText(label).width;
     const morseW = measureMorseSymbols(mHint);
     const tw = Math.max(40, textW + 20, morseW + 20);
-    const th = mHint ? 40 : 24;
+    const th = mHint ? 40 : 26;
     const rx = Math.max(6, Math.min(state.w - tw - 6, x - tw * 0.5));
     const cx = rx + tw * 0.5;
     const ry = y;
@@ -1352,11 +1481,21 @@ export function createSkyStrikeEngine(hooks = {}) {
         ctx.fillStyle = i < matched ? '#4ade80' : (i === matched ? '#facc15' : '#f8fafc');
         ctx.fillText(label[i], startX + i * charW, ry + 13);
       }
-      if (mHint) drawMorseSymbols(ctx, cx, ry + 30, mHint, '#fde047');
+      if (mHint) {
+        ctx.save();
+        ctx.globalAlpha = hintAlpha;
+        drawMorseSymbols(ctx, cx, ry + 30, mHint, '#fde047');
+        ctx.restore();
+      }
     } else {
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(label, cx, ry + 13);
-      if (mHint) drawMorseSymbols(ctx, cx, ry + 30, mHint, '#38bdf8');
+      ctx.fillStyle = isMastered ? '#fde047' : '#ffffff';
+      ctx.fillText(isMastered ? `${label}★` : label, cx, ry + 13);
+      if (mHint) {
+        ctx.save();
+        ctx.globalAlpha = hintAlpha;
+        drawMorseSymbols(ctx, cx, ry + 30, mHint, '#38bdf8');
+        ctx.restore();
+      }
     }
     ctx.restore();
   }
@@ -1619,6 +1758,10 @@ export function createSkyStrikeEngine(hooks = {}) {
     ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
     ctx.textAlign = 'left';
     ctx.fillText(`GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · ${getControlHint()}`, 12, h - 12);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#c084fc';
+    const paceX = (0.85 + state.bkt.flow * 0.95).toFixed(1);
+    ctx.fillText(`🧠 BKT ${state.bkt.unlocked}/26 (${state.bkt.masteredCount}★) · ${paceX}×`, w - 12, h - 12);
 
     if (state.freezeMs > 0) {
       ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
