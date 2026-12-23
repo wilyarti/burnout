@@ -11,7 +11,7 @@ import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
 import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.253';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
-import { createEchoCwEngine } from './echo_cw.js?v=20261224.255';
+import { createEchoCwEngine } from './echo_cw.js?v=20261224.258';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
 const WASM_URL = './bits_crush.wasm?v=20261222.222';
@@ -1769,7 +1769,7 @@ function syncHudAndKeys() {
   if ($('bcx-echo-tick-pill')) {
     $('bcx-echo-tick-pill').hidden = !echoMode;
     $('bcx-echo-tick-pill').classList.toggle('is-active', echoCw.state.metronomeOn);
-    $('bcx-echo-tick-pill').textContent = echoCw.state.metronomeOn ? '⏱ TICK ON' : '⏱ TICK OFF';
+    $('bcx-echo-tick-pill').textContent = echoCw.state.metronomeOn ? '⏱ TICK ✓' : '⏱ TICK';
   }
   if ($('bcx-echo-replay-pill')) {
     $('bcx-echo-replay-pill').hidden = !echoMode;
@@ -1793,7 +1793,7 @@ function syncHudAndKeys() {
   $('bcx-morse-speed-btn').textContent = MORSE_SPEED_LONG[mSpeed];
   if ($('bcx-itu-btn')) $('bcx-itu-btn').textContent = saveView[14] ? '📡 ITU-R M.1677' : '🎮 ARCADE';
   if ($('bcx-pacer-btn')) $('bcx-pacer-btn').textContent = W.bcw_pangram_pacer() ? '🏃 ITU PACER ON' : '⏸ FREE PACE';
-  const isQuickFox = mode === MODE_PANGRAM;
+  const isQuickFox = mode === MODE_PANGRAM || mode === MODE_ECHO;
   const lBarMode = isQuickFox ? 0 : W.bcw_laser_bar_mode();
   const lChg = Math.round(W.bcw_laser_charge());
   const lOvMs = W.bcw_laser_overdrive_ms();
@@ -3408,7 +3408,7 @@ function wireEvents() {
     const p = $('bcx-tilt-pill');
     if (p) {
       p.classList.toggle('is-active', skyGyroEnabled);
-      p.textContent = skyGyroEnabled ? '🧭 TILT ON' : '🧭 TILT';
+      p.textContent = skyGyroEnabled ? '🧭 TILT ✓' : '🧭 TILT';
     }
     const sb = $('bcx-tilt-set-btn');
     if (sb) {

@@ -313,17 +313,31 @@ export function createEchoCwEngine({
     state.charIdx++;
     if (state.charIdx >= state.targetWord.length) {
       const allPerfect = state.rendered.every((r) => r.perfect);
+      const allPassable = state.rendered.every((r) => r.match);
       if (allPerfect) {
         state.score += 300;
-        setBanner(`🌟 ${state.targetWord} — PERFECT BLOOM! +300`, '#fde047', 1300);
+        setBanner(`🌟 ${state.targetWord} — PERFECT BLOOM! +300`, '#fde047', 1350);
+        const nextIdx = state.wordIdx + 1;
+        const tId = setTimeout(() => {
+          if (state.phase === 1) loadWord(nextIdx, 220);
+        }, 1150);
+        cwTimers.push(tId);
+      } else if (allPassable) {
+        setBanner(`${state.targetWord} — PASSED! NEXT WORD`, '#38bdf8', 1200);
+        const nextIdx = state.wordIdx + 1;
+        const tId = setTimeout(() => {
+          if (state.phase === 1) loadWord(nextIdx, 220);
+        }, 1150);
+        cwTimers.push(tId);
       } else {
-        setBanner(`${state.targetWord} — NEXT WORD`, '#38bdf8', 1100);
+        // Hold on this word until every letter is at least passable (no red misses)
+        setBanner(`RETRY ${state.targetWord} — CHECK RED HINTS`, '#fb7185', 1650);
+        const retryIdx = state.wordIdx;
+        const tId = setTimeout(() => {
+          if (state.phase === 1) loadWord(retryIdx, 260);
+        }, 1650);
+        cwTimers.push(tId);
       }
-      const nextIdx = state.wordIdx + 1;
-      const tId = setTimeout(() => {
-        if (state.phase === 1) loadWord(nextIdx, 200);
-      }, 1050);
-      cwTimers.push(tId);
     }
   }
 
@@ -581,11 +595,16 @@ export function createEchoCwEngine({
           prevFrac = nextFrac;
         }
       } else {
-        // Missed letter (cracked coral)
+        // Missed letter (cracked coral) + show expected target & Morse glyphs below
         ctx.fillStyle = '#fb7185';
         ctx.shadowColor = '#f43f5e';
         ctx.shadowBlur = 12;
         ctx.fillText(item.ch, cx, cy);
+        const expCode = (ITU_CODE[item.expected] || '').replaceAll('.', '●').replaceAll('-', '▬');
+        ctx.shadowBlur = 0;
+        ctx.font = '800 12px ui-monospace, monospace';
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(`→ ${item.expected} ${expCode}`, cx, cy + fontSize * 0.66);
       }
 
       ctx.restore();
