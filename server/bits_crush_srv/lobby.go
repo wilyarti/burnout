@@ -305,7 +305,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			player.Finished = false
 			player.Alive = true
 			player.Score = 0
-			currentRoom = h.createRoom(player, uint32(modeF)%5, rules)
+			currentRoom = h.createRoom(player, uint32(modeF)%6, rules)
 			h.broadcastRoom(currentRoom, map[string]any{"type": "room_state", "room": currentRoom})
 
 		case "join":

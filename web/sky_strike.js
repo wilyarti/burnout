@@ -1,0 +1,1160 @@
+/* BURNOUT: BITS CRUSH — SKY STRIKE (Mode 5)
+ * Deimos Rising / Skies of Chaos inspired vertical Morse arcade shoot-'em-up.
+ * - Left hand (WASD / Arrows / Touch-Drag) flies & dodges; auto-weave assists one-handed/straight-key play.
+ * - Right hand (Morse DIT/DAH paddles, Z/X, ./-, J/K, or Straight Key) locks & fires homing bolts and air-to-ground bombs.
+ * - Air interceptors = 1 letter; Armored ground turrets/bunkers = 3-4 letter callsigns; Bosses = destructible hardpoints.
+ * - Radio Brevity Codes anytime mid-fight: SOS (shield + bullet clear), EMP (stun + clear), FOX (wingman airstrike).
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
+
+const MORSE_TO_CHAR = {
+  '.-': 'A', '-...': 'B', '-.-.': 'C', '-..': 'D', '.': 'E',
+  '..-.': 'F', '--.': 'G', '....': 'H', '..': 'I', '.---': 'J',
+  '-.-': 'K', '.-..': 'L', '--': 'M', '-.': 'N', '---': 'O',
+  '.--.': 'P', '--.-': 'Q', '.-.': 'R', '...': 'S', '-': 'T',
+  '..-': 'U', '...-': 'V', '.--': 'W', '-..-': 'X', '-.--': 'Y',
+  '--..': 'Z',
+};
+
+const CHAR_TO_MORSE = {};
+for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code;
+
+// Progressive Koch-friendly letter pool unlocked by wave
+const LETTER_POOL = 'ETANIMSORKDUGWHVFLPBQCYZXJ';
+const GROUND_WORDS = ['SAM', 'RAD', 'GUN', 'AAK', 'BKR', 'HEX', 'TANK', 'BASE', 'FUEL', 'CORE', 'SILO', 'NODE'];
+const BOSS_CORE_WORDS = ['CORE', 'NOVA', 'FLUX', 'APEX', 'ZEUS', 'IRON'];
+const BREVITY_CODES = ['SOS', 'EMP', 'FOX'];
+
+const BIOMES = [
+  { name: 'DEIMOS CANYON', bg: '#2b1312', ridge: '#4a1d17', cliff: '#6b2a1e', accent: '#ff7b47', water: false },
+  { name: 'ORBITAL DECK',  bg: '#111827', ridge: '#1e293b', cliff: '#334155', accent: '#38bdf8', water: false },
+  { name: 'COBALT ATOLL',  bg: '#0c2c4d', ridge: '#134e6f', cliff: '#1e7a56', accent: '#4ade80', water: true },
+  { name: 'MAGMA FOUNDRY', bg: '#1c0f13', ridge: '#3b151e', cliff: '#5c1d24', accent: '#facc15', water: false },
+];
+
+export function createSkyStrikeEngine(hooks = {}) {
+  const sfx = hooks.sfx || {};
+  const onScoreEvent = hooks.onScoreEvent || (() => {});
+  const onGameOver = hooks.onGameOver || (() => {});
+  const onClear = hooks.onClear || (() => {});
+
+  const state = {
+    phase: 0, // 0=TITLE, 1=PLAYING, 2=PAUSED, 3=OVER
+    w: 640,
+    h: 520,
+    timeMs: 0,
+    scrollY: 0,
+    wave: 1,
+    waveClears: 0,
+    waveTarget: 10,
+    score: 0,
+    runCoins: 0,
+    shields: 3,
+    maxShields: 3,
+    combo: 0,
+    maxCombo: 0,
+    comboMs: 0,
+    comboMaxMs: 4800,
+    weaponTier: 1, // 1..4
+    fever: 0,
+    feverMs: 0,
+    freezeMs: 0,
+    bossesBeaten: 0,
+    fastestMs: 99999,
+    shakeMs: 0,
+    shakeMag: 0,
+    flashMs: 0,
+    bannerText: '',
+    bannerColor: '#38bdf8',
+    bannerUntil: 0,
+
+    // Player fighter
+    px: 320,
+    py: 420,
+    pvx: 0,
+    pvy: 0,
+    bank: 0, // -1..1 visual roll
+    invulnMs: 0,
+    autoGunTimer: 0,
+    dragActive: false,
+    dragX: 320,
+    dragY: 420,
+    keys: { up: false, down: false, left: false, right: false },
+
+    // Morse input & brevity tracker
+    morseBuf: '',
+    morseTimeoutMs: 0,
+    morseTimeoutMaxMs: 650,
+    recentChars: '',
+    recentCharsMs: 0,
+    speedIdx: 1, // 0=slow, 1=med, 2=fast
+
+    // Entities
+    enemies: [],     // air fighters & ground turrets
+    boss: null,      // active multi-part dreadnought
+    bullets: [],     // player homing bolts & bombs
+    eBullets: [],    // enemy plasma shots
+    particles: [],
+    rings: [],
+    floaters: [],
+    wingmen: [],     // FOX airstrike allied jets
+    terrainProps: [],
+    spawnTimerMs: 900,
+    groundTimerMs: 2800,
+    nextId: 1,
+    rng: 0x51F15EED,
+  };
+
+  function rand() {
+    let x = state.rng | 0;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    state.rng = x >>> 0;
+    return (state.rng >>> 0) / 4294967296;
+  }
+
+  function speedCommitMs() {
+    return state.speedIdx === 0 ? 920 : (state.speedIdx === 2 ? 430 : 650);
+  }
+
+  function setBanner(text, color = '#38bdf8', durMs = 2000) {
+    state.bannerText = text;
+    state.bannerColor = color;
+    state.bannerUntil = state.timeMs + durMs;
+  }
+
+  function addExplosion(x, y, color, count = 18, radius = 58) {
+    state.rings.push({ x, y, r: 6, maxR: radius, life: 360, maxLife: 360, color });
+    for (let i = 0; i < count; i++) {
+      const a = rand() * Math.PI * 2;
+      const sp = 45 + rand() * 210;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 260 + rand() * 340,
+        maxLife: 600,
+        size: 2 + rand() * 4.5,
+        color,
+      });
+    }
+  }
+
+  function addFloater(x, y, text, color = '#fde047') {
+    state.floaters.push({ x, y, text, color, life: 950, maxLife: 950 });
+  }
+
+  function initTerrain() {
+    state.terrainProps = [];
+    for (let i = 0; i < 24; i++) {
+      state.terrainProps.push({
+        x: rand() * state.w,
+        y: rand() * state.h,
+        w: 44 + rand() * 96,
+        h: 36 + rand() * 88,
+        kind: rand() < 0.5 ? 0 : 1,
+      });
+    }
+  }
+
+  function pickWaveLetter() {
+    const unlocked = Math.min(LETTER_POOL.length, 6 + state.wave * 3);
+    const used = new Set();
+    for (const e of state.enemies) {
+      if (e.kind === 'air') used.add(e.code);
+    }
+    for (let tries = 0; tries < 16; tries++) {
+      const ch = LETTER_POOL[Math.floor(rand() * unlocked)];
+      if (!used.has(ch)) return ch;
+    }
+    return LETTER_POOL[Math.floor(rand() * unlocked)];
+  }
+
+  function spawnAirEnemy(opts = {}) {
+    const pad = 44;
+    const x = opts.x ?? (pad + rand() * Math.max(80, state.w - pad * 2));
+    const letter = opts.code || pickWaveLetter();
+    const isAce = !!opts.isAce;
+    state.enemies.push({
+      id: state.nextId++,
+      kind: 'air',
+      code: letter,
+      matched: 0,
+      x,
+      y: -36,
+      baseX: x,
+      vx: (rand() - 0.5) * 35,
+      vy: (isAce ? 76 : (48 + Math.min(55, state.wave * 5) + rand() * 24)),
+      swayAmp: 22 + rand() * 36,
+      swayFreq: 1.5 + rand() * 1.4,
+      age: 0,
+      hp: isAce ? 2 : 1,
+      fireCd: 1100 + rand() * 1400,
+      isAce,
+      fromName: opts.fromName || '',
+      spawnTime: state.timeMs,
+    });
+  }
+
+  function spawnGroundTurret() {
+    const pad = 64;
+    const x = pad + rand() * Math.max(80, state.w - pad * 2);
+    const word = GROUND_WORDS[Math.floor(rand() * Math.min(GROUND_WORDS.length, 5 + state.wave))];
+    state.enemies.push({
+      id: state.nextId++,
+      kind: 'ground',
+      code: word,
+      matched: 0,
+      x,
+      y: -48,
+      baseX: x,
+      vx: 0,
+      vy: 34 + Math.min(18, state.wave * 1.8),
+      age: 0,
+      hp: word.length,
+      fireCd: 1500 + rand() * 900,
+      angle: Math.PI * 0.5,
+      spawnTime: state.timeMs,
+    });
+  }
+
+  function spawnBoss() {
+    const leftCh = pickWaveLetter();
+    let rightCh = pickWaveLetter();
+    if (rightCh === leftCh) rightCh = 'K';
+    const coreWord = BOSS_CORE_WORDS[(state.bossesBeaten) % BOSS_CORE_WORDS.length];
+    state.boss = {
+      x: state.w * 0.5,
+      y: -90,
+      targetY: 96,
+      vx: 54,
+      age: 0,
+      fireCd: 1200,
+      parts: [
+        { id: 'left',  ox: -84, oy: 8,  code: leftCh,   matched: 0, alive: true, hp: 1 },
+        { id: 'right', ox:  84, oy: 8,  code: rightCh,  matched: 0, alive: true, hp: 1 },
+        { id: 'core',  ox:   0, oy: 2,  code: coreWord, matched: 0, alive: true, hp: coreWord.length, shielded: true },
+      ],
+    };
+    setBanner(`👑 DREADNOUGHT BOSS — KNOCK OUT WING TURRETS FIRST!`, '#facc15', 3000);
+    if (sfx.boss) sfx.boss();
+  }
+
+  function resize(w, h) {
+    state.w = Math.max(320, w | 0);
+    state.h = Math.max(260, h | 0);
+    state.px = Math.max(34, Math.min(state.w - 34, state.px));
+    state.py = Math.max(80, Math.min(state.h - 46, state.py));
+    if (state.terrainProps.length === 0) initTerrain();
+  }
+
+  function startRun(seed = 0, passivesMask = 0, speedIdx = 1) {
+    state.rng = (seed || ((Date.now() ^ (Math.random() * 0xFFFFFFFF)) >>> 0)) || 0x51F15EED;
+    state.phase = 1;
+    state.timeMs = 0;
+    state.scrollY = 0;
+    state.wave = 1;
+    state.waveClears = 0;
+    state.waveTarget = 10;
+    state.score = 0;
+    state.runCoins = 0;
+    state.maxShields = (passivesMask & 1) ? 4 : 3;
+    state.shields = state.maxShields;
+    state.combo = 0;
+    state.maxCombo = 0;
+    state.comboMs = 0;
+    state.comboMaxMs = (passivesMask & 2) ? 6000 : 4800;
+    state.weaponTier = 1;
+    state.fever = 0;
+    state.feverMs = 0;
+    state.freezeMs = 0;
+    state.bossesBeaten = 0;
+    state.fastestMs = 99999;
+    state.shakeMs = 0;
+    state.flashMs = 0;
+    state.px = state.w * 0.5;
+    state.py = state.h - 86;
+    state.pvx = 0;
+    state.pvy = 0;
+    state.bank = 0;
+    state.invulnMs = 1200;
+    state.morseBuf = '';
+    state.morseTimeoutMs = 0;
+    state.recentChars = '';
+    state.recentCharsMs = 0;
+    state.speedIdx = speedIdx % 3;
+    state.enemies = [];
+    state.boss = null;
+    state.bullets = [];
+    state.eBullets = [];
+    state.particles = [];
+    state.rings = [];
+    state.floaters = [];
+    state.wingmen = [];
+    state.spawnTimerMs = 500;
+    state.groundTimerMs = 2400;
+    initTerrain();
+    spawnAirEnemy({ x: state.w * 0.35 });
+    spawnAirEnemy({ x: state.w * 0.65 });
+    setBanner('✈️ SKY STRIKE — FLY + KEY MORSE TO LOCK ON!', '#38bdf8', 2400);
+  }
+
+  function setPaused(p) {
+    if (p && state.phase === 1) state.phase = 2;
+    else if (!p && state.phase === 2) state.phase = 1;
+  }
+
+  function damagePlayer(msg = 'HULL HIT!') {
+    if (state.invulnMs > 0 || state.phase !== 1) return;
+    state.shields = Math.max(0, state.shields - 1);
+    state.combo = 0;
+    state.weaponTier = Math.max(1, state.weaponTier - 1);
+    state.invulnMs = 1500;
+    state.shakeMs = 340;
+    state.shakeMag = 9;
+    state.flashMs = 220;
+    addExplosion(state.px, state.py, '#f43f5e', 24, 70);
+    addFloater(state.px, state.py - 28, msg, '#fb7185');
+    if (sfx.hit) sfx.hit();
+    if (state.shields <= 0) {
+      state.phase = 3;
+      onGameOver(getSnapshot());
+    }
+  }
+
+  function triggerBrevityCode(code) {
+    if (code === 'SOS') {
+      if (state.shields < state.maxShields) state.shields++;
+      state.eBullets = [];
+      state.invulnMs = Math.max(state.invulnMs, 1800);
+      addExplosion(state.px, state.py, '#22d3ee', 28, 160);
+      setBanner('📻 SOS RECEIVED — +1 SHIELD & BULLET CLEAR!', '#22d3ee', 2200);
+      if (sfx.powerup) sfx.powerup('sos');
+    } else if (code === 'EMP') {
+      state.freezeMs = Math.max(state.freezeMs, 4500);
+      state.eBullets = [];
+      state.rings.push({ x: state.px, y: state.py, r: 10, maxR: Math.max(state.w, state.h) * 0.75, life: 520, maxLife: 520, color: '#38bdf8' });
+      setBanner('📻 EMP CALL-IN — ENEMY RADAR FROZEN!', '#38bdf8', 2200);
+      if (sfx.powerup) sfx.powerup('emp');
+    } else if (code === 'FOX') {
+      // Spawn twin allied wingmen sweeping up the screen
+      for (const ox of [-70, 70]) {
+        state.wingmen.push({ x: Math.max(36, Math.min(state.w - 36, state.px + ox)), y: state.h + 40, vy: -390 });
+      }
+      setBanner('📻 FOX-3 AIRSTRIKE — WINGMEN INBOUND!', '#facc15', 2200);
+      if (sfx.powerup) sfx.powerup('fox');
+    }
+  }
+
+  function awardKill(x, y, basePts, isGround = false, isBoss = false) {
+    state.combo++;
+    if (state.combo > state.maxCombo) state.maxCombo = state.combo;
+    state.comboMs = state.comboMaxMs;
+    state.weaponTier = state.combo >= 12 ? 4 : (state.combo >= 7 ? 3 : (state.combo >= 3 ? 2 : 1));
+    state.fever = Math.min(100, state.fever + (isBoss ? 40 : (isGround ? 14 : 8)));
+    if (state.fever >= 100 && state.feverMs <= 0) {
+      state.fever = 0;
+      state.feverMs = 7000;
+      setBanner('🔥 OVERDRIVE FEVER — 2× SCORE!', '#f472b6', 2000);
+    }
+    const mult = (1 + Math.min(4, Math.floor(state.combo / 3)) * 0.5) * (state.feverMs > 0 ? 2 : 1);
+    const pts = Math.round(basePts * mult);
+    state.score += pts;
+    const coins = isBoss ? 35 : (isGround ? 6 : 2);
+    state.runCoins += coins;
+    state.waveClears++;
+    addFloater(x, y - 14, `+${pts}`, isBoss ? '#facc15' : (isGround ? '#fb923c' : '#38bdf8'));
+    onClear(1);
+    onScoreEvent({ pts, coins, isBoss });
+
+    if (isBoss) {
+      state.bossesBeaten++;
+      state.wave++;
+      state.waveClears = 0;
+      state.waveTarget = 10 + state.wave * 2;
+      setBanner(`🏆 WAVE ${state.wave} — ${BIOMES[(state.wave - 1) % BIOMES.length].name}`, '#4ade80', 2400);
+    } else if (!state.boss && state.waveClears >= state.waveTarget) {
+      if (state.wave % 3 === 0) {
+        spawnBoss();
+      } else {
+        state.wave++;
+        state.waveClears = 0;
+        state.waveTarget = 10 + state.wave * 2;
+        setBanner(`✈️ WAVE ${state.wave} — ${BIOMES[(state.wave - 1) % BIOMES.length].name}`, '#38bdf8', 2200);
+      }
+    }
+  }
+
+  function fireHomingBolt(tx, ty, color, isBomb = false) {
+    const spread = state.weaponTier >= 3 ? [-12, 0, 12] : (state.weaponTier === 2 ? [-8, 8] : [0]);
+    for (const ox of spread) {
+      state.bullets.push({
+        x: state.px + ox,
+        y: state.py - 18,
+        tx, ty,
+        color,
+        isBomb,
+        life: 240,
+        maxLife: 240,
+      });
+    }
+    // Slight auto-bank toward target when user isn't manually steering
+    if (!state.keys.left && !state.keys.right && !state.dragActive) {
+      const dx = tx - state.px;
+      state.pvx += Math.max(-180, Math.min(180, dx * 0.65));
+    }
+  }
+
+  function commitMorseChar(ch) {
+    if (!ch || state.phase !== 1) return false;
+    // Track radio brevity codes (SOS / EMP / FOX)
+    state.recentChars = (state.recentChars + ch).slice(-4);
+    state.recentCharsMs = 2600;
+    for (const bc of BREVITY_CODES) {
+      if (state.recentChars.endsWith(bc)) {
+        state.recentChars = '';
+        triggerBrevityCode(bc);
+        return true;
+      }
+    }
+
+    // 1. Check active Boss hardpoints first
+    if (state.boss) {
+      const b = state.boss;
+      const wingsAlive = b.parts.some((p) => p.id !== 'core' && p.alive);
+      for (const part of b.parts) {
+        if (!part.alive) continue;
+        if (part.id === 'core' && wingsAlive) continue;
+        const needed = part.code[part.matched];
+        if (needed === ch) {
+          part.matched++;
+          const hx = b.x + part.ox;
+          const hy = b.y + part.oy;
+          fireHomingBolt(hx, hy, part.id === 'core' ? '#facc15' : '#38bdf8', part.id === 'core');
+          if (sfx.clear) sfx.clear();
+          if (part.matched >= part.code.length) {
+            part.alive = false;
+            addExplosion(hx, hy, '#facc15', 30, 80);
+            state.shakeMs = 240;
+            state.shakeMag = 7;
+            if (part.id === 'core') {
+              addExplosion(b.x, b.y, '#fb7185', 48, 130);
+              state.boss = null;
+              awardKill(b.x, b.y, 1200, true, true);
+            } else {
+              awardKill(hx, hy, 300, false, false);
+              const stillWings = b.parts.some((p) => p.id !== 'core' && p.alive);
+              if (!stillWings) {
+                setBanner('⚡ BOSS CORE EXPOSED — KEY CORE CALLSIGN!', '#facc15', 2200);
+              }
+            }
+          }
+          return true;
+        }
+      }
+    }
+
+    // 2. Check partially-locked ground turrets first, then lowest air fighter, then fresh ground turret
+    const partialGround = state.enemies
+      .filter((e) => e.kind === 'ground' && e.matched > 0 && e.code[e.matched] === ch)
+      .sort((a, b) => b.y - a.y);
+    const matchingAir = state.enemies
+      .filter((e) => e.kind === 'air' && e.code === ch)
+      .sort((a, b) => b.y - a.y);
+    const freshGround = state.enemies
+      .filter((e) => e.kind === 'ground' && e.matched === 0 && e.code[0] === ch)
+      .sort((a, b) => b.y - a.y);
+
+    const target = partialGround[0] || matchingAir[0] || freshGround[0];
+    if (target) {
+      const reactMs = state.timeMs - target.spawnTime;
+      if (reactMs > 50 && reactMs < state.fastestMs) state.fastestMs = reactMs;
+
+      if (target.kind === 'air') {
+        fireHomingBolt(target.x, target.y, '#38bdf8', false);
+        target.hp--;
+        if (sfx.clear) sfx.clear();
+        if (target.hp <= 0) {
+          addExplosion(target.x, target.y, target.isAce ? '#f472b6' : '#38bdf8', 20, 56);
+          state.enemies = state.enemies.filter((e) => e.id !== target.id);
+          awardKill(target.x, target.y, target.isAce ? 260 : 120, false, false);
+        } else {
+          // Ace enemy changes letter on 2nd hit
+          target.code = pickWaveLetter();
+          addExplosion(target.x, target.y, '#facc15', 10, 34);
+          addFloater(target.x, target.y - 18, 'ARMOR CRACK!', '#facc15');
+        }
+      } else {
+        target.matched++;
+        fireHomingBolt(target.x, target.y, '#fb923c', true);
+        if (sfx.clear) sfx.clear();
+        if (target.matched >= target.code.length) {
+          addExplosion(target.x, target.y, '#fb923c', 32, 86);
+          state.shakeMs = 200;
+          state.shakeMag = 6;
+          state.enemies = state.enemies.filter((e) => e.id !== target.id);
+          awardKill(target.x, target.y, 280, true, false);
+        }
+      }
+      return true;
+    }
+
+    // Miss — brief weapon heat drop
+    state.combo = 0;
+    state.weaponTier = Math.max(1, state.weaponTier - 1);
+    addFloater(state.px, state.py - 28, `${ch}? MISS`, '#f87171');
+    if (sfx.miss) sfx.miss();
+    return false;
+  }
+
+  function tapMorse(isDah) {
+    if (state.phase !== 1) return;
+    if (state.morseBuf.length >= 6) state.morseBuf = '';
+    state.morseBuf += isDah ? '-' : '.';
+    state.morseTimeoutMaxMs = speedCommitMs();
+    state.morseTimeoutMs = state.morseTimeoutMaxMs;
+    if (isDah) sfx.dah?.(); else sfx.dit?.();
+  }
+
+  function commitMorseBuffer() {
+    if (!state.morseBuf) return false;
+    const ch = MORSE_TO_CHAR[state.morseBuf] || '';
+    state.morseBuf = '';
+    state.morseTimeoutMs = 0;
+    if (ch) return commitMorseChar(ch);
+    state.combo = 0;
+    if (sfx.miss) sfx.miss();
+    return false;
+  }
+
+  function clearMorseBuffer() {
+    state.morseBuf = '';
+    state.morseTimeoutMs = 0;
+  }
+
+  function usePowerup(kind) {
+    if (state.phase !== 1) return false;
+    if (kind === 0) { // EMP
+      state.eBullets = [];
+      for (const e of state.enemies) e.y = Math.max(24, e.y - 90);
+      state.rings.push({ x: state.px, y: state.py, r: 10, maxR: Math.max(state.w, state.h) * 0.7, life: 480, maxLife: 480, color: '#facc15' });
+      setBanner('⚡ EMP SHOCKWAVE!', '#facc15', 1400);
+      return true;
+    }
+    if (kind === 1) { // Freeze
+      state.freezeMs = Math.max(state.freezeMs, 6000);
+      setBanner('❄️ CRYO FREEZE 6S!', '#38bdf8', 1400);
+      return true;
+    }
+    if (kind === 2) { // Zap lowest enemy
+      const sorted = [...state.enemies].sort((a, b) => b.y - a.y);
+      if (sorted[0]) {
+        const t = sorted[0];
+        fireHomingBolt(t.x, t.y, '#c084fc', true);
+        addExplosion(t.x, t.y, '#c084fc', 26, 70);
+        state.enemies = state.enemies.filter((e) => e.id !== t.id);
+        awardKill(t.x, t.y, 200, t.kind === 'ground', false);
+      }
+      return true;
+    }
+    if (kind === 3) { // Fever
+      state.feverMs = Math.max(state.feverMs, 8000);
+      state.weaponTier = 4;
+      setBanner('🔥 SUGAR FEVER OVERDRIVE!', '#f472b6', 1600);
+      return true;
+    }
+    return false;
+  }
+
+  function injectRivalAttack(fromName, power = 1) {
+    if (state.phase !== 1) return;
+    const count = Math.min(3, Math.max(1, power | 0));
+    for (let i = 0; i < count; i++) {
+      spawnAirEnemy({ isAce: true, fromName });
+    }
+    setBanner(`⚔️ ${fromName || 'RIVAL'} SENT ${count}× ACE SQUADRON!`, '#fb7185', 2200);
+  }
+
+  function step(dtMs) {
+    if (state.phase !== 1) return;
+    const dt = Math.min(0.05, dtMs / 1000);
+    state.timeMs += dtMs;
+    const slowScale = state.freezeMs > 0 ? 0.32 : 1.0;
+
+    if (state.freezeMs > 0) state.freezeMs = Math.max(0, state.freezeMs - dtMs);
+    if (state.feverMs > 0) state.feverMs = Math.max(0, state.feverMs - dtMs);
+    if (state.invulnMs > 0) state.invulnMs = Math.max(0, state.invulnMs - dtMs);
+    if (state.shakeMs > 0) state.shakeMs = Math.max(0, state.shakeMs - dtMs);
+    if (state.flashMs > 0) state.flashMs = Math.max(0, state.flashMs - dtMs);
+    if (state.comboMs > 0) {
+      state.comboMs = Math.max(0, state.comboMs - dtMs);
+      if (state.comboMs === 0) state.combo = 0;
+    }
+    if (state.recentCharsMs > 0) {
+      state.recentCharsMs = Math.max(0, state.recentCharsMs - dtMs);
+      if (state.recentCharsMs === 0) state.recentChars = '';
+    }
+
+    // Morse auto-commit timeout
+    if (state.morseBuf.length > 0 && state.morseTimeoutMs > 0) {
+      state.morseTimeoutMs -= dtMs;
+      if (state.morseTimeoutMs <= 0) commitMorseBuffer();
+    }
+
+    // Scroll terrain
+    const scrollSpd = (88 + state.wave * 6) * slowScale;
+    state.scrollY += scrollSpd * dt;
+    for (const p of state.terrainProps) {
+      p.y += scrollSpd * dt;
+      if (p.y > state.h + 80) {
+        p.y = -80 - rand() * 40;
+        p.x = rand() * state.w;
+      }
+    }
+
+    // Player movement (WASD / Arrows / Touch-drag + gentle auto-dodge from incoming bullets when idle)
+    const moveSpd = 320;
+    let ix = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
+    let iy = (state.keys.down ? 1 : 0) - (state.keys.up ? 1 : 0);
+    if (state.dragActive) {
+      const dx = state.dragX - state.px;
+      const dy = (state.dragY - 28) - state.py;
+      state.px += dx * Math.min(1, dt * 14);
+      state.py += dy * Math.min(1, dt * 14);
+      state.bank += (Math.max(-1, Math.min(1, dx / 45)) - state.bank) * Math.min(1, dt * 10);
+    } else if (ix !== 0 || iy !== 0) {
+      const len = Math.hypot(ix, iy) || 1;
+      state.px += (ix / len) * moveSpd * dt;
+      state.py += (iy / len) * moveSpd * dt;
+      state.bank += (ix - state.bank) * Math.min(1, dt * 10);
+    } else {
+      // Gentle auto-weave when steering keys aren't pressed (keeps mobile/straight-key play alive)
+      let dodgeX = 0;
+      for (const eb of state.eBullets) {
+        const dy = state.py - eb.y;
+        const dx = state.px - eb.x;
+        if (dy > 0 && dy < 150 && Math.abs(dx) < 58) {
+          dodgeX += dx >= 0 ? 1 : -1;
+        }
+      }
+      if (dodgeX !== 0) state.pvx += Math.sign(dodgeX) * 520 * dt;
+      state.px += state.pvx * dt;
+      state.pvx *= Math.pow(0.08, dt);
+      state.bank += (Math.max(-1, Math.min(1, state.pvx / 200)) - state.bank) * Math.min(1, dt * 8);
+    }
+    state.px = Math.max(30, Math.min(state.w - 30, state.px));
+    state.py = Math.max(state.h * 0.42, Math.min(state.h - 38, state.py));
+
+    // Spawners
+    if (!state.boss) {
+      state.spawnTimerMs -= dtMs * slowScale;
+      const maxAir = Math.min(7, 3 + Math.floor(state.wave * 0.7));
+      if (state.spawnTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'air').length < maxAir) {
+        spawnAirEnemy();
+        state.spawnTimerMs = Math.max(680, 1750 - state.wave * 110);
+      }
+      state.groundTimerMs -= dtMs * slowScale;
+      if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < 2) {
+        spawnGroundTurret();
+        state.groundTimerMs = Math.max(2600, 4600 - state.wave * 220);
+      }
+    }
+
+    // Update enemies
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      e.age += dt * slowScale;
+      e.y += e.vy * slowScale * dt;
+      if (e.kind === 'air') {
+        e.x = e.baseX + Math.sin(e.age * e.swayFreq) * e.swayAmp;
+        e.x = Math.max(34, Math.min(state.w - 34, e.x));
+      } else {
+        e.angle = Math.atan2(state.py - e.y, state.px - e.x);
+      }
+      e.fireCd -= dtMs * slowScale;
+      if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 140) {
+        const ang = Math.atan2(state.py - e.y, state.px - e.x);
+        const spd = e.kind === 'ground' ? 165 : (145 + Math.min(70, state.wave * 7));
+        state.eBullets.push({
+          x: e.x, y: e.y + 12,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          r: e.kind === 'ground' ? 5.5 : 4.5,
+          color: e.kind === 'ground' ? '#fb923c' : '#fb7185',
+        });
+        e.fireCd = e.kind === 'ground' ? 2100 : Math.max(1200, 2400 - state.wave * 100);
+      }
+      // Collision with player or escaped past bottom
+      if (Math.hypot(e.x - state.px, e.y - state.py) < (e.kind === 'air' ? 28 : 22) && e.kind === 'air') {
+        addExplosion(e.x, e.y, '#fb7185', 16, 46);
+        state.enemies.splice(i, 1);
+        damagePlayer('COLLISION!');
+        continue;
+      }
+      if (e.y > state.h + 44) {
+        state.enemies.splice(i, 1);
+      }
+    }
+
+    // Update boss
+    if (state.boss) {
+      const b = state.boss;
+      b.age += dt * slowScale;
+      if (b.y < b.targetY) {
+        b.y = Math.min(b.targetY, b.y + 70 * dt);
+      } else {
+        b.x += b.vx * slowScale * dt;
+        if (b.x < 120) { b.x = 120; b.vx = Math.abs(b.vx); }
+        if (b.x > state.w - 120) { b.x = state.w - 120; b.vx = -Math.abs(b.vx); }
+      }
+      b.fireCd -= dtMs * slowScale;
+      if (b.fireCd <= 0) {
+        for (const spread of [-0.36, -0.18, 0, 0.18, 0.36]) {
+          const ang = Math.PI * 0.5 + spread;
+          state.eBullets.push({
+            x: b.x, y: b.y + 34,
+            vx: Math.cos(ang) * 160,
+            vy: Math.sin(ang) * 160,
+            r: 5.5,
+            color: '#facc15',
+          });
+        }
+        b.fireCd = 1550;
+      }
+    }
+
+    // Update FOX wingmen
+    for (let i = state.wingmen.length - 1; i >= 0; i--) {
+      const wm = state.wingmen[i];
+      wm.y += wm.vy * dt;
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const e = state.enemies[j];
+        if (Math.hypot(e.x - wm.x, e.y - wm.y) < 76) {
+          addExplosion(e.x, e.y, '#facc15', 22, 64);
+          awardKill(e.x, e.y, 140, e.kind === 'ground', false);
+          state.enemies.splice(j, 1);
+        }
+      }
+      if (wm.y < -60) state.wingmen.splice(i, 1);
+    }
+
+    // Update enemy bullets
+    for (let i = state.eBullets.length - 1; i >= 0; i--) {
+      const eb = state.eBullets[i];
+      eb.x += eb.vx * slowScale * dt;
+      eb.y += eb.vy * slowScale * dt;
+      if (Math.hypot(eb.x - state.px, eb.y - state.py) < 16) {
+        state.eBullets.splice(i, 1);
+        damagePlayer('DIRECT HIT!');
+        continue;
+      }
+      if (eb.x < -20 || eb.x > state.w + 20 || eb.y < -20 || eb.y > state.h + 20) {
+        state.eBullets.splice(i, 1);
+      }
+    }
+
+    // Update player laser/bomb beams
+    for (let i = state.bullets.length - 1; i >= 0; i--) {
+      state.bullets[i].life -= dtMs;
+      if (state.bullets[i].life <= 0) state.bullets.splice(i, 1);
+    }
+
+    // Update particles, rings, floaters
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dtMs;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.rings.length - 1; i >= 0; i--) {
+      const r = state.rings[i];
+      r.life -= dtMs;
+      r.r = r.maxR * (1 - r.life / r.maxLife);
+      if (r.life <= 0) state.rings.splice(i, 1);
+    }
+    for (let i = state.floaters.length - 1; i >= 0; i--) {
+      const f = state.floaters[i];
+      f.life -= dtMs;
+      f.y -= 36 * dt;
+      if (f.life <= 0) state.floaters.splice(i, 1);
+    }
+  }
+
+  function drawFighter(ctx, x, y, bank, color, accent, scale = 1, flip = false) {
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(1, -1);
+    ctx.scale((1 - Math.abs(bank) * 0.18) * scale, scale);
+    ctx.rotate(bank * 0.14);
+
+    // Drop shadow (Deimos Rising depth cue)
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    ctx.beginPath();
+    ctx.moveTo(8, -14);
+    ctx.lineTo(24, 14);
+    ctx.lineTo(8, 22);
+    ctx.lineTo(-8, 14);
+    ctx.closePath();
+    ctx.fill();
+
+    // Swept wings
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -20);
+    ctx.lineTo(20, 8);
+    ctx.lineTo(14, 15);
+    ctx.lineTo(5, 10);
+    ctx.lineTo(0, 17);
+    ctx.lineTo(-5, 10);
+    ctx.lineTo(-14, 15);
+    ctx.lineTo(-20, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cockpit canopy
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 4, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Thruster flame
+    const fl = 8 + Math.sin(state.timeMs * 0.045) * 4;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(-4, 14);
+    ctx.lineTo(4, 14);
+    ctx.lineTo(0, 14 + fl);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMorseTag(ctx, x, y, text, matched, isGround) {
+    ctx.save();
+    const label = text;
+    ctx.font = '800 14px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const tw = Math.max(26, ctx.measureText(label).width + 14);
+    const th = isGround ? 22 : 30;
+    const rx = x - tw * 0.5;
+    const ry = y;
+    ctx.fillStyle = 'rgba(9, 13, 28, 0.88)';
+    ctx.strokeStyle = isGround ? '#fb923c' : '#38bdf8';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, tw, th, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Draw characters (matched highlighted green/gold)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (isGround) {
+      const charW = 10;
+      const startX = x - ((label.length - 1) * charW) * 0.5;
+      for (let i = 0; i < label.length; i++) {
+        ctx.fillStyle = i < matched ? '#4ade80' : (i === matched ? '#facc15' : '#f8fafc');
+        ctx.fillText(label[i], startX + i * charW, ry + 11);
+      }
+      // Show Morse hint for the next required letter below ground tag
+      const nextCh = label[matched];
+      const mHint = nextCh ? (CHAR_TO_MORSE[nextCh] || '') : '';
+      if (mHint) {
+        ctx.font = '700 11px ui-monospace, monospace';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(mHint.replace(/\./g, '●').replace(/-/g, '▬'), x, ry + th + 9);
+      }
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, x, ry + 10);
+      const mHint = CHAR_TO_MORSE[label] || '';
+      ctx.font = '700 10px ui-monospace, monospace';
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillText(mHint.replace(/\./g, '●').replace(/-/g, '▬'), x, ry + 22);
+    }
+    ctx.restore();
+  }
+
+  function render(ctx, dpr) {
+    const w = state.w;
+    const h = state.h;
+    const biome = BIOMES[(state.wave - 1) % BIOMES.length];
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Screen shake
+    if (state.shakeMs > 0) {
+      const s = state.shakeMag * (state.shakeMs / 340);
+      ctx.translate((rand() - 0.5) * s * 2, (rand() - 0.5) * s * 2);
+    }
+
+    // 1. Scrolling Deimos / Atoll Terrain Backdrop
+    ctx.fillStyle = biome.bg;
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle scrolling grid / surface strata
+    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+    ctx.lineWidth = 1;
+    const gridOff = state.scrollY % 48;
+    for (let y = gridOff; y < h; y += 48) {
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+    }
+    for (let x = 0; x < w; x += 64) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+    }
+
+    // Terrain canyons / islands / deck plates
+    for (const p of state.terrainProps) {
+      ctx.fillStyle = p.kind === 0 ? biome.ridge : biome.cliff;
+      ctx.beginPath();
+      ctx.roundRect(p.x - p.w * 0.5, p.y - p.h * 0.5, p.w, p.h, biome.water ? 24 : 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // 2. Ground Turrets & Bunkers (Layer 1 — below air fighters)
+    for (const e of state.enemies) {
+      if (e.kind !== 'ground') continue;
+      ctx.save();
+      ctx.translate(e.x, e.y);
+      ctx.fillStyle = '#334155';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-18, -18, 36, 36, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(e.angle);
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillRect(0, -4, 20, 8);
+      ctx.fillStyle = '#fb923c';
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      drawMorseTag(ctx, e.x, e.y + 20, e.code, e.matched, true);
+    }
+
+    // 3. Player Homing Bolts & Air-to-Ground Bombs
+    for (const b of state.bullets) {
+      const a = Math.max(0, b.life / b.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = b.color;
+      ctx.lineWidth = b.isBomb ? 5 : (state.weaponTier >= 4 ? 5 : 3);
+      ctx.beginPath();
+      ctx.moveTo(b.x, b.y);
+      ctx.lineTo(b.tx, b.ty);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(b.tx, b.ty, b.isBomb ? 9 * a : 5 * a, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4. Air Fighters (Layer 2)
+    for (const e of state.enemies) {
+      if (e.kind !== 'air') continue;
+      drawFighter(ctx, e.x, e.y, 0, e.isAce ? '#ec4899' : '#e11d48', '#fde047', e.isAce ? 1.1 : 0.92, true);
+      if (e.fromName) {
+        ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillStyle = '#f9a8d4';
+        ctx.textAlign = 'center';
+        ctx.fillText(`⚔️ ${e.fromName}`, e.x, e.y - 26);
+      }
+      drawMorseTag(ctx, e.x, e.y + 18, e.code, 0, false);
+    }
+
+    // 5. Boss Dreadnought
+    if (state.boss) {
+      const b = state.boss;
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#facc15';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(0, -34);
+      ctx.lineTo(114, -8);
+      ctx.lineTo(96, 30);
+      ctx.lineTo(-96, 30);
+      ctx.lineTo(-114, -8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      const wingsAlive = b.parts.some((p) => p.id !== 'core' && p.alive);
+      for (const part of b.parts) {
+        if (!part.alive) continue;
+        const hx = b.x + part.ox;
+        const hy = b.y + part.oy;
+        ctx.fillStyle = part.id === 'core' ? (wingsAlive ? '#475569' : '#facc15') : '#f43f5e';
+        ctx.beginPath();
+        ctx.arc(hx, hy, part.id === 'core' ? 16 : 11, 0, Math.PI * 2);
+        ctx.fill();
+        if (part.id !== 'core' || !wingsAlive) {
+          drawMorseTag(ctx, hx, hy + 18, part.code, part.matched, part.id === 'core');
+        }
+      }
+    }
+
+    // 6. Allied FOX Wingmen
+    for (const wm of state.wingmen) {
+      drawFighter(ctx, wm.x, wm.y, 0, '#facc15', '#38bdf8', 0.9, false);
+    }
+
+    // 7. Player Starfighter
+    if (state.phase === 1 || state.phase === 2) {
+      if (state.invulnMs <= 0 || Math.floor(state.timeMs / 75) % 2 === 0) {
+        drawFighter(ctx, state.px, state.py, state.bank, '#e2e8f0', '#38bdf8', 1.05, false);
+        if (state.feverMs > 0 || state.weaponTier >= 4) {
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(state.px, state.py, 26, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      // Live Morse keying pill right below player fighter
+      if (state.morseBuf) {
+        ctx.font = '800 14px ui-monospace, monospace';
+        ctx.fillStyle = '#fde047';
+        ctx.textAlign = 'center';
+        ctx.fillText(state.morseBuf.replace(/\./g, '●').replace(/-/g, '▬'), state.px, state.py + 34);
+      }
+    }
+
+    // 8. Enemy Plasma Bullets
+    for (const eb of state.eBullets) {
+      ctx.fillStyle = eb.color;
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.r * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 9. Shockwave Rings, Particles & Score Floaters
+    for (const r of state.rings) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, r.life / r.maxLife);
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+      ctx.restore();
+    }
+    for (const f of state.floaters) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+      ctx.font = '800 13px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillStyle = f.color;
+      ctx.textAlign = 'center';
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    // 10. Top-left Weapon Tier + Radio Call-Ins legend & Top Banner
+    ctx.font = '700 11px ui-monospace, monospace';
+    ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
+    ctx.textAlign = 'left';
+    ctx.fillText(`GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · FLY: WASD / DRAG`, 12, h - 12);
+
+    if (state.freezeMs > 0) {
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (state.flashMs > 0) {
+      ctx.fillStyle = `rgba(244, 63, 94, ${(state.flashMs / 220) * 0.35})`;
+      ctx.fillRect(0, 0, w, h);
+    }
+    if (state.bannerText && state.timeMs < state.bannerUntil) {
+      ctx.save();
+      ctx.font = '800 14px ui-sans-serif, system-ui, sans-serif';
+      const bw = ctx.measureText(state.bannerText).width + 28;
+      ctx.fillStyle = 'rgba(9, 13, 28, 0.88)';
+      ctx.strokeStyle = state.bannerColor;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect((w - bw) * 0.5, 16, bw, 30, 15);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = state.bannerColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(state.bannerText, w * 0.5, 31);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  function getSnapshot() {
+    let maxY = 0;
+    for (const e of state.enemies) if (e.y > maxY) maxY = e.y;
+    const heat = Math.max(0, Math.min(1, maxY / Math.max(1, state.h)));
+    return {
+      phase: state.phase,
+      score: state.score,
+      level: state.wave,
+      levelClears: state.waveClears,
+      levelTarget: state.waveTarget,
+      shields: state.shields,
+      maxShields: state.maxShields,
+      combo: state.combo,
+      maxCombo: state.maxCombo,
+      comboRatio: state.comboMaxMs > 0 ? state.comboMs / state.comboMaxMs : 0,
+      fever: state.fever,
+      feverMs: state.feverMs,
+      bossActive: !!state.boss,
+      bossesBeaten: state.bossesBeaten,
+      runCoins: state.runCoins,
+      fastestMs: state.fastestMs,
+      morseBuf: state.morseBuf,
+      morseTimeoutRatio: state.morseTimeoutMaxMs > 0 ? Math.max(0, state.morseTimeoutMs / state.morseTimeoutMaxMs) : 0,
+      weaponTier: state.weaponTier,
+      heat,
+    };
+  }
+
+  return {
+    state,
+    resize,
+    startRun,
+    setPaused,
+    step,
+    render,
+    tapMorse,
+    commitMorseBuffer,
+    clearMorseBuffer,
+    usePowerup,
+    injectRivalAttack,
+    getSnapshot,
+    setSpeedIdx(idx) { state.speedIdx = idx % 3; },
+    setKey(dir, down) { if (dir in state.keys) state.keys[dir] = !!down; },
+    setDrag(active, x, y) {
+      state.dragActive = !!active;
+      if (active) { state.dragX = x; state.dragY = y; }
+    },
+  };
+}
