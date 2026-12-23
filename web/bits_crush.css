@@ -297,7 +297,8 @@ html, body {
 
 .bcx-canvas {
   z-index: 2;
-  pointer-events: none;
+  pointer-events: auto;
+  touch-action: none;
 }
 
 .bcx-boss-alert {
@@ -2577,4 +2578,15 @@ body.is-mp-child #bcx-ov-online-btn {
   border: 1px solid rgba(56, 189, 248, 0.32);
   cursor: crosshair;
   touch-action: manipulation;
+}
+
+.bcx-tilt-pill {
+  border-color: rgba(250, 204, 21, 0.55);
+  color: #fde047;
+}
+.bcx-tilt-pill.is-active {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: #fde047;
+  color: #fef08a;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
 }

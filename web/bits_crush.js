@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261222.248';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261223.251';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
@@ -597,6 +597,8 @@ function hapticSnap(ms) {
 }
 
 let cwMic = null;
+let skyGyroEnabled = false;
+let stopSkyGyro = () => {};
 function isMicSidetoneMuted() {
   return !!(cwMic && cwMic.isActive() && cwMic.getConfig().muteSidetone);
 }
@@ -1743,6 +1745,11 @@ function syncHudAndKeys() {
   $('bcx-morse-key-pill').textContent = keyPillTxt;
   if ($('bcx-mic-pill')) {
     $('bcx-mic-pill').hidden = !isTxMode;
+  }
+  if ($('bcx-tilt-pill')) {
+    const showTilt = skyMode && !isDesktopNoTouch && ('DeviceOrientationEvent' in window);
+    $('bcx-tilt-pill').hidden = !showTilt;
+    if (!skyMode && skyGyroEnabled) stopSkyGyro();
   }
   if (isCardMode) {
     $('bcx-cb-life').textContent = '🛡️'.repeat(shields) + '💔'.repeat(Math.max(0, maxShields - shields));
@@ -3308,6 +3315,82 @@ function wireEvents() {
     },
     onStateChange: () => {
       syncMicUi();
+
+  // --- Mobile-Only Gyro / Tilt Steering for Sky Strike ---
+  skyGyroEnabled = false;
+  let skyGyroBaseX = null;
+  let skyGyroBaseY = null;
+  const syncTiltPill = () => {
+    const p = $('bcx-tilt-pill');
+    if (!p) return;
+    p.classList.toggle('is-active', skyGyroEnabled);
+    p.textContent = skyGyroEnabled ? '🧭 TILT ON' : '🧭 TILT';
+  };
+  const onSkyDeviceOrientation = (e) => {
+    if (!skyGyroEnabled || !isSkyStrikeMode()) return;
+    if (e.gamma === null || e.beta === null) return;
+    const angle = (screen.orientation && typeof screen.orientation.angle === 'number')
+      ? screen.orientation.angle
+      : (typeof window.orientation === 'number' ? window.orientation : 0);
+    // Map device tilt axes consistently across portrait and landscape orientations
+    let rawX = e.gamma;
+    let rawY = e.beta;
+    if (angle === 90) {
+      rawX = e.beta;
+      rawY = -e.gamma;
+    } else if (angle === -90 || angle === 270) {
+      rawX = -e.beta;
+      rawY = e.gamma;
+    } else if (angle === 180) {
+      rawX = -e.gamma;
+      rawY = -e.beta;
+    }
+    // Auto-zero to the player's natural holding posture on first reading
+    if (skyGyroBaseX === null || skyGyroBaseY === null) {
+      skyGyroBaseX = rawX;
+      skyGyroBaseY = rawY;
+    }
+    const dx = rawX - skyGyroBaseX;
+    const dy = rawY - skyGyroBaseY;
+    const dead = 3.5;
+    const mapAxis = (deg, maxDeg) => {
+      if (Math.abs(deg) <= dead) return 0;
+      const sign = deg < 0 ? -1 : 1;
+      return sign * Math.min(1, (Math.abs(deg) - dead) / Math.max(1, maxDeg - dead));
+    };
+    const tx = mapAxis(dx, 24);
+    const ty = mapAxis(dy, 20);
+    skyStrike.setTilt(true, tx, ty);
+  };
+  stopSkyGyro = () => {
+    skyGyroEnabled = false;
+    skyGyroBaseX = null;
+    skyGyroBaseY = null;
+    window.removeEventListener('deviceorientation', onSkyDeviceOrientation);
+    skyStrike.setTilt(false, 0, 0);
+    syncTiltPill();
+  };
+  async function startSkyGyro() {
+    if (!('DeviceOrientationEvent' in window)) return;
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') return;
+      } catch {
+        return;
+      }
+    }
+    skyGyroBaseX = null;
+    skyGyroBaseY = null;
+    skyGyroEnabled = true;
+    window.addEventListener('deviceorientation', onSkyDeviceOrientation);
+    skyStrike.setTilt(true, 0, 0);
+    syncTiltPill();
+  }
+  $('bcx-tilt-pill')?.addEventListener('click', () => {
+    if (skyGyroEnabled) stopSkyGyro();
+    else startSkyGyro();
+  });
       if (W) syncHudAndKeys();
     },
     onError: (msg) => {
