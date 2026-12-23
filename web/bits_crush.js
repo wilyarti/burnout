@@ -681,6 +681,8 @@ function setCwLamp(on) {
   if (led) led.classList.toggle('is-cw-lit', on);
   if (rep) rep.classList.toggle('is-cw-lit', on);
 }
+let cwRxQueueEnd = 0;
+let cwRxQueuedCount = 0;
 function stopActiveCw() {
   while (activeCwNodes.length) {
     const n = activeCwNodes.pop();
@@ -689,6 +691,8 @@ function stopActiveCw() {
   while (activeCwTimers.length) {
     clearTimeout(activeCwTimers.pop());
   }
+  cwRxQueueEnd = 0;
+  cwRxQueuedCount = 0;
   setCwLamp(false);
 }
 function getMorseUnitSec() {
@@ -943,19 +947,39 @@ function drainSfxQueue() {
         cwTxKeyerPulse(true);
         break;
       }
-      case 23: { // MORSE_PLAY: strict ITU 1:3:1 600 Hz CW broadcast at selected speed
-        stopActiveCw();
+      case 23: { // MORSE_PLAY: strict ITU-R M.1677 buffered queue (1:3:1 intra-char, 3u inter-char gap)
+        const ac = ensureAudio();
         const mLen = (arg1 >>> 8) & 7;
         const mBits = arg1 & 0xFF;
-        const vol = W.bcw_game_mode() === MODE_MORSE_RX ? 0.56 : 0.38;
+        const isRx = W.bcw_game_mode() === MODE_MORSE_RX;
+        const vol = isRx ? 0.56 : 0.38;
         const unit = getMorseUnitSec();
-        let off = 0.03;
+        const interCharGap = unit * 3; // Mil-spec / ITU-R M.1677 character spacing
+        if (!ac) break;
+        const now = ac.currentTime;
+        // Reset queue cleanly if idle or expired
+        if (cwRxQueueEnd <= now + 0.01) {
+          cwRxQueueEnd = now + 0.03;
+          cwRxQueuedCount = 0;
+        }
+        // Cap buffer depth to 2 queued characters so audio stays responsive (never stacks a huge backlog)
+        if (isRx && cwRxQueuedCount >= 2) {
+          break;
+        }
+        let off = cwRxQueueEnd - now;
         for (let b = 0; b < mLen; b++) {
           const isDah = ((mBits >> (mLen - 1 - b)) & 1) !== 0;
           const dur = isDah ? unit * 3 : unit;
           cwPulse(dur, vol, off);
-          off += dur + unit;
+          off += dur + (b + 1 < mLen ? unit : 0);
         }
+        // Reserve full ITU-R 3-unit silence gap after the final element before next char can start
+        cwRxQueueEnd = now + off + interCharGap;
+        cwRxQueuedCount++;
+        const decTimer = setTimeout(() => {
+          if (cwRxQueuedCount > 0) cwRxQueuedCount--;
+        }, Math.max(20, Math.round((off + interCharGap) * 1000)));
+        activeCwTimers.push(decTimer);
         break;
       }
       case 24: // SHIFT_SLIDE (crisp mechanical barrel-shift click)
