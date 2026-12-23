@@ -25,8 +25,10 @@ type Server struct {
 	store    *Store
 	auth     *AuthClient
 	hmacKey  []byte
-	rlMu     sync.Mutex
-	rlHits   map[string][]time.Time
+	rlMu         sync.Mutex
+	rlHits       map[string][]time.Time
+	econMu       sync.Mutex
+	econCooldown map[string]time.Time
 }
 
 func main() {
@@ -66,7 +68,8 @@ func main() {
 		store:    store,
 		auth:     NewAuthClient(*authdURL),
 		hmacKey:  hmacKey,
-		rlHits:   make(map[string][]time.Time),
+		rlHits:       make(map[string][]time.Time),
+		econCooldown: make(map[string]time.Time),
 	}
 
 	mux := http.NewServeMux()
@@ -100,6 +103,14 @@ func main() {
 	// Generic multi-game leaderboards
 	mux.HandleFunc("POST /api/scores", srv.handlePostScore)
 	mux.HandleFunc("GET /api/scores/{game}/{board}", srv.handleGetScores)
+
+	// Server-authoritative Bits Crush economy, loot crates, slots & power-ups
+	mux.HandleFunc("GET /api/economy", srv.handleGetEconomy)
+	mux.HandleFunc("POST /api/economy/crate/open", srv.handleOpenCrate)
+	mux.HandleFunc("POST /api/economy/crate/buy", srv.handleBuyCrate)
+	mux.HandleFunc("POST /api/economy/slot/spin", srv.handleSpinSlots)
+	mux.HandleFunc("POST /api/economy/powerup/use", srv.handleUsePowerup)
+	mux.HandleFunc("POST /api/economy/run/reward", srv.handleClaimRunReward)
 
 	// Authoritative Bits Crush WASM-verified runs & replays
 	mux.HandleFunc("POST /api/runs/start", srv.handleStartRun)
@@ -577,11 +588,36 @@ func (s *Server) handleSubmitRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
+	var econ *UserEconomy
+	if userID > 0 {
+		coinsAward := verified.Score/120 + verified.Level*18 + verified.Gatekeepers*25
+		if coinsAward > 400 {
+			coinsAward = 400
+		}
+		cratesAward := verified.Gatekeepers
+		if cratesAward > 3 {
+			cratesAward = 3
+		}
+		spinsAward := uint32(0)
+		if verified.Gatekeepers >= 1 {
+			spinsAward = 1
+		} else if verified.Level >= 3 && verified.Score >= 1500 {
+			spinsAward = 1
+		}
+		if e, eErr := s.store.AwardRunRewards(userID, coinsAward, cratesAward, spinsAward); eErr == nil {
+			econ = e
+		}
+	}
+
+	resp := map[string]any{
 		"verified":  true,
 		"replay_id": replayID,
 		"result":    verified,
-	})
+	}
+	if econ != nil {
+		resp["economy"] = econ
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {

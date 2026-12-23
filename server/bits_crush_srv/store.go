@@ -258,6 +258,21 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			INDEX idx_tel_user_time (user_id, created_at DESC),
 			INDEX idx_tel_game_type (game_id, event_type, created_at DESC)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS user_economy (
+			user_id             INT UNSIGNED NOT NULL PRIMARY KEY,
+			economy_version     INT UNSIGNED NOT NULL DEFAULT 2,
+			coins               INT UNSIGNED NOT NULL DEFAULT 60,
+			spins               INT UNSIGNED NOT NULL DEFAULT 1,
+			crates              INT UNSIGNED NOT NULL DEFAULT 1,
+			passives_mask       INT UNSIGNED NOT NULL DEFAULT 0,
+			total_crates_opened INT UNSIGNED NOT NULL DEFAULT 0,
+			pwr_emp             INT UNSIGNED NOT NULL DEFAULT 1,
+			pwr_freeze          INT UNSIGNED NOT NULL DEFAULT 1,
+			pwr_zap             INT UNSIGNED NOT NULL DEFAULT 1,
+			pwr_fever           INT UNSIGNED NOT NULL DEFAULT 0,
+			updated_at          BIGINT NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 
 	for _, q := range stmts {
