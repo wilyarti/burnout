@@ -6,7 +6,7 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.280';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.282';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -6598,7 +6598,7 @@ function renderHangar() {
     for (const pl of SKY_HANGAR_CATALOG.planes) {
       const owned = hangarState.ownedPlanes.includes(pl.id);
       const eq = hangarState.plane === pl.id;
-      const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${pl.cost}`);
+      const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${pl.cost.toLocaleString()}`);
       grid.appendChild(makeHgCard(pl.name, pl.desc, lbl, eq || (!owned && coins < pl.cost), eq, '', () => {
         if (owned) { hangarState.plane = pl.id; saveHangar(); renderHangar(); }
         else if (spendCoins(pl.cost)) { hangarState.ownedPlanes.push(pl.id); hangarState.plane = pl.id; saveHangar(); renderHangar(); }
@@ -6644,7 +6644,7 @@ function renderHangar() {
         const eq = hangarState[sec.eqKey] === it.id;
         const sw = it.color || (it.colors ? it.colors[0] : '');
         const desc = it.desc || (it.label ? `Tag: ${it.label}` : (it.colors ? 'Custom exhaust bloom' : 'Animated ship aura'));
-        const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${it.cost}`);
+        const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${it.cost.toLocaleString()}`);
         grid.appendChild(makeHgCard(it.name, desc, lbl, eq || (!owned && coins < it.cost), eq, sw, () => {
           if (owned) { hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
           else if (spendCoins(it.cost)) { hangarState[sec.ownedKey].push(it.id); hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }

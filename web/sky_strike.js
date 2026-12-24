@@ -25,11 +25,15 @@ const ARM_CODES = ['E', 'T', 'A', 'N', 'I', 'M'];
 
 export const SKY_HANGAR_CATALOG = {
   planes: [
-    { id: 'viper',    name: 'VIPER-1',   cost: 0,    desc: 'Balanced interceptor',          sprite: 'assets/sky_planes/viper.png',    col: 0, row: 1, speedMult: 1.00, shieldBonus: 0, fireMult: 1.00, bombDmg: 1 },
-    { id: 'sparrow',  name: 'SPARROW-X', cost: 120,  desc: '+18% speed · +12% fire rate',   sprite: 'assets/sky_planes/sparrow.png',  col: 0, row: 2, speedMult: 1.18, shieldBonus: 0, fireMult: 1.12, bombDmg: 1 },
-    { id: 'falcon',   name: 'FALCON-9',  cost: 320,  desc: '+1 shield · +0.5 bomb dmg',     sprite: 'assets/sky_planes/falcon.png',   col: 0, row: 0, speedMult: 1.08, shieldBonus: 1, fireMult: 1.10, bombDmg: 1.5 },
-    { id: 'valkyrie', name: 'VALKYRIE',  cost: 650,  desc: '+2 shields · +25% fire rate',   sprite: 'assets/sky_planes/valkyrie.png', col: 2, row: 2, speedMult: 1.12, shieldBonus: 2, fireMult: 1.25, bombDmg: 1.5 },
-    { id: 'hyperion', name: 'HYPERION',  cost: 1200, desc: '+2 shields · +40% ROF · 2× dmg', sprite: 'assets/sky_planes/hyperion.png', col: 3, row: 0, speedMult: 1.24, shieldBonus: 2, fireMult: 1.40, bombDmg: 2 },
+    { id: 'viper',     name: 'VIPER-1',      cost: 0,     desc: 'Balanced starter interceptor',       sprite: 'assets/sky_planes/viper.png',     col: 0, row: 1, speedMult: 1.00, shieldBonus: 0, fireMult: 1.00, bombDmg: 1 },
+    { id: 'sparrow',   name: 'SPARROW-X',    cost: 450,   desc: '+18% speed · +12% fire rate',        sprite: 'assets/sky_planes/sparrow.png',   col: 0, row: 2, speedMult: 1.18, shieldBonus: 0, fireMult: 1.12, bombDmg: 1 },
+    { id: 'falcon',    name: 'FALCON-9',     cost: 1200,  desc: '+1 shield · +0.5 bomb dmg',          sprite: 'assets/sky_planes/falcon.png',    col: 0, row: 0, speedMult: 1.08, shieldBonus: 1, fireMult: 1.10, bombDmg: 1.5 },
+    { id: 'valkyrie',  name: 'VALKYRIE',     cost: 2800,  desc: '+2 shields · +25% fire rate',        sprite: 'assets/sky_planes/valkyrie.png',  col: 2, row: 2, speedMult: 1.12, shieldBonus: 2, fireMult: 1.25, bombDmg: 1.5 },
+    { id: 'hyperion',  name: 'HYPERION',     cost: 5500,  desc: '+2 shields · +40% ROF · 2× dmg',     sprite: 'assets/sky_planes/hyperion.png',  col: 3, row: 0, speedMult: 1.24, shieldBonus: 2, fireMult: 1.40, bombDmg: 2 },
+    { id: 'spectre',   name: 'SPECTRE-7',    cost: 9500,  desc: '+3 shields · +45% ROF · 2.5× dmg',   sprite: 'assets/sky_planes/spectre.png',   col: 3, row: 0, speedMult: 1.22, shieldBonus: 3, fireMult: 1.45, bombDmg: 2.5 },
+    { id: 'seraphim',  name: 'SERAPHIM',     cost: 16000, desc: '+3 shields · +28% spd · 3× dmg',     sprite: 'assets/sky_planes/seraphim.png',  col: 3, row: 0, speedMult: 1.28, shieldBonus: 3, fireMult: 1.55, bombDmg: 3 },
+    { id: 'leviathan', name: 'LEVIATHAN',    cost: 28000, desc: '+4 shields · heavy gunship · 3.5×',  sprite: 'assets/sky_planes/leviathan.png', col: 3, row: 0, speedMult: 1.16, shieldBonus: 4, fireMult: 1.50, bombDmg: 3.5 },
+    { id: 'archon',    name: 'ARCHON-OMEGA', cost: 50000, desc: '+5 shields · +70% ROF · 4× apex',    sprite: 'assets/sky_planes/archon.png',    col: 3, row: 0, speedMult: 1.32, shieldBonus: 5, fireMult: 1.70, bombDmg: 4 },
   ],
   skills: [
     { id: 'shields',   branch: 'ARMOUR', name: 'Reinforced Hull', desc: '+1 Max Shield per rank',            costs: [60, 140, 260, 420] },
@@ -409,20 +413,20 @@ export function createSkyStrikeEngine(hooks = {}) {
   const customPlaneImgs = new Map();
   const customSkySprites = new Map();
   const SKY_SPRITE_URLS = {
-    turret:         './assets/sky_planes/turret.png?v=20261224.273',
-    enemy_air:      './assets/sky_planes/enemy_air.png?v=20261224.273',
-    boss:           './assets/sky_planes/boss.png?v=20261224.273',
-    bomb:           './assets/sky_planes/bomb.png?v=20261224.273',
-    exhaust:        './assets/sky_planes/exhaust.png?v=20261224.273',
-    terrain_canyon: './assets/sky_planes/terrain_canyon.png?v=20261224.273',
-    terrain_atoll:  './assets/sky_planes/terrain_atoll.png?v=20261224.273',
+    turret:         './assets/sky_planes/turret.png?v=20261224.282',
+    enemy_air:      './assets/sky_planes/enemy_air.png?v=20261224.282',
+    boss:           './assets/sky_planes/boss.png?v=20261224.282',
+    bomb:           './assets/sky_planes/bomb.png?v=20261224.282',
+    exhaust:        './assets/sky_planes/exhaust.png?v=20261224.282',
+    terrain_canyon: './assets/sky_planes/terrain_canyon.png?v=20261224.282',
+    terrain_atoll:  './assets/sky_planes/terrain_atoll.png?v=20261224.282',
   };
   if (typeof Image !== 'undefined') {
     for (const pl of SKY_HANGAR_CATALOG.planes) {
       if (!pl.sprite) continue;
       const img = new Image();
       img.decoding = 'async';
-      img.src = pl.sprite + '?v=20261224.273';
+      img.src = pl.sprite + '?v=20261224.282';
       customPlaneImgs.set(pl.id, img);
     }
     for (const [key, url] of Object.entries(SKY_SPRITE_URLS)) {
@@ -3272,7 +3276,7 @@ export function createSkyStrikeEngine(hooks = {}) {
           drawPlayerAura(ctx, _sk.id, state.px, state.py, state.timeMs);
         }
         const _boost = (state.feverMs > 0 || state.weaponTier >= 4) ? 1.28 : 1.0;
-        const _twinJet = (_pl.id === 'falcon' || _pl.id === 'valkyrie' || _pl.id === 'hyperion');
+        const _twinJet = (_pl.id !== 'viper' && _pl.id !== 'sparrow');
         if (_twinJet) {
           drawExhaustPlume(ctx, state.px - 9, state.py + 22, 16 * _boost, 24 * _boost, false, 0.92);
           drawExhaustPlume(ctx, state.px + 9, state.py + 22, 16 * _boost, 24 * _boost, false, 0.92);
