@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261224.257">
-<script type="module" src="bits_crush.js?v=20261224.262"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261224.263">
+<script type="module" src="bits_crush.js?v=20261224.263"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -366,7 +366,7 @@
 <div id="bcx-keys-modal" class="bcx-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bcx-keys-title">
   <div class="bcx-modal-card bcx-keys-card">
     <div class="bcx-modal-head">
-      <h2 id="bcx-keys-title">🎮 CONFIG KEYS · P1 &amp; P2</h2>
+      <h2 id="bcx-keys-title">🎮 CONFIG KEYS</h2>
       <button id="bcx-keys-close" class="bcx-pill" type="button" aria-label="Close config">✕</button>
     </div>
     <div id="bcx-mp-setup-mode" class="bcx-mp-setup-mode" hidden>
@@ -382,7 +382,7 @@
     </div>
     <div id="bcx-gp-status" class="bcx-gp-status">Scanning USB / Bluetooth controllers… Press any button on your NES pad to wake it.</div>
     <div id="bcx-keys-prompt" class="bcx-keys-prompt" hidden></div>
-    <div class="bcx-keys-cols">
+    <div id="bcx-keys-cols" class="bcx-keys-cols is-single">
       <section class="bcx-keys-col" aria-label="Player 1 setup">
         <div class="bcx-keys-col-head">
           <span class="bcx-mp-tag bcx-mp-tag-p1">PLAYER 1</span>
@@ -392,7 +392,7 @@
         </div>
         <div id="bcx-bind-list-p1" class="bcx-bind-list"></div>
       </section>
-      <section class="bcx-keys-col" aria-label="Player 2 setup">
+      <section id="bcx-keys-col-p2" class="bcx-keys-col" aria-label="Player 2 setup" hidden>
         <div class="bcx-keys-col-head">
           <span class="bcx-mp-tag bcx-mp-tag-p2">PLAYER 2</span>
           <select id="bcx-mp-user-2" class="bcx-mp-select bcx-mp-only-ctrl" aria-label="Player 2 profile" hidden></select>
@@ -490,7 +490,7 @@
       </div>
       <div id="bcx-set-keys-row" class="bcx-set-row">
         <span class="bcx-set-lbl">Keys &amp; NES Pads</span>
-        <button id="bcx-set-keys-btn" class="bcx-pill bcx-set-btn" type="button">🎮 Config P1/P2</button>
+        <button id="bcx-set-keys-btn" class="bcx-pill bcx-set-btn" type="button">🎮 Config Keys</button>
       </div>
     </div>
     <div class="bcx-set-actions">

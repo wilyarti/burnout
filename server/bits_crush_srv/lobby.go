@@ -55,6 +55,13 @@ func (p *LobbyPlayer) sendJSON(v any) {
 	_ = p.conn.WriteJSON(v)
 }
 
+func (p *LobbyPlayer) sendBinary(data []byte) {
+	p.sendMu.Lock()
+	defer p.sendMu.Unlock()
+	_ = p.conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+	_ = p.conn.WriteMessage(websocket.BinaryMessage, data)
+}
+
 type Room struct {
 	Code      string         `json:"code"`
 	Mode      uint32         `json:"mode"`
@@ -187,13 +194,20 @@ type RoomSummary struct {
 }
 
 type LobbyHub struct {
-	mu    sync.Mutex
-	rooms map[string]*Room
-	auth  *AuthClient
+	mu     sync.Mutex
+	rooms  map[string]*Room
+	auth   *AuthClient
+	bpnUDP *BpnUDPServer
 }
 
 func NewLobbyHub(auth *AuthClient) *LobbyHub {
 	return &LobbyHub{rooms: make(map[string]*Room), auth: auth}
+}
+
+func (h *LobbyHub) SetUDPServer(u *BpnUDPServer) {
+	h.mu.Lock()
+	h.bpnUDP = u
+	h.mu.Unlock()
 }
 
 func randCode(n int) string {
@@ -270,9 +284,18 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 
 	conn.SetReadLimit(64 << 10)
 	for {
-		_, raw, err := conn.ReadMessage()
+		msgType, raw, err := conn.ReadMessage()
 		if err != nil {
 			return
+		}
+		if msgType == websocket.BinaryMessage {
+			if currentRoom != nil {
+				h.broadcastBinaryRoom(currentRoom.Code, player.ID, raw)
+				if h.bpnUDP != nil {
+					h.bpnUDP.relayFromWS(currentRoom.Code, raw)
+				}
+			}
+			continue
 		}
 		var msg map[string]any
 		if err := json.Unmarshal(raw, &msg); err != nil {
@@ -773,6 +796,25 @@ func (h *LobbyHub) broadcastOthers(room *Room, skipID string, payload any) {
 	for _, p := range targets {
 		if p.ID != skipID {
 			p.sendJSON(payload)
+		}
+	}
+}
+
+func (h *LobbyHub) broadcastBinaryRoom(roomCode, excludePlayerID string, data []byte) {
+	if roomCode == "" || len(data) == 0 {
+		return
+	}
+	h.mu.Lock()
+	room := h.rooms[roomCode]
+	if room == nil {
+		h.mu.Unlock()
+		return
+	}
+	targets := append([]*LobbyPlayer(nil), room.Players...)
+	h.mu.Unlock()
+	for _, p := range targets {
+		if excludePlayerID == "" || p.ID != excludePlayerID {
+			p.sendBinary(data)
 		}
 	}
 }

@@ -33,6 +33,7 @@ type Server struct {
 
 func main() {
 	addr := flag.String("addr", "127.0.0.1:8095", "HTTP listen address")
+	udpAddr := flag.String("udp", ":8096", "BPN1 public UDP relay listen address (empty to disable)")
 	wasmPath := flag.String("wasm", "../../web/bits_crush.wasm", "Path to bits_crush.wasm")
 	mysqlDSN := flag.String("dsn", os.Getenv("BITS_CRUSH_MYSQL_DSN"), "MySQL DSN (or BITS_CRUSH_MYSQL_DSN env)")
 	authdURL := flag.String("authd", os.Getenv("CH_AUTHD_URL"), "Local ch-authd HTTP base URL (default http://127.0.0.1:8080)")
@@ -120,6 +121,17 @@ func main() {
 
 	lobby := NewLobbyHub(srv.auth)
 	mux.HandleFunc("GET /ws/lobby", lobby.HandleWS)
+
+	bpnUDP := NewBpnUDPServer(lobby, srv.auth)
+	lobby.SetUDPServer(bpnUDP)
+	mux.HandleFunc("POST /api/net/session", bpnUDP.HandleMintSession)
+	if *udpAddr != "" {
+		if err := bpnUDP.Start(*udpAddr); err != nil {
+			log.Printf("WARN: BPN1 UDP relay failed to bind %s: %v", *udpAddr, err)
+		} else {
+			defer bpnUDP.Close()
+		}
+	}
 
 	if *webDir != "" {
 		mux.Handle("/", http.FileServer(http.Dir(*webDir)))

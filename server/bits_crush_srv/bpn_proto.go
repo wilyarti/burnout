@@ -1,11 +1,12 @@
 // BURNOUT Protocol Net v1 (BPN1) — Go Binary Wire Codec.
-// Byte-for-byte match with core/bpn_proto.h and web/bpn_proto.js.
-// Zero reflection, little-endian, safe for both UDP (R36S) and WebSocket BinaryMessage (WASM/JS).
+// Byte-for-byte match with core/bpn_proto.h (CH40-style 8-byte outer tag,
+// constant-time verify, and 64-packet sliding replay window) and web/bpn_proto.js.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 package main
 
 import (
+	"crypto/subtle"
 	"encoding/binary"
 	"errors"
 	"hash/crc32"
@@ -17,6 +18,7 @@ const (
 	BpnVersion   = 1
 	BpnMaxMTU    = 1200
 	BpnTagBytes  = 8
+	BpnKeyBytes  = 32
 	BpnHeaderLen = 16
 
 	BpnFlagTagged   uint8 = 0x01
@@ -53,7 +55,9 @@ const (
 var (
 	ErrBpnTooShort = errors.New("bpn: packet too short")
 	ErrBpnBadMagic = errors.New("bpn: invalid magic or version")
-	ErrBpnBadCRC   = errors.New("bpn: CRC32 mismatch")
+	ErrBpnBadTag   = errors.New("bpn: CRC32 or auth tag mismatch")
+	ErrBpnNoKey    = errors.New("bpn: missing hop_key for authenticated packet")
+	ErrBpnReplay   = errors.New("bpn: duplicate or stale sequence")
 )
 
 type BpnHeader struct {
@@ -64,6 +68,36 @@ type BpnHeader struct {
 	SessionID uint32
 	Seq       uint32
 }
+
+// BpnReplayWindow mirrors CH40's 64-packet sliding replay window (mn_replay_accept).
+// Call Accept ONLY after the outer tag has been verified in constant time.
+type BpnReplayWindow struct {
+	win uint64
+	hi  uint32
+}
+
+func (r *BpnReplayWindow) Accept(seq uint32) bool {
+	d := int32(seq - r.hi)
+	if d > 0 {
+		if d >= 64 {
+			r.win = 1
+		} else {
+			r.win = (r.win << uint32(d)) | 1
+		}
+		r.hi = seq
+		return true
+	}
+	back := uint32(-d)
+	if back >= 64 || ((r.win>>back)&1) != 0 {
+		return false
+	}
+	r.win |= 1 << back
+	return true
+}
+
+// BpnTagFunc computes an 8-byte keyed BLAKE2b tag over frame bytes using the 32-byte hop_key
+// issued by ch-auth (plug in golang.org/x/crypto/blake2b.New(8, hopKey) when wiring UDP).
+type BpnTagFunc func(hopKey []byte, frame []byte) [BpnTagBytes]byte
 
 type BpnUserStats struct {
 	Score       uint32
@@ -78,17 +112,17 @@ type BpnUserStats struct {
 }
 
 type BpnSkyWing struct {
-	X           uint16
-	Y           uint16
-	VX          int16
-	VY          int16
-	Bank        int8
-	Shields     uint8
-	MaxShields  uint8
-	WeaponTier  uint8
-	Alive       bool
-	Fever       bool
-	Morse       string
+	X          uint16
+	Y          uint16
+	VX         int16
+	VY         int16
+	Bank       int8
+	Shields    uint8
+	MaxShields uint8
+	WeaponTier uint8
+	Alive      bool
+	Fever      bool
+	Morse      string
 }
 
 type BpnSkyShot struct {
@@ -102,11 +136,9 @@ type BpnSkyShot struct {
 	ColorRGBA uint32
 }
 
-func BpnSeqNewer(incoming, last uint32) bool {
-	return int32(incoming-last) > 0
-}
-
-func BpnDecodeHeader(buf []byte) (hdr BpnHeader, payload []byte, err error) {
+// BpnDecodeHeader validates magic/version, then constant-time checks the trailing 8B tag.
+// If the packet carries BpnFlagHMACAuth, hopKey and tagFn must both be provided.
+func BpnDecodeHeader(buf []byte, hopKey []byte, tagFn BpnTagFunc) (hdr BpnHeader, payload []byte, err error) {
 	if len(buf) < BpnHeaderLen {
 		return hdr, nil, ErrBpnTooShort
 	}
@@ -127,20 +159,32 @@ func BpnDecodeHeader(buf []byte) (hdr BpnHeader, payload []byte, err error) {
 			return hdr, nil, ErrBpnTooShort
 		}
 		end = len(buf) - BpnTagBytes
-		if hdr.Flags&BpnFlagHMACAuth == 0 {
+		if hdr.Flags&BpnFlagHMACAuth != 0 {
+			if len(hopKey) != BpnKeyBytes || tagFn == nil {
+				return hdr, nil, ErrBpnNoKey
+			}
+			exp := tagFn(hopKey, buf[:end])
+			if subtle.ConstantTimeCompare(exp[:], buf[end:end+BpnTagBytes]) != 1 {
+				return hdr, nil, ErrBpnBadTag
+			}
+		} else {
 			got := binary.LittleEndian.Uint32(buf[end : end+4])
 			exp := crc32.ChecksumIEEE(buf[:end])
 			if got != exp {
-				return hdr, nil, ErrBpnBadCRC
+				return hdr, nil, ErrBpnBadTag
 			}
 		}
 	}
 	return hdr, buf[BpnHeaderLen:end], nil
 }
 
-func BpnEncodeFrame(hdr BpnHeader, payload []byte, addCRCTag bool) []byte {
+func BpnEncodeFrame(hdr BpnHeader, payload []byte, addCRCTag bool, hopKey []byte, tagFn BpnTagFunc) []byte {
+	useMAC := len(hopKey) == BpnKeyBytes && tagFn != nil
 	tagLen := 0
-	if addCRCTag {
+	if useMAC {
+		tagLen = BpnTagBytes
+		hdr.Flags |= BpnFlagTagged | BpnFlagHMACAuth
+	} else if addCRCTag {
 		tagLen = BpnTagBytes
 		hdr.Flags |= BpnFlagTagged
 	}
@@ -156,7 +200,10 @@ func BpnEncodeFrame(hdr BpnHeader, payload []byte, addCRCTag bool) []byte {
 	binary.LittleEndian.PutUint32(out[8:12], hdr.SessionID)
 	binary.LittleEndian.PutUint32(out[12:16], hdr.Seq)
 	copy(out[BpnHeaderLen:], payload)
-	if addCRCTag {
+	if useMAC {
+		tag := tagFn(hopKey, out[:BpnHeaderLen+len(payload)])
+		copy(out[BpnHeaderLen+len(payload):], tag[:])
+	} else if addCRCTag {
 		sum := crc32.ChecksumIEEE(out[:BpnHeaderLen+len(payload)])
 		binary.LittleEndian.PutUint32(out[BpnHeaderLen+len(payload):], sum)
 	}
