@@ -42,12 +42,13 @@ html, body {
 }
 
 .bb-app {
-  max-width: 600px;
+  width: 100%;
+  max-width: min(1160px, 96vw);
   margin: 0 auto;
-  padding: max(8px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom));
+  padding: max(10px, env(safe-area-inset-top)) clamp(10px, 2vw, 22px) max(12px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   min-height: 100dvh;
 }
 
@@ -56,15 +57,16 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  flex-wrap: nowrap;
+  gap: 6px 8px;
+  flex-wrap: wrap;
 }
 
 .bb-brand {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: max-content;
 }
 
 .bb-logo {
@@ -855,4 +857,23 @@ html, body {
   .bb-hyper-wrap.is-hyper,
   .bb-hyper-wrap.is-hyper .bb-hyper-fill,
   .bb-key.is-shake { animation: none; }
+}
+
+/* ---------- Responsive Web Scaling (Tablet & Desktop) ---------- */
+.bb-stage {
+  flex: 1 1 auto;
+  min-height: clamp(240px, 46vh, 620px);
+}
+
+@media (min-width: 820px) {
+  .bb-logo { font-size: 19px; }
+  .bb-keys-grid { gap: 10px; }
+  .bb-key {
+    height: clamp(88px, 12vh, 114px);
+    padding: 10px 4px;
+    border-radius: 16px;
+  }
+  .bb-key-val { font-size: 28px; }
+  .bb-key-bit { font-size: 13px; }
+  .bb-ov-card { max-width: 540px; padding: 22px; }
 }

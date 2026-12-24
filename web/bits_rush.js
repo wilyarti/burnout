@@ -398,7 +398,8 @@ function resizeCanvas() {
   const rect = elStage.getBoundingClientRect();
   if (!rect.width) return;
   cw = Math.round(rect.width);
-  const availH = Math.max(210, Math.min(350, Math.round(window.innerHeight * 0.37)));
+  const stageH = Math.round(rect.height || 0);
+  const availH = stageH >= 240 ? Math.min(640, stageH) : Math.max(240, Math.min(600, Math.round(window.innerHeight * 0.50)));
   ch = Math.max(210, Math.round(rect.height || availH));
   dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.round(cw * dpr);
