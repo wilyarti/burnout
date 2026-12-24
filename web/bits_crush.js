@@ -3,7 +3,7 @@
 // Strict CSP compliant (zero innerHTML, zero inline styles, zero TTS/speechSynthesis).
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { createVoiceChatController } from './voice_chat.js?v=20261222.235';
+import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
@@ -6409,7 +6409,8 @@ function wireOnlineLobbyEvents() {
     const mode = Number($('bcx-lobby-mode')?.value) || 0;
     const rawRule = $('bcx-lobby-rules')?.value;
     const rules = (rawRule === 'versus' || rawRule === 'koth' || rawRule === 'coop') ? rawRule : 'race';
-    sendLobby({ type: 'create', name: activePlayerName || 'Guest', mode, rules });
+    const voice_enabled = Boolean($('bcx-lobby-voice-chk')?.checked);
+    sendLobby({ type: 'create', name: activePlayerName || 'Guest', mode, rules, voice_enabled });
   });
   $('bcx-lobby-join-btn')?.addEventListener('click', () => {
     const code = ($('bcx-lobby-code-in')?.value || '').trim().toUpperCase();
@@ -6604,8 +6605,36 @@ function closeHangarModal() {
   if (m) m.hidden = true;
 }
 
+function setZenFullscreen(on) {
+  const enable = Boolean(on);
+  document.body.classList.toggle('bcx-zen-fs', enable);
+  const exitBtn = $('bcx-fs-exit');
+  if (exitBtn) exitBtn.hidden = !enable;
+  if (enable) {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    }
+  } else if (document.fullscreenElement) {
+    document.exitFullscreen?.().catch(() => {});
+  }
+  requestAnimationFrame(() => resizeStage());
+}
+
 function wireHangarEvents() {
   $('bcx-hangar-btn')?.addEventListener('click', openHangarModal);
+  $('bcx-ov-hangar-btn')?.addEventListener('click', openHangarModal);
+  $('bcx-fs-btn')?.addEventListener('click', () => {
+    setZenFullscreen(!document.body.classList.contains('bcx-zen-fs'));
+  });
+  $('bcx-fs-exit')?.addEventListener('click', () => setZenFullscreen(false));
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement && document.body.classList.contains('bcx-zen-fs')) {
+      document.body.classList.remove('bcx-zen-fs');
+      const exitBtn = $('bcx-fs-exit');
+      if (exitBtn) exitBtn.hidden = true;
+      requestAnimationFrame(() => resizeStage());
+    }
+  });
   $('bcx-hangar-close')?.addEventListener('click', closeHangarModal);
   $('bcx-hangar-modal')?.addEventListener('click', (e) => {
     if (e.target === $('bcx-hangar-modal')) closeHangarModal();
