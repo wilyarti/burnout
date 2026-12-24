@@ -1400,7 +1400,12 @@ function executeSkyKeyAction(action, isDown) {
     skyStrike.tapMorse(1);
     triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
   } else if (action === 'submit') {
-    skyStrike.commitMorseBuffer();
+    if (skyStrike.state.groundGunArmed && !skyStrike.state.morseBuf) {
+      skyStrike.setBombKey(true);
+      skyStrike.fireGroundBomb();
+    } else {
+      skyStrike.commitMorseBuffer();
+    }
   } else if (action === 'clear') {
     skyStrike.clearMorseBuffer();
   } else if (action === 'pwr0') {
