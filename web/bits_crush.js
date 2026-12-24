@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.273';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.274';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -3140,7 +3140,7 @@ function wireEvents() {
                 const p = PASSIVE_DEFS[data.reward.passive_index];
                 rev.textContent = `🎉 UNLOCKED PERMANENT PASSIVE: ${p.icon} ${p.name} — ${p.desc}`;
               } else {
-                rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +2 EMP, +1 Freeze, +1 Zap, +1 Fever, +140 Coins & +1 Spin!';
+                rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +1 EMP, +1 Freeze, +1 Zap, +1 Fever & +45 Coins!';
               }
             } else {
               if (data && data.economy) applyServerEconomy(data.economy, true);
@@ -3171,7 +3171,7 @@ function wireEvents() {
             const p = PASSIVE_DEFS[idx];
             rev.textContent = `🎉 UNLOCKED PERMANENT PASSIVE: ${p.icon} ${p.name} — ${p.desc}`;
           } else {
-            rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +2 EMP, +1 Freeze, +1 Zap, +1 Fever, +140 Coins & +1 Spin!';
+            rev.textContent = '🎉 MEGA POWER PACK UNLOCKED! +1 EMP, +1 Freeze, +1 Zap, +1 Fever & +45 Coins!';
           }
         }
       }
