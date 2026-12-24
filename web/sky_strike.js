@@ -40,12 +40,21 @@ export const SKY_HANGAR_CATALOG = {
     { id: 'spread',    branch: 'GUN',    name: 'Multi-Pod Rack',  desc: 'Twin (R1) / Triple (R2) bombs',     costs: [220, 500] },
   ],
   skins: [
-    { id: 'default', name: 'Factory',    cost: 0,   color: '' },
-    { id: 'cobalt',  name: 'Cobalt',     cost: 80,  color: '#38bdf8' },
-    { id: 'crimson', name: 'Crimson',    cost: 120, color: '#f43f5e' },
-    { id: 'emerald', name: 'Emerald',    cost: 150, color: '#4ade80' },
-    { id: 'solar',   name: 'Solar Gold', cost: 280, color: '#facc15' },
-    { id: 'void',    name: 'Void Neon',  cost: 450, color: '#c084fc' },
+    { id: 'default', name: 'Factory',        cost: 0,   color: '',        desc: 'Clean hull, no aura' },
+    { id: 'fire',    name: '🔥 Inferno Aura', cost: 180, color: '#f97316', desc: 'Flickering orange & red animated fire particles' },
+    { id: 'void',    name: '🕳️ Void Warp',    cost: 450, color: '#a855f7', desc: 'Dark & light purple particles + gravity warp ring' },
+    { id: 'emerald', name: '☠️ Toxic Venom',  cost: 200, color: '#4ade80', desc: 'Billowing dark/neon green toxic gas & spores' },
+    { id: 'cobalt',  name: '⚡ Plasma Storm', cost: 140, color: '#38bdf8', desc: 'Crackling electric cyan arcs around the wings' },
+    { id: 'crimson', name: '🩸 Crimson Nova', cost: 160, color: '#f43f5e', desc: 'Swirling ruby plasma petals & hot embers' },
+    { id: 'solar',   name: '☀️ Solar Corona', cost: 320, color: '#facc15', desc: 'Radiant golden corona rays & starlight sparks' },
+  ],
+  killEffects: [
+    { id: 'none',      name: 'Standard Blast',   cost: 0,   color: '#94a3b8', desc: 'Classic arcade explosion' },
+    { id: 'poison',    name: '☠️ Poison Gas',     cost: 240, color: '#4ade80', desc: 'Puffy dark/light green gas cloud + glowing bloom skull' },
+    { id: 'sky_laser', name: '🔥 Sky Laser',      cost: 340, color: '#f97316', desc: 'Orbital laser beam strikes from the sky + fire burst' },
+    { id: 'void',      name: '🕳️ The Void',       cost: 480, color: '#a855f7', desc: 'Spinning black hole warps space, then collapses' },
+    { id: 'lightning', name: '⚡ Plasma Strike',  cost: 380, color: '#38bdf8', desc: 'High-voltage sky lightning bolt & shockwave' },
+    { id: 'nova',      name: '🌟 Solar Nova',     cost: 520, color: '#facc15', desc: 'Blinding golden starburst & expanding corona' },
   ],
   trails: [
     { id: 'none',    name: 'Standard Ion',   cost: 0,   colors: ['#38bdf8'] },
@@ -75,6 +84,8 @@ function defaultHangar() {
     trail: 'none',
     ownedTags: ['none'],
     tag: 'none',
+    ownedKillEffects: ['none'],
+    killEffect: 'none',
   };
 }
 const BKT_STORAGE_KEY = 'burnout_sky_bkt_v1';
@@ -175,6 +186,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     eBullets: [],    // enemy plasma shots
     particles: [],
     rings: [],
+    killFx: [],
     floaters: [],
     wingmen: [],     // FOX airstrike allied jets
     terrainProps: [],
@@ -297,7 +309,9 @@ export function createSkyStrikeEngine(hooks = {}) {
 
   function addExplosion(x, y, color, count = 18, radius = 58) {
     state.rings.push({ x, y, r: 6, maxR: radius, life: 360, maxLife: 360, color });
-    for (let i = 0; i < count; i++) {
+    const room = Math.max(0, 260 - state.particles.length);
+    const n = Math.min(count, room);
+    for (let i = 0; i < n; i++) {
       const a = rand() * Math.PI * 2;
       const sp = 45 + rand() * 210;
       state.particles.push({
@@ -310,6 +324,67 @@ export function createSkyStrikeEngine(hooks = {}) {
         color,
       });
     }
+  }
+
+  function spawnKillEffect(x, y, scale = 1.0) {
+    const kind = state.hangar?.killEffect || 'none';
+    if (!kind || kind === 'none') return;
+    if (state.killFx.length >= 12) state.killFx.shift();
+    const dur = kind === 'void' ? 1150 : kind === 'poison' ? 1250 : kind === 'sky_laser' ? 720 : 780;
+    const puffs = [];
+    if (kind === 'poison') {
+      for (let i = 0; i < 9; i++) {
+        const ang = (i / 9) * Math.PI * 2 + rand() * 0.4;
+        const dist = (8 + rand() * 26) * scale;
+        puffs.push({
+          ox: Math.cos(ang) * dist,
+          oy: Math.sin(ang) * dist,
+          r: (16 + rand() * 18) * scale,
+          light: i % 2 === 0,
+          phase: rand() * Math.PI * 2,
+        });
+      }
+    } else if (kind === 'void') {
+      for (let i = 0; i < 16; i++) {
+        puffs.push({
+          ang: rand() * Math.PI * 2,
+          dist: (28 + rand() * 42) * scale,
+          speed: 2.8 + rand() * 3.2,
+          size: 1.8 + rand() * 2.4,
+          light: i % 3 === 0,
+        });
+      }
+    } else if (kind === 'sky_laser') {
+      const fireCols = ['#fde047', '#fb923c', '#f97316', '#ef4444'];
+      const room = Math.max(0, 260 - state.particles.length);
+      for (let i = 0; i < Math.min(20, room); i++) {
+        const a = rand() * Math.PI * 2;
+        const sp = 55 + rand() * 220;
+        state.particles.push({
+          x: x + (rand() - 0.5) * 14,
+          y: y + (rand() - 0.5) * 14,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 35,
+          life: 320 + rand() * 380,
+          maxLife: 700,
+          size: 2.5 + rand() * 4.5,
+          color: fireCols[i % fireCols.length],
+        });
+      }
+    } else if (kind === 'lightning') {
+      for (let b = 0; b < 3; b++) {
+        const segs = [];
+        let bx = x + (b - 1) * 16;
+        for (let s = 0; s <= 7; s++) {
+          const frac = s / 7;
+          const sy = frac * y;
+          const sx = frac < 1 ? bx + (rand() - 0.5) * 28 : x;
+          segs.push([sx, sy]);
+        }
+        puffs.push(segs);
+      }
+    }
+    state.killFx.push({ kind, x, y, scale, life: dur, maxLife: dur, seed: rand() * 100, puffs });
   }
 
   function addFloater(x, y, text, color = '#fde047') {
@@ -1078,6 +1153,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.eBullets = [];
     state.particles = [];
     state.rings = [];
+    state.killFx = [];
     state.floaters = [];
     state.wingmen = [];
     state.groundGunArmed = false;
@@ -1360,11 +1436,11 @@ export function createSkyStrikeEngine(hooks = {}) {
           if (sfx.clear) sfx.clear();
           if (part.matched >= part.code.length) {
             part.alive = false;
-            addExplosion(hx, hy, '#facc15', 30, 80);
+            addExplosion(hx, hy, '#facc15', 30, 80); spawnKillEffect(hx, hy, 1.2);
             state.shakeMs = 240;
             state.shakeMag = 7;
             if (part.id === 'core') {
-              addExplosion(b.x, b.y, '#fb7185', 48, 130);
+              addExplosion(b.x, b.y, '#fb7185', 48, 130); spawnKillEffect(b.x, b.y, 1.75);
               if (state.mp.enabled && state.mp.isHost) {
                 onSkySync({ kind: 'fx', x: b.x / state.w, y: b.y / state.h, color: '#fb7185', r: 130, text: 'DREADNOUGHT DOWN!' });
               }
@@ -1441,7 +1517,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         target.hp--;
         if (sfx.clear) sfx.clear();
         if (target.hp <= 0) {
-          addExplosion(target.x, target.y, target.isAce ? '#f472b6' : '#38bdf8', 20, 56);
+          addExplosion(target.x, target.y, target.isAce ? '#f472b6' : '#38bdf8', 20, 56); spawnKillEffect(target.x, target.y, target.isAce ? 1.25 : 1.0);
           if (state.mp.enabled && state.mp.isHost) {
             onSkySync({ kind: 'fx', x: target.x / state.w, y: target.y / state.h, color: target.isAce ? '#f472b6' : '#38bdf8', r: 56 });
           }
@@ -1471,7 +1547,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         }
         if (sfx.clear) sfx.clear();
         if (target.matched >= target.code.length) {
-          addExplosion(target.x, target.y, '#fb923c', 32, 86);
+          addExplosion(target.x, target.y, '#fb923c', 32, 86); spawnKillEffect(target.x, target.y, 1.15);
           if (state.mp.enabled && state.mp.isHost) {
             onSkySync({ kind: 'fx', x: target.x / state.w, y: target.y / state.h, color: '#fb923c', r: 86 });
           }
@@ -1551,7 +1627,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (sorted[0]) {
         const t = sorted[0];
         fireHomingBolt(t.x, t.y, '#c084fc', true);
-        addExplosion(t.x, t.y, '#c084fc', 26, 70);
+        addExplosion(t.x, t.y, '#c084fc', 26, 70); spawnKillEffect(t.x, t.y, 0.95);
         state.enemies = state.enemies.filter((e) => e.id !== t.id);
         awardKill(t.x, t.y, 200, t.kind === 'ground', false);
       }
@@ -2158,7 +2234,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       for (let j = state.enemies.length - 1; j >= 0; j--) {
         const e = state.enemies[j];
         if (Math.hypot(e.x - wm.x, e.y - wm.y) < 76) {
-          addExplosion(e.x, e.y, '#facc15', 22, 64);
+          addExplosion(e.x, e.y, '#facc15', 22, 64); spawnKillEffect(e.x, e.y, 1.0);
           awardKill(e.x, e.y, 140, e.kind === 'ground', false);
           state.enemies.splice(j, 1);
         }
@@ -2212,7 +2288,7 @@ export function createSkyStrikeEngine(hooks = {}) {
             addExplosion(bm.x, bm.y, '#fde047', 8, 24);
             if (sfx.clear) sfx.clear();
             if (e.hp <= 0) {
-              addExplosion(e.x, e.y, '#fb923c', 32, 88);
+              addExplosion(e.x, e.y, '#fb923c', 32, 88); spawnKillEffect(e.x, e.y, 1.15);
               state.shakeMs = 220;
               state.shakeMag = 6;
               if (state.mp.enabled && state.mp.isHost) {
@@ -2253,6 +2329,10 @@ export function createSkyStrikeEngine(hooks = {}) {
     }
 
     // Update particles, rings, floaters
+    for (let i = state.killFx.length - 1; i >= 0; i--) {
+      state.killFx[i].life -= dtMs;
+      if (state.killFx[i].life <= 0) state.killFx.splice(i, 1);
+    }
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.life -= dtMs;
@@ -2417,6 +2497,406 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
     }
     ctx.restore();
+  }
+
+  function drawPlayerAura(ctx, skinId, px, py, timeMs) {
+    if (!skinId || skinId === 'default') return;
+    const t = timeMs * 0.001;
+    ctx.save();
+    ctx.translate(px, py);
+
+    if (skinId === 'void') {
+      // Localized gravitational warp ring + dark/light purple plasma particles
+      const warpR = 40 + Math.sin(t * 4.2) * 3.5;
+      const g = ctx.createRadialGradient(0, 0, 12, 0, 0, warpR + 12);
+      g.addColorStop(0, 'rgba(30, 10, 58, 0.38)');
+      g.addColorStop(0.55, 'rgba(126, 34, 206, 0.28)');
+      g.addColorStop(0.82, 'rgba(216, 180, 254, 0.22)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, warpR + 12, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Dual counter-rotating lensing distortion rings
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(168, 85, 247, 0.62)';
+      ctx.lineWidth = 2.2;
+      ctx.save();
+      ctx.rotate(t * 2.2);
+      ctx.scale(1.12, 0.92);
+      ctx.beginPath();
+      ctx.arc(0, 0, 31, 0, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.strokeStyle = 'rgba(233, 213, 255, 0.52)';
+      ctx.lineWidth = 1.4;
+      ctx.save();
+      ctx.rotate(-t * 3.1);
+      ctx.scale(0.92, 1.12);
+      ctx.beginPath();
+      ctx.arc(0, 0, 35, 0.4, Math.PI * 1.65);
+      ctx.stroke();
+      ctx.restore();
+
+      // Swirling dark & light purple particles
+      for (let i = 0; i < 14; i++) {
+        const ang = t * (2.4 + (i % 3) * 0.55) + (i / 14) * Math.PI * 2;
+        const rad = 25 + Math.sin(t * 3.5 + i * 1.3) * 9 + (i % 2) * 6;
+        const x = Math.cos(ang) * rad;
+        const y = Math.sin(ang) * rad;
+        const r = i % 2 === 0 ? 3.4 : 2.1;
+        ctx.fillStyle = i % 3 === 0 ? '#f3e8ff' : (i % 2 === 0 ? '#a855f7' : '#6b21a8');
+        ctx.globalAlpha = 0.62 + Math.sin(t * 6 + i) * 0.28;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skinId === 'fire') {
+      // Animated flickering orange/red/gold fire aura surrounding the player
+      ctx.globalCompositeOperation = 'lighter';
+      const heat = ctx.createRadialGradient(0, 0, 8, 0, 0, 46);
+      heat.addColorStop(0, 'rgba(253, 224, 71, 0.26)');
+      heat.addColorStop(0.5, 'rgba(249, 115, 22, 0.30)');
+      heat.addColorStop(0.85, 'rgba(220, 38, 38, 0.18)');
+      heat.addColorStop(1, 'rgba(220, 38, 38, 0)');
+      ctx.fillStyle = heat;
+      ctx.beginPath();
+      ctx.arc(0, 0, 46, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (let i = 0; i < 16; i++) {
+        const phase = t * 7.5 + i * 1.37;
+        const ang = (i / 16) * Math.PI * 2 + Math.sin(phase * 0.6) * 0.22;
+        const flick = 0.5 + 0.5 * Math.sin(phase);
+        const rad = 24 + flick * 13;
+        const x = Math.cos(ang) * rad;
+        const y = Math.sin(ang) * rad - flick * 7;
+        const r = 4.2 + flick * 4.5;
+        const col = flick > 0.68 ? '#fde047' : (flick > 0.32 ? '#f97316' : '#ef4444');
+        const fg = ctx.createRadialGradient(x, y, 0.5, x, y, r);
+        fg.addColorStop(0, '#fffbeb');
+        fg.addColorStop(0.45, col);
+        fg.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skinId === 'emerald') {
+      // Bubbling dark & bright toxic green gas + glowing spores
+      for (let i = 0; i < 10; i++) {
+        const ang = t * 1.4 + (i / 10) * Math.PI * 2;
+        const rad = 24 + Math.sin(t * 2.8 + i) * 7;
+        const x = Math.cos(ang) * rad;
+        const y = Math.sin(ang) * rad;
+        const pr = 11 + Math.sin(t * 4 + i * 2) * 3;
+        const tg = ctx.createRadialGradient(x, y, 1, x, y, pr);
+        tg.addColorStop(0, i % 2 === 0 ? 'rgba(134, 239, 172, 0.38)' : 'rgba(21, 128, 61, 0.42)');
+        tg.addColorStop(1, 'rgba(20, 83, 45, 0)');
+        ctx.fillStyle = tg;
+        ctx.beginPath();
+        ctx.arc(x, y, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 8; i++) {
+        const ang = -t * 2.6 + i * 0.85;
+        const rad = 28 + (i % 3) * 5;
+        ctx.fillStyle = '#a3e635';
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ang) * rad, Math.sin(ang) * rad, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (skinId === 'cobalt') {
+      // Crackling Plasma Storm electric arcs
+      ctx.globalCompositeOperation = 'lighter';
+      const sg = ctx.createRadialGradient(0, 0, 10, 0, 0, 42);
+      sg.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+      sg.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 42, 0, Math.PI * 2);
+      ctx.fill();
+      const step = Math.floor(timeMs / 65);
+      for (let a = 0; a < 5; a++) {
+        const baseAng = (a / 5) * Math.PI * 2 + (step * 0.73);
+        ctx.strokeStyle = a % 2 === 0 ? '#e0f2fe' : '#38bdf8';
+        ctx.lineWidth = a % 2 === 0 ? 1.8 : 1.2;
+        ctx.beginPath();
+        for (let s = 0; s <= 4; s++) {
+          const ang = baseAng + s * 0.28;
+          const jitter = Math.sin(step * 11 + a * 7 + s * 5) * 5;
+          const rr = 29 + jitter;
+          const x = Math.cos(ang) * rr;
+          const y = Math.sin(ang) * rr;
+          if (s === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    } else if (skinId === 'solar') {
+      // Radiant golden corona rays & shimmering sparks
+      ctx.globalCompositeOperation = 'lighter';
+      const sg = ctx.createRadialGradient(0, 0, 10, 0, 0, 46);
+      sg.addColorStop(0, 'rgba(254, 240, 138, 0.34)');
+      sg.addColorStop(0.55, 'rgba(250, 204, 21, 0.22)');
+      sg.addColorStop(1, 'rgba(250, 204, 21, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.rotate(t * 0.9);
+      for (let i = 0; i < 8; i++) {
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = 'rgba(253, 224, 71, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.lineTo(3.5, -40 - Math.sin(t * 5 + i) * 5);
+        ctx.lineTo(-3.5, -40 - Math.sin(t * 5 + i) * 5);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (skinId === 'crimson') {
+      // Swirling ruby plasma petals & hot embers
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 12; i++) {
+        const ang = t * 2.8 + (i / 12) * Math.PI * 2;
+        const rad = 26 + Math.sin(t * 4.5 + i * 2) * 7;
+        const x = Math.cos(ang) * rad;
+        const y = Math.sin(ang) * rad;
+        const cg = ctx.createRadialGradient(x, y, 0.5, x, y, 7);
+        cg.addColorStop(0, '#ffe4e6');
+        cg.addColorStop(0.5, '#f43f5e');
+        cg.addColorStop(1, 'rgba(244, 63, 94, 0)');
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.arc(x, y, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawKillEffects(ctx) {
+    for (const fx of state.killFx) {
+      const p = 1 - Math.max(0, fx.life / fx.maxLife); // 0 -> 1
+      const fade = Math.max(0, Math.min(1, (1 - p) * 1.45));
+      ctx.save();
+
+      if (fx.kind === 'poison') {
+        // Puffy dark & light toxic green gas cloud + glowing bloomed skull
+        const rise = p * 26 * fx.scale;
+        for (const pf of fx.puffs) {
+          const expand = 0.55 + p * 0.95;
+          const px = fx.x + pf.ox * expand;
+          const py = fx.y + pf.oy * expand - rise * 0.7;
+          const rr = pf.r * (0.7 + p * 0.65);
+          const g = ctx.createRadialGradient(px, py, 2, px, py, rr);
+          if (pf.light) {
+            g.addColorStop(0, `rgba(163, 230, 53, ${0.58 * fade})`);
+            g.addColorStop(0.55, `rgba(74, 222, 128, ${0.36 * fade})`);
+            g.addColorStop(1, 'rgba(22, 101, 52, 0)');
+          } else {
+            g.addColorStop(0, `rgba(21, 128, 61, ${0.65 * fade})`);
+            g.addColorStop(0.6, `rgba(20, 83, 45, ${0.42 * fade})`);
+            g.addColorStop(1, 'rgba(5, 46, 22, 0)');
+          }
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, rr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Bloomed glowing toxic skull rising from the center
+        const skScale = fx.scale * (0.65 + Math.min(0.6, p * 0.9));
+        const sx = fx.x;
+        const sy = fx.y - rise;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.scale(skScale, skScale);
+        ctx.globalCompositeOperation = 'lighter';
+        // Outer green bloom glow
+        const bg = ctx.createRadialGradient(0, 0, 4, 0, 0, 34);
+        bg.addColorStop(0, `rgba(190, 242, 100, ${0.85 * fade})`);
+        bg.addColorStop(0.45, `rgba(74, 222, 128, ${0.52 * fade})`);
+        bg.addColorStop(1, 'rgba(21, 128, 61, 0)');
+        ctx.fillStyle = bg;
+        ctx.beginPath();
+        ctx.arc(0, 0, 34, 0, Math.PI * 2);
+        ctx.fill();
+        // Cranium & jaw
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = `rgba(187, 247, 208, ${0.94 * fade})`;
+        ctx.strokeStyle = `rgba(22, 163, 74, ${0.95 * fade})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, -4, 13, Math.PI * 0.88, Math.PI * 2.12);
+        ctx.lineTo(9, 10);
+        ctx.lineTo(6, 15);
+        ctx.lineTo(-6, 15);
+        ctx.lineTo(-9, 10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Hollow eyes & nose
+        ctx.fillStyle = `rgba(5, 46, 22, ${0.95 * fade})`;
+        ctx.beginPath();
+        ctx.ellipse(-4.6, -2.5, 3.3, 3.8, -0.15, 0, Math.PI * 2);
+        ctx.ellipse(4.6, -2.5, 3.3, 3.8, 0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(0, 2);
+        ctx.lineTo(2.2, 6.2);
+        ctx.lineTo(-2.2, 6.2);
+        ctx.closePath();
+        ctx.fill();
+        // Teeth slits
+        ctx.strokeStyle = `rgba(5, 46, 22, ${0.88 * fade})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, 10.5); ctx.lineTo(-3.5, 14.5);
+        ctx.moveTo(0, 10.5); ctx.lineTo(0, 14.5);
+        ctx.moveTo(3.5, 10.5); ctx.lineTo(3.5, 14.5);
+        ctx.stroke();
+        ctx.restore();
+
+      } else if (fx.kind === 'sky_laser') {
+        // Searing orbital laser beam straight down from the sky + fire corona
+        ctx.globalCompositeOperation = 'lighter';
+        const beamW = (1 - p * 0.72) * 38 * fx.scale;
+        const grad = ctx.createLinearGradient(fx.x - beamW, 0, fx.x + beamW, 0);
+        grad.addColorStop(0, 'rgba(239, 68, 68, 0)');
+        grad.addColorStop(0.28, `rgba(249, 115, 22, ${0.72 * fade})`);
+        grad.addColorStop(0.45, `rgba(253, 224, 71, ${0.92 * fade})`);
+        grad.addColorStop(0.5, `rgba(255, 255, 255, ${fade})`);
+        grad.addColorStop(0.55, `rgba(253, 224, 71, ${0.92 * fade})`);
+        grad.addColorStop(0.72, `rgba(249, 115, 22, ${0.72 * fade})`);
+        grad.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(fx.x - beamW, 0, beamW * 2, fx.y + 10);
+
+        // Impact fireball & expanding scorch ring
+        const impR = (26 + p * 54) * fx.scale;
+        const ig = ctx.createRadialGradient(fx.x, fx.y, 2, fx.x, fx.y, impR);
+        ig.addColorStop(0, `rgba(255, 255, 255, ${0.95 * fade})`);
+        ig.addColorStop(0.32, `rgba(253, 224, 71, ${0.78 * fade})`);
+        ig.addColorStop(0.65, `rgba(239, 68, 68, ${0.45 * fade})`);
+        ig.addColorStop(1, 'rgba(239, 68, 68, 0)');
+        ctx.fillStyle = ig;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, impR, 0, Math.PI * 2);
+        ctx.fill();
+
+      } else if (fx.kind === 'void') {
+        // Spinning black hole -> sucks in & warps small radius -> rapidly shrinks & disappears
+        const collapse = p < 0.72
+          ? Math.min(1, p / 0.16)
+          : Math.max(0, Math.pow(1 - (p - 0.72) / 0.28, 2.2));
+        const maxR = 46 * fx.scale * collapse;
+        if (maxR > 0.8) {
+          ctx.translate(fx.x, fx.y);
+          // Localized gravitational warp halo
+          const wg = ctx.createRadialGradient(0, 0, maxR * 0.25, 0, 0, maxR * 1.45);
+          wg.addColorStop(0, 'rgba(2, 1, 10, 0.95)');
+          wg.addColorStop(0.45, 'rgba(88, 28, 135, 0.65)');
+          wg.addColorStop(0.72, 'rgba(192, 132, 252, 0.42)');
+          wg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = wg;
+          ctx.beginPath();
+          ctx.arc(0, 0, maxR * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Spinning accretion spiral arms
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.rotate(p * 11 + fx.seed);
+          for (let arm = 0; arm < 3; arm++) {
+            ctx.rotate((Math.PI * 2) / 3);
+            ctx.strokeStyle = arm === 0 ? 'rgba(243, 232, 255, 0.82)' : 'rgba(168, 85, 247, 0.72)';
+            ctx.lineWidth = 2.4 * collapse;
+            ctx.beginPath();
+            ctx.arc(0, 0, maxR * 0.68, 0, Math.PI * 1.15);
+            ctx.stroke();
+          }
+          // Particles spiraling inward into the singularity
+          for (const pt of fx.puffs) {
+            const pull = Math.max(0.08, 1 - p * 1.18);
+            const ang = pt.ang + p * pt.speed * 3.2;
+            const rr = pt.dist * pull * collapse;
+            ctx.fillStyle = pt.light ? '#f3e8ff' : '#c084fc';
+            ctx.beginPath();
+            ctx.arc(Math.cos(ang) * rr, Math.sin(ang) * rr, pt.size * collapse, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+
+          // Pitch-black event horizon core + bright photon ring
+          ctx.fillStyle = '#02010a';
+          ctx.beginPath();
+          ctx.arc(0, 0, maxR * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(233, 213, 255, 0.9)';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
+        // Final snap-vanish flash
+        if (p >= 0.82) {
+          const fp = (p - 0.82) / 0.18;
+          ctx.strokeStyle = `rgba(216, 180, 254, ${(1 - fp) * 0.85})`;
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.arc(fx.x, fx.y, (8 + fp * 30) * fx.scale, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+      } else if (fx.kind === 'lightning') {
+        ctx.globalCompositeOperation = 'lighter';
+        for (let b = 0; b < fx.puffs.length; b++) {
+          const segs = fx.puffs[b];
+          ctx.strokeStyle = b === 1 ? `rgba(255, 255, 255, ${fade})` : `rgba(56, 189, 248, ${0.85 * fade})`;
+          ctx.lineWidth = b === 1 ? 3.2 : 1.8;
+          ctx.beginPath();
+          segs.forEach(([sx, sy], idx) => { if (idx === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+          ctx.stroke();
+        }
+        const lr = (20 + p * 46) * fx.scale;
+        ctx.strokeStyle = `rgba(125, 211, 252, ${fade})`;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, lr, 0, Math.PI * 2);
+        ctx.stroke();
+
+      } else if (fx.kind === 'nova') {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(fx.x, fx.y);
+        ctx.rotate(p * 2.4);
+        const nr = (24 + p * 56) * fx.scale;
+        const ng = ctx.createRadialGradient(0, 0, 2, 0, 0, nr);
+        ng.addColorStop(0, `rgba(255, 255, 255, ${fade})`);
+        ng.addColorStop(0.4, `rgba(250, 204, 21, ${0.75 * fade})`);
+        ng.addColorStop(1, 'rgba(251, 146, 60, 0)');
+        ctx.fillStyle = ng;
+        ctx.beginPath();
+        ctx.arc(0, 0, nr, 0, Math.PI * 2);
+        ctx.fill();
+        for (let r = 0; r < 8; r++) {
+          ctx.rotate(Math.PI / 4);
+          ctx.fillStyle = `rgba(254, 249, 195, ${0.7 * fade})`;
+          ctx.beginPath();
+          ctx.moveTo(0, -4);
+          ctx.lineTo(3, -nr * 1.15);
+          ctx.lineTo(-3, -nr * 1.15);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
   }
 
   function render(ctx, dpr) {
@@ -2788,15 +3268,8 @@ export function createSkyStrikeEngine(hooks = {}) {
         const _pl = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
         const _sk = SKY_HANGAR_CATALOG.skins.find((sk) => sk.id === state.hangar.skin);
         const _tg = SKY_HANGAR_CATALOG.tags.find((tg) => tg.id === state.hangar.tag);
-        if (_sk && _sk.color) {
-          ctx.save();
-          ctx.strokeStyle = _sk.color;
-          ctx.globalAlpha = 0.55;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.arc(state.px, state.py, 28, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.restore();
+        if (_sk && _sk.id !== 'default') {
+          drawPlayerAura(ctx, _sk.id, state.px, state.py, state.timeMs);
         }
         const _boost = (state.feverMs > 0 || state.weaponTier >= 4) ? 1.28 : 1.0;
         const _twinJet = (_pl.id === 'falcon' || _pl.id === 'valkyrie' || _pl.id === 'hyperion');
@@ -2874,6 +3347,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.stroke();
       ctx.restore();
     }
+    drawKillEffects(ctx);
     for (const p of state.particles) {
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
