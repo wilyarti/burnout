@@ -21,7 +21,7 @@ for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code
 // Progressive Koch-friendly letter pool unlocked by wave
 const LETTER_POOL = 'ETANIMSORKDUGWHVFLPBQCYZXJ';
 const EASY_GROUND_WORDS = ['AT', 'AN', 'IN', 'ON', 'TO', 'IT', 'AM', 'NO'];
-const ARM_CODES = ['AT', 'ON', 'GO', 'UP', 'IT', 'NO'];
+const ARM_CODES = ['E', 'T', 'A', 'N', 'I', 'M'];
 
 export const SKY_HANGAR_CATALOG = {
   planes: [
@@ -184,6 +184,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     groundGunCd: 0,
     bombKeyHeld: false,
     groundGunPillRect: null,
+    groundAlertRect: null,
     bombs: [],
     mapPaused: false,
     spawnTimerMs: 900,
@@ -890,7 +891,7 @@ export function createSkyStrikeEngine(hooks = {}) {
 
   function pickArmCode(exclude = '') {
     const pool = ARM_CODES.filter((c) => c !== exclude);
-    return pool[Math.floor(rand() * pool.length)] || 'AT';
+    return pool[Math.floor(rand() * pool.length)] || 'A';
   }
 
   function spawnGroundTurret() {
@@ -1018,6 +1019,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.groundGunCd = 0;
     state.bombKeyHeld = false;
     state.groundGunPillRect = null;
+    state.groundAlertRect = null;
     state.bombs = [];
     state.mapPaused = false;
     state.spawnTimerMs = 2600;
@@ -1199,6 +1201,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     return true;
   }
 
+  const GROUND_BOMB_RANGE = 155;
+
   function fireGroundBomb() {
     if (state.phase !== 1 || state.respawnMs > 0 || !state.groundGunArmed) return false;
     if (state.groundGunCd > 0) return false;
@@ -1207,17 +1211,24 @@ export function createSkyStrikeEngine(hooks = {}) {
     const spreadRank = hSk.spread || 0;
     const useTriple = spreadRank >= 2;
     const useTwin = spreadRank >= 1 || state.weaponTier >= 3;
-    const offsets = useTriple ? [-14, 0, 14] : (useTwin ? [-10, 10] : [0]);
+    const offsets = useTriple ? [-16, 0, 16] : (useTwin ? [-11, 11] : [0]);
     const dmg = Math.max(1, Math.round((hPlane.bombDmg || 1) + (hSk.bomb_dmg || 0)));
     for (const ox of offsets) {
+      const sx = state.px + ox;
+      const sy = state.py - 14;
       state.bombs.push({
-        x: state.px + ox,
-        y: state.py - 18,
-        vx: useTriple ? ox * 2.2 : 0,
-        vy: -370,
+        sx,
+        sy,
+        tx: sx + ox * 1.15,
+        ty: sy - GROUND_BOMB_RANGE,
+        x: sx,
+        y: sy,
+        ox,
+        t: 0,
+        dur: 470,
+        z: 1,
         r: useTwin ? 5.5 : 6.5,
         dmg,
-        life: 1600,
       });
     }
     const rofMult = (hPlane.fireMult || 1) * (1 + (hSk.fire_rate || 0) * 0.16);
@@ -1227,11 +1238,12 @@ export function createSkyStrikeEngine(hooks = {}) {
   }
 
   function handleCanvasTap(cx, cy) {
-    const r = state.groundGunPillRect;
-    if (!r) return false;
-    if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
-      if (!state.groundGunArmed) return unlockGroundGun();
-      return fireGroundBomb();
+    for (const r of [state.groundAlertRect, state.groundGunPillRect]) {
+      if (!r) continue;
+      if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+        if (!state.groundGunArmed) return unlockGroundGun();
+        return fireGroundBomb();
+      }
     }
     return false;
   }
@@ -2108,43 +2120,56 @@ export function createSkyStrikeEngine(hooks = {}) {
       fireGroundBomb();
     }
 
-    // Real travelling arcade bombs (Deimos Rising style)
+    // Elliptic-curve limited-range ground bombs (Deimos Rising style)
     for (let i = state.bombs.length - 1; i >= 0; i--) {
       const bm = state.bombs[i];
-      bm.x += bm.vx * dt;
-      bm.y += bm.vy * dt;
-      bm.life -= dtMs;
+      bm.t = Math.min(1, bm.t + dtMs / (bm.dur || 470));
+      // Quarter-ellipse drop: forward progress eases in along sin(t*pi/2), altitude drops along sqrt(1 - t^2)
+      const prog = Math.sin(bm.t * Math.PI * 0.5);
+      const bow = Math.sin(bm.t * Math.PI) * ((bm.ox || 0) * 0.65);
+      bm.x = bm.sx + (bm.tx - bm.sx) * prog + bow;
+      bm.y = bm.sy + (bm.ty - bm.sy) * prog;
+      bm.z = Math.sqrt(Math.max(0, 1 - bm.t * bm.t));
+
       let hit = false;
-      for (let j = state.enemies.length - 1; j >= 0; j--) {
-        const e = state.enemies[j];
-        if (e.kind !== 'ground') continue;
-        if (Math.hypot(e.x - bm.x, e.y - bm.y) < 28) {
-          hit = true;
-          e.hp -= (bm.dmg || 1);
-          e.hitFlashMs = 95;
-          addExplosion(bm.x, bm.y, '#fde047', 7, 22);
-          if (sfx.clear) sfx.clear();
-          if (e.hp <= 0) {
-            addExplosion(e.x, e.y, '#fb923c', 32, 88);
-            state.shakeMs = 220;
-            state.shakeMag = 6;
-            if (state.mp.enabled && state.mp.isHost) {
-              onSkySync({ kind: 'fx', x: e.x / state.w, y: e.y / state.h, color: '#fb923c', r: 88 });
+      const impacted = bm.t >= 1;
+      if (bm.t >= 0.55) {
+        const hitR = impacted ? 36 : 24;
+        for (let j = state.enemies.length - 1; j >= 0; j--) {
+          const e = state.enemies[j];
+          if (e.kind !== 'ground') continue;
+          if (Math.hypot(e.x - bm.x, e.y - bm.y) < hitR) {
+            hit = true;
+            e.hp -= (bm.dmg || 1);
+            e.hitFlashMs = 95;
+            addExplosion(bm.x, bm.y, '#fde047', 8, 24);
+            if (sfx.clear) sfx.clear();
+            if (e.hp <= 0) {
+              addExplosion(e.x, e.y, '#fb923c', 32, 88);
+              state.shakeMs = 220;
+              state.shakeMag = 6;
+              if (state.mp.enabled && state.mp.isHost) {
+                onSkySync({ kind: 'fx', x: e.x / state.w, y: e.y / state.h, color: '#fb923c', r: 88 });
+              }
+              state.enemies.splice(j, 1);
+              if (!state.enemies.some((en) => en.kind === 'ground')) {
+                state.groundGunArmed = false;
+                state.groundGunArmMatched = 0;
+                state.groundGunArmCode = pickArmCode(state.groundGunArmCode);
+                state.bombKeyHeld = false;
+                setBanner('✅ ZONE CLEAR — RESUMING FLIGHT', '#38bdf8', 1700);
+              }
+              awardKill(e.x, e.y, 320, true, false);
             }
-            state.enemies.splice(j, 1);
-            if (!state.enemies.some((en) => en.kind === 'ground')) {
-              state.groundGunArmed = false;
-              state.groundGunArmMatched = 0;
-              state.groundGunArmCode = pickArmCode(state.groundGunArmCode);
-              state.bombKeyHeld = false;
-              setBanner('✅ ZONE CLEAR — RESUMING FLIGHT', '#38bdf8', 1700);
-            }
-            awardKill(e.x, e.y, 320, true, false);
+            if (!impacted) break;
           }
-          break;
         }
       }
-      if (hit || bm.life <= 0 || bm.y < -20) {
+      if (hit || impacted) {
+        if (!hit && impacted) {
+          // Ground impact puff at the end of the limited elliptic arc
+          addExplosion(bm.x, bm.y, '#fb923c', 5, 16);
+        }
         state.bombs.splice(i, 1);
       }
     }
@@ -2445,19 +2470,53 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.restore();
     }
 
-    // 3b. Real Arcade Ground Bombs
-    for (const bm of state.bombs) {
+    // 3b. Elliptic-Arc Ground Bomb Reticle (shows exact limited drop range when armed)
+    if (state.phase === 1 && state.groundGunArmed && state.respawnMs <= 0 && state.enemies.some((e) => e.kind === 'ground')) {
+      const rx = state.px;
+      const ry = state.py - 14 - GROUND_BOMB_RANGE;
       ctx.save();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.52)';
+      ctx.setLineDash([4, 4]);
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(state.px, state.py - 20);
+      ctx.quadraticCurveTo(state.px, (state.py + ry) * 0.5, rx, ry);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.85)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 16, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(rx - 22, ry); ctx.lineTo(rx - 10, ry);
+      ctx.moveTo(rx + 10, ry); ctx.lineTo(rx + 22, ry);
+      ctx.moveTo(rx, ry - 22); ctx.lineTo(rx, ry - 10);
+      ctx.moveTo(rx, ry + 10); ctx.lineTo(rx, ry + 22);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3c. Elliptic-Arc Ground Bombs (with altitude scale + converging ground shadow)
+    for (const bm of state.bombs) {
+      const z = bm.z ?? 0.5;
+      const scale = 0.65 + z * 0.75;
+      const shadowY = bm.y + z * 22;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(bm.x, shadowY, bm.r * 0.85, bm.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.fillStyle = '#fde047';
       ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.ellipse(bm.x, bm.y, bm.r * 0.72, bm.r * 1.35, 0, 0, Math.PI * 2);
+      ctx.ellipse(bm.x, bm.y - z * 8, bm.r * 0.72 * scale, bm.r * 1.25 * scale, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(bm.x, bm.y - 2, bm.r * 0.35, 0, Math.PI * 2);
+      ctx.arc(bm.x, bm.y - z * 8 - 1.5, bm.r * 0.35 * scale, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -2672,47 +2731,58 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.restore();
     }
 
-    // 9b. Ground Gun Arm / Armed HUD & Hold-Zone indicator (Deimos Rising style)
+    // 9b. Big pulsing GROUND TARGETS ENGAGED alert button & Armed Bomb HUD
     state.groundGunPillRect = null;
+    state.groundAlertRect = null;
     if (state.phase === 1 && state.enemies.some((e) => e.kind === 'ground')) {
-      ctx.save();
-      const label = state.groundGunArmed
-        ? '💣 GROUND GUN ∞ · CTRL / G / SPACE TO BOMB'
-        : `🔒 UNLOCK GROUND GUN · TAP / G / KEY [${state.groundGunArmCode.slice(0, state.groundGunArmMatched)}${state.groundGunArmCode.slice(state.groundGunArmMatched)}]`;
-      ctx.font = '800 11.5px ui-monospace, monospace';
-      const lw = ctx.measureText(label).width + 24;
-      const lx = (w - lw) * 0.5;
-      const ly = h - 44;
-      state.groundGunPillRect = { x: lx - 4, y: ly - 4, w: lw + 8, h: 32 };
-      ctx.fillStyle = state.groundGunArmed ? 'rgba(6, 78, 59, 0.88)' : 'rgba(69, 26, 3, 0.9)';
-      ctx.strokeStyle = state.groundGunArmed ? '#4ade80' : '#fb923c';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.roundRect(lx, ly, lw, 22, 11);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = state.groundGunArmed ? '#bbf7d0' : '#fed7aa';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, w * 0.5, ly + 11);
-      ctx.restore();
+      const pulse = 0.5 + 0.5 * Math.sin(state.timeMs * 0.009);
+      const armCh = state.groundGunArmCode[state.groundGunArmMatched] || state.groundGunArmCode[0] || 'A';
+      const armMorse = (CHAR_TO_MORSE[armCh] || '.-').replace(/\./g, '·').replace(/-/g, '—');
 
-      if (!state.bannerText || state.timeMs >= state.bannerUntil) {
+      if (!state.groundGunArmed) {
+        // Big clickable/tappable warning alert button
         ctx.save();
-        const hz = '⏸ HOLD ZONE · CLEAR GROUND TARGETS';
-        ctx.font = '700 11px ui-monospace, monospace';
-        const hw = ctx.measureText(hz).width + 20;
-        ctx.fillStyle = 'rgba(9, 13, 28, 0.82)';
-        ctx.strokeStyle = '#fb923c';
-        ctx.lineWidth = 1.2;
+        const bw = Math.min(w - 24, 340);
+        const bh = 48;
+        const bx = (w - bw) * 0.5;
+        const by = 14;
+        state.groundAlertRect = { x: bx, y: by, w: bw, h: bh };
+        ctx.fillStyle = `rgba(${Math.round(125 + pulse * 55)}, 24, 14, 0.94)`;
+        ctx.strokeStyle = pulse > 0.5 ? '#fde047' : '#fb923c';
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.roundRect((w - hw) * 0.5, 16, hw, 24, 12);
+        ctx.roundRect(bx, by, bw, bh, 12);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = '#fdba74';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(hz, w * 0.5, 28);
+        ctx.font = '900 13px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('⚠️ GROUND TARGETS ENGAGED!', w * 0.5, by + 16);
+        ctx.font = '800 11px ui-monospace, monospace';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(`CLICK / [G] / KEY "${armCh}" (${armMorse}) TO ARM BOMBS`, w * 0.5, by + 34);
+        ctx.restore();
+      } else {
+        // Armed status pill at bottom (also tappable to drop bombs)
+        ctx.save();
+        const label = '💣 GROUND GUN ARMED · FLY CLOSE + [CTRL / G / SPACE]';
+        ctx.font = '800 11px ui-monospace, monospace';
+        const lw = Math.min(w - 16, ctx.measureText(label).width + 22);
+        const lx = (w - lw) * 0.5;
+        const ly = h - 44;
+        state.groundGunPillRect = { x: lx - 4, y: ly - 4, w: lw + 8, h: 32 };
+        ctx.fillStyle = 'rgba(6, 78, 59, 0.9)';
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, lw, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#bbf7d0';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, w * 0.5, ly + 12);
         ctx.restore();
       }
     }
