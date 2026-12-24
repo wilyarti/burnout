@@ -53,9 +53,10 @@ html, body {
 /* --- Single Clean Top Bar (44px touch targets, never wraps) --- */
 .bcx-topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   padding: 8px 10px 6px;
   background: rgba(14, 6, 30, 0.85);
   border-bottom: 1px solid var(--hairline);
@@ -65,7 +66,8 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  flex: 1 1 auto;
+  min-width: max-content;
 }
 
 .bcx-logo {
@@ -81,9 +83,14 @@ html, body {
 
 .bcx-top-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+}
+@media (max-width: 1180px) {
+  .bcx-desktop-only { display: none !important; }
 }
 
 .bcx-pill {
