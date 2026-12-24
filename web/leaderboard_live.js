@@ -1,19 +1,23 @@
 // BURNOUT Live Leaderboard & Historical Climb Tracker
 const $ = (id) => document.getElementById(id);
 
-const BOARD_LABELS = {
-  'bits_crush|sky_strike': '✈️ Sky Strike',
-  'bits_crush|classic': '💎 Bits Crush Classic',
-  'bits_crush|morse_rx': '📻 Morse RX',
-  'bits_crush|morse_tx': '📡 Morse TX',
-  'bits_crush|echo_cw': '🔊 Echo CW',
-  'bits_blitz|arcade': '⚡ Bits Blitz',
-  'bubble_crush|stages': '🫧 Bubble Crush',
-  'chains|stages': '🔗 Chains',
-  'bridge|puzzles': '🌉 Bridge',
-  'bit_puzzle|stages': '🧩 Bit Puzzle',
-  'refresh|memtree': '🔋 Refresh Campaign',
-};
+const DEFAULT_BOARDS = [
+  { key: 'bits_crush|sky_strike', label: '✈️ Sky Strike',         href: 'bits_crush.html' },
+  { key: 'bits_crush|classic',    label: '💎 Bits Crush Classic', href: 'bits_crush.html' },
+  { key: 'bits_crush|morse_rx',   label: '📻 Morse RX',           href: 'bits_crush.html' },
+  { key: 'bits_crush|morse_tx',   label: '📡 Morse TX',           href: 'bits_crush.html' },
+  { key: 'bits_crush|echo_cw',    label: '🔊 Echo CW',            href: 'bits_crush.html' },
+  { key: 'bits_blitz|arcade',     label: '⚡ Bits Blitz',         href: 'bits.html' },
+  { key: 'bubble_crush|stages',   label: '🫧 Bubble Crush',       href: 'bubbles.html' },
+  { key: 'chains|stages',         label: '🔗 Chains',             href: 'chains.html' },
+  { key: 'bridge|puzzles',        label: '🌉 Bridge',             href: 'bridge.html' },
+  { key: 'bit_puzzle|stages',     label: '🧩 Bit Puzzle',         href: 'bit-puzzle.html' },
+  { key: 'refresh|memtree',       label: '🔋 Refresh Campaign',   href: 'refresh.html' },
+  { key: 'burnout|campaign',      label: '🗺 BURNOUT Campaign',   href: 'index.html' },
+];
+
+const BOARD_LABELS = Object.fromEntries(DEFAULT_BOARDS.map((b) => [b.key, b.label]));
+const BOARD_HREFS = Object.fromEntries(DEFAULT_BOARDS.map((b) => [b.key, b.href]));
 
 const PALETTE = ['#38bdf8', '#facc15', '#4ade80', '#f472b6', '#fb923c', '#c084fc', '#2dd4bf', '#f87171'];
 
@@ -45,19 +49,23 @@ function boardLabel(gid, bkey) {
 }
 
 function getAllBoards(data) {
-  const list = [];
+  const byKey = new Map();
+  for (const def of DEFAULT_BOARDS) {
+    const [gid, bkey] = def.key.split('|');
+    byKey.set(def.key, { key: def.key, gid, bkey, label: def.label, href: def.href, entries: [] });
+  }
   const games = (data && data.games) || {};
   for (const [gid, boards] of Object.entries(games)) {
     for (const [bkey, entries] of Object.entries(boards || {})) {
-      list.push({ key: `${gid}|${bkey}`, gid, bkey, label: boardLabel(gid, bkey), entries: entries || [] });
+      const k = `${gid}|${bkey}`;
+      if (byKey.has(k)) {
+        byKey.get(k).entries = entries || [];
+      } else {
+        byKey.set(k, { key: k, gid, bkey, label: boardLabel(gid, bkey), href: 'games.html', entries: entries || [] });
+      }
     }
   }
-  list.sort((a, b) => {
-    if (a.key === 'bits_crush|sky_strike') return -1;
-    if (b.key === 'bits_crush|sky_strike') return 1;
-    return b.entries.length - a.entries.length || a.label.localeCompare(b.label);
-  });
-  return list;
+  return [...byKey.values()];
 }
 
 function renderTabs(boards) {
@@ -86,8 +94,11 @@ function renderBoardTable(boards) {
   const title = $('lb-board-title');
   const board = boards.find((b) => b.key === selectedBoardKey);
   if (!board || board.entries.length === 0) {
-    if (title) title.textContent = 'Rankings';
-    if (body) body.innerHTML = '<tr><td colspan="7" class="lb-empty">No scores recorded on this board yet.</td></tr>';
+    if (title) title.textContent = board ? `${board.label} Rankings` : 'Rankings';
+    const playHref = (board && board.href) || 'games.html';
+    if (body) {
+      body.innerHTML = `<tr><td colspan="7" class="lb-empty">No scores recorded on this board yet — <a class="lb-btn" href="${esc(playHref)}">Play now →</a></td></tr>`;
+    }
     return;
   }
   if (title) title.textContent = `${board.label} Rankings`;
