@@ -2927,3 +2927,20 @@ body.bcx-zen-fs .bcx-stage {
   transition: opacity 0.15s ease;
 }
 .bcx-fs-exit:hover { opacity: 1; border-color: #38bdf8; }
+
+.bcx-hg-sprite-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 76px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 55%, rgba(56, 189, 248, 0.16), rgba(9, 13, 28, 0.72));
+  margin-bottom: 2px;
+}
+.bcx-hg-sprite {
+  width: 66px;
+  height: 66px;
+  object-fit: contain;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.55));
+}
