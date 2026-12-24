@@ -736,6 +736,11 @@ type OverviewBoardEntry struct {
 	BestScore int64  `json:"best_score"`
 	Runs      int64  `json:"runs"`
 	Verified  bool   `json:"verified"`
+	Rank      int    `json:"rank"`
+	PrevRank  int    `json:"prev_rank"`  // 0 if new in last 24h
+	RankDelta int    `json:"rank_delta"` // positive = climbed up
+	PBGain    int64  `json:"pb_gain"`    // latest PB improvement over prior PB
+	LastAt    int64  `json:"last_at"`
 }
 
 type OverviewGameStat struct {
@@ -749,21 +754,37 @@ type OverviewGameStat struct {
 	Streak    uint32 `json:"streak"`
 }
 
+type OverviewHistoryPoint struct {
+	GameID    string `json:"game_id"`
+	BoardKey  string `json:"board_key"`
+	Username  string `json:"username"`
+	Score     int64  `json:"score"`
+	PrevBest  int64  `json:"prev_best"`
+	PBGain    int64  `json:"pb_gain"`
+	IsPB      bool   `json:"is_pb"`
+	CreatedAt int64  `json:"created_at"`
+}
+
 type LeaderboardOverviewResponse struct {
 	GeneratedAt         int64                                     `json:"generated_at"`
 	Players             []OverviewPlayer                          `json:"players"`
 	Games               map[string]map[string][]OverviewBoardEntry `json:"games"`
 	GameStats           []OverviewGameStat                        `json:"game_stats"`
 	VerifiedLeaderboard []LeaderboardEntry                        `json:"verified_leaderboard"`
+	History             []OverviewHistoryPoint                    `json:"history"`
+	RecentRuns          []OverviewHistoryPoint                    `json:"recent_runs"`
 }
 
 func (s *Store) GetLeaderboardOverview() (*LeaderboardOverviewResponse, error) {
+	now := time.Now().Unix()
 	resp := &LeaderboardOverviewResponse{
-		GeneratedAt:         time.Now().Unix(),
+		GeneratedAt:         now,
 		Players:             []OverviewPlayer{},
 		Games:               map[string]map[string][]OverviewBoardEntry{},
 		GameStats:           []OverviewGameStat{},
 		VerifiedLeaderboard: []LeaderboardEntry{},
+		History:             []OverviewHistoryPoint{},
+		RecentRuns:          []OverviewHistoryPoint{},
 	}
 
 	// 1. Public player economy + profile summary (no emails/tokens/raw saves)
@@ -832,33 +853,159 @@ func (s *Store) GetLeaderboardOverview() (*LeaderboardOverviewResponse, error) {
 		return nil, err
 	}
 
-	// 2. Per-game, per-board top scores
-	sRows, err := s.db.Query(`
-		SELECT game_id, board_key, username, MAX(score) AS best_score, COUNT(*) AS runs, MAX(verified) AS verified
+	// 2. Scan chronological runs from scores to compute per-board rankings, 24h rank deltas, PB gains & climb history
+	type boardUserAgg struct {
+		username   string
+		bestScore  int64
+		prevBest   int64
+		pbGain     int64
+		best24hAgo int64
+		runs       int64
+		verified   bool
+		lastAt     int64
+	}
+	cutoff24h := now - 86400
+	boardAggs := map[string]map[string]*boardUserAgg{} // "game|board" -> username -> agg
+	var allRuns []OverviewHistoryPoint
+
+	hRows, err := s.db.Query(`
+		SELECT game_id, board_key, username, score, verified, created_at
 		FROM scores
-		GROUP BY game_id, board_key, user_id, username
-		ORDER BY game_id, board_key, best_score DESC`)
+		ORDER BY created_at ASC, id ASC
+		LIMIT 2000`)
 	if err != nil {
 		return nil, err
 	}
-	defer sRows.Close()
-	for sRows.Next() {
-		var gid, bkey string
-		var ent OverviewBoardEntry
+	defer hRows.Close()
+	for hRows.Next() {
+		var gid, bkey, uname string
+		var sc, ts int64
 		var ver int
-		if err := sRows.Scan(&gid, &bkey, &ent.Username, &ent.BestScore, &ent.Runs, &ver); err != nil {
+		if err := hRows.Scan(&gid, &bkey, &uname, &sc, &ver, &ts); err != nil {
 			return nil, err
 		}
-		ent.Verified = ver != 0
+		gbKey := gid + "|" + bkey
+		if boardAggs[gbKey] == nil {
+			boardAggs[gbKey] = map[string]*boardUserAgg{}
+		}
+		ag := boardAggs[gbKey][uname]
+		if ag == nil {
+			ag = &boardUserAgg{username: uname}
+			boardAggs[gbKey][uname] = ag
+		}
+		ag.runs++
+		if ver != 0 {
+			ag.verified = true
+		}
+		if ts > ag.lastAt {
+			ag.lastAt = ts
+		}
+		isPB := sc > ag.bestScore
+		prevB := ag.bestScore
+		gain := int64(0)
+		if isPB {
+			gain = sc - prevB
+			ag.prevBest = prevB
+			ag.bestScore = sc
+			ag.pbGain = gain
+		}
+		if ts <= cutoff24h && sc > ag.best24hAgo {
+			ag.best24hAgo = sc
+		}
+		pt := OverviewHistoryPoint{
+			GameID:    gid,
+			BoardKey:  bkey,
+			Username:  uname,
+			Score:     sc,
+			PrevBest:  prevB,
+			PBGain:    gain,
+			IsPB:      isPB,
+			CreatedAt: ts,
+		}
+		allRuns = append(allRuns, pt)
+		if isPB {
+			resp.History = append(resp.History, pt)
+		}
+	}
+	if err := hRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// Keep last 300 PB climb points and last 25 recent runs (newest first)
+	if len(resp.History) > 300 {
+		resp.History = resp.History[len(resp.History)-300:]
+	}
+	for i := len(allRuns) - 1; i >= 0 && len(resp.RecentRuns) < 25; i-- {
+		resp.RecentRuns = append(resp.RecentRuns, allRuns[i])
+	}
+
+	// Build sorted boards with current rank vs 24h-ago rank
+	for gbKey, usersMap := range boardAggs {
+		sep := 0
+		for i := 0; i < len(gbKey); i++ {
+			if gbKey[i] == '|' {
+				sep = i
+				break
+			}
+		}
+		gid := gbKey[:sep]
+		bkey := gbKey[sep+1:]
+
+		list := make([]*boardUserAgg, 0, len(usersMap))
+		prevList := make([]*boardUserAgg, 0, len(usersMap))
+		for _, ag := range usersMap {
+			list = append(list, ag)
+			if ag.best24hAgo > 0 {
+				prevList = append(prevList, ag)
+			}
+		}
+		// Sort current desc
+		for i := 0; i < len(list); i++ {
+			for j := i + 1; j < len(list); j++ {
+				if list[j].bestScore > list[i].bestScore || (list[j].bestScore == list[i].bestScore && list[j].username < list[i].username) {
+					list[i], list[j] = list[j], list[i]
+				}
+			}
+		}
+		// Sort 24h-ago desc
+		for i := 0; i < len(prevList); i++ {
+			for j := i + 1; j < len(prevList); j++ {
+				if prevList[j].best24hAgo > prevList[i].best24hAgo || (prevList[j].best24hAgo == prevList[i].best24hAgo && prevList[j].username < prevList[i].username) {
+					prevList[i], prevList[j] = prevList[j], prevList[i]
+				}
+			}
+		}
+		prevRankByUser := map[string]int{}
+		for idx, ag := range prevList {
+			prevRankByUser[ag.username] = idx + 1
+		}
 		if resp.Games[gid] == nil {
 			resp.Games[gid] = map[string][]OverviewBoardEntry{}
 		}
-		if len(resp.Games[gid][bkey]) < 25 {
-			resp.Games[gid][bkey] = append(resp.Games[gid][bkey], ent)
+		entries := make([]OverviewBoardEntry, 0, len(list))
+		for idx, ag := range list {
+			if idx >= 25 {
+				break
+			}
+			curRank := idx + 1
+			pr := prevRankByUser[ag.username]
+			delta := 0
+			if pr > 0 {
+				delta = pr - curRank
+			}
+			entries = append(entries, OverviewBoardEntry{
+				Username:  ag.username,
+				BestScore: ag.bestScore,
+				Runs:      ag.runs,
+				Verified:  ag.verified,
+				Rank:      curRank,
+				PrevRank:  pr,
+				RankDelta: delta,
+				PBGain:    ag.pbGain,
+				LastAt:    ag.lastAt,
+			})
 		}
-	}
-	if err := sRows.Err(); err != nil {
-		return nil, err
+		resp.Games[gid][bkey] = entries
 	}
 
 	// 3. Per-game stats
@@ -914,6 +1061,6 @@ func (s *Server) handleLeaderboardOverview(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "db error"})
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=15")
+	w.Header().Set("Cache-Control", "public, max-age=10")
 	writeJSON(w, http.StatusOK, overview)
 }

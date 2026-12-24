@@ -1,0 +1,320 @@
+/* BURNOUT Live Leaderboard & Climb Tracker */
+:root {
+  --lb-bg: #0b1020;
+  --lb-card: #121a30;
+  --lb-border: rgba(148, 163, 184, 0.22);
+  --lb-text: #f1f5f9;
+  --lb-muted: #94a3b8;
+  --lb-accent: #38bdf8;
+  --lb-gold: #facc15;
+  --lb-green: #4ade80;
+  --lb-pink: #f472b6;
+  --lb-red: #fb7185;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at top, #172242 0%, var(--lb-bg) 55%);
+  color: var(--lb-text);
+  font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+}
+
+.lb-app {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.lb-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.lb-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lb-brand h1 {
+  margin: 0;
+  font-size: 1.65rem;
+  letter-spacing: -0.02em;
+}
+
+.lb-sub {
+  margin: 4px 0 0;
+  font-size: 0.88rem;
+  color: var(--lb-muted);
+}
+
+.lb-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(74, 222, 128, 0.14);
+  border: 1px solid rgba(74, 222, 128, 0.45);
+  color: var(--lb-green);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.lb-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--lb-green);
+  box-shadow: 0 0 8px var(--lb-green);
+  animation: lbPulse 1.6s infinite;
+}
+
+@keyframes lbPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.75); }
+}
+
+.lb-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--lb-border);
+  background: rgba(30, 41, 59, 0.78);
+  color: var(--lb-text);
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lb-btn:hover {
+  border-color: var(--lb-accent);
+}
+
+.lb-btn-primary {
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: #fff;
+}
+
+.lb-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.lb-tab {
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--lb-border);
+  background: rgba(18, 26, 48, 0.85);
+  color: var(--lb-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lb-tab.is-active {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: var(--lb-accent);
+  color: #fff;
+}
+
+.lb-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lb-card {
+  background: var(--lb-card);
+  border: 1px solid var(--lb-border);
+  border-radius: 16px;
+  padding: 16px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+
+.lb-card-wide {
+  grid-column: 1 / -1;
+}
+
+.lb-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.lb-card-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.lb-meta {
+  font-size: 0.78rem;
+  color: var(--lb-muted);
+}
+
+.lb-table-wrap {
+  overflow-x: auto;
+}
+
+.lb-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.lb-table th,
+.lb-table td {
+  padding: 9px 10px;
+  text-align: left;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  white-space: nowrap;
+}
+
+.lb-table th {
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--lb-muted);
+}
+
+.lb-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-table-compact th,
+.lb-table-compact td {
+  padding: 7px 8px;
+  font-size: 0.83rem;
+}
+
+.lb-empty {
+  text-align: center;
+  color: var(--lb-muted);
+  padding: 20px;
+}
+
+.lb-rank-1 { color: var(--lb-gold); font-weight: 900; }
+.lb-rank-2 { color: #e2e8f0; font-weight: 800; }
+.lb-rank-3 { color: #fb923c; font-weight: 800; }
+
+.lb-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.lb-up { background: rgba(74, 222, 128, 0.16); color: var(--lb-green); }
+.lb-down { background: rgba(251, 113, 133, 0.16); color: var(--lb-red); }
+.lb-new { background: rgba(250, 204, 21, 0.18); color: var(--lb-gold); }
+.lb-flat { background: rgba(148, 163, 184, 0.14); color: var(--lb-muted); }
+.lb-pb { background: rgba(244, 114, 182, 0.18); color: var(--lb-pink); }
+
+.lb-chart-wrap {
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(7, 11, 24, 0.65);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+#lb-climb-canvas {
+  display: block;
+  width: 100%;
+  height: 260px;
+}
+
+.lb-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+  font-size: 0.8rem;
+}
+
+.lb-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--lb-text);
+  font-weight: 700;
+}
+
+.lb-legend-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.lb-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 330px;
+  overflow-y: auto;
+}
+
+.lb-feed li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+  font-size: 0.84rem;
+}
+
+.lb-feed-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lb-feed-sub {
+  font-size: 0.74rem;
+  color: var(--lb-muted);
+}
+
+.lb-feed-right {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+@media (max-width: 820px) {
+  .lb-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* CSP-clean legend colors */
+.lb-c-0 { color: #38bdf8; }
+.lb-c-1 { color: #facc15; }
+.lb-c-2 { color: #4ade80; }
+.lb-c-3 { color: #f472b6; }
+.lb-c-4 { color: #fb923c; }
+.lb-c-5 { color: #c084fc; }
+.lb-c-6 { color: #2dd4bf; }
+.lb-c-7 { color: #f87171; }
