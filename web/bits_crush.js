@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.267';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.268';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -4084,7 +4084,7 @@ function wireEvents() {
   window.addEventListener('keydown', (e) => {
     if (!W) return;
     if (e.repeat) return;
-    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || ($('bcx-sky-keys-modal') && !$('bcx-sky-keys-modal').hidden) || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
+    const modalOpen = !$('bcx-settings-modal').hidden || !$('bcx-slot-modal').hidden || !$('bcx-loot-modal').hidden || !$('bcx-users-modal').hidden || !$('bcx-keys-modal').hidden || ($('bcx-sky-keys-modal') && !$('bcx-sky-keys-modal').hidden) || ($('bcx-hangar-modal') && !$('bcx-hangar-modal').hidden) || !$('bcx-mp-host').hidden || !$('bcx-lobby-modal').hidden || !$('bcx-overlay').hidden;
     if (skyBindCapture) {
       e.preventDefault();
       if (e.key === 'Escape') { skyBindCapture = null; renderSkyBindList(); return; }
@@ -4118,6 +4118,7 @@ function wireEvents() {
     }
     if (e.key === 'Escape') {
       if (!$('bcx-lobby-modal').hidden) { closeLobbyModal(); return; }
+      if ($('bcx-hangar-modal') && !$('bcx-hangar-modal').hidden) { closeHangarModal(); return; }
       if ($('bcx-sky-keys-modal') && !$('bcx-sky-keys-modal').hidden) { closeSkyKeysModal(); return; }
       if (!$('bcx-keys-modal').hidden) { closeKeysModal(); return; }
       if (!$('bcx-users-modal').hidden) { closeUsersModal(); return; }
@@ -4300,6 +4301,7 @@ function wireEvents() {
   wireMultiplayerEvents();
   wireReplayEvents();
   wireOnlineLobbyEvents();
+  wireHangarEvents();
 }
 
 /* ---------- Boot WASM + WebGL2 ---------- */
@@ -6419,3 +6421,197 @@ function wireOnlineLobbyEvents() {
 
 
 boot();
+
+/* ---------- ✈️ Sky Strike Hangar / Plane Shop / Skill Tree ---------- */
+const HANGAR_STORAGE_PREFIX = 'burnout_sky_hangar_v1:';
+let hangarTab = 'planes';
+let hangarState = {
+  ownedPlanes: ['viper'],
+  plane: 'viper',
+  skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0 },
+  ownedSkins: ['default'],
+  skin: 'default',
+  ownedTrails: ['none'],
+  trail: 'none',
+  ownedTags: ['none'],
+  tag: 'none',
+};
+
+function hangarStorageKey() {
+  return HANGAR_STORAGE_PREFIX + (activePlayerName || 'default');
+}
+
+function loadHangar() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(hangarStorageKey()) || 'null');
+    if (raw && typeof raw === 'object') {
+      hangarState = {
+        ...hangarState,
+        ...raw,
+        ownedPlanes: Array.isArray(raw.ownedPlanes) && raw.ownedPlanes.length ? raw.ownedPlanes : ['viper'],
+        ownedSkins: Array.isArray(raw.ownedSkins) && raw.ownedSkins.length ? raw.ownedSkins : ['default'],
+        ownedTrails: Array.isArray(raw.ownedTrails) && raw.ownedTrails.length ? raw.ownedTrails : ['none'],
+        ownedTags: Array.isArray(raw.ownedTags) && raw.ownedTags.length ? raw.ownedTags : ['none'],
+        skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0, ...(raw.skills || {}) },
+      };
+    }
+  } catch {}
+  skyStrike.setHangar(hangarState);
+}
+
+function saveHangar() {
+  try { localStorage.setItem(hangarStorageKey(), JSON.stringify(hangarState)); } catch {}
+  skyStrike.setHangar(hangarState);
+}
+
+function spendCoins(cost) {
+  if (!saveView || (saveView[2] >>> 0) < cost) return false;
+  saveView[2] = ((saveView[2] >>> 0) - cost) >>> 0;
+  persistWasmSave();
+  syncHudAndKeys();
+  return true;
+}
+
+function makeHgCard(title, desc, btnLabel, disabled, equipped, swatchColor, onClick, pipsHtml) {
+  const card = document.createElement('div');
+  card.className = 'bcx-hg-item' + (equipped ? ' is-equipped' : '');
+  const t = document.createElement('div');
+  t.className = 'bcx-hg-title';
+  const nameSpan = document.createElement('span');
+  nameSpan.textContent = title;
+  t.appendChild(nameSpan);
+  if (swatchColor) {
+    const sw = document.createElement('span');
+    sw.className = 'bcx-hg-swatch';
+    sw.style.background = swatchColor;
+    t.appendChild(sw);
+  }
+  const d = document.createElement('div');
+  d.className = 'bcx-hg-desc';
+  d.textContent = desc;
+  card.appendChild(t);
+  card.appendChild(d);
+  if (pipsHtml) {
+    const pips = document.createElement('div');
+    pips.className = 'bcx-hg-pips';
+    for (let i = 0; i < pipsHtml.max; i++) {
+      const pip = document.createElement('span');
+      pip.className = 'bcx-hg-pip' + (i < pipsHtml.cur ? ' is-on' : '');
+      pips.appendChild(pip);
+    }
+    card.appendChild(pips);
+  }
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'bcx-pill bcx-hg-btn' + (equipped ? ' bcx-pill-green' : '');
+  btn.textContent = btnLabel;
+  btn.disabled = !!disabled;
+  btn.addEventListener('click', onClick);
+  card.appendChild(btn);
+  return card;
+}
+
+function renderHangar() {
+  const coins = saveView ? (saveView[2] >>> 0) : 0;
+  const coinsEl = $('bcx-hangar-coins');
+  if (coinsEl) coinsEl.textContent = `🪙 ${coins.toLocaleString()}`;
+  const body = $('bcx-hangar-body');
+  if (!body) return;
+  body.innerHTML = '';
+
+  document.querySelectorAll('.bcx-hangar-tab').forEach((t) => {
+    t.classList.toggle('is-active', t.dataset.htab === hangarTab);
+  });
+
+  if (hangarTab === 'planes') {
+    const grid = document.createElement('div');
+    grid.className = 'bcx-hg-grid';
+    for (const pl of SKY_HANGAR_CATALOG.planes) {
+      const owned = hangarState.ownedPlanes.includes(pl.id);
+      const eq = hangarState.plane === pl.id;
+      const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${pl.cost}`);
+      grid.appendChild(makeHgCard(pl.name, pl.desc, lbl, eq || (!owned && coins < pl.cost), eq, '', () => {
+        if (owned) { hangarState.plane = pl.id; saveHangar(); renderHangar(); }
+        else if (spendCoins(pl.cost)) { hangarState.ownedPlanes.push(pl.id); hangarState.plane = pl.id; saveHangar(); renderHangar(); }
+      }));
+    }
+    body.appendChild(grid);
+  } else if (hangarTab === 'skills') {
+    for (const branch of ['ARMOUR', 'GUN']) {
+      const hdr = document.createElement('div');
+      hdr.className = 'bcx-hg-sec';
+      hdr.textContent = branch === 'ARMOUR' ? '🛡️ Armour & Survival' : '💣 Gun & Ordnance';
+      body.appendChild(hdr);
+      const grid = document.createElement('div');
+      grid.className = 'bcx-hg-grid';
+      for (const sk of SKY_HANGAR_CATALOG.skills.filter((s) => s.branch === branch)) {
+        const rank = hangarState.skills[sk.id] || 0;
+        const max = sk.costs.length;
+        const maxed = rank >= max;
+        const cost = maxed ? 0 : sk.costs[rank];
+        const lbl = maxed ? '✓ MAXED' : `UPGRADE · 🪙 ${cost}`;
+        grid.appendChild(makeHgCard(`${sk.name} (${rank}/${max})`, sk.desc, lbl, maxed || coins < cost, maxed, '', () => {
+          if (!maxed && spendCoins(cost)) { hangarState.skills[sk.id] = rank + 1; saveHangar(); renderHangar(); }
+        }, { cur: rank, max }));
+      }
+      body.appendChild(grid);
+    }
+  } else {
+    const sections = [
+      { key: 'skins',  ownedKey: 'ownedSkins',  eqKey: 'skin',  title: '🎨 Hull Skins / Auras' },
+      { key: 'trails', ownedKey: 'ownedTrails', eqKey: 'trail', title: '✨ Engine Trails & Blooms' },
+      { key: 'tags',   ownedKey: 'ownedTags',   eqKey: 'tag',   title: '🏷️ Name Tags' },
+    ];
+    for (const sec of sections) {
+      const hdr = document.createElement('div');
+      hdr.className = 'bcx-hg-sec';
+      hdr.textContent = sec.title;
+      body.appendChild(hdr);
+      const grid = document.createElement('div');
+      grid.className = 'bcx-hg-grid';
+      for (const it of SKY_HANGAR_CATALOG[sec.key]) {
+        const owned = hangarState[sec.ownedKey].includes(it.id);
+        const eq = hangarState[sec.eqKey] === it.id;
+        const sw = it.color || (it.colors ? it.colors[0] : '');
+        const desc = it.label ? `Tag: ${it.label}` : (it.colors ? 'Custom exhaust bloom' : 'Ship energy trim');
+        const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${it.cost}`);
+        grid.appendChild(makeHgCard(it.name, desc, lbl, eq || (!owned && coins < it.cost), eq, sw, () => {
+          if (owned) { hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
+          else if (spendCoins(it.cost)) { hangarState[sec.ownedKey].push(it.id); hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
+        }));
+      }
+      body.appendChild(grid);
+    }
+  }
+}
+
+function openHangarModal() {
+  if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
+    skyStrike.setPaused(true);
+    persistWasmSave();
+  }
+  loadHangar();
+  renderHangar();
+  const m = $('bcx-hangar-modal');
+  if (m) m.hidden = false;
+}
+
+function closeHangarModal() {
+  const m = $('bcx-hangar-modal');
+  if (m) m.hidden = true;
+}
+
+function wireHangarEvents() {
+  $('bcx-hangar-btn')?.addEventListener('click', openHangarModal);
+  $('bcx-hangar-close')?.addEventListener('click', closeHangarModal);
+  $('bcx-hangar-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('bcx-hangar-modal')) closeHangarModal();
+  });
+  document.querySelectorAll('.bcx-hangar-tab').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      hangarTab = btn.dataset.htab || 'planes';
+      renderHangar();
+    });
+  });
+  loadHangar();
+}

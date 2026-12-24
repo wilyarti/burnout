@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261224.267">
-<script type="module" src="bits_crush.js?v=20261224.267"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261224.268">
+<script type="module" src="bits_crush.js?v=20261224.268"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -34,6 +34,7 @@
       <button id="bcx-online-btn" class="bcx-pill bcx-pill-green" type="button" title="Online Multiplayer Lobby">🌐</button>
       <button id="bcx-keys-btn" class="bcx-pill" type="button" aria-label="Config Keys &amp; Controllers" title="Config Keys &amp; USB/BT NES Controllers">🎮</button>
       <button id="bcx-slot-btn" class="bcx-pill bcx-pill-pink" type="button" title="3-Reel Slot Machine">🎰 <span id="bcx-spins-cnt">1</span></button>
+      <button id="bcx-hangar-btn" class="bcx-pill bcx-pill-gold" type="button" title="Sky Strike Hangar, Plane Shop &amp; Skill Tree">✈️</button>
       <button id="bcx-loot-btn" class="bcx-pill bcx-pill-violet" type="button" title="Loot Crates &amp; Unlocks">🎁 <span id="bcx-crates-cnt">0</span></button>
       <button id="bcx-settings-btn" class="bcx-pill" type="button" aria-label="Settings &amp; Pause" title="Settings, Audio, Hex &amp; Pause">⚙️</button>
     </div>
@@ -412,6 +413,25 @@
   </div>
 </div>
 
+
+<!-- ✈️ SKY STRIKE HANGAR / PLANE SHOP / SKILL TREE MODAL -->
+<div id="bcx-hangar-modal" class="bcx-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bcx-hangar-title">
+  <div class="bcx-modal-card bcx-hangar-card">
+    <div class="bcx-modal-head">
+      <h2 id="bcx-hangar-title">✈️ SKY STRIKE HANGAR</h2>
+      <div class="bcx-hangar-head-right">
+        <span id="bcx-hangar-coins" class="bcx-pill bcx-pill-gold">🪙 0</span>
+        <button id="bcx-hangar-close" class="bcx-pill" type="button" aria-label="Close hangar">✕</button>
+      </div>
+    </div>
+    <div class="bcx-hangar-tabs" role="tablist">
+      <button class="bcx-pill bcx-hangar-tab is-active" type="button" data-htab="planes">✈️ Planes</button>
+      <button class="bcx-pill bcx-hangar-tab" type="button" data-htab="skills">🌳 Skill Tree</button>
+      <button class="bcx-pill bcx-hangar-tab" type="button" data-htab="cosmetics">🎨 Cosmetics</button>
+    </div>
+    <div id="bcx-hangar-body" class="bcx-hangar-body"></div>
+  </div>
+</div>
 <!-- ✈️ SKY STRIKE DEDICATED KEY CONFIG MODAL -->
 <div id="bcx-sky-keys-modal" class="bcx-modal" hidden role="dialog" aria-modal="true" aria-labelledby="bcx-sky-keys-title">
   <div class="bcx-modal-card bcx-set-card">

@@ -22,6 +22,61 @@ for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code
 const LETTER_POOL = 'ETANIMSORKDUGWHVFLPBQCYZXJ';
 const EASY_GROUND_WORDS = ['AT', 'AN', 'IN', 'ON', 'TO', 'IT', 'AM', 'NO'];
 const ARM_CODES = ['AT', 'ON', 'GO', 'UP', 'IT', 'NO'];
+
+export const SKY_HANGAR_CATALOG = {
+  planes: [
+    { id: 'viper',    name: 'VIPER-1',   cost: 0,    desc: 'Balanced interceptor',          col: 0, row: 1, speedMult: 1.00, shieldBonus: 0, fireMult: 1.00, bombDmg: 1 },
+    { id: 'sparrow',  name: 'SPARROW-X', cost: 120,  desc: '+18% speed · +12% fire rate',   col: 0, row: 2, speedMult: 1.18, shieldBonus: 0, fireMult: 1.12, bombDmg: 1 },
+    { id: 'falcon',   name: 'FALCON-9',  cost: 320,  desc: '+1 shield · +0.5 bomb dmg',     col: 0, row: 0, speedMult: 1.08, shieldBonus: 1, fireMult: 1.10, bombDmg: 1.5 },
+    { id: 'valkyrie', name: 'VALKYRIE',  cost: 650,  desc: '+2 shields · +25% fire rate',   col: 2, row: 2, speedMult: 1.12, shieldBonus: 2, fireMult: 1.25, bombDmg: 1.5 },
+    { id: 'hyperion', name: 'HYPERION',  cost: 1200, desc: '+2 shields · +40% ROF · 2× dmg', col: 3, row: 0, speedMult: 1.24, shieldBonus: 2, fireMult: 1.40, bombDmg: 2 },
+  ],
+  skills: [
+    { id: 'shields',   branch: 'ARMOUR', name: 'Reinforced Hull', desc: '+1 Max Shield per rank',            costs: [60, 140, 260, 420] },
+    { id: 'lives',     branch: 'ARMOUR', name: 'Backup Airframe', desc: '+1 Extra Life (auto-revive)',       costs: [180, 420] },
+    { id: 'invuln',    branch: 'ARMOUR', name: 'Phase Plating',   desc: '+0.5s invulnerability after hit',   costs: [80, 180, 320] },
+    { id: 'fire_rate', branch: 'GUN',    name: 'Rapid Loader',    desc: '-16% bomb cooldown per rank',       costs: [70, 160, 290, 460] },
+    { id: 'bomb_dmg',  branch: 'GUN',    name: 'Heavy Ordnance',  desc: '+1 bomb damage per rank',           costs: [90, 210, 380] },
+    { id: 'spread',    branch: 'GUN',    name: 'Multi-Pod Rack',  desc: 'Twin (R1) / Triple (R2) bombs',     costs: [220, 500] },
+  ],
+  skins: [
+    { id: 'default', name: 'Factory',    cost: 0,   color: '' },
+    { id: 'cobalt',  name: 'Cobalt',     cost: 80,  color: '#38bdf8' },
+    { id: 'crimson', name: 'Crimson',    cost: 120, color: '#f43f5e' },
+    { id: 'emerald', name: 'Emerald',    cost: 150, color: '#4ade80' },
+    { id: 'solar',   name: 'Solar Gold', cost: 280, color: '#facc15' },
+    { id: 'void',    name: 'Void Neon',  cost: 450, color: '#c084fc' },
+  ],
+  trails: [
+    { id: 'none',    name: 'Standard Ion',   cost: 0,   colors: ['#38bdf8'] },
+    { id: 'cyan',    name: 'Cyan Afterburn', cost: 90,  colors: ['#22d3ee', '#e0f2fe'] },
+    { id: 'flame',   name: 'Solar Flare',    cost: 140, colors: ['#fb923c', '#facc15'] },
+    { id: 'plasma',  name: 'Plasma Pink',    cost: 220, colors: ['#f472b6', '#c084fc'] },
+    { id: 'rainbow', name: 'Prism Drive',    cost: 420, colors: ['#38bdf8', '#4ade80', '#facc15', '#f472b6', '#c084fc'] },
+  ],
+  tags: [
+    { id: 'none',    name: 'None',       cost: 0,   label: '',           color: '#e2e8f0' },
+    { id: 'rookie',  name: 'Callsign',   cost: 60,  label: '[PILOT]',    color: '#38bdf8' },
+    { id: 'ace',     name: 'Ace Star',   cost: 180, label: '★ ACE',      color: '#facc15' },
+    { id: 'volt',    name: 'Volt',       cost: 240, label: '⚡ VOLT',    color: '#c084fc' },
+    { id: 'phoenix', name: 'Phoenix',    cost: 360, label: '🔥 PHOENIX', color: '#fb923c' },
+    { id: 'apex',    name: 'Apex Crown', cost: 550, label: '👑 APEX',    color: '#fde047' },
+  ],
+};
+
+function defaultHangar() {
+  return {
+    ownedPlanes: ['viper'],
+    plane: 'viper',
+    skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0 },
+    ownedSkins: ['default'],
+    skin: 'default',
+    ownedTrails: ['none'],
+    trail: 'none',
+    ownedTags: ['none'],
+    tag: 'none',
+  };
+}
 const BKT_STORAGE_KEY = 'burnout_sky_bkt_v1';
 const BKT_INIT = 0.20;
 const BKT_LEARN = 0.22;
@@ -67,6 +122,10 @@ export function createSkyStrikeEngine(hooks = {}) {
     runCoins: 0,
     shields: 3,
     maxShields: 3,
+    lives: 1,
+    maxLives: 1,
+    hangar: defaultHangar(),
+    trailAccumMs: 0,
     combo: 0,
     maxCombo: 0,
     comboMs: 0,
@@ -913,8 +972,13 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.waveTarget = 6;
     state.score = 0;
     state.runCoins = 0;
-    state.maxShields = 3;
+    const hPlane = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
+    const hSk = state.hangar.skills || {};
+    state.maxShields = 3 + (hPlane.shieldBonus || 0) + (hSk.shields || 0);
     state.shields = state.maxShields;
+    state.maxLives = 1 + (hSk.lives || 0);
+    state.lives = state.maxLives;
+    state.trailAccumMs = 0;
     state.combo = 0;
     state.maxCombo = 0;
     state.comboMs = 0;
@@ -985,7 +1049,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.shields = Math.max(0, state.shields - 1);
     state.combo = 0;
     state.weaponTier = Math.max(1, state.weaponTier - 1);
-    state.invulnMs = 1500;
+    state.invulnMs = 1500 + ((state.hangar.skills?.invuln || 0) * 500);
     state.shakeMs = 340;
     state.shakeMag = 9;
     state.flashMs = 220;
@@ -993,6 +1057,16 @@ export function createSkyStrikeEngine(hooks = {}) {
     addFloater(state.px, state.py - 28, msg, '#fb7185');
     if (sfx.hit) sfx.hit();
     if (state.shields <= 0) {
+      if (state.lives > 1) {
+        state.lives--;
+        state.shields = state.maxShields;
+        state.invulnMs = 2400 + ((state.hangar.skills?.invuln || 0) * 500);
+        state.eBullets = [];
+        state.rings.push({ x: state.px, y: state.py, r: 10, maxR: 120, life: 450, maxLife: 450, color: '#38bdf8' });
+        setBanner(`❤️ BACKUP AIRFRAME (${state.lives} LEFT)!`, '#38bdf8', 2200);
+        if (sfx.powerup) sfx.powerup('respawn');
+        return;
+      }
       if (state.mp.enabled && !state.mp.isHost && state.mp.hostAlive) {
         state.respawnMs = 3000;
         state.morseBuf = '';
@@ -1128,19 +1202,26 @@ export function createSkyStrikeEngine(hooks = {}) {
   function fireGroundBomb() {
     if (state.phase !== 1 || state.respawnMs > 0 || !state.groundGunArmed) return false;
     if (state.groundGunCd > 0) return false;
-    const twin = state.weaponTier >= 3;
-    const offsets = twin ? [-10, 10] : [0];
+    const hPlane = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
+    const hSk = state.hangar.skills || {};
+    const spreadRank = hSk.spread || 0;
+    const useTriple = spreadRank >= 2;
+    const useTwin = spreadRank >= 1 || state.weaponTier >= 3;
+    const offsets = useTriple ? [-14, 0, 14] : (useTwin ? [-10, 10] : [0]);
+    const dmg = Math.max(1, Math.round((hPlane.bombDmg || 1) + (hSk.bomb_dmg || 0)));
     for (const ox of offsets) {
       state.bombs.push({
         x: state.px + ox,
         y: state.py - 18,
-        vx: 0,
-        vy: -360,
-        r: twin ? 5.5 : 6.5,
+        vx: useTriple ? ox * 2.2 : 0,
+        vy: -370,
+        r: useTwin ? 5.5 : 6.5,
+        dmg,
         life: 1600,
       });
     }
-    state.groundGunCd = 165;
+    const rofMult = (hPlane.fireMult || 1) * (1 + (hSk.fire_rate || 0) * 0.16);
+    state.groundGunCd = Math.max(70, Math.round(165 / rofMult));
     if (sfx.dit) sfx.dit();
     return true;
   }
@@ -1710,7 +1791,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     }
 
     // Player movement (WASD / Arrows / Touch-drag + gentle auto-dodge from incoming bullets when idle)
-    const moveSpd = 320;
+    const _hPlane = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
+    const moveSpd = 320 * (_hPlane.speedMult || 1);
     let ix = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
     let iy = (state.keys.down ? 1 : 0) - (state.keys.up ? 1 : 0);
     if (state.dragActive) {
@@ -1748,6 +1830,26 @@ export function createSkyStrikeEngine(hooks = {}) {
     }
     state.px = Math.max(30, Math.min(state.w - 30, state.px));
     state.py = Math.max(hasGroundTarget ? state.h * 0.14 : state.h * 0.42, Math.min(state.h - 38, state.py));
+
+    // Equipped engine trail / bloom particles
+    const _trail = SKY_HANGAR_CATALOG.trails.find((tr) => tr.id === state.hangar.trail);
+    if (_trail && _trail.id !== 'none' && state.respawnMs <= 0) {
+      state.trailAccumMs += dtMs;
+      if (state.trailAccumMs >= 36) {
+        state.trailAccumMs = 0;
+        const col = _trail.colors[Math.floor(state.timeMs / 90) % _trail.colors.length];
+        state.particles.push({
+          x: state.px + (rand() - 0.5) * 10,
+          y: state.py + 20,
+          vx: (rand() - 0.5) * 18,
+          vy: 75 + rand() * 45,
+          life: 240 + rand() * 140,
+          maxLife: 380,
+          size: _trail.id === 'rainbow' ? 5.5 : 4.2,
+          color: col,
+        });
+      }
+    }
 
     const isSimOwner = !state.mp.enabled || state.mp.isHost;
 
@@ -2018,7 +2120,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         if (e.kind !== 'ground') continue;
         if (Math.hypot(e.x - bm.x, e.y - bm.y) < 28) {
           hit = true;
-          e.hp--;
+          e.hp -= (bm.dmg || 1);
           e.hitFlashMs = 95;
           addExplosion(bm.x, bm.y, '#fde047', 7, 22);
           if (sfx.clear) sfx.clear();
@@ -2475,7 +2577,37 @@ export function createSkyStrikeEngine(hooks = {}) {
         ctx.fillText(`✈️ RESPAWNING IN ${(state.respawnMs / 1000).toFixed(1)}s`, state.w * 0.5, state.h - 46);
         ctx.restore();
       } else if (state.invulnMs <= 0 || Math.floor(state.timeMs / 75) % 2 === 0) {
-        if (kenneyShipsReady) blitShip(ctx, 0, state.weaponTier >= 4 ? 0 : (state.weaponTier >= 2 ? 2 : 1), state.px, state.py, 48, false, state.bank); else drawFighter(ctx, state.px, state.py, state.bank, '#e2e8f0', '#38bdf8', 1.05, false);
+        const _pl = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
+        const _sk = SKY_HANGAR_CATALOG.skins.find((sk) => sk.id === state.hangar.skin);
+        const _tg = SKY_HANGAR_CATALOG.tags.find((tg) => tg.id === state.hangar.tag);
+        if (_sk && _sk.color) {
+          ctx.save();
+          ctx.strokeStyle = _sk.color;
+          ctx.globalAlpha = 0.55;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(state.px, state.py, 28, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        if (kenneyShipsReady) blitShip(ctx, _pl.col, _pl.row, state.px, state.py, 48, false, state.bank); else drawFighter(ctx, state.px, state.py, state.bank, _sk?.color || '#e2e8f0', '#38bdf8', 1.05, false);
+        if (_tg && _tg.label) {
+          ctx.save();
+          ctx.font = '800 10px ui-sans-serif, system-ui, sans-serif';
+          const tw = ctx.measureText(_tg.label).width + 12;
+          ctx.fillStyle = 'rgba(7, 11, 24, 0.84)';
+          ctx.strokeStyle = _tg.color;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(state.px - tw * 0.5, state.py - 42, tw, 15, 7);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = _tg.color;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(_tg.label, state.px, state.py - 34.5);
+          ctx.restore();
+        }
         if (state.feverMs > 0 || state.weaponTier >= 4) {
           ctx.strokeStyle = '#f472b6';
           ctx.lineWidth = 2;
@@ -2643,6 +2775,8 @@ export function createSkyStrikeEngine(hooks = {}) {
       levelTarget: state.waveTarget,
       shields: state.shields,
       maxShields: state.maxShields,
+      lives: state.lives,
+      maxLives: state.maxLives,
       combo: state.combo,
       maxCombo: state.maxCombo,
       comboRatio: state.comboMaxMs > 0 ? state.comboMs / state.comboMaxMs : 0,
@@ -2673,6 +2807,15 @@ export function createSkyStrikeEngine(hooks = {}) {
     fireGroundBomb,
     handleCanvasTap,
     setBombKey(down) { state.bombKeyHeld = !!down; },
+    setHangar(h) {
+      if (h && typeof h === 'object') {
+        state.hangar = {
+          ...defaultHangar(),
+          ...h,
+          skills: { ...defaultHangar().skills, ...(h.skills || {}) },
+        };
+      }
+    },
     usePowerup,
     injectRivalAttack,
     setMultiplayer,

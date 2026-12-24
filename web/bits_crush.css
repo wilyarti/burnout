@@ -2839,3 +2839,29 @@ body.is-mp-child #bcx-ov-online-btn {
 }
 
 .bcx-keys-cols.is-single { grid-template-columns: 1fr; max-width: 520px; margin: 0 auto; width: 100%; }
+
+/* ✈️ Sky Strike Hangar / Plane Shop / Skill Tree */
+.bcx-hangar-card { max-width: 680px; width: 95vw; }
+.bcx-hangar-head-right { display: flex; align-items: center; gap: 8px; }
+.bcx-hangar-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 12px; }
+.bcx-hangar-tab.is-active { background: #0ea5e9; color: #06121f; border-color: #38bdf8; }
+.bcx-hangar-body { max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 4px; }
+.bcx-hg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.bcx-hg-item {
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  border-radius: 12px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bcx-hg-item.is-equipped { border-color: #4ade80; box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.35); }
+.bcx-hg-title { font-weight: 800; font-size: 13px; color: #f8fafc; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.bcx-hg-desc { font-size: 11.5px; color: #94a3b8; line-height: 1.3; }
+.bcx-hg-sec { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; color: #38bdf8; text-transform: uppercase; margin-top: 2px; }
+.bcx-hg-pips { display: flex; gap: 4px; margin: 2px 0; }
+.bcx-hg-pip { width: 16px; height: 6px; border-radius: 3px; background: rgba(148, 163, 184, 0.25); }
+.bcx-hg-pip.is-on { background: #4ade80; }
+.bcx-hg-swatch { width: 12px; height: 12px; border-radius: 999px; display: inline-block; border: 1px solid rgba(255,255,255,0.45); }
+.bcx-hg-btn { margin-top: auto; width: 100%; justify-content: center; font-weight: 800; }
