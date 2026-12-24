@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.265';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.267';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -123,7 +123,7 @@ let glRenderer = null;
 const keyPulse = new Float32Array([0.5, 0.0, 0.55]); // [xNorm, intensity, hue]
 function triggerKeyBloom(el, xNorm = 0.5, hue = 0.55) {
   keyPulse[0] = xNorm;
-  keyPulse[1] = 1.0;
+  keyPulse[1] = 0.0; // No full-screen flash on dit/dah keypress
   keyPulse[2] = hue;
   if (el) {
     el.classList.remove('is-bloom');
@@ -3841,6 +3841,10 @@ function wireEvents() {
       }
       e.preventDefault();
       ensureAudio();
+      if (skyStrike.handleCanvasTap(cx, cy)) {
+        syncHudAndKeys();
+        return;
+      }
       skyDragPointerId = e.pointerId;
       skyStrike.setDrag(true, cx, cy);
       return;
@@ -4140,6 +4144,9 @@ function wireEvents() {
     }
 
     // Check Player 1 configured keybind first (supports custom keyboard layout alongside NES pad)
+    if (isSkyStrikeMode() && (e.code === 'KeyG' || e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'Space')) {
+      skyStrike.setBombKey(false);
+    }
     if (!IS_MP_CHILD && !isTextInputFocused() && !isSkyStrikeMode()) {
       const p1Act = matchPlayerKeyAction('p1', e.code);
       if (p1Act) {
@@ -4157,6 +4164,20 @@ function wireEvents() {
       }
       if (e.key === '-' || k === 'x' || k === 'k') {
         e.preventDefault(); ensureAudio(); skyStrike.tapMorse(1); triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86); syncHudAndKeys(); return;
+      }
+      if (e.code === 'KeyG' || e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'Space') {
+        if (skyStrike.state.enemies.some((en) => en.kind === 'ground')) {
+          e.preventDefault();
+          ensureAudio();
+          if (!skyStrike.state.groundGunArmed && e.code === 'KeyG') {
+            skyStrike.toggleGroundGun();
+          } else if (skyStrike.state.groundGunArmed) {
+            skyStrike.setBombKey(true);
+            skyStrike.fireGroundBomb();
+          }
+          syncHudAndKeys();
+          return;
+        }
       }
       if (e.key === 'Enter') { e.preventDefault(); ensureAudio(); skyStrike.commitMorseBuffer(); syncHudAndKeys(); return; }
       if (k === 'c') { e.preventDefault(); skyStrike.clearMorseBuffer(); syncHudAndKeys(); return; }
