@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.266';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.267';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -123,7 +123,7 @@ let glRenderer = null;
 const keyPulse = new Float32Array([0.5, 0.0, 0.55]); // [xNorm, intensity, hue]
 function triggerKeyBloom(el, xNorm = 0.5, hue = 0.55) {
   keyPulse[0] = xNorm;
-  keyPulse[1] = 1.0;
+  keyPulse[1] = 0.0; // No full-screen flash on dit/dah keypress
   keyPulse[2] = hue;
   if (el) {
     el.classList.remove('is-bloom');
