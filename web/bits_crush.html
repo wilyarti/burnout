@@ -13,8 +13,8 @@
 <link rel="icon" type="image/svg+xml" href="assets/bits_crush_logo.svg">
   <title>BURNOUT · BITS CRUSH 🍬⚡</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="bits_crush.css?v=20261224.268">
-<script type="module" src="bits_crush.js?v=20261224.270"></script>
+<link rel="stylesheet" href="bits_crush.css?v=20261224.271">
+<script type="module" src="bits_crush.js?v=20261224.271"></script>
 <script type="module" src="auth_badge.js?v=20261222.232"></script>
 </head>
 <body>
@@ -34,7 +34,8 @@
       <button id="bcx-online-btn" class="bcx-pill bcx-pill-green" type="button" title="Online Multiplayer Lobby">🌐</button>
       <button id="bcx-keys-btn" class="bcx-pill" type="button" aria-label="Config Keys &amp; Controllers" title="Config Keys &amp; USB/BT NES Controllers">🎮</button>
       <button id="bcx-slot-btn" class="bcx-pill bcx-pill-pink" type="button" title="3-Reel Slot Machine">🎰 <span id="bcx-spins-cnt">1</span></button>
-      <button id="bcx-hangar-btn" class="bcx-pill bcx-pill-gold" type="button" title="Sky Strike Hangar, Plane Shop &amp; Skill Tree">✈️</button>
+      <button id="bcx-hangar-btn" class="bcx-pill bcx-pill-gold" type="button" title="Sky Strike Hangar, Plane Shop &amp; Skill Tree">✈️ Hangar</button>
+      <button id="bcx-fs-btn" class="bcx-pill" type="button" aria-label="Fullscreen Mode" title="Fullscreen (Hide Extra Controls)">⛶</button>
       <button id="bcx-loot-btn" class="bcx-pill bcx-pill-violet" type="button" title="Loot Crates &amp; Unlocks">🎁 <span id="bcx-crates-cnt">0</span></button>
       <button id="bcx-settings-btn" class="bcx-pill" type="button" aria-label="Settings &amp; Pause" title="Settings, Audio, Hex &amp; Pause">⚙️</button>
     </div>
@@ -105,6 +106,8 @@
   <main id="bcx-stage" class="bcx-stage">
     <canvas id="bcx-gl" class="bcx-canvas-gl" width="560" height="330" aria-hidden="true"></canvas>
     <canvas id="bcx-canvas" class="bcx-canvas" width="560" height="330" aria-label="Bits Crush arcade arena"></canvas>
+
+    <button id="bcx-fs-exit" class="bcx-fs-exit" type="button" hidden title="Exit Fullscreen">✕ Exit Fullscreen</button>
 
     <!-- Replay Playback Banner -->
     <div id="bcx-replay-banner" class="bcx-replay-banner" hidden>
@@ -310,6 +313,7 @@
       <div class="bcx-ov-util-row">
         <button id="bcx-ov-mp-btn" class="bcx-btn bcx-btn-cyan bcx-wide-only" type="button">👥 2P SPLIT SCREEN</button>
         <button id="bcx-ov-online-btn" class="bcx-btn bcx-btn-green" type="button">🌐 ONLINE LOBBY</button>
+        <button id="bcx-ov-hangar-btn" class="bcx-btn bcx-btn-gold" type="button">✈️ HANGAR</button>
         <button id="bcx-ov-keys-btn" class="bcx-btn bcx-btn-dark" type="button">🎮 CONFIG KEYS</button>
         <button id="bcx-replay-btn" class="bcx-btn bcx-btn-violet" type="button" hidden>🎬 WATCH BEST REPLAY</button>
       </div>
@@ -611,6 +615,10 @@
           <option value="koth">👑 King of the Hill (Up to 8P)</option>
           <option value="coop">🤝 Co-Op Squadron (Sky Strike)</option>
         </select>
+        <label class="bcx-lobby-voice-opt" title="Enable mutual-consent voice chat for this room (off by default)">
+          <input id="bcx-lobby-voice-chk" type="checkbox">
+          <span>🎙️ Voice Chat</span>
+        </label>
         <button id="bcx-lobby-create-btn" class="bcx-btn bcx-btn-candy" type="button">+ Create Room</button>
       </div>
 

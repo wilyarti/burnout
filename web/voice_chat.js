@@ -16,6 +16,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
   let myId = '';
   let myAuthenticated = false;
   let roomCode = '';
+  let roomVoiceEnabled = false;
   let roomPlayers = [];
   let dismissedKey = '';
   let localAllowed = false;
@@ -58,7 +59,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
 
     // Popup triggers automatically AFTER a second player joins the room (2+ players present)
     let promptState = '';
-    if (roomCode && totalPlayers >= 2 && !localAllowed && !voiceActive) {
+    if (roomCode && roomVoiceEnabled && totalPlayers >= 2 && !localAllowed && !voiceActive) {
       if (bothAuthed) {
         promptState = otherAsking ? `${roomCode}:invite` : `${roomCode}:ready`;
       } else if (!myAuthenticated) {
@@ -363,6 +364,7 @@ export function createVoiceChatController({ sendSignal, onStatusChange } = {}) {
         dismissedKey = '';
         roomCode = nextCode;
       }
+      roomVoiceEnabled = Boolean(room && room.voice_enabled);
       roomPlayers = (room && Array.isArray(room.players)) ? room.players : [];
       const me = roomPlayers.find((p) => p.id === myId);
       if (me) {

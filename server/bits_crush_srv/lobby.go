@@ -65,8 +65,9 @@ func (p *LobbyPlayer) sendBinary(data []byte) {
 type Room struct {
 	Code      string         `json:"code"`
 	Mode      uint32         `json:"mode"`
-	Rules     string         `json:"rules"`  // "race" | "versus" | "koth"
-	Status    string         `json:"status"` // "waiting" | "playing"
+	Rules        string         `json:"rules"`  // "race" | "versus" | "koth"
+	Status       string         `json:"status"` // "waiting" | "playing"
+	VoiceEnabled bool           `json:"voice_enabled"`
 	Seed      uint32         `json:"seed,omitempty"`
 	KingID    string         `json:"king_id,omitempty"`
 	KingSince time.Time      `json:"-"`
@@ -189,8 +190,9 @@ type RoomSummary struct {
 	Code        string `json:"code"`
 	HostName    string `json:"host_name"`
 	Mode        uint32 `json:"mode"`
-	Rules       string `json:"rules"`
-	PlayerCount int    `json:"player_count"`
+	Rules        string `json:"rules"`
+	VoiceEnabled bool   `json:"voice_enabled"`
+	PlayerCount  int    `json:"player_count"`
 }
 
 type LobbyHub struct {
@@ -328,7 +330,8 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			player.Finished = false
 			player.Alive = true
 			player.Score = 0
-			currentRoom = h.createRoom(player, uint32(modeF)%6, rules)
+			voiceEnabled, _ := msg["voice_enabled"].(bool)
+			currentRoom = h.createRoom(player, uint32(modeF)%6, rules, voiceEnabled)
 			h.broadcastRoom(currentRoom, map[string]any{"type": "room_state", "room": currentRoom})
 
 		case "join":
@@ -593,7 +596,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			}
 		
 		case "voice_consent":
-			if currentRoom == nil {
+			if currentRoom == nil || !currentRoom.VoiceEnabled {
 				continue
 			}
 			if !player.Authenticated {
@@ -610,7 +613,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 
 		case "voice_signal":
 			// Hard server-side gate: never relay WebRTC signaling unless BOTH players are signed in AND opted in.
-			if currentRoom == nil || !player.Authenticated || !player.VoiceAllowed {
+			if currentRoom == nil || !currentRoom.VoiceEnabled || !player.Authenticated || !player.VoiceAllowed {
 				continue
 			}
 			toID, _ := msg["to"].(string)
@@ -639,7 +642,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *LobbyHub) createRoom(host *LobbyPlayer, mode uint32, rules string) *Room {
+func (h *LobbyHub) createRoom(host *LobbyPlayer, mode uint32, rules string, voiceEnabled bool) *Room {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	code := randCode(4)
@@ -647,11 +650,12 @@ func (h *LobbyHub) createRoom(host *LobbyPlayer, mode uint32, rules string) *Roo
 		code = randCode(4)
 	}
 	room := &Room{
-		Code:    code,
-		Mode:    mode,
-		Rules:   rules,
-		Status:  "waiting",
-		Players: []*LobbyPlayer{host},
+		Code:         code,
+		Mode:         mode,
+		Rules:        rules,
+		Status:       "waiting",
+		VoiceEnabled: voiceEnabled,
+		Players:      []*LobbyPlayer{host},
 	}
 	h.rooms[code] = room
 	return room
@@ -773,8 +777,9 @@ func (h *LobbyHub) listWaitingRooms() []RoomSummary {
 			Code:        r.Code,
 			HostName:    r.Players[0].Name,
 			Mode:        r.Mode,
-			Rules:       r.Rules,
-			PlayerCount: len(r.Players),
+			Rules:        r.Rules,
+			VoiceEnabled: r.VoiceEnabled,
+			PlayerCount:  len(r.Players),
 		})
 	}
 	return out
