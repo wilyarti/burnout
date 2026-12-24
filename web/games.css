@@ -492,3 +492,17 @@ body {
   font-size: 0.82rem;
   padding: 6px 2px;
 }
+
+/* Progressive mobile polish: horizontally scrollable tabs & crisp tap targets */
+@media (max-width: 640px) {
+  .gh-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .gh-filters::-webkit-scrollbar { display: none; }
+  .gh-tab { flex: 0 0 auto; white-space: nowrap; }
+  .gh-top-acts .gh-btn { flex: 1 1 auto; }
+}
