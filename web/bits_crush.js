@@ -1701,7 +1701,39 @@ function syncHudAndKeys() {
   const bossAlert = $('bcx-boss-alert');
   bossAlert.hidden = !boss || phase !== PHASE_PLAYING;
   if (boss) {
-    if (skyMode) {
+    if (echoMode) {
+    if (W.bcw_morse_is_straight_key() && (action === 'submit' || action === 'dit')) {
+      if (isDown) {
+        ensureAudio();
+        cwKeyDown();
+        echoCw.onKeyDown();
+      } else {
+        cwKeyUp();
+        echoCw.onKeyUp();
+      }
+      syncHudAndKeys();
+      return;
+    }
+    if (!isDown) return;
+    ensureAudio();
+    if (action === 'dit') {
+      cwTxKeyerPulse(false);
+      echoCw.tapMorse(0);
+      triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
+    } else if (action === 'dah') {
+      cwTxKeyerPulse(true);
+      echoCw.tapMorse(1);
+      triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
+    } else if (action === 'submit') {
+      echoCw.commitCurrentChar();
+    } else if (action === 'clear') {
+      echoCw.playTargetWord();
+    }
+    syncHudAndKeys();
+    return;
+  }
+
+  if (skyMode) {
       $('bcx-boss-title').textContent = `🛸 WAVE ${level} DREADNOUGHT!`;
       $('bcx-boss-sub').textContent = 'Destroy wing turrets with single letters, then bomb the CORE callsign!';
     } else {
@@ -4510,7 +4542,8 @@ function wireUserSwitcherEvents() {
 function performGameAction(action, isDown) {
   if (!W) return;
   const skyMode = isSkyStrikeMode();
-  const phase = skyMode ? skyStrike.state.phase : W.bcw_phase();
+  const echoMode = isEchoMode();
+  const phase = echoMode ? echoCw.state.phase : (skyMode ? skyStrike.state.phase : W.bcw_phase());
 
   // Start / Restart from Title or Game Over using NES Start / Submit button!
   if ((phase === PHASE_TITLE || phase === PHASE_OVER) && isDown && action === 'submit') {
@@ -5000,7 +5033,9 @@ function openKeysModal(purpose = 'keys') {
 
   const is2p = purpose === '2p';
   const titleEl = $('bcx-keys-title');
-  if (titleEl) titleEl.textContent = is2p ? '👥 2P MATCH SETUP · PROFILES & KEYS' : '🎮 CONFIG KEYS · P1 & P2';
+  if (titleEl) titleEl.textContent = is2p ? '👥 2P MATCH SETUP · PROFILES & KEYS' : '🎮 CONFIG KEYS';
+  if ($('bcx-keys-col-p2')) $('bcx-keys-col-p2').hidden = !is2p;
+  if ($('bcx-keys-cols')) $('bcx-keys-cols').classList.toggle('is-single', !is2p);
   if ($('bcx-mp-setup-mode')) $('bcx-mp-setup-mode').hidden = !is2p;
   if ($('bcx-mp-launch-btn')) $('bcx-mp-launch-btn').hidden = !is2p;
   if ($('bcx-keys-done')) $('bcx-keys-done').hidden = is2p;
