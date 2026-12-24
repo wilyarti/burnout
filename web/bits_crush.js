@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.264';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.265';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';

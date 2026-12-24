@@ -196,7 +196,7 @@ export function createSkyStrikeEngine(hooks = {}) {
         break;
       }
     }
-    if (!anyDictExt) return Math.max(110, Math.round(base * 0.28));
+    if (!anyDictExt) return Math.max(240, Math.round(base * 0.55));
 
     const curCh = MORSE_TO_CHAR[buf] || '';
     const needed = getNeededChars();
@@ -211,17 +211,16 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
     }
 
-    // If current buffer already matches a live target and nothing longer is needed on screen, commit fast!
+    // Relaxed adaptive window: snappier on unambiguous/short codes without cutting off mid-key
     if (curCh && needed.has(curCh) && !anyActiveExt) {
-      return Math.max(140, Math.round(base * 0.34));
+      return Math.max(280, Math.round(base * 0.62));
     }
-    // Short codes (T/E, A/N/I/M, S/O) get a tighter adaptive window
     if (curCh && needed.has(curCh)) {
-      const mult = buf.length === 1 ? 0.58 : (buf.length === 2 ? 0.64 : 0.72);
-      return Math.max(190, Math.round(base * mult));
+      const mult = buf.length === 1 ? 0.78 : (buf.length === 2 ? 0.82 : 0.86);
+      return Math.max(320, Math.round(base * mult));
     }
     if (curCh && !anyActiveExt && buf.length >= 2) {
-      return Math.max(170, Math.round(base * 0.48));
+      return Math.max(300, Math.round(base * 0.72));
     }
     return base;
   }
