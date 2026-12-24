@@ -332,14 +332,49 @@ export function createSkyStrikeEngine(hooks = {}) {
   let kenneyTilesReady = false;
   let kenneyShipsReady = false;
   const customPlaneImgs = new Map();
+  const customSkySprites = new Map();
+  const SKY_SPRITE_URLS = {
+    turret:         './assets/sky_planes/turret.png?v=20261224.273',
+    enemy_air:      './assets/sky_planes/enemy_air.png?v=20261224.273',
+    boss:           './assets/sky_planes/boss.png?v=20261224.273',
+    bomb:           './assets/sky_planes/bomb.png?v=20261224.273',
+    exhaust:        './assets/sky_planes/exhaust.png?v=20261224.273',
+    terrain_canyon: './assets/sky_planes/terrain_canyon.png?v=20261224.273',
+    terrain_atoll:  './assets/sky_planes/terrain_atoll.png?v=20261224.273',
+  };
   if (typeof Image !== 'undefined') {
     for (const pl of SKY_HANGAR_CATALOG.planes) {
       if (!pl.sprite) continue;
       const img = new Image();
       img.decoding = 'async';
-      img.src = pl.sprite;
+      img.src = pl.sprite + '?v=20261224.273';
       customPlaneImgs.set(pl.id, img);
     }
+    for (const [key, url] of Object.entries(SKY_SPRITE_URLS)) {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      customSkySprites.set(key, img);
+    }
+  }
+  function getCustomSprite(key) {
+    const img = customSkySprites.get(key);
+    return (img && img.complete && img.naturalWidth > 0) ? img : null;
+  }
+  function drawExhaustPlume(ctx, x, y, w, h, flipY = false, alpha = 0.9) {
+    const ex = getCustomSprite('exhaust');
+    if (!ex) return;
+    const flick = 0.86 + Math.sin(state.timeMs * 0.048 + x * 0.13) * 0.18;
+    const dw = w * (0.94 + Math.cos(state.timeMs * 0.037 + y * 0.11) * 0.08);
+    const dh = h * flick;
+    ctx.save();
+    ctx.translate(x, y);
+    if (flipY) ctx.scale(1, -1);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(ex, -dw * 0.5, 0, dw, dh);
+    ctx.restore();
   }
   function drawCustomPlane(ctx, planeId, x, y, size, bank = 0) {
     const img = customPlaneImgs.get(planeId);
@@ -2398,27 +2433,49 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.translate((rand() - 0.5) * s * 2, (rand() - 0.5) * s * 2);
     }
 
-    // 1. Scrolling 16-bit Retro Pixel-Art Tile-Map Backdrop
+    // 1. Scrolling 16-bit Skies-of-Chaos Style Terrain Backdrop
     const biomeIdx = (state.wave - 1) % BIOMES.length;
-    const kTile = getKenneyBiomeMap(biomeIdx);
-    const tile = kTile || getTerrainTile(biomeIdx);
-    const scale = kTile ? Math.max(1, w / kTile.width) : Math.max(2, Math.round(w / 240));
-    const drawW = Math.ceil(tile.width * scale);
-    const drawH = Math.ceil(tile.height * scale);
-    const scrollOff = ((state.scrollY * 0.85) % drawH + drawH) % drawH;
-
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    for (let tx = 0; tx < w; tx += drawW) {
-      for (let ty = scrollOff - drawH; ty < h; ty += drawH) {
-        ctx.drawImage(tile, tx, Math.floor(ty), drawW, drawH);
+    const customTerrain = getCustomSprite((biomeIdx === 2 || biomeIdx === 1) ? 'terrain_atoll' : 'terrain_canyon');
+    if (customTerrain) {
+      const drawW = Math.max(256, Math.ceil(w / Math.max(1, Math.round(w / 256))));
+      const drawH = drawW;
+      const scrollOff = ((state.scrollY * 0.85) % drawH + drawH) % drawH;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      for (let tx = 0; tx < w; tx += drawW) {
+        for (let ty = scrollOff - drawH; ty < h; ty += drawH) {
+          ctx.drawImage(customTerrain, tx, Math.floor(ty), drawW, drawH);
+        }
       }
+      ctx.restore();
+      // Biome atmospheric grade so foreground planes, bullets, and Morse pills pop cleanly
+      const biomeTint = biomeIdx === 0
+        ? 'rgba(18, 6, 4, 0.28)'
+        : biomeIdx === 1
+          ? 'rgba(10, 18, 42, 0.46)'
+          : biomeIdx === 2
+            ? 'rgba(4, 12, 26, 0.24)'
+            : 'rgba(42, 6, 14, 0.38)';
+      ctx.fillStyle = biomeTint;
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      const kTile = getKenneyBiomeMap(biomeIdx);
+      const tile = kTile || getTerrainTile(biomeIdx);
+      const scale = kTile ? Math.max(1, w / kTile.width) : Math.max(2, Math.round(w / 240));
+      const drawW = Math.ceil(tile.width * scale);
+      const drawH = Math.ceil(tile.height * scale);
+      const scrollOff = ((state.scrollY * 0.85) % drawH + drawH) % drawH;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      for (let tx = 0; tx < w; tx += drawW) {
+        for (let ty = scrollOff - drawH; ty < h; ty += drawH) {
+          ctx.drawImage(tile, tx, Math.floor(ty), drawW, drawH);
+        }
+      }
+      ctx.restore();
+      ctx.fillStyle = 'rgba(4, 8, 18, 0.22)';
+      ctx.fillRect(0, 0, w, h);
     }
-    ctx.restore();
-
-    // Subtle dark atmospheric tint so foreground fighters & Morse tags pop crisply
-    ctx.fillStyle = 'rgba(4, 8, 18, 0.22)';
-    ctx.fillRect(0, 0, w, h);
 
     // Sparse parallax retro cloud / haze wisps drifting faster than ground
     const cloudOff = (state.scrollY * 1.45) % (h + 180);
@@ -2436,7 +2493,16 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (e.kind !== 'ground') continue;
       ctx.save();
       ctx.translate(e.x, e.y);
-      if (kenneyTilesReady) {
+      const turretImg = getCustomSprite('turret');
+      if (turretImg) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+        ctx.beginPath();
+        ctx.arc(3, 5, 25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.rotate(e.angle - Math.PI * 0.5);
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(turretImg, -29, -29, 58, 58);
+      } else if (kenneyTilesReady) {
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(kenneyTiles, 4 * 16, 1 * 16, 16, 16, -20, -20, 40, 40);
         ctx.rotate(e.angle + Math.PI * 0.5);
@@ -2539,24 +2605,58 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.beginPath();
       ctx.ellipse(bm.x, shadowY, bm.r * 0.85, bm.r * 0.45, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fde047';
-      ctx.strokeStyle = '#fb923c';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.ellipse(bm.x, bm.y - z * 8, bm.r * 0.72 * scale, bm.r * 1.25 * scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(bm.x, bm.y - z * 8 - 1.5, bm.r * 0.35 * scale, 0, Math.PI * 2);
-      ctx.fill();
+      const bombImg = getCustomSprite('bomb');
+      if (bombImg) {
+        const bSize = Math.max(18, Math.round(28 * scale));
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bombImg, bm.x - bSize * 0.5, (bm.y - z * 8) - bSize * 0.5, bSize, bSize);
+      } else {
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.ellipse(bm.x, bm.y - z * 8, bm.r * 0.72 * scale, bm.r * 1.25 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(bm.x, bm.y - z * 8 - 1.5, bm.r * 0.35 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
     // 4. Air Fighters (Layer 2)
+    const enemyAirImg = getCustomSprite('enemy_air');
     for (const e of state.enemies) {
       if (e.kind !== 'air') continue;
-      if (kenneyShipsReady) blitShip(ctx, 1, e.isAce ? 0 : 1, e.x, e.y, e.isAce ? 54 : 44, true, 0); else drawFighter(ctx, e.x, e.y, 0, e.isAce ? '#ec4899' : '#e11d48', '#fde047', e.isAce ? 1.1 : 0.92, true);
+      if (enemyAirImg) {
+        const es = e.isAce ? 68 : 54;
+        drawExhaustPlume(ctx, e.x, e.y - es * 0.36, e.isAce ? 20 : 16, e.isAce ? 26 : 20, true, 0.8);
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        if (e.isAce) {
+          ctx.strokeStyle = 'rgba(244, 114, 182, 0.72)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, es * 0.52, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.save();
+        ctx.translate(8, 12);
+        ctx.globalAlpha = 0.24;
+        ctx.scale(0.74, 0.74);
+        ctx.filter = 'brightness(0)';
+        ctx.drawImage(enemyAirImg, -es * 0.5, -es * 0.5, es, es);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(enemyAirImg, -es * 0.5, -es * 0.5, es, es);
+        ctx.restore();
+      } else if (kenneyShipsReady) {
+        blitShip(ctx, 1, e.isAce ? 0 : 1, e.x, e.y, e.isAce ? 54 : 44, true, 0);
+      } else {
+        drawFighter(ctx, e.x, e.y, 0, e.isAce ? '#ec4899' : '#e11d48', '#fde047', e.isAce ? 1.1 : 0.92, true);
+      }
       if (e.fromName) {
         ctx.font = '700 10px ui-sans-serif, system-ui, sans-serif';
         ctx.fillStyle = '#f9a8d4';
@@ -2571,7 +2671,20 @@ export function createSkyStrikeEngine(hooks = {}) {
       const b = state.boss;
       ctx.save();
       ctx.translate(b.x, b.y);
-      if (kenneyShipsReady) {
+      const bossImg = getCustomSprite('boss');
+      if (bossImg) {
+        drawExhaustPlume(ctx, -44, -52, 26, 36, true, 0.85);
+        drawExhaustPlume(ctx, 44, -52, 26, 36, true, 0.85);
+        ctx.save();
+        ctx.translate(12, 18);
+        ctx.globalAlpha = 0.26;
+        ctx.scale(0.84, 0.84);
+        ctx.filter = 'brightness(0)';
+        ctx.drawImage(bossImg, -112, -63, 224, 126);
+        ctx.restore();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(bossImg, -112, -63, 224, 126);
+      } else if (kenneyShipsReady) {
         ctx.imageSmoothingEnabled = false;
         ctx.save();
         ctx.scale(1, -1);
@@ -2610,7 +2723,11 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     // 6. Allied FOX Wingmen
     for (const wm of state.wingmen) {
-      if (kenneyShipsReady) blitShip(ctx, 3, 1, wm.x, wm.y, 40, false, 0); else drawFighter(ctx, wm.x, wm.y, 0, '#facc15', '#38bdf8', 0.9, false);
+      drawExhaustPlume(ctx, wm.x, wm.y + 18, 14, 18, false, 0.78);
+      if (!drawCustomPlane(ctx, 'sparrow', wm.x, wm.y, 44, 0)) {
+        if (kenneyShipsReady) blitShip(ctx, 3, 1, wm.x, wm.y, 40, false, 0);
+        else drawFighter(ctx, wm.x, wm.y, 0, '#facc15', '#38bdf8', 0.9, false);
+      }
     }
 
     // 6b. Squadron Teammate Starfighters (Co-Op / Online Shared Airspace)
@@ -2680,6 +2797,14 @@ export function createSkyStrikeEngine(hooks = {}) {
           ctx.arc(state.px, state.py, 28, 0, Math.PI * 2);
           ctx.stroke();
           ctx.restore();
+        }
+        const _boost = (state.feverMs > 0 || state.weaponTier >= 4) ? 1.28 : 1.0;
+        const _twinJet = (_pl.id === 'falcon' || _pl.id === 'valkyrie' || _pl.id === 'hyperion');
+        if (_twinJet) {
+          drawExhaustPlume(ctx, state.px - 9, state.py + 22, 16 * _boost, 24 * _boost, false, 0.92);
+          drawExhaustPlume(ctx, state.px + 9, state.py + 22, 16 * _boost, 24 * _boost, false, 0.92);
+        } else {
+          drawExhaustPlume(ctx, state.px, state.py + 24, 20 * _boost, 28 * _boost, false, 0.94);
         }
         if (!drawCustomPlane(ctx, _pl.id, state.px, state.py, 62, state.bank)) {
           if (kenneyShipsReady) blitShip(ctx, _pl.col, _pl.row, state.px, state.py, 48, false, state.bank);
