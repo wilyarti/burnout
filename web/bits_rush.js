@@ -13,8 +13,8 @@ import {
 } from './bits_engine.js?v=20261216.51';
 
 import {
-  addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill,
-} from './hub_economy.js?v=20261217.120';
+  addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
+} from './hub_economy.js?v=20261224.275';
 
 const SAVE_KEY = 'burnout_bits_blitz_v1';
 
@@ -770,6 +770,7 @@ function processEvents() {
           addFloater(cw / 2, 54, '🏆 NEW BEST!', '#FFE44D', 1.28);
         }
         persistSave(save);
+      reportCloudGameResult({ gameId: 'bits_blitz', boardKey: state.mode || 'arcade', score: state.score, level: state.level || 1, bestCombo: state.maxCombo || 0 });
       }
     } else if (ev.type === 'hyper_start') {
       audio.hyperStart();

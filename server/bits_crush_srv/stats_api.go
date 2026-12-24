@@ -709,3 +709,211 @@ func (s *Server) handlePublicGamesSummary(w http.ResponseWriter, r *http.Request
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"games": summary})
 }
+
+
+// --- Unified Public Leaderboard Overview (non-sensitive aggregate view) ---
+
+type OverviewPlayer struct {
+	UserID        uint32   `json:"user_id"`
+	Username      string   `json:"username"`
+	Coins         uint32   `json:"coins"`
+	Spins         uint32   `json:"spins"`
+	Crates        uint32   `json:"crates"`
+	CratesOpened  uint32   `json:"crates_opened"`
+	PassivesCount int      `json:"passives_count"`
+	Passives      []string `json:"passives"`
+	BytesBank     int64    `json:"bytes_bank"`
+	BytesEarned   int64    `json:"bytes_earned"`
+	MasteredCount uint32   `json:"mastered_count"`
+	CampaignDone  uint32   `json:"campaign_done"`
+	BitsCrushBest uint32   `json:"bits_crush_best"`
+	TotalSessions uint32   `json:"total_sessions"`
+	TopScore      int64    `json:"top_score"`
+}
+
+type OverviewBoardEntry struct {
+	Username  string `json:"username"`
+	BestScore int64  `json:"best_score"`
+	Runs      int64  `json:"runs"`
+	Verified  bool   `json:"verified"`
+}
+
+type OverviewGameStat struct {
+	Username  string `json:"username"`
+	GameID    string `json:"game_id"`
+	Plays     uint32 `json:"plays"`
+	Wins      uint32 `json:"wins"`
+	BestScore int64  `json:"best_score"`
+	BestLevel uint32 `json:"best_level"`
+	BestCombo uint32 `json:"best_combo"`
+	Streak    uint32 `json:"streak"`
+}
+
+type LeaderboardOverviewResponse struct {
+	GeneratedAt         int64                                     `json:"generated_at"`
+	Players             []OverviewPlayer                          `json:"players"`
+	Games               map[string]map[string][]OverviewBoardEntry `json:"games"`
+	GameStats           []OverviewGameStat                        `json:"game_stats"`
+	VerifiedLeaderboard []LeaderboardEntry                        `json:"verified_leaderboard"`
+}
+
+func (s *Store) GetLeaderboardOverview() (*LeaderboardOverviewResponse, error) {
+	resp := &LeaderboardOverviewResponse{
+		GeneratedAt:         time.Now().Unix(),
+		Players:             []OverviewPlayer{},
+		Games:               map[string]map[string][]OverviewBoardEntry{},
+		GameStats:           []OverviewGameStat{},
+		VerifiedLeaderboard: []LeaderboardEntry{},
+	}
+
+	// 1. Public player economy + profile summary (no emails/tokens/raw saves)
+	pRows, err := s.db.Query(`
+		SELECT
+			uid,
+			COALESCE(
+				NULLIF(p_user, ''),
+				(SELECT sc.username FROM scores sc WHERE sc.user_id = uid ORDER BY sc.id DESC LIMIT 1),
+				(SELECT lb.player_name FROM leaderboard lb WHERE lb.user_id = uid ORDER BY lb.id DESC LIMIT 1),
+				CONCAT('player_', uid)
+			) AS username,
+			coins, spins, crates, crates_opened, passives_mask,
+			bytes_bank, bytes_earned, mastered_count, campaign_done, bits_crush_best, total_sessions,
+			COALESCE((SELECT MAX(sc.score) FROM scores sc WHERE sc.user_id = uid), 0) AS top_score
+		FROM (
+			SELECT
+				p.user_id AS uid,
+				p.username AS p_user,
+				COALESCE(e.coins, 0) AS coins,
+				COALESCE(e.spins, 0) AS spins,
+				COALESCE(e.crates, 0) AS crates,
+				COALESCE(e.total_crates_opened, 0) AS crates_opened,
+				COALESCE(e.passives_mask, 0) AS passives_mask,
+				p.bytes_bank, p.bytes_earned, p.mastered_count, p.campaign_done,
+				p.bits_crush_best, p.total_sessions
+			FROM player_profiles p
+			LEFT JOIN user_economy e ON e.user_id = p.user_id
+			UNION
+			SELECT
+				e.user_id AS uid,
+				'' AS p_user,
+				e.coins, e.spins, e.crates, e.total_crates_opened, e.passives_mask,
+				0, 0, 0, 0, 0, 0
+			FROM user_economy e
+			LEFT JOIN player_profiles p ON p.user_id = e.user_id
+			WHERE p.user_id IS NULL
+		) combined
+		ORDER BY top_score DESC, coins DESC, bytes_earned DESC
+		LIMIT 100`)
+	if err != nil {
+		return nil, err
+	}
+	defer pRows.Close()
+	for pRows.Next() {
+		var pl OverviewPlayer
+		var pmask uint32
+		if err := pRows.Scan(
+			&pl.UserID, &pl.Username,
+			&pl.Coins, &pl.Spins, &pl.Crates, &pl.CratesOpened, &pmask,
+			&pl.BytesBank, &pl.BytesEarned, &pl.MasteredCount, &pl.CampaignDone,
+			&pl.BitsCrushBest, &pl.TotalSessions, &pl.TopScore,
+		); err != nil {
+			return nil, err
+		}
+		pl.Passives = make([]string, 0, 8)
+		for i := uint32(0); i < 8; i++ {
+			if (pmask>>i)&1 == 1 {
+				pl.Passives = append(pl.Passives, passiveIDs[i])
+			}
+		}
+		pl.PassivesCount = len(pl.Passives)
+		resp.Players = append(resp.Players, pl)
+	}
+	if err := pRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 2. Per-game, per-board top scores
+	sRows, err := s.db.Query(`
+		SELECT game_id, board_key, username, MAX(score) AS best_score, COUNT(*) AS runs, MAX(verified) AS verified
+		FROM scores
+		GROUP BY game_id, board_key, user_id, username
+		ORDER BY game_id, board_key, best_score DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer sRows.Close()
+	for sRows.Next() {
+		var gid, bkey string
+		var ent OverviewBoardEntry
+		var ver int
+		if err := sRows.Scan(&gid, &bkey, &ent.Username, &ent.BestScore, &ent.Runs, &ver); err != nil {
+			return nil, err
+		}
+		ent.Verified = ver != 0
+		if resp.Games[gid] == nil {
+			resp.Games[gid] = map[string][]OverviewBoardEntry{}
+		}
+		if len(resp.Games[gid][bkey]) < 25 {
+			resp.Games[gid][bkey] = append(resp.Games[gid][bkey], ent)
+		}
+	}
+	if err := sRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 3. Per-game stats
+	gRows, err := s.db.Query(`
+		SELECT
+			COALESCE(
+				NULLIF(p.username, ''),
+				(SELECT sc.username FROM scores sc WHERE sc.user_id = g.user_id ORDER BY sc.id DESC LIMIT 1),
+				CONCAT('player_', g.user_id)
+			) AS username,
+			g.game_id, g.plays, g.wins, g.best_score, g.best_level, g.best_combo, g.streak
+		FROM game_stats g
+		LEFT JOIN player_profiles p ON p.user_id = g.user_id
+		ORDER BY g.game_id, g.best_score DESC
+		LIMIT 200`)
+	if err != nil {
+		return nil, err
+	}
+	defer gRows.Close()
+	for gRows.Next() {
+		var gs OverviewGameStat
+		if err := gRows.Scan(&gs.Username, &gs.GameID, &gs.Plays, &gs.Wins, &gs.BestScore, &gs.BestLevel, &gs.BestCombo, &gs.Streak); err != nil {
+			return nil, err
+		}
+		resp.GameStats = append(resp.GameStats, gs)
+	}
+	if err := gRows.Err(); err != nil {
+		return nil, err
+	}
+
+	// 4. Verified Bits Crush WASM leaderboard
+	lbRows, err := s.db.Query(`
+		SELECT id, user_id, player_name, mode, score, level, max_combo, gatekeepers, duration_ms, created_at
+		FROM leaderboard
+		ORDER BY score DESC, id ASC
+		LIMIT 25`)
+	if err == nil {
+		defer lbRows.Close()
+		for lbRows.Next() {
+			var le LeaderboardEntry
+			if err := lbRows.Scan(&le.ID, &le.UserID, &le.PlayerName, &le.Mode, &le.Score, &le.Level, &le.MaxCombo, &le.Gatekeepers, &le.DurationMs, &le.CreatedAt); err == nil {
+				resp.VerifiedLeaderboard = append(resp.VerifiedLeaderboard, le)
+			}
+		}
+	}
+
+	return resp, nil
+}
+
+func (s *Server) handleLeaderboardOverview(w http.ResponseWriter, r *http.Request) {
+	overview, err := s.store.GetLeaderboardOverview()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "db error"})
+		return
+	}
+	w.Header().Set("Cache-Control", "public, max-age=15")
+	writeJSON(w, http.StatusOK, overview)
+}
