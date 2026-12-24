@@ -6,7 +6,7 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.275';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.278';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -2042,8 +2042,8 @@ function showGameOverModal(mpOutcome) {
   persistWasmSave();
   if (!mpOutcome || !mpOutcome.skipRecord) {
     if (!skyMode && score > 0) {
-      const modeNames = ['classic', 'morse_rx', 'morse_tx', 'echo_cw', 'sky_strike'];
-      const bKey = modeNames[currentGameMode] || `mode_${currentGameMode}`;
+      const modeNames = ['classic', 'morse_tx', 'shift', 'morse_rx', 'pangram', 'sky_strike', 'echo_cw'];
+      const bKey = modeNames[currentUiMode] || `mode_${currentUiMode}`;
       reportBitsCrushRun(bKey, score, lv, maxCombo, !!(mpOutcome && mpOutcome.outcome === 'win'), {
         bosses: bosses | 0,
         fastest_ms: fast | 0,
