@@ -6425,8 +6425,6 @@ function wireOnlineLobbyEvents() {
 }
 
 
-boot();
-
 /* ---------- ✈️ Sky Strike Hangar / Plane Shop / Skill Tree ---------- */
 const HANGAR_STORAGE_PREFIX = 'burnout_sky_hangar_v1:';
 let hangarTab = 'planes';
@@ -6620,3 +6618,6 @@ function wireHangarEvents() {
   });
   loadHangar();
 }
+
+
+boot();
