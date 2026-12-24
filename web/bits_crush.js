@@ -6,7 +6,7 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.278';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.279';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -6462,6 +6462,8 @@ let hangarState = {
   trail: 'none',
   ownedTags: ['none'],
   tag: 'none',
+  ownedKillEffects: ['none'],
+  killEffect: 'none',
 };
 
 function hangarStorageKey() {
@@ -6479,6 +6481,7 @@ function loadHangar() {
         ownedSkins: Array.isArray(raw.ownedSkins) && raw.ownedSkins.length ? raw.ownedSkins : ['default'],
         ownedTrails: Array.isArray(raw.ownedTrails) && raw.ownedTrails.length ? raw.ownedTrails : ['none'],
         ownedTags: Array.isArray(raw.ownedTags) && raw.ownedTags.length ? raw.ownedTags : ['none'],
+        ownedKillEffects: Array.isArray(raw.ownedKillEffects) && raw.ownedKillEffects.length ? raw.ownedKillEffects : ['none'],
         skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0, ...(raw.skills || {}) },
       };
     }
@@ -6595,9 +6598,10 @@ function renderHangar() {
     }
   } else {
     const sections = [
-      { key: 'skins',  ownedKey: 'ownedSkins',  eqKey: 'skin',  title: '🎨 Hull Skins / Auras' },
-      { key: 'trails', ownedKey: 'ownedTrails', eqKey: 'trail', title: '✨ Engine Trails & Blooms' },
-      { key: 'tags',   ownedKey: 'ownedTags',   eqKey: 'tag',   title: '🏷️ Name Tags' },
+      { key: 'killEffects', ownedKey: 'ownedKillEffects', eqKey: 'killEffect', title: '💥 Kill Effects (On Enemy Defeat)' },
+      { key: 'skins',       ownedKey: 'ownedSkins',       eqKey: 'skin',       title: '🌀 Animated Plane Auras' },
+      { key: 'trails',      ownedKey: 'ownedTrails',      eqKey: 'trail',      title: '✨ Engine Trails & Blooms' },
+      { key: 'tags',        ownedKey: 'ownedTags',        eqKey: 'tag',        title: '🏷️ Name Tags' },
     ];
     for (const sec of sections) {
       const hdr = document.createElement('div');
@@ -6610,7 +6614,7 @@ function renderHangar() {
         const owned = hangarState[sec.ownedKey].includes(it.id);
         const eq = hangarState[sec.eqKey] === it.id;
         const sw = it.color || (it.colors ? it.colors[0] : '');
-        const desc = it.label ? `Tag: ${it.label}` : (it.colors ? 'Custom exhaust bloom' : 'Ship energy trim');
+        const desc = it.desc || (it.label ? `Tag: ${it.label}` : (it.colors ? 'Custom exhaust bloom' : 'Animated ship aura'));
         const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${it.cost}`);
         grid.appendChild(makeHgCard(it.name, desc, lbl, eq || (!owned && coins < it.cost), eq, sw, () => {
           if (owned) { hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
