@@ -25,11 +25,11 @@ const ARM_CODES = ['E', 'T', 'A', 'N', 'I', 'M'];
 
 export const SKY_HANGAR_CATALOG = {
   planes: [
-    { id: 'viper',    name: 'VIPER-1',   cost: 0,    desc: 'Balanced interceptor',          col: 0, row: 1, speedMult: 1.00, shieldBonus: 0, fireMult: 1.00, bombDmg: 1 },
-    { id: 'sparrow',  name: 'SPARROW-X', cost: 120,  desc: '+18% speed · +12% fire rate',   col: 0, row: 2, speedMult: 1.18, shieldBonus: 0, fireMult: 1.12, bombDmg: 1 },
-    { id: 'falcon',   name: 'FALCON-9',  cost: 320,  desc: '+1 shield · +0.5 bomb dmg',     col: 0, row: 0, speedMult: 1.08, shieldBonus: 1, fireMult: 1.10, bombDmg: 1.5 },
-    { id: 'valkyrie', name: 'VALKYRIE',  cost: 650,  desc: '+2 shields · +25% fire rate',   col: 2, row: 2, speedMult: 1.12, shieldBonus: 2, fireMult: 1.25, bombDmg: 1.5 },
-    { id: 'hyperion', name: 'HYPERION',  cost: 1200, desc: '+2 shields · +40% ROF · 2× dmg', col: 3, row: 0, speedMult: 1.24, shieldBonus: 2, fireMult: 1.40, bombDmg: 2 },
+    { id: 'viper',    name: 'VIPER-1',   cost: 0,    desc: 'Balanced interceptor',          sprite: 'assets/sky_planes/viper.png',    col: 0, row: 1, speedMult: 1.00, shieldBonus: 0, fireMult: 1.00, bombDmg: 1 },
+    { id: 'sparrow',  name: 'SPARROW-X', cost: 120,  desc: '+18% speed · +12% fire rate',   sprite: 'assets/sky_planes/sparrow.png',  col: 0, row: 2, speedMult: 1.18, shieldBonus: 0, fireMult: 1.12, bombDmg: 1 },
+    { id: 'falcon',   name: 'FALCON-9',  cost: 320,  desc: '+1 shield · +0.5 bomb dmg',     sprite: 'assets/sky_planes/falcon.png',   col: 0, row: 0, speedMult: 1.08, shieldBonus: 1, fireMult: 1.10, bombDmg: 1.5 },
+    { id: 'valkyrie', name: 'VALKYRIE',  cost: 650,  desc: '+2 shields · +25% fire rate',   sprite: 'assets/sky_planes/valkyrie.png', col: 2, row: 2, speedMult: 1.12, shieldBonus: 2, fireMult: 1.25, bombDmg: 1.5 },
+    { id: 'hyperion', name: 'HYPERION',  cost: 1200, desc: '+2 shields · +40% ROF · 2× dmg', sprite: 'assets/sky_planes/hyperion.png', col: 3, row: 0, speedMult: 1.24, shieldBonus: 2, fireMult: 1.40, bombDmg: 2 },
   ],
   skills: [
     { id: 'shields',   branch: 'ARMOUR', name: 'Reinforced Hull', desc: '+1 Max Shield per rank',            costs: [60, 140, 260, 420] },
@@ -331,6 +331,38 @@ export function createSkyStrikeEngine(hooks = {}) {
   const kenneyShips = new Image();
   let kenneyTilesReady = false;
   let kenneyShipsReady = false;
+  const customPlaneImgs = new Map();
+  if (typeof Image !== 'undefined') {
+    for (const pl of SKY_HANGAR_CATALOG.planes) {
+      if (!pl.sprite) continue;
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = pl.sprite;
+      customPlaneImgs.set(pl.id, img);
+    }
+  }
+  function drawCustomPlane(ctx, planeId, x, y, size, bank = 0) {
+    const img = customPlaneImgs.get(planeId);
+    if (!img || !img.complete || !img.naturalWidth) return false;
+    ctx.save();
+    ctx.translate(x, y);
+    // Soft ground shadow offset
+    ctx.save();
+    ctx.translate(10, 14);
+    ctx.globalAlpha = 0.24;
+    ctx.rotate(bank * 0.22);
+    ctx.scale(0.72, 0.72);
+    ctx.filter = 'brightness(0)';
+    ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
+    ctx.restore();
+    // Crisp 16-bit ship with slight banking roll
+    ctx.rotate(bank * 0.22);
+    ctx.scale(1 - Math.abs(bank) * 0.14, 1);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, -size * 0.5, -size * 0.5, size, size);
+    ctx.restore();
+    return true;
+  }
   const kenneyMapCache = new Map();
   kenneyTiles.onload = () => { kenneyTilesReady = true; kenneyMapCache.clear(); };
   kenneyShips.onload = () => { kenneyShipsReady = true; };
@@ -2649,7 +2681,10 @@ export function createSkyStrikeEngine(hooks = {}) {
           ctx.stroke();
           ctx.restore();
         }
-        if (kenneyShipsReady) blitShip(ctx, _pl.col, _pl.row, state.px, state.py, 48, false, state.bank); else drawFighter(ctx, state.px, state.py, state.bank, _sk?.color || '#e2e8f0', '#38bdf8', 1.05, false);
+        if (!drawCustomPlane(ctx, _pl.id, state.px, state.py, 62, state.bank)) {
+          if (kenneyShipsReady) blitShip(ctx, _pl.col, _pl.row, state.px, state.py, 48, false, state.bank);
+          else drawFighter(ctx, state.px, state.py, state.bank, _sk?.color || '#e2e8f0', '#38bdf8', 1.05, false);
+        }
         if (_tg && _tg.label) {
           ctx.save();
           ctx.font = '800 10px ui-sans-serif, system-ui, sans-serif';
