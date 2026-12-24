@@ -3,8 +3,8 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 import { loadCore } from './core.js?v=20261217.118';
 import {
-  earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill,
-} from './hub_economy.js?v=20261217.118';
+  earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
+} from './hub_economy.js?v=20261224.275';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -109,6 +109,7 @@ function saveProgress() {
       clear: ((prevMask >>> stage) & 1) === 0,
       label: `Bit Puzzle Stage ${stage + 1} cleared`,
     });
+    reportCloudGameResult({ gameId: 'bit_puzzle', boardKey: 'stages', score: bestScore, level: stage + 1, completed: true });
     if (res.awarded > 0) {
       lastNote = `Stage ${stage + 1} cleared! +${res.awarded} Shared Bytes earned (Bank: ${res.total} B).`;
     }

@@ -4,11 +4,9 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
-import {
-  addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
-} from './hub_economy.js?v=20261217.120';
+// Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.274';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.275';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -1423,26 +1421,48 @@ function executeSkyKeyAction(action, isDown) {
 
 let skySkDownAt = 0;
 
-function submitSkyStrikeScore(snap) {
-  if (IS_MP_CHILD || !snap || snap.score <= 0) return;
+function reportBitsCrushRun(boardKey, score, level, bestCombo, completed = false, meta = null) {
+  if (IS_MP_CHILD) return;
   const apiBase = getServerBaseUrl();
   if (!apiBase) return;
-  fetch(`${apiBase}/api/scores`, {
+  const s = Math.max(0, score | 0);
+  fetch(`${apiBase}/api/sessions`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       game_id: 'bits_crush',
-      board_key: 'sky_strike',
-      score: Math.max(0, snap.score | 0),
-      meta: {
-        wave: snap.level | 0,
-        max_combo: snap.maxCombo | 0,
-        bosses: snap.bossesBeaten | 0,
-        weapon_tier: snap.weaponTier | 0,
-      },
+      mode: String(boardKey || 'classic'),
+      score: s,
+      level: Math.max(0, level | 0),
+      best_combo: Math.max(0, bestCombo | 0),
+      completed: !!completed,
+      meta: meta || undefined,
     }),
   }).catch(() => {});
+  if (s > 0) {
+    fetch(`${apiBase}/api/scores`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        game_id: 'bits_crush',
+        board_key: String(boardKey || 'classic'),
+        score: s,
+        meta: meta || undefined,
+      }),
+    }).catch(() => {});
+  }
+}
+
+function submitSkyStrikeScore(snap) {
+  if (IS_MP_CHILD || !snap || snap.score <= 0) return;
+  reportBitsCrushRun('sky_strike', snap.score, snap.level, snap.maxCombo, false, {
+    wave: snap.level | 0,
+    max_combo: snap.maxCombo | 0,
+    bosses: snap.bossesBeaten | 0,
+    weapon_tier: snap.weaponTier | 0,
+  });
 }
 
 const skyStrike = createSkyStrikeEngine({
@@ -1466,7 +1486,6 @@ const skyStrike = createSkyStrikeEngine({
     }
   },
   onClear: (count) => {
-    recordBitBash(count || 1);
     onOnlinePacketCleared();
   },
   onGameOver: (snap) => {
@@ -2022,9 +2041,14 @@ function showGameOverModal(mpOutcome) {
   }
   persistWasmSave();
   if (!mpOutcome || !mpOutcome.skipRecord) {
-    if (runCoins > 0) earnSharedBytes(Math.max(1, Math.round(runCoins / 6)));
-    recordGameSession('bits_crush', { score, level: lv, bestCombo: maxCombo });
-    addRobotCalm(Math.min(12, Math.floor(lv * 2)));
+    if (!skyMode && score > 0) {
+      const modeNames = ['classic', 'morse_rx', 'morse_tx', 'echo_cw', 'sky_strike'];
+      const bKey = modeNames[currentGameMode] || `mode_${currentGameMode}`;
+      reportBitsCrushRun(bKey, score, lv, maxCombo, !!(mpOutcome && mpOutcome.outcome === 'win'), {
+        bosses: bosses | 0,
+        fastest_ms: fast | 0,
+      });
+    }
     if (!lastVerifiedRunSubmitted) {
       claimServerRunReward(score, lv, bosses, runCoins);
     }
@@ -2821,7 +2845,6 @@ function tick(now) {
   const clears = W.bcw_level_clears();
   if (clears !== prevTotalClears) {
     if (clears > prevTotalClears) {
-      recordBitBash(clears - prevTotalClears);
       onOnlinePacketCleared();
     }
     prevTotalClears = clears;

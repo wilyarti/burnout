@@ -19,7 +19,8 @@ import {
 import {
   consumePendingBytes, syncAuthoritativeBytes, consumePendingCalm, syncDroneStress,
   recordMastery,
-} from './hub_economy.js?v=20261217.118';
+  reportCloudGameResult,
+} from './hub_economy.js?v=20261224.275';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -5178,6 +5179,7 @@ async function boot() {
               : rid <= 7 ? 'hardware_io'
                 : 'simd_vector';
       recordMastery(rDomain, 24, { gameId: 'refresh', subskill: `memtree_r${rid}`, clear: true });
+      reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: mtNow, level: rid + 1, completed: true, meta: { region: rid, bytes } });
       const sync = syncBoardGridFromMemTree();
       if (sync.grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);

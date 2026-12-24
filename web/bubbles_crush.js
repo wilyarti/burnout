@@ -10,8 +10,8 @@ import {
   createGameState, findValidMoves, trySwap, useCommandBooster, ensureJellyBoard,
 } from './bubbles_engine.js?v=20261215.46';
 import {
-  addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill,
-} from './hub_economy.js?v=20261217.118';
+  addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
+} from './hub_economy.js?v=20261224.275';
 import {
   getSavedTheme, normalizeTheme, applyUnifiedTheme,
 } from './theme_switcher.js?v=20261221.202';
@@ -1214,6 +1214,7 @@ function handleStageWin(stars) {
   writeSave(save);
 
   addRobotCalm(15, 'bubble_crush', `Bubble Crush Stage ${curStage + 1} Calm`);
+  reportCloudGameResult({ gameId: 'bubble_crush', boardKey: chillMode ? 'chill' : 'stages', score: state.score, level: curStage + 1, bestCombo: state.comboMax || 0, completed: true, meta: { stars } });
   const lvMeta = LEVELS[levelForStage(curStage)] || LEVELS[0];
   recordMastery('registers_alu', 10 + stars * 3, {
     gameId: 'bubble_crush',

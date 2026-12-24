@@ -508,10 +508,56 @@ export function getCalmStatus() {
  * Award shared Bytes currency from substantive RV32I / hardware games.
  * Bytes accumulate in pending and are deposited into Refresh's authoritative bank automatically.
  */
+const MORSE_ISOLATED_GAMES = new Set(['bits_crush', 'sky_strike', 'morse_tx', 'morse_rx', 'echo_cw']);
+
+export function reportCloudGameResult({
+  gameId,
+  boardKey = 'default',
+  score = 0,
+  level = 0,
+  bestCombo = 0,
+  durationMs = 0,
+  completed = false,
+  meta = null,
+} = {}) {
+  if (!gameId || typeof fetch !== 'function') return;
+  const s = Math.max(0, Math.floor(Number(score) || 0));
+  const payloadSession = {
+    game_id: String(gameId),
+    mode: String(boardKey || 'default'),
+    score: s,
+    level: Math.max(0, Math.floor(Number(level) || 0)),
+    best_combo: Math.max(0, Math.floor(Number(bestCombo) || 0)),
+    duration_ms: Math.max(0, Math.floor(Number(durationMs) || 0)),
+    completed: !!completed,
+    meta: meta || undefined,
+  };
+  fetch('/api/sessions', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payloadSession),
+  }).catch(() => {});
+  if (s > 0) {
+    fetch('/api/scores', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        game_id: String(gameId),
+        board_key: String(boardKey || 'default'),
+        score: s,
+        meta: meta || undefined,
+      }),
+    }).catch(() => {});
+  }
+}
+
 export function earnSharedBytes(amount, gameId, opts = {}) {
   const pts = Math.max(0, Math.floor(Number(amount) || 0));
   const st = loadHubState();
-  if (pts <= 0) {
+  const srcRaw = String(gameId || '').trim();
+  if (pts <= 0 || !srcRaw || MORSE_ISOLATED_GAMES.has(srcRaw)) {
     return { awarded: 0, alreadyClaimed: false, total: Math.floor(st.bytes.knownBank + st.bytes.pending) };
   }
   const key = opts.idempotencyKey ? String(opts.idempotencyKey) : '';
@@ -562,6 +608,7 @@ export function syncAuthoritativeBytes(bankBytes) {
  * Keeps burnout_stress_relief_v1 synchronized for instant Refresh compatibility.
  */
 export function addRobotCalm(points, gameId, label = '') {
+  if (MORSE_ISOLATED_GAMES.has(String(gameId || '').trim())) return getCalmStatus();
   const pts = Math.max(0, Math.round(Number(points) || 0));
   if (pts <= 0) return getCalmStatus();
   const st = loadHubState();
@@ -636,6 +683,7 @@ export function recordMastery(domainId, xp, opts = {}) {
 }
 
 export function recordGameSession(gameId) {
+  if (MORSE_ISOLATED_GAMES.has(String(gameId || '').trim())) return;
   const st = loadHubState();
   const g = ensureGame(st, String(gameId || 'unknown'));
   g.sessions += 1;

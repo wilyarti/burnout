@@ -1,0 +1,113 @@
+<!doctype html>
+<!-- BURNOUT: Live Leaderboard & Historical Climb Tracker.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0d1324">
+<title>BURNOUT · Live Leaderboard &amp; Climb Tracker</title>
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261224.276"></script>
+<link rel="stylesheet" href="nk.css?v=20261221.202">
+<link rel="stylesheet" href="themes.css?v=20261221.203">
+<link rel="stylesheet" href="leaderboard.css?v=20261224.276">
+<script type="module" src="theme_switcher.js?v=20261221.202"></script>
+<script type="module" src="auth_badge.js?v=20261222.232"></script>
+<script type="module" src="leaderboard_live.js?v=20261224.276"></script>
+</head>
+<body>
+<main class="lb-app">
+  <header class="lb-top">
+    <div class="lb-brand">
+      <div class="lb-title-row">
+        <h1>🏆 Live Leaderboard</h1>
+        <span id="lb-live-pill" class="lb-live-pill"><span class="lb-dot"></span> LIVE</span>
+      </div>
+      <p id="lb-status" class="lb-sub">Connecting to leaderboard feed…</p>
+    </div>
+    <div class="lb-acts">
+      <a class="lb-btn lb-btn-primary" href="bits_crush.html?v=20261224.276">✈️ Play Sky Strike</a>
+      <a class="lb-btn" href="games.html?v=20261224.276">🎮 Games Hub</a>
+      <a class="lb-btn" data-account-link href="account.html?next=%2Fleaderboard.html">🔐 Account</a>
+      <button id="lb-refresh-btn" class="lb-btn" type="button">↻ Refresh</button>
+    </div>
+  </header>
+
+  <nav id="lb-board-tabs" class="lb-tabs" aria-label="Game boards"></nav>
+
+  <section class="lb-grid">
+    <article class="lb-card lb-card-wide">
+      <div class="lb-card-head">
+        <h2 id="lb-board-title">Rankings</h2>
+        <span id="lb-board-meta" class="lb-meta">24h climb &amp; PB gains</span>
+      </div>
+      <div class="lb-table-wrap">
+        <table class="lb-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Player</th>
+              <th>Climb (24h)</th>
+              <th class="num">Best Score</th>
+              <th class="num">Latest PB</th>
+              <th class="num">Runs</th>
+              <th>Last Played</th>
+            </tr>
+          </thead>
+          <tbody id="lb-board-body">
+            <tr><td colspan="7" class="lb-empty">Loading rankings…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="lb-card lb-card-wide">
+      <div class="lb-card-head">
+        <h2>📈 Personal-Best Climb Chart</h2>
+        <span id="lb-chart-meta" class="lb-meta">Cumulative PB over time</span>
+      </div>
+      <div class="lb-chart-wrap">
+        <canvas id="lb-climb-canvas" width="900" height="280"></canvas>
+      </div>
+      <div id="lb-chart-legend" class="lb-legend"></div>
+    </article>
+
+    <article class="lb-card">
+      <div class="lb-card-head">
+        <h2>⚡ Recent Climbs &amp; Runs</h2>
+        <span class="lb-meta">Auto-updates every 15s</span>
+      </div>
+      <ul id="lb-recent-feed" class="lb-feed">
+        <li class="lb-empty">Loading recent runs…</li>
+      </ul>
+    </article>
+
+    <article class="lb-card">
+      <div class="lb-card-head">
+        <h2>🪙 Player Roster &amp; Economy</h2>
+        <span class="lb-meta">Coins · Passives · Top Score</span>
+      </div>
+      <div class="lb-table-wrap">
+        <table class="lb-table lb-table-compact">
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th class="num">Top Score</th>
+              <th class="num">Coins</th>
+              <th class="num">Passives</th>
+              <th class="num">Crates</th>
+            </tr>
+          </thead>
+          <tbody id="lb-players-body">
+            <tr><td colspan="5" class="lb-empty">Loading roster…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+  </section>
+</main>
+</body>
+</html>
