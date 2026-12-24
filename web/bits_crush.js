@@ -6,7 +6,7 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.279';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.280';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -3642,11 +3642,15 @@ function wireEvents() {
   });
   window.addEventListener('keydown', (e) => {
     if (!isEchoMode() || echoCw.state.phase !== PHASE_PLAYING || e.repeat) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
+    const ek = e.key.toLowerCase();
     if (e.key === ' ') { e.preventDefault(); ensureAudio(); cwKeyDown(); echoCw.onKeyDown(); }
+    else if (e.key === '.' || ek === 'z' || ek === 'j' || e.key === 'ArrowLeft') { e.preventDefault(); ensureAudio(); cwTxKeyerPulse(false); echoCw.tapMorse(0); }
+    else if (e.key === '-' || ek === 'x' || ek === 'k' || e.key === 'ArrowRight') { e.preventDefault(); ensureAudio(); cwTxKeyerPulse(true); echoCw.tapMorse(1); }
     else if (e.key === 'Enter') { e.preventDefault(); echoCw.commitCurrentChar(); }
-    else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); ensureAudio(); echoCw.playTargetWord(); }
-    else if (e.key === 't' || e.key === 'T') { e.preventDefault(); ensureAudio(); echoCw.toggleMetronome(); syncHudAndKeys(); }
+    else if (ek === 'r') { e.preventDefault(); ensureAudio(); echoCw.playTargetWord(); }
+    else if (ek === 't') { e.preventDefault(); ensureAudio(); echoCw.toggleMetronome(); syncHudAndKeys(); }
   });
   window.addEventListener('keyup', (e) => {
     if (!isEchoMode()) return;
@@ -4176,6 +4180,31 @@ function wireEvents() {
     if (isSkyStrikeMode() && (e.code === 'KeyG' || e.code === 'ControlLeft' || e.code === 'ControlRight' || e.code === 'Space')) {
       skyStrike.setBombKey(false);
     }
+    // Echo CW handles its own keyboard listener above (don't let P1 keybinds hijack/double-fire)
+    if (isEchoMode()) return;
+
+    // Direct PC keyboard A-Z / 0-9 + Space replay in MORSE RX (before P1 keybinds can hijack letters!)
+    if (!isSkyStrikeMode() && !icrModeActive && !isTextInputFocused() && W.bcw_phase() === PHASE_PLAYING && W.bcw_game_mode() === MODE_MORSE_RX) {
+      if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === ' ') {
+          e.preventDefault();
+          ensureAudio();
+          W.bcw_morse_rx_replay();
+          drainSfxQueue();
+          syncHudAndKeys();
+          return;
+        }
+        if (/^[a-zA-Z0-9]$/.test(e.key)) {
+          e.preventDefault();
+          ensureAudio();
+          W.bcw_morse_rx_guess(e.key.toUpperCase().charCodeAt(0));
+          drainSfxQueue();
+          syncHudAndKeys();
+          return;
+        }
+      }
+    }
+
     if (!IS_MP_CHILD && !isTextInputFocused() && !isSkyStrikeMode()) {
       const p1Act = matchPlayerKeyAction('p1', e.code);
       if (p1Act) {
