@@ -6,7 +6,7 @@ import { initPersistentStorage, resetAllBurnoutProgress } from './storage.js?v=2
 import {
   GAME_CATALOG, LEARNING_DOMAINS,
   getSharedBytes, getPendingBytes, getCalmStatus, getMasterySummary,
-} from './hub_economy.js?v=20261218.152';
+} from './hub_economy.js?v=20261224.262';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -32,6 +32,13 @@ const GROUPS = [
     badgeClass: 'gh-badge-calm',
     badgeText: '😌 Robot Calm · +Mastery',
     sub: 'Basic bit-bashing & arcade drills add Robot Calm (cooling Refresh Drone Thermal Stress) and map full learning Mastery. Bits Blitz RV32I / Col modes also earn Shared Bytes!',
+  },
+  {
+    id: 'ports',
+    title: 'Native & Console Ports (BPN1 Binary Net)',
+    badgeClass: 'gh-badge-meta',
+    badgeText: 'UDP · WASM · Shared Header',
+    sub: 'Standalone native ports sharing core/bpn_proto.h so R36S over Wi-Fi, browser WASM, and Go server all speak one packed binary frame.',
   },
   {
     id: 'micro',
@@ -225,7 +232,21 @@ function renderActivityLog(mastery) {
   }
 }
 
+function syncFilterCounts() {
+  const counts = { all: GAME_CATALOG.length };
+  for (const g of GAME_CATALOG) counts[g.group] = (counts[g.group] || 0) + 1;
+  for (const btn of document.querySelectorAll('#gh-filters .gh-tab')) {
+    const f = btn.dataset.filter;
+    if (f === 'all') btn.textContent = `All Games (${counts.all || 0})`;
+    else if (f === 'campaign') btn.textContent = `Core & Bytes (${counts.campaign || 0})`;
+    else if (f === 'arcade') btn.textContent = `Arcade & CW (${counts.arcade || 0})`;
+    else if (f === 'ports') btn.textContent = `Native Ports (${counts.ports || 0})`;
+    else if (f === 'micro') btn.textContent = `Micro-Drills (${counts.micro || 0})`;
+  }
+}
+
 function renderAll() {
+  syncFilterCounts();
   const mastery = getMasterySummary();
   renderKpis(mastery);
   renderGameGroups(mastery);
