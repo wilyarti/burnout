@@ -225,18 +225,17 @@ func (s *Store) OpenCrate(userID uint32) (*UserEconomy, *CrateReward, error) {
 			PassiveID:    passiveIDs[pick],
 		}
 	} else {
-		e.Pwr[0] += 2
+		e.Pwr[0] += 1
 		e.Pwr[1] += 1
 		e.Pwr[2] += 1
 		e.Pwr[3] += 1
-		e.Coins += 140
-		e.Spins += 1
+		e.Coins += 45
 		reward = &CrateReward{
 			Kind:         "mega_pack",
 			PassiveIndex: 255,
-			CoinsDelta:   140,
-			SpinsDelta:   1,
-			PwrDelta:     [4]uint32{2, 1, 1, 1},
+			CoinsDelta:   45,
+			SpinsDelta:   0,
+			PwrDelta:     [4]uint32{1, 1, 1, 1},
 		}
 	}
 
@@ -304,55 +303,56 @@ func (s *Store) SpinSlots(userID uint32, useCoins bool) (*UserEconomy, *SlotResu
 
 	luck := 0.0
 	if (e.PassivesMask>>4)&1 == 1 { // slot_luck passive
-		luck = 0.20
+		luck = 0.08
 	}
 	roll := cryptoRandFloat01()
 	var a, b, c, tier uint32
-	if roll < 0.24+luck {
+	if roll < 0.14+luck {
 		a = cryptoRandUint32() % 6
 		b = a
 		c = a
 		tier = 2
 		switch a {
 		case 0:
-			e.Crates += 2
-			e.Coins += 500
+			e.Crates += 1
+			e.Coins += 120
 		case 1:
-			e.Crates += 2
+			e.Crates += 1
 		case 2:
-			e.Pwr[0] += 3
-			e.Pwr[2] += 2
+			e.Pwr[0] += 2
+			e.Pwr[2] += 1
 		case 3:
-			e.Pwr[1] += 3
-			e.Pwr[3] += 2
+			e.Pwr[1] += 2
+			e.Pwr[3] += 1
 		case 4:
-			e.Coins += 250
+			e.Coins += 110
 		default:
-			e.Pwr[3] += 3
-			e.Coins += 200
+			e.Pwr[3] += 2
+			e.Coins += 80
 		}
-	} else if roll < 0.72+luck*0.5 {
+	} else if roll < 0.56+luck*0.5 {
 		a = cryptoRandUint32() % 6
 		b = a
 		c = (a + 1 + (cryptoRandUint32() % 5)) % 6
 		tier = 1
 		switch a {
-		case 0, 1:
+		case 0:
 			e.Crates += 1
+		case 1:
+			e.Coins += 40
 		case 2:
 			e.Pwr[0] += 1
-			e.Pwr[2] += 1
 		case 3:
 			e.Pwr[1] += 1
 		case 5:
 			e.Pwr[3] += 1
 		default:
-			e.Coins += 90
+			e.Coins += 45
 		}
 	} else {
 		a, b, c = 4, 2, 3
 		tier = 0
-		e.Coins += 25
+		e.Coins += 10
 	}
 
 	if err := s.saveEconomyTx(tx, userID, e); err != nil {
