@@ -21,6 +21,7 @@ for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code
 // Progressive Koch-friendly letter pool unlocked by wave
 const LETTER_POOL = 'ETANIMSORKDUGWHVFLPBQCYZXJ';
 const EASY_GROUND_WORDS = ['AT', 'AN', 'IN', 'ON', 'TO', 'IT', 'AM', 'NO'];
+const ARM_CODES = ['AT', 'ON', 'GO', 'UP', 'IT', 'NO'];
 const BKT_STORAGE_KEY = 'burnout_sky_bkt_v1';
 const BKT_INIT = 0.20;
 const BKT_LEARN = 0.22;
@@ -118,8 +119,12 @@ export function createSkyStrikeEngine(hooks = {}) {
     floaters: [],
     wingmen: [],     // FOX airstrike allied jets
     terrainProps: [],
+    groundGunArmed: false,
+    groundGunArmCode: 'AT',
+    groundGunArmMatched: 0,
+    mapPaused: false,
     spawnTimerMs: 900,
-    groundTimerMs: 2800,
+    groundTimerMs: 5200,
     nextId: 1,
     rng: 0x51F15EED,
     bkt: {
@@ -151,6 +156,74 @@ export function createSkyStrikeEngine(hooks = {}) {
 
   function speedCommitMs() {
     return state.speedIdx === 0 ? 1050 : (state.speedIdx === 2 ? 480 : 780);
+  }
+
+  function getNeededChars() {
+    const needed = new Set();
+    const hasGround = state.enemies.some((e) => e.kind === 'ground');
+    if (hasGround && !state.groundGunArmed) {
+      const ch = state.groundGunArmCode[state.groundGunArmMatched];
+      if (ch) needed.add(ch);
+    }
+    for (const e of state.enemies) {
+      if (e.kind === 'air') {
+        needed.add(e.code);
+      } else if (state.groundGunArmed) {
+        const ch = e.code[e.matched];
+        if (ch) needed.add(ch);
+      }
+    }
+    if (state.boss) {
+      const wingsAlive = state.boss.parts.some((pt) => pt.id !== 'core' && pt.alive);
+      for (const pt of state.boss.parts) {
+        if (!pt.alive) continue;
+        if (pt.id === 'core' && wingsAlive) continue;
+        const ch = pt.code[pt.matched];
+        if (ch) needed.add(ch);
+      }
+    }
+    return needed;
+  }
+
+  function adaptiveCommitMs(buf) {
+    const base = speedCommitMs();
+    if (!buf) return base;
+    // Check if any Morse code in the dictionary extends this buffer
+    let anyDictExt = false;
+    for (const code of Object.keys(MORSE_TO_CHAR)) {
+      if (code.length > buf.length && code.startsWith(buf)) {
+        anyDictExt = true;
+        break;
+      }
+    }
+    if (!anyDictExt) return Math.max(110, Math.round(base * 0.28));
+
+    const curCh = MORSE_TO_CHAR[buf] || '';
+    const needed = getNeededChars();
+    let anyActiveExt = false;
+    if (needed.size > 0) {
+      for (const ch of needed) {
+        const code = CHAR_TO_MORSE[ch];
+        if (code && code.length > buf.length && code.startsWith(buf)) {
+          anyActiveExt = true;
+          break;
+        }
+      }
+    }
+
+    // If current buffer already matches a live target and nothing longer is needed on screen, commit fast!
+    if (curCh && needed.has(curCh) && !anyActiveExt) {
+      return Math.max(140, Math.round(base * 0.34));
+    }
+    // Short codes (T/E, A/N/I/M, S/O) get a tighter adaptive window
+    if (curCh && needed.has(curCh)) {
+      const mult = buf.length === 1 ? 0.58 : (buf.length === 2 ? 0.64 : 0.72);
+      return Math.max(190, Math.round(base * mult));
+    }
+    if (curCh && !anyActiveExt && buf.length >= 2) {
+      return Math.max(170, Math.round(base * 0.48));
+    }
+    return base;
   }
 
   function setBanner(text, color = '#38bdf8', durMs = 2000) {
@@ -753,12 +826,23 @@ export function createSkyStrikeEngine(hooks = {}) {
     });
   }
 
+  function pickArmCode(exclude = '') {
+    const pool = ARM_CODES.filter((c) => c !== exclude);
+    return pool[Math.floor(rand() * pool.length)] || 'AT';
+  }
+
   function spawnGroundTurret() {
-    const pad = 64;
+    const pad = 70;
     const x = pad + rand() * Math.max(80, state.w - pad * 2);
+    const stopY = 74 + rand() * Math.max(36, Math.min(115, state.h * 0.18));
     const word = state.wave <= 2
       ? EASY_GROUND_WORDS[Math.floor(rand() * EASY_GROUND_WORDS.length)]
       : GROUND_WORDS[Math.floor(rand() * Math.min(GROUND_WORDS.length, 4 + state.wave))];
+    const hadGround = state.enemies.some((e) => e.kind === 'ground');
+    if (!hadGround && !state.groundGunArmed) {
+      state.groundGunArmCode = pickArmCode(state.groundGunArmCode);
+      state.groundGunArmMatched = 0;
+    }
     state.enemies.push({
       id: state.nextId++,
       kind: 'ground',
@@ -766,12 +850,19 @@ export function createSkyStrikeEngine(hooks = {}) {
       matched: 0,
       x,
       y: -48,
+      stopY,
       baseX: x,
       vx: 0,
-      vy: 24 + Math.min(20, (state.wave - 1) * 2.5),
+      vy: 56 + Math.min(18, (state.wave - 1) * 2),
       age: 0,
       hp: word.length,
-      fireCd: 2600 + rand() * 1200,
+      fireCd: 1500 + rand() * 700,
+      burstLeft: 0,
+      burstCd: 0,
+      arcIdx: 0,
+      arcTotal: 5,
+      arcCenter: Math.PI * 0.5,
+      arcDir: rand() < 0.5 ? 1 : -1,
       angle: Math.PI * 0.5,
       spawnTime: state.timeMs,
     });
@@ -852,8 +943,12 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.rings = [];
     state.floaters = [];
     state.wingmen = [];
-    state.spawnTimerMs = 2800;
-    state.groundTimerMs = 9000;
+    state.groundGunArmed = false;
+    state.groundGunArmCode = pickArmCode();
+    state.groundGunArmMatched = 0;
+    state.mapPaused = false;
+    state.spawnTimerMs = 2600;
+    state.groundTimerMs = 5200;
     state.mp.worldSyncMs = 0;
     state.mp.wingSyncMs = 0;
     initBktState();
@@ -1067,16 +1162,40 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
     }
 
-    // 2. Check partially-locked ground turrets first, then lowest air fighter, then fresh ground turret
-    const partialGround = state.enemies
-      .filter((e) => e.kind === 'ground' && e.matched > 0 && e.code[e.matched] === ch)
-      .sort((a, b) => b.y - a.y);
+    // 1b. Ground gun arming code (Deimos Rising style: key code to arm air-to-ground ordnance)
+    const hasGroundActive = state.enemies.some((e) => e.kind === 'ground');
+    if (hasGroundActive && !state.groundGunArmed) {
+      const armNeed = state.groundGunArmCode[state.groundGunArmMatched];
+      if (armNeed === ch) {
+        state.groundGunArmMatched++;
+        if (sfx.clear) sfx.clear();
+        if (state.groundGunArmMatched >= state.groundGunArmCode.length) {
+          state.groundGunArmed = true;
+          state.groundGunArmMatched = 0;
+          state.rings.push({ x: state.px, y: state.py, r: 8, maxR: 78, life: 380, maxLife: 380, color: '#4ade80' });
+          setBanner('🎯 GROUND GUN ARMED — BOMB TURRETS!', '#4ade80', 2200);
+          if (sfx.powerup) sfx.powerup('arm');
+        } else {
+          addFloater(state.px, state.py - 28, `ARM ${state.groundGunArmCode.slice(0, state.groundGunArmMatched)}…`, '#4ade80');
+        }
+        return true;
+      }
+    }
+
+    // 2. Check partially-locked ground turrets (only if armed), then lowest air fighter, then fresh ground turret (only if armed)
+    const partialGround = state.groundGunArmed
+      ? state.enemies
+          .filter((e) => e.kind === 'ground' && e.matched > 0 && e.code[e.matched] === ch)
+          .sort((a, b) => b.y - a.y)
+      : [];
     const matchingAir = state.enemies
       .filter((e) => e.kind === 'air' && e.code === ch)
       .sort((a, b) => b.y - a.y);
-    const freshGround = state.enemies
-      .filter((e) => e.kind === 'ground' && e.matched === 0 && e.code[0] === ch)
-      .sort((a, b) => b.y - a.y);
+    const freshGround = state.groundGunArmed
+      ? state.enemies
+          .filter((e) => e.kind === 'ground' && e.matched === 0 && e.code[0] === ch)
+          .sort((a, b) => b.y - a.y)
+      : [];
 
     const target = partialGround[0] || matchingAir[0] || freshGround[0];
     if (target) {
@@ -1139,10 +1258,22 @@ export function createSkyStrikeEngine(hooks = {}) {
           state.shakeMs = 200;
           state.shakeMag = 6;
           state.enemies = state.enemies.filter((e) => e.id !== target.id);
+          if (!state.enemies.some((e) => e.kind === 'ground')) {
+            state.groundGunArmed = false;
+            state.groundGunArmMatched = 0;
+            state.groundGunArmCode = pickArmCode(state.groundGunArmCode);
+            setBanner('✅ ZONE CLEAR — RESUMING FLIGHT', '#38bdf8', 1700);
+          }
           awardKill(target.x, target.y, 280, true, false);
         }
       }
       return true;
+    }
+
+    if (hasGroundActive && !state.groundGunArmed && state.enemies.some((e) => e.kind === 'ground' && e.code[0] === ch)) {
+      addFloater(state.px, state.py - 28, `ARM GUN: ${state.groundGunArmCode}`, '#facc15');
+      if (sfx.miss) sfx.miss();
+      return false;
     }
 
     // Miss — brief weapon heat drop + BKT negative observation on lowest active target
@@ -1160,7 +1291,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     if (state.phase !== 1 || state.respawnMs > 0) return;
     if (state.morseBuf.length >= 6) state.morseBuf = '';
     state.morseBuf += isDah ? '-' : '.';
-    state.morseTimeoutMaxMs = speedCommitMs();
+    state.morseTimeoutMaxMs = adaptiveCommitMs(state.morseBuf);
     state.morseTimeoutMs = state.morseTimeoutMaxMs;
     if (isDah) sfx.dah?.(); else sfx.dit?.();
   }
@@ -1503,14 +1634,18 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (state.morseTimeoutMs <= 0) commitMorseBuffer();
     }
 
-    // Scroll terrain
-    const scrollSpd = (88 + state.wave * 6) * slowScale;
+    // Pause map scroll when ground targets (Deimos Rising turrets) are on screen
+    const hasGroundTarget = state.enemies.some((e) => e.kind === 'ground');
+    state.mapPaused = hasGroundTarget;
+    const scrollSpd = hasGroundTarget ? 0 : (88 + state.wave * 6) * slowScale;
     state.scrollY += scrollSpd * dt;
-    for (const p of state.terrainProps) {
-      p.y += scrollSpd * dt;
-      if (p.y > state.h + 80) {
-        p.y = -80 - rand() * 40;
-        p.x = rand() * state.w;
+    if (scrollSpd > 0) {
+      for (const p of state.terrainProps) {
+        p.y += scrollSpd * dt;
+        if (p.y > state.h + 80) {
+          p.y = -80 - rand() * 40;
+          p.x = rand() * state.w;
+        }
       }
     }
 
@@ -1556,24 +1691,32 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     const isSimOwner = !state.mp.enabled || state.mp.isHost;
 
-    // Spawners (Host-authoritative; scales smoothly AND rapidly with Bayesian Flow!)
+    // Spawners (Host-authoritative; scales with player count & Bayesian Flow!)
     if (isSimOwner && !state.boss) {
       const flow = state.bkt.flow;
-      state.spawnTimerMs -= dtMs * slowScale;
-      const squadBonus = state.mp.enabled ? Math.min(2, state.mp.peers.size) : 0;
+      const extraPlayers = state.mp.enabled ? state.mp.peers.size : 0;
       const bktBonus = Math.floor(flow * 2.2);
-      const maxAir = Math.min(8, 2 + Math.floor(state.wave / 2) + bktBonus + squadBonus);
-      if (state.spawnTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'air').length < maxAir) {
+      const baseMaxAir = 2 + Math.floor(state.wave / 2) + bktBonus;
+      const maxAir = Math.min(16, baseMaxAir + extraPlayers * Math.max(2, Math.ceil(baseMaxAir * 0.65)));
+      const airCount = state.enemies.filter((e) => e.kind === 'air').length;
+      state.spawnTimerMs -= dtMs * slowScale;
+      if (state.spawnTimerMs <= 0 && airCount < maxAir) {
         spawnAirEnemy();
-        state.spawnTimerMs = Math.max(620, (2650 - state.wave * 140 - squadBonus * 240) / (0.85 + flow * 0.95));
-      }
-      if (state.wave >= 2 || flow >= 0.65) {
-        state.groundTimerMs -= dtMs * slowScale;
-        const maxGround = (state.wave >= 3 || flow >= 0.95) ? 2 : 1;
-        if (state.groundTimerMs <= 0 && state.enemies.filter((e) => e.kind === 'ground').length < maxGround) {
-          spawnGroundTurret();
-          state.groundTimerMs = Math.max(2800, (7800 - state.wave * 300) / (0.85 + flow * 0.75));
+        if (extraPlayers >= 1 && maxAir - airCount >= 2 && rand() < 0.65) {
+          spawnAirEnemy();
         }
+        state.spawnTimerMs = Math.max(300, (2650 - state.wave * 140) / ((0.85 + flow * 0.95) * (1 + extraPlayers * 0.7)));
+      }
+      state.groundTimerMs -= dtMs * slowScale;
+      const baseGround = (state.wave >= 3 || flow >= 0.95) ? 2 : 1;
+      const maxGround = Math.min(4, baseGround + Math.floor((extraPlayers + 1) / 2));
+      const gCount = state.enemies.filter((e) => e.kind === 'ground').length;
+      if (state.groundTimerMs <= 0 && gCount < maxGround) {
+        spawnGroundTurret();
+        if (gCount === 0 && !state.groundGunArmed) {
+          setBanner(`⚠️ GROUND TARGET — ARM GUN: ${state.groundGunArmCode}`, '#fb923c', 2600);
+        }
+        state.groundTimerMs = Math.max(3400, (8200 - state.wave * 280) / ((0.85 + flow * 0.65) * (1 + extraPlayers * 0.35)));
       }
     }
 
@@ -1581,27 +1724,69 @@ export function createSkyStrikeEngine(hooks = {}) {
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
       e.age += dt * slowScale;
-      e.y += e.vy * slowScale * dt;
+      if (e.kind === 'ground') {
+        const stopY = e.stopY ?? (state.h * 0.22);
+        if (e.y < stopY) e.y = Math.min(stopY, e.y + e.vy * slowScale * dt);
+      } else {
+        e.y += e.vy * slowScale * dt;
+      }
       if (isSimOwner) {
         if (e.kind === 'air') {
           e.x = e.baseX + Math.sin(e.age * e.swayFreq) * e.swayAmp;
           e.x = Math.max(34, Math.min(state.w - 34, e.x));
+          if (state.wave >= 2 || state.bkt.flow >= 0.65) {
+            e.fireCd -= dtMs * slowScale;
+            if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 160) {
+              const ang = Math.atan2(state.py - e.y, state.px - e.x);
+              const spd = 95 + Math.min(85, (state.wave - 1) * 10);
+              state.eBullets.push({
+                x: e.x, y: e.y + 12,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                r: 4.5,
+                color: '#fb7185',
+              });
+              e.fireCd = Math.max(1400, 3600 - state.wave * 200);
+            }
+          }
         } else {
-          e.angle = Math.atan2(state.py - e.y, state.px - e.x);
-        }
-        if (state.wave >= 2 || state.bkt.flow >= 0.65) {
-          e.fireCd -= dtMs * slowScale;
-          if (e.fireCd <= 0 && e.y > 24 && e.y < state.h - 160) {
-            const ang = Math.atan2(state.py - e.y, state.px - e.x);
-            const spd = e.kind === 'ground' ? (105 + Math.min(60, state.wave * 6)) : (95 + Math.min(85, (state.wave - 1) * 10));
-            state.eBullets.push({
-              x: e.x, y: e.y + 12,
-              vx: Math.cos(ang) * spd,
-              vy: Math.sin(ang) * spd,
-              r: e.kind === 'ground' ? 5.5 : 4.5,
-              color: e.kind === 'ground' ? '#fb923c' : '#fb7185',
-            });
-            e.fireCd = e.kind === 'ground' ? 2800 : Math.max(1400, 3600 - state.wave * 200);
+          // Deimos Rising ground turret: slow sweeping arc spray
+          const targetAng = Math.atan2(state.py - e.y, state.px - e.x);
+          e.angle = targetAng;
+          if (e.y >= (e.stopY ?? (state.h * 0.22)) - 6) {
+            if (e.burstLeft > 0) {
+              e.burstCd -= dtMs * slowScale;
+              if (e.burstCd <= 0) {
+                const span = 1.16; // ~66 deg sweeping arc
+                const total = Math.max(2, e.arcTotal || 5);
+                const frac = (e.arcIdx / (total - 1)) - 0.5;
+                const ang = (e.arcCenter ?? targetAng) + frac * span * (e.arcDir || 1);
+                e.angle = ang;
+                const slowArcSpd = 66 + Math.min(26, state.wave * 3);
+                state.eBullets.push({
+                  x: e.x + Math.cos(ang) * 14,
+                  y: e.y + Math.sin(ang) * 14,
+                  vx: Math.cos(ang) * slowArcSpd,
+                  vy: Math.sin(ang) * slowArcSpd,
+                  r: 6,
+                  color: '#fb923c',
+                });
+                e.arcIdx++;
+                e.burstLeft--;
+                e.burstCd = 190;
+              }
+            } else {
+              e.fireCd -= dtMs * slowScale;
+              if (e.fireCd <= 0) {
+                e.arcTotal = 5 + Math.min(2, Math.floor(state.wave / 3));
+                e.arcIdx = 0;
+                e.arcCenter = targetAng;
+                e.arcDir = (e.arcDir || 1) * -1;
+                e.burstLeft = e.arcTotal;
+                e.burstCd = 0;
+                e.fireCd = Math.max(1950, 2900 - state.wave * 110);
+              }
+            }
           }
         }
       }
@@ -2201,6 +2386,49 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.textAlign = 'center';
       ctx.fillText(f.text, f.x, f.y);
       ctx.restore();
+    }
+
+    // 9b. Ground Gun Arm / Armed HUD & Hold-Zone indicator (Deimos Rising style)
+    if (state.phase === 1 && state.enemies.some((e) => e.kind === 'ground')) {
+      ctx.save();
+      const label = state.groundGunArmed
+        ? '🎯 GROUND GUN ARMED — LOCK TURRETS'
+        : `🔒 GROUND GUN · KEY: ${state.groundGunArmCode.slice(0, state.groundGunArmMatched)}[${state.groundGunArmCode.slice(state.groundGunArmMatched)}]`;
+      ctx.font = '800 12px ui-monospace, monospace';
+      const lw = ctx.measureText(label).width + 22;
+      const lx = (w - lw) * 0.5;
+      const ly = h - 42;
+      ctx.fillStyle = state.groundGunArmed ? 'rgba(6, 78, 59, 0.88)' : 'rgba(69, 26, 3, 0.9)';
+      ctx.strokeStyle = state.groundGunArmed ? '#4ade80' : '#fb923c';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, lw, 22, 11);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = state.groundGunArmed ? '#bbf7d0' : '#fed7aa';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, w * 0.5, ly + 11);
+      ctx.restore();
+
+      if (!state.bannerText || state.timeMs >= state.bannerUntil) {
+        ctx.save();
+        const hz = '⏸ HOLD ZONE · CLEAR GROUND TARGETS';
+        ctx.font = '700 11px ui-monospace, monospace';
+        const hw = ctx.measureText(hz).width + 20;
+        ctx.fillStyle = 'rgba(9, 13, 28, 0.82)';
+        ctx.strokeStyle = '#fb923c';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect((w - hw) * 0.5, 16, hw, 24, 12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#fdba74';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hz, w * 0.5, 28);
+        ctx.restore();
+      }
     }
 
     // 10. Weapon Tier + Radio Call-Ins & BKT telemetry (compact on narrow mobile)

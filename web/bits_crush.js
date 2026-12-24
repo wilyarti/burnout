@@ -8,7 +8,7 @@ import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession,
 } from './hub_economy.js?v=20261217.120';
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.262';
+import { createSkyStrikeEngine } from './sky_strike.js?v=20261224.264';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -737,11 +737,18 @@ function cwPulse(durSec, vol = 0.50, delaySec = 0) {
   activeCwTimers.push(setTimeout(() => setCwLamp(false), offMs));
 }
 
+function activeGamePhase() {
+  if (isSkyStrikeMode()) return skyStrike.state.phase;
+  if (isEchoMode()) return echoCw.state.phase;
+  return W ? W.bcw_phase() : 0;
+}
+
 function scheduleMusicStep(t, step) {
-  if (!audioCtx || !musicGain || !W) return;
-  const lv = W.bcw_level();
-  const fever = W.bcw_fever_ms() > 0;
-  const boss = W.bcw_gatekeeper_active() !== 0;
+  if (!audioCtx || !musicGain) return;
+  const sky = isSkyStrikeMode();
+  const lv = sky ? skyStrike.state.wave : (W ? W.bcw_level() : 1);
+  const fever = sky ? (skyStrike.state.feverMs > 0) : (W ? W.bcw_fever_ms() > 0 : false);
+  const boss = sky ? !!skyStrike.state.boss : (W ? W.bcw_gatekeeper_active() !== 0 : false);
   const stepInBar = step & 15;
   const bar = (step >> 4) & 3;
   const root = MUSIC_BASS[bar];
@@ -824,8 +831,10 @@ function startMusicLoop() {
   if (!ac) return;
   nextNoteAt = ac.currentTime + 0.04;
   musicTimer = setInterval(() => {
-    if (!audioCtx || !W || !isSoundOn() || !isMusicOn() || W.bcw_phase() !== PHASE_PLAYING) return;
-    const bpm = W.bcw_current_bpm();
+    if (!audioCtx || !isSoundOn() || !isMusicOn() || activeGamePhase() !== PHASE_PLAYING) return;
+    const bpm = isSkyStrikeMode()
+      ? (122 + Math.min(34, (skyStrike.state.wave - 1) * 4) + (skyStrike.state.feverMs > 0 ? 12 : 0) + (skyStrike.state.boss ? 8 : 0))
+      : (W ? W.bcw_current_bpm() : 120);
     const sixteenth = 60 / Math.max(60, bpm) / 4;
     while (nextNoteAt < audioCtx.currentTime + 0.12) {
       scheduleMusicStep(nextNoteAt, musicStep++);
@@ -1501,6 +1510,7 @@ function startActiveModeRun(seed) {
     skyStrike.startRun(seed || 0, passivesMask, speedIdx);
     prevPhase = PHASE_PLAYING;
     prevTotalClears = 0;
+    startMusicLoop();
     return;
   }
   W.bcw_start_run();
