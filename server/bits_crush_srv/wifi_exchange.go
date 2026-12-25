@@ -485,3 +485,76 @@ func (s *Server) handlePublicWifiLedger(w http.ResponseWriter, r *http.Request) 
 		"users":        users,
 	})
 }
+
+func (l *wifiEnvLoader) lookupBool(key string, def bool) bool {
+	m := l.readMap()
+	raw := strings.ToLower(strings.TrimSpace(m[key]))
+	if raw == "" {
+		raw = strings.ToLower(strings.TrimSpace(os.Getenv(key)))
+	}
+	switch raw {
+	case "yes", "true", "1", "on":
+		return true
+	case "no", "false", "0", "off":
+		return false
+	default:
+		return def
+	}
+}
+
+func (s *Server) coinBool(key string, def bool) bool {
+	if s.wifiEnv == nil {
+		return def
+	}
+	return s.wifiEnv.lookupBool(key, def)
+}
+
+func (s *Server) isCoinModeEnabled(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "classic", "0":
+		return s.coinBool("COIN_GAME_CLASSIC", false)
+	case "morse_tx", "1":
+		return s.coinBool("COIN_GAME_MORSE_TX", false)
+	case "shift", "2":
+		return s.coinBool("COIN_GAME_SHIFT", false)
+	case "morse_rx", "3":
+		return s.coinBool("COIN_GAME_MORSE_RX", true)
+	case "pangram", "quick_fox", "4":
+		return s.coinBool("COIN_GAME_QUICK_FOX", true)
+	case "sky_strike", "5":
+		return s.coinBool("COIN_GAME_SKY_STRIKE", true)
+	case "echo_cw", "6":
+		return s.coinBool("COIN_GAME_ECHO_CW", true)
+	default:
+		return false
+	}
+}
+
+func (s *Server) isCoinModeIDEnabled(mode uint32) bool {
+	return s.isCoinModeEnabled(strconv.FormatUint(uint64(mode), 10))
+}
+
+func (s *Server) enabledBitsCrushCoinModes() []string {
+	modes := []string{"classic", "morse_tx", "shift", "morse_rx", "pangram", "sky_strike", "echo_cw"}
+	out := make([]string, 0, len(modes))
+	for _, m := range modes {
+		if s.isCoinModeEnabled(m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (s *Server) enabledAsmCoinGames() map[string]bool {
+	mg := s.coinBool("COIN_GAME_MINIGAMES", true)
+	return map[string]bool{
+		"campaign":   s.coinBool("COIN_GAME_CAMPAIGN", true),
+		"bit_puzzle": s.coinBool("COIN_GAME_BIT_PUZZLE", true),
+		"chains":     s.coinBool("COIN_GAME_CHAINS", true),
+		"bridge":     s.coinBool("COIN_GAME_BRIDGE", true),
+		"refresh":    s.coinBool("COIN_GAME_REFRESH", true),
+		"mg_fde":     mg,
+		"mg_shelf":   mg,
+		"mg_mc":      mg,
+	}
+}

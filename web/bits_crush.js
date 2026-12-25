@@ -351,7 +351,7 @@ function notifyServerPowerupUsed(kind) {
     .catch(() => {});
 }
 
-const COIN_EARNING_MODES = new Set(['morse_rx', 'pangram', 'sky_strike']);
+let COIN_EARNING_MODES = new Set(['morse_rx', 'pangram', 'sky_strike', 'echo_cw']);
 
 function claimServerRunReward(score, level, gatekeepers, runCoins, modeName) {
   if (IS_MP_CHILD || !serverEconomyAuthed) return;

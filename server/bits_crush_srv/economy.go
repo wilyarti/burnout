@@ -617,7 +617,7 @@ func (s *Server) handleClaimRunReward(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
-	if !isCoinEarningModeName(req.Mode) {
+	if !s.isCoinModeEnabled(req.Mode) {
 		econ, err := s.store.GetOrInitEconomy(u.ID)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load economy"})

@@ -363,7 +363,7 @@ func (s *Store) ListPuzzleProgress(userID uint32, gameID string) ([]PuzzleProgre
 	return out, rows.Err()
 }
 
-func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressRow) (uint32, error) {
+func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressRow, coinGames map[string]bool) (uint32, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return 0, err
@@ -377,7 +377,7 @@ func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressR
 		if attempts == 0 {
 			attempts = 1
 		}
-		if isAsmLearningGame(it.GameID) && (it.Status == "solved" || it.Status == "mastered") {
+		if coinGames[it.GameID] && (it.Status == "solved" || it.Status == "mastered") {
 			var prevStatus string
 			scanErr := tx.QueryRow(
 				`SELECT status FROM puzzle_progress WHERE user_id = ? AND game_id = ? AND item_id = ? FOR UPDATE`,
@@ -674,7 +674,7 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	newlySolvedAsm, err := s.store.UpsertPuzzleProgressBatch(u.ID, req.Items)
+	newlySolvedAsm, err := s.store.UpsertPuzzleProgressBatch(u.ID, req.Items, s.enabledAsmCoinGames())
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save progress"})
 		return
