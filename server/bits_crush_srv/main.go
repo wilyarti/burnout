@@ -29,6 +29,7 @@ type Server struct {
 	rlHits       map[string][]time.Time
 	econMu       sync.Mutex
 	econCooldown map[string]time.Time
+	wifiEnv      *wifiEnvLoader
 }
 
 func main() {
@@ -38,6 +39,7 @@ func main() {
 	mysqlDSN := flag.String("dsn", os.Getenv("BITS_CRUSH_MYSQL_DSN"), "MySQL DSN (or BITS_CRUSH_MYSQL_DSN env)")
 	authdURL := flag.String("authd", os.Getenv("CH_AUTHD_URL"), "Local ch-authd HTTP base URL (default http://127.0.0.1:8080)")
 	webDir := flag.String("web", "", "Optional static web directory to serve (e.g. ../../web)")
+	envFile := flag.String("env", os.Getenv("BITS_CRUSH_ENV_FILE"), "Optional .env file path for live-modifiable Wi-Fi exchange rates")
 	flag.Parse()
 
 	if *authdURL == "" {
@@ -71,6 +73,7 @@ func main() {
 		hmacKey:  hmacKey,
 		rlHits:       make(map[string][]time.Time),
 		econCooldown: make(map[string]time.Time),
+		wifiEnv:      newWifiEnvLoader(*envFile),
 	}
 
 	mux := http.NewServeMux()
@@ -112,6 +115,11 @@ func main() {
 	mux.HandleFunc("POST /api/economy/slot/spin", srv.handleSpinSlots)
 	mux.HandleFunc("POST /api/economy/powerup/use", srv.handleUsePowerup)
 	mux.HandleFunc("POST /api/economy/run/reward", srv.handleClaimRunReward)
+
+	// Wi-Fi minutes exchange (authed purchase + public monotonic ledger for GL-MT6000 hotspot)
+	mux.HandleFunc("GET /api/wifi/status", srv.handleGetWifiStatus)
+	mux.HandleFunc("POST /api/wifi/purchase", srv.handlePurchaseWifi)
+	mux.HandleFunc("GET /api/wifi/ledger", srv.handlePublicWifiLedger)
 
 	// Authoritative Bits Crush WASM-verified runs & replays
 	mux.HandleFunc("POST /api/runs/start", srv.handleStartRun)

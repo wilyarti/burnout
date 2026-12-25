@@ -1,0 +1,101 @@
+<!doctype html>
+<!-- BURNOUT: Wi-Fi Minutes Exchange — Trade earned Bitcrush coins for Guest Wi-Fi hotspot minutes.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0d1324">
+<title>BURNOUT · Wi-Fi Exchange</title>
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261225.283"></script>
+<link rel="stylesheet" href="nk.css?v=20261221.202">
+<link rel="stylesheet" href="themes.css?v=20261221.203">
+<link rel="stylesheet" href="exchange.css?v=20261225.283">
+<script type="module" src="theme_switcher.js?v=20261221.202"></script>
+<script type="module" src="auth_badge.js?v=20261222.232"></script>
+<script type="module" src="exchange.js?v=20261225.283"></script>
+</head>
+<body>
+<main class="ex-app">
+  <header class="ex-top">
+    <div class="ex-brand">
+      <div class="ex-title-row">
+        <h1>📶 Wi-Fi Exchange</h1>
+        <span id="ex-rate-pill" class="ex-pill">Loading rate…</span>
+      </div>
+      <p class="ex-sub">Trade Bitcrush coins for Guest Wi-Fi hotspot minutes. Your router syncs automatically every 30 seconds.</p>
+    </div>
+    <div class="ex-acts">
+      <a class="ex-btn ex-btn-primary" href="bits_crush.html?v=20261225.283">✈️ Earn Coins</a>
+      <a class="ex-btn" href="games.html?v=20261225.283">🎮 Games Hub</a>
+      <a class="ex-btn" href="leaderboard.html?v=20261225.283">🏆 Leaderboard</a>
+      <a class="ex-btn" data-account-link href="account.html?next=%2Fexchange.html">🔐 Account</a>
+    </div>
+  </header>
+
+  <section id="ex-login-card" class="ex-card ex-login-card" hidden>
+    <h2>Sign in to buy Guest Wi-Fi minutes</h2>
+    <p>Log in with your Bitcrush account to view your coin balance and convert coins into internet time on the Guest Wi-Fi captive portal.</p>
+    <a class="ex-btn ex-btn-primary" href="account.html?next=%2Fexchange.html">🔐 Sign In / Register</a>
+  </section>
+
+  <div id="ex-authed-view" hidden>
+    <section class="ex-kpis" aria-label="Account balances">
+      <article class="ex-kpi">
+        <span class="ex-kpi-lbl">COIN BALANCE</span>
+        <strong id="ex-coins" class="ex-kpi-val ex-gold">0</strong>
+        <span id="ex-user-lbl" class="ex-kpi-sub">Signed in</span>
+      </article>
+      <article class="ex-kpi">
+        <span class="ex-kpi-lbl">LIFETIME WI-FI COUNTER</span>
+        <strong id="ex-total-mins" class="ex-kpi-val ex-cyan">0 min</strong>
+        <span class="ex-kpi-sub">Synced to GL-MT6000 hotspot</span>
+      </article>
+      <article class="ex-kpi">
+        <span class="ex-kpi-lbl">TODAY'S ALLOWANCE</span>
+        <strong id="ex-today-mins" class="ex-kpi-val ex-green">0 / 60 min</strong>
+        <progress id="ex-daily-prog" class="ex-prog" max="60" value="0"></progress>
+      </article>
+    </section>
+
+    <section class="ex-card">
+      <div class="ex-card-head">
+        <h2>⚡ Buy Internet Minutes</h2>
+        <span id="ex-rate-detail" class="ex-meta">500 coins = 15 minutes</span>
+      </div>
+      <div id="ex-banner" class="ex-banner" role="status" aria-live="polite" hidden></div>
+      <div id="ex-packages" class="ex-packages"></div>
+      <ol class="ex-steps">
+        <li>Pick a time pack above to deduct coins and increment your Wi-Fi counter.</li>
+        <li>Wait up to 30 seconds for the home router to pick up the new minutes.</li>
+        <li>Switch to the <strong>Guest Wi-Fi</strong> network and sign in on the captive portal with your Bitcrush username.</li>
+      </ol>
+    </section>
+
+    <section class="ex-card">
+      <div class="ex-card-head">
+        <h2>📜 Recent Purchases</h2>
+        <button id="ex-refresh-btn" class="ex-btn" type="button">↻ Refresh</button>
+      </div>
+      <div class="ex-table-wrap">
+        <table class="ex-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th class="num">Minutes Added</th>
+              <th class="num">Coins Spent</th>
+            </tr>
+          </thead>
+          <tbody id="ex-history-body">
+            <tr><td colspan="3" class="ex-empty">No purchases yet.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

@@ -273,6 +273,25 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			pwr_fever           INT UNSIGNED NOT NULL DEFAULT 0,
 			updated_at          BIGINT NOT NULL
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS wifi_minutes (
+			user_id       INT UNSIGNED NOT NULL PRIMARY KEY,
+			username      VARCHAR(32) NOT NULL,
+			total_minutes BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			total_coins   BIGINT UNSIGNED NOT NULL DEFAULT 0,
+			updated_at    BIGINT NOT NULL,
+			INDEX idx_wm_username (username)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS wifi_purchases (
+			id            BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id       INT UNSIGNED NOT NULL,
+			username      VARCHAR(32) NOT NULL,
+			minutes_added INT UNSIGNED NOT NULL,
+			coins_spent   INT UNSIGNED NOT NULL,
+			created_at    BIGINT NOT NULL,
+			INDEX idx_wp_user_time (user_id, created_at DESC)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 
 	for _, q := range stmts {
