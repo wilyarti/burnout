@@ -899,10 +899,10 @@ export function mountSharedStatusPill(anchorEl, opts = {}) {
   return { el: link, refresh: render };
 }
 
-export function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
-  if (!gameId || !itemId || MORSE_ISOLATED_GAMES.has(gameId)) return;
+export async function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
+  if (!gameId || !itemId || MORSE_ISOLATED_GAMES.has(gameId)) return null;
   try {
-    fetch('/api/progress', {
+    const resp = await fetch('/api/progress', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -914,6 +914,17 @@ export function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
           meta: meta || undefined,
         }],
       }),
-    }).catch(() => {});
-  } catch {}
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json().catch(() => null);
+    if (data && (data.economy || data.coins_award > 0)) {
+      const coins = data.economy && typeof data.economy.coins === 'number' ? data.economy.coins : undefined;
+      window.dispatchEvent(new CustomEvent('burnout:coins-update', {
+        detail: { coins, award: Number(data.coins_award || 0), gameId, itemId },
+      }));
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }
