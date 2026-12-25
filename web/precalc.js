@@ -1,6 +1,8 @@
 /* BURNOUT: Pre-Calculus & Y9-11 Exact-Math Trainer (C99 WASM + Native 2D MathML)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
+import { earnSharedBytes, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.293';
+
 const STORAGE_KEY = 'burnout_precalc_v1';
 const MASTERY_TARGET = 5;
 const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
@@ -644,30 +646,18 @@ function drawPlot() {
 }
 
 async function syncMasteryToCloud(slug, attempts) {
-  try {
-    const resp = await fetch('/api/progress', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      body: JSON.stringify({
-        items: [{
-          game_id: 'precalc',
-          item_id: `topic_${slug}`,
-          status: 'solved',
-          attempts: Math.max(1, attempts),
-        }],
-      }),
-    });
-    if (resp.ok) {
-      const data = await resp.json().catch(() => ({}));
-      const awarded = Number(data.coins_awarded || 0);
-      if (awarded > 0) {
-        showBanner(`Module mastered! +${awarded} Wi-Fi Exchange coins awarded.`);
-      } else {
-        showBanner('Module mastered and synced to your account.');
-      }
+  const data = await reportAsmPuzzleSolved('precalc', `topic_${slug}`, {
+    level: state.level,
+    attempts: Math.max(1, attempts),
+  });
+  if (data) {
+    const awarded = Number(data.coins_award || 0);
+    if (awarded > 0) {
+      showBanner(`🪙 Module mastered! +${awarded} Wi-Fi Exchange Coins awarded.`);
+    } else {
+      showBanner('Module mastered and synced to your account.');
     }
-  } catch (_) {}
+  }
 }
 
 function generateProblem() {
@@ -736,6 +726,12 @@ function checkAnswer() {
 
       const t = TOPICS[state.topic];
       state.counts[t.slug] = (state.counts[t.slug] || 0) + 1;
+
+      const byteReward = state.level === 0 ? 6 : (state.level === 1 ? 10 : 15);
+      earnSharedBytes(byteReward, 'precalc', {
+        clear: true,
+        label: `Pre-Calc ${t.name} (+${byteReward} B)`,
+      });
 
       if (state.counts[t.slug] >= MASTERY_TARGET && !state.mastered[t.slug]) {
         state.mastered[t.slug] = true;

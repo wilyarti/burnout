@@ -20,7 +20,8 @@ import {
   consumePendingBytes, syncAuthoritativeBytes, consumePendingCalm, syncDroneStress,
   recordMastery,
   reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+  reportAsmPuzzleSolved,
+} from './hub_economy.js?v=20261225.293';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -5180,6 +5181,11 @@ async function boot() {
                 : 'simd_vector';
       recordMastery(rDomain, 24, { gameId: 'refresh', subskill: `memtree_r${rid}`, clear: true });
       reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: mtNow, level: rid + 1, completed: true, meta: { region: rid, bytes } });
+      reportAsmPuzzleSolved('refresh', `region_${rid}`, { region: rid, bytes }).then((res) => {
+        if (res && res.coins_award > 0) {
+          showBanner(`🪙 +${res.coins_award} Wi-Fi Exchange Coins earned for repairing Region ${rid + 1}!`, true);
+        }
+      });
       const sync = syncBoardGridFromMemTree();
       if (sync.grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);

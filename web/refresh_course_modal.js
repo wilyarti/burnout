@@ -590,6 +590,7 @@ export function createCourseModal({ rfEx, telemetry, onChapterCompleted, onVisib
         rfEx.mt_w_complete_chapter(curChapter);
       }
       saveSolvedPuzzle(curChapter, item.id, quizPassed, allIds);
+      try { fetch('/api/progress', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [{ game_id: 'refresh', item_id: `course_ch${curChapter}_${item.id}`, status: 'solved' }] }) }).then((r) => r.ok ? r.json() : null).then((d) => { if (d && (d.economy || d.coins_award > 0)) window.dispatchEvent(new CustomEvent('burnout:coins-update', { detail: { coins: d.economy?.coins, award: Number(d.coins_award || 0) } })); }).catch(() => {}); } catch {}
       if (quizPassed) {
         lastCheckMsg = `✅ ${msg || 'All tests pass!'} Chapter lesson + quiz passed (${solvedCount}/${quizTarget}) — instructions unlocked!`;
         emit('course_complete', { chapter: curChapter, solvedCount, quizPassed: true });

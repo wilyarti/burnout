@@ -20,7 +20,7 @@ import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=2026122
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill, reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261225.284';
+} from './hub_economy.js?v=20261225.293';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
