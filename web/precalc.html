@@ -12,11 +12,11 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261225.289"></script>
 <link rel="stylesheet" href="nk.css?v=20261224.275">
-<link rel="stylesheet" href="precalc.css?v=20261225.292">
+<link rel="stylesheet" href="precalc.css?v=20261225.294">
 <link rel="stylesheet" href="themes.css?v=20261224.275">
 <script type="module" src="theme_switcher.js?v=20261221.202"></script>
 <script type="module" src="auth_badge.js?v=20261225.293"></script>
-<script type="module" src="precalc.js?v=20261225.293"></script>
+<script type="module" src="precalc.js?v=20261225.294"></script>
 </head>
 <body>
 <main class="pc-app">
@@ -26,11 +26,11 @@
         <h1>📐 Pre-Calculus · Y9–11 Exact Math</h1>
         <span id="pc-mastery-pill" class="pc-pill">0 / 6 Topics Mastered</span>
       </div>
-      <p class="pc-sub">100% exact 64-bit integer &amp; rational arithmetic compiled from freestanding C99 to WASM — native 2D textbook formulas, zero JS float drift.</p>
+      <p class="pc-sub">100% exact 64-bit integer &amp; rational algebra compiled from freestanding C99 to WASM — prove each step with ∴, zero JS float drift.</p>
     </div>
     <div class="pc-acts">
-      <a class="pc-btn pc-btn-primary" href="refresh.html?v=20261217.125">⚡ Refresh Vault</a>
-      <a class="pc-btn" href="games.html?v=20261225.292">🎮 Games Hub</a>
+      <a class="pc-btn pc-btn-primary" href="refresh.html?v=20261225.293">⚡ Refresh Vault</a>
+      <a class="pc-btn" href="games.html?v=20261225.294">🎮 Games Hub</a>
       <a class="pc-btn" href="systems_c.html?v=20261225.291">⚙️ Systems C</a>
       <a class="pc-btn mono" data-bytes-badge href="refresh.html?v=20261225.293" title="Shared Bytes Bank">⚡ 0 B</a>
       <a class="pc-btn mono" data-coins-badge href="exchange.html?v=20261225.283" title="Wi-Fi Exchange Coins">🪙 —</a>
@@ -76,10 +76,29 @@
         <div id="pc-formula" class="pc-formula-view" aria-live="polite"></div>
       </div>
 
+      <!-- Step-by-Step Algebraic Proof Pad (`∴` verifier in C99 WASM) -->
+      <div class="pc-proof-box">
+        <div class="pc-proof-head">
+          <span class="pc-hint-lbl">STEP-BY-STEP WORKING (PROVE EACH LINE WITH ∴)</span>
+          <span id="pc-proof-gate" class="pc-gate mono is-locked">🔒 0 steps — add ≥ 1 verified ∴ step to unlock answer</span>
+        </div>
+
+        <div id="pc-proof-trail" class="pc-proof-trail" hidden></div>
+
+        <div class="pc-input-row">
+          <label class="pc-sr-only" for="pc-step-input">Algebraic derivation step</label>
+          <input id="pc-step-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" placeholder="Write next equation step (e.g. -3x = 21) and click ∴">
+          <button id="pc-step-btn" class="pc-btn pc-btn-primary pc-therefore-btn" type="button" title="Prove that LHS = RHS is algebraically valid">∴ Step</button>
+        </div>
+
+        <div id="pc-step-feedback" class="pc-feedback" role="status" aria-live="polite" hidden></div>
+      </div>
+
+      <!-- Gated Final Answer Row (unlocked once >= 1 `∴` step is verified) -->
       <div class="pc-input-row">
-        <label class="pc-sr-only" for="pc-input">Exact answer</label>
-        <input id="pc-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" placeholder="Exact integer, fraction (-3/4), decimal (-0.75), or roots (-2, 5)">
-        <button id="pc-check-btn" class="pc-btn pc-btn-primary" type="button">Check Answer</button>
+        <label class="pc-sr-only" for="pc-input">Final exact answer</label>
+        <input id="pc-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" disabled placeholder="Final answer (unlocks after ≥ 1 verified ∴ step)">
+        <button id="pc-check-btn" class="pc-btn pc-btn-primary" type="button" disabled>Check Answer</button>
         <button id="pc-hint-btn" class="pc-btn" type="button">Worked Steps</button>
         <button id="pc-next-btn" class="pc-btn" type="button">New Problem →</button>
       </div>
@@ -100,7 +119,7 @@
         <span>Module: <strong id="pc-mod-prog">0 / 5</strong></span>
         <span>Streak: <strong id="pc-streak">0</strong></span>
         <span>Session: <strong id="pc-session">0 / 0</strong></span>
-        <span id="pc-engine-badge">WASM: 64-bit exact rat_t</span>
+        <span id="pc-engine-badge">WASM: 64-bit exact rat_t + ∴ lexer</span>
       </div>
     </div>
 
