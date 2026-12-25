@@ -679,7 +679,7 @@ async function syncMasteryToCloud(slug, attempts) {
   if (data) {
     const awarded = Number(data.coins_award || 0);
     if (awarded > 0) {
-      showBanner(`🪙 Module mastered! +${awarded} Wi-Fi Exchange Coins awarded.`);
+      showBanner(`⚡ Module mastered! +${awarded} Bytes credited to your account.`);
     } else {
       showBanner('Module mastered and synced to your account.');
     }

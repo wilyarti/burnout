@@ -1,55 +1,42 @@
-// Lightweight header Account badge + live Coins/Bytes HUD badges + cloud save sync lifecycle.
-// Load on any game page containing [data-account-link], [data-coins-badge], or [data-bytes-badge].
+// Lightweight header Account badge + unified server-backed Bytes HUD + cloud save sync lifecycle.
+// Bytes are backed 1:1 by the server account balance (GET /api/economy -> economy.coins) when signed in,
+// falling back to local Shared Bytes when offline/signed out.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261222.232';
-import { getSharedBytes } from './hub_economy.js?v=20261225.293';
+import { getSharedBytes, syncAuthoritativeBytes } from './hub_economy.js?v=20261225.293';
 
-let cachedCoins = null;
+let serverBytes = null;
 
 function renderBytesBadges() {
   const els = document.querySelectorAll('[data-bytes-badge]');
   if (!els.length) return;
-  const bytes = getSharedBytes();
+  const bytes = typeof serverBytes === 'number' ? serverBytes : getSharedBytes();
   els.forEach((el) => {
     el.textContent = `⚡ ${bytes.toLocaleString()} B`;
-    el.title = `Shared Bytes Bank: ${bytes.toLocaleString()} B (spend in Refresh Vault)`;
+    el.title = typeof serverBytes === 'number'
+      ? `Account Bytes: ${bytes.toLocaleString()} B (spend in Refresh Vault or Wi-Fi Exchange)`
+      : `Local Bytes: ${bytes.toLocaleString()} B (sign in to sync across devices & Wi-Fi Exchange)`;
   });
 }
 
-function renderCoinsBadges(coins) {
-  const els = document.querySelectorAll('[data-coins-badge]');
-  if (!els.length) return;
-  if (typeof coins === 'number' && Number.isFinite(coins)) {
-    cachedCoins = Math.max(0, Math.floor(coins));
-    els.forEach((el) => {
-      el.textContent = `🪙 ${cachedCoins.toLocaleString()}`;
-      el.title = `Wi-Fi Exchange Coins: ${cachedCoins.toLocaleString()} — open Wi-Fi Exchange`;
-    });
-  } else {
-    els.forEach((el) => {
-      el.textContent = '🪙 —';
-      el.title = 'Sign in via Account to earn & view Wi-Fi Exchange Coins';
-    });
-  }
+function applyServerBytes(val) {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return;
+  serverBytes = Math.max(0, Math.floor(val));
+  syncAuthoritativeBytes(serverBytes);
+  renderBytesBadges();
+  window.dispatchEvent(new CustomEvent('burnout:bytes-synced', { detail: { bytes: serverBytes } }));
 }
 
-async function fetchLiveCoins() {
-  if (!document.querySelector('[data-coins-badge]')) return;
+async function fetchLiveBytes() {
   try {
     const resp = await fetch('/api/economy', { credentials: 'include' });
-    if (!resp.ok) {
-      renderCoinsBadges(null);
-      return;
-    }
+    if (!resp.ok) return;
     const data = await resp.json().catch(() => null);
-    const coins = data && data.economy && typeof data.economy.coins === 'number'
-      ? data.economy.coins
-      : null;
-    renderCoinsBadges(coins);
-  } catch {
-    renderCoinsBadges(cachedCoins);
-  }
+    if (data && data.economy && typeof data.economy.coins === 'number') {
+      applyServerBytes(data.economy.coins);
+    }
+  } catch {}
 }
 
 function initAccountLinks() {
@@ -64,24 +51,25 @@ function initAccountLinks() {
   window.addEventListener('storage', renderBytesBadges);
   window.addEventListener('focus', () => {
     renderBytesBadges();
-    if (cachedCoins !== null) fetchLiveCoins();
+    if (serverBytes !== null) fetchLiveBytes();
   });
-  window.addEventListener('burnout:coins-update', (ev) => {
+
+  const onBalanceEvent = (ev) => {
     const detail = ev && ev.detail ? ev.detail : {};
-    if (typeof detail.coins === 'number') {
-      renderCoinsBadges(detail.coins);
+    const nextVal = typeof detail.bytes === 'number' ? detail.bytes : detail.coins;
+    if (typeof nextVal === 'number') {
+      applyServerBytes(nextVal);
     } else {
-      fetchLiveCoins();
+      fetchLiveBytes();
     }
-  });
+  };
+  window.addEventListener('burnout:coins-update', onBalanceEvent);
+  window.addEventListener('burnout:bytes-update', onBalanceEvent);
 
   initSyncLifecycle();
 
   authMe().then((user) => {
-    if (!user || !user.username) {
-      renderCoinsBadges(null);
-      return;
-    }
+    if (!user || !user.username) return;
     try { localStorage.setItem('burnout_bits_crush_last_player', user.username); } catch {}
     links.forEach((el) => {
       const label = el.querySelector('[data-account-label]');
@@ -89,7 +77,7 @@ function initAccountLinks() {
       else el.textContent = `👤 ${user.username}`;
       el.title = `Signed in as ${user.username} — open Account`;
     });
-    fetchLiveCoins();
+    fetchLiveBytes();
     // Throttled manifest check (304 Not Modified if unchanged)
     syncPullDiff();
   }).catch(() => {});

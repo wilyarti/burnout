@@ -1383,7 +1383,7 @@ function renderHud() {
       : `🎯 ${QUESTS[qIdx].name}: ${QUESTS[qIdx].goal} (+${QUESTS[qIdx].reward} B)`;
   }
   const mtBytes = ex.mt_w_recovered_bytes ? ex.mt_w_recovered_bytes() : bank;
-  $('rf-upg-btn').textContent = `${mtBytes} B`;
+  $('rf-upg-btn').textContent = `⚡ ${mtBytes.toLocaleString()} B`;
   syncAuthoritativeBytes(mtBytes);
 
   $('rf-rate').textContent = fmtRate(ex.rf_rate_x10());
@@ -5167,7 +5167,22 @@ async function boot() {
       coach?.sync();
     },
     onCoachRun: () => coach?.onRun(),
-    onCoachPurchase: (uid, cost) => coach?.onPurchase(uid, cost),
+    onCoachPurchase: (uid, cost) => {
+      coach?.onPurchase(uid, cost);
+      const spendAmt = Math.max(0, Math.floor(Number(cost) || 0));
+      if (spendAmt > 0) {
+        fetch('/api/economy/bytes/spend', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: spendAmt, reason: `refresh_unlock_${uid}` }),
+        }).then((r) => r.ok ? r.json() : null).then((d) => {
+          if (d && d.economy && typeof d.economy.coins === 'number') {
+            window.dispatchEvent(new CustomEvent('burnout:bytes-update', { detail: { bytes: d.economy.coins } }));
+          }
+        }).catch(() => {});
+      }
+    },
     onCoachRegion: () => coach?.onRegionChanged(),
     onRegionRepaired: (rid, bytes, info) => {
       const mtNow = ex.mt_w_recovered_bytes();
@@ -5183,7 +5198,7 @@ async function boot() {
       reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: Math.max(mtNow, (rid + 1) * 150 + (bytes || 0)), level: rid + 1, completed: true, meta: { region: rid, bytes } });
       reportAsmPuzzleSolved('refresh', `region_${rid}`, { region: rid, bytes }).then((res) => {
         if (res && res.coins_award > 0) {
-          showBanner(`🪙 +${res.coins_award} Wi-Fi Exchange Coins earned for repairing Region ${rid + 1}!`, true);
+          showBanner(`⚡ +${res.coins_award} Bytes credited to your account for repairing Region ${rid + 1}!`, true);
         }
       });
       const sync = syncBoardGridFromMemTree();
@@ -5303,6 +5318,18 @@ async function boot() {
   if (location.hash.includes('node=')) {
     workspace.setPanelOpen('memtree', true);
   }
+  window.addEventListener('burnout:bytes-synced', (ev) => {
+    const srvB = ev && ev.detail && typeof ev.detail.bytes === 'number' ? ev.detail.bytes : null;
+    if (srvB === null || !ex || !ex.mt_w_set_bytes) return;
+    const curMt = ex.mt_w_recovered_bytes ? (ex.mt_w_recovered_bytes() >>> 0) : 0;
+    if (srvB !== curMt) {
+      ex.mt_w_set_bytes(srvB >>> 0);
+      syncRfBankToMtBytes(srvB >>> 0);
+      if (memTree) memTree.syncExternalBytes(true);
+      renderHud();
+      renderShopStrip();
+    }
+  });
   const consumeExternalHubRewards = () => {
     try {
       const notes = [];
