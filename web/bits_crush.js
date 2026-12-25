@@ -3313,8 +3313,10 @@ function wireEvents() {
   });
   $('bcx-gamemode-btn').addEventListener('click', () => {
     if (!W) return;
-    ensureAudio();
-    selectGameMode((currentUiMode + 1) % 7);
+    const nextMode = (currentUiMode + 1) % 7;
+    const u = new URL(window.location.href);
+    u.searchParams.set('mode', String(nextMode));
+    window.location.href = u.toString();
   });
   const cycleMorseSpeed = () => {
     if (!W) return;
@@ -4501,8 +4503,12 @@ async function boot() {
 
   hydrateSaveIntoWasm();
   fetchServerEconomy();
-  if (IS_MP_CHILD && MP_INIT_MODE !== null && Number.isFinite(MP_INIT_MODE)) {
-    W.bcw_set_game_mode(MP_INIT_MODE % 5);
+  if (MP_INIT_MODE !== null && Number.isFinite(MP_INIT_MODE)) {
+    if (IS_MP_CHILD) {
+      W.bcw_set_game_mode(MP_INIT_MODE % 5);
+    } else {
+      selectGameMode(MP_INIT_MODE);
+    }
   }
   glRenderer = createBitsCrushGL(glCanvas);
   resizeStage();
