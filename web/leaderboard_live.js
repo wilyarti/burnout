@@ -6,6 +6,8 @@ const DEFAULT_BOARDS = [
   { key: 'bits_crush|classic',    label: '💎 Bits Crush Classic', href: 'bits_crush.html' },
   { key: 'bits_crush|morse_rx',   label: '📻 Morse RX',           href: 'bits_crush.html' },
   { key: 'bits_crush|morse_tx',   label: '📡 Morse TX',           href: 'bits_crush.html' },
+  { key: 'bits_crush|pangram',    label: '🦊 Quick Fox CW',       href: 'bits_crush.html' },
+  { key: 'bits_crush|shift',      label: '⚙️ Shift Crush',        href: 'bits_crush.html' },
   { key: 'bits_crush|echo_cw',    label: '🔊 Echo CW',            href: 'bits_crush.html' },
   { key: 'bits_blitz|blitz',      label: '⚡ Bits Blitz',         href: 'bits.html' },
   { key: 'bubble_crush|stages',   label: '🫧 Bubble Crush',       href: 'bubbles.html' },

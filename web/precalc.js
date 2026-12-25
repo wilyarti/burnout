@@ -907,7 +907,7 @@ async function init() {
   loadState();
   bindEvents();
   try {
-    const resp = await fetch('precalc.wasm?v=20261225.294');
+    const resp = await fetch('precalc.wasm?v=20261226.300');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const bytes = await resp.arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes, {});
