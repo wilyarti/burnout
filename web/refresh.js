@@ -5180,7 +5180,7 @@ async function boot() {
               : rid <= 7 ? 'hardware_io'
                 : 'simd_vector';
       recordMastery(rDomain, 24, { gameId: 'refresh', subskill: `memtree_r${rid}`, clear: true });
-      reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: mtNow, level: rid + 1, completed: true, meta: { region: rid, bytes } });
+      reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: Math.max(mtNow, (rid + 1) * 150 + (bytes || 0)), level: rid + 1, completed: true, meta: { region: rid, bytes } });
       reportAsmPuzzleSolved('refresh', `region_${rid}`, { region: rid, bytes }).then((res) => {
         if (res && res.coins_award > 0) {
           showBanner(`🪙 +${res.coins_award} Wi-Fi Exchange Coins earned for repairing Region ${rid + 1}!`, true);

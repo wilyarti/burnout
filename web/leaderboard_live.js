@@ -14,6 +14,8 @@ const DEFAULT_BOARDS = [
   { key: 'bit_puzzle|stages',     label: '🧩 Bit Puzzle',         href: 'bit-puzzle.html' },
   { key: 'refresh|memtree',       label: '🔋 Refresh Campaign',   href: 'refresh.html' },
   { key: 'burnout|campaign',      label: '🗺 BURNOUT Campaign',   href: 'index.html' },
+  { key: 'systems_c|nodes',       label: '⚙️ Systems C11',        href: 'systems_c.html' },
+  { key: 'precalc|mastery',       label: '📐 Pre-Calculus',       href: 'precalc.html' },
 ];
 
 const BOARD_LABELS = Object.fromEntries(DEFAULT_BOARDS.map((b) => [b.key, b.label]));
