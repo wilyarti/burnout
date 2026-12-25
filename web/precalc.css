@@ -531,3 +531,100 @@ body {
   height: auto;
   max-width: 440px;
 }
+
+/* ---- Step-by-Step Algebraic Proof Pad (`∴` verifier) ---- */
+.pc-proof-box {
+  background: var(--nk-subhead);
+  border: 1px solid var(--nk-border);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-proof-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.pc-proof-head .pc-hint-lbl {
+  margin-bottom: 0;
+}
+
+.pc-gate {
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border: 1px solid var(--nk-border-strong);
+  background: var(--nk-panel);
+}
+
+.pc-gate.is-locked {
+  color: var(--nk-warn);
+  border-color: var(--nk-warn);
+  background: var(--nk-warn-bg);
+}
+
+.pc-gate.is-unlocked {
+  color: var(--nk-ok);
+  border-color: var(--nk-ok);
+  background: var(--nk-ok-bg);
+}
+
+.pc-proof-trail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pc-proof-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--nk-panel);
+  border: 1px solid var(--nk-border);
+  border-left: 3px solid var(--nk-ok);
+}
+
+.pc-proof-lhs {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pc-therefore-sym {
+  font-family: "Cambria Math", "STIX Two Math", Georgia, serif;
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: var(--nk-accent);
+}
+
+.pc-proof-row math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, serif;
+  font-size: 1.2rem;
+  color: var(--nk-text);
+}
+
+.pc-proof-ok {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--nk-ok);
+}
+
+.pc-therefore-btn {
+  min-width: 82px;
+  font-size: 0.92rem;
+  letter-spacing: 0.02em;
+}
+
+.pc-input:disabled,
+.pc-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}

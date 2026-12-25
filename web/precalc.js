@@ -254,6 +254,27 @@ function userInputToMathMarkup(raw) {
   return converted.join(',  ');
 }
 
+
+const STEP_PLACEHOLDERS = [
+  'Write next step (e.g. -3x = 21) and click ∴',
+  'Write factored or branch step (e.g. (x+1)(x-4) = 0) and click ∴',
+  'Write gradient/intercept step (e.g. m = (2-5)/(4-2)) and click ∴',
+  'Write exponent step (e.g. p = 2 + 5 - 3 or 5x - 7 = -8) and click ∴',
+  'Write elimination/substitution step (e.g. 10y = 20 or y = 2) and click ∴',
+  'Write Pythagoras/trig step (e.g. h^2 = 10^2 + 24^2 or cos(theta) = 10/26)',
+];
+
+function stepAsciiToMathMarkup(raw) {
+  let s = raw.trim();
+  s = s.replace(/\bsqrt\(([^()]+)\)/gi, '\\sqrt{$1}');
+  s = s.replace(/\b(sin|cos|tan)\s*\(\s*(theta|θ)?\s*\)/gi, (_, fn) => `\\${fn.toLowerCase()}(\\theta)`);
+  s = s.replace(/(\b[a-zA-Z0-9)]+)\^\(([^()]+)\)/g, '$1^{$2}');
+  s = s.replace(/(\b[a-zA-Z0-9)]+)\^(-?\d+|[a-zA-Z])/g, '$1^{$2}');
+  s = s.replace(/\b([a-zA-Z0-9]+)\s*\/\s*([a-zA-Z0-9]+)\b/g, '\\frac{$1}{$2}');
+  s = s.replace(/\*/g, ' \\cdot ');
+  return s;
+}
+
 const td = new TextDecoder();
 const te = new TextEncoder();
 
@@ -285,6 +306,11 @@ const els = {
   refList: document.getElementById('pc-ref-list'),
   prompt: document.getElementById('pc-prompt'),
   formula: document.getElementById('pc-formula'),
+  proofGate: document.getElementById('pc-proof-gate'),
+  proofTrail: document.getElementById('pc-proof-trail'),
+  stepInput: document.getElementById('pc-step-input'),
+  stepBtn: document.getElementById('pc-step-btn'),
+  stepFeedback: document.getElementById('pc-step-feedback'),
   input: document.getElementById('pc-input'),
   previewRow: document.getElementById('pc-preview-row'),
   previewMath: document.getElementById('pc-preview-math'),
@@ -660,6 +686,63 @@ async function syncMasteryToCloud(slug, attempts) {
   }
 }
 
+function updateProofGate() {
+  const n = wasm ? wasm.pc_steps_verified() : 0;
+  const unlocked = n >= 1;
+  els.input.disabled = !unlocked;
+  els.checkBtn.disabled = !unlocked;
+  if (unlocked) {
+    els.proofGate.className = 'pc-gate mono is-unlocked';
+    els.proofGate.textContent = `🔓 ${n} verified ∴ ${n === 1 ? 'step' : 'steps'} — final answer unlocked`;
+    els.input.placeholder = 'Exact integer, fraction (-3/4), decimal (-0.75), or roots (-2, 5)';
+  } else {
+    els.proofGate.className = 'pc-gate mono is-locked';
+    els.proofGate.textContent = '🔒 0 steps — add ≥ 1 verified ∴ step to unlock answer';
+    els.input.placeholder = 'Final answer (unlocks after ≥ 1 verified ∴ step)';
+  }
+}
+
+function submitProofStep() {
+  if (!wasm) return;
+  const raw = els.stepInput.value.trim();
+  if (!raw) {
+    els.stepInput.focus();
+    return;
+  }
+  const ptr = wasm.pc_step_in_ptr();
+  const bytes = te.encode(raw);
+  const len = Math.min(bytes.length, 255);
+  memU8.set(bytes.subarray(0, len), ptr);
+  const ok = wasm.pc_verify_step(len) === 1;
+  const msg = readCStr(wasm.pc_step_msg_ptr());
+
+  if (ok) {
+    const row = document.createElement('div');
+    row.className = 'pc-proof-row';
+    const lhs = document.createElement('div');
+    lhs.className = 'pc-proof-lhs';
+    const sym = document.createElement('span');
+    sym.className = 'pc-therefore-sym';
+    sym.textContent = '∴';
+    lhs.append(sym, createMathElement(stepAsciiToMathMarkup(raw), false));
+    const badge = document.createElement('span');
+    badge.className = 'pc-proof-ok mono';
+    badge.textContent = '✓ BALANCED';
+    row.append(lhs, badge);
+    els.proofTrail.appendChild(row);
+    els.proofTrail.hidden = false;
+
+    els.stepInput.value = '';
+    els.stepFeedback.hidden = true;
+    updateProofGate();
+    els.stepInput.focus();
+  } else {
+    els.stepFeedback.className = 'pc-feedback is-err';
+    els.stepFeedback.textContent = msg || 'Step could not be verified.';
+    els.stepFeedback.hidden = false;
+  }
+}
+
 function generateProblem() {
   if (!wasm) return;
   state.seed = nextSeed();
@@ -679,11 +762,18 @@ function generateProblem() {
   renderHintSteps(readCStr(wasm.pc_hint_ptr()));
   renderRefSheet();
 
+  els.proofTrail.textContent = '';
+  els.proofTrail.hidden = true;
+  els.stepInput.value = '';
+  els.stepInput.placeholder = STEP_PLACEHOLDERS[state.topic] || STEP_PLACEHOLDERS[0];
+  els.stepFeedback.hidden = true;
+  updateProofGate();
+
   els.hintBox.hidden = true;
   els.feedback.hidden = true;
   els.input.value = '';
   updateInputPreview();
-  els.input.focus();
+  els.stepInput.focus();
 
   for (const b of els.levelBtns) {
     b.classList.toggle('is-on', Number(b.dataset.level) === state.level);
@@ -706,7 +796,15 @@ function checkAnswer() {
   const bytes = te.encode(raw);
   const len = Math.min(bytes.length, 127);
   memU8.set(bytes.subarray(0, len), ptr);
-  const ok = wasm.pc_check_input(len) === 1;
+  const res = wasm.pc_check_input(len);
+  if (res === -1) {
+    els.feedback.className = 'pc-feedback is-err';
+    els.feedback.textContent = 'Prove at least 1 algebraic step with ∴ before submitting your final answer.';
+    els.feedback.hidden = false;
+    els.stepInput.focus();
+    return;
+  }
+  const ok = res === 1;
 
   state.sessionAttempts++;
   if (ok) {
@@ -753,6 +851,13 @@ function checkAnswer() {
 }
 
 function bindEvents() {
+  els.stepBtn.addEventListener('click', submitProofStep);
+  els.stepInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      submitProofStep();
+    }
+  });
   els.checkBtn.addEventListener('click', checkAnswer);
   els.input.addEventListener('input', updateInputPreview);
   els.input.addEventListener('keydown', (e) => {
@@ -791,7 +896,7 @@ async function init() {
   loadState();
   bindEvents();
   try {
-    const resp = await fetch('precalc.wasm?v=20261225.292');
+    const resp = await fetch('precalc.wasm?v=20261225.294');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const bytes = await resp.arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes, {});
