@@ -30,10 +30,10 @@ export const SKY_HANGAR_CATALOG = {
     { id: 'falcon',    name: 'FALCON-9',     cost: 1200,  desc: '+1 shield · +0.5 bomb dmg',          sprite: 'assets/sky_planes/falcon.png',    col: 0, row: 0, speedMult: 1.08, shieldBonus: 1, fireMult: 1.10, bombDmg: 1.5 },
     { id: 'valkyrie',  name: 'VALKYRIE',     cost: 2800,  desc: '+2 shields · +25% fire rate',        sprite: 'assets/sky_planes/valkyrie.png',  col: 2, row: 2, speedMult: 1.12, shieldBonus: 2, fireMult: 1.25, bombDmg: 1.5 },
     { id: 'hyperion',  name: 'HYPERION',     cost: 5500,  desc: '+2 shields · +40% ROF · 2× dmg',     sprite: 'assets/sky_planes/hyperion.png',  col: 3, row: 0, speedMult: 1.24, shieldBonus: 2, fireMult: 1.40, bombDmg: 2 },
-    { id: 'spectre',   name: 'SPECTRE-7',    cost: 9500,  desc: '+3 shields · +45% ROF · 2.5× dmg',   sprite: 'assets/sky_planes/spectre.png',   col: 3, row: 0, speedMult: 1.22, shieldBonus: 3, fireMult: 1.45, bombDmg: 2.5 },
-    { id: 'seraphim',  name: 'SERAPHIM',     cost: 16000, desc: '+3 shields · +28% spd · 3× dmg',     sprite: 'assets/sky_planes/seraphim.png',  col: 3, row: 0, speedMult: 1.28, shieldBonus: 3, fireMult: 1.55, bombDmg: 3 },
-    { id: 'leviathan', name: 'LEVIATHAN',    cost: 28000, desc: '+4 shields · heavy gunship · 3.5×',  sprite: 'assets/sky_planes/leviathan.png', col: 3, row: 0, speedMult: 1.16, shieldBonus: 4, fireMult: 1.50, bombDmg: 3.5 },
-    { id: 'archon',    name: 'ARCHON-OMEGA', cost: 50000, desc: '+5 shields · +70% ROF · 4× apex',    sprite: 'assets/sky_planes/archon.png',    col: 3, row: 0, speedMult: 1.32, shieldBonus: 5, fireMult: 1.70, bombDmg: 4 },
+    { id: 'spectre',   name: 'SPECTRE-7',    cost: 9500,  desc: '+2 shields · +45% ROF · 2.5× dmg',   sprite: 'assets/sky_planes/spectre.png',   col: 3, row: 0, speedMult: 1.22, shieldBonus: 2, fireMult: 1.45, bombDmg: 2.5 },
+    { id: 'seraphim',  name: 'SERAPHIM',     cost: 16000, desc: '+2 shields · +28% spd · 3× dmg',     sprite: 'assets/sky_planes/seraphim.png',  col: 3, row: 0, speedMult: 1.28, shieldBonus: 2, fireMult: 1.55, bombDmg: 3 },
+    { id: 'leviathan', name: 'LEVIATHAN',    cost: 28000, desc: '+3 shields · heavy gunship · 3.5×',  sprite: 'assets/sky_planes/leviathan.png', col: 3, row: 0, speedMult: 1.16, shieldBonus: 3, fireMult: 1.50, bombDmg: 3.5 },
+    { id: 'archon',    name: 'ARCHON-OMEGA', cost: 50000, desc: '+3 shields · +70% ROF · 4× apex',    sprite: 'assets/sky_planes/archon.png',    col: 3, row: 0, speedMult: 1.32, shieldBonus: 3, fireMult: 1.70, bombDmg: 4 },
   ],
   skills: [
     // ARMOUR & SURVIVAL
@@ -49,8 +49,8 @@ export const SKY_HANGAR_CATALOG = {
     { id: 'chain_arc',    branch: 'GUN',    tier: 3, capstone: true, icon: '🌩️', name: 'Chain Arc',        desc: 'Morse air kills arc plasma lightning to 1 (R1) / 2 (R2) nearby foes', costs: [1600, 4200], req: { id: 'bomb_dmg', rank: 2 } },
 
     // DRONES & DEFENCE
-    { id: 'wingman',      branch: 'DRONES', tier: 1, sprite: 'assets/sky_planes/wingman.png', name: 'Escort Drones',       desc: '1 (R1) / 2 (R2) orbiting wingman drones that auto-fire plasma',       costs: [280, 950] },
-    { id: 'missiles',     branch: 'DRONES', tier: 2, sprite: 'assets/sky_planes/missile.png', name: 'Micro-Missiles',      desc: 'Fires curving homing missiles every 3.8s / 2.6s / 1.8s',              costs: [450, 1150, 2600], req: { id: 'wingman', rank: 1 } },
+    { id: 'wingman',      branch: 'DRONES', tier: 1, sprite: 'assets/sky_planes/wingman.png', name: 'Escort Drones',       desc: '1 (R1) / 2 (R2) anti-ground drones (active while keying Morse)',       costs: [280, 950] },
+    { id: 'missiles',     branch: 'DRONES', tier: 2, sprite: 'assets/sky_planes/missile.png', name: 'Micro-Missiles',      desc: 'Anti-ground homing missiles every 3.8s / 2.6s / 1.8s (requires Morse link)',              costs: [450, 1150, 2600], req: { id: 'wingman', rank: 1 } },
     { id: 'point_def',    branch: 'DRONES', tier: 2, icon: '🎯', name: 'Point-Defense',    desc: 'Auto-laser zaps 1 incoming bullet every 4.2s / 2.8s / 1.7s',          costs: [420, 1050, 2400], req: { id: 'wingman', rank: 1 } },
     { id: 'bullet_slow',  branch: 'DRONES', tier: 3, capstone: true, icon: '⏱️', name: 'Chrono Field',     desc: 'Cyan aura slows nearby enemy bullets by 32% (R1) / 48% (R2)',          costs: [1800, 4600], req: { id: 'point_def', rank: 1 } },
 
@@ -225,6 +225,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     wingmen: [],     // FOX airstrike allied jets
     escortDrones: [], // Orbiting Wingman drones
     droneFireCd: 0,
+    morseLinkMs: 0,
     missiles: [],    // Curving homing micro-missiles
     missileCd: 0,
     pdCd: 0,
@@ -1164,7 +1165,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.runCoins = 0;
     const hPlane = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
     const hSk = state.hangar.skills || {};
-    state.maxShields = 3 + (hPlane.shieldBonus || 0) + (hSk.shields || 0);
+    state.maxShields = Math.min(8, 3 + (hPlane.shieldBonus || 0) + (hSk.shields || 0));
+    state.morseLinkMs = 0;
     state.shields = state.maxShields;
     state.maxLives = 1 + (hSk.lives || 0);
     state.lives = state.maxLives;
@@ -1652,6 +1654,7 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     const target = partialGround[0] || matchingAir[0] || freshGround[0];
     if (target) {
+      state.morseLinkMs = 4500;
       const reactMs = state.timeMs - target.spawnTime;
       if (reactMs > 50 && reactMs < state.fastestMs) state.fastestMs = reactMs;
       observeBkt(ch, true, reactMs);
@@ -1681,7 +1684,7 @@ export function createSkyStrikeEngine(hooks = {}) {
           state.enemies = state.enemies.filter((e) => e.id !== target.id);
           awardKill(target.x, target.y, target.isAce ? 260 : 120, false, false);
           // Chain Arc Capstone + Arc Surge perk: plasma lightning jumps to nearby air targets
-          const arcBounces = (state.hangar.skills?.chain_arc || 0) + (state.runPerks.arc_surge || 0);
+          const arcBounces = Math.min(2, (state.hangar.skills?.chain_arc || 0) + (state.runPerks.arc_surge || 0));
           if (arcBounces > 0 && (!state.mp.enabled || state.mp.isHost)) {
             let fromX = target.x, fromY = target.y;
             for (let b = 0; b < arcBounces; b++) {
@@ -2447,7 +2450,9 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
     }
 
-    // Escort Drones (wingman skill + Drone Salvo perk)
+    if (state.morseLinkMs > 0) state.morseLinkMs = Math.max(0, state.morseLinkMs - dtMs);
+
+    // Escort Drones (wingman skill + Drone Salvo perk) — anti-ground support only, requires active Morse link
     const droneCount = Math.min(3, (_hSk.wingman || 0) + (state.runPerks.drone_salvo || 0));
     if (droneCount > 0 && state.respawnMs <= 0) {
       const offsets = droneCount === 1 ? [-48] : (droneCount === 2 ? [-48, 48] : [-56, 0, 56]);
@@ -2456,10 +2461,9 @@ export function createSkyStrikeEngine(hooks = {}) {
         y: state.py + (ox === 0 ? -42 : 8) + Math.sin(state.timeMs * 0.0055 + idx * 2.1) * 5,
       }));
       state.droneFireCd -= dtMs;
-      if (state.droneFireCd <= 0 && isSimOwner) {
-        const tgt = state.enemies.find((e) => e.kind === 'air')
-          || state.enemies.find((e) => e.kind === 'ground')
-          || (state.boss ? { x: state.boss.x, y: state.boss.y, isBossObj: true } : null);
+      if (state.droneFireCd <= 0 && isSimOwner && state.morseLinkMs > 0) {
+        // Air interceptors & boss hardpoints are strictly Morse-locked; drones only assist on ground bunkers
+        const tgt = state.enemies.find((e) => e.kind === 'ground');
         if (tgt) {
           for (const dr of state.escortDrones) {
             state.bullets.push({
@@ -2467,35 +2471,27 @@ export function createSkyStrikeEngine(hooks = {}) {
               color: '#22d3ee', isBomb: false, life: 170, maxLife: 170,
             });
           }
-          if (!tgt.isBossObj && tgt.kind === 'air') {
-            tgt.hp--;
-            if (tgt.hp <= 0) {
-              addExplosion(tgt.x, tgt.y, '#22d3ee', 16, 44);
-              state.enemies = state.enemies.filter((e) => e.id !== tgt.id);
-              awardKill(tgt.x, tgt.y, tgt.isAce ? 200 : 100, false, false);
-            }
-          } else if (!tgt.isBossObj && tgt.kind === 'ground') {
-            tgt.hp -= 1;
-            tgt.hitFlashMs = 80;
-            addExplosion(tgt.x, tgt.y, '#22d3ee', 6, 20);
-            if (tgt.hp <= 0) {
-              addExplosion(tgt.x, tgt.y, '#fb923c', 28, 76);
-              state.enemies = state.enemies.filter((e) => e.id !== tgt.id);
-              awardKill(tgt.x, tgt.y, 260, true, false);
-            }
+          tgt.hp -= 1;
+          tgt.hitFlashMs = 80;
+          addExplosion(tgt.x, tgt.y, '#22d3ee', 6, 20);
+          if (tgt.hp <= 0) {
+            addExplosion(tgt.x, tgt.y, '#fb923c', 28, 76);
+            state.enemies = state.enemies.filter((e) => e.id !== tgt.id);
+            awardKill(tgt.x, tgt.y, 260, true, false);
           }
-          state.droneFireCd = droneCount >= 2 ? 1750 : 2300;
+          state.droneFireCd = droneCount >= 2 ? 1900 : 2500;
         }
       }
     } else {
       state.escortDrones = [];
     }
 
-    // Homing Micro-Missiles (missiles skill + Drone Salvo perk)
+    // Homing Micro-Missiles (missiles skill + Drone Salvo perk) — anti-ground only, requires active Morse link
     const missileRank = _hSk.missiles || 0;
-    if (missileRank > 0 && state.respawnMs <= 0 && isSimOwner) {
+    const hasMissileGroundTarget = state.enemies.some((e) => e.kind === 'ground');
+    if (missileRank > 0 && state.respawnMs <= 0 && isSimOwner && state.morseLinkMs > 0 && hasMissileGroundTarget) {
       state.missileCd -= dtMs;
-      if (state.missileCd <= 0 && (state.enemies.length > 0 || state.boss)) {
+      if (state.missileCd <= 0) {
         const salvo = missileRank >= 3 ? 2 : 1;
         for (let m = 0; m < salvo; m++) {
           const ox = salvo === 2 ? (m === 0 ? -24 : 24) : 0;
@@ -2518,11 +2514,9 @@ export function createSkyStrikeEngine(hooks = {}) {
       let targetObj = null;
       let bestD = 99999;
       for (const e of state.enemies) {
+        if (e.kind !== 'ground') continue;
         const d = Math.hypot(e.x - ms.x, e.y - ms.y);
         if (d < bestD) { bestD = d; targetObj = e; }
-      }
-      if (!targetObj && state.boss) {
-        targetObj = { x: state.boss.x, y: state.boss.y, isBossObj: true };
       }
       if (targetObj) {
         const desAng = Math.atan2(targetObj.y - ms.y, targetObj.x - ms.x);
@@ -2546,6 +2540,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       let hit = false;
       for (let j = state.enemies.length - 1; j >= 0; j--) {
         const e = state.enemies[j];
+        if (e.kind !== 'ground') continue;
         if (Math.hypot(e.x - ms.x, e.y - ms.y) < 26) {
           hit = true;
           e.hp -= ms.dmg;
@@ -2554,28 +2549,9 @@ export function createSkyStrikeEngine(hooks = {}) {
           if (e.hp <= 0) {
             spawnKillEffect(e.x, e.y, 1.0);
             state.enemies.splice(j, 1);
-            awardKill(e.x, e.y, e.kind === 'ground' ? 280 : (e.isAce ? 220 : 110), e.kind === 'ground', false);
+            awardKill(e.x, e.y, 280, true, false);
           }
           break;
-        }
-      }
-      if (!hit && state.boss && Math.hypot(state.boss.x - ms.x, state.boss.y - ms.y) < 58) {
-        hit = true;
-        addExplosion(ms.x, ms.y, '#facc15', 16, 42);
-        const b = state.boss;
-        const livePart = b.parts.find((pt) => pt.id !== 'core' && pt.alive) || b.parts.find((pt) => pt.alive);
-        if (livePart) {
-          livePart.matched++;
-          if (livePart.matched >= livePart.code.length) {
-            livePart.alive = false;
-            addExplosion(b.x + livePart.ox, b.y + livePart.oy, '#facc15', 26, 70);
-            if (livePart.id === 'core') {
-              state.boss = null;
-              awardKill(b.x, b.y, 1200, true, true);
-            } else {
-              awardKill(b.x + livePart.ox, b.y + livePart.oy, 280, false, false);
-            }
-          }
         }
       }
       if (hit || ms.life <= 0 || ms.y < -40 || ms.x < -40 || ms.x > state.w + 40) {
