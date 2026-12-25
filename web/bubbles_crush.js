@@ -11,7 +11,7 @@ import {
 } from './bubbles_engine.js?v=20261215.46';
 import {
   addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+} from './hub_economy.js?v=20261225.298';
 import {
   getSavedTheme, normalizeTheme, applyUnifiedTheme,
 } from './theme_switcher.js?v=20261221.202';

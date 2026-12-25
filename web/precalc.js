@@ -1,7 +1,7 @@
 /* BURNOUT: Pre-Calculus & Y9-11 Exact-Math Trainer (C99 WASM + Native 2D MathML)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
-import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.293';
+import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.298';
 
 const STORAGE_KEY = 'burnout_precalc_v1';
 const MASTERY_TARGET = 5;

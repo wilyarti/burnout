@@ -14,7 +14,7 @@ import {
 
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+} from './hub_economy.js?v=20261225.298';
 
 const SAVE_KEY = 'burnout_bits_blitz_v1';
 

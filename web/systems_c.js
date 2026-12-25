@@ -1,7 +1,7 @@
 /* BURNOUT: Track 3 Systems C11 — Interactive Pilot (3 Nodes + Live Visualizers + Cloud Progress)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 import { fetchCloudProgress } from './cloud_auth.js?v=20261222.232';
-import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.293';
+import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.298';
 
 const STORAGE_KEY = 'burnout_systems_c_v1';
 
