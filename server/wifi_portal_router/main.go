@@ -487,6 +487,7 @@ var portalTmpl = template.Must(template.New("portal").Parse(`<!doctype html>
         <label for="username">Username</label>
         {{if .Users}}
           <select id="username" name="username" required>
+            <option value="" disabled selected>-- Select your account --</option>
             {{range .Users}}
               <option value="{{.Username}}">{{.Username}} ({{.Minutes}} min left){{if .Online}} · active{{end}}</option>
             {{end}}

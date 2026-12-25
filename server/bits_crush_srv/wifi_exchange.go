@@ -327,9 +327,24 @@ func (s *Store) PurchaseWifiMinutes(userID uint32, username string, blocks uint3
 
 func (s *Store) GetPublicWifiLedger() ([]WifiLedgerUser, error) {
 	rows, err := s.db.Query(`
-		SELECT user_id, username, total_minutes, updated_at
-		FROM wifi_minutes
-		ORDER BY username ASC`)
+		SELECT u.user_id, u.username,
+		       COALESCE(w.total_minutes, 0) AS total_minutes,
+		       COALESCE(w.updated_at, 0) AS updated_at
+		FROM (
+			SELECT user_id, MIN(username) AS username
+			FROM (
+				SELECT user_id, username FROM wifi_minutes WHERE username <> ''
+				UNION ALL
+				SELECT user_id, username FROM player_profiles WHERE username <> ''
+				UNION ALL
+				SELECT user_id, username FROM scores WHERE username <> ''
+				UNION ALL
+				SELECT user_id, player_name AS username FROM leaderboard WHERE user_id > 0 AND player_name <> ''
+			) all_u
+			GROUP BY user_id
+		) u
+		LEFT JOIN wifi_minutes w ON w.user_id = u.user_id
+		ORDER BY u.username ASC`)
 	if err != nil {
 		return nil, err
 	}
