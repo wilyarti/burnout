@@ -116,6 +116,7 @@ func main() {
 	mux.HandleFunc("POST /api/economy/powerup/use", srv.handleUsePowerup)
 	mux.HandleFunc("POST /api/economy/run/reward", srv.handleClaimRunReward)
 	mux.HandleFunc("POST /api/economy/bytes/spend", srv.handleSpendBytes)
+	mux.HandleFunc("POST /api/economy/bytes/earn", srv.handleEarnBytes)
 
 	// Wi-Fi minutes exchange (authed purchase + public monotonic ledger for GL-MT6000 hotspot)
 	mux.HandleFunc("GET /api/wifi/status", srv.handleGetWifiStatus)

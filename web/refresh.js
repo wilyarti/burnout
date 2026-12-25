@@ -423,11 +423,92 @@ function fieldTierGate() {
   return { met: true, reqFixed: 0, fixed: countRepairedMemRegions() };
 }
 
+let pendingServerBytesDelta = 0;
+let bytesFlushTimer = null;
+let bytesFlushInFlight = false;
+
+async function flushServerBytesEarn(useKeepalive = false) {
+  if (pendingServerBytesDelta <= 0 || bytesFlushInFlight) return;
+  const amount = Math.min(5000, pendingServerBytesDelta);
+  pendingServerBytesDelta -= amount;
+  bytesFlushInFlight = true;
+  try {
+    const resp = await fetch('/api/economy/bytes/earn', {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: !!useKeepalive,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, source: 'refresh_drone' }),
+    });
+    if (resp.ok) {
+      const d = await resp.json().catch(() => null);
+      if (d && d.economy && typeof d.economy.coins === 'number') {
+        window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
+          detail: { bytes: d.economy.coins + pendingServerBytesDelta },
+        }));
+      }
+    } else if (resp.status !== 401) {
+      pendingServerBytesDelta += amount;
+    }
+  } catch {
+    pendingServerBytesDelta += amount;
+  } finally {
+    bytesFlushInFlight = false;
+    if (pendingServerBytesDelta > 0 && !useKeepalive) {
+      if (bytesFlushTimer) clearTimeout(bytesFlushTimer);
+      bytesFlushTimer = setTimeout(() => flushServerBytesEarn(false), 2500);
+    }
+  }
+}
+
+function queueServerBytesEarn(delta) {
+  const n = Math.floor(Number(delta) || 0);
+  if (n <= 0) return;
+  pendingServerBytesDelta += n;
+  if (!bytesFlushTimer) {
+    bytesFlushTimer = setTimeout(() => {
+      bytesFlushTimer = null;
+      flushServerBytesEarn(false);
+    }, 2500);
+  }
+}
+
+function spendServerBytes(amount, reason = 'refresh_upgrade') {
+  const n = Math.floor(Number(amount) || 0);
+  if (n <= 0) return;
+  if (pendingServerBytesDelta >= n) {
+    pendingServerBytesDelta -= n;
+    return;
+  }
+  const netSpend = n - pendingServerBytesDelta;
+  pendingServerBytesDelta = 0;
+  fetch('/api/economy/bytes/spend', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: netSpend, reason }),
+  }).then((r) => r.ok ? r.json() : null).then((d) => {
+    if (d && d.economy && typeof d.economy.coins === 'number') {
+      window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
+        detail: { bytes: d.economy.coins + pendingServerBytesDelta },
+      }));
+    }
+  }).catch(() => {});
+}
+
+window.addEventListener('pagehide', () => flushServerBytesEarn(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushServerBytesEarn(true);
+});
+
 function syncMtBytesFromRfBank(saveNow = true) {
   if (!ex || !ex.mt_w_set_bytes) return;
   const bank = ex.rf_bank_power() >>> 0;
-  if ((ex.mt_w_recovered_bytes() >>> 0) !== bank) {
+  const prevMt = ex.mt_w_recovered_bytes() >>> 0;
+  if (prevMt !== bank) {
     ex.mt_w_set_bytes(bank);
+    if (bank < prevMt) spendServerBytes(prevMt - bank, 'refresh_upgrade');
+    else if (bank > prevMt) queueServerBytesEarn(bank - prevMt);
   }
   if (memTree) memTree.syncExternalBytes(saveNow);
 }
@@ -543,7 +624,9 @@ function stepDroneTick() {
   droneStepCount++;
   const after = ex.rf_bank_power() >>> 0;
   if (after > before && ex.mt_w_add_bytes) {
-    ex.mt_w_add_bytes(after - before);
+    const earned = after - before;
+    ex.mt_w_add_bytes(earned);
+    queueServerBytesEarn(earned);
     if (memTree) memTree.syncExternalBytes(false);
   }
   return st;
@@ -5321,10 +5404,11 @@ async function boot() {
   window.addEventListener('burnout:bytes-synced', (ev) => {
     const srvB = ev && ev.detail && typeof ev.detail.bytes === 'number' ? ev.detail.bytes : null;
     if (srvB === null || !ex || !ex.mt_w_set_bytes) return;
+    const target = (srvB + pendingServerBytesDelta) >>> 0;
     const curMt = ex.mt_w_recovered_bytes ? (ex.mt_w_recovered_bytes() >>> 0) : 0;
-    if (srvB !== curMt) {
-      ex.mt_w_set_bytes(srvB >>> 0);
-      syncRfBankToMtBytes(srvB >>> 0);
+    if (target !== curMt) {
+      ex.mt_w_set_bytes(target);
+      syncRfBankToMtBytes(target);
       if (memTree) memTree.syncExternalBytes(true);
       renderHud();
       renderShopStrip();
