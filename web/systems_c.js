@@ -285,10 +285,10 @@ async function syncNodeSolved(node) {
   const res = await reportAsmPuzzleSolved('systems_c', node.id, { title: node.title });
   const awarded = res ? Number(res.coins_award || 0) : 0;
   showBanner(awarded > 0
-    ? `🪙 ${node.title} mastered! +${awarded} Wi-Fi Exchange Coins awarded.`
+    ? `⚡ ${node.title} mastered! +${awarded} Bytes credited to your account.`
     : res
       ? `✅ ${node.title} mastered and synced to your account.`
-      : `✅ ${node.title} mastered locally! Sign in via Account to earn first-time-solve coins.`);
+      : `✅ ${node.title} mastered locally! Sign in via Account to earn account Bytes.`);
 }
 
 function nodeQCount(node) {
