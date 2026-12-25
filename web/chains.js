@@ -3,8 +3,8 @@
 import { loadCore } from './core.js?v=20261217.118';
 import { drawRobot } from './world.js?v=20261215.23';
 import {
-  earnSharedBytes, addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+  earnSharedBytes, addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
+} from './hub_economy.js?v=20261225.284';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -260,6 +260,7 @@ function handleStatus(st) {
     });
     recordMastery('memory_ptrs', 22, { gameId: 'chains', subskill: `linked_list_s${sIdx + 1}`, clear: true });
     recordMastery('control_flow', 12, { gameId: 'chains', subskill: 'ptr_loop' });
+    reportAsmPuzzleSolved('chains', `stage_${sIdx}`, { stage: sIdx + 1 });
     reportCloudGameResult({ gameId: 'chains', boardKey: 'stages', score: (sIdx + 1) * 100, level: sIdx + 1, bestCombo: ex.ch_w_win_streak(), completed: true });
     const bTxt = res.awarded > 0 ? ` · +${res.awarded} B` : '';
     showBanner(`★ Cleared ${STAGES[sIdx].name}! (+100 pts${bTxt} · Streak ${ex.ch_w_win_streak()})`, true);

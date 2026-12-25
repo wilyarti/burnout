@@ -351,8 +351,14 @@ function notifyServerPowerupUsed(kind) {
     .catch(() => {});
 }
 
-function claimServerRunReward(score, level, gatekeepers, runCoins) {
+let COIN_EARNING_MODES = new Set(['morse_rx', 'pangram', 'sky_strike', 'echo_cw']);
+
+function claimServerRunReward(score, level, gatekeepers, runCoins, modeName) {
   if (IS_MP_CHILD || !serverEconomyAuthed) return;
+  if (!COIN_EARNING_MODES.has(modeName)) {
+    if (serverEconomyState) applyServerEconomy(serverEconomyState, true);
+    return;
+  }
   const apiBase = getServerBaseUrl();
   if (!apiBase) return;
   fetch(`${apiBase}/api/economy/run/reward`, {
@@ -360,6 +366,7 @@ function claimServerRunReward(score, level, gatekeepers, runCoins) {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
+      mode: modeName,
       score: Math.max(0, score | 0),
       level: Math.max(1, level | 0),
       gatekeepers: Math.max(0, gatekeepers | 0),
@@ -2041,16 +2048,18 @@ function showGameOverModal(mpOutcome) {
   }
   persistWasmSave();
   if (!mpOutcome || !mpOutcome.skipRecord) {
+    const modeNames = ['classic', 'morse_tx', 'shift', 'morse_rx', 'pangram', 'sky_strike', 'echo_cw'];
+    const bKey = skyMode ? 'sky_strike' : (modeNames[currentUiMode] || `mode_${currentUiMode}`);
     if (!skyMode && score > 0) {
-      const modeNames = ['classic', 'morse_tx', 'shift', 'morse_rx', 'pangram', 'sky_strike', 'echo_cw'];
-      const bKey = modeNames[currentUiMode] || `mode_${currentUiMode}`;
       reportBitsCrushRun(bKey, score, lv, maxCombo, !!(mpOutcome && mpOutcome.outcome === 'win'), {
         bosses: bosses | 0,
         fastest_ms: fast | 0,
       });
     }
     if (!lastVerifiedRunSubmitted) {
-      claimServerRunReward(score, lv, bosses, runCoins);
+      claimServerRunReward(score, lv, bosses, runCoins, bKey);
+    } else if (!COIN_EARNING_MODES.has(bKey) && serverEconomyState) {
+      applyServerEconomy(serverEconomyState, true);
     }
     lastVerifiedRunSubmitted = false;
   }

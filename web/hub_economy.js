@@ -898,3 +898,22 @@ export function mountSharedStatusPill(anchorEl, opts = {}) {
   }
   return { el: link, refresh: render };
 }
+
+export function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
+  if (!gameId || !itemId || MORSE_ISOLATED_GAMES.has(gameId)) return;
+  try {
+    fetch('/api/progress', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: [{
+          game_id: String(gameId),
+          item_id: String(itemId),
+          status: 'solved',
+          meta: meta || undefined,
+        }],
+      }),
+    }).catch(() => {});
+  } catch {}
+}
