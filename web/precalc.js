@@ -1,17 +1,256 @@
-/* BURNOUT: Pre-Calculus & Y9-11 Exact-Math Trainer (C99 WASM client)
+/* BURNOUT: Pre-Calculus & Y9-11 Exact-Math Trainer (C99 WASM + Native 2D MathML)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
 const STORAGE_KEY = 'burnout_precalc_v1';
 const MASTERY_TARGET = 5;
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 
 const TOPICS = [
-  { id: 0, slug: 'linear',       code: 'MOD 01', name: 'Linear Equations',   desc: 'Variables both sides, brackets & exact rationals' },
-  { id: 1, slug: 'quadratic',    code: 'MOD 02', name: 'Quadratics',         desc: 'Monic & non-monic factoring, exact root pairs' },
-  { id: 2, slug: 'coord_geom',   code: 'MOD 03', name: 'Coordinate Lines',   desc: 'Exact gradient m & y-intercept c on a grid' },
-  { id: 3, slug: 'indices',      code: 'MOD 04', name: 'Index Laws',         desc: 'Exponent rules & base-2/4/8 equations' },
-  { id: 4, slug: 'simultaneous', code: 'MOD 05', name: 'Simultaneous 2×2',   desc: 'Exact line intersections & elimination' },
-  { id: 5, slug: 'trig_pythag',  code: 'MOD 06', name: 'Pythagoras & Trig',  desc: 'Right triangles & exact sin/cos/tan ratios' },
+  {
+    id: 0, slug: 'linear', code: 'MOD 01', name: 'Linear Equations',
+    desc: 'Variables both sides, brackets & exact rationals',
+    refs: [
+      { label: 'Balance', expr: 'ax + b = cx + d  \\to  x = \\frac{d - b}{a - c}' },
+      { label: 'Expand',  expr: 'a(bx + c) = abx + ac' },
+    ],
+  },
+  {
+    id: 1, slug: 'quadratic', code: 'MOD 02', name: 'Quadratics',
+    desc: 'Monic & non-monic factoring, exact root pairs',
+    refs: [
+      { label: 'Null Factor', expr: '(x - r_{1})(x - r_{2}) = 0  \\to  x = r_{1}, r_{2}' },
+      { label: 'Quadratic',   expr: 'x = \\frac{-b \\pm \\sqrt{b^{2} - 4ac}}{2a}' },
+    ],
+  },
+  {
+    id: 2, slug: 'coord_geom', code: 'MOD 03', name: 'Coordinate Lines',
+    desc: 'Exact gradient m & y-intercept c on a grid',
+    refs: [
+      { label: 'Gradient',  expr: 'm = \\frac{y_{2} - y_{1}}{x_{2} - x_{1}}' },
+      { label: 'Intercept', expr: 'y = mx + c  \\to  c = y_{1} - mx_{1}' },
+    ],
+  },
+  {
+    id: 3, slug: 'indices', code: 'MOD 04', name: 'Index Laws',
+    desc: 'Exponent rules & base-2/4/8 equations',
+    refs: [
+      { label: 'Product',  expr: 'x^{m} \\cdot x^{n} = x^{m + n}' },
+      { label: 'Quotient', expr: '\\frac{x^{m}}{x^{n}} = x^{m - n}' },
+      { label: 'Power',    expr: '(a^{m})^{n} = a^{mn}' },
+    ],
+  },
+  {
+    id: 4, slug: 'simultaneous', code: 'MOD 05', name: 'Simultaneous 2×2',
+    desc: 'Exact line intersections & elimination',
+    refs: [
+      { label: 'System', expr: '\\cases{a_{1}x + b_{1}y = c_{1}; a_{2}x + b_{2}y = c_{2}}' },
+      { label: 'Check',  expr: 'a_{1}x + b_{1}y = c_{1}' },
+    ],
+  },
+  {
+    id: 5, slug: 'trig_pythag', code: 'MOD 06', name: 'Pythagoras & Trig',
+    desc: 'Right triangles & exact sin/cos/tan ratios',
+    refs: [
+      { label: 'Pythagoras', expr: 'h = \\sqrt{a^{2} + b^{2}}' },
+      { label: 'Sine',       expr: '\\sin(\\theta) = \\frac{a}{h}' },
+      { label: 'Cosine',     expr: '\\cos(\\theta) = \\frac{b}{h}' },
+      { label: 'Tangent',    expr: '\\tan(\\theta) = \\frac{a}{b}' },
+    ],
+  },
 ];
+
+/* ---- Safe Zero-Dependency Native MathML Builder (strict CSP, zero innerHTML) ---- */
+function mEl(tag, text) {
+  const el = document.createElementNS(MATHML_NS, tag);
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+function readBraced(src, pos) {
+  if (src[pos] !== '{') return { content: '', next: pos };
+  let depth = 0;
+  let i = pos;
+  while (i < src.length) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') {
+      depth--;
+      if (depth === 0) return { content: src.slice(pos + 1, i), next: i + 1 };
+    }
+    i++;
+  }
+  return { content: src.slice(pos + 1), next: src.length };
+}
+
+function parseMathToNodes(src) {
+  const nodes = [];
+  let i = 0;
+
+  while (i < src.length) {
+    const ch = src[i];
+
+    // Collapse multiple spaces into subtle MathML spacing when intentional
+    if (ch === ' ') {
+      let j = i;
+      while (j < src.length && src[j] === ' ') j++;
+      if (j - i >= 2) {
+        const sp = mEl('mspace');
+        sp.setAttribute('width', '0.9em');
+        nodes.push(sp);
+      }
+      i = j;
+      continue;
+    }
+
+    // Backslash commands
+    if (ch === '\\') {
+      let j = i + 1;
+      while (j < src.length && /[a-zA-Z]/.test(src[j])) j++;
+      const cmd = src.slice(i + 1, j);
+      i = j;
+
+      if (cmd === 'frac') {
+        const num = readBraced(src, i);
+        i = num.next;
+        const den = readBraced(src, i);
+        i = den.next;
+        const mf = mEl('mfrac');
+        const rn = mEl('mrow');
+        for (const n of parseMathToNodes(num.content)) rn.appendChild(n);
+        const rd = mEl('mrow');
+        for (const n of parseMathToNodes(den.content)) rd.appendChild(n);
+        mf.append(rn, rd);
+        nodes.push(mf);
+        continue;
+      }
+
+      if (cmd === 'sqrt') {
+        const inner = readBraced(src, i);
+        i = inner.next;
+        const ms = mEl('msqrt');
+        const rw = mEl('mrow');
+        for (const n of parseMathToNodes(inner.content)) rw.appendChild(n);
+        ms.appendChild(rw);
+        nodes.push(ms);
+        continue;
+      }
+
+      if (cmd === 'cases') {
+        const inner = readBraced(src, i);
+        i = inner.next;
+        const rows = inner.content.split(';').map((s) => s.trim()).filter(Boolean);
+        const outer = mEl('mrow');
+        const brace = mEl('mo', '{');
+        brace.setAttribute('stretchy', 'true');
+        brace.setAttribute('symmetric', 'true');
+        const tbl = mEl('mtable');
+        tbl.setAttribute('columnalign', 'left');
+        for (const rowExpr of rows) {
+          const mtr = mEl('mtr');
+          const mtd = mEl('mtd');
+          const rw = mEl('mrow');
+          for (const n of parseMathToNodes(rowExpr)) rw.appendChild(n);
+          mtd.appendChild(rw);
+          mtr.appendChild(mtd);
+          tbl.appendChild(mtr);
+        }
+        outer.append(brace, tbl);
+        nodes.push(outer);
+        continue;
+      }
+
+      if (cmd === 'cdot')  { nodes.push(mEl('mo', '·')); continue; }
+      if (cmd === 'pm')    { nodes.push(mEl('mo', '±')); continue; }
+      if (cmd === 'to')    { nodes.push(mEl('mo', '⇒')); continue; }
+      if (cmd === 'theta') { nodes.push(mEl('mi', 'θ')); continue; }
+      if (cmd === 'sin' || cmd === 'cos' || cmd === 'tan') {
+        const fn = mEl('mi', cmd);
+        fn.setAttribute('mathvariant', 'normal');
+        nodes.push(fn);
+        continue;
+      }
+      nodes.push(mEl('mi', cmd));
+      continue;
+    }
+
+    // Superscript ^ or Subscript _
+    if ((ch === '^' || ch === '_') && nodes.length > 0) {
+      const base = nodes.pop();
+      i++;
+      let subNodes;
+      if (src[i] === '{') {
+        const g = readBraced(src, i);
+        i = g.next;
+        subNodes = parseMathToNodes(g.content);
+      } else {
+        subNodes = parseMathToNodes(src[i] || '');
+        i++;
+      }
+      const script = mEl('mrow');
+      for (const n of subNodes) script.appendChild(n);
+      const wrap = mEl(ch === '^' ? 'msup' : 'msub');
+      wrap.append(base, script);
+      nodes.push(wrap);
+      continue;
+    }
+
+    // Number literal
+    if (ch >= '0' && ch <= '9') {
+      let j = i;
+      while (j < src.length && ((src[j] >= '0' && src[j] <= '9') || src[j] === '.')) j++;
+      nodes.push(mEl('mn', src.slice(i, j)));
+      i = j;
+      continue;
+    }
+
+    // Variable identifier
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')) {
+      nodes.push(mEl('mi', ch));
+      i++;
+      continue;
+    }
+
+    // Operators & punctuation (convert ASCII hyphen '-' to true math minus '−')
+    if (ch === '-') {
+      nodes.push(mEl('mo', '−'));
+      i++;
+      continue;
+    }
+
+    nodes.push(mEl('mo', ch));
+    i++;
+  }
+
+  return nodes;
+}
+
+function createMathElement(expr, displayBlock = false) {
+  const math = mEl('math');
+  math.setAttribute('display', displayBlock ? 'block' : 'inline');
+  const row = mEl('mrow');
+  for (const n of parseMathToNodes(expr)) row.appendChild(n);
+  math.appendChild(row);
+  return math;
+}
+
+/* Convert user's raw ASCII input (e.g. "-3/4" or "2/5, -8") into stacked math markup */
+function userInputToMathMarkup(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const parts = trimmed.split(/[,;]+/).map((s) => s.trim()).filter(Boolean);
+  const converted = [];
+  for (const part of parts) {
+    const fracMatch = part.match(/^([+-]?)\s*(\d+)\s*\/\s*([+-]?)\s*(\d+)$/);
+    if (fracMatch) {
+      const sign = (fracMatch[1] === '-') !== (fracMatch[3] === '-') ? '-' : '';
+      converted.push(`${sign}\\frac{${fracMatch[2]}}{${fracMatch[4]}}`);
+    } else if (/^[+-]?\d+(?:\.\d+)?$/.test(part)) {
+      converted.push(part);
+    } else {
+      return '';
+    }
+  }
+  return converted.join(',  ');
+}
 
 const td = new TextDecoder();
 const te = new TextEncoder();
@@ -25,6 +264,7 @@ const state = {
   seed: 1,
   solvedThisProblem: false,
   revealedHint: false,
+  showRefs: false,
   streak: 0,
   sessionSolved: 0,
   sessionAttempts: 0,
@@ -38,14 +278,20 @@ const els = {
   banner: document.getElementById('pc-banner'),
   activeTag: document.getElementById('pc-active-tag'),
   seedTag: document.getElementById('pc-seed-tag'),
+  refBtn: document.getElementById('pc-ref-btn'),
+  refBox: document.getElementById('pc-ref-box'),
+  refList: document.getElementById('pc-ref-list'),
   prompt: document.getElementById('pc-prompt'),
+  formula: document.getElementById('pc-formula'),
   input: document.getElementById('pc-input'),
+  previewRow: document.getElementById('pc-preview-row'),
+  previewMath: document.getElementById('pc-preview-math'),
   checkBtn: document.getElementById('pc-check-btn'),
   hintBtn: document.getElementById('pc-hint-btn'),
   nextBtn: document.getElementById('pc-next-btn'),
   feedback: document.getElementById('pc-feedback'),
   hintBox: document.getElementById('pc-hint-box'),
-  hint: document.getElementById('pc-hint'),
+  hintSteps: document.getElementById('pc-hint-steps'),
   modProg: document.getElementById('pc-mod-prog'),
   streak: document.getElementById('pc-streak'),
   session: document.getElementById('pc-session'),
@@ -112,6 +358,52 @@ function showBanner(msg, isWarn = false) {
   els.banner.textContent = msg;
   els.banner.classList.toggle('is-warn', isWarn);
   els.banner.hidden = false;
+}
+
+function renderRefSheet() {
+  const t = TOPICS[state.topic];
+  els.refList.textContent = '';
+  for (const r of t.refs) {
+    const item = document.createElement('div');
+    item.className = 'pc-ref-item';
+    const lbl = document.createElement('span');
+    lbl.className = 'pc-ref-name';
+    lbl.textContent = r.label;
+    item.append(lbl, createMathElement(r.expr, false));
+    els.refList.appendChild(item);
+  }
+}
+
+function renderHintSteps(rawHint) {
+  els.hintSteps.textContent = '';
+  const lines = rawHint.split('\n').filter(Boolean);
+  for (const line of lines) {
+    const row = document.createElement('div');
+    row.className = 'pc-hint-step';
+    const barIdx = line.indexOf('|');
+    if (barIdx !== -1) {
+      const lbl = document.createElement('span');
+      lbl.className = 'pc-hint-step-lbl';
+      lbl.textContent = line.slice(0, barIdx).trim();
+      const expr = line.slice(barIdx + 1).trim();
+      row.append(lbl, createMathElement(expr, false));
+    } else {
+      row.appendChild(createMathElement(line.trim(), false));
+    }
+    els.hintSteps.appendChild(row);
+  }
+}
+
+function updateInputPreview() {
+  const markup = userInputToMathMarkup(els.input.value);
+  if (!markup || !els.input.value.includes('/')) {
+    els.previewRow.hidden = true;
+    els.previewMath.textContent = '';
+    return;
+  }
+  els.previewMath.textContent = '';
+  els.previewMath.appendChild(createMathElement(markup, false));
+  els.previewRow.hidden = false;
 }
 
 function renderTopics() {
@@ -200,14 +492,12 @@ function drawPlot() {
   ctx.fillRect(0, 0, W, H);
 
   if (kind === 1 || kind === 2) {
-    // Cartesian plane [-8, 8] x [-8, 8]
     const pad = 28;
     const minV = -8;
     const maxV = 8;
     const toX = (x) => pad + ((x - minV) / (maxV - minV)) * (W - 2 * pad);
     const toY = (y) => H - pad - ((y - minV) / (maxV - minV)) * (H - 2 * pad);
 
-    // Grid lines
     ctx.strokeStyle = grid;
     ctx.lineWidth = 1;
     for (let v = minV; v <= maxV; v++) {
@@ -217,7 +507,6 @@ function drawPlot() {
       ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(W - pad, gy); ctx.stroke();
     }
 
-    // Axes
     ctx.strokeStyle = dim;
     ctx.lineWidth = 1.5;
     const ox = toX(0);
@@ -241,7 +530,7 @@ function drawPlot() {
       const y1 = wasm.pc_graph_param(1);
       const x2 = wasm.pc_graph_param(2);
       const y2 = wasm.pc_graph_param(3);
-      els.vizNote.textContent = `(${x1}, ${y1}) → (${x2}, ${y2})`;
+      els.vizNote.textContent = `P1(${x1}, ${y1}) → P2(${x2}, ${y2})`;
 
       const m = (y2 - y1) / (x2 - x1);
       const c = y1 - m * x1;
@@ -307,20 +596,18 @@ function drawPlot() {
   }
 
   if (kind === 3) {
-    // Right triangle visualizer
     const opp = wasm.pc_graph_param(0);
     const adj = wasm.pc_graph_param(1);
     const hyp = wasm.pc_graph_param(2);
     const showTrig = wasm.pc_graph_param(3) === 1;
 
     els.vizTitle.textContent = showTrig ? 'RIGHT TRIANGLE · TRIG' : 'RIGHT TRIANGLE · PYTHAGORAS';
-    els.vizNote.textContent = `Exact triple (not to scale)`;
+    els.vizNote.textContent = 'Exact triple (not to scale)';
 
     const xA = 74, yA = H - 56;
     const xB = W - 74, yB = H - 56;
     const xC = W - 74, yC = 56;
 
-    // Triangle outline
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -330,12 +617,10 @@ function drawPlot() {
     ctx.closePath();
     ctx.stroke();
 
-    // Right-angle square at B
     ctx.strokeStyle = dim;
     ctx.lineWidth = 1.5;
     ctx.strokeRect(xB - 16, yB - 16, 16, 16);
 
-    // Theta arc at A
     if (showTrig) {
       ctx.strokeStyle = warn;
       ctx.lineWidth = 2;
@@ -347,11 +632,10 @@ function drawPlot() {
       ctx.fillText('θ', xA + 40, yA - 8);
     }
 
-    // Side labels
     ctx.fillStyle = ink;
     ctx.font = 'bold 14px ui-monospace, monospace';
-    ctx.fillText(`adj = ${adj}`, (xA + xB) / 2 - 34, yA + 24);
-    ctx.fillText(`opp = ${opp}`, xB + 8, (yB + yC) / 2 + 4);
+    ctx.fillText(`b = ${adj}`, (xA + xB) / 2 - 26, yA + 24);
+    ctx.fillText(`a = ${opp}`, xB + 8, (yB + yC) / 2 + 4);
 
     const hypText = (state.solvedThisProblem || state.revealedHint) ? `h = ${hyp}` : 'h = ?';
     ctx.fillStyle = (state.solvedThisProblem || state.revealedHint) ? ok : dim;
@@ -383,9 +667,7 @@ async function syncMasteryToCloud(slug, attempts) {
         showBanner('Module mastered and synced to your account.');
       }
     }
-  } catch (_) {
-    // Offline or unauthenticated — local mastery still saved
-  }
+  } catch (_) {}
 }
 
 function generateProblem() {
@@ -400,10 +682,17 @@ function generateProblem() {
   els.activeTag.textContent = `${t.code} · ${t.name.toUpperCase()}`;
   els.seedTag.textContent = `SEED #${(state.seed >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
   els.prompt.textContent = readCStr(wasm.pc_prompt_ptr());
-  els.hint.textContent = readCStr(wasm.pc_hint_ptr());
+
+  els.formula.textContent = '';
+  els.formula.appendChild(createMathElement(readCStr(wasm.pc_formula_ptr()), true));
+
+  renderHintSteps(readCStr(wasm.pc_hint_ptr()));
+  renderRefSheet();
+
   els.hintBox.hidden = true;
   els.feedback.hidden = true;
   els.input.value = '';
+  updateInputPreview();
   els.input.focus();
 
   for (const b of els.levelBtns) {
@@ -432,7 +721,12 @@ function checkAnswer() {
   state.sessionAttempts++;
   if (ok) {
     els.feedback.className = 'pc-feedback is-ok';
-    els.feedback.textContent = `Exact match! (${readCStr(wasm.pc_answer_ptr())})`;
+    els.feedback.textContent = '';
+    const msg = document.createElement('span');
+    msg.textContent = 'Exact match:';
+    const ansPlain = readCStr(wasm.pc_answer_ptr());
+    const ansMarkup = userInputToMathMarkup(ansPlain) || ansPlain;
+    els.feedback.append(msg, createMathElement(ansMarkup, false));
     els.feedback.hidden = false;
 
     if (!state.solvedThisProblem) {
@@ -464,6 +758,7 @@ function checkAnswer() {
 
 function bindEvents() {
   els.checkBtn.addEventListener('click', checkAnswer);
+  els.input.addEventListener('input', updateInputPreview);
   els.input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -476,6 +771,12 @@ function bindEvents() {
     els.hintBox.hidden = !state.revealedHint;
     drawPlot();
   });
+  els.refBtn.addEventListener('click', () => {
+    state.showRefs = !state.showRefs;
+    els.refBox.hidden = !state.showRefs;
+    els.refBtn.classList.toggle('is-on', state.showRefs);
+    els.refBtn.setAttribute('aria-expanded', String(state.showRefs));
+  });
   els.nextBtn.addEventListener('click', generateProblem);
 
   for (const b of els.levelBtns) {
@@ -486,7 +787,6 @@ function bindEvents() {
     });
   }
 
-  // Re-render canvas when user cycles theme
   const obs = new MutationObserver(() => drawPlot());
   obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 }
@@ -495,7 +795,7 @@ async function init() {
   loadState();
   bindEvents();
   try {
-    const resp = await fetch('precalc.wasm?v=20261225.291');
+    const resp = await fetch('precalc.wasm?v=20261225.292');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const bytes = await resp.arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes, {});

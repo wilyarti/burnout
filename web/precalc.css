@@ -106,9 +106,20 @@ body {
   font-family: inherit;
 }
 
+.pc-btn-sm {
+  padding: 4px 9px;
+  font-size: 0.76rem;
+}
+
 .pc-btn:hover {
   background: var(--nk-zebra);
   border-color: var(--nk-accent);
+}
+
+.pc-btn.is-on {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-color: var(--nk-accent-border);
 }
 
 .pc-btn-primary {
@@ -258,6 +269,13 @@ body {
   gap: 8px;
 }
 
+.pc-head-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .pc-tag {
   font-size: 0.78rem;
   font-weight: 800;
@@ -301,20 +319,95 @@ body {
   color: var(--nk-accent-ink);
 }
 
-.pc-prompt-box {
-  background: var(--nk-input);
+/* ---- HiCalc-inspired 2D Textbook Formula Screen ---- */
+.pc-formula-screen {
+  background: var(--nk-stage-bg, var(--nk-input));
   border: 1px solid var(--nk-border-strong);
-  padding: 16px 14px;
+  padding: 16px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.pc-prompt {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 1.08rem;
+.pc-prompt-lbl {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--nk-text-dim);
+}
+
+.pc-formula-view {
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-x: auto;
+  padding: 6px 4px;
+  color: var(--nk-stage-ink, var(--nk-text));
+}
+
+.pc-formula-view math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Libertinus Math", "Noto Sans Math", Georgia, serif;
+  font-size: 1.7rem;
+  line-height: 1.3;
+  color: var(--nk-stage-ink, var(--nk-text));
+}
+
+/* Module Formula Reference Drawer */
+.pc-ref-box {
+  background: var(--nk-subhead);
+  border: 1px solid var(--nk-border);
+  padding: 10px 12px;
+}
+
+.pc-ref-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 6px;
+}
+
+.pc-ref-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 9px;
+  background: var(--nk-panel);
+  border: 1px solid var(--nk-border);
+}
+
+.pc-ref-name {
+  font-size: 0.74rem;
   font-weight: 700;
-  line-height: 1.55;
+  color: var(--nk-text-dim);
+}
+
+.pc-ref-item math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, serif;
+  font-size: 1.05rem;
   color: var(--nk-text);
+}
+
+/* Live Input Preview (HiCalc FormularView style) */
+.pc-preview-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--nk-subhead);
+  border: 1px solid var(--nk-border);
+  min-height: 38px;
+}
+
+.pc-preview-lbl {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--nk-text-dim);
+}
+
+.pc-preview-math math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, serif;
+  font-size: 1.18rem;
+  color: var(--nk-accent);
 }
 
 .pc-input-row {
@@ -342,6 +435,15 @@ body {
   font-size: 0.86rem;
   font-weight: 700;
   border: 1px solid var(--nk-border);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pc-feedback math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, serif;
+  font-size: 1.1rem;
 }
 
 .pc-feedback.is-ok {
@@ -367,13 +469,35 @@ body {
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--nk-text-dim);
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
-.pc-hint {
-  margin: 0;
-  white-space: pre-wrap;
-  font-size: 0.88rem;
+.pc-hint-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pc-hint-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  background: var(--nk-panel);
+  border: 1px solid var(--nk-border);
+}
+
+.pc-hint-step-lbl {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--nk-text-dim);
+  min-width: 145px;
+}
+
+.pc-hint-step math {
+  font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Georgia, serif;
+  font-size: 1.18rem;
   color: var(--nk-text);
 }
 

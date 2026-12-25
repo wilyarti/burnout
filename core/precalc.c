@@ -1,5 +1,7 @@
 /* BURNOUT: Pre-Calculus & Y9-11 Algebra Exact-Math Solver (Freestanding C99 -> WASM)
  * Zero floats, zero heap allocations, 100% exact 64-bit integer & rational arithmetic.
+ * Exports structured math markup (\frac{}{}, ^{}, _{}, \cases{;}, \cdot, \theta, \to)
+ * rendered natively to 2D textbook MathML in web/precalc.js.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
 #include <stdint.h>
@@ -114,12 +116,27 @@ static void sb_i64(sb_t *s, int64_t v) {
     while (n > 0) sb_putc(s, tmp[--n]);
 }
 
-static void sb_rat(sb_t *s, rat_t r) {
+/* Plain ASCII rational (for g_answer checking) */
+static void sb_rat_plain(sb_t *s, rat_t r) {
     sb_i64(s, r.num);
     if (r.den != 1) {
         sb_putc(s, '/');
         sb_i64(s, r.den);
     }
+}
+
+/* Stacked MathML rational markup: -\frac{3}{4} or 5 */
+static void sb_rat_math(sb_t *s, rat_t r) {
+    if (r.den == 1) {
+        sb_i64(s, r.num);
+        return;
+    }
+    if (r.num < 0) sb_putc(s, '-');
+    sb_puts(s, "\\frac{");
+    sb_i64(s, i64_abs(r.num));
+    sb_puts(s, "}{");
+    sb_i64(s, r.den);
+    sb_putc(s, '}');
 }
 
 /* Format signed term like " + 5" or " - 3" (omits 0) */
@@ -148,7 +165,8 @@ static void sb_lin_mid(sb_t *s, int64_t a, const char *var) {
 
 /* ---- Static WASM State ---- */
 static char g_prompt[512];
-static char g_hint[512];
+static char g_formula[512];
+static char g_hint[768];
 static char g_answer[128];
 static char g_input[128];
 
@@ -234,13 +252,13 @@ static int parse_rat_token(const char **pp, const char *end, rat_t *out) {
 
 /* 0: Linear Equations (Y9-11: integer & exact rational solutions, variables both sides / brackets) */
 static void gen_linear(uint32_t level) {
-    sb_t pr, hi, an;
+    sb_t pr, fm, hi, an;
     sb_init(&pr, g_prompt, sizeof(g_prompt));
+    sb_init(&fm, g_formula, sizeof(g_formula));
     sb_init(&hi, g_hint, sizeof(g_hint));
     sb_init(&an, g_answer, sizeof(g_answer));
 
     if (level == 0) {
-        /* a*x + b = c*x + d with clean integer x */
         int64_t x = rng_range(-9, 9);
         int64_t a = rng_nonzero(-7, 8);
         int64_t c = rng_nonzero(-6, 6);
@@ -248,26 +266,28 @@ static void gen_linear(uint32_t level) {
         int64_t b = rng_range(-15, 15);
         int64_t d = (a - c) * x + b;
 
-        sb_puts(&pr, "Solve for x:  ");
-        sb_lin_lead(&pr, a, "x");
-        sb_const_term(&pr, b);
-        sb_puts(&pr, " = ");
-        sb_lin_lead(&pr, c, "x");
-        sb_const_term(&pr, d);
+        sb_puts(&pr, "Solve for x:");
 
-        sb_puts(&hi, "1) Collect x terms: (");
-        sb_i64(&hi, a - c);
-        sb_puts(&hi, ")x = ");
+        sb_lin_lead(&fm, a, "x");
+        sb_const_term(&fm, b);
+        sb_puts(&fm, " = ");
+        sb_lin_lead(&fm, c, "x");
+        sb_const_term(&fm, d);
+
+        sb_puts(&hi, "Collect x terms: | ");
+        sb_lin_lead(&hi, a - c, "x");
+        sb_puts(&hi, " = ");
         sb_i64(&hi, d - b);
-        sb_puts(&hi, "   2) Divide by ");
+        sb_puts(&hi, "\nDivide both sides: | x = \\frac{");
+        sb_i64(&hi, d - b);
+        sb_puts(&hi, "}{");
         sb_i64(&hi, a - c);
-        sb_puts(&hi, " -> x = ");
+        sb_puts(&hi, "} = ");
         sb_i64(&hi, x);
 
         g_ans_count = 1;
         g_ans1 = rat_make(x, 1);
     } else {
-        /* a(bx + c) = dx + e with exact rational solution */
         int64_t a = rng_nonzero(-5, 6);
         if (a == 1 || a == -1) a = 3;
         int64_t b = rng_nonzero(-4, 5);
@@ -278,42 +298,48 @@ static void gen_linear(uint32_t level) {
         int64_t e = rng_range(-18, 18);
         rat_t x = rat_make(e - a * c, coef);
 
-        sb_puts(&pr, "Solve for exact x (fraction or decimal):  ");
-        sb_i64(&pr, a);
-        sb_putc(&pr, '(');
-        sb_lin_lead(&pr, b, "x");
-        sb_const_term(&pr, c);
-        sb_puts(&pr, ") = ");
+        sb_puts(&pr, "Solve for exact x (integer, fraction, or terminating decimal):");
+
+        sb_i64(&fm, a);
+        sb_putc(&fm, '(');
+        sb_lin_lead(&fm, b, "x");
+        sb_const_term(&fm, c);
+        sb_puts(&fm, ") = ");
         if (d != 0) {
-            sb_lin_lead(&pr, d, "x");
-            sb_const_term(&pr, e);
+            sb_lin_lead(&fm, d, "x");
+            sb_const_term(&fm, e);
         } else {
-            sb_i64(&pr, e);
+            sb_i64(&fm, e);
         }
 
-        sb_puts(&hi, "1) Expand: ");
+        sb_puts(&hi, "Expand brackets: | ");
         sb_lin_lead(&hi, a * b, "x");
         sb_const_term(&hi, a * c);
         sb_puts(&hi, " = ");
         if (d != 0) { sb_lin_lead(&hi, d, "x"); sb_const_term(&hi, e); }
         else { sb_i64(&hi, e); }
-        sb_puts(&hi, "   2) (");
-        sb_i64(&hi, coef);
-        sb_puts(&hi, ")x = ");
+        sb_puts(&hi, "\nIsolate x: | ");
+        sb_lin_lead(&hi, coef, "x");
+        sb_puts(&hi, " = ");
         sb_i64(&hi, e - a * c);
-        sb_puts(&hi, " -> x = ");
-        sb_rat(&hi, x);
+        sb_puts(&hi, "\nExact solution: | x = \\frac{");
+        sb_i64(&hi, e - a * c);
+        sb_puts(&hi, "}{");
+        sb_i64(&hi, coef);
+        sb_puts(&hi, "} = ");
+        sb_rat_math(&hi, x);
 
         g_ans_count = 1;
         g_ans1 = x;
     }
-    sb_rat(&an, g_ans1);
+    sb_rat_plain(&an, g_ans1);
 }
 
 /* 1: Quadratics & Factoring (monic & non-monic, answer-first exact roots) */
 static void gen_quadratic(uint32_t level) {
-    sb_t pr, hi, an;
+    sb_t pr, fm, hi, an;
     sb_init(&pr, g_prompt, sizeof(g_prompt));
+    sb_init(&fm, g_formula, sizeof(g_formula));
     sb_init(&hi, g_hint, sizeof(g_hint));
     sb_init(&an, g_answer, sizeof(g_answer));
 
@@ -322,28 +348,29 @@ static void gen_quadratic(uint32_t level) {
     while (r2 == r1) r2 = rng_range(-8, 8);
 
     if (level < 2) {
-        /* (x - r1)(x - r2) = x^2 - (r1+r2)x + r1*r2 = 0 */
         int64_t b = -(r1 + r2);
         int64_t c = r1 * r2;
-        sb_puts(&pr, "Find both roots (e.g. -2, 5):  x^2");
-        sb_lin_mid(&pr, b, "x");
-        sb_const_term(&pr, c);
-        sb_puts(&pr, " = 0");
 
-        sb_puts(&hi, "Factor into (x");
+        sb_puts(&pr, "Find both roots (comma-separated, e.g. -2, 5):");
+
+        sb_puts(&fm, "x^{2}");
+        sb_lin_mid(&fm, b, "x");
+        sb_const_term(&fm, c);
+        sb_puts(&fm, " = 0");
+
+        sb_puts(&hi, "Factorise: | (x");
         sb_const_term(&hi, -r1);
         sb_puts(&hi, ")(x");
         sb_const_term(&hi, -r2);
-        sb_puts(&hi, ") = 0  ->  x = ");
+        sb_puts(&hi, ") = 0\nNull Factor Law: | x = ");
         sb_i64(&hi, r1);
-        sb_puts(&hi, ", ");
+        sb_puts(&hi, ",  x = ");
         sb_i64(&hi, r2);
 
         g_ans_count = 2;
         g_ans1 = rat_make(r1, 1);
         g_ans2 = rat_make(r2, 1);
     } else {
-        /* Non-monic: (p*x - q)(x - r2) = 0 -> roots q/p and r2 */
         int64_t p = rng_range(2, 5);
         int64_t q = rng_nonzero(-7, 7);
         rat_t rr1 = rat_make(q, p);
@@ -353,37 +380,39 @@ static void gen_quadratic(uint32_t level) {
         int64_t b = -(p * r2 + q);
         int64_t c = q * r2;
 
-        sb_puts(&pr, "Find both exact roots (e.g. 3/2, -4):  ");
-        sb_i64(&pr, a);
-        sb_puts(&pr, "x^2");
-        sb_lin_mid(&pr, b, "x");
-        sb_const_term(&pr, c);
-        sb_puts(&pr, " = 0");
+        sb_puts(&pr, "Find both exact roots (e.g. 3/2, -4):");
 
-        sb_puts(&hi, "Factor (");
+        sb_i64(&fm, a);
+        sb_puts(&fm, "x^{2}");
+        sb_lin_mid(&fm, b, "x");
+        sb_const_term(&fm, c);
+        sb_puts(&fm, " = 0");
+
+        sb_puts(&hi, "Factorise: | (");
         sb_i64(&hi, p);
         sb_puts(&hi, "x");
         sb_const_term(&hi, -q);
         sb_puts(&hi, ")(x");
         sb_const_term(&hi, -r2);
-        sb_puts(&hi, ") = 0  ->  x = ");
-        sb_rat(&hi, rr1);
-        sb_puts(&hi, ", ");
+        sb_puts(&hi, ") = 0\nNull Factor Law: | x = ");
+        sb_rat_math(&hi, rr1);
+        sb_puts(&hi, ",  x = ");
         sb_i64(&hi, r2);
 
         g_ans_count = 2;
         g_ans1 = rr1;
         g_ans2 = rat_make(r2, 1);
     }
-    sb_rat(&an, g_ans1);
+    sb_rat_plain(&an, g_ans1);
     sb_puts(&an, ", ");
-    sb_rat(&an, g_ans2);
+    sb_rat_plain(&an, g_ans2);
 }
 
 /* 2: Coordinate Geometry — Gradient & y-Intercept (with live Cartesian graph!) */
 static void gen_linear_graph(uint32_t level) {
-    sb_t pr, hi, an;
+    sb_t pr, fm, hi, an;
     sb_init(&pr, g_prompt, sizeof(g_prompt));
+    sb_init(&fm, g_formula, sizeof(g_formula));
     sb_init(&hi, g_hint, sizeof(g_hint));
     sb_init(&an, g_answer, sizeof(g_answer));
 
@@ -395,7 +424,6 @@ static void gen_linear_graph(uint32_t level) {
     if (y2 == y1) y2 += 2;
 
     rat_t m = rat_make(y2 - y1, x2 - x1);
-    /* y-intercept c = y1 - m*x1 = (y1*(x2-x1) - (y2-y1)*x1) / (x2-x1) */
     rat_t c = rat_make(y1 * (x2 - x1) - (y2 - y1) * x1, x2 - x1);
 
     g_graph_kind = 1;
@@ -405,43 +433,42 @@ static void gen_linear_graph(uint32_t level) {
     g_graph_p[3] = (int32_t)y2;
 
     if (level == 0) {
-        sb_puts(&pr, "Find the exact gradient m of the line through (");
-        sb_i64(&pr, x1); sb_puts(&pr, ", "); sb_i64(&pr, y1);
-        sb_puts(&pr, ") and (");
-        sb_i64(&pr, x2); sb_puts(&pr, ", "); sb_i64(&pr, y2);
-        sb_puts(&pr, "):");
+        sb_puts(&pr, "Find the exact gradient m of the line through P1 and P2:");
 
-        sb_puts(&hi, "m = (y2 - y1) / (x2 - x1) = (");
-        sb_i64(&hi, y2 - y1); sb_puts(&hi, ") / (");
-        sb_i64(&hi, x2 - x1); sb_puts(&hi, ") = ");
-        sb_rat(&hi, m);
+        sb_puts(&fm, "P_{1}("); sb_i64(&fm, x1); sb_puts(&fm, ", "); sb_i64(&fm, y1);
+        sb_puts(&fm, "),  P_{2}("); sb_i64(&fm, x2); sb_puts(&fm, ", "); sb_i64(&fm, y2);
+        sb_puts(&fm, ")  \\to  m = ?");
+
+        sb_puts(&hi, "Gradient formula: | m = \\frac{y_{2} - y_{1}}{x_{2} - x_{1}} = \\frac{");
+        sb_i64(&hi, y2 - y1); sb_puts(&hi, "}{"); sb_i64(&hi, x2 - x1);
+        sb_puts(&hi, "} = "); sb_rat_math(&hi, m);
 
         g_ans_count = 1;
         g_ans1 = m;
     } else {
-        sb_puts(&pr, "A line passes through (");
-        sb_i64(&pr, x1); sb_puts(&pr, ", "); sb_i64(&pr, y1);
-        sb_puts(&pr, ") and (");
-        sb_i64(&pr, x2); sb_puts(&pr, ", "); sb_i64(&pr, y2);
-        sb_puts(&pr, "). Find its exact y-intercept c (in y = mx + c):");
+        sb_puts(&pr, "Find the exact y-intercept c of the line y = mx + c through P1 and P2:");
 
-        sb_puts(&hi, "1) m = ");
-        sb_rat(&hi, m);
-        sb_puts(&hi, "   2) Substitute (");
-        sb_i64(&hi, x1); sb_puts(&hi, ", "); sb_i64(&hi, y1);
-        sb_puts(&hi, ") into y = mx + c  ->  c = ");
-        sb_rat(&hi, c);
+        sb_puts(&fm, "P_{1}("); sb_i64(&fm, x1); sb_puts(&fm, ", "); sb_i64(&fm, y1);
+        sb_puts(&fm, "),  P_{2}("); sb_i64(&fm, x2); sb_puts(&fm, ", "); sb_i64(&fm, y2);
+        sb_puts(&fm, ")  \\to  c = ?");
+
+        sb_puts(&hi, "Gradient: | m = \\frac{");
+        sb_i64(&hi, y2 - y1); sb_puts(&hi, "}{"); sb_i64(&hi, x2 - x1);
+        sb_puts(&hi, "} = "); sb_rat_math(&hi, m);
+        sb_puts(&hi, "\nSubstitute P1 into y = mx + c: | c = y_{1} - m \\cdot x_{1} = ");
+        sb_rat_math(&hi, c);
 
         g_ans_count = 1;
         g_ans1 = c;
     }
-    sb_rat(&an, g_ans1);
+    sb_rat_plain(&an, g_ans1);
 }
 
 /* 3: Index Laws & Exponential Equations */
 static void gen_indices(uint32_t level) {
-    sb_t pr, hi, an;
+    sb_t pr, fm, hi, an;
     sb_init(&pr, g_prompt, sizeof(g_prompt));
+    sb_init(&fm, g_formula, sizeof(g_formula));
     sb_init(&hi, g_hint, sizeof(g_hint));
     sb_init(&an, g_answer, sizeof(g_answer));
 
@@ -451,12 +478,14 @@ static void gen_indices(uint32_t level) {
         int64_t k = rng_range(-6, 7);
         int64_t res = m + n - k;
 
-        sb_puts(&pr, "Simplify to x^p and enter p:  (x^");
-        sb_i64(&pr, m); sb_puts(&pr, " * x^");
-        sb_i64(&pr, n); sb_puts(&pr, ") / x^");
-        sb_i64(&pr, k);
+        sb_puts(&pr, "Simplify to a single power and enter the exponent p:");
 
-        sb_puts(&hi, "Add exponents when multiplying, subtract when dividing: ");
+        sb_puts(&fm, "\\frac{x^{"); sb_i64(&fm, m);
+        sb_puts(&fm, "} \\cdot x^{"); sb_i64(&fm, n);
+        sb_puts(&fm, "}}{x^{"); sb_i64(&fm, k);
+        sb_puts(&fm, "}} = x^{p}");
+
+        sb_puts(&hi, "Combine exponents: | p = ");
         sb_i64(&hi, m); sb_puts(&hi, " + ("); sb_i64(&hi, n);
         sb_puts(&hi, ") - ("); sb_i64(&hi, k); sb_puts(&hi, ") = ");
         sb_i64(&hi, res);
@@ -464,40 +493,48 @@ static void gen_indices(uint32_t level) {
         g_ans_count = 1;
         g_ans1 = rat_make(res, 1);
     } else {
-        /* Solve 2^(a*x + b) = 2^k  (or 4^k / 8^k rewrite!) */
         int64_t a = rng_range(2, 5);
         int64_t b = rng_range(-7, 7);
-        int64_t mult = (level >= 2) ? rng_range(2, 3) : 1; /* base 4 = 2^2 or 8 = 2^3 */
+        int64_t mult = (level >= 2) ? rng_range(2, 3) : 1;
         int64_t rhs_exp = rng_range(-4, 6);
         int64_t target = mult * rhs_exp;
         rat_t x = rat_make(target - b, a);
 
-        sb_puts(&pr, "Solve for exact x:  2^(");
-        sb_lin_lead(&pr, a, "x");
-        sb_const_term(&pr, b);
-        sb_puts(&pr, ") = ");
-        sb_i64(&pr, mult == 1 ? 2 : (mult == 2 ? 4 : 8));
-        sb_putc(&pr, '^');
-        sb_i64(&pr, rhs_exp);
+        sb_puts(&pr, "Solve the exponential equation for exact x:");
 
-        sb_puts(&hi, "Match base 2: ");
+        sb_puts(&fm, "2^{");
+        sb_lin_lead(&fm, a, "x");
+        sb_const_term(&fm, b);
+        sb_puts(&fm, "} = ");
+        sb_i64(&fm, mult == 1 ? 2 : (mult == 2 ? 4 : 8));
+        sb_puts(&fm, "^{");
+        sb_i64(&fm, rhs_exp);
+        sb_putc(&fm, '}');
+
+        sb_puts(&hi, "Rewrite in base 2: | 2^{");
+        sb_lin_lead(&hi, a, "x");
+        sb_const_term(&hi, b);
+        sb_puts(&hi, "} = 2^{");
+        sb_i64(&hi, target);
+        sb_puts(&hi, "}\nEquate exponents: | ");
         sb_lin_lead(&hi, a, "x");
         sb_const_term(&hi, b);
         sb_puts(&hi, " = ");
         sb_i64(&hi, target);
-        sb_puts(&hi, "  ->  x = ");
-        sb_rat(&hi, x);
+        sb_puts(&hi, "  \\to  x = ");
+        sb_rat_math(&hi, x);
 
         g_ans_count = 1;
         g_ans1 = x;
     }
-    sb_rat(&an, g_ans1);
+    sb_rat_plain(&an, g_ans1);
 }
 
 /* 4: Simultaneous Linear Equations (2x2 exact integer intersection + live graph!) */
 static void gen_simultaneous(uint32_t level) {
-    sb_t pr, hi, an;
+    sb_t pr, fm, hi, an;
     sb_init(&pr, g_prompt, sizeof(g_prompt));
+    sb_init(&fm, g_formula, sizeof(g_formula));
     sb_init(&hi, g_hint, sizeof(g_hint));
     sb_init(&an, g_answer, sizeof(g_answer));
 
@@ -518,28 +555,31 @@ static void gen_simultaneous(uint32_t level) {
     g_graph_p[6] = (int32_t)ix; g_graph_p[7] = (int32_t)iy;
 
     int ask_y = (level >= 1 && (rng_next() & 1u));
-    sb_puts(&pr, "Solve the simultaneous system and enter ");
-    sb_puts(&pr, ask_y ? "y:\n  (1) " : "x:\n  (1) ");
-    sb_lin_lead(&pr, a1, "x");
-    sb_lin_mid(&pr, b1, "y");
-    sb_puts(&pr, " = ");
-    sb_i64(&pr, c1);
-    sb_puts(&pr, "\n  (2) ");
-    sb_lin_lead(&pr, a2, "x");
-    sb_lin_mid(&pr, b2, "y");
-    sb_puts(&pr, " = ");
-    sb_i64(&pr, c2);
+    sb_puts(&pr, ask_y ? "Solve the simultaneous system and enter y:"
+                       : "Solve the simultaneous system and enter x:");
 
-    sb_puts(&hi, "Intersection point is (x, y) = (");
+    sb_puts(&fm, "\\cases{");
+    sb_lin_lead(&fm, a1, "x");
+    sb_lin_mid(&fm, b1, "y");
+    sb_puts(&fm, " = ");
+    sb_i64(&fm, c1);
+    sb_puts(&fm, "; ");
+    sb_lin_lead(&fm, a2, "x");
+    sb_lin_mid(&fm, b2, "y");
+    sb_puts(&fm, " = ");
+    sb_i64(&fm, c2);
+    sb_putc(&fm, '}');
+
+    sb_puts(&hi, "Intersection point: | (x, y) = (");
     sb_i64(&hi, ix); sb_puts(&hi, ", "); sb_i64(&hi, iy);
-    sb_puts(&hi, "). Verify: ");
+    sb_puts(&hi, ")\nVerify eq. (1): | ");
     sb_i64(&hi, a1); sb_puts(&hi, "("); sb_i64(&hi, ix); sb_puts(&hi, ") + ");
     sb_i64(&hi, b1); sb_puts(&hi, "("); sb_i64(&hi, iy); sb_puts(&hi, ") = ");
     sb_i64(&hi, c1);
 
     g_ans_count = 1;
     g_ans1 = rat_make(ask_y ? iy : ix, 1);
-    sb_rat(&an, g_ans1);
+    sb_rat_plain(&an, g_ans1);
 }
 
 /* 5: Pythagoras & Exact Right-Triangle Trig Ratios (with live triangle canvas!) */
@@ -547,8 +587,9 @@ static void gen_trig_pythag(uint32_t level) {
     static const int32_t TRIPLES[5][3] = {
         {3, 4, 5}, {5, 12, 13}, {8, 15, 17}, {7, 24, 25}, {20, 21, 29}
     };
-    sb_t pr, hi, an;
+    sb_t pr, fm, hi, an;
     sb_init(&pr, g_prompt, sizeof(g_prompt));
+    sb_init(&fm, g_formula, sizeof(g_formula));
     sb_init(&hi, g_hint, sizeof(g_hint));
     sb_init(&an, g_answer, sizeof(g_answer));
 
@@ -565,42 +606,51 @@ static void gen_trig_pythag(uint32_t level) {
     g_graph_p[2] = hyp;
 
     if (level == 0) {
-        g_graph_p[3] = 0; /* hide hyp */
-        sb_puts(&pr, "Right triangle has legs ");
-        sb_i64(&pr, opp); sb_puts(&pr, " and "); sb_i64(&pr, adj);
-        sb_puts(&pr, ". Find the exact hypotenuse h:");
+        g_graph_p[3] = 0;
+        sb_puts(&pr, "Find the exact hypotenuse h of the right triangle:");
 
-        sb_puts(&hi, "h^2 = ");
-        sb_i64(&hi, opp); sb_puts(&hi, "^2 + "); sb_i64(&hi, adj);
-        sb_puts(&hi, "^2 = "); sb_i64(&hi, (int64_t)opp * opp + (int64_t)adj * adj);
-        sb_puts(&hi, "  ->  h = "); sb_i64(&hi, hyp);
+        sb_puts(&fm, "h = \\sqrt{");
+        sb_i64(&fm, opp); sb_puts(&fm, "^{2} + ");
+        sb_i64(&fm, adj); sb_puts(&fm, "^{2}}");
+
+        sb_puts(&hi, "Pythagoras: | h^{2} = ");
+        sb_i64(&hi, opp); sb_puts(&hi, "^{2} + "); sb_i64(&hi, adj);
+        sb_puts(&hi, "^{2} = "); sb_i64(&hi, (int64_t)opp * opp + (int64_t)adj * adj);
+        sb_puts(&hi, "\nTake exact root: | h = \\sqrt{");
+        sb_i64(&hi, (int64_t)opp * opp + (int64_t)adj * adj);
+        sb_puts(&hi, "} = "); sb_i64(&hi, hyp);
 
         g_ans_count = 1;
         g_ans1 = rat_make(hyp, 1);
     } else {
         uint32_t fn = rng_next() % 3u; /* 0=sin, 1=cos, 2=tan */
-        g_graph_p[3] = 1; /* show all 3 or legs -> show legs, derive hyp if needed */
+        g_graph_p[3] = 1;
         rat_t ratio = (fn == 0) ? rat_make(opp, hyp)
                     : (fn == 1) ? rat_make(adj, hyp)
                                 : rat_make(opp, adj);
-        const char *fname = (fn == 0) ? "sin(theta)" : (fn == 1) ? "cos(theta)" : "tan(theta)";
-        const char *rule  = (fn == 0) ? "Opposite / Hypotenuse" : (fn == 1) ? "Adjacent / Hypotenuse" : "Opposite / Adjacent";
+        const char *fname = (fn == 0) ? "\\sin(\\theta)" : (fn == 1) ? "\\cos(\\theta)" : "\\tan(\\theta)";
+        int32_t rnum = (fn == 0) ? opp : (fn == 1) ? adj : opp;
+        int32_t rden = (fn == 0) ? hyp : (fn == 1) ? hyp : adj;
 
-        sb_puts(&pr, "Right triangle: opposite = ");
-        sb_i64(&pr, opp); sb_puts(&pr, ", adjacent = "); sb_i64(&pr, adj);
-        sb_puts(&pr, ". Find the exact fraction for ");
-        sb_puts(&pr, fname); sb_putc(&pr, ':');
+        sb_puts(&pr, "Given the right triangle legs, find the exact trigonometric fraction:");
 
-        sb_puts(&hi, "1) Hypotenuse = ");
-        sb_i64(&hi, hyp);
-        sb_puts(&hi, "   2) "); sb_puts(&hi, fname);
-        sb_puts(&hi, " = "); sb_puts(&hi, rule);
-        sb_puts(&hi, " = "); sb_rat(&hi, ratio);
+        sb_puts(&fm, fname);
+        sb_puts(&fm, " = ?   (a = "); sb_i64(&fm, opp);
+        sb_puts(&fm, ",  b = "); sb_i64(&fm, adj);
+        sb_putc(&fm, ')');
+
+        sb_puts(&hi, "Find hypotenuse: | h = \\sqrt{");
+        sb_i64(&hi, opp); sb_puts(&hi, "^{2} + "); sb_i64(&hi, adj);
+        sb_puts(&hi, "^{2}} = "); sb_i64(&hi, hyp);
+        sb_puts(&hi, "\nExact ratio: | "); sb_puts(&hi, fname);
+        sb_puts(&hi, " = \\frac{"); sb_i64(&hi, rnum);
+        sb_puts(&hi, "}{"); sb_i64(&hi, rden);
+        sb_puts(&hi, "} = "); sb_rat_math(&hi, ratio);
 
         g_ans_count = 1;
         g_ans1 = ratio;
     }
-    sb_rat(&an, g_ans1);
+    sb_rat_plain(&an, g_ans1);
 }
 
 /* ---- Exported WASM API ---- */
@@ -633,7 +683,6 @@ EXPORT int32_t pc_check_input(uint32_t len) {
         return rat_eq(u1, g_ans1) ? 1 : 0;
     }
 
-    /* Two-root quadratic check: accept comma or space separated in either order */
     p = skip_ws(p, end);
     if (p < end && (*p == ',' || *p == ';')) p++;
     rat_t u2;
@@ -646,9 +695,10 @@ EXPORT int32_t pc_check_input(uint32_t len) {
     return 0;
 }
 
-EXPORT uintptr_t pc_prompt_ptr(void) { return (uintptr_t)g_prompt; }
-EXPORT uintptr_t pc_hint_ptr(void)   { return (uintptr_t)g_hint; }
-EXPORT uintptr_t pc_answer_ptr(void) { return (uintptr_t)g_answer; }
-EXPORT uintptr_t pc_input_ptr(void)  { return (uintptr_t)g_input; }
-EXPORT int32_t   pc_graph_kind(void) { return g_graph_kind; }
+EXPORT uintptr_t pc_prompt_ptr(void)  { return (uintptr_t)g_prompt; }
+EXPORT uintptr_t pc_formula_ptr(void) { return (uintptr_t)g_formula; }
+EXPORT uintptr_t pc_hint_ptr(void)    { return (uintptr_t)g_hint; }
+EXPORT uintptr_t pc_answer_ptr(void)  { return (uintptr_t)g_answer; }
+EXPORT uintptr_t pc_input_ptr(void)   { return (uintptr_t)g_input; }
+EXPORT int32_t   pc_graph_kind(void)  { return g_graph_kind; }
 EXPORT int32_t   pc_graph_param(uint32_t idx) { return idx < 8u ? g_graph_p[idx] : 0; }
