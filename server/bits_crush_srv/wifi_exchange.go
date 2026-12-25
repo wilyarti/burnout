@@ -554,6 +554,7 @@ func (s *Server) enabledAsmCoinGames() map[string]bool {
 		"bridge":     s.coinBool("COIN_GAME_BRIDGE", true),
 		"refresh":    s.coinBool("COIN_GAME_REFRESH", true),
 		"systems_c":  s.coinBool("COIN_GAME_SYSTEMS_C", true),
+		"precalc":    s.coinBool("COIN_GAME_PRECALC", true),
 		"mg_fde":     mg,
 		"mg_shelf":   mg,
 		"mg_mc":      mg,
