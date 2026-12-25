@@ -351,6 +351,52 @@ function notifyServerPowerupUsed(kind) {
     .catch(() => {});
 }
 
+let pangramBankedCoins = 0;
+let pangramBankedScore = 0;
+let pangramLastBankAt = 0;
+let echoBankedScore = 0;
+let echoLastBankAt = 0;
+
+function tickQuickFoxLiveBank() {
+  if (!W || W.bcw_game_mode() !== MODE_PANGRAM || W.bcw_phase() !== PHASE_PLAYING) return;
+  const runCoins = Math.max(0, W.bcw_run_coins() | 0);
+  const score = Math.max(0, W.bcw_score() | 0);
+  if (runCoins < pangramBankedCoins) pangramBankedCoins = 0;
+  if (score < pangramBankedScore) pangramBankedScore = 0;
+  const now = Date.now();
+  if (now - pangramLastBankAt < 9500) return;
+
+  let deltaCoins = runCoins - pangramBankedCoins;
+  const deltaScore = score - pangramBankedScore;
+  if (deltaCoins <= 0 && deltaScore >= 180) {
+    deltaCoins = Math.max(3, Math.min(60, Math.floor(deltaScore / 60)));
+  }
+  if (deltaCoins >= 3) {
+    pangramLastBankAt = now;
+    pangramBankedCoins = Math.max(pangramBankedCoins, runCoins);
+    pangramBankedScore = score;
+    claimServerRunReward(Math.max(deltaScore, deltaCoins * 120), Math.max(1, W.bcw_level() | 0), 0, deltaCoins, 'pangram');
+    reportBitsCrushRun('pangram', score, W.bcw_level() | 0, W.bcw_max_combo() | 0, false);
+  }
+}
+
+function tickEchoCwLiveBank() {
+  if (!isEchoMode() || echoCw.state.phase !== PHASE_PLAYING) return;
+  const score = Math.max(0, echoCw.state.score | 0);
+  if (score < echoBankedScore) echoBankedScore = 0;
+  const now = Date.now();
+  if (now - echoLastBankAt < 9500) return;
+
+  const deltaScore = score - echoBankedScore;
+  if (deltaScore >= 300) {
+    const deltaCoins = Math.max(5, Math.min(80, Math.round(deltaScore / 25)));
+    echoLastBankAt = now;
+    echoBankedScore = score;
+    claimServerRunReward(deltaScore, Math.max(1, echoCw.state.level | 0), 0, deltaCoins, 'echo_cw');
+    reportBitsCrushRun('echo_cw', score, echoCw.state.level | 0, echoCw.state.streak | 0, false);
+  }
+}
+
 let COIN_EARNING_MODES = new Set(['morse_rx', 'pangram', 'sky_strike', 'echo_cw']);
 
 function claimServerRunReward(score, level, gatekeepers, runCoins, modeName) {
@@ -2057,7 +2103,14 @@ function showGameOverModal(mpOutcome) {
       });
     }
     if (!lastVerifiedRunSubmitted) {
-      claimServerRunReward(score, lv, bosses, runCoins, bKey);
+      const unbankedCoins = bKey === 'pangram' ? Math.max(0, runCoins - pangramBankedCoins) : runCoins;
+      if (bKey === 'pangram') {
+        pangramBankedCoins = Math.max(pangramBankedCoins, runCoins);
+        pangramBankedScore = Math.max(pangramBankedScore, score);
+      }
+      if (unbankedCoins > 0 || bKey !== 'pangram') {
+        claimServerRunReward(score, lv, bosses, unbankedCoins, bKey);
+      }
     } else if (!COIN_EARNING_MODES.has(bKey) && serverEconomyState) {
       applyServerEconomy(serverEconomyState, true);
     }
@@ -2826,6 +2879,7 @@ function tick(now) {
 
   if (isEchoMode()) {
     echoCw.step(dt);
+    tickEchoCwLiveBank();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     echoCw.render(ctx, dpr);
     syncHudAndKeys();
@@ -2849,6 +2903,7 @@ function tick(now) {
 
   stepSimulationFixed(dt);
   drainSfxQueue();
+  tickQuickFoxLiveBank();
 
   // Sync shared BURNOUT hub economy when clears happen
   const clears = W.bcw_level_clears();
