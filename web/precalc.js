@@ -1,7 +1,7 @@
 /* BURNOUT: Pre-Calculus & Y9-11 Exact-Math Trainer (C99 WASM + Native 2D MathML)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
-import { earnSharedBytes, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.293';
+import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.293';
 
 const STORAGE_KEY = 'burnout_precalc_v1';
 const MASTERY_TARGET = 5;
@@ -838,6 +838,17 @@ function checkAnswer() {
       } else {
         saveState();
       }
+      const totalSolved = Object.values(state.counts).reduce((a, b) => a + (Number(b) || 0), 0);
+      const masteredCnt = Object.values(state.mastered).filter(Boolean).length;
+      reportCloudGameResult({
+        gameId: 'precalc',
+        boardKey: 'mastery',
+        score: totalSolved * 100 + masteredCnt * 250,
+        level: state.level + 1,
+        bestCombo: state.streak,
+        completed: masteredCnt >= TOPICS.length,
+        meta: { topic: t.slug, totalSolved, mastered: masteredCnt },
+      });
       renderTopics();
     }
     drawPlot();

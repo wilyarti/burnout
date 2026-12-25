@@ -19,7 +19,7 @@ import { createMiniGames } from './minigames.js?v=20261217.118';
 import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261221.213';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
-  earnSharedBytes, recordMastery, mountSharedStatusPill, reportAsmPuzzleSolved,
+  earnSharedBytes, recordMastery, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261225.293';
 
 const $ = (id) => document.getElementById(id);
@@ -155,6 +155,14 @@ function recordLearnedPuzzle(p) {
     const ch = ex ? Math.max(0, Math.min(10, ex.puzzle_chapter(p) | 0)) : 0;
     const rewardBytes = 20 + ch * 8;
     reportAsmPuzzleSolved('campaign', `p_${p}`, { chapter: ch });
+    reportCloudGameResult({
+      gameId: 'burnout',
+      boardKey: 'campaign',
+      score: set.size * 100 + rewardBytes,
+      level: ch + 1,
+      completed: true,
+      meta: { puzzle: p, chapter: ch, solved: set.size },
+    });
     earnSharedBytes(rewardBytes, 'campaign', {
       idempotencyKey: `campaign:p_${p}`,
       clear: true,
