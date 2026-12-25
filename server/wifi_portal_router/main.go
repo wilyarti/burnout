@@ -37,6 +37,7 @@ type Config struct {
 	StateFile     string
 	AdminPIN      string
 	WalledGarden  []string
+	BypassMACs    []string
 	DryRun        bool
 }
 
@@ -179,6 +180,16 @@ func (p *Portal) setupFirewall() {
 	_ = p.runCmd("iptables", "-t", "filter", "-A", fwdChain, "-p", "udp", "--dport", "53", "-j", "ACCEPT")
 	_ = p.runCmd("iptables", "-t", "filter", "-A", fwdChain, "-p", "tcp", "--dport", "53", "-j", "ACCEPT")
 
+	// Unlimited captive-portal bypass MACs (e.g. MP3 player / trusted guest devices).
+	for _, mac := range p.cfg.BypassMACs {
+		mac = strings.TrimSpace(mac)
+		if mac == "" {
+			continue
+		}
+		_ = p.runCmd("iptables", "-t", "nat", "-A", natChain, "-m", "mac", "--mac-source", mac, "-j", "RETURN")
+		_ = p.runCmd("iptables", "-t", "filter", "-A", fwdChain, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
+	}
+
 	// Walled garden hosts (e.g. bitcrush.dingbat.app) reachable even with 0 minutes.
 	for _, host := range p.cfg.WalledGarden {
 		host = strings.TrimSpace(host)
@@ -211,8 +222,15 @@ func (p *Portal) setupFirewall() {
 	// Ensure portal port is reachable on INPUT from br-guest.
 	_ = p.runCmd("iptables", "-t", "filter", "-I", "INPUT", "1", "-i", iface, "-p", "tcp", "--dport", port, "-j", "ACCEPT")
 
-	// Block IPv6 forwarding on br-guest so devices cannot bypass IPv4 portal via IPv6.
+	// Block IPv6 forwarding on br-guest so devices cannot bypass IPv4 portal via IPv6 (except bypass MACs).
 	_ = p.runCmd("ip6tables", "-t", "filter", "-N", fwdChain6)
+	for _, mac := range p.cfg.BypassMACs {
+		mac = strings.TrimSpace(mac)
+		if mac == "" {
+			continue
+		}
+		_ = p.runCmd("ip6tables", "-t", "filter", "-A", fwdChain6, "-m", "mac", "--mac-source", mac, "-j", "ACCEPT")
+	}
 	_ = p.runCmd("ip6tables", "-t", "filter", "-A", fwdChain6, "-j", "DROP")
 	_ = p.runCmd("ip6tables", "-t", "filter", "-I", "FORWARD", "1", "-i", iface, "-j", fwdChain6)
 
@@ -764,6 +782,13 @@ func main() {
 			wg = append(wg, h)
 		}
 	}
+	macRaw := envOr(em, "PORTAL_BYPASS_MACS", "00:08:22:50:fe:56")
+	var bypassMACs []string
+	for _, m := range strings.Split(macRaw, ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			bypassMACs = append(bypassMACs, m)
+		}
+	}
 
 	cfg := Config{
 		ListenAddr:   envOr(em, "PORTAL_LISTEN", ":2050"),
@@ -773,6 +798,7 @@ func main() {
 		StateFile:    envOr(em, "PORTAL_STATE_FILE", "/etc/wifi_portal/state.json"),
 		AdminPIN:     envOr(em, "PORTAL_ADMIN_PIN", ""),
 		WalledGarden: wg,
+		BypassMACs:   bypassMACs,
 		DryRun:       strings.EqualFold(envOr(em, "PORTAL_DRY_RUN", "false"), "true"),
 	}
 

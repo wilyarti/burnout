@@ -16,6 +16,7 @@ PORTAL_STATE_FILE=/etc/wifi_portal/state.json
 # Set a parent PIN to add Khan Academy bonus minutes or reset a kid's PIN from the portal
 PORTAL_ADMIN_PIN=2468
 PORTAL_WALLED_GARDEN_HOSTS=bitcrush.dingbat.app
+PORTAL_BYPASS_MACS=00:08:22:50:fe:56
 PORTAL_DRY_RUN=false
 EOF
 chmod 600 /etc/wifi_portal/portal.env
