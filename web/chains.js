@@ -4,7 +4,7 @@ import { loadCore } from './core.js?v=20261217.118';
 import { drawRobot } from './world.js?v=20261215.23';
 import {
   earnSharedBytes, addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261224.275';
+} from './hub_economy.js?v=20261225.284';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {

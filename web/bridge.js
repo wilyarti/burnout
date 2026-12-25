@@ -4,7 +4,7 @@
 
 import {
   earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261224.275';
+} from './hub_economy.js?v=20261225.284';
 
 const SAVE_KEY = 'burnout_bridge_v1';
 const REGS = ['x0', 'sp', 'a0', 'a1', 'a2', 'a3', 't0', 't1', 't2', 's0'];
