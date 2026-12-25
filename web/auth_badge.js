@@ -4,7 +4,7 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261222.232';
-import { getSharedBytes, syncAuthoritativeBytes } from './hub_economy.js?v=20261225.293';
+import { getSharedBytes, syncAuthoritativeBytes } from './hub_economy.js?v=20261225.298';
 
 let serverBytes = null;
 

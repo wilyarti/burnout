@@ -5,7 +5,7 @@
 
 import {
   addRobotCalm, earnSharedBytes, recordMastery, reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261225.284';
+} from './hub_economy.js?v=20261225.298';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const hex8 = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(8, '0');

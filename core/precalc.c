@@ -1211,12 +1211,30 @@ EXPORT int32_t pc_verify_step(uint32_t len) {
     return 0;
 }
 
+static const char *skip_var_eq_prefix(const char *p, const char *end) {
+    const char *s = skip_ws(p, end);
+    if (s >= end) return s;
+    /* Allow leading variable/function assignment like "x = -5", "y=-3/4", "sin(theta) = 3/5" */
+    if ((*s >= 'a' && *s <= 'z') || (*s >= 'A' && *s <= 'Z')) {
+        const char *q = s;
+        while (q < end && ((*q >= 'a' && *q <= 'z') || (*q >= 'A' && *q <= 'Z') ||
+                           (*q >= '0' && *q <= '9') || *q == '_' || *q == '(' || *q == ')' ||
+                           *q == ' ' || *q == '	')) {
+            q++;
+        }
+        if (q < end && *q == '=') {
+            return skip_ws(q + 1, end);
+        }
+    }
+    return s;
+}
+
 EXPORT int32_t pc_check_input(uint32_t len) {
     /* Enforce stepping through the solution before final answer check */
     if (g_steps_verified < 1) return -1;
 
     if (len >= sizeof(g_input)) len = (uint32_t)(sizeof(g_input) - 1);
-    const char *p = g_input;
+    const char *p = skip_var_eq_prefix(g_input, g_input + len);
     const char *end = g_input + len;
 
     rat_t u1;
@@ -1230,6 +1248,7 @@ EXPORT int32_t pc_check_input(uint32_t len) {
 
     p = skip_ws(p, end);
     if (p < end && (*p == ',' || *p == ';')) p++;
+    p = skip_var_eq_prefix(p, end);
     rat_t u2;
     if (!parse_rat_token(&p, end, &u2)) return 0;
     p = skip_ws(p, end);

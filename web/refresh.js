@@ -6,7 +6,7 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
-import { createMemTreeController } from './refresh_memtree.js?v=20261221.211';
+import { createMemTreeController } from './refresh_memtree.js?v=20261225.298';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -21,7 +21,7 @@ import {
   recordMastery,
   reportCloudGameResult,
   reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261225.293';
+} from './hub_economy.js?v=20261225.298';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -426,6 +426,29 @@ function fieldTierGate() {
 let pendingServerBytesDelta = 0;
 let bytesFlushTimer = null;
 let bytesFlushInFlight = false;
+let lastReportedRefreshScore = 0;
+let lastReportedRefreshAt = 0;
+
+function reportRefreshActivityScore(force = false) {
+  if (!ex) return;
+  const nowMs = Date.now();
+  if (!force && (nowMs - lastReportedRefreshAt) < 15000) return;
+  const mtB = ex.mt_w_recovered_bytes ? (ex.mt_w_recovered_bytes() >>> 0) : 0;
+  const bankB = ex.rf_bank_power ? (ex.rf_bank_power() >>> 0) : 0;
+  const quests = typeof countCompletedQuests === 'function' ? countCompletedQuests() : 0;
+  const rateX10 = ex.rf_best_rate_x10 ? (ex.rf_best_rate_x10() >>> 0) : 0;
+  const score = Math.max(mtB, bankB) + quests * 150;
+  if (score <= 0 || (!force && score <= lastReportedRefreshScore)) return;
+  lastReportedRefreshScore = Math.max(lastReportedRefreshScore, score);
+  lastReportedRefreshAt = nowMs;
+  reportCloudGameResult({
+    gameId: 'refresh',
+    boardKey: 'memtree',
+    score,
+    level: quests + 1,
+    meta: { bytes: Math.max(mtB, bankB), rate_x10: rateX10, quests },
+  });
+}
 
 async function flushServerBytesEarn(useKeepalive = false) {
   if (pendingServerBytesDelta <= 0 || bytesFlushInFlight) return;
@@ -446,6 +469,7 @@ async function flushServerBytesEarn(useKeepalive = false) {
         window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
           detail: { bytes: d.economy.coins + pendingServerBytesDelta },
         }));
+        reportRefreshActivityScore(useKeepalive);
       }
     } else if (resp.status !== 401) {
       pendingServerBytesDelta += amount;
@@ -3274,7 +3298,9 @@ function execLabCommand(cmd) {
 
   const afterBank = ex.rf_bank_power() >>> 0;
   if (afterBank > prevBank && ex.mt_w_add_bytes) {
-    ex.mt_w_add_bytes(afterBank - prevBank);
+    const earned = afterBank - prevBank;
+    ex.mt_w_add_bytes(earned);
+    queueServerBytesEarn(earned);
     if (memTree) memTree.syncExternalBytes(true);
   }
 

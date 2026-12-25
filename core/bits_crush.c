@@ -2323,7 +2323,9 @@ uint32_t bc_shift_fuse(bc_machine_t *m) {
 
   float ratio = m->shift_max_ms > 0.0f ? (m->shift_ms / m->shift_max_ms) : 0.5f;
   uint32_t timing_tier = ratio > 0.65f ? 3u : (ratio > 0.4f ? 2u : 1u);
-  uint32_t mult = (1u + m->combo / 2u) * (m->fever_ms > 0.0f ? 2u : 1u);
+  uint32_t combo_mult = 1u + (m->combo / 2u);
+  if (combo_mult > 20u) combo_mult = 20u;
+  uint32_t mult = combo_mult * (m->fever_ms > 0.0f ? 2u : 1u);
   uint32_t pts = (180u + m->level * 60u) * mult * (is_boss ? 4u : 1u);
   m->score += pts;
   uint32_t coins = (12u + timing_tier * 4u + (is_boss ? 50u : 0u)) * (m->fever_ms > 0.0f ? 2u : 1u);
