@@ -4,7 +4,7 @@
 // All game state lives in C (core/mini_games.c); this file is a thin tap-only view.
 
 import {
-  addRobotCalm, earnSharedBytes, recordMastery,
+  addRobotCalm, earnSharedBytes, recordMastery, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261217.118';
 
 const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -43,16 +43,19 @@ export function createMiniGames({ C, ex, root, sfx }) {
       return ' · 😌 +8 Calm · +12 Bitwise Mastery';
     }
     if (id === 'fde') {
+      reportAsmPuzzleSolved('mg_fde', `ch_${chIdx}`);
       const r = earnSharedBytes(15, 'mg_fde', { idempotencyKey: `mg_fde:${chIdx}`, clear: true, label: `F·D·E Cycle #${chIdx + 1} (+15 B)` });
       recordMastery('pipeline_hw', 16, { gameId: 'mg_fde', subskill: 'fetch_decode_exec', clear: true });
       return r.awarded > 0 ? ` · +${r.awarded} Shared B` : ' · +16 Pipeline Mastery';
     }
     if (id === 'shelf') {
+      reportAsmPuzzleSolved('mg_shelf', `ch_${chIdx}`);
       const r = earnSharedBytes(15, 'mg_shelf', { idempotencyKey: `mg_shelf:${chIdx}`, clear: true, label: `lw/sw Shelf #${chIdx + 1} (+15 B)` });
       recordMastery('memory_ptrs', 16, { gameId: 'mg_shelf', subskill: 'lw_sw_shelf', clear: true });
       return r.awarded > 0 ? ` · +${r.awarded} Shared B` : ' · +16 Memory Mastery';
     }
     if (id === 'mc') {
+      reportAsmPuzzleSolved('mg_mc', `ch_${chIdx}`);
       const r = earnSharedBytes(20, 'mg_mc', { idempotencyKey: `mg_mc:${chIdx}`, clear: true, label: `32-bit Word #${chIdx + 1} (+20 B)` });
       recordMastery('binary_bits', 16, { gameId: 'mg_mc', subskill: 'rv32i_word_encode', clear: true });
       recordMastery('pipeline_hw', 10, { gameId: 'mg_mc', subskill: 'instr_fields' });

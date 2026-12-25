@@ -3,7 +3,7 @@
 // Zero innerHTML, zero inline styles/scripts (strict CSP). All execution & grading in web/bridge.wasm.
 
 import {
-  earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
+  earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261224.275';
 
 const SAVE_KEY = 'burnout_bridge_v1';
@@ -145,6 +145,7 @@ function saveSolved() {
       recordMastery('pipeline_hw', 24, { gameId: 'bridge', subskill: `bridge_p${puz + 1}`, clear: true });
       recordMastery('control_flow', 10, { gameId: 'bridge', subskill: 'cisc_lower' });
       recordMastery('memory_ptrs', 10, { gameId: 'bridge', subskill: 'sram_patch' });
+      reportAsmPuzzleSolved('bridge', `puz_${puz}`, { puzzle: puz + 1 });
       reportCloudGameResult({ gameId: 'bridge', boardKey: 'puzzles', score: (puz + 1) * 100, level: puz + 1, completed: true });
     }
   } catch {}

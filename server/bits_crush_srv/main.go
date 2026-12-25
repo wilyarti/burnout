@@ -615,7 +615,7 @@ func (s *Server) handleSubmitRun(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var econ *UserEconomy
-	if userID > 0 {
+	if userID > 0 && isCoinEarningBitsCrushMode(req.Replay.Mode) {
 		coinsAward := verified.Score/120 + verified.Level*18 + verified.Gatekeepers*25
 		if coinsAward > 400 {
 			coinsAward = 400

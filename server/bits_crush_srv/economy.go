@@ -607,6 +607,7 @@ func (s *Server) handleClaimRunReward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		Mode        string `json:"mode"`
 		Score       uint32 `json:"score"`
 		Level       uint32 `json:"level"`
 		Gatekeepers uint32 `json:"gatekeepers"`
@@ -614,6 +615,21 @@ func (s *Server) handleClaimRunReward(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	if !isCoinEarningModeName(req.Mode) {
+		econ, err := s.store.GetOrInitEconomy(u.ID)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load economy"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"ok":           true,
+			"coins_award":  0,
+			"crates_award": 0,
+			"spins_award":  0,
+			"economy":      econ,
+		})
 		return
 	}
 	// Server-bounded reward calculation so clients cannot mint arbitrary coins/crates
@@ -656,4 +672,29 @@ func (s *Server) handleClaimRunReward(w http.ResponseWriter, r *http.Request) {
 		"spins_award":  spinsAward,
 		"economy":      econ,
 	})
+}
+
+// isCoinEarningBitsCrushMode restricts Bits Crush coin/crate/spin payouts to:
+// 3 = MORSE RX, 4 = QUICK FOX (pangram), 5 = SKY STRIKE.
+// Classic (0), Morse TX (1), SHIFT ASM (2), and Echo CW (6) do not award coins.
+func isCoinEarningBitsCrushMode(mode uint32) bool {
+	return mode == 3 || mode == 4 || mode == 5
+}
+
+func isCoinEarningModeName(mode string) bool {
+	switch mode {
+	case "morse_rx", "pangram", "sky_strike", "3", "4", "5":
+		return true
+	default:
+		return false
+	}
+}
+
+func isAsmLearningGame(gameID string) bool {
+	switch gameID {
+	case "campaign", "bit_puzzle", "chains", "bridge", "refresh", "mg_fde", "mg_shelf", "mg_mc":
+		return true
+	default:
+		return false
+	}
 }

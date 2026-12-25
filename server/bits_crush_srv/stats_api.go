@@ -363,18 +363,29 @@ func (s *Store) ListPuzzleProgress(userID uint32, gameID string) ([]PuzzleProgre
 	return out, rows.Err()
 }
 
-func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressRow) error {
+func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressRow) (uint32, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	defer tx.Rollback()
 
+	var newlySolvedAsm uint32
 	now := time.Now().Unix()
 	for _, it := range items {
 		attempts := it.Attempts
 		if attempts == 0 {
 			attempts = 1
+		}
+		if isAsmLearningGame(it.GameID) && (it.Status == "solved" || it.Status == "mastered") {
+			var prevStatus string
+			scanErr := tx.QueryRow(
+				`SELECT status FROM puzzle_progress WHERE user_id = ? AND game_id = ? AND item_id = ? FOR UPDATE`,
+				userID, it.GameID, it.ItemID,
+			).Scan(&prevStatus)
+			if scanErr == sql.ErrNoRows || (scanErr == nil && prevStatus != "solved" && prevStatus != "mastered") {
+				newlySolvedAsm++
+			}
 		}
 		if _, err := tx.Exec(
 			`INSERT INTO puzzle_progress (user_id, game_id, item_id, status, best_cycles, best_size, attempts, meta_json, updated_at)
@@ -389,10 +400,13 @@ func (s *Store) UpsertPuzzleProgressBatch(userID uint32, items []PuzzleProgressR
 			userID, it.GameID, it.ItemID, it.Status, it.BestCycles, it.BestSize, attempts, nullableJSON(it.Meta), now,
 			attempts,
 		); err != nil {
-			return err
+			return 0, err
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return newlySolvedAsm, nil
 }
 
 func (s *Store) InsertTelemetryBatch(userID uint32, events []TelemetryEventIn) error {
@@ -660,11 +674,35 @@ func (s *Server) handlePostProgress(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if err := s.store.UpsertPuzzleProgressBatch(u.ID, req.Items); err != nil {
+	newlySolvedAsm, err := s.store.UpsertPuzzleProgressBatch(u.ID, req.Items)
+	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to save progress"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": len(req.Items)})
+	coinsAward := uint32(0)
+	var econ *UserEconomy
+	if newlySolvedAsm > 0 {
+		perPuzzle := uint32(150)
+		if s.wifiEnv != nil {
+			perPuzzle = s.wifiEnv.lookupUint32("WIFI_ASM_PUZZLE_COINS", 150)
+		}
+		coinsAward = newlySolvedAsm * perPuzzle
+		if coinsAward > 0 {
+			if e, eErr := s.store.AwardRunRewards(u.ID, coinsAward, 0, 0); eErr == nil {
+				econ = e
+			}
+		}
+	}
+	resp := map[string]any{
+		"ok":           true,
+		"count":        len(req.Items),
+		"newly_solved": newlySolvedAsm,
+		"coins_award":  coinsAward,
+	}
+	if econ != nil {
+		resp["economy"] = econ
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handlePostTelemetry(w http.ResponseWriter, r *http.Request) {
