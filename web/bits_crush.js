@@ -6,7 +6,7 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261224.282';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261225.288';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
 import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
@@ -4282,6 +4282,13 @@ function wireEvents() {
 
     const k = e.key.toLowerCase();
     if (isSkyStrikeMode() && skyStrike.state.phase === PHASE_PLAYING) {
+      if (skyStrike.state.perkDraft && (e.key === '1' || e.key === '2' || e.key === '3')) {
+        e.preventDefault();
+        ensureAudio();
+        skyStrike.chooseBossPerk(Number(e.key) - 1);
+        syncHudAndKeys();
+        return;
+      }
       // Optional secondary Morse fallbacks (primary Sky Strike bindings already ran above)
       if (e.key === '.' || k === 'z' || k === 'j') {
         e.preventDefault(); ensureAudio(); skyStrike.tapMorse(0); triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54); syncHudAndKeys(); return;
@@ -6554,7 +6561,12 @@ let hangarTab = 'planes';
 let hangarState = {
   ownedPlanes: ['viper'],
   plane: 'viper',
-  skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0 },
+  skills: {
+    shields: 0, invuln: 0, lives: 0, shield_regen: 0,
+    fire_rate: 0, bomb_dmg: 0, spread: 0, chain_arc: 0,
+    wingman: 0, missiles: 0, point_def: 0, bullet_slow: 0,
+    afterburner: 0, fever_core: 0, signal_buf: 0, orbital_arc: 0,
+  },
   ownedSkins: ['default'],
   skin: 'default',
   ownedTrails: ['none'],
@@ -6581,7 +6593,12 @@ function loadHangar() {
         ownedTrails: Array.isArray(raw.ownedTrails) && raw.ownedTrails.length ? raw.ownedTrails : ['none'],
         ownedTags: Array.isArray(raw.ownedTags) && raw.ownedTags.length ? raw.ownedTags : ['none'],
         ownedKillEffects: Array.isArray(raw.ownedKillEffects) && raw.ownedKillEffects.length ? raw.ownedKillEffects : ['none'],
-        skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0, ...(raw.skills || {}) },
+        skills: { ...{
+    shields: 0, invuln: 0, lives: 0, shield_regen: 0,
+    fire_rate: 0, bomb_dmg: 0, spread: 0, chain_arc: 0,
+    wingman: 0, missiles: 0, point_def: 0, bullet_slow: 0,
+    afterburner: 0, fever_core: 0, signal_buf: 0, orbital_arc: 0,
+  }, ...(raw.skills || {}) },
       };
     }
   } catch {}
@@ -6676,22 +6693,44 @@ function renderHangar() {
     }
     body.appendChild(grid);
   } else if (hangarTab === 'skills') {
-    for (const branch of ['ARMOUR', 'GUN']) {
+    const branchMeta = [
+      { key: 'ARMOUR', title: '🛡️ Armour & Survival' },
+      { key: 'GUN',    title: '💣 Gun & Ordnance' },
+      { key: 'DRONES', title: '🛸 Drones & Defence' },
+      { key: 'COMMS',  title: '📻 Comms & Flight' },
+    ];
+    for (const br of branchMeta) {
       const hdr = document.createElement('div');
       hdr.className = 'bcx-hg-sec';
-      hdr.textContent = branch === 'ARMOUR' ? '🛡️ Armour & Survival' : '💣 Gun & Ordnance';
+      hdr.textContent = br.title;
       body.appendChild(hdr);
       const grid = document.createElement('div');
       grid.className = 'bcx-hg-grid';
-      for (const sk of SKY_HANGAR_CATALOG.skills.filter((s) => s.branch === branch)) {
+      for (const sk of SKY_HANGAR_CATALOG.skills.filter((s) => s.branch === br.key)) {
         const rank = hangarState.skills[sk.id] || 0;
         const max = sk.costs.length;
         const maxed = rank >= max;
+        const reqSkill = sk.req ? SKY_HANGAR_CATALOG.skills.find((x) => x.id === sk.req.id) : null;
+        const reqMet = !sk.req || ((hangarState.skills[sk.req.id] || 0) >= sk.req.rank);
         const cost = maxed ? 0 : sk.costs[rank];
-        const lbl = maxed ? '✓ MAXED' : `UPGRADE · 🪙 ${cost}`;
-        grid.appendChild(makeHgCard(`${sk.name} (${rank}/${max})`, sk.desc, lbl, maxed || coins < cost, maxed, '', () => {
-          if (!maxed && spendCoins(cost)) { hangarState.skills[sk.id] = rank + 1; saveHangar(); renderHangar(); }
-        }, { cur: rank, max }));
+        const lbl = !reqMet
+          ? `🔒 REQ: ${reqSkill ? reqSkill.name : sk.req.id} R${sk.req.rank}`
+          : (maxed ? '✓ MAXED' : `UPGRADE · 🪙 ${cost.toLocaleString()}`);
+        const titleStr = sk.icon ? `${sk.icon} ${sk.name} (${rank}/${max})` : `${sk.name} (${rank}/${max})`;
+        const card = makeHgCard(titleStr, sk.desc, lbl, !reqMet || maxed || coins < cost, maxed, '', () => {
+          if (reqMet && !maxed && spendCoins(cost)) {
+            hangarState.skills[sk.id] = rank + 1;
+            saveHangar();
+            renderHangar();
+          }
+        }, { cur: rank, max }, sk.sprite ? `${sk.sprite}?v=20261225.288` : '');
+        if (sk.capstone) card.classList.add('is-capstone');
+        if (!reqMet) card.classList.add('is-locked');
+        const tierBadge = document.createElement('div');
+        tierBadge.className = 'bcx-hg-tier' + (sk.capstone ? ' is-capstone' : '');
+        tierBadge.textContent = sk.capstone ? '★ TIER 3 CAPSTONE' : `TIER ${sk.tier || 1}`;
+        card.insertBefore(tierBadge, card.firstChild);
+        grid.appendChild(card);
       }
       body.appendChild(grid);
     }

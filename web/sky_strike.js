@@ -36,12 +36,29 @@ export const SKY_HANGAR_CATALOG = {
     { id: 'archon',    name: 'ARCHON-OMEGA', cost: 50000, desc: '+5 shields · +70% ROF · 4× apex',    sprite: 'assets/sky_planes/archon.png',    col: 3, row: 0, speedMult: 1.32, shieldBonus: 5, fireMult: 1.70, bombDmg: 4 },
   ],
   skills: [
-    { id: 'shields',   branch: 'ARMOUR', name: 'Reinforced Hull', desc: '+1 Max Shield per rank',            costs: [60, 140, 260, 420] },
-    { id: 'lives',     branch: 'ARMOUR', name: 'Backup Airframe', desc: '+1 Extra Life (auto-revive)',       costs: [180, 420] },
-    { id: 'invuln',    branch: 'ARMOUR', name: 'Phase Plating',   desc: '+0.5s invulnerability after hit',   costs: [80, 180, 320] },
-    { id: 'fire_rate', branch: 'GUN',    name: 'Rapid Loader',    desc: '-16% bomb cooldown per rank',       costs: [70, 160, 290, 460] },
-    { id: 'bomb_dmg',  branch: 'GUN',    name: 'Heavy Ordnance',  desc: '+1 bomb damage per rank',           costs: [90, 210, 380] },
-    { id: 'spread',    branch: 'GUN',    name: 'Multi-Pod Rack',  desc: 'Twin (R1) / Triple (R2) bombs',     costs: [220, 500] },
+    // ARMOUR & SURVIVAL
+    { id: 'shields',      branch: 'ARMOUR', tier: 1, icon: '🛡️', name: 'Reinforced Hull',  desc: '+1 Max Shield per rank',                                              costs: [80, 200, 420, 800] },
+    { id: 'invuln',       branch: 'ARMOUR', tier: 1, icon: '✨', name: 'Phase Plating',    desc: '+0.5s invulnerability after taking a hit',                            costs: [90, 240, 520] },
+    { id: 'lives',        branch: 'ARMOUR', tier: 2, icon: '❤️', name: 'Backup Airframe',  desc: '+1 Extra Life (auto-revive + bullet clear)',                          costs: [320, 880, 2200], req: { id: 'shields', rank: 1 } },
+    { id: 'shield_regen', branch: 'ARMOUR', tier: 3, capstone: true, icon: '🔋', name: 'Shield Capacitor', desc: 'Auto-recharges +1 shield every 2 waves (R1) / every wave & boss (R2)', costs: [1400, 3600], req: { id: 'shields', rank: 2 } },
+
+    // GUN & ORDNANCE
+    { id: 'fire_rate',    branch: 'GUN',    tier: 1, icon: '⚡', name: 'Rapid Loader',     desc: '+18% ground bomb fire rate per rank',                                 costs: [85, 220, 460, 900] },
+    { id: 'bomb_dmg',     branch: 'GUN',    tier: 1, icon: '💣', name: 'Heavy Ordnance',   desc: '+1 ground bomb damage per rank',                                      costs: [110, 280, 620, 1200] },
+    { id: 'spread',       branch: 'GUN',    tier: 2, icon: '🚀', name: 'Multi-Pod Rack',   desc: 'Twin (R1) / Triple (R2) ground bombs per salvo',                      costs: [380, 1100], req: { id: 'fire_rate', rank: 1 } },
+    { id: 'chain_arc',    branch: 'GUN',    tier: 3, capstone: true, icon: '🌩️', name: 'Chain Arc',        desc: 'Morse air kills arc plasma lightning to 1 (R1) / 2 (R2) nearby foes', costs: [1600, 4200], req: { id: 'bomb_dmg', rank: 2 } },
+
+    // DRONES & DEFENCE
+    { id: 'wingman',      branch: 'DRONES', tier: 1, sprite: 'assets/sky_planes/wingman.png', name: 'Escort Drones',       desc: '1 (R1) / 2 (R2) orbiting wingman drones that auto-fire plasma',       costs: [280, 950] },
+    { id: 'missiles',     branch: 'DRONES', tier: 2, sprite: 'assets/sky_planes/missile.png', name: 'Micro-Missiles',      desc: 'Fires curving homing missiles every 3.8s / 2.6s / 1.8s',              costs: [450, 1150, 2600], req: { id: 'wingman', rank: 1 } },
+    { id: 'point_def',    branch: 'DRONES', tier: 2, icon: '🎯', name: 'Point-Defense',    desc: 'Auto-laser zaps 1 incoming bullet every 4.2s / 2.8s / 1.7s',          costs: [420, 1050, 2400], req: { id: 'wingman', rank: 1 } },
+    { id: 'bullet_slow',  branch: 'DRONES', tier: 3, capstone: true, icon: '⏱️', name: 'Chrono Field',     desc: 'Cyan aura slows nearby enemy bullets by 32% (R1) / 48% (R2)',          costs: [1800, 4600], req: { id: 'point_def', rank: 1 } },
+
+    // COMMS & FLIGHT
+    { id: 'afterburner',  branch: 'COMMS',  tier: 1, icon: '🔥', name: 'Afterburner',      desc: '+12% flight speed & tighter dodge hitbox per rank',                   costs: [100, 260, 560] },
+    { id: 'fever_core',   branch: 'COMMS',  tier: 1, icon: '🪙', name: 'Fever Reactor',    desc: '+20% Fever gain & Fever converts enemy bullets into bonus coins',     costs: [160, 420, 980] },
+    { id: 'signal_buf',   branch: 'COMMS',  tier: 2, icon: '📡', name: 'Signal Buffer',    desc: '+1.2s/rank combo timer & protects combo on 1st hull hit per wave',    costs: [480, 1350], req: { id: 'fever_core', rank: 1 } },
+    { id: 'orbital_arc',  branch: 'COMMS',  tier: 3, capstone: true, icon: '🛰️', name: 'Orbital Beam (ARC)', desc: 'Unlocks "ARC" Morse brevity code: sweeping orbital laser column',   costs: [2200, 5400], req: { id: 'signal_buf', rank: 1 } },
   ],
   skins: [
     { id: 'default', name: 'Factory',        cost: 0,   color: '',        desc: 'Clean hull, no aura' },
@@ -81,7 +98,12 @@ function defaultHangar() {
   return {
     ownedPlanes: ['viper'],
     plane: 'viper',
-    skills: { shields: 0, lives: 0, invuln: 0, fire_rate: 0, bomb_dmg: 0, spread: 0 },
+    skills: {
+      shields: 0, invuln: 0, lives: 0, shield_regen: 0,
+      fire_rate: 0, bomb_dmg: 0, spread: 0, chain_arc: 0,
+      wingman: 0, missiles: 0, point_def: 0, bullet_slow: 0,
+      afterburner: 0, fever_core: 0, signal_buf: 0, orbital_arc: 0,
+    },
     ownedSkins: ['default'],
     skin: 'default',
     ownedTrails: ['none'],
@@ -100,7 +122,15 @@ const BKT_GUESS = 0.15;
 const BKT_MASTERY = 0.92;
 const GROUND_WORDS = ['SAM', 'RAD', 'GUN', 'AAK', 'BKR', 'HEX', 'TANK', 'BASE', 'FUEL', 'CORE', 'SILO', 'NODE'];
 const BOSS_CORE_WORDS = ['CORE', 'NOVA', 'FLUX', 'APEX', 'ZEUS', 'IRON'];
-const BREVITY_CODES = ['SOS', 'EMP', 'FOX'];
+const BREVITY_CODES = ['SOS', 'EMP', 'FOX', 'ARC'];
+const BOSS_PERK_POOL = [
+  { id: 'overclock',   icon: '⚡', title: 'OVERCLOCK',     desc: '+25% Bomb ROF & +15% Speed',       color: '#38bdf8' },
+  { id: 'drone_salvo', icon: '🛸', title: 'DRONE SALVO',   desc: '+1 Escort Drone & Faster Missiles', color: '#22d3ee' },
+  { id: 'aegis_patch', icon: '🛡️', title: 'AEGIS PATCH',   desc: 'Full Shields & +1 Max Shield',      color: '#4ade80' },
+  { id: 'arc_surge',   icon: '🌩️', title: 'ARC SURGE',     desc: '+1 Chain Arc & +25% Fever Gain',    color: '#c084fc' },
+  { id: 'chrono_plus', icon: '⏱️', title: 'CHRONO PULSE',  desc: '5s Freeze + Wider Slow Aura',       color: '#60a5fa' },
+  { id: 'coin_magnet', icon: '🪙', title: 'SALVAGE SURGE', desc: '+40% Run Coins & +50 Instant',      color: '#facc15' },
+];
 
 const BIOMES = [
   { name: 'DEIMOS CANYON', bg: '#2b1312', ridge: '#4a1d17', cliff: '#6b2a1e', accent: '#ff7b47', water: false },
@@ -193,6 +223,17 @@ export function createSkyStrikeEngine(hooks = {}) {
     killFx: [],
     floaters: [],
     wingmen: [],     // FOX airstrike allied jets
+    escortDrones: [], // Orbiting Wingman drones
+    droneFireCd: 0,
+    missiles: [],    // Curving homing micro-missiles
+    missileCd: 0,
+    pdCd: 0,
+    pdBeams: [],     // Point-defense laser flashes
+    arcBolts: [],    // Chain Arc plasma lightning
+    orbitalBeam: null, // Active ARC orbital laser column
+    comboShieldUsed: false,
+    runPerks: { overclock: 0, drone_salvo: 0, arc_surge: 0, chrono_plus: 0, coin_magnet: 0 },
+    perkDraft: null, // { choices: [...], rects: [...] }
     terrainProps: [],
     groundGunArmed: false,
     groundGunArmCode: 'AT',
@@ -420,6 +461,8 @@ export function createSkyStrikeEngine(hooks = {}) {
     exhaust:        './assets/sky_planes/exhaust.png?v=20261224.282',
     terrain_canyon: './assets/sky_planes/terrain_canyon.png?v=20261224.282',
     terrain_atoll:  './assets/sky_planes/terrain_atoll.png?v=20261224.282',
+    wingman:        './assets/sky_planes/wingman.png?v=20261225.288',
+    missile:        './assets/sky_planes/missile.png?v=20261225.288',
   };
   if (typeof Image !== 'undefined') {
     for (const pl of SKY_HANGAR_CATALOG.planes) {
@@ -1129,7 +1172,10 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.combo = 0;
     state.maxCombo = 0;
     state.comboMs = 0;
-    state.comboMaxMs = (passivesMask & 2) ? 6000 : 4800;
+    state.comboMaxMs = ((passivesMask & 2) ? 6000 : 4800) + ((hSk.signal_buf || 0) * 1200);
+    state.comboShieldUsed = false;
+    state.runPerks = { overclock: 0, drone_salvo: 0, arc_surge: 0, chrono_plus: 0, coin_magnet: 0 };
+    state.perkDraft = null;
     state.weaponTier = 1;
     state.fever = 0;
     state.feverMs = 0;
@@ -1160,6 +1206,14 @@ export function createSkyStrikeEngine(hooks = {}) {
     state.killFx = [];
     state.floaters = [];
     state.wingmen = [];
+    state.escortDrones = [];
+    state.droneFireCd = 650;
+    state.missiles = [];
+    state.missileCd = 1600;
+    state.pdCd = 900;
+    state.pdBeams = [];
+    state.arcBolts = [];
+    state.orbitalBeam = null;
     state.groundGunArmed = false;
     state.groundGunArmCode = pickArmCode();
     state.groundGunArmMatched = 0;
@@ -1196,8 +1250,14 @@ export function createSkyStrikeEngine(hooks = {}) {
   function damagePlayer(msg = 'HULL HIT!') {
     if (state.invulnMs > 0 || state.respawnMs > 0 || state.phase !== 1) return;
     state.shields = Math.max(0, state.shields - 1);
-    state.combo = 0;
-    state.weaponTier = Math.max(1, state.weaponTier - 1);
+    const sigRank = state.hangar.skills?.signal_buf || 0;
+    if (sigRank >= 1 && !state.comboShieldUsed && state.combo > 0) {
+      state.comboShieldUsed = true;
+      addFloater(state.px, state.py - 46, '📡 COMBO BUFFERED!', '#38bdf8');
+    } else {
+      state.combo = 0;
+      state.weaponTier = Math.max(1, state.weaponTier - 1);
+    }
     state.invulnMs = 1500 + ((state.hangar.skills?.invuln || 0) * 500);
     state.shakeMs = 340;
     state.shakeMag = 9;
@@ -1261,7 +1321,65 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
       setBanner('📻 FOX-3 AIRSTRIKE — WINGMEN INBOUND!', '#facc15', 2200);
       if (sfx.powerup) sfx.powerup('fox');
+    } else if (code === 'ARC') {
+      const arcRank = state.hangar.skills?.orbital_arc || 0;
+      if (arcRank < 1) {
+        addFloater(state.px, state.py - 32, 'UNLOCK ARC IN HANGAR!', '#94a3b8');
+        return;
+      }
+      const dur = arcRank >= 2 ? 3400 : 2200;
+      state.orbitalBeam = {
+        x: state.w * 0.14,
+        dir: 1,
+        width: arcRank >= 2 ? 78 : 54,
+        life: dur,
+        maxLife: dur,
+        tickCd: 0,
+        rank: arcRank,
+      };
+      state.shakeMs = 420;
+      state.shakeMag = 8;
+      setBanner('🛰️ ORBITAL ARC BEAM — FIRING!', '#facc15', 2400);
+      if (sfx.powerup) sfx.powerup('fox');
     }
+  }
+
+  function openBossPerkDraft() {
+    if (state.mp.enabled) return; // keep multiplayer in real-time lockstep
+    const pool = [...BOSS_PERK_POOL];
+    const choices = [];
+    while (choices.length < 3 && pool.length > 0) {
+      const idx = Math.floor(rand() * pool.length);
+      choices.push(pool.splice(idx, 1)[0]);
+    }
+    state.perkDraft = { choices, rects: [] };
+    state.eBullets = [];
+    state.bombKeyHeld = false;
+  }
+
+  function chooseBossPerk(idx) {
+    if (!state.perkDraft || !state.perkDraft.choices[idx]) return false;
+    const pk = state.perkDraft.choices[idx];
+    state.perkDraft = null;
+    if (pk.id === 'aegis_patch') {
+      state.maxShields++;
+      state.shields = state.maxShields;
+      state.rings.push({ x: state.px, y: state.py, r: 10, maxR: 110, life: 420, maxLife: 420, color: '#4ade80' });
+    } else if (pk.id === 'chrono_plus') {
+      state.runPerks.chrono_plus++;
+      state.freezeMs = Math.max(state.freezeMs, 5000);
+    } else if (pk.id === 'coin_magnet') {
+      state.runPerks.coin_magnet++;
+      state.runCoins += 50;
+      onScoreEvent({ pts: 0, coins: 50, isBoss: false });
+      addFloater(state.px, state.py - 34, '+50 🪙 SALVAGE!', '#facc15');
+    } else if (pk.id in state.runPerks) {
+      state.runPerks[pk.id]++;
+    }
+    state.invulnMs = Math.max(state.invulnMs, 1500);
+    setBanner(`${pk.icon} PERK ACTIVE: ${pk.title}!`, pk.color, 2200);
+    if (sfx.powerup) sfx.powerup('arm');
+    return true;
   }
 
   function awardKill(x, y, basePts, isGround = false, isBoss = false) {
@@ -1269,28 +1387,49 @@ export function createSkyStrikeEngine(hooks = {}) {
     if (state.combo > state.maxCombo) state.maxCombo = state.combo;
     state.comboMs = state.comboMaxMs;
     state.weaponTier = state.combo >= 12 ? 4 : (state.combo >= 7 ? 3 : (state.combo >= 3 ? 2 : 1));
-    state.fever = Math.min(100, state.fever + (isBoss ? 40 : (isGround ? 14 : 8)));
+    const _sk = state.hangar.skills || {};
+    const feverMult = 1 + (_sk.fever_core || 0) * 0.20 + (state.runPerks.arc_surge || 0) * 0.25;
+    state.fever = Math.min(100, state.fever + Math.round((isBoss ? 40 : (isGround ? 14 : 8)) * feverMult));
     if (state.fever >= 100 && state.feverMs <= 0) {
       state.fever = 0;
-      state.feverMs = 7000;
+      state.feverMs = 7000 + (_sk.fever_core || 0) * 800;
+      if ((_sk.fever_core || 0) >= 1 && state.eBullets.length > 0) {
+        const salvaged = Math.min(25, state.eBullets.length);
+        for (const eb of state.eBullets) {
+          addExplosion(eb.x, eb.y, '#facc15', 4, 18);
+        }
+        state.eBullets = [];
+        state.runCoins += salvaged;
+        onScoreEvent({ pts: 0, coins: salvaged, isBoss: false });
+        addFloater(state.px, state.py - 34, `+${salvaged} 🪙 FEVER SALVAGE!`, '#facc15');
+      }
       setBanner('🔥 OVERDRIVE FEVER — 2× SCORE!', '#f472b6', 2000);
     }
     const mult = (1 + Math.min(4, Math.floor(state.combo / 3)) * 0.5) * (state.feverMs > 0 ? 2 : 1);
     const pts = Math.round(basePts * mult);
     state.score += pts;
-    const coins = isBoss ? 35 : (isGround ? 6 : 2);
+    const baseCoins = isBoss ? 35 : (isGround ? 6 : 2);
+    const coinMult = 1 + (state.runPerks.coin_magnet || 0) * 0.40;
+    const coins = Math.max(1, Math.round(baseCoins * coinMult));
     state.runCoins += coins;
     state.waveClears++;
     addFloater(x, y - 14, `+${pts}`, isBoss ? '#facc15' : (isGround ? '#fb923c' : '#38bdf8'));
     onClear(1);
     onScoreEvent({ pts, coins, isBoss });
 
+    const regenRank = _sk.shield_regen || 0;
     if (isBoss) {
       state.bossesBeaten++;
       state.wave++;
       state.waveClears = 0;
       state.waveTarget = 10 + state.wave * 2;
+      state.comboShieldUsed = false;
+      if (regenRank >= 2 && state.shields < state.maxShields) {
+        state.shields++;
+        addFloater(state.px, state.py - 36, '🔋 +1 SHIELD REGEN', '#4ade80');
+      }
       setBanner(`🏆 WAVE ${state.wave} — ${BIOMES[(state.wave - 1) % BIOMES.length].name}`, '#4ade80', 2400);
+      openBossPerkDraft();
     } else if (!state.boss && state.waveClears >= state.waveTarget) {
       if (state.wave % 3 === 0) {
         spawnBoss();
@@ -1298,6 +1437,11 @@ export function createSkyStrikeEngine(hooks = {}) {
         state.wave++;
         state.waveClears = 0;
         state.waveTarget = 10 + state.wave * 2;
+        state.comboShieldUsed = false;
+        if (regenRank >= 1 && (regenRank >= 2 || state.wave % 2 === 0) && state.shields < state.maxShields) {
+          state.shields++;
+          addFloater(state.px, state.py - 36, '🔋 +1 SHIELD REGEN', '#4ade80');
+        }
         setBanner(`✈️ WAVE ${state.wave} — ${BIOMES[(state.wave - 1) % BIOMES.length].name}`, '#38bdf8', 2200);
       }
     }
@@ -1378,13 +1522,22 @@ export function createSkyStrikeEngine(hooks = {}) {
         dmg,
       });
     }
-    const rofMult = (hPlane.fireMult || 1) * (1 + (hSk.fire_rate || 0) * 0.16);
+    const rofMult = (hPlane.fireMult || 1) * (1 + (hSk.fire_rate || 0) * 0.18) * (1 + (state.runPerks.overclock || 0) * 0.25);
     state.groundGunCd = Math.max(70, Math.round(165 / rofMult));
     if (sfx.dit) sfx.dit();
     return true;
   }
 
   function handleCanvasTap(cx, cy) {
+    if (state.perkDraft && state.perkDraft.rects) {
+      for (let i = 0; i < state.perkDraft.rects.length; i++) {
+        const r = state.perkDraft.rects[i];
+        if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
+          return chooseBossPerk(i);
+        }
+      }
+      return true; // swallow tap while perk draft is open
+    }
     for (const r of [state.groundAlertRect, state.groundGunPillRect]) {
       if (!r) continue;
       if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
@@ -1527,6 +1680,26 @@ export function createSkyStrikeEngine(hooks = {}) {
           }
           state.enemies = state.enemies.filter((e) => e.id !== target.id);
           awardKill(target.x, target.y, target.isAce ? 260 : 120, false, false);
+          // Chain Arc Capstone + Arc Surge perk: plasma lightning jumps to nearby air targets
+          const arcBounces = (state.hangar.skills?.chain_arc || 0) + (state.runPerks.arc_surge || 0);
+          if (arcBounces > 0 && (!state.mp.enabled || state.mp.isHost)) {
+            let fromX = target.x, fromY = target.y;
+            for (let b = 0; b < arcBounces; b++) {
+              const near = state.enemies
+                .filter((e) => e.kind === 'air')
+                .sort((a, c) => Math.hypot(a.x - fromX, a.y - fromY) - Math.hypot(c.x - fromX, c.y - fromY))[0];
+              if (!near || Math.hypot(near.x - fromX, near.y - fromY) > 230) break;
+              state.arcBolts.push({ x1: fromX, y1: fromY, x2: near.x, y2: near.y, life: 280, maxLife: 280 });
+              fromX = near.x; fromY = near.y;
+              near.hp--;
+              addExplosion(near.x, near.y, '#38bdf8', 16, 46);
+              if (near.hp <= 0) {
+                spawnKillEffect(near.x, near.y, 0.9);
+                state.enemies = state.enemies.filter((e) => e.id !== near.id);
+                awardKill(near.x, near.y, near.isAce ? 220 : 110, false, false);
+              }
+            }
+          }
         } else {
           // Ace enemy changes letter on 2nd hit
           target.code = pickWaveLetter();
@@ -1889,6 +2062,10 @@ export function createSkyStrikeEngine(hooks = {}) {
 
   function step(dtMs) {
     if (state.phase !== 1) return;
+    if (state.perkDraft) {
+      state.timeMs += dtMs;
+      return;
+    }
     const dt = Math.min(0.05, dtMs / 1000);
     state.timeMs += dtMs;
     const slowScale = state.freezeMs > 0 ? 0.32 : 1.0;
@@ -1951,7 +2128,9 @@ export function createSkyStrikeEngine(hooks = {}) {
 
     // Player movement (WASD / Arrows / Touch-drag + gentle auto-dodge from incoming bullets when idle)
     const _hPlane = SKY_HANGAR_CATALOG.planes.find((pl) => pl.id === state.hangar.plane) || SKY_HANGAR_CATALOG.planes[0];
-    const moveSpd = 320 * (_hPlane.speedMult || 1);
+    const _hSk = state.hangar.skills || {};
+    const afterbRank = _hSk.afterburner || 0;
+    const moveSpd = 320 * (_hPlane.speedMult || 1) * (1 + afterbRank * 0.12) * (1 + (state.runPerks.overclock || 0) * 0.15);
     let ix = (state.keys.right ? 1 : 0) - (state.keys.left ? 1 : 0);
     let iy = (state.keys.down ? 1 : 0) - (state.keys.up ? 1 : 0);
     if (state.dragActive) {
@@ -2246,12 +2425,19 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (wm.y < -60) state.wingmen.splice(i, 1);
     }
 
-    // Update enemy bullets
+    // Update enemy bullets (Chrono Field aura + Afterburner micro-hitbox)
+    const chronoRank = _hSk.bullet_slow || 0;
+    const chronoR = (chronoRank > 0 || state.runPerks.chrono_plus > 0)
+      ? (95 + chronoRank * 25 + state.runPerks.chrono_plus * 30) : 0;
+    const chronoFactor = chronoRank >= 2 ? 0.52 : (chronoRank >= 1 ? 0.68 : (state.runPerks.chrono_plus > 0 ? 0.72 : 1.0));
+    const playerHitR = Math.max(9.5, 16 - afterbRank * 1.8);
     for (let i = state.eBullets.length - 1; i >= 0; i--) {
       const eb = state.eBullets[i];
-      eb.x += eb.vx * slowScale * dt;
-      eb.y += eb.vy * slowScale * dt;
-      if (Math.hypot(eb.x - state.px, eb.y - state.py) < 16) {
+      const distP = Math.hypot(eb.x - state.px, eb.y - state.py);
+      const bSlow = (chronoR > 0 && distP < chronoR) ? chronoFactor : 1.0;
+      eb.x += eb.vx * slowScale * bSlow * dt;
+      eb.y += eb.vy * slowScale * bSlow * dt;
+      if (distP < playerHitR) {
         state.eBullets.splice(i, 1);
         damagePlayer('DIRECT HIT!');
         continue;
@@ -2259,6 +2445,223 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (eb.x < -20 || eb.x > state.w + 20 || eb.y < -20 || eb.y > state.h + 20) {
         state.eBullets.splice(i, 1);
       }
+    }
+
+    // Escort Drones (wingman skill + Drone Salvo perk)
+    const droneCount = Math.min(3, (_hSk.wingman || 0) + (state.runPerks.drone_salvo || 0));
+    if (droneCount > 0 && state.respawnMs <= 0) {
+      const offsets = droneCount === 1 ? [-48] : (droneCount === 2 ? [-48, 48] : [-56, 0, 56]);
+      state.escortDrones = offsets.map((ox, idx) => ({
+        x: state.px + ox,
+        y: state.py + (ox === 0 ? -42 : 8) + Math.sin(state.timeMs * 0.0055 + idx * 2.1) * 5,
+      }));
+      state.droneFireCd -= dtMs;
+      if (state.droneFireCd <= 0 && isSimOwner) {
+        const tgt = state.enemies.find((e) => e.kind === 'air')
+          || state.enemies.find((e) => e.kind === 'ground')
+          || (state.boss ? { x: state.boss.x, y: state.boss.y, isBossObj: true } : null);
+        if (tgt) {
+          for (const dr of state.escortDrones) {
+            state.bullets.push({
+              x: dr.x, y: dr.y - 12, tx: tgt.x, ty: tgt.y,
+              color: '#22d3ee', isBomb: false, life: 170, maxLife: 170,
+            });
+          }
+          if (!tgt.isBossObj && tgt.kind === 'air') {
+            tgt.hp--;
+            if (tgt.hp <= 0) {
+              addExplosion(tgt.x, tgt.y, '#22d3ee', 16, 44);
+              state.enemies = state.enemies.filter((e) => e.id !== tgt.id);
+              awardKill(tgt.x, tgt.y, tgt.isAce ? 200 : 100, false, false);
+            }
+          } else if (!tgt.isBossObj && tgt.kind === 'ground') {
+            tgt.hp -= 1;
+            tgt.hitFlashMs = 80;
+            addExplosion(tgt.x, tgt.y, '#22d3ee', 6, 20);
+            if (tgt.hp <= 0) {
+              addExplosion(tgt.x, tgt.y, '#fb923c', 28, 76);
+              state.enemies = state.enemies.filter((e) => e.id !== tgt.id);
+              awardKill(tgt.x, tgt.y, 260, true, false);
+            }
+          }
+          state.droneFireCd = droneCount >= 2 ? 1750 : 2300;
+        }
+      }
+    } else {
+      state.escortDrones = [];
+    }
+
+    // Homing Micro-Missiles (missiles skill + Drone Salvo perk)
+    const missileRank = _hSk.missiles || 0;
+    if (missileRank > 0 && state.respawnMs <= 0 && isSimOwner) {
+      state.missileCd -= dtMs;
+      if (state.missileCd <= 0 && (state.enemies.length > 0 || state.boss)) {
+        const salvo = missileRank >= 3 ? 2 : 1;
+        for (let m = 0; m < salvo; m++) {
+          const ox = salvo === 2 ? (m === 0 ? -24 : 24) : 0;
+          state.missiles.push({
+            x: state.px + ox,
+            y: state.py - 14,
+            vx: ox * 4.5,
+            vy: -190,
+            life: 2600,
+            dmg: 1 + (missileRank >= 2 ? 1 : 0),
+          });
+        }
+        const baseCd = missileRank >= 3 ? 1800 : (missileRank === 2 ? 2600 : 3800);
+        state.missileCd = Math.round(baseCd / (1 + (state.runPerks.drone_salvo || 0) * 0.35));
+      }
+    }
+    for (let i = state.missiles.length - 1; i >= 0; i--) {
+      const ms = state.missiles[i];
+      ms.life -= dtMs;
+      let targetObj = null;
+      let bestD = 99999;
+      for (const e of state.enemies) {
+        const d = Math.hypot(e.x - ms.x, e.y - ms.y);
+        if (d < bestD) { bestD = d; targetObj = e; }
+      }
+      if (!targetObj && state.boss) {
+        targetObj = { x: state.boss.x, y: state.boss.y, isBossObj: true };
+      }
+      if (targetObj) {
+        const desAng = Math.atan2(targetObj.y - ms.y, targetObj.x - ms.x);
+        const curAng = Math.atan2(ms.vy, ms.vx);
+        let diff = desAng - curAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const nextAng = curAng + Math.max(-5.2 * dt, Math.min(5.2 * dt, diff));
+        const spd = 340;
+        ms.vx = Math.cos(nextAng) * spd;
+        ms.vy = Math.sin(nextAng) * spd;
+      }
+      ms.x += ms.vx * dt;
+      ms.y += ms.vy * dt;
+      if (rand() < 0.55) {
+        state.particles.push({
+          x: ms.x, y: ms.y, vx: (rand() - 0.5) * 18, vy: 28 + rand() * 20,
+          life: 190, maxLife: 190, size: 3.2, color: '#fb923c',
+        });
+      }
+      let hit = false;
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const e = state.enemies[j];
+        if (Math.hypot(e.x - ms.x, e.y - ms.y) < 26) {
+          hit = true;
+          e.hp -= ms.dmg;
+          e.hitFlashMs = 95;
+          addExplosion(ms.x, ms.y, '#fb923c', 14, 38);
+          if (e.hp <= 0) {
+            spawnKillEffect(e.x, e.y, 1.0);
+            state.enemies.splice(j, 1);
+            awardKill(e.x, e.y, e.kind === 'ground' ? 280 : (e.isAce ? 220 : 110), e.kind === 'ground', false);
+          }
+          break;
+        }
+      }
+      if (!hit && state.boss && Math.hypot(state.boss.x - ms.x, state.boss.y - ms.y) < 58) {
+        hit = true;
+        addExplosion(ms.x, ms.y, '#facc15', 16, 42);
+        const b = state.boss;
+        const livePart = b.parts.find((pt) => pt.id !== 'core' && pt.alive) || b.parts.find((pt) => pt.alive);
+        if (livePart) {
+          livePart.matched++;
+          if (livePart.matched >= livePart.code.length) {
+            livePart.alive = false;
+            addExplosion(b.x + livePart.ox, b.y + livePart.oy, '#facc15', 26, 70);
+            if (livePart.id === 'core') {
+              state.boss = null;
+              awardKill(b.x, b.y, 1200, true, true);
+            } else {
+              awardKill(b.x + livePart.ox, b.y + livePart.oy, 280, false, false);
+            }
+          }
+        }
+      }
+      if (hit || ms.life <= 0 || ms.y < -40 || ms.x < -40 || ms.x > state.w + 40) {
+        state.missiles.splice(i, 1);
+      }
+    }
+
+    // Point-Defense Laser (point_def skill)
+    const pdRank = _hSk.point_def || 0;
+    if (pdRank > 0 && state.respawnMs <= 0) {
+      state.pdCd -= dtMs;
+      if (state.pdCd <= 0 && state.eBullets.length > 0) {
+        let bestIdx = -1, bestDist = 175;
+        for (let i = 0; i < state.eBullets.length; i++) {
+          const d = Math.hypot(state.eBullets[i].x - state.px, state.eBullets[i].y - state.py);
+          if (d < bestDist) { bestDist = d; bestIdx = i; }
+        }
+        if (bestIdx >= 0) {
+          const eb = state.eBullets[bestIdx];
+          state.pdBeams.push({ x1: state.px, y1: state.py - 10, x2: eb.x, y2: eb.y, life: 170, maxLife: 170 });
+          addExplosion(eb.x, eb.y, '#22d3ee', 6, 20);
+          state.eBullets.splice(bestIdx, 1);
+          state.pdCd = pdRank >= 3 ? 1700 : (pdRank === 2 ? 2800 : 4200);
+        }
+      }
+    }
+
+    // Active ARC Orbital Laser Beam
+    if (state.orbitalBeam) {
+      const ob = state.orbitalBeam;
+      ob.life -= dtMs;
+      ob.x += ob.dir * (state.w * 0.42) * dt;
+      if (ob.x > state.w - 40) { ob.x = state.w - 40; ob.dir = -1; }
+      if (ob.x < 40) { ob.x = 40; ob.dir = 1; }
+      // Vaporize enemy bullets inside beam
+      for (let i = state.eBullets.length - 1; i >= 0; i--) {
+        if (Math.abs(state.eBullets[i].x - ob.x) <= ob.width * 0.65) {
+          addExplosion(state.eBullets[i].x, state.eBullets[i].y, '#facc15', 4, 14);
+          state.eBullets.splice(i, 1);
+        }
+      }
+      ob.tickCd -= dtMs;
+      if (ob.tickCd <= 0 && isSimOwner) {
+        ob.tickCd = 160;
+        for (let j = state.enemies.length - 1; j >= 0; j--) {
+          const e = state.enemies[j];
+          if (Math.abs(e.x - ob.x) <= ob.width * 0.72) {
+            e.hp -= (ob.rank >= 2 ? 2 : 1);
+            e.hitFlashMs = 90;
+            addExplosion(e.x, e.y, '#facc15', 10, 32);
+            if (e.hp <= 0) {
+              spawnKillEffect(e.x, e.y, 1.0);
+              state.enemies.splice(j, 1);
+              awardKill(e.x, e.y, e.kind === 'ground' ? 300 : 120, e.kind === 'ground', false);
+            }
+          }
+        }
+        if (state.boss && Math.abs(state.boss.x - ob.x) <= ob.width + 42) {
+          const b = state.boss;
+          const livePart = b.parts.find((pt) => pt.id !== 'core' && pt.alive) || b.parts.find((pt) => pt.alive);
+          if (livePart && rand() < (ob.rank >= 2 ? 0.55 : 0.35)) {
+            livePart.matched++;
+            addExplosion(b.x + livePart.ox, b.y + livePart.oy, '#facc15', 14, 38);
+            if (livePart.matched >= livePart.code.length) {
+              livePart.alive = false;
+              if (livePart.id === 'core') {
+                state.boss = null;
+                awardKill(b.x, b.y, 1200, true, true);
+              } else {
+                awardKill(b.x + livePart.ox, b.y + livePart.oy, 280, false, false);
+              }
+            }
+          }
+        }
+      }
+      if (ob.life <= 0) state.orbitalBeam = null;
+    }
+
+    // Decay PD laser beams & Chain Arc bolts
+    for (let i = state.pdBeams.length - 1; i >= 0; i--) {
+      state.pdBeams[i].life -= dtMs;
+      if (state.pdBeams[i].life <= 0) state.pdBeams.splice(i, 1);
+    }
+    for (let i = state.arcBolts.length - 1; i >= 0; i--) {
+      state.arcBolts[i].life -= dtMs;
+      if (state.arcBolts[i].life <= 0) state.arcBolts.splice(i, 1);
     }
 
     // Ground gun cooldown & held arcade fire (infinite ammo while unlocked)
@@ -3304,6 +3707,31 @@ export function createSkyStrikeEngine(hooks = {}) {
           ctx.fillText(_tg.label, state.px, state.py - 34.5);
           ctx.restore();
         }
+        // Chrono Field translucent cyan ring
+        const _cRank = state.hangar.skills?.bullet_slow || 0;
+        if (_cRank > 0 || state.runPerks.chrono_plus > 0) {
+          const cr = 95 + _cRank * 25 + state.runPerks.chrono_plus * 30;
+          ctx.save();
+          ctx.strokeStyle = 'rgba(34, 211, 238, 0.34)';
+          ctx.fillStyle = 'rgba(34, 211, 238, 0.05)';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([8, 6]);
+          ctx.lineDashOffset = -(state.timeMs * 0.03);
+          ctx.beginPath();
+          ctx.arc(state.px, state.py, cr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+        // Afterburner micro-hitbox core dot
+        if ((state.hangar.skills?.afterburner || 0) >= 1) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.85)';
+          ctx.beginPath();
+          ctx.arc(state.px, state.py, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
         if (state.feverMs > 0 || state.weaponTier >= 4) {
           ctx.strokeStyle = '#f472b6';
           ctx.lineWidth = 2;
@@ -3311,6 +3739,92 @@ export function createSkyStrikeEngine(hooks = {}) {
           ctx.arc(state.px, state.py, 26, 0, Math.PI * 2);
           ctx.stroke();
         }
+      }
+      // 7b. Orbiting Escort Drones (wingman.png)
+      if (state.escortDrones.length > 0 && state.respawnMs <= 0) {
+        const wImg = getCustomSprite('wingman');
+        for (const dr of state.escortDrones) {
+          drawExhaustPlume(ctx, dr.x, dr.y + 14, 9, 12, false, 0.72);
+          if (wImg) {
+            ctx.drawImage(wImg, dr.x - 16, dr.y - 16, 32, 32);
+          } else {
+            ctx.save();
+            ctx.fillStyle = '#22d3ee';
+            ctx.beginPath();
+            ctx.moveTo(dr.x, dr.y - 10);
+            ctx.lineTo(dr.x + 9, dr.y + 8);
+            ctx.lineTo(dr.x - 9, dr.y + 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
+      // 7c. Homing Micro-Missiles (missile.png)
+      if (state.missiles.length > 0) {
+        const mImg = getCustomSprite('missile');
+        for (const ms of state.missiles) {
+          const ang = Math.atan2(ms.vy, ms.vx) + Math.PI * 0.5;
+          ctx.save();
+          ctx.translate(ms.x, ms.y);
+          ctx.rotate(ang);
+          if (mImg) {
+            ctx.drawImage(mImg, -10, -12, 20, 24);
+          } else {
+            ctx.fillStyle = '#fb923c';
+            ctx.fillRect(-3, -8, 6, 16);
+          }
+          ctx.restore();
+        }
+      }
+      // 7d. Point-Defense Laser Beams
+      for (const pb of state.pdBeams) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pb.life / pb.maxLife);
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(pb.x1, pb.y1);
+        ctx.lineTo(pb.x2, pb.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 7e. Chain Arc Plasma Lightning
+      for (const ab of state.arcBolts) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ab.life / ab.maxLife);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(ab.x1, ab.y1);
+        const mx = (ab.x1 + ab.x2) * 0.5 + (Math.sin(state.timeMs * 0.08) * 14);
+        const my = (ab.y1 + ab.y2) * 0.5 + (Math.cos(state.timeMs * 0.09) * 14);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(ab.x2, ab.y2);
+        ctx.stroke();
+        ctx.strokeStyle = '#e0f2fe';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.restore();
+      }
+      // 7f. ARC Orbital Laser Column
+      if (state.orbitalBeam) {
+        const ob = state.orbitalBeam;
+        const alpha = Math.min(1, ob.life / 350);
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.88;
+        const grad = ctx.createLinearGradient(ob.x - ob.width * 0.6, 0, ob.x + ob.width * 0.6, 0);
+        grad.addColorStop(0, 'rgba(250, 204, 21, 0)');
+        grad.addColorStop(0.25, 'rgba(251, 146, 60, 0.55)');
+        grad.addColorStop(0.5, 'rgba(254, 249, 195, 0.96)');
+        grad.addColorStop(0.75, 'rgba(251, 146, 60, 0.55)');
+        grad.addColorStop(1, 'rgba(250, 204, 21, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(ob.x - ob.width * 0.6, 0, ob.width * 1.2, h);
+        ctx.restore();
       }
       // Live Morse keying pill right below player fighter
       if (state.morseBuf) {
@@ -3431,9 +3945,11 @@ export function createSkyStrikeEngine(hooks = {}) {
     ctx.font = compact ? '700 10px ui-monospace, monospace' : '700 11px ui-monospace, monospace';
     ctx.fillStyle = 'rgba(226, 232, 240, 0.85)';
     ctx.textAlign = 'left';
+    const hasArc = (state.hangar.skills?.orbital_arc || 0) >= 1;
+    const radioStr = hasArc ? 'SOS/EMP/FOX/ARC' : 'SOS/EMP/FOX';
     const leftHud = compact
-      ? `LV${state.weaponTier} · SOS/EMP/FOX`
-      : `GUN LV${state.weaponTier} · RADIO: SOS / EMP / FOX · ${getControlHint()}`;
+      ? `LV${state.weaponTier} · ${radioStr}`
+      : `GUN LV${state.weaponTier} · RADIO: ${radioStr} · ${getControlHint()}`;
     ctx.fillText(leftHud, 10, h - 10);
     ctx.textAlign = 'right';
     ctx.fillStyle = '#c084fc';
@@ -3465,6 +3981,79 @@ export function createSkyStrikeEngine(hooks = {}) {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(state.bannerText, w * 0.5, 31);
+      ctx.restore();
+    }
+
+    // 11. Mid-Run Boss Perk Draft Overlay (3 interactive cards)
+    if (state.perkDraft && state.perkDraft.choices.length > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 10, 24, 0.84)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '900 18px ui-sans-serif, system-ui, sans-serif';
+      ctx.fillStyle = '#facc15';
+      ctx.fillText('🏆 BOSS DEFEATED — CHOOSE A RUN PERK', w * 0.5, Math.max(46, h * 0.16));
+      ctx.font = '700 11px ui-monospace, monospace';
+      ctx.fillStyle = '#94a3b8';
+      ctx.fillText('CLICK A CARD OR PRESS [1] [2] [3]', w * 0.5, Math.max(68, h * 0.16 + 22));
+
+      const cards = state.perkDraft.choices;
+      const gap = 12;
+      const cardW = Math.min(168, Math.floor((w - 32 - gap * 2) / 3));
+      const cardH = Math.min(182, Math.max(134, Math.floor(h * 0.36)));
+      const totalW = cardW * cards.length + gap * (cards.length - 1);
+      const startX = (w - totalW) * 0.5;
+      const startY = Math.max(94, (h - cardH) * 0.5);
+      const rects = [];
+      const pulse = 0.5 + 0.5 * Math.sin(state.timeMs * 0.008);
+      for (let i = 0; i < cards.length; i++) {
+        const pk = cards[i];
+        const rx = startX + i * (cardW + gap);
+        const ry = startY;
+        rects.push({ x: rx, y: ry, w: cardW, h: cardH });
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.96)';
+        ctx.strokeStyle = pk.color;
+        ctx.lineWidth = 1.8 + pulse * 0.9;
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, cardW, cardH, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        // Key badge [1]/[2]/[3]
+        ctx.fillStyle = pk.color;
+        ctx.beginPath();
+        ctx.roundRect(rx + 8, ry + 8, 22, 18, 6);
+        ctx.fill();
+        ctx.font = '900 11px ui-monospace, monospace';
+        ctx.fillStyle = '#06121f';
+        ctx.fillText(String(i + 1), rx + 19, ry + 17.5);
+
+        // Icon + Title + Wrapped Desc
+        ctx.font = '28px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(pk.icon, rx + cardW * 0.5, ry + 48);
+        ctx.font = '900 12px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillStyle = pk.color;
+        ctx.fillText(pk.title, rx + cardW * 0.5, ry + 82);
+
+        ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+        ctx.fillStyle = '#cbd5e1';
+        const words = pk.desc.split(' ');
+        let line = '', ly = ry + 106;
+        for (const wd of words) {
+          const test = line ? `${line} ${wd}` : wd;
+          if (ctx.measureText(test).width > cardW - 18 && line) {
+            ctx.fillText(line, rx + cardW * 0.5, ly);
+            line = wd;
+            ly += 15;
+          } else {
+            line = test;
+          }
+        }
+        if (line) ctx.fillText(line, rx + cardW * 0.5, ly);
+      }
+      state.perkDraft.rects = rects;
       ctx.restore();
     }
 
@@ -3514,6 +4103,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     toggleGroundGun,
     fireGroundBomb,
     handleCanvasTap,
+    chooseBossPerk,
     setBombKey(down) { state.bombKeyHeld = !!down; },
     setHangar(h) {
       if (h && typeof h === 'object') {
