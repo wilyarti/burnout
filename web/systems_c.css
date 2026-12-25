@@ -2,6 +2,13 @@
  * Flat rectangles, crisp 1px borders, zero radius, zero shadows, zero gradients. */
 * { box-sizing: border-box; }
 
+html, body {
+  height: auto;
+  min-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 body {
   margin: 0;
   background: var(--nk-bg);
