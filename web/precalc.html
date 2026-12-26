@@ -16,7 +16,7 @@
 <link rel="stylesheet" href="themes.css?v=20261224.275">
 <script type="module" src="theme_switcher.js?v=20261221.202"></script>
 <script type="module" src="auth_badge.js?v=20261225.298"></script>
-<script type="module" src="precalc.js?v=20261226.300"></script>
+<script type="module" src="precalc.js?v=20261226.301"></script>
 </head>
 <body>
 <main class="pc-app">
@@ -24,7 +24,7 @@
     <div class="pc-brand">
       <div class="pc-title-row">
         <h1>📐 Pre-Calculus · Y9–11 Exact Math</h1>
-        <span id="pc-mastery-pill" class="pc-pill">0 / 6 Topics Mastered</span>
+        <span id="pc-mastery-pill" class="pc-pill">0 / 7 Topics Mastered</span>
       </div>
       <p class="pc-sub">100% exact 64-bit integer &amp; rational algebra compiled from freestanding C99 to WASM — prove each step with ∴, zero JS float drift.</p>
     </div>
@@ -52,7 +52,7 @@
     <div class="pc-panel pc-problem-panel">
       <div class="pc-panel-head">
         <div class="pc-panel-title">
-          <span id="pc-active-tag" class="pc-tag">LINEAR EQUATIONS</span>
+          <span id="pc-active-tag" class="pc-tag">ALGEBRA BASICS</span>
           <span id="pc-seed-tag" class="pc-seed mono">SEED #0000</span>
         </div>
         <div class="pc-head-controls">
@@ -79,7 +79,7 @@
       <div class="pc-proof-box">
         <div class="pc-proof-head">
           <span class="pc-hint-lbl">STEP-BY-STEP WORKING (PROVE EACH LINE WITH ∴)</span>
-          <span id="pc-proof-gate" class="pc-gate mono is-locked">🔒 0 steps — add ≥ 1 verified ∴ step to unlock answer</span>
+          <span id="pc-proof-gate" class="pc-gate mono is-locked">🔒 0 steps — prove every working line with ∴ to unlock answer</span>
         </div>
 
         <div id="pc-proof-trail" class="pc-proof-trail" hidden></div>
@@ -96,7 +96,7 @@
       <!-- Gated Final Answer Row (unlocked once >= 1 `∴` step is verified) -->
       <div class="pc-input-row">
         <label class="pc-sr-only" for="pc-input">Final exact answer</label>
-        <input id="pc-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" disabled placeholder="Final answer (unlocks after ≥ 1 verified ∴ step)">
+        <input id="pc-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" disabled placeholder="Final answer (unlocks after proving every step with ∴)">
         <button id="pc-check-btn" class="pc-btn pc-btn-primary" type="button" disabled>Check Answer</button>
         <button id="pc-hint-btn" class="pc-btn" type="button">Worked Steps</button>
         <button id="pc-next-btn" class="pc-btn" type="button">New Problem →</button>
