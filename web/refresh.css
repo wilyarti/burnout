@@ -5183,3 +5183,51 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   border-color: var(--nk-border-strong);
   background: var(--nk-zebra);
 }
+
+/* === Hardware Modal Polish: Disabled + Add, Quiz Task Copy & Single-Row Ops === */
+.mt-quick-row .mt-quick-add:disabled {
+  background: var(--nk-subhead);
+  border-color: var(--nk-border);
+  color: var(--nk-text-dim);
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+  box-shadow: none;
+}
+
+.mt-quiz-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 7px 10px;
+}
+
+.mt-quiz-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mt-quiz-copy {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--nk-text);
+  padding-top: 4px;
+  border-top: 1px dashed var(--nk-border);
+}
+
+.mt-prog-inline {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.mt-prog-sel {
+  min-width: 48px;
+  padding: 0 4px;
+}
+
+.mt-prog-imm {
+  width: 58px;
+}
