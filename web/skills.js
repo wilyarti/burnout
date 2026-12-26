@@ -497,6 +497,25 @@ async function boot() {
   $('sk-sheet-close').addEventListener('click', () => { $('sk-sheet').hidden = true; });
   $('sk-sheet').addEventListener('click', (e) => { if (e.target === $('sk-sheet')) $('sk-sheet').hidden = true; });
 
+  // Reveal Admin Skill Tree & Insights link ONLY when signed in as an admin
+  fetch('/api/auth/me', { credentials: 'include' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => {
+      if (d && d.authenticated && d.user && d.user.isAdmin) {
+        const top = document.querySelector('.sk-top');
+        const themeBtn = $('sk-theme');
+        if (top && !$('sk-admin-link')) {
+          const a = el('a', 'sk-btn', '🛡️ Admin');
+          a.id = 'sk-admin-link';
+          a.href = 'admin_skills.html';
+          a.title = 'Admin-only user skill tree, Bayesian weights & weekly/monthly insights';
+          if (themeBtn) top.insertBefore(a, themeBtn);
+          else top.appendChild(a);
+        }
+      }
+    })
+    .catch(() => {});
+
   render();
 }
 

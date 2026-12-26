@@ -110,6 +110,10 @@ func main() {
 	mux.HandleFunc("GET /api/completions", srv.handleGetCompletions)
 	mux.HandleFunc("POST /api/completions", srv.handlePostCompletion)
 
+	// Admin-only user progression, decoded Bayesian weights & Skill Tree inspector
+	mux.HandleFunc("GET /api/admin/users", srv.handleAdminListUsers)
+	mux.HandleFunc("GET /api/admin/users/{id}/overview", srv.handleAdminUserOverview)
+
 	// Generic multi-game leaderboards
 	mux.HandleFunc("POST /api/scores", srv.handlePostScore)
 	mux.HandleFunc("GET /api/scores/{game}/{board}", srv.handleGetScores)

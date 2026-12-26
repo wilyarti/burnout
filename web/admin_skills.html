@@ -1,0 +1,188 @@
+<!doctype html>
+<!-- BURNOUT: Admin-Only User Skill Tree, Decoded Bayesian Weights & Weekly/Monthly Insights.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>BURNOUT · Admin Skill Tree &amp; User Insights</title>
+<meta name="theme-color" content="#ebe6de">
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261221.202"></script>
+<link rel="stylesheet" href="nk.css?v=20261221.202">
+<link rel="stylesheet" href="skills.css?v=20261226.300">
+<link rel="stylesheet" href="admin_skills.css?v=20261226.303">
+<link rel="stylesheet" href="themes.css?v=20261226.302">
+</head>
+<body>
+<header class="sk-top adm-top">
+  <a class="sk-back" href="skills.html">← Skill Tree</a>
+  <div class="sk-title-wrap">
+    <h1 class="sk-title">🛡️ Admin Skill Tree &amp; Insights</h1>
+    <div id="adm-status" class="sk-stats" aria-live="polite">Verifying admin session…</div>
+  </div>
+  <div class="adm-top-acts">
+    <button id="adm-refresh" class="sk-btn" type="button" hidden>↻ Refresh</button>
+    <button id="adm-theme" class="sk-btn" type="button" data-theme-cycle aria-label="Cycle theme">🌸 Pastel</button>
+  </div>
+</header>
+
+<!-- Admin Access Gate (shown when unauthenticated or non-admin) -->
+<section id="adm-locked" class="adm-locked" hidden>
+  <div class="adm-locked-card">
+    <h2>🔒 Admin Access Required</h2>
+    <p id="adm-locked-msg">This page is restricted to administrator accounts. Sign in with an admin account to inspect user skill trees, decoded Bayesian weights, and weekly/monthly progression.</p>
+    <div class="adm-locked-acts">
+      <a class="sk-btn adm-btn-pri" href="account.html?next=%2Fadmin_skills.html">🔐 Sign In as Admin</a>
+      <a class="sk-btn" href="games.html">← Back to Games</a>
+    </div>
+  </div>
+</section>
+
+<!-- Main Admin Workspace (only revealed after /api/admin/users returns 200 OK) -->
+<div id="adm-workspace" class="adm-workspace" hidden>
+  <!-- User Picker & Roster Strip -->
+  <section class="adm-userbar" aria-label="Select user to inspect">
+    <div class="adm-picker-row">
+      <label class="adm-lbl" for="adm-user-search">Filter</label>
+      <input id="adm-user-search" class="adm-input" type="search" placeholder="Search username or ID…" autocomplete="off">
+      <label class="adm-lbl" for="adm-user-select">User</label>
+      <select id="adm-user-select" class="adm-select"></select>
+      <span id="adm-user-count" class="adm-badge mono">0 users</span>
+    </div>
+    <div id="adm-roster" class="adm-roster" role="list" aria-label="Active users"></div>
+  </section>
+
+  <!-- Selected User Headline & Weekly / Monthly Progress Insights -->
+  <section class="adm-section" aria-label="Weekly and monthly progress insights">
+    <div class="adm-sec-head">
+      <h2 id="adm-user-heading">Select a user</h2>
+      <span id="adm-user-meta" class="adm-sub mono"></span>
+    </div>
+    <div id="adm-kpis" class="adm-kpis"></div>
+    <div class="adm-charts">
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <strong>📅 Daily Activity (Last 30 Days)</strong>
+          <span id="adm-chart30-meta" class="adm-sub mono"></span>
+        </div>
+        <div id="adm-chart-30d" class="adm-chart-host"></div>
+      </div>
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <strong>📈 Weekly Momentum (Last 8 Weeks)</strong>
+          <span id="adm-chart8w-meta" class="adm-sub mono"></span>
+        </div>
+        <div id="adm-chart-8w" class="adm-chart-host"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Decoded Bayesian Weights: A-Z Morse Matrix + Per-Game Skill Weights -->
+  <section class="adm-section" aria-label="Decoded Bayesian weights">
+    <div class="adm-sec-head">
+      <h2>🧠 Decoded Bayesian Weights (BPN1 Binary Store)</h2>
+      <span id="adm-bayes-meta" class="adm-sub mono"></span>
+    </div>
+    <div class="adm-bayes-grid">
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <strong>📡 26-Letter A–Z Morse Posteriors</strong>
+          <span id="adm-morse-summary" class="adm-sub mono"></span>
+        </div>
+        <div id="adm-morse-grid" class="sk-morse-grid"></div>
+        <div id="adm-morse-callouts" class="adm-callouts"></div>
+      </div>
+      <div class="adm-card">
+        <div class="adm-card-head">
+          <strong>🎮 Per-Game Bayesian Skill &amp; Cross-Pressure</strong>
+          <span id="adm-pressure-badge" class="adm-badge mono">1.00×</span>
+        </div>
+        <div id="adm-game-skills" class="adm-skill-bars"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive User Skill Tree DAG -->
+  <section class="adm-section" aria-label="Selected user skill tree">
+    <div class="adm-sec-head">
+      <h2>🌳 User Skill Tree</h2>
+      <span id="adm-sk-stats" class="adm-sub mono"></span>
+    </div>
+    <nav id="sk-tabs" class="sk-tabs" aria-label="Filter skill tree branch">
+      <button type="button" class="sk-tab on" data-filter="all">All</button>
+      <button type="button" class="sk-tab" data-filter="insn">RV32I (40)</button>
+      <button type="button" class="sk-tab" data-filter="refresh">Refresh</button>
+      <button type="button" class="sk-tab" data-filter="bubbles">Bubbles</button>
+      <button type="button" class="sk-tab" data-filter="bits">Bits / Grid</button>
+      <button type="button" class="sk-tab" data-filter="upgrade">Hardware</button>
+      <button type="button" class="sk-tab" data-filter="breakage">Breakages</button>
+      <button type="button" class="sk-tab" data-filter="arcade">📡 Morse &amp; Arcade</button>
+      <button type="button" class="sk-tab" data-filter="completions">🏆 Completions</button>
+    </nav>
+    <div class="sk-main">
+      <section id="sk-canvas-wrap" class="sk-canvas-wrap" aria-label="User skill tree graph">
+        <div class="sk-zoom-bar">
+          <button id="sk-zoom-out" class="sk-btn" type="button" aria-label="Zoom out">−</button>
+          <button id="sk-zoom-reset" class="sk-btn" type="button">Reset view</button>
+          <button id="sk-zoom-in" class="sk-btn" type="button" aria-label="Zoom in">+</button>
+        </div>
+        <div id="sk-svg-host" class="sk-svg-host"></div>
+      </section>
+      <section id="sk-list" class="sk-list" aria-label="Branch nodes"></section>
+    </div>
+  </section>
+
+  <!-- Per-Game Stats, Completion Codes & Recent Sessions -->
+  <section class="adm-section adm-bottom-grid" aria-label="Game stats, completion codes and recent sessions">
+    <div class="adm-card">
+      <div class="adm-card-head">
+        <strong>🏆 Games, Completions &amp; Unlock Codes</strong>
+        <span id="adm-comp-count" class="adm-sub mono">0/14</span>
+      </div>
+      <div class="adm-table-wrap">
+        <table class="adm-table">
+          <thead>
+            <tr>
+              <th>Game</th>
+              <th>Status / Code</th>
+              <th>Plays</th>
+              <th>Best</th>
+              <th>Time</th>
+            </tr>
+          </thead>
+          <tbody id="adm-games-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="adm-card">
+      <div class="adm-card-head">
+        <strong>🕒 Recent Sessions (Last 25)</strong>
+        <span id="adm-sess-count" class="adm-sub mono"></span>
+      </div>
+      <ul id="adm-sessions-list" class="adm-sess-list"></ul>
+    </div>
+  </section>
+</div>
+
+<!-- Skill Node Detail Sheet -->
+<div id="sk-sheet" class="sk-sheet" hidden>
+  <div class="sk-sheet-card" role="dialog" aria-modal="true" aria-labelledby="sk-d-title">
+    <div class="sk-sheet-head">
+      <h2 id="sk-d-title"></h2>
+      <button id="sk-sheet-close" class="sk-btn" type="button">Close</button>
+    </div>
+    <p id="sk-d-state" class="sk-d-state"></p>
+    <p id="sk-d-desc" class="sk-d-desc"></p>
+    <pre id="sk-d-enc" class="sk-d-enc" hidden></pre>
+    <p id="sk-d-req" class="sk-d-req"></p>
+    <div id="sk-d-actions" class="sk-d-actions"></div>
+  </div>
+</div>
+
+<script type="module" src="theme_switcher.js?v=20261221.202"></script>
+<script type="module" src="admin_skills.js?v=20261226.303"></script>
+</body>
+</html>

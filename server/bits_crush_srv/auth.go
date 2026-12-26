@@ -213,7 +213,9 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"authenticated": false, "user": nil})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "user": u})
+	out := *u
+	out.IsAdmin = isAdminUser(u)
+	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "user": out})
 }
 
 func (s *Server) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
