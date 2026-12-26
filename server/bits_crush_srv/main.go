@@ -121,6 +121,8 @@ func main() {
 	mux.HandleFunc("POST /api/economy/slot/spin", srv.handleSpinSlots)
 	mux.HandleFunc("POST /api/economy/powerup/use", srv.handleUsePowerup)
 	mux.HandleFunc("POST /api/economy/run/reward", srv.handleClaimRunReward)
+	mux.HandleFunc("POST /api/economy/bytes/spend", srv.handleSpendBytes)
+	mux.HandleFunc("POST /api/economy/bytes/earn", srv.handleEarnBytes)
 
 	// Wi-Fi minutes exchange (authed purchase + public monotonic ledger for GL-MT6000 hotspot)
 	mux.HandleFunc("GET /api/wifi/status", srv.handleGetWifiStatus)
@@ -477,7 +479,11 @@ func (s *Server) handlePostScore(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid game_id or board_key"})
 		return
 	}
-	if req.Score < 0 || req.Score > 1_000_000_000 {
+	maxScore := int64(1_000_000_000)
+	if req.GameID == "bits_crush" {
+		maxScore = 10_000_000
+	}
+	if req.Score < 0 || req.Score > maxScore {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "score out of bounds"})
 		return
 	}

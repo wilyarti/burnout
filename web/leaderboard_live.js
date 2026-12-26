@@ -6,14 +6,18 @@ const DEFAULT_BOARDS = [
   { key: 'bits_crush|classic',    label: '💎 Bits Crush Classic', href: 'bits_crush.html' },
   { key: 'bits_crush|morse_rx',   label: '📻 Morse RX',           href: 'bits_crush.html' },
   { key: 'bits_crush|morse_tx',   label: '📡 Morse TX',           href: 'bits_crush.html' },
+  { key: 'bits_crush|pangram',    label: '🦊 Quick Fox CW',       href: 'bits_crush.html' },
+  { key: 'bits_crush|shift',      label: '⚙️ Shift Crush',        href: 'bits_crush.html' },
   { key: 'bits_crush|echo_cw',    label: '🔊 Echo CW',            href: 'bits_crush.html' },
-  { key: 'bits_blitz|arcade',     label: '⚡ Bits Blitz',         href: 'bits.html' },
+  { key: 'bits_blitz|blitz',      label: '⚡ Bits Blitz',         href: 'bits.html' },
   { key: 'bubble_crush|stages',   label: '🫧 Bubble Crush',       href: 'bubbles.html' },
   { key: 'chains|stages',         label: '🔗 Chains',             href: 'chains.html' },
   { key: 'bridge|puzzles',        label: '🌉 Bridge',             href: 'bridge.html' },
   { key: 'bit_puzzle|stages',     label: '🧩 Bit Puzzle',         href: 'bit-puzzle.html' },
   { key: 'refresh|memtree',       label: '🔋 Refresh Campaign',   href: 'refresh.html' },
   { key: 'burnout|campaign',      label: '🗺 BURNOUT Campaign',   href: 'index.html' },
+  { key: 'systems_c|nodes',       label: '⚙️ Systems C11',        href: 'systems_c.html' },
+  { key: 'precalc|mastery',       label: '📐 Pre-Calculus',       href: 'precalc.html' },
 ];
 
 const BOARD_LABELS = Object.fromEntries(DEFAULT_BOARDS.map((b) => [b.key, b.label]));

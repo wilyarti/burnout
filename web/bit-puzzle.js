@@ -4,10 +4,10 @@
 import { loadCore } from './core.js?v=20261217.118';
 import {
   earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261225.284';
+} from './hub_economy.js?v=20261226.302';
 import {
   recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
-} from './bayes_engine.js?v=20261226.300';
+} from './bayes_engine.js?v=20261226.302';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {

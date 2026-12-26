@@ -15,7 +15,7 @@ WASM_FLAGS_256K := --target=wasm32 -std=c99 -O2 -nostdlib -ffreestanding -fvisib
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--strip-all \
   -Wl,--initial-memory=262144 -Wl,--max-memory=262144 -Wl,-z,stack-size=16384
 
-all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm web/bits_crush.wasm
+all: web/core.wasm web/refresh.wasm web/chains.wasm web/skills.wasm web/bridge.wasm web/bit_puzzle.wasm web/asm_env.wasm web/bits_crush.wasm web/precalc.wasm
 
 web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
@@ -40,6 +40,9 @@ web/asm_env.wasm: core/asm_env.c core/asm_env.h
 
 web/bits_crush.wasm: core/bits_crush.c core/bits_crush.h
 	$(CLANG) $(WASM_FLAGS_256K) -msimd128 core/bits_crush.c -o $@
+
+web/precalc.wasm: core/precalc.c
+	$(CLANG) $(WASM_FLAGS) core/precalc.c -o $@
 
 verify: tools/verify_score
 

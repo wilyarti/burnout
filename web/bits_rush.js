@@ -14,10 +14,10 @@ import {
 
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+} from './hub_economy.js?v=20261226.302';
 import {
   getCrossGameDifficulty, recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
-} from './bayes_engine.js?v=20261226.300';
+} from './bayes_engine.js?v=20261226.302';
 
 const SAVE_KEY = 'burnout_bits_blitz_v1';
 

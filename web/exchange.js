@@ -56,7 +56,7 @@ function render(data) {
     max_blocks_per_purchase: 4,
   };
 
-  const rateText = `${fmtNum(cfg.coins_per_block)} coins = ${cfg.minutes_per_block} min`;
+  const rateText = `${fmtNum(cfg.coins_per_block)} Bytes = ${cfg.minutes_per_block} min`;
   if (els.ratePill) els.ratePill.textContent = rateText;
   if (els.rateDetail) {
     const capText = cfg.daily_max_minutes > 0
@@ -79,7 +79,7 @@ function render(data) {
   const todayMins = Number(data.today_minutes || 0);
   const dailyMax = Number(cfg.daily_max_minutes || 0);
 
-  if (els.coins) els.coins.textContent = `🪙 ${fmtNum(coins)}`;
+  if (els.coins) els.coins.textContent = `⚡ ${fmtNum(coins)} B`;
   if (els.userLbl && data.user) {
     els.userLbl.textContent = `Signed in as ${data.user.username}`;
   }
@@ -128,14 +128,14 @@ function renderPackages(coins, todayMins, cfg) {
 
     const costEl = document.createElement('span');
     costEl.className = 'ex-pack-cost';
-    costEl.textContent = `🪙 ${fmtNum(cost)} coins`;
+    costEl.textContent = `⚡ ${fmtNum(cost)} B`;
 
     const noteEl = document.createElement('span');
     noteEl.className = 'ex-pack-note';
     if (overCap) {
       noteEl.textContent = 'Exceeds today’s cap';
     } else if (shortCoins) {
-      noteEl.textContent = `Need ${fmtNum(cost - coins)} more coins`;
+      noteEl.textContent = `Need ${fmtNum(cost - coins)} more Bytes`;
     } else {
       noteEl.textContent = 'Instant counter update';
     }

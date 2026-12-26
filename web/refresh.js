@@ -6,7 +6,7 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
-import { createMemTreeController } from './refresh_memtree.js?v=20261221.211';
+import { createMemTreeController } from './refresh_memtree.js?v=20261225.298';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -20,7 +20,8 @@ import {
   consumePendingBytes, syncAuthoritativeBytes, consumePendingCalm, syncDroneStress,
   recordMastery,
   reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+  reportAsmPuzzleSolved,
+} from './hub_economy.js?v=20261225.298';
 
 const REPO_ISSUES_NEW = 'https://github.com/wilyarti/burnout/issues/new';
 
@@ -422,11 +423,116 @@ function fieldTierGate() {
   return { met: true, reqFixed: 0, fixed: countRepairedMemRegions() };
 }
 
+let pendingServerBytesDelta = 0;
+let bytesFlushTimer = null;
+let bytesFlushInFlight = false;
+let lastReportedRefreshScore = 0;
+let lastReportedRefreshAt = 0;
+
+function reportRefreshActivityScore(force = false) {
+  if (!ex) return;
+  const nowMs = Date.now();
+  if (!force && (nowMs - lastReportedRefreshAt) < 15000) return;
+  const mtB = ex.mt_w_recovered_bytes ? (ex.mt_w_recovered_bytes() >>> 0) : 0;
+  const bankB = ex.rf_bank_power ? (ex.rf_bank_power() >>> 0) : 0;
+  const quests = typeof countCompletedQuests === 'function' ? countCompletedQuests() : 0;
+  const rateX10 = ex.rf_best_rate_x10 ? (ex.rf_best_rate_x10() >>> 0) : 0;
+  const score = Math.max(mtB, bankB) + quests * 150;
+  if (score <= 0 || (!force && score <= lastReportedRefreshScore)) return;
+  lastReportedRefreshScore = Math.max(lastReportedRefreshScore, score);
+  lastReportedRefreshAt = nowMs;
+  reportCloudGameResult({
+    gameId: 'refresh',
+    boardKey: 'memtree',
+    score,
+    level: quests + 1,
+    meta: { bytes: Math.max(mtB, bankB), rate_x10: rateX10, quests },
+  });
+}
+
+async function flushServerBytesEarn(useKeepalive = false) {
+  if (pendingServerBytesDelta <= 0 || bytesFlushInFlight) return;
+  const amount = Math.min(5000, pendingServerBytesDelta);
+  pendingServerBytesDelta -= amount;
+  bytesFlushInFlight = true;
+  try {
+    const resp = await fetch('/api/economy/bytes/earn', {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: !!useKeepalive,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, source: 'refresh_drone' }),
+    });
+    if (resp.ok) {
+      const d = await resp.json().catch(() => null);
+      if (d && d.economy && typeof d.economy.coins === 'number') {
+        window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
+          detail: { bytes: d.economy.coins + pendingServerBytesDelta },
+        }));
+        reportRefreshActivityScore(useKeepalive);
+      }
+    } else if (resp.status !== 401) {
+      pendingServerBytesDelta += amount;
+    }
+  } catch {
+    pendingServerBytesDelta += amount;
+  } finally {
+    bytesFlushInFlight = false;
+    if (pendingServerBytesDelta > 0 && !useKeepalive) {
+      if (bytesFlushTimer) clearTimeout(bytesFlushTimer);
+      bytesFlushTimer = setTimeout(() => flushServerBytesEarn(false), 2500);
+    }
+  }
+}
+
+function queueServerBytesEarn(delta) {
+  const n = Math.floor(Number(delta) || 0);
+  if (n <= 0) return;
+  pendingServerBytesDelta += n;
+  if (!bytesFlushTimer) {
+    bytesFlushTimer = setTimeout(() => {
+      bytesFlushTimer = null;
+      flushServerBytesEarn(false);
+    }, 2500);
+  }
+}
+
+function spendServerBytes(amount, reason = 'refresh_upgrade') {
+  const n = Math.floor(Number(amount) || 0);
+  if (n <= 0) return;
+  if (pendingServerBytesDelta >= n) {
+    pendingServerBytesDelta -= n;
+    return;
+  }
+  const netSpend = n - pendingServerBytesDelta;
+  pendingServerBytesDelta = 0;
+  fetch('/api/economy/bytes/spend', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: netSpend, reason }),
+  }).then((r) => r.ok ? r.json() : null).then((d) => {
+    if (d && d.economy && typeof d.economy.coins === 'number') {
+      window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
+        detail: { bytes: d.economy.coins + pendingServerBytesDelta },
+      }));
+    }
+  }).catch(() => {});
+}
+
+window.addEventListener('pagehide', () => flushServerBytesEarn(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushServerBytesEarn(true);
+});
+
 function syncMtBytesFromRfBank(saveNow = true) {
   if (!ex || !ex.mt_w_set_bytes) return;
   const bank = ex.rf_bank_power() >>> 0;
-  if ((ex.mt_w_recovered_bytes() >>> 0) !== bank) {
+  const prevMt = ex.mt_w_recovered_bytes() >>> 0;
+  if (prevMt !== bank) {
     ex.mt_w_set_bytes(bank);
+    if (bank < prevMt) spendServerBytes(prevMt - bank, 'refresh_upgrade');
+    else if (bank > prevMt) queueServerBytesEarn(bank - prevMt);
   }
   if (memTree) memTree.syncExternalBytes(saveNow);
 }
@@ -542,7 +648,9 @@ function stepDroneTick() {
   droneStepCount++;
   const after = ex.rf_bank_power() >>> 0;
   if (after > before && ex.mt_w_add_bytes) {
-    ex.mt_w_add_bytes(after - before);
+    const earned = after - before;
+    ex.mt_w_add_bytes(earned);
+    queueServerBytesEarn(earned);
     if (memTree) memTree.syncExternalBytes(false);
   }
   return st;
@@ -1382,7 +1490,7 @@ function renderHud() {
       : `🎯 ${QUESTS[qIdx].name}: ${QUESTS[qIdx].goal} (+${QUESTS[qIdx].reward} B)`;
   }
   const mtBytes = ex.mt_w_recovered_bytes ? ex.mt_w_recovered_bytes() : bank;
-  $('rf-upg-btn').textContent = `${mtBytes} B`;
+  $('rf-upg-btn').textContent = `⚡ ${mtBytes.toLocaleString()} B`;
   syncAuthoritativeBytes(mtBytes);
 
   $('rf-rate').textContent = fmtRate(ex.rf_rate_x10());
@@ -3190,7 +3298,9 @@ function execLabCommand(cmd) {
 
   const afterBank = ex.rf_bank_power() >>> 0;
   if (afterBank > prevBank && ex.mt_w_add_bytes) {
-    ex.mt_w_add_bytes(afterBank - prevBank);
+    const earned = afterBank - prevBank;
+    ex.mt_w_add_bytes(earned);
+    queueServerBytesEarn(earned);
     if (memTree) memTree.syncExternalBytes(true);
   }
 
@@ -5166,7 +5276,22 @@ async function boot() {
       coach?.sync();
     },
     onCoachRun: () => coach?.onRun(),
-    onCoachPurchase: (uid, cost) => coach?.onPurchase(uid, cost),
+    onCoachPurchase: (uid, cost) => {
+      coach?.onPurchase(uid, cost);
+      const spendAmt = Math.max(0, Math.floor(Number(cost) || 0));
+      if (spendAmt > 0) {
+        fetch('/api/economy/bytes/spend', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ amount: spendAmt, reason: `refresh_unlock_${uid}` }),
+        }).then((r) => r.ok ? r.json() : null).then((d) => {
+          if (d && d.economy && typeof d.economy.coins === 'number') {
+            window.dispatchEvent(new CustomEvent('burnout:bytes-update', { detail: { bytes: d.economy.coins } }));
+          }
+        }).catch(() => {});
+      }
+    },
     onCoachRegion: () => coach?.onRegionChanged(),
     onRegionRepaired: (rid, bytes, info) => {
       const mtNow = ex.mt_w_recovered_bytes();
@@ -5179,7 +5304,12 @@ async function boot() {
               : rid <= 7 ? 'hardware_io'
                 : 'simd_vector';
       recordMastery(rDomain, 24, { gameId: 'refresh', subskill: `memtree_r${rid}`, clear: true });
-      reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: mtNow, level: rid + 1, completed: true, meta: { region: rid, bytes } });
+      reportCloudGameResult({ gameId: 'refresh', boardKey: 'memtree', score: Math.max(mtNow, (rid + 1) * 150 + (bytes || 0)), level: rid + 1, completed: true, meta: { region: rid, bytes } });
+      reportAsmPuzzleSolved('refresh', `region_${rid}`, { region: rid, bytes }).then((res) => {
+        if (res && res.coins_award > 0) {
+          showBanner(`⚡ +${res.coins_award} Bytes credited to your account for repairing Region ${rid + 1}!`, true);
+        }
+      });
       const sync = syncBoardGridFromMemTree();
       if (sync.grew) telemetry.emit('board_grid_expand', { w: ex.rf_w(), h: ex.rf_h() });
       triggerBotAnim(5, 1800);
@@ -5297,6 +5427,19 @@ async function boot() {
   if (location.hash.includes('node=')) {
     workspace.setPanelOpen('memtree', true);
   }
+  window.addEventListener('burnout:bytes-synced', (ev) => {
+    const srvB = ev && ev.detail && typeof ev.detail.bytes === 'number' ? ev.detail.bytes : null;
+    if (srvB === null || !ex || !ex.mt_w_set_bytes) return;
+    const target = (srvB + pendingServerBytesDelta) >>> 0;
+    const curMt = ex.mt_w_recovered_bytes ? (ex.mt_w_recovered_bytes() >>> 0) : 0;
+    if (target !== curMt) {
+      ex.mt_w_set_bytes(target);
+      syncRfBankToMtBytes(target);
+      if (memTree) memTree.syncExternalBytes(true);
+      renderHud();
+      renderShopStrip();
+    }
+  });
   const consumeExternalHubRewards = () => {
     try {
       const notes = [];

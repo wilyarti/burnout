@@ -698,3 +698,119 @@ func isAsmLearningGame(gameID string) bool {
 		return false
 	}
 }
+
+func (s *Store) SpendBytes(userID uint32, amount uint32) (*UserEconomy, error) {
+	if amount == 0 || amount > 1_000_000 {
+		return nil, errors.New("invalid spend amount")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	e, err := s.getOrResetEconomyTx(tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if e.Coins < amount {
+		_ = tx.Commit()
+		return e, errNotEnoughCoins
+	}
+	e.Coins -= amount
+	if err := s.saveEconomyTx(tx, userID, e); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+func (s *Server) handleSpendBytes(w http.ResponseWriter, r *http.Request) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		Amount uint32 `json:"amount"`
+		Reason string `json:"reason"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Amount == 0 || req.Amount > 1_000_000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid bytes amount"})
+		return
+	}
+	econ, err := s.store.SpendBytes(u.ID, req.Amount)
+	if errors.Is(err, errNotEnoughCoins) {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "insufficient bytes", "economy": econ})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to spend bytes"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"spent":   req.Amount,
+		"economy": econ,
+	})
+}
+
+func (s *Store) EarnBytes(userID uint32, amount uint32) (*UserEconomy, error) {
+	if amount == 0 || amount > 5000 {
+		return nil, errors.New("invalid earn amount")
+	}
+	tx, err := s.db.Begin()
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+
+	e, err := s.getOrResetEconomyTx(tx, userID)
+	if err != nil {
+		return nil, err
+	}
+	e.Coins += amount
+	if err := s.saveEconomyTx(tx, userID, e); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return e, nil
+}
+
+func (s *Server) handleEarnBytes(w http.ResponseWriter, r *http.Request) {
+	if !s.allowBucket("economy", clientIP(r), 120) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		return
+	}
+	u, _ := s.currentUser(r)
+	if u == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
+		return
+	}
+	var req struct {
+		Amount uint32 `json:"amount"`
+		Source string `json:"source"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || req.Amount == 0 || req.Amount > 5000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid bytes amount (1..5000)"})
+		return
+	}
+	econ, err := s.store.EarnBytes(u.ID, req.Amount)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to credit bytes"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"earned":  req.Amount,
+		"economy": econ,
+	})
+}

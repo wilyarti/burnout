@@ -908,9 +908,13 @@ func (s *Store) GetLeaderboardOverview() (*LeaderboardOverviewResponse, error) {
 
 	hRows, err := s.db.Query(`
 		SELECT game_id, board_key, username, score, verified, created_at
-		FROM scores
-		ORDER BY created_at ASC, id ASC
-		LIMIT 2000`)
+		FROM (
+			SELECT id, game_id, board_key, username, score, verified, created_at
+			FROM scores
+			ORDER BY id DESC
+			LIMIT 20000
+		) recent
+		ORDER BY created_at ASC, id ASC`)
 	if err != nil {
 		return nil, err
 	}

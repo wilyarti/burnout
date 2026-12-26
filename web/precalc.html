@@ -1,0 +1,137 @@
+<!doctype html>
+<!-- BURNOUT: Pre-Calculus & Y9-11 Algebra Exact-Math Trainer (Freestanding C99 -> WASM).
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="pastel">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0d1324">
+<title>BURNOUT · Pre-Calculus (Y9–11 Exact Math)</title>
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261225.289"></script>
+<link rel="stylesheet" href="nk.css?v=20261224.275">
+<link rel="stylesheet" href="precalc.css?v=20261225.294">
+<link rel="stylesheet" href="themes.css?v=20261224.275">
+<script type="module" src="theme_switcher.js?v=20261221.202"></script>
+<script type="module" src="auth_badge.js?v=20261225.298"></script>
+<script type="module" src="precalc.js?v=20261226.301"></script>
+</head>
+<body>
+<main class="pc-app">
+  <header class="pc-top">
+    <div class="pc-brand">
+      <div class="pc-title-row">
+        <h1>📐 Pre-Calculus · Y9–11 Exact Math</h1>
+        <span id="pc-mastery-pill" class="pc-pill">0 / 7 Topics Mastered</span>
+      </div>
+      <p class="pc-sub">100% exact 64-bit integer &amp; rational algebra compiled from freestanding C99 to WASM — prove each step with ∴, zero JS float drift.</p>
+    </div>
+    <div class="pc-acts">
+      <a class="pc-btn pc-btn-primary" href="refresh.html?v=20261225.293">⚡ Refresh Vault</a>
+      <a class="pc-btn" href="games.html?v=20261225.294">🎮 Games Hub</a>
+      <a class="pc-btn" href="systems_c.html?v=20261225.291">⚙️ Systems C</a>
+      <a class="pc-btn mono" data-bytes-badge href="exchange.html?v=20261225.296" title="Account Bytes (spend in Refresh Vault or Wi-Fi Exchange)">⚡ 0 B</a>
+      <a class="pc-btn" data-account-link href="account.html?next=%2Fprecalc.html">🔐 Account</a>
+      <button id="pc-theme-btn" class="pc-btn" type="button" data-theme-cycle data-theme-prefix="Theme: ">Theme: Pastel</button>
+    </div>
+  </header>
+
+  <div id="pc-banner" class="pc-banner" role="status" aria-live="polite" hidden></div>
+
+  <section class="pc-topics-wrap" aria-label="Pre-Calculus topic modules">
+    <div class="pc-sec-head">
+      <h2>📚 Curriculum Modules (Y9–11)</h2>
+      <span class="pc-meta">Solve 5 problems in any module to master it and earn first-time-solve Bytes</span>
+    </div>
+    <div id="pc-topics" class="pc-topics"></div>
+  </section>
+
+  <section class="pc-workspace" aria-label="Active math problem">
+    <div class="pc-panel pc-problem-panel">
+      <div class="pc-panel-head">
+        <div class="pc-panel-title">
+          <span id="pc-active-tag" class="pc-tag">ALGEBRA BASICS</span>
+          <span id="pc-seed-tag" class="pc-seed mono">SEED #0000</span>
+        </div>
+        <div class="pc-head-controls">
+          <button id="pc-ref-btn" class="pc-btn pc-btn-sm" type="button" aria-expanded="false">ƒ Formulas</button>
+          <div class="pc-level-bar" role="group" aria-label="Year level difficulty">
+            <button class="pc-lvl is-on" type="button" data-level="0">Y9 Core</button>
+            <button class="pc-lvl" type="button" data-level="1">Y10 Extended</button>
+            <button class="pc-lvl" type="button" data-level="2">Y11 Pre-Calc</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pc-ref-box" class="pc-ref-box" hidden>
+        <div class="pc-hint-lbl">MODULE FORMULA SHEET</div>
+        <div id="pc-ref-list" class="pc-ref-list"></div>
+      </div>
+
+      <div class="pc-formula-screen">
+        <div id="pc-prompt" class="pc-prompt-lbl">Loading C99 WASM solver...</div>
+        <div id="pc-formula" class="pc-formula-view" aria-live="polite"></div>
+      </div>
+
+      <!-- Step-by-Step Algebraic Proof Pad (`∴` verifier in C99 WASM) -->
+      <div class="pc-proof-box">
+        <div class="pc-proof-head">
+          <span class="pc-hint-lbl">STEP-BY-STEP WORKING (PROVE EACH LINE WITH ∴)</span>
+          <span id="pc-proof-gate" class="pc-gate mono is-locked">🔒 0 steps — prove every working line with ∴ to unlock answer</span>
+        </div>
+
+        <div id="pc-proof-trail" class="pc-proof-trail" hidden></div>
+
+        <div class="pc-input-row">
+          <label class="pc-sr-only" for="pc-step-input">Algebraic derivation step</label>
+          <input id="pc-step-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" placeholder="Write next equation step (e.g. -3x = 21) and click ∴">
+          <button id="pc-step-btn" class="pc-btn pc-btn-primary pc-therefore-btn" type="button" title="Prove that LHS = RHS is algebraically valid">∴ Step</button>
+        </div>
+
+        <div id="pc-step-feedback" class="pc-feedback" role="status" aria-live="polite" hidden></div>
+      </div>
+
+      <!-- Gated Final Answer Row (unlocked once >= 1 `∴` step is verified) -->
+      <div class="pc-input-row">
+        <label class="pc-sr-only" for="pc-input">Final exact answer</label>
+        <input id="pc-input" class="pc-input mono" type="text" autocomplete="off" spellcheck="false" disabled placeholder="Final answer (unlocks after proving every step with ∴)">
+        <button id="pc-check-btn" class="pc-btn pc-btn-primary" type="button" disabled>Check Answer</button>
+        <button id="pc-hint-btn" class="pc-btn" type="button">Worked Steps</button>
+        <button id="pc-next-btn" class="pc-btn" type="button">New Problem →</button>
+      </div>
+
+      <div id="pc-preview-row" class="pc-preview-row" hidden>
+        <span class="pc-preview-lbl mono">INPUT PREVIEW:</span>
+        <span id="pc-preview-math" class="pc-preview-math"></span>
+      </div>
+
+      <div id="pc-feedback" class="pc-feedback" role="status" aria-live="polite" hidden></div>
+
+      <div id="pc-hint-box" class="pc-hint-box" hidden>
+        <div class="pc-hint-lbl">EXACT DERIVATION (C99 SOLVER)</div>
+        <div id="pc-hint-steps" class="pc-hint-steps"></div>
+      </div>
+
+      <div class="pc-stats-bar mono">
+        <span>Module: <strong id="pc-mod-prog">0 / 5</strong></span>
+        <span>Streak: <strong id="pc-streak">0</strong></span>
+        <span>Session: <strong id="pc-session">0 / 0</strong></span>
+        <span id="pc-engine-badge">WASM: 64-bit exact rat_t + ∴ lexer</span>
+      </div>
+    </div>
+
+    <div id="pc-viz-panel" class="pc-panel pc-viz-panel" hidden>
+      <div class="pc-panel-head">
+        <span id="pc-viz-title" class="pc-tag">LIVE PLOT</span>
+        <span id="pc-viz-note" class="pc-meta mono">Exact integer coordinates</span>
+      </div>
+      <div class="pc-canvas-wrap">
+        <canvas id="pc-canvas" width="420" height="320" aria-label="Mathematical plot"></canvas>
+      </div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

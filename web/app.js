@@ -15,15 +15,15 @@ import { createGrid } from './grid.js?v=20261215.23';
 import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
 import { createWorld, createPlatformer } from './world.js?v=20261221.213';
-import { createMiniGames } from './minigames.js?v=20261217.118';
+import { createMiniGames } from './minigames.js?v=20261225.298';
 import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261221.213';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
-  earnSharedBytes, recordMastery, mountSharedStatusPill, reportAsmPuzzleSolved,
-} from './hub_economy.js?v=20261225.284';
+  earnSharedBytes, recordMastery, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
+} from './hub_economy.js?v=20261226.302';
 import {
   recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
-} from './bayes_engine.js?v=20261226.300';
+} from './bayes_engine.js?v=20261226.302';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -158,6 +158,14 @@ function recordLearnedPuzzle(p) {
     const ch = ex ? Math.max(0, Math.min(10, ex.puzzle_chapter(p) | 0)) : 0;
     const rewardBytes = 20 + ch * 8;
     reportAsmPuzzleSolved('campaign', `p_${p}`, { chapter: ch });
+    reportCloudGameResult({
+      gameId: 'burnout',
+      boardKey: 'campaign',
+      score: set.size * 100 + rewardBytes,
+      level: ch + 1,
+      completed: true,
+      meta: { puzzle: p, chapter: ch, solved: set.size },
+    });
     earnSharedBytes(rewardBytes, 'campaign', {
       idempotencyKey: `campaign:p_${p}`,
       clear: true,

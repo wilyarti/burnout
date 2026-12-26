@@ -11,7 +11,7 @@ import {
 } from './bubbles_engine.js?v=20261215.46';
 import {
   addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
-} from './hub_economy.js?v=20261224.275';
+} from './hub_economy.js?v=20261225.298';
 import {
   getCrossGameDifficulty, recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
 } from './bayes_engine.js?v=20261226.300';

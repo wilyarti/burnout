@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261221.213';
+import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261225.298';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
 import { recordLevelUnlock, markGameCompleted } from './bayes_engine.js?v=20261226.300';
 

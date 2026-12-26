@@ -575,6 +575,77 @@ export function reportCloudGameResult({
   }
 }
 
+let hubServerBytesQueue = 0;
+let hubServerBytesSource = 'hub_game';
+let hubServerBytesTimer = null;
+let hubServerBytesInFlight = false;
+
+async function flushHubServerBytesEarn(useKeepalive = false) {
+  if (hubServerBytesQueue <= 0 || hubServerBytesInFlight || typeof fetch !== 'function') return;
+  const amount = Math.min(5000, hubServerBytesQueue);
+  const source = hubServerBytesSource || 'hub_game';
+  hubServerBytesQueue -= amount;
+  hubServerBytesInFlight = true;
+  try {
+    const resp = await fetch('/api/economy/bytes/earn', {
+      method: 'POST',
+      credentials: 'include',
+      keepalive: !!useKeepalive,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, source }),
+    });
+    if (resp.ok) {
+      const d = await resp.json().catch(() => null);
+      if (d && d.economy && typeof d.economy.coins === 'number') {
+        const st = loadHubState();
+        st.bytes.pending = Math.max(0, Math.floor(st.bytes.pending - amount));
+        if (st.bytes.pending === 0) st.bytes.pendingSources = {};
+        st.bytes.knownBank = Math.max(0, Math.floor(d.economy.coins));
+        persistHubState(st);
+        try {
+          window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
+            detail: { bytes: d.economy.coins + hubServerBytesQueue, award: amount, source },
+          }));
+        } catch {}
+      }
+    } else if (resp.status !== 401) {
+      hubServerBytesQueue += amount;
+    }
+  } catch {
+    hubServerBytesQueue += amount;
+  } finally {
+    hubServerBytesInFlight = false;
+    if (hubServerBytesQueue > 0 && !useKeepalive) {
+      if (hubServerBytesTimer) clearTimeout(hubServerBytesTimer);
+      hubServerBytesTimer = setTimeout(() => {
+        hubServerBytesTimer = null;
+        flushHubServerBytesEarn(false);
+      }, 1500);
+    }
+  }
+}
+
+function queueHubServerBytesEarn(amount, source) {
+  const n = Math.max(0, Math.floor(Number(amount) || 0));
+  if (n <= 0 || typeof fetch !== 'function') return;
+  hubServerBytesQueue += n;
+  if (source) hubServerBytesSource = String(source).slice(0, 48);
+  if (hubServerBytesTimer) clearTimeout(hubServerBytesTimer);
+  hubServerBytesTimer = setTimeout(() => {
+    hubServerBytesTimer = null;
+    flushHubServerBytesEarn(false);
+  }, 350);
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => flushHubServerBytesEarn(true));
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushHubServerBytesEarn(true);
+    });
+  }
+}
+
 export function earnSharedBytes(amount, gameId, opts = {}) {
   const pts = Math.max(0, Math.floor(Number(amount) || 0));
   const st = loadHubState();
@@ -597,6 +668,7 @@ export function earnSharedBytes(amount, gameId, opts = {}) {
   if (opts.clear) g.clears += 1;
   pushLog(st, { kind: 'bytes', gameId: src, amount: pts, label: opts.label || `+${pts} B` });
   persistHubState(st);
+  queueHubServerBytesEarn(pts, src);
   return { awarded: pts, alreadyClaimed: false, total: Math.floor(st.bytes.knownBank + st.bytes.pending) };
 }
 
@@ -910,6 +982,8 @@ export function mountSharedStatusPill(anchorEl, opts = {}) {
   render();
   const onUpdate = () => render();
   window.addEventListener('burnout:hub-update', onUpdate);
+  window.addEventListener('burnout:bytes-synced', onUpdate);
+  window.addEventListener('burnout:bytes-update', onUpdate);
   window.addEventListener('storage', onUpdate);
   window.addEventListener('focus', onUpdate);
 
@@ -921,10 +995,10 @@ export function mountSharedStatusPill(anchorEl, opts = {}) {
   return { el: link, refresh: render };
 }
 
-export function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
-  if (!gameId || !itemId || MORSE_ISOLATED_GAMES.has(gameId)) return;
+export async function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
+  if (!gameId || !itemId || MORSE_ISOLATED_GAMES.has(gameId)) return null;
   try {
-    fetch('/api/progress', {
+    const resp = await fetch('/api/progress', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -936,6 +1010,17 @@ export function reportAsmPuzzleSolved(gameId, itemId, meta = null) {
           meta: meta || undefined,
         }],
       }),
-    }).catch(() => {});
-  } catch {}
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json().catch(() => null);
+    if (data && (data.economy || data.coins_award > 0)) {
+      const coins = data.economy && typeof data.economy.coins === 'number' ? data.economy.coins : undefined;
+      const evDetail = { bytes: coins, coins, award: Number(data.coins_award || 0), gameId, itemId };
+      window.dispatchEvent(new CustomEvent('burnout:bytes-update', { detail: evDetail }));
+      window.dispatchEvent(new CustomEvent('burnout:coins-update', { detail: evDetail }));
+    }
+    return data;
+  } catch {
+    return null;
+  }
 }

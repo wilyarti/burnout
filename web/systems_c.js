@@ -1,9 +1,10 @@
 /* BURNOUT: Track 3 Systems C11 — Interactive Pilot (3 Nodes + Live Visualizers + Cloud Progress)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
-import { fetchCloudProgress, upsertCloudProgress } from './cloud_auth.js?v=20261222.232';
+import { fetchCloudProgress } from './cloud_auth.js?v=20261222.232';
+import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261226.302';
 import {
   recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
-} from './bayes_engine.js?v=20261226.300';
+} from './bayes_engine.js?v=20261226.302';
 
 const STORAGE_KEY = 'burnout_systems_c_v1';
 
@@ -294,15 +295,13 @@ async function syncNodeSolved(node) {
       meta: { nodes: solvedCount },
     });
   }
-  const ok = await upsertCloudProgress([{
-    game_id: 'systems_c',
-    item_id: node.id,
-    status: 'solved',
-    attempts: 1,
-  }]);
-  showBanner(ok
-    ? `✅ ${node.title} mastered! Progress synced (first-time-solve coins credited if signed in).`
-    : `✅ ${node.title} mastered locally! Sign in via Account to earn first-time-solve coins.`);
+  const res = await reportAsmPuzzleSolved('systems_c', node.id, { title: node.title });
+  const awarded = res ? Number(res.coins_award || 0) : 0;
+  showBanner(awarded > 0
+    ? `⚡ ${node.title} mastered! +${awarded} Bytes credited to your account.`
+    : res
+      ? `✅ ${node.title} mastered and synced to your account.`
+      : `✅ ${node.title} mastered locally! Sign in via Account to earn account Bytes.`);
 }
 
 function nodeQCount(node) {
@@ -644,11 +643,25 @@ function renderStage() {
       ob.addEventListener('click', () => {
         appState.picked[key] = oi;
         if (oi === q.answer) {
+          const isNewQ = !appState.solvedQ[key];
           appState.solvedQ[key] = true;
           saveLocal();
+          if (isNewQ) {
+            earnSharedBytes(25, 'systems_c', { idempotencyKey: `systems_c:${key}`, clear: true, label: `Systems C ${node.id} (${q.id})` });
+          }
           if (nodeQCount(node) === node.questions.length) {
             syncNodeSolved(node);
           }
+          const totalQ = Object.values(appState.solvedQ).filter(Boolean).length;
+          const totalNodes = Object.values(appState.solvedNodes).filter(Boolean).length;
+          reportCloudGameResult({
+            gameId: 'systems_c',
+            boardKey: 'nodes',
+            score: totalQ * 100 + totalNodes * 250,
+            level: totalNodes + 1,
+            completed: totalNodes >= PILOT_NODES.length,
+            meta: { node: node.id, solvedQ: totalQ, solvedNodes: totalNodes },
+          });
         }
         renderAll();
       });

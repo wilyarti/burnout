@@ -6,7 +6,7 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261226.300';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261226.302';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
 import { createMorseIcrTrainer } from './morse_icr.js?v=20261226.300';
 import { createEchoCwEngine } from './echo_cw.js?v=20261226.300';
@@ -17,7 +17,7 @@ import {
 } from './bayes_engine.js?v=20261226.300';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261226.300';
+const WASM_URL = './bits_crush.wasm?v=20261226.302';
 const MP_PARAMS = new URLSearchParams(window.location.search);
 const IS_MP_CHILD = MP_PARAMS.get('mp') === '1';
 const MP_SLOT = MP_PARAMS.get('slot') === '2' ? 2 : 1;
@@ -296,6 +296,24 @@ const STARTER_PWR = [1, 1, 1, 0];
 let pwrView = null;
 let serverEconomyState = null;
 let serverEconomyAuthed = false;
+let gameOverRecordedForRun = false;
+let hangarSpendInFlight = false;
+
+function isDingbatServerRoot() {
+  try {
+    const h = String(window.location.hostname || '').toLowerCase();
+    return h === 'dingbat.app' || h.endsWith('.dingbat.app');
+  } catch {
+    return false;
+  }
+}
+
+function getAvailableCoins() {
+  if (isDingbatServerRoot()) {
+    return serverEconomyState ? (Math.max(0, serverEconomyState.coins | 0) >>> 0) : 0;
+  }
+  return saveView ? (saveView[2] >>> 0) : 0;
+}
 let localPwrCache = STARTER_PWR.slice();
 let crateLocalTaps = 0;
 let crateLastTapMs = 0;
@@ -352,6 +370,7 @@ function applyServerEconomy(econ, shouldPersist = true) {
   syncHudAndKeys();
   if ($('bcx-loot-modal') && !$('bcx-loot-modal').hidden) syncLootModal();
   if ($('bcx-slot-modal') && !$('bcx-slot-modal').hidden) syncSlotsModal();
+  if ($('bcx-hangar-modal') && !$('bcx-hangar-modal').hidden) renderHangar();
 }
 
 async function fetchServerEconomy() {
@@ -1638,6 +1657,7 @@ function startActiveModeRun(seed) {
     startMusicLoop();
     return;
   }
+  gameOverRecordedForRun = false;
   W.bcw_start_run();
   runCompletionFired = false;
   prevBayesLevel = W.bcw_level ? (W.bcw_level() | 0) : 1;
@@ -2205,11 +2225,17 @@ function syncHudAndKeys() {
 
   syncPianoKeys();
 
-  // Handle transition into Game Over
-  if (phase === PHASE_OVER && prevPhase !== PHASE_OVER) {
+  // Mirror authoritative server coin balance on dingbat.app so local Classic/SHIFT coins never inflate HUD
+  if (isDingbatServerRoot() && serverEconomyState && saveView) {
+    saveView[2] = Math.max(0, (serverEconomyState.coins | 0)) >>> 0;
+  }
+
+  // Handle transition into Game Over (update prevPhase FIRST to prevent recursive re-entry)
+  const enteredGameOver = phase === PHASE_OVER && prevPhase !== PHASE_OVER;
+  prevPhase = phase;
+  if (enteredGameOver) {
     showGameOverModal();
   }
-  prevPhase = phase;
 }
 
 let onlineOverlayReturnToLobby = false;
@@ -2235,9 +2261,12 @@ function showGameOverModal(mpOutcome) {
     if (lv > saveView[1]) saveView[1] = lv >>> 0;
   }
   persistWasmSave();
-  if (!mpOutcome || !mpOutcome.skipRecord) {
+  if ((!mpOutcome || !mpOutcome.skipRecord) && !gameOverRecordedForRun) {
+    gameOverRecordedForRun = true;
     const modeNames = ['classic', 'morse_tx', 'shift', 'morse_rx', 'pangram', 'sky_strike', 'echo_cw'];
-    const bKey = skyMode ? 'sky_strike' : (modeNames[currentUiMode] || `mode_${currentUiMode}`);
+    const wasmMode = W ? (W.bcw_game_mode() | 0) : currentUiMode;
+    const effectiveMode = skyMode ? MODE_SKY_STRIKE : (isEchoMode() ? MODE_ECHO : wasmMode);
+    const bKey = skyMode ? 'sky_strike' : (modeNames[effectiveMode] || `mode_${effectiveMode}`);
     if (!skyMode && score > 0) {
       reportBitsCrushRun(bKey, score, lv, maxCombo, !!(mpOutcome && mpOutcome.outcome === 'win'), {
         bosses: bosses | 0,
@@ -4654,6 +4683,9 @@ async function boot() {
   typedPtrU8 = W.bcw_typed_ptr();
 
   hydrateSaveIntoWasm();
+  if (MP_INIT_MODE === null && W) {
+    currentUiMode = Math.max(0, Math.min(4, W.bcw_game_mode() | 0));
+  }
   fetchServerEconomy();
   if (MP_INIT_MODE !== null && Number.isFinite(MP_INIT_MODE)) {
     if (IS_MP_CHILD) {
@@ -6767,9 +6799,38 @@ function saveHangar() {
   skyStrike.setHangar(hangarState);
 }
 
-function spendCoins(cost) {
-  if (!saveView || (saveView[2] >>> 0) < cost) return false;
-  saveView[2] = ((saveView[2] >>> 0) - cost) >>> 0;
+async function spendCoins(cost, reason = 'sky_hangar') {
+  const amt = Math.max(0, Math.floor(Number(cost) || 0));
+  if (amt <= 0) return true;
+  if (isDingbatServerRoot()) {
+    if (hangarSpendInFlight || !serverEconomyAuthed || !serverEconomyState) return false;
+    if ((serverEconomyState.coins >>> 0) < amt) return false;
+    const apiBase = getServerBaseUrl();
+    if (!apiBase) return false;
+    hangarSpendInFlight = true;
+    try {
+      const resp = await fetch(`${apiBase}/api/economy/bytes/spend`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: amt, reason: String(reason || 'sky_hangar').slice(0, 64) }),
+      });
+      if (!resp.ok) return false;
+      const data = await resp.json().catch(() => null);
+      if (!data || !data.economy) return false;
+      applyServerEconomy(data.economy, true);
+      window.dispatchEvent(new CustomEvent('burnout:bytes-update', {
+        detail: { bytes: data.economy.coins, coins: data.economy.coins },
+      }));
+      return true;
+    } catch {
+      return false;
+    } finally {
+      hangarSpendInFlight = false;
+    }
+  }
+  if (!saveView || (saveView[2] >>> 0) < amt) return false;
+  saveView[2] = ((saveView[2] >>> 0) - amt) >>> 0;
   persistWasmSave();
   syncHudAndKeys();
   return true;
@@ -6825,12 +6886,24 @@ function makeHgCard(title, desc, btnLabel, disabled, equipped, swatchColor, onCl
 }
 
 function renderHangar() {
-  const coins = saveView ? (saveView[2] >>> 0) : 0;
+  const serverOnly = isDingbatServerRoot();
+  const coins = getAvailableCoins();
+  const canSpend = !serverOnly || (serverEconomyAuthed && !!serverEconomyState);
   const coinsEl = $('bcx-hangar-coins');
-  if (coinsEl) coinsEl.textContent = `🪙 ${coins.toLocaleString()}`;
+  if (coinsEl) {
+    coinsEl.textContent = serverOnly && !serverEconomyAuthed
+      ? '🔐 Sign in to spend'
+      : `🪙 ${coins.toLocaleString()}`;
+  }
   const body = $('bcx-hangar-body');
   if (!body) return;
   body.innerHTML = '';
+  if (serverOnly && !serverEconomyAuthed) {
+    const note = document.createElement('div');
+    note.className = 'bcx-hg-sec';
+    note.textContent = '🔐 Server-verified economy active on dingbat.app — sign in to spend account coins.';
+    body.appendChild(note);
+  }
 
   document.querySelectorAll('.bcx-hangar-tab').forEach((t) => {
     t.classList.toggle('is-active', t.dataset.htab === hangarTab);
@@ -6843,9 +6916,9 @@ function renderHangar() {
       const owned = hangarState.ownedPlanes.includes(pl.id);
       const eq = hangarState.plane === pl.id;
       const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${pl.cost.toLocaleString()}`);
-      grid.appendChild(makeHgCard(pl.name, pl.desc, lbl, eq || (!owned && coins < pl.cost), eq, '', () => {
+      grid.appendChild(makeHgCard(pl.name, pl.desc, lbl, eq || (!owned && (!canSpend || coins < pl.cost)), eq, '', async () => {
         if (owned) { hangarState.plane = pl.id; saveHangar(); renderHangar(); }
-        else if (spendCoins(pl.cost)) { hangarState.ownedPlanes.push(pl.id); hangarState.plane = pl.id; saveHangar(); renderHangar(); }
+        else if (await spendCoins(pl.cost, `sky_plane_${pl.id}`)) { hangarState.ownedPlanes.push(pl.id); hangarState.plane = pl.id; saveHangar(); renderHangar(); }
       }, null, pl.sprite));
     }
     body.appendChild(grid);
@@ -6874,8 +6947,8 @@ function renderHangar() {
           ? `🔒 REQ: ${reqSkill ? reqSkill.name : sk.req.id} R${sk.req.rank}`
           : (maxed ? '✓ MAXED' : `UPGRADE · 🪙 ${cost.toLocaleString()}`);
         const titleStr = sk.icon ? `${sk.icon} ${sk.name} (${rank}/${max})` : `${sk.name} (${rank}/${max})`;
-        const card = makeHgCard(titleStr, sk.desc, lbl, !reqMet || maxed || coins < cost, maxed, '', () => {
-          if (reqMet && !maxed && spendCoins(cost)) {
+        const card = makeHgCard(titleStr, sk.desc, lbl, !reqMet || maxed || !canSpend || coins < cost, maxed, '', async () => {
+          if (reqMet && !maxed && await spendCoins(cost, `sky_skill_${sk.id}_r${rank + 1}`)) {
             hangarState.skills[sk.id] = rank + 1;
             saveHangar();
             renderHangar();
@@ -6911,9 +6984,9 @@ function renderHangar() {
         const sw = it.color || (it.colors ? it.colors[0] : '');
         const desc = it.desc || (it.label ? `Tag: ${it.label}` : (it.colors ? 'Custom exhaust bloom' : 'Animated ship aura'));
         const lbl = eq ? '✓ EQUIPPED' : (owned ? 'EQUIP' : `🪙 ${it.cost.toLocaleString()}`);
-        grid.appendChild(makeHgCard(it.name, desc, lbl, eq || (!owned && coins < it.cost), eq, sw, () => {
+        grid.appendChild(makeHgCard(it.name, desc, lbl, eq || (!owned && (!canSpend || coins < it.cost)), eq, sw, async () => {
           if (owned) { hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
-          else if (spendCoins(it.cost)) { hangarState[sec.ownedKey].push(it.id); hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
+          else if (await spendCoins(it.cost, `sky_${sec.key}_${it.id}`)) { hangarState[sec.ownedKey].push(it.id); hangarState[sec.eqKey] = it.id; saveHangar(); renderHangar(); }
         }));
       }
       body.appendChild(grid);
@@ -6930,6 +7003,9 @@ function openHangarModal() {
   renderHangar();
   const m = $('bcx-hangar-modal');
   if (m) m.hidden = false;
+  if (isDingbatServerRoot()) {
+    fetchServerEconomy().then(() => renderHangar());
+  }
 }
 
 function closeHangarModal() {

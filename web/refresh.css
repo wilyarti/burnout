@@ -1721,8 +1721,9 @@ details.mt-addr-details[open] .mt-addr-sum-val {
  * ============================================================================ */
 .rf-hw-modal-card {
   width: min(980px, 100%);
-  height: min(860px, calc(100dvh - 18px));
-  max-height: calc(100dvh - 18px);
+  height: auto;
+  min-height: min(440px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
 }
 
 .rf-hw-modal-head {
