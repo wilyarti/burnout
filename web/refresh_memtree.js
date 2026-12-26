@@ -1578,13 +1578,20 @@ export function createMemTreeController({
       hintBtn.type = 'button';
       hintBtn.setAttribute('aria-expanded', hwCleanHintOpen ? 'true' : 'false');
       const eduCard = h('div', 'mt-edu-card' + (hwCleanHintOpen ? ' is-hint-open' : ''));
-      const r1 = h('div', 'mt-edu-row');
-      r1.append(h('span', 'mt-edu-lbl', 'Hardware'), h('span', 'mt-edu-txt', edu.hw));
       const r2 = h('div', 'mt-edu-row');
       r2.append(h('span', 'mt-edu-lbl', 'How it works'), h('span', 'mt-edu-txt', edu.rule));
       const r3 = h('div', 'mt-edu-row');
       r3.append(h('span', 'mt-edu-lbl', 'How to solve'), h('span', 'mt-edu-txt mono', edu.how));
-      eduCard.append(r1, r2, r3);
+      eduCard.append(r2, r3);
+      if (rid === 3) {
+        const rReg = h('div', 'mt-edu-row');
+        rReg.append(h('span', 'mt-edu-lbl', 'Registers'), h('span', 'mt-edu-txt mono', 'a0 = RAM address (do not overwrite) · t0 = temp register for your value'));
+        eduCard.appendChild(rReg);
+      } else if (rid >= 4 && rid <= 9) {
+        const rReg = h('div', 'mt-edu-row');
+        rReg.append(h('span', 'mt-edu-lbl', 'Registers'), h('span', 'mt-edu-txt mono', 'a0 = RAM ptr (+4/row) · a2 = rows left (-1/row) · t0/t1 = temp'));
+        eduCard.appendChild(rReg);
+      }
       hintBtn.addEventListener('click', () => {
         hwCleanHintOpen = !hwCleanHintOpen;
         eduCard.classList.toggle('is-hint-open', hwCleanHintOpen);
@@ -1624,22 +1631,45 @@ export function createMemTreeController({
       };
     }
 
-    // Multi-Question Verification Quiz Progress Strip
+    // Multi-Question Verification Quiz Progress Strip + Plain-English Question Copy
     if (ex.mt_w_quiz_total) {
       const qTot = ex.mt_w_quiz_total(rid);
       const qStep = isRepaired ? qTot : ex.mt_w_quiz_step(rid);
       const mistakes = ex.mt_w_quiz_mistakes ? ex.mt_w_quiz_mistakes(rid) : 0;
       const qBar = h('div', 'mt-quiz-bar' + (isRepaired ? ' is-done' : ''));
+      const qTop = h('div', 'mt-quiz-top');
       const left = h('strong', '', isRepaired
         ? `✓ Repaired (${qTot}/${qTot} · repeat runs pay 0 B)`
-        : `Verification Quiz · Question ${Math.min(qStep + 1, qTot)} of ${qTot}`);
+        : `Question ${Math.min(qStep + 1, qTot)} of ${qTot}`);
       const dots = h('div', 'mt-quiz-dots');
       for (let q = 0; q < qTot; q++) {
         const cls = q < qStep ? ' is-pass' : (q === qStep && !isRepaired ? ' is-cur' : '');
         dots.appendChild(h('span', 'mt-qdot mono' + cls, q < qStep ? '✓' : String(q + 1)));
       }
       const meta = h('span', 'mt-quiz-meta mono', `Retries: ${mistakes} (free)`);
-      qBar.append(left, dots, meta);
+      qTop.append(left, dots, meta);
+      qBar.appendChild(qTop);
+
+      if (!isRepaired && ex.mt_w_bad && ex.mt_w_good) {
+        const mask = bits >= 32 ? 0xFFFFFFFF : ((1 << bits) - 1);
+        const bad0 = (ex.mt_w_bad(0) >>> 0) & mask;
+        const good0 = (ex.mt_w_good(0) >>> 0) & mask;
+        const hexW = bits <= 4 ? 1 : (bits <= 8 ? 2 : (bits <= 16 ? 4 : 8));
+        const fmtHex = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(hexW, '0');
+        const fmtBin = (v) => (v >>> 0).toString(2).padStart(bits, '0');
+        let taskCopy = '';
+        if (rid <= 2) {
+          const valDesc = bits <= 8
+            ? `${fmtHex(bad0)} (${bad0}, bin ${fmtBin(bad0)}) → ${fmtHex(good0)} (${good0}, bin ${fmtBin(good0)})`
+            : `${fmtHex(bad0)} → ${fmtHex(good0)}`;
+          taskCopy = `Change register a0 from ${valDesc}.`;
+        } else if (rid === 3) {
+          taskCopy = `RAM at 0(a0) holds ${fmtHex(bad0)} (${bad0}). Load it into t0, turn it into ${fmtHex(good0)} (${good0}), and store t0 back to 0(a0). Keep a0 as the address.`;
+        } else {
+          taskCopy = `Fix all ${rows} RAM rows starting at 0(a0) using loop counter a2 = ${rows} (Row 0: ${fmtHex(bad0)} → ${fmtHex(good0)}).`;
+        }
+        qBar.appendChild(h('div', 'mt-quiz-copy', taskCopy));
+      }
       regionBoxEl.appendChild(qBar);
     }
 
@@ -1846,13 +1876,14 @@ export function createMemTreeController({
             ? [5, 10] // Single Cell R/W: t0 (temp byte) & a0 (cell address)
             : [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1];
         const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
-        const regOptLabel = (r) => {
+        const regRoleTip = (r) => {
           const nm = REG_LABELS[r] || `x${r}`;
           if (rid <= 2) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
-          if (rid === 3) return r === 10 ? 'a0 (RAM addr)' : (r === 5 ? 't0 (temp reg)' : nm);
+          if (rid === 3) return r === 10 ? 'a0 (RAM address)' : (r === 5 ? 't0 (temp register)' : nm);
           const role = LOOP_REG_ROLES[nm];
           return role ? `${nm} (${role})` : nm;
         };
+        const regOptLabel = (r) => REG_LABELS[r] || `x${r}`;
         for (let i = 0; i < pLen; i++) {
           const isPc = i === activePcLine;
           const li = h('li', 'mt-prog-line' + (isPc ? ' is-pc' : '') + (mtInsertAt === i ? ' is-ins-target' : ''));
@@ -1870,6 +1901,7 @@ export function createMemTreeController({
           const makeRegSel = (curVal, label, onPick) => {
             const sel = document.createElement('select');
             sel.className = 'mt-prog-sel mono';
+            sel.title = regRoleTip(curVal);
             sel.setAttribute('aria-label', `${meta.name} ${label}`);
             const pool = baseRegPool.includes(curVal) ? baseRegPool : [curVal, ...baseRegPool];
             for (const r of pool) {
@@ -2166,12 +2198,17 @@ export function createMemTreeController({
         lastRunMsg = '';
         render();
       };
+      const qAdd = h('button', 'rf-sbtn is-save mt-quick-add', mtInsertAt >= 0 ? `Insert @${mtInsertAt + 1}` : '+ Add');
+      qAdd.type = 'button';
+      const syncQuickAddState = () => {
+        qAdd.disabled = qIn.value.trim().length === 0;
+      };
+      syncQuickAddState();
+      qIn.addEventListener('input', syncQuickAddState);
       qIn.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') { e.preventDefault(); addTyped(); }
+        if (e.key === 'Enter') { e.preventDefault(); if (!qAdd.disabled) addTyped(); }
         else if (e.key === 'Escape' && mtInsertAt >= 0) { mtInsertAt = -1; render(); }
       });
-      const qAdd = h('button', 'rf-sbtn is-save', mtInsertAt >= 0 ? `Insert @${mtInsertAt + 1}` : '+ Add');
-      qAdd.type = 'button';
       qAdd.addEventListener('click', addTyped);
       qRow.append(qIn, qAdd);
       progWrap.appendChild(qRow);
