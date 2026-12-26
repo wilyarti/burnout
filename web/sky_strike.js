@@ -15,6 +15,11 @@ const MORSE_TO_CHAR = {
   '--..': 'Z',
 };
 
+import {
+  recordMorseObservation, getCrossGameDifficulty, getMorseLetterStats,
+  recordLevelUnlock, markGameCompleted,
+} from './bayes_engine.js?v=20261226.300';
+
 const CHAR_TO_MORSE = {};
 for (const [code, ch] of Object.entries(MORSE_TO_CHAR)) CHAR_TO_MORSE[ch] = code;
 
@@ -968,6 +973,13 @@ export function createSkyStrikeEngine(hooks = {}) {
       }
     } catch {}
     state.bkt.pKnow = pKnow;
+    // Hydrate cross-game server/local Bayesian A-Z Morse weights into Sky Strike
+    const sharedLetters = getMorseLetterStats();
+    for (const s of sharedLetters) {
+      if (s.samples > 0 && s.char in state.bkt.pKnow) {
+        state.bkt.pKnow[s.char] = Math.max(0.08, Math.min(0.96, state.bkt.pKnow[s.char] * 0.45 + s.pKnow * 0.55));
+      }
+    }
     state.bkt.unlocked = unlocked;
     recomputeBktMetrics(false);
   }
@@ -1011,6 +1023,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     const fastBonus = correct && reactMs > 40 && reactMs < 1800;
     const next = bktStep(prev, correct, fastBonus);
     state.bkt.pKnow[ch] = next;
+    recordMorseObservation(ch, correct, { gameId: 'sky_strike', rtMs: reactMs, formGrade: fastBonus ? 1 : 2 });
 
     const speedFactor = correct ? Math.max(0.4, Math.min(1.5, 2200 / Math.max(550, reactMs))) : 0;
     const delta = correct ? (0.065 * speedFactor) : -0.14;
@@ -1058,6 +1071,7 @@ export function createSkyStrikeEngine(hooks = {}) {
     const x = opts.x ?? (pad + rand() * Math.max(80, state.w - pad * 2));
     const letter = opts.code || pickWaveLetter();
     const isAce = !!opts.isAce;
+    const crossDiff = getCrossGameDifficulty('sky_strike');
     state.enemies.push({
       id: state.nextId++,
       kind: 'air',
@@ -1067,7 +1081,7 @@ export function createSkyStrikeEngine(hooks = {}) {
       y: -36,
       baseX: x,
       vx: (rand() - 0.5) * 20,
-      vy: (isAce ? 68 : ((26 + Math.min(58, (state.wave - 1) * 7) + rand() * 12) * (0.85 + state.bkt.flow * 0.72))),
+      vy: (isAce ? 68 : ((26 + Math.min(58, (state.wave - 1) * 7) + rand() * 12) * (0.85 + state.bkt.flow * 0.72))) * crossDiff.speedMult,
       swayAmp: 10 + Math.min(34, (state.wave * 4) + state.bkt.flow * 14) + rand() * 10,
       swayFreq: 0.8 + Math.min(1.8, state.wave * 0.2 + state.bkt.flow * 0.55),
       age: 0,
@@ -1422,10 +1436,20 @@ export function createSkyStrikeEngine(hooks = {}) {
     const regenRank = _sk.shield_regen || 0;
     if (isBoss) {
       state.bossesBeaten++;
+      const clearedWave = state.wave;
       state.wave++;
       state.waveClears = 0;
       state.waveTarget = 10 + state.wave * 2;
       state.comboShieldUsed = false;
+      recordLevelUnlock('sky_strike', clearedWave, `Sky Strike Wave ${clearedWave} Boss Cleared`);
+      if (clearedWave >= 10 || (clearedWave >= 6 && state.bkt.masteredCount >= 26)) {
+        markGameCompleted('sky_strike', {
+          score: state.score,
+          level: clearedWave,
+          stage: 1,
+          meta: { bosses: state.bossesBeaten, mastered: state.bkt.masteredCount },
+        });
+      }
       if (regenRank >= 2 && state.shields < state.maxShields) {
         state.shields++;
         addFloater(state.px, state.py - 36, '🔋 +1 SHIELD REGEN', '#4ade80');
@@ -1436,10 +1460,12 @@ export function createSkyStrikeEngine(hooks = {}) {
       if (state.wave % 3 === 0) {
         spawnBoss();
       } else {
+        const clearedWave = state.wave;
         state.wave++;
         state.waveClears = 0;
         state.waveTarget = 10 + state.wave * 2;
         state.comboShieldUsed = false;
+        recordLevelUnlock('sky_strike', clearedWave, `Sky Strike Wave ${clearedWave} Cleared`);
         if (regenRank >= 1 && (regenRank >= 2 || state.wave % 2 === 0) && state.shields < state.maxShields) {
           state.shields++;
           addFloater(state.px, state.py - 36, '🔋 +1 SHIELD REGEN', '#4ade80');

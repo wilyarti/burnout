@@ -12,6 +12,11 @@
 
 const ICR_STORAGE_KEY = 'burnout_morse_icr_bkt_v1';
 
+import {
+  recordMorseObservation, getCrossGameDifficulty, getMorseLetterStats,
+  pickBayesianMorseChar, recordLevelUnlock, markGameCompleted,
+} from './bayes_engine.js?v=20261226.300';
+
 // Classic Koch order (pure A-Z so every tile is a single keystroke on desktop)
 const KOCH_LETTERS = [
   'K', 'M', 'R', 'S', 'U', 'A', 'P', 'T', 'L', 'O',
@@ -85,10 +90,14 @@ export function createMorseIcrTrainer({
 
   function getP(ch) {
     const v = bkt[ch];
-    return typeof v === 'number' && Number.isFinite(v) ? v : BKT_P0;
+    if (typeof v === 'number' && Number.isFinite(v)) return v;
+    const stats = getMorseLetterStats();
+    const idx = ch.charCodeAt(0) - 65;
+    if (idx >= 0 && idx < 26 && stats[idx]) return stats[idx].pKnow;
+    return BKT_P0;
   }
 
-  function updateBkt(ch, correct) {
+  function updateBkt(ch, correct, rtMs = 0) {
     const pPrev = getP(ch);
     let pObs;
     if (correct) {
@@ -98,6 +107,14 @@ export function createMorseIcrTrainer({
     }
     const pNew = pObs + (1 - pObs) * BKT_T;
     bkt[ch] = Math.max(0.05, Math.min(0.99, pNew));
+    const shared = recordMorseObservation(ch, correct, { gameId: 'morse_rx', rtMs, formGrade: okForm(rtMs) });
+    if (shared && Number.isFinite(shared.p)) {
+      bkt[ch] = Math.max(0.05, Math.min(0.99, bkt[ch] * 0.55 + shared.p * 0.45));
+    }
+  }
+
+  function okForm(rtMs) {
+    return rtMs > 0 && rtMs <= 650 ? 1 : 2;
   }
 
   function getActiveLetters() {
@@ -105,22 +122,7 @@ export function createMorseIcrTrainer({
   }
 
   function pickNextChar() {
-    const pool = getActiveLetters();
-    // Weight toward lowest mastery (uncertainty-weighted sampling)
-    let totalW = 0;
-    const weights = pool.map((ch) => {
-      const p = getP(ch);
-      const avoidRepeat = ch === currentChar && pool.length > 1 ? 0.35 : 1.0;
-      const w = (0.25 + (1 - p) * 1.45) * avoidRepeat;
-      totalW += w;
-      return w;
-    });
-    let r = Math.random() * totalW;
-    for (let i = 0; i < pool.length; i++) {
-      r -= weights[i];
-      if (r <= 0) return pool[i];
-    }
-    return pool[pool.length - 1];
+    return pickBayesianMorseChar(getActiveLetters(), currentChar, 'morse_rx');
   }
 
   function clearTimers() {
@@ -185,9 +187,27 @@ export function createMorseIcrTrainer({
     // Unlock next Koch letter when active set is mastered
     if (avgP >= 0.76 && unlockedCount < KOCH_LETTERS.length) {
       unlockedCount++;
+      recordLevelUnlock('morse_rx', unlockedCount, `Morse RX Koch #${unlockedCount} (${KOCH_LETTERS[unlockedCount - 1]})`);
       recentHits = [];
       persist();
+      if (unlockedCount >= KOCH_LETTERS.length) {
+        markGameCompleted('morse_rx', {
+          score: totalHits * 100,
+          level: unlockedCount,
+          stage: 1,
+          meta: { wpm, recogMs, avgBkt: Math.round(avgP * 100) },
+        });
+      }
       return;
+    }
+    // Also complete Morse RX if 12+ letters unlocked with >=80% mastery & 50+ clean hits
+    if (unlockedCount >= 12 && avgP >= 0.80 && totalHits >= 50) {
+      markGameCompleted('morse_rx', {
+        score: totalHits * 100,
+        level: unlockedCount,
+        stage: 1,
+        meta: { wpm, recogMs, avgBkt: Math.round(avgP * 100) },
+      });
     }
     // Keep player inside the ICR "Learning Zone" (50-75% hit rate / 25-50% miss rate)
     if (acc > 0.78 && recogMs > 400) {
@@ -238,7 +258,8 @@ export function createMorseIcrTrainer({
       if (!active || !running) return;
       phase = 'waiting';
       phaseStartMs = performance.now();
-      waitDurationMs = recogMs;
+      const diff = getCrossGameDifficulty('morse_rx');
+      waitDurationMs = Math.max(300, Math.round(recogMs * diff.windowMult));
 
       const tickWait = () => {
         if (!active || !running || phase !== 'waiting') return;
@@ -270,7 +291,7 @@ export function createMorseIcrTrainer({
     recentHits.push(ok ? 1 : 0);
     if (recentHits.length > 16) recentHits.shift();
 
-    updateBkt(currentChar, ok);
+    updateBkt(currentChar, ok, rtMs);
     maybeAdapt();
     persist();
 

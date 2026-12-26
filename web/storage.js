@@ -11,6 +11,9 @@ const BACKUP_KEYS = [
   'burnout_hub_v1',
   'burnout_reg_mastery_v1',
   'burnout_bit_puzzle_v1',
+  'burnout_bayes_v1',
+  'burnout_completions_v1',
+  'burnout_skill_unlocks_v1',
 ];
 
 let dbPromise = null;
@@ -103,6 +106,9 @@ export const ALL_PROGRESS_KEYS = [
   'burnout.coach.log.v1',
   'burnout_telemetry_v1',
   'burnout_leaderboard_cache_v1',
+  'burnout_bayes_v1',
+  'burnout_completions_v1',
+  'burnout_skill_unlocks_v1',
 ];
 
 export async function removeKeys(keys) {

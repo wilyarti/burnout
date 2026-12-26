@@ -1,7 +1,10 @@
 /* BURNOUT: Track 3 Systems C11 — Interactive Pilot (3 Nodes + Live Visualizers + Cloud Progress)
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 import { fetchCloudProgress } from './cloud_auth.js?v=20261222.232';
-import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261225.298';
+import { earnSharedBytes, reportCloudGameResult, reportAsmPuzzleSolved } from './hub_economy.js?v=20261226.302';
+import {
+  recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.302';
 
 const STORAGE_KEY = 'burnout_systems_c_v1';
 
@@ -282,6 +285,16 @@ async function syncNodeSolved(node) {
   if (appState.solvedNodes[node.id]) return;
   appState.solvedNodes[node.id] = true;
   saveLocal();
+  const solvedCount = PILOT_NODES.filter((n) => appState.solvedNodes[n.id]).length;
+  recordLevelUnlock('systems_c', solvedCount, `Systems C11 ${node.num}: ${node.title}`);
+  if (solvedCount >= PILOT_NODES.length) {
+    markGameCompleted('systems_c', {
+      score: solvedCount * 1000,
+      level: solvedCount,
+      stage: 1,
+      meta: { nodes: solvedCount },
+    });
+  }
   const res = await reportAsmPuzzleSolved('systems_c', node.id, { title: node.title });
   const awarded = res ? Number(res.coins_award || 0) : 0;
   showBanner(awarded > 0

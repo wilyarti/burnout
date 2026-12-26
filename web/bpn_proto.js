@@ -28,6 +28,9 @@ export const BPN_GAME = Object.freeze({
   REFRESH: 10,
   CAMPAIGN: 11,
   ASM_BENCH: 12,
+  QUICK_FOX: 13,
+  SYSTEMS_C: 14,
+  MORSE_TX: 15,
 });
 
 export const BPN_OP = Object.freeze({
@@ -35,6 +38,8 @@ export const BPN_OP = Object.freeze({
   PONG: 0x02,
   HELLO: 0x03,
   USER_STATS: 0x10,
+  BAYES_WEIGHTS: 0x14,
+  GAME_COMPLETE: 0x15,
   INPUT: 0x20,
   EVENT: 0x22,
   SKY_WING: 0x30,
@@ -161,5 +166,89 @@ export function bpnDecodeSkyWing(dv) {
     alive: (packed & 0x08) !== 0,
     fever: (packed & 0x10) !== 0,
     morseBuf: morse,
+  };
+}
+
+export const BPN_BAYES_BYTES = 128;
+export const BPN_COMPLETE_BYTES = 48;
+
+export function bpnEncodeBayesWeights(w) {
+  const buf = new Uint8Array(BPN_BAYES_BYTES);
+  const dv = new DataView(buf.buffer);
+  dv.setUint8(0, (w.version || 1) & 0xff);
+  dv.setUint8(1, (w.flags || 0) & 0xff);
+  dv.setUint8(2, Math.max(2, Math.min(26, w.morseUnlocked || 2)) & 0xff);
+  dv.setUint8(3, Math.max(0, Math.min(255, w.globalTier || 0)) & 0xff);
+  dv.setUint32(4, (w.updatedAt || Math.floor(Date.now() / 1000)) >>> 0, true);
+  const pKnow = w.morsePKnow || [];
+  const samples = w.morseSamples || [];
+  for (let i = 0; i < 26; i++) {
+    dv.setUint16(8 + i * 2, bpnQ16Norm(Number.isFinite(pKnow[i]) ? pKnow[i] : 0.2), true);
+    dv.setUint8(60 + i, Math.max(0, Math.min(255, (samples[i] || 0) | 0)));
+  }
+  const gSkill = w.gameSkill || [];
+  for (let i = 0; i < 16; i++) {
+    dv.setUint16(86 + i * 2, bpnQ16Norm(Number.isFinite(gSkill[i]) ? gSkill[i] : 0.15), true);
+  }
+  dv.setUint32(118, (w.completedMask || 0) >>> 0, true);
+  dv.setUint16(122, bpnQ16Norm(Number.isFinite(w.crossPressure) ? w.crossPressure : 0), true);
+  dv.setUint16(124, Math.max(0, Math.min(65535, (w.unlockCount || 0) | 0)), true);
+  dv.setUint16(126, 0, true);
+  return buf;
+}
+
+export function bpnDecodeBayesWeights(dv) {
+  if (!dv || dv.byteLength < BPN_BAYES_BYTES) return null;
+  const morsePKnow = new Float32Array(26);
+  const morseSamples = new Uint8Array(26);
+  for (let i = 0; i < 26; i++) {
+    morsePKnow[i] = bpnDeq16Norm(dv.getUint16(8 + i * 2, true));
+    morseSamples[i] = dv.getUint8(60 + i);
+  }
+  const gameSkill = new Float32Array(16);
+  for (let i = 0; i < 16; i++) {
+    gameSkill[i] = bpnDeq16Norm(dv.getUint16(86 + i * 2, true));
+  }
+  return {
+    version: dv.getUint8(0),
+    flags: dv.getUint8(1),
+    morseUnlocked: Math.max(2, Math.min(26, dv.getUint8(2) || 2)),
+    globalTier: dv.getUint8(3),
+    updatedAt: dv.getUint32(4, true),
+    morsePKnow,
+    morseSamples,
+    gameSkill,
+    completedMask: dv.getUint32(118, true),
+    crossPressure: bpnDeq16Norm(dv.getUint16(122, true)),
+    unlockCount: dv.getUint16(124, true),
+  };
+}
+
+export function bpnEncodeGameComplete(c) {
+  const buf = new Uint8Array(BPN_COMPLETE_BYTES);
+  const dv = new DataView(buf.buffer);
+  dv.setUint8(0, (c.gameId || 0) & 0xff);
+  dv.setUint8(1, Math.max(0, Math.min(255, c.stage || 1)) & 0xff);
+  dv.setUint16(2, Math.max(0, Math.min(65535, c.level || 1)) & 0xffff, true);
+  dv.setUint32(4, (c.score || 0) >>> 0, true);
+  dv.setUint32(8, (c.completedAt || Math.floor(Date.now() / 1000)) >>> 0, true);
+  const code = String(c.code || '').slice(0, 31);
+  dv.setUint8(12, code.length);
+  for (let i = 0; i < code.length; i++) dv.setUint8(16 + i, code.charCodeAt(i) & 0x7f);
+  return buf;
+}
+
+export function bpnDecodeGameComplete(dv) {
+  if (!dv || dv.byteLength < BPN_COMPLETE_BYTES) return null;
+  const codeLen = Math.min(31, dv.getUint8(12));
+  let code = '';
+  for (let i = 0; i < codeLen; i++) code += String.fromCharCode(dv.getUint8(16 + i));
+  return {
+    gameId: dv.getUint8(0),
+    stage: dv.getUint8(1),
+    level: dv.getUint16(2, true),
+    score: dv.getUint32(4, true),
+    completedAt: dv.getUint32(8, true),
+    code,
   };
 }
