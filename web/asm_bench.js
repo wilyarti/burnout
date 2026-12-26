@@ -3,6 +3,11 @@
  *
  * Interactive workbench wiring for web/asm_bench.html using web/lib/asm_env.js. */
 import { createAsmCanvasEnv, ASM_STATUS_NAMES } from './lib/asm_env.js?v=20261221.211';
+import {
+  recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
+
+const BENCH_SAVE_KEY = 'burnout_asm_bench_v1';
 
 const UNITS = [
   { bits: 1,  label: 'BIT (1b)' },
@@ -73,6 +78,8 @@ async function boot() {
   let dark = false;
   let activePreset = PRESETS[2];
   let activeUnit = activePreset.unitBits;
+  let passedPresets = {};
+  try { passedPresets = JSON.parse(localStorage.getItem(BENCH_SAVE_KEY) || '{}') || {}; } catch {}
 
   const env = await createAsmCanvasEnv(canvas, {
     darkMode: dark,
@@ -80,8 +87,25 @@ async function boot() {
       const stName = ASM_STATUS_NAMES[t.status] || String(t.status);
       const err = t.errorCount > 0 ? ` · ERR line ${t.errorLine + 1}` : '';
       telEl.textContent = `${stName} · ${t.tokenCount} tok · ${t.insnCount} ops · trace ${t.traceCount} · out 0x${t.outVal.toString(16).toUpperCase()} · diff 0x${t.diffMask.toString(16).toUpperCase()}${err}`;
+      if (t.insnCount > 0 && t.errorCount === 0 && t.diffMask === 0 && t.traceCount > 0 && !passedPresets[activePreset.id]) {
+        passedPresets[activePreset.id] = true;
+        try { localStorage.setItem(BENCH_SAVE_KEY, JSON.stringify(passedPresets)); } catch {}
+        const cnt = PRESETS.filter((p) => passedPresets[p.id]).length;
+        recordLevelUnlock('asm_bench', cnt, `ASM Bench: ${activePreset.label}`);
+        if (cnt >= PRESETS.length) {
+          markGameCompleted('asm_bench', {
+            score: cnt * 500,
+            level: cnt,
+            stage: 1,
+            meta: { presets: cnt },
+          });
+        }
+        renderButtons();
+      }
     },
   });
+  const bar = document.querySelector('.ab-bar');
+  if (bar) mountBayesStatusPill(bar, 'asm_bench', { className: 'ab-btn' });
 
   function renderButtons() {
     presetsEl.replaceChildren();

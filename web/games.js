@@ -6,7 +6,10 @@ import { initPersistentStorage, resetAllBurnoutProgress } from './storage.js?v=2
 import {
   GAME_CATALOG, LEARNING_DOMAINS,
   getSharedBytes, getPendingBytes, getCalmStatus, getMasterySummary,
-} from './hub_economy.js?v=20261224.262';
+} from './hub_economy.js?v=20261226.300';
+import {
+  GAME_ENDPOINTS, getGameCompletion, getCrossGameDifficulty, pullServerBayesWeights,
+} from './bayes_engine.js?v=20261226.300';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -135,6 +138,18 @@ function renderGameGroups(mastery) {
       );
       const rewardRow = top.lastElementChild;
       rewardRow.append(h('span', badgeClassForReward(game.rewardKind), game.rewardLabel));
+      const comp = getGameCompletion(game.id);
+      const ep = GAME_ENDPOINTS[game.id];
+      const diff = getCrossGameDifficulty(game.id);
+      if (comp && comp.status === 'completed') {
+        const doneBadge = h('span', 'gh-badge gh-badge-bytes mono', `🏆 COMPLETED · ${comp.code}`);
+        doneBadge.title = `Unique completion unlock code for ${game.title}`;
+        rewardRow.append(doneBadge);
+      } else if (ep) {
+        const prBadge = h('span', 'gh-badge mono', `🧠 ${diff.speedMult}× ${diff.tierLabel}`);
+        prBadge.title = `Endpoint: ${ep.endpointDesc}`;
+        rewardRow.append(prBadge);
+      }
       top.append(h('p', 'gh-card-desc', game.desc));
 
       const domTags = h('div', 'gh-tags');

@@ -82,9 +82,15 @@ static const uint32_t k_shift_row_colors[4] = {
   0xFF2929FFu, 0x00FF59FFu, 0x00FFE6FFu, 0xFFD43BFFu
 };
 
-#define BC_PANGRAM_COUNT 16u
-/* 1936 Koch & 1943 U.S. Army Signal Corps TM 11-459 progressive CW curriculum -> Quick Fox & Mastered Hard Words */
+#define BC_PANGRAM_STAGE_SIZE 16u
+#define BC_PANGRAM_STAGES     3u
+#define BC_PANGRAM_COUNT      48u
+/* 3-Stage Progressive Quick Fox CW Curriculum (48 Levels -> Entry-Level CW Operator Test):
+ *   Stage 1 (0..15):  Foundation & Pangrams (Koch + TM 11-459 -> Quick Fox -> Exquisite)
+ *   Stage 2 (16..31): Field Traffic, Callsigns, Numerals & Q-Codes (RST, QTH, QRM, 73, AR)
+ *   Stage 3 (32..47): Entry-Level Amateur Radio CW License Exam (realistic QSO & exam copy) */
 static const char *const k_pangrams[BC_PANGRAM_COUNT] = {
+  /* --- STAGE 1: FOUNDATION & PANGRAMS (Levels 1..16) --- */
   "EE TT ET TE ETE TET",
   "EAT TEA MAN TEN ANT AIM",
   "SEND TEST TIME SITE MEAN",
@@ -100,12 +106,50 @@ static const char *const k_pangrams[BC_PANGRAM_COUNT] = {
   "QUARTZ VEXES JAZZY SPHINX",
   "WALTZ NYMPH FOR QUICK JIGS VEX",
   "ZEPPELIN JAZZ FIXTURE QUARTZ",
-  "EXQUISITE JAZZ PHOBIA QUARTZ VEX"
+  "EXQUISITE JAZZ PHOBIA QUARTZ VEX",
+
+  /* --- STAGE 2: FIELD TRAFFIC, CALLSIGNS & Q-CODES (Levels 17..32) --- */
+  "CQ CQ CQ DE K1ABC K",
+  "RST 599 599 NAME BOB",
+  "QTH SYDNEY WX SUNNY 24C",
+  "RIG 5W QRP ANT DIPOLE",
+  "TU FER CALL UR RST 579",
+  "QRM HEAVY PSE QRS K",
+  "QSB FADING ON 40M BAND",
+  "CQ DX DE VK2XYZ VK2XYZ K",
+  "73 ES GUD DX DE W1AW SK",
+  "TEST 5NN ZONE 30 BK",
+  "GRID QF56 PWR 10 WATTS",
+  "TEMP 18C WIND NW 12 KTS",
+  "MSG NR 04 CHECK 12 AR",
+  "FREQ 7030 KHZ CALLING CQ",
+  "QRZ DE G3PQR PSE AGN K",
+  "ROGER RRR FB QSO 73 SK",
+
+  /* --- STAGE 3: ENTRY-LEVEL CW OPERATOR TEST (Levels 33..48) --- */
+  "EXAM 01 DE W1AW RST 599",
+  "VVV TEST DE VK2TST 5W QRP",
+  "MY NAME IS SAM QTH PERTH",
+  "ANT IS HALF WAVE DIPOLE",
+  "RIG IS HOMEBREW 40M TXRX",
+  "WX CLEAR TEMP 21C BARO 1015",
+  "COPY SOLID ZERO QRN HERE",
+  "PSE QSL VIA BURO TNX OM",
+  "NET CHECK IN VK3ABC QRV K",
+  "EMERG DRILL BATTERY PWR OK",
+  "ALL STATIONS STAND BY QRX",
+  "THE QUICK BROWN FOX 01234",
+  "JUMPS OVER LAZY DOG 56789",
+  "CQ EXAM DE K2CW UR 599 AR",
+  "OP PASSING 13 WPM TEST FB",
+  "ENTRY CW LICENSE EXAM PASS 73 SK"
 };
 
 static uint32_t bc_compute_strictness(const bc_machine_t *m) {
   if (m->save.game_mode == BC_MODE_PANGRAM) {
-    uint32_t s = (m->pangram_idx % BC_PANGRAM_COUNT) / 3u;
+    uint32_t stage = (m->pangram_idx % BC_PANGRAM_COUNT) / BC_PANGRAM_STAGE_SIZE;
+    uint32_t in_st = (m->pangram_idx % BC_PANGRAM_STAGE_SIZE) / 5u;
+    uint32_t s = stage + (in_st > 1u ? 1u : 0u);
     return s > 3u ? 3u : s;
   }
   if (m->level <= 2u) return 0u; /* RELAXED */
@@ -117,7 +161,7 @@ static uint32_t bc_compute_strictness(const bc_machine_t *m) {
 uint32_t bc_morse_is_straight_key(const bc_machine_t *m) {
   if (m->save.morse_key_mode == 1u) return 1u;
   if (m->save.morse_key_mode == 2u || m->save.morse_key_mode == 3u) return 0u;
-  if (m->save.game_mode == BC_MODE_PANGRAM) return (m->pangram_idx % BC_PANGRAM_COUNT) >= 9u ? 1u : 0u;
+  if (m->save.game_mode == BC_MODE_PANGRAM) return (m->pangram_idx % BC_PANGRAM_COUNT) >= 32u ? 1u : 0u;
   return m->level >= 6u ? 1u : 0u;
 }
 
@@ -242,7 +286,9 @@ static void bc_pangram_load(bc_machine_t *m, uint32_t idx) {
   const char *src = k_pangrams[m->pangram_idx];
   uint32_t n = 0u;
   while (src[n] != 0 && n < 63u) {
-    m->pangram_text[n] = (uint8_t)src[n];
+    uint8_t c = (uint8_t)src[n];
+    if (c >= (uint8_t)'a' && c <= (uint8_t)'z') c = (uint8_t)(c - 32u);
+    m->pangram_text[n] = c;
     n++;
   }
   m->pangram_text[n] = 0u;
@@ -709,6 +755,13 @@ void bc_analyzer_hydrate_weights(bc_machine_t *m) {
   bc_analyzer_recompute_simd(m);
 }
 
+static void bc_push_morse_obs(bc_machine_t *m, uint32_t ch, uint32_t hit) {
+  if (ch < 'A' || ch > 'Z') return;
+  if (m->obs_count < 32u) {
+    m->obs_queue[m->obs_count++] = (uint16_t)(((hit ? 1u : 0u) << 8) | (ch & 0xFFu));
+  }
+}
+
 static void bc_record_letter_hit(bc_machine_t *m, uint32_t ch, float pace_acc, float form_acc) {
   if (ch < 'A' || ch > 'Z') return;
   uint32_t idx = ch - 'A';
@@ -717,6 +770,7 @@ static void bc_record_letter_hit(bc_machine_t *m, uint32_t ch, float pace_acc, f
   m->stat_pace_ewma[idx] = (1.0f - alpha) * m->stat_pace_ewma[idx] + alpha * bc_clampf(pace_acc, 0.0f, 1.0f);
   m->stat_form_ewma[idx] = (1.0f - alpha) * m->stat_form_ewma[idx] + alpha * bc_clampf(form_acc, 0.0f, 1.0f);
   m->stat_samples[idx]++;
+  bc_push_morse_obs(m, ch, 1u);
   bc_analyzer_recompute_simd(m);
 }
 
@@ -727,6 +781,7 @@ static void bc_record_letter_miss(bc_machine_t *m, uint32_t ch) {
   m->stat_acc_ewma[idx]  = (1.0f - alpha) * m->stat_acc_ewma[idx];
   m->stat_pace_ewma[idx] = 0.85f * m->stat_pace_ewma[idx];
   m->stat_samples[idx]++;
+  bc_push_morse_obs(m, ch, 0u);
   bc_analyzer_recompute_simd(m);
 }
 
@@ -1065,6 +1120,7 @@ static void bc_on_level_up(bc_machine_t *m) {
   bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_FIRST_BOSS, 1u);
   if (m->gatekeepers_beaten >= 5u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_BOSS_5, 1u);
   if (m->level >= 8u) bc_emit_pgs(m, BC_PGS_UNLOCK_ACH, BC_ACH_BYTE_MASTER, 1u);
+  if (m->level > 8u) m->run_completed = 1u;
   bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
   m->spawn_timer_ms = 900.0f;
 }
@@ -1329,12 +1385,18 @@ void bc_init(bc_machine_t *m, uint32_t seed) {
   m->save.morse_speed = BC_MORSE_MED;
   m->save.morse_key_mode = 0u;
   m->form_score_pct = 100u;
+  m->difficulty_mult = 1.0f;
+  m->run_completed = 0u;
+  m->obs_count = 0u;
   bc_analyzer_hydrate_weights(m);
   bc_pangram_load(m, 0u);
 }
 
 void bc_start_run(bc_machine_t *m) {
   m->phase = BC_PHASE_PLAYING;
+  m->run_completed = 0u;
+  m->obs_count = 0u;
+  if (m->difficulty_mult < 0.85f || m->difficulty_mult > 2.2f) m->difficulty_mult = 1.0f;
   m->reg = 0u;
   m->typed_len = 0u;
   m->score = 0u;
@@ -1877,6 +1939,8 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
   }
   m->level_clears = m->pangram_pos;
   if (m->pangram_pos >= m->pangram_len) {
+    uint32_t cur_stage = m->pangram_idx / BC_PANGRAM_STAGE_SIZE;
+    uint32_t in_stage = m->pangram_idx % BC_PANGRAM_STAGE_SIZE;
     m->level++;
     if (m->level > m->save.best_level) m->save.best_level = m->level;
     m->save.crates++;
@@ -1884,7 +1948,20 @@ static void bc_pangram_hit(bc_machine_t *m, uint32_t ch) {
     bc_trigger_fever(m);
     bc_emit_sfx(m, BC_SFX_LEVEL_UP, m->level, 0u);
     bc_add_floater(m, cx, cy - 38.0f, BC_CALL_LEVEL_UP, m->level, 0u, 0xFFD43BFFu);
-    bc_pangram_load(m, m->pangram_idx + 1u);
+    if (in_stage == BC_PANGRAM_STAGE_SIZE - 1u) {
+      m->pangram_stage_mask |= (1u << cur_stage);
+    }
+    if (m->pangram_idx + 1u >= BC_PANGRAM_COUNT) {
+      /* All 3 Stages (48/48) cleared — Entry-Level CW Operator Test PASSED! */
+      m->run_completed = 1u;
+      m->phase = BC_PHASE_COMPLETED;
+      bc_trigger_shockwave(m, BC_FIELD_W * 0.5f, m->field_h * 0.45f, 640.0f, 280.0f);
+      bc_burst_particles(m, BC_FIELD_W * 0.5f, m->field_h * 0.42f, 0x00FF59FFu, 96u, 1, 14u);
+      bc_emit_pgs(m, BC_PGS_SUBMIT_SCORE, 0u, m->score);
+      bc_emit_pgs(m, BC_PGS_CLOUD_SAVE, 0u, 0u);
+    } else {
+      bc_pangram_load(m, m->pangram_idx + 1u);
+    }
   }
 }
 
@@ -2399,8 +2476,9 @@ void bc_step(bc_machine_t *m, float dt_ms) {
         uint32_t pidx = (uint32_t)m->pangram_pacer_pos;
         uint8_t pch = (pidx < m->pangram_len) ? m->pangram_text[pidx] : (uint8_t)'E';
         float itu_u = (pch == (uint8_t)' ') ? 4.0f : ((float)bc_letter_itu_units((uint32_t)pch) + 3.0f);
-        float char_ms = itu_u * bc_morse_unit_ms(m);
-        if (char_ms < 80.0f) char_ms = 80.0f;
+        float dmult = (m->difficulty_mult >= 0.85f && m->difficulty_mult <= 2.2f) ? m->difficulty_mult : 1.0f;
+        float char_ms = (itu_u * bc_morse_unit_ms(m)) / dmult;
+        if (char_ms < 68.0f) char_ms = 68.0f;
         m->pangram_pacer_pos += sim_dt / char_ms;
         if (m->pangram_pacer_pos > (float)m->pangram_len) {
           m->pangram_pacer_pos = (float)m->pangram_len;
@@ -2541,7 +2619,8 @@ void bc_step(bc_machine_t *m, float dt_ms) {
       }
     }
     bc_sync_morse_rx_target(m, sim_dt);
-    float speed_scale = m->freeze_ms > 0.0f ? 0.0f : (m->fever_ms > 0.0f ? 0.55f : 1.0f);
+    float dmult = (m->difficulty_mult >= 0.85f && m->difficulty_mult <= 2.2f) ? m->difficulty_mult : 1.0f;
+    float speed_scale = m->freeze_ms > 0.0f ? 0.0f : ((m->fever_ms > 0.0f ? 0.55f : 1.0f) * dmult);
     float height_scale = m->field_h / 330.0f;
     for (uint32_t i = 0; i < BC_MAX_PACKETS; i++) {
       bc_packet_t *p = &m->packets[i];
@@ -2876,6 +2955,27 @@ BC_EXPORT uint32_t        bcw_pangram_len(void)                          { retur
 BC_EXPORT uint32_t        bcw_pangram_pos(void)                          { return g_machine.pangram_pos; }
 BC_EXPORT uint32_t        bcw_pangram_idx(void)                          { return g_machine.pangram_idx; }
 BC_EXPORT uint32_t        bcw_pangram_count(void)                        { return BC_PANGRAM_COUNT; }
+BC_EXPORT uint32_t        bcw_pangram_stage(void)                        { return (g_machine.pangram_idx / BC_PANGRAM_STAGE_SIZE) + 1u; }
+BC_EXPORT uint32_t        bcw_pangram_stages(void)                       { return BC_PANGRAM_STAGES; }
+BC_EXPORT uint32_t        bcw_pangram_level_in_stage(void)               { return (g_machine.pangram_idx % BC_PANGRAM_STAGE_SIZE) + 1u; }
+BC_EXPORT uint32_t        bcw_pangram_stage_mask(void)                   { return g_machine.pangram_stage_mask; }
+BC_EXPORT void            bcw_pangram_set_stage(uint32_t stage_idx)      {
+  uint32_t s = stage_idx % BC_PANGRAM_STAGES;
+  bc_pangram_load(&g_machine, s * BC_PANGRAM_STAGE_SIZE);
+}
+BC_EXPORT uint32_t        bcw_run_completed(void)                        { return g_machine.run_completed; }
+BC_EXPORT void            bcw_set_difficulty_mult(float mult)            {
+  g_machine.difficulty_mult = bc_clampf(mult, 0.85f, 2.0f);
+}
+BC_EXPORT float           bcw_difficulty_mult(void)                      { return g_machine.difficulty_mult; }
+BC_EXPORT uint32_t        bcw_obs_count(void)                            { return g_machine.obs_count; }
+BC_EXPORT uint32_t        bcw_pop_morse_obs(void)                        {
+  if (g_machine.obs_count == 0u) return 0u;
+  uint32_t v = (uint32_t)g_machine.obs_queue[0];
+  for (uint32_t i = 1u; i < g_machine.obs_count; i++) g_machine.obs_queue[i - 1u] = g_machine.obs_queue[i];
+  g_machine.obs_count--;
+  return v;
+}
 void bc_pangram_next(bc_machine_t *m) { bc_pangram_load(m, m->pangram_idx + 1u); }
 void bc_toggle_pangram_pacer(bc_machine_t *m) {
   m->save.pangram_pacer = m->save.pangram_pacer ? 0u : 1u;

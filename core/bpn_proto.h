@@ -56,7 +56,10 @@ typedef enum BpnGameId {
   BPN_GAME_BRIDGE       = 9,
   BPN_GAME_REFRESH      = 10,
   BPN_GAME_CAMPAIGN     = 11,
-  BPN_GAME_ASM_BENCH    = 12
+  BPN_GAME_ASM_BENCH    = 12,
+  BPN_GAME_QUICK_FOX    = 13,
+  BPN_GAME_SYSTEMS_C    = 14,
+  BPN_GAME_MORSE_TX     = 15
 } BpnGameId;
 
 /* --- Common Opcodes (1 byte) --- */
@@ -65,6 +68,8 @@ typedef enum BpnOpcode {
   BPN_OP_PONG          = 0x02,
   BPN_OP_HELLO         = 0x03, /* Auth/session handshake metadata */
   BPN_OP_USER_STATS    = 0x10, /* Intermittent profile/score/XP/calm/bytes sync */
+  BPN_OP_BAYES_WEIGHTS = 0x14, /* Cross-game Bayesian difficulty & A-Z Morse weights (128B) */
+  BPN_OP_GAME_COMPLETE = 0x15, /* Game completed end-state + unique unlock code (48B) */
   BPN_OP_INPUT         = 0x20, /* Generic controller/key input */
   BPN_OP_EVENT         = 0x22, /* Discrete game event (kill, clear, miss, unlock) */
 
@@ -169,9 +174,39 @@ typedef struct BPN_PACKED BpnSkyBrevity {
   uint8_t flags;         /* Reserved */
 } BpnSkyBrevity;
 
+/* --- Cross-Game Bayesian Weights & A-Z Morse Posteriors (128 bytes) --- */
+typedef struct BPN_PACKED BpnBayesWeights {
+  uint8_t  version;            /* 1 */
+  uint8_t  flags;              /* bit 0: is_delta, bit 1: cross_pressure_on */
+  uint8_t  morse_unlocked;     /* Active Koch letter count (2..26) */
+  uint8_t  global_tier;        /* Composite cross-game skill tier (0..255) */
+  uint32_t updated_at;         /* Unix seconds */
+  uint16_t morse_p_know[26];   /* Q16 [0..65535] -> [0.0..1.0] per A..Z */
+  uint8_t  morse_samples[26];  /* Saturated observation count (0..255) per A..Z */
+  uint16_t game_skill[16];     /* Q16 [0..65535] -> [0.0..1.0] per BpnGameId 0..15 */
+  uint32_t completed_mask;     /* Bitmask of completed games (1 << BpnGameId) */
+  uint16_t cross_pressure_q16; /* Computed cross-game difficulty pressure [0..65535] */
+  uint16_t unlock_count;       /* Total Skill Tree level/capstone unlocks */
+  uint16_t reserved;           /* 0 */
+} BpnBayesWeights;
+
+/* --- Game Completed End-State & Unique Unlock Code (48 bytes) --- */
+typedef struct BPN_PACKED BpnGameComplete {
+  uint8_t  game_id;            /* BpnGameId */
+  uint8_t  stage;              /* Final stage (e.g. 3 for Quick Fox) */
+  uint16_t level;              /* Final level cleared (e.g. 48 for Quick Fox) */
+  uint32_t score;              /* Final / best score */
+  uint32_t completed_at;       /* Unix seconds */
+  uint8_t  code_len;           /* Length of ASCII completion code (<= 31) */
+  uint8_t  reserved[3];        /* 0 */
+  uint8_t  code[32];           /* Unique completion unlock code (zero-padded) */
+} BpnGameComplete;
+
 /* C99-portable compile-time layout checks (matches CH40 proto.h negative-array trick). */
 typedef char bpn_chk_header[(sizeof(BpnHeader) == 16) ? 1 : -1];
 typedef char bpn_chk_stats[(sizeof(BpnUserStats) == 28) ? 1 : -1];
+typedef char bpn_chk_bayes[(sizeof(BpnBayesWeights) == 128) ? 1 : -1];
+typedef char bpn_chk_complete[(sizeof(BpnGameComplete) == 48) ? 1 : -1];
 typedef char bpn_chk_sky_wing[(sizeof(BpnSkyWing) == 20) ? 1 : -1];
 typedef char bpn_chk_sky_shot[(sizeof(BpnSkyShot) == 16) ? 1 : -1];
 typedef char bpn_chk_sky_whead[(sizeof(BpnSkyWorldHead) == 16) ? 1 : -1];

@@ -2,10 +2,14 @@
 // Reads single-source DAG from skills.wasm + read-only progress from each game's localStorage.
 // Zero innerHTML, zero inline styles, procedural SVG with pointer pan/zoom on big screens.
 import { loadCore } from './core.js?v=20261215.23';
+import {
+  GAME_ENDPOINTS, getAllCompletions, getAllLevelUnlocks,
+  getMorseLetterStats, getCrossGameDifficulty, pullServerBayesWeights,
+} from './bayes_engine.js?v=20261226.300';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SEEN_KEY = 'burnout_skills_seen_v1';
-const KIND_LABEL = ['Core', 'Instruction', 'Level', 'Hardware', 'Power-up', 'Breakage'];
+const KIND_LABEL = ['Core', 'Instruction', 'Level', 'Hardware', 'Power-up', 'Breakage', 'Capstone'];
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -120,6 +124,77 @@ function computeDoneSet(nodes) {
     });
   }
 
+  // Quick Fox 3-Stage CW Curriculum Milestones + All 14 Game Completion Capstones + Earned Level Perks
+  const completions = getAllCompletions();
+  const levelUnlocks = getAllLevelUnlocks();
+
+  // Quick Fox 3-stage nodes
+  const qfStages = [
+    { id: 'qfox_s1', tier: 2, name: '🦊 Quick Fox Stg 1', req: ['root'], lvReq: 16, desc: 'Stage 1 (Levels 1–16): Koch & TM 11-459 Foundation → Quick Fox Pangram.' },
+    { id: 'qfox_s2', tier: 4, name: '🦊 Quick Fox Stg 2', req: ['qfox_s1'], lvReq: 32, desc: 'Stage 2 (Levels 17–32): Field Traffic, Callsigns, Numerals & Q-Codes.' },
+    { id: 'qfox_s3', tier: 6, name: '🦊 Quick Fox Stg 3 Exam', req: ['qfox_s2'], lvReq: 48, desc: 'Stage 3 (Levels 33–48): Entry-Level Amateur Radio CW License Exam.' },
+  ];
+  for (const s of qfStages) {
+    const qfComp = completions.quick_fox;
+    const hitStage = (qfComp && qfComp.status === 'completed') || !!levelUnlocks[`lvl:quick_fox:${s.lvReq}`];
+    if (hitStage) done.add(s.id);
+    extraNodes.push({
+      id: s.id, kind: 2, game: 1, tier: s.tier, isRv32i: 0, datasheet: 0,
+      name: s.name, desc: s.desc, encoding: `Stage ${s.lvReq / 16}/3 · 16 CW Drills`,
+      requires: s.req, unlockText: `Clear Quick Fox Level ${s.lvReq}/48`,
+      deeplink: 'bits_crush.html#pangram', isArcade: true,
+    });
+  }
+
+  // All 14 Game Completion Capstone Nodes (showing unique completion unlock codes!)
+  let capIdx = 0;
+  for (const ep of Object.values(GAME_ENDPOINTS)) {
+    const rec = completions[ep.id];
+    const isComp = !!(rec && rec.status === 'completed');
+    if (isComp) done.add(ep.capstoneSkill);
+    const parentId = ep.id === 'quick_fox' ? 'qfox_s3' : 'root';
+    extraNodes.push({
+      id: ep.capstoneSkill,
+      kind: 6,
+      game: 5,
+      tier: ep.id === 'quick_fox' ? 8 : (7 + (capIdx % 3)),
+      isRv32i: 0,
+      datasheet: 0,
+      name: ep.capstoneName,
+      desc: `${ep.endpointDesc} Reward: ${ep.capstonePerk}.`,
+      encoding: isComp ? `COMPLETION CODE: ${rec.code}` : `END STATE: ${ep.endpointDesc}`,
+      requires: [parentId],
+      unlockText: isComp ? `COMPLETED · Code ${rec.code}` : `Reach "completed" state in ${ep.short}`,
+      deeplink: ep.href,
+      isCapstone: true,
+      isArcade: ['quick_fox', 'bits_crush', 'sky_strike', 'echo_cw', 'morse_rx', 'bits_blitz', 'bubble_crush'].includes(ep.id),
+      completionCode: isComp ? rec.code : '',
+    });
+    capIdx++;
+  }
+
+  // Every per-level Skill Tree perk unlocked by playing any game
+  for (const u of Object.values(levelUnlocks)) {
+    if (!u || u.isCapstone || !u.id) continue;
+    done.add(u.id);
+    const ep = GAME_ENDPOINTS[u.gameId];
+    extraNodes.push({
+      id: u.id,
+      kind: 4,
+      game: 1,
+      tier: Math.min(10, 2 + ((u.level || 1) % 7)),
+      isRv32i: 0,
+      datasheet: 0,
+      name: u.name,
+      desc: `Level ${u.level} Mastery Unlock from ${ep ? ep.title : u.gameId}. ${u.perk || ''}`,
+      encoding: u.perk || 'Unlocked via Level Clear',
+      requires: ['root'],
+      unlockText: `Cleared Level ${u.level} in ${ep ? ep.short : u.gameId}`,
+      deeplink: ep ? ep.href : 'games.html',
+      isArcade: true,
+    });
+  }
+
   return { done, extraNodes };
 }
 
@@ -131,6 +206,7 @@ function saveSeen(set) {
 }
 
 async function boot() {
+  await pullServerBayesWeights().catch(() => {});
   const core = await loadCore('./skills.wasm?v=20261217.112');
   const ex = core.ex;
   const count = ex.sk_count();
@@ -180,8 +256,71 @@ async function boot() {
   const upgsDone = upgs.filter((n) => done.has(n.id)).length;
   const refDone = allNodes.filter((n) => n.id.startsWith('ref_t') && done.has(n.id)).length;
   const hrsLeft = Math.max(0, 10 - refDone * 0.5).toFixed(1);
+  const completions = getAllCompletions();
+  const totalEndpoints = Object.keys(GAME_ENDPOINTS).length;
+  const doneEndpoints = Object.values(completions).filter((c) => c && c.status === 'completed').length;
+  const crossGlobal = getCrossGameDifficulty(null);
   $('sk-stats').textContent =
-    `RV32I ${rvDone}/40 · Levels ${lvlsDone}/${lvls.length} · Upgrades ${upgsDone}/${upgs.length} · ~${hrsLeft}h left`;
+    `RV32I ${rvDone}/40 · Completed ${doneEndpoints}/${totalEndpoints} · Cross-Pressure ${crossGlobal.speedMult}× · Upgrades ${upgsDone}/${upgs.length}`;
+
+  // Render Bayesian Telemetry Bar (Completion Code Vault + 26-Letter Morse BKT Matrix)
+  const bayesBar = $('sk-bayes-bar');
+  if (bayesBar) {
+    bayesBar.replaceChildren();
+    // Card 1: Completion Unlock Vault + Cross-Game Difficulty Pressure
+    const vCard = el('div', 'sk-bcard');
+    const vHead = el('div', 'sk-bcard-head');
+    vHead.append(
+      el('span', '', `🏆 Completion Unlock Vault (${doneEndpoints}/${totalEndpoints})`),
+      el('span', '', `🧠 Pressure ${crossGlobal.speedMult}× (${crossGlobal.tierLabel})`),
+    );
+    vCard.appendChild(vHead);
+    const vSub = el('div', 'sk-bcard-sub',
+      doneEndpoints > 0
+        ? 'Click any unique completion code to copy it. Completing games escalates Bayesian difficulty in all other games!'
+        : 'Reach the "completed" end state in any game (including 3-Stage Quick Fox CW Exam) to mint its unique unlock code.');
+    vCard.appendChild(vSub);
+    const vList = el('div', 'sk-vault-list');
+    for (const ep of Object.values(GAME_ENDPOINTS)) {
+      const rec = completions[ep.id];
+      if (rec && rec.status === 'completed') {
+        const chip = el('button', 'sk-code-chip', `✓ ${ep.short}: ${rec.code}`);
+        chip.type = 'button';
+        chip.title = `Click to copy unique unlock code for ${ep.title}`;
+        chip.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(rec.code);
+            chip.textContent = `📋 Copied ${ep.short}!`;
+            setTimeout(() => { chip.textContent = `✓ ${ep.short}: ${rec.code}`; }, 1500);
+          } catch {}
+        });
+        vList.appendChild(chip);
+      }
+    }
+    if (vList.childNodes.length) vCard.appendChild(vList);
+
+    // Card 2: 26-Letter A-Z Morse Bayesian Matrix (synced via BPN1 binary format)
+    const mCard = el('div', 'sk-bcard');
+    const mStats = getMorseLetterStats();
+    const masteredCnt = mStats.filter((m) => m.mastered).length;
+    const mHead = el('div', 'sk-bcard-head');
+    mHead.append(
+      el('span', '', `📡 A–Z Morse Bayesian Posteriors (${masteredCnt}/26 mastered)`),
+      el('span', '', 'BPN1 Binary Sync'),
+    );
+    mCard.appendChild(mHead);
+    const mGrid = el('div', 'sk-morse-grid');
+    for (const m of mStats) {
+      const pct = Math.round(m.pKnow * 100);
+      const cls = 'sk-mcell ' + (pct >= 80 ? 'is-hi' : (m.samples > 0 && pct < 45 ? 'is-lo' : (m.samples > 0 ? 'is-mid' : '')));
+      const cell = el('div', cls);
+      cell.title = `${m.char}: P(know)=${pct}% · ${m.samples} obs (${m.hits} hits / ${m.misses} misses)`;
+      cell.append(el('strong', '', m.char), el('span', '', `${pct}%`));
+      mGrid.appendChild(cell);
+    }
+    mCard.appendChild(mGrid);
+    bayesBar.append(vCard, mCard);
+  }
 
   let filter = 'all';
   const matchFilter = (n) => {
@@ -192,6 +331,8 @@ async function boot() {
     if (filter === 'bits') return n.game === 1 || n.kind === 0;
     if (filter === 'upgrade') return n.kind === 3 || n.kind === 4 || n.kind === 0;
     if (filter === 'breakage') return n.kind === 5 || n.kind === 0;
+    if (filter === 'arcade') return !!n.isArcade || n.kind === 0;
+    if (filter === 'completions') return !!n.isCapstone || n.kind === 0;
     return true;
   };
 
@@ -218,6 +359,17 @@ async function boot() {
     const play = el('a', '', st === 'done' ? 'Play / Review →' : 'Play / Learn →');
     play.href = n.deeplink || 'index.html';
     acts.appendChild(play);
+    if (n.completionCode) {
+      const cp = el('button', 'sk-btn', `📋 Copy ${n.completionCode}`);
+      cp.type = 'button';
+      cp.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(n.completionCode);
+          cp.textContent = '✓ Code Copied!';
+        } catch {}
+      });
+      acts.appendChild(cp);
+    }
     if (n.datasheet > 0) {
       const ds = el('a', 'ghost', '📄 Data Sheet (T' + n.datasheet + ')');
       ds.href = 'refresh.html';

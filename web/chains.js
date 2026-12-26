@@ -5,6 +5,9 @@ import { drawRobot } from './world.js?v=20261215.23';
 import {
   earnSharedBytes, addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261225.284';
+import {
+  getCrossGameDifficulty, recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -262,6 +265,16 @@ function handleStatus(st) {
     recordMastery('control_flow', 12, { gameId: 'chains', subskill: 'ptr_loop' });
     reportAsmPuzzleSolved('chains', `stage_${sIdx}`, { stage: sIdx + 1 });
     reportCloudGameResult({ gameId: 'chains', boardKey: 'stages', score: (sIdx + 1) * 100, level: sIdx + 1, bestCombo: ex.ch_w_win_streak(), completed: true });
+    recordLevelUnlock('chains', sIdx + 1, `Chains ${STAGES[sIdx].name}`);
+    const fullMask = (1 << STAGES.length) - 1;
+    if ((ex.ch_w_cleared_mask() & fullMask) === fullMask) {
+      markGameCompleted('chains', {
+        score: ex.ch_w_score(),
+        level: STAGES.length,
+        stage: 1,
+        meta: { stages: STAGES.length, streak: ex.ch_w_win_streak() },
+      });
+    }
     const bTxt = res.awarded > 0 ? ` · +${res.awarded} B` : '';
     showBanner(`★ Cleared ${STAGES[sIdx].name}! (+100 pts${bTxt} · Streak ${ex.ch_w_win_streak()})`, true);
   } else if (st === 3) {
@@ -361,6 +374,8 @@ async function boot() {
     else if (e.key >= '1' && e.key <= '6') { stopRun(); ex.ch_w_load_stage(Number(e.key) - 1); showBanner('', false); renderAll(); }
   });
   mountSharedStatusPill(document.querySelector('.rf-bar'), { className: 'rf-btn rf-pill', compact: true });
+  mountBayesStatusPill(document.querySelector('.rf-bar'), 'chains', { className: 'rf-btn rf-pill' });
+  if (getCrossGameDifficulty('chains').pressure >= 0.25 && !ex.ch_w_dda()) ex.ch_w_set_dda(1);
   recordGameSession('chains');
   renderAll();
 }

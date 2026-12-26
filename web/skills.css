@@ -210,3 +210,88 @@ body {
   color: var(--nk-text);
   border: 1px solid var(--nk-border);
 }
+
+/* Bayesian Telemetry Bar, 26-Letter Morse Matrix & Completion Code Vault */
+.sk-node.g-5 .sk-node-rect { fill: #f59e0b; }
+.sk-bayes-bar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+}
+@media (min-width: 860px) {
+  .sk-bayes-bar {
+    grid-template-columns: 1.1fr 1.4fr;
+  }
+}
+.sk-bcard {
+  border: 1px solid var(--nk-border);
+  background: var(--nk-panel);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sk-bcard-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.sk-bcard-sub {
+  font-size: 11px;
+  color: var(--nk-text-dim);
+}
+.sk-morse-grid {
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  gap: 3px;
+}
+.sk-mcell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 1px;
+  border: 1px solid var(--nk-border);
+  background: var(--nk-input);
+  font-family: var(--nk-font-mono);
+  font-size: 10px;
+  line-height: 1.15;
+}
+.sk-mcell strong { font-size: 11px; }
+.sk-mcell.is-hi {
+  border-color: var(--nk-ok);
+  background: var(--nk-ok-bg);
+  color: var(--nk-ok);
+}
+.sk-mcell.is-mid {
+  border-color: var(--nk-accent);
+}
+.sk-mcell.is-lo {
+  border-color: var(--nk-err);
+  color: var(--nk-err);
+}
+.sk-vault-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.sk-code-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border: 1px solid var(--nk-ok);
+  background: var(--nk-ok-bg);
+  color: var(--nk-ok);
+  font-family: var(--nk-font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+

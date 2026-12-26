@@ -5,6 +5,9 @@ import { loadCore } from './core.js?v=20261217.118';
 import {
   earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261225.284';
+import {
+  recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
 
 const $ = (id) => document.getElementById(id);
 const h = (tag, cls, text) => {
@@ -111,6 +114,16 @@ function saveProgress() {
     });
     reportAsmPuzzleSolved('bit_puzzle', `stage_${stage}`, { stage: stage + 1 });
     reportCloudGameResult({ gameId: 'bit_puzzle', boardKey: 'stages', score: bestScore, level: stage + 1, completed: true });
+    recordLevelUnlock('bit_puzzle', stage + 1, `Bit Puzzle S${stage + 1}: ${STAGES[stage].name}`);
+    const fullMask = (1 << STAGES.length) - 1;
+    if ((savedMask & fullMask) === fullMask) {
+      markGameCompleted('bit_puzzle', {
+        score: bestScore,
+        level: STAGES.length,
+        stage: 1,
+        meta: { stages: STAGES.length },
+      });
+    }
     if (res.awarded > 0) {
       lastNote = `Stage ${stage + 1} cleared! +${res.awarded} Shared Bytes earned (Bank: ${res.total} B).`;
     }
@@ -664,6 +677,7 @@ function createFallbackCore() {
 async function boot() {
   loadSaved();
   mountSharedStatusPill(document.querySelector('.top'), { className: 'back', compact: true });
+  mountBayesStatusPill(document.querySelector('.top'), 'bit_puzzle', { className: 'back' });
   recordGameSession('bit_puzzle');
   try {
     core = await loadCore('bit_puzzle.wasm?v=20261217.118');

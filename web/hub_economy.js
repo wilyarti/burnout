@@ -147,11 +147,22 @@ export const GAME_CATALOG = Object.freeze([
 
   // GROUP 2: Arcade, Bit-Bashing & Calm Games (Robot Calm + Mastery; Advanced Modes also earn Bytes)
   {
+    id: 'quick_fox',
+    group: 'arcade',
+    title: 'Quick Fox · 3-Stage CW Entry Exam',
+    short: 'Quick Fox',
+    href: 'bits_crush.html?v=20261226.300#pangram',
+    rewardKind: 'hybrid',
+    rewardLabel: '3 Stages (48 Levels) · Entry CW License · BKT A–Z',
+    desc: 'Extended 3-stage Morse progression: Stage 1 Foundation & Pangrams → Stage 2 Field Q-Codes & Callsigns → Stage 3 Entry-Level Amateur Radio CW License Test.',
+    domains: ['binary_bits', 'hardware_io'],
+  },
+  {
     id: 'bits_crush',
     group: 'arcade',
     title: 'Bits Crush · Jackpot Arcade',
     short: 'Bits Crush',
-    href: 'bits_crush.html?v=20261224.262',
+    href: 'bits_crush.html?v=20261226.300',
     rewardKind: 'hybrid',
     rewardLabel: '🎰 Slots · Loot Crates · Boss +Bytes · Robot Calm',
     desc: 'High-octane Candy-Crush × Bits Blitz arcade: rainbow bit keys, multi-combos, Sugar Fever, 3-reel jackpot slots, crackable loot crates, and pre-level-up Gatekeeper bosses.',
@@ -245,6 +256,17 @@ export const GAME_CATALOG = Object.freeze([
     rewardLabel: 'Koch + BKT · Mil-Spec Buffer · Calm',
     desc: 'Queued CW RX broadcasts with ITU-R 3-unit spacing plus the Instant Character Recognition (30 WPM) trainer powered by Koch order and BKT learning zone.',
     domains: ['binary_bits', 'hardware_io'],
+  },
+  {
+    id: 'systems_c',
+    group: 'campaign',
+    title: 'Systems C11 · Kernel & Wire Track',
+    short: 'Systems C11',
+    href: 'systems_c.html?v=20261226.300',
+    rewardKind: 'bytes',
+    rewardLabel: '3 Kernel Nodes · Arena & Zero-Copy Wire',
+    desc: 'Real-world Systems C11 track (OpenBSD reallocarray, LibreSSL CBS wire parsing, lock-free arenas) with interactive visualizers and completion certification.',
+    domains: ['memory_ptrs', 'pipeline_hw'],
   },
   {
     id: 'asm_bench',

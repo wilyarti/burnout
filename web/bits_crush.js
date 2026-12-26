@@ -6,13 +6,18 @@
 import { createVoiceChatController } from './voice_chat.js?v=20261224.271';
 // Morse / Bits Crush / Sky Strike stays isolated from the RISC-V / Refresh hub economy.
 import { createBitsCrushGL } from './bits_crush_gl.js?v=20261220.197';
-import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261225.288';
+import { createSkyStrikeEngine, SKY_HANGAR_CATALOG } from './sky_strike.js?v=20261226.300';
 import { createCwMicEncoder } from './cw_mic_encoder.js?v=20261223.250';
-import { createMorseIcrTrainer } from './morse_icr.js?v=20261223.252';
-import { createEchoCwEngine } from './echo_cw.js?v=20261224.260';
+import { createMorseIcrTrainer } from './morse_icr.js?v=20261226.300';
+import { createEchoCwEngine } from './echo_cw.js?v=20261226.300';
+import {
+  recordMorseObservation, recordGameObservation, getCrossGameDifficulty,
+  getMorseWeightArray, recordLevelUnlock, markGameCompleted,
+  mountBayesStatusPill, pullServerBayesWeights,
+} from './bayes_engine.js?v=20261226.300';
 
 const SAVE_KEY = 'burnout_bits_crush_v1';
-const WASM_URL = './bits_crush.wasm?v=20261222.222';
+const WASM_URL = './bits_crush.wasm?v=20261226.300';
 const MP_PARAMS = new URLSearchParams(window.location.search);
 const IS_MP_CHILD = MP_PARAMS.get('mp') === '1';
 const MP_SLOT = MP_PARAMS.get('slot') === '2' ? 2 : 1;
@@ -44,12 +49,21 @@ const SLOT_SYMS = ['💎', '🎁', '⚡', '❄️', '🍒', '🔥'];
 const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HEX', '7-BIT', '8-BIT'];
 
 // C99 core constants (mirrored from core/bits_crush.h)
-const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3;
+const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3, PHASE_COMPLETED = 4;
 const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4, MODE_SKY_STRIKE = 5, MODE_ECHO = 6;
 let currentUiMode = 0;
+let quickFoxStartStage = 0;
+let prevBayesLevel = 1;
+let runCompletionFired = false;
 const isSkyStrikeMode = () => currentUiMode === MODE_SKY_STRIKE;
 const isEchoMode = () => currentUiMode === MODE_ECHO;
+const PANGRAM_STAGE_NAMES = [
+  'STG 1 · FOUNDATION',
+  'STG 2 · FIELD TRAFFIC',
+  'STG 3 · CW ENTRY EXAM',
+];
 const PANGRAM_DRILL_TITLES = [
+  // Stage 1: Foundation & Pangrams (1..16)
   '1943 E/T WARMUP',
   '2-CODE WORDS',
   'TM 11-459 BASICS',
@@ -66,6 +80,40 @@ const PANGRAM_DRILL_TITLES = [
   'MASTERED: WALTZ',
   'MASTERED: ZEPPELIN',
   'MASTERED: EXQUISITE',
+  // Stage 2: Field Traffic, Callsigns & Q-Codes (17..32)
+  'CALLING CQ',
+  'RST 599 REPORT',
+  'QTH & WEATHER',
+  'QRP RIG & ANTENNA',
+  'SIGNAL REPORT 579',
+  'QRM · PSE QRS',
+  '40M QSB FADING',
+  'DX CALLSIGN VK2',
+  'SIGN-OFF 73 SK',
+  'CONTEST 5NN EXCHANGE',
+  'MAIDENHEAD GRID',
+  'METEO TELEMETRY',
+  'MESSAGE CHECK NR',
+  '7030 KHZ CQ CALL',
+  'QRZ REPEAT REQUEST',
+  'STAGE 2 CHECKPOINT',
+  // Stage 3: Entry-Level CW Operator License Test (33..48)
+  'EXAM 01 · W1AW RST',
+  'EXAM 02 · VVV TEST',
+  'EXAM 03 · NAME & QTH',
+  'EXAM 04 · DIPOLE ANT',
+  'EXAM 05 · HOMEBREW RIG',
+  'EXAM 06 · WX & BARO',
+  'EXAM 07 · ZERO QRN',
+  'EXAM 08 · QSL BURO',
+  'EXAM 09 · NET CHECK-IN',
+  'EXAM 10 · EMERG DRILL',
+  'EXAM 11 · QRX STANDBY',
+  'EXAM 12 · FOX + 01234',
+  'EXAM 13 · DOG + 56789',
+  'EXAM 14 · K2CW EXAM',
+  'EXAM 15 · 13 WPM PACE',
+  'EXAM 16 · CW LICENSE PASS',
 ];
 const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX', '✈️ SKY STRIKE', '🎵 ECHO CW'];
 const MODE_DESCS = [
@@ -73,7 +121,7 @@ const MODE_DESCS = [
   'Koch Method CW arcade! Live transient RF waveform scope, full A–Z dot/dash legend until mastered, and graduation to a manual Straight Key at Level 6+!',
   'Assembler Barrel-Shifter! Slide register rows (x1–x4) left/right (ROL / ROR) to align every colored bitfield into the TARGET mask, then slam ⚡ FUSE (OR)!',
   'Audio-First Morse Copy! Crisp 600 Hz CW broadcasts with Slow / Med / Fast speed selector & live RF waveform — listen and tap the matching letter!',
-  'Pangram Progression! Key "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG" & more full-alphabet sentences with rising form strictness and Straight Key mastery!',
+  '3-Stage Quick Fox CW Curriculum (48 Levels): Stage 1 Foundation → Stage 2 Field Q-Codes & Callsigns → Stage 3 Entry-Level Amateur Radio CW License Test!',
   'Vertical Morse Shmup! Fly & dodge (WASD / Arrows / Touch-Drag) while keying Morse to lock homing bolts on fighters, bomb armored ground turrets, and call in SOS / EMP / FOX radio strikes!',
   'Sound-First Echo! Words are played ONLY by ear — copy them back out! Too-wide gaps tear letters apart at the dit/dah join; perfect rhythm glows & blooms for 2× points!',
 ];
@@ -1591,6 +1639,12 @@ function startActiveModeRun(seed) {
     return;
   }
   W.bcw_start_run();
+  runCompletionFired = false;
+  prevBayesLevel = W.bcw_level ? (W.bcw_level() | 0) : 1;
+  if (currentUiMode === MODE_PANGRAM && quickFoxStartStage > 0 && typeof W.bcw_pangram_set_stage === 'function') {
+    W.bcw_pangram_set_stage(quickFoxStartStage);
+  }
+  syncBayesianToWasm();
   prevPhase = PHASE_PLAYING;
   prevTotalClears = 0;
 }
@@ -1632,11 +1686,99 @@ function selectGameMode(mode) {
     $('bcx-ov-title').textContent = currentUiMode === MODE_SKY_STRIKE ? '✈️ SKY STRIKE ⚡'
       : (currentUiMode === MODE_MORSE ? '📡 MORSE TX ⚡'
         : (currentUiMode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡'
-          : (currentUiMode === MODE_PANGRAM ? '🦊 QUICK FOX CW'
+          : (currentUiMode === MODE_PANGRAM ? '🦊 QUICK FOX · 3 STAGES'
             : (currentUiMode === MODE_ECHO ? '🎵 ECHO CW' : (currentUiMode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡')))));
+    const qfBar = $('bcx-qfox-stages');
+    if (qfBar) qfBar.hidden = currentUiMode !== MODE_PANGRAM;
   }
+  syncBayesianToWasm();
   tickOnlineMatchSync();
   syncHudAndKeys();
+}
+
+function activeBayesGameId() {
+  if (currentUiMode === MODE_PANGRAM) return 'quick_fox';
+  if (currentUiMode === MODE_SKY_STRIKE) return 'sky_strike';
+  if (currentUiMode === MODE_ECHO) return 'echo_cw';
+  if (currentUiMode === MODE_MORSE_RX) return 'morse_rx';
+  return 'bits_crush';
+}
+
+function syncBayesianToWasm() {
+  if (!W) return;
+  const gid = activeBayesGameId();
+  const diff = getCrossGameDifficulty(gid);
+  if (typeof W.bcw_set_difficulty_mult === 'function') {
+    W.bcw_set_difficulty_mult(diff.speedMult);
+  }
+  if (typeof W.bcw_letter_mastery_ptr === 'function' && memU8) {
+    const ptr = W.bcw_letter_mastery_ptr();
+    const arr = getMorseWeightArray();
+    for (let i = 0; i < 26; i++) {
+      const pct = Math.max(0, Math.min(100, Math.round(arr[i] * 100)));
+      if (pct > memU8[ptr + i]) memU8[ptr + i] = pct;
+    }
+    if (typeof W.bcw_hydrate_weights === 'function') W.bcw_hydrate_weights();
+  }
+}
+
+function drainWasmBayesianEvents() {
+  if (!W) return;
+  const gid = activeBayesGameId();
+  if (typeof W.bcw_pop_morse_obs === 'function') {
+    while (W.bcw_obs_count && W.bcw_obs_count() > 0) {
+      const packed = W.bcw_pop_morse_obs();
+      if (!packed) break;
+      const ch = String.fromCharCode(packed & 0xff);
+      const isHit = ((packed >>> 8) & 1) === 1;
+      const formGrade = typeof W.bcw_last_form_grade === 'function' ? (W.bcw_last_form_grade() || 1) : 1;
+      recordMorseObservation(ch, isHit, { gameId: gid, formGrade });
+    }
+  }
+  const curLv = W.bcw_level ? (W.bcw_level() | 0) : 1;
+  if (curLv < prevBayesLevel) {
+    prevBayesLevel = curLv;
+    runCompletionFired = false;
+  } else if (curLv > prevBayesLevel) {
+    for (let lv = prevBayesLevel; lv < curLv; lv++) {
+      if (currentUiMode === MODE_PANGRAM) {
+        const stg = Math.min(3, Math.floor((lv - 1) / 16) + 1);
+        const inStg = ((lv - 1) % 16) + 1;
+        recordLevelUnlock('quick_fox', lv, `Quick Fox S${stg}·L${inStg} (${PANGRAM_DRILL_TITLES[(lv - 1) % PANGRAM_DRILL_TITLES.length]})`);
+      } else {
+        recordLevelUnlock(gid, lv);
+      }
+    }
+    prevBayesLevel = curLv;
+    recordGameObservation(gid, true, {
+      level: curLv,
+      stage: (currentUiMode === MODE_PANGRAM && W.bcw_pangram_stage) ? W.bcw_pangram_stage() : 1,
+      score: W.bcw_score ? W.bcw_score() : 0,
+    });
+    syncBayesianToWasm();
+  }
+
+  const phase = W.bcw_phase ? W.bcw_phase() : 0;
+  const completedFlag = typeof W.bcw_run_completed === 'function' ? W.bcw_run_completed() : 0;
+  if (!runCompletionFired && (phase === PHASE_COMPLETED || completedFlag === 1)) {
+    runCompletionFired = true;
+    const score = W.bcw_score ? W.bcw_score() : 0;
+    if (currentUiMode === MODE_PANGRAM) {
+      markGameCompleted('quick_fox', {
+        score,
+        level: 48,
+        stage: 3,
+        meta: { exam: 'Entry-Level Amateur Radio CW License Test', stages: 3, drills: 48 },
+      });
+    } else {
+      markGameCompleted('bits_crush', {
+        score,
+        level: Math.max(8, curLv),
+        stage: 1,
+        meta: { mode: MODE_LABELS[currentUiMode] || 'BINARY' },
+      });
+    }
+  }
 }
 
 
@@ -2440,8 +2582,10 @@ function renderTextOverlay(dpr) {
       ctx.font = '800 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = '#FFE27A';
       const dIdx = pIdx % PANGRAM_DRILL_TITLES.length;
+      const stgNum = Math.floor(dIdx / 16) + 1;
+      const lvInStg = (dIdx % 16) + 1;
       const dTitle = PANGRAM_DRILL_TITLES[dIdx] || 'QUICK FOX';
-      ctx.fillText(`🦊 ${dIdx + 1}/${PANGRAM_DRILL_TITLES.length} · ${dTitle} · ${W.bcw_shields()}♥`, cssW * 0.5, pillY + 11);
+      ctx.fillText(`🦊 S${stgNum}/3 · ${lvInStg}/16 · ${dTitle} · ${W.bcw_shields()}♥`, cssW * 0.5, pillY + 11);
 
       const progPad = 10;
       const progW = pillW - progPad * 2;
@@ -2903,6 +3047,7 @@ function tick(now) {
 
   stepSimulationFixed(dt);
   drainSfxQueue();
+  drainWasmBayesianEvents();
   tickQuickFoxLiveBank();
 
   // Sync shared BURNOUT hub economy when clears happen
@@ -4516,6 +4661,18 @@ async function boot() {
     } else {
       selectGameMode(MP_INIT_MODE);
     }
+  } else {
+    const hashMode = {
+      '#binary': MODE_BINARY,
+      '#morse': MODE_MORSE,
+      '#shift': MODE_SHIFT,
+      '#rx': MODE_MORSE_RX,
+      '#pangram': MODE_PANGRAM,
+      '#quickfox': MODE_PANGRAM,
+      '#sky': MODE_SKY_STRIKE,
+      '#echo': MODE_ECHO,
+    }[(window.location.hash || '').toLowerCase()];
+    if (hashMode !== undefined) selectGameMode(hashMode);
   }
   glRenderer = createBitsCrushGL(glCanvas);
   resizeStage();
@@ -6820,6 +6977,25 @@ function wireHangarEvents() {
       renderHangar();
     });
   });
+  // Wire Quick Fox 3-Stage Curriculum buttons
+  document.querySelectorAll('[data-qfox-stage]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const s = Number(btn.dataset.qfoxStage) | 0;
+      quickFoxStartStage = Math.max(0, Math.min(2, s));
+      document.querySelectorAll('[data-qfox-stage]').forEach((b) => {
+        b.classList.toggle('is-active', Number(b.dataset.qfoxStage) === quickFoxStartStage);
+      });
+      if (W && typeof W.bcw_pangram_set_stage === 'function') {
+        W.bcw_pangram_set_stage(quickFoxStartStage);
+        syncHudAndKeys();
+      }
+    });
+  });
+  // Mount live Bayesian cross-game pressure pill in Bits Crush top bar
+  const brand = document.querySelector('.bcx-brand');
+  if (brand) mountBayesStatusPill(brand, 'bits_crush', { className: 'bcx-pill' });
+  window.addEventListener('burnout:bayes-update', syncBayesianToWasm);
+  pullServerBayesWeights().then(syncBayesianToWasm).catch(() => {});
   loadHangar();
 }
 

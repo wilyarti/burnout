@@ -4,6 +4,7 @@
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261221.213';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261221.211';
+import { recordLevelUnlock, markGameCompleted } from './bayes_engine.js?v=20261226.300';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
@@ -1299,6 +1300,10 @@ export function createMemTreeController({
       }
     }
     const outcome = ex.mt_w_run_prog();
+    if (outcome === 1 || outcome === 2) {
+      const stageMeta = HW_STAGES[ridBefore] || { short: `R${ridBefore}` };
+      recordLevelUnlock('refresh', ridBefore + 1, `Refresh R${ridBefore + 1}: ${stageMeta.short}`);
+    }
     if (onProgramExecuted && progOps.length > 0 && outcome !== 4) {
       onProgramExecuted(progOps, { rid: ridBefore, outcome });
     }
@@ -1495,6 +1500,12 @@ export function createMemTreeController({
     bootBtn.addEventListener('click', () => {
       if (ex.mt_w_boot_cpu()) {
         emit('cpu_boot', { repaired: fixed, bytes: ex.mt_w_recovered_bytes() });
+        markGameCompleted('refresh', {
+          score: ex.mt_w_recovered_bytes() >>> 0,
+          level: 10,
+          stage: 10,
+          meta: { repairedRegions: fixed },
+        });
         saveState();
         if (onBytesChanged) onBytesChanged(ex.mt_w_recovered_bytes());
         render();

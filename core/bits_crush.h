@@ -45,6 +45,7 @@
 #define BC_PHASE_PLAYING    1u
 #define BC_PHASE_PAUSED     2u
 #define BC_PHASE_OVER       3u
+#define BC_PHASE_COMPLETED  4u
 
 /* Packet flags */
 #define BC_PKT_ACTIVE       (1u << 0)
@@ -367,12 +368,17 @@ typedef struct {
   uint32_t form_score_pct;  /* 0..100 rolling form accuracy */
   uint32_t last_form_grade; /* 0=none, 1=CLEAN, 2=SLOPPY, 3=OUT_OF_SPEC */
 
-  /* Pangram Progression Mode ("THE QUICK BROWN FOX...") */
+  /* Pangram Progression Mode ("THE QUICK BROWN FOX..." — 3 Stages × 16 Levels = 48) */
   uint32_t pangram_idx;
   uint32_t pangram_pos;
   uint32_t pangram_len;
   uint8_t  pangram_text[64];
   float    pangram_pacer_pos; /* Fractional char index of ITU-R WPM pacer */
+  uint32_t pangram_stage_mask; /* Bits 0..2: Stage 1/2/3 cleared */
+  uint32_t run_completed;      /* 1 when end state ("completed") reached */
+  float    difficulty_mult;    /* Cross-game Bayesian difficulty multiplier (1.0 .. 2.0) */
+  uint16_t obs_queue[32];      /* Packed (hit<<8)|ch Morse observations for JS Bayesian sync */
+  uint32_t obs_count;
 
   /* Laser Burst Reactor (powered by Timing + Encode Speed + Error Rate) */
   float    laser_charge;       /* 0..100 charge meter; fires burst at 100 */

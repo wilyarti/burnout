@@ -5,6 +5,9 @@
 import {
   earnSharedBytes, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261225.284';
+import {
+  recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
 
 const SAVE_KEY = 'burnout_bridge_v1';
 const REGS = ['x0', 'sp', 'a0', 'a1', 'a2', 'a3', 't0', 't1', 't2', 's0'];
@@ -147,6 +150,17 @@ function saveSolved() {
       recordMastery('memory_ptrs', 10, { gameId: 'bridge', subskill: 'sram_patch' });
       reportAsmPuzzleSolved('bridge', `puz_${puz}`, { puzzle: puz + 1 });
       reportCloudGameResult({ gameId: 'bridge', boardKey: 'puzzles', score: (puz + 1) * 100, level: puz + 1, completed: true });
+      recordLevelUnlock('bridge', puz + 1, `Socket 0 Bridge #${puz + 1}`);
+      const nPuz = ex.br_puzzle_count();
+      const allMask = nPuz < 31 ? ((1 << nPuz) - 1) >>> 0 : 0xFFFFFFFF;
+      if ((mask & allMask) === allMask) {
+        markGameCompleted('bridge', {
+          score: nPuz * 100,
+          level: nPuz,
+          stage: ex.br_wing_count(),
+          meta: { puzzles: nPuz },
+        });
+      }
     }
   } catch {}
 }
@@ -282,6 +296,7 @@ async function boot() {
   ex = instance.exports;
   ex.br_init();
   mountSharedStatusPill(document.querySelector('.br-bar'), { className: 'br-btn', compact: true });
+  mountBayesStatusPill(document.querySelector('.br-bar'), 'bridge', { className: 'br-btn' });
   recordGameSession('bridge');
 
   const palEl = $('br-pal');

@@ -292,6 +292,29 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			created_at    BIGINT NOT NULL,
 			INDEX idx_wp_user_time (user_id, created_at DESC)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS bayes_weights (
+			user_id        INT UNSIGNED NOT NULL PRIMARY KEY,
+			payload_bin    VARBINARY(256) NOT NULL,
+			global_tier    INT UNSIGNED NOT NULL DEFAULT 0,
+			completed_mask INT UNSIGNED NOT NULL DEFAULT 0,
+			updated_at     BIGINT NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS game_completions (
+			user_id         INT UNSIGNED NOT NULL,
+			game_id         VARCHAR(32) NOT NULL,
+			bpn_game_id     TINYINT UNSIGNED NOT NULL DEFAULT 0,
+			completion_code VARCHAR(48) NOT NULL,
+			stage           INT UNSIGNED NOT NULL DEFAULT 1,
+			level           INT UNSIGNED NOT NULL DEFAULT 1,
+			score           BIGINT NOT NULL DEFAULT 0,
+			meta_json       JSON NULL,
+			completed_at    BIGINT NOT NULL,
+			PRIMARY KEY (user_id, game_id),
+			UNIQUE KEY idx_gc_code (completion_code),
+			INDEX idx_gc_game (game_id, completed_at DESC)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 
 	for _, q := range stmts {

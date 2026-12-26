@@ -104,6 +104,12 @@ func main() {
 	mux.HandleFunc("POST /api/telemetry", srv.handlePostTelemetry)
 	mux.HandleFunc("GET /api/games/summary", srv.handlePublicGamesSummary)
 
+	// Cross-game Bayesian difficulty weights (BPN1 binary) & unique game completion unlock codes
+	mux.HandleFunc("GET /api/bayes/weights", srv.handleGetBayesWeights)
+	mux.HandleFunc("POST /api/bayes/weights", srv.handlePostBayesWeights)
+	mux.HandleFunc("GET /api/completions", srv.handleGetCompletions)
+	mux.HandleFunc("POST /api/completions", srv.handlePostCompletion)
+
 	// Generic multi-game leaderboards
 	mux.HandleFunc("POST /api/scores", srv.handlePostScore)
 	mux.HandleFunc("GET /api/scores/{game}/{board}", srv.handleGetScores)

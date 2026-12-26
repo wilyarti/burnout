@@ -21,6 +21,9 @@ import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderbo
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill, reportAsmPuzzleSolved,
 } from './hub_economy.js?v=20261225.284';
+import {
+  recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
 
 const $ = (id) => document.getElementById(id);
 const tpl = (id) => $(id).content.firstElementChild.cloneNode(true);
@@ -798,7 +801,15 @@ function showResult(r, msg, before) {
   }
   if (ok && curCh === 10 && lastInCh) {
     nodes.push(h('p', 'result-msg', '🎉 Computer fully repaired! All 10 parts are back online.'));
+    recordLevelUnlock('campaign', curCh, `EMP Campaign Ch.${curCh} (${PARTS[curCh - 1] || 'BOOT'})`);
+    markGameCompleted('campaign', {
+      score: ex.puzzle_count() * 100,
+      level: curCh,
+      stage: curCh,
+      meta: { puzzle: p + 1 },
+    });
   } else if (ok && lastInCh && curCh >= 1 && curCh < 10) {
+    recordLevelUnlock('campaign', curCh, `EMP Campaign Ch.${curCh} (${PARTS[curCh - 1] || 'SYS'})`);
     const nextChBtn = h('button', 'btn wide', 'Next chapter (' + (curCh + 1) + ' · ' + PARTS[curCh] + ') →');
     nextChBtn.addEventListener('click', () => { closeSheet(); openChapter(curCh + 1); });
     nodes.push(nextChBtn);

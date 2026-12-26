@@ -21,6 +21,11 @@ const ECHO_WORDS = [
   'WALTZ', 'ZEPPELIN', 'EXQUISITE',
 ];
 
+import {
+  recordMorseObservation, getCrossGameDifficulty,
+  recordLevelUnlock, markGameCompleted,
+} from './bayes_engine.js?v=20261226.300';
+
 const ITU_CODE = {
   A: '.-',   B: '-...', C: '-.-.', D: '-..',  E: '.',    F: '..-.',
   G: '--.',  H: '....', I: '..',   J: '.---', K: '-.-',  L: '.-..',
@@ -89,7 +94,9 @@ export function createEchoCwEngine({
   let cwTimers = [];
 
   function unitMs() {
-    return 1200 / (WPM_BY_SPEED[state.speedIdx % 3] || 13);
+    const diff = getCrossGameDifficulty('echo_cw');
+    const base = 1200 / (WPM_BY_SPEED[state.speedIdx % 3] || 13);
+    return Math.max(36, base / Math.min(1.55, diff.speedMult));
   }
 
   function clearCwAudio() {
@@ -287,6 +294,13 @@ export function createEchoCwEngine({
       bornAt: performance.now(),
     });
 
+    if (expectedCh) {
+      recordMorseObservation(expectedCh, match, {
+        gameId: 'echo_cw',
+        formGrade: perfect ? 1 : (match ? 2 : 3),
+      });
+    }
+
     if (perfect) {
       state.combo++;
       if (state.combo > state.maxCombo) state.maxCombo = state.combo;
@@ -317,16 +331,26 @@ export function createEchoCwEngine({
     if (state.charIdx >= state.targetWord.length) {
       const allPerfect = state.rendered.every((r) => r.perfect);
       const allPassable = state.rendered.every((r) => r.match);
-      if (allPerfect) {
-        state.score += 300;
-        setBanner(`🌟 ${state.targetWord} — PERFECT BLOOM! +300`, '#fde047', 1350);
-        const nextIdx = state.wordIdx + 1;
-        const tId = setTimeout(() => {
-          if (state.phase === 1) loadWord(nextIdx, 220);
-        }, 1150);
-        cwTimers.push(tId);
-      } else if (allPassable) {
-        setBanner(`${state.targetWord} — PASSED! NEXT WORD`, '#38bdf8', 1200);
+      if (allPerfect || allPassable) {
+        if (allPerfect) {
+          state.score += 300;
+          setBanner(`🌟 ${state.targetWord} — PERFECT BLOOM! +300`, '#fde047', 1350);
+        } else {
+          setBanner(`${state.targetWord} — PASSED! NEXT WORD`, '#38bdf8', 1200);
+        }
+        const clearedLevel = state.wordIdx + 1;
+        state.level = Math.max(state.level, clearedLevel);
+        recordLevelUnlock('echo_cw', clearedLevel, `Echo CW Lv.${clearedLevel} (${state.targetWord})`);
+        if (clearedLevel >= ECHO_WORDS.length) {
+          state.phase = 4; // completed
+          markGameCompleted('echo_cw', {
+            score: state.score,
+            level: clearedLevel,
+            stage: 1,
+            meta: { perfectCount: state.perfectCount, maxCombo: state.maxCombo },
+          });
+          return;
+        }
         const nextIdx = state.wordIdx + 1;
         const tId = setTimeout(() => {
           if (state.phase === 1) loadWord(nextIdx, 220);

@@ -13,6 +13,9 @@ import {
   addRobotCalm, recordMastery, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
 } from './hub_economy.js?v=20261224.275';
 import {
+  getCrossGameDifficulty, recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
+import {
   getSavedTheme, normalizeTheme, applyUnifiedTheme,
 } from './theme_switcher.js?v=20261221.202';
 
@@ -1004,6 +1007,10 @@ function showMap(open) {
 function startStage(stageIdx) {
   curStage = Math.max(0, Math.min(TOTAL_STAGES - 1, stageIdx));
   state = createGameState(curStage, Date.now(), chillMode, chillMode ? 0 : save.winStreak);
+  if (!chillMode && state && typeof state.targetScore === 'number') {
+    const crossDiff = getCrossGameDifficulty('bubble_crush');
+    state.targetScore = Math.round(state.targetScore * crossDiff.targetMult);
+  }
   ensureJellyBoard(state);
   selectedCell = null;
   dragStart = null;
@@ -1216,6 +1223,15 @@ function handleStageWin(stars) {
   addRobotCalm(15, 'bubble_crush', `Bubble Crush Stage ${curStage + 1} Calm`);
   reportCloudGameResult({ gameId: 'bubble_crush', boardKey: chillMode ? 'chill' : 'stages', score: state.score, level: curStage + 1, bestCombo: state.comboMax || 0, completed: true, meta: { stars } });
   const lvMeta = LEVELS[levelForStage(curStage)] || LEVELS[0];
+  recordLevelUnlock('bubble_crush', curStage + 1, `Bubble Crush Stg ${curStage + 1} (${lvMeta.reg}·${lvMeta.cmd})`);
+  if (curStage >= TOTAL_STAGES - 1 || newUnlockedLv >= 12 || newCleared >= 24) {
+    markGameCompleted('bubble_crush', {
+      score: state.score,
+      level: newUnlockedLv,
+      stage: curStage + 1,
+      meta: { cleared: newCleared, stars },
+    });
+  }
   recordMastery('registers_alu', 10 + stars * 3, {
     gameId: 'bubble_crush',
     subskill: lvMeta ? `${lvMeta.reg}_${lvMeta.cmd}` : 'reg_match',
@@ -2028,6 +2044,7 @@ $('bc-modal-next').addEventListener('click', () => startStage(Math.min(TOTAL_STA
 initDockablePanels();
 applyTheme();
 mountSharedStatusPill(document.querySelector('.bc-top-actions'), { className: 'bc-pill', compact: true, prepend: true });
+mountBayesStatusPill(document.querySelector('.bc-top-actions'), 'bubble_crush', { className: 'bc-pill' });
 recordGameSession('bubble_crush');
 syncAudioFxButtons();
 startStage(curStage);

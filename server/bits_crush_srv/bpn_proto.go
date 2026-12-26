@@ -39,17 +39,22 @@ const (
 	BpnGameRefresh     uint8 = 10
 	BpnGameCampaign    uint8 = 11
 	BpnGameASMBench    uint8 = 12
+	BpnGameQuickFox    uint8 = 13
+	BpnGameSystemsC    uint8 = 14
+	BpnGameMorseTX     uint8 = 15
 
-	BpnOpPing       uint8 = 0x01
-	BpnOpPong       uint8 = 0x02
-	BpnOpHello      uint8 = 0x03
-	BpnOpUserStats  uint8 = 0x10
-	BpnOpInput      uint8 = 0x20
-	BpnOpEvent      uint8 = 0x22
-	BpnOpSkyWing    uint8 = 0x30
-	BpnOpSkyWorld   uint8 = 0x31
-	BpnOpSkyShot    uint8 = 0x32
-	BpnOpSkyBrevity uint8 = 0x33
+	BpnOpPing         uint8 = 0x01
+	BpnOpPong         uint8 = 0x02
+	BpnOpHello        uint8 = 0x03
+	BpnOpUserStats    uint8 = 0x10
+	BpnOpBayesWeights uint8 = 0x14
+	BpnOpGameComplete uint8 = 0x15
+	BpnOpInput        uint8 = 0x20
+	BpnOpEvent        uint8 = 0x22
+	BpnOpSkyWing      uint8 = 0x30
+	BpnOpSkyWorld     uint8 = 0x31
+	BpnOpSkyShot      uint8 = 0x32
+	BpnOpSkyBrevity   uint8 = 0x33
 )
 
 var (
@@ -264,5 +269,112 @@ func BpnDecodeSkyShot(p []byte) (BpnSkyShot, error) {
 		Char:      p[10],
 		Flags:     p[11],
 		ColorRGBA: binary.LittleEndian.Uint32(p[12:16]),
+	}, nil
+}
+
+const (
+	BpnBayesWeightsLen = 128
+	BpnGameCompleteLen = 48
+)
+
+type BpnBayesWeights struct {
+	Version          uint8
+	Flags            uint8
+	MorseUnlocked    uint8
+	GlobalTier       uint8
+	UpdatedAt        uint32
+	MorsePKnow       [26]uint16
+	MorseSamples     [26]uint8
+	GameSkill        [16]uint16
+	CompletedMask    uint32
+	CrossPressureQ16 uint16
+	UnlockCount      uint16
+	Reserved         uint16
+}
+
+type BpnGameComplete struct {
+	GameID      uint8
+	Stage       uint8
+	Level       uint16
+	Score       uint32
+	CompletedAt uint32
+	Code        string
+}
+
+func BpnEncodeBayesWeights(w BpnBayesWeights) []byte {
+	out := make([]byte, BpnBayesWeightsLen)
+	if w.Version == 0 {
+		w.Version = 1
+	}
+	if w.MorseUnlocked < 2 {
+		w.MorseUnlocked = 2
+	}
+	if w.MorseUnlocked > 26 {
+		w.MorseUnlocked = 26
+	}
+	out[0] = w.Version
+	out[1] = w.Flags
+	out[2] = w.MorseUnlocked
+	out[3] = w.GlobalTier
+	binary.LittleEndian.PutUint32(out[4:8], w.UpdatedAt)
+	for i := 0; i < 26; i++ {
+		binary.LittleEndian.PutUint16(out[8+i*2:10+i*2], w.MorsePKnow[i])
+		out[60+i] = w.MorseSamples[i]
+	}
+	for i := 0; i < 16; i++ {
+		binary.LittleEndian.PutUint16(out[86+i*2:88+i*2], w.GameSkill[i])
+	}
+	binary.LittleEndian.PutUint32(out[118:122], w.CompletedMask)
+	binary.LittleEndian.PutUint16(out[122:124], w.CrossPressureQ16)
+	binary.LittleEndian.PutUint16(out[124:126], w.UnlockCount)
+	binary.LittleEndian.PutUint16(out[126:128], w.Reserved)
+	return out
+}
+
+func BpnDecodeBayesWeights(p []byte) (BpnBayesWeights, error) {
+	if len(p) < BpnBayesWeightsLen {
+		return BpnBayesWeights{}, ErrBpnTooShort
+	}
+	var w BpnBayesWeights
+	w.Version = p[0]
+	w.Flags = p[1]
+	w.MorseUnlocked = p[2]
+	if w.MorseUnlocked < 2 {
+		w.MorseUnlocked = 2
+	}
+	if w.MorseUnlocked > 26 {
+		w.MorseUnlocked = 26
+	}
+	w.GlobalTier = p[3]
+	w.UpdatedAt = binary.LittleEndian.Uint32(p[4:8])
+	for i := 0; i < 26; i++ {
+		w.MorsePKnow[i] = binary.LittleEndian.Uint16(p[8+i*2 : 10+i*2])
+		w.MorseSamples[i] = p[60+i]
+	}
+	for i := 0; i < 16; i++ {
+		w.GameSkill[i] = binary.LittleEndian.Uint16(p[86+i*2 : 88+i*2])
+	}
+	w.CompletedMask = binary.LittleEndian.Uint32(p[118:122])
+	w.CrossPressureQ16 = binary.LittleEndian.Uint16(p[122:124])
+	w.UnlockCount = binary.LittleEndian.Uint16(p[124:126])
+	w.Reserved = binary.LittleEndian.Uint16(p[126:128])
+	return w, nil
+}
+
+func BpnDecodeGameComplete(p []byte) (BpnGameComplete, error) {
+	if len(p) < BpnGameCompleteLen {
+		return BpnGameComplete{}, ErrBpnTooShort
+	}
+	cLen := int(p[12])
+	if cLen > 31 {
+		cLen = 31
+	}
+	return BpnGameComplete{
+		GameID:      p[0],
+		Stage:       p[1],
+		Level:       binary.LittleEndian.Uint16(p[2:4]),
+		Score:       binary.LittleEndian.Uint32(p[4:8]),
+		CompletedAt: binary.LittleEndian.Uint32(p[8:12]),
+		Code:        string(p[16 : 16+cLen]),
 	}, nil
 }

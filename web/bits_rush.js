@@ -15,6 +15,9 @@ import {
 import {
   addRobotCalm, earnSharedBytes, recordBitBash, recordGameSession, mountSharedStatusPill, reportCloudGameResult,
 } from './hub_economy.js?v=20261224.275';
+import {
+  getCrossGameDifficulty, recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
+} from './bayes_engine.js?v=20261226.300';
 
 const SAVE_KEY = 'burnout_bits_blitz_v1';
 
@@ -793,6 +796,15 @@ function processEvents() {
       addFloater(cw / 2, ch * 0.34, `✨ BOARD CLEAR! +${ev.bonus}`, '#5EFF5A', 1.22);
     } else if (ev.type === 'tier_up') {
       addFloater(cw / 2, ch * 0.25, `🚀 LV ${ev.tier + 1} · ${ev.name.toUpperCase()}!`, '#FF33B8', 1.2);
+      recordLevelUnlock('bits_blitz', ev.tier + 1, `Bits Blitz Tier ${ev.tier + 1} (${ev.name})`);
+      if (ev.tier + 1 >= 8 || state.pops >= 80) {
+        markGameCompleted('bits_blitz', {
+          score: state.score,
+          level: ev.tier + 1,
+          stage: 1,
+          meta: { mode: state.mode, inputMode: state.inputMode, pops: state.pops },
+        });
+      }
     } else if (ev.type === 'wave_announce') {
       addFloater(cw / 2, ch * 0.22, ev.label, '#FFE44D', 1.15);
     } else if (ev.type === 'shield_hit') {
@@ -1264,7 +1276,8 @@ function frame(ts) {
   }
 
   if (state && overlayKind === 'none') {
-    tickBlitz(state, dtMs);
+    const crossDiff = getCrossGameDifficulty('bits_blitz');
+    tickBlitz(state, dtMs * Math.min(1.65, crossDiff.speedMult));
     processEvents();
     syncHud();
   }
@@ -1431,6 +1444,7 @@ document.addEventListener('keydown', (e) => {
 
 // Boot
 mountSharedStatusPill(document.querySelector('.bb-top-actions'), { className: 'bb-pill', compact: true, prepend: true });
+mountBayesStatusPill(document.querySelector('.bb-top-actions'), 'bits_blitz', { className: 'bb-pill' });
 resizeCanvas();
 syncInputDeck();
 syncHud();
