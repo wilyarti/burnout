@@ -1950,39 +1950,7 @@ function syncHudAndKeys() {
   const bossAlert = $('bcx-boss-alert');
   bossAlert.hidden = !boss || phase !== PHASE_PLAYING;
   if (boss) {
-    if (echoMode) {
-    if (W.bcw_morse_is_straight_key() && (action === 'submit' || action === 'dit')) {
-      if (isDown) {
-        ensureAudio();
-        cwKeyDown();
-        echoCw.onKeyDown();
-      } else {
-        cwKeyUp();
-        echoCw.onKeyUp();
-      }
-      syncHudAndKeys();
-      return;
-    }
-    if (!isDown) return;
-    ensureAudio();
-    if (action === 'dit') {
-      cwTxKeyerPulse(false);
-      echoCw.tapMorse(0);
-      triggerKeyBloom($('bcx-morse-dit'), 0.25, 0.54);
-    } else if (action === 'dah') {
-      cwTxKeyerPulse(true);
-      echoCw.tapMorse(1);
-      triggerKeyBloom($('bcx-morse-dah'), 0.75, 0.86);
-    } else if (action === 'submit') {
-      echoCw.commitCurrentChar();
-    } else if (action === 'clear') {
-      echoCw.playTargetWord();
-    }
-    syncHudAndKeys();
-    return;
-  }
-
-  if (skyMode) {
+    if (skyMode) {
       $('bcx-boss-title').textContent = `🛸 WAVE ${level} DREADNOUGHT!`;
       $('bcx-boss-sub').textContent = 'Destroy wing turrets with single letters, then bomb the CORE callsign!';
     } else {
