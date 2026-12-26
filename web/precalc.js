@@ -9,7 +9,17 @@ const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 
 const TOPICS = [
   {
-    id: 0, slug: 'linear', code: 'MOD 01', name: 'Linear Equations',
+    id: 0, slug: 'basics', code: 'MOD 01', name: 'Algebra Basics',
+    desc: 'Signed numbers, number lines, powers/roots & QLD BIMDAS',
+    refs: [
+      { label: 'Sign Rules', expr: '(-)(-) = +    (+)(-) = -    a - (-b) = a + b' },
+      { label: 'Powers & Roots', expr: 'a^{m} \\cdot a^{n} = a^{m + n}    \\sqrt{a^{2}} = a' },
+      { label: 'Opposites', expr: '+ \\leftrightarrow -    \\times \\leftrightarrow \\div    x^{2} \\leftrightarrow \\sqrt{x}' },
+      { label: 'QLD BIMDAS', expr: 'B \\to I \\to M/D \\to A/S' },
+    ],
+  },
+  {
+    id: 1, slug: 'linear', code: 'MOD 02', name: 'Linear Equations',
     desc: 'Variables both sides, brackets & exact rationals',
     refs: [
       { label: 'Balance', expr: 'ax + b = cx + d  \\to  x = \\frac{d - b}{a - c}' },
@@ -17,7 +27,7 @@ const TOPICS = [
     ],
   },
   {
-    id: 1, slug: 'quadratic', code: 'MOD 02', name: 'Quadratics',
+    id: 2, slug: 'quadratic', code: 'MOD 03', name: 'Quadratics',
     desc: 'Monic & non-monic factoring, exact root pairs',
     refs: [
       { label: 'Null Factor', expr: '(x - r_{1})(x - r_{2}) = 0  \\to  x = r_{1}, r_{2}' },
@@ -25,7 +35,7 @@ const TOPICS = [
     ],
   },
   {
-    id: 2, slug: 'coord_geom', code: 'MOD 03', name: 'Coordinate Lines',
+    id: 3, slug: 'coord_geom', code: 'MOD 04', name: 'Coordinate Lines',
     desc: 'Exact gradient m & y-intercept c on a grid',
     refs: [
       { label: 'Gradient',  expr: 'm = \\frac{y_{2} - y_{1}}{x_{2} - x_{1}}' },
@@ -33,7 +43,7 @@ const TOPICS = [
     ],
   },
   {
-    id: 3, slug: 'indices', code: 'MOD 04', name: 'Index Laws',
+    id: 4, slug: 'indices', code: 'MOD 05', name: 'Index Laws',
     desc: 'Exponent rules & base-2/4/8 equations',
     refs: [
       { label: 'Product',  expr: 'x^{m} \\cdot x^{n} = x^{m + n}' },
@@ -42,7 +52,7 @@ const TOPICS = [
     ],
   },
   {
-    id: 4, slug: 'simultaneous', code: 'MOD 05', name: 'Simultaneous 2×2',
+    id: 5, slug: 'simultaneous', code: 'MOD 06', name: 'Simultaneous 2×2',
     desc: 'Exact line intersections & elimination',
     refs: [
       { label: 'System', expr: '\\cases{a_{1}x + b_{1}y = c_{1}; a_{2}x + b_{2}y = c_{2}}' },
@@ -50,7 +60,7 @@ const TOPICS = [
     ],
   },
   {
-    id: 5, slug: 'trig_pythag', code: 'MOD 06', name: 'Pythagoras & Trig',
+    id: 6, slug: 'trig_pythag', code: 'MOD 07', name: 'Pythagoras & Trig',
     desc: 'Right triangles & exact sin/cos/tan ratios',
     refs: [
       { label: 'Pythagoras', expr: 'h = \\sqrt{a^{2} + b^{2}}' },
@@ -162,7 +172,10 @@ function parseMathToNodes(src) {
 
       if (cmd === 'cdot')  { nodes.push(mEl('mo', '·')); continue; }
       if (cmd === 'pm')    { nodes.push(mEl('mo', '±')); continue; }
-      if (cmd === 'to')    { nodes.push(mEl('mo', '⇒')); continue; }
+      if (cmd === 'to')             { nodes.push(mEl('mo', '⇒')); continue; }
+      if (cmd === 'leftrightarrow') { nodes.push(mEl('mo', '↔')); continue; }
+      if (cmd === 'times')          { nodes.push(mEl('mo', '×')); continue; }
+      if (cmd === 'div')            { nodes.push(mEl('mo', '÷')); continue; }
       if (cmd === 'theta') { nodes.push(mEl('mi', 'θ')); continue; }
       if (cmd === 'sin' || cmd === 'cos' || cmd === 'tan') {
         const fn = mEl('mi', cmd);
@@ -256,7 +269,8 @@ function userInputToMathMarkup(raw) {
 
 
 const STEP_PLACEHOLDERS = [
-  'Write next step (e.g. -3x = 21) and click ∴',
+  'Write next working line (e.g. = -7 - 5, 2^(3+4) = 2^7, or 4x = 8) and click ∴',
+  'Write next step (e.g. -8x - 8 = -48, then -8x = -40, then x = 5) and click ∴',
   'Write factored or branch step (e.g. (x+1)(x-4) = 0) and click ∴',
   'Write gradient/intercept step (e.g. m = (2-5)/(4-2)) and click ∴',
   'Write exponent step (e.g. p = 2 + 5 - 3 or 5x - 7 = -8) and click ∴',
@@ -291,7 +305,7 @@ const state = {
   streak: 0,
   sessionSolved: 0,
   sessionAttempts: 0,
-  counts: { linear: 0, quadratic: 0, coord_geom: 0, indices: 0, simultaneous: 0, trig_pythag: 0 },
+  counts: { basics: 0, linear: 0, quadratic: 0, coord_geom: 0, indices: 0, simultaneous: 0, trig_pythag: 0 },
   mastered: {},
 };
 
@@ -668,6 +682,127 @@ function drawPlot() {
     const hypText = (state.solvedThisProblem || state.revealedHint) ? `h = ${hyp}` : 'h = ?';
     ctx.fillStyle = (state.solvedThisProblem || state.revealedHint) ? ok : dim;
     ctx.fillText(hypText, (xA + xC) / 2 - 48, (yA + yC) / 2 - 12);
+    return;
+  }
+
+  if (kind === 4) {
+    const start = wasm.pc_graph_param(0);
+    const delta = wasm.pc_graph_param(1);
+    const end = wasm.pc_graph_param(2);
+    const reveal = state.solvedThisProblem || state.revealedHint;
+
+    els.vizTitle.textContent = 'NUMBER LINE';
+    const dirWord = delta >= 0 ? `right +${delta}` : `left ${delta}`;
+    els.vizNote.textContent = reveal
+      ? `Start ${start}, move ${dirWord} → ${end}`
+      : `Start at ${start}, move ${dirWord}`;
+
+    const pad = 34;
+    const minV = Math.min(start, end, 0) - 2;
+    const maxV = Math.max(start, end, 0) + 2;
+    const span = Math.max(8, maxV - minV);
+    const toX = (v) => pad + ((v - minV) / span) * (W - 2 * pad);
+    const axisY = Math.round(H * 0.58) + 0.5;
+
+    // Main axis line + arrowheads
+    ctx.strokeStyle = dim;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(pad - 10, axisY);
+    ctx.lineTo(W - pad + 10, axisY);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(pad - 14, axisY);
+    ctx.lineTo(pad - 6, axisY - 5);
+    ctx.lineTo(pad - 6, axisY + 5);
+    ctx.closePath();
+    ctx.fillStyle = dim;
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(W - pad + 14, axisY);
+    ctx.lineTo(W - pad + 6, axisY - 5);
+    ctx.lineTo(W - pad + 6, axisY + 5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Integer ticks & labels
+    const labelStep = span > 18 ? 2 : 1;
+    ctx.font = '11px ui-monospace, monospace';
+    ctx.textAlign = 'center';
+    for (let v = minV; v <= maxV; v++) {
+      const tx = Math.round(toX(v)) + 0.5;
+      const isZero = v === 0;
+      ctx.strokeStyle = isZero ? ink : grid;
+      ctx.lineWidth = isZero ? 2 : 1.2;
+      ctx.beginPath();
+      ctx.moveTo(tx, axisY - (isZero ? 11 : 6));
+      ctx.lineTo(tx, axisY + (isZero ? 11 : 6));
+      ctx.stroke();
+
+      if (isZero || v % labelStep === 0) {
+        ctx.fillStyle = isZero ? ink : dim;
+        ctx.fillText(String(v), tx, axisY + 24);
+      }
+    }
+
+    // Start marker
+    const sx = toX(start);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(sx, axisY, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 12px ui-monospace, monospace';
+    ctx.fillText(`start (${start})`, sx, axisY + 42);
+
+    // Curved jump arc (full landing on reveal, directional preview before)
+    const ex = toX(end);
+    const arcX = reveal ? ex : sx + (ex - sx) * 0.72;
+    const midX = (sx + arcX) / 2;
+    const arcPeakY = axisY - 58;
+    const jumpColor = delta >= 0 ? ok : warn;
+
+    ctx.strokeStyle = jumpColor;
+    ctx.lineWidth = 2.4;
+    if (!reveal) ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.moveTo(sx, axisY - 8);
+    ctx.quadraticCurveTo(midX, arcPeakY, arcX, axisY - 10);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Jump arrowhead
+    const dir = delta >= 0 ? 1 : -1;
+    ctx.fillStyle = jumpColor;
+    ctx.beginPath();
+    ctx.moveTo(arcX, axisY - 8);
+    ctx.lineTo(arcX - dir * 8, axisY - 16);
+    ctx.lineTo(arcX - dir * 2, axisY - 20);
+    ctx.closePath();
+    ctx.fill();
+
+    // Jump label
+    ctx.font = 'bold 13px ui-monospace, monospace';
+    ctx.fillStyle = jumpColor;
+    ctx.fillText(delta >= 0 ? `+${delta}` : `−${Math.abs(delta)}`, midX, arcPeakY + 12);
+
+    // Landing point (only revealed after solve or hint)
+    if (reveal) {
+      ctx.fillStyle = ok;
+      ctx.beginPath();
+      ctx.arc(ex, axisY, 6.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = ink;
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillText(`= ${end}`, ex, axisY - 18);
+    } else {
+      ctx.fillStyle = dim;
+      ctx.font = 'bold 13px ui-monospace, monospace';
+      ctx.fillText('?', arcX, axisY - 22);
+    }
+    ctx.textAlign = 'start';
   }
 }
 
@@ -688,7 +823,9 @@ async function syncMasteryToCloud(slug, attempts) {
 
 function updateProofGate() {
   const n = wasm ? wasm.pc_steps_verified() : 0;
-  const unlocked = n >= 1;
+  const minSteps = wasm ? wasm.pc_min_steps() : 1;
+  const needsSolved = wasm ? wasm.pc_needs_solved_line() === 1 : false;
+  const unlocked = wasm ? wasm.pc_answer_unlocked() === 1 : false;
   els.input.disabled = !unlocked;
   els.checkBtn.disabled = !unlocked;
   if (unlocked) {
@@ -697,8 +834,13 @@ function updateProofGate() {
     els.input.placeholder = 'Exact integer, fraction (-3/4), decimal (-0.75), or roots (-2, 5)';
   } else {
     els.proofGate.className = 'pc-gate mono is-locked';
-    els.proofGate.textContent = '🔒 0 steps — add ≥ 1 verified ∴ step to unlock answer';
-    els.input.placeholder = 'Final answer (unlocks after ≥ 1 verified ∴ step)';
+    if (needsSolved) {
+      els.proofGate.textContent = `🔒 ${n} / ${minSteps}+ steps — prove every line down to x = ... to unlock`;
+      els.input.placeholder = 'Final answer (unlocks once every line is proved down to x = ...)';
+    } else {
+      els.proofGate.textContent = `🔒 ${n} / ${minSteps} steps — prove every working line with ∴ to unlock`;
+      els.input.placeholder = `Final answer (unlocks after ${minSteps} verified ∴ ${minSteps === 1 ? 'step' : 'steps'})`;
+    }
   }
 }
 
@@ -799,7 +941,7 @@ function checkAnswer() {
   const res = wasm.pc_check_input(len);
   if (res === -1) {
     els.feedback.className = 'pc-feedback is-err';
-    els.feedback.textContent = 'Prove at least 1 algebraic step with ∴ before submitting your final answer.';
+    els.feedback.textContent = 'Prove every working line with ∴ down to the final line before submitting your answer.';
     els.feedback.hidden = false;
     els.stepInput.focus();
     return;
@@ -907,7 +1049,7 @@ async function init() {
   loadState();
   bindEvents();
   try {
-    const resp = await fetch('precalc.wasm?v=20261226.300');
+    const resp = await fetch('precalc.wasm?v=20261226.301');
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const bytes = await resp.arrayBuffer();
     const { instance } = await WebAssembly.instantiate(bytes, {});
