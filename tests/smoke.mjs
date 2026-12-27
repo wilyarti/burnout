@@ -463,7 +463,7 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const rx2 = (await WebAssembly.instantiate(rfMod2, {})).exports;
   if (rx2.memory.buffer.byteLength !== 131072) m69++;
   rx2.mt_w_init();
-  if (rx2.mt_w_node_count() !== 17 || rx2.mt_w_region_count() !== 11) m69++;
+  if (rx2.mt_w_node_count() !== 20 || rx2.mt_w_region_count() !== 14) m69++;
   if (rx2.mt_w_addr_field(0x1B25F, 0) !== 1 || rx2.mt_w_addr_field(0x1B25F, 4) !== 31) m69++;
   rx2.mt_w_select_region(0);
   const b0 = rx2.mt_w_bad(0) >>> 0;
@@ -494,8 +494,8 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   if (rx74.mt_w_upgrade_count() !== 8 || rx74.mt_w_insn_group_count() !== 8) m74++;
   if (rx74.mt_w_prog_len() !== 0 || rx74.mt_w_powered_mask() !== 1) m74++;
   if (rx74.mt_w_tolerance_get() !== 150 || rx74.mt_w_diff_mult() !== 150) m74++;
-  if (rx74.mt_w_reg_lesson(7) !== 37 || rx74.mt_w_reg_chapter(7) !== 5) m74++;
-  if (rx74.mt_w_reg_lesson(9) !== 44 || rx74.mt_w_reg_chapter(9) !== 6) m74++;
+  if (rx74.mt_w_reg_lesson(8) !== 37 || rx74.mt_w_reg_chapter(8) !== 5) m74++;
+  if (rx74.mt_w_reg_lesson(12) !== 44 || rx74.mt_w_reg_chapter(12) !== 6) m74++;
   // Over-budget 3x (size 3 > Normal budget 2 on R0) triggers streak == 3 without awarding bytes
   rx74.mt_w_select_region(0);
   rx74.mt_w_prog_clear();
@@ -580,10 +580,10 @@ if (imports.length) { console.log('unexpected imports', imports); fail++; }
   const td78 = new TextDecoder();
   ex78.mt_w_init();
   ex78.coach_w_init();
-  if (ex78.coach_w_node_count() !== 26) m78++;
+  if (ex78.coach_w_node_count() !== 29) m78++;
   if (ex78.coach_w_crit_tenths() <= 0) m78++;
   const nm = ex78.coach_w_next_move();
-  if (nm < 0 || nm >= 26) m78++;
+  if (nm < 0 || nm >= 29) m78++;
   const hlen = ex78.coach_w_get_hint(100, 4);
   const htxt = td78.decode(new Uint8Array(ex78.memory.buffer, ex78.coach_w_hint_ptr(), hlen));
   if (!htxt.includes('xori')) m78++;

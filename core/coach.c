@@ -28,28 +28,31 @@ static const CoachNode k_course_nodes[COACH_MAX_NODES] = {
     /* Instruction Group Unlocks (6..14) — Rules v2: unlocked by lesson + quiz (0 Byte cost) */
     {  6, CNODE_UNLOCK,  1u, CSK_ANDI,   B(15),                  SK(CSK_ANDI),                                           0ULL,       0u,   0u,  5u, "ul_andi",    "Lesson+Quiz: andi / and" },
     {  7, CNODE_UNLOCK,  2u, CSK_ORI,    B(6),                   SK(CSK_ORI),                                            0ULL,       0u,   0u,  5u, "ul_ori",     "Lesson+Quiz: ori / or" },
-    {  8, CNODE_UNLOCK,  5u, CSK_LWSW,   B(7),                   SK(CSK_LWSW),                                           0ULL,       0u,   0u,  5u, "ul_lwsw",    "Lesson+Quiz: lw / sw / lbu" },
-    {  9, CNODE_UNLOCK,  4u, CSK_BRANCH, B(8),                   SK(CSK_BRANCH),                                         0ULL,       0u,   0u,  5u, "ul_branch",  "Lesson+Quiz: beq / bne / blt" },
-    { 10, CNODE_UNLOCK,  6u, CSK_XOR,    B(9),                   SK(CSK_XOR),                                            0ULL,       0u,   0u,  5u, "ul_xor",     "Lesson+Quiz: xor / add / sub" },
-    { 11, CNODE_UNLOCK,  3u, CSK_SHIFT,  B(10),                  SK(CSK_SHIFT),                                          0ULL,       0u,   0u,  5u, "ul_shift",   "Lesson+Quiz: srli / slli" },
+    {  8, CNODE_UNLOCK,  3u, CSK_SHIFT,  B(7),                   SK(CSK_SHIFT),                                          0ULL,       0u,   0u,  5u, "ul_shift",   "Lesson+Quiz: srli / slli" },
+    {  9, CNODE_UNLOCK,  5u, CSK_LWSW,   B(8),                   SK(CSK_LWSW),                                           0ULL,       0u,   0u,  5u, "ul_lwsw",    "Lesson+Quiz: lw / sw / lbu" },
+    { 10, CNODE_UNLOCK,  4u, CSK_BRANCH, B(9),                   SK(CSK_BRANCH),                                         0ULL,       0u,   0u,  5u, "ul_branch",  "Lesson+Quiz: beq / bne / blt" },
+    { 11, CNODE_UNLOCK,  6u, CSK_XOR,    B(10),                  SK(CSK_XOR),                                            0ULL,       0u,   0u,  5u, "ul_xor",     "Lesson+Quiz: xor / add / sub" },
     { 12, CNODE_UNLOCK,  7u, CSK_JAL,    B(11),                  SK(CSK_JAL),                                            0ULL,       0u,   0u,  5u, "ul_jal",     "Lesson+Quiz: jal / ret" },
-    { 13, CNODE_UNLOCK,  8u, CSK_SIMD,   B(10),                  SK(CSK_SIMD),                                           0ULL,       0u,   0u,  5u, "ul_simd",    "Optional: Ch 7 SIMD" },
+    { 13, CNODE_UNLOCK,  8u, CSK_SIMD,   B(11),                  SK(CSK_SIMD),                                           0ULL,       0u,   0u,  5u, "ul_simd",    "Optional: Ch 7 SIMD" },
     { 14, CNODE_UNLOCK,  9u, CSK_ECALL,  B(12),                  SK(CSK_ECALL),                                          0ULL,       0u,   0u,  5u, "ul_dma",     "Ready: CPU Boot Sequence" },
 
-    /* Memory Tree Regions (15..24) — unified lockstep RV32I runs against size budgets */
+    /* Memory Tree Regions (15..27) — 13 gentle lockstep RV32I stages (1 new concept per stage) */
     { 15, CNODE_REGION,  0u, CSK_XORI,   B(0),                   SK(CSK_XORI),   SK(CSK_XORI),                                              0u,   40u, 15u, "reg0_bit",     "R0 · PWR_EN Latch (1-bit)" },
     { 16, CNODE_REGION,  1u, CSK_ANDI,   B(6)|B(15),             SK(CSK_ANDI),   SK(CSK_ANDI),                                              0u,   80u, 15u, "reg1_nib",     "R1 · FAULT_CLR Mask (4-bit)" },
     { 17, CNODE_REGION,  2u, CSK_ORI,    B(7)|B(16),             SK(CSK_ORI),    SK(CSK_ORI),                                               0u,  160u, 15u, "reg2_byte",    "R2 · PERIPH_EN Reg (8-bit)" },
-    { 18, CNODE_REGION,  3u, CSK_LWSW,   B(8)|B(17),             SK(CSK_LWSW),   SK(CSK_LWSW),                                              0u,  320u, 20u, "reg3_cell",    "R3 · DRAM_CFG Reg (1×8)" },
-    { 19, CNODE_REGION,  4u, CSK_BRANCH, B(9)|B(18),             SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_ANDI)|SK(CSK_LWSW),                  0u,  800u, 25u, "reg4_rowloop", "R4 · DRAM Bank Scrub (12×8)" },
-    { 20, CNODE_REGION,  5u, CSK_XOR,    B(10)|B(19),            SK(CSK_XOR),    SK(CSK_XOR)|SK(CSK_BRANCH)|SK(CSK_LWSW),                   0u, 1400u, 30u, "reg5_fb",      "R5 · L1 Framebuffer (16×16)" },
-    { 21, CNODE_REGION,  6u, CSK_BRANCH, B(10)|B(20),            SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_LWSW)|SK(CSK_XOR),                   0u, 2400u, 35u, "reg6_holes",   "R6 · Bad-Page Table (16×32)" },
-    { 22, CNODE_REGION,  7u, CSK_SHIFT,  B(11)|B(21),            SK(CSK_SHIFT),  SK(CSK_SHIFT)|SK(CSK_BRANCH)|SK(CSK_LWSW),                 0u, 4800u, 35u, "reg7_shift",   "R7 · RX Bit-Slip Align (12×8)" },
-    { 23, CNODE_REGION,  8u, CSK_SHIFT,  B(11)|B(22),            SK(CSK_SHIFT),  SK(CSK_ANDI)|SK(CSK_SHIFT)|SK(CSK_BRANCH)|SK(CSK_LWSW),    0u, 7200u, 45u, "reg8_ring",    "R8 · Ring Buffer (16×32)" },
-    { 24, CNODE_REGION,  9u, CSK_JAL,    B(12)|B(23),            SK(CSK_JAL),    SK(CSK_JAL)|SK(CSK_BRANCH)|SK(CSK_LWSW)|SK(CSK_XOR),       0u,14400u, 55u, "reg9_remap",   "R9 · Spare-Row PPR (32×32)" },
+    { 18, CNODE_REGION,  3u, CSK_SHIFT,  B(8)|B(17),             SK(CSK_SHIFT),  SK(CSK_SHIFT),                                             0u,  240u, 15u, "reg3_shift",   "R3 · BIT_SHIFT Reg (8-bit)" },
+    { 19, CNODE_REGION,  4u, CSK_LWSW,   B(9)|B(18),             SK(CSK_LWSW),   SK(CSK_LWSW),                                              0u,  320u, 20u, "reg4_cell",    "R4 · DRAM_CFG Reg (1×8)" },
+    { 20, CNODE_REGION,  5u, CSK_LWSW,   B(9)|B(19),             SK(CSK_LWSW),   SK(CSK_LWSW),                                              0u,  480u, 20u, "reg5_pair",    "R5 · DRAM_PAIR Stride (2×8)" },
+    { 21, CNODE_REGION,  6u, CSK_BRANCH, B(10)|B(20),            SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_LWSW),                               0u,  640u, 25u, "reg6_loop",    "R6 · DRAM_LOOP Count (10×8)" },
+    { 22, CNODE_REGION,  7u, CSK_ANDI,   B(10)|B(21),            SK(CSK_ANDI),   SK(CSK_BRANCH)|SK(CSK_ANDI)|SK(CSK_LWSW),                  0u,  800u, 25u, "reg7_scrub",   "R7 · DRAM Bank Scrub (12×8)" },
+    { 23, CNODE_REGION,  8u, CSK_SHIFT,  B(10)|B(22),            SK(CSK_SHIFT),  SK(CSK_SHIFT)|SK(CSK_BRANCH)|SK(CSK_LWSW),                 0u, 1200u, 25u, "reg8_rxsync",  "R8 · RX Bit-Slip Align (12×8)" },
+    { 24, CNODE_REGION,  9u, CSK_XOR,    B(11)|B(23),            SK(CSK_XOR),    SK(CSK_XOR)|SK(CSK_BRANCH)|SK(CSK_LWSW),                   0u, 2000u, 30u, "reg9_fb",      "R9 · OLED Framebuffer (16×16)" },
+    { 25, CNODE_REGION, 10u, CSK_BRANCH, B(11)|B(24),            SK(CSK_BRANCH), SK(CSK_BRANCH)|SK(CSK_LWSW)|SK(CSK_XOR),                   0u, 3600u, 35u, "reg10_holes",  "R10 · Bad-Page Table (16×32)" },
+    { 26, CNODE_REGION, 11u, CSK_SHIFT,  B(11)|B(25),            SK(CSK_SHIFT),  SK(CSK_ANDI)|SK(CSK_SHIFT)|SK(CSK_BRANCH)|SK(CSK_LWSW),    0u, 6400u, 45u, "reg11_ring",   "R11 · DMA Ring Buffer (16×32)" },
+    { 27, CNODE_REGION, 12u, CSK_JAL,    B(12)|B(26),            SK(CSK_JAL),    SK(CSK_JAL)|SK(CSK_BRANCH)|SK(CSK_LWSW)|SK(CSK_XOR),       0u,12800u, 55u, "reg12_remap",  "R12 · Spare-Row PPR (32×32)" },
 
-    /* Goal Node (25) — Rules v2: strictly requires all 10 memory regions repaired (R0..R9) ONLY */
-    { 25, CNODE_GOAL,   10u, CSK_ECALL,  B(24),                  SK(CSK_ECALL),  0ULL,                                     0u,25000u,10u, "cpu_boot",    "CPU Boot Core" }
+    /* Goal Node (28) — Rules v2: strictly requires all 13 memory regions repaired (R0..R12) ONLY */
+    { 28, CNODE_GOAL,   13u, CSK_ECALL,  B(27),                  SK(CSK_ECALL),  0ULL,                                     0u,25000u,10u, "cpu_boot",    "CPU Boot Core" }
 };
 
 /* ---------- Tiny zero-libc string/JSON writer ---------- */
@@ -118,7 +121,7 @@ u32 coach_node_count(void) { return COACH_MAX_NODES; }
 const CoachNode *coach_node_get(u32 id) {
     return id < COACH_MAX_NODES ? &k_course_nodes[id] : &k_course_nodes[0];
 }
-u32 coach_goal_node_id(void) { return 25u; }
+u32 coach_goal_node_id(void) { return COACH_MAX_NODES - 1u; }
 
 u32 coach_validate_dag(void) {
     u64 visited = 0ULL;
@@ -143,7 +146,7 @@ u32 coach_prove_reachability(void) {
     u64 done = 0ULL;
     u32 bytes = 0u;
     for (u32 step = 0u; step < COACH_MAX_NODES * 2u; step++) {
-        if ((done & B(25u)) != 0ULL) return 1u;
+        if ((done & B(COACH_MAX_NODES - 1u)) != 0ULL) return 1u;
         u32 picked = 0u;
         /* Prefer chapters & regions first (earning bounties), then affordable unlocks */
         for (u32 i = 0u; i < COACH_MAX_NODES; i++) {
@@ -159,7 +162,7 @@ u32 coach_prove_reachability(void) {
         }
         if (!picked) break;
     }
-    return ((done & B(25u)) != 0ULL) ? 1u : 0u;
+    return ((done & B(COACH_MAX_NODES - 1u)) != 0ULL) ? 1u : 0u;
 }
 
 u32 coach_validate_needs_teaches(void) {
@@ -198,7 +201,7 @@ u32 coach_critical_path_tenths(void) {
             dp[i] = best_pre + k_course_nodes[i].est_tenths;
         }
     }
-    return dp[25u];
+    return dp[COACH_MAX_NODES - 1u];
 }
 
 /* ---------- 2. Lifecycle, Abstraction & Invariant Monitor ---------- */
@@ -224,7 +227,7 @@ void coach_init(CoachEngine *e) {
 
 void coach_abstract(CoachEngine *e, const MemTreeState *mt, u16 cur_puzzle) {
     if (!e || !mt) return;
-    e->cs.regions = (u64)(mt->repaired_mask & 0x3FFu);
+    e->cs.regions = (u64)(mt->repaired_mask & MT_BOOT_MASK);
     e->cs.chapters = mt->chapter_done_mask;
     e->cs.cur_region = (u16)mt->active_region;
     e->cs.cur_puzzle = cur_puzzle;
@@ -248,19 +251,19 @@ void coach_abstract(CoachEngine *e, const MemTreeState *mt, u16 cur_puzzle) {
     if ((mt->repaired_mask & 1u) != 0u) done |= B(0u);
     /* Lesson+Quiz instruction groups (nodes 6..12 map to MT_IG_1..7) */
     static const u8 k_node_ig[7] = {
-        MT_IG_AND, MT_IG_OR, MT_IG_MEM, MT_IG_BRANCH, MT_IG_ALU, MT_IG_SHIFT, MT_IG_FUNC
+        MT_IG_AND, MT_IG_OR, MT_IG_SHIFT, MT_IG_MEM, MT_IG_BRANCH, MT_IG_ALU, MT_IG_FUNC
     };
     for (u32 i = 6u; i <= 12u; i++) {
         if (mt_insn_group_unlocked(mt, (u32)k_node_ig[i - 6u])) done |= B(i);
     }
     if ((mt->chapter_done_mask >> 7u) & 1u) done |= B(13u);
-    if ((mt->repaired_mask & 0x3FFu) == 0x3FFu) done |= B(14u);
+    if ((mt->repaired_mask & MT_BOOT_MASK) == MT_BOOT_MASK) done |= B(14u);
     /* Regions (nodes 15..24 map to regions 0..9) */
-    for (u32 i = 15u; i <= 24u; i++) {
+    for (u32 i = 15u; i <= 27u; i++) {
         u32 rid = k_course_nodes[i].ref_id;
         if ((mt->repaired_mask >> rid) & 1u) done |= B(i);
     }
-    if (mt->cpu_booted) done |= B(25u);
+    if (mt->cpu_booted) done |= B(28u);
     e->done_mask = done;
     coach_eval_monitors(e);
 }
@@ -320,7 +323,7 @@ void coach_bkt_observe(CoachEngine *e, u32 skill_idx, u32 correct) {
 /* ---------- 4. Two-Level Next-Move Engine ---------- */
 static u64 compute_required_for_goal(void) {
     /* Transitive prerequisite closure of CPU_BOOT (node 25) */
-    u64 req = B(25u);
+    u64 req = B(COACH_MAX_NODES - 1u);
     for (u32 pass = 0u; pass < COACH_MAX_NODES; pass++) {
         for (u32 i = 0u; i < COACH_MAX_NODES; i++) {
             if ((req & B(i)) != 0ULL) req |= k_course_nodes[i].prereq_mask;
@@ -337,7 +340,7 @@ static float node_expected_cost(const CoachEngine *e, u32 id) {
 }
 
 i32 coach_next_move(const CoachEngine *e) {
-    if (!e || (e->done_mask & B(25u)) != 0ULL) return -1;
+    if (!e || (e->done_mask & B(COACH_MAX_NODES - 1u)) != 0ULL) return -1;
     u64 front = coach_frontier(e);
     if (front == 0ULL) {
         /* Fallback: first undone node whose prereqs are met ignoring cost */

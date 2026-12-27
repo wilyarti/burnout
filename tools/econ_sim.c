@@ -31,7 +31,7 @@ static int verify_rule1_and_rule2(void) {
     /* 2. Verify Rule 2 crossover table & invariants */
     printf("=== Rules v2 Size-Budget Crossover Table ===\n");
     printf("RID | Title                      | ParSz | ParSt | Unroll | Ratio | Loops | Hard | Norm | Easy\n");
-    for (u32 r = 0u; r < 10u; r++) {
+    for (u32 r = 0u; r < MT_BOOT_REGION; r++) {
         const MemRegionSpec *sp = mt_region_get(r);
         u32 ref_len = 0u;
         const MtInstr *ref = mt_ref_prog(r, &ref_len);
@@ -93,7 +93,7 @@ static int run_playthrough(const char *label, u32 tol, int buy_upgrades, int pad
     u32 stars = 0u;
     u32 total_steps = 0u;
 
-    for (u32 r = 0u; r < 10u; r++) {
+    for (u32 r = 0u; r < MT_BOOT_REGION; r++) {
         const MemRegionSpec *sp = mt_region_get(r);
         /* Unlock any required instruction groups strictly via lesson + quiz */
         for (u32 g = 1u; g < MT_MAX_INSN_GROUPS; g++) {
@@ -175,7 +175,7 @@ static int run_playthrough(const char *label, u32 tol, int buy_upgrades, int pad
         }
     }
 
-    if ((s.repaired_mask & 0x3FFu) != 0x3FFu) {
+    if ((s.repaired_mask & MT_BOOT_MASK) != MT_BOOT_MASK) {
         fprintf(stderr, "econ_sim FAIL (%s): repaired_mask=0x%X != 0x3FF\n", label, s.repaired_mask);
         return 1;
     }
@@ -185,7 +185,7 @@ static int run_playthrough(const char *label, u32 tol, int buy_upgrades, int pad
     }
 
     if (out_earned) *out_earned = s.total_bytes_earned;
-    printf("econ_sim OK [%-18s]: tol=%u | 10/10 + CPU boot | stars=%u/10 | upgs=%u | steps=%u | earned=%u B spare=%u B\n",
+    printf("econ_sim OK [%-18s]: tol=%u | 13/13 + CPU boot | stars=%u/10 | upgs=%u | steps=%u | earned=%u B spare=%u B\n",
            label, tol, stars, upgs_bought, total_steps, s.total_bytes_earned, s.recovered_bytes);
     return 0;
 }

@@ -2179,8 +2179,8 @@ static void test_mem_tree_and_lessons(void) {
     CHECK(skills_validate_lessons() == 1u, "all Refresh-required RV32I instructions have valid lessons");
 
     /* Tree decode & address bit-fields */
-    CHECK(mt_node_count() == MT_MAX_NODES, "mem_tree has 17 hierarchy nodes");
-    CHECK(mt_region_count() == MT_MAX_REGIONS, "mem_tree has 11 regions");
+    CHECK(mt_node_count() == MT_MAX_NODES, "mem_tree has 20 hierarchy nodes");
+    CHECK(mt_region_count() == MT_MAX_REGIONS, "mem_tree has 14 regions");
     u32 ch = 0, rank = 0, bank = 0, row = 0, col = 0;
     tree_addr_fields(0x1B25Fu, &ch, &rank, &bank, &row, &col);
     CHECK(ch == 1u && rank == 1u && bank == 3u && row == 18u && col == 31u, "tree_addr_fields srli+andi decode");
@@ -2201,11 +2201,11 @@ static void test_mem_tree_and_lessons(void) {
     CHECK(mt.recovered_bytes == 0u && mt.repaired_mask == 0u && mt.cpu_booted == 0u, "mt_init clean state");
     CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked before regions repaired");
 
-    /* Deterministic rowhammer on unrepaired region 4 */
-    mt_select_region(&mt, 4u);
+    /* Deterministic rowhammer on unrepaired region 6 (10-row loop) */
+    mt_select_region(&mt, 6u);
     CHECK(mt_trigger_rowhammer(&mt, 1u) == 2u, "rowhammer triggers on unrepaired region");
 
-    for (u32 r = 0u; r < 10u; r++) {
+    for (u32 r = 0u; r < MT_BOOT_REGION; r++) {
         CHECK(mt_select_region(&mt, r) == 1u, "select region %u", r);
         const MemRegionSpec *sp = mt_region_get(r);
         CHECK(mt_broken_bits_total(&mt) > 0u, "region %u starts broken", r);
@@ -2238,7 +2238,7 @@ static void test_issue86_rules_v2(void) {
     /* 1. Crossover table + Rule 2/3/5 invariants across all 10 regions */
     printf("\nRegion Crossover Table (Issue #86 Rules v2):\n");
     printf("Reg | Title                  | Shape | ParSz | Unroll | Hard(120) | Norm(150) | Relx(200) | Easy(400) | Loops\n");
-    for (u32 r = 0u; r < 10u; r++) {
+    for (u32 r = 0u; r < MT_BOOT_REGION; r++) {
         const MemRegionSpec *sp = mt_region_get(r);
         CHECK(sp != NULL, "region spec %u exists", r);
         u32 b_hard = mt_region_budget_size(r, MT_TOL_HARD);
@@ -2252,7 +2252,7 @@ static void test_issue86_rules_v2(void) {
               "R%u par_size (%u) <= Hard budget (%u)", r, sp->par_size, b_hard);
         CHECK(b_hard <= b_norm && b_norm <= b_relx && b_relx <= b_easy,
               "R%u budgets monotonic across tolerances", r);
-        if (r >= 4u) {
+        if (r >= 6u) {
             CHECK(sp->needs_loops == 1u, "R%u tagged needs_loops=1", r);
             CHECK(sp->has_mem_tables == 1u, "R%u has_mem_tables=1", r);
             CHECK(sp->unrolled_size > 4u * sp->par_size,
@@ -2344,14 +2344,14 @@ static void test_issue86_rules_v2(void) {
     mt_init(&mt);
     mt_set_tolerance(&mt, MT_TOL_EASY);
     for (u32 g = 0u; g < MT_MAX_INSN_GROUPS; g++) { mt_complete_lesson(&mt, g); mt_pass_quiz(&mt, g); }
-    mt.powered_mask = 0x3FFu;
-    mt_select_region(&mt, 4u);
+    mt.powered_mask = MT_BOOT_MASK;
+    mt_select_region(&mt, 7u);
     {
         char hdr[256];
-        u32 hlen = mt_fmt_preload_header(&mt, 4u, hdr, sizeof hdr);
-        CHECK(hlen > 0u && strstr(hdr, "0x8000_0000") != NULL && strstr(hdr, "a1") != NULL,
-              "R4 preload header lists a0=0x8000_0000 and a1");
-        /* Build a 36-instruction straight-line unrolled attempt for R4 (12 words x 3 insns) */
+        u32 hlen = mt_fmt_preload_header(&mt, 7u, hdr, sizeof hdr);
+        CHECK(hlen > 0u && strstr(hdr, "0x8000_0000") != NULL && strstr(hdr, "a2") != NULL,
+              "R7 preload header lists a0=0x8000_0000 and a2");
+        /* Build a 36-instruction straight-line unrolled attempt for R7 (12 words x 3 insns) */
         MtInstr unrolled[36];
         for (u32 w = 0u; w < 12u; w++) {
             u32 off = w * 4u;
@@ -2373,7 +2373,7 @@ static void test_issue86_rules_v2(void) {
     mt_complete_chapter(&mt, 5u); mt_pass_chapter_quiz(&mt, 5u);
     mt_complete_chapter(&mt, 3u); mt_pass_chapter_quiz(&mt, 3u);
     mt_complete_chapter(&mt, 6u); mt_pass_chapter_quiz(&mt, 6u);
-    for (u32 r = 0u; r < 10u; r++) {
+    for (u32 r = 0u; r < MT_BOOT_REGION; r++) {
         CHECK(((mt.powered_mask >> r) & 1u) == 1u, "R%u auto-powered at 0 Bytes after prior repair", r);
         CHECK(mt_boot_cpu(&mt) == 0u, "CPU boot blocked at %u/10 regions", r);
         mt_select_region(&mt, r);
@@ -2393,7 +2393,7 @@ static void test_issue86_rules_v2(void) {
                 CHECK(rr.bounty_paid > 0u, "R%u first repair pays bounty (%u B)", r, rr.bounty_paid);
             }
         }
-        if (r >= 4u) {
+        if (r >= 6u) {
             u32 branch_mask = (1u << MTOP_BNE) | (1u << MTOP_BLT) | (1u << MTOP_BEQ) | (1u << MTOP_BGE);
             CHECK((rr.used_op_mask & branch_mask) != 0u, "R%u executes real branch loop", r);
         }
@@ -2411,8 +2411,8 @@ static void test_issue86_rules_v2(void) {
     for (u32 u = 0u; u < mt_upgrade_count(); u++) {
         CHECK(mt.upgrade_lvl[u] == 0u, "upgrade %u still 0 during 0-upgrade Hard clear", u);
     }
-    CHECK((mt.repaired_mask & 0x3FFu) == 0x3FFu, "all 10 regions repaired");
-    CHECK((mt.star_mask & 0x3FFu) == 0x3FFu, "all 10 star badges earned");
+    CHECK((mt.repaired_mask & MT_BOOT_MASK) == MT_BOOT_MASK, "all 13 regions repaired");
+    CHECK((mt.star_mask & MT_BOOT_MASK) == MT_BOOT_MASK, "all 13 star badges earned");
     CHECK(mt_boot_cpu(&mt) == 1u && mt.cpu_booted == 1u, "CPU boot succeeds with 0 upgrades bought");
 
     /* 7. Rule 4: Buying an earnings upgrade raises bounty multiplier without altering any budget */
@@ -2426,7 +2426,7 @@ static void test_issue86_rules_v2(void) {
 
 static void test_issue78_progression_coach(void) {
     /* 1. Static DAG, fresh-save reachability, needs <= teaches, critical path */
-    CHECK(coach_node_count() == 26u, "coach node count == 26");
+    CHECK(coach_node_count() == COACH_MAX_NODES, "coach node count == 29");
     CHECK(coach_validate_dag() == 1u, "coach DAG acyclic");
     CHECK(coach_prove_reachability() == 1u, "fresh-save reachability to CPU_BOOT");
     CHECK(coach_validate_needs_teaches() == 1u, "needs subset of transitive teaches");
@@ -2488,8 +2488,8 @@ static void test_issue78_progression_coach(void) {
     CHECK(nm2 >= 0 && nm2 != nm1 && (coach_frontier(&ce) & (1ULL << (u32)nm2)) != 0ULL, "fixture 2 next_move advances");
 
     /* Fixture 3: all prereqs before CPU_BOOT done -> next_move == goal node (25) */
-    ce.done_mask = (1ULL << 25u) - 1ULL;
-    ce.cs.regions = (1ULL << 10u) - 1ULL;
+    ce.done_mask = (1ULL << (COACH_MAX_NODES - 1u)) - 1ULL;
+    ce.cs.regions = (u64)MT_BOOT_MASK;
     i32 nm3 = coach_next_move(&ce);
     CHECK(nm3 == (i32)coach_goal_node_id(), "fixture 3 next_move == CPU_BOOT");
 

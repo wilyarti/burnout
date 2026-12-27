@@ -5,8 +5,10 @@
 #define BURNOUT_MEM_TREE_H
 #include "util.h"
 
-#define MT_MAX_NODES       17u
-#define MT_MAX_REGIONS     11u
+#define MT_MAX_NODES       20u
+#define MT_MAX_REGIONS     14u
+#define MT_BOOT_REGION     13u
+#define MT_BOOT_MASK       0x1FFFu /* bits 0..12: all 13 repairable regions */
 #define MT_MAX_WORDS      128u /* up to 128 x 32-bit words (512 B) */
 #define MT_MAX_PATH         8u
 #define MT_MAX_PROG       128u /* supports long unrolled attempts so Easy budget cleanly rejects them */
@@ -238,7 +240,7 @@ typedef struct {
     u32 star_mask;                          /* bit r = cleared with prog_size <= par_size */
     u32 recovered_bytes;                    /* spendable Bytes (for earnings upgrades only) */
     u32 total_bytes_earned;                 /* lifetime earned Bytes */
-    u32 cpu_booted;                         /* 1 once ending triggered (repaired_mask == 0x3FF only) */
+    u32 cpu_booted;                         /* 1 once ending triggered (repaired_mask == MT_BOOT_MASK only) */
     u32 rowhammer_ticks;
     u32 remap_count;
     u32 cur_rows;
@@ -327,7 +329,7 @@ u32  mt_apply_op(MemTreeState *s, u32 row, u32 fault_op, u32 imm);
 u32  mt_check_complete(MemTreeState *s);
 u32  mt_bfs_par(u32 bad_val, u32 good_val, u32 bits, u32 fault);
 u32  mt_trigger_rowhammer(MemTreeState *s, u32 row);
-u32  mt_boot_cpu(MemTreeState *s); /* Rule 1: strictly requires repaired_mask == 0x3FF ONLY */
+u32  mt_boot_cpu(MemTreeState *s); /* Rule 1: strictly requires repaired_mask == MT_BOOT_MASK ONLY */
 
 /* Reference RV32I solutions & VM execution */
 const MtInstr *mt_ref_prog(u32 rid, u32 *out_len);
