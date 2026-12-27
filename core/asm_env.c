@@ -94,6 +94,22 @@ static const char *const k_op_names[ASM_OP_COUNT] = {
     "slli","srli","lw","sw","lbu","lb","sb","beq","bne","blt","bge","j","jal","jalr","ret"
 };
 
+static int op_has_imm_operand(u8 op) {
+    return op == ASM_OP_ANDI || op == ASM_OP_ORI || op == ASM_OP_XORI ||
+           op == ASM_OP_ADDI || op == ASM_OP_LI  || op == ASM_OP_SLLI ||
+           op == ASM_OP_SRLI;
+}
+
+static const char *op_imm_row_label(u8 op) {
+    if (op == ASM_OP_ANDI) return "ANDI";
+    if (op == ASM_OP_ORI)  return "ORI";
+    if (op == ASM_OP_XORI) return "XORI";
+    if (op == ASM_OP_ADDI) return "ADDI";
+    if (op == ASM_OP_SLLI) return "SLLI";
+    if (op == ASM_OP_SRLI) return "SRLI";
+    return "IMM";
+}
+
 typedef struct { const char *name; i32 val; } AsmSymDef;
 static const AsmSymDef k_syms[] = {
     { "NORTH",   0 }, { "EAST",    1 }, { "SOUTH",   2 }, { "WEST",    3 },
@@ -1198,6 +1214,54 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         by += led_row_h;
     }
 
+    /* Live Immediate / Mask LED row (shows the exact bit pattern of andi/ori/xori/addi/li/shift) */
+    {
+        i32 imm_insn_idx = -1;
+        if (sel_tf && sel_tf->pc < g.insn_count && op_has_imm_operand(g.insns[sel_tf->pc].op)) {
+            imm_insn_idx = (i32)sel_tf->pc;
+        } else if (!sel_tf) {
+            for (i32 ti = (i32)g.trace_count - 1; ti >= 0; ti--) {
+                u16 ipc = g.trace[ti].pc;
+                if (ipc < g.insn_count && op_has_imm_operand(g.insns[ipc].op)) {
+                    imm_insn_idx = (i32)ipc;
+                    break;
+                }
+            }
+            if (imm_insn_idx < 0) {
+                for (i32 ii = (i32)g.insn_count - 1; ii >= 0; ii--) {
+                    if (op_has_imm_operand(g.insns[ii].op)) {
+                        imm_insn_idx = ii;
+                        break;
+                    }
+                }
+            }
+        }
+        if (imm_insn_idx >= 0) {
+            const AsmInstr *iins = &g.insns[imm_insn_idx];
+            u32 ival = ((u32)iins->imm) & umask;
+            i32 mid_y = by + led_row_h / 2;
+            emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_warn_bg);
+            emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, c_warn);
+            emit_text(pad, mid_y, op_imm_row_label(iins->op), c_warn, 10, TF_BOLD);
+            for (u32 i = 0u; i < led_bits; i++) {
+                u32 bpos = led_bits - 1u - i;
+                u32 gcount = i / 4u;
+                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
+                u32 bit = (ival >> bpos) & 1u;
+                emit_led(cx, mid_y, r10, (i32)bit, bit ? c_warn : c_led_off);
+            }
+            char hbuf[16];
+            u32 hn = fmt_hex(hbuf, ival, hex_digs);
+            emit_text_n(hex_x, mid_y, hbuf, hn, c_warn, 10, TF_RIGHT | TF_BOLD);
+            if (show_dec) {
+                char dbuf[16];
+                u32 dn = fmt_u32_dec(dbuf, ival);
+                emit_text_n(dec_x, mid_y, dbuf, dn, c_warn, 10, TF_RIGHT);
+            }
+            by += led_row_h;
+        }
+    }
+
     /* MTMC-16 horizontal separator between general registers and target/system rows */
     if (n_active > 0u) {
         by += 3;
@@ -1423,6 +1487,10 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             if (tf->rd > 0u) {
                 const char *rname = k_abi_regs[tf->rd & 31u];
                 for (u32 m = 0u; rname[m]; m++) row[rn++] = rname[m];
+                if (tf->pc < g.insn_count && op_has_imm_operand(g.insns[tf->pc].op)) {
+                    row[rn++] = ','; row[rn++] = ' ';
+                    rn += fmt_hex(row + rn, ((u32)g.insns[tf->pc].imm) & umask, hex_digs);
+                }
                 row[rn++] = ':'; row[rn++] = ' ';
                 rn += fmt_hex(row + rn, tf->before_val & umask, hex_digs);
                 row[rn++] = ' '; row[rn++] = '-'; row[rn++] = '>'; row[rn++] = ' ';
