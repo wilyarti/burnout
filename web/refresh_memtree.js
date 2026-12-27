@@ -3254,7 +3254,7 @@ export function createMemTreeController({
       initRegs,
       initMem,
       initMemGood,
-      source: progLines.join('\n'),
+      source: progLines.map((ln) => ln.replace(/^(\s*(?:beq|bne|blt|bge|jal)\b.*?,\s*)(-?\d+)(\s*)$/i, (_, pre, off, post) => `${pre}${Number(off) * 4}${post}`)).join('\n'),
       runSteps: progLines.length > 0 ? 64 : 0,
       selectedTrace: inspected ? sandboxStepIdx : -1,
     });
