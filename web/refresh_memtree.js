@@ -61,7 +61,7 @@ function stageFocusOp(rid) {
   if (rid === 7) return 'andi';
   if (rid === 8) return 'srli';
   if (rid === 9) return 'xor';
-  if (rid === MT_REPAIR_REGIONS) return 'beq';
+  if (rid === 10) return 'beq';
   if (rid === 11) return 'slli';
   if (rid === 12) return 'jal';
   return '';
@@ -78,7 +78,7 @@ function stageExampleOp(rid) {
   if (rid === 7) return 'andi t0, t0, 0x55';
   if (rid === 8) return 'srli t0, t0, 2';
   if (rid === 9) return 'xor t0, t0, t1';
-  if (rid === MT_REPAIR_REGIONS) return 'beq t0, x0, 5';
+  if (rid === 10) return 'beq t0, x0, 5';
   if (rid === 11) return 'slli t1, t1, 2';
   if (rid === 12) return 'jal ra, 5';
   return 'lw t0, 0(a0)';
@@ -1325,16 +1325,19 @@ export function createMemTreeController({
     }
     const preSim = simulateRegionTrace(ridBefore);
     const STAGE_REQUIRED_OPS = {
-      0: { ops: [4], label: 'xori' },
-      1: { ops: [5, 10], label: 'andi' },
-      2: { ops: [6, 11], label: 'ori' },
-      3: { ops: [12, 20], ops2: [13], label: 'lw + sw' },
-      4: { ops: [5, 10], ops2: [14, 15, 16, 17], label: 'andi + branch (bne)' },
-      5: { ops: [9], label: 'xor' },
-      6: { ops: [14], label: 'beq' },
-      7: { ops: [8], label: 'srli' },
-      8: { ops: [7], label: 'slli' },
-      9: { ops: [18], label: 'jal' },
+      0:  { ops: [4], label: 'xori' },
+      1:  { ops: [5, 10], label: 'andi' },
+      2:  { ops: [6, 11], label: 'ori' },
+      3:  { ops: [8], label: 'srli' },
+      4:  { ops: [12, 20], ops2: [13], label: 'lw + sw' },
+      5:  { ops: [12, 20], ops2: [13], label: 'lw + sw' },
+      6:  { ops: [4, 9], ops2: [14, 15, 16, 17], label: 'xori + branch (bne)' },
+      7:  { ops: [5, 10], ops2: [14, 15, 16, 17], label: 'andi + branch (bne)' },
+      8:  { ops: [8], ops2: [14, 15, 16, 17], label: 'srli + branch (bne)' },
+      9:  { ops: [9], label: 'xor' },
+      10: { ops: [14], label: 'beq' },
+      11: { ops: [7], label: 'slli' },
+      12: { ops: [18], label: 'jal' },
     };
     const reqSpec = STAGE_REQUIRED_OPS[ridBefore];
     if (reqSpec && progOps.length > 0) {
@@ -1949,8 +1952,8 @@ export function createMemTreeController({
         const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
         const regRoleTip = (r) => {
           const nm = REG_LABELS[r] || `x${r}`;
-          if (rid <= 2) return r === MT_REPAIR_REGIONS ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
-          if (rid === 3) return r === MT_REPAIR_REGIONS ? 'a0 (RAM address)' : (r === 5 ? 't0 (temp register)' : nm);
+          if (rid <= 3) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
+          if (rid === 4 || rid === 5) return r === 10 ? 'a0 (RAM address)' : (r === 5 ? 't0 (temp register)' : nm);
           const role = LOOP_REG_ROLES[nm];
           return role ? `${nm} (${role})` : nm;
         };
