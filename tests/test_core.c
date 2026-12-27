@@ -2133,6 +2133,12 @@ static void test_refresh_glitches_sensors_stress(void) {
     ref_farm_init(&s);
     s.field_tier = 3u; s.w = 4u; s.h = 4u;
     s.bank_power = 20000u;
+    s.unlocked_tier = 4u;
+    /* Glitches must NOT spawn before Tier 5 (lw+beq) and Gyro/LiDAR sensor unlock */
+    for (u32 i = 0u; i < 80u; i++) ref_step(&s);
+    u32 early_glitches = 0u;
+    for (u32 i = 0u; i < 16u; i++) early_glitches += s.glitch[i];
+    CHECK(early_glitches == 0u, "no glitches spawn before lw+beq and Gyro/LiDAR");
     s.unlocked_tier = 11u;
     /* Buy new Sensor Add-Ins: Gyro, LiDAR, Cooler */
     CHECK(ref_buy_upgrade(&s, RUPG_GYRO) == 1u && s.upg_gyro == 1u, "buy Gyro IMU");
