@@ -271,6 +271,19 @@ static int find_label(const char *s, u32 len, u16 *out_pc) {
             if (ok) { *out_pc = g.labels[i].insn_pc; return 1; }
         }
     }
+    /* Fallback for 1-based line labels emitted by core.wasm (L1 -> pc 0, L5 -> pc 4 / halt) */
+    if (len >= 2u && (s[0] == 'L' || s[0] == 'l') && ch_is_digit(s[1])) {
+        u32 v = 0u;
+        int ok = 1;
+        for (u32 k = 1u; k < len; k++) {
+            if (!ch_is_digit(s[k])) { ok = 0; break; }
+            v = v * 10u + (u32)(s[k] - '0');
+        }
+        if (ok && v >= 1u && v <= 1024u) {
+            *out_pc = (u16)(v - 1u);
+            return 1;
+        }
+    }
     return 0;
 }
 
