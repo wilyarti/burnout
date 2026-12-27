@@ -581,6 +581,25 @@ export function createAiBridge({ telemetry }) {
           stateLines.push(`  #${tr.step}: ${tr.text} => OUT=${fmtVal(tr.out0, b)}`);
         }
       }
+      // Precompute exact column-by-column bitwise breakdown so small LLMs never attempt mental binary math
+      if (b <= 8 && typeof mt.bad0Val === 'number' && typeof mt.good0Val === 'number') {
+        const mask = (1 << b) - 1;
+        const a = mt.bad0Val & mask;
+        const m = mt.badGoodXorVal & mask;
+        const cols = [];
+        for (let bit = b - 1; bit >= 0; bit--) {
+          const w = 1 << bit;
+          const ab = (a >> bit) & 1;
+          const mb = (m >> bit) & 1;
+          if (mb) {
+            const rb = ab ^ mb;
+            cols.push(`col ${w}: ${ab}^1=${rb} (${rb ? '+' + w : '-' + w})`);
+          }
+        }
+        if (cols.length > 0) {
+          stateLines.push(`Exact bit-by-bit XOR proof: ${a} ^ ${m} = ${(a ^ m) & mask} (${cols.join(', ')}). Note: addition ${a} + ${m} = ${a + m} differs because addition carries 1+1 into the next column, whereas XOR never carries.`);
+        }
+      }
       if (mt.hint) stateLines.push(`Stage hint: ${mt.hint}`);
     } else {
       stateLines.push('No active hardware stage loaded.');
