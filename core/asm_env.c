@@ -1204,9 +1204,6 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
                 i32 led_mode = (i32)bit;
                 if (bit) {
                     lcol = (bit == gbit) ? c_ok : c_err;
-                } else if (gbit) {
-                    led_mode = 2; /* missing 1-bit ring */
-                    lcol = c_err;
                 }
                 emit_led(cx, mid_y, r10, led_mode, lcol);
             }
