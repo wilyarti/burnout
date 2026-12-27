@@ -2,7 +2,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  *
  * Interactive workbench wiring for web/asm_bench.html using web/lib/asm_env.js. */
-import { createAsmCanvasEnv, ASM_STATUS_NAMES } from './lib/asm_env.js?v=20261227.306';
+import { createAsmCanvasEnv, ASM_STATUS_NAMES } from './lib/asm_env.js?v=20261227.307';
 import {
   recordLevelUnlock, markGameCompleted, mountBayesStatusPill,
 } from './bayes_engine.js?v=20261226.300';
