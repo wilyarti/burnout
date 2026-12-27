@@ -6,7 +6,7 @@ import { initPersistentStorage, resetAllBurnoutProgress } from './storage.js?v=2
 import {
   GAME_CATALOG, LEARNING_DOMAINS,
   getSharedBytes, getPendingBytes, getCalmStatus, getMasterySummary,
-} from './hub_economy.js?v=20261226.302';
+} from './hub_economy.js?v=20261227.304';
 import {
   GAME_ENDPOINTS, getGameCompletion, getCrossGameDifficulty, pullServerBayesWeights,
 } from './bayes_engine.js?v=20261226.302';
