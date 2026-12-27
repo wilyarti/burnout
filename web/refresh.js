@@ -372,6 +372,155 @@ let treeBranch = 'cpu';
 let i2cMode = 'watch';
 let i2cTimer = 0;
 const popups = [];
+let moveAnim = null;
+let bumpAnim = null;
+const stepVfx = [];
+let stepPill = null;
+let animPumpId = 0;
+
+function clearStepAnims() {
+  moveAnim = null;
+  bumpAnim = null;
+  stepVfx.length = 0;
+  stepPill = null;
+}
+
+function hasActiveCanvasAnim(nowTs) {
+  if (wrapAnim || moveAnim || bumpAnim || popups.length > 0 || stepVfx.length > 0) return true;
+  if (stepPill && nowTs < stepPill.startTs + stepPill.durMs) return true;
+  return false;
+}
+
+function ensureAnimPump() {
+  if (running || animPumpId) return;
+  const tick = (ts) => {
+    animPumpId = 0;
+    if (running) return;
+    renderCanvas(ts);
+    if (hasActiveCanvasAnim(ts)) {
+      animPumpId = requestAnimationFrame(tick);
+    }
+  };
+  animPumpId = requestAnimationFrame(tick);
+}
+
+function pushStepVfx(vfx) {
+  stepVfx.push(vfx);
+  if (stepVfx.length > 16) stepVfx.shift();
+}
+
+function setStepPill(x, y, label, color, nowTs, durMs = 520) {
+  stepPill = { x, y, label, color, startTs: nowTs, durMs };
+}
+
+function recordStepAnimation(info, nowTs) {
+  const { op, rd, rs1, imm, pcBefore, pcAfter, x0, y0, x1, y1, ore0, ttl1, dudHit, bumped, rdVal } = info;
+  const dirNames = ['↑N', '→E', '↓S', '←W'];
+  const brNames = { 6: 'BEQ', 7: 'BNE', 8: 'BLT', 9: 'BGE' };
+  const padPc = (p) => String(p).padStart(2, '0');
+  const fastScale = (running && fast) ? 0.6 : 1;
+
+  // 1. Glitch bump
+  if (bumped) {
+    const dir = ex.rf_drone_dir ? ex.rf_drone_dir() : 1;
+    bumpAnim = { x: x0, y: y0, dir, startTs: nowTs, durMs: Math.round(240 * fastScale) };
+    pushStepVfx({ kind: 'short', x: x0, y: y0, color: '#FB7185', startTs: nowTs, durMs: Math.round(360 * fastScale) });
+    setStepPill(x0, y0, 'BLOCKED', '#FB7185', nowTs, Math.round(520 * fastScale));
+    return;
+  }
+
+  // 2. Movement (SW MOVE or ARM post-index)
+  const moved = (x1 !== x0 || y1 !== y0) || (op === 5 && rs1 === 3 && imm === 0);
+  if (moved) {
+    const dir = ex.rf_drone_dir ? ex.rf_drone_dir() : 1;
+    const wrapped = Math.abs(x1 - x0) > 1 || Math.abs(y1 - y0) > 1;
+    if (!wrapped && (x1 !== x0 || y1 !== y0)) {
+      moveAnim = { fromX: x0, fromY: y0, toX: x1, toY: y1, dir, startTs: nowTs, durMs: Math.round(150 * fastScale) };
+    }
+    pushStepVfx({ kind: 'trail', x: x0, y: y0, x1, y1, dir, color: '#38BDF8', startTs: nowTs, durMs: Math.round(260 * fastScale) });
+    setStepPill(x1, y1, `${wrapped ? 'WRAP' : 'MOVE'} ${dirNames[dir & 3]}`, '#38BDF8', nowTs, Math.round(420 * fastScale));
+    if (op === 5 && rs1 === 3 && imm === 0) return;
+  }
+
+  // 3. REPAIR pulse (SW REPAIR)
+  if (op === 5 && rs1 === 3 && imm === 4) {
+    if (dudHit) {
+      pushStepVfx({ kind: 'short', x: x1, y: y1, color: '#EF4444', startTs: nowTs, durMs: Math.round(440 * fastScale) });
+      setStepPill(x1, y1, 'SHORT -4B!', '#FB7185', nowTs, Math.round(620 * fastScale));
+    } else if (ore0 === 4) {
+      const lit = ttl1 > 0;
+      pushStepVfx({ kind: 'repair', x: x1, y: y1, color: lit ? '#C084FC' : '#F472B6', startTs: nowTs, durMs: Math.round(340 * fastScale) });
+      setStepPill(x1, y1, lit ? 'TOGGLE ON' : 'TOGGLE OFF', lit ? '#C084FC' : '#F472B6', nowTs, Math.round(520 * fastScale));
+    } else if (ore0 === 1 && ttl1 === 0) {
+      pushStepVfx({ kind: 'repair', x: x1, y: y1, color: '#FB923C', startTs: nowTs, durMs: Math.round(340 * fastScale) });
+      setStepPill(x1, y1, 'DEEP 1/2', '#FB923C', nowTs, Math.round(520 * fastScale));
+    } else {
+      pushStepVfx({ kind: 'repair', x: x1, y: y1, color: '#22D3EE', startTs: nowTs, durMs: Math.round(340 * fastScale) });
+      setStepPill(x1, y1, 'REPAIR ⚡', '#22D3EE', nowTs, Math.round(480 * fastScale));
+    }
+    return;
+  }
+
+  // 4. MMIO Sensor Read (LW rd, MMIO(gp))
+  if (op === 4 && rs1 === 3) {
+    let label = `LW → ${rdVal}`;
+    let color = '#38BDF8';
+    if (imm === 24) {
+      const o = ORES[rdVal] || ORES[0];
+      color = `rgb(${o.rgb[0]},${o.rgb[1]},${o.rgb[2]})`;
+      label = `CELL → ${rdVal} ${o.name}`;
+    } else if (imm === 8) {
+      if (rdVal === 0xFFFFFFFF) { label = 'SENSE → SHORT'; color = '#FB7185'; }
+      else if (rdVal > 0) { label = 'SENSE → ON'; color = '#4ADE80'; }
+      else { label = 'SENSE → OFF'; color = '#94A3B8'; }
+    } else if (imm === 12) { label = `TICKS → ${rdVal}`; color = '#FBBF24'; }
+    else if (imm === 16) { label = `POSX → ${rdVal}`; color = '#60A5FA'; }
+    else if (imm === 20) { label = `MASK → 0x${(rdVal & 0xFF).toString(16).toUpperCase().padStart(2, '0')}`; color = '#A78BFA'; }
+    else if (imm === 28) { label = `VAL → ${rdVal}`; color = '#FACC15'; }
+    else if (imm === 48) { label = `MOVED → ${rdVal}`; color = '#34D399'; }
+    else if (imm === 52) { label = `SCAN → 0x${(rdVal & 0xF).toString(16).toUpperCase()}`; color = '#22D3EE'; }
+    else if (imm === 56) { label = `STRESS → ${rdVal}%`; color = rdVal >= 75 ? '#FB7185' : '#FBBF24'; }
+    pushStepVfx({ kind: 'scan', x: x1, y: y1, color, startTs: nowTs, durMs: Math.round(340 * fastScale) });
+    setStepPill(x1, y1, label, color, nowTs, Math.round(560 * fastScale));
+    return;
+  }
+
+  // 5. Conditional Branches (BEQ/BNE/BLT/BGE)
+  if (op in brNames) {
+    const taken = pcAfter !== ((pcBefore + 4) >>> 0);
+    const mnem = brNames[op];
+    const color = taken ? '#4ADE80' : '#94A3B8';
+    pushStepVfx({ kind: 'branch', x: x1, y: y1, taken, isLoop: taken && pcAfter <= pcBefore, color, startTs: nowTs, durMs: Math.round((taken ? 320 : 180) * fastScale) });
+    setStepPill(x1, y1, taken ? `${mnem} ✓ →${padPc(pcAfter)}` : `${mnem} ✗`, color, nowTs, Math.round((taken ? 520 : 340) * fastScale));
+    return;
+  }
+
+  // 6. Unconditional Jumps (J/JAL/JALR)
+  if (op === 10 || op === 11 || op === 17) {
+    const isLoop = pcAfter <= pcBefore;
+    const color = isLoop ? '#FACC15' : '#818CF8';
+    const tag = op === 10 ? 'CALL' : op === 17 ? 'RET' : (isLoop ? 'LOOP' : 'J');
+    pushStepVfx({ kind: 'jump', x: x1, y: y1, isLoop, color, startTs: nowTs, durMs: Math.round(280 * fastScale) });
+    setStepPill(x1, y1, `${tag} ${isLoop ? '↺' : '→'}${padPc(pcAfter)}`, color, nowTs, Math.round(440 * fastScale));
+    return;
+  }
+
+  // 7. ALU / Immediate (LI, ADDI, ADD, SUB, bitwise)
+  if (op <= 3 || (op >= 12 && op <= 16)) {
+    const color = '#FBBF24';
+    const signedVal = (rdVal | 0);
+    const label = rd > 0 ? `${regName(rd)} ← ${signedVal}` : 'NOP';
+    pushStepVfx({ kind: 'alu', x: x1, y: y1, color, startTs: nowTs, durMs: Math.round(220 * fastScale) });
+    setStepPill(x1, y1, label, color, nowTs, Math.round(420 * fastScale));
+    return;
+  }
+
+  // 8. Other SW (TURN / GPIO / SPI / UART / BANK / RAM)
+  if (op === 5) {
+    pushStepVfx({ kind: 'alu', x: x1, y: y1, color: '#38BDF8', startTs: nowTs, durMs: Math.round(240 * fastScale) });
+    setStepPill(x1, y1, `SW [${imm}]`, '#38BDF8', nowTs, Math.round(420 * fastScale));
+  }
+}
 
 const BUS_STEP_NAMES = ['1 START', '2 Bit', '3 Byte', '4 ACK', '5 I2C Drill', '6 SPI Scan', '7 UART Tx'];
 const BUS_STEP_NOTES = [
@@ -544,6 +693,7 @@ function applyDroneProgramState() {
   if (!ex) return;
   ex.rf_farm_apply();
   droneStepCount = 0;
+  clearStepAnims();
   dirty = false;
   if (typeof recordCurrentDroneProgMastery === 'function') recordCurrentDroneProgMastery();
 }
@@ -638,16 +788,44 @@ function ensureBlocksSynced() {
 }
 
 /* Drone mining feeds the shared single-currency Byte bank */
-function stepDroneTick() {
+function stepDroneTick(nowTs = performance.now()) {
   const pcBefore = ex.rf_pc() >>> 0;
   const idxBefore = pcBefore >> 2;
-  if (pcBefore < 256 && idxBefore < ex.rf_prog_len()) {
-    recordRegHint(ex.rf_instr_op(idxBefore), ex.rf_instr_rd(idxBefore), ex.rf_instr_rs1(idxBefore), ex.rf_instr_imm(idxBefore));
+  const hasInsn = pcBefore < 256 && idxBefore < ex.rf_prog_len();
+  const op = hasInsn ? ex.rf_instr_op(idxBefore) : -1;
+  const rd = hasInsn ? ex.rf_instr_rd(idxBefore) : 0;
+  const rs1 = hasInsn ? ex.rf_instr_rs1(idxBefore) : 0;
+  const imm = hasInsn ? ex.rf_instr_imm(idxBefore) : 0;
+  if (hasInsn) {
+    recordRegHint(op, rd, rs1, imm);
   }
+  const w = ex.rf_w();
+  const x0 = ex.rf_drone_x(), y0 = ex.rf_drone_y();
+  const cell0 = y0 * w + x0;
+  const ore0 = ex.rf_cell_ore(cell0);
+  const dud0 = ex.rf_dud_hits ? ex.rf_dud_hits() : 0;
+  const bumps0 = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
   const before = ex.rf_bank_power() >>> 0;
   const st = ex.rf_step();
   droneStepCount++;
   const after = ex.rf_bank_power() >>> 0;
+  if (hasInsn) {
+    const x1 = ex.rf_drone_x(), y1 = ex.rf_drone_y();
+    const cell1 = y1 * w + x1;
+    const ttl1 = ex.rf_cell_ttl(cell1);
+    const dud1 = ex.rf_dud_hits ? ex.rf_dud_hits() : 0;
+    const bumps1 = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
+    const pcAfter = ex.rf_pc() >>> 0;
+    const rdVal = rd > 0 ? (ex.rf_reg(rd) >>> 0) : 0;
+    recordStepAnimation({
+      op, rd, rs1, imm, pcBefore, pcAfter,
+      x0, y0, x1, y1, ore0, ttl1,
+      dudHit: dud1 > dud0,
+      bumped: bumps1 > bumps0,
+      rdVal,
+    }, nowTs);
+    if (!running) ensureAnimPump();
+  }
   if (after > before && ex.mt_w_add_bytes) {
     const earned = after - before;
     ex.mt_w_add_bytes(earned);
@@ -868,7 +1046,7 @@ function runLoop(ts) {
     const ticksPerFrame = inRom ? 16 : ((fast && spdLv >= 2) ? 2 : 1);
     let st = 0;
     for (let k = 0; k < ticksPerFrame; k++) {
-      st = stepDroneTick();
+      st = stepDroneTick(ts);
       capturePopup(ts);
       const wdir = ex.rf_last_wrap();
       if (wdir) wrapAnim = { dir: wdir, startTs: ts };
@@ -899,7 +1077,7 @@ function runLoop(ts) {
       handleStopStatus(st);
       return;
     }
-  } else if (wrapAnim || popups.length > 0) {
+  } else if (hasActiveCanvasAnim(ts)) {
     renderCanvas(ts);
   }
   rafId = requestAnimationFrame(runLoop);
@@ -1265,8 +1443,21 @@ function renderCanvas(nowTs = performance.now()) {
   }
 
   const dx = ex.rf_drone_x(), dy = ex.rf_drone_y();
-  let droneCx = startX + dx * (side + gap) + side / 2;
-  let droneCy = startY + dy * (side + gap) + side / 2;
+  const cellCenter = (cx, cy) => [startX + cx * (side + gap) + side / 2, startY + cy * (side + gap) + side / 2];
+  let [droneCx, droneCy] = cellCenter(dx, dy);
+
+  // Smooth ease-out glide between adjacent cells
+  if (moveAnim) {
+    const t = (nowTs - moveAnim.startTs) / Math.max(1, moveAnim.durMs);
+    if (t >= 1 || moveAnim.toX !== dx || moveAnim.toY !== dy) {
+      moveAnim = null;
+    } else {
+      const ease = 1 - Math.pow(1 - Math.max(0, t), 3);
+      const [fx, fy] = cellCenter(moveAnim.fromX, moveAnim.fromY);
+      droneCx = fx + (droneCx - fx) * ease;
+      droneCy = fy + (droneCy - fy) * ease;
+    }
+  }
   if (wrapAnim) {
     const t = (nowTs - wrapAnim.startTs) / 140;
     if (t >= 1) {
@@ -1279,6 +1470,137 @@ function renderCanvas(nowTs = performance.now()) {
       else if (wrapAnim.dir === 1) droneCy += off;
     }
   }
+  if (bumpAnim) {
+    const t = (nowTs - bumpAnim.startTs) / Math.max(1, bumpAnim.durMs);
+    if (t >= 1) {
+      bumpAnim = null;
+    } else {
+      const kick = Math.sin(t * Math.PI) * side * 0.24;
+      if (bumpAnim.dir === 0) droneCy -= kick;
+      else if (bumpAnim.dir === 1) droneCx += kick;
+      else if (bumpAnim.dir === 2) droneCy += kick;
+      else droneCx -= kick;
+    }
+  }
+
+  /* Pass 2.5: Per-step action VFX (scan radar, repair shockwave/sparks, move wake, branch/loop arcs) */
+  let activeRepairColor = null;
+  let activeRepairAge = 1;
+  for (let i = stepVfx.length - 1; i >= 0; i--) {
+    const v = stepVfx[i];
+    const age = (nowTs - v.startTs) / Math.max(1, v.durMs);
+    if (age >= 1) { stepVfx.splice(i, 1); continue; }
+    const [vx, vy] = cellCenter(v.x, v.y);
+    const alpha = Math.max(0, 1 - age);
+    ctx.save();
+    if (v.kind === 'trail') {
+      // Directional thruster chevron wake behind drone
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = v.color;
+      ctx.lineWidth = Math.max(1.8, side * 0.055);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const ang = v.dir === 0 ? -Math.PI / 2 : v.dir === 1 ? 0 : v.dir === 2 ? Math.PI / 2 : Math.PI;
+      ctx.translate(vx, vy);
+      ctx.rotate(ang);
+      const shift = age * side * 0.22;
+      const sz = side * 0.16;
+      for (let c = 0; c < 2; c++) {
+        const ox = -side * 0.12 + c * side * 0.16 + shift;
+        ctx.beginPath();
+        ctx.moveTo(ox - sz * 0.6, -sz);
+        ctx.lineTo(ox + sz * 0.4, 0);
+        ctx.lineTo(ox - sz * 0.6, sz);
+        ctx.stroke();
+      }
+    } else if (v.kind === 'scan') {
+      // Radar sonar ring + horizontal laser sweep across tile
+      ctx.strokeStyle = v.color;
+      ctx.globalAlpha = alpha * 0.9;
+      ctx.lineWidth = Math.max(1.8, side * 0.05);
+      const r = side * (0.18 + age * 0.36);
+      ctx.beginPath();
+      ctx.arc(vx, vy, r, 0, Math.PI * 2);
+      ctx.stroke();
+      const sweepY = vy - side * 0.42 + age * side * 0.84;
+      ctx.globalAlpha = alpha * 0.75;
+      ctx.beginPath();
+      ctx.moveTo(vx - side * 0.42, sweepY);
+      ctx.lineTo(vx + side * 0.42, sweepY);
+      ctx.stroke();
+    } else if (v.kind === 'repair') {
+      // Expanding electric shockwave ring + 6 welding sparks
+      activeRepairColor = v.color;
+      activeRepairAge = age;
+      ctx.strokeStyle = v.color;
+      ctx.fillStyle = v.color;
+      ctx.shadowColor = v.color;
+      ctx.shadowBlur = 10;
+      ctx.globalAlpha = alpha * 0.95;
+      ctx.lineWidth = Math.max(2, side * 0.065 * (1 - age * 0.5));
+      ctx.beginPath();
+      ctx.arc(vx, vy, side * (0.16 + age * 0.4), 0, Math.PI * 2);
+      ctx.stroke();
+      const sparkR = side * (0.14 + age * 0.42);
+      const dotR = Math.max(1.5, side * 0.045 * (1 - age * 0.6));
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3 + age * 0.7;
+        ctx.beginPath();
+        ctx.arc(vx + Math.cos(a) * sparkR, vy + Math.sin(a) * sparkR, dotR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (v.kind === 'short') {
+      // Red short-circuit X-flash + shockwave + micro-shake on drone
+      if (v.x === dx && v.y === dy && age < 0.6) {
+        droneCx += Math.sin(age * 48) * side * 0.07 * (1 - age);
+      }
+      ctx.strokeStyle = v.color;
+      ctx.shadowColor = '#EF4444';
+      ctx.shadowBlur = 12;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = Math.max(2.5, side * 0.075);
+      const xr = side * (0.24 + age * 0.18);
+      ctx.beginPath();
+      ctx.moveTo(vx - xr, vy - xr); ctx.lineTo(vx + xr, vy + xr);
+      ctx.moveTo(vx + xr, vy - xr); ctx.lineTo(vx - xr, vy + xr);
+      ctx.stroke();
+      ctx.lineWidth = Math.max(1.8, side * 0.05);
+      ctx.beginPath();
+      ctx.arc(vx, vy, side * (0.2 + age * 0.36), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (v.kind === 'branch' || v.kind === 'jump') {
+      // Taken branch / jump arc around drone
+      ctx.strokeStyle = v.color;
+      ctx.globalAlpha = alpha * (v.taken === false ? 0.5 : 0.92);
+      ctx.lineWidth = Math.max(1.8, side * 0.055);
+      ctx.lineCap = 'round';
+      const r = side * 0.42;
+      if (v.isLoop) {
+        const startA = -Math.PI * 0.75 + age * Math.PI * 0.8;
+        ctx.beginPath();
+        ctx.arc(vx, vy, r, startA, startA + Math.PI * 1.25);
+        ctx.stroke();
+      } else if (v.taken !== false) {
+        ctx.beginPath();
+        ctx.arc(vx, vy, r, -Math.PI * 0.85, -Math.PI * 0.15);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(vx, vy, side * (0.28 + age * 0.1), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (v.kind === 'alu') {
+      // Subtle CPU register-write ring
+      ctx.strokeStyle = v.color;
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.lineWidth = Math.max(1.4, side * 0.04);
+      ctx.beginPath();
+      ctx.arc(vx, vy, side * (0.26 + age * 0.14), 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   const curMines = ex.rf_total_mines ? ex.rf_total_mines() : 0;
   const curBumps = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
   const curDir = ex.rf_drone_dir ? ex.rf_drone_dir() : 1;
@@ -1292,6 +1614,53 @@ function renderCanvas(nowTs = performance.now()) {
   if (!drawBotSprite(ctx, droneCx, droneCy - 2, side * 1.08, activeState, flipX, nowTs)) {
     const mood = ex.rf_status() === 3 ? 'sad' : 'idle';
     drawRobot(ctx, droneCx, droneCy - 2, scale, mood, ex.rf_ticks() * 0.25, neon ? 'neon' : 'soft');
+  }
+  if (activeRepairColor && activeRepairAge < 0.75) {
+    // Crisp repair plasma beam from drone emitter to tile center
+    ctx.save();
+    ctx.strokeStyle = activeRepairColor;
+    ctx.shadowColor = activeRepairColor;
+    ctx.shadowBlur = 8;
+    ctx.globalAlpha = Math.max(0, 1 - activeRepairAge / 0.75) * 0.9;
+    ctx.lineWidth = Math.max(2, side * 0.06);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(droneCx, droneCy + side * 0.05);
+    ctx.lineTo(droneCx, droneCy + side * 0.38);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /* Pass 3.5: Crisp per-step floating action pill above drone */
+  if (stepPill) {
+    const age = (nowTs - stepPill.startTs) / Math.max(1, stepPill.durMs);
+    if (age >= 1) {
+      stepPill = null;
+    } else {
+      const alpha = age < 0.7 ? 1 : Math.max(0, (1 - age) / 0.3);
+      const lift = age * Math.min(10, side * 0.18);
+      const px = droneCx;
+      const py = droneCy - side * 0.56 - lift;
+      const fontPx = Math.max(9, Math.min(12, Math.round(side * 0.21)));
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.font = `800 ${fontPx}px ui-monospace, monospace`;
+      const tw = ctx.measureText(stepPill.label).width;
+      const pw = tw + 12;
+      const ph = fontPx + 7;
+      ctx.fillStyle = st.isDark ? 'rgba(13, 18, 24, 0.92)' : 'rgba(255, 255, 255, 0.94)';
+      ctx.strokeStyle = stepPill.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(px - pw / 2, py - ph / 2, pw, ph, ph / 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = stepPill.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(stepPill.label, px, py + 0.5);
+      ctx.restore();
+    }
   }
 
   /* Pass 4: Floating field popups */
