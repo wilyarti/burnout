@@ -553,25 +553,44 @@ export function createAiBridge({ telemetry }) {
       return { system: sys, user: usr, maxTokens: 420, temperature: 0.3 };
     }
 
-    // Student Tutor mode
-    const recent = telemetry.getEvents(25).map((e) => `${e.kind}(${JSON.stringify(e.data || {})})`);
-    const studentContext = {
-      active_region: snap.runtime.memtree || null,
-      course_modal: snap.runtime.course || null,
-      drone_sandbox: snap.runtime.drone || null,
-      unlocks: snap.runtime.unlocks || null,
-      friction: snap.metrics.friction,
-      recent_actions: recent,
+    // Student Tutor mode — compact, precomputed plain-English state card so small local models (3B-8B) stay strictly grounded
+    const mt = snap.runtime.memtree || null;
+    const fmtVal = (v, bits) => {
+      const n = (v >>> 0);
+      const digs = bits <= 4 ? 1 : (bits <= 8 ? 2 : (bits <= 16 ? 4 : 8));
+      const hx = '0x' + n.toString(16).toUpperCase().padStart(digs, '0');
+      const bn = bits <= 8 ? `, bin 0b${n.toString(2).padStart(bits, '0')}` : '';
+      return `${hx} (dec ${n}${bn})`;
     };
+    const stateLines = [];
+    if (mt) {
+      const b = mt.bits || 8;
+      stateLines.push(`Stage: ${mt.title || 'Hardware Stage'} (${b}-bit, ${mt.usesMem ? 'RAM at 0(a0) — must lw into t0, edit t0, sw back to 0(a0)' : 'CPU register a0 directly'})`);
+      if (mt.recommendedOp) stateLines.push(`Recommended op: ${mt.recommendedOp}`);
+      stateLines.push(`BAD (starting value): ${fmtVal(mt.bad0Val, b)}`);
+      stateLines.push(`GOOD (target value):  ${fmtVal(mt.good0Val, b)}`);
+      stateLines.push(`XOR diff (BAD ^ GOOD): ${fmtVal(mt.badGoodXorVal, b)}`);
+      stateLines.push(`Current OUT after student's code: ${fmtVal(mt.out0Val, b)} — ${mt.matchesGood ? 'MATCH! Output ALREADY matches GOOD (student can click Run & Verify).' : `OFF by XOR ${fmtVal(mt.outGoodXorVal, b)}`}`);
+      const prog = Array.isArray(mt.program) ? mt.program : [];
+      stateLines.push(`Student's current program (${prog.length}/${mt.budgetSize || 5} ops, par ${mt.parSize || 3}):`);
+      if (prog.length === 0) stateLines.push('  (empty)');
+      else prog.forEach((line, idx) => stateLines.push(`  ${String(idx).padStart(2, '0')}: ${line}`));
+      if (mt.hint) stateLines.push(`Stage hint: ${mt.hint}`);
+    } else {
+      stateLines.push('No active hardware stage loaded.');
+    }
     const sys = [
-      'You are an encouraging RISC-V (RV32I) assembly tutor inside the game BURNOUT Refresh.',
-      'Look at the student\'s current memory region fault (BAD vs GOOD bits), step budget, current program, unlocked instructions, and recent actions.',
-      'Reply in plain text, under 120 words. Give one clear conceptual hint or guiding question tailored to what they just tried.',
-      'Do not dump the complete final answer unless the student explicitly asks for an explanation of the exact instruction.',
-    ].join(' ');
-    const usr = (userQuestion ? `Student asks: ${userQuestion}\n\n` : 'Help me figure out my next step.\n\n') +
-      'CURRENT STUDENT STATE:\n' + JSON.stringify(studentContext);
-    return { system: sys, user: usr, maxTokens: 280, temperature: 0.3 };
+      'You are a concise, accurate RISC-V (RV32I) assembly tutor inside the game BURNOUT Refresh.',
+      'RULES:',
+      '1. ONLY use the exact numbers and facts in LIVE STAGE STATE below. NEVER invent errors (like parity errors) or recalculate binary/hex wrong.',
+      '2. If Current OUT already says MATCH, tell the student their code already matches GOOD and they can click Run & Verify.',
+      '3. Answer the student\'s question directly in plain text (under 90 words). No fluff or filler.',
+      '',
+      'LIVE STAGE STATE:',
+      ...stateLines,
+    ].join('\n');
+    const usr = userQuestion || 'Help me figure out my next step.';
+    return { system: sys, user: usr, maxTokens: 220, temperature: 0.2 };
   }
 
   function getProxyUrls() {
@@ -657,13 +676,23 @@ export function createAiBridge({ telemetry }) {
     }
   }
 
-  async function ask({ mode = cfg.mode, userQuestion = '' } = {}) {
+  async function ask({ mode = cfg.mode, userQuestion = '', history = [] } = {}) {
     const endpoint = normalizeChatUrl(cfg.url);
     if (!isLocalUrl(endpoint)) {
       throw new Error('CSP only permits localhost / 127.0.0.1 AI endpoints.');
     }
     const { system, user, maxTokens, temperature } = buildPayload({ mode, userQuestion });
     telemetry.emit('ai_request', { mode, hasQuestion: !!userQuestion, model: cfg.model });
+
+    const messages = [{ role: 'system', content: system }];
+    if (Array.isArray(history)) {
+      for (const m of history) {
+        if (m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') {
+          messages.push({ role: m.role, content: m.content });
+        }
+      }
+    }
+    messages.push({ role: 'user', content: user });
 
     const r = await localFetch(endpoint, {
       method: 'POST',
@@ -672,10 +701,7 @@ export function createAiBridge({ telemetry }) {
         model: cfg.model || 'local',
         temperature,
         max_tokens: maxTokens,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
+        messages,
       },
     });
     if (!r.ok) {

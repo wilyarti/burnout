@@ -3491,7 +3491,11 @@ export function createMemTreeController({
       return box;
     };
 
+    let tutorHistory = [];
+    let tutorHistoryRid = -1;
     const resetWelcome = () => {
+      tutorHistory = [];
+      tutorHistoryRid = ex.mt_w_active_region();
       logEl.replaceChildren();
       appendMsg('bot', 'Ask your local LLM about the current bit/nibble/byte stage, why your output fails, or how an RV32I instruction works. Click ⚙ Setup to switch between llama.cpp, Ollama, or LM Studio.');
     };
@@ -3520,7 +3524,14 @@ export function createMemTreeController({
       appendMsg('user', q);
       const thinking = appendMsg('bot', 'Thinking…');
       try {
-        const reply = await aiBridge.ask({ mode: 'student', userQuestion: q });
+        const curRid = ex.mt_w_active_region();
+        if (curRid !== tutorHistoryRid) {
+          tutorHistory = [];
+          tutorHistoryRid = curRid;
+        }
+        const reply = await aiBridge.ask({ mode: 'student', userQuestion: q, history: tutorHistory.slice(-6) });
+        tutorHistory.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
+        if (tutorHistory.length > 10) tutorHistory = tutorHistory.slice(-10);
         thinking.remove();
         appendMsg('bot', reply);
       } catch (err) {
@@ -3620,6 +3631,13 @@ export function createMemTreeController({
         cpuBooted: ex.mt_w_cpu_booted() === 1,
         sandboxOut0: bits <= 8 ? binStr(sim.finalOut0, bits) : hex32(sim.finalOut0, Math.ceil(bits / 4)),
         sandboxDiffMask: bits <= 8 ? binStr((sim.finalOut0 ^ sim.good0) & sim.mask, bits) : hex32((sim.finalOut0 ^ sim.good0) & sim.mask, Math.ceil(bits / 4)),
+        usesMem: rid >= 3 && rid < 10,
+        bad0Val: sim.bad0 >>> 0,
+        good0Val: sim.good0 >>> 0,
+        out0Val: sim.finalOut0 >>> 0,
+        badGoodXorVal: ((sim.bad0 ^ sim.good0) & sim.mask) >>> 0,
+        outGoodXorVal: ((sim.finalOut0 ^ sim.good0) & sim.mask) >>> 0,
+        matchesGood: (((sim.finalOut0 ^ sim.good0) & sim.mask) >>> 0) === 0,
         sampleRows,
         program,
         lastRunMsg,
