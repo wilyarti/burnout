@@ -1307,6 +1307,8 @@ export function createMemTreeController({
     sandboxStepIdx = -1;
     if (onRegionRunState) onRegionRunState(true);
     const ridBefore = ex.mt_w_active_region();
+    pendingAdvance = null;
+    sandboxStepIdx = -1;
     const wasRepaired = ex.mt_w_is_repaired(ridBefore) === 1;
     const progLines = [];
     const progOps = [];
@@ -1710,7 +1712,8 @@ export function createMemTreeController({
 
       if (!isRepaired && ex.mt_w_bad && ex.mt_w_good) {
         const mask = bits >= 32 ? 0xFFFFFFFF : ((1 << bits) - 1);
-        const bad0 = (ex.mt_w_bad(0) >>> 0) & mask;
+        const rawBad = (r) => ((ex.mt_w_orig_bad ? ex.mt_w_orig_bad(r) : ex.mt_w_bad(r)) >>> 0) & mask;
+    const bad0 = rawBad(0);
         const good0 = (ex.mt_w_good(0) >>> 0) & mask;
         const hexW = bits <= 4 ? 1 : (bits <= 8 ? 2 : (bits <= 16 ? 4 : 8));
         const fmtHex = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(hexW, '0');
@@ -2675,7 +2678,7 @@ export function createMemTreeController({
     if (usesMemTables) {
       const sampleRows = Math.min(rows, 128);
       for (let r = 0; r < sampleRows; r++) {
-        const b = (ex.mt_w_bad(r) >>> 0) & mask;
+        const b = rawBad(r);
         const g = (ex.mt_w_good(r) >>> 0) & mask;
         let aux = (b ^ g) & mask;
         if (fault === 1) aux = (~(b & ~g)) & mask;      // FLT_STUCK1 clear mask
@@ -3239,7 +3242,7 @@ export function createMemTreeController({
     const initMem = usesMem ? [] : null;
     const initMemGood = usesMem ? [] : null;
     for (let r = 0; r < visRows; r++) {
-      const rb = r === 0 ? (activeSim.bad0 >>> 0) : ((ex.mt_w_bad(r) >>> 0) & rowMask);
+      const rb = r === 0 ? (activeSim.bad0 >>> 0) : (((ex.mt_w_orig_bad ? ex.mt_w_orig_bad(r) : ex.mt_w_bad(r)) >>> 0) & rowMask);
       const rg = r === 0 ? (activeSim.good0 >>> 0) : ((ex.mt_w_good(r) >>> 0) & rowMask);
       initMem.push([r, rb]);
       initMemGood.push([r, rg]);
@@ -3274,6 +3277,7 @@ export function createMemTreeController({
   }
 
   function stepSandbox() {
+    pendingAdvance = null;
     stopPcSweep();
     const rid = ex.mt_w_active_region();
     const sim = simulateRegionTrace(rid);
@@ -3293,6 +3297,7 @@ export function createMemTreeController({
   }
 
   function resetSandboxTrace() {
+    pendingAdvance = null;
     stopPcSweep();
     sandboxStepIdx = -1;
     activePcLine = 0;

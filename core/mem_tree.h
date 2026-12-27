@@ -246,6 +246,7 @@ typedef struct {
     u32 cur_rows;
     u32 cur_bits;
     u32 bad[MT_MAX_WORDS];
+    u32 orig_bad[MT_MAX_WORDS];
     u32 good[MT_MAX_WORDS];
     u8  dmg_table[MT_MAX_WORDS];            /* Rule 5: 1 byte/row damage codes at a1 */
     u32 addr_table[MT_MAX_WORDS];           /* Rule 5: remap physical addresses at a5 */

@@ -751,56 +751,61 @@ u32 mt_select_region(MemTreeState *s, u32 rid) {
         s->good[r] = g;
         s->addr_table[r] = MT_MEM_WORDS_BASE + (remap_row(rid, r, sp->rows) << 2);
 
+        u32 orig_b = g;
+        if (!is_hole_row(rid, r)) {
+            if (rid == 0u) {
+                orig_b = g ^ 1u;
+            } else if (rid == 1u) {
+                orig_b = 0xFu; /* stuck-at-1 bits; clear to match GOOD via andi */
+            } else if (rid == 2u) {
+                orig_b = (qstep == 0u) ? 0x00u : (qstep == 1u ? 0x02u : 0x81u); /* stuck-at-0; restore via ori */
+            } else if (rid == 3u) {
+                u32 sh = (qstep == 0u) ? 2u : (qstep == 1u ? 1u : 3u);
+                orig_b = (g << sh) & mask;
+            } else if (rid == 4u) {
+                u32 flip = (qstep == 0u) ? 0x0Fu : (qstep == 1u ? 0x03u : 0x05u);
+                orig_b = (g ^ flip) & mask;
+            } else if (rid == 5u) {
+                u32 flip = (qstep == 0u) ? 0x0Fu : 0x03u;
+                orig_b = (g ^ flip) & mask;
+            } else if (rid == 6u) {
+                u32 flip = (qstep == 0u) ? 0x01u : 0x0Fu;
+                orig_b = (g ^ flip) & mask;
+            } else if (rid == 7u) {
+                u32 noise = (qstep == 0u)
+                    ? (0xAAu & (((r + 1u) * 0x22u) | 0x2Au))
+                    : (0xF0u & (((r + 1u) << 4) | 0x30u));
+                orig_b = (g | noise) & mask;
+            } else if (rid == 9u) {
+                u32 pat = (qstep == 0u) ? ((r & 1u) ? 0x5555u : 0xAAAAu) : ((r & 1u) ? 0x3333u : 0xCCCCu);
+                orig_b = g ^ (pat & mask);
+            } else if (sp->fault == FLT_STUCK1) {
+                u32 raw_stuck = (qstep == 0u) ? 0x00FF003Cu : 0x0F000C30u;
+                u32 stuck = raw_stuck & (~g) & mask;
+                if (!stuck) stuck = (~g) & mask;
+                if (!stuck) { g &= ~1u; s->good[r] = g; stuck = 1u; }
+                orig_b = (g | stuck) & mask;
+            } else if (sp->fault == FLT_STUCK0) {
+                u32 raw_stuck = (qstep == 0u) ? 0x00FF003Cu : 0x0F000C30u;
+                u32 stuck = raw_stuck & g & mask;
+                if (!stuck) stuck = g & mask;
+                orig_b = g & (~stuck);
+            } else if (sp->fault == FLT_SHIFT) {
+                u32 sh = (qstep == 0u) ? 2u : 1u;
+                orig_b = (g << sh) & mask;
+            } else {
+                u32 syn = ((qstep == 0u ? 0x0F0F00F0u : 0x333300CCu) ^ (r * 0x00130029u)) & mask;
+                if (!syn) syn = 1u;
+                orig_b = g ^ syn;
+            }
+        }
+        s->orig_bad[r] = orig_b;
         if (already || is_hole_row(rid, r)) {
             s->bad[r] = g;
             s->dmg_table[r] = (u8)MTDMG_OK;
-            continue;
-        }
-        s->dmg_table[r] = fault_to_dmg_code(sp->fault);
-        if (rid == 0u) {
-            s->bad[r] = g ^ 1u;
-        } else if (rid == 1u) {
-            s->bad[r] = 0xFu; /* stuck-at-1 bits; clear to match GOOD via andi */
-        } else if (rid == 2u) {
-            s->bad[r] = (qstep == 0u) ? 0x00u : (qstep == 1u ? 0x02u : 0x81u); /* stuck-at-0; restore via ori */
-        } else if (rid == 3u) {
-            u32 sh = (qstep == 0u) ? 2u : (qstep == 1u ? 1u : 3u);
-            s->bad[r] = (g << sh) & mask;
-        } else if (rid == 4u) {
-            u32 flip = (qstep == 0u) ? 0x0Fu : (qstep == 1u ? 0x03u : 0x05u);
-            s->bad[r] = (g ^ flip) & mask;
-        } else if (rid == 5u) {
-            u32 flip = (qstep == 0u) ? 0x0Fu : 0x03u;
-            s->bad[r] = (g ^ flip) & mask;
-        } else if (rid == 6u) {
-            u32 flip = (qstep == 0u) ? 0x01u : 0x0Fu;
-            s->bad[r] = (g ^ flip) & mask;
-        } else if (rid == 7u) {
-            u32 noise = (qstep == 0u)
-                ? (0xAAu & (((r + 1u) * 0x22u) | 0x2Au))
-                : (0xF0u & (((r + 1u) << 4) | 0x30u));
-            s->bad[r] = (g | noise) & mask;
-        } else if (rid == 9u) {
-            u32 pat = (qstep == 0u) ? ((r & 1u) ? 0x5555u : 0xAAAAu) : ((r & 1u) ? 0x3333u : 0xCCCCu);
-            s->bad[r] = g ^ (pat & mask);
-        } else if (sp->fault == FLT_STUCK1) {
-            u32 raw_stuck = (qstep == 0u) ? 0x00FF003Cu : 0x0F000C30u;
-            u32 stuck = raw_stuck & (~g) & mask;
-            if (!stuck) stuck = (~g) & mask;
-            if (!stuck) { g &= ~1u; s->good[r] = g; stuck = 1u; }
-            s->bad[r] = (g | stuck) & mask;
-        } else if (sp->fault == FLT_STUCK0) {
-            u32 raw_stuck = (qstep == 0u) ? 0x00FF003Cu : 0x0F000C30u;
-            u32 stuck = raw_stuck & g & mask;
-            if (!stuck) stuck = g & mask;
-            s->bad[r] = g & (~stuck);
-        } else if (sp->fault == FLT_SHIFT) {
-            u32 sh = (qstep == 0u) ? 2u : 1u;
-            s->bad[r] = (g << sh) & mask;
         } else {
-            u32 syn = ((qstep == 0u ? 0x0F0F00F0u : 0x333300CCu) ^ (r * 0x00130029u)) & mask;
-            if (!syn) syn = 1u;
-            s->bad[r] = g ^ syn;
+            s->bad[r] = orig_b;
+            s->dmg_table[r] = fault_to_dmg_code(sp->fault);
         }
     }
     return 1u;
@@ -945,7 +950,7 @@ u32 mt_run_program(MemTreeState *s, const MtInstr *prog, u32 len, MtRunResult *o
     mt_select_region(s, rid);
     s->repaired_mask = saved_mask;
     for (u32 r = 0u; r < sp->rows && r < MT_MAX_WORDS; r++) {
-        work_bad[r] = s->bad[r];
+        work_bad[r] = ((s->repaired_mask >> rid) & 1u) ? s->orig_bad[r] : s->bad[r];
         if (sp->fault == FLT_STUCK1) {
             u32 stuck = (work_bad[r] & (~s->good[r])) & mask;
             work_aux[r] = (~stuck) & mask; /* clear mask: bad & aux == good */
@@ -1395,6 +1400,7 @@ MT_EXPORT u32 mt_w_apply_op(u32 row, u32 op, u32 imm) { return mt_apply_op(&g_mt
 MT_EXPORT u32 mt_w_cur_rows(void)            { return g_mt.cur_rows; }
 MT_EXPORT u32 mt_w_cur_bits(void)            { return g_mt.cur_bits; }
 MT_EXPORT u32 mt_w_bad(u32 row)              { return row < MT_MAX_WORDS ? g_mt.bad[row] : 0u; }
+MT_EXPORT u32 mt_w_orig_bad(u32 row)         { return row < MT_MAX_WORDS ? g_mt.orig_bad[row] : 0u; }
 MT_EXPORT u32 mt_w_good(u32 row)             { return row < MT_MAX_WORDS ? g_mt.good[row] : 0u; }
 MT_EXPORT u32 mt_w_dmg(u32 row)              { return row < MT_MAX_WORDS ? (u32)g_mt.dmg_table[row] : 0u; }
 MT_EXPORT u32 mt_w_addr_entry(u32 row)       { return row < MT_MAX_WORDS ? g_mt.addr_table[row] : 0u; }
