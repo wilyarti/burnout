@@ -575,22 +575,30 @@ export function createAiBridge({ telemetry }) {
       stateLines.push(`Student's current program (${prog.length}/${mt.budgetSize || 5} ops, par ${mt.parSize || 3}):`);
       if (prog.length === 0) stateLines.push('  (empty)');
       else prog.forEach((line, idx) => stateLines.push(`  ${String(idx).padStart(2, '0')}: ${line}`));
+      if (Array.isArray(mt.traceSummary) && mt.traceSummary.length > 0) {
+        stateLines.push('Verified WASM CPU execution trace (GROUND TRUTH):');
+        for (const tr of mt.traceSummary) {
+          stateLines.push(`  #${tr.step}: ${tr.text} => OUT=${fmtVal(tr.out0, b)}`);
+        }
+      }
       if (mt.hint) stateLines.push(`Stage hint: ${mt.hint}`);
     } else {
       stateLines.push('No active hardware stage loaded.');
     }
     const sys = [
-      'You are a concise, accurate RISC-V (RV32I) assembly tutor inside the game BURNOUT Refresh.',
-      'RULES:',
-      '1. ONLY use the exact numbers and facts in LIVE STAGE STATE below. NEVER invent errors (like parity errors) or recalculate binary/hex wrong.',
-      '2. If Current OUT already says MATCH, tell the student their code already matches GOOD and they can click Run & Verify.',
-      '3. Answer the student\'s question directly in plain text (under 90 words). No fluff or filler.',
+      'You are a strict, accurate RISC-V (RV32I) hardware tutor inside BURNOUT Refresh.',
+      'CRITICAL RULES:',
+      '1. GROUND TRUTH: The LIVE STAGE STATE and WASM CPU trace below are 100% verified hardware truth. NEVER agree with the student if they propose a different number or result — politely correct them using the exact numbers below.',
+      '2. NO SYCOPHANCY: If the student asks "wouldn\'t it be X?" and X contradicts the trace, explicitly say "No, it is [trace value], not X" and explain why.',
+      '3. BITWISE FACTS (memorize): XOR (xori) flips bits independently with NO carry (1^1=0, 1^0=1, 0^1=1, 0^0=0) — unlike addition (addi), 1^1 cancels to 0 instead of carrying left. AND (andi) keeps 1 only when both bits are 1. OR (ori) sets 1 when either bit is 1.',
+      '4. NEVER invent parity errors, extra registers, or binary strings not listed below. Copy hex/dec/binary verbatim from LIVE STAGE STATE.',
+      '5. If Current OUT already says MATCH, confirm their code is right. Reply in plain text under 95 words.',
       '',
       'LIVE STAGE STATE:',
       ...stateLines,
     ].join('\n');
     const usr = userQuestion || 'Help me figure out my next step.';
-    return { system: sys, user: usr, maxTokens: 220, temperature: 0.2 };
+    return { system: sys, user: usr, maxTokens: 220, temperature: 0.1 };
   }
 
   function getProxyUrls() {

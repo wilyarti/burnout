@@ -3638,6 +3638,11 @@ export function createMemTreeController({
         badGoodXorVal: ((sim.bad0 ^ sim.good0) & sim.mask) >>> 0,
         outGoodXorVal: ((sim.finalOut0 ^ sim.good0) & sim.mask) >>> 0,
         matchesGood: (((sim.finalOut0 ^ sim.good0) & sim.mask) >>> 0) === 0,
+        traceSummary: (sim.trace || []).slice(0, 8).map((t) => ({
+          step: t.step,
+          text: t.text || '',
+          out0: t.out0 >>> 0,
+        })),
         sampleRows,
         program,
         lastRunMsg,
