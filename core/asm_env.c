@@ -1151,7 +1151,7 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         add_active_reg(active_regs, &n_active, 8u, g.target_reg > 0u ? g.target_reg : 10u);
     }
 
-    i32 lbl_w  = g.mem_count > 0u ? 48 : 40;
+    i32 lbl_w  = g.mem_count > 0u ? 56 : 50;
     i32 show_dec = (W >= 340) ? 1 : 0;
     i32 dec_w  = show_dec ? (g.unit > 16u ? 46 : 36) : 0;
     i32 hex_w  = (hex_digs <= 2u) ? 38 : (hex_digs <= 4u ? 52 : 76);
@@ -1265,6 +1265,42 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         }
     }
 
+    /* Active-step interaction tracking (two-row neon bloom + '->' nudge on selected trace step) */
+    u32 active_reg_mask = 0u;
+    int has_active_mem = 0;
+    u32 active_mem_addr = 0u;
+    u32 c_bloom_bg   = 0x082633FFu;
+    u32 c_bloom_line = 0x00FFF5AAu;
+    u32 c_bloom_bar  = c_cyan;
+    if (sel_tf && sel_tf->pc < g.insn_count) {
+        const AsmInstr *sins = &g.insns[sel_tf->pc];
+        u8 sop = sins->op;
+        if (sop == ASM_OP_LW || sop == ASM_OP_LBU || sop == ASM_OP_LB) {
+            if (sins->rd > 0u && sins->rd < 32u) active_reg_mask |= (1u << sins->rd);
+            has_active_mem = 1;
+            active_mem_addr = sel_tf->mem_addr & ~3u;
+        } else if (sop == ASM_OP_SW || sop == ASM_OP_SB) {
+            if (sins->rs2 > 0u && sins->rs2 < 32u) active_reg_mask |= (1u << sins->rs2);
+            has_active_mem = 1;
+            active_mem_addr = sel_tf->mem_addr & ~3u;
+        } else if (sop == ASM_OP_BEQ || sop == ASM_OP_BNE || sop == ASM_OP_BLT || sop == ASM_OP_BGE) {
+            if (sins->rs1 > 0u && sins->rs1 < 32u) active_reg_mask |= (1u << sins->rs1);
+            if (sins->rs2 > 0u && sins->rs2 < 32u) active_reg_mask |= (1u << sins->rs2);
+        } else {
+            if (sins->rd > 0u && sins->rd < 32u) active_reg_mask |= (1u << sins->rd);
+            if (sop == ASM_OP_ADD || sop == ASM_OP_SUB || sop == ASM_OP_AND ||
+                sop == ASM_OP_OR  || sop == ASM_OP_XOR) {
+                if (sins->rs1 > 0u && sins->rs1 < 32u) active_reg_mask |= (1u << sins->rs1);
+                if (sins->rs2 > 0u && sins->rs2 < 32u) active_reg_mask |= (1u << sins->rs2);
+            }
+        }
+        if (op_has_imm_operand(sop)) {
+            c_bloom_bg   = c_warn_bg;
+            c_bloom_line = 0xFFE600AAu;
+            c_bloom_bar  = c_warn;
+        }
+    }
+
     /* Live Immediate / Mask LED rows (stacked directly under GOOD & BAD for vertical bitwise math) */
     {
         u32 imm_idxs[4];
@@ -1286,7 +1322,14 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             i32 mid_y = by + led_row_h / 2;
             emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_warn_bg);
             emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, c_warn);
-            emit_text(pad, mid_y, op_imm_row_label(iins->op), c_warn, 10, TF_BOLD);
+            if (sel_tf) {
+                emit_line(0, by, W, by, c_bloom_line);
+                emit_line(0, by + led_row_h - 1, W, by + led_row_h - 1, c_bloom_line);
+                emit_text(pad, mid_y, "->", c_warn, 9, TF_BOLD);
+                emit_text(pad + 14, mid_y, op_imm_row_label(iins->op), c_warn, 9, TF_BOLD);
+            } else {
+                emit_text(pad, mid_y, op_imm_row_label(iins->op), c_warn, 10, TF_BOLD);
+            }
             for (u32 i = 0u; i < led_bits; i++) {
                 u32 bpos = led_bits - 1u - i;
                 u32 gcount = i / 4u;
@@ -1321,16 +1364,27 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         u32 rval = is_tgt ? outv : view_regs[reg_id];
         i32 mid_y = by + led_row_h / 2;
 
+        int is_act_reg = ((active_reg_mask >> reg_id) & 1u) != 0u;
         if (is_tgt) {
             u32 row_bg  = (diff == 0u) ? c_ok_bg : c_err_bg;
             u32 bar_col = (diff == 0u) ? c_ok : c_err;
             emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, row_bg);
             emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, bar_col);
+        } else if (is_act_reg) {
+            emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_bloom_bg);
+            emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, c_bloom_bar);
+        }
+        if (is_act_reg) {
+            emit_line(0, by, W, by, c_bloom_line);
+            emit_line(0, by + led_row_h - 1, W, by + led_row_h - 1, c_bloom_line);
         }
 
         const char *rname = k_abi_regs[reg_id & 31u];
-        u32 name_col = !is_used ? c_unused_txt : (is_tgt ? ((diff == 0u) ? c_ok : c_warn) : c_text);
-        if (is_tgt) {
+        u32 name_col = is_act_reg ? c_bloom_bar : (!is_used ? c_unused_txt : (is_tgt ? ((diff == 0u) ? c_ok : c_warn) : c_text));
+        if (is_act_reg) {
+            emit_text(pad, mid_y, "->", name_col, 9, TF_BOLD);
+            emit_text(pad + 14, mid_y, rname, name_col, 10, TF_BOLD);
+        } else if (is_tgt) {
             char tlbl[12];
             u32 tn = 0u;
             tlbl[tn++] = '>';
@@ -1441,19 +1495,26 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             }
 
             i32 mid_y = by + led_row_h / 2;
+            int is_act_mem = (has_active_mem && maddr == active_mem_addr);
             if (has_good) {
                 u32 row_bg  = (row_diff == 0u) ? c_ok_bg : c_err_bg;
-                u32 bar_col = (row_diff == 0u) ? c_ok : c_err;
+                u32 bar_col = is_act_mem ? c_bloom_bar : ((row_diff == 0u) ? c_ok : c_err);
                 emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, row_bg);
                 emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, bar_col);
+            } else if (is_act_mem) {
+                emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_bloom_bg);
+                emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, c_bloom_bar);
+            }
+            if (is_act_mem) {
+                emit_line(0, by, W, by, c_bloom_line);
+                emit_line(0, by + led_row_h - 1, W, by + led_row_h - 1, c_bloom_line);
             }
 
             char abuf[16];
-            u32 an = 0u;
-            if (has_good && mi == 0u) abuf[an++] = '>';
-            an += fmt_addr_hex(abuf + an, maddr);
-            u32 acol = has_good ? ((row_diff == 0u) ? c_ok : c_warn) : (is_written ? c_ok : (is_read ? c_cyan : c_text));
-            emit_text_n(pad, mid_y, abuf, an, acol, 9, TF_BOLD);
+            u32 an = fmt_addr_hex(abuf, maddr);
+            u32 acol = is_act_mem ? c_bloom_bar : (has_good ? ((row_diff == 0u) ? c_ok : c_warn) : (is_written ? c_ok : (is_read ? c_cyan : c_text)));
+            if (is_act_mem) emit_text(pad, mid_y, "->", c_bloom_bar, 9, TF_BOLD);
+            emit_text_n(is_act_mem ? (pad + 14) : pad, mid_y, abuf, an, acol, 9, TF_BOLD);
 
             for (u32 i = 0u; i < led_bits; i++) {
                 u32 bpos = led_bits - 1u - i;
