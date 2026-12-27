@@ -3,7 +3,7 @@
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261227.312';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.312';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.317';
 import { recordLevelUnlock, markGameCompleted } from './bayes_engine.js?v=20261226.300';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
@@ -3231,14 +3231,19 @@ export function createMemTreeController({
     const initRegs = usesMem
       ? [[10, 0], [5, 0]]
       : [[10, activeSim.bad0 >>> 0]];
-    if (usesMem && activeSim.rows > 1) {
+    if (usesMem && rid >= 6 && activeSim.rows > 1) {
       initRegs.push([12, activeSim.rows >>> 0]);
     }
-    const initMem = usesMem
-      ? (activeSim.rows > 1
-          ? [[0, activeSim.bad0 >>> 0], [1, (ex.mt_w_bad(1) >>> 0) & (activeSim.bits >= 32 ? 0xFFFFFFFF : ((1 << activeSim.bits) - 1))]]
-          : [[0, activeSim.bad0 >>> 0]])
-      : null;
+    const rowMask = activeSim.bits >= 32 ? 0xFFFFFFFF : ((1 << activeSim.bits) - 1);
+    const visRows = usesMem ? Math.min(activeSim.rows, 4) : 0;
+    const initMem = usesMem ? [] : null;
+    const initMemGood = usesMem ? [] : null;
+    for (let r = 0; r < visRows; r++) {
+      const rb = r === 0 ? (activeSim.bad0 >>> 0) : ((ex.mt_w_bad(r) >>> 0) & rowMask);
+      const rg = r === 0 ? (activeSim.good0 >>> 0) : ((ex.mt_w_good(r) >>> 0) & rowMask);
+      initMem.push([r, rb]);
+      initMemGood.push([r, rg]);
+    }
     hwSandboxEl.appendChild(hwAsmHost);
     hwAsm.sync({
       unitBits: activeSim.bits,
@@ -3248,6 +3253,7 @@ export function createMemTreeController({
       goodVal: activeSim.good0 >>> 0,
       initRegs,
       initMem,
+      initMemGood,
       source: progLines.join('\n'),
       runSteps: progLines.length > 0 ? 64 : 0,
       selectedTrace: inspected ? sandboxStepIdx : -1,
