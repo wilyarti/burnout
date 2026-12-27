@@ -3,7 +3,7 @@
 // falling back to local Shared Bytes when offline/signed out.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261222.232';
+import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261227.322';
 import { getSharedBytes, syncAuthoritativeBytes } from './hub_economy.js?v=20261225.298';
 
 let serverBytes = null;

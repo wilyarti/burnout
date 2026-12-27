@@ -269,8 +269,9 @@ export async function syncPullDiff({ force = false } = {}) {
       try { localRaw = localStorage.getItem(entry.key); } catch {}
       const localFp = localRaw ? localFingerprint(localRaw) : '';
 
-      // If local has uncommitted edits compared to last synced fp, don't clobber local
-      if (prev && localFp && prev.fp && localFp !== prev.fp && !force) {
+      const serverAdvanced = !prev || (entry.rev || 0) > (prev.rev || 0);
+      // Only skip pull if server has NOT advanced beyond our last synced rev and local has uncommitted edits
+      if (!serverAdvanced && prev && localFp && prev.fp && localFp !== prev.fp && !force) {
         continue;
       }
       const sameServer = prev && prev.rev === entry.rev && prev.hash === entry.hash && Boolean(localRaw);
@@ -280,6 +281,8 @@ export async function syncPullDiff({ force = false } = {}) {
     }
 
     let applied = 0;
+    const appliedKeys = [];
+    let needsMergePush = false;
     if (keysToPull.length > 0) {
       const q = encodeURIComponent(keysToPull.join(','));
       const pullRes = await apiFetch(`/api/sync/pull?keys=${q}`, { method: 'GET' });
@@ -287,15 +290,24 @@ export async function syncPullDiff({ force = false } = {}) {
         for (const item of pullRes.body.saves) {
           if (!item || !item.key || item.payload == null) continue;
           try {
-            const raw = JSON.stringify(item.payload);
+            let localObj = null;
+            try {
+              const lr = localStorage.getItem(item.key);
+              if (lr) localObj = JSON.parse(lr);
+            } catch {}
+            const merged = mergeCloudPayload(item.key, localObj, item.payload);
+            const raw = JSON.stringify(merged);
+            const remoteRaw = JSON.stringify(item.payload);
             localStorage.setItem(item.key, raw);
             const meta = serverMetaByKey[item.key] || {};
             manifest.keys[item.key] = {
-              fp: localFingerprint(raw),
+              fp: localFingerprint(remoteRaw),
               rev: item.rev || meta.rev || 1,
               hash: meta.hash || '',
             };
+            if (raw !== remoteRaw) needsMergePush = true;
             applied++;
+            appliedKeys.push(item.key);
           } catch {}
         }
       }
@@ -305,7 +317,13 @@ export async function syncPullDiff({ force = false } = {}) {
     manifest.lastPullAt = Date.now();
     writeManifest(manifest);
     if (applied > 0) {
-      broadcastSync({ type: 'pulled', userId: cachedUser.id, count: applied });
+      broadcastSync({ type: 'pulled', userId: cachedUser.id, count: applied, keys: appliedKeys });
+      if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('burnout:cloud-pulled', { detail: { keys: appliedKeys } }));
+      }
+      if (needsMergePush) {
+        queueCloudSave();
+      }
     }
     return { pulled: applied, ok: true };
   } catch {
@@ -442,9 +460,63 @@ export function initSyncLifecycle() {
   }
 }
 
-// Backwards-compatible no-op/hint hooks (no immediate API spam on every saveKey)
+function popcnt32(x) {
+  let v = x >>> 0, c = 0;
+  while (v) { v &= (v - 1); c++; }
+  return c;
+}
+
+// Monotonic merge so an older open browser tab never clobbers newer repaired stages.
+function mergeCloudPayload(key, localObj, remoteObj) {
+  if (!localObj || typeof localObj !== 'object' || !remoteObj || typeof remoteObj !== 'object') {
+    return remoteObj;
+  }
+  if (key === 'burnout_memtree_v3') {
+    const lv = localObj.schemaVersion | 0;
+    const rv = remoteObj.schemaVersion | 0;
+    if (lv >= 4 && rv < 4) return localObj;
+    if (rv >= 4 && lv < 4) return remoteObj;
+    const lRep = (localObj.repairedMask >>> 0) || 0;
+    const rRep = (remoteObj.repairedMask >>> 0) || 0;
+    const repairedMask = (lRep | rRep) >>> 0;
+    const poweredMask = ((localObj.poweredMask >>> 0) | (remoteObj.poweredMask >>> 0) | repairedMask | 1) >>> 0;
+    const lessonDoneMask = ((localObj.lessonDoneMask >>> 0) | (remoteObj.lessonDoneMask >>> 0) | 1) >>> 0;
+    const quizPassedMask = ((localObj.quizPassedMask >>> 0) | (remoteObj.quizPassedMask >>> 0) | 1) >>> 0;
+    const lUpg = Array.isArray(localObj.upgrades) ? localObj.upgrades : [];
+    const rUpg = Array.isArray(remoteObj.upgrades) ? remoteObj.upgrades : [];
+    const upgLen = Math.max(lUpg.length, rUpg.length);
+    const upgrades = [];
+    for (let i = 0; i < upgLen; i++) upgrades.push(Math.max(lUpg[i] | 0, rUpg[i] | 0));
+    const lQ = Array.isArray(localObj.quizSteps) ? localObj.quizSteps : [];
+    const rQ = Array.isArray(remoteObj.quizSteps) ? remoteObj.quizSteps : [];
+    const qLen = Math.max(lQ.length, rQ.length);
+    const quizSteps = [];
+    for (let i = 0; i < qLen; i++) quizSteps.push(Math.max(lQ[i] | 0, rQ[i] | 0));
+    const preferLocal = popcnt32(lRep) > popcnt32(rRep);
+    return {
+      ...remoteObj,
+      schemaVersion: Math.max(lv, rv),
+      repairedMask,
+      poweredMask,
+      lessonDoneMask,
+      quizPassedMask,
+      recoveredBytes: Math.max(localObj.recoveredBytes >>> 0, remoteObj.recoveredBytes >>> 0),
+      selectedRegion: preferLocal ? (localObj.selectedRegion >>> 0) : (remoteObj.selectedRegion >>> 0),
+      upgrades,
+      quizSteps,
+    };
+  }
+  return remoteObj;
+}
+
+let queuedPushTimer = 0;
 export function queueCloudSave() {
-  // Diff sync flushes automatically on visibilitychange (hidden) and pagehide.
+  if (!cachedUser || typeof setTimeout === 'undefined') return;
+  if (queuedPushTimer) clearTimeout(queuedPushTimer);
+  queuedPushTimer = setTimeout(() => {
+    queuedPushTimer = 0;
+    syncPushDiff({ force: true });
+  }, 2500);
 }
 
 export function saveAndSync(key, obj) {
