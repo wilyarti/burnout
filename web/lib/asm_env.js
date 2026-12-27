@@ -44,7 +44,7 @@ const FONT_STACK = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace';
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder('utf-8');
 
-const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261227.315', import.meta.url).href;
+const DEFAULT_WASM_URL = new URL('../asm_env.wasm?v=20261227.317', import.meta.url).href;
 
 /* Cache compiled WebAssembly.Module per URL so every execution window
  * instantiates an isolated WASM instance in < 1 ms with zero re-fetch. */
@@ -356,13 +356,16 @@ export class AsmEnv {
     return new AsmEnv(inst);
   }
 
-  configure({ unitBits = ASM_UNIT.BYTE, targetReg = 10, badVal = 0, goodVal = 0, initRegs = null, initMem = null, initMemAddr = null } = {}) {
+  configure({ unitBits = ASM_UNIT.BYTE, targetReg = 10, badVal = 0, goodVal = 0, initRegs = null, initMem = null, initMemGood = null, initMemAddr = null } = {}) {
     this.ex.asm_env_configure(unitBits | 0, targetReg | 0, badVal >>> 0, goodVal >>> 0);
     if (Array.isArray(initRegs)) {
       for (const [r, v] of initRegs) this.ex.asm_env_set_init_reg(r | 0, v >>> 0);
     }
     if (Array.isArray(initMem)) {
       for (const [idx, v] of initMem) this.ex.asm_env_set_init_mem(idx | 0, v >>> 0);
+    }
+    if (Array.isArray(initMemGood) && typeof this.ex.asm_env_set_init_mem_good === 'function') {
+      for (const [idx, v] of initMemGood) this.ex.asm_env_set_init_mem_good(idx | 0, v >>> 0);
     }
     if (Array.isArray(initMemAddr) && typeof this.ex.asm_env_set_init_mem_addr === 'function') {
       for (const [addr, v] of initMemAddr) this.ex.asm_env_set_init_mem_addr(addr >>> 0, v >>> 0);
@@ -596,6 +599,7 @@ export async function createAsmCanvasEnv(canvasEl, opts = {}) {
       goodVal:   spec.goodVal   ?? 0,
       initRegs:    spec.initRegs    ?? null,
       initMem:     spec.initMem     ?? null,
+      initMemGood: spec.initMemGood ?? null,
       initMemAddr: spec.initMemAddr ?? null,
     });
     if (spec.source !== undefined) env.setSource(spec.source);
