@@ -4,6 +4,8 @@
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261227.312';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
+import { saveKey } from './storage.js?v=20261217.121';
+import { queueCloudSave } from './cloud_auth.js?v=20261227.322';
 import { recordLevelUnlock, markGameCompleted } from './bayes_engine.js?v=20261226.300';
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
@@ -875,7 +877,7 @@ export function createMemTreeController({
       if (ex.mt_w_quiz_step) {
         for (let r = 0; r < MT_TOTAL_REGIONS; r++) quizSteps.push(ex.mt_w_quiz_step(r));
       }
-      localStorage.setItem(MT_SAVE_KEY, JSON.stringify({
+      saveKey(MT_SAVE_KEY, {
         schemaVersion: 4,
         tolerance: ex.mt_w_tolerance_get ? (ex.mt_w_tolerance_get() >>> 0) : 150,
         lessonDoneMask: ex.mt_w_lesson_done_mask ? (ex.mt_w_lesson_done_mask() >>> 0) : 1,
@@ -886,7 +888,8 @@ export function createMemTreeController({
         selectedRegion: ex.mt_w_active_region() >>> 0,
         upgrades,
         quizSteps,
-      }));
+      });
+      queueCloudSave();
     } catch {}
   }
 
@@ -3771,6 +3774,12 @@ export function createMemTreeController({
 
   return {
     render,
+    reloadFromStorage() {
+      loadSave();
+      pendingAdvance = null;
+      sandboxStepIdx = -1;
+      render();
+    },
     runCurrentProgram,
     stepSandbox,
     resetSandboxTrace,

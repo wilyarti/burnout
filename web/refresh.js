@@ -6,7 +6,8 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
-import { createMemTreeController } from './refresh_memtree.js?v=20261227.321';
+import { createMemTreeController } from './refresh_memtree.js?v=20261227.322';
+import { queueCloudSave } from './cloud_auth.js?v=20261227.322';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -688,6 +689,7 @@ function saveProgress() {
       ? { kind: 'macro', name: b.name }
       : { kind: 'op', op: b.op, rd: b.rd, rs1: b.rs1, rs2: b.rs2, imm: b.imm }));
     saveKey(STORAGE_KEY, { words, prog, blocks, paused: userPaused });
+    queueCloudSave();
   } catch {}
 }
 
@@ -5225,6 +5227,17 @@ async function boot() {
   }
 
   let coach = null;
+  window.addEventListener('burnout:cloud-pulled', (ev) => {
+    const keys = (ev && ev.detail && Array.isArray(ev.detail.keys)) ? ev.detail.keys : [];
+    if (keys.includes(STORAGE_KEY)) loadProgress();
+    if (keys.includes('burnout_memtree_v3') && memTree && typeof memTree.reloadFromStorage === 'function') {
+      memTree.reloadFromStorage();
+      syncBoardGridFromMemTree();
+    }
+    if (keys.includes(STORAGE_KEY) || keys.includes('burnout_memtree_v3')) {
+      renderAll();
+    }
+  });
   memTree = createMemTreeController({
     ex,
     telemetry,
