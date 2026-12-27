@@ -1299,6 +1299,14 @@ void ref_relax(RefreshState *s, u32 amount) {
 
 static void ref_maybe_spawn_glitches(RefreshState *s) {
     if (!s->farm_mode || s->w < 4u || s->h < 4u || s->bank_power < 500u) return;
+    /* Do not introduce impassable Glitch Fault walls until the player can sense
+       lack of movement (lw + beq at Tier 5 and Gyro MOVED or LiDAR SCAN). */
+    if (s->unlocked_tier < 5u || (s->upg_gyro == 0u && s->upg_lidar == 0u)) {
+        u32 base = (s->bank_unlocked ? s->active_bank : 0u) * REF_CELLS;
+        u32 total = s->w * s->h;
+        for (u32 i = 0u; i < total; i++) s->glitch[base + i] = 0u;
+        return;
+    }
     if (s->glitch_cd > 0u) { s->glitch_cd--; return; }
     s->glitch_cd = 36u;
     u32 want = 1u;
