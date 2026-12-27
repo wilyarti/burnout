@@ -8,6 +8,8 @@ import { recordLevelUnlock, markGameCompleted } from './bayes_engine.js?v=202612
 
 const MT_SAVE_KEY = 'burnout_memtree_v3';
 const SCRIPTS_KEY = 'burnout_rf_scripts_v1';
+const MT_TOTAL_REGIONS = 14;
+const MT_REPAIR_REGIONS = 13; /* R0..R12 repairable, R13 = CPU Boot */
 
 const SHAPE_NAMES = [
   '1×N Strip', '4×4 Row Loop (12×8)', 'Ring Buffer (16×32)', 'Holes (16×32 Bitmap)',
@@ -23,7 +25,7 @@ const FAULT_NAMES = [
   'Mixed per row → damage table + syndrome',
 ];
 
-const STAGE_UNIT_NAMES = ['bit', 'nibble', 'byte'];
+const STAGE_UNIT_NAMES = ['bit', 'nibble', 'byte', 'byte'];
 
 const LOOP_REG_ROLES = {
   a0: 'bad ptr',
@@ -44,20 +46,24 @@ const SMALL_PRELOAD_HDR = [
   '# a0 = active 1-bit cell (holds input & output bit)',
   '# a0 = active 4-bit nibble (holds input & output nibble)',
   '# a0 = active 8-bit byte (holds input & output byte)',
-  '# RAM stage: cell lives in memory at a0 (0x8000_0000), not inside a0 · 1) lw t0, 0(a0)  2) fix t0  3) sw t0, 0(a0)',
+  '# a0 = active 8-bit byte (shifted left — slide right with srli)',
+  '# RAM 1/4: cell lives in memory at 0(a0), not inside a0 · 1) lw t0, 0(a0)  2) xori t0  3) sw t0, 0(a0)',
+  '# RAM 2/4: Row 0 is at 0(a0), Row 1 is at 4(a0) (+4 bytes per word) — fix both without a loop',
 ];
 
 function stageFocusOp(rid) {
   if (rid === 0) return 'xori';
   if (rid === 1) return 'andi';
   if (rid === 2) return 'ori';
-  if (rid === 3) return 'lw';
-  if (rid === 4) return 'bne';
-  if (rid === 5) return 'xor';
-  if (rid === 6) return 'beq';
-  if (rid === 7) return 'srli';
-  if (rid === 8) return 'slli';
-  if (rid === 9) return 'jal';
+  if (rid === 3) return 'srli';
+  if (rid === 4 || rid === 5) return 'lw';
+  if (rid === 6) return 'bne';
+  if (rid === 7) return 'andi';
+  if (rid === 8) return 'srli';
+  if (rid === 9) return 'xor';
+  if (rid === MT_REPAIR_REGIONS) return 'beq';
+  if (rid === 11) return 'slli';
+  if (rid === 12) return 'jal';
   return '';
 }
 
@@ -65,13 +71,16 @@ function stageExampleOp(rid) {
   if (rid === 0) return 'xori a0, a0, 1';
   if (rid === 1) return 'andi a0, a0, 5';
   if (rid === 2) return 'ori a0, a0, 0xA5';
-  if (rid === 3) return 'lw t0, 0(a0)';
-  if (rid === 4) return 'bne a2, x0, -5';
-  if (rid === 5) return 'xor t0, t0, t1';
-  if (rid === 6) return 'beq t0, x0, 5';
-  if (rid === 7) return 'srli t0, t0, 2';
-  if (rid === 8) return 'slli t1, t1, 2';
-  if (rid === 9) return 'jal ra, 5';
+  if (rid === 3) return 'srli a0, a0, 2';
+  if (rid === 4) return 'lw t0, 0(a0)';
+  if (rid === 5) return 'lw t0, 4(a0)';
+  if (rid === 6) return 'bne a2, x0, -5';
+  if (rid === 7) return 'andi t0, t0, 0x55';
+  if (rid === 8) return 'srli t0, t0, 2';
+  if (rid === 9) return 'xor t0, t0, t1';
+  if (rid === MT_REPAIR_REGIONS) return 'beq t0, x0, 5';
+  if (rid === 11) return 'slli t1, t1, 2';
+  if (rid === 12) return 'jal ra, 5';
   return 'lw t0, 0(a0)';
 }
 
@@ -80,6 +89,7 @@ const PALETTE_SINGLE_OPS = [
   { op: 4,  label: 'xori', tip: 'xori rd, rs1, imm — Bitwise XOR immediate', rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 0, minRid: 0, focusOp: 'xori' },
   { op: 5,  label: 'andi', tip: 'andi rd, rs1, imm — Bitwise AND immediate', rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 1, minRid: 1, focusOp: 'andi' },
   { op: 6,  label: 'ori',  tip: 'ori rd, rs1, imm — Bitwise OR immediate',   rd: 10, rs1: 10, rs2: 0,  imm: 0, insnGroup: 2, minRid: 2, focusOp: 'ori' },
+  { op: 8,  label: 'srli', tip: 'srli rd, rs1, imm — Shift right logical',   rd: 10, rs1: 10, rs2: 0,  imm: 1, insnGroup: 3, minRid: 3, focusOp: 'srli' },
   { op: 1,  label: 'nop',  tip: 'nop — No operation (addi x0, x0, 0)',       rd: 0,  rs1: 0,  rs2: 0,  imm: 0, insnGroup: 0, minRid: 0, focusOp: '' },
 ];
 
@@ -125,17 +135,20 @@ const h = (tag, cls, text) => {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const HW_STAGES = [
-  { short: 'PWR_EN',   spec: '1-bit',  full: 'PWR_EN Latch (1-bit)',      story: 'Toggle the 1-bit power-on latch to energize the mainboard rail.' },
-  { short: 'FAULT',    spec: '4-bit',  full: 'FAULT_CLR Mask (4-bit)',    story: 'Clear stuck-at-1 EMP fault flags across all 4 PMIC power rails.' },
-  { short: 'PERIPH',   spec: '8-bit',  full: 'PERIPH_EN Reg (8-bit)',     story: 'Set enable bits in the 8-bit peripheral register to wake bus clocks.' },
-  { short: 'DRAM_CFG', spec: 'lw/sw',  full: 'DRAM_CFG Reg (1×8 R/W)',    story: 'First MMIO read-modify-write (lw → xori → sw) to bring up DRAM config.' },
-  { short: 'SCRUB',    spec: '12×8',   full: 'DRAM Bank Scrub (12×8)',    story: 'Sweep a 12-byte DRAM bank with a counted bne loop to clear errors.' },
-  { short: 'OLED',     spec: '16×16',  full: 'OLED Framebuffer (16×16)',  story: 'Decode the 16×16 status OLED VRAM to light up the boot emblem.' },
-  { short: 'PAGES',    spec: '16×32',  full: 'Bad-Page Table (16×32)',    story: 'Check per-page status bytes with lbu, skip healthy pages, scrub faults.' },
-  { short: 'RX_SYNC',  spec: '12×8',   full: 'RX Bit-Slip Align (12×8)',  story: 'Realign bit-shifted serial telemetry bytes with a right-shift loop.' },
-  { short: 'DMA_RING', spec: '16×32',  full: 'DMA Ring Buffer (16×32)',   story: 'Wrap circular DMA indices with andi 15 and scale word offsets with slli 2.' },
-  { short: 'PPR_MAP',  spec: '32×32',  full: 'Spare-Row PPR (32×32)',     story: 'Remap dead DRAM rows via Post-Package Repair table and jal helper.' },
-  { short: 'CPU',      spec: 'Boot',   full: 'CPU Boot Core',             story: 'All 10 subsystems online — release reset vector to boot the mainframe CPU.' },
+  { short: 'PWR_EN',    spec: '1-bit',   full: 'PWR_EN Latch (1-bit)',      story: 'Toggle the 1-bit power-on latch to energize the mainboard rail.' },
+  { short: 'FAULT',     spec: '4-bit',   full: 'FAULT_CLR Mask (4-bit)',    story: 'Clear stuck-at-1 EMP fault flags across all 4 PMIC power rails.' },
+  { short: 'PERIPH',    spec: '8-bit',   full: 'PERIPH_EN Reg (8-bit)',     story: 'Set enable bits in the 8-bit peripheral register to wake bus clocks.' },
+  { short: 'BIT_SHIFT', spec: '8-bit',   full: 'BIT_SHIFT Reg (8-bit)',     story: 'Slide a shifted 8-bit register back into alignment with srli.' },
+  { short: 'DRAM_CFG',  spec: 'Mem 1/4', full: 'DRAM_CFG Reg (1×8 R/W)',    story: 'Memory 1/4: First RAM read-modify-write (lw → xori → sw) at 0(a0).' },
+  { short: 'DRAM_PAIR', spec: 'Mem 2/4', full: 'DRAM_PAIR Stride (2×8)',    story: 'Memory 2/4: Patch two adjacent RAM words at 0(a0) and 4(a0) (+4 byte stride).' },
+  { short: 'DRAM_LOOP', spec: 'Mem 3/4', full: 'DRAM_LOOP Count (10×8)',    story: 'Memory 3/4: First bne countdown loop — patch 10 rows with a simple xori flip.' },
+  { short: 'SCRUB',     spec: 'Mem 4/4', full: 'DRAM Bank Scrub (12×8)',    story: 'Memory 4/4: Reuse your 6-line loop with an andi keep-mask to clear stuck-1 noise.' },
+  { short: 'RX_SYNC',   spec: '12×8',    full: 'RX Bit-Slip Align (12×8)',  story: 'Reuse your 6-line loop with srli to realign 12 shifted serial RX bytes.' },
+  { short: 'OLED',      spec: '16×16',   full: 'OLED Framebuffer (16×16)',  story: 'Walk two pointers (a0 & a4) with xor to reveal the 16×16 boot emblem.' },
+  { short: 'PAGES',     spec: '16×32',   full: 'Bad-Page Table (16×32)',    story: 'Check per-page status bytes with lbu, skip healthy pages with beq, scrub faults.' },
+  { short: 'DMA_RING',  spec: '16×32',   full: 'DMA Ring Buffer (16×32)',   story: 'Wrap circular DMA indices with andi 15 and scale word offsets with slli 2.' },
+  { short: 'PPR_MAP',   spec: '32×32',   full: 'Spare-Row PPR (32×32)',     story: 'Remap dead DRAM rows via Post-Package Repair table a5 and a jal/ret helper.' },
+  { short: 'CPU',       spec: 'Boot',    full: 'CPU Boot Core',             story: 'All 13 subsystems online — release reset vector to boot the mainframe CPU.' },
 ];
 
 const STAGE_EDU = [
@@ -155,39 +168,54 @@ const STAGE_EDU = [
     how: 'Use the GOOD value (decimal or 0x hex) as your mask to turn those bits on: ori a0, a0, <GOOD>',
   },
   {
-    hw: 'DRAM_CFG lives in memory at address a0, not inside a CPU register.',
-    rule: 'CPU instructions cannot edit memory directly: load into t0 (lw), flip the broken bits (xori), then store back (sw).',
+    hw: 'A clock glitch shifted the 8-bit timing register (BIT_SHIFT) to the left.',
+    rule: 'srli (Shift Right Logical Immediate) slides every bit right by N positions and fills the left with 0s.',
+    how: 'Count how many positions right the 1s need to move, then run: srli a0, a0, <shift>',
+  },
+  {
+    hw: 'Memory 1/4: DRAM_CFG lives in RAM at address a0, not inside a CPU register.',
+    rule: 'CPU ops cannot edit RAM directly: load into t0 (lw), flip the broken bits (xori), then store back to 0(a0) (sw).',
     how: '3-step read-modify-write: lw t0, 0(a0) → xori t0, t0, <XOR mask> → sw t0, 0(a0)',
   },
   {
-    hw: '12 consecutive bytes in DRAM Bank 1 have stuck-at-1 bits — too many to patch one by one.',
-    rule: 'Use a counted loop: patch mem[a0], advance pointer a0 by +4 bytes, decrement counter a2 by -1, and branch back with bne while a2 ≠ 0.',
-    how: 'lw t0, 0(a0) → andi t0, t0, <mask> → sw t0, 0(a0) → addi a0, a0, 4 → addi a2, a2, -1 → bne a2, x0, -20',
+    hw: 'Memory 2/4: Two adjacent RAM cells sit side by side — Row 0 at 0(a0) and Row 1 at 4(a0).',
+    rule: 'Each 32-bit word in RISC-V RAM is 4 bytes wide, so the next row is always +4 bytes away (offset 4). No loop needed yet!',
+    how: 'Fix Row 0 at 0(a0) (lw/xori/sw), then repeat those 3 lines with offset 4(a0) for Row 1.',
   },
   {
-    hw: 'The 16×16 OLED status framebuffer is scrambled; its repair syndrome lives in a parallel buffer at a4.',
-    rule: 'Walk two pointers together: load the damaged row from 0(a0) and its syndrome from 0(a4), xor them, store to 0(a0), and step both by +4.',
-    how: 'Loop a2 rows: lw t0, 0(a0) + lw t1, 0(a4) → xor t0, t0, t1 → sw t0, 0(a0) → advance a0, a4, decrement a2, bne.',
+    hw: 'Memory 3/4: 10 RAM rows all have the same bits flipped — too many to copy-paste by hand!',
+    rule: 'Turn your 3-line fix into a counted loop: patch 0(a0), move a0 forward +4 bytes, subtract 1 from counter a2, and jump back 5 lines with bne while a2 ≠ 0.',
+    how: 'lw t0, 0(a0) → xori t0, t0, <mask> → sw t0, 0(a0) → addi a0, a0, 4 → addi a2, a2, -1 → bne a2, x0, -5',
   },
   {
-    hw: 'Some L2 cache pages are healthy ("holes") and must not be touched; a1 holds a 1-byte damage flag per row.',
-    rule: 'Load the damage byte with lbu t0, 0(a1). If it equals 0 (healthy), skip the repair block with beq t0, x0, <offset>.',
-    how: 'Check lbu at a1, beq over the xor/sw when 0, then advance a0 (+4), a1 (+1), a4 (+4), and loop a2.',
+    hw: 'Memory 4/4: 12 DRAM rows have varying stuck-at-1 bits — reuse your exact 6-line loop with an andi keep-mask.',
+    rule: 'Every GOOD row only uses the same safe bit positions (e.g. 0x55 = 01010101). One andi with that keep-mask clears all stuck-at-1 noise across all 12 rows.',
+    how: 'lw t0, 0(a0) → andi t0, t0, <keep-mask> → sw t0, 0(a0) → addi a0, a0, 4 → addi a2, a2, -1 → bne a2, x0, -5',
   },
   {
     hw: 'A clock glitch shifted 12 incoming serial RX bytes to the left.',
-    rule: 'srli (Shift Right Logical Immediate) slides every bit right by N positions and fills the left with 0s.',
-    how: 'Loop a2 bytes: lw t0, 0(a0) → srli t0, t0, <shift> → sw t0, 0(a0) → advance a0 (+4) and decrement a2.',
+    rule: 'Reuse your 6-line loop, swapping the middle op to srli t0, t0, <shift> to realign every row.',
+    how: 'lw t0, 0(a0) → srli t0, t0, <shift> → sw t0, 0(a0) → addi a0, a0, 4 → addi a2, a2, -1 → bne a2, x0, -5',
+  },
+  {
+    hw: 'The 16×16 OLED status framebuffer is scrambled; its per-row repair syndrome lives in a second buffer at a4.',
+    rule: 'Walk two pointers together: load the damaged row from 0(a0) and its syndrome from 0(a4), xor them, store to 0(a0), and step both pointers by +4.',
+    how: 'lw t0, 0(a0) → lw t1, 0(a4) → xor t0, t0, t1 → sw t0, 0(a0) → addi a0, +4 → addi a4, +4 → addi a2, -1 → bne a2, x0, -7',
+  },
+  {
+    hw: 'Some L2 cache pages are healthy ("holes") and must not be touched; a1 holds a 1-byte damage flag per row.',
+    rule: 'Load the damage byte with lbu t0, 0(a1). If it equals 0 (healthy), skip the 4 repair lines with beq t0, x0, 5.',
+    how: 'lbu t0, 0(a1) → beq t0, x0, 5 → lw/lw/xor/sw → addi a0, +4 → addi a4, +4 → addi a1, +1 → addi a2, -1 → bne a2, x0, -10',
   },
   {
     hw: 'The 16-word DMA ring buffer wraps around from index 15 back to 0.',
     rule: 'For power-of-2 ring sizes, andi idx, idx, 15 wraps modulo 16 in 1 op, and slli off, idx, 2 multiplies by 4 bytes/word.',
-    how: 'Wrap index with andi 15, scale by 4 with slli 2, add base a0/a4, xor-repair, and loop with blt.',
+    how: 'Wrap idx (andi 15) → scale (slli 2) → add base a0/a4 → lw/lw/and/sw → addi idx, +1 → blt idx, a2, -9',
   },
   {
     hw: 'Dead DRAM rows are redirected through a Post-Package Repair (PPR) address table at a5.',
-    rule: 'Load the real row pointer from 0(a5), then jump to a reusable fix_word helper with jal ra, <offset> (return with ret).',
-    how: 'Loop through a5/a4, call jal fix_word for each row, and end the helper with ret (jalr x0, 0(ra)).',
+    rule: 'Load the real row pointer from 0(a5), then jump to a reusable fix_word helper with jal ra, 5 (return with ret).',
+    how: 'Loop through a5/a2, call jal ra, fix_word for each row, and end the helper with ret (jalr x0, 0(ra)).',
   },
 ];
 
@@ -244,7 +272,7 @@ function isPartialImmPrefix(raw) {
 }
 
 function getImmBounds(op, rid) {
-  const bits = rid === 0 ? 1 : rid === 1 ? 4 : (rid === 2 || rid === 3 || rid === 4 || rid === 7) ? 8 : rid === 5 ? 16 : 32;
+  const bits = rid === 0 ? 1 : rid === 1 ? 4 : (rid >= 2 && rid <= 8) ? 8 : rid === 9 ? 16 : 32;
   const uMax = bits === 1 ? 1 : bits === 4 ? 15 : bits === 8 ? 255 : 2047;
   if (op === 7 || op === 8) {
     const maxS = Math.max(0, bits - 1);
@@ -779,11 +807,35 @@ export function createMemTreeController({
           if ((saved.quizPassedMask >>> g) & 1) ex.mt_w_pass_quiz(g);
         }
       }
+      // Migrate legacy 11-stage saves (schemaVersion < 4) into the 14-stage smooth ramp
+      const isLegacyV3 = (saved.schemaVersion | 0) < 4;
+      let repMask = (typeof saved.repairedMask === 'number') ? (saved.repairedMask >>> 0) : 0;
+      let powMask = (typeof saved.poweredMask === 'number') ? (saved.poweredMask >>> 0) : 1;
+      let selReg = (typeof saved.selectedRegion === 'number') ? (saved.selectedRegion | 0) : 0;
+      if (isLegacyV3 && (repMask !== 0 || powMask > 1)) {
+        const oldToNew = [0, 1, 2, 4, 7, 9, 10, 8, 11, 12, 13];
+        let newRep = 0;
+        for (let o = 0; o < oldToNew.length; o++) {
+          if ((repMask >>> o) & 1) newRep |= (1 << oldToNew[o]);
+        }
+        // Power every stage up through the highest reached + next unrepaired stage
+        let newPow = 1 | newRep;
+        let firstUnrep = MT_REPAIR_REGIONS;
+        for (let r = 0; r < MT_REPAIR_REGIONS; r++) {
+          if (((newRep >>> r) & 1) === 0) { firstUnrep = r; break; }
+          newPow |= (1 << (r + 1));
+        }
+        for (let r = 0; r <= firstUnrep && r < MT_TOTAL_REGIONS; r++) newPow |= (1 << r);
+        if ((newRep >>> 4) & 1) newPow |= (1 << 5); // if DRAM_CFG was already done, unlock DRAM_PAIR too
+        repMask = newRep >>> 0;
+        powMask = newPow >>> 0;
+        selReg = firstUnrep < MT_TOTAL_REGIONS ? firstUnrep : 0;
+      }
       if (typeof saved.repairedMask === 'number' && typeof saved.recoveredBytes === 'number') {
-        ex.mt_w_set_state(saved.repairedMask >>> 0, saved.recoveredBytes >>> 0);
+        ex.mt_w_set_state(repMask, saved.recoveredBytes >>> 0);
       }
       if (typeof saved.poweredMask === 'number' && ex.mt_w_set_powered_mask) {
-        ex.mt_w_set_powered_mask((saved.poweredMask | (saved.repairedMask || 0) | 1) >>> 0);
+        ex.mt_w_set_powered_mask((powMask | repMask | 1) >>> 0);
       }
       const upgArr = Array.isArray(saved.upgrades) ? saved.upgrades : saved.unlocks;
       if (Array.isArray(upgArr)) {
@@ -800,13 +852,13 @@ export function createMemTreeController({
           }
         }
       }
-      if (Array.isArray(saved.quizSteps) && ex.mt_w_set_quiz_step) {
-        for (let r = 0; r < saved.quizSteps.length && r < 11; r++) {
+      if (!isLegacyV3 && Array.isArray(saved.quizSteps) && ex.mt_w_set_quiz_step) {
+        for (let r = 0; r < saved.quizSteps.length && r < MT_TOTAL_REGIONS; r++) {
           ex.mt_w_set_quiz_step(r, saved.quizSteps[r] | 0);
         }
       }
       if (typeof saved.selectedRegion === 'number') {
-        ex.mt_w_select_region(saved.selectedRegion);
+        ex.mt_w_select_region(Math.max(0, Math.min(MT_TOTAL_REGIONS - 1, selReg)));
       }
       if (saved.repairedMask > 0) freshBootPromptDismissed = true;
     } catch {}
@@ -821,9 +873,10 @@ export function createMemTreeController({
       }
       const quizSteps = [];
       if (ex.mt_w_quiz_step) {
-        for (let r = 0; r < 11; r++) quizSteps.push(ex.mt_w_quiz_step(r));
+        for (let r = 0; r < MT_TOTAL_REGIONS; r++) quizSteps.push(ex.mt_w_quiz_step(r));
       }
       localStorage.setItem(MT_SAVE_KEY, JSON.stringify({
+        schemaVersion: 4,
         tolerance: ex.mt_w_tolerance_get ? (ex.mt_w_tolerance_get() >>> 0) : 150,
         lessonDoneMask: ex.mt_w_lesson_done_mask ? (ex.mt_w_lesson_done_mask() >>> 0) : 1,
         quizPassedMask: ex.mt_w_quiz_passed_mask ? (ex.mt_w_quiz_passed_mask() >>> 0) : 1,
@@ -866,14 +919,14 @@ export function createMemTreeController({
   function countRepaired10() {
     const mask = ex.mt_w_repaired_mask() >>> 0;
     let c = 0;
-    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+    for (let r = 0; r < MT_REPAIR_REGIONS; r++) if ((mask >>> r) & 1) c++;
     return c;
   }
 
   function countStars10() {
     const mask = ex.mt_w_star_mask ? (ex.mt_w_star_mask() >>> 0) : 0;
     let c = 0;
-    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+    for (let r = 0; r < MT_REPAIR_REGIONS; r++) if ((mask >>> r) & 1) c++;
     return c;
   }
 
@@ -935,25 +988,25 @@ export function createMemTreeController({
     const isPowered = rid >= 10 || !ex.mt_w_is_powered || ex.mt_w_is_powered(rid) === 1;
     const qStep = ex.mt_w_quiz_step ? ex.mt_w_quiz_step(rid) : 0;
     const qTot = ex.mt_w_quiz_total ? ex.mt_w_quiz_total(rid) : 1;
-    const qTag = (rid < 10 && qTot > 1 && !ex.mt_w_is_repaired(rid)) ? ` · Q${Math.min(qStep + 1, qTot)}/${qTot}` : '';
+    const qTag = (rid < MT_REPAIR_REGIONS && qTot > 1 && !ex.mt_w_is_repaired(rid)) ? ` · Q${Math.min(qStep + 1, qTot)}/${qTot}` : '';
 
     if (ngTitleEl) {
-      ngTitleEl.textContent = rid < 10
+      ngTitleEl.textContent = rid < MT_REPAIR_REGIONS
         ? (isPowered ? `${title}${qTag}` : `Repair R${rid - 1} to power ${title}`)
-        : `CPU Boot (${fixed}/10)`;
+        : `CPU Boot (${fixed}/${MT_REPAIR_REGIONS})`;
     }
     if (ngRegionBtn) {
-      ngRegionBtn.title = rid < 10
-        ? `${title} · size ${pLen}/${budgetSize} · par ${parSize} · ★ ${stars}/10`
-        : `Final: CPU Boot Core (${fixed}/10 regions repaired)`;
+      ngRegionBtn.title = rid < MT_REPAIR_REGIONS
+        ? `${title} · size ${pLen}/${budgetSize} · par ${parSize} · ★ ${stars}/${MT_REPAIR_REGIONS}`
+        : `Final: CPU Boot Core (${fixed}/${MT_REPAIR_REGIONS} regions repaired)`;
     }
     if (ngBudgetEl) {
-      ngBudgetEl.textContent = rid < 10
+      ngBudgetEl.textContent = rid < MT_REPAIR_REGIONS
         ? `${pLen}/${budgetSize} · par ${parSize}`
-        : `${fixed}/10 · ★${stars}`;
+        : `${fixed}/${MT_REPAIR_REGIONS} · ★${stars}`;
     }
     if (ngBudgetProg) {
-      if (rid < 10) {
+      if (rid < MT_REPAIR_REGIONS) {
         ngBudgetProg.max = Math.max(1, budgetSize);
         ngBudgetProg.value = Math.min(pLen, budgetSize);
       } else {
@@ -991,12 +1044,12 @@ export function createMemTreeController({
 
     if (hudBytesEl) hudBytesEl.textContent = `${bytes} B`;
     if (hudUpgBtn) hudUpgBtn.textContent = `${bytes} B`;
-    if (hudRegionsEl) hudRegionsEl.textContent = `${fixed}/10`;
+    if (hudRegionsEl) hudRegionsEl.textContent = `${fixed}/${MT_REPAIR_REGIONS}`;
     if (hudParEl) {
       const bestSz = ex.mt_w_best_size ? ex.mt_w_best_size(rid) : 0;
       hudParEl.textContent = bestSz ? `${bestSz}/${parSize}★` : `${pLen}/${budgetSize}`;
     }
-    if (bytesBadgeEl) bytesBadgeEl.textContent = `${bytes} B · ${fixed}/10 · ★${stars}`;
+    if (bytesBadgeEl) bytesBadgeEl.textContent = `${bytes} B · ${fixed}/${MT_REPAIR_REGIONS} · ★${stars}`;
     if (unlocksBytesEl) unlocksBytesEl.textContent = `${bytes} B`;
   }
 
@@ -1208,18 +1261,18 @@ export function createMemTreeController({
           (rid >= 0 ? ' is-region' : ` is-branch mt-d${d}`) +
           (isActive ? ' is-active' : '') +
           (isRepaired ? ' is-repaired' : '') +
-          (rid >= 0 && rid < 10 && !isPowered ? ' is-locked' : '')
+          (rid >= 0 && rid < MT_REPAIR_REGIONS && !isPowered ? ' is-locked' : '')
       );
       row.type = 'button';
       row.title = payload ? `${name} — ${payload}` : name;
-      const icon = rid < 0 ? '📂' : (isRepaired ? (isStar ? '★' : '✅') : (rid === 10 ? '⚡' : (isPowered ? '🔧' : '⬜')));
+      const icon = rid < 0 ? '📂' : (isRepaired ? (isStar ? '★' : '✅') : (rid === MT_REPAIR_REGIONS ? '⚡' : (isPowered ? '🔧' : '⬜')));
       row.append(h('span', 'mt-node-name', `${icon} ${name}`));
       if (rid >= 0) {
-        const qStep = (rid < 10 && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(rid) : 0;
-        const qTot = (rid < 10 && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(rid) : 1;
+        const qStep = (rid < MT_REPAIR_REGIONS && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(rid) : 0;
+        const qTot = (rid < MT_REPAIR_REGIONS && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(rid) : 1;
         const badgeTxt = isRepaired
           ? (isStar ? '★Par' : 'Fixed')
-          : (rid === 10 ? 'CPU' : (isPowered ? `${qStep}/${qTot}` : `R${rid - 1}`));
+          : (rid === MT_REPAIR_REGIONS ? 'CPU' : (isPowered ? `${qStep}/${qTot}` : `R${rid - 1}`));
         row.append(h('span', 'mt-node-meta mono', badgeTxt));
       }
 
@@ -1487,7 +1540,7 @@ export function createMemTreeController({
     const fixed = countRepaired10();
     const ready = fixed >= 10;
     box.append(
-      h('strong', '', `CPU Boot Core (${fixed}/10 regions repaired)`),
+      h('strong', '', `CPU Boot Core (${fixed}/${MT_REPAIR_REGIONS} regions repaired)`),
       h('p', '', 'Repair all 10 memory regions to boot the Mainframe CPU — zero upgrade purchases required.')
     );
     const bootBtn = h(
@@ -1571,7 +1624,7 @@ export function createMemTreeController({
     const edu = STAGE_EDU[rid];
     if (edu) {
       const cleanGoal = h('div', 'mt-clean-goal');
-      const reqTag = (HW_STAGES[rid] && rid <= 9) ? ['xori','andi','ori','lw/sw','bne','xor','beq','srli','slli','jal'][rid] : '';
+      const reqTag = (HW_STAGES[rid] && rid < MT_REPAIR_REGIONS) ? ['xori','andi','ori','srli','lw/sw','+4 stride','bne loop','andi loop','srli loop','xor','beq','slli','jal'][rid] : '';
       if (reqTag) cleanGoal.appendChild(h('span', 'mt-clean-op-badge mono', `Use: ${reqTag}`));
       cleanGoal.appendChild(h('span', 'mt-clean-goal-txt', edu.hw));
       const hintBtn = h('button', 'rf-sbtn mt-clean-hint-btn' + (hwCleanHintOpen ? ' is-open' : ''), hwCleanHintOpen ? '✕ Hint' : '💡 Hint');
@@ -1583,11 +1636,13 @@ export function createMemTreeController({
       const r3 = h('div', 'mt-edu-row');
       r3.append(h('span', 'mt-edu-lbl', 'How to solve'), h('span', 'mt-edu-txt mono', edu.how));
       eduCard.append(r2, r3);
-      if (rid === 3) {
+      if (rid === 4 || rid === 5) {
         const rReg = h('div', 'mt-edu-row');
-        rReg.append(h('span', 'mt-edu-lbl', 'Registers'), h('span', 'mt-edu-txt mono', 'a0 = RAM address (do not overwrite) · t0 = temp register for your value'));
+        rReg.append(h('span', 'mt-edu-lbl', 'Registers'), h('span', 'mt-edu-txt mono', rid === 4
+          ? 'a0 = RAM address (do not overwrite) · t0 = temp register for your value'
+          : 'a0 = RAM base (Row 0 = 0(a0), Row 1 = 4(a0)) · t0 = temp register'));
         eduCard.appendChild(rReg);
-      } else if (rid >= 4 && rid <= 9) {
+      } else if (rid >= 6 && rid < MT_REPAIR_REGIONS) {
         const rReg = h('div', 'mt-edu-row');
         rReg.append(h('span', 'mt-edu-lbl', 'Registers'), h('span', 'mt-edu-txt mono', 'a0 = RAM ptr (+4/row) · a2 = rows left (-1/row) · t0/t1 = temp'));
         eduCard.appendChild(rReg);
@@ -1658,15 +1713,31 @@ export function createMemTreeController({
         const fmtHex = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(hexW, '0');
         const fmtBin = (v) => (v >>> 0).toString(2).padStart(bits, '0');
         let taskCopy = '';
-        if (rid <= 2) {
+        if (rid <= 3) {
           const valDesc = bits <= 8
             ? `${fmtHex(bad0)} (${bad0}, bin ${fmtBin(bad0)}) → ${fmtHex(good0)} (${good0}, bin ${fmtBin(good0)})`
             : `${fmtHex(bad0)} → ${fmtHex(good0)}`;
           taskCopy = `Change register a0 from ${valDesc}.`;
-        } else if (rid === 3) {
+        } else if (rid === 4) {
           taskCopy = `RAM at 0(a0) holds ${fmtHex(bad0)} (${bad0}). Load it into t0, turn it into ${fmtHex(good0)} (${good0}), and store t0 back to 0(a0). Keep a0 as the address.`;
+        } else if (rid === 5) {
+          const bad1 = (ex.mt_w_bad(1) >>> 0) & mask;
+          const good1 = (ex.mt_w_good(1) >>> 0) & mask;
+          taskCopy = `Fix 2 RAM rows without a loop: Row 0 at 0(a0) (${fmtHex(bad0)} → ${fmtHex(good0)}) and Row 1 at 4(a0) (${fmtHex(bad1)} → ${fmtHex(good1)}).`;
+        } else if (rid === 6) {
+          const diff0 = (bad0 ^ good0) & mask;
+          taskCopy = `Write your first bne loop to fix all ${rows} RAM rows (+4 bytes/row, counter a2 = ${rows}). Every row has the exact same XOR flip: ${fmtHex(diff0)} (${diff0}).`;
+        } else if (rid === 7) {
+          let allStuck = 0;
+          for (let r = 0; r < rows; r++) {
+            const rb = (ex.mt_w_bad(r) >>> 0) & mask;
+            const rg = (ex.mt_w_good(r) >>> 0) & mask;
+            allStuck |= (rb & (~rg)) & mask;
+          }
+          const keepMask = (~allStuck) & mask;
+          taskCopy = `Reuse your 6-line loop on ${rows} rows (+4 bytes/row, a2 = ${rows}). All rows share one andi keep-mask: ${fmtHex(keepMask)} (${keepMask}, bin ${fmtBin(keepMask)}).`;
         } else {
-          taskCopy = `Fix all ${rows} RAM rows starting at 0(a0) using loop counter a2 = ${rows} (Row 0: ${fmtHex(bad0)} → ${fmtHex(good0)}).`;
+          taskCopy = `Fix all ${rows} RAM rows starting at 0(a0) (+4 bytes/row, loop counter a2 = ${rows}; Row 0: ${fmtHex(bad0)} → ${fmtHex(good0)}).`;
         }
         qBar.appendChild(h('div', 'mt-quiz-copy', taskCopy));
       }
@@ -1870,16 +1941,16 @@ export function createMemTreeController({
       } else {
         if (activePcLine >= pLen) activePcLine = pLen - 1;
         if (activePcLine < 0) activePcLine = 0;
-        const baseRegPool = rid <= 2
+        const baseRegPool = rid <= 3
           ? [10] // single-register stage: only a0 (active bit/nibble/byte)
-          : rid === 3
-            ? [5, 10] // Single Cell R/W: t0 (temp byte) & a0 (cell address)
+          : (rid === 4 || rid === 5)
+            ? [5, 10] // Non-loop RAM R/W: t0 (temp byte) & a0 (RAM base address)
             : [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1];
         const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
         const regRoleTip = (r) => {
           const nm = REG_LABELS[r] || `x${r}`;
-          if (rid <= 2) return r === 10 ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
-          if (rid === 3) return r === 10 ? 'a0 (RAM address)' : (r === 5 ? 't0 (temp register)' : nm);
+          if (rid <= 2) return r === MT_REPAIR_REGIONS ? `a0 (${unitLbl})` : (r === 0 ? 'x0 (always 0)' : `${nm} (temp)`);
+          if (rid === 3) return r === MT_REPAIR_REGIONS ? 'a0 (RAM address)' : (r === 5 ? 't0 (temp register)' : nm);
           const role = LOOP_REG_ROLES[nm];
           return role ? `${nm} (${role})` : nm;
         };
@@ -2005,7 +2076,7 @@ export function createMemTreeController({
 
           if (isNop) {
             inlineWrap.appendChild(h('span', 'mt-prog-op', 'nop'));
-          } else if (meta.fmt === 'rri' && rid <= 2 && curRd === 10 && curRs1 === 10) {
+          } else if (meta.fmt === 'rri' && rid <= 3 && curRd === 10 && curRs1 === 10) {
             const argLbl = (curOp === 7 || curOp === 8) ? 'shift' : (curOp === 1 ? 'add' : 'mask');
             const regPill = h('span', 'mt-prog-reg-pill', `a0 (${unitLbl})`);
             regPill.title = `Register a0 holds the active ${unitLbl} (both input & result)`;
@@ -2215,9 +2286,9 @@ export function createMemTreeController({
 
       // Instruction Palette (locked ops open their Chapter lesson + quiz modal — zero Byte cost!)
       const pal = h('div', 'mt-pal');
-      const activePalette = rid <= 2
+      const activePalette = rid <= 3
         ? PALETTE_SINGLE_OPS.filter((it) => rid >= (it.minRid ?? 0))
-        : rid === 3
+        : (rid === 4 || rid === 5)
           ? PALETTE_CELL_RW_OPS
           : PALETTE_LOOP_OPS;
       for (const item of activePalette) {
@@ -2293,10 +2364,10 @@ export function createMemTreeController({
     const cpuBooted = !!(ex.mt_w_cpu_booted && ex.mt_w_cpu_booted());
 
     let onlineCount = 0;
-    for (let r = 0; r < 10; r++) if ((repMask >>> r) & 1) onlineCount++;
+    for (let r = 0; r < MT_REPAIR_REGIONS; r++) if ((repMask >>> r) & 1) onlineCount++;
     if (hwBoardCountEl) {
-      hwBoardCountEl.textContent = cpuBooted ? 'CPU BOOTED' : `${onlineCount}/10 ONLINE`;
-      hwBoardCountEl.className = 'mono rf-tab-pill' + (cpuBooted || onlineCount === 10 ? ' pos' : '');
+      hwBoardCountEl.textContent = cpuBooted ? 'CPU BOOTED' : `${onlineCount}/${MT_REPAIR_REGIONS} ONLINE`;
+      hwBoardCountEl.className = 'mono rf-tab-pill' + (cpuBooted || onlineCount === MT_REPAIR_REGIONS ? ' pos' : '');
     }
 
     const svgEl = (tag, attrs) => {
@@ -2306,50 +2377,57 @@ export function createMemTreeController({
     };
 
     const svg = svgEl('svg', {
-      viewBox: '0 0 640 248',
+      viewBox: '0 0 640 318',
       class: 'rf-hw-board-svg',
       role: 'img',
       'aria-label': 'Interactive EMP recovery mainboard schematic showing subsystem bring-up status',
     });
 
     // PCB substrate + 4 corner mounting holes + silkscreen header
-    svg.appendChild(svgEl('rect', { x: 4, y: 4, width: 632, height: 240, class: 'hw-pcb-bg' }));
-    for (const [cx, cy] of [[16, 16], [624, 16], [16, 232], [624, 232]]) {
+    svg.appendChild(svgEl('rect', { x: 4, y: 4, width: 632, height: 310, class: 'hw-pcb-bg' }));
+    for (const [cx, cy] of [[16, 16], [624, 16], [16, 302], [624, 302]]) {
       svg.appendChild(svgEl('circle', { cx, cy, r: 4, class: 'hw-pcb-hole' }));
     }
     const silk = svgEl('text', { x: 30, y: 20, class: 'hw-pcb-silk' });
-    silk.textContent = 'BURNOUT MAINBOARD REV 4.2 · HARDWARE BRING-UP SEQUENCE';
+    silk.textContent = 'BURNOUT MAINBOARD REV 4.3 · 14-STAGE BRING-UP (BITS → 4-MODULE MEM/LOOPS → CPU)';
     svg.appendChild(silk);
 
-    // Chip layout coordinates (Row 1: R0..R3, Row 2: R4..R7, Row 3: R8..R9 + R10 CPU CORE)
+    // 4-row serpentine layout: Row 1 (R0..R3 Bits), Row 2 (R4..R7 Mem/Loops), Row 3 (R8..R11 Systems), Row 4 (R12 + R13 CPU)
     const chips = [
-      { id: 0,  x: 24,  y: 34,  w: 126, h: 52, code: 'R0 · 1b',   name: 'PWR_EN',   sub: 'Power Latch' },
-      { id: 1,  x: 180, y: 34,  w: 126, h: 52, code: 'R1 · 4b',   name: 'FAULT_CLR', sub: '4-Rail PMIC' },
-      { id: 2,  x: 336, y: 34,  w: 126, h: 52, code: 'R2 · 8b',   name: 'PERIPH_EN', sub: 'Bus Clocks' },
-      { id: 3,  x: 492, y: 34,  w: 126, h: 52, code: 'R3 · R/W',  name: 'DRAM_CFG', sub: 'MMIO Ctrl' },
+      { id: 0,  x: 24,  y: 34,  w: 126, h: 50, code: 'R0 · 1b',     name: 'PWR_EN',    sub: 'Power Latch' },
+      { id: 1,  x: 180, y: 34,  w: 126, h: 50, code: 'R1 · 4b',     name: 'FAULT_CLR', sub: '4-Rail PMIC' },
+      { id: 2,  x: 336, y: 34,  w: 126, h: 50, code: 'R2 · 8b',     name: 'PERIPH_EN', sub: 'Bus Clocks' },
+      { id: 3,  x: 492, y: 34,  w: 126, h: 50, code: 'R3 · 8b',     name: 'BIT_SHIFT', sub: 'Shift Reg' },
 
-      { id: 4,  x: 492, y: 108, w: 126, h: 52, code: 'R4 · 12×8', name: 'SCRUB',    sub: 'DRAM Bank' },
-      { id: 5,  x: 336, y: 108, w: 126, h: 52, code: 'R5 · 16×16',name: 'OLED',     sub: 'Status VRAM' },
-      { id: 6,  x: 180, y: 108, w: 126, h: 52, code: 'R6 · 16×32',name: 'PAGE_TBL', sub: 'L2 Bad-Page' },
-      { id: 7,  x: 24,  y: 108, w: 126, h: 52, code: 'R7 · 12×8', name: 'RX_SYNC',  sub: 'Serial Align' },
+      { id: 4,  x: 492, y: 104, w: 126, h: 50, code: 'R4 · MEM 1',  name: 'DRAM_CFG',  sub: '1×8 lw/sw' },
+      { id: 5,  x: 336, y: 104, w: 126, h: 50, code: 'R5 · MEM 2',  name: 'DRAM_PAIR', sub: '2×8 +4 Stride' },
+      { id: 6,  x: 180, y: 104, w: 126, h: 50, code: 'R6 · MEM 3',  name: 'DRAM_LOOP', sub: '10×8 bne Loop' },
+      { id: 7,  x: 24,  y: 104, w: 126, h: 50, code: 'R7 · MEM 4',  name: 'SCRUB',     sub: '12×8 andi Loop' },
 
-      { id: 8,  x: 24,  y: 180, w: 146, h: 52, code: 'R8 · 16×32',name: 'DMA_RING', sub: 'Ring Buffer' },
-      { id: 9,  x: 204, y: 180, w: 146, h: 52, code: 'R9 · 32×32',name: 'PPR_MAP',  sub: 'Spare-Row' },
-      { id: 10, x: 392, y: 176, w: 224, h: 58, code: 'R10 · BOOT',name: 'CPU CORE', sub: cpuBooted ? 'BOOTED · ONLINE' : 'Reset Vector' },
+      { id: 8,  x: 24,  y: 174, w: 126, h: 50, code: 'R8 · 12×8',   name: 'RX_SYNC',   sub: 'Serial Shift' },
+      { id: 9,  x: 180, y: 174, w: 126, h: 50, code: 'R9 · 16×16',  name: 'OLED',      sub: '2-Ptr VRAM' },
+      { id: 10, x: 336, y: 174, w: 126, h: 50, code: 'R10 · 16×32', name: 'PAGE_TBL',  sub: 'L2 Hole Skip' },
+      { id: 11, x: 492, y: 174, w: 126, h: 50, code: 'R11 · 16×32', name: 'DMA_RING',  sub: 'Ring Buffer' },
+
+      { id: 12, x: 336, y: 246, w: 282, h: 54, code: 'R12 · 32×32', name: 'PPR_MAP',   sub: 'Spare-Row Remap · jal/ret' },
+      { id: 13, x: 24,  y: 244, w: 274, h: 58, code: 'R13 · BOOT',  name: 'CPU CORE',  sub: cpuBooted ? 'BOOTED · ONLINE' : 'Reset Vector' },
     ];
 
     // Copper bus traces connecting R(i) -> R(i+1)
     const traces = [
-      { from: 0,  d: 'M150 60 H180' },
-      { from: 1,  d: 'M306 60 H336' },
-      { from: 2,  d: 'M462 60 H492' },
-      { from: 3,  d: 'M555 86 V108' },
-      { from: 4,  d: 'M492 134 H462' },
-      { from: 5,  d: 'M336 134 H306' },
-      { from: 6,  d: 'M180 134 H150' },
-      { from: 7,  d: 'M87 160 V180' },
-      { from: 8,  d: 'M170 206 H204' },
-      { from: 9,  d: 'M350 206 H392' },
+      { from: 0,  d: 'M150 59 H180' },
+      { from: 1,  d: 'M306 59 H336' },
+      { from: 2,  d: 'M462 59 H492' },
+      { from: 3,  d: 'M555 84 V104' },
+      { from: 4,  d: 'M492 129 H462' },
+      { from: 5,  d: 'M336 129 H306' },
+      { from: 6,  d: 'M180 129 H150' },
+      { from: 7,  d: 'M87 154 V174' },
+      { from: 8,  d: 'M150 199 H180' },
+      { from: 9,  d: 'M306 199 H336' },
+      { from: 10, d: 'M462 199 H492' },
+      { from: 11, d: 'M555 224 V246' },
+      { from: 12, d: 'M336 273 H298' },
     ];
 
     for (const tr of traces) {
@@ -2361,15 +2439,15 @@ export function createMemTreeController({
 
     // Draw each IC chip
     for (const c of chips) {
-      const isDone = c.id === 10 ? cpuBooted : (((repMask >>> c.id) & 1) !== 0);
-      const isPow = c.id === 10 ? (onlineCount >= 10) : (((powMask >>> c.id) & 1) !== 0);
+      const isDone = c.id === MT_REPAIR_REGIONS ? cpuBooted : (((repMask >>> c.id) & 1) !== 0);
+      const isPow = c.id === MT_REPAIR_REGIONS ? (onlineCount >= MT_REPAIR_REGIONS) : (((powMask >>> c.id) & 1) !== 0);
       const isCur = curRid === c.id;
       const cls = 'hw-chip' + (isDone ? ' is-done' : (isCur ? ' is-active' : (isPow ? ' is-ready' : ' is-locked')));
 
       const g = svgEl('g', { class: cls, tabindex: isPow || isDone ? '0' : '-1', role: 'button', 'aria-label': `${c.name} (${c.sub})` });
 
       // IC pins along top & bottom edges
-      const pinCount = c.id === 10 ? 8 : 5;
+      const pinCount = c.id === MT_REPAIR_REGIONS ? 8 : 5;
       for (let pIdx = 0; pIdx < pinCount; pIdx++) {
         const px = c.x + 14 + pIdx * ((c.w - 28) / Math.max(1, pinCount - 1));
         g.appendChild(svgEl('line', { x1: px, y1: c.y - 4, x2: px, y2: c.y, class: 'hw-chip-pin' }));
@@ -2441,7 +2519,7 @@ export function createMemTreeController({
 
     if (hwBoardCapEl) {
       const st = HW_STAGES[curRid] || HW_STAGES[0];
-      const curDone = curRid === 10 ? cpuBooted : (((repMask >>> curRid) & 1) !== 0);
+      const curDone = curRid === MT_REPAIR_REGIONS ? cpuBooted : (((repMask >>> curRid) & 1) !== 0);
       const stateLbl = curDone ? 'ONLINE' : 'POWERED — READY TO ACTIVATE';
       hwBoardCapEl.textContent = `${st.full} · ${stateLbl} — ${st.story}`;
     }
@@ -2453,20 +2531,20 @@ export function createMemTreeController({
     const activeReg = ex.mt_w_active_region();
     const repMask = ex.mt_w_repaired_mask() >>> 0;
     const starMask = ex.mt_w_star_mask ? (ex.mt_w_star_mask() >>> 0) : 0;
-    const regCount = Math.min(HW_STAGES.length, ex.mt_w_region_count ? ex.mt_w_region_count() : 11);
+    const regCount = Math.min(HW_STAGES.length, ex.mt_w_region_count ? ex.mt_w_region_count() : MT_TOTAL_REGIONS);
     const fixed10 = countRepaired10();
 
     let activeBtn = null;
     for (let r = 0; r < regCount; r++) {
       const stage = HW_STAGES[r];
-      const isRepaired = r < 10 ? (((repMask >>> r) & 1) === 1) : (ex.mt_w_cpu_booted() === 1);
-      const isStar = r < 10 && (((starMask >>> r) & 1) === 1);
-      const isPowered = r < 10
+      const isRepaired = r < MT_REPAIR_REGIONS ? (((repMask >>> r) & 1) === 1) : (ex.mt_w_cpu_booted() === 1);
+      const isStar = r < MT_REPAIR_REGIONS && (((starMask >>> r) & 1) === 1);
+      const isPowered = r < MT_REPAIR_REGIONS
         ? (!ex.mt_w_is_powered || ex.mt_w_is_powered(r) === 1)
         : fixed10 >= 10;
       const isCur = r === activeReg;
-      const qStep = (r < 10 && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(r) : 0;
-      const qTot = (r < 10 && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(r) : 1;
+      const qStep = (r < MT_REPAIR_REGIONS && ex.mt_w_quiz_step) ? ex.mt_w_quiz_step(r) : 0;
+      const qTot = (r < MT_REPAIR_REGIONS && ex.mt_w_quiz_total) ? ex.mt_w_quiz_total(r) : 1;
 
       const btn = h(
         'button',
@@ -2485,7 +2563,7 @@ export function createMemTreeController({
       meta.appendChild(h('span', 'rf-hwn-lbl', stage.short));
       let subTxt = stage.spec;
       if (isRepaired) subTxt = isStar ? `★ ${stage.spec}` : `✓ ${stage.spec}`;
-      else if (r === 10) subTxt = `${fixed10}/10`;
+      else if (r === MT_REPAIR_REGIONS) subTxt = `${fixed10}/${MT_REPAIR_REGIONS}`;
       else if (isPowered && qTot > 1) subTxt = `${stage.spec} · ${qStep}/${qTot}`;
       else if (!isPowered) subTxt = `🔒 ${stage.spec}`;
       meta.appendChild(h('span', 'rf-hwn-sub mono', subTxt));
@@ -2578,7 +2656,7 @@ export function createMemTreeController({
     const bad0 = (ex.mt_w_bad(0) >>> 0) & mask;
     const good0 = (ex.mt_w_good(0) >>> 0) & mask;
     const pLen = ex.mt_w_prog_len();
-    const usesMemTables = rid >= 3 && rid < 10;
+    const usesMemTables = rid >= 4 && rid < MT_REPAIR_REGIONS;
 
     const regs = new Uint32Array(32);
     const memBad = new Map();
@@ -2599,7 +2677,7 @@ export function createMemTreeController({
         let aux = (b ^ g) & mask;
         if (fault === 1) aux = (~(b & ~g)) & mask;      // FLT_STUCK1 clear mask
         else if (fault === 2) aux = ((~b) & g) & mask;  // FLT_STUCK0 set mask
-        const physIdx = (rid === 9) ? ((r + 3) % sampleRows) : r;
+        const physIdx = (rid === 12) ? ((r + 3) % sampleRows) : r;
         memBad.set((WORDS_BASE + physIdx * 4) >>> 0, b);
         memDmg.set((DMG_BASE + r) >>> 0, b !== g ? 1 : 0);
         memAux.set((AUX_BASE + physIdx * 4) >>> 0, aux);
@@ -2668,7 +2746,7 @@ export function createMemTreeController({
     let halted = false;
     let loopCapHit = false;
     const MAX_STEPS = 64;
-    const row0Addr = rid === 9 ? (memRemap.get(REMAP_BASE) >>> 0) : WORDS_BASE;
+    const row0Addr = rid === 12 ? (memRemap.get(REMAP_BASE) >>> 0) : WORDS_BASE;
 
     for (let s = 0; s < MAX_STEPS && pc >= 0 && pc < insns.length && !halted; s++) {
       const ins = insns[pc];
@@ -3074,7 +3152,7 @@ export function createMemTreeController({
         ? `Step ${inspected.step}/${sim.trace.length} · ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'} Still Wrong`
         : `Failed: Row 0 Output Off by ${diffBits.length} Bit${diffBits.length === 1 ? '' : 's'}`;
       if (liveOut0 === sim.bad0 && !inspected) {
-        if (rid === 3) {
+        if (rid === 4 || rid === 5) {
           const hasLw = sim.trace.some((s) => s.op === 12 || s.op === 20);
           const hasSw = sim.trace.some((s) => s.op === 13);
           if (!hasLw) {
@@ -3089,10 +3167,21 @@ export function createMemTreeController({
         }
       }
       if (sim.fault === 3) {
-        reasons.push(`Shifted-bit fault: BAD (${fmtStageVal(sim.bad0, sim.bits)}) is shifted left relative to GOOD (${fmtStageVal(sim.good0, sim.bits)}) — slide the bits right with srli t0, t0, <shift>.`);
+        reasons.push(`Shifted-bit fault: BAD (${fmtStageVal(sim.bad0, sim.bits)}) is shifted left relative to GOOD (${fmtStageVal(sim.good0, sim.bits)}) — slide the bits right with srli ${rid === 3 ? 'a0, a0' : 't0, t0'}, <shift>.`);
       } else {
         if (stuck1 !== 0) {
-          reasons.push(`Bits stuck at 1 (must be 0): mask ${fmtStageVal(stuck1, sim.bits)} — clear them with andi / and or flip with xori.`);
+          if (rid === 7 && sim.rows > 1) {
+            let allStuck1 = 0;
+            for (let r = 0; r < sim.rows; r++) {
+              const rb = (ex.mt_w_bad(r) >>> 0) & sim.mask;
+              const rg = (ex.mt_w_good(r) >>> 0) & sim.mask;
+              allStuck1 |= (rb & (~rg)) & sim.mask;
+            }
+            const keepAll = (~allStuck1) & sim.mask;
+            reasons.push(`Across all ${sim.rows} rows, stuck-at-1 bits are ${fmtStageVal(allStuck1, sim.bits)} — clear them all at once with: andi t0, t0, ${fmtStageVal(keepAll, sim.bits)} (${keepAll}).`);
+          } else {
+            reasons.push(`Bits stuck at 1 (must be 0): mask ${fmtStageVal(stuck1, sim.bits)} — clear them with andi / and or flip with xori.`);
+          }
         }
         if (stuck0 !== 0) {
           reasons.push(`Bits stuck at 0 (must be 1): mask ${fmtStageVal(stuck0, sim.bits)} — set them with ori / or or flip with xori.`);
@@ -3135,7 +3224,7 @@ export function createMemTreeController({
     if (!snap) {
       for (let i = 0; i < pLen; i++) progLines.push(readStr(ex, ex.mt_w_prog_fmt(i)));
     }
-    const usesMem = rid >= 3 && rid < 10;
+    const usesMem = rid >= 4 && rid < MT_REPAIR_REGIONS;
     const initRegs = usesMem
       ? [[10, 0], [5, 0]]
       : [[10, activeSim.bad0 >>> 0]];
@@ -3150,7 +3239,7 @@ export function createMemTreeController({
     hwSandboxEl.appendChild(hwAsmHost);
     hwAsm.sync({
       unitBits: activeSim.bits,
-      targetReg: rid === 3 ? 5 : 10,
+      targetReg: (rid === 4 || rid === 5) ? 5 : 10,
       targetIsMem: usesMem,
       badVal: activeSim.bad0 >>> 0,
       goodVal: activeSim.good0 >>> 0,
@@ -3631,7 +3720,7 @@ export function createMemTreeController({
         cpuBooted: ex.mt_w_cpu_booted() === 1,
         sandboxOut0: bits <= 8 ? binStr(sim.finalOut0, bits) : hex32(sim.finalOut0, Math.ceil(bits / 4)),
         sandboxDiffMask: bits <= 8 ? binStr((sim.finalOut0 ^ sim.good0) & sim.mask, bits) : hex32((sim.finalOut0 ^ sim.good0) & sim.mask, Math.ceil(bits / 4)),
-        usesMem: rid >= 3 && rid < 10,
+        usesMem: rid >= 4 && rid < MT_REPAIR_REGIONS,
         bad0Val: sim.bad0 >>> 0,
         good0Val: sim.good0 >>> 0,
         out0Val: sim.finalOut0 >>> 0,

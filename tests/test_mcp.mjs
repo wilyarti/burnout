@@ -79,13 +79,39 @@ const REGION_PROGRAMS = [
   ['andi a0, a0, 5', 'andi a0, a0, 10', 'andi a0, a0, 3'],
   // R2: Byte Strip (3 Qs with distinct set masks)
   ['ori a0, a0, 0xA5', 'ori a0, a0, 0x5A', 'ori a0, a0, 0xC3'],
-  // R3: Single Cell R/W (1x8, first lw/sw without a loop, par_size=3, 3 Qs)
+  // R3: Single-register 8-bit shift (srli a0, a0, shift, 3 Qs)
+  ['srli a0, a0, 2', 'srli a0, a0, 1', 'srli a0, a0, 3'],
+  // R4 (Mem 1/4): Single Cell R/W (1x8, first lw/sw without a loop, par_size=3, 3 Qs)
   [
     'lw t0, 0(a0)\nxori t0, t0, 0x0F\nsw t0, 0(a0)',
     'lw t0, 0(a0)\nxori t0, t0, 0x03\nsw t0, 0(a0)',
     'lw t0, 0(a0)\nxori t0, t0, 0x05\nsw t0, 0(a0)',
   ],
-  // R4: 4x4 Row Loop (12x8, 1 pointer a0 + constant clear mask + bne, par_size=6, 2 Qs)
+  // R5 (Mem 2/4): Cell Pair (2x8, 0(a0) & 4(a0) stride without a loop, par_size=6, 2 Qs)
+  [
+    'lw t0, 0(a0)\nxori t0, t0, 0x0F\nsw t0, 0(a0)\nlw t0, 4(a0)\nxori t0, t0, 0x0F\nsw t0, 4(a0)',
+    'lw t0, 0(a0)\nxori t0, t0, 0x03\nsw t0, 0(a0)\nlw t0, 4(a0)\nxori t0, t0, 0x03\nsw t0, 4(a0)',
+  ],
+  // R6 (Mem 3/4): First bne Loop (10x8, simple constant xori on every row, par_size=6, 2 Qs)
+  [
+    [
+      'lw t0, 0(a0)',
+      'xori t0, t0, 1',
+      'sw t0, 0(a0)',
+      'addi a0, a0, 4',
+      'addi a2, a2, -1',
+      'bne a2, x0, -5',
+    ].join('\n'),
+    [
+      'lw t0, 0(a0)',
+      'xori t0, t0, 0x0F',
+      'sw t0, 0(a0)',
+      'addi a0, a0, 4',
+      'addi a2, a2, -1',
+      'bne a2, x0, -5',
+    ].join('\n'),
+  ],
+  // R7 (Mem 4/4): DRAM Bank Scrub (12x8, loop + constant andi clear mask, par_size=6, 2 Qs)
   [
     [
       'lw t0, 0(a0)',
@@ -104,32 +130,7 @@ const REGION_PROGRAMS = [
       'bne a2, x0, -5',
     ].join('\n'),
   ],
-  // R5: L1 Framebuffer (16x16, 2 pointers a0+a4 + xor syndrome table, par_size=8)
-  [[
-    'lw t0, 0(a0)',
-    'lw t1, 0(a4)',
-    'xor t0, t0, t1',
-    'sw t0, 0(a0)',
-    'addi a0, a0, 4',
-    'addi a4, a4, 4',
-    'addi a2, a2, -1',
-    'bne a2, x0, -7',
-  ].join('\n')],
-  // R6: Hole Page (16x32, lbu damage table at a1 + beq skip, par_size=11)
-  [[
-    'lbu t0, 0(a1)',
-    'beq t0, x0, 5',
-    'lw t0, 0(a0)',
-    'lw t1, 0(a4)',
-    'xor t0, t0, t1',
-    'sw t0, 0(a0)',
-    'addi a0, a0, 4',
-    'addi a4, a4, 4',
-    'addi a1, a1, 1',
-    'addi a2, a2, -1',
-    'bne a2, x0, -10',
-  ].join('\n')],
-  // R7: Byte Shift Array (12x8, 8-bit binary srli loop, par_size=6, 2 Qs)
+  // R8: RX Bit-Slip Align (12x8, 8-bit binary srli loop, par_size=6, 2 Qs)
   [
     [
       'lw t0, 0(a0)',
@@ -148,6 +149,31 @@ const REGION_PROGRAMS = [
       'bne a2, x0, -5',
     ].join('\n'),
   ],
+  // R9: OLED Framebuffer (16x16, 2 pointers a0+a4 + xor syndrome table, par_size=8)
+  [[
+    'lw t0, 0(a0)',
+    'lw t1, 0(a4)',
+    'xor t0, t0, t1',
+    'sw t0, 0(a0)',
+    'addi a0, a0, 4',
+    'addi a4, a4, 4',
+    'addi a2, a2, -1',
+    'bne a2, x0, -7',
+  ].join('\n')],
+  // R10: Bad-Page Table (16x32, lbu damage table at a1 + beq skip, par_size=11)
+  [[
+    'lbu t0, 0(a1)',
+    'beq t0, x0, 5',
+    'lw t0, 0(a0)',
+    'lw t1, 0(a4)',
+    'xor t0, t0, t1',
+    'sw t0, 0(a0)',
+    'addi a0, a0, 4',
+    'addi a4, a4, 4',
+    'addi a1, a1, 1',
+    'addi a2, a2, -1',
+    'bne a2, x0, -10',
+  ].join('\n')],
   // R8: Ring Buffer (16x32, wrap index with andi 15 + slli 2 + blt, par_size=11)
   [[
     'li t0, 0',
@@ -270,7 +296,7 @@ try {
   assert.equal(p38.chapter_quiz_passed, true, '3rd puzzle passes Ch 4 quiz and unlocks AND/OR/SHIFT');
 
   // 7. Solve R1 & R2 at Hard par (0 upgrades bought, auto-advances at 0 B)
-  for (let rid = 1; rid <= 2; rid++) {
+  for (let rid = 1; rid <= 3; rid++) {
     const sel = await tool('memtree_select_region', { region_id: rid });
     assert.equal(sel.powered, true, `R${rid} must be auto-powered at 0 B`);
     const progs = REGION_PROGRAMS[rid];
@@ -296,18 +322,18 @@ try {
     const r = await tool('course_run', { puzzle_index: idx, lines });
     assert.equal(r.ok, true, `Ch5 p${idx} failed: ${r.message}`);
   }
-  // Solve R3 (Single Cell R/W, first lw/sw without a loop)
-  {
-    const sel = await tool('memtree_select_region', { region_id: 3 });
-    assert.equal(sel.powered, true, 'R3 must be auto-powered at 0 B');
-    const progs = REGION_PROGRAMS[3];
+  // Solve R4 & R5 (Mem 1/4 & Mem 2/4: non-loop lw/sw +4 stride)
+  for (let rid = 4; rid <= 5; rid++) {
+    const sel = await tool('memtree_select_region', { region_id: rid });
+    assert.equal(sel.powered, true, `R${rid} must be auto-powered at 0 B`);
+    const progs = REGION_PROGRAMS[rid];
     for (let q = 0; q < sel.quiz_total; q++) {
       const sp = await tool('memtree_set_program', { code: progs[q] });
-      assert.equal(sp.ok, true, `set prog R3 Q${q + 1} failed: ${sp.error}`);
+      assert.equal(sp.ok, true, `set prog R${rid} Q${q + 1} failed: ${sp.error}`);
       const run = await tool('memtree_run_program');
       if (q + 1 < sel.quiz_total) assert.equal(run.outcome, 'STEP_OK');
       else {
-        assert.equal(run.outcome, 'PAR', `R3 expected PAR, got ${run.outcome}`);
+        assert.equal(run.outcome, 'PAR', `R${rid} expected PAR, got ${run.outcome}`);
         assert.equal(run.is_star, true);
       }
     }
@@ -324,15 +350,15 @@ try {
   }
 
   // 9. Rule 2 & 5 Proof on R4: preload header present, 36-insn straight-line unroll fails even on Easy (400%)
-  const r4Info = await tool('memtree_select_region', { region_id: 4 });
+  const r4Info = await tool('memtree_select_region', { region_id: 6 });
   assert.equal(r4Info.powered, true);
   assert.equal(r4Info.needs_loops, true);
   assert.ok(r4Info.preload_header.includes('0x8000_0000'), `R4 preload header missing 0x8000_0000: ${r4Info.preload_header}`);
   await tool('game_set_tolerance', { tolerance: 400 });
   const unrolledR4 = [];
-  for (let w = 0; w < 12; w++) {
+  for (let w = 0; w < 10; w++) {
     const off = w * 4;
-    unrolledR4.push(`lw t0, ${off}(a0)`, 'andi t0, t0, 0x55', `sw t0, ${off}(a0)`);
+    unrolledR4.push(`lw t0, ${off}(a0)`, 'xori t0, t0, 1', `sw t0, ${off}(a0)`);
   }
   const setUnroll = await tool('memtree_set_program', { code: unrolledR4.join('\n') });
   assert.equal(setUnroll.ok, true, `setting 36-insn unrolled R4 failed: ${setUnroll.error}`);
@@ -344,7 +370,7 @@ try {
   await tool('game_set_tolerance', { tolerance: 120 });
 
   // 10. Solve data-driven R4..R9 at HARD tolerance (120%) with ZERO upgrades bought!
-  for (let rid = 4; rid < 10; rid++) {
+  for (let rid = 6; rid < 13; rid++) {
     const sel = await tool('memtree_select_region', { region_id: rid });
     assert.equal(sel.powered, true, `R${rid} must auto-power at 0 B`);
     assert.equal(sel.has_mem_tables, true, `R${rid} must use Rule 5 memory tables`);
@@ -366,18 +392,18 @@ try {
 
   // 11. Boot the CPU with ZERO upgrades bought!
   const preBoot = await tool('game_get_state');
-  assert.equal(preBoot.memtree.repaired_mask, 0x3FF);
+  assert.equal(preBoot.memtree.repaired_mask, 0x1FFF);
   assert.ok(preBoot.memtree.upgrades.every((u) => u.level === 0), 'MUST reach CPU boot with 0 upgrades bought');
   const boot = await tool('memtree_boot_cpu');
   assert.equal(boot.ok, true, `memtree_boot_cpu failed: ${JSON.stringify(boot)}`);
   assert.equal(boot.cpu_booted, true);
-  assert.equal(boot.repaired_mask, 0x7FF);
-  assert.equal(boot.repaired_regions, 10);
+  assert.equal(boot.repaired_mask, 0x3FFF);
+  assert.equal(boot.repaired_regions, 13);
 
   const finalState = await tool('game_get_state');
   assert.equal(finalState.cpu_booted, true);
-  assert.equal(finalState.memtree.repaired_mask, 0x7FF);
-  assert.equal(finalState.star_mask, 0x3FF);
+  assert.equal(finalState.memtree.repaired_mask, 0x3FFF);
+  assert.equal(finalState.star_mask, 0x1FFF);
   assert.equal(finalState.tolerance, 120);
   assert.ok(finalState.memtree.upgrades.every((u) => u.level === 0), '0 upgrades bought throughout entire run');
   assert.ok(minBankSeen >= 0, `bank went negative (min=${minBankSeen})`);
@@ -391,7 +417,7 @@ try {
   const elapsedMs = Date.now() - t0Ms;
   assert.ok(elapsedMs < 30000, `full playthrough exceeded 30s budget (${elapsedMs} ms)`);
   console.log(
-    `mcp rules-v2 hard-0-upgrades-to-cpu-boot ok: 10/10 regions (mask=0x${finalState.memtree.repaired_mask.toString(16).toUpperCase()}, ` +
+    `mcp rules-v2 hard-0-upgrades-to-cpu-boot ok: 13/13 regions (mask=0x${finalState.memtree.repaired_mask.toString(16).toUpperCase()}, ` +
     `stars=0x${finalState.star_mask.toString(16).toUpperCase()}) + CPU boot | 0 upgrades | ` +
     `tool_calls=${totalToolCalls} earned=${finalState.total_bytes_earned} B (${elapsedMs} ms)`
   );

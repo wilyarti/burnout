@@ -8,7 +8,7 @@
 #include "util.h"
 #include "mem_tree.h"
 
-#define COACH_MAX_NODES   26u
+#define COACH_MAX_NODES   29u
 #define COACH_MAX_SKILLS  64u
 #define COACH_RING_CAP    1024u
 #define COACH_JSON_CAP    4096u

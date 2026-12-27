@@ -469,7 +469,7 @@ class BurnoutSession {
   countRepairedRegions() {
     const mask = this.rf.mt_w_repaired_mask() >>> 0;
     let c = 0;
-    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+    for (let r = 0; r < 13; r++) if ((mask >>> r) & 1) c++;
     return c;
   }
 
@@ -1415,7 +1415,7 @@ function callTool(name, args = {}) {
         cpu_booted: session.rf.mt_w_cpu_booted() === 1,
         repaired_mask: session.rf.mt_w_repaired_mask() >>> 0,
         repaired_regions: session.countRepairedRegions(),
-        required_regions: 10,
+        required_regions: 13,
       };
     }
 

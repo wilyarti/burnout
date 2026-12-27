@@ -6,9 +6,9 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
-import { createMemTreeController } from './refresh_memtree.js?v=20261227.312';
+import { createMemTreeController } from './refresh_memtree.js?v=20261227.313';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.312';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.313';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261227.311';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -410,7 +410,7 @@ function countRepairedMemRegions() {
   if (!ex || !ex.mt_w_repaired_mask) return 0;
   const mask = ex.mt_w_repaired_mask() >>> 0;
   let c = 0;
-  for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) c++;
+  for (let r = 0; r < 13; r++) if ((mask >>> r) & 1) c++;
   return c;
 }
 
@@ -1471,16 +1471,16 @@ function renderHud() {
   if (ex.mt_w_active_region && ex.mt_w_repaired_mask) {
     let fixed = 0;
     const mask = ex.mt_w_repaired_mask();
-    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) fixed++;
+    for (let r = 0; r < 13; r++) if ((mask >>> r) & 1) fixed++;
     const act = ex.mt_w_active_region();
     if (ex.mt_w_cpu_booted && ex.mt_w_cpu_booted()) {
-      $('rf-quest-btn').textContent = 'Mainframe CPU Booted (10/10)';
+      $('rf-quest-btn').textContent = 'Mainframe CPU Booted (13/13)';
     } else if (fixed >= 10) {
       $('rf-quest-btn').textContent = 'All 10 Regions Fixed — Boot CPU';
     } else {
       const rew = ex.mt_w_reg_bytes ? ex.mt_w_reg_bytes(act) : 40;
       const bud = ex.mt_w_reg_budget ? ex.mt_w_reg_budget(act) : 3;
-      $('rf-quest-btn').textContent = `Region ${Math.min(act + 1, 10)}/10 · budget ${bud} · ~${rew} B`;
+      $('rf-quest-btn').textContent = `Region ${Math.min(act + 1, 13)}/13 · budget ${bud} · ~${rew} B`;
     }
   } else {
     const qIdx = activeQuestIdx();
@@ -1501,8 +1501,8 @@ function renderHud() {
   if (ex.mt_w_repaired_mask) {
     let fixed = 0;
     const mask = ex.mt_w_repaired_mask();
-    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) fixed++;
-    $('rf-alive').textContent = `${fixed}/10`;
+    for (let r = 0; r < 13; r++) if ((mask >>> r) & 1) fixed++;
+    $('rf-alive').textContent = `${fixed}/13`;
     $('rf-field-lbl').textContent = 'EMP Tree';
     const act = ex.mt_w_active_region ? ex.mt_w_active_region() : 0;
     const best = ex.mt_w_best_ticks ? ex.mt_w_best_ticks(act) : 0;
@@ -1582,7 +1582,7 @@ function syncDroneAsmCanvas() {
   const inst = ensureDroneAsmCanvas();
   if (!inst || !ex) return;
   const rid = typeof ex.mt_w_active_region === 'function' ? ex.mt_w_active_region() : 2;
-  const unitBits = rid === 0 ? 1 : (rid === 1 ? 4 : (rid <= 4 ? 8 : (rid === 5 ? 16 : 32)));
+  const unitBits = rid === 0 ? 1 : (rid === 1 ? 4 : (rid <= 8 ? 8 : (rid === 9 ? 16 : 32)));
   const inLab = activePlayTab === 'lab';
   const lines = [];
   const initRegs = [];
@@ -4156,7 +4156,7 @@ function renderBoardModal() {
   const inp = $('rf-username');
   if (document.activeElement !== inp) inp.value = prof.username;
   const arch = isArm64() ? 'ARM64' : 'RV32I';
-  $('rf-board-me').textContent = `Current best: ${fmtRate(ex.rf_best_rate_x10())} · ⚡${ex.rf_bank_power()} · ${countCompletedQuests()}/10 quests · ${arch}`;
+  $('rf-board-me').textContent = `Current best: ${fmtRate(ex.rf_best_rate_x10())} · ⚡${ex.rf_bank_power()} · ${countCompletedQuests()}/13 quests · ${arch}`;
   $('rf-persist-stat').textContent = isStoragePersisted()
     ? '✓ Browser persistent storage granted (IndexedDB + localStorage mirrored).'
     : 'IndexedDB + localStorage auto-mirror active (download JSON for cross-device backup).';
@@ -5169,7 +5169,7 @@ async function boot() {
     }
     const mask = ex.mt_w_repaired_mask();
     let fixed = 0;
-    for (let r = 0; r < 10; r++) if ((mask >>> r) & 1) fixed++;
+    for (let r = 0; r < 13; r++) if ((mask >>> r) & 1) fixed++;
 
     // Unified lockstep board & fault progression:
     //   0 -> 1x1 Soft
@@ -5298,8 +5298,8 @@ async function boot() {
       syncRfBankToMtBytes(mtNow);
       syncAuthoritativeBytes(mtNow);
       const rDomain = rid <= 1 ? 'binary_bits'
-        : rid === 2 ? 'bitwise_ops'
-          : rid === 3 ? 'memory_ptrs'
+        : rid <= 3 ? 'bitwise_ops'
+          : (rid === 4 || rid === 5) ? 'memory_ptrs'
             : rid <= 5 ? 'control_flow'
               : rid <= 7 ? 'hardware_io'
                 : 'simd_vector';
