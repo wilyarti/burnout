@@ -1150,6 +1150,113 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
     u32 c_unused_txt = 0x475569FFu;
     u32 c_unused_led = 0x1A2230FFu;
 
+    /* Truth-table comparison block at top: GOOD -> BAD -> Immediate/Mask ops */
+    if (!hide_bits) {
+        u32 good_masked = g.good_val & umask;
+        u32 bad_masked  = g.bad_val  & umask;
+
+        /* GOOD target reference LED row */
+        {
+            i32 mid_y = by + led_row_h / 2;
+            emit_text(pad, mid_y, "GOOD", c_cyan, 10, TF_BOLD);
+            for (u32 i = 0u; i < led_bits; i++) {
+                u32 bpos = led_bits - 1u - i;
+                u32 gcount = i / 4u;
+                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
+                u32 bit = (good_masked >> bpos) & 1u;
+                emit_led(cx, mid_y, r10, (i32)bit, bit ? c_cyan : c_led_off);
+            }
+            char hbuf[16];
+            u32 hn = fmt_hex(hbuf, good_masked, hex_digs);
+            emit_text_n(hex_x, mid_y, hbuf, hn, c_cyan, 10, TF_RIGHT);
+            if (show_dec) {
+                char dbuf[16];
+                u32 dn = fmt_u32_dec(dbuf, good_masked);
+                emit_text_n(dec_x, mid_y, dbuf, dn, c_dim, 10, TF_RIGHT);
+            }
+            by += led_row_h;
+        }
+
+        /* BAD starting input LED row (always visible so bitwise ops compare directly against BAD) */
+        {
+            i32 mid_y = by + led_row_h / 2;
+            emit_text(pad, mid_y, "BAD", c_err, 10, TF_BOLD);
+            for (u32 i = 0u; i < led_bits; i++) {
+                u32 bpos = led_bits - 1u - i;
+                u32 gcount = i / 4u;
+                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
+                u32 bit  = (bad_masked  >> bpos) & 1u;
+                u32 gbit = (good_masked >> bpos) & 1u;
+                u32 lcol = c_led_off;
+                i32 led_mode = (i32)bit;
+                if (bit) {
+                    lcol = (bit == gbit) ? c_ok : c_err;
+                } else if (gbit) {
+                    led_mode = 2; /* missing 1-bit ring */
+                    lcol = c_err;
+                }
+                emit_led(cx, mid_y, r10, led_mode, lcol);
+            }
+            char hbuf[16];
+            u32 hn = fmt_hex(hbuf, bad_masked, hex_digs);
+            emit_text_n(hex_x, mid_y, hbuf, hn, c_text, 10, TF_RIGHT);
+            if (show_dec) {
+                char dbuf[16];
+                u32 dn = fmt_u32_dec(dbuf, bad_masked);
+                emit_text_n(dec_x, mid_y, dbuf, dn, c_dim, 10, TF_RIGHT);
+            }
+            by += led_row_h;
+        }
+    }
+
+    /* Live Immediate / Mask LED rows (stacked directly under GOOD & BAD for vertical bitwise math) */
+    {
+        u32 imm_idxs[4];
+        u32 imm_n = 0u;
+        if (sel_tf) {
+            if (sel_tf->pc < g.insn_count && op_has_imm_operand(g.insns[sel_tf->pc].op)) {
+                imm_idxs[imm_n++] = (u32)sel_tf->pc;
+            }
+        } else {
+            for (u32 ii = 0u; ii < g.insn_count && imm_n < 4u; ii++) {
+                if (op_has_imm_operand(g.insns[ii].op)) {
+                    imm_idxs[imm_n++] = ii;
+                }
+            }
+        }
+        for (u32 k = 0u; k < imm_n; k++) {
+            const AsmInstr *iins = &g.insns[imm_idxs[k]];
+            u32 ival = ((u32)iins->imm) & umask;
+            i32 mid_y = by + led_row_h / 2;
+            emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_warn_bg);
+            emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, c_warn);
+            emit_text(pad, mid_y, op_imm_row_label(iins->op), c_warn, 10, TF_BOLD);
+            for (u32 i = 0u; i < led_bits; i++) {
+                u32 bpos = led_bits - 1u - i;
+                u32 gcount = i / 4u;
+                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
+                u32 bit = (ival >> bpos) & 1u;
+                emit_led(cx, mid_y, r10, (i32)bit, bit ? c_warn : c_led_off);
+            }
+            char hbuf[16];
+            u32 hn = fmt_hex(hbuf, ival, hex_digs);
+            emit_text_n(hex_x, mid_y, hbuf, hn, c_warn, 10, TF_RIGHT | TF_BOLD);
+            if (show_dec) {
+                char dbuf[16];
+                u32 dn = fmt_u32_dec(dbuf, ival);
+                emit_text_n(dec_x, mid_y, dbuf, dn, c_warn, 10, TF_RIGHT);
+            }
+            by += led_row_h;
+        }
+    }
+
+    /* Separator between GOOD/BAD/MASK truth table and live CPU register outputs */
+    if (!hide_bits) {
+        by += 3;
+        emit_line(pad, by, W - pad, by, c_border);
+        by += 5;
+    }
+
     /* Emit each register row (greyed out when not actively referenced by the program) */
     for (u32 ri = 0u; ri < n_active; ri++) {
         u8 reg_id = active_regs[ri];
@@ -1210,84 +1317,6 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
             char dbuf[16];
             u32 dn = fmt_u32_dec(dbuf, rval & umask);
             emit_text_n(dec_x, mid_y, dbuf, dn, val_col, 10, TF_RIGHT);
-        }
-        by += led_row_h;
-    }
-
-    /* Live Immediate / Mask LED row (shows the exact bit pattern of andi/ori/xori/addi/li/shift) */
-    {
-        i32 imm_insn_idx = -1;
-        if (sel_tf && sel_tf->pc < g.insn_count && op_has_imm_operand(g.insns[sel_tf->pc].op)) {
-            imm_insn_idx = (i32)sel_tf->pc;
-        } else if (!sel_tf) {
-            for (i32 ti = (i32)g.trace_count - 1; ti >= 0; ti--) {
-                u16 ipc = g.trace[ti].pc;
-                if (ipc < g.insn_count && op_has_imm_operand(g.insns[ipc].op)) {
-                    imm_insn_idx = (i32)ipc;
-                    break;
-                }
-            }
-            if (imm_insn_idx < 0) {
-                for (i32 ii = (i32)g.insn_count - 1; ii >= 0; ii--) {
-                    if (op_has_imm_operand(g.insns[ii].op)) {
-                        imm_insn_idx = ii;
-                        break;
-                    }
-                }
-            }
-        }
-        if (imm_insn_idx >= 0) {
-            const AsmInstr *iins = &g.insns[imm_insn_idx];
-            u32 ival = ((u32)iins->imm) & umask;
-            i32 mid_y = by + led_row_h / 2;
-            emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_warn_bg);
-            emit_rect(ASM_CMD_RECT_FILL, 0, by, 3, led_row_h, c_warn);
-            emit_text(pad, mid_y, op_imm_row_label(iins->op), c_warn, 10, TF_BOLD);
-            for (u32 i = 0u; i < led_bits; i++) {
-                u32 bpos = led_bits - 1u - i;
-                u32 gcount = i / 4u;
-                i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
-                u32 bit = (ival >> bpos) & 1u;
-                emit_led(cx, mid_y, r10, (i32)bit, bit ? c_warn : c_led_off);
-            }
-            char hbuf[16];
-            u32 hn = fmt_hex(hbuf, ival, hex_digs);
-            emit_text_n(hex_x, mid_y, hbuf, hn, c_warn, 10, TF_RIGHT | TF_BOLD);
-            if (show_dec) {
-                char dbuf[16];
-                u32 dn = fmt_u32_dec(dbuf, ival);
-                emit_text_n(dec_x, mid_y, dbuf, dn, c_warn, 10, TF_RIGHT);
-            }
-            by += led_row_h;
-        }
-    }
-
-    /* MTMC-16 horizontal separator between general registers and target/system rows */
-    if (n_active > 0u) {
-        by += 3;
-        emit_line(pad, by, W - pad, by, c_border);
-        by += 5;
-    }
-
-    /* GOOD target reference LED row only (no synthetic XOR row) */
-    if (!hide_bits) {
-        u32 good_masked = g.good_val & umask;
-        i32 mid_y = by + led_row_h / 2;
-        emit_text(pad, mid_y, "GOOD", c_cyan, 10, TF_BOLD);
-        for (u32 i = 0u; i < led_bits; i++) {
-            u32 bpos = led_bits - 1u - i;
-            u32 gcount = i / 4u;
-            i32 cx = track_x + (i32)i * pitch + (i32)gcount * gap_px + pitch / 2;
-            u32 bit = (good_masked >> bpos) & 1u;
-            emit_led(cx, mid_y, r10, (i32)bit, bit ? c_cyan : c_led_off);
-        }
-        char hbuf[16];
-        u32 hn = fmt_hex(hbuf, good_masked, hex_digs);
-        emit_text_n(hex_x, mid_y, hbuf, hn, c_dim, 10, TF_RIGHT);
-        if (show_dec) {
-            char dbuf[16];
-            u32 dn = fmt_u32_dec(dbuf, good_masked);
-            emit_text_n(dec_x, mid_y, dbuf, dn, c_dim, 10, TF_RIGHT);
         }
         by += led_row_h;
     }
