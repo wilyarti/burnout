@@ -1214,30 +1214,23 @@ ASM_EXPORT u32 asm_env_build_frame(u32 width_px, u32 flags) {
         by += led_row_h;
     }
 
-    /* Live Immediate / Mask LED row (shows the exact bit pattern of andi/ori/xori/addi/li/shift) */
+    /* Live Immediate / Mask LED rows (shows bit patterns of andi/ori/xori/addi/li/shift) */
     {
-        i32 imm_insn_idx = -1;
-        if (sel_tf && sel_tf->pc < g.insn_count && op_has_imm_operand(g.insns[sel_tf->pc].op)) {
-            imm_insn_idx = (i32)sel_tf->pc;
-        } else if (!sel_tf) {
-            for (i32 ti = (i32)g.trace_count - 1; ti >= 0; ti--) {
-                u16 ipc = g.trace[ti].pc;
-                if (ipc < g.insn_count && op_has_imm_operand(g.insns[ipc].op)) {
-                    imm_insn_idx = (i32)ipc;
-                    break;
-                }
+        u32 imm_idxs[4];
+        u32 imm_n = 0u;
+        if (sel_tf) {
+            if (sel_tf->pc < g.insn_count && op_has_imm_operand(g.insns[sel_tf->pc].op)) {
+                imm_idxs[imm_n++] = (u32)sel_tf->pc;
             }
-            if (imm_insn_idx < 0) {
-                for (i32 ii = (i32)g.insn_count - 1; ii >= 0; ii--) {
-                    if (op_has_imm_operand(g.insns[ii].op)) {
-                        imm_insn_idx = ii;
-                        break;
-                    }
+        } else {
+            for (u32 ii = 0u; ii < g.insn_count && imm_n < 4u; ii++) {
+                if (op_has_imm_operand(g.insns[ii].op)) {
+                    imm_idxs[imm_n++] = ii;
                 }
             }
         }
-        if (imm_insn_idx >= 0) {
-            const AsmInstr *iins = &g.insns[imm_insn_idx];
+        for (u32 k = 0u; k < imm_n; k++) {
+            const AsmInstr *iins = &g.insns[imm_idxs[k]];
             u32 ival = ((u32)iins->imm) & umask;
             i32 mid_y = by + led_row_h / 2;
             emit_rect(ASM_CMD_RECT_FILL, 0, by, W, led_row_h, c_warn_bg);
