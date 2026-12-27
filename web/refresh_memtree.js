@@ -1712,8 +1712,7 @@ export function createMemTreeController({
 
       if (!isRepaired && ex.mt_w_bad && ex.mt_w_good) {
         const mask = bits >= 32 ? 0xFFFFFFFF : ((1 << bits) - 1);
-        const rawBad = (r) => ((ex.mt_w_orig_bad ? ex.mt_w_orig_bad(r) : ex.mt_w_bad(r)) >>> 0) & mask;
-    const bad0 = rawBad(0);
+        const bad0 = ((ex.mt_w_orig_bad ? ex.mt_w_orig_bad(0) : ex.mt_w_bad(0)) >>> 0) & mask;
         const good0 = (ex.mt_w_good(0) >>> 0) & mask;
         const hexW = bits <= 4 ? 1 : (bits <= 8 ? 2 : (bits <= 16 ? 4 : 8));
         const fmtHex = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(hexW, '0');
@@ -2659,7 +2658,8 @@ export function createMemTreeController({
     const rows = Math.max(1, ex.mt_w_cur_rows());
     const fault = ex.mt_w_reg_fault(rid);
     const mask = bits >= 32 ? 0xFFFFFFFF : (((1 << bits) - 1) >>> 0);
-    const bad0 = (ex.mt_w_bad(0) >>> 0) & mask;
+    const rawBad = (r) => ((ex.mt_w_orig_bad ? ex.mt_w_orig_bad(r) : ex.mt_w_bad(r)) >>> 0) & mask;
+    const bad0 = rawBad(0);
     const good0 = (ex.mt_w_good(0) >>> 0) & mask;
     const pLen = ex.mt_w_prog_len();
     const usesMemTables = rid >= 4 && rid < MT_REPAIR_REGIONS;
