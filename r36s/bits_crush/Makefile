@@ -29,7 +29,7 @@ bits_crush.aarch64: src/main.c src/sdl2_dyn.h src/audio_synth.h src/gfx_neon.h s
 	@$(CC_ARM64) -w -shared -fPIC -nostdlib -Wl,-soname,libm.so.6 -Wl,--version-script=$(STUBDIR)/ver.map $(STUBDIR)/libm.c -o $(STUBDIR)/libm.so.6
 	@$(CC_ARM64) -w -shared -fPIC -nostdlib -Wl,-soname,libdl.so.2 -Wl,--version-script=$(STUBDIR)/ver.map $(STUBDIR)/libdl.c -o $(STUBDIR)/libdl.so.2
 	@$(CC_ARM64) -w -shared -fPIC -nostdlib -Wl,-soname,libpthread.so.0 -Wl,--version-script=$(STUBDIR)/ver.map $(STUBDIR)/libpthread.c -o $(STUBDIR)/libpthread.so.0
-	$(CC_ARM64) $(CFLAGS) -march=armv8-a+crc+simd -mtune=cortex-a35 -nodefaultlibs src/main.c -o $@ \
+	$(CC_ARM64) $(CFLAGS) -fno-stack-protector -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0 -march=armv8-a+crc+simd -mtune=cortex-a35 -nodefaultlibs src/main.c -o $@ \
 		-Wl,--no-as-needed $(STUBDIR)/libm.so.6 $(STUBDIR)/libdl.so.2 $(STUBDIR)/libpthread.so.0 $(STUBDIR)/libc.so.6 -lgcc
 
 clean:

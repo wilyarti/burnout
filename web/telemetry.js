@@ -586,19 +586,16 @@ export function createAiBridge({ telemetry }) {
       stateLines.push('No active hardware stage loaded.');
     }
     const sys = [
-      'You are a strict, accurate RISC-V (RV32I) hardware tutor inside BURNOUT Refresh.',
-      'CRITICAL RULES:',
-      '1. GROUND TRUTH: The LIVE STAGE STATE and WASM CPU trace below are 100% verified hardware truth. NEVER agree with the student if they propose a different number or result — politely correct them using the exact numbers below.',
-      '2. NO SYCOPHANCY: If the student asks "wouldn\'t it be X?" and X contradicts the trace, explicitly say "No, it is [trace value], not X" and explain why.',
-      '3. BITWISE FACTS (memorize): XOR (xori) flips bits independently with NO carry (1^1=0, 1^0=1, 0^1=1, 0^0=0) — unlike addition (addi), 1^1 cancels to 0 instead of carrying left. AND (andi) keeps 1 only when both bits are 1. OR (ori) sets 1 when either bit is 1.',
-      '4. NEVER invent parity errors, extra registers, or binary strings not listed below. Copy hex/dec/binary verbatim from LIVE STAGE STATE.',
-      '5. If Current OUT already says MATCH, confirm their code is right. Reply in plain text under 95 words.',
+      'You are a concise RISC-V (RV32I) tutor inside BURNOUT Refresh.',
+      'Trust the verified LIVE STAGE STATE and CPU trace below as exact ground truth.',
+      'If the student guesses a number that differs from the trace, state the trace result clearly and explain the bit-by-bit reason (remember: XOR flips bits with NO carry, so 1^1=0 unlike addition).',
+      'Reply in 2-4 plain sentences (under 85 words). Do not repeat yourself.',
       '',
       'LIVE STAGE STATE:',
       ...stateLines,
     ].join('\n');
     const usr = userQuestion || 'Help me figure out my next step.';
-    return { system: sys, user: usr, maxTokens: 220, temperature: 0.1 };
+    return { system: sys, user: usr, maxTokens: 180, temperature: 0.35 };
   }
 
   function getProxyUrls() {
@@ -708,6 +705,8 @@ export function createAiBridge({ telemetry }) {
       body: {
         model: cfg.model || 'local',
         temperature,
+        frequency_penalty: 0.6,
+        presence_penalty: 0.3,
         max_tokens: maxTokens,
         messages,
       },
