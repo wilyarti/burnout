@@ -18,9 +18,9 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261224.275"></script>
 <link rel="stylesheet" href="nk.css?v=20261224.275">
-<link rel="stylesheet" href="refresh.css?v=20261227.303">
+<link rel="stylesheet" href="refresh.css?v=20261228.326">
 <link rel="stylesheet" href="themes.css?v=20261224.275">
-<script type="module" src="refresh.js?v=20261228.325"></script>
+<script type="module" src="refresh.js?v=20261228.326"></script>
 <script type="module" src="auth_badge.js?v=20261227.322"></script>
 </head>
 <body>
@@ -172,6 +172,12 @@
       <div id="rf-pane-code" class="rf-play-pane" role="tabpanel" aria-labelledby="rf-tab-code">
         <div id="rf-win-code" class="rf-drone-pane">
           <section id="rf-prog-wrap" class="rf-prog-wrap" aria-label="Drone draft program">
+            <div id="rf-sel-macro-bar" class="rf-sel-bar" hidden>
+              <span id="rf-sel-macro-info" class="rf-sel-info mono"></span>
+              <input id="rf-sel-macro-name" class="rf-sel-input mono" type="text" spellcheck="false" autocomplete="off" placeholder="macro_name" aria-label="New macro name">
+              <button id="rf-sel-macro-btn" class="rf-btn rf-primary rf-btn-xs" type="button">⚡ Make Macro</button>
+              <button id="rf-sel-macro-clear" class="rf-btn rf-btn-xs" type="button" title="Clear selection">✕</button>
+            </div>
             <ol id="rf-prog" class="rf-prog mono"></ol>
           </section>
           <div id="rf-code-quick-row" class="rf-code-quick-row" hidden>

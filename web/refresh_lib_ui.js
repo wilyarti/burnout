@@ -766,6 +766,26 @@ export function createRefreshLibraryUI({
     getEntries() {
       return state.entries.slice();
     },
+    createMacro(name, ops) {
+      const clean = String(name || '').trim().replace(/\s+/g, '_').replace(/[^A-Za-z0-9_]/g, '');
+      if (!clean || !/^[A-Za-z_]/.test(clean)) return { ok: false, error: 'Macro name must start with a letter or _.' };
+      if (!Array.isArray(ops) || ops.length === 0) return { ok: false, error: 'Select at least one instruction.' };
+      const normalizedOps = ops.map((o) => ({
+        op: (o.op | 0),
+        rd: (o.rd || 0) | 0,
+        rs1: (o.rs1 || 0) | 0,
+        rs2: (o.rs2 || 0) | 0,
+        imm: (o.imm || 0) | 0,
+      }));
+      const existing = state.entries.findIndex((x) => x.name === clean);
+      const entryObj = { name: clean, kind: RFUNC_MACRO, nargs: 0, argNames: [], ret: 0, ops: normalizedOps };
+      if (existing >= 0) state.entries[existing] = entryObj;
+      else state.entries.push(entryObj);
+      saveUserLibrary(state);
+      sync();
+      if (typeof onLibraryChanged === 'function') onLibraryChanged();
+      return { ok: true, name: clean, replaced: existing >= 0, len: normalizedOps.length };
+    },
     insertByName(name, insertAt = -1) {
       const slotMap = sync();
       const found = slotMap.find((m) => m.entry.name === name);
