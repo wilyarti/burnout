@@ -1474,7 +1474,23 @@ a.btn {
 .ga-schem-canvas {
   display: block;
   width: 100%;
-  cursor: pointer;
+  cursor: default;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ga-hint-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--dim, #64748b);
+}
+.ga-warn {
+  color: #f59e0b;
+  font-weight: 700;
 }
 
 .ga-section { display: grid; gap: 6px; }
