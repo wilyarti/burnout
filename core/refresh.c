@@ -917,6 +917,16 @@ void ref_farm_init(RefreshState *s) {
     s->dud_hits = 0u;
     s->tough_lit = 0u;
     s->linked_paid = 0u;
+    s->cycle_num = 1u;
+    s->cycle_ticks = 0u;
+    s->cycle_duds = 0u;
+    s->cycle_wasted = 0u;
+    s->cycle_bonus = 0u;
+    s->last_cycle_payout = 0u;
+    s->last_cycle_eff = 0u;
+    s->last_cycle_ticks = 0u;
+    s->cycle_clear_flash = 0u;
+    s->cycle_clear_pending = 0u;
     s->total_mines = 0u;
     s->wasted_mines = 0u;
     s->rich_harvests = 0u;
@@ -1380,6 +1390,16 @@ u32 ref_step(RefreshState *s) {
     u32 rs2    = (w >> 20) & 0x1Fu;
     u32 funct7 = (w >> 25) & 0x7Fu;
     u32 next_pc = s->pc + 4u;
+    s->cycle_clear_flash = 0u;
+    if (s->farm_mode && s->cycle_clear_pending) {
+        u32 pbase = bank_base(s);
+        u32 ptotal = s->w * s->h;
+        for (u32 i = 0u; i < ptotal; i++) {
+            s->ttl[pbase + i] = 0u;
+            s->tough_hits[pbase + i] = 0u;
+        }
+        s->cycle_clear_pending = 0u;
+    }
     u32 mined = 0u;
     u32 dud_hit = 0u;
     u32 rich_bonus = 0u;
@@ -1568,7 +1588,7 @@ u32 ref_step(RefreshState *s) {
                     u8 ot = s->ore[cell];
                     u32 was_high = (ot != ORE_TOUGH && ot != ORE_PARITY && ot != ORE_DUD &&
                                     s->ttl[cell] > (s->decay_ticks * 3u) / 4u);
-                    if (was_high) { s->wasted_mines++; if (s->farm_mode) s->power -= 1; }
+                    if (was_high) { s->wasted_mines++; s->cycle_wasted++; }
                     if (ot == ORE_DUD) {
                         dud_hit = 1u;
                         s->dud_hits++;
@@ -1748,49 +1768,17 @@ u32 ref_step(RefreshState *s) {
             }
         }
 
-        i32 gen = 0;
-        u32 irq_alert = 0u;
-        for (u32 b = 0u; b < num_banks; b++) {
-            u32 bbase = b * REF_CELLS;
-            for (u32 i = 0; i < total; i++) {
-                u32 ci = bbase + i;
-                if (s->ttl[ci] == 0u) continue;
-                u8 ot = s->ore[ci];
-                i32 cgen = 0;
-                if (ot == ORE_PLAIN)         cgen = 1;
-                else if (ot == ORE_TOUGH)    cgen = 2;
-                else if (ot == ORE_UNSTABLE) {
-                    cgen = 3;
-                    if (s->unlocked_tier >= 11u && b == s->active_bank && s->ttl[ci] * 5u <= s->decay_ticks) {
-                        irq_alert = 1u;
-                    }
-                }
-                else if (ot == ORE_PARITY)   cgen = 2;
-                else if (ot == ORE_RICH)     cgen = 2;
-                else if (ot == ORE_LINKED) {
-                    if (s->w >= 2u) {
-                        u32 y = i / s->w, x = i % s->w;
-                        u32 lx = (x + s->w - 1u) & (s->w - 1u);
-                        u32 rx = (x + 1u) & (s->w - 1u);
-                        if (s->ttl[bbase + y * s->w + lx] > 0u && s->ttl[bbase + y * s->w + rx] > 0u) {
-                            cgen = 3;
-                            s->linked_paid++;
-                        }
-                    } else {
-                        cgen = 1;
-                    }
-                }
-                if (s->event_kind == REV_SURGE && (i / s->w) == s->event_row) cgen *= 2;
-                gen += cgen;
-            }
-        }
-        if (irq_alert) s->irq_flash = 8u;
-        else if (s->irq_flash > 0u) s->irq_flash--;
+        /* DRAM Refresh Cycles: cells stay lit until all repairable cells are ON;
+           payout is awarded ONLY on a Full Refresh, scaled by speed & efficiency. */
+        if (s->cycle_num == 0u) s->cycle_num = 1u;
+        s->cycle_ticks++;
+        if (dud_hit) s->cycle_duds++;
+        if (rich_bonus > 0u) s->cycle_bonus += rich_bonus;
 
-        if (s->spi_boost_ticks > 0u) { gen += 1; s->spi_boost_ticks--; }
-        if (s->beacon_ticks > 0u)    { gen = (gen * 3) / 2; s->beacon_ticks--; }
-        if (s->arch_mode == RARCH_ARM64) gen = (gen * 5) / 4; /* +25% ARM64 Dual-Issue yield */
-        if (s->event_kind == REV_BROWNOUT) gen = (gen * 3) / 2;
+        if (s->spi_boost_ticks > 0u) s->spi_boost_ticks--;
+        if (s->beacon_ticks > 0u)    s->beacon_ticks--;
+        if (s->irq_flash > 0u)       s->irq_flash--;
+
         /* Robot Stress buildup from continuous mining (relieved in Bits/Bubbles/Grid) */
         if (mined) {
             u32 cool = s->upg_cooler > 3u ? 3u : s->upg_cooler;
@@ -1801,26 +1789,91 @@ u32 ref_step(RefreshState *s) {
             }
         }
         if (dud_hit && s->stress < 100u) s->stress = (s->stress + 4u > 100u) ? 100u : (s->stress + 4u);
-        if (s->stress >= 75u) gen = (gen + 1) / 2; /* Stressed drone mines at 50% efficiency */
         ref_maybe_spawn_glitches(s);
 
-        i32 cost = (dud_hit ? 4 : 0); /* Issue #74: valid repair never costs more than cell pays */
-        delta = gen + (i32)rich_bonus - cost;
+        /* Check if active bank has completed a Full Refresh */
+        u32 repairable = 0u, lit_cells = 0u, board_val = 0u;
+        for (u32 i = 0u; i < total; i++) {
+            u32 ci = base + i;
+            u8 ot = s->ore[ci];
+            if (ot == ORE_DUD || s->glitch[ci]) continue;
+            repairable++;
+            if (s->ttl[ci] > 0u) {
+                lit_cells++;
+                u32 cv = 5u;
+                if (ot == ORE_TOUGH)         cv = 10u;
+                else if (ot == ORE_UNSTABLE) cv = 12u;
+                else if (ot == ORE_PARITY)   cv = 10u;
+                else if (ot == ORE_RICH)     cv = 12u;
+                else if (ot == ORE_LINKED) {
+                    if (s->w >= 2u) {
+                        u32 y = i / s->w, x = i % s->w;
+                        u32 lx = (x + s->w - 1u) & (s->w - 1u);
+                        u32 rx = (x + 1u) & (s->w - 1u);
+                        if (s->ttl[base + y * s->w + lx] > 0u && s->ttl[base + y * s->w + rx] > 0u) {
+                            cv = 12u;
+                            s->linked_paid++;
+                        }
+                    }
+                }
+                if (s->event_kind == REV_SURGE && (i / s->w) == s->event_row) cv = (cv * 3u) / 2u;
+                board_val += cv;
+            }
+        }
+
+        i32 cost = (dud_hit ? 4 : 0);
+        u32 cycle_payout = 0u;
+        if (repairable > 0u && lit_cells >= repairable) {
+            u32 base_val = board_val + s->cycle_bonus;
+            if (s->bank_unlocked)              base_val = (base_val * 3u) / 2u;
+            if (s->beacon_ticks > 0u)          base_val = (base_val * 3u) / 2u;
+            if (s->arch_mode == RARCH_ARM64)   base_val = (base_val * 5u) / 4u;
+            if (s->event_kind == REV_BROWNOUT) base_val = (base_val * 5u) / 4u;
+            if (s->stress >= 75u)              base_val = (base_val + 1u) / 2u;
+
+            /* Efficiency 5..100%: rewards tight, fast, zero-Short assembly */
+            u32 par_ticks = repairable * 6u + 8u;
+            u32 speed_pct = (s->cycle_ticks <= par_ticks)
+                ? 100u
+                : ((par_ticks * 100u) / s->cycle_ticks);
+            if (speed_pct < 15u) speed_pct = 15u;
+            u32 pen = s->cycle_duds * 15u + s->cycle_wasted * 3u;
+            u32 eff_pct = (speed_pct > pen + 5u) ? (speed_pct - pen) : 5u;
+            if (eff_pct > 100u) eff_pct = 100u;
+
+            cycle_payout = (base_val * eff_pct) / 100u;
+            if (cycle_payout == 0u && base_val > 0u) cycle_payout = 1u;
+
+            s->last_cycle_payout = cycle_payout;
+            s->last_cycle_eff    = eff_pct;
+            s->last_cycle_ticks  = s->cycle_ticks;
+            s->cycle_clear_flash = 1u;
+
+            u32 c_rate = (cycle_payout * 10u) / (s->cycle_ticks ? s->cycle_ticks : 1u);
+            if (c_rate == 0u && cycle_payout > 0u) c_rate = 1u;
+            s->rate_x10 = c_rate;
+            if (s->rate_x10 > s->best_rate_x10) s->best_rate_x10 = s->rate_x10;
+
+            /* Hold full-lit board for this frame; clear at start of next tick */
+            s->cycle_num++;
+            s->cycle_ticks  = 0u;
+            s->cycle_duds   = 0u;
+            s->cycle_wasted = 0u;
+            s->cycle_bonus  = 0u;
+            s->cycle_clear_pending = 1u;
+            for (u32 i = 0u; i < total; i++) {
+                s->flash[base + i] = 5u;
+            }
+            mus_push(s, RMUS_CLEAR, 63u);
+        }
+
+        delta = (i32)cycle_payout - cost;
         s->net_last = delta;
         s->power += delta;
-        if (delta > 0) {
-            s->bank_power += (u32)delta;
+        if (cycle_payout > 0u) {
+            s->bank_power += cycle_payout;
         }
         s->ticks++;
-
-        /* Rolling 32-tick power rate * 10 */
-        s->rate_ring[s->rate_idx & 31u] = (i16)(delta > 0 ? delta : 0);
-        s->rate_idx++;
-        u32 win = s->ticks < 32u ? s->ticks : 32u;
-        i32 sum = 0;
-        for (u32 i = 0; i < win; i++) sum += s->rate_ring[i];
-        s->rate_x10 = win ? (u32)((sum * 10) / (i32)win) : 0u;
-        if (s->rate_x10 > s->best_rate_x10) s->best_rate_x10 = s->rate_x10;
     } else {
         u32 alive = ref_alive_count(s);
         u32 pdiv = s->power_div ? s->power_div : 1u;
@@ -1832,14 +1885,13 @@ u32 ref_step(RefreshState *s) {
         s->ticks++;
     }
 
-    /* Per-tick decay (Unstable fades 3x faster; Solar Brownout doubles decay) */
+    /* Per-tick decay: legacy puzzle levels decay normally; farm_mode Refresh Cycles stay lit until Full Refresh */
     for (u32 b = 0u; b < num_banks; b++) {
         u32 bbase = b * REF_CELLS;
         for (u32 i = 0; i < total; i++) {
             u32 ci = bbase + i;
-            if (s->ttl[ci] > 0u) {
+            if (!s->farm_mode && s->ttl[ci] > 0u) {
                 u16 dec = (s->ore[ci] == ORE_UNSTABLE) ? 3u : 1u;
-                if (s->farm_mode && s->event_kind == REV_BROWNOUT) dec = (u16)(dec * 2u);
                 s->ttl[ci] = (s->ttl[ci] > dec) ? (u16)(s->ttl[ci] - dec) : 0u;
             }
             if (s->flash[ci] > 0u) s->flash[ci]--;
@@ -2323,6 +2375,28 @@ RF_EXPORT u32  rf_buy_reroll(void)      { return ref_buy_reroll(&g_rf); }
 RF_EXPORT u32  rf_total_mines(void)     { return g_rf.total_mines; }
 RF_EXPORT u32  rf_wasted_mines(void)    { return g_rf.wasted_mines; }
 RF_EXPORT u32  rf_dud_hits(void)        { return g_rf.dud_hits; }
+RF_EXPORT u32  rf_cycle_num(void)       { return g_rf.cycle_num ? g_rf.cycle_num : 1u; }
+RF_EXPORT u32  rf_cycle_ticks(void)     { return g_rf.cycle_ticks; }
+RF_EXPORT u32  rf_cycle_cleared(void)   { return g_rf.cycle_clear_flash; }
+RF_EXPORT u32  rf_last_cycle_payout(void) { return g_rf.last_cycle_payout; }
+RF_EXPORT u32  rf_last_cycle_eff(void)  { return g_rf.last_cycle_eff; }
+RF_EXPORT u32  rf_last_cycle_ticks(void){ return g_rf.last_cycle_ticks; }
+RF_EXPORT u32  rf_cycle_lit(void) {
+    u32 base = bank_base(&g_rf), total = g_rf.w * g_rf.h, lit = 0u;
+    for (u32 i = 0u; i < total; i++) {
+        u32 ci = base + i;
+        if (g_rf.ore[ci] != ORE_DUD && !g_rf.glitch[ci] && g_rf.ttl[ci] > 0u) lit++;
+    }
+    return lit;
+}
+RF_EXPORT u32  rf_cycle_total(void) {
+    u32 base = bank_base(&g_rf), total = g_rf.w * g_rf.h, rep = 0u;
+    for (u32 i = 0u; i < total; i++) {
+        u32 ci = base + i;
+        if (g_rf.ore[ci] != ORE_DUD && !g_rf.glitch[ci]) rep++;
+    }
+    return rep;
+}
 RF_EXPORT u32  rf_rich_harvests(void)   { return g_rf.rich_harvests; }
 RF_EXPORT u32  rf_line_hits(u32 idx)    { return idx < REF_MAX_PROG ? g_rf.line_hits[idx] : 0u; }
 RF_EXPORT u32  rf_ev_cell(void)         { return g_rf.ev_cell; }

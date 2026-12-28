@@ -171,6 +171,8 @@ typedef struct {
     u32 quest_sustain;
     u32 last_quest_done;
     u32 dud_hits, tough_lit, linked_paid;
+    u32 cycle_num, cycle_ticks, cycle_duds, cycle_wasted, cycle_bonus;
+    u32 last_cycle_payout, last_cycle_eff, last_cycle_ticks, cycle_clear_flash, cycle_clear_pending;
     u32 rate_x10, best_rate_x10;
     i16 rate_ring[32];
     u32 rate_idx;
