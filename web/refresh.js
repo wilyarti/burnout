@@ -378,6 +378,7 @@ let moveAnim = null;
 let bumpAnim = null;
 const stepVfx = [];
 let stepPill = null;
+let cycleClearAnim = null;
 let animPumpId = 0;
 
 function clearStepAnims() {
@@ -385,10 +386,11 @@ function clearStepAnims() {
   bumpAnim = null;
   stepVfx.length = 0;
   stepPill = null;
+  cycleClearAnim = null;
 }
 
 function hasActiveCanvasAnim(nowTs) {
-  if (wrapAnim || moveAnim || bumpAnim || popups.length > 0 || stepVfx.length > 0) return true;
+  if (wrapAnim || moveAnim || bumpAnim || cycleClearAnim || popups.length > 0 || stepVfx.length > 0) return true;
   if (stepPill && nowTs < stepPill.startTs + stepPill.durMs) return true;
   return false;
 }
@@ -893,6 +895,15 @@ function stepDroneTick(nowTs = performance.now(), isManualStep = false) {
   const st = ex.rf_step();
   droneStepCount++;
   const after = ex.rf_bank_power() >>> 0;
+  if (ex.rf_cycle_cleared && ex.rf_cycle_cleared()) {
+    const payout = ex.rf_last_cycle_payout ? ex.rf_last_cycle_payout() : 0;
+    const eff = ex.rf_last_cycle_eff ? ex.rf_last_cycle_eff() : 100;
+    const cTicks = ex.rf_last_cycle_ticks ? ex.rf_last_cycle_ticks() : 0;
+    const cNum = Math.max(1, (ex.rf_cycle_num ? ex.rf_cycle_num() : 2) - 1);
+    cycleClearAnim = { startTs: nowTs, payout, eff, ticks: cTicks, num: cNum };
+    triggerBotAnim(5, 900, nowTs);
+    showBanner(`✅ Full Refresh #${cNum}! ${eff}% eff (${cTicks}t) → +${payout} B`, true);
+  }
   const x1 = ex.rf_drone_x(), y1 = ex.rf_drone_y();
   const dud1 = ex.rf_dud_hits ? ex.rf_dud_hits() : 0;
   const bumps1 = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
@@ -1786,6 +1797,50 @@ function renderCanvas(nowTs = performance.now()) {
     ctx.stroke();
   }
 
+  /* Pass 4.5: Full Refresh Cycle celebration flash */
+  if (cycleClearAnim) {
+    const age = (nowTs - cycleClearAnim.startTs) / 950;
+    if (age >= 1) {
+      cycleClearAnim = null;
+    } else {
+      const alpha = age < 0.25 ? (age / 0.25) : Math.max(0, (1 - age) / 0.75);
+      const gridW = w * side + (w - 1) * gap;
+      const gridH = hh * side + (hh - 1) * gap;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.85;
+      ctx.strokeStyle = '#4ADE80';
+      ctx.shadowColor = '#22C55E';
+      ctx.shadowBlur = 16;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(startX - 4, startY - 4, gridW + 8, gridH + 8, rad + 4);
+      ctx.stroke();
+
+      const msg = `FULL REFRESH #${cycleClearAnim.num} · ${cycleClearAnim.eff}% EFF · +${cycleClearAnim.payout} B`;
+      const cx = startX + gridW / 2;
+      const cy = startY + gridH / 2 - age * 14;
+      const fpx = Math.max(11, Math.min(15, Math.round(gridW * 0.036)));
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = Math.min(1, alpha * 1.15);
+      ctx.font = `800 ${fpx}px ui-monospace, monospace`;
+      const tw = ctx.measureText(msg).width;
+      const pw = tw + 22;
+      const ph = fpx + 14;
+      ctx.fillStyle = st.isDark ? 'rgba(10, 18, 16, 0.94)' : 'rgba(240, 253, 244, 0.96)';
+      ctx.strokeStyle = '#22C55E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cx - pw / 2, cy - ph / 2, pw, ph, ph / 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = st.isDark ? '#4ADE80' : '#15803D';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(msg, cx, cy + 0.5);
+      ctx.restore();
+    }
+  }
+
   ctx.restore(); // camera transform
   ctx.restore();
 }
@@ -1893,6 +1948,16 @@ function renderStageHead() {
   const head = $('rf-stage-head');
   const badges = $('rf-event-badges');
   badges.replaceChildren();
+  if (ex.rf_cycle_total && ex.rf_cycle_total() > 0) {
+    const cNum = ex.rf_cycle_num();
+    const cLit = ex.rf_cycle_lit();
+    const cTot = ex.rf_cycle_total();
+    const cT = ex.rf_cycle_ticks();
+    badges.append(h('span', 'rf-badge is-beacon mono', `🔄 Cycle #${cNum} · ${cLit}/${cTot} lit · ${cT}t`));
+    if (ex.rf_last_cycle_payout && ex.rf_last_cycle_payout() > 0) {
+      badges.append(h('span', 'rf-badge is-drill mono', `Last: ${ex.rf_last_cycle_eff()}% eff → +${ex.rf_last_cycle_payout()} B`));
+    }
+  }
   const evKind = ex.rf_event_kind();
   if (evKind === 1) {
     badges.append(h('span', 'rf-badge is-surge mono', `⚡ Surge Row ${ex.rf_event_row()} 2× (${ex.rf_event_ticks()}t)`));
@@ -4704,7 +4769,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261227.320');
+  core = await loadCore('./refresh.wasm?v=20261228.327');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',

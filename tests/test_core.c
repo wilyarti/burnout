@@ -1338,26 +1338,28 @@ static void test_refresh(void) {
         ref_step(&fm);
         CHECK(fm.ttl[0] > 0u && fm.tough_lit == 1u, "tough ore 2nd MINE lights");
 
-        /* ORE_UNSTABLE: decays 3x faster than Plain */
-        fm.ore[0] = ORE_UNSTABLE; fm.ttl[0] = 0u;
+        /* Refresh Cycles: cells stay ON until Full Refresh, then roll over cleanly on next tick */
+        fm.ore[0] = ORE_UNSTABLE; fm.ttl[0] = 0u; fm.cycle_clear_pending = 0u;
         ref_prog_clear(&fm);
         ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
         ref_prog_insert(&fm, 1, ROP_J,  0, 0, 0, 0);
         ref_farm_apply_prog(&fm);
         ref_step(&fm);
-        u32 t_u1 = fm.ttl[0];
+        CHECK(fm.ttl[0] > 0u && fm.cycle_clear_flash == 1u && fm.last_cycle_payout > 0u,
+              "1x1 full refresh holds lit board on clear tick and pays out");
         ref_step(&fm);
-        u32 t_u2 = fm.ttl[0];
-        CHECK(t_u1 - t_u2 == 3u, "unstable ore fades 3x faster (%u -> %u)", t_u1, t_u2);
+        CHECK(fm.ttl[0] == 0u && fm.cycle_clear_flash == 0u,
+              "next tick rolls over into fresh Refresh Cycle");
 
-        /* ORE_PARITY: MINE toggles on <-> off */
-        fm.ore[0] = ORE_PARITY; fm.ttl[0] = 0u;
+        /* ORE_PARITY: MINE toggles on <-> off within an active cycle */
+        fm.ore[0] = ORE_PARITY; fm.ttl[0] = 0u; fm.cycle_clear_pending = 0u;
         ref_prog_clear(&fm);
         ref_prog_insert(&fm, 0, ROP_SW, 0, 3, 0, REF_OFF_MINE);
         ref_prog_insert(&fm, 1, ROP_SW, 0, 3, 0, REF_OFF_MINE);
         ref_farm_apply_prog(&fm);
         ref_step(&fm);
         CHECK(fm.ttl[0] > 0u, "parity ore 1st MINE turns ON");
+        fm.cycle_clear_pending = 0u; /* simulate mid-cycle before board clears */
         ref_step(&fm);
         CHECK(fm.ttl[0] == 0u, "parity ore 2nd MINE toggles OFF");
 
@@ -1386,24 +1388,29 @@ static void test_refresh(void) {
         CHECK(fm.ttl[0] == 0u && fm.power == p_pre - 4 && fm.dud_hits >= 1u,
               "dud mine costs -4 and never lights (%d -> %d)", p_pre, fm.power);
 
-        /* ORE_LINKED: pays +3/t only when left & right torus neighbours are lit */
+        /* Refresh Cycles on 4x1: partial board pays 0/t; Full Refresh pays graded board + Linked bonus */
         fm.bank_power = 500u;
         CHECK(ref_buy_field(&fm) == 1u && fm.w == 2u, "farm expand to 2x1");
         CHECK(ref_buy_field(&fm) == 1u && fm.w == 4u, "farm expand to 4x1");
         fm.ore[0] = ORE_PLAIN; fm.ore[1] = ORE_LINKED; fm.ore[2] = ORE_PLAIN; fm.ore[3] = ORE_PLAIN;
         fm.ttl[0] = 0u; fm.ttl[1] = 20u; fm.ttl[2] = 0u; fm.ttl[3] = 0u;
+        fm.cycle_clear_pending = 0u; fm.cycle_ticks = 0u; fm.cycle_duds = 0u; fm.cycle_wasted = 0u;
         fm.linked_paid = 0u;
         ref_prog_clear(&fm);
         ref_prog_insert(&fm, 0, ROP_J, 0, 0, 0, 0);
         ref_farm_apply_prog(&fm);
         ref_step(&fm);
-        CHECK(fm.linked_paid == 0u && fm.net_last == 0, "linked ore pays 0 without lit neighbours");
-        fm.ttl[0] = 20u; fm.ttl[2] = 20u;
+        CHECK(fm.linked_paid == 0u && fm.net_last == 0 && fm.ttl[1] == 20u,
+              "partial board pays 0 and does not decay mid-cycle");
+        fm.ttl[0] = 20u; fm.ttl[2] = 20u; fm.ttl[3] = 20u;
+        u32 bank_pre_clear = fm.bank_power;
         ref_step(&fm);
-        CHECK(fm.linked_paid == 1u && fm.net_last == 5, "linked ore pays +3/t (+2 neighbours = +5) when L+R lit");
+        CHECK(fm.linked_paid == 1u && fm.cycle_clear_flash == 1u && fm.bank_power > bank_pre_clear && fm.last_cycle_eff == 100u,
+              "full 4x1 refresh triggers linked bonus and 100%% eff payout");
 
         /* Live-edit while running: editing draft does not wipe running program, ttl, or bank */
-        u32 keep_bank = fm.bank_power;
+        fm.cycle_clear_pending = 0u;
+        fm.ttl[0] = 0u; fm.ttl[1] = 20u; fm.ttl[2] = 0u; fm.ttl[3] = 0u;
         u32 keep_ttl1 = fm.ttl[1];
         ref_prog_clear(&fm);
         ref_prog_insert(&fm, 0, ROP_LI, 5, 0, 0, 1);
@@ -1412,7 +1419,7 @@ static void test_refresh(void) {
         ref_prog_insert(&fm, 3, ROP_J,  0, 0, 0, -8);
         CHECK(fm.run_len == 1u && fm.prog_len == 4u, "draft edit keeps live run_prog separate");
         ref_step(&fm);
-        CHECK(fm.bank_power > keep_bank && fm.net_last > 0, "live field keeps earning Bytes while editing draft");
+        CHECK(fm.ttl[1] == keep_ttl1, "live field stays charged while editing draft");
         u32 bank_pre_apply = fm.bank_power;
         ref_farm_apply_prog(&fm);
         CHECK(fm.run_len == 4u && fm.ttl[1] > 0u && fm.ttl[1] <= keep_ttl1 && fm.bank_power == bank_pre_apply,
