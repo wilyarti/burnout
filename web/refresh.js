@@ -5,7 +5,7 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261228.330';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261228.331';
 import { createMemTreeController } from './refresh_memtree.js?v=20261228.329';
 import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261228.329';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
@@ -1514,7 +1514,7 @@ function renderCanvas(nowTs = performance.now()) {
   const cam = workspace ? workspace.getCamera() : { x: 0, y: 0, zoom: 1, selectedTile: null, followBot: false, isDragging: false };
   // Default-on smooth robot camera follow when zoomed in (great for mobile zoomed view)
   camFollowEasing = false;
-  if (cam.followBot && cam.zoom > 1.05 && !cam.isDragging) {
+  if (cam.followBot && cam.zoom > 1.02 && !cam.isDragging) {
     let bx = ex.rf_drone_x();
     let by = ex.rf_drone_y();
     if (moveAnim && moveAnim.dur > 0) {
@@ -5882,6 +5882,10 @@ async function boot() {
     canvas: $('rf-canvas'),
     ex,
     telemetry,
+    onCameraChange: () => {
+      renderCanvas();
+      if (!running) ensureAnimPump();
+    },
     onProgramChanged: () => {
       applyDroneProgramState();
       saveProgress();

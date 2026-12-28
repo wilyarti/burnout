@@ -5373,3 +5373,35 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   gap: 6px;
   flex-wrap: wrap;
 }
+
+.rf-app:has(#rf-stage-head:not([hidden])) .rf-stage-wrap {
+  top: calc(var(--nk-hud-h) + var(--nk-hw-h) + var(--nk-goal-h) + 30px);
+}
+@media (min-width: 900px) {
+  .rf-app:has(#rf-stage-head:not([hidden])) .rf-stage-wrap {
+    top: calc(var(--nk-nav-h) + var(--nk-hud-h) + var(--nk-hw-h) + var(--nk-goal-h) + 30px);
+  }
+}
+.rf-stage-head {
+  height: 30px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.rf-event-badges {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.rf-event-badges::-webkit-scrollbar {
+  display: none;
+}
+.rf-event-badges > span {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
