@@ -40,6 +40,7 @@ export const RESET_SCOPES = {
 let cachedUser = null;
 let lifecycleInstalled = false;
 let pullInFlight = false;
+let initialPullDone = false;
 let pushInFlight = false;
 let syncChannel = null;
 
@@ -195,6 +196,7 @@ function collectDirtySaves(manifest) {
 // Push ONLY keys that actually changed since last sync. Zero API calls if nothing changed.
 export async function syncPushDiff({ force = false, keepalive = false } = {}) {
   if (!cachedUser || pushInFlight) return { pushed: 0, skipped: true };
+  if (!initialPullDone && !force) return { pushed: 0, skipped: true };
   const manifest = ensureManifestForUser(cachedUser.id);
   const now = Date.now();
   if (!force && !keepalive && now - (manifest.lastPushAt || 0) < PUSH_COOLDOWN_MS) {
@@ -330,6 +332,7 @@ export async function syncPullDiff({ force = false } = {}) {
     return { pulled: 0, ok: false };
   } finally {
     pullInFlight = false;
+    initialPullDone = true;
   }
 }
 
@@ -506,12 +509,74 @@ function mergeCloudPayload(key, localObj, remoteObj) {
       quizSteps,
     };
   }
+  if (key === 'burnout_refresh_v2') {
+    const isStarterProg = (o) => {
+      if (!o || typeof o !== 'object') return true;
+      const blocks = Array.isArray(o.blocks) ? o.blocks : [];
+      if (blocks.some((b) => b && b.kind === 'macro')) return false;
+      const prog = Array.isArray(o.prog) ? o.prog : [];
+      if (prog.length === 0) return true;
+      // Default 3-line starter: li t0, EAST / sw x0, REPAIR(gp) / sw t0, MOVE(gp)
+      if (prog.length <= 3) {
+        const isDefault = prog.every((ins) => Array.isArray(ins) && (ins[0] === 0 || ins[0] === 5));
+        if (isDefault) return true;
+      }
+      return false;
+    };
+    const lStarter = isStarterProg(localObj);
+    const rStarter = isStarterProg(remoteObj);
+    const lTs = typeof localObj.savedAt === 'number' ? localObj.savedAt : 0;
+    const rTs = typeof remoteObj.savedAt === 'number' ? remoteObj.savedAt : 0;
+    const lLen = Array.isArray(localObj.prog) ? localObj.prog.length : 0;
+    const rLen = Array.isArray(remoteObj.prog) ? remoteObj.prog.length : 0;
+
+    // Never let a stale 3-line starter program overwrite a real custom program
+    let keepLocalCode = false;
+    if (!lStarter && rStarter) {
+      keepLocalCode = true;
+    } else if (lStarter && !rStarter) {
+      keepLocalCode = false;
+    } else if (lTs && rTs) {
+      keepLocalCode = lTs > rTs;
+    } else if (lLen !== rLen) {
+      keepLocalCode = lLen > rLen;
+    }
+
+    const preferLocalWords = (lTs && rTs) ? (lTs > rTs) : keepLocalCode;
+    return {
+      ...remoteObj,
+      words: preferLocalWords && Array.isArray(localObj.words) ? localObj.words : remoteObj.words,
+      prog: keepLocalCode ? localObj.prog : remoteObj.prog,
+      blocks: keepLocalCode ? localObj.blocks : remoteObj.blocks,
+      paused: keepLocalCode ? localObj.paused : remoteObj.paused,
+      savedAt: Math.max(lTs, rTs, Date.now()),
+    };
+  }
+  if (key === 'burnout.lib.v1') {
+    const lEntries = Array.isArray(localObj.entries) ? localObj.entries : [];
+    const rEntries = Array.isArray(remoteObj.entries) ? remoteObj.entries : [];
+    const byName = new Map();
+    for (const e of lEntries) {
+      if (e && e.name) byName.set(String(e.name), e);
+    }
+    for (const e of rEntries) {
+      if (e && e.name) byName.set(String(e.name), e);
+    }
+    const lTests = (localObj.tests && typeof localObj.tests === 'object') ? localObj.tests : {};
+    const rTests = (remoteObj.tests && typeof remoteObj.tests === 'object') ? remoteObj.tests : {};
+    return {
+      ...remoteObj,
+      version: Math.max(localObj.version || 1, remoteObj.version || 1),
+      entries: Array.from(byName.values()),
+      tests: { ...lTests, ...rTests },
+    };
+  }
   return remoteObj;
 }
 
 let queuedPushTimer = 0;
 export function queueCloudSave() {
-  if (!cachedUser || typeof setTimeout === 'undefined') return;
+  if (!cachedUser || !initialPullDone || typeof setTimeout === 'undefined') return;
   if (queuedPushTimer) clearTimeout(queuedPushTimer);
   queuedPushTimer = setTimeout(() => {
     queuedPushTimer = 0;

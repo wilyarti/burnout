@@ -3,7 +3,7 @@
 // falling back to local Shared Bytes when offline/signed out.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261227.322';
+import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261228.328';
 import { getSharedBytes, syncAuthoritativeBytes } from './hub_economy.js?v=20261225.298';
 
 let serverBytes = null;
@@ -78,8 +78,8 @@ function initAccountLinks() {
       el.title = `Signed in as ${user.username} — open Account`;
     });
     fetchLiveBytes();
-    // Throttled manifest check (304 Not Modified if unchanged)
-    syncPullDiff();
+    // Always check server manifest immediately on page load so newer cross-device state loads right away
+    syncPullDiff({ force: true });
   }).catch(() => {});
 }
 
