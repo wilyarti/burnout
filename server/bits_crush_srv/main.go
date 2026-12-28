@@ -91,6 +91,16 @@ func main() {
 	mux.HandleFunc("POST /api/sync/push", srv.handleSyncPush)
 	mux.HandleFunc("DELETE /api/sync", srv.handleSyncDelete)
 
+	// Active play session lease (prevents stale concurrent tabs from overwriting newer saves)
+	mux.HandleFunc("POST /api/session/claim", srv.handleSessionClaim)
+	mux.HandleFunc("GET /api/session/active", srv.handleSessionActive)
+
+	// MySQL-backed code history snapshots (auto-snapshots on large edits + rename/pin/delete/restore)
+	mux.HandleFunc("GET /api/code/history", srv.handleListCodeHistory)
+	mux.HandleFunc("POST /api/code/history", srv.handleSaveCodeHistory)
+	mux.HandleFunc("PATCH /api/code/history/{id}", srv.handleUpdateCodeHistory)
+	mux.HandleFunc("DELETE /api/code/history/{id}", srv.handleDeleteCodeHistory)
+
 	// Unified cross-game profile, stats, sessions, progress & telemetry (all HTML games)
 	mux.HandleFunc("GET /api/profile", srv.handleGetProfile)
 	mux.HandleFunc("PUT /api/profile", srv.handlePutProfile)
@@ -427,6 +437,28 @@ func (s *Server) handleSyncPush(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "login required"})
 		return
+	}
+	if devID := sanitizeDeviceID(r.Header.Get("X-Device-Id")); devID != "" {
+		active, err := s.store.GetActiveSession(u.ID)
+		if err == nil {
+			if active != nil && active.DeviceID != devID {
+				writeJSON(w, http.StatusConflict, map[string]any{
+					"error":          "Another device is currently the active session",
+					"code":           "SESSION_SUPERSEDED",
+					"active_session": active,
+				})
+				return
+			}
+			if active == nil {
+				label := sanitizeShortLabel(r.Header.Get("X-Device-Label"), 96)
+				if label == "" {
+					label = "Browser"
+				}
+				_, _ = s.store.ClaimActiveSession(u.ID, devID, label)
+			} else {
+				s.store.TouchActiveSession(u.ID, devID)
+			}
+		}
 	}
 	var req struct {
 		Saves []UserSaveItem `json:"saves"`

@@ -6,8 +6,8 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
-import { createMemTreeController } from './refresh_memtree.js?v=20261228.328';
-import { queueCloudSave } from './cloud_auth.js?v=20261228.328';
+import { createMemTreeController } from './refresh_memtree.js?v=20261228.329';
+import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261228.329';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -967,6 +967,7 @@ function saveProgress() {
       : { kind: 'op', op: b.op, rd: b.rd, rs1: b.rs1, rs2: b.rs2, imm: b.imm }));
     saveKey(STORAGE_KEY, { words, prog, blocks, paused: userPaused, savedAt: Date.now() });
     queueCloudSave();
+    scheduleAutoSnapshotCheck();
   } catch {}
 }
 
@@ -1004,6 +1005,225 @@ function loadProgress() {
       userPaused = obj.paused;
     }
   } catch {}
+}
+
+const LOCAL_HIST_KEY = 'burnout_code_history_local_v1';
+let lastSnapLineCount = -1;
+let lastSnapSig = '';
+let autoSnapTimer = 0;
+
+function readCurrentProgramPayload() {
+  const prog = [];
+  const n = ex.rf_prog_len();
+  for (let i = 0; i < n; i++) {
+    prog.push([ex.rf_instr_op(i), ex.rf_instr_rd(i), ex.rf_instr_rs1(i), ex.rf_instr_rs2(i), ex.rf_instr_imm(i)]);
+  }
+  const blocks = droneBlocks.map((b) => (b.kind === 'macro'
+    ? { kind: 'macro', name: b.name }
+    : { kind: 'op', op: b.op, rd: b.rd, rs1: b.rs1, rs2: b.rs2, imm: b.imm }));
+  const previewLines = [];
+  for (let i = 0; i < Math.min(n, 3); i++) {
+    try { previewLines.push(core.s('rf_fmt_instr', i, 0)); } catch {}
+  }
+  const preview = previewLines.join(' ; ') + (n > 3 ? ` (+${n - 3} more)` : '');
+  const sig = JSON.stringify(prog);
+  return { prog, blocks, line_count: n, preview, sig };
+}
+
+function loadLocalCodeHistory() {
+  try {
+    const raw = localStorage.getItem(LOCAL_HIST_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function saveLocalCodeHistory(arr) {
+  try { localStorage.setItem(LOCAL_HIST_KEY, JSON.stringify(arr.slice(0, 30))); } catch {}
+}
+
+async function captureCodeSnapshot(label = '', { force = false, pinned = false } = {}) {
+  try {
+    const cur = readCurrentProgramPayload();
+    if (cur.line_count === 0) return null;
+    if (!force && cur.sig === lastSnapSig) return null;
+    if (!force && cur.line_count < 4) return null;
+    lastSnapSig = cur.sig;
+    lastSnapLineCount = cur.line_count;
+    const snapReq = {
+      game_id: 'refresh',
+      label: String(label || '').slice(0, 80),
+      line_count: cur.line_count,
+      preview: cur.preview.slice(0, 220),
+      prog: cur.prog,
+      blocks: cur.blocks,
+      pinned: Boolean(pinned),
+    };
+    if (getCloudUser()) {
+      const saved = await saveCodeSnapshot(snapReq);
+      if (saved) return saved;
+    }
+    const localList = loadLocalCodeHistory();
+    const filtered = localList.filter((it) => JSON.stringify(it.prog) !== cur.sig);
+    const localItem = {
+      id: 'local_' + Date.now(),
+      ...snapReq,
+      device_label: 'Local',
+      created_at: Date.now(),
+    };
+    filtered.unshift(localItem);
+    saveLocalCodeHistory(filtered);
+    return localItem;
+  } catch {
+    return null;
+  }
+}
+
+function scheduleAutoSnapshotCheck() {
+  try {
+    const n = ex.rf_prog_len();
+    if (n < 4) return;
+    if (lastSnapLineCount >= 0 && Math.abs(n - lastSnapLineCount) < 3) return;
+    if (autoSnapTimer) clearTimeout(autoSnapTimer);
+    autoSnapTimer = setTimeout(() => {
+      autoSnapTimer = 0;
+      captureCodeSnapshot('Auto snapshot');
+    }, 6000);
+  } catch {}
+}
+
+function restoreCodeSnapshot(snap) {
+  if (!snap) return;
+  if (ex.rf_prog_len() >= 4) captureCodeSnapshot('Before Restore', { force: true });
+  stopRun();
+  if (Array.isArray(snap.blocks) && snap.blocks.length > 0) {
+    droneBlocks = snap.blocks.map((b) => (b && b.kind === 'macro'
+      ? { kind: 'macro', name: String(b.name || ''), expanded: false }
+      : { kind: 'op', op: b.op | 0, rd: b.rd | 0, rs1: b.rs1 | 0, rs2: b.rs2 | 0, imm: b.imm | 0 }));
+    compileDroneBlocksToWasm(droneBlocks);
+  } else if (Array.isArray(snap.prog) && snap.prog.length > 0) {
+    ex.rf_clear();
+    for (const ins of snap.prog) {
+      if (Array.isArray(ins) && ins.length === 5) {
+        ex.rf_insert(ex.rf_prog_len(), ins[0], ins[1], ins[2], ins[3], ins[4]);
+      }
+    }
+    syncBlocksFromWasm();
+  }
+  saveProgress();
+  if (workspace) workspace.markDirty();
+  renderAll();
+  showBanner(`Restored snapshot (${snap.line_count || ex.rf_prog_len()} lines)!`, true);
+}
+
+async function renderHistoryModal() {
+  const listEl = $('rf-hist-list');
+  const statusEl = $('rf-hist-status');
+  if (!listEl) return;
+  listEl.replaceChildren();
+  if (statusEl) statusEl.textContent = 'Loading snapshots…';
+  let snaps = null;
+  const signedIn = Boolean(getCloudUser());
+  if (signedIn) {
+    snaps = await listCodeHistory('refresh');
+  }
+  const isCloud = Array.isArray(snaps);
+  if (!isCloud) snaps = loadLocalCodeHistory();
+  if (statusEl) {
+    statusEl.textContent = isCloud
+      ? `${snaps.length} cloud snapshot(s) in MySQL — auto-saved on large edits, Clear, and Apply.`
+      : `${snaps.length} local snapshot(s) (sign in to sync history across devices).`;
+  }
+  if (!snaps.length) {
+    const empty = document.createElement('div');
+    empty.className = 'muted';
+    empty.textContent = 'No snapshots yet. Click “＋ Save Snapshot” or make a large edit (≥4 lines).';
+    listEl.appendChild(empty);
+    return;
+  }
+  for (const snap of snaps) {
+    const item = document.createElement('div');
+    item.className = 'rf-hist-item' + (snap.pinned ? ' is-pinned' : '');
+    const top = document.createElement('div');
+    top.className = 'rf-hist-top';
+
+    const title = document.createElement('span');
+    title.className = 'rf-hist-title';
+    title.textContent = (snap.pinned ? '📌 ' : '') + (snap.label || `Snapshot (${snap.line_count} lines)`);
+
+    const meta = document.createElement('span');
+    meta.className = 'rf-hist-meta mono';
+    const dt = snap.created_at ? new Date(snap.created_at).toLocaleString() : '';
+    const dev = snap.device_label ? ` · ${snap.device_label}` : '';
+    meta.textContent = `${snap.line_count}L${dev} · ${dt}`;
+    top.append(title, meta);
+
+    const prev = document.createElement('pre');
+    prev.className = 'rf-hist-preview mono';
+    prev.textContent = snap.preview || `${snap.line_count} instruction(s)`;
+
+    const acts = document.createElement('div');
+    acts.className = 'rf-hist-actions';
+
+    const btnRestore = document.createElement('button');
+    btnRestore.type = 'button';
+    btnRestore.className = 'rf-btn rf-primary rf-btn-xs';
+    btnRestore.textContent = '↺ Restore';
+    btnRestore.addEventListener('click', () => {
+      restoreCodeSnapshot(snap);
+      const modal = $('rf-history-modal');
+      if (modal) modal.hidden = true;
+    });
+
+    const btnRename = document.createElement('button');
+    btnRename.type = 'button';
+    btnRename.className = 'rf-btn rf-btn-xs';
+    btnRename.textContent = '✎ Rename';
+    btnRename.addEventListener('click', async () => {
+      const next = window.prompt('Snapshot label:', snap.label || '');
+      if (next === null) return;
+      if (isCloud) {
+        await updateCodeSnapshot(snap.id, { label: next });
+      } else {
+        const arr = loadLocalCodeHistory().map((x) => (x.id === snap.id ? { ...x, label: next } : x));
+        saveLocalCodeHistory(arr);
+      }
+      renderHistoryModal();
+    });
+
+    const btnPin = document.createElement('button');
+    btnPin.type = 'button';
+    btnPin.className = 'rf-btn rf-btn-xs';
+    btnPin.textContent = snap.pinned ? 'Unpin' : '📌 Pin';
+    btnPin.addEventListener('click', async () => {
+      const nextPin = !snap.pinned;
+      if (isCloud) {
+        await updateCodeSnapshot(snap.id, { pinned: nextPin });
+      } else {
+        const arr = loadLocalCodeHistory().map((x) => (x.id === snap.id ? { ...x, pinned: nextPin } : x));
+        saveLocalCodeHistory(arr);
+      }
+      renderHistoryModal();
+    });
+
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'rf-btn rf-danger rf-btn-xs';
+    btnDel.textContent = '🗑 Delete';
+    btnDel.addEventListener('click', async () => {
+      if (isCloud) {
+        await deleteCodeSnapshot(snap.id);
+      } else {
+        const arr = loadLocalCodeHistory().filter((x) => x.id !== snap.id);
+        saveLocalCodeHistory(arr);
+      }
+      renderHistoryModal();
+    });
+
+    acts.append(btnRestore, btnRename, btnPin, btnDel);
+    item.append(top, prev, acts);
+    listEl.appendChild(item);
+  }
 }
 
 function toggleFullscreen() {
@@ -5151,6 +5371,7 @@ async function boot() {
   });
 
   $('rf-clear').addEventListener('click', () => {
+    if (ex.rf_prog_len() >= 4) captureCodeSnapshot('Before Clear', { force: true });
     stopRun();
     droneBlocks = [];
     compileDroneBlocksToWasm(droneBlocks);
@@ -5223,6 +5444,7 @@ async function boot() {
     const comp = compileDroneBlocksToWasm(res.blocks || []);
     if (!comp.ok) { showBanner(comp.error || 'Apply failed.', false); return; }
     saveProgress();
+    if (res.insns.length >= 4) captureCodeSnapshot('Text Apply', { force: true });
     telemetry.emit('sandbox_text_apply', { lines: res.insns.length });
     if (workspace) workspace.markDirty();
     showBanner(`Applied ${res.insns.length} line(s) from text editor!`, true);
@@ -5230,6 +5452,26 @@ async function boot() {
     else renderAll();
   };
   $('rf-code-apply-text')?.addEventListener('click', applyCodeText);
+  $('rf-history-btn')?.addEventListener('click', () => {
+    const m = $('rf-history-modal');
+    if (!m) return;
+    m.hidden = false;
+    renderHistoryModal();
+  });
+  $('rf-hist-close')?.addEventListener('click', () => {
+    const m = $('rf-history-modal');
+    if (m) m.hidden = true;
+  });
+  $('rf-history-modal')?.addEventListener('click', (e) => {
+    if (e.target === $('rf-history-modal')) $('rf-history-modal').hidden = true;
+  });
+  $('rf-hist-save-btn')?.addEventListener('click', async () => {
+    const inp = $('rf-hist-label');
+    const lbl = inp ? inp.value.trim() : '';
+    const saved = await captureCodeSnapshot(lbl || 'Manual snapshot', { force: true, pinned: Boolean(lbl) });
+    if (saved && inp) inp.value = '';
+    renderHistoryModal();
+  });
   $('rf-sel-macro-btn')?.addEventListener('click', convertSelectionToMacro);
   $('rf-sel-macro-clear')?.addEventListener('click', () => { clearBlockSelection(); renderProgram(); });
   $('rf-sel-macro-name')?.addEventListener('keydown', (e) => {

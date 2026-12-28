@@ -43,6 +43,45 @@ let pullInFlight = false;
 let initialPullDone = false;
 let pushInFlight = false;
 let syncChannel = null;
+let sessionSuperseded = null;
+const DEVICE_ID_KEY = 'burnout_device_id_v1';
+
+export function getDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_ID_KEY);
+    if (id && /^[a-zA-Z0-9_-]{8,64}$/.test(id)) return id;
+    const rand = (typeof crypto !== 'undefined' && crypto.getRandomValues)
+      ? Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')
+      : (Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+    id = 'dev_' + rand;
+    localStorage.setItem(DEVICE_ID_KEY, id);
+    return id;
+  } catch {
+    return 'dev_ephemeral';
+  }
+}
+
+export function getDeviceLabel() {
+  try {
+    const ua = navigator.userAgent || '';
+    const browser = /Firefox/i.test(ua) ? 'Firefox'
+      : (/Edg/i.test(ua) ? 'Edge'
+      : (/Chrome|CriOS/i.test(ua) ? 'Chrome'
+      : (/Safari/i.test(ua) ? 'Safari' : 'Browser')));
+    const os = /Android/i.test(ua) ? 'Android'
+      : (/iPhone|iPad|iPod/i.test(ua) ? 'iOS'
+      : (/Linux/i.test(ua) ? 'Linux'
+      : (/Mac OS/i.test(ua) ? 'macOS'
+      : (/Windows/i.test(ua) ? 'Windows' : ''))));
+    return os ? `${browser} ${os}` : browser;
+  } catch {
+    return 'Browser';
+  }
+}
+
+export function getSessionSuperseded() {
+  return sessionSuperseded;
+}
 
 function fnv1a32(str) {
   let h = 0x811c9dc5;
@@ -102,10 +141,16 @@ function broadcastSync(msg) {
 }
 
 async function apiFetch(path, opts = {}) {
+  const { headers: optHeaders, ...restOpts } = opts || {};
   const res = await fetch(path, {
     credentials: 'include',
-    headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Device-Id': getDeviceId(),
+      'X-Device-Label': getDeviceLabel(),
+      ...(optHeaders || {}),
+    },
+    ...restOpts,
   });
   if (res.status === 304) {
     return { ok: true, status: 304, body: null, etag: res.headers.get('ETag') || '' };
@@ -195,7 +240,7 @@ function collectDirtySaves(manifest) {
 
 // Push ONLY keys that actually changed since last sync. Zero API calls if nothing changed.
 export async function syncPushDiff({ force = false, keepalive = false } = {}) {
-  if (!cachedUser || pushInFlight) return { pushed: 0, skipped: true };
+  if (!cachedUser || pushInFlight || sessionSuperseded) return { pushed: 0, skipped: true, superseded: Boolean(sessionSuperseded) };
   if (!initialPullDone && !force) return { pushed: 0, skipped: true };
   const manifest = ensureManifestForUser(cachedUser.id);
   const now = Date.now();
@@ -209,11 +254,18 @@ export async function syncPushDiff({ force = false, keepalive = false } = {}) {
 
   pushInFlight = true;
   try {
-    const { ok, body } = await apiFetch('/api/sync/push', {
+    const { ok, status, body } = await apiFetch('/api/sync/push', {
       method: 'POST',
       keepalive: Boolean(keepalive),
       body: JSON.stringify({ saves: dirty }),
     });
+    if (status === 409 && body && body.code === 'SESSION_SUPERSEDED') {
+      sessionSuperseded = body.active_session || { device_label: 'Another device', last_seen_at: Date.now() };
+      if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('burnout:session-superseded', { detail: { active: sessionSuperseded } }));
+      }
+      return { pushed: 0, ok: false, superseded: true, active: sessionSuperseded };
+    }
     if (!ok) return { pushed: 0, ok: false };
 
     const revs = (body && body.revs) || {};
@@ -678,4 +730,66 @@ export async function fetchGameScores(gameId, boardKey, { order = 'desc', limit 
     method: 'GET',
   });
   return ok && body && Array.isArray(body.entries) ? body.entries : [];
+}
+
+// --- Active Play Session Lease & MySQL Code History Snapshots ---
+
+export async function claimActiveSession({ pullAfter = true } = {}) {
+  if (!cachedUser) return { ok: false };
+  const { ok, body } = await apiFetch('/api/session/claim', {
+    method: 'POST',
+    body: JSON.stringify({ device_id: getDeviceId(), device_label: getDeviceLabel() }),
+  });
+  if (ok) {
+    sessionSuperseded = null;
+    if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('burnout:session-claimed', { detail: { active: body && body.active_session } }));
+    }
+    if (pullAfter) {
+      await syncPullDiff({ force: true });
+    }
+  }
+  return { ok, active: body && body.active_session };
+}
+
+export async function listCodeHistory(gameId = 'refresh') {
+  if (!cachedUser) return null;
+  const q = encodeURIComponent(gameId || 'refresh');
+  const { ok, body } = await apiFetch(`/api/code/history?game=${q}`, { method: 'GET' });
+  return ok && body && Array.isArray(body.snapshots) ? body.snapshots : null;
+}
+
+export async function saveCodeSnapshot(snap) {
+  if (!cachedUser || !snap) return null;
+  const { ok, body } = await apiFetch('/api/code/history', {
+    method: 'POST',
+    body: JSON.stringify({
+      game_id: snap.game_id || 'refresh',
+      label: snap.label || '',
+      line_count: snap.line_count | 0,
+      preview: snap.preview || '',
+      prog: snap.prog || [],
+      blocks: snap.blocks || [],
+      device_label: getDeviceLabel(),
+      pinned: Boolean(snap.pinned),
+    }),
+  });
+  return ok && body && body.snapshot ? body.snapshot : null;
+}
+
+export async function updateCodeSnapshot(id, patch) {
+  if (!cachedUser || !id) return false;
+  const { ok } = await apiFetch(`/api/code/history/${encodeURIComponent(String(id))}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch || {}),
+  });
+  return ok;
+}
+
+export async function deleteCodeSnapshot(id) {
+  if (!cachedUser || !id) return false;
+  const { ok } = await apiFetch(`/api/code/history/${encodeURIComponent(String(id))}`, {
+    method: 'DELETE',
+  });
+  return ok;
 }

@@ -5283,3 +5283,93 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   color: var(--nk-accent-ink);
   border-right-color: var(--nk-accent);
 }
+
+/* --- Active Session Lease Banner & Code History Modal --- */
+.rf-session-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: #7c2d12;
+  color: #fff7ed;
+  border-bottom: 1px solid #f97316;
+  font-size: 12px;
+  font-weight: 600;
+}
+.rf-hist-card {
+  max-width: 560px;
+  width: min(94vw, 560px);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rf-hist-save-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.rf-hist-save-row .rf-sel-input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rf-hist-status {
+  font-size: 11px;
+  min-height: 14px;
+}
+.rf-hist-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  max-height: 54vh;
+  padding-right: 2px;
+}
+.rf-hist-item {
+  border: 1px solid var(--border, #334155);
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: var(--panel-2, rgba(15, 23, 42, 0.55));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rf-hist-item.is-pinned {
+  border-color: var(--accent, #38bdf8);
+}
+.rf-hist-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rf-hist-meta {
+  font-size: 11px;
+  opacity: 0.82;
+}
+.rf-hist-title {
+  font-weight: 700;
+  font-size: 12px;
+}
+.rf-hist-preview {
+  font-size: 11px;
+  opacity: 0.9;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+  padding: 5px 7px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.18);
+}
+.rf-hist-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
