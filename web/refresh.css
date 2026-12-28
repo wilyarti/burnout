@@ -5231,3 +5231,55 @@ details.mt-addr-details[open] .mt-addr-sum-val {
 .mt-prog-imm {
   width: 58px;
 }
+
+/* Block range selection -> Make Macro bar */
+.rf-sel-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: color-mix(in srgb, var(--nk-accent) 14%, var(--nk-subhead));
+  border-bottom: 1px solid var(--nk-accent);
+  flex-wrap: wrap;
+}
+.rf-sel-bar[hidden] {
+  display: none;
+}
+.rf-sel-info {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--nk-text);
+  white-space: nowrap;
+}
+.rf-sel-input {
+  flex: 1 1 100px;
+  min-width: 84px;
+  height: 24px;
+  padding: 0 7px;
+  font-size: 12px;
+  color: var(--nk-text);
+  background: var(--nk-input);
+  border: 1px solid var(--nk-border);
+  border-radius: 3px;
+}
+.rf-sel-input:focus {
+  outline: none;
+  border-color: var(--nk-accent);
+}
+.rf-pc-num.is-selectable {
+  cursor: pointer;
+  user-select: none;
+}
+.rf-pc-num.is-selectable:hover {
+  background: color-mix(in srgb, var(--nk-accent) 28%, var(--nk-subhead));
+  color: var(--nk-text);
+}
+.rf-drone-pane .rf-prog > .rf-row.is-selected {
+  background: color-mix(in srgb, var(--nk-accent) 22%, var(--nk-input));
+  box-shadow: inset 3px 0 0 var(--nk-accent);
+}
+.rf-drone-pane .rf-prog > .rf-row.is-selected .rf-pc-num {
+  background: var(--nk-accent);
+  color: var(--nk-accent-ink);
+  border-right-color: var(--nk-accent);
+}

@@ -4,7 +4,7 @@ import { loadCore } from './core.js?v=20261215.38';
 import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
-import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261218.149';
+import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
 import { createMemTreeController } from './refresh_memtree.js?v=20261227.322';
 import { queueCloudSave } from './cloud_auth.js?v=20261227.322';
@@ -415,7 +415,12 @@ function setStepPill(x, y, label, color, nowTs, durMs = 520) {
   stepPill = { x, y, label, color, startTs: nowTs, durMs };
 }
 
-function recordStepAnimation(info, nowTs) {
+let lastStepWasVerb = false;
+function isVerbInsn(op, rs1, imm) {
+  return (op === 5 && rs1 === 3 && (imm === 0 || imm === 4)) || op >= 18;
+}
+
+function recordStepAnimation(info, nowTs, isManualStep = false) {
   const { op, rs1, imm, pcBefore, pcAfter, x0, y0, x1, y1, ore0, ttl1, dudHit, bumped, rdVal } = info;
   const brOps = (op >= 6 && op <= 9);
   const fastScale = (running && fast) ? 0.6 : 1;
@@ -466,6 +471,9 @@ function recordStepAnimation(info, nowTs) {
     }
     return;
   }
+
+  // Non-verb CPU instructions (scan/branch/jump/ALU) only animate in manual Step mode
+  if (!isManualStep) return;
 
   // 4. MMIO Sensor Read (LW rd, MMIO(gp) -> raster row 6: scan + radar sweep, no text pill)
   if (op === 4 && rs1 === 3) {
@@ -691,6 +699,91 @@ function applyDroneProgramState() {
 
 /* --- ES6 Macro Block Preprocessor (Scratch-style collapsible blocks -> flat WASM instructions) --- */
 let droneBlocks = [];
+let selBlockAnchor = -1;
+let selBlockEnd = -1;
+
+function clearBlockSelection() {
+  selBlockAnchor = -1;
+  selBlockEnd = -1;
+  updateSelMacroBar();
+}
+
+function getSelectedBlockRange() {
+  if (selBlockAnchor < 0 || selBlockEnd < 0 || droneBlocks.length === 0) return null;
+  const maxIdx = droneBlocks.length - 1;
+  const a = Math.max(0, Math.min(maxIdx, selBlockAnchor));
+  const b = Math.max(0, Math.min(maxIdx, selBlockEnd));
+  return { lo: Math.min(a, b), hi: Math.max(a, b) };
+}
+
+function toggleBlockSelect(bi) {
+  if (selBlockAnchor < 0) {
+    selBlockAnchor = bi;
+    selBlockEnd = bi;
+  } else if (selBlockAnchor === bi && selBlockEnd === bi) {
+    selBlockAnchor = -1;
+    selBlockEnd = -1;
+  } else {
+    selBlockEnd = bi;
+  }
+  renderProgram();
+}
+
+function updateSelMacroBar() {
+  const bar = $('rf-sel-macro-bar');
+  const info = $('rf-sel-macro-info');
+  if (!bar || !info) return;
+  const rng = getSelectedBlockRange();
+  if (!rng) {
+    bar.hidden = true;
+    return;
+  }
+  ensureBlocksSynced();
+  const slice = droneBlocks.slice(rng.lo, rng.hi + 1);
+  let totalOps = 0;
+  for (const b of slice) totalOps += (b._flatLen || 1);
+  const firstPc = String((slice[0]._flatStart | 0) * 4).padStart(2, '0');
+  const lastB = slice[slice.length - 1];
+  const lastPc = String(((lastB._flatStart | 0) + Math.max(1, lastB._flatLen || 1) - 1) * 4).padStart(2, '0');
+  info.textContent = `${totalOps}L (${firstPc}–${lastPc})`;
+  bar.hidden = false;
+}
+
+function convertSelectionToMacro() {
+  const rng = getSelectedBlockRange();
+  if (!rng || !libUi || typeof libUi.createMacro !== 'function') return;
+  const inp = $('rf-sel-macro-name');
+  const rawName = inp ? inp.value.trim() : '';
+  if (!rawName) {
+    showBanner('Enter a name for the new macro first.', false);
+    if (inp) inp.focus();
+    return;
+  }
+  const slice = droneBlocks.slice(rng.lo, rng.hi + 1);
+  const ops = expandDroneBlocksPreview(slice);
+  if (!ops.length) {
+    showBanner('Selected block range has no instructions.', false);
+    return;
+  }
+  const created = libUi.createMacro(rawName, ops);
+  if (!created || !created.ok) {
+    showBanner((created && created.error) || 'Could not create macro.', false);
+    return;
+  }
+  const next = droneBlocks.slice();
+  next.splice(rng.lo, rng.hi - rng.lo + 1, { kind: 'macro', name: created.name, expanded: false });
+  const comp = compileDroneBlocksToWasm(next);
+  if (!comp.ok) {
+    showBanner(comp.error || 'Failed to replace selection with macro.', false);
+    return;
+  }
+  if (inp) inp.value = '';
+  clearBlockSelection();
+  saveProgress();
+  if (workspace) workspace.markDirty();
+  showBanner(`Created macro @${created.name}() (${ops.length}L)!`, true);
+  renderAll();
+}
 
 function findMacroByName(name) {
   if (!libUi || typeof libUi.getEntries !== 'function') return null;
@@ -779,7 +872,7 @@ function ensureBlocksSynced() {
 }
 
 /* Drone mining feeds the shared single-currency Byte bank */
-function stepDroneTick(nowTs = performance.now()) {
+function stepDroneTick(nowTs = performance.now(), isManualStep = false) {
   const pcBefore = ex.rf_pc() >>> 0;
   const idxBefore = pcBefore >> 2;
   const hasInsn = pcBefore < 256 && idxBefore < ex.rf_prog_len();
@@ -800,12 +893,13 @@ function stepDroneTick(nowTs = performance.now()) {
   const st = ex.rf_step();
   droneStepCount++;
   const after = ex.rf_bank_power() >>> 0;
+  const x1 = ex.rf_drone_x(), y1 = ex.rf_drone_y();
+  const dud1 = ex.rf_dud_hits ? ex.rf_dud_hits() : 0;
+  const bumps1 = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
+  lastStepWasVerb = hasInsn && (isVerbInsn(op, rs1, imm) || x1 !== x0 || y1 !== y0 || dud1 > dud0 || bumps1 > bumps0);
   if (hasInsn) {
-    const x1 = ex.rf_drone_x(), y1 = ex.rf_drone_y();
     const cell1 = y1 * w + x1;
     const ttl1 = ex.rf_cell_ttl(cell1);
-    const dud1 = ex.rf_dud_hits ? ex.rf_dud_hits() : 0;
-    const bumps1 = ex.rf_glitch_bumps ? ex.rf_glitch_bumps() : 0;
     const pcAfter = ex.rf_pc() >>> 0;
     const rdVal = rd > 0 ? (ex.rf_reg(rd) >>> 0) : 0;
     recordStepAnimation({
@@ -814,7 +908,7 @@ function stepDroneTick(nowTs = performance.now()) {
       dudHit: dud1 > dud0,
       bumped: bumps1 > bumps0,
       rdVal,
-    }, nowTs);
+    }, nowTs, isManualStep);
     if (!running) ensureAnimPump();
   }
   if (after > before && ex.mt_w_add_bytes) {
@@ -1034,10 +1128,14 @@ function runLoop(ts) {
   const interval = inRom ? 16 : (fast ? Math.max(14, Math.floor(baseMs / 4)) : baseMs);
   if (!lastStepAt || ts - lastStepAt >= interval) {
     lastStepAt = ts;
-    const ticksPerFrame = inRom ? 16 : ((fast && spdLv >= 2) ? 2 : 1);
+    const verbsPerBeat = inRom ? 16 : ((fast && spdLv >= 2) ? 2 : 1);
+    const maxCpuTicksPerBeat = inRom ? 16 : (verbsPerBeat * 32);
     let st = 0;
-    for (let k = 0; k < ticksPerFrame; k++) {
-      st = stepDroneTick(ts);
+    let verbsDone = 0;
+    let cpuTicks = 0;
+    for (let k = 0; k < maxCpuTicksPerBeat; k++) {
+      st = stepDroneTick(ts, false);
+      cpuTicks++;
       capturePopup(ts);
       const wdir = ex.rf_last_wrap();
       if (wdir) wrapAnim = { dir: wdir, startTs: ts };
@@ -1053,7 +1151,12 @@ function runLoop(ts) {
       }
       if (st !== 0) break;
       if (inRom && ex.rf_pc() < 256) break;
+      if (!inRom && lastStepWasVerb) {
+        verbsDone++;
+        if (verbsDone >= verbsPerBeat) break;
+      }
     }
+    const ticksPerFrame = cpuTicks;
     if (music) music.drainFromWasm(ex, true, (1000 / Math.max(14, interval)) * ticksPerFrame);
     if (ts - lastSaveAt > 4000) {
       lastSaveAt = ts;
@@ -2143,6 +2246,7 @@ function renderProgram() {
   const callerIdx = inRomKind ? ((ex.rf_reg(1) - 4) >> 2) : -1;
 
   if (droneBlocks.length === 0) {
+    clearBlockSelection();
     list.append(h('li', 'rf-empty', 'Program is empty. Click "+ Op" or "+ Macro" to build.'));
     syncDroneAsmCanvas();
     return;
@@ -2163,17 +2267,27 @@ function renderProgram() {
     return b;
   };
 
+  const selRange = getSelectedBlockRange();
+  const macroStartByFlat = new Map();
+  for (const b of droneBlocks) {
+    if (b.kind === 'macro' && (b._flatLen | 0) > 0) macroStartByFlat.set(b._flatStart | 0, b.name);
+  }
+  updateSelMacroBar();
+
   for (let bi = 0; bi < droneBlocks.length; bi++) {
     const blk = droneBlocks[bi];
     const flatStart = blk._flatStart | 0;
     const flatLen = blk._flatLen | 0;
+    const isSel = !!(selRange && bi >= selRange.lo && bi <= selRange.hi);
 
     if (blk.kind === 'macro') {
       const inMacroPc = !dirty && flatLen > 0 && pcIdx >= flatStart && pcIdx < flatStart + flatLen;
-      const li = h('li', 'rf-row is-macro-block' + (inMacroPc ? ' is-pc' : ''));
+      const li = h('li', 'rf-row is-macro-block' + (inMacroPc ? ' is-pc' : '') + (isSel ? ' is-selected' : ''));
       const startPcHex = String(flatStart * 4).padStart(2, '0');
       const endPcHex = flatLen > 1 ? String((flatStart + flatLen - 1) * 4).padStart(2, '0') : '';
-      const pcSpan = h('span', 'rf-pc-num mono', endPcHex ? `${startPcHex}–${endPcHex}` : startPcHex);
+      const pcSpan = h('span', 'rf-pc-num is-selectable mono', endPcHex ? `${startPcHex}–${endPcHex}` : startPcHex);
+      pcSpan.title = 'Click to select range for a Macro';
+      pcSpan.addEventListener('click', (e) => { e.stopPropagation(); toggleBlockSelect(bi); });
       const badge = h('span', 'rf-macro-badge mono', 'MACRO');
       const nameEl = h('span', 'rf-asm rf-macro-name mono', `${blk.name}()`);
       const metaTxt = blk._missing
@@ -2260,7 +2374,7 @@ function renderProgram() {
     const isLibCall = op === 10 && rd === 1 && (imm === 256 || imm === 512 || imm === 768);
     const isActiveRomCall = !dirty && inRomKind > 0 && isLibCall && imm === inRomKind && i === callerIdx;
     const isPc = (!dirty && i === pcIdx) || isActiveRomCall;
-    const li = h('li', 'rf-row' + (isPc ? ' is-pc' : '') + (isLibCall ? ' is-lib' : ''));
+    const li = h('li', 'rf-row' + (isPc ? ' is-pc' : '') + (isLibCall ? ' is-lib' : '') + (isSel ? ' is-selected' : ''));
 
     /* Per-line execution heat bar */
     const hits = ex.rf_line_hits(i);
@@ -2270,7 +2384,9 @@ function renderProgram() {
       li.append(heat);
     }
 
-    const pc = h('span', 'rf-pc-num mono', String(i * 4).padStart(2, '0'));
+    const pc = h('span', 'rf-pc-num is-selectable mono', String(i * 4).padStart(2, '0'));
+    pc.title = 'Click to select lines for a Macro (click another line to extend range)';
+    pc.addEventListener('click', (e) => { e.stopPropagation(); toggleBlockSelect(bi); });
     const asm = h('span', 'rf-asm mono', core.s('rf_fmt_instr', i, showDetails ? 1 : 0));
     li.append(pc, asm);
 
@@ -2283,8 +2399,9 @@ function renderProgram() {
       const tgt = i * 4 + imm;
       const tgtIdx = tgt >> 2;
       const loopsInit = tgt >= 0 && tgtIdx < n && ex.rf_instr_op(tgtIdx) === 10 && ex.rf_instr_rd(tgtIdx) === 1 && ex.rf_instr_imm(tgtIdx) === 256;
+      const tgtMacro = macroStartByFlat.get(tgtIdx);
       const badge = tgt >= 0 && tgtIdx < n
-        ? (loopsInit ? `⚠→${String(tgt).padStart(2, '0')} (re-inits I2C!)` : `→${String(tgt).padStart(2, '0')}`)
+        ? (loopsInit ? `⚠→${String(tgt).padStart(2, '0')} (re-inits I2C!)` : (tgtMacro ? `→@${tgtMacro}` : `→${String(tgt).padStart(2, '0')}`))
         : '→HALT';
       li.append(h('span', 'rf-target mono', badge));
     } else if (showDetails) {
@@ -3038,19 +3155,43 @@ function makeNumberInput(val, min, max, step, onLive) {
 }
 
 function makeJumpTargetRow(fWrap) {
+  ensureBlocksSynced();
   const curIdx = getCurrentLineIdx();
   const n = ex.rf_prog_len();
   const wrap = h('div', 'rf-jump-ctrl');
   const sel = h('select', 'rf-field-sel mono');
   let matched = false;
+
+  const macroBlocks = droneBlocks.filter((b) => b.kind === 'macro' && (b._flatLen | 0) > 0);
+  const macroAtFlat = new Map();
+  for (const b of macroBlocks) macroAtFlat.set(b._flatStart | 0, b.name);
+
+  if (macroBlocks.length > 0) {
+    const mGroup = h('optgroup', '', '');
+    mGroup.label = 'Macros in program';
+    for (const b of macroBlocks) {
+      const mStart = b._flatStart | 0;
+      const off = (mStart - curIdx) * 4;
+      const opt = h('option', '', `@${b.name}() · Line ${String(mStart * 4).padStart(2, '0')} (${off >= 0 ? '+' : ''}${off})`);
+      opt.value = String(off);
+      if (!matched && draft.imm === off) { opt.selected = true; matched = true; }
+      mGroup.append(opt);
+    }
+    sel.append(mGroup);
+  }
+
+  const lGroup = macroBlocks.length > 0 ? h('optgroup', '', '') : sel;
+  if (lGroup !== sel) lGroup.label = 'Program lines';
   for (let i = 0; i < n; i++) {
     const off = (i - curIdx) * 4;
     const code = core.s('rf_fmt_instr', i, 0);
-    const opt = h('option', '', `Line ${String(i * 4).padStart(2, '0')} · ${code} (${off >= 0 ? '+' : ''}${off})`);
+    const mTag = macroAtFlat.has(i) ? ` [@${macroAtFlat.get(i)}()]` : '';
+    const opt = h('option', '', `Line ${String(i * 4).padStart(2, '0')} · ${code}${mTag} (${off >= 0 ? '+' : ''}${off})`);
     opt.value = String(off);
-    if (draft.imm === off) { opt.selected = true; matched = true; }
-    sel.append(opt);
+    if (!matched && draft.imm === off) { opt.selected = true; matched = true; }
+    lGroup.append(opt);
   }
+  if (lGroup !== sel) sel.append(lGroup);
   const endOff = (n - curIdx) * 4;
   const endOpt = h('option', '', `End of program (${endOff >= 0 ? '+' : ''}${endOff})`);
   endOpt.value = String(endOff);
@@ -4883,7 +5024,7 @@ async function boot() {
     if (dirty) { ex.rf_farm_apply(); dirty = false; recordCurrentDroneProgMastery(); }
     if (ex.rf_run_len() === 0) { showBanner('Add an instruction (+ Op) first.', false); return; }
     if (ex.rf_status() !== 0) { ex.rf_farm_apply(); droneStepCount = 0; }
-    const st = stepDroneTick();
+    const st = stepDroneTick(performance.now(), true);
     telemetry.emit('sandbox_step', { pc: ex.rf_pc(), status: st });
     capturePopup(performance.now());
     const wdir = ex.rf_last_wrap();
@@ -5007,6 +5148,12 @@ async function boot() {
     else renderAll();
   };
   $('rf-code-apply-text')?.addEventListener('click', applyCodeText);
+  $('rf-sel-macro-btn')?.addEventListener('click', convertSelectionToMacro);
+  $('rf-sel-macro-clear')?.addEventListener('click', () => { clearBlockSelection(); renderProgram(); });
+  $('rf-sel-macro-name')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); convertSelectionToMacro(); }
+    else if (e.key === 'Escape') { clearBlockSelection(); renderProgram(); }
+  });
   $('rf-code-ta')?.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault();
