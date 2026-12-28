@@ -657,6 +657,8 @@ body {
 :root[data-theme="focus"] #brief details {
   border: 1px solid var(--nk-border);
   background: var(--nk-input);
+  max-width: none;
+  width: 100%;
 }
 
 :root[data-theme="soft"] #brief details > summary,

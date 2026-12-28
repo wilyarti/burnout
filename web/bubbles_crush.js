@@ -1,4 +1,4 @@
-/* BURNOUT: Bubble Crush — 60fps Canvas Renderer, Milkdrop Visualizer, Winamp Voice/FX Synth,
+/* BURNOUT: Bubble Crush — 60fps Canvas Renderer, Milkdrop Visualizer, Winamp FX Synth,
  * Dockable Desktop Panels, Saga Road Map & Controller.
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
  * Strict CSP: zero inline HTML styles/scripts, zero innerHTML. */
@@ -42,10 +42,10 @@ const CMD_SHORT = {
 };
 
 const LLAMA_DROPS = [
-  { voice: "Bubble Crush! It really whips the llama's ass!", stamp: "🦙 WHIPS THE LLAMA'S ASS!" },
-  { voice: "Winamp mode engaged! It really whips the llama's ass!", stamp: "🦙 WINAMP OVERDRIVE!" },
-  { voice: "Maximum overclock! Whipping the llama's ass at sixty frames per second!", stamp: "⚡ 60 FPS LLAMA WHIP!" },
-  { voice: "Register overflow! Sweet llama mercy!", stamp: "🦙 REGISTER OVERFLOW!" },
+  { stamp: "🦙 WHIPS THE LLAMA'S ASS!" },
+  { stamp: "🦙 WINAMP OVERDRIVE!" },
+  { stamp: "⚡ 60 FPS LLAMA WHIP!" },
+  { stamp: "🦙 REGISTER OVERFLOW!" },
 ];
 
 /* ---------- Progress & Panel Layout Persistence ---------- */
@@ -60,7 +60,6 @@ function loadSave() {
         clearedCount: d.clearedCount | 0,
         winStreak: Math.max(0, d.winStreak | 0),
         soundOn: d.soundOn !== false,
-        voiceOn: d.voiceOn !== false,
         milkdropOn: d.milkdropOn !== false,
         theme: getSavedTheme(normalizeTheme(d.theme, 'pastel')),
       };
@@ -72,7 +71,6 @@ function loadSave() {
     clearedCount: 0,
     winStreak: 0,
     soundOn: true,
-    voiceOn: true,
     milkdropOn: true,
     theme: getSavedTheme('pastel'),
   };
@@ -345,27 +343,8 @@ function playFanfare() {
   });
 }
 
-/* ---------- Winamp / Arcade Voice Announcer (Web Speech API + Live Ticker) ---------- */
-let cachedVoice = null;
-let lastVoiceTs = 0;
-let lastVoicePrio = 0;
+/* ---------- Winamp Live Ticker & Llama Hype FX ---------- */
 let llamaDropIdx = 0;
-
-function pickBestVoice() {
-  if (!('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  if (!voices.length) return null;
-  return voices.find((v) => /en[-_](US|GB|AU)/i.test(v.lang) && /(google|natural|david|mark|alex|daniel|samantha|aria|guy)/i.test(v.name))
-    || voices.find((v) => /^en/i.test(v.lang))
-    || voices[0];
-}
-
-if ('speechSynthesis' in window) {
-  cachedVoice = pickBestVoice();
-  window.speechSynthesis.addEventListener?.('voiceschanged', () => {
-    cachedVoice = pickBestVoice();
-  });
-}
 
 function setWinampTicker(text, hypeMs = 2400) {
   const el = $('bc-winamp-ticker');
@@ -375,31 +354,7 @@ function setWinampTicker(text, hypeMs = 2400) {
   if (fxPanel) fxPanel.classList.add('is-hype');
 }
 
-function speakHype(phrase, { pitch = 0.92, rate = 1.10, prio = 1, ticker = '' } = {}) {
-  const now = performance.now();
-  if (ticker || phrase) setWinampTicker(ticker || phrase, prio >= 3 ? 3400 : 2200);
-  if (!save.soundOn || !save.voiceOn) return;
-  if (!('speechSynthesis' in window)) return;
-  if (prio < lastVoicePrio && (now - lastVoiceTs) < 1600) return;
-  if (prio === lastVoicePrio && (now - lastVoiceTs) < 700) return;
-
-  lastVoiceTs = now;
-  lastVoicePrio = prio;
-  try {
-    window.speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(phrase);
-    if (!cachedVoice) cachedVoice = pickBestVoice();
-    if (cachedVoice) u.voice = cachedVoice;
-    u.rate = rate;
-    u.pitch = pitch;
-    u.volume = 1.0;
-    u.onend = () => { lastVoicePrio = 0; };
-    u.onerror = () => { lastVoicePrio = 0; };
-    window.speechSynthesis.speak(u);
-  } catch (_) {}
-}
-
-function triggerLlamaEvent(stampText, voiceLine, { heavy = true } = {}) {
+function triggerLlamaEvent(stampText, { heavy = true } = {}) {
   playLlamaWhip();
   playAirhorn(heavy ? 3 : 1);
   if (heavy) playBassDrop();
@@ -409,7 +364,7 @@ function triggerLlamaEvent(stampText, voiceLine, { heavy = true } = {}) {
   triggerShake(heavy ? 11 : 7, 320);
   fireConfettiCannons();
   llamaBanner = { text: stampText, start: performance.now(), dur: 1900 };
-  speakHype(voiceLine, { pitch: 0.84, rate: 1.08, prio: 4, ticker: stampText });
+  setWinampTicker(stampText, 3400);
 }
 
 /* ---------- Game & Visual State ---------- */
@@ -1064,7 +1019,7 @@ async function playSteps(steps) {
       addParticles((st.c + 0.5) * cellPx, (st.r + 0.5) * cellPx, '#FDE047', 20, false, true);
       addFlash((st.c + 0.5) * cellPx, (st.r + 0.5) * cellPx, 115);
       triggerCallout(st.cmd.toUpperCase() + '! ✨');
-      speakHype(`${st.cmd}!`, { pitch: 1.04, rate: 1.15, prio: 1, ticker: `COMMAND: ${st.cmd.toUpperCase()}` });
+      setWinampTicker(`COMMAND: ${st.cmd.toUpperCase()}`, 2200);
       await sleep(170);
     } else if (st.type === 'fever_trigger') {
       playFeverSound();
@@ -1074,9 +1029,7 @@ async function playSteps(steps) {
       edgeColor = '#FACC15';
       triggerShake(11, 300);
       triggerCallout('🔥 OVERCLOCK FEVER 2×!');
-      speakHype('Overclock fever! Double score! Turn it up to eleven!', {
-        pitch: 0.90, rate: 1.12, prio: 3, ticker: '🔥 OVERCLOCK FEVER 2× · TURN IT UP TO 11!',
-      });
+      setWinampTicker('🔥 OVERCLOCK FEVER 2× · TURN IT UP TO 11!', 3400);
       for (const g of (st.gifts || [])) {
         const gx = (g.c + 0.5) * cellPx;
         const gy = (g.r + 0.5) * cellPx;
@@ -1132,27 +1085,24 @@ async function playSteps(steps) {
         }
       }
 
-      /* Winamp Combo Voice & Hype FX Escalation */
+      /* Winamp Combo Hype FX Escalation */
       if (hadSupernova) {
-        triggerLlamaEvent('🌌 SUPERNOVA · LLAMA POWER!', "Supernova! Total annihilation! Bubble Crush whips the llama's ass!", { heavy: true });
+        triggerLlamaEvent('🌌 SUPERNOVA · LLAMA POWER!', { heavy: true });
       } else if (st.cascade >= 5) {
-        triggerLlamaEvent(`🦙 ${st.cascade}× GODLIKE · WHIPS THE LLAMA'S ASS!`, "Unstoppable! Godlike overclock! It really whips the llama's ass!", { heavy: true });
+        triggerLlamaEvent(`🦙 ${st.cascade}× GODLIKE · WHIPS THE LLAMA'S ASS!`, { heavy: true });
       } else if (st.cascade === 4) {
-        triggerLlamaEvent("🦙 4× DIVINE · WHIPS THE LLAMA'S ASS!", "Divine! Bubble Crush really whips the llama's ass!", { heavy: true });
+        triggerLlamaEvent("🦙 4× DIVINE · WHIPS THE LLAMA'S ASS!", { heavy: true });
       } else if (st.cascade === 3) {
         playRecordScratch();
         edgePulse = Math.max(edgePulse, 0.72);
         edgeColor = '#A855F7';
-        const lines = ['Triple crush! Delicious!', 'Three X combo! Heating up!'];
-        speakHype(lines[(st.points | 0) % lines.length], { pitch: 0.96, rate: 1.12, prio: 2, ticker: '🔥 3× TRIPLE CRUSH COMBO!' });
+        setWinampTicker('🔥 3× TRIPLE CRUSH COMBO!', 2200);
       } else if (st.cascade === 2) {
         edgePulse = Math.max(edgePulse, 0.45);
         edgeColor = '#00D4FF';
-        const lines = ['Double crunch!', 'Combo two! Nice!'];
-        speakHype(lines[(st.points | 0) % lines.length], { pitch: 1.02, rate: 1.14, prio: 1, ticker: '⚡ 2× DOUBLE CRUNCH!' });
+        setWinampTicker('⚡ 2× DOUBLE CRUNCH!', 2200);
       } else if ((st.popped && st.popped.length >= 5) || bigHit) {
-        const lines = ['Sweet!', 'Tasty!', 'Crispy bits!'];
-        speakHype(lines[(st.points | 0) % lines.length], { pitch: 1.06, rate: 1.14, prio: 1, ticker: '✨ BIG MATCH!' });
+        setWinampTicker('✨ BIG MATCH!', 2200);
       }
 
       for (const p of (st.popped || [])) {
@@ -1180,7 +1130,7 @@ async function playSteps(steps) {
     } else if (st.type === 'shuffle') {
       playRecordScratch();
       triggerCallout('SHUFFLE! 🎲');
-      speakHype('Remix! Shuffling the board!', { pitch: 1.0, rate: 1.12, prio: 2, ticker: '🎲 DJ REMIX SHUFFLE!' });
+      setWinampTicker('🎲 DJ REMIX SHUFFLE!', 2200);
       await sleep(420);
     } else if (st.type === 'sugar_crush') {
       triggerCallout('OVERCLOCK CRUSH! 💖');
@@ -1193,7 +1143,7 @@ async function playSteps(steps) {
     } else if (st.type === 'win') {
       playFanfare();
       fireConfettiCannons();
-      speakHype('Stage cleared! Llama certified!', { pitch: 0.94, rate: 1.08, prio: 3, ticker: '🏆 STAGE CLEARED · LLAMA CERTIFIED!' });
+      setWinampTicker('🏆 STAGE CLEARED · LLAMA CERTIFIED!', 3400);
       handleStageWin(st.stars);
     } else if (st.type === 'lose') {
       handleStageLose();
@@ -1989,11 +1939,6 @@ function syncAudioFxButtons() {
   $('bc-sound-btn').textContent = save.soundOn ? '🔊' : '🔇';
   const fxBtn = $('bc-fx-btn');
   if (fxBtn) fxBtn.setAttribute('aria-pressed', String(save.milkdropOn));
-  const voiceBtn = $('bc-voice-btn');
-  if (voiceBtn) {
-    voiceBtn.setAttribute('aria-pressed', String(save.voiceOn));
-    voiceBtn.textContent = save.voiceOn ? '🗣️ Voice' : '🔇 Voice';
-  }
 }
 $('bc-map-toggle').addEventListener('click', () => showMap($('bc-map-view').hidden));
 $('bc-open-map-btn').addEventListener('click', () => showMap(true));
@@ -2014,7 +1959,6 @@ $('bc-chill-btn').addEventListener('click', () => {
 });
 $('bc-sound-btn').addEventListener('click', () => {
   save.soundOn = !save.soundOn;
-  if (!save.soundOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
   writeSave(save);
   syncAudioFxButtons();
 });
@@ -2023,17 +1967,11 @@ $('bc-fx-btn')?.addEventListener('click', () => {
   writeSave(save);
   syncAudioFxButtons();
 });
-$('bc-voice-btn')?.addEventListener('click', () => {
-  save.voiceOn = !save.voiceOn;
-  if (!save.voiceOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
-  writeSave(save);
-  syncAudioFxButtons();
-});
 $('bc-llama-btn')?.addEventListener('click', () => {
   ensureAudio();
   const drop = LLAMA_DROPS[llamaDropIdx % LLAMA_DROPS.length];
   llamaDropIdx++;
-  triggerLlamaEvent(drop.stamp, drop.voice, { heavy: true });
+  triggerLlamaEvent(drop.stamp, { heavy: true });
   triggerCallout('🦙 WINAMP MODE!');
 });
 $('bc-modal-replay').addEventListener('click', () => startStage(curStage));

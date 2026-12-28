@@ -304,23 +304,15 @@ function drawGateSchematic(canvas, state) {
     ctx.restore();
   }
 
-  // Empty-state blueprint hint in center when 0 gates wired
+  // Empty-state dashed workspace frame when 0 gates wired (label drawn after wires so traces never cut through text)
+  const emptyBx = leftX + inBoxW + 20;
+  const emptyBw = Math.max(80, rightX - emptyBx - 20);
   if (ng === 0) {
     ctx.save();
     ctx.setLineDash([5, 5]);
     ctx.strokeStyle = muted;
     ctx.lineWidth = 1.2;
-    const bx = leftX + inBoxW + 20;
-    const bw = Math.max(80, rightX - bx - 20);
-    ctx.strokeRect(bx, 38, bw, cssH - 76);
-    ctx.setLineDash([]);
-    ctx.fillStyle = muted;
-    ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('Add XOR, AND, OR gates below', bx + bw / 2, cssH / 2 - 10);
-    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(nInputs === 2 ? 'Tap A or B to toggle 0 / 1' : 'Tap A, B, or Cin to toggle 0 / 1', bx + bw / 2, cssH / 2 + 12);
+    ctx.strokeRect(emptyBx, 38, emptyBw, cssH - 76);
     ctx.restore();
   }
 
@@ -339,6 +331,30 @@ function drawGateSchematic(canvas, state) {
     const src = wireOut[o.wire];
     if (src) drawWire(src.x, src.y, rightX, o.cy, sel.w[o.wire] || 0, src.col, outCol, true);
   });
+
+  // Draw empty-state hint on an opaque backdrop pill so direct input->output wires never clash with text
+  if (ng === 0) {
+    ctx.save();
+    const cx = emptyBx + emptyBw / 2;
+    const cy = cssH - 60;
+    const line1 = 'Add XOR, AND, OR gates below';
+    const line2 = nInputs === 2 ? 'Tap A or B to toggle 0 / 1' : 'Tap A, B, or Cin to toggle 0 / 1';
+    ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+    const w1 = ctx.measureText(line1).width;
+    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    const w2 = ctx.measureText(line2).width;
+    const pillW = Math.min(emptyBw - 16, Math.max(w1, w2) + 20);
+    ctx.fillStyle = bg;
+    ctx.fillRect(cx - pillW / 2, cy - 18, pillW, 38);
+    ctx.fillStyle = muted;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText(line1, cx, cy - 7);
+    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    ctx.fillText(line2, cx, cy + 10);
+    ctx.restore();
+  }
 
   // Draw junction dots at fanout > 1 sources
   for (let wIdx = 0; wIdx < wireOut.length; wIdx++) {
@@ -655,7 +671,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
 
     // Compact 1-line goal spec + quick gate reference strip
     wrap.append(h('div', 'ga-goal mono', chal.goal));
-    wrap.append(h('div', 'dim small mono', 'Gate rules:  AND = 1 iff both 1   ·   OR = 1 if either 1   ·   XOR = 1 iff inputs differ'));
+    wrap.append(h('div', 'dim small mono', 'Gate rules:  AND = 1 when both are 1   ·   OR = 1 when either is 1   ·   XOR = 1 when inputs differ'));
 
     // 2. Interactive Logic Gate Schematic Canvas
     const schemBox = h('div', 'ga-schem-wrap');
@@ -768,7 +784,9 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     root.replaceChildren(wrap);
 
     // Draw the live schematic canvas after DOM attachment so clientWidth is measured accurately
-    const isDark = (document.documentElement.dataset.theme || '').toLowerCase() === 'dark';
+    const dt = (document.documentElement.dataset.theme || '').toLowerCase();
+    const bt = (document.documentElement.dataset.burnoutTheme || '').toLowerCase();
+    const isDark = dt === 'dark' || dt === 'focus' || dt === 'neon' || bt === 'nuklear' || bt === 'synthwave' || bt === 'dracula';
     const inputHits = drawGateSchematic(canvas, { gates, outSum, outCout, sel, sumPassCount, coutPassCount, dark: isDark, chal });
 
     // Allow clicking A, B, or Cin directly on the schematic to toggle input bits live
