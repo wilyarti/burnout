@@ -1443,17 +1443,19 @@ a.btn {
   padding: 3px 8px;
   font-size: 12px;
   font-weight: 700;
-  border: 1px solid var(--edge3, #cbd5e1);
+  border: 1px solid var(--edge2, #cbd5e1);
   background: var(--surf, #f8fafc);
-  color: var(--ink, #1e293b);
+  color: var(--fg, var(--ink, #1e293b));
   border-radius: 0;
 }
 .ga-pill.ok {
   border-color: #16a34a;
-  background: rgba(22, 163, 74, 0.12);
+  background: rgba(22, 163, 74, 0.14);
   color: #15803d;
 }
-:root[data-theme="dark"] .ga-pill.ok { color: #4ade80; }
+:root[data-theme="dark"] .ga-pill.ok,
+:root[data-theme="focus"] .ga-pill.ok,
+:root[data-theme="neon"] .ga-pill.ok { color: #4ade80; border-color: #4ade80; }
 .ga-mini { min-height: 28px; padding: 2px 10px; font-size: 12px; }
 
 .ga-schem-wrap {
@@ -1463,8 +1465,10 @@ a.btn {
   border-radius: 0;
   overflow: hidden;
 }
-:root[data-theme="dark"] .ga-schem-wrap {
-  border-color: #2b354a;
+:root[data-theme="dark"] .ga-schem-wrap,
+:root[data-theme="focus"] .ga-schem-wrap,
+:root[data-theme="neon"] .ga-schem-wrap {
+  border-color: var(--edge2, #2b354a);
   background: #111620;
 }
 .ga-schem-canvas {
@@ -1504,20 +1508,27 @@ a.btn {
 .ga-tt tbody tr.is-ok { background: rgba(22, 163, 74, 0.08); }
 .ga-tt tbody tr.is-bad { background: rgba(220, 38, 38, 0.07); }
 .ga-tt tbody tr.is-sel {
-  outline: 2px solid #2563eb;
+  outline: 2px solid var(--nk-accent-border, #2563eb);
   outline-offset: -2px;
   font-weight: 700;
 }
 .ga-tt tbody tr.is-ok td:last-child { color: #16a34a; font-weight: 700; }
 .ga-tt tbody tr.is-bad td:last-child { color: #dc2626; font-weight: 700; }
+:root[data-theme="dark"] .ga-tt tbody tr.is-ok td:last-child,
+:root[data-theme="focus"] .ga-tt tbody tr.is-ok td:last-child,
+:root[data-theme="neon"] .ga-tt tbody tr.is-ok td:last-child { color: #4ade80; }
+:root[data-theme="dark"] .ga-tt tbody tr.is-bad td:last-child,
+:root[data-theme="focus"] .ga-tt tbody tr.is-bad td:last-child,
+:root[data-theme="neon"] .ga-tt tbody tr.is-bad td:last-child { color: #f87171; }
 
 /* Compact Full Adder Gate Builder controls */
 .ga-goal {
-  font-size: 0.78rem;
-  color: var(--muted, #64748b);
-  padding: 4px 8px;
-  border-radius: 6px;
-  background: rgba(148, 163, 184, 0.10);
+  font-size: 0.82rem;
+  color: var(--fg, var(--muted, #334155));
+  padding: 6px 10px;
+  border-radius: 0;
+  border: 1px solid var(--edge2, rgba(148, 163, 184, 0.3));
+  background: var(--surf2, rgba(148, 163, 184, 0.12));
 }
 .ga-pick-grid {
   display: grid;
@@ -1535,17 +1546,30 @@ a.btn {
   min-width: 0;
   padding: 7px 8px;
   font-size: 0.82rem;
-  border-radius: 6px;
-  border: 1px solid var(--border, #cbd5e1);
-  background: var(--panel, #ffffff);
-  color: var(--ink, #0f172a);
+  border-radius: 0;
+  border: 1px solid var(--edge2, var(--border, #cbd5e1));
+  background: var(--surf, var(--panel, #ffffff));
+  color: var(--fg, var(--ink, #0f172a));
 }
-:root[data-theme="dark"] .ga-select {
-  background: #1b2436;
-  border-color: #334155;
-  color: #e2e8f0;
+:root[data-theme="dark"] .ga-select,
+:root[data-theme="focus"] .ga-select,
+:root[data-theme="neon"] .ga-select {
+  background: var(--nk-input, #1f2327);
+  border-color: var(--nk-border, #3e454d);
+  color: var(--nk-text, #d6dce2);
+}
+:root[data-theme="dark"] .ga-select option,
+:root[data-theme="focus"] .ga-select option,
+:root[data-theme="neon"] .ga-select option {
+  background: var(--nk-panel, #2c3136);
+  color: var(--nk-text, #d6dce2);
 }
 .ga-lbl.ga-ok {
   color: #16a34a;
   font-weight: 700;
+}
+:root[data-theme="dark"] .ga-lbl.ga-ok,
+:root[data-theme="focus"] .ga-lbl.ga-ok,
+:root[data-theme="neon"] .ga-lbl.ga-ok {
+  color: #4ade80;
 }
