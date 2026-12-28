@@ -18,9 +18,9 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261224.275"></script>
 <link rel="stylesheet" href="nk.css?v=20261224.275">
-<link rel="stylesheet" href="refresh.css?v=20261228.331">
+<link rel="stylesheet" href="refresh.css?v=20261229.335">
 <link rel="stylesheet" href="themes.css?v=20261224.275">
-<script type="module" src="refresh.js?v=20261229.334"></script>
+<script type="module" src="refresh.js?v=20261229.335"></script>
 <script type="module" src="auth_badge.js?v=20261228.329"></script>
 </head>
 <body>
@@ -338,6 +338,13 @@
         <div class="mt-prog-head">
           <strong>🔧 Hardware Bus Drivers</strong>
           <button id="rf-i2c-btn" class="rf-btn" type="button">Open I2C / SPI / UART</button>
+        </div>
+      </div>
+      <div class="rf-tree-box rf-adv-launch-box">
+        <div class="mt-prog-head">
+          <strong>🧠 Advanced Pointer &amp; ASM Track</strong>
+          <span id="rf-adv-lab-count" class="mono rf-tab-pill">0/15 CLEARED</span>
+          <button id="rf-adv-lab-btn" class="rf-btn rf-primary" type="button">Open Advanced Lab</button>
         </div>
       </div>
       <details id="rf-mt-addr-details" class="mt-addr-details">
@@ -929,6 +936,24 @@
       <button id="rf-guide-prev" class="rf-btn" type="button">◀ Prev</button>
       <span id="rf-guide-page" class="mono rf-guide-page">1 / 8</span>
       <button id="rf-guide-next" class="rf-btn rf-primary" type="button">Next ▶</button>
+    </div>
+  </div>
+</div>
+
+<div id="rf-adv-lab" class="rf-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="rf-adv-title">
+  <div class="rf-sheet-card rf-adv-card">
+    <div class="rf-sheet-head">
+      <strong id="rf-adv-title">🧠 Advanced Pointer &amp; Assembler Lab (15 Exercises)</strong>
+      <button id="rf-adv-close" class="rf-btn" type="button">Close</button>
+    </div>
+    <div class="rf-adv-layout">
+      <nav id="rf-adv-nav" class="rf-adv-nav" aria-label="Advanced assembly exercises"></nav>
+      <section id="rf-adv-body" class="rf-adv-body" aria-live="polite"></section>
+    </div>
+    <div class="rf-sheet-foot rf-guide-foot">
+      <button id="rf-adv-prev" class="rf-btn" type="button">◀ Prev</button>
+      <span id="rf-adv-page" class="mono rf-guide-page">1 / 15</span>
+      <button id="rf-adv-next" class="rf-btn rf-primary" type="button">Next ▶</button>
     </div>
   </div>
 </div>
