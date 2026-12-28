@@ -127,6 +127,26 @@ const PALETTE_LOOP_OPS = [
   { op: 19, label: 'ret',  tip: 'ret — Return from subroutine',             rd: 0,  rs1: 1,  rs2: 0,  imm: 0,    insnGroup: 7 },
 ];
 
+// Focused per-stage ops & register pools for loop stages (rid 6..12) so mobile palettes stay compact.
+const STAGE_FOCUS_OPS = {
+  6:  ['lw', 'xori', 'sw', 'addi', 'bne'],
+  7:  ['lw', 'andi', 'sw', 'addi', 'bne'],
+  8:  ['lw', 'srli', 'sw', 'addi', 'bne'],
+  9:  ['lw', 'xor', 'sw', 'addi', 'bne'],
+  10: ['lbu', 'beq', 'lw', 'xor', 'sw', 'addi', 'bne'],
+  11: ['li', 'andi', 'slli', 'add', 'lw', 'and', 'sw', 'addi', 'blt', 'bne'],
+  12: ['lw', 'xor', 'sw', 'addi', 'bne', 'jal', 'ret'],
+};
+const STAGE_REG_POOLS = {
+  6:  [5, 10, 12, 0],                        // t0, a0, a2, x0
+  7:  [5, 10, 12, 0],                        // t0, a0, a2, x0
+  8:  [5, 10, 12, 0],                        // t0, a0, a2, x0
+  9:  [5, 6, 10, 12, 14, 0],                 // t0, t1, a0, a2, a4, x0
+  10: [5, 6, 10, 11, 12, 14, 0],             // t0, t1, a0, a1, a2, a4, x0
+  11: [5, 6, 7, 28, 10, 12, 14, 0],          // t0..t3, a0, a2, a4, x0
+  12: [5, 6, 10, 12, 14, 15, 0, 1],          // t0, t1, a0, a2, a4, a5, x0, ra
+};
+
 const h = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -706,6 +726,7 @@ export function createMemTreeController({
   let lastRunTone = '';
   let lastLoopHint = false;
   let mtInsertAt = -1;
+  let showAllOps = false;
   let activePcLine = 0;
   let pcSweepTimer = 0;
   let sandboxStepIdx = -1; // -1 = show final state after executing program; >=0 = inspect specific step
@@ -743,6 +764,7 @@ export function createMemTreeController({
     stopPcSweep();
     activePcLine = 0;
     mtInsertAt = -1;
+    showAllOps = false;
     invalidImmErrors.clear();
     ex.mt_w_prog_clear();
   }
@@ -1953,7 +1975,7 @@ export function createMemTreeController({
           ? [10] // single-register stage: only a0 (active bit/nibble/byte)
           : (rid === 4 || rid === 5)
             ? [5, 10] // Non-loop RAM R/W: t0 (temp byte) & a0 (RAM base address)
-            : [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1];
+            : (STAGE_REG_POOLS[rid] || [10, 11, 12, 14, 15, 5, 6, 7, 28, 0, 1]);
         const unitLbl = STAGE_UNIT_NAMES[rid] || 'byte';
         const regRoleTip = (r) => {
           const nm = REG_LABELS[r] || `x${r}`;
@@ -2294,11 +2316,18 @@ export function createMemTreeController({
 
       // Instruction Palette (locked ops open their Chapter lesson + quiz modal — zero Byte cost!)
       const pal = h('div', 'mt-pal');
+      const reqIgMask = ex.mt_w_reg_req_ig_mask ? (ex.mt_w_reg_req_ig_mask(rid) | 1) : 0xFF;
+      const focusLabels = STAGE_FOCUS_OPS[rid] || null;
+      const canFilterLoop = rid >= 6 && rid <= 12;
       const activePalette = rid <= 3
         ? PALETTE_SINGLE_OPS.filter((it) => rid >= (it.minRid ?? 0))
         : (rid === 4 || rid === 5)
           ? PALETTE_CELL_RW_OPS
-          : PALETTE_LOOP_OPS;
+          : (showAllOps || !canFilterLoop)
+            ? PALETTE_LOOP_OPS
+            : (focusLabels
+                ? PALETTE_LOOP_OPS.filter((it) => focusLabels.includes(it.label))
+                : PALETTE_LOOP_OPS.filter((it) => (reqIgMask & (1 << it.insnGroup)) !== 0));
       for (const item of activePalette) {
         const unlocked = ex.mt_w_op_unlocked(item.op) === 1;
         const btn = h('button', 'rf-sbtn mono' + (unlocked ? '' : ' is-locked') + (item.label === 'nop' ? ' mt-op-nop' : ''));
@@ -2326,6 +2355,16 @@ export function createMemTreeController({
           render();
         });
         pal.appendChild(btn);
+      }
+      if (canFilterLoop) {
+        const moreBtn = h('button', 'rf-sbtn mono', showAllOps ? '− Less' : '+ All');
+        moreBtn.type = 'button';
+        moreBtn.title = showAllOps ? 'Show only ops needed for this stage' : 'Show all 20 RV32I loop instructions';
+        moreBtn.addEventListener('click', () => {
+          showAllOps = !showAllOps;
+          render();
+        });
+        pal.appendChild(moreBtn);
       }
       progWrap.appendChild(pal);
 
