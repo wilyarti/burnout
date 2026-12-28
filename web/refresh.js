@@ -300,20 +300,22 @@ let canvasCssW = 0, canvasCssH = 0;
 let workspace = null;
 let telemetry = null;
 let libUi = null;
-// Animated 2D Bot Sprite Sheet (9x6 grid of 128x128 frames: Idle, Move, Repair, Bump, Stressed, Happy)
+// Animated 2D Bot Sprite Sheet (9x8 grid of 128x128 frames: Idle, Move, Repair, Bump, Stressed, Happy, Scan, Compute)
 const BOT_CELL = 128;
 const BOT_ROWS = [
   { row: 0, frames: 9, fps: 8 },  // 0: idle
   { row: 1, frames: 9, fps: 12 }, // 1: move
-  { row: 2, frames: 9, fps: 14 }, // 2: repair
-  { row: 3, frames: 6, fps: 12 }, // 3: bump / blocked
+  { row: 2, frames: 9, fps: 14 }, // 2: repair / mine
+  { row: 3, frames: 6, fps: 12 }, // 3: bump / blocked / short
   { row: 4, frames: 9, fps: 11 }, // 4: stressed / hot
   { row: 5, frames: 9, fps: 11 }, // 5: happy / relaxed
+  { row: 6, frames: 9, fps: 15 }, // 6: scan / sense (LW MMIO)
+  { row: 7, frames: 9, fps: 15 }, // 7: compute / branch / jump
 ];
 const botImg = new Image();
 let botImgReady = false;
 botImg.onload = () => { botImgReady = true; if (ex) renderCanvas(); };
-botImg.src = 'assets/bot_sheet.webp?v=20261216.43';
+botImg.src = 'assets/bot_sheet.webp?v=20261228.325';
 
 // Raster 8x2 DRAM Cell Tileset (128x128 per tile: Row 0 = unpowered, Row 1 = charged, Col 7 = glitch)
 const TILE_CELL = 128;
@@ -414,111 +416,100 @@ function setStepPill(x, y, label, color, nowTs, durMs = 520) {
 }
 
 function recordStepAnimation(info, nowTs) {
-  const { op, rd, rs1, imm, pcBefore, pcAfter, x0, y0, x1, y1, ore0, ttl1, dudHit, bumped, rdVal } = info;
-  const dirNames = ['↑N', '→E', '↓S', '←W'];
-  const brNames = { 6: 'BEQ', 7: 'BNE', 8: 'BLT', 9: 'BGE' };
-  const padPc = (p) => String(p).padStart(2, '0');
+  const { op, rs1, imm, pcBefore, pcAfter, x0, y0, x1, y1, ore0, ttl1, dudHit, bumped, rdVal } = info;
+  const brOps = (op >= 6 && op <= 9);
   const fastScale = (running && fast) ? 0.6 : 1;
 
-  // 1. Glitch bump
+  // 1. Glitch bump (raster row 3: bump/shock)
   if (bumped) {
     const dir = ex.rf_drone_dir ? ex.rf_drone_dir() : 1;
+    triggerBotAnim(3, Math.round(520 * fastScale), nowTs);
     bumpAnim = { x: x0, y: y0, dir, startTs: nowTs, durMs: Math.round(240 * fastScale) };
     pushStepVfx({ kind: 'short', x: x0, y: y0, color: '#FB7185', startTs: nowTs, durMs: Math.round(360 * fastScale) });
-    setStepPill(x0, y0, 'BLOCKED', '#FB7185', nowTs, Math.round(520 * fastScale));
+    setStepPill(x0, y0, 'MOVE', '#FB7185', nowTs, Math.round(440 * fastScale));
     return;
   }
 
-  // 2. Movement (SW MOVE or ARM post-index)
+  // 2. Movement (SW MOVE or ARM post-index -> raster row 1: move + MOVE pill)
   const moved = (x1 !== x0 || y1 !== y0) || (op === 5 && rs1 === 3 && imm === 0);
   if (moved) {
     const dir = ex.rf_drone_dir ? ex.rf_drone_dir() : 1;
     const wrapped = Math.abs(x1 - x0) > 1 || Math.abs(y1 - y0) > 1;
+    triggerBotAnim(1, Math.round(380 * fastScale), nowTs);
     if (!wrapped && (x1 !== x0 || y1 !== y0)) {
       moveAnim = { fromX: x0, fromY: y0, toX: x1, toY: y1, dir, startTs: nowTs, durMs: Math.round(150 * fastScale) };
     }
     pushStepVfx({ kind: 'trail', x: x0, y: y0, x1, y1, dir, color: '#38BDF8', startTs: nowTs, durMs: Math.round(260 * fastScale) });
-    setStepPill(x1, y1, `${wrapped ? 'WRAP' : 'MOVE'} ${dirNames[dir & 3]}`, '#38BDF8', nowTs, Math.round(420 * fastScale));
+    setStepPill(x1, y1, 'MOVE', '#38BDF8', nowTs, Math.round(420 * fastScale));
     if (op === 5 && rs1 === 3 && imm === 0) return;
   }
 
-  // 3. REPAIR pulse (SW REPAIR)
+  // 3. Mine / Repair pulse (SW REPAIR -> raster row 2: repair or row 3: short + MINE pill)
   if (op === 5 && rs1 === 3 && imm === 4) {
     if (dudHit) {
+      triggerBotAnim(3, Math.round(520 * fastScale), nowTs);
       pushStepVfx({ kind: 'short', x: x1, y: y1, color: '#EF4444', startTs: nowTs, durMs: Math.round(440 * fastScale) });
-      setStepPill(x1, y1, 'SHORT -4B!', '#FB7185', nowTs, Math.round(620 * fastScale));
+      setStepPill(x1, y1, 'MINE', '#FB7185', nowTs, Math.round(520 * fastScale));
     } else if (ore0 === 4) {
       const lit = ttl1 > 0;
+      triggerBotAnim(2, Math.round(420 * fastScale), nowTs);
       pushStepVfx({ kind: 'repair', x: x1, y: y1, color: lit ? '#C084FC' : '#F472B6', startTs: nowTs, durMs: Math.round(340 * fastScale) });
-      setStepPill(x1, y1, lit ? 'TOGGLE ON' : 'TOGGLE OFF', lit ? '#C084FC' : '#F472B6', nowTs, Math.round(520 * fastScale));
+      setStepPill(x1, y1, 'MINE', lit ? '#C084FC' : '#F472B6', nowTs, Math.round(460 * fastScale));
     } else if (ore0 === 1 && ttl1 === 0) {
+      triggerBotAnim(2, Math.round(420 * fastScale), nowTs);
       pushStepVfx({ kind: 'repair', x: x1, y: y1, color: '#FB923C', startTs: nowTs, durMs: Math.round(340 * fastScale) });
-      setStepPill(x1, y1, 'DEEP 1/2', '#FB923C', nowTs, Math.round(520 * fastScale));
+      setStepPill(x1, y1, 'MINE', '#FB923C', nowTs, Math.round(460 * fastScale));
     } else {
+      triggerBotAnim(2, Math.round(420 * fastScale), nowTs);
       pushStepVfx({ kind: 'repair', x: x1, y: y1, color: '#22D3EE', startTs: nowTs, durMs: Math.round(340 * fastScale) });
-      setStepPill(x1, y1, 'REPAIR ⚡', '#22D3EE', nowTs, Math.round(480 * fastScale));
+      setStepPill(x1, y1, 'MINE', '#22D3EE', nowTs, Math.round(460 * fastScale));
     }
     return;
   }
 
-  // 4. MMIO Sensor Read (LW rd, MMIO(gp))
+  // 4. MMIO Sensor Read (LW rd, MMIO(gp) -> raster row 6: scan + radar sweep, no text pill)
   if (op === 4 && rs1 === 3) {
-    let label = `LW → ${rdVal}`;
-    let color = '#38BDF8';
+    let color = '#22D3EE';
     if (imm === 24) {
       const o = ORES[rdVal] || ORES[0];
       color = `rgb(${o.rgb[0]},${o.rgb[1]},${o.rgb[2]})`;
-      label = `CELL → ${rdVal} ${o.name}`;
     } else if (imm === 8) {
-      if (rdVal === 0xFFFFFFFF) { label = 'SENSE → SHORT'; color = '#FB7185'; }
-      else if (rdVal > 0) { label = 'SENSE → ON'; color = '#4ADE80'; }
-      else { label = 'SENSE → OFF'; color = '#94A3B8'; }
-    } else if (imm === 12) { label = `TICKS → ${rdVal}`; color = '#FBBF24'; }
-    else if (imm === 16) { label = `POSX → ${rdVal}`; color = '#60A5FA'; }
-    else if (imm === 20) { label = `MASK → 0x${(rdVal & 0xFF).toString(16).toUpperCase().padStart(2, '0')}`; color = '#A78BFA'; }
-    else if (imm === 28) { label = `VAL → ${rdVal}`; color = '#FACC15'; }
-    else if (imm === 48) { label = `MOVED → ${rdVal}`; color = '#34D399'; }
-    else if (imm === 52) { label = `SCAN → 0x${(rdVal & 0xF).toString(16).toUpperCase()}`; color = '#22D3EE'; }
-    else if (imm === 56) { label = `STRESS → ${rdVal}%`; color = rdVal >= 75 ? '#FB7185' : '#FBBF24'; }
+      color = rdVal === 0xFFFFFFFF ? '#FB7185' : (rdVal > 0 ? '#4ADE80' : '#94A3B8');
+    }
+    triggerBotAnim(6, Math.round(460 * fastScale), nowTs);
     pushStepVfx({ kind: 'scan', x: x1, y: y1, color, startTs: nowTs, durMs: Math.round(340 * fastScale) });
-    setStepPill(x1, y1, label, color, nowTs, Math.round(560 * fastScale));
     return;
   }
 
-  // 5. Conditional Branches (BEQ/BNE/BLT/BGE)
-  if (op in brNames) {
+  // 5. Conditional Branches (BEQ/BNE/BLT/BGE -> raster row 7: compute/branch, no text pill)
+  if (brOps) {
     const taken = pcAfter !== ((pcBefore + 4) >>> 0);
-    const mnem = brNames[op];
     const color = taken ? '#4ADE80' : '#94A3B8';
+    triggerBotAnim(7, Math.round((taken ? 460 : 300) * fastScale), nowTs);
     pushStepVfx({ kind: 'branch', x: x1, y: y1, taken, isLoop: taken && pcAfter <= pcBefore, color, startTs: nowTs, durMs: Math.round((taken ? 320 : 180) * fastScale) });
-    setStepPill(x1, y1, taken ? `${mnem} ✓ →${padPc(pcAfter)}` : `${mnem} ✗`, color, nowTs, Math.round((taken ? 520 : 340) * fastScale));
     return;
   }
 
-  // 6. Unconditional Jumps (J/JAL/JALR)
+  // 6. Unconditional Jumps (J/JAL/JALR -> raster row 7: compute/branch, no text pill)
   if (op === 10 || op === 11 || op === 17) {
     const isLoop = pcAfter <= pcBefore;
     const color = isLoop ? '#FACC15' : '#818CF8';
-    const tag = op === 10 ? 'CALL' : op === 17 ? 'RET' : (isLoop ? 'LOOP' : 'J');
+    triggerBotAnim(7, Math.round(380 * fastScale), nowTs);
     pushStepVfx({ kind: 'jump', x: x1, y: y1, isLoop, color, startTs: nowTs, durMs: Math.round(280 * fastScale) });
-    setStepPill(x1, y1, `${tag} ${isLoop ? '↺' : '→'}${padPc(pcAfter)}`, color, nowTs, Math.round(440 * fastScale));
     return;
   }
 
-  // 7. ALU / Immediate (LI, ADDI, ADD, SUB, bitwise)
+  // 7. ALU / Immediate (LI, ADDI, ADD, SUB, bitwise -> raster row 7: compute, no text pill)
   if (op <= 3 || (op >= 12 && op <= 16)) {
-    const color = '#FBBF24';
-    const signedVal = (rdVal | 0);
-    const label = rd > 0 ? `${regName(rd)} ← ${signedVal}` : 'NOP';
-    pushStepVfx({ kind: 'alu', x: x1, y: y1, color, startTs: nowTs, durMs: Math.round(220 * fastScale) });
-    setStepPill(x1, y1, label, color, nowTs, Math.round(420 * fastScale));
+    triggerBotAnim(7, Math.round(320 * fastScale), nowTs);
+    pushStepVfx({ kind: 'alu', x: x1, y: y1, color: '#FBBF24', startTs: nowTs, durMs: Math.round(220 * fastScale) });
     return;
   }
 
   // 8. Other SW (TURN / GPIO / SPI / UART / BANK / RAM)
   if (op === 5) {
+    triggerBotAnim(7, Math.round(320 * fastScale), nowTs);
     pushStepVfx({ kind: 'alu', x: x1, y: y1, color: '#38BDF8', startTs: nowTs, durMs: Math.round(240 * fastScale) });
-    setStepPill(x1, y1, `SW [${imm}]`, '#38BDF8', nowTs, Math.round(420 * fastScale));
   }
 }
 
