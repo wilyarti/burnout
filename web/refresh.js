@@ -6,8 +6,8 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
-import { createMemTreeController } from './refresh_memtree.js?v=20261227.322';
-import { queueCloudSave } from './cloud_auth.js?v=20261227.322';
+import { createMemTreeController } from './refresh_memtree.js?v=20261228.328';
+import { queueCloudSave } from './cloud_auth.js?v=20261228.328';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -379,6 +379,7 @@ let bumpAnim = null;
 const stepVfx = [];
 let stepPill = null;
 let cycleClearAnim = null;
+let cycleClearHoldUntil = 0;
 let animPumpId = 0;
 
 function clearStepAnims() {
@@ -387,6 +388,7 @@ function clearStepAnims() {
   stepVfx.length = 0;
   stepPill = null;
   cycleClearAnim = null;
+  cycleClearHoldUntil = 0;
 }
 
 function hasActiveCanvasAnim(nowTs) {
@@ -901,7 +903,8 @@ function stepDroneTick(nowTs = performance.now(), isManualStep = false) {
     const cTicks = ex.rf_last_cycle_ticks ? ex.rf_last_cycle_ticks() : 0;
     const cNum = Math.max(1, (ex.rf_cycle_num ? ex.rf_cycle_num() : 2) - 1);
     cycleClearAnim = { startTs: nowTs, payout, eff, ticks: cTicks, num: cNum };
-    triggerBotAnim(5, 900, nowTs);
+    cycleClearHoldUntil = nowTs + 1500;
+    triggerBotAnim(5, 2000, nowTs);
     showBanner(`✅ Full Refresh #${cNum}! ${eff}% eff (${cTicks}t) → +${payout} B`, true);
   }
   const x1 = ex.rf_drone_x(), y1 = ex.rf_drone_y();
@@ -962,7 +965,7 @@ function saveProgress() {
     const blocks = droneBlocks.map((b) => (b.kind === 'macro'
       ? { kind: 'macro', name: b.name }
       : { kind: 'op', op: b.op, rd: b.rd, rs1: b.rs1, rs2: b.rs2, imm: b.imm }));
-    saveKey(STORAGE_KEY, { words, prog, blocks, paused: userPaused });
+    saveKey(STORAGE_KEY, { words, prog, blocks, paused: userPaused, savedAt: Date.now() });
     queueCloudSave();
   } catch {}
 }
@@ -1132,6 +1135,11 @@ function capturePopup(ts) {
 
 function runLoop(ts) {
   if (!running) { rafId = 0; return; }
+  if (cycleClearHoldUntil && ts < cycleClearHoldUntil) {
+    renderCanvas(ts);
+    rafId = requestAnimationFrame(runLoop);
+    return;
+  }
   const inRom = ex.rf_pc() >= 256;
   const spdLv = ex.rf_upg_level(0);
   const mult = 1 + spdLv * 0.75;
@@ -1161,6 +1169,7 @@ function runLoop(ts) {
         if (memTree) memTree.syncExternalBytes(true);
       }
       if (st !== 0) break;
+      if (cycleClearHoldUntil && ts < cycleClearHoldUntil) break;
       if (inRom && ex.rf_pc() < 256) break;
       if (!inRom && lastStepWasVerb) {
         verbsDone++;
@@ -1797,28 +1806,36 @@ function renderCanvas(nowTs = performance.now()) {
     ctx.stroke();
   }
 
-  /* Pass 4.5: Full Refresh Cycle celebration flash */
+  /* Pass 4.5: Full Refresh Cycle celebration bloom (2.4s total, 1.5s lit-board hold) */
   if (cycleClearAnim) {
-    const age = (nowTs - cycleClearAnim.startTs) / 950;
+    const age = (nowTs - cycleClearAnim.startTs) / 2400;
     if (age >= 1) {
       cycleClearAnim = null;
     } else {
-      const alpha = age < 0.25 ? (age / 0.25) : Math.max(0, (1 - age) / 0.75);
+      const alpha = age < 0.12 ? (age / 0.12) : (age < 0.70 ? 1 : Math.max(0, (1 - age) / 0.30));
+      const pulse = 0.85 + 0.15 * Math.sin(age * Math.PI * 5);
       const gridW = w * side + (w - 1) * gap;
       const gridH = hh * side + (hh - 1) * gap;
       ctx.save();
-      ctx.globalAlpha = alpha * 0.85;
+      // Soft emerald bloom wash across the completed board
+      ctx.globalAlpha = alpha * 0.16 * pulse;
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.roundRect(startX - 4, startY - 4, gridW + 8, gridH + 8, rad + 4);
+      ctx.fill();
+
+      ctx.globalAlpha = alpha * 0.92 * pulse;
       ctx.strokeStyle = '#4ADE80';
       ctx.shadowColor = '#22C55E';
-      ctx.shadowBlur = 16;
-      ctx.lineWidth = 3.5;
+      ctx.shadowBlur = 22 * pulse;
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.roundRect(startX - 4, startY - 4, gridW + 8, gridH + 8, rad + 4);
       ctx.stroke();
 
       const msg = `FULL REFRESH #${cycleClearAnim.num} · ${cycleClearAnim.eff}% EFF · +${cycleClearAnim.payout} B`;
       const cx = startX + gridW / 2;
-      const cy = startY + gridH / 2 - age * 14;
+      const cy = startY + gridH / 2 - age * 18;
       const fpx = Math.max(11, Math.min(15, Math.round(gridW * 0.036)));
       ctx.shadowBlur = 0;
       ctx.globalAlpha = Math.min(1, alpha * 1.15);
