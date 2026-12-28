@@ -41,6 +41,11 @@ export function createRefreshWorkspace({
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
 
   // ---------------- 1. 2D Pan & Zoom Camera ----------------
+  let initialFollowBot = true;
+  try {
+    const rawPrefs = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || 'null');
+    if (rawPrefs && typeof rawPrefs.followBot === 'boolean') initialFollowBot = rawPrefs.followBot;
+  } catch {}
   const cam = {
     x: 0,
     y: 0,
@@ -48,12 +53,34 @@ export function createRefreshWorkspace({
     minZoom: 0.45,
     maxZoom: 3.2,
     selectedTile: null,
+    followBot: initialFollowBot,
+    isDragging: false,
   };
   let boardMetrics = { cw: 320, ch: 320, startX: 0, startY: 0, side: 32, gap: 4, w: 1, h: 1 };
 
   const zoomPctEl = document.getElementById('rf-zoom-pct');
+  const followBtnEl = document.getElementById('rf-cam-follow');
   const updateZoomReadout = () => {
     if (zoomPctEl) zoomPctEl.textContent = Math.round(cam.zoom * 100) + '%';
+  };
+  const updateFollowBtn = () => {
+    if (!followBtnEl) return;
+    followBtnEl.setAttribute('aria-pressed', cam.followBot ? 'true' : 'false');
+    followBtnEl.title = cam.followBot
+      ? 'Following robot when zoomed (tap to unlock pan)'
+      : 'Robot camera follow off (tap to follow robot when zoomed)';
+  };
+  const setFollowBot = (on, persist = true) => {
+    cam.followBot = Boolean(on);
+    updateFollowBtn();
+    if (persist) {
+      try {
+        const cur = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || '{}') || {};
+        cur.followBot = cam.followBot;
+        localStorage.setItem(UI_PREFS_KEY, JSON.stringify(cur));
+      } catch {}
+    }
+    emit('camera_follow', { followBot: cam.followBot });
   };
 
   function setZoom(nextZoom, anchorX, anchorY) {
@@ -119,6 +146,7 @@ export function createRefreshWorkspace({
         dragStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
         dragged = false;
       } else if (ptrs.size === 2) {
+        cam.isDragging = true;
         const [a, b] = Array.from(ptrs.values());
         pinchStartDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
         pinchStartZoom = cam.zoom;
@@ -135,6 +163,8 @@ export function createRefreshWorkspace({
         const dy = e.clientY - dragStart.y;
         if (Math.hypot(dx, dy) > 5) dragged = true;
         if (dragged) {
+          cam.isDragging = true;
+          if (cam.followBot) setFollowBot(false, false);
           cam.x = dragStart.cx + dx;
           cam.y = dragStart.cy + dy;
         }
@@ -170,6 +200,7 @@ export function createRefreshWorkspace({
       } else if (ptrs.size === 0) {
         dragStart = null;
         pinchMid = null;
+        cam.isDragging = false;
       }
     };
     canvas.addEventListener('pointerup', endPtr);
@@ -183,7 +214,11 @@ export function createRefreshWorkspace({
   }
 
   document.getElementById('rf-zoom-fit')?.addEventListener('click', resetView);
+  if (followBtnEl) {
+    followBtnEl.addEventListener('click', () => setFollowBot(!cam.followBot, true));
+  }
   updateZoomReadout();
+  updateFollowBtn();
 
   // ---------------- 2. Single Flat View-State & Nuklear Renderer (Issue #91) ----------------
   let savedPrefs = {};
@@ -624,6 +659,7 @@ export function createRefreshWorkspace({
 
   return {
     getCamera: () => cam,
+    setFollowBot,
     setBoardMetrics: (m) => { boardMetrics = m; },
     resetView,
     getUi,

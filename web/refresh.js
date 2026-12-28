@@ -5,7 +5,7 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261221.215';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261228.330';
 import { createMemTreeController } from './refresh_memtree.js?v=20261228.329';
 import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261228.329';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
@@ -380,6 +380,7 @@ const stepVfx = [];
 let stepPill = null;
 let cycleClearAnim = null;
 let cycleClearHoldUntil = 0;
+let camFollowEasing = false;
 let animPumpId = 0;
 
 function clearStepAnims() {
@@ -392,7 +393,7 @@ function clearStepAnims() {
 }
 
 function hasActiveCanvasAnim(nowTs) {
-  if (wrapAnim || moveAnim || bumpAnim || cycleClearAnim || popups.length > 0 || stepVfx.length > 0) return true;
+  if (camFollowEasing || wrapAnim || moveAnim || bumpAnim || cycleClearAnim || popups.length > 0 || stepVfx.length > 0) return true;
   if (stepPill && nowTs < stepPill.startTs + stepPill.durMs) return true;
   return false;
 }
@@ -1485,26 +1486,6 @@ function renderCanvas(nowTs = performance.now()) {
   ctx.fillStyle = st.bg;
   ctx.fillRect(0, 0, cw, ch);
 
-  const cam = workspace ? workspace.getCamera() : { x: 0, y: 0, zoom: 1, selectedTile: null };
-  // Subtle spatial blueprint grid that pans & zooms with the 2D board
-  ctx.save();
-  const bgStep = Math.max(16, Math.round(36 * cam.zoom));
-  const offX = (((cw / 2 + cam.x) % bgStep) + bgStep) % bgStep;
-  const offY = (((ch / 2 + cam.y) % bgStep) + bgStep) % bgStep;
-  ctx.strokeStyle = st.grid;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let gx = offX; gx < cw; gx += bgStep) { ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); }
-  for (let gy = offY; gy < ch; gy += bgStep) { ctx.moveTo(0, gy); ctx.lineTo(cw, gy); }
-  ctx.stroke();
-  ctx.restore();
-
-  // Apply 2D camera transform
-  ctx.save();
-  ctx.translate(cw / 2 + cam.x, ch / 2 + cam.y);
-  ctx.scale(cam.zoom, cam.zoom);
-  ctx.translate(-cw / 2, -ch / 2);
-
   const w = ex.rf_w(), hh = ex.rf_h();
   const isDesktop = window.innerWidth >= 900;
   let visBottom = ch;
@@ -1529,6 +1510,57 @@ function renderCanvas(nowTs = performance.now()) {
   const startX = Math.floor((cw - gridW) / 2);
   const startY = Math.floor((visBottom - gridH) / 2) + 7;
   if (workspace) workspace.setBoardMetrics({ cw, ch, startX, startY, side, gap, w, h: hh });
+
+  const cam = workspace ? workspace.getCamera() : { x: 0, y: 0, zoom: 1, selectedTile: null, followBot: false, isDragging: false };
+  // Default-on smooth robot camera follow when zoomed in (great for mobile zoomed view)
+  camFollowEasing = false;
+  if (cam.followBot && cam.zoom > 1.05 && !cam.isDragging) {
+    let bx = ex.rf_drone_x();
+    let by = ex.rf_drone_y();
+    if (moveAnim && moveAnim.dur > 0) {
+      const mt = Math.max(0, Math.min(1, (nowTs - moveAnim.startTs) / moveAnim.dur));
+      const ease = 1 - Math.pow(1 - mt, 3);
+      if (Math.abs(moveAnim.toX - moveAnim.fromX) <= 1 && Math.abs(moveAnim.toY - moveAnim.fromY) <= 1) {
+        bx = moveAnim.fromX + (moveAnim.toX - moveAnim.fromX) * ease;
+        by = moveAnim.fromY + (moveAnim.toY - moveAnim.fromY) * ease;
+      }
+    }
+    const robotWx = startX + bx * (side + gap) + side / 2;
+    const robotWy = startY + by * (side + gap) + side / 2;
+    const targetCamX = (cw / 2 - robotWx) * cam.zoom;
+    const targetCamY = (visBottom / 2 - ch / 2) + (ch / 2 - robotWy) * cam.zoom;
+    const dx = targetCamX - cam.x;
+    const dy = targetCamY - cam.y;
+    if (Math.hypot(dx, dy) > 0.75) {
+      const alpha = 0.22;
+      cam.x += dx * alpha;
+      cam.y += dy * alpha;
+      camFollowEasing = true;
+      if (!running) ensureAnimPump();
+    } else {
+      cam.x = targetCamX;
+      cam.y = targetCamY;
+    }
+  }
+
+  // Subtle spatial blueprint grid that pans & zooms with the 2D board
+  ctx.save();
+  const bgStep = Math.max(16, Math.round(36 * cam.zoom));
+  const offX = (((cw / 2 + cam.x) % bgStep) + bgStep) % bgStep;
+  const offY = (((ch / 2 + cam.y) % bgStep) + bgStep) % bgStep;
+  ctx.strokeStyle = st.grid;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = offX; gx < cw; gx += bgStep) { ctx.moveTo(gx, 0); ctx.lineTo(gx, ch); }
+  for (let gy = offY; gy < ch; gy += bgStep) { ctx.moveTo(0, gy); ctx.lineTo(cw, gy); }
+  ctx.stroke();
+  ctx.restore();
+
+  // Apply 2D camera transform
+  ctx.save();
+  ctx.translate(cw / 2 + cam.x, ch / 2 + cam.y);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cw / 2, -ch / 2);
 
   // Flat Nuklear DRAM die tray matching active chrome
   const trayPad = w >= 8 ? 10 : 14;
