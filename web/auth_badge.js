@@ -3,7 +3,7 @@
 // falling back to local Shared Bytes when offline/signed out.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { authMe, initSyncLifecycle, syncPullDiff } from './cloud_auth.js?v=20261228.328';
+import { authMe, initSyncLifecycle, claimActiveSession } from './cloud_auth.js?v=20261228.329';
 import { getSharedBytes, syncAuthoritativeBytes } from './hub_economy.js?v=20261225.298';
 
 let serverBytes = null;
@@ -66,6 +66,41 @@ function initAccountLinks() {
   window.addEventListener('burnout:coins-update', onBalanceEvent);
   window.addEventListener('burnout:bytes-update', onBalanceEvent);
 
+  const showSupersededBar = (active) => {
+    let bar = document.getElementById('burnout-session-bar');
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = 'burnout-session-bar';
+      bar.className = 'rf-session-bar';
+      bar.setAttribute('role', 'status');
+      const msg = document.createElement('span');
+      msg.className = 'rf-session-msg';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'rf-btn rf-primary rf-btn-xs';
+      btn.textContent = 'Resume Here & Pull Latest';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Syncing…';
+        const res = await claimActiveSession({ pullAfter: true });
+        if (res && res.ok && bar) bar.remove();
+        else { btn.disabled = false; btn.textContent = 'Resume Here & Pull Latest'; }
+      });
+      bar.append(msg, btn);
+      document.body.prepend(bar);
+    }
+    const msgEl = bar.querySelector('.rf-session-msg');
+    const who = (active && active.device_label) ? active.device_label : 'another device';
+    if (msgEl) msgEl.textContent = `⏸ Sync paused — active session on ${who}.`;
+  };
+  window.addEventListener('burnout:session-superseded', (ev) => {
+    showSupersededBar(ev && ev.detail ? ev.detail.active : null);
+  });
+  window.addEventListener('burnout:session-claimed', () => {
+    const bar = document.getElementById('burnout-session-bar');
+    if (bar) bar.remove();
+  });
+
   initSyncLifecycle();
 
   authMe().then((user) => {
@@ -78,8 +113,8 @@ function initAccountLinks() {
       el.title = `Signed in as ${user.username} — open Account`;
     });
     fetchLiveBytes();
-    // Always check server manifest immediately on page load so newer cross-device state loads right away
-    syncPullDiff({ force: true });
+    // Claim active play lease for this device and immediately pull latest cloud state
+    claimActiveSession({ pullAfter: true });
   }).catch(() => {});
 }
 

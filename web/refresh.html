@@ -18,10 +18,10 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261224.275"></script>
 <link rel="stylesheet" href="nk.css?v=20261224.275">
-<link rel="stylesheet" href="refresh.css?v=20261228.326">
+<link rel="stylesheet" href="refresh.css?v=20261228.329">
 <link rel="stylesheet" href="themes.css?v=20261224.275">
-<script type="module" src="refresh.js?v=20261228.328"></script>
-<script type="module" src="auth_badge.js?v=20261228.328"></script>
+<script type="module" src="refresh.js?v=20261228.329"></script>
+<script type="module" src="auth_badge.js?v=20261228.329"></script>
 </head>
 <body>
 <main id="rf-app" class="rf-app">
@@ -160,6 +160,7 @@
         <div class="rf-tb-group">
           <button id="rf-code-text-btn" class="rf-btn rf-tb-btn" type="button" title="Toggle assembly text editor">⌨ Text</button>
           <button id="rf-dry-btn" class="rf-btn rf-tb-btn" type="button" title="Dry-run 16 ticks">🧪 16t</button>
+          <button id="rf-history-btn" class="rf-btn rf-tb-btn" type="button" title="Code history snapshots">↺ History</button>
         </div>
         <button id="rf-clear" class="rf-btn rf-tb-btn rf-danger rf-tb-clear" type="button" title="Clear program">🗑 Clear</button>
       </div>
@@ -880,6 +881,21 @@
       </div>
       <div id="rf-i2c-lib" class="rf-tree-box" hidden></div>
     </div>
+  </div>
+</div>
+
+<div id="rf-history-modal" class="rf-sheet" hidden>
+  <div class="rf-sheet-card rf-hist-card" role="dialog" aria-modal="true" aria-labelledby="rf-hist-title">
+    <div class="rf-sheet-head">
+      <h2 id="rf-hist-title">↺ Code History</h2>
+      <button id="rf-hist-close" class="rf-btn" type="button">Close</button>
+    </div>
+    <div class="rf-hist-save-row">
+      <input id="rf-hist-label" class="rf-sel-input mono" type="text" maxlength="80" placeholder="Optional snapshot label (e.g. Working 8x8 loop)…" aria-label="Snapshot label">
+      <button id="rf-hist-save-btn" class="rf-btn rf-primary rf-btn-xs" type="button">＋ Save Snapshot</button>
+    </div>
+    <div id="rf-hist-status" class="rf-hist-status muted"></div>
+    <div id="rf-hist-list" class="rf-hist-list"></div>
   </div>
 </div>
 

@@ -315,6 +315,31 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			UNIQUE KEY idx_gc_code (completion_code),
 			INDEX idx_gc_game (game_id, completed_at DESC)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS active_play_sessions (
+			user_id      INT UNSIGNED NOT NULL PRIMARY KEY,
+			device_id    VARCHAR(64) NOT NULL,
+			device_label VARCHAR(96) NOT NULL DEFAULT '',
+			claimed_at   BIGINT NOT NULL,
+			last_seen_at BIGINT NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
+		`CREATE TABLE IF NOT EXISTS code_snapshots (
+			id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+			user_id      INT UNSIGNED NOT NULL,
+			game_id      VARCHAR(32) NOT NULL DEFAULT 'refresh',
+			label        VARCHAR(96) NOT NULL DEFAULT '',
+			code_hash    CHAR(16) NOT NULL,
+			line_count   INT UNSIGNED NOT NULL DEFAULT 0,
+			preview      VARCHAR(240) NOT NULL DEFAULT '',
+			prog_json    MEDIUMTEXT NOT NULL,
+			blocks_json  MEDIUMTEXT NOT NULL,
+			device_label VARCHAR(96) NOT NULL DEFAULT '',
+			pinned       TINYINT(1) NOT NULL DEFAULT 0,
+			created_at   BIGINT NOT NULL,
+			INDEX idx_cs_user_time (user_id, game_id, created_at DESC),
+			UNIQUE KEY uniq_cs_user_hash (user_id, game_id, code_hash)
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 	}
 
 	for _, q := range stmts {
