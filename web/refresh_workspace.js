@@ -37,6 +37,7 @@ export function createRefreshWorkspace({
   onScreenChanged,
   onThemeChanged,
   onSheetChanged,
+  onCameraChange,
 }) {
   const emit = (kind, data) => { if (telemetry) telemetry.emit(kind, data); };
 
@@ -81,6 +82,7 @@ export function createRefreshWorkspace({
       } catch {}
     }
     emit('camera_follow', { followBot: cam.followBot });
+    if (onCameraChange) onCameraChange();
   };
 
   function setZoom(nextZoom, anchorX, anchorY) {
@@ -99,6 +101,7 @@ export function createRefreshWorkspace({
     }
     cam.zoom = z1;
     updateZoomReadout();
+    if (onCameraChange) onCameraChange();
   }
 
   function resetView() {
@@ -107,6 +110,7 @@ export function createRefreshWorkspace({
     cam.zoom = 1;
     updateZoomReadout();
     emit('camera_reset', {});
+    if (onCameraChange) onCameraChange();
   }
 
   function screenToTile(clientX, clientY) {
@@ -134,6 +138,9 @@ export function createRefreshWorkspace({
     const ptrs = new Map();
     let dragStart = null;
     let dragged = false;
+    let downTs = 0;
+    let lastPinchTs = 0;
+    let followPausedThisDrag = false;
     let pinchStartDist = 0;
     let pinchStartZoom = 1;
     let pinchMid = null;
@@ -145,8 +152,15 @@ export function createRefreshWorkspace({
       if (ptrs.size === 1) {
         dragStart = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y };
         dragged = false;
+        downTs = Date.now();
+        followPausedThisDrag = false;
       } else if (ptrs.size === 2) {
         cam.isDragging = true;
+        lastPinchTs = Date.now();
+        if (followPausedThisDrag) {
+          followPausedThisDrag = false;
+          setFollowBot(true, false);
+        }
         const [a, b] = Array.from(ptrs.values());
         pinchStartDist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
         pinchStartZoom = cam.zoom;
@@ -161,14 +175,22 @@ export function createRefreshWorkspace({
       if (ptrs.size === 1 && dragStart) {
         const dx = e.clientX - dragStart.x;
         const dy = e.clientY - dragStart.y;
-        if (Math.hypot(dx, dy) > 5) dragged = true;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 5) dragged = true;
         if (dragged) {
           cam.isDragging = true;
-          if (cam.followBot) setFollowBot(false, false);
+          const now = Date.now();
+          if (cam.followBot && dist > 24 && (now - downTs) > 150 && (now - lastPinchTs) > 400) {
+            followPausedThisDrag = true;
+            setFollowBot(false, false);
+          }
           cam.x = dragStart.cx + dx;
           cam.y = dragStart.cy + dy;
+          if (onCameraChange) onCameraChange();
         }
       } else if (ptrs.size === 2) {
+        cam.isDragging = true;
+        lastPinchTs = Date.now();
         const [a, b] = Array.from(ptrs.values());
         const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -201,6 +223,8 @@ export function createRefreshWorkspace({
         dragStart = null;
         pinchMid = null;
         cam.isDragging = false;
+        followPausedThisDrag = false;
+        if (onCameraChange) onCameraChange();
       }
     };
     canvas.addEventListener('pointerup', endPtr);
