@@ -633,11 +633,12 @@ html, body {
   color: #fde047;
 }
 .build-close-btn {
-  padding: 3px 9px;
-  font-size: 12px;
-  background: rgba(239, 68, 68, 0.22);
-  border-color: rgba(248, 113, 113, 0.5);
-  color: #fecaca;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 900;
+  background: linear-gradient(135deg, #ef4444, #dc2626);
+  border-color: #fca5a5;
+  color: #fff;
 }
 .build-toolbar {
   display: flex;
