@@ -7,7 +7,7 @@
  *  - 24 interactive dissection challenges (3 per module) + shared Bytes + Cloud sync
  *  - Zero innerHTML, zero inline styles (strict CSP). */
 
-import { fetchCloudProgress, queueCloudSave } from './cloud_auth.js?v=20261229.344';
+import { fetchCloudProgress, queueCloudSave } from './cloud_auth.js?v=20261229.345';
 import { earnSharedBytes, reportAsmPuzzleSolved } from './hub_economy.js?v=20261226.302';
 import { recordLevelUnlock, mountBayesStatusPill } from './bayes_engine.js?v=20261226.302';
 
