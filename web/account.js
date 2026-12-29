@@ -10,7 +10,7 @@ import {
   pullCloudSaves,
   pushAllLocalSaves,
   resetCloudAndLocalSaves,
-} from './cloud_auth.js?v=20261222.232';
+} from './cloud_auth.js?v=20261229.337';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(window.location.search);

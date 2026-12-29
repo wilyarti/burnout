@@ -21,7 +21,7 @@ web/core.wasm: $(SRC) $(HDRS)
 	$(CLANG) $(WASM_FLAGS) $(SRC) -o $@
 
 web/refresh.wasm: $(REF_SRC) $(HDRS)
-	$(CLANG) $(WASM_FLAGS) $(REF_SRC) -o $@
+	$(CLANG) $(WASM_FLAGS_256K) $(REF_SRC) -o $@
 
 web/chains.wasm: core/chains.c core/util.c core/chains.h core/util.h
 	$(CLANG) $(WASM_FLAGS) core/chains.c core/util.c -o $@
