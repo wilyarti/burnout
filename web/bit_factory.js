@@ -48,12 +48,12 @@
   function sfxUnlock() {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13), i * 60));
   }
-  function sfxStageUp() {
-    [440, 554.37, 659.25, 880, 1108.73, 1318.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.14), i * 65));
+  function sfxBridgeOpen() {
+    [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.14), i * 65));
   }
 
   /* =========================================================================
-     BINARY NUMBER & LOGIC CHIP TIERS (0/1 -> 2 -> 4 -> 8 -> 16 -> 32 -> 64 -> 255 -> 1KB)
+     BINARY NUMBER & LOGIC CHIP TIERS
      ========================================================================= */
   const BIT_DEF = {
     '0':     { label: '0',   sub: '0₂',     color: 0x38bdf8, text: '#e0f2fe', value: 2,    emissive: 0x0369a1, num: 0 },
@@ -83,70 +83,37 @@
   }
 
   /* =========================================================================
-     4 PLAYABLE FACTORY LEVELS (Distinct Floors, Spawners, Machines & Goals!)
+     4 CONNECTED ISLANDS (2x2 Layout Connected by Buildable 3D Bridges!)
      ========================================================================= */
-  const STAGES = [
+  const ISLAND_W = 22;
+  const ISLAND_D = 20;
+  const ISLANDS = [
     {
-      id: 0,
-      badge: 'LVL 1',
-      name: 'BIT SHED',
-      desc: 'Master raw 0 & 1 bits with NOT, AND, XOR gates and your first Shipper Bot.',
-      bgHex: 0x162033,
-      floorHex: '#243247',
-      gridHex: 'rgba(148, 163, 184, 0.14)',
-      spawnerKinds: ['0', '1'],
-      portalCost: 180,
-      mult: 1.0,
-      startCash: 15,
-      machines: ['notGate', 'andGate', 'xorGate', 'botShip'],
+      id: 0, badge: 'LVL 1', name: 'BIT SHED', cx: 0, cz: 0, mult: 1.0,
+      floorHex: '#25354c', gridHex: 'rgba(148, 163, 184, 0.16)', rimHex: 0x38bdf8,
+      desc: 'Starter island: raw 0 & 1 bits, NOT/AND/XOR gates, and Shipper Bot.',
+      unlocked: true,
     },
     {
-      id: 1,
-      badge: 'LVL 2',
-      name: 'BINARY MILL',
-      desc: 'Combine 1 + 1 into 2 (10₂), then Left-Shift (<< 1) to double 2 → 4 → 8 → 16!',
-      bgHex: 0x1f1926,
-      floorHex: '#33283d',
-      gridHex: 'rgba(251, 146, 60, 0.14)',
-      spawnerKinds: ['1', '1'],
-      portalCost: 1200,
-      mult: 1.5,
-      startCash: 60,
-      machines: ['adder', 'shifter', 'botShip', 'botFeed', 'ifBelt'],
+      id: 1, badge: 'LVL 2', name: 'BINARY MILL', cx: 28, cz: 0, mult: 1.5,
+      floorHex: '#352740', gridHex: 'rgba(251, 146, 60, 0.16)', rimHex: 0xf97316,
+      desc: 'Cross Bridge 1: Binary Adder (1+1=2), Left Shifter (<< 1), and Feeder Bot.',
+      unlocked: false,
     },
     {
-      id: 2,
-      badge: 'LVL 3',
-      name: 'BYTE MEGACORP',
-      desc: 'Start with 4s & 8s! Shift up to 64, pack 0xFF Byte Crates, and run a 3-robot floor.',
-      bgHex: 0x102124,
-      floorHex: '#1b3438',
-      gridHex: 'rgba(56, 189, 248, 0.16)',
-      spawnerKinds: ['num4', 'num8'],
-      portalCost: 9000,
-      mult: 2.25,
-      startCash: 280,
-      machines: ['shifter', 'bytePacker', 'botShip', 'botFeed', 'botShift'],
+      id: 2, badge: 'LVL 3', name: 'BYTE MEGACORP', cx: 28, cz: -26, mult: 2.25,
+      floorHex: '#19353a', gridHex: 'rgba(56, 189, 248, 0.18)', rimHex: 0x22d3ee,
+      desc: 'Cross Bridge 2: 4 & 8 spawners, Turbo Shifter up to 64, and 0xFF Byte Packer.',
+      unlocked: false,
     },
     {
-      id: 3,
-      badge: 'LVL 4',
-      name: 'QUANTUM CORE',
-      desc: 'Endgame turbo floor! Start with 16s & 32s, forge 1KB Server Cubes, and overclock infinitely.',
-      bgHex: 0x1e162e,
-      floorHex: '#2b1e44',
-      gridHex: 'rgba(250, 204, 21, 0.16)',
-      spawnerKinds: ['num16', 'num32'],
-      portalCost: 45000,
-      mult: 4.0,
-      startCash: 1200,
-      machines: ['shifter', 'bytePacker', 'kbForge', 'botShip', 'botFeed', 'botShift'],
+      id: 3, badge: 'LVL 4', name: 'QUANTUM CORE', cx: 0, cz: -26, mult: 4.0,
+      floorHex: '#2d1d46', gridHex: 'rgba(250, 204, 21, 0.18)', rimHex: 0xfacc15,
+      desc: 'Cross Bridge 3: 16 & 32 spawners, 1KB Server Forge, and Overclock ×2.',
+      unlocked: false,
     },
   ];
 
-  /* =========================================================================
-     CODEX RULES (14 REAL LOGIC & BINARY ARITHMETIC DISCOVERIES)
-     ========================================================================= */
   const LOGIC_RULES = [
     { id: 'NOT_0',   gate: 'NOT (!A)',        expr: '!0 = 1' },
     { id: 'NOT_1',   gate: 'NOT (!A)',        expr: '!1 = 0' },
@@ -165,16 +132,19 @@
   ];
 
   /* =========================================================================
-     THREE.JS SCENE & CAMERA
+     THREE.JS SCENE & ISOMETRIC CAMERA
      ========================================================================= */
   const canvas = document.getElementById('game-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x0f1a2b);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 140);
+  scene.fog = new THREE.Fog(0x0f1a2b, 48, 96);
+
+  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 160);
   const camOffset = new THREE.Vector3(17, 19.5, 17);
   camera.position.copy(camOffset);
   camera.lookAt(0, 0, 0);
@@ -194,23 +164,33 @@
   window.addEventListener('resize', resize);
   resize();
 
-  scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x334155, 0.84));
-  const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
-  dirLight.position.set(16, 30, 14);
+  scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.85));
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+  dirLight.position.set(22, 36, 18);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
-  const sd = 22;
+  const sd = 26;
   dirLight.shadow.camera.left = -sd;
   dirLight.shadow.camera.right = sd;
   dirLight.shadow.camera.top = sd;
   dirLight.shadow.camera.bottom = -sd;
   dirLight.shadow.camera.near = 2;
-  dirLight.shadow.camera.far = 75;
+  dirLight.shadow.camera.far = 90;
   dirLight.shadow.bias = -0.0005;
   scene.add(dirLight);
+  scene.add(dirLight.target);
+
+  // Subtle glowing water plane beneath the islands so gaps look like real chasms
+  const waterMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(180, 180),
+    new THREE.MeshStandardMaterial({ color: 0x0b1628, roughness: 0.45, metalness: 0.25 })
+  );
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.set(14, -1.65, -13);
+  scene.add(waterMesh);
 
   /* =========================================================================
-     TEXTURES & SHARED GEOMETRY
+     PROCEDURAL TEXTURES & SHARED GEOMETRY
      ========================================================================= */
   const bitTextureCache = {};
   function getBitMaterials(kind) {
@@ -219,8 +199,7 @@
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const g = c.getContext('2d');
-    const hex = '#' + def.color.toString(16).padStart(6, '0');
-    g.fillStyle = hex;
+    g.fillStyle = '#' + def.color.toString(16).padStart(6, '0');
     g.fillRect(0, 0, 128, 128);
     g.strokeStyle = 'rgba(255,255,255,0.48)';
     g.lineWidth = 10;
@@ -261,40 +240,137 @@
     g.fillRect(10, 10, 236, 236);
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(18, 18);
+    tex.repeat.set(14, 14);
     return tex;
   }
-
-  const BOUNDS = 12.2;
-  const floorMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(27, 1.4, 27), floorMat);
-  floor.position.y = -0.7;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 });
-  [
-    [27.5, 0.4, 0.4, 0, 0.14, -13.5],
-    [27.5, 0.4, 0.4, 0, 0.14,  13.5],
-    [0.4, 0.4, 27.5, -13.5, 0.14, 0],
-    [0.4, 0.4, 27.5,  13.5, 0.14, 0],
-  ].forEach(([w, h, d, x, y, z]) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rimMat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    scene.add(m);
-  });
 
   const bitGeo = new THREE.BoxGeometry(0.66, 0.46, 0.66);
   const coinGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 14);
   const coinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.55 });
-
   function createBitMesh(kind) {
     const m = new THREE.Mesh(bitGeo, getBitMaterials(kind));
     m.castShadow = true;
     m.receiveShadow = true;
     return m;
+  }
+
+  /* =========================================================================
+     BUILD THE 4 ISLANDS + 3 BUILDABLE BRIDGES
+     ========================================================================= */
+  const walkRects = [];
+  function addWalkRect(minX, maxX, minZ, maxZ) {
+    walkRects.push({ minX, maxX, minZ, maxZ });
+  }
+
+  function isPointWalkable(x, z) {
+    for (const r of walkRects) {
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
+    }
+    return false;
+  }
+
+  ISLANDS.forEach((isl) => {
+    const g = new THREE.Group();
+    g.position.set(isl.cx, 0, isl.cz);
+
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(ISLAND_W, 1.4, ISLAND_D),
+      new THREE.MeshStandardMaterial({ map: makeFloorTexture(isl.floorHex, isl.gridHex), roughness: 0.85 })
+    );
+    deck.position.y = -0.7;
+    deck.receiveShadow = true;
+    g.add(deck);
+
+    // Glowing colored edge trim
+    const trimMat = new THREE.MeshStandardMaterial({ color: isl.rimHex, emissive: isl.rimHex, emissiveIntensity: 0.25, roughness: 0.45 });
+    [
+      [ISLAND_W + 0.3, 0.24, 0.24, 0, 0.08, -ISLAND_D / 2],
+      [ISLAND_W + 0.3, 0.24, 0.24, 0, 0.08,  ISLAND_D / 2],
+      [0.24, 0.24, ISLAND_D + 0.3, -ISLAND_W / 2, 0.08, 0],
+      [0.24, 0.24, ISLAND_D + 0.3,  ISLAND_W / 2, 0.08, 0],
+    ].forEach(([w, h, d, x, y, z]) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), trimMat);
+      bar.position.set(x, y, z);
+      g.add(bar);
+    });
+
+    scene.add(g);
+    isl.group = g;
+    if (isl.unlocked) {
+      addWalkRect(isl.cx - ISLAND_W / 2 + 0.65, isl.cx + ISLAND_W / 2 - 0.65, isl.cz - ISLAND_D / 2 + 0.65, isl.cz + ISLAND_D / 2 - 0.65);
+    }
+  });
+
+  // Animated 3D Plank Bridge Builder
+  const bridges = [];
+  function createBridgeObject(cfg) {
+    // cfg: { x1, z1, x2, z2, colorHex }
+    const g = new THREE.Group();
+    const dx = cfg.x2 - cfg.x1;
+    const dz = cfg.z2 - cfg.z1;
+    const len = Math.hypot(dx, dz);
+    const planks = [];
+    const numPlanks = 7;
+    const isHoriz = Math.abs(dx) > Math.abs(dz);
+    const plankW = isHoriz ? (len / numPlanks) * 0.86 : 3.6;
+    const plankD = isHoriz ? 3.6 : (len / numPlanks) * 0.86;
+
+    const plankMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.2 });
+    const railMat = new THREE.MeshStandardMaterial({ color: cfg.colorHex, emissive: cfg.colorHex, emissiveIntensity: 0.55, roughness: 0.3 });
+
+    for (let i = 0; i < numPlanks; i++) {
+      const frac = (i + 0.5) / numPlanks;
+      const px = cfg.x1 + dx * frac;
+      const pz = cfg.z1 + dz * frac;
+      const pg = new THREE.Group();
+      pg.position.set(px, -0.1, pz);
+
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(plankW, 0.28, plankD), plankMat);
+      slab.receiveShadow = true;
+      slab.castShadow = true;
+      pg.add(slab);
+
+      // Glowing side rails on each plank
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? plankW : 0.16, 0.34, isHoriz ? 0.16 : plankD), railMat);
+      const r2 = r1.clone();
+      if (isHoriz) { r1.position.set(0, 0.24, -1.72); r2.position.set(0, 0.24, 1.72); }
+      else { r1.position.set(-1.72, 0.24, 0); r2.position.set(1.72, 0.24, 0); }
+      pg.add(r1, r2);
+
+      pg.scale.setScalar(0.001);
+      pg.visible = false;
+      g.add(pg);
+      planks.push({ group: pg, delay: i * 0.08, t: 0 });
+    }
+    scene.add(g);
+
+    const bObj = {
+      group: g, planks, open: false, opening: false, elapsed: 0,
+      walkRect: isHoriz
+        ? { minX: Math.min(cfg.x1, cfg.x2) - 1.2, maxX: Math.max(cfg.x1, cfg.x2) + 1.2, minZ: cfg.z1 - 1.55, maxZ: cfg.z1 + 1.55 }
+        : { minX: cfg.x1 - 1.55, maxX: cfg.x1 + 1.55, minZ: Math.min(cfg.z1, cfg.z2) - 1.2, maxZ: Math.max(cfg.z1, cfg.z2) + 1.2 },
+    };
+    bridges.push(bObj);
+    return bObj;
+  }
+
+  const bridge1to2 = createBridgeObject({ x1: 11, z1: 0, x2: 17, z2: 0, colorHex: 0xf97316 });
+  const bridge2to3 = createBridgeObject({ x1: 28, z1: -10, x2: 28, z2: -16, colorHex: 0x22d3ee });
+  const bridge3to4 = createBridgeObject({ x1: 17, z1: -26, x2: 11, z2: -26, colorHex: 0xfacc15 });
+
+  function openBridgeAndIsland(bridgeObj, islandId) {
+    bridgeObj.open = true;
+    bridgeObj.opening = true;
+    bridgeObj.elapsed = 0;
+    addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+
+    const isl = ISLANDS[islandId];
+    if (!isl.unlocked) {
+      isl.unlocked = true;
+      addWalkRect(isl.cx - ISLAND_W / 2 + 0.65, isl.cx + ISLAND_W / 2 - 0.65, isl.cz - ISLAND_D / 2 + 0.65, isl.cz + ISLAND_D / 2 - 0.65);
+    }
+    state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, islandId);
+    sfxBridgeOpen();
   }
 
   /* =========================================================================
@@ -373,10 +449,8 @@
     const earGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.14, 12);
     const earMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.3, metalness: 0.2 });
     const earL = new THREE.Mesh(earGeo, earMat);
-    earL.rotation.z = Math.PI / 2;
-    earL.position.set(-0.5, 0, 0);
-    const earR = earL.clone();
-    earR.position.x = 0.5;
+    earL.rotation.z = Math.PI / 2; earL.position.set(-0.5, 0, 0);
+    const earR = earL.clone(); earR.position.x = 0.5;
     headGroup.add(earL, earR);
 
     const visor = new THREE.Mesh(
@@ -388,10 +462,8 @@
 
     const eyeGeo = new THREE.BoxGeometry(0.14, 0.14, 0.05);
     const eyeMat = new THREE.MeshStandardMaterial({ color: eyeColor, emissive: eyeColor, emissiveIntensity: 1.0 });
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-0.16, 0.02, 0.46);
-    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeR.position.set(0.16, 0.02, 0.46);
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.16, 0.02, 0.46);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.16, 0.02, 0.46);
     headGroup.add(eyeL, eyeR);
 
     const antStem = new THREE.Mesh(
@@ -422,14 +494,12 @@
     const handGeo = new THREE.SphereGeometry(0.11, 10, 8);
     const handMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.35 });
 
-    const armL = new THREE.Group();
-    armL.position.set(-0.52, 0.16, 0);
+    const armL = new THREE.Group(); armL.position.set(-0.52, 0.16, 0);
     const aLM = new THREE.Mesh(armGeo, armMat); aLM.position.y = -0.18; aLM.castShadow = true;
     const hL = new THREE.Mesh(handGeo, handMat); hL.position.y = -0.44;
     armL.add(aLM, hL);
 
-    const armR = new THREE.Group();
-    armR.position.set(0.52, 0.16, 0);
+    const armR = new THREE.Group(); armR.position.set(0.52, 0.16, 0);
     const aRM = new THREE.Mesh(armGeo, armMat); aRM.position.y = -0.18; aRM.castShadow = true;
     const hR = new THREE.Mesh(handGeo, handMat); hR.position.y = -0.44;
     armR.add(aRM, hR);
@@ -440,14 +510,12 @@
     const footGeo = new THREE.BoxGeometry(0.24, 0.14, 0.34);
     const footMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.35 });
 
-    const legL = new THREE.Group();
-    legL.position.set(-0.21, 0.38, 0);
+    const legL = new THREE.Group(); legL.position.set(-0.21, 0.38, 0);
     const lM = new THREE.Mesh(legGeo, legMat); lM.position.y = -0.16;
     const fL = new THREE.Mesh(footGeo, footMat); fL.position.set(0, -0.32, 0.05); fL.castShadow = true;
     legL.add(lM, fL);
 
-    const legR = new THREE.Group();
-    legR.position.set(0.21, 0.38, 0);
+    const legR = new THREE.Group(); legR.position.set(0.21, 0.38, 0);
     const rM = new THREE.Mesh(legGeo, legMat); rM.position.y = -0.16;
     const fR = new THREE.Mesh(footGeo, footMat); fR.position.set(0, -0.32, 0.05); fR.castShadow = true;
     legR.add(rM, fR);
@@ -487,15 +555,12 @@
   }
 
   /* =========================================================================
-     DYNAMIC STAGE CONTAINER (Clears cleanly when switching Levels 1..4!)
+     HELPERS: PADS, LABELS, MACHINES, FLYING ITEMS
      ========================================================================= */
-  const stageGroup = new THREE.Group();
-  scene.add(stageGroup);
-
   const floatLayer = document.getElementById('float-layer');
-  let worldLabels = [];
-  let floatingTexts = [];
-  let flyItems = [];
+  const worldLabels = [];
+  const floatingTexts = [];
+  const flyItems = [];
   const tmpVec = new THREE.Vector3();
 
   function projectToScreen(worldPos) {
@@ -518,13 +583,9 @@
   function createWorldLabel(pos, title, sub, kindClass = '') {
     const el = document.createElement('div');
     el.className = 'pad-label' + (kindClass ? ' ' + kindClass : '');
-    const tNode = document.createElement('span');
-    tNode.textContent = title;
-    const sNode = document.createElement('span');
-    sNode.className = 'sub';
-    sNode.textContent = sub;
-    el.appendChild(tNode);
-    el.appendChild(sNode);
+    const tNode = document.createElement('span'); tNode.textContent = title;
+    const sNode = document.createElement('span'); sNode.className = 'sub'; sNode.textContent = sub;
+    el.appendChild(tNode); el.appendChild(sNode);
     floatLayer.appendChild(el);
     const obj = { el, tNode, sNode, pos: pos.clone(), visible: true };
     worldLabels.push(obj);
@@ -532,7 +593,7 @@
   }
 
   function launchFlyItem(mesh, startPos, targetPos, duration, arcHeight, onDone) {
-    stageGroup.add(mesh);
+    scene.add(mesh);
     flyItems.push({ mesh, start: startPos.clone(), end: targetPos.clone(), t: 0, dur: duration, arc: arcHeight, onDone });
   }
 
@@ -552,7 +613,7 @@
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.04;
     g.add(ring);
-    stageGroup.add(g);
+    scene.add(g);
     return { group: g, base, ring };
   }
 
@@ -565,12 +626,14 @@
     );
     bg.rotation.x = -Math.PI / 2;
     g.add(bg);
-    const fillMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
-    const fill = new THREE.Mesh(new THREE.RingGeometry(radius - 0.2, radius - 0.02, 32, 1, 0, 0.01), fillMat);
+    const fill = new THREE.Mesh(
+      new THREE.RingGeometry(radius - 0.2, radius - 0.02, 32, 1, 0, 0.01),
+      new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide })
+    );
     fill.rotation.x = -Math.PI / 2;
     fill.position.y = 0.01;
     g.add(fill);
-    stageGroup.add(g);
+    scene.add(g);
     return {
       group: g,
       setProgress(p) {
@@ -586,21 +649,18 @@
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const pedestal = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.45, 2.1),
+      new THREE.BoxGeometry(2.0, 0.44, 2.0),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
     );
-    pedestal.position.y = 0.225;
-    pedestal.castShadow = true;
-    pedestal.receiveShadow = true;
+    pedestal.position.y = 0.22; pedestal.castShadow = true; pedestal.receiveShadow = true;
     g.add(pedestal);
     const emitter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.78, 1.05, 16),
+      new THREE.CylinderGeometry(0.6, 0.76, 1.0, 16),
       new THREE.MeshStandardMaterial({ color: def.color, emissive: def.emissive, emissiveIntensity: 0.28, roughness: 0.28 })
     );
-    emitter.position.set(-0.55, 0.85, -0.55);
-    emitter.castShadow = true;
+    emitter.position.set(-0.5, 0.84, -0.5); emitter.castShadow = true;
     g.add(emitter);
-    stageGroup.add(g);
+    scene.add(g);
     return g;
   }
 
@@ -608,30 +668,26 @@
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(isDual ? 3.2 : 2.3, 1.35, 2.2),
+      new THREE.BoxGeometry(isDual ? 3.1 : 2.2, 1.32, 2.1),
       new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.34 })
     );
-    chassis.position.y = 0.68;
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
+    chassis.position.y = 0.66; chassis.castShadow = true; chassis.receiveShadow = true;
     g.add(chassis);
     const cap = new THREE.Mesh(
-      new THREE.BoxGeometry(isDual ? 2.5 : 1.7, 0.35, 1.6),
+      new THREE.BoxGeometry(isDual ? 2.4 : 1.65, 0.34, 1.5),
       new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.34, roughness: 0.25 })
     );
-    cap.position.y = 1.5;
-    cap.castShadow = true;
+    cap.position.y = 1.46; cap.castShadow = true;
     g.add(cap);
     const piston = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 0.7, 14),
+      new THREE.CylinderGeometry(0.3, 0.3, 0.68, 14),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 })
     );
-    piston.position.y = 1.85;
-    piston.castShadow = true;
+    piston.position.y = 1.82; piston.castShadow = true;
     g.add(piston);
     g.scale.setScalar(0.001);
     g.visible = false;
-    stageGroup.add(g);
+    scene.add(g);
     return { group: g, piston, popTime: 0 };
   }
 
@@ -639,43 +695,32 @@
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const deck = new THREE.Mesh(
-      new THREE.BoxGeometry(3.6, 0.32, 2.6),
+      new THREE.BoxGeometry(3.4, 0.32, 2.5),
       new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.45 })
     );
-    deck.position.y = 0.16;
-    deck.receiveShadow = true;
-    deck.castShadow = true;
+    deck.position.y = 0.16; deck.receiveShadow = true; deck.castShadow = true;
     g.add(deck);
-    const archL = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 2.0, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32 })
-    );
-    archL.position.set(-1.5, 1.15, -1.0);
-    archL.castShadow = true;
-    const archR = archL.clone();
-    archR.position.x = 1.5;
-    const bar = new THREE.Mesh(
-      new THREE.BoxGeometry(3.32, 0.34, 0.42),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.28, roughness: 0.28 })
-    );
-    bar.position.set(0, 2.15, -1.0);
-    bar.castShadow = true;
+    const archL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.9, 0.28), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32 }));
+    archL.position.set(-1.4, 1.1, -0.95); archL.castShadow = true;
+    const archR = archL.clone(); archR.position.x = 1.4;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.32, 0.4), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.28 }));
+    bar.position.set(0, 2.05, -0.95); bar.castShadow = true;
     g.add(archL, archR, bar);
-    stageGroup.add(g);
+    scene.add(g);
     return g;
   }
 
   /* =========================================================================
-     GLOBAL PERSISTENT STATE + PER-STAGE RUNTIME OBJECTS
+     GLOBAL STATE + WORLD ENTITIES (ALL 4 ISLANDS LIVE SIMULTANEOUSLY!)
      ========================================================================= */
   const state = {
-    stageIdx: 0,
-    maxUnlockedStage: 0,
-    prestigeMult: 1.0,
+    curIslandId: 0,
+    maxUnlockedIsland: 0,
+    overclockMult: 1.0,
     cash: 15,
-    stageEarned: 0,
+    totalEarned: 0,
     capacity: 6,
-    speed: 7.8,
+    speed: 8.0,
     upgradeLv: 1,
     spawnerLv: 1,
     hasMoved: false,
@@ -683,187 +728,63 @@
     botMode: 'auto',
     comboCount: 0,
     comboTimer: 0,
-    unlocks: {},
   };
 
-  function currentStage() { return STAGES[state.stageIdx]; }
-  function totalMult() { return currentStage().mult * state.prestigeMult; }
+  function currentIsland() { return ISLANDS[state.curIslandId]; }
+  function globalMult() { return ISLANDS[state.maxUnlockedIsland].mult * state.overclockMult; }
 
   const player = {
     char: createRobot({ bodyColor: 0x3b82f6, trimColor: 0x1d4ed8, eyeColor: 0x38bdf8, antennaColor: 0xfacc15, scale: 1.05 }),
-    pos: new THREE.Vector3(-2.8, 0, 4.4),
+    pos: new THREE.Vector3(-2.4, 0, 3.6),
     rotY: 0, walkCycle: 0, stack: [],
     pickupCooldown: 0, dropCooldown: 0, drainCooldown: 0,
   };
+  player.char.root.position.copy(player.pos);
 
-  const bots = [
-    { id: 'botShip',  role: 'ship',  active: false, char: createRobot({ bodyColor: 0x10b981, trimColor: 0x047857, eyeColor: 0xa7f3d0, antennaColor: 0xfacc15, scale: 0.88, hat: true }), pos: new THREE.Vector3(5.6, 0, 6.0),  rotY: 0, walkCycle: 0, stack: [], capacity: 5, speed: 6.6, cooldown: 0 },
-    { id: 'botFeed',  role: 'feed',  active: false, char: createRobot({ bodyColor: 0xf97316, trimColor: 0xc2410c, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.88, hat: true }), pos: new THREE.Vector3(-6.4, 0, -5.2), rotY: 0, walkCycle: 0, stack: [], capacity: 5, speed: 7.0, cooldown: 0 },
-    { id: 'botShift', role: 'shift', active: false, char: createRobot({ bodyColor: 0xa855f7, trimColor: 0x6b21a8, eyeColor: 0xf0abfc, antennaColor: 0xfde047, scale: 0.92, hat: true }), pos: new THREE.Vector3(7.6, 0, -1.2),  rotY: 0, walkCycle: 0, stack: [], capacity: 6, speed: 7.6, cooldown: 0 },
-  ];
+  const spawners = [];
+  const shipDocks = [];
+  const machines = [];
+  const unlockPads = [];
+  const bots = [];
 
-  // Runtime stage collections (rebuilt per level)
-  let spawners = [];
-  let shipDock = null;
-  let machines = {};
-  let unlockPads = [];
-  let portalPad = null;
+  function addSpawner(islandId, ox, oz, kind) {
+    const isl = ISLANDS[islandId];
+    const x = isl.cx + ox, z = isl.cz + oz;
+    const sp = {
+      islandId, kind,
+      pos: new THREE.Vector3(x, 0, z),
+      trayPos: new THREE.Vector3(x + 1.1, 0.35, z),
+      items: [], maxItems: 6, timer: 0, baseInterval: 0.92,
+    };
+    spawners.push(sp);
+    createSpawnerModel(x, z, kind);
+    createFloorPad(x + 1.1, z, 1.45, 0x1e293b, BIT_DEF[kind].color);
+    createWorldLabel(new THREE.Vector3(x, 1.7, z), `SPAWN ${BIT_DEF[kind].label}`, `${BIT_DEF[kind].sub} · $${BIT_DEF[kind].value}`);
 
-  function clearActorStack(actor) {
-    actor.stack.forEach((it) => scene.remove(it.mesh));
-    actor.stack = [];
+    for (let k = 0; k < 2; k++) {
+      const mesh = createBitMesh(kind);
+      mesh.position.set(sp.trayPos.x + ((k % 2) - 0.5) * 0.72, 0.34 + Math.floor(k / 2) * 0.48, sp.trayPos.z);
+      scene.add(mesh);
+      sp.items.push({ kind, mesh, ready: true });
+    }
   }
 
-  function loadStage(idx) {
-    state.stageIdx = idx;
-    const st = currentStage();
-
-    // Clear old stage meshes & labels
-    while (stageGroup.children.length > 0) stageGroup.remove(stageGroup.children[0]);
-    worldLabels.forEach((l) => l.el.remove());
-    floatingTexts.forEach((f) => f.el.remove());
-    worldLabels = [];
-    floatingTexts = [];
-    flyItems = [];
-    spawners = [];
-    machines = {};
-    unlockPads = [];
-    portalPad = null;
-
-    // Reset actors & stage economy
-    clearActorStack(player);
-    player.pos.set(-2.6, 0, 4.4);
-    player.rotY = 0;
-    bots.forEach((b) => {
-      clearActorStack(b);
-      b.active = false;
-      b.char.root.visible = false;
-    });
-
-    state.cash = st.startCash;
-    state.stageEarned = 0;
-    state.upgradeLv = 1;
-    state.spawnerLv = 1;
-    state.capacity = 6 + idx * 2;
-    state.speed = 7.8 + idx * 0.4;
-    state.unlocks = {};
-    state.comboCount = 0;
-    state.comboTimer = 0;
-    document.getElementById('bot-bar').classList.remove('visible');
-    document.getElementById('bot-count').textContent = '0';
-
-    // Theme the floor & background for this level
-    renderer.setClearColor(st.bgHex);
-    scene.fog = new THREE.Fog(st.bgHex, 42, 78);
-    if (floorMat.map) floorMat.map.dispose();
-    floorMat.map = makeFloorTexture(st.floorHex, st.gridHex);
-    floorMat.needsUpdate = true;
-
-    // Spawners
-    const spCoords = [[-7.2, 4.4], [-7.2, -1.2]];
-    st.spawnerKinds.forEach((kind, i) => {
-      const [sx, sz] = spCoords[i];
-      const sp = {
-        kind,
-        pos: new THREE.Vector3(sx, 0, sz),
-        trayPos: new THREE.Vector3(sx + 1.1, 0.35, sz),
-        items: [], maxItems: 6, timer: 0, baseInterval: 0.9,
-      };
-      spawners.push(sp);
-      createSpawnerModel(sx, sz, kind);
-      createFloorPad(sx + 1.1, sz, 1.5, 0x1e293b, BIT_DEF[kind].color);
-      createWorldLabel(new THREE.Vector3(sx, 1.75, sz), `SPAWN ${BIT_DEF[kind].label}`, `${BIT_DEF[kind].sub} · $${BIT_DEF[kind].value}`);
-
-      for (let k = 0; k < 3; k++) {
-        const mesh = createBitMesh(kind);
-        mesh.position.set(sp.trayPos.x + ((k % 2) - 0.5) * 0.72, 0.34 + Math.floor(k / 2) * 0.48, sp.trayPos.z);
-        stageGroup.add(mesh);
-        sp.items.push({ kind, mesh, ready: true });
-      }
-    });
-
-    // Ship Dock
-    shipDock = { pos: new THREE.Vector3(-0.2, 0, 8.6), radius: 2.2 };
-    createShipDockModel(shipDock.pos.x, shipDock.pos.z);
-    createFloorPad(shipDock.pos.x, shipDock.pos.z - 0.7, 1.95, 0x0f766e, 0x34d399);
-    createWorldLabel(new THREE.Vector3(shipDock.pos.x, 2.55, shipDock.pos.z - 1.0), 'SHIP & SELL', 'Drop anything for $');
-
-    // Stage-Specific Machines & Unlock Pads
-    const mScale = st.mult;
-    if (idx === 0) {
-      // LEVEL 1: BIT SHED (NOT, AND, XOR, Shipper Bot)
-      addNotMachine(-0.4, 2.0, 15, true);
-      addAndMachine(-0.4, -3.6, 45, false);
-      addXorMachine(6.2, 0.8, 95, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.2, 75, false);
-    } else if (idx === 1) {
-      // LEVEL 2: BINARY MILL (Adder 1+1=2, Shifter 2->4->8->16, Shipper + Feeder Bots)
-      addAdderMachine(-0.4, 1.8, 55, true);
-      addShifterMachine(5.8, -2.6, 150, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.0, 130, false);
-      addBotPad('botFeed', 'HIRE FEEDER BOT', -6.8, -6.2, 240, false);
-    } else if (idx === 2) {
-      // LEVEL 3: BYTE MEGACORP (Shifter 4->8->16->32->64, Byte Packer 0xFF, 3 Bots)
-      addShifterMachine(-0.4, 1.8, 220, true);
-      addByteMachine(5.8, -3.2, 580, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.2, 420, false);
-      addBotPad('botFeed', 'HIRE FEEDER BOT', -6.8, -6.2, 750, false);
-      addBotPad('botShift', 'HIRE SHIFTER BOT', 8.2, 1.8, 1200, false);
-    } else {
-      // LEVEL 4: QUANTUM CORE (Shifter -> Byte Packer -> 1KB Server Forge, 3 Bots)
-      addShifterMachine(-0.4, 2.0, 900, true);
-      addByteMachine(-0.4, -4.4, 2400, false);
-      addKbMachine(6.4, -2.2, 5500, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.2, 1800, false);
-      addBotPad('botFeed', 'HIRE FEEDER BOT', -6.8, -6.2, 3200, false);
-      addBotPad('botShift', 'HIRE SHIFTER BOT', 8.2, 2.6, 5200, false);
-    }
-
-    // Repeatable Upgrade Pads on every level
-    addPad({
-      id: 'upgrade', title: 'SPEED & STACK +', x: -7.2, z: 8.6, radius: 1.45,
-      cost: Math.round(35 * mScale * (idx + 1)), visible: true, repeatable: true,
-      onUnlock: () => applyUpgrade(),
-    });
-    addPad({
-      id: 'spawnerUp', title: 'TURBO SPAWNERS', x: -10.2, z: 1.6, radius: 1.38,
-      cost: Math.round(60 * mScale * (idx + 1)), visible: true, repeatable: true,
-      onUnlock: () => applySpawnerUpgrade(),
-    });
-
-    // NEXT LEVEL PORTAL PAD (Unlocks next factory stage or Prestige Overclock!)
-    const isLast = idx === STAGES.length - 1;
-    portalPad = addPad({
-      id: 'portal',
-      title: isLast ? 'OVERCLOCK ×2 ★' : `GO TO LVL ${idx + 2} →`,
-      x: 7.4, z: -8.2, radius: 1.85,
-      cost: st.portalCost,
-      visible: true,
-      isPortal: true,
-      onUnlock: () => {
-        sfxStageUp();
-        if (isLast) {
-          state.prestigeMult *= 2;
-          spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `OVERCLOCK ×${state.prestigeMult}!`, '#34d399');
-          loadStage(0);
-        } else {
-          state.maxUnlockedStage = Math.max(state.maxUnlockedStage, idx + 1);
-          loadStage(idx + 1);
-          spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `WELCOME TO ${currentStage().name}!`, '#34d399');
-        }
-      },
-    });
-
-    updateHUD();
-    updateGoal();
+  function addShipDock(islandId, ox, oz) {
+    const isl = ISLANDS[islandId];
+    const x = isl.cx + ox, z = isl.cz + oz;
+    shipDocks.push({ islandId, pos: new THREE.Vector3(x, 0, z), dropPos: new THREE.Vector3(x, 0, z - 0.7) });
+    createShipDockModel(x, z);
+    createFloorPad(x, z - 0.7, 1.85, 0x0f766e, 0x34d399);
+    createWorldLabel(new THREE.Vector3(x, 2.45, z - 0.95), 'SHIP & SELL', 'Drop anything for $');
   }
 
   function addPad(cfg) {
     const pad = {
       id: cfg.id,
+      islandId: cfg.islandId,
       title: cfg.title,
       pos: new THREE.Vector3(cfg.x, 0, cfg.z),
-      radius: cfg.radius || 1.55,
+      radius: cfg.radius || 1.5,
       cost: cfg.cost,
       paid: 0,
       done: false,
@@ -871,9 +792,9 @@
       visible: !!cfg.visible,
       onUnlock: cfg.onUnlock,
     };
-    pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, cfg.isPortal ? 0x064e3b : 0x0f172a, cfg.isPortal ? 0x34d399 : 0xfacc15);
-    pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, cfg.isPortal ? 0x34d399 : 0xfacc15);
-    pad.label = createWorldLabel(new THREE.Vector3(cfg.x, 0.9, cfg.z), cfg.title, `$${cfg.cost.toLocaleString()}`, cfg.isPortal ? 'portal' : 'locked');
+    pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, cfg.isBridge ? 0x064e3b : 0x0f172a, cfg.isBridge ? 0x34d399 : 0xfacc15);
+    pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, cfg.isBridge ? 0x34d399 : 0xfacc15);
+    pad.label = createWorldLabel(new THREE.Vector3(cfg.x, 0.9, cfg.z), cfg.title, `$${cfg.cost.toLocaleString()}`, cfg.isBridge ? 'portal' : 'locked');
     setPadVisibility(pad, pad.visible);
     unlockPads.push(pad);
     return pad;
@@ -890,262 +811,182 @@
     if (p && !p.done) setPadVisibility(p, true);
   }
 
-  function addBotPad(botId, title, x, z, cost, visible) {
+  function addMachine(cfg) {
+    const isl = ISLANDS[cfg.islandId];
+    const x = isl.cx + cfg.ox, z = isl.cz + cfg.oz;
+    const isDual = cfg.type === 'and' || cfg.type === 'xor' || cfg.type === 'adder' || cfg.type === 'byte' || cfg.type === 'kb';
+    const m = {
+      id: cfg.id,
+      islandId: cfg.islandId,
+      type: cfg.type,
+      unlocked: false,
+      pos: new THREE.Vector3(x, 0, z),
+      inPos: isDual ? null : new THREE.Vector3(x - 1.7, 0, z),
+      inAPos: isDual ? new THREE.Vector3(x - 1.35, 0, z + 1.85) : null,
+      inBPos: isDual ? new THREE.Vector3(x + 1.35, 0, z + 1.85) : null,
+      outPos: isDual ? new THREE.Vector3(x + 2.55, 0, z) : new THREE.Vector3(x + 1.7, 0, z),
+      inQueue: [],
+      slotA: null, slotB: null,
+      outItems: [], maxOut: 6, procTimer: 0,
+      model: createGateMachineModel(x, z, cfg.mainColor, cfg.accentColor, isDual),
+      label: createWorldLabel(new THREE.Vector3(x, 2.5, z), cfg.title, cfg.sub),
+      labelA: isDual ? createWorldLabel(new THREE.Vector3(x - 1.35, 0.9, z + 1.85), cfg.inALbl || 'IN A', 'Empty') : null,
+      labelB: isDual ? createWorldLabel(new THREE.Vector3(x + 1.35, 0.9, z + 1.85), cfg.inBLbl || 'IN B', 'Empty') : null,
+    };
+    m.label.visible = false;
+    if (m.labelA) m.labelA.visible = false;
+    if (m.labelB) m.labelB.visible = false;
+    machines.push(m);
+
     addPad({
-      id: botId, title, x, z, radius: 1.5, cost, visible,
+      id: cfg.id, islandId: cfg.islandId, title: cfg.padTitle, x, z, radius: isDual ? 1.65 : 1.5,
+      cost: cfg.cost, visible: cfg.visible,
       onUnlock: () => {
-        state.unlocks[botId] = true;
-        const b = bots.find((k) => k.id === botId);
-        if (b) {
-          b.active = true;
-          b.pos.set(x, 0, z);
-          b.char.root.position.copy(b.pos);
-          b.char.root.visible = true;
-          spawnFloatText(new THREE.Vector3(x, 2.2, z), `${title.replace('HIRE ', '')} ONLINE!`, '#7dd3fc');
+        m.unlocked = true;
+        m.model.group.visible = true; m.model.popTime = 0.001;
+        if (isDual) {
+          createFloorPad(m.inAPos.x, m.inAPos.z, 1.0, 0x1e293b, cfg.accentColor);
+          createFloorPad(m.inBPos.x, m.inBPos.z, 1.0, 0x1e293b, cfg.accentColor);
+          createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x0f172a, cfg.accentColor);
+          m.labelA.visible = m.labelB.visible = true;
+        } else {
+          createFloorPad(m.inPos.x, m.inPos.z, 1.05, 0x1e293b, cfg.accentColor);
+          createFloorPad(m.outPos.x, m.outPos.z, 1.1, 0x0f172a, cfg.accentColor);
         }
-        document.getElementById('bot-count').textContent = String(bots.filter((k) => k.active).length);
+        m.label.visible = true;
+        if (cfg.reveal) cfg.reveal.forEach(showPadById);
+        spawnFloatText(new THREE.Vector3(x, 2.4, z), `${cfg.title} READY!`, '#34d399');
+        updateGoal();
+      },
+    });
+  }
+
+  function addBotHire(cfg) {
+    const isl = ISLANDS[cfg.islandId];
+    const x = isl.cx + cfg.ox, z = isl.cz + cfg.oz;
+    const b = {
+      id: cfg.id, islandId: cfg.islandId, role: cfg.role, active: false,
+      char: createRobot({ bodyColor: cfg.bodyColor, trimColor: cfg.trimColor, eyeColor: cfg.eyeColor, antennaColor: cfg.antColor, scale: 0.88, hat: true }),
+      pos: new THREE.Vector3(x, 0, z), rotY: 0, walkCycle: 0, stack: [], capacity: cfg.cap || 5, speed: cfg.speed || 6.8, cooldown: 0,
+    };
+    b.char.root.visible = false;
+    b.char.root.position.copy(b.pos);
+    bots.push(b);
+
+    addPad({
+      id: cfg.id, islandId: cfg.islandId, title: cfg.title, x, z, radius: 1.45, cost: cfg.cost, visible: cfg.visible,
+      onUnlock: () => {
+        b.active = true;
+        b.char.root.visible = true;
+        const activeCount = bots.filter((k) => k.active).length;
+        document.getElementById('bot-count').textContent = String(activeCount);
         document.getElementById('bot-bar').classList.add('visible');
+        spawnFloatText(new THREE.Vector3(x, 2.3, z), `${cfg.title.replace('HIRE ', '')} ONLINE!`, '#7dd3fc');
         updateGoal();
       },
     });
   }
 
-  function addNotMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inPos: new THREE.Vector3(x - 1.7, 0, z),
-      outPos: new THREE.Vector3(x + 1.7, 0, z),
-      inQueue: [], outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0x0d9488, 0x2dd4bf, false),
-      label: createWorldLabel(new THREE.Vector3(x, 2.45, z), 'NOT GATE (!A)', 'Flips 0↔1 · $8'),
-    };
-    m.label.visible = false;
-    machines.notGate = m;
-    addPad({
-      id: 'notGate', title: 'UNLOCK NOT GATE', x, z, cost, visible,
-      onUnlock: () => {
-        state.unlocks.notGate = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inPos.x, m.inPos.z, 1.1, 0x1e293b, 0x38bdf8);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.1, 0x064e3b, 0x10b981);
-        m.label.visible = true;
-        showPadById('andGate');
-        showPadById('botShip');
-        spawnFloatText(new THREE.Vector3(x, 2.3, z), 'NOT GATE READY!', '#34d399');
-        updateGoal();
-      },
-    });
-  }
+  /* =========================================================================
+     POPULATE ALL 4 ISLANDS & 3 BRIDGE PADS
+     ========================================================================= */
+  // --- ISLAND 1: BIT SHED (0, 0) ---
+  addSpawner(0, -7.2, 3.8, '0');
+  addSpawner(0, -7.2, -2.2, '1');
+  addShipDock(0, -0.4, 7.6);
+  addMachine({ id: 'not1', islandId: 0, type: 'not', ox: -0.4, oz: 1.6, cost: 15, visible: true, mainColor: 0x0d9488, accentColor: 0x2dd4bf, title: 'NOT GATE (!A)', sub: 'Flips 0↔1 · $8', padTitle: 'UNLOCK NOT GATE', reveal: ['and1', 'bot1'] });
+  addMachine({ id: 'and1', islandId: 0, type: 'and', ox: -0.4, oz: -4.8, cost: 45, visible: false, mainColor: 0xd97706, accentColor: 0xfacc15, title: 'AND PRESS (A&B)', sub: '1+1 → $22 Gold', padTitle: 'UNLOCK AND PRESS', reveal: ['xor1'] });
+  addMachine({ id: 'xor1', islandId: 0, type: 'xor', ox: 5.4, oz: -4.8, cost: 95, visible: false, mainColor: 0x7e22ce, accentColor: 0xc084fc, title: 'XOR FORGE (A^B)', sub: '1+0 → $34 Neon', padTitle: 'UNLOCK XOR FORGE' });
+  addBotHire({ id: 'bot1', islandId: 0, role: 'ship', ox: 5.2, oz: 5.8, cost: 75, visible: false, title: 'HIRE SHIPPER BOT', bodyColor: 0x10b981, trimColor: 0x047857, eyeColor: 0xa7f3d0, antColor: 0xfacc15 });
 
-  function addAndMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x + 2.6, 0, z),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xd97706, 0xfacc15, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'AND PRESS (A&B)', '1+1 → $22 Gold'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'IN A', 'Empty'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'IN B', 'Empty'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.andGate = m;
-    addPad({
-      id: 'andGate', title: 'UNLOCK AND PRESS', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.andGate = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.05, 0x1e293b, 0xf59e0b);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.05, 0x1e293b, 0xf59e0b);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x713f12, 0xfacc15);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        showPadById('xorGate');
-        spawnFloatText(new THREE.Vector3(x, 2.3, z), 'AND PRESS READY!', '#fde047');
-        updateGoal();
-      },
-    });
-  }
+  // Repeatable Player Upgrades on Island 1
+  addPad({
+    id: 'upgrade', islandId: 0, title: 'SPEED & STACK +', x: -7.2, z: 7.6, radius: 1.4, cost: 35, visible: true, repeatable: true,
+    onUnlock: () => {
+      const p = unlockPads.find((u) => u.id === 'upgrade');
+      state.upgradeLv += 1; state.capacity += 4; state.speed += 0.7;
+      spawnFloatText(new THREE.Vector3(p.pos.x, 2.0, p.pos.z), `CARRY ${state.capacity} · FASTER!`, '#38bdf8');
+      if (state.upgradeLv >= 7) { p.done = true; setPadVisibility(p, false); }
+      else { p.done = false; p.paid = 0; p.cost = Math.round(p.cost * 1.9); p.ring.setProgress(0); p.label.sNode.textContent = `$${p.cost.toLocaleString()}`; }
+      updateHUD();
+    },
+  });
+  addPad({
+    id: 'spawnerUp', islandId: 0, title: 'TURBO SPAWNERS', x: -7.2, z: -7.2, radius: 1.35, cost: 60, visible: true, repeatable: true,
+    onUnlock: () => {
+      const p = unlockPads.find((u) => u.id === 'spawnerUp');
+      state.spawnerLv += 1;
+      spawners.forEach((sp) => { sp.maxItems = Math.min(12, sp.maxItems + 2); sp.baseInterval = Math.max(0.26, sp.baseInterval * 0.75); });
+      spawnFloatText(new THREE.Vector3(p.pos.x, 2.0, p.pos.z), `ALL SPAWNERS LV ${state.spawnerLv}!`, '#facc15');
+      if (state.spawnerLv >= 5) { p.done = true; setPadVisibility(p, false); }
+      else { p.done = false; p.paid = 0; p.cost = Math.round(p.cost * 2.0); p.ring.setProgress(0); p.label.sNode.textContent = `$${p.cost.toLocaleString()}`; }
+    },
+  });
 
-  function addXorMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.3, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.3, 0, z + 1.9),
-      outPos: new THREE.Vector3(x, 0, z - 2.3),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0x7e22ce, 0xc084fc, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'XOR FORGE (A^B)', '1+0 → $34 Neon'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.3, 0.9, z + 1.9), 'IN A', 'Empty'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.3, 0.9, z + 1.9), 'IN B', 'Empty'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.xorGate = m;
-    addPad({
-      id: 'xorGate', title: 'UNLOCK XOR FORGE', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.xorGate = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.05, 0x1e293b, 0xc084fc);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.05, 0x1e293b, 0xc084fc);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x581c87, 0xd8b4fe);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        spawnFloatText(new THREE.Vector3(x, 2.3, z), 'XOR FORGE READY!', '#e9d5ff');
-        updateGoal();
-      },
-    });
-  }
+  // BRIDGE 1 -> 2 PAD (East edge of Island 1)
+  addPad({
+    id: 'bridge12', islandId: 0, title: 'BRIDGE TO LVL 2 →', x: 9.0, z: 0, radius: 1.65, cost: 160, visible: true, isBridge: true,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge1to2, 1);
+      spawnFloatText(new THREE.Vector3(14, 2.6, 0), 'BRIDGE 1 OPEN! WALK ACROSS!', '#fb923c');
+      updateHUD(); updateGoal();
+    },
+  });
 
-  function addAdderMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x + 2.6, 0, z),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xea580c, 0xfb923c, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'BINARY ADDER (+)', '1 + 1 → 2 (10₂)'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'ADD A', 'Empty'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'ADD B', 'Empty'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.adder = m;
-    addPad({
-      id: 'adder', title: 'UNLOCK BINARY ADDER', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.adder = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.05, 0x1e293b, 0xf97316);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.05, 0x1e293b, 0xf97316);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x7c2d12, 0xfb923c);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        showPadById('shifter');
-        showPadById('botShip');
-        showPadById('botFeed');
-        spawnFloatText(new THREE.Vector3(x, 2.4, z), '1 + 1 = 2 (10₂) ADDER!', '#fb923c');
-        updateGoal();
-      },
-    });
-  }
+  // --- ISLAND 2: BINARY MILL (28, 0) ---
+  addSpawner(1, -6.4, 4.4, '1');
+  addSpawner(1, -6.4, -4.4, '1');
+  addShipDock(1, 0, 7.6);
+  addMachine({ id: 'adder2', islandId: 1, type: 'adder', ox: -0.6, oz: 0.6, cost: 120, visible: true, mainColor: 0xea580c, accentColor: 0xfb923c, title: 'BINARY ADDER (+)', sub: '1 + 1 → 2 (10₂)', padTitle: 'UNLOCK ADDER', inALbl: 'ADD A', inBLbl: 'ADD B', reveal: ['shift2', 'bot2'] });
+  addMachine({ id: 'shift2', islandId: 1, type: 'shift', ox: 5.8, oz: -3.2, cost: 260, visible: false, mainColor: 0xdb2777, accentColor: 0xf472b6, title: 'BIT SHIFTER (<< 1)', sub: '2→4→8→16!', padTitle: 'UNLOCK SHIFTER' });
+  addBotHire({ id: 'bot2', islandId: 1, role: 'feed', ox: 5.8, oz: 5.8, cost: 220, visible: false, title: 'HIRE FEEDER BOT', bodyColor: 0xf97316, trimColor: 0xc2410c, eyeColor: 0xfef08a, antColor: 0x38bdf8 });
 
-  function addShifterMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inPos: new THREE.Vector3(x - 1.8, 0, z),
-      outPos: new THREE.Vector3(x + 1.8, 0, z),
-      inQueue: [], outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xdb2777, 0xf472b6, false),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'BIT SHIFTER (<< 1)', 'Doubles 2→4→8→16→32→64'),
-    };
-    m.label.visible = false;
-    machines.shifter = m;
-    addPad({
-      id: 'shifter', title: 'UNLOCK BIT SHIFTER', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.shifter = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inPos.x, m.inPos.z, 1.15, 0x1e293b, 0xec4899);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x831843, 0xf472b6);
-        m.label.visible = true;
-        showPadById('bytePacker');
-        showPadById('botShip');
-        showPadById('botFeed');
-        showPadById('botShift');
-        spawnFloatText(new THREE.Vector3(x, 2.4, z), '<< 1 DOUBLER ONLINE!', '#f472b6');
-        updateGoal();
-      },
-    });
-  }
+  // BRIDGE 2 -> 3 PAD (North edge of Island 2)
+  addPad({
+    id: 'bridge23', islandId: 1, title: 'BRIDGE TO LVL 3 ↑', x: 28, z: -8.0, radius: 1.65, cost: 850, visible: true, isBridge: true,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge2to3, 2);
+      spawnFloatText(new THREE.Vector3(28, 2.6, -13), 'BRIDGE 2 OPEN! BYTE MEGACORP!', '#22d3ee');
+      updateHUD(); updateGoal();
+    },
+  });
 
-  function addByteMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x + 2.6, 0, z),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xca8a04, 0xfde047, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.6, z), 'BYTE PACKER (0xFF)', '2× Nums → $3,200 Byte'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'HI A', '4..64'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'HI B', '4..64'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.bytePacker = m;
-    addPad({
-      id: 'bytePacker', title: 'UNLOCK BYTE PACKER', x, z, radius: 1.7, cost, visible,
-      onUnlock: () => {
-        state.unlocks.bytePacker = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.1, 0x1e293b, 0xfde047);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.1, 0x1e293b, 0xfde047);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.2, 0x713f12, 0xfef08a);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        showPadById('kbForge');
-        spawnFloatText(new THREE.Vector3(x, 2.5, z), '0xFF BYTE PACKER!', '#fde047');
-        updateGoal();
-      },
-    });
-  }
+  // --- ISLAND 3: BYTE MEGACORP (28, -26) ---
+  addSpawner(2, 6.4, 4.2, 'num4');
+  addSpawner(2, 6.4, -3.4, 'num8');
+  addShipDock(2, 0.4, 7.2);
+  addMachine({ id: 'shift3', islandId: 2, type: 'shift', ox: 0.4, oz: 0.2, cost: 500, visible: true, mainColor: 0xdb2777, accentColor: 0xf472b6, title: 'TURBO SHIFTER (<< 1)', sub: '4→8→16→32→64', padTitle: 'UNLOCK SHIFTER', reveal: ['byte3', 'bot3'] });
+  addMachine({ id: 'byte3', islandId: 2, type: 'byte', ox: 0.4, oz: -6.0, cost: 1100, visible: false, mainColor: 0xca8a04, accentColor: 0xfde047, title: 'BYTE PACKER (0xFF)', sub: '2× Nums → $3,200', padTitle: 'UNLOCK BYTE PACKER', inALbl: 'HI A', inBLbl: 'HI B' });
+  addBotHire({ id: 'bot3', islandId: 2, role: 'shift', ox: -6.2, oz: 5.8, cost: 900, visible: false, title: 'HIRE SHIFTER BOT', bodyColor: 0xa855f7, trimColor: 0x6b21a8, eyeColor: 0xf0abfc, antColor: 0xfde047, cap: 6, speed: 7.4 });
 
-  function addKbMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x, 0, z - 2.3),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0x0284c7, 0x38bdf8, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.6, z), '1KB SERVER FORGE', '2× Bytes → $8,500 1KB!'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'BYTE A', '0xFF'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'BYTE B', '0xFF'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.kbForge = m;
-    addPad({
-      id: 'kbForge', title: 'UNLOCK 1KB FORGE', x, z, radius: 1.75, cost, visible,
-      onUnlock: () => {
-        state.unlocks.kbForge = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.1, 0x1e293b, 0x38bdf8);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.1, 0x1e293b, 0x38bdf8);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.2, 0x0c4a6e, 0x7dd3fc);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        spawnFloatText(new THREE.Vector3(x, 2.6, z), '1KB SERVER FORGE!', '#38bdf8');
-        updateGoal();
-      },
-    });
-  }
+  // BRIDGE 3 -> 4 PAD (West edge of Island 3)
+  addPad({
+    id: 'bridge34', islandId: 2, title: '← BRIDGE TO LVL 4', x: 19.0, z: -26, radius: 1.65, cost: 4200, visible: true, isBridge: true,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge3to4, 3);
+      spawnFloatText(new THREE.Vector3(14, 2.6, -26), 'BRIDGE 3 OPEN! QUANTUM CORE!', '#fde047');
+      updateHUD(); updateGoal();
+    },
+  });
 
-  function applyUpgrade() {
-    const pad = unlockPads.find((u) => u.id === 'upgrade');
-    state.upgradeLv += 1;
-    state.capacity += 4;
-    state.speed += 0.7;
-    spawnFloatText(new THREE.Vector3(pad.pos.x, 2.0, pad.pos.z), `CARRY ${state.capacity} · FASTER!`, '#38bdf8');
-    if (state.upgradeLv >= 6) {
-      pad.done = true; setPadVisibility(pad, false);
-    } else {
-      pad.done = false; pad.paid = 0; pad.cost = Math.round(pad.cost * 1.85);
-      pad.ring.setProgress(0); pad.label.sNode.textContent = `$${pad.cost.toLocaleString()}`;
-    }
-    updateHUD();
-  }
-
-  function applySpawnerUpgrade() {
-    const pad = unlockPads.find((u) => u.id === 'spawnerUp');
-    state.spawnerLv += 1;
-    spawners.forEach((sp) => {
-      sp.maxItems = Math.min(12, sp.maxItems + 2);
-      sp.baseInterval = Math.max(0.26, sp.baseInterval * 0.72);
-    });
-    spawnFloatText(new THREE.Vector3(pad.pos.x, 2.0, pad.pos.z), `SPAWNERS LV ${state.spawnerLv}!`, '#facc15');
-    if (state.spawnerLv >= 5) {
-      pad.done = true; setPadVisibility(pad, false);
-    } else {
-      pad.done = false; pad.paid = 0; pad.cost = Math.round(pad.cost * 1.9);
-      pad.ring.setProgress(0); pad.label.sNode.textContent = `$${pad.cost.toLocaleString()}`;
-    }
-  }
+  // --- ISLAND 4: QUANTUM CORE (0, -26) ---
+  addSpawner(3, -6.8, 3.8, 'num16');
+  addSpawner(3, -6.8, -3.2, 'num32');
+  addShipDock(3, -0.4, 7.2);
+  addMachine({ id: 'byte4', islandId: 3, type: 'byte', ox: -0.4, oz: 0.4, cost: 2800, visible: true, mainColor: 0xca8a04, accentColor: 0xfde047, title: 'QUANTUM BYTE PACKER', sub: '16/32 → 0xFF Byte', padTitle: 'UNLOCK PACKER', inALbl: 'HI A', inBLbl: 'HI B', reveal: ['kb4', 'overclock'] });
+  addMachine({ id: 'kb4', islandId: 3, type: 'kb', ox: -0.4, oz: -6.2, cost: 6500, visible: false, mainColor: 0x0284c7, accentColor: 0x38bdf8, title: '1KB SERVER FORGE', sub: '2× Bytes → $8,500!', padTitle: 'UNLOCK 1KB FORGE', inALbl: 'BYTE A', inBLbl: 'BYTE B' });
+  addPad({
+    id: 'overclock', islandId: 3, title: 'OVERCLOCK ×2 ★', x: 6.4, z: -6.2, radius: 1.65, cost: 15000, visible: false, repeatable: true, isBridge: true,
+    onUnlock: () => {
+      const p = unlockPads.find((u) => u.id === 'overclock');
+      state.overclockMult *= 2;
+      sfxBridgeOpen();
+      spawnFloatText(new THREE.Vector3(p.pos.x, 2.8, p.pos.z), `GLOBAL OVERCLOCK ×${state.overclockMult}!`, '#34d399');
+      p.done = false; p.paid = 0; p.cost = Math.round(p.cost * 2.5);
+      p.ring.setProgress(0); p.label.sNode.textContent = `$${p.cost.toLocaleString()}`;
+      updateHUD();
+    },
+  });
 
   /* =========================================================================
      HUD, GOALS & MODALS (Zero innerHTML)
@@ -1165,9 +1006,9 @@
     state.comboCount = Math.min(10, state.comboCount + 1);
     state.comboTimer = 2.1;
     const comboMult = 1 + (state.comboCount >= 3 ? (state.comboCount - 2) * 0.1 : 0);
-    const earned = Math.max(1, Math.round(rawAmount * totalMult() * comboMult));
+    const earned = Math.max(1, Math.round(rawAmount * globalMult() * comboMult));
     state.cash += earned;
-    state.stageEarned += earned;
+    state.totalEarned += earned;
     sfxCoin(state.comboCount);
     spawnFloatText(worldPos, `+$${earned.toLocaleString()}`, comboMult > 1.2 ? '#fb923c' : '#fde047');
     updateHUD();
@@ -1178,15 +1019,19 @@
     stackEl.textContent = `${player.stack.length} / ${state.capacity}`;
     logCountEl.textContent = `${state.discovered.size}/${LOGIC_RULES.length}`;
 
-    const st = currentStage();
-    stageBadgeEl.textContent = st.badge;
-    stageNameEl.textContent = st.name;
-    const m = totalMult();
+    const isl = currentIsland();
+    stageBadgeEl.textContent = isl.badge;
+    stageNameEl.textContent = isl.name;
+    const m = globalMult();
     multValEl.textContent = `×${m % 1 === 0 ? m.toFixed(1) : m.toFixed(2)}`;
 
-    const pct = portalPad ? Math.min(100, (portalPad.paid / portalPad.cost) * 100) : 0;
-    const earnPct = Math.min(100, (state.stageEarned / (st.portalCost * 1.4)) * 100);
-    xpBarFillEl.style.width = `${Math.max(pct, earnPct).toFixed(1)}%`;
+    const nextBridge = unlockPads.find((p) => (p.id === 'bridge12' || p.id === 'bridge23' || p.id === 'bridge34') && !p.done);
+    if (nextBridge) {
+      const pct = Math.min(100, Math.max((nextBridge.paid / nextBridge.cost) * 100, (state.cash / nextBridge.cost) * 100));
+      xpBarFillEl.style.width = `${pct.toFixed(1)}%`;
+    } else {
+      xpBarFillEl.style.width = '100%';
+    }
 
     if (state.comboCount >= 3 && state.comboTimer > 0) {
       const cm = (1 + (state.comboCount - 2) * 0.1).toFixed(1);
@@ -1198,23 +1043,16 @@
   }
 
   function updateGoal() {
-    const idx = state.stageIdx;
-    const st = currentStage();
-    if (idx === 0) {
-      if (!state.unlocks.notGate) goalTextEl.textContent = 'Ship 0s/1s at green dock, then unlock NOT Gate ($15)';
-      else if (!state.unlocks.andGate) goalTextEl.textContent = 'Unlock AND Press ($45) or Shipper Bot ($75)';
-      else goalTextEl.textContent = `Fund the green LVL 2 Portal ($${st.portalCost}) to enter Binary Mill!`;
-    } else if (idx === 1) {
-      if (!state.unlocks.adder) goalTextEl.textContent = 'Unlock Binary Adder ($55) to combine 1 + 1 = 2 (10₂)!';
-      else if (!state.unlocks.shifter) goalTextEl.textContent = 'Unlock Bit Shifter << 1 ($150) to double 2 → 4 → 8 → 16!';
-      else goalTextEl.textContent = `Fund the green LVL 3 Portal ($${st.portalCost.toLocaleString()}) for Byte Megacorp!`;
-    } else if (idx === 2) {
-      if (!state.unlocks.shifter) goalTextEl.textContent = 'Unlock Bit Shifter ($220) to double 4s & 8s up to 64!';
-      else if (!state.unlocks.bytePacker) goalTextEl.textContent = 'Unlock Byte Packer ($580) to forge $3,200 0xFF Crates!';
-      else goalTextEl.textContent = `Fund the green LVL 4 Portal ($${st.portalCost.toLocaleString()}) for Quantum Core!`;
+    if (!machines.find((m) => m.id === 'not1').unlocked) {
+      goalTextEl.textContent = 'Ship 0s/1s at green dock, then unlock NOT Gate ($15)';
+    } else if (!ISLANDS[1].unlocked) {
+      goalTextEl.textContent = 'Unlock AND/Bot & fund the East Bridge ($160) to walk to LVL 2!';
+    } else if (!ISLANDS[2].unlocked) {
+      goalTextEl.textContent = 'Walk east to LVL 2! Build Adder + Shifter & open North Bridge ($850)';
+    } else if (!ISLANDS[3].unlocked) {
+      goalTextEl.textContent = 'Walk north to LVL 3! Forge Bytes & open West Bridge ($4,200)';
     } else {
-      if (!state.unlocks.kbForge) goalTextEl.textContent = 'Unlock 1KB Server Forge ($5,500) to pack Bytes into 1KB!';
-      else goalTextEl.textContent = `Fund Overclock ×2 Portal ($${st.portalCost.toLocaleString()}) for permanent ×2 boost!`;
+      goalTextEl.textContent = 'All 4 islands bridged! Forge 1KB Cubes & hit Overclock ×2!';
     }
   }
 
@@ -1228,8 +1066,7 @@
   function renderLogicModal() {
     const grid = document.getElementById('gate-grid');
     grid.replaceChildren();
-    const groups = ['NOT (!A)', 'AND (A&B)', 'XOR (A^B)', 'BINARY NUMBERS'];
-    groups.forEach((gName) => {
+    ['NOT (!A)', 'AND (A&B)', 'XOR (A^B)', 'BINARY NUMBERS'].forEach((gName) => {
       const card = document.createElement('div');
       card.className = 'gate-card';
       const h3 = document.createElement('h3');
@@ -1255,58 +1092,38 @@
   function renderStageModal() {
     const list = document.getElementById('stage-list');
     list.replaceChildren();
-    STAGES.forEach((st) => {
-      const unlocked = st.id <= state.maxUnlockedStage;
-      const isCur = st.id === state.stageIdx;
+    ISLANDS.forEach((isl) => {
+      const isCur = isl.id === state.curIslandId;
       const card = document.createElement('div');
-      card.className = 'stage-card' + (isCur ? ' active' : '') + (!unlocked ? ' locked' : '');
-
+      card.className = 'stage-card' + (isCur ? ' active' : '') + (!isl.unlocked ? ' locked' : '');
       const info = document.createElement('div');
       info.className = 'stage-info';
       const h3 = document.createElement('h3');
-      h3.textContent = `${st.badge} · ${st.name} (×${st.mult})`;
+      h3.textContent = `${isl.badge} · ${isl.name} (×${isl.mult})`;
       const p = document.createElement('p');
-      p.textContent = st.desc;
-      info.appendChild(h3);
-      info.appendChild(p);
+      p.textContent = isl.desc;
+      info.appendChild(h3); info.appendChild(p);
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'stage-btn';
-      if (isCur) {
-        btn.textContent = 'Playing';
-        btn.disabled = true;
-      } else if (unlocked) {
-        btn.textContent = 'Travel →';
-        btn.addEventListener('click', () => {
-          stageBackdrop.classList.remove('open');
-          loadStage(st.id);
-        });
-      } else {
-        btn.textContent = 'Locked';
-        btn.disabled = true;
-      }
-      card.appendChild(info);
-      card.appendChild(btn);
+      btn.textContent = isCur ? 'Here' : isl.unlocked ? 'Open' : 'Build Bridge';
+      btn.disabled = true;
+      card.appendChild(info); card.appendChild(btn);
       list.appendChild(card);
     });
   }
 
   /* =========================================================================
-     UI LISTENERS
+     UI LISTENERS & INPUT
      ========================================================================= */
   const modalBackdrop = document.getElementById('modal-backdrop');
   const stageBackdrop = document.getElementById('stage-backdrop');
-
-  document.getElementById('btn-log').addEventListener('click', () => {
-    ensureAudio(); renderLogicModal(); modalBackdrop.classList.add('open');
-  });
+  document.getElementById('btn-log').addEventListener('click', () => { ensureAudio(); renderLogicModal(); modalBackdrop.classList.add('open'); });
   document.getElementById('btn-close-modal').addEventListener('click', () => modalBackdrop.classList.remove('open'));
   modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) modalBackdrop.classList.remove('open'); });
 
-  document.getElementById('btn-stages').addEventListener('click', () => {
-    ensureAudio(); renderStageModal(); stageBackdrop.classList.add('open');
-  });
+  document.getElementById('btn-stages').addEventListener('click', () => { ensureAudio(); renderStageModal(); stageBackdrop.classList.add('open'); });
   document.getElementById('btn-close-stages').addEventListener('click', () => stageBackdrop.classList.remove('open'));
   stageBackdrop.addEventListener('click', (e) => { if (e.target === stageBackdrop) stageBackdrop.classList.remove('open'); });
 
@@ -1317,7 +1134,6 @@
     btnMute.classList.toggle('muted-off', muted);
     if (!muted) ensureAudio();
   });
-
   document.getElementById('btn-reset').addEventListener('click', () => window.location.reload());
 
   document.querySelectorAll('.bot-chip').forEach((btn) => {
@@ -1330,9 +1146,6 @@
     });
   });
 
-  /* =========================================================================
-     INPUT: JOYSTICK + WASD
-     ========================================================================= */
   const keys = {};
   window.addEventListener('keydown', (e) => { keys[e.code] = true; ensureAudio(); });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -1354,13 +1167,11 @@
   });
   window.addEventListener('pointermove', (e) => {
     if (!joy.active || e.pointerId !== joy.id) return;
-    const vx = e.clientX - joy.ox;
-    const vy = e.clientY - joy.oy;
+    const vx = e.clientX - joy.ox, vy = e.clientY - joy.oy;
     const dist = Math.hypot(vx, vy);
     const clamped = Math.min(dist, joy.maxR);
     const ang = Math.atan2(vy, vx);
-    const kx = Math.cos(ang) * clamped;
-    const ky = Math.sin(ang) * clamped;
+    const kx = Math.cos(ang) * clamped, ky = Math.sin(ang) * clamped;
     joy.dx = dist > 5 ? kx / joy.maxR : 0;
     joy.dy = dist > 5 ? ky / joy.maxR : 0;
     joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
@@ -1374,7 +1185,7 @@
   window.addEventListener('pointercancel', stopJoy);
 
   /* =========================================================================
-     STACK & TRAY HELPERS
+     STACK, TRAY & INTERACTION LOGIC
      ========================================================================= */
   function getStackSlotWorld(actor, idx) {
     const backX = actor.pos.x - Math.sin(actor.rotY) * 0.68;
@@ -1387,12 +1198,11 @@
     const item = { kind, mesh, x: actor.pos.x, z: actor.pos.z };
     const idx = actor.stack.length;
     actor.stack.push(item);
-
     const dest = getStackSlotWorld(actor, idx);
     mesh.visible = false;
     const flyMesh = createBitMesh(kind);
     launchFlyItem(flyMesh, fromWorldPos, dest, 0.2, 1.45, () => {
-      stageGroup.remove(flyMesh);
+      scene.remove(flyMesh);
       mesh.visible = true;
       scene.add(mesh);
     });
@@ -1434,10 +1244,7 @@
     const target = new THREE.Vector3(trayPos.x + ((idx % 2) - 0.5) * 0.72, 0.34 + Math.floor(idx / 2) * 0.48, trayPos.z);
     const entry = { kind, mesh, ready: false };
     arr.push(entry);
-    launchFlyItem(mesh, originPos, target, 0.25, 1.65, () => {
-      mesh.position.copy(target);
-      entry.ready = true;
-    });
+    launchFlyItem(mesh, originPos, target, 0.25, 1.65, () => { mesh.position.copy(target); entry.ready = true; });
   }
 
   function takeOutputTray(arr, actor) {
@@ -1445,7 +1252,7 @@
       if (arr[i].ready) {
         const entry = arr.splice(i, 1)[0];
         const from = entry.mesh.position.clone();
-        stageGroup.remove(entry.mesh);
+        scene.remove(entry.mesh);
         addToStack(actor, entry.kind, from);
         return true;
       }
@@ -1453,42 +1260,15 @@
     return false;
   }
 
-  /* =========================================================================
-     INTERACTIONS
-     ========================================================================= */
   function dist2D(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
-  function tryDualMachine(m, actor, isPlayer, canDrop, canPick, cap, filterFn) {
-    if (canDrop && actor.stack.length > 0) {
-      if (m.slotA === null && dist2D(actor.pos, m.inAPos) < 1.3) {
-        const popped = popFromStack(actor, filterFn);
-        if (popped) {
-          m.slotA = popped.kind;
-          m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.8, m.inAPos.z), 0.19, 1.2, () => stageGroup.remove(fly));
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.2; } else actor.cooldown = 0.22;
-          return true;
-        }
-      } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.3) {
-        const popped = popFromStack(actor, filterFn);
-        if (popped) {
-          m.slotB = popped.kind;
-          m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.8, m.inBPos.z), 0.19, 1.2, () => stageGroup.remove(fly));
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.2; } else actor.cooldown = 0.22;
-          return true;
-        }
-      }
-    }
-    if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.5) {
-      if (takeOutputTray(m.outItems, actor)) {
-        if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
-        return true;
-      }
-    }
-    return false;
+  function machineInputFilter(type) {
+    if (type === 'not') return (it) => it.kind === '0' || it.kind === '1';
+    if (type === 'and' || type === 'xor' || type === 'adder') return (it) => BIT_DEF[it.kind].num <= 1;
+    if (type === 'shift') return (it) => isShiftable(it.kind);
+    if (type === 'byte') return (it) => isByteInput(it.kind);
+    if (type === 'kb') return (it) => it.kind === 'byte';
+    return () => true;
   }
 
   function handleInteractions(actor, isPlayer, dt) {
@@ -1503,9 +1283,11 @@
     const canPick = isPlayer ? actor.pickupCooldown <= 0 : actor.cooldown <= 0;
     const canDrop = isPlayer ? actor.dropCooldown <= 0 : actor.cooldown <= 0;
 
+    // 1. Spawners
     if (canPick && actor.stack.length < cap) {
       for (const sp of spawners) {
-        if (dist2D(actor.pos, { x: sp.pos.x + 1.1, z: sp.pos.z }) < 1.7 && sp.items.length > 0) {
+        if (!ISLANDS[sp.islandId].unlocked) continue;
+        if (dist2D(actor.pos, { x: sp.pos.x + 1.1, z: sp.pos.z }) < 1.65 && sp.items.length > 0) {
           if (takeOutputTray(sp.items, actor)) {
             if (isPlayer) actor.pickupCooldown = 0.11; else actor.cooldown = 0.16;
             break;
@@ -1514,60 +1296,71 @@
       }
     }
 
-    if (canDrop && actor.stack.length > 0 && dist2D(actor.pos, { x: shipDock.pos.x, z: shipDock.pos.z - 0.7 }) < 2.2) {
-      const popped = popFromStack(actor);
-      if (popped) {
-        const val = BIT_DEF[popped.kind].value;
-        const fly = createBitMesh(popped.kind);
-        launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(shipDock.pos.x, 0.7, shipDock.pos.z), 0.21, 1.7, () => {
-          stageGroup.remove(fly);
-          addCash(val, new THREE.Vector3(shipDock.pos.x, 1.9, shipDock.pos.z));
-        });
-        if (isPlayer) actor.dropCooldown = 0.1; else actor.cooldown = 0.14;
-      }
-    }
-
-    if (machines.notGate && state.unlocks.notGate) {
-      const m = machines.notGate;
-      if (canDrop && actor.stack.length > 0 && m.inQueue.length < 4 && dist2D(actor.pos, m.inPos) < 1.35) {
-        const popped = popFromStack(actor, (it) => it.kind === '0' || it.kind === '1');
-        if (popped) {
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.1, m.pos.z), 0.2, 1.4, () => { stageGroup.remove(fly); m.inQueue.push(popped.kind); });
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.14; } else actor.cooldown = 0.2;
+    // 2. Ship Docks
+    if (canDrop && actor.stack.length > 0) {
+      for (const dock of shipDocks) {
+        if (!ISLANDS[dock.islandId].unlocked) continue;
+        if (dist2D(actor.pos, dock.dropPos) < 2.15) {
+          const popped = popFromStack(actor);
+          if (popped) {
+            const val = BIT_DEF[popped.kind].value;
+            const fly = createBitMesh(popped.kind);
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(dock.pos.x, 0.7, dock.pos.z), 0.21, 1.7, () => {
+              scene.remove(fly);
+              addCash(val, new THREE.Vector3(dock.pos.x, 1.9, dock.pos.z));
+            });
+            if (isPlayer) actor.dropCooldown = 0.1; else actor.cooldown = 0.14;
+            break;
+          }
         }
       }
-      if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.35) {
-        if (takeOutputTray(m.outItems, actor)) { if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18; }
-      }
     }
 
-    if (machines.andGate && state.unlocks.andGate) tryDualMachine(machines.andGate, actor, isPlayer, canDrop, canPick, cap, (it) => BIT_DEF[it.kind].num <= 1);
-    if (machines.xorGate && state.unlocks.xorGate) tryDualMachine(machines.xorGate, actor, isPlayer, canDrop, canPick, cap, (it) => BIT_DEF[it.kind].num <= 1);
-    if (machines.adder && state.unlocks.adder) tryDualMachine(machines.adder, actor, isPlayer, canDrop, canPick, cap, (it) => BIT_DEF[it.kind].num <= 1);
-
-    if (machines.shifter && state.unlocks.shifter) {
-      const m = machines.shifter;
-      if (canDrop && actor.stack.length > 0 && m.inQueue.length < 4 && dist2D(actor.pos, m.inPos) < 1.4) {
-        const popped = popFromStack(actor, (it) => isShiftable(it.kind));
-        if (popped) {
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.1, m.pos.z), 0.2, 1.4, () => { stageGroup.remove(fly); m.inQueue.push(popped.kind); });
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.16; } else actor.cooldown = 0.2;
+    // 3. Machines
+    for (const m of machines) {
+      if (!m.unlocked) continue;
+      const filterFn = machineInputFilter(m.type);
+      if (m.inPos) {
+        if (canDrop && actor.stack.length > 0 && m.inQueue.length < 4 && dist2D(actor.pos, m.inPos) < 1.35) {
+          const popped = popFromStack(actor, filterFn);
+          if (popped) {
+            const fly = createBitMesh(popped.kind);
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.1, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); m.inQueue.push(popped.kind); });
+            if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.15; } else actor.cooldown = 0.2;
+          }
+        }
+      } else {
+        if (canDrop && actor.stack.length > 0) {
+          if (m.slotA === null && dist2D(actor.pos, m.inAPos) < 1.25) {
+            const popped = popFromStack(actor, filterFn);
+            if (popped) {
+              m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              const fly = createBitMesh(popped.kind);
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.8, m.inAPos.z), 0.19, 1.2, () => scene.remove(fly));
+              if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.2; } else actor.cooldown = 0.22;
+            }
+          } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.25) {
+            const popped = popFromStack(actor, filterFn);
+            if (popped) {
+              m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              const fly = createBitMesh(popped.kind);
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.8, m.inBPos.z), 0.19, 1.2, () => scene.remove(fly));
+              if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.2; } else actor.cooldown = 0.22;
+            }
+          }
         }
       }
       if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.45) {
-        if (takeOutputTray(m.outItems, actor)) { if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18; }
+        if (takeOutputTray(m.outItems, actor)) {
+          if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
+        }
       }
     }
 
-    if (machines.bytePacker && state.unlocks.bytePacker) tryDualMachine(machines.bytePacker, actor, isPlayer, canDrop, canPick, cap, (it) => isByteInput(it.kind));
-    if (machines.kbForge && state.unlocks.kbForge) tryDualMachine(machines.kbForge, actor, isPlayer, canDrop, canPick, cap, (it) => it.kind === 'byte');
-
-    // Unlock & Portal Pads (Player only)
+    // 4. Unlock & Bridge Pads (Player only)
     if (isPlayer && actor.drainCooldown <= 0 && state.cash >= 1) {
       for (const pad of unlockPads) {
-        if (!pad.visible || pad.done) continue;
+        if (!pad.visible || pad.done || !ISLANDS[pad.islandId].unlocked) continue;
         if (dist2D(actor.pos, pad.pos) < pad.radius + 0.35) {
           const remaining = pad.cost - pad.paid;
           const chunk = Math.min(remaining, Math.max(1, Math.ceil(pad.cost / 16)), Math.floor(state.cash));
@@ -1581,13 +1374,12 @@
             updateHUD();
 
             const coin = new THREE.Mesh(coinGeo, coinMat);
-            launchFlyItem(coin, new THREE.Vector3(actor.pos.x, 1.2, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.2, pad.pos.z), 0.18, 1.35, () => stageGroup.remove(coin));
+            launchFlyItem(coin, new THREE.Vector3(actor.pos.x, 1.2, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.2, pad.pos.z), 0.18, 1.35, () => scene.remove(coin));
 
             if (pad.paid >= pad.cost) {
               sfxUnlock();
               if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
               pad.onUnlock();
-              return;
             }
             break;
           }
@@ -1597,54 +1389,50 @@
   }
 
   /* =========================================================================
-     ROBOT AI
+     ISLAND-LOCAL ROBOT AI (Each hired bot keeps its own island humming!)
      ========================================================================= */
   function pickBotTarget(b) {
     const mode = state.botMode === 'auto' ? b.role : state.botMode;
-    const dockTarget = new THREE.Vector3(shipDock.pos.x, 0, shipDock.pos.z - 0.7);
+    const dock = shipDocks.find((d) => d.islandId === b.islandId);
+    const localMachines = machines.filter((m) => m.islandId === b.islandId && m.unlocked);
+    const localSpawners = spawners.filter((s) => s.islandId === b.islandId);
 
     if (mode === 'ship') {
-      if (b.stack.length >= b.capacity) return dockTarget;
-      for (const key of ['kbForge', 'bytePacker', 'shifter', 'adder', 'xorGate', 'andGate', 'notGate']) {
-        if (machines[key] && state.unlocks[key] && machines[key].outItems.some((i) => i.ready)) return machines[key].outPos;
+      if (b.stack.length >= b.capacity) return dock.dropPos;
+      for (let i = localMachines.length - 1; i >= 0; i--) {
+        if (localMachines[i].outItems.some((o) => o.ready)) return localMachines[i].outPos;
       }
-      if (b.stack.length > 0) return dockTarget;
-      return new THREE.Vector3(spawners[1].pos.x + 1.1, 0, spawners[1].pos.z);
+      if (b.stack.length > 0) return dock.dropPos;
+      return new THREE.Vector3(localSpawners[localSpawners.length - 1].pos.x + 1.1, 0, localSpawners[localSpawners.length - 1].pos.z);
     }
 
     if (mode === 'feed') {
-      const hasRaw = b.stack.length > 0;
-      if (hasRaw && machines.adder && state.unlocks.adder && (machines.adder.slotA === null || machines.adder.slotB === null)) {
-        return machines.adder.slotA === null ? machines.adder.inAPos : machines.adder.inBPos;
+      for (const m of localMachines) {
+        const f = machineInputFilter(m.type);
+        if (b.stack.some(f)) {
+          if (m.inPos && m.inQueue.length < 3) return m.inPos;
+          if (!m.inPos && m.slotA === null) return m.inAPos;
+          if (!m.inPos && m.slotB === null) return m.inBPos;
+        }
       }
-      if (hasRaw && machines.shifter && state.unlocks.shifter && b.stack.some((s) => isShiftable(s.kind))) {
-        return machines.shifter.inPos;
-      }
-      if (hasRaw && machines.andGate && state.unlocks.andGate && (machines.andGate.slotA === null || machines.andGate.slotB === null)) {
-        return machines.andGate.slotA === null ? machines.andGate.inAPos : machines.andGate.inBPos;
-      }
-      if (hasRaw && machines.notGate && state.unlocks.notGate && machines.notGate.inQueue.length < 3) {
-        return machines.notGate.inPos;
-      }
-      if (b.stack.length >= b.capacity) return dockTarget;
-      return new THREE.Vector3(spawners[0].pos.x + 1.1, 0, spawners[0].pos.z);
+      if (b.stack.length >= b.capacity) return dock.dropPos;
+      return new THREE.Vector3(localSpawners[0].pos.x + 1.1, 0, localSpawners[0].pos.z);
     }
 
-    // Shifter / Byte / 1KB turbo bot
-    if (b.stack.some((s) => s.kind === 'byte') && machines.kbForge && state.unlocks.kbForge && (machines.kbForge.slotA === null || machines.kbForge.slotB === null)) {
-      return machines.kbForge.slotA === null ? machines.kbForge.inAPos : machines.kbForge.inBPos;
+    // 'shift' role
+    const packer = localMachines.find((m) => m.type === 'byte');
+    const shifter = localMachines.find((m) => m.type === 'shift');
+    if (packer && b.stack.some((s) => isByteInput(s.kind)) && (packer.slotA === null || packer.slotB === null)) {
+      return packer.slotA === null ? packer.inAPos : packer.inBPos;
     }
-    if (b.stack.some((s) => isByteInput(s.kind)) && machines.bytePacker && state.unlocks.bytePacker && (machines.bytePacker.slotA === null || machines.bytePacker.slotB === null)) {
-      return machines.bytePacker.slotA === null ? machines.bytePacker.inAPos : machines.bytePacker.inBPos;
+    if (shifter && b.stack.some((s) => isShiftable(s.kind)) && shifter.inQueue.length < 3) {
+      return shifter.inPos;
     }
-    if (b.stack.some((s) => isShiftable(s.kind)) && machines.shifter && state.unlocks.shifter && machines.shifter.inQueue.length < 3) {
-      return machines.shifter.inPos;
-    }
-    if (b.stack.length >= b.capacity) return dockTarget;
-    if (machines.bytePacker && state.unlocks.bytePacker && machines.bytePacker.outItems.some((i) => i.ready)) return machines.bytePacker.outPos;
-    if (machines.shifter && state.unlocks.shifter && machines.shifter.outItems.some((i) => i.ready)) return machines.shifter.outPos;
-    if (b.stack.length > 0) return dockTarget;
-    return new THREE.Vector3(spawners[1].pos.x + 1.1, 0, spawners[1].pos.z);
+    if (b.stack.length >= b.capacity) return dock.dropPos;
+    if (packer && packer.outItems.some((o) => o.ready)) return packer.outPos;
+    if (shifter && shifter.outItems.some((o) => o.ready)) return shifter.outPos;
+    if (b.stack.length > 0) return dock.dropPos;
+    return new THREE.Vector3(localSpawners[0].pos.x + 1.1, 0, localSpawners[0].pos.z);
   }
 
   function updateBots(dt) {
@@ -1672,7 +1460,7 @@
   }
 
   /* =========================================================================
-     MACHINE PROCESSING
+     MACHINES & BRIDGE PLANK ANIMATION
      ========================================================================= */
   function animatePopIn(modelObj, dt) {
     if (modelObj.popTime > 0 && modelObj.popTime < 1) {
@@ -1683,8 +1471,28 @@
     }
   }
 
+  function updateBridges(dt) {
+    bridges.forEach((br) => {
+      if (!br.opening) return;
+      br.elapsed += dt;
+      let allDone = true;
+      br.planks.forEach((pl) => {
+        if (br.elapsed < pl.delay) { allDone = false; return; }
+        pl.group.visible = true;
+        if (pl.t < 1) {
+          allDone = false;
+          pl.t = Math.min(1, pl.t + dt * 4.5);
+          const s = pl.t < 0.7 ? (pl.t / 0.7) * 1.14 : 1.14 - ((pl.t - 0.7) / 0.3) * 0.14;
+          pl.group.scale.setScalar(s);
+        }
+      });
+      if (allDone) br.opening = false;
+    });
+  }
+
   function updateMachines(dt) {
     spawners.forEach((sp) => {
+      if (!ISLANDS[sp.islandId].unlocked) return;
       if (sp.items.length < sp.maxItems) {
         sp.timer += dt;
         if (sp.timer >= sp.baseInterval) {
@@ -1694,33 +1502,27 @@
       }
     });
 
-    if (machines.notGate && state.unlocks.notGate) {
-      const m = machines.notGate;
+    machines.forEach((m) => {
+      if (!m.unlocked) return;
       animatePopIn(m.model, dt);
-      if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
+
+      if (m.type === 'not' && m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 10) * 0.22;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 10) * 0.22;
         if (m.procTimer >= 0.45) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const b = bitVal(m.inQueue.shift());
           pushOutputTray(m.outItems, b === 0 ? 'not1' : 'not0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           sfxGateOk();
           recordRule(b === 0 ? 'NOT_0' : 'NOT_1', new THREE.Vector3(m.pos.x, 2.3, m.pos.z), `NOT ${b} → ${b ? 0 : 1}`, '#34d399');
         }
-      }
-    }
-
-    if (machines.andGate && state.unlocks.andGate) {
-      const m = machines.andGate;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'and' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 9) * 0.28;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a & b;
           pushOutputTray(m.outItems, res ? 'and1' : 'and0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           if (res) sfxGateOk(); else sfxGateZero();
@@ -1728,56 +1530,35 @@
           if (LOGIC_RULES.some((r) => r.id === rk)) recordRule(rk, new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} & ${b} = ${res}`, res ? '#fde047' : '#94a3b8');
           else spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} & ${b} = ${res}`, '#94a3b8');
         }
-      }
-    }
-
-    if (machines.xorGate && state.unlocks.xorGate) {
-      const m = machines.xorGate;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'xor' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 9) * 0.28;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a ^ b;
           pushOutputTray(m.outItems, res ? 'xor1' : 'xor0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           if (res) sfxGateOk(); else sfxGateZero();
-          const rk = (a !== b) ? 'XOR_01' : 'XOR_11';
-          recordRule(rk, new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} ^ ${b} = ${res}`, res ? '#e9d5ff' : '#94a3b8');
+          recordRule(a !== b ? 'XOR_01' : 'XOR_11', new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} ^ ${b} = ${res}`, res ? '#e9d5ff' : '#94a3b8');
         }
-      }
-    }
-
-    if (machines.adder && state.unlocks.adder) {
-      const m = machines.adder;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'adder' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 9) * 0.28;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const sum = a + b;
           pushOutputTray(m.outItems, sum === 2 ? 'num2' : sum === 1 ? '1' : '0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           if (sum === 2) { sfxGateOk(); recordRule('ADD_11', new THREE.Vector3(m.pos.x, 2.5, m.pos.z), '1 + 1 = 2 (10₂)!', '#fb923c'); }
           else { sfxGateZero(); spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} + ${b} = ${sum}`, '#cbd5e1'); }
         }
-      }
-    }
-
-    if (machines.shifter && state.unlocks.shifter) {
-      const m = machines.shifter;
-      animatePopIn(m.model, dt);
-      if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'shift' && m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 10) * 0.25;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 10) * 0.25;
         if (m.procTimer >= 0.48) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const inp = m.inQueue.shift();
           const map = {
             num2:  { next: 'num4',  rule: 'SHL_2',  txt: '2 << 1 = 4 (100₂)!',   col: '#f472b6' },
@@ -1794,46 +1575,32 @@
             else spawnFloatText(new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
           }
         }
-      }
-    }
-
-    if (machines.bytePacker && state.unlocks.bytePacker) {
-      const m = machines.bytePacker;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'byte' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 8) * 0.3;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
         if (m.procTimer >= 0.6) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = '4..64'; m.labelB.sNode.textContent = '4..64';
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           pushOutputTray(m.outItems, 'byte', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
           sfxUnlock();
           recordRule('BYTE_FF', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), 'BYTE CRATE 0xFF!', '#fde047');
         }
-      }
-    }
-
-    if (machines.kbForge && state.unlocks.kbForge) {
-      const m = machines.kbForge;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'kb' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 8) * 0.3;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
         if (m.procTimer >= 0.65) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = '0xFF'; m.labelB.sNode.textContent = '0xFF';
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           pushOutputTray(m.outItems, 'kb', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
-          sfxStageUp();
+          sfxBridgeOpen();
           recordRule('KB_1024', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), '1KB SERVER CUBE ($8,500)!', '#38bdf8');
         }
       }
-    }
+    });
   }
 
   /* =========================================================================
-     MAIN LOOP
+     MAIN GAME LOOP
      ========================================================================= */
   let lastTime = performance.now();
   let animId = null;
@@ -1848,6 +1615,7 @@
       if (state.comboTimer <= 0) { state.comboCount = 0; updateHUD(); }
     }
 
+    // Player movement constrained to unlocked islands + open bridges
     let ix = joy.dx, iy = joy.dy;
     if (keys.KeyW || keys.ArrowUp) iy -= 1;
     if (keys.KeyS || keys.ArrowDown) iy += 1;
@@ -1860,8 +1628,16 @@
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
-      player.pos.x = Math.max(-BOUNDS, Math.min(BOUNDS, player.pos.x + wx * state.speed * dt));
-      player.pos.z = Math.max(-BOUNDS, Math.min(BOUNDS, player.pos.z + wz * state.speed * dt));
+      const tryX = player.pos.x + wx * state.speed * dt;
+      const tryZ = player.pos.z + wz * state.speed * dt;
+      if (isPointWalkable(tryX, tryZ)) {
+        player.pos.x = tryX; player.pos.z = tryZ;
+      } else if (isPointWalkable(tryX, player.pos.z)) {
+        player.pos.x = tryX;
+      } else if (isPointWalkable(player.pos.x, tryZ)) {
+        player.pos.z = tryZ;
+      }
+
       const targetRot = Math.atan2(wx, wz);
       let diff = targetRot - player.rotY;
       while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1870,20 +1646,38 @@
       player.walkCycle += dt * 14;
     }
 
+    // Detect which island player is currently standing on
+    let nearestId = state.curIslandId;
+    let bestD = Infinity;
+    ISLANDS.forEach((isl) => {
+      if (!isl.unlocked) return;
+      const d = Math.hypot(player.pos.x - isl.cx, player.pos.z - isl.cz);
+      if (d < bestD) { bestD = d; nearestId = isl.id; }
+    });
+    if (nearestId !== state.curIslandId) {
+      state.curIslandId = nearestId;
+      updateHUD();
+    }
+
     player.char.root.position.copy(player.pos);
     player.char.root.rotation.y = player.rotY;
     animateRobot(player.char, moving, player.walkCycle, dt);
 
-    const desiredCamX = player.pos.x * 0.68 + camOffset.x;
-    const desiredCamZ = player.pos.z * 0.68 + camOffset.z;
-    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 5.5);
-    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 5.5);
+    // Smooth follow camera + shadow light follows player across all 4 islands
+    const desiredCamX = player.pos.x + camOffset.x;
+    const desiredCamZ = player.pos.z + camOffset.z;
+    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 6.0);
+    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 6.0);
     camera.lookAt(camera.position.x - camOffset.x, 0, camera.position.z - camOffset.z);
+
+    dirLight.position.set(player.pos.x + 16, 32, player.pos.z + 14);
+    dirLight.target.position.set(player.pos.x, 0, player.pos.z);
 
     handleInteractions(player, true, dt);
     updateWobbleStack(player, dt);
     updateMachines(dt);
     updateBots(dt);
+    updateBridges(dt);
 
     for (let i = flyItems.length - 1; i >= 0; i--) {
       const f = flyItems[i];
@@ -1892,18 +1686,21 @@
       f.mesh.position.lerpVectors(f.start, f.end, p);
       f.mesh.position.y += Math.sin(p * Math.PI) * f.arc;
       f.mesh.rotation.y += dt * 7;
-      if (p >= 1) {
-        flyItems.splice(i, 1);
-        if (f.onDone) f.onDone();
-      }
+      if (p >= 1) { flyItems.splice(i, 1); if (f.onDone) f.onDone(); }
     }
 
     renderer.render(scene, camera);
 
+    // Cull off-screen labels so far islands don't clutter the edges
+    const vw = window.innerWidth, vh = window.innerHeight;
     for (const lbl of worldLabels) {
       if (!lbl.visible) { lbl.el.style.display = 'none'; continue; }
-      lbl.el.style.display = 'block';
       const sc = projectToScreen(lbl.pos);
+      if (sc.x < -80 || sc.x > vw + 80 || sc.y < -60 || sc.y > vh + 60) {
+        lbl.el.style.display = 'none';
+        continue;
+      }
+      lbl.el.style.display = 'block';
       lbl.el.style.left = `${sc.x}px`;
       lbl.el.style.top = `${sc.y}px`;
     }
@@ -1921,7 +1718,8 @@
     }
   }
 
-  loadStage(0);
+  updateHUD();
+  updateGoal();
   if (animId) cancelAnimationFrame(animId);
   lastTime = performance.now();
   animId = requestAnimationFrame(tick);
