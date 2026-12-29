@@ -1,7 +1,7 @@
 // Unified Cloud Auth (ch-authd BFF) + Manifest-Diff Save Sync + Re-Authed Reset + Stats API client.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { ALL_PROGRESS_KEYS, loadKey, removeKeys, setProfile } from './storage.js?v=20261229.337';
+import { ALL_PROGRESS_KEYS, loadKey, removeKeys, setProfile } from './storage.js?v=20261229.344';
 
 const MANIFEST_STORAGE_KEY = 'burnout_sync_manifest_v1';
 const LAST_USER_ID_KEY = 'burnout_last_cloud_uid_v1';
@@ -20,12 +20,14 @@ export const RESET_SCOPES = {
     'burnout_skills_seen_v1',
     'burnout.coach.pknow.v1',
     'burnout.coach.log.v1',
+    'burnout_c_bridge_v1',
   ],
   refresh: [
     'burnout_refresh_v2',
     'burnout_memtree_v3',
     'burnout_memtree_v2',
     'burnout_rf_scripts_v1',
+    'burnout_adv_lab_v1',
   ],
   bits_crush: [
     'burnout_bits_crush_v1',

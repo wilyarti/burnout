@@ -6,11 +6,11 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261229.335';
-import { createMemTreeController } from './refresh_memtree.js?v=20261229.337';
-import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.335';
-import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261229.337';
+import { createMemTreeController } from './refresh_memtree.js?v=20261229.344';
+import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.344';
+import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261229.344';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261229.336';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261229.343';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261227.311';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -1535,35 +1535,67 @@ function renderCanvas(nowTs = performance.now()) {
   if (workspace) workspace.setBoardMetrics({ cw, ch, startX, startY, side, gap, w, h: hh });
 
   const cam = workspace ? workspace.getCamera() : { x: 0, y: 0, zoom: 1, selectedTile: null, followBot: false, isDragging: false };
-  // Default-on smooth robot camera follow when zoomed in (great for mobile zoomed view)
+  // Comfort-deadzone, board-clamped, dt-smoothed robot camera follow (zero micro-jitter or wraparound whip)
   camFollowEasing = false;
-  if (cam.followBot && cam.zoom > 1.02 && !cam.isDragging) {
-    let bx = ex.rf_drone_x();
-    let by = ex.rf_drone_y();
-    if (moveAnim && moveAnim.dur > 0) {
-      const mt = Math.max(0, Math.min(1, (nowTs - moveAnim.startTs) / moveAnim.dur));
-      const ease = 1 - Math.pow(1 - mt, 3);
-      if (Math.abs(moveAnim.toX - moveAnim.fromX) <= 1 && Math.abs(moveAnim.toY - moveAnim.fromY) <= 1) {
-        bx = moveAnim.fromX + (moveAnim.toX - moveAnim.fromX) * ease;
-        by = moveAnim.fromY + (moveAnim.toY - moveAnim.fromY) * ease;
-      }
-    }
+  if (cam.followBot && !cam.isDragging) {
+    const z = cam.zoom;
+    const bx = ex.rf_drone_x();
+    const by = ex.rf_drone_y();
     const robotWx = startX + bx * (side + gap) + side / 2;
     const robotWy = startY + by * (side + gap) + side / 2;
-    const targetCamX = (cw / 2 - robotWx) * cam.zoom;
-    const targetCamY = (visBottom / 2 - ch / 2) + (ch / 2 - robotWy) * cam.zoom;
-    const dx = targetCamX - cam.x;
-    const dy = targetCamY - cam.y;
-    if (Math.hypot(dx, dy) > 0.75) {
-      const alpha = 0.22;
-      cam.x += dx * alpha;
-      cam.y += dy * alpha;
+
+    // Robot position on screen under current camera
+    const screenX = cw / 2 + cam.x + (robotWx - cw / 2) * z;
+    const screenY = ch / 2 + cam.y + (robotWy - ch / 2) * z;
+
+    // Generous inner deadzone: camera stays completely still while bot is inside central window
+    const marginX = Math.max(48, cw * 0.26);
+    const marginY = Math.max(44, visBottom * 0.27);
+    let targetCamX = cam.x;
+    let targetCamY = cam.y;
+    if (screenX < marginX) targetCamX += (marginX - screenX);
+    else if (screenX > cw - marginX) targetCamX -= (screenX - (cw - marginX));
+    if (screenY < marginY) targetCamY += (marginY - screenY);
+    else if (screenY > visBottom - marginY) targetCamY -= (screenY - (visBottom - marginY));
+
+    // Clamp strictly to board bounds so camera never pans into empty void past the edges
+    const boardCenterX = startX + gridW / 2;
+    const boardCenterY = startY + gridH / 2;
+    const halfBW = (gridW * z) / 2 + 24;
+    const halfBH = (gridH * z) / 2 + 24;
+    const baseCenterCamX = (cw / 2 - boardCenterX) * z;
+    const baseCenterCamY = (visBottom / 2 - ch / 2) + (ch / 2 - boardCenterY) * z;
+    const maxPanX = Math.max(0, halfBW - cw / 2);
+    const maxPanY = Math.max(0, halfBH - visBottom / 2);
+    targetCamX = Math.max(baseCenterCamX - maxPanX, Math.min(baseCenterCamX + maxPanX, targetCamX));
+    targetCamY = Math.max(baseCenterCamY - maxPanY, Math.min(baseCenterCamY + maxPanY, targetCamY));
+
+    const dtSec = Math.min(0.05, Math.max(0.008, (nowTs - (renderCanvas._lastCamTs || nowTs - 16)) / 1000));
+    renderCanvas._lastCamTs = nowTs;
+    const ddx = targetCamX - cam.x;
+    const ddy = targetCamY - cam.y;
+    const dist = Math.hypot(ddx, ddy);
+    if (dist > 0.75) {
+      const alpha = 1 - Math.exp(-5.0 * dtSec); // smooth, framerate-independent glide
+      let stepX = ddx * alpha;
+      let stepY = ddy * alpha;
+      const stepLen = Math.hypot(stepX, stepY);
+      const maxStep = 820 * dtSec; // cap wraparound speed so screen never whips
+      if (stepLen > maxStep) {
+        const sc = maxStep / stepLen;
+        stepX *= sc;
+        stepY *= sc;
+      }
+      cam.x += stepX;
+      cam.y += stepY;
       camFollowEasing = true;
       if (!running) ensureAnimPump();
-    } else {
+    } else if (dist > 0.05) {
       cam.x = targetCamX;
       cam.y = targetCamY;
     }
+  } else {
+    renderCanvas._lastCamTs = nowTs;
   }
 
   // Subtle spatial blueprint grid that pans & zooms with the 2D board
@@ -5412,6 +5444,7 @@ async function boot() {
       if (workspace) workspace.closeOverlay();
       else { const m = $('rf-adv-lab'); if (m) m.hidden = true; }
     },
+    onCloudSave: () => queueCloudSave(),
     onRewardBytes: (bytes, label) => {
       const bonus = Math.max(0, Number(bytes) || 0);
       if (bonus > 0 && ex && typeof ex.rf_bank_power === 'function') {
@@ -5427,6 +5460,7 @@ async function boot() {
     },
   });
   $('rf-adv-lab-btn')?.addEventListener('click', () => advLab.open());
+  if (location.hash === '#adv-lab') setTimeout(() => advLab.open(), 120);
   $('rf-i2c-close').addEventListener('click', closeI2c);
   $('rf-i2c').addEventListener('click', (e) => { if (e.target === $('rf-i2c')) closeI2c(); });
   for (const b of $('rf-i2c-modes').querySelectorAll('button')) {

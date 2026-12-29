@@ -36,6 +36,8 @@ function computeDoneSet(nodes) {
   const mt   = readJson('burnout_memtree_v3');
   const chDone = readJson('burnout_chapters_done_v1');
   const lib  = readJson('burnout.lib.v1');
+  const advLab = readJson('burnout_adv_lab_v1');
+  const cBridge = readJson('burnout_c_bridge_v1');
 
   if (main && typeof main === 'object') {
     const stars = Array.isArray(main.stars) ? main.stars : [];
@@ -106,8 +108,56 @@ function computeDoneSet(nodes) {
     if (chSet.has(9)) { done.add('ext_m'); }
   }
 
+  // Sync Advanced Pointer & Assembler Lab (burnout_adv_lab_v1)
+  const advSolved = (advLab && advLab.solved && typeof advLab.solved === 'object') ? advLab.solved : {};
+  if (advSolved.P1) done.add('rv_lui');
+  if (advSolved.A1) { done.add('rv_lb'); done.add('rv_srai'); done.add('rv_slt'); }
+  if (advSolved.P2) { done.add('rv_sb'); done.add('rv_lhu'); }
+  if (advSolved.P3) { done.add('rv_bltu'); }
+  if (advSolved.A4) { done.add('rv_sltu'); }
+  if (advSolved.P8) { done.add('rv_bltu'); done.add('rv_bgeu'); done.add('rv_slt'); }
+  if (advSolved.A9) { done.add('rv_sltu'); }
+  if (advSolved.A10) { done.add('ext_mret'); }
+  const advCount = Object.keys(advSolved).length;
+
   // Player-written Library functions appear as leaves under "Functions" (#62 + #61)
   const extraNodes = [];
+  if (advCount >= 15) done.add('adv_lab_capstone');
+  extraNodes.push({
+    id: 'adv_lab_capstone',
+    kind: 6,
+    game: 3,
+    tier: 9,
+    isRv32i: 0,
+    datasheet: 13,
+    name: '🧪 Advanced Pointer & ASM Lab',
+    desc: 'Clear the Refresh Advanced Pointer & Hardware Idiom Lab (P1–P9, A1–A10): lui, byte/halfword loads, stack frames, jalr jump tables, ARM64 NEON, and ISR mret.',
+    encoding: `${advCount}/19 Exercises Cleared`,
+    requires: ['lib_funcs'],
+    unlockText: advCount >= 15 ? `CLEARED (${advCount}/19)` : `Clear at least 15/19 exercises in Refresh Advanced Lab`,
+    deeplink: 'refresh.html#adv-lab',
+    isCapstone: true,
+  });
+
+  const cbDoneCount = (cBridge && cBridge.solved && typeof cBridge.solved === 'object')
+    ? Object.keys(cBridge.solved).length
+    : 0;
+  if (cbDoneCount >= 24) done.add('c_bridge_capstone');
+  extraNodes.push({
+    id: 'c_bridge_capstone',
+    kind: 6,
+    game: 5,
+    tier: 10,
+    isRv32i: 0,
+    datasheet: 0,
+    name: '🌉 Track 2.5 · ASM → C Fundamentals',
+    desc: 'Bridge RV32I/ARM64 assembly directly into C11: fixed-width types, ELF sections, control-flow lowering, pointer stride, stack ABI, struct padding, volatile MMIO, and ASan heap safety.',
+    encoding: `${cbDoneCount}/24 Dissections Cleared`,
+    requires: ['adv_lab_capstone'],
+    unlockText: cbDoneCount >= 24 ? 'CLEARED (24/24)' : 'Clear all 24 dissections across the 8 Track 2.5 modules',
+    deeplink: 'c_bridge.html',
+    isCapstone: true,
+  });
   if (lib && Array.isArray(lib.entries)) {
     lib.entries.forEach((e, i) => {
       const id = 'user_fn_' + i;

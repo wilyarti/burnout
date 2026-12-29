@@ -117,6 +117,8 @@ static const AsmSymDef k_syms[] = {
     { "TICKS",  12 }, { "POSX",   16 }, { "ROWMASK",20 }, { "CELL",   24 },
     { "VAL",    28 }, { "GPIO",   32 }, { "SPI",    36 }, { "UART",   40 },
     { "BANK",   44 }, { "MOVED",  48 }, { "SCAN",   52 }, { "STRESS", 56 },
+    { "RECON",  60 }, { "WALLS",  64 }, { "ORE",    24 }, { "TURN",   12 },
+    { "DRILL_INIT", 256 }, { "SCANNER_READ", 512 }, { "BEACON_TX", 768 }, { "HAS_MOVED", 1024 },
     { "BAD",     0 }, { "GOOD",    4 }, { "ROW",     8 }, { "ROWS",   12 }
 };
 
@@ -131,6 +133,9 @@ static int lookup_reg(const char *s, u32 len, u8 *out_id) {
         return 0;
     }
     if (streq_ci(s, len, "fp")) { *out_id = 8u; return 1; }
+    if (streq_ci(s, len, "xzr") || streq_ci(s, len, "wzr")) { *out_id = 0u; return 1; }
+    if (streq_ci(s, len, "lr")) { *out_id = 1u; return 1; }
+    if (len >= 2u && (s[0] == 'v' || s[0] == 'V') && ch_is_digit(s[1])) { *out_id = 0u; return 1; }
     for (u32 i = 0u; i < 32u; i++) {
         if (streq_ci(s, len, k_abi_regs[i])) { *out_id = (u8)i; return 1; }
     }
@@ -140,6 +145,25 @@ static int lookup_reg(const char *s, u32 len, u8 *out_id) {
 static int lookup_op(const char *s, u32 len, u8 *out_op) {
     for (u32 i = 0u; i < ASM_OP_COUNT; i++) {
         if (streq_ci(s, len, k_op_names[i])) { *out_op = (u8)i; return 1; }
+    }
+    /* ARM64 / AArch64 + NEON mnemonic aliases for Regs lexer */
+    if (streq_ci(s, len, "mov"))  { *out_op = ASM_OP_LI;   return 1; }
+    if (streq_ci(s, len, "adds") || streq_ci(s, len, "subs")) { *out_op = ASM_OP_ADDI; return 1; }
+    if (streq_ci(s, len, "ldr"))  { *out_op = ASM_OP_LW;   return 1; }
+    if (streq_ci(s, len, "str"))  { *out_op = ASM_OP_SW;   return 1; }
+    if (streq_ci(s, len, "cbz")  || streq_ci(s, len, "b.eq")) { *out_op = ASM_OP_BEQ;  return 1; }
+    if (streq_ci(s, len, "cbnz") || streq_ci(s, len, "b.ne")) { *out_op = ASM_OP_BNE;  return 1; }
+    if (streq_ci(s, len, "b.lt")) { *out_op = ASM_OP_BLT;  return 1; }
+    if (streq_ci(s, len, "b.ge")) { *out_op = ASM_OP_BGE;  return 1; }
+    if (streq_ci(s, len, "b"))    { *out_op = ASM_OP_J;    return 1; }
+    if (streq_ci(s, len, "bl"))   { *out_op = ASM_OP_JAL;  return 1; }
+    if (streq_ci(s, len, "lsl"))  { *out_op = ASM_OP_SLLI; return 1; }
+    if (streq_ci(s, len, "lsr"))  { *out_op = ASM_OP_SRLI; return 1; }
+    if (streq_ci(s, len, "orr"))  { *out_op = ASM_OP_OR;   return 1; }
+    if (streq_ci(s, len, "eor"))  { *out_op = ASM_OP_XOR;  return 1; }
+    if (streq_ci(s, len, "stp") || streq_ci(s, len, "st1") ||
+        streq_ci(s, len, "st1m") || streq_ci(s, len, "ctz")) {
+        *out_op = ASM_OP_NOP; return 1;
     }
     return 0;
 }
@@ -322,8 +346,9 @@ static void lex_source(void) {
             u32 tstart = p;
             char c = g.src[p];
 
-            /* Comment: # or // */
-            if (c == '#' || (c == '/' && p + 1u < end && g.src[p + 1u] == '/')) {
+            /* Comment: //, ;, or # at start-of-line or followed by whitespace/EOL (preserve ARM64 #EAST/#4 immediates) */
+            int is_hash_comment = (c == '#' && (tstart == lstart || p + 1u >= end || ch_is_space(g.src[p + 1u])));
+            if (is_hash_comment || c == ';' || (c == '/' && p + 1u < end && g.src[p + 1u] == '/')) {
                 AsmToken *t = &g.toks[g.tok_count++];
                 t->offset = (u16)tstart;
                 t->len = (u16)(end - tstart);
@@ -335,8 +360,8 @@ static void lex_source(void) {
                 break;
             }
 
-            /* Punctuation */
-            if (c == ',' || c == '(' || c == ')') {
+            /* Punctuation (RV32I + ARM64 brackets, braces, and # immediate prefix) */
+            if (c == ',' || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' || c == '}' || c == '#') {
                 AsmToken *t = &g.toks[g.tok_count++];
                 t->offset = (u16)tstart;
                 t->len = 1u;
@@ -351,7 +376,9 @@ static void lex_source(void) {
 
             /* Word / number / label */
             while (p < end && !ch_is_space(g.src[p]) && g.src[p] != ',' &&
-                   g.src[p] != '(' && g.src[p] != ')' && g.src[p] != '#') {
+                   g.src[p] != '(' && g.src[p] != ')' && g.src[p] != '[' &&
+                   g.src[p] != ']' && g.src[p] != '{' && g.src[p] != '}' &&
+                   g.src[p] != '#' && g.src[p] != ';') {
                 if (g.src[p] == '/' && p + 1u < end && g.src[p + 1u] == '/') break;
                 p++;
             }
@@ -503,6 +530,13 @@ static void parse_tokens(void) {
                 ins.rd = ops[0]->reg_id;
                 ins.rs1 = ops[1]->reg_id;
                 ins.rs2 = ops[2]->reg_id;
+            } else if (nops == 3u && ops[0]->kind == ASM_TOK_REG &&
+                ops[1]->kind == ASM_TOK_REG && (ops[2]->kind == ASM_TOK_IMM || ops[2]->kind == ASM_TOK_SYM)) {
+                ins.op = (op == ASM_OP_AND) ? ASM_OP_ANDI : (op == ASM_OP_OR) ? ASM_OP_ORI :
+                         (op == ASM_OP_XOR) ? ASM_OP_XORI : ASM_OP_ADDI;
+                ins.rd = ops[0]->reg_id;
+                ins.rs1 = ops[1]->reg_id;
+                ins.imm = (op == ASM_OP_SUB) ? -ops[2]->num_val : ops[2]->num_val;
             } else { ok = 0; set_err(ln, "Usage: op rd, rs1, rs2"); }
             break;
 
@@ -529,7 +563,7 @@ static void parse_tokens(void) {
                 ins.rs2 = ops[0]->reg_id;
                 ins.imm = ops[1]->num_val;
                 ins.rs1 = ops[2]->reg_id;
-            } else if (nops == 3u && ops[0]->kind == ASM_TOK_REG &&
+            } else if ((nops == 3u || nops == 4u) && ops[0]->kind == ASM_TOK_REG &&
                 ops[1]->kind == ASM_TOK_REG &&
                 (ops[2]->kind == ASM_TOK_IMM || ops[2]->kind == ASM_TOK_SYM)) {
                 ins.rs2 = ops[0]->reg_id;
@@ -549,6 +583,18 @@ static void parse_tokens(void) {
                     if (find_label(g.src + ops[2]->offset, ops[2]->len, &tpc)) {
                         ins.imm = ((i32)tpc - (i32)cur_pc) * 4;
                     } else { ok = 0; ops[2]->kind = ASM_TOK_ERROR; set_err(ln, "Unknown branch label"); }
+                } else { ok = 0; set_err(ln, "Branch target must be offset or label"); }
+            } else if (nops == 2u && ops[0]->kind == ASM_TOK_REG &&
+                       (op == ASM_OP_BEQ || op == ASM_OP_BNE)) {
+                /* ARM64 cbz/cbnz rs1, target */
+                ins.rs1 = ops[0]->reg_id;
+                ins.rs2 = 0u;
+                if (ops[1]->kind == ASM_TOK_IMM) ins.imm = ops[1]->num_val;
+                else if (ops[1]->kind == ASM_TOK_LABEL) {
+                    u16 tpc = 0u;
+                    if (find_label(g.src + ops[1]->offset, ops[1]->len, &tpc)) {
+                        ins.imm = ((i32)tpc - (i32)cur_pc) * 4;
+                    } else { ok = 0; ops[1]->kind = ASM_TOK_ERROR; set_err(ln, "Unknown branch label"); }
                 } else { ok = 0; set_err(ln, "Branch target must be offset or label"); }
             } else { ok = 0; set_err(ln, "Usage: bne rs1, rs2, off/label"); }
             break;
@@ -575,7 +621,17 @@ static void parse_tokens(void) {
                     if (find_label(g.src + ops[1]->offset, ops[1]->len, &tpc)) {
                         ins.imm = ((i32)tpc - (i32)cur_pc) * 4;
                     } else { ok = 0; ops[1]->kind = ASM_TOK_ERROR; set_err(ln, "Unknown jal label"); }
-                } else { ok = 0; set_err(ln, "Usage: jal rd, offset/label"); }
+                } else if (nops == 1u) {
+                /* ARM64 bl target */
+                ins.rd = 1u;
+                if (ops[0]->kind == ASM_TOK_IMM || ops[0]->kind == ASM_TOK_SYM) ins.imm = ops[0]->num_val;
+                else if (ops[0]->kind == ASM_TOK_LABEL) {
+                    u16 tpc = 0u;
+                    if (find_label(g.src + ops[0]->offset, ops[0]->len, &tpc)) {
+                        ins.imm = ((i32)tpc - (i32)cur_pc) * 4;
+                    } else { ok = 0; ops[0]->kind = ASM_TOK_ERROR; set_err(ln, "Unknown bl label"); }
+                } else { ok = 0; set_err(ln, "Usage: bl offset/label"); }
+            } else { ok = 0; set_err(ln, "Usage: jal rd, offset/label"); }
             } else { ok = 0; set_err(ln, "Usage: jal rd, offset/label"); }
             break;
 

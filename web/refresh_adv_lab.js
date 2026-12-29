@@ -1,11 +1,12 @@
-/* BURNOUT: Refresh — Advanced Pointer & Assembler Lab (P1–P7, A1–A8).
+/* BURNOUT: Refresh — Advanced Pointer & Assembler Lab (P1–P9, A1–A10).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
  *
  * Self-contained RV32I + ARM64/NEON assembler, step-bounded VM, multi-vector
- * verifiers, and CSP-safe UI modal for the 15 advanced pointer & hardware idiom
+ * verifiers, step debugger, and CSP-safe UI modal for the 19 advanced pointer & hardware idiom
  * exercises in refresh.html. */
 
 const ADV_SAVE_KEY = 'burnout_adv_lab_v1';
+let _activeTraceCfg = null;
 
 const h = (tag, cls, text) => {
   const el = document.createElement(tag);
@@ -28,6 +29,19 @@ export class AdvMemBus {
     this.onBusWrite = opts.onBusWrite || null;
     this.nullFault = false;
     this.allowNull = Boolean(opts.allowNull);
+    this.writeLog = null;
+  }
+  snapshotWords(addrs) {
+    const out = {};
+    for (const rawA of addrs) {
+      const a = u32(rawA);
+      const b0 = this.bytes.get(a) || 0;
+      const b1 = this.bytes.get(u32(a + 1)) || 0;
+      const b2 = this.bytes.get(u32(a + 2)) || 0;
+      const b3 = this.bytes.get(u32(a + 3)) || 0;
+      out[a] = u32(b0 | (b1 << 8) | (b2 << 16) | (b3 << 24));
+    }
+    return out;
   }
   _checkAddr(addr) {
     const a = u32(addr);
@@ -68,6 +82,7 @@ export class AdvMemBus {
     const a = this._checkAddr(addr);
     if (a >= 0x10000000 && a < 0x10000040 && this.onMmioWrite) { this.onMmioWrite(a - 0x10000000, val & 0xFF); return; }
     this.bytes.set(a, val & 0xFF);
+    if (this.writeLog) this.writeLog.push({ addr: a, size: 1, val: val & 0xFF });
   }
   storeU16(addr, val) {
     const a = this._checkAddr(addr);
@@ -77,7 +92,11 @@ export class AdvMemBus {
   storeU32(addr, val) {
     const a = this._checkAddr(addr);
     const v = u32(val);
-    if (a >= 0x10000000 && a < 0x10000040 && this.onMmioWrite) { this.onMmioWrite(a - 0x10000000, v); return; }
+    if (a >= 0x10000000 && a < 0x10000040 && this.onMmioWrite) {
+      this.onMmioWrite(a - 0x10000000, v);
+      if (this.writeLog) this.writeLog.push({ addr: a, size: 4, val: v });
+      return;
+    }
     if (this.onBusWrite && this.onBusWrite(a, v, this) === true) return;
     this.storeU8(a, v & 0xFF);
     this.storeU8(a + 1, (v >>> 8) & 0xFF);
@@ -100,6 +119,7 @@ const RV_MMIO_SYMS = {
   UART: 0x10,
   STATUS: 0x14,
   READY: 0x14,
+  IRQ: 0x18,
   GPIO: 0x08,
 };
 
@@ -155,11 +175,28 @@ export function assembleRv32(src) {
   return { insns: rawInsns, labels };
 }
 
-export function runRv32(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps = 2000, onPreRun = null, allowBranches = true } = {}) {
+export function runRv32(src, {
+  regsInit = {},
+  mem = new AdvMemBus(),
+  maxSteps = 2000,
+  onPreRun = null,
+  allowBranches = true,
+  mepc = 0xFFFFFFFC,
+  recordTrace = false,
+  maxTrace = 256,
+  watchAddrs = null,
+} = {}) {
   const { insns, labels } = assembleRv32(src);
   if (onPreRun) onPreRun({ insns, labels, mem, regsInit });
 
   const regs = new Uint32Array(32);
+  let csrMepc = u32(mepc);
+  let mretExecuted = false;
+  const effTrace = recordTrace || Boolean(_activeTraceCfg && !_activeTraceCfg.captured);
+  const effWatch = watchAddrs || (_activeTraceCfg ? _activeTraceCfg.watchAddrs : null);
+  const trace = effTrace ? [] : null;
+  const initMem = effTrace && Array.isArray(effWatch) ? mem.snapshotWords(effWatch) : null;
+  if (effTrace && _activeTraceCfg) _activeTraceCfg.captured = true;
   for (const [k, v] of Object.entries(regsInit)) {
     const idx = typeof k === 'number' ? k : RV_REGS[k.toLowerCase()];
     if (idx !== undefined && idx !== 0) regs[idx] = u32(v);
@@ -181,9 +218,11 @@ export function runRv32(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps = 
 
   while (pc >= 0 && pc < insns.length) {
     if (steps >= maxSteps) throw new Error(`Step limit exceeded (${maxSteps} steps — check for infinite loop)`);
-    const { op, args, line } = insns[pc];
+    const { op, args, line, raw } = insns[pc];
     steps++;
     let nextPc = pc + 1;
+    const stepWrites = trace && trace.length < maxTrace ? [] : null;
+    if (stepWrites) mem.writeLog = stepWrites;
 
     try {
       if (BRANCH_OPS.has(op)) {
@@ -286,15 +325,41 @@ export function runRv32(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps = 
           nextPc = Math.floor(targetByte / 4);
           break;
         }
+        case 'mret': {
+          mretExecuted = true;
+          if (csrMepc === 0xFFFFFFFC || csrMepc === 0) { nextPc = insns.length; break; }
+          nextPc = Math.floor(csrMepc / 4);
+          break;
+        }
+        case 'csrr': {
+          const csr = String(args[1] || '').trim().toLowerCase();
+          if (csr !== 'mepc') throw new Error(`Unsupported CSR "${args[1]}"`);
+          setReg(parseRvReg(args[0]), csrMepc);
+          break;
+        }
+        case 'csrw': {
+          const csr = String(args[0] || '').trim().toLowerCase();
+          if (csr !== 'mepc') throw new Error(`Unsupported CSR "${args[0]}"`);
+          csrMepc = regs[parseRvReg(args[1])];
+          break;
+        }
         default:
           throw new Error(`Unsupported RV32I op "${op}"`);
       }
     } catch (err) {
+      mem.writeLog = null;
       throw new Error(`Line ${line}: ${err.message}`);
+    }
+    mem.writeLog = null;
+    if (stepWrites) {
+      const memSnap = Array.isArray(effWatch) ? mem.snapshotWords(effWatch) : null;
+      trace.push({ step: steps, pc, line, raw, regs: new Uint32Array(regs), memWrites: stepWrites, memSnap });
     }
     pc = nextPc;
   }
-  return { regs, steps, insnCount: insns.length, branchCount, mem, labels };
+  const out = { regs, steps, insnCount: insns.length, branchCount, mem, labels, mretExecuted, mepc: csrMepc, trace, initMem };
+  if (effTrace && _activeTraceCfg && !_activeTraceCfg.result) _activeTraceCfg.result = out;
+  return out;
 }
 
 /* ---------- ARM64 + NEON Assembler & VM (for A5, A6) ---------- */
@@ -344,7 +409,7 @@ function parseArmAddr(args, startIdx) {
   return { base, off, postInc };
 }
 
-export function runArm64(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps = 2000 } = {}) {
+export function runArm64(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps = 2000, recordTrace = false, maxTrace = 256, watchAddrs = null } = {}) {
   const lines = String(src || '').split(/\r?\n/);
   const labels = new Map();
   const insns = [];
@@ -360,7 +425,7 @@ export function runArm64(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps =
     if (!text) continue;
     const m = text.match(/^([A-Za-z0-9_.]+)(?:\s+(.*))?$/);
     if (!m) throw new Error(`Line ${ln + 1}: syntax error "${text}"`);
-    insns.push({ op: m[1].toLowerCase(), args: m[2] ? splitArmArgs(m[2]) : [], line: ln + 1 });
+    insns.push({ op: m[1].toLowerCase(), args: m[2] ? splitArmArgs(m[2]) : [], line: ln + 1, raw: text });
   }
 
   const regs = new Uint32Array(32);
@@ -381,13 +446,20 @@ export function runArm64(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps =
     throw new Error(`Unknown ARM64 branch target "${tok}"`);
   };
 
+  const effTrace = recordTrace || Boolean(_activeTraceCfg && !_activeTraceCfg.captured);
+  const effWatch = watchAddrs || (_activeTraceCfg ? _activeTraceCfg.watchAddrs : null);
+  const trace = effTrace ? [] : null;
+  const initMem = effTrace && Array.isArray(effWatch) ? mem.snapshotWords(effWatch) : null;
+  if (effTrace && _activeTraceCfg) _activeTraceCfg.captured = true;
   let pc = 0;
   let steps = 0;
   while (pc >= 0 && pc < insns.length) {
     if (steps >= maxSteps) throw new Error(`Step limit exceeded (${maxSteps} steps)`);
-    const { op, args, line } = insns[pc];
+    const { op, args, line, raw } = insns[pc];
     steps++;
     let nextPc = pc + 1;
+    const stepWrites = trace && trace.length < maxTrace ? [] : null;
+    if (stepWrites) mem.writeLog = stepWrites;
 
     try {
       switch (op) {
@@ -504,11 +576,19 @@ export function runArm64(src, { regsInit = {}, mem = new AdvMemBus(), maxSteps =
         }
       }
     } catch (err) {
+      mem.writeLog = null;
       throw new Error(`Line ${line}: ${err.message}`);
+    }
+    mem.writeLog = null;
+    if (stepWrites) {
+      const memSnap = Array.isArray(effWatch) ? mem.snapshotWords(effWatch) : null;
+      trace.push({ step: steps, pc, line, raw, regs: new Uint32Array(regs), memWrites: stepWrites, memSnap });
     }
     pc = nextPc;
   }
-  return { regs, vecs, steps, insnCount: insns.length, mem, labels };
+  const out = { regs, vecs, steps, insnCount: insns.length, mem, labels, trace, initMem };
+  if (effTrace && _activeTraceCfg && !_activeTraceCfg.result) _activeTraceCfg.result = out;
+  return out;
 }
 
 /* ---------- 15 Advanced Exercises (Suggested Progression Ladder) ---------- */
@@ -580,10 +660,10 @@ export const ADV_EXERCISES = [
     parSize: 11,
     summary: 'Compute tail = a0 + ((a2 - 1) << 2) and reverse 16 words in place while a0 < tail.',
     preload: 'a0 = 0x80000000 (16 words) · a2 = 16',
-    ops: ['addi', 'slli', 'add', 'lw', 'sw', 'blt'],
-    hint: 'addi t2, a2, -1; slli t2, t2, 2; add a1, a0, t2; loop: lw t0, 0(a0); lw t1, 0(a1); sw t1, 0(a0); sw t0, 0(a1); addi a0, a0, 4; addi a1, a1, -4; blt a0, a1, loop',
-    starter: '# a0 = 0x80000000 (start ptr), a2 = 16 (word count)\n# Reverse mem[0..15] in place using start/tail pointers\n',
-    solution: 'addi t2, a2, -1\nslli t2, t2, 2\nadd a1, a0, t2\nloop:\nlw t0, 0(a0)\nlw t1, 0(a1)\nsw t1, 0(a0)\nsw t0, 0(a1)\naddi a0, a0, 4\naddi a1, a1, -4\nblt a0, a1, loop',
+    ops: ['addi', 'slli', 'add', 'lw', 'sw', 'bltu'],
+    hint: 'addi t2, a2, -1; slli t2, t2, 2; add a1, a0, t2; loop: lw t0, 0(a0); lw t1, 0(a1); sw t1, 0(a0); sw t0, 0(a1); addi a0, a0, 4; addi a1, a1, -4; bltu a0, a1, loop',
+    starter: '# a0 = 0x80000000 (start ptr), a2 = 16 (word count)\n# Reverse mem[0..15] in place using start/tail pointers\n# Note: Always compare pointers unsigned (bltu) — 0x80000000 is negative in signed 32-bit!\n',
+    solution: 'addi t2, a2, -1\nslli t2, t2, 2\nadd a1, a0, t2\nloop:\nlw t0, 0(a0)\nlw t1, 0(a1)\nsw t1, 0(a0)\nsw t0, 0(a1)\naddi a0, a0, 4\naddi a1, a1, -4\nbltu a0, a1, loop',
     verify(src) {
       const mem = new AdvMemBus();
       const orig = Array.from({ length: 16 }, (_, i) => u32(0x1000 + i * 0x111));
@@ -769,7 +849,7 @@ export const ADV_EXERCISES = [
     track: 'Pointers',
     arch: 'RV32I',
     title: 'P6 · Manual Stack Frame & Nested Call',
-    parSize: 16,
+    parSize: 17,
     summary: 'Save ra & s0 on sp stack, loop 8 words in s0 calling a leaf repair_word subroutine via jal, then restore s0/ra/sp and ret.',
     preload: 'a0 = 0x80000000 · a2 = 8 · sp = 0x10000140 · s0 = 0xCAFE1234 · ra = return sentinel',
     ops: ['addi', 'sw', 'lw', 'mv', 'jal', 'xori', 'bne', 'ret'],
@@ -799,7 +879,7 @@ export const ADV_EXERCISES = [
     track: 'Pointers',
     arch: 'RV32I',
     title: 'P7 · Function-Pointer Jump Table (jalr)',
-    parSize: 16,
+    parSize: 27,
     summary: 'Dispatch 8 mixed-fault rows using jump table a5[fault] (preloaded with your h_ok/h_flip/h_stuck1/h_stuck0 labels) via jalr.',
     preload: 'a0=words · a1=fault bytes (0..3) · a4=masks · a5=0x80000C00 (jump table) · a2=8',
     ops: ['lbu', 'slli', 'add', 'lw', 'jalr', 'xor', 'and', 'or', 'sw', 'ret', 'addi', 'bne'],
@@ -877,7 +957,7 @@ export const ADV_EXERCISES = [
     track: 'Hardware',
     arch: 'RV32I',
     title: 'A7 · Memory Bus Diagnostics (Walking-1s & Alias)',
-    parSize: 18,
+    parSize: 24,
     summary: 'Run walking-1s data test on 0(a0) then power-of-2 address alias probe (base + 4..128). Return failing bitmask/offset in a0, or 0 if healthy.',
     preload: 'a0 = 0x80000000 (bank base) · tested on healthy, stuck-data, and shorted-address banks',
     ops: ['li', 'sw', 'lw', 'bne', 'slli', 'add', 'j'],
@@ -937,7 +1017,7 @@ export const ADV_EXERCISES = [
     track: 'Hardware',
     arch: 'RV32I',
     title: 'A8 · Parameterized Bit-Banged UART Driver',
-    parSize: 14,
+    parSize: 18,
     summary: 'Write uart_tx_byte(a0): poll READY(gp) bit 0, emit start 0, 8 LSB-first bits to UART(gp), stop 1, ret. Transmit a1 then a2.',
     preload: 'gp = 0x10000000 (UART=0x10(gp), READY=0x14(gp)) · a1 = byte1 · a2 = byte2',
     ops: ['mv', 'jal', 'lw', 'andi', 'beq', 'sw', 'li', 'srli', 'addi', 'bne', 'ret'],
@@ -1012,7 +1092,7 @@ export const ADV_EXERCISES = [
     track: 'ARM64',
     arch: 'ARM64',
     title: 'A6 · ARM64 NEON 4-Lane Scrub + Scalar Tail',
-    parSize: 13,
+    parSize: 16,
     summary: 'Scrub 19 words (not a multiple of 4!) with a 4-lane NEON ld1/eor/st1 loop (+16B) plus a scalar tail (+4B) without touching canary mem[19].',
     preload: 'x0 = 0x80000000 · x1 = 0x80000800 · x2 = 19 · canary at mem[19] · step cap: 95',
     ops: ['lsr', 'and', 'ld1', 'eor', 'st1', 'ldr', 'str', 'subs', 'cbz', 'cbnz'],
@@ -1041,10 +1121,182 @@ export const ADV_EXERCISES = [
       return { ok: true, msg: `19 words scrubbed (NEON + tail) in ${res.steps} steps; canary intact.`, res };
     },
   },
+  {
+    id: 'P8',
+    track: 'Capstone',
+    arch: 'RV32I',
+    title: 'P8 · Unsigned Pointer Bounds (bltu/bgeu)',
+    parSize: 6,
+    summary: 'Check whether pointer a0 lies inside [a1, a2) across the 0x7FFFFFFF -> 0x80000000 sign boundary. Set a0 = 1 if in bounds, else 0.',
+    preload: 'a0 = probe ptr · a1 = 0x7FFFFFF0 (lo) · a2 = 0x80000010 (hi)',
+    ops: ['bltu', 'bgeu', 'li', 'j'],
+    hint: 'bltu a0, a1, oob; bgeu a0, a2, oob; li a0, 1; j done; oob: li a0, 0; done:',
+    starter: '# Check a1 <= a0 < a2 (unsigned! Interval crosses 0x80000000 sign boundary)\n# Return a0 = 1 if inside [a1, a2), else a0 = 0\n',
+    solution: 'bltu a0, a1, oob\nbgeu a0, a2, oob\nli a0, 1\nj done\noob:\nli a0, 0\ndone:',
+    verify(src, runOpts = {}) {
+      const lo = 0x7FFFFFF0, hi = 0x80000010;
+      const cases = [
+        [0x7FFFFFF0, 1],
+        [0x7FFFFFFC, 1],
+        [0x80000000, 1],
+        [0x8000000C, 1],
+        [0x80000010, 0],
+        [0x7FFFFFEC, 0],
+        [0x00001000, 0],
+      ];
+      let lastRes = null;
+      for (let i = 0; i < cases.length; i++) {
+        const [ptr, want] = cases[i];
+        const res = runRv32(src, { regsInit: { a0: ptr, a1: lo, a2: hi }, ...(i === 0 ? runOpts : {}) });
+        lastRes = res;
+        if (res.regs[10] !== want) {
+          return { ok: false, msg: `ptr=${hex32(ptr)} in [${hex32(lo)}, ${hex32(hi)}): got a0=${res.regs[10]}, want ${want}`, res };
+        }
+      }
+      return { ok: true, msg: `All 7 sign-boundary pointer checks passed unsigned (${lastRes.insnCount} ops).`, res: lastRes };
+    },
+  },
+  {
+    id: 'P9',
+    track: 'Capstone',
+    arch: 'RV32I',
+    title: 'P9 · Recursive Stack Walk (sp + ra Tree XOR)',
+    parSize: 19,
+    summary: 'Recursively walk a binary fault tree { +0: word, +4: left_ptr, +8: right_ptr } from root a0, returning the XOR of all words in a0 while preserving sp/s0/s1/ra.',
+    preload: 'a0 = root node (0x80000000) · sp = 0x10000180 · s0/s1/ra must be restored',
+    ops: ['beq', 'addi', 'sw', 'lw', 'mv', 'jal', 'xor', 'ret'],
+    hint: 'Base case: beq a0, x0, ret0. Push 12B frame (ra, s0, s1), save node in s0, recurse left 4(s0) -> s1, recurse right 8(s0) -> a0, XOR with s1 and 0(s0), pop frame & ret.',
+    starter: '# Binary fault tree node: 0(n)=word, 4(n)=left_ptr, 8(n)=right_ptr (0=NULL)\n# Return XOR checksum of all reachable node words in a0; preserve sp, s0, s1, ra\n',
+    solution: 'walk:\nbeq a0, x0, base\naddi sp, sp, -12\nsw ra, 8(sp)\nsw s0, 4(sp)\nsw s1, 0(sp)\nmv s0, a0\nlw a0, 4(s0)\njal ra, walk\nmv s1, a0\nlw a0, 8(s0)\njal ra, walk\nxor a0, a0, s1\nlw t0, 0(s0)\nxor a0, a0, t0\nlw s1, 0(sp)\nlw s0, 4(sp)\nlw ra, 8(sp)\naddi sp, sp, 12\nbase:\nret',
+    watchAddrs: [0x80000000, 0x80000010, 0x80000020, 0x10000168, 0x1000016C, 0x10000170, 0x10000174, 0x10000178, 0x1000017C],
+    verify(src, runOpts = {}) {
+      const mem = new AdvMemBus();
+      // 5-node binary tree: root -> (L -> LL, R -> RR)
+      const nodes = [
+        { a: 0x80000000, w: 0x12340001, l: 0x80000010, r: 0x80000020 },
+        { a: 0x80000010, w: 0x00FF0010, l: 0x80000030, r: 0 },
+        { a: 0x80000020, w: 0xAA000100, l: 0, r: 0x80000040 },
+        { a: 0x80000030, w: 0x00005500, l: 0, r: 0 },
+        { a: 0x80000040, w: 0x55550000, l: 0, r: 0 },
+      ];
+      let want = 0;
+      for (const n of nodes) {
+        mem.storeU32(n.a, n.w);
+        mem.storeU32(n.a + 4, n.l);
+        mem.storeU32(n.a + 8, n.r);
+        want = u32(want ^ n.w);
+      }
+      const res = runRv32(src, {
+        regsInit: { a0: 0x80000000, sp: 0x10000180, s0: 0x11112222, s1: 0x33334444, ra: 0xFFFFFFFC },
+        mem,
+        ...runOpts,
+      });
+      if (res.regs[10] !== want) return { ok: false, msg: `Tree XOR a0=${hex32(res.regs[10])}, want ${hex32(want)}`, res };
+      if (res.regs[2] !== 0x10000180) return { ok: false, msg: `sp not restored: ${hex32(res.regs[2])}`, res };
+      if (res.regs[8] !== 0x11112222 || res.regs[9] !== 0x33334444) return { ok: false, msg: `Callee-saved s0/s1 clobbered!`, res };
+      if (res.regs[1] !== 0xFFFFFFFC) return { ok: false, msg: `ra not restored: ${hex32(res.regs[1])}`, res };
+      return { ok: true, msg: `5-node recursive tree XOR=${hex32(want)}; sp/s0/s1/ra preserved (${res.insnCount} ops).`, res };
+    },
+  },
+  {
+    id: 'A9',
+    track: 'Capstone',
+    arch: 'RV32I',
+    title: 'A9 · 64-Bit Add-With-Carry & Shift-Add Multiply',
+    parSize: 15,
+    summary: 'Compute 64-bit sum (a0:lo, a1:hi) += (a2:lo, a3:hi) using sltu carry detection, AND compute 8-bit product a2 = a4 * a5 via shift-and-add (no mul).',
+    preload: '(a0,a1) + (a2,a3) -> (a0:lo, a1:hi) · a4 * a5 -> a2',
+    ops: ['add', 'sltu', 'mv', 'li', 'andi', 'beq', 'slli', 'srli', 'bne'],
+    hint: 'Carry: add t0, a0, a2; sltu t1, t0, a0; add a1, a1, a3; add a1, a1, t1; mv a0, t0. Multiply: li a2, 0; loop while a5!=0: if (a5&1) a2+=a4; a4<<=1; a5>>=1.',
+    starter: '# Part 1: 64-bit add (a0:lo, a1:hi) += (a2:lo, a3:hi) using sltu carry\n# Part 2: 8-bit unsigned multiply a2 = a4 * a5 via shift-and-add loop\n',
+    solution: 'add t0, a0, a2\nsltu t1, t0, a0\nadd a1, a1, a3\nadd a1, a1, t1\nmv a0, t0\nli a2, 0\nbeq a5, x0, done\nmloop:\nandi t2, a5, 1\nbeq t2, x0, skip\nadd a2, a2, a4\nskip:\nslli a4, a4, 1\nsrli a5, a5, 1\nbne a5, x0, mloop\ndone:',
+    verify(src, runOpts = {}) {
+      const cases = [
+        { lo1: 0xFFFFFFFF, hi1: 0x00000001, lo2: 0x00000002, hi2: 0x00000003, m1: 13, m2: 19 },
+        { lo1: 0x80000000, hi1: 0x00000000, lo2: 0x80000000, hi2: 0x00000000, m1: 255, m2: 255 },
+        { lo1: 0x12345678, hi1: 0x00000005, lo2: 0x11111111, hi2: 0x00000002, m1: 42, m2: 0 },
+      ];
+      let lastRes = null;
+      for (let i = 0; i < cases.length; i++) {
+        const c = cases[i];
+        const res = runRv32(src, {
+          regsInit: { a0: c.lo1, a1: c.hi1, a2: c.lo2, a3: c.hi2, a4: c.m1, a5: c.m2 },
+          ...(i === 0 ? runOpts : {}),
+        });
+        lastRes = res;
+        const sumLo = u32(c.lo1 + c.lo2);
+        const carry = (sumLo < u32(c.lo1)) ? 1 : 0;
+        const sumHi = u32(c.hi1 + c.hi2 + carry);
+        const prod = u32(c.m1 * c.m2);
+        if (res.regs[10] !== sumLo || res.regs[11] !== sumHi) {
+          return { ok: false, msg: `64-bit sum got (${hex32(res.regs[10])}, ${hex32(res.regs[11])}), want (${hex32(sumLo)}, ${hex32(sumHi)})`, res };
+        }
+        if (res.regs[12] !== prod) {
+          return { ok: false, msg: `${c.m1} * ${c.m2}: got a2=${res.regs[12]}, want ${prod}`, res };
+        }
+      }
+      return { ok: true, msg: `All 3 64-bit carry-add & shift-add multiply vectors matched (${lastRes.insnCount} ops).`, res: lastRes };
+    },
+  },
+  {
+    id: 'A10',
+    track: 'Capstone',
+    arch: 'RV32I',
+    title: 'A10 · Trap / ISR Context Save (mepc + mret)',
+    parSize: 16,
+    summary: 'Save clobbered t0–t2 onto sp, read & acknowledge MMIO IRQ(gp) by writing 1, increment counter at 0(a0), restore t0–t2 & sp identically, and return via mret.',
+    preload: 'gp = 0x10000000 (IRQ=0x18(gp)) · a0 = 0x80000000 (irq_count) · sp = 0x10000140 · live t0–t2',
+    ops: ['addi', 'sw', 'lw', 'li', 'mret'],
+    hint: 'Push t0,t1,t2 on sp (-12); lw t0, IRQ(gp); li t1, 1; sw t1, IRQ(gp); lw t2, 0(a0); addi t2, t2, 1; sw t2, 0(a0); restore t0,t1,t2 & sp (+12); mret.',
+    starter: '# Hardware IRQ arrived mid-loop! Foreground holds live data in t0, t1, t2.\n# 1. Push t0..t2 onto sp   2. Ack IRQ(gp) by writing 1\n# 3. Increment word at 0(a0)   4. Restore t0..t2 & sp   5. mret\n',
+    solution: 'addi sp, sp, -12\nsw t0, 0(sp)\nsw t1, 4(sp)\nsw t2, 8(sp)\nlw t0, IRQ(gp)\nli t1, 1\nsw t1, IRQ(gp)\nlw t2, 0(a0)\naddi t2, t2, 1\nsw t2, 0(a0)\nlw t0, 0(sp)\nlw t1, 4(sp)\nlw t2, 8(sp)\naddi sp, sp, 12\nmret',
+    watchAddrs: [0x80000000, 0x10000134, 0x10000138, 0x1000013C],
+    verify(src, runOpts = {}) {
+      let irqPending = 1;
+      let irqCleared = false;
+      const mem = new AdvMemBus({
+        onMmioRead(off) {
+          if (off === 0x18) return irqPending;
+          return 0;
+        },
+        onMmioWrite(off, val) {
+          if (off === 0x18 && (val & 1)) { irqPending = 0; irqCleared = true; }
+        },
+      });
+      mem.storeU32(0x80000000, 7);
+      const res = runRv32(src, {
+        regsInit: {
+          gp: 0x10000000, a0: 0x80000000, sp: 0x10000140,
+          t0: 0xDEAD0001, t1: 0xBEEF0002, t2: 0xCAFE0003,
+        },
+        mem,
+        mepc: 0xFFFFFFFC,
+        ...runOpts,
+      });
+      if (!res.mretExecuted) return { ok: false, msg: 'ISR must return via mret (not ret or fallthrough)!', res };
+      if (!irqCleared || irqPending !== 0) return { ok: false, msg: 'MMIO IRQ(gp) bit 0 was not cleared!', res };
+      if (mem.loadU32(0x80000000) !== 8) return { ok: false, msg: `irq_count = ${mem.loadU32(0x80000000)}, want 8`, res };
+      if (res.regs[2] !== 0x10000140) return { ok: false, msg: `sp not restored: ${hex32(res.regs[2])}`, res };
+      if (res.regs[5] !== 0xDEAD0001 || res.regs[6] !== 0xBEEF0002 || res.regs[7] !== 0xCAFE0003) {
+        return { ok: false, msg: 'Foreground t0/t1/t2 registers were clobbered by ISR!', res };
+      }
+      return { ok: true, msg: `IRQ acknowledged, counter=8, t0–t2 & sp preserved, returned via mret (${res.insnCount} ops).`, res };
+    },
+  },
 ];
 
 /* ---------- UI Controller (CSP-safe modal inside refresh.html) ---------- */
-export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) {
+function getWatchAddrsFor(ex) {
+  if (Array.isArray(ex.watchAddrs) && ex.watchAddrs.length) return ex.watchAddrs;
+  if (ex.id === 'P6') return [0x80000000, 0x80000004, 0x80000008, 0x8000000C, 0x10000138, 0x1000013C];
+  if (ex.id === 'P1') return [0x80000C00];
+  if (ex.id === 'P5') return [0x80000C00, 0x80000000, 0x80000010, 0x80000024, 0x80000038];
+  if (ex.id === 'P4') return [0x80000040, 0x80000120, 0x80000008, 0x80000280, 0x80000080];
+  if (ex.id === 'A1') return [0x80000000, 0x80000800, 0x80000804, 0x80000808, 0x8000080C];
+  return [0x80000000, 0x80000004, 0x80000008, 0x8000000C, 0x80000010, 0x80000014, 0x80000018, 0x8000001C];
+}
+
+export function createAdvLabController({ onRewardBytes, onClose, onOpen, onCloudSave } = {}) {
   const $ = (id) => document.getElementById(id);
   let state = { solved: {}, code: {} };
   try {
@@ -1061,9 +1313,42 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
   let activeIdx = 0;
   let lastReport = null;
   let showHint = false;
+  let traceState = null; // { code, exId, trace, initMem, watchAddrs, idx, err }
 
-  const persist = () => {
+  const persist = (syncCloud = false) => {
     try { localStorage.setItem(ADV_SAVE_KEY, JSON.stringify(state)); } catch {}
+    if (syncCloud && onCloudSave) onCloudSave();
+  };
+
+  const resetTrace = () => { traceState = null; };
+
+  const stepTrace = (code) => {
+    const ex = ADV_EXERCISES[activeIdx];
+    if (!traceState || traceState.exId !== ex.id || traceState.code !== code) {
+      const watchAddrs = getWatchAddrsFor(ex);
+      _activeTraceCfg = { captured: false, watchAddrs, result: null };
+      let err = null;
+      try {
+        ex.verify(code);
+      } catch (e) {
+        err = e.message || String(e);
+      } finally {
+        const res = _activeTraceCfg.result;
+        _activeTraceCfg = null;
+        traceState = {
+          code,
+          exId: ex.id,
+          trace: res && Array.isArray(res.trace) ? res.trace : [],
+          initMem: res ? res.initMem : null,
+          watchAddrs,
+          idx: 0,
+          err,
+        };
+      }
+    } else if (traceState.idx < traceState.trace.length - 1) {
+      traceState.idx++;
+    }
+    render();
   };
 
   const solvedCount = () => ADV_EXERCISES.filter((ex) => state.solved[ex.id]).length;
@@ -1090,6 +1375,7 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
         activeIdx = idx;
         lastReport = null;
         showHint = false;
+        resetTrace();
         render();
       });
       nav.appendChild(btn);
@@ -1124,6 +1410,7 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
     ta.setAttribute('aria-label', `${ex.title} assembly editor`);
     ta.addEventListener('input', () => {
       state.code[ex.id] = ta.value;
+      resetTrace();
       persist();
     });
     ta.addEventListener('keydown', (e) => {
@@ -1139,6 +1426,16 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
     runBtn.type = 'button';
     runBtn.addEventListener('click', () => runVerify(ta.value));
 
+    const stepBtn = h('button', 'rf-btn', '⏭ Step');
+    stepBtn.type = 'button';
+    stepBtn.title = 'Single-step through instruction trace & memory watch';
+    stepBtn.addEventListener('click', () => stepTrace(ta.value));
+
+    const rstTraceBtn = h('button', 'rf-btn', '⏮ Reset Trace');
+    rstTraceBtn.type = 'button';
+    rstTraceBtn.disabled = !traceState;
+    rstTraceBtn.addEventListener('click', () => { resetTrace(); render(); });
+
     const hintBtn = h('button', 'rf-btn', showHint ? 'Hide Hint' : '💡 Hint');
     hintBtn.type = 'button';
     hintBtn.addEventListener('click', () => { showHint = !showHint; render(); });
@@ -1148,6 +1445,7 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
     resetBtn.addEventListener('click', () => {
       state.code[ex.id] = ex.starter;
       lastReport = null;
+      resetTrace();
       persist();
       render();
     });
@@ -1157,11 +1455,12 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
     solBtn.addEventListener('click', () => {
       state.code[ex.id] = ex.solution;
       lastReport = null;
+      resetTrace();
       persist();
       render();
     });
 
-    acts.append(runBtn, hintBtn, resetBtn, solBtn);
+    acts.append(runBtn, stepBtn, rstTraceBtn, hintBtn, resetBtn, solBtn);
     body.appendChild(acts);
 
     if (showHint) {
@@ -1179,6 +1478,52 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
         rep.appendChild(h('div', 'rf-adv-regs', regLine));
       }
       body.appendChild(rep);
+    }
+
+    if (traceState && traceState.exId === ex.id) {
+      const dbg = h('div', 'rf-adv-dbg mono');
+      if (traceState.err && traceState.trace.length === 0) {
+        dbg.appendChild(h('div', 'rf-adv-dbg-head is-err', `Trace error: ${traceState.err}`));
+      } else if (traceState.trace.length > 0) {
+        const frame = traceState.trace[traceState.idx];
+        const prevFrame = traceState.idx > 0 ? traceState.trace[traceState.idx - 1] : null;
+        const headRow = h('div', 'rf-adv-dbg-head');
+        headRow.append(
+          h('strong', null, `Step ${frame.step} / ${traceState.trace.length}`),
+          h('span', 'rf-adv-dbg-insn', `L${frame.line}: ${frame.raw}`),
+        );
+        dbg.appendChild(headRow);
+
+        const r = frame.regs;
+        const regStr = ex.arch === 'ARM64'
+          ? `x0=${hex32(r[0])} x1=${hex32(r[1])} x2=${hex32(r[2])} x3=${hex32(r[3])} x4=${hex32(r[4])} w5=${hex32(r[5])}`
+          : `a0=${hex32(r[10])} a1=${hex32(r[11])} a2=${hex32(r[12])} t0=${hex32(r[5])} t1=${hex32(r[6])} s0=${hex32(r[8])} sp=${hex32(r[2])}`;
+        dbg.appendChild(h('div', 'rf-adv-regs', regStr));
+
+        if (frame.memSnap && traceState.watchAddrs.length) {
+          const prevSnap = prevFrame ? prevFrame.memSnap : traceState.initMem;
+          const tbl = h('div', 'rf-adv-mem');
+          tbl.appendChild(h('div', 'rf-adv-mem-title', 'LIVE MEMORY WATCH'));
+          const grid = h('div', 'rf-adv-mem-grid');
+          for (const rawA of traceState.watchAddrs) {
+            const a = u32(rawA);
+            const curVal = frame.memSnap[a] ?? 0;
+            const oldVal = prevSnap ? (prevSnap[a] ?? 0) : curVal;
+            const changed = curVal !== oldVal;
+            const cell = h('div', 'rf-adv-mem-cell' + (changed ? ' is-changed' : ''));
+            cell.append(
+              h('span', 'rf-adv-mem-addr', hex32(a)),
+              h('span', 'rf-adv-mem-val', hex32(curVal)),
+            );
+            grid.appendChild(cell);
+          }
+          tbl.appendChild(grid);
+          dbg.appendChild(tbl);
+        }
+      } else {
+        dbg.appendChild(h('div', 'rf-adv-dbg-head', '0 instructions executed.'));
+      }
+      body.appendChild(dbg);
     }
 
     const foot = $('rf-adv-page');
@@ -1199,7 +1544,7 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
           steps: out.res?.steps || 0,
           ts: Date.now(),
         };
-        persist();
+        persist(true);
         if (isFirst && onRewardBytes) {
           onRewardBytes(250, `${ex.id} Advanced Lab Clear`);
           lastReport.msg += ' · +250 B!';
@@ -1215,11 +1560,11 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
   $('rf-adv-lab')?.addEventListener('click', (e) => { if (e.target === $('rf-adv-lab') && onClose) onClose(); });
   $('rf-adv-prev')?.addEventListener('click', () => {
     activeIdx = (activeIdx + ADV_EXERCISES.length - 1) % ADV_EXERCISES.length;
-    lastReport = null; showHint = false; render();
+    lastReport = null; showHint = false; resetTrace(); render();
   });
   $('rf-adv-next')?.addEventListener('click', () => {
     activeIdx = (activeIdx + 1) % ADV_EXERCISES.length;
-    lastReport = null; showHint = false; render();
+    lastReport = null; showHint = false; resetTrace(); render();
   });
 
   syncBadge();
@@ -1228,6 +1573,7 @@ export function createAdvLabController({ onRewardBytes, onClose, onOpen } = {}) 
       if (typeof idx === 'number' && idx >= 0 && idx < ADV_EXERCISES.length) activeIdx = idx;
       lastReport = null;
       showHint = false;
+      resetTrace();
       render();
       if (onOpen) onOpen();
     },
