@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261229.354">
-  <script defer src="lib/three.min.js?v=20261229.354"></script>
-  <script defer src="bit_factory.js?v=20261229.354"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.400">
+  <script defer src="lib/three.min.js?v=20261229.400"></script>
+  <script defer src="bit_factory.js?v=20261229.400"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -19,7 +19,7 @@
     <div id="hud-chrome">
       <div id="hud-top">
         <div class="hud-group">
-          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.354">← Games</a>
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.400">← Games</a>
           <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
@@ -36,12 +36,18 @@
         </div>
       </div>
 
+      <!-- Color-coded per-block quota indicator (Bubbles-style striped swatches + live counts) -->
+      <div id="quota-row">
+        <span class="quota-title">MAKE:</span>
+        <div id="quota-bar"></div>
+      </div>
+
       <div id="progress-row">
         <div id="progress-strip">
           <div id="xp-bar-bg"><div id="xp-bar-fill"></div></div>
           <div id="goal-bar">
             <span id="goal-dot"></span>
-            <span id="goal-text">Ship 0s/1s at green dock, then unlock NOT Gate ($15)</span>
+            <span id="goal-text">Ship 0s/1s at green dock, then unlock NOT Gate ($25)</span>
           </div>
         </div>
         <div id="combo-pill">FEVER ×1.0</div>
@@ -49,7 +55,7 @@
     </div>
 
     <div id="bot-bar">
-      <span class="bot-label">BOTS (<span id="bot-count">0</span>/3):</span>
+      <span class="bot-label">FLEET (<span id="bot-count">0</span>):</span>
       <button class="bot-chip active" data-mode="auto" type="button">Auto</button>
       <button class="bot-chip" data-mode="ship" type="button">Ship</button>
       <button class="bot-chip" data-mode="feed" type="button">Feed</button>
@@ -66,7 +72,7 @@
           <h2>Factory Binary &amp; Architecture Codex</h2>
           <button id="btn-close-modal" class="hud-btn" type="button">Close</button>
         </div>
-        <p class="modal-sub">Every island teaches real CPU hardware: basic logic gates, binary adders, barrel bit-shifters (&lt;&lt; 1), arc-loop feedback feeders, 2:1 multiplexers, and 4-lane SIMD vector execution!</p>
+        <p class="modal-sub">Every field is color-coded from input pad to output chute and teaches real CPU hardware across 8 progressive islands: Manual Gates → Conveyors → Minions → Forklifts → Drones → Gantry Cranes → Vector Cluster → MK-IV SIMD Mech Suit!</p>
         <div class="gate-grid" id="gate-grid"></div>
       </div>
     </div>
@@ -75,10 +81,10 @@
     <div id="stage-backdrop" class="modal-overlay">
       <div class="modal-card">
         <div class="modal-head">
-          <h2>Factory Islands &amp; Bridges</h2>
+          <h2>8 Factory Fields &amp; Bridges</h2>
           <button id="btn-close-stages" class="hud-btn" type="button">Close</button>
         </div>
-        <p class="modal-sub">Fund each edge bridge to expand onto larger islands with bigger machines, arc-loop feeders, multiplexers, and the pilotable SIMD Mega-Suit.</p>
+        <p class="modal-sub">Master each field's color-coded block quotas and fund its bridge to unlock the next automation tier — from manual hauling all the way to the MK-IV SIMD Mech Suit on Field 8.</p>
         <div id="stage-list" class="stage-list"></div>
       </div>
     </div>
