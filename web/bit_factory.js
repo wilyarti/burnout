@@ -3027,6 +3027,7 @@
         updateGoal();
       },
     });
+    return m;
   }
 
   function addBotHire(cfg) {
@@ -3154,9 +3155,9 @@
     not2.unlocked = true;
     not2.model.group.visible = true;
     not2.model.group.scale.setScalar(1);
+    not2.inPad = createFloorPad(not2.inPos.x, not2.inPos.z, 1.1, 0x1e293b, not2.inAColor, not2.inAKind);
+    not2.outPad = createFloorPad(not2.outPos.x, not2.outPos.z, 1.12, 0x0f172a, not2.outColor, not2.outKind);
     not2.label.visible = true;
-    not2.inPad.group.visible = true;
-    not2.outPad.group.visible = true;
     const not2Pad = unlockPads.find((u) => u.id === 'not2');
     if (not2Pad) { not2Pad.done = true; setPadVisibility(not2Pad, false); }
   }
@@ -3597,7 +3598,7 @@
      BONUS LVL 10: THE RECLAIM YARD (BITWISE LOGIC, TILT-TRAY, CRANE & FULL SORT)
      ========================================================================= */
   const bonusIsland = ISLANDS[9];
-  const bonusBridge = createBridgeMesh(-120.5, -36, 11.2, 6.8, 'x');
+  const bonusBridge = createBridgeObject({ x1: -116, z1: -36, x2: -125, z2: -36, colorHex: 0x2dd4bf });
   const reclaimBays = [];
   const reclaim = {
     unloaderPos: new THREE.Vector3(bonusIsland.cx + 21, 0, bonusIsland.cz - 14),
@@ -3821,14 +3822,10 @@
     reclaim.craneTrolley = trolley;
 
     // Unlock Pads on LVL 9 -> LVL 10 Bridge + LVL 10 Automation Fleet
-    addUnlockPad({
+    addPad({
       id: 'bridge910', islandId: 8, title: '← BRIDGE TO BONUS LVL 10', x: -112.5, z: -36, radius: 2.0, cost: 100000, visible: true, isBridge: true, requiresMastery: 8,
       onUnlock: () => {
-        ISLANDS[9].unlocked = true;
-        state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, 9);
-        bonusBridge.visible = true;
-        addWalkRect(-126.5, -114.5, -39.4, -32.6);
-        addWalkRect(bonusIsland.cx - bonusIsland.w / 2 + 0.7, bonusIsland.cx + bonusIsland.w / 2 - 0.7, bonusIsland.cz - bonusIsland.d / 2 + 0.7, bonusIsland.cz + bonusIsland.d / 2 - 0.7);
+        openBridgeAndIsland(bonusBridge, 9);
         seedDefaultReclaimLogIfEmpty();
         sfxBridgeOpen();
         spawnFloatText(new THREE.Vector3(-120.5, 4.0, -36), 'BONUS LVL 10: THE RECLAIM YARD UNLOCKED!', '#2dd4bf');
@@ -3838,7 +3835,7 @@
       },
     });
 
-    addUnlockPad({
+    addPad({
       id: 'reclaim_ctrl', islandId: 9, title: 'IF/ELSE + WHILE CONTROLLER', x: bcx - 22, z: bcz - 14, radius: 1.9, cost: 15000, visible: true,
       onUnlock: () => {
         reclaim.controllerUnlocked = true;
@@ -3848,7 +3845,7 @@
         saveGameStateBPN1();
       },
     });
-    addUnlockPad({
+    addPad({
       id: 'reclaim_crane', islandId: 9, title: 'OVERHEAD SORTING CRANE', x: bcx - 22, z: bcz - 5, radius: 1.9, cost: 25000, visible: true,
       onUnlock: () => {
         reclaim.craneUnlocked = true;
@@ -3858,11 +3855,11 @@
         saveGameStateBPN1();
       },
     });
-    addUnlockPad({
+    addPad({
       id: 'reclaim_forklift', islandId: 9, title: 'RECLAIM YARD FORKLIFT', x: bcx + 19, z: bcz - 5, radius: 1.9, cost: 18000, visible: true,
       onUnlock: () => {
         reclaim.forkliftUnlocked = true;
-        const bot = createForklift();
+        const bot = createForkliftModel();
         bot.root.position.set(bcx + 16, 0, bcz - 5);
         scene.add(bot.root);
         reclaim.forkliftBot = { model: bot, pos: new THREE.Vector3(bcx + 16, 0, bcz - 5), rotY: 0, carry: null, carryMesh: null, targetBay: null };
@@ -3871,7 +3868,7 @@
         saveGameStateBPN1();
       },
     });
-    addUnlockPad({
+    addPad({
       id: 'reclaim_labourer', islandId: 9, title: 'SORTING LABOURER', x: bcx + 19, z: bcz + 3, radius: 1.9, cost: 12000, visible: true,
       onUnlock: () => {
         reclaim.labourerUnlocked = true;
@@ -4028,8 +4025,8 @@
 
     // Slam-in squash-and-stretch bounce on newly unlocked machines near this pad
     machines.forEach((m) => {
-      if (m.unlocked && m.model && dist2D(m.pos, pos) < 8.5) {
-        slamAnims.push({ obj: m.model, baseY: m.model.position.y, t: 0, dur: 0.42 });
+      if (m.unlocked && m.model && m.model.group && dist2D(m.pos, pos) < 8.5) {
+        slamAnims.push({ obj: m.model.group, baseY: m.model.group.position.y, t: 0, dur: 0.42 });
       }
     });
   }

@@ -443,3 +443,5 @@ html, body {
   justify-content: center;
   gap: 10px;
 }
+
+.trophy-btn[hidden] { display: none !important; }
