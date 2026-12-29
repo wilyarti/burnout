@@ -2193,8 +2193,8 @@ function renderCanvas(nowTs = performance.now()) {
     const pad = 8;
     const boxW = Math.max(128, matW + pad * 2);
     const boxH = matH + pad * 2 + 18;
-    const bx = W - boxW - 10;
-    const by = H - boxH - 10;
+    const bx = cw - boxW - 10;
+    const by = ch - boxH - 10;
     ctx.save();
     ctx.fillStyle = st.isDark ? 'rgba(9, 13, 24, 0.88)' : 'rgba(248, 250, 252, 0.92)';
     ctx.strokeStyle = rPhase === 1 ? '#38BDF8' : '#34D399';
