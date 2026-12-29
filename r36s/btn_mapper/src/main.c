@@ -128,9 +128,9 @@ static void open_joysticks(void) {
     int nb = S.JoystickNumButtons(j);
     int na = S.JoystickNumAxes(j);
     int nh = S.JoystickNumHats(j);
-    printf("Opened joystick[%d]: '%s' buttons=%d axes=%d hats=%d\n",
+    fprintf(stderr, "Opened joystick[%d]: '%s' buttons=%d axes=%d hats=%d\n",
            g_num_joys, nm ? nm : "UNKNOWN", nb, na, nh);
-    fflush(stdout);
+    
     if (g_num_joys == 0) {
       snprintf(g_joy_name, sizeof(g_joy_name), "%s", nm ? nm : "UNKNOWN");
       g_joy_btns = nb;
@@ -450,16 +450,16 @@ static void commit_binding(int *cur_idx, int *done_mode, uint32_t now, uint32_t 
   g_binds[*cur_idx] = *cap;
   char val[48];
   format_binding(cap, val, sizeof(val));
-  printf("Mapped %-14s -> %s (raw=%d)\n", TARGETS[*cur_idx].id, val, cap->value);
-  fflush(stdout);
+  fprintf(stderr, "Mapped %-14s -> %s (raw=%d)\n", TARGETS[*cur_idx].id, val, cap->value);
+  
   (*cur_idx)++;
   *step_start_ms = now;
   *lockout_until_ms = now + 280;
   save_button_maps();
   if (*cur_idx >= NUM_TARGETS) {
     *done_mode = 1;
-    printf("Saved complete R36S button map to r36s_button_map.cfg and r36s_button_map.h\n");
-    fflush(stdout);
+    fprintf(stderr, "Saved complete R36S button map to r36s_button_map.cfg and r36s_button_map.h\n");
+    
   }
 }
 
