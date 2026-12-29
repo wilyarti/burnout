@@ -4139,15 +4139,17 @@
       'portal'
     );
 
-    // Full-Span Functional Overhead Grab-Arm Gantry Crane along Row 2 (Zero Bin <-> Auto-Feed Hopper)
+    // Full-Span Functional Overhead Grab-Arm Gantry Crane along Row 2 (slim translucent monorail so it never blocks the camera!)
     const gGroup = new THREE.Group();
     gGroup.position.set(bcx, 0, cellWorldPos(0, 2).z);
-    const legW = new THREE.Mesh(new THREE.BoxGeometry(0.85, 10.6, 0.85), yellowMat);
-    legW.position.set(-25.5, 5.3, -3.2);
-    const legW2 = legW.clone(); legW2.position.z = 3.2;
-    const legE = legW.clone(); legE.position.set(26.5, 5.3, -3.2);
-    const legE2 = legW.clone(); legE2.position.set(26.5, 5.3, 3.2);
-    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(53.5, 0.9, 1.35), yellowMat);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.28, depthWrite: false });
+    const legMat  = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.5 });
+    const legW = new THREE.Mesh(new THREE.BoxGeometry(0.45, 10.6, 0.45), legMat);
+    legW.position.set(-25.5, 5.3, -2.6);
+    const legW2 = legW.clone(); legW2.position.z = 2.6;
+    const legE = legW.clone(); legE.position.set(26.5, 5.3, -2.6);
+    const legE2 = legW.clone(); legE2.position.set(26.5, 5.3, 2.6);
+    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(53.5, 0.16, 0.24), railMat);
     spanBeam.position.set(0.5, 10.4, 0);
     const trolley = new THREE.Group();
     trolley.position.set(-23.0, 9.7, 0);
