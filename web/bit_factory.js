@@ -4571,7 +4571,7 @@
   }
 
   function openYardShop() {
-    setBuildMode(!buildMode.active);
+    if (!buildMode.active) setBuildMode(true);
   }
 
   if (btnRotateTool) {
@@ -4598,7 +4598,7 @@
       updateBuildGhost();
     });
   }
-  if (btnYardShop) btnYardShop.addEventListener('click', openYardShop);
+  if (btnYardShop) btnYardShop.addEventListener('click', () => setBuildMode(!buildMode.active));
   if (btnCloseShop) btnCloseShop.addEventListener('click', () => setBuildMode(false));
   if (btnClearLine) {
     btnClearLine.addEventListener('click', () => {
@@ -5475,11 +5475,12 @@
         return;
       }
 
-      // Open Yard Equipment Shop when stepping on Shop Pad
-      if (!loader.piloted && reclaim.shopCooldown <= 0 && dist2D(actor.pos, reclaim.shopPadPos) < 2.1) {
-        reclaim.shopCooldown = 2.6;
+      // Open Build Mode once when stepping onto the Builder Pad (never auto-closes or re-triggers until you step off!)
+      const onShopPad = !loader.piloted && dist2D(actor.pos, reclaim.shopPadPos) < 2.1;
+      if (onShopPad && !reclaim.wasOnShopPad && !buildMode.active) {
         openYardShop();
       }
+      reclaim.wasOnShopPad = onShopPad;
 
       // Wheel Loader: Scoop up to 6 blocks from the Giant Pile!
       if (loader.piloted) {
