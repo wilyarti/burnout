@@ -17,7 +17,7 @@ import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
 import { createWorld, createPlatformer } from './world.js?v=20261221.213';
 import { createMiniGames } from './minigames.js?v=20261225.298';
-import { createSpecial, renderExtraDebug, PK_CODE, PK_GATES } from './special.js?v=20261229.345';
+import { createSpecial, renderExtraDebug, PK_CODE, PK_GATES } from './special.js?v=20261229.347';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
@@ -195,7 +195,7 @@ async function main() {
   loadSave();
   bloom = createFx($('bloom'), createBloom, () => THEMES.indexOf(document.documentElement.dataset.theme));
   try {
-    C = await loadCore('core.wasm?v=20261221.213');
+    C = await loadCore('core.wasm?v=20261229.347');
   } catch (e) {
     $('p-title').textContent = 'Core failed to load';
     $('p-intro').textContent = String(e && e.message || e);
@@ -505,7 +505,7 @@ function renderPuzzles() {
     const m = ex.stars_get(i);
     chip.querySelector('.cn').textContent = String(idx + 1);
     chip.querySelector('.ct').textContent = C.s('puzzle_title', i);
-    chip.querySelector('.cs').textContent = starText(m, i === 73 || i === ch1Last || i === 30 || i === 40 || i === 45 || i === 51 || i === 56 || i === 61 || i === 66);
+    chip.querySelector('.cs').textContent = starText(m, i === 79 || i === ch1Last || i === 30 || i === 40 || i === 45 || i === 51 || i === 56 || i === 61 || i === 66);
     chip.classList.toggle('on', i === cur);
     chip.classList.toggle('solved', !!(m & RES_WORKS));
     chip.setAttribute('aria-current', i === cur ? 'true' : 'false');

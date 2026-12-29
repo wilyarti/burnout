@@ -9,7 +9,7 @@
 #include "mini_games.h"
 
 #define MAX_LINES   32
-#define MAX_PUZZLES 80
+#define MAX_PUZZLES 96
 #define MAX_SETS    4
 #define MAX_IO      3
 #define MAX_START   4
@@ -490,57 +490,109 @@ static const Puzzle k_puzzles[] = {
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{1000, 2000, 3000}, {25000, 20000, -30000}, {-500, 500, 0}}, 12, 42, 1u, 0, {{0, {0}}},
       .chapter = 10 },
 
-    /* ===== Chapter 1: Logic Gates (indices 67..73) ===== */
+    /* ===== Chapter 1: Logic Gates (indices 67..79, 13-step progressive ladder) ===== */
+    /* Stage 1 · Single Gate (67..69): 1 gate of one type */
     { "AND Gate",
-      "An AND gate outputs 1 only when BOTH inputs A and B are 1. In binary addition, 1 + 1 = 10 produces a carry-out of 1 — that carry is literally A AND B.",
-      "Wire 1 AND gate so Out = A · B matches all 4 rows of the truth table.",
-      "Keep in1 = A (w0) and in2 = B (w1), click + AND to create w3, then connect Out to w3.",
+      "An AND gate outputs 1 only when BOTH inputs A and B are 1. Start with one AND gate.",
+      "Wire 1 AND gate so Out = 1 only when BOTH A and B are 1.",
+      "Click + AND to add w3 (already wired to A and B), then connect Out to w3.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
     { "OR Gate",
-      "An OR gate outputs 1 when EITHER input A or B (or both) is 1. Adders use OR to merge two carry signals: if either stage overflows, Carry Out becomes 1.",
-      "Wire 1 OR gate so Out = A + B matches all 4 rows of the truth table.",
-      "Keep in1 = A (w0) and in2 = B (w1), click + OR to create w3, then connect Out to w3.",
+      "An OR gate outputs 1 when EITHER input A or B (or both) is 1.",
+      "Wire 1 OR gate so Out = 1 when A or B (or both) is 1.",
+      "Click + OR to add w3 (wired to A and B), then connect Out to w3.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
     { "XOR Gate",
-      "An XOR (exclusive OR) gate outputs 1 only when A and B are DIFFERENT. Look at 1-bit binary addition without carry: 0+0=0, 0+1=1, 1+0=1, 1+1=0 — that is XOR!",
-      "Wire 1 XOR gate so Out = A ⊕ B matches all 4 rows of the truth table.",
-      "Keep in1 = A (w0) and in2 = B (w1), click + XOR to create w3, then connect Out to w3.",
+      "An XOR (exclusive OR) gate outputs 1 only when A and B are DIFFERENT (one is 1, the other is 0).",
+      "Wire 1 XOR gate so Out = 1 only when A and B are different.",
+      "Click + XOR to add w3 (wired to A and B), then connect Out to w3.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
+    /* Stage 2 · Solo Gate Chains (70..72): 2 gates of the SAME type */
+    { "3-Way AND Chain",
+      "You can feed one gate's output wire into the next gate! Chain two AND gates to check all three inputs at once.",
+      "Chain 2 AND gates so Out = 1 only when ALL THREE inputs (A, B, Cin) are 1.",
+      "Add AND(A, B) -> w3. Add a 2nd AND -> w4, drag w3 into its top pin and Cin into its bottom pin. Wire w4 to Out.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "3-Way OR Chain",
+      "Chaining works the same way with OR gates: first check A OR B, then OR that wire with Cin.",
+      "Chain 2 OR gates so Out = 1 when ANY of A, B, or Cin is 1.",
+      "Add OR(A, B) -> w3. Add a 2nd OR -> w4 wired to w3 and Cin. Connect Out to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "3-Way XOR Chain",
+      "Chaining two XOR gates counts odd parity — and gives the 1-bit sum of three bits A + B + Cin!",
+      "Chain 2 XOR gates so Sum = 1 when an ODD number of inputs (1 or 3) are 1.",
+      "Add XOR(A, B) -> w3. Add a 2nd XOR -> w4 wired to w3 and Cin. Connect Sum to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    /* Stage 3 · Mixed Gates — 2 Types (73..77): 2-3 gates, 2 gate types */
     { "Half Adder",
-      "Adding two 1-bit numbers A and B gives a 2-bit result (Cout, Sum): 0+0=00, 0+1=01, 1+0=01, 1+1=10. Combine XOR (for Sum) and AND (for Cout) to build your first adder!",
-      "Wire XOR and AND gates so Sum = A ⊕ B and Cout = A · B match all 4 rows.",
-      "Add XOR(A, B) -> w3 and AND(A, B) -> w4. Connect Sum = w3 and Cout = w4.",
+      "Now mix two different gate types side by side! Adding A + B gives Sum (XOR) and Carry (AND).",
+      "Wire 1 XOR for Sum and 1 AND for Cout (2 gates, 2 outputs).",
+      "Add XOR(A, B) -> w3 and AND(A, B) -> w4. Wire Sum = w3 and Cout = w4.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
-    { "3-Bit Sum",
-      "A full adder adds three bits: A, B, and Carry-In (Cin). Because XOR is associative, you can chain two XOR gates: first A ⊕ B, then XOR that wire with Cin.",
-      "Chain two XOR gates so Sum = (A ⊕ B) ⊕ Cin matches all 8 rows.",
-      "Step 1: XOR(A, B) -> w3. Step 2: set in1 = w3, in2 = Cin (w2), click + XOR -> w4. Connect Sum = w4.",
+    { "Enable Switch",
+      "Your first mixed chain! Use OR to check if B or Cin is on, then feed that wire into AND with A as a master enable switch.",
+      "Chain OR into AND: Out = 1 when A is 1 AND at least one of B or Cin is 1.",
+      "w3 = OR(B, Cin). Then w4 = AND(A, w3). Connect Out to w4.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
+    { "Override Switch",
+      "Now flip the order: feed AND into OR. Either A and B are both on, OR Cin forces the output to 1.",
+      "Chain AND into OR: Out = 1 when (A and B are both 1) OR Cin is 1.",
+      "w3 = AND(A, B). Then w4 = OR(w3, Cin). Connect Out to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Carry Helper",
+      "Chain XOR into AND! This 2-gate block checks if A and B differ AND Cin is 1 — it is the second half of a Carry Out circuit.",
+      "Chain XOR into AND: Out = 1 when Cin is 1 AND (A and B are different).",
+      "w3 = XOR(A, B). Then w4 = AND(w3, Cin). Connect Out to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Dual Pair OR",
+      "Practice combining two separate AND checks with an OR gate at the end (3 gates, 2 types).",
+      "Wire 2 AND gates into 1 OR gate: Out = 1 when (A & B are 1) OR (B & Cin are 1).",
+      "w3 = AND(A, B), w4 = AND(B, Cin), w5 = OR(w3, w4). Connect Out to w5.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 3, 3, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    /* Stage 4 · Mixed Gates — 3 Types (78..79): 4-5 gates combining everything */
     { "Carry Out",
-      "When adding A + B + Cin, Carry Out is 1 whenever at least two inputs are 1. Either A and B are BOTH 1 (A·B), OR one of them is 1 (A⊕B) AND Cin is 1.",
-      "Wire gates so Cout = (A·B) + (Cin·(A⊕B)) matches all 8 rows of the truth table.",
-      "w3 = XOR(A, B), w4 = AND(A, B), w5 = AND(w3, Cin), w6 = OR(w4, w5). Connect Cout = w6.",
+      "Put Lesson 1 and Lesson 10 together using Lesson 11's OR pattern! Carry Out is 1 when A & B are both 1, OR when Cin is 1 and A & B differ.",
+      "Combine A·B and Cin·(A⊕B) with an OR gate so Cout = 1 whenever 2+ inputs are 1.",
+      "w3 = AND(A, B), w4 = XOR(A, B), w5 = AND(w4, Cin), w6 = OR(w3, w5). Connect Cout to w6.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 4, 4, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
     { "Full Adder Lab",
-      "Put it all together! Notice w3 = A ⊕ B is used by BOTH Sum (w3 ⊕ Cin) and Carry (w3 · Cin). Reusing w3 lets you build a complete 1-bit Full Adder in just 5 gates.",
+      "Final gate build! Reuse w3 = A XOR B for BOTH Sum (XOR with Cin) and Carry (AND with Cin) to build a complete 1-bit Full Adder in 5 gates.",
       "Wire XOR, AND, and OR gates so both Sum and Cout match all 8 rows.",
       "w3 = XOR(A,B), w4 = XOR(w3,Cin) [Sum], w5 = AND(A,B), w6 = AND(w3,Cin), w7 = OR(w5,w6) [Cout].",
       "Bonus: build it using at most 5 gates.",
@@ -1103,7 +1155,7 @@ void gate_ui_set_out(u32 sum_w, u32 cout_w) { gate_set_out(&g_machine.run.gates,
 u32  gate_ui_count(void) { return g_machine.run.gates.ngates; }
 u32  gate_ui_challenge(void) {
     u32 p = g_machine.puzzle;
-    if (p >= 67u && p <= 73u) return p - 67u;
+    if (p >= 67u && p <= 79u) return p - 67u;
     return GATE_CHAL_FULL_ADDER;
 }
 u32  gate_ui_eval(void) { return gate_eval_challenge(&g_machine.run.gates, gate_ui_challenge()); }
@@ -1260,7 +1312,7 @@ u32 check(void) {
         u32 chal = gate_ui_challenge();
         u32 ok = gate_eval_challenge(&g_machine.run.gates, chal);
         u32 n = g_machine.run.gates.ngates;
-        u32 nrows = (chal <= GATE_CHAL_HALF_ADDER) ? 4u : 8u;
+        u32 nrows = gate_chal_nrows(chal);
         u32 res = 0;
         if (ok) {
             res = RES_WORKS | (n <= p->par_lines ? (RES_LINES | RES_CYCLES) : 0u)

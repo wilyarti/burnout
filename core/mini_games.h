@@ -105,13 +105,19 @@ u32  mb_mc_done(const MiniMc *m);
 /* ---------- Chapter 1 (Logic Gates) & Chapter 5 (Full Adder) gate simulator ---------- */
 enum { GATE_NONE = 0, GATE_XOR = 1, GATE_AND = 2, GATE_OR = 3 };
 enum {
-    GATE_CHAL_AND        = 0u, /* 2-in (A,B), 1-out: Out = A & B */
-    GATE_CHAL_OR         = 1u, /* 2-in (A,B), 1-out: Out = A | B */
-    GATE_CHAL_XOR        = 2u, /* 2-in (A,B), 1-out: Out = A ^ B */
-    GATE_CHAL_HALF_ADDER = 3u, /* 2-in (A,B), 2-out: Sum = A^B, Cout = A&B */
-    GATE_CHAL_SUM3       = 4u, /* 3-in (A,B,Cin), 1-out: Sum = A^B^Cin */
-    GATE_CHAL_CARRY3     = 5u, /* 3-in (A,B,Cin), 1-out: Cout = (A&B)|(Cin&(A^B)) */
-    GATE_CHAL_FULL_ADDER = 6u  /* 3-in (A,B,Cin), 2-out: Sum & Cout */
+    GATE_CHAL_AND        = 0u,  /* 2-in (A,B),     1-out: Out = A & B */
+    GATE_CHAL_OR         = 1u,  /* 2-in (A,B),     1-out: Out = A | B */
+    GATE_CHAL_XOR        = 2u,  /* 2-in (A,B),     1-out: Out = A ^ B */
+    GATE_CHAL_AND3       = 3u,  /* 3-in (A,B,Cin), 1-out: Out = A & B & Cin */
+    GATE_CHAL_OR3        = 4u,  /* 3-in (A,B,Cin), 1-out: Out = A | B | Cin */
+    GATE_CHAL_SUM3       = 5u,  /* 3-in (A,B,Cin), 1-out: Sum = A ^ B ^ Cin */
+    GATE_CHAL_HALF_ADDER = 6u,  /* 2-in (A,B),     2-out: Sum = A^B, Cout = A&B */
+    GATE_CHAL_ENABLE     = 7u,  /* 3-in (A,B,Cin), 1-out: Out = A & (B | Cin) */
+    GATE_CHAL_OVERRIDE   = 8u,  /* 3-in (A,B,Cin), 1-out: Out = (A & B) | Cin */
+    GATE_CHAL_CARRY_PART = 9u,  /* 3-in (A,B,Cin), 1-out: Out = Cin & (A ^ B) */
+    GATE_CHAL_TWO_PAIR   = 10u, /* 3-in (A,B,Cin), 1-out: Out = (A & B) | (B & Cin) */
+    GATE_CHAL_CARRY3     = 11u, /* 3-in (A,B,Cin), 1-out: Cout = (A&B)|(Cin&(A^B)) */
+    GATE_CHAL_FULL_ADDER = 12u  /* 3-in (A,B,Cin), 2-out: Sum & Cout */
 };
 #define MAX_GATES 8u
 typedef struct { u8 kind, in1, in2; } Gate; /* inputs: 0=A, 1=B, 2=Cin, 3..10 = gate 0..7 */
@@ -124,6 +130,7 @@ typedef struct {
 void gate_reset(GateSim *s);
 u32  gate_add(GateSim *s, u32 kind, u32 in1, u32 in2);
 void gate_set_out(GateSim *s, u32 sum_w, u32 cout_w);
+u32  gate_chal_nrows(u32 chal);
 u32  gate_eval_challenge(const GateSim *s, u32 chal); /* returns 1 if all truth-table rows match */
 u32  gate_eval_full_adder(const GateSim *s); /* returns 1 if all 8 truth-table rows match */
 
