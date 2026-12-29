@@ -223,9 +223,9 @@
     },
     {
       id: 7, badge: 'LVL 8', name: 'SIMD MECH FOUNDRY', tierTag: 'Large MK-IV Mech Suit',
-      cx: -28, cz: -36, w: 40, d: 36, mult: 4.0,
+      cx: -28, cz: -36, w: 40, d: 44, mult: 4.0,
       floorHex: '#2d1d46', gridHex: 'rgba(250, 204, 21, 0.2)', rimHex: 0xfacc15,
-      desc: '8 · Large Mech Suit: Build & pilot the redesigned MK-IV Hulkbuster SIMD Mech to slam 4 lanes at once!',
+      desc: '8 · Large Mech Suit & Laydown Yard: Pilot the MK-IV Exo-Suit and fill all 11 Laydown Yard bays from 0 → 1024!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
         { accept: ['num32', 'num64'], qty: 6, pay: 1100, title: 'MECH BAY: Fund MK-IV Suit', hint: 'Ship 32/64 blocks to build the MK-IV Mech Suit!', short: '32 or 64' },
@@ -2075,7 +2075,7 @@
     spawnerLv: 1,
     hasMoved: false,
     discovered: new Set(),
-    botMode: 'auto',
+    laydownComplete: false,
     comboCount: 0,
     comboTimer: 0,
     shipped: {},
@@ -2167,6 +2167,8 @@
   const machines = [];
   const unlockPads = [];
   const bots = [];
+  const laydownBays = [];
+  let laydownHeaderLabel = null;
 
   function addSpawner(islandId, ox, oz, kind, maxItems = 6, baseInterval = 0.95, subText = '') {
     const isl = ISLANDS[islandId];
@@ -2420,6 +2422,11 @@
       capacity: cfg.cap || (cfg.vehicle === 'forklift' ? 6 : cfg.vehicle === 'drone' ? 5 : 4),
       speed: cfg.speed || (cfg.vehicle === 'drone' ? 9.5 : cfg.vehicle === 'forklift' ? 7.8 : 6.4),
       cooldown: 0,
+      avoidSide: (bots.length % 2 === 0) ? 1 : -1,
+      stuckTimer: 0,
+      detourTimer: 0,
+      lastCheckX: x,
+      lastCheckZ: z,
     };
     b.char.root.visible = false;
     b.char.root.position.copy(b.pos);
@@ -2431,9 +2438,6 @@
       onUnlock: () => {
         b.active = true;
         b.char.root.visible = true;
-        const activeCount = bots.filter((k) => k.active).length;
-        document.getElementById('bot-count').textContent = String(activeCount);
-        document.getElementById('bot-bar').classList.add('visible');
         spawnFloatText(new THREE.Vector3(x, 2.4, z), `${cfg.title.replace('HIRE ', '').replace('BUILD ', '')} ONLINE!`, '#7dd3fc');
         updateGoal();
       },
@@ -2765,8 +2769,84 @@
     title: '1024 FORGE', sub: '64 + 64 → 1024', padTitle: 'UNLOCK 1KB FORGE',
     inALbl: 'IN A', inBLbl: 'IN B',
   });
+  // --- LVL 8 INDUSTRIAL LAYDOWN YARD (11 NUMBERED BAYS: 0 -> 1024) ---
+  {
+    const yardSpecs = [
+      // Row 1 (oz = -18.2): 0, 1, 2, 4, 8, 16
+      { num: 0,    kind: '0',     ox: -14.0, oz: -18.0 },
+      { num: 1,    kind: '1',     ox: -8.4,  oz: -18.0 },
+      { num: 2,    kind: 'num2',  ox: -2.8,  oz: -18.0 },
+      { num: 4,    kind: 'num4',  ox:  2.8,  oz: -18.0 },
+      { num: 8,    kind: 'num8',  ox:  8.4,  oz: -18.0 },
+      { num: 16,   kind: 'num16', ox:  14.0, oz: -18.0 },
+      // Row 2 (oz = -12.6): 32, 64, 128, 255, 1024
+      { num: 32,   kind: 'num32', ox: -12.4, oz: -12.4 },
+      { num: 64,   kind: 'num64', ox: -6.2,  oz: -12.4 },
+      { num: 128,  kind: 'mux0',  ox:  0.0,  oz: -12.4 },
+      { num: 255,  kind: 'byte',  ox:  6.2,  oz: -12.4 },
+      { num: 1024, kind: 'kb',    ox:  12.4, oz: -12.4 },
+    ];
+
+    const yardApron = new THREE.Mesh(
+      new THREE.BoxGeometry(35.5, 0.14, 11.4),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85, metalness: 0.15 })
+    );
+    yardApron.position.set(mechIsland.cx, 0.04, mechIsland.cz - 15.2);
+    yardApron.receiveShadow = true;
+    scene.add(yardApron);
+
+    const yardBorderMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.4 });
+    const yFront = new THREE.Mesh(new THREE.BoxGeometry(35.7, 0.16, 0.22), yardBorderMat);
+    yFront.position.set(mechIsland.cx, 0.08, mechIsland.cz - 9.5);
+    const yBack = yFront.clone(); yBack.position.z = mechIsland.cz - 20.9;
+    scene.add(yFront, yBack);
+
+    laydownHeaderLabel = createWorldLabel(
+      new THREE.Vector3(mechIsland.cx, 3.2, mechIsland.cz - 20.8),
+      'LAYDOWN YARD (0 → 1024)',
+      '0 / 11 BAYS FILLED',
+      'mech'
+    );
+
+    const bollardGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.65, 8);
+    const bollardMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.3 });
+
+    yardSpecs.forEach((sp) => {
+      const def = BIT_DEF[sp.kind];
+      const bx = mechIsland.cx + sp.ox;
+      const bz = mechIsland.cz + sp.oz;
+      const pad = createFloorPad(bx, bz, 1.85, 0x0f172a, def.color, sp.kind);
+      // 4 industrial corner bollards framing each laydown bay
+      [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]].forEach(([dx, dz]) => {
+        const bMesh = new THREE.Mesh(bollardGeo, bollardMat);
+        bMesh.position.set(bx + dx, 0.36, bz + dz);
+        bMesh.castShadow = true;
+        scene.add(bMesh);
+      });
+      const lbl = createWorldLabel(
+        new THREE.Vector3(bx, 1.6, bz - 1.5),
+        `BAY ${def.label}`,
+        '0 / 2',
+        '',
+        def.color
+      );
+      laydownBays.push({
+        num: sp.num,
+        kind: sp.kind,
+        labelText: def.label,
+        color: def.color,
+        hex: def.hex,
+        pos: new THREE.Vector3(bx, 0, bz),
+        pad,
+        lbl,
+        items: [],
+        qty: 2,
+      });
+    });
+  }
+
   addPad({
-    id: 'overclock', islandId: 7, title: 'OVERCLOCK +0.5× ★', x: mechIsland.cx - 11.5, z: mechIsland.cz - 11.5, radius: 1.75, cost: 65000, visible: false, repeatable: true, isBridge: true,
+    id: 'overclock', islandId: 7, title: 'OVERCLOCK +0.5× ★', x: mechIsland.cx - 14.5, z: mechIsland.cz + 13.0, radius: 1.75, cost: 65000, visible: false, repeatable: true, isBridge: true,
     onUnlock: () => {
       const p = unlockPads.find((u) => u.id === 'overclock');
       state.overclockBonus = Math.min(4.0, state.overclockBonus + 0.5);
@@ -2974,10 +3054,11 @@
       goalTextEl.textContent = `${isl.badge} Mastered! Fund Bridge ($${rem.toLocaleString()}) → ${nextIsl.badge} ${nextIsl.name} (${nextIsl.tierTag})!`;
     } else if (isl.id === 7 && !mech.unlocked) {
       goalTextEl.textContent = 'Build the redesigned MK-IV SIMD Mech Suit ($24,000) to pilot it!';
-    } else if (isl.id === 7 && !mech.piloted) {
-      goalTextEl.textContent = 'Walk into the MK-IV Mech Suit & slam 4 blocks into the SIMD Multiplexer!';
+    } else if (isl.id === 7 && !state.laydownComplete) {
+      const filled = laydownBays.filter((b) => b.items.length >= b.qty).length;
+      goalTextEl.textContent = `FINAL GOAL: Fill Laydown Yard Bays 0 → 1024 (${filled}/${laydownBays.length} bays full)!`;
     } else {
-      goalTextEl.textContent = 'ALL 8 CPU FIELDS MASTERED! Scale SIMD ×4 & Overclock!';
+      goalTextEl.textContent = 'FACTORY COMPLETE! ALL 11 LAYDOWN BAYS (0 → 1024) FILLED!';
     }
   }
 
@@ -3063,24 +3144,6 @@
   });
   document.getElementById('btn-reset').addEventListener('click', () => window.location.reload());
 
-  let lastBotToggleTs = 0;
-  function selectBotMode(btn, e) {
-    if (e) { e.stopPropagation(); if (e.type === 'pointerdown') e.preventDefault(); }
-    const nowTs = performance.now();
-    if (nowTs - lastBotToggleTs < 120) return;
-    lastBotToggleTs = nowTs;
-    ensureAudio();
-    state.botMode = btn.getAttribute('data-mode');
-    document.querySelectorAll('.bot-chip').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    playTone(620, 0.08, 'triangle', 0.1);
-    spawnFloatText(new THREE.Vector3(player.pos.x, 2.3, player.pos.z), `FLEET MODE: ${state.botMode.toUpperCase()}`, '#7dd3fc');
-  }
-  document.querySelectorAll('.bot-chip').forEach((btn) => {
-    btn.addEventListener('pointerdown', (e) => selectBotMode(btn, e));
-    btn.addEventListener('click', (e) => selectBotMode(btn, e));
-  });
-
   const keys = {};
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
@@ -3094,7 +3157,7 @@
   const joy = { active: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0, maxR: 42 };
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('#hud-chrome, #bot-bar, .modal-overlay')) return;
+    if (e.target.closest('#hud-chrome, .modal-overlay')) return;
     ensureAudio();
     joy.active = true; joy.id = e.pointerId;
     joy.ox = e.clientX; joy.oy = e.clientY;
@@ -3318,7 +3381,6 @@
     const botIsl = !isPlayer ? ISLANDS[actor.islandId] : null;
     const botActiveC = !isPlayer ? getActiveContract(actor.islandId) : null;
     const botWantList = !isPlayer ? (botActiveC ? botActiveC.accept : botIsl.postAccept) : null;
-    const botMode = !isPlayer ? (state.botMode === 'auto' ? actor.role : state.botMode) : null;
     const botMachines = !isPlayer ? machines.filter((m) => m.islandId === actor.islandId && m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && m.type !== 'simd') : null;
 
     // 1. Spawners (bots only grab spawner items if contract wants them OR an unlocked machine needs them in feed/auto mode)
@@ -3328,7 +3390,7 @@
         if (!isPlayer) {
           if (sp.islandId !== actor.islandId) continue;
           const dockWants = botWantList.includes(sp.kind);
-          const machineNeeds = botMode !== 'ship' && botMachines.some((m) => machineInputFilter(m.type)({ kind: sp.kind }));
+          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null)));
           if (!dockWants && !machineNeeds) continue;
         }
         if (dist2D(actor.pos, { x: sp.pos.x + 1.15, z: sp.pos.z }) < 1.7 + reachBonus && sp.items.length > 0) {
@@ -3382,6 +3444,63 @@
           }
           if (dumpedAny) {
             if (isPlayer) actor.dropCooldown = isMech ? 0.2 : 0.12; else actor.cooldown = 0.16;
+            break;
+          }
+        }
+      }
+    }
+
+    // 2b. LVL 8 Laydown Yard Bays (0 -> 1024)
+    if (isPlayer && canDrop && actor.stack.length > 0 && ISLANDS[7].unlocked) {
+      for (const bay of laydownBays) {
+        if (bay.items.length >= bay.qty) continue;
+        if (dist2D(actor.pos, bay.pos) < 2.0 + reachBonus) {
+          const popped = popFromStack(actor, (it) => BIT_DEF[it.kind].num === bay.num);
+          if (popped) {
+            const idx = bay.items.length;
+            const slotMesh = createBitMesh(popped.kind);
+            const sc = BIT_DEF[popped.kind].scale || 1.0;
+            const targetPos = new THREE.Vector3(
+              bay.pos.x + (idx === 0 ? -0.45 : 0.45),
+              0.24 * sc + 0.12,
+              bay.pos.z
+            );
+            bay.items.push({ kind: popped.kind, mesh: slotMesh });
+            const fly = createBitMesh(popped.kind);
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), targetPos, 0.22, 1.75, () => {
+              scene.remove(fly);
+              slotMesh.position.copy(targetPos);
+              scene.add(slotMesh);
+            });
+            sfxGateOk();
+            if (bay.items.length >= bay.qty) {
+              bay.lbl.tNode.textContent = `BAY ${bay.labelText} ✓`;
+              bay.lbl.sNode.textContent = `FULL (${bay.qty}/${bay.qty})`;
+              bay.pad.ringMat.color.setHex(0x34d399);
+              bay.lbl.el.style.borderColor = '#34d399';
+              bay.lbl.sNode.style.color = '#6ee7b7';
+              spawnFloatText(new THREE.Vector3(bay.pos.x, 2.5, bay.pos.z), `BAY ${bay.labelText} COMPLETE!`, '#34d399');
+            } else {
+              bay.lbl.sNode.textContent = `${bay.items.length} / ${bay.qty}`;
+              spawnFloatText(new THREE.Vector3(bay.pos.x, 2.2, bay.pos.z), `LOADED BAY ${bay.labelText}!`, bay.hex);
+            }
+            const filledCount = laydownBays.filter((b) => b.items.length >= b.qty).length;
+            if (laydownHeaderLabel) {
+              laydownHeaderLabel.sNode.textContent = `${filledCount} / ${laydownBays.length} BAYS FILLED`;
+            }
+            if (!state.laydownComplete && filledCount >= laydownBays.length) {
+              state.laydownComplete = true;
+              sfxSimdBlast();
+              setTimeout(() => sfxBridgeOpen(), 260);
+              if (laydownHeaderLabel) {
+                laydownHeaderLabel.tNode.textContent = 'LAYDOWN YARD COMPLETE! ★';
+                laydownHeaderLabel.sNode.textContent = 'ALL ROWS 0 → 1024 FILLED!';
+              }
+              spawnFloatText(new THREE.Vector3(mechIsland.cx, 4.5, mechIsland.cz - 15.2), 'ALL LAYDOWN BAYS 0 → 1024 COMPLETE!', '#fde047');
+            }
+            actor.dropCooldown = isMech ? 0.16 : 0.12;
+            updateGoal();
+            updateHUD();
             break;
           }
         }
@@ -3476,7 +3595,7 @@
         if (canPick && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.6 + reachBonus) {
           const outFilter = isPlayer
             ? null
-            : (o) => botWantList.includes(o.kind) || (botMode !== 'ship' && botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type)(o)));
+            : (o) => botWantList.includes(o.kind) || botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type)(o) && (dm.inPos ? dm.inQueue.length < 4 : (dm.slotA === null || dm.slotB === null)));
           if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
             if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
           }
@@ -3537,67 +3656,166 @@
   /* =========================================================================
      FLEET AI (MINIONS, FORKLIFTS, DRONES), CONVEYORS & GANTRY CRANES
      ========================================================================= */
+  function machineHasOpenSlot(m) {
+    return m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null);
+  }
+
   function pickBotTarget(b) {
-    const mode = state.botMode === 'auto' ? b.role : state.botMode;
     const dock = shipDocks.find((d) => d.islandId === b.islandId);
     const isl = ISLANDS[b.islandId];
     const activeC = getActiveContract(b.islandId);
     const wantList = activeC ? activeC.accept : isl.postAccept;
     const localMachines = machines.filter((m) => m.islandId === b.islandId && m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && m.type !== 'simd');
     const localSpawners = spawners.filter((s) => s.islandId === b.islandId);
+    const veh = dock && dock.model && dock.model.vehicle;
+    const dockReady = !veh || veh.state === 'docked';
 
-    if (b.stack.some((it) => wantList.includes(it.kind))) return dock.dropPos;
-
-    if (mode === 'ship') {
-      for (let i = localMachines.length - 1; i >= 0; i--) {
-        if (localMachines[i].outItems.some((o) => o.ready && wantList.includes(o.kind))) return localMachines[i].outPos;
-      }
-      for (const sp of localSpawners) {
-        if (wantList.includes(sp.kind) && sp.items.length > 0) return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
-      }
-      return localMachines.length > 0 ? localMachines[localMachines.length - 1].outPos : dock.dropPos;
+    // 1. Carrying a contract-wanted block -> ship it (or stage neatly in front of dock if vehicle is returning)
+    if (b.stack.some((it) => wantList.includes(it.kind))) {
+      return dockReady ? dock.dropPos : new THREE.Vector3(dock.dropPos.x, 0, dock.dropPos.z - 1.35);
     }
 
+    // 2. Carrying an input block for a local machine with an open slot -> feed it immediately!
     for (const m of localMachines) {
       const f = machineInputFilter(m.type);
       if (b.stack.some(f)) {
-        if (m.inPos && m.inQueue.length < 3) return m.inPos;
+        if (m.inPos && m.inQueue.length < 4) return m.inPos;
         if (!m.inPos && m.slotA === null) return m.inAPos;
         if (!m.inPos && m.slotB === null) return m.inBPos;
       }
     }
-    if (b.stack.length >= b.capacity) {
-      return localMachines[0] ? (localMachines[0].inPos || localMachines[0].inAPos) : dock.dropPos;
-    }
-    for (let i = localMachines.length - 1; i >= 0; i--) {
-      if (localMachines[i].outItems.some((o) => o.ready && wantList.includes(o.kind))) return localMachines[i].outPos;
-    }
-    for (const sp of localSpawners) {
-      if (sp.items.length > 0 && localMachines.some((m) => machineInputFilter(m.type)({ kind: sp.kind }))) {
-        return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
+
+    // 3. If stack has room, prioritise picking up ready contract outputs -> downstream inputs -> needed raw spawners
+    if (b.stack.length < b.capacity) {
+      // 3a. Ready machine output wanted by the active contract
+      for (let i = localMachines.length - 1; i >= 0; i--) {
+        if (localMachines[i].outItems.some((o) => o.ready && wantList.includes(o.kind))) {
+          return localMachines[i].outPos;
+        }
+      }
+      // 3b. Ready machine output needed by another local machine with an open slot
+      for (let i = 0; i < localMachines.length; i++) {
+        const srcM = localMachines[i];
+        const needed = srcM.outItems.some((o) => o.ready && localMachines.some((dm) => dm.id !== srcM.id && machineHasOpenSlot(dm) && machineInputFilter(dm.type)(o)));
+        if (needed) return srcM.outPos;
+      }
+      // 3c. Spawner directly wanted by the dock
+      for (const sp of localSpawners) {
+        if (wantList.includes(sp.kind) && sp.items.length > 0) {
+          return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
+        }
+      }
+      // 3d. Spawner needed by an unlocked machine that has an open slot
+      for (const sp of localSpawners) {
+        if (sp.items.length > 0 && localMachines.some((m) => machineHasOpenSlot(m) && machineInputFilter(m.type)({ kind: sp.kind }))) {
+          return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
+        }
       }
     }
-    return new THREE.Vector3(localSpawners[0].pos.x + 1.15, 0, localSpawners[0].pos.z);
+
+    // 4. Holding items whose target machine is momentarily full -> wait beside that machine's input pad
+    for (const m of localMachines) {
+      if (b.stack.some(machineInputFilter(m.type))) {
+        return m.inPos || m.inAPos;
+      }
+    }
+
+    // 5. Idle staging: wait near the highest-tier machine output so we scoop finished blocks immediately
+    if (localMachines.length > 0) return localMachines[localMachines.length - 1].outPos;
+    return localSpawners[0] ? new THREE.Vector3(localSpawners[0].pos.x + 1.15, 0, localSpawners[0].pos.z) : dock.dropPos;
+  }
+
+  function computeBotSteering(b, dirX, dirZ, actorRad) {
+    let sx = dirX, sz = dirZ;
+    // Proactive look-ahead tangential steering around machines & spawners
+    for (const m of machines) {
+      if (!m.unlocked || m.islandId !== b.islandId) continue;
+      const mRad = (m.type === 'simd' ? 1.55 : m.type === 'mux' ? 1.15 : 0.92) + actorRad + 1.1;
+      const ox = m.pos.x - b.pos.x, oz = m.pos.z - b.pos.z;
+      const d = Math.hypot(ox, oz);
+      if (d > 0.01 && d < mRad) {
+        const ahead = (ox * dirX + oz * dirZ) / d;
+        if (ahead > 0.1) {
+          const strength = ((mRad - d) / mRad) * 2.1;
+          // Tangential steer using consistent avoidSide so bot curves cleanly around the obstacle
+          sx += (-oz / d) * b.avoidSide * strength - (ox / d) * strength * 0.5;
+          sz += ( ox / d) * b.avoidSide * strength - (oz / d) * strength * 0.5;
+        }
+      }
+    }
+    for (const sp of spawners) {
+      if (sp.islandId !== b.islandId) continue;
+      const sRad = 0.65 + actorRad + 0.75;
+      const ox = sp.pos.x - b.pos.x, oz = sp.pos.z - b.pos.z;
+      const d = Math.hypot(ox, oz);
+      if (d > 0.01 && d < sRad) {
+        const ahead = (ox * dirX + oz * dirZ) / d;
+        if (ahead > 0.15) {
+          const strength = ((sRad - d) / sRad) * 1.6;
+          sx += (-oz / d) * b.avoidSide * strength;
+          sz += ( ox / d) * b.avoidSide * strength;
+        }
+      }
+    }
+    // Gentle bot-to-bot separation so minions & forklifts don't clump or block each other
+    for (const other of bots) {
+      if (other === b || !other.active || other.islandId !== b.islandId || other.char.kind === 'drone') continue;
+      const ox = b.pos.x - other.pos.x, oz = b.pos.z - other.pos.z;
+      const d = Math.hypot(ox, oz);
+      if (d > 0.01 && d < 1.55) {
+        const sep = ((1.55 - d) / 1.55) * 1.25;
+        sx += (ox / d) * sep;
+        sz += (oz / d) * sep;
+      }
+    }
+    if (b.detourTimer > 0) {
+      // Active stuck-escape detour: steer firmly perpendicular to target
+      sx = -dirZ * b.avoidSide * 0.9 + dirX * 0.35;
+      sz =  dirX * b.avoidSide * 0.9 + dirZ * 0.35;
+    }
+    const len = Math.hypot(sx, sz) || 1;
+    return { x: sx / len, z: sz / len };
   }
 
   function updateBots(dt) {
     bots.forEach((b) => {
       if (!b.active) return;
+      if (b.detourTimer > 0) b.detourTimer = Math.max(0, b.detourTimer - dt);
       const target = pickBotTarget(b);
       let moving = false;
       if (target) {
         const dx = target.x - b.pos.x, dz = target.z - b.pos.z, d = Math.hypot(dx, dz);
-        if (d > 0.45) {
+        if (d > 0.5) {
           moving = true;
           const prevBX = b.pos.x, prevBZ = b.pos.z;
+          const isDrone = b.char.kind === 'drone';
+          const rad = b.char.kind === 'forklift' ? 0.52 : 0.36;
+          const dir = isDrone ? { x: dx / d, z: dz / d } : computeBotSteering(b, dx / d, dz / d, rad);
           const step = Math.min(d, b.speed * dt);
-          b.pos.x += (dx / d) * step;
-          b.pos.z += (dz / d) * step;
-          if (b.char.kind !== 'drone') {
-            resolveObstacles(b.pos, b.char.kind === 'forklift' ? 0.52 : 0.36, prevBX, prevBZ, dx / d, dz / d);
+          b.pos.x += dir.x * step;
+          b.pos.z += dir.z * step;
+          if (!isDrone) {
+            resolveObstacles(b.pos, rad, prevBX, prevBZ, dir.x, dir.z);
+            // Stuck detector: if ground bot barely moved over 0.45s while trying to move, trigger detour
+            b.stuckTimer += dt;
+            if (b.stuckTimer >= 0.45) {
+              const moved = Math.hypot(b.pos.x - b.lastCheckX, b.pos.z - b.lastCheckZ);
+              if (moved < 0.22) {
+                b.avoidSide *= -1;
+                b.detourTimer = 0.7;
+              }
+              b.lastCheckX = b.pos.x;
+              b.lastCheckZ = b.pos.z;
+              b.stuckTimer = 0;
+            }
           }
-          b.rotY = Math.atan2(b.pos.x - prevBX || dx, b.pos.z - prevBZ || dz);
+          const mx = b.pos.x - prevBX, mz = b.pos.z - prevBZ;
+          if (Math.hypot(mx, mz) > 0.005) b.rotY = Math.atan2(mx, mz);
           b.walkCycle += dt * 12;
+        } else {
+          b.stuckTimer = 0;
+          b.lastCheckX = b.pos.x;
+          b.lastCheckZ = b.pos.z;
         }
       }
       b.char.root.position.copy(b.pos);
@@ -4193,6 +4411,13 @@
           setPadHighlight(m.inBPad, false);
           setPadHighlight(m.simdFeedPad, false);
           setPadHighlight(m.outPad, false);
+        }
+      }
+      // Also highlight matching Laydown Yard bays on LVL 8 when carrying a matching block!
+      if (state.curIslandId === 7) {
+        for (const bay of laydownBays) {
+          const wantIt = bay.items.length < bay.qty && player.stack.some((it) => BIT_DEF[it.kind].num === bay.num);
+          setPadHighlight(bay.pad, wantIt);
         }
       }
     }
