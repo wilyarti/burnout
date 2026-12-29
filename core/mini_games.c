@@ -344,10 +344,13 @@ void gate_set_out(GateSim *s, u32 sum_w, u32 cout_w) {
     s->out_sum = (u8)sum_w;
     s->out_cout = (u8)cout_w;
 }
+u32 gate_chal_nrows(u32 chal) {
+    return (chal <= GATE_CHAL_XOR || chal == GATE_CHAL_HALF_ADDER) ? 4u : 8u;
+}
 u32 gate_eval_challenge(const GateSim *s, u32 chal) {
     u32 max_w = 3u + s->ngates;
     u32 two_out = (chal == GATE_CHAL_HALF_ADDER || chal == GATE_CHAL_FULL_ADDER) ? 1u : 0u;
-    u32 nrows = (chal <= GATE_CHAL_HALF_ADDER) ? 4u : 8u;
+    u32 nrows = gate_chal_nrows(chal);
     if (s->out_sum >= max_w) return 0u;
     if (two_out && s->out_cout >= max_w) return 0u;
     for (u32 m = 0; m < nrows; ++m) {
@@ -369,8 +372,14 @@ u32 gate_eval_challenge(const GateSim *s, u32 chal) {
         case GATE_CHAL_AND:        want1 = (u8)(a & b); break;
         case GATE_CHAL_OR:         want1 = (u8)(a | b); break;
         case GATE_CHAL_XOR:        want1 = (u8)(a ^ b); break;
-        case GATE_CHAL_HALF_ADDER: want1 = (u8)(a ^ b); want2 = (u8)(a & b); break;
+        case GATE_CHAL_AND3:       want1 = (u8)(a & b & cin); break;
+        case GATE_CHAL_OR3:        want1 = (u8)(a | b | cin); break;
         case GATE_CHAL_SUM3:       want1 = (u8)((a + b + cin) & 1u); break;
+        case GATE_CHAL_HALF_ADDER: want1 = (u8)(a ^ b); want2 = (u8)(a & b); break;
+        case GATE_CHAL_ENABLE:     want1 = (u8)(a & (b | cin)); break;
+        case GATE_CHAL_OVERRIDE:   want1 = (u8)((a & b) | cin); break;
+        case GATE_CHAL_CARRY_PART: want1 = (u8)(cin & (a ^ b)); break;
+        case GATE_CHAL_TWO_PAIR:   want1 = (u8)((a & b) | (b & cin)); break;
         case GATE_CHAL_CARRY3:     want1 = (u8)(((a + b + cin) >> 1) & 1u); break;
         default:                   want1 = (u8)((a + b + cin) & 1u); want2 = (u8)(((a + b + cin) >> 1) & 1u); break;
         }

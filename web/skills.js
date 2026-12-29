@@ -257,7 +257,7 @@ function saveSeen(set) {
 
 async function boot() {
   await pullServerBayesWeights().catch(() => {});
-  const core = await loadCore('./skills.wasm?v=20261217.112');
+  const core = await loadCore('./skills.wasm?v=20261229.347');
   const ex = core.ex;
   const count = ex.sk_count();
   const baseNodes = [];

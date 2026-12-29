@@ -13,55 +13,96 @@ const GATE_OP_NAME = ['', 'XOR', 'AND', 'OR'];
 const GATE_CHALLENGES = [
   {
     id: 0,
-    title: 'Lesson 1 · AND Gate Schematic',
-    goal: 'Goal: Out = A · B   (1 only when BOTH A and B are 1)',
+    title: 'Stage 1 · Single Gate · AND',
+    goal: 'Goal: Out = 1 only when BOTH A and B are 1   (A · B)',
     nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B) => ({ want1: A & B, want2: 0 }),
   },
   {
     id: 1,
-    title: 'Lesson 2 · OR Gate Schematic',
-    goal: 'Goal: Out = A + B   (1 when EITHER A or B is 1)',
+    title: 'Stage 1 · Single Gate · OR',
+    goal: 'Goal: Out = 1 when EITHER A or B (or both) is 1   (A + B)',
     nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B) => ({ want1: A | B, want2: 0 }),
   },
   {
     id: 2,
-    title: 'Lesson 3 · XOR Gate Schematic',
-    goal: 'Goal: Out = A ⊕ B   (1 when A and B DIFFER — 1-bit sum!)',
+    title: 'Stage 1 · Single Gate · XOR',
+    goal: 'Goal: Out = 1 only when A and B are DIFFERENT   (A ⊕ B)',
     nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B) => ({ want1: A ^ B, want2: 0 }),
   },
   {
     id: 3,
-    title: 'Lesson 4 · Half Adder Schematic',
-    goal: 'Goal: Sum = A ⊕ B   ·   Cout = A · B   (adds A + B)',
-    nInputs: 2, nOutputs: 2, out1: 'Sum', out2: 'Cout',
-    evalWant: (A, B) => ({ want1: A ^ B, want2: A & B }),
+    title: 'Stage 2 · Solo Chain · 3-Way AND',
+    goal: 'Goal: Chain 2 AND gates — Out = 1 only when ALL THREE are 1   (A · B · Cin)',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: A & B & Cin, want2: 0 }),
   },
   {
     id: 4,
-    title: 'Lesson 5 · 3-Bit Sum Schematic',
-    goal: 'Goal: Sum = (A ⊕ B) ⊕ Cin   (chain two XOR gates)',
+    title: 'Stage 2 · Solo Chain · 3-Way OR',
+    goal: 'Goal: Chain 2 OR gates — Out = 1 when ANY input is 1   (A + B + Cin)',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: A | B | Cin, want2: 0 }),
+  },
+  {
+    id: 5,
+    title: 'Stage 2 · Solo Chain · 3-Way XOR',
+    goal: 'Goal: Chain 2 XOR gates — Sum = 1 when 1 or 3 inputs are 1   (A ⊕ B ⊕ Cin)',
     nInputs: 3, nOutputs: 1, out1: 'Sum', out2: '',
     evalWant: (A, B, Cin) => ({ want1: (A + B + Cin) & 1, want2: 0 }),
   },
   {
-    id: 5,
-    title: 'Lesson 6 · Carry Out Schematic',
-    goal: 'Goal: Cout = (A·B) + (Cin·(A⊕B))   (1 when ≥ 2 inputs are 1)',
+    id: 6,
+    title: 'Stage 3 · 2-Type Mix · Half Adder',
+    goal: 'Goal: Side-by-side XOR & AND — Sum = A ⊕ B  ·  Cout = A · B',
+    nInputs: 2, nOutputs: 2, out1: 'Sum', out2: 'Cout',
+    evalWant: (A, B) => ({ want1: A ^ B, want2: A & B }),
+  },
+  {
+    id: 7,
+    title: 'Stage 3 · 2-Type Mix · Enable Switch',
+    goal: 'Goal: OR → AND — Out = 1 when A is 1 AND (B or Cin is 1)   (A · (B + Cin))',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: A & (B | Cin), want2: 0 }),
+  },
+  {
+    id: 8,
+    title: 'Stage 3 · 2-Type Mix · Override Switch',
+    goal: 'Goal: AND → OR — Out = 1 when (A & B are 1) OR Cin is 1   ((A · B) + Cin)',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: (A & B) | Cin, want2: 0 }),
+  },
+  {
+    id: 9,
+    title: 'Stage 3 · 2-Type Mix · Carry Helper',
+    goal: 'Goal: XOR → AND — Out = 1 when Cin is 1 AND (A & B differ)   (Cin · (A ⊕ B))',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: Cin & (A ^ B), want2: 0 }),
+  },
+  {
+    id: 10,
+    title: 'Stage 3 · 2-Type Mix · Dual Pair OR',
+    goal: 'Goal: 2 ANDs → OR — Out = 1 when (A & B) OR (B & Cin)   ((A·B) + (B·Cin))',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: (A & B) | (B & Cin), want2: 0 }),
+  },
+  {
+    id: 11,
+    title: 'Stage 4 · 3-Type Circuit · Carry Out',
+    goal: 'Goal: Combine A·B and Cin·(A⊕B) with OR — Cout = 1 when ≥ 2 inputs are 1',
     nInputs: 3, nOutputs: 1, out1: 'Cout', out2: '',
     evalWant: (A, B, Cin) => ({ want1: ((A + B + Cin) >> 1) & 1, want2: 0 }),
   },
   {
-    id: 6,
-    title: '1-Bit Full Adder Schematic',
-    goal: 'Goal: Sum = A ⊕ B ⊕ Cin   ·   Cout = (A·B) + (Cin·(A⊕B))',
+    id: 12,
+    title: 'Stage 4 · Capstone · 1-Bit Full Adder',
+    goal: 'Goal: Reuse A⊕B for both Sum = A⊕B⊕Cin and Cout = (A·B)+(Cin·(A⊕B))',
     nInputs: 3, nOutputs: 2, out1: 'Sum', out2: 'Cout',
     evalWant: (A, B, Cin) => ({ want1: (A + B + Cin) & 1, want2: ((A + B + Cin) >> 1) & 1 }),
   },
 ];
-
 function wireShort(idx) {
   if (idx === 0) return 'A (w0)';
   if (idx === 1) return 'B (w1)';
@@ -173,7 +214,7 @@ function topoSortGates(gates, outSum, outCout) {
 function drawGateSchematic(canvas, state) {
   const {
     gates, outSum, outCout, sel, sumPassCount = 0, coutPassCount = 0,
-    dark, chal = GATE_CHALLENGES[6], ui = {},
+    dark, chal = GATE_CHALLENGES[12], ui = {},
   } = state;
   const nInputs = chal.nInputs || 3;
   const nOutputs = chal.nOutputs || 2;
@@ -775,8 +816,8 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
 
   function renderGates() {
     syncGatesToCore();
-    const chalIdx = ex.gate_ui_challenge ? ex.gate_ui_challenge() : 6;
-    const chal = GATE_CHALLENGES[chalIdx] || GATE_CHALLENGES[6];
+    const chalIdx = ex.gate_ui_challenge ? ex.gate_ui_challenge() : 12;
+    const chal = GATE_CHALLENGES[chalIdx] || GATE_CHALLENGES[12];
     const nInputs = chal.nInputs;
     const nOutputs = chal.nOutputs;
     const totalRows = nInputs === 2 ? 4 : 8;
