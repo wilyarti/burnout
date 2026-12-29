@@ -4,7 +4,8 @@
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.312';
 import { loadCore } from './core.js?v=20261215.23';
-import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261217.121';
+import { initPersistentStorage, saveKey, resetAllBurnoutProgress } from './storage.js?v=20261229.345';
+import { queueCloudSave } from './cloud_auth.js?v=20261229.345';
 import { createBloom } from './bloom.js?v=20261215.23';
 import { createFx } from './theme.js?v=20261215.23';
 import { css, classRgb, regRgb, setLook, CYBER, ACID, GOLD, HOTPINK, FAULT, ramp } from './palette.js?v=20261215.23';
@@ -16,7 +17,7 @@ import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
 import { createWorld, createPlatformer } from './world.js?v=20261221.213';
 import { createMiniGames } from './minigames.js?v=20261225.298';
-import { createSpecial, renderExtraDebug, PK_CODE } from './special.js?v=20261229.333';
+import { createSpecial, renderExtraDebug, PK_CODE, PK_GATES } from './special.js?v=20261229.345';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
@@ -44,7 +45,7 @@ const FORM = { 1: 'rd ← imm', 2: 'rd ← rs1 + imm', 4: 'rd ← rs1 + rs2', 8:
 const STEP_MS = 380;
 
 let C, ex, bloom, lockin;
-let save = { stars: [], progs: {}, cur: 0, mastery: [], history: [], seen: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions', model: 'local' }, theme: 'soft', details: false,
+let save = { stars: [], progs: {}, gateCircuits: {}, cur: 0, mastery: [], history: [], seen: 0, savedAt: 0, tutor: { on: false, url: 'http://localhost:8080/v1/chat/completions', model: 'local' }, theme: 'soft', details: false,
   bits: { sound: false, best: [0, 0], mode: 1, unlocked: false, calmPops: 0, timedOpen: false },
   bubbles: { level: 0, lv: [0, 0, 0, 0, 0, 0], clears: 0, timedOpen: false, timed: false },
   grid: { level: 0, stars: [], clears: 0 } };
@@ -74,6 +75,7 @@ function loadSave() {
     }
   } catch (e) { /* corrupt or blocked storage: start fresh */ }
   if (!Array.isArray(save.history)) save.history = [];
+  if (!save.gateCircuits || typeof save.gateCircuits !== 'object') save.gateCircuits = {};
   save.theme = THEMES.includes(save.theme) ? save.theme : 'soft'; save.details = !!save.details;
   const bs = save.bits && typeof save.bits === 'object' ? save.bits : {};
   const bb = save.bubbles && typeof save.bubbles === 'object' ? save.bubbles : {};
@@ -92,15 +94,23 @@ function drainLog() {
   logSeen = total;
   if (save.history.length > HISTORY_CAP) save.history.splice(0, save.history.length - HISTORY_CAP);
 }
-function persist() {
+function persist(opts = {}) {
   drainLog();
   const p = ex.puzzle_index(), lines = [];
   for (let i = 0; i < ex.prog_len(); i++) lines.push([ex.prog_op(i), ex.prog_arg(i, 0), ex.prog_arg(i, 1), ex.prog_arg(i, 2)]);
   save.progs = { [p]: lines };       // only the current puzzle's program survives a reload; switching puzzles starts fresh
+  if (special && ex.puzzle_kind(p) === PK_GATES) {
+    const gs = special.getGateState();
+    if (!save.gateCircuits || typeof save.gateCircuits !== 'object') save.gateCircuits = {};
+    if (gs && Array.isArray(gs.gates) && gs.gates.length > 0) save.gateCircuits[p] = gs;
+    else delete save.gateCircuits[p];
+  }
   save.cur = p;
+  save.savedAt = Date.now();
   for (let i = 0; i < ex.puzzle_count(); i++) save.stars[i] = ex.stars_get(i);
   for (let s = 0; s < ex.skill_count(); s++) save.mastery[s] = Math.round(ex.mastery_get(s) * 1000) / 1000;
   saveKey(STORE, save);
+  if (opts.syncCloud !== false) queueCloudSave();
 }
 
 // ---------- boot ----------
@@ -154,7 +164,8 @@ function recordLearnedPuzzle(p) {
     const arr = raw ? JSON.parse(raw) : [];
     const set = new Set(Array.isArray(arr) ? arr : []);
     set.add(p);
-    localStorage.setItem(LEARNED_PUZ_KEY, JSON.stringify(Array.from(set)));
+    saveKey(LEARNED_PUZ_KEY, Array.from(set));
+    queueCloudSave();
     const ch = ex ? Math.max(0, Math.min(10, ex.puzzle_chapter(p) | 0)) : 0;
     const rewardBytes = 20 + ch * 8;
     reportAsmPuzzleSolved('campaign', `p_${p}`, { chapter: ch });
@@ -211,7 +222,7 @@ async function main() {
   world = createWorld({ ex, root: $('worldcard'), onSelectChapter: (ch) => openChapter(ch), onSelectBoot: () => openChapter(0), look: () => ex.theme_get() });
   plat = createPlatformer($('plat'), () => ex.theme_get());
   mg = createMiniGames({ C, ex, root: $('mgcard'), sfx });
-  special = createSpecial({ C, ex, root: $('specialcard'), sfx, onCheck: runTest });
+  special = createSpecial({ C, ex, root: $('specialcard'), sfx, onCheck: runTest, onGateChange: () => persist() });
   logSeen = 0;                       // history stores absolute epoch ms (C time + page-load epoch)
   bind();
   mountSharedStatusPill(document.querySelector('.top-acts'), { className: 'pill', compact: true, prepend: true });
@@ -222,6 +233,28 @@ async function main() {
   else if (refreshDeepLink.mode === 'bubbles') openBubbles();
   else if (refreshDeepLink.mode === 'grid') openGrid();
   else if (refreshDeepLink.mode === 'mini') openMiniGames(refreshDeepLink.miniId || 'odo');
+  window.addEventListener('burnout:cloud-pulled', (ev) => {
+    const keys = ev && ev.detail && Array.isArray(ev.detail.keys) ? ev.detail.keys : [];
+    if (keys.length && !keys.includes(STORE)) return;
+    loadSave();
+    for (let i = 0; i < ex.puzzle_count(); i++) {
+      ex.stars_set(i, ex.stars_get(i) | (save.stars[i] | 0));
+    }
+    for (let s = 0; s < ex.skill_count(); s++) {
+      if (typeof save.mastery[s] === 'number') ex.mastery_set(s, Math.max(ex.mastery_get(s), save.mastery[s]));
+    }
+    const p = ex.puzzle_index();
+    if (special && ex.puzzle_kind(p) === PK_GATES && save.gateCircuits && save.gateCircuits[p]) {
+      const curState = special.getGateState();
+      if (!curState || !curState.gates || curState.gates.length === 0) {
+        special.loadGateState(save.gateCircuits[p]);
+      }
+      special.render();
+    }
+    renderBoard();
+    renderPuzzles();
+    renderBrief();
+  });
   readyForSnap = true;
 }
 
@@ -304,7 +337,7 @@ function firstBootDo() {
 function startIndex() {
   const cur = Math.min(save.cur | 0, ex.puzzle_count() - 1);
   let solved1 = false;
-  for (let i = 0; i <= ch1Last; i++) if (ex.stars_get(i) & RES_WORKS) solved1 = true;
+  for (let i = 0; i < ex.puzzle_count(); i++) if (ex.puzzle_chapter(i) >= 1 && (ex.stars_get(i) & RES_WORKS)) solved1 = true;
   if (save.pickedCh1 || solved1 || cur >= bootFirst) {
     if (ex.puzzle_chapter(cur) === 0 && ex.puzzle_round(cur) < 2) return cur + (2 - ex.puzzle_round(cur));
     return cur;
@@ -420,6 +453,9 @@ function selectPuzzle(p) {
   $('tutor-reply').textContent = '';
   setStatus('');
   special.resetForPuzzle(p);
+  if (ex.puzzle_kind(p) === PK_GATES && save.gateCircuits && save.gateCircuits[p]) {
+    special.loadGateState(save.gateCircuits[p]);
+  }
   const ch = ex.puzzle_chapter(p);
   $('abi-toggle').hidden = ch < 5;
   $('nudge-shift').hidden = p !== 3;

@@ -628,6 +628,100 @@ function mergeCloudPayload(key, localObj, remoteObj) {
       savedAt: Math.max(lTs, rTs, Date.now()),
     };
   }
+  if (key === 'burnout_learned_puzzles_v1' && Array.isArray(localObj) && Array.isArray(remoteObj)) {
+    return Array.from(new Set([...remoteObj, ...localObj]));
+  }
+  if (key === 'burnout.v1') {
+    const lStars = Array.isArray(localObj.stars) ? localObj.stars : [];
+    const rStars = Array.isArray(remoteObj.stars) ? remoteObj.stars : [];
+    const starLen = Math.max(lStars.length, rStars.length);
+    const stars = [];
+    let lSolved = 0, rSolved = 0;
+    for (let i = 0; i < starLen; i++) {
+      const lv = (lStars[i] | 0) & 15;
+      const rv = (rStars[i] | 0) & 15;
+      if (lv & 1) lSolved++;
+      if (rv & 1) rSolved++;
+      stars.push(lv | rv);
+    }
+    const lMast = Array.isArray(localObj.mastery) ? localObj.mastery : [];
+    const rMast = Array.isArray(remoteObj.mastery) ? remoteObj.mastery : [];
+    const mastLen = Math.max(lMast.length, rMast.length);
+    const mastery = [];
+    for (let i = 0; i < mastLen; i++) {
+      const lm = typeof lMast[i] === 'number' ? lMast[i] : 0;
+      const rm = typeof rMast[i] === 'number' ? rMast[i] : 0;
+      mastery.push(Math.max(lm, rm));
+    }
+    const lTs = typeof localObj.savedAt === 'number' ? localObj.savedAt : 0;
+    const rTs = typeof remoteObj.savedAt === 'number' ? remoteObj.savedAt : 0;
+    const preferLocal = (lTs && rTs) ? (lTs >= rTs) : (lSolved >= rSolved);
+    const lGc = (localObj.gateCircuits && typeof localObj.gateCircuits === 'object') ? localObj.gateCircuits : {};
+    const rGc = (remoteObj.gateCircuits && typeof remoteObj.gateCircuits === 'object') ? remoteObj.gateCircuits : {};
+    const gateCircuits = preferLocal ? { ...rGc, ...lGc } : { ...lGc, ...rGc };
+    for (const k of Object.keys(rGc)) {
+      if (!gateCircuits[k] || !Array.isArray(gateCircuits[k].gates) || gateCircuits[k].gates.length === 0) {
+        if (rGc[k] && Array.isArray(rGc[k].gates) && rGc[k].gates.length > 0) gateCircuits[k] = rGc[k];
+      }
+    }
+    for (const k of Object.keys(lGc)) {
+      if (!gateCircuits[k] || !Array.isArray(gateCircuits[k].gates) || gateCircuits[k].gates.length === 0) {
+        if (lGc[k] && Array.isArray(lGc[k].gates) && lGc[k].gates.length > 0) gateCircuits[k] = lGc[k];
+      }
+    }
+    const lBits = (localObj.bits && typeof localObj.bits === 'object') ? localObj.bits : {};
+    const rBits = (remoteObj.bits && typeof remoteObj.bits === 'object') ? remoteObj.bits : {};
+    const lBub = (localObj.bubbles && typeof localObj.bubbles === 'object') ? localObj.bubbles : {};
+    const rBub = (remoteObj.bubbles && typeof remoteObj.bubbles === 'object') ? remoteObj.bubbles : {};
+    const lGrid = (localObj.grid && typeof localObj.grid === 'object') ? localObj.grid : {};
+    const rGrid = (remoteObj.grid && typeof remoteObj.grid === 'object') ? remoteObj.grid : {};
+    const lGStars = Array.isArray(lGrid.stars) ? lGrid.stars : [];
+    const rGStars = Array.isArray(rGrid.stars) ? rGrid.stars : [];
+    const gStarsLen = Math.max(lGStars.length, rGStars.length);
+    const gStars = [];
+    for (let i = 0; i < gStarsLen; i++) gStars.push(Math.max(lGStars[i] | 0, rGStars[i] | 0));
+    const base = preferLocal ? localObj : remoteObj;
+    const other = preferLocal ? remoteObj : localObj;
+    return {
+      ...other,
+      ...base,
+      stars,
+      mastery,
+      gateCircuits,
+      pickedCh1: Boolean(localObj.pickedCh1 || remoteObj.pickedCh1),
+      progs: { ...(other.progs || {}), ...(base.progs || {}) },
+      bits: {
+        ...rBits,
+        ...lBits,
+        best: [0, 1].map((m) => Math.max(
+          Array.isArray(lBits.best) ? (lBits.best[m] | 0) : 0,
+          Array.isArray(rBits.best) ? (rBits.best[m] | 0) : 0,
+        )),
+        calmPops: Math.max(lBits.calmPops | 0, rBits.calmPops | 0),
+        unlocked: Boolean(lBits.unlocked || rBits.unlocked),
+        timedOpen: Boolean(lBits.timedOpen || rBits.timedOpen),
+      },
+      bubbles: {
+        ...rBub,
+        ...lBub,
+        level: Math.max(lBub.level | 0, rBub.level | 0),
+        clears: Math.max(lBub.clears | 0, rBub.clears | 0),
+        lv: [0, 1, 2, 3, 4, 5].map((i) => Math.max(
+          Array.isArray(lBub.lv) ? (lBub.lv[i] | 0) : 0,
+          Array.isArray(rBub.lv) ? (rBub.lv[i] | 0) : 0,
+        )),
+        timedOpen: Boolean(lBub.timedOpen || rBub.timedOpen),
+      },
+      grid: {
+        ...rGrid,
+        ...lGrid,
+        level: Math.max(lGrid.level | 0, rGrid.level | 0),
+        clears: Math.max(lGrid.clears | 0, rGrid.clears | 0),
+        stars: gStars,
+      },
+      savedAt: Math.max(lTs, rTs, Date.now()),
+    };
+  }
   if (key === 'burnout.lib.v1') {
     const lEntries = Array.isArray(localObj.entries) ? localObj.entries : [];
     const rEntries = Array.isArray(remoteObj.entries) ? remoteObj.entries : [];

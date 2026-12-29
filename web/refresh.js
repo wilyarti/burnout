@@ -8,7 +8,7 @@ import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261229.335';
 import { createMemTreeController } from './refresh_memtree.js?v=20261229.344';
 import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.344';
-import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261229.344';
+import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261229.345';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261229.343';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -17,7 +17,7 @@ import { initCoachUI } from './coach_tutor.js?v=20261216.50';
 import {
   initPersistentStorage, isStoragePersisted, saveKey, loadKey, removeKeys, resetAllBurnoutProgress,
   getProfile, setProfile, downloadBackupJson, restoreBackupJsonText,
-} from './storage.js?v=20261217.121';
+} from './storage.js?v=20261229.345';
 import {
   consumePendingBytes, syncAuthoritativeBytes, consumePendingCalm, syncDroneStress,
   recordMastery,

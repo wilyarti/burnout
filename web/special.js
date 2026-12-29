@@ -551,7 +551,7 @@ function drawGateSchematic(canvas, state) {
   };
 }
 
-export function createSpecial({ C, ex, root, sfx, onCheck }) {
+export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
   let encFields = { op: 0x13, rd: 0, f3: 0, rs1: 0, imm: 0 };
   let decChoices = [0, 0, 0];
   let illChoice = 0;
@@ -576,6 +576,53 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     ex.gate_ui_set_out(outSum, outCout);
   }
 
+  function notifyGateChange() {
+    if (typeof onGateChange === 'function') onGateChange(getGateState());
+  }
+
+  function getGateState() {
+    return {
+      gates: gates.map((g) => ({
+        kind: g.kind | 0,
+        in1: g.in1 | 0,
+        in2: g.in2 | 0,
+        nx: typeof g.nx === 'number' ? Math.round(g.nx * 1000) / 1000 : 0.5,
+        ny: typeof g.ny === 'number' ? Math.round(g.ny * 1000) / 1000 : 0.5,
+      })),
+      outSum: outSum | 0,
+      outCout: outCout | 0,
+    };
+  }
+
+  function loadGateState(saved) {
+    if (!saved || typeof saved !== 'object' || !Array.isArray(saved.gates)) return false;
+    const clean = [];
+    for (let i = 0; i < Math.min(GATE_MAX, saved.gates.length); i++) {
+      const g = saved.gates[i];
+      if (!g || typeof g !== 'object') continue;
+      const kind = g.kind | 0;
+      if (kind < 1 || kind > 3) continue;
+      const maxIn = 2 + clean.length;
+      const in1 = Math.max(0, Math.min(maxIn, g.in1 | 0));
+      const in2 = Math.max(0, Math.min(maxIn, g.in2 | 0));
+      const nx = typeof g.nx === 'number' ? Math.max(0, Math.min(1, g.nx)) : Math.min(0.88, 0.22 + Math.floor(i / 3) * 0.34);
+      const ny = typeof g.ny === 'number' ? Math.max(0, Math.min(1, g.ny)) : [0.22, 0.72, 0.47][i % 3];
+      clean.push({ kind, in1, in2, nx, ny });
+    }
+    gates = clean;
+    const maxW = 2 + gates.length;
+    outSum = Math.max(0, Math.min(maxW, saved.outSum | 0));
+    outCout = Math.max(0, Math.min(maxW, saved.outCout | 0));
+    sumPicked = outSum > 0;
+    coutPicked = outCout > 0;
+    gateIn1 = 0;
+    gateIn2 = 1;
+    pendingPin = null;
+    wireWarn = '';
+    syncGatesToCore();
+    return true;
+  }
+
   function resetGates() {
     gates = [];
     gateIn1 = 0;
@@ -586,6 +633,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     coutPicked = false;
     activeRow = 7;
     syncGatesToCore();
+    notifyGateChange();
   }
 
   function resetForPuzzle(p) {
@@ -703,6 +751,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     outSum = sorted.outSum;
     outCout = sorted.outCout;
     syncGatesToCore();
+    notifyGateChange();
     return true;
   }
 
@@ -721,6 +770,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     pendingPin = null;
     wireWarn = '';
     syncGatesToCore();
+    notifyGateChange();
   }
 
   function renderGates() {
@@ -813,6 +863,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
         if (!coutPicked) outCout = newW;
       }
       syncGatesToCore();
+      notifyGateChange();
     };
 
     const addRow = h('div', 'mg-row3');
@@ -1028,6 +1079,11 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
       canvas.releasePointerCapture?.(ev.pointerId);
       canvas.style.cursor = 'default';
 
+      if (drag.mode === 'gate') {
+        notifyGateChange();
+        redraw();
+        return;
+      }
       if (drag.mode === 'wire') {
         const snap = ui.snapPin;
         ui.snapPin = null;
@@ -1107,7 +1163,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck }) {
     else if (k === PK_CACHE) renderCache();
   }
 
-  return { resetForPuzzle, render };
+  return { resetForPuzzle, render, getGateState, loadGateState };
 }
 
 // ---------- Extra Debugger Panels (RAM for Ch5+, SIMD for Ch6, MMIO/CSR for Ch8-9) ----------
