@@ -490,10 +490,10 @@ static const Puzzle k_puzzles[] = {
       CH8_OPS, 16, 0, 0, 3, {0}, {0}, {{1000, 2000, 3000}, {25000, 20000, -30000}, {-500, 500, 0}}, 12, 42, 1u, 0, {{0, {0}}},
       .chapter = 10 },
 
-    /* ===== Chapter 1: Logic Gates (indices 67..79, 13-step progressive ladder) ===== */
-    /* Stage 1 · Single Gate (67..69): 1 gate of one type */
+    /* ===== Chapter 1: Logic Gates (indices 67..85, 19-step progressive ladder) ===== */
+    /* Stage 1 · Single Gate (67..72): 1 gate of one type (AND, OR, XOR, NOT, NAND, NOR) */
     { "AND Gate",
-      "An AND gate outputs 1 only when BOTH inputs A and B are 1. Start with one AND gate.",
+      "An AND gate outputs 1 only when BOTH inputs A and B are 1. In RISC-V assembly this is the and / andi instruction.",
       "Wire 1 AND gate so Out = 1 only when BOTH A and B are 1.",
       "Click + AND to add w3 (already wired to A and B), then connect Out to w3.",
       "",
@@ -501,7 +501,7 @@ static const Puzzle k_puzzles[] = {
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
     { "OR Gate",
-      "An OR gate outputs 1 when EITHER input A or B (or both) is 1.",
+      "An OR gate outputs 1 when EITHER input A or B (or both) is 1. In RISC-V assembly this is the or / ori instruction.",
       "Wire 1 OR gate so Out = 1 when A or B (or both) is 1.",
       "Click + OR to add w3 (wired to A and B), then connect Out to w3.",
       "",
@@ -509,14 +509,38 @@ static const Puzzle k_puzzles[] = {
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
     { "XOR Gate",
-      "An XOR (exclusive OR) gate outputs 1 only when A and B are DIFFERENT (one is 1, the other is 0).",
+      "An XOR (exclusive OR) gate outputs 1 only when A and B are DIFFERENT. In RISC-V assembly this is xor / xori.",
       "Wire 1 XOR gate so Out = 1 only when A and B are different.",
       "Click + XOR to add w3 (wired to A and B), then connect Out to w3.",
       "",
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
-    /* Stage 2 · Solo Gate Chains (70..72): 2 gates of the SAME type */
+    { "NOT Gate",
+      "A NOT gate (inverter) flips 0 to 1 and 1 to 0. Essential in assembly: RISC-V's not pseudo-instruction is xori rd, rs, -1.",
+      "Wire 1 NOT gate so Out is the opposite of A (~A).",
+      "Click + NOT to add w3 (wired to A), then connect Out to w3.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "NAND Gate",
+      "NAND (NOT-AND) outputs 0 only when BOTH inputs are 1. Real CMOS silicon is built primarily from NAND gates (4 transistors vs 6 for AND).",
+      "Wire 1 NAND gate so Out = 0 only when BOTH A and B are 1.",
+      "Click + NAND to add w3 (wired to A and B), then connect Out to w3.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "NOR Gate",
+      "NOR (NOT-OR) outputs 1 only when BOTH inputs are 0 — a hardware zero-detector!",
+      "Wire 1 NOR gate so Out = 1 only when A and B are BOTH 0.",
+      "Click + NOR to add w3 (wired to A and B), then connect Out to w3.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 1, 1, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    /* Stage 2 · Solo Gate Chains (73..75): 2 gates of the SAME type */
     { "3-Way AND Chain",
       "You can feed one gate's output wire into the next gate! Chain two AND gates to check all three inputs at once.",
       "Chain 2 AND gates so Out = 1 only when ALL THREE inputs (A, B, Cin) are 1.",
@@ -541,7 +565,31 @@ static const Puzzle k_puzzles[] = {
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
-    /* Stage 3 · Mixed Gates — 2 Types (73..77): 2-3 gates, 2 gate types */
+    /* Stage 3 · Mixed Gates — 2 Types (76..83): 2-3 gates, 2 gate types */
+    { "Bit Clear (BIC)",
+      "In assembly, clearing a bit with a mask is A AND (NOT B) — known as BIC on ARM64 and ANDN on RISC-V Zbb. Whenever mask B is 1, bit A is forced to 0.",
+      "Chain NOT + AND: Out = 1 only when A is 1 AND B is 0 (A · ~B).",
+      "w3 = NOT(B). Then w4 = AND(A, w3). Connect Out to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Equal Check",
+      "How does a CPU check if two bits are equal (beq)? XOR finds differences, so NOT(A XOR B) outputs 1 whenever A and B match!",
+      "Chain XOR into NOT: Out = 1 when A and B are the SAME (~(A ⊕ B)).",
+      "w3 = XOR(A, B). Then w4 = NOT(w3). Connect Out to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
+    { "Zero Flag (Z)",
+      "A CPU's Zero flag lights up only when EVERY bit of a result is 0. Combine OR and NOR to detect all-zeros across 3 bits!",
+      "Chain OR into NOR: Out = 1 only when A, B, and Cin are ALL 0 (~(A + B + Cin)).",
+      "w3 = OR(A, B). Then w4 = NOR(w3, Cin). Connect Out to w4.",
+      "",
+      SK(SK_LOGIC_GATES),
+      CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
+      .chapter = 1, .kind = PK_GATES },
     { "Half Adder",
       "Now mix two different gate types side by side! Adding A + B gives Sum (XOR) and Carry (AND).",
       "Wire 1 XOR for Sum and 1 AND for Cout (2 gates, 2 outputs).",
@@ -551,7 +599,7 @@ static const Puzzle k_puzzles[] = {
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 2, 2, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
     { "Enable Switch",
-      "Your first mixed chain! Use OR to check if B or Cin is on, then feed that wire into AND with A as a master enable switch.",
+      "Use OR to check if B or Cin is on, then feed that wire into AND with A as a master enable switch.",
       "Chain OR into AND: Out = 1 when A is 1 AND at least one of B or Cin is 1.",
       "w3 = OR(B, Cin). Then w4 = AND(A, w3). Connect Out to w4.",
       "",
@@ -582,9 +630,9 @@ static const Puzzle k_puzzles[] = {
       SK(SK_LOGIC_GATES),
       CH4_OPS, 8, 0, 0, 1, {0}, {0}, {{0}}, 3, 3, 0, 0, {{0, {0}}},
       .chapter = 1, .kind = PK_GATES },
-    /* Stage 4 · Mixed Gates — 3 Types (78..79): 4-5 gates combining everything */
+    /* Stage 4 · Mixed Gates — 3 Types (84..85): 4-5 gates combining everything */
     { "Carry Out",
-      "Put Lesson 1 and Lesson 10 together using Lesson 11's OR pattern! Carry Out is 1 when A & B are both 1, OR when Cin is 1 and A & B differ.",
+      "Put AND(A,B) and Carry Helper together using the Dual Pair OR pattern! Carry Out is 1 when at least 2 inputs are 1.",
       "Combine A·B and Cin·(A⊕B) with an OR gate so Cout = 1 whenever 2+ inputs are 1.",
       "w3 = AND(A, B), w4 = XOR(A, B), w5 = AND(w4, Cin), w6 = OR(w3, w5). Connect Cout to w6.",
       "",
@@ -1155,7 +1203,7 @@ void gate_ui_set_out(u32 sum_w, u32 cout_w) { gate_set_out(&g_machine.run.gates,
 u32  gate_ui_count(void) { return g_machine.run.gates.ngates; }
 u32  gate_ui_challenge(void) {
     u32 p = g_machine.puzzle;
-    if (p >= 67u && p <= 79u) return p - 67u;
+    if (p >= 67u && p <= 85u) return p - 67u;
     return GATE_CHAL_FULL_ADDER;
 }
 u32  gate_ui_eval(void) { return gate_eval_challenge(&g_machine.run.gates, gate_ui_challenge()); }
