@@ -2785,8 +2785,8 @@
     const tex = new THREE.CanvasTexture(canvas);
     const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
     const sprite = new THREE.Sprite(mat);
-    sprite.scale.set(2.4, 2.4, 1);
-    sprite.position.set(x, 4.3, z);
+    sprite.scale.set(1.75, 1.75, 1);
+    sprite.position.set(x, 5.5, z + 0.9);
     sprite.renderOrder = 12;
     scene.add(sprite);
 
@@ -3606,6 +3606,13 @@
     fixerPos:    new THREE.Vector3(bonusIsland.cx - 11, 0, bonusIsland.cz - 14),
     fixOutPos:   new THREE.Vector3(bonusIsland.cx - 11, 0, bonusIsland.cz - 6.5),
     goodOutPos:  new THREE.Vector3(bonusIsland.cx + 5, 0, bonusIsland.cz - 6.5),
+    condPadPos:  new THREE.Vector3(bonusIsland.cx + 12.5, 0, bonusIsland.cz - 8.5),
+    opPadPos:    new THREE.Vector3(bonusIsland.cx - 3.5, 0, bonusIsland.cz - 8.5),
+    condMode: 0, // 0: NEEDS_BAY, 1: ODD (x&1), 2: HIGH (x>=16), 3: ZERO (x==0)
+    opMode: 0,   // 0: <<1 (x2), 1: ~NOT (flip 0<->1), 2: >>1 (/2), 3: WHILE(!MATCH)
+    switchCooldown: 0,
+    condLabel: null,
+    opLabel: null,
     beltItems: [],
     fixerItems: [],
     goodItems: [],
@@ -3764,9 +3771,25 @@
     createFloorPad(reclaim.fixOutPos.x, reclaim.fixOutPos.z, 2.3, 0x3b0764, 0xc084fc, 'num8');
     reclaim.fixerLabel = createWorldLabel(
       new THREE.Vector3(reclaim.fixerPos.x, 4.4, reclaim.fixerPos.z),
-      'BITWISE FIXER (~NOT · <<1 · WHILE)',
-      'Walk to pad or build Controller!',
+      'BITWISE FIXER (~NOT · <<1 · >>1)',
+      'Step on OP SWITCH to pick operator!',
       'gate'
+    );
+
+    // Interactive IF/ELSE Condition Switch Pad & Bitwise Operator Switch Pad
+    createFloorPad(reclaim.condPadPos.x, reclaim.condPadPos.z, 1.75, 0x064e3b, 0x2dd4bf);
+    reclaim.condLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.condPadPos.x, 2.3, reclaim.condPadPos.z),
+      'IF CONDITION: BAY_NEEDS(x)',
+      'Step to cycle IF rule!',
+      'portal'
+    );
+    createFloorPad(reclaim.opPadPos.x, reclaim.opPadPos.z, 1.75, 0x3b0764, 0xc084fc);
+    reclaim.opLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.opPadPos.x, 2.3, reclaim.opPadPos.z),
+      'BITWISE OP: << 1 (×2)',
+      'Step to cycle ~NOT / <<1 / >>1!',
+      'portal'
     );
 
     // 11-Bay Bonus Master Laydown Yard (0 -> 1024)
@@ -4066,9 +4089,7 @@
     clawGantries.push({ group: g, trolley, cable, clawHead, jawL, jawR, slab, t: Math.random() * 6 });
   }
 
-  // Place iconic Overhead Claw-Grabber Gantries on LVL 1 (Raw 0 Slicer), LVL 3 (Adder Feed), and Bonus LVL 10 (Reclaim Unloader)
-  createOverheadClawGantry(ISLANDS[0].cx - 7.5, ISLANDS[0].cz - 5.5, 0x38bdf8);
-  createOverheadClawGantry(ISLANDS[2].cx - 9.5, ISLANDS[2].cz - 6.5, 0xf97316);
+  // Only place the Overhead Claw-Grabber Gantry on Bonus LVL 10's Inbound Cargo Unloader (every crane in the game is functional!)
   createOverheadClawGantry(ISLANDS[9].cx + 21.0, ISLANDS[9].cz - 14.0, 0x2dd4bf);
 
   function addCash(rawAmount, worldPos, isScrap = false) {
@@ -4718,17 +4739,57 @@
           actor.pickupCooldown = 0.14;
         }
       }
+      // Interactive IF/ELSE Condition Switch & Bitwise Operator Switch
+      reclaim.switchCooldown = Math.max(0, reclaim.switchCooldown - dt);
+      if (reclaim.switchCooldown <= 0 && dist2D(actor.pos, reclaim.condPadPos) < 1.85) {
+        reclaim.switchCooldown = 0.75;
+        reclaim.condMode = (reclaim.condMode + 1) % 4;
+        const cNames = ['BAY_NEEDS(x)', '(x & 1) == 1 (ODD)', 'x >= 16 (HIGH)', 'x == 0 (ZERO)'];
+        if (reclaim.condLabel) reclaim.condLabel.tNode.textContent = `IF CONDITION: ${cNames[reclaim.condMode]}`;
+        sfxMuxClick(reclaim.condPadPos);
+        spawnFloatText(new THREE.Vector3(reclaim.condPadPos.x, 2.8, reclaim.condPadPos.z), `IF: ${cNames[reclaim.condMode]}`, '#2dd4bf');
+      }
+      if (reclaim.switchCooldown <= 0 && dist2D(actor.pos, reclaim.opPadPos) < 1.85) {
+        reclaim.switchCooldown = 0.75;
+        const maxModes = reclaim.controllerUnlocked ? 4 : 3;
+        reclaim.opMode = (reclaim.opMode + 1) % maxModes;
+        const oNames = ['<< 1 (×2)', '~NOT (0↔1)', '>> 1 (÷2)', 'WHILE (!MATCH)'];
+        if (reclaim.opLabel) reclaim.opLabel.tNode.textContent = `BITWISE OP: ${oNames[reclaim.opMode]}`;
+        sfxMuxClick(reclaim.opPadPos);
+        spawnFloatText(new THREE.Vector3(reclaim.opPadPos.x, 2.8, reclaim.opPadPos.z), `OP: ${oNames[reclaim.opMode]}`, '#c084fc');
+      }
       if (canPick && stackWeight(actor) < cap && reclaim.fixerItems.length > 0 && dist2D(actor.pos, reclaim.fixOutPos) < 2.8 + reachBonus) {
-        // Player standing at Bitwise Fixer upgrades the top item toward the next unfilled bay and picks it up!
+        // Apply the currently selected Bitwise Operator (~NOT, <<1, >>1, or WHILE) to the top item!
         const nextBay = nextUnfilledReclaimBay();
         const entry = reclaim.fixerItems.pop();
         if (entry) {
           const fromP = entry.mesh.position.clone();
           scene.remove(entry.mesh);
-          const upgraded = bitwiseUpgradeKind(entry.kind, nextBay ? nextBay.num : 1024);
-          addToStack(actor, upgraded.kind, fromP);
+          const chain = ['1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'];
+          let res;
+          if (reclaim.opMode === 1) {
+            // ~NOT flips 0/scrap -> 1, or 1 -> 0
+            res = (entry.kind === '0' || entry.kind === 'and0' || entry.kind === 'xor0')
+              ? { kind: '1', op: '~NOT (0→1)' }
+              : { kind: '0', op: '~NOT (→0)' };
+          } else if (reclaim.opMode === 0) {
+            // << 1 shifts left (doubles); scrap/0 stays 0 until you ~NOT it!
+            const idx = chain.indexOf(entry.kind);
+            res = idx >= 0
+              ? { kind: chain[Math.min(chain.length - 1, idx + 1)], op: '<< 1 (×2)' }
+              : { kind: entry.kind, op: '0<<1 = 0! USE ~NOT FIRST' };
+          } else if (reclaim.opMode === 2) {
+            // >> 1 shifts right (halves)
+            const idx = chain.indexOf(entry.kind);
+            res = idx > 0
+              ? { kind: chain[idx - 1], op: '>> 1 (÷2)' }
+              : { kind: '0', op: '>> 1 (→0)' };
+          } else {
+            res = bitwiseUpgradeKind(entry.kind, nextBay ? nextBay.num : 1024);
+          }
+          addToStack(actor, res.kind, fromP);
           sfxMuxClick(reclaim.fixerPos);
-          spawnFloatText(new THREE.Vector3(reclaim.fixerPos.x, 3.0, reclaim.fixerPos.z), `BITWISE ${upgraded.op}`, '#c084fc');
+          spawnFloatText(new THREE.Vector3(reclaim.fixerPos.x, 3.0, reclaim.fixerPos.z), res.op, '#c084fc');
           actor.pickupCooldown = 0.22;
         }
       }
@@ -6008,7 +6069,8 @@
     for (const lbl of worldLabels) {
       if (!lbl.visible) { lbl.el.style.display = 'none'; continue; }
       const sc = projectToScreen(lbl.pos);
-      if (sc.x < -90 || sc.x > vw + 90 || sc.y < -60 || sc.y > vh + 60) {
+      // Keep world labels cleanly out of the top HUD safe-zone and viewport edges
+      if (sc.x < 36 || sc.x > vw - 36 || sc.y < 106 || sc.y > vh - 26) {
         lbl.el.style.display = 'none';
         continue;
       }
@@ -6164,8 +6226,10 @@
       if (p >= 1) { ft.el.remove(); floatingTexts.splice(i, 1); continue; }
       ft.pos.y += dt * 1.45;
       const sc = projectToScreen(ft.pos);
-      ft.el.style.left = `${sc.x}px`;
-      ft.el.style.top = `${sc.y}px`;
+      const cx = Math.max(96, Math.min(vw - 96, sc.x));
+      const cy = Math.max(114, Math.min(vh - 34, sc.y));
+      ft.el.style.left = `${cx}px`;
+      ft.el.style.top = `${cy}px`;
       ft.el.style.opacity = String(1 - p * p);
     }
   }
@@ -6292,8 +6356,15 @@
       it.x -= dt * 5.2;
       it.mesh.position.x = it.x;
       if (it.phase === 'toDiverter' && it.x <= reclaim.diverterPos.x) {
+        const numVal = BIT_DEF[it.kind] ? BIT_DEF[it.kind].num : 0;
+        const isScrapKind = it.kind === 'and0' || it.kind === 'xor0';
         const matchBay = findReclaimBayForKind(it.kind);
-        if (matchBay && reclaim.goodItems.length < 8) {
+        let condPass = false;
+        if (reclaim.condMode === 0) condPass = !!matchBay;
+        else if (reclaim.condMode === 1) condPass = !isScrapKind && (numVal & 1) === 1;
+        else if (reclaim.condMode === 2) condPass = !isScrapKind && numVal >= 16;
+        else condPass = !isScrapKind && numVal === 0;
+        if (condPass && reclaim.goodItems.length < 8) {
           // IF branch: valid needed block -> tilt tray GREEN to sorted output!
           reclaim.tiltAngle = 0.42;
           reclaim.beltItems.splice(i, 1);
