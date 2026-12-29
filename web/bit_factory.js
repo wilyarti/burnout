@@ -2498,14 +2498,22 @@
   });
   document.getElementById('btn-reset').addEventListener('click', () => window.location.reload());
 
+  let lastBotToggleTs = 0;
+  function selectBotMode(btn, e) {
+    if (e) { e.stopPropagation(); if (e.type === 'pointerdown') e.preventDefault(); }
+    const nowTs = performance.now();
+    if (nowTs - lastBotToggleTs < 120) return;
+    lastBotToggleTs = nowTs;
+    ensureAudio();
+    state.botMode = btn.getAttribute('data-mode');
+    document.querySelectorAll('.bot-chip').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    playTone(620, 0.08, 'triangle', 0.1);
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.3, player.pos.z), `FLEET MODE: ${state.botMode.toUpperCase()}`, '#7dd3fc');
+  }
   document.querySelectorAll('.bot-chip').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      ensureAudio();
-      state.botMode = btn.getAttribute('data-mode');
-      document.querySelectorAll('.bot-chip').forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      playTone(620, 0.08, 'triangle', 0.1);
-    });
+    btn.addEventListener('pointerdown', (e) => selectBotMode(btn, e));
+    btn.addEventListener('click', (e) => selectBotMode(btn, e));
   });
 
   const keys = {};
@@ -2645,10 +2653,10 @@
     launchFlyItem(mesh, originPos, target, 0.28, arcH, () => { mesh.position.copy(target); entry.ready = true; });
   }
 
-  function takeOutputTray(arr, actor, maxCount = 1) {
+  function takeOutputTray(arr, actor, maxCount = 1, filterFn = null) {
     let taken = 0;
     for (let i = arr.length - 1; i >= 0 && taken < maxCount; i--) {
-      if (arr[i].ready) {
+      if (arr[i].ready && (!filterFn || filterFn(arr[i]))) {
         const entry = arr.splice(i, 1)[0];
         const from = entry.mesh.position.clone();
         scene.remove(entry.mesh);
@@ -2697,10 +2705,22 @@
       }
     }
 
-    // 1. Spawners
+    const botIsl = !isPlayer ? ISLANDS[actor.islandId] : null;
+    const botActiveC = !isPlayer ? getActiveContract(actor.islandId) : null;
+    const botWantList = !isPlayer ? (botActiveC ? botActiveC.accept : botIsl.postAccept) : null;
+    const botMode = !isPlayer ? (state.botMode === 'auto' ? actor.role : state.botMode) : null;
+    const botMachines = !isPlayer ? machines.filter((m) => m.islandId === actor.islandId && m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && m.type !== 'simd') : null;
+
+    // 1. Spawners (bots only grab spawner items if contract wants them OR an unlocked machine needs them in feed/auto mode)
     if (canPick && actor.stack.length < cap) {
       for (const sp of spawners) {
         if (!ISLANDS[sp.islandId].unlocked) continue;
+        if (!isPlayer) {
+          if (sp.islandId !== actor.islandId) continue;
+          const dockWants = botWantList.includes(sp.kind);
+          const machineNeeds = botMode !== 'ship' && botMachines.some((m) => machineInputFilter(m.type)({ kind: sp.kind }));
+          if (!dockWants && !machineNeeds) continue;
+        }
         if (dist2D(actor.pos, { x: sp.pos.x + 1.15, z: sp.pos.z }) < 1.7 + reachBonus && sp.items.length > 0) {
           const room = cap - actor.stack.length;
           if (takeOutputTray(sp.items, actor, Math.min(grabBatch, room))) {
@@ -2711,15 +2731,20 @@
       }
     }
 
-    // 2. Contract Ship Docks
+    // 2. Contract Ship Docks (bots ONLY ship blocks accepted by the active contract — never dump wrong scrap!)
     if (canDrop && actor.stack.length > 0) {
       for (const dock of shipDocks) {
         if (!ISLANDS[dock.islandId].unlocked) continue;
+        if (!isPlayer && dock.islandId !== actor.islandId) continue;
         if (dist2D(actor.pos, dock.dropPos) < 2.25 + reachBonus) {
           const dumpCount = Math.min(grabBatch, actor.stack.length);
+          let dumpedAny = false;
           for (let k = 0; k < dumpCount; k++) {
-            const popped = popFromStack(actor);
+            const popped = isPlayer
+              ? popFromStack(actor)
+              : popFromStack(actor, (it) => botWantList.includes(it.kind));
             if (popped) {
+              dumpedAny = true;
               const fly = createBitMesh(popped.kind);
               const kindCopy = popped.kind;
               launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(dock.pos.x, 0.75, dock.pos.z), 0.22, 1.85, () => {
@@ -2728,8 +2753,10 @@
               });
             }
           }
-          if (isPlayer) actor.dropCooldown = isMech ? 0.2 : 0.12; else actor.cooldown = 0.16;
-          break;
+          if (dumpedAny) {
+            if (isPlayer) actor.dropCooldown = isMech ? 0.2 : 0.12; else actor.cooldown = 0.16;
+            break;
+          }
         }
       }
     }
@@ -2820,7 +2847,10 @@
 
       if (m.type !== 'catapult' && m.type !== 'loop') {
         if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.6 + reachBonus) {
-          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
+          const outFilter = isPlayer
+            ? null
+            : (o) => botWantList.includes(o.kind) || (botMode !== 'ship' && botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type)(o)));
+          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
             if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
           }
         }
@@ -2895,8 +2925,10 @@
       for (let i = localMachines.length - 1; i >= 0; i--) {
         if (localMachines[i].outItems.some((o) => o.ready && wantList.includes(o.kind))) return localMachines[i].outPos;
       }
-      if (b.stack.length > 0) return dock.dropPos;
-      return localMachines[0] ? localMachines[0].outPos : dock.dropPos;
+      for (const sp of localSpawners) {
+        if (wantList.includes(sp.kind) && sp.items.length > 0) return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
+      }
+      return localMachines.length > 0 ? localMachines[localMachines.length - 1].outPos : dock.dropPos;
     }
 
     for (const m of localMachines) {
@@ -2907,9 +2939,16 @@
         if (!m.inPos && m.slotB === null) return m.inBPos;
       }
     }
-    if (b.stack.length >= b.capacity) return dock.dropPos;
+    if (b.stack.length >= b.capacity) {
+      return localMachines[0] ? (localMachines[0].inPos || localMachines[0].inAPos) : dock.dropPos;
+    }
     for (let i = localMachines.length - 1; i >= 0; i--) {
       if (localMachines[i].outItems.some((o) => o.ready && wantList.includes(o.kind))) return localMachines[i].outPos;
+    }
+    for (const sp of localSpawners) {
+      if (sp.items.length > 0 && localMachines.some((m) => machineInputFilter(m.type)({ kind: sp.kind }))) {
+        return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
+      }
     }
     return new THREE.Vector3(localSpawners[0].pos.x + 1.15, 0, localSpawners[0].pos.z);
   }
