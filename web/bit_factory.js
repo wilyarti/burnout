@@ -86,25 +86,25 @@
   ];
 
   const BIT_DEF = {
-    '0':     { label: '0',    sub: '0₂',     color: 0x38bdf8, hex: '#38bdf8', stripes: ['#38bdf8', '#8BDFFA', '#38bdf8'], text: '#082f49', value: 4,    emissive: 0x0369a1, glow: 0.0,  num: 0 },
-    '1':     { label: '1',    sub: '1₂',     color: 0x22c55e, hex: '#22c55e', stripes: ['#22c55e', '#B7F0AB', '#22c55e'], text: '#052e16', value: 5,    emissive: 0x15803d, glow: 0.0,  num: 1 },
-    'not1':  { label: '1*',   sub: '!0',     color: 0x10b981, hex: '#10b981', stripes: ['#10b981', '#99F2E0', '#B7F0AB'], text: '#022c22', value: 22,   emissive: 0x059669, glow: 0.35, num: 1 },
-    'not0':  { label: '0*',   sub: '!1',     color: 0x2dd4bf, hex: '#2dd4bf', stripes: ['#2dd4bf', '#8BDFFA', '#99F2E0'], text: '#042f2e', value: 24,   emissive: 0x0f766e, glow: 0.35, num: 0 },
-    'and1':  { label: '1&',   sub: '1&1',    color: 0xfacc15, hex: '#facc15', stripes: ['#facc15', '#E5D367', '#fde047'], text: '#422006', value: 52,   emissive: 0xca8a04, glow: 0.55, num: 1 },
-    'and0':  { label: '0&',   sub: '0',      color: 0x64748b, hex: '#64748b', stripes: ['#64748b', '#94a3b8'],            text: '#0f172a', value: 2,    emissive: 0x334155, glow: 0.0,  num: 0 },
-    'xor1':  { label: '1^',   sub: '1^0',    color: 0xc084fc, hex: '#c084fc', stripes: ['#c084fc', '#E4A0BF', '#A1B5F2'], text: '#2e1065', value: 78,   emissive: 0x7e22ce, glow: 0.6,  num: 1 },
-    'xor0':  { label: '0^',   sub: '0',      color: 0x64748b, hex: '#64748b', stripes: ['#64748b', '#94a3b8'],            text: '#0f172a', value: 2,    emissive: 0x334155, glow: 0.0,  num: 0 },
-    'num2':  { label: '2',    sub: '10₂',    color: 0xf97316, hex: '#f97316', stripes: ['#F9AEA2', '#f97316', '#E5D367'], text: '#431407', value: 85,   emissive: 0xc2410c, glow: 0.45, num: 2 },
-    'num4':  { label: '4',    sub: '100₂',   color: 0xec4899, hex: '#ec4899', stripes: ['#E4A0BF', '#ec4899', '#F9AEA2'], text: '#500724', value: 155,  emissive: 0xbe185d, glow: 0.65, num: 4 },
-    'num8':  { label: '8',    sub: '1000₂',  color: 0x8b5cf6, hex: '#8b5cf6', stripes: ['#A1B5F2', '#8b5cf6', '#E4A0BF'], text: '#1e1b4b', value: 290,  emissive: 0x6d28d9, glow: 0.8,  num: 8 },
-    'num16': { label: '16',   sub: '2⁴',     color: 0x06b6d4, hex: '#06b6d4', stripes: ['#8BDFFA', '#06b6d4', '#99F2E0'], text: '#083344', value: 520,  emissive: 0x0e7490, glow: 0.9,  num: 16 },
-    'num32': { label: '32',   sub: '2⁵',     color: 0x84cc16, hex: '#84cc16', stripes: ['#B7F0AB', '#84cc16', '#E5D367'], text: '#1a2e05', value: 650,  emissive: 0x4d7c0f, glow: 0.95, num: 32 },
-    'num64': { label: '64',   sub: '2⁶',     color: 0xef4444, hex: '#ef4444', stripes: ['#F9AEA2', '#ef4444', '#D3B460'], text: '#450a0a', value: 980,  emissive: 0xb91c1c, glow: 1.05, num: 64 },
-    'mux0':  { label: 'M0',   sub: 'SEL=0',  color: 0x38bdf8, hex: '#38bdf8', stripes: ['#8BDFFA', '#A1B5F2', '#99F2E0'], text: '#082f49', value: 1150, emissive: 0x0284c7, glow: 1.05, num: 128 },
-    'mux1':  { label: 'M1',   sub: 'SEL=1',  color: 0xf472b6, hex: '#f472b6', stripes: ['#E4A0BF', '#F9AEA2', '#E5D367'], text: '#500724', value: 1450, emissive: 0xdb2777, glow: 1.05, num: 128 },
-    'byte':  { label: '255',  sub: '0xFF',   color: 0xfde047, hex: '#fde047', stripes: BUB_COLS,                          text: '#0f172a', value: 2100, emissive: 0xeab308, glow: 1.25, num: 255 },
-    'kb':    { label: '1KB',  sub: '1024',   color: 0x22d3ee, hex: '#22d3ee', stripes: ['#8BDFFA', '#E5D367', '#99F2E0', '#A1B5F2'], text: '#082f49', value: 4200, emissive: 0x06b6d4, glow: 1.35, num: 1024 },
-    'vec4':  { label: 'VEC4', sub: 'SIMD×4', color: 0xf43f5e, hex: '#f43f5e', stripes: ['#F9AEA2', '#E5D367', '#99F2E0', '#E4A0BF'], text: '#4c0519', value: 6200, emissive: 0xe11d48, glow: 1.5,  num: 4096 },
+    '0':     { label: '0',    sub: 'BLUE',    color: 0x38bdf8, hex: '#38bdf8', stripes: ['#38bdf8', '#8BDFFA', '#38bdf8'], text: '#082f49', value: 4,    emissive: 0x0369a1, glow: 0.0,  num: 0 },
+    '1':     { label: '1',    sub: 'GREEN',   color: 0x22c55e, hex: '#22c55e', stripes: ['#22c55e', '#B7F0AB', '#22c55e'], text: '#052e16', value: 5,    emissive: 0x15803d, glow: 0.0,  num: 1 },
+    'not1':  { label: '1',    sub: 'MINT',    color: 0x10b981, hex: '#10b981', stripes: ['#10b981', '#99F2E0', '#B7F0AB'], text: '#022c22', value: 22,   emissive: 0x059669, glow: 0.35, num: 1 },
+    'not0':  { label: '0',    sub: 'TEAL',    color: 0x2dd4bf, hex: '#2dd4bf', stripes: ['#2dd4bf', '#8BDFFA', '#99F2E0'], text: '#042f2e', value: 24,   emissive: 0x0f766e, glow: 0.35, num: 0 },
+    'and1':  { label: '1',    sub: 'YELLOW',  color: 0xfacc15, hex: '#facc15', stripes: ['#facc15', '#E5D367', '#fde047'], text: '#422006', value: 52,   emissive: 0xca8a04, glow: 0.55, num: 1 },
+    'and0':  { label: '0',    sub: 'SCRAP',   color: 0x64748b, hex: '#64748b', stripes: ['#64748b', '#94a3b8'],            text: '#0f172a', value: 2,    emissive: 0x334155, glow: 0.0,  num: 0 },
+    'xor1':  { label: '1',    sub: 'VIOLET',  color: 0xc084fc, hex: '#c084fc', stripes: ['#c084fc', '#E4A0BF', '#A1B5F2'], text: '#2e1065', value: 78,   emissive: 0x7e22ce, glow: 0.6,  num: 1 },
+    'xor0':  { label: '0',    sub: 'SCRAP',   color: 0x64748b, hex: '#64748b', stripes: ['#64748b', '#94a3b8'],            text: '#0f172a', value: 2,    emissive: 0x334155, glow: 0.0,  num: 0 },
+    'num2':  { label: '2',    sub: 'ORANGE',  color: 0xf97316, hex: '#f97316', stripes: ['#F9AEA2', '#f97316', '#E5D367'], text: '#431407', value: 85,   emissive: 0xc2410c, glow: 0.45, num: 2 },
+    'num4':  { label: '4',    sub: 'PINK',    color: 0xec4899, hex: '#ec4899', stripes: ['#E4A0BF', '#ec4899', '#F9AEA2'], text: '#500724', value: 155,  emissive: 0xbe185d, glow: 0.65, num: 4 },
+    'num8':  { label: '8',    sub: 'PURPLE',  color: 0x8b5cf6, hex: '#8b5cf6', stripes: ['#A1B5F2', '#8b5cf6', '#E4A0BF'], text: '#1e1b4b', value: 290,  emissive: 0x6d28d9, glow: 0.8,  num: 8 },
+    'num16': { label: '16',   sub: 'CYAN',    color: 0x06b6d4, hex: '#06b6d4', stripes: ['#8BDFFA', '#06b6d4', '#99F2E0'], text: '#083344', value: 520,  emissive: 0x0e7490, glow: 0.9,  num: 16 },
+    'num32': { label: '32',   sub: 'LIME',    color: 0x84cc16, hex: '#84cc16', stripes: ['#B7F0AB', '#84cc16', '#E5D367'], text: '#1a2e05', value: 650,  emissive: 0x4d7c0f, glow: 0.95, num: 32 },
+    'num64': { label: '64',   sub: 'RED',     color: 0xef4444, hex: '#ef4444', stripes: ['#F9AEA2', '#ef4444', '#D3B460'], text: '#450a0a', value: 980,  emissive: 0xb91c1c, glow: 1.05, num: 64 },
+    'mux0':  { label: '128',  sub: 'SKY',     color: 0x38bdf8, hex: '#38bdf8', stripes: ['#8BDFFA', '#A1B5F2', '#99F2E0'], text: '#082f49', value: 1150, emissive: 0x0284c7, glow: 1.05, num: 128 },
+    'mux1':  { label: '128',  sub: 'ROSE',    color: 0xf472b6, hex: '#f472b6', stripes: ['#E4A0BF', '#F9AEA2', '#E5D367'], text: '#500724', value: 1450, emissive: 0xdb2777, glow: 1.05, num: 128 },
+    'byte':  { label: '255',  sub: 'BYTE',    color: 0xfde047, hex: '#fde047', stripes: BUB_COLS,                          text: '#0f172a', value: 2100, emissive: 0xeab308, glow: 1.25, num: 255 },
+    'kb':    { label: '1024', sub: 'KILO',    color: 0x22d3ee, hex: '#22d3ee', stripes: ['#8BDFFA', '#E5D367', '#99F2E0', '#A1B5F2'], text: '#082f49', value: 4200, emissive: 0x06b6d4, glow: 1.35, num: 1024 },
+    'vec4':  { label: '4096', sub: 'SIMD',    color: 0xf43f5e, hex: '#f43f5e', stripes: ['#F9AEA2', '#E5D367', '#99F2E0', '#E4A0BF'], text: '#4c0519', value: 6200, emissive: 0xe11d48, glow: 1.5,  num: 4096 },
   };
 
   function hexStr(n) { return '#' + n.toString(16).padStart(6, '0'); }
@@ -141,10 +141,10 @@
       unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
         { accept: ['0', '1'], qty: 6, pay: 5,  title: 'STARTER: Ship 0s or 1s',   hint: 'Ship 6 raw bits to fund NOT Gate ($25)', short: '0 or 1' },
-        { accept: ['not1'],   qty: 3, pay: 24, title: 'NOT GATE: Make 1* (!0)',   hint: 'Feed Blue 0 → NOT Gate → Mint Green 1*!', short: '1* (!0)' },
-        { accept: ['not0'],   qty: 2, pay: 28, title: 'NOT GATE: Make 0* (!1)',   hint: 'Feed Green 1 → NOT Gate → Teal 0*!', short: '0* (!1)' },
-        { accept: ['and1'],   qty: 3, pay: 58, title: 'AND PRESS: Make 1& (1&1)', hint: 'Feed two Green 1s → Yellow 1&!', short: '1& (1&1)' },
-        { accept: ['xor1'],   qty: 3, pay: 85, title: 'XOR FORGE: Make 1^ (1^0)', hint: 'Feed Green 1 + Blue 0 → Violet 1^!', short: '1^ (1^0)' },
+        { accept: ['not1'],   qty: 3, pay: 24, title: 'NOT GATE: Make Mint 1',   hint: 'Load Blue 0 into NOT Gate → Mint 1', short: 'Mint 1' },
+        { accept: ['not0'],   qty: 2, pay: 28, title: 'NOT GATE: Make Teal 0',   hint: 'Load Green 1 into NOT Gate → Teal 0', short: 'Teal 0' },
+        { accept: ['and1'],   qty: 3, pay: 58, title: 'AND PRESS: Make Yellow 1', hint: 'Load two Green 1s into AND Press → Yellow 1', short: 'Yellow 1' },
+        { accept: ['xor1'],   qty: 3, pay: 85, title: 'XOR FORGE: Make Violet 1', hint: 'Load Green 1 + Blue 0 into XOR Forge → Violet 1', short: 'Violet 1' },
       ],
       postAccept: ['not1', 'not0', 'and1', 'xor1'],
     },
@@ -179,8 +179,8 @@
       desc: '4 · Minions + Conveyor + Forklift: Deploy an Autonomous Pallet Forklift + 2:1 Multiplexer & Loop Feeder.',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['mux0'], qty: 3, pay: 920,  title: 'MUX SEL=0: Route D0 → M0', hint: 'Keep SEL=0 & load D0 → Sky M0!', short: 'M0 (SEL=0)' },
-        { accept: ['mux1'], qty: 3, pay: 1180, title: 'MUX SEL=1: Flip → D1 → M1', hint: 'Step on green SEL pad, load D1 → Rose M1!', short: 'M1 (SEL=1)' },
+        { accept: ['mux0'], qty: 3, pay: 920,  title: 'MUX LANE 0: Make Sky 128', hint: 'Keep SEL=0 & load 16 into Lane 0 → Sky 128', short: 'Sky 128' },
+        { accept: ['mux1'], qty: 3, pay: 1180, title: 'MUX LANE 1: Make Rose 128', hint: 'Step on green SEL pad, load 16 into Lane 1 → Rose 128', short: 'Rose 128' },
       ],
       postAccept: ['mux0', 'mux1', 'num32', 'byte'],
     },
@@ -1111,22 +1111,95 @@
     flyItems.push({ mesh, start: startPos.clone(), end: targetPos.clone(), t: 0, dur: duration, arc: arcHeight, loopRadius, onDone });
   }
 
-  function createFloorPad(x, z, radius, colorHex, ringHex) {
+  const padDecalCache = {};
+  function getPadDecalTexture(label, stripes, borderHex) {
+    const key = `${label}|${(stripes || []).join(',')}|${borderHex}`;
+    if (padDecalCache[key]) return padDecalCache[key];
+    const c = document.createElement('canvas');
+    c.width = 192; c.height = 192;
+    const g = c.getContext('2d');
+    g.save();
+    g.beginPath();
+    g.arc(96, 96, 90, 0, Math.PI * 2);
+    g.clip();
+    const cols = stripes && stripes.length > 0 ? stripes : [borderHex];
+    const sw = 192 / cols.length;
+    for (let i = 0; i < cols.length; i++) {
+      g.fillStyle = cols[i];
+      g.fillRect(Math.floor(i * sw), 0, Math.ceil(sw) + 1, 192);
+    }
+    // Dark translucent center disc so the number pops sharply
+    g.fillStyle = 'rgba(15, 23, 42, 0.52)';
+    g.beginPath();
+    g.arc(96, 96, 62, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 6;
+    g.beginPath();
+    g.arc(96, 96, 88, 0, Math.PI * 2);
+    g.stroke();
+
+    g.fillStyle = '#ffffff';
+    const fs = label.length >= 4 ? 46 : label.length === 3 ? 58 : label.length === 2 ? 72 : 88;
+    g.font = `900 ${fs}px Inter, system-ui, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(label, 96, 100);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.anisotropy = 4;
+    padDecalCache[key] = tex;
+    return tex;
+  }
+
+  function createFloorPad(x, z, radius, colorHex, ringHex, badgeKind = null) {
     const g = new THREE.Group();
     g.position.set(x, 0.02, z);
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(radius, radius, 0.06, 28),
-      new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7, transparent: true, opacity: 0.5 })
+      new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7, transparent: true, opacity: badgeKind ? 0.28 : 0.5 })
     );
     base.receiveShadow = true;
     g.add(base);
+
+    let decalMat = null;
+    if (badgeKind && BIT_DEF[badgeKind]) {
+      const def = BIT_DEF[badgeKind];
+      const tex = getPadDecalTexture(def.label, def.stripes, def.hex);
+      decalMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.92, depthWrite: false });
+      const decal = new THREE.Mesh(new THREE.CircleGeometry(radius - 0.14, 32), decalMat);
+      decal.rotation.x = -Math.PI / 2;
+      decal.position.y = 0.045;
+      g.add(decal);
+    }
+
     const ringMat = new THREE.MeshBasicMaterial({ color: ringHex, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.16, radius, 32), ringMat);
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.04;
+    ring.position.y = 0.05;
     g.add(ring);
+
+    // Expanding guidance halo ring (hidden unless this pad is actively needed for current order!)
+    const pulseMat = new THREE.MeshBasicMaterial({
+      color: ringHex, side: THREE.DoubleSide, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const pulseRing = new THREE.Mesh(new THREE.RingGeometry(radius - 0.08, radius + 0.18, 32), pulseMat);
+    pulseRing.rotation.x = -Math.PI / 2;
+    pulseRing.position.y = 0.06;
+    g.add(pulseRing);
+
+    const glowSprMat = new THREE.SpriteMaterial({
+      map: glowSpriteTex, color: ringHex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const glowSpr = new THREE.Sprite(glowSprMat);
+    glowSpr.scale.set(radius * 2.8, radius * 2.8, 1);
+    glowSpr.position.y = 0.18;
+    g.add(glowSpr);
+
     scene.add(g);
-    return { group: g, base, ring, ringMat };
+    return { group: g, base, ring, ringMat, decalMat, pulseRing, pulseMat, glowSpr, glowSprMat, radius };
   }
 
   function createProgressRing(x, z, radius, colorHex = 0xfacc15) {
@@ -1242,7 +1315,7 @@
     g.scale.setScalar(0.001);
     g.visible = false;
     scene.add(g);
-    return { group: g, piston, popTime: 0 };
+    return { group: g, piston, glowMats: [cap.material, chuteOut.material], popTime: 0 };
   }
 
   function createBarrelShifterModel(x, z, inColor, outColor) {
@@ -1287,7 +1360,7 @@
     g.scale.setScalar(0.001);
     g.visible = false;
     scene.add(g);
-    return { group: g, drum, popTime: 0 };
+    return { group: g, drum, glowMats: [outCollar.material, inCollar.material], popTime: 0 };
   }
 
   function createCatapultModel(x, z, inColor, outColor) {
@@ -1371,7 +1444,7 @@
     g.scale.setScalar(0.001);
     g.visible = false;
     scene.add(g);
-    return { group: g, selPivot, rail0, rail1, inAColor, inBColor, popTime: 0 };
+    return { group: g, selPivot, rail0, rail1, inAColor, inBColor, glowMats: [outChute.material, needle.material], popTime: 0 };
   }
 
   function createSimdMuxModel(x, z) {
@@ -1415,7 +1488,7 @@
     g.scale.setScalar(0.001);
     g.visible = false;
     scene.add(g);
-    return { group: g, lanePistons, popTime: 0 };
+    return { group: g, lanePistons, glowMats: [archMat], popTime: 0 };
   }
 
   function createShipDockModel(x, z) {
@@ -1674,7 +1747,7 @@
     };
     spawners.push(sp);
     createSpawnerModel(x, z, kind);
-    createFloorPad(x + 1.15, z, 1.5, 0x1e293b, def.color);
+    createFloorPad(x + 1.15, z, 1.5, 0x1e293b, def.color, kind);
     createWorldLabel(new THREE.Vector3(x, 1.8, z), `RAW ${def.label}`, subText || `${def.sub} input`, '', def.color);
 
     const initCount = baseInterval >= 3.0 ? 1 : Math.min(3, maxItems);
@@ -1816,13 +1889,29 @@
       altTargetMachineId: cfg.altTargetMachineId || null,
       outItems: [], maxOut: isSimd ? 8 : 6, procTimer: 0,
       inAColor: inACol, inBColor: inBCol, outColor: outCol,
+      inAKind: cfg.inAKind || cfg.inKind || null,
+      inBKind: cfg.inBKind || cfg.inAKind || cfg.inKind || null,
+      outKind: cfg.outKind || null,
+      produces: cfg.produces || (cfg.outKind ? [cfg.outKind] : []),
+      inPad: null, inAPad: null, inBPad: null, outPad: null, simdFeedPad: null,
+      beaconGlow: null,
       model,
       label: createWorldLabel(new THREE.Vector3(x, isSimd ? 3.8 : 2.55, z), cfg.title, cfg.sub, isSimd ? 'mech' : '', outCol),
-      labelA: isDual ? createWorldLabel(new THREE.Vector3(x - 1.45, 0.9, z + 2.0), cfg.inALbl || 'IN A', 'Empty', '', inACol) : null,
-      labelB: isDual ? createWorldLabel(new THREE.Vector3(x + 1.45, 0.9, z + 2.0), cfg.inBLbl || 'IN B', 'Empty', '', inBCol) : null,
-      labelSel: cfg.type === 'mux' ? createWorldLabel(new THREE.Vector3(x, 0.9, z + 3.45), 'SEL = 0', 'Step to flip D0/D1', 'portal') : null,
-      labelSimdFeed: isSimd ? createWorldLabel(new THREE.Vector3(x, 1.1, z + 3.2), 'MECH FEEDER (×4)', 'Requires MK-IV Suit', 'mech') : null,
+      labelA: isDual ? createWorldLabel(new THREE.Vector3(x - 1.45, 0.9, z + 2.0), cfg.inALbl || 'LOAD', 'Empty', '', inACol) : null,
+      labelB: isDual ? createWorldLabel(new THREE.Vector3(x + 1.45, 0.9, z + 2.0), cfg.inBLbl || 'LOAD', 'Empty', '', inBCol) : null,
+      labelSel: cfg.type === 'mux' ? createWorldLabel(new THREE.Vector3(x, 0.9, z + 3.45), 'SEL = 0', 'Step to flip lane', 'portal') : null,
+      labelSimdFeed: isSimd ? createWorldLabel(new THREE.Vector3(x, 1.1, z + 3.2), 'LOAD 4× 64', 'Requires MK-IV Suit', 'mech') : null,
     };
+    // Soft additive guidance beacon over the machine (pulses brightly when current order needs this machine!)
+    const beaconMat = new THREE.SpriteMaterial({
+      map: glowSpriteTex, color: outCol, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false,
+    });
+    const beacon = new THREE.Sprite(beaconMat);
+    beacon.scale.set(isSimd ? 7.5 : 4.2, isSimd ? 7.5 : 4.2, 1);
+    beacon.position.set(x, isSimd ? 2.4 : 1.7, z);
+    scene.add(beacon);
+    m.beaconGlow = { sprite: beacon, mat: beaconMat, baseScale: isSimd ? 7.5 : 4.2 };
+
     m.label.visible = false;
     if (m.labelA) m.labelA.visible = false;
     if (m.labelB) m.labelB.visible = false;
@@ -1837,24 +1926,23 @@
         m.unlocked = true;
         m.model.group.visible = true; m.model.popTime = 0.001;
         if (isSimd) {
-          createFloorPad(m.simdFeedPos.x, m.simdFeedPos.z, 2.25, 0x7f1d1d, 0xfacc15);
-          createFloorPad(m.outPos.x, m.outPos.z, 1.85, 0x0f172a, 0xf43f5e);
+          m.simdFeedPad = createFloorPad(m.simdFeedPos.x, m.simdFeedPos.z, 2.25, 0x7f1d1d, 0xfacc15, m.inAKind || 'num64');
+          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.85, 0x0f172a, 0xf43f5e, m.outKind || 'vec4');
           m.labelSimdFeed.visible = true;
         } else if (isDual) {
-          // Input pads strictly match input colors; Output pad strictly matches output color!
-          createFloorPad(m.inAPos.x, m.inAPos.z, 1.0, 0x1e293b, inACol);
-          createFloorPad(m.inBPos.x, m.inBPos.z, 1.0, 0x1e293b, inBCol);
-          createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x0f172a, outCol);
+          m.inAPad = createFloorPad(m.inAPos.x, m.inAPos.z, 1.08, 0x1e293b, inACol, m.inAKind);
+          m.inBPad = createFloorPad(m.inBPos.x, m.inBPos.z, 1.08, 0x1e293b, inBCol, m.inBKind);
+          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.18, 0x0f172a, outCol, m.outKind);
           m.labelA.visible = m.labelB.visible = true;
           if (m.selPos) {
             createFloorPad(m.selPos.x, m.selPos.z, 1.05, 0x064e3b, 0x34d399);
             m.labelSel.visible = true;
           }
         } else if (!isCatapult) {
-          createFloorPad(m.inPos.x, m.inPos.z, 1.05, 0x1e293b, inACol);
-          createFloorPad(m.outPos.x, m.outPos.z, 1.1, 0x0f172a, outCol);
+          m.inPad = createFloorPad(m.inPos.x, m.inPos.z, 1.1, 0x1e293b, inACol, m.inAKind);
+          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.12, 0x0f172a, outCol, m.outKind);
         } else {
-          createFloorPad(m.inPos.x, m.inPos.z, 1.0, 0x1e293b, inACol);
+          m.inPad = createFloorPad(m.inPos.x, m.inPos.z, 1.05, 0x1e293b, inACol, m.inAKind);
         }
         m.label.visible = true;
         if (cfg.reveal) cfg.reveal.forEach(showPadById);
@@ -1907,20 +1995,20 @@
   addSpawner(0, -7.2, -2.2, '1', 2, 4.0, 'Green 1 · Scarce!');
   addShipDock(0, -0.4, 7.6);
   addMachine({
-    id: 'not1', islandId: 0, type: 'not', ox: -0.4, oz: 1.6, cost: 25, visible: true,
+    id: 'not1', islandId: 0, inKind: '0', outKind: 'not1', produces: ['not1', 'not0'], type: 'not', ox: -0.4, oz: 1.6, cost: 25, visible: true,
     inColor: BIT_DEF['0'].color, outColor: BIT_DEF['not1'].color,
-    title: 'NOT GATE (!A)', sub: 'Blue 0 → Green 1*', padTitle: 'UNLOCK NOT GATE', reveal: ['and1'],
+    title: 'NOT GATE', sub: '0 → 1', padTitle: 'UNLOCK NOT GATE', reveal: ['and1'],
   });
   addMachine({
-    id: 'and1', islandId: 0, type: 'and', ox: -0.4, oz: -4.8, cost: 95, visible: false,
+    id: 'and1', islandId: 0, inAKind: '1', inBKind: '1', outKind: 'and1', produces: ['and1'], type: 'and', ox: -0.4, oz: -4.8, cost: 95, visible: false,
     inAColor: BIT_DEF['1'].color, inBColor: BIT_DEF['1'].color, outColor: BIT_DEF['and1'].color,
-    title: 'AND PRESS (A&B)', sub: 'Green 1 & 1 → Yellow 1&', padTitle: 'UNLOCK AND PRESS',
+    title: 'AND PRESS', sub: '1 + 1 → Yellow 1', padTitle: 'UNLOCK AND PRESS',
     inALbl: 'GREEN 1', inBLbl: 'GREEN 1', reveal: ['xor1'],
   });
   addMachine({
-    id: 'xor1', islandId: 0, type: 'xor', ox: 5.6, oz: -4.8, cost: 210, visible: false,
+    id: 'xor1', islandId: 0, inAKind: '1', inBKind: '0', outKind: 'xor1', produces: ['xor1'], type: 'xor', ox: 5.6, oz: -4.8, cost: 210, visible: false,
     inAColor: BIT_DEF['1'].color, inBColor: BIT_DEF['0'].color, outColor: BIT_DEF['xor1'].color,
-    title: 'XOR FORGE (A^B)', sub: 'Green 1 ^ Blue 0 → Violet 1^', padTitle: 'UNLOCK XOR FORGE',
+    title: 'XOR FORGE', sub: '1 + 0 → Violet 1', padTitle: 'UNLOCK XOR FORGE',
     inALbl: 'GREEN 1', inBLbl: 'BLUE 0',
   });
 
@@ -1978,15 +2066,15 @@
   addSpawner(1, -9.2, -3.6, '1', 5, 1.3, 'Green 1');
   addShipDock(1, 0, 8.6);
   addMachine({
-    id: 'adder2', islandId: 1, type: 'adder', ox: -3.2, oz: 0.6, cost: 260, visible: true,
+    id: 'adder2', islandId: 1, inAKind: '1', inBKind: '1', outKind: 'num2', produces: ['num2'], type: 'adder', ox: -3.2, oz: 0.6, cost: 260, visible: true,
     inAColor: BIT_DEF['1'].color, inBColor: BIT_DEF['1'].color, outColor: BIT_DEF['num2'].color,
-    title: 'BINARY ADDER (+)', sub: 'Green 1+1 → Orange 2', padTitle: 'UNLOCK ADDER',
+    title: 'BINARY ADDER', sub: '1 + 1 → 2', padTitle: 'UNLOCK ADDER',
     inALbl: 'GREEN 1', inBLbl: 'GREEN 1', reveal: ['shift2', 'conv2'],
   });
   addMachine({
-    id: 'shift2', islandId: 1, type: 'shift', ox: 6.4, oz: 0.6, cost: 440, visible: false,
+    id: 'shift2', islandId: 1, inKind: 'num2', outKind: 'num4', produces: ['num4'], type: 'shift', ox: 6.4, oz: 0.6, cost: 440, visible: false,
     inColor: BIT_DEF['num2'].color, outColor: BIT_DEF['num4'].color,
-    title: 'BARREL SHIFTER (<<1)', sub: 'Orange 2 → Pink 4', padTitle: 'UNLOCK SHIFTER',
+    title: 'SHIFTER (×2)', sub: '2 → 4', padTitle: 'UNLOCK SHIFTER',
   });
   addConveyorBelt({
     id: 'conv2', islandId: 1, x1: -0.2, z1: 0.6, x2: 4.4, z2: 0.6, cost: 340, visible: false,
@@ -2007,13 +2095,13 @@
   addSpawner(2, -10.0, -4.4, 'num4', 6, 1.2, 'Pink 4');
   addShipDock(2, 0, 9.2);
   addMachine({
-    id: 'shift3a', islandId: 2, type: 'shift', ox: -3.2, oz: 1.2, cost: 720, visible: true,
+    id: 'shift3a', islandId: 2, inKind: 'num4', outKind: 'num8', produces: ['num8'], type: 'shift', ox: -3.2, oz: 1.2, cost: 720, visible: true,
     inColor: BIT_DEF['num4'].color, outColor: BIT_DEF['num8'].color,
     title: 'SHIFTER A (4→8)', sub: 'Pink 4 → Purple 8', padTitle: 'UNLOCK SHIFTER A',
     reveal: ['conv3', 'shift3b', 'minion3', 'cat3'],
   });
   addMachine({
-    id: 'shift3b', islandId: 2, type: 'shift', ox: 6.2, oz: 1.2, cost: 1100, visible: false,
+    id: 'shift3b', islandId: 2, inKind: 'num8', outKind: 'num16', produces: ['num16'], type: 'shift', ox: 6.2, oz: 1.2, cost: 1100, visible: false,
     inColor: BIT_DEF['num8'].color, outColor: BIT_DEF['num16'].color,
     title: 'SHIFTER B (8→16)', sub: 'Purple 8 → Cyan 16', padTitle: 'UNLOCK SHIFTER B',
   });
@@ -2023,7 +2111,7 @@
     srcType: 'machine', srcId: 'shift3a', dstType: 'machine', dstId: 'shift3b', filterKinds: ['num8'],
   });
   addMachine({
-    id: 'cat3', islandId: 2, type: 'catapult', ox: 6.2, oz: -5.4, cost: 1250, visible: false,
+    id: 'cat3', islandId: 2, inKind: 'num16', outKind: 'num16', type: 'catapult', ox: 6.2, oz: -5.4, cost: 1250, visible: false,
     inColor: BIT_DEF['num16'].color, outColor: BIT_DEF['num16'].color,
     title: 'ARC CATAPULT', sub: 'Flings Cyan 16 → Dock!', padTitle: 'UNLOCK CATAPULT',
     sourceMachineId: 'shift3b', targetMachineId: null,
@@ -2046,15 +2134,15 @@
   addSpawner(3, -10.8, -4.6, 'num16', 5, 1.8, 'Cyan 16');
   addShipDock(3, 0, 10.0);
   addMachine({
-    id: 'shift4', islandId: 3, type: 'shift', ox: -4.2, oz: 1.0, cost: 1600, visible: true,
+    id: 'shift4', islandId: 3, inKind: 'num8', outKind: 'num16', produces: ['num16', 'num32'], type: 'shift', ox: -4.2, oz: 1.0, cost: 1600, visible: true,
     inColor: BIT_DEF['num8'].color, outColor: BIT_DEF['num16'].color,
-    title: 'BUS SHIFTER (<<1)', sub: '8→16→32', padTitle: 'UNLOCK SHIFTER',
+    title: 'BUS SHIFTER', sub: '8 → 16 → 32', padTitle: 'UNLOCK SHIFTER',
     reveal: ['mux4', 'conv4', 'fork4', 'minion4'],
   });
   addMachine({
-    id: 'mux4', islandId: 3, type: 'mux', ox: 5.2, oz: -2.0, cost: 2400, visible: false,
+    id: 'mux4', islandId: 3, inAKind: 'num16', inBKind: 'num16', outKind: 'mux0', produces: ['mux0', 'mux1'], type: 'mux', ox: 5.2, oz: -2.0, cost: 2400, visible: false,
     inAColor: BIT_DEF['mux0'].color, inBColor: BIT_DEF['mux1'].color, outColor: BIT_DEF['mux0'].color,
-    title: '2:1 MULTIPLEXER', sub: 'SEL=0→M0 · SEL=1→M1', padTitle: 'UNLOCK 2:1 MUX',
+    title: '2:1 MULTIPLEXER', sub: '16 → 128', padTitle: 'UNLOCK 2:1 MUX',
     inALbl: 'D0 (SKY)', inBLbl: 'D1 (ROSE)',
   });
   addConveyorBelt({
@@ -2084,19 +2172,19 @@
   addSpawner(4, 10.6, -4.4, 'num32', 4, 2.4, 'Lime 32');
   addShipDock(4, 0, 10.8);
   addMachine({
-    id: 'shift5', islandId: 4, type: 'shift', ox: 3.6, oz: 1.4, cost: 3400, visible: true,
+    id: 'shift5', islandId: 4, inKind: 'num16', outKind: 'num64', produces: ['num32', 'num64'], type: 'shift', ox: 3.6, oz: 1.4, cost: 3400, visible: true,
     inColor: BIT_DEF['num16'].color, outColor: BIT_DEF['num64'].color,
     title: 'TURBO SHIFTER', sub: '16→32→Crimson 64', padTitle: 'UNLOCK SHIFTER',
     reveal: ['loop5', 'mux5', 'drone5', 'fork5'],
   });
   addMachine({
-    id: 'loop5', islandId: 4, type: 'loop', ox: 3.6, oz: -5.6, cost: 4800, visible: false,
+    id: 'loop5', islandId: 4, inKind: 'num32', outKind: 'num64', type: 'loop', ox: 3.6, oz: -5.6, cost: 4800, visible: false,
     inColor: BIT_DEF['num32'].color, outColor: BIT_DEF['num64'].color,
     title: 'ARC LOOP FEEDER', sub: 'Loops 32→64, flings 64→MUX', padTitle: 'UNLOCK LOOP FEEDER',
     sourceMachineId: 'shift5', targetMachineId: 'shift5', altTargetMachineId: 'mux5',
   });
   addMachine({
-    id: 'mux5', islandId: 4, type: 'mux', ox: -5.8, oz: -4.2, cost: 4200, visible: false,
+    id: 'mux5', islandId: 4, inAKind: 'num64', inBKind: 'num64', outKind: 'byte', produces: ['byte'], type: 'mux', ox: -5.8, oz: -4.2, cost: 4200, visible: false,
     inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['byte'].color,
     title: 'BYTE PACKER MUX', sub: 'Crimson 64 → Rainbow 255!', padTitle: 'UNLOCK BYTE MUX',
     inALbl: 'RED 64', inBLbl: 'RED 64',
@@ -2123,15 +2211,15 @@
   addSpawner(5, 10.6, -4.6, 'num64', 6, 1.4, 'Crimson 64');
   addShipDock(5, 0, 10.8);
   addMachine({
-    id: 'mux6', islandId: 5, type: 'mux', ox: 4.2, oz: -1.8, cost: 6500, visible: true,
+    id: 'mux6', islandId: 5, inAKind: 'num64', inBKind: 'num64', outKind: 'byte', produces: ['byte'], type: 'mux', ox: 4.2, oz: -1.8, cost: 6500, visible: true,
     inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['byte'].color,
-    title: 'BYTE PACKER (0xFF)', sub: 'Red 64 → Rainbow 255', padTitle: 'UNLOCK BYTE MUX',
+    title: 'BYTE PACKER', sub: '64 → 255', padTitle: 'UNLOCK BYTE MUX',
     inALbl: 'RED 64', inBLbl: 'RED 64', reveal: ['kb6', 'crane6', 'drone6'],
   });
   addMachine({
-    id: 'kb6', islandId: 5, type: 'kb', ox: -6.4, oz: -1.8, cost: 9200, visible: false,
+    id: 'kb6', islandId: 5, inAKind: 'byte', inBKind: 'byte', outKind: 'kb', produces: ['kb'], type: 'kb', ox: -6.4, oz: -1.8, cost: 9200, visible: false,
     inAColor: BIT_DEF['byte'].color, inBColor: BIT_DEF['byte'].color, outColor: BIT_DEF['kb'].color,
-    title: '1KB SERVER FORGE', sub: '2× Byte → Glowing 1KB!', padTitle: 'UNLOCK 1KB FORGE',
+    title: '1024 FORGE', sub: '255 + 255 → 1024', padTitle: 'UNLOCK 1KB FORGE',
     inALbl: 'BYTE 255', inBLbl: 'BYTE 255',
   });
   addGantryCrane({
@@ -2157,15 +2245,15 @@
   addSpawner(6, 11.4, -4.8, 'byte', 4, 2.6, 'Rainbow 255');
   addShipDock(6, 0, 10.8);
   addMachine({
-    id: 'mux7', islandId: 6, type: 'mux', ox: 4.4, oz: -1.6, cost: 12000, visible: true,
+    id: 'mux7', islandId: 6, inAKind: 'num64', inBKind: 'num64', outKind: 'byte', produces: ['byte'], type: 'mux', ox: 4.4, oz: -1.6, cost: 12000, visible: true,
     inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['byte'].color,
     title: 'VECTOR BYTE MUX', sub: 'Red 64 → Rainbow 255', padTitle: 'UNLOCK VECTOR MUX',
     inALbl: 'RED 64', inBLbl: 'RED 64', reveal: ['kb7', 'conv7', 'fork7', 'drone7'],
   });
   addMachine({
-    id: 'kb7', islandId: 6, type: 'kb', ox: -6.2, oz: -1.6, cost: 16500, visible: false,
+    id: 'kb7', islandId: 6, inAKind: 'byte', inBKind: 'byte', outKind: 'kb', produces: ['kb'], type: 'kb', ox: -6.2, oz: -1.6, cost: 16500, visible: false,
     inAColor: BIT_DEF['byte'].color, inBColor: BIT_DEF['byte'].color, outColor: BIT_DEF['kb'].color,
-    title: 'CLUSTER 1KB FORGE', sub: '2× Byte → Glowing 1KB!', padTitle: 'UNLOCK 1KB FORGE',
+    title: '1024 FORGE', sub: '255 + 255 → 1024', padTitle: 'UNLOCK 1KB FORGE',
     inALbl: 'BYTE 255', inBLbl: 'BYTE 255',
   });
   addConveyorBelt({
@@ -2213,14 +2301,14 @@
   });
 
   addMachine({
-    id: 'simd8', islandId: 7, type: 'simd', ox: -1.8, oz: -3.2, cost: 32000, visible: true,
+    id: 'simd8', islandId: 7, inKind: 'num64', outKind: 'vec4', produces: ['vec4'], type: 'simd', ox: -1.8, oz: -3.2, cost: 32000, visible: true,
     inColor: BIT_DEF['num64'].color, outColor: BIT_DEF['vec4'].color,
-    title: '4-LANE SIMD MUX', sub: 'Mech feeds ×4 → Prismatic VEC4!', padTitle: 'UNLOCK SIMD MUX',
+    title: '4-LANE SIMD MUX', sub: '4× 64 → 4096', padTitle: 'UNLOCK SIMD MUX',
   });
   addMachine({
-    id: 'kb8', islandId: 7, type: 'kb', ox: 9.2, oz: -6.8, cost: 38000, visible: false,
+    id: 'kb8', islandId: 7, inAKind: 'num64', inBKind: 'num64', outKind: 'kb', produces: ['kb'], type: 'kb', ox: 9.2, oz: -6.8, cost: 38000, visible: false,
     inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['kb'].color,
-    title: '1KB SERVER FORGE', sub: '2× 32/64/Byte → Glowing 1KB', padTitle: 'UNLOCK 1KB FORGE',
+    title: '1024 FORGE', sub: '64 + 64 → 1024', padTitle: 'UNLOCK 1KB FORGE',
     inALbl: 'IN A', inBLbl: 'IN B',
   });
   addPad({
@@ -3449,6 +3537,57 @@
       f.mesh.rotation.y += dt * 8;
       f.mesh.rotation.x += dt * 4;
       if (p >= 1) { flyItems.splice(i, 1); if (f.onDone) f.onDone(); }
+    }
+
+    // Dynamic Active-Contract Guidance Glow: highlight the exact machine & loading pads needed right now!
+    {
+      const activeC = getActiveContract(state.curIslandId);
+      const pulse = 0.5 + 0.5 * Math.sin(now * 0.0075);
+      const wave = (now * 0.0014) % 1;
+
+      function setPadHighlight(padObj, on) {
+        if (!padObj) return;
+        if (on) {
+          padObj.pulseRing.scale.setScalar(1 + wave * 0.42);
+          padObj.pulseMat.opacity = (1 - wave) * 0.9;
+          padObj.glowSprMat.opacity = 0.34 + pulse * 0.38;
+          padObj.ring.scale.setScalar(1 + pulse * 0.07);
+        } else {
+          padObj.pulseMat.opacity = 0;
+          padObj.glowSprMat.opacity = 0;
+          padObj.ring.scale.setScalar(1);
+        }
+      }
+
+      for (const m of machines) {
+        const isDesired = !!(activeC && m.islandId === state.curIslandId && m.produces && m.produces.some((k) => activeC.accept.includes(k)));
+        if (m.unlocked && isDesired) {
+          if (m.model.glowMats) {
+            m.model.glowMats.forEach((mat) => { mat.emissiveIntensity = 0.55 + pulse * 0.95; });
+          }
+          if (m.beaconGlow) {
+            m.beaconGlow.mat.opacity = 0.28 + pulse * 0.34;
+            const bs = m.beaconGlow.baseScale * (0.95 + pulse * 0.22);
+            m.beaconGlow.sprite.scale.set(bs, bs, 1);
+          }
+          const hasReadyTarget = m.outItems.some((o) => o.ready && activeC.accept.includes(o.kind));
+          setPadHighlight(m.inPad, m.inQueue.length < 3);
+          setPadHighlight(m.inAPad, m.slotA === null);
+          setPadHighlight(m.inBPad, m.slotB === null);
+          setPadHighlight(m.simdFeedPad, m.simdLanes.some((x) => x === null));
+          setPadHighlight(m.outPad, hasReadyTarget);
+        } else {
+          if (m.model.glowMats) {
+            m.model.glowMats.forEach((mat) => { mat.emissiveIntensity = 0.35; });
+          }
+          if (m.beaconGlow) m.beaconGlow.mat.opacity = 0;
+          setPadHighlight(m.inPad, false);
+          setPadHighlight(m.inAPad, false);
+          setPadHighlight(m.inBPad, false);
+          setPadHighlight(m.simdFeedPad, false);
+          setPadHighlight(m.outPad, false);
+        }
+      }
     }
 
     renderer.render(scene, camera);
