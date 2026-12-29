@@ -4820,7 +4820,7 @@ function assembleDroneText(source) {
   const blocks = [];
   pc = 0;
   for (let ln = 0; ln < rawLines.length; ln++) {
-    const s = rawLines[ln].replace(/(#|;|\/\/).*$/, '').trim();
+    const s = stripAsmComment(rawLines[ln]);
     if (!s) continue;
     const m = s.match(/^([A-Za-z_][\w]*):\s*(.*)$/);
     const body = m ? m[2].trim() : s;
