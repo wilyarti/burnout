@@ -3621,8 +3621,9 @@
   const reclaimBays = [];
 
   const MODULE_SHOP_DEFS = [
-    { type: 'straight',  name: 'STRAIGHT BELT',    cost: 0,     color: 0x38bdf8, hex: '#38bdf8', desc: 'FREE · Ground belt carrying blocks straight along its arrows (R to rotate).' },
-    { type: 'corner',    name: 'SHARP BEND ↶ L',   cost: 0,     color: 0x60a5fa, hex: '#60a5fa', desc: 'FREE · Ground 90° sharp LEFT turn. Yellow arrow shows exact exit direction.' },
+    { type: 'straight',  name: 'STRAIGHT BELT',    cost: 0,     color: 0x38bdf8, hex: '#38bdf8', desc: 'FREE · Ground belt (R rotate). Place perpendicular over a straight belt to auto-form a + intersection!' },
+    { type: 'cross',     name: '+ CROSS / MERGE',  cost: 0,     color: 0x0ea5e9, hex: '#0ea5e9', desc: 'FREE · 4-way + multisection! Crosses 2 perpendicular belts straight through OR merges multiple lanes.' },
+    { type: 'corner',    name: 'SHARP BEND ↶ L',   cost: 0,     color: 0x60a5fa, hex: '#60a5fa', desc: 'FREE · Ground 90° sharp LEFT turn (F to mirror). Yellow arrow shows exact exit direction.' },
     { type: 'corner_r',  name: 'SHARP BEND ↷ R',   cost: 0,     color: 0x818cf8, hex: '#818cf8', desc: 'FREE · Ground 90° sharp RIGHT turn. Yellow arrow shows exact exit direction.' },
     { type: 'uturn',     name: '180° HAIRPIN ↩',   cost: 0,     color: 0xc084fc, hex: '#c084fc', desc: 'FREE · 180° U-turn adapter looping onto elevated bridge level (or back down).' },
     { type: 'ramp_up',   name: 'BRIDGE RAMP UP ↗', cost: 0,     color: 0xfbbf24, hex: '#fbbf24', desc: 'FREE · Adapter ramp lifting ground belts smoothly up onto elevated Bridge level.' },
@@ -3630,8 +3631,8 @@
     { type: 'bridge',    name: 'ELEV. BRIDGE —',   cost: 0,     color: 0xf59e0b, hex: '#f59e0b', desc: 'FREE · Elevated straight overpass (connect with Ramp UP/DN). Ground belts pass underneath!' },
     { type: 'bridge_l',  name: 'ELEV. BEND ↶ L',   cost: 0,     color: 0xeab308, hex: '#eab308', desc: 'FREE · Elevated 90° LEFT bridge bend on stilts (ground belts pass underneath).' },
     { type: 'bridge_r',  name: 'ELEV. BEND ↷ R',   cost: 0,     color: 0xd97706, hex: '#d97706', desc: 'FREE · Elevated 90° RIGHT bridge bend on stilts (ground belts pass underneath).' },
-    { type: 'tdivert_r', name: 'BITWISE GATE ↷ N', cost: 0,     color: 0x2dd4bf, hex: '#2dd4bf', desc: 'FREE · Shift/AND/NOT T-Diverter! Routes TRUE out RIGHT branch (North on West spine).' },
-    { type: 'tdivert',   name: 'BITWISE GATE ↶ S', cost: 0,     color: 0x14b8a6, hex: '#14b8a6', desc: 'FREE · Shift/AND/NOT T-Diverter! Routes TRUE out LEFT branch (South on West spine).' },
+    { type: 'tdivert_r', name: 'BITWISE GATE ↷ R', cost: 0,     color: 0x2dd4bf, hex: '#2dd4bf', desc: 'FREE · Shift/AND/NOT T-Diverter (R rotate, F mirror!). Outputs TRUE on RIGHT branch (N/E/S/W).' },
+    { type: 'tdivert',   name: 'BITWISE GATE ↶ L', cost: 0,     color: 0x14b8a6, hex: '#14b8a6', desc: 'FREE · Shift/AND/NOT T-Diverter (R rotate, F mirror!). Outputs TRUE on LEFT branch (S/W/N/E).' },
     { type: 'minion',        name: 'WORKING ROBOT',    cost: 0,     color: 0x34d399, hex: '#34d399', desc: 'FREE · Walks on foot carrying 1 block from trays or Clog Piles into open Rings.' },
     { type: 'yard_forklift', name: 'YARD FORKLIFT',    cost: 15000, color: 0xfacc15, hex: '#facc15', desc: 'Fast heavy forklift! Carries 3 blocks at once from Clog Piles/trays to Rings.' },
     { type: 'yard_drone',    name: 'SORTING DRONE',    cost: 30000, color: 0x38bdf8, hex: '#38bdf8', desc: 'Flies OVER conveyors! Air-lifts 2 blocks at once from Clogs to Rings.' },
@@ -3681,6 +3682,7 @@
     pilePos:     cellWorldPos(10, 2),
     funnelPos:   cellWorldPos(10, 2),
     spoilPos:    cellWorldPos(0, 2),
+    spoilBounds: { cx: cellWorldPos(0, 2).x - 2.2, cz: cellWorldPos(0, 2).z, halfX: 4.1, halfZ: 3.9, floorY: 0.44 },
     shopPadPos:  new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz - 19.5),
     pileItems: [],
     funnelQueue: [],
@@ -3896,6 +3898,26 @@
       g.add(base, rim, lowLane, highDeck, highLane, loopCurve, post1, post2);
       addChevronArrow(g, 0.75, 0.62, 0.85, 0, arrowHex, 0.88);
       addChevronArrow(g, 0.75, 1.92, -0.72, Math.PI, 0xfde047, 0.95);
+    } else if (type === 'cross') {
+      const baseEW = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.38, 2.35), darkMat);
+      baseEW.position.y = 0.22; baseEW.castShadow = !isGhost;
+      const baseNS = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.38, 4.45), darkMat);
+      baseNS.position.y = 0.22; baseNS.castShadow = !isGhost;
+      const rimEW = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.12, 2.5), colMat);
+      rimEW.position.y = 0.44;
+      const rimNS = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 4.55), colMat);
+      rimNS.position.y = 0.44;
+      const beltEW = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.14, 1.72), beltMat);
+      beltEW.position.y = 0.50;
+      const beltNS = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.14, 4.35), beltMat);
+      beltNS.position.y = 0.505;
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.16, 12), colMat);
+      hub.position.y = 0.54;
+      g.add(baseEW, baseNS, rimEW, rimNS, beltEW, beltNS, hub);
+      addChevronArrow(g, -1.25, 0.63, 0, 0, 0xfde047, 0.85);
+      addChevronArrow(g,  1.25, 0.63, 0, 0, arrowHex, 0.78);
+      addChevronArrow(g, 0, 0.63, -1.25, -Math.PI / 2, arrowHex, 0.78);
+      addChevronArrow(g, 0, 0.63,  1.25,  Math.PI / 2, arrowHex, 0.78);
     } else if (type === 'corner' || type === 'corner_l' || type === 'corner_r') {
       const signZ = type === 'corner_r' ? -1 : 1;
       const base = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.38, 3.9), darkMat);
@@ -4123,19 +4145,26 @@
       'mech'
     );
 
-    // Zero Bin & Unsorted Reclaim Pit at (col=0, row=2)
+    // Enlarged Zero Bin & Unsorted Dump Bunker at West end of Row 2 (large enough to hold a real 3D physics pile!)
     const pitGroup = new THREE.Group();
-    const pitRim = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.62, 4.6), redMat);
-    pitRim.position.y = 0.31;
-    const pitWell = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.70, 3.6), new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.95 }));
-    pitWell.position.y = 0.34;
-    pitGroup.add(pitRim, pitWell);
-    pitGroup.position.copy(reclaim.spoilPos);
+    const pitFloor = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.24, 9.0), new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.95 }));
+    pitFloor.position.y = 0.12;
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48, metalness: 0.35 });
+    const wallN = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.35, 0.45), wallMat);
+    wallN.position.set(0, 0.68, -4.5); wallN.castShadow = true;
+    const wallS = wallN.clone(); wallS.position.z = 4.5;
+    const wallW = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, 9.4), wallMat);
+    wallW.position.set(-4.7, 0.68, 0); wallW.castShadow = true;
+    // Low East lip so the Row 2 conveyor belt dumps cleanly over the rim into the bunker!
+    const wallE = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 9.4), wallMat);
+    wallE.position.set(4.7, 0.26, 0);
+    pitGroup.add(pitFloor, wallN, wallS, wallW, wallE);
+    pitGroup.position.set(reclaim.spoilBounds.cx, 0, reclaim.spoilBounds.cz);
     scene.add(pitGroup);
     reclaim.spoilLabel = createWorldLabel(
-      new THREE.Vector3(reclaim.spoilPos.x, 3.7, reclaim.spoilPos.z),
-      'ZERO BIN (0 binned · 0 unsorted)',
-      'Zeros belong here! Non-zeros return via Crane!',
+      new THREE.Vector3(reclaim.spoilBounds.cx, 4.2, reclaim.spoilBounds.cz - 4.6),
+      'ZERO BIN & DUMP BUNKER (0 binned · 0 unsorted)',
+      'Zeros belong here! Non-zeros pile up & return via Crane!',
       'portal'
     );
 
@@ -4145,12 +4174,12 @@
     const railMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.28, depthWrite: false });
     const legMat  = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.5 });
     const legW = new THREE.Mesh(new THREE.BoxGeometry(0.45, 10.6, 0.45), legMat);
-    legW.position.set(-25.5, 5.3, -2.6);
-    const legW2 = legW.clone(); legW2.position.z = 2.6;
+    legW.position.set(-30.2, 5.3, -4.6);
+    const legW2 = legW.clone(); legW2.position.z = 4.6;
     const legE = legW.clone(); legE.position.set(26.5, 5.3, -2.6);
     const legE2 = legW.clone(); legE2.position.set(26.5, 5.3, 2.6);
-    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(53.5, 0.16, 0.24), railMat);
-    spanBeam.position.set(0.5, 10.4, 0);
+    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(58.0, 0.16, 0.24), railMat);
+    spanBeam.position.set(-1.8, 10.4, 0);
     const trolley = new THREE.Group();
     trolley.position.set(-23.0, 9.7, 0);
     const cart = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 1.85), darkMetal);
@@ -4367,7 +4396,13 @@
     // Skip re-charging if identical tile & direction already there during drag
     if (existing && existing.type === buildMode.tool && existing.dir === buildMode.dir) return;
 
-    const placed = placeGridTile(col, row, buildMode.tool, buildMode.dir, null, true);
+    // Auto-convert perpendicular straight belts into a 4-way '+' multisection intersection!
+    let placeType = buildMode.tool;
+    if (placeType === 'straight' && existing && existing.type === 'straight' && (existing.dir % 2) !== (buildMode.dir % 2)) {
+      placeType = 'cross';
+    }
+
+    const placed = placeGridTile(col, row, placeType, buildMode.dir, null, true);
     if (placed) {
       if (isDiverterType(placed.type)) {
         buildMode.inspectedCell = { col, row };
@@ -4487,6 +4522,28 @@
       sfxMuxClick();
       renderInspector();
     });
+    acts.appendChild(rotBtn);
+
+    const MIRROR_PAIR = { tdivert: 'tdivert_r', tdivert_r: 'tdivert', corner: 'corner_r', corner_r: 'corner', bridge_l: 'bridge_r', bridge_r: 'bridge_l' };
+    if (MIRROR_PAIR[tile.type]) {
+      const mirBtn = document.createElement('button');
+      mirBtn.type = 'button'; mirBtn.className = 'hud-btn';
+      mirBtn.textContent = '⇄ Mirror [F]';
+      mirBtn.addEventListener('click', () => {
+        tile.type = MIRROR_PAIR[tile.type];
+        scene.remove(tile.group);
+        const newG = buildTileGeometryGroup(tile.type, false, true);
+        newG.position.copy(tile.pos);
+        newG.rotation.y = DIRS[tile.dir].rotY;
+        scene.add(newG);
+        tile.group = newG;
+        if (tile.label) t_lbl(tile);
+        sfxMuxClick();
+        renderInspector();
+      });
+      acts.appendChild(mirBtn);
+    }
+
     const delBtn = document.createElement('button');
     delBtn.type = 'button'; delBtn.className = 'hud-btn';
     delBtn.textContent = '✕ Remove';
@@ -4496,7 +4553,7 @@
       sfxMuxClick();
       renderInspector();
     });
-    acts.appendChild(rotBtn); acts.appendChild(delBtn);
+    acts.appendChild(delBtn);
     builderInspectorEl.appendChild(acts);
   }
 
@@ -5067,6 +5124,27 @@
     ensureAudio();
     if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted)) ejectActiveVehicle();
     if (e.code === 'KeyR' && buildMode.active && btnRotateTool) btnRotateTool.click();
+    if (e.code === 'KeyF' && buildMode.active) {
+      const pairs = { tdivert: 'tdivert_r', tdivert_r: 'tdivert', corner: 'corner_r', corner_r: 'corner', bridge_l: 'bridge_r', bridge_r: 'bridge_l' };
+      const inspTile = buildMode.inspectedCell ? reclaim.gridTiles.get(gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row)) : null;
+      if (inspTile && pairs[inspTile.type]) {
+        inspTile.type = pairs[inspTile.type];
+        scene.remove(inspTile.group);
+        const newG = buildTileGeometryGroup(inspTile.type, false, true);
+        newG.position.copy(inspTile.pos);
+        newG.rotation.y = DIRS[inspTile.dir].rotY;
+        scene.add(newG);
+        inspTile.group = newG;
+        if (inspTile.label) t_lbl(inspTile);
+        sfxMuxClick();
+        renderInspector();
+      } else if (pairs[buildMode.tool]) {
+        buildMode.tool = pairs[buildMode.tool];
+        sfxMuxClick();
+        renderBuilderUI();
+        updateBuildGhost();
+      }
+    }
     if (e.code === 'Escape' && buildMode.active) setBuildMode(false);
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -7039,35 +7117,176 @@
   function sendBlockToSpoilPit(kind, fromPos) {
     const def = BIT_DEF[kind];
     const isZero = !def || def.num === 0 || kind === 'and0' || kind === 'xor0';
+    const sb = reclaim.spoilBounds;
     if (isZero) {
       // Zeros belong in the Zero Bin! Consume cleanly & count toward passing!
       const zMesh = createBitMesh(kind);
-      const dest = new THREE.Vector3(reclaim.spoilPos.x, 0.45, reclaim.spoilPos.z);
+      const dest = new THREE.Vector3(sb.cx, 0.45, sb.cz);
       reclaim.zerosBinned += 1;
       launchFlyItem(zMesh, fromPos, dest, 0.28, 1.6, () => {
         scene.remove(zMesh);
         sfxGateOk(reclaim.spoilPos);
-        if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+        if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
         checkReclaimPass();
         updateGoal();
       });
       return;
     }
-    // Unsorted non-zero block hit the Zero Bin -> Grab-Arm Crane returns it to the Auto-Feed Hopper!
+    // Unsorted non-zero block tumbles physically into the large Dump Bunker with gravity & avalanche pile physics!
     const spoilMesh = createBitMesh(kind);
-    const spIdx = reclaim.spoilItems.length;
-    const dest = new THREE.Vector3(
-      reclaim.spoilPos.x + ((spIdx % 3) - 1) * 1.0,
-      0.52 + Math.floor(spIdx / 9) * 0.5,
-      reclaim.spoilPos.z + (Math.floor((spIdx % 9) / 3) - 1) * 0.9
-    );
-    const spEntry = { kind, mesh: spoilMesh, ready: false };
+    const startP = fromPos ? fromPos.clone() : new THREE.Vector3(reclaim.spoilPos.x + 1.4, 1.2, reclaim.spoilPos.z);
+    startP.y = Math.max(startP.y, 1.35);
+    spoilMesh.position.copy(startP);
+    scene.add(spoilMesh);
+    const spEntry = {
+      kind,
+      mesh: spoilMesh,
+      pos: startP,
+      vel: new THREE.Vector3(-4.2 - Math.random() * 2.8, 2.2 + Math.random() * 1.4, (Math.random() - 0.5) * 4.4),
+      rot: new THREE.Vector3(Math.random() * 0.4, Math.random() * Math.PI * 2, Math.random() * 0.4),
+      angVel: new THREE.Vector3((Math.random() - 0.5) * 5.0, (Math.random() - 0.5) * 4.0, (Math.random() - 0.5) * 5.0),
+      settled: false,
+      sleepT: 0,
+      age: 0,
+      ready: false,
+    };
     reclaim.spoilItems.push(spEntry);
-    launchFlyItem(spoilMesh, fromPos, dest, 0.34, 1.9, () => {
-      spoilMesh.position.copy(dest);
-      spEntry.ready = true;
-    });
-    if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+    // Cap extreme runaway bunker overflow cleanly at 160 physical blocks
+    if (reclaim.spoilItems.length > 160) {
+      const oldest = reclaim.spoilItems.shift();
+      if (oldest && oldest.mesh) scene.remove(oldest.mesh);
+    }
+    if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+  }
+
+  function wakeSpoilBlocksNear(px, pz, py) {
+    for (const b of reclaim.spoilItems) {
+      if (!b.settled) continue;
+      if (Math.abs(b.pos.x - px) < 1.8 && Math.abs(b.pos.z - pz) < 1.8 && b.pos.y >= py - 0.3) {
+        b.settled = false;
+        b.sleepT = 0;
+      }
+    }
+  }
+
+  function updateSpoilPitPhysics(dt) {
+    const items = reclaim.spoilItems;
+    if (items.length === 0) return;
+    const sb = reclaim.spoilBounds;
+    const stepDt = Math.min(dt, 0.04);
+    const minDist = 0.88;
+    const minDistSq = minDist * minDist;
+
+    for (let i = 0; i < items.length; i++) {
+      const a = items[i];
+      a.age += stepDt;
+      if (a.age > 0.55) a.ready = true;
+      if (a.settled) continue;
+
+      // Gravity + integration
+      a.vel.y -= 22.0 * stepDt;
+      a.pos.x += a.vel.x * stepDt;
+      a.pos.y += a.vel.y * stepDt;
+      a.pos.z += a.vel.z * stepDt;
+
+      a.rot.x += a.angVel.x * stepDt;
+      a.rot.y += a.angVel.y * stepDt;
+      a.rot.z += a.angVel.z * stepDt;
+
+      let supported = false;
+      // Floor collision
+      if (a.pos.y <= sb.floorY) {
+        a.pos.y = sb.floorY;
+        if (a.vel.y < -1.2) a.vel.y = -a.vel.y * 0.16;
+        else a.vel.y = 0;
+        a.vel.x *= 0.80;
+        a.vel.z *= 0.80;
+        a.angVel.multiplyScalar(0.72);
+        // Settle slightly flatter on floor
+        a.rot.x *= 0.85;
+        a.rot.z *= 0.85;
+        supported = true;
+      }
+
+      // Bunker containment walls (blocks stay neatly inside the enlarged pit!)
+      const minX = sb.cx - sb.halfX, maxX = sb.cx + sb.halfX;
+      const minZ = sb.cz - sb.halfZ, maxZ = sb.cz + sb.halfZ;
+      if (a.pos.x < minX) { a.pos.x = minX; a.vel.x = Math.abs(a.vel.x) * 0.25; }
+      else if (a.pos.x > maxX && a.age > 0.28) { a.pos.x = maxX; a.vel.x = -Math.abs(a.vel.x) * 0.25; }
+      if (a.pos.z < minZ) { a.pos.z = minZ; a.vel.z = Math.abs(a.vel.z) * 0.25; }
+      else if (a.pos.z > maxZ) { a.pos.z = maxZ; a.vel.z = -Math.abs(a.vel.z) * 0.25; }
+
+      // Block-on-block rigid stacking + angle-of-repose avalanche tumbling!
+      for (let j = 0; j < items.length; j++) {
+        if (i === j) continue;
+        const b = items[j];
+        const dx = a.pos.x - b.pos.x;
+        const dy = a.pos.y - b.pos.y;
+        const dz = a.pos.z - b.pos.z;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq >= minDistSq || dSq < 1e-6) continue;
+        const dist = Math.sqrt(dSq);
+        const overlap = minDist - dist;
+        const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+
+        // Separate blocks
+        if (b.settled) {
+          a.pos.x += nx * overlap;
+          a.pos.y += ny * overlap;
+          a.pos.z += nz * overlap;
+        } else {
+          a.pos.x += nx * overlap * 0.55;
+          a.pos.y += ny * overlap * 0.55;
+          a.pos.z += nz * overlap * 0.55;
+          b.pos.x -= nx * overlap * 0.45;
+          b.pos.y -= ny * overlap * 0.45;
+          b.pos.z -= nz * overlap * 0.45;
+        }
+
+        // Landing on top of another block: support + natural downhill slide/tumble if off-center!
+        if (ny > 0.28) {
+          supported = true;
+          if (a.vel.y < 0) a.vel.y *= -0.10;
+          const hDist = Math.hypot(dx, dz);
+          if (hDist > 0.16 && hDist < 0.85) {
+            // Slide down the mound slope so blocks naturally form a wide conical pile!
+            const slide = 6.2 * stepDt;
+            a.vel.x += (dx / hDist) * slide;
+            a.vel.z += (dz / hDist) * slide;
+            a.angVel.x += (dz / hDist) * 2.2 * stepDt;
+            a.angVel.z -= (dx / hDist) * 2.2 * stepDt;
+          } else {
+            a.vel.x *= 0.84;
+            a.vel.z *= 0.84;
+            a.angVel.multiplyScalar(0.76);
+          }
+        } else {
+          // Lateral push
+          const vn = a.vel.x * nx + a.vel.y * ny + a.vel.z * nz;
+          if (vn < 0) {
+            a.vel.x -= 1.15 * vn * nx;
+            a.vel.z -= 1.15 * vn * nz;
+          }
+        }
+      }
+
+      // Apply transform to 3D mesh
+      a.mesh.position.copy(a.pos);
+      a.mesh.rotation.set(a.rot.x, a.rot.y, a.rot.z);
+
+      const speed = Math.hypot(a.vel.x, a.vel.y, a.vel.z);
+      if (supported && speed < 0.26) {
+        a.sleepT += stepDt;
+        if (a.sleepT >= 0.35) {
+          a.settled = true;
+          a.ready = true;
+          a.vel.set(0, 0, 0);
+          a.angVel.set(0, 0, 0);
+        }
+      } else {
+        a.sleepT = 0;
+      }
+    }
   }
 
   const CLOG_PILE_CAP = 48;
@@ -7249,6 +7468,13 @@
       } else if (curTile.type === 'corner_r') {
         nextDirIdx = (curTile.dir + 3) % 4;
         nextElevated = false;
+      } else if (curTile.type === 'cross') {
+        // '+' multisection: cross straight through if continuing belt/bay exists ahead, otherwise merge onto tile's arrow direction!
+        nextElevated = false;
+        const inD = DIRS[it.dir];
+        const sc = it.col + inD.dx, sr = it.row + inD.dz;
+        const straightOk = reclaim.gridTiles.has(gridKey(sc, sr)) || !!bayAtCell(sc, sr) || (sc === 0 && sr === 2);
+        nextDirIdx = straightOk ? it.dir : curTile.dir;
       } else if (isDiverterType(curTile.type)) {
         nextElevated = false;
         const matched = evaluateGateRule(curTile.rule, it.kind);
@@ -7346,10 +7572,13 @@
       }
     }
 
-    // 3. Full-Span Functional Overhead Grab-Arm Gantry Crane (Spoil Pit -> Giant Pile!)
+    // 2b. Real 3D rigid-body pile physics inside the Dump Bunker
+    updateSpoilPitPhysics(dt);
+
+    // 3. Full-Span Functional Overhead Grab-Arm Gantry Crane (Dump Bunker -> Auto-Feed Hopper!)
     const gc = reclaim.grabCrane;
     if (gc && gc.trolley) {
-      const spoilRelX = reclaim.spoilPos.x - bcx;
+      const spoilRelX = reclaim.spoilBounds.cx - bcx;
       const pileRelX = reclaim.pilePos.x - bcx;
       if (gc.phase === 'idle') {
         if (reclaim.spoilItems.some((e) => e.ready)) gc.phase = 'toSpoil';
@@ -7360,15 +7589,21 @@
         gc.clawY -= dt * 8.5;
         gc.jawL.rotation.z = 0.45; gc.jawR.rotation.z = -0.45;
         if (gc.clawY <= -7.6) {
-          const idx = reclaim.spoilItems.findIndex((e) => e.ready);
-          if (idx >= 0) {
-            const picked = reclaim.spoilItems.splice(idx, 1)[0];
+          // Pick the highest ready block on top of the physics pile & wake nearby blocks so the pile slumps!
+          let bestIdx = -1, bestY = -1;
+          for (let si = 0; si < reclaim.spoilItems.length; si++) {
+            const se = reclaim.spoilItems[si];
+            if (se.ready && se.pos.y > bestY) { bestY = se.pos.y; bestIdx = si; }
+          }
+          if (bestIdx >= 0) {
+            const picked = reclaim.spoilItems.splice(bestIdx, 1)[0];
             scene.remove(picked.mesh);
+            wakeSpoilBlocksNear(picked.pos.x, picked.pos.z, picked.pos.y);
             const carryMesh = createBitMesh(picked.kind);
             carryMesh.position.set(0, -0.85, 0);
             gc.clawHead.add(carryMesh);
             gc.carried = { kind: picked.kind, mesh: carryMesh };
-            if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+            if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
             sfxPickup(2, reclaim.spoilPos);
           }
           gc.jawL.rotation.z = 0.1; gc.jawR.rotation.z = -0.1;
