@@ -403,3 +403,43 @@ html, body {
   color: #fef9c3;
 }
 .pad-label.mech .sub { color: #fde047; }
+
+.trophy-btn {
+  background: linear-gradient(135deg, #f59e0b, #eab308);
+  color: #0f172a;
+  font-weight: 800;
+  border-color: #fef08a;
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.45);
+}
+.victory-card {
+  border-color: rgba(250, 204, 21, 0.65);
+  box-shadow: 0 0 36px rgba(250, 204, 21, 0.25);
+}
+.victory-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.victory-stat {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: center;
+}
+.victory-stat .v-val {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #fde047;
+}
+.victory-stat .v-lbl {
+  font-size: 0.75rem;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+.victory-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
