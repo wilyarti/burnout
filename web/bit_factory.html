@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261229.423">
-  <script defer src="lib/three.min.js?v=20261229.423"></script>
-  <script defer src="bit_factory.js?v=20261229.423"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.424">
+  <script defer src="lib/three.min.js?v=20261229.424"></script>
+  <script defer src="bit_factory.js?v=20261229.424"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -19,7 +19,7 @@
     <div id="hud-chrome">
       <div id="hud-top">
         <div class="hud-group">
-          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.423">← Games</a>
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.424">← Games</a>
           <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
@@ -96,12 +96,17 @@
         </div>
         <div class="build-toolbar">
           <button id="btn-rotate-tool" class="hud-btn build-tool-btn" type="button">↻ [R]: ← W</button>
-          <button id="btn-demolish-tool" class="hud-btn build-tool-btn" type="button">🗑 Remove</button>
-          <button id="btn-clear-line" class="hud-btn build-tool-btn" type="button">↺ Clear</button>
+          <button id="btn-demolish-tool" class="hud-btn build-tool-btn" type="button">🗑</button>
+          <button id="btn-clear-line" class="hud-btn build-tool-btn" type="button">↺</button>
         </div>
-        <div class="builder-palette-head">PLACE ON 3D FLOOR</div>
+        <div class="build-toolbar build-zoom-bar">
+          <button id="btn-zoom-out" class="hud-btn build-tool-btn" type="button" title="Zoom Out">− Zoom</button>
+          <button id="btn-zoom-fit" class="hud-btn build-tool-btn" type="button" title="Fit Entire Board">⛶ Fit</button>
+          <button id="btn-zoom-in" class="hud-btn build-tool-btn" type="button" title="Zoom In">+ Zoom</button>
+        </div>
+        <div class="builder-palette-head">PARTS (HOVER FOR INFO)</div>
         <div class="builder-palette-col" id="shop-grid"></div>
-        <div class="build-tips">Left-click/drag: Place · Right-click: Remove · R: Rotate · WASD: Pan</div>
+        <div class="build-tips">Click/drag: Place · Right-click: Remove · Wheel/Pinch: Zoom · Middle-drag / Shift+drag / WASD: Pan · R: Rotate · F: Mirror</div>
       </div>
       <div class="build-inspector-panel" id="builder-inspector" hidden>
         <div class="builder-palette-head">TILE PROGRAMMER</div>

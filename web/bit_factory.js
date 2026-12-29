@@ -3655,6 +3655,7 @@
   }
   function gridKey(col, row) { return `${col},${row}`; }
   function isDiverterType(type) { return type === 'tdivert' || type === 'tdivert_r'; }
+  function isUpperTileType(type) { return type === 'bridge' || type === 'bridge_l' || type === 'bridge_r'; }
   function divertBranchDir(tile) { return (tile.dir + (tile.type === 'tdivert_r' ? 3 : 1)) % 4; }
 
   // 10 Non-Zero Rings on EITHER SIDE of the central Row-2 conveyor belt, HIGHER ORDER NUMBERS FIRST (East -> West)!
@@ -3690,7 +3691,8 @@
     spoilItems: [],     // Unsorted NON-ZERO blocks that hit (0,2) and get craned back to the Hopper
     zerosBinned: 0,     // Zeros (0, and0, xor0) properly routed into the Zero Bin at (0,2)
     streamIdx: 0,
-    gridTiles: new Map(), // "col,row" -> { col, row, type, dir, rule, group, label, divertItems }
+    gridTiles: new Map(), // Ground layer: "col,row" -> { col, row, type, dir, rule, group, label, divertItems }
+    upperTiles: new Map(), // Elevated bridge layer: "col,row" -> { col, row, type, dir, group, label }
     clogPiles: new Map(), // "col,row" -> { col, row, pos, items: [{ kind, mesh, ready }], label }
     minions: [],
     forklifts: [],
@@ -3829,55 +3831,66 @@
     const arrowHex = isGhost ? (ghostValid ? 0xfef08a : 0xfca5a5) : 0x67e8f9;
 
     if (type === 'bridge') {
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.28, 2.2), colMat);
-      deck.position.y = 1.65; deck.castShadow = !isGhost;
-      const track = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.14, 1.65), beltMat);
-      track.position.y = 1.82;
-      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.28), darkMat);
-      post1.position.set(-1.9, 0.82, -0.95);
-      const post2 = post1.clone(); post2.position.set(1.9, 0.82, -0.95);
-      const post3 = post1.clone(); post3.position.set(-1.9, 0.82, 0.95);
-      const post4 = post1.clone(); post4.position.set(1.9, 0.82, 0.95);
-      g.add(deck, track, post1, post2, post3, post4);
-      addChevronArrow(g, -0.75, 1.93, 0, 0, 0xfde047, 1.0);
-      addChevronArrow(g,  0.75, 1.93, 0, 0, 0xfde047, 1.0);
+      // High-clearance elevated overpass (y=2.30) with outer-corner stilts so ground belts & gates fit cleanly underneath!
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.26, 2.25), colMat);
+      deck.position.y = 2.30; deck.castShadow = !isGhost;
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.14, 1.65), beltMat);
+      track.position.y = 2.47;
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.22, 0.12), colMat);
+      railL.position.set(0, 2.52, -1.08);
+      const railR = railL.clone(); railR.position.z = 1.08;
+      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.30, 0.24), darkMat);
+      post1.position.set(-2.08, 1.15, -2.02);
+      const post2 = post1.clone(); post2.position.set(2.08, 1.15, -2.02);
+      const post3 = post1.clone(); post3.position.set(-2.08, 1.15, 2.02);
+      const post4 = post1.clone(); post4.position.set(2.08, 1.15, 2.02);
+      const crossW = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.20, 4.15), darkMat);
+      crossW.position.set(-2.08, 2.20, 0);
+      const crossE = crossW.clone(); crossE.position.x = 2.08;
+      g.add(deck, track, railL, railR, post1, post2, post3, post4, crossW, crossE);
+      addChevronArrow(g, -0.75, 2.58, 0, 0, 0xfde047, 1.0);
+      addChevronArrow(g,  0.75, 2.58, 0, 0, 0xfde047, 1.0);
     } else if (type === 'bridge_l' || type === 'bridge_r') {
       const signZ = type === 'bridge_l' ? 1 : -1;
-      const deckA = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 2.2), colMat);
-      deckA.position.set(0.65, 1.65, 0); deckA.castShadow = !isGhost;
-      const deckB = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 3.2), colMat);
-      deckB.position.set(0, 1.65, 0.65 * signZ); deckB.castShadow = !isGhost;
-      const trkA = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 1.65), beltMat);
-      trkA.position.set(0.65, 1.82, 0);
-      const trkB = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 3.1), beltMat);
-      trkB.position.set(0, 1.82, 0.65 * signZ);
-      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.28), darkMat);
-      p1.position.set(1.9, 0.82, -0.95);
-      const p2 = p1.clone(); p2.position.set(1.9, 0.82, 0.95);
-      const p3 = p1.clone(); p3.position.set(-0.95, 0.82, 1.9 * signZ);
-      const p4 = p1.clone(); p4.position.set(0.95, 0.82, 1.9 * signZ);
-      g.add(deckA, deckB, trkA, trkB, p1, p2, p3, p4);
-      addChevronArrow(g, 1.05, 1.93, 0, 0, arrowHex, 0.9);
-      addChevronArrow(g, 0, 1.93, 1.15 * signZ, (Math.PI / 2) * signZ, 0xfde047, 1.05);
+      const deckA = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.26, 2.25), colMat);
+      deckA.position.set(0.65, 2.30, 0); deckA.castShadow = !isGhost;
+      const deckB = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.26, 3.25), colMat);
+      deckB.position.set(0, 2.30, 0.65 * signZ); deckB.castShadow = !isGhost;
+      const trkA = new THREE.Mesh(new THREE.BoxGeometry(3.15, 0.14, 1.65), beltMat);
+      trkA.position.set(0.65, 2.47, 0);
+      const trkB = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 3.15), beltMat);
+      trkB.position.set(0, 2.47, 0.65 * signZ);
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.30, 0.24), darkMat);
+      p1.position.set(2.08, 1.15, -2.02);
+      const p2 = p1.clone(); p2.position.set(2.08, 1.15, 2.02);
+      const p3 = p1.clone(); p3.position.set(-2.08, 1.15, 2.02 * signZ);
+      const p4 = p1.clone(); p4.position.set(-2.08, 1.15, -2.02 * signZ);
+      const crossE = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.20, 4.15), darkMat);
+      crossE.position.set(2.08, 2.20, 0);
+      const crossZ = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.20, 0.20), darkMat);
+      crossZ.position.set(0, 2.20, 2.02 * signZ);
+      g.add(deckA, deckB, trkA, trkB, p1, p2, p3, p4, crossE, crossZ);
+      addChevronArrow(g, 1.05, 2.58, 0, 0, arrowHex, 0.9);
+      addChevronArrow(g, 0, 2.58, 1.15 * signZ, (Math.PI / 2) * signZ, 0xfde047, 1.05);
     } else if (type === 'ramp_up' || type === 'ramp_down') {
       const isUp = type === 'ramp_up';
-      const slopeZ = isUp ? -0.30 : 0.30;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.28, 2.3), colMat);
-      deck.position.set(0, 1.05, 0); deck.rotation.z = slopeZ; deck.castShadow = !isGhost;
-      const track = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.14, 1.72), beltMat);
-      track.position.set(0, 1.22, 0); track.rotation.z = slopeZ;
-      const tallX = isUp ? -1.85 : 1.85;
-      const lowX = isUp ? 1.85 : -1.85;
-      const postT1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.55, 0.28), darkMat);
-      postT1.position.set(tallX, 0.78, -0.95);
-      const postT2 = postT1.clone(); postT2.position.z = 0.95;
-      const postL1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.28), darkMat);
-      postL1.position.set(lowX, 0.22, -0.95);
-      const postL2 = postL1.clone(); postL2.position.z = 0.95;
+      const slopeZ = isUp ? -0.40 : 0.40;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.85, 0.26, 2.3), colMat);
+      deck.position.set(0, 1.38, 0); deck.rotation.z = slopeZ; deck.castShadow = !isGhost;
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.75, 0.14, 1.72), beltMat);
+      track.position.set(0, 1.54, 0); track.rotation.z = slopeZ;
+      const tallX = isUp ? -1.95 : 1.95;
+      const lowX = isUp ? 1.95 : -1.95;
+      const postT1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.20, 0.26), darkMat);
+      postT1.position.set(tallX, 1.10, -1.02);
+      const postT2 = postT1.clone(); postT2.position.z = 1.02;
+      const postL1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.45, 0.26), darkMat);
+      postL1.position.set(lowX, 0.22, -1.02);
+      const postL2 = postL1.clone(); postL2.position.z = 1.02;
       g.add(deck, track, postT1, postT2, postL1, postL2);
-      const a1 = addChevronArrow(g, 0.75, isUp ? 1.08 : 1.54, 0, 0, 0xfde047, 0.95);
+      const a1 = addChevronArrow(g, 0.80, isUp ? 1.32 : 1.96, 0, 0, 0xfde047, 0.95);
       a1.rotation.z = slopeZ;
-      const a2 = addChevronArrow(g, -0.75, isUp ? 1.54 : 1.08, 0, 0, 0xfde047, 0.95);
+      const a2 = addChevronArrow(g, -0.80, isUp ? 1.96 : 1.32, 0, 0, 0xfde047, 0.95);
       a2.rotation.z = slopeZ;
     } else if (type === 'uturn') {
       const base = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.36, 3.6), darkMat);
@@ -3981,10 +3994,15 @@
     return { group: g, label: lbl };
   }
 
-  function removeGridTile(col, row) {
+  function removeGridTile(col, row, layer = 'auto') {
     const k = gridKey(col, row);
-    const t = reclaim.gridTiles.get(k);
-    if (!t) return;
+    const targetMap = layer === 'upper'
+      ? reclaim.upperTiles
+      : layer === 'ground'
+        ? reclaim.gridTiles
+        : (reclaim.upperTiles.has(k) ? reclaim.upperTiles : reclaim.gridTiles);
+    const t = targetMap.get(k);
+    if (!t) return false;
     if (t.divertItems) {
       while (t.divertItems.length) {
         const di = t.divertItems.pop();
@@ -3995,7 +4013,8 @@
     if (t.label && t.label.el) t.label.el.remove();
     const wIdx = worldLabels.indexOf(t.label);
     if (wIdx >= 0) worldLabels.splice(wIdx, 1);
-    reclaim.gridTiles.delete(k);
+    targetMap.delete(k);
+    return true;
   }
 
   function placeGridTile(col, row, type, dir = 0, rule = null, chargeCash = false) {
@@ -4007,16 +4026,17 @@
       if (state.cash < def.cost) { sfxGateZero(); return null; }
       state.cash -= def.cost;
     }
-    removeGridTile(col, row);
+    const upper = isUpperTileType(type);
+    removeGridTile(col, row, upper ? 'upper' : 'ground');
     const useRule = isDiverterType(type) ? (rule || { op: 'shr_bit', param: 7 }) : null;
     const vis = createGridTile3D(type, col, row, dir, useRule);
     const tile = {
-      col, row, type, dir, rule: useRule,
+      col, row, type, dir, rule: useRule, upper,
       pos: cellWorldPos(col, row),
       group: vis.group, label: vis.label,
       divertItems: [],
     };
-    reclaim.gridTiles.set(gridKey(col, row), tile);
+    (upper ? reclaim.upperTiles : reclaim.gridTiles).set(gridKey(col, row), tile);
     if (chargeCash) { sfxUnlock(); updateHUD(); }
     return tile;
   }
@@ -4253,17 +4273,26 @@
   const btnDemolishTool = document.getElementById('btn-demolish-tool');
   const btnCloseShop = document.getElementById('btn-close-shop');
   const btnClearLine = document.getElementById('btn-clear-line');
+  const btnZoomOut = document.getElementById('btn-zoom-out');
+  const btnZoomIn = document.getElementById('btn-zoom-in');
+  const btnZoomFit = document.getElementById('btn-zoom-fit');
 
   const buildMode = {
     active: false,
-    tool: 'straight', // 'straight' | 'corner' | 'bridge' | 'tdivert' | 'demolish'
+    tool: 'straight',
     dir: 0,           // 0:W, 1:S, 2:E, 3:N
+    zoom: 2.55,       // Frustum multiplier: 0.95 (close) .. 3.8 (full board visible!)
     hoverCell: null,  // { col, row }
     inspectedCell: null,
     dragging: false,
+    panning: false,
+    panLastX: 0,
+    panLastY: 0,
+    touchPts: new Map(),
+    pinchDist: 0,
     dragButton: 0,
     lastPaintKey: '',
-    camTarget: new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz),
+    camTarget: new THREE.Vector3(bonusIsland.cx - 1.5, 0, bonusIsland.cz),
     gridGroup: null,
     ghostGroup: null,
     ghostType: null,
@@ -4316,7 +4345,7 @@
     }
     const isDemo = buildMode.tool === 'demolish';
     const valid = isDemo
-      ? reclaim.gridTiles.has(gridKey(col, row))
+      ? (reclaim.upperTiles.has(gridKey(col, row)) || reclaim.gridTiles.has(gridKey(col, row)))
       : !isFixedGridCell(col, row);
     const wantType = isDemo ? 'demolish' : buildMode.tool;
 
@@ -4365,10 +4394,9 @@
     if (isDrag && buildMode.lastPaintKey === key) return;
     buildMode.lastPaintKey = key;
 
-    // Right-click or Demolish tool removes tile
+    // Right-click or Demolish tool removes upper bridge first if present, otherwise ground tile
     if (button === 2 || buildMode.tool === 'demolish') {
-      if (reclaim.gridTiles.has(key)) {
-        removeGridTile(col, row);
+      if (removeGridTile(col, row, 'auto')) {
         if (buildMode.inspectedCell && buildMode.inspectedCell.col === col && buildMode.inspectedCell.row === row) {
           buildMode.inspectedCell = null;
           renderInspector();
@@ -4379,10 +4407,14 @@
       return;
     }
 
-    // Left-click on an existing Bitwise Diverter (not dragging) opens the Tile Programmer!
-    const existing = reclaim.gridTiles.get(key);
-    if (!isDrag && existing && isDiverterType(existing.type)) {
-      buildMode.inspectedCell = { col, row };
+    const placingUpper = isUpperTileType(buildMode.tool);
+    const existingGround = reclaim.gridTiles.get(key);
+    const existingUpper = reclaim.upperTiles.get(key);
+    const existingSameLayer = placingUpper ? existingUpper : existingGround;
+
+    // Left-click on an existing Bitwise Diverter (when not placing an upper bridge over it!) opens the Tile Programmer!
+    if (!isDrag && !placingUpper && existingGround && isDiverterType(existingGround.type)) {
+      buildMode.inspectedCell = { col, row, layer: 'ground' };
       renderInspector();
       sfxMuxClick();
       return;
@@ -4393,22 +4425,19 @@
       return;
     }
     if (!buildMode.tool || buildMode.tool === 'minion' || buildMode.tool === 'yard_forklift' || buildMode.tool === 'yard_drone') return;
-    // Skip re-charging if identical tile & direction already there during drag
-    if (existing && existing.type === buildMode.tool && existing.dir === buildMode.dir) return;
+    // Skip re-placing if identical tile & direction already on that layer
+    if (existingSameLayer && existingSameLayer.type === buildMode.tool && existingSameLayer.dir === buildMode.dir) return;
 
-    // Auto-convert perpendicular straight belts into a 4-way '+' multisection intersection!
+    // Auto-convert perpendicular ground straight belts into a 4-way '+' multisection intersection!
     let placeType = buildMode.tool;
-    if (placeType === 'straight' && existing && existing.type === 'straight' && (existing.dir % 2) !== (buildMode.dir % 2)) {
+    if (placeType === 'straight' && existingGround && existingGround.type === 'straight' && (existingGround.dir % 2) !== (buildMode.dir % 2)) {
       placeType = 'cross';
     }
 
     const placed = placeGridTile(col, row, placeType, buildMode.dir, null, true);
     if (placed) {
-      if (isDiverterType(placed.type)) {
-        buildMode.inspectedCell = { col, row };
-        renderInspector();
-      } else if (!isDrag) {
-        buildMode.inspectedCell = { col, row };
+      if (isDiverterType(placed.type) || !isDrag) {
+        buildMode.inspectedCell = { col, row, layer: placed.upper ? 'upper' : 'ground' };
         renderInspector();
       }
       updateBuildGhost();
@@ -4428,7 +4457,8 @@
       builderInspectorEl.hidden = true;
       return;
     }
-    const tile = reclaim.gridTiles.get(gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row));
+    const inspKey = gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row);
+    const tile = (buildMode.inspectedCell.layer === 'upper' ? reclaim.upperTiles.get(inspKey) : reclaim.gridTiles.get(inspKey)) || reclaim.upperTiles.get(inspKey) || reclaim.gridTiles.get(inspKey);
     if (!tile) {
       builderInspectorEl.hidden = true;
       return;
@@ -4548,13 +4578,51 @@
     delBtn.type = 'button'; delBtn.className = 'hud-btn';
     delBtn.textContent = '✕ Remove';
     delBtn.addEventListener('click', () => {
-      removeGridTile(tile.col, tile.row);
+      removeGridTile(tile.col, tile.row, tile.upper ? 'upper' : 'ground');
       buildMode.inspectedCell = null;
       sfxMuxClick();
       renderInspector();
     });
     acts.appendChild(delBtn);
     builderInspectorEl.appendChild(acts);
+  }
+
+  function getPartIconSVG(type) {
+    const bg = '<rect x="2" y="2" width="60" height="60" rx="10" fill="#0f172a" stroke="#1e293b" stroke-width="2"/>';
+    switch (type) {
+      case 'straight':
+        return `<svg viewBox="0 0 64 64">${bg}<rect x="8" y="20" width="48" height="24" rx="4" fill="#38bdf8"/><rect x="8" y="24" width="48" height="16" fill="#1e293b"/><polyline points="42,26 35,32 42,38" fill="none" stroke="#67e8f9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="26,26 19,32 26,38" fill="none" stroke="#67e8f9" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'cross':
+        return `<svg viewBox="0 0 64 64">${bg}<rect x="6" y="21" width="52" height="22" rx="3" fill="#0ea5e9"/><rect x="21" y="6" width="22" height="52" rx="3" fill="#0ea5e9"/><rect x="6" y="25" width="52" height="14" fill="#1e293b"/><rect x="25" y="6" width="14" height="52" fill="#1e293b"/><circle cx="32" cy="32" r="5" fill="#38bdf8"/><polyline points="17,27 11,32 17,37" fill="none" stroke="#fde047" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><polyline points="27,17 32,11 37,17" fill="none" stroke="#67e8f9" stroke-width="2.5" stroke-linecap="round"/><polyline points="27,47 32,53 37,47" fill="none" stroke="#67e8f9" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+      case 'corner':
+        return `<svg viewBox="0 0 64 64">${bg}<path d="M56,20 H20 V56 H44 V44 H56 Z" fill="#60a5fa"/><path d="M56,24 H24 V56 H40 V40 H56 Z" fill="#1e293b"/><polyline points="48,28 42,32 48,36" fill="none" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/><polyline points="27,45 32,52 37,45" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'corner_r':
+        return `<svg viewBox="0 0 64 64">${bg}<path d="M56,44 H20 V8 H44 V20 H56 Z" fill="#818cf8"/><path d="M56,40 H24 V8 H40 V24 H56 Z" fill="#1e293b"/><polyline points="48,28 42,32 48,36" fill="none" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/><polyline points="27,19 32,12 37,19" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'uturn':
+        return `<svg viewBox="0 0 64 64">${bg}<path d="M54,44 H22 A12,12 0 0,1 22,20 H54" fill="none" stroke="#c084fc" stroke-width="14" stroke-linecap="round"/><path d="M54,44 H22 A12,12 0 0,1 22,20 H54" fill="none" stroke="#1e293b" stroke-width="8" stroke-linecap="round"/><polyline points="46,15 53,20 46,25" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'ramp_up':
+        return `<svg viewBox="0 0 64 64">${bg}<line x1="12" y1="50" x2="12" y2="24" stroke="#64748b" stroke-width="4"/><polygon points="8,24 56,44 56,52 8,32" fill="#fbbf24"/><polyline points="40,34 26,28" stroke="#fef08a" stroke-width="4" stroke-linecap="round"/><polyline points="31,24 23,27 27,34" fill="none" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/></svg>`;
+      case 'ramp_down':
+        return `<svg viewBox="0 0 64 64">${bg}<line x1="52" y1="50" x2="52" y2="24" stroke="#64748b" stroke-width="4"/><polygon points="56,24 8,44 8,52 56,32" fill="#f97316"/><polyline points="40,32 24,38" stroke="#fef08a" stroke-width="4" stroke-linecap="round"/><polyline points="28,31 21,39 30,41" fill="none" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/></svg>`;
+      case 'bridge':
+        return `<svg viewBox="0 0 64 64">${bg}<rect x="26" y="6" width="12" height="52" fill="#1e293b" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4,3"/><circle cx="10" cy="10" r="3" fill="#94a3b8"/><circle cx="54" cy="10" r="3" fill="#94a3b8"/><circle cx="10" cy="54" r="3" fill="#94a3b8"/><circle cx="54" cy="54" r="3" fill="#94a3b8"/><rect x="6" y="21" width="52" height="22" rx="4" fill="#f59e0b"/><rect x="6" y="25" width="52" height="14" fill="#1e293b"/><polyline points="38,27 31,32 38,37" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="23,27 16,32 23,37" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'bridge_l':
+        return `<svg viewBox="0 0 64 64">${bg}<circle cx="10" cy="10" r="3" fill="#94a3b8"/><circle cx="54" cy="10" r="3" fill="#94a3b8"/><circle cx="10" cy="54" r="3" fill="#94a3b8"/><circle cx="54" cy="54" r="3" fill="#94a3b8"/><path d="M56,20 H20 V56 H44 V44 H56 Z" fill="#eab308"/><path d="M56,24 H24 V56 H40 V40 H56 Z" fill="#1e293b"/><polyline points="27,45 32,52 37,45" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'bridge_r':
+        return `<svg viewBox="0 0 64 64">${bg}<circle cx="10" cy="10" r="3" fill="#94a3b8"/><circle cx="54" cy="10" r="3" fill="#94a3b8"/><circle cx="10" cy="54" r="3" fill="#94a3b8"/><circle cx="54" cy="54" r="3" fill="#94a3b8"/><path d="M56,44 H20 V8 H44 V20 H56 Z" fill="#d97706"/><path d="M56,40 H24 V8 H40 V24 H56 Z" fill="#1e293b"/><polyline points="27,19 32,12 37,19" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      case 'tdivert_r':
+        return `<svg viewBox="0 0 64 64">${bg}<rect x="6" y="26" width="52" height="22" rx="3" fill="#2dd4bf"/><rect x="22" y="6" width="20" height="24" rx="3" fill="#2dd4bf"/><rect x="6" y="30" width="52" height="14" fill="#1e293b"/><rect x="26" y="6" width="12" height="24" fill="#1e293b"/><rect x="28" y="22" width="8" height="30" rx="2" fill="#5eead4" opacity="0.85"/><polyline points="27,16 32,9 37,16" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="17,33 11,37 17,41" fill="none" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/></svg>`;
+      case 'tdivert':
+        return `<svg viewBox="0 0 64 64">${bg}<rect x="6" y="16" width="52" height="22" rx="3" fill="#14b8a6"/><rect x="22" y="34" width="20" height="24" rx="3" fill="#14b8a6"/><rect x="6" y="20" width="52" height="14" fill="#1e293b"/><rect x="26" y="34" width="12" height="24" fill="#1e293b"/><rect x="28" y="12" width="8" height="30" rx="2" fill="#5eead4" opacity="0.85"/><polyline points="27,48 32,55 37,48" fill="none" stroke="#fde047" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><polyline points="17,23 11,27 17,31" fill="none" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/></svg>`;
+      case 'minion':
+        return `<svg viewBox="0 0 64 64">${bg}<line x1="32" y1="8" x2="32" y2="16" stroke="#38bdf8" stroke-width="3"/><circle cx="32" cy="8" r="3" fill="#fef08a"/><rect x="19" y="16" width="26" height="18" rx="6" fill="#34d399"/><circle cx="27" cy="25" r="3" fill="#0f172a"/><circle cx="37" cy="25" r="3" fill="#0f172a"/><rect x="22" y="36" width="20" height="18" rx="4" fill="#14b8a6"/></svg>`;
+      case 'yard_forklift':
+        return `<svg viewBox="0 0 64 64">${bg}<rect x="24" y="26" width="24" height="18" rx="4" fill="#facc15"/><rect x="28" y="16" width="16" height="12" rx="2" fill="#38bdf8"/><rect x="18" y="14" width="4" height="34" fill="#94a3b8"/><rect x="8" y="42" width="14" height="4" fill="#e2e8f0"/><circle cx="28" cy="48" r="6" fill="#334155"/><circle cx="44" cy="48" r="6" fill="#334155"/></svg>`;
+      case 'yard_drone':
+        return `<svg viewBox="0 0 64 64">${bg}<line x1="14" y1="18" x2="50" y2="46" stroke="#94a3b8" stroke-width="3.5"/><line x1="50" y1="18" x2="14" y2="46" stroke="#94a3b8" stroke-width="3.5"/><circle cx="14" cy="18" r="7" fill="none" stroke="#38bdf8" stroke-width="2.5"/><circle cx="50" cy="18" r="7" fill="none" stroke="#38bdf8" stroke-width="2.5"/><circle cx="14" cy="46" r="7" fill="none" stroke="#38bdf8" stroke-width="2.5"/><circle cx="50" cy="46" r="7" fill="none" stroke="#38bdf8" stroke-width="2.5"/><rect x="24" y="24" width="16" height="16" rx="5" fill="#38bdf8"/></svg>`;
+      default:
+        return `<svg viewBox="0 0 64 64">${bg}</svg>`;
+    }
   }
 
   function renderBuilderUI() {
@@ -4564,12 +4632,13 @@
     MODULE_SHOP_DEFS.forEach((item) => {
       const card = document.createElement('button');
       card.type = 'button';
+      card.title = `${item.name} — ${item.desc}`;
       card.className = 'shop-item' + (buildMode.tool === item.type ? ' selected' : '');
       const extra = item.type === 'minion' ? ` (${reclaim.minions.length})`
         : item.type === 'yard_forklift' ? ` (${reclaim.forklifts.length})`
         : item.type === 'yard_drone' ? ` (${reclaim.drones.length})` : '';
-      const priceTxt = item.cost === 0 ? "FREE" : `$${item.cost.toLocaleString()}`;
-      card.innerHTML = `<strong>${item.name}${extra}</strong><span>${item.desc}</span><div class="shop-price">${priceTxt}</div>`;
+      const priceTxt = item.cost === 0 ? 'FREE' : `$${(item.cost / 1000).toFixed(0)}k`;
+      card.innerHTML = `<div class="shop-icon">${getPartIconSVG(item.type)}</div><strong>${item.name}${extra}</strong><div class="shop-price">${priceTxt}</div>`;
       if (item.type === 'minion') {
         card.addEventListener('click', () => hireReclaimMinion(false));
       } else if (item.type === 'yard_forklift') {
@@ -4598,12 +4667,16 @@
       if (buildMode.ghostGroup) buildMode.ghostGroup.visible = false;
       if (btnYardShop) btnYardShop.textContent = '🏗️ BUILD MODE';
     } else {
-      buildMode.camTarget.set(bonusIsland.cx, 0, bonusIsland.cz - 2.0);
+      buildMode.camTarget.set(bonusIsland.cx - 1.5, 0, bonusIsland.cz);
+      buildMode.zoom = Math.max(buildMode.zoom || 2.55, 2.35);
       if (btnYardShop) btnYardShop.textContent = '✕ EXIT BUILD';
       renderBuilderUI();
       updateBuildGhost();
     }
   }
+  if (btnZoomOut) btnZoomOut.addEventListener('click', () => { buildMode.zoom = Math.min(3.8, buildMode.zoom + 0.35); });
+  if (btnZoomIn)  btnZoomIn.addEventListener('click',  () => { buildMode.zoom = Math.max(0.95, buildMode.zoom - 0.35); });
+  if (btnZoomFit) btnZoomFit.addEventListener('click', () => { buildMode.zoom = 2.85; buildMode.camTarget.set(bonusIsland.cx - 1.5, 0, bonusIsland.cz); });
 
   function openYardShop() {
     if (!buildMode.active) setBuildMode(true);
@@ -4637,9 +4710,13 @@
   if (btnCloseShop) btnCloseShop.addEventListener('click', () => setBuildMode(false));
   if (btnClearLine) {
     btnClearLine.addEventListener('click', () => {
+      Array.from(reclaim.upperTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'upper');
+      });
       Array.from(reclaim.gridTiles.keys()).forEach((k) => {
         const [c, r] = k.split(',').map(Number);
-        removeGridTile(c, r);
+        removeGridTile(c, r, 'ground');
       });
       buildMode.inspectedCell = null;
       sfxMuxClick();
@@ -5126,7 +5203,8 @@
     if (e.code === 'KeyR' && buildMode.active && btnRotateTool) btnRotateTool.click();
     if (e.code === 'KeyF' && buildMode.active) {
       const pairs = { tdivert: 'tdivert_r', tdivert_r: 'tdivert', corner: 'corner_r', corner_r: 'corner', bridge_l: 'bridge_r', bridge_r: 'bridge_l' };
-      const inspTile = buildMode.inspectedCell ? reclaim.gridTiles.get(gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row)) : null;
+      const inspK = buildMode.inspectedCell ? gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row) : '';
+      const inspTile = buildMode.inspectedCell ? ((buildMode.inspectedCell.layer === 'upper' ? reclaim.upperTiles.get(inspK) : reclaim.gridTiles.get(inspK)) || reclaim.upperTiles.get(inspK) || reclaim.gridTiles.get(inspK)) : null;
       if (inspTile && pairs[inspTile.type]) {
         inspTile.type = pairs[inspTile.type];
         scene.remove(inspTile.group);
@@ -5156,10 +5234,33 @@
   canvas.addEventListener('contextmenu', (e) => {
     if (buildMode.active) e.preventDefault();
   });
+  canvas.addEventListener('wheel', (e) => {
+    if (!buildMode.active) return;
+    e.preventDefault();
+    const delta = Math.sign(e.deltaY) * 0.22;
+    buildMode.zoom = Math.max(0.95, Math.min(3.8, buildMode.zoom + delta));
+  }, { passive: false });
+
   canvas.addEventListener('pointerdown', (e) => {
     if (e.target.closest('#hud-chrome, .modal-overlay, #build-hud')) return;
     ensureAudio();
     if (buildMode.active) {
+      buildMode.touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      // Middle mouse, Shift+Left drag, or 2-finger touch -> pan / pinch-zoom camera!
+      if (e.button === 1 || (e.button === 0 && e.shiftKey) || buildMode.touchPts.size >= 2) {
+        e.preventDefault();
+        buildMode.panning = true;
+        buildMode.dragging = false;
+        buildMode.panLastX = e.clientX;
+        buildMode.panLastY = e.clientY;
+        if (buildMode.touchPts.size === 2) {
+          const pts = Array.from(buildMode.touchPts.values());
+          buildMode.pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          buildMode.panLastX = (pts[0].x + pts[1].x) * 0.5;
+          buildMode.panLastY = (pts[0].y + pts[1].y) * 0.5;
+        }
+        return;
+      }
       const cell = raycastYardCell(e.clientX, e.clientY);
       buildMode.hoverCell = cell;
       buildMode.dragging = true;
@@ -5179,6 +5280,32 @@
   });
   window.addEventListener('pointermove', (e) => {
     if (buildMode.active) {
+      if (buildMode.touchPts.has(e.pointerId)) {
+        buildMode.touchPts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      }
+      if (buildMode.panning) {
+        let cx = e.clientX, cy = e.clientY;
+        if (buildMode.touchPts.size === 2) {
+          const pts = Array.from(buildMode.touchPts.values());
+          const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+          if (buildMode.pinchDist > 10 && d > 10) {
+            buildMode.zoom = Math.max(0.95, Math.min(3.8, buildMode.zoom * (buildMode.pinchDist / d)));
+          }
+          buildMode.pinchDist = d;
+          cx = (pts[0].x + pts[1].x) * 0.5;
+          cy = (pts[0].y + pts[1].y) * 0.5;
+        }
+        const dx = cx - buildMode.panLastX;
+        const dy = cy - buildMode.panLastY;
+        buildMode.panLastX = cx;
+        buildMode.panLastY = cy;
+        const panScale = 0.042 * buildMode.zoom;
+        const wx = -(dx + dy) * panScale;
+        const wz = -(dy - dx) * panScale;
+        buildMode.camTarget.x = Math.max(bonusIsland.cx - 38, Math.min(bonusIsland.cx + 36, buildMode.camTarget.x + wx));
+        buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz));
+        return;
+      }
       const cell = raycastYardCell(e.clientX, e.clientY);
       buildMode.hoverCell = cell;
       updateBuildGhost();
@@ -5196,7 +5323,12 @@
     joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
   });
   function stopJoy(e) {
+    if (e && buildMode.touchPts) buildMode.touchPts.delete(e.pointerId);
     if (buildMode.dragging) { buildMode.dragging = false; buildMode.lastPaintKey = ''; }
+    if (!buildMode.touchPts || buildMode.touchPts.size === 0) {
+      buildMode.panning = false;
+      buildMode.pinchDist = 0;
+    }
     if (!joy.active || e.pointerId !== joy.id) return;
     joy.active = false; joy.dx = 0; joy.dy = 0;
     joyBase.style.display = 'none';
@@ -6418,7 +6550,7 @@
       if (state.comboTimer <= 0) { state.comboCount = 0; updateHUD(); }
     }
 
-    const targetZoom = titan.piloted ? 2.2 : stacker.piloted ? 1.85 : mech.piloted ? 1.32 : 1.0;
+    const targetZoom = buildMode.active ? buildMode.zoom : (titan.piloted ? 2.2 : stacker.piloted ? 1.85 : mech.piloted ? 1.32 : 1.0);
     if (Math.abs(currentZoom - targetZoom) > 0.002) {
       currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 4.5);
       applyCameraFrustum();
@@ -6445,8 +6577,9 @@
     if (buildMode.active && mag > 0.05) {
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
-      buildMode.camTarget.x = Math.max(bonusIsland.cx - 26, Math.min(bonusIsland.cx + 26, buildMode.camTarget.x + wx * 28 * dt));
-      buildMode.camTarget.z = Math.max(bonusIsland.cz - 22, Math.min(bonusIsland.cz + 22, buildMode.camTarget.z + wz * 28 * dt));
+      const panSpd = 26 * Math.max(0.8, buildMode.zoom * 0.65);
+      buildMode.camTarget.x = Math.max(bonusIsland.cx - 38, Math.min(bonusIsland.cx + 36, buildMode.camTarget.x + wx * panSpd * dt));
+      buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz * panSpd * dt));
     }
     const moving = !buildMode.active && !mech.boarding && !titan.boarding && mag > 0.05;
     if (moving) {
@@ -6679,10 +6812,7 @@
     camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 6.0);
     camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 6.0);
     camera.lookAt(camera.position.x - camOffset.x, 0, camera.position.z - camOffset.z);
-    if (buildMode.active && Math.abs(currentZoom - 1.72) > 0.02) {
-      currentZoom += (1.72 - currentZoom) * Math.min(1, dt * 5.0);
-      applyCameraFrustum();
-    }
+
 
     dirLight.position.set(player.pos.x + 18, 36, player.pos.z + 16);
     dirLight.target.position.set(player.pos.x, 0, player.pos.z);
@@ -7357,11 +7487,14 @@
     return picked;
   }
 
-  function isCellBackedUp(col, row, selfItem) {
-    const pile = reclaim.clogPiles.get(gridKey(col, row));
-    if (pile && pile.items.length >= CLOG_PILE_CAP) return true;
+  function isCellBackedUp(col, row, selfItem, elevated = false) {
+    if (!elevated) {
+      const pile = reclaim.clogPiles.get(gridKey(col, row));
+      if (pile && pile.items.length >= CLOG_PILE_CAP) return true;
+    }
     for (const other of reclaim.lineItems) {
       if (other === selfItem) continue;
+      if (!!other.elevated !== !!elevated) continue;
       if (other.col === col && other.row === row && (other.stalled || other.progress < 0.42)) return true;
     }
     return false;
@@ -7392,8 +7525,13 @@
     // 2. Move blocks across the 11x6 2D Conveyor Grid with REAL physical clogging & piles (NO magical teleporting!)
     for (let i = reclaim.lineItems.length - 1; i >= 0; i--) {
       const it = reclaim.lineItems[i];
-      const curTile = reclaim.gridTiles.get(gridKey(it.col, it.row));
-      const curBay = bayAtCell(it.col, it.row);
+      const cellK = gridKey(it.col, it.row);
+      const upperT = reclaim.upperTiles.get(cellK);
+      const groundT = reclaim.gridTiles.get(cellK);
+      const curTile = it.elevated
+        ? (upperT || (groundT && (groundT.type === 'ramp_down' || groundT.type === 'uturn') ? groundT : null))
+        : groundT;
+      const curBay = it.elevated ? null : bayAtCell(it.col, it.row);
 
       // Arrived directly at a Sorting Ring cell via conveyor (continuous flow — never stalls on a matching ring!)
       if (curBay) {
@@ -7498,7 +7636,7 @@
       const nextR = it.row + nd.dz;
 
       // Back-pressure check: if the cell ahead is backed up/clogged, pause near exit of this belt!
-      if (!divertToSideTray && it.progress >= 0.72 && isCellBackedUp(nextC, nextR, it)) {
+      if (!divertToSideTray && it.progress >= 0.72 && isCellBackedUp(nextC, nextR, it, nextElevated)) {
         it.stalled = true;
       } else {
         it.stalled = false;
@@ -7510,9 +7648,9 @@
       const nextCell = cellWorldPos(it.col + nd.dx, it.row + nd.dz);
       const p = Math.min(1, it.progress);
 
-      // Smooth vertical elevation interpolation (ground 0.88 <-> elevated bridge 2.15)
-      const yStart = (curTile.type === 'ramp_down') ? 2.15 : (curTile.type === 'ramp_up') ? 0.88 : (it.elevated ? 2.15 : 0.88);
-      const yEnd   = (curTile.type === 'ramp_up')   ? 2.15 : (curTile.type === 'ramp_down') ? 0.88 : (nextElevated ? 2.15 : 0.88);
+      // Smooth vertical elevation interpolation (ground 0.88 <-> high-clearance bridge 2.75)
+      const yStart = (curTile.type === 'ramp_down') ? 2.75 : (curTile.type === 'ramp_up') ? 0.88 : (it.elevated ? 2.75 : 0.88);
+      const yEnd   = (curTile.type === 'ramp_up')   ? 2.75 : (curTile.type === 'ramp_down') ? 0.88 : (nextElevated ? 2.75 : 0.88);
       const yLift  = yStart + (yEnd - yStart) * p;
 
       if (p < 0.5) {
