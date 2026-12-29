@@ -4067,12 +4067,20 @@
     return tile;
   }
 
+  function baySlotPosition(bay, idx, sc) {
+    const layer = Math.floor(idx / 4);
+    const slot = idx % 4;
+    const ox = slot % 2 === 0 ? -0.58 : 0.58;
+    const oz = slot < 2 ? -0.52 : 0.52;
+    return new THREE.Vector3(bay.pos.x + ox, 0.24 * sc + 0.14 + layer * (0.48 * sc), bay.pos.z + oz);
+  }
+
   function depositIntoReclaimBay(bay, kind, fromPos) {
     if (!bay || bay.items.length >= bay.qty) return false;
     const idx = bay.items.length;
     const mesh = createBitMesh(kind);
     const sc = Math.min(1.4, BIT_DEF[kind].scale || 1.0);
-    const dest = new THREE.Vector3(bay.pos.x + (idx === 0 ? -0.45 : 0.45), 0.24 * sc + 0.14, bay.pos.z);
+    const dest = baySlotPosition(bay, idx, sc);
     bay.items.push({ kind, mesh });
     launchFlyItem(mesh, fromPos, dest, 0.32, 2.2, () => {
       mesh.position.copy(dest);
@@ -4218,8 +4226,8 @@
       const wp = cellWorldPos(spec.col, spec.row);
       const def = BIT_DEF[spec.kind];
       createFloorPad(wp.x, wp.z, 2.0, 0x0f172a, def.color, spec.kind);
-      const lbl = createWorldLabel(new THREE.Vector3(wp.x, 2.1, wp.z - 2.1), `BAY ${spec.label}`, '0/2', 'gate');
-      reclaimBays.push({ col: spec.col, row: spec.row, num: spec.num, kind: spec.kind, labelText: spec.label, pos: wp, qty: 2, items: [], label: lbl });
+      const lbl = createWorldLabel(new THREE.Vector3(wp.x, 2.1, wp.z - 2.1), `BAY ${spec.label}`, '0/8', 'gate');
+      reclaimBays.push({ col: spec.col, row: spec.row, num: spec.num, kind: spec.kind, labelText: spec.label, pos: wp, qty: 8, items: [], label: lbl });
     });
     reclaim.yardLabel = createWorldLabel(
       new THREE.Vector3(bcx, 4.4, bcz + 15.5),
@@ -7444,13 +7452,15 @@
       gc.cable.position.y = -cLen / 2;
     }
 
-    // 4. Working Robots: manually walk to diverted T-Diverter trays OR Clog Piles, carry block in hands, and place into matching Bay (or carry to Spoil Pit)!
+    // 4. Working Robots: pick up diverted/clogged blocks that have an OPEN matching Laydown Bay and deliver straight to that bay!
+    // (Only clear pure scrap and0/xor0 from Clog Piles to Spoil Pit; never dump valid sorted blocks into Spoil Pit!)
     for (const mn of reclaim.minions) {
       if (!mn.carry) {
-        let targetPos = null, pickupSource = null, pickupTile = null, pickupIdx = -1, pickupPile = null;
+        let targetPos = null, pickupSource = null, pickupTile = null, pickupIdx = -1, pickupPile = null, pickupPileIdx = -1;
+        // Priority 1: T-Diverter side tray block that has an open destination bay
         for (const tile of reclaim.gridTiles.values()) {
           if (tile.type !== 'tdivert' || !tile.divertItems || tile.divertItems.length === 0) continue;
-          const idx = tile.divertItems.findIndex((e) => e.ready);
+          const idx = tile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
           if (idx >= 0) {
             const bDir = DIRS[(tile.dir + 1) % 4];
             targetPos = { x: tile.pos.x + bDir.dx * 3.1, z: tile.pos.z + bDir.dz * 3.1 };
@@ -7458,11 +7468,24 @@
             break;
           }
         }
+        // Priority 2: Clog Pile block that has an open destination bay
         if (!targetPos && reclaim.clogPiles.size > 0) {
           for (const pile of reclaim.clogPiles.values()) {
-            if (pile.items.some((e) => e.ready)) {
+            const idx = pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (idx >= 0) {
               targetPos = pile.pos;
-              pickupSource = 'clog'; pickupPile = pile;
+              pickupSource = 'clog'; pickupPile = pile; pickupPileIdx = idx;
+              break;
+            }
+          }
+        }
+        // Priority 3: Pure scrap (and0/xor0) sitting in a Clog Pile -> clear to Spoil Pit
+        if (!targetPos && reclaim.clogPiles.size > 0) {
+          for (const pile of reclaim.clogPiles.values()) {
+            const idx = pile.items.findIndex((e) => e.ready && (e.kind === 'and0' || e.kind === 'xor0'));
+            if (idx >= 0) {
+              targetPos = pile.pos;
+              pickupSource = 'clog'; pickupPile = pile; pickupPileIdx = idx;
               break;
             }
           }
@@ -7481,9 +7504,18 @@
               const e = pickupTile.divertItems.splice(pickupIdx, 1)[0];
               scene.remove(e.mesh);
               pickedKind = e.kind;
-            } else if (pickupSource === 'clog' && pickupPile) {
-              const e = popFromClogPile(pickupPile);
-              if (e) pickedKind = e.kind;
+            } else if (pickupSource === 'clog' && pickupPile && pickupPile.items[pickupPileIdx]) {
+              const e = pickupPile.items.splice(pickupPileIdx, 1)[0];
+              if (e && e.mesh) scene.remove(e.mesh);
+              pickedKind = e ? e.kind : null;
+              if (pickupPile.items.length === 0) {
+                if (pickupPile.label && pickupPile.label.el) pickupPile.label.el.remove();
+                const wIdx = worldLabels.indexOf(pickupPile.label);
+                if (wIdx >= 0) worldLabels.splice(wIdx, 1);
+                reclaim.clogPiles.delete(gridKey(pickupPile.col, pickupPile.row));
+              } else if (pickupPile.label) {
+                pickupPile.label.tNode.textContent = `CLOG PILE (${pickupPile.items.length})`;
+              }
             }
             if (pickedKind) {
               mn.carry = pickedKind;
@@ -7496,6 +7528,10 @@
           }
         }
       } else {
+        // Re-verify destination bay in case it filled while walking
+        if (mn.targetBay && mn.targetBay.items.length >= mn.targetBay.qty) {
+          mn.targetBay = findReclaimBayForKind(mn.carry);
+        }
         const destPos = mn.targetBay ? mn.targetBay.pos : reclaim.spoilPos;
         const d = dist2D(mn.pos, destPos);
         if (d > 1.85) {
@@ -7747,7 +7783,7 @@
         for (let k = 0; k < Math.min(cnt, bay.qty); k++) {
           const m = createBitMesh(bay.kind);
           const sc = Math.min(1.4, BIT_DEF[bay.kind].scale || 1.0);
-          m.position.set(bay.pos.x + (k === 0 ? -0.45 : 0.45), 0.24 * sc + 0.14, bay.pos.z);
+          m.position.copy(baySlotPosition(bay, k, sc));
           scene.add(m);
           bay.items.push({ kind: bay.kind, mesh: m });
         }
