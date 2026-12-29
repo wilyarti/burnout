@@ -2745,7 +2745,8 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   flex-shrink: 0;
 }
 
-.mt-course-dot {
+.mt-course-dot,
+.mt-cdot {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2761,27 +2762,43 @@ details.mt-addr-details[open] .mt-addr-sum-val {
   flex-shrink: 0;
 }
 
-.mt-course-dot:hover {
+.mt-course-dot:hover,
+.mt-cdot:hover {
   border-color: var(--nk-accent);
   color: var(--nk-accent);
 }
 
-.mt-course-dot.is-done {
+.mt-course-dot.is-done,
+.mt-cdot.is-done {
   background: var(--nk-ok-bg);
   color: var(--nk-ok);
   border-color: var(--nk-ok);
 }
 
-.mt-course-dot.is-cur {
+.mt-course-dot.is-cur,
+.mt-cdot.is-cur {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-color: var(--nk-accent-border);
   font-weight: 700;
 }
 
-.mt-course-dot.is-done.is-cur {
+.mt-course-dot.is-done.is-cur,
+.mt-cdot.is-done.is-cur {
   border-bottom: 3px solid var(--nk-ok);
 }
+
+.mt-cdot.is-locked {
+  opacity: 0.52;
+}
+
+.rf-hw-stage-strip {
+  padding: 6px 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--nk-border);
+  background: var(--nk-subhead);
+}
+
 
 .mt-course-ptitle {
   font-size: 13px;

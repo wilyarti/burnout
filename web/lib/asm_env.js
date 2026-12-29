@@ -413,7 +413,7 @@ export class AsmEnv {
 
   blitToCanvas(canvasEl, flags = 0) {
     const ex = this.ex;
-    const cssWidth = Math.max(280, Math.floor(canvasEl.clientWidth || canvasEl.parentElement?.clientWidth || 360));
+    const cssWidth = Math.max(280, Math.floor(canvasEl.parentElement?.clientWidth || canvasEl.clientWidth || 360));
     const cmdCount = ex.asm_env_build_frame(cssWidth, flags | 0);
     const cssHeight = Math.max(120, ex.asm_env_frame_height());
     const dpr = Math.min(3, (typeof window !== 'undefined' ? window.devicePixelRatio : 1) || 1);
@@ -424,7 +424,7 @@ export class AsmEnv {
       canvasEl.width = backingW;
       canvasEl.height = backingH;
     }
-    canvasEl.style.width = `${cssWidth}px`;
+    canvasEl.style.width = '100%';
     canvasEl.style.height = `${cssHeight}px`;
 
     const ctx = canvasEl.getContext('2d');
