@@ -6,9 +6,9 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261229.335';
-import { createMemTreeController } from './refresh_memtree.js?v=20261229.337';
-import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.335';
-import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261229.337';
+import { createMemTreeController } from './refresh_memtree.js?v=20261229.344';
+import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.344';
+import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261229.344';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261229.343';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
@@ -5444,6 +5444,7 @@ async function boot() {
       if (workspace) workspace.closeOverlay();
       else { const m = $('rf-adv-lab'); if (m) m.hidden = true; }
     },
+    onCloudSave: () => queueCloudSave(),
     onRewardBytes: (bytes, label) => {
       const bonus = Math.max(0, Number(bytes) || 0);
       if (bonus > 0 && ex && typeof ex.rf_bank_power === 'function') {
@@ -5459,6 +5460,7 @@ async function boot() {
     },
   });
   $('rf-adv-lab-btn')?.addEventListener('click', () => advLab.open());
+  if (location.hash === '#adv-lab') setTimeout(() => advLab.open(), 120);
   $('rf-i2c-close').addEventListener('click', closeI2c);
   $('rf-i2c').addEventListener('click', (e) => { if (e.target === $('rf-i2c')) closeI2c(); });
   for (const b of $('rf-i2c-modes').querySelectorAll('button')) {
