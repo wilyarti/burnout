@@ -1397,6 +1397,28 @@
     );
     emitter.position.set(-0.45, 0.88, -0.45); emitter.castShadow = true;
     g.add(emitter);
+
+    // Laser-Grid Slicer Arch over output tray
+    const pylonMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.6 });
+    const pylonL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.65, 0.16), pylonMat);
+    pylonL.position.set(1.15, 0.82, -0.85);
+    const pylonR = pylonL.clone();
+    pylonR.position.set(1.15, 0.82, 0.85);
+    const crossBar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 1.88), pylonMat);
+    crossBar.position.set(1.15, 1.64, 0);
+    const laserMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72 });
+    const laserBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.66), laserMat);
+    laserBar.position.set(1.15, 1.05, 0);
+    const laserBeam = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.64, 0.85),
+      new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false })
+    );
+    laserBeam.rotation.y = Math.PI / 2;
+    laserBeam.position.set(1.15, 0.75, 0);
+    g.add(pylonL, pylonR, crossBar, laserBar, laserBeam);
+    g.userData.laserBar = laserBar;
+    g.userData.laserBeam = laserBeam;
+    g.userData.laserPhase = (x * 0.3 + z * 0.7);
     scene.add(g);
     return g;
   }
@@ -2747,12 +2769,62 @@
     const lbl = createWorldLabel(new THREE.Vector3(x, 2.55, z - 1.0), 'CPU ORDER', 'Loading...', 'portal');
     const model = createShipDockModel(x, z, vehicleType);
     const pad = createFloorPad(x, z - 0.8, 2.0, 0x0f766e, 0x34d399);
+    const fillRing = createVehicleFillRing(x, z + 2.0);
     shipDocks.push({
       islandId, vehicleType,
       pos: new THREE.Vector3(x, 0, z),
       dropPos: new THREE.Vector3(x, 0, z - 0.8),
-      label: lbl, model, pad,
+      label: lbl, model, pad, fillRing,
     });
+  }
+
+  function createVehicleFillRing(x, z) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 160; canvas.height = 160;
+    const ctx = canvas.getContext('2d');
+    const tex = new THREE.CanvasTexture(canvas);
+    const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(2.4, 2.4, 1);
+    sprite.position.set(x, 4.3, z);
+    sprite.renderOrder = 12;
+    scene.add(sprite);
+
+    const draw = (prog, qty, visible = true, color = '#22c55e') => {
+      sprite.visible = visible;
+      if (!visible) return;
+      const frac = qty > 0 ? Math.max(0, Math.min(1, prog / qty)) : 1;
+      ctx.clearRect(0, 0, 160, 160);
+      // Dark pill badge background
+      ctx.beginPath();
+      ctx.arc(80, 80, 62, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+      ctx.fill();
+      // Track ring
+      ctx.beginPath();
+      ctx.arc(80, 80, 52, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+      ctx.lineWidth = 14;
+      ctx.stroke();
+      // Progress arc
+      if (frac > 0.001) {
+        ctx.beginPath();
+        ctx.arc(80, 80, 52, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+        ctx.strokeStyle = frac >= 1 ? '#facc15' : color;
+        ctx.lineWidth = 14;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+      // Label text
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 34px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(qty > 0 ? `${prog}/${qty}` : '✓', 80, 82);
+      tex.needsUpdate = true;
+    };
+    draw(0, 1, false);
+    return { sprite, draw };
   }
 
   function shippedCount(kinds) {
@@ -2777,6 +2849,14 @@
       const c = getActiveContract(d.islandId);
       const veh = d.model && d.model.vehicle;
       const vehAway = veh && veh.state !== 'docked';
+      if (d.fillRing) {
+        if (!isl.unlocked || vehAway || !c) {
+          d.fillRing.draw(0, 0, false);
+        } else {
+          const targetDef = BIT_DEF[c.accept[0]];
+          d.fillRing.draw(isl.contractProg, c.qty, true, targetDef ? targetDef.hex : '#22c55e');
+        }
+      }
       if (vehAway) {
         const vName = VEHICLE_LABELS[d.vehicleType] || 'TRANSPORT';
         d.label.tNode.textContent = veh.state === 'departing' ? `${vName} DEPARTING...` : `${vName} RETURNING...`;
@@ -3867,6 +3947,133 @@
     });
   }
 
+  const cashBundles = [];
+  const buildBursts = [];
+  const slamAnims = [];
+  const clawGantries = [];
+  const billGeo = new THREE.BoxGeometry(0.68, 0.2, 0.38);
+  const billMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x15803d, emissiveIntensity: 0.28, roughness: 0.35 });
+  const billBandGeo = new THREE.BoxGeometry(0.18, 0.22, 0.4);
+  const billBandMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.4 });
+
+  function createCashBundleMesh() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(billGeo, billMat);
+    const band = new THREE.Mesh(billBandGeo, billBandMat);
+    g.add(body, band);
+    return g;
+  }
+
+  function spawnCashPileBundle(originPos, amount) {
+    // Stack neatly in a 3x3 physical green cash pile beside the dock
+    const pileBaseX = originPos.x + 2.85;
+    const pileBaseZ = originPos.z - 1.1;
+    const nearbyCount = cashBundles.filter((b) => !b.vacuuming && Math.hypot(b.pos.x - pileBaseX, b.pos.z - pileBaseZ) < 2.8).length;
+    const col = nearbyCount % 3;
+    const row = Math.floor(nearbyCount / 3) % 3;
+    const layer = Math.floor(nearbyCount / 9);
+    const tx = pileBaseX + (col - 1) * 0.76;
+    const tz = pileBaseZ + (row - 1) * 0.46;
+    const ty = 0.14 + layer * 0.22;
+
+    const mesh = createCashBundleMesh();
+    mesh.position.copy(originPos);
+    scene.add(mesh);
+    const entry = {
+      mesh,
+      value: amount,
+      pos: new THREE.Vector3(tx, ty, tz),
+      age: 0,
+      ready: false,
+      vacuuming: false,
+      vacT: 0,
+      vacStart: new THREE.Vector3(),
+    };
+    cashBundles.push(entry);
+    launchFlyItem(mesh, new THREE.Vector3(originPos.x, 1.1, originPos.z), new THREE.Vector3(tx, ty, tz), 0.24, 1.5, () => {
+      mesh.position.set(tx, ty, tz);
+      mesh.rotation.set(0, (Math.random() - 0.5) * 0.14, 0);
+      entry.ready = true;
+    });
+  }
+
+  function spawnBuildBurst(pos) {
+    const g = new THREE.Group();
+    g.position.set(pos.x, 0.05, pos.z);
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.75, 2.25, 11.5, 16, 1, true),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false })
+    );
+    pillar.position.y = 5.75;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(1.2, 2.1, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.08;
+    const sparks = [];
+    const sparkGeo = new THREE.BoxGeometry(0.24, 0.24, 0.24);
+    const sparkMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+    for (let i = 0; i < 8; i++) {
+      const sp = new THREE.Mesh(sparkGeo, sparkMat);
+      const ang = (i / 8) * Math.PI * 2;
+      sp.userData = { vx: Math.cos(ang) * 4.5, vy: 6.5 + Math.random() * 3.5, vz: Math.sin(ang) * 4.5 };
+      sp.position.set(Math.cos(ang) * 0.8, 0.6, Math.sin(ang) * 0.8);
+      g.add(sp);
+      sparks.push(sp);
+    }
+    g.add(pillar, ring);
+    scene.add(g);
+    buildBursts.push({ group: g, pillar, ring, sparks, t: 0, dur: 0.68 });
+
+    // Slam-in squash-and-stretch bounce on newly unlocked machines near this pad
+    machines.forEach((m) => {
+      if (m.unlocked && m.model && dist2D(m.pos, pos) < 8.5) {
+        slamAnims.push({ obj: m.model, baseY: m.model.position.y, t: 0, dur: 0.42 });
+      }
+    });
+  }
+
+  function createOverheadClawGantry(x, z, slabColor = 0x38bdf8) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.5 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+    // Twin A-frame uprights + top beam spanning water edge to spawner
+    const legL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 7.2, 0.45), frameMat);
+    legL.position.set(-4.2, 3.6, 0); legL.castShadow = true;
+    const legR = legL.clone(); legR.position.set(3.2, 3.6, 0);
+    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(8.2, 0.55, 0.65), frameMat);
+    topBeam.position.set(-0.5, 7.2, 0);
+    const trolley = new THREE.Group();
+    trolley.position.set(-3.2, 6.8, 0);
+    const cart = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.9), darkMat);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 6), darkMat);
+    cable.position.y = -1.2;
+    const clawHead = new THREE.Group();
+    clawHead.position.y = -2.4;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.4, 8), frameMat);
+    const jawL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.42), darkMat);
+    jawL.position.set(-0.48, -0.42, 0); jawL.rotation.z = 0.22;
+    const jawR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.95, 0.42), darkMat);
+    jawR.position.set(0.48, -0.42, 0); jawR.rotation.z = -0.22;
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(1.15, 0.55, 0.82),
+      new THREE.MeshStandardMaterial({ color: slabColor, emissive: slabColor, emissiveIntensity: 0.45, roughness: 0.25 })
+    );
+    slab.position.y = -0.62;
+    clawHead.add(hub, jawL, jawR, slab);
+    trolley.add(cart, cable, clawHead);
+    g.add(legL, legR, topBeam, trolley);
+    scene.add(g);
+    clawGantries.push({ group: g, trolley, cable, clawHead, jawL, jawR, slab, t: Math.random() * 6 });
+  }
+
+  // Place iconic Overhead Claw-Grabber Gantries on LVL 1 (Raw 0 Slicer), LVL 3 (Adder Feed), and Bonus LVL 10 (Reclaim Unloader)
+  createOverheadClawGantry(ISLANDS[0].cx - 7.5, ISLANDS[0].cz - 5.5, 0x38bdf8);
+  createOverheadClawGantry(ISLANDS[2].cx - 9.5, ISLANDS[2].cz - 6.5, 0xf97316);
+  createOverheadClawGantry(ISLANDS[9].cx + 21.0, ISLANDS[9].cz - 14.0, 0x2dd4bf);
+
   function addCash(rawAmount, worldPos, isScrap = false) {
     if (isScrap) {
       state.cash += rawAmount;
@@ -3879,6 +4086,12 @@
     state.comboTimer = 2.2;
     const comboMult = 1 + (state.comboCount >= 3 ? (state.comboCount - 2) * 0.08 : 0);
     const earned = Math.max(1, Math.round(rawAmount * globalMult() * comboMult));
+    const nearPlayer = worldPos && player && player.pos && dist2D(worldPos, player.pos) < 26;
+    if (nearPlayer && cashBundles.length < 36) {
+      spawnCashPileBundle(worldPos, earned);
+      sfxCoin(state.comboCount, worldPos);
+      return;
+    }
     state.cash += earned;
     state.totalEarned += earned;
     sfxCoin(state.comboCount, worldPos);
@@ -4326,17 +4539,22 @@
     const baseBackZ = actor.pos.z - Math.cos(actor.rotY) * 0.68;
     let prevX = baseBackX, prevZ = baseBackZ;
     let yAcc = 1.08;
-    for (let i = 0; i < actor.stack.length; i++) {
+    const n = actor.stack.length;
+    for (let i = 0; i < n; i++) {
       const it = actor.stack[i];
       const sc = BIT_DEF[it.kind].scale || 1.0;
-      const alpha = 1 - Math.exp(-Math.max(7.5, 22 - i * 0.85) * dt);
+      // Progressive inertia lag: higher blocks curve more noticeably on turns and spring back cleanly on stop!
+      const followRate = Math.max(5.2, 23 - i * 1.15);
+      const alpha = 1 - Math.exp(-followRate * dt);
       it.x += (prevX - it.x) * alpha;
       it.z += (prevZ - it.z) * alpha;
+      const dx = prevX - it.x;
+      const dz = prevZ - it.z;
       it.mesh.position.set(it.x, yAcc, it.z);
       yAcc += 0.48 * sc;
       it.mesh.rotation.y = actor.rotY;
-      it.mesh.rotation.z = (prevX - it.x) * -0.45;
-      it.mesh.rotation.x = (prevZ - it.z) * 0.45;
+      it.mesh.rotation.z = Math.max(-0.55, Math.min(0.55, dx * -0.78));
+      it.mesh.rotation.x = Math.max(-0.55, Math.min(0.55, dz * 0.78));
       prevX = it.x; prevZ = it.z;
     }
   }
@@ -4787,13 +5005,15 @@
             sfxCoin(2);
             updateHUD();
 
-            const coin = new THREE.Mesh(coinGeo, coinMat);
-            launchFlyItem(coin, new THREE.Vector3(actor.pos.x, isMech ? 2.2 : 1.2, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.2, pad.pos.z), 0.18, 1.45, () => scene.remove(coin));
+            const bill = createCashBundleMesh();
+            bill.scale.setScalar(0.85);
+            launchFlyItem(bill, new THREE.Vector3(actor.pos.x, isMech ? 2.4 : 1.35, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.22, pad.pos.z), 0.19, 1.75, () => scene.remove(bill));
 
             if (pad.paid >= pad.cost) {
               sfxUnlock();
               if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
               pad.onUnlock();
+              spawnBuildBurst(pad.pos);
             }
             break;
           }
@@ -5798,6 +6018,136 @@
       lbl.el.style.display = 'block';
       lbl.el.style.left = `${sc.x}px`;
       lbl.el.style.top = `${sc.y}px`;
+    }
+
+    // Vacuum physical cash bundles into player (or auto-bank after 20s so idle income is never lost)
+    for (let i = cashBundles.length - 1; i >= 0; i--) {
+      const b = cashBundles[i];
+      b.age += dt;
+      if (!b.ready) continue;
+      if (!b.vacuuming) {
+        const dPlayer = dist2D(b.pos, player.pos);
+        if (dPlayer < 4.4 || b.age > 20.0) {
+          b.vacuuming = true;
+          b.vacT = 0;
+          b.vacStart.copy(b.mesh.position);
+        } else {
+          b.mesh.position.y = b.pos.y + Math.sin(now * 0.005 + i) * 0.05;
+        }
+      } else {
+        b.vacT += dt / 0.22;
+        const p = Math.min(1, b.vacT);
+        const e = p * p;
+        b.mesh.position.set(
+          b.vacStart.x + (player.pos.x - b.vacStart.x) * e,
+          b.vacStart.y + (1.4 - b.vacStart.y) * e + Math.sin(p * Math.PI) * 1.15,
+          b.vacStart.z + (player.pos.z - b.vacStart.z) * e
+        );
+        b.mesh.rotation.y += dt * 14;
+        if (p >= 1) {
+          scene.remove(b.mesh);
+          cashBundles.splice(i, 1);
+          state.cash += b.value;
+          state.totalEarned += b.value;
+          sfxCoin(Math.min(8, state.comboCount + 1), player.pos);
+          spawnFloatText(new THREE.Vector3(player.pos.x, 2.3, player.pos.z), `+$${b.value.toLocaleString()}`, '#4ade80');
+          updateHUD();
+        }
+      }
+    }
+
+    // Animate Laser-Grid Slicer beams on spawners
+    for (let i = 0; i < spawners.length; i++) {
+      const sm = spawners[i].model;
+      if (sm && sm.userData && sm.userData.laserBar) {
+        const sweep = Math.sin(now * 0.0055 + sm.userData.laserPhase) * 0.42;
+        sm.userData.laserBar.position.y = 0.92 + sweep;
+        sm.userData.laserBeam.material.opacity = 0.16 + Math.abs(Math.cos(now * 0.009 + sm.userData.laserPhase)) * 0.22;
+      }
+    }
+
+    // Animate Overhead Claw-Grabber Gantries (reach -> dip -> grab slab -> carry over laser slicer -> release)
+    for (let i = 0; i < clawGantries.length; i++) {
+      const c = clawGantries[i];
+      c.t = (c.t + dt) % 5.6;
+      const t = c.t;
+      if (t < 1.2) {
+        // Dip down over water/intake & open jaws
+        const k = t / 1.2;
+        c.trolley.position.x = -3.4;
+        c.clawHead.position.y = -2.2 - Math.sin(k * Math.PI) * 2.2;
+        c.slab.visible = k > 0.55;
+        c.jawL.rotation.z = k > 0.55 ? 0.12 : 0.42;
+        c.jawR.rotation.z = k > 0.55 ? -0.12 : -0.42;
+      } else if (t < 2.8) {
+        // Swing slab across gantry beam toward laser slicer
+        const k = (t - 1.2) / 1.6;
+        c.trolley.position.x = -3.4 + k * 5.2;
+        c.clawHead.position.y = -2.2;
+        c.slab.visible = true;
+        c.jawL.rotation.z = 0.12; c.jawR.rotation.z = -0.12;
+      } else if (t < 3.9) {
+        // Drop slab into laser slicer & open claws
+        const k = (t - 2.8) / 1.1;
+        c.trolley.position.x = 1.8;
+        c.clawHead.position.y = -2.2 - Math.sin(k * Math.PI) * 1.4;
+        c.slab.visible = k < 0.45;
+        c.jawL.rotation.z = k < 0.45 ? 0.12 : 0.46;
+        c.jawR.rotation.z = k < 0.45 ? -0.12 : -0.46;
+      } else {
+        // Return trolley to pickup side
+        const k = (t - 3.9) / 1.7;
+        c.trolley.position.x = 1.8 - k * 5.2;
+        c.clawHead.position.y = -2.2;
+        c.slab.visible = false;
+      }
+      const cLen = Math.max(0.6, Math.abs(c.clawHead.position.y));
+      c.cable.scale.y = cLen / 2.4;
+      c.cable.position.y = -cLen / 2;
+    }
+
+    // Animate Golden Construction Light-Beam Bursts
+    for (let i = buildBursts.length - 1; i >= 0; i--) {
+      const bb = buildBursts[i];
+      bb.t += dt / bb.dur;
+      const p = Math.min(1, bb.t);
+      bb.pillar.scale.set(1 - p * 0.85, 1 + p * 0.25, 1 - p * 0.85);
+      bb.pillar.material.opacity = (1 - p) * 0.72;
+      bb.ring.scale.setScalar(1 + p * 2.4);
+      bb.ring.material.opacity = (1 - p) * 0.9;
+      bb.sparks.forEach((sp) => {
+        sp.position.x += sp.userData.vx * dt;
+        sp.position.y += sp.userData.vy * dt;
+        sp.position.z += sp.userData.vz * dt;
+        sp.userData.vy -= 14 * dt;
+        sp.scale.setScalar(Math.max(0.01, 1 - p));
+      });
+      if (p >= 1) {
+        scene.remove(bb.group);
+        buildBursts.splice(i, 1);
+      }
+    }
+
+    // Animate Slam-In Squash-and-Stretch Bounces
+    for (let i = slamAnims.length - 1; i >= 0; i--) {
+      const sa = slamAnims[i];
+      sa.t += dt / sa.dur;
+      const p = Math.min(1, sa.t);
+      if (p < 0.55) {
+        const drop = 1 - Math.pow(p / 0.55, 2);
+        sa.obj.position.y = sa.baseY + drop * 3.4;
+        sa.obj.scale.set(0.92, 1.12, 0.92);
+      } else {
+        const b = (p - 0.55) / 0.45;
+        const squash = Math.sin(b * Math.PI) * 0.2;
+        sa.obj.position.y = sa.baseY;
+        sa.obj.scale.set(1 + squash, 1 - squash * 0.85, 1 + squash);
+      }
+      if (p >= 1) {
+        sa.obj.position.y = sa.baseY;
+        sa.obj.scale.set(1, 1, 1);
+        slamAnims.splice(i, 1);
+      }
     }
 
     // Update BONUS LVL 10: THE RECLAIM YARD (FIFO Unloader, IF/ELSE Tilt-Tray, Bitwise Fixer, Crane, Forklift, Labourer)
