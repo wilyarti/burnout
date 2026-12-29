@@ -3762,11 +3762,19 @@
   }
 
   const MODULE_SHOP_DEFS = [
-    { type: 'straight', name: 'STRAIGHT BELT',   cost: 1200, color: 0x38bdf8, hex: '#38bdf8', desc: 'Carries blocks straight in its arrow direction (press R to rotate).' },
-    { type: 'corner',   name: 'CORNER BELT',     cost: 1600, color: 0x60a5fa, hex: '#60a5fa', desc: '90° curved turn to route conveyors down toward the Laydown Bays.' },
-    { type: 'bridge',   name: 'BRIDGE OVERPASS', cost: 2800, color: 0xf59e0b, hex: '#f59e0b', desc: 'Elevated overpass so two crossing belt lines pass cleanly over/under each other.' },
-    { type: 'tdivert',  name: 'T-DIVERTER GATE', cost: 3800, color: 0x2dd4bf, hex: '#2dd4bf', desc: 'Programmable bitwise T-junction! Routes TRUE out the branch (to belt or pickup tray) without changing block value.' },
-    { type: 'minion',   name: 'WORKING ROBOT',   cost: 10000, color: 0x34d399, hex: '#34d399', desc: 'Hires a yard robot that manually carries diverted blocks from T-trays into the matching Laydown Bays!' },
+    { type: 'straight',  name: 'STRAIGHT BELT',    cost: 1200,  color: 0x38bdf8, hex: '#38bdf8', desc: 'Ground belt carrying blocks straight along its arrows (R to rotate).' },
+    { type: 'corner',    name: 'SHARP BEND ↶ L',   cost: 1600,  color: 0x60a5fa, hex: '#60a5fa', desc: 'Ground 90° sharp LEFT turn. Yellow arrow shows exact exit direction.' },
+    { type: 'corner_r',  name: 'SHARP BEND ↷ R',   cost: 1600,  color: 0x818cf8, hex: '#818cf8', desc: 'Ground 90° sharp RIGHT turn. Yellow arrow shows exact exit direction.' },
+    { type: 'uturn',     name: '180° HAIRPIN ↩',   cost: 2400,  color: 0xc084fc, hex: '#c084fc', desc: '180° U-turn adapter! Loops blocks 180° back onto an elevated bridge (or back down).' },
+    { type: 'ramp_up',   name: 'BRIDGE RAMP UP ↗', cost: 2200,  color: 0xfbbf24, hex: '#fbbf24', desc: 'Adapter ramp lifting ground belts smoothly up onto elevated Bridge level.' },
+    { type: 'ramp_down', name: 'BRIDGE RAMP DN ↘', cost: 2200,  color: 0xf97316, hex: '#f97316', desc: 'Adapter ramp lowering elevated Bridge lines smoothly back to ground belts.' },
+    { type: 'bridge',    name: 'ELEV. BRIDGE —',   cost: 2800,  color: 0xf59e0b, hex: '#f59e0b', desc: 'Elevated straight overpass (connect with Ramp UP/DN). Ground belts pass underneath!' },
+    { type: 'bridge_l',  name: 'ELEV. BEND ↶ L',   cost: 3000,  color: 0xeab308, hex: '#eab308', desc: 'Elevated 90° LEFT bridge bend on stilts (ground belts pass underneath).' },
+    { type: 'bridge_r',  name: 'ELEV. BEND ↷ R',   cost: 3000,  color: 0xd97706, hex: '#d97706', desc: 'Elevated 90° RIGHT bridge bend on stilts (ground belts pass underneath).' },
+    { type: 'tdivert',   name: 'T-DIVERTER GATE',  cost: 3800,  color: 0x2dd4bf, hex: '#2dd4bf', desc: 'Programmable bitwise T-junction! Routes TRUE out the yellow branch without altering value.' },
+    { type: 'minion',        name: 'WORKING ROBOT',    cost: 10000, color: 0x34d399, hex: '#34d399', desc: 'Walks on foot carrying 1 block from T-trays or Clog Piles into open Laydown Bays.' },
+    { type: 'yard_forklift', name: 'YARD FORKLIFT',    cost: 25000, color: 0xfacc15, hex: '#facc15', desc: 'Fast heavy forklift! Carries 3 blocks at once from Clog Piles/trays to Bays (or Pile → Funnel).' },
+    { type: 'yard_drone',    name: 'SORTING DRONE',    cost: 45000, color: 0x38bdf8, hex: '#38bdf8', desc: 'Flies OVER conveyors & mountains! Air-lifts 2 blocks at once from Clogs/Pile to Bays or Funnel.' },
   ];
 
   // 11 cols x 6 rows 2D Yard Grid mapped 1-to-1 onto Bonus LVL 10 3D coordinates!
@@ -3812,7 +3820,11 @@
     gridTiles: new Map(), // "col,row" -> { col, row, type, dir, rule, group, label, divertItems }
     clogPiles: new Map(), // "col,row" -> { col, row, pos, items: [{ kind, mesh, ready }], label }
     minions: [],
+    forklifts: [],
+    drones: [],
     feedTimer: 0,
+    incomingTimer: 0,
+    liveDeliveries: 0,
     pileSeeded: false,
     shopCooldown: 0,
     grabCrane: {
@@ -3867,22 +3879,22 @@
   function pileSlotPosition(idx) {
     let rem = idx;
     let layer = 0;
-    while (layer < 12) {
-      const r = Math.max(1, 5 - Math.floor(layer * 0.62));
-      const perRing = layer === 0 ? 34 : Math.max(6, Math.round(r * 6.5));
+    while (layer < 22) {
+      const r = Math.max(0.8, 5.4 - layer * 0.34);
+      const perRing = layer === 0 ? 40 : Math.max(5, Math.round(r * 6.8));
       if (rem < perRing) {
         const ringFrac = (rem / perRing) * Math.PI * 2 + layer * 0.65;
-        const rad = (layer === 0 ? (rem % 3) * 1.4 + 1.0 : r * 0.85) * (0.75 + ((rem * 37) % 10) * 0.03);
+        const rad = (layer === 0 ? (rem % 4) * 1.15 + 0.9 : r * 0.88) * (0.76 + ((rem * 37) % 10) * 0.028);
         return new THREE.Vector3(
           reclaim.pilePos.x + Math.cos(ringFrac) * rad,
-          0.32 + layer * 0.54,
+          0.32 + layer * 0.52,
           reclaim.pilePos.z + Math.sin(ringFrac) * rad
         );
       }
       rem -= perRing;
       layer += 1;
     }
-    return new THREE.Vector3(reclaim.pilePos.x, 4.8 + (idx % 4) * 0.4, reclaim.pilePos.z);
+    return new THREE.Vector3(reclaim.pilePos.x, 11.4 + (idx % 6) * 0.42, reclaim.pilePos.z);
   }
 
   function addBlockToGiantPile(kind, animateFrom = null) {
@@ -3904,13 +3916,39 @@
     if (reclaim.pileLabel) reclaim.pileLabel.sNode.textContent = `${reclaim.pileItems.length} blocks & scrap in mountain!`;
   }
 
+  function totalClogCount() {
+    let n = 0;
+    for (const pile of reclaim.clogPiles.values()) n += pile.items.length;
+    return n;
+  }
+
+  function checkReclaimPass() {
+    const filledCount = reclaimBays.filter((b) => b.items.length >= b.qty).length;
+    const backlogRem = reclaim.pileItems.length + totalClogCount();
+    ISLANDS[9].contractProg = filledCount;
+    if (reclaim.yardLabel) {
+      reclaim.yardLabel.tNode.textContent = `SORTING YARD (${filledCount}/${reclaimBays.length} BAYS · PILE ${reclaim.pileItems.length} · CLOGS ${totalClogCount()})`;
+      reclaim.yardLabel.sNode.textContent = backlogRem > 15
+        ? `Clear backlog + clogs ≤ 15 while keeping up with LIVE output!`
+        : `Backlog under control! Fill remaining bays (${filledCount}/${reclaimBays.length})!`;
+    }
+    if (filledCount >= reclaimBays.length && backlogRem <= 15 && !state.bonusComplete) {
+      state.bonusComplete = true;
+      ISLANDS[9].mastered = true;
+      sfxBridgeOpen();
+      spawnFloatText(new THREE.Vector3(bonusIsland.cx, 5.5, bonusIsland.cz + 8), '★ SORTING YARD PASSED! BACKLOG CLEARED & LIVE OUTPUT MASTERED! ★', '#2dd4bf');
+      saveGameStateBPN1();
+    }
+  }
+
   function seedGiantPile() {
     if (reclaim.pileSeeded) return;
     reclaim.pileSeeded = true;
     const pool = [...state.shippingLog];
     const mix = ['0', 'and0', '1', '1', 'num2', 'num2', 'num4', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb', 'xor0'];
-    while (pool.length < 115) pool.push(mix[pool.length % mix.length]);
-    for (let i = 0; i < Math.min(135, pool.length); i++) addBlockToGiantPile(pool[i], null);
+    while (pool.length < 185) pool.push(mix[pool.length % mix.length]);
+    for (let i = 0; i < Math.min(260, pool.length); i++) addBlockToGiantPile(pool[i], null);
+    checkReclaimPass();
   }
 
   function findReclaimBayForKind(kind) {
@@ -3951,9 +3989,9 @@
     const arrowHex = isGhost ? (ghostValid ? 0xfef08a : 0xfca5a5) : 0x67e8f9;
 
     if (type === 'bridge') {
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 2.2), colMat);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.28, 2.2), colMat);
       deck.position.y = 1.65; deck.castShadow = !isGhost;
-      const track = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.14, 1.65), beltMat);
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.14, 1.65), beltMat);
       track.position.y = 1.82;
       const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.28), darkMat);
       post1.position.set(-1.9, 0.82, -0.95);
@@ -3961,22 +3999,79 @@
       const post3 = post1.clone(); post3.position.set(-1.9, 0.82, 0.95);
       const post4 = post1.clone(); post4.position.set(1.9, 0.82, 0.95);
       g.add(deck, track, post1, post2, post3, post4);
-      // Local -X is forward flow direction (for dir=0 W, rotY=0)
-      addChevronArrow(g, -0.65, 1.93, 0, 0, 0xfde047, 1.0);
-      addChevronArrow(g,  0.65, 1.93, 0, 0, 0xfde047, 1.0);
-    } else if (type === 'corner') {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.38, 3.8), darkMat);
+      addChevronArrow(g, -0.75, 1.93, 0, 0, 0xfde047, 1.0);
+      addChevronArrow(g,  0.75, 1.93, 0, 0, 0xfde047, 1.0);
+    } else if (type === 'bridge_l' || type === 'bridge_r') {
+      const signZ = type === 'bridge_l' ? 1 : -1;
+      const deckA = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 2.2), colMat);
+      deckA.position.set(0.65, 1.65, 0); deckA.castShadow = !isGhost;
+      const deckB = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 3.2), colMat);
+      deckB.position.set(0, 1.65, 0.65 * signZ); deckB.castShadow = !isGhost;
+      const trkA = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 1.65), beltMat);
+      trkA.position.set(0.65, 1.82, 0);
+      const trkB = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 3.1), beltMat);
+      trkB.position.set(0, 1.82, 0.65 * signZ);
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.28), darkMat);
+      p1.position.set(1.9, 0.82, -0.95);
+      const p2 = p1.clone(); p2.position.set(1.9, 0.82, 0.95);
+      const p3 = p1.clone(); p3.position.set(-0.95, 0.82, 1.9 * signZ);
+      const p4 = p1.clone(); p4.position.set(0.95, 0.82, 1.9 * signZ);
+      g.add(deckA, deckB, trkA, trkB, p1, p2, p3, p4);
+      addChevronArrow(g, 1.05, 1.93, 0, 0, arrowHex, 0.9);
+      addChevronArrow(g, 0, 1.93, 1.15 * signZ, (Math.PI / 2) * signZ, 0xfde047, 1.05);
+    } else if (type === 'ramp_up' || type === 'ramp_down') {
+      const isUp = type === 'ramp_up';
+      const slopeZ = isUp ? -0.30 : 0.30;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.28, 2.3), colMat);
+      deck.position.set(0, 1.05, 0); deck.rotation.z = slopeZ; deck.castShadow = !isGhost;
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.14, 1.72), beltMat);
+      track.position.set(0, 1.22, 0); track.rotation.z = slopeZ;
+      const tallX = isUp ? -1.85 : 1.85;
+      const lowX = isUp ? 1.85 : -1.85;
+      const postT1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.55, 0.28), darkMat);
+      postT1.position.set(tallX, 0.78, -0.95);
+      const postT2 = postT1.clone(); postT2.position.z = 0.95;
+      const postL1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.28), darkMat);
+      postL1.position.set(lowX, 0.22, -0.95);
+      const postL2 = postL1.clone(); postL2.position.z = 0.95;
+      g.add(deck, track, postT1, postT2, postL1, postL2);
+      const a1 = addChevronArrow(g, 0.75, isUp ? 1.08 : 1.54, 0, 0, 0xfde047, 0.95);
+      a1.rotation.z = slopeZ;
+      const a2 = addChevronArrow(g, -0.75, isUp ? 1.54 : 1.08, 0, 0, 0xfde047, 0.95);
+      a2.rotation.z = slopeZ;
+    } else if (type === 'uturn') {
+      // 180-degree Hairpin U-Turn Adapter (loops 180° back onto elevated level or back down!)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.36, 3.6), darkMat);
+      base.position.y = 0.2; base.castShadow = !isGhost;
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.12, 3.7), colMat);
+      rim.position.y = 0.42;
+      const lowLane = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.35), beltMat);
+      lowLane.position.set(0.3, 0.5, 0.85);
+      const highDeck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 1.75), colMat);
+      highDeck.position.set(0.25, 1.65, -0.72);
+      const highLane = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 1.35), beltMat);
+      highLane.position.set(0.25, 1.8, -0.72);
+      const loopCurve = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 1.65, 14, 1, false, Math.PI, Math.PI), colMat);
+      loopCurve.position.set(-1.1, 1.02, 0.05);
+      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.6, 0.26), darkMat);
+      post1.position.set(1.75, 0.82, -1.4);
+      const post2 = post1.clone(); post2.position.set(1.75, 0.82, -0.05);
+      g.add(base, rim, lowLane, highDeck, highLane, loopCurve, post1, post2);
+      addChevronArrow(g, 0.75, 0.62, 0.85, 0, arrowHex, 0.88);
+      addChevronArrow(g, 0.75, 1.92, -0.72, Math.PI, 0xfde047, 0.95);
+    } else if (type === 'corner' || type === 'corner_l' || type === 'corner_r') {
+      const signZ = type === 'corner_r' ? -1 : 1;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.38, 3.9), darkMat);
       base.position.y = 0.22; base.castShadow = !isGhost;
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.12, 3.95), colMat);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(4.05, 0.12, 4.05), colMat);
       rim.position.y = 0.44;
-      const segA = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 1.75), beltMat);
+      const segA = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.75), beltMat);
       segA.position.set(0.85, 0.5, 0);
-      const segB = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 2.4), beltMat);
-      segB.position.set(0, 0.5, 0.85);
+      const segB = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 2.6), beltMat);
+      segB.position.set(0, 0.5, 0.85 * signZ);
       g.add(base, rim, segA, segB);
-      // Corner turns from +X into +Z (dir+1)
-      addChevronArrow(g, 0.95, 0.62, 0, 0, arrowHex, 0.9);
-      addChevronArrow(g, 0, 0.62, 1.05, Math.PI / 2, 0xfde047, 1.05);
+      addChevronArrow(g, 1.05, 0.62, 0, 0, arrowHex, 0.9);
+      addChevronArrow(g, 0, 0.62, 1.15 * signZ, (Math.PI / 2) * signZ, 0xfde047, 1.05);
     } else {
       const base = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.38, 2.4), darkMat);
       base.position.y = 0.22; base.castShadow = !isGhost;
@@ -3985,7 +4080,6 @@
       const belt = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.14, 1.75), beltMat);
       belt.position.y = 0.5;
       g.add(base, rim, belt);
-      // Glowing directional chevrons pointing toward local -X (forward flow!)
       addChevronArrow(g, -0.9, 0.62, 0, 0, arrowHex, 0.95);
       addChevronArrow(g,  0.7, 0.62, 0, 0, arrowHex, 0.95);
       if (type === 'tdivert') {
@@ -3999,7 +4093,6 @@
         const archTop = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.34, 2.35), colMat);
         archTop.position.set(0, 2.1, 0);
         g.add(spur, spurRim, archL, archR, archTop);
-        // Branch spur arrow pointing along +Z (TRUE -> Branch!)
         addChevronArrow(g, 0, 0.62, 1.85, Math.PI / 2, 0xfde047, 1.0);
       }
     }
@@ -4087,16 +4180,7 @@
       mesh.rotation.set(0, 0, 0);
       bay.label.sNode.textContent = `${bay.items.length}/${bay.qty}${bay.items.length >= bay.qty ? ' ✓' : ''}`;
       sfxGateOk(bay.pos);
-      const filledCount = reclaimBays.filter((b) => b.items.length >= b.qty).length;
-      ISLANDS[9].contractProg = filledCount;
-      if (reclaim.yardLabel) reclaim.yardLabel.tNode.textContent = `MASTER RECLAIM LAYDOWN YARD (${filledCount} / ${reclaimBays.length})`;
-      if (filledCount >= reclaimBays.length && !state.bonusComplete) {
-        state.bonusComplete = true;
-        ISLANDS[9].mastered = true;
-        sfxBridgeOpen();
-        spawnFloatText(new THREE.Vector3(bonusIsland.cx, 5.5, bonusIsland.cz + 8), '★ RECLAIM YARD 100% FULL! BITWISE GRANDMASTER! ★', '#2dd4bf');
-        saveGameStateBPN1();
-      }
+      checkReclaimPass();
       updateHUD();
       updateGoal();
     });
@@ -4122,6 +4206,40 @@
       updateHUD();
       renderBuilderUI();
     }
+  }
+
+  function hireReclaimForklift() {
+    const def = MODULE_SHOP_DEFS.find((d) => d.type === 'yard_forklift');
+    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+    state.cash -= def.cost;
+    const idx = reclaim.forklifts.length;
+    const sx = bonusIsland.cx + 2 + (idx % 4) * 3.4;
+    const sz = bonusIsland.cz + 2.5;
+    const model = createForkliftModel();
+    model.root.position.set(sx, 0, sz);
+    scene.add(model.root);
+    reclaim.forklifts.push({ model, pos: new THREE.Vector3(sx, 0, sz), rotY: 0, carry: [], targetBay: null, toFunnel: false });
+    sfxUnlock();
+    spawnFloatText(new THREE.Vector3(sx, 3.6, sz), 'YARD FORKLIFT DEPLOYED!', '#facc15');
+    updateHUD();
+    renderBuilderUI();
+  }
+
+  function hireReclaimDrone() {
+    const def = MODULE_SHOP_DEFS.find((d) => d.type === 'yard_drone');
+    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+    state.cash -= def.cost;
+    const idx = reclaim.drones.length;
+    const sx = bonusIsland.cx - 8 + (idx % 4) * 4.2;
+    const sz = bonusIsland.cz - 2.0;
+    const model = createDroneModel();
+    model.root.position.set(sx, 4.5, sz);
+    scene.add(model.root);
+    reclaim.drones.push({ model, pos: new THREE.Vector3(sx, 4.5, sz), rotY: 0, carry: [], targetBay: null, toFunnel: false });
+    sfxUnlock();
+    spawnFloatText(new THREE.Vector3(sx, 5.8, sz), 'SORTING DRONE DEPLOYED!', '#38bdf8');
+    updateHUD();
+    renderBuilderUI();
   }
 
   // Build Bonus LVL 10 3D structures: Giant Pile, Low-Profile Drive-Up Funnel Hopper, Spoil Pit, Full-Span Grab-Arm Crane, 11 Grid-Aligned Laydown Bays
@@ -4545,10 +4663,16 @@
       const card = document.createElement('button');
       card.type = 'button';
       card.className = 'shop-item' + (buildMode.tool === item.type ? ' selected' : '');
-      const extra = item.type === 'minion' ? ` (${reclaim.minions.length} active)` : '';
+      const extra = item.type === 'minion' ? ` (${reclaim.minions.length})`
+        : item.type === 'yard_forklift' ? ` (${reclaim.forklifts.length})`
+        : item.type === 'yard_drone' ? ` (${reclaim.drones.length})` : '';
       card.innerHTML = `<strong>${item.name}${extra}</strong><span>${item.desc}</span><div class="shop-price">$${item.cost.toLocaleString()}</div>`;
       if (item.type === 'minion') {
         card.addEventListener('click', () => hireReclaimMinion(false));
+      } else if (item.type === 'yard_forklift') {
+        card.addEventListener('click', () => hireReclaimForklift());
+      } else if (item.type === 'yard_drone') {
+        card.addEventListener('click', () => hireReclaimDrone());
       } else {
         card.addEventListener('click', () => {
           buildMode.tool = item.type;
@@ -5005,7 +5129,8 @@
       goalTextEl.textContent = 'GAME COMPLETED! 🏆 Cross West Bridge to BONUS LVL 10: THE RECLAIM YARD!';
     } else if (isl.id === 9 && !state.bonusComplete) {
       const filled = reclaimBays.filter((b) => b.items.length >= b.qty).length;
-      goalTextEl.textContent = `SORTING YARD: Drive Wheel Loader (Pile → Funnel), buy & PUSH Belts/Gates/<<1 Shifters into Slots (${filled}/${reclaimBays.length} bays full)!`;
+      const clogs = totalClogCount();
+      goalTextEl.textContent = `SORTING YARD: Fill Bays (${filled}/${reclaimBays.length}) & Clear Backlog+Clogs ≤15 (Pile: ${reclaim.pileItems.length} · Clogs: ${clogs} · LIVE OUTPUT ON!)`;
     } else {
       goalTextEl.textContent = '★ BIT FACTORY GRANDMASTER! ALL 10 LEVELS & RECLAIM YARD COMPLETE! ★';
     }
@@ -7175,12 +7300,25 @@
     if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `SPOIL PIT (${reclaim.spoilItems.length} unsorted)`;
   }
 
+  const CLOG_PILE_CAP = 48;
   function clogSlotPosition(basePos, idx) {
-    const layer = Math.floor(idx / 4);
-    const slot = idx % 4;
-    const ox = (slot % 2 === 0 ? -0.52 : 0.52) + ((idx * 17) % 5 - 2) * 0.08;
-    const oz = (slot < 2 ? -0.52 : 0.52) + ((idx * 29) % 5 - 2) * 0.08;
-    return new THREE.Vector3(basePos.x + ox, 0.36 + layer * 0.52, basePos.z + oz);
+    // 3x3 base mound -> 2x2 mid -> towering chaotic 3D pile up to 48 blocks!
+    let rem = idx, layer = 0;
+    while (layer < 12) {
+      const dim = layer < 2 ? 3 : layer < 5 ? 2 : 1;
+      const capL = dim * dim;
+      if (rem < capL) {
+        const gx = rem % dim;
+        const gz = Math.floor(rem / dim);
+        const span = (dim - 1) * 0.5;
+        const ox = (gx - span) * 0.88 + (((idx * 17) % 5) - 2) * 0.09;
+        const oz = (gz - span) * 0.88 + (((idx * 29) % 5) - 2) * 0.09;
+        return new THREE.Vector3(basePos.x + ox, 0.36 + layer * 0.50, basePos.z + oz);
+      }
+      rem -= capL;
+      layer += 1;
+    }
+    return new THREE.Vector3(basePos.x, 6.4 + (idx % 5) * 0.42, basePos.z);
   }
 
   function addBlockToClogPile(col, row, kind, fromPos) {
@@ -7232,7 +7370,7 @@
 
   function isCellBackedUp(col, row, selfItem) {
     const pile = reclaim.clogPiles.get(gridKey(col, row));
-    if (pile && pile.items.length >= 12) return true;
+    if (pile && pile.items.length >= CLOG_PILE_CAP) return true;
     for (const other of reclaim.lineItems) {
       if (other === selfItem) continue;
       if (other.col === col && other.row === row && (other.stalled || other.progress < 0.42)) return true;
@@ -7243,10 +7381,30 @@
   function updateReclaimYard(dt) {
     const bcx = bonusIsland.cx;
 
+    // 0. LIVE INCOMING FACTORY OUTPUT STREAM (keeps dumping production from Levels 1-9 onto the Giant Pile!)
+    reclaim.incomingTimer += dt;
+    const liveInterval = Math.max(1.85, 3.2 - Math.min(1.2, bots.length * 0.08));
+    if (!state.bonusComplete && reclaim.incomingTimer >= liveInterval && reclaim.pileItems.length < 300) {
+      reclaim.incomingTimer = 0;
+      const livePool = ['0', '1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb', 'and0', 'xor0'];
+      const batch = reclaim.pileItems.length < 240 ? 2 : 1;
+      for (let b = 0; b < batch; b++) {
+        const pickKind = state.shippingLog.length > 0 && Math.random() < 0.65
+          ? state.shippingLog[(reclaim.liveDeliveries + b * 7) % state.shippingLog.length]
+          : livePool[(reclaim.liveDeliveries + b * 3) % livePool.length];
+        const safeKind = BIT_DEF[pickKind] && !BIT_DEF[pickKind].isContainer && pickKind !== 'vec4' ? pickKind : livePool[reclaim.liveDeliveries % livePool.length];
+        const skyFrom = new THREE.Vector3(reclaim.pilePos.x + 8.5, 13.5, reclaim.pilePos.z - 2.5);
+        addBlockToGiantPile(safeKind, skyFrom);
+        reclaim.liveDeliveries++;
+      }
+      if (reclaim.pileLabel) reclaim.pileLabel.tNode.textContent = `GIANT CARGO PILE (${reclaim.pileItems.length}) · +LIVE`;
+      checkReclaimPass();
+    }
+
     // 1. Feed queued blocks from Low-Profile Funnel into grid cell (col=8, row=0) moving West (dir=0)
     // Pause feeding if cell (8, 0) is backed up / clogged!
     reclaim.feedTimer += dt;
-    if (reclaim.feedTimer >= 1.05 && reclaim.funnelQueue.length > 0 && reclaim.lineItems.length < 24 && !isCellBackedUp(8, 0, null)) {
+    if (reclaim.feedTimer >= 0.68 && reclaim.funnelQueue.length > 0 && reclaim.lineItems.length < 48 && !isCellBackedUp(8, 0, null)) {
       reclaim.feedTimer = 0;
       const kind = reclaim.funnelQueue.shift();
       if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `LOW-PROFILE FUNNEL (${reclaim.funnelQueue.length} queued)`;
@@ -7254,7 +7412,7 @@
       const startPos = cellWorldPos(9, 0);
       mesh.position.set(startPos.x - 1.8, 0.85, startPos.z);
       scene.add(mesh);
-      reclaim.lineItems.push({ kind, mesh, col: 8, row: 0, dir: 0, progress: 0, stalled: false });
+      reclaim.lineItems.push({ kind, mesh, col: 8, row: 0, dir: 0, progress: 0, stalled: false, elevated: false });
     }
 
     // 2. Move blocks across the 11x6 2D Conveyor Grid with REAL physical clogging & piles (NO magical teleporting!)
@@ -7276,7 +7434,7 @@
           const prevC = it.col - DIRS[it.dir].dx;
           const prevR = it.row - DIRS[it.dir].dz;
           const pile = reclaim.clogPiles.get(gridKey(prevC, prevR));
-          if (pile && pile.items.length >= 12) {
+          if (pile && pile.items.length >= CLOG_PILE_CAP) {
             it.stalled = true;
           } else {
             scene.remove(it.mesh);
@@ -7300,7 +7458,7 @@
       if (!curTile) {
         const fromP = it.mesh.position.clone();
         const pile = reclaim.clogPiles.get(gridKey(it.col, it.row));
-        if (pile && pile.items.length >= 12) {
+        if (pile && pile.items.length >= CLOG_PILE_CAP) {
           it.stalled = true;
         } else {
           scene.remove(it.mesh);
@@ -7310,14 +7468,34 @@
         continue;
       }
 
-      // Determine outgoing direction for this tile
+      // Determine exact outgoing direction & elevation for this tile
       let nextDirIdx = curTile.dir;
+      let nextElevated = !!it.elevated;
       let divertToSideTray = false;
       if (curTile.type === 'bridge') {
-        nextDirIdx = it.dir;
-      } else if (curTile.type === 'corner') {
+        // Elevated blocks ride the upper bridge deck in its arrow direction; ground blocks pass straight underneath!
+        nextDirIdx = it.elevated ? curTile.dir : it.dir;
+      } else if (curTile.type === 'bridge_l') {
+        nextDirIdx = it.elevated ? (curTile.dir + 1) % 4 : it.dir;
+      } else if (curTile.type === 'bridge_r') {
+        nextDirIdx = it.elevated ? (curTile.dir + 3) % 4 : it.dir;
+      } else if (curTile.type === 'ramp_up') {
+        nextDirIdx = curTile.dir;
+        nextElevated = true;
+      } else if (curTile.type === 'ramp_down') {
+        nextDirIdx = curTile.dir;
+        nextElevated = false;
+      } else if (curTile.type === 'uturn') {
+        nextDirIdx = (curTile.dir + 2) % 4;
+        nextElevated = !it.elevated;
+      } else if (curTile.type === 'corner' || curTile.type === 'corner_l') {
         nextDirIdx = (curTile.dir + 1) % 4;
+        nextElevated = false;
+      } else if (curTile.type === 'corner_r') {
+        nextDirIdx = (curTile.dir + 3) % 4;
+        nextElevated = false;
       } else if (curTile.type === 'tdivert') {
+        nextElevated = false;
         const matched = evaluateGateRule(curTile.rule, it.kind);
         if (matched) {
           const bDirIdx = (curTile.dir + 1) % 4;
@@ -7330,6 +7508,8 @@
             divertToSideTray = true;
           }
         }
+      } else {
+        nextElevated = false;
       }
 
       const nd = DIRS[nextDirIdx];
@@ -7345,11 +7525,15 @@
       }
 
       const center = cellWorldPos(it.col, it.row);
-      const outDir = DIRS[curTile.type === 'bridge' ? it.dir : curTile.dir];
-      const yLift = curTile.type === 'bridge' && it.dir === curTile.dir ? 2.15 : 0.88;
       const prevCell = cellWorldPos(it.col - DIRS[it.dir].dx, it.row - DIRS[it.dir].dz);
-      const nextCell = cellWorldPos(it.col + outDir.dx, it.row + outDir.dz);
+      const nextCell = cellWorldPos(it.col + nd.dx, it.row + nd.dz);
       const p = Math.min(1, it.progress);
+
+      // Smooth vertical elevation interpolation (ground 0.88 <-> elevated bridge 2.15)
+      const yStart = (curTile.type === 'ramp_down') ? 2.15 : (curTile.type === 'ramp_up') ? 0.88 : (it.elevated ? 2.15 : 0.88);
+      const yEnd   = (curTile.type === 'ramp_up')   ? 2.15 : (curTile.type === 'ramp_down') ? 0.88 : (nextElevated ? 2.15 : 0.88);
+      const yLift  = yStart + (yEnd - yStart) * p;
+
       if (p < 0.5) {
         const k = p * 2;
         it.mesh.position.set(prevCell.x + (center.x - prevCell.x) * (0.5 + k * 0.5), yLift, prevCell.z + (center.z - prevCell.z) * (0.5 + k * 0.5));
@@ -7369,9 +7553,18 @@
             pushOutputTray(curTile.divertItems, it.kind, fromP, trayPos, 1.3);
             sfxMuxClick(curTile.pos);
           } else {
-            // Side tray full -> clogs right on the belt until cleared!
-            it.progress = 0.95;
-            it.stalled = true;
+            // Side tray full -> overflows into a HUGE physical Clog Pile right beside the T-Diverter!
+            const bc = it.col + bDir.dx, br = it.row + bDir.dz;
+            const pile = reclaim.clogPiles.get(gridKey(bc, br));
+            if (pile && pile.items.length >= CLOG_PILE_CAP) {
+              it.progress = 0.95;
+              it.stalled = true;
+            } else {
+              const fromP = it.mesh.position.clone();
+              scene.remove(it.mesh);
+              reclaim.lineItems.splice(i, 1);
+              addBlockToClogPile(bc, br, it.kind, fromP);
+            }
           }
           continue;
         }
@@ -7379,7 +7572,7 @@
         // Check if stepping off-grid -> spill into Clog Pile on current cell
         if (nextC < 0 || nextC >= GRID_COLS || nextR < 0 || nextR >= GRID_ROWS) {
           const pile = reclaim.clogPiles.get(gridKey(it.col, it.row));
-          if (pile && pile.items.length >= 12) {
+          if (pile && pile.items.length >= CLOG_PILE_CAP) {
             it.progress = 0.95;
             it.stalled = true;
           } else {
@@ -7394,6 +7587,7 @@
         it.col = nextC;
         it.row = nextR;
         it.dir = nextDirIdx;
+        it.elevated = nextElevated;
       }
     }
 
@@ -7559,6 +7753,222 @@
         mn.carryMesh.position.set(mn.pos.x + Math.sin(mn.rotY) * 0.65, 1.55, mn.pos.z + Math.cos(mn.rotY) * 0.65);
         mn.carryMesh.rotation.y = mn.rotY;
       }
+    }
+
+    // 5. Yard Forklifts (fast heavy haulers: carry 3 blocks at once from Clog Piles/trays to open Bays, or Giant Pile -> Funnel!)
+    for (const fk of reclaim.forklifts) {
+      if (fk.carry.length === 0) {
+        let targetPos = null, src = null, srcPile = null, srcTile = null;
+        // Prefer clearing huge Clog Piles first!
+        for (const pile of reclaim.clogPiles.values()) {
+          if (pile.items.some((e) => e.ready && findReclaimBayForKind(e.kind) !== null)) {
+            targetPos = pile.pos; src = 'clog'; srcPile = pile; break;
+          }
+        }
+        if (!targetPos) {
+          for (const tile of reclaim.gridTiles.values()) {
+            if (tile.type === 'tdivert' && tile.divertItems && tile.divertItems.some((e) => e.ready && findReclaimBayForKind(e.kind) !== null)) {
+              const bDir = DIRS[(tile.dir + 1) % 4];
+              targetPos = { x: tile.pos.x + bDir.dx * 3.1, z: tile.pos.z + bDir.dz * 3.1 };
+              src = 'tray'; srcTile = tile; break;
+            }
+          }
+        }
+        if (!targetPos && reclaim.pileItems.length > 0 && reclaim.funnelQueue.length < 18) {
+          targetPos = reclaim.pilePos; src = 'pile';
+        }
+        if (targetPos) {
+          const d = dist2D(fk.pos, targetPos);
+          if (d > 2.3) {
+            const ang = Math.atan2(targetPos.x - fk.pos.x, targetPos.z - fk.pos.z);
+            fk.pos.x += Math.sin(ang) * 11.4 * dt;
+            fk.pos.z += Math.cos(ang) * 11.4 * dt;
+            fk.rotY = ang;
+          } else if (src === 'pile') {
+            const grab = Math.min(3, reclaim.pileItems.length);
+            for (let g = 0; g < grab; g++) {
+              const popped = reclaim.pileItems.pop();
+              if (!popped) break;
+              scene.remove(popped.mesh);
+              const cm = createBitMesh(popped.kind);
+              scene.add(cm);
+              fk.carry.push({ kind: popped.kind, mesh: cm });
+            }
+            fk.toFunnel = true; fk.targetBay = null;
+            if (reclaim.pileLabel) reclaim.pileLabel.tNode.textContent = `GIANT CARGO PILE (${reclaim.pileItems.length}) · +LIVE`;
+            sfxPickup(fk.carry.length, fk.pos);
+          } else if (src === 'clog' && srcPile) {
+            const firstIdx = srcPile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (firstIdx >= 0) {
+              const bay = findReclaimBayForKind(srcPile.items[firstIdx].kind);
+              const wantNum = bay.num;
+              for (let g = 0; g < 3; g++) {
+                const idx = srcPile.items.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (idx < 0) break;
+                const e = srcPile.items.splice(idx, 1)[0];
+                if (e && e.mesh) scene.remove(e.mesh);
+                const cm = createBitMesh(e.kind);
+                scene.add(cm);
+                fk.carry.push({ kind: e.kind, mesh: cm });
+              }
+              if (srcPile.items.length === 0) {
+                if (srcPile.label && srcPile.label.el) srcPile.label.el.remove();
+                const wIdx = worldLabels.indexOf(srcPile.label);
+                if (wIdx >= 0) worldLabels.splice(wIdx, 1);
+                reclaim.clogPiles.delete(gridKey(srcPile.col, srcPile.row));
+              } else if (srcPile.label) {
+                srcPile.label.tNode.textContent = `CLOG PILE (${srcPile.items.length})`;
+              }
+              fk.targetBay = bay; fk.toFunnel = false;
+              sfxPickup(fk.carry.length, fk.pos);
+            }
+          } else if (src === 'tray' && srcTile) {
+            const firstIdx = srcTile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (firstIdx >= 0) {
+              const bay = findReclaimBayForKind(srcTile.divertItems[firstIdx].kind);
+              const wantNum = bay.num;
+              for (let g = 0; g < 3; g++) {
+                const idx = srcTile.divertItems.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (idx < 0) break;
+                const e = srcTile.divertItems.splice(idx, 1)[0];
+                if (e && e.mesh) scene.remove(e.mesh);
+                const cm = createBitMesh(e.kind);
+                scene.add(cm);
+                fk.carry.push({ kind: e.kind, mesh: cm });
+              }
+              fk.targetBay = bay; fk.toFunnel = false;
+              sfxPickup(fk.carry.length, fk.pos);
+            }
+          }
+        }
+      } else {
+        const destPos = fk.toFunnel ? reclaim.funnelPos : (fk.targetBay ? fk.targetBay.pos : reclaim.spoilPos);
+        const d = dist2D(fk.pos, destPos);
+        if (d > 2.4) {
+          const ang = Math.atan2(destPos.x - fk.pos.x, destPos.z - fk.pos.z);
+          fk.pos.x += Math.sin(ang) * 11.4 * dt;
+          fk.pos.z += Math.cos(ang) * 11.4 * dt;
+          fk.rotY = ang;
+        } else {
+          const dropFrom = new THREE.Vector3(fk.pos.x, 1.8, fk.pos.z);
+          while (fk.carry.length > 0) {
+            const it = fk.carry.pop();
+            scene.remove(it.mesh);
+            if (fk.toFunnel) {
+              reclaim.funnelQueue.push(it.kind);
+              if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `LOW-PROFILE FUNNEL (${reclaim.funnelQueue.length} queued)`;
+            } else if (fk.targetBay && fk.targetBay.items.length < fk.targetBay.qty) {
+              depositIntoReclaimBay(fk.targetBay, it.kind, dropFrom);
+            } else {
+              sendBlockToSpoilPit(it.kind, dropFrom);
+            }
+          }
+          fk.targetBay = null; fk.toFunnel = false;
+          sfxDrop(destPos);
+          checkReclaimPass();
+        }
+      }
+      fk.model.root.position.copy(fk.pos);
+      fk.model.root.rotation.y = fk.rotY;
+      fk.carry.forEach((it, idx) => {
+        it.mesh.position.set(fk.pos.x + Math.sin(fk.rotY) * 1.15, 0.9 + idx * 0.58, fk.pos.z + Math.cos(fk.rotY) * 1.15);
+        it.mesh.rotation.y = fk.rotY;
+      });
+    }
+
+    // 6. Yard Sorting Drones (fly OVER all conveyors & mountains! Air-lift 2 blocks from Clogs/Pile to Bays or Funnel!)
+    for (const dr of reclaim.drones) {
+      if (dr.model.rotors) dr.model.rotors.forEach((r) => { r.rotation.y += dt * 26; });
+      if (dr.carry.length === 0) {
+        let targetPos = null, src = null, srcPile = null;
+        for (const pile of reclaim.clogPiles.values()) {
+          if (pile.items.some((e) => e.ready && findReclaimBayForKind(e.kind) !== null)) {
+            targetPos = pile.pos; src = 'clog'; srcPile = pile; break;
+          }
+        }
+        if (!targetPos && reclaim.pileItems.length > 0 && reclaim.funnelQueue.length < 22) {
+          targetPos = reclaim.pilePos; src = 'pile';
+        }
+        if (targetPos) {
+          const d = dist2D(dr.pos, targetPos);
+          if (d > 1.8) {
+            const ang = Math.atan2(targetPos.x - dr.pos.x, targetPos.z - dr.pos.z);
+            dr.pos.x += Math.sin(ang) * 15.0 * dt;
+            dr.pos.z += Math.cos(ang) * 15.0 * dt;
+            dr.rotY = ang;
+          } else if (src === 'pile') {
+            const grab = Math.min(2, reclaim.pileItems.length);
+            for (let g = 0; g < grab; g++) {
+              const popped = reclaim.pileItems.pop();
+              if (!popped) break;
+              scene.remove(popped.mesh);
+              const cm = createBitMesh(popped.kind);
+              scene.add(cm);
+              dr.carry.push({ kind: popped.kind, mesh: cm });
+            }
+            dr.toFunnel = true; dr.targetBay = null;
+            if (reclaim.pileLabel) reclaim.pileLabel.tNode.textContent = `GIANT CARGO PILE (${reclaim.pileItems.length}) · +LIVE`;
+            sfxPickup(dr.carry.length, dr.pos);
+          } else if (src === 'clog' && srcPile) {
+            const firstIdx = srcPile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (firstIdx >= 0) {
+              const bay = findReclaimBayForKind(srcPile.items[firstIdx].kind);
+              const wantNum = bay.num;
+              for (let g = 0; g < 2; g++) {
+                const idx = srcPile.items.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (idx < 0) break;
+                const e = srcPile.items.splice(idx, 1)[0];
+                if (e && e.mesh) scene.remove(e.mesh);
+                const cm = createBitMesh(e.kind);
+                scene.add(cm);
+                dr.carry.push({ kind: e.kind, mesh: cm });
+              }
+              if (srcPile.items.length === 0) {
+                if (srcPile.label && srcPile.label.el) srcPile.label.el.remove();
+                const wIdx = worldLabels.indexOf(srcPile.label);
+                if (wIdx >= 0) worldLabels.splice(wIdx, 1);
+                reclaim.clogPiles.delete(gridKey(srcPile.col, srcPile.row));
+              } else if (srcPile.label) {
+                srcPile.label.tNode.textContent = `CLOG PILE (${srcPile.items.length})`;
+              }
+              dr.targetBay = bay; dr.toFunnel = false;
+              sfxPickup(dr.carry.length, dr.pos);
+            }
+          }
+        }
+      } else {
+        const destPos = dr.toFunnel ? reclaim.funnelPos : (dr.targetBay ? dr.targetBay.pos : reclaim.spoilPos);
+        const d = dist2D(dr.pos, destPos);
+        if (d > 1.9) {
+          const ang = Math.atan2(destPos.x - dr.pos.x, destPos.z - dr.pos.z);
+          dr.pos.x += Math.sin(ang) * 15.0 * dt;
+          dr.pos.z += Math.cos(ang) * 15.0 * dt;
+          dr.rotY = ang;
+        } else {
+          const dropFrom = new THREE.Vector3(dr.pos.x, 4.0, dr.pos.z);
+          while (dr.carry.length > 0) {
+            const it = dr.carry.pop();
+            scene.remove(it.mesh);
+            if (dr.toFunnel) {
+              reclaim.funnelQueue.push(it.kind);
+              if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `LOW-PROFILE FUNNEL (${reclaim.funnelQueue.length} queued)`;
+            } else if (dr.targetBay && dr.targetBay.items.length < dr.targetBay.qty) {
+              depositIntoReclaimBay(dr.targetBay, it.kind, dropFrom);
+            } else {
+              sendBlockToSpoilPit(it.kind, dropFrom);
+            }
+          }
+          dr.targetBay = null; dr.toFunnel = false;
+          sfxDrop(destPos);
+          checkReclaimPass();
+        }
+      }
+      dr.model.root.position.set(dr.pos.x, 4.5 + Math.sin(performance.now() * 0.006 + dr.pos.x) * 0.22, dr.pos.z);
+      dr.model.root.rotation.y = dr.rotY;
+      dr.carry.forEach((it, idx) => {
+        it.mesh.position.set(dr.pos.x, 3.6 - idx * 0.55, dr.pos.z);
+        it.mesh.rotation.y = dr.rotY;
+      });
     }
   }
 
