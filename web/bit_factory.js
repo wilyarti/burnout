@@ -128,7 +128,7 @@
     return kind === 'num4' || kind === 'num8' || kind === 'num16' || kind === 'num32' || kind === 'num64';
   }
   function isSimdInput(kind) {
-    return BIT_DEF[kind].num >= 16;
+    return BIT_DEF[kind].num >= 64;
   }
 
   /* =========================================================================
@@ -2997,14 +2997,30 @@
   });
 
   // --- FIELD 2: CONVEYOR MILL (Manual + Conveyor) at (30, 0) ---
-  addSpawner(1, -9.2, 4.6, '1', 6, 0.9, 'Green 1');
-  addSpawner(1, -9.2, -3.6, '1', 5, 1.3, 'Green 1');
+  addSpawner(1, -9.2, 4.6, '0', 8, 0.58, 'Blue 0 · Fast');
+  addSpawner(1, -9.2, -3.6, '1', 3, 3.2, 'Green 1 · Scarce!');
   addShipDock(1, 0, 8.6, 'truck');
+  {
+    const not2 = addMachine({
+      id: 'not2', islandId: 1, inKind: '0', outKind: 'not1', produces: ['not1', 'not0'], type: 'not', ox: -3.2, oz: -6.2, cost: 0, visible: false,
+      inColor: BIT_DEF['0'].color, outColor: BIT_DEF['not1'].color,
+      title: 'MILL INVERTER', sub: '0 → Mint 1 (Feed Adder!)', padTitle: 'MILL NOT',
+    });
+    // Pre-built on LVL 2 so you can invert abundant 0s into scarce 1s immediately without altering economy
+    not2.unlocked = true;
+    not2.model.group.visible = true;
+    not2.model.group.scale.setScalar(1);
+    not2.label.visible = true;
+    not2.inPad.group.visible = true;
+    not2.outPad.group.visible = true;
+    const not2Pad = unlockPads.find((u) => u.id === 'not2');
+    if (not2Pad) { not2Pad.done = true; setPadVisibility(not2Pad, false); }
+  }
   addMachine({
     id: 'adder2', islandId: 1, inAKind: '1', inBKind: '1', outKind: 'num2', produces: ['num2'], type: 'adder', ox: -3.2, oz: 0.6, cost: 260, visible: true,
     inAColor: BIT_DEF['1'].color, inBColor: BIT_DEF['1'].color, outColor: BIT_DEF['num2'].color,
-    title: 'BINARY ADDER', sub: '1 + 1 → 2', padTitle: 'UNLOCK ADDER',
-    inALbl: 'GREEN 1', inBLbl: 'GREEN 1', reveal: ['shift2', 'conv2'],
+    title: 'BINARY ADDER', sub: '1 + 1 → 2 (0s waste!)', padTitle: 'UNLOCK ADDER',
+    inALbl: 'ANY 1', inBLbl: 'ANY 1', reveal: ['shift2', 'conv2'],
   });
   addMachine({
     id: 'shift2', islandId: 1, inKind: 'num2', outKind: 'num4', produces: ['num4'], type: 'shift', ox: 6.4, oz: 0.6, cost: 440, visible: false,
@@ -3026,8 +3042,8 @@
   });
 
   // --- FIELD 3: LABOURER YARD (Minions + Conveyor) at (63, 0) ---
-  addSpawner(2, -10.0, 4.4, 'num4', 8, 0.8, 'Pink 4');
-  addSpawner(2, -10.0, -4.4, 'num4', 6, 1.2, 'Pink 4');
+  addSpawner(2, -10.0, 4.4, 'num2', 8, 0.68, 'Orange 2 · Fast');
+  addSpawner(2, -10.0, -4.4, 'num4', 3, 3.4, 'Pink 4 · Scarce!');
   addShipDock(2, 0, 10.6, 'barge');
   addMachine({
     id: 'shift3a', islandId: 2, inKind: 'num4', outKind: 'num8', produces: ['num8'], type: 'shift', ox: -3.2, oz: 1.2, cost: 720, visible: true,
@@ -3065,8 +3081,8 @@
   });
 
   // --- FIELD 4: FORKLIFT DEPOT (Minions + Conveyor + Forklift) at (98, 0) ---
-  addSpawner(3, -10.8, 5.2, 'num8', 8, 0.85, 'Purple 8');
-  addSpawner(3, -10.8, -4.6, 'num16', 5, 1.8, 'Cyan 16');
+  addSpawner(3, -10.8, 5.2, 'num8', 8, 0.75, 'Purple 8 · Fast');
+  addSpawner(3, -10.8, -4.6, 'num16', 3, 4.2, 'Cyan 16 · Scarce!');
   addShipDock(3, 0, 11.4, 'ship');
   addMachine({
     id: 'shift4', islandId: 3, inKind: 'num8', outKind: 'num16', produces: ['num16', 'num32'], type: 'shift', ox: -4.2, oz: 1.0, cost: 1600, visible: true,
@@ -3103,8 +3119,8 @@
   });
 
   // --- FIELD 5: DRONE BAY (Forklift + Cargo Drones) at (98, -33) ---
-  addSpawner(4, 10.6, 5.4, 'num16', 8, 0.72, 'Cyan 16');
-  addSpawner(4, 10.6, -4.4, 'num32', 4, 2.4, 'Lime 32');
+  addSpawner(4, 10.6, 5.4, 'num16', 8, 0.72, 'Cyan 16 · Fast');
+  addSpawner(4, 10.6, -4.4, 'num32', 3, 3.8, 'Lime 32 · Scarce!');
   addShipDock(4, 0, 12.6, 'heli');
   addMachine({
     id: 'shift5', islandId: 4, inKind: 'num16', outKind: 'num64', produces: ['num32', 'num64'], type: 'shift', ox: 3.6, oz: 1.4, cost: 3400, visible: true,
@@ -3121,8 +3137,8 @@
   addMachine({
     id: 'mux5', islandId: 4, inAKind: 'num64', inBKind: 'num64', outKind: 'byte', produces: ['byte'], type: 'mux', ox: -5.8, oz: -4.2, cost: 4200, visible: false,
     inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['byte'].color,
-    title: 'BYTE PACKER MUX', sub: 'Crimson 64 → Rainbow 255!', padTitle: 'UNLOCK BYTE MUX',
-    inALbl: 'RED 64', inBLbl: 'RED 64',
+    title: 'BYTE PACKER MUX', sub: '64 + 64 (BOTH LANES) → 255!', padTitle: 'UNLOCK BYTE MUX',
+    inALbl: 'HIGH 64', inBLbl: 'LOW 64',
   });
   addBotHire({
     id: 'drone5', islandId: 4, role: 'ship', vehicle: 'drone', ox: -10.2, oz: 8.4, cost: 4600, visible: false,
@@ -3142,14 +3158,14 @@
   });
 
   // --- FIELD 6: GANTRY CACHE (Drones + Mag-Rail Crane) at (62, -33) ---
-  addSpawner(5, 10.6, 5.0, 'num64', 8, 0.9, 'Crimson 64');
-  addSpawner(5, 10.6, -4.6, 'num64', 6, 1.4, 'Crimson 64');
+  addSpawner(5, 10.6, 5.0, 'num64', 8, 0.85, 'Crimson 64 · Fast');
+  addSpawner(5, 10.6, -4.6, 'num64', 4, 2.4, 'Crimson 64 · Slow');
   addShipDock(5, 0, 12.6, 'cargoShip');
   addMachine({
     id: 'mux6', islandId: 5, inAKind: 'num64', inBKind: 'num64', outKind: 'byte', produces: ['byte'], type: 'mux', ox: 4.2, oz: -1.8, cost: 6500, visible: true,
     inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['byte'].color,
-    title: 'BYTE PACKER', sub: '64 → 255', padTitle: 'UNLOCK BYTE MUX',
-    inALbl: 'RED 64', inBLbl: 'RED 64', reveal: ['kb6', 'crane6', 'drone6'],
+    title: 'BYTE PACKER', sub: '64 + 64 (BOTH) → 255', padTitle: 'UNLOCK BYTE MUX',
+    inALbl: 'HIGH 64', inBLbl: 'LOW 64', reveal: ['kb6', 'crane6', 'drone6'],
   });
   addMachine({
     id: 'kb6', islandId: 5, inAKind: 'byte', inBKind: 'byte', outKind: 'kb', produces: ['kb'], type: 'kb', ox: -6.4, oz: -1.8, cost: 9200, visible: false,
@@ -3176,8 +3192,8 @@
   });
 
   // --- FIELD 7: VECTOR CLUSTER (Full Fleet: Conveyors + Minions + Forklift + Drones) at (25, -33) ---
-  addSpawner(6, 11.4, 5.2, 'num64', 10, 0.7, 'Crimson 64');
-  addSpawner(6, 11.4, -4.8, 'byte', 4, 2.6, 'Rainbow 255');
+  addSpawner(6, 11.4, 5.2, 'num64', 10, 0.7, 'Crimson 64 · Fast');
+  addSpawner(6, 11.4, -4.8, 'byte', 2, 4.5, 'Rainbow 255 · Scarce!');
   addShipDock(6, 0, 13.4, 'plane');
   addMachine({
     id: 'mux7', islandId: 6, inAKind: 'num64', inBKind: 'num64', outKind: 'byte', produces: ['byte'], type: 'mux', ox: 4.4, oz: -1.6, cost: 12000, visible: true,
@@ -3214,8 +3230,8 @@
   });
 
   // --- FIELD 8: SIMD MECH FOUNDRY (Large MK-IV Mech Suit) at (-14, -33) ---
-  addSpawner(7, -12.2, 6.2, 'num32', 12, 0.58, 'Lime 32 · Fast');
-  addSpawner(7, -12.2, -5.2, 'num64', 8, 1.4, 'Crimson 64');
+  addSpawner(7, -12.2, 6.2, 'num32', 12, 0.55, 'Lime 32 · Fast');
+  addSpawner(7, -12.2, -5.2, 'num64', 5, 2.2, 'Crimson 64 · Scarce!');
   addShipDock(7, 0, 14.2, 'superShip');
 
   addPad({
@@ -3241,10 +3257,10 @@
     title: '4-LANE SIMD MUX', sub: '4× 64 → 4096', padTitle: 'UNLOCK SIMD MUX',
   });
   addMachine({
-    id: 'kb8', islandId: 7, inAKind: 'num64', inBKind: 'num64', outKind: 'kb', produces: ['kb'], type: 'kb', ox: 9.2, oz: -6.8, cost: 38000, visible: false,
-    inAColor: BIT_DEF['num64'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['kb'].color,
-    title: '1024 FORGE', sub: '64 + 64 → 1024', padTitle: 'UNLOCK 1KB FORGE',
-    inALbl: 'IN A', inBLbl: 'IN B',
+    id: 'kb8', islandId: 7, inAKind: 'num32', inBKind: 'num64', outKind: 'kb', produces: ['kb'], type: 'kb', ox: 9.2, oz: -6.8, cost: 38000, visible: false,
+    inAColor: BIT_DEF['num32'].color, inBColor: BIT_DEF['num64'].color, outColor: BIT_DEF['kb'].color,
+    title: '1024 FORGE', sub: 'EXACT: 32 + 64 → 1024', padTitle: 'UNLOCK 1KB FORGE',
+    inALbl: 'LIME 32', inBLbl: 'RED 64',
   });
   // --- LVL 8 INDUSTRIAL LAYDOWN YARD (11 NUMBERED BAYS: 0 -> 1024) ---
   {
@@ -3350,8 +3366,8 @@
   });
 
   // --- FIELD 9: TITAN CONTAINER TERMINAL (Super Mega Titan + Giant 40ft Sea Containers + Fixed STS Crane) at (-86, -36) ---
-  addSpawner(8, -22.0, -12.0, 'kb', 8, 1.1, '1024 Core · Press Input');
-  addSpawner(8, -22.0,  2.0,  'vec4', 6, 1.6, '4096 SIMD · Press Input');
+  addSpawner(8, -22.0, -12.0, 'kb', 8, 1.0, '1024 Core · Fast');
+  addSpawner(8, -22.0,  2.0,  'vec4', 4, 3.2, '4096 SIMD · Scarce!');
 
   addPad({
     id: 'titanBay', islandId: 8, title: 'BUILD SUPER MEGA TITAN', x: titan.pos.x, z: titan.pos.z,
@@ -3394,13 +3410,13 @@
     const inPad = createFloorPad(inPos.x, inPos.z, 2.4, 0x1e293b, BIT_DEF['kb'].color, 'kb');
     const outPad = createFloorPad(outPos.x, outPos.z, 3.0, 0x1e293b, BIT_DEF['container'].color, 'container');
     inPad.group.visible = false; outPad.group.visible = false;
-    const lbl = createWorldLabel(new THREE.Vector3(px, 6.8, pz), 'MEGA CONTAINER PRESS', '2× 1024/4096 → 10× 40FT', '', BIT_DEF['container'].color);
-    const inLbl = createWorldLabel(new THREE.Vector3(inPos.x, 1.5, inPos.z), 'FEED 1024 / 4096', '0 / 2 Loaded', '', BIT_DEF['kb'].color);
+    const lbl = createWorldLabel(new THREE.Vector3(px, 6.8, pz), 'MEGA CONTAINER PRESS', '1× 1024 + 1× 4096 → 40FT', '', BIT_DEF['container'].color);
+    const inLbl = createWorldLabel(new THREE.Vector3(inPos.x, 1.5, inPos.z), 'FEED 1024 + 4096', '1024 ✗ · 4096 ✗', '', BIT_DEF['kb'].color);
     lbl.visible = false; inLbl.visible = false;
     megaPress = {
       unlocked: false, pos: new THREE.Vector3(px, 0, pz), inPos, outPos,
       model, inPad, outPad, lbl, inLbl,
-      inQueue: [], outItems: [], timer: 0, maxOut: 4,
+      has1024: false, has4096: false, outItems: [], timer: 0, maxOut: 4,
     };
     addPad({
       id: 'megaPress9', islandId: 8, title: 'BUILD MEGA CONTAINER PRESS', x: px, z: pz,
@@ -3959,12 +3975,19 @@
 
   function dist2D(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
-  function machineInputFilter(type) {
+  function machineInputFilter(type, m = null) {
     if (type === 'not') return (it) => it.kind === '0' || it.kind === '1';
     if (type === 'and' || type === 'xor' || type === 'adder') return (it) => BIT_DEF[it.kind].num <= 1;
     if (type === 'shift' || type === 'catapult' || type === 'loop') return (it) => isShiftable(it.kind);
-    if (type === 'mux') return (it) => isMuxInput(it.kind);
-    if (type === 'kb') return (it) => it.kind === 'num32' || it.kind === 'num64' || it.kind === 'byte';
+    if (type === 'mux') {
+      if (m && m.outKind === 'byte') return (it) => BIT_DEF[it.kind].num >= 64;
+      return (it) => isMuxInput(it.kind);
+    }
+    if (type === 'kb') {
+      if (m && m.inAKind === 'byte') return (it) => it.kind === 'byte';
+      if (m && m.inAKind === 'num32' && m.inBKind === 'num64') return (it) => it.kind === 'num32' || it.kind === 'num64';
+      return (it) => it.kind === 'num32' || it.kind === 'num64' || it.kind === 'byte';
+    }
     if (type === 'simd') return (it) => isSimdInput(it.kind);
     return () => true;
   }
@@ -4010,18 +4033,25 @@
     // 0b. LVL 9 Mega Container Press & Fixed STS Sea-Container Crane interactions (Player)
     if (isPlayer && ISLANDS[8].unlocked) {
       if (megaPress && megaPress.unlocked) {
-        // Feed 1024 or 4096 blocks into Mega Container Press
-        if (canDrop && actor.stack.length > 0 && megaPress.inQueue.length < 4 && dist2D(actor.pos, megaPress.inPos) < 2.8 + reachBonus) {
-          const popped = popFromStack(actor, (it) => it.kind === 'kb' || it.kind === 'vec4');
+        // Feed EXACTLY 1x 1024 + 1x 4096 into Mega Container Press
+        if (canDrop && actor.stack.length > 0 && (!megaPress.has1024 || !megaPress.has4096) && dist2D(actor.pos, megaPress.inPos) < 2.8 + reachBonus) {
+          const need1024 = !megaPress.has1024;
+          const need4096 = !megaPress.has4096;
+          const popped = popFromStack(actor, (it) => (need1024 && it.kind === 'kb') || (need4096 && it.kind === 'vec4'));
           if (popped) {
+            if (popped.kind === 'kb') megaPress.has1024 = true;
+            if (popped.kind === 'vec4') megaPress.has4096 = true;
+            megaPress.inLbl.sNode.textContent = `1024 ${megaPress.has1024 ? '✓' : '✗'} · 4096 ${megaPress.has4096 ? '✓' : '✗'}`;
             const fly = createBitMesh(popped.kind);
             launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(megaPress.pos.x, 2.2, megaPress.pos.z), 0.24, 2.2, () => {
               scene.remove(fly);
-              megaPress.inQueue.push(popped.kind);
-              megaPress.inLbl.sNode.textContent = `${megaPress.inQueue.length} / 2 Loaded`;
             });
             sfxDrop();
-            actor.dropCooldown = 0.2;
+            actor.dropCooldown = 0.22;
+          } else if (actor.warnCooldown <= 0 && actor.stack.some((it) => it.kind === 'kb' || it.kind === 'vec4')) {
+            actor.warnCooldown = 1.5;
+            sfxGateZero();
+            spawnFloatText(new THREE.Vector3(megaPress.inPos.x, 2.8, megaPress.inPos.z), need1024 ? 'NEED 1024 BLOCK NEXT!' : 'NEED 4096 BLOCK NEXT!', '#fbbf24');
           }
         }
         // Pick up Giant 40FT Container blocks from press output (Hyster 32 only, 1 at a time!)
@@ -4060,7 +4090,7 @@
         if (!isPlayer) {
           if (sp.islandId !== actor.islandId) continue;
           const dockWants = botWantList.includes(sp.kind);
-          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null)));
+          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type, m)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null)));
           if (!dockWants && !machineNeeds) continue;
         }
         if (dist2D(actor.pos, { x: sp.pos.x + 1.15, z: sp.pos.z }) < 1.7 + reachBonus && sp.items.length > 0) {
@@ -4180,7 +4210,7 @@
     // 3. Machines
     for (const m of machines) {
       if (!m.unlocked) continue;
-      const filterFn = machineInputFilter(m.type);
+      const filterFn = machineInputFilter(m.type, m);
 
       if (isPlayer && m.selPos) {
         m.selCooldown = Math.max(0, m.selCooldown - dt);
@@ -4265,7 +4295,7 @@
         if (canPick && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.6 + reachBonus) {
           const outFilter = isPlayer
             ? null
-            : (o) => botWantList.includes(o.kind) || botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type)(o) && (dm.inPos ? dm.inQueue.length < 4 : (dm.slotA === null || dm.slotB === null)));
+            : (o) => botWantList.includes(o.kind) || botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type, dm)(o) && (dm.inPos ? dm.inQueue.length < 4 : (dm.slotA === null || dm.slotB === null)));
           if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
             if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
           }
@@ -4347,7 +4377,7 @@
 
     // 2. Carrying an input block for a local machine with an open slot -> feed it immediately!
     for (const m of localMachines) {
-      const f = machineInputFilter(m.type);
+      const f = machineInputFilter(m.type, m);
       if (b.stack.some(f)) {
         if (m.inPos && m.inQueue.length < 4) return m.inPos;
         if (!m.inPos && m.slotA === null) return m.inAPos;
@@ -4366,7 +4396,7 @@
       // 3b. Ready machine output needed by another local machine with an open slot
       for (let i = 0; i < localMachines.length; i++) {
         const srcM = localMachines[i];
-        const needed = srcM.outItems.some((o) => o.ready && localMachines.some((dm) => dm.id !== srcM.id && machineHasOpenSlot(dm) && machineInputFilter(dm.type)(o)));
+        const needed = srcM.outItems.some((o) => o.ready && localMachines.some((dm) => dm.id !== srcM.id && machineHasOpenSlot(dm) && machineInputFilter(dm.type, dm)(o)));
         if (needed) return srcM.outPos;
       }
       // 3c. Spawner directly wanted by the dock
@@ -4377,7 +4407,7 @@
       }
       // 3d. Spawner needed by an unlocked machine that has an open slot
       for (const sp of localSpawners) {
-        if (sp.items.length > 0 && localMachines.some((m) => machineHasOpenSlot(m) && machineInputFilter(m.type)({ kind: sp.kind }))) {
+        if (sp.items.length > 0 && localMachines.some((m) => machineHasOpenSlot(m) && machineInputFilter(m.type, m)({ kind: sp.kind }))) {
           return new THREE.Vector3(sp.pos.x + 1.15, 0, sp.pos.z);
         }
       }
@@ -4385,7 +4415,7 @@
 
     // 4. Holding items whose target machine is momentarily full -> wait beside that machine's input pad
     for (const m of localMachines) {
-      if (b.stack.some(machineInputFilter(m.type))) {
+      if (b.stack.some(machineInputFilter(m.type, m))) {
         return m.inPos || m.inAPos;
       }
     }
@@ -4788,23 +4818,49 @@
           }
         }
       } else if (m.type === 'mux') {
-        const chosen = m.muxSel === 0 ? m.slotA : m.slotB;
-        if (chosen !== null && m.outItems.length < m.maxOut) {
-          m.procTimer += dt;
-          if (m.procTimer >= 0.54) {
-            m.procTimer = 0;
-            const valNum = BIT_DEF[chosen].num;
-            if (m.muxSel === 0) { m.slotA = null; m.labelA.sNode.textContent = 'Empty'; }
-            else { m.slotB = null; m.labelB.sNode.textContent = 'Empty'; }
-            const outKind = valNum >= 64 ? 'byte' : (m.muxSel === 0 ? 'mux0' : 'mux1');
-            pushOutputTray(m.outItems, outKind, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.4);
-            sfxUnlock();
-            if (outKind === 'byte') {
-              recordRule('BYTE_FF', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'MUX PACKED 0xFF BYTE!', '#fde047');
-            } else if (m.muxSel === 0) {
-              recordRule('MUX_SEL0', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SEL=0 → ROUTED D0 (M0)!', '#38bdf8');
-            } else {
-              recordRule('MUX_SEL1', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SEL=1 → ROUTED D1 (M1)!', '#f472b6');
+        const isBytePacker = m.outKind === 'byte';
+        if (isBytePacker) {
+          // Byte Packer MUX (LVL 5-7) requires BOTH High (A) and Low (B) lanes loaded with 64+!
+          if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+            m.procTimer += dt;
+            if (m.procTimer >= 0.54) {
+              m.procTimer = 0;
+              const a = m.slotA, b = m.slotB;
+              m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+              if (BIT_DEF[a].num >= 64 && BIT_DEF[b].num >= 64) {
+                pushOutputTray(m.outItems, 'byte', new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.4);
+                sfxUnlock();
+                recordRule('BYTE_FF', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '64 + 64 → PACKED 255 BYTE!', '#fde047');
+              } else {
+                // Misfire: under-shifted input rejected!
+                pushOutputTray(m.outItems, BIT_DEF[a].num < 64 ? a : b, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.0);
+                sfxGateZero();
+                spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'MISFIRE! NEED 64 IN BOTH LANES FOR 255!', '#f87171');
+              }
+            }
+          }
+        } else {
+          // 2:1 Lane-Select MUX (LVL 4): requires 16+ on the SELECTED lane (SEL=0 -> D0, SEL=1 -> D1)!
+          const chosen = m.muxSel === 0 ? m.slotA : m.slotB;
+          if (chosen !== null && m.outItems.length < m.maxOut) {
+            m.procTimer += dt;
+            if (m.procTimer >= 0.54) {
+              m.procTimer = 0;
+              const valNum = BIT_DEF[chosen].num;
+              if (m.muxSel === 0) { m.slotA = null; m.labelA.sNode.textContent = 'Empty'; }
+              else { m.slotB = null; m.labelB.sNode.textContent = 'Empty'; }
+              if (valNum < 16) {
+                // Unshifted 8 rejected!
+                pushOutputTray(m.outItems, chosen, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.0);
+                sfxGateZero();
+                spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SHIFT 8 → 16 FIRST BEFORE MUX!', '#f87171');
+              } else {
+                const outKind = m.muxSel === 0 ? 'mux0' : 'mux1';
+                pushOutputTray(m.outItems, outKind, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.4);
+                sfxUnlock();
+                if (m.muxSel === 0) recordRule('MUX_SEL0', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SEL=0 → ROUTED D0 (SKY 128)!', '#38bdf8');
+                else recordRule('MUX_SEL1', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SEL=1 → ROUTED D1 (ROSE 128)!', '#f472b6');
+              }
             }
           }
         }
@@ -4813,10 +4869,21 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
         if (m.procTimer >= 0.6) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          const a = m.slotA, b = m.slotB;
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
-          pushOutputTray(m.outItems, 'kb', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
-          sfxBridgeOpen();
-          recordRule('KB_1024', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), '1KB = 1024 (2¹⁰)!', '#22d3ee');
+          const wantsMixed32_64 = m.inAKind === 'num32' && m.inBKind === 'num64';
+          const valid = wantsMixed32_64
+            ? ((a === 'num32' && b === 'num64') || (a === 'num64' && b === 'num32'))
+            : (a === 'byte' && b === 'byte');
+          if (valid) {
+            pushOutputTray(m.outItems, 'kb', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
+            sfxBridgeOpen();
+            recordRule('KB_1024', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), '1KB = 1024 (2¹⁰)!', '#22d3ee');
+          } else {
+            pushOutputTray(m.outItems, a, new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
+            sfxGateZero();
+            spawnFloatText(new THREE.Vector3(m.pos.x, 2.7, m.pos.z), wantsMixed32_64 ? 'WRONG PAIR! NEED 32 + 64!' : 'WRONG PAIR! NEED 255 + 255!', '#f87171');
+          }
         }
       } else if (m.type === 'simd') {
         const allLoaded = m.simdLanes.every((x) => x !== null);
@@ -4959,13 +5026,14 @@
 
     // Update LVL 9 Mega Container Press & Fixed STS Sea-Container Crane (32-Container Ship Loader!)
     if (megaPress && megaPress.unlocked) {
-      if (megaPress.inQueue.length >= 2 && megaPress.outItems.length < megaPress.maxOut) {
+      if (megaPress.has1024 && megaPress.has4096 && megaPress.outItems.length < megaPress.maxOut) {
         megaPress.timer += dt;
         megaPress.model.ram.position.y = 3.8 - Math.sin(Math.min(1, megaPress.timer / 1.1) * Math.PI) * 1.9;
         if (megaPress.timer >= 1.1) {
           megaPress.timer = 0;
-          megaPress.inQueue.splice(0, 2);
-          megaPress.inLbl.sNode.textContent = `${megaPress.inQueue.length} / 2 Loaded`;
+          megaPress.has1024 = false;
+          megaPress.has4096 = false;
+          megaPress.inLbl.sNode.textContent = '1024 ✗ · 4096 ✗';
           const cm = createBitMesh('container');
           const idx = megaPress.outItems.length;
           const dest = new THREE.Vector3(megaPress.outPos.x, 0.85 + idx * 1.65, megaPress.outPos.z);
