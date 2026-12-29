@@ -492,6 +492,72 @@
     return false;
   }
 
+  // Smooth circle-vs-circle bump/slide obstacle avoidance around machines, spawners, and dock piers
+  function resolveObstacles(pos, actorRadius, prevX, prevZ, moveDirX = 0, moveDirZ = 0) {
+    for (let iter = 0; iter < 2; iter++) {
+      // 1. Unlocked machines (solid central chassis; all loading pads stay outside this radius)
+      for (const m of machines) {
+        if (!m.unlocked) continue;
+        const mRad = m.type === 'simd' ? 1.55 : (m.type === 'mux' ? 1.15 : 0.92);
+        const minD = mRad + actorRadius;
+        const dx = pos.x - m.pos.x;
+        const dz = pos.z - m.pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD * minD) {
+          const d = Math.sqrt(d2);
+          let nx = d > 0.001 ? dx / d : 0;
+          let nz = d > 0.001 ? dz / d : 1;
+          const push = minD - d;
+          pos.x += nx * push;
+          pos.z += nz * push;
+          // Gentle tangential slide nudge if walking head-on into center so you curve smoothly around it
+          if (moveDirX !== 0 || moveDirZ !== 0) {
+            const cross = moveDirX * nz - moveDirZ * nx;
+            const sign = cross >= 0 ? 1 : -1;
+            pos.x += -nz * sign * push * 0.45;
+            pos.z += nx * sign * push * 0.45;
+          }
+        }
+      }
+      // 2. Spawner pedestals (tray pad sits at +1.15x, well clear of 0.60 + 0.42 = 1.02)
+      for (const sp of spawners) {
+        if (!ISLANDS[sp.islandId].unlocked) continue;
+        const minD = 0.6 + actorRadius;
+        const dx = pos.x - sp.pos.x;
+        const dz = pos.z - sp.pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD * minD) {
+          const d = Math.sqrt(d2);
+          const nx = d > 0.001 ? dx / d : 1;
+          const nz = d > 0.001 ? dz / d : 0;
+          pos.x += nx * (minD - d);
+          pos.z += nz * (minD - d);
+        }
+      }
+      // 3. Ship dock rear barrier (prevents walking into truck/water while dropPos at z-0.8 stays wide open)
+      for (const dock of shipDocks) {
+        if (!ISLANDS[dock.islandId].unlocked) continue;
+        const oz = dock.pos.z + 0.72;
+        const minD = 0.92 + actorRadius;
+        const dx = pos.x - dock.pos.x;
+        const dz = pos.z - oz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < minD * minD) {
+          const d = Math.sqrt(d2);
+          const nx = d > 0.001 ? dx / d : 0;
+          const nz = d > 0.001 ? dz / d : -1;
+          pos.x += nx * (minD - d);
+          pos.z += nz * (minD - d);
+        }
+      }
+    }
+    if (!isPointWalkable(pos.x, pos.z)) {
+      if (isPointWalkable(pos.x, prevZ)) pos.z = prevZ;
+      else if (isPointWalkable(prevX, pos.z)) pos.x = prevX;
+      else { pos.x = prevX; pos.z = prevZ; }
+    }
+  }
+
   ISLANDS.forEach((isl) => {
     const g = new THREE.Group();
     g.position.set(isl.cx, 0, isl.cz);
@@ -1499,198 +1565,315 @@
     v.add(cargoBay);
     const rotors = [];
     const props = [];
+    const radars = [];
+    let escortHeli = null;
 
-    const steel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5, metalness: 0.4 });
-    const white = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.25 });
-    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.3 });
-    const orange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.3, metalness: 0.35 });
-    const crimson = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.32, metalness: 0.45 });
-    const hullBlue = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.35, metalness: 0.45 });
-    const olive = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.35, metalness: 0.5 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.55, roughness: 0.12, metalness: 0.7 });
-    const beacon = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 1.2 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.58 });
+    const slate = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.38, metalness: 0.52 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.52, metalness: 0.38 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.85, metalness: 0.1 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.15, metalness: 0.88 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.22 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.26, metalness: 0.32 });
+    const orange = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.28, metalness: 0.35 });
+    const crimson = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.3, metalness: 0.42 });
+    const hullNavy = new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.34, metalness: 0.46 });
+    const olive = new THREE.MeshStandardMaterial({ color: 0x3f4f44, roughness: 0.38, metalness: 0.42 });
+    const wood = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78, metalness: 0.08 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, roughness: 0.1, metalness: 0.75 });
+    const headLight = new THREE.MeshStandardMaterial({ color: 0xfef9c3, emissive: 0xfef08a, emissiveIntensity: 1.6 });
+    const tailLight = new THREE.MeshStandardMaterial({ color: 0xf87171, emissive: 0xef4444, emissiveIntensity: 1.4 });
+    const navGreen = new THREE.MeshStandardMaterial({ color: 0x4ade80, emissive: 0x22c55e, emissiveIntensity: 1.5 });
+    const beacon = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 1.4 });
+    const rotorBlur = new THREE.MeshBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false });
+    const wakeMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+
+    function addWheel(parent, wx, wy, wz, rad, thick) {
+      const wg = new THREE.Group();
+      wg.position.set(wx, wy, wz);
+      const tire = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, thick, 14), tireMat);
+      tire.rotation.x = Math.PI / 2; tire.castShadow = true;
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.56, rad * 0.56, thick + 0.03, 10), chrome);
+      rim.rotation.x = Math.PI / 2;
+      wg.add(tire, rim);
+      parent.add(wg);
+    }
 
     let bayBase = new THREE.Vector3(0, 0.75, 0);
     let cols = 2, rows = 2, slotStep = 0.72;
     let isWater = false, isAir = false, baseY = 0;
 
     if (vType === 'van') {
-      // LVL 1: Compact Industrial Pickup
-      const bed = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 1.85), steel);
-      bed.position.set(-0.35, 0.58, 0); bed.castShadow = true;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.78), yellow);
-      cab.position.set(1.7, 0.92, 0); cab.castShadow = true;
-      const wind = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.52, 1.5), glass);
-      wind.position.set(2.35, 1.06, 0);
-      v.add(bed, cab, wind);
-      const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.28, 12);
-      [[-1.1, 0.36, 0.95], [-1.1, 0.36, -0.95], [1.65, 0.36, 0.95], [1.65, 0.36, -0.95]].forEach(([wx, wy, wz]) => {
-        const w = new THREE.Mesh(wGeo, dark); w.rotation.x = Math.PI / 2; w.position.set(wx, wy, wz); v.add(w);
-      });
-      bayBase.set(-0.4, 0.88, 0);
+      // LVL 1: Detailed Industrial Utility Pickup
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 1.85), dark);
+      chassis.position.set(0.25, 0.42, 0);
+      const bedFloor = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.16, 1.82), wood);
+      bedFloor.position.set(-0.65, 0.62, 0); bedFloor.receiveShadow = true;
+      const bedWallL = new THREE.Mesh(new THREE.BoxGeometry(2.7, 0.42, 0.12), yellow); bedWallL.position.set(-0.65, 0.85, 0.88);
+      const bedWallR = bedWallL.clone(); bedWallR.position.z = -0.88;
+      const tailgate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 1.85), yellow); tailgate.position.set(-1.98, 0.85, 0);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.42, 1.12, 1.8), yellow);
+      cab.position.set(1.4, 1.06, 0); cab.castShadow = true;
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.68, 1.76), yellow);
+      hood.position.set(2.38, 0.84, 0); hood.castShadow = true;
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.56, 1.56), glass);
+      wind.position.set(2.08, 1.24, 0); wind.rotation.z = 0.22;
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.36, 1.22), chrome);
+      grille.position.set(2.86, 0.82, 0);
+      const bumperF = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 1.92), chrome); bumperF.position.set(2.88, 0.5, 0);
+      const bumperR = bumperF.clone(); bumperR.position.x = -2.06;
+      const lightL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, 0.24), headLight); lightL.position.set(2.86, 0.86, 0.66);
+      const lightR = lightL.clone(); lightR.position.z = -0.66;
+      const tailL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.22), tailLight); tailL.position.set(-2.04, 0.82, 0.72);
+      const tailR = tailL.clone(); tailR.position.z = -0.72;
+      const roofBeacon = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.18, 10), beacon);
+      roofBeacon.position.set(1.4, 1.7, 0);
+      v.add(chassis, bedFloor, bedWallL, bedWallR, tailgate, cab, hood, wind, grille, bumperF, bumperR, lightL, lightR, tailL, tailR, roofBeacon);
+      addWheel(v, -1.15, 0.38, 0.94, 0.38, 0.28); addWheel(v, -1.15, 0.38, -0.94, 0.38, 0.28);
+      addWheel(v, 1.95, 0.38, 0.94, 0.38, 0.28); addWheel(v, 1.95, 0.38, -0.94, 0.38, 0.28);
+      bayBase.set(-0.65, 0.92, 0);
     } else if (vType === 'truck') {
-      // LVL 2: Flatbed Semi-Truck
-      const trailer = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.46, 2.35), steel);
-      trailer.position.set(-0.9, 0.72, 0); trailer.castShadow = true;
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.65, 2.2), orange);
-      cab.position.set(2.75, 1.25, 0); cab.castShadow = true;
-      const wind = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.68, 1.9), glass);
-      wind.position.set(3.68, 1.5, 0);
-      const stack1 = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.4, 8), white);
-      stack1.position.set(1.85, 1.95, 0.95);
-      v.add(trailer, cab, wind, stack1);
-      const wGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.34, 12);
-      [[-2.6, 0.42, 1.15], [-2.6, 0.42, -1.15], [-1.5, 0.42, 1.15], [-1.5, 0.42, -1.15], [2.7, 0.42, 1.15], [2.7, 0.42, -1.15]].forEach(([wx, wy, wz]) => {
-        const w = new THREE.Mesh(wGeo, dark); w.rotation.x = Math.PI / 2; w.position.set(wx, wy, wz); v.add(w);
+      // LVL 2: Heavy Long-Nose Flatbed Semi-Truck
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.26, 2.2), dark);
+      frame.position.set(0.1, 0.56, 0);
+      const trailerDeck = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.18, 2.46), wood);
+      trailerDeck.position.set(-1.1, 0.82, 0); trailerDeck.receiveShadow = true;
+      const railL = new THREE.Mesh(new THREE.BoxGeometry(5.25, 0.16, 0.12), yellow); railL.position.set(-1.1, 0.86, 1.24);
+      const railR = railL.clone(); railR.position.z = -1.24;
+      const headboard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.2, 2.38), steel); headboard.position.set(1.46, 1.45, 0);
+      const sleeper = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.85, 2.28), orange); sleeper.position.set(2.55, 1.58, 0); sleeper.castShadow = true;
+      const nose = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.05, 1.95), orange); nose.position.set(3.92, 1.18, 0); nose.castShadow = true;
+      const wind = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.68, 1.96), glass); wind.position.set(3.42, 1.88, 0); wind.rotation.z = 0.12;
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 1.3), chrome); grille.position.set(4.6, 1.18, 0);
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 2.36), chrome); bumper.position.set(4.64, 0.64, 0);
+      const stackL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 10), chrome); stackL.position.set(1.75, 2.15, 1.12);
+      const stackR = stackL.clone(); stackR.position.z = -1.12;
+      const tankL = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 1.25, 12), chrome); tankL.rotation.z = Math.PI / 2; tankL.position.set(2.45, 0.66, 1.12);
+      const tankR = tankL.clone(); tankR.position.z = -1.12;
+      const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.22, 0.28), headLight); hlL.position.set(4.6, 0.96, 0.78);
+      const hlR = hlL.clone(); hlR.position.z = -0.78;
+      const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 0.32), tailLight); tlL.position.set(-3.72, 0.76, 0.96);
+      const tlR = tlL.clone(); tlR.position.z = -0.96;
+      const roofBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 1.2), beacon); roofBar.position.set(2.7, 2.58, 0);
+      v.add(frame, trailerDeck, railL, railR, headboard, sleeper, nose, wind, grille, bumper, stackL, stackR, tankL, tankR, hlL, hlR, tlL, tlR, roofBar);
+      [-2.9, -1.9, 1.95, 3.85].forEach((wx) => {
+        addWheel(v, wx, 0.44, 1.18, 0.44, 0.34);
+        addWheel(v, wx, 0.44, -1.18, 0.44, 0.34);
       });
-      bayBase.set(-0.9, 1.02, 0); cols = 3; rows = 2; slotStep = 0.85;
+      bayBase.set(-1.1, 1.12, 0); cols = 3; rows = 2; slotStep = 0.88;
     } else if (vType === 'barge') {
-      // LVL 3: Coastal Cargo Barge floating off the pier
+      // LVL 3: Coastal Tug-Barge with Fenders, Coaming, Wheelhouse & Wake Foam
       isWater = true; baseY = -1.1;
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.35, 3.6), hullBlue);
-      hull.position.set(0, 0.68, 0); hull.castShadow = true;
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.2, 3.1), steel);
-      deck.position.set(-0.2, 1.4, 0);
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.7, 2.5), white);
-      cabin.position.set(2.7, 2.1, 0); cabin.castShadow = true;
-      const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 2.1), glass);
-      win.position.set(1.78, 2.45, 0);
-      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 1.1, 10), orange);
-      funnel.position.set(3.0, 3.25, 0);
-      v.add(hull, deck, cabin, win, funnel);
-      bayBase.set(-1.1, 1.65, 0); cols = 3; rows = 2; slotStep = 0.98;
+      const wake = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 4.6), wakeMat);
+      wake.rotation.x = -Math.PI / 2; wake.position.set(-0.4, 0.08, 0);
+      const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.65, 3.8), crimson);
+      lowerHull.position.set(0, 0.36, 0);
+      const upperHull = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.82, 3.88), hullNavy);
+      upperHull.position.set(0, 1.05, 0); upperHull.castShadow = true;
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 2.0, 2.0, 4), hullNavy);
+      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(4.85, 0.96, 0);
+      const wl = new THREE.Mesh(new THREE.BoxGeometry(8.0, 0.14, 3.96), white); wl.position.set(0, 0.68, 0);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.18, 3.35), steel); deck.position.set(-0.15, 1.48, 0);
+      const coamF = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.46, 0.16), yellow); coamF.position.set(-1.15, 1.72, 1.48);
+      const coamB = coamF.clone(); coamB.position.z = -1.48;
+      // Rubber tire fenders along hull
+      for (let fx = -2.8; fx <= 2.8; fx += 1.4) {
+        const f1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 10), tireMat);
+        f1.rotation.x = Math.PI / 2; f1.position.set(fx, 1.05, 1.98);
+        const f2 = f1.clone(); f2.position.z = -1.98;
+        v.add(f1, f2);
+      }
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.95, 2.65), white); cabin.position.set(2.75, 2.32, 0); cabin.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.16, 2.85), orange); roof.position.set(2.75, 3.34, 0);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.58, 2.2), glass); win.position.set(1.74, 2.7, 0);
+      const funnel = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.34, 1.25, 12), orange); funnel.position.set(3.2, 3.9, 0);
+      const fCap = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 12), dark); fCap.position.set(3.2, 4.5, 0);
+      const portL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), tailLight); portL.position.set(2.7, 3.45, 1.42);
+      const stbdL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), navGreen); stbdL.position.set(2.7, 3.45, -1.42);
+      v.add(wake, lowerHull, upperHull, bow, wl, deck, coamF, coamB, cabin, roof, win, funnel, fCap, portL, stbdL);
+      bayBase.set(-1.15, 1.72, 0); cols = 3; rows = 2; slotStep = 1.02;
     } else if (vType === 'ship') {
-      // LVL 4: Industrial Freighter Ship
+      // LVL 4: Industrial Ocean Freighter with Deck Crane, Radar Mast & Stepped Bridge
       isWater = true; baseY = -1.15;
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(10.2, 1.75, 4.4), crimson);
-      hull.position.set(0, 0.85, 0); hull.castShadow = true;
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 2.2, 2.6, 4), crimson);
-      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(6.2, 0.88, 0);
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.24, 3.85), steel);
-      deck.position.set(-0.2, 1.78, 0);
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.7, 3.4), white);
-      bridge.position.set(-3.7, 3.05, 0); bridge.castShadow = true;
-      const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, 2.8), glass);
-      bWin.position.set(-2.52, 3.7, 0);
-      const craneMast = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 3.2, 10), yellow);
-      craneMast.position.set(3.6, 3.2, -1.2);
-      const craneBoom = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 0.22), yellow);
-      craneBoom.position.set(2.1, 4.3, -1.2); craneBoom.rotation.z = 0.25;
-      v.add(hull, bow, deck, bridge, bWin, craneMast, craneBoom);
-      bayBase.set(0.8, 2.05, 0); cols = 4; rows = 2; slotStep = 1.05;
+      const wake = new THREE.Mesh(new THREE.PlaneGeometry(14.5, 5.4), wakeMat);
+      wake.rotation.x = -Math.PI / 2; wake.position.set(-0.2, 0.08, 0);
+      const keel = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.85, 4.5), crimson); keel.position.set(0, 0.45, 0);
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.15, 4.6), hullNavy); hull.position.set(0, 1.38, 0); hull.castShadow = true;
+      const wl = new THREE.Mesh(new THREE.BoxGeometry(10.9, 0.16, 4.68), white); wl.position.set(0, 0.88, 0);
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 2.35, 3.0, 4), hullNavy);
+      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(6.8, 1.25, 0);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(9.8, 0.2, 4.05), steel); deck.position.set(-0.1, 1.98, 0);
+      const holdRimL = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.45, 0.18), yellow); holdRimL.position.set(1.0, 2.2, 1.72);
+      const holdRimR = holdRimL.clone(); holdRimR.position.z = -1.72;
+      const super1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 3.7), white); super1.position.set(-3.75, 2.85, 0); super1.castShadow = true;
+      const super2 = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.35, 3.2), white); super2.position.set(-3.85, 4.35, 0); super2.castShadow = true;
+      const bridgeWin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.54, 2.85), glass); bridgeWin.position.set(-2.82, 4.55, 0);
+      const funnel = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 1.1), orange); funnel.position.set(-4.75, 4.95, 0);
+      const radar = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 1.6), chrome); radar.position.set(-3.85, 5.45, 0);
+      radars.push(radar);
+      // Articulated yellow cargo crane
+      const cPed = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 2.6, 10), yellow); cPed.position.set(4.5, 3.1, -1.45);
+      const cCab = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.8, 0.8), yellow); cCab.position.set(4.5, 4.45, -1.45);
+      const cBoom = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.24, 0.26), yellow); cBoom.position.set(2.8, 5.2, -1.45); cBoom.rotation.z = 0.28;
+      const cCable = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), chrome); cCable.position.set(0.9, 4.6, -1.45);
+      v.add(wake, keel, hull, wl, bow, deck, holdRimL, holdRimR, super1, super2, bridgeWin, funnel, radar, cPed, cCab, cBoom, cCable);
+      bayBase.set(0.9, 2.22, 0); cols = 4; rows = 2; slotStep = 1.08;
     } else if (vType === 'heli') {
-      // LVL 5: Heavy-Lift Twin-Rotor Transport Helicopter (Chinook style!)
-      isAir = true; baseY = 0.35;
-      const fuse = new THREE.Mesh(new THREE.BoxGeometry(6.8, 1.65, 2.3), olive);
-      fuse.position.set(0, 1.2, 0); fuse.castShadow = true;
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.18, 12, 10), olive);
-      nose.scale.set(1.2, 0.72, 0.96); nose.position.set(3.45, 1.15, 0);
-      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.72, 1.85), glass);
-      cockpit.position.set(3.35, 1.35, 0);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.28, 2.38), yellow);
-      stripe.position.set(0, 1.15, 0);
-      const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.16, 1.75), steel);
-      ramp.position.set(-4.0, 0.52, 0); ramp.rotation.z = 0.28;
-      const skidL = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.16, 0.2), dark); skidL.position.set(0, 0.14, 1.28);
-      const skidR = skidL.clone(); skidR.position.z = -1.28;
-      v.add(fuse, nose, cockpit, stripe, ramp, skidL, skidR);
-      // Twin overhead counter-rotating rotors
-      const bladeGeo = new THREE.BoxGeometry(5.8, 0.06, 0.26);
-      const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.25, metalness: 0.6 });
-      [-2.35, 2.35].forEach((rx) => {
-        const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 0.95, 10), dark);
-        pylon.position.set(rx, 2.35, 0); v.add(pylon);
-        const hub = new THREE.Group(); hub.position.set(rx, 2.86, 0);
-        const b1 = new THREE.Mesh(bladeGeo, bladeMat);
-        const b2 = new THREE.Mesh(bladeGeo, bladeMat); b2.rotation.y = Math.PI / 2;
-        hub.add(b1, b2); v.add(hub); rotors.push(hub);
+      // LVL 5: Twin-Rotor Heavy-Lift Cargo Helicopter (Chinook-style with Sponsons & Rotor Blur!)
+      isAir = true; baseY = 0.42;
+      const fuse = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.72, 2.38), olive); fuse.position.set(0, 1.32, 0); fuse.castShadow = true;
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.46, 1.35), slate); spine.position.set(-0.2, 2.3, 0);
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.22, 14, 12), olive); nose.scale.set(1.28, 0.78, 0.98); nose.position.set(3.65, 1.24, 0);
+      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.76, 1.98), glass); cockpit.position.set(3.52, 1.48, 0); cockpit.rotation.z = -0.18;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(7.28, 0.26, 2.44), yellow); stripe.position.set(0, 1.2, 0);
+      // Side fuel sponsons + landing gear wheels
+      const sponL = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.56, 0.48), slate); sponL.position.set(0.1, 0.78, 1.36);
+      const sponR = sponL.clone(); sponR.position.z = -1.36;
+      // Twin rear turbine nacelles
+      const engL = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 2.1, 10), dark); engL.rotation.z = Math.PI / 2; engL.position.set(-2.3, 2.25, 1.25);
+      const engR = engL.clone(); engR.position.z = -1.25;
+      // Lowered rear cargo ramp
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.16, 1.9), steel); ramp.position.set(-4.35, 0.56, 0); ramp.rotation.z = 0.26;
+      const rampStripe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 1.92), yellow); rampStripe.position.set(-5.15, 0.36, 0);
+      const searchL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), headLight); searchL.position.set(4.6, 0.92, 0);
+      const navL = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), tailLight); navL.position.set(0.6, 0.95, 1.68);
+      const navR = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), navGreen); navR.position.set(0.6, 0.95, -1.68);
+      v.add(fuse, spine, nose, cockpit, stripe, sponL, sponR, engL, engR, ramp, rampStripe, searchL, navL, navR);
+      addWheel(v, -2.1, 0.32, 1.3, 0.32, 0.22); addWheel(v, -2.1, 0.32, -1.3, 0.32, 0.22);
+      addWheel(v, 2.1, 0.32, 1.3, 0.32, 0.22); addWheel(v, 2.1, 0.32, -1.3, 0.32, 0.22);
+      // Twin 3-blade rotor masts + translucent blur discs
+      const bladeGeo = new THREE.BoxGeometry(6.4, 0.06, 0.24);
+      const discGeo = new THREE.CircleGeometry(3.2, 24);
+      [-2.6, 2.6].forEach((rx) => {
+        const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.56, 1.05, 12), dark);
+        pylon.position.set(rx, 2.62, 0); v.add(pylon);
+        const hub = new THREE.Group(); hub.position.set(rx, 3.18, 0);
+        for (let b = 0; b < 3; b++) {
+          const bl = new THREE.Mesh(bladeGeo, dark); bl.rotation.y = (b * Math.PI) / 3;
+          hub.add(bl);
+        }
+        const blur = new THREE.Mesh(discGeo, rotorBlur); blur.rotation.x = -Math.PI / 2; blur.position.y = -0.02;
+        hub.add(blur);
+        v.add(hub); rotors.push(hub);
       });
-      bayBase.set(-0.6, 2.2, 0); cols = 3; rows = 2; slotStep = 1.05;
+      bayBase.set(-0.6, 2.48, 0); cols = 3; rows = 2; slotStep = 1.08;
     } else if (vType === 'cargoShip') {
-      // LVL 6: Panamax Container Ship
+      // LVL 6: Panamax Container Ship with 4-Tier Bridge, Lifeboats & Lashing Bridges
       isWater = true; baseY = -1.2;
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(13.8, 2.2, 5.4), hullBlue);
-      hull.position.set(0, 1.05, 0); hull.castShadow = true;
-      const redBand = new THREE.Mesh(new THREE.BoxGeometry(14.0, 0.45, 5.5), crimson);
-      redBand.position.set(0, 0.35, 0);
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 2.7, 3.4, 4), hullBlue);
-      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(8.4, 1.05, 0);
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.26, 4.8), steel);
-      deck.position.set(-0.2, 2.22, 0);
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(2.8, 4.0, 4.4), white);
-      tower.position.set(-5.0, 4.1, 0); tower.castShadow = true;
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 6.2), white);
-      wing.position.set(-4.7, 5.55, 0);
-      const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.55, 5.4), glass);
-      bWin.position.set(-4.1, 5.55, 0);
-      const funnel = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.6, 1.3), orange);
-      funnel.position.set(-5.9, 6.4, 0);
-      v.add(hull, redBand, bow, deck, tower, wing, bWin, funnel);
-      bayBase.set(1.4, 2.55, 0); cols = 4; rows = 2; slotStep = 1.25;
+      const wake = new THREE.Mesh(new THREE.PlaneGeometry(18.5, 6.6), wakeMat);
+      wake.rotation.x = -Math.PI / 2; wake.position.set(-0.2, 0.08, 0);
+      const keel = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.95, 5.5), crimson); keel.position.set(0, 0.48, 0);
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(14.4, 1.45, 5.65), hullNavy); hull.position.set(0, 1.62, 0); hull.castShadow = true;
+      const wl = new THREE.Mesh(new THREE.BoxGeometry(14.5, 0.18, 5.74), white); wl.position.set(0, 0.98, 0);
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 2.85, 3.8, 4), hullNavy);
+      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(8.8, 1.48, 0);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(13.4, 0.24, 5.05), steel); deck.position.set(-0.1, 2.38, 0);
+      // 4-tier white accommodation superstructure
+      const t1 = new THREE.Mesh(new THREE.BoxGeometry(3.0, 2.2, 4.6), white); t1.position.set(-5.1, 3.45, 0); t1.castShadow = true;
+      const t2 = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.8, 4.1), white); t2.position.set(-5.1, 5.35, 0); t2.castShadow = true;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 6.8), white); wing.position.set(-4.65, 6.1, 0);
+      const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 6.0), glass); bWin.position.set(-4.05, 6.1, 0);
+      const funnel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.85, 1.45), orange); funnel.position.set(-6.1, 6.9, 0);
+      const fTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.35, 1.5), dark); fTop.position.set(-6.1, 7.85, 0);
+      const lbL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.42, 0.45), orange); lbL.position.set(-5.1, 4.35, 2.45);
+      const lbR = lbL.clone(); lbR.position.z = -2.45;
+      const radar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 2.1), chrome); radar.position.set(-4.8, 6.85, 0);
+      radars.push(radar);
+      v.add(wake, keel, hull, wl, bow, deck, t1, t2, wing, bWin, funnel, fTop, lbL, lbR, radar);
+      bayBase.set(1.5, 2.7, 0); cols = 4; rows = 2; slotStep = 1.28;
     } else if (vType === 'plane') {
-      // LVL 7: Heavy Cargo Transport Plane (C-130 / Antonov style!)
-      isAir = true; baseY = 0.25;
-      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.38, 10.6, 14), white);
-      fuse.rotation.z = Math.PI / 2; fuse.position.set(0, 1.65, 0); fuse.castShadow = true;
-      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.28, 12, 10), white);
-      nose.scale.set(1.35, 0.92, 0.96); nose.position.set(5.3, 1.55, 0);
-      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.65, 1.55), glass);
-      cockpit.position.set(5.2, 2.15, 0);
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 13.6), steel);
-      wing.position.set(0.6, 2.65, 0); wing.castShadow = true;
-      const tailFin = new THREE.Mesh(new THREE.BoxGeometry(2.4, 3.2, 0.26), orange);
-      tailFin.position.set(-4.6, 3.6, 0);
-      const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.2, 5.2), steel);
-      tailPlane.position.set(-4.8, 4.95, 0);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.25, 2.82), orange);
-      stripe.position.set(0.3, 1.6, 0);
-      v.add(fuse, nose, cockpit, wing, tailFin, tailPlane, stripe);
-      // 4 wing turboprop engines
-      [-4.6, -2.4, 2.4, 4.6].forEach((ez) => {
-        const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.38, 1.85, 10), dark);
-        nac.rotation.z = Math.PI / 2; nac.position.set(1.35, 2.4, ez); v.add(nac);
-        const pHub = new THREE.Group(); pHub.position.set(2.32, 2.4, ez);
-        const pb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.7, 0.18), yellow);
+      // LVL 7: 4-Engine Heavy Cargo Transport Plane (C-130 / Antonov style with Swept Wings & Prop Blur!)
+      isAir = true; baseY = 0.32;
+      const fuse = new THREE.Mesh(new THREE.CylinderGeometry(1.32, 1.42, 11.4, 16), white);
+      fuse.rotation.z = Math.PI / 2; fuse.position.set(0, 1.78, 0); fuse.castShadow = true;
+      const nose = new THREE.Mesh(new THREE.SphereGeometry(1.32, 14, 12), white);
+      nose.scale.set(1.42, 0.92, 0.96); nose.position.set(5.7, 1.66, 0);
+      const radome = new THREE.Mesh(new THREE.SphereGeometry(0.62, 10, 8), dark);
+      radome.position.set(7.15, 1.56, 0);
+      const cockpit = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.68, 1.68), glass);
+      cockpit.position.set(5.45, 2.32, 0); cockpit.rotation.z = -0.22;
+      const belly = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.52, 2.55), slate); belly.position.set(0.2, 1.05, 0);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(10.2, 0.28, 2.88), orange); stripe.position.set(0.3, 1.75, 0);
+      // High-mounted wings + winglets
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.26, 15.2), white); wing.position.set(0.7, 2.88, 0); wing.castShadow = true;
+      const leadEdge = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.28, 15.2), slate); leadEdge.position.set(2.05, 2.88, 0);
+      const wlL = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.25, 0.16), orange); wlL.position.set(0.3, 3.45, 7.6); wlL.rotation.x = 0.18;
+      const wlR = wlL.clone(); wlR.position.z = -7.6; wlR.rotation.x = -0.18;
+      // Swept T-Tail + rear ramp
+      const tailFin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 3.7, 0.28), orange); tailFin.position.set(-5.0, 3.95, 0);
+      const tailPlane = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.22, 5.8), white); tailPlane.position.set(-5.25, 5.6, 0);
+      const ramp = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.18, 2.0), steel); ramp.position.set(-6.1, 0.72, 0); ramp.rotation.z = 0.24;
+      v.add(fuse, nose, radome, cockpit, belly, stripe, wing, leadEdge, wlL, wlR, tailFin, tailPlane, ramp);
+      // Landing gear bogies
+      addWheel(v, 4.4, 0.36, 0, 0.36, 0.34);
+      addWheel(v, -0.3, 0.42, 1.55, 0.42, 0.32); addWheel(v, -0.3, 0.42, -1.55, 0.42, 0.32);
+      addWheel(v, 0.8, 0.42, 1.55, 0.42, 0.32); addWheel(v, 0.8, 0.42, -1.55, 0.42, 0.32);
+      // 4 turboprop engines with spinners + prop blur discs
+      const propDiscGeo = new THREE.CircleGeometry(1.05, 18);
+      [-5.2, -2.7, 2.7, 5.2].forEach((ez) => {
+        const nac = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 2.15, 12), slate);
+        nac.rotation.z = Math.PI / 2; nac.position.set(1.55, 2.6, ez); v.add(nac);
+        const spin = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.46, 10), chrome);
+        spin.rotation.z = -Math.PI / 2; spin.position.set(2.75, 2.6, ez); v.add(spin);
+        const pHub = new THREE.Group(); pHub.position.set(2.68, 2.6, ez);
+        const pb = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.0, 0.18), dark);
         const pb2 = pb.clone(); pb2.rotation.x = Math.PI / 2;
-        pHub.add(pb, pb2); v.add(pHub); props.push(pHub);
+        const pBlur = new THREE.Mesh(propDiscGeo, rotorBlur); pBlur.rotation.y = Math.PI / 2;
+        pHub.add(pb, pb2, pBlur); v.add(pHub); props.push(pHub);
       });
-      // Wingtip beacons
-      [-6.8, 6.8].forEach((ez) => {
-        const st = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), beacon);
-        st.position.set(0.6, 2.75, ez); v.add(st);
-      });
-      bayBase.set(-1.6, 1.8, 0); cols = 4; rows = 2; slotStep = 1.2;
+      const stL = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), tailLight); stL.position.set(0.7, 2.95, 7.65);
+      const stR = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), navGreen); stR.position.set(0.7, 2.95, -7.65);
+      v.add(stL, stR);
+      bayBase.set(-1.5, 2.0, 0); cols = 4; rows = 2; slotStep = 1.25;
     } else {
-      // LVL 8: Mega Industrial Super-Carrier Container Ship (+ orbiting escort heli!)
+      // LVL 8: Mega Industrial Super-Carrier (+ Twin Gantry Cranes, Rotating Radar & Hovering Escort Heli!)
       isWater = true; baseY = -1.25;
-      const hull = new THREE.Mesh(new THREE.BoxGeometry(17.5, 2.6, 6.6), dark);
-      hull.position.set(0, 1.25, 0); hull.castShadow = true;
-      const goldBand = new THREE.Mesh(new THREE.BoxGeometry(17.7, 0.48, 6.75), yellow);
-      goldBand.position.set(0, 2.35, 0);
-      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 3.3, 4.2, 4), dark);
-      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(10.6, 1.25, 0);
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(16.6, 0.28, 6.0), steel);
-      deck.position.set(-0.2, 2.64, 0);
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(3.4, 5.0, 5.2), crimson);
-      tower.position.set(-6.4, 4.9, 0); tower.castShadow = true;
-      const bridgeTop = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 7.2), white);
-      bridgeTop.position.set(-6.0, 6.85, 0);
-      const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.6, 6.4), glass);
-      bWin.position.set(-5.15, 6.85, 0);
-      // Twin deck cranes
-      [-0.5, 4.5].forEach((cx) => {
-        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 4.2, 10), yellow);
-        mast.position.set(cx, 4.6, -2.2);
-        const boom = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 0.28), yellow);
-        boom.position.set(cx - 1.5, 6.1, -2.2); boom.rotation.z = 0.28;
-        v.add(mast, boom);
+      const wake = new THREE.Mesh(new THREE.PlaneGeometry(23.0, 8.0), wakeMat);
+      wake.rotation.x = -Math.PI / 2; wake.position.set(-0.2, 0.08, 0);
+      const keel = new THREE.Mesh(new THREE.BoxGeometry(18.0, 1.05, 6.7), crimson); keel.position.set(0, 0.52, 0);
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(18.2, 1.72, 6.85), dark); hull.position.set(0, 1.85, 0); hull.castShadow = true;
+      const goldBand = new THREE.Mesh(new THREE.BoxGeometry(18.4, 0.42, 6.96), yellow); goldBand.position.set(0, 2.52, 0);
+      const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 3.45, 4.6, 4), dark);
+      bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(11.1, 1.65, 0);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(17.2, 0.28, 6.2), steel); deck.position.set(-0.15, 2.82, 0);
+      // Foredeck yellow helipad circle
+      const hRing = new THREE.Mesh(new THREE.RingGeometry(1.3, 1.55, 20), yellow);
+      hRing.rotation.x = -Math.PI / 2; hRing.position.set(7.6, 2.98, 0);
+      // Towering crimson & white twin-tier bridge island
+      const t1 = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.8, 5.4), crimson); t1.position.set(-6.6, 4.2, 0); t1.castShadow = true;
+      const t2 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.2, 4.8), white); t2.position.set(-6.5, 6.6, 0); t2.castShadow = true;
+      const bridgeTop = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.95, 7.8), white); bridgeTop.position.set(-6.0, 7.65, 0);
+      const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.62, 6.9), glass); bWin.position.set(-5.12, 7.65, 0);
+      const radar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.2, 2.8), chrome); radar.position.set(-6.2, 8.55, 0);
+      radars.push(radar);
+      // Twin deck gantry cranes
+      [-0.8, 4.2].forEach((cx) => {
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.36, 4.6, 10), yellow); mast.position.set(cx, 5.0, -2.5);
+        const boom = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.3, 0.3), yellow); boom.position.set(cx - 1.6, 6.7, -2.5); boom.rotation.z = 0.26;
+        const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), headLight); lamp.position.set(cx - 3.6, 7.1, -2.5);
+        v.add(mast, boom, lamp);
       });
-      v.add(hull, goldBand, bow, deck, tower, bridgeTop, bWin);
-      bayBase.set(1.6, 3.05, 0); cols = 4; rows = 2; slotStep = 1.45;
+      // Hovering mini escort helicopter above the foredeck!
+      const eh = new THREE.Group();
+      eh.position.set(7.6, 6.2, 0);
+      const ehBody = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.78, 1.05), yellow);
+      const ehGlass = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.85), glass); ehGlass.position.set(1.1, 0.1, 0);
+      const ehTail = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 0.22), dark); ehTail.position.set(-1.9, 0.15, 0);
+      const ehHub = new THREE.Group(); ehHub.position.set(0, 0.56, 0);
+      const ehBl = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 0.16), dark);
+      const ehBl2 = ehBl.clone(); ehBl2.rotation.y = Math.PI / 2;
+      const ehBlur = new THREE.Mesh(new THREE.CircleGeometry(1.6, 18), rotorBlur); ehBlur.rotation.x = -Math.PI / 2;
+      ehHub.add(ehBl, ehBl2, ehBlur);
+      eh.add(ehBody, ehGlass, ehTail, ehHub);
+      v.add(eh);
+      rotors.push(ehHub);
+      escortHeli = eh;
+
+      v.add(wake, keel, hull, goldBand, bow, deck, hRing, t1, t2, bridgeTop, bWin, radar);
+      bayBase.set(1.5, 3.22, 0); cols = 4; rows = 2; slotStep = 1.48;
     }
 
-    return { group: v, cargoBay, rotors, props, bayBase, cols, rows, slotStep, isWater, isAir, baseY, vType };
+    return { group: v, cargoBay, rotors, props, radars, escortHeli, bayBase, cols, rows, slotStep, isWater, isAir, baseY, vType };
   }
 
   function createShipDockModel(x, z, vehicleType = 'van') {
@@ -2049,7 +2232,18 @@
     shipDocks.forEach((d) => {
       const isl = ISLANDS[d.islandId];
       const c = getActiveContract(d.islandId);
-      if (c) {
+      const veh = d.model && d.model.vehicle;
+      const vehAway = veh && veh.state !== 'docked';
+      if (vehAway) {
+        const vName = VEHICLE_LABELS[d.vehicleType] || 'TRANSPORT';
+        d.label.tNode.textContent = veh.state === 'departing' ? `${vName} DEPARTING...` : `${vName} RETURNING...`;
+        d.label.sNode.textContent = 'WAIT TO LOAD NEXT SHIPMENT';
+        d.pad.ringMat.color.setHex(0xf59e0b);
+        d.model.archMat.color.setHex(0xf59e0b);
+        d.model.archMat.emissive.setHex(0xb45309);
+        d.label.el.style.borderColor = '#f59e0b';
+        d.label.sNode.style.color = '#fde047';
+      } else if (c) {
         const targetDef = BIT_DEF[c.accept[0]];
         d.label.tNode.textContent = `ORDER: ${c.short} (${isl.contractProg}/${c.qty})`;
         d.label.sNode.textContent = `${VEHICLE_LABELS[d.vehicleType] || 'SHIP'} · $${Math.round(c.pay * globalMult()).toLocaleString()} ea`;
@@ -3147,13 +3341,27 @@
       }
     }
 
-    // 2. Contract Ship Docks (bots ONLY ship blocks accepted by the active contract — never dump wrong scrap!)
+    // 2. Contract Ship Docks (synchronised with transport vehicle arrival + bots only ship contract blocks!)
     if (canDrop && actor.stack.length > 0) {
       for (const dock of shipDocks) {
         if (!ISLANDS[dock.islandId].unlocked) continue;
         if (!isPlayer && dock.islandId !== actor.islandId) continue;
         if (dist2D(actor.pos, dock.dropPos) < 2.25 + reachBonus) {
-          const dumpCount = Math.min(grabBatch, actor.stack.length);
+          const veh = dock.model && dock.model.vehicle;
+          if (veh && veh.state !== 'docked') {
+            if (isPlayer && actor.warnCooldown <= 0) {
+              actor.warnCooldown = 1.4;
+              sfxGateZero();
+              spawnFloatText(new THREE.Vector3(dock.pos.x, 2.8, dock.pos.z), `WAIT FOR ${VEHICLE_LABELS[dock.vehicleType] || 'TRANSPORT'}!`, '#fbbf24');
+            }
+            continue;
+          }
+          const dockIsl = ISLANDS[dock.islandId];
+          const dockC = getActiveContract(dock.islandId);
+          dock.inFlight = dock.inFlight || 0;
+          const remSlots = dockC ? Math.max(0, dockC.qty - dockIsl.contractProg - dock.inFlight) : grabBatch;
+          if (dockC && remSlots <= 0) continue;
+          const dumpCount = Math.min(grabBatch, actor.stack.length, dockC ? remSlots : grabBatch);
           let dumpedAny = false;
           for (let k = 0; k < dumpCount; k++) {
             const popped = isPlayer
@@ -3161,10 +3369,13 @@
               : popFromStack(actor, (it) => botWantList.includes(it.kind));
             if (popped) {
               dumpedAny = true;
+              const isContractMatch = dockC && dockC.accept.includes(popped.kind);
+              if (isContractMatch) dock.inFlight += 1;
               const fly = createBitMesh(popped.kind);
               const kindCopy = popped.kind;
               launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(dock.pos.x, 0.75, dock.pos.z), 0.22, 1.85, () => {
                 scene.remove(fly);
+                if (isContractMatch) dock.inFlight = Math.max(0, (dock.inFlight || 1) - 1);
                 deliverToDock(dock, kindCopy);
               });
             }
@@ -3378,10 +3589,14 @@
         const dx = target.x - b.pos.x, dz = target.z - b.pos.z, d = Math.hypot(dx, dz);
         if (d > 0.45) {
           moving = true;
+          const prevBX = b.pos.x, prevBZ = b.pos.z;
           const step = Math.min(d, b.speed * dt);
           b.pos.x += (dx / d) * step;
           b.pos.z += (dz / d) * step;
-          b.rotY = Math.atan2(dx, dz);
+          if (b.char.kind !== 'drone') {
+            resolveObstacles(b.pos, b.char.kind === 'forklift' ? 0.52 : 0.36, prevBX, prevBZ, dx / d, dz / d);
+          }
+          b.rotY = Math.atan2(b.pos.x - prevBX || dx, b.pos.z - prevBZ || dz);
           b.walkCycle += dt * 12;
         }
       }
@@ -3777,15 +3992,17 @@
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
       const moveSpeed = state.speed * footCarrySpeedMult();
-      const tryX = player.pos.x + wx * moveSpeed * dt;
-      const tryZ = player.pos.z + wz * moveSpeed * dt;
+      const prevX = player.pos.x, prevZ = player.pos.z;
+      const tryX = prevX + wx * moveSpeed * dt;
+      const tryZ = prevZ + wz * moveSpeed * dt;
       if (isPointWalkable(tryX, tryZ)) {
         player.pos.x = tryX; player.pos.z = tryZ;
-      } else if (isPointWalkable(tryX, player.pos.z)) {
+      } else if (isPointWalkable(tryX, prevZ)) {
         player.pos.x = tryX;
-      } else if (isPointWalkable(player.pos.x, tryZ)) {
+      } else if (isPointWalkable(prevX, tryZ)) {
         player.pos.z = tryZ;
       }
+      resolveObstacles(player.pos, mech.piloted ? 0.65 : 0.42, prevX, prevZ, wx, wz);
 
       const targetRot = Math.atan2(wx, wz);
       let diff = targetRot - player.rotY;
@@ -3845,6 +4062,11 @@
         if (!veh) continue;
         veh.rotors.forEach((r, idx) => { r.rotation.y += dt * (idx % 2 === 0 ? 18 : -18); });
         veh.props.forEach((p) => { p.rotation.x += dt * 26; });
+        if (veh.radars) veh.radars.forEach((rd) => { rd.rotation.y += dt * 2.4; });
+        if (veh.escortHeli) {
+          veh.escortHeli.position.y = 6.2 + Math.sin(tWave * 1.6) * 0.38;
+          veh.escortHeli.rotation.y = Math.sin(tWave * 0.6) * 0.25;
+        }
 
         if (veh.state === 'docked') {
           veh.group.position.copy(veh.homePos);
@@ -3888,6 +4110,8 @@
           if (p >= 1) {
             veh.state = 'docked';
             veh.animT = 0;
+            refreshDockLabels();
+            spawnFloatText(new THREE.Vector3(dock.pos.x, 3.1, dock.pos.z + 2.5), `${VEHICLE_LABELS[dock.vehicleType] || 'TRANSPORT'} READY!`, '#34d399');
           }
         }
       }
