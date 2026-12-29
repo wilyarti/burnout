@@ -6,8 +6,9 @@ import {
   GLOBAL_THEME_KEY, THEME_META, normalizeTheme, nextThemeOf,
 } from './theme_switcher.js?v=20261221.202';
 
-const CAMPAIGN_IDX = { pastel: 0, nuklear: 1, synthwave: 2 };
+const CAMPAIGN_IDX = { pastel: 0, simple: 0, nuklear: 1, dracula: 1, synthwave: 2 };
 let lastMirroredTheme = '';
+let applyingTheme = false;
 
 function mirrorGlobalStorage(norm) {
   if (!norm || norm === lastMirroredTheme) return;
@@ -29,9 +30,23 @@ function mirrorGlobalStorage(norm) {
   } catch (_) {}
 }
 
-function syncThemeChrome(persist = false) {
+function resolveCurrentTheme() {
   const de = document.documentElement;
-  const norm = normalizeTheme(de.dataset.theme, 'pastel');
+  const camp = de.dataset.theme || '';
+  const bt = normalizeTheme(de.dataset.burnoutTheme, '');
+  if (bt && THEME_META[bt] && (!camp || THEME_META[bt].campaignId === camp)) {
+    return bt;
+  }
+  const stored = normalizeTheme((() => { try { return localStorage.getItem(GLOBAL_THEME_KEY); } catch (_) { return ''; } })(), '');
+  if (stored && THEME_META[stored] && (!camp || THEME_META[stored].campaignId === camp)) {
+    return stored;
+  }
+  return normalizeTheme(camp, 'pastel');
+}
+
+function syncThemeChrome(persist = false, explicitNorm = '') {
+  const de = document.documentElement;
+  const norm = explicitNorm ? normalizeTheme(explicitNorm, 'pastel') : resolveCurrentTheme();
   const meta = THEME_META[norm];
   const next = THEME_META[nextThemeOf(norm)];
   if (de.dataset.burnoutTheme !== norm) de.dataset.burnoutTheme = norm;
@@ -39,7 +54,7 @@ function syncThemeChrome(persist = false) {
   const btn = document.getElementById('theme-toggle');
   if (btn) {
     btn.textContent = meta.label;
-    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel)`;
+    btn.title = `Theme: ${meta.shortLabel} — click to switch to ${next.shortLabel} (cycles Nuklear · Synthwave · Pastel · Simple · Dracula)`;
     btn.setAttribute('aria-pressed', norm === 'synthwave' ? 'true' : 'false');
   }
   const metaTag = document.querySelector('meta[name="theme-color"]');
@@ -48,23 +63,34 @@ function syncThemeChrome(persist = false) {
 }
 
 function applyCampaignTheme(targetNorm, persist = true) {
+  const de = document.documentElement;
   const norm = normalizeTheme(targetNorm, 'pastel');
+  const targetCamp = THEME_META[norm].campaignId;
   const idx = CAMPAIGN_IDX[norm] ?? 0;
-  const settingsBtn = document.getElementById('settings');
-  const closeBtn = document.getElementById('sheet-close');
-  if (settingsBtn && closeBtn) {
-    settingsBtn.click();
-    const btns = document.querySelectorAll('#sheet-body .themebtn');
-    if (btns[idx]) btns[idx].click();
-    closeBtn.click();
-  } else {
-    document.documentElement.dataset.theme = THEME_META[norm].campaignId;
+  applyingTheme = true;
+  try {
+    de.dataset.burnoutTheme = norm;
+    if (de.dataset.theme !== targetCamp) {
+      const settingsBtn = document.getElementById('settings');
+      const closeBtn = document.getElementById('sheet-close');
+      if (settingsBtn && closeBtn) {
+        settingsBtn.click();
+        const btns = document.querySelectorAll('#sheet-body .themebtn');
+        if (btns[idx]) btns[idx].click();
+        closeBtn.click();
+      } else {
+        de.dataset.theme = targetCamp;
+      }
+    }
+    de.dataset.burnoutTheme = norm;
+    syncThemeChrome(persist, norm);
+  } finally {
+    applyingTheme = false;
   }
-  syncThemeChrome(persist);
 }
 
 function cycleCampaignTheme() {
-  const cur = normalizeTheme(document.documentElement.dataset.theme, 'pastel');
+  const cur = resolveCurrentTheme();
   applyCampaignTheme(nextThemeOf(cur), true);
 }
 
@@ -131,7 +157,9 @@ function initNuklearBridge() {
   // 3. Keep 3-theme cycle button (Nuklear -> Synthwave -> Pastel) & meta theme-color synced with <html data-theme>
   const themeBtn = document.getElementById('theme-toggle');
   if (themeBtn) themeBtn.addEventListener('click', cycleCampaignTheme);
-  new MutationObserver(() => syncThemeChrome(true)).observe(document.documentElement, {
+  new MutationObserver(() => {
+    if (!applyingTheme) syncThemeChrome(true);
+  }).observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['data-theme'],
   });
@@ -141,7 +169,7 @@ function initNuklearBridge() {
   window.addEventListener('storage', (e) => {
     if (e.key === GLOBAL_THEME_KEY && e.newValue) {
       const target = normalizeTheme(e.newValue, '');
-      const cur = normalizeTheme(document.documentElement.dataset.theme, 'pastel');
+      const cur = resolveCurrentTheme();
       if (target && target !== cur) applyCampaignTheme(target, false);
     }
   });
