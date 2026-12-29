@@ -103,21 +103,27 @@ u32  mb_mc_set(MiniMc *m, u32 field, u32 value);
 u32  mb_mc_done(const MiniMc *m);
 
 /* ---------- Chapter 1 (Logic Gates) & Chapter 5 (Full Adder) gate simulator ---------- */
-enum { GATE_NONE = 0, GATE_XOR = 1, GATE_AND = 2, GATE_OR = 3 };
+enum { GATE_NONE = 0, GATE_XOR = 1, GATE_AND = 2, GATE_OR = 3, GATE_NOT = 4, GATE_NAND = 5, GATE_NOR = 6 };
 enum {
     GATE_CHAL_AND        = 0u,  /* 2-in (A,B),     1-out: Out = A & B */
     GATE_CHAL_OR         = 1u,  /* 2-in (A,B),     1-out: Out = A | B */
     GATE_CHAL_XOR        = 2u,  /* 2-in (A,B),     1-out: Out = A ^ B */
-    GATE_CHAL_AND3       = 3u,  /* 3-in (A,B,Cin), 1-out: Out = A & B & Cin */
-    GATE_CHAL_OR3        = 4u,  /* 3-in (A,B,Cin), 1-out: Out = A | B | Cin */
-    GATE_CHAL_SUM3       = 5u,  /* 3-in (A,B,Cin), 1-out: Sum = A ^ B ^ Cin */
-    GATE_CHAL_HALF_ADDER = 6u,  /* 2-in (A,B),     2-out: Sum = A^B, Cout = A&B */
-    GATE_CHAL_ENABLE     = 7u,  /* 3-in (A,B,Cin), 1-out: Out = A & (B | Cin) */
-    GATE_CHAL_OVERRIDE   = 8u,  /* 3-in (A,B,Cin), 1-out: Out = (A & B) | Cin */
-    GATE_CHAL_CARRY_PART = 9u,  /* 3-in (A,B,Cin), 1-out: Out = Cin & (A ^ B) */
-    GATE_CHAL_TWO_PAIR   = 10u, /* 3-in (A,B,Cin), 1-out: Out = (A & B) | (B & Cin) */
-    GATE_CHAL_CARRY3     = 11u, /* 3-in (A,B,Cin), 1-out: Cout = (A&B)|(Cin&(A^B)) */
-    GATE_CHAL_FULL_ADDER = 12u  /* 3-in (A,B,Cin), 2-out: Sum & Cout */
+    GATE_CHAL_NOT        = 3u,  /* 1-in (A),       1-out: Out = ~A */
+    GATE_CHAL_NAND       = 4u,  /* 2-in (A,B),     1-out: Out = ~(A & B) */
+    GATE_CHAL_NOR        = 5u,  /* 2-in (A,B),     1-out: Out = ~(A | B) */
+    GATE_CHAL_AND3       = 6u,  /* 3-in (A,B,Cin), 1-out: Out = A & B & Cin */
+    GATE_CHAL_OR3        = 7u,  /* 3-in (A,B,Cin), 1-out: Out = A | B | Cin */
+    GATE_CHAL_SUM3       = 8u,  /* 3-in (A,B,Cin), 1-out: Sum = A ^ B ^ Cin */
+    GATE_CHAL_BIT_CLEAR  = 9u,  /* 2-in (A,B),     1-out: Out = A & ~B (BIC/ANDN) */
+    GATE_CHAL_XNOR       = 10u, /* 2-in (A,B),     1-out: Out = ~(A ^ B) (Equal check) */
+    GATE_CHAL_ZERO3      = 11u, /* 3-in (A,B,Cin), 1-out: Out = ~(A | B | Cin) (Zero flag) */
+    GATE_CHAL_HALF_ADDER = 12u, /* 2-in (A,B),     2-out: Sum = A^B, Cout = A&B */
+    GATE_CHAL_ENABLE     = 13u, /* 3-in (A,B,Cin), 1-out: Out = A & (B | Cin) */
+    GATE_CHAL_OVERRIDE   = 14u, /* 3-in (A,B,Cin), 1-out: Out = (A & B) | Cin */
+    GATE_CHAL_CARRY_PART = 15u, /* 3-in (A,B,Cin), 1-out: Out = Cin & (A ^ B) */
+    GATE_CHAL_TWO_PAIR   = 16u, /* 3-in (A,B,Cin), 1-out: Out = (A & B) | (B & Cin) */
+    GATE_CHAL_CARRY3     = 17u, /* 3-in (A,B,Cin), 1-out: Cout = (A&B)|(Cin&(A^B)) */
+    GATE_CHAL_FULL_ADDER = 18u  /* 3-in (A,B,Cin), 2-out: Sum & Cout */
 };
 #define MAX_GATES 8u
 typedef struct { u8 kind, in1, in2; } Gate; /* inputs: 0=A, 1=B, 2=Cin, 3..10 = gate 0..7 */

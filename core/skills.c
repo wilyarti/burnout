@@ -83,7 +83,7 @@ static const SkillNode k_skills[] = {
     { "ext_mret",  SK_KIND_INSN, SK_GAME_CORE, 8, 0, 15, 57, 61, 9, "mret / wfi",     "Return from interrupt & wait-for-IRQ.", "0x30200073 / 0x10500073", {"ext_zicsr",0,0,0}, "Chapter 8 / Refresh T15", "index.html#p=57" },
 
     /* --- Mini-Game Levels (Bits, Grid, Bubbles, Chains) --- */
-    { "lvl_gates",  SK_KIND_LEVEL, SK_GAME_CORE,    1, 0, 0, 67, 79, 1, "Ch 1 · Logic Gates", "13-step logic gates ladder: single gates, solo chains, 2-type mixes, Carry Out & Full Adder.", "A⊕B, A·B", {"root",0,0,0}, "Chapter 1 · Gates", "index.html#p=67" },
+    { "lvl_gates",  SK_KIND_LEVEL, SK_GAME_CORE,    1, 0, 0, 67, 85, 1, "Ch 1 · Logic Gates", "19-step logic gates ladder: AND/OR/XOR/NOT/NAND/NOR, solo chains, BIC/Equal/Zero flag, Carry & Full Adder.", "A⊕B, ~A, A·B", {"root",0,0,0}, "Chapter 1 · Gates", "index.html#p=67" },
     { "lvl_bits",   SK_KIND_LEVEL, SK_GAME_BITS,    1, 0, 0, NL, NL, NL, "Bits ⚡",          "Binary & bitwise logic puzzles (OR, AND, XOR, shifts).", "", {"root",0,0,0}, "Always playable", "index.html#bits" },
     { "lvl_grid",   SK_KIND_LEVEL, SK_GAME_BITS,    2, 0, 0, NL, NL, NL, "Grid ◼",          "2D memory & path-routing logic grid.", "", {"lvl_bits",0,0,0}, "Always playable", "index.html#grid" },
     { "lvl_bub",    SK_KIND_LEVEL, SK_GAME_BUBBLES, 1, 0, 0, NL, NL, NL, "Bubbles L1–L12",  "Register file lessons: li, mv, add, shifts, bit ops.", "", {"root",0,0,0}, "Always playable", "index.html#bub" },

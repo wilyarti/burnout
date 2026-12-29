@@ -8,7 +8,7 @@ const hex8 = (v) => '0x' + (v >>> 0).toString(16).toUpperCase().padStart(8, '0')
 export const PK_CODE = 0, PK_ENCODE = 1, PK_DECODE = 2, PK_ILLEGAL = 3, PK_GATES = 4, PK_CACHE = 5;
 
 const GATE_MAX = 8;
-const GATE_OP_NAME = ['', 'XOR', 'AND', 'OR'];
+const GATE_OP_NAME = ['', 'XOR', 'AND', 'OR', 'NOT', 'NAND', 'NOR'];
 
 const GATE_CHALLENGES = [
   {
@@ -34,69 +34,111 @@ const GATE_CHALLENGES = [
   },
   {
     id: 3,
+    title: 'Stage 1 · Single Gate · NOT (Inverter)',
+    goal: 'Goal: Out = opposite of A   (~A · RV32I: xori rd, rs, -1)',
+    nInputs: 1, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A) => ({ want1: A ^ 1, want2: 0 }),
+  },
+  {
+    id: 4,
+    title: 'Stage 1 · Single Gate · NAND',
+    goal: 'Goal: Out = 0 only when BOTH A and B are 1   (~(A · B))',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: (A & B) ^ 1, want2: 0 }),
+  },
+  {
+    id: 5,
+    title: 'Stage 1 · Single Gate · NOR',
+    goal: 'Goal: Out = 1 only when BOTH A and B are 0   (~(A + B))',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: (A | B) ^ 1, want2: 0 }),
+  },
+  {
+    id: 6,
     title: 'Stage 2 · Solo Chain · 3-Way AND',
     goal: 'Goal: Chain 2 AND gates — Out = 1 only when ALL THREE are 1   (A · B · Cin)',
     nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B, Cin) => ({ want1: A & B & Cin, want2: 0 }),
   },
   {
-    id: 4,
+    id: 7,
     title: 'Stage 2 · Solo Chain · 3-Way OR',
     goal: 'Goal: Chain 2 OR gates — Out = 1 when ANY input is 1   (A + B + Cin)',
     nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B, Cin) => ({ want1: A | B | Cin, want2: 0 }),
   },
   {
-    id: 5,
+    id: 8,
     title: 'Stage 2 · Solo Chain · 3-Way XOR',
     goal: 'Goal: Chain 2 XOR gates — Sum = 1 when 1 or 3 inputs are 1   (A ⊕ B ⊕ Cin)',
     nInputs: 3, nOutputs: 1, out1: 'Sum', out2: '',
     evalWant: (A, B, Cin) => ({ want1: (A + B + Cin) & 1, want2: 0 }),
   },
   {
-    id: 6,
+    id: 9,
+    title: 'Stage 3 · 2-Type Mix · Bit Clear (BIC)',
+    goal: 'Goal: NOT + AND — Out = 1 only when A is 1 AND B is 0   (A · ~B)',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: A & (B ^ 1), want2: 0 }),
+  },
+  {
+    id: 10,
+    title: 'Stage 3 · 2-Type Mix · Equal Check (XNOR)',
+    goal: 'Goal: XOR → NOT — Out = 1 when A and B are EQUAL   (~(A ⊕ B))',
+    nInputs: 2, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B) => ({ want1: (A ^ B) ^ 1, want2: 0 }),
+  },
+  {
+    id: 11,
+    title: 'Stage 3 · 2-Type Mix · Zero Flag (Z)',
+    goal: 'Goal: OR → NOR — Out = 1 only when ALL THREE bits are 0   (~(A + B + Cin))',
+    nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
+    evalWant: (A, B, Cin) => ({ want1: (A | B | Cin) ^ 1, want2: 0 }),
+  },
+  {
+    id: 12,
     title: 'Stage 3 · 2-Type Mix · Half Adder',
     goal: 'Goal: Side-by-side XOR & AND — Sum = A ⊕ B  ·  Cout = A · B',
     nInputs: 2, nOutputs: 2, out1: 'Sum', out2: 'Cout',
     evalWant: (A, B) => ({ want1: A ^ B, want2: A & B }),
   },
   {
-    id: 7,
+    id: 13,
     title: 'Stage 3 · 2-Type Mix · Enable Switch',
     goal: 'Goal: OR → AND — Out = 1 when A is 1 AND (B or Cin is 1)   (A · (B + Cin))',
     nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B, Cin) => ({ want1: A & (B | Cin), want2: 0 }),
   },
   {
-    id: 8,
+    id: 14,
     title: 'Stage 3 · 2-Type Mix · Override Switch',
     goal: 'Goal: AND → OR — Out = 1 when (A & B are 1) OR Cin is 1   ((A · B) + Cin)',
     nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B, Cin) => ({ want1: (A & B) | Cin, want2: 0 }),
   },
   {
-    id: 9,
+    id: 15,
     title: 'Stage 3 · 2-Type Mix · Carry Helper',
     goal: 'Goal: XOR → AND — Out = 1 when Cin is 1 AND (A & B differ)   (Cin · (A ⊕ B))',
     nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B, Cin) => ({ want1: Cin & (A ^ B), want2: 0 }),
   },
   {
-    id: 10,
+    id: 16,
     title: 'Stage 3 · 2-Type Mix · Dual Pair OR',
     goal: 'Goal: 2 ANDs → OR — Out = 1 when (A & B) OR (B & Cin)   ((A·B) + (B·Cin))',
     nInputs: 3, nOutputs: 1, out1: 'Out', out2: '',
     evalWant: (A, B, Cin) => ({ want1: (A & B) | (B & Cin), want2: 0 }),
   },
   {
-    id: 11,
+    id: 17,
     title: 'Stage 4 · 3-Type Circuit · Carry Out',
     goal: 'Goal: Combine A·B and Cin·(A⊕B) with OR — Cout = 1 when ≥ 2 inputs are 1',
     nInputs: 3, nOutputs: 1, out1: 'Cout', out2: '',
     evalWant: (A, B, Cin) => ({ want1: ((A + B + Cin) >> 1) & 1, want2: 0 }),
   },
   {
-    id: 12,
+    id: 18,
     title: 'Stage 4 · Capstone · 1-Bit Full Adder',
     goal: 'Goal: Reuse A⊕B for both Sum = A⊕B⊕Cin and Cout = (A·B)+(Cin·(A⊕B))',
     nInputs: 3, nOutputs: 2, out1: 'Sum', out2: 'Cout',
@@ -120,6 +162,9 @@ function evalGateNetlist(gates, a, b, cin) {
     if (g.kind === 1) out = x ^ y;
     else if (g.kind === 2) out = x & y;
     else if (g.kind === 3) out = x | y;
+    else if (g.kind === 4) out = x ^ 1;
+    else if (g.kind === 5) out = (x & y) ^ 1;
+    else if (g.kind === 6) out = (x | y) ^ 1;
     w.push(out & 1);
   }
   return w;
@@ -135,10 +180,23 @@ function drawGateSymbol(ctx, kind, x, y, w, hh, fill, stroke) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  if (kind === 2) {
-    // AND gate: flat left, semicircular right
+  const hasBubble = kind === 4 || kind === 5 || kind === 6;
+  const bubR = 4.2;
+  const bw = hasBubble ? w - bubR * 2 : w;
+
+  if (kind === 4) {
+    // NOT gate: triangle + output inversion bubble
+    ctx.beginPath();
+    ctx.moveTo(x, y + 3);
+    ctx.lineTo(x + bw, cy);
+    ctx.lineTo(x, y + hh - 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 2 || kind === 5) {
+    // AND / NAND gate: flat left, semicircular right
     const r = hh / 2;
-    const mid = x + w - r;
+    const mid = x + bw - r;
     ctx.beginPath();
     ctx.moveTo(x, y);
     ctx.lineTo(mid, y);
@@ -148,9 +206,9 @@ function drawGateSymbol(ctx, kind, x, y, w, hh, fill, stroke) {
     ctx.fill();
     ctx.stroke();
   } else {
-    // OR / XOR gate: curved back, pointed nose
+    // OR / XOR / NOR gate: curved back, pointed nose
     const ox = kind === 1 ? x + 6 : x;
-    const gw = kind === 1 ? w - 6 : w;
+    const gw = kind === 1 ? bw - 6 : bw;
     ctx.beginPath();
     ctx.moveTo(ox, y);
     ctx.quadraticCurveTo(ox + gw * 0.55, y, ox + gw, cy);
@@ -168,6 +226,12 @@ function drawGateSymbol(ctx, kind, x, y, w, hh, fill, stroke) {
       ctx.stroke();
     }
   }
+  if (hasBubble) {
+    ctx.beginPath();
+    ctx.arc(x + bw + bubR, cy, bubR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -181,7 +245,7 @@ function topoSortGates(gates, outSum, outCout) {
       adj[g.in1 - 3].push(i);
       indeg[i]++;
     }
-    if (g.in2 >= 3 && g.in2 - 3 < n) {
+    if (g.kind !== 4 && g.in2 >= 3 && g.in2 - 3 < n) {
       adj[g.in2 - 3].push(i);
       indeg[i]++;
     }
@@ -214,11 +278,11 @@ function topoSortGates(gates, outSum, outCout) {
 function drawGateSchematic(canvas, state) {
   const {
     gates, outSum, outCout, sel, sumPassCount = 0, coutPassCount = 0,
-    dark, chal = GATE_CHALLENGES[12], ui = {},
+    dark, chal = GATE_CHALLENGES[18], ui = {},
   } = state;
   const nInputs = chal.nInputs || 3;
   const nOutputs = chal.nOutputs || 2;
-  const totalRows = nInputs === 2 ? 4 : 8;
+  const totalRows = nInputs === 1 ? 2 : (nInputs === 2 ? 4 : 8);
   const cssW = Math.max(320, Math.floor(canvas.clientWidth || 640));
   const ng = gates.length;
 
@@ -300,15 +364,16 @@ function drawGateSchematic(canvas, state) {
     const gx = Math.round(midStart + Math.max(0, Math.min(1, nx)) * spanX);
     const gy = Math.round(topPad + Math.max(0, Math.min(1, ny)) * spanY);
     const cy = gy + gateH / 2;
-    const inOff = g.kind === 2 ? 0 : (g.kind === 1 ? 3 : 6);
-    const in1x = gx + inOff, in1y = gy + gateH * 0.28;
+    const isNot = g.kind === 4;
+    const inOff = (g.kind === 2 || g.kind === 4 || g.kind === 5) ? 0 : (g.kind === 1 ? 3 : 6);
+    const in1x = gx + inOff, in1y = isNot ? cy : gy + gateH * 0.28;
     const in2x = gx + inOff, in2y = gy + gateH * 0.72;
     const outX = gx + gateW;
-    gatePos[i] = { x: gx, y: gy, cy, in1x, in1y, in2x, in2y, outX };
+    gatePos[i] = { x: gx, y: gy, cy, in1x, in1y, in2x, in2y, outX, isNot };
     wireOut[3 + i] = { x: outX, y: cy };
     srcPins.push({ wire: 3 + i, x: outX, y: cy, label: `w${3 + i}` });
-    dstPins.push({ kind: 'gate_in1', gIdx: i, x: in1x, y: in1y, label: `w${3 + i} in1` });
-    dstPins.push({ kind: 'gate_in2', gIdx: i, x: in2x, y: in2y, label: `w${3 + i} in2` });
+    dstPins.push({ kind: 'gate_in1', gIdx: i, x: in1x, y: in1y, label: isNot ? `w${3 + i} in` : `w${3 + i} in1` });
+    if (!isNot) dstPins.push({ kind: 'gate_in2', gIdx: i, x: in2x, y: in2y, label: `w${3 + i} in2` });
     gateHits.push({ gIdx: i, x: gx, y: gy, w: gateW, h: gateH, delX: gx + gateW - 4, delY: gy - 6, delR: 8 });
   }
 
@@ -325,7 +390,7 @@ function drawGateSchematic(canvas, state) {
 
   // Count fanout per wire to draw junction dots cleanly
   const fanout = new Array(3 + ng).fill(0);
-  gates.forEach((g) => { fanout[g.in1]++; fanout[g.in2]++; });
+  gates.forEach((g) => { fanout[g.in1]++; if (g.kind !== 4) fanout[g.in2]++; });
   outDefs.forEach((o) => { if (o.wire < fanout.length) fanout[o.wire]++; });
 
   // Clean orthogonal wire routing supporting arbitrary draggable gate positions
@@ -386,7 +451,7 @@ function drawGateSchematic(canvas, state) {
     const s1 = wireOut[g.in1];
     const s2 = wireOut[g.in2];
     if (s1) drawWire(s1.x, s1.y, gp.in1x, gp.in1y, sel.w[g.in1] || 0);
-    if (s2) drawWire(s2.x, s2.y, gp.in2x, gp.in2y, sel.w[g.in2] || 0);
+    if (!gp.isNot && s2) drawWire(s2.x, s2.y, gp.in2x, gp.in2y, sel.w[g.in2] || 0);
   }
 
   // Draw Output terminal wires
@@ -400,7 +465,7 @@ function drawGateSchematic(canvas, state) {
     ctx.save();
     const cx = emptyBx + emptyBw / 2;
     const cy = cssH - 60;
-    const line1 = 'Add XOR, AND, OR gates below';
+    const line1 = 'Add logic gates below';
     const line2 = 'Drag gates to move · Drag pin → pin to wire';
     ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
     const w1 = ctx.measureText(line1).width;
@@ -462,7 +527,7 @@ function drawGateSchematic(canvas, state) {
     ctx.font = '700 11px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const textCx = g.kind === 1 ? gp.x + gateW * 0.55 : gp.x + gateW * 0.46;
+    const textCx = g.kind === 4 ? gp.x + gateW * 0.34 : (g.kind === 1 ? gp.x + gateW * 0.54 : (g.kind >= 5 ? gp.x + gateW * 0.40 : gp.x + gateW * 0.46));
     ctx.fillText(GATE_OP_NAME[g.kind], textCx, gp.cy);
 
     // Wire name + live bit above gate
@@ -642,7 +707,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
       const g = saved.gates[i];
       if (!g || typeof g !== 'object') continue;
       const kind = g.kind | 0;
-      if (kind < 1 || kind > 3) continue;
+      if (kind < 1 || kind > 6) continue;
       const maxIn = 2 + clean.length;
       const in1 = Math.max(0, Math.min(maxIn, g.in1 | 0));
       const in2 = Math.max(0, Math.min(maxIn, g.in2 | 0));
@@ -816,11 +881,11 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
 
   function renderGates() {
     syncGatesToCore();
-    const chalIdx = ex.gate_ui_challenge ? ex.gate_ui_challenge() : 12;
-    const chal = GATE_CHALLENGES[chalIdx] || GATE_CHALLENGES[12];
+    const chalIdx = ex.gate_ui_challenge ? ex.gate_ui_challenge() : 18;
+    const chal = GATE_CHALLENGES[chalIdx] || GATE_CHALLENGES[18];
     const nInputs = chal.nInputs;
     const nOutputs = chal.nOutputs;
-    const totalRows = nInputs === 2 ? 4 : 8;
+    const totalRows = nInputs === 1 ? 2 : (nInputs === 2 ? 4 : 8);
     const ng = gates.length;
     const okCore = ex.gate_ui_eval() !== 0;
 
@@ -895,7 +960,7 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
       const row = idx % 3;
       const nx = Math.min(0.88, 0.22 + col * 0.34);
       const ny = [0.22, 0.72, 0.47][row];
-      gates.push({ kind, in1: 0, in2: 1, nx, ny });
+      gates.push({ kind, in1: 0, in2: kind === 4 ? 0 : (nInputs >= 2 ? 1 : 0), nx, ny });
       const newW = 2 + gates.length;
       if (nOutputs === 1) {
         if (!sumPicked) outSum = newW;
@@ -907,13 +972,20 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
       notifyGateChange();
     };
 
-    const addRow = h('div', 'mg-row3');
-    const bXor = mkBtn('+ XOR', () => addGate(1), 'btn small');
-    const bAnd = mkBtn('+ AND', () => addGate(2), 'btn small');
-    const bOr  = mkBtn('+ OR',  () => addGate(3), 'btn small');
-    if (ng >= GATE_MAX) { bXor.disabled = true; bAnd.disabled = true; bOr.disabled = true; }
-    addRow.append(bXor, bAnd, bOr);
-    wrap.append(addRow);
+    const addRow1 = h('div', 'mg-row3');
+    const bAnd  = mkBtn('+ AND',  () => addGate(2), 'btn small');
+    const bOr   = mkBtn('+ OR',   () => addGate(3), 'btn small');
+    const bXor  = mkBtn('+ XOR',  () => addGate(1), 'btn small');
+    const addRow2 = h('div', 'mg-row3');
+    const bNot  = mkBtn('+ NOT',  () => addGate(4), 'btn small');
+    const bNand = mkBtn('+ NAND', () => addGate(5), 'btn small');
+    const bNor  = mkBtn('+ NOR',  () => addGate(6), 'btn small');
+    if (ng >= GATE_MAX) {
+      [bAnd, bOr, bXor, bNot, bNand, bNor].forEach((b) => { b.disabled = true; });
+    }
+    addRow1.append(bAnd, bOr, bXor);
+    addRow2.append(bNot, bNand, bNor);
+    wrap.append(addRow1, addRow2);
 
     // 4. Live Truth Table (click any row to probe live signals on the schematic)
     const ttSec = h('div', 'ga-section');
@@ -921,9 +993,13 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
     const tbl = h('table', 'ga-tt mono');
     const thead = h('thead');
     const htr = document.createElement('tr');
-    const headers = nInputs === 2
-      ? ['A', 'B', nOutputs === 1 ? `Want (${chal.out1})` : `Want (${chal.out2},${chal.out1})`, nOutputs === 1 ? `Yours (${chal.out1})` : `Yours (${chal.out2},${chal.out1})`, 'Row']
-      : ['A', 'B', 'Cin', nOutputs === 1 ? `Want (${chal.out1})` : `Want (${chal.out2},${chal.out1})`, nOutputs === 1 ? `Yours (${chal.out1})` : `Yours (${chal.out2},${chal.out1})`, 'Row'];
+    const wantHdr = nOutputs === 1 ? `Want (${chal.out1})` : `Want (${chal.out2},${chal.out1})`;
+    const yoursHdr = nOutputs === 1 ? `Yours (${chal.out1})` : `Yours (${chal.out2},${chal.out1})`;
+    const headers = nInputs === 1
+      ? ['A', wantHdr, yoursHdr, 'Row']
+      : (nInputs === 2
+        ? ['A', 'B', wantHdr, yoursHdr, 'Row']
+        : ['A', 'B', 'Cin', wantHdr, yoursHdr, 'Row']);
     headers.forEach((txt) => htr.append(h('th', null, txt)));
     thead.append(htr);
     tbl.append(thead);
@@ -934,9 +1010,11 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
       tr.className = (row.pass ? 'is-ok' : 'is-bad') + (row.r === activeRow ? ' is-sel' : '');
       const wantStr = nOutputs === 1 ? String(row.want1) : `${row.want2}${row.want1}`;
       const gotStr  = nOutputs === 1 ? String(row.got1)  : `${row.got2}${row.got1}`;
-      const cells = nInputs === 2
-        ? [String(row.A), String(row.B), wantStr, gotStr, row.pass ? '✓' : '✗']
-        : [String(row.A), String(row.B), String(row.Cin), wantStr, gotStr, row.pass ? '✓' : '✗'];
+      const cells = nInputs === 1
+        ? [String(row.A), wantStr, gotStr, row.pass ? '✓' : '✗']
+        : (nInputs === 2
+          ? [String(row.A), String(row.B), wantStr, gotStr, row.pass ? '✓' : '✗']
+          : [String(row.A), String(row.B), String(row.Cin), wantStr, gotStr, row.pass ? '✓' : '✗']);
       cells.forEach((c) => tr.append(h('td', null, c)));
       tr.addEventListener('click', () => {
         activeRow = row.r;

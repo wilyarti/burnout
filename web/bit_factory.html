@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:,">
+  <title>BIT FACTORY — Arcade Logic Idle</title>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.349">
+  <script defer src="lib/three.min.js?v=20261229.349"></script>
+  <script defer src="bit_factory.js?v=20261229.349"></script>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game-canvas"></canvas>
+    <div id="float-layer"></div>
+
+    <div id="hud-top">
+      <div class="hud-group">
+        <a class="hud-btn" href="games.html?v=20261229.349">← Games</a>
+        <div class="pill pill-cash"><span>$</span><span id="cash-val">10</span></div>
+        <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
+      </div>
+      <div class="hud-group">
+        <button id="btn-log" class="hud-btn accent" type="button">Logic <span id="log-count">0/10</span></button>
+        <button id="btn-mute" class="hud-btn" type="button">Sound: ON</button>
+        <button id="btn-reset" class="hud-btn" type="button">Reset</button>
+      </div>
+    </div>
+
+    <div id="goal-bar">
+      <span id="goal-dot"></span>
+      <span id="goal-text">Grab 0s/1s, ship them at the green dock, then unlock NOT Gate ($15)</span>
+    </div>
+
+    <div id="bot-bar">
+      <span class="bot-label">BOT LOOP:</span>
+      <button class="bot-chip active" data-mode="ship" type="button">Ship Outputs</button>
+      <button class="bot-chip" data-mode="not" type="button">0 → NOT</button>
+      <button class="bot-chip" data-mode="and" type="button">1+1 → AND</button>
+    </div>
+
+    <div id="hint-pill">Drag anywhere or use WASD to run</div>
+
+    <div id="joy-base"><div id="joy-knob"></div></div>
+
+    <div id="modal-backdrop">
+      <div id="modal-card">
+        <div class="modal-head">
+          <h2>Discovered Logic Rules</h2>
+          <button id="btn-close-modal" class="hud-btn" type="button">Close</button>
+        </div>
+        <p class="modal-sub">Every time you feed bits into a machine in your factory, you discover a real CPU logic rule. Trigger all 10 combinations!</p>
+        <div class="gate-grid" id="gate-grid"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

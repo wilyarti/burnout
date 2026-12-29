@@ -331,8 +331,9 @@ u32 mb_mc_done(const MiniMc *m) {
 /* ---------- Chapter 4: 1-bit full adder gate simulator ---------- */
 void gate_reset(GateSim *s) { GateSim z = {0}; *s = z; }
 u32 gate_add(GateSim *s, u32 kind, u32 in1, u32 in2) {
-    if (s->ngates >= MAX_GATES || kind < GATE_XOR || kind > GATE_OR) return 0;
+    if (s->ngates >= MAX_GATES || kind < GATE_XOR || kind > GATE_NOR) return 0;
     u32 max_w = 3u + s->ngates;
+    if (kind == GATE_NOT) in2 = in1;
     if (in1 >= max_w || in2 >= max_w) return 0;
     s->g[s->ngates].kind = (u8)kind;
     s->g[s->ngates].in1 = (u8)in1;
@@ -345,7 +346,9 @@ void gate_set_out(GateSim *s, u32 sum_w, u32 cout_w) {
     s->out_cout = (u8)cout_w;
 }
 u32 gate_chal_nrows(u32 chal) {
-    return (chal <= GATE_CHAL_XOR || chal == GATE_CHAL_HALF_ADDER) ? 4u : 8u;
+    if (chal == GATE_CHAL_NOT) return 2u;
+    if (chal <= GATE_CHAL_NOR || chal == GATE_CHAL_BIT_CLEAR || chal == GATE_CHAL_XNOR || chal == GATE_CHAL_HALF_ADDER) return 4u;
+    return 8u;
 }
 u32 gate_eval_challenge(const GateSim *s, u32 chal) {
     u32 max_w = 3u + s->ngates;
@@ -356,14 +359,17 @@ u32 gate_eval_challenge(const GateSim *s, u32 chal) {
     for (u32 m = 0; m < nrows; ++m) {
         u8 w[3 + MAX_GATES];
         w[0] = (u8)(m & 1u);
-        w[1] = (u8)((m >> 1) & 1u);
+        w[1] = (u8)(nrows >= 4u ? ((m >> 1) & 1u) : 0u);
         w[2] = (u8)(nrows == 8u ? ((m >> 2) & 1u) : 0u);
         for (u32 i = 0; i < s->ngates; ++i) {
             u8 a = w[s->g[i].in1], b = w[s->g[i].in2];
             u8 o = 0;
-            if (s->g[i].kind == GATE_XOR) o = a ^ b;
-            else if (s->g[i].kind == GATE_AND) o = a & b;
-            else if (s->g[i].kind == GATE_OR)  o = a | b;
+            if (s->g[i].kind == GATE_XOR)       o = (u8)(a ^ b);
+            else if (s->g[i].kind == GATE_AND)  o = (u8)(a & b);
+            else if (s->g[i].kind == GATE_OR)   o = (u8)(a | b);
+            else if (s->g[i].kind == GATE_NOT)  o = (u8)(a ^ 1u);
+            else if (s->g[i].kind == GATE_NAND) o = (u8)((a & b) ^ 1u);
+            else if (s->g[i].kind == GATE_NOR)  o = (u8)((a | b) ^ 1u);
             w[3u + i] = o;
         }
         u8 a = w[0], b = w[1], cin = w[2];
@@ -372,9 +378,15 @@ u32 gate_eval_challenge(const GateSim *s, u32 chal) {
         case GATE_CHAL_AND:        want1 = (u8)(a & b); break;
         case GATE_CHAL_OR:         want1 = (u8)(a | b); break;
         case GATE_CHAL_XOR:        want1 = (u8)(a ^ b); break;
+        case GATE_CHAL_NOT:        want1 = (u8)(a ^ 1u); break;
+        case GATE_CHAL_NAND:       want1 = (u8)((a & b) ^ 1u); break;
+        case GATE_CHAL_NOR:        want1 = (u8)((a | b) ^ 1u); break;
         case GATE_CHAL_AND3:       want1 = (u8)(a & b & cin); break;
         case GATE_CHAL_OR3:        want1 = (u8)(a | b | cin); break;
         case GATE_CHAL_SUM3:       want1 = (u8)((a + b + cin) & 1u); break;
+        case GATE_CHAL_BIT_CLEAR:  want1 = (u8)(a & (b ^ 1u)); break;
+        case GATE_CHAL_XNOR:       want1 = (u8)((a ^ b) ^ 1u); break;
+        case GATE_CHAL_ZERO3:      want1 = (u8)((a | b | cin) ^ 1u); break;
         case GATE_CHAL_HALF_ADDER: want1 = (u8)(a ^ b); want2 = (u8)(a & b); break;
         case GATE_CHAL_ENABLE:     want1 = (u8)(a & (b | cin)); break;
         case GATE_CHAL_OVERRIDE:   want1 = (u8)((a & b) | cin); break;
