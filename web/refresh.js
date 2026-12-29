@@ -5,8 +5,9 @@ import { drawRobot } from './world.js?v=20261215.38';
 import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
-import { createRefreshWorkspace } from './refresh_workspace.js?v=20261228.331';
+import { createRefreshWorkspace } from './refresh_workspace.js?v=20261229.335';
 import { createMemTreeController } from './refresh_memtree.js?v=20261229.334';
+import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.335';
 import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261228.329';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
@@ -5262,6 +5263,30 @@ async function boot() {
 
   ex.i2c_w_init();
   $('rf-i2c-btn').addEventListener('click', () => { telemetry.emit('bus_open', {}); openI2c(); });
+  const advLab = createAdvLabController({
+    onOpen: () => {
+      if (workspace) workspace.openInstrOverlay('rf-adv-lab');
+      else { const m = $('rf-adv-lab'); if (m) m.hidden = false; }
+    },
+    onClose: () => {
+      if (workspace) workspace.closeOverlay();
+      else { const m = $('rf-adv-lab'); if (m) m.hidden = true; }
+    },
+    onRewardBytes: (bytes, label) => {
+      const bonus = Math.max(0, Number(bytes) || 0);
+      if (bonus > 0 && ex && typeof ex.rf_bank_power === 'function') {
+        const nextBank = (ex.rf_bank_power() >>> 0) + bonus;
+        syncRfBankToMtBytes(nextBank);
+        syncAuthoritativeBytes(nextBank);
+      }
+      recordMastery('memory_ptrs', 18, { gameId: 'refresh', subskill: `adv_${String(label || '').split(' ')[0].toLowerCase()}`, clear: true });
+      reportAsmPuzzleSolved('refresh', `adv_${String(label || '').split(' ')[0].toLowerCase()}`, { bytes: bonus }).catch(() => {});
+      showBanner(`✅ ${label} (+${bonus} B)!`, true);
+      saveProgress();
+      renderHud();
+    },
+  });
+  $('rf-adv-lab-btn')?.addEventListener('click', () => advLab.open());
   $('rf-i2c-close').addEventListener('click', closeI2c);
   $('rf-i2c').addEventListener('click', (e) => { if (e.target === $('rf-i2c')) closeI2c(); });
   for (const b of $('rf-i2c-modes').querySelectorAll('button')) {
