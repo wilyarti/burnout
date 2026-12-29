@@ -328,13 +328,17 @@ typedef struct {
 } RefFieldDef;
 
 static const RefFieldDef k_fields[REF_FIELD_TIERS] = {
-    { 1, 1,  26,  6,    0 }, /* 0: 1-bit  (1 cell)  */
-    { 2, 1,  34, 10,   50 }, /* 1: 2-bit  (2 cells) */
-    { 4, 1,  48, 14,  140 }, /* 2: 4-bit  (4 cells) */
-    { 4, 2,  64, 16,  260 }, /* 3: 8-bit  (8 cells) */
-    { 4, 4,  84, 20,  420 }, /* 4: 16-bit (16 cells) */
-    { 8, 4, 128, 24,  840 }, /* 5: 32-bit (32 cells) */
-    { 8, 8, 175, 28, 1400 }, /* 6: 64-bit (64 cells) */
+    {  1,  1,  26,  6,     0 }, /*  0:    1-bit (1 cell)     */
+    {  2,  1,  34, 10,    50 }, /*  1:    2-bit (2 cells)    */
+    {  4,  1,  48, 14,   140 }, /*  2:    4-bit (4 cells)    */
+    {  4,  2,  64, 16,   260 }, /*  3:    8-bit (8 cells)    */
+    {  4,  4,  84, 20,   420 }, /*  4:   16-bit (16 cells)   */
+    {  8,  4, 128, 24,   840 }, /*  5:   32-bit (32 cells)   */
+    {  8,  8, 175, 28,  1400 }, /*  6:   64-bit (64 cells)   */
+    { 16,  8, 260, 32,  2400 }, /*  7:  128-bit (128 cells)  */
+    { 16, 16, 380, 36,  4000 }, /*  8:  256-bit (256 cells)  */
+    { 32, 16, 560, 40,  6800 }, /*  9:  512-bit (512 cells)  */
+    { 32, 32, 820, 44, 11000 }, /* 10: 1024-bit (1024 cells) */
 };
 
 /* Ore unlock costs (index 0 = Plain is free) */
@@ -1101,7 +1105,7 @@ static u8 row_ore_mask(const RefreshState *s, u32 y) {
     if (y >= s->h) return 0u;
     u32 base = bank_base(s);
     u8 mask = 0u;
-    for (u32 x = 0; x < s->w; x++) {
+    for (u32 x = 0; x < s->w && x < 8u; x++) {
         u8 ot = s->ore[base + y * s->w + x];
         if (ot != ORE_DUD) mask |= (u8)(1u << x);
     }

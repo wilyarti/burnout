@@ -101,7 +101,7 @@ const REGS = [
 ];
 const REG_NAME = Object.fromEntries(REGS.map((r) => [r.id, r.name]));
 
-const FIELD_NAMES = ['1×1', '2×1', '4×1', '4×2', '4×4', '8×4', '8×8'];
+const FIELD_NAMES = ['1×1', '2×1', '4×1', '4×2', '4×4', '8×4', '8×8', '16×8', '16×16', '32×16', '32×32'];
 
 /* 7 DRAM Fault classes: colour-blind-safe hues + non-numeric glyphs (never 0/1) */
 const ORES = [
@@ -5053,7 +5053,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261228.327');
+  core = await loadCore('./refresh.wasm?v=20261229.338');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -6088,7 +6088,7 @@ async function boot() {
     //   7 -> 8x8 + Leaky & Dense + srli/slli (R7 Shift Array)
     //   8 -> 8x8 + TICKS/blt (R8 Ring Buffer)
     //   9+ -> 8x8 + Coupled + Dual-Bank + jal/ret Functions (R9 Remap)
-    const targetTier = fixed >= 6 ? 6 : fixed;
+    const targetTier = fixed >= 10 ? 10 : fixed;
     const grew = ex.rf_sync_field_tier(targetTier) === 1;
 
     let targetOreMask = 1; // ORE_PLAIN (Soft)

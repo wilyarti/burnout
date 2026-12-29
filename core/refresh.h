@@ -10,14 +10,14 @@
 #include "lockin.h"
 
 #define REF_MAX_PROG    64u
-#define REF_MAX_W       8u
-#define REF_MAX_H       8u
+#define REF_MAX_W       32u
+#define REF_MAX_H       32u
 #define REF_CELLS       (REF_MAX_W * REF_MAX_H)
 #define REF_BANKS       2u
 #define REF_TOTAL_CELLS (REF_BANKS * REF_CELLS)
 #define REF_TIERS       12u
 #define REF_ARM64_TIERS 8u
-#define REF_FIELD_TIERS 7u
+#define REF_FIELD_TIERS 11u
 #define REF_QUESTS      10u
 #define REF_MMIO_BASE   0x10000000u
 #define REF_RAM_BASE    0x10000100u
