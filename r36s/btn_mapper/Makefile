@@ -19,7 +19,7 @@ btn_mapper.x86_64: src/main.c src/sdl2_dyn.h ../bits_crush/src/gfx_neon.h
 btn_mapper.aarch64: src/main.c src/sdl2_dyn.h ../bits_crush/src/gfx_neon.h
 	@mkdir -p $(STUBDIR)
 	@printf 'GLIBC_2.17 {\n  global: *;\n};\n' > $(STUBDIR)/ver.map
-	@printf 'void *stderr;\nvoid __libc_start_main(void){}\nvoid __cxa_finalize(void){}\nvoid abort(void){}\nvoid memcpy(void){}\nvoid memset(void){}\nvoid strlen(void){}\nvoid strcmp(void){}\nvoid snprintf(void){}\nvoid fprintf(void){}\nvoid printf(void){}\nvoid puts(void){}\nvoid fopen(void){}\nvoid fclose(void){}\nvoid fwrite(void){}\nvoid fputc(void){}\n' > $(STUBDIR)/libc.c
+	@printf 'void *stderr;\nvoid __libc_start_main(void){}\nvoid __cxa_finalize(void){}\nvoid abort(void){}\nvoid memcpy(void){}\nvoid memset(void){}\nvoid strlen(void){}\nvoid strcmp(void){}\nvoid snprintf(void){}\nvoid fprintf(void){}\nvoid printf(void){}\nvoid puts(void){}\nvoid fopen(void){}\nvoid fclose(void){}\nvoid fwrite(void){}\nvoid fputc(void){}\nvoid open(void){}\nvoid close(void){}\nvoid read(void){}\nvoid ioctl(void){}\n' > $(STUBDIR)/libc.c
 	@printf 'void sinf(void){}\nvoid cosf(void){}\nvoid sqrtf(void){}\nvoid fmodf(void){}\nvoid floorf(void){}\nvoid ceilf(void){}\nvoid fabsf(void){}\n' > $(STUBDIR)/libm.c
 	@printf 'void dlopen(void){}\nvoid dlsym(void){}\nvoid dlerror(void){}\nvoid dlclose(void){}\n' > $(STUBDIR)/libdl.c
 	@$(CC_ARM64) -w -shared -fPIC -nostdlib -Wl,-soname,libc.so.6 -Wl,--version-script=$(STUBDIR)/ver.map $(STUBDIR)/libc.c -o $(STUBDIR)/libc.so.6

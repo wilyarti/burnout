@@ -16,6 +16,7 @@ chmod +x ./btn_mapper.aarch64 2>/dev/null
   echo "=== R36S Button Mapper launch $(date) ==="
   echo "GAMEDIR=$GAMEDIR"
   uname -a
+  ls -la /dev/input/event* 2>/dev/null || true
   ./btn_mapper.aarch64
   echo "=== Exit code: $? ==="
 } > "$LOGFILE" 2>&1
