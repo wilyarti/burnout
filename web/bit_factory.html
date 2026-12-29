@@ -6,52 +6,79 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261229.349">
-  <script defer src="lib/three.min.js?v=20261229.349"></script>
-  <script defer src="bit_factory.js?v=20261229.349"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.351">
+  <script defer src="lib/three.min.js?v=20261229.351"></script>
+  <script defer src="bit_factory.js?v=20261229.351"></script>
 </head>
 <body>
   <div id="game-wrap">
     <canvas id="game-canvas"></canvas>
     <div id="float-layer"></div>
 
-    <div id="hud-top">
-      <div class="hud-group">
-        <a class="hud-btn" href="games.html?v=20261229.349">← Games</a>
-        <div class="pill pill-cash"><span>$</span><span id="cash-val">10</span></div>
-        <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
+    <!-- Single flex-column HUD wrapper prevents any mobile row overlap -->
+    <div id="hud-chrome">
+      <div id="hud-top">
+        <div class="hud-group">
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.351">← Games</a>
+          <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
+          <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
+          <button id="btn-stages" class="pill pill-level" type="button">
+            <span id="stage-badge">LVL 1</span>
+            <span id="stage-name">BIT SHED</span>
+            <span class="lvl-mult" id="mult-val">×1.0</span>
+          </button>
+        </div>
+        <div class="hud-group">
+          <button id="btn-log" class="hud-btn accent" type="button">Codex <span id="log-count">0/14</span></button>
+          <button id="btn-mute" class="hud-btn" type="button">SFX</button>
+          <button id="btn-reset" class="hud-btn" type="button">Reset</button>
+        </div>
       </div>
-      <div class="hud-group">
-        <button id="btn-log" class="hud-btn accent" type="button">Logic <span id="log-count">0/10</span></button>
-        <button id="btn-mute" class="hud-btn" type="button">Sound: ON</button>
-        <button id="btn-reset" class="hud-btn" type="button">Reset</button>
-      </div>
-    </div>
 
-    <div id="goal-bar">
-      <span id="goal-dot"></span>
-      <span id="goal-text">Grab 0s/1s, ship them at the green dock, then unlock NOT Gate ($15)</span>
+      <div id="progress-row">
+        <div id="progress-strip">
+          <div id="xp-bar-bg"><div id="xp-bar-fill"></div></div>
+          <div id="goal-bar">
+            <span id="goal-dot"></span>
+            <span id="goal-text">Grab 0s &amp; 1s, ship them at the green dock, then unlock NOT Gate ($15)</span>
+          </div>
+        </div>
+        <div id="combo-pill">FEVER ×1.0</div>
+      </div>
     </div>
 
     <div id="bot-bar">
-      <span class="bot-label">BOT LOOP:</span>
-      <button class="bot-chip active" data-mode="ship" type="button">Ship Outputs</button>
-      <button class="bot-chip" data-mode="not" type="button">0 → NOT</button>
-      <button class="bot-chip" data-mode="and" type="button">1+1 → AND</button>
+      <span class="bot-label">BOTS (<span id="bot-count">0</span>/3):</span>
+      <button class="bot-chip active" data-mode="auto" type="button">Auto</button>
+      <button class="bot-chip" data-mode="ship" type="button">Ship</button>
+      <button class="bot-chip" data-mode="feed" type="button">Feed</button>
     </div>
 
     <div id="hint-pill">Drag anywhere or use WASD to run</div>
 
     <div id="joy-base"><div id="joy-knob"></div></div>
 
-    <div id="modal-backdrop">
-      <div id="modal-card">
+    <!-- Codex Modal -->
+    <div id="modal-backdrop" class="modal-overlay">
+      <div class="modal-card">
         <div class="modal-head">
-          <h2>Discovered Logic Rules</h2>
+          <h2>Factory Binary &amp; Logic Codex</h2>
           <button id="btn-close-modal" class="hud-btn" type="button">Close</button>
         </div>
-        <p class="modal-sub">Every time you feed bits into a machine in your factory, you discover a real CPU logic rule. Trigger all 10 combinations!</p>
+        <p class="modal-sub">Every gate and binary machine teaches a real CPU operation: flip bits with NOT, combine them with AND/XOR, add 1+1 into 2 (10₂), and double numbers with Left Shift (&lt;&lt; 1)!</p>
         <div class="gate-grid" id="gate-grid"></div>
+      </div>
+    </div>
+
+    <!-- Stage Select Modal -->
+    <div id="stage-backdrop" class="modal-overlay">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h2>Factory Levels</h2>
+          <button id="btn-close-stages" class="hud-btn" type="button">Close</button>
+        </div>
+        <p class="modal-sub">Complete each factory floor to unlock the next tier of binary machines, robots, and permanent cash multipliers.</p>
+        <div id="stage-list" class="stage-list"></div>
       </div>
     </div>
   </div>
