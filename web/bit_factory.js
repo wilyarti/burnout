@@ -36,9 +36,11 @@
     osc.stop(now + dur + 0.02);
   }
 
-  function sfxPickup(n) { const b = 360 + Math.min(n, 18) * 34; playTone(b, 0.08, 'triangle', 0.1, b * 1.24); }
+  function sfxPickup(n) { const b = 360 + Math.min(n, 18) * 32; playTone(b, 0.08, 'triangle', 0.1, b * 1.24); }
   function sfxDrop() { playTone(300, 0.075, 'sine', 0.09, 210); }
   function sfxCoin(c = 1) { const f = 820 + Math.min(c, 8) * 75; playTone(f, 0.07, 'sine', 0.085, f * 1.38); }
+  function sfxLaunch() { playTone(210, 0.16, 'triangle', 0.11, 680); }
+  function sfxMuxClick() { playTone(660, 0.06, 'square', 0.08, 920); }
   function sfxGateOk() {
     playTone(523.25, 0.085, 'triangle', 0.11);
     setTimeout(() => playTone(659.25, 0.1, 'triangle', 0.11), 50);
@@ -48,169 +50,170 @@
   function sfxUnlock() {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13), i * 60));
   }
-  function sfxStageUp() {
-    [440, 554.37, 659.25, 880, 1108.73, 1318.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.14), i * 65));
+  function sfxBridgeOpen() {
+    [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.14), i * 65));
+  }
+  function sfxMechBoard() {
+    playTone(110, 0.22, 'sawtooth', 0.12, 65);
+    setTimeout(() => playTone(180, 0.18, 'square', 0.09, 420), 140);
+    setTimeout(() => playTone(440, 0.28, 'triangle', 0.13, 880), 270);
+  }
+  function sfxMechEject() {
+    playTone(520, 0.16, 'triangle', 0.11, 220);
+    setTimeout(() => playTone(160, 0.16, 'sawtooth', 0.08, 95), 90);
+  }
+  function sfxSimdBlast() {
+    [261.6, 329.6, 392.0, 523.25, 659.25, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.13), i * 38));
   }
 
   /* =========================================================================
-     BINARY NUMBER & LOGIC CHIP TIERS (0/1 -> 2 -> 4 -> 8 -> 16 -> 32 -> 64 -> 255 -> 1KB)
+     BINARY NUMBER & LOGIC CHIP TIERS
      ========================================================================= */
   const BIT_DEF = {
-    '0':     { label: '0',   sub: '0₂',     color: 0x38bdf8, text: '#e0f2fe', value: 2,    emissive: 0x0369a1, num: 0 },
-    '1':     { label: '1',   sub: '1₂',     color: 0xf59e0b, text: '#fef3c7', value: 3,    emissive: 0xb45309, num: 1 },
-    'not1':  { label: '1*',  sub: '!0',     color: 0x10b981, text: '#d1fae5', value: 8,    emissive: 0x047857, num: 1 },
-    'not0':  { label: '0*',  sub: '!1',     color: 0x2dd4bf, text: '#ccfbf1', value: 8,    emissive: 0x0f766e, num: 0 },
-    'and1':  { label: '1&',  sub: '1&1',    color: 0xfacc15, text: '#fef9c3', value: 22,   emissive: 0xa16207, num: 1 },
-    'and0':  { label: '0&',  sub: '0',      color: 0x64748b, text: '#e2e8f0', value: 5,    emissive: 0x334155, num: 0 },
-    'xor1':  { label: '1^',  sub: '1^0',    color: 0xc084fc, text: '#f3e8ff', value: 34,   emissive: 0x7e22ce, num: 1 },
-    'xor0':  { label: '0^',  sub: '0',      color: 0x64748b, text: '#e2e8f0', value: 6,    emissive: 0x334155, num: 0 },
-    'num2':  { label: '2',   sub: '10₂',    color: 0xf97316, text: '#ffedd5', value: 45,   emissive: 0xc2410c, num: 2 },
-    'num4':  { label: '4',   sub: '100₂',   color: 0xec4899, text: '#fce7f3', value: 95,   emissive: 0xbe185d, num: 4 },
-    'num8':  { label: '8',   sub: '1000₂',  color: 0x8b5cf6, text: '#ede9fe', value: 210,  emissive: 0x6d28d9, num: 8 },
-    'num16': { label: '16',  sub: '10000₂', color: 0x06b6d4, text: '#cffafe', value: 440,  emissive: 0x0e7490, num: 16 },
-    'num32': { label: '32',  sub: '2⁵',     color: 0x22c55e, text: '#dcfce7', value: 880,  emissive: 0x15803d, num: 32 },
-    'num64': { label: '64',  sub: '2⁶',     color: 0xef4444, text: '#fee2e2', value: 1750, emissive: 0xb91c1c, num: 64 },
-    'byte':  { label: '255', sub: '0xFF',   color: 0xfde047, text: '#422006', value: 3200, emissive: 0xeab308, num: 255 },
-    'kb':    { label: '1KB', sub: '1024',   color: 0x38bdf8, text: '#082f49', value: 8500, emissive: 0x0284c7, num: 1024 },
+    '0':     { label: '0',    sub: '0₂',     color: 0x38bdf8, text: '#e0f2fe', value: 2,     emissive: 0x0369a1, num: 0 },
+    '1':     { label: '1',    sub: '1₂',     color: 0xf59e0b, text: '#fef3c7', value: 3,     emissive: 0xb45309, num: 1 },
+    'not1':  { label: '1*',   sub: '!0',     color: 0x10b981, text: '#d1fae5', value: 8,     emissive: 0x047857, num: 1 },
+    'not0':  { label: '0*',   sub: '!1',     color: 0x2dd4bf, text: '#ccfbf1', value: 8,     emissive: 0x0f766e, num: 0 },
+    'and1':  { label: '1&',   sub: '1&1',    color: 0xfacc15, text: '#fef9c3', value: 22,    emissive: 0xa16207, num: 1 },
+    'and0':  { label: '0&',   sub: '0',      color: 0x64748b, text: '#e2e8f0', value: 5,     emissive: 0x334155, num: 0 },
+    'xor1':  { label: '1^',   sub: '1^0',    color: 0xc084fc, text: '#f3e8ff', value: 34,    emissive: 0x7e22ce, num: 1 },
+    'xor0':  { label: '0^',   sub: '0',      color: 0x64748b, text: '#e2e8f0', value: 6,     emissive: 0x334155, num: 0 },
+    'num2':  { label: '2',    sub: '10₂',    color: 0xf97316, text: '#ffedd5', value: 45,    emissive: 0xc2410c, num: 2 },
+    'num4':  { label: '4',    sub: '100₂',   color: 0xec4899, text: '#fce7f3', value: 95,    emissive: 0xbe185d, num: 4 },
+    'num8':  { label: '8',    sub: '1000₂',  color: 0x8b5cf6, text: '#ede9fe', value: 210,   emissive: 0x6d28d9, num: 8 },
+    'num16': { label: '16',   sub: '10000₂', color: 0x06b6d4, text: '#cffafe', value: 440,   emissive: 0x0e7490, num: 16 },
+    'num32': { label: '32',   sub: '2⁵',     color: 0x22c55e, text: '#dcfce7', value: 880,   emissive: 0x15803d, num: 32 },
+    'num64': { label: '64',   sub: '2⁶',     color: 0xef4444, text: '#fee2e2', value: 1750,  emissive: 0xb91c1c, num: 64 },
+    'byte':  { label: '255',  sub: '0xFF',   color: 0xfde047, text: '#422006', value: 3200,  emissive: 0xeab308, num: 255 },
+    'kb':    { label: '1KB',  sub: '1024',   color: 0x38bdf8, text: '#082f49', value: 8500,  emissive: 0x0284c7, num: 1024 },
+    'vec4':  { label: 'VEC4', sub: 'SIMD×4', color: 0xf43f5e, text: '#fef9c3', value: 14500, emissive: 0xbe123c, num: 4096 },
   };
 
   function bitVal(kind) { return BIT_DEF[kind].num & 1; }
   function isShiftable(kind) {
     return kind === 'num2' || kind === 'num4' || kind === 'num8' || kind === 'num16' || kind === 'num32';
   }
-  function isByteInput(kind) {
+  function isMuxInput(kind) {
     return kind === 'num4' || kind === 'num8' || kind === 'num16' || kind === 'num32' || kind === 'num64';
+  }
+  function isSimdInput(kind) {
+    return BIT_DEF[kind].num >= 8;
   }
 
   /* =========================================================================
-     4 PLAYABLE FACTORY LEVELS (Distinct Floors, Spawners, Machines & Goals!)
+     4 PROGRESSIVELY LARGER ISLANDS CONNECTED BY BUILDABLE 3D BRIDGES
      ========================================================================= */
-  const STAGES = [
+  const ISLANDS = [
     {
-      id: 0,
-      badge: 'LVL 1',
-      name: 'BIT SHED',
-      desc: 'Master raw 0 & 1 bits with NOT, AND, XOR gates and your first Shipper Bot.',
-      bgHex: 0x162033,
-      floorHex: '#243247',
-      gridHex: 'rgba(148, 163, 184, 0.14)',
-      spawnerKinds: ['0', '1'],
-      portalCost: 180,
-      mult: 1.0,
-      startCash: 15,
-      machines: ['notGate', 'andGate', 'xorGate', 'botShip'],
+      id: 0, badge: 'LVL 1', name: 'BIT SHED', cx: 0, cz: 0, w: 22, d: 20, mult: 1.0,
+      floorHex: '#25354c', gridHex: 'rgba(148, 163, 184, 0.16)', rimHex: 0x38bdf8,
+      desc: 'Compact starter shed: raw 0 & 1 bits, NOT/AND/XOR gates, and Shipper Bot.',
+      unlocked: true,
     },
     {
-      id: 1,
-      badge: 'LVL 2',
-      name: 'BINARY MILL',
-      desc: 'Combine 1 + 1 into 2 (10₂), then Left-Shift (<< 1) to double 2 → 4 → 8 → 16!',
-      bgHex: 0x1f1926,
-      floorHex: '#33283d',
-      gridHex: 'rgba(251, 146, 60, 0.14)',
-      spawnerKinds: ['1', '1'],
-      portalCost: 1200,
-      mult: 1.5,
-      startCash: 60,
-      machines: ['adder', 'shifter', 'botShip', 'botFeed', 'ifBelt'],
+      id: 1, badge: 'LVL 2', name: 'BINARY MILL', cx: 30, cz: 0, w: 26, d: 24, mult: 1.5,
+      floorHex: '#352740', gridHex: 'rgba(251, 146, 60, 0.16)', rimHex: 0xf97316,
+      desc: 'Larger mill: Binary Adder, Arc Catapult Thrower, Spinning Barrel Shifter, Feeder Bot.',
+      unlocked: false,
     },
     {
-      id: 2,
-      badge: 'LVL 3',
-      name: 'BYTE MEGACORP',
-      desc: 'Start with 4s & 8s! Shift up to 64, pack 0xFF Byte Crates, and run a 3-robot floor.',
-      bgHex: 0x102124,
-      floorHex: '#1b3438',
-      gridHex: 'rgba(56, 189, 248, 0.16)',
-      spawnerKinds: ['num4', 'num8'],
-      portalCost: 9000,
-      mult: 2.25,
-      startCash: 280,
-      machines: ['shifter', 'bytePacker', 'botShip', 'botFeed', 'botShift'],
+      id: 2, badge: 'LVL 3', name: 'BYTE MEGACORP', cx: 30, cz: -31, w: 30, d: 26, mult: 2.25,
+      floorHex: '#19353a', gridHex: 'rgba(56, 189, 248, 0.18)', rimHex: 0x22d3ee,
+      desc: 'Mega floor: Turbo Shifter + Feedback Arc Loop Thrower + 2:1 Multiplexer (SEL 0/1).',
+      unlocked: false,
     },
     {
-      id: 3,
-      badge: 'LVL 4',
-      name: 'QUANTUM CORE',
-      desc: 'Endgame turbo floor! Start with 16s & 32s, forge 1KB Server Cubes, and overclock infinitely.',
-      bgHex: 0x1e162e,
-      floorHex: '#2b1e44',
-      gridHex: 'rgba(250, 204, 21, 0.16)',
-      spawnerKinds: ['num16', 'num32'],
-      portalCost: 45000,
-      mult: 4.0,
-      startCash: 1200,
-      machines: ['shifter', 'bytePacker', 'kbForge', 'botShip', 'botFeed', 'botShift'],
+      id: 3, badge: 'LVL 4', name: 'SIMD MECH FOUNDRY', cx: -8, cz: -31, w: 34, d: 30, mult: 4.0,
+      floorHex: '#2d1d46', gridHex: 'rgba(250, 204, 21, 0.18)', rimHex: 0xfacc15,
+      desc: 'Massive foundry: Climb into the MK-IV Hulkbuster Mech to feed the 4-Lane SIMD Multiplexer!',
+      unlocked: false,
     },
   ];
 
-  /* =========================================================================
-     CODEX RULES (14 REAL LOGIC & BINARY ARITHMETIC DISCOVERIES)
-     ========================================================================= */
   const LOGIC_RULES = [
-    { id: 'NOT_0',   gate: 'NOT (!A)',        expr: '!0 = 1' },
-    { id: 'NOT_1',   gate: 'NOT (!A)',        expr: '!1 = 0' },
-    { id: 'AND_00',  gate: 'AND (A&B)',       expr: '0 & 0 = 0' },
-    { id: 'AND_01',  gate: 'AND (A&B)',       expr: '0 & 1 = 0' },
-    { id: 'AND_11',  gate: 'AND (A&B)',       expr: '1 & 1 = 1' },
-    { id: 'XOR_01',  gate: 'XOR (A^B)',       expr: '0 ^ 1 = 1' },
-    { id: 'XOR_11',  gate: 'XOR (A^B)',       expr: '1 ^ 1 = 0' },
-    { id: 'ADD_11',  gate: 'BINARY NUMBERS',  expr: '1 + 1 = 2 (10₂)' },
-    { id: 'SHL_2',   gate: 'BINARY NUMBERS',  expr: '2 << 1 = 4 (100₂)' },
-    { id: 'SHL_4',   gate: 'BINARY NUMBERS',  expr: '4 << 1 = 8 (1000₂)' },
-    { id: 'SHL_8',   gate: 'BINARY NUMBERS',  expr: '8 << 1 = 16 (10000₂)' },
-    { id: 'SHL_16',  gate: 'BINARY NUMBERS',  expr: '16 << 1 = 32 (2⁵)' },
-    { id: 'BYTE_FF', gate: 'BINARY NUMBERS',  expr: 'BYTE CRATE = 255 (0xFF)' },
-    { id: 'KB_1024', gate: 'BINARY NUMBERS',  expr: 'KILOBYTE = 1024 (2¹⁰)' },
+    { id: 'NOT_0',    gate: 'LOGIC GATES',    expr: '!0 = 1' },
+    { id: 'NOT_1',    gate: 'LOGIC GATES',    expr: '!1 = 0' },
+    { id: 'AND_00',   gate: 'LOGIC GATES',    expr: '0 & 0 = 0' },
+    { id: 'AND_01',   gate: 'LOGIC GATES',    expr: '0 & 1 = 0' },
+    { id: 'AND_11',   gate: 'LOGIC GATES',    expr: '1 & 1 = 1' },
+    { id: 'XOR_01',   gate: 'LOGIC GATES',    expr: '0 ^ 1 = 1' },
+    { id: 'XOR_11',   gate: 'LOGIC GATES',    expr: '1 ^ 1 = 0' },
+    { id: 'ADD_11',   gate: 'BINARY MATH',    expr: '1 + 1 = 2 (10₂)' },
+    { id: 'SHL_2',    gate: 'BINARY MATH',    expr: '2 << 1 = 4 (100₂)' },
+    { id: 'SHL_4',    gate: 'BINARY MATH',    expr: '4 << 1 = 8 (1000₂)' },
+    { id: 'SHL_8',    gate: 'BINARY MATH',    expr: '8 << 1 = 16 (10000₂)' },
+    { id: 'SHL_16',   gate: 'BINARY MATH',    expr: '16 << 1 = 32 (2⁵)' },
+    { id: 'LOOP_SHL', gate: 'CPU HARDWARE',   expr: 'ARC LOOP: Feedback << 1' },
+    { id: 'MUX_SEL',  gate: 'CPU HARDWARE',   expr: '2:1 MUX: SEL picks D0/D1' },
+    { id: 'BYTE_FF',  gate: 'CPU HARDWARE',   expr: 'BYTE CRATE = 255 (0xFF)' },
+    { id: 'KB_1024',  gate: 'CPU HARDWARE',   expr: 'KILOBYTE = 1024 (2¹⁰)' },
+    { id: 'SIMD_4X',  gate: 'CPU HARDWARE',   expr: 'SIMD MUX: 4 lanes in 1 cycle!' },
   ];
 
   /* =========================================================================
-     THREE.JS SCENE & CAMERA
+     THREE.JS SCENE & ISOMETRIC CAMERA (Dynamic zoom for Mech Suit!)
      ========================================================================= */
   const canvas = document.getElementById('game-canvas');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x0f1a2b);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 140);
-  const camOffset = new THREE.Vector3(17, 19.5, 17);
+  scene.fog = new THREE.Fog(0x0f1a2b, 62, 130);
+
+  const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 200);
+  const camOffset = new THREE.Vector3(18, 20.5, 18);
   camera.position.copy(camOffset);
   camera.lookAt(0, 0, 0);
 
-  function resize() {
+  let currentZoom = 1.0;
+  function applyCameraFrustum() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    renderer.setSize(w, h, false);
     const aspect = w / Math.max(h, 1);
-    const frustumSize = w < 600 ? 22.5 : 19;
+    const baseFrustum = w < 600 ? 22.5 : 19.5;
+    const frustumSize = baseFrustum * currentZoom;
     camera.left = (-frustumSize * aspect) / 2;
     camera.right = (frustumSize * aspect) / 2;
     camera.top = frustumSize / 2;
     camera.bottom = -frustumSize / 2;
     camera.updateProjectionMatrix();
   }
+  function resize() {
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    applyCameraFrustum();
+  }
   window.addEventListener('resize', resize);
   resize();
 
-  scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x334155, 0.84));
-  const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.96);
-  dirLight.position.set(16, 30, 14);
+  scene.add(new THREE.HemisphereLight(0xf0f9ff, 0x1e293b, 0.88));
+  const dirLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+  dirLight.position.set(22, 38, 18);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
-  const sd = 22;
+  const sd = 34;
   dirLight.shadow.camera.left = -sd;
   dirLight.shadow.camera.right = sd;
   dirLight.shadow.camera.top = sd;
   dirLight.shadow.camera.bottom = -sd;
   dirLight.shadow.camera.near = 2;
-  dirLight.shadow.camera.far = 75;
+  dirLight.shadow.camera.far = 110;
   dirLight.shadow.bias = -0.0005;
   scene.add(dirLight);
+  scene.add(dirLight.target);
+
+  const waterMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(240, 240),
+    new THREE.MeshStandardMaterial({ color: 0x0b1628, roughness: 0.45, metalness: 0.25 })
+  );
+  waterMesh.rotation.x = -Math.PI / 2;
+  waterMesh.position.set(10, -1.65, -16);
+  scene.add(waterMesh);
 
   /* =========================================================================
-     TEXTURES & SHARED GEOMETRY
+     PROCEDURAL TEXTURES & SHARED GEOMETRY
      ========================================================================= */
   const bitTextureCache = {};
   function getBitMaterials(kind) {
@@ -219,36 +222,36 @@
     const c = document.createElement('canvas');
     c.width = 128; c.height = 128;
     const g = c.getContext('2d');
-    const hex = '#' + def.color.toString(16).padStart(6, '0');
-    g.fillStyle = hex;
+    g.fillStyle = '#' + def.color.toString(16).padStart(6, '0');
     g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = 'rgba(255,255,255,0.48)';
+    g.strokeStyle = 'rgba(255,255,255,0.52)';
     g.lineWidth = 10;
     g.strokeRect(8, 8, 112, 112);
     g.fillStyle = def.text;
-    const fontSize = def.label.length >= 3 ? 44 : def.label.length === 2 ? 54 : 64;
+    const fontSize = def.label.length >= 4 ? 36 : def.label.length === 3 ? 44 : def.label.length === 2 ? 54 : 64;
     g.font = `900 ${fontSize}px Inter, system-ui, sans-serif`;
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(def.label, 64, 55);
-    g.fillStyle = (kind === 'byte' || kind === 'kb') ? 'rgba(15,23,42,0.82)' : 'rgba(255,255,255,0.84)';
-    g.font = '800 20px ui-monospace, monospace';
+    g.fillText(def.label, 64, 54);
+    g.fillStyle = (kind === 'byte' || kind === 'kb') ? 'rgba(15,23,42,0.82)' : 'rgba(255,255,255,0.86)';
+    g.font = '800 19px ui-monospace, monospace';
     g.fillText(def.sub, 64, 102);
 
     const tex = new THREE.CanvasTexture(c);
     tex.anisotropy = 4;
+    const isRare = kind === 'byte' || kind === 'kb' || kind === 'vec4';
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: (kind === 'byte' || kind === 'kb') ? 0.16 : 0.34,
-      metalness: (kind === 'byte' || kind === 'kb') ? 0.45 : 0.1,
+      roughness: isRare ? 0.16 : 0.34,
+      metalness: isRare ? 0.45 : 0.1,
       emissive: new THREE.Color(def.emissive),
-      emissiveIntensity: (kind === 'byte' || kind === 'kb') ? 0.32 : 0.18,
+      emissiveIntensity: isRare ? 0.36 : 0.18,
     });
     bitTextureCache[kind] = mat;
     return mat;
   }
 
-  function makeFloorTexture(bgHex, gridStroke) {
+  function makeFloorTexture(bgHex, gridStroke, repX, repZ) {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const g = c.getContext('2d');
@@ -261,44 +264,137 @@
     g.fillRect(10, 10, 236, 236);
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(18, 18);
+    tex.repeat.set(repX, repZ);
     return tex;
   }
 
-  const BOUNDS = 12.2;
-  const floorMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(27, 1.4, 27), floorMat);
-  floor.position.y = -0.7;
-  floor.receiveShadow = true;
-  scene.add(floor);
-
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 });
-  [
-    [27.5, 0.4, 0.4, 0, 0.14, -13.5],
-    [27.5, 0.4, 0.4, 0, 0.14,  13.5],
-    [0.4, 0.4, 27.5, -13.5, 0.14, 0],
-    [0.4, 0.4, 27.5,  13.5, 0.14, 0],
-  ].forEach(([w, h, d, x, y, z]) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), rimMat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    m.receiveShadow = true;
-    scene.add(m);
-  });
-
   const bitGeo = new THREE.BoxGeometry(0.66, 0.46, 0.66);
+  const vecGeo = new THREE.BoxGeometry(0.92, 0.62, 0.92);
   const coinGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 14);
   const coinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.55 });
-
   function createBitMesh(kind) {
-    const m = new THREE.Mesh(bitGeo, getBitMaterials(kind));
+    const m = new THREE.Mesh(kind === 'vec4' ? vecGeo : bitGeo, getBitMaterials(kind));
     m.castShadow = true;
     m.receiveShadow = true;
     return m;
   }
 
   /* =========================================================================
-     ARTICULATED ROBOT BUILDER
+     BUILD THE 4 PROGRESSIVELY LARGER ISLANDS + 3 BUILDABLE BRIDGES
+     ========================================================================= */
+  const walkRects = [];
+  function addWalkRect(minX, maxX, minZ, maxZ) {
+    walkRects.push({ minX, maxX, minZ, maxZ });
+  }
+  function isPointWalkable(x, z) {
+    for (const r of walkRects) {
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
+    }
+    return false;
+  }
+
+  ISLANDS.forEach((isl) => {
+    const g = new THREE.Group();
+    g.position.set(isl.cx, 0, isl.cz);
+
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(isl.w, 1.4, isl.d),
+      new THREE.MeshStandardMaterial({ map: makeFloorTexture(isl.floorHex, isl.gridHex, Math.round(isl.w * 0.65), Math.round(isl.d * 0.65)), roughness: 0.85 })
+    );
+    deck.position.y = -0.7;
+    deck.receiveShadow = true;
+    g.add(deck);
+
+    const trimMat = new THREE.MeshStandardMaterial({ color: isl.rimHex, emissive: isl.rimHex, emissiveIntensity: 0.25, roughness: 0.45 });
+    [
+      [isl.w + 0.3, 0.24, 0.24, 0, 0.08, -isl.d / 2],
+      [isl.w + 0.3, 0.24, 0.24, 0, 0.08,  isl.d / 2],
+      [0.24, 0.24, isl.d + 0.3, -isl.w / 2, 0.08, 0],
+      [0.24, 0.24, isl.d + 0.3,  isl.w / 2, 0.08, 0],
+    ].forEach(([w, h, d, x, y, z]) => {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), trimMat);
+      bar.position.set(x, y, z);
+      g.add(bar);
+    });
+
+    scene.add(g);
+    isl.group = g;
+    if (isl.unlocked) {
+      addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+    }
+  });
+
+  const bridges = [];
+  function createBridgeObject(cfg) {
+    const g = new THREE.Group();
+    const dx = cfg.x2 - cfg.x1;
+    const dz = cfg.z2 - cfg.z1;
+    const len = Math.hypot(dx, dz);
+    const planks = [];
+    const numPlanks = 7;
+    const isHoriz = Math.abs(dx) > Math.abs(dz);
+    const plankW = isHoriz ? (len / numPlanks) * 0.86 : 4.2;
+    const plankD = isHoriz ? 4.2 : (len / numPlanks) * 0.86;
+
+    const plankMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45, metalness: 0.2 });
+    const railMat = new THREE.MeshStandardMaterial({ color: cfg.colorHex, emissive: cfg.colorHex, emissiveIntensity: 0.55, roughness: 0.3 });
+
+    for (let i = 0; i < numPlanks; i++) {
+      const frac = (i + 0.5) / numPlanks;
+      const px = cfg.x1 + dx * frac;
+      const pz = cfg.z1 + dz * frac;
+      const pg = new THREE.Group();
+      pg.position.set(px, -0.1, pz);
+
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(plankW, 0.28, plankD), plankMat);
+      slab.receiveShadow = true;
+      slab.castShadow = true;
+      pg.add(slab);
+
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(isHoriz ? plankW : 0.16, 0.34, isHoriz ? 0.16 : plankD), railMat);
+      const r2 = r1.clone();
+      if (isHoriz) { r1.position.set(0, 0.24, -2.0); r2.position.set(0, 0.24, 2.0); }
+      else { r1.position.set(-2.0, 0.24, 0); r2.position.set(2.0, 0.24, 0); }
+      pg.add(r1, r2);
+
+      pg.scale.setScalar(0.001);
+      pg.visible = false;
+      g.add(pg);
+      planks.push({ group: pg, delay: i * 0.08, t: 0 });
+    }
+    scene.add(g);
+
+    const bObj = {
+      group: g, planks, open: false, opening: false, elapsed: 0,
+      walkRect: isHoriz
+        ? { minX: Math.min(cfg.x1, cfg.x2) - 1.4, maxX: Math.max(cfg.x1, cfg.x2) + 1.4, minZ: cfg.z1 - 1.85, maxZ: cfg.z1 + 1.85 }
+        : { minX: cfg.x1 - 1.85, maxX: cfg.x1 + 1.85, minZ: Math.min(cfg.z1, cfg.z2) - 1.4, maxZ: Math.max(cfg.z1, cfg.z2) + 1.4 },
+    };
+    bridges.push(bObj);
+    return bObj;
+  }
+
+  const bridge1to2 = createBridgeObject({ x1: 11, z1: 0, x2: 17, z2: 0, colorHex: 0xf97316 });
+  const bridge2to3 = createBridgeObject({ x1: 30, z1: -12, x2: 30, z2: -18, colorHex: 0x22d3ee });
+  const bridge3to4 = createBridgeObject({ x1: 15, z1: -31, x2: 9, z2: -31, colorHex: 0xfacc15 });
+
+  function openBridgeAndIsland(bridgeObj, islandId) {
+    bridgeObj.open = true;
+    bridgeObj.opening = true;
+    bridgeObj.elapsed = 0;
+    addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+
+    const isl = ISLANDS[islandId];
+    if (!isl.unlocked) {
+      isl.unlocked = true;
+      addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+    }
+    state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, islandId);
+    sfxBridgeOpen();
+  }
+
+  /* =========================================================================
+     ARTICULATED ROBOT & HULKBUSTER SIMD MECH SUIT BUILDERS
      ========================================================================= */
   function createRobot(opts) {
     const {
@@ -373,10 +469,8 @@
     const earGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.14, 12);
     const earMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.3, metalness: 0.2 });
     const earL = new THREE.Mesh(earGeo, earMat);
-    earL.rotation.z = Math.PI / 2;
-    earL.position.set(-0.5, 0, 0);
-    const earR = earL.clone();
-    earR.position.x = 0.5;
+    earL.rotation.z = Math.PI / 2; earL.position.set(-0.5, 0, 0);
+    const earR = earL.clone(); earR.position.x = 0.5;
     headGroup.add(earL, earR);
 
     const visor = new THREE.Mesh(
@@ -388,10 +482,8 @@
 
     const eyeGeo = new THREE.BoxGeometry(0.14, 0.14, 0.05);
     const eyeMat = new THREE.MeshStandardMaterial({ color: eyeColor, emissive: eyeColor, emissiveIntensity: 1.0 });
-    const eyeL = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeL.position.set(-0.16, 0.02, 0.46);
-    const eyeR = new THREE.Mesh(eyeGeo, eyeMat);
-    eyeR.position.set(0.16, 0.02, 0.46);
+    const eyeL = new THREE.Mesh(eyeGeo, eyeMat); eyeL.position.set(-0.16, 0.02, 0.46);
+    const eyeR = new THREE.Mesh(eyeGeo, eyeMat); eyeR.position.set(0.16, 0.02, 0.46);
     headGroup.add(eyeL, eyeR);
 
     const antStem = new THREE.Mesh(
@@ -422,14 +514,12 @@
     const handGeo = new THREE.SphereGeometry(0.11, 10, 8);
     const handMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.35 });
 
-    const armL = new THREE.Group();
-    armL.position.set(-0.52, 0.16, 0);
+    const armL = new THREE.Group(); armL.position.set(-0.52, 0.16, 0);
     const aLM = new THREE.Mesh(armGeo, armMat); aLM.position.y = -0.18; aLM.castShadow = true;
     const hL = new THREE.Mesh(handGeo, handMat); hL.position.y = -0.44;
     armL.add(aLM, hL);
 
-    const armR = new THREE.Group();
-    armR.position.set(0.52, 0.16, 0);
+    const armR = new THREE.Group(); armR.position.set(0.52, 0.16, 0);
     const aRM = new THREE.Mesh(armGeo, armMat); aRM.position.y = -0.18; aRM.castShadow = true;
     const hR = new THREE.Mesh(handGeo, handMat); hR.position.y = -0.44;
     armR.add(aRM, hR);
@@ -440,14 +530,12 @@
     const footGeo = new THREE.BoxGeometry(0.24, 0.14, 0.34);
     const footMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.35 });
 
-    const legL = new THREE.Group();
-    legL.position.set(-0.21, 0.38, 0);
+    const legL = new THREE.Group(); legL.position.set(-0.21, 0.38, 0);
     const lM = new THREE.Mesh(legGeo, legMat); lM.position.y = -0.16;
     const fL = new THREE.Mesh(footGeo, footMat); fL.position.set(0, -0.32, 0.05); fL.castShadow = true;
     legL.add(lM, fL);
 
-    const legR = new THREE.Group();
-    legR.position.set(0.21, 0.38, 0);
+    const legR = new THREE.Group(); legR.position.set(0.21, 0.38, 0);
     const rM = new THREE.Mesh(legGeo, legMat); rM.position.y = -0.16;
     const fR = new THREE.Mesh(footGeo, footMat); fR.position.set(0, -0.32, 0.05); fR.castShadow = true;
     legR.add(rM, fR);
@@ -459,43 +547,145 @@
     return { root, torsoGroup, headGroup, eyeL, eyeR, antOrb, armL, armR, legL, legR, blinkTimer: 1.5 + Math.random() * 2.5 };
   }
 
-  function animateRobot(char, isMoving, walkCycle, dt) {
+  /* MK-IV HULKBUSTER SIMD MEGA-SUIT (Red & Gold Armored Exosuit with Opening Chest Hatch!) */
+  function createMegaSuit() {
+    const root = new THREE.Group();
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.24, metalness: 0.45 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.22, metalness: 0.62 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 });
+    const arcMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.3 });
+
+    const shadowDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(1.45, 24),
+      new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.42 })
+    );
+    shadowDisc.rotation.x = -Math.PI / 2;
+    shadowDisc.position.y = 0.03;
+    root.add(shadowDisc);
+
+    const torsoGroup = new THREE.Group();
+    torsoGroup.position.y = 1.68;
+    root.add(torsoGroup);
+
+    // Massive armored torso hull
+    const torsoCore = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.55, 1.35), redMat);
+    torsoCore.castShadow = true;
+    torsoGroup.add(torsoCore);
+
+    // Cockpit glowing interior recess (visible when hatch opens!)
+    const cockpitGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(1.05, 0.95, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, emissive: 0x38bdf8, emissiveIntensity: 0.85 })
+    );
+    cockpitGlow.position.set(0, 0.05, 0.55);
+    torsoGroup.add(cockpitGlow);
+
+    // Hinged Chest Armor Hatch (pivots open when parked, snaps shut when piloted!)
+    const hatchPivot = new THREE.Group();
+    hatchPivot.position.set(0, -0.52, 0.7);
+    const chestArmor = new THREE.Mesh(new THREE.BoxGeometry(1.32, 1.05, 0.26), goldMat);
+    chestArmor.position.set(0, 0.52, 0.08);
+    chestArmor.castShadow = true;
+    const arcReactor = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.12, 18), arcMat);
+    arcReactor.rotation.x = Math.PI / 2;
+    arcReactor.position.set(0, 0.58, 0.22);
+    hatchPivot.add(chestArmor, arcReactor);
+    torsoGroup.add(hatchPivot);
+
+    // Wide SIMD 4-Lane Cargo Rack on the Mech's back
+    const backRack = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.24, 1.35), darkMat);
+    backRack.position.set(0, -0.32, -1.25);
+    backRack.castShadow = true;
+    const backFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.35, 0.25), goldMat);
+    backFrame.position.set(0, 0.25, -0.78);
+    torsoGroup.add(backRack, backFrame);
+
+    // Hulkbuster domed armored collar & helmet
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 0.96, 0.06);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 14), redMat);
+    dome.scale.set(1.15, 0.82, 1.08);
+    dome.castShadow = true;
+    const faceplate = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.44, 0.3), goldMat);
+    faceplate.position.set(0, -0.02, 0.46);
+    const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.08), arcMat);
+    eyeL.position.set(-0.2, 0.05, 0.62);
+    const eyeR = eyeL.clone(); eyeR.position.x = 0.2;
+    headGroup.add(dome, faceplate, eyeL, eyeR);
+    torsoGroup.add(headGroup);
+
+    // Huge armored shoulder pauldrons & hydraulic arms
+    const armL = new THREE.Group(); armL.position.set(-1.26, 0.38, 0);
+    const pauldronL = new THREE.Mesh(new THREE.SphereGeometry(0.56, 14, 12), redMat);
+    pauldronL.scale.set(1.0, 0.9, 1.15); pauldronL.castShadow = true;
+    const bicepL = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.05, 12), goldMat);
+    bicepL.position.y = -0.62; bicepL.castShadow = true;
+    const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.48, 0.56), redMat);
+    fistL.position.y = -1.24; fistL.castShadow = true;
+    armL.add(pauldronL, bicepL, fistL);
+
+    const armR = new THREE.Group(); armR.position.set(1.26, 0.38, 0);
+    const pauldronR = pauldronL.clone();
+    const bicepR = bicepL.clone();
+    const fistR = fistL.clone();
+    armR.add(pauldronR, bicepR, fistR);
+    torsoGroup.add(armL, armR);
+
+    // Heavy hydraulic legs
+    const legL = new THREE.Group(); legL.position.set(-0.52, 0.92, 0);
+    const thighL = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.85, 0.56), redMat);
+    thighL.position.y = -0.38; thighL.castShadow = true;
+    const bootL = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.32, 0.84), goldMat);
+    bootL.position.set(0, -0.76, 0.12); bootL.castShadow = true;
+    legL.add(thighL, bootL);
+
+    const legR = new THREE.Group(); legR.position.set(0.52, 0.92, 0);
+    const thighR = thighL.clone();
+    const bootR = bootL.clone();
+    legR.add(thighR, bootR);
+
+    root.add(legL, legR);
+    root.visible = false;
+    scene.add(root);
+
+    return { root, torsoGroup, headGroup, hatchPivot, eyeL, eyeR, armL, armR, legL, legR, blinkTimer: 3.0 };
+  }
+
+  function animateRobot(char, isMoving, walkCycle, dt, baseY = 0.78, isHeavy = false) {
     char.blinkTimer -= dt;
     if (char.blinkTimer <= 0) char.blinkTimer = 2.4 + Math.random() * 2.6;
-    const blinking = char.blinkTimer < 0.11;
+    const blinking = !isHeavy && char.blinkTimer < 0.11;
     char.eyeL.scale.y = blinking ? 0.18 : 1;
     char.eyeR.scale.y = blinking ? 0.18 : 1;
 
     if (isMoving) {
       const s = Math.sin(walkCycle);
-      char.legL.rotation.x = s * 0.78;
-      char.legR.rotation.x = -s * 0.78;
-      char.armL.rotation.x = -s * 0.65;
-      char.armR.rotation.x = s * 0.65;
-      char.torsoGroup.position.y = 0.78 + Math.abs(s) * 0.11;
-      char.torsoGroup.rotation.x = 0.12;
-      char.torsoGroup.rotation.z = s * 0.06;
+      const stride = isHeavy ? 0.52 : 0.78;
+      char.legL.rotation.x = s * stride;
+      char.legR.rotation.x = -s * stride;
+      char.armL.rotation.x = -s * (isHeavy ? 0.42 : 0.65);
+      char.armR.rotation.x = s * (isHeavy ? 0.42 : 0.65);
+      char.torsoGroup.position.y = baseY + Math.abs(s) * (isHeavy ? 0.16 : 0.11);
+      char.torsoGroup.rotation.x = isHeavy ? 0.08 : 0.12;
+      char.torsoGroup.rotation.z = s * (isHeavy ? 0.08 : 0.06);
     } else {
       char.legL.rotation.x *= 0.8;
       char.legR.rotation.x *= 0.8;
       char.armL.rotation.x *= 0.8;
       char.armR.rotation.x *= 0.8;
-      char.torsoGroup.position.y += (0.78 + Math.sin(performance.now() * 0.004) * 0.03 - char.torsoGroup.position.y) * 0.18;
+      char.torsoGroup.position.y += (baseY + Math.sin(performance.now() * 0.004) * 0.035 - char.torsoGroup.position.y) * 0.18;
       char.torsoGroup.rotation.x *= 0.85;
       char.torsoGroup.rotation.z *= 0.85;
     }
   }
 
   /* =========================================================================
-     DYNAMIC STAGE CONTAINER (Clears cleanly when switching Levels 1..4!)
+     HELPERS: PADS, LABELS, CUSTOM 3D MACHINE MODELS, FLYING ITEMS
      ========================================================================= */
-  const stageGroup = new THREE.Group();
-  scene.add(stageGroup);
-
   const floatLayer = document.getElementById('float-layer');
-  let worldLabels = [];
-  let floatingTexts = [];
-  let flyItems = [];
+  const worldLabels = [];
+  const floatingTexts = [];
+  const flyItems = [];
   const tmpVec = new THREE.Vector3();
 
   function projectToScreen(worldPos) {
@@ -512,28 +702,24 @@
     el.textContent = text;
     el.style.color = color;
     floatLayer.appendChild(el);
-    floatingTexts.push({ el, pos: worldPos.clone(), t: 0, dur: 1.18 });
+    floatingTexts.push({ el, pos: worldPos.clone(), t: 0, dur: 1.25 });
   }
 
   function createWorldLabel(pos, title, sub, kindClass = '') {
     const el = document.createElement('div');
     el.className = 'pad-label' + (kindClass ? ' ' + kindClass : '');
-    const tNode = document.createElement('span');
-    tNode.textContent = title;
-    const sNode = document.createElement('span');
-    sNode.className = 'sub';
-    sNode.textContent = sub;
-    el.appendChild(tNode);
-    el.appendChild(sNode);
+    const tNode = document.createElement('span'); tNode.textContent = title;
+    const sNode = document.createElement('span'); sNode.className = 'sub'; sNode.textContent = sub;
+    el.appendChild(tNode); el.appendChild(sNode);
     floatLayer.appendChild(el);
     const obj = { el, tNode, sNode, pos: pos.clone(), visible: true };
     worldLabels.push(obj);
     return obj;
   }
 
-  function launchFlyItem(mesh, startPos, targetPos, duration, arcHeight, onDone) {
-    stageGroup.add(mesh);
-    flyItems.push({ mesh, start: startPos.clone(), end: targetPos.clone(), t: 0, dur: duration, arc: arcHeight, onDone });
+  function launchFlyItem(mesh, startPos, targetPos, duration, arcHeight, onDone, loopRadius = 0) {
+    scene.add(mesh);
+    flyItems.push({ mesh, start: startPos.clone(), end: targetPos.clone(), t: 0, dur: duration, arc: arcHeight, loopRadius, onDone });
   }
 
   function createFloorPad(x, z, radius, colorHex, ringHex) {
@@ -552,7 +738,7 @@
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.04;
     g.add(ring);
-    stageGroup.add(g);
+    scene.add(g);
     return { group: g, base, ring };
   }
 
@@ -565,12 +751,14 @@
     );
     bg.rotation.x = -Math.PI / 2;
     g.add(bg);
-    const fillMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
-    const fill = new THREE.Mesh(new THREE.RingGeometry(radius - 0.2, radius - 0.02, 32, 1, 0, 0.01), fillMat);
+    const fill = new THREE.Mesh(
+      new THREE.RingGeometry(radius - 0.2, radius - 0.02, 32, 1, 0, 0.01),
+      new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide })
+    );
     fill.rotation.x = -Math.PI / 2;
     fill.position.y = 0.01;
     g.add(fill);
-    stageGroup.add(g);
+    scene.add(g);
     return {
       group: g,
       setProgress(p) {
@@ -586,53 +774,204 @@
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const pedestal = new THREE.Mesh(
-      new THREE.BoxGeometry(2.1, 0.45, 2.1),
+      new THREE.BoxGeometry(2.0, 0.44, 2.0),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
     );
-    pedestal.position.y = 0.225;
-    pedestal.castShadow = true;
-    pedestal.receiveShadow = true;
+    pedestal.position.y = 0.22; pedestal.castShadow = true; pedestal.receiveShadow = true;
     g.add(pedestal);
     const emitter = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.62, 0.78, 1.05, 16),
+      new THREE.CylinderGeometry(0.6, 0.76, 1.0, 16),
       new THREE.MeshStandardMaterial({ color: def.color, emissive: def.emissive, emissiveIntensity: 0.28, roughness: 0.28 })
     );
-    emitter.position.set(-0.55, 0.85, -0.55);
-    emitter.castShadow = true;
+    emitter.position.set(-0.5, 0.84, -0.5); emitter.castShadow = true;
     g.add(emitter);
-    stageGroup.add(g);
+    scene.add(g);
     return g;
   }
 
+  // Standard Gate Machine
   function createGateMachineModel(x, z, mainColor, accentColor, isDual) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     const chassis = new THREE.Mesh(
-      new THREE.BoxGeometry(isDual ? 3.2 : 2.3, 1.35, 2.2),
+      new THREE.BoxGeometry(isDual ? 3.1 : 2.2, 1.32, 2.1),
       new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.34 })
     );
-    chassis.position.y = 0.68;
-    chassis.castShadow = true;
-    chassis.receiveShadow = true;
+    chassis.position.y = 0.66; chassis.castShadow = true; chassis.receiveShadow = true;
     g.add(chassis);
     const cap = new THREE.Mesh(
-      new THREE.BoxGeometry(isDual ? 2.5 : 1.7, 0.35, 1.6),
+      new THREE.BoxGeometry(isDual ? 2.4 : 1.65, 0.34, 1.5),
       new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.34, roughness: 0.25 })
     );
-    cap.position.y = 1.5;
-    cap.castShadow = true;
+    cap.position.y = 1.46; cap.castShadow = true;
     g.add(cap);
     const piston = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.32, 0.32, 0.7, 14),
+      new THREE.CylinderGeometry(0.3, 0.3, 0.68, 14),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.28 })
     );
-    piston.position.y = 1.85;
-    piston.castShadow = true;
+    piston.position.y = 1.82; piston.castShadow = true;
     g.add(piston);
     g.scale.setScalar(0.001);
     g.visible = false;
-    stageGroup.add(g);
+    scene.add(g);
     return { group: g, piston, popTime: 0 };
+  }
+
+  // Spinning Barrel Bit Shifter Model
+  function createBarrelShifterModel(x, z, mainColor, accentColor) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 0.52, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 })
+    );
+    base.position.y = 0.26; base.castShadow = true; base.receiveShadow = true;
+    g.add(base);
+
+    const drum = new THREE.Group();
+    drum.position.set(0, 1.18, 0);
+    const cyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.72, 0.72, 2.2, 16),
+      new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.28, metalness: 0.35 })
+    );
+    cyl.rotation.z = Math.PI / 2; cyl.castShadow = true;
+    drum.add(cyl);
+    const ribMat = new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.55 });
+    for (let i = 0; i < 4; i++) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.14, 0.16), ribMat);
+      const a = (i / 4) * Math.PI * 2;
+      rib.position.set(0, Math.cos(a) * 0.72, Math.sin(a) * 0.72);
+      drum.add(rib);
+    }
+    g.add(drum);
+    g.scale.setScalar(0.001);
+    g.visible = false;
+    scene.add(g);
+    return { group: g, drum, popTime: 0 };
+  }
+
+  // Spring-Loaded Arc / Loop Catapult Thrower Model
+  function createCatapultModel(x, z, mainColor, accentColor) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const base = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.15, 1.32, 0.52, 16),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 })
+    );
+    base.position.y = 0.26; base.castShadow = true; base.receiveShadow = true;
+    g.add(base);
+
+    const pivot = new THREE.Group();
+    pivot.position.set(0, 0.56, 0);
+    const arm = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 1.65, 0.26),
+      new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.3 })
+    );
+    arm.position.set(0, 0.82, 0); arm.castShadow = true;
+    const cup = new THREE.Mesh(
+      new THREE.BoxGeometry(0.95, 0.35, 0.95),
+      new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.45 })
+    );
+    cup.position.set(0, 1.65, 0); cup.castShadow = true;
+    pivot.add(arm, cup);
+    pivot.rotation.x = -0.55;
+    g.add(pivot);
+
+    g.scale.setScalar(0.001);
+    g.visible = false;
+    scene.add(g);
+    return { group: g, armPivot: pivot, kick: 0, popTime: 0 };
+  }
+
+  // 2:1 Multiplexer Trapezoidal Housing + Rotating SEL Switch
+  function createMuxModel(x, z, mainColor, accentColor) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    // Trapezoid-style tapered body
+    const body = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.35, 1.85, 1.5, 4),
+      new THREE.MeshStandardMaterial({ color: mainColor, roughness: 0.32, metalness: 0.25 })
+    );
+    body.rotation.y = Math.PI / 4;
+    body.position.y = 0.75; body.castShadow = true; body.receiveShadow = true;
+    g.add(body);
+
+    // Two channel indicator rails (D0 left, D1 right)
+    const rail0 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.24, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 0.9 })
+    );
+    rail0.position.set(-0.75, 1.56, 0.2);
+    const rail1 = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.24, 1.5),
+      new THREE.MeshStandardMaterial({ color: 0x475569, emissive: 0x0f172a, emissiveIntensity: 0.1 })
+    );
+    rail1.position.set(0.75, 1.56, 0.2);
+    g.add(rail0, rail1);
+
+    // Rotating selector pointer on top
+    const selPivot = new THREE.Group();
+    selPivot.position.set(0, 1.72, 0);
+    const needle = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.24, 1.45),
+      new THREE.MeshStandardMaterial({ color: accentColor, emissive: accentColor, emissiveIntensity: 0.75 })
+    );
+    needle.position.z = 0.35;
+    selPivot.add(needle);
+    selPivot.rotation.y = -0.45;
+    g.add(selPivot);
+
+    g.scale.setScalar(0.001);
+    g.visible = false;
+    scene.add(g);
+    return { group: g, selPivot, rail0, rail1, popTime: 0 };
+  }
+
+  // Massive 4-Lane SIMD Multiplexer (Island 4 Mech-Fed Supermachine!)
+  function createSimdMuxModel(x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(6.8, 1.25, 3.4),
+      new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.32, metalness: 0.35 })
+    );
+    deck.position.y = 0.62; deck.castShadow = true; deck.receiveShadow = true;
+    g.add(deck);
+
+    // 4 glowing SIMD lanes with pulsing pistons
+    const lanePistons = [];
+    const laneColors = [0x38bdf8, 0xf472b6, 0xfacc15, 0x34d399];
+    for (let i = 0; i < 4; i++) {
+      const lx = -2.25 + i * 1.5;
+      const chute = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.28, 3.8),
+        new THREE.MeshStandardMaterial({ color: laneColors[i], emissive: laneColors[i], emissiveIntensity: 0.45 })
+      );
+      chute.position.set(lx, 1.32, 0.15);
+      g.add(chute);
+
+      const pist = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.32, 0.85, 14),
+        new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.22, metalness: 0.5 })
+      );
+      pist.position.set(lx, 1.95, 0); pist.castShadow = true;
+      g.add(pist);
+      lanePistons.push(pist);
+    }
+
+    // Golden SIMD Crown Arch
+    const archMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xb45309, emissiveIntensity: 0.35, metalness: 0.6 });
+    const pL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.2, 0.45), archMat);
+    pL.position.set(-3.2, 1.6, -1.1);
+    const pR = pL.clone(); pR.position.x = 3.2;
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(6.9, 0.55, 0.6), archMat);
+    beam.position.set(0, 3.2, -1.1);
+    g.add(pL, pR, beam);
+
+    g.scale.setScalar(0.001);
+    g.visible = false;
+    scene.add(g);
+    return { group: g, lanePistons, popTime: 0 };
   }
 
   function createShipDockModel(x, z) {
@@ -642,40 +981,29 @@
       new THREE.BoxGeometry(3.6, 0.32, 2.6),
       new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.45 })
     );
-    deck.position.y = 0.16;
-    deck.receiveShadow = true;
-    deck.castShadow = true;
+    deck.position.y = 0.16; deck.receiveShadow = true; deck.castShadow = true;
     g.add(deck);
-    const archL = new THREE.Mesh(
-      new THREE.BoxGeometry(0.3, 2.0, 0.3),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32 })
-    );
-    archL.position.set(-1.5, 1.15, -1.0);
-    archL.castShadow = true;
-    const archR = archL.clone();
-    archR.position.x = 1.5;
-    const bar = new THREE.Mesh(
-      new THREE.BoxGeometry(3.32, 0.34, 0.42),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.28, roughness: 0.28 })
-    );
-    bar.position.set(0, 2.15, -1.0);
-    bar.castShadow = true;
+    const archL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.9, 0.28), new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.32 }));
+    archL.position.set(-1.5, 1.1, -1.0); archL.castShadow = true;
+    const archR = archL.clone(); archR.position.x = 1.5;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.32, 0.4), new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.28 }));
+    bar.position.set(0, 2.05, -1.0); bar.castShadow = true;
     g.add(archL, archR, bar);
-    stageGroup.add(g);
+    scene.add(g);
     return g;
   }
 
   /* =========================================================================
-     GLOBAL PERSISTENT STATE + PER-STAGE RUNTIME OBJECTS
+     GLOBAL STATE, PLAYER & MK-IV SIMD MECH SUIT
      ========================================================================= */
   const state = {
-    stageIdx: 0,
-    maxUnlockedStage: 0,
-    prestigeMult: 1.0,
+    curIslandId: 0,
+    maxUnlockedIsland: 0,
+    overclockMult: 1.0,
     cash: 15,
-    stageEarned: 0,
+    totalEarned: 0,
     capacity: 6,
-    speed: 7.8,
+    speed: 8.2,
     upgradeLv: 1,
     spawnerLv: 1,
     hasMoved: false,
@@ -683,197 +1011,159 @@
     botMode: 'auto',
     comboCount: 0,
     comboTimer: 0,
-    unlocks: {},
   };
 
-  function currentStage() { return STAGES[state.stageIdx]; }
-  function totalMult() { return currentStage().mult * state.prestigeMult; }
+  function currentIsland() { return ISLANDS[state.curIslandId]; }
+  function globalMult() { return ISLANDS[state.maxUnlockedIsland].mult * state.overclockMult; }
 
   const player = {
     char: createRobot({ bodyColor: 0x3b82f6, trimColor: 0x1d4ed8, eyeColor: 0x38bdf8, antennaColor: 0xfacc15, scale: 1.05 }),
-    pos: new THREE.Vector3(-2.8, 0, 4.4),
+    pos: new THREE.Vector3(-2.4, 0, 3.6),
     rotY: 0, walkCycle: 0, stack: [],
     pickupCooldown: 0, dropCooldown: 0, drainCooldown: 0,
+    warnCooldown: 0,
   };
+  player.char.root.position.copy(player.pos);
 
-  const bots = [
-    { id: 'botShip',  role: 'ship',  active: false, char: createRobot({ bodyColor: 0x10b981, trimColor: 0x047857, eyeColor: 0xa7f3d0, antennaColor: 0xfacc15, scale: 0.88, hat: true }), pos: new THREE.Vector3(5.6, 0, 6.0),  rotY: 0, walkCycle: 0, stack: [], capacity: 5, speed: 6.6, cooldown: 0 },
-    { id: 'botFeed',  role: 'feed',  active: false, char: createRobot({ bodyColor: 0xf97316, trimColor: 0xc2410c, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.88, hat: true }), pos: new THREE.Vector3(-6.4, 0, -5.2), rotY: 0, walkCycle: 0, stack: [], capacity: 5, speed: 7.0, cooldown: 0 },
-    { id: 'botShift', role: 'shift', active: false, char: createRobot({ bodyColor: 0xa855f7, trimColor: 0x6b21a8, eyeColor: 0xf0abfc, antennaColor: 0xfde047, scale: 0.92, hat: true }), pos: new THREE.Vector3(7.6, 0, -1.2),  rotY: 0, walkCycle: 0, stack: [], capacity: 6, speed: 7.6, cooldown: 0 },
-  ];
+  // MK-IV Hulkbuster SIMD Mech Suit (Unlocked on Island 4!)
+  const mech = {
+    unlocked: false,
+    piloted: false,
+    boarding: false,
+    reboardCooldown: 0,
+    char: createMegaSuit(),
+    pos: new THREE.Vector3(ISLANDS[3].cx + 9.5, 0, ISLANDS[3].cz + 5.5),
+    rotY: -0.6,
+    walkCycle: 0,
+    hatchAngle: 1.15,
+    boardPad: null,
+    boardLabel: null,
+  };
+  mech.char.root.position.copy(mech.pos);
+  mech.char.root.rotation.y = mech.rotY;
 
-  // Runtime stage collections (rebuilt per level)
-  let spawners = [];
-  let shipDock = null;
-  let machines = {};
-  let unlockPads = [];
-  let portalPad = null;
-
-  function clearActorStack(actor) {
-    actor.stack.forEach((it) => scene.remove(it.mesh));
-    actor.stack = [];
+  function activeCapacity() {
+    return mech.piloted ? Math.max(16, state.capacity * 3) : state.capacity;
   }
 
-  function loadStage(idx) {
-    state.stageIdx = idx;
-    const st = currentStage();
-
-    // Clear old stage meshes & labels
-    while (stageGroup.children.length > 0) stageGroup.remove(stageGroup.children[0]);
-    worldLabels.forEach((l) => l.el.remove());
-    floatingTexts.forEach((f) => f.el.remove());
-    worldLabels = [];
-    floatingTexts = [];
-    flyItems = [];
-    spawners = [];
-    machines = {};
-    unlockPads = [];
-    portalPad = null;
-
-    // Reset actors & stage economy
-    clearActorStack(player);
-    player.pos.set(-2.6, 0, 4.4);
-    player.rotY = 0;
-    bots.forEach((b) => {
-      clearActorStack(b);
-      b.active = false;
-      b.char.root.visible = false;
-    });
-
-    state.cash = st.startCash;
-    state.stageEarned = 0;
-    state.upgradeLv = 1;
-    state.spawnerLv = 1;
-    state.capacity = 6 + idx * 2;
-    state.speed = 7.8 + idx * 0.4;
-    state.unlocks = {};
-    state.comboCount = 0;
-    state.comboTimer = 0;
-    document.getElementById('bot-bar').classList.remove('visible');
-    document.getElementById('bot-count').textContent = '0';
-
-    // Theme the floor & background for this level
-    renderer.setClearColor(st.bgHex);
-    scene.fog = new THREE.Fog(st.bgHex, 42, 78);
-    if (floorMat.map) floorMat.map.dispose();
-    floorMat.map = makeFloorTexture(st.floorHex, st.gridHex);
-    floorMat.needsUpdate = true;
-
-    // Spawners
-    const spCoords = [[-7.2, 4.4], [-7.2, -1.2]];
-    st.spawnerKinds.forEach((kind, i) => {
-      const [sx, sz] = spCoords[i];
-      const sp = {
-        kind,
-        pos: new THREE.Vector3(sx, 0, sz),
-        trayPos: new THREE.Vector3(sx + 1.1, 0.35, sz),
-        items: [], maxItems: 6, timer: 0, baseInterval: 0.9,
-      };
-      spawners.push(sp);
-      createSpawnerModel(sx, sz, kind);
-      createFloorPad(sx + 1.1, sz, 1.5, 0x1e293b, BIT_DEF[kind].color);
-      createWorldLabel(new THREE.Vector3(sx, 1.75, sz), `SPAWN ${BIT_DEF[kind].label}`, `${BIT_DEF[kind].sub} · $${BIT_DEF[kind].value}`);
-
-      for (let k = 0; k < 3; k++) {
-        const mesh = createBitMesh(kind);
-        mesh.position.set(sp.trayPos.x + ((k % 2) - 0.5) * 0.72, 0.34 + Math.floor(k / 2) * 0.48, sp.trayPos.z);
-        stageGroup.add(mesh);
-        sp.items.push({ kind, mesh, ready: true });
+  function boardMech() {
+    if (!mech.unlocked || mech.piloted || mech.boarding) return;
+    mech.boarding = true;
+    sfxMechBoard();
+    // Little robot leaps into the Mech's open chest!
+    const jumpStart = player.pos.clone();
+    const chestPos = new THREE.Vector3(mech.pos.x, 1.85, mech.pos.z);
+    const startTime = performance.now();
+    const dur = 360;
+    function stepHop() {
+      const p = Math.min(1, (performance.now() - startTime) / dur);
+      player.char.root.position.lerpVectors(jumpStart, chestPos, p);
+      player.char.root.position.y += Math.sin(p * Math.PI) * 1.9;
+      player.char.root.scale.setScalar(1.05 * (1 - p * 0.55));
+      if (p < 1) {
+        requestAnimationFrame(stepHop);
+      } else {
+        player.char.root.visible = false;
+        player.char.root.scale.setScalar(1.05);
+        mech.boarding = false;
+        mech.piloted = true;
+        player.pos.copy(mech.pos);
+        player.rotY = mech.rotY;
+        if (mech.boardPad) mech.boardPad.group.visible = false;
+        if (mech.boardLabel) mech.boardLabel.visible = false;
+        document.getElementById('btn-eject-mech').classList.add('active');
+        spawnFloatText(new THREE.Vector3(mech.pos.x, 3.8, mech.pos.z), 'MK-IV SIMD MECH ONLINE! (4× GRAB)', '#fde047');
+        updateHUD();
+        updateGoal();
       }
-    });
-
-    // Ship Dock
-    shipDock = { pos: new THREE.Vector3(-0.2, 0, 8.6), radius: 2.2 };
-    createShipDockModel(shipDock.pos.x, shipDock.pos.z);
-    createFloorPad(shipDock.pos.x, shipDock.pos.z - 0.7, 1.95, 0x0f766e, 0x34d399);
-    createWorldLabel(new THREE.Vector3(shipDock.pos.x, 2.55, shipDock.pos.z - 1.0), 'SHIP & SELL', 'Drop anything for $');
-
-    // Stage-Specific Machines & Unlock Pads
-    const mScale = st.mult;
-    if (idx === 0) {
-      // LEVEL 1: BIT SHED (NOT, AND, XOR, Shipper Bot)
-      addNotMachine(-0.4, 2.0, 15, true);
-      addAndMachine(-0.4, -3.6, 45, false);
-      addXorMachine(6.2, 0.8, 95, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.2, 75, false);
-    } else if (idx === 1) {
-      // LEVEL 2: BINARY MILL (Adder 1+1=2, Shifter 2->4->8->16, Shipper + Feeder Bots)
-      addAdderMachine(-0.4, 1.8, 55, true);
-      addShifterMachine(5.8, -2.6, 150, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.0, 130, false);
-      addBotPad('botFeed', 'HIRE FEEDER BOT', -6.8, -6.2, 240, false);
-    } else if (idx === 2) {
-      // LEVEL 3: BYTE MEGACORP (Shifter 4->8->16->32->64, Byte Packer 0xFF, 3 Bots)
-      addShifterMachine(-0.4, 1.8, 220, true);
-      addByteMachine(5.8, -3.2, 580, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.2, 420, false);
-      addBotPad('botFeed', 'HIRE FEEDER BOT', -6.8, -6.2, 750, false);
-      addBotPad('botShift', 'HIRE SHIFTER BOT', 8.2, 1.8, 1200, false);
-    } else {
-      // LEVEL 4: QUANTUM CORE (Shifter -> Byte Packer -> 1KB Server Forge, 3 Bots)
-      addShifterMachine(-0.4, 2.0, 900, true);
-      addByteMachine(-0.4, -4.4, 2400, false);
-      addKbMachine(6.4, -2.2, 5500, false);
-      addBotPad('botShip', 'HIRE SHIPPER BOT', 5.8, 6.2, 1800, false);
-      addBotPad('botFeed', 'HIRE FEEDER BOT', -6.8, -6.2, 3200, false);
-      addBotPad('botShift', 'HIRE SHIFTER BOT', 8.2, 2.6, 5200, false);
     }
+    requestAnimationFrame(stepHop);
+  }
 
-    // Repeatable Upgrade Pads on every level
-    addPad({
-      id: 'upgrade', title: 'SPEED & STACK +', x: -7.2, z: 8.6, radius: 1.45,
-      cost: Math.round(35 * mScale * (idx + 1)), visible: true, repeatable: true,
-      onUnlock: () => applyUpgrade(),
-    });
-    addPad({
-      id: 'spawnerUp', title: 'TURBO SPAWNERS', x: -10.2, z: 1.6, radius: 1.38,
-      cost: Math.round(60 * mScale * (idx + 1)), visible: true, repeatable: true,
-      onUnlock: () => applySpawnerUpgrade(),
-    });
+  function ejectMech() {
+    if (!mech.piloted || mech.boarding) return;
+    mech.piloted = false;
+    mech.reboardCooldown = 1.6;
+    sfxMechEject();
+    // Park mech right where player is standing, hop little robot out in front
+    mech.pos.copy(player.pos);
+    mech.rotY = player.rotY;
+    const outX = mech.pos.x + Math.sin(mech.rotY) * 2.1;
+    const outZ = mech.pos.z + Math.cos(mech.rotY) * 2.1;
+    if (isPointWalkable(outX, outZ)) {
+      player.pos.set(outX, 0, outZ);
+    } else {
+      player.pos.set(mech.pos.x, 0, mech.pos.z + 1.8);
+    }
+    player.char.root.visible = true;
+    player.char.root.position.copy(player.pos);
 
-    // NEXT LEVEL PORTAL PAD (Unlocks next factory stage or Prestige Overclock!)
-    const isLast = idx === STAGES.length - 1;
-    portalPad = addPad({
-      id: 'portal',
-      title: isLast ? 'OVERCLOCK ×2 ★' : `GO TO LVL ${idx + 2} →`,
-      x: 7.4, z: -8.2, radius: 1.85,
-      cost: st.portalCost,
-      visible: true,
-      isPortal: true,
-      onUnlock: () => {
-        sfxStageUp();
-        if (isLast) {
-          state.prestigeMult *= 2;
-          spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `OVERCLOCK ×${state.prestigeMult}!`, '#34d399');
-          loadStage(0);
-        } else {
-          state.maxUnlockedStage = Math.max(state.maxUnlockedStage, idx + 1);
-          loadStage(idx + 1);
-          spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `WELCOME TO ${currentStage().name}!`, '#34d399');
-        }
-      },
-    });
-
+    // Move boarding pad to the parked Mech so player can re-enter anywhere!
+    if (mech.boardPad) {
+      mech.boardPad.group.position.set(mech.pos.x, 0.02, mech.pos.z);
+      mech.boardPad.group.visible = true;
+    }
+    if (mech.boardLabel) {
+      mech.boardLabel.pos.set(mech.pos.x, 3.55, mech.pos.z);
+      mech.boardLabel.visible = true;
+    }
+    document.getElementById('btn-eject-mech').classList.remove('active');
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.2, player.pos.z), 'EJECTED MECH', '#38bdf8');
     updateHUD();
-    updateGoal();
+  }
+
+  const spawners = [];
+  const shipDocks = [];
+  const machines = [];
+  const unlockPads = [];
+  const bots = [];
+
+  function addSpawner(islandId, ox, oz, kind, maxItems = 6) {
+    const isl = ISLANDS[islandId];
+    const x = isl.cx + ox, z = isl.cz + oz;
+    const sp = {
+      islandId, kind,
+      pos: new THREE.Vector3(x, 0, z),
+      trayPos: new THREE.Vector3(x + 1.15, 0.35, z),
+      items: [], maxItems, timer: 0, baseInterval: 0.88,
+    };
+    spawners.push(sp);
+    createSpawnerModel(x, z, kind);
+    createFloorPad(x + 1.15, z, 1.5, 0x1e293b, BIT_DEF[kind].color);
+    createWorldLabel(new THREE.Vector3(x, 1.75, z), `SPAWN ${BIT_DEF[kind].label}`, `${BIT_DEF[kind].sub} · $${BIT_DEF[kind].value}`);
+
+    for (let k = 0; k < Math.min(4, maxItems); k++) {
+      const mesh = createBitMesh(kind);
+      mesh.position.set(sp.trayPos.x + ((k % 2) - 0.5) * 0.72, 0.34 + Math.floor(k / 2) * 0.48, sp.trayPos.z);
+      scene.add(mesh);
+      sp.items.push({ kind, mesh, ready: true });
+    }
+  }
+
+  function addShipDock(islandId, ox, oz) {
+    const isl = ISLANDS[islandId];
+    const x = isl.cx + ox, z = isl.cz + oz;
+    shipDocks.push({ islandId, pos: new THREE.Vector3(x, 0, z), dropPos: new THREE.Vector3(x, 0, z - 0.8) });
+    createShipDockModel(x, z);
+    createFloorPad(x, z - 0.8, 2.0, 0x0f766e, 0x34d399);
+    createWorldLabel(new THREE.Vector3(x, 2.45, z - 1.0), 'SHIP & SELL', 'Drop anything for $');
   }
 
   function addPad(cfg) {
     const pad = {
-      id: cfg.id,
-      title: cfg.title,
+      id: cfg.id, islandId: cfg.islandId, title: cfg.title,
       pos: new THREE.Vector3(cfg.x, 0, cfg.z),
       radius: cfg.radius || 1.55,
-      cost: cfg.cost,
-      paid: 0,
-      done: false,
-      repeatable: !!cfg.repeatable,
-      visible: !!cfg.visible,
+      cost: cfg.cost, paid: 0, done: false,
+      repeatable: !!cfg.repeatable, visible: !!cfg.visible,
       onUnlock: cfg.onUnlock,
     };
-    pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, cfg.isPortal ? 0x064e3b : 0x0f172a, cfg.isPortal ? 0x34d399 : 0xfacc15);
-    pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, cfg.isPortal ? 0x34d399 : 0xfacc15);
-    pad.label = createWorldLabel(new THREE.Vector3(cfg.x, 0.9, cfg.z), cfg.title, `$${cfg.cost.toLocaleString()}`, cfg.isPortal ? 'portal' : 'locked');
+    const colBg = cfg.isMech ? 0x7f1d1d : cfg.isBridge ? 0x064e3b : 0x0f172a;
+    const colRing = cfg.isMech ? 0xfacc15 : cfg.isBridge ? 0x34d399 : 0xfacc15;
+    const lblCls = cfg.isMech ? 'mech' : cfg.isBridge ? 'portal' : 'locked';
+    pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, colBg, colRing);
+    pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, colRing);
+    pad.label = createWorldLabel(new THREE.Vector3(cfg.x, 0.95, cfg.z), cfg.title, `$${cfg.cost.toLocaleString()}`, lblCls);
     setPadVisibility(pad, pad.visible);
     unlockPads.push(pad);
     return pad;
@@ -890,265 +1180,230 @@
     if (p && !p.done) setPadVisibility(p, true);
   }
 
-  function addBotPad(botId, title, x, z, cost, visible) {
+  function addMachine(cfg) {
+    const isl = ISLANDS[cfg.islandId];
+    const x = isl.cx + cfg.ox, z = isl.cz + cfg.oz;
+    const isDual = cfg.type === 'and' || cfg.type === 'xor' || cfg.type === 'adder' || cfg.type === 'mux' || cfg.type === 'kb';
+    const isSimd = cfg.type === 'simd';
+    const isCatapult = cfg.type === 'catapult' || cfg.type === 'loop';
+
+    let model;
+    if (cfg.type === 'shift') model = createBarrelShifterModel(x, z, cfg.mainColor, cfg.accentColor);
+    else if (isCatapult) model = createCatapultModel(x, z, cfg.mainColor, cfg.accentColor);
+    else if (cfg.type === 'mux') model = createMuxModel(x, z, cfg.mainColor, cfg.accentColor);
+    else if (isSimd) model = createSimdMuxModel(x, z);
+    else model = createGateMachineModel(x, z, cfg.mainColor, cfg.accentColor, isDual);
+
+    const m = {
+      id: cfg.id, islandId: cfg.islandId, type: cfg.type, unlocked: false,
+      pos: new THREE.Vector3(x, 0, z),
+      inPos: (isDual || isSimd) ? null : new THREE.Vector3(x - 1.75, 0, z),
+      inAPos: isDual ? new THREE.Vector3(x - 1.45, 0, z + 2.0) : null,
+      inBPos: isDual ? new THREE.Vector3(x + 1.45, 0, z + 2.0) : null,
+      selPos: cfg.type === 'mux' ? new THREE.Vector3(x, 0, z + 3.45) : null,
+      simdFeedPos: isSimd ? new THREE.Vector3(x, 0, z + 3.2) : null,
+      outPos: isSimd ? new THREE.Vector3(x, 0, z - 3.2) : isDual ? new THREE.Vector3(x + 2.7, 0, z) : new THREE.Vector3(x + 1.85, 0, z),
+      inQueue: [], slotA: null, slotB: null,
+      simdLanes: [null, null, null, null],
+      muxSel: 0, selCooldown: 0,
+      sourceMachineId: cfg.sourceMachineId || null,
+      targetMachineId: cfg.targetMachineId || null,
+      altTargetMachineId: cfg.altTargetMachineId || null,
+      outItems: [], maxOut: isSimd ? 8 : 6, procTimer: 0,
+      model,
+      label: createWorldLabel(new THREE.Vector3(x, isSimd ? 3.8 : 2.55, z), cfg.title, cfg.sub, isSimd ? 'mech' : ''),
+      labelA: isDual ? createWorldLabel(new THREE.Vector3(x - 1.45, 0.9, z + 2.0), cfg.inALbl || 'IN A', 'Empty') : null,
+      labelB: isDual ? createWorldLabel(new THREE.Vector3(x + 1.45, 0.9, z + 2.0), cfg.inBLbl || 'IN B', 'Empty') : null,
+      labelSel: cfg.type === 'mux' ? createWorldLabel(new THREE.Vector3(x, 0.9, z + 3.45), 'SEL = 0', 'Step to flip D0/D1', 'portal') : null,
+      labelSimdFeed: isSimd ? createWorldLabel(new THREE.Vector3(x, 1.1, z + 3.2), 'MECH FEEDER (×4)', 'Requires MK-IV Suit', 'mech') : null,
+    };
+    m.label.visible = false;
+    if (m.labelA) m.labelA.visible = false;
+    if (m.labelB) m.labelB.visible = false;
+    if (m.labelSel) m.labelSel.visible = false;
+    if (m.labelSimdFeed) m.labelSimdFeed.visible = false;
+    machines.push(m);
+
     addPad({
-      id: botId, title, x, z, radius: 1.5, cost, visible,
+      id: cfg.id, islandId: cfg.islandId, title: cfg.padTitle, x, z, radius: isSimd ? 2.2 : isDual ? 1.65 : 1.5,
+      cost: cfg.cost, visible: cfg.visible, isMech: isSimd,
       onUnlock: () => {
-        state.unlocks[botId] = true;
-        const b = bots.find((k) => k.id === botId);
-        if (b) {
-          b.active = true;
-          b.pos.set(x, 0, z);
-          b.char.root.position.copy(b.pos);
-          b.char.root.visible = true;
-          spawnFloatText(new THREE.Vector3(x, 2.2, z), `${title.replace('HIRE ', '')} ONLINE!`, '#7dd3fc');
+        m.unlocked = true;
+        m.model.group.visible = true; m.model.popTime = 0.001;
+        if (isSimd) {
+          createFloorPad(m.simdFeedPos.x, m.simdFeedPos.z, 2.25, 0x7f1d1d, 0xfacc15);
+          createFloorPad(m.outPos.x, m.outPos.z, 1.85, 0x0f172a, 0xf43f5e);
+          m.labelSimdFeed.visible = true;
+        } else if (isDual) {
+          createFloorPad(m.inAPos.x, m.inAPos.z, 1.0, 0x1e293b, cfg.accentColor);
+          createFloorPad(m.inBPos.x, m.inBPos.z, 1.0, 0x1e293b, cfg.accentColor);
+          createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x0f172a, cfg.accentColor);
+          m.labelA.visible = m.labelB.visible = true;
+          if (m.selPos) {
+            createFloorPad(m.selPos.x, m.selPos.z, 1.05, 0x064e3b, 0x34d399);
+            m.labelSel.visible = true;
+          }
+        } else if (!isCatapult) {
+          createFloorPad(m.inPos.x, m.inPos.z, 1.05, 0x1e293b, cfg.accentColor);
+          createFloorPad(m.outPos.x, m.outPos.z, 1.1, 0x0f172a, cfg.accentColor);
+        } else {
+          // Catapult / Loop Thrower has a feeder pad too
+          createFloorPad(m.inPos.x, m.inPos.z, 1.0, 0x1e293b, cfg.accentColor);
         }
-        document.getElementById('bot-count').textContent = String(bots.filter((k) => k.active).length);
+        m.label.visible = true;
+        if (cfg.reveal) cfg.reveal.forEach(showPadById);
+        spawnFloatText(new THREE.Vector3(x, 2.5, z), `${cfg.title} ONLINE!`, '#34d399');
+        updateGoal();
+      },
+    });
+  }
+
+  function addBotHire(cfg) {
+    const isl = ISLANDS[cfg.islandId];
+    const x = isl.cx + cfg.ox, z = isl.cz + cfg.oz;
+    const b = {
+      id: cfg.id, islandId: cfg.islandId, role: cfg.role, active: false,
+      char: createRobot({ bodyColor: cfg.bodyColor, trimColor: cfg.trimColor, eyeColor: cfg.eyeColor, antennaColor: cfg.antColor, scale: 0.88, hat: true }),
+      pos: new THREE.Vector3(x, 0, z), rotY: 0, walkCycle: 0, stack: [], capacity: cfg.cap || 5, speed: cfg.speed || 6.8, cooldown: 0,
+    };
+    b.char.root.visible = false;
+    b.char.root.position.copy(b.pos);
+    bots.push(b);
+
+    addPad({
+      id: cfg.id, islandId: cfg.islandId, title: cfg.title, x, z, radius: 1.45, cost: cfg.cost, visible: cfg.visible,
+      onUnlock: () => {
+        b.active = true;
+        b.char.root.visible = true;
+        const activeCount = bots.filter((k) => k.active).length;
+        document.getElementById('bot-count').textContent = String(activeCount);
         document.getElementById('bot-bar').classList.add('visible');
+        spawnFloatText(new THREE.Vector3(x, 2.3, z), `${cfg.title.replace('HIRE ', '')} ONLINE!`, '#7dd3fc');
         updateGoal();
       },
     });
-  }
-
-  function addNotMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inPos: new THREE.Vector3(x - 1.7, 0, z),
-      outPos: new THREE.Vector3(x + 1.7, 0, z),
-      inQueue: [], outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0x0d9488, 0x2dd4bf, false),
-      label: createWorldLabel(new THREE.Vector3(x, 2.45, z), 'NOT GATE (!A)', 'Flips 0↔1 · $8'),
-    };
-    m.label.visible = false;
-    machines.notGate = m;
-    addPad({
-      id: 'notGate', title: 'UNLOCK NOT GATE', x, z, cost, visible,
-      onUnlock: () => {
-        state.unlocks.notGate = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inPos.x, m.inPos.z, 1.1, 0x1e293b, 0x38bdf8);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.1, 0x064e3b, 0x10b981);
-        m.label.visible = true;
-        showPadById('andGate');
-        showPadById('botShip');
-        spawnFloatText(new THREE.Vector3(x, 2.3, z), 'NOT GATE READY!', '#34d399');
-        updateGoal();
-      },
-    });
-  }
-
-  function addAndMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x + 2.6, 0, z),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xd97706, 0xfacc15, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'AND PRESS (A&B)', '1+1 → $22 Gold'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'IN A', 'Empty'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'IN B', 'Empty'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.andGate = m;
-    addPad({
-      id: 'andGate', title: 'UNLOCK AND PRESS', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.andGate = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.05, 0x1e293b, 0xf59e0b);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.05, 0x1e293b, 0xf59e0b);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x713f12, 0xfacc15);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        showPadById('xorGate');
-        spawnFloatText(new THREE.Vector3(x, 2.3, z), 'AND PRESS READY!', '#fde047');
-        updateGoal();
-      },
-    });
-  }
-
-  function addXorMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.3, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.3, 0, z + 1.9),
-      outPos: new THREE.Vector3(x, 0, z - 2.3),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0x7e22ce, 0xc084fc, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'XOR FORGE (A^B)', '1+0 → $34 Neon'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.3, 0.9, z + 1.9), 'IN A', 'Empty'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.3, 0.9, z + 1.9), 'IN B', 'Empty'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.xorGate = m;
-    addPad({
-      id: 'xorGate', title: 'UNLOCK XOR FORGE', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.xorGate = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.05, 0x1e293b, 0xc084fc);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.05, 0x1e293b, 0xc084fc);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x581c87, 0xd8b4fe);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        spawnFloatText(new THREE.Vector3(x, 2.3, z), 'XOR FORGE READY!', '#e9d5ff');
-        updateGoal();
-      },
-    });
-  }
-
-  function addAdderMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x + 2.6, 0, z),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xea580c, 0xfb923c, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'BINARY ADDER (+)', '1 + 1 → 2 (10₂)'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'ADD A', 'Empty'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'ADD B', 'Empty'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.adder = m;
-    addPad({
-      id: 'adder', title: 'UNLOCK BINARY ADDER', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.adder = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.05, 0x1e293b, 0xf97316);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.05, 0x1e293b, 0xf97316);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x7c2d12, 0xfb923c);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        showPadById('shifter');
-        showPadById('botShip');
-        showPadById('botFeed');
-        spawnFloatText(new THREE.Vector3(x, 2.4, z), '1 + 1 = 2 (10₂) ADDER!', '#fb923c');
-        updateGoal();
-      },
-    });
-  }
-
-  function addShifterMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inPos: new THREE.Vector3(x - 1.8, 0, z),
-      outPos: new THREE.Vector3(x + 1.8, 0, z),
-      inQueue: [], outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xdb2777, 0xf472b6, false),
-      label: createWorldLabel(new THREE.Vector3(x, 2.55, z), 'BIT SHIFTER (<< 1)', 'Doubles 2→4→8→16→32→64'),
-    };
-    m.label.visible = false;
-    machines.shifter = m;
-    addPad({
-      id: 'shifter', title: 'UNLOCK BIT SHIFTER', x, z, radius: 1.65, cost, visible,
-      onUnlock: () => {
-        state.unlocks.shifter = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inPos.x, m.inPos.z, 1.15, 0x1e293b, 0xec4899);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.15, 0x831843, 0xf472b6);
-        m.label.visible = true;
-        showPadById('bytePacker');
-        showPadById('botShip');
-        showPadById('botFeed');
-        showPadById('botShift');
-        spawnFloatText(new THREE.Vector3(x, 2.4, z), '<< 1 DOUBLER ONLINE!', '#f472b6');
-        updateGoal();
-      },
-    });
-  }
-
-  function addByteMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x + 2.6, 0, z),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0xca8a04, 0xfde047, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.6, z), 'BYTE PACKER (0xFF)', '2× Nums → $3,200 Byte'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'HI A', '4..64'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'HI B', '4..64'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.bytePacker = m;
-    addPad({
-      id: 'bytePacker', title: 'UNLOCK BYTE PACKER', x, z, radius: 1.7, cost, visible,
-      onUnlock: () => {
-        state.unlocks.bytePacker = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.1, 0x1e293b, 0xfde047);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.1, 0x1e293b, 0xfde047);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.2, 0x713f12, 0xfef08a);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        showPadById('kbForge');
-        spawnFloatText(new THREE.Vector3(x, 2.5, z), '0xFF BYTE PACKER!', '#fde047');
-        updateGoal();
-      },
-    });
-  }
-
-  function addKbMachine(x, z, cost, visible) {
-    const m = {
-      pos: new THREE.Vector3(x, 0, z),
-      inAPos: new THREE.Vector3(x - 1.4, 0, z + 1.9),
-      inBPos: new THREE.Vector3(x + 1.4, 0, z + 1.9),
-      outPos: new THREE.Vector3(x, 0, z - 2.3),
-      slotA: null, slotB: null, outItems: [], maxOut: 6, procTimer: 0,
-      model: createGateMachineModel(x, z, 0x0284c7, 0x38bdf8, true),
-      label: createWorldLabel(new THREE.Vector3(x, 2.6, z), '1KB SERVER FORGE', '2× Bytes → $8,500 1KB!'),
-      labelA: createWorldLabel(new THREE.Vector3(x - 1.4, 0.9, z + 1.9), 'BYTE A', '0xFF'),
-      labelB: createWorldLabel(new THREE.Vector3(x + 1.4, 0.9, z + 1.9), 'BYTE B', '0xFF'),
-    };
-    m.label.visible = m.labelA.visible = m.labelB.visible = false;
-    machines.kbForge = m;
-    addPad({
-      id: 'kbForge', title: 'UNLOCK 1KB FORGE', x, z, radius: 1.75, cost, visible,
-      onUnlock: () => {
-        state.unlocks.kbForge = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
-        createFloorPad(m.inAPos.x, m.inAPos.z, 1.1, 0x1e293b, 0x38bdf8);
-        createFloorPad(m.inBPos.x, m.inBPos.z, 1.1, 0x1e293b, 0x38bdf8);
-        createFloorPad(m.outPos.x, m.outPos.z, 1.2, 0x0c4a6e, 0x7dd3fc);
-        m.label.visible = m.labelA.visible = m.labelB.visible = true;
-        spawnFloatText(new THREE.Vector3(x, 2.6, z), '1KB SERVER FORGE!', '#38bdf8');
-        updateGoal();
-      },
-    });
-  }
-
-  function applyUpgrade() {
-    const pad = unlockPads.find((u) => u.id === 'upgrade');
-    state.upgradeLv += 1;
-    state.capacity += 4;
-    state.speed += 0.7;
-    spawnFloatText(new THREE.Vector3(pad.pos.x, 2.0, pad.pos.z), `CARRY ${state.capacity} · FASTER!`, '#38bdf8');
-    if (state.upgradeLv >= 6) {
-      pad.done = true; setPadVisibility(pad, false);
-    } else {
-      pad.done = false; pad.paid = 0; pad.cost = Math.round(pad.cost * 1.85);
-      pad.ring.setProgress(0); pad.label.sNode.textContent = `$${pad.cost.toLocaleString()}`;
-    }
-    updateHUD();
-  }
-
-  function applySpawnerUpgrade() {
-    const pad = unlockPads.find((u) => u.id === 'spawnerUp');
-    state.spawnerLv += 1;
-    spawners.forEach((sp) => {
-      sp.maxItems = Math.min(12, sp.maxItems + 2);
-      sp.baseInterval = Math.max(0.26, sp.baseInterval * 0.72);
-    });
-    spawnFloatText(new THREE.Vector3(pad.pos.x, 2.0, pad.pos.z), `SPAWNERS LV ${state.spawnerLv}!`, '#facc15');
-    if (state.spawnerLv >= 5) {
-      pad.done = true; setPadVisibility(pad, false);
-    } else {
-      pad.done = false; pad.paid = 0; pad.cost = Math.round(pad.cost * 1.9);
-      pad.ring.setProgress(0); pad.label.sNode.textContent = `$${pad.cost.toLocaleString()}`;
-    }
   }
 
   /* =========================================================================
-     HUD, GOALS & MODALS (Zero innerHTML)
+     POPULATE ALL 4 ISLANDS, SPECIAL MACHINES, BRIDGES & MECH BAY
+     ========================================================================= */
+  // --- ISLAND 1: BIT SHED (22x20 at 0, 0) ---
+  addSpawner(0, -7.2, 3.8, '0');
+  addSpawner(0, -7.2, -2.2, '1');
+  addShipDock(0, -0.4, 7.6);
+  addMachine({ id: 'not1', islandId: 0, type: 'not', ox: -0.4, oz: 1.6, cost: 15, visible: true, mainColor: 0x0d9488, accentColor: 0x2dd4bf, title: 'NOT GATE (!A)', sub: 'Flips 0↔1 · $8', padTitle: 'UNLOCK NOT GATE', reveal: ['and1', 'bot1'] });
+  addMachine({ id: 'and1', islandId: 0, type: 'and', ox: -0.4, oz: -4.8, cost: 45, visible: false, mainColor: 0xd97706, accentColor: 0xfacc15, title: 'AND PRESS (A&B)', sub: '1+1 → $22 Gold', padTitle: 'UNLOCK AND PRESS', reveal: ['xor1'] });
+  addMachine({ id: 'xor1', islandId: 0, type: 'xor', ox: 5.4, oz: -4.8, cost: 95, visible: false, mainColor: 0x7e22ce, accentColor: 0xc084fc, title: 'XOR FORGE (A^B)', sub: '1+0 → $34 Neon', padTitle: 'UNLOCK XOR FORGE' });
+  addBotHire({ id: 'bot1', islandId: 0, role: 'ship', ox: 5.2, oz: 5.8, cost: 75, visible: false, title: 'HIRE SHIPPER BOT', bodyColor: 0x10b981, trimColor: 0x047857, eyeColor: 0xa7f3d0, antColor: 0xfacc15 });
+
+  addPad({
+    id: 'upgrade', islandId: 0, title: 'SPEED & STACK +', x: -7.2, z: 7.6, radius: 1.4, cost: 35, visible: true, repeatable: true,
+    onUnlock: () => {
+      const p = unlockPads.find((u) => u.id === 'upgrade');
+      state.upgradeLv += 1; state.capacity += 4; state.speed += 0.7;
+      spawnFloatText(new THREE.Vector3(p.pos.x, 2.0, p.pos.z), `CARRY ${state.capacity} · FASTER!`, '#38bdf8');
+      if (state.upgradeLv >= 7) { p.done = true; setPadVisibility(p, false); }
+      else { p.done = false; p.paid = 0; p.cost = Math.round(p.cost * 1.9); p.ring.setProgress(0); p.label.sNode.textContent = `$${p.cost.toLocaleString()}`; }
+      updateHUD();
+    },
+  });
+  addPad({
+    id: 'spawnerUp', islandId: 0, title: 'TURBO SPAWNERS', x: -7.2, z: -7.2, radius: 1.35, cost: 60, visible: true, repeatable: true,
+    onUnlock: () => {
+      const p = unlockPads.find((u) => u.id === 'spawnerUp');
+      state.spawnerLv += 1;
+      spawners.forEach((sp) => { sp.maxItems = Math.min(14, sp.maxItems + 2); sp.baseInterval = Math.max(0.24, sp.baseInterval * 0.75); });
+      spawnFloatText(new THREE.Vector3(p.pos.x, 2.0, p.pos.z), `ALL SPAWNERS LV ${state.spawnerLv}!`, '#facc15');
+      if (state.spawnerLv >= 5) { p.done = true; setPadVisibility(p, false); }
+      else { p.done = false; p.paid = 0; p.cost = Math.round(p.cost * 2.0); p.ring.setProgress(0); p.label.sNode.textContent = `$${p.cost.toLocaleString()}`; }
+    },
+  });
+
+  addPad({
+    id: 'bridge12', islandId: 0, title: 'BRIDGE TO LVL 2 →', x: 9.0, z: 0, radius: 1.65, cost: 160, visible: true, isBridge: true,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge1to2, 1);
+      spawnFloatText(new THREE.Vector3(14, 2.6, 0), 'BRIDGE 1 OPEN! WALK EAST!', '#fb923c');
+      updateHUD(); updateGoal();
+    },
+  });
+
+  // --- ISLAND 2: BINARY MILL (26x24 at 30, 0) ---
+  addSpawner(1, -9.2, 5.2, '1');
+  addSpawner(1, -9.2, -4.6, '1');
+  addShipDock(1, 0, 9.2);
+  addMachine({ id: 'adder2', islandId: 1, type: 'adder', ox: -3.2, oz: 1.4, cost: 120, visible: true, mainColor: 0xea580c, accentColor: 0xfb923c, title: 'BINARY ADDER (+)', sub: '1 + 1 → 2 (10₂)', padTitle: 'UNLOCK ADDER', inALbl: 'ADD A', inBLbl: 'ADD B', reveal: ['shift2', 'catapult2', 'bot2'] });
+  addMachine({ id: 'catapult2', islandId: 1, type: 'catapult', ox: 2.4, oz: 1.4, cost: 180, visible: false, mainColor: 0xf59e0b, accentColor: 0xfde047, title: 'ARC CATAPULT', sub: 'Flings 2s → Shifter!', padTitle: 'UNLOCK CATAPULT', sourceMachineId: 'adder2', targetMachineId: 'shift2' });
+  addMachine({ id: 'shift2', islandId: 1, type: 'shift', ox: 7.2, oz: -5.2, cost: 240, visible: false, mainColor: 0xdb2777, accentColor: 0xf472b6, title: 'BARREL SHIFTER (<<1)', sub: '2→4→8→16!', padTitle: 'UNLOCK SHIFTER' });
+  addBotHire({ id: 'bot2', islandId: 1, role: 'feed', ox: 8.6, oz: 7.4, cost: 220, visible: false, title: 'HIRE FEEDER BOT', bodyColor: 0xf97316, trimColor: 0xc2410c, eyeColor: 0xfef08a, antColor: 0x38bdf8 });
+
+  addPad({
+    id: 'bridge23', islandId: 1, title: 'BRIDGE TO LVL 3 ↑', x: 30, z: -9.8, radius: 1.65, cost: 850, visible: true, isBridge: true,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge2to3, 2);
+      spawnFloatText(new THREE.Vector3(30, 2.6, -15), 'BRIDGE 2 OPEN! BYTE MEGACORP!', '#22d3ee');
+      updateHUD(); updateGoal();
+    },
+  });
+
+  // --- ISLAND 3: BYTE MEGACORP (30x26 at 30, -31) ---
+  addSpawner(2, 10.6, 5.4, 'num4', 8);
+  addSpawner(2, 10.6, -4.4, 'num8', 8);
+  addShipDock(2, 0.2, 9.8);
+  addMachine({ id: 'shift3', islandId: 2, type: 'shift', ox: 3.6, oz: 1.6, cost: 500, visible: true, mainColor: 0xdb2777, accentColor: 0xf472b6, title: 'TURBO SHIFTER (<<1)', sub: '4→8→16→32→64', padTitle: 'UNLOCK SHIFTER', reveal: ['loop3', 'mux3', 'bot3'] });
+  addMachine({ id: 'loop3', islandId: 2, type: 'loop', ox: 3.6, oz: -5.4, cost: 750, visible: false, mainColor: 0x06b6d4, accentColor: 0x67e8f9, title: 'ARC LOOP FEEDER', sub: 'Loops <32 back, flings 32+ → MUX', padTitle: 'UNLOCK LOOP FEEDER', sourceMachineId: 'shift3', targetMachineId: 'shift3', altTargetMachineId: 'mux3' });
+  addMachine({ id: 'mux3', islandId: 2, type: 'mux', ox: -5.6, oz: -4.6, cost: 1100, visible: false, mainColor: 0x4f46e5, accentColor: 0xfde047, title: '2:1 MULTIPLEXER', sub: 'SEL picks D0/D1 → 0xFF ($3.2k)', padTitle: 'UNLOCK 2:1 MUX', inALbl: 'D0 IN', inBLbl: 'D1 IN' });
+  addBotHire({ id: 'bot3', islandId: 2, role: 'shift', ox: -10.2, oz: 7.4, cost: 900, visible: false, title: 'HIRE SHIFTER BOT', bodyColor: 0xa855f7, trimColor: 0x6b21a8, eyeColor: 0xf0abfc, antColor: 0xfde047, cap: 6, speed: 7.5 });
+
+  addPad({
+    id: 'bridge34', islandId: 2, title: '← BRIDGE TO LVL 4', x: 17.2, z: -31, radius: 1.65, cost: 3800, visible: true, isBridge: true,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge3to4, 3);
+      spawnFloatText(new THREE.Vector3(12, 2.8, -31), 'BRIDGE 3 OPEN! SIMD MECH FOUNDRY!', '#fde047');
+      updateHUD(); updateGoal();
+    },
+  });
+
+  // --- ISLAND 4: SIMD MECH FOUNDRY (34x30 at -8, -31) ---
+  addSpawner(3, -12.2, 6.2, 'num16', 12);
+  addSpawner(3, -12.2, -5.2, 'num32', 12);
+  addShipDock(3, 0, 11.4);
+
+  // MK-IV SIMD MECH BAY UNLOCK PAD
+  addPad({
+    id: 'mechBay', islandId: 3, title: 'BUILD MK-IV MECH SUIT', x: ISLANDS[3].cx + 9.5, z: ISLANDS[3].cz + 5.5,
+    radius: 2.1, cost: 2200, visible: true, isMech: true,
+    onUnlock: () => {
+      mech.unlocked = true;
+      mech.char.root.visible = true;
+      mech.boardPad = createFloorPad(mech.pos.x, mech.pos.z, 2.1, 0x7f1d1d, 0xfacc15);
+      mech.boardLabel = createWorldLabel(new THREE.Vector3(mech.pos.x, 3.6, mech.pos.z), 'MK-IV SIMD MECH', 'Walk here to CLIMB IN!', 'mech');
+      showPadById('simd4');
+      showPadById('kb4');
+      showPadById('overclock');
+      sfxBridgeOpen();
+      spawnFloatText(new THREE.Vector3(mech.pos.x, 3.8, mech.pos.z), 'MECH SUIT BUILT! WALK IN TO PILOT!', '#fde047');
+      updateGoal();
+    },
+  });
+
+  addMachine({ id: 'simd4', islandId: 3, type: 'simd', ox: -1.8, oz: -3.2, cost: 3600, visible: true, mainColor: 0x312e81, accentColor: 0xfacc15, title: '4-LANE SIMD MUX', sub: 'Mech feeds ×4 → VEC4 ($14.5k)!' , padTitle: 'UNLOCK SIMD MUX' });
+  addMachine({ id: 'kb4', islandId: 3, type: 'kb', ox: 9.2, oz: -6.8, cost: 5200, visible: false, mainColor: 0x0284c7, accentColor: 0x38bdf8, title: '1KB SERVER FORGE', sub: '2× High Nums → $8,500!', padTitle: 'UNLOCK 1KB FORGE', inALbl: 'IN A', inBLbl: 'IN B' });
+  addPad({
+    id: 'overclock', islandId: 3, title: 'OVERCLOCK ×2 ★', x: ISLANDS[3].cx - 11.5, z: ISLANDS[3].cz - 11.5, radius: 1.75, cost: 15000, visible: false, repeatable: true, isBridge: true,
+    onUnlock: () => {
+      const p = unlockPads.find((u) => u.id === 'overclock');
+      state.overclockMult *= 2;
+      sfxBridgeOpen();
+      spawnFloatText(new THREE.Vector3(p.pos.x, 2.8, p.pos.z), `GLOBAL OVERCLOCK ×${state.overclockMult}!`, '#34d399');
+      p.done = false; p.paid = 0; p.cost = Math.round(p.cost * 2.5);
+      p.ring.setProgress(0); p.label.sNode.textContent = `$${p.cost.toLocaleString()}`;
+      updateHUD();
+    },
+  });
+
+  /* =========================================================================
+     HUD, GOALS & MODALS (Zero DOM injection)
      ========================================================================= */
   const cashEl = document.getElementById('cash-val');
   const stackEl = document.getElementById('stack-val');
@@ -1165,9 +1420,9 @@
     state.comboCount = Math.min(10, state.comboCount + 1);
     state.comboTimer = 2.1;
     const comboMult = 1 + (state.comboCount >= 3 ? (state.comboCount - 2) * 0.1 : 0);
-    const earned = Math.max(1, Math.round(rawAmount * totalMult() * comboMult));
+    const earned = Math.max(1, Math.round(rawAmount * globalMult() * comboMult));
     state.cash += earned;
-    state.stageEarned += earned;
+    state.totalEarned += earned;
     sfxCoin(state.comboCount);
     spawnFloatText(worldPos, `+$${earned.toLocaleString()}`, comboMult > 1.2 ? '#fb923c' : '#fde047');
     updateHUD();
@@ -1175,18 +1430,22 @@
 
   function updateHUD() {
     cashEl.textContent = Math.floor(state.cash).toLocaleString();
-    stackEl.textContent = `${player.stack.length} / ${state.capacity}`;
+    stackEl.textContent = `${player.stack.length} / ${activeCapacity()}`;
     logCountEl.textContent = `${state.discovered.size}/${LOGIC_RULES.length}`;
 
-    const st = currentStage();
-    stageBadgeEl.textContent = st.badge;
-    stageNameEl.textContent = st.name;
-    const m = totalMult();
+    const isl = currentIsland();
+    stageBadgeEl.textContent = isl.badge;
+    stageNameEl.textContent = mech.piloted ? `${isl.name} [MECH]` : isl.name;
+    const m = globalMult();
     multValEl.textContent = `×${m % 1 === 0 ? m.toFixed(1) : m.toFixed(2)}`;
 
-    const pct = portalPad ? Math.min(100, (portalPad.paid / portalPad.cost) * 100) : 0;
-    const earnPct = Math.min(100, (state.stageEarned / (st.portalCost * 1.4)) * 100);
-    xpBarFillEl.style.width = `${Math.max(pct, earnPct).toFixed(1)}%`;
+    const nextBridge = unlockPads.find((p) => (p.id === 'bridge12' || p.id === 'bridge23' || p.id === 'bridge34') && !p.done);
+    if (nextBridge) {
+      const pct = Math.min(100, Math.max((nextBridge.paid / nextBridge.cost) * 100, (state.cash / nextBridge.cost) * 100));
+      xpBarFillEl.style.width = `${pct.toFixed(1)}%`;
+    } else {
+      xpBarFillEl.style.width = '100%';
+    }
 
     if (state.comboCount >= 3 && state.comboTimer > 0) {
       const cm = (1 + (state.comboCount - 2) * 0.1).toFixed(1);
@@ -1198,23 +1457,20 @@
   }
 
   function updateGoal() {
-    const idx = state.stageIdx;
-    const st = currentStage();
-    if (idx === 0) {
-      if (!state.unlocks.notGate) goalTextEl.textContent = 'Ship 0s/1s at green dock, then unlock NOT Gate ($15)';
-      else if (!state.unlocks.andGate) goalTextEl.textContent = 'Unlock AND Press ($45) or Shipper Bot ($75)';
-      else goalTextEl.textContent = `Fund the green LVL 2 Portal ($${st.portalCost}) to enter Binary Mill!`;
-    } else if (idx === 1) {
-      if (!state.unlocks.adder) goalTextEl.textContent = 'Unlock Binary Adder ($55) to combine 1 + 1 = 2 (10₂)!';
-      else if (!state.unlocks.shifter) goalTextEl.textContent = 'Unlock Bit Shifter << 1 ($150) to double 2 → 4 → 8 → 16!';
-      else goalTextEl.textContent = `Fund the green LVL 3 Portal ($${st.portalCost.toLocaleString()}) for Byte Megacorp!`;
-    } else if (idx === 2) {
-      if (!state.unlocks.shifter) goalTextEl.textContent = 'Unlock Bit Shifter ($220) to double 4s & 8s up to 64!';
-      else if (!state.unlocks.bytePacker) goalTextEl.textContent = 'Unlock Byte Packer ($580) to forge $3,200 0xFF Crates!';
-      else goalTextEl.textContent = `Fund the green LVL 4 Portal ($${st.portalCost.toLocaleString()}) for Quantum Core!`;
+    if (!machines.find((m) => m.id === 'not1').unlocked) {
+      goalTextEl.textContent = 'Ship 0s/1s at green dock, then unlock NOT Gate ($15)';
+    } else if (!ISLANDS[1].unlocked) {
+      goalTextEl.textContent = 'Fund the East Bridge ($160) to walk onto LVL 2 Binary Mill!';
+    } else if (!ISLANDS[2].unlocked) {
+      goalTextEl.textContent = 'Build Adder + Arc Catapult + Barrel Shifter & open North Bridge ($850)';
+    } else if (!ISLANDS[3].unlocked) {
+      goalTextEl.textContent = 'Build Arc Loop Feeder + 2:1 MUX & open West Bridge ($3,800)';
+    } else if (!mech.unlocked) {
+      goalTextEl.textContent = 'Build the MK-IV SIMD Mech Suit ($2,200) on Island 4!';
+    } else if (!mech.piloted) {
+      goalTextEl.textContent = 'Walk into the MK-IV Mech Suit to climb in & feed the 4-Lane SIMD MUX!';
     } else {
-      if (!state.unlocks.kbForge) goalTextEl.textContent = 'Unlock 1KB Server Forge ($5,500) to pack Bytes into 1KB!';
-      else goalTextEl.textContent = `Fund Overclock ×2 Portal ($${st.portalCost.toLocaleString()}) for permanent ×2 boost!`;
+      goalTextEl.textContent = 'PILOTING MECH! Scoop 4× blocks at once & slam them into the SIMD MUX!';
     }
   }
 
@@ -1228,8 +1484,7 @@
   function renderLogicModal() {
     const grid = document.getElementById('gate-grid');
     grid.replaceChildren();
-    const groups = ['NOT (!A)', 'AND (A&B)', 'XOR (A^B)', 'BINARY NUMBERS'];
-    groups.forEach((gName) => {
+    ['LOGIC GATES', 'BINARY MATH', 'CPU HARDWARE'].forEach((gName) => {
       const card = document.createElement('div');
       card.className = 'gate-card';
       const h3 = document.createElement('h3');
@@ -1255,60 +1510,42 @@
   function renderStageModal() {
     const list = document.getElementById('stage-list');
     list.replaceChildren();
-    STAGES.forEach((st) => {
-      const unlocked = st.id <= state.maxUnlockedStage;
-      const isCur = st.id === state.stageIdx;
+    ISLANDS.forEach((isl) => {
+      const isCur = isl.id === state.curIslandId;
       const card = document.createElement('div');
-      card.className = 'stage-card' + (isCur ? ' active' : '') + (!unlocked ? ' locked' : '');
-
+      card.className = 'stage-card' + (isCur ? ' active' : '') + (!isl.unlocked ? ' locked' : '');
       const info = document.createElement('div');
       info.className = 'stage-info';
       const h3 = document.createElement('h3');
-      h3.textContent = `${st.badge} · ${st.name} (×${st.mult})`;
+      h3.textContent = `${isl.badge} · ${isl.name} (${isl.w}×${isl.d}, ×${isl.mult})`;
       const p = document.createElement('p');
-      p.textContent = st.desc;
-      info.appendChild(h3);
-      info.appendChild(p);
+      p.textContent = isl.desc;
+      info.appendChild(h3); info.appendChild(p);
 
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'stage-btn';
-      if (isCur) {
-        btn.textContent = 'Playing';
-        btn.disabled = true;
-      } else if (unlocked) {
-        btn.textContent = 'Travel →';
-        btn.addEventListener('click', () => {
-          stageBackdrop.classList.remove('open');
-          loadStage(st.id);
-        });
-      } else {
-        btn.textContent = 'Locked';
-        btn.disabled = true;
-      }
-      card.appendChild(info);
-      card.appendChild(btn);
+      btn.textContent = isCur ? 'Here' : isl.unlocked ? 'Open' : 'Build Bridge';
+      btn.disabled = true;
+      card.appendChild(info); card.appendChild(btn);
       list.appendChild(card);
     });
   }
 
   /* =========================================================================
-     UI LISTENERS
+     UI LISTENERS & INPUT
      ========================================================================= */
   const modalBackdrop = document.getElementById('modal-backdrop');
   const stageBackdrop = document.getElementById('stage-backdrop');
-
-  document.getElementById('btn-log').addEventListener('click', () => {
-    ensureAudio(); renderLogicModal(); modalBackdrop.classList.add('open');
-  });
+  document.getElementById('btn-log').addEventListener('click', () => { ensureAudio(); renderLogicModal(); modalBackdrop.classList.add('open'); });
   document.getElementById('btn-close-modal').addEventListener('click', () => modalBackdrop.classList.remove('open'));
   modalBackdrop.addEventListener('click', (e) => { if (e.target === modalBackdrop) modalBackdrop.classList.remove('open'); });
 
-  document.getElementById('btn-stages').addEventListener('click', () => {
-    ensureAudio(); renderStageModal(); stageBackdrop.classList.add('open');
-  });
+  document.getElementById('btn-stages').addEventListener('click', () => { ensureAudio(); renderStageModal(); stageBackdrop.classList.add('open'); });
   document.getElementById('btn-close-stages').addEventListener('click', () => stageBackdrop.classList.remove('open'));
   stageBackdrop.addEventListener('click', (e) => { if (e.target === stageBackdrop) stageBackdrop.classList.remove('open'); });
+
+  document.getElementById('btn-eject-mech').addEventListener('click', () => { ensureAudio(); ejectMech(); });
 
   const btnMute = document.getElementById('btn-mute');
   btnMute.addEventListener('click', () => {
@@ -1317,7 +1554,6 @@
     btnMute.classList.toggle('muted-off', muted);
     if (!muted) ensureAudio();
   });
-
   document.getElementById('btn-reset').addEventListener('click', () => window.location.reload());
 
   document.querySelectorAll('.bot-chip').forEach((btn) => {
@@ -1330,11 +1566,12 @@
     });
   });
 
-  /* =========================================================================
-     INPUT: JOYSTICK + WASD
-     ========================================================================= */
   const keys = {};
-  window.addEventListener('keydown', (e) => { keys[e.code] = true; ensureAudio(); });
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    ensureAudio();
+    if (e.code === 'KeyE' && mech.piloted) ejectMech();
+  });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
   const joyBase = document.getElementById('joy-base');
@@ -1354,13 +1591,11 @@
   });
   window.addEventListener('pointermove', (e) => {
     if (!joy.active || e.pointerId !== joy.id) return;
-    const vx = e.clientX - joy.ox;
-    const vy = e.clientY - joy.oy;
+    const vx = e.clientX - joy.ox, vy = e.clientY - joy.oy;
     const dist = Math.hypot(vx, vy);
     const clamped = Math.min(dist, joy.maxR);
     const ang = Math.atan2(vy, vx);
-    const kx = Math.cos(ang) * clamped;
-    const ky = Math.sin(ang) * clamped;
+    const kx = Math.cos(ang) * clamped, ky = Math.sin(ang) * clamped;
     joy.dx = dist > 5 ? kx / joy.maxR : 0;
     joy.dy = dist > 5 ? ky / joy.maxR : 0;
     joyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
@@ -1374,9 +1609,20 @@
   window.addEventListener('pointercancel', stopJoy);
 
   /* =========================================================================
-     STACK & TRAY HELPERS
+     STACK (Single-column for Robot, 2x2 Quad-Grid for Mech!), TRAY & INTERACTIONS
      ========================================================================= */
   function getStackSlotWorld(actor, idx) {
+    const isMechMode = actor === player && mech.piloted;
+    if (isMechMode) {
+      const layer = Math.floor(idx / 4);
+      const col = (idx % 2) - 0.5;
+      const row = Math.floor((idx % 4) / 2);
+      const backDist = 1.25 + row * 0.72;
+      const sinY = Math.sin(actor.rotY), cosY = Math.cos(actor.rotY);
+      const bx = actor.pos.x - sinY * backDist + cosY * (col * 0.78);
+      const bz = actor.pos.z - cosY * backDist - sinY * (col * 0.78);
+      return new THREE.Vector3(bx, 1.68 + layer * 0.5, bz);
+    }
     const backX = actor.pos.x - Math.sin(actor.rotY) * 0.68;
     const backZ = actor.pos.z - Math.cos(actor.rotY) * 0.68;
     return new THREE.Vector3(backX, 1.05 + idx * 0.47, backZ);
@@ -1387,12 +1633,11 @@
     const item = { kind, mesh, x: actor.pos.x, z: actor.pos.z };
     const idx = actor.stack.length;
     actor.stack.push(item);
-
     const dest = getStackSlotWorld(actor, idx);
     mesh.visible = false;
     const flyMesh = createBitMesh(kind);
     launchFlyItem(flyMesh, fromWorldPos, dest, 0.2, 1.45, () => {
-      stageGroup.remove(flyMesh);
+      scene.remove(flyMesh);
       mesh.visible = true;
       scene.add(mesh);
     });
@@ -1412,6 +1657,22 @@
   }
 
   function updateWobbleStack(actor, dt) {
+    const isMechMode = actor === player && mech.piloted;
+    if (isMechMode) {
+      for (let i = 0; i < actor.stack.length; i++) {
+        const it = actor.stack[i];
+        const target = getStackSlotWorld(actor, i);
+        const layer = Math.floor(i / 4);
+        const alpha = 1 - Math.exp(-Math.max(8, 22 - layer * 1.4) * dt);
+        it.x += (target.x - it.x) * alpha;
+        it.z += (target.z - it.z) * alpha;
+        it.mesh.position.set(it.x, target.y, it.z);
+        it.mesh.rotation.y = actor.rotY;
+        it.mesh.rotation.z = (target.x - it.x) * -0.35;
+        it.mesh.rotation.x = (target.z - it.z) * 0.35;
+      }
+      return;
+    }
     const baseBackX = actor.pos.x - Math.sin(actor.rotY) * 0.68;
     const baseBackZ = actor.pos.z - Math.cos(actor.rotY) * 0.68;
     let prevX = baseBackX, prevZ = baseBackZ;
@@ -1428,147 +1689,206 @@
     }
   }
 
-  function pushOutputTray(arr, kind, originPos, trayPos) {
+  function pushOutputTray(arr, kind, originPos, trayPos, arcH = 1.65) {
     const mesh = createBitMesh(kind);
     const idx = arr.length;
-    const target = new THREE.Vector3(trayPos.x + ((idx % 2) - 0.5) * 0.72, 0.34 + Math.floor(idx / 2) * 0.48, trayPos.z);
+    const target = new THREE.Vector3(trayPos.x + ((idx % 2) - 0.5) * 0.78, 0.36 + Math.floor(idx / 2) * 0.5, trayPos.z);
     const entry = { kind, mesh, ready: false };
     arr.push(entry);
-    launchFlyItem(mesh, originPos, target, 0.25, 1.65, () => {
-      mesh.position.copy(target);
-      entry.ready = true;
-    });
+    launchFlyItem(mesh, originPos, target, 0.28, arcH, () => { mesh.position.copy(target); entry.ready = true; });
   }
 
-  function takeOutputTray(arr, actor) {
-    for (let i = arr.length - 1; i >= 0; i--) {
+  function takeOutputTray(arr, actor, maxCount = 1) {
+    let taken = 0;
+    for (let i = arr.length - 1; i >= 0 && taken < maxCount; i--) {
       if (arr[i].ready) {
         const entry = arr.splice(i, 1)[0];
         const from = entry.mesh.position.clone();
-        stageGroup.remove(entry.mesh);
+        scene.remove(entry.mesh);
         addToStack(actor, entry.kind, from);
-        return true;
+        taken += 1;
       }
     }
-    return false;
+    return taken > 0;
   }
 
-  /* =========================================================================
-     INTERACTIONS
-     ========================================================================= */
   function dist2D(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 
-  function tryDualMachine(m, actor, isPlayer, canDrop, canPick, cap, filterFn) {
-    if (canDrop && actor.stack.length > 0) {
-      if (m.slotA === null && dist2D(actor.pos, m.inAPos) < 1.3) {
-        const popped = popFromStack(actor, filterFn);
-        if (popped) {
-          m.slotA = popped.kind;
-          m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.8, m.inAPos.z), 0.19, 1.2, () => stageGroup.remove(fly));
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.2; } else actor.cooldown = 0.22;
-          return true;
-        }
-      } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.3) {
-        const popped = popFromStack(actor, filterFn);
-        if (popped) {
-          m.slotB = popped.kind;
-          m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.8, m.inBPos.z), 0.19, 1.2, () => stageGroup.remove(fly));
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.2; } else actor.cooldown = 0.22;
-          return true;
-        }
-      }
-    }
-    if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.5) {
-      if (takeOutputTray(m.outItems, actor)) {
-        if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
-        return true;
-      }
-    }
-    return false;
+  function machineInputFilter(type) {
+    if (type === 'not') return (it) => it.kind === '0' || it.kind === '1';
+    if (type === 'and' || type === 'xor' || type === 'adder') return (it) => BIT_DEF[it.kind].num <= 1;
+    if (type === 'shift' || type === 'catapult' || type === 'loop') return (it) => isShiftable(it.kind);
+    if (type === 'mux') return (it) => isMuxInput(it.kind);
+    if (type === 'kb') return (it) => it.kind === 'num32' || it.kind === 'num64' || it.kind === 'byte';
+    if (type === 'simd') return (it) => isSimdInput(it.kind);
+    return () => true;
   }
 
   function handleInteractions(actor, isPlayer, dt) {
-    const cap = isPlayer ? state.capacity : actor.capacity;
+    const cap = isPlayer ? activeCapacity() : actor.capacity;
+    const isMech = isPlayer && mech.piloted;
+    const grabBatch = isMech ? 4 : 1;
+    const reachBonus = isMech ? 0.65 : 0;
+
     if (isPlayer) {
       actor.pickupCooldown = Math.max(0, actor.pickupCooldown - dt);
       actor.dropCooldown = Math.max(0, actor.dropCooldown - dt);
       actor.drainCooldown = Math.max(0, actor.drainCooldown - dt);
+      actor.warnCooldown = Math.max(0, actor.warnCooldown - dt);
+      mech.reboardCooldown = Math.max(0, mech.reboardCooldown - dt);
     } else {
       actor.cooldown = Math.max(0, actor.cooldown - dt);
     }
     const canPick = isPlayer ? actor.pickupCooldown <= 0 : actor.cooldown <= 0;
     const canDrop = isPlayer ? actor.dropCooldown <= 0 : actor.cooldown <= 0;
 
+    // 0. Climb into Mech Suit when walking onto parked Mech!
+    if (isPlayer && mech.unlocked && !mech.piloted && !mech.boarding && mech.reboardCooldown <= 0) {
+      if (dist2D(actor.pos, mech.pos) < 1.95) {
+        boardMech();
+        return;
+      }
+    }
+
+    // 1. Spawners (Mech scoops 4 at once!)
     if (canPick && actor.stack.length < cap) {
       for (const sp of spawners) {
-        if (dist2D(actor.pos, { x: sp.pos.x + 1.1, z: sp.pos.z }) < 1.7 && sp.items.length > 0) {
-          if (takeOutputTray(sp.items, actor)) {
-            if (isPlayer) actor.pickupCooldown = 0.11; else actor.cooldown = 0.16;
+        if (!ISLANDS[sp.islandId].unlocked) continue;
+        if (dist2D(actor.pos, { x: sp.pos.x + 1.15, z: sp.pos.z }) < 1.7 + reachBonus && sp.items.length > 0) {
+          const room = cap - actor.stack.length;
+          if (takeOutputTray(sp.items, actor, Math.min(grabBatch, room))) {
+            if (isPlayer) actor.pickupCooldown = isMech ? 0.22 : 0.11; else actor.cooldown = 0.16;
             break;
           }
         }
       }
     }
 
-    if (canDrop && actor.stack.length > 0 && dist2D(actor.pos, { x: shipDock.pos.x, z: shipDock.pos.z - 0.7 }) < 2.2) {
-      const popped = popFromStack(actor);
-      if (popped) {
-        const val = BIT_DEF[popped.kind].value;
-        const fly = createBitMesh(popped.kind);
-        launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(shipDock.pos.x, 0.7, shipDock.pos.z), 0.21, 1.7, () => {
-          stageGroup.remove(fly);
-          addCash(val, new THREE.Vector3(shipDock.pos.x, 1.9, shipDock.pos.z));
-        });
-        if (isPlayer) actor.dropCooldown = 0.1; else actor.cooldown = 0.14;
-      }
-    }
-
-    if (machines.notGate && state.unlocks.notGate) {
-      const m = machines.notGate;
-      if (canDrop && actor.stack.length > 0 && m.inQueue.length < 4 && dist2D(actor.pos, m.inPos) < 1.35) {
-        const popped = popFromStack(actor, (it) => it.kind === '0' || it.kind === '1');
-        if (popped) {
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.1, m.pos.z), 0.2, 1.4, () => { stageGroup.remove(fly); m.inQueue.push(popped.kind); });
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.14; } else actor.cooldown = 0.2;
+    // 2. Ship Docks (Mech dumps up to 4 at once!)
+    if (canDrop && actor.stack.length > 0) {
+      for (const dock of shipDocks) {
+        if (!ISLANDS[dock.islandId].unlocked) continue;
+        if (dist2D(actor.pos, dock.dropPos) < 2.25 + reachBonus) {
+          const dumpCount = Math.min(grabBatch, actor.stack.length);
+          for (let k = 0; k < dumpCount; k++) {
+            const popped = popFromStack(actor);
+            if (popped) {
+              const val = BIT_DEF[popped.kind].value;
+              const fly = createBitMesh(popped.kind);
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(dock.pos.x, 0.75, dock.pos.z), 0.22, 1.85, () => {
+                scene.remove(fly);
+                addCash(val, new THREE.Vector3(dock.pos.x, 2.0, dock.pos.z));
+              });
+            }
+          }
+          if (isPlayer) actor.dropCooldown = isMech ? 0.18 : 0.1; else actor.cooldown = 0.14;
+          break;
         }
       }
-      if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.35) {
-        if (takeOutputTray(m.outItems, actor)) { if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18; }
-      }
     }
 
-    if (machines.andGate && state.unlocks.andGate) tryDualMachine(machines.andGate, actor, isPlayer, canDrop, canPick, cap, (it) => BIT_DEF[it.kind].num <= 1);
-    if (machines.xorGate && state.unlocks.xorGate) tryDualMachine(machines.xorGate, actor, isPlayer, canDrop, canPick, cap, (it) => BIT_DEF[it.kind].num <= 1);
-    if (machines.adder && state.unlocks.adder) tryDualMachine(machines.adder, actor, isPlayer, canDrop, canPick, cap, (it) => BIT_DEF[it.kind].num <= 1);
+    // 3. Machines
+    for (const m of machines) {
+      if (!m.unlocked) continue;
+      const filterFn = machineInputFilter(m.type);
 
-    if (machines.shifter && state.unlocks.shifter) {
-      const m = machines.shifter;
-      if (canDrop && actor.stack.length > 0 && m.inQueue.length < 4 && dist2D(actor.pos, m.inPos) < 1.4) {
-        const popped = popFromStack(actor, (it) => isShiftable(it.kind));
-        if (popped) {
-          const fly = createBitMesh(popped.kind);
-          launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.1, m.pos.z), 0.2, 1.4, () => { stageGroup.remove(fly); m.inQueue.push(popped.kind); });
-          if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.16; } else actor.cooldown = 0.2;
+      // MUX SEL toggle floor pad (Player only)
+      if (isPlayer && m.selPos) {
+        m.selCooldown = Math.max(0, m.selCooldown - dt);
+        if (m.selCooldown <= 0 && dist2D(actor.pos, m.selPos) < 1.15 + reachBonus) {
+          m.muxSel = m.muxSel === 0 ? 1 : 0;
+          m.selCooldown = 0.85;
+          m.labelSel.tNode.textContent = `SEL = ${m.muxSel}`;
+          m.labelSel.sNode.textContent = m.muxSel === 0 ? 'Routing D0' : 'Routing D1';
+          sfxMuxClick();
+          spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), `MUX SEL → D${m.muxSel}`, '#67e8f9');
         }
       }
-      if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.45) {
-        if (takeOutputTray(m.outItems, actor)) { if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18; }
+
+      // 4-LANE SIMD MULTIPLEXER (MECH ONLY!)
+      if (m.type === 'simd') {
+        if (isPlayer && dist2D(actor.pos, m.simdFeedPos) < 2.35 + reachBonus) {
+          if (!mech.piloted) {
+            if (actor.warnCooldown <= 0) {
+              actor.warnCooldown = 1.6;
+              sfxGateZero();
+              spawnFloatText(new THREE.Vector3(m.pos.x, 3.2, m.pos.z), 'CLIMB INTO MK-IV MECH SUIT!', '#f87171');
+            }
+          } else if (canDrop && actor.stack.length > 0) {
+            let loadedAny = false;
+            for (let lane = 0; lane < 4; lane++) {
+              if (m.simdLanes[lane] !== null) continue;
+              const popped = popFromStack(actor, filterFn);
+              if (!popped) break;
+              m.simdLanes[lane] = popped.kind;
+              loadedAny = true;
+              const fly = createBitMesh(popped.kind);
+              const lx = m.pos.x - 2.25 + lane * 1.5;
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(lx, 1.5, m.pos.z + 0.5), 0.24, 2.2, () => scene.remove(fly));
+            }
+            if (loadedAny) {
+              sfxDrop();
+              const count = m.simdLanes.filter((x) => x !== null).length;
+              m.labelSimdFeed.sNode.textContent = `Loaded ${count}/4 Lanes`;
+              actor.dropCooldown = 0.26;
+            }
+          }
+        }
+        if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 2.1 + reachBonus) {
+          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
+            if (isPlayer) actor.pickupCooldown = 0.16; else actor.cooldown = 0.18;
+          }
+        }
+        continue;
+      }
+
+      // Single-input machines (NOT, Shifter, Catapult, Loop)
+      if (m.inPos) {
+        if (canDrop && actor.stack.length > 0 && m.inQueue.length < 6 && dist2D(actor.pos, m.inPos) < 1.4 + reachBonus) {
+          const popped = popFromStack(actor, filterFn);
+          if (popped) {
+            const fly = createBitMesh(popped.kind);
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); m.inQueue.push(popped.kind); });
+            if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.14; } else actor.cooldown = 0.2;
+          }
+        }
+      } else {
+        // Dual-input machines (AND, XOR, Adder, MUX, 1KB)
+        if (canDrop && actor.stack.length > 0) {
+          if (m.slotA === null && dist2D(actor.pos, m.inAPos) < 1.3 + reachBonus) {
+            const popped = popFromStack(actor, filterFn);
+            if (popped) {
+              m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              const fly = createBitMesh(popped.kind);
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.85, m.inAPos.z), 0.19, 1.25, () => scene.remove(fly));
+              if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
+            }
+          } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.3 + reachBonus) {
+            const popped = popFromStack(actor, filterFn);
+            if (popped) {
+              m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              const fly = createBitMesh(popped.kind);
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.85, m.inBPos.z), 0.19, 1.25, () => scene.remove(fly));
+              if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
+            }
+          }
+        }
+      }
+
+      if (m.type !== 'catapult' && m.type !== 'loop') {
+        if (canPick && actor.stack.length < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.55 + reachBonus) {
+          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
+            if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
+          }
+        }
       }
     }
 
-    if (machines.bytePacker && state.unlocks.bytePacker) tryDualMachine(machines.bytePacker, actor, isPlayer, canDrop, canPick, cap, (it) => isByteInput(it.kind));
-    if (machines.kbForge && state.unlocks.kbForge) tryDualMachine(machines.kbForge, actor, isPlayer, canDrop, canPick, cap, (it) => it.kind === 'byte');
-
-    // Unlock & Portal Pads (Player only)
+    // 4. Unlock & Bridge Pads (Player only — works both on foot & in Mech!)
     if (isPlayer && actor.drainCooldown <= 0 && state.cash >= 1) {
       for (const pad of unlockPads) {
-        if (!pad.visible || pad.done) continue;
-        if (dist2D(actor.pos, pad.pos) < pad.radius + 0.35) {
+        if (!pad.visible || pad.done || !ISLANDS[pad.islandId].unlocked) continue;
+        if (dist2D(actor.pos, pad.pos) < pad.radius + 0.45 + reachBonus) {
           const remaining = pad.cost - pad.paid;
           const chunk = Math.min(remaining, Math.max(1, Math.ceil(pad.cost / 16)), Math.floor(state.cash));
           if (chunk > 0) {
@@ -1581,13 +1901,12 @@
             updateHUD();
 
             const coin = new THREE.Mesh(coinGeo, coinMat);
-            launchFlyItem(coin, new THREE.Vector3(actor.pos.x, 1.2, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.2, pad.pos.z), 0.18, 1.35, () => stageGroup.remove(coin));
+            launchFlyItem(coin, new THREE.Vector3(actor.pos.x, isMech ? 2.2 : 1.2, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.2, pad.pos.z), 0.18, 1.45, () => scene.remove(coin));
 
             if (pad.paid >= pad.cost) {
               sfxUnlock();
               if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
               pad.onUnlock();
-              return;
             }
             break;
           }
@@ -1597,54 +1916,50 @@
   }
 
   /* =========================================================================
-     ROBOT AI
+     ISLAND-LOCAL ROBOT AI
      ========================================================================= */
   function pickBotTarget(b) {
     const mode = state.botMode === 'auto' ? b.role : state.botMode;
-    const dockTarget = new THREE.Vector3(shipDock.pos.x, 0, shipDock.pos.z - 0.7);
+    const dock = shipDocks.find((d) => d.islandId === b.islandId);
+    const localMachines = machines.filter((m) => m.islandId === b.islandId && m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && m.type !== 'simd');
+    const localSpawners = spawners.filter((s) => s.islandId === b.islandId);
 
     if (mode === 'ship') {
-      if (b.stack.length >= b.capacity) return dockTarget;
-      for (const key of ['kbForge', 'bytePacker', 'shifter', 'adder', 'xorGate', 'andGate', 'notGate']) {
-        if (machines[key] && state.unlocks[key] && machines[key].outItems.some((i) => i.ready)) return machines[key].outPos;
+      if (b.stack.length >= b.capacity) return dock.dropPos;
+      for (let i = localMachines.length - 1; i >= 0; i--) {
+        if (localMachines[i].outItems.some((o) => o.ready)) return localMachines[i].outPos;
       }
-      if (b.stack.length > 0) return dockTarget;
-      return new THREE.Vector3(spawners[1].pos.x + 1.1, 0, spawners[1].pos.z);
+      if (b.stack.length > 0) return dock.dropPos;
+      return new THREE.Vector3(localSpawners[localSpawners.length - 1].pos.x + 1.15, 0, localSpawners[localSpawners.length - 1].pos.z);
     }
 
     if (mode === 'feed') {
-      const hasRaw = b.stack.length > 0;
-      if (hasRaw && machines.adder && state.unlocks.adder && (machines.adder.slotA === null || machines.adder.slotB === null)) {
-        return machines.adder.slotA === null ? machines.adder.inAPos : machines.adder.inBPos;
+      for (const m of localMachines) {
+        const f = machineInputFilter(m.type);
+        if (b.stack.some(f)) {
+          if (m.inPos && m.inQueue.length < 3) return m.inPos;
+          if (!m.inPos && m.slotA === null) return m.inAPos;
+          if (!m.inPos && m.slotB === null) return m.inBPos;
+        }
       }
-      if (hasRaw && machines.shifter && state.unlocks.shifter && b.stack.some((s) => isShiftable(s.kind))) {
-        return machines.shifter.inPos;
-      }
-      if (hasRaw && machines.andGate && state.unlocks.andGate && (machines.andGate.slotA === null || machines.andGate.slotB === null)) {
-        return machines.andGate.slotA === null ? machines.andGate.inAPos : machines.andGate.inBPos;
-      }
-      if (hasRaw && machines.notGate && state.unlocks.notGate && machines.notGate.inQueue.length < 3) {
-        return machines.notGate.inPos;
-      }
-      if (b.stack.length >= b.capacity) return dockTarget;
-      return new THREE.Vector3(spawners[0].pos.x + 1.1, 0, spawners[0].pos.z);
+      if (b.stack.length >= b.capacity) return dock.dropPos;
+      return new THREE.Vector3(localSpawners[0].pos.x + 1.15, 0, localSpawners[0].pos.z);
     }
 
-    // Shifter / Byte / 1KB turbo bot
-    if (b.stack.some((s) => s.kind === 'byte') && machines.kbForge && state.unlocks.kbForge && (machines.kbForge.slotA === null || machines.kbForge.slotB === null)) {
-      return machines.kbForge.slotA === null ? machines.kbForge.inAPos : machines.kbForge.inBPos;
+    // 'shift' role on Island 3: feed MUX & Shifter, ship Bytes!
+    const mux = localMachines.find((m) => m.type === 'mux');
+    const shifter = localMachines.find((m) => m.type === 'shift');
+    if (mux && mux.outItems.some((o) => o.ready) && b.stack.length < b.capacity) return mux.outPos;
+    if (mux && b.stack.some((s) => isMuxInput(s.kind)) && (mux.slotA === null || mux.slotB === null)) {
+      return mux.slotA === null ? mux.inAPos : mux.inBPos;
     }
-    if (b.stack.some((s) => isByteInput(s.kind)) && machines.bytePacker && state.unlocks.bytePacker && (machines.bytePacker.slotA === null || machines.bytePacker.slotB === null)) {
-      return machines.bytePacker.slotA === null ? machines.bytePacker.inAPos : machines.bytePacker.inBPos;
+    if (shifter && b.stack.some((s) => isShiftable(s.kind)) && shifter.inQueue.length < 3) {
+      return shifter.inPos;
     }
-    if (b.stack.some((s) => isShiftable(s.kind)) && machines.shifter && state.unlocks.shifter && machines.shifter.inQueue.length < 3) {
-      return machines.shifter.inPos;
-    }
-    if (b.stack.length >= b.capacity) return dockTarget;
-    if (machines.bytePacker && state.unlocks.bytePacker && machines.bytePacker.outItems.some((i) => i.ready)) return machines.bytePacker.outPos;
-    if (machines.shifter && state.unlocks.shifter && machines.shifter.outItems.some((i) => i.ready)) return machines.shifter.outPos;
-    if (b.stack.length > 0) return dockTarget;
-    return new THREE.Vector3(spawners[1].pos.x + 1.1, 0, spawners[1].pos.z);
+    if (b.stack.length >= b.capacity) return dock.dropPos;
+    if (shifter && shifter.outItems.some((o) => o.ready)) return shifter.outPos;
+    if (b.stack.length > 0) return dock.dropPos;
+    return new THREE.Vector3(localSpawners[0].pos.x + 1.15, 0, localSpawners[0].pos.z);
   }
 
   function updateBots(dt) {
@@ -1672,7 +1987,7 @@
   }
 
   /* =========================================================================
-     MACHINE PROCESSING
+     MACHINES, CATAPULT ARC/LOOP THROWERS, MUX, SIMD & BRIDGES
      ========================================================================= */
   function animatePopIn(modelObj, dt) {
     if (modelObj.popTime > 0 && modelObj.popTime < 1) {
@@ -1683,8 +1998,28 @@
     }
   }
 
+  function updateBridges(dt) {
+    bridges.forEach((br) => {
+      if (!br.opening) return;
+      br.elapsed += dt;
+      let allDone = true;
+      br.planks.forEach((pl) => {
+        if (br.elapsed < pl.delay) { allDone = false; return; }
+        pl.group.visible = true;
+        if (pl.t < 1) {
+          allDone = false;
+          pl.t = Math.min(1, pl.t + dt * 4.5);
+          const s = pl.t < 0.7 ? (pl.t / 0.7) * 1.14 : 1.14 - ((pl.t - 0.7) / 0.3) * 0.14;
+          pl.group.scale.setScalar(s);
+        }
+      });
+      if (allDone) br.opening = false;
+    });
+  }
+
   function updateMachines(dt) {
     spawners.forEach((sp) => {
+      if (!ISLANDS[sp.islandId].unlocked) return;
       if (sp.items.length < sp.maxItems) {
         sp.timer += dt;
         if (sp.timer >= sp.baseInterval) {
@@ -1694,33 +2029,43 @@
       }
     });
 
-    if (machines.notGate && state.unlocks.notGate) {
-      const m = machines.notGate;
+    machines.forEach((m) => {
+      if (!m.unlocked) return;
       animatePopIn(m.model, dt);
-      if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
+
+      // Animate catapult spring arm recoil
+      if ((m.type === 'catapult' || m.type === 'loop') && m.model.armPivot) {
+        m.model.kick = Math.max(0, m.model.kick - dt * 3.8);
+        m.model.armPivot.rotation.x = -0.55 + Math.sin(m.model.kick * Math.PI) * 1.55;
+      }
+
+      // Animate MUX selector needle & rail highlights
+      if (m.type === 'mux') {
+        const targetAng = m.muxSel === 0 ? -0.45 : 0.45;
+        m.model.selPivot.rotation.y += (targetAng - m.model.selPivot.rotation.y) * Math.min(1, dt * 14);
+        m.model.rail0.material.emissiveIntensity = m.muxSel === 0 ? 1.0 : 0.1;
+        m.model.rail1.material.emissiveIntensity = m.muxSel === 1 ? 1.0 : 0.1;
+        m.model.rail0.material.color.setHex(m.muxSel === 0 ? 0x38bdf8 : 0x475569);
+        m.model.rail1.material.color.setHex(m.muxSel === 1 ? 0xf472b6 : 0x475569);
+      }
+
+      if (m.type === 'not' && m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 10) * 0.22;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 10) * 0.22;
         if (m.procTimer >= 0.45) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const b = bitVal(m.inQueue.shift());
           pushOutputTray(m.outItems, b === 0 ? 'not1' : 'not0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           sfxGateOk();
           recordRule(b === 0 ? 'NOT_0' : 'NOT_1', new THREE.Vector3(m.pos.x, 2.3, m.pos.z), `NOT ${b} → ${b ? 0 : 1}`, '#34d399');
         }
-      }
-    }
-
-    if (machines.andGate && state.unlocks.andGate) {
-      const m = machines.andGate;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'and' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 9) * 0.28;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a & b;
           pushOutputTray(m.outItems, res ? 'and1' : 'and0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           if (res) sfxGateOk(); else sfxGateZero();
@@ -1728,112 +2073,159 @@
           if (LOGIC_RULES.some((r) => r.id === rk)) recordRule(rk, new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} & ${b} = ${res}`, res ? '#fde047' : '#94a3b8');
           else spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} & ${b} = ${res}`, '#94a3b8');
         }
-      }
-    }
-
-    if (machines.xorGate && state.unlocks.xorGate) {
-      const m = machines.xorGate;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'xor' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 9) * 0.28;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a ^ b;
           pushOutputTray(m.outItems, res ? 'xor1' : 'xor0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           if (res) sfxGateOk(); else sfxGateZero();
-          const rk = (a !== b) ? 'XOR_01' : 'XOR_11';
-          recordRule(rk, new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} ^ ${b} = ${res}`, res ? '#e9d5ff' : '#94a3b8');
+          recordRule(a !== b ? 'XOR_01' : 'XOR_11', new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} ^ ${b} = ${res}`, res ? '#e9d5ff' : '#94a3b8');
         }
-      }
-    }
-
-    if (machines.adder && state.unlocks.adder) {
-      const m = machines.adder;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'adder' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 9) * 0.28;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const sum = a + b;
           pushOutputTray(m.outItems, sum === 2 ? 'num2' : sum === 1 ? '1' : '0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           if (sum === 2) { sfxGateOk(); recordRule('ADD_11', new THREE.Vector3(m.pos.x, 2.5, m.pos.z), '1 + 1 = 2 (10₂)!', '#fb923c'); }
           else { sfxGateZero(); spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} + ${b} = ${sum}`, '#cbd5e1'); }
         }
-      }
-    }
-
-    if (machines.shifter && state.unlocks.shifter) {
-      const m = machines.shifter;
-      animatePopIn(m.model, dt);
-      if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
+      } else if (m.type === 'shift') {
+        if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
+          m.procTimer += dt;
+          if (m.model.drum) m.model.drum.rotation.x += dt * 13;
+          if (m.procTimer >= 0.45) {
+            m.procTimer = 0;
+            const inp = m.inQueue.shift();
+            const map = {
+              num2:  { next: 'num4',  rule: 'SHL_2',  txt: '2 << 1 = 4 (100₂)!',   col: '#f472b6' },
+              num4:  { next: 'num8',  rule: 'SHL_4',  txt: '4 << 1 = 8 (1000₂)!',  col: '#a78bfa' },
+              num8:  { next: 'num16', rule: 'SHL_8',  txt: '8 << 1 = 16 (10000₂)!', col: '#22d3ee' },
+              num16: { next: 'num32', rule: 'SHL_16', txt: '16 << 1 = 32 (2⁵)!',   col: '#4ade80' },
+              num32: { next: 'num64', rule: null,     txt: '32 << 1 = 64 (2⁶)!',   col: '#f87171' },
+            };
+            const e = map[inp];
+            if (e) {
+              pushOutputTray(m.outItems, e.next, new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
+              sfxGateOk();
+              if (e.rule) recordRule(e.rule, new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
+              else spawnFloatText(new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
+            }
+          }
+        } else if (m.model.drum) {
+          m.model.drum.rotation.x += dt * 0.9;
+        }
+      } else if (m.type === 'catapult' || m.type === 'loop') {
+        // Automatically grabs from sourceMachine output tray OR uses its own inQueue and launches in a HUGE ARC / LOOP!
         m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 10) * 0.25;
-        if (m.procTimer >= 0.48) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
-          const inp = m.inQueue.shift();
-          const map = {
-            num2:  { next: 'num4',  rule: 'SHL_2',  txt: '2 << 1 = 4 (100₂)!',   col: '#f472b6' },
-            num4:  { next: 'num8',  rule: 'SHL_4',  txt: '4 << 1 = 8 (1000₂)!',  col: '#a78bfa' },
-            num8:  { next: 'num16', rule: 'SHL_8',  txt: '8 << 1 = 16 (10000₂)!', col: '#22d3ee' },
-            num16: { next: 'num32', rule: 'SHL_16', txt: '16 << 1 = 32 (2⁵)!',   col: '#4ade80' },
-            num32: { next: 'num64', rule: null,     txt: '32 << 1 = 64 (2⁶)!',   col: '#f87171' },
-          };
-          const e = map[inp];
-          if (e) {
-            pushOutputTray(m.outItems, e.next, new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
-            sfxGateOk();
-            if (e.rule) recordRule(e.rule, new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
-            else spawnFloatText(new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
+        if (m.procTimer >= 0.72) {
+          let pkgKind = null;
+          let launchFrom = new THREE.Vector3(m.pos.x, 1.9, m.pos.z);
+          if (m.inQueue.length > 0) {
+            pkgKind = m.inQueue.shift();
+          } else if (m.sourceMachineId) {
+            const src = machines.find((k) => k.id === m.sourceMachineId && k.unlocked);
+            if (src && src.outItems.length > 0) {
+              const idx = src.outItems.findIndex((o) => o.ready && (m.type === 'loop' ? isMuxInput(o.kind) : isShiftable(o.kind)));
+              if (idx >= 0) {
+                const entry = src.outItems.splice(idx, 1)[0];
+                scene.remove(entry.mesh);
+                pkgKind = entry.kind;
+              }
+            }
+          }
+          if (pkgKind) {
+            m.procTimer = 0;
+            m.model.kick = 1.0;
+            sfxLaunch();
+            const tgt = machines.find((k) => k.id === m.targetMachineId && k.unlocked);
+            const alt = m.altTargetMachineId ? machines.find((k) => k.id === m.altTargetMachineId && k.unlocked) : null;
+
+            // Loop feeder: if value < 32, loop it in a dramatic corkscrew arc BACK into Turbo Shifter; if >= 32, arc it into MUX!
+            if (m.type === 'loop' && BIT_DEF[pkgKind].num >= 32 && alt && (alt.slotA === null || alt.slotB === null)) {
+              const useA = alt.slotA === null;
+              const dest = useA ? alt.inAPos : alt.inBPos;
+              const fly = createBitMesh(pkgKind);
+              launchFlyItem(fly, launchFrom, new THREE.Vector3(dest.x, 1.0, dest.z), 0.72, 6.2, () => {
+                scene.remove(fly);
+                if (useA && alt.slotA === null) { alt.slotA = pkgKind; alt.labelA.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`; }
+                else if (alt.slotB === null) { alt.slotB = pkgKind; alt.labelB.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`; }
+              });
+              spawnFloatText(new THREE.Vector3(m.pos.x, 2.7, m.pos.z), `FLUNG ${BIT_DEF[pkgKind].label} → MUX!`, '#fde047');
+            } else if (tgt && tgt.inQueue.length < 6) {
+              const fly = createBitMesh(pkgKind);
+              const isLoop = m.type === 'loop';
+              launchFlyItem(fly, launchFrom, new THREE.Vector3(tgt.pos.x, 1.4, tgt.pos.z), isLoop ? 0.8 : 0.65, isLoop ? 6.8 : 5.8, () => {
+                scene.remove(fly);
+                tgt.inQueue.push(pkgKind);
+              }, isLoop ? 2.4 : 0);
+              if (isLoop) recordRule('LOOP_SHL', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), `LOOP ARC ${BIT_DEF[pkgKind].label} << 1!`, '#67e8f9');
+              else spawnFloatText(new THREE.Vector3(m.pos.x, 2.5, m.pos.z), `ARC LAUNCH ${BIT_DEF[pkgKind].label}!`, '#fde047');
+            } else {
+              // Fallback: launch straight to island ship dock
+              const dock = shipDocks.find((d) => d.islandId === m.islandId);
+              const fly = createBitMesh(pkgKind);
+              launchFlyItem(fly, launchFrom, new THREE.Vector3(dock.pos.x, 1.0, dock.pos.z), 0.65, 5.5, () => {
+                scene.remove(fly);
+                addCash(BIT_DEF[pkgKind].value, new THREE.Vector3(dock.pos.x, 2.1, dock.pos.z));
+              });
+            }
+          }
+        }
+      } else if (m.type === 'mux') {
+        const chosen = m.muxSel === 0 ? m.slotA : m.slotB;
+        if (chosen !== null && m.outItems.length < m.maxOut) {
+          m.procTimer += dt;
+          if (m.procTimer >= 0.52) {
+            m.procTimer = 0;
+            if (m.muxSel === 0) { m.slotA = null; m.labelA.sNode.textContent = 'Empty'; }
+            else { m.slotB = null; m.labelB.sNode.textContent = 'Empty'; }
+            pushOutputTray(m.outItems, 'byte', new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.4);
+            sfxUnlock();
+            recordRule('MUX_SEL', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), `MUX D${m.muxSel} → 0xFF BYTE!`, '#fde047');
+            state.discovered.add('BYTE_FF');
+          }
+        }
+      } else if (m.type === 'kb' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
+        m.procTimer += dt;
+        m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
+        if (m.procTimer >= 0.6) {
+          m.procTimer = 0; m.model.piston.position.y = 1.82;
+          m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
+          pushOutputTray(m.outItems, 'kb', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
+          sfxBridgeOpen();
+          recordRule('KB_1024', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), '1KB SERVER CUBE ($8,500)!', '#38bdf8');
+        }
+      } else if (m.type === 'simd') {
+        const allLoaded = m.simdLanes.every((x) => x !== null);
+        if (allLoaded && m.outItems.length < m.maxOut) {
+          m.procTimer += dt;
+          m.model.lanePistons.forEach((p, idx) => {
+            p.position.y = 1.95 - Math.sin(m.procTimer * 14 + idx * 0.4) * 0.35;
+          });
+          if (m.procTimer >= 0.62) {
+            m.procTimer = 0;
+            m.model.lanePistons.forEach((p) => { p.position.y = 1.95; });
+            m.simdLanes = [null, null, null, null];
+            m.labelSimdFeed.sNode.textContent = 'Loaded 0/4 Lanes';
+            pushOutputTray(m.outItems, 'vec4', new THREE.Vector3(m.pos.x, 2.4, m.pos.z), m.outPos, 3.6);
+            sfxSimdBlast();
+            recordRule('SIMD_4X', new THREE.Vector3(m.pos.x, 3.6, m.pos.z), 'SIMD ×4 VECTOR BLAST ($14.5k)!', '#f43f5e');
           }
         }
       }
-    }
-
-    if (machines.bytePacker && state.unlocks.bytePacker) {
-      const m = machines.bytePacker;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 8) * 0.3;
-        if (m.procTimer >= 0.6) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = '4..64'; m.labelB.sNode.textContent = '4..64';
-          pushOutputTray(m.outItems, 'byte', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
-          sfxUnlock();
-          recordRule('BYTE_FF', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), 'BYTE CRATE 0xFF!', '#fde047');
-        }
-      }
-    }
-
-    if (machines.kbForge && state.unlocks.kbForge) {
-      const m = machines.kbForge;
-      animatePopIn(m.model, dt);
-      if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
-        m.model.piston.position.y = 1.85 - Math.sin(m.procTimer * 8) * 0.3;
-        if (m.procTimer >= 0.65) {
-          m.procTimer = 0; m.model.piston.position.y = 1.85;
-          m.slotA = null; m.slotB = null;
-          m.labelA.sNode.textContent = '0xFF'; m.labelB.sNode.textContent = '0xFF';
-          pushOutputTray(m.outItems, 'kb', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
-          sfxStageUp();
-          recordRule('KB_1024', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), '1KB SERVER CUBE ($8,500)!', '#38bdf8');
-        }
-      }
-    }
+    });
   }
 
   /* =========================================================================
-     MAIN LOOP
+     MAIN GAME LOOP
      ========================================================================= */
   let lastTime = performance.now();
   let animId = null;
@@ -1848,6 +2240,21 @@
       if (state.comboTimer <= 0) { state.comboCount = 0; updateHUD(); }
     }
 
+    // Smooth camera zoom out when piloting the towering Hulkbuster Mech!
+    const targetZoom = mech.piloted ? 1.32 : 1.0;
+    if (Math.abs(currentZoom - targetZoom) > 0.002) {
+      currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 5.0);
+      applyCameraFrustum();
+    }
+
+    // Animate Mech chest cockpit hatch (open when parked, closed when piloted)
+    if (mech.unlocked) {
+      const targetHatch = mech.piloted ? 0.0 : 1.15;
+      mech.hatchAngle += (targetHatch - mech.hatchAngle) * Math.min(1, dt * 8.0);
+      mech.char.hatchPivot.rotation.x = mech.hatchAngle;
+    }
+
+    // Movement (paused briefly during hop-in boarding animation)
     let ix = joy.dx, iy = joy.dy;
     if (keys.KeyW || keys.ArrowUp) iy -= 1;
     if (keys.KeyS || keys.ArrowDown) iy += 1;
@@ -1855,55 +2262,101 @@
     if (keys.KeyD || keys.ArrowRight) ix += 1;
 
     const mag = Math.hypot(ix, iy);
-    const moving = mag > 0.05;
+    const moving = !mech.boarding && mag > 0.05;
     if (moving) {
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
-      player.pos.x = Math.max(-BOUNDS, Math.min(BOUNDS, player.pos.x + wx * state.speed * dt));
-      player.pos.z = Math.max(-BOUNDS, Math.min(BOUNDS, player.pos.z + wz * state.speed * dt));
+      const moveSpeed = mech.piloted ? state.speed * 1.12 : state.speed;
+      const tryX = player.pos.x + wx * moveSpeed * dt;
+      const tryZ = player.pos.z + wz * moveSpeed * dt;
+      if (isPointWalkable(tryX, tryZ)) {
+        player.pos.x = tryX; player.pos.z = tryZ;
+      } else if (isPointWalkable(tryX, player.pos.z)) {
+        player.pos.x = tryX;
+      } else if (isPointWalkable(player.pos.x, tryZ)) {
+        player.pos.z = tryZ;
+      }
+
       const targetRot = Math.atan2(wx, wz);
       let diff = targetRot - player.rotY;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      player.rotY += diff * Math.min(1, dt * 15);
-      player.walkCycle += dt * 14;
+      player.rotY += diff * Math.min(1, dt * (mech.piloted ? 10 : 15));
+      player.walkCycle += dt * (mech.piloted ? 9.5 : 14);
     }
 
-    player.char.root.position.copy(player.pos);
-    player.char.root.rotation.y = player.rotY;
-    animateRobot(player.char, moving, player.walkCycle, dt);
+    // Detect current island
+    let nearestId = state.curIslandId;
+    let bestD = Infinity;
+    ISLANDS.forEach((isl) => {
+      if (!isl.unlocked) return;
+      const d = Math.hypot(player.pos.x - isl.cx, player.pos.z - isl.cz);
+      if (d < bestD) { bestD = d; nearestId = isl.id; }
+    });
+    if (nearestId !== state.curIslandId) {
+      state.curIslandId = nearestId;
+      updateHUD();
+    }
 
-    const desiredCamX = player.pos.x * 0.68 + camOffset.x;
-    const desiredCamZ = player.pos.z * 0.68 + camOffset.z;
-    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 5.5);
-    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 5.5);
+    if (mech.piloted) {
+      mech.pos.copy(player.pos);
+      mech.rotY = player.rotY;
+      mech.char.root.position.copy(mech.pos);
+      mech.char.root.rotation.y = mech.rotY;
+      animateRobot(mech.char, moving, player.walkCycle, dt, 1.68, true);
+    } else if (!mech.boarding) {
+      player.char.root.position.copy(player.pos);
+      player.char.root.rotation.y = player.rotY;
+      animateRobot(player.char, moving, player.walkCycle, dt, 0.78, false);
+      if (mech.unlocked) animateRobot(mech.char, false, 0, dt, 1.68, true);
+    }
+
+    // Smooth camera & shadow light follow
+    const desiredCamX = player.pos.x + camOffset.x;
+    const desiredCamZ = player.pos.z + camOffset.z;
+    camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 6.0);
+    camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 6.0);
     camera.lookAt(camera.position.x - camOffset.x, 0, camera.position.z - camOffset.z);
 
-    handleInteractions(player, true, dt);
+    dirLight.position.set(player.pos.x + 18, 36, player.pos.z + 16);
+    dirLight.target.position.set(player.pos.x, 0, player.pos.z);
+
+    if (!mech.boarding) handleInteractions(player, true, dt);
     updateWobbleStack(player, dt);
     updateMachines(dt);
     updateBots(dt);
+    updateBridges(dt);
 
+    // Flying items (supports parabolic arcs AND corkscrew feedback loops!)
     for (let i = flyItems.length - 1; i >= 0; i--) {
       const f = flyItems[i];
       f.t += dt / f.dur;
       const p = Math.min(1, f.t);
       f.mesh.position.lerpVectors(f.start, f.end, p);
       f.mesh.position.y += Math.sin(p * Math.PI) * f.arc;
-      f.mesh.rotation.y += dt * 7;
-      if (p >= 1) {
-        flyItems.splice(i, 1);
-        if (f.onDone) f.onDone();
+      if (f.loopRadius > 0) {
+        const ang = p * Math.PI * 2;
+        const env = Math.sin(p * Math.PI);
+        f.mesh.position.x += Math.sin(ang) * f.loopRadius * env;
+        f.mesh.position.z += Math.cos(ang) * f.loopRadius * 0.65 * env;
       }
+      f.mesh.rotation.y += dt * 8;
+      f.mesh.rotation.x += dt * 4;
+      if (p >= 1) { flyItems.splice(i, 1); if (f.onDone) f.onDone(); }
     }
 
     renderer.render(scene, camera);
 
+    const vw = window.innerWidth, vh = window.innerHeight;
     for (const lbl of worldLabels) {
       if (!lbl.visible) { lbl.el.style.display = 'none'; continue; }
-      lbl.el.style.display = 'block';
       const sc = projectToScreen(lbl.pos);
+      if (sc.x < -90 || sc.x > vw + 90 || sc.y < -60 || sc.y > vh + 60) {
+        lbl.el.style.display = 'none';
+        continue;
+      }
+      lbl.el.style.display = 'block';
       lbl.el.style.left = `${sc.x}px`;
       lbl.el.style.top = `${sc.y}px`;
     }
@@ -1921,7 +2374,8 @@
     }
   }
 
-  loadStage(0);
+  updateHUD();
+  updateGoal();
   if (animId) cancelAnimationFrame(animId);
   lastTime = performance.now();
   animId = requestAnimationFrame(tick);

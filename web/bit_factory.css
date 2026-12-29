@@ -302,3 +302,20 @@ html, body {
   #goal-bar { font-size: 11px; padding: 5px 8px; }
   #xp-bar-bg { width: 170px; }
 }
+
+/* Mech Suit HUD & World Labels */
+.hud-btn.mech-btn {
+  display: none;
+  background: linear-gradient(135deg, #b91c1c, #d97706);
+  border-color: #fde047;
+  color: #fef9c3;
+  font-weight: 900;
+  box-shadow: 0 0 14px rgba(245, 158, 11, 0.55);
+}
+.hud-btn.mech-btn.active { display: inline-flex; }
+.pad-label.mech {
+  border-color: rgba(250, 204, 21, 0.95);
+  background: rgba(127, 29, 29, 0.92);
+  color: #fef9c3;
+}
+.pad-label.mech .sub { color: #fde047; }
