@@ -21,7 +21,7 @@
 #define REF_QUESTS      10u
 #define REF_MMIO_BASE   0x10000000u
 #define REF_RAM_BASE    0x10000100u
-#define REF_RAM_WORDS   16u
+#define REF_RAM_WORDS   128u
 #define REF_SAVE_VER    2u
 #define REF_SAVE_WORDS  12u
 #define REF_LIB_BASE    256u /* byte PC base of I2C drill_init */
@@ -54,6 +54,8 @@ enum {
     REF_OFF_MOVED   = 48,  /* Gyro IMU: 1 if last MOVE succeeded, 0 if blocked by glitch */
     REF_OFF_SCAN    = 52,  /* LiDAR: 4-bit obstacle mask (b0=N, b1=E, b2=S, b3=W) */
     REF_OFF_STRESS  = 56,  /* Thermal/Stress sensor: 0..100 robot stress */
+    REF_OFF_RECON   = 60,  /* Recon Matrix: 32-bit REPAIR_MASK for current row */
+    REF_OFF_WALLS   = 64,  /* Recon Matrix: 32-bit WALL_MASK for current row */
 };
 
 /* 7 Ore types */
@@ -99,6 +101,8 @@ enum {
     ROP_ARM_POST_MINE, /* str xzr, [x28, #MINE], #dir  (mine + step in 1 tick) */
     ROP_ARM_STP_MINE,  /* stp x0, x1, [x28, #MINE]     (dual-cell burst mine) */
     ROP_ARM_NEON_ROW,  /* st1 {v0.4s}, [x28, #MINE]    (NEON 4-cell row sweep) */
+    ROP_ARM_NEON_MASK, /* st1m {v0.4s}, x2             (Predicated 4-lane NEON sweep) */
+    ROP_CTZ,           /* ctz rd, rs1                  (Count trailing zeros 0..32) */
     ROP_COUNT
 };
 
@@ -242,6 +246,17 @@ typedef struct {
     u8  spi_cs, spi_sclk, spi_bits, spi_tx, spi_rx;
     u8  uart_tx, uart_bits, uart_shift, uart_active;
 
+    /* Dedicated Hovering Recon Drone State Machine (SPI Scanner -> Bitboard Matrix) */
+    struct {
+        u32 phase;   /* 0=IDLE, 1=SCANNING, 2=READY */
+        u32 x, y;    /* current hovering recon cell */
+        u32 scanned; /* cells scanned so far */
+        u32 total;   /* total cells in current grid */
+        u32 locked;  /* 1 = board & walls locked for active run */
+        u32 seed;    /* seed_nonce captured for this matrix */
+        u8  grid[REF_CELLS]; /* 0..6 ore class, 0x80 glitch wall, 0xFF unscanned */
+    } recon;
+
     /* Issue #53: Procedural music event ring */
     RefMusEv mus_ring[REF_MUS_CAP];
     u32 mus_head, mus_tail, mus_count, mus_dropped, mus_loop_count;
@@ -318,5 +333,9 @@ u32  ref_mus_pop(RefreshState *s, RefMusEv *out);
 u32  ref_mus_health_pct(const RefreshState *s);
 u32  ref_scan_mask(const RefreshState *s);
 void ref_relax(RefreshState *s, u32 amount);
+
+u32  ref_recon_start(RefreshState *s);
+u32  ref_recon_step(RefreshState *s, u32 cells_per_tick);
+void ref_rescramble(RefreshState *s);
 
 #endif

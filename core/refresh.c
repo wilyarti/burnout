@@ -50,6 +50,13 @@ static u32 bank_base(const RefreshState *s) {
     return (s->farm_mode && s->bank_unlocked && s->active_bank) ? REF_CELLS : 0u;
 }
 
+static u32 splitmix32(u32 x) {
+    x += 0x9E3779B9u;
+    x = (x ^ (x >> 16)) * 0x85EBCA6Bu;
+    x = (x ^ (x >> 13)) * 0xC2B2AE35u;
+    return x ^ (x >> 16);
+}
+
 /* --- Real 32-bit RV32I encoder --- */
 u32 ref_encode_word(const RefInstr *in) {
     u32 rd  = (u32)(in->rd  & 31u);
@@ -105,6 +112,8 @@ u32 ref_encode_word(const RefInstr *in) {
     }
     case ROP_JALR:
         return ((imm & 0xFFFu) << 20) | (rs1 << 15) | (0u << 12) | (rd << 7) | 0x67u;
+    case ROP_CTZ:
+        return (0x30u << 25) | (1u << 20) | (rs1 << 15) | (1u << 12) | (rd << 7) | 0x13u; /* Zbb ctz */
     default:
         return 0x00000013u;
     }
@@ -176,6 +185,8 @@ u32 ref_encode_arm64_word(const RefInstr *in) {
     case ROP_ARM_POST_MINE: return 0xB800479Fu | (((u32)imm & 3u) << 12);           /* STR WZR, [X28], #4 (post-idx) */
     case ROP_ARM_STP_MINE:  return 0xA9000780u;                                      /* STP X0, X1, [X28, #MINE] */
     case ROP_ARM_NEON_ROW:  return 0x4C007380u;                                      /* ST1 {V0.4S}, [X28] */
+    case ROP_ARM_NEON_MASK: return 0x4C007780u | (rn << 16);                         /* ST1M {V0.4S}, Xn (predicated) */
+    case ROP_CTZ:           return 0xDAC01800u | (rn << 5) | rd;                     /* CTZ Xd, Xn */
     default:       return 0xD503201Fu;                                               /* NOP */
     }
 }
@@ -335,10 +346,10 @@ static const RefFieldDef k_fields[REF_FIELD_TIERS] = {
     {  4,  4,  84, 20,   420 }, /*  4:   16-bit (16 cells)   */
     {  8,  4, 128, 24,   840 }, /*  5:   32-bit (32 cells)   */
     {  8,  8, 175, 28,  1400 }, /*  6:   64-bit (64 cells)   */
-    { 16,  8, 260, 32,  2400 }, /*  7:  128-bit (128 cells)  */
-    { 16, 16, 380, 36,  4000 }, /*  8:  256-bit (256 cells)  */
-    { 32, 16, 560, 40,  6800 }, /*  9:  512-bit (512 cells)  */
-    { 32, 32, 820, 44, 11000 }, /* 10: 1024-bit (1024 cells) */
+    { 16,  8,  400, 32,  2400 }, /*  7:  128-bit (128 cells)  */
+    { 16, 16,  600, 36,  4000 }, /*  8:  256-bit (256 cells)  */
+    { 32, 16, 2600, 40,  6800 }, /*  9:  512-bit (512 cells)  */
+    { 32, 32, 8000, 44, 11000 }, /* 10: 1024-bit (1024 cells) */
 };
 
 /* Ore unlock costs (index 0 = Plain is free) */
@@ -406,27 +417,30 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         case ROP_SW:
             if (rs1 == R_GP && (imm == REF_OFF_MINE || imm == REF_OFF_MOVE)) return 1u;
             if (rs1 == R_GP && imm == REF_OFF_BANK)   return s->bank_unlocked ? 1u : 0u;
-            if (rs1 == R_GP && imm == REF_OFF_MOVED)  return s->upg_gyro > 0u ? 1u : 0u;
-            if (rs1 == R_GP && imm == REF_OFF_SCAN)   return s->upg_lidar > 0u ? 1u : 0u;
-            if (rs1 == R_GP && imm == REF_OFF_STRESS) return s->upg_cooler > 0u ? 1u : 0u;
-            if (rs1 != R_GP) return at >= 7u;
+            if (rs1 == R_GP && imm == REF_OFF_MOVED)  return (s->upg_gyro > 0u || s->field_tier >= 6u) ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_SCAN)   return (s->upg_lidar > 0u || s->field_tier >= 6u) ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_STRESS) return (s->upg_cooler > 0u || s->field_tier >= 8u) ? 1u : 0u;
+            if (rs1 == R_GP && (imm == REF_OFF_RECON || imm == REF_OFF_WALLS)) return s->spi_unlocked ? 1u : 0u;
+            if (rs1 != R_GP) return (at >= 7u || s->spi_unlocked) ? 1u : 0u;
             return at >= 2u;
         case ROP_ADDI: case ROP_ADD: case ROP_SUB: case ROP_BEQ: case ROP_BNE:
             return at >= 1u;
         case ROP_LW:
             if (rs1 == R_GP && imm == REF_OFF_ROWMASK) return at >= 3u;
             if (rs1 == R_GP && imm == REF_OFF_BANK)   return s->bank_unlocked ? 1u : 0u;
-            if (rs1 == R_GP && imm == REF_OFF_MOVED)  return s->upg_gyro > 0u ? 1u : 0u;
-            if (rs1 == R_GP && imm == REF_OFF_SCAN)   return s->upg_lidar > 0u ? 1u : 0u;
-            if (rs1 == R_GP && imm == REF_OFF_STRESS) return s->upg_cooler > 0u ? 1u : 0u;
-            if (rs1 != R_GP) return at >= 7u;
+            if (rs1 == R_GP && imm == REF_OFF_MOVED)  return (s->upg_gyro > 0u || s->field_tier >= 6u) ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_SCAN)   return (s->upg_lidar > 0u || s->field_tier >= 6u) ? 1u : 0u;
+            if (rs1 == R_GP && imm == REF_OFF_STRESS) return (s->upg_cooler > 0u || s->field_tier >= 8u) ? 1u : 0u;
+            if (rs1 == R_GP && (imm == REF_OFF_RECON || imm == REF_OFF_WALLS)) return s->spi_unlocked ? 1u : 0u;
+            if (rs1 != R_GP) return (at >= 7u || s->spi_unlocked) ? 1u : 0u;
             return at >= 2u;
         case ROP_BLT: case ROP_BGE: return at >= 2u;
-        case ROP_ANDI: case ROP_SLLI: case ROP_SRLI: case ROP_OR: case ROP_XOR:
+        case ROP_ANDI: case ROP_SLLI: case ROP_SRLI: case ROP_OR: case ROP_XOR: case ROP_CTZ:
             return at >= 3u;
         case ROP_ARM_POST_MINE: return at >= 4u;
         case ROP_ARM_STP_MINE:  return at >= 5u;
         case ROP_ARM_NEON_ROW:  return at >= 6u;
+        case ROP_ARM_NEON_MASK: return (at >= 6u || (s->spi_unlocked && s->field_tier >= 8u)) ? 1u : 0u;
         case ROP_JAL:
             if (imm == (i32)REF_LIB_BASE && s->drill_unlocked) return 1u;
             if (imm == (i32)REF_LIB_SPI  && s->spi_unlocked)   return 1u;
@@ -437,7 +451,7 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         default: return 0u;
         }
     }
-    if (op >= ROP_ARM_POST_MINE) return 0u;
+    if (op >= ROP_ARM_POST_MINE && op != ROP_CTZ) return 0u;
     u32 t = s->farm_mode ? s->unlocked_tier
                          : (s->level > s->unlocked_tier ? s->level : s->unlocked_tier);
     /* Expanding board to 2x1 (two bits) or larger unlocks MOVE, li, and j */
@@ -466,12 +480,13 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
         if (rs1 == R_GP && imm == REF_OFF_ORE)     return t >= 5u;
         if (rs1 == R_GP && imm == REF_OFF_VAL)     return t >= 6u;
         if (rs1 == R_GP && imm == REF_OFF_BANK)    return s->bank_unlocked ? 1u : 0u;
-        if (rs1 == R_GP && imm == REF_OFF_MOVED)   return s->upg_gyro > 0u ? 1u : 0u;
-        if (rs1 == R_GP && imm == REF_OFF_SCAN)    return s->upg_lidar > 0u ? 1u : 0u;
-        if (rs1 == R_GP && imm == REF_OFF_STRESS)  return s->upg_cooler > 0u ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_MOVED)   return (s->upg_gyro > 0u || s->field_tier >= 6u) ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_SCAN)    return (s->upg_lidar > 0u || s->field_tier >= 6u) ? 1u : 0u;
+        if (rs1 == R_GP && imm == REF_OFF_STRESS)  return (s->upg_cooler > 0u || s->field_tier >= 8u) ? 1u : 0u;
+        if (rs1 == R_GP && (imm == REF_OFF_RECON || imm == REF_OFF_WALLS)) return s->spi_unlocked ? 1u : 0u;
         if (rs1 == R_GP && imm == REF_OFF_SPI)     return (s->spi_unlocked || t >= 6u) ? 1u : 0u;
         if (rs1 == R_GP && imm == REF_OFF_UART)    return (s->uart_unlocked || t >= 6u) ? 1u : 0u;
-        if (rs1 != R_GP) return t >= 10u; /* Scratchpad RAM */
+        if (rs1 != R_GP) return (t >= 10u || s->spi_unlocked) ? 1u : 0u; /* Scratchpad RAM / Recon Matrix */
         return t >= 5u;
     case ROP_BEQ:
         return t >= 5u;
@@ -480,6 +495,7 @@ u32 ref_op_unlocked(const RefreshState *s, u32 op, u32 rs1, i32 imm) {
     case ROP_SRLI:
     case ROP_OR:
     case ROP_XOR:
+    case ROP_CTZ:
         return t >= 6u;
     case ROP_BLT:
     case ROP_BGE:
@@ -509,6 +525,49 @@ static void refresh_farm_params(RefreshState *s) {
     s->power_div = 1u;
 }
 
+static u32 ref_target_glitches(u32 field_tier) {
+    if (field_tier < 6u)  return 0u;
+    if (field_tier == 6u) return 3u;
+    if (field_tier == 7u) return 5u;
+    if (field_tier == 8u) return 10u;
+    if (field_tier == 9u) return 18u;
+    return 32u;
+}
+
+static void ref_populate_glitches(RefreshState *s) {
+    for (u32 i = 0u; i < REF_TOTAL_CELLS; i++) s->glitch[i] = 0u;
+    if (!s->farm_mode || s->field_tier < 6u || s->w < 4u || s->h < 4u) return;
+    u32 want = ref_target_glitches(s->field_tier);
+    u32 total = s->w * s->h;
+    u32 wm = s->w - 1u, hm = s->h - 1u;
+    for (u32 bank = 0u; bank < REF_BANKS; bank++) {
+        u32 base = bank * REF_CELLS;
+        u32 placed = 0u;
+        u32 seed = splitmix32((s->seed_nonce + 1u) * 0x9E3779B9u ^ (bank * 0x27D4EB2Du) ^ (s->field_tier * 0x85EBCA6Bu));
+        for (u32 tries = 0u; tries < total * 4u && placed < want; tries++) {
+            seed = splitmix32(seed + tries + 1u);
+            u32 idx = seed % total;
+            u32 gx = idx % s->w, gy = idx / s->w;
+            if (idx == 0u || (gx == s->drone_x && gy == s->drone_y)) continue;
+            if (gx == 0u) continue; /* Keep col-0 bus corridor clear for bitboard row alignment */
+            if (s->glitch[base + idx]) continue;
+            /* 8-neighbor (Moore) spacing guarantee -> every wall has open 3x3 ring so S-E-E-N / E-S-W detours never deadlock */
+            u32 adj = 0u;
+            for (u32 dy = 0u; dy < 3u && !adj; dy++) {
+                u32 ny = (gy + hm + dy) & hm;
+                for (u32 dx = 0u; dx < 3u; dx++) {
+                    u32 nx = (gx + wm + dx) & wm;
+                    if (s->glitch[base + ny * s->w + nx]) { adj = 1u; break; }
+                }
+            }
+            if (adj) continue;
+            s->glitch[base + idx] = 1u;
+            s->ttl[base + idx] = 0u;
+            placed++;
+        }
+    }
+}
+
 void ref_farm_populate_ores(RefreshState *s) {
     u32 n = s->w * s->h;
     u32 mask = s->ore_mask | 1u;
@@ -521,23 +580,92 @@ void ref_farm_populate_ores(RefreshState *s) {
         s->ore[i] = ORE_PLAIN;
         s->ore_val[i] = 0u;
     }
-    if (pn == 0u || n <= 1u) return;
-    static const u8 k_rich_vals[8] = { 0x35u, 0x5Bu, 0x77u, 0xBDu, 0x6Du, 0xE3u, 0x9Fu, 0x57u };
-    for (u32 bank = 0u; bank < REF_BANKS; bank++) {
-        u32 base = bank * REF_CELLS;
-        u32 salt = s->seed_nonce * 7u + bank * 11u;
-        for (u32 i = 1u; i < n; i++) {
-            u8 ot = ORE_PLAIN;
-            if (i <= pn && bank == 0u && s->seed_nonce == 0u) {
-                ot = pool[i - 1u];
-            } else if (((i + salt) % 3u) != 0u) {
-                ot = pool[(i * 5u + (i / s->w) * 3u + salt) % pn];
+    if (pn > 0u && n > 1u) {
+        static const u8 k_rich_vals[8] = { 0x35u, 0x5Bu, 0x77u, 0xBDu, 0x6Du, 0xE3u, 0x9Fu, 0x57u };
+        for (u32 bank = 0u; bank < REF_BANKS; bank++) {
+            u32 base = bank * REF_CELLS;
+            u32 bank_salt = splitmix32(((s->seed_nonce + 1u) * 0x9E3779B9u) ^ (bank * 0x27D4EB2Du) ^ (s->w * 37u + s->h * 13u));
+            for (u32 i = 1u; i < n; i++) {
+                u32 h = splitmix32(bank_salt ^ (i * 0x45D9F3Bu));
+                u8 ot = ORE_PLAIN;
+                if ((h & 7u) >= 3u) {
+                    ot = pool[(h >> 3) % pn];
+                }
+                if (ot == ORE_DUD && (i % s->w) == 0u && s->w >= 4u) ot = ORE_PLAIN;
+                s->ore[base + i] = ot;
+                if (ot == ORE_RICH) s->ore_val[base + i] = k_rich_vals[(h >> 11) & 7u];
             }
-            if (ot == ORE_DUD && (i % s->w) == 0u && s->w >= 4u) ot = ORE_PLAIN;
-            s->ore[base + i] = ot;
-            if (ot == ORE_RICH) s->ore_val[base + i] = k_rich_vals[(i + salt) & 7u];
         }
     }
+    ref_populate_glitches(s);
+}
+
+/* --- Hovering Recon Drone State Machine & Run-Locked Rescramble --- */
+u32 ref_recon_start(RefreshState *s) {
+    if (!s || !s->spi_unlocked || s->w == 0u || s->h == 0u) return 0u;
+    u32 total = s->w * s->h;
+    s->recon.phase = 1u;
+    s->recon.x = 0u;
+    s->recon.y = 0u;
+    s->recon.scanned = 0u;
+    s->recon.total = total;
+    s->recon.locked = 1u;
+    s->recon.seed = s->seed_nonce;
+    for (u32 i = 0u; i < REF_CELLS; i++) s->recon.grid[i] = 0xFFu;
+    for (u32 i = 0u; i < 96u && i < REF_RAM_WORDS; i++) s->ram[i] = 0u;
+    return 1u;
+}
+
+u32 ref_recon_step(RefreshState *s, u32 cells_per_tick) {
+    if (!s || s->recon.phase != 1u) return s ? s->recon.phase : 0u;
+    if (cells_per_tick == 0u) cells_per_tick = 1u;
+    u32 base = bank_base(s);
+    u32 total = s->recon.total;
+    if (total == 0u || total > REF_CELLS) { s->recon.phase = 2u; return 2u; }
+    for (u32 k = 0u; k < cells_per_tick && s->recon.scanned < total; k++) {
+        u32 idx = s->recon.scanned;
+        u32 cx = idx % s->w;
+        u32 cy = idx / s->w;
+        u32 ci = base + idx;
+        s->recon.x = cx;
+        s->recon.y = cy;
+        if (s->glitch[ci]) {
+            s->recon.grid[idx] = 0x80u;
+            if (cy < 32u) s->ram[32u + cy] |= (1u << cx);
+        } else {
+            u8 ot = s->ore[ci];
+            s->recon.grid[idx] = ot;
+            if (ot != ORE_DUD && cy < 32u) s->ram[cy] |= (1u << cx);
+            if (ot == ORE_TOUGH && cy < 32u) s->ram[64u + cy] |= (1u << cx);
+        }
+        s->recon.scanned++;
+    }
+    if (s->recon.scanned >= total) {
+        s->recon.phase = 2u;
+    }
+    return s->recon.phase;
+}
+
+void ref_rescramble(RefreshState *s) {
+    if (!s || !s->farm_mode) return;
+    s->seed_nonce++;
+    s->cycle_clear_pending = 0u;
+    s->cycle_clear_flash = 0u;
+    for (u32 i = 0u; i < REF_TOTAL_CELLS; i++) {
+        s->ttl[i] = 0u;
+        s->flash[i] = 0u;
+        s->tough_hits[i] = 0u;
+    }
+    s->recon.phase = 0u;
+    s->recon.x = 0u;
+    s->recon.y = 0u;
+    s->recon.scanned = 0u;
+    s->recon.total = s->w * s->h;
+    s->recon.locked = 0u;
+    s->recon.seed = s->seed_nonce;
+    for (u32 i = 0u; i < REF_CELLS; i++) s->recon.grid[i] = 0xFFu;
+    for (u32 i = 0u; i < 96u && i < REF_RAM_WORDS; i++) s->ram[i] = 0u;
+    ref_farm_populate_ores(s);
 }
 
 u32 ref_unlock_next(RefreshState *s) {
@@ -891,7 +1019,9 @@ void ref_farm_apply_prog(RefreshState *s) {
     for (u32 i = 0; i < 32u; i++) s->regs[i] = 0u;
     s->regs[R_GP] = REF_MMIO_BASE;
     s->regs[R_SP] = REF_RAM_BASE + REF_RAM_WORDS * 4u;
-    for (u32 i = 0; i < REF_RAM_WORDS; i++) s->ram[i] = 0u;
+    if (!s->recon.locked) {
+        for (u32 i = 0; i < REF_RAM_WORDS; i++) s->ram[i] = 0u;
+    }
     if (s->power < s->start_power) s->power = s->start_power;
     s->drill_active = 0u;
     s->spi_boost_ticks = 0u;
@@ -1312,10 +1442,12 @@ void ref_relax(RefreshState *s, u32 amount) {
 }
 
 static void ref_maybe_spawn_glitches(RefreshState *s) {
-    if (!s->farm_mode || s->w < 4u || s->h < 4u || s->bank_power < 500u) return;
-    /* Do not introduce impassable Glitch Fault walls until the player can sense
-       lack of movement (lw + beq at Tier 5 and Gyro MOVED or LiDAR SCAN). */
-    if (s->unlocked_tier < 5u || (s->upg_gyro == 0u && s->upg_lidar == 0u)) {
+    if (!s->farm_mode || s->w < 4u || s->h < 4u) return;
+    if (s->field_tier >= 6u) {
+        /* Stage 6+ uses deterministic non-adjacent Glitch walls; locked during active runs */
+        return;
+    }
+    if (s->bank_power < 500u || s->unlocked_tier < 5u || (s->upg_gyro == 0u && s->upg_lidar == 0u)) {
         u32 base = (s->bank_unlocked ? s->active_bank : 0u) * REF_CELLS;
         u32 total = s->w * s->h;
         for (u32 i = 0u; i < total; i++) s->glitch[base + i] = 0u;
@@ -1374,6 +1506,20 @@ u32 ref_step(RefreshState *s) {
     s->last_wrap = 0u;
     s->last_quest_done = 0u;
     s->ev_cell = 0u; s->ev_kind = 0u; s->ev_val = 0;
+
+    /* Advance hovering Recon Drone state machine in parallel when scanning */
+    if (s->farm_mode && s->recon.phase == 1u) {
+        u32 rate = s->w >= 16u ? s->w : 8u;
+        ref_recon_step(s, rate);
+    }
+
+    /* Stage 8+ Thermal Throttling: stress >= 80 stalls odd ticks to half speed */
+    if (s->farm_mode && s->field_tier >= 8u && s->stress >= 80u && (s->ticks & 1u) == 1u) {
+        s->ticks++;
+        s->cycle_ticks++;
+        if ((s->ticks & 7u) == 1u && s->stress > 0u) s->stress--;
+        return s->status;
+    }
     mus_push(s, RMUS_TICK, (u8)(s->ticks & 3u));
     li_reset(&s->lockin);
 
@@ -1403,6 +1549,9 @@ u32 ref_step(RefreshState *s) {
             s->tough_hits[pbase + i] = 0u;
         }
         s->cycle_clear_pending = 0u;
+        if (s->field_tier >= 8u) {
+            ref_rescramble(s);
+        }
     }
     u32 mined = 0u;
     u32 dud_hit = 0u;
@@ -1475,6 +1624,34 @@ u32 ref_step(RefreshState *s) {
             }
             rich_bonus += lit_n;
             s->ev_cell = local_cell; s->ev_kind = 6u; s->ev_val = (i32)lit_n;
+        } else if (ri->op == ROP_ARM_NEON_MASK) {
+            /* Predicated 4-lane NEON sweep: bits 0..3 of rs1 select active lanes; zero Short/Toggle penalty; cools stress */
+            mus_push(s, RMUS_MINE, (u8)(local_cell & 63u));
+            mus_push(s, RMUS_CLEAR, (u8)(local_cell & 63u));
+            arm_handled = 1u; mined = 1u; s->total_mines++;
+            u32 mask4 = s->regs[ri->rs1 & 31u] & 0xFu;
+            u32 wm = s->w - 1u, lit_n = 0u;
+            for (u32 k = 0u; k < 4u && k < s->w; k++) {
+                if (((mask4 >> k) & 1u) == 0u) continue;
+                u32 cx = (s->drone_x + k) & wm;
+                u32 tc = base + s->drone_y * s->w + cx;
+                if (s->glitch[tc]) continue;
+                u8 ot = s->ore[tc];
+                if (ot == ORE_DUD || (ot == ORE_PARITY && s->ttl[tc] > 0u)) continue;
+                if (ot == ORE_RICH && s->ttl[tc] == 0u) { rich_bonus += ref_popcount8(s->ore_val[tc]); s->rich_harvests++; }
+                s->ttl[tc] = (u16)(s->decay_ticks + 1u); s->flash[tc] = 4u;
+                lit_n++;
+            }
+            if (s->stress > 0u) s->stress--;
+            rich_bonus += lit_n;
+            s->ev_cell = local_cell; s->ev_kind = 6u; s->ev_val = (i32)lit_n;
+        } else if (ri->op == ROP_CTZ) {
+            arm_handled = 1u;
+            u32 v = s->regs[ri->rs1 & 31u];
+            u32 ctz = 0u;
+            if (v == 0u) ctz = 32u;
+            else { while ((v & 1u) == 0u) { v >>= 1u; ctz++; } }
+            s->regs[ri->rd & 31u] = ctz;
         }
     }
 
@@ -1484,7 +1661,16 @@ u32 ref_step(RefreshState *s) {
         u32 shamt = (w >> 20) & 0x1Fu;
         if (funct3 == 0u)      s->regs[rd] = s->regs[rs1] + (u32)imm;
         else if (funct3 == 7u) s->regs[rd] = s->regs[rs1] & (u32)imm;
-        else if (funct3 == 1u) s->regs[rd] = s->regs[rs1] << shamt;
+        else if (funct3 == 1u) {
+            if (((w >> 20) & 0xFFFu) == 0x601u) { /* Zbb ctz */
+                u32 v = s->regs[rs1], ctz = 0u;
+                if (v == 0u) ctz = 32u;
+                else { while ((v & 1u) == 0u) { v >>= 1u; ctz++; } }
+                s->regs[rd] = ctz;
+            } else {
+                s->regs[rd] = s->regs[rs1] << shamt;
+            }
+        }
         else if (funct3 == 5u) s->regs[rd] = s->regs[rs1] >> shamt;
         break;
     }
@@ -1504,7 +1690,7 @@ u32 ref_step(RefreshState *s) {
         u32 addr = s->regs[rs1] + (u32)imm;
         u32 val = 0u;
         if (funct3 == 2u && (addr & 3u) == 0u) {
-            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_STRESS) {
+            if (addr >= REF_MMIO_BASE && addr <= REF_MMIO_BASE + REF_OFF_WALLS) {
                 u32 off = addr - REF_MMIO_BASE;
                 if (off == REF_OFF_SENSE) { mus_push(s, RMUS_SENSE, 2u);
                     val = (s->ore[cell] == ORE_DUD) ? 0xFFFFFFFFu : ((s->ttl[cell] > 0u) ? 1u : 0u);
@@ -1536,6 +1722,10 @@ u32 ref_step(RefreshState *s) {
                 } else if (off == REF_OFF_STRESS) {
                     mus_push(s, RMUS_SENSE, 5u);
                     val = s->stress;
+                } else if (off == REF_OFF_RECON) {
+                    val = (s->recon.phase == 2u && s->drone_y < 32u) ? s->ram[s->drone_y] : 0u;
+                } else if (off == REF_OFF_WALLS) {
+                    val = (s->recon.phase == 2u && s->drone_y < 32u) ? s->ram[32u + s->drone_y] : 0u;
                 }
             } else if (addr >= REF_RAM_BASE && addr < REF_RAM_BASE + REF_RAM_WORDS * 4u) {
                 val = s->ram[(addr - REF_RAM_BASE) >> 2];
@@ -1674,7 +1864,12 @@ u32 ref_step(RefreshState *s) {
                     spi_bus_write(&b, val, row_ore_mask(s, s->drone_y));
                     s->spi_cs = b.spi_cs; s->spi_sclk = b.spi_sclk; s->spi_bits = b.spi_bits;
                     s->spi_tx = b.spi_miso; s->spi_rx = b.spi_rx;
-                    if (b.spi_ok) s->spi_boost_ticks = 20u;
+                    if (b.spi_ok) {
+                        s->spi_boost_ticks = 20u;
+                        if (s->spi_unlocked && (s->recon.phase == 0u || s->recon.seed != s->seed_nonce)) {
+                            ref_recon_start(s);
+                        }
+                    }
                 } else if (off == REF_OFF_UART) {
                     I2cBus b = { 0 };
                     b.uart_tx = s->uart_tx; b.uart_active = s->uart_active;
@@ -1720,7 +1915,12 @@ u32 ref_step(RefreshState *s) {
         next_pc = (u32)((i32)s->pc + imm);
         if (imm < 0) { s->mus_loop_count++; mus_push(s, RMUS_LOOP, (u8)(s->mus_loop_count & 0xFFu)); }
         else if (next_pc == REF_LIB_BASE) mus_push(s, RMUS_LIB, (u8)(s->lib_len ? s->lib_len : 12u));
-        else if (next_pc == REF_LIB_SPI)  mus_push(s, RMUS_LIB, (u8)(s->spi_lib_len ? s->spi_lib_len : 10u));
+        else if (next_pc == REF_LIB_SPI) {
+            mus_push(s, RMUS_LIB, (u8)(s->spi_lib_len ? s->spi_lib_len : 10u));
+            if (s->spi_unlocked && (s->recon.phase == 0u || s->recon.seed != s->seed_nonce)) {
+                ref_recon_start(s);
+            }
+        }
         else if (next_pc == REF_LIB_UART) mus_push(s, RMUS_LIB, (u8)(s->uart_lib_len ? s->uart_lib_len : 10u));
         else if (next_pc == REF_LIB_GYRO) {
             s->regs[10] = s->last_moved;
@@ -1894,9 +2094,18 @@ u32 ref_step(RefreshState *s) {
         u32 bbase = b * REF_CELLS;
         for (u32 i = 0; i < total; i++) {
             u32 ci = bbase + i;
-            if (!s->farm_mode && s->ttl[ci] > 0u) {
-                u16 dec = (s->ore[ci] == ORE_UNSTABLE) ? 3u : 1u;
-                s->ttl[ci] = (s->ttl[ci] > dec) ? (u16)(s->ttl[ci] - dec) : 0u;
+            if (s->ttl[ci] > 0u) {
+                u16 dec = 0u;
+                if (!s->farm_mode) {
+                    dec = (s->ore[ci] == ORE_UNSTABLE) ? 3u : 1u;
+                } else if (s->field_tier >= 9u) {
+                    dec = (s->ore[ci] == ORE_UNSTABLE) ? 2u : 1u;
+                } else if (s->field_tier >= 7u && s->ore[ci] == ORE_UNSTABLE) {
+                    dec = 1u;
+                }
+                if (dec > 0u) {
+                    s->ttl[ci] = (s->ttl[ci] > dec) ? (u16)(s->ttl[ci] - dec) : 0u;
+                }
             }
             if (s->flash[ci] > 0u) s->flash[ci]--;
         }
@@ -2037,6 +2246,8 @@ static const char *mmio_name(i32 off, int is_store) {
     if (off == REF_OFF_MOVED)   return "MOVED";
     if (off == REF_OFF_SCAN)    return "SCAN";
     if (off == REF_OFF_STRESS)  return "STRESS";
+    if (off == REF_OFF_RECON)   return "RECON";
+    if (off == REF_OFF_WALLS)   return "WALLS";
     return 0;
 }
 
@@ -2088,6 +2299,9 @@ static u32 fmt_instr(char *out, u32 cap, const RefInstr *in, u32 with_real) {
     case ROP_J:
         buf_s(&b, "j "); buf_i(&b, in->imm);
         if (with_real) { buf_s(&b, "  # jal x0, "); buf_i(&b, in->imm); }
+        break;
+    case ROP_CTZ:
+        buf_s(&b, "ctz "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1);
         break;
     case ROP_JALR:
         if (in->rd == 0u && in->rs1 == R_RA && in->imm == 0) {
@@ -2169,6 +2383,12 @@ static u32 fmt_arm64_instr(char *out, u32 cap, const RefInstr *in, u32 with_real
     case ROP_ARM_NEON_ROW:
         buf_s(&b, "st1 {v0.4s}, [x28, #REPAIR]");
         break;
+    case ROP_ARM_NEON_MASK:
+        buf_s(&b, "st1m {v0.4s}, "); buf_s(&b, rs1);
+        break;
+    case ROP_CTZ:
+        buf_s(&b, "ctz "); buf_s(&b, rd); buf_s(&b, ", "); buf_s(&b, rs1);
+        break;
     default: buf_s(&b, "nop"); break;
     }
     return b.n;
@@ -2206,6 +2426,8 @@ static u32 fmt_caption(char *out, u32 cap, const RefInstr *in) {
         else if (in->rs1 == R_GP && in->imm == REF_OFF_MOVED)   buf_s(&b, "Gyro IMU: 1 if last MOVE succeeded, 0 if blocked by a Glitch cell.");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_SCAN)    buf_s(&b, "LiDAR: 4-bit blocked mask around drone (b0=N, b1=E, b2=S, b3=W).");
         else if (in->rs1 == R_GP && in->imm == REF_OFF_STRESS)  buf_s(&b, "Thermal sensor: current robot stress (0..100). Cool down in Bits/Bubbles/Grid.");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_RECON)   buf_s(&b, "Recon Matrix: 32-bit REPAIR_MASK for current row (populated by SPI Recon Drone).");
+        else if (in->rs1 == R_GP && in->imm == REF_OFF_WALLS)   buf_s(&b, "Recon Matrix: 32-bit WALL_MASK for current row (Glitch Fault wall bitboard).");
         else if (in->rs1 == R_SP) buf_s(&b, "Load word from 64-byte scratchpad RAM.");
         else buf_s(&b, "Read robot sensor.");
         break;
@@ -2653,3 +2875,18 @@ RF_EXPORT u32 rf_ulib_bench_cycles(void)  { return g_rf_bench.cycles; }
 RF_EXPORT u32 rf_ulib_bench_changed(void) { return g_rf_bench.changed_mask; }
 RF_EXPORT u32 rf_ulib_coach_flags(void)   { return g_rf_ulib.coach_flags; }
 RF_EXPORT u32 rf_ulib_coach_msg(void)     { return rf_put_str(g_rf_ulib.coach_msg); }
+
+/* --- Hovering Recon Drone State Machine & Run-Locked Rescramble WASM exports --- */
+RF_EXPORT u32  rf_recon_start(void)        { return ref_recon_start(&g_rf); }
+RF_EXPORT u32  rf_recon_step(u32 n)        { return ref_recon_step(&g_rf, n); }
+RF_EXPORT u32  rf_recon_phase(void)        { return g_rf.recon.phase; }
+RF_EXPORT u32  rf_recon_x(void)            { return g_rf.recon.x; }
+RF_EXPORT u32  rf_recon_y(void)            { return g_rf.recon.y; }
+RF_EXPORT u32  rf_recon_scanned(void)      { return g_rf.recon.scanned; }
+RF_EXPORT u32  rf_recon_total(void)        { return g_rf.recon.total; }
+RF_EXPORT u32  rf_recon_locked(void)       { return g_rf.recon.locked; }
+RF_EXPORT u32  rf_recon_seed(void)         { return g_rf.recon.seed; }
+RF_EXPORT u32  rf_recon_cell(u32 idx)      { return idx < REF_CELLS ? (u32)g_rf.recon.grid[idx] : 0xFFu; }
+RF_EXPORT void rf_rescramble(void)         { ref_rescramble(&g_rf); }
+RF_EXPORT u32  rf_seed_nonce(void)         { return g_rf.seed_nonce; }
+RF_EXPORT void rf_set_spi_unlocked(u32 v)  { g_rf.spi_unlocked = v ? 1u : 0u; }
