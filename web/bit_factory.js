@@ -3762,11 +3762,17 @@
   }
 
   const MODULE_SHOP_DEFS = [
-    { type: 'straight', name: 'STRAIGHT BELT',   cost: 1200, color: 0x38bdf8, hex: '#38bdf8', desc: 'Carries blocks straight in its arrow direction (press R to rotate).' },
-    { type: 'corner',   name: 'CORNER BELT',     cost: 1600, color: 0x60a5fa, hex: '#60a5fa', desc: '90° curved turn to route conveyors down toward the Laydown Bays.' },
-    { type: 'bridge',   name: 'BRIDGE OVERPASS', cost: 2800, color: 0xf59e0b, hex: '#f59e0b', desc: 'Elevated overpass so two crossing belt lines pass cleanly over/under each other.' },
-    { type: 'tdivert',  name: 'T-DIVERTER GATE', cost: 3800, color: 0x2dd4bf, hex: '#2dd4bf', desc: 'Programmable bitwise T-junction! Routes TRUE out the branch (to belt or pickup tray) without changing block value.' },
-    { type: 'minion',   name: 'WORKING ROBOT',   cost: 10000, color: 0x34d399, hex: '#34d399', desc: 'Hires a yard robot that manually carries diverted blocks from T-trays into the matching Laydown Bays!' },
+    { type: 'straight',  name: 'STRAIGHT BELT',    cost: 1200,  color: 0x38bdf8, hex: '#38bdf8', desc: 'Ground belt carrying blocks straight along its arrows (R to rotate).' },
+    { type: 'corner',    name: 'SHARP BEND ↶ L',   cost: 1600,  color: 0x60a5fa, hex: '#60a5fa', desc: 'Ground 90° sharp LEFT turn. Yellow arrow shows exact exit direction.' },
+    { type: 'corner_r',  name: 'SHARP BEND ↷ R',   cost: 1600,  color: 0x818cf8, hex: '#818cf8', desc: 'Ground 90° sharp RIGHT turn. Yellow arrow shows exact exit direction.' },
+    { type: 'uturn',     name: '180° HAIRPIN ↩',   cost: 2400,  color: 0xc084fc, hex: '#c084fc', desc: '180° U-turn adapter! Loops blocks 180° back onto an elevated bridge (or back down).' },
+    { type: 'ramp_up',   name: 'BRIDGE RAMP UP ↗', cost: 2200,  color: 0xfbbf24, hex: '#fbbf24', desc: 'Adapter ramp lifting ground belts smoothly up onto elevated Bridge level.' },
+    { type: 'ramp_down', name: 'BRIDGE RAMP DN ↘', cost: 2200,  color: 0xf97316, hex: '#f97316', desc: 'Adapter ramp lowering elevated Bridge lines smoothly back to ground belts.' },
+    { type: 'bridge',    name: 'ELEV. BRIDGE —',   cost: 2800,  color: 0xf59e0b, hex: '#f59e0b', desc: 'Elevated straight overpass (connect with Ramp UP/DN). Ground belts pass underneath!' },
+    { type: 'bridge_l',  name: 'ELEV. BEND ↶ L',   cost: 3000,  color: 0xeab308, hex: '#eab308', desc: 'Elevated 90° LEFT bridge bend on stilts (ground belts pass underneath).' },
+    { type: 'bridge_r',  name: 'ELEV. BEND ↷ R',   cost: 3000,  color: 0xd97706, hex: '#d97706', desc: 'Elevated 90° RIGHT bridge bend on stilts (ground belts pass underneath).' },
+    { type: 'tdivert',   name: 'T-DIVERTER GATE',  cost: 3800,  color: 0x2dd4bf, hex: '#2dd4bf', desc: 'Programmable bitwise T-junction! Routes TRUE out the yellow branch without altering value.' },
+    { type: 'minion',    name: 'WORKING ROBOT',    cost: 10000, color: 0x34d399, hex: '#34d399', desc: 'Hires a yard robot that manually delivers diverted/clogged blocks to open Laydown Bays.' },
   ];
 
   // 11 cols x 6 rows 2D Yard Grid mapped 1-to-1 onto Bonus LVL 10 3D coordinates!
@@ -3951,9 +3957,9 @@
     const arrowHex = isGhost ? (ghostValid ? 0xfef08a : 0xfca5a5) : 0x67e8f9;
 
     if (type === 'bridge') {
-      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.28, 2.2), colMat);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.28, 2.2), colMat);
       deck.position.y = 1.65; deck.castShadow = !isGhost;
-      const track = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.14, 1.65), beltMat);
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.14, 1.65), beltMat);
       track.position.y = 1.82;
       const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.28), darkMat);
       post1.position.set(-1.9, 0.82, -0.95);
@@ -3961,22 +3967,79 @@
       const post3 = post1.clone(); post3.position.set(-1.9, 0.82, 0.95);
       const post4 = post1.clone(); post4.position.set(1.9, 0.82, 0.95);
       g.add(deck, track, post1, post2, post3, post4);
-      // Local -X is forward flow direction (for dir=0 W, rotY=0)
-      addChevronArrow(g, -0.65, 1.93, 0, 0, 0xfde047, 1.0);
-      addChevronArrow(g,  0.65, 1.93, 0, 0, 0xfde047, 1.0);
-    } else if (type === 'corner') {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.38, 3.8), darkMat);
+      addChevronArrow(g, -0.75, 1.93, 0, 0, 0xfde047, 1.0);
+      addChevronArrow(g,  0.75, 1.93, 0, 0, 0xfde047, 1.0);
+    } else if (type === 'bridge_l' || type === 'bridge_r') {
+      const signZ = type === 'bridge_l' ? 1 : -1;
+      const deckA = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.28, 2.2), colMat);
+      deckA.position.set(0.65, 1.65, 0); deckA.castShadow = !isGhost;
+      const deckB = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 3.2), colMat);
+      deckB.position.set(0, 1.65, 0.65 * signZ); deckB.castShadow = !isGhost;
+      const trkA = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.14, 1.65), beltMat);
+      trkA.position.set(0.65, 1.82, 0);
+      const trkB = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.14, 3.1), beltMat);
+      trkB.position.set(0, 1.82, 0.65 * signZ);
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.65, 0.28), darkMat);
+      p1.position.set(1.9, 0.82, -0.95);
+      const p2 = p1.clone(); p2.position.set(1.9, 0.82, 0.95);
+      const p3 = p1.clone(); p3.position.set(-0.95, 0.82, 1.9 * signZ);
+      const p4 = p1.clone(); p4.position.set(0.95, 0.82, 1.9 * signZ);
+      g.add(deckA, deckB, trkA, trkB, p1, p2, p3, p4);
+      addChevronArrow(g, 1.05, 1.93, 0, 0, arrowHex, 0.9);
+      addChevronArrow(g, 0, 1.93, 1.15 * signZ, (Math.PI / 2) * signZ, 0xfde047, 1.05);
+    } else if (type === 'ramp_up' || type === 'ramp_down') {
+      const isUp = type === 'ramp_up';
+      const slopeZ = isUp ? -0.30 : 0.30;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.28, 2.3), colMat);
+      deck.position.set(0, 1.05, 0); deck.rotation.z = slopeZ; deck.castShadow = !isGhost;
+      const track = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.14, 1.72), beltMat);
+      track.position.set(0, 1.22, 0); track.rotation.z = slopeZ;
+      const tallX = isUp ? -1.85 : 1.85;
+      const lowX = isUp ? 1.85 : -1.85;
+      const postT1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.55, 0.28), darkMat);
+      postT1.position.set(tallX, 0.78, -0.95);
+      const postT2 = postT1.clone(); postT2.position.z = 0.95;
+      const postL1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.28), darkMat);
+      postL1.position.set(lowX, 0.22, -0.95);
+      const postL2 = postL1.clone(); postL2.position.z = 0.95;
+      g.add(deck, track, postT1, postT2, postL1, postL2);
+      const a1 = addChevronArrow(g, 0.75, isUp ? 1.08 : 1.54, 0, 0, 0xfde047, 0.95);
+      a1.rotation.z = slopeZ;
+      const a2 = addChevronArrow(g, -0.75, isUp ? 1.54 : 1.08, 0, 0, 0xfde047, 0.95);
+      a2.rotation.z = slopeZ;
+    } else if (type === 'uturn') {
+      // 180-degree Hairpin U-Turn Adapter (loops 180° back onto elevated level or back down!)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.36, 3.6), darkMat);
+      base.position.y = 0.2; base.castShadow = !isGhost;
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.12, 3.7), colMat);
+      rim.position.y = 0.42;
+      const lowLane = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.14, 1.35), beltMat);
+      lowLane.position.set(0.3, 0.5, 0.85);
+      const highDeck = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 1.75), colMat);
+      highDeck.position.set(0.25, 1.65, -0.72);
+      const highLane = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.14, 1.35), beltMat);
+      highLane.position.set(0.25, 1.8, -0.72);
+      const loopCurve = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 1.65, 14, 1, false, Math.PI, Math.PI), colMat);
+      loopCurve.position.set(-1.1, 1.02, 0.05);
+      const post1 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.6, 0.26), darkMat);
+      post1.position.set(1.75, 0.82, -1.4);
+      const post2 = post1.clone(); post2.position.set(1.75, 0.82, -0.05);
+      g.add(base, rim, lowLane, highDeck, highLane, loopCurve, post1, post2);
+      addChevronArrow(g, 0.75, 0.62, 0.85, 0, arrowHex, 0.88);
+      addChevronArrow(g, 0.75, 1.92, -0.72, Math.PI, 0xfde047, 0.95);
+    } else if (type === 'corner' || type === 'corner_l' || type === 'corner_r') {
+      const signZ = type === 'corner_r' ? -1 : 1;
+      const base = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.38, 3.9), darkMat);
       base.position.y = 0.22; base.castShadow = !isGhost;
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(3.95, 0.12, 3.95), colMat);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(4.05, 0.12, 4.05), colMat);
       rim.position.y = 0.44;
-      const segA = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.14, 1.75), beltMat);
+      const segA = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 1.75), beltMat);
       segA.position.set(0.85, 0.5, 0);
-      const segB = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 2.4), beltMat);
-      segB.position.set(0, 0.5, 0.85);
+      const segB = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.14, 2.6), beltMat);
+      segB.position.set(0, 0.5, 0.85 * signZ);
       g.add(base, rim, segA, segB);
-      // Corner turns from +X into +Z (dir+1)
-      addChevronArrow(g, 0.95, 0.62, 0, 0, arrowHex, 0.9);
-      addChevronArrow(g, 0, 0.62, 1.05, Math.PI / 2, 0xfde047, 1.05);
+      addChevronArrow(g, 1.05, 0.62, 0, 0, arrowHex, 0.9);
+      addChevronArrow(g, 0, 0.62, 1.15 * signZ, (Math.PI / 2) * signZ, 0xfde047, 1.05);
     } else {
       const base = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.38, 2.4), darkMat);
       base.position.y = 0.22; base.castShadow = !isGhost;
@@ -3985,7 +4048,6 @@
       const belt = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.14, 1.75), beltMat);
       belt.position.y = 0.5;
       g.add(base, rim, belt);
-      // Glowing directional chevrons pointing toward local -X (forward flow!)
       addChevronArrow(g, -0.9, 0.62, 0, 0, arrowHex, 0.95);
       addChevronArrow(g,  0.7, 0.62, 0, 0, arrowHex, 0.95);
       if (type === 'tdivert') {
@@ -3999,7 +4061,6 @@
         const archTop = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.34, 2.35), colMat);
         archTop.position.set(0, 2.1, 0);
         g.add(spur, spurRim, archL, archR, archTop);
-        // Branch spur arrow pointing along +Z (TRUE -> Branch!)
         addChevronArrow(g, 0, 0.62, 1.85, Math.PI / 2, 0xfde047, 1.0);
       }
     }
@@ -7254,7 +7315,7 @@
       const startPos = cellWorldPos(9, 0);
       mesh.position.set(startPos.x - 1.8, 0.85, startPos.z);
       scene.add(mesh);
-      reclaim.lineItems.push({ kind, mesh, col: 8, row: 0, dir: 0, progress: 0, stalled: false });
+      reclaim.lineItems.push({ kind, mesh, col: 8, row: 0, dir: 0, progress: 0, stalled: false, elevated: false });
     }
 
     // 2. Move blocks across the 11x6 2D Conveyor Grid with REAL physical clogging & piles (NO magical teleporting!)
@@ -7310,14 +7371,34 @@
         continue;
       }
 
-      // Determine outgoing direction for this tile
+      // Determine exact outgoing direction & elevation for this tile
       let nextDirIdx = curTile.dir;
+      let nextElevated = !!it.elevated;
       let divertToSideTray = false;
       if (curTile.type === 'bridge') {
-        nextDirIdx = it.dir;
-      } else if (curTile.type === 'corner') {
+        // Elevated blocks ride the upper bridge deck in its arrow direction; ground blocks pass straight underneath!
+        nextDirIdx = it.elevated ? curTile.dir : it.dir;
+      } else if (curTile.type === 'bridge_l') {
+        nextDirIdx = it.elevated ? (curTile.dir + 1) % 4 : it.dir;
+      } else if (curTile.type === 'bridge_r') {
+        nextDirIdx = it.elevated ? (curTile.dir + 3) % 4 : it.dir;
+      } else if (curTile.type === 'ramp_up') {
+        nextDirIdx = curTile.dir;
+        nextElevated = true;
+      } else if (curTile.type === 'ramp_down') {
+        nextDirIdx = curTile.dir;
+        nextElevated = false;
+      } else if (curTile.type === 'uturn') {
+        nextDirIdx = (curTile.dir + 2) % 4;
+        nextElevated = !it.elevated;
+      } else if (curTile.type === 'corner' || curTile.type === 'corner_l') {
         nextDirIdx = (curTile.dir + 1) % 4;
+        nextElevated = false;
+      } else if (curTile.type === 'corner_r') {
+        nextDirIdx = (curTile.dir + 3) % 4;
+        nextElevated = false;
       } else if (curTile.type === 'tdivert') {
+        nextElevated = false;
         const matched = evaluateGateRule(curTile.rule, it.kind);
         if (matched) {
           const bDirIdx = (curTile.dir + 1) % 4;
@@ -7330,6 +7411,8 @@
             divertToSideTray = true;
           }
         }
+      } else {
+        nextElevated = false;
       }
 
       const nd = DIRS[nextDirIdx];
@@ -7345,11 +7428,15 @@
       }
 
       const center = cellWorldPos(it.col, it.row);
-      const outDir = DIRS[curTile.type === 'bridge' ? it.dir : curTile.dir];
-      const yLift = curTile.type === 'bridge' && it.dir === curTile.dir ? 2.15 : 0.88;
       const prevCell = cellWorldPos(it.col - DIRS[it.dir].dx, it.row - DIRS[it.dir].dz);
-      const nextCell = cellWorldPos(it.col + outDir.dx, it.row + outDir.dz);
+      const nextCell = cellWorldPos(it.col + nd.dx, it.row + nd.dz);
       const p = Math.min(1, it.progress);
+
+      // Smooth vertical elevation interpolation (ground 0.88 <-> elevated bridge 2.15)
+      const yStart = (curTile.type === 'ramp_down') ? 2.15 : (curTile.type === 'ramp_up') ? 0.88 : (it.elevated ? 2.15 : 0.88);
+      const yEnd   = (curTile.type === 'ramp_up')   ? 2.15 : (curTile.type === 'ramp_down') ? 0.88 : (nextElevated ? 2.15 : 0.88);
+      const yLift  = yStart + (yEnd - yStart) * p;
+
       if (p < 0.5) {
         const k = p * 2;
         it.mesh.position.set(prevCell.x + (center.x - prevCell.x) * (0.5 + k * 0.5), yLift, prevCell.z + (center.z - prevCell.z) * (0.5 + k * 0.5));
@@ -7369,7 +7456,6 @@
             pushOutputTray(curTile.divertItems, it.kind, fromP, trayPos, 1.3);
             sfxMuxClick(curTile.pos);
           } else {
-            // Side tray full -> clogs right on the belt until cleared!
             it.progress = 0.95;
             it.stalled = true;
           }
@@ -7394,6 +7480,7 @@
         it.col = nextC;
         it.row = nextR;
         it.dir = nextDirIdx;
+        it.elevated = nextElevated;
       }
     }
 
