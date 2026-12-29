@@ -69,6 +69,10 @@
   function sfxSimdBlast() {
     [261.6, 329.6, 392.0, 523.25, 659.25, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.13), i * 38));
   }
+  function sfxFoghorn() {
+    playTone(74, 0.95, 'sawtooth', 0.14, 68);
+    setTimeout(() => playTone(110, 0.85, 'triangle', 0.11, 102), 40);
+  }
 
   /* =========================================================================
      BUBBLES-INSPIRED STRIPED PALETTE + FULL COLOUR-CODED BLOCK TIERS
@@ -104,7 +108,8 @@
     'mux1':  { label: '128',  sub: 'ROSE',    color: 0xf472b6, hex: '#f472b6', stripes: ['#E4A0BF', '#F9AEA2', '#E5D367'], text: '#500724', value: 1450, emissive: 0xdb2777, glow: 1.05, num: 128,  scale: 1.56, weight: 3 },
     'byte':  { label: '255',  sub: 'BYTE',    color: 0xfde047, hex: '#fde047', stripes: BUB_COLS,                          text: '#0f172a', value: 2100, emissive: 0xeab308, glow: 1.25, num: 255,  scale: 1.66, weight: 3 },
     'kb':    { label: '1024', sub: 'KILO',    color: 0x22d3ee, hex: '#22d3ee', stripes: ['#8BDFFA', '#E5D367', '#99F2E0', '#A1B5F2'], text: '#082f49', value: 4200, emissive: 0x06b6d4, glow: 1.35, num: 1024, scale: 1.80, weight: 4 },
-    'vec4':  { label: '4096', sub: 'SIMD',    color: 0xf43f5e, hex: '#f43f5e', stripes: ['#F9AEA2', '#E5D367', '#99F2E0', '#E4A0BF'], text: '#4c0519', value: 6200, emissive: 0xe11d48, glow: 1.5,  num: 4096, scale: 2.05, weight: 6, mechOnly: true },
+    'vec4':      { label: '4096', sub: 'SIMD',  color: 0xf43f5e, hex: '#f43f5e', stripes: ['#F9AEA2', '#E5D367', '#99F2E0', '#E4A0BF'], text: '#4c0519', value: 6200,  emissive: 0xe11d48, glow: 1.5,  num: 4096,  scale: 2.05, weight: 6, mechOnly: true },
+    'container': { label: '32K',  sub: '40FT',  color: 0xf59e0b, hex: '#f59e0b', stripes: ['#f59e0b', '#fbbf24', '#38bdf8', '#f97316'], text: '#0f172a', value: 18500, emissive: 0xd97706, glow: 1.65, num: 32768, scale: 1.0,  weight: 12, isContainer: true, titanOnly: true },
   };
 
   function hexStr(n) { return '#' + n.toString(16).padStart(6, '0'); }
@@ -234,6 +239,17 @@
       ],
       postAccept: ['vec4', 'kb', 'byte'],
     },
+    {
+      id: 8, badge: 'LVL 9', name: 'TITAN CONTAINER TERMINAL', tierTag: 'Super Mega Titan & 40ft Sea Containers',
+      cx: -86, cz: -36, w: 60, d: 52, mult: 5.0,
+      floorHex: '#182436', gridHex: 'rgba(250, 204, 21, 0.2)', rimHex: 0xf59e0b,
+      desc: '9 · Super Mega Titan Terminal: Pilot the colossal Titan Mech & Container Reach-Stacker (too massive to leave!) to forge & crane-load 32 giant 10× rectangular sea containers!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['container'], qty: 32, pay: 18500, title: 'MEGA SHIP: Load 32 Giant Containers', hint: 'Forge 10× rectangular containers & drop at the Ship-to-Shore Crane!', short: '40FT Container' },
+      ],
+      postAccept: ['container', 'vec4', 'kb'],
+    },
   ];
 
   function getActiveContract(islandId) {
@@ -274,7 +290,7 @@
   renderer.setClearColor(0x0f1a2b);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0f1a2b, 95, 220);
+  scene.fog = new THREE.Fog(0x0f1a2b, 120, 310);
 
   const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 240);
   const camOffset = new THREE.Vector3(18, 20.5, 18);
@@ -318,7 +334,7 @@
   scene.add(dirLight.target);
 
   const waterMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(640, 460),
+    new THREE.PlaneGeometry(860, 560),
     new THREE.MeshStandardMaterial({ color: 0x0b1628, roughness: 0.45, metalness: 0.25 })
   );
   waterMesh.rotation.x = -Math.PI / 2;
@@ -448,11 +464,40 @@
 
   const bitGeo = new THREE.BoxGeometry(0.66, 0.46, 0.66);
   const vecGeo = new THREE.BoxGeometry(0.92, 0.62, 0.92);
+  const containerGeo = new THREE.BoxGeometry(3.8, 1.55, 1.65);
   const coinGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.1, 14);
   const coinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.35, roughness: 0.22, metalness: 0.55 });
 
   function createBitMesh(kind) {
     const def = BIT_DEF[kind];
+    if (def.isContainer) {
+      const m = new THREE.Mesh(containerGeo, getBitMaterials(kind));
+      m.castShadow = true;
+      m.receiveShadow = true;
+      // Corrugated steel ribs & yellow corner castings so it looks like a real 40-ft sea container!
+      const ribMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.65 });
+      const castMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.5 });
+      for (let rx = -1.45; rx <= 1.46; rx += 0.58) {
+        const rib = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.42, 1.72), ribMat);
+        rib.position.x = rx;
+        m.add(rib);
+      }
+      [[-1.88, 0.74, 0.8], [1.88, 0.74, 0.8], [-1.88, 0.74, -0.8], [1.88, 0.74, -0.8],
+       [-1.88, -0.74, 0.8], [1.88, -0.74, 0.8], [-1.88, -0.74, -0.8], [1.88, -0.74, -0.8]].forEach(([cx, cy, cz]) => {
+        const corner = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.22), castMat);
+        corner.position.set(cx, cy, cz);
+        m.add(corner);
+      });
+      const sprMat = new THREE.SpriteMaterial({
+        map: glowSpriteTex, color: def.color, transparent: true, opacity: 0.55,
+        blending: THREE.AdditiveBlending, depthWrite: false,
+      });
+      const spr = new THREE.Sprite(sprMat);
+      spr.scale.set(5.4, 3.2, 1);
+      m.add(spr);
+      glowHalos.push({ sprite: spr, baseScale: 5.4, isWide: true, phase: Math.random() * Math.PI * 2 });
+      return m;
+    }
     const sc = def.scale || 1.0;
     const m = new THREE.Mesh(bitGeo, getBitMaterials(kind));
     m.scale.set(sc, sc, sc);
@@ -646,6 +691,7 @@
   const bridge5to6 = createBridgeObject({ x1: 84,  z1: -36, x2: 78,  z2: -36, colorHex: 0xec4899 });
   const bridge6to7 = createBridgeObject({ x1: 42,  z1: -36, x2: 36,  z2: -36, colorHex: 0x10b981 });
   const bridge7to8 = createBridgeObject({ x1: -2,  z1: -36, x2: -8,  z2: -36, colorHex: 0xfacc15 });
+  const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0xf59e0b });
 
   function openBridgeAndIsland(bridgeObj, islandId) {
     bridgeObj.open = true;
@@ -2093,6 +2139,197 @@
   };
   player.char.root.position.copy(player.pos);
 
+  /* =========================================================================
+     LVL 9 COLOSSAL MACHINES: SUPER MEGA TITAN ROBOT, CONTAINER REACH-STACKER,
+     MEGA CONTAINER PRESS & FIXED SHIP-TO-SHORE (STS) SEA-CONTAINER CRANE!
+     ========================================================================= */
+  function createSuperMegaTitan() {
+    const m = createMegaSuit();
+    // Scale the MK-IV chassis up to colossal 2.15x Jaeger proportions & add twin shoulder floodlights + hazard gantry!
+    m.root.scale.setScalar(2.15);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.72 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.8 });
+    const darkSteel = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
+    // Overhead industrial roll-frame & twin shoulder container-cradle racks
+    [-1.15, 1.15].forEach((sx) => {
+      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.9, 1.35), darkSteel);
+      rack.position.set(sx, 1.15, -0.2);
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), beaconMat);
+      lamp.position.set(sx, 1.65, 0.35);
+      m.torsoGroup.add(rack, lamp);
+    });
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.24, 0.45), goldMat);
+    crown.position.set(0, 1.62, -0.35);
+    m.torsoGroup.add(crown);
+    return m;
+  }
+
+  function createContainerStackerModel() {
+    const root = new THREE.Group();
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.35 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.48, metalness: 0.5 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.36, metalness: 0.65 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.85 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.75, roughness: 0.12 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4 });
+
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(3.4, 28), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.45 }));
+    shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.04;
+    root.add(shadow);
+
+    // Massive counterweight chassis
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.55, 5.2), yellow);
+    body.position.set(0, 1.55, -0.5); body.castShadow = true;
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.55, 1.1, 1.45), dark);
+    counter.position.set(0, 1.45, -2.85); counter.castShadow = true;
+    // Elevated panoramic operator cab
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.65, 1.95), dark);
+    cab.position.set(0, 3.1, 0.2); cab.castShadow = true;
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.05, 1.82), glass);
+    cabGlass.position.set(0, 3.2, 0.32);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.34, 12), beaconMat);
+    beacon.position.set(0, 4.1, 0.2);
+    root.add(body, counter, cab, cabGlass, beacon);
+
+    // Giant port tires (front dual-width + rear steering)
+    const wheelGeo = new THREE.CylinderGeometry(0.92, 0.92, 0.78, 16);
+    const rimGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.82, 10);
+    const wheels = [];
+    [[-1.95, 0.92, 1.35], [1.95, 0.92, 1.35], [-1.75, 0.82, -2.25], [1.75, 0.82, -2.25]].forEach(([wx, wy, wz]) => {
+      const wg = new THREE.Group(); wg.position.set(wx, wy, wz);
+      const t = new THREE.Mesh(wheelGeo, dark); t.rotation.z = Math.PI / 2; t.castShadow = true;
+      const r = new THREE.Mesh(rimGeo, yellow); r.rotation.z = Math.PI / 2;
+      wg.add(t, r); root.add(wg); wheels.push(wg);
+    });
+
+    // Telescopic hydraulic boom + wide 40ft container top-lift spreader out front!
+    const boomGroup = new THREE.Group();
+    boomGroup.position.set(0, 2.6, -1.8);
+    const boomArm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 5.6), dark);
+    boomArm.position.set(0, 1.1, 2.4); boomArm.rotation.x = -0.32; boomArm.castShadow = true;
+    const pistonL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.8, 10), chrome);
+    pistonL.position.set(-0.65, 0.45, 2.3); pistonL.rotation.x = 0.42;
+    const pistonR = pistonL.clone(); pistonR.position.x = 0.65;
+    const spreader = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.36, 1.95), yellow);
+    spreader.position.set(0, 1.95, 5.2); spreader.castShadow = true;
+    const spreaderBar = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.18, 0.3), dark);
+    spreaderBar.position.set(0, 1.75, 5.2);
+    boomGroup.add(boomArm, pistonL, pistonR, spreader, spreaderBar);
+    root.add(boomGroup);
+
+    root.visible = false;
+    scene.add(root);
+    return { root, kind: 'stacker', boomGroup, beacon, wheels };
+  }
+
+  function createMegaContainerPressModel(x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const steel = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.42, metalness: 0.65 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.45 });
+    const glowMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.65, roughness: 0.25 });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.7, 5.2), steel);
+    base.position.y = 0.35; base.receiveShadow = true; base.castShadow = true;
+    g.add(base);
+    [[-3.4, 2.8, -2.1], [3.4, 2.8, -2.1], [-3.4, 2.8, 2.1], [3.4, 2.8, 2.1]].forEach(([px, py, pz]) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.75, 5.2, 0.75), yellow);
+      col.position.set(px, py, pz); col.castShadow = true; g.add(col);
+    });
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(8.2, 1.15, 5.6), steel);
+    crown.position.y = 5.6; crown.castShadow = true;
+    const glowBand = new THREE.Mesh(new THREE.BoxGeometry(8.35, 0.34, 5.75), glowMat);
+    glowBand.position.y = 5.6;
+    const ram = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.4, 2.6), glowMat);
+    ram.position.y = 3.8; ram.castShadow = true;
+    g.add(crown, glowBand, ram);
+    scene.add(g);
+    return { group: g, ram, glowMats: [glowMat], popTime: 0 };
+  }
+
+  function createSTSCraneAndULCV(x, z) {
+    const g = new THREE.Group();
+    g.position.set(x, 0, z);
+    const blue = new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.32, metalness: 0.55 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.4 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.6 });
+    const crimson = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.34, metalness: 0.45 });
+    const white = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.28, metalness: 0.25 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 });
+
+    // 1. Towering 16m Fixed Ship-to-Shore (STS) Sea-Container Gantry Crane on the south quay
+    const legGeo = new THREE.BoxGeometry(0.75, 13.5, 0.75);
+    [[-6.2, 6.75, -1.5], [6.2, 6.75, -1.5], [-6.2, 6.75, 2.5], [6.2, 6.75, 2.5]].forEach(([lx, ly, lz]) => {
+      const leg = new THREE.Mesh(legGeo, blue); leg.position.set(lx, ly, lz); leg.castShadow = true; g.add(leg);
+    });
+    const portalBeam = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.9, 5.2), blue);
+    portalBeam.position.set(0, 13.2, 0.5); portalBeam.castShadow = true;
+    // Giant horizontal crane boom extending far out over the Ultra-Large Container Ship!
+    const boomL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 25.0), yellow); boomL.position.set(-2.2, 13.6, 8.0);
+    const boomR = boomL.clone(); boomR.position.x = 2.2;
+    const apex = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.85, 1.2), blue); apex.position.set(0, 17.8, 0.5);
+    // Suspension stay cables from apex to boom tip
+    [-2.2, 2.2].forEach((sx) => {
+      const stay = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 18.5, 8), dark);
+      stay.position.set(sx, 15.6, 9.5); stay.rotation.x = 1.33; g.add(stay);
+    });
+    g.add(portalBeam, boomL, boomR, apex);
+
+    // Animated STS Trolley + Yellow Spreader Head + Hoist Cables
+    const trolley = new THREE.Group();
+    trolley.position.set(0, 13.0, -0.5);
+    const tCar = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.8, 2.6), dark);
+    const tCab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), yellow); tCab.position.set(1.8, -0.9, 0);
+    const spreaderGroup = new THREE.Group();
+    spreaderGroup.position.set(0, -3.5, 0);
+    const spFrame = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.4, 1.85), yellow);
+    const cableGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.0, 6);
+    const cables = [];
+    [[-1.6, 0.7], [1.6, 0.7], [-1.6, -0.7], [1.6, -0.7]].forEach(([cx, cz]) => {
+      const c = new THREE.Mesh(cableGeo, dark); c.position.set(cx, -1.75, cz); trolley.add(c); cables.push(c);
+    });
+    spreaderGroup.add(spFrame);
+    trolley.add(tCar, tCab, spreaderGroup);
+    g.add(trolley);
+
+    // 2. Ultra-Large Container Vessel (ULCV) moored alongside LVL 9 quay wall!
+    const ship = new THREE.Group();
+    ship.position.set(0, -1.2, 13.0);
+    const keel = new THREE.Mesh(new THREE.BoxGeometry(30.0, 1.4, 11.2), crimson); keel.position.set(0, 0.7, 0);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(30.4, 2.4, 11.4), dark); hull.position.set(0, 2.4, 0); hull.castShadow = true;
+    const wl = new THREE.Mesh(new THREE.BoxGeometry(30.6, 0.26, 11.55), white); wl.position.set(0, 1.4, 0);
+    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 5.7, 6.8, 4), dark);
+    bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(18.4, 2.1, 0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(28.8, 0.34, 10.6), steel); deck.position.set(-0.2, 3.72, 0);
+    // Towering rear bridge island
+    const island1 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.2, 8.8), white); island1.position.set(-11.8, 6.3, 0); island1.castShadow = true;
+    const bridgeW = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 11.8), white); bridgeW.position.set(-11.2, 9.2, 0);
+    const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.72, 10.4), glass); bWin.position.set(-10.15, 9.2, 0);
+    const funnel = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.8, 2.2), crimson); funnel.position.set(-13.4, 10.2, 0);
+    const shipCargoBay = new THREE.Group();
+    ship.add(keel, hull, wl, bow, deck, island1, bridgeW, bWin, funnel, shipCargoBay);
+    g.add(ship);
+
+    scene.add(g);
+    return {
+      group: g, trolley, spreaderGroup, cables, ship, shipCargoBay,
+      shipHomePos: ship.position.clone(),
+      pos: new THREE.Vector3(x, 0, z),
+      dropPos: new THREE.Vector3(x, 0, z - 2.4),
+      queue: [],
+      loadedCount: 0,
+      targetQty: 32,
+      phase: 'idle', // 'idle' | 'toPickup' | 'lowering' | 'hoisting' | 'toShip' | 'placing' | 'returning'
+      activeMesh: null,
+      targetSlot: null,
+      trolleyZ: -0.5,
+      spreaderY: -3.5,
+      shipDeparted: false,
+      shipAnimT: 0,
+    };
+  }
+
   const mechIsland = ISLANDS[7];
   const mech = {
     unlocked: false, piloted: false, boarding: false, reboardCooldown: 0,
@@ -2105,6 +2342,8 @@
   mech.char.root.rotation.y = mech.rotY;
 
   function activeCapacity() {
+    if (titan.piloted) return 24;
+    if (stacker.piloted) return 12;
     return mech.piloted ? Math.max(16, state.capacity * 3) : state.capacity;
   }
 
@@ -2160,6 +2399,155 @@
     document.getElementById('btn-eject-mech').classList.remove('active');
     spawnFloatText(new THREE.Vector3(player.pos.x, 2.2, player.pos.z), 'EJECTED MECH', '#38bdf8');
     updateHUD();
+  }
+
+  // LVL 9 Colossal Pilotables: Super Mega Titan Robot & Giant Sea-Container Reach-Stacker Forklift
+  const titanIsland = ISLANDS[8];
+  const titan = {
+    unlocked: false, piloted: false, boarding: false, reboardCooldown: 0,
+    char: createSuperMegaTitan(),
+    pos: new THREE.Vector3(titanIsland.cx + 15.5, 0, titanIsland.cz + 3.0),
+    rotY: -1.1, walkCycle: 0, hatchAngle: 1.15,
+    boardPad: null, boardLabel: null,
+  };
+  titan.char.root.position.copy(titan.pos);
+  titan.char.root.rotation.y = titan.rotY;
+
+  const stacker = {
+    unlocked: false, piloted: false, reboardCooldown: 0,
+    char: createContainerStackerModel(),
+    pos: new THREE.Vector3(titanIsland.cx + 16.5, 0, titanIsland.cz + 15.0),
+    rotY: -1.5,
+    boardPad: null, boardLabel: null,
+  };
+  stacker.char.root.position.copy(stacker.pos);
+  stacker.char.root.rotation.y = stacker.rotY;
+
+  let stsCrane = null;
+  let megaPress = null;
+  let stsLabel = null;
+
+  function activePilot() {
+    if (titan.piloted) return 'titan';
+    if (stacker.piloted) return 'stacker';
+    if (mech.piloted) return 'mech';
+    return 'foot';
+  }
+
+  function isInsideTitanTerminal(x, z) {
+    const pad = 2.8;
+    return (
+      x >= titanIsland.cx - titanIsland.w / 2 + pad &&
+      x <= titanIsland.cx + titanIsland.w / 2 - pad &&
+      z >= titanIsland.cz - titanIsland.d / 2 + pad &&
+      z <= titanIsland.cz + titanIsland.d / 2 - pad
+    );
+  }
+
+  function boardTitan() {
+    if (!titan.unlocked || titan.piloted || titan.boarding) return;
+    if (mech.piloted) ejectMech();
+    if (stacker.piloted) ejectStacker();
+    titan.boarding = true;
+    sfxMechBoard();
+    const jumpStart = player.pos.clone();
+    const chestPos = new THREE.Vector3(titan.pos.x, 4.1, titan.pos.z);
+    const startTime = performance.now();
+    const dur = 420;
+    function stepHop() {
+      const p = Math.min(1, (performance.now() - startTime) / dur);
+      player.char.root.position.lerpVectors(jumpStart, chestPos, p);
+      player.char.root.position.y += Math.sin(p * Math.PI) * 3.4;
+      player.char.root.scale.setScalar(1.05 * (1 - p * 0.65));
+      if (p < 1) {
+        requestAnimationFrame(stepHop);
+      } else {
+        player.char.root.visible = false;
+        player.char.root.scale.setScalar(1.05);
+        titan.boarding = false;
+        titan.piloted = true;
+        player.pos.copy(titan.pos);
+        player.rotY = titan.rotY;
+        if (titan.boardPad) titan.boardPad.group.visible = false;
+        if (titan.boardLabel) titan.boardLabel.visible = false;
+        const btn = document.getElementById('btn-eject-mech');
+        btn.textContent = 'EJECT TITAN [E]';
+        btn.classList.add('active');
+        spawnFloatText(new THREE.Vector3(titan.pos.x, 7.6, titan.pos.z), 'SUPER MEGA TITAN ONLINE! (TERMINAL ONLY)', '#fde047');
+        updateHUD();
+        updateGoal();
+      }
+    }
+    requestAnimationFrame(stepHop);
+  }
+
+  function ejectTitan() {
+    if (!titan.piloted || titan.boarding) return;
+    titan.piloted = false;
+    titan.reboardCooldown = 1.6;
+    sfxMechEject();
+    titan.pos.copy(player.pos);
+    titan.rotY = player.rotY;
+    const outX = titan.pos.x + Math.sin(titan.rotY) * 4.0;
+    const outZ = titan.pos.z + Math.cos(titan.rotY) * 4.0;
+    if (isPointWalkable(outX, outZ)) player.pos.set(outX, 0, outZ);
+    else player.pos.set(titan.pos.x, 0, titan.pos.z + 3.4);
+    player.char.root.visible = true;
+    player.char.root.position.copy(player.pos);
+    if (titan.boardPad) { titan.boardPad.group.position.set(titan.pos.x, 0.02, titan.pos.z); titan.boardPad.group.visible = true; }
+    if (titan.boardLabel) { titan.boardLabel.pos.set(titan.pos.x, 7.2, titan.pos.z); titan.boardLabel.visible = true; }
+    const btn = document.getElementById('btn-eject-mech');
+    btn.textContent = 'EJECT MECH [E]';
+    btn.classList.remove('active');
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), 'EJECTED TITAN', '#38bdf8');
+    updateHUD();
+  }
+
+  function boardStacker() {
+    if (!stacker.unlocked || stacker.piloted) return;
+    if (mech.piloted) ejectMech();
+    if (titan.piloted) ejectTitan();
+    sfxMechBoard();
+    stacker.piloted = true;
+    player.char.root.visible = false;
+    player.pos.copy(stacker.pos);
+    player.rotY = stacker.rotY;
+    if (stacker.boardPad) stacker.boardPad.group.visible = false;
+    if (stacker.boardLabel) stacker.boardLabel.visible = false;
+    const btn = document.getElementById('btn-eject-mech');
+    btn.textContent = 'EJECT STACKER [E]';
+    btn.classList.add('active');
+    spawnFloatText(new THREE.Vector3(stacker.pos.x, 5.2, stacker.pos.z), 'CONTAINER REACH-STACKER ONLINE!', '#facc15');
+    updateHUD();
+    updateGoal();
+  }
+
+  function ejectStacker() {
+    if (!stacker.piloted) return;
+    stacker.piloted = false;
+    stacker.reboardCooldown = 1.6;
+    sfxMechEject();
+    stacker.pos.copy(player.pos);
+    stacker.rotY = player.rotY;
+    const outX = stacker.pos.x + Math.sin(stacker.rotY) * 3.8;
+    const outZ = stacker.pos.z + Math.cos(stacker.rotY) * 3.8;
+    if (isPointWalkable(outX, outZ)) player.pos.set(outX, 0, outZ);
+    else player.pos.set(stacker.pos.x, 0, stacker.pos.z + 3.2);
+    player.char.root.visible = true;
+    player.char.root.position.copy(player.pos);
+    if (stacker.boardPad) { stacker.boardPad.group.position.set(stacker.pos.x, 0.02, stacker.pos.z); stacker.boardPad.group.visible = true; }
+    if (stacker.boardLabel) { stacker.boardLabel.pos.set(stacker.pos.x, 4.9, stacker.pos.z); stacker.boardLabel.visible = true; }
+    const btn = document.getElementById('btn-eject-mech');
+    btn.textContent = 'EJECT MECH [E]';
+    btn.classList.remove('active');
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), 'EJECTED STACKER', '#38bdf8');
+    updateHUD();
+  }
+
+  function ejectActiveVehicle() {
+    if (titan.piloted) ejectTitan();
+    else if (stacker.piloted) ejectStacker();
+    else if (mech.piloted) ejectMech();
   }
 
   const spawners = [];
@@ -2862,6 +3250,100 @@
     },
   });
 
+  // Bridge from LVL 8 -> LVL 9 (TITAN CONTAINER TERMINAL)
+  addPad({
+    id: 'bridge89', islandId: 7, title: '← BRIDGE TO LVL 9 (TITAN)', x: -45.5, z: -36, radius: 1.85, cost: 75000, visible: true, isBridge: true, requiresMastery: 7,
+    onUnlock: () => {
+      openBridgeAndIsland(bridge8to9, 8);
+      spawnFloatText(new THREE.Vector3(-52, 3.2, -36), 'BRIDGE 8 OPEN! TITAN CONTAINER TERMINAL!', '#f59e0b');
+      updateHUD(); updateGoal(); refreshDockLabels();
+    },
+  });
+
+  // --- FIELD 9: TITAN CONTAINER TERMINAL (Super Mega Titan + Giant 40ft Sea Containers + Fixed STS Crane) at (-86, -36) ---
+  addSpawner(8, -22.0, -12.0, 'kb', 8, 1.1, '1024 Core · Press Input');
+  addSpawner(8, -22.0,  2.0,  'vec4', 6, 1.6, '4096 SIMD · Press Input');
+
+  addPad({
+    id: 'titanBay', islandId: 8, title: 'BUILD SUPER MEGA TITAN', x: titan.pos.x, z: titan.pos.z,
+    radius: 3.0, cost: 45000, visible: true, isMech: true,
+    onUnlock: () => {
+      titan.unlocked = true;
+      titan.char.root.visible = true;
+      titan.boardPad = createFloorPad(titan.pos.x, titan.pos.z, 3.1, 0x7f1d1d, 0xfacc15);
+      titan.boardLabel = createWorldLabel(new THREE.Vector3(titan.pos.x, 7.2, titan.pos.z), 'SUPER MEGA TITAN', 'Walk in to PILOT! (Terminal Only)', 'mech');
+      showPadById('megaPress9');
+      showPadById('stackerBay');
+      sfxBridgeOpen();
+      spawnFloatText(new THREE.Vector3(titan.pos.x, 7.6, titan.pos.z), 'SUPER MEGA TITAN BUILT!', '#fde047');
+      updateGoal();
+    },
+  });
+
+  addPad({
+    id: 'stackerBay', islandId: 8, title: 'BUILD GIANT CONTAINER FORKLIFT', x: stacker.pos.x, z: stacker.pos.z,
+    radius: 2.8, cost: 65000, visible: false, isMech: true,
+    onUnlock: () => {
+      stacker.unlocked = true;
+      stacker.char.root.visible = true;
+      stacker.boardPad = createFloorPad(stacker.pos.x, stacker.pos.z, 2.9, 0x713f12, 0xfacc15);
+      stacker.boardLabel = createWorldLabel(new THREE.Vector3(stacker.pos.x, 4.9, stacker.pos.z), 'CONTAINER REACH-STACKER', 'Walk in to DRIVE! (2× 40FT)', 'mech');
+      sfxBridgeOpen();
+      spawnFloatText(new THREE.Vector3(stacker.pos.x, 5.4, stacker.pos.z), 'CONTAINER REACH-STACKER READY!', '#facc15');
+      updateGoal();
+    },
+  });
+
+  // Colossal Mega Container Press (stamps 2x 1024/4096 blocks into 10x Giant Rectangular 40ft Sea Containers!)
+  {
+    const px = titanIsland.cx - 5.0;
+    const pz = titanIsland.cz - 7.5;
+    const model = createMegaContainerPressModel(px, pz);
+    model.group.visible = false;
+    const inPos = new THREE.Vector3(px - 6.0, 0, pz);
+    const outPos = new THREE.Vector3(px + 6.8, 0, pz);
+    const inPad = createFloorPad(inPos.x, inPos.z, 2.4, 0x1e293b, BIT_DEF['kb'].color, 'kb');
+    const outPad = createFloorPad(outPos.x, outPos.z, 3.0, 0x1e293b, BIT_DEF['container'].color, 'container');
+    inPad.group.visible = false; outPad.group.visible = false;
+    const lbl = createWorldLabel(new THREE.Vector3(px, 6.8, pz), 'MEGA CONTAINER PRESS', '2× 1024/4096 → 10× 40FT', '', BIT_DEF['container'].color);
+    const inLbl = createWorldLabel(new THREE.Vector3(inPos.x, 1.5, inPos.z), 'FEED 1024 / 4096', '0 / 2 Loaded', '', BIT_DEF['kb'].color);
+    lbl.visible = false; inLbl.visible = false;
+    megaPress = {
+      unlocked: false, pos: new THREE.Vector3(px, 0, pz), inPos, outPos,
+      model, inPad, outPad, lbl, inLbl,
+      inQueue: [], outItems: [], timer: 0, maxOut: 4,
+    };
+    addPad({
+      id: 'megaPress9', islandId: 8, title: 'BUILD MEGA CONTAINER PRESS', x: px, z: pz,
+      radius: 2.6, cost: 55000, visible: true, ringColor: 0xf59e0b,
+      onUnlock: () => {
+        megaPress.unlocked = true;
+        megaPress.model.group.visible = true;
+        megaPress.inPad.group.visible = true;
+        megaPress.outPad.group.visible = true;
+        megaPress.lbl.visible = true;
+        megaPress.inLbl.visible = true;
+        sfxBridgeOpen();
+        spawnFloatText(new THREE.Vector3(px, 6.2, pz), 'MEGA CONTAINER PRESS ONLINE!', '#f59e0b');
+        updateGoal();
+      },
+    });
+  }
+
+  // Fixed Ship-to-Shore (STS) Sea-Container Crane & Ultra-Large 32-Container Ship on LVL 9 South Quay
+  {
+    const cx = titanIsland.cx - 2.0;
+    const cz = titanIsland.cz + 22.5;
+    stsCrane = createSTSCraneAndULCV(cx, cz);
+    stsCrane.dropPad = createFloorPad(stsCrane.dropPos.x, stsCrane.dropPos.z, 3.4, 0x0f172a, 0xfacc15, 'container');
+    stsLabel = createWorldLabel(
+      new THREE.Vector3(cx, 15.2, cz),
+      'STS SEA-CONTAINER CRANE (0 / 32)',
+      'Drop 40FT Containers Below to Load Ship!',
+      'mech'
+    );
+  }
+
   /* =========================================================================
      HUD, TOP PER-BLOCK QUOTA BAR, CONTRACTS, GOALS & MODALS
      ========================================================================= */
@@ -3019,7 +3501,7 @@
 
     const isl = currentIsland();
     stageBadgeEl.textContent = isl.badge;
-    stageNameEl.textContent = mech.piloted ? `${isl.name} [MECH]` : isl.name;
+    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
     const m = globalMult();
     multValEl.textContent = `×${m % 1 === 0 ? m.toFixed(1) : m.toFixed(2)}`;
 
@@ -3047,7 +3529,7 @@
       goalTextEl.textContent = `${c.title} (${isl.contractProg}/${c.qty}) — ${c.hint}`;
       return;
     }
-    if (isl.id < 7 && !ISLANDS[isl.id + 1].unlocked) {
+    if (isl.id < 8 && !ISLANDS[isl.id + 1].unlocked) {
       const nextIsl = ISLANDS[isl.id + 1];
       const brPad = unlockPads.find((u) => u.requiresMastery === isl.id);
       const rem = brPad ? Math.max(0, brPad.cost - brPad.paid) : 0;
@@ -3057,8 +3539,11 @@
     } else if (isl.id === 7 && !state.laydownComplete) {
       const filled = laydownBays.filter((b) => b.items.length >= b.qty).length;
       goalTextEl.textContent = `FINAL GOAL: Fill Laydown Yard Bays 0 → 1024 (${filled}/${laydownBays.length} bays full)!`;
+    } else if (isl.id === 8 && !ISLANDS[8].mastered) {
+      const loaded = stsCrane ? stsCrane.loadedCount : 0;
+      goalTextEl.textContent = `TITAN TERMINAL: Load 32 Giant 40FT Containers via STS Crane (${loaded}/32)!`;
     } else {
-      goalTextEl.textContent = 'FACTORY COMPLETE! ALL 11 LAYDOWN BAYS (0 → 1024) FILLED!';
+      goalTextEl.textContent = 'TITAN TERMINAL MASTERED! ALL 32 GIANT CONTAINERS SHIPPED!';
     }
   }
 
@@ -3133,7 +3618,7 @@
   document.getElementById('btn-close-stages').addEventListener('click', () => stageBackdrop.classList.remove('open'));
   stageBackdrop.addEventListener('click', (e) => { if (e.target === stageBackdrop) stageBackdrop.classList.remove('open'); });
 
-  document.getElementById('btn-eject-mech').addEventListener('click', () => { ensureAudio(); ejectMech(); });
+  document.getElementById('btn-eject-mech').addEventListener('click', () => { ensureAudio(); ejectActiveVehicle(); });
 
   const btnMute = document.getElementById('btn-mute');
   btnMute.addEventListener('click', () => {
@@ -3148,7 +3633,7 @@
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     ensureAudio();
-    if (e.code === 'KeyE' && mech.piloted) ejectMech();
+    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted)) ejectActiveVehicle();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -3189,10 +3674,18 @@
   /* =========================================================================
      STACK, TRAY & INTERACTIONS
      ========================================================================= */
+  function isTitanLifter(actor) {
+    return actor === player && (titan.piloted || stacker.piloted);
+  }
   function isHeavyLifter(actor) {
-    return (actor === player && mech.piloted) || actor.vehicle === 'forklift' || actor.vehicle === 'drone';
+    return (actor === player && (mech.piloted || titan.piloted || stacker.piloted)) || actor.vehicle === 'forklift' || actor.vehicle === 'drone';
   }
   function stackWeight(actor) {
+    if (isTitanLifter(actor)) {
+      let w = 0;
+      for (const it of actor.stack) w += BIT_DEF[it.kind].isContainer ? 6 : 1;
+      return w;
+    }
     if (isHeavyLifter(actor)) return actor.stack.length;
     let w = 0;
     for (const it of actor.stack) w += (BIT_DEF[it.kind].weight || 1);
@@ -3200,14 +3693,16 @@
   }
   function canCarryKind(actor, kind, cap) {
     const def = BIT_DEF[kind];
+    if (def.titanOnly && !isTitanLifter(actor)) return 'titanOnly';
     if (def.mechOnly && !isHeavyLifter(actor)) return 'mechOnly';
-    const w = isHeavyLifter(actor) ? 1 : (def.weight || 1);
+    const w = isTitanLifter(actor) ? (def.isContainer ? 6 : 1) : (isHeavyLifter(actor) ? 1 : (def.weight || 1));
     if (stackWeight(actor) + w <= cap) return 'ok';
-    // Never soft-lock: if hands are empty and not mechOnly, allow carrying 1 heavy block
     if (actor.stack.length === 0) return 'ok';
     return 'full';
   }
   function footCarrySpeedMult() {
+    if (stacker.piloted) return 1.38;
+    if (titan.piloted) return 1.05;
     if (mech.piloted) return 1.12;
     let heavy = 0;
     for (const it of player.stack) {
@@ -3218,6 +3713,28 @@
   }
 
   function getStackSlotWorld(actor, idx) {
+    if (actor === player && titan.piloted) {
+      const it = actor.stack[idx];
+      const isCont = it && BIT_DEF[it.kind].isContainer;
+      const sinY = Math.sin(actor.rotY), cosY = Math.cos(actor.rotY);
+      if (isCont) {
+        const contIdx = actor.stack.slice(0, idx).filter((x) => BIT_DEF[x.kind].isContainer).length;
+        return new THREE.Vector3(actor.pos.x + sinY * 2.5, 4.9 + contIdx * 1.68, actor.pos.z + cosY * 2.5);
+      }
+      const layer = Math.floor(idx / 4);
+      const col = (idx % 2) - 0.5;
+      const row = Math.floor((idx % 4) / 2);
+      const backDist = 3.1 + row * 1.4;
+      return new THREE.Vector3(
+        actor.pos.x - sinY * backDist + cosY * (col * 1.6),
+        4.2 + layer * 1.0,
+        actor.pos.z - cosY * backDist - sinY * (col * 1.6)
+      );
+    }
+    if (actor === player && stacker.piloted) {
+      const sinY = Math.sin(actor.rotY), cosY = Math.cos(actor.rotY);
+      return new THREE.Vector3(actor.pos.x + sinY * 3.4, 3.65 + idx * 1.68, actor.pos.z + cosY * 3.4);
+    }
     const isMechMode = actor === player && mech.piloted;
     if (isMechMode) {
       const layer = Math.floor(idx / 4);
@@ -3275,7 +3792,7 @@
   }
 
   function updateWobbleStack(actor, dt) {
-    const isMechMode = actor === player && mech.piloted;
+    const isMechMode = actor === player && (mech.piloted || titan.piloted || stacker.piloted);
     if (isMechMode || actor.vehicle === 'forklift' || actor.vehicle === 'drone') {
       for (let i = 0; i < actor.stack.length; i++) {
         const it = actor.stack[i];
@@ -3320,9 +3837,11 @@
     const cap = actor === player ? activeCapacity() : actor.capacity;
     let taken = 0;
     let blockedMechOnly = false;
+    let blockedTitanOnly = false;
     for (let i = arr.length - 1; i >= 0 && taken < maxCount; i--) {
       if (arr[i].ready && (!filterFn || filterFn(arr[i]))) {
         const check = canCarryKind(actor, arr[i].kind, cap);
+        if (check === 'titanOnly') { blockedTitanOnly = true; continue; }
         if (check === 'mechOnly') { blockedMechOnly = true; continue; }
         if (check !== 'ok') continue;
         const entry = arr.splice(i, 1)[0];
@@ -3332,7 +3851,11 @@
         taken += 1;
       }
     }
-    if (taken === 0 && blockedMechOnly && actor === player && actor.warnCooldown <= 0) {
+    if (taken === 0 && blockedTitanOnly && actor === player && actor.warnCooldown <= 0) {
+      actor.warnCooldown = 1.6;
+      sfxGateZero();
+      spawnFloatText(new THREE.Vector3(actor.pos.x, 3.0, actor.pos.z), '10× GIANT CONTAINER! PILOT TITAN OR STACKER!', '#f87171');
+    } else if (taken === 0 && blockedMechOnly && actor === player && actor.warnCooldown <= 0) {
       actor.warnCooldown = 1.6;
       sfxGateZero();
       spawnFloatText(new THREE.Vector3(actor.pos.x, 2.4, actor.pos.z), 'TOO HEAVY! CLIMB INTO MK-IV EXO-SUIT!', '#f87171');
@@ -3354,9 +3877,9 @@
 
   function handleInteractions(actor, isPlayer, dt) {
     const cap = isPlayer ? activeCapacity() : actor.capacity;
-    const isMech = isPlayer && mech.piloted;
-    const grabBatch = isMech ? 4 : actor.vehicle === 'forklift' ? 2 : 1;
-    const reachBonus = isMech ? 0.65 : 0;
+    const isMech = isPlayer && (mech.piloted || titan.piloted || stacker.piloted);
+    const grabBatch = (isPlayer && titan.piloted) ? 4 : (isPlayer && stacker.piloted) ? 2 : isMech ? 4 : actor.vehicle === 'forklift' ? 2 : 1;
+    const reachBonus = (isPlayer && (titan.piloted || stacker.piloted)) ? 2.1 : isMech ? 0.65 : 0;
 
     if (isPlayer) {
       actor.pickupCooldown = Math.max(0, actor.pickupCooldown - dt);
@@ -3370,11 +3893,63 @@
     const canPick = isPlayer ? actor.pickupCooldown <= 0 : actor.cooldown <= 0;
     const canDrop = isPlayer ? actor.dropCooldown <= 0 : actor.cooldown <= 0;
 
-    // 0. Climb into Mech Suit
-    if (isPlayer && mech.unlocked && !mech.piloted && !mech.boarding && mech.reboardCooldown <= 0) {
-      if (dist2D(actor.pos, mech.pos) < 2.05) {
+    // 0. Climb into MK-IV Mech Suit, Super Mega Titan Robot, or Giant Container Reach-Stacker
+    if (isPlayer) {
+      titan.reboardCooldown = Math.max(0, titan.reboardCooldown - dt);
+      stacker.reboardCooldown = Math.max(0, stacker.reboardCooldown - dt);
+    }
+    if (isPlayer && !mech.piloted && !titan.piloted && !stacker.piloted && !mech.boarding && !titan.boarding) {
+      if (mech.unlocked && mech.reboardCooldown <= 0 && dist2D(actor.pos, mech.pos) < 2.05) {
         boardMech();
         return;
+      }
+      if (titan.unlocked && titan.reboardCooldown <= 0 && dist2D(actor.pos, titan.pos) < 3.1) {
+        boardTitan();
+        return;
+      }
+      if (stacker.unlocked && stacker.reboardCooldown <= 0 && dist2D(actor.pos, stacker.pos) < 3.0) {
+        boardStacker();
+        return;
+      }
+    }
+
+    // 0b. LVL 9 Mega Container Press & Fixed STS Sea-Container Crane interactions (Player)
+    if (isPlayer && ISLANDS[8].unlocked) {
+      if (megaPress && megaPress.unlocked) {
+        // Feed 1024 or 4096 blocks into Mega Container Press
+        if (canDrop && actor.stack.length > 0 && megaPress.inQueue.length < 4 && dist2D(actor.pos, megaPress.inPos) < 2.8 + reachBonus) {
+          const popped = popFromStack(actor, (it) => it.kind === 'kb' || it.kind === 'vec4');
+          if (popped) {
+            const fly = createBitMesh(popped.kind);
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(megaPress.pos.x, 2.2, megaPress.pos.z), 0.24, 2.2, () => {
+              scene.remove(fly);
+              megaPress.inQueue.push(popped.kind);
+              megaPress.inLbl.sNode.textContent = `${megaPress.inQueue.length} / 2 Loaded`;
+            });
+            sfxDrop();
+            actor.dropCooldown = 0.2;
+          }
+        }
+        // Pick up Giant 40FT Container blocks from press output
+        if (canPick && megaPress.outItems.length > 0 && dist2D(actor.pos, megaPress.outPos) < 3.2 + reachBonus) {
+          if (takeOutputTray(megaPress.outItems, actor, stacker.piloted ? 2 : 1)) {
+            actor.pickupCooldown = 0.28;
+          }
+        }
+      }
+      // Drop Giant 40FT Container blocks under the Fixed STS Sea-Container Crane!
+      if (stsCrane && canDrop && actor.stack.length > 0 && dist2D(actor.pos, stsCrane.dropPos) < 4.2 + reachBonus) {
+        const popped = popFromStack(actor, (it) => it.kind === 'container');
+        if (popped) {
+          const cm = createBitMesh('container');
+          const dest = new THREE.Vector3(stsCrane.dropPos.x, 0.85, stsCrane.dropPos.z);
+          launchFlyItem(cm, getStackSlotWorld(actor, actor.stack.length), dest, 0.25, 2.0, () => {
+            cm.position.copy(dest);
+            stsCrane.queue.push(cm);
+          });
+          sfxDrop();
+          actor.dropCooldown = 0.35;
+        }
       }
     }
 
@@ -4185,9 +4760,9 @@
       if (state.comboTimer <= 0) { state.comboCount = 0; updateHUD(); }
     }
 
-    const targetZoom = mech.piloted ? 1.32 : 1.0;
+    const targetZoom = titan.piloted ? 1.95 : stacker.piloted ? 1.78 : mech.piloted ? 1.32 : 1.0;
     if (Math.abs(currentZoom - targetZoom) > 0.002) {
-      currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 5.0);
+      currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 4.5);
       applyCameraFrustum();
     }
 
@@ -4195,6 +4770,11 @@
       const targetHatch = mech.piloted ? 0.0 : 1.15;
       mech.hatchAngle += (targetHatch - mech.hatchAngle) * Math.min(1, dt * 8.0);
       mech.char.hatchPivot.rotation.x = mech.hatchAngle;
+    }
+    if (titan.unlocked) {
+      const targetTH = titan.piloted ? 0.0 : 1.15;
+      titan.hatchAngle += (targetTH - titan.hatchAngle) * Math.min(1, dt * 8.0);
+      titan.char.hatchPivot.rotation.x = titan.hatchAngle;
     }
 
     let ix = joy.dx, iy = joy.dy;
@@ -4204,7 +4784,7 @@
     if (keys.KeyD || keys.ArrowRight) ix += 1;
 
     const mag = Math.hypot(ix, iy);
-    const moving = !mech.boarding && mag > 0.05;
+    const moving = !mech.boarding && !titan.boarding && mag > 0.05;
     if (moving) {
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
@@ -4213,21 +4793,29 @@
       const prevX = player.pos.x, prevZ = player.pos.z;
       const tryX = prevX + wx * moveSpeed * dt;
       const tryZ = prevZ + wz * moveSpeed * dt;
-      if (isPointWalkable(tryX, tryZ)) {
+      const lockedToLvl9 = titan.piloted || stacker.piloted;
+      const canWalk = (x, z) => lockedToLvl9 ? isInsideTitanTerminal(x, z) : isPointWalkable(x, z);
+      if (canWalk(tryX, tryZ)) {
         player.pos.x = tryX; player.pos.z = tryZ;
-      } else if (isPointWalkable(tryX, prevZ)) {
+      } else if (canWalk(tryX, prevZ)) {
         player.pos.x = tryX;
-      } else if (isPointWalkable(prevX, tryZ)) {
+      } else if (canWalk(prevX, tryZ)) {
         player.pos.z = tryZ;
+      } else if (lockedToLvl9 && tryX > titanIsland.cx + titanIsland.w / 2 - 3.2 && player.warnCooldown <= 0) {
+        player.warnCooldown = 1.8;
+        sfxGateZero();
+        spawnFloatText(new THREE.Vector3(player.pos.x, 6.2, player.pos.z), 'TOO MASSIVE FOR BRIDGE! EJECT [E] TO CROSS', '#fbbf24');
       }
-      resolveObstacles(player.pos, mech.piloted ? 0.65 : 0.42, prevX, prevZ, wx, wz);
+      if (!lockedToLvl9) {
+        resolveObstacles(player.pos, mech.piloted ? 0.65 : 0.42, prevX, prevZ, wx, wz);
+      }
 
       const targetRot = Math.atan2(wx, wz);
       let diff = targetRot - player.rotY;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      player.rotY += diff * Math.min(1, dt * (mech.piloted ? 10 : 15));
-      player.walkCycle += dt * (mech.piloted ? 9.5 : 14);
+      player.rotY += diff * Math.min(1, dt * (lockedToLvl9 ? 7.5 : mech.piloted ? 10 : 15));
+      player.walkCycle += dt * (titan.piloted ? 6.8 : mech.piloted ? 9.5 : 14);
     }
 
     let nearestId = state.curIslandId;
@@ -4243,17 +4831,150 @@
       updateGoal();
     }
 
-    if (mech.piloted) {
+    if (titan.piloted) {
+      titan.pos.copy(player.pos);
+      titan.rotY = player.rotY;
+      titan.char.root.position.copy(titan.pos);
+      titan.char.root.rotation.y = titan.rotY;
+      animateRobot(titan.char, moving, player.walkCycle, dt, 1.88, true);
+    } else if (stacker.piloted) {
+      stacker.pos.copy(player.pos);
+      stacker.rotY = player.rotY;
+      stacker.char.root.position.copy(stacker.pos);
+      stacker.char.root.rotation.y = stacker.rotY;
+      if (moving) stacker.char.wheels.forEach((w) => { w.rotation.x += dt * 7; });
+      const targetBoom = player.stack.length > 0 ? 0.14 : -0.04;
+      stacker.char.boomGroup.rotation.x += (targetBoom - stacker.char.boomGroup.rotation.x) * Math.min(1, dt * 6);
+      stacker.char.beacon.material.emissiveIntensity = 0.8 + Math.sin(now * 0.015) * 0.6;
+    } else if (mech.piloted) {
       mech.pos.copy(player.pos);
       mech.rotY = player.rotY;
       mech.char.root.position.copy(mech.pos);
       mech.char.root.rotation.y = mech.rotY;
       animateRobot(mech.char, moving, player.walkCycle, dt, 1.88, true);
-    } else if (!mech.boarding) {
+    } else if (!mech.boarding && !titan.boarding) {
       player.char.root.position.copy(player.pos);
       player.char.root.rotation.y = player.rotY;
       animateRobot(player.char, moving, player.walkCycle, dt, 0.78, false);
       if (mech.unlocked) animateRobot(mech.char, false, 0, dt, 1.88, true);
+      if (titan.unlocked) animateRobot(titan.char, false, 0, dt, 1.88, true);
+    }
+
+    // Update LVL 9 Mega Container Press & Fixed STS Sea-Container Crane (32-Container Ship Loader!)
+    if (megaPress && megaPress.unlocked) {
+      if (megaPress.inQueue.length >= 2 && megaPress.outItems.length < megaPress.maxOut) {
+        megaPress.timer += dt;
+        megaPress.model.ram.position.y = 3.8 - Math.sin(Math.min(1, megaPress.timer / 1.1) * Math.PI) * 1.9;
+        if (megaPress.timer >= 1.1) {
+          megaPress.timer = 0;
+          megaPress.inQueue.splice(0, 2);
+          megaPress.inLbl.sNode.textContent = `${megaPress.inQueue.length} / 2 Loaded`;
+          const cm = createBitMesh('container');
+          const idx = megaPress.outItems.length;
+          const dest = new THREE.Vector3(megaPress.outPos.x, 0.85 + idx * 1.65, megaPress.outPos.z);
+          const entry = { kind: 'container', mesh: cm, ready: false };
+          megaPress.outItems.push(entry);
+          launchFlyItem(cm, new THREE.Vector3(megaPress.pos.x, 2.2, megaPress.pos.z), dest, 0.34, 2.6, () => {
+            cm.position.copy(dest);
+            entry.ready = true;
+          });
+          sfxSimdBlast();
+          spawnFloatText(new THREE.Vector3(megaPress.pos.x, 6.4, megaPress.pos.z), 'STAMPED 10× 40FT CONTAINER!', '#facc15');
+        }
+      } else {
+        megaPress.model.ram.position.y += (3.8 - megaPress.model.ram.position.y) * Math.min(1, dt * 6);
+      }
+    }
+
+    if (stsCrane) {
+      const c = stsCrane;
+      // Gentle ocean wave bob on ULCV
+      if (!c.shipDeparted) {
+        c.ship.position.y = c.shipHomePos.y + Math.sin(now * 0.0018) * 0.14;
+      } else {
+        c.shipAnimT += dt / 3.8;
+        const p = Math.min(1, c.shipAnimT);
+        c.ship.position.x = c.shipHomePos.x + p * p * 48;
+        if (p >= 1) {
+          while (c.shipCargoBay.children.length) c.shipCargoBay.remove(c.shipCargoBay.children[0]);
+          c.ship.position.copy(c.shipHomePos);
+          c.shipDeparted = false;
+          c.shipAnimT = 0;
+        }
+      }
+
+      if (c.phase === 'idle' && c.queue.length > 0 && !c.shipDeparted) {
+        c.activeMesh = c.queue.shift();
+        const slotIdx = c.loadedCount % 32;
+        const col = slotIdx % 4;
+        const row = Math.floor(slotIdx / 4) % 2;
+        const layer = Math.floor(slotIdx / 8);
+        c.targetSlot = new THREE.Vector3(
+          -4.8 + col * 4.2,
+          4.6 + layer * 1.66,
+          (row - 0.5) * 2.2
+        );
+        c.phase = 'toPickup';
+      } else if (c.phase === 'toPickup') {
+        c.trolleyZ += (-2.4 - c.trolleyZ) * Math.min(1, dt * 6);
+        if (Math.abs(c.trolleyZ + 2.4) < 0.18) c.phase = 'lowering';
+      } else if (c.phase === 'lowering') {
+        c.spreaderY -= dt * 11;
+        if (c.spreaderY <= -11.0) {
+          c.spreaderY = -11.0;
+          scene.remove(c.activeMesh);
+          c.activeMesh.position.set(0, -1.0, 0);
+          c.spreaderGroup.add(c.activeMesh);
+          sfxMuxClick();
+          c.phase = 'hoisting';
+        }
+      } else if (c.phase === 'hoisting') {
+        c.spreaderY += dt * 10;
+        if (c.spreaderY >= -3.2) { c.spreaderY = -3.2; c.phase = 'toShip'; }
+      } else if (c.phase === 'toShip') {
+        const destZ = 13.0 + c.targetSlot.z;
+        c.trolleyZ += (destZ - c.trolleyZ) * Math.min(1, dt * 4.2);
+        if (Math.abs(c.trolleyZ - destZ) < 0.25) c.phase = 'placing';
+      } else if (c.phase === 'placing') {
+        const dropY = -(13.0 - (c.shipHomePos.y + c.targetSlot.y + 1.0));
+        c.spreaderY -= dt * 10;
+        if (c.spreaderY <= dropY) {
+          c.spreaderY = dropY;
+          c.spreaderGroup.remove(c.activeMesh);
+          c.activeMesh.position.copy(c.targetSlot);
+          c.shipCargoBay.add(c.activeMesh);
+          c.activeMesh = null;
+          c.loadedCount += 1;
+          ISLANDS[8].contractProg = Math.min(32, c.loadedCount);
+          addCash(BIT_DEF['container'].value, new THREE.Vector3(c.pos.x, 8.0, c.pos.z + 10), false);
+          if (stsLabel) {
+            stsLabel.tNode.textContent = `STS SEA-CONTAINER CRANE (${c.loadedCount} / 32)`;
+            stsLabel.sNode.textContent = c.loadedCount >= 32 ? 'SHIP FULLY LOADED! (32/32) ★' : `${32 - c.loadedCount} Giant Containers Left`;
+          }
+          if (c.loadedCount >= 32 && !ISLANDS[8].mastered) {
+            ISLANDS[8].mastered = true;
+            c.shipDeparted = true;
+            c.shipAnimT = 0;
+            sfxFoghorn();
+            setTimeout(() => sfxBridgeOpen(), 350);
+            spawnFloatText(new THREE.Vector3(c.pos.x, 12.0, c.pos.z + 10), '32/32 GIANT CONTAINERS LOADED! SHIP DEPARTING!', '#fde047');
+          }
+          updateHUD();
+          updateGoal();
+          c.phase = 'returning';
+        }
+      } else if (c.phase === 'returning') {
+        c.spreaderY += dt * 11;
+        if (c.spreaderY >= -3.5) { c.spreaderY = -3.5; c.phase = 'idle'; }
+      }
+
+      c.trolley.position.z = c.trolleyZ;
+      c.spreaderGroup.position.y = c.spreaderY;
+      const cableLen = Math.max(0.5, Math.abs(c.spreaderY));
+      c.cables.forEach((cb) => {
+        cb.scale.y = cableLen;
+        cb.position.y = -cableLen / 2;
+      });
     }
 
     const desiredCamX = player.pos.x + camOffset.x;
@@ -4343,8 +5064,8 @@
         glowHalos.splice(i, 1);
         continue;
       }
-      const s = h.baseScale * (1 + Math.sin(tSec + h.phase) * 0.14);
-      h.sprite.scale.set(s, s, 1);
+      const m = 1 + Math.sin(tSec + h.phase) * 0.14;
+      h.sprite.scale.set(h.baseScale * m, (h.isWide ? h.baseScale * 0.58 : h.baseScale) * m, 1);
     }
 
     for (let i = flyItems.length - 1; i >= 0; i--) {
@@ -4449,6 +5170,115 @@
       ft.el.style.opacity = String(1 - p * p);
     }
   }
+
+  /* =========================================================================
+     CONSOLE DEBUG COMMANDS (maxLevel(), bitFactoryDebug.*)
+     ========================================================================= */
+  function debugUnlockPadsUpTo(maxIslandIdx, includeRepeatable = true) {
+    // Pass multiple times so chained pads revealed by earlier unlocks also trigger
+    for (let pass = 0; pass < 25; pass++) {
+      let progressed = false;
+      for (const pad of unlockPads) {
+        if (pad.done) continue;
+        if (pad.islandId > maxIslandIdx) continue;
+        if (pad.repeatable && !includeRepeatable) continue;
+        // Skip bridge leading past target level
+        if (pad.id === 'bridge89' && maxIslandIdx < 8) continue;
+        if (/^bridge\d\d$/.test(pad.id)) {
+          const destIdx = Number(pad.id.slice(-1)) - 1;
+          if (destIdx > maxIslandIdx) continue;
+        }
+        pad.paid = pad.cost;
+        if (!pad.repeatable) {
+          pad.done = true;
+          setPadVisibility(pad, false);
+        }
+        try { pad.onUnlock(); } catch (err) { console.warn('[bitFactoryDebug] pad unlock warning:', pad.id, err); }
+        progressed = true;
+      }
+      if (!progressed) break;
+    }
+  }
+
+  function debugTeleportToIsland(levelNum = ISLANDS.length) {
+    const idx = Math.max(0, Math.min(ISLANDS.length - 1, Math.floor(Number(levelNum) || ISLANDS.length) - 1));
+    if (mech.active || titan.active || stacker.active) ejectActiveVehicle();
+    const isl = ISLANDS[idx];
+    const spawnX = idx === 8 ? isl.cx + 12 : isl.cx;
+    const spawnZ = idx === 8 ? isl.cz + 4 : isl.cz + 2;
+    player.pos.set(spawnX, 0, spawnZ);
+    player.char.root.position.copy(player.pos);
+    state.curIslandId = idx;
+    updateHUD();
+    updateGoal();
+    return `Teleported to LVL ${idx + 1}: ${isl.name}`;
+  }
+
+  function debugLevelUp(targetLevel = ISLANDS.length, opts = {}) {
+    const lvl = Math.max(1, Math.min(ISLANDS.length, Math.floor(Number(targetLevel) || ISLANDS.length)));
+    const targetIdx = lvl - 1;
+    const cashFloor = opts.cash !== undefined ? Number(opts.cash) : 10000000;
+    if (mech.active || titan.active || stacker.active) ejectActiveVehicle();
+
+    for (let i = 0; i < targetIdx; i++) {
+      const isl = ISLANDS[i];
+      isl.unlocked = true;
+      isl.mastered = true;
+      isl.contractIdx = isl.contracts.length;
+      isl.contractProg = 0;
+    }
+    ISLANDS[targetIdx].unlocked = true;
+    state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, targetIdx);
+
+    Object.keys(BIT_DEF).forEach((k) => state.discovered.add(k));
+    state.cash = Math.max(state.cash, cashFloor);
+    state.totalEarned = Math.max(state.totalEarned, state.cash);
+
+    debugUnlockPadsUpTo(targetIdx, opts.maxUpgrades !== false);
+
+    refreshDockLabels();
+    refreshSkillPadLabels();
+    updateHUD();
+    updateGoal();
+
+    if (opts.teleport !== false) {
+      debugTeleportToIsland(lvl);
+    }
+
+    const msg = `[BIT FACTORY DEBUG] Leveled up to LVL ${lvl} (${ISLANDS[targetIdx].name}) | Cash: $${Math.floor(state.cash).toLocaleString()} | Mult: ×${globalMult().toFixed(1)}`;
+    console.log(msg);
+    return msg;
+  }
+
+  function debugMaxLevel(opts = {}) {
+    return debugLevelUp(ISLANDS.length, opts);
+  }
+
+  function debugGiveCash(amount = 1000000) {
+    const amt = Number(amount) || 0;
+    state.cash += amt;
+    if (amt > 0) state.totalEarned += amt;
+    updateHUD();
+    const msg = `[BIT FACTORY DEBUG] Cash is now $${Math.floor(state.cash).toLocaleString()}`;
+    console.log(msg);
+    return msg;
+  }
+
+  window.bitFactoryDebug = {
+    maxLevel: debugMaxLevel,
+    levelUp: debugLevelUp,
+    teleport: debugTeleportToIsland,
+    giveCash: debugGiveCash,
+    boardMech: () => { if (mech.unlocked) { boardMech(); return 'Boarded MK-IV Mech'; } return 'Unlock LVL 8 Mech first (or run maxLevel())'; },
+    boardTitan: () => { if (titan.unlocked) { boardTitan(); return 'Boarded Super Mega Titan'; } return 'Unlock LVL 9 Titan first (or run maxLevel())'; },
+    boardStacker: () => { if (stacker.unlocked) { boardStacker(); return 'Boarded Container Reach-Stacker'; } return 'Unlock LVL 9 Stacker first (or run maxLevel())'; },
+    state,
+    ISLANDS,
+  };
+  window.maxLevel = debugMaxLevel;
+  window.levelUp = debugLevelUp;
+  window.giveCash = debugGiveCash;
+  window.teleport = debugTeleportToIsland;
 
   refreshDockLabels();
   refreshSkillPadLabels();
