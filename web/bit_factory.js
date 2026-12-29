@@ -69,14 +69,17 @@
     setTimeout(() => playTone(783.99, 0.13, 'triangle', 0.12, null, worldPos), 100);
   }
   function sfxGateZero(worldPos = null) { playTone(220, 0.1, 'sawtooth', 0.055, 175, worldPos); }
-  function sfxUnlock() {
-    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13), i * 60));
+  function sfxUnlock(worldPos = null) {
+    if (proximityGain(worldPos) <= 0.025) return;
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13, null, worldPos), i * 60));
   }
-  function sfxContractDone() {
-    [587.33, 739.99, 880, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13), i * 55));
+  function sfxContractDone(worldPos = null) {
+    if (proximityGain(worldPos) <= 0.025) return;
+    [587.33, 739.99, 880, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13, null, worldPos), i * 55));
   }
-  function sfxBridgeOpen() {
-    [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.14), i * 65));
+  function sfxBridgeOpen(worldPos = null) {
+    if (proximityGain(worldPos) <= 0.025) return;
+    [392, 493.88, 587.33, 783.99, 987.77, 1174.66].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.14, null, worldPos), i * 65));
   }
   function sfxMechBoard() {
     playTone(110, 0.22, 'sawtooth', 0.12, 65);
@@ -87,12 +90,14 @@
     playTone(520, 0.16, 'triangle', 0.11, 220);
     setTimeout(() => playTone(160, 0.16, 'sawtooth', 0.08, 95), 90);
   }
-  function sfxSimdBlast() {
-    [261.6, 329.6, 392.0, 523.25, 659.25, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.13), i * 38));
+  function sfxSimdBlast(worldPos = null) {
+    if (proximityGain(worldPos) <= 0.025) return;
+    [261.6, 329.6, 392.0, 523.25, 659.25, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.22, 'triangle', 0.13, null, worldPos), i * 38));
   }
-  function sfxFoghorn() {
-    playTone(74, 0.95, 'sawtooth', 0.14, 68);
-    setTimeout(() => playTone(110, 0.85, 'triangle', 0.11, 102), 40);
+  function sfxFoghorn(worldPos = null) {
+    if (proximityGain(worldPos) <= 0.025) return;
+    playTone(74, 0.95, 'sawtooth', 0.14, 68, worldPos);
+    setTimeout(() => playTone(110, 0.85, 'triangle', 0.11, 102, worldPos), 40);
   }
 
   /* =========================================================================
@@ -1226,6 +1231,7 @@
   }
 
   function spawnFloatText(worldPos, text, color = '#fde047') {
+    if (worldPos && typeof player !== 'undefined' && player && player.pos && Math.hypot(worldPos.x - player.pos.x, worldPos.z - player.pos.z) > 32) return;
     const el = document.createElement('div');
     el.className = 'float-pop';
     el.textContent = text;
@@ -3608,44 +3614,84 @@
     const root = new THREE.Group();
     const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.45 });
     const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.65 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.9 });
     const glassMat  = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.15 });
     const tireMat   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
-    // Rear engine chassis + counterweight
-    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 3.2), yellowMat);
-    body.position.set(0, 1.25, -0.45); body.castShadow = true;
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 1.75), darkMat);
-    cab.position.set(0, 2.55, -0.35); cab.castShadow = true;
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.92, 1.35), glassMat);
-    glass.position.set(0, 2.65, -0.2);
+
+    // Heavy rear engine hood, counterweight & cab
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.38, 3.4), yellowMat);
+    body.position.set(0, 1.28, -0.6); body.castShadow = true;
+    const counterweight = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.15, 0.7), darkMat);
+    counterweight.position.set(0, 1.2, -2.15);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 1.85), darkMat);
+    cab.position.set(0, 2.6, -0.5); cab.castShadow = true;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.95, 1.45), glassMat);
+    glass.position.set(0, 2.7, -0.35);
     const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.28, 8), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.5 }));
-    beacon.position.set(0, 3.42, -0.35);
-    // 4 oversized off-road loader tires
-    const wheelGeo = new THREE.CylinderGeometry(0.76, 0.76, 0.56, 14);
+    beacon.position.set(0, 3.5, -0.5);
+    // Front loader tower mast
+    const towerL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.65, 0.65), yellowMat);
+    towerL.position.set(-0.78, 1.95, 0.72);
+    const towerR = towerL.clone(); towerR.position.x = 0.78;
+
+    // 4 chunky off-road tires
+    const wheelGeo = new THREE.CylinderGeometry(0.82, 0.82, 0.6, 14);
     wheelGeo.rotateZ(Math.PI / 2);
-    [[-1.22, 0.76, 0.85], [1.22, 0.76, 0.85], [-1.22, 0.76, -1.35], [1.22, 0.76, -1.35]].forEach(([wx, wy, wz]) => {
+    [[-1.3, 0.82, 0.78], [1.3, 0.82, 0.78], [-1.3, 0.82, -1.55], [1.3, 0.82, -1.55]].forEach(([wx, wy, wz]) => {
       const w = new THREE.Mesh(wheelGeo, tireMat);
       w.position.set(wx, wy, wz); w.castShadow = true;
       root.add(w);
     });
-    // Articulated front lift boom & wide scooping bucket
+
+    // 1. BOOM (hinged at front tower, twin angled lift arms + hydraulic lift cylinders)
     const boomPivot = new THREE.Group();
-    boomPivot.position.set(0, 1.45, 0.85);
-    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 2.35), yellowMat);
-    armL.position.set(-0.75, 0, 1.15);
-    const armR = armL.clone(); armR.position.x = 0.75;
-    const bucket = new THREE.Group();
-    bucket.position.set(0, -0.35, 2.35);
-    const bBack = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.05, 0.18), darkMat);
-    bBack.position.set(0, 0.35, -0.52);
-    const bFloor = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 1.28), darkMat);
-    bFloor.position.set(0, -0.14, 0.08);
-    const bSideL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 1.24), yellowMat);
-    bSideL.position.set(-1.24, 0.35, 0.06);
-    const bSideR = bSideL.clone(); bSideR.position.x = 1.24;
-    bucket.add(bBack, bFloor, bSideL, bSideR);
-    boomPivot.add(armL, armR, bucket);
-    root.add(body, cab, glass, beacon, boomPivot);
-    return { root, boomPivot, bucket };
+    boomPivot.position.set(0, 2.35, 0.82);
+    const boomL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 2.45), yellowMat);
+    boomL.position.set(-0.76, 0.15, 1.15); boomL.rotation.x = -0.22; boomL.castShadow = true;
+    const boomR = boomL.clone(); boomR.position.x = 0.76;
+    const boomCross = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.28, 0.34), darkMat);
+    boomCross.position.set(0, 0.35, 1.45);
+    const liftCylL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.55, 8), darkMat);
+    liftCylL.position.set(-0.76, -0.35, 0.62); liftCylL.rotation.x = 1.05;
+    const liftRodL = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.2, 8), chromeMat);
+    liftRodL.position.set(-0.76, -0.1, 1.12); liftRodL.rotation.x = 1.05;
+    const liftCylR = liftCylL.clone(); liftCylR.position.x = 0.76;
+    const liftRodR = liftRodL.clone(); liftRodR.position.x = 0.76;
+
+    // 2. STICK / DIPPER ARM (hinged at end of boom + Z-bar crowd hydraulic cylinder)
+    const stickPivot = new THREE.Group();
+    stickPivot.position.set(0, 0.38, 2.28);
+    const stickL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.95, 0.28), yellowMat);
+    stickL.position.set(-0.72, -0.82, 0.28); stickL.rotation.x = -0.35; stickL.castShadow = true;
+    const stickR = stickL.clone(); stickR.position.x = 0.72;
+    const crowdCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.35, 8), darkMat);
+    crowdCyl.position.set(0, 0.28, -0.45); crowdCyl.rotation.x = 1.35;
+    const crowdRod = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 8), chromeMat);
+    crowdRod.position.set(0, 0.18, 0.15); crowdRod.rotation.x = 1.35;
+    const bellcrank = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.95, 0.26), darkMat);
+    bellcrank.position.set(0, -0.25, 0.45); bellcrank.rotation.x = -0.25;
+
+    // 3. ARTICULATED BUCKET (hinged at end of stick + curl linkage + teeth!)
+    const bucketPivot = new THREE.Group();
+    bucketPivot.position.set(0, -1.62, 0.62);
+    const bBack = new THREE.Mesh(new THREE.BoxGeometry(2.75, 1.12, 0.18), darkMat);
+    bBack.position.set(0, 0.42, -0.45); bBack.castShadow = true;
+    const bFloor = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.16, 1.42), darkMat);
+    bFloor.position.set(0, -0.1, 0.18); bFloor.castShadow = true;
+    const bSideL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.12, 1.38), yellowMat);
+    bSideL.position.set(-1.32, 0.42, 0.15);
+    const bSideR = bSideL.clone(); bSideR.position.x = 1.32;
+    // Bucket teeth along cutting lip
+    for (let t = -2; t <= 2; t++) {
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.36), chromeMat);
+      tooth.position.set(t * 0.56, -0.12, 0.98);
+      bucketPivot.add(tooth);
+    }
+    bucketPivot.add(bBack, bFloor, bSideL, bSideR);
+    stickPivot.add(stickL, stickR, crowdCyl, crowdRod, bellcrank, bucketPivot);
+    boomPivot.add(boomL, boomR, boomCross, liftCylL, liftRodL, liftCylR, liftRodR, stickPivot);
+    root.add(body, counterweight, cab, glass, beacon, towerL, towerR, boomPivot);
+    return { root, boomPivot, stickPivot, bucket: bucketPivot };
   }
 
   const loader = {
@@ -3720,7 +3766,8 @@
     { type: 'not',    name: '~NOT GATE',      cost: 2500, color: 0xc084fc, hex: '#c084fc', desc: 'Flips scrap/0 (0, and0, xor0) → 1, or 1 → 0.' },
     { type: 'shl',    name: 'BIT-SHIFTER <<1', cost: 3500, color: 0xf59e0b, hex: '#f59e0b', desc: 'Doubles power-of-2 (1→2→4→8→…→1024). Chain shifters for huge numbers!' },
     { type: 'shr',    name: 'BIT-SHIFTER >>1', cost: 3000, color: 0xf472b6, hex: '#f472b6', desc: 'Halves power-of-2 (1024→255→128→…→1) if you overshot a bay.' },
-    { type: 'sorter', name: 'BAY SORTER (IF)', cost: 4500, color: 0x2dd4bf, hex: '#2dd4bf', desc: 'Checks IF (bay needs block) and launches matching blocks into the Laydown Yard!' },
+    { type: 'tdivert', name: 'T-DIVERTER BELT', cost: 4000, color: 0x2dd4bf, hex: '#2dd4bf', desc: 'T-section conveyor that diverts matching blocks onto a side tray for you or a Minion to place into bays!' },
+    { type: 'minion',  name: 'SORTING MINION',  cost: 12000, color: 0x34d399, hex: '#34d399', desc: 'Hires an autonomous yard minion that picks up blocks from T-Diverter trays and places them into Laydown Bays!' },
   ];
 
   const reclaim = {
@@ -3733,7 +3780,8 @@
     lineItems: [],      // Blocks currently riding along Slots 0..5
     spoilItems: [],     // Unsorted blocks dumped in the Spoil Pit
     slots: [],          // 6 snap slots between Funnel Stacker and Spoil Pit
-    modules: [],        // Pushable wheeled sorting modules bought from Shop
+    modules: [],        // Modular sorting pieces snapped into Slots 0..5
+    minions: [],        // Hired Sorting Minions carrying blocks from T-Diverter trays -> Laydown Bays
     feedTimer: 0,
     pileSeeded: false,
     shopCooldown: 0,
@@ -3858,8 +3906,19 @@
     const beltTop = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.12, 1.75), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }));
     beltTop.position.y = 0.58;
     g.add(base, rim, beltTop);
-    if (type !== 'belt') {
-      // Overhead gate arch for ~NOT, <<1, >>1, IF SORT
+    if (type === 'tdivert') {
+      // T-section conveyor spur branching south (+Z) into a pickup tray!
+      const spur = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.36, 3.6), darkMat);
+      spur.position.set(0, 0.28, 2.75); spur.castShadow = true;
+      const spurRim = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 3.7), colMat);
+      spurRim.position.set(0, 0.5, 2.75);
+      const trayPad = new THREE.Mesh(new THREE.CylinderGeometry(1.35, 1.45, 0.12, 16), colMat);
+      trayPad.position.set(0, 0.08, 4.9);
+      const pusher = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.45, 0.22), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+      pusher.position.set(0, 0.85, -0.75);
+      g.add(spur, spurRim, trayPad, pusher);
+    } else if (type !== 'belt') {
+      // Overhead gate arch for ~NOT, <<1, >>1
       const archL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.85, 0.32), colMat);
       archL.position.set(0, 1.4, -1.05);
       const archR = archL.clone(); archR.position.z = 1.05;
@@ -3872,7 +3931,7 @@
     g.position.set(px, 0, pz);
     scene.add(g);
 
-    const shortTag = type === 'belt' ? 'BELT' : type === 'not' ? '~NOT' : type === 'shl' ? '<< 1 (×2)' : type === 'shr' ? '>> 1 (÷2)' : 'IF SORT';
+    const shortTag = type === 'belt' ? 'BELT' : type === 'not' ? '~NOT' : type === 'shl' ? '<< 1 (×2)' : type === 'shr' ? '>> 1 (÷2)' : 'T-DIVERT';
     const lbl = createWorldLabel(
       new THREE.Vector3(px, type === 'belt' ? 1.8 : 3.2, pz),
       shortTag,
@@ -3885,6 +3944,7 @@
       pos: new THREE.Vector3(px, 0, pz),
       slotIdx: snapSlotIdx,
       unsnapCooldown: 0,
+      divertItems: [],
     };
     if (snapSlotIdx >= 0) reclaim.slots[snapSlotIdx].module = mod;
     reclaim.modules.push(mod);
@@ -3971,11 +4031,11 @@
       reclaim.slots.push({ idx: s, pos: new THREE.Vector3(sx, 0, sz), frame, module: null });
     }
 
-    // Starter Line Setup: Pre-snap 1 BELT in Slot 0 and spawn 3 free starter modules right beside the slots ready to push in!
-    spawnPushableModule('belt', 0, 0, 0);
-    spawnPushableModule('not',    bcx + 1.9, bcz - 6.2, -1);
-    spawnPushableModule('shl',    bcx - 2.7, bcz - 6.2, -1);
-    spawnPushableModule('sorter', bcx - 11.9, bcz - 6.2, -1);
+    // Starter Line Setup: BELT -> ~NOT -> <<1 -> T-DIVERT (edit anytime in Full-Screen Drag-and-Drop Builder!)
+    spawnPushableModule('belt',    0, 0, 0);
+    spawnPushableModule('not',     0, 0, 1);
+    spawnPushableModule('shl',     0, 0, 2);
+    spawnPushableModule('tdivert', 0, 0, 3);
 
     // Spoil Pit at West End of Sorting Line
     const pitGroup = new THREE.Group();
@@ -4081,39 +4141,189 @@
     });
   }
 
-  // Wire Yard Equipment Shop Modal UI
+  // Full-Screen Drag-and-Drop Sorting Line Builder UI
   const btnYardShop = document.getElementById('btn-yard-shop');
   const shopBackdropEl = document.getElementById('shop-backdrop');
   const shopGridEl = document.getElementById('shop-grid');
+  const builderPipelineEl = document.getElementById('builder-pipeline');
+  const builderCashEl = document.getElementById('builder-cash-val');
   const btnCloseShop = document.getElementById('btn-close-shop');
   const btnClearLine = document.getElementById('btn-clear-line');
+  let selectedBuilderType = null;
 
-  function openYardShop() {
-    if (!shopBackdropEl || !shopGridEl) return;
+  function removeModuleFromSlot(slotIdx) {
+    const slot = reclaim.slots[slotIdx];
+    if (!slot || !slot.module) return;
+    const m = slot.module;
+    slot.module = null;
+    if (m.divertItems) {
+      while (m.divertItems.length) {
+        const di = m.divertItems.pop();
+        if (di && di.mesh) scene.remove(di.mesh);
+      }
+    }
+    scene.remove(m.group);
+    if (m.label && m.label.el) m.label.el.remove();
+    const wIdx = worldLabels.indexOf(m.label);
+    if (wIdx >= 0) worldLabels.splice(wIdx, 1);
+    const mIdx = reclaim.modules.indexOf(m);
+    if (mIdx >= 0) reclaim.modules.splice(mIdx, 1);
+  }
+
+  function installModuleInSlot(slotIdx, type, chargeCash = true) {
+    const def = MODULE_SHOP_DEFS.find((d) => d.type === type);
+    if (!def) return;
+    if (chargeCash) {
+      if (state.cash < def.cost) {
+        sfxGateZero();
+        return;
+      }
+      state.cash -= def.cost;
+    }
+    removeModuleFromSlot(slotIdx);
+    spawnPushableModule(type, 0, 0, slotIdx);
+    sfxUnlock();
+    updateHUD();
+    renderBuilderUI();
+  }
+
+  function hireReclaimMinion() {
+    const def = MODULE_SHOP_DEFS.find((d) => d.type === 'minion');
+    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+    state.cash -= def.cost;
+    const idx = reclaim.minions.length;
+    const sx = bonusIsland.cx - 2 + (idx % 4) * 3.5;
+    const sz = bonusIsland.cz + 1.5;
+    const ch = createRobot({ bodyColor: 0x14b8a6, trimColor: 0x0f766e, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.96 });
+    ch.root.position.set(sx, 0, sz);
+    scene.add(ch.root);
+    reclaim.minions.push({ char: ch, pos: new THREE.Vector3(sx, 0, sz), rotY: 0, walkCycle: 0, carry: null, carryMesh: null, targetBay: null });
+    sfxUnlock();
+    spawnFloatText(new THREE.Vector3(sx, 3.0, sz), 'SORTING MINION HIRED!', '#34d399');
+    updateHUD();
+    renderBuilderUI();
+  }
+
+  function renderBuilderUI() {
+    if (!builderPipelineEl || !shopGridEl) return;
+    if (builderCashEl) builderCashEl.textContent = Math.floor(state.cash).toLocaleString();
+
+    builderPipelineEl.replaceChildren();
+    const mkNode = (title, sub) => {
+      const d = document.createElement('div');
+      d.className = 'pipe-node';
+      d.innerHTML = `<strong>${title}</strong><span>${sub}</span>`;
+      return d;
+    };
+    const mkArrow = () => {
+      const a = document.createElement('div');
+      a.className = 'pipe-arrow';
+      a.textContent = '➔';
+      return a;
+    };
+
+    builderPipelineEl.appendChild(mkNode('GIANT PILE', `${reclaim.pileItems.length} blocks`));
+    builderPipelineEl.appendChild(mkArrow());
+    builderPipelineEl.appendChild(mkNode('FUNNEL', `${reclaim.funnelQueue.length} queued`));
+
+    reclaim.slots.forEach((slot) => {
+      builderPipelineEl.appendChild(mkArrow());
+      const el = document.createElement('div');
+      el.className = 'pipe-slot' + (slot.module ? ' filled' : '');
+      const modDef = slot.module ? MODULE_SHOP_DEFS.find((d) => d.type === slot.module.type) : null;
+      const idxSpan = document.createElement('div');
+      idxSpan.className = 'slot-idx';
+      idxSpan.textContent = `SLOT ${slot.idx + 1}`;
+      const modSpan = document.createElement('div');
+      modSpan.className = 'slot-mod';
+      modSpan.textContent = modDef ? modDef.name : '+ DROP HERE';
+      const subSpan = document.createElement('div');
+      subSpan.className = 'slot-sub';
+      subSpan.textContent = slot.module ? (slot.module.type === 'tdivert' ? 'Diverts to side tray' : 'Active on line') : 'Empty gap → Spoil Pit';
+      el.appendChild(idxSpan);
+      el.appendChild(modSpan);
+      el.appendChild(subSpan);
+
+      if (slot.module) {
+        el.draggable = true;
+        el.addEventListener('dragstart', (ev) => {
+          ev.dataTransfer.setData('text/plain', `slot:${slot.idx}`);
+        });
+        const rm = document.createElement('button');
+        rm.type = 'button';
+        rm.className = 'slot-rm';
+        rm.textContent = '×';
+        rm.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          removeModuleFromSlot(slot.idx);
+          sfxMuxClick();
+          renderBuilderUI();
+        });
+        el.appendChild(rm);
+      }
+
+      el.addEventListener('dragover', (ev) => { ev.preventDefault(); el.classList.add('drag-over'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', (ev) => {
+        ev.preventDefault();
+        el.classList.remove('drag-over');
+        const payload = ev.dataTransfer.getData('text/plain') || '';
+        if (payload.startsWith('type:')) {
+          installModuleInSlot(slot.idx, payload.slice(5), true);
+        } else if (payload.startsWith('slot:')) {
+          const fromIdx = Number(payload.slice(5));
+          if (!Number.isNaN(fromIdx) && fromIdx !== slot.idx && reclaim.slots[fromIdx] && reclaim.slots[fromIdx].module) {
+            const fromType = reclaim.slots[fromIdx].module.type;
+            const toType = slot.module ? slot.module.type : null;
+            removeModuleFromSlot(fromIdx);
+            removeModuleFromSlot(slot.idx);
+            spawnPushableModule(fromType, 0, 0, slot.idx);
+            if (toType) spawnPushableModule(toType, 0, 0, fromIdx);
+            sfxMuxClick();
+            renderBuilderUI();
+          }
+        }
+      });
+      el.addEventListener('click', () => {
+        if (selectedBuilderType) {
+          installModuleInSlot(slot.idx, selectedBuilderType, true);
+          selectedBuilderType = null;
+        }
+      });
+      builderPipelineEl.appendChild(el);
+    });
+
+    builderPipelineEl.appendChild(mkArrow());
+    builderPipelineEl.appendChild(mkNode('SPOIL PIT', `${reclaim.spoilItems.length} ↺ Grab-Arm`));
+
+    // Render Draggable Component Palette
     shopGridEl.replaceChildren();
     MODULE_SHOP_DEFS.forEach((item) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'shop-item';
-      btn.innerHTML = `<strong>${item.name}</strong><span>${item.desc}</span><div class="shop-price">$${item.cost.toLocaleString()}</div>`;
-      btn.addEventListener('click', () => {
-        if (state.cash < item.cost) {
-          sfxGateZero();
-          spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `NEED $${item.cost.toLocaleString()}!`, '#f87171');
-          return;
-        }
-        state.cash -= item.cost;
-        const offsetIdx = reclaim.modules.length % 5;
-        const sx = bonusIsland.cx + 2.0 - offsetIdx * 4.2;
-        const sz = bonusIsland.cz - 3.5;
-        spawnPushableModule(item.type, sx, sz, -1);
-        sfxUnlock();
-        spawnFloatText(new THREE.Vector3(sx, 2.8, sz), `${item.name} SPAWNED! PUSH INTO A SLOT!`, item.hex);
-        updateHUD();
-        shopBackdropEl.classList.remove('open');
-      });
-      shopGridEl.appendChild(btn);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'shop-item' + (selectedBuilderType === item.type ? ' selected' : '');
+      const extra = item.type === 'minion' ? ` (${reclaim.minions.length} active)` : '';
+      card.innerHTML = `<strong>${item.name}${extra}</strong><span>${item.desc}</span><div class="shop-price">$${item.cost.toLocaleString()}</div>`;
+      if (item.type === 'minion') {
+        card.addEventListener('click', hireReclaimMinion);
+      } else {
+        card.draggable = true;
+        card.addEventListener('dragstart', (ev) => {
+          ev.dataTransfer.setData('text/plain', `type:${item.type}`);
+        });
+        card.addEventListener('click', () => {
+          selectedBuilderType = selectedBuilderType === item.type ? null : item.type;
+          renderBuilderUI();
+        });
+      }
+      shopGridEl.appendChild(card);
     });
+  }
+
+  function openYardShop() {
+    if (!shopBackdropEl) return;
+    selectedBuilderType = null;
+    renderBuilderUI();
     shopBackdropEl.classList.add('open');
   }
 
@@ -4121,19 +4331,9 @@
   if (btnCloseShop) btnCloseShop.addEventListener('click', () => shopBackdropEl.classList.remove('open'));
   if (btnClearLine) {
     btnClearLine.addEventListener('click', () => {
-      reclaim.slots.forEach((s) => {
-        if (s.module) {
-          const m = s.module;
-          s.module = null;
-          m.slotIdx = -1;
-          m.pos.z = bonusIsland.cz - 5.2;
-          m.group.position.copy(m.pos);
-          m.label.pos.set(m.pos.x, m.type === 'belt' ? 1.8 : 3.2, m.pos.z);
-          m.label.sNode.textContent = 'PUSH INTO SLOT!';
-        }
-      });
+      reclaim.slots.forEach((s) => removeModuleFromSlot(s.idx));
       sfxMuxClick();
-      shopBackdropEl.classList.remove('open');
+      renderBuilderUI();
     });
   }
 
@@ -4426,12 +4626,12 @@
           if (veh && veh.state === 'docked') {
             veh.state = 'departing';
             veh.animT = 0;
-            sfxLaunch();
+            sfxLaunch(dock.pos);
             spawnFloatText(new THREE.Vector3(dock.pos.x, 3.6, dock.pos.z + 3.5), `${VEHICLE_LABELS[dock.vehicleType] || 'CARGO'} DEPARTING!`, '#38bdf8');
           }
           isl.contractIdx += 1;
           isl.contractProg = 0;
-          sfxContractDone();
+          sfxContractDone(dock.pos);
           if (isl.contractIdx >= isl.contracts.length) {
             isl.mastered = true;
             const brPad = unlockPads.find((u) => u.requiresMastery === isl.id);
@@ -4613,7 +4813,7 @@
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     ensureAudio();
-    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted)) ejectActiveVehicle();
+    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted || loader.piloted)) ejectActiveVehicle();
   });
   window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
@@ -5066,6 +5266,20 @@
           }
           mod.group.position.copy(mod.pos);
           mod.label.pos.set(mod.pos.x, mod.type === 'belt' ? 1.8 : 3.2, mod.pos.z);
+        }
+      }
+
+      // Player on foot picks up blocks diverted onto any T-Diverter side pickup tray!
+      if (!loader.piloted && canPick && stackWeight(actor) < cap) {
+        for (const mod of reclaim.modules) {
+          if (mod.type !== 'tdivert' || !mod.divertItems || mod.divertItems.length === 0) continue;
+          const trayPos = { x: mod.pos.x, z: mod.pos.z + 4.9 };
+          if (dist2D(actor.pos, trayPos) < 2.6 + reachBonus) {
+            if (takeOutputTray(mod.divertItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
+              actor.pickupCooldown = 0.14;
+              break;
+            }
+          }
         }
       }
 
@@ -5698,7 +5912,7 @@
           m.procTimer = 0; m.model.piston.position.y = 1.82;
           const b = bitVal(m.inQueue.shift());
           pushOutputTray(m.outItems, b === 0 ? 'not1' : 'not0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
-          sfxGateOk();
+          sfxGateOk(m.pos);
           recordRule(b === 0 ? 'NOT_0' : 'NOT_1', new THREE.Vector3(m.pos.x, 2.3, m.pos.z), `NOT ${b} → ${b ? 0 : 1}`, '#34d399');
         }
       } else if (m.type === 'and' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
@@ -5710,7 +5924,7 @@
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a & b;
           pushOutputTray(m.outItems, res ? 'and1' : 'and0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
-          if (res) sfxGateOk(); else sfxGateZero();
+          if (res) sfxGateOk(m.pos); else sfxGateZero(m.pos);
           const rk = `AND_${a}${b}`;
           const msg = res ? '1 & 1 = 1! (BOTH 1)' : `${a} & ${b} = 0 (NEED TWO 1s!)`;
           if (LOGIC_RULES.some((r) => r.id === rk)) recordRule(rk, new THREE.Vector3(m.pos.x, 2.4, m.pos.z), msg, res ? '#fde047' : '#f87171');
@@ -5725,7 +5939,7 @@
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a ^ b;
           pushOutputTray(m.outItems, res ? 'xor1' : 'xor0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
-          if (res) sfxGateOk(); else sfxGateZero();
+          if (res) sfxGateOk(m.pos); else sfxGateZero(m.pos);
           const msg = res ? `${a} ^ ${b} = 1! (DIFFERENT!)` : `${a} ^ ${b} = 0 (SAME = 0!)`;
           recordRule(a !== b ? 'XOR_01' : 'XOR_11', new THREE.Vector3(m.pos.x, 2.4, m.pos.z), msg, res ? '#e9d5ff' : '#f87171');
         }
@@ -5738,8 +5952,8 @@
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const sum = a + b;
           pushOutputTray(m.outItems, sum === 2 ? 'num2' : sum === 1 ? '1' : '0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
-          if (sum === 2) { sfxGateOk(); recordRule('ADD_11', new THREE.Vector3(m.pos.x, 2.5, m.pos.z), '1 + 1 = 2 (10₂)!', '#fb923c'); }
-          else { sfxGateZero(); spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} + ${b} = ${sum}`, '#cbd5e1'); }
+          if (sum === 2) { sfxGateOk(m.pos); recordRule('ADD_11', new THREE.Vector3(m.pos.x, 2.5, m.pos.z), '1 + 1 = 2 (10₂)!', '#fb923c'); }
+          else { sfxGateZero(m.pos); spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} + ${b} = ${sum}`, '#cbd5e1'); }
         }
       } else if (m.type === 'shift') {
         if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
@@ -5758,7 +5972,7 @@
             const e = map[inp];
             if (e) {
               pushOutputTray(m.outItems, e.next, new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
-              sfxGateOk();
+              sfxGateOk(m.pos);
               if (e.rule) recordRule(e.rule, new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
               else spawnFloatText(new THREE.Vector3(m.pos.x, 2.5, m.pos.z), e.txt, e.col);
             }
@@ -5787,7 +6001,7 @@
           if (pkgKind) {
             m.procTimer = 0;
             m.model.kick = 1.0;
-            sfxLaunch();
+            sfxLaunch(m.pos);
             const tgt = m.targetMachineId ? machines.find((k) => k.id === m.targetMachineId && k.unlocked) : null;
             const alt = m.altTargetMachineId ? machines.find((k) => k.id === m.altTargetMachineId && k.unlocked) : null;
 
@@ -5833,12 +6047,12 @@
               m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
               if (BIT_DEF[a].num >= 64 && BIT_DEF[b].num >= 64) {
                 pushOutputTray(m.outItems, 'byte', new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.4);
-                sfxUnlock();
+                sfxUnlock(m.pos);
                 recordRule('BYTE_FF', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '64 + 64 → PACKED 255 BYTE!', '#fde047');
               } else {
                 // Misfire: under-shifted input rejected!
                 pushOutputTray(m.outItems, BIT_DEF[a].num < 64 ? a : b, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.0);
-                sfxGateZero();
+                sfxGateZero(m.pos);
                 spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'MISFIRE! NEED 64 IN BOTH LANES FOR 255!', '#f87171');
               }
             }
@@ -5856,12 +6070,12 @@
               if (valNum < 16) {
                 // Unshifted 8 rejected!
                 pushOutputTray(m.outItems, chosen, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.0);
-                sfxGateZero();
+                sfxGateZero(m.pos);
                 spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SHIFT 8 → 16 FIRST BEFORE MUX!', '#f87171');
               } else {
                 const outKind = m.muxSel === 0 ? 'mux0' : 'mux1';
                 pushOutputTray(m.outItems, outKind, new THREE.Vector3(m.pos.x, 1.7, m.pos.z), m.outPos, 2.4);
-                sfxUnlock();
+                sfxUnlock(m.pos);
                 if (m.muxSel === 0) recordRule('MUX_SEL0', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SEL=0 → ROUTED D0 (SKY 128)!', '#38bdf8');
                 else recordRule('MUX_SEL1', new THREE.Vector3(m.pos.x, 2.9, m.pos.z), 'SEL=1 → ROUTED D1 (ROSE 128)!', '#f472b6');
               }
@@ -5881,11 +6095,11 @@
             : (a === 'byte' && b === 'byte');
           if (valid) {
             pushOutputTray(m.outItems, 'kb', new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
-            sfxBridgeOpen();
+            sfxBridgeOpen(m.pos);
             recordRule('KB_1024', new THREE.Vector3(m.pos.x, 2.7, m.pos.z), '1KB = 1024 (2¹⁰)!', '#22d3ee');
           } else {
             pushOutputTray(m.outItems, a, new THREE.Vector3(m.pos.x, 1.5, m.pos.z), m.outPos);
-            sfxGateZero();
+            sfxGateZero(m.pos);
             spawnFloatText(new THREE.Vector3(m.pos.x, 2.7, m.pos.z), wantsMixed32_64 ? 'WRONG PAIR! NEED 32 + 64!' : 'WRONG PAIR! NEED 255 + 255!', '#f87171');
           }
         }
@@ -5902,7 +6116,7 @@
             m.simdLanes = [null, null, null, null];
             m.labelSimdFeed.sNode.textContent = 'Loaded 0/4 Lanes';
             pushOutputTray(m.outItems, 'vec4', new THREE.Vector3(m.pos.x, 2.4, m.pos.z), m.outPos, 3.6);
-            sfxSimdBlast();
+            sfxSimdBlast(m.pos);
             recordRule('SIMD_4X', new THREE.Vector3(m.pos.x, 3.6, m.pos.z), 'SIMD: 4 LANES IN 1 CYCLE!', '#f43f5e');
           }
         }
@@ -6492,8 +6706,15 @@
       loader.rotY = player.rotY;
       loader.model.root.position.copy(loader.pos);
       loader.model.root.rotation.y = loader.rotY;
-      const targetBoom = loader.bucketItems.length > 0 ? -0.28 : 0.08;
-      loader.model.boomPivot.rotation.x += (targetBoom - loader.model.boomPivot.rotation.x) * Math.min(1, dt * 8);
+      const nearFunnel = dist2D(loader.pos, reclaim.funnelPos) < 6.4;
+      const nearPile = dist2D(loader.pos, reclaim.pilePos) < 7.0;
+      const hasLoad = loader.bucketItems.length > 0;
+      const targetBoom   = nearFunnel && hasLoad ? -0.58 : hasLoad ? -0.34 : nearPile ? 0.18 : 0.04;
+      const targetStick  = nearFunnel && hasLoad ?  0.32 : hasLoad ? -0.18 : nearPile ? 0.25 : 0.0;
+      const targetBucket = nearFunnel && hasLoad ?  0.85 : hasLoad ? -0.45 : nearPile ? 0.15 : -0.08;
+      loader.model.boomPivot.rotation.x  += (targetBoom   - loader.model.boomPivot.rotation.x)  * Math.min(1, dt * 7.5);
+      loader.model.stickPivot.rotation.x += (targetStick  - loader.model.stickPivot.rotation.x) * Math.min(1, dt * 7.5);
+      loader.model.bucket.rotation.x     += (targetBucket - loader.model.bucket.rotation.x)     * Math.min(1, dt * 8.5);
     }
     if (ISLANDS[9].unlocked) {
       if (!reclaim.pileSeeded) seedGiantPile();
@@ -6651,13 +6872,16 @@
             break;
           }
           const mType = slot.module.type;
-          if (mType === 'sorter') {
+          if (mType === 'tdivert') {
             const bay = findReclaimBayForKind(it.kind);
-            if (bay) {
+            if (bay && slot.module.divertItems.length < 8) {
+              // T-section diverts matching block down the side spur onto the pickup tray for you or a Minion!
               const fromP = it.mesh.position.clone();
+              const trayPos = new THREE.Vector3(slot.pos.x, 0, slot.pos.z + 4.9);
               scene.remove(it.mesh);
               reclaim.lineItems.splice(i, 1);
-              depositIntoReclaimBay(bay, it.kind, fromP);
+              pushOutputTray(slot.module.divertItems, it.kind, fromP, trayPos, 1.35);
+              sfxMuxClick(slot.pos);
               dumpedToSpoil = false;
               it._sorted = true;
               break;
@@ -6755,6 +6979,53 @@
       const cLen = Math.max(0.6, Math.abs(gc.clawY));
       gc.cable.scale.y = cLen / 1.8;
       gc.cable.position.y = -cLen / 2;
+    }
+
+    // 4. Hired Sorting Minions: pick up diverted blocks from T-Diverter trays -> carry to matching Laydown Yard Bays!
+    for (const mn of reclaim.minions) {
+      if (!mn.carry) {
+        let bestMod = null, bestIdx = -1;
+        for (const mod of reclaim.modules) {
+          if (mod.type !== 'tdivert' || !mod.divertItems || mod.divertItems.length === 0) continue;
+          const idx = mod.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind));
+          if (idx >= 0) { bestMod = mod; bestIdx = idx; break; }
+        }
+        if (bestMod) {
+          const trayPos = { x: bestMod.pos.x, z: bestMod.pos.z + 4.9 };
+          const d = dist2D(mn.pos, trayPos);
+          if (d > 1.5) {
+            const ang = Math.atan2(trayPos.x - mn.pos.x, trayPos.z - mn.pos.z);
+            mn.pos.x += Math.sin(ang) * 7.2 * dt;
+            mn.pos.z += Math.cos(ang) * 7.2 * dt;
+            mn.rotY = ang;
+            mn.walkCycle += dt * 12;
+          } else {
+            const e = bestMod.divertItems.splice(bestIdx, 1)[0];
+            scene.remove(e.mesh);
+            mn.carry = e.kind;
+            mn.targetBay = findReclaimBayForKind(e.kind);
+            mn.carryMesh = createBitMesh(e.kind);
+            scene.add(mn.carryMesh);
+          }
+        }
+      } else if (mn.targetBay) {
+        const d = dist2D(mn.pos, mn.targetBay.pos);
+        if (d > 1.8) {
+          const ang = Math.atan2(mn.targetBay.pos.x - mn.pos.x, mn.targetBay.pos.z - mn.pos.z);
+          mn.pos.x += Math.sin(ang) * 7.2 * dt;
+          mn.pos.z += Math.cos(ang) * 7.2 * dt;
+          mn.rotY = ang;
+          mn.walkCycle += dt * 12;
+        } else {
+          if (mn.carryMesh) { scene.remove(mn.carryMesh); mn.carryMesh = null; }
+          depositIntoReclaimBay(mn.targetBay, mn.carry, new THREE.Vector3(mn.pos.x, 1.6, mn.pos.z));
+          mn.carry = null;
+          mn.targetBay = null;
+        }
+      }
+      mn.char.root.position.copy(mn.pos);
+      mn.char.root.rotation.y = mn.rotY;
+      if (mn.carryMesh) mn.carryMesh.position.set(mn.pos.x, 2.0, mn.pos.z);
     }
   }
 
