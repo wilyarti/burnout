@@ -1,9 +1,10 @@
 // Unified Cloud Auth (ch-authd BFF) + Manifest-Diff Save Sync + Re-Authed Reset + Stats API client.
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
-import { ALL_PROGRESS_KEYS, loadKey, removeKeys, setProfile } from './storage.js';
+import { ALL_PROGRESS_KEYS, loadKey, removeKeys, setProfile } from './storage.js?v=20261229.337';
 
 const MANIFEST_STORAGE_KEY = 'burnout_sync_manifest_v1';
+const LAST_USER_ID_KEY = 'burnout_last_cloud_uid_v1';
 const PULL_THROTTLE_MS = 60_000;
 const PUSH_COOLDOWN_MS = 5_000;
 
@@ -121,8 +122,26 @@ function clearManifest() {
   } catch {}
 }
 
+function wipeLocalProgressForSwitch() {
+  for (const key of ALL_PROGRESS_KEYS) {
+    try { localStorage.removeItem(key); } catch {}
+  }
+  removeKeys(ALL_PROGRESS_KEYS).catch(() => {});
+}
+
 function ensureManifestForUser(userId) {
   const m = readManifest();
+  let prevUid = m.userId || 0;
+  try {
+    const storedUid = Number(localStorage.getItem(LAST_USER_ID_KEY) || 0);
+    if (storedUid > 0) prevUid = storedUid;
+  } catch {}
+  if (prevUid > 0 && prevUid !== userId) {
+    // Switching accounts on the same browser: clear previous user's local saves
+    // before pulling the new user's cloud saves so progress never bleeds across accounts.
+    wipeLocalProgressForSwitch();
+  }
+  try { localStorage.setItem(LAST_USER_ID_KEY, String(userId)); } catch {}
   if (m.userId !== userId) {
     const fresh = { userId, etag: '', lastPullAt: 0, lastPushAt: 0, keys: {} };
     writeManifest(fresh);
@@ -214,6 +233,9 @@ export async function authLogout() {
   await apiFetch('/api/auth/logout', { method: 'POST', body: '{}' });
   cachedUser = null;
   clearManifest();
+  try { localStorage.removeItem(LAST_USER_ID_KEY); } catch {}
+  await removeKeys(ALL_PROGRESS_KEYS);
+  broadcastSync({ type: 'reset', keys: ALL_PROGRESS_KEYS });
 }
 
 // Compute only keys whose localStorage value changed since last confirmed sync.
