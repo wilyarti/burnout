@@ -3,7 +3,7 @@
 // Zero innerHTML, zero inline styles (strict CSP). All state, VM execution & verification live in core/mem_tree.c.
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
 import { createCourseModal, loadDoneChapters } from './refresh_course_modal.js?v=20261227.312';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261229.336';
 import { saveKey } from './storage.js?v=20261217.121';
 import { queueCloudSave } from './cloud_auth.js?v=20261228.329';
 import { recordLevelUnlock, markGameCompleted } from './bayes_engine.js?v=20261226.300';

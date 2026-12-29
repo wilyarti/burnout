@@ -6,11 +6,11 @@ import { createLockin, LATCH_DETAIL } from './lockin.js?v=20261215.38';
 import { createRefreshMusic } from './music.js?v=20261215.38';
 import { createRefreshLibraryUI } from './refresh_lib_ui.js?v=20261228.326';
 import { createRefreshWorkspace } from './refresh_workspace.js?v=20261229.335';
-import { createMemTreeController } from './refresh_memtree.js?v=20261229.334';
+import { createMemTreeController } from './refresh_memtree.js?v=20261229.336';
 import { createAdvLabController } from './refresh_adv_lab.js?v=20261229.335';
 import { queueCloudSave, getCloudUser, listCodeHistory, saveCodeSnapshot, updateCodeSnapshot, deleteCodeSnapshot } from './cloud_auth.js?v=20261228.329';
 import { makeOpIcon } from './op_icons.js?v=20261217.104';
-import { mountAsmCanvas } from './lib/asm_env.js?v=20261227.318';
+import { mountAsmCanvas } from './lib/asm_env.js?v=20261229.336';
 import { createRegisterMastery, renderRegisterMasteryPanel, REG_MASTERY_KEY } from './reg_mastery.js?v=20261216.50';
 import { createTelemetryRuntime, createAiBridge, mountAiPanel } from './telemetry.js?v=20261227.311';
 import { initCoachUI } from './coach_tutor.js?v=20261216.50';
@@ -381,6 +381,7 @@ const stepVfx = [];
 let stepPill = null;
 let cycleClearAnim = null;
 let cycleClearHoldUntil = 0;
+let cycleClearAutoStop = false;
 let camFollowEasing = false;
 let animPumpId = 0;
 
@@ -391,6 +392,7 @@ function clearStepAnims() {
   stepPill = null;
   cycleClearAnim = null;
   cycleClearHoldUntil = 0;
+  cycleClearAutoStop = false;
 }
 
 function hasActiveCanvasAnim(nowTs) {
@@ -906,8 +908,9 @@ function stepDroneTick(nowTs = performance.now(), isManualStep = false) {
     const cNum = Math.max(1, (ex.rf_cycle_num ? ex.rf_cycle_num() : 2) - 1);
     cycleClearAnim = { startTs: nowTs, payout, eff, ticks: cTicks, num: cNum };
     cycleClearHoldUntil = nowTs + 1500;
+    cycleClearAutoStop = true;
     triggerBotAnim(5, 2000, nowTs);
-    showBanner(`✅ Full Refresh #${cNum}! ${eff}% eff (${cTicks}t) → +${payout} B`, true);
+    showBanner(`✅ Full Refresh #${cNum}! ${eff}% eff (${cTicks}t) → +${payout} B · All tiles active — bot paused`, true);
   }
   const x1 = ex.rf_drone_x(), y1 = ex.rf_drone_y();
   const dud1 = ex.rf_dud_hits ? ex.rf_dud_hits() : 0;
@@ -1324,6 +1327,8 @@ function startRun() {
     return;
   }
   if (ex.rf_status() !== 0) { ex.rf_farm_apply(); droneStepCount = 0; }
+  cycleClearAutoStop = false;
+  cycleClearHoldUntil = 0;
   running = true;
   if (music) music.setRunning(true);
   lastStepAt = 0;
@@ -1406,6 +1411,15 @@ function runLoop(ts) {
       if (memTree) memTree.syncExternalBytes(true);
     }
     renderAll(ts);
+    if (cycleClearAutoStop) {
+      cycleClearAutoStop = false;
+      cycleClearHoldUntil = 0;
+      stopRun();
+      ensureAnimPump();
+      saveProgress();
+      if (memTree) memTree.syncExternalBytes(true);
+      return;
+    }
     if (st !== 0) {
       stopRun();
       saveProgress();
