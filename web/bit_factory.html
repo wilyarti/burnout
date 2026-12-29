@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261229.412">
-  <script defer src="lib/three.min.js?v=20261229.412"></script>
-  <script defer src="bit_factory.js?v=20261229.412"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.413">
+  <script defer src="lib/three.min.js?v=20261229.413"></script>
+  <script defer src="bit_factory.js?v=20261229.413"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -19,7 +19,7 @@
     <div id="hud-chrome">
       <div id="hud-top">
         <div class="hud-group">
-          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.412">← Games</a>
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.413">← Games</a>
           <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
@@ -29,6 +29,7 @@
           </button>
         </div>
         <div class="hud-group">
+          <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🛒 YARD SHOP</button>
           <button id="trophy-pill" class="hud-btn trophy-btn" type="button" hidden>🏆 MASTER</button>
           <button id="btn-eject-mech" class="hud-btn mech-btn" type="button">EJECT MECH [E]</button>
           <button id="btn-log" class="hud-btn accent" type="button">Codex <span id="log-count">0/18</span></button>
@@ -82,6 +83,21 @@
         <div id="victory-stats" class="victory-stats"></div>
         <div class="victory-actions">
           <button id="btn-enter-bonus" class="hud-btn accent" type="button">🚀 ENTER BONUS LVL 10: THE RECLAIM YARD →</button>
+        </div>
+      </div>
+    </div>
+
+        <!-- Bonus LVL 10 Yard Equipment Shop Modal -->
+    <div id="shop-backdrop" class="modal-overlay">
+      <div class="modal-card shop-card">
+        <div class="modal-head">
+          <h2>🛒 SORTING YARD SHOP — BUY &amp; PUSH INTO SLOTS</h2>
+          <button id="btn-close-shop" class="hud-btn" type="button">Close</button>
+        </div>
+        <p class="modal-sub">Buy modular belts, logic gates &amp; bit-shifters! They spawn on wheeled skids — walk or drive into them to <strong>push them into the glowing line slots</strong>. Chain multiple <code>&lt;&lt; 1</code> shifters together to reach bigger numbers (2 → 4 → 8 → … → 1024)!</p>
+        <div class="shop-grid" id="shop-grid"></div>
+        <div class="victory-actions">
+          <button id="btn-clear-line" class="hud-btn" type="button">↺ Eject All Line Modules</button>
         </div>
       </div>
     </div>

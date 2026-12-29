@@ -2722,6 +2722,7 @@
   function ejectActiveVehicle() {
     if (titan.piloted) ejectTitan();
     else if (stacker.piloted) ejectStacker();
+    else if (typeof loader !== 'undefined' && loader.piloted) ejectLoader();
     else if (mech.piloted) ejectMech();
   }
 
@@ -3595,86 +3596,299 @@
   }
 
   /* =========================================================================
-     BONUS LVL 10: THE RECLAIM YARD (BITWISE LOGIC, TILT-TRAY, CRANE & FULL SORT)
+     BONUS LVL 10: THE RECLAIM / SORTING YARD
+     Giant Pile -> Wheel Loader -> Funnel Stacker -> Push-In-Place Modular Line
+     (Belts, ~NOT, <<1, >>1, IF SORT) -> Spoil Pit -> Overhead Grab-Arm Crane!
      ========================================================================= */
   const bonusIsland = ISLANDS[9];
   const bonusBridge = createBridgeObject({ x1: -116, z1: -36, x2: -125, z2: -36, colorHex: 0x2dd4bf });
   const reclaimBays = [];
-  const reclaim = {
-    unloaderPos: new THREE.Vector3(bonusIsland.cx + 21, 0, bonusIsland.cz - 14),
-    diverterPos: new THREE.Vector3(bonusIsland.cx + 5, 0, bonusIsland.cz - 14),
-    fixerPos:    new THREE.Vector3(bonusIsland.cx - 11, 0, bonusIsland.cz - 14),
-    fixOutPos:   new THREE.Vector3(bonusIsland.cx - 11, 0, bonusIsland.cz - 6.5),
-    goodOutPos:  new THREE.Vector3(bonusIsland.cx + 5, 0, bonusIsland.cz - 6.5),
-    condPadPos:  new THREE.Vector3(bonusIsland.cx + 12.5, 0, bonusIsland.cz - 8.5),
-    opPadPos:    new THREE.Vector3(bonusIsland.cx - 3.5, 0, bonusIsland.cz - 8.5),
-    condMode: 0, // 0: NEEDS_BAY, 1: ODD (x&1), 2: HIGH (x>=16), 3: ZERO (x==0)
-    opMode: 0,   // 0: <<1 (x2), 1: ~NOT (flip 0<->1), 2: >>1 (/2), 3: WHILE(!MATCH)
-    switchCooldown: 0,
-    condLabel: null,
-    opLabel: null,
-    beltItems: [],
-    fixerItems: [],
-    goodItems: [],
-    spawnTimer: 0,
-    controllerUnlocked: false,
-    craneUnlocked: false,
-    forkliftUnlocked: false,
-    labourerUnlocked: false,
-    ctrlTimer: 0,
-    craneGroup: null,
-    craneTrolley: null,
-    craneTargetBay: null,
-    craneCarry: null,
-    cranePhase: 'idle',
-    forkliftBot: null,
-    labourerBot: null,
-    tiltAngle: 0,
-    tiltTrayMesh: null,
-    unloaderLabel: null,
-    diverterLabel: null,
-    fixerLabel: null,
-    yardLabel: null,
-  };
 
-  function seedDefaultReclaimLogIfEmpty() {
-    if (state.shippingLog.length > 0) return;
-    const sample = [
-      '0', 'and0', '1', 'xor0', 'num2', 'num4', 'and0', 'num8', 'num16',
-      '0', 'num32', 'num64', 'mux0', 'byte', 'kb', '1', 'num2', 'num4',
-      'num8', 'num16', 'num32', 'num64', 'mux1', 'byte', 'kb', 'and0',
-    ];
-    state.shippingLog.push(...sample);
+  function createWheelLoaderModel() {
+    const root = new THREE.Group();
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.45 });
+    const darkMat   = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.48, metalness: 0.65 });
+    const glassMat  = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, roughness: 0.15 });
+    const tireMat   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+    // Rear engine chassis + counterweight
+    const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.35, 3.2), yellowMat);
+    body.position.set(0, 1.25, -0.45); body.castShadow = true;
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.45, 1.75), darkMat);
+    cab.position.set(0, 2.55, -0.35); cab.castShadow = true;
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.92, 1.35), glassMat);
+    glass.position.set(0, 2.65, -0.2);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.28, 8), new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.5 }));
+    beacon.position.set(0, 3.42, -0.35);
+    // 4 oversized off-road loader tires
+    const wheelGeo = new THREE.CylinderGeometry(0.76, 0.76, 0.56, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    [[-1.22, 0.76, 0.85], [1.22, 0.76, 0.85], [-1.22, 0.76, -1.35], [1.22, 0.76, -1.35]].forEach(([wx, wy, wz]) => {
+      const w = new THREE.Mesh(wheelGeo, tireMat);
+      w.position.set(wx, wy, wz); w.castShadow = true;
+      root.add(w);
+    });
+    // Articulated front lift boom & wide scooping bucket
+    const boomPivot = new THREE.Group();
+    boomPivot.position.set(0, 1.45, 0.85);
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 2.35), yellowMat);
+    armL.position.set(-0.75, 0, 1.15);
+    const armR = armL.clone(); armR.position.x = 0.75;
+    const bucket = new THREE.Group();
+    bucket.position.set(0, -0.35, 2.35);
+    const bBack = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.05, 0.18), darkMat);
+    bBack.position.set(0, 0.35, -0.52);
+    const bFloor = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 1.28), darkMat);
+    bFloor.position.set(0, -0.14, 0.08);
+    const bSideL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.05, 1.24), yellowMat);
+    bSideL.position.set(-1.24, 0.35, 0.06);
+    const bSideR = bSideL.clone(); bSideR.position.x = 1.24;
+    bucket.add(bBack, bFloor, bSideL, bSideR);
+    boomPivot.add(armL, armR, bucket);
+    root.add(body, cab, glass, beacon, boomPivot);
+    return { root, boomPivot, bucket };
   }
 
-  function nextUnfilledReclaimBay() {
-    return reclaimBays.find((b) => b.items.length < b.qty) || null;
+  const loader = {
+    unlocked: true,
+    piloted: false,
+    reboardCooldown: 0,
+    pos: new THREE.Vector3(bonusIsland.cx + 18.5, 0, bonusIsland.cz - 2.2),
+    rotY: Math.PI * 0.85,
+    model: createWheelLoaderModel(),
+    bucketItems: [],
+    bucketCap: 6,
+    scoopCooldown: 0,
+    dumpCooldown: 0,
+    boardPad: null,
+    boardLabel: null,
+  };
+  loader.model.root.position.copy(loader.pos);
+  loader.model.root.rotation.y = loader.rotY;
+  scene.add(loader.model.root);
+  loader.boardPad = createFloorPad(loader.pos.x, loader.pos.z, 2.3, 0x713f12, 0xfacc15);
+  loader.boardLabel = createWorldLabel(
+    new THREE.Vector3(loader.pos.x, 4.3, loader.pos.z),
+    'WHEEL LOADER (6× BUCKET)',
+    'Walk in to DRIVE! Scoop Pile → Funnel',
+    'mech'
+  );
+
+  function boardLoader() {
+    if (!ISLANDS[9].unlocked || loader.piloted) return;
+    if (mech.piloted) ejectMech();
+    if (titan.piloted) ejectTitan();
+    if (stacker.piloted) ejectStacker();
+    sfxMechBoard();
+    loader.piloted = true;
+    player.char.root.visible = false;
+    player.pos.copy(loader.pos);
+    player.rotY = loader.rotY;
+    if (loader.boardPad) loader.boardPad.group.visible = false;
+    if (loader.boardLabel) loader.boardLabel.visible = false;
+    const btn = document.getElementById('btn-eject-mech');
+    btn.textContent = 'EJECT LOADER [E]';
+    btn.classList.add('active');
+    spawnFloatText(new THREE.Vector3(loader.pos.x, 4.5, loader.pos.z), 'WHEEL LOADER ONLINE! SCOOP THE GIANT PILE!', '#facc15');
+    updateHUD();
+    updateGoal();
+  }
+
+  function ejectLoader() {
+    if (!loader.piloted) return;
+    loader.piloted = false;
+    loader.reboardCooldown = 1.4;
+    sfxMechEject();
+    loader.pos.copy(player.pos);
+    loader.rotY = player.rotY;
+    const outX = loader.pos.x + Math.cos(loader.rotY) * 2.8;
+    const outZ = loader.pos.z - Math.sin(loader.rotY) * 2.8;
+    if (isPointWalkable(outX, outZ)) player.pos.set(outX, 0, outZ);
+    else player.pos.set(loader.pos.x, 0, loader.pos.z + 2.8);
+    player.char.root.visible = true;
+    player.char.root.position.copy(player.pos);
+    if (loader.boardPad) { loader.boardPad.group.position.set(loader.pos.x, 0.02, loader.pos.z); loader.boardPad.group.visible = true; }
+    if (loader.boardLabel) { loader.boardLabel.pos.set(loader.pos.x, 4.3, loader.pos.z); loader.boardLabel.visible = true; }
+    const btn = document.getElementById('btn-eject-mech');
+    btn.textContent = 'EJECT MECH [E]';
+    btn.classList.remove('active');
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), 'EJECTED WHEEL LOADER', '#38bdf8');
+    updateHUD();
+  }
+
+  const MODULE_SHOP_DEFS = [
+    { type: 'belt',   name: 'CONVEYOR BELT',  cost: 1500, color: 0x38bdf8, hex: '#38bdf8', desc: 'Carries blocks forward to the next slot on the sorting line.' },
+    { type: 'not',    name: '~NOT GATE',      cost: 2500, color: 0xc084fc, hex: '#c084fc', desc: 'Flips scrap/0 (0, and0, xor0) → 1, or 1 → 0.' },
+    { type: 'shl',    name: 'BIT-SHIFTER <<1', cost: 3500, color: 0xf59e0b, hex: '#f59e0b', desc: 'Doubles power-of-2 (1→2→4→8→…→1024). Chain shifters for huge numbers!' },
+    { type: 'shr',    name: 'BIT-SHIFTER >>1', cost: 3000, color: 0xf472b6, hex: '#f472b6', desc: 'Halves power-of-2 (1024→255→128→…→1) if you overshot a bay.' },
+    { type: 'sorter', name: 'BAY SORTER (IF)', cost: 4500, color: 0x2dd4bf, hex: '#2dd4bf', desc: 'Checks IF (bay needs block) and launches matching blocks into the Laydown Yard!' },
+  ];
+
+  const reclaim = {
+    pilePos:     new THREE.Vector3(bonusIsland.cx + 23.0, 0, bonusIsland.cz - 12.0),
+    funnelPos:   new THREE.Vector3(bonusIsland.cx + 12.0, 0, bonusIsland.cz - 12.0),
+    spoilPos:    new THREE.Vector3(bonusIsland.cx - 22.0, 0, bonusIsland.cz - 12.0),
+    shopPadPos:  new THREE.Vector3(bonusIsland.cx + 6.5,  0, bonusIsland.cz - 1.5),
+    pileItems: [],      // Massive 3D mountain of physical { kind, mesh } blocks
+    funnelQueue: [],    // Blocks dumped into Funnel Stacker waiting to enter line
+    lineItems: [],      // Blocks currently riding along Slots 0..5
+    spoilItems: [],     // Unsorted blocks dumped in the Spoil Pit
+    slots: [],          // 6 snap slots between Funnel Stacker and Spoil Pit
+    modules: [],        // Pushable wheeled sorting modules bought from Shop
+    feedTimer: 0,
+    pileSeeded: false,
+    shopCooldown: 0,
+    // Full-span Overhead Grab-Arm Gantry Crane (Spoil Pit -> Giant Pile)
+    grabCrane: {
+      trolley: null, cable: null, clawHead: null, jawL: null, jawR: null,
+      phase: 'idle', // idle | toSpoil | lowerGrab | hoist | toPile | release
+      tx: 0, clawY: -1.8, carried: null,
+    },
+    pileLabel: null,
+    funnelLabel: null,
+    spoilLabel: null,
+    yardLabel: null,
+    shopLabel: null,
+    // Keep compatibility flags for BPN1 save schema
+    controllerUnlocked: false,
+    craneUnlocked: true,
+    forkliftUnlocked: false,
+    labourerUnlocked: false,
+  };
+
+  function pileSlotPosition(idx) {
+    // Build a huge, chunky 3D conical pyramid mound (110+ blocks!)
+    let rem = idx;
+    let layer = 0;
+    while (layer < 12) {
+      const r = Math.max(1, 5 - Math.floor(layer * 0.62));
+      const perRing = layer === 0 ? 34 : Math.max(6, Math.round(r * 6.5));
+      if (rem < perRing) {
+        const ringFrac = (rem / perRing) * Math.PI * 2 + layer * 0.65;
+        const rad = (layer === 0 ? (rem % 3) * 1.45 + 1.1 : r * 0.88) * (0.75 + ((rem * 37) % 10) * 0.03);
+        return new THREE.Vector3(
+          reclaim.pilePos.x + Math.cos(ringFrac) * rad,
+          0.32 + layer * 0.54,
+          reclaim.pilePos.z + Math.sin(ringFrac) * rad
+        );
+      }
+      rem -= perRing;
+      layer += 1;
+    }
+    return new THREE.Vector3(reclaim.pilePos.x, 4.8 + (idx % 4) * 0.4, reclaim.pilePos.z);
+  }
+
+  function addBlockToGiantPile(kind, animateFrom = null) {
+    if (!BIT_DEF[kind]) kind = '0';
+    const mesh = createBitMesh(kind);
+    const dest = pileSlotPosition(reclaim.pileItems.length);
+    const rotY = (reclaim.pileItems.length * 1.17) % (Math.PI * 2);
+    const entry = { kind, mesh };
+    reclaim.pileItems.push(entry);
+    if (animateFrom) {
+      launchFlyItem(mesh, animateFrom, dest, 0.35, 2.6, () => {
+        mesh.position.copy(dest);
+        mesh.rotation.set(0, rotY, 0);
+      });
+    } else {
+      mesh.position.copy(dest);
+      mesh.rotation.set(0, rotY, 0);
+      scene.add(mesh);
+    }
+    if (reclaim.pileLabel) {
+      reclaim.pileLabel.sNode.textContent = `${reclaim.pileItems.length} blocks & scrap in mountain!`;
+    }
+  }
+
+  function seedGiantPile() {
+    if (reclaim.pileSeeded) return;
+    reclaim.pileSeeded = true;
+    const pool = [...state.shippingLog];
+    const mix = ['0', 'and0', 'xor0', '1', '1', 'num2', 'num4', 'and0', 'num8', '0', 'num16', 'num32', 'xor0', 'num64', 'mux0', 'byte', '1', 'num2', '0'];
+    while (pool.length < 115) {
+      pool.push(mix[pool.length % mix.length]);
+    }
+    for (let i = 0; i < Math.min(140, pool.length); i++) {
+      addBlockToGiantPile(pool[i], null);
+    }
   }
 
   function findReclaimBayForKind(kind) {
     const def = BIT_DEF[kind];
     if (!def) return null;
-    if (kind === 'and0' || kind === 'xor0') return null; // Scrap must go through NOT/<<1 Fixer!
+    if (kind === 'and0' || kind === 'xor0') return null; // Scrap must be flipped with ~NOT first!
     return reclaimBays.find((b) => b.num === def.num && b.items.length < b.qty) || null;
   }
 
-  function bitwiseUpgradeKind(kind, targetNum) {
-    // Kid-friendly bitwise step: ~NOT flips scrap/0 -> 1, <<1 shifts powers of 2 up toward target bay!
-    if (kind === 'and0' || kind === 'xor0' || kind === '0') return { kind: '1', op: '~NOT (0→1)' };
+  function applyModuleOperation(modType, kind) {
     const chain = ['1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'];
-    const idx = chain.indexOf(kind);
-    if (idx === -1) return { kind: 'kb', op: '>> SHIFT' };
-    const curNum = BIT_DEF[kind].num;
-    if (targetNum === 0) return { kind: '0', op: 'AND 0 (→0)' };
-    if (curNum < targetNum && idx < chain.length - 1) {
-      const nxt = chain[idx + 1];
-      return { kind: nxt, op: `<<1 (${curNum}→${BIT_DEF[nxt].num})` };
+    if (modType === 'not') {
+      if (kind === '0' || kind === 'and0' || kind === 'xor0') return { kind: '1', label: '~NOT → 1', color: '#c084fc' };
+      if (kind === '1') return { kind: '0', label: '~NOT → 0', color: '#38bdf8' };
+      return { kind, label: null };
     }
-    if (curNum > targetNum && idx > 0) {
-      const prv = chain[idx - 1];
-      return { kind: prv, op: `>>1 (${curNum}→${BIT_DEF[prv].num})` };
+    if (modType === 'shl') {
+      const idx = chain.indexOf(kind);
+      if (idx >= 0 && idx < chain.length - 1) {
+        const nxt = chain[idx + 1];
+        return { kind: nxt, label: `<<1 → ${BIT_DEF[nxt].label}`, color: '#f59e0b' };
+      }
+      return { kind, label: null };
     }
-    return { kind, op: 'MATCH ✓' };
+    if (modType === 'shr') {
+      const idx = chain.indexOf(kind);
+      if (idx > 0) {
+        const prv = chain[idx - 1];
+        return { kind: prv, label: `>>1 → ${BIT_DEF[prv].label}`, color: '#f472b6' };
+      }
+      return { kind, label: null };
+    }
+    return { kind, label: null };
+  }
+
+  function spawnPushableModule(type, spawnX, spawnZ, snapSlotIdx = -1) {
+    const def = MODULE_SHOP_DEFS.find((d) => d.type === type) || MODULE_SHOP_DEFS[0];
+    const g = new THREE.Group();
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55, metalness: 0.6 });
+    const colMat  = new THREE.MeshStandardMaterial({ color: def.color, emissive: def.color, emissiveIntensity: 0.35, roughness: 0.32, metalness: 0.4 });
+    // Wheeled skid base so it looks clearly pushable!
+    const base = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.42, 2.5), darkMat);
+    base.position.y = 0.28; base.castShadow = true;
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.14, 2.65), colMat);
+    rim.position.y = 0.52;
+    const beltTop = new THREE.Mesh(new THREE.BoxGeometry(3.55, 0.12, 1.75), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }));
+    beltTop.position.y = 0.58;
+    g.add(base, rim, beltTop);
+    if (type !== 'belt') {
+      // Overhead gate arch for ~NOT, <<1, >>1, IF SORT
+      const archL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.85, 0.32), colMat);
+      archL.position.set(0, 1.4, -1.05);
+      const archR = archL.clone(); archR.position.z = 1.05;
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 2.45), colMat);
+      topBar.position.set(0, 2.32, 0);
+      g.add(archL, archR, topBar);
+    }
+    const px = snapSlotIdx >= 0 ? reclaim.slots[snapSlotIdx].pos.x : spawnX;
+    const pz = snapSlotIdx >= 0 ? reclaim.slots[snapSlotIdx].pos.z : spawnZ;
+    g.position.set(px, 0, pz);
+    scene.add(g);
+
+    const shortTag = type === 'belt' ? 'BELT' : type === 'not' ? '~NOT' : type === 'shl' ? '<< 1 (×2)' : type === 'shr' ? '>> 1 (÷2)' : 'IF SORT';
+    const lbl = createWorldLabel(
+      new THREE.Vector3(px, type === 'belt' ? 1.8 : 3.2, pz),
+      shortTag,
+      snapSlotIdx >= 0 ? `SLOT ${snapSlotIdx + 1} ✓` : 'PUSH INTO SLOT!',
+      'gate',
+      def.color
+    );
+    const mod = {
+      type, group: g, label: lbl,
+      pos: new THREE.Vector3(px, 0, pz),
+      slotIdx: snapSlotIdx,
+      unsnapCooldown: 0,
+    };
+    if (snapSlotIdx >= 0) reclaim.slots[snapSlotIdx].module = mod;
+    reclaim.modules.push(mod);
+    return mod;
   }
 
   function depositIntoReclaimBay(bay, kind, fromPos) {
@@ -3684,7 +3898,7 @@
     const sc = Math.min(1.4, BIT_DEF[kind].scale || 1.0);
     const dest = new THREE.Vector3(bay.pos.x + (idx === 0 ? -0.45 : 0.45), 0.24 * sc + 0.14, bay.pos.z);
     bay.items.push({ kind, mesh });
-    launchFlyItem(mesh, fromPos, dest, 0.28, 2.0, () => {
+    launchFlyItem(mesh, fromPos, dest, 0.32, 2.4, () => {
       mesh.position.copy(dest);
       mesh.rotation.set(0, 0, 0);
       bay.label.sNode.textContent = `${bay.items.length}/${bay.qty}${bay.items.length >= bay.qty ? ' ✓' : ''}`;
@@ -3707,88 +3921,117 @@
     return true;
   }
 
-  // Build Bonus LVL 10 props: Unloader, Conveyor, IF/ELSE Tilt-Tray, Bitwise Fixer, 11 Master Bays, and Buildable Automation Pads
+  // Build Bonus LVL 10 structures: Funnel Stacker, 6 Snap Slots, Spoil Pit, Full-Span Overhead Grab-Arm Gantry, Shop Kiosk, 11 Master Bays
   {
     const bcx = bonusIsland.cx, bcz = bonusIsland.cz;
     const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+    const yellowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5 });
     const tealMat   = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.35, metalness: 0.4 });
-    const amberMat  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.4 });
-    const beltMat   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.15 });
+    const redMat    = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45, metalness: 0.3 });
 
-    // Inbound Cargo Unloader Dock
-    const unl = new THREE.Group();
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.2, 4.4), darkMetal);
-    arch.position.y = 2.1; arch.castShadow = true;
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.45, 4.6), amberMat);
-    stripe.position.y = 3.8;
-    unl.add(arch, stripe);
-    unl.position.copy(reclaim.unloaderPos);
-    scene.add(unl);
-    reclaim.unloaderLabel = createWorldLabel(
-      new THREE.Vector3(reclaim.unloaderPos.x, 5.2, reclaim.unloaderPos.z),
-      'INBOUND CARGO UNLOADER',
-      'Replays your shipped cargo FIFO!',
+    // Giant Pile Pad & Label
+    createFloorPad(reclaim.pilePos.x, reclaim.pilePos.z, 5.6, 0x1e293b, 0xf59e0b);
+    reclaim.pileLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.pilePos.x, 5.8, reclaim.pilePos.z),
+      'GIANT CARGO PILE',
+      'Scoop with Wheel Loader!',
       'mech'
     );
 
-    // Main Conveyor Track from Unloader -> Diverter -> Bitwise Fixer
-    const track = new THREE.Mesh(new THREE.BoxGeometry(34, 0.45, 2.2), beltMat);
-    track.position.set(bcx + 5, 0.25, bcz - 14);
-    scene.add(track);
-    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(34, 0.22, 0.18), tealMat);
-    rail1.position.set(bcx + 5, 0.55, bcz - 15.1);
-    const rail2 = rail1.clone();
-    rail2.position.z = bcz - 12.9;
-    scene.add(rail1, rail2);
-
-    // IF / ELSE Tilt-Tray Diverter
-    const divGroup = new THREE.Group();
-    const divBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 0.7, 12), darkMetal);
-    divBase.position.y = 0.35;
-    const tray = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 2.5), tealMat);
-    tray.position.y = 0.85;
-    reclaim.tiltTrayMesh = tray;
-    divGroup.add(divBase, tray);
-    divGroup.position.copy(reclaim.diverterPos);
-    scene.add(divGroup);
-    createFloorPad(reclaim.goodOutPos.x, reclaim.goodOutPos.z, 2.2, 0x064e3b, 0x34d399, '1');
-    reclaim.diverterLabel = createWorldLabel(
-      new THREE.Vector3(reclaim.diverterPos.x, 3.6, reclaim.diverterPos.z),
-      'IF / ELSE TILT-TRAY DIVERTER',
-      'IF (bay needs it) → SORT | ELSE → FIXER',
-      'gate'
+    // Funnel Stacker (Hopper)
+    const funGroup = new THREE.Group();
+    const funBase = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.5, 3.6), darkMetal);
+    funBase.position.y = 0.75; funBase.castShadow = true;
+    const hopper = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 1.15, 2.4, 4), yellowMat);
+    hopper.rotation.y = Math.PI / 4;
+    hopper.position.y = 2.65; hopper.castShadow = true;
+    const chute = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.8), tealMat);
+    chute.position.set(-2.1, 0.55, 0);
+    funGroup.add(funBase, hopper, chute);
+    funGroup.position.copy(reclaim.funnelPos);
+    scene.add(funGroup);
+    createFloorPad(reclaim.funnelPos.x + 2.6, reclaim.funnelPos.z + 2.4, 2.4, 0x064e3b, 0xfacc15);
+    reclaim.funnelLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.funnelPos.x, 4.9, reclaim.funnelPos.z),
+      'FUNNEL STACKER (0 queued)',
+      'Dump Wheel Loader Bucket Here!',
+      'mech'
     );
 
-    // Bitwise Fixer Station (NOT + <<1 Shifter + WHILE !FULL Loop)
-    const fixGroup = new THREE.Group();
-    const fixBody = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.2, 4.0), darkMetal);
-    fixBody.position.y = 1.6; fixBody.castShadow = true;
-    const fixGlow = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.35, 4.2), new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.9 }));
-    fixGlow.position.y = 3.2;
-    fixGroup.add(fixBody, fixGlow);
-    fixGroup.position.copy(reclaim.fixerPos);
-    scene.add(fixGroup);
-    createFloorPad(reclaim.fixOutPos.x, reclaim.fixOutPos.z, 2.3, 0x3b0764, 0xc084fc, 'num8');
-    reclaim.fixerLabel = createWorldLabel(
-      new THREE.Vector3(reclaim.fixerPos.x, 4.4, reclaim.fixerPos.z),
-      'BITWISE FIXER (~NOT · <<1 · >>1)',
-      'Step on OP SWITCH to pick operator!',
-      'gate'
-    );
+    // 6 Push-Into-Place Line Slots running East -> West from Funnel to Spoil Pit
+    for (let s = 0; s < 6; s++) {
+      const sx = bcx + 6.5 - s * 4.6;
+      const sz = bcz - 12.0;
+      const frame = new THREE.Mesh(
+        new THREE.BoxGeometry(4.1, 0.08, 2.9),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x14b8a6, emissiveIntensity: 0.22 })
+      );
+      frame.position.set(sx, 0.04, sz);
+      scene.add(frame);
+      reclaim.slots.push({ idx: s, pos: new THREE.Vector3(sx, 0, sz), frame, module: null });
+    }
 
-    // Interactive IF/ELSE Condition Switch Pad & Bitwise Operator Switch Pad
-    createFloorPad(reclaim.condPadPos.x, reclaim.condPadPos.z, 1.75, 0x064e3b, 0x2dd4bf);
-    reclaim.condLabel = createWorldLabel(
-      new THREE.Vector3(reclaim.condPadPos.x, 2.3, reclaim.condPadPos.z),
-      'IF CONDITION: BAY_NEEDS(x)',
-      'Step to cycle IF rule!',
+    // Starter Line Setup: Pre-snap 1 BELT in Slot 0 and spawn 3 free starter modules right beside the slots ready to push in!
+    spawnPushableModule('belt', 0, 0, 0);
+    spawnPushableModule('not',    bcx + 1.9, bcz - 6.2, -1);
+    spawnPushableModule('shl',    bcx - 2.7, bcz - 6.2, -1);
+    spawnPushableModule('sorter', bcx - 11.9, bcz - 6.2, -1);
+
+    // Spoil Pit at West End of Sorting Line
+    const pitGroup = new THREE.Group();
+    const pitRim = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.65, 5.4), redMat);
+    pitRim.position.y = 0.32;
+    const pitWell = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.72, 4.4), new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.95 }));
+    pitWell.position.y = 0.34;
+    pitGroup.add(pitRim, pitWell);
+    pitGroup.position.copy(reclaim.spoilPos);
+    scene.add(pitGroup);
+    reclaim.spoilLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.spoilPos.x, 3.8, reclaim.spoilPos.z),
+      'SPOIL PIT (0 unsorted)',
+      'Grab-Arm Returns Unsorted Cargo → Start!',
       'portal'
     );
-    createFloorPad(reclaim.opPadPos.x, reclaim.opPadPos.z, 1.75, 0x3b0764, 0xc084fc);
-    reclaim.opLabel = createWorldLabel(
-      new THREE.Vector3(reclaim.opPadPos.x, 2.3, reclaim.opPadPos.z),
-      'BITWISE OP: << 1 (×2)',
-      'Step to cycle ~NOT / <<1 / >>1!',
+
+    // Full-Span Functional Overhead Grab-Arm Gantry Crane (Spoil Pit <-> Giant Pile!)
+    const gGroup = new THREE.Group();
+    gGroup.position.set(bcx, 0, bcz - 12.0);
+    const legW = new THREE.Mesh(new THREE.BoxGeometry(0.85, 10.6, 0.85), yellowMat);
+    legW.position.set(-25.5, 5.3, -3.2);
+    const legW2 = legW.clone(); legW2.position.z = 3.2;
+    const legE = legW.clone(); legE.position.set(26.5, 5.3, -3.2);
+    const legE2 = legW.clone(); legE2.position.set(26.5, 5.3, 3.2);
+    const spanBeam = new THREE.Mesh(new THREE.BoxGeometry(53.5, 0.9, 1.35), yellowMat);
+    spanBeam.position.set(0.5, 10.4, 0);
+    const trolley = new THREE.Group();
+    trolley.position.set(-22.0, 9.7, 0);
+    const cart = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.85, 1.85), darkMetal);
+    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.8, 6), darkMetal);
+    cable.position.y = -0.9;
+    const clawHead = new THREE.Group();
+    clawHead.position.y = -1.8;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 0.55, 10), yellowMat);
+    const jawL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.25, 0.72), darkMetal);
+    jawL.position.set(-0.62, -0.58, 0); jawL.rotation.z = 0.25;
+    const jawR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.25, 0.72), darkMetal);
+    jawR.position.set(0.62, -0.58, 0); jawR.rotation.z = -0.25;
+    clawHead.add(hub, jawL, jawR);
+    trolley.add(cart, cable, clawHead);
+    gGroup.add(legW, legW2, legE, legE2, spanBeam, trolley);
+    scene.add(gGroup);
+    reclaim.grabCrane.trolley = trolley;
+    reclaim.grabCrane.cable = cable;
+    reclaim.grabCrane.clawHead = clawHead;
+    reclaim.grabCrane.jawL = jawL;
+    reclaim.grabCrane.jawR = jawR;
+    reclaim.grabCrane.tx = -22.0;
+
+    // Walkable Yard Equipment Shop Kiosk Pad
+    createFloorPad(reclaim.shopPadPos.x, reclaim.shopPadPos.z, 2.2, 0x064e3b, 0x2dd4bf);
+    reclaim.shopLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.shopPadPos.x, 2.6, reclaim.shopPadPos.z),
+      '🛒 YARD SHOP',
+      'Step Here to Buy Belts, Gates & Shifters!',
       'portal'
     );
 
@@ -3810,99 +4053,87 @@
       const row = idx < 6 ? 0 : 1;
       const col = idx < 6 ? idx : idx - 6;
       const bx = bcx - 20 + col * 7.8 + (row === 1 ? 3.9 : 0);
-      const bz = bcz + 6.5 + row * 8.2;
+      const bz = bcz + 7.2 + row * 8.4;
       const def = BIT_DEF[spec.kind];
       createFloorPad(bx, bz, 2.2, 0x0f172a, def.color, spec.kind);
       const lbl = createWorldLabel(new THREE.Vector3(bx, 2.2, bz - 2.3), `BAY ${spec.label}`, '0/2', 'gate');
       reclaimBays.push({ num: spec.num, kind: spec.kind, labelText: spec.label, pos: new THREE.Vector3(bx, 0, bz), qty: 2, items: [], label: lbl });
     });
     reclaim.yardLabel = createWorldLabel(
-      new THREE.Vector3(bcx, 4.6, bcz + 20.5),
+      new THREE.Vector3(bcx, 4.6, bcz + 21.5),
       'MASTER RECLAIM LAYDOWN YARD (0 / 11)',
       'Fill every power-of-2 bay from 0 → 1024!',
       'mech'
     );
 
-    // Overhead Sorting Gantry Crane (hidden until unlocked)
-    const cg = new THREE.Group();
-    const beamMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.55 });
-    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 36), darkMetal);
-    railL.position.set(-25, 9.2, 2);
-    const railR = railL.clone(); railR.position.x = 25;
-    const bridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(51, 0.9, 1.2), beamMat);
-    bridgeBeam.position.set(0, 9.8, 0);
-    const trolley = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 2.2), tealMat);
-    trolley.position.set(0, 8.9, 0);
-    const hoistLine = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.2, 6), darkMetal);
-    hoistLine.position.y = -2.8;
-    trolley.add(hoistLine);
-    cg.add(railL, railR, bridgeBeam, trolley);
-    cg.position.set(bcx, 0, bcz);
-    cg.visible = false;
-    scene.add(cg);
-    reclaim.craneGroup = cg;
-    reclaim.craneBridge = bridgeBeam;
-    reclaim.craneTrolley = trolley;
-
-    // Unlock Pads on LVL 9 -> LVL 10 Bridge + LVL 10 Automation Fleet
+    // Bridge Pad from LVL 9 -> Bonus LVL 10
     addPad({
       id: 'bridge910', islandId: 8, title: '← BRIDGE TO BONUS LVL 10', x: -112.5, z: -36, radius: 2.0, cost: 100000, visible: true, isBridge: true, requiresMastery: 8,
       onUnlock: () => {
         openBridgeAndIsland(bonusBridge, 9);
-        seedDefaultReclaimLogIfEmpty();
+        seedGiantPile();
         sfxBridgeOpen();
-        spawnFloatText(new THREE.Vector3(-120.5, 4.0, -36), 'BONUS LVL 10: THE RECLAIM YARD UNLOCKED!', '#2dd4bf');
+        spawnFloatText(new THREE.Vector3(-120.5, 4.0, -36), 'BONUS LVL 10: SORTING YARD UNLOCKED!', '#2dd4bf');
         updateGoal();
         updateHUD();
         saveGameStateBPN1();
       },
     });
+  }
 
-    addPad({
-      id: 'reclaim_ctrl', islandId: 9, title: 'IF/ELSE + WHILE CONTROLLER', x: bcx - 22, z: bcz - 14, radius: 1.9, cost: 15000, visible: true,
-      onUnlock: () => {
-        reclaim.controllerUnlocked = true;
-        reclaim.fixerLabel.sNode.textContent = 'AUTO WHILE(!FULL) ACTIVE ✓';
+  // Wire Yard Equipment Shop Modal UI
+  const btnYardShop = document.getElementById('btn-yard-shop');
+  const shopBackdropEl = document.getElementById('shop-backdrop');
+  const shopGridEl = document.getElementById('shop-grid');
+  const btnCloseShop = document.getElementById('btn-close-shop');
+  const btnClearLine = document.getElementById('btn-clear-line');
+
+  function openYardShop() {
+    if (!shopBackdropEl || !shopGridEl) return;
+    shopGridEl.replaceChildren();
+    MODULE_SHOP_DEFS.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'shop-item';
+      btn.innerHTML = `<strong>${item.name}</strong><span>${item.desc}</span><div class="shop-price">$${item.cost.toLocaleString()}</div>`;
+      btn.addEventListener('click', () => {
+        if (state.cash < item.cost) {
+          sfxGateZero();
+          spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `NEED $${item.cost.toLocaleString()}!`, '#f87171');
+          return;
+        }
+        state.cash -= item.cost;
+        const offsetIdx = reclaim.modules.length % 5;
+        const sx = bonusIsland.cx + 2.0 - offsetIdx * 4.2;
+        const sz = bonusIsland.cz - 3.5;
+        spawnPushableModule(item.type, sx, sz, -1);
         sfxUnlock();
-        spawnFloatText(new THREE.Vector3(bcx - 22, 3.4, bcz - 14), 'IF/ELSE + WHILE CONTROLLER ONLINE!', '#c084fc');
-        saveGameStateBPN1();
-      },
+        spawnFloatText(new THREE.Vector3(sx, 2.8, sz), `${item.name} SPAWNED! PUSH INTO A SLOT!`, item.hex);
+        updateHUD();
+        shopBackdropEl.classList.remove('open');
+      });
+      shopGridEl.appendChild(btn);
     });
-    addPad({
-      id: 'reclaim_crane', islandId: 9, title: 'OVERHEAD SORTING CRANE', x: bcx - 22, z: bcz - 5, radius: 1.9, cost: 25000, visible: true,
-      onUnlock: () => {
-        reclaim.craneUnlocked = true;
-        reclaim.craneGroup.visible = true;
-        sfxUnlock();
-        spawnFloatText(new THREE.Vector3(bcx, 10.5, bcz), 'OVERHEAD SORTING CRANE ONLINE!', '#facc15');
-        saveGameStateBPN1();
-      },
-    });
-    addPad({
-      id: 'reclaim_forklift', islandId: 9, title: 'RECLAIM YARD FORKLIFT', x: bcx + 19, z: bcz - 5, radius: 1.9, cost: 18000, visible: true,
-      onUnlock: () => {
-        reclaim.forkliftUnlocked = true;
-        const bot = createForkliftModel();
-        bot.root.position.set(bcx + 16, 0, bcz - 5);
-        scene.add(bot.root);
-        reclaim.forkliftBot = { model: bot, pos: new THREE.Vector3(bcx + 16, 0, bcz - 5), rotY: 0, carry: null, carryMesh: null, targetBay: null };
-        sfxUnlock();
-        spawnFloatText(new THREE.Vector3(bcx + 19, 3.4, bcz - 5), 'RECLAIM FORKLIFT DEPLOYED!', '#f59e0b');
-        saveGameStateBPN1();
-      },
-    });
-    addPad({
-      id: 'reclaim_labourer', islandId: 9, title: 'SORTING LABOURER', x: bcx + 19, z: bcz + 3, radius: 1.9, cost: 12000, visible: true,
-      onUnlock: () => {
-        reclaim.labourerUnlocked = true;
-        const lab = createRobot({ bodyColor: 0x14b8a6, trimColor: 0x0f766e, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.96 });
-        lab.root.position.set(bcx + 16, 0, bcz + 3);
-        scene.add(lab.root);
-        reclaim.labourerBot = { char: lab, pos: new THREE.Vector3(bcx + 16, 0, bcz + 3), rotY: 0, walkCycle: 0, carry: null, carryMesh: null, targetBay: null };
-        sfxUnlock();
-        spawnFloatText(new THREE.Vector3(bcx + 19, 3.4, bcz + 3), 'YARD LABOURER HIRED!', '#2dd4bf');
-        saveGameStateBPN1();
-      },
+    shopBackdropEl.classList.add('open');
+  }
+
+  if (btnYardShop) btnYardShop.addEventListener('click', openYardShop);
+  if (btnCloseShop) btnCloseShop.addEventListener('click', () => shopBackdropEl.classList.remove('open'));
+  if (btnClearLine) {
+    btnClearLine.addEventListener('click', () => {
+      reclaim.slots.forEach((s) => {
+        if (s.module) {
+          const m = s.module;
+          s.module = null;
+          m.slotIdx = -1;
+          m.pos.z = bonusIsland.cz - 5.2;
+          m.group.position.copy(m.pos);
+          m.label.pos.set(m.pos.x, m.type === 'belt' ? 1.8 : 3.2, m.pos.z);
+          m.label.sNode.textContent = 'PUSH INTO SLOT!';
+        }
+      });
+      sfxMuxClick();
+      shopBackdropEl.classList.remove('open');
     });
   }
 
@@ -4089,8 +4320,7 @@
     clawGantries.push({ group: g, trolley, cable, clawHead, jawL, jawR, slab, t: Math.random() * 6 });
   }
 
-  // Only place the Overhead Claw-Grabber Gantry on Bonus LVL 10's Inbound Cargo Unloader (every crane in the game is functional!)
-  createOverheadClawGantry(ISLANDS[9].cx + 21.0, ISLANDS[9].cz - 14.0, 0x2dd4bf);
+  // Bonus LVL 10 now uses its own full-span functional Spoil-to-Pile Overhead Grab-Arm Gantry Crane.
 
   function addCash(rawAmount, worldPos, isScrap = false) {
     if (isScrap) {
@@ -4245,7 +4475,8 @@
 
     const isl = currentIsland();
     stageBadgeEl.textContent = isl.badge;
-    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
+    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : loader.piloted ? `${isl.name} [LOADER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
+    if (btnYardShop) btnYardShop.hidden = !ISLANDS[9].unlocked;
     const m = globalMult();
     multValEl.textContent = `×${m % 1 === 0 ? m.toFixed(1) : m.toFixed(2)}`;
 
@@ -4290,7 +4521,7 @@
       goalTextEl.textContent = 'GAME COMPLETED! 🏆 Cross West Bridge to BONUS LVL 10: THE RECLAIM YARD!';
     } else if (isl.id === 9 && !state.bonusComplete) {
       const filled = reclaimBays.filter((b) => b.items.length >= b.qty).length;
-      goalTextEl.textContent = `BONUS RECLAIM YARD: Sort your shipped cargo & scrap via IF/ELSE + Bitwise Fixer (${filled}/${reclaimBays.length} bays full)!`;
+      goalTextEl.textContent = `SORTING YARD: Drive Wheel Loader (Pile → Funnel), buy & PUSH Belts/Gates/<<1 Shifters into Slots (${filled}/${reclaimBays.length} bays full)!`;
     } else {
       goalTextEl.textContent = '★ BIT FACTORY GRANDMASTER! ALL 10 LEVELS & RECLAIM YARD COMPLETE! ★';
     }
@@ -4732,68 +4963,114 @@
     const botWantList = !isPlayer ? (botActiveC ? botActiveC.accept : botIsl.postAccept) : null;
     const botMachines = !isPlayer ? machines.filter((m) => m.islandId === actor.islandId && m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && m.type !== 'simd') : null;
 
-    // 0c. BONUS LVL 10: THE RECLAIM YARD Player Interactions (pickup sorted/fixed items, manual bitwise fix, drop into bays)
+    // 0c. BONUS LVL 10: WHEEL LOADER, GIANT PILE SCOOP, FUNNEL DUMP, SHOP KIOSK & PUSHABLE MODULES
     if (isPlayer && ISLANDS[9].unlocked && !stacker.piloted) {
-      if (canPick && stackWeight(actor) < cap && reclaim.goodItems.length > 0 && dist2D(actor.pos, reclaim.goodOutPos) < 2.6 + reachBonus) {
-        if (takeOutputTray(reclaim.goodItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
-          actor.pickupCooldown = 0.14;
-        }
+      loader.reboardCooldown = Math.max(0, loader.reboardCooldown - dt);
+      loader.scoopCooldown = Math.max(0, loader.scoopCooldown - dt);
+      loader.dumpCooldown = Math.max(0, loader.dumpCooldown - dt);
+      reclaim.shopCooldown = Math.max(0, reclaim.shopCooldown - dt);
+
+      // Board Wheel Loader
+      if (!loader.piloted && !mech.piloted && !titan.piloted && loader.reboardCooldown <= 0 && dist2D(actor.pos, loader.pos) < 2.55) {
+        boardLoader();
+        return;
       }
-      // Interactive IF/ELSE Condition Switch & Bitwise Operator Switch
-      reclaim.switchCooldown = Math.max(0, reclaim.switchCooldown - dt);
-      if (reclaim.switchCooldown <= 0 && dist2D(actor.pos, reclaim.condPadPos) < 1.85) {
-        reclaim.switchCooldown = 0.75;
-        reclaim.condMode = (reclaim.condMode + 1) % 4;
-        const cNames = ['BAY_NEEDS(x)', '(x & 1) == 1 (ODD)', 'x >= 16 (HIGH)', 'x == 0 (ZERO)'];
-        if (reclaim.condLabel) reclaim.condLabel.tNode.textContent = `IF CONDITION: ${cNames[reclaim.condMode]}`;
-        sfxMuxClick(reclaim.condPadPos);
-        spawnFloatText(new THREE.Vector3(reclaim.condPadPos.x, 2.8, reclaim.condPadPos.z), `IF: ${cNames[reclaim.condMode]}`, '#2dd4bf');
+
+      // Open Yard Equipment Shop when stepping on Shop Pad
+      if (!loader.piloted && reclaim.shopCooldown <= 0 && dist2D(actor.pos, reclaim.shopPadPos) < 2.1) {
+        reclaim.shopCooldown = 2.6;
+        openYardShop();
       }
-      if (reclaim.switchCooldown <= 0 && dist2D(actor.pos, reclaim.opPadPos) < 1.85) {
-        reclaim.switchCooldown = 0.75;
-        const maxModes = reclaim.controllerUnlocked ? 4 : 3;
-        reclaim.opMode = (reclaim.opMode + 1) % maxModes;
-        const oNames = ['<< 1 (×2)', '~NOT (0↔1)', '>> 1 (÷2)', 'WHILE (!MATCH)'];
-        if (reclaim.opLabel) reclaim.opLabel.tNode.textContent = `BITWISE OP: ${oNames[reclaim.opMode]}`;
-        sfxMuxClick(reclaim.opPadPos);
-        spawnFloatText(new THREE.Vector3(reclaim.opPadPos.x, 2.8, reclaim.opPadPos.z), `OP: ${oNames[reclaim.opMode]}`, '#c084fc');
-      }
-      if (canPick && stackWeight(actor) < cap && reclaim.fixerItems.length > 0 && dist2D(actor.pos, reclaim.fixOutPos) < 2.8 + reachBonus) {
-        // Apply the currently selected Bitwise Operator (~NOT, <<1, >>1, or WHILE) to the top item!
-        const nextBay = nextUnfilledReclaimBay();
-        const entry = reclaim.fixerItems.pop();
-        if (entry) {
-          const fromP = entry.mesh.position.clone();
-          scene.remove(entry.mesh);
-          const chain = ['1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'];
-          let res;
-          if (reclaim.opMode === 1) {
-            // ~NOT flips 0/scrap -> 1, or 1 -> 0
-            res = (entry.kind === '0' || entry.kind === 'and0' || entry.kind === 'xor0')
-              ? { kind: '1', op: '~NOT (0→1)' }
-              : { kind: '0', op: '~NOT (→0)' };
-          } else if (reclaim.opMode === 0) {
-            // << 1 shifts left (doubles); scrap/0 stays 0 until you ~NOT it!
-            const idx = chain.indexOf(entry.kind);
-            res = idx >= 0
-              ? { kind: chain[Math.min(chain.length - 1, idx + 1)], op: '<< 1 (×2)' }
-              : { kind: entry.kind, op: '0<<1 = 0! USE ~NOT FIRST' };
-          } else if (reclaim.opMode === 2) {
-            // >> 1 shifts right (halves)
-            const idx = chain.indexOf(entry.kind);
-            res = idx > 0
-              ? { kind: chain[idx - 1], op: '>> 1 (÷2)' }
-              : { kind: '0', op: '>> 1 (→0)' };
-          } else {
-            res = bitwiseUpgradeKind(entry.kind, nextBay ? nextBay.num : 1024);
+
+      // Wheel Loader: Scoop up to 6 blocks from the Giant Pile!
+      if (loader.piloted) {
+        if (loader.scoopCooldown <= 0 && loader.bucketItems.length < loader.bucketCap && reclaim.pileItems.length > 0 && dist2D(actor.pos, reclaim.pilePos) < 6.4) {
+          const grabN = Math.min(3, loader.bucketCap - loader.bucketItems.length, reclaim.pileItems.length);
+          for (let g = 0; g < grabN; g++) {
+            const popped = reclaim.pileItems.pop();
+            if (popped) {
+              scene.remove(popped.mesh);
+              const bm = createBitMesh(popped.kind);
+              bm.scale.multiplyScalar(0.72);
+              const bi = loader.bucketItems.length;
+              bm.position.set(((bi % 3) - 1) * 0.65, 0.28 + Math.floor(bi / 3) * 0.48, 0.05);
+              loader.model.bucket.add(bm);
+              loader.bucketItems.push({ kind: popped.kind, mesh: bm });
+            }
           }
-          addToStack(actor, res.kind, fromP);
-          sfxMuxClick(reclaim.fixerPos);
-          spawnFloatText(new THREE.Vector3(reclaim.fixerPos.x, 3.0, reclaim.fixerPos.z), res.op, '#c084fc');
-          actor.pickupCooldown = 0.22;
+          loader.scoopCooldown = 0.45;
+          sfxPickup(loader.bucketItems.length, actor.pos);
+          if (reclaim.pileLabel) reclaim.pileLabel.sNode.textContent = `${reclaim.pileItems.length} blocks & scrap in mountain!`;
+          spawnFloatText(new THREE.Vector3(actor.pos.x, 3.6, actor.pos.z), `SCOOPED ${loader.bucketItems.length}/${loader.bucketCap} BLOCKS!`, '#facc15');
+        }
+
+        // Wheel Loader: Dump bucket straight into Funnel Stacker!
+        if (loader.dumpCooldown <= 0 && loader.bucketItems.length > 0 && dist2D(actor.pos, reclaim.funnelPos) < 5.6) {
+          const dumped = loader.bucketItems.length;
+          while (loader.bucketItems.length > 0) {
+            const it = loader.bucketItems.pop();
+            loader.model.bucket.remove(it.mesh);
+            const fly = createBitMesh(it.kind);
+            const kCopy = it.kind;
+            launchFlyItem(fly, new THREE.Vector3(actor.pos.x, 2.4, actor.pos.z), new THREE.Vector3(reclaim.funnelPos.x, 3.0, reclaim.funnelPos.z), 0.28, 2.1, () => {
+              scene.remove(fly);
+              reclaim.funnelQueue.push(kCopy);
+              if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `FUNNEL STACKER (${reclaim.funnelQueue.length} queued)`;
+            });
+          }
+          loader.dumpCooldown = 0.6;
+          sfxDrop(reclaim.funnelPos);
+          spawnFloatText(new THREE.Vector3(reclaim.funnelPos.x, 4.4, reclaim.funnelPos.z), `DUMPED ${dumped} INTO FUNNEL!`, '#34d399');
         }
       }
-      if (canDrop && actor.stack.length > 0) {
+
+      // Pushable Sorting Modules (push on foot OR with Wheel Loader into Line Slots!)
+      const pushR = loader.piloted ? 2.6 : 1.75;
+      for (const mod of reclaim.modules) {
+        mod.unsnapCooldown = Math.max(0, mod.unsnapCooldown - dt);
+        const dx = mod.pos.x - actor.pos.x;
+        const dz = mod.pos.z - actor.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.01 && d < pushR) {
+          const pushStep = (pushR - d) * 0.85;
+          const nx = dx / d, nz = dz / d;
+          if (mod.slotIdx >= 0) {
+            // Pushing south pulls a snapped module back out of its slot
+            if (nz > 0.55 && mod.unsnapCooldown <= 0) {
+              reclaim.slots[mod.slotIdx].module = null;
+              mod.slotIdx = -1;
+              mod.pos.z = bonusIsland.cz - 8.6;
+              mod.unsnapCooldown = 0.8;
+              mod.label.sNode.textContent = 'PUSH INTO SLOT!';
+              sfxMuxClick(mod.pos);
+            }
+          } else {
+            mod.pos.x = Math.max(bonusIsland.cx - 24, Math.min(bonusIsland.cx + 15, mod.pos.x + nx * pushStep));
+            mod.pos.z = Math.max(bonusIsland.cz - 14.5, Math.min(bonusIsland.cz + 2.5, mod.pos.z + nz * pushStep));
+            // Check magnetic snap into any open line slot!
+            if (mod.unsnapCooldown <= 0) {
+              for (const slot of reclaim.slots) {
+                if (slot.module) continue;
+                if (dist2D(mod.pos, slot.pos) < 1.85) {
+                  slot.module = mod;
+                  mod.slotIdx = slot.idx;
+                  mod.pos.copy(slot.pos);
+                  mod.unsnapCooldown = 0.9;
+                  mod.label.sNode.textContent = `SLOT ${slot.idx + 1} ✓`;
+                  sfxUnlock();
+                  spawnFloatText(new THREE.Vector3(slot.pos.x, 3.2, slot.pos.z), `SNAPPED INTO SLOT ${slot.idx + 1}!`, '#2dd4bf');
+                  break;
+                }
+              }
+            }
+          }
+          mod.group.position.copy(mod.pos);
+          mod.label.pos.set(mod.pos.x, mod.type === 'belt' ? 1.8 : 3.2, mod.pos.z);
+        }
+      }
+
+      // Manual bay drop if player carries blocks on foot
+      if (!loader.piloted && canDrop && actor.stack.length > 0) {
         for (const bay of reclaimBays) {
           if (bay.items.length >= bay.qty) continue;
           if (dist2D(actor.pos, bay.pos) < 2.4 + reachBonus) {
@@ -6210,7 +6487,16 @@
     }
 
     // Update BONUS LVL 10: THE RECLAIM YARD (FIFO Unloader, IF/ELSE Tilt-Tray, Bitwise Fixer, Crane, Forklift, Labourer)
+    if (loader.piloted) {
+      loader.pos.copy(player.pos);
+      loader.rotY = player.rotY;
+      loader.model.root.position.copy(loader.pos);
+      loader.model.root.rotation.y = loader.rotY;
+      const targetBoom = loader.bucketItems.length > 0 ? -0.28 : 0.08;
+      loader.model.boomPivot.rotation.x += (targetBoom - loader.model.boomPivot.rotation.x) * Math.min(1, dt * 8);
+    }
     if (ISLANDS[9].unlocked) {
+      if (!reclaim.pileSeeded) seedGiantPile();
       updateReclaimYard(dt);
     }
     autoSaveTimer += dt;
@@ -6333,161 +6619,143 @@
   }
 
   function updateReclaimYard(dt) {
-    // 1. Spawn incoming cargo from state.shippingLog in exact FIFO order
-    reclaim.spawnTimer += dt;
-    if (reclaim.spawnTimer >= 1.25 && reclaim.beltItems.length < 7 && !state.bonusComplete) {
-      reclaim.spawnTimer = 0;
-      if (state.shippingLog.length === 0) seedDefaultReclaimLogIfEmpty();
-      const kind = state.shippingLog.shift();
-      if (kind && BIT_DEF[kind]) {
-        const mesh = createBitMesh(kind);
-        mesh.position.set(reclaim.unloaderPos.x - 2.4, 0.78, reclaim.unloaderPos.z);
-        scene.add(mesh);
-        reclaim.beltItems.push({ kind, mesh, x: reclaim.unloaderPos.x - 2.4, phase: 'toDiverter' });
-        if (reclaim.unloaderLabel) {
-          reclaim.unloaderLabel.sNode.textContent = `${state.shippingLog.length} items left in cargo manifest`;
-        }
-      }
+    const bcx = bonusIsland.cx, bcz = bonusIsland.cz;
+
+    // 1. Feed queued blocks from Funnel Stacker onto Slot 0
+    reclaim.feedTimer += dt;
+    if (reclaim.feedTimer >= 1.05 && reclaim.funnelQueue.length > 0 && reclaim.lineItems.length < 10) {
+      reclaim.feedTimer = 0;
+      const kind = reclaim.funnelQueue.shift();
+      if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `FUNNEL STACKER (${reclaim.funnelQueue.length} queued)`;
+      const mesh = createBitMesh(kind);
+      const startX = reclaim.funnelPos.x - 2.6;
+      mesh.position.set(startX, 0.92, bcz - 12.0);
+      scene.add(mesh);
+      reclaim.lineItems.push({ kind, mesh, x: startX, lastSlotProcessed: -1 });
     }
 
-    // 2. Move items along conveyor & evaluate IF / ELSE Tilt-Tray Diverter
-    for (let i = reclaim.beltItems.length - 1; i >= 0; i--) {
-      const it = reclaim.beltItems[i];
-      it.x -= dt * 5.2;
+    // 2. Move blocks along Sorting Line Slots 0..5, applying each snapped module!
+    for (let i = reclaim.lineItems.length - 1; i >= 0; i--) {
+      const it = reclaim.lineItems[i];
+      it.x -= dt * 4.4;
       it.mesh.position.x = it.x;
-      if (it.phase === 'toDiverter' && it.x <= reclaim.diverterPos.x) {
-        const numVal = BIT_DEF[it.kind] ? BIT_DEF[it.kind].num : 0;
-        const isScrapKind = it.kind === 'and0' || it.kind === 'xor0';
-        const matchBay = findReclaimBayForKind(it.kind);
-        let condPass = false;
-        if (reclaim.condMode === 0) condPass = !!matchBay;
-        else if (reclaim.condMode === 1) condPass = !isScrapKind && (numVal & 1) === 1;
-        else if (reclaim.condMode === 2) condPass = !isScrapKind && numVal >= 16;
-        else condPass = !isScrapKind && numVal === 0;
-        if (condPass && reclaim.goodItems.length < 8) {
-          // IF branch: valid needed block -> tilt tray GREEN to sorted output!
-          reclaim.tiltAngle = 0.42;
-          reclaim.beltItems.splice(i, 1);
-          pushOutputTray(reclaim.goodItems, it.kind, it.mesh.position.clone(), reclaim.goodOutPos, 1.8);
-          scene.remove(it.mesh);
-          sfxMuxClick(reclaim.diverterPos);
-        } else {
-          // ELSE branch: scrap or overflow -> tilt tray AMBER straight to Bitwise Fixer!
-          reclaim.tiltAngle = -0.35;
-          it.phase = 'toFixer';
-        }
-      } else if (it.phase === 'toFixer' && it.x <= reclaim.fixerPos.x + 1.8) {
-        reclaim.beltItems.splice(i, 1);
-        if (reclaim.fixerItems.length < 10) {
-          pushOutputTray(reclaim.fixerItems, it.kind, it.mesh.position.clone(), reclaim.fixOutPos, 1.6);
-        }
-        scene.remove(it.mesh);
-      }
-    }
 
-    // Smoothly return tilt tray
-    reclaim.tiltAngle *= Math.max(0, 1 - dt * 5.0);
-    if (reclaim.tiltTrayMesh) reclaim.tiltTrayMesh.rotation.x = reclaim.tiltAngle;
-
-    // 3. Automated IF/ELSE + WHILE(!FULL) Bitwise Controller
-    if (reclaim.controllerUnlocked && reclaim.fixerItems.length > 0 && reclaim.goodItems.length < 10) {
-      reclaim.ctrlTimer += dt;
-      if (reclaim.ctrlTimer >= 0.72) {
-        reclaim.ctrlTimer = 0;
-        const targetBay = nextUnfilledReclaimBay();
-        if (targetBay) {
-          const entry = reclaim.fixerItems[0];
-          const step = bitwiseUpgradeKind(entry.kind, targetBay.num);
-          entry.kind = step.kind;
-          if (BIT_DEF[entry.kind].num === targetBay.num && entry.kind !== 'and0' && entry.kind !== 'xor0') {
-            reclaim.fixerItems.shift();
-            const fp = entry.mesh.position.clone();
-            scene.remove(entry.mesh);
-            pushOutputTray(reclaim.goodItems, entry.kind, fp, reclaim.goodOutPos, 2.2);
-            sfxGateOk(reclaim.fixerPos);
-          } else {
-            // Re-skin mesh to show live bitwise shift step!
-            const pos = entry.mesh.position.clone();
-            scene.remove(entry.mesh);
-            entry.mesh = createBitMesh(entry.kind);
-            entry.mesh.position.copy(pos);
-            scene.add(entry.mesh);
-            sfxMuxClick(reclaim.fixerPos);
+      // Determine which slot we are passing through
+      let dumpedToSpoil = false;
+      for (const slot of reclaim.slots) {
+        if (Math.abs(it.x - slot.pos.x) < 0.38 && it.lastSlotProcessed < slot.idx) {
+          it.lastSlotProcessed = slot.idx;
+          if (!slot.module) {
+            // Hit an open gap with no belt/module -> falls into Spoil Pit!
+            dumpedToSpoil = true;
+            break;
+          }
+          const mType = slot.module.type;
+          if (mType === 'sorter') {
+            const bay = findReclaimBayForKind(it.kind);
+            if (bay) {
+              const fromP = it.mesh.position.clone();
+              scene.remove(it.mesh);
+              reclaim.lineItems.splice(i, 1);
+              depositIntoReclaimBay(bay, it.kind, fromP);
+              dumpedToSpoil = false;
+              it._sorted = true;
+              break;
+            }
+          } else if (mType === 'not' || mType === 'shl' || mType === 'shr') {
+            const res = applyModuleOperation(mType, it.kind);
+            if (res.kind !== it.kind) {
+              it.kind = res.kind;
+              const pCopy = it.mesh.position.clone();
+              scene.remove(it.mesh);
+              it.mesh = createBitMesh(it.kind);
+              it.mesh.position.copy(pCopy);
+              scene.add(it.mesh);
+              sfxMuxClick(slot.pos);
+              if (res.label) spawnFloatText(new THREE.Vector3(slot.pos.x, 3.0, slot.pos.z), res.label, res.color);
+            }
           }
         }
       }
-    }
+      if (it._sorted) continue;
 
-    // 4. Overhead Sorting Gantry Crane (sweeps goodItems directly into matching bays)
-    if (reclaim.craneUnlocked && reclaim.craneTrolley) {
-      const bcx = bonusIsland.cx, bcz = bonusIsland.cz;
-      if (reclaim.cranePhase === 'idle' && reclaim.goodItems.length > 0) {
-        const idx = reclaim.goodItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind));
-        if (idx >= 0) {
-          const entry = reclaim.goodItems.splice(idx, 1)[0];
-          reclaim.craneCarry = entry.kind;
-          reclaim.craneTargetBay = findReclaimBayForKind(entry.kind);
-          scene.remove(entry.mesh);
-          reclaim.cranePhase = 'deliver';
-        }
-      } else if (reclaim.cranePhase === 'deliver' && reclaim.craneTargetBay) {
-        const tx = reclaim.craneTargetBay.pos.x - bcx;
-        const tz = reclaim.craneTargetBay.pos.z - bcz;
-        reclaim.craneTrolley.position.x += (tx - reclaim.craneTrolley.position.x) * Math.min(1, dt * 4.5);
-        reclaim.craneBridge.position.z += (tz - reclaim.craneBridge.position.z) * Math.min(1, dt * 4.5);
-        reclaim.craneTrolley.position.z = reclaim.craneBridge.position.z;
-        if (Math.hypot(reclaim.craneTrolley.position.x - tx, reclaim.craneBridge.position.z - tz) < 0.7) {
-          const dropFrom = new THREE.Vector3(reclaim.craneTargetBay.pos.x, 5.2, reclaim.craneTargetBay.pos.z);
-          depositIntoReclaimBay(reclaim.craneTargetBay, reclaim.craneCarry, dropFrom);
-          reclaim.craneCarry = null;
-          reclaim.craneTargetBay = null;
-          reclaim.cranePhase = 'idle';
-        }
+      // Reached end of line OR fell through an empty slot -> dump into Spoil Pit!
+      if (dumpedToSpoil || it.x <= reclaim.spoilPos.x + 2.6) {
+        const fromP = it.mesh.position.clone();
+        const kCopy = it.kind;
+        scene.remove(it.mesh);
+        reclaim.lineItems.splice(i, 1);
+        const spoilMesh = createBitMesh(kCopy);
+        const spIdx = reclaim.spoilItems.length;
+        const dest = new THREE.Vector3(
+          reclaim.spoilPos.x + ((spIdx % 3) - 1) * 1.1,
+          0.55 + Math.floor(spIdx / 9) * 0.52,
+          reclaim.spoilPos.z + (Math.floor((spIdx % 9) / 3) - 1) * 0.95
+        );
+        const spEntry = { kind: kCopy, mesh: spoilMesh, ready: false };
+        reclaim.spoilItems.push(spEntry);
+        launchFlyItem(spoilMesh, fromP, dest, 0.34, 1.9, () => {
+          spoilMesh.position.copy(dest);
+          spEntry.ready = true;
+        });
+        if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `SPOIL PIT (${reclaim.spoilItems.length} unsorted)`;
       }
     }
 
-    // 5. Reclaim Forklift & Sorting Labourer Helpers
-    const moveHelperBot = (bot, speed, isForklift) => {
-      if (!bot) return;
-      if (!bot.carry) {
-        const srcList = reclaim.goodItems;
-        const idx = srcList.findIndex((e) => e.ready && findReclaimBayForKind(e.kind));
-        const target = idx >= 0 ? reclaim.goodOutPos : reclaim.fixOutPos;
-        const d = dist2D(bot.pos, target);
-        if (d > 1.8) {
-          const ang = Math.atan2(target.x - bot.pos.x, target.z - bot.pos.z);
-          bot.pos.x += Math.sin(ang) * speed * dt;
-          bot.pos.z += Math.cos(ang) * speed * dt;
-          bot.rotY = ang;
-        } else if (idx >= 0) {
-          const e = srcList.splice(idx, 1)[0];
-          bot.carry = e.kind;
-          bot.targetBay = findReclaimBayForKind(e.kind);
-          scene.remove(e.mesh);
+    // 3. Full-Span Functional Overhead Grab-Arm Gantry Crane (Spoil Pit -> Giant Pile!)
+    const gc = reclaim.grabCrane;
+    if (gc && gc.trolley) {
+      const spoilRelX = reclaim.spoilPos.x - bcx;
+      const pileRelX = reclaim.pilePos.x - bcx;
+      if (gc.phase === 'idle') {
+        if (reclaim.spoilItems.some((e) => e.ready)) gc.phase = 'toSpoil';
+      } else if (gc.phase === 'toSpoil') {
+        gc.tx += Math.sign(spoilRelX - gc.tx) * Math.min(Math.abs(spoilRelX - gc.tx), dt * 16.0);
+        if (Math.abs(gc.tx - spoilRelX) < 0.2) gc.phase = 'lowerGrab';
+      } else if (gc.phase === 'lowerGrab') {
+        gc.clawY -= dt * 8.5;
+        gc.jawL.rotation.z = 0.45; gc.jawR.rotation.z = -0.45;
+        if (gc.clawY <= -7.6) {
+          const idx = reclaim.spoilItems.findIndex((e) => e.ready);
+          if (idx >= 0) {
+            const picked = reclaim.spoilItems.splice(idx, 1)[0];
+            scene.remove(picked.mesh);
+            const carryMesh = createBitMesh(picked.kind);
+            carryMesh.position.set(0, -0.85, 0);
+            gc.clawHead.add(carryMesh);
+            gc.carried = { kind: picked.kind, mesh: carryMesh };
+            if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `SPOIL PIT (${reclaim.spoilItems.length} unsorted)`;
+            sfxPickup(2, reclaim.spoilPos);
+          }
+          gc.jawL.rotation.z = 0.1; gc.jawR.rotation.z = -0.1;
+          gc.phase = 'hoist';
         }
-      } else if (bot.targetBay) {
-        const d = dist2D(bot.pos, bot.targetBay.pos);
-        if (d > 1.8) {
-          const ang = Math.atan2(bot.targetBay.pos.x - bot.pos.x, bot.targetBay.pos.z - bot.pos.z);
-          bot.pos.x += Math.sin(ang) * speed * dt;
-          bot.pos.z += Math.cos(ang) * speed * dt;
-          bot.rotY = ang;
-        } else {
-          depositIntoReclaimBay(bot.targetBay, bot.carry, new THREE.Vector3(bot.pos.x, 1.5, bot.pos.z));
-          bot.carry = null;
-          bot.targetBay = null;
+      } else if (gc.phase === 'hoist') {
+        gc.clawY += dt * 8.5;
+        if (gc.clawY >= -1.8) {
+          gc.clawY = -1.8;
+          gc.phase = gc.carried ? 'toPile' : 'idle';
         }
+      } else if (gc.phase === 'toPile') {
+        gc.tx += Math.sign(pileRelX - gc.tx) * Math.min(Math.abs(pileRelX - gc.tx), dt * 15.0);
+        if (Math.abs(gc.tx - pileRelX) < 0.25) gc.phase = 'release';
+      } else if (gc.phase === 'release') {
+        gc.jawL.rotation.z = 0.48; gc.jawR.rotation.z = -0.48;
+        if (gc.carried) {
+          const worldDrop = new THREE.Vector3(reclaim.pilePos.x, 7.6, reclaim.pilePos.z);
+          gc.clawHead.remove(gc.carried.mesh);
+          addBlockToGiantPile(gc.carried.kind, worldDrop);
+          gc.carried = null;
+          sfxDrop(reclaim.pilePos);
+        }
+        gc.phase = 'idle';
       }
-      if (isForklift && bot.model) {
-        bot.model.root.position.copy(bot.pos);
-        bot.model.root.rotation.y = bot.rotY;
-      } else if (bot.char) {
-        bot.char.root.position.copy(bot.pos);
-        bot.char.root.rotation.y = bot.rotY;
-      }
-    };
-    moveHelperBot(reclaim.forkliftBot, 7.6, true);
-    moveHelperBot(reclaim.labourerBot, 6.2, false);
+      gc.trolley.position.x = gc.tx;
+      gc.clawHead.position.y = gc.clawY;
+      const cLen = Math.max(0.6, Math.abs(gc.clawY));
+      gc.cable.scale.y = cLen / 1.8;
+      gc.cable.position.y = -cLen / 2;
+    }
   }
 
   /* =========================================================================
