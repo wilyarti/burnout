@@ -3697,6 +3697,7 @@
     minions: [],
     forklifts: [],
     drones: [],
+    rrCursor: 0,
     feedTimer: 0,
     flowElapsed: 0,
     flowSpeedMult: 1.0,
@@ -3745,14 +3746,14 @@
   }
 
   function formatGateRule(rule) {
-    if (!rule) return '(x>>0)&1';
-    const hex = `0x${Number(rule.param).toString(16).toUpperCase()}`;
-    if (rule.op === 'shr_bit')  return `(x>>${rule.param})&1`;
-    if (rule.op === 'and_all')  return `(x&${hex})==${hex}`;
-    if (rule.op === 'and_any')  return `(x&${hex})!=0`;
-    if (rule.op === 'not_mask') return `(~x&${hex})==${hex}`;
-    if (rule.op === 'shl_zero') return `((x<<${rule.param})&0xFF)==0`;
-    return `(x>>${rule.param})&1`;
+    if (!rule) return 'BIT 1 (>>0)';
+    const p = Number(rule.param) || 0;
+    if (rule.op === 'shr_bit')  return `BIT ${1 << p} (>>${p})`;
+    if (rule.op === 'and_all')  return p === 255 ? 'ALL BITS (& 255)' : `ALL & ${p}`;
+    if (rule.op === 'and_any')  return `ANY & ${p}`;
+    if (rule.op === 'not_mask') return `NONE ~${p}`;
+    if (rule.op === 'shl_zero') return `LOW ${8 - p} ZEROS (<<${p})`;
+    return `BIT ${1 << p} (>>${p})`;
   }
 
   function totalClogCount() {
@@ -4555,14 +4556,14 @@
     if (isDiverterType(tile.type)) {
       const f1 = document.createElement('div');
       f1.className = 'insp-field';
-      const l1 = document.createElement('label'); l1.textContent = 'Bitwise Operator (TRUE → Yellow Branch):';
+      const l1 = document.createElement('label'); l1.textContent = 'Filter Rule (Yellow Branch):';
       const selOp = document.createElement('select');
       [
-        ['shr_bit',  'RIGHT SHIFT: ((x >> k) & 1) == 1'],
-        ['and_all',  'BITWISE AND ALL: (x & mask) == mask'],
-        ['and_any',  'BITWISE AND ANY: (x & mask) != 0'],
-        ['not_mask', 'BITWISE NOT+AND: (~x & mask) == mask'],
-        ['shl_zero', 'LEFT SHIFT ZERO: ((x << k) & 0xFF) == 0'],
+        ['shr_bit',  '>> Check 1 Bit (Shift Right)'],
+        ['and_all',  '& Has ALL Bits (AND)'],
+        ['and_any',  '& Has ANY Bit (AND)'],
+        ['not_mask', '~ Has NONE of Bits (NOT)'],
+        ['shl_zero', '<< Ends With Zeros (Shift Left)'],
       ].forEach(([val, txt]) => {
         const opt = document.createElement('option');
         opt.value = val; opt.textContent = txt;
@@ -4585,22 +4586,26 @@
       const f2 = document.createElement('div');
       f2.className = 'insp-field';
       const l2 = document.createElement('label');
-      l2.textContent = (tile.rule.op === 'shr_bit' || tile.rule.op === 'shl_zero') ? 'Shift Amount k:' : 'Bitmask (Hex):';
+      l2.textContent = tile.rule.op === 'shr_bit'
+        ? 'Which Bit to Check:'
+        : tile.rule.op === 'shl_zero'
+          ? 'How Many Low Zeros:'
+          : 'Which Bits to Match:';
       const selP = document.createElement('select');
       const choices = tile.rule.op === 'shr_bit'
-        ? [10, 7, 6, 5, 4, 3, 2, 1, 0].map((k) => [k, `k = ${k} (bit 2^${k} = ${1 << k})`])
+        ? [10, 7, 6, 5, 4, 3, 2, 1, 0].map((k) => [k, `${1 << k} bit  (>> ${k})`])
         : tile.rule.op === 'shl_zero'
-          ? [1, 2, 3, 4, 5, 6, 7, 8].map((k) => [k, `<< ${k} (low ${8 - k} bits == 0)`])
+          ? [1, 2, 3, 4, 5, 6, 7, 8].map((k) => [k, `Bottom ${8 - k} bits are 0  (<< ${k})`])
           : [
-              [0xFF, '0xFF (11111111₂ — catches 255!)'],
-              [0xAA, '0xAA (10101010₂ — 128, 32, 8, 2)'],
-              [0x55, '0x55 (01010101₂ — 64, 16, 4, 1)'],
-              [0xF0, '0xF0 (11110000₂ — high nibble)'],
-              [0x0F, '0x0F (00001111₂ — low nibble)'],
-              [0xC0, '0xC0 (11000000₂ — bits 7,6)'],
-              [0x30, '0x30 (00110000₂ — bits 5,4)'],
-              [0x0C, '0x0C (00001100₂ — bits 3,2)'],
-              [0x03, '0x03 (00000011₂ — bits 1,0)'],
+              [0xFF, 'All 8 bits ON (catches 255!)'],
+              [0xAA, '128, 32, 8, 2 bits'],
+              [0x55, '64, 16, 4, 1 bits'],
+              [0xF0, 'Big bits (128, 64, 32, 16)'],
+              [0x0F, 'Small bits (8, 4, 2, 1)'],
+              [0xC0, 'Top pair (128, 64)'],
+              [0x30, 'Upper-mid pair (32, 16)'],
+              [0x0C, 'Lower-mid pair (8, 4)'],
+              [0x03, 'Bottom pair (2, 1)'],
             ];
       choices.forEach(([v, txt]) => {
         const opt = document.createElement('option');
@@ -4615,6 +4620,30 @@
       });
       f2.appendChild(l2); f2.appendChild(selP);
       builderInspectorEl.appendChild(f2);
+
+      // Live visual preview of which exact blocks turn onto the Yellow Branch vs go Straight!
+      const previewWrap = document.createElement('div');
+      previewWrap.className = 'insp-preview';
+      const pLbl = document.createElement('div');
+      pLbl.className = 'insp-preview-lbl';
+      pLbl.textContent = 'Yellow Branch catches:';
+      previewWrap.appendChild(pLbl);
+      const chipRow = document.createElement('div');
+      chipRow.className = 'insp-preview-chips';
+      const sampleBlocks = [
+        ['kb', '1024'], ['byte', '255'], ['mux0', '128'], ['num64', '64'],
+        ['num32', '32'], ['num16', '16'], ['num8', '8'], ['num4', '4'],
+        ['num2', '2'], ['1', '1'], ['0', '0'],
+      ];
+      sampleBlocks.forEach(([kind, lbl]) => {
+        const hit = evaluateGateRule(tile.rule, kind);
+        const chip = document.createElement('span');
+        chip.className = hit ? 'insp-chip hit' : 'insp-chip miss';
+        chip.textContent = lbl;
+        chipRow.appendChild(chip);
+      });
+      previewWrap.appendChild(chipRow);
+      builderInspectorEl.appendChild(previewWrap);
     }
 
     const acts = document.createElement('div');
@@ -7955,190 +7984,262 @@
       gc.cable.position.y = -cLen / 2;
     }
 
-    // 4. Working Robots: pick up diverted/clogged blocks that have an OPEN matching Laydown Bay and deliver straight to that bay!
-    // (Only clear pure scrap and0/xor0 from Clog Piles to Spoil Pit; never dump valid sorted blocks into Spoil Pit!)
-    for (const mn of reclaim.minions) {
+    // 4-6. Multiplexed Round-Robin + Shortest-Path Dispatcher with Job Leases & Anti-Stacking Separation
+    const nowMs = performance.now();
+    const lerpAng = (cur, target, alpha) => {
+      let diff = ((target - cur + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      return cur + diff * Math.min(1, alpha);
+    };
+
+    // Build live catalog of all available pickup sources & item counts
+    const jobCatalog = new Map();
+    for (const [k, tile] of reclaim.gridTiles.entries()) {
+      if (!isDiverterType(tile.type) || !tile.divertItems || tile.divertItems.length === 0) continue;
+      let validCount = 0;
+      for (const e of tile.divertItems) {
+        if (e.ready && findReclaimBayForKind(e.kind) !== null) validCount++;
+      }
+      if (validCount > 0) {
+        const bDir = DIRS[divertBranchDir(tile)];
+        jobCatalog.set(`tray:${k}`, {
+          key: `tray:${k}`, src: 'tray', tile, pile: null,
+          pos: { x: tile.pos.x + bDir.dx * 3.1, z: tile.pos.z + bDir.dz * 3.1 },
+          available: validCount, scrapCount: 0,
+        });
+      }
+    }
+    for (const [k, pile] of reclaim.clogPiles.entries()) {
+      let validCount = 0, scrapCount = 0;
+      for (const e of pile.items) {
+        if (!e.ready) continue;
+        if (findReclaimBayForKind(e.kind) !== null) validCount++;
+        else if (e.kind === 'and0' || e.kind === 'xor0') scrapCount++;
+      }
+      if (validCount > 0 || scrapCount > 0) {
+        jobCatalog.set(`clog:${k}`, {
+          key: `clog:${k}`, src: 'clog', tile: null, pile,
+          pos: pile.pos, available: validCount, scrapCount,
+        });
+      }
+    }
+
+    // Track reserved capacity per source across all currently leased jobs
+    const reservedCap = new Map();
+    const reserveSource = (key, cap) => reservedCap.set(key, (reservedCap.get(key) || 0) + cap);
+
+    // Validate existing job leases (release stale, emptied, or timed-out leases)
+    const allAgents = [
+      ...reclaim.minions.map((a, i) => ({ kind: 'minion', agent: a, idx: i, cap: 1 })),
+      ...reclaim.forklifts.map((a, i) => ({ kind: 'forklift', agent: a, idx: i, cap: 3 })),
+      ...reclaim.drones.map((a, i) => ({ kind: 'drone', agent: a, idx: i, cap: 2 })),
+    ];
+    for (const entry of allAgents) {
+      const a = entry.agent;
+      const carrying = entry.kind === 'minion' ? !!a.carry : a.carry.length > 0;
+      if (carrying) { a.job = null; continue; }
+      if (a.job) {
+        const live = jobCatalog.get(a.job.key);
+        const stillValid = live && (
+          live.available > 0 || (entry.kind === 'minion' && live.scrapCount > 0)
+        ) && (nowMs - a.job.assignedAt < 10000);
+        if (stillValid) {
+          a.job.pos = live.pos;
+          a.job.tile = live.tile;
+          a.job.pile = live.pile;
+          reserveSource(a.job.key, entry.cap);
+        } else {
+          a.job = null;
+        }
+      }
+    }
+
+    // Round-robin dispatch across idle agents using shortest-path + load-balanced reservation scoring!
+    if (allAgents.length > 0 && jobCatalog.size > 0) {
+      const nA = allAgents.length;
+      const startIdx = reclaim.rrCursor % nA;
+      reclaim.rrCursor = (reclaim.rrCursor + 1) % nA;
+      for (let step = 0; step < nA; step++) {
+        const entry = allAgents[(startIdx + step) % nA];
+        const a = entry.agent;
+        const carrying = entry.kind === 'minion' ? !!a.carry : a.carry.length > 0;
+        if (carrying || a.job) continue;
+
+        let bestJob = null, bestScore = Infinity;
+        for (const job of jobCatalog.values()) {
+          const supply = job.available + (entry.kind === 'minion' ? job.scrapCount : 0);
+          if (supply <= 0) continue;
+          const res = reservedCap.get(job.key) || 0;
+          // Never dogpile a source that already has enough agents leased to clear it!
+          if (res >= supply) continue;
+          const dist = dist2D(a.pos, job.pos);
+          const roleBias = (entry.kind === 'minion' && job.src === 'tray') ? -3.0
+            : (entry.kind !== 'minion' && job.src === 'clog') ? -3.5 : 0;
+          const loadPenalty = res * 6.5;
+          const score = dist + roleBias + loadPenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            bestJob = job;
+          }
+        }
+        if (bestJob) {
+          a.job = {
+            key: bestJob.key, src: bestJob.src, pos: bestJob.pos,
+            tile: bestJob.tile, pile: bestJob.pile, assignedAt: nowMs,
+          };
+          reserveSource(bestJob.key, entry.cap);
+        }
+      }
+    }
+
+    // Smooth peer-separation helper so agents never stack inside each other
+    const applySeparation = (list, self, minDist, strength) => {
+      let sx = 0, sz = 0;
+      for (const other of list) {
+        if (other === self) continue;
+        const dx = self.pos.x - other.pos.x;
+        const dz = self.pos.z - other.pos.z;
+        const dSq = dx * dx + dz * dz;
+        if (dSq > 1e-5 && dSq < minDist * minDist) {
+          const d = Math.sqrt(dSq);
+          const push = ((minDist - d) / minDist) * strength;
+          sx += (dx / d) * push;
+          sz += (dz / d) * push;
+        } else if (dSq <= 1e-5) {
+          sx += (Math.random() - 0.5) * strength;
+          sz += (Math.random() - 0.5) * strength;
+        }
+      }
+      self.pos.x += sx * dt;
+      self.pos.z += sz * dt;
+    };
+
+    // 4. Working Robots (assigned via dispatcher; stage neatly along South perimeter when idle)
+    reclaim.minions.forEach((mn, idx) => {
       if (!mn.carry) {
-        let targetPos = null, pickupSource = null, pickupTile = null, pickupIdx = -1, pickupPile = null, pickupPileIdx = -1;
-        // Priority 1: T-Diverter side tray block that has an open destination bay
-        for (const tile of reclaim.gridTiles.values()) {
-          if (!isDiverterType(tile.type) || !tile.divertItems || tile.divertItems.length === 0) continue;
-          const idx = tile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
-          if (idx >= 0) {
-            const bDir = DIRS[divertBranchDir(tile)];
-            targetPos = { x: tile.pos.x + bDir.dx * 3.1, z: tile.pos.z + bDir.dz * 3.1 };
-            pickupSource = 'tray'; pickupTile = tile; pickupIdx = idx;
-            break;
-          }
-        }
-        // Priority 2: Clog Pile block that has an open destination bay
-        if (!targetPos && reclaim.clogPiles.size > 0) {
-          for (const pile of reclaim.clogPiles.values()) {
-            const idx = pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
-            if (idx >= 0) {
-              targetPos = pile.pos;
-              pickupSource = 'clog'; pickupPile = pile; pickupPileIdx = idx;
-              break;
-            }
-          }
-        }
-        // Priority 3: Pure scrap (and0/xor0) sitting in a Clog Pile -> clear to Spoil Pit
-        if (!targetPos && reclaim.clogPiles.size > 0) {
-          for (const pile of reclaim.clogPiles.values()) {
-            const idx = pile.items.findIndex((e) => e.ready && (e.kind === 'and0' || e.kind === 'xor0'));
-            if (idx >= 0) {
-              targetPos = pile.pos;
-              pickupSource = 'clog'; pickupPile = pile; pickupPileIdx = idx;
-              break;
-            }
-          }
-        }
-        if (targetPos) {
-          const d = dist2D(mn.pos, targetPos);
-          if (d > 1.65) {
-            const ang = Math.atan2(targetPos.x - mn.pos.x, targetPos.z - mn.pos.z);
-            mn.pos.x += Math.sin(ang) * 7.6 * dt;
-            mn.pos.z += Math.cos(ang) * 7.6 * dt;
-            mn.rotY = ang;
-            mn.walkCycle += dt * 13;
-          } else {
-            let pickedKind = null;
-            if (pickupSource === 'tray' && pickupTile && pickupTile.divertItems[pickupIdx]) {
-              const e = pickupTile.divertItems.splice(pickupIdx, 1)[0];
-              scene.remove(e.mesh);
-              pickedKind = e.kind;
-            } else if (pickupSource === 'clog' && pickupPile && pickupPile.items[pickupPileIdx]) {
-              const e = pickupPile.items.splice(pickupPileIdx, 1)[0];
+        const job = mn.job;
+        const targetPos = job
+          ? job.pos
+          : { x: bonusIsland.cx - 14 + (idx % 6) * 4.6, z: bonusIsland.cz + 14.5 + Math.floor(idx / 6) * 2.4 };
+        const d = dist2D(mn.pos, targetPos);
+        const stopR = job ? 1.65 : 0.8;
+        if (d > stopR) {
+          const ang = Math.atan2(targetPos.x - mn.pos.x, targetPos.z - mn.pos.z);
+          mn.pos.x += Math.sin(ang) * 7.8 * dt;
+          mn.pos.z += Math.cos(ang) * 7.8 * dt;
+          mn.rotY = lerpAng(mn.rotY, ang, dt * 10);
+          mn.walkCycle += dt * 13;
+        } else if (job) {
+          let pickedKind = null;
+          if (job.src === 'tray' && job.tile && job.tile.divertItems) {
+            const pIdx = job.tile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (pIdx >= 0) {
+              const e = job.tile.divertItems.splice(pIdx, 1)[0];
               if (e && e.mesh) scene.remove(e.mesh);
               pickedKind = e ? e.kind : null;
-              if (pickupPile.items.length === 0) {
-                if (pickupPile.label && pickupPile.label.el) pickupPile.label.el.remove();
-                const wIdx = worldLabels.indexOf(pickupPile.label);
+            }
+          } else if (job.src === 'clog' && job.pile && job.pile.items) {
+            let pIdx = job.pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (pIdx < 0) pIdx = job.pile.items.findIndex((e) => e.ready && (e.kind === 'and0' || e.kind === 'xor0'));
+            if (pIdx >= 0) {
+              const e = job.pile.items.splice(pIdx, 1)[0];
+              if (e && e.mesh) scene.remove(e.mesh);
+              pickedKind = e ? e.kind : null;
+              if (job.pile.items.length === 0) {
+                if (job.pile.label && job.pile.label.el) job.pile.label.el.remove();
+                const wIdx = worldLabels.indexOf(job.pile.label);
                 if (wIdx >= 0) worldLabels.splice(wIdx, 1);
-                reclaim.clogPiles.delete(gridKey(pickupPile.col, pickupPile.row));
-              } else if (pickupPile.label) {
-                pickupPile.label.tNode.textContent = `CLOG PILE (${pickupPile.items.length})`;
+                reclaim.clogPiles.delete(gridKey(job.pile.col, job.pile.row));
+              } else if (job.pile.label) {
+                job.pile.label.tNode.textContent = `CLOG PILE (${job.pile.items.length})`;
               }
             }
-            if (pickedKind) {
-              mn.carry = pickedKind;
-              mn.targetBay = findReclaimBayForKind(pickedKind);
-              mn.toSpoil = !mn.targetBay;
-              mn.carryMesh = createBitMesh(pickedKind);
-              scene.add(mn.carryMesh);
-              sfxPickup(1, mn.pos);
-            }
+          }
+          mn.job = null;
+          if (pickedKind) {
+            mn.carry = pickedKind;
+            mn.targetBay = findReclaimBayForKind(pickedKind);
+            mn.toSpoil = !mn.targetBay;
+            mn.carryMesh = createBitMesh(pickedKind);
+            scene.add(mn.carryMesh);
+            sfxPickup(1, mn.pos);
           }
         }
       } else {
-        if (!mn.targetBay) {
-          mn.targetBay = findReclaimBayForKind(mn.carry);
-        }
+        if (!mn.targetBay) mn.targetBay = findReclaimBayForKind(mn.carry);
         const destPos = mn.targetBay ? mn.targetBay.pos : reclaim.spoilPos;
         const d = dist2D(mn.pos, destPos);
         if (d > 1.85) {
           const ang = Math.atan2(destPos.x - mn.pos.x, destPos.z - mn.pos.z);
-          mn.pos.x += Math.sin(ang) * 7.6 * dt;
-          mn.pos.z += Math.cos(ang) * 7.6 * dt;
-          mn.rotY = ang;
+          mn.pos.x += Math.sin(ang) * 7.8 * dt;
+          mn.pos.z += Math.cos(ang) * 7.8 * dt;
+          mn.rotY = lerpAng(mn.rotY, ang, dt * 10);
           mn.walkCycle += dt * 13;
         } else {
           if (mn.carryMesh) { scene.remove(mn.carryMesh); mn.carryMesh = null; }
           const dropFrom = new THREE.Vector3(mn.pos.x, 1.7, mn.pos.z);
-          if (mn.targetBay) {
-            depositIntoReclaimBay(mn.targetBay, mn.carry, dropFrom);
-          } else {
-            sendBlockToSpoilPit(mn.carry, dropFrom);
-          }
-          mn.carry = null;
-          mn.targetBay = null;
-          mn.toSpoil = false;
+          if (mn.targetBay) depositIntoReclaimBay(mn.targetBay, mn.carry, dropFrom);
+          else sendBlockToSpoilPit(mn.carry, dropFrom);
+          mn.carry = null; mn.targetBay = null; mn.toSpoil = false; mn.job = null;
         }
       }
+      applySeparation(reclaim.minions, mn, 1.8, 5.5);
       mn.char.root.position.copy(mn.pos);
       mn.char.root.rotation.y = mn.rotY;
       if (mn.carryMesh) {
         mn.carryMesh.position.set(mn.pos.x + Math.sin(mn.rotY) * 0.65, 1.55, mn.pos.z + Math.cos(mn.rotY) * 0.65);
         mn.carryMesh.rotation.y = mn.rotY;
       }
-    }
+    });
 
-    // 5. Yard Forklifts (fast heavy haulers: carry 3 blocks at once from Clog Piles/trays to open Bays, or Giant Pile -> Funnel!)
-    for (const fk of reclaim.forklifts) {
+    // 5. Yard Forklifts (heavy 3-block haulers assigned via dispatcher; park neatly along North-East edge when idle)
+    reclaim.forklifts.forEach((fk, idx) => {
       if (fk.carry.length === 0) {
-        let targetPos = null, src = null, srcPile = null, srcTile = null;
-        // Prefer clearing huge Clog Piles first!
-        for (const pile of reclaim.clogPiles.values()) {
-          if (pile.items.some((e) => e.ready && findReclaimBayForKind(e.kind) !== null)) {
-            targetPos = pile.pos; src = 'clog'; srcPile = pile; break;
-          }
-        }
-        if (!targetPos) {
-          for (const tile of reclaim.gridTiles.values()) {
-            if (isDiverterType(tile.type) && tile.divertItems && tile.divertItems.some((e) => e.ready && findReclaimBayForKind(e.kind) !== null)) {
-              const bDir = DIRS[divertBranchDir(tile)];
-              targetPos = { x: tile.pos.x + bDir.dx * 3.1, z: tile.pos.z + bDir.dz * 3.1 };
-              src = 'tray'; srcTile = tile; break;
-            }
-          }
-        }
-        if (!targetPos && reclaim.pileItems.length > 0 && reclaim.funnelQueue.length < 18) {
-          targetPos = reclaim.pilePos; src = 'pile';
-        }
-        if (targetPos) {
-          const d = dist2D(fk.pos, targetPos);
-          if (d > 2.3) {
-            const ang = Math.atan2(targetPos.x - fk.pos.x, targetPos.z - fk.pos.z);
-            fk.pos.x += Math.sin(ang) * 11.4 * dt;
-            fk.pos.z += Math.cos(ang) * 11.4 * dt;
-            fk.rotY = ang;
-          } else if (src === 'pile') {
-            const grab = Math.min(3, reclaim.pileItems.length);
-            for (let g = 0; g < grab; g++) {
-              const popped = reclaim.pileItems.pop();
-              if (!popped) break;
-              scene.remove(popped.mesh);
-              const cm = createBitMesh(popped.kind);
-              scene.add(cm);
-              fk.carry.push({ kind: popped.kind, mesh: cm });
-            }
-            fk.toFunnel = true; fk.targetBay = null;
-            if (reclaim.pileLabel) reclaim.pileLabel.tNode.textContent = `GIANT CARGO PILE (${reclaim.pileItems.length}) · +LIVE`;
-            sfxPickup(fk.carry.length, fk.pos);
-          } else if (src === 'clog' && srcPile) {
-            const firstIdx = srcPile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+        const job = fk.job;
+        const targetPos = job
+          ? job.pos
+          : { x: bonusIsland.cx + 12 - (idx % 4) * 5.2, z: bonusIsland.cz - 15.0 - Math.floor(idx / 4) * 3.2 };
+        const d = dist2D(fk.pos, targetPos);
+        const stopR = job ? 2.3 : 1.0;
+        if (d > stopR) {
+          const ang = Math.atan2(targetPos.x - fk.pos.x, targetPos.z - fk.pos.z);
+          fk.pos.x += Math.sin(ang) * 11.4 * dt;
+          fk.pos.z += Math.cos(ang) * 11.4 * dt;
+          fk.rotY = lerpAng(fk.rotY, ang, dt * 8);
+        } else if (job) {
+          if (job.src === 'clog' && job.pile && job.pile.items) {
+            const firstIdx = job.pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
             if (firstIdx >= 0) {
-              const bay = findReclaimBayForKind(srcPile.items[firstIdx].kind);
+              const bay = findReclaimBayForKind(job.pile.items[firstIdx].kind);
               const wantNum = bay.num;
               for (let g = 0; g < 3; g++) {
-                const idx = srcPile.items.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
-                if (idx < 0) break;
-                const e = srcPile.items.splice(idx, 1)[0];
+                const pIdx = job.pile.items.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (pIdx < 0) break;
+                const e = job.pile.items.splice(pIdx, 1)[0];
                 if (e && e.mesh) scene.remove(e.mesh);
                 const cm = createBitMesh(e.kind);
                 scene.add(cm);
                 fk.carry.push({ kind: e.kind, mesh: cm });
               }
-              if (srcPile.items.length === 0) {
-                if (srcPile.label && srcPile.label.el) srcPile.label.el.remove();
-                const wIdx = worldLabels.indexOf(srcPile.label);
+              if (job.pile.items.length === 0) {
+                if (job.pile.label && job.pile.label.el) job.pile.label.el.remove();
+                const wIdx = worldLabels.indexOf(job.pile.label);
                 if (wIdx >= 0) worldLabels.splice(wIdx, 1);
-                reclaim.clogPiles.delete(gridKey(srcPile.col, srcPile.row));
-              } else if (srcPile.label) {
-                srcPile.label.tNode.textContent = `CLOG PILE (${srcPile.items.length})`;
+                reclaim.clogPiles.delete(gridKey(job.pile.col, job.pile.row));
+              } else if (job.pile.label) {
+                job.pile.label.tNode.textContent = `CLOG PILE (${job.pile.items.length})`;
               }
               fk.targetBay = bay; fk.toFunnel = false;
               sfxPickup(fk.carry.length, fk.pos);
             }
-          } else if (src === 'tray' && srcTile) {
-            const firstIdx = srcTile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+          } else if (job.src === 'tray' && job.tile && job.tile.divertItems) {
+            const firstIdx = job.tile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
             if (firstIdx >= 0) {
-              const bay = findReclaimBayForKind(srcTile.divertItems[firstIdx].kind);
+              const bay = findReclaimBayForKind(job.tile.divertItems[firstIdx].kind);
               const wantNum = bay.num;
               for (let g = 0; g < 3; g++) {
-                const idx = srcTile.divertItems.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
-                if (idx < 0) break;
-                const e = srcTile.divertItems.splice(idx, 1)[0];
+                const pIdx = job.tile.divertItems.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (pIdx < 0) break;
+                const e = job.tile.divertItems.splice(pIdx, 1)[0];
                 if (e && e.mesh) scene.remove(e.mesh);
                 const cm = createBitMesh(e.kind);
                 scene.add(cm);
@@ -8148,6 +8249,7 @@
               sfxPickup(fk.carry.length, fk.pos);
             }
           }
+          fk.job = null;
         }
       } else {
         const destPos = fk.toFunnel ? reclaim.funnelPos : (fk.targetBay ? fk.targetBay.pos : reclaim.spoilPos);
@@ -8156,128 +8258,124 @@
           const ang = Math.atan2(destPos.x - fk.pos.x, destPos.z - fk.pos.z);
           fk.pos.x += Math.sin(ang) * 11.4 * dt;
           fk.pos.z += Math.cos(ang) * 11.4 * dt;
-          fk.rotY = ang;
+          fk.rotY = lerpAng(fk.rotY, ang, dt * 8);
         } else {
           const dropFrom = new THREE.Vector3(fk.pos.x, 1.8, fk.pos.z);
           while (fk.carry.length > 0) {
             const it = fk.carry.pop();
             scene.remove(it.mesh);
-            if (fk.toFunnel) {
-              reclaim.funnelQueue.push(it.kind);
-              if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `LOW-PROFILE FUNNEL (${reclaim.funnelQueue.length} queued)`;
-            } else if (fk.targetBay) {
-              depositIntoReclaimBay(fk.targetBay, it.kind, dropFrom);
-            } else {
-              sendBlockToSpoilPit(it.kind, dropFrom);
-            }
+            if (fk.toFunnel) reclaim.funnelQueue.push(it.kind);
+            else if (fk.targetBay) depositIntoReclaimBay(fk.targetBay, it.kind, dropFrom);
+            else sendBlockToSpoilPit(it.kind, dropFrom);
           }
-          fk.targetBay = null; fk.toFunnel = false;
+          fk.targetBay = null; fk.toFunnel = false; fk.job = null;
           sfxDrop(destPos);
           checkReclaimPass();
         }
       }
+      applySeparation(reclaim.forklifts, fk, 2.9, 7.0);
       fk.model.root.position.copy(fk.pos);
       fk.model.root.rotation.y = fk.rotY;
-      fk.carry.forEach((it, idx) => {
-        it.mesh.position.set(fk.pos.x + Math.sin(fk.rotY) * 1.15, 0.9 + idx * 0.58, fk.pos.z + Math.cos(fk.rotY) * 1.15);
+      fk.carry.forEach((it, cIdx) => {
+        it.mesh.position.set(fk.pos.x + Math.sin(fk.rotY) * 1.15, 0.9 + cIdx * 0.58, fk.pos.z + Math.cos(fk.rotY) * 1.15);
         it.mesh.rotation.y = fk.rotY;
       });
-    }
+    });
 
-    // 6. Yard Sorting Drones (fly OVER all conveyors & mountains! Air-lift 2 blocks from Clogs/Pile to Bays or Funnel!)
-    for (const dr of reclaim.drones) {
+    // 6. Yard Sorting Drones (layered altitudes + dispatcher + air-traffic separation so they never stack!)
+    reclaim.drones.forEach((dr, idx) => {
       if (dr.model.rotors) dr.model.rotors.forEach((r) => { r.rotation.y += dt * 26; });
+      const hoverAlt = 4.35 + (idx % 3) * 0.65;
       if (dr.carry.length === 0) {
-        let targetPos = null, src = null, srcPile = null;
-        for (const pile of reclaim.clogPiles.values()) {
-          if (pile.items.some((e) => e.ready && findReclaimBayForKind(e.kind) !== null)) {
-            targetPos = pile.pos; src = 'clog'; srcPile = pile; break;
-          }
-        }
-        if (!targetPos && reclaim.pileItems.length > 0 && reclaim.funnelQueue.length < 22) {
-          targetPos = reclaim.pilePos; src = 'pile';
-        }
-        if (targetPos) {
-          const d = dist2D(dr.pos, targetPos);
-          if (d > 1.8) {
-            const ang = Math.atan2(targetPos.x - dr.pos.x, targetPos.z - dr.pos.z);
-            dr.pos.x += Math.sin(ang) * 15.0 * dt;
-            dr.pos.z += Math.cos(ang) * 15.0 * dt;
-            dr.rotY = ang;
-          } else if (src === 'pile') {
-            const grab = Math.min(2, reclaim.pileItems.length);
-            for (let g = 0; g < grab; g++) {
-              const popped = reclaim.pileItems.pop();
-              if (!popped) break;
-              scene.remove(popped.mesh);
-              const cm = createBitMesh(popped.kind);
-              scene.add(cm);
-              dr.carry.push({ kind: popped.kind, mesh: cm });
-            }
-            dr.toFunnel = true; dr.targetBay = null;
-            if (reclaim.pileLabel) reclaim.pileLabel.tNode.textContent = `GIANT CARGO PILE (${reclaim.pileItems.length}) · +LIVE`;
-            sfxPickup(dr.carry.length, dr.pos);
-          } else if (src === 'clog' && srcPile) {
-            const firstIdx = srcPile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+        const job = dr.job;
+        const orbitAng = nowMs * 0.0005 + idx * ((Math.PI * 2) / Math.max(1, reclaim.drones.length));
+        const targetPos = job
+          ? job.pos
+          : { x: bonusIsland.cx + Math.cos(orbitAng) * 14.5, z: bonusIsland.cz + Math.sin(orbitAng) * 9.5 };
+        const d = dist2D(dr.pos, targetPos);
+        const stopR = job ? 1.85 : 1.0;
+        if (d > stopR) {
+          const ang = Math.atan2(targetPos.x - dr.pos.x, targetPos.z - dr.pos.z);
+          const spd = job ? 15.2 : 7.5;
+          dr.pos.x += Math.sin(ang) * spd * dt;
+          dr.pos.z += Math.cos(ang) * spd * dt;
+          dr.rotY = lerpAng(dr.rotY, ang, dt * 9);
+        } else if (job) {
+          if (job.src === 'clog' && job.pile && job.pile.items) {
+            const firstIdx = job.pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
             if (firstIdx >= 0) {
-              const bay = findReclaimBayForKind(srcPile.items[firstIdx].kind);
+              const bay = findReclaimBayForKind(job.pile.items[firstIdx].kind);
               const wantNum = bay.num;
               for (let g = 0; g < 2; g++) {
-                const idx = srcPile.items.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
-                if (idx < 0) break;
-                const e = srcPile.items.splice(idx, 1)[0];
+                const pIdx = job.pile.items.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (pIdx < 0) break;
+                const e = job.pile.items.splice(pIdx, 1)[0];
                 if (e && e.mesh) scene.remove(e.mesh);
                 const cm = createBitMesh(e.kind);
                 scene.add(cm);
                 dr.carry.push({ kind: e.kind, mesh: cm });
               }
-              if (srcPile.items.length === 0) {
-                if (srcPile.label && srcPile.label.el) srcPile.label.el.remove();
-                const wIdx = worldLabels.indexOf(srcPile.label);
+              if (job.pile.items.length === 0) {
+                if (job.pile.label && job.pile.label.el) job.pile.label.el.remove();
+                const wIdx = worldLabels.indexOf(job.pile.label);
                 if (wIdx >= 0) worldLabels.splice(wIdx, 1);
-                reclaim.clogPiles.delete(gridKey(srcPile.col, srcPile.row));
-              } else if (srcPile.label) {
-                srcPile.label.tNode.textContent = `CLOG PILE (${srcPile.items.length})`;
+                reclaim.clogPiles.delete(gridKey(job.pile.col, job.pile.row));
+              } else if (job.pile.label) {
+                job.pile.label.tNode.textContent = `CLOG PILE (${job.pile.items.length})`;
+              }
+              dr.targetBay = bay; dr.toFunnel = false;
+              sfxPickup(dr.carry.length, dr.pos);
+            }
+          } else if (job.src === 'tray' && job.tile && job.tile.divertItems) {
+            const firstIdx = job.tile.divertItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (firstIdx >= 0) {
+              const bay = findReclaimBayForKind(job.tile.divertItems[firstIdx].kind);
+              const wantNum = bay.num;
+              for (let g = 0; g < 2; g++) {
+                const pIdx = job.tile.divertItems.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (pIdx < 0) break;
+                const e = job.tile.divertItems.splice(pIdx, 1)[0];
+                if (e && e.mesh) scene.remove(e.mesh);
+                const cm = createBitMesh(e.kind);
+                scene.add(cm);
+                dr.carry.push({ kind: e.kind, mesh: cm });
               }
               dr.targetBay = bay; dr.toFunnel = false;
               sfxPickup(dr.carry.length, dr.pos);
             }
           }
+          dr.job = null;
         }
       } else {
         const destPos = dr.toFunnel ? reclaim.funnelPos : (dr.targetBay ? dr.targetBay.pos : reclaim.spoilPos);
         const d = dist2D(dr.pos, destPos);
         if (d > 1.9) {
           const ang = Math.atan2(destPos.x - dr.pos.x, destPos.z - dr.pos.z);
-          dr.pos.x += Math.sin(ang) * 15.0 * dt;
-          dr.pos.z += Math.cos(ang) * 15.0 * dt;
-          dr.rotY = ang;
+          dr.pos.x += Math.sin(ang) * 15.2 * dt;
+          dr.pos.z += Math.cos(ang) * 15.2 * dt;
+          dr.rotY = lerpAng(dr.rotY, ang, dt * 9);
         } else {
-          const dropFrom = new THREE.Vector3(dr.pos.x, 4.0, dr.pos.z);
+          const dropFrom = new THREE.Vector3(dr.pos.x, hoverAlt - 0.5, dr.pos.z);
           while (dr.carry.length > 0) {
             const it = dr.carry.pop();
             scene.remove(it.mesh);
-            if (dr.toFunnel) {
-              reclaim.funnelQueue.push(it.kind);
-              if (reclaim.funnelLabel) reclaim.funnelLabel.tNode.textContent = `LOW-PROFILE FUNNEL (${reclaim.funnelQueue.length} queued)`;
-            } else if (dr.targetBay) {
-              depositIntoReclaimBay(dr.targetBay, it.kind, dropFrom);
-            } else {
-              sendBlockToSpoilPit(it.kind, dropFrom);
-            }
+            if (dr.toFunnel) reclaim.funnelQueue.push(it.kind);
+            else if (dr.targetBay) depositIntoReclaimBay(dr.targetBay, it.kind, dropFrom);
+            else sendBlockToSpoilPit(it.kind, dropFrom);
           }
-          dr.targetBay = null; dr.toFunnel = false;
+          dr.targetBay = null; dr.toFunnel = false; dr.job = null;
           sfxDrop(destPos);
           checkReclaimPass();
         }
       }
-      dr.model.root.position.set(dr.pos.x, 4.5 + Math.sin(performance.now() * 0.006 + dr.pos.x) * 0.22, dr.pos.z);
+      applySeparation(reclaim.drones, dr, 2.7, 9.0);
+      dr.model.root.position.set(dr.pos.x, hoverAlt + Math.sin(nowMs * 0.006 + idx * 1.3) * 0.22, dr.pos.z);
       dr.model.root.rotation.y = dr.rotY;
-      dr.carry.forEach((it, idx) => {
-        it.mesh.position.set(dr.pos.x, 3.6 - idx * 0.55, dr.pos.z);
+      dr.carry.forEach((it, cIdx) => {
+        it.mesh.position.set(dr.pos.x, hoverAlt - 0.9 - cIdx * 0.55, dr.pos.z);
         it.mesh.rotation.y = dr.rotY;
       });
-    }
+    });
   }
 
   /* =========================================================================
