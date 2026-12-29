@@ -16,6 +16,7 @@ const BACKUP_KEYS = [
   'burnout_skill_unlocks_v1',
   'burnout_adv_lab_v1',
   'burnout_c_bridge_v1',
+  'burnout_bit_factory_bpn_v1',
 ];
 
 let dbPromise = null;
@@ -113,6 +114,7 @@ export const ALL_PROGRESS_KEYS = [
   'burnout_skill_unlocks_v1',
   'burnout_adv_lab_v1',
   'burnout_c_bridge_v1',
+  'burnout_bit_factory_bpn_v1',
 ];
 
 export async function removeKeys(keys) {

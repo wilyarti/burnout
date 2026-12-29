@@ -31,6 +31,7 @@ export const BPN_GAME = Object.freeze({
   QUICK_FOX: 13,
   SYSTEMS_C: 14,
   MORSE_TX: 15,
+  BIT_FACTORY: 16,
 });
 
 export const BPN_OP = Object.freeze({
@@ -40,6 +41,7 @@ export const BPN_OP = Object.freeze({
   USER_STATS: 0x10,
   BAYES_WEIGHTS: 0x14,
   GAME_COMPLETE: 0x15,
+  FACTORY_STATE: 0x16,
   INPUT: 0x20,
   EVENT: 0x22,
   SKY_WING: 0x30,

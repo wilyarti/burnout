@@ -19,7 +19,21 @@
     return audioCtx;
   }
 
-  function playTone(freq, dur, type = 'sine', vol = 0.11, slideTo = null) {
+  let lastCoinSfxAt = 0;
+  function proximityGain(worldPos) {
+    if (!worldPos || typeof player === 'undefined' || !player || !player.pos) return 1.0;
+    const dx = worldPos.x - player.pos.x;
+    const dz = worldPos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= 8) return 1.0;
+    if (d >= 28) return 0.0;
+    const t = 1 - (d - 8) / 20;
+    return t * t;
+  }
+
+  function playTone(freq, dur, type = 'sine', vol = 0.11, slideTo = null, worldPos = null) {
+    const atten = proximityGain(worldPos);
+    if (atten <= 0.025) return;
     const ctx = ensureAudio();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -28,7 +42,7 @@
     osc.type = type;
     osc.frequency.setValueAtTime(freq, now);
     if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-    gain.gain.setValueAtTime(vol, now);
+    gain.gain.setValueAtTime(Math.max(0.002, vol * atten), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -36,18 +50,25 @@
     osc.stop(now + dur + 0.02);
   }
 
-  function sfxPickup(n) { const b = 360 + Math.min(n, 18) * 30; playTone(b, 0.08, 'triangle', 0.1, b * 1.24); }
-  function sfxDrop() { playTone(300, 0.075, 'sine', 0.09, 210); }
-  function sfxCoin(c = 1) { const f = 820 + Math.min(c, 8) * 70; playTone(f, 0.07, 'sine', 0.085, f * 1.38); }
-  function sfxScrap() { playTone(165, 0.14, 'sawtooth', 0.07, 115); }
-  function sfxLaunch() { playTone(210, 0.16, 'triangle', 0.11, 680); }
-  function sfxMuxClick() { playTone(660, 0.06, 'square', 0.08, 920); }
-  function sfxGateOk() {
-    playTone(523.25, 0.085, 'triangle', 0.11);
-    setTimeout(() => playTone(659.25, 0.1, 'triangle', 0.11), 50);
-    setTimeout(() => playTone(783.99, 0.13, 'triangle', 0.12), 100);
+  function sfxPickup(n, worldPos = null) { const b = 360 + Math.min(n, 18) * 30; playTone(b, 0.08, 'triangle', 0.1, b * 1.24, worldPos); }
+  function sfxDrop(worldPos = null) { playTone(300, 0.075, 'sine', 0.09, 210, worldPos); }
+  function sfxCoin(c = 1, worldPos = null) {
+    const nowMs = performance.now();
+    if (nowMs - lastCoinSfxAt < 110) return;
+    if (proximityGain(worldPos) <= 0.025) return;
+    lastCoinSfxAt = nowMs;
+    const f = 820 + Math.min(c, 8) * 70;
+    playTone(f, 0.07, 'sine', 0.075, f * 1.38, worldPos);
   }
-  function sfxGateZero() { playTone(220, 0.1, 'sawtooth', 0.055, 175); }
+  function sfxScrap(worldPos = null) { playTone(165, 0.14, 'sawtooth', 0.07, 115, worldPos); }
+  function sfxLaunch(worldPos = null) { playTone(210, 0.16, 'triangle', 0.11, 680, worldPos); }
+  function sfxMuxClick(worldPos = null) { playTone(660, 0.06, 'square', 0.08, 920, worldPos); }
+  function sfxGateOk(worldPos = null) {
+    playTone(523.25, 0.085, 'triangle', 0.11, null, worldPos);
+    setTimeout(() => playTone(659.25, 0.1, 'triangle', 0.11, null, worldPos), 50);
+    setTimeout(() => playTone(783.99, 0.13, 'triangle', 0.12, null, worldPos), 100);
+  }
+  function sfxGateZero(worldPos = null) { playTone(220, 0.1, 'sawtooth', 0.055, 175, worldPos); }
   function sfxUnlock() {
     [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => setTimeout(() => playTone(f, 0.18, 'triangle', 0.13), i * 60));
   }
@@ -250,6 +271,17 @@
       ],
       postAccept: ['container', 'vec4', 'kb'],
     },
+    {
+      id: 9, badge: 'BONUS', name: 'THE RECLAIM YARD', tierTag: 'Bitwise Logic & Full Cargo Sort',
+      cx: -158, cz: -36, w: 66, d: 52, mult: 6.0,
+      floorHex: '#132a2e', gridHex: 'rgba(45, 212, 191, 0.22)', rimHex: 0x2dd4bf,
+      desc: 'BONUS · Everything you shipped across Levels 1–9 returns in exact order! Use IF/ELSE Tilt-Trays, NOT/<<1 Bitwise Fixers, WHILE loops, Cranes, Forklifts & Labourers to fill the Master Laydown Yard!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['kb'], qty: 11, pay: 25000, title: 'RECLAIM YARD: Fill All 11 Master Bays', hint: 'Sort incoming cargo & scrap via IF/ELSE Tilt-Tray + Bitwise Fixer (NOT, <<1, WHILE)!', short: '11 Master Bays' },
+      ],
+      postAccept: ['0', '1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'],
+    },
   ];
 
   function getActiveContract(islandId) {
@@ -290,7 +322,7 @@
   renderer.setClearColor(0x0f1a2b);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x0f1a2b, 120, 310);
+  scene.fog = new THREE.Fog(0x0f1a2b, 145, 390);
 
   const camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 240);
   const camOffset = new THREE.Vector3(18, 20.5, 18);
@@ -334,7 +366,7 @@
   scene.add(dirLight.target);
 
   const waterMesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(860, 560),
+    new THREE.PlaneGeometry(1140, 620),
     new THREE.MeshStandardMaterial({ color: 0x0b1628, roughness: 0.45, metalness: 0.25 })
   );
   waterMesh.rotation.x = -Math.PI / 2;
@@ -2122,9 +2154,13 @@
     hasMoved: false,
     discovered: new Set(),
     laydownComplete: false,
+    gameCompleted: false,
+    bonusComplete: false,
     comboCount: 0,
     comboTimer: 0,
     shipped: {},
+    shippingLog: [],
+    scrapShipped: 0,
   };
 
   function currentIsland() { return ISLANDS[state.curIslandId]; }
@@ -2133,7 +2169,7 @@
   const player = {
     char: createRobot({ bodyColor: 0x3b82f6, trimColor: 0x1d4ed8, eyeColor: 0x38bdf8, antennaColor: 0xfacc15, scale: 1.05 }),
     pos: new THREE.Vector3(-2.4, 0, 3.6),
-    rotY: 0, walkCycle: 0, stack: [],
+    rotY: 0, walkCycle: 0, stack: [], footStash: [],
     pickupCooldown: 0, dropCooldown: 0, drainCooldown: 0,
     warnCooldown: 0,
   };
@@ -2596,6 +2632,20 @@
     if (!stacker.unlocked || stacker.piloted) return;
     if (mech.piloted) ejectMech();
     if (titan.piloted) ejectTitan();
+    // Stash any non-container blocks the player was carrying on foot so the Hyster 32 ONLY ever holds 40ft containers!
+    for (let i = player.stack.length - 1; i >= 0; i--) {
+      if (player.stack[i].kind !== 'container') {
+        const stashed = player.stack.splice(i, 1)[0];
+        if (stashed.mesh) scene.remove(stashed.mesh);
+        player.footStash.push(stashed.kind);
+      }
+    }
+    if (stacker.stashedContainer) {
+      const m = createBitMesh('container');
+      scene.add(m);
+      player.stack.push({ kind: 'container', mesh: m });
+      stacker.stashedContainer = false;
+    }
     sfxMechBoard();
     stacker.piloted = true;
     player.char.root.visible = false;
@@ -2606,13 +2656,21 @@
     const btn = document.getElementById('btn-eject-mech');
     btn.textContent = 'EJECT HYSTER 32 [E]';
     btn.classList.add('active');
-    spawnFloatText(new THREE.Vector3(stacker.pos.x, 6.2, stacker.pos.z), 'HYSTER 32 CONTAINER FORKLIFT ONLINE! (1× 40FT)', '#facc15');
+    spawnFloatText(new THREE.Vector3(stacker.pos.x, 6.2, stacker.pos.z), 'HYSTER 32 ONLINE! (40FT CONTAINERS ONLY)', '#facc15');
     updateHUD();
     updateGoal();
   }
 
   function ejectStacker() {
     if (!stacker.piloted) return;
+    // Leave any lifted 40ft container on the Hyster 32 spreader and restore player's foot blocks
+    for (let i = player.stack.length - 1; i >= 0; i--) {
+      if (player.stack[i].kind === 'container') {
+        const cItem = player.stack.splice(i, 1)[0];
+        if (cItem.mesh) scene.remove(cItem.mesh);
+        stacker.stashedContainer = true;
+      }
+    }
     stacker.piloted = false;
     stacker.reboardCooldown = 1.6;
     sfxMechEject();
@@ -2624,6 +2682,12 @@
     else player.pos.set(stacker.pos.x, 0, stacker.pos.z + 3.2);
     player.char.root.visible = true;
     player.char.root.position.copy(player.pos);
+    while (player.footStash.length > 0) {
+      const k = player.footStash.pop();
+      const bm = createBitMesh(k);
+      scene.add(bm);
+      player.stack.push({ kind: k, mesh: bm });
+    }
     if (stacker.boardPad) { stacker.boardPad.group.position.set(stacker.pos.x, 0.02, stacker.pos.z); stacker.boardPad.group.visible = true; }
     if (stacker.boardLabel) { stacker.boardLabel.pos.set(stacker.pos.x, 6.4, stacker.pos.z); stacker.boardLabel.visible = true; }
     const btn = document.getElementById('btn-eject-mech');
@@ -3450,6 +3514,299 @@
   }
 
   /* =========================================================================
+     BONUS LVL 10: THE RECLAIM YARD (BITWISE LOGIC, TILT-TRAY, CRANE & FULL SORT)
+     ========================================================================= */
+  const bonusIsland = ISLANDS[9];
+  const bonusBridge = createBridgeMesh(-120.5, -36, 11.2, 6.8, 'x');
+  const reclaimBays = [];
+  const reclaim = {
+    unloaderPos: new THREE.Vector3(bonusIsland.cx + 21, 0, bonusIsland.cz - 14),
+    diverterPos: new THREE.Vector3(bonusIsland.cx + 5, 0, bonusIsland.cz - 14),
+    fixerPos:    new THREE.Vector3(bonusIsland.cx - 11, 0, bonusIsland.cz - 14),
+    fixOutPos:   new THREE.Vector3(bonusIsland.cx - 11, 0, bonusIsland.cz - 6.5),
+    goodOutPos:  new THREE.Vector3(bonusIsland.cx + 5, 0, bonusIsland.cz - 6.5),
+    beltItems: [],
+    fixerItems: [],
+    goodItems: [],
+    spawnTimer: 0,
+    controllerUnlocked: false,
+    craneUnlocked: false,
+    forkliftUnlocked: false,
+    labourerUnlocked: false,
+    ctrlTimer: 0,
+    craneGroup: null,
+    craneTrolley: null,
+    craneTargetBay: null,
+    craneCarry: null,
+    cranePhase: 'idle',
+    forkliftBot: null,
+    labourerBot: null,
+    tiltAngle: 0,
+    tiltTrayMesh: null,
+    unloaderLabel: null,
+    diverterLabel: null,
+    fixerLabel: null,
+    yardLabel: null,
+  };
+
+  function seedDefaultReclaimLogIfEmpty() {
+    if (state.shippingLog.length > 0) return;
+    const sample = [
+      '0', 'and0', '1', 'xor0', 'num2', 'num4', 'and0', 'num8', 'num16',
+      '0', 'num32', 'num64', 'mux0', 'byte', 'kb', '1', 'num2', 'num4',
+      'num8', 'num16', 'num32', 'num64', 'mux1', 'byte', 'kb', 'and0',
+    ];
+    state.shippingLog.push(...sample);
+  }
+
+  function nextUnfilledReclaimBay() {
+    return reclaimBays.find((b) => b.items.length < b.qty) || null;
+  }
+
+  function findReclaimBayForKind(kind) {
+    const def = BIT_DEF[kind];
+    if (!def) return null;
+    if (kind === 'and0' || kind === 'xor0') return null; // Scrap must go through NOT/<<1 Fixer!
+    return reclaimBays.find((b) => b.num === def.num && b.items.length < b.qty) || null;
+  }
+
+  function bitwiseUpgradeKind(kind, targetNum) {
+    // Kid-friendly bitwise step: ~NOT flips scrap/0 -> 1, <<1 shifts powers of 2 up toward target bay!
+    if (kind === 'and0' || kind === 'xor0' || kind === '0') return { kind: '1', op: '~NOT (0→1)' };
+    const chain = ['1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'];
+    const idx = chain.indexOf(kind);
+    if (idx === -1) return { kind: 'kb', op: '>> SHIFT' };
+    const curNum = BIT_DEF[kind].num;
+    if (targetNum === 0) return { kind: '0', op: 'AND 0 (→0)' };
+    if (curNum < targetNum && idx < chain.length - 1) {
+      const nxt = chain[idx + 1];
+      return { kind: nxt, op: `<<1 (${curNum}→${BIT_DEF[nxt].num})` };
+    }
+    if (curNum > targetNum && idx > 0) {
+      const prv = chain[idx - 1];
+      return { kind: prv, op: `>>1 (${curNum}→${BIT_DEF[prv].num})` };
+    }
+    return { kind, op: 'MATCH ✓' };
+  }
+
+  function depositIntoReclaimBay(bay, kind, fromPos) {
+    if (!bay || bay.items.length >= bay.qty) return false;
+    const idx = bay.items.length;
+    const mesh = createBitMesh(kind);
+    const sc = Math.min(1.4, BIT_DEF[kind].scale || 1.0);
+    const dest = new THREE.Vector3(bay.pos.x + (idx === 0 ? -0.45 : 0.45), 0.24 * sc + 0.14, bay.pos.z);
+    bay.items.push({ kind, mesh });
+    launchFlyItem(mesh, fromPos, dest, 0.28, 2.0, () => {
+      mesh.position.copy(dest);
+      mesh.rotation.set(0, 0, 0);
+      bay.label.sNode.textContent = `${bay.items.length}/${bay.qty}${bay.items.length >= bay.qty ? ' ✓' : ''}`;
+      sfxGateOk(bay.pos);
+      const filledCount = reclaimBays.filter((b) => b.items.length >= b.qty).length;
+      ISLANDS[9].contractProg = filledCount;
+      if (reclaim.yardLabel) {
+        reclaim.yardLabel.tNode.textContent = `MASTER RECLAIM LAYDOWN YARD (${filledCount} / ${reclaimBays.length})`;
+      }
+      if (filledCount >= reclaimBays.length && !state.bonusComplete) {
+        state.bonusComplete = true;
+        ISLANDS[9].mastered = true;
+        sfxBridgeOpen();
+        spawnFloatText(new THREE.Vector3(bonusIsland.cx, 5.5, bonusIsland.cz + 8), '★ RECLAIM YARD 100% FULL! BITWISE GRANDMASTER! ★', '#2dd4bf');
+        saveGameStateBPN1();
+      }
+      updateHUD();
+      updateGoal();
+    });
+    return true;
+  }
+
+  // Build Bonus LVL 10 props: Unloader, Conveyor, IF/ELSE Tilt-Tray, Bitwise Fixer, 11 Master Bays, and Buildable Automation Pads
+  {
+    const bcx = bonusIsland.cx, bcz = bonusIsland.cz;
+    const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 });
+    const tealMat   = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.35, metalness: 0.4 });
+    const amberMat  = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.4 });
+    const beltMat   = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85, metalness: 0.15 });
+
+    // Inbound Cargo Unloader Dock
+    const unl = new THREE.Group();
+    const arch = new THREE.Mesh(new THREE.BoxGeometry(5.2, 4.2, 4.4), darkMetal);
+    arch.position.y = 2.1; arch.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.45, 4.6), amberMat);
+    stripe.position.y = 3.8;
+    unl.add(arch, stripe);
+    unl.position.copy(reclaim.unloaderPos);
+    scene.add(unl);
+    reclaim.unloaderLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.unloaderPos.x, 5.2, reclaim.unloaderPos.z),
+      'INBOUND CARGO UNLOADER',
+      'Replays your shipped cargo FIFO!',
+      'mech'
+    );
+
+    // Main Conveyor Track from Unloader -> Diverter -> Bitwise Fixer
+    const track = new THREE.Mesh(new THREE.BoxGeometry(34, 0.45, 2.2), beltMat);
+    track.position.set(bcx + 5, 0.25, bcz - 14);
+    scene.add(track);
+    const rail1 = new THREE.Mesh(new THREE.BoxGeometry(34, 0.22, 0.18), tealMat);
+    rail1.position.set(bcx + 5, 0.55, bcz - 15.1);
+    const rail2 = rail1.clone();
+    rail2.position.z = bcz - 12.9;
+    scene.add(rail1, rail2);
+
+    // IF / ELSE Tilt-Tray Diverter
+    const divGroup = new THREE.Group();
+    const divBase = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 0.7, 12), darkMetal);
+    divBase.position.y = 0.35;
+    const tray = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.22, 2.5), tealMat);
+    tray.position.y = 0.85;
+    reclaim.tiltTrayMesh = tray;
+    divGroup.add(divBase, tray);
+    divGroup.position.copy(reclaim.diverterPos);
+    scene.add(divGroup);
+    createFloorPad(reclaim.goodOutPos.x, reclaim.goodOutPos.z, 2.2, 0x064e3b, 0x34d399, '1');
+    reclaim.diverterLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.diverterPos.x, 3.6, reclaim.diverterPos.z),
+      'IF / ELSE TILT-TRAY DIVERTER',
+      'IF (bay needs it) → SORT | ELSE → FIXER',
+      'gate'
+    );
+
+    // Bitwise Fixer Station (NOT + <<1 Shifter + WHILE !FULL Loop)
+    const fixGroup = new THREE.Group();
+    const fixBody = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.2, 4.0), darkMetal);
+    fixBody.position.y = 1.6; fixBody.castShadow = true;
+    const fixGlow = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.35, 4.2), new THREE.MeshStandardMaterial({ color: 0xa855f7, emissive: 0x7e22ce, emissiveIntensity: 0.9 }));
+    fixGlow.position.y = 3.2;
+    fixGroup.add(fixBody, fixGlow);
+    fixGroup.position.copy(reclaim.fixerPos);
+    scene.add(fixGroup);
+    createFloorPad(reclaim.fixOutPos.x, reclaim.fixOutPos.z, 2.3, 0x3b0764, 0xc084fc, 'num8');
+    reclaim.fixerLabel = createWorldLabel(
+      new THREE.Vector3(reclaim.fixerPos.x, 4.4, reclaim.fixerPos.z),
+      'BITWISE FIXER (~NOT · <<1 · WHILE)',
+      'Walk to pad or build Controller!',
+      'gate'
+    );
+
+    // 11-Bay Bonus Master Laydown Yard (0 -> 1024)
+    const baySpecs = [
+      { num: 0,    kind: '0',     label: '0' },
+      { num: 1,    kind: '1',     label: '1' },
+      { num: 2,    kind: 'num2',  label: '2' },
+      { num: 4,    kind: 'num4',  label: '4' },
+      { num: 8,    kind: 'num8',  label: '8' },
+      { num: 16,   kind: 'num16', label: '16' },
+      { num: 32,   kind: 'num32', label: '32' },
+      { num: 64,   kind: 'num64', label: '64' },
+      { num: 128,  kind: 'mux0',  label: '128' },
+      { num: 255,  kind: 'byte',  label: '255' },
+      { num: 1024, kind: 'kb',    label: '1024' },
+    ];
+    baySpecs.forEach((spec, idx) => {
+      const row = idx < 6 ? 0 : 1;
+      const col = idx < 6 ? idx : idx - 6;
+      const bx = bcx - 20 + col * 7.8 + (row === 1 ? 3.9 : 0);
+      const bz = bcz + 6.5 + row * 8.2;
+      const def = BIT_DEF[spec.kind];
+      createFloorPad(bx, bz, 2.2, 0x0f172a, def.color, spec.kind);
+      const lbl = createWorldLabel(new THREE.Vector3(bx, 2.2, bz - 2.3), `BAY ${spec.label}`, '0/2', 'gate');
+      reclaimBays.push({ num: spec.num, kind: spec.kind, labelText: spec.label, pos: new THREE.Vector3(bx, 0, bz), qty: 2, items: [], label: lbl });
+    });
+    reclaim.yardLabel = createWorldLabel(
+      new THREE.Vector3(bcx, 4.6, bcz + 20.5),
+      'MASTER RECLAIM LAYDOWN YARD (0 / 11)',
+      'Fill every power-of-2 bay from 0 → 1024!',
+      'mech'
+    );
+
+    // Overhead Sorting Gantry Crane (hidden until unlocked)
+    const cg = new THREE.Group();
+    const beamMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.55 });
+    const railL = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 36), darkMetal);
+    railL.position.set(-25, 9.2, 2);
+    const railR = railL.clone(); railR.position.x = 25;
+    const bridgeBeam = new THREE.Mesh(new THREE.BoxGeometry(51, 0.9, 1.2), beamMat);
+    bridgeBeam.position.set(0, 9.8, 0);
+    const trolley = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.2, 2.2), tealMat);
+    trolley.position.set(0, 8.9, 0);
+    const hoistLine = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 5.2, 6), darkMetal);
+    hoistLine.position.y = -2.8;
+    trolley.add(hoistLine);
+    cg.add(railL, railR, bridgeBeam, trolley);
+    cg.position.set(bcx, 0, bcz);
+    cg.visible = false;
+    scene.add(cg);
+    reclaim.craneGroup = cg;
+    reclaim.craneBridge = bridgeBeam;
+    reclaim.craneTrolley = trolley;
+
+    // Unlock Pads on LVL 9 -> LVL 10 Bridge + LVL 10 Automation Fleet
+    addUnlockPad({
+      id: 'bridge910', islandId: 8, title: '← BRIDGE TO BONUS LVL 10', x: -112.5, z: -36, radius: 2.0, cost: 100000, visible: true, isBridge: true, requiresMastery: 8,
+      onUnlock: () => {
+        ISLANDS[9].unlocked = true;
+        state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, 9);
+        bonusBridge.visible = true;
+        addWalkRect(-126.5, -114.5, -39.4, -32.6);
+        addWalkRect(bonusIsland.cx - bonusIsland.w / 2 + 0.7, bonusIsland.cx + bonusIsland.w / 2 - 0.7, bonusIsland.cz - bonusIsland.d / 2 + 0.7, bonusIsland.cz + bonusIsland.d / 2 - 0.7);
+        seedDefaultReclaimLogIfEmpty();
+        sfxBridgeOpen();
+        spawnFloatText(new THREE.Vector3(-120.5, 4.0, -36), 'BONUS LVL 10: THE RECLAIM YARD UNLOCKED!', '#2dd4bf');
+        updateGoal();
+        updateHUD();
+        saveGameStateBPN1();
+      },
+    });
+
+    addUnlockPad({
+      id: 'reclaim_ctrl', islandId: 9, title: 'IF/ELSE + WHILE CONTROLLER', x: bcx - 22, z: bcz - 14, radius: 1.9, cost: 15000, visible: true,
+      onUnlock: () => {
+        reclaim.controllerUnlocked = true;
+        reclaim.fixerLabel.sNode.textContent = 'AUTO WHILE(!FULL) ACTIVE ✓';
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(bcx - 22, 3.4, bcz - 14), 'IF/ELSE + WHILE CONTROLLER ONLINE!', '#c084fc');
+        saveGameStateBPN1();
+      },
+    });
+    addUnlockPad({
+      id: 'reclaim_crane', islandId: 9, title: 'OVERHEAD SORTING CRANE', x: bcx - 22, z: bcz - 5, radius: 1.9, cost: 25000, visible: true,
+      onUnlock: () => {
+        reclaim.craneUnlocked = true;
+        reclaim.craneGroup.visible = true;
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(bcx, 10.5, bcz), 'OVERHEAD SORTING CRANE ONLINE!', '#facc15');
+        saveGameStateBPN1();
+      },
+    });
+    addUnlockPad({
+      id: 'reclaim_forklift', islandId: 9, title: 'RECLAIM YARD FORKLIFT', x: bcx + 19, z: bcz - 5, radius: 1.9, cost: 18000, visible: true,
+      onUnlock: () => {
+        reclaim.forkliftUnlocked = true;
+        const bot = createForklift();
+        bot.root.position.set(bcx + 16, 0, bcz - 5);
+        scene.add(bot.root);
+        reclaim.forkliftBot = { model: bot, pos: new THREE.Vector3(bcx + 16, 0, bcz - 5), rotY: 0, carry: null, carryMesh: null, targetBay: null };
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(bcx + 19, 3.4, bcz - 5), 'RECLAIM FORKLIFT DEPLOYED!', '#f59e0b');
+        saveGameStateBPN1();
+      },
+    });
+    addUnlockPad({
+      id: 'reclaim_labourer', islandId: 9, title: 'SORTING LABOURER', x: bcx + 19, z: bcz + 3, radius: 1.9, cost: 12000, visible: true,
+      onUnlock: () => {
+        reclaim.labourerUnlocked = true;
+        const lab = createRobot({ bodyColor: 0x14b8a6, trimColor: 0x0f766e, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.96 });
+        lab.root.position.set(bcx + 16, 0, bcz + 3);
+        scene.add(lab.root);
+        reclaim.labourerBot = { char: lab, pos: new THREE.Vector3(bcx + 16, 0, bcz + 3), rotY: 0, walkCycle: 0, carry: null, carryMesh: null, targetBay: null };
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(bcx + 19, 3.4, bcz + 3), 'YARD LABOURER HIRED!', '#2dd4bf');
+        saveGameStateBPN1();
+      },
+    });
+  }
+
+  /* =========================================================================
      HUD, TOP PER-BLOCK QUOTA BAR, CONTRACTS, GOALS & MODALS
      ========================================================================= */
   const cashEl = document.getElementById('cash-val');
@@ -3514,7 +3871,7 @@
     if (isScrap) {
       state.cash += rawAmount;
       state.totalEarned += rawAmount;
-      sfxScrap();
+      sfxScrap(worldPos);
       updateHUD();
       return;
     }
@@ -3524,9 +3881,56 @@
     const earned = Math.max(1, Math.round(rawAmount * globalMult() * comboMult));
     state.cash += earned;
     state.totalEarned += earned;
-    sfxCoin(state.comboCount);
+    sfxCoin(state.comboCount, worldPos);
     spawnFloatText(worldPos, `+$${earned.toLocaleString()}`, comboMult > 1.15 ? '#fb923c' : '#fde047');
     updateHUD();
+  }
+
+  function recordShippedCargo(kind, isScrap = false) {
+    if (state.shippingLog.length < 1024) state.shippingLog.push(kind);
+    if (isScrap) state.scrapShipped += 1;
+  }
+
+  const trophyPillEl = document.getElementById('trophy-pill');
+  const victoryBackdropEl = document.getElementById('victory-backdrop');
+  const victoryStatsEl = document.getElementById('victory-stats');
+  const btnCloseVictory = document.getElementById('btn-close-victory');
+  const btnEnterBonus = document.getElementById('btn-enter-bonus');
+
+  function openVictoryModal() {
+    if (!victoryBackdropEl) return;
+    if (victoryStatsEl) {
+      const totalShipped = Object.values(state.shipped).reduce((a, b) => a + b, 0) + state.scrapShipped;
+      victoryStatsEl.innerHTML =
+        `<div class="victory-stat"><span>TOTAL EARNED</span><strong>$${Math.floor(state.totalEarned).toLocaleString()}</strong></div>` +
+        `<div class="victory-stat"><span>CARGO SHIPPED</span><strong>${totalShipped.toLocaleString()} items</strong></div>` +
+        `<div class="victory-stat"><span>SCRAP TO SORT</span><strong>${state.scrapShipped.toLocaleString()} scrap</strong></div>` +
+        `<div class="victory-stat"><span>LOGIC RULES</span><strong>${state.discovered.size}/${LOGIC_RULES.length}</strong></div>`;
+    }
+    victoryBackdropEl.classList.add('open');
+  }
+
+  function triggerGameCompleted() {
+    if (trophyPillEl) trophyPillEl.hidden = false;
+    if (state.gameCompleted) return;
+    state.gameCompleted = true;
+    sfxBridgeOpen();
+    setTimeout(() => sfxSimdBlast(), 420);
+    openVictoryModal();
+    saveGameStateBPN1();
+  }
+
+  if (trophyPillEl) trophyPillEl.addEventListener('click', openVictoryModal);
+  if (btnCloseVictory) btnCloseVictory.addEventListener('click', () => victoryBackdropEl.classList.remove('open'));
+  if (btnEnterBonus) {
+    btnEnterBonus.addEventListener('click', () => {
+      victoryBackdropEl.classList.remove('open');
+      if (!ISLANDS[9].unlocked) {
+        const bp = unlockPads.find((u) => u.id === 'bridge910');
+        if (bp && !bp.done) { bp.paid = bp.cost; bp.done = true; setPadVisibility(bp, false); bp.onUnlock(); }
+      }
+      debugTeleportToIsland(10);
+    });
   }
 
   function deliverToDock(dock, kind) {
@@ -3537,6 +3941,7 @@
     if (contract) {
       if (contract.accept.includes(kind)) {
         state.shipped[kind] = (state.shipped[kind] || 0) + 1;
+        recordShippedCargo(kind, false);
         addCash(contract.pay, popPos, false);
         isl.contractProg += 1;
         // Stack a physical cargo crate inside the docked vehicle!
@@ -3583,6 +3988,7 @@
         updateGoal();
         updateHUD();
       } else {
+        recordShippedCargo(kind, true);
         addCash(1, popPos, true);
         spawnFloatText(popPos, `SCRAP +$1 (NEED ${contract.short}!)`, '#f87171');
       }
@@ -3591,9 +3997,11 @@
 
     if (isl.postAccept.includes(kind)) {
       state.shipped[kind] = (state.shipped[kind] || 0) + 1;
+      recordShippedCargo(kind, false);
       addCash(BIT_DEF[kind].value, popPos, false);
       refreshSkillPadLabels();
     } else {
+      recordShippedCargo(kind, true);
       addCash(1, popPos, true);
       spawnFloatText(popPos, 'RAW SCRAP +$1 (CRAFT FIRST!)', '#94a3b8');
     }
@@ -3647,8 +4055,13 @@
     } else if (isl.id === 8 && !ISLANDS[8].mastered) {
       const loaded = stsCrane ? stsCrane.loadedCount : 0;
       goalTextEl.textContent = `TITAN TERMINAL: Titan feeds Mega Press → Hyster 32 loads 40FT containers to STS Crane (${loaded}/32)!`;
+    } else if (isl.id === 8 && !ISLANDS[9].unlocked) {
+      goalTextEl.textContent = 'GAME COMPLETED! 🏆 Cross West Bridge to BONUS LVL 10: THE RECLAIM YARD!';
+    } else if (isl.id === 9 && !state.bonusComplete) {
+      const filled = reclaimBays.filter((b) => b.items.length >= b.qty).length;
+      goalTextEl.textContent = `BONUS RECLAIM YARD: Sort your shipped cargo & scrap via IF/ELSE + Bitwise Fixer (${filled}/${reclaimBays.length} bays full)!`;
     } else {
-      goalTextEl.textContent = 'TITAN TERMINAL MASTERED! ALL 32 GIANT CONTAINERS SHIPPED!';
+      goalTextEl.textContent = '★ BIT FACTORY GRANDMASTER! ALL 10 LEVELS & RECLAIM YARD COMPLETE! ★';
     }
   }
 
@@ -4083,8 +4496,44 @@
     const botWantList = !isPlayer ? (botActiveC ? botActiveC.accept : botIsl.postAccept) : null;
     const botMachines = !isPlayer ? machines.filter((m) => m.islandId === actor.islandId && m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && m.type !== 'simd') : null;
 
-    // 1. Spawners (bots only grab spawner items if contract wants them OR an unlocked machine needs them in feed/auto mode)
-    if (canPick && stackWeight(actor) < cap) {
+    // 0c. BONUS LVL 10: THE RECLAIM YARD Player Interactions (pickup sorted/fixed items, manual bitwise fix, drop into bays)
+    if (isPlayer && ISLANDS[9].unlocked && !stacker.piloted) {
+      if (canPick && stackWeight(actor) < cap && reclaim.goodItems.length > 0 && dist2D(actor.pos, reclaim.goodOutPos) < 2.6 + reachBonus) {
+        if (takeOutputTray(reclaim.goodItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
+          actor.pickupCooldown = 0.14;
+        }
+      }
+      if (canPick && stackWeight(actor) < cap && reclaim.fixerItems.length > 0 && dist2D(actor.pos, reclaim.fixOutPos) < 2.8 + reachBonus) {
+        // Player standing at Bitwise Fixer upgrades the top item toward the next unfilled bay and picks it up!
+        const nextBay = nextUnfilledReclaimBay();
+        const entry = reclaim.fixerItems.pop();
+        if (entry) {
+          const fromP = entry.mesh.position.clone();
+          scene.remove(entry.mesh);
+          const upgraded = bitwiseUpgradeKind(entry.kind, nextBay ? nextBay.num : 1024);
+          addToStack(actor, upgraded.kind, fromP);
+          sfxMuxClick(reclaim.fixerPos);
+          spawnFloatText(new THREE.Vector3(reclaim.fixerPos.x, 3.0, reclaim.fixerPos.z), `BITWISE ${upgraded.op}`, '#c084fc');
+          actor.pickupCooldown = 0.22;
+        }
+      }
+      if (canDrop && actor.stack.length > 0) {
+        for (const bay of reclaimBays) {
+          if (bay.items.length >= bay.qty) continue;
+          if (dist2D(actor.pos, bay.pos) < 2.4 + reachBonus) {
+            const popped = popFromStack(actor, (it) => BIT_DEF[it.kind].num === bay.num && it.kind !== 'and0' && it.kind !== 'xor0');
+            if (popped) {
+              depositIntoReclaimBay(bay, popped.kind, getStackSlotWorld(actor, actor.stack.length));
+              actor.dropCooldown = 0.14;
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    // 1. Spawners (Hyster 32 NEVER picks up regular blocks!)
+    if (canPick && stackWeight(actor) < cap && !(isPlayer && stacker.piloted)) {
       for (const sp of spawners) {
         if (!ISLANDS[sp.islandId].unlocked) continue;
         if (!isPlayer) {
@@ -4103,8 +4552,8 @@
       }
     }
 
-    // 2. Contract Ship Docks (synchronised with transport vehicle arrival + bots only ship contract blocks!)
-    if (canDrop && actor.stack.length > 0) {
+    // 2. Contract Ship Docks (Hyster 32 skips regular docks — it only feeds the STS Quay Crane!)
+    if (canDrop && actor.stack.length > 0 && !(isPlayer && stacker.piloted)) {
       for (const dock of shipDocks) {
         if (!ISLANDS[dock.islandId].unlocked) continue;
         if (!isPlayer && dock.islandId !== actor.islandId) continue;
@@ -4252,7 +4701,7 @@
             }
           }
         }
-        if (canPick && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 2.1 + reachBonus) {
+        if (canPick && !(isPlayer && stacker.piloted) && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 2.1 + reachBonus) {
           if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
             if (isPlayer) actor.pickupCooldown = 0.16; else actor.cooldown = 0.18;
           }
@@ -5138,9 +5587,11 @@
             ISLANDS[8].mastered = true;
             c.shipDeparted = true;
             c.shipAnimT = 0;
+            const b910 = unlockPads.find((u) => u.id === 'bridge910');
+            if (b910 && !b910.done) b910.label.sNode.textContent = `$${Math.max(0, b910.cost - b910.paid).toLocaleString()}`;
             sfxFoghorn();
-            setTimeout(() => sfxBridgeOpen(), 350);
-            spawnFloatText(new THREE.Vector3(c.pos.x, 12.0, c.pos.z + 10), '32/32 GIANT CONTAINERS LOADED! SHIP DEPARTING!', '#fde047');
+            setTimeout(() => triggerGameCompleted(), 900);
+            spawnFloatText(new THREE.Vector3(c.pos.x, 12.0, c.pos.z + 10), '32/32 GIANT CONTAINERS LOADED! GAME COMPLETED! 🏆', '#fde047');
           }
           updateHUD();
           updateGoal();
@@ -5349,6 +5800,16 @@
       lbl.el.style.top = `${sc.y}px`;
     }
 
+    // Update BONUS LVL 10: THE RECLAIM YARD (FIFO Unloader, IF/ELSE Tilt-Tray, Bitwise Fixer, Crane, Forklift, Labourer)
+    if (ISLANDS[9].unlocked) {
+      updateReclaimYard(dt);
+    }
+    autoSaveTimer += dt;
+    if (autoSaveTimer >= 8.0) {
+      autoSaveTimer = 0;
+      saveGameStateBPN1();
+    }
+
     for (let i = floatingTexts.length - 1; i >= 0; i--) {
       const ft = floatingTexts[i];
       ft.t += dt;
@@ -5375,6 +5836,7 @@
         if (pad.repeatable && !includeRepeatable) continue;
         // Skip bridge leading past target level
         if (pad.id === 'bridge89' && maxIslandIdx < 8) continue;
+        if (pad.id === 'bridge910' && maxIslandIdx < 9) continue;
         if (/^bridge\d\d$/.test(pad.id)) {
           const destIdx = Number(pad.id.slice(-1)) - 1;
           if (destIdx > maxIslandIdx) continue;
@@ -5459,11 +5921,414 @@
     return msg;
   }
 
+  function updateReclaimYard(dt) {
+    // 1. Spawn incoming cargo from state.shippingLog in exact FIFO order
+    reclaim.spawnTimer += dt;
+    if (reclaim.spawnTimer >= 1.25 && reclaim.beltItems.length < 7 && !state.bonusComplete) {
+      reclaim.spawnTimer = 0;
+      if (state.shippingLog.length === 0) seedDefaultReclaimLogIfEmpty();
+      const kind = state.shippingLog.shift();
+      if (kind && BIT_DEF[kind]) {
+        const mesh = createBitMesh(kind);
+        mesh.position.set(reclaim.unloaderPos.x - 2.4, 0.78, reclaim.unloaderPos.z);
+        scene.add(mesh);
+        reclaim.beltItems.push({ kind, mesh, x: reclaim.unloaderPos.x - 2.4, phase: 'toDiverter' });
+        if (reclaim.unloaderLabel) {
+          reclaim.unloaderLabel.sNode.textContent = `${state.shippingLog.length} items left in cargo manifest`;
+        }
+      }
+    }
+
+    // 2. Move items along conveyor & evaluate IF / ELSE Tilt-Tray Diverter
+    for (let i = reclaim.beltItems.length - 1; i >= 0; i--) {
+      const it = reclaim.beltItems[i];
+      it.x -= dt * 5.2;
+      it.mesh.position.x = it.x;
+      if (it.phase === 'toDiverter' && it.x <= reclaim.diverterPos.x) {
+        const matchBay = findReclaimBayForKind(it.kind);
+        if (matchBay && reclaim.goodItems.length < 8) {
+          // IF branch: valid needed block -> tilt tray GREEN to sorted output!
+          reclaim.tiltAngle = 0.42;
+          reclaim.beltItems.splice(i, 1);
+          pushOutputTray(reclaim.goodItems, it.kind, it.mesh.position.clone(), reclaim.goodOutPos, 1.8);
+          scene.remove(it.mesh);
+          sfxMuxClick(reclaim.diverterPos);
+        } else {
+          // ELSE branch: scrap or overflow -> tilt tray AMBER straight to Bitwise Fixer!
+          reclaim.tiltAngle = -0.35;
+          it.phase = 'toFixer';
+        }
+      } else if (it.phase === 'toFixer' && it.x <= reclaim.fixerPos.x + 1.8) {
+        reclaim.beltItems.splice(i, 1);
+        if (reclaim.fixerItems.length < 10) {
+          pushOutputTray(reclaim.fixerItems, it.kind, it.mesh.position.clone(), reclaim.fixOutPos, 1.6);
+        }
+        scene.remove(it.mesh);
+      }
+    }
+
+    // Smoothly return tilt tray
+    reclaim.tiltAngle *= Math.max(0, 1 - dt * 5.0);
+    if (reclaim.tiltTrayMesh) reclaim.tiltTrayMesh.rotation.x = reclaim.tiltAngle;
+
+    // 3. Automated IF/ELSE + WHILE(!FULL) Bitwise Controller
+    if (reclaim.controllerUnlocked && reclaim.fixerItems.length > 0 && reclaim.goodItems.length < 10) {
+      reclaim.ctrlTimer += dt;
+      if (reclaim.ctrlTimer >= 0.72) {
+        reclaim.ctrlTimer = 0;
+        const targetBay = nextUnfilledReclaimBay();
+        if (targetBay) {
+          const entry = reclaim.fixerItems[0];
+          const step = bitwiseUpgradeKind(entry.kind, targetBay.num);
+          entry.kind = step.kind;
+          if (BIT_DEF[entry.kind].num === targetBay.num && entry.kind !== 'and0' && entry.kind !== 'xor0') {
+            reclaim.fixerItems.shift();
+            const fp = entry.mesh.position.clone();
+            scene.remove(entry.mesh);
+            pushOutputTray(reclaim.goodItems, entry.kind, fp, reclaim.goodOutPos, 2.2);
+            sfxGateOk(reclaim.fixerPos);
+          } else {
+            // Re-skin mesh to show live bitwise shift step!
+            const pos = entry.mesh.position.clone();
+            scene.remove(entry.mesh);
+            entry.mesh = createBitMesh(entry.kind);
+            entry.mesh.position.copy(pos);
+            scene.add(entry.mesh);
+            sfxMuxClick(reclaim.fixerPos);
+          }
+        }
+      }
+    }
+
+    // 4. Overhead Sorting Gantry Crane (sweeps goodItems directly into matching bays)
+    if (reclaim.craneUnlocked && reclaim.craneTrolley) {
+      const bcx = bonusIsland.cx, bcz = bonusIsland.cz;
+      if (reclaim.cranePhase === 'idle' && reclaim.goodItems.length > 0) {
+        const idx = reclaim.goodItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind));
+        if (idx >= 0) {
+          const entry = reclaim.goodItems.splice(idx, 1)[0];
+          reclaim.craneCarry = entry.kind;
+          reclaim.craneTargetBay = findReclaimBayForKind(entry.kind);
+          scene.remove(entry.mesh);
+          reclaim.cranePhase = 'deliver';
+        }
+      } else if (reclaim.cranePhase === 'deliver' && reclaim.craneTargetBay) {
+        const tx = reclaim.craneTargetBay.pos.x - bcx;
+        const tz = reclaim.craneTargetBay.pos.z - bcz;
+        reclaim.craneTrolley.position.x += (tx - reclaim.craneTrolley.position.x) * Math.min(1, dt * 4.5);
+        reclaim.craneBridge.position.z += (tz - reclaim.craneBridge.position.z) * Math.min(1, dt * 4.5);
+        reclaim.craneTrolley.position.z = reclaim.craneBridge.position.z;
+        if (Math.hypot(reclaim.craneTrolley.position.x - tx, reclaim.craneBridge.position.z - tz) < 0.7) {
+          const dropFrom = new THREE.Vector3(reclaim.craneTargetBay.pos.x, 5.2, reclaim.craneTargetBay.pos.z);
+          depositIntoReclaimBay(reclaim.craneTargetBay, reclaim.craneCarry, dropFrom);
+          reclaim.craneCarry = null;
+          reclaim.craneTargetBay = null;
+          reclaim.cranePhase = 'idle';
+        }
+      }
+    }
+
+    // 5. Reclaim Forklift & Sorting Labourer Helpers
+    const moveHelperBot = (bot, speed, isForklift) => {
+      if (!bot) return;
+      if (!bot.carry) {
+        const srcList = reclaim.goodItems;
+        const idx = srcList.findIndex((e) => e.ready && findReclaimBayForKind(e.kind));
+        const target = idx >= 0 ? reclaim.goodOutPos : reclaim.fixOutPos;
+        const d = dist2D(bot.pos, target);
+        if (d > 1.8) {
+          const ang = Math.atan2(target.x - bot.pos.x, target.z - bot.pos.z);
+          bot.pos.x += Math.sin(ang) * speed * dt;
+          bot.pos.z += Math.cos(ang) * speed * dt;
+          bot.rotY = ang;
+        } else if (idx >= 0) {
+          const e = srcList.splice(idx, 1)[0];
+          bot.carry = e.kind;
+          bot.targetBay = findReclaimBayForKind(e.kind);
+          scene.remove(e.mesh);
+        }
+      } else if (bot.targetBay) {
+        const d = dist2D(bot.pos, bot.targetBay.pos);
+        if (d > 1.8) {
+          const ang = Math.atan2(bot.targetBay.pos.x - bot.pos.x, bot.targetBay.pos.z - bot.pos.z);
+          bot.pos.x += Math.sin(ang) * speed * dt;
+          bot.pos.z += Math.cos(ang) * speed * dt;
+          bot.rotY = ang;
+        } else {
+          depositIntoReclaimBay(bot.targetBay, bot.carry, new THREE.Vector3(bot.pos.x, 1.5, bot.pos.z));
+          bot.carry = null;
+          bot.targetBay = null;
+        }
+      }
+      if (isForklift && bot.model) {
+        bot.model.root.position.copy(bot.pos);
+        bot.model.root.rotation.y = bot.rotY;
+      } else if (bot.char) {
+        bot.char.root.position.copy(bot.pos);
+        bot.char.root.rotation.y = bot.rotY;
+      }
+    };
+    moveHelperBot(reclaim.forkliftBot, 7.6, true);
+    moveHelperBot(reclaim.labourerBot, 6.2, false);
+  }
+
+  /* =========================================================================
+     BPN1 BINARY STATE SAVE / LOAD (BURNOUT Protocol Net v1 — gameId=16, op=0x16)
+     Wire format matches server/bits_crush_srv/bpn_proto.go & web/bpn_proto.js
+     ========================================================================= */
+  const BPN1_STORAGE_KEY = 'burnout_bit_factory_bpn_v1';
+  const BPN1_GAME_BIT_FACTORY = 16;
+  const BPN1_OP_FACTORY_STATE = 0x16;
+  const BPN1_FLAG_TAGGED = 0x01;
+  const BIT_KIND_LIST = Object.keys(BIT_DEF);
+  const bpnSessionId = (Math.random() * 0xffffffff) >>> 0;
+  let bpnSeq = 0;
+  let autoSaveTimer = 0;
+
+  const bpnCrcTable = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function bpnCrc32(bytes, len = bytes.length) {
+    let crc = 0xffffffff;
+    for (let i = 0; i < len; i++) crc = bpnCrcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+
+  function encodeBPN1FactoryState() {
+    const donePadIndices = [];
+    unlockPads.forEach((p, idx) => { if (p.done) donePadIndices.push(idx); });
+    const discIndices = [];
+    LOGIC_RULES.forEach((r, idx) => { if (state.discovered.has(r.id)) discIndices.push(idx); });
+    const logSlice = state.shippingLog.slice(-512);
+
+    // Payload layout (little-endian):
+    // [0] schemaVer=1, [1] flagsBitmask, [2] curIslandId, [3] maxUnlockedIsland
+    // [4..11] cash (f64), [12..19] totalEarned (f64), [20..23] overclockBonus (f32)
+    // [24..25] capacity (u16), [26] upgradeLv, [27] spawnerLv, [28] stsLoaded, [29] reclaimFlags
+    // [30..33] scrapShipped (u32), [34] islandCount
+    // islandCount * 3 bytes: [unlocked|mastered<<1, contractIdx, contractProg]
+    // 11 bytes laydownBays counts + 11 bytes reclaimBays counts
+    // [u16 donePadCount] + donePadCount * u16
+    // [u16 discCount] + discCount * u8
+    // [u16 logLen] + logLen * u8 (index into BIT_KIND_LIST)
+    const nIsl = ISLANDS.length;
+    const payloadLen = 35 + nIsl * 3 + 22 + 2 + donePadIndices.length * 2 + 2 + discIndices.length + 2 + logSlice.length;
+    const frame = new Uint8Array(16 + payloadLen + 8);
+    const dv = new DataView(frame.buffer);
+
+    // 16-byte BPN1 header
+    frame[0] = 0x42; // 'B'
+    frame[1] = 0x50; // 'P'
+    frame[2] = 1;    // version
+    frame[3] = BPN1_GAME_BIT_FACTORY;
+    frame[4] = BPN1_OP_FACTORY_STATE;
+    frame[5] = BPN1_FLAG_TAGGED;
+    frame[6] = 0;    // slotId
+    frame[7] = 0;    // reserved
+    dv.setUint32(8, bpnSessionId, true);
+    dv.setUint32(12, (++bpnSeq) >>> 0, true);
+
+    let o = 16;
+    frame[o++] = 1;
+    frame[o++] = (state.laydownComplete ? 1 : 0) | (state.gameCompleted ? 2 : 0) | (state.bonusComplete ? 4 : 0);
+    frame[o++] = state.curIslandId & 0xff;
+    frame[o++] = state.maxUnlockedIsland & 0xff;
+    dv.setFloat64(o, state.cash, true); o += 8;
+    dv.setFloat64(o, state.totalEarned, true); o += 8;
+    dv.setFloat32(o, state.overclockBonus, true); o += 4;
+    dv.setUint16(o, state.capacity, true); o += 2;
+    frame[o++] = state.upgradeLv & 0xff;
+    frame[o++] = state.spawnerLv & 0xff;
+    frame[o++] = (stsCrane ? stsCrane.loadedCount : 0) & 0xff;
+    frame[o++] = (reclaim.controllerUnlocked ? 1 : 0) | (reclaim.craneUnlocked ? 2 : 0) | (reclaim.forkliftUnlocked ? 4 : 0) | (reclaim.labourerUnlocked ? 8 : 0);
+    dv.setUint32(o, state.scrapShipped >>> 0, true); o += 4;
+    frame[o++] = nIsl;
+    for (let i = 0; i < nIsl; i++) {
+      const isl = ISLANDS[i];
+      frame[o++] = (isl.unlocked ? 1 : 0) | (isl.mastered ? 2 : 0);
+      frame[o++] = isl.contractIdx & 0xff;
+      frame[o++] = isl.contractProg & 0xff;
+    }
+    for (let i = 0; i < 11; i++) frame[o++] = (laydownBays[i] ? laydownBays[i].items.length : 0) & 0xff;
+    for (let i = 0; i < 11; i++) frame[o++] = (reclaimBays[i] ? reclaimBays[i].items.length : 0) & 0xff;
+    dv.setUint16(o, donePadIndices.length, true); o += 2;
+    for (const pi of donePadIndices) { dv.setUint16(o, pi, true); o += 2; }
+    dv.setUint16(o, discIndices.length, true); o += 2;
+    for (const di of discIndices) frame[o++] = di & 0xff;
+    dv.setUint16(o, logSlice.length, true); o += 2;
+    for (const k of logSlice) {
+      const ki = BIT_KIND_LIST.indexOf(k);
+      frame[o++] = ki >= 0 ? ki : 0;
+    }
+
+    // 8-byte BPN1 CRC32 trailer
+    const crc = bpnCrc32(frame, o);
+    dv.setUint32(o, crc, true);
+    dv.setUint32(o + 4, 0, true);
+    return frame;
+  }
+
+  function saveGameStateBPN1() {
+    try {
+      const bytes = encodeBPN1FactoryState();
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      localStorage.setItem(BPN1_STORAGE_KEY, btoa(bin));
+    } catch (_) { /* ignore storage quota errors */ }
+  }
+
+  function loadGameStateBPN1() {
+    try {
+      const b64 = localStorage.getItem(BPN1_STORAGE_KEY);
+      if (!b64) return false;
+      const bin = atob(b64);
+      if (bin.length < 24) return false;
+      const frame = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) frame[i] = bin.charCodeAt(i);
+      if (frame[0] !== 0x42 || frame[1] !== 0x50 || frame[2] !== 1) return false;
+      if (frame[3] !== BPN1_GAME_BIT_FACTORY || frame[4] !== BPN1_OP_FACTORY_STATE) return false;
+      const dv = new DataView(frame.buffer);
+      const bodyEnd = frame.length - 8;
+      if ((frame[5] & BPN1_FLAG_TAGGED) !== 0) {
+        const expectedCrc = dv.getUint32(bodyEnd, true);
+        if (bpnCrc32(frame, bodyEnd) !== expectedCrc) return false;
+      }
+
+      let o = 16;
+      const schemaVer = frame[o++];
+      if (schemaVer !== 1) return false;
+      const flags = frame[o++];
+      state.laydownComplete = !!(flags & 1);
+      state.gameCompleted = !!(flags & 2);
+      state.bonusComplete = !!(flags & 4);
+      state.curIslandId = Math.min(ISLANDS.length - 1, frame[o++]);
+      state.maxUnlockedIsland = Math.min(ISLANDS.length - 1, frame[o++]);
+      state.cash = dv.getFloat64(o, true); o += 8;
+      state.totalEarned = dv.getFloat64(o, true); o += 8;
+      state.overclockBonus = dv.getFloat32(o, true); o += 4;
+      state.capacity = Math.max(6, dv.getUint16(o, true)); o += 2;
+      state.upgradeLv = Math.max(1, frame[o++]);
+      state.spawnerLv = Math.max(1, frame[o++]);
+      const stsLoaded = frame[o++];
+      const reclaimFlags = frame[o++];
+      state.scrapShipped = dv.getUint32(o, true); o += 4;
+
+      const nIsl = frame[o++];
+      for (let i = 0; i < nIsl; i++) {
+        const f = frame[o++];
+        const ci = frame[o++];
+        const cp = frame[o++];
+        if (i < ISLANDS.length) {
+          ISLANDS[i].unlocked = !!(f & 1);
+          ISLANDS[i].mastered = !!(f & 2);
+          ISLANDS[i].contractIdx = ci;
+          ISLANDS[i].contractProg = cp;
+          if (ISLANDS[i].unlocked && i > 0) {
+            const isl = ISLANDS[i];
+            addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+          }
+        }
+      }
+
+      const layCounts = [];
+      for (let i = 0; i < 11; i++) layCounts.push(frame[o++]);
+      const recCounts = [];
+      for (let i = 0; i < 11; i++) recCounts.push(frame[o++]);
+
+      const donePadCount = dv.getUint16(o, true); o += 2;
+      for (let i = 0; i < donePadCount; i++) {
+        const pi = dv.getUint16(o, true); o += 2;
+        const pad = unlockPads[pi];
+        if (pad && !pad.done) {
+          pad.paid = pad.cost;
+          pad.done = true;
+          setPadVisibility(pad, false);
+          try { pad.onUnlock(); } catch (_) {}
+        }
+      }
+
+      const discCount = dv.getUint16(o, true); o += 2;
+      for (let i = 0; i < discCount; i++) {
+        const di = frame[o++];
+        if (LOGIC_RULES[di]) state.discovered.add(LOGIC_RULES[di].id);
+      }
+
+      const logLen = dv.getUint16(o, true); o += 2;
+      state.shippingLog.length = 0;
+      for (let i = 0; i < logLen; i++) {
+        const ki = frame[o++];
+        if (BIT_KIND_LIST[ki]) state.shippingLog.push(BIT_KIND_LIST[ki]);
+      }
+
+      // Restore STS loaded count & Laydown / Reclaim bays visually
+      if (stsCrane && stsLoaded > 0) {
+        stsCrane.loadedCount = stsLoaded;
+        if (stsLabel) {
+          stsLabel.tNode.textContent = `STS SEA-CONTAINER CRANE (${stsLoaded} / 32)`;
+          stsLabel.sNode.textContent = stsLoaded >= 32 ? 'SHIP FULLY LOADED! (32/32) ★' : `${32 - stsLoaded} Giant Containers Left`;
+        }
+      }
+      layCounts.forEach((cnt, idx) => {
+        const bay = laydownBays[idx];
+        if (!bay) return;
+        for (let k = 0; k < Math.min(cnt, bay.qty); k++) {
+          const m = createBitMesh(bay.kind);
+          const sc = BIT_DEF[bay.kind].scale || 1.0;
+          m.position.set(bay.pos.x + (k === 0 ? -0.45 : 0.45), 0.24 * sc + 0.12, bay.pos.z);
+          scene.add(m);
+          bay.items.push({ kind: bay.kind, mesh: m });
+        }
+        if (bay.label) bay.label.sNode.textContent = `${bay.items.length}/${bay.qty}${bay.items.length >= bay.qty ? ' ✓' : ''}`;
+      });
+      recCounts.forEach((cnt, idx) => {
+        const bay = reclaimBays[idx];
+        if (!bay) return;
+        for (let k = 0; k < Math.min(cnt, bay.qty); k++) {
+          const m = createBitMesh(bay.kind);
+          const sc = Math.min(1.4, BIT_DEF[bay.kind].scale || 1.0);
+          m.position.set(bay.pos.x + (k === 0 ? -0.45 : 0.45), 0.24 * sc + 0.14, bay.pos.z);
+          scene.add(m);
+          bay.items.push({ kind: bay.kind, mesh: m });
+        }
+        if (bay.label) bay.label.sNode.textContent = `${bay.items.length}/${bay.qty}${bay.items.length >= bay.qty ? ' ✓' : ''}`;
+      });
+
+      if (state.gameCompleted && trophyPillEl) trophyPillEl.hidden = false;
+      if (reclaimFlags & 1) reclaim.controllerUnlocked = true;
+      if (reclaimFlags & 2) { reclaim.craneUnlocked = true; if (reclaim.craneGroup) reclaim.craneGroup.visible = true; }
+
+      const isl = ISLANDS[state.curIslandId];
+      player.pos.set(isl.cx, 0, isl.cz + 3);
+      player.char.root.position.copy(player.pos);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  window.addEventListener('beforeunload', saveGameStateBPN1);
+
+  function debugBonusLevel(opts = {}) {
+    const res = debugLevelUp(10, opts);
+    triggerGameCompleted();
+    return res;
+  }
+
   window.bitFactoryDebug = {
     maxLevel: debugMaxLevel,
+    bonusLevel: debugBonusLevel,
     levelUp: debugLevelUp,
     teleport: debugTeleportToIsland,
     giveCash: debugGiveCash,
+    saveNow: () => { saveGameStateBPN1(); return 'Saved BPN1 binary state to localStorage'; },
+    clearSave: () => { localStorage.removeItem(BPN1_STORAGE_KEY); return 'Cleared BPN1 save (reload to start fresh)'; },
     boardMech: () => { if (mech.unlocked) { boardMech(); return 'Boarded MK-IV Mech'; } return 'Unlock LVL 8 Mech first (or run maxLevel())'; },
     boardTitan: () => { if (titan.unlocked) { boardTitan(); return 'Boarded Super Mega Titan'; } return 'Unlock LVL 9 Titan first (or run maxLevel())'; },
     boardStacker: () => { if (stacker.unlocked) { boardStacker(); return 'Boarded Container Reach-Stacker'; } return 'Unlock LVL 9 Stacker first (or run maxLevel())'; },
@@ -5471,10 +6336,12 @@
     ISLANDS,
   };
   window.maxLevel = debugMaxLevel;
+  window.bonusLevel = debugBonusLevel;
   window.levelUp = debugLevelUp;
   window.giveCash = debugGiveCash;
   window.teleport = debugTeleportToIsland;
 
+  loadGameStateBPN1();
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();

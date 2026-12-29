@@ -42,6 +42,7 @@ const (
 	BpnGameQuickFox    uint8 = 13
 	BpnGameSystemsC    uint8 = 14
 	BpnGameMorseTX     uint8 = 15
+	BpnGameBitFactory  uint8 = 16
 
 	BpnOpPing         uint8 = 0x01
 	BpnOpPong         uint8 = 0x02
@@ -49,6 +50,7 @@ const (
 	BpnOpUserStats    uint8 = 0x10
 	BpnOpBayesWeights uint8 = 0x14
 	BpnOpGameComplete uint8 = 0x15
+	BpnOpFactoryState uint8 = 0x16
 	BpnOpInput        uint8 = 0x20
 	BpnOpEvent        uint8 = 0x22
 	BpnOpSkyWing      uint8 = 0x30
