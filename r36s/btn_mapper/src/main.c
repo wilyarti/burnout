@@ -99,17 +99,23 @@ static const target_def_t TARGETS[] = {
 
 #define NUM_TARGETS ((int)(sizeof(TARGETS) / sizeof(TARGETS[0])))
 
+/* Tuned for R36S / RK3326 analog sticks (right stick clones often peak at ~11000-16000) */
+#define AXIS_TRIGGER_DELTA 9500
+#define AXIS_RELEASE_DELTA 4500
+
 static binding_t g_binds[NUM_TARGETS];
 static int g_live_active[NUM_TARGETS];
 
 static SDL_Joystick *g_joys[4];
 static int g_num_joys = 0;
 static int16_t g_axis_rest[4][16];
+static int16_t g_axis_cur[4][16];
 static int g_axis_latched[4][16];
 
 static char g_joy_name[128] = "NONE";
 static int g_joy_btns = 0, g_joy_axes = 0, g_joy_hats = 0;
 static char g_last_raw[96] = "WAITING FOR INPUT...";
+static char g_axes_str[96] = "";
 
 static void open_joysticks(void) {
   int n = S.NumJoysticks();
@@ -118,20 +124,41 @@ static void open_joysticks(void) {
     SDL_Joystick *j = S.JoystickOpen(i);
     if (!j) continue;
     g_joys[g_num_joys] = j;
-    if (g_num_joys == 0) {
-      const char *nm = S.JoystickName(j);
-      snprintf(g_joy_name, sizeof(g_joy_name), "%s", nm ? nm : "UNKNOWN");
-      g_joy_btns = S.JoystickNumButtons(j);
-      g_joy_axes = S.JoystickNumAxes(j);
-      g_joy_hats = S.JoystickNumHats(j);
-    }
+    const char *nm = S.JoystickName(j);
+    int nb = S.JoystickNumButtons(j);
     int na = S.JoystickNumAxes(j);
+    int nh = S.JoystickNumHats(j);
+    printf("Opened joystick[%d]: '%s' buttons=%d axes=%d hats=%d\n",
+           g_num_joys, nm ? nm : "UNKNOWN", nb, na, nh);
+    fflush(stdout);
+    if (g_num_joys == 0) {
+      snprintf(g_joy_name, sizeof(g_joy_name), "%s", nm ? nm : "UNKNOWN");
+      g_joy_btns = nb;
+      g_joy_axes = na;
+      g_joy_hats = nh;
+    }
     if (na > 16) na = 16;
     for (int a = 0; a < na; a++) {
-      g_axis_rest[g_num_joys][a] = S.JoystickGetAxis(j, a);
+      int16_t v = S.JoystickGetAxis(j, a);
+      g_axis_rest[g_num_joys][a] = v;
+      g_axis_cur[g_num_joys][a] = v;
       g_axis_latched[g_num_joys][a] = 0;
     }
     g_num_joys++;
+  }
+}
+
+static void recalibrate_rest_axes(void) {
+  for (int s = 0; s < g_num_joys; s++) {
+    if (!g_joys[s]) continue;
+    int na = S.JoystickNumAxes(g_joys[s]);
+    if (na > 16) na = 16;
+    for (int a = 0; a < na; a++) {
+      int16_t v = S.JoystickGetAxis(g_joys[s], a);
+      g_axis_rest[s][a] = v;
+      g_axis_cur[s][a] = v;
+      g_axis_latched[s][a] = 0;
+    }
   }
 }
 
@@ -242,7 +269,6 @@ static void clear_bg(float time_s) {
     uint32_t *row = &g_fb[y * FB_W];
     for (int x = 0; x < FB_W; x++) row[x] = c;
   }
-  /* Subtle grid lines */
   int scroll = ((int)(time_s * 14.0f)) % 32;
   for (int x = scroll; x < FB_W; x += 32) {
     for (int y = 0; y < FB_H; y += 2) blend_px(x, y, 40, 80, 120, 26);
@@ -253,7 +279,6 @@ static void clear_bg(float time_s) {
 }
 
 static void draw_stick_widget(float cx, float cy, int start_idx, int cur_idx, int done_mode, float time_s) {
-  /* Socket ring */
   draw_circle_filled(cx, cy, 34.0f, 70, 95, 130, 14, 22, 36, 4.0f);
 
   float tilt_x = 0.0f, tilt_y = 0.0f;
@@ -284,13 +309,11 @@ static void draw_stick_widget(float cx, float cy, int start_idx, int cur_idx, in
     }
   }
 
-  /* Expanding radar ring on active stick */
   if (active_any) {
     float wave = fmodf(time_s * 1.6f, 1.0f);
     draw_neon_ring(cx + tilt_x, cy + tilt_y, 16.0f + wave * 28.0f, 2.2f, 250, 204, 21, 1.0f - wave);
   }
 
-  /* Thumbstick cap */
   uint8_t br = active_any ? 250 : (mapped_all ? 52 : 120);
   uint8_t bg = active_any ? 204 : (mapped_all ? 211 : 140);
   uint8_t bb = active_any ? 21  : (mapped_all ? 153 : 170);
@@ -320,27 +343,35 @@ static void render_frame(int cur_idx, int done_mode, float time_s, float skip_re
   /* Console Shell Silhouette */
   draw_neon_card(320, 262, 222, 158, 26, 71, 85, 105, 22, 30, 48, 10.0f, 0.16f);
 
-  /* Inner Console Screen Graphic (shows status + prompt details) */
-  draw_neon_card(320, 168, 134, 48, 8, 56, 189, 248, 8, 15, 28, 6.0f, 0.22f);
+  /* Inner Console Screen Graphic (shows status + live axis readout) */
+  draw_neon_card(320, 168, 140, 52, 8, 56, 189, 248, 8, 15, 28, 6.0f, 0.22f);
   if (!done_mode) {
-    draw_text_centered(320, 134, TARGETS[cur_idx].id, 2, 56, 189, 248, 255);
+    draw_text_centered(320, 128, TARGETS[cur_idx].id, 2, 56, 189, 248, 255);
     if (TARGETS[cur_idx].optional_sec > 0 && skip_rem > 0.0f) {
       char sk[48];
       snprintf(sk, sizeof(sk), "OPTIONAL: AUTO-SKIP IN %dS", (int)ceilf(skip_rem));
-      draw_text_centered(320, 164, sk, 1, 251, 146, 60, 255);
+      draw_text_centered(320, 154, sk, 1, 251, 146, 60, 255);
+    } else if (TARGETS[cur_idx].shape == SHAPE_STICK_DIR) {
+      draw_text_centered(320, 154, "PUSH STICK FULLY (HOLD SEL=SKIP)", 1, 250, 204, 21, 240);
     } else {
-      draw_text_centered(320, 164, "PRESS HIGHLIGHTED CONTROL", 1, 226, 232, 240, 235);
+      draw_text_centered(320, 154, "PRESS HIGHLIGHTED CONTROL", 1, 226, 232, 240, 235);
+    }
+    /* Live raw axis numbers so you can see every stick channel in real time */
+    if (g_axes_str[0]) {
+      draw_text_centered(320, 170, g_axes_str, 1, 125, 211, 252, 220);
     }
     /* Progress bar inside screen */
-    int bw = 220;
+    int bw = 228;
     int bx = 320 - bw / 2;
-    draw_rect_alpha(bx, 186, bw, 10, 30, 41, 59, 255);
+    draw_rect_alpha(bx, 192, bw, 10, 30, 41, 59, 255);
     int fill = (bw * cur_idx) / NUM_TARGETS;
-    draw_rect_alpha(bx, 186, fill, 10, 52, 211, 153, 255);
+    draw_rect_alpha(bx, 192, fill, 10, 52, 211, 153, 255);
   } else {
-    draw_text_centered(320, 138, "MAP SAVED TO DISK!", 2, 74, 222, 128, 255);
-    draw_text_centered(320, 164, "R36S_BUTTON_MAP.CFG", 1, 226, 232, 240, 255);
-    draw_text_centered(320, 180, "R36S_BUTTON_MAP.H", 1, 125, 211, 252, 255);
+    draw_text_centered(320, 134, "MAP SAVED TO DISK!", 2, 74, 222, 128, 255);
+    draw_text_centered(320, 160, "R36S_BUTTON_MAP.CFG + .H", 1, 226, 232, 240, 255);
+    if (g_axes_str[0]) {
+      draw_text_centered(320, 180, g_axes_str, 1, 125, 211, 252, 220);
+    }
   }
 
   /* D-Pad center hub */
@@ -391,7 +422,7 @@ static void render_frame(int cur_idx, int done_mode, float time_s, float skip_re
   /* Bottom Raw Event & Device Telemetry Bar */
   draw_neon_card(320, 452, 304, 20, 8, 71, 85, 105, 10, 18, 34, 4.0f, 0.15f);
   char info[192];
-  snprintf(info, sizeof(info), "JOY: %.24s (%dB %dA %dH) | %.48s", g_joy_name, g_joy_btns, g_joy_axes, g_joy_hats, g_last_raw);
+  snprintf(info, sizeof(info), "JOY: %.22s (%dB %dA %dH) | %.46s", g_joy_name, g_joy_btns, g_joy_axes, g_joy_hats, g_last_raw);
   draw_text_centered(320, 448, info, 1, 148, 163, 184, 255);
 }
 
@@ -406,11 +437,29 @@ static void update_live_tester(const SDL_Event *ev) {
       if (ev->jaxis.axis == b->index) {
         int slot = find_joy_slot(ev->jaxis.which);
         int delta = (int)ev->jaxis.value - (int)g_axis_rest[slot][b->index];
-        g_live_active[i] = (b->type == BIND_AXIS_POS) ? (delta > 16000) : (delta < -16000);
+        g_live_active[i] = (b->type == BIND_AXIS_POS) ? (delta > AXIS_TRIGGER_DELTA) : (delta < -AXIS_TRIGGER_DELTA);
       }
     } else if (b->type == BIND_KEY && (ev->type == SDL_KEYDOWN || ev->type == SDL_KEYUP)) {
       if (ev->key.keysym.sym == b->index) g_live_active[i] = (ev->type == SDL_KEYDOWN);
     }
+  }
+}
+
+static void commit_binding(int *cur_idx, int *done_mode, uint32_t now, uint32_t *step_start_ms,
+                           uint32_t *lockout_until_ms, const binding_t *cap) {
+  g_binds[*cur_idx] = *cap;
+  char val[48];
+  format_binding(cap, val, sizeof(val));
+  printf("Mapped %-14s -> %s (raw=%d)\n", TARGETS[*cur_idx].id, val, cap->value);
+  fflush(stdout);
+  (*cur_idx)++;
+  *step_start_ms = now;
+  *lockout_until_ms = now + 280;
+  save_button_maps();
+  if (*cur_idx >= NUM_TARGETS) {
+    *done_mode = 1;
+    printf("Saved complete R36S button map to r36s_button_map.cfg and r36s_button_map.h\n");
+    fflush(stdout);
   }
 }
 
@@ -437,6 +486,18 @@ int main(void) {
   SDL_Texture *tex = S.CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, FB_W, FB_H);
 
   open_joysticks();
+  /* Pump initial SDL events for 80ms so evdev populates resting axis baselines */
+  {
+    uint32_t t0 = S.GetTicks();
+    SDL_Event tmp;
+    while (S.GetTicks() - t0 < 80) {
+      while (S.PollEvent(&tmp)) {
+        if (tmp.type == SDL_JOYDEVICEADDED) open_joysticks();
+      }
+      S.Delay(10);
+    }
+    recalibrate_rest_axes();
+  }
 
   int cur_idx = 0;
   int done_mode = 0;
@@ -445,6 +506,8 @@ int main(void) {
   uint32_t step_start_ms = start_ms;
   uint32_t lockout_until_ms = start_ms + 300;
   uint32_t exit_hold_start = 0;
+  int sel_held = 0;
+  uint32_t sel_hold_start = 0;
 
   while (running) {
     uint32_t now = S.GetTicks();
@@ -455,12 +518,9 @@ int main(void) {
       float elapsed = (float)(now - step_start_ms) / 1000.0f;
       skip_rem = (float)TARGETS[cur_idx].optional_sec - elapsed;
       if (skip_rem <= 0.0f) {
-        g_binds[cur_idx].type = BIND_SKIPPED;
+        binding_t sk = { BIND_SKIPPED, 0, 0, 0 };
         snprintf(g_last_raw, sizeof(g_last_raw), "AUTO-SKIPPED %s", TARGETS[cur_idx].id);
-        cur_idx++;
-        step_start_ms = now;
-        save_button_maps();
-        if (cur_idx >= NUM_TARGETS) done_mode = 1;
+        commit_binding(&cur_idx, &done_mode, now, &step_start_ms, &lockout_until_ms, &sk);
       }
     }
 
@@ -475,6 +535,14 @@ int main(void) {
         continue;
       }
 
+      /* Track SELECT hold (once BTN_SELECT is mapped at index 12) for manual skip on stick steps */
+      if (g_binds[12].type == BIND_BUTTON && (ev.type == SDL_JOYBUTTONDOWN || ev.type == SDL_JOYBUTTONUP)) {
+        if (ev.jbutton.button == g_binds[12].index) {
+          sel_held = (ev.type == SDL_JOYBUTTONDOWN);
+          sel_hold_start = sel_held ? now : 0;
+        }
+      }
+
       /* Always update raw telemetry string */
       if (ev.type == SDL_JOYBUTTONDOWN) {
         snprintf(g_last_raw, sizeof(g_last_raw), "BTN %d DOWN", ev.jbutton.button);
@@ -483,9 +551,10 @@ int main(void) {
       } else if (ev.type == SDL_JOYAXISMOTION) {
         int slot = find_joy_slot(ev.jaxis.which);
         if (ev.jaxis.axis < 16) {
+          g_axis_cur[slot][ev.jaxis.axis] = ev.jaxis.value;
           int delta = (int)ev.jaxis.value - (int)g_axis_rest[slot][ev.jaxis.axis];
-          if (abs(delta) < 9000) g_axis_latched[slot][ev.jaxis.axis] = 0;
-          if (abs(delta) > 18000) {
+          if (abs(delta) < AXIS_RELEASE_DELTA) g_axis_latched[slot][ev.jaxis.axis] = 0;
+          if (abs(delta) > AXIS_TRIGGER_DELTA) {
             snprintf(g_last_raw, sizeof(g_last_raw), "AXIS %d %s (%d)", ev.jaxis.axis, delta > 0 ? "+" : "-", ev.jaxis.value);
           }
         }
@@ -502,13 +571,15 @@ int main(void) {
       /* Ignore events during post-capture debounce lockout */
       if (now < lockout_until_ms) continue;
 
+      /* On stick-direction steps, ignore accidental button presses (let HOLD SELECT skip) */
+      int want_stick_dir = (TARGETS[cur_idx].shape == SHAPE_STICK_DIR);
+
       binding_t cap = { BIND_NONE, 0, 0, 0 };
-      if (ev.type == SDL_JOYBUTTONDOWN) {
+      if (ev.type == SDL_JOYBUTTONDOWN && !want_stick_dir) {
         cap.type = BIND_BUTTON;
         cap.index = ev.jbutton.button;
         cap.joy_id = ev.jbutton.which;
-      } else if (ev.type == SDL_JOYHATMOTION && ev.jhat.value != 0) {
-        /* Pick single cardinal bit if diagonal accidentally hit */
+      } else if (ev.type == SDL_JOYHATMOTION && ev.jhat.value != 0 && !want_stick_dir) {
         int mask = ev.jhat.value;
         if (mask & SDL_HAT_UP) mask = SDL_HAT_UP;
         else if (mask & SDL_HAT_DOWN) mask = SDL_HAT_DOWN;
@@ -521,7 +592,7 @@ int main(void) {
       } else if (ev.type == SDL_JOYAXISMOTION && ev.jaxis.axis < 16) {
         int slot = find_joy_slot(ev.jaxis.which);
         int delta = (int)ev.jaxis.value - (int)g_axis_rest[slot][ev.jaxis.axis];
-        if (!g_axis_latched[slot][ev.jaxis.axis] && abs(delta) > 19000) {
+        if (!g_axis_latched[slot][ev.jaxis.axis] && abs(delta) > AXIS_TRIGGER_DELTA) {
           g_axis_latched[slot][ev.jaxis.axis] = 1;
           cap.type = (delta > 0) ? BIND_AXIS_POS : BIND_AXIS_NEG;
           cap.index = ev.jaxis.axis;
@@ -539,16 +610,47 @@ int main(void) {
       }
 
       if (cap.type != BIND_NONE) {
-        g_binds[cur_idx] = cap;
-        cur_idx++;
-        step_start_ms = now;
-        lockout_until_ms = now + 260;
-        save_button_maps();
-        if (cur_idx >= NUM_TARGETS) {
-          done_mode = 1;
-          printf("Saved complete R36S button map to r36s_button_map.cfg and r36s_button_map.h\n");
+        commit_binding(&cur_idx, &done_mode, now, &step_start_ms, &lockout_until_ms, &cap);
+      }
+    }
+
+    /* Direct per-frame axis polling (catches R36S right-stick axes even if SDL misses a motion event) */
+    g_axes_str[0] = '\0';
+    for (int s = 0; s < g_num_joys; s++) {
+      if (!g_joys[s]) continue;
+      int na = S.JoystickNumAxes(g_joys[s]);
+      if (na > 16) na = 16;
+      if (s == 0 && na > 0) {
+        int show = na > 6 ? 6 : na;
+        size_t pos = 0;
+        for (int a = 0; a < show; a++) {
+          int16_t v = S.JoystickGetAxis(g_joys[s], a);
+          pos += (size_t)snprintf(g_axes_str + pos, sizeof(g_axes_str) - pos, "A%d:%d ", a, v / 1000);
+          if (pos >= sizeof(g_axes_str) - 1) break;
         }
       }
+      for (int a = 0; a < na; a++) {
+        int16_t v = S.JoystickGetAxis(g_joys[s], a);
+        g_axis_cur[s][a] = v;
+        int delta = (int)v - (int)g_axis_rest[s][a];
+        if (abs(delta) < AXIS_RELEASE_DELTA) {
+          g_axis_latched[s][a] = 0;
+        } else if (!done_mode && now >= lockout_until_ms && !g_axis_latched[s][a] && abs(delta) > AXIS_TRIGGER_DELTA) {
+          g_axis_latched[s][a] = 1;
+          snprintf(g_last_raw, sizeof(g_last_raw), "POLL AXIS %d %s (%d)", a, delta > 0 ? "+" : "-", v);
+          binding_t cap = { (delta > 0) ? BIND_AXIS_POS : BIND_AXIS_NEG, a, v, S.JoystickInstanceID(g_joys[s]) };
+          commit_binding(&cur_idx, &done_mode, now, &step_start_ms, &lockout_until_ms, &cap);
+          break;
+        }
+      }
+    }
+
+    /* Hold SELECT for 1.2s during mapping to skip an unresponsive stick/button */
+    if (!done_mode && cur_idx > 12 && sel_held && sel_hold_start > 0 && (now - sel_hold_start) > 1200) {
+      sel_hold_start = now + 10000;
+      binding_t sk = { BIND_SKIPPED, 0, 0, 0 };
+      snprintf(g_last_raw, sizeof(g_last_raw), "MANUAL SKIP %s", TARGETS[cur_idx].id);
+      commit_binding(&cur_idx, &done_mode, now, &step_start_ms, &lockout_until_ms, &sk);
     }
 
     /* In live tester mode, hold SELECT + START for 0.6s to cleanly exit back to ArkOS */
