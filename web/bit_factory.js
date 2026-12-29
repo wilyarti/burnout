@@ -2145,8 +2145,8 @@
      ========================================================================= */
   function createSuperMegaTitan() {
     const m = createMegaSuit();
-    // Scale the MK-IV chassis up to colossal 2.15x Jaeger proportions & add twin shoulder floodlights + hazard gantry!
-    m.root.scale.setScalar(2.15);
+    // Scale the MK-IV chassis up to colossal 2.75x Jaeger proportions & add twin shoulder floodlights + hazard gantry!
+    m.root.scale.setScalar(2.75);
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.22, metalness: 0.72 });
     const beaconMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: 1.8 });
     const darkSteel = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4, metalness: 0.7 });
@@ -2165,61 +2165,117 @@
   }
 
   function createContainerStackerModel() {
+    // Hyster 32-ton Sea Container Forklift (H32XM-12 heavy mast + 40ft top-lift spreader)
     const root = new THREE.Group();
-    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.28, metalness: 0.35 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.48, metalness: 0.5 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.36, metalness: 0.65 });
-    const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.18, metalness: 0.85 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.75, roughness: 0.12 });
-    const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4 });
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.26, metalness: 0.35 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.46, metalness: 0.52 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.38, metalness: 0.68 });
+    const chrome = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.16, metalness: 0.88 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.72, roughness: 0.12 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.5 });
+    const lampMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfef08a, emissiveIntensity: 1.2 });
 
-    const shadow = new THREE.Mesh(new THREE.CircleGeometry(3.4, 28), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.45 }));
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(3.6, 28), new THREE.MeshBasicMaterial({ color: 0x020617, transparent: true, opacity: 0.45 }));
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.04;
     root.add(shadow);
 
-    // Massive counterweight chassis
-    const body = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.55, 5.2), yellow);
-    body.position.set(0, 1.55, -0.5); body.castShadow = true;
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.55, 1.1, 1.45), dark);
-    counter.position.set(0, 1.45, -2.85); counter.castShadow = true;
-    // Elevated panoramic operator cab
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.65, 1.95), dark);
-    cab.position.set(0, 3.1, 0.2); cab.castShadow = true;
-    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.62, 1.05, 1.82), glass);
-    cabGlass.position.set(0, 3.2, 0.32);
-    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.34, 12), beaconMat);
-    beacon.position.set(0, 4.1, 0.2);
-    root.add(body, counter, cab, cabGlass, beacon);
+    // Heavy Hyster yellow chassis + black cast-iron rear counterweight
+    const body = new THREE.Mesh(new THREE.BoxGeometry(3.5, 1.45, 4.9), yellow);
+    body.position.set(0, 1.48, -0.55); body.castShadow = true;
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.58, 0.34, 4.5), dark);
+    stripe.position.set(0, 1.45, -0.55);
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.65, 1.35, 1.55), dark);
+    counter.position.set(0, 1.55, -2.95); counter.castShadow = true;
+    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.3, 10), dark);
+    exhaust.position.set(-1.35, 2.95, -2.55);
+    // Elevated panoramic operator cab + black FOPS roof guard
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.8, 2.1), dark);
+    cab.position.set(0, 3.15, -0.15); cab.castShadow = true;
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(1.76, 1.15, 1.96), glass);
+    cabGlass.position.set(0, 3.25, -0.05);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.18, 2.25), yellow);
+    roof.position.set(0, 4.12, -0.15);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.32, 12), beaconMat);
+    beacon.position.set(0, 4.38, -0.15);
+    // Twin front work headlights
+    [-1.2, 1.2].forEach((hx) => {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.16), lampMat);
+      hl.position.set(hx, 2.15, 1.88);
+      root.add(hl);
+    });
+    root.add(body, stripe, counter, exhaust, cab, cabGlass, roof, beacon);
 
-    // Giant port tires (front dual-width + rear steering)
-    const wheelGeo = new THREE.CylinderGeometry(0.92, 0.92, 0.78, 16);
-    const rimGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.82, 10);
+    // Heavy dual front drive tires (4 front tires) + chunky rear steer tires
+    const frontTireGeo = new THREE.CylinderGeometry(0.95, 0.95, 0.56, 16);
+    const frontRimGeo = new THREE.CylinderGeometry(0.46, 0.46, 0.6, 10);
+    const rearTireGeo = new THREE.CylinderGeometry(0.84, 0.84, 0.72, 16);
+    const rearRimGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.76, 10);
     const wheels = [];
-    [[-1.95, 0.92, 1.35], [1.95, 0.92, 1.35], [-1.75, 0.82, -2.25], [1.75, 0.82, -2.25]].forEach(([wx, wy, wz]) => {
+    [
+      [-2.18, 0.95, 1.35, true], [-1.52, 0.95, 1.35, true],
+      [1.52, 0.95, 1.35, true],  [2.18, 0.95, 1.35, true],
+      [-1.72, 0.84, -2.25, false], [1.72, 0.84, -2.25, false],
+    ].forEach(([wx, wy, wz, isFront]) => {
       const wg = new THREE.Group(); wg.position.set(wx, wy, wz);
-      const t = new THREE.Mesh(wheelGeo, dark); t.rotation.z = Math.PI / 2; t.castShadow = true;
-      const r = new THREE.Mesh(rimGeo, yellow); r.rotation.z = Math.PI / 2;
+      const t = new THREE.Mesh(isFront ? frontTireGeo : rearTireGeo, dark);
+      t.rotation.z = Math.PI / 2; t.castShadow = true;
+      const r = new THREE.Mesh(isFront ? frontRimGeo : rearRimGeo, yellow);
+      r.rotation.z = Math.PI / 2;
       wg.add(t, r); root.add(wg); wheels.push(wg);
     });
 
-    // Telescopic hydraulic boom + wide 40ft container top-lift spreader out front!
-    const boomGroup = new THREE.Group();
-    boomGroup.position.set(0, 2.6, -1.8);
-    const boomArm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.85, 5.6), dark);
-    boomArm.position.set(0, 1.1, 2.4); boomArm.rotation.x = -0.32; boomArm.castShadow = true;
-    const pistonL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 2.8, 10), chrome);
-    pistonL.position.set(-0.65, 0.45, 2.3); pistonL.rotation.x = 0.42;
-    const pistonR = pistonL.clone(); pistonR.position.x = 0.65;
-    const spreader = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.36, 1.95), yellow);
-    spreader.position.set(0, 1.95, 5.2); spreader.castShadow = true;
-    const spreaderBar = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.18, 0.3), dark);
-    spreaderBar.position.set(0, 1.75, 5.2);
-    boomGroup.add(boomArm, pistonL, pistonR, spreader, spreaderBar);
-    root.add(boomGroup);
+    // Tall vertical twin-rail Hyster 32 duplex mast at front (z = +2.35)
+    const mastGroup = new THREE.Group();
+    mastGroup.position.set(0, 0, 2.35);
+    [-1.15, 1.15].forEach((mx) => {
+      const outerRail = new THREE.Mesh(new THREE.BoxGeometry(0.36, 6.2, 0.48), dark);
+      outerRail.position.set(mx, 3.3, 0); outerRail.castShadow = true;
+      const innerRail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 5.8, 0.32), steel);
+      innerRail.position.set(mx * 0.82, 3.5, 0.14);
+      const liftCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.6, 10), dark);
+      liftCyl.position.set(mx * 0.58, 2.5, -0.18);
+      const liftRam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.2, 10), chrome);
+      liftRam.position.set(mx * 0.58, 5.1, -0.18);
+      mastGroup.add(outerRail, innerRail, liftCyl, liftRam);
+    });
+    // Mast cross-braces + tilt cylinders
+    [1.1, 3.6, 6.15].forEach((my) => {
+      const brace = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.28, 0.34), yellow);
+      brace.position.set(0, my, -0.05);
+      mastGroup.add(brace);
+    });
+    [-1.05, 1.05].forEach((tx) => {
+      const tilt = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.8, 8), chrome);
+      tilt.position.set(tx, 2.1, -0.85); tilt.rotation.x = Math.PI / 2;
+      mastGroup.add(tilt);
+    });
+    root.add(mastGroup);
+
+    // Vertically-lifting carriage + 40ft top-lift spreader with 4 corner twist-locks!
+    const carriageGroup = new THREE.Group();
+    carriageGroup.position.set(0, 2.1, 2.65);
+    const backplate = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.25, 0.36), dark);
+    backplate.position.set(0, 0.15, 0); backplate.castShadow = true;
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.36, 1.75), yellow);
+    armL.position.set(-0.95, 0.55, 0.82); armL.castShadow = true;
+    const armR = armL.clone(); armR.position.x = 0.95;
+    // Wide 40ft telescopic spreader beam (container hangs cleanly underneath!)
+    const spreaderMain = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.34, 1.82), yellow);
+    spreaderMain.position.set(0, 0.62, 1.48); spreaderMain.castShadow = true;
+    const spreaderSpine = new THREE.Mesh(new THREE.BoxGeometry(4.25, 0.18, 0.55), dark);
+    spreaderSpine.position.set(0, 0.82, 1.48);
+    carriageGroup.add(backplate, armL, armR, spreaderMain, spreaderSpine);
+    // 4 descending twist-lock corner grabs
+    [[-1.88, 0.76], [1.88, 0.76], [-1.88, -0.76], [1.88, -0.76]].forEach(([gx, gz]) => {
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 0.28), dark);
+      lock.position.set(gx, 0.36, 1.48 + gz);
+      carriageGroup.add(lock);
+    });
+    root.add(carriageGroup);
 
     root.visible = false;
     scene.add(root);
-    return { root, kind: 'stacker', boomGroup, beacon, wheels };
+    return { root, kind: 'stacker', carriageGroup, beacon, wheels, liftY: 2.1 };
   }
 
   function createMegaContainerPressModel(x, z) {
@@ -2258,73 +2314,106 @@
     const steel = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.42, metalness: 0.55 });
     const glass = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 });
 
-    // 1. Towering 16m Fixed Ship-to-Shore (STS) Sea-Container Gantry Crane on the south quay
-    const legGeo = new THREE.BoxGeometry(0.75, 13.5, 0.75);
-    [[-6.2, 6.75, -1.5], [6.2, 6.75, -1.5], [-6.2, 6.75, 2.5], [6.2, 6.75, 2.5]].forEach(([lx, ly, lz]) => {
-      const leg = new THREE.Mesh(legGeo, blue); leg.position.set(lx, ly, lz); leg.castShadow = true; g.add(leg);
+    // 1. Twin steel quay crane rails running along the south quay so the STS gantry travels bay-to-bay!
+    [-1.5, 2.5].forEach((rz) => {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(28.0, 0.16, 0.34), steel);
+      rail.position.set(0, 0.08, rz);
+      g.add(rail);
     });
-    const portalBeam = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.9, 5.2), blue);
+    // Apron container transfer lane markings under the quay crane
+    const apronLane = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.06, 2.4), dark);
+    apronLane.position.set(0, 0.03, -2.4);
+    g.add(apronLane);
+
+    // Towering 16m Rail-Mounted Ship-to-Shore (STS) Sea-Container Gantry Crane
+    const gantryGroup = new THREE.Group();
+    const legGeo = new THREE.BoxGeometry(0.75, 13.5, 0.75);
+    [[-3.8, 6.75, -1.5], [3.8, 6.75, -1.5], [-3.8, 6.75, 2.5], [3.8, 6.75, 2.5]].forEach(([lx, ly, lz]) => {
+      const leg = new THREE.Mesh(legGeo, blue); leg.position.set(lx, ly, lz); leg.castShadow = true; gantryGroup.add(leg);
+      // Bogie wheel trucks on the quay rails
+      const bogie = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.65, 1.05), dark);
+      bogie.position.set(lx, 0.36, lz); gantryGroup.add(bogie);
+    });
+    const portalBeam = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.95, 5.2), blue);
     portalBeam.position.set(0, 13.2, 0.5); portalBeam.castShadow = true;
     // Giant horizontal crane boom extending far out over the Ultra-Large Container Ship!
-    const boomL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 25.0), yellow); boomL.position.set(-2.2, 13.6, 8.0);
+    const boomL = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.95, 27.0), yellow); boomL.position.set(-2.2, 13.6, 8.2);
     const boomR = boomL.clone(); boomR.position.x = 2.2;
     const apex = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.85, 1.2), blue); apex.position.set(0, 17.8, 0.5);
     // Suspension stay cables from apex to boom tip
     [-2.2, 2.2].forEach((sx) => {
       const stay = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 18.5, 8), dark);
-      stay.position.set(sx, 15.6, 9.5); stay.rotation.x = 1.33; g.add(stay);
+      stay.position.set(sx, 15.6, 9.5); stay.rotation.x = 1.33; gantryGroup.add(stay);
     });
-    g.add(portalBeam, boomL, boomR, apex);
+    gantryGroup.add(portalBeam, boomL, boomR, apex);
 
-    // Animated STS Trolley + Yellow Spreader Head + Hoist Cables
+    // Animated STS Trolley + Yellow 40ft Spreader Head + Hoist Cables (mounted inside gantryGroup!)
     const trolley = new THREE.Group();
-    trolley.position.set(0, 13.0, -0.5);
+    trolley.position.set(0, 13.0, -2.4);
     const tCar = new THREE.Mesh(new THREE.BoxGeometry(4.9, 0.8, 2.6), dark);
     const tCab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.6), yellow); tCab.position.set(1.8, -0.9, 0);
     const spreaderGroup = new THREE.Group();
-    spreaderGroup.position.set(0, -3.5, 0);
-    const spFrame = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.4, 1.85), yellow);
+    spreaderGroup.position.set(0, -3.2, 0);
+    const spFrame = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.38, 1.85), yellow);
+    const spSpine = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.16, 0.45), dark);
+    spSpine.position.y = 0.24;
+    spreaderGroup.add(spFrame, spSpine);
+    [[-1.85, 0.78], [1.85, 0.78], [-1.85, -0.78], [1.85, -0.78]].forEach(([tx, tz]) => {
+      const lock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.26), dark);
+      lock.position.set(tx, -0.22, tz);
+      spreaderGroup.add(lock);
+    });
     const cableGeo = new THREE.CylinderGeometry(0.06, 0.06, 1.0, 6);
     const cables = [];
     [[-1.6, 0.7], [1.6, 0.7], [-1.6, -0.7], [1.6, -0.7]].forEach(([cx, cz]) => {
-      const c = new THREE.Mesh(cableGeo, dark); c.position.set(cx, -1.75, cz); trolley.add(c); cables.push(c);
+      const c = new THREE.Mesh(cableGeo, dark); c.position.set(cx, -1.6, cz); trolley.add(c); cables.push(c);
     });
-    spreaderGroup.add(spFrame);
     trolley.add(tCar, tCab, spreaderGroup);
-    g.add(trolley);
+    gantryGroup.add(trolley);
+    g.add(gantryGroup);
 
-    // 2. Ultra-Large Container Vessel (ULCV) moored alongside LVL 9 quay wall!
+    // 2. Ultra-Large Container Vessel (ULCV) moored alongside LVL 9 quay wall with commercial bays & lashing bridges!
     const ship = new THREE.Group();
-    ship.position.set(0, -1.2, 13.0);
-    const keel = new THREE.Mesh(new THREE.BoxGeometry(30.0, 1.4, 11.2), crimson); keel.position.set(0, 0.7, 0);
-    const hull = new THREE.Mesh(new THREE.BoxGeometry(30.4, 2.4, 11.4), dark); hull.position.set(0, 2.4, 0); hull.castShadow = true;
-    const wl = new THREE.Mesh(new THREE.BoxGeometry(30.6, 0.26, 11.55), white); wl.position.set(0, 1.4, 0);
-    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 5.7, 6.8, 4), dark);
-    bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(18.4, 2.1, 0);
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(28.8, 0.34, 10.6), steel); deck.position.set(-0.2, 3.72, 0);
-    // Towering rear bridge island
-    const island1 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.2, 8.8), white); island1.position.set(-11.8, 6.3, 0); island1.castShadow = true;
-    const bridgeW = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 11.8), white); bridgeW.position.set(-11.2, 9.2, 0);
-    const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.72, 10.4), glass); bWin.position.set(-10.15, 9.2, 0);
-    const funnel = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.8, 2.2), crimson); funnel.position.set(-13.4, 10.2, 0);
+    ship.position.set(0, -1.2, 13.2);
+    const keel = new THREE.Mesh(new THREE.BoxGeometry(34.0, 1.4, 11.4), crimson); keel.position.set(0, 0.7, 0);
+    const hull = new THREE.Mesh(new THREE.BoxGeometry(34.4, 2.4, 11.6), dark); hull.position.set(0, 2.4, 0); hull.castShadow = true;
+    const wl = new THREE.Mesh(new THREE.BoxGeometry(34.6, 0.26, 11.75), white); wl.position.set(0, 1.4, 0);
+    const bow = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 5.8, 7.2, 4), dark);
+    bow.rotation.z = -Math.PI / 2; bow.rotation.x = Math.PI / 4; bow.position.set(20.6, 2.1, 0);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(32.8, 0.34, 10.8), steel); deck.position.set(-0.2, 3.72, 0);
+    // Commercial hatch coamings & cell-guide lashing bridges between the 4 container bays
+    const coaming = new THREE.Mesh(new THREE.BoxGeometry(19.2, 0.42, 6.2), crimson);
+    coaming.position.set(1.5, 4.02, 0);
+    ship.add(coaming);
+    [-6.9, -2.7, 1.5, 5.7, 9.9].forEach((bx) => {
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.2, 5.8), white);
+      bridge.position.set(bx, 5.1, 0);
+      ship.add(bridge);
+    });
+    // Towering rear accommodation/bridge island
+    const island1 = new THREE.Mesh(new THREE.BoxGeometry(4.6, 5.4, 8.8), white); island1.position.set(-13.2, 6.4, 0); island1.castShadow = true;
+    const bridgeW = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.2, 12.0), white); bridgeW.position.set(-12.6, 9.4, 0);
+    const bWin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.72, 10.6), glass); bWin.position.set(-11.55, 9.4, 0);
+    const funnel = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.8, 2.2), crimson); funnel.position.set(-14.8, 10.4, 0);
     const shipCargoBay = new THREE.Group();
     ship.add(keel, hull, wl, bow, deck, island1, bridgeW, bWin, funnel, shipCargoBay);
     g.add(ship);
 
     scene.add(g);
     return {
-      group: g, trolley, spreaderGroup, cables, ship, shipCargoBay,
+      group: g, gantryGroup, trolley, spreaderGroup, cables, ship, shipCargoBay,
       shipHomePos: ship.position.clone(),
       pos: new THREE.Vector3(x, 0, z),
       dropPos: new THREE.Vector3(x, 0, z - 2.4),
       queue: [],
       loadedCount: 0,
       targetQty: 32,
-      phase: 'idle', // 'idle' | 'toPickup' | 'lowering' | 'hoisting' | 'toShip' | 'placing' | 'returning'
+      phase: 'idle', // 'idle' | 'toPickup' | 'lowering' | 'hoisting' | 'toSlot' | 'placing' | 'retractHoist' | 'returnToApron'
       activeMesh: null,
       targetSlot: null,
-      trolleyZ: -0.5,
-      spreaderY: -3.5,
+      gantryX: 0,
+      trolleyZ: -2.4,
+      spreaderY: -3.2,
       shipDeparted: false,
       shipAnimT: 0,
     };
@@ -2343,7 +2432,7 @@
 
   function activeCapacity() {
     if (titan.piloted) return 24;
-    if (stacker.piloted) return 12;
+    if (stacker.piloted) return 1;
     return mech.piloted ? Math.max(16, state.capacity * 3) : state.capacity;
   }
 
@@ -2451,13 +2540,13 @@
     titan.boarding = true;
     sfxMechBoard();
     const jumpStart = player.pos.clone();
-    const chestPos = new THREE.Vector3(titan.pos.x, 4.1, titan.pos.z);
+    const chestPos = new THREE.Vector3(titan.pos.x, 5.2, titan.pos.z);
     const startTime = performance.now();
-    const dur = 420;
+    const dur = 440;
     function stepHop() {
       const p = Math.min(1, (performance.now() - startTime) / dur);
       player.char.root.position.lerpVectors(jumpStart, chestPos, p);
-      player.char.root.position.y += Math.sin(p * Math.PI) * 3.4;
+      player.char.root.position.y += Math.sin(p * Math.PI) * 4.2;
       player.char.root.scale.setScalar(1.05 * (1 - p * 0.65));
       if (p < 1) {
         requestAnimationFrame(stepHop);
@@ -2473,7 +2562,7 @@
         const btn = document.getElementById('btn-eject-mech');
         btn.textContent = 'EJECT TITAN [E]';
         btn.classList.add('active');
-        spawnFloatText(new THREE.Vector3(titan.pos.x, 7.6, titan.pos.z), 'SUPER MEGA TITAN ONLINE! (TERMINAL ONLY)', '#fde047');
+        spawnFloatText(new THREE.Vector3(titan.pos.x, 9.2, titan.pos.z), 'SUPER MEGA TITAN ONLINE! (FEED MEGA PRESS)', '#fde047');
         updateHUD();
         updateGoal();
       }
@@ -2488,14 +2577,14 @@
     sfxMechEject();
     titan.pos.copy(player.pos);
     titan.rotY = player.rotY;
-    const outX = titan.pos.x + Math.sin(titan.rotY) * 4.0;
-    const outZ = titan.pos.z + Math.cos(titan.rotY) * 4.0;
+    const outX = titan.pos.x + Math.sin(titan.rotY) * 4.8;
+    const outZ = titan.pos.z + Math.cos(titan.rotY) * 4.8;
     if (isPointWalkable(outX, outZ)) player.pos.set(outX, 0, outZ);
-    else player.pos.set(titan.pos.x, 0, titan.pos.z + 3.4);
+    else player.pos.set(titan.pos.x, 0, titan.pos.z + 4.2);
     player.char.root.visible = true;
     player.char.root.position.copy(player.pos);
     if (titan.boardPad) { titan.boardPad.group.position.set(titan.pos.x, 0.02, titan.pos.z); titan.boardPad.group.visible = true; }
-    if (titan.boardLabel) { titan.boardLabel.pos.set(titan.pos.x, 7.2, titan.pos.z); titan.boardLabel.visible = true; }
+    if (titan.boardLabel) { titan.boardLabel.pos.set(titan.pos.x, 9.0, titan.pos.z); titan.boardLabel.visible = true; }
     const btn = document.getElementById('btn-eject-mech');
     btn.textContent = 'EJECT MECH [E]';
     btn.classList.remove('active');
@@ -2515,9 +2604,9 @@
     if (stacker.boardPad) stacker.boardPad.group.visible = false;
     if (stacker.boardLabel) stacker.boardLabel.visible = false;
     const btn = document.getElementById('btn-eject-mech');
-    btn.textContent = 'EJECT STACKER [E]';
+    btn.textContent = 'EJECT HYSTER 32 [E]';
     btn.classList.add('active');
-    spawnFloatText(new THREE.Vector3(stacker.pos.x, 5.2, stacker.pos.z), 'CONTAINER REACH-STACKER ONLINE!', '#facc15');
+    spawnFloatText(new THREE.Vector3(stacker.pos.x, 6.2, stacker.pos.z), 'HYSTER 32 CONTAINER FORKLIFT ONLINE! (1× 40FT)', '#facc15');
     updateHUD();
     updateGoal();
   }
@@ -2536,11 +2625,11 @@
     player.char.root.visible = true;
     player.char.root.position.copy(player.pos);
     if (stacker.boardPad) { stacker.boardPad.group.position.set(stacker.pos.x, 0.02, stacker.pos.z); stacker.boardPad.group.visible = true; }
-    if (stacker.boardLabel) { stacker.boardLabel.pos.set(stacker.pos.x, 4.9, stacker.pos.z); stacker.boardLabel.visible = true; }
+    if (stacker.boardLabel) { stacker.boardLabel.pos.set(stacker.pos.x, 6.4, stacker.pos.z); stacker.boardLabel.visible = true; }
     const btn = document.getElementById('btn-eject-mech');
     btn.textContent = 'EJECT MECH [E]';
     btn.classList.remove('active');
-    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), 'EJECTED STACKER', '#38bdf8');
+    spawnFloatText(new THREE.Vector3(player.pos.x, 2.4, player.pos.z), 'EJECTED HYSTER 32', '#38bdf8');
     updateHUD();
   }
 
@@ -3266,30 +3355,30 @@
 
   addPad({
     id: 'titanBay', islandId: 8, title: 'BUILD SUPER MEGA TITAN', x: titan.pos.x, z: titan.pos.z,
-    radius: 3.0, cost: 45000, visible: true, isMech: true,
+    radius: 3.6, cost: 45000, visible: true, isMech: true,
     onUnlock: () => {
       titan.unlocked = true;
       titan.char.root.visible = true;
-      titan.boardPad = createFloorPad(titan.pos.x, titan.pos.z, 3.1, 0x7f1d1d, 0xfacc15);
-      titan.boardLabel = createWorldLabel(new THREE.Vector3(titan.pos.x, 7.2, titan.pos.z), 'SUPER MEGA TITAN', 'Walk in to PILOT! (Terminal Only)', 'mech');
+      titan.boardPad = createFloorPad(titan.pos.x, titan.pos.z, 3.7, 0x7f1d1d, 0xfacc15);
+      titan.boardLabel = createWorldLabel(new THREE.Vector3(titan.pos.x, 9.0, titan.pos.z), 'SUPER MEGA TITAN', 'Walk in to PILOT! (Feeds Mega Press)', 'mech');
       showPadById('megaPress9');
       showPadById('stackerBay');
       sfxBridgeOpen();
-      spawnFloatText(new THREE.Vector3(titan.pos.x, 7.6, titan.pos.z), 'SUPER MEGA TITAN BUILT!', '#fde047');
+      spawnFloatText(new THREE.Vector3(titan.pos.x, 9.2, titan.pos.z), 'SUPER MEGA TITAN BUILT!', '#fde047');
       updateGoal();
     },
   });
 
   addPad({
-    id: 'stackerBay', islandId: 8, title: 'BUILD GIANT CONTAINER FORKLIFT', x: stacker.pos.x, z: stacker.pos.z,
+    id: 'stackerBay', islandId: 8, title: 'BUILD HYSTER 32 CONTAINER FORKLIFT', x: stacker.pos.x, z: stacker.pos.z,
     radius: 2.8, cost: 65000, visible: false, isMech: true,
     onUnlock: () => {
       stacker.unlocked = true;
       stacker.char.root.visible = true;
       stacker.boardPad = createFloorPad(stacker.pos.x, stacker.pos.z, 2.9, 0x713f12, 0xfacc15);
-      stacker.boardLabel = createWorldLabel(new THREE.Vector3(stacker.pos.x, 4.9, stacker.pos.z), 'CONTAINER REACH-STACKER', 'Walk in to DRIVE! (2× 40FT)', 'mech');
+      stacker.boardLabel = createWorldLabel(new THREE.Vector3(stacker.pos.x, 6.4, stacker.pos.z), 'HYSTER 32 FORKLIFT', 'Walk in to DRIVE! (1× 40FT Only)', 'mech');
       sfxBridgeOpen();
-      spawnFloatText(new THREE.Vector3(stacker.pos.x, 5.4, stacker.pos.z), 'CONTAINER REACH-STACKER READY!', '#facc15');
+      spawnFloatText(new THREE.Vector3(stacker.pos.x, 6.6, stacker.pos.z), 'HYSTER 32 CONTAINER FORKLIFT READY!', '#facc15');
       updateGoal();
     },
   });
@@ -3541,7 +3630,7 @@
       goalTextEl.textContent = `FINAL GOAL: Fill Laydown Yard Bays 0 → 1024 (${filled}/${laydownBays.length} bays full)!`;
     } else if (isl.id === 8 && !ISLANDS[8].mastered) {
       const loaded = stsCrane ? stsCrane.loadedCount : 0;
-      goalTextEl.textContent = `TITAN TERMINAL: Load 32 Giant 40FT Containers via STS Crane (${loaded}/32)!`;
+      goalTextEl.textContent = `TITAN TERMINAL: Titan feeds Mega Press → Hyster 32 loads 40FT containers to STS Crane (${loaded}/32)!`;
     } else {
       goalTextEl.textContent = 'TITAN TERMINAL MASTERED! ALL 32 GIANT CONTAINERS SHIPPED!';
     }
@@ -3681,11 +3770,7 @@
     return (actor === player && (mech.piloted || titan.piloted || stacker.piloted)) || actor.vehicle === 'forklift' || actor.vehicle === 'drone';
   }
   function stackWeight(actor) {
-    if (isTitanLifter(actor)) {
-      let w = 0;
-      for (const it of actor.stack) w += BIT_DEF[it.kind].isContainer ? 6 : 1;
-      return w;
-    }
+    if (actor === player && stacker.piloted) return actor.stack.length;
     if (isHeavyLifter(actor)) return actor.stack.length;
     let w = 0;
     for (const it of actor.stack) w += (BIT_DEF[it.kind].weight || 1);
@@ -3693,9 +3778,15 @@
   }
   function canCarryKind(actor, kind, cap) {
     const def = BIT_DEF[kind];
-    if (def.titanOnly && !isTitanLifter(actor)) return 'titanOnly';
+    // Hyster 32 Sea Container Forklift: ONLY lifts 40ft rectangular sea containers, 1 at a time!
+    if (actor === player && stacker.piloted) {
+      if (!def.isContainer) return 'stackerContainerOnly';
+      return actor.stack.length < 1 ? 'ok' : 'full';
+    }
+    // Giant 40ft sea containers can ONLY be lifted by the Hyster 32 Sea Container Forklift!
+    if (def.isContainer) return 'stackerOnly';
     if (def.mechOnly && !isHeavyLifter(actor)) return 'mechOnly';
-    const w = isTitanLifter(actor) ? (def.isContainer ? 6 : 1) : (isHeavyLifter(actor) ? 1 : (def.weight || 1));
+    const w = isHeavyLifter(actor) ? 1 : (def.weight || 1);
     if (stackWeight(actor) + w <= cap) return 'ok';
     if (actor.stack.length === 0) return 'ok';
     return 'full';
@@ -3714,26 +3805,23 @@
 
   function getStackSlotWorld(actor, idx) {
     if (actor === player && titan.piloted) {
-      const it = actor.stack[idx];
-      const isCont = it && BIT_DEF[it.kind].isContainer;
       const sinY = Math.sin(actor.rotY), cosY = Math.cos(actor.rotY);
-      if (isCont) {
-        const contIdx = actor.stack.slice(0, idx).filter((x) => BIT_DEF[x.kind].isContainer).length;
-        return new THREE.Vector3(actor.pos.x + sinY * 2.5, 4.9 + contIdx * 1.68, actor.pos.z + cosY * 2.5);
-      }
       const layer = Math.floor(idx / 4);
       const col = (idx % 2) - 0.5;
       const row = Math.floor((idx % 4) / 2);
-      const backDist = 3.1 + row * 1.4;
+      const backDist = 3.9 + row * 1.5;
       return new THREE.Vector3(
-        actor.pos.x - sinY * backDist + cosY * (col * 1.6),
-        4.2 + layer * 1.0,
-        actor.pos.z - cosY * backDist - sinY * (col * 1.6)
+        actor.pos.x - sinY * backDist + cosY * (col * 1.9),
+        5.4 + layer * 1.08,
+        actor.pos.z - cosY * backDist - sinY * (col * 1.9)
       );
     }
     if (actor === player && stacker.piloted) {
+      // Hyster 32 top-lift spreader holds 1x 40ft container suspended cleanly under its 4 twist-locks!
       const sinY = Math.sin(actor.rotY), cosY = Math.cos(actor.rotY);
-      return new THREE.Vector3(actor.pos.x + sinY * 3.4, 3.65 + idx * 1.68, actor.pos.z + cosY * 3.4);
+      const fwdDist = 4.13;
+      const liftY = stacker.char && stacker.char.liftY !== undefined ? stacker.char.liftY : 2.1;
+      return new THREE.Vector3(actor.pos.x + sinY * fwdDist, liftY - 0.35, actor.pos.z + cosY * fwdDist);
     }
     const isMechMode = actor === player && mech.piloted;
     if (isMechMode) {
@@ -3837,11 +3925,13 @@
     const cap = actor === player ? activeCapacity() : actor.capacity;
     let taken = 0;
     let blockedMechOnly = false;
-    let blockedTitanOnly = false;
+    let blockedStackerOnly = false;
+    let blockedStackerContainerOnly = false;
     for (let i = arr.length - 1; i >= 0 && taken < maxCount; i--) {
       if (arr[i].ready && (!filterFn || filterFn(arr[i]))) {
         const check = canCarryKind(actor, arr[i].kind, cap);
-        if (check === 'titanOnly') { blockedTitanOnly = true; continue; }
+        if (check === 'stackerOnly') { blockedStackerOnly = true; continue; }
+        if (check === 'stackerContainerOnly') { blockedStackerContainerOnly = true; continue; }
         if (check === 'mechOnly') { blockedMechOnly = true; continue; }
         if (check !== 'ok') continue;
         const entry = arr.splice(i, 1)[0];
@@ -3851,10 +3941,14 @@
         taken += 1;
       }
     }
-    if (taken === 0 && blockedTitanOnly && actor === player && actor.warnCooldown <= 0) {
+    if (taken === 0 && blockedStackerOnly && actor === player && actor.warnCooldown <= 0) {
       actor.warnCooldown = 1.6;
       sfxGateZero();
-      spawnFloatText(new THREE.Vector3(actor.pos.x, 3.0, actor.pos.z), '10× GIANT CONTAINER! PILOT TITAN OR STACKER!', '#f87171');
+      spawnFloatText(new THREE.Vector3(actor.pos.x, 3.4, actor.pos.z), '40FT CONTAINER! USE HYSTER 32 FORKLIFT!', '#f87171');
+    } else if (taken === 0 && blockedStackerContainerOnly && actor === player && actor.warnCooldown <= 0) {
+      actor.warnCooldown = 1.6;
+      sfxGateZero();
+      spawnFloatText(new THREE.Vector3(actor.pos.x, 3.4, actor.pos.z), 'HYSTER 32 LIFTS 40FT CONTAINERS ONLY! USE TITAN!', '#fbbf24');
     } else if (taken === 0 && blockedMechOnly && actor === player && actor.warnCooldown <= 0) {
       actor.warnCooldown = 1.6;
       sfxGateZero();
@@ -3878,7 +3972,7 @@
   function handleInteractions(actor, isPlayer, dt) {
     const cap = isPlayer ? activeCapacity() : actor.capacity;
     const isMech = isPlayer && (mech.piloted || titan.piloted || stacker.piloted);
-    const grabBatch = (isPlayer && titan.piloted) ? 4 : (isPlayer && stacker.piloted) ? 2 : isMech ? 4 : actor.vehicle === 'forklift' ? 2 : 1;
+    const grabBatch = (isPlayer && titan.piloted) ? 4 : (isPlayer && stacker.piloted) ? 1 : isMech ? 4 : actor.vehicle === 'forklift' ? 2 : 1;
     const reachBonus = (isPlayer && (titan.piloted || stacker.piloted)) ? 2.1 : isMech ? 0.65 : 0;
 
     if (isPlayer) {
@@ -3903,7 +3997,7 @@
         boardMech();
         return;
       }
-      if (titan.unlocked && titan.reboardCooldown <= 0 && dist2D(actor.pos, titan.pos) < 3.1) {
+      if (titan.unlocked && titan.reboardCooldown <= 0 && dist2D(actor.pos, titan.pos) < 3.8) {
         boardTitan();
         return;
       }
@@ -3930,25 +4024,26 @@
             actor.dropCooldown = 0.2;
           }
         }
-        // Pick up Giant 40FT Container blocks from press output
-        if (canPick && megaPress.outItems.length > 0 && dist2D(actor.pos, megaPress.outPos) < 3.2 + reachBonus) {
-          if (takeOutputTray(megaPress.outItems, actor, stacker.piloted ? 2 : 1)) {
-            actor.pickupCooldown = 0.28;
+        // Pick up Giant 40FT Container blocks from press output (Hyster 32 only, 1 at a time!)
+        if (canPick && megaPress.outItems.length > 0 && dist2D(actor.pos, megaPress.outPos) < 3.4 + reachBonus) {
+          if (takeOutputTray(megaPress.outItems, actor, 1)) {
+            actor.pickupCooldown = 0.32;
           }
         }
       }
-      // Drop Giant 40FT Container blocks under the Fixed STS Sea-Container Crane!
-      if (stsCrane && canDrop && actor.stack.length > 0 && dist2D(actor.pos, stsCrane.dropPos) < 4.2 + reachBonus) {
+      // Drop Giant 40FT Container into the STS Quay Crane apron transfer lane (aligned parallel to ship hull!)
+      if (stsCrane && canDrop && actor.stack.length > 0 && dist2D(actor.pos, stsCrane.dropPos) < 4.6 + reachBonus) {
         const popped = popFromStack(actor, (it) => it.kind === 'container');
         if (popped) {
           const cm = createBitMesh('container');
-          const dest = new THREE.Vector3(stsCrane.dropPos.x, 0.85, stsCrane.dropPos.z);
-          launchFlyItem(cm, getStackSlotWorld(actor, actor.stack.length), dest, 0.25, 2.0, () => {
+          const dest = new THREE.Vector3(stsCrane.dropPos.x, 0.82, stsCrane.dropPos.z);
+          launchFlyItem(cm, getStackSlotWorld(actor, actor.stack.length), dest, 0.28, 1.4, () => {
             cm.position.copy(dest);
+            cm.rotation.set(0, 0, 0);
             stsCrane.queue.push(cm);
           });
           sfxDrop();
-          actor.dropCooldown = 0.35;
+          actor.dropCooldown = 0.4;
         }
       }
     }
@@ -4760,7 +4855,7 @@
       if (state.comboTimer <= 0) { state.comboCount = 0; updateHUD(); }
     }
 
-    const targetZoom = titan.piloted ? 1.95 : stacker.piloted ? 1.78 : mech.piloted ? 1.32 : 1.0;
+    const targetZoom = titan.piloted ? 2.2 : stacker.piloted ? 1.85 : mech.piloted ? 1.32 : 1.0;
     if (Math.abs(currentZoom - targetZoom) > 0.002) {
       currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 4.5);
       applyCameraFrustum();
@@ -4843,8 +4938,10 @@
       stacker.char.root.position.copy(stacker.pos);
       stacker.char.root.rotation.y = stacker.rotY;
       if (moving) stacker.char.wheels.forEach((w) => { w.rotation.x += dt * 7; });
-      const targetBoom = player.stack.length > 0 ? 0.14 : -0.04;
-      stacker.char.boomGroup.rotation.x += (targetBoom - stacker.char.boomGroup.rotation.x) * Math.min(1, dt * 6);
+      // Hyster 32 vertical mast carriage smoothly lifts when carrying a 40ft container!
+      const targetLift = player.stack.length > 0 ? 3.55 : 2.1;
+      stacker.char.liftY += (targetLift - stacker.char.liftY) * Math.min(1, dt * 5.5);
+      stacker.char.carriageGroup.position.y = stacker.char.liftY;
       stacker.char.beacon.material.emissiveIntensity = 0.8 + Math.sin(now * 0.015) * 0.6;
     } else if (mech.piloted) {
       mech.pos.copy(player.pos);
@@ -4874,8 +4971,9 @@
           const dest = new THREE.Vector3(megaPress.outPos.x, 0.85 + idx * 1.65, megaPress.outPos.z);
           const entry = { kind: 'container', mesh: cm, ready: false };
           megaPress.outItems.push(entry);
-          launchFlyItem(cm, new THREE.Vector3(megaPress.pos.x, 2.2, megaPress.pos.z), dest, 0.34, 2.6, () => {
+          launchFlyItem(cm, new THREE.Vector3(megaPress.pos.x, 2.2, megaPress.pos.z), dest, 0.34, 2.2, () => {
             cm.position.copy(dest);
+            cm.rotation.set(0, 0, 0);
             entry.ready = true;
           });
           sfxSimdBlast();
@@ -4905,48 +5003,65 @@
 
       if (c.phase === 'idle' && c.queue.length > 0 && !c.shipDeparted) {
         c.activeMesh = c.queue.shift();
+        // Commercial ULCV bay grid: 4 Bays (along ship length) × 2 Rows (across beam) × 4 Tiers (bottom up for vessel trim)
         const slotIdx = c.loadedCount % 32;
-        const col = slotIdx % 4;
+        const bay = slotIdx % 4;
         const row = Math.floor(slotIdx / 4) % 2;
-        const layer = Math.floor(slotIdx / 8);
+        const tier = Math.floor(slotIdx / 8);
         c.targetSlot = new THREE.Vector3(
-          -4.8 + col * 4.2,
-          4.6 + layer * 1.66,
-          (row - 0.5) * 2.2
+          -4.8 + bay * 4.2,
+          5.02 + tier * 1.62,
+          (row - 0.5) * 2.15
         );
         c.phase = 'toPickup';
       } else if (c.phase === 'toPickup') {
-        c.trolleyZ += (-2.4 - c.trolleyZ) * Math.min(1, dt * 6);
-        if (Math.abs(c.trolleyZ + 2.4) < 0.18) c.phase = 'lowering';
+        c.gantryX += (0 - c.gantryX) * Math.min(1, dt * 5.0);
+        c.trolleyZ += (-2.4 - c.trolleyZ) * Math.min(1, dt * 6.0);
+        if (Math.abs(c.gantryX) < 0.12 && Math.abs(c.trolleyZ + 2.4) < 0.14) {
+          c.gantryX = 0; c.trolleyZ = -2.4;
+          c.phase = 'lowering';
+        }
       } else if (c.phase === 'lowering') {
-        c.spreaderY -= dt * 11;
-        if (c.spreaderY <= -11.0) {
-          c.spreaderY = -11.0;
+        // Lower 40ft spreader onto container top corner castings on the quay apron
+        c.spreaderY -= dt * 10.5;
+        if (c.spreaderY <= -11.2) {
+          c.spreaderY = -11.2;
           scene.remove(c.activeMesh);
-          c.activeMesh.position.set(0, -1.0, 0);
+          c.activeMesh.position.set(0, -0.96, 0);
+          c.activeMesh.rotation.set(0, 0, 0);
           c.spreaderGroup.add(c.activeMesh);
           sfxMuxClick();
           c.phase = 'hoisting';
         }
       } else if (c.phase === 'hoisting') {
-        c.spreaderY += dt * 10;
-        if (c.spreaderY >= -3.2) { c.spreaderY = -3.2; c.phase = 'toShip'; }
-      } else if (c.phase === 'toShip') {
-        const destZ = 13.0 + c.targetSlot.z;
-        c.trolleyZ += (destZ - c.trolleyZ) * Math.min(1, dt * 4.2);
-        if (Math.abs(c.trolleyZ - destZ) < 0.25) c.phase = 'placing';
+        // Hoist container clear of the 4-tier deck stack before translating gantry & trolley
+        c.spreaderY += dt * 9.5;
+        if (c.spreaderY >= -2.6) { c.spreaderY = -2.6; c.phase = 'toSlot'; }
+      } else if (c.phase === 'toSlot') {
+        // Translate crane gantry along quay rails to exact ship bay X & trolley along boom to exact ship row Z!
+        const destX = c.targetSlot.x;
+        const destZ = c.shipHomePos.z + c.targetSlot.z;
+        c.gantryX += (destX - c.gantryX) * Math.min(1, dt * 3.8);
+        c.trolleyZ += (destZ - c.trolleyZ) * Math.min(1, dt * 3.8);
+        if (Math.abs(c.gantryX - destX) < 0.14 && Math.abs(c.trolleyZ - destZ) < 0.16) {
+          c.gantryX = destX; c.trolleyZ = destZ;
+          c.phase = 'placing';
+        }
       } else if (c.phase === 'placing') {
-        const dropY = -(13.0 - (c.shipHomePos.y + c.targetSlot.y + 1.0));
-        c.spreaderY -= dt * 10;
+        // Lower container straight down between cell guides into its exact Bay × Row × Tier slot!
+        const dropY = -(13.0 - (c.shipHomePos.y + c.targetSlot.y + 0.96));
+        c.spreaderY -= dt * 9.5;
         if (c.spreaderY <= dropY) {
           c.spreaderY = dropY;
           c.spreaderGroup.remove(c.activeMesh);
           c.activeMesh.position.copy(c.targetSlot);
+          c.activeMesh.rotation.set(0, 0, 0);
           c.shipCargoBay.add(c.activeMesh);
           c.activeMesh = null;
           c.loadedCount += 1;
           ISLANDS[8].contractProg = Math.min(32, c.loadedCount);
-          addCash(BIT_DEF['container'].value, new THREE.Vector3(c.pos.x, 8.0, c.pos.z + 10), false);
+          addCash(BIT_DEF['container'].value, new THREE.Vector3(c.pos.x + c.targetSlot.x, 8.5, c.pos.z + 12), false);
+          sfxMuxClick();
           if (stsLabel) {
             stsLabel.tNode.textContent = `STS SEA-CONTAINER CRANE (${c.loadedCount} / 32)`;
             stsLabel.sNode.textContent = c.loadedCount >= 32 ? 'SHIP FULLY LOADED! (32/32) ★' : `${32 - c.loadedCount} Giant Containers Left`;
@@ -4961,13 +5076,21 @@
           }
           updateHUD();
           updateGoal();
-          c.phase = 'returning';
+          c.phase = 'retractHoist';
         }
-      } else if (c.phase === 'returning') {
-        c.spreaderY += dt * 11;
-        if (c.spreaderY >= -3.5) { c.spreaderY = -3.5; c.phase = 'idle'; }
+      } else if (c.phase === 'retractHoist') {
+        c.spreaderY += dt * 11.0;
+        if (c.spreaderY >= -3.0) { c.spreaderY = -3.0; c.phase = 'returnToApron'; }
+      } else if (c.phase === 'returnToApron') {
+        c.gantryX += (0 - c.gantryX) * Math.min(1, dt * 4.5);
+        c.trolleyZ += (-2.4 - c.trolleyZ) * Math.min(1, dt * 5.0);
+        if (Math.abs(c.gantryX) < 0.16 && Math.abs(c.trolleyZ + 2.4) < 0.18) {
+          c.gantryX = 0; c.trolleyZ = -2.4; c.spreaderY = -3.2;
+          c.phase = 'idle';
+        }
       }
 
+      c.gantryGroup.position.x = c.gantryX;
       c.trolley.position.z = c.trolleyZ;
       c.spreaderGroup.position.y = c.spreaderY;
       const cableLen = Math.max(0.5, Math.abs(c.spreaderY));
@@ -5204,8 +5327,8 @@
     const idx = Math.max(0, Math.min(ISLANDS.length - 1, Math.floor(Number(levelNum) || ISLANDS.length) - 1));
     if (mech.active || titan.active || stacker.active) ejectActiveVehicle();
     const isl = ISLANDS[idx];
-    const spawnX = idx === 8 ? isl.cx + 12 : isl.cx;
-    const spawnZ = idx === 8 ? isl.cz + 4 : isl.cz + 2;
+    const spawnX = idx === 8 ? isl.cx + 6 : isl.cx;
+    const spawnZ = idx === 8 ? isl.cz + 8 : isl.cz + 2;
     player.pos.set(spawnX, 0, spawnZ);
     player.char.root.position.copy(player.pos);
     state.curIslandId = idx;
@@ -5220,14 +5343,18 @@
     const cashFloor = opts.cash !== undefined ? Number(opts.cash) : 10000000;
     if (mech.active || titan.active || stacker.active) ejectActiveVehicle();
 
-    for (let i = 0; i < targetIdx; i++) {
+    for (let i = 0; i <= targetIdx; i++) {
       const isl = ISLANDS[i];
-      isl.unlocked = true;
-      isl.mastered = true;
-      isl.contractIdx = isl.contracts.length;
-      isl.contractProg = 0;
+      if (!isl.unlocked) {
+        isl.unlocked = true;
+        addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+      }
+      if (i < targetIdx) {
+        isl.mastered = true;
+        isl.contractIdx = isl.contracts.length;
+        isl.contractProg = 0;
+      }
     }
-    ISLANDS[targetIdx].unlocked = true;
     state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, targetIdx);
 
     Object.keys(BIT_DEF).forEach((k) => state.discovered.add(k));
