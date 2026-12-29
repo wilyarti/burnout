@@ -657,19 +657,40 @@ html, body {
   border-color: #fca5a5;
 }
 .builder-palette-col {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
 }
+.build-zoom-bar { margin-top: -2px; }
 .build-drawer .shop-item {
-  padding: 8px 10px;
+  padding: 6px 4px;
   gap: 3px;
+  align-items: center;
+  text-align: center;
   border-radius: 10px;
-  background: rgba(2, 6, 23, 0.72);
+  background: rgba(2, 6, 23, 0.78);
 }
-.build-drawer .shop-item strong { font-size: 12px; }
-.build-drawer .shop-item span { font-size: 10px; }
-.build-drawer .shop-item .shop-price { font-size: 11px; }
+.build-drawer .shop-item .shop-icon {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.build-drawer .shop-item .shop-icon svg {
+  width: 52px;
+  height: 52px;
+  display: block;
+}
+.build-drawer .shop-item strong {
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  line-height: 1.15;
+}
+.build-drawer .shop-item .shop-price {
+  font-size: 9px;
+  opacity: 0.9;
+}
 .build-drawer .shop-item.selected {
   background: rgba(249, 115, 22, 0.24);
   border-color: #fb923c;
