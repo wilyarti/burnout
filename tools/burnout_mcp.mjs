@@ -45,6 +45,7 @@ const DRONE_CONSTS = {
   NORTH: 0, EAST: 1, SOUTH: 2, WEST: 3,
   MOVE: 0, REPAIR: 4, MINE: 4, SENSE: 8, TICKS: 12, POSX: 16, ROWMASK: 20, CELL: 24, ORE: 24, VAL: 28,
   GPIO: 32, SPI: 36, UART: 40, BANK: 44, MOVED: 48, SCAN: 52, STRESS: 56,
+  RECON: 60, WALLS: 64,
   DRILL_INIT: 256, SCANNER_READ: 512, BEACON_TX: 768, HAS_MOVED: 1024,
 };
 
@@ -132,7 +133,7 @@ function parseDroneMem(rawTokens, startIdx, arm64) {
 }
 
 function parseDroneAsmLine(rawLine, labels, linePc, arm64) {
-  const cleaned = rawLine.replace(/(?:#|\/\/).*$/, '').trim();
+  const cleaned = rawLine.replace(/(;|\/\/).*$/, '').replace(/(^|\s)#(?=\s|$).*$/, '').trim();
   if (!cleaned) return { empty: true };
   if (/^[A-Za-z_]\w*:$/.test(cleaned)) return { empty: true };
   const postImm = cleaned.match(/^str\s+([^,]+),\s*\[([^,\]]+),\s*([^\]]+)\]\s*,\s*(.+)$/i);
@@ -140,6 +141,13 @@ function parseDroneAsmLine(rawLine, labels, linePc, arm64) {
     const dir = parseIntLit(postImm[4], DRONE_CONSTS, null, 0);
     if (Number.isNaN(dir)) return { error: `Bad post-index direction in "${cleaned}"` };
     return { op: 18, rd: 0, rs1: 3, rs2: 0, imm: dir };
+  }
+  if (/^st1m\b/i.test(cleaned)) {
+    const toksM = cleaned.split(/[\s,]+/).filter(Boolean).slice(1);
+    const regTok = toksM.find((t) => !t.startsWith('{') && !t.endsWith('}')) || 'x2';
+    const rs1 = parseDroneReg(regTok, arm64);
+    if (rs1 < 0) return { error: `Bad mask reg in "${cleaned}"` };
+    return { op: 21, rd: 0, rs1, rs2: 0, imm: 0 };
   }
   if (/^st1\b/i.test(cleaned)) return { op: 20, rd: 0, rs1: 3, rs2: 0, imm: 4 };
   if (/^stp\b/i.test(cleaned)) return { op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 };
@@ -203,7 +211,24 @@ function parseDroneAsmLine(rawLine, labels, linePc, arm64) {
     if (rs2 < 0 || !m) return { error: `Expected: sw rs2, SLOT(gp) (got "${cleaned}")` };
     return { op: 5, rd: 0, rs1: m.rs1, rs2, imm: m.imm };
   }
-  const brOps = { beq: 6, bne: 7, blt: 8, bge: 9 };
+  if (mn === 'ctz') {
+    const rd = parseDroneReg(toks[1], arm64), rs1 = parseDroneReg(toks[2], arm64);
+    if (rd < 0 || rs1 < 0) return { error: `Expected: ctz rd, rs1 (got "${cleaned}")` };
+    return { op: 22, rd, rs1, rs2: 0, imm: 0 };
+  }
+  if (mn === 'cbz' || mn === 'cbnz') {
+    const rs1 = parseDroneReg(toks[1], arm64);
+    const imm = parseIntLit(toks[2], DRONE_CONSTS, labels, linePc);
+    if (rs1 < 0 || Number.isNaN(imm)) return { error: `Expected: ${mn} rs1, target (got "${cleaned}")` };
+    return { op: mn === 'cbz' ? 6 : 7, rd: 0, rs1, rs2: 0, imm };
+  }
+  if (mn === 'subs' || mn === 'adds') {
+    const rd = parseDroneReg(toks[1], arm64), rs1 = parseDroneReg(toks[2], arm64);
+    const imm = parseIntLit(toks[3], DRONE_CONSTS, null, 0);
+    if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: `Expected: ${mn} rd, rs1, imm (got "${cleaned}")` };
+    return { op: 1, rd, rs1, rs2: 0, imm: mn === 'subs' ? -imm : imm };
+  }
+  const brOps = { beq: 6, bne: 7, blt: 8, 'b.lt': 8, bge: 9, 'b.ge': 9 };
   if (Object.prototype.hasOwnProperty.call(brOps, mn)) {
     const rs1 = parseDroneReg(toks[1], arm64), rs2 = parseDroneReg(toks[2], arm64);
     const imm = parseIntLit(toks[3], DRONE_CONSTS, labels, linePc);
@@ -749,6 +774,15 @@ class BurnoutSession {
           spi_unlocked: this.rf.rf_spi_unlocked() === 1,
           uart_unlocked: this.rf.rf_uart_unlocked() === 1,
         },
+        recon: {
+          phase: this.rf.rf_recon_phase ? this.rf.rf_recon_phase() : 0,
+          x: this.rf.rf_recon_x ? this.rf.rf_recon_x() : 0,
+          y: this.rf.rf_recon_y ? this.rf.rf_recon_y() : 0,
+          scanned: this.rf.rf_recon_scanned ? this.rf.rf_recon_scanned() : 0,
+          total: this.rf.rf_recon_total ? this.rf.rf_recon_total() : 0,
+          locked: this.rf.rf_recon_locked ? this.rf.rf_recon_locked() === 1 : false,
+          seed: this.rf.rf_seed_nonce ? this.rf.rf_seed_nonce() : 0,
+        },
         program: this.getDroneProgram(),
         board_ascii: this.getDroneBoardAscii(),
       },
@@ -837,7 +871,7 @@ const DOCS_MARKDOWN = `# BURNOUT Command Reference & Control Flow Guide
 - MMIO (\`lw rd, SLOT(gp)\` / \`sw rs2, SLOT(gp)\`):
   MOVE(0: NORTH=0,EAST=1,SOUTH=2,WEST=3), REPAIR(4), SENSE(8: 1=alive,0=dead,-1=short),
   TICKS(12), POSX(16), ROWMASK(20), CELL(24), VAL(28), GPIO(32), SPI(36), UART(40),
-  BANK(44), MOVED(48), SCAN(52), STRESS(56).
+  BANK(44), MOVED(48), SCAN(52), STRESS(56), RECON(60), WALLS(64). Supports st1m {v0.4s}, x2 and ctz rd, rs1.
 - Bus ROMs: \`jal ra, drill_init\` (256), \`scanner_read\` (512), \`beacon_tx\` (768), \`has_moved\` (1024).
 
 ## Memory Tree Commands & MMIO

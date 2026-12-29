@@ -31,12 +31,12 @@ const STORAGE_KEY = 'burnout_refresh_v2';
 const OPS = [
   'li', 'addi', 'add', 'sub', 'lw', 'sw', 'beq', 'bne', 'blt', 'bge', 'jal', 'j',
   'andi', 'slli', 'srli', 'or', 'xor', 'jalr',
-  'str+', 'stp', 'st1.4s',
+  'str+', 'stp', 'st1.4s', 'st1m.4s', 'ctz',
 ];
 const ARM64_OPS = [
   'mov', 'adds', 'add', 'sub', 'ldr', 'str', 'cbz', 'cbnz', 'b.lt', 'b.ge', 'bl', 'b',
   'and', 'lsl', 'lsr', 'orr', 'eor', 'ret',
-  'str+,dir', 'stp 2×', 'st1 {v0.4s}',
+  'str+,dir', 'stp 2×', 'st1 {v0.4s}', 'st1m {v0.4s}', 'ctz',
 ];
 const ARM64_REG_NAME = {
   0: 'xzr', 5: 'x0', 6: 'x1', 7: 'x2', 28: 'x3', 3: 'x28', 2: 'sp', 10: 'x4', 1: 'x30',
@@ -48,6 +48,7 @@ const MMIO_SLOTS = {
   16: 'POSX', 20: 'ROWMASK', 24: 'CELL', 28: 'VAL',
   32: 'GPIO', 36: 'SPI', 40: 'UART', 44: 'BANK',
   48: 'MOVED', 52: 'SCAN', 56: 'STRESS',
+  60: 'RECON', 64: 'WALLS',
 };
 const OP_HINTS = [
   'Load number / dir', 'Add / count', 'Add regs', 'Subtract regs',
@@ -55,6 +56,7 @@ const OP_HINTS = [
   'Branch if <', 'Branch if ≥', 'Call helper', 'Jump / loop',
   'Bitmask AND', 'Shift left', 'Shift right', 'Bitwise OR',
   'Bitwise XOR', 'Return', 'Repair + step', '2× repair', '4× SIMD sweep',
+  '4× Masked NEON', 'Count trailing 0s',
 ];
 const REG_ROLES = {
   5: 'dir / temp 1',
@@ -87,6 +89,8 @@ const READ_SLOTS = [
   { imm: 48, name: 'MOVED',   hint: 'Gyro flag: 1 if drone moved last tick' },
   { imm: 52, name: 'SCAN',    hint: 'Lidar fault preview of next cell ahead' },
   { imm: 56, name: 'STRESS',  hint: 'Thermal stress reading from Cooler sensor' },
+  { imm: 60, name: 'RECON',   hint: '32-bit REPAIR_MASK for current row (from SPI Recon Drone)' },
+  { imm: 64, name: 'WALLS',   hint: '32-bit WALL_MASK for current row (Glitch Fault bitboard)' },
 ];
 const ROM_HELPERS = [
   { imm: 256,  name: 'drill_init',   hint: 'Initialize bus probe driver' },
@@ -1327,6 +1331,10 @@ function startRun() {
     return;
   }
   if (ex.rf_status() !== 0) { ex.rf_farm_apply(); droneStepCount = 0; }
+  if (ex.rf_field_tier && ex.rf_field_tier() >= 8 && ex.rf_spi_unlocked && ex.rf_spi_unlocked() &&
+      ex.rf_recon_phase && ex.rf_recon_phase() === 0 && ex.rf_recon_start) {
+    ex.rf_recon_start();
+  }
   cycleClearAutoStop = false;
   cycleClearHoldUntil = 0;
   running = true;
@@ -2125,7 +2133,98 @@ function renderCanvas(nowTs = performance.now()) {
     }
   }
 
+  /* Pass 4.6: Hovering Recon Micro-Drone (elevated above ground bot / active scan cell) */
+  if (ex.rf_recon_phase && ex.rf_recon_phase() > 0) {
+    const rPhase = ex.rf_recon_phase();
+    const rx = rPhase === 1 ? ex.rf_recon_x() : dx;
+    const ry = rPhase === 1 ? ex.rf_recon_y() : dy;
+    const [rcx, rcy] = cellCenter(rx, ry);
+    const bob = Math.sin(nowTs * 0.006) * Math.max(2, side * 0.07);
+    const hoverY = rcy - side * 0.48 + bob;
+    const dr = Math.max(4, side * 0.22);
+    ctx.save();
+    // Translucent scan cone beam down to tile
+    const beamGrad = ctx.createLinearGradient(rcx, hoverY, rcx, rcy + side * 0.2);
+    beamGrad.addColorStop(0, rPhase === 1 ? 'rgba(56, 189, 248, 0.55)' : 'rgba(52, 211, 153, 0.28)');
+    beamGrad.addColorStop(1, 'rgba(56, 189, 248, 0.0)');
+    ctx.fillStyle = beamGrad;
+    ctx.beginPath();
+    ctx.moveTo(rcx - dr * 0.4, hoverY + dr * 0.3);
+    ctx.lineTo(rcx + dr * 0.4, hoverY + dr * 0.3);
+    ctx.lineTo(rcx + side * 0.42, rcy + side * 0.15);
+    ctx.lineTo(rcx - side * 0.42, rcy + side * 0.15);
+    ctx.closePath();
+    ctx.fill();
+    // Ground drop shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(rcx, rcy + side * 0.12, dr * 0.85, dr * 0.32, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Rotor ring + chassis
+    ctx.strokeStyle = rPhase === 1 ? '#38BDF8' : '#34D399';
+    ctx.shadowColor = rPhase === 1 ? '#38BDF8' : '#34D399';
+    ctx.shadowBlur = 10;
+    ctx.lineWidth = Math.max(1.5, dr * 0.22);
+    ctx.beginPath();
+    ctx.ellipse(rcx, hoverY, dr * 1.15, dr * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.arc(rcx, hoverY, dr * 0.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = rPhase === 1 ? '#7DD3FC' : '#6EE7B7';
+    ctx.beginPath();
+    ctx.arc(rcx, hoverY, dr * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   ctx.restore(); // camera transform
+
+  /* Pass 5: Pinned Recon Color Matrix HUD (bottom-right overlay when SPI Recon active) */
+  if (ex.rf_recon_phase && ex.rf_recon_phase() > 0 && ex.rf_recon_cell) {
+    const rPhase = ex.rf_recon_phase();
+    const scanned = ex.rf_recon_scanned ? ex.rf_recon_scanned() : 0;
+    const rTotal = ex.rf_recon_total ? ex.rf_recon_total() : (w * hh);
+    const seed = ex.rf_recon_seed ? ex.rf_recon_seed() : 0;
+    const cellPx = Math.max(2, Math.min(6, Math.floor(96 / Math.max(w, hh))));
+    const matW = w * cellPx;
+    const matH = hh * cellPx;
+    const pad = 8;
+    const boxW = Math.max(128, matW + pad * 2);
+    const boxH = matH + pad * 2 + 18;
+    const bx = W - boxW - 10;
+    const by = H - boxH - 10;
+    ctx.save();
+    ctx.fillStyle = st.isDark ? 'rgba(9, 13, 24, 0.88)' : 'rgba(248, 250, 252, 0.92)';
+    ctx.strokeStyle = rPhase === 1 ? '#38BDF8' : '#34D399';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '700 9px ui-monospace, monospace';
+    ctx.fillStyle = rPhase === 1 ? '#38BDF8' : '#34D399';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const label = rPhase === 1 ? `SPI RECON ${scanned}/${rTotal}` : `RECON MATRIX #${seed}`;
+    ctx.fillText(label, bx + pad, by + 5);
+    const ox = bx + Math.floor((boxW - matW) / 2);
+    const oy = by + 20;
+    for (let ry = 0; ry < hh; ry++) {
+      for (let rx = 0; rx < w; rx++) {
+        const v = ex.rf_recon_cell(ry * w + rx);
+        if (v === 0xFF) ctx.fillStyle = 'rgba(100,116,139,0.22)';
+        else if (v === 0x80) ctx.fillStyle = '#E879F9';
+        else {
+          const ore = ORES[v] || ORES[0];
+          ctx.fillStyle = rgbStr(ore.rgb, 0.95);
+        }
+        ctx.fillRect(ox + rx * cellPx, oy + ry * cellPx, Math.max(1, cellPx - (cellPx > 3 ? 1 : 0)), Math.max(1, cellPx - (cellPx > 3 ? 1 : 0)));
+      }
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -4531,6 +4630,7 @@ const DRONE_CONSTS = {
   NORTH: 0, EAST: 1, SOUTH: 2, WEST: 3,
   MOVE: 0, REPAIR: 4, MINE: 4, SENSE: 8, TICKS: 12, TURN: 12, POSX: 16, ROWMASK: 20, CELL: 24, ORE: 24, VAL: 28,
   GPIO: 32, SPI: 36, UART: 40, BANK: 44, MOVED: 48, SCAN: 52, STRESS: 56,
+  RECON: 60, WALLS: 64,
   DRILL_INIT: 256, SCANNER_READ: 512, BEACON_TX: 768, HAS_MOVED: 1024,
 };
 
@@ -4574,8 +4674,8 @@ function parseDroneMem(rawTokens, startIdx) {
     const imm = parseDroneInt(mRv[1], null, 0);
     if (rs1 >= 0 && !Number.isNaN(imm)) return { rs1, imm };
   }
-  // ARM64 style: [x28, #REPAIR]
-  const mArm = joined.match(/^\[([^,\]]+)(?:,\s*([^\]]+))?\]$/);
+  // ARM64 style: [x28, #REPAIR] or [x28 #REPAIR]
+  const mArm = joined.match(/^\[([^\s,\]]+)(?:[\s,]+([^\]]+))?\]$/);
   if (mArm) {
     const rs1 = parseDroneReg(mArm[1]);
     const imm = mArm[2] ? parseDroneInt(mArm[2], null, 0) : 0;
@@ -4584,8 +4684,13 @@ function parseDroneMem(rawTokens, startIdx) {
   return null;
 }
 
+function stripAsmComment(rawLine) {
+  // Preserve ARM64 immediates like #EAST, #8, #-32, #REPAIR; strip ;, //, or # comments preceded by start-of-line or space-then-space
+  return rawLine.replace(/(;|\/\/).*$/, '').replace(/(^|\s)#(?=\s|$).*$/, '').trim();
+}
+
 function parseDroneAsmLine(rawLine, labels = null, linePc = 0) {
-  const noComment = rawLine.replace(/(#|;|\/\/).*$/, '').trim();
+  const noComment = stripAsmComment(rawLine);
   if (!noComment) return { empty: true };
   // Strip optional leading address prefix like "04  "
   const clean = noComment.replace(/^\d{2}\s+/, '').replace(/^[A-Za-z_][\w]*:\s*/, '').trim();
@@ -4663,6 +4768,27 @@ function parseDroneAsmLine(rawLine, labels = null, linePc = 0) {
     if (rd < 0 || rs1 < 0 || Number.isNaN(imm)) return { error: 'Use: jalr x0, ra, 0 (or ret)' };
     return { op: 17, rd, rs1, rs2: 0, imm };
   }
+  if (op === 'str+') {
+    const dir = a.length ? parseDroneInt(a[a.length - 1], labels, linePc) : 1;
+    return { op: 18, rd: 0, rs1: 3, rs2: 0, imm: Number.isNaN(dir) ? 1 : (dir & 3) };
+  }
+  if (op === 'stp') {
+    return { op: 19, rd: 0, rs1: 3, rs2: 0, imm: 4 };
+  }
+  if (op === 'st1' || op === 'st1.4s') {
+    return { op: 20, rd: 0, rs1: 3, rs2: 0, imm: 4 };
+  }
+  if (op === 'st1m' || op === 'st1m.4s') {
+    const regTok = a.find((tok) => !tok.startsWith('{') && !tok.endsWith('}'));
+    const rs1 = parseDroneReg(regTok || 'x2');
+    if (rs1 < 0) return { error: 'Use: st1m {v0.4s}, x2' };
+    return { op: 21, rd: 0, rs1, rs2: 0, imm: 0 };
+  }
+  if (op === 'ctz') {
+    const rd = parseDroneReg(a[0]), rs1 = parseDroneReg(a[1]);
+    if (rd < 0 || rs1 < 0) return { error: 'Use: ctz x1, x2' };
+    return { op: 22, rd, rs1, rs2: 0, imm: 0 };
+  }
   return { error: `Unknown op "${parts[0]}"` };
 }
 
@@ -4676,7 +4802,7 @@ function assembleDroneText(source) {
   const labels = {};
   let pc = 0;
   for (const raw of rawLines) {
-    const s = raw.replace(/(#|;|\/\/).*$/, '').trim();
+    const s = stripAsmComment(raw);
     if (!s) continue;
     const m = s.match(/^([A-Za-z_][\w]*):\s*(.*)$/);
     const body = m ? m[2].trim() : s;
@@ -5053,7 +5179,7 @@ async function boot() {
   mountAiPanel({ telemetry, aiBridge });
 
   await initPersistentStorage();
-  core = await loadCore('./refresh.wasm?v=20261229.338');
+  core = await loadCore('./refresh.wasm?v=20261229.339');
   ex = core.ex;
   lockin = createLockin({
     ex, prefix: 'rf_lockin_',
@@ -5374,9 +5500,13 @@ async function boot() {
     } else if (running) {
       userPaused = true;
       stopRun();
+      if (ex.rf_field_tier && ex.rf_field_tier() >= 8 && ex.rf_rescramble) {
+        ex.rf_rescramble();
+        showBanner('Paused on Stage 8+: board rescrambled (anti-hardcode lock). Run SPI Recon on next run.', false);
+      }
       saveProgress();
       telemetry.emit('sandbox_pause', {});
-      renderHud();
+      renderAll();
     } else {
       userPaused = false;
       recordCurrentDroneProgMastery();
@@ -5415,12 +5545,20 @@ async function boot() {
   });
 
   $('rf-reset').addEventListener('click', () => {
+    if (ex.rf_field_tier && ex.rf_field_tier() >= 8 && ex.rf_rescramble) {
+      ex.rf_rescramble();
+    }
     ex.rf_reset();
     regAutoHint.clear();
     droneStepCount = 0;
     dirty = false;
     telemetry.emit('sandbox_reset', {});
-    showBanner('Drone reset to (0,0) and capacitor recharged — bank ⚡ kept.', false);
+    showBanner(
+      ex.rf_field_tier && ex.rf_field_tier() >= 8
+        ? 'Drone reset to (0,0) and Stage 8+ board rescrambled — bank ⚡ kept.'
+        : 'Drone reset to (0,0) and capacitor recharged — bank ⚡ kept.',
+      false
+    );
     renderAll();
   });
 
