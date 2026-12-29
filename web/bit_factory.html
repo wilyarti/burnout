@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261229.414">
-  <script defer src="lib/three.min.js?v=20261229.414"></script>
-  <script defer src="bit_factory.js?v=20261229.414"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.415">
+  <script defer src="lib/three.min.js?v=20261229.415"></script>
+  <script defer src="bit_factory.js?v=20261229.415"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -19,7 +19,7 @@
     <div id="hud-chrome">
       <div id="hud-top">
         <div class="hud-group">
-          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.414">← Games</a>
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.415">← Games</a>
           <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
@@ -87,21 +87,31 @@
       </div>
     </div>
 
-        <!-- Full-Screen Drag-and-Drop Sorting Line Builder Modal -->
+        <!-- True Full-Screen 2D Grid Drag-and-Drop Sorting Yard Builder -->
     <div id="shop-backdrop" class="modal-overlay builder-overlay">
       <div class="modal-card builder-fullscreen">
         <div class="modal-head">
-          <h2>🏗️ SORTING LINE BUILDER — DRAG &amp; DROP COMPONENTS</h2>
+          <h2>🏗️ SORTING YARD BLUEPRINT — DRAG, DROP &amp; PROGRAM</h2>
           <div class="builder-head-right">
             <span class="pill pill-cash"><span>$</span><span id="builder-cash-val">0</span></span>
-            <button id="btn-clear-line" class="hud-btn" type="button">↺ Clear All Slots</button>
+            <button id="btn-rotate-tool" class="hud-btn" type="button">↻ Rotate [R]: ← W</button>
+            <button id="btn-clear-line" class="hud-btn" type="button">↺ Clear Grid</button>
             <button id="btn-close-shop" class="hud-btn accent" type="button">Done &amp; Return to Yard</button>
           </div>
         </div>
-        <p class="modal-sub">Drag components from the palette below (or click one, then click a slot) to build your sorting line. <strong>T-Diverters</strong> branch matching blocks onto a side tray for you or a Sorting Minion to place in the Laydown Bays. Unsorted blocks fall into the Spoil Pit and return to the Giant Pile!</p>
-        <div class="builder-pipeline" id="builder-pipeline"></div>
-        <div class="builder-palette-head">DRAG &amp; DROP COMPONENTS (OR CLICK COMPONENT → CLICK SLOT):</div>
-        <div class="shop-grid builder-palette" id="shop-grid"></div>
+        <div class="builder-workspace">
+          <div class="builder-left">
+            <div class="builder-palette-head">COMPONENTS (DRAG ONTO GRID)</div>
+            <div class="builder-palette-col" id="shop-grid"></div>
+          </div>
+          <div class="builder-center">
+            <div class="builder-grid" id="builder-pipeline"></div>
+          </div>
+          <div class="builder-right" id="builder-inspector">
+            <div class="builder-palette-head">TILE PROGRAMMER</div>
+            <p class="insp-hint">Click any placed <strong>T-Diverter</strong> or belt on the grid to rotate it or program its bitwise sorting filter (<code>(x &gt;&gt; k) &amp; 1</code>, <code>x &amp; mask</code>, <code>x == val</code>, <code>x &gt;= val</code>). Blocks keep their exact value — gates sort &amp; route them!</p>
+          </div>
+        </div>
       </div>
     </div>
 
