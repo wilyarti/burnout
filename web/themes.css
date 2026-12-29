@@ -554,7 +554,8 @@ html[data-app="campaign"][data-theme="neon"] {
 }
 html[data-app="campaign"][data-burnout-theme="synthwave"] body,
 html[data-app="campaign"][data-theme="neon"] body {
-  background: linear-gradient(to bottom, #2a2139 75%, #34294f);
+  background: linear-gradient(to bottom, #2a2139 75%, #34294f) fixed;
+  min-height: 100vh;
   color: #f4eee4;
 }
 html[data-app="campaign"][data-burnout-theme="synthwave"] .logo,

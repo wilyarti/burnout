@@ -44,7 +44,8 @@ body {
 
 /* Bridge legacy style.css variables to Nuklear tokens for both Pastel (soft) and Dark (focus) */
 :root[data-theme="soft"],
-:root[data-theme="focus"] {
+:root[data-theme="focus"],
+:root[data-theme="neon"] {
   --bg: var(--nk-bg);
   --panel: var(--nk-panel);
   --fg: var(--nk-text);
@@ -81,7 +82,8 @@ body {
  * Flat Nuklear Skin for Pastel (soft) and Sokol Dark (focus)
  * ============================================================================ */
 :root[data-theme="soft"] body,
-:root[data-theme="focus"] body {
+:root[data-theme="focus"] body,
+:root[data-theme="neon"] body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-size: 13.5px;
   line-height: 1.4;
@@ -90,7 +92,8 @@ body {
 }
 
 :root[data-theme="soft"] main,
-:root[data-theme="focus"] main {
+:root[data-theme="focus"] main,
+:root[data-theme="neon"] main {
   max-width: 100%;
   width: 100%;
   padding: 0 0 calc(var(--bar-h, 54px) + 28px + env(safe-area-inset-bottom));
@@ -98,19 +101,22 @@ body {
 
 /* Unified Compact Top Chrome Stack */
 :root[data-theme="soft"] .idx-top-chrome,
-:root[data-theme="focus"] .idx-top-chrome {
+:root[data-theme="focus"] .idx-top-chrome,
+:root[data-theme="neon"] .idx-top-chrome {
   background: var(--nk-header);
   border-bottom: 1px solid var(--nk-border);
   margin-bottom: 8px;
 }
 
 :root[data-theme="soft"] .top,
-:root[data-theme="focus"] .top {
+:root[data-theme="focus"] .top,
+:root[data-theme="neon"] .top {
   margin: 0;
 }
 
 :root[data-theme="soft"] .top .brand,
-:root[data-theme="focus"] .top .brand {
+:root[data-theme="focus"] .top .brand,
+:root[data-theme="neon"] .top .brand {
   display: flex;
   align-items: stretch;
   gap: 0;
@@ -122,7 +128,8 @@ body {
 }
 
 :root[data-theme="soft"] .logo,
-:root[data-theme="focus"] .logo {
+:root[data-theme="focus"] .logo,
+:root[data-theme="neon"] .logo {
   display: inline-flex;
   align-items: center;
   font-family: var(--mono);
@@ -136,7 +143,8 @@ body {
 }
 
 :root[data-theme="soft"] .sub,
-:root[data-theme="focus"] .sub {
+:root[data-theme="focus"] .sub,
+:root[data-theme="neon"] .sub {
   display: none !important;
   align-items: center;
   font-size: 11.5px;
@@ -150,13 +158,15 @@ body {
 
 @media (min-width: 680px) {
   :root[data-theme="soft"] .sub,
-  :root[data-theme="focus"] .sub {
+  :root[data-theme="focus"] .sub,
+  :root[data-theme="neon"] .sub {
     display: inline-flex !important;
   }
 }
 
 :root[data-theme="soft"] .top-acts,
-:root[data-theme="focus"] .top-acts {
+:root[data-theme="focus"] .top-acts,
+:root[data-theme="neon"] .top-acts {
   display: inline-flex;
   align-items: stretch;
   margin-left: auto;
@@ -165,8 +175,10 @@ body {
 
 :root[data-theme="soft"] .pill,
 :root[data-theme="focus"] .pill,
+:root[data-theme="neon"] .pill,
 :root[data-theme="soft"] .icon,
-:root[data-theme="focus"] .icon {
+:root[data-theme="focus"] .icon,
+:root[data-theme="neon"] .icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -186,19 +198,23 @@ body {
 
 :root[data-theme="soft"] .pill:hover,
 :root[data-theme="focus"] .pill:hover,
+:root[data-theme="neon"] .pill:hover,
 :root[data-theme="soft"] .icon:hover,
-:root[data-theme="focus"] .icon:hover {
+:root[data-theme="focus"] .icon:hover,
+:root[data-theme="neon"] .icon:hover {
   background: var(--nk-subhead);
 }
 
 :root[data-theme="soft"] .pill[aria-pressed="true"],
-:root[data-theme="focus"] .pill[aria-pressed="true"] {
+:root[data-theme="focus"] .pill[aria-pressed="true"],
+:root[data-theme="neon"] .pill[aria-pressed="true"] {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
 }
 
 :root[data-theme="soft"] .board,
-:root[data-theme="focus"] .board {
+:root[data-theme="focus"] .board,
+:root[data-theme="neon"] .board {
   margin: 0;
   padding: 4px 8px;
   gap: 4px;
@@ -207,7 +223,8 @@ body {
 }
 
 :root[data-theme="soft"] .part,
-:root[data-theme="focus"] .part {
+:root[data-theme="focus"] .part,
+:root[data-theme="neon"] .part {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-panel);
@@ -217,14 +234,16 @@ body {
 }
 
 :root[data-theme="soft"] .part.active,
-:root[data-theme="focus"] .part.active {
+:root[data-theme="focus"] .part.active,
+:root[data-theme="neon"] .part.active {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-color: var(--nk-accent-border);
 }
 
 :root[data-theme="soft"] .part.fixed,
-:root[data-theme="focus"] .part.fixed {
+:root[data-theme="focus"] .part.fixed,
+:root[data-theme="neon"] .part.fixed {
   background: var(--nk-ok-bg);
   color: var(--nk-ok);
   border-color: var(--nk-ok);
@@ -232,7 +251,8 @@ body {
 
 /* Mode Nav Strip — Clean Nuklear Tabs with Crisp SVG Icons */
 :root[data-theme="soft"] .mainnav,
-:root[data-theme="focus"] .mainnav {
+:root[data-theme="focus"] .mainnav,
+:root[data-theme="neon"] .mainnav {
   display: flex;
   flex-wrap: nowrap;
   align-items: stretch;
@@ -247,15 +267,19 @@ body {
 
 :root[data-theme="soft"] .mainnav::-webkit-scrollbar,
 :root[data-theme="focus"] .mainnav::-webkit-scrollbar,
+:root[data-theme="neon"] .mainnav::-webkit-scrollbar,
 :root[data-theme="soft"] .chapters::-webkit-scrollbar,
 :root[data-theme="focus"] .chapters::-webkit-scrollbar,
+:root[data-theme="neon"] .chapters::-webkit-scrollbar,
 :root[data-theme="soft"] .puzzles::-webkit-scrollbar,
-:root[data-theme="focus"] .puzzles::-webkit-scrollbar {
+:root[data-theme="focus"] .puzzles::-webkit-scrollbar,
+:root[data-theme="neon"] .puzzles::-webkit-scrollbar {
   display: none;
 }
 
 :root[data-theme="soft"] .mainnav .chtab,
-:root[data-theme="focus"] .mainnav .chtab {
+:root[data-theme="focus"] .mainnav .chtab,
+:root[data-theme="neon"] .mainnav .chtab {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -276,13 +300,15 @@ body {
 }
 
 :root[data-theme="soft"] .mainnav .chtab:hover,
-:root[data-theme="focus"] .mainnav .chtab:hover {
+:root[data-theme="focus"] .mainnav .chtab:hover,
+:root[data-theme="neon"] .mainnav .chtab:hover {
   background: var(--nk-subhead);
   color: var(--nk-text);
 }
 
 :root[data-theme="soft"] .mainnav .chtab.on,
-:root[data-theme="focus"] .mainnav .chtab.on {
+:root[data-theme="focus"] .mainnav .chtab.on,
+:root[data-theme="neon"] .mainnav .chtab.on {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-bottom-color: var(--nk-accent-border);
@@ -290,7 +316,8 @@ body {
 
 /* Single-Branch Hardware Chapter Progression Tree (1 Regs -> ... -> 9 Boot) */
 :root[data-theme="soft"] .chapters,
-:root[data-theme="focus"] .chapters {
+:root[data-theme="focus"] .chapters,
+:root[data-theme="neon"] .chapters {
   display: flex;
   align-items: center;
   gap: 0;
@@ -303,7 +330,8 @@ body {
 }
 
 :root[data-theme="soft"] .ch-node,
-:root[data-theme="focus"] .ch-node {
+:root[data-theme="focus"] .ch-node,
+:root[data-theme="neon"] .ch-node {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -321,20 +349,23 @@ body {
 }
 
 :root[data-theme="soft"] .ch-node:hover,
-:root[data-theme="focus"] .ch-node:hover {
+:root[data-theme="focus"] .ch-node:hover,
+:root[data-theme="neon"] .ch-node:hover {
   background: var(--nk-zebra);
   border-color: var(--nk-border-strong);
 }
 
 :root[data-theme="soft"] .ch-node.is-done,
-:root[data-theme="focus"] .ch-node.is-done {
+:root[data-theme="focus"] .ch-node.is-done,
+:root[data-theme="neon"] .ch-node.is-done {
   background: var(--nk-ok-bg);
   border-color: var(--nk-ok);
   color: var(--nk-ok);
 }
 
 :root[data-theme="soft"] .ch-node.on,
-:root[data-theme="focus"] .ch-node.on {
+:root[data-theme="focus"] .ch-node.on,
+:root[data-theme="neon"] .ch-node.on {
   background: var(--nk-accent);
   border-color: var(--nk-accent-border);
   color: var(--nk-accent-ink);
@@ -396,7 +427,8 @@ body {
 
 /* Puzzle Chip Strip */
 :root[data-theme="soft"] .puzzles,
-:root[data-theme="focus"] .puzzles {
+:root[data-theme="focus"] .puzzles,
+:root[data-theme="neon"] .puzzles {
   display: flex;
   gap: 4px;
   margin: 0;
@@ -407,7 +439,8 @@ body {
 }
 
 :root[data-theme="soft"] .chip,
-:root[data-theme="focus"] .chip {
+:root[data-theme="focus"] .chip,
+:root[data-theme="neon"] .chip {
   min-height: 36px;
   min-width: 64px;
   padding: 3px 8px;
@@ -421,43 +454,50 @@ body {
 }
 
 :root[data-theme="soft"] .chip:hover,
-:root[data-theme="focus"] .chip:hover {
+:root[data-theme="focus"] .chip:hover,
+:root[data-theme="neon"] .chip:hover {
   background: var(--nk-zebra);
   border-color: var(--nk-border-strong);
 }
 
 :root[data-theme="soft"] .chip .cn,
-:root[data-theme="focus"] .chip .cn {
+:root[data-theme="focus"] .chip .cn,
+:root[data-theme="neon"] .chip .cn {
   font-size: 13px;
   line-height: 1;
   color: var(--nk-text-dim);
 }
 
 :root[data-theme="soft"] .chip .ct,
-:root[data-theme="focus"] .chip .ct {
+:root[data-theme="focus"] .chip .ct,
+:root[data-theme="neon"] .chip .ct {
   font-size: 11.5px;
   font-weight: 700;
 }
 
 :root[data-theme="soft"] .chip .cs,
-:root[data-theme="focus"] .chip .cs {
+:root[data-theme="focus"] .chip .cs,
+:root[data-theme="neon"] .chip .cs {
   font-size: 10px;
   color: var(--nk-text-dim);
 }
 
 :root[data-theme="soft"] .chip.solved,
-:root[data-theme="focus"] .chip.solved {
+:root[data-theme="focus"] .chip.solved,
+:root[data-theme="neon"] .chip.solved {
   background: var(--nk-ok-bg);
   border-color: var(--nk-ok);
 }
 
 :root[data-theme="soft"] .chip.solved .cn,
-:root[data-theme="focus"] .chip.solved .cn {
+:root[data-theme="focus"] .chip.solved .cn,
+:root[data-theme="neon"] .chip.solved .cn {
   color: var(--nk-ok);
 }
 
 :root[data-theme="soft"] .chip.on,
-:root[data-theme="focus"] .chip.on {
+:root[data-theme="focus"] .chip.on,
+:root[data-theme="neon"] .chip.on {
   background: var(--nk-accent);
   border-color: var(--nk-accent-border);
   color: var(--nk-accent-ink);
@@ -465,14 +505,17 @@ body {
 
 :root[data-theme="soft"] .chip.on .cn,
 :root[data-theme="focus"] .chip.on .cn,
+:root[data-theme="neon"] .chip.on .cn,
 :root[data-theme="soft"] .chip.on .cs,
-:root[data-theme="focus"] .chip.on .cs {
+:root[data-theme="focus"] .chip.on .cs,
+:root[data-theme="neon"] .chip.on .cs {
   color: var(--nk-accent-ink);
 }
 
 /* Sticky Mode Bar (flat Nuklear strip — mobile only; top nav handles >= 640px) */
 :root[data-theme="soft"] .modebar,
-:root[data-theme="focus"] .modebar {
+:root[data-theme="focus"] .modebar,
+:root[data-theme="neon"] .modebar {
   border-radius: 0;
   border: 0;
   border-bottom: 1px solid var(--nk-border);
@@ -485,7 +528,8 @@ body {
 }
 
 :root[data-theme="soft"] .modebar-title,
-:root[data-theme="focus"] .modebar-title {
+:root[data-theme="focus"] .modebar-title,
+:root[data-theme="neon"] .modebar-title {
   font-size: 12px;
   font-weight: 700;
   color: var(--nk-text);
@@ -493,7 +537,8 @@ body {
 
 @media (min-width: 640px) {
   :root[data-theme="soft"] .modebar,
-  :root[data-theme="focus"] .modebar {
+  :root[data-theme="focus"] .modebar,
+  :root[data-theme="neon"] .modebar {
     display: none;
   }
 }
@@ -548,21 +593,27 @@ body {
 /* Full-width non-code cards align cleanly */
 :root[data-theme="soft"] #worldcard,
 :root[data-theme="focus"] #worldcard,
+:root[data-theme="neon"] #worldcard,
 :root[data-theme="soft"] #mgcard,
 :root[data-theme="focus"] #mgcard,
+:root[data-theme="neon"] #mgcard,
 :root[data-theme="soft"] #bitscard,
 :root[data-theme="focus"] #bitscard,
+:root[data-theme="neon"] #bitscard,
 :root[data-theme="soft"] #bubblescard,
 :root[data-theme="focus"] #bubblescard,
+:root[data-theme="neon"] #bubblescard,
 :root[data-theme="soft"] #gridcard,
-:root[data-theme="focus"] #gridcard {
+:root[data-theme="focus"] #gridcard,
+:root[data-theme="neon"] #gridcard {
   max-width: 1212px;
   margin: 0 auto 10px;
 }
 
 /* Nuklear Window Cards */
 :root[data-theme="soft"] .card,
-:root[data-theme="focus"] .card {
+:root[data-theme="focus"] .card,
+:root[data-theme="neon"] .card {
   margin: 0;
   padding: 10px;
   border-radius: 0;
@@ -574,23 +625,29 @@ body {
 
 :root[data-theme="soft"] #brief,
 :root[data-theme="focus"] #brief,
+:root[data-theme="neon"] #brief,
 :root[data-theme="soft"] #regcard,
 :root[data-theme="focus"] #regcard,
+:root[data-theme="neon"] #regcard,
 :root[data-theme="soft"] #progcard,
-:root[data-theme="focus"] #progcard {
+:root[data-theme="focus"] #progcard,
+:root[data-theme="neon"] #progcard {
   padding: 0;
   background: var(--nk-panel);
 }
 
 :root[data-theme="soft"] #bootcard,
 :root[data-theme="focus"] #bootcard,
+:root[data-theme="neon"] #bootcard,
 :root[data-theme="soft"] #specialcard,
-:root[data-theme="focus"] #specialcard {
+:root[data-theme="focus"] #specialcard,
+:root[data-theme="neon"] #specialcard {
   background: var(--nk-panel);
 }
 
 :root[data-theme="soft"] .cardhead,
-:root[data-theme="focus"] .cardhead {
+:root[data-theme="focus"] .cardhead,
+:root[data-theme="neon"] .cardhead {
   min-height: 34px;
   padding: 4px 10px;
   background: var(--nk-header);
@@ -598,7 +655,8 @@ body {
 }
 
 :root[data-theme="soft"] #bootcard .cardhead,
-:root[data-theme="focus"] #bootcard .cardhead {
+:root[data-theme="focus"] #bootcard .cardhead,
+:root[data-theme="neon"] #bootcard .cardhead {
   margin: 8px -10px 6px;
   border-top: 1px solid var(--nk-border);
 }
@@ -611,7 +669,8 @@ body {
 }
 
 :root[data-theme="soft"] h1,
-:root[data-theme="focus"] h1 {
+:root[data-theme="focus"] h1,
+:root[data-theme="neon"] h1 {
   font-size: 14px;
   font-weight: 800;
   margin: 0;
@@ -620,7 +679,8 @@ body {
 }
 
 :root[data-theme="soft"] h2,
-:root[data-theme="focus"] h2 {
+:root[data-theme="focus"] h2,
+:root[data-theme="neon"] h2 {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.07em;
@@ -628,13 +688,15 @@ body {
 }
 
 :root[data-theme="soft"] .brief p,
-:root[data-theme="focus"] .brief p {
+:root[data-theme="focus"] .brief p,
+:root[data-theme="neon"] .brief p {
   margin: 0;
   max-width: none;
 }
 
 :root[data-theme="soft"] .goal,
-:root[data-theme="focus"] .goal {
+:root[data-theme="focus"] .goal,
+:root[data-theme="neon"] .goal {
   padding: 7px 10px;
   border: 1px solid var(--nk-border);
   border-left: 3px solid var(--nk-accent);
@@ -645,7 +707,8 @@ body {
 }
 
 :root[data-theme="soft"] .bonus,
-:root[data-theme="focus"] .bonus {
+:root[data-theme="focus"] .bonus,
+:root[data-theme="neon"] .bonus {
   padding: 5px 9px;
   border: 1px solid var(--nk-warn);
   background: var(--nk-warn-bg);
@@ -654,7 +717,8 @@ body {
 }
 
 :root[data-theme="soft"] #brief details,
-:root[data-theme="focus"] #brief details {
+:root[data-theme="focus"] #brief details,
+:root[data-theme="neon"] #brief details {
   border: 1px solid var(--nk-border);
   background: var(--nk-input);
   max-width: none;
@@ -662,7 +726,8 @@ body {
 }
 
 :root[data-theme="soft"] #brief details > summary,
-:root[data-theme="focus"] #brief details > summary {
+:root[data-theme="focus"] #brief details > summary,
+:root[data-theme="neon"] #brief details > summary {
   min-height: 30px;
   padding: 4px 9px;
   background: var(--nk-subhead);
@@ -672,25 +737,29 @@ body {
 }
 
 :root[data-theme="soft"] #brief details[open] > summary,
-:root[data-theme="focus"] #brief details[open] > summary {
+:root[data-theme="focus"] #brief details[open] > summary,
+:root[data-theme="neon"] #brief details[open] > summary {
   border-bottom: 1px solid var(--nk-border);
 }
 
 :root[data-theme="soft"] #brief details > p,
-:root[data-theme="focus"] #brief details > p {
+:root[data-theme="focus"] #brief details > p,
+:root[data-theme="neon"] #brief details > p {
   padding: 8px 10px;
   color: var(--nk-text);
   font-size: 13px;
 }
 
 :root[data-theme="soft"] .stars,
-:root[data-theme="focus"] .stars {
+:root[data-theme="focus"] .stars,
+:root[data-theme="neon"] .stars {
   margin-top: 2px;
   gap: 5px;
 }
 
 :root[data-theme="soft"] .star,
-:root[data-theme="focus"] .star {
+:root[data-theme="focus"] .star,
+:root[data-theme="neon"] .star {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-subhead);
@@ -701,7 +770,8 @@ body {
 }
 
 :root[data-theme="soft"] .star.on,
-:root[data-theme="focus"] .star.on {
+:root[data-theme="focus"] .star.on,
+:root[data-theme="neon"] .star.on {
   background: var(--nk-ok-bg);
   color: var(--nk-ok);
   border-color: var(--nk-ok);
@@ -709,7 +779,8 @@ body {
 
 /* Themed Platformer / Robot Stage + Input Sets + Register Grid */
 :root[data-theme="soft"] .plat,
-:root[data-theme="focus"] .plat {
+:root[data-theme="focus"] .plat,
+:root[data-theme="neon"] .plat {
   display: block;
   width: 100%;
   max-width: none;
@@ -719,14 +790,16 @@ body {
 }
 
 :root[data-theme="soft"] .sets,
-:root[data-theme="focus"] .sets {
+:root[data-theme="focus"] .sets,
+:root[data-theme="neon"] .sets {
   margin: 0;
   gap: 4px;
   font-size: 11.5px;
 }
 
 :root[data-theme="soft"] .sets button,
-:root[data-theme="focus"] .sets button {
+:root[data-theme="focus"] .sets button,
+:root[data-theme="neon"] .sets button {
   min-width: 34px;
   min-height: 30px;
   border-radius: 0;
@@ -737,7 +810,8 @@ body {
 }
 
 :root[data-theme="soft"] .sets button.on,
-:root[data-theme="focus"] .sets button.on {
+:root[data-theme="focus"] .sets button.on,
+:root[data-theme="neon"] .sets button.on {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-color: var(--nk-accent-border);
@@ -745,7 +819,8 @@ body {
 
 /* Single contiguous 8-column flat register row when Show details is off */
 :root[data-theme="soft"]:not([data-details]) .regs,
-:root[data-theme="focus"]:not([data-details]) .regs {
+:root[data-theme="focus"]:not([data-details]) .regs,
+:root[data-theme="neon"]:not([data-details]) .regs {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 2px;
@@ -755,7 +830,8 @@ body {
 }
 
 :root[data-theme="soft"]:not([data-details]) .reg,
-:root[data-theme="focus"]:not([data-details]) .reg {
+:root[data-theme="focus"]:not([data-details]) .reg,
+:root[data-theme="neon"]:not([data-details]) .reg {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -772,19 +848,22 @@ body {
 }
 
 :root[data-theme="soft"]:not([data-details]) .reg .rname,
-:root[data-theme="focus"]:not([data-details]) .reg .rname {
+:root[data-theme="focus"]:not([data-details]) .reg .rname,
+:root[data-theme="neon"]:not([data-details]) .reg .rname {
   padding: 1px 3px;
   font-size: 10px;
   border-left-width: 2px;
 }
 
 :root[data-theme="soft"]:not([data-details]) .reg .rdec,
-:root[data-theme="focus"]:not([data-details]) .reg .rdec {
+:root[data-theme="focus"]:not([data-details]) .reg .rdec,
+:root[data-theme="neon"]:not([data-details]) .reg .rdec {
   font-size: 13px;
 }
 
 :root[data-theme="soft"]:not([data-details]) .reg.hot,
-:root[data-theme="focus"]:not([data-details]) .reg.hot {
+:root[data-theme="focus"]:not([data-details]) .reg.hot,
+:root[data-theme="neon"]:not([data-details]) .reg.hot {
   border-color: var(--nk-accent-border);
   border-top-color: var(--nk-accent);
   background: var(--nk-subhead);
@@ -792,7 +871,8 @@ body {
 
 /* Detailed 1-column flat Nuklear table when Show details is on */
 :root[data-theme="soft"][data-details] .regs,
-:root[data-theme="focus"][data-details] .regs {
+:root[data-theme="focus"][data-details] .regs,
+:root[data-theme="neon"][data-details] .regs {
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -802,7 +882,8 @@ body {
 }
 
 :root[data-theme="soft"][data-details] .reg,
-:root[data-theme="focus"][data-details] .reg {
+:root[data-theme="focus"][data-details] .reg,
+:root[data-theme="neon"][data-details] .reg {
   border-radius: 0;
   border: 0;
   border-bottom: 1px solid var(--nk-border);
@@ -812,7 +893,8 @@ body {
 }
 
 :root[data-theme="soft"][data-details] .reg:nth-child(even),
-:root[data-theme="focus"][data-details] .reg:nth-child(even) {
+:root[data-theme="focus"][data-details] .reg:nth-child(even),
+:root[data-theme="neon"][data-details] .reg:nth-child(even) {
   background: var(--nk-zebra);
 }
 
@@ -824,25 +906,29 @@ body {
 }
 
 :root[data-theme="soft"] .op .op-ic,
-:root[data-theme="focus"] .op .op-ic {
+:root[data-theme="focus"] .op .op-ic,
+:root[data-theme="neon"] .op .op-ic {
   width: 26px;
   height: 26px;
 }
 
 :root[data-theme="soft"] .bcol-op-ic,
-:root[data-theme="focus"] .bcol-op-ic {
+:root[data-theme="focus"] .bcol-op-ic,
+:root[data-theme="neon"] .bcol-op-ic {
   width: 22px;
   height: 22px;
 }
 
 :root[data-theme="soft"] .bb-op-ic,
-:root[data-theme="focus"] .bb-op-ic {
+:root[data-theme="focus"] .bb-op-ic,
+:root[data-theme="neon"] .bb-op-ic {
   width: 22px;
   height: 22px;
 }
 
 :root[data-theme="soft"] .bubbles,
-:root[data-theme="focus"] .bubbles {
+:root[data-theme="focus"] .bubbles,
+:root[data-theme="neon"] .bubbles {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   box-shadow: none;
@@ -850,15 +936,18 @@ body {
 
 :root[data-theme="soft"] .bb-stage,
 :root[data-theme="focus"] .bb-stage,
+:root[data-theme="neon"] .bb-stage,
 :root[data-theme="soft"] .bb-prog,
-:root[data-theme="focus"] .bb-prog {
+:root[data-theme="focus"] .bb-prog,
+:root[data-theme="neon"] .bb-prog {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-input);
 }
 
 :root[data-theme="soft"] .bb-ph,
-:root[data-theme="focus"] .bb-ph {
+:root[data-theme="focus"] .bb-ph,
+:root[data-theme="neon"] .bb-ph {
   border-radius: 0;
   min-height: 28px;
   padding: 3px 12px;
@@ -869,28 +958,33 @@ body {
 }
 
 :root[data-theme="soft"] .bb-ph.on,
-:root[data-theme="focus"] .bb-ph.on {
+:root[data-theme="focus"] .bb-ph.on,
+:root[data-theme="neon"] .bb-ph.on {
   background: var(--nk-accent);
   border-color: var(--nk-accent-border);
   color: var(--nk-accent-ink);
 }
 
 :root[data-theme="soft"] .bb-build,
-:root[data-theme="focus"] .bb-build {
+:root[data-theme="focus"] .bb-build,
+:root[data-theme="neon"] .bb-build {
   min-height: 0;
 }
 
 :root[data-theme="soft"] .bb-ops,
 :root[data-theme="focus"] .bb-ops,
+:root[data-theme="neon"] .bb-ops,
 :root[data-theme="soft"] .bb-delta,
-:root[data-theme="focus"] .bb-delta {
+:root[data-theme="focus"] .bb-delta,
+:root[data-theme="neon"] .bb-delta {
   display: flex;
   flex-wrap: wrap;
   gap: 5px;
 }
 
 :root[data-theme="soft"] .bb-ops.two-row,
-:root[data-theme="focus"] .bb-ops.two-row {
+:root[data-theme="focus"] .bb-ops.two-row,
+:root[data-theme="neon"] .bb-ops.two-row {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 5px;
@@ -898,8 +992,10 @@ body {
 
 :root[data-theme="soft"] .bb-op,
 :root[data-theme="focus"] .bb-op,
+:root[data-theme="neon"] .bb-op,
 :root[data-theme="soft"] .bb-ops.two-row .bb-op,
-:root[data-theme="focus"] .bb-ops.two-row .bb-op {
+:root[data-theme="focus"] .bb-ops.two-row .bb-op,
+:root[data-theme="neon"] .bb-ops.two-row .bb-op {
   display: inline-flex;
   flex-direction: row;
   align-items: center;
@@ -916,20 +1012,23 @@ body {
 }
 
 :root[data-theme="soft"] .bb-op:hover:not(:disabled),
-:root[data-theme="focus"] .bb-op:hover:not(:disabled) {
+:root[data-theme="focus"] .bb-op:hover:not(:disabled),
+:root[data-theme="neon"] .bb-op:hover:not(:disabled) {
   background: var(--nk-btn-hover);
   border-color: var(--nk-border-strong);
 }
 
 :root[data-theme="soft"] .bb-op:active,
-:root[data-theme="focus"] .bb-op:active {
+:root[data-theme="focus"] .bb-op:active,
+:root[data-theme="neon"] .bb-op:active {
   transform: none;
   background: var(--nk-btn-active);
   box-shadow: none;
 }
 
 :root[data-theme="soft"] .bb-op.on,
-:root[data-theme="focus"] .bb-op.on {
+:root[data-theme="focus"] .bb-op.on,
+:root[data-theme="neon"] .bb-op.on {
   background: var(--nk-accent);
   border-color: var(--nk-accent-border);
   color: var(--nk-accent-ink);
@@ -938,16 +1037,20 @@ body {
 
 :root[data-theme="soft"] .bb-op b,
 :root[data-theme="focus"] .bb-op b,
+:root[data-theme="neon"] .bb-op b,
 :root[data-theme="soft"] .bb-ops.two-row .bb-op b,
-:root[data-theme="focus"] .bb-ops.two-row .bb-op b {
+:root[data-theme="focus"] .bb-ops.two-row .bb-op b,
+:root[data-theme="neon"] .bb-ops.two-row .bb-op b {
   font-size: 13.5px;
   line-height: 1;
 }
 
 :root[data-theme="soft"] .bb-op small,
 :root[data-theme="focus"] .bb-op small,
+:root[data-theme="neon"] .bb-op small,
 :root[data-theme="soft"] .bb-ops.two-row .bb-op small,
-:root[data-theme="focus"] .bb-ops.two-row .bb-op small {
+:root[data-theme="focus"] .bb-ops.two-row .bb-op small,
+:root[data-theme="neon"] .bb-ops.two-row .bb-op small {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--nk-text-dim);
@@ -955,24 +1058,28 @@ body {
 }
 
 :root[data-theme="soft"] .bb-op.on small,
-:root[data-theme="focus"] .bb-op.on small {
+:root[data-theme="focus"] .bb-op.on small,
+:root[data-theme="neon"] .bb-op.on small {
   color: var(--nk-accent-ink);
   opacity: 0.88;
 }
 
 :root[data-theme="soft"][data-details] .reg:last-child,
-:root[data-theme="focus"][data-details] .reg:last-child {
+:root[data-theme="focus"][data-details] .reg:last-child,
+:root[data-theme="neon"][data-details] .reg:last-child {
   border-bottom: 0;
 }
 
 :root[data-theme="soft"][data-details] .reg.hot,
-:root[data-theme="focus"][data-details] .reg.hot {
+:root[data-theme="focus"][data-details] .reg.hot,
+:root[data-theme="neon"][data-details] .reg.hot {
   border-left-color: var(--nk-accent);
   background: var(--nk-subhead);
 }
 
 :root[data-theme="soft"] .rname,
-:root[data-theme="focus"] .rname {
+:root[data-theme="focus"] .rname,
+:root[data-theme="neon"] .rname {
   border-radius: 0;
   padding: 2px 6px;
   font-size: 12px;
@@ -983,24 +1090,28 @@ body {
 }
 
 :root[data-theme="soft"] .rdec,
-:root[data-theme="focus"] .rdec {
+:root[data-theme="focus"] .rdec,
+:root[data-theme="neon"] .rdec {
   font-size: 15px;
   color: var(--nk-text);
 }
 
 :root[data-theme="soft"] .reg.hot .rdec,
-:root[data-theme="focus"] .reg.hot .rdec {
+:root[data-theme="focus"] .reg.hot .rdec,
+:root[data-theme="neon"] .reg.hot .rdec {
   color: var(--nk-accent);
 }
 
 :root[data-theme="soft"] .reg .rwant.ok,
-:root[data-theme="focus"] .reg .rwant.ok {
+:root[data-theme="focus"] .reg .rwant.ok,
+:root[data-theme="neon"] .reg .rwant.ok {
   color: var(--nk-ok);
   font-weight: 700;
 }
 
 :root[data-theme="soft"] .status,
-:root[data-theme="focus"] .status {
+:root[data-theme="focus"] .status,
+:root[data-theme="neon"] .status {
   margin: 0;
   padding: 6px 8px;
   border: 1px solid var(--nk-border);
@@ -1010,19 +1121,22 @@ body {
 }
 
 :root[data-theme="soft"] .status:empty,
-:root[data-theme="focus"] .status:empty {
+:root[data-theme="focus"] .status:empty,
+:root[data-theme="neon"] .status:empty {
   display: none;
 }
 
 :root[data-theme="soft"] .status.good,
-:root[data-theme="focus"] .status.good {
+:root[data-theme="focus"] .status.good,
+:root[data-theme="neon"] .status.good {
   background: var(--nk-ok-bg);
   color: var(--nk-ok);
   border-color: var(--nk-ok);
 }
 
 :root[data-theme="soft"] .status.bad,
-:root[data-theme="focus"] .status.bad {
+:root[data-theme="focus"] .status.bad,
+:root[data-theme="neon"] .status.bad {
   background: var(--nk-err-bg);
   color: var(--nk-err);
   border-color: var(--nk-err);
@@ -1030,7 +1144,8 @@ body {
 
 /* Program Editor — Line Number Gutter + Active PC Highlight (matching Refresh) */
 :root[data-theme="soft"] .prog,
-:root[data-theme="focus"] .prog {
+:root[data-theme="focus"] .prog,
+:root[data-theme="neon"] .prog {
   margin: 0;
   gap: 0;
   border: 1px solid var(--nk-border);
@@ -1038,7 +1153,8 @@ body {
 }
 
 :root[data-theme="soft"] body:not(.ch0) .lno,
-:root[data-theme="focus"] body:not(.ch0) .lno {
+:root[data-theme="focus"] body:not(.ch0) .lno,
+:root[data-theme="neon"] body:not(.ch0) .lno {
   display: inline-flex !important;
   align-items: center;
   justify-content: flex-end;
@@ -1051,7 +1167,8 @@ body {
 }
 
 :root[data-theme="soft"] .line,
-:root[data-theme="focus"] .line {
+:root[data-theme="focus"] .line,
+:root[data-theme="neon"] .line {
   border-radius: 0;
   border: 0;
   border-bottom: 1px solid var(--nk-border);
@@ -1061,29 +1178,34 @@ body {
 }
 
 :root[data-theme="soft"] body:not(.ch0) .line,
-:root[data-theme="focus"] body:not(.ch0) .line {
+:root[data-theme="focus"] body:not(.ch0) .line,
+:root[data-theme="neon"] body:not(.ch0) .line {
   padding: 4px 6px 4px 0;
   grid-template-columns: 32px auto 1fr;
 }
 
 :root[data-theme="soft"] .line:nth-child(even),
-:root[data-theme="focus"] .line:nth-child(even) {
+:root[data-theme="focus"] .line:nth-child(even),
+:root[data-theme="neon"] .line:nth-child(even) {
   background: var(--nk-zebra);
 }
 
 :root[data-theme="soft"] .line:last-child,
-:root[data-theme="focus"] .line:last-child {
+:root[data-theme="focus"] .line:last-child,
+:root[data-theme="neon"] .line:last-child {
   border-bottom: 0;
 }
 
 :root[data-theme="soft"] .line.cur,
-:root[data-theme="focus"] .line.cur {
+:root[data-theme="focus"] .line.cur,
+:root[data-theme="neon"] .line.cur {
   background: var(--nk-subhead);
   border-left-color: var(--nk-accent);
 }
 
 :root[data-theme="soft"] body:not(.ch0) .line.cur .lno,
-:root[data-theme="focus"] body:not(.ch0) .line.cur .lno {
+:root[data-theme="focus"] body:not(.ch0) .line.cur .lno,
+:root[data-theme="neon"] body:not(.ch0) .line.cur .lno {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-right-color: var(--nk-accent-border);
@@ -1091,8 +1213,10 @@ body {
 
 :root[data-theme="soft"] .mn,
 :root[data-theme="focus"] .mn,
+:root[data-theme="neon"] .mn,
 :root[data-theme="soft"] .arg,
-:root[data-theme="focus"] .arg {
+:root[data-theme="focus"] .arg,
+:root[data-theme="neon"] .arg {
   border-radius: 0;
   min-height: 34px;
   min-width: 48px;
@@ -1108,14 +1232,16 @@ body {
 
 /* Preserve Boot Camp operand role labels (rd / rs1 / imm) above value without overlap */
 :root[data-theme="soft"] body.ch0 .arg,
-:root[data-theme="focus"] body.ch0 .arg {
+:root[data-theme="focus"] body.ch0 .arg,
+:root[data-theme="neon"] body.ch0 .arg {
   padding: 15px 8px 3px;
   min-height: 40px;
   line-height: 1.15;
 }
 
 :root[data-theme="soft"] body.ch0 .arg::before,
-:root[data-theme="focus"] body.ch0 .arg::before {
+:root[data-theme="focus"] body.ch0 .arg::before,
+:root[data-theme="neon"] body.ch0 .arg::before {
   top: 2px;
   font-size: 9px;
   line-height: 1;
@@ -1124,12 +1250,14 @@ body {
 }
 
 :root[data-theme="soft"] body.ch0 .arg.imm::before,
-:root[data-theme="focus"] body.ch0 .arg.imm::before {
+:root[data-theme="focus"] body.ch0 .arg.imm::before,
+:root[data-theme="neon"] body.ch0 .arg.imm::before {
   color: var(--nk-warn);
 }
 
 :root[data-theme="soft"] .mn,
-:root[data-theme="focus"] .mn {
+:root[data-theme="focus"] .mn,
+:root[data-theme="neon"] .mn {
   background: var(--nk-header);
   border-color: var(--nk-border);
   border-left: 3px solid var(--nk-accent);
@@ -1137,7 +1265,8 @@ body {
 }
 
 :root[data-theme="soft"] .arg.imm,
-:root[data-theme="focus"] .arg.imm {
+:root[data-theme="focus"] .arg.imm,
+:root[data-theme="neon"] .arg.imm {
   background: var(--nk-warn-bg);
   border-color: var(--nk-warn);
   border-left: 3px solid var(--nk-warn);
@@ -1145,7 +1274,8 @@ body {
 }
 
 :root[data-theme="soft"] .sym,
-:root[data-theme="focus"] .sym {
+:root[data-theme="focus"] .sym,
+:root[data-theme="neon"] .sym {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--nk-text-dim);
@@ -1154,7 +1284,8 @@ body {
 
 /* Flat Nuklear Buttons */
 :root[data-theme="soft"] .btn,
-:root[data-theme="focus"] .btn {
+:root[data-theme="focus"] .btn,
+:root[data-theme="neon"] .btn {
   border-radius: 0;
   min-height: 36px;
   padding: 4px 12px;
@@ -1167,24 +1298,30 @@ body {
 }
 
 :root[data-theme="soft"] .btn:hover,
-:root[data-theme="focus"] .btn:hover {
+:root[data-theme="focus"] .btn:hover,
+:root[data-theme="neon"] .btn:hover {
   background: var(--nk-accent-hover);
 }
 
 :root[data-theme="soft"] .btn:active,
 :root[data-theme="focus"] .btn:active,
+:root[data-theme="neon"] .btn:active,
 :root[data-theme="soft"] .ctl:active,
 :root[data-theme="focus"] .ctl:active,
+:root[data-theme="neon"] .ctl:active,
 :root[data-theme="soft"] .mn:active,
 :root[data-theme="focus"] .mn:active,
+:root[data-theme="neon"] .mn:active,
 :root[data-theme="soft"] .arg:active,
-:root[data-theme="focus"] .arg:active {
+:root[data-theme="focus"] .arg:active,
+:root[data-theme="neon"] .arg:active {
   transform: none;
   box-shadow: none;
 }
 
 :root[data-theme="soft"] .btn.ghost,
-:root[data-theme="focus"] .btn.ghost {
+:root[data-theme="focus"] .btn.ghost,
+:root[data-theme="neon"] .btn.ghost {
   background: var(--nk-subhead);
   color: var(--nk-text);
   border-color: var(--nk-border);
@@ -1192,13 +1329,15 @@ body {
 }
 
 :root[data-theme="soft"] .btn.ghost:hover,
-:root[data-theme="focus"] .btn.ghost:hover {
+:root[data-theme="focus"] .btn.ghost:hover,
+:root[data-theme="neon"] .btn.ghost:hover {
   background: var(--nk-zebra);
   border-color: var(--nk-accent-border);
 }
 
 :root[data-theme="soft"] .btn.danger,
-:root[data-theme="focus"] .btn.danger {
+:root[data-theme="focus"] .btn.danger,
+:root[data-theme="neon"] .btn.danger {
   background: var(--nk-err-bg);
   color: var(--nk-err);
   border-color: var(--nk-err);
@@ -1206,14 +1345,16 @@ body {
 }
 
 :root[data-theme="soft"] .add,
-:root[data-theme="focus"] .add {
+:root[data-theme="focus"] .add,
+:root[data-theme="neon"] .add {
   min-height: 40px;
   font-size: 13px;
 }
 
 /* Real Flat Nuklear IDE Transport Toolbar (#controls & #controls0) */
 :root[data-theme="soft"] .controls,
-:root[data-theme="focus"] .controls {
+:root[data-theme="focus"] .controls,
+:root[data-theme="neon"] .controls {
   width: 100%;
   max-width: 1240px;
   grid-template-columns: 1.35fr 1fr 1fr 1.15fr;
@@ -1227,12 +1368,14 @@ body {
 }
 
 :root[data-theme="soft"] .controls.c0,
-:root[data-theme="focus"] .controls.c0 {
+:root[data-theme="focus"] .controls.c0,
+:root[data-theme="neon"] .controls.c0 {
   grid-template-columns: 1fr 1fr 1.5fr;
 }
 
 :root[data-theme="soft"] .ctl,
-:root[data-theme="focus"] .ctl {
+:root[data-theme="focus"] .ctl,
+:root[data-theme="neon"] .ctl {
   flex-direction: row;
   gap: 6px;
   min-width: 0;
@@ -1248,13 +1391,15 @@ body {
 }
 
 :root[data-theme="soft"] .ctl:hover,
-:root[data-theme="focus"] .ctl:hover {
+:root[data-theme="focus"] .ctl:hover,
+:root[data-theme="neon"] .ctl:hover {
   background: var(--nk-zebra);
   border-color: var(--nk-accent-border);
 }
 
 :root[data-theme="soft"] .ctl span,
-:root[data-theme="focus"] .ctl span {
+:root[data-theme="focus"] .ctl span,
+:root[data-theme="neon"] .ctl span {
   font-size: 12px;
   letter-spacing: 0.03em;
   text-transform: none;
@@ -1264,20 +1409,24 @@ body {
 
 :root[data-theme="soft"] .ctl-run,
 :root[data-theme="focus"] .ctl-run,
+:root[data-theme="neon"] .ctl-run,
 :root[data-theme="soft"] .ctl.nextbtn,
-:root[data-theme="focus"] .ctl.nextbtn {
+:root[data-theme="focus"] .ctl.nextbtn,
+:root[data-theme="neon"] .ctl.nextbtn {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-color: var(--nk-accent-border);
 }
 
 :root[data-theme="soft"] .ctl-run:hover,
-:root[data-theme="focus"] .ctl-run:hover {
+:root[data-theme="focus"] .ctl-run:hover,
+:root[data-theme="neon"] .ctl-run:hover {
   background: var(--nk-accent-hover);
 }
 
 :root[data-theme="soft"] .ctl.test,
-:root[data-theme="focus"] .ctl.test {
+:root[data-theme="focus"] .ctl.test,
+:root[data-theme="neon"] .ctl.test {
   background: var(--nk-ok-bg);
   color: var(--nk-ok);
   border-color: var(--nk-ok);
@@ -1285,7 +1434,8 @@ body {
 }
 
 :root[data-theme="soft"] .ctl.on,
-:root[data-theme="focus"] .ctl.on {
+:root[data-theme="focus"] .ctl.on,
+:root[data-theme="neon"] .ctl.on {
   background: var(--nk-warn-bg);
   color: var(--nk-warn);
   border-color: var(--nk-warn);
@@ -1293,7 +1443,8 @@ body {
 
 /* Flat Nuklear Bottom Sheet / Dialogs / Pickers */
 :root[data-theme="soft"] .panel,
-:root[data-theme="focus"] .panel {
+:root[data-theme="focus"] .panel,
+:root[data-theme="neon"] .panel {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-panel);
@@ -1302,7 +1453,8 @@ body {
 }
 
 :root[data-theme="soft"] .panel h3,
-:root[data-theme="focus"] .panel h3 {
+:root[data-theme="focus"] .panel h3,
+:root[data-theme="neon"] .panel h3 {
   margin: -14px -14px 12px;
   padding: 9px 14px;
   background: var(--nk-header);
@@ -1313,7 +1465,8 @@ body {
 }
 
 :root[data-theme="soft"] .op,
-:root[data-theme="focus"] .op {
+:root[data-theme="focus"] .op,
+:root[data-theme="neon"] .op {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   border-left: 4px solid var(--nk-accent);
@@ -1322,19 +1475,24 @@ body {
 }
 
 :root[data-theme="soft"] .opn,
-:root[data-theme="focus"] .opn {
+:root[data-theme="focus"] .opn,
+:root[data-theme="neon"] .opn {
   color: var(--nk-accent);
   font-size: 15px;
 }
 
 :root[data-theme="soft"] .regpick button,
 :root[data-theme="focus"] .regpick button,
+:root[data-theme="neon"] .regpick button,
 :root[data-theme="soft"] .keys button,
 :root[data-theme="focus"] .keys button,
+:root[data-theme="neon"] .keys button,
 :root[data-theme="soft"] .kdisp,
 :root[data-theme="focus"] .kdisp,
+:root[data-theme="neon"] .kdisp,
 :root[data-theme="soft"] .field input,
-:root[data-theme="focus"] .field input {
+:root[data-theme="focus"] .field input,
+:root[data-theme="neon"] .field input {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-input);
@@ -1343,7 +1501,8 @@ body {
 }
 
 :root[data-theme="soft"] .regpick button.on,
-:root[data-theme="focus"] .regpick button.on {
+:root[data-theme="focus"] .regpick button.on,
+:root[data-theme="neon"] .regpick button.on {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-color: var(--nk-accent-border);
@@ -1351,7 +1510,8 @@ body {
 
 /* Flat Nuklear Boot Camp, Map, Mini & Special Cards */
 :root[data-theme="soft"] .phases button,
-:root[data-theme="focus"] .phases button {
+:root[data-theme="focus"] .phases button,
+:root[data-theme="neon"] .phases button {
   border-radius: 0;
   border: 1px solid var(--nk-border);
   background: var(--nk-subhead);
@@ -1361,21 +1521,24 @@ body {
 }
 
 :root[data-theme="soft"] .phases button.on,
-:root[data-theme="focus"] .phases button.on {
+:root[data-theme="focus"] .phases button.on,
+:root[data-theme="neon"] .phases button.on {
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
   border-color: var(--nk-accent-border);
 }
 
 :root[data-theme="soft"] .phases button.done,
-:root[data-theme="focus"] .phases button.done {
+:root[data-theme="focus"] .phases button.done,
+:root[data-theme="neon"] .phases button.done {
   background: var(--nk-ok-bg);
   color: var(--nk-ok);
   border-color: var(--nk-ok);
 }
 
 :root[data-theme="soft"] .box,
-:root[data-theme="focus"] .box {
+:root[data-theme="focus"] .box,
+:root[data-theme="neon"] .box {
   min-height: 82px;
   padding: 18px 4px 16px;
   border-radius: 0;
@@ -1386,7 +1549,8 @@ body {
 }
 
 :root[data-theme="soft"] .box.zero,
-:root[data-theme="focus"] .box.zero {
+:root[data-theme="focus"] .box.zero,
+:root[data-theme="neon"] .box.zero {
   background-image: none;
   background: var(--nk-subhead);
   border-style: dashed;
@@ -1395,7 +1559,8 @@ body {
 }
 
 :root[data-theme="soft"] .bname,
-:root[data-theme="focus"] .bname {
+:root[data-theme="focus"] .bname,
+:root[data-theme="neon"] .bname {
   top: 4px;
   left: 6px;
   font-size: 11.5px;
@@ -1403,7 +1568,8 @@ body {
 }
 
 :root[data-theme="soft"] .brole,
-:root[data-theme="focus"] .brole {
+:root[data-theme="focus"] .brole,
+:root[data-theme="neon"] .brole {
   top: 3px;
   right: 4px;
   font-size: 8.5px;
@@ -1411,13 +1577,15 @@ body {
 }
 
 :root[data-theme="soft"] .bnote,
-:root[data-theme="focus"] .bnote {
+:root[data-theme="focus"] .bnote,
+:root[data-theme="neon"] .bnote {
   bottom: 3px;
   font-size: 9.5px;
 }
 
 :root[data-theme="soft"] .btok,
-:root[data-theme="focus"] .btok {
+:root[data-theme="focus"] .btok,
+:root[data-theme="neon"] .btok {
   width: 38px;
   min-width: 38px;
   height: 38px;
@@ -1432,7 +1600,8 @@ body {
 }
 
 :root[data-theme="soft"] .flytok,
-:root[data-theme="focus"] .flytok {
+:root[data-theme="focus"] .flytok,
+:root[data-theme="neon"] .flytok {
   border-radius: 0;
   background: var(--nk-accent);
   color: var(--nk-accent-ink);
@@ -1442,44 +1611,62 @@ body {
 
 :root[data-theme="soft"] .brole,
 :root[data-theme="focus"] .brole,
+:root[data-theme="neon"] .brole,
 :root[data-theme="soft"] .bghost,
 :root[data-theme="focus"] .bghost,
+:root[data-theme="neon"] .bghost,
 :root[data-theme="soft"] .tutor-bar,
 :root[data-theme="focus"] .tutor-bar,
+:root[data-theme="neon"] .tutor-bar,
 :root[data-theme="soft"] .world-stage,
 :root[data-theme="focus"] .world-stage,
+:root[data-theme="neon"] .world-stage,
 :root[data-theme="soft"] .wpin,
 :root[data-theme="focus"] .wpin,
+:root[data-theme="neon"] .wpin,
 :root[data-theme="soft"] .mg-tab,
 :root[data-theme="focus"] .mg-tab,
+:root[data-theme="neon"] .mg-tab,
 :root[data-theme="soft"] .mg-ch,
 :root[data-theme="focus"] .mg-ch,
+:root[data-theme="neon"] .mg-ch,
 :root[data-theme="soft"] .mg-stat,
 :root[data-theme="focus"] .mg-stat,
+:root[data-theme="neon"] .mg-stat,
 :root[data-theme="soft"] .odo-box,
 :root[data-theme="focus"] .odo-box,
+:root[data-theme="neon"] .odo-box,
 :root[data-theme="soft"] .mg-bit,
 :root[data-theme="focus"] .mg-bit,
+:root[data-theme="neon"] .mg-bit,
 :root[data-theme="soft"] .fde-line,
 :root[data-theme="focus"] .fde-line,
+:root[data-theme="neon"] .fde-line,
 :root[data-theme="soft"] .shelf-box,
 :root[data-theme="focus"] .shelf-box,
+:root[data-theme="neon"] .shelf-box,
 :root[data-theme="soft"] .mc-word,
 :root[data-theme="focus"] .mc-word,
+:root[data-theme="neon"] .mc-word,
 :root[data-theme="soft"] .mc-f,
 :root[data-theme="focus"] .mc-f,
+:root[data-theme="neon"] .mc-f,
 :root[data-theme="soft"] .spec-opt,
 :root[data-theme="focus"] .spec-opt,
+:root[data-theme="neon"] .spec-opt,
 :root[data-theme="soft"] .ram-cell,
 :root[data-theme="focus"] .ram-cell,
+:root[data-theme="neon"] .ram-cell,
 :root[data-theme="soft"] .simd-lane,
-:root[data-theme="focus"] .simd-lane {
+:root[data-theme="focus"] .simd-lane,
+:root[data-theme="neon"] .simd-lane {
   border-radius: 0;
   box-shadow: none;
 }
 
 :root[data-theme="soft"] .foot,
-:root[data-theme="focus"] .foot {
+:root[data-theme="focus"] .foot,
+:root[data-theme="neon"] .foot {
   color: var(--nk-text-dim);
   padding: 0 12px;
 }
