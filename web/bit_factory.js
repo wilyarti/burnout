@@ -3698,6 +3698,8 @@
     forklifts: [],
     drones: [],
     feedTimer: 0,
+    flowElapsed: 0,
+    flowSpeedMult: 1.0,
     incomingTimer: 0,
     liveDeliveries: 0,
     pileSeeded: false,
@@ -4281,6 +4283,8 @@
     active: false,
     tool: 'straight',
     dir: 0,           // 0:W, 1:S, 2:E, 3:N
+    manualDir: false, // True when user explicitly rotated with R/button on current cell
+    spinCell: null,   // { col, row, layer, spun } while holding & dragging to spin a placed tile
     zoom: 2.55,       // Frustum multiplier: 0.95 (close) .. 3.8 (full board visible!)
     hoverCell: null,  // { col, row }
     inspectedCell: null,
@@ -4374,13 +4378,65 @@
     buildMode.ghostGroup.rotation.y = isDemo ? 0 : DIRS[buildMode.dir].rotY;
   }
 
-  function raycastYardCell(clientX, clientY) {
+  function tileOutputsToward(nt, d) {
+    if (!nt) return false;
+    if (nt.type === 'corner' || nt.type === 'corner_l' || nt.type === 'bridge_l') return ((nt.dir + 1) % 4) === d;
+    if (nt.type === 'corner_r' || nt.type === 'bridge_r') return ((nt.dir + 3) % 4) === d;
+    if (nt.type === 'uturn') return ((nt.dir + 2) % 4) === d;
+    if (isDiverterType(nt.type)) return nt.dir === d || divertBranchDir(nt) === d;
+    return nt.dir === d;
+  }
+
+  function autoDetectTileDir(col, row, type) {
+    if (!type || type === 'demolish' || type === 'minion' || type === 'yard_forklift' || type === 'yard_drone') return null;
+    const upper = isUpperTileType(type);
+    const map = upper ? reclaim.upperTiles : reclaim.gridTiles;
+
+    // 1. Continue flow from any adjacent same-layer belt (or Auto-Feed Hopper / Ramp Up) pointing INTO (col, row)
+    for (let d = 0; d < 4; d++) {
+      const nc = col - DIRS[d].dx;
+      const nr = row - DIRS[d].dz;
+      if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
+      if (!upper && nc === 10 && nr === 2 && d === 0) return 0; // Auto-Feed Hopper feeds West into (9,2)
+      const nt = map.get(gridKey(nc, nr));
+      if (nt && tileOutputsToward(nt, d)) return d;
+      if (upper) {
+        const gt = reclaim.gridTiles.get(gridKey(nc, nr));
+        if (gt && (gt.type === 'ramp_up' || gt.type === 'uturn') && tileOutputsToward(gt, d)) return d;
+      } else if (type === 'ramp_down') {
+        const ut = reclaim.upperTiles.get(gridKey(nc, nr));
+        if (ut && tileOutputsToward(ut, d)) return d;
+      }
+    }
+
+    // 2. Otherwise align exit into an adjacent Sorting Ring, Zero Bin (0,2), or receiving belt
+    for (let d = 0; d < 4; d++) {
+      const nc = col + DIRS[d].dx;
+      const nr = row + DIRS[d].dz;
+      if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
+      const isRingOrBin = !upper && (!!bayAtCell(nc, nr) || (nc === 0 && nr === 2));
+      const nextT = map.get(gridKey(nc, nr));
+      const feedsNext = nextT && nextT.dir !== ((d + 2) % 4);
+      if (isRingOrBin || feedsNext) {
+        if (type === 'corner' || type === 'corner_l' || type === 'bridge_l') return (d + 3) % 4;
+        if (type === 'corner_r' || type === 'bridge_r') return (d + 1) % 4;
+        return d;
+      }
+    }
+    return null;
+  }
+
+  function raycastYardWorldPt(clientX, clientY) {
     const rect = canvas.getBoundingClientRect ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
     const w = Math.max(1, rect.width || window.innerWidth);
     const h = Math.max(1, rect.height || window.innerHeight);
     buildMode.ndc.set(((clientX - rect.left) / w) * 2 - 1, -((clientY - rect.top) / h) * 2 + 1);
     buildMode.raycaster.setFromCamera(buildMode.ndc, camera);
-    const hit = buildMode.raycaster.ray.intersectPlane(buildMode.groundPlane, buildMode.hitPt);
+    return buildMode.raycaster.ray.intersectPlane(buildMode.groundPlane, buildMode.hitPt);
+  }
+
+  function raycastYardCell(clientX, clientY) {
+    const hit = raycastYardWorldPt(clientX, clientY);
     if (!hit) return null;
     const col = Math.round((hit.x - GRID_X0) / GRID_CELL);
     const row = Math.round((hit.z - GRID_Z0) / GRID_CELL);
@@ -4412,9 +4468,10 @@
     const existingUpper = reclaim.upperTiles.get(key);
     const existingSameLayer = placingUpper ? existingUpper : existingGround;
 
-    // Left-click on an existing Bitwise Diverter (when not placing an upper bridge over it!) opens the Tile Programmer!
+    // Left-click on an existing Bitwise Diverter (when not placing an upper bridge over it!) opens the Tile Programmer & allows hold-drag spin!
     if (!isDrag && !placingUpper && existingGround && isDiverterType(existingGround.type)) {
       buildMode.inspectedCell = { col, row, layer: 'ground' };
+      buildMode.spinCell = { col, row, layer: 'ground', spun: false };
       renderInspector();
       sfxMuxClick();
       return;
@@ -4425,8 +4482,25 @@
       return;
     }
     if (!buildMode.tool || buildMode.tool === 'minion' || buildMode.tool === 'yard_forklift' || buildMode.tool === 'yard_drone') return;
-    // Skip re-placing if identical tile & direction already on that layer
-    if (existingSameLayer && existingSameLayer.type === buildMode.tool && existingSameLayer.dir === buildMode.dir) return;
+
+    // Auto-detect orientation from neighboring belts/hopper/rings unless manually rotated with R
+    if (!buildMode.manualDir) {
+      const detected = autoDetectTileDir(col, row, buildMode.tool);
+      if (detected !== null) {
+        buildMode.dir = detected;
+        updateRotateBtn();
+      }
+    }
+
+    // If clicking an identical existing tile on the same layer, still allow hold-and-drag to spin it!
+    if (existingSameLayer && existingSameLayer.type === buildMode.tool && existingSameLayer.dir === buildMode.dir) {
+      if (!isDrag) {
+        buildMode.inspectedCell = { col, row, layer: placingUpper ? 'upper' : 'ground' };
+        buildMode.spinCell = { col, row, layer: placingUpper ? 'upper' : 'ground', spun: false };
+        renderInspector();
+      }
+      return;
+    }
 
     // Auto-convert perpendicular ground straight belts into a 4-way '+' multisection intersection!
     let placeType = buildMode.tool;
@@ -4436,6 +4510,9 @@
 
     const placed = placeGridTile(col, row, placeType, buildMode.dir, null, true);
     if (placed) {
+      if (!isDrag) {
+        buildMode.spinCell = { col, row, layer: placed.upper ? 'upper' : 'ground', spun: false };
+      }
       if (isDiverterType(placed.type) || !isDrag) {
         buildMode.inspectedCell = { col, row, layer: placed.upper ? 'upper' : 'ground' };
         renderInspector();
@@ -4685,10 +4762,12 @@
   if (btnRotateTool) {
     btnRotateTool.addEventListener('click', () => {
       buildMode.dir = (buildMode.dir + 1) % 4;
+      buildMode.manualDir = true;
       updateRotateBtn();
       updateBuildGhost();
       if (buildMode.inspectedCell) {
-        const t = reclaim.gridTiles.get(gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row));
+        const inspK = gridKey(buildMode.inspectedCell.col, buildMode.inspectedCell.row);
+        const t = (buildMode.inspectedCell.layer === 'upper' ? reclaim.upperTiles.get(inspK) : reclaim.gridTiles.get(inspK)) || reclaim.gridTiles.get(inspK) || reclaim.upperTiles.get(inspK);
         if (t) {
           t.dir = (t.dir + 1) % 4;
           t.group.rotation.y = DIRS[t.dir].rotY;
@@ -5266,6 +5345,7 @@
       buildMode.dragging = true;
       buildMode.dragButton = e.button;
       buildMode.lastPaintKey = '';
+      buildMode.spinCell = null;
       if (cell) applyBuildActionAt(cell.col, cell.row, e.button, false);
       updateBuildGhost();
       return;
@@ -5306,10 +5386,58 @@
         buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz));
         return;
       }
-      const cell = raycastYardCell(e.clientX, e.clientY);
+      const hitPt = raycastYardWorldPt(e.clientX, e.clientY);
+      const cell = hitPt
+        ? (() => {
+            const c = Math.round((hitPt.x - GRID_X0) / GRID_CELL);
+            const r = Math.round((hitPt.z - GRID_Z0) / GRID_CELL);
+            return (c >= 0 && c < GRID_COLS && r >= 0 && r < GRID_ROWS) ? { col: c, row: r } : null;
+          })()
+        : null;
+
+      // Hold & Drag on a placed piece -> spin its orientation live in the drag direction!
+      if (buildMode.dragging && buildMode.dragButton === 0 && buildMode.spinCell && hitPt) {
+        const sc = buildMode.spinCell;
+        const wp = cellWorldPos(sc.col, sc.row);
+        const dx = hitPt.x - wp.x;
+        const dz = hitPt.z - wp.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist >= 0.72) {
+          const newDir = Math.abs(dx) >= Math.abs(dz) ? (dx < 0 ? 0 : 2) : (dz > 0 ? 1 : 3);
+          const map = sc.layer === 'upper' ? reclaim.upperTiles : reclaim.gridTiles;
+          const tile = map.get(gridKey(sc.col, sc.row));
+          if (tile && tile.dir !== newDir) {
+            tile.dir = newDir;
+            tile.group.rotation.y = DIRS[newDir].rotY;
+            if (tile.label) t_lbl(tile);
+            buildMode.dir = newDir;
+            buildMode.manualDir = true;
+            sc.spun = true;
+            updateRotateBtn();
+            renderInspector();
+            sfxMuxClick(tile.pos);
+          }
+        }
+        buildMode.hoverCell = cell;
+        updateBuildGhost();
+        return;
+      }
+
+      const prevHover = buildMode.hoverCell;
+      const movedCell = (!prevHover && cell) || (prevHover && cell && (prevHover.col !== cell.col || prevHover.row !== cell.row));
       buildMode.hoverCell = cell;
+      if (movedCell && cell && !buildMode.dragging) {
+        buildMode.manualDir = false;
+        const detected = autoDetectTileDir(cell.col, cell.row, buildMode.tool);
+        if (detected !== null && detected !== buildMode.dir) {
+          buildMode.dir = detected;
+          updateRotateBtn();
+        }
+      }
       updateBuildGhost();
-      if (buildMode.dragging && cell) applyBuildActionAt(cell.col, cell.row, buildMode.dragButton, true);
+      if (buildMode.dragging && cell && (buildMode.dragButton === 2 || buildMode.tool === 'demolish')) {
+        applyBuildActionAt(cell.col, cell.row, buildMode.dragButton, true);
+      }
       return;
     }
     if (!joy.active || e.pointerId !== joy.id) return;
@@ -5324,7 +5452,7 @@
   });
   function stopJoy(e) {
     if (e && buildMode.touchPts) buildMode.touchPts.delete(e.pointerId);
-    if (buildMode.dragging) { buildMode.dragging = false; buildMode.lastPaintKey = ''; }
+    if (buildMode.dragging) { buildMode.dragging = false; buildMode.lastPaintKey = ''; buildMode.spinCell = null; }
     if (!buildMode.touchPts || buildMode.touchPts.size === 0) {
       buildMode.panning = false;
       buildMode.pinchDist = 0;
@@ -7503,23 +7631,71 @@
   function updateReclaimYard(dt) {
     const bcx = bonusIsland.cx;
 
-    // 1. Continuous Auto-Feed Supply Hopper at (10,2) -> feeds directly onto Row 2 cell (9,2) moving West (dir=0)!
+    // 1. Continuous Auto-Feed Supply Hopper at (10,2) with gradual speed ramp (1.0x -> 3.2x)!
+    if (state.curIslandId === 9 || buildMode.active || reclaim.flowElapsed > 0) {
+      reclaim.flowElapsed += dt;
+    }
+    const speedMult = 1.0 + Math.min(2.2, reclaim.flowElapsed * 0.009);
+    reclaim.flowSpeedMult = speedMult;
+    const feedInterval = Math.max(0.24, 1.15 / speedMult);
+    const beltSpeed = 1.15 * Math.min(2.0, 0.85 + speedMult * 0.35);
+
     reclaim.feedTimer += dt;
-    if (reclaim.feedTimer >= 0.85 && reclaim.lineItems.length < 48 && !isCellBackedUp(9, 2, null)) {
+    if (reclaim.feedTimer >= feedInterval && reclaim.lineItems.length < 84 && !isCellBackedUp(9, 2, null)) {
       reclaim.feedTimer = 0;
       const kind = reclaim.funnelQueue.length > 0
         ? reclaim.funnelQueue.shift()
         : CONTINUOUS_STREAM_POOL[reclaim.streamIdx++ % CONTINUOUS_STREAM_POOL.length];
       if (reclaim.funnelLabel) {
         reclaim.funnelLabel.tNode.textContent = reclaim.funnelQueue.length > 0
-          ? `AUTO-FEED HOPPER (+${reclaim.funnelQueue.length} returned)`
-          : `AUTO-FEED HOPPER (LIVE FLOW)`;
+          ? `AUTO-FEED HOPPER (${speedMult.toFixed(1)}× · +${reclaim.funnelQueue.length} ret)`
+          : `AUTO-FEED HOPPER (FLOW ${speedMult.toFixed(1)}×)`;
       }
       const mesh = createBitMesh(kind);
       const startPos = cellWorldPos(10, 2);
       mesh.position.set(startPos.x - 1.8, 0.88, startPos.z);
       scene.add(mesh);
       reclaim.lineItems.push({ kind, mesh, col: 9, row: 2, dir: 0, progress: 0, stalled: false, elevated: false });
+    }
+
+    // 1b. Auto-drain any Clog Pile sitting on top of a newly placed ground belt!
+    if (reclaim.clogPiles.size > 0 && reclaim.lineItems.length < 84) {
+      const drainInterval = Math.max(0.16, 0.30 / Math.min(2.0, speedMult));
+      for (const [pKey, pile] of Array.from(reclaim.clogPiles.entries())) {
+        const underTile = reclaim.gridTiles.get(pKey);
+        if (!underTile) {
+          if (pile.label && pile.label.sNode) pile.label.sNode.textContent = 'Spilled! Connect belt or scoop!';
+          continue;
+        }
+        if (pile.label && pile.label.sNode) pile.label.sNode.textContent = 'Draining onto belt...';
+        pile.drainTimer = (pile.drainTimer || 0) + dt;
+        if (pile.drainTimer < drainInterval) continue;
+        let occupied = false;
+        for (const other of reclaim.lineItems) {
+          if (!other.elevated && other.col === pile.col && other.row === pile.row && (other.stalled || other.progress < 0.62)) {
+            occupied = true;
+            break;
+          }
+        }
+        if (occupied || reclaim.lineItems.length >= 84) continue;
+        pile.drainTimer = 0;
+        const popped = popFromClogPile(pile);
+        if (popped) {
+          const mesh = createBitMesh(popped.kind);
+          mesh.position.set(pile.pos.x, 0.88, pile.pos.z);
+          scene.add(mesh);
+          reclaim.lineItems.push({
+            kind: popped.kind,
+            mesh,
+            col: pile.col,
+            row: pile.row,
+            dir: underTile.dir,
+            progress: 0.48,
+            stalled: false,
+            elevated: false,
+          });
+        }
+      }
     }
 
     // 2. Move blocks across the 11x6 2D Conveyor Grid with REAL physical clogging & piles (NO magical teleporting!)
@@ -7640,7 +7816,7 @@
         it.stalled = true;
       } else {
         it.stalled = false;
-        it.progress += dt * 1.15;
+        it.progress += dt * beltSpeed;
       }
 
       const center = cellWorldPos(it.col, it.row);
