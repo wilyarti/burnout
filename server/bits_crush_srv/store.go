@@ -316,6 +316,15 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			INDEX idx_gc_game (game_id, completed_at DESC)
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+		`CREATE TABLE IF NOT EXISTS times_bayes (
+			user_id        INT UNSIGNED NOT NULL PRIMARY KEY,
+			payload_json   MEDIUMTEXT NOT NULL,
+			unlocked_stage TINYINT UNSIGNED NOT NULL DEFAULT 1,
+			total_attempts INT UNSIGNED NOT NULL DEFAULT 0,
+			best_score     INT UNSIGNED NOT NULL DEFAULT 0,
+			updated_at     BIGINT NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
 		`CREATE TABLE IF NOT EXISTS active_play_sessions (
 			user_id      INT UNSIGNED NOT NULL PRIMARY KEY,
 			device_id    VARCHAR(64) NOT NULL,
