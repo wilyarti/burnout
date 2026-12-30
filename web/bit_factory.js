@@ -287,6 +287,17 @@
       ],
       postAccept: ['0', '1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'],
     },
+    {
+      id: 10, badge: 'LVL 10', name: 'MEMORY WAREHOUSE', tierTag: '32 Bays × 16 Stories · Electric Forklift',
+      cx: 0, cz: 132, w: 120, d: 68, mult: 8.0,
+      floorHex: '#152033', gridHex: 'rgba(56, 189, 248, 0.22)', rimHex: 0x38bdf8,
+      desc: 'WAREHOUSE (OPEN FROM LVL 1!) · Walk South past Sorting Yard! Stand inside the Electric Reach Forklift to load & unload pallets across 32 bays × 16 stories (512 memory addresses 0x000–0x1FF).',
+      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['kb'], qty: 16, pay: 42000, title: 'MEMORY RACK: Load/Unload 16 Pallets', hint: 'Board the Electric Forklift, pick up at Receiving Dock, lift mast (Q/Z) & match 0x address!', short: '16 Address Jobs' },
+      ],
+      postAccept: ['kb', 'byte', 'vec4'],
+    },
   ];
 
   function getActiveContract(islandId) {
@@ -3003,7 +3014,7 @@
       sourceMachineId: cfg.sourceMachineId || null,
       targetMachineId: cfg.targetMachineId || null,
       altTargetMachineId: cfg.altTargetMachineId || null,
-      outItems: [], maxOut: isSimd ? 8 : 6, procTimer: 0,
+      outItems: [], maxOut: isSimd ? 24 : 16, procTimer: 0,
       inAColor: inACol, inBColor: inBCol, outColor: outCol,
       inAKind: cfg.inAKind || cfg.inKind || null,
       inBKind: cfg.inBKind || cfg.inAKind || cfg.inKind || null,
@@ -5675,7 +5686,13 @@
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     ensureAudio();
+    if (e.code === 'KeyE' && typeof wh !== 'undefined' && wh && wh.forklift && wh.forklift.piloted) { ejectWarehouseForklift(); return; }
     if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted || (reclaim.loader && reclaim.loader.piloted) || (reclaim.dozer && reclaim.dozer.piloted))) ejectActiveVehicle();
+    if (e.code === 'Space' && !buildMode.active && typeof wh !== 'undefined' && wh && wh.forklift && wh.forklift.piloted) {
+      e.preventDefault();
+      triggerWarehouseAction();
+      return;
+    }
     if (e.code === 'Space' && !buildMode.active && ((reclaim.loader && reclaim.loader.piloted) || (reclaim.dozer && reclaim.dozer.piloted))) {
       e.preventDefault();
       triggerYardVehicleAction();
@@ -6294,7 +6311,7 @@
         if (!isPlayer) {
           if (sp.islandId !== actor.islandId) continue;
           const dockWants = botWantList.includes(sp.kind);
-          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type, m)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null)));
+          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type, m)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 16 : (m.slotA === null || m.slotB === null)));
           if (!dockWants && !machineNeeds) continue;
         }
         if (dist2D(actor.pos, { x: sp.pos.x + 1.15, z: sp.pos.z }) < 1.7 + reachBonus && sp.items.length > 0) {
@@ -6465,11 +6482,11 @@
       }
 
       if (m.inPos) {
-        if (canDrop && actor.stack.length > 0 && m.inQueue.length < 6 && dist2D(actor.pos, m.inPos) < 1.45 + reachBonus) {
+        if (canDrop && actor.stack.length > 0 && m.inQueue.length < 24 && dist2D(actor.pos, m.inPos) < 1.45 + reachBonus) {
           const popped = popFromStack(actor, filterFn);
           if (popped) {
             const fly = createBitMesh(popped.kind);
-            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); m.inQueue.push(popped.kind); });
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); if (coop.room && coop.connected) { coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'q', itemKind: popped.kind }); } else { m.inQueue.push(popped.kind); } });
             if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.14; } else actor.cooldown = 0.2;
           }
         }
@@ -6478,7 +6495,7 @@
           if (m.slotA === null && dist2D(actor.pos, m.inAPos) < 1.35 + reachBonus) {
             const popped = popFromStack(actor, filterFn);
             if (popped) {
-              m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`; if (coop.room && coop.connected) coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'a', itemKind: popped.kind });
               const fly = createBitMesh(popped.kind);
               launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.85, m.inAPos.z), 0.19, 1.25, () => scene.remove(fly));
               if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
@@ -6486,7 +6503,7 @@
           } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.35 + reachBonus) {
             const popped = popFromStack(actor, filterFn);
             if (popped) {
-              m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`; if (coop.room && coop.connected) coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'b', itemKind: popped.kind });
               const fly = createBitMesh(popped.kind);
               launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.85, m.inBPos.z), 0.19, 1.25, () => scene.remove(fly));
               if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
@@ -6500,7 +6517,11 @@
           const outFilter = isPlayer
             ? null
             : (o) => botWantList.includes(o.kind) || botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type, dm)(o) && (dm.inPos ? dm.inQueue.length < 4 : (dm.slotA === null || dm.slotB === null)));
-          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
+          if (isPlayer && coop.room && coop.connected && m.outItems.length > 0) {
+            const topItem = m.outItems[m.outItems.length - 1];
+            coopSend({ kind: 'machine_take', id: m.id, itemKind: topItem.kind, reqId: String(Date.now()) });
+            actor.pickupCooldown = 0.18;
+          } else if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
             if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
           }
         }
@@ -6567,7 +6588,7 @@
      FLEET AI (MINIONS, FORKLIFTS, DRONES), CONVEYORS & GANTRY CRANES
      ========================================================================= */
   function machineHasOpenSlot(m) {
-    return m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null);
+    return m.inPos ? m.inQueue.length < 16 : (m.slotA === null || m.slotB === null);
   }
 
   function pickBotTarget(b) {
@@ -6589,7 +6610,7 @@
     for (const m of localMachines) {
       const f = machineInputFilter(m.type, m);
       if (b.stack.some(f)) {
-        if (m.inPos && m.inQueue.length < 4) return m.inPos;
+        if (m.inPos && m.inQueue.length < 16) return m.inPos;
         if (!m.inPos && m.slotA === null) return m.inAPos;
         if (!m.inPos && m.slotB === null) return m.inBPos;
       }
@@ -6778,7 +6799,7 @@
           scene.remove(it.mesh);
           c.items.splice(i, 1);
           if (dstM) {
-            if (dstM.inPos && dstM.inQueue.length < 6) {
+            if (dstM.inPos && dstM.inQueue.length < 24) {
               dstM.inQueue.push(it.kind);
             } else if (!dstM.inPos) {
               if (dstM.slotA === null) { dstM.slotA = it.kind; dstM.labelA.sNode.textContent = `Loaded: ${BIT_DEF[it.kind].label}`; }
@@ -6902,6 +6923,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 10) * 0.22;
         if (m.procTimer >= 0.45) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const b = bitVal(m.inQueue.shift());
           pushOutputTray(m.outItems, b === 0 ? 'not1' : 'not0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           sfxGateOk(m.pos);
@@ -6912,6 +6938,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a & b;
@@ -6927,6 +6958,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a ^ b;
@@ -6940,6 +6976,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const sum = a + b;
@@ -7007,7 +7048,7 @@
                 else if (alt.slotB === null) { alt.slotB = pkgKind; alt.labelB.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`; }
               });
               spawnFloatText(new THREE.Vector3(m.pos.x, 2.7, m.pos.z), `FLUNG ${BIT_DEF[pkgKind].label} → MUX!`, '#fde047');
-            } else if (tgt && tgt.inQueue.length < 6) {
+            } else if (tgt && tgt.inQueue.length < 24) {
               const fly = createBitMesh(pkgKind);
               const isLoop = m.type === 'loop';
               launchFlyItem(fly, launchFrom, new THREE.Vector3(tgt.pos.x, 1.4, tgt.pos.z), isLoop ? 0.8 : 0.65, isLoop ? 6.8 : 5.8, () => {
@@ -7530,7 +7571,7 @@
             m.beaconGlow.sprite.scale.set(bs, bs, 1);
           }
           const hasReadyTarget = m.outItems.some((o) => o.ready && activeC.accept.includes(o.kind));
-          setPadHighlight(m.inPad, m.inQueue.length < 3);
+          setPadHighlight(m.inPad, m.inQueue.length < 16);
           setPadHighlight(m.inAPad, m.slotA === null);
           setPadHighlight(m.inBPad, m.slotB === null);
           setPadHighlight(m.simdFeedPad, m.simdLanes.some((x) => x === null));
@@ -7707,6 +7748,7 @@
       if (!reclaim.pileSeeded) seedGiantPile();
       updateReclaimYard(dt);
     }
+    if (typeof updateMemoryWarehouse === 'function') updateMemoryWarehouse(dt);
     updateCoopMultiplayer(dt);
     autoSaveTimer += dt;
     if (autoSaveTimer >= 8.0) {
@@ -9774,11 +9816,9 @@
     }
     applyWorkerCounts(MAX_YARD_MINIONS, MAX_YARD_FORKLIFTS, MAX_YARD_DRONES);
     saveSortingYardMap();
-    if (coop.room) {
+    if (coop.room || coop.isCoopSession) {
       coopSend({ kind: 'yard_clear' });
-      for (const rec of ground) {
-        coopSend({ kind: 'tile_place', col: rec.c, row: rec.r, type: rec.t, dir: rec.d, rule: rec.rule || null });
-      }
+      coopSend(buildCoopSnapshot());
       coopBroadcastWorkers();
     }
     renderBuilderUI();
@@ -10021,6 +10061,40 @@
     };
   }
 
+
+  function applyServerMachineState(ms) {
+    if (!ms || !ms.id) return;
+    const m = machines.find((x) => x.id === ms.id);
+    if (!m) return;
+    if (Array.isArray(ms.inQueue)) m.inQueue = ms.inQueue.slice();
+    else m.inQueue = [];
+    m.slotA = ms.slotA || null;
+    m.slotB = ms.slotB || null;
+    if (m.labelA && m.labelA.sNode) m.labelA.sNode.textContent = m.slotA && BIT_DEF[m.slotA] ? `Loaded: ${BIT_DEF[m.slotA].label}` : 'Empty';
+    if (m.labelB && m.labelB.sNode) m.labelB.sNode.textContent = m.slotB && BIT_DEF[m.slotB] ? `Loaded: ${BIT_DEF[m.slotB].label}` : 'Empty';
+    if (Array.isArray(m.outItems)) {
+      const want = Array.isArray(ms.out) ? ms.out : [];
+      const same = m.outItems.length === want.length && m.outItems.every((it, i) => it.kind === want[i]);
+      if (!same) {
+        while (m.outItems.length) {
+          const old = m.outItems.pop();
+          if (old && old.mesh) scene.remove(old.mesh);
+        }
+        want.forEach((kind, idx) => {
+          if (!BIT_DEF[kind]) return;
+          const mesh = createBitMesh(kind);
+          const sc = BIT_DEF[kind].scale || 1;
+          const ox = (idx % 2 === 0 ? -0.34 : 0.34);
+          const oz = (Math.floor(idx / 2) % 2 === 0 ? -0.28 : 0.28);
+          const oy = 0.28 * sc + Math.floor(idx / 4) * 0.56 * sc;
+          mesh.position.set(m.outPos.x + ox, oy, m.outPos.z + oz);
+          scene.add(mesh);
+          m.outItems.push({ kind, mesh });
+        });
+      }
+    }
+  }
+
   function applyCoopSnapshot(snap, fromLocalSave = false) {
     if (!snap) return;
     // 1. Hydrate shared Co-Op account (cash, islands, contracts, unlocked pads, discovered rules)
@@ -10095,6 +10169,9 @@
     if (!fromLocalSave) {
       coopRoomHydrated = true;
       saveCoopRoomState(true);
+    }
+    if (snap.machines && typeof snap.machines === 'object') {
+      Object.values(snap.machines).forEach((ms) => applyServerMachineState(ms));
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
     if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
@@ -10328,6 +10405,23 @@
         Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
         Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
         saveSortingYardMap();
+        break;
+      }
+      case 'machine_state': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
+        if (msg.machine) applyServerMachineState(msg.machine);
+        break;
+      }
+      case 'machine_take_ok': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
+        if (msg.itemKind && BIT_DEF[msg.itemKind]) {
+          const mesh = createBitMesh(msg.itemKind);
+          scene.add(mesh);
+          player.stack.push({ kind: msg.itemKind, mesh });
+          if (typeof updatePlayerStackVisuals === 'function') updatePlayerStackVisuals();
+          sfxPickup();
+          updateHUD();
+        }
         break;
       }
       case 'worker_sync': {
@@ -10734,5 +10828,596 @@
   updateGoal();
   if (animId) cancelAnimationFrame(animId);
   lastTime = performance.now();
+
+  /* =========================================================================
+     LVL 10: MEMORY WAREHOUSE — 32 Bays × 16 Stories (512 Memory Addresses)
+     Stand-up Electric Reach Forklift + Addressable Load/Unload Indicators
+     ========================================================================= */
+  const whIsland = ISLANDS[10];
+  const WH_BAYS = 32;
+  const WH_STORIES = 16;
+  const WH_SLOTS = WH_BAYS * WH_STORIES; // 512 addresses: 0x000..0x1FF
+  const WH_STORY_H = 1.48;
+  const WH_BASE_Y = 0.85;
+  const WH_BAY_SPACING = 6.0;
+  const WH_AISLE_Z = whIsland.cz; // 132
+  const WH_NORTH_Z = whIsland.cz - 16.5; // Bays 00..15 facing South (+Z)
+  const WH_SOUTH_Z = whIsland.cz + 16.5; // Bays 16..31 facing North (-Z)
+  const WH_START_X = -45.0;
+  const WH_RECV_POS = new THREE.Vector3(-52.0, 0, WH_AISLE_Z);
+  const WH_SHIP_POS = new THREE.Vector3(52.0, 0, WH_AISLE_Z);
+
+  const whBridge = createBridgeObject({ x1: 0, z1: 84, x2: 0, z2: 98, colorHex: 0x38bdf8 });
+  whBridge.open = true;
+  whBridge.opening = false;
+  whBridge.planks.forEach((p) => { p.group.visible = true; p.group.scale.setScalar(1); p.t = 1; });
+  addWalkRect(whBridge.walkRect.minX, whBridge.walkRect.maxX, whBridge.walkRect.minZ, whBridge.walkRect.maxZ);
+
+  function whFmtAddr(bay, story) {
+    const addr = ((bay & 0x1F) << 4) | (story & 0x0F);
+    return `0x${addr.toString(16).toUpperCase().padStart(3, '0')}`;
+  }
+
+  function whSlotPos(bay, story) {
+    const isSouth = bay >= 16;
+    const col = isSouth ? (bay - 16) : bay;
+    const x = WH_START_X + col * WH_BAY_SPACING;
+    const z = isSouth ? WH_SOUTH_Z : WH_NORTH_Z;
+    const y = WH_BASE_Y + story * WH_STORY_H;
+    return { x, y, z, faceDir: isSouth ? -1 : 1 };
+  }
+
+  const wh = {
+    slots: new Uint8Array(WH_SLOTS), // 0=empty, 1=loaded(green), 2=needs_load(amber), 3=needs_unload(cyan)
+    bayIndicators: [],
+    activeJobs: [], // array of { bay, story, kind: 'load'|'unload', addr }
+    currentJob: null,
+    jobsDone: 0,
+    carrying: null,
+    slotMesh: null,
+    beaconPulse: 0,
+    forklift: null,
+    hudEl: null,
+    hudEls: null,
+    jobLabel: null,
+    recvStack: null,
+    shipPad: null,
+    targetBeacon: null,
+    ejectCooldown: 0,
+    liftBtnDir: 0,
+  };
+
+  function buildWarehouseRackAndDocks() {
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.65 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.4, metalness: 0.5, emissive: 0x0369a1, emissiveIntensity: 0.25 });
+    const totalH = WH_BASE_Y + WH_STORIES * WH_STORY_H + 0.8;
+
+    const postGeo = new THREE.BoxGeometry(0.32, totalH, 0.32);
+    const postMesh = new THREE.InstancedMesh(postGeo, frameMat, 17 * 4);
+    const dummy = new THREE.Object3D();
+    let pi = 0;
+    for (const rowZ of [WH_NORTH_Z, WH_SOUTH_Z]) {
+      for (let i = 0; i <= 16; i++) {
+        const px = WH_START_X - WH_BAY_SPACING * 0.5 + i * WH_BAY_SPACING;
+        for (const dz of [-1.85, 1.85]) {
+          dummy.position.set(px, totalH * 0.5, rowZ + dz);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          postMesh.setMatrixAt(pi++, dummy.matrix);
+        }
+      }
+    }
+    postMesh.instanceMatrix.needsUpdate = true;
+    scene.add(postMesh);
+
+    const rowLen = 16 * WH_BAY_SPACING;
+    const beamGeo = new THREE.BoxGeometry(rowLen, 0.14, 0.18);
+    const beamMesh = new THREE.InstancedMesh(beamGeo, railMat, WH_STORIES * 4);
+    let bi = 0;
+    for (const rowZ of [WH_NORTH_Z, WH_SOUTH_Z]) {
+      for (let s = 0; s < WH_STORIES; s++) {
+        const by = WH_BASE_Y + s * WH_STORY_H - 0.5;
+        for (const dz of [-1.85, 1.85]) {
+          dummy.position.set(WH_START_X + 7.5 * WH_BAY_SPACING, by, rowZ + dz);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          beamMesh.setMatrixAt(bi++, dummy.matrix);
+        }
+      }
+    }
+    beamMesh.instanceMatrix.needsUpdate = true;
+    scene.add(beamMesh);
+
+    const slotGeo = new THREE.BoxGeometry(3.5, 0.88, 2.7);
+    const slotMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.18 });
+    wh.slotMesh = new THREE.InstancedMesh(slotGeo, slotMat, WH_SLOTS);
+    wh.slotMesh.instanceMatrix.needsUpdate = true;
+    scene.add(wh.slotMesh);
+
+    const stripGeo = new THREE.BoxGeometry(0.28, totalH, 0.22);
+    for (let b = 0; b < WH_BAYS; b++) {
+      const sp = whSlotPos(b, 0);
+      const smat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x000000, emissiveIntensity: 0.9, roughness: 0.2 });
+      const strip = new THREE.Mesh(stripGeo, smat);
+      strip.position.set(sp.x - 2.45, totalH * 0.5, sp.z + sp.faceDir * 2.05);
+      scene.add(strip);
+      wh.bayIndicators.push(strip);
+    }
+
+    const tBeaconGeo = new THREE.BoxGeometry(4.2, 1.28, 3.25);
+    const tBeaconMat = new THREE.MeshBasicMaterial({ color: 0xfacc15, wireframe: true, transparent: true, opacity: 0.95 });
+    wh.targetBeacon = new THREE.Mesh(tBeaconGeo, tBeaconMat);
+    wh.targetBeacon.visible = false;
+    scene.add(wh.targetBeacon);
+
+    const recvGeo = new THREE.CylinderGeometry(3.1, 3.4, 0.25, 24);
+    const recvPad = new THREE.Mesh(recvGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.45 }));
+    recvPad.position.set(WH_RECV_POS.x, 0.14, WH_RECV_POS.z);
+    scene.add(recvPad);
+    makeWorldLabel(new THREE.Vector3(WH_RECV_POS.x, 3.2, WH_RECV_POS.z), 'RECEIVING DOCK', 'Drive here & [SPACE] Load Pallet', '#facc15');
+
+    wh.recvStack = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.1, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.5, roughness: 0.3 })
+    );
+    wh.recvStack.position.set(WH_RECV_POS.x, 0.85, WH_RECV_POS.z);
+    scene.add(wh.recvStack);
+
+    const shipPad = new THREE.Mesh(recvGeo, new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.45 }));
+    shipPad.position.set(WH_SHIP_POS.x, 0.14, WH_SHIP_POS.z);
+    scene.add(shipPad);
+    wh.shipPad = shipPad;
+    makeWorldLabel(new THREE.Vector3(WH_SHIP_POS.x, 3.2, WH_SHIP_POS.z), 'SHIPPING DOCK', '[SPACE] Drop Unloaded Pallet', '#34d399');
+
+    const laneMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
+    const lane = new THREE.Mesh(new THREE.PlaneGeometry(98, 0.35), laneMat);
+    lane.rotation.x = -Math.PI / 2;
+    lane.position.set(0, 0.04, WH_AISLE_Z);
+    scene.add(lane);
+  }
+
+  function buildElectricForklift() {
+    const root = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.3, metalness: 0.25 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.65 });
+    const elecMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.35, metalness: 0.8 });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 2.1), bodyMat);
+    base.position.set(-0.35, 0.68, 0);
+    root.add(base);
+
+    for (const sz of [-1.07, 1.07]) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 0.06), elecMat);
+      strip.position.set(-0.35, 0.68, sz);
+      root.add(strip);
+    }
+
+    const floorPlate = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 1.85), darkMat);
+    floorPlate.position.set(-1.15, 0.35, 0);
+    root.add(floorPlate);
+    const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.15, 1.4), darkMat);
+    consoleBox.position.set(-0.22, 1.38, 0);
+    root.add(consoleBox);
+
+    for (const px of [-1.62, -0.15]) {
+      for (const pz of [-0.92, 0.92]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.85, 0.12), darkMat);
+        post.position.set(px, 2.35, pz);
+        root.add(post);
+      }
+    }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 2.02), darkMat);
+    roof.position.set(-0.88, 3.78, 0);
+    root.add(roof);
+
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.22, 0.32, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.5 })
+    );
+    beacon.position.set(-0.88, 4.0, 0);
+    root.add(beacon);
+
+    const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 16);
+    wheelGeo.rotateX(Math.PI / 2);
+    for (const [wx, wz] of [[-1.25, -1.0], [-1.25, 1.0], [0.75, -0.95], [0.75, 0.95]]) {
+      const w = new THREE.Mesh(wheelGeo, darkMat);
+      w.position.set(wx, 0.38, wz);
+      root.add(w);
+    }
+
+    const mastOuter = new THREE.Group();
+    for (const mz of [-0.55, 0.55]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.2, 0.18), darkMat);
+      rail.position.set(1.08, 2.8, mz);
+      mastOuter.add(rail);
+    }
+    root.add(mastOuter);
+
+    const mastInner = new THREE.Group();
+    for (const mz of [-0.42, 0.42]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.0, 0.14), steelMat);
+      rail.position.set(1.12, 0.5, mz);
+      mastInner.add(rail);
+    }
+    root.add(mastInner);
+
+    const carriage = new THREE.Group();
+    carriage.position.set(1.22, WH_BASE_Y, 0);
+    const backplate = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.15, 1.55), steelMat);
+    backplate.position.set(0, 0.35, 0);
+    carriage.add(backplate);
+    for (const fz of [-0.46, 0.46]) {
+      const fork = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.08, 0.18), steelMat);
+      fork.position.set(1.08, -0.18, fz);
+      carriage.add(fork);
+    }
+    const carryPallet = new THREE.Mesh(
+      new THREE.BoxGeometry(2.0, 0.86, 1.65),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.55, roughness: 0.3 })
+    );
+    carryPallet.position.set(1.25, 0.3, 0);
+    carryPallet.visible = false;
+    carriage.add(carryPallet);
+    root.add(carriage);
+
+    const pos = new THREE.Vector3(-36.0, 0, WH_AISLE_Z);
+    root.position.copy(pos);
+    scene.add(root);
+
+    const label = makeWorldLabel(new THREE.Vector3(pos.x, 4.8, pos.z), '⚡ ELECTRIC FORKLIFT', 'Walk up to stand inside! [Q/Z] Mast · [SPACE] Load', '#38bdf8');
+    wh.forklift = {
+      root, pos, rotY: 0, speed: 0,
+      piloted: false,
+      liftY: WH_BASE_Y,
+      mastInner, carriage, carryPallet, beacon, label,
+    };
+  }
+
+  function buildWarehouseHUD() {
+    const hud = document.createElement('div');
+    hud.id = 'wh-hud';
+    hud.className = 'wh-hud';
+    hud.hidden = true;
+
+    const jobPill = document.createElement('span');
+    jobPill.className = 'wh-pill is-load';
+    const jobLbl = document.createElement('strong');
+    jobLbl.textContent = 'LOAD 0x000';
+    jobPill.appendChild(jobLbl);
+
+    const mastPill = document.createElement('span');
+    mastPill.className = 'wh-pill';
+    const mastLbl = document.createElement('strong');
+    mastLbl.textContent = 'MAST L00';
+    mastPill.appendChild(mastLbl);
+
+    const progPill = document.createElement('span');
+    progPill.className = 'wh-pill';
+    const progLbl = document.createElement('strong');
+    progLbl.textContent = '0 / 512';
+    progPill.appendChild(progLbl);
+
+    const btnUp = document.createElement('button');
+    btnUp.type = 'button';
+    btnUp.className = 'wh-btn';
+    btnUp.textContent = '▲ LIFT [Q]';
+    btnUp.addEventListener('pointerdown', () => { wh.liftBtnDir = 1; });
+    btnUp.addEventListener('pointerup', () => { wh.liftBtnDir = 0; });
+    btnUp.addEventListener('pointerleave', () => { wh.liftBtnDir = 0; });
+
+    const btnDn = document.createElement('button');
+    btnDn.type = 'button';
+    btnDn.className = 'wh-btn';
+    btnDn.textContent = '▼ DROP [Z]';
+    btnDn.addEventListener('pointerdown', () => { wh.liftBtnDir = -1; });
+    btnDn.addEventListener('pointerup', () => { wh.liftBtnDir = 0; });
+    btnDn.addEventListener('pointerleave', () => { wh.liftBtnDir = 0; });
+
+    const btnAct = document.createElement('button');
+    btnAct.type = 'button';
+    btnAct.className = 'wh-btn is-action';
+    btnAct.textContent = 'SPACE · LOAD';
+    btnAct.addEventListener('click', triggerWarehouseAction);
+
+    const btnExit = document.createElement('button');
+    btnExit.type = 'button';
+    btnExit.className = 'wh-btn is-exit';
+    btnExit.textContent = 'E · EXIT';
+    btnExit.addEventListener('click', ejectWarehouseForklift);
+
+    hud.append(jobPill, mastPill, progPill, btnUp, btnDn, btnAct, btnExit);
+    document.body.appendChild(hud);
+    wh.hudEl = hud;
+    wh.hudEls = { jobPill, jobLbl, mastLbl, progLbl, btnAct };
+  }
+
+  function whRefreshSlotsVisual() {
+    if (!wh.slotMesh) return;
+    const dummy = new THREE.Object3D();
+    const cEmpty = new THREE.Color(0x1e293b);
+    const cLoaded = new THREE.Color(0x10b981);
+    const cLoadReq = new THREE.Color(0xfacc15);
+    const cUnloadReq = new THREE.Color(0x38bdf8);
+
+    const bayNeedsLoad = new Uint8Array(WH_BAYS);
+    const bayNeedsUnload = new Uint8Array(WH_BAYS);
+    let loadedCount = 0;
+
+    for (let b = 0; b < WH_BAYS; b++) {
+      for (let s = 0; s < WH_STORIES; s++) {
+        const idx = b * WH_STORIES + s;
+        const st = wh.slots[idx];
+        const p = whSlotPos(b, s);
+        dummy.position.set(p.x, p.y, p.z);
+        if (st === 0) {
+          dummy.scale.set(0.95, 0.14, 0.95);
+          wh.slotMesh.setColorAt(idx, cEmpty);
+        } else if (st === 1) {
+          loadedCount++;
+          dummy.scale.set(1, 1, 1);
+          wh.slotMesh.setColorAt(idx, cLoaded);
+        } else if (st === 2) {
+          bayNeedsLoad[b] = 1;
+          dummy.scale.set(0.92, 0.42, 0.92);
+          wh.slotMesh.setColorAt(idx, cLoadReq);
+        } else {
+          bayNeedsUnload[b] = 1;
+          loadedCount++;
+          dummy.scale.set(1, 1, 1);
+          wh.slotMesh.setColorAt(idx, cUnloadReq);
+        }
+        dummy.updateMatrix();
+        wh.slotMesh.setMatrixAt(idx, dummy.matrix);
+      }
+    }
+    wh.slotMesh.instanceMatrix.needsUpdate = true;
+    if (wh.slotMesh.instanceColor) wh.slotMesh.instanceColor.needsUpdate = true;
+
+    for (let b = 0; b < WH_BAYS; b++) {
+      const strip = wh.bayIndicators[b];
+      if (!strip) continue;
+      if (wh.currentJob && wh.currentJob.bay === b) {
+        strip.material.color.setHex(wh.currentJob.kind === 'load' ? 0xfacc15 : 0x38bdf8);
+        strip.material.emissive.setHex(wh.currentJob.kind === 'load' ? 0xf59e0b : 0x0284c7);
+        strip.material.emissiveIntensity = 1.65;
+      } else if (bayNeedsLoad[b]) {
+        strip.material.color.setHex(0xfacc15);
+        strip.material.emissive.setHex(0xb45309);
+        strip.material.emissiveIntensity = 0.85;
+      } else if (bayNeedsUnload[b]) {
+        strip.material.color.setHex(0x38bdf8);
+        strip.material.emissive.setHex(0x0369a1);
+        strip.material.emissiveIntensity = 0.85;
+      } else {
+        strip.material.color.setHex(0x0f172a);
+        strip.material.emissive.setHex(0x064e3b);
+        strip.material.emissiveIntensity = 0.25;
+      }
+    }
+
+    if (wh.hudEls) {
+      wh.hudEls.progLbl.textContent = `${loadedCount} / ${WH_SLOTS}`;
+    }
+  }
+
+  function whPickNextJob() {
+    if (wh.activeJobs.length === 0) {
+      for (let i = 0; i < 12; i++) {
+        const bay = Math.floor(Math.random() * WH_BAYS);
+        const story = Math.floor(Math.random() * WH_STORIES);
+        const idx = bay * WH_STORIES + story;
+        if (wh.slots[idx] === 0) {
+          wh.slots[idx] = 2;
+          wh.activeJobs.push({ bay, story, kind: 'load', addr: whFmtAddr(bay, story) });
+        } else if (wh.slots[idx] === 1) {
+          wh.slots[idx] = 3;
+          wh.activeJobs.push({ bay, story, kind: 'unload', addr: whFmtAddr(bay, story) });
+        }
+      }
+    }
+    wh.currentJob = wh.activeJobs[0] || null;
+    if (wh.currentJob && wh.targetBeacon) {
+      const p = whSlotPos(wh.currentJob.bay, wh.currentJob.story);
+      wh.targetBeacon.position.set(p.x, p.y, p.z);
+      wh.targetBeacon.material.color.setHex(wh.currentJob.kind === 'load' ? 0xfacc15 : 0x38bdf8);
+      wh.targetBeacon.visible = true;
+      if (wh.jobLabel) {
+        wh.jobLabel.pos.set(p.x, p.y + 1.6, p.z + p.faceDir * 2.0);
+        wh.jobLabel.tNode.textContent = `${wh.currentJob.kind === 'load' ? 'LOAD' : 'UNLOAD'} ${wh.currentJob.addr}`;
+        wh.jobLabel.sNode.textContent = `Bay ${String(wh.currentJob.bay).padStart(2, '0')} · Story L${String(wh.currentJob.story).padStart(2, '0')}`;
+      } else {
+        wh.jobLabel = makeWorldLabel(
+          new THREE.Vector3(p.x, p.y + 1.6, p.z + p.faceDir * 2.0),
+          `${wh.currentJob.kind === 'load' ? 'LOAD' : 'UNLOAD'} ${wh.currentJob.addr}`,
+          `Bay ${String(wh.currentJob.bay).padStart(2, '0')} · Story L${String(wh.currentJob.story).padStart(2, '0')}`,
+          wh.currentJob.kind === 'load' ? '#facc15' : '#38bdf8'
+        );
+      }
+    }
+    whRefreshSlotsVisual();
+  }
+
+  function ejectWarehouseForklift() {
+    if (!wh.forklift || !wh.forklift.piloted) return;
+    wh.forklift.piloted = false;
+    wh.ejectCooldown = 1.6;
+    player.pos.set(wh.forklift.pos.x - 2.6, 0, wh.forklift.pos.z);
+    if (wh.hudEl) wh.hudEl.hidden = true;
+    spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), 'EXITED FORKLIFT', '#94a3b8');
+    updateHUD();
+  }
+
+  function triggerWarehouseAction() {
+    const fl = wh.forklift;
+    if (!fl || !fl.piloted) return;
+    const job = wh.currentJob;
+    if (!job) { whPickNextJob(); return; }
+    const mastStory = Math.max(0, Math.min(WH_STORIES - 1, Math.round((fl.liftY - WH_BASE_Y) / WH_STORY_H)));
+
+    if (job.kind === 'load') {
+      if (!wh.carrying) {
+        if (fl.pos.distanceTo(WH_RECV_POS) < 9.0) {
+          wh.carrying = job;
+          fl.carryPallet.visible = true;
+          fl.carryPallet.material.color.setHex(0xfacc15);
+          sfxUnlock();
+          spawnFloatText(new THREE.Vector3(fl.pos.x, 4.2, fl.pos.z), `PICKED UP → ${job.addr} (B${String(job.bay).padStart(2, '0')} L${String(job.story).padStart(2, '0')})`, '#facc15');
+        } else {
+          sfxGateZero();
+          spawnFloatText(new THREE.Vector3(fl.pos.x, 4.0, fl.pos.z), 'Drive to RECEIVING DOCK (West)!', '#f87171');
+        }
+        return;
+      }
+      const sp = whSlotPos(job.bay, job.story);
+      const dx = Math.abs(fl.pos.x - sp.x);
+      const dz = Math.abs(fl.pos.z - sp.z);
+      if (dx < 4.5 && dz < 19.5 && Math.abs(mastStory - job.story) <= 1) {
+        wh.slots[job.bay * WH_STORIES + job.story] = 1;
+        wh.carrying = null;
+        fl.carryPallet.visible = false;
+        wh.activeJobs.shift();
+        wh.jobsDone++;
+        ISLANDS[10].contractProg = Math.min(16, wh.jobsDone);
+        state.cash += 2600;
+        state.totalEarned += 2600;
+        sfxGateOk(fl.pos);
+        spawnFloatText(new THREE.Vector3(sp.x, sp.y + 1.5, sp.z), `✓ STORED ${job.addr} +$2,600`, '#34d399');
+        whPickNextJob();
+        updateHUD();
+      } else {
+        sfxGateZero();
+        spawnFloatText(new THREE.Vector3(fl.pos.x, 4.0, fl.pos.z), `Align Bay ${String(job.bay).padStart(2, '0')} & Mast L${String(job.story).padStart(2, '0')}!`, '#f87171');
+      }
+      return;
+    }
+
+    if (!wh.carrying) {
+      const sp = whSlotPos(job.bay, job.story);
+      const dx = Math.abs(fl.pos.x - sp.x);
+      const dz = Math.abs(fl.pos.z - sp.z);
+      if (dx < 4.5 && dz < 19.5 && Math.abs(mastStory - job.story) <= 1) {
+        wh.slots[job.bay * WH_STORIES + job.story] = 0;
+        wh.carrying = job;
+        fl.carryPallet.visible = true;
+        fl.carryPallet.material.color.setHex(0x38bdf8);
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(fl.pos.x, 4.2, fl.pos.z), `PULLED ${job.addr} → SHIPPING DOCK (East)`, '#38bdf8');
+        whRefreshSlotsVisual();
+      } else {
+        sfxGateZero();
+        spawnFloatText(new THREE.Vector3(fl.pos.x, 4.0, fl.pos.z), `Pull Bay ${String(job.bay).padStart(2, '0')} · L${String(job.story).padStart(2, '0')}!`, '#f87171');
+      }
+    } else if (fl.pos.distanceTo(WH_SHIP_POS) < 9.0) {
+      wh.carrying = null;
+      fl.carryPallet.visible = false;
+      wh.activeJobs.shift();
+      wh.jobsDone++;
+      ISLANDS[10].contractProg = Math.min(16, wh.jobsDone);
+      state.cash += 3000;
+      state.totalEarned += 3000;
+      sfxGateOk(fl.pos);
+      spawnFloatText(new THREE.Vector3(WH_SHIP_POS.x, 3.6, WH_SHIP_POS.z), `✓ SHIPPED ${job.addr} +$3,000`, '#34d399');
+      whPickNextJob();
+      updateHUD();
+    } else {
+      sfxGateZero();
+      spawnFloatText(new THREE.Vector3(fl.pos.x, 4.0, fl.pos.z), 'Deliver to SHIPPING DOCK (East)!', '#f87171');
+    }
+  }
+
+  function initMemoryWarehouse() {
+    for (let i = 0; i < WH_SLOTS; i++) {
+      if (Math.random() < 0.22) wh.slots[i] = 1;
+    }
+    buildWarehouseRackAndDocks();
+    buildElectricForklift();
+    buildWarehouseHUD();
+    whPickNextJob();
+  }
+
+  function updateMemoryWarehouse(dt) {
+    const fl = wh.forklift;
+    if (!fl) return;
+    wh.ejectCooldown = Math.max(0, wh.ejectCooldown - dt);
+    wh.beaconPulse += dt * 4.5;
+
+    if (wh.targetBeacon && wh.targetBeacon.visible) {
+      const s = 1.0 + Math.sin(wh.beaconPulse) * 0.055;
+      wh.targetBeacon.scale.set(s, s, s);
+    }
+    if (wh.recvStack) {
+      wh.recvStack.rotation.y += dt * 0.6;
+      wh.recvStack.visible = !wh.carrying && !!(wh.currentJob && wh.currentJob.kind === 'load');
+    }
+    fl.beacon.rotation.y += dt * 3.0;
+
+    if (!fl.piloted && wh.ejectCooldown <= 0 && !mech.piloted && !titan.piloted && !stacker.piloted && !(reclaim.loader && reclaim.loader.piloted) && !(reclaim.dozer && reclaim.dozer.piloted)) {
+      if (player.pos.distanceTo(fl.pos) < 3.0) {
+        fl.piloted = true;
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(fl.pos.x, 4.6, fl.pos.z), '⚡ STANDING IN ELECTRIC FORKLIFT!', '#38bdf8');
+      }
+    }
+
+    if (fl.piloted) {
+      let ix = 0, iz = 0;
+      if (keys.KeyW || keys.ArrowUp) iz -= 1;
+      if (keys.KeyS || keys.ArrowDown) iz += 1;
+      if (keys.KeyA || keys.ArrowLeft) ix -= 1;
+      if (keys.KeyD || keys.ArrowRight) ix += 1;
+      if (ix !== 0 || iz !== 0) {
+        const len = Math.hypot(ix, iz);
+        ix /= len; iz /= len;
+        const speed = 17.5;
+        fl.pos.x = Math.max(-56, Math.min(56, fl.pos.x + ix * speed * dt));
+        fl.pos.z = Math.max(WH_NORTH_Z + 4.0, Math.min(WH_SOUTH_Z - 4.0, fl.pos.z + iz * speed * dt));
+        fl.rotY = Math.atan2(-iz, ix);
+      }
+      fl.root.position.copy(fl.pos);
+      fl.root.rotation.y = fl.rotY;
+
+      const backOffset = 1.15;
+      player.pos.set(
+        fl.pos.x - Math.cos(fl.rotY) * backOffset,
+        0.42,
+        fl.pos.z + Math.sin(fl.rotY) * backOffset
+      );
+      player.rotY = fl.rotY;
+
+      let liftDir = wh.liftBtnDir;
+      if (keys.KeyQ || keys.KeyR) liftDir = 1;
+      if (keys.KeyZ || keys.KeyF) liftDir = -1;
+      if (liftDir !== 0) {
+        const maxLift = WH_BASE_Y + (WH_STORIES - 1) * WH_STORY_H;
+        fl.liftY = Math.max(WH_BASE_Y, Math.min(maxLift, fl.liftY + liftDir * 11.5 * dt));
+      }
+      fl.carriage.position.y = fl.liftY;
+      fl.mastInner.scale.y = Math.max(1.0, fl.liftY + 1.1);
+
+      const mastStory = Math.max(0, Math.min(WH_STORIES - 1, Math.round((fl.liftY - WH_BASE_Y) / WH_STORY_H)));
+      if (wh.hudEl) wh.hudEl.hidden = false;
+      if (wh.hudEls) {
+        wh.hudEls.mastLbl.textContent = `MAST L${String(mastStory).padStart(2, '0')}`;
+        if (wh.currentJob) {
+          const j = wh.currentJob;
+          wh.hudEls.jobPill.className = `wh-pill ${j.kind === 'load' ? 'is-load' : 'is-unload'}`;
+          wh.hudEls.jobLbl.textContent = `${j.kind === 'load' ? 'LOAD' : 'UNLOAD'} ${j.addr} (B${String(j.bay).padStart(2, '0')} L${String(j.story).padStart(2, '0')})`;
+          wh.hudEls.btnAct.textContent = wh.carrying
+            ? (j.kind === 'load' ? 'SPACE · STORE' : 'SPACE · SHIP')
+            : (j.kind === 'load' ? 'SPACE · PICK UP' : 'SPACE · PULL');
+        }
+      }
+      if (fl.label) {
+        fl.label.pos.set(fl.pos.x, Math.max(5.0, fl.liftY + 2.5), fl.pos.z);
+        fl.label.sNode.textContent = `Story L${String(mastStory).padStart(2, '0')} · [Q/Z] Lift · [SPACE] Act · [E] Exit`;
+      }
+    } else if (wh.hudEl && !wh.hudEl.hidden) {
+      wh.hudEl.hidden = true;
+    }
+  }
+
+  initMemoryWarehouse();
+
   animId = requestAnimationFrame(tick);
 })();

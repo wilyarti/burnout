@@ -861,3 +861,61 @@ html, body {
   cursor: pointer;
 }
 .worker-del-btn:hover { background: rgba(185, 28, 28, 0.75); }
+
+/* ===== LVL 10: MEMORY WAREHOUSE (32 Bays × 16 Stories Electric Forklift HUD) ===== */
+.wh-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 42;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(10, 18, 34, 0.9);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(56, 189, 248, 0.18);
+  color: #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  pointer-events: auto;
+  max-width: min(94vw, 820px);
+}
+.wh-hud[hidden] { display: none; }
+.wh-pill {
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  white-space: nowrap;
+}
+.wh-pill strong { color: #38bdf8; }
+.wh-pill.is-load strong { color: #facc15; }
+.wh-pill.is-unload strong { color: #34d399; }
+.wh-btn {
+  appearance: none;
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  background: rgba(14, 116, 144, 0.32);
+  color: #f8fafc;
+  font-weight: 800;
+  font-family: inherit;
+  font-size: 11px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.wh-btn:hover { background: rgba(56, 189, 248, 0.35); }
+.wh-btn.is-action {
+  background: rgba(250, 204, 21, 0.24);
+  border-color: rgba(250, 204, 21, 0.7);
+  color: #fef08a;
+}
+.wh-btn.is-exit {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.65);
+  color: #fecdd3;
+}
