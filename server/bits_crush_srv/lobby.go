@@ -331,7 +331,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			player.Alive = true
 			player.Score = 0
 			voiceEnabled, _ := msg["voice_enabled"].(bool)
-			currentRoom = h.createRoom(player, uint32(modeF)%6, rules, voiceEnabled)
+			currentRoom = h.createRoom(player, uint32(modeF)%8, rules, voiceEnabled)
 			h.broadcastRoom(currentRoom, map[string]any{"type": "room_state", "room": currentRoom})
 
 		case "join":
@@ -381,7 +381,11 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			h.mu.Lock()
-			if len(currentRoom.Players) < 2 {
+			minPlayers := 2
+			if currentRoom.Mode == 6 && currentRoom.Rules == "coop" {
+				minPlayers = 1
+			}
+			if len(currentRoom.Players) < minPlayers {
 				h.mu.Unlock()
 				player.sendJSON(map[string]any{"type": "error", "message": "Need at least 2 players to start"})
 				continue
@@ -486,8 +490,8 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				})
 			}
 
-		case "sky_sync":
-			if currentRoom == nil || currentRoom.Status != "playing" {
+		case "sky_sync", "factory_sync":
+			if currentRoom == nil || (currentRoom.Status != "playing" && currentRoom.Mode != 6) {
 				continue
 			}
 			msg["from_id"] = player.ID
@@ -668,7 +672,7 @@ func (h *LobbyHub) joinRoom(code string, p *LobbyPlayer) (*Room, string) {
 	if room == nil {
 		return nil, "Room not found: " + code
 	}
-	if room.Status != "waiting" {
+	if room.Status != "waiting" && !(room.Mode == 6 && room.Rules == "coop") {
 		return nil, "Match already in progress"
 	}
 	if len(room.Players) >= 8 {
@@ -699,7 +703,7 @@ func (h *LobbyHub) leaveRoom(room *Room, p *LobbyPlayer) {
 	var matchOverStandings []*LobbyPlayer
 	winnerID := ""
 	winnerName := ""
-	if room.Status == "playing" {
+	if room.Status == "playing" && !(room.Mode == 6 && room.Rules == "coop") {
 		aliveCount := 0
 		for _, m := range room.Players {
 			if m.Alive && !m.Finished {
@@ -770,7 +774,8 @@ func (h *LobbyHub) listWaitingRooms() []RoomSummary {
 	defer h.mu.Unlock()
 	out := make([]RoomSummary, 0, len(h.rooms))
 	for _, r := range h.rooms {
-		if r.Status != "waiting" || len(r.Players) == 0 {
+		isDropInCoop := r.Mode == 6 && r.Rules == "coop" && len(r.Players) < 8
+		if (r.Status != "waiting" && !isDropInCoop) || len(r.Players) == 0 {
 			continue
 		}
 		out = append(out, RoomSummary{

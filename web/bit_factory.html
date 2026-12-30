@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261229.428">
-  <script defer src="lib/three.min.js?v=20261229.428"></script>
-  <script defer src="bit_factory.js?v=20261229.428"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261229.429">
+  <script defer src="lib/three.min.js?v=20261229.429"></script>
+  <script defer src="bit_factory.js?v=20261229.429"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -19,7 +19,7 @@
     <div id="hud-chrome">
       <div id="hud-top">
         <div class="hud-group">
-          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.428">← Games</a>
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261229.429">← Games</a>
           <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
@@ -29,6 +29,7 @@
           </button>
         </div>
         <div class="hud-group">
+          <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
           <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🏗️ BUILD MODE</button>
           <button id="trophy-pill" class="hud-btn trophy-btn" type="button" hidden>🏆 MASTER</button>
           <button id="btn-eject-mech" class="hud-btn mech-btn" type="button">EJECT MECH [E]</button>
@@ -112,6 +113,54 @@
       <div class="build-inspector-panel" id="builder-inspector" hidden>
         <div class="builder-palette-head">TILE PROGRAMMER</div>
         <p class="insp-hint">Click any placed <strong>T-Diverter</strong> in the 3D yard to program its bitwise sorting rule.</p>
+      </div>
+    </div>
+
+    <!-- Co-Op Factory Multiplayer Lobby Modal (Sky Strike Lobby Model — Zero Competition!) -->
+    <div id="coop-backdrop" class="modal-overlay">
+      <div class="modal-card coop-card">
+        <div class="modal-head">
+          <h2><span id="coop-dot">⚪</span> 🤝 Co-Op Factory Lobby</h2>
+          <button id="btn-close-coop" class="hud-btn" type="button">Close</button>
+        </div>
+        <p class="modal-sub">Work together across the whole factory or build the Sorting Yard conveyor system side-by-side! No competition — shared belts, gates, and sorting progress.</p>
+        <div class="coop-row">
+          <input id="coop-server-url" class="coop-input" type="text" placeholder="https://bitcrush.dingbat.app" />
+          <button id="btn-coop-connect" class="hud-btn accent" type="button">Connect</button>
+        </div>
+        <div class="coop-row">
+          <input id="coop-player-name" class="coop-input" type="text" maxlength="20" placeholder="Your Builder Name" />
+        </div>
+        <div id="coop-msg" class="coop-msg">Connect to create a Co-Op room or join a friend's 4-letter code.</div>
+
+        <div id="coop-setup-view">
+          <div class="coop-row">
+            <button id="btn-coop-create" class="hud-btn shop-btn" type="button">➕ Create Co-Op Factory</button>
+            <input id="coop-join-code" class="coop-input coop-code-in" type="text" maxlength="6" placeholder="CODE" />
+            <button id="btn-coop-join" class="hud-btn accent" type="button">Join</button>
+          </div>
+          <div class="coop-section-head">
+            <span>OPEN CO-OP ROOMS</span>
+            <button id="btn-coop-refresh" class="hud-btn" type="button">↻ Refresh</button>
+          </div>
+          <div id="coop-rooms-list" class="coop-list"></div>
+        </div>
+
+        <div id="coop-room-view" hidden>
+          <div class="coop-room-banner">
+            <div>
+              <div class="coop-room-lbl">ROOM CODE</div>
+              <div id="coop-room-code" class="coop-room-code">----</div>
+            </div>
+            <div class="coop-room-actions">
+              <button id="btn-coop-copy" class="hud-btn" type="button">📋 Copy</button>
+              <button id="btn-coop-start" class="hud-btn shop-btn" type="button">▶ Start Co-Op</button>
+              <button id="btn-coop-leave" class="hud-btn" type="button">Leave</button>
+            </div>
+          </div>
+          <div class="coop-section-head"><span>TEAMMATES IN FACTORY</span></div>
+          <div id="coop-players-list" class="coop-list"></div>
+        </div>
       </div>
     </div>
 

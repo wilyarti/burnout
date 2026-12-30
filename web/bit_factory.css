@@ -767,3 +767,88 @@ html, body {
   color: #64748b;
   opacity: 0.55;
 }
+
+.coop-btn {
+  border-color: rgba(56, 189, 248, 0.55);
+  background: rgba(14, 116, 144, 0.45);
+  color: #e0f2fe;
+}
+.coop-btn.online {
+  border-color: rgba(52, 211, 153, 0.8);
+  background: rgba(6, 95, 70, 0.65);
+  color: #a7f3d0;
+}
+.coop-card { max-width: 520px; width: 92vw; }
+.coop-row { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.coop-input {
+  flex: 1;
+  min-width: 0;
+  background: #0f172a;
+  color: #f8fafc;
+  border: 1px solid rgba(94, 234, 212, 0.35);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.coop-code-in { max-width: 96px; text-transform: uppercase; text-align: center; font-weight: 800; letter-spacing: 0.1em; }
+.coop-msg {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #93c5fd;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+}
+.coop-msg.is-err { color: #fca5a5; border-color: rgba(248, 113, 113, 0.4); }
+.coop-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+.coop-list { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto; }
+.coop-list-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  font-size: 12px;
+}
+.coop-room-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(6, 78, 59, 0.42);
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+.coop-room-lbl { font-size: 10px; font-weight: 800; color: #6ee7b7; letter-spacing: 0.08em; }
+.coop-room-code { font-size: 22px; font-weight: 900; letter-spacing: 0.14em; color: #f8fafc; }
+.coop-room-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.shop-worker-wrap { display: flex; flex-direction: column; gap: 4px; }
+.shop-worker-wrap .shop-item { width: 100%; }
+.shop-item.at-cap { opacity: 0.6; }
+.worker-del-btn {
+  width: 100%;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 7px;
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(127, 29, 29, 0.55);
+  color: #fecaca;
+  cursor: pointer;
+}
+.worker-del-btn:hover { background: rgba(185, 28, 28, 0.75); }
