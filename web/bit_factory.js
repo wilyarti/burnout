@@ -9964,7 +9964,12 @@
     if (!coop.room || !coop.connected || coop.pendingEdits.length === 0) return;
     const queued = coop.pendingEdits.splice(0, coop.pendingEdits.length);
     for (const payload of queued) {
-      sendCoopRaw({ type: 'sky_sync', game: 'bit_factory', ...payload });
+      const wire = { ...payload };
+      if (wire.type && wire.type !== 'sky_sync' && wire.type !== 'factory_sync') {
+        wire.tileType = wire.type;
+        delete wire.type;
+      }
+      sendCoopRaw({ ...wire, type: 'sky_sync', game: 'bit_factory' });
     }
   }
 
@@ -10007,8 +10012,13 @@
       if (coop.isCoopSession && isCoopTileEdit(payload)) queueCoopEdit(payload);
       return;
     }
-    // Use sky_sync envelope with game='bit_factory' so it works on both live & updated Go lobby servers!
-    if (!sendCoopRaw({ type: 'sky_sync', game: 'bit_factory', ...payload })) {
+    // Preserve envelope type='sky_sync'! Move tile `type` (e.g. 'cross', 'straight') to `tileType` so Go lobby never drops it.
+    const wire = { ...payload };
+    if (wire.type && wire.type !== 'sky_sync' && wire.type !== 'factory_sync') {
+      wire.tileType = wire.type;
+      delete wire.type;
+    }
+    if (!sendCoopRaw({ ...wire, type: 'sky_sync', game: 'bit_factory' })) {
       if (coop.isCoopSession && isCoopTileEdit(payload)) queueCoopEdit(payload);
     }
   }
@@ -10367,8 +10377,9 @@
       }
       case 'tile_place': {
         if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
-        if (msg.col < 0 || msg.col >= GRID_COLS || msg.row < 0 || msg.row >= GRID_ROWS || isFixedGridCell(msg.col, msg.row)) return;
-        placeGridTile(msg.col, msg.row, msg.type, Number(msg.dir) || 0, msg.rule || null, false);
+        const tt = msg.tileType || (msg.type !== 'sky_sync' && msg.type !== 'factory_sync' ? msg.type : '');
+        if (!tt || msg.col < 0 || msg.col >= GRID_COLS || msg.row < 0 || msg.row >= GRID_ROWS || isFixedGridCell(msg.col, msg.row)) return;
+        placeGridTile(msg.col, msg.row, tt, Number(msg.dir) || 0, msg.rule || null, false);
         saveSortingYardMap();
         break;
       }
@@ -10382,8 +10393,9 @@
         const map = msg.layer === 'upper' ? reclaim.upperTiles : reclaim.gridTiles;
         const t = map.get(k);
         if (t) {
-          if (msg.type && msg.type !== t.type) {
-            t.type = msg.type;
+          const nt = msg.tileType || (msg.type !== 'sky_sync' && msg.type !== 'factory_sync' ? msg.type : '');
+          if (nt && nt !== t.type) {
+            t.type = nt;
             scene.remove(t.group);
             const ng = buildTileGeometryGroup(t.type, false, true);
             ng.position.copy(t.pos);

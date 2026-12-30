@@ -382,7 +382,12 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 	case "tile_place":
 		c, okC := jsonInt(msg, "col")
 		r, okR := jsonInt(msg, "row")
-		t, _ := msg["type"].(string)
+		t, _ := msg["tileType"].(string)
+		if t == "" {
+			if rawT, ok := msg["type"].(string); ok && rawT != "sky_sync" && rawT != "factory_sync" {
+				t = rawT
+			}
+		}
 		d, _ := jsonInt(msg, "dir")
 		if okC && okR && t != "" {
 			tile := factoryRoomTile{C: c, R: r, T: t, D: d}
@@ -434,7 +439,13 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				target = rs.Upper
 			}
 			if tile, ok := target[k]; ok {
-				if nt, ok := msg["type"].(string); ok && nt != "" {
+				nt, _ := msg["tileType"].(string)
+				if nt == "" {
+					if rawT, ok := msg["type"].(string); ok && rawT != "sky_sync" && rawT != "factory_sync" {
+						nt = rawT
+					}
+				}
+				if nt != "" {
 					tile.T = nt
 				}
 				if d, ok := jsonInt(msg, "dir"); ok {
