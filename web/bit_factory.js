@@ -5377,10 +5377,11 @@
 
   // Bonus LVL 10 now uses its own full-span functional Spoil-to-Pile Overhead Grab-Arm Gantry Crane.
 
-  function addCash(rawAmount, worldPos, isScrap = false) {
+  function addCash(rawAmount, worldPos, isScrap = false, fromRemote = false) {
     if (isScrap) {
       state.cash += rawAmount;
       state.totalEarned += rawAmount;
+      if (!fromRemote && coop.room) coopSend({ kind: 'cash_delta', delta: rawAmount });
       sfxScrap(worldPos);
       updateHUD();
       return;
@@ -5397,6 +5398,7 @@
     }
     state.cash += earned;
     state.totalEarned += earned;
+    if (!fromRemote && coop.room) coopSend({ kind: 'cash_delta', delta: earned });
     sfxCoin(state.comboCount, worldPos);
     spawnFloatText(worldPos, `+$${earned.toLocaleString()}`, comboMult > 1.15 ? '#fb923c' : '#fde047');
     updateHUD();
@@ -5449,16 +5451,17 @@
     });
   }
 
-  function deliverToDock(dock, kind) {
+  function deliverToDock(dock, kind, fromRemote = false) {
     const isl = ISLANDS[dock.islandId];
     const contract = getActiveContract(dock.islandId);
     const popPos = new THREE.Vector3(dock.pos.x, 2.2, dock.pos.z);
+    if (!fromRemote && coop.room) coopSend({ kind: 'dock_deliver', islandId: dock.islandId, itemKind: kind });
 
     if (contract) {
       if (contract.accept.includes(kind)) {
         state.shipped[kind] = (state.shipped[kind] || 0) + 1;
         recordShippedCargo(kind, false);
-        addCash(contract.pay, popPos, false);
+        addCash(contract.pay, popPos, false, fromRemote);
         isl.contractProg += 1;
         // Stack a physical cargo crate inside the docked vehicle!
         const veh = dock.model && dock.model.vehicle;
@@ -5514,11 +5517,11 @@
     if (isl.postAccept.includes(kind)) {
       state.shipped[kind] = (state.shipped[kind] || 0) + 1;
       recordShippedCargo(kind, false);
-      addCash(BIT_DEF[kind].value, popPos, false);
+      addCash(BIT_DEF[kind].value, popPos, false, fromRemote);
       refreshSkillPadLabels();
     } else {
       recordShippedCargo(kind, true);
-      addCash(1, popPos, true);
+      addCash(1, popPos, true, fromRemote);
       spawnFloatText(popPos, 'RAW SCRAP +$1 (CRAFT FIRST!)', '#94a3b8');
     }
   }
@@ -6539,11 +6542,15 @@
             bill.scale.setScalar(0.85);
             launchFlyItem(bill, new THREE.Vector3(actor.pos.x, isMech ? 2.4 : 1.35, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.22, pad.pos.z), 0.19, 1.75, () => scene.remove(bill));
 
-            if (pad.paid >= pad.cost) {
+            const justDone = pad.paid >= pad.cost;
+            if (justDone) {
               sfxUnlock();
               if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
               pad.onUnlock();
               spawnBuildBurst(pad.pos);
+            }
+            if (coop.room) {
+              coopSend({ kind: 'pad_fund', padId: pad.id, chunk, paid: pad.paid, done: pad.done, justUnlocked: justDone });
             }
             break;
           }
@@ -7994,7 +8001,7 @@
                 const bm = createBitMesh(a.kind);
                 bm.position.set(wp.x, 0.72, wp.z);
                 scene.add(bm);
-                reclaim.lineItems.push({ kind: a.kind, col: gc, row: gr, prevCol: gc, prevRow: gr, elevated: false, t: 0.4, mesh: bm });
+                reclaim.lineItems.push({ kind: a.kind, col: gc, row: gr, dir: (tile.dir | 0) & 3, progress: 0.4, elevated: false, stalled: false, mesh: bm });
                 if (a.mesh) scene.remove(a.mesh);
                 items.splice(i, 1);
                 if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
@@ -8436,8 +8443,9 @@
           depositIntoReclaimBay(curBay, it.kind, fromP);
         } else {
           // Wrong ring -> physically spills into a Clog Pile right beside the belt!
-          const prevC = it.col - DIRS[it.dir].dx;
-          const prevR = it.row - DIRS[it.dir].dz;
+          const dPrev = DIRS[it.dir] || DIRS[0];
+          const prevC = it.col - dPrev.dx;
+          const prevR = it.row - dPrev.dz;
           const pile = reclaim.clogPiles.get(gridKey(prevC, prevR));
           if (pile && pile.items.length >= CLOG_PILE_CAP) {
             it.stalled = true;
@@ -8502,7 +8510,7 @@
       } else if (curTile.type === 'cross') {
         // '+' multisection: cross straight through if continuing belt/bay exists ahead, otherwise merge onto tile's arrow direction!
         nextElevated = false;
-        const inD = DIRS[it.dir];
+        const inD = DIRS[it.dir] || DIRS[0];
         const sc = it.col + inD.dx, sr = it.row + inD.dz;
         const straightOk = reclaim.gridTiles.has(gridKey(sc, sr)) || !!bayAtCell(sc, sr) || (sc === 0 && sr === SPINE_ROW);
         nextDirIdx = straightOk ? it.dir : curTile.dir;
@@ -8537,7 +8545,8 @@
       }
 
       const center = cellWorldPos(it.col, it.row);
-      const prevCell = cellWorldPos(it.col - DIRS[it.dir].dx, it.row - DIRS[it.dir].dz);
+      const curD = DIRS[it.dir] || DIRS[0];
+      const prevCell = cellWorldPos(it.col - curD.dx, it.row - curD.dz);
       const nextCell = cellWorldPos(it.col + nd.dx, it.row + nd.dz);
       const p = Math.min(1, it.progress);
 
@@ -9331,7 +9340,7 @@
   let yardMapLoaded = false;
 
   function saveSortingYardMap() {
-    if (!yardMapLoaded) return;
+    if (!yardMapLoaded || (coop && coop.isCoopSession)) return;
     try {
       const ground = [];
       for (const t of reclaim.gridTiles.values()) {
@@ -9516,6 +9525,7 @@
   }
 
   function saveGameStateBPN1() {
+    if (coop && coop.isCoopSession) return;
     try {
       const bytes = encodeBPN1FactoryState();
       let bin = '';
@@ -9706,8 +9716,13 @@
     room: null,
     active: false,
     isHost: false,
-    peers: new Map(), // peerId -> { id, name, char, label, pos, targetPos, rotY, targetRotY, island, carryMesh, carryKind, lastSeen }
+    isCoopSession: false,
+    pendingCreateCoop: false,
+    pendingRoomCode: '',
+    peers: new Map(), // peerId -> { id, name, char, label, pos, targetPos, vx, vz, rotY, targetRotY, walkCycle, island, carryMesh, carryKind, lastSeen, hasPose }
     poseTimer: 0,
+    lastPx: null,
+    lastPz: null,
     pulseTimer: 0,
   };
 
@@ -9794,8 +9809,24 @@
     for (const t of reclaim.upperTiles.values()) {
       upper.push({ c: t.col, r: t.row, t: t.type, d: t.dir });
     }
+    const pads = [];
+    for (const pad of unlockPads) {
+      if (pad.paid > 0 || pad.done) pads.push({ id: pad.id, paid: pad.paid, done: !!pad.done });
+    }
+    const islands = ISLANDS.map((isl) => ({
+      id: isl.id,
+      unlocked: !!isl.unlocked,
+      mastered: !!isl.mastered,
+      ci: isl.contractIdx | 0,
+      cp: isl.contractProg | 0,
+    }));
     return {
       kind: 'snapshot',
+      cash: Math.floor(state.cash),
+      totalEarned: Math.floor(state.totalEarned),
+      pads,
+      islands,
+      discovered: Array.from(state.discovered),
       ground,
       upper,
       minions: reclaim.minions.length,
@@ -9807,31 +9838,75 @@
   }
 
   function applyCoopSnapshot(snap) {
-    if (!snap || !Array.isArray(snap.ground)) return;
-    Array.from(reclaim.upperTiles.keys()).forEach((k) => {
-      const [c, r] = k.split(',').map(Number);
-      removeGridTile(c, r, 'upper');
-    });
-    Array.from(reclaim.gridTiles.keys()).forEach((k) => {
-      const [c, r] = k.split(',').map(Number);
-      removeGridTile(c, r, 'ground');
-    });
-    for (const rec of snap.ground) {
-      if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
-      placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
+    if (!snap) return;
+    // 1. Hydrate shared Co-Op account (cash, islands, contracts, unlocked pads, discovered rules)
+    if (Array.isArray(snap.islands)) {
+      for (const si of snap.islands) {
+        const isl = ISLANDS[si.id];
+        if (!isl) continue;
+        if (si.unlocked) isl.unlocked = true;
+        if (si.mastered) isl.mastered = true;
+        if (typeof si.ci === 'number') isl.contractIdx = si.ci;
+        if (typeof si.cp === 'number') isl.contractProg = si.cp;
+      }
     }
-    if (Array.isArray(snap.upper)) {
-      for (const rec of snap.upper) {
+    if (Array.isArray(snap.pads)) {
+      const padMap = new Map(snap.pads.map((p) => [p.id, p]));
+      for (let pass = 0; pass < 12; pass++) {
+        let progressed = false;
+        for (const pad of unlockPads) {
+          const sp = padMap.get(pad.id);
+          if (!sp) continue;
+          if (sp.paid > pad.paid) {
+            pad.paid = Math.min(pad.cost, sp.paid);
+            pad.ring.setProgress(pad.paid / pad.cost);
+            pad.label.sNode.textContent = `$${Math.max(0, pad.cost - pad.paid).toLocaleString()}`;
+          }
+          if (sp.done && !pad.done) {
+            pad.paid = pad.cost;
+            if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
+            try { pad.onUnlock(); } catch (_) {}
+            progressed = true;
+          }
+        }
+        if (!progressed) break;
+      }
+    }
+    if (typeof snap.cash === 'number') state.cash = Math.max(0, snap.cash);
+    if (typeof snap.totalEarned === 'number') state.totalEarned = Math.max(state.totalEarned, snap.totalEarned);
+    if (Array.isArray(snap.discovered)) {
+      snap.discovered.forEach((id) => state.discovered.add(id));
+    }
+    // 2. Hydrate shared Sorting Yard layout & workers
+    if (Array.isArray(snap.ground)) {
+      Array.from(reclaim.upperTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'upper');
+      });
+      Array.from(reclaim.gridTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'ground');
+      });
+      for (const rec of snap.ground) {
         if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
-        placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, null, false);
+        placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
+      }
+      if (Array.isArray(snap.upper)) {
+        for (const rec of snap.upper) {
+          if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
+          placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, null, false);
+        }
       }
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
     if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
     if (typeof snap.flowElapsed === 'number') reclaim.flowElapsed = snap.flowElapsed;
-    saveSortingYardMap();
+    refreshDockLabels();
+    refreshSkillPadLabels();
     renderBuilderUI();
     checkReclaimPass();
+    updateHUD();
+    updateGoal();
   }
 
   function applyWorkerCounts(mCnt, fCnt, dCnt) {
@@ -9866,14 +9941,18 @@
       name: name || 'Builder',
       char: ch,
       label: lbl,
-      pos: new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz + 6),
-      targetPos: new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz + 6),
+      pos: new THREE.Vector3(ISLANDS[0].cx, 0, ISLANDS[0].cz + 2),
+      targetPos: new THREE.Vector3(ISLANDS[0].cx, 0, ISLANDS[0].cz + 2),
+      vx: 0,
+      vz: 0,
       rotY: 0,
       targetRotY: 0,
-      island: 9,
+      walkCycle: 0,
+      island: 0,
       carryMesh: null,
       carryKind: null,
       lastSeen: performance.now(),
+      hasPose: false,
     };
     coop.peers.set(peerId, p);
     return p;
@@ -9928,6 +10007,10 @@
       jBtn.addEventListener('click', () => {
         const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
         try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+        if (!coop.isCoopSession) {
+          window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
+          return;
+        }
         sendCoopRaw({ type: 'join', code: r.code, name: nm });
       });
       row.appendChild(info); row.appendChild(jBtn);
@@ -9977,12 +10060,22 @@
       case 'pose': {
         if (!fromId) return;
         const p = ensurePeerAvatar(fromId, fromName);
-        p.targetPos.set(Number(msg.x) || 0, 0, Number(msg.z) || 0);
+        const nx = Number(msg.x) || 0, nz = Number(msg.z) || 0;
+        const jumpDist = Math.hypot(nx - p.pos.x, nz - p.pos.z);
+        p.targetPos.set(nx, 0, nz);
+        if (!p.hasPose || jumpDist > 14) {
+          p.pos.set(nx, 0, nz);
+          p.rotY = Number(msg.rotY) || 0;
+          p.hasPose = true;
+        }
+        p.vx = Number(msg.vx) || 0;
+        p.vz = Number(msg.vz) || 0;
         p.targetRotY = Number(msg.rotY) || 0;
         p.island = Number(msg.island) || 0;
         p.lastSeen = performance.now();
         if (p.label) {
-          p.label.sNode.textContent = msg.building ? '🏗️ Building...' : (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op');
+          const vTag = msg.veh === 'loader' ? '🚜 Loader' : msg.veh === 'dozer' ? '🚧 Dozer' : msg.veh === 'mech' ? '🤖 Mech' : '';
+          p.label.sNode.textContent = msg.building ? '🏗️ Building...' : (vTag || (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op'));
         }
         const wantCarry = msg.carryTop || null;
         if (wantCarry !== p.carryKind) {
@@ -10053,6 +10146,41 @@
         if (!coop.isHost) applyCoopSnapshot(msg);
         break;
       }
+      case 'cash_delta': {
+        const d = Number(msg.delta) || 0;
+        if (d !== 0) {
+          state.cash = Math.max(0, state.cash + d);
+          if (d > 0) state.totalEarned += d;
+          updateHUD();
+        }
+        break;
+      }
+      case 'pad_fund': {
+        const pad = unlockPads.find((u) => u.id === msg.padId);
+        const ch = Number(msg.chunk) || 0;
+        if (ch > 0) state.cash = Math.max(0, state.cash - ch);
+        if (pad) {
+          pad.paid = Math.min(pad.cost, Math.max(pad.paid, Number(msg.paid) || 0));
+          pad.ring.setProgress(pad.paid / pad.cost);
+          pad.label.sNode.textContent = `$${Math.max(0, pad.cost - pad.paid).toLocaleString()}`;
+          if ((msg.done || msg.justUnlocked || pad.paid >= pad.cost) && !pad.done) {
+            sfxUnlock();
+            if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
+            try { pad.onUnlock(); } catch (_) {}
+            spawnBuildBurst(pad.pos);
+          }
+        }
+        updateHUD();
+        updateGoal();
+        break;
+      }
+      case 'dock_deliver': {
+        const dock = shipDocks.find((d) => d.islandId === msg.islandId);
+        if (dock && msg.itemKind && BIT_DEF[msg.itemKind]) {
+          deliverToDock(dock, msg.itemKind, true);
+        }
+        break;
+      }
     }
   }
 
@@ -10077,6 +10205,10 @@
         const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
         coop.pendingRoomCode = '';
         sendCoopRaw({ type: 'join', code, name: nm });
+      } else if (coop.pendingCreateCoop) {
+        const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+        coop.pendingCreateCoop = false;
+        sendCoopRaw({ type: 'create', mode: 7, rules: 'coop', name: nm });
       }
     });
     ws.addEventListener('close', () => {
@@ -10154,28 +10286,50 @@
   function updateCoopMultiplayer(dt) {
     if (!coop.room || !coop.connected) return;
     coop.poseTimer += dt;
-    if (coop.poseTimer >= 0.08) {
+    // 40 Hz (25ms) fast pose sync matching Sky Strike's wingman update rate!
+    if (coop.poseTimer >= 0.025) {
+      const elapsed = Math.max(0.016, coop.poseTimer);
+      const vx = coop.lastPx != null ? (player.pos.x - coop.lastPx) / elapsed : 0;
+      const vz = coop.lastPz != null ? (player.pos.z - coop.lastPz) / elapsed : 0;
+      coop.lastPx = player.pos.x;
+      coop.lastPz = player.pos.z;
       coop.poseTimer = 0;
       const topCarry = player.stack.length > 0 ? player.stack[player.stack.length - 1].kind : null;
+      const veh = (reclaim.loader && reclaim.loader.piloted) ? 'loader'
+        : (reclaim.dozer && reclaim.dozer.piloted) ? 'dozer'
+        : titan.piloted ? 'titan' : stacker.piloted ? 'stacker' : mech.piloted ? 'mech' : '';
       coopSend({
         kind: 'pose',
         x: Math.round(player.pos.x * 100) / 100,
         z: Math.round(player.pos.z * 100) / 100,
-        rotY: Math.round(player.char.root.rotation.y * 100) / 100,
+        vx: Math.round(vx * 100) / 100,
+        vz: Math.round(vz * 100) / 100,
+        rotY: Math.round(player.rotY * 100) / 100,
         island: state.curIslandId,
         carryTop: topCarry,
         carryCount: player.stack.length,
         building: buildMode.active,
+        veh,
       });
     }
-    // Smoothly interpolate all remote teammates' 3D robot avatars
-    const alpha = Math.min(1, dt * 12);
+    // Dead-reckoning + 22/s exponential interpolation + live limb walk animation!
+    const now = performance.now();
+    const alpha = 1 - Math.exp(-dt * 22);
     for (const p of coop.peers.values()) {
+      if (now - p.lastSeen < 160) {
+        p.targetPos.x += p.vx * dt;
+        p.targetPos.z += p.vz * dt;
+      }
+      const prevX = p.pos.x, prevZ = p.pos.z;
       p.pos.lerp(p.targetPos, alpha);
       let diff = ((p.targetRotY - p.rotY + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       p.rotY += diff * alpha;
       p.char.root.position.copy(p.pos);
       p.char.root.rotation.y = p.rotY;
+      const stepDist = Math.hypot(p.pos.x - prevX, p.pos.z - prevZ);
+      const isMoving = stepDist > 0.008 || Math.hypot(p.vx, p.vz) > 0.5;
+      if (isMoving) p.walkCycle += dt * 14;
+      animateRobot(p.char, isMoving, p.walkCycle, dt, 1.05, false);
       if (p.label) p.label.pos.set(p.pos.x, 3.0, p.pos.z);
       if (p.carryMesh) {
         p.carryMesh.position.set(p.pos.x + Math.sin(p.rotY) * 0.7, 1.6, p.pos.z + Math.cos(p.rotY) * 0.7);
@@ -10206,19 +10360,28 @@
   if (btnCoopRefresh) btnCoopRefresh.addEventListener('click', () => sendCoopRaw({ type: 'list_rooms' }));
   if (btnCoopCreate) {
     btnCoopCreate.addEventListener('click', () => {
-      if (!coop.connected) { connectCoopLobby(); return; }
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+      // Start every new Co-Op game from fresh $0 shared progress without touching solo save!
+      if (!coop.isCoopSession) {
+        window.location.href = `bit_factory.html?v=20261229.432&create_coop=1&name=${encodeURIComponent(nm)}`;
+        return;
+      }
+      if (!coop.connected) { connectCoopLobby(); return; }
       sendCoopRaw({ type: 'create', mode: 7, rules: 'coop', name: nm });
     });
   }
   if (btnCoopJoin) {
     btnCoopJoin.addEventListener('click', () => {
-      if (!coop.connected) { connectCoopLobby(); return; }
       const code = (coopJoinCodeIn && coopJoinCodeIn.value.trim().toUpperCase()) || '';
       if (!code) { setCoopMsg('Enter a 4-letter room code to join.', true); return; }
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+      if (!coop.isCoopSession) {
+        window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(code)}&name=${encodeURIComponent(nm)}`;
+        return;
+      }
+      if (!coop.connected) { connectCoopLobby(); return; }
       sendCoopRaw({ type: 'join', code, name: nm });
     });
   }
@@ -10237,23 +10400,28 @@
     });
   }
 
-  loadGameStateBPN1();
-  loadSortingYardMap();
-
-  // Auto-join Co-Op Factory room when launched from main Online Lobby (?room=CODE&name=NAME)
+  // Check Co-Op URL params FIRST: multiplayer always starts at fresh $0 shared progress (never loads or overwrites solo save!)
   try {
     const qp = new URLSearchParams(window.location.search);
     const joinRoomCode = (qp.get('room') || '').trim().toUpperCase();
+    const createCoop = qp.get('create_coop') === '1';
     const joinName = (qp.get('name') || '').trim();
     if (joinName && coopNameIn) {
       coopNameIn.value = joinName;
       localStorage.setItem(COOP_NAME_KEY, joinName);
     }
-    if (joinRoomCode) {
-      coop.pendingRoomCode = joinRoomCode;
+    if (joinRoomCode || createCoop) {
+      coop.isCoopSession = true;
+      if (joinRoomCode) coop.pendingRoomCode = joinRoomCode;
+      if (createCoop) coop.pendingCreateCoop = true;
       connectCoopLobby();
     }
   } catch (_) {}
+
+  if (!coop.isCoopSession) {
+    loadGameStateBPN1();
+    loadSortingYardMap();
+  }
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();
