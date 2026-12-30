@@ -18,13 +18,23 @@ type factoryRoomTile struct {
 	Rule map[string]any `json:"rule,omitempty"`
 }
 
+type factoryMachineState struct {
+	ID      string   `json:"id"`
+	Type    string   `json:"type"`
+	InQueue []string `json:"inQueue,omitempty"`
+	SlotA   string   `json:"slotA,omitempty"`
+	SlotB   string   `json:"slotB,omitempty"`
+	Out     []string `json:"out,omitempty"`
+}
+
 type factoryRoomState struct {
-	Code        string                     `json:"code"`
-	Rev         uint64                     `json:"rev"`
-	Cash        float64                    `json:"cash"`
-	TotalEarned float64                    `json:"totalEarned"`
-	Ground      map[string]factoryRoomTile `json:"ground"`
-	Upper       map[string]factoryRoomTile `json:"upper"`
+	Code        string                          `json:"code"`
+	Rev         uint64                          `json:"rev"`
+	Cash        float64                         `json:"cash"`
+	TotalEarned float64                         `json:"totalEarned"`
+	Ground      map[string]factoryRoomTile      `json:"ground"`
+	Upper       map[string]factoryRoomTile      `json:"upper"`
+	Machines    map[string]*factoryMachineState `json:"machines,omitempty"`
 	Minions     int                        `json:"minions"`
 	Forklifts   int                        `json:"forklifts"`
 	Drones      int                        `json:"drones"`
@@ -49,8 +59,9 @@ func newFactoryRoomState(code string) *factoryRoomState {
 	return &factoryRoomState{
 		Code:   strings.ToUpper(strings.TrimSpace(code)),
 		Rev:    1,
-		Ground: make(map[string]factoryRoomTile),
-		Upper:  make(map[string]factoryRoomTile),
+		Ground:   make(map[string]factoryRoomTile),
+		Upper:    make(map[string]factoryRoomTile),
+		Machines: make(map[string]*factoryMachineState),
 	}
 }
 
@@ -77,6 +88,7 @@ func (rs *factoryRoomState) toSnapshotMsg() map[string]any {
 		"discovered":    rs.Discovered,
 		"ground":        ground,
 		"upper":         upper,
+		"machines":      rs.Machines,
 		"minions":       rs.Minions,
 		"forklifts":     rs.Forklifts,
 		"drones":        rs.Drones,
@@ -146,6 +158,9 @@ func (h *LobbyHub) getOrLoadFactoryRoomLocked(code string) *factoryRoomState {
 				}
 				if rs.Upper == nil {
 					rs.Upper = make(map[string]factoryRoomTile)
+				}
+				if rs.Machines == nil {
+					rs.Machines = make(map[string]*factoryMachineState)
 				}
 				rs.Code = code
 				if rev > rs.Rev {
@@ -222,6 +237,39 @@ func jsonFloat(m map[string]any, key string) (float64, bool) {
 		return float64(n), true
 	default:
 		return 0, false
+	}
+}
+
+
+func bitValFromKind(kind string) int {
+	if kind == "1" || kind == "not1" || kind == "and1" || kind == "xor1" {
+		return 1
+	}
+	return 0
+}
+
+func (rs *factoryRoomState) ensureMachineLocked(id, mtype string) *factoryMachineState {
+	if rs.Machines == nil {
+		rs.Machines = make(map[string]*factoryMachineState)
+	}
+	ms, ok := rs.Machines[id]
+	if !ok {
+		ms = &factoryMachineState{ID: id, Type: mtype}
+		rs.Machines[id] = ms
+	} else if mtype != "" {
+		ms.Type = mtype
+	}
+	return ms
+}
+
+func (ms *factoryMachineState) snapshotMsg(rev uint64) map[string]any {
+	return map[string]any{
+		"type":          "sky_sync",
+		"game":          "bit_factory",
+		"kind":          "machine_state",
+		"authoritative": true,
+		"rev":           rev,
+		"machine":       ms,
 	}
 }
 
@@ -412,6 +460,170 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		h.scheduleFactorySaveLocked(rs)
 		h.mu.Unlock()
 		return false, rev
+
+	case "machine_load":
+		id, _ := msg["id"].(string)
+		mtype, _ := msg["mtype"].(string)
+		slot, _ := msg["slot"].(string)
+		itemKind, _ := msg["itemKind"].(string)
+		if id == "" || itemKind == "" {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		ms := rs.ensureMachineLocked(id, mtype)
+		switch slot {
+		case "a":
+			if ms.SlotA == "" {
+				ms.SlotA = itemKind
+			}
+		case "b":
+			if ms.SlotB == "" {
+				ms.SlotB = itemKind
+			}
+		default:
+			if len(ms.InQueue) < 6 {
+				ms.InQueue = append(ms.InQueue, itemKind)
+			}
+		}
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		outMsg := ms.snapshotMsg(rev)
+		h.mu.Unlock()
+		h.broadcastRoom(room, outMsg)
+		return true, rev
+
+	case "machine_step":
+		id, _ := msg["id"].(string)
+		mtype, _ := msg["mtype"].(string)
+		fallbackOut, _ := msg["outKind"].(string)
+		if id == "" {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		ms := rs.ensureMachineLocked(id, mtype)
+		if len(ms.Out) >= 8 {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		produced := ""
+		switch ms.Type {
+		case "not":
+			if len(ms.InQueue) > 0 {
+				b := bitValFromKind(ms.InQueue[0])
+				ms.InQueue = ms.InQueue[1:]
+				if b == 0 {
+					produced = "not1"
+				} else {
+					produced = "not0"
+				}
+			}
+		case "and":
+			if ms.SlotA != "" && ms.SlotB != "" {
+				res := bitValFromKind(ms.SlotA) & bitValFromKind(ms.SlotB)
+				ms.SlotA = ""
+				ms.SlotB = ""
+				if res != 0 {
+					produced = "and1"
+				} else {
+					produced = "and0"
+				}
+			}
+		case "xor":
+			if ms.SlotA != "" && ms.SlotB != "" {
+				res := bitValFromKind(ms.SlotA) ^ bitValFromKind(ms.SlotB)
+				ms.SlotA = ""
+				ms.SlotB = ""
+				if res != 0 {
+					produced = "xor1"
+				} else {
+					produced = "xor0"
+				}
+			}
+		case "adder":
+			if ms.SlotA != "" && ms.SlotB != "" {
+				sum := bitValFromKind(ms.SlotA) + bitValFromKind(ms.SlotB)
+				ms.SlotA = ""
+				ms.SlotB = ""
+				if sum == 2 {
+					produced = "num2"
+				} else if sum == 1 {
+					produced = "1"
+				} else {
+					produced = "0"
+				}
+			}
+		default:
+			if fallbackOut != "" {
+				if len(ms.InQueue) > 0 {
+					ms.InQueue = ms.InQueue[1:]
+				} else {
+					ms.SlotA = ""
+					ms.SlotB = ""
+				}
+				produced = fallbackOut
+			}
+		}
+		if produced == "" {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		ms.Out = append(ms.Out, produced)
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		outMsg := ms.snapshotMsg(rev)
+		h.mu.Unlock()
+		h.broadcastRoom(room, outMsg)
+		return true, rev
+
+	case "machine_take":
+		id, _ := msg["id"].(string)
+		wantKind, _ := msg["itemKind"].(string)
+		reqID, _ := msg["reqId"].(string)
+		if id == "" {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		ms := rs.ensureMachineLocked(id, "")
+		if len(ms.Out) == 0 {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		takeIdx := -1
+		if wantKind != "" {
+			for i, k := range ms.Out {
+				if k == wantKind {
+					takeIdx = i
+					break
+				}
+			}
+		} else {
+			takeIdx = len(ms.Out) - 1
+		}
+		if takeIdx < 0 {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		taken := ms.Out[takeIdx]
+		ms.Out = append(ms.Out[:takeIdx], ms.Out[takeIdx+1:]...)
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		outMsg := ms.snapshotMsg(rev)
+		h.mu.Unlock()
+		sender.sendJSON(map[string]any{
+			"type":          "sky_sync",
+			"game":          "bit_factory",
+			"kind":          "machine_take_ok",
+			"authoritative": true,
+			"rev":           rev,
+			"id":            id,
+			"itemKind":      taken,
+			"reqId":         reqID,
+		})
+		h.broadcastRoom(room, outMsg)
+		return true, rev
 
 	case "worker_sync":
 		if v, ok := jsonInt(msg, "minions"); ok {

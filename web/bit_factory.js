@@ -6486,7 +6486,7 @@
           const popped = popFromStack(actor, filterFn);
           if (popped) {
             const fly = createBitMesh(popped.kind);
-            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); m.inQueue.push(popped.kind); });
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); if (coop.room && coop.connected) { coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'q', itemKind: popped.kind }); } else { m.inQueue.push(popped.kind); } });
             if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.14; } else actor.cooldown = 0.2;
           }
         }
@@ -6495,7 +6495,7 @@
           if (m.slotA === null && dist2D(actor.pos, m.inAPos) < 1.35 + reachBonus) {
             const popped = popFromStack(actor, filterFn);
             if (popped) {
-              m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`; if (coop.room && coop.connected) coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'a', itemKind: popped.kind });
               const fly = createBitMesh(popped.kind);
               launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.85, m.inAPos.z), 0.19, 1.25, () => scene.remove(fly));
               if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
@@ -6503,7 +6503,7 @@
           } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.35 + reachBonus) {
             const popped = popFromStack(actor, filterFn);
             if (popped) {
-              m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`;
+              m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`; if (coop.room && coop.connected) coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'b', itemKind: popped.kind });
               const fly = createBitMesh(popped.kind);
               launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.85, m.inBPos.z), 0.19, 1.25, () => scene.remove(fly));
               if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
@@ -6517,7 +6517,11 @@
           const outFilter = isPlayer
             ? null
             : (o) => botWantList.includes(o.kind) || botMachines.some((dm) => dm.id !== m.id && machineInputFilter(dm.type, dm)(o) && (dm.inPos ? dm.inQueue.length < 4 : (dm.slotA === null || dm.slotB === null)));
-          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
+          if (isPlayer && coop.room && coop.connected && m.outItems.length > 0) {
+            const topItem = m.outItems[m.outItems.length - 1];
+            coopSend({ kind: 'machine_take', id: m.id, itemKind: topItem.kind, reqId: String(Date.now()) });
+            actor.pickupCooldown = 0.18;
+          } else if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
             if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
           }
         }
@@ -6919,6 +6923,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 10) * 0.22;
         if (m.procTimer >= 0.45) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const b = bitVal(m.inQueue.shift());
           pushOutputTray(m.outItems, b === 0 ? 'not1' : 'not0', new THREE.Vector3(m.pos.x, 1.4, m.pos.z), m.outPos);
           sfxGateOk(m.pos);
@@ -6929,6 +6938,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a & b;
@@ -6944,6 +6958,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const res = a ^ b;
@@ -6957,6 +6976,11 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) {
+            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
+            sfxGateOk(m.pos);
+            return;
+          }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const sum = a + b;
@@ -10037,6 +10061,40 @@
     };
   }
 
+
+  function applyServerMachineState(ms) {
+    if (!ms || !ms.id) return;
+    const m = machines.find((x) => x.id === ms.id);
+    if (!m) return;
+    if (Array.isArray(ms.inQueue)) m.inQueue = ms.inQueue.slice();
+    else m.inQueue = [];
+    m.slotA = ms.slotA || null;
+    m.slotB = ms.slotB || null;
+    if (m.labelA && m.labelA.sNode) m.labelA.sNode.textContent = m.slotA && BIT_DEF[m.slotA] ? `Loaded: ${BIT_DEF[m.slotA].label}` : 'Empty';
+    if (m.labelB && m.labelB.sNode) m.labelB.sNode.textContent = m.slotB && BIT_DEF[m.slotB] ? `Loaded: ${BIT_DEF[m.slotB].label}` : 'Empty';
+    if (Array.isArray(m.outItems)) {
+      const want = Array.isArray(ms.out) ? ms.out : [];
+      const same = m.outItems.length === want.length && m.outItems.every((it, i) => it.kind === want[i]);
+      if (!same) {
+        while (m.outItems.length) {
+          const old = m.outItems.pop();
+          if (old && old.mesh) scene.remove(old.mesh);
+        }
+        want.forEach((kind, idx) => {
+          if (!BIT_DEF[kind]) return;
+          const mesh = createBitMesh(kind);
+          const sc = BIT_DEF[kind].scale || 1;
+          const ox = (idx % 2 === 0 ? -0.34 : 0.34);
+          const oz = (Math.floor(idx / 2) % 2 === 0 ? -0.28 : 0.28);
+          const oy = 0.28 * sc + Math.floor(idx / 4) * 0.56 * sc;
+          mesh.position.set(m.outPos.x + ox, oy, m.outPos.z + oz);
+          scene.add(mesh);
+          m.outItems.push({ kind, mesh });
+        });
+      }
+    }
+  }
+
   function applyCoopSnapshot(snap, fromLocalSave = false) {
     if (!snap) return;
     // 1. Hydrate shared Co-Op account (cash, islands, contracts, unlocked pads, discovered rules)
@@ -10111,6 +10169,9 @@
     if (!fromLocalSave) {
       coopRoomHydrated = true;
       saveCoopRoomState(true);
+    }
+    if (snap.machines && typeof snap.machines === 'object') {
+      Object.values(snap.machines).forEach((ms) => applyServerMachineState(ms));
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
     if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
@@ -10344,6 +10405,23 @@
         Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
         Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
         saveSortingYardMap();
+        break;
+      }
+      case 'machine_state': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
+        if (msg.machine) applyServerMachineState(msg.machine);
+        break;
+      }
+      case 'machine_take_ok': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
+        if (msg.itemKind && BIT_DEF[msg.itemKind]) {
+          const mesh = createBitMesh(msg.itemKind);
+          scene.add(mesh);
+          player.stack.push({ kind: msg.itemKind, mesh });
+          if (typeof updatePlayerStackVisuals === 'function') updatePlayerStackVisuals();
+          sfxPickup();
+          updateHUD();
+        }
         break;
       }
       case 'worker_sync': {
