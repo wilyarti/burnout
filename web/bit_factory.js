@@ -10302,24 +10302,34 @@
       const snapEmpty = snap.ground.length === 0 && (!Array.isArray(snap.upper) || snap.upper.length === 0);
       const keepEmptyHost = !fromLocalSave && snapEmpty && (hasLocalEdits || localTileCount > 0);
       if (!keepEmptyHost) {
-        Array.from(reclaim.upperTiles.keys()).forEach((k) => {
-          const [c, r] = k.split(',').map(Number);
-          removeGridTile(c, r, 'upper');
-        });
-        Array.from(reclaim.gridTiles.keys()).forEach((k) => {
-          const [c, r] = k.split(',').map(Number);
-          removeGridTile(c, r, 'ground');
-        });
-        for (const rec of snap.ground) {
-          if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
-          placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
-        }
-        if (Array.isArray(snap.upper)) {
-          for (const rec of snap.upper) {
-            if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
-            placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, null, false);
+        const diffTileLayer = (existingMap, incomingList, layer) => {
+          const want = new Map();
+          if (Array.isArray(incomingList)) {
+            for (const rec of incomingList) {
+              if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
+              want.set(gridKey(rec.c, rec.r), rec);
+            }
           }
-        }
+          for (const k of Array.from(existingMap.keys())) {
+            if (!want.has(k)) {
+              const [c, r] = k.split(',').map(Number);
+              removeGridTile(c, r, layer);
+            }
+          }
+          for (const [k, rec] of want.entries()) {
+            const cur = existingMap.get(k);
+            const nd = Number(rec.d) || 0;
+            const nRule = rec.rule || null;
+            const sameRule = (!cur || !cur.rule) && !nRule
+              ? true
+              : !!(cur && cur.rule && nRule && cur.rule.op === nRule.op && cur.rule.param === nRule.param);
+            if (cur && cur.type === rec.t && cur.dir === nd && sameRule) continue;
+            if (cur) removeGridTile(rec.c, rec.r, layer);
+            placeGridTile(rec.c, rec.r, rec.t, nd, nRule, false);
+          }
+        };
+        diffTileLayer(reclaim.upperTiles, snap.upper || [], 'upper');
+        diffTileLayer(reclaim.gridTiles, snap.ground, 'ground');
       }
       if (hasLocalEdits) {
         for (const ed of coop.pendingEdits) applyLocalTileEdit(ed);
@@ -10686,60 +10696,111 @@
   const BPN1_OP_FACTORY_POSE = 0x40;
   const BPN1_OP_FACTORY_DELTA = 0x41;
   const BPN1_VEH_ENUM = ['', 'loader', 'dozer', 'mech', 'stacker', 'titan', 'forklift'];
-  const bpnTextEnc = new TextEncoder();
   const bpnTextDec = new TextDecoder();
+  const bpnPoseFrame = new Uint8Array(16 + 18 + 8);
+  const bpnPoseDV = new DataView(bpnPoseFrame.buffer);
 
+  // Tiny fixed 42-byte BPN1 move packet (Sky Strike 40 Hz pattern: zero strings, zero allocations)
   function encodeBpnFactoryPose(x, z, vx, vz, rotY, island, carryCount, building, veh, carryKind) {
-    const ckBytes = bpnTextEnc.encode(carryKind || '');
-    const ckLen = Math.min(255, ckBytes.length);
-    const payloadLen = 24 + ckLen;
-    const frame = new Uint8Array(16 + payloadLen + 8);
-    const dv = new DataView(frame.buffer);
-    frame[0] = 0x42; // 'B'
-    frame[1] = 0x50; // 'P'
-    frame[2] = 1;    // version
-    frame[3] = BPN1_GAME_BIT_FACTORY;
-    frame[4] = BPN1_OP_FACTORY_POSE;
-    frame[5] = BPN1_FLAG_TAGGED;
-    frame[6] = 0;
-    frame[7] = 0;
-    dv.setUint32(8, bpnSessionId, true);
-    dv.setUint32(12, (++bpnSeq) >>> 0, true);
+    bpnPoseFrame[0] = 0x42; // 'B'
+    bpnPoseFrame[1] = 0x50; // 'P'
+    bpnPoseFrame[2] = 1;    // version
+    bpnPoseFrame[3] = BPN1_GAME_BIT_FACTORY;
+    bpnPoseFrame[4] = BPN1_OP_FACTORY_POSE;
+    bpnPoseFrame[5] = BPN1_FLAG_TAGGED;
+    bpnPoseFrame[6] = 0;
+    bpnPoseFrame[7] = 0;
+    bpnPoseDV.setUint32(8, bpnSessionId, true);
+    bpnPoseDV.setUint32(12, (++bpnSeq) >>> 0, true);
 
-    let o = 16;
-    dv.setFloat32(o, x, true); o += 4;
-    dv.setFloat32(o, z, true); o += 4;
-    dv.setFloat32(o, vx, true); o += 4;
-    dv.setFloat32(o, vz, true); o += 4;
-    dv.setFloat32(o, rotY, true); o += 4;
-    frame[o++] = island & 0xff;
-    frame[o++] = Math.min(255, carryCount | 0);
+    bpnPoseDV.setFloat32(16, x, true);
+    bpnPoseDV.setFloat32(20, z, true);
+    bpnPoseDV.setInt16(24, Math.max(-32768, Math.min(32767, Math.round(vx * 100))), true);
+    bpnPoseDV.setInt16(26, Math.max(-32768, Math.min(32767, Math.round(vz * 100))), true);
+    bpnPoseDV.setInt16(28, Math.max(-32768, Math.min(32767, Math.round(rotY * 1000))), true);
+    bpnPoseFrame[30] = island & 0xff;
+    bpnPoseFrame[31] = Math.min(255, carryCount | 0);
     const vehIdx = Math.max(0, BPN1_VEH_ENUM.indexOf(veh || ''));
-    frame[o++] = (building ? 1 : 0) | ((vehIdx & 0x07) << 1);
-    frame[o++] = ckLen;
-    if (ckLen > 0) {
-      frame.set(ckBytes.subarray(0, ckLen), o);
-      o += ckLen;
-    }
-    const crc = bpnCrc32(frame, o);
-    dv.setUint32(o, crc, true);
-    dv.setUint32(o + 4, 0, true);
-    return frame.buffer;
+    bpnPoseFrame[32] = (building ? 1 : 0) | ((vehIdx & 0x07) << 1);
+    const ckIdx = carryKind ? BIT_KIND_LIST.indexOf(carryKind) : -1;
+    bpnPoseFrame[33] = (ckIdx >= 0 && ckIdx < 255) ? ckIdx : 0xff;
+
+    const crc = bpnCrc32(bpnPoseFrame, 34);
+    bpnPoseDV.setUint32(34, crc, true);
+    bpnPoseDV.setUint32(38, 0, true);
+    return bpnPoseFrame;
   }
 
-  function handleBpnFactoryDelta(arrayBuf) {
+  function applyRemotePeerPose(pid, pname, nx, nz, vx, vz, rotY, island, pflags, carryKindIdx) {
+    if (!pid || pid === coop.playerId) return;
+    const building = (pflags & 1) !== 0;
+    const veh = BPN1_VEH_ENUM[(pflags >> 1) & 0x07] || '';
+    const carryKind = (carryKindIdx !== 0xff && BIT_KIND_LIST[carryKindIdx]) ? BIT_KIND_LIST[carryKindIdx] : null;
+    const p = ensurePeerAvatar(pid, pname || 'Teammate');
+    const jumpDist = Math.hypot(nx - p.pos.x, nz - p.pos.z);
+    p.targetPos.set(nx, 0, nz);
+    if (!p.hasPose || jumpDist > 14) {
+      p.pos.set(nx, 0, nz);
+      p.rotY = rotY;
+      p.hasPose = true;
+    }
+    p.vx = vx;
+    p.vz = vz;
+    p.targetRotY = rotY;
+    p.island = island;
+    p.veh = veh;
+    p.lastSeen = performance.now();
+    if (p.label) {
+      const vTag = p.veh === 'loader' ? '🚜 Driving Loader'
+        : p.veh === 'dozer' ? '🚧 Driving Dozer'
+        : p.veh === 'mech' ? '🤖 Driving Mech'
+        : p.veh === 'forklift' ? '🏗️ Driving Forklift' : '';
+      p.label.sNode.textContent = building ? '🏗️ Building...' : (vTag || (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op'));
+    }
+    if (carryKind !== p.carryKind) {
+      if (p.carryMesh) { scene.remove(p.carryMesh); p.carryMesh = null; }
+      p.carryKind = carryKind;
+      if (carryKind && BIT_DEF[carryKind]) {
+        p.carryMesh = createBitMesh(carryKind);
+        scene.add(p.carryMesh);
+      }
+    }
+  }
+
+  function handleBpnFactoryBinary(arrayBuf) {
     const frame = new Uint8Array(arrayBuf);
     if (frame.length < 24) return;
     if (frame[0] !== 0x42 || frame[1] !== 0x50 || frame[2] !== 1) return;
-    if (frame[3] !== BPN1_GAME_BIT_FACTORY || frame[4] !== BPN1_OP_FACTORY_DELTA) return;
+    if (frame[3] !== BPN1_GAME_BIT_FACTORY) return;
+    const op = frame[4];
     const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
     const tagged = (frame[5] & BPN1_FLAG_TAGGED) !== 0;
     const payloadEnd = tagged ? frame.length - 8 : frame.length;
-    if (payloadEnd < 16 + 12) return;
+    if (payloadEnd < 16) return;
     if (tagged) {
       const wantCrc = dv.getUint32(payloadEnd, true);
       if (wantCrc !== bpnCrc32(frame, payloadEnd)) return;
     }
+
+    // Fast path: 40 Hz relayed 42-byte move packet (zero server-tick delay)
+    if (op === BPN1_OP_FACTORY_POSE) {
+      if (payloadEnd < 16 + 18) return;
+      const slotId = frame[6];
+      const rp = coop.room && Array.isArray(coop.room.players) ? coop.room.players[slotId] : null;
+      if (!rp || !rp.id || rp.id === coop.playerId) return;
+      const nx = dv.getFloat32(16, true);
+      const nz = dv.getFloat32(20, true);
+      const vx = dv.getInt16(24, true) / 100;
+      const vz = dv.getInt16(26, true) / 100;
+      const rotY = dv.getInt16(28, true) / 1000;
+      const island = frame[30];
+      const pflags = frame[32];
+      const carryKindIdx = frame[33];
+      applyRemotePeerPose(rp.id, rp.name, nx, nz, vx, vz, rotY, island, pflags, carryKindIdx);
+      return;
+    }
+
+    if (op !== BPN1_OP_FACTORY_DELTA || payloadEnd < 16 + 12) return;
 
     let o = 16;
     const readStr = () => {
@@ -10757,14 +10818,14 @@
     const deltaFlags = dv.getUint32(o, true); o += 4;
     if (rev > (coop.serverRev || 0)) coop.serverRev = rev;
 
-    // 1. Authoritative server player poses
+    // 1. Authoritative server player roster snapshot (sent on join/leave)
     if ((deltaFlags & 1) !== 0 && o < payloadEnd) {
       const pCount = frame[o++];
       const seenIds = new Set();
       for (let i = 0; i < pCount && o < payloadEnd; i++) {
         const pid = readStr();
         const pname = readStr() || 'Teammate';
-        if (o + 23 > payloadEnd) break;
+        if (o + 24 > payloadEnd) break;
         const nx = dv.getFloat32(o, true); o += 4;
         const nz = dv.getFloat32(o, true); o += 4;
         const vx = dv.getFloat32(o, true); o += 4;
@@ -10773,42 +10834,10 @@
         const island = frame[o++];
         const _carryCount = frame[o++];
         const pflags = frame[o++];
-        const carryKind = readStr() || null;
+        const carryKindIdx = frame[o++];
         if (!pid) continue;
         seenIds.add(pid);
-        if (pid === coop.playerId) continue;
-
-        const building = (pflags & 1) !== 0;
-        const veh = BPN1_VEH_ENUM[(pflags >> 1) & 0x07] || '';
-        const p = ensurePeerAvatar(pid, pname);
-        const jumpDist = Math.hypot(nx - p.pos.x, nz - p.pos.z);
-        p.targetPos.set(nx, 0, nz);
-        if (!p.hasPose || jumpDist > 14) {
-          p.pos.set(nx, 0, nz);
-          p.rotY = rotY;
-          p.hasPose = true;
-        }
-        p.vx = vx;
-        p.vz = vz;
-        p.targetRotY = rotY;
-        p.island = island;
-        p.veh = veh;
-        p.lastSeen = performance.now();
-        if (p.label) {
-          const vTag = p.veh === 'loader' ? '🚜 Driving Loader'
-            : p.veh === 'dozer' ? '🚧 Driving Dozer'
-            : p.veh === 'mech' ? '🤖 Driving Mech'
-            : p.veh === 'forklift' ? '🏗️ Driving Forklift' : '';
-          p.label.sNode.textContent = building ? '🏗️ Building...' : (vTag || (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op'));
-        }
-        if (carryKind !== p.carryKind) {
-          if (p.carryMesh) { scene.remove(p.carryMesh); p.carryMesh = null; }
-          p.carryKind = carryKind;
-          if (carryKind && BIT_DEF[carryKind]) {
-            p.carryMesh = createBitMesh(carryKind);
-            scene.add(p.carryMesh);
-          }
-        }
+        applyRemotePeerPose(pid, pname, nx, nz, vx, vz, rotY, island, pflags, carryKindIdx);
       }
       for (const id of Array.from(coop.peers.keys())) {
         if (!seenIds.has(id)) removePeerAvatar(id);
@@ -10904,7 +10933,7 @@
     });
     ws.addEventListener('message', (e) => {
       if (e.data instanceof ArrayBuffer) {
-        handleBpnFactoryDelta(e.data);
+        handleBpnFactoryBinary(e.data);
         return;
       }
       let msg;
@@ -10978,8 +11007,8 @@
   function updateCoopMultiplayer(dt) {
     if (!coop.room || !coop.connected) return;
     coop.poseTimer += dt;
-    // 20 Hz (50ms) BPN1 binary pose upload to the authoritative Go server runner
-    if (coop.poseTimer >= 0.05) {
+    // 40 Hz (25ms) tiny 42-byte BPN1 binary move upload (Sky Strike pattern)
+    if (coop.poseTimer >= 0.025) {
       const elapsed = Math.max(0.016, coop.poseTimer);
       const vx = coop.lastPx != null ? (player.pos.x - coop.lastPx) / elapsed : 0;
       const vz = coop.lastPz != null ? (player.pos.z - coop.lastPz) / elapsed : 0;

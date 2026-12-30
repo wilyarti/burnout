@@ -24,9 +24,10 @@ type factoryPlayerPose struct {
 	RotY       float32
 	Island     uint8
 	CarryCount uint8
-	Flags      uint8 // bit0=building, bits1..3=veh enum
-	CarryKind  string
-	LastSeen   time.Time
+	Flags        uint8 // bit0=building, bits1..3=veh enum
+	CarryKindIdx uint8 // 0xFF = none
+	CarryKind    string
+	LastSeen     time.Time
 }
 
 type factoryClientSync struct {
@@ -68,43 +69,62 @@ func (h *LobbyHub) handleFactoryBinary(room *Room, sender *LobbyPlayer, raw []by
 
 	switch hdr.Opcode {
 	case BpnOpFactoryPose:
-		if len(payload) < 24 {
+		// Tiny fixed 18-byte Sky-Strike-style 40 Hz move payload (42 B total frame, zero strings)
+		if len(payload) < 18 {
 			return true
 		}
 		x := math.Float32frombits(binary.LittleEndian.Uint32(payload[0:4]))
 		z := math.Float32frombits(binary.LittleEndian.Uint32(payload[4:8]))
-		vx := math.Float32frombits(binary.LittleEndian.Uint32(payload[8:12]))
-		vz := math.Float32frombits(binary.LittleEndian.Uint32(payload[12:16]))
-		rotY := math.Float32frombits(binary.LittleEndian.Uint32(payload[16:20]))
-		island := payload[20]
-		carryCount := payload[21]
-		pflags := payload[22]
-		carryKind, _, _ := readBpnStr(payload, 23)
+		vx := float32(int16(binary.LittleEndian.Uint16(payload[8:10]))) / 100.0
+		vz := float32(int16(binary.LittleEndian.Uint16(payload[10:12]))) / 100.0
+		rotY := float32(int16(binary.LittleEndian.Uint16(payload[12:14]))) / 1000.0
+		island := payload[14]
+		carryCount := payload[15]
+		pflags := payload[16]
+		carryKindIdx := payload[17]
 
+		var slotID uint8 = 255
 		h.mu.Lock()
+		for i, rp := range room.Players {
+			if rp.ID == sender.ID {
+				slotID = uint8(i)
+				break
+			}
+		}
 		rs := h.getOrLoadFactoryRoomLocked(room.Code)
 		if rs != nil {
 			if rs.Players == nil {
 				rs.Players = make(map[string]*factoryPlayerPose)
 			}
+			_, existed := rs.Players[sender.ID]
 			rs.Players[sender.ID] = &factoryPlayerPose{
-				ID:         sender.ID,
-				Name:       sender.Name,
-				X:          x,
-				Z:          z,
-				VX:         vx,
-				VZ:         vz,
-				RotY:       rotY,
-				Island:     island,
-				CarryCount: carryCount,
-				Flags:      pflags,
-				CarryKind:  carryKind,
-				LastSeen:   time.Now(),
+				ID:           sender.ID,
+				Name:         sender.Name,
+				X:            x,
+				Z:            z,
+				VX:           vx,
+				VZ:           vz,
+				RotY:         rotY,
+				Island:       island,
+				CarryCount:   carryCount,
+				Flags:        pflags,
+				CarryKindIdx: carryKindIdx,
+				LastSeen:     time.Now(),
 			}
-			rs.playerSeq++
+			if !existed {
+				rs.playerSeq++
+			}
 			h.ensureFactorySimLocked(room.Code, rs)
 		}
 		h.mu.Unlock()
+
+		// Immediate zero-tick-wait 40 Hz relay to teammates with server-stamped SlotID
+		if slotID != 255 {
+			relayHdr := hdr
+			relayHdr.SlotID = slotID
+			relayFrame := BpnEncodeFrame(relayHdr, payload[:18], true, nil, nil)
+			h.broadcastBinaryRoom(room.Code, sender.ID, relayFrame)
+		}
 		return true
 
 	default:
@@ -296,7 +316,7 @@ func encodeFactoryDeltaLocked(rs *factoryRoomState, cs *factoryClientSync, sendP
 			buf.WriteByte(pp.Island)
 			buf.WriteByte(pp.CarryCount)
 			buf.WriteByte(pp.Flags)
-			putBpnStr(&buf, pp.CarryKind)
+			buf.WriteByte(pp.CarryKindIdx)
 			written++
 		}
 	}
