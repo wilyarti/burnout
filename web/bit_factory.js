@@ -9348,10 +9348,67 @@
      ========================================================================= */
   const BPN1_STORAGE_KEY = 'burnout_bit_factory_bpn_v1';
   const YARD_MAP_STORAGE_KEY = 'burnout_bit_factory_yard_v1';
+  const COOP_ROOM_SAVE_PREFIX = 'burnout_bf_coop_room_';
   let yardMapLoaded = false;
+  let coopRoomHydrated = false;
+  let coopSaveTimer = 0;
+
+  function getActiveCoopRoomCode() {
+    return ((coop && coop.room && coop.room.code) || (coop && coop.lastRoomCode) || (coop && coop.pendingRoomCode) || '').trim().toUpperCase();
+  }
+
+  function saveCoopRoomState(immediate = false) {
+    if (!coop || !coop.isCoopSession || !coopRoomHydrated) return;
+    const code = getActiveCoopRoomCode();
+    if (!code) return;
+    const doSave = () => {
+      coopSaveTimer = 0;
+      try {
+        const snap = buildCoopSnapshot();
+        snap.savedAt = Date.now();
+        snap.curIslandId = state.curIslandId;
+        snap.maxUnlockedIsland = state.maxUnlockedIsland;
+        snap.laydownComplete = !!state.laydownComplete;
+        snap.gameCompleted = !!state.gameCompleted;
+        snap.bonusComplete = !!state.bonusComplete;
+        localStorage.setItem(COOP_ROOM_SAVE_PREFIX + code, JSON.stringify(snap));
+      } catch (_) { /* ignore storage quota errors */ }
+    };
+    if (immediate) {
+      if (coopSaveTimer) { clearTimeout(coopSaveTimer); coopSaveTimer = 0; }
+      doSave();
+      return;
+    }
+    if (!coopSaveTimer) {
+      coopSaveTimer = setTimeout(doSave, 350);
+    }
+  }
+
+  function loadCoopRoomState(code) {
+    const clean = (code || '').trim().toUpperCase();
+    if (!clean) { coopRoomHydrated = true; return false; }
+    try {
+      const raw = localStorage.getItem(COOP_ROOM_SAVE_PREFIX + clean);
+      if (!raw) { coopRoomHydrated = true; return false; }
+      const snap = JSON.parse(raw);
+      if (!snap || typeof snap !== 'object') { coopRoomHydrated = true; return false; }
+      applyCoopSnapshot(snap, true);
+      if (typeof snap.curIslandId === 'number') state.curIslandId = Math.min(ISLANDS.length - 1, Math.max(0, snap.curIslandId));
+      if (typeof snap.maxUnlockedIsland === 'number') state.maxUnlockedIsland = Math.min(ISLANDS.length - 1, Math.max(0, snap.maxUnlockedIsland));
+      if (snap.laydownComplete) state.laydownComplete = true;
+      if (snap.gameCompleted) state.gameCompleted = true;
+      if (snap.bonusComplete) state.bonusComplete = true;
+      coopRoomHydrated = true;
+      return true;
+    } catch (_) {
+      coopRoomHydrated = true;
+      return false;
+    }
+  }
 
   function saveSortingYardMap() {
-    if (!yardMapLoaded || (coop && coop.isCoopSession)) return;
+    if (coop && coop.isCoopSession) { saveCoopRoomState(); return; }
+    if (!yardMapLoaded) return;
     try {
       const ground = [];
       for (const t of reclaim.gridTiles.values()) {
@@ -9536,7 +9593,7 @@
   }
 
   function saveGameStateBPN1() {
-    if (coop && coop.isCoopSession) return;
+    if (coop && coop.isCoopSession) { saveCoopRoomState(); return; }
     try {
       const bytes = encodeBPN1FactoryState();
       let bin = '';
@@ -9963,7 +10020,7 @@
     };
   }
 
-  function applyCoopSnapshot(snap) {
+  function applyCoopSnapshot(snap, fromLocalSave = false) {
     if (!snap) return;
     // 1. Hydrate shared Co-Op account (cash, islands, contracts, unlocked pads, discovered rules)
     if (Array.isArray(snap.islands)) {
@@ -10006,7 +10063,9 @@
     // 2. Hydrate shared Sorting Yard layout & workers (replaying any unsynced local edits on top!)
     if (Array.isArray(snap.ground)) {
       const hasLocalEdits = coop.pendingEdits.length > 0;
-      const keepEmptyHost = hasLocalEdits && snap.ground.length === 0 && (!Array.isArray(snap.upper) || snap.upper.length === 0);
+      const localTileCount = reclaim.gridTiles.size + reclaim.upperTiles.size;
+      const snapEmpty = snap.ground.length === 0 && (!Array.isArray(snap.upper) || snap.upper.length === 0);
+      const keepEmptyHost = !fromLocalSave && snapEmpty && (hasLocalEdits || localTileCount > 0);
       if (!keepEmptyHost) {
         Array.from(reclaim.upperTiles.keys()).forEach((k) => {
           const [c, r] = k.split(',').map(Number);
@@ -10031,6 +10090,10 @@
         for (const ed of coop.pendingEdits) applyLocalTileEdit(ed);
         flushPendingCoopEdits();
       }
+    }
+    if (!fromLocalSave) {
+      coopRoomHydrated = true;
+      saveCoopRoomState(true);
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
     if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
@@ -10613,7 +10676,16 @@
     }
     if (joinRoomCode || createCoop) {
       coop.isCoopSession = true;
-      if (joinRoomCode) coop.pendingRoomCode = joinRoomCode;
+      if (joinRoomCode) {
+        coop.pendingRoomCode = joinRoomCode;
+        coop.lastRoomCode = joinRoomCode;
+        const restored = loadCoopRoomState(joinRoomCode);
+        if (restored) {
+          setCoopMsg(`Restored saved group progress for room ${joinRoomCode}.`);
+        }
+      } else {
+        coopRoomHydrated = true;
+      }
       if (createCoop) coop.pendingCreateCoop = true;
       connectCoopLobby();
     }
