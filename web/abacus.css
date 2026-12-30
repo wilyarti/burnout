@@ -1,0 +1,345 @@
+/* BURNOUT: JUSAN BLITZ — Korean-Style 1:4 Abacus Stylesheet (strict CSP, zero inline styles).
+ * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
+
+#ab-stage.ab-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: clamp(320px, 52dvh, 520px);
+  min-height: 0;
+  max-height: none;
+  padding: 10px 12px 12px;
+  gap: 8px;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 769px) {
+  #ab-stage.ab-stage {
+    height: clamp(460px, 66vh, 720px);
+  }
+}
+
+.ab-stage-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 520px) {
+  .ab-stage-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Prompt bar inside stage */
+.ab-prompt-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(14, 12, 38, 0.85);
+  border: 1px solid rgba(140, 165, 255, 0.25);
+}
+
+.ab-prompt-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ab-prompt-badge {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(24, 230, 255, 0.16);
+  border: 1px solid rgba(24, 230, 255, 0.45);
+  color: var(--neon-cyan);
+  letter-spacing: 0.06em;
+}
+
+.ab-prompt-val {
+  font-family: var(--mono);
+  font-size: clamp(24px, 4vw, 38px);
+  font-weight: 900;
+  color: #FFFFFF;
+  letter-spacing: 0.04em;
+  text-shadow: 0 0 18px rgba(24, 230, 255, 0.35);
+}
+.ab-prompt-val.is-flash {
+  color: var(--neon-gold);
+  font-size: clamp(38px, 7vw, 62px);
+  text-shadow: 0 0 28px rgba(255, 228, 77, 0.55);
+}
+.ab-prompt-val.is-sub {
+  color: #FF8AA8;
+}
+
+.ab-rule-hint {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--neon-lime);
+}
+
+.ab-chain-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.ab-chain-chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: var(--ink-dim);
+}
+.ab-chain-chip.is-now {
+  background: rgba(255, 51, 184, 0.24);
+  border-color: var(--neon-pink);
+  color: #FFFFFF;
+}
+.ab-chain-chip.is-done {
+  background: rgba(94, 255, 90, 0.18);
+  border-color: rgba(94, 255, 90, 0.55);
+  color: var(--neon-lime);
+}
+
+/* Interactive Korean 1:4 Jusan Abacus Frame */
+.ab-frame-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  width: 100%;
+}
+
+.ab-frame {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 22px);
+  padding: 14px clamp(14px, 3vw, 32px) 16px;
+  border-radius: 16px;
+  border: 5px solid #5B3820;
+  background:
+    linear-gradient(180deg, rgba(24, 18, 44, 0.94) 0%, rgba(13, 10, 28, 0.96) 100%);
+  box-shadow:
+    inset 0 0 28px rgba(0, 0, 0, 0.65),
+    0 12px 32px rgba(0, 0, 0, 0.55),
+    0 0 20px rgba(24, 230, 255, 0.12);
+  width: min(760px, 100%);
+  height: min(330px, 100%);
+  touch-action: manipulation;
+  user-select: none;
+}
+
+/* Reckoning beam (bar) dividing Heaven (1 bead) & Earth (4 beads) */
+.ab-beam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 28%;
+  height: 12px;
+  background: linear-gradient(180deg, #E7C998 0%, #B8874F 55%, #754E28 100%);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  pointer-events: none;
+}
+
+.ab-rod {
+  position: relative;
+  flex: 1 1 0;
+  max-width: 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  z-index: 1;
+}
+
+.ab-rod-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 6px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #4B5563 0%, #9CA3AF 50%, #374151 100%);
+  border-radius: 3px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Heaven section (top 28%) */
+.ab-heaven {
+  position: relative;
+  width: 100%;
+  height: 28%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: center;
+  padding-top: 2px;
+  z-index: 3;
+}
+
+/* Earth section (bottom 72%) */
+.ab-earth {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  padding-top: 18px;
+  padding-bottom: 2px;
+  gap: 3px;
+  z-index: 3;
+}
+
+/* Individual Jusan biconical bead */
+.ab-bead {
+  position: relative;
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  width: 88%;
+  max-width: 78px;
+  height: clamp(28px, 5.2vh, 38px);
+  border-radius: 42% / 50%;
+  background: linear-gradient(180deg, #D99B52 0%, #A86428 52%, #6E3A12 100%);
+  box-shadow:
+    inset 0 2px 4px rgba(255, 240, 200, 0.35),
+    0 3px 6px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition: transform 0.11s cubic-bezier(0.22, 1, 0.36, 1), filter 0.12s ease, box-shadow 0.12s ease;
+  z-index: 3;
+}
+
+.ab-bead:hover {
+  filter: brightness(1.16);
+}
+
+/* Active (counted) beads hug the beam and glow subtly cyan/gold */
+.ab-heaven .ab-bead.is-active {
+  transform: translateY(calc(100% * 0.62));
+  background: linear-gradient(180deg, #FFE44D 0%, #F59E0B 55%, #B45309 100%);
+  box-shadow:
+    0 0 14px rgba(255, 228, 77, 0.55),
+    inset 0 2px 4px rgba(255, 255, 255, 0.45);
+}
+
+.ab-earth .ab-bead.is-active {
+  transform: translateY(calc(-1 * var(--ab-lift, 34px)));
+  background: linear-gradient(180deg, #38BDF8 0%, #0284C7 55%, #075985 100%);
+  box-shadow:
+    0 0 12px rgba(24, 230, 255, 0.50),
+    inset 0 2px 4px rgba(255, 255, 255, 0.40);
+}
+
+.ab-bead.is-hint {
+  outline: 2.5px dashed #5EFF5A;
+  outline-offset: 2px;
+}
+
+/* Unit dot & column label */
+.ab-unit-dot {
+  position: absolute;
+  top: calc(28% + 3px);
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  transform: translateX(-50%);
+  background: #FFFFFF;
+  box-shadow: 0 0 6px #FFFFFF;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.ab-col-val {
+  position: absolute;
+  bottom: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 900;
+  color: var(--neon-cyan);
+  background: rgba(7, 6, 22, 0.9);
+  padding: 0 5px;
+  border-radius: 4px;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.ab-col-lbl {
+  position: absolute;
+  top: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--ink-dim);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.ab-frame.is-dimmed {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+/* Guide modal */
+.ab-modal-card {
+  max-width: 720px;
+}
+.ab-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 560px) {
+  .ab-guide-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.ab-guide-box {
+  background: rgba(15, 13, 40, 0.92);
+  border: 1px solid rgba(140, 165, 255, 0.28);
+  border-radius: 12px;
+  padding: 12px;
+}
+.ab-guide-wide {
+  grid-column: 1 / -1;
+}
+.ab-guide-box h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  color: var(--neon-gold);
+}
+.ab-guide-box p {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
+.ab-guide-box ul {
+  margin: 0;
+  padding-left: 16px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink);
+}
