@@ -474,11 +474,11 @@ function isMobileTouch() {
 }
 
 const FLOW_BANDS = [
-  // tier 1..4: upThresh (promote), downThresh (demote), upNeed (votes), downNeed (votes)
-  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.68, down: 0.00, upNeed: 3, downNeed: 99, maxPkt: 1, maxPktMob: 1, minVy: 9.2,  maxVy: 12.0, minSpawn: 3400, maxSpawn: 4200, maxB: 6 },
-  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.78, down: 0.42, upNeed: 3, downNeed: 2,  maxPkt: 2, maxPktMob: 2, minVy: 12.2, maxVy: 16.2, minSpawn: 2800, maxSpawn: 3450, maxB: 9 },
-  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.86, down: 0.50, upNeed: 4, downNeed: 2,  maxPkt: 3, maxPktMob: 3, minVy: 16.2, maxVy: 21.5, minSpawn: 2200, maxSpawn: 2750, maxB: 20 },
-  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.58, upNeed: 99, downNeed: 2, maxPkt: 4, maxPktMob: 3, minVy: 21.5, maxVy: 29.5, minSpawn: 1650, maxSpawn: 2150, maxB: 20 },
+  // tier 1..4: firmer starting pace, wide hysteresis dead-bands & slower climbs
+  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.72, down: 0.00, upNeed: 5, downNeed: 99, maxPkt: 2, maxPktMob: 1, minVy: 12.2, maxVy: 14.8, minSpawn: 2800, maxSpawn: 3350, maxB: 8 },
+  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.82, down: 0.44, upNeed: 5, downNeed: 2,  maxPkt: 2, maxPktMob: 2, minVy: 14.8, maxVy: 18.2, minSpawn: 2450, maxSpawn: 2950, maxB: 12 },
+  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.90, down: 0.52, upNeed: 6, downNeed: 2,  maxPkt: 3, maxPktMob: 3, minVy: 18.2, maxVy: 22.8, minSpawn: 2050, maxSpawn: 2550, maxB: 20 },
+  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.60, upNeed: 99, downNeed: 2, maxPkt: 4, maxPktMob: 3, minVy: 22.8, maxVy: 29.5, minSpawn: 1650, maxSpawn: 2100, maxB: 20 },
 ];
 
 // Asymmetric EMA + Schmitt-Trigger dead-band controller updated on every hit / miss / breach
@@ -489,12 +489,12 @@ function updateFlowController(correct, rtMs, isExtended) {
   const evidence = correct ? (0.45 + 0.55 * rtScore) : Math.max(0.0, 0.12 * rtScore);
 
   // Asymmetric smoothing: climb cautiously (0.20), ease off faster when rusty/struggling (0.34)
-  const alpha = evidence >= flowEma ? 0.20 : 0.34;
+  const alpha = evidence >= flowEma ? 0.11 : 0.34;
   flowEma = Math.max(0.04, Math.min(0.99, (1 - alpha) * flowEma + alpha * evidence));
 
   const band = FLOW_BANDS[flowTier - 1];
   const nowMs = performance.now();
-  const dwellOk = (nowMs - lastTierChangeMs) >= 3500;
+  const dwellOk = (nowMs - lastTierChangeMs) >= 6500;
 
   if (flowEma >= band.up) {
     upVotes++;
@@ -575,7 +575,7 @@ function getWaveProfile() {
 
   // Keep W1 strictly 1-at-a-time for the first 5 kills or until flowEma clears 0.52
   let maxOnScreen = mobile ? band.maxPktMob : band.maxPkt;
-  if (flowTier === 1 && kills >= 5 && flowEma >= 0.52) maxOnScreen = 2;
+  if (flowTier === 1 && !mobile && kills < 2) maxOnScreen = 1;
 
   const pct = Math.round(flowEma * 100);
   const tag = flowStatus === 'easing' ? `⬇ ${band.label} ${pct}%` : `${band.label} ${pct}%`;
@@ -981,13 +981,13 @@ function startRun() {
   reliefMs = 0;
   snapStreak = 0;
   lastWave = 1;
-  flowEma = 0.42;
+  flowEma = 0.48;
   flowTier = 1;
   upVotes = 0;
   downVotes = 0;
   lastTierChangeMs = performance.now();
-  paceVy = isMobileTouch() ? 8.8 : 10.2;
-  paceSpawnMs = isMobileTouch() ? 4200 : 3800;
+  paceVy = isMobileTouch() ? 10.6 : 12.2;
+  paceSpawnMs = isMobileTouch() ? 3450 : 3000;
   flowStatus = '';
   inputBuf = '';
   packets = [];
@@ -1090,12 +1090,12 @@ function update(dt) {
   const waveProf = getWaveProfile();
   if (waveProf.targetVy != null) {
     // Asymmetric slew-rate limiter: ramp up gently, ease down faster
-    const slewUp = 1.15 * (dt / 1000);
+    const slewUp = 0.55 * (dt / 1000);
     const slewDn = 3.20 * (dt / 1000);
     if (waveProf.targetVy > paceVy) paceVy = Math.min(waveProf.targetVy, paceVy + slewUp);
     else paceVy = Math.max(waveProf.targetVy, paceVy - slewDn);
 
-    const spUp = 260 * (dt / 1000);
+    const spUp = 120 * (dt / 1000);
     const spDn = 620 * (dt / 1000);
     if (waveProf.targetSpawn < paceSpawnMs) paceSpawnMs = Math.max(waveProf.targetSpawn, paceSpawnMs - spUp);
     else paceSpawnMs = Math.min(waveProf.targetSpawn, paceSpawnMs + spDn);
