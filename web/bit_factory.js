@@ -278,7 +278,7 @@
     },
     {
       id: 9, badge: 'SORT YARD', name: 'BITWISE SORTING YARD', tierTag: 'Continuous Shift & AND/OR/NOT Sort',
-      cx: 0, cz: 46, w: 66, d: 52, mult: 6.0,
+      cx: 0, cz: 52, w: 72, d: 64, mult: 6.0,
       floorHex: '#132a2e', gridHex: 'rgba(45, 212, 191, 0.22)', rimHex: 0x2dd4bf,
       desc: 'SORTING YARD (OPEN FROM LVL 1!) · Walk South from Level 1! Build bitwise shift (>>, <<) and AND/OR/NOT diverter rules to sort continuous cargo into both sides (1024 → 1) while routing 0 into the Zero Bin!',
       unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
@@ -3638,12 +3638,13 @@
     { type: 'yard_drone',    name: 'SORTING DRONE',    cost: 30000, color: 0x38bdf8, hex: '#38bdf8', desc: 'Flies OVER conveyors! Air-lifts 2 blocks at once from Clogs to Rings.' },
   ];
 
-  // 11 cols x 5 rows 2D Yard Grid centered on Sorting Yard (Row 0 = North Rings, Row 2 = Spine, Row 4 = South Rings)
+  // 11 cols x 9 rows 2D Yard Grid centered on Sorting Yard (Row 0 & 8 = outer lanes, Row 1/7 = Rings, Rows 2-3 & 5-6 = inner lanes, Row 4 = Spine)
   const GRID_COLS = 11;
-  const GRID_ROWS = 5;
+  const GRID_ROWS = 9;
+  const SPINE_ROW = 4;
   const GRID_CELL = 4.6;
   const GRID_X0 = bonusIsland.cx - 23.0;
-  const GRID_Z0 = bonusIsland.cz - 9.2;
+  const GRID_Z0 = bonusIsland.cz - SPINE_ROW * GRID_CELL;
   const DIRS = [
     { id: 0, name: 'W', sym: '←', dx: -1, dz: 0, rotY: 0 },
     { id: 1, name: 'S', sym: '↓', dx: 0,  dz: 1, rotY: Math.PI / 2 },
@@ -3661,18 +3662,18 @@
   // 10 Non-Zero Rings on EITHER SIDE of the central Row-2 conveyor belt, HIGHER ORDER NUMBERS FIRST (East -> West)!
   // Zero (0 / and0 / xor0) goes straight to the ZERO BIN at (0, 2)!
   const BAY_GRID_SPECS = [
-    // North side (Row 0) — highest order first East -> West
-    { col: 9, row: 0, num: 1024, kind: 'kb',    label: '1024' },
-    { col: 7, row: 0, num: 255,  kind: 'byte',  label: '255' },
-    { col: 5, row: 0, num: 64,   kind: 'num64', label: '64' },
-    { col: 3, row: 0, num: 16,   kind: 'num16', label: '16' },
-    { col: 1, row: 0, num: 4,    kind: 'num4',  label: '4' },
-    // South side (Row 4) — highest order first East -> West
-    { col: 9, row: 4, num: 128,  kind: 'mux0',  label: '128' },
-    { col: 7, row: 4, num: 32,   kind: 'num32', label: '32' },
-    { col: 5, row: 4, num: 8,    kind: 'num8',  label: '8' },
-    { col: 3, row: 4, num: 2,    kind: 'num2',  label: '2' },
-    { col: 1, row: 4, num: 1,    kind: '1',     label: '1' },
+    // North side (Row 1, with Row 0 open behind & Rows 2-3 open in front!) — highest order first East -> West
+    { col: 9, row: 1, num: 1024, kind: 'kb',    label: '1024' },
+    { col: 7, row: 1, num: 255,  kind: 'byte',  label: '255' },
+    { col: 5, row: 1, num: 64,   kind: 'num64', label: '64' },
+    { col: 3, row: 1, num: 16,   kind: 'num16', label: '16' },
+    { col: 1, row: 1, num: 4,    kind: 'num4',  label: '4' },
+    // South side (Row 7, with Rows 5-6 open in front & Row 8 open behind!) — highest order first East -> West
+    { col: 9, row: 7, num: 128,  kind: 'mux0',  label: '128' },
+    { col: 7, row: 7, num: 32,   kind: 'num32', label: '32' },
+    { col: 5, row: 7, num: 8,    kind: 'num8',  label: '8' },
+    { col: 3, row: 7, num: 2,    kind: 'num2',  label: '2' },
+    { col: 1, row: 7, num: 1,    kind: '1',     label: '1' },
   ];
 
   const CONTINUOUS_STREAM_POOL = [
@@ -3680,11 +3681,11 @@
   ];
 
   const reclaim = {
-    pilePos:     cellWorldPos(10, 2),
-    funnelPos:   cellWorldPos(10, 2),
-    spoilPos:    cellWorldPos(0, 2),
-    spoilBounds: { cx: cellWorldPos(0, 2).x - 2.2, cz: cellWorldPos(0, 2).z, halfX: 4.1, halfZ: 3.9, floorY: 0.44 },
-    shopPadPos:  new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz - 19.5),
+    pilePos:     cellWorldPos(10, SPINE_ROW),
+    funnelPos:   cellWorldPos(10, SPINE_ROW),
+    spoilPos:    cellWorldPos(0, SPINE_ROW),
+    spoilBounds: { cx: cellWorldPos(0, SPINE_ROW).x - 2.2, cz: cellWorldPos(0, SPINE_ROW).z, halfX: 4.1, halfZ: 3.9, floorY: 0.44 },
+    shopPadPos:  new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz - 26.5),
     pileItems: [],
     funnelQueue: [],
     lineItems: [],      // Blocks moving cell-by-cell on the 2D conveyor grid!
@@ -3721,7 +3722,7 @@
   };
 
   function isFixedGridCell(col, row) {
-    if (row === 2 && (col === 0 || col === 10)) return true;
+    if (row === SPINE_ROW && (col === 0 || col === 10)) return true;
     return BAY_GRID_SPECS.some((b) => b.col === col && b.row === row);
   }
 
@@ -4092,7 +4093,7 @@
     }
     const idx = reclaim.minions.length;
     const sx = bonusIsland.cx - 4 + (idx % 5) * 3.2;
-    const sz = bonusIsland.cz - 14.5;
+    const sz = bonusIsland.cz - 24.5;
     const ch = createRobot({ bodyColor: 0x14b8a6, trimColor: 0x0f766e, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.96 });
     ch.root.position.set(sx, 0, sz);
     scene.add(ch.root);
@@ -4111,7 +4112,7 @@
     state.cash -= def.cost;
     const idx = reclaim.forklifts.length;
     const sx = bonusIsland.cx + 2 + (idx % 4) * 3.4;
-    const sz = bonusIsland.cz - 14.5;
+    const sz = bonusIsland.cz - 24.5;
     const model = createForkliftModel();
     model.root.position.set(sx, 0, sz);
     scene.add(model.root);
@@ -4128,7 +4129,7 @@
     state.cash -= def.cost;
     const idx = reclaim.drones.length;
     const sx = bonusIsland.cx - 8 + (idx % 4) * 4.2;
-    const sz = bonusIsland.cz - 14.5;
+    const sz = bonusIsland.cz - 24.5;
     const model = createDroneModel();
     model.root.position.set(sx, 4.5, sz);
     scene.add(model.root);
@@ -4193,7 +4194,7 @@
 
     // Full-Span Functional Overhead Grab-Arm Gantry Crane along Row 2 (slim translucent monorail so it never blocks the camera!)
     const gGroup = new THREE.Group();
-    gGroup.position.set(bcx, 0, cellWorldPos(0, 2).z);
+    gGroup.position.set(bcx, 0, cellWorldPos(0, SPINE_ROW).z);
     const railMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.28, depthWrite: false });
     const legMat  = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.5 });
     const legW = new THREE.Mesh(new THREE.BoxGeometry(0.45, 10.6, 0.45), legMat);
@@ -4245,24 +4246,26 @@
       reclaimBays.push({ col: spec.col, row: spec.row, num: spec.num, kind: spec.kind, labelText: spec.label, pos: wp, qty: 8, sortedCount: 0, items: [], label: lbl });
     });
     reclaim.yardLabel = createWorldLabel(
-      new THREE.Vector3(bcx, 4.4, bcz + 20.5),
+      new THREE.Vector3(bcx, 4.4, bcz + 27.5),
       'BITWISE SORTING YARD (0/10 RINGS · ZEROS BINNED: 0)',
       'Route 1024→1 into Rings on both sides & 0 into Zero Bin!',
       'mech'
     );
 
-    // Starter Central Conveyor Spine (Row 2) + 2 Demo Bitwise Gates (1024 & 255) so continuous flow works immediately!
-    placeGridTile(9, 2, 'tdivert_r', 0, { op: 'shr_bit', param: 10 }); // (x>>10)&1 -> catches 1024 North!
-    placeGridTile(9, 1, 'straight',  3);                               // Feeds North directly into Ring 1024 at (9,0)!
-    placeGridTile(8, 2, 'straight',  0);
-    placeGridTile(7, 2, 'tdivert_r', 0, { op: 'and_all', param: 255 }); // (x&0xFF)==0xFF -> catches 255 North!
-    placeGridTile(7, 1, 'straight',  3);                                // Feeds North directly into Ring 255 at (7,0)!
-    placeGridTile(6, 2, 'straight',  0);
-    placeGridTile(5, 2, 'straight',  0);
-    placeGridTile(4, 2, 'straight',  0);
-    placeGridTile(3, 2, 'straight',  0);
-    placeGridTile(2, 2, 'straight',  0);
-    placeGridTile(1, 2, 'straight',  0);
+    // Starter Central Conveyor Spine (SPINE_ROW = 4) + 2 Demo Bitwise Gates (1024 & 255) so continuous flow works immediately!
+    placeGridTile(9, SPINE_ROW, 'tdivert_r', 0, { op: 'shr_bit', param: 10 }); // (x>>10)&1 -> catches 1024 North!
+    placeGridTile(9, 3, 'straight',  3);
+    placeGridTile(9, 2, 'straight',  3);                                       // Feeds North directly into Ring 1024 at (9,1)!
+    placeGridTile(8, SPINE_ROW, 'straight',  0);
+    placeGridTile(7, SPINE_ROW, 'tdivert_r', 0, { op: 'and_all', param: 255 }); // (x&0xFF)==0xFF -> catches 255 North!
+    placeGridTile(7, 3, 'straight',  3);
+    placeGridTile(7, 2, 'straight',  3);                                        // Feeds North directly into Ring 255 at (7,1)!
+    placeGridTile(6, SPINE_ROW, 'straight',  0);
+    placeGridTile(5, SPINE_ROW, 'straight',  0);
+    placeGridTile(4, SPINE_ROW, 'straight',  0);
+    placeGridTile(3, SPINE_ROW, 'straight',  0);
+    placeGridTile(2, SPINE_ROW, 'straight',  0);
+    placeGridTile(1, SPINE_ROW, 'straight',  0);
     hireReclaimMinion(true);
     seedGiantPile();
   }
@@ -4272,6 +4275,7 @@
   const buildHudEl = document.getElementById('build-hud');
   const shopGridEl = document.getElementById('shop-grid');
   const builderInspectorEl = document.getElementById('builder-inspector');
+  const btnInspectTool = document.getElementById('btn-inspect-tool');
   const btnRotateTool = document.getElementById('btn-rotate-tool');
   const btnDemolishTool = document.getElementById('btn-demolish-tool');
   const btnCloseShop = document.getElementById('btn-close-shop');
@@ -4286,7 +4290,7 @@
     dir: 0,           // 0:W, 1:S, 2:E, 3:N
     manualDir: false, // True when user explicitly rotated with R/button on current cell
     spinCell: null,   // { col, row, layer, spun } while holding & dragging to spin a placed tile
-    zoom: 2.55,       // Frustum multiplier: 0.95 (close) .. 3.8 (full board visible!)
+    zoom: 3.10,       // Frustum multiplier: 0.95 (close) .. 4.6 (full wider board visible!)
     hoverCell: null,  // { col, row }
     inspectedCell: null,
     dragging: false,
@@ -4335,6 +4339,7 @@
   function updateRotateBtn() {
     if (btnRotateTool) btnRotateTool.textContent = `↻ [R]: ${DIRS[buildMode.dir].sym} ${DIRS[buildMode.dir].name}`;
     if (btnDemolishTool) btnDemolishTool.classList.toggle('active', buildMode.tool === 'demolish');
+    if (btnInspectTool) btnInspectTool.classList.toggle('active', buildMode.tool === 'inspect');
   }
 
   function updateBuildGhost() {
@@ -4349,10 +4354,10 @@
       return;
     }
     const isDemo = buildMode.tool === 'demolish';
-    const valid = isDemo
-      ? (reclaim.upperTiles.has(gridKey(col, row)) || reclaim.gridTiles.has(gridKey(col, row)))
-      : !isFixedGridCell(col, row);
-    const wantType = isDemo ? 'demolish' : buildMode.tool;
+    const isInspect = buildMode.tool === 'inspect';
+    const hasTileHere = reclaim.upperTiles.has(gridKey(col, row)) || reclaim.gridTiles.has(gridKey(col, row));
+    const valid = (isDemo || isInspect) ? hasTileHere : !isFixedGridCell(col, row);
+    const wantType = isDemo ? 'demolish' : isInspect ? 'inspect' : buildMode.tool;
 
     if (!buildMode.ghostGroup || buildMode.ghostType !== wantType || buildMode.ghostValid !== valid) {
       if (buildMode.ghostGroup) scene.remove(buildMode.ghostGroup);
@@ -4365,6 +4370,14 @@
         );
         box.position.y = 0.72;
         g.add(box);
+      } else if (isInspect) {
+        g = new THREE.Group();
+        const ring = new THREE.Mesh(
+          new THREE.BoxGeometry(4.35, 0.28, 4.35),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: valid ? 0.7 : 0.2, transparent: true, opacity: valid ? 0.42 : 0.12 })
+        );
+        ring.position.y = 0.18;
+        g.add(ring);
       } else {
         g = buildTileGeometryGroup(wantType, true, valid);
       }
@@ -4376,7 +4389,7 @@
     buildMode.ghostGroup.visible = true;
     const wp = cellWorldPos(col, row);
     buildMode.ghostGroup.position.set(wp.x, 0.06, wp.z);
-    buildMode.ghostGroup.rotation.y = isDemo ? 0 : DIRS[buildMode.dir].rotY;
+    buildMode.ghostGroup.rotation.y = (isDemo || isInspect) ? 0 : DIRS[buildMode.dir].rotY;
   }
 
   function tileOutputsToward(nt, d) {
@@ -4398,7 +4411,7 @@
       const nc = col - DIRS[d].dx;
       const nr = row - DIRS[d].dz;
       if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
-      if (!upper && nc === 10 && nr === 2 && d === 0) return 0; // Auto-Feed Hopper feeds West into (9,2)
+      if (!upper && nc === 10 && nr === SPINE_ROW && d === 0) return 0; // Auto-Feed Hopper feeds West into (9,SPINE_ROW)
       const nt = map.get(gridKey(nc, nr));
       if (nt && tileOutputsToward(nt, d)) return d;
       if (upper) {
@@ -4415,7 +4428,7 @@
       const nc = col + DIRS[d].dx;
       const nr = row + DIRS[d].dz;
       if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
-      const isRingOrBin = !upper && (!!bayAtCell(nc, nr) || (nc === 0 && nr === 2));
+      const isRingOrBin = !upper && (!!bayAtCell(nc, nr) || (nc === 0 && nr === SPINE_ROW));
       const nextT = map.get(gridKey(nc, nr));
       const feedsNext = nextT && nextT.dir !== ((d + 2) % 4);
       if (isRingOrBin || feedsNext) {
@@ -4464,9 +4477,31 @@
       return;
     }
 
-    const placingUpper = isUpperTileType(buildMode.tool);
     const existingGround = reclaim.gridTiles.get(key);
     const existingUpper = reclaim.upperTiles.get(key);
+
+    // Picker / Modification Mode ('inspect'): select & edit/spin ANY existing module without ever replacing it!
+    if (buildMode.tool === 'inspect') {
+      if (isDrag) return;
+      if (existingGround || existingUpper) {
+        let pickLayer = existingGround ? 'ground' : 'upper';
+        // If both layers exist on this cell and one is already selected, clicking toggles between ground & upper!
+        if (existingGround && existingUpper && buildMode.inspectedCell && buildMode.inspectedCell.col === col && buildMode.inspectedCell.row === row) {
+          pickLayer = buildMode.inspectedCell.layer === 'ground' ? 'upper' : 'ground';
+        }
+        buildMode.inspectedCell = { col, row, layer: pickLayer };
+        buildMode.spinCell = { col, row, layer: pickLayer, spun: false };
+        renderInspector();
+        sfxMuxClick();
+      } else {
+        buildMode.inspectedCell = null;
+        renderInspector();
+      }
+      updateBuildGhost();
+      return;
+    }
+
+    const placingUpper = isUpperTileType(buildMode.tool);
     const existingSameLayer = placingUpper ? existingUpper : existingGround;
 
     // Left-click on an existing Bitwise Diverter (when not placing an upper bridge over it!) opens the Tile Programmer & allows hold-drag spin!
@@ -4780,9 +4815,9 @@
       updateBuildGhost();
     }
   }
-  if (btnZoomOut) btnZoomOut.addEventListener('click', () => { buildMode.zoom = Math.min(3.8, buildMode.zoom + 0.35); });
+  if (btnZoomOut) btnZoomOut.addEventListener('click', () => { buildMode.zoom = Math.min(4.6, buildMode.zoom + 0.35); });
   if (btnZoomIn)  btnZoomIn.addEventListener('click',  () => { buildMode.zoom = Math.max(0.95, buildMode.zoom - 0.35); });
-  if (btnZoomFit) btnZoomFit.addEventListener('click', () => { buildMode.zoom = 2.85; buildMode.camTarget.set(bonusIsland.cx - 1.5, 0, bonusIsland.cz); });
+  if (btnZoomFit) btnZoomFit.addEventListener('click', () => { buildMode.zoom = 3.35; buildMode.camTarget.set(bonusIsland.cx - 1.5, 0, bonusIsland.cz); });
 
   function openYardShop() {
     if (!buildMode.active) setBuildMode(true);
@@ -4804,6 +4839,14 @@
           renderInspector();
         }
       }
+      sfxMuxClick();
+    });
+  }
+  if (btnInspectTool) {
+    btnInspectTool.addEventListener('click', () => {
+      buildMode.tool = buildMode.tool === 'inspect' ? 'straight' : 'inspect';
+      renderBuilderUI();
+      updateBuildGhost();
       sfxMuxClick();
     });
   }
@@ -5308,6 +5351,7 @@
     keys[e.code] = true;
     ensureAudio();
     if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted)) ejectActiveVehicle();
+    if (e.code === 'KeyV' && buildMode.active && btnInspectTool) btnInspectTool.click();
     if (e.code === 'KeyR' && buildMode.active && btnRotateTool) btnRotateTool.click();
     if (e.code === 'KeyF' && buildMode.active) {
       const pairs = { tdivert: 'tdivert_r', tdivert_r: 'tdivert', corner: 'corner_r', corner_r: 'corner', bridge_l: 'bridge_r', bridge_r: 'bridge_l' };
@@ -5346,7 +5390,7 @@
     if (!buildMode.active) return;
     e.preventDefault();
     const delta = Math.sign(e.deltaY) * 0.22;
-    buildMode.zoom = Math.max(0.95, Math.min(3.8, buildMode.zoom + delta));
+    buildMode.zoom = Math.max(0.95, Math.min(4.6, buildMode.zoom + delta));
   }, { passive: false });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -5398,7 +5442,7 @@
           const pts = Array.from(buildMode.touchPts.values());
           const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           if (buildMode.pinchDist > 10 && d > 10) {
-            buildMode.zoom = Math.max(0.95, Math.min(3.8, buildMode.zoom * (buildMode.pinchDist / d)));
+            buildMode.zoom = Math.max(0.95, Math.min(4.6, buildMode.zoom * (buildMode.pinchDist / d)));
           }
           buildMode.pinchDist = d;
           cx = (pts[0].x + pts[1].x) * 0.5;
@@ -5411,8 +5455,8 @@
         const panScale = 0.042 * buildMode.zoom;
         const wx = -(dx + dy) * panScale;
         const wz = -(dy - dx) * panScale;
-        buildMode.camTarget.x = Math.max(bonusIsland.cx - 38, Math.min(bonusIsland.cx + 36, buildMode.camTarget.x + wx));
-        buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz));
+        buildMode.camTarget.x = Math.max(bonusIsland.cx - 42, Math.min(bonusIsland.cx + 40, buildMode.camTarget.x + wx));
+        buildMode.camTarget.z = Math.max(bonusIsland.cz - 38, Math.min(bonusIsland.cz + 38, buildMode.camTarget.z + wz));
         return;
       }
       const hitPt = raycastYardWorldPt(e.clientX, e.clientY);
@@ -7670,7 +7714,7 @@
     const beltSpeed = 1.15 * Math.min(2.0, 0.85 + speedMult * 0.35);
 
     reclaim.feedTimer += dt;
-    if (reclaim.feedTimer >= feedInterval && reclaim.lineItems.length < 84 && !isCellBackedUp(9, 2, null)) {
+    if (reclaim.feedTimer >= feedInterval && reclaim.lineItems.length < 84 && !isCellBackedUp(9, SPINE_ROW, null)) {
       reclaim.feedTimer = 0;
       const kind = reclaim.funnelQueue.length > 0
         ? reclaim.funnelQueue.shift()
@@ -7681,10 +7725,10 @@
           : `AUTO-FEED HOPPER (FLOW ${speedMult.toFixed(1)}×)`;
       }
       const mesh = createBitMesh(kind);
-      const startPos = cellWorldPos(10, 2);
+      const startPos = cellWorldPos(10, SPINE_ROW);
       mesh.position.set(startPos.x - 1.8, 0.88, startPos.z);
       scene.add(mesh);
-      reclaim.lineItems.push({ kind, mesh, col: 9, row: 2, dir: 0, progress: 0, stalled: false, elevated: false });
+      reclaim.lineItems.push({ kind, mesh, col: 9, row: SPINE_ROW, dir: 0, progress: 0, stalled: false, elevated: false });
     }
 
     // 1b. Auto-drain any Clog Pile sitting on top of a newly placed ground belt!
@@ -7763,7 +7807,7 @@
       }
 
       // Physically rode a belt into the Zero Bin cell (0, 2) -> zeros binned, non-zeros returned via Grab-Arm Crane!
-      if (it.col === 0 && it.row === 2) {
+      if (it.col === 0 && it.row === SPINE_ROW) {
         const fromP = it.mesh.position.clone();
         scene.remove(it.mesh);
         reclaim.lineItems.splice(i, 1);
@@ -7816,7 +7860,7 @@
         nextElevated = false;
         const inD = DIRS[it.dir];
         const sc = it.col + inD.dx, sr = it.row + inD.dz;
-        const straightOk = reclaim.gridTiles.has(gridKey(sc, sr)) || !!bayAtCell(sc, sr) || (sc === 0 && sr === 2);
+        const straightOk = reclaim.gridTiles.has(gridKey(sc, sr)) || !!bayAtCell(sc, sr) || (sc === 0 && sr === SPINE_ROW);
         nextDirIdx = straightOk ? it.dir : curTile.dir;
       } else if (isDiverterType(curTile.type)) {
         nextElevated = false;
@@ -7825,7 +7869,7 @@
           const bDirIdx = divertBranchDir(curTile);
           const bDir = DIRS[bDirIdx];
           const bc = it.col + bDir.dx, br = it.row + bDir.dz;
-          const hasBranchTarget = reclaim.gridTiles.has(gridKey(bc, br)) || !!bayAtCell(bc, br) || (bc === 0 && br === 2);
+          const hasBranchTarget = reclaim.gridTiles.has(gridKey(bc, br)) || !!bayAtCell(bc, br) || (bc === 0 && br === SPINE_ROW);
           if (hasBranchTarget) {
             nextDirIdx = bDirIdx;
           } else {
@@ -8119,7 +8163,7 @@
         const job = mn.job;
         const targetPos = job
           ? job.pos
-          : { x: bonusIsland.cx - 14 + (idx % 6) * 4.6, z: bonusIsland.cz + 14.5 + Math.floor(idx / 6) * 2.4 };
+          : { x: bonusIsland.cx - 14 + (idx % 6) * 4.6, z: bonusIsland.cz + 24.5 + Math.floor(idx / 6) * 2.4 };
         const d = dist2D(mn.pos, targetPos);
         const stopR = job ? 1.65 : 0.8;
         if (d > stopR) {
@@ -8197,7 +8241,7 @@
         const job = fk.job;
         const targetPos = job
           ? job.pos
-          : { x: bonusIsland.cx + 12 - (idx % 4) * 5.2, z: bonusIsland.cz - 15.0 - Math.floor(idx / 4) * 3.2 };
+          : { x: bonusIsland.cx + 12 - (idx % 4) * 5.2, z: bonusIsland.cz - 24.5 - Math.floor(idx / 4) * 3.0 };
         const d = dist2D(fk.pos, targetPos);
         const stopR = job ? 2.3 : 1.0;
         if (d > stopR) {
@@ -8291,7 +8335,7 @@
         const orbitAng = nowMs * 0.0005 + idx * ((Math.PI * 2) / Math.max(1, reclaim.drones.length));
         const targetPos = job
           ? job.pos
-          : { x: bonusIsland.cx + Math.cos(orbitAng) * 14.5, z: bonusIsland.cz + Math.sin(orbitAng) * 9.5 };
+          : { x: bonusIsland.cx + Math.cos(orbitAng) * 19.5, z: bonusIsland.cz + Math.sin(orbitAng) * 18.5 };
         const d = dist2D(dr.pos, targetPos);
         const stopR = job ? 1.85 : 1.0;
         if (d > stopR) {
