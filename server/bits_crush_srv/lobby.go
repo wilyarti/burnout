@@ -304,6 +304,9 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 		}
 		if msgType == websocket.BinaryMessage {
 			if currentRoom != nil {
+				if h.handleFactoryBinary(currentRoom, player, raw) {
+					continue
+				}
 				h.broadcastBinaryRoom(currentRoom.Code, player.ID, raw)
 				if h.bpnUDP != nil {
 					h.bpnUDP.relayFromWS(currentRoom.Code, raw)
@@ -344,6 +347,9 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			player.Score = 0
 			voiceEnabled, _ := msg["voice_enabled"].(bool)
 			currentRoom = h.createRoom(player, uint32(modeF)%8, rules, voiceEnabled)
+			if currentRoom != nil && (currentRoom.Mode == 7 || currentRoom.Rules == "coop") {
+				h.ensureFactorySimForRoom(currentRoom.Code)
+			}
 			h.broadcastRoom(currentRoom, map[string]any{"type": "room_state", "room": currentRoom})
 
 		case "join":
@@ -369,6 +375,9 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			currentRoom = room
+			if currentRoom != nil && (currentRoom.Mode == 7 || currentRoom.Rules == "coop") {
+				h.ensureFactorySimForRoom(currentRoom.Code)
+			}
 			h.broadcastRoom(currentRoom, map[string]any{"type": "room_state", "room": currentRoom})
 
 		case "leave":

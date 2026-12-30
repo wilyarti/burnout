@@ -6945,8 +6945,7 @@
         if (m.procTimer >= 0.45) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
           if (coop.room && coop.connected) {
-            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
-            sfxGateOk(m.pos);
+            // Authoritative 20 Hz Go server runner executes machine logic & broadcasts BPN1 binary deltas
             return;
           }
           const b = bitVal(m.inQueue.shift());
@@ -6960,8 +6959,7 @@
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
           if (coop.room && coop.connected) {
-            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
-            sfxGateOk(m.pos);
+            // Authoritative 20 Hz Go server runner executes machine logic & broadcasts BPN1 binary deltas
             return;
           }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
@@ -6980,8 +6978,7 @@
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
           if (coop.room && coop.connected) {
-            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
-            sfxGateOk(m.pos);
+            // Authoritative 20 Hz Go server runner executes machine logic & broadcasts BPN1 binary deltas
             return;
           }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
@@ -6998,8 +6995,7 @@
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
           if (coop.room && coop.connected) {
-            coopSend({ kind: 'machine_step', id: m.id, mtype: m.type });
-            sfxGateOk(m.pos);
+            // Authoritative 20 Hz Go server runner executes machine logic & broadcasts BPN1 binary deltas
             return;
           }
           const a = bitVal(m.slotA), b = bitVal(m.slotB);
@@ -7015,6 +7011,7 @@
           if (m.model.drum) m.model.drum.rotation.x += dt * 13;
           if (m.procTimer >= 0.48) {
             m.procTimer = 0;
+            if (coop.room && coop.connected) return;
             const inp = m.inQueue.shift();
             const map = {
               num2:  { next: 'num4',  rule: 'SHL_2',  txt: '2 << 1 = 4 (100₂)!',   col: '#f472b6' },
@@ -10686,6 +10683,168 @@
     }
   }
 
+  const BPN1_OP_FACTORY_POSE = 0x40;
+  const BPN1_OP_FACTORY_DELTA = 0x41;
+  const BPN1_VEH_ENUM = ['', 'loader', 'dozer', 'mech', 'stacker', 'titan', 'forklift'];
+  const bpnTextEnc = new TextEncoder();
+  const bpnTextDec = new TextDecoder();
+
+  function encodeBpnFactoryPose(x, z, vx, vz, rotY, island, carryCount, building, veh, carryKind) {
+    const ckBytes = bpnTextEnc.encode(carryKind || '');
+    const ckLen = Math.min(255, ckBytes.length);
+    const payloadLen = 24 + ckLen;
+    const frame = new Uint8Array(16 + payloadLen + 8);
+    const dv = new DataView(frame.buffer);
+    frame[0] = 0x42; // 'B'
+    frame[1] = 0x50; // 'P'
+    frame[2] = 1;    // version
+    frame[3] = BPN1_GAME_BIT_FACTORY;
+    frame[4] = BPN1_OP_FACTORY_POSE;
+    frame[5] = BPN1_FLAG_TAGGED;
+    frame[6] = 0;
+    frame[7] = 0;
+    dv.setUint32(8, bpnSessionId, true);
+    dv.setUint32(12, (++bpnSeq) >>> 0, true);
+
+    let o = 16;
+    dv.setFloat32(o, x, true); o += 4;
+    dv.setFloat32(o, z, true); o += 4;
+    dv.setFloat32(o, vx, true); o += 4;
+    dv.setFloat32(o, vz, true); o += 4;
+    dv.setFloat32(o, rotY, true); o += 4;
+    frame[o++] = island & 0xff;
+    frame[o++] = Math.min(255, carryCount | 0);
+    const vehIdx = Math.max(0, BPN1_VEH_ENUM.indexOf(veh || ''));
+    frame[o++] = (building ? 1 : 0) | ((vehIdx & 0x07) << 1);
+    frame[o++] = ckLen;
+    if (ckLen > 0) {
+      frame.set(ckBytes.subarray(0, ckLen), o);
+      o += ckLen;
+    }
+    const crc = bpnCrc32(frame, o);
+    dv.setUint32(o, crc, true);
+    dv.setUint32(o + 4, 0, true);
+    return frame.buffer;
+  }
+
+  function handleBpnFactoryDelta(arrayBuf) {
+    const frame = new Uint8Array(arrayBuf);
+    if (frame.length < 24) return;
+    if (frame[0] !== 0x42 || frame[1] !== 0x50 || frame[2] !== 1) return;
+    if (frame[3] !== BPN1_GAME_BIT_FACTORY || frame[4] !== BPN1_OP_FACTORY_DELTA) return;
+    const dv = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+    const tagged = (frame[5] & BPN1_FLAG_TAGGED) !== 0;
+    const payloadEnd = tagged ? frame.length - 8 : frame.length;
+    if (payloadEnd < 16 + 12) return;
+    if (tagged) {
+      const wantCrc = dv.getUint32(payloadEnd, true);
+      if (wantCrc !== bpnCrc32(frame, payloadEnd)) return;
+    }
+
+    let o = 16;
+    const readStr = () => {
+      if (o >= payloadEnd) return '';
+      const n = frame[o++];
+      if (o + n > payloadEnd) { o = payloadEnd; return ''; }
+      const s = bpnTextDec.decode(frame.subarray(o, o + n));
+      o += n;
+      return s;
+    };
+
+    const revLo = dv.getUint32(o, true); o += 4;
+    const revHi = dv.getUint32(o, true); o += 4;
+    const rev = revLo + revHi * 4294967296;
+    const deltaFlags = dv.getUint32(o, true); o += 4;
+    if (rev > (coop.serverRev || 0)) coop.serverRev = rev;
+
+    // 1. Authoritative server player poses
+    if ((deltaFlags & 1) !== 0 && o < payloadEnd) {
+      const pCount = frame[o++];
+      const seenIds = new Set();
+      for (let i = 0; i < pCount && o < payloadEnd; i++) {
+        const pid = readStr();
+        const pname = readStr() || 'Teammate';
+        if (o + 23 > payloadEnd) break;
+        const nx = dv.getFloat32(o, true); o += 4;
+        const nz = dv.getFloat32(o, true); o += 4;
+        const vx = dv.getFloat32(o, true); o += 4;
+        const vz = dv.getFloat32(o, true); o += 4;
+        const rotY = dv.getFloat32(o, true); o += 4;
+        const island = frame[o++];
+        const _carryCount = frame[o++];
+        const pflags = frame[o++];
+        const carryKind = readStr() || null;
+        if (!pid) continue;
+        seenIds.add(pid);
+        if (pid === coop.playerId) continue;
+
+        const building = (pflags & 1) !== 0;
+        const veh = BPN1_VEH_ENUM[(pflags >> 1) & 0x07] || '';
+        const p = ensurePeerAvatar(pid, pname);
+        const jumpDist = Math.hypot(nx - p.pos.x, nz - p.pos.z);
+        p.targetPos.set(nx, 0, nz);
+        if (!p.hasPose || jumpDist > 14) {
+          p.pos.set(nx, 0, nz);
+          p.rotY = rotY;
+          p.hasPose = true;
+        }
+        p.vx = vx;
+        p.vz = vz;
+        p.targetRotY = rotY;
+        p.island = island;
+        p.veh = veh;
+        p.lastSeen = performance.now();
+        if (p.label) {
+          const vTag = p.veh === 'loader' ? '🚜 Driving Loader'
+            : p.veh === 'dozer' ? '🚧 Driving Dozer'
+            : p.veh === 'mech' ? '🤖 Driving Mech'
+            : p.veh === 'forklift' ? '🏗️ Driving Forklift' : '';
+          p.label.sNode.textContent = building ? '🏗️ Building...' : (vTag || (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op'));
+        }
+        if (carryKind !== p.carryKind) {
+          if (p.carryMesh) { scene.remove(p.carryMesh); p.carryMesh = null; }
+          p.carryKind = carryKind;
+          if (carryKind && BIT_DEF[carryKind]) {
+            p.carryMesh = createBitMesh(carryKind);
+            scene.add(p.carryMesh);
+          }
+        }
+      }
+      for (const id of Array.from(coop.peers.keys())) {
+        if (!seenIds.has(id)) removePeerAvatar(id);
+      }
+    }
+
+    // 2. Authoritative server machine diffs
+    if ((deltaFlags & 2) !== 0 && o < payloadEnd) {
+      const mCount = frame[o++];
+      for (let i = 0; i < mCount && o < payloadEnd; i++) {
+        const id = readStr();
+        const type = readStr();
+        const slotA = readStr();
+        const slotB = readStr();
+        const inN = o < payloadEnd ? frame[o++] : 0;
+        const inQueue = [];
+        for (let k = 0; k < inN; k++) inQueue.push(readStr());
+        const outN = o < payloadEnd ? frame[o++] : 0;
+        const out = [];
+        for (let k = 0; k < outN; k++) out.push(readStr());
+        if (id) applyServerMachineState({ id, type, slotA, slotB, inQueue, out });
+      }
+    }
+
+    // 3. Authoritative server world snapshot diff
+    if ((deltaFlags & 4) !== 0 && o + 4 <= payloadEnd) {
+      const jsonLen = dv.getUint32(o, true); o += 4;
+      if (jsonLen > 0 && o + jsonLen <= payloadEnd) {
+        try {
+          const snap = JSON.parse(bpnTextDec.decode(frame.subarray(o, o + jsonLen)));
+          applyCoopSnapshot(snap, false);
+        } catch (_) {}
+      }
+    }
+  }
+
   function connectCoopLobby(explicitUrl) {
     const base = (explicitUrl != null ? explicitUrl : (coopServerIn ? coopServerIn.value : '')).trim().replace(/\/+$/, '') || getCoopServerBase();
     try { localStorage.setItem(COOP_SERVER_KEY, base); } catch (_) {}
@@ -10698,6 +10857,7 @@
     if (coop.reconnectTimer) { clearTimeout(coop.reconnectTimer); coop.reconnectTimer = null; }
     coop.manualLeave = false;
     const ws = new WebSocket(wsUrl);
+    ws.binaryType = 'arraybuffer';
     coop.ws = ws;
     ws.addEventListener('open', () => {
       coop.connected = true;
@@ -10743,6 +10903,10 @@
       setCoopMsg(`Could not reach ${wsUrl}.`, true);
     });
     ws.addEventListener('message', (e) => {
+      if (e.data instanceof ArrayBuffer) {
+        handleBpnFactoryDelta(e.data);
+        return;
+      }
       let msg;
       try { msg = JSON.parse(e.data); } catch (_) { return; }
       switch (msg.type) {
@@ -10814,31 +10978,27 @@
   function updateCoopMultiplayer(dt) {
     if (!coop.room || !coop.connected) return;
     coop.poseTimer += dt;
-    // 40 Hz (25ms) fast pose sync matching Sky Strike's wingman update rate!
-    if (coop.poseTimer >= 0.025) {
+    // 20 Hz (50ms) BPN1 binary pose upload to the authoritative Go server runner
+    if (coop.poseTimer >= 0.05) {
       const elapsed = Math.max(0.016, coop.poseTimer);
       const vx = coop.lastPx != null ? (player.pos.x - coop.lastPx) / elapsed : 0;
       const vz = coop.lastPz != null ? (player.pos.z - coop.lastPz) / elapsed : 0;
       coop.lastPx = player.pos.x;
       coop.lastPz = player.pos.z;
       coop.poseTimer = 0;
-      const topCarry = player.stack.length > 0 ? player.stack[player.stack.length - 1].kind : null;
+      const topCarry = player.stack.length > 0 ? player.stack[player.stack.length - 1].kind : '';
       const veh = (reclaim.loader && reclaim.loader.piloted) ? 'loader'
         : (reclaim.dozer && reclaim.dozer.piloted) ? 'dozer'
+        : (typeof memWarehouse !== 'undefined' && memWarehouse.forklift && memWarehouse.forklift.piloted) ? 'forklift'
         : titan.piloted ? 'titan' : stacker.piloted ? 'stacker' : mech.piloted ? 'mech' : '';
-      coopSend({
-        kind: 'pose',
-        x: Math.round(player.pos.x * 100) / 100,
-        z: Math.round(player.pos.z * 100) / 100,
-        vx: Math.round(vx * 100) / 100,
-        vz: Math.round(vz * 100) / 100,
-        rotY: Math.round(player.rotY * 100) / 100,
-        island: state.curIslandId,
-        carryTop: topCarry,
-        carryCount: player.stack.length,
-        building: buildMode.active,
-        veh,
-      });
+      if (coop.ws && coop.ws.readyState === WebSocket.OPEN) {
+        try {
+          coop.ws.send(encodeBpnFactoryPose(
+            player.pos.x, player.pos.z, vx, vz, player.rotY,
+            state.curIslandId, player.stack.length, buildMode.active, veh, topCarry
+          ));
+        } catch (_) {}
+      }
     }
     // Dead-reckoning + 22/s exponential interpolation + live limb walk animation + remote Loader/Dozer 3D vehicle sync!
     const now = performance.now();
