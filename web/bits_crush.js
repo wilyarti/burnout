@@ -3261,7 +3261,7 @@ function wireEvents() {
     }
     if (currentUiMode === MODE_BIT_FACTORY) {
       const nm = encodeURIComponent(normalizePlayerName($('bcx-player-name')?.value || activePlayerName || '') || 'Builder');
-      window.location.href = `bit_factory.html?v=20261229.431&name=${nm}`;
+      window.location.href = `bit_factory.html?v=20261229.432&name=${nm}`;
       return;
     }
     if ($('bcx-player-name')) {
@@ -6287,7 +6287,7 @@ function startOnlineMatch(seed, mode, rules) {
     const me = lobbyRoom && (lobbyRoom.players || []).find((p) => p.id === lobbyPlayerId);
     const isHost = me && me.host ? '1' : '0';
     const nm = encodeURIComponent(activePlayerName || (me && me.name) || 'Builder');
-    window.location.href = `bit_factory.html?v=20261229.431&room=${encodeURIComponent(code)}&name=${nm}&host=${isHost}`;
+    window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(code)}&name=${nm}&host=${isHost}`;
     return;
   }
   if (!W_RAW) return;
