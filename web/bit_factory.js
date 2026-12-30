@@ -5470,7 +5470,17 @@
     const isl = ISLANDS[dock.islandId];
     const contract = getActiveContract(dock.islandId);
     const popPos = new THREE.Vector3(dock.pos.x, 2.2, dock.pos.z);
-    if (!fromRemote && coop.room) coopSend({ kind: 'dock_deliver', islandId: dock.islandId, itemKind: kind });
+    if (!fromRemote && coop.room) {
+      const dIsl = ISLANDS[dock.islandId];
+      coopSend({
+        kind: 'dock_deliver',
+        islandId: dock.islandId,
+        itemKind: kind,
+        ci: dIsl ? (dIsl.contractIdx | 0) : 0,
+        cp: dIsl ? (dIsl.contractProg | 0) : 0,
+        mastered: !!(dIsl && dIsl.mastered),
+      });
+    }
 
     if (contract) {
       if (contract.accept.includes(kind)) {
@@ -10251,8 +10261,14 @@
         if (!isl) continue;
         if (si.unlocked) isl.unlocked = true;
         if (si.mastered) isl.mastered = true;
-        if (typeof si.ci === 'number') isl.contractIdx = si.ci;
-        if (typeof si.cp === 'number') isl.contractProg = si.cp;
+        if (typeof si.ci === 'number') {
+          if (si.ci > isl.contractIdx) {
+            isl.contractIdx = si.ci;
+            isl.contractProg = typeof si.cp === 'number' ? si.cp : 0;
+          } else if (si.ci === isl.contractIdx && typeof si.cp === 'number' && si.cp > isl.contractProg) {
+            isl.contractProg = si.cp;
+          }
+        }
       }
     }
     if (Array.isArray(snap.pads)) {

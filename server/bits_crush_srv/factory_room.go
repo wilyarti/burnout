@@ -739,6 +739,93 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		h.broadcastOthers(room, sender.ID, outMsg)
 		return true, rev
 
+	case "pad_fund":
+		padID, _ := msg["padId"].(string)
+		paidF, _ := jsonFloat(msg, "paid")
+		done, _ := msg["done"].(bool)
+		if padID != "" {
+			updated := false
+			for i, raw := range rs.Pads {
+				pm, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if id, _ := pm["id"].(string); id == padID {
+					oldPaid, _ := jsonFloat(pm, "paid")
+					if paidF > oldPaid {
+						pm["paid"] = paidF
+					}
+					if done {
+						pm["done"] = true
+					}
+					rs.Pads[i] = pm
+					updated = true
+					break
+				}
+			}
+			if !updated {
+				rs.Pads = append(rs.Pads, map[string]any{
+					"id":   padID,
+					"paid": paidF,
+					"done": done,
+				})
+			}
+			rs.Rev++
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
+	case "dock_deliver":
+		islID, okI := jsonInt(msg, "islandId")
+		if okI && islID >= 0 {
+			found := false
+			for i, raw := range rs.Islands {
+				im, ok := raw.(map[string]any)
+				if !ok {
+					continue
+				}
+				if id, ok := jsonInt(im, "id"); ok && id == islID {
+					cp, _ := jsonInt(im, "cp")
+					im["cp"] = cp + 1
+					if ci, ok := jsonInt(msg, "ci"); ok && ci > 0 {
+						oldCi, _ := jsonInt(im, "ci")
+						if ci >= oldCi {
+							im["ci"] = ci
+						}
+					}
+					if cprog, ok := jsonInt(msg, "cp"); ok && cprog >= 0 {
+						im["cp"] = cprog
+					}
+					if mastered, ok := msg["mastered"].(bool); ok && mastered {
+						im["mastered"] = true
+					}
+					im["unlocked"] = true
+					rs.Islands[i] = im
+					found = true
+					break
+				}
+			}
+			if !found {
+				ci, _ := jsonInt(msg, "ci")
+				cp, _ := jsonInt(msg, "cp")
+				mastered, _ := msg["mastered"].(bool)
+				rs.Islands = append(rs.Islands, map[string]any{
+					"id":       islID,
+					"unlocked": true,
+					"mastered": mastered,
+					"ci":       ci,
+					"cp":       cp,
+				})
+			}
+			rs.Rev++
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
 	case "worker_sync":
 		if v, ok := jsonInt(msg, "minions"); ok {
 			rs.Minions = v
