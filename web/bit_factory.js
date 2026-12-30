@@ -10954,7 +10954,7 @@
     const recvPad = new THREE.Mesh(recvGeo, new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.45 }));
     recvPad.position.set(WH_RECV_POS.x, 0.14, WH_RECV_POS.z);
     scene.add(recvPad);
-    makeWorldLabel(new THREE.Vector3(WH_RECV_POS.x, 3.2, WH_RECV_POS.z), 'RECEIVING DOCK', 'Drive here & [SPACE] Load Pallet', '#facc15');
+    createWorldLabel(new THREE.Vector3(WH_RECV_POS.x, 3.2, WH_RECV_POS.z), 'RECEIVING DOCK', 'Drive here & [SPACE] Load Pallet', '', '#facc15');
 
     wh.recvStack = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 1.1, 2.2),
@@ -10967,7 +10967,7 @@
     shipPad.position.set(WH_SHIP_POS.x, 0.14, WH_SHIP_POS.z);
     scene.add(shipPad);
     wh.shipPad = shipPad;
-    makeWorldLabel(new THREE.Vector3(WH_SHIP_POS.x, 3.2, WH_SHIP_POS.z), 'SHIPPING DOCK', '[SPACE] Drop Unloaded Pallet', '#34d399');
+    createWorldLabel(new THREE.Vector3(WH_SHIP_POS.x, 3.2, WH_SHIP_POS.z), 'SHIPPING DOCK', '[SPACE] Drop Unloaded Pallet', '', '#34d399');
 
     const laneMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
     const lane = new THREE.Mesh(new THREE.PlaneGeometry(98, 0.35), laneMat);
@@ -11065,7 +11065,7 @@
     root.position.copy(pos);
     scene.add(root);
 
-    const label = makeWorldLabel(new THREE.Vector3(pos.x, 4.8, pos.z), '⚡ ELECTRIC FORKLIFT', 'Walk up to stand inside! [Q/Z] Mast · [SPACE] Load', '#38bdf8');
+    const label = createWorldLabel(new THREE.Vector3(pos.x, 4.8, pos.z), '⚡ ELECTRIC FORKLIFT', 'Walk up to stand inside! [Q/Z] Mast · [SPACE] Load', '', '#38bdf8');
     wh.forklift = {
       root, pos, rotY: 0, speed: 0,
       piloted: false,
@@ -11227,10 +11227,11 @@
         wh.jobLabel.tNode.textContent = `${wh.currentJob.kind === 'load' ? 'LOAD' : 'UNLOAD'} ${wh.currentJob.addr}`;
         wh.jobLabel.sNode.textContent = `Bay ${String(wh.currentJob.bay).padStart(2, '0')} · Story L${String(wh.currentJob.story).padStart(2, '0')}`;
       } else {
-        wh.jobLabel = makeWorldLabel(
+        wh.jobLabel = createWorldLabel(
           new THREE.Vector3(p.x, p.y + 1.6, p.z + p.faceDir * 2.0),
           `${wh.currentJob.kind === 'load' ? 'LOAD' : 'UNLOAD'} ${wh.currentJob.addr}`,
           `Bay ${String(wh.currentJob.bay).padStart(2, '0')} · Story L${String(wh.currentJob.story).padStart(2, '0')}`,
+          '',
           wh.currentJob.kind === 'load' ? '#facc15' : '#38bdf8'
         );
       }
