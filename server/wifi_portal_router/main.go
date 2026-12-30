@@ -535,6 +535,70 @@ var portalTmpl = template.Must(template.New("portal").Parse(`<!doctype html>
         <label><input type="checkbox" name="reset_pin" value="1" style="width:auto"> Reset user's PIN</label>
         <button class="btn-sub" type="submit">Apply Parent Action</button>
       </form>
+      <div style="margin-top:16px;padding-top:12px;border-top:1px solid rgba(148,163,184,.2)">
+        <button id="admin-live-btn" class="btn-go" type="button" style="margin-top:0">📡 Load Live User Times</button>
+        <div id="admin-live-box" style="margin-top:10px;font-size:.86rem"></div>
+      </div>
+      <script>
+        (function(){
+          var btn = document.getElementById('admin-live-btn');
+          var box = document.getElementById('admin-live-box');
+          var pinEl = document.getElementById('admin_pin');
+          var state = [], pollId = null, tickId = null;
+          function fmt(s){
+            s = Math.max(0, s|0);
+            var h = Math.floor(s/3600), m = Math.floor((s%3600)/60), r = s%60;
+            return (h ? h + ':' + (m<10?'0':'') : '') + m + ':' + (r<10?'0':'') + r;
+          }
+          function renderLive(){
+            if (!state.length) { box.innerHTML = '<p class="tiny">No users synced yet.</p>'; return; }
+            var html = '<table style="width:100%;border-collapse:collapse">';
+            for (var i = 0; i < state.length; i++) {
+              var u = state[i];
+              var dot = u.online ? '<span style="color:#4ade80">● LIVE</span>' : '<span style="color:#64748b">○ paused</span>';
+              var kick = u.online ? ' <button type="button" data-kick="'+u.username+'" style="width:auto;margin:0;padding:3px 8px;font-size:.75rem;background:#dc2626;color:#fff">Pause</button>' : '';
+              html += '<tr style="border-bottom:1px solid rgba(148,163,184,.15)">'
+                + '<td style="padding:7px 4px"><strong>'+u.username+'</strong><br><span class="tiny">'+(u.ip||'offline')+'</span></td>'
+                + '<td style="padding:7px 4px">'+dot+'</td>'
+                + '<td style="padding:7px 4px;text-align:right;font-variant-numeric:tabular-nums;font-weight:800">'+fmt(u.banked_sec)+kick+'</td>'
+                + '</tr>';
+            }
+            html += '</table>';
+            box.innerHTML = html;
+            var kicks = box.querySelectorAll('[data-kick]');
+            for (var k = 0; k < kicks.length; k++) {
+              kicks[k].onclick = function(){
+                var target = this.getAttribute('data-kick');
+                var body = new URLSearchParams({admin_pin: pinEl.value.trim(), username: target});
+                fetch('/admin/disconnect', {method:'POST', body: body}).then(fetchLive);
+              };
+            }
+          }
+          function fetchLive(){
+            var pin = (pinEl.value || '').trim();
+            if (!pin) { box.innerHTML = '<div class="msg err">Enter Parent Admin PIN above first.</div>'; return; }
+            fetch('/api/admin/status', {headers:{'X-Admin-Pin': pin}})
+              .then(function(r){ return r.json(); })
+              .then(function(d){
+                if (!d.ok) { box.innerHTML = '<div class="msg err">Wrong Parent Admin PIN.</div>'; return; }
+                state = d.users || [];
+                renderLive();
+              })
+              .catch(function(){ box.innerHTML = '<div class="msg err">Could not reach portal.</div>'; });
+          }
+          btn.onclick = function(){
+            fetchLive();
+            if (!tickId) tickId = setInterval(function(){
+              var any = false;
+              for (var i = 0; i < state.length; i++) {
+                if (state[i].online && state[i].banked_sec > 0) { state[i].banked_sec--; any = true; }
+              }
+              if (any) renderLive();
+            }, 1000);
+            if (!pollId) pollId = setInterval(fetchLive, 5000);
+          };
+        })();
+      </script>
     </details>
   </div>
   {{end}}
@@ -728,6 +792,109 @@ func (p *Portal) handleAPIMe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type adminUserStatus struct {
+	Username      string `json:"username"`
+	Online        bool   `json:"online"`
+	IP            string `json:"ip,omitempty"`
+	StartedAt     int64  `json:"started_at,omitempty"`
+	BankedSec     int64  `json:"banked_sec"`
+	RemainingText string `json:"remaining_text"`
+	LastSeenTotal uint64 `json:"last_seen_total"`
+	HasPIN        bool   `json:"has_pin"`
+	UpdatedAt     int64  `json:"updated_at"`
+}
+
+func (p *Portal) checkAdminPIN(r *http.Request) bool {
+	if p.cfg.AdminPIN == "" {
+		return false
+	}
+	pin := strings.TrimSpace(r.Header.Get("X-Admin-Pin"))
+	if pin == "" {
+		pin = strings.TrimSpace(r.URL.Query().Get("pin"))
+	}
+	if pin == "" && r.Method == http.MethodPost {
+		_ = r.ParseForm()
+		pin = strings.TrimSpace(r.FormValue("admin_pin"))
+	}
+	return pin == p.cfg.AdminPIN
+}
+
+func (p *Portal) handleAPIAdminStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if !p.checkAdminPIN(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "unauthorized"})
+		return
+	}
+	p.mu.Lock()
+	users := make([]adminUserStatus, 0, len(p.state.Users))
+	activeCount := 0
+	for _, acc := range p.state.Users {
+		ip, online := p.userIP[acc.Username]
+		var startedAt int64
+		if online {
+			activeCount++
+			if sess := p.sessions[ip]; sess != nil {
+				startedAt = sess.StartedAt
+			}
+		}
+		users = append(users, adminUserStatus{
+			Username:      acc.Username,
+			Online:        online,
+			IP:            ip,
+			StartedAt:     startedAt,
+			BankedSec:     acc.BankedSec,
+			RemainingText: fmtSec(acc.BankedSec),
+			LastSeenTotal: acc.LastSeenTotal,
+			HasPIN:        acc.PinHash != "",
+			UpdatedAt:     acc.UpdatedAt,
+		})
+	}
+	p.mu.Unlock()
+	sort.Slice(users, func(i, j int) bool {
+		if users[i].Online != users[j].Online {
+			return users[i].Online
+		}
+		return users[i].Username < users[j].Username
+	})
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":           true,
+		"server_time":  time.Now().Unix(),
+		"active_count": activeCount,
+		"users":        users,
+	})
+}
+
+func (p *Portal) handleAdminDisconnect(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method != http.MethodPost || !p.checkAdminPIN(r) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error": "unauthorized"})
+		return
+	}
+	uname := strings.ToLower(strings.TrimSpace(r.FormValue("username")))
+	var ipToRevoke string
+	p.mu.Lock()
+	if ip, ok := p.userIP[uname]; ok {
+		delete(p.userIP, uname)
+		delete(p.sessions, ip)
+		ipToRevoke = ip
+		p.saveStateLocked()
+	}
+	p.mu.Unlock()
+	if ipToRevoke != "" {
+		p.revokeClientIP(ipToRevoke)
+		log.Printf("[admin] disconnected %s (%s)", uname, ipToRevoke)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":           true,
+		"username":     uname,
+		"disconnected": ipToRevoke != "",
+	})
+}
+
 func (p *Portal) handleCatchAll(w http.ResponseWriter, r *http.Request) {
 	ip := clientIPFromReq(r)
 	sess, _ := p.isAuthenticated(ip)
@@ -836,6 +1003,8 @@ func main() {
 	mux.HandleFunc("/login", p.handleLogin)
 	mux.HandleFunc("/logout", p.handleLogout)
 	mux.HandleFunc("/admin/credit", p.handleAdminCredit)
+	mux.HandleFunc("/admin/disconnect", p.handleAdminDisconnect)
+	mux.HandleFunc("/api/admin/status", p.handleAPIAdminStatus)
 	mux.HandleFunc("/api/me", p.handleAPIMe)
 	mux.HandleFunc("/", p.handleCatchAll)
 
