@@ -7996,6 +7996,11 @@
     for (let i = items.length - 1; i >= 0; i--) {
       const a = items[i];
       if (!a.mass) a.mass = blockPhysicsMass(a.kind);
+      if (!a.pos) a.pos = a.mesh ? a.mesh.position.clone() : new THREE.Vector3();
+      if (!a.vel) a.vel = new THREE.Vector3();
+      if (!a.rot) a.rot = new THREE.Vector3();
+      if (!a.angVel) a.angVel = new THREE.Vector3();
+      if (typeof a.age !== 'number') a.age = 1.0;
       a.age += stepDt;
       if (a.age > 0.55) a.ready = true;
       if (a.settled) continue;
@@ -10135,7 +10140,7 @@
         const mesh = createBitMesh(rec.k);
         mesh.position.set(rec.x, rec.y, rec.z);
         scene.add(mesh);
-        reclaim.spoilItems.push({ kind: rec.k, mesh, pos: new THREE.Vector3(rec.x, rec.y, rec.z), vel: new THREE.Vector3(0, 0, 0), mass: blockPhysicsMass(rec.k), settled: true, sleepT: 0, ready: true });
+        reclaim.spoilItems.push({ kind: rec.k, mesh, pos: new THREE.Vector3(rec.x, rec.y, rec.z), vel: new THREE.Vector3(0, 0, 0), rot: new THREE.Vector3(0, 0, 0), angVel: new THREE.Vector3(0, 0, 0), mass: blockPhysicsMass(rec.k), escaped: true, settled: true, sleepT: 0, age: 1.0, ready: true });
       }
       if (reclaim.spoilLabel) {
         reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
