@@ -10338,11 +10338,25 @@
         break;
       }
       case 'snapshot_req': {
-        if (coop.isHost) coopSend(buildCoopSnapshot());
+        const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
+        if (coop.isHost) {
+          coopSend(buildCoopSnapshot());
+        } else if (myTiles > 0) {
+          // Fallback: if the host joined late or has an empty yard, a builder with tracks answers after a brief jitter.
+          setTimeout(() => {
+            if (coop.room && coop.connected && (reclaim.gridTiles.size + reclaim.upperTiles.size) > 0) {
+              coopSend(buildCoopSnapshot());
+            }
+          }, 250 + Math.floor(Math.random() * 250));
+        }
         break;
       }
       case 'snapshot': {
-        if (!coop.isHost) applyCoopSnapshot(msg);
+        const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
+        const msgTiles = (Array.isArray(msg.ground) ? msg.ground.length : 0) + (Array.isArray(msg.upper) ? msg.upper.length : 0);
+        if (!coop.isHost || (myTiles === 0 && msgTiles > 0)) {
+          applyCoopSnapshot(msg);
+        }
         break;
       }
       case 'cash_delta': {
@@ -10475,7 +10489,14 @@
             setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
             if (!coop.isHost && prevPlayers.length === 0) {
               coopSend({ kind: 'snapshot_req' });
+              setTimeout(() => {
+                if (coop.room && coop.connected && (reclaim.gridTiles.size + reclaim.upperTiles.size) === 0) {
+                  coopSend({ kind: 'snapshot_req' });
+                }
+              }, 1500);
             } else if (coop.isHost && coop.room.players.length > prevPlayers.length) {
+              coopSend(buildCoopSnapshot());
+            } else if (!coop.isHost && coop.room.players.length > prevPlayers.length && (reclaim.gridTiles.size + reclaim.upperTiles.size) > 0) {
               coopSend(buildCoopSnapshot());
             }
           }
