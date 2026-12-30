@@ -157,7 +157,9 @@ func main() {
 	mux.HandleFunc("GET /api/replays/{id}", srv.handleGetReplay)
 
 	lobby := NewLobbyHub(srv.auth)
+	lobby.SetStore(srv.store)
 	mux.HandleFunc("GET /ws/lobby", lobby.HandleWS)
+	mux.HandleFunc("GET /api/factory/room/{code}", lobby.HandleGetFactoryRoom)
 
 	bpnUDP := NewBpnUDPServer(lobby, srv.auth)
 	lobby.SetUDPServer(bpnUDP)

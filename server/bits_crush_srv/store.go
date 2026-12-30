@@ -333,6 +333,13 @@ func OpenStore(mysqlDSN string) (*Store, error) {
 			last_seen_at BIGINT NOT NULL
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
 
+		`CREATE TABLE IF NOT EXISTS factory_rooms (
+			room_code    VARCHAR(16) NOT NULL PRIMARY KEY,
+			rev          BIGINT UNSIGNED NOT NULL DEFAULT 1,
+			payload_json MEDIUMTEXT NOT NULL,
+			updated_at   BIGINT NOT NULL
+		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+
 		`CREATE TABLE IF NOT EXISTS code_snapshots (
 			id           BIGINT AUTO_INCREMENT PRIMARY KEY,
 			user_id      INT UNSIGNED NOT NULL,

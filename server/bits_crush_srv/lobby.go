@@ -196,14 +196,26 @@ type RoomSummary struct {
 }
 
 type LobbyHub struct {
-	mu     sync.Mutex
-	rooms  map[string]*Room
-	auth   *AuthClient
-	bpnUDP *BpnUDPServer
+	mu           sync.Mutex
+	rooms        map[string]*Room
+	factoryRooms map[string]*factoryRoomState
+	auth         *AuthClient
+	store        *Store
+	bpnUDP       *BpnUDPServer
 }
 
 func NewLobbyHub(auth *AuthClient) *LobbyHub {
-	return &LobbyHub{rooms: make(map[string]*Room), auth: auth}
+	return &LobbyHub{
+		rooms:        make(map[string]*Room),
+		factoryRooms: make(map[string]*factoryRoomState),
+		auth:         auth,
+	}
+}
+
+func (h *LobbyHub) SetStore(s *Store) {
+	h.mu.Lock()
+	h.store = s
+	h.mu.Unlock()
 }
 
 func (h *LobbyHub) SetUDPServer(u *BpnUDPServer) {
@@ -493,6 +505,11 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 		case "sky_sync", "factory_sync":
 			if currentRoom == nil || (currentRoom.Status != "playing" && currentRoom.Mode != 7) {
 				continue
+			}
+			if handled, rev := h.handleFactorySync(currentRoom, player, msg); handled {
+				continue
+			} else if rev > 0 {
+				msg["rev"] = rev
 			}
 			msg["from_id"] = player.ID
 			msg["from_name"] = player.Name

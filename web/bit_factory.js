@@ -9845,6 +9845,7 @@
     reconnectTimer: null,
     reconnectDelay: 1200,
     manualLeave: false,
+    serverRev: 0,
   };
 
   const btnCoop = document.getElementById('btn-coop');
@@ -10288,6 +10289,7 @@
         break;
       }
       case 'tile_place': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
         if (msg.col < 0 || msg.col >= GRID_COLS || msg.row < 0 || msg.row >= GRID_ROWS || isFixedGridCell(msg.col, msg.row)) return;
         placeGridTile(msg.col, msg.row, msg.type, Number(msg.dir) || 0, msg.rule || null, false);
         saveSortingYardMap();
@@ -10354,6 +10356,16 @@
       case 'snapshot': {
         const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
         const msgTiles = (Array.isArray(msg.ground) ? msg.ground.length : 0) + (Array.isArray(msg.upper) ? msg.upper.length : 0);
+        if (msg.authoritative) {
+          if (typeof msg.rev === 'number') coop.serverRev = msg.rev;
+          if (msgTiles === 0 && myTiles > 0) {
+            // Server has no build yet — seed it once from this builder's local room build!
+            coopSend(buildCoopSnapshot());
+          } else {
+            applyCoopSnapshot(msg);
+          }
+          break;
+        }
         if (!coop.isHost || (myTiles === 0 && msgTiles > 0)) {
           applyCoopSnapshot(msg);
         }
