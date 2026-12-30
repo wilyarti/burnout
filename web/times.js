@@ -492,11 +492,11 @@ function isMobileTouch() {
 }
 
 const FLOW_BANDS = [
-  // tier 1..4: firmer starting pace, wide hysteresis dead-bands & slower climbs
-  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.72, down: 0.00, upNeed: 5, downNeed: 99, maxPkt: 2, maxPktMob: 1, minVy: 12.2, maxVy: 14.8, minSpawn: 2800, maxSpawn: 3350, maxB: 8 },
-  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.82, down: 0.44, upNeed: 5, downNeed: 2,  maxPkt: 2, maxPktMob: 2, minVy: 14.8, maxVy: 18.2, minSpawn: 2450, maxSpawn: 2950, maxB: 12 },
-  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.90, down: 0.52, upNeed: 6, downNeed: 2,  maxPkt: 3, maxPktMob: 3, minVy: 18.2, maxVy: 22.8, minSpawn: 2050, maxSpawn: 2550, maxB: 20 },
-  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.60, upNeed: 99, downNeed: 2, maxPkt: 4, maxPktMob: 3, minVy: 22.8, maxVy: 29.5, minSpawn: 1650, maxSpawn: 2100, maxB: 20 },
+  // tier 1..4: higher starting density (more problems/min) with steady fall speed & slow climbs
+  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.72, down: 0.00, upNeed: 5, downNeed: 99, maxPkt: 3, maxPktMob: 2, minVy: 12.2, maxVy: 14.8, minSpawn: 1950, maxSpawn: 2350, maxB: 8 },
+  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.82, down: 0.44, upNeed: 5, downNeed: 2,  maxPkt: 3, maxPktMob: 2, minVy: 14.8, maxVy: 18.2, minSpawn: 1700, maxSpawn: 2100, maxB: 12 },
+  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.90, down: 0.52, upNeed: 6, downNeed: 2,  maxPkt: 4, maxPktMob: 3, minVy: 18.2, maxVy: 22.8, minSpawn: 1450, maxSpawn: 1850, maxB: 20 },
+  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.60, upNeed: 99, downNeed: 2, maxPkt: 5, maxPktMob: 3, minVy: 22.8, maxVy: 29.5, minSpawn: 1200, maxSpawn: 1600, maxB: 20 },
 ];
 
 // Asymmetric EMA + Schmitt-Trigger dead-band controller updated on every hit / miss / breach
@@ -593,7 +593,7 @@ function getWaveProfile() {
 
   // Keep W1 strictly 1-at-a-time for the first 5 kills or until flowEma clears 0.52
   let maxOnScreen = mobile ? band.maxPktMob : band.maxPkt;
-  if (flowTier === 1 && !mobile && kills < 2) maxOnScreen = 1;
+  // Keep full W1 density from the start
 
   const pct = Math.round(flowEma * 100);
   const tag = flowStatus === 'easing' ? `⬇ ${band.label} ${pct}%` : `${band.label} ${pct}%`;
@@ -995,7 +995,7 @@ function startRun() {
   rtCount = 0;
   runStartMs = performance.now();
   rushLeftMs = 60000;
-  spawnTimerMs = 1800;
+  spawnTimerMs = 950;
   nextBossAt = 10;
   reliefMs = 0;
   snapStreak = 0;
@@ -1006,7 +1006,7 @@ function startRun() {
   downVotes = 0;
   lastTierChangeMs = performance.now();
   paceVy = isMobileTouch() ? 10.6 : 12.2;
-  paceSpawnMs = isMobileTouch() ? 3450 : 3000;
+  paceSpawnMs = isMobileTouch() ? 2600 : 2200;
   flowStatus = '';
   inputBuf = '';
   packets = [];
