@@ -12,6 +12,8 @@ const DEFAULT_BOARDS = [
   { key: 'bits_blitz|blitz',      label: '⚡ Bits Blitz',         href: 'bits.html' },
   { key: 'times_blitz|blitz',     label: '✖ Times Blitz',         href: 'times.html' },
   { key: 'times_blitz|rush',      label: '⏱ Times 60s Rush',      href: 'times.html' },
+  { key: 'abacus_jusan|blitz',    label: '🧮 Jusan Abacus',       href: 'abacus.html' },
+  { key: 'abacus_jusan|anzan',    label: '⚡ Flash Anzan',        href: 'abacus.html' },
   { key: 'bubble_crush|stages',   label: '🫧 Bubble Crush',       href: 'bubbles.html' },
   { key: 'chains|stages',         label: '🔗 Chains',             href: 'chains.html' },
   { key: 'bridge|puzzles',        label: '🌉 Bridge',             href: 'bridge.html' },

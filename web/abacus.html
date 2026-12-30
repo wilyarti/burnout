@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- BURNOUT: JUSAN BLITZ — Korean-Style Abacus (주산) & Flash Anzan Trainer.
+     Built on the times.html Synthwave Speed-Arcade template. Strict CSP, zero inline styles.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="synthwave">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0D0B21">
+<title>BURNOUT · JUSAN ABACUS 🧮</title>
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261224.281"></script>
+<link rel="stylesheet" href="bits_rush.css?v=20261224.281">
+<link rel="stylesheet" href="times.css?v=20261230.446">
+<link rel="stylesheet" href="abacus.css?v=20261230.447">
+<link rel="stylesheet" href="themes.css?v=20261224.281">
+<script type="module" src="theme_switcher.js?v=20261224.281"></script>
+<script type="module" src="abacus.js?v=20261230.447"></script>
+<script type="module" src="auth_badge.js?v=20261229.344"></script>
+</head>
+<body>
+<div class="bb-app">
+  <header class="bb-topbar">
+    <a class="bb-pill bb-back" href="games.html?v=20261230.447">← Games</a>
+    <div class="bb-brand">
+      <span class="bb-logo">🧮 JUSAN BLITZ</span>
+      <span id="ab-best-pill" class="bb-best-pill" title="Best Score">🏆 0</span>
+      <span id="ab-sync-pill" class="tb-sync-pill" title="Korean 1:4 Bead Abacus">1:4 JUSAN</span>
+    </div>
+    <div class="bb-top-actions">
+      <button id="ab-theme-btn" class="bb-pill" type="button" data-theme-cycle title="Cycle theme: Nuklear · Synthwave · Pastel">⚡ Synthwave</button>
+      <button id="ab-guide-btn" class="bb-pill bb-pill-accent" type="button" title="Korean Jusan Friends Cheat Sheet">📖 Rules</button>
+      <button id="ab-stage-btn" class="bb-pill" type="button" title="Switch Stage">S1 · Beads</button>
+      <button id="ab-sound-btn" class="bb-pill" type="button" aria-pressed="true" aria-label="Toggle sound">🔊</button>
+    </div>
+  </header>
+
+  <!-- Compact 3-Card Arcade HUD -->
+  <section class="bb-hud" aria-label="Game status">
+    <div class="bb-hud-card bb-hud-life">
+      <span id="ab-life-lbl" class="bb-hud-lbl">SHIELDS</span>
+      <div id="ab-life-val" class="bb-life-val" aria-live="polite">🛡️🛡️🛡️</div>
+    </div>
+    <div class="bb-hud-card bb-hud-combo">
+      <div class="bb-combo-top">
+        <span id="ab-combo-val" class="bb-combo-val">1×</span>
+        <span id="ab-ppm-val" class="bb-ppm-val">0 CLEAR</span>
+      </div>
+      <div class="bb-combo-track" aria-label="Speed combo decay">
+        <div id="ab-combo-fill" class="bb-combo-fill"></div>
+      </div>
+    </div>
+    <div class="bb-hud-card bb-hud-score">
+      <span id="ab-tier-lbl" class="bb-hud-lbl">S1 · BASIC</span>
+      <strong id="ab-score-val" class="bb-score-val">0</strong>
+    </div>
+  </section>
+
+  <!-- Hyperclock Overdrive Meter -->
+  <div class="bb-hyper-wrap" aria-label="Overdrive meter">
+    <div id="ab-hyper-fill" class="bb-hyper-fill"></div>
+    <span id="ab-hyper-lbl" class="bb-hyper-lbl">⚡ HYPERCLOCK · 0%</span>
+  </div>
+
+  <!-- Main Stage: Prompt Header + Interactive Korean Jusan Abacus (1 Heaven : 4 Earth Beads) -->
+  <main id="ab-stage" class="bb-stage ab-stage">
+    <div class="ab-prompt-bar">
+      <div class="ab-prompt-main">
+        <span id="ab-prompt-badge" class="ab-prompt-badge">STEP 1/1</span>
+        <strong id="ab-prompt-val" class="ab-prompt-val">Press Launch to begin</strong>
+        <span id="ab-rule-hint" class="ab-rule-hint"></span>
+      </div>
+      <div id="ab-chain-strip" class="ab-chain-strip" aria-label="Sequence progress"></div>
+    </div>
+
+    <!-- Interactive 1:4 Jusan Abacus Frame (populated by abacus.js) -->
+    <div id="ab-frame-wrap" class="ab-frame-wrap">
+      <div id="ab-frame" class="ab-frame" role="application" aria-label="Korean Jusan abacus"></div>
+    </div>
+
+    <!-- Overlay (Intro / Stage Picker / Run Complete) -->
+    <div id="ab-overlay" class="bb-overlay" role="dialog" aria-modal="true" aria-labelledby="ab-ov-title">
+      <div class="bb-ov-card tb-ov-card">
+        <div id="ab-ov-badge" class="bb-ov-badge">KOREAN-STYLE 1:4 ABACUS</div>
+        <h1 id="ab-ov-title" class="bb-ov-title">🧮 JUSAN BLITZ</h1>
+        <p id="ab-ov-desc" class="bb-ov-desc">Slide the 1-heaven (5) and 4-earth (1) beads to build numbers, master 5-Friends &amp; 10-Friends carries, and train Flash Anzan mental speed.</p>
+
+        <div id="ab-ov-stats" class="bb-ov-stats" hidden>
+          <div class="bb-stat-box"><span class="bb-stat-k">SCORE</span><strong id="ab-st-score" class="bb-stat-v">0</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">RANK</span><strong id="ab-st-rank" class="bb-stat-v bb-rank">S</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">MAX COMBO</span><strong id="ab-st-combo" class="bb-stat-v">0×</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">AVG SPEED</span><strong id="ab-st-fast" class="bb-stat-v">—</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">ACCURACY</span><strong id="ab-st-acc" class="bb-stat-v">0%</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">CLEARED</span><strong id="ab-st-extra" class="bb-stat-v">0</strong></div>
+        </div>
+
+        <div class="tb-stage-head">
+          <span class="tb-stage-title">SELECT JUSAN STAGE</span>
+          <span class="tb-free-lbl">Free Select</span>
+        </div>
+        <div id="ab-stage-grid" class="tb-stage-grid ab-stage-grid" role="group" aria-label="Select Jusan stage"></div>
+
+        <div class="bb-ov-modes" role="group" aria-label="Select game mode">
+          <button id="ab-pick-beads" class="bb-mode-chip is-on" type="button"><b>🧮 Bead Build</b><small>Slide the Jusan</small></button>
+          <button id="ab-pick-anzan" class="bb-mode-chip" type="button"><b>⚡ Flash Anzan</b><small>Mental Visualization</small></button>
+          <button id="ab-pick-zen" class="bb-mode-chip" type="button"><b>☁ Free Practice</b><small>No Timer · Hints</small></button>
+        </div>
+
+        <div class="bb-ov-actions">
+          <button id="ab-play-btn" class="bb-btn bb-btn-neon" type="button">▶ LAUNCH JUSAN</button>
+          <button id="ab-ov-guide-btn" class="bb-btn bb-btn-soft" type="button">📖 Friends Guide</button>
+        </div>
+        <p class="bb-ov-keys">Click/tap any bead to slide · <b>C</b> Clear Abacus · <b>H</b> Show Move Hint · <b>0–9</b> in Flash Anzan</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Big Value Encoder Bar + Consolidated Controls -->
+  <section class="bb-regbar tb-encoder-bar" aria-label="Abacus readout and controls">
+    <div class="tb-encoder-left">
+      <strong id="ab-val-big" class="tb-ans-big" aria-live="polite">0</strong>
+      <div class="tb-encoder-meta">
+        <span id="ab-mode-pill" class="tb-wave-pill">🧮 BEADS</span>
+        <span id="ab-status-tag" class="tb-weak-tag">READY</span>
+      </div>
+    </div>
+    <div class="bb-reg-btns tb-encoder-acts">
+      <button id="ab-hint-btn" class="bb-btn bb-btn-emp" type="button" title="H: Show Korean Jusan bead formula hint">💡 HINT</button>
+      <button id="ab-clr-btn" class="bb-btn bb-btn-soft" type="button" title="C: Zero out all beads">CLR</button>
+      <button id="ab-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
+      <button id="ab-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
+    </div>
+  </section>
+
+  <!-- Mobile / Flash Anzan Numeric Keypad (hidden in desktop Bead mode) -->
+  <section id="ab-pad-deck" class="bb-deck tb-pad-deck" hidden aria-label="Numeric answer keypad">
+    <div id="ab-pad-grid" class="tb-pad-grid">
+      <button class="tb-key" type="button" data-digit="1">1</button>
+      <button class="tb-key" type="button" data-digit="2">2</button>
+      <button class="tb-key" type="button" data-digit="3">3</button>
+      <button class="tb-key" type="button" data-digit="4">4</button>
+      <button class="tb-key" type="button" data-digit="5">5</button>
+      <button class="tb-key" type="button" data-digit="6">6</button>
+      <button class="tb-key" type="button" data-digit="7">7</button>
+      <button class="tb-key" type="button" data-digit="8">8</button>
+      <button class="tb-key" type="button" data-digit="9">9</button>
+      <button class="tb-key tb-key-act" type="button" data-act="back">⌫</button>
+      <button class="tb-key" type="button" data-digit="0">0</button>
+      <button class="tb-key tb-key-fire" type="button" data-act="fire">FIRE</button>
+    </div>
+  </section>
+</div>
+
+<!-- Korean Jusan Friends & Formulas Guide Modal -->
+<div id="ab-modal" class="tb-modal" hidden role="dialog" aria-modal="true" aria-labelledby="ab-modal-title">
+  <div class="tb-modal-card ab-modal-card">
+    <div class="tb-modal-head">
+      <div>
+        <h2 id="ab-modal-title" class="tb-modal-title">📖 Korean Jusan (1:4 Abacus) Rules</h2>
+        <p class="tb-modal-sub">Every modern Korean Jusan rod has 1 Heaven bead (worth 5) and 4 Earth beads (worth 1 each). Push beads toward the center beam to count them.</p>
+      </div>
+      <button id="ab-modal-close" class="bb-pill" type="button">✕ Close</button>
+    </div>
+    <div class="ab-guide-grid">
+      <div class="ab-guide-box">
+        <h3>5-Friends (Little Friends)</h3>
+        <p>Use when you don't have enough Earth beads on the current rod:</p>
+        <ul>
+          <li><b>+4</b> = +5 − 1 &nbsp;|&nbsp; <b>−4</b> = −5 + 1</li>
+          <li><b>+3</b> = +5 − 2 &nbsp;|&nbsp; <b>−3</b> = −5 + 2</li>
+          <li><b>+2</b> = +5 − 3 &nbsp;|&nbsp; <b>−2</b> = −5 + 3</li>
+          <li><b>+1</b> = +5 − 4 &nbsp;|&nbsp; <b>−1</b> = −5 + 4</li>
+        </ul>
+      </div>
+      <div class="ab-guide-box">
+        <h3>10-Friends (Big Friends)</h3>
+        <p>Use when the rod is full and you carry/borrow from the rod to the left:</p>
+        <ul>
+          <li><b>+9</b> = +10 − 1 &nbsp;|&nbsp; <b>+8</b> = +10 − 2</li>
+          <li><b>+7</b> = +10 − 3 &nbsp;|&nbsp; <b>+6</b> = +10 − 4</li>
+          <li><b>+5</b> = +10 − 5 &nbsp;|&nbsp; <b>+4</b> = +10 − 6</li>
+          <li><b>+3</b> = +10 − 7 &nbsp;|&nbsp; <b>+2</b> = +10 − 8 &nbsp;|&nbsp; <b>+1</b> = +10 − 9</li>
+        </ul>
+      </div>
+      <div class="ab-guide-box ab-guide-wide">
+        <h3>Combo Friends (Mixed 5 &amp; 10)</h3>
+        <p>Used for <b>+6..+9</b> when the Heaven bead (5) is already down, or <b>−6..−9</b> when borrowing from 10:</p>
+        <ul>
+          <li><b>+9</b> = +4 − 5 + 10 &nbsp;|&nbsp; <b>−9</b> = −10 + 5 − 4</li>
+          <li><b>+8</b> = +3 − 5 + 10 &nbsp;|&nbsp; <b>−8</b> = −10 + 5 − 3</li>
+          <li><b>+7</b> = +2 − 5 + 10 &nbsp;|&nbsp; <b>−7</b> = −10 + 5 − 2</li>
+          <li><b>+6</b> = +1 − 5 + 10 &nbsp;|&nbsp; <b>−6</b> = −10 + 5 − 1</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
