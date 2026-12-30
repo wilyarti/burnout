@@ -493,7 +493,7 @@ function isMobileTouch() {
 
 const FLOW_BANDS = [
   // tier 1..4: higher starting density (more problems/min) with steady fall speed & slow climbs
-  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.72, down: 0.00, upNeed: 5, downNeed: 99, maxPkt: 3, maxPktMob: 2, minVy: 12.2, maxVy: 14.8, minSpawn: 1950, maxSpawn: 2350, maxB: 8 },
+  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.72, down: 0.00, upNeed: 5, downNeed: 99, maxPkt: 3, maxPktMob: 2, minVy: 12.2, maxVy: 14.8, minSpawn: 1950, maxSpawn: 2350, maxB: 12 },
   { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.82, down: 0.44, upNeed: 5, downNeed: 2,  maxPkt: 3, maxPktMob: 2, minVy: 14.8, maxVy: 18.2, minSpawn: 1700, maxSpawn: 2100, maxB: 12 },
   { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.90, down: 0.52, upNeed: 6, downNeed: 2,  maxPkt: 4, maxPktMob: 3, minVy: 18.2, maxVy: 22.8, minSpawn: 1450, maxSpawn: 1850, maxB: 20 },
   { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.60, upNeed: 99, downNeed: 2, maxPkt: 5, maxPktMob: 3, minVy: 22.8, maxVy: 29.5, minSpawn: 1200, maxSpawn: 1600, maxB: 20 },
@@ -607,7 +607,7 @@ function getWaveProfile() {
     spawnMs: paceSpawnMs || targetSpawn,
     targetVy,
     targetSpawn,
-    maxB: activeStage >= 6 && band.maxB < 12 ? 8 : band.maxB,
+    maxB: activeStage >= 6 ? 20 : band.maxB,
   };
 }
 
@@ -649,7 +649,7 @@ function pickNextFact() {
       draw -= Math.min(0.28, (f.rt_ema_ms - slowCap) / 9000);
     }
     // Slight recency penalty so we don't repeat back-to-back
-    if (recentSet.has(k)) draw += 0.35;
+    if (recentSet.has(k) || recentSet.has(fkey(b, a))) draw += 0.45;
     // Sniper mode focuses even harder on weak/seen facts
     if (gameMode === 'sniper' && f && f.attempts > 0 && effectiveMastery(f, now) < 0.78) {
       draw -= 0.18;
