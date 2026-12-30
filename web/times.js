@@ -171,18 +171,36 @@ function saveLocalBayes(st) {
   try { localStorage.setItem(LOCAL_KEY, JSON.stringify(st)); } catch {}
 }
 
+// Empirical difficulty-weighted prior so Thompson Sampling skips trivial facts (x1, x2, x5, x10, 11x1..9)
+// and immediately drills genuinely hard ones (7x8, 6x8, 8x9, 7x9, 12x7..12, extended).
+function factPrior(a, b) {
+  let lo = a, hi = b;
+  if (lo > hi) { const t = lo; lo = hi; hi = t; }
+  if (lo === 1 || lo === 10 || hi === 10) return { alpha: 6.5, beta: 0.7, p_know: 0.90 };
+  if ((lo === 2 && hi <= 12) || (hi === 11 && lo <= 9) || (lo === 11 && hi <= 9)) return { alpha: 5.2, beta: 0.9, p_know: 0.85 };
+  if ((lo === 5 && hi <= 12) || (hi === 5 && lo <= 12) || (a === b && lo <= 5)) return { alpha: 4.2, beta: 1.1, p_know: 0.79 };
+  if (hi <= 5) return { alpha: 3.6, beta: 1.2, p_know: 0.75 };
+  if ((lo >= 6 && lo <= 9 && hi >= 6 && hi <= 9) || (hi === 12 && lo >= 6)) return { alpha: 0.9, beta: 2.3, p_know: 0.28 };
+  if (hi >= 13) return { alpha: 0.9, beta: 2.2, p_know: 0.29 };
+  return { alpha: 1.6, beta: 1.6, p_know: 0.50 };
+}
+
 function ensureFact(st, a, b) {
   const k = fkey(a, b);
   let f = st.facts[k];
   if (!f) {
-    f = { a, b, alpha: PRIOR_ALPHA, beta: PRIOR_BETA, p_know: BKT_PRIOR, rt_ema_ms: 0, fast_ms: 0, attempts: 0, correct: 0, streak: 0, last_ts: 0 };
+    const pr = factPrior(a, b);
+    f = { a, b, alpha: pr.alpha, beta: pr.beta, p_know: pr.p_know, rt_ema_ms: 0, fast_ms: 0, attempts: 0, correct: 0, streak: 0, last_ts: 0 };
     st.facts[k] = f;
   }
   return f;
 }
 
-function effectiveMastery(f, nowSec) {
-  if (!f || !f.attempts) return 0.35;
+function effectiveMastery(f, nowSec, a = 0, b = 0) {
+  if (!f || !f.attempts) {
+    const pr = f ? { alpha: f.alpha, beta: f.beta } : (a && b ? factPrior(a, b) : { alpha: PRIOR_ALPHA, beta: PRIOR_BETA });
+    return pr.alpha / (pr.alpha + pr.beta);
+  }
   const betaMean = f.alpha / (f.alpha + f.beta);
   let raw = 0.55 * betaMean + 0.45 * (f.p_know || BKT_PRIOR);
   const slowCap = (f.a > 12 || f.b > 12) ? 4600 : 3200;
@@ -286,7 +304,7 @@ function summarizeStageLocal(st, stageIdx) {
   let seen = 0, mastered = 0, sum = 0;
   for (const [a, b] of sp.pairs) {
     const f = st.facts[fkey(a, b)];
-    const m = effectiveMastery(f, now);
+    const m = effectiveMastery(f, now, a, b);
     sum += m;
     if (f && f.attempts > 0) {
       seen++;
@@ -303,7 +321,7 @@ function getWeakSpotsLocal(st, stageIdx, limit = 8) {
   const now = Math.floor(Date.now() / 1000);
   const list = sp.pairs.map(([a, b]) => {
     const f = st.facts[fkey(a, b)];
-    const m = effectiveMastery(f, now);
+    const m = effectiveMastery(f, now, a, b);
     const rt = f ? Math.round(f.rt_ema_ms || 0) : 0;
     const att = f ? (f.attempts || 0) : 0;
     let weak = 1 - m;
@@ -620,8 +638,9 @@ function pickNextFact() {
     const f = bayes.facts[k];
     // Progressive micro-band inside stage: warm up on smaller multipliers first unless it's a known weak spot
     if (b > prof.maxB && !(f && f.attempts > 0 && effectiveMastery(f, now) < 0.72)) continue;
-    const alpha = f ? f.alpha : PRIOR_ALPHA;
-    const beta = f ? f.beta : PRIOR_BETA;
+    const pr = factPrior(a, b);
+    const alpha = f ? f.alpha : pr.alpha;
+    const beta = f ? f.beta : pr.beta;
     let draw = sampleBeta(alpha, beta);
 
     // Slow-recall penalty: slow facts get pulled down so they keep getting drilled
@@ -1431,7 +1450,7 @@ function renderHeatmap() {
     tr.append(h('th', '', String(r)));
     for (const c of cols) {
       const f = bayes.facts[fkey(r, c)];
-      const m = effectiveMastery(f, now);
+      const m = effectiveMastery(f, now, r, c);
       const pct = Math.round(m * 100);
       let cls = 'is-unseen';
       if (f && f.attempts > 0) {

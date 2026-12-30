@@ -132,16 +132,53 @@ func defaultTimesUserState() *TimesUserState {
 	}
 }
 
+// timesFactPrior returns an empirical difficulty-weighted Beta+BKT prior (alpha, beta, pKnow)
+// based on classic multiplication error-rate / latency research (easy facts start high so
+// Thompson Sampling immediately focuses practice on genuinely hard facts like 7x8, 6x8, 8x9).
+func timesFactPrior(a, b int) (alpha, beta, pKnow float64) {
+	lo, hi := a, b
+	if lo > hi {
+		lo, hi = hi, lo
+	}
+	// Trivial: x1, x10
+	if lo == 1 || lo == 10 || hi == 10 {
+		return 6.5, 0.7, 0.90
+	}
+	// Very easy: x2 (up to 12), 11x(1..9)
+	if (lo == 2 && hi <= 12) || (hi == 11 && lo <= 9) || (lo == 11 && hi <= 9) {
+		return 5.2, 0.9, 0.85
+	}
+	// Easy: x5 (up to 12), small squares 3x3..5x5
+	if (lo == 5 && hi <= 12) || (hi == 5 && lo <= 12) || (a == b && lo <= 5) {
+		return 4.2, 1.1, 0.79
+	}
+	// Easy small products (both <= 5)
+	if hi <= 5 {
+		return 3.6, 1.2, 0.75
+	}
+	// Infamously hard core facts (6..9 x 6..9, 12 x 6..12)
+	if (lo >= 6 && lo <= 9 && hi >= 6 && hi <= 9) || (hi == 12 && lo >= 6) {
+		return 0.9, 2.3, 0.28
+	}
+	// Extended 13..20
+	if hi >= 13 {
+		return 0.9, 2.2, 0.29
+	}
+	// Medium (3s, 4s, 9x3..4, 11x11..12, 12x3..5)
+	return 1.6, 1.6, 0.50
+}
+
 func ensureFact(st *TimesUserState, a, b int) *TimesFactWeight {
 	k := timesFactKey(a, b)
 	f, ok := st.Facts[k]
 	if !ok || f == nil {
+		pa, pb, pk := timesFactPrior(a, b)
 		f = &TimesFactWeight{
 			A:      a,
 			B:      b,
-			Alpha:  timesPriorAlpha,
-			Beta:   timesPriorBeta,
-			PKnow:  timesBktPrior,
+			Alpha:  pa,
+			Beta:   pb,
+			PKnow:  pk,
 			LastTs: 0,
 		}
 		st.Facts[k] = f
@@ -152,7 +189,10 @@ func ensureFact(st *TimesUserState, a, b int) *TimesFactWeight {
 // effectiveMastery blends Beta posterior mean, BKT P(know), latency penalty, and time decay.
 func effectiveMastery(f *TimesFactWeight, now int64) float64 {
 	if f == nil || f.Attempts == 0 {
-		return 0.35
+		if f != nil {
+			return f.Alpha / (f.Alpha + f.Beta)
+		}
+		return 0.50
 	}
 	betaMean := f.Alpha / (f.Alpha + f.Beta)
 	raw := 0.55*betaMean + 0.45*f.PKnow
@@ -343,7 +383,13 @@ func summarizeTimesStages(st *TimesUserState, now int64) []TimesStageSummary {
 		rtCount := 0
 		for _, pair := range sp.Pairs {
 			f := st.Facts[timesFactKey(pair[0], pair[1])]
-			m := effectiveMastery(f, now)
+			var m float64
+			if f != nil {
+				m = effectiveMastery(f, now)
+			} else {
+				pa, pb, _ := timesFactPrior(pair[0], pair[1])
+				m = pa / (pa + pb)
+			}
 			sumMastery += m
 			if f != nil && f.Attempts > 0 {
 				seen++
@@ -395,7 +441,13 @@ func computeWeakSpots(st *TimesUserState, stage int, limit int, now int64) []Tim
 	for _, pair := range sp.Pairs {
 		k := timesFactKey(pair[0], pair[1])
 		f := st.Facts[k]
-		m := effectiveMastery(f, now)
+		var m float64
+		if f != nil {
+			m = effectiveMastery(f, now)
+		} else {
+			pa, pb, _ := timesFactPrior(pair[0], pair[1])
+			m = pa / (pa + pb)
+		}
 		attempts := 0
 		rt := 0
 		if f != nil {
