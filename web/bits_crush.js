@@ -50,7 +50,7 @@ const LEVEL_NAMES = ['3-BIT', '4-BIT HEX', '5-BIT', '5-BIT+', '6-BIT', '6-BIT HE
 
 // C99 core constants (mirrored from core/bits_crush.h)
 const PHASE_TITLE = 0, PHASE_PLAYING = 1, PHASE_PAUSED = 2, PHASE_OVER = 3, PHASE_COMPLETED = 4;
-const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4, MODE_SKY_STRIKE = 5, MODE_ECHO = 6;
+const MODE_BINARY = 0, MODE_MORSE = 1, MODE_SHIFT = 2, MODE_MORSE_RX = 3, MODE_PANGRAM = 4, MODE_SKY_STRIKE = 5, MODE_ECHO = 6, MODE_BIT_FACTORY = 7;
 let currentUiMode = 0;
 let quickFoxStartStage = 0;
 let prevBayesLevel = 1;
@@ -115,7 +115,7 @@ const PANGRAM_DRILL_TITLES = [
   'EXAM 15 · 13 WPM PACE',
   'EXAM 16 · CW LICENSE PASS',
 ];
-const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX', '✈️ SKY STRIKE', '🎵 ECHO CW'];
+const MODE_LABELS = ['🍬 BINARY', '📡 MORSE TX', '⚙️ SHIFT ASM', '🎧 MORSE RX', '🦊 QUICK FOX', '✈️ SKY STRIKE', '🎵 ECHO CW', '🏭 BIT FACTORY'];
 const MODE_DESCS = [
   'Tap the rainbow piano keys to shatter falling numbers. Chain fast clears for Sugar Fever and beat the higher-tier 👑 Gatekeeper before every Level Up.',
   'Koch Method CW arcade! Live transient RF waveform scope, full A–Z dot/dash legend until mastered, and graduation to a manual Straight Key at Level 6+!',
@@ -124,6 +124,7 @@ const MODE_DESCS = [
   '3-Stage Quick Fox CW Curriculum (48 Levels): Stage 1 Foundation → Stage 2 Field Q-Codes & Callsigns → Stage 3 Entry-Level Amateur Radio CW License Test!',
   'Vertical Morse Shmup! Fly & dodge (WASD / Arrows / Touch-Drag) while keying Morse to lock homing bolts on fighters, bomb armored ground turrets, and call in SOS / EMP / FOX radio strikes!',
   'Sound-First Echo! Words are played ONLY by ear — copy them back out! Too-wide gaps tear letters apart at the dit/dah join; perfect rhythm glows & blooms for 2× points!',
+  '3D Co-Op Bitwise Factory! Build conveyor belts, bridges & bitwise gates, deploy robots, forklifts & drones, drive the wheel loader, and team up online in the Sorting Yard!',
 ];
 const STRICT_LABELS = ['RELAXED', 'STANDARD', 'STRICT', 'PRO CW'];
 const MORSE_UNIT_SEC = [0.150, 0.092, 0.055]; // Slow (~8 WPM), Med (~13 WPM), Fast (~22 WPM)
@@ -1690,9 +1691,12 @@ function useActivePowerup(idx) {
 
 function selectGameMode(mode) {
   if (!W) return;
-  currentUiMode = Math.max(0, Math.min(6, mode | 0));
+  currentUiMode = Math.max(0, Math.min(7, mode | 0));
   if (currentUiMode === MODE_SKY_STRIKE || currentUiMode === MODE_ECHO) {
     W.bcw_set_game_mode(MODE_MORSE);
+    if (skyStrike.state.phase === PHASE_PLAYING) skyStrike.setPaused(true);
+    if (echoCw.state.phase === PHASE_PLAYING) echoCw.setPaused(true);
+  } else if (currentUiMode === MODE_BIT_FACTORY) {
     if (skyStrike.state.phase === PHASE_PLAYING) skyStrike.setPaused(true);
     if (echoCw.state.phase === PHASE_PLAYING) echoCw.setPaused(true);
   } else {
@@ -1703,11 +1707,15 @@ function selectGameMode(mode) {
   persistWasmSave();
   if (!$('bcx-overlay').hidden) {
     $('bcx-ov-desc').textContent = MODE_DESCS[currentUiMode] || MODE_DESCS[0];
-    $('bcx-ov-title').textContent = currentUiMode === MODE_SKY_STRIKE ? '✈️ SKY STRIKE ⚡'
-      : (currentUiMode === MODE_MORSE ? '📡 MORSE TX ⚡'
-        : (currentUiMode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡'
-          : (currentUiMode === MODE_PANGRAM ? '🦊 QUICK FOX · 3 STAGES'
-            : (currentUiMode === MODE_ECHO ? '🎵 ECHO CW' : (currentUiMode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡')))));
+    $('bcx-ov-title').textContent = currentUiMode === MODE_BIT_FACTORY ? '🏭 BIT FACTORY · CO-OP'
+      : (currentUiMode === MODE_SKY_STRIKE ? '✈️ SKY STRIKE ⚡'
+        : (currentUiMode === MODE_MORSE ? '📡 MORSE TX ⚡'
+          : (currentUiMode === MODE_MORSE_RX ? '🎧 MORSE RX ⚡'
+            : (currentUiMode === MODE_PANGRAM ? '🦊 QUICK FOX · 3 STAGES'
+              : (currentUiMode === MODE_ECHO ? '🎵 ECHO CW' : (currentUiMode === MODE_SHIFT ? '⚙️ SHIFT CRUSH ASM' : '🍬 BITS CRUSH ⚡'))))));
+    if ($('bcx-play-btn') && !onlineOverlayReturnToLobby) {
+      $('bcx-play-btn').textContent = currentUiMode === MODE_BIT_FACTORY ? '🏭 LAUNCH BIT FACTORY' : '▶ START CRUSHING';
+    }
     const qfBar = $('bcx-qfox-stages');
     if (qfBar) qfBar.hidden = currentUiMode !== MODE_PANGRAM;
   }
@@ -1963,7 +1971,7 @@ function syncHudAndKeys() {
   // Active Mode deck visibility & tab highlight
   const echoMode = isEchoMode();
   if ($('bcx-gl')) $('bcx-gl').hidden = echoMode;
-  const mode = echoMode ? MODE_ECHO : (skyMode ? MODE_SKY_STRIKE : W.bcw_game_mode());
+  const mode = currentUiMode === MODE_BIT_FACTORY ? MODE_BIT_FACTORY : (echoMode ? MODE_ECHO : (skyMode ? MODE_SKY_STRIKE : W.bcw_game_mode()));
   const isTxMode = mode === MODE_MORSE || mode === MODE_PANGRAM || mode === MODE_SKY_STRIKE || mode === MODE_ECHO;
   const spamLocked = W.bcw_spam_lock_ms() > 0;
   const deckEl = document.querySelector('.bcx-deck');
@@ -3244,7 +3252,16 @@ function wireEvents() {
       onlineOverlayReturnToLobby = false;
       $('bcx-overlay').hidden = true;
       renderLobbyView();
-      $('bcx-lobby-modal').hidden = false;
+      if (currentUiMode === MODE_BIT_FACTORY) {
+    if ($('bcx-lobby-mode')) $('bcx-lobby-mode').value = String(MODE_BIT_FACTORY);
+    if ($('bcx-lobby-rules')) $('bcx-lobby-rules').value = 'coop';
+  }
+  $('bcx-lobby-modal').hidden = false;
+      return;
+    }
+    if (currentUiMode === MODE_BIT_FACTORY) {
+      const nm = encodeURIComponent(normalizePlayerName($('bcx-player-name')?.value || activePlayerName || '') || 'Builder');
+      window.location.href = `bit_factory.html?v=20261229.430&name=${nm}`;
       return;
     }
     if ($('bcx-player-name')) {
@@ -4671,6 +4688,8 @@ async function boot() {
       '#quickfox': MODE_PANGRAM,
       '#sky': MODE_SKY_STRIKE,
       '#echo': MODE_ECHO,
+      '#factory': MODE_BIT_FACTORY,
+      '#bitfactory': MODE_BIT_FACTORY,
     }[(window.location.hash || '').toLowerCase()];
     if (hashMode !== undefined) selectGameMode(hashMode);
   }
@@ -6233,7 +6252,7 @@ function renderLobbyView() {
   if ($('bcx-room-code')) $('bcx-room-code').textContent = lobbyRoom.code;
   if ($('bcx-room-meta')) {
     const m = MODE_LABELS[lobbyRoom.mode] || 'BITS CRUSH';
-    const rl = lobbyRoom.rules === 'coop' ? '🤝 CO-OP SQUADRON' : (lobbyRoom.rules === 'koth' ? '👑 KING OF THE HILL' : (lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE'));
+    const rl = lobbyRoom.mode === MODE_BIT_FACTORY ? '🤝 CO-OP FACTORY' : (lobbyRoom.rules === 'coop' ? '🤝 CO-OP SQUADRON' : (lobbyRoom.rules === 'koth' ? '👑 KING OF THE HILL' : (lobbyRoom.rules === 'versus' ? '⚔️ VERSUS' : '🏁 RACE')));
     $('bcx-room-meta').textContent = `${m} · ${rl}`;
   }
   const listEl = $('bcx-room-players');
@@ -6254,7 +6273,7 @@ function renderLobbyView() {
     }
     if ($('bcx-room-start-btn')) {
       $('bcx-room-start-btn').hidden = !(me && me.host);
-      $('bcx-room-start-btn').disabled = (lobbyRoom.players || []).length < 2;
+      $('bcx-room-start-btn').disabled = lobbyRoom.mode === MODE_BIT_FACTORY ? false : (lobbyRoom.players || []).length < 2;
     }
     if ($('bcx-room-ready-btn') && me) {
       $('bcx-room-ready-btn').textContent = me.ready ? '✓ Ready (Undo)' : '✓ Ready Up';
@@ -6263,6 +6282,14 @@ function renderLobbyView() {
 }
 
 function startOnlineMatch(seed, mode, rules) {
+  if (mode === MODE_BIT_FACTORY) {
+    const code = lobbyRoom && lobbyRoom.code ? lobbyRoom.code : '';
+    const me = lobbyRoom && (lobbyRoom.players || []).find((p) => p.id === lobbyPlayerId);
+    const isHost = me && me.host ? '1' : '0';
+    const nm = encodeURIComponent(activePlayerName || (me && me.name) || 'Builder');
+    window.location.href = `bit_factory.html?v=20261229.430&room=${encodeURIComponent(code)}&name=${nm}&host=${isHost}`;
+    return;
+  }
   if (!W_RAW) return;
   onlineMatchActive = true;
   onlineRules = rules || 'race';
@@ -6687,7 +6714,8 @@ function wireOnlineLobbyEvents() {
   $('bcx-lobby-connect')?.addEventListener('click', () => connectLobby($('bcx-lobby-server')?.value || ''));
   $('bcx-lobby-refresh')?.addEventListener('click', () => sendLobby({ type: 'list_rooms' }));
   $('bcx-lobby-mode')?.addEventListener('change', (e) => {
-    if (Number(e.target.value) === MODE_SKY_STRIKE && $('bcx-lobby-rules')) {
+    const m = Number(e.target.value);
+    if ((m === MODE_SKY_STRIKE || m === MODE_BIT_FACTORY) && $('bcx-lobby-rules')) {
       $('bcx-lobby-rules').value = 'coop';
     }
   });
