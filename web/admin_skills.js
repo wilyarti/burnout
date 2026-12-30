@@ -590,6 +590,119 @@ async function boot() {
     renderSkillTree();
   }
 
+  let lastTimesData = null;
+  let timesGridSize = 12;
+
+  function renderTimesHeatmap(data) {
+    const host = $('adm-times-heat');
+    const inspect = $('adm-times-inspect');
+    if (!host) return;
+    host.replaceChildren();
+    const facts = (data && data.state && data.state.facts) || {};
+    const rows = timesGridSize === 12
+      ? [1,2,3,4,5,6,7,8,9,10,11,12]
+      : [13,14,15,16,17,18,19,20];
+    const cols = timesGridSize === 12
+      ? [1,2,3,4,5,6,7,8,9,10,11,12]
+      : [2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20];
+
+    const tbl = el('table', 'adm-theat-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    hr.appendChild(el('th', '', '×'));
+    for (const c of cols) hr.appendChild(el('th', '', String(c)));
+    thead.appendChild(hr);
+    tbl.appendChild(thead);
+
+    const tbody = el('tbody');
+    const nowSec = Math.floor(Date.now() / 1000);
+    for (const r of rows) {
+      const tr = el('tr');
+      tr.appendChild(el('th', '', String(r)));
+      for (const c of cols) {
+        const f = facts[`${r}x${c}`];
+        let pct = 35;
+        let cls = 'is-unseen';
+        if (f && f.attempts > 0) {
+          const betaMean = f.alpha / Math.max(0.01, f.alpha + f.beta);
+          let raw = 0.55 * betaMean + 0.45 * (f.p_know || 0.35);
+          const slowCap = (r > 12 || c > 12) ? 4600 : 3200;
+          if (f.rt_ema_ms > slowCap) raw *= (1 - 0.35 * Math.min(1, (f.rt_ema_ms - slowCap) / 4500));
+          if (f.last_ts > 0 && nowSec > f.last_ts) {
+            const ret = Math.exp(-Math.LN2 * (nowSec - f.last_ts) / (14 * 86400));
+            raw = 0.45 + (raw - 0.45) * ret;
+          }
+          pct = Math.round(Math.max(0.02, Math.min(0.99, raw)) * 100);
+          if (pct < 50) cls = 'is-weak';
+          else if (pct < 72) cls = 'is-mid';
+          else if (pct < 85) cls = 'is-good';
+          else cls = 'is-master';
+        }
+        const td = el('td', `adm-tcell ${cls}`, f && f.attempts > 0 ? `${pct}` : '·');
+        const show = () => {
+          if (!inspect) return;
+          if (!f || !f.attempts) {
+            inspect.textContent = `${r} × ${c} = ${r * c} · unseen`;
+            return;
+          }
+          const avg = f.rt_ema_ms ? `${(f.rt_ema_ms / 1000).toFixed(2)}s avg` : '—';
+          const fast = f.fast_ms ? `${(f.fast_ms / 1000).toFixed(2)}s best` : '—';
+          inspect.textContent = `${r} × ${c} = ${r * c} · ${pct}% mastery · ${f.correct}/${f.attempts} hits · ${avg} · ${fast} · α=${Number(f.alpha).toFixed(2)} β=${Number(f.beta).toFixed(2)}`;
+        };
+        td.addEventListener('mouseenter', show);
+        td.addEventListener('click', show);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    tbl.appendChild(tbody);
+    host.appendChild(tbl);
+  }
+
+  function renderTimesBayes(data) {
+    const meta = $('adm-times-meta');
+    const stagesHost = $('adm-times-stages');
+    const weaksHost = $('adm-times-weaks');
+    if (!meta || !stagesHost || !weaksHost) return;
+
+    stagesHost.replaceChildren();
+    weaksHost.replaceChildren();
+
+    if (!data || !data.state) {
+      meta.textContent = 'No Times Blitz data yet (or rebuild bits_crush_srv with /api/admin/times/{id}).';
+      renderTimesHeatmap(null);
+      return;
+    }
+
+    const st = data.state;
+    const acc = st.total_attempts > 0 ? Math.round((st.total_correct / st.total_attempts) * 100) : 0;
+    meta.textContent = `${st.total_attempts || 0} attempts · ${acc}% acc · Best ${Number(st.best_score || 0).toLocaleString()} · Unlocked S${st.unlocked_stage || 1} · Updated ${fmtAgo(st.updated_at)}`;
+
+    for (const sp of (data.stages || [])) {
+      const box = el('div', 'adm-tstage' + (sp.cleared ? ' is-cleared' : ''));
+      const top = el('div', 'adm-tstage-top');
+      top.append(
+        el('span', '', `${sp.cleared ? '✅ ' : (sp.unlocked ? '' : '🔒 ')}S${sp.stage} ${sp.name}`),
+        el('span', 'mono', `${sp.mastery_pct}%`),
+      );
+      const rt = sp.mean_rt_ms ? ` · ${(sp.mean_rt_ms / 1000).toFixed(1)}s` : '';
+      box.append(top, el('div', 'adm-tstage-sub mono', `${sp.mastered}/${sp.fact_count} mastered · ${sp.seen_count} seen${rt}`));
+      stagesHost.appendChild(box);
+    }
+
+    const weaks = (data.weak_spots || []).filter((w) => w.attempts > 0).slice(0, 8);
+    if (!weaks.length) {
+      weaksHost.appendChild(el('span', 'adm-sub', 'No attempted facts recorded yet.'));
+    } else {
+      for (const w of weaks) {
+        const rt = w.rt_ema_ms ? ` · ${(w.rt_ema_ms / 1000).toFixed(1)}s` : '';
+        weaksHost.appendChild(el('span', 'adm-badge mono', `${w.a}×${w.b}=${w.answer} (${w.mastery_pct}%${rt})`));
+      }
+    }
+
+    renderTimesHeatmap(data);
+  }
+
   async function selectUser(uid) {
     activeUserId = uid;
     $('adm-user-select').value = String(uid);
@@ -597,7 +710,10 @@ async function boot() {
       c.classList.toggle('is-active', Number(c.dataset.uid) === uid);
     });
     $('adm-user-heading').textContent = `Loading user #${uid}…`;
-    const res = await fetch(`/api/admin/users/${uid}/overview`, { credentials: 'include' });
+    const [res, timesRes] = await Promise.all([
+      fetch(`/api/admin/users/${uid}/overview`, { credentials: 'include' }),
+      fetch(`/api/admin/times/${uid}`, { credentials: 'include' }).catch(() => null),
+    ]);
     if (res.status === 401 || res.status === 403) {
       showLocked('Your session is not authorized as an administrator.');
       return;
@@ -605,6 +721,17 @@ async function boot() {
     const data = await res.json();
     if (data && data.ok && data.overview) {
       renderOverview(data.overview);
+    }
+    if (timesRes && timesRes.ok) {
+      const tData = await timesRes.json().catch(() => null);
+      if (tData && tData.ok) {
+        lastTimesData = tData;
+        renderTimesBayes(tData);
+      } else {
+        renderTimesBayes(null);
+      }
+    } else {
+      renderTimesBayes(null);
     }
   }
 
@@ -714,6 +841,18 @@ async function boot() {
   $('adm-user-select').addEventListener('change', (e) => {
     const uid = Number(e.target.value);
     if (uid > 0) selectUser(uid);
+  });
+  $('adm-times-tab-12').addEventListener('click', () => {
+    timesGridSize = 12;
+    $('adm-times-tab-12').classList.add('is-on');
+    $('adm-times-tab-20').classList.remove('is-on');
+    renderTimesHeatmap(lastTimesData);
+  });
+  $('adm-times-tab-20').addEventListener('click', () => {
+    timesGridSize = 20;
+    $('adm-times-tab-20').classList.add('is-on');
+    $('adm-times-tab-12').classList.remove('is-on');
+    renderTimesHeatmap(lastTimesData);
   });
   $('adm-refresh').addEventListener('click', loadUsers);
 

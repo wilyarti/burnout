@@ -13,7 +13,7 @@
 <script src="theme-init.js?v=20261221.202"></script>
 <link rel="stylesheet" href="nk.css?v=20261221.202">
 <link rel="stylesheet" href="skills.css?v=20261226.300">
-<link rel="stylesheet" href="admin_skills.css?v=20261226.303">
+<link rel="stylesheet" href="admin_skills.css?v=20261230.437">
 <link rel="stylesheet" href="themes.css?v=20261226.302">
 </head>
 <body>
@@ -105,6 +105,27 @@
     </div>
   </section>
 
+  <!-- Bayesian Times Table Mastery (Times Blitz /api/admin/times/{id}) -->
+  <section class="adm-section" aria-label="Times Blitz Bayesian mastery">
+    <div class="adm-sec-head">
+      <h2>✖ Times Blitz — Bayesian Mastery &amp; Weak Spots</h2>
+      <span id="adm-times-meta" class="adm-sub mono">Select a user to inspect…</span>
+    </div>
+    <div class="adm-card adm-times-card">
+      <div id="adm-times-stages" class="adm-times-stages"></div>
+      <div class="adm-times-head">
+        <strong>🎯 Top Weak Spots (Slow or Missed)</strong>
+        <div class="adm-times-tabs">
+          <button id="adm-times-tab-12" class="sk-btn is-on" type="button">1–12×</button>
+          <button id="adm-times-tab-20" class="sk-btn" type="button">13–20×</button>
+        </div>
+      </div>
+      <div id="adm-times-weaks" class="adm-callouts"></div>
+      <div id="adm-times-inspect" class="adm-times-inspect mono">Hover or click any heatmap cell to inspect exact posterior &amp; latency.</div>
+      <div id="adm-times-heat" class="adm-times-heat"></div>
+    </div>
+  </section>
+
   <!-- Interactive User Skill Tree DAG -->
   <section class="adm-section" aria-label="Selected user skill tree">
     <div class="adm-sec-head">
@@ -183,6 +204,6 @@
 </div>
 
 <script type="module" src="theme_switcher.js?v=20261221.202"></script>
-<script type="module" src="admin_skills.js?v=20261226.303"></script>
+<script type="module" src="admin_skills.js?v=20261230.437"></script>
 </body>
 </html>
