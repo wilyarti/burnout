@@ -278,7 +278,7 @@
     },
     {
       id: 9, badge: 'SORT YARD', name: 'BITWISE SORTING YARD', tierTag: 'Continuous Shift & AND/OR/NOT Sort',
-      cx: 0, cz: 46, w: 66, d: 52, mult: 6.0,
+      cx: 0, cz: 52, w: 72, d: 64, mult: 6.0,
       floorHex: '#132a2e', gridHex: 'rgba(45, 212, 191, 0.22)', rimHex: 0x2dd4bf,
       desc: 'SORTING YARD (OPEN FROM LVL 1!) · Walk South from Level 1! Build bitwise shift (>>, <<) and AND/OR/NOT diverter rules to sort continuous cargo into both sides (1024 → 1) while routing 0 into the Zero Bin!',
       unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
@@ -2725,9 +2725,22 @@
     updateHUD();
   }
 
+  function ejectYardLoader() {
+    if (!reclaim.loader || !reclaim.loader.piloted) return;
+    reclaim.loader.piloted = false;
+    reclaim.loader.ejectCooldown = 1.6;
+    player.char.root.visible = true;
+    player.pos.set(reclaim.loader.pos.x + 2.6, 0, reclaim.loader.pos.z);
+    player.char.root.position.copy(player.pos);
+    if (btnEjectMech) btnEjectMech.classList.remove('visible');
+    sfxMuxClick();
+    updateHUD();
+  }
+
   function ejectActiveVehicle() {
     if (titan.piloted) ejectTitan();
     else if (stacker.piloted) ejectStacker();
+    else if (reclaim.loader && reclaim.loader.piloted) ejectYardLoader();
     else if (mech.piloted) ejectMech();
   }
 
@@ -3638,12 +3651,13 @@
     { type: 'yard_drone',    name: 'SORTING DRONE',    cost: 30000, color: 0x38bdf8, hex: '#38bdf8', desc: 'Flies OVER conveyors! Air-lifts 2 blocks at once from Clogs to Rings.' },
   ];
 
-  // 11 cols x 5 rows 2D Yard Grid centered on Sorting Yard (Row 0 = North Rings, Row 2 = Spine, Row 4 = South Rings)
+  // 11 cols x 9 rows 2D Yard Grid centered on Sorting Yard (Row 0 & 8 = outer lanes, Row 1/7 = Rings, Rows 2-3 & 5-6 = inner lanes, Row 4 = Spine)
   const GRID_COLS = 11;
-  const GRID_ROWS = 5;
+  const GRID_ROWS = 9;
+  const SPINE_ROW = 4;
   const GRID_CELL = 4.6;
   const GRID_X0 = bonusIsland.cx - 23.0;
-  const GRID_Z0 = bonusIsland.cz - 9.2;
+  const GRID_Z0 = bonusIsland.cz - SPINE_ROW * GRID_CELL;
   const DIRS = [
     { id: 0, name: 'W', sym: '←', dx: -1, dz: 0, rotY: 0 },
     { id: 1, name: 'S', sym: '↓', dx: 0,  dz: 1, rotY: Math.PI / 2 },
@@ -3661,18 +3675,18 @@
   // 10 Non-Zero Rings on EITHER SIDE of the central Row-2 conveyor belt, HIGHER ORDER NUMBERS FIRST (East -> West)!
   // Zero (0 / and0 / xor0) goes straight to the ZERO BIN at (0, 2)!
   const BAY_GRID_SPECS = [
-    // North side (Row 0) — highest order first East -> West
-    { col: 9, row: 0, num: 1024, kind: 'kb',    label: '1024' },
-    { col: 7, row: 0, num: 255,  kind: 'byte',  label: '255' },
-    { col: 5, row: 0, num: 64,   kind: 'num64', label: '64' },
-    { col: 3, row: 0, num: 16,   kind: 'num16', label: '16' },
-    { col: 1, row: 0, num: 4,    kind: 'num4',  label: '4' },
-    // South side (Row 4) — highest order first East -> West
-    { col: 9, row: 4, num: 128,  kind: 'mux0',  label: '128' },
-    { col: 7, row: 4, num: 32,   kind: 'num32', label: '32' },
-    { col: 5, row: 4, num: 8,    kind: 'num8',  label: '8' },
-    { col: 3, row: 4, num: 2,    kind: 'num2',  label: '2' },
-    { col: 1, row: 4, num: 1,    kind: '1',     label: '1' },
+    // North side (Row 1, with Row 0 open behind & Rows 2-3 open in front!) — highest order first East -> West
+    { col: 9, row: 1, num: 1024, kind: 'kb',    label: '1024' },
+    { col: 7, row: 1, num: 255,  kind: 'byte',  label: '255' },
+    { col: 5, row: 1, num: 64,   kind: 'num64', label: '64' },
+    { col: 3, row: 1, num: 16,   kind: 'num16', label: '16' },
+    { col: 1, row: 1, num: 4,    kind: 'num4',  label: '4' },
+    // South side (Row 7, with Rows 5-6 open in front & Row 8 open behind!) — highest order first East -> West
+    { col: 9, row: 7, num: 128,  kind: 'mux0',  label: '128' },
+    { col: 7, row: 7, num: 32,   kind: 'num32', label: '32' },
+    { col: 5, row: 7, num: 8,    kind: 'num8',  label: '8' },
+    { col: 3, row: 7, num: 2,    kind: 'num2',  label: '2' },
+    { col: 1, row: 7, num: 1,    kind: '1',     label: '1' },
   ];
 
   const CONTINUOUS_STREAM_POOL = [
@@ -3680,15 +3694,19 @@
   ];
 
   const reclaim = {
-    pilePos:     cellWorldPos(10, 2),
-    funnelPos:   cellWorldPos(10, 2),
-    spoilPos:    cellWorldPos(0, 2),
-    spoilBounds: { cx: cellWorldPos(0, 2).x - 2.2, cz: cellWorldPos(0, 2).z, halfX: 4.1, halfZ: 3.9, floorY: 0.44 },
-    shopPadPos:  new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz - 19.5),
+    pilePos:     cellWorldPos(10, SPINE_ROW),
+    funnelPos:   cellWorldPos(10, SPINE_ROW),
+    spoilPos:    cellWorldPos(0, SPINE_ROW),
+    spoilBounds: { cx: cellWorldPos(0, SPINE_ROW).x - 2.2, cz: cellWorldPos(0, SPINE_ROW).z, halfX: 4.1, halfZ: 3.9, floorY: 0.44 },
+    shopPadPos:  new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz - 26.5),
+    romPos:      new THREE.Vector3(bonusIsland.cx - 17.5, 0, bonusIsland.cz - 24.5),
+    romItems:    [],    // Blocks dumped onto the ROM Sort Pad for Robots/Forklifts/Drones to sort!
+    romLabel:    null,
+    loader:      null,  // Driveable Yard Wheel Loader (clears Dump Bin / Clogs -> Hopper or ROM Pad!)
     pileItems: [],
     funnelQueue: [],
     lineItems: [],      // Blocks moving cell-by-cell on the 2D conveyor grid!
-    spoilItems: [],     // Unsorted NON-ZERO blocks that hit (0,2) and get craned back to the Hopper
+    spoilItems: [],     // Unsorted NON-ZERO blocks that hit (0,SPINE_ROW) and get craned/loaded back
     zerosBinned: 0,     // Zeros (0, and0, xor0) properly routed into the Zero Bin at (0,2)
     streamIdx: 0,
     gridTiles: new Map(), // Ground layer: "col,row" -> { col, row, type, dir, rule, group, label, divertItems }
@@ -3721,7 +3739,7 @@
   };
 
   function isFixedGridCell(col, row) {
-    if (row === 2 && (col === 0 || col === 10)) return true;
+    if (row === SPINE_ROW && (col === 0 || col === 10)) return true;
     return BAY_GRID_SPECS.some((b) => b.col === col && b.row === row);
   }
 
@@ -4084,7 +4102,12 @@
     return true;
   }
 
+  const MAX_YARD_MINIONS = 1;
+  const MAX_YARD_FORKLIFTS = 2;
+  const MAX_YARD_DRONES = 3;
+
   function hireReclaimMinion(free = false) {
+    if (reclaim.minions.length >= MAX_YARD_MINIONS) { if (!free) sfxGateZero(); return; }
     const def = MODULE_SHOP_DEFS.find((d) => d.type === 'minion');
     if (!free && def && def.cost > 0) {
       if (state.cash < def.cost) { sfxGateZero(); return; }
@@ -4092,7 +4115,7 @@
     }
     const idx = reclaim.minions.length;
     const sx = bonusIsland.cx - 4 + (idx % 5) * 3.2;
-    const sz = bonusIsland.cz - 14.5;
+    const sz = bonusIsland.cz - 24.5;
     const ch = createRobot({ bodyColor: 0x14b8a6, trimColor: 0x0f766e, eyeColor: 0xfef08a, antennaColor: 0x38bdf8, scale: 0.96 });
     ch.root.position.set(sx, 0, sz);
     scene.add(ch.root);
@@ -4102,41 +4125,96 @@
       spawnFloatText(new THREE.Vector3(sx, 3.0, sz), 'WORKING ROBOT DEPLOYED!', '#34d399');
       updateHUD();
       renderBuilderUI();
+      saveSortingYardMap();
+      coopBroadcastWorkers();
     }
   }
 
-  function hireReclaimForklift() {
+  function removeReclaimMinion(silent = false) {
+    const mn = reclaim.minions.pop();
+    if (!mn) return;
+    if (mn.carryMesh) scene.remove(mn.carryMesh);
+    if (mn.char && mn.char.root) scene.remove(mn.char.root);
+    if (!silent) {
+      sfxMuxClick();
+      renderBuilderUI();
+      saveSortingYardMap();
+      coopBroadcastWorkers();
+    }
+  }
+
+  function hireReclaimForklift(free = false) {
+    if (reclaim.forklifts.length >= MAX_YARD_FORKLIFTS) { if (!free) sfxGateZero(); return; }
     const def = MODULE_SHOP_DEFS.find((d) => d.type === 'yard_forklift');
-    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
-    state.cash -= def.cost;
+    if (!free) {
+      if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+      state.cash -= def.cost;
+    }
     const idx = reclaim.forklifts.length;
     const sx = bonusIsland.cx + 2 + (idx % 4) * 3.4;
-    const sz = bonusIsland.cz - 14.5;
+    const sz = bonusIsland.cz - 24.5;
     const model = createForkliftModel();
     model.root.position.set(sx, 0, sz);
     scene.add(model.root);
     reclaim.forklifts.push({ model, pos: new THREE.Vector3(sx, 0, sz), rotY: 0, carry: [], targetBay: null, toFunnel: false });
-    sfxUnlock();
-    spawnFloatText(new THREE.Vector3(sx, 3.6, sz), 'YARD FORKLIFT DEPLOYED!', '#facc15');
-    updateHUD();
-    renderBuilderUI();
+    if (!free) {
+      sfxUnlock();
+      spawnFloatText(new THREE.Vector3(sx, 3.6, sz), 'YARD FORKLIFT DEPLOYED!', '#facc15');
+      updateHUD();
+      renderBuilderUI();
+      saveSortingYardMap();
+      coopBroadcastWorkers();
+    }
   }
 
-  function hireReclaimDrone() {
+  function removeReclaimForklift(silent = false) {
+    const fk = reclaim.forklifts.pop();
+    if (!fk) return;
+    if (fk.carry) fk.carry.forEach((it) => { if (it.mesh) scene.remove(it.mesh); });
+    if (fk.model && fk.model.root) scene.remove(fk.model.root);
+    if (!silent) {
+      sfxMuxClick();
+      renderBuilderUI();
+      saveSortingYardMap();
+      coopBroadcastWorkers();
+    }
+  }
+
+  function hireReclaimDrone(free = false) {
+    if (reclaim.drones.length >= MAX_YARD_DRONES) { if (!free) sfxGateZero(); return; }
     const def = MODULE_SHOP_DEFS.find((d) => d.type === 'yard_drone');
-    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
-    state.cash -= def.cost;
+    if (!free) {
+      if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+      state.cash -= def.cost;
+    }
     const idx = reclaim.drones.length;
     const sx = bonusIsland.cx - 8 + (idx % 4) * 4.2;
-    const sz = bonusIsland.cz - 14.5;
+    const sz = bonusIsland.cz - 24.5;
     const model = createDroneModel();
     model.root.position.set(sx, 4.5, sz);
     scene.add(model.root);
     reclaim.drones.push({ model, pos: new THREE.Vector3(sx, 4.5, sz), rotY: 0, carry: [], targetBay: null, toFunnel: false });
-    sfxUnlock();
-    spawnFloatText(new THREE.Vector3(sx, 5.8, sz), 'SORTING DRONE DEPLOYED!', '#38bdf8');
-    updateHUD();
-    renderBuilderUI();
+    if (!free) {
+      sfxUnlock();
+      spawnFloatText(new THREE.Vector3(sx, 5.8, sz), 'SORTING DRONE DEPLOYED!', '#38bdf8');
+      updateHUD();
+      renderBuilderUI();
+      saveSortingYardMap();
+      coopBroadcastWorkers();
+    }
+  }
+
+  function removeReclaimDrone(silent = false) {
+    const dr = reclaim.drones.pop();
+    if (!dr) return;
+    if (dr.carry) dr.carry.forEach((it) => { if (it.mesh) scene.remove(it.mesh); });
+    if (dr.model && dr.model.root) scene.remove(dr.model.root);
+    if (!silent) {
+      sfxMuxClick();
+      renderBuilderUI();
+      saveSortingYardMap();
+      coopBroadcastWorkers();
+    }
   }
 
   // Build Bitwise Sorting Yard 3D structures: Auto-Feed Supply Hopper (10,2), Zero Bin (0,2), Full-Span Grab-Arm Crane, 10 Two-Sided Rings (Row 0 & Row 4)
@@ -4193,7 +4271,7 @@
 
     // Full-Span Functional Overhead Grab-Arm Gantry Crane along Row 2 (slim translucent monorail so it never blocks the camera!)
     const gGroup = new THREE.Group();
-    gGroup.position.set(bcx, 0, cellWorldPos(0, 2).z);
+    gGroup.position.set(bcx, 0, cellWorldPos(0, SPINE_ROW).z);
     const railMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.28, depthWrite: false });
     const legMat  = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.35, metalness: 0.5, transparent: true, opacity: 0.5 });
     const legW = new THREE.Mesh(new THREE.BoxGeometry(0.45, 10.6, 0.45), legMat);
@@ -4235,6 +4313,96 @@
       'portal'
     );
 
+    // ROM SORT PAD: dump bin/clog blocks here with the Wheel Loader (or on foot) so Robots, Forklifts & Drones sort them!
+    {
+      const rg = new THREE.Group();
+      rg.position.copy(reclaim.romPos);
+      const chipBase = new THREE.Mesh(
+        new THREE.BoxGeometry(5.6, 0.24, 4.6),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.45, metalness: 0.4 })
+      );
+      chipBase.position.y = 0.12;
+      rg.add(chipBase);
+      const chipGlow = new THREE.Mesh(
+        new THREE.BoxGeometry(5.1, 0.06, 4.1),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.45 })
+      );
+      chipGlow.position.y = 0.25;
+      rg.add(chipGlow);
+      const pinMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.25 });
+      for (let pi = -2; pi <= 2; pi++) {
+        const pinN = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.55), pinMat);
+        pinN.position.set(pi * 1.0, 0.11, -2.55);
+        rg.add(pinN);
+        const pinS = pinN.clone();
+        pinS.position.z = 2.55;
+        rg.add(pinS);
+      }
+      scene.add(rg);
+      reclaim.romLabel = createWorldLabel(
+        new THREE.Vector3(reclaim.romPos.x, 2.7, reclaim.romPos.z),
+        'ROM SORT PAD (0)',
+        'Dump blocks here — Robots & Drones sort them!',
+        'portal'
+      );
+    }
+
+    // DRIVEABLE YARD WHEEL LOADER (clears Dump Bin / Clogs -> Auto-Feed Hopper OR ROM Sort Pad!)
+    {
+      const lg = new THREE.Group();
+      const yMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.3 });
+      const dMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.45 });
+      const gMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.35, transparent: true, opacity: 0.72 });
+      const bMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.4, metalness: 0.65 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 2.8), yMat);
+      body.position.set(0, 0.95, -0.35);
+      lg.add(body);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.65, 1.15, 1.5), gMat);
+      cab.position.set(0, 1.95, -0.55);
+      lg.add(cab);
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.18, 1.65), yMat);
+      roof.position.set(0, 2.56, -0.55);
+      lg.add(roof);
+      // 4 heavy wheels
+      const wGeo = new THREE.CylinderGeometry(0.55, 0.55, 0.46, 14);
+      wGeo.rotateZ(Math.PI / 2);
+      [[-1.12, 0.55, 0.7], [1.12, 0.55, 0.7], [-1.12, 0.55, -1.25], [1.12, 0.55, -1.25]].forEach(([wx, wy, wz]) => {
+        const w = new THREE.Mesh(wGeo, dMat);
+        w.position.set(wx, wy, wz);
+        lg.add(w);
+      });
+      // Front lift arms + wide scoop bucket
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 1.7), dMat);
+      armL.position.set(-0.78, 1.05, 1.35);
+      lg.add(armL);
+      const armR = armL.clone(); armR.position.x = 0.78; lg.add(armR);
+      const bucket = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.95, 1.25), bMat);
+      bucket.position.set(0, 0.95, 2.25);
+      lg.add(bucket);
+
+      const parkPos = new THREE.Vector3(reclaim.spoilBounds.cx + 1.5, 0, reclaim.spoilBounds.cz + 6.8);
+      lg.position.copy(parkPos);
+      scene.add(lg);
+      const lLbl = createWorldLabel(
+        new THREE.Vector3(parkPos.x, 3.6, parkPos.z),
+        '🚜 WHEEL LOADER (0/8)',
+        'Walk up to drive! Scoop Dump Bin -> Hopper or ROM',
+        'mech'
+      );
+      reclaim.loader = {
+        root: lg,
+        pos: parkPos.clone(),
+        rotY: Math.PI * 0.5,
+        piloted: false,
+        ejectCooldown: 0,
+        scoopCooldown: 0,
+        dumpCooldown: 0,
+        carry: [],
+        cap: 8,
+        label: lLbl,
+      };
+    }
+
     // 10 Grid-Aligned Sorting Rings on BOTH sides of Row 2 (Row 0 North + Row 4 South, Higher Order First!)
     BAY_GRID_SPECS.forEach((spec) => {
       const wp = cellWorldPos(spec.col, spec.row);
@@ -4245,24 +4413,26 @@
       reclaimBays.push({ col: spec.col, row: spec.row, num: spec.num, kind: spec.kind, labelText: spec.label, pos: wp, qty: 8, sortedCount: 0, items: [], label: lbl });
     });
     reclaim.yardLabel = createWorldLabel(
-      new THREE.Vector3(bcx, 4.4, bcz + 20.5),
+      new THREE.Vector3(bcx, 4.4, bcz + 27.5),
       'BITWISE SORTING YARD (0/10 RINGS · ZEROS BINNED: 0)',
       'Route 1024→1 into Rings on both sides & 0 into Zero Bin!',
       'mech'
     );
 
-    // Starter Central Conveyor Spine (Row 2) + 2 Demo Bitwise Gates (1024 & 255) so continuous flow works immediately!
-    placeGridTile(9, 2, 'tdivert_r', 0, { op: 'shr_bit', param: 10 }); // (x>>10)&1 -> catches 1024 North!
-    placeGridTile(9, 1, 'straight',  3);                               // Feeds North directly into Ring 1024 at (9,0)!
-    placeGridTile(8, 2, 'straight',  0);
-    placeGridTile(7, 2, 'tdivert_r', 0, { op: 'and_all', param: 255 }); // (x&0xFF)==0xFF -> catches 255 North!
-    placeGridTile(7, 1, 'straight',  3);                                // Feeds North directly into Ring 255 at (7,0)!
-    placeGridTile(6, 2, 'straight',  0);
-    placeGridTile(5, 2, 'straight',  0);
-    placeGridTile(4, 2, 'straight',  0);
-    placeGridTile(3, 2, 'straight',  0);
-    placeGridTile(2, 2, 'straight',  0);
-    placeGridTile(1, 2, 'straight',  0);
+    // Starter Central Conveyor Spine (SPINE_ROW = 4) + 2 Demo Bitwise Gates (1024 & 255) so continuous flow works immediately!
+    placeGridTile(9, SPINE_ROW, 'tdivert_r', 0, { op: 'shr_bit', param: 10 }); // (x>>10)&1 -> catches 1024 North!
+    placeGridTile(9, 3, 'straight',  3);
+    placeGridTile(9, 2, 'straight',  3);                                       // Feeds North directly into Ring 1024 at (9,1)!
+    placeGridTile(8, SPINE_ROW, 'straight',  0);
+    placeGridTile(7, SPINE_ROW, 'tdivert_r', 0, { op: 'and_all', param: 255 }); // (x&0xFF)==0xFF -> catches 255 North!
+    placeGridTile(7, 3, 'straight',  3);
+    placeGridTile(7, 2, 'straight',  3);                                        // Feeds North directly into Ring 255 at (7,1)!
+    placeGridTile(6, SPINE_ROW, 'straight',  0);
+    placeGridTile(5, SPINE_ROW, 'straight',  0);
+    placeGridTile(4, SPINE_ROW, 'straight',  0);
+    placeGridTile(3, SPINE_ROW, 'straight',  0);
+    placeGridTile(2, SPINE_ROW, 'straight',  0);
+    placeGridTile(1, SPINE_ROW, 'straight',  0);
     hireReclaimMinion(true);
     seedGiantPile();
   }
@@ -4272,6 +4442,7 @@
   const buildHudEl = document.getElementById('build-hud');
   const shopGridEl = document.getElementById('shop-grid');
   const builderInspectorEl = document.getElementById('builder-inspector');
+  const btnInspectTool = document.getElementById('btn-inspect-tool');
   const btnRotateTool = document.getElementById('btn-rotate-tool');
   const btnDemolishTool = document.getElementById('btn-demolish-tool');
   const btnCloseShop = document.getElementById('btn-close-shop');
@@ -4286,7 +4457,7 @@
     dir: 0,           // 0:W, 1:S, 2:E, 3:N
     manualDir: false, // True when user explicitly rotated with R/button on current cell
     spinCell: null,   // { col, row, layer, spun } while holding & dragging to spin a placed tile
-    zoom: 2.55,       // Frustum multiplier: 0.95 (close) .. 3.8 (full board visible!)
+    zoom: 3.10,       // Frustum multiplier: 0.95 (close) .. 4.6 (full wider board visible!)
     hoverCell: null,  // { col, row }
     inspectedCell: null,
     dragging: false,
@@ -4335,6 +4506,7 @@
   function updateRotateBtn() {
     if (btnRotateTool) btnRotateTool.textContent = `↻ [R]: ${DIRS[buildMode.dir].sym} ${DIRS[buildMode.dir].name}`;
     if (btnDemolishTool) btnDemolishTool.classList.toggle('active', buildMode.tool === 'demolish');
+    if (btnInspectTool) btnInspectTool.classList.toggle('active', buildMode.tool === 'inspect');
   }
 
   function updateBuildGhost() {
@@ -4349,10 +4521,10 @@
       return;
     }
     const isDemo = buildMode.tool === 'demolish';
-    const valid = isDemo
-      ? (reclaim.upperTiles.has(gridKey(col, row)) || reclaim.gridTiles.has(gridKey(col, row)))
-      : !isFixedGridCell(col, row);
-    const wantType = isDemo ? 'demolish' : buildMode.tool;
+    const isInspect = buildMode.tool === 'inspect';
+    const hasTileHere = reclaim.upperTiles.has(gridKey(col, row)) || reclaim.gridTiles.has(gridKey(col, row));
+    const valid = (isDemo || isInspect) ? hasTileHere : !isFixedGridCell(col, row);
+    const wantType = isDemo ? 'demolish' : isInspect ? 'inspect' : buildMode.tool;
 
     if (!buildMode.ghostGroup || buildMode.ghostType !== wantType || buildMode.ghostValid !== valid) {
       if (buildMode.ghostGroup) scene.remove(buildMode.ghostGroup);
@@ -4365,6 +4537,14 @@
         );
         box.position.y = 0.72;
         g.add(box);
+      } else if (isInspect) {
+        g = new THREE.Group();
+        const ring = new THREE.Mesh(
+          new THREE.BoxGeometry(4.35, 0.28, 4.35),
+          new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x38bdf8, emissiveIntensity: valid ? 0.7 : 0.2, transparent: true, opacity: valid ? 0.42 : 0.12 })
+        );
+        ring.position.y = 0.18;
+        g.add(ring);
       } else {
         g = buildTileGeometryGroup(wantType, true, valid);
       }
@@ -4376,7 +4556,7 @@
     buildMode.ghostGroup.visible = true;
     const wp = cellWorldPos(col, row);
     buildMode.ghostGroup.position.set(wp.x, 0.06, wp.z);
-    buildMode.ghostGroup.rotation.y = isDemo ? 0 : DIRS[buildMode.dir].rotY;
+    buildMode.ghostGroup.rotation.y = (isDemo || isInspect) ? 0 : DIRS[buildMode.dir].rotY;
   }
 
   function tileOutputsToward(nt, d) {
@@ -4398,7 +4578,7 @@
       const nc = col - DIRS[d].dx;
       const nr = row - DIRS[d].dz;
       if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
-      if (!upper && nc === 10 && nr === 2 && d === 0) return 0; // Auto-Feed Hopper feeds West into (9,2)
+      if (!upper && nc === 10 && nr === SPINE_ROW && d === 0) return 0; // Auto-Feed Hopper feeds West into (9,SPINE_ROW)
       const nt = map.get(gridKey(nc, nr));
       if (nt && tileOutputsToward(nt, d)) return d;
       if (upper) {
@@ -4415,7 +4595,7 @@
       const nc = col + DIRS[d].dx;
       const nr = row + DIRS[d].dz;
       if (nc < 0 || nc >= GRID_COLS || nr < 0 || nr >= GRID_ROWS) continue;
-      const isRingOrBin = !upper && (!!bayAtCell(nc, nr) || (nc === 0 && nr === 2));
+      const isRingOrBin = !upper && (!!bayAtCell(nc, nr) || (nc === 0 && nr === SPINE_ROW));
       const nextT = map.get(gridKey(nc, nr));
       const feedsNext = nextT && nextT.dir !== ((d + 2) % 4);
       if (isRingOrBin || feedsNext) {
@@ -4460,13 +4640,37 @@
         }
         sfxMuxClick();
         updateBuildGhost();
+        saveSortingYardMap();
+        coopSend({ kind: 'tile_remove', col, row, layer: 'auto' });
       }
       return;
     }
 
-    const placingUpper = isUpperTileType(buildMode.tool);
     const existingGround = reclaim.gridTiles.get(key);
     const existingUpper = reclaim.upperTiles.get(key);
+
+    // Picker / Modification Mode ('inspect'): select & edit/spin ANY existing module without ever replacing it!
+    if (buildMode.tool === 'inspect') {
+      if (isDrag) return;
+      if (existingGround || existingUpper) {
+        let pickLayer = existingGround ? 'ground' : 'upper';
+        // If both layers exist on this cell and one is already selected, clicking toggles between ground & upper!
+        if (existingGround && existingUpper && buildMode.inspectedCell && buildMode.inspectedCell.col === col && buildMode.inspectedCell.row === row) {
+          pickLayer = buildMode.inspectedCell.layer === 'ground' ? 'upper' : 'ground';
+        }
+        buildMode.inspectedCell = { col, row, layer: pickLayer };
+        buildMode.spinCell = { col, row, layer: pickLayer, spun: false };
+        renderInspector();
+        sfxMuxClick();
+      } else {
+        buildMode.inspectedCell = null;
+        renderInspector();
+      }
+      updateBuildGhost();
+      return;
+    }
+
+    const placingUpper = isUpperTileType(buildMode.tool);
     const existingSameLayer = placingUpper ? existingUpper : existingGround;
 
     // Left-click on an existing Bitwise Diverter (when not placing an upper bridge over it!) opens the Tile Programmer & allows hold-drag spin!
@@ -4519,6 +4723,8 @@
         renderInspector();
       }
       updateBuildGhost();
+      saveSortingYardMap();
+      coopSend({ kind: 'tile_place', col, row, type: placed.type, dir: placed.dir, rule: placed.rule ? { op: placed.rule.op, param: placed.rule.param } : null });
     }
   }
 
@@ -4579,6 +4785,8 @@
         else tile.rule.param = 1;
         if (tile.label) tile.label.sNode.textContent = formatGateRule(tile.rule);
         renderInspector();
+        saveSortingYardMap();
+        coopSend({ kind: 'tile_update', col: tile.col, row: tile.row, layer: tile.upper ? 'upper' : 'ground', type: tile.type, dir: tile.dir, rule: tile.rule ? { op: tile.rule.op, param: tile.rule.param } : null });
       });
       f1.appendChild(l1); f1.appendChild(selOp);
       builderInspectorEl.appendChild(f1);
@@ -4617,6 +4825,8 @@
         tile.rule.param = Number(selP.value);
         if (tile.label) tile.label.sNode.textContent = formatGateRule(tile.rule);
         renderInspector();
+        saveSortingYardMap();
+        coopSend({ kind: 'tile_update', col: tile.col, row: tile.row, layer: tile.upper ? 'upper' : 'ground', type: tile.type, dir: tile.dir, rule: tile.rule ? { op: tile.rule.op, param: tile.rule.param } : null });
       });
       f2.appendChild(l2); f2.appendChild(selP);
       builderInspectorEl.appendChild(f2);
@@ -4736,21 +4946,28 @@
     updateRotateBtn();
     shopGridEl.replaceChildren();
     MODULE_SHOP_DEFS.forEach((item) => {
+      const isWorker = item.type === 'minion' || item.type === 'yard_forklift' || item.type === 'yard_drone';
+      const curCount = item.type === 'minion' ? reclaim.minions.length
+        : item.type === 'yard_forklift' ? reclaim.forklifts.length
+        : item.type === 'yard_drone' ? reclaim.drones.length : 0;
+      const capCount = item.type === 'minion' ? MAX_YARD_MINIONS
+        : item.type === 'yard_forklift' ? MAX_YARD_FORKLIFTS
+        : item.type === 'yard_drone' ? MAX_YARD_DRONES : 0;
+      const atCap = isWorker && curCount >= capCount;
+
       const card = document.createElement('button');
       card.type = 'button';
       card.title = `${item.name} — ${item.desc}`;
-      card.className = 'shop-item' + (buildMode.tool === item.type ? ' selected' : '');
-      const extra = item.type === 'minion' ? ` (${reclaim.minions.length})`
-        : item.type === 'yard_forklift' ? ` (${reclaim.forklifts.length})`
-        : item.type === 'yard_drone' ? ` (${reclaim.drones.length})` : '';
-      const priceTxt = item.cost === 0 ? 'FREE' : `$${(item.cost / 1000).toFixed(0)}k`;
+      card.className = 'shop-item' + (buildMode.tool === item.type ? ' selected' : '') + (atCap ? ' at-cap' : '');
+      const extra = isWorker ? ` (${curCount}/${capCount})` : '';
+      const priceTxt = atCap ? 'MAX' : (item.cost === 0 ? 'FREE' : `$${(item.cost / 1000).toFixed(0)}k`);
       card.innerHTML = `<div class="shop-icon">${getPartIconSVG(item.type)}</div><strong>${item.name}${extra}</strong><div class="shop-price">${priceTxt}</div>`;
       if (item.type === 'minion') {
         card.addEventListener('click', () => hireReclaimMinion(false));
       } else if (item.type === 'yard_forklift') {
-        card.addEventListener('click', () => hireReclaimForklift());
+        card.addEventListener('click', () => hireReclaimForklift(false));
       } else if (item.type === 'yard_drone') {
-        card.addEventListener('click', () => hireReclaimDrone());
+        card.addEventListener('click', () => hireReclaimDrone(false));
       } else {
         card.addEventListener('click', () => {
           buildMode.tool = item.type;
@@ -4758,7 +4975,26 @@
           updateBuildGhost();
         });
       }
-      shopGridEl.appendChild(card);
+      if (isWorker) {
+        const wrap = document.createElement('div');
+        wrap.className = 'shop-worker-wrap';
+        wrap.appendChild(card);
+        if (curCount > 0) {
+          const delW = document.createElement('button');
+          delW.type = 'button';
+          delW.className = 'worker-del-btn';
+          delW.textContent = '− Remove';
+          delW.addEventListener('click', () => {
+            if (item.type === 'minion') removeReclaimMinion(false);
+            else if (item.type === 'yard_forklift') removeReclaimForklift(false);
+            else removeReclaimDrone(false);
+          });
+          wrap.appendChild(delW);
+        }
+        shopGridEl.appendChild(wrap);
+      } else {
+        shopGridEl.appendChild(card);
+      }
     });
     renderInspector();
   }
@@ -4780,9 +5016,9 @@
       updateBuildGhost();
     }
   }
-  if (btnZoomOut) btnZoomOut.addEventListener('click', () => { buildMode.zoom = Math.min(3.8, buildMode.zoom + 0.35); });
+  if (btnZoomOut) btnZoomOut.addEventListener('click', () => { buildMode.zoom = Math.min(4.6, buildMode.zoom + 0.35); });
   if (btnZoomIn)  btnZoomIn.addEventListener('click',  () => { buildMode.zoom = Math.max(0.95, buildMode.zoom - 0.35); });
-  if (btnZoomFit) btnZoomFit.addEventListener('click', () => { buildMode.zoom = 2.85; buildMode.camTarget.set(bonusIsland.cx - 1.5, 0, bonusIsland.cz); });
+  if (btnZoomFit) btnZoomFit.addEventListener('click', () => { buildMode.zoom = 3.35; buildMode.camTarget.set(bonusIsland.cx - 1.5, 0, bonusIsland.cz); });
 
   function openYardShop() {
     if (!buildMode.active) setBuildMode(true);
@@ -4802,8 +5038,18 @@
           t.group.rotation.y = DIRS[t.dir].rotY;
           if (t.label) t_lbl(t);
           renderInspector();
+          saveSortingYardMap();
+          coopSend({ kind: 'tile_update', col: t.col, row: t.row, layer: t.upper ? 'upper' : 'ground', type: t.type, dir: t.dir, rule: t.rule ? { op: t.rule.op, param: t.rule.param } : null });
         }
       }
+      sfxMuxClick();
+    });
+  }
+  if (btnInspectTool) {
+    btnInspectTool.addEventListener('click', () => {
+      buildMode.tool = buildMode.tool === 'inspect' ? 'straight' : 'inspect';
+      renderBuilderUI();
+      updateBuildGhost();
       sfxMuxClick();
     });
   }
@@ -4826,6 +5072,8 @@
         const [c, r] = k.split(',').map(Number);
         removeGridTile(c, r, 'ground');
       });
+      saveSortingYardMap();
+      coopSend({ kind: 'yard_clear' });
       buildMode.inspectedCell = null;
       sfxMuxClick();
       renderBuilderUI();
@@ -5171,7 +5419,7 @@
 
     const isl = currentIsland();
     stageBadgeEl.textContent = isl.badge;
-    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
+    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : (reclaim.loader && reclaim.loader.piloted) ? `${isl.name} [LOADER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
     if (btnYardShop) btnYardShop.hidden = !ISLANDS[9].unlocked;
     const m = globalMult();
     multValEl.textContent = `×${m % 1 === 0 ? m.toFixed(1) : m.toFixed(2)}`;
@@ -5307,7 +5555,8 @@
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     ensureAudio();
-    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted)) ejectActiveVehicle();
+    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted || (reclaim.loader && reclaim.loader.piloted))) ejectActiveVehicle();
+    if (e.code === 'KeyV' && buildMode.active && btnInspectTool) btnInspectTool.click();
     if (e.code === 'KeyR' && buildMode.active && btnRotateTool) btnRotateTool.click();
     if (e.code === 'KeyF' && buildMode.active) {
       const pairs = { tdivert: 'tdivert_r', tdivert_r: 'tdivert', corner: 'corner_r', corner_r: 'corner', bridge_l: 'bridge_r', bridge_r: 'bridge_l' };
@@ -5346,7 +5595,7 @@
     if (!buildMode.active) return;
     e.preventDefault();
     const delta = Math.sign(e.deltaY) * 0.22;
-    buildMode.zoom = Math.max(0.95, Math.min(3.8, buildMode.zoom + delta));
+    buildMode.zoom = Math.max(0.95, Math.min(4.6, buildMode.zoom + delta));
   }, { passive: false });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -5398,7 +5647,7 @@
           const pts = Array.from(buildMode.touchPts.values());
           const d = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
           if (buildMode.pinchDist > 10 && d > 10) {
-            buildMode.zoom = Math.max(0.95, Math.min(3.8, buildMode.zoom * (buildMode.pinchDist / d)));
+            buildMode.zoom = Math.max(0.95, Math.min(4.6, buildMode.zoom * (buildMode.pinchDist / d)));
           }
           buildMode.pinchDist = d;
           cx = (pts[0].x + pts[1].x) * 0.5;
@@ -5411,8 +5660,8 @@
         const panScale = 0.042 * buildMode.zoom;
         const wx = -(dx + dy) * panScale;
         const wz = -(dy - dx) * panScale;
-        buildMode.camTarget.x = Math.max(bonusIsland.cx - 38, Math.min(bonusIsland.cx + 36, buildMode.camTarget.x + wx));
-        buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz));
+        buildMode.camTarget.x = Math.max(bonusIsland.cx - 42, Math.min(bonusIsland.cx + 40, buildMode.camTarget.x + wx));
+        buildMode.camTarget.z = Math.max(bonusIsland.cz - 38, Math.min(bonusIsland.cz + 38, buildMode.camTarget.z + wz));
         return;
       }
       const hitPt = raycastYardWorldPt(e.clientX, e.clientY);
@@ -5445,6 +5694,8 @@
             updateRotateBtn();
             renderInspector();
             sfxMuxClick(tile.pos);
+            saveSortingYardMap();
+            coopSend({ kind: 'tile_update', col: tile.col, row: tile.row, layer: sc.layer, type: tile.type, dir: tile.dir, rule: tile.rule ? { op: tile.rule.op, param: tile.rule.param } : null });
           }
         }
         buildMode.hoverCell = cell;
@@ -5848,6 +6099,30 @@
             updateHUD();
             break;
           }
+        }
+      }
+
+      // Manual drop onto ROM Sort Pad when carrying blocks on foot
+      if (canDrop && actor.stack.length > 0 && dist2D(actor.pos, reclaim.romPos) < 3.4) {
+        const popped = popFromStack(actor, () => true);
+        if (popped) {
+          pushToRomPad(popped.kind, getStackSlotWorld(actor, actor.stack.length));
+          actor.dropCooldown = 0.12;
+          sfxDrop(reclaim.romPos);
+        }
+      }
+
+      // Driveable Wheel Loader boarding (walk up to cab!)
+      const ld = reclaim.loader;
+      if (ld) {
+        ld.ejectCooldown = Math.max(0, ld.ejectCooldown - dt);
+        if (!ld.piloted && !mech.piloted && !titan.piloted && !stacker.piloted && !buildMode.active && ld.ejectCooldown <= 0 && dist2D(actor.pos, ld.pos) < 2.6) {
+          ld.piloted = true;
+          player.char.root.visible = false;
+          if (btnEjectMech) { btnEjectMech.textContent = 'EJECT LOADER [E]'; btnEjectMech.classList.add('visible'); }
+          sfxUnlock();
+          spawnFloatText(new THREE.Vector3(ld.pos.x, 3.6, ld.pos.z), '🚜 WHEEL LOADER BOARDED! [E] TO EXIT', '#facc15');
+          updateHUD();
         }
       }
 
@@ -7282,6 +7557,7 @@
       if (!reclaim.pileSeeded) seedGiantPile();
       updateReclaimYard(dt);
     }
+    updateCoopMultiplayer(dt);
     autoSaveTimer += dt;
     if (autoSaveTimer >= 8.0) {
       autoSaveTimer = 0;
@@ -7628,6 +7904,26 @@
     sfxDrop(pile.pos);
   }
 
+  function pushToRomPad(kind, fromPos) {
+    const idx = reclaim.romItems.length;
+    const col = idx % 5;
+    const row = Math.floor(idx / 5) % 4;
+    const layer = Math.floor(idx / 20);
+    const dest = new THREE.Vector3(
+      reclaim.romPos.x - 1.8 + col * 0.9,
+      0.55 + layer * 0.58,
+      reclaim.romPos.z - 1.25 + row * 0.85
+    );
+    const mesh = createBitMesh(kind);
+    const entry = { kind, mesh, ready: false };
+    reclaim.romItems.push(entry);
+    launchFlyItem(mesh, fromPos || dest, dest, 0.24, 1.3, () => {
+      mesh.position.copy(dest);
+      entry.ready = true;
+    });
+    if (reclaim.romLabel) reclaim.romLabel.tNode.textContent = `ROM SORT PAD (${reclaim.romItems.length})`;
+  }
+
   function popFromClogPile(pile) {
     if (!pile || pile.items.length === 0) return null;
     const idx = pile.items.findIndex((e) => e.ready);
@@ -7670,7 +7966,7 @@
     const beltSpeed = 1.15 * Math.min(2.0, 0.85 + speedMult * 0.35);
 
     reclaim.feedTimer += dt;
-    if (reclaim.feedTimer >= feedInterval && reclaim.lineItems.length < 84 && !isCellBackedUp(9, 2, null)) {
+    if (reclaim.feedTimer >= feedInterval && reclaim.lineItems.length < 84 && !isCellBackedUp(9, SPINE_ROW, null)) {
       reclaim.feedTimer = 0;
       const kind = reclaim.funnelQueue.length > 0
         ? reclaim.funnelQueue.shift()
@@ -7681,10 +7977,10 @@
           : `AUTO-FEED HOPPER (FLOW ${speedMult.toFixed(1)}×)`;
       }
       const mesh = createBitMesh(kind);
-      const startPos = cellWorldPos(10, 2);
+      const startPos = cellWorldPos(10, SPINE_ROW);
       mesh.position.set(startPos.x - 1.8, 0.88, startPos.z);
       scene.add(mesh);
-      reclaim.lineItems.push({ kind, mesh, col: 9, row: 2, dir: 0, progress: 0, stalled: false, elevated: false });
+      reclaim.lineItems.push({ kind, mesh, col: 9, row: SPINE_ROW, dir: 0, progress: 0, stalled: false, elevated: false });
     }
 
     // 1b. Auto-drain any Clog Pile sitting on top of a newly placed ground belt!
@@ -7763,7 +8059,7 @@
       }
 
       // Physically rode a belt into the Zero Bin cell (0, 2) -> zeros binned, non-zeros returned via Grab-Arm Crane!
-      if (it.col === 0 && it.row === 2) {
+      if (it.col === 0 && it.row === SPINE_ROW) {
         const fromP = it.mesh.position.clone();
         scene.remove(it.mesh);
         reclaim.lineItems.splice(i, 1);
@@ -7816,7 +8112,7 @@
         nextElevated = false;
         const inD = DIRS[it.dir];
         const sc = it.col + inD.dx, sr = it.row + inD.dz;
-        const straightOk = reclaim.gridTiles.has(gridKey(sc, sr)) || !!bayAtCell(sc, sr) || (sc === 0 && sr === 2);
+        const straightOk = reclaim.gridTiles.has(gridKey(sc, sr)) || !!bayAtCell(sc, sr) || (sc === 0 && sr === SPINE_ROW);
         nextDirIdx = straightOk ? it.dir : curTile.dir;
       } else if (isDiverterType(curTile.type)) {
         nextElevated = false;
@@ -7825,7 +8121,7 @@
           const bDirIdx = divertBranchDir(curTile);
           const bDir = DIRS[bDirIdx];
           const bc = it.col + bDir.dx, br = it.row + bDir.dz;
-          const hasBranchTarget = reclaim.gridTiles.has(gridKey(bc, br)) || !!bayAtCell(bc, br) || (bc === 0 && br === 2);
+          const hasBranchTarget = reclaim.gridTiles.has(gridKey(bc, br)) || !!bayAtCell(bc, br) || (bc === 0 && br === SPINE_ROW);
           if (hasBranchTarget) {
             nextDirIdx = bDirIdx;
           } else {
@@ -7917,6 +8213,85 @@
 
     // 2b. Real 3D rigid-body pile physics inside the Dump Bunker
     updateSpoilPitPhysics(dt);
+
+    // 2c. Driveable Yard Wheel Loader: follows player controls when piloted, scoops Dump Bin/Clogs -> loads Hopper OR dumps onto ROM Sort Pad!
+    if (reclaim.loader) {
+      const ld = reclaim.loader;
+      ld.scoopCooldown = Math.max(0, ld.scoopCooldown - dt);
+      ld.dumpCooldown = Math.max(0, ld.dumpCooldown - dt);
+      if (ld.piloted) {
+        ld.pos.set(player.pos.x, 0, player.pos.z);
+        ld.rotY = player.char.root.rotation.y;
+        // Auto-scoop unsorted blocks from Dump Bunker!
+        if (ld.scoopCooldown <= 0 && ld.carry.length < ld.cap && dist2D(ld.pos, reclaim.spoilBounds) < 5.4 && reclaim.spoilItems.length > 0) {
+          let bestIdx = -1, bestY = -1;
+          for (let si = 0; si < reclaim.spoilItems.length; si++) {
+            if (reclaim.spoilItems[si].ready && reclaim.spoilItems[si].pos.y > bestY) { bestY = reclaim.spoilItems[si].pos.y; bestIdx = si; }
+          }
+          if (bestIdx >= 0) {
+            const picked = reclaim.spoilItems.splice(bestIdx, 1)[0];
+            if (picked.mesh) scene.remove(picked.mesh);
+            wakeSpoilBlocksNear(picked.pos.x, picked.pos.z, picked.pos.y);
+            const cm = createBitMesh(picked.kind);
+            scene.add(cm);
+            ld.carry.push({ kind: picked.kind, mesh: cm });
+            ld.scoopCooldown = 0.14;
+            if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+            sfxPickup(ld.carry.length, ld.pos);
+          }
+        }
+        // Also scoop from any Clog Pile you drive over!
+        if (ld.scoopCooldown <= 0 && ld.carry.length < ld.cap && reclaim.clogPiles.size > 0) {
+          for (const pile of reclaim.clogPiles.values()) {
+            if (pile.items.length > 0 && dist2D(ld.pos, pile.pos) < 3.6) {
+              const popped = popFromClogPile(pile);
+              if (popped) {
+                const cm = createBitMesh(popped.kind);
+                scene.add(cm);
+                ld.carry.push({ kind: popped.kind, mesh: cm });
+                ld.scoopCooldown = 0.14;
+                sfxPickup(ld.carry.length, ld.pos);
+                break;
+              }
+            }
+          }
+        }
+        // Dump into Auto-Feed Hopper!
+        if (ld.dumpCooldown <= 0 && ld.carry.length > 0 && dist2D(ld.pos, reclaim.funnelPos) < 4.8) {
+          const item = ld.carry.pop();
+          if (item.mesh) scene.remove(item.mesh);
+          reclaim.funnelQueue.push(item.kind);
+          ld.dumpCooldown = 0.12;
+          sfxDrop(reclaim.funnelPos);
+        }
+        // Dump onto ROM Sort Pad (so Robots, Forklifts & Drones sort them!)
+        if (ld.dumpCooldown <= 0 && ld.carry.length > 0 && dist2D(ld.pos, reclaim.romPos) < 4.4) {
+          const item = ld.carry.pop();
+          if (item.mesh) scene.remove(item.mesh);
+          pushToRomPad(item.kind, new THREE.Vector3(ld.pos.x, 1.4, ld.pos.z));
+          ld.dumpCooldown = 0.12;
+          sfxDrop(reclaim.romPos);
+          coopSend({ kind: 'rom_push', itemKind: item.kind });
+        }
+      }
+      ld.root.position.copy(ld.pos);
+      ld.root.rotation.y = ld.rotY;
+      ld.carry.forEach((it, idx) => {
+        const fx = Math.sin(ld.rotY) * 2.25;
+        const fz = Math.cos(ld.rotY) * 2.25;
+        const sx = Math.cos(ld.rotY) * ((idx % 2 === 0 ? -0.45 : 0.45));
+        const sz = -Math.sin(ld.rotY) * ((idx % 2 === 0 ? -0.45 : 0.45));
+        it.mesh.position.set(ld.pos.x + fx + sx, 1.2 + Math.floor(idx / 2) * 0.56, ld.pos.z + fz + sz);
+        it.mesh.rotation.y = ld.rotY;
+      });
+      if (ld.label) {
+        ld.label.pos.set(ld.pos.x, 3.6, ld.pos.z);
+        ld.label.tNode.textContent = `🚜 WHEEL LOADER (${ld.carry.length}/${ld.cap})`;
+        ld.label.sNode.textContent = ld.piloted
+          ? 'Drive to Hopper or ROM Pad to dump · [E] Exit'
+          : 'Walk up to drive! Scoop Dump Bin -> Hopper or ROM';
+      }
+    }
 
     // 3. Full-Span Functional Overhead Grab-Arm Gantry Crane (Dump Bunker -> Auto-Feed Hopper!)
     const gc = reclaim.grabCrane;
@@ -8023,6 +8398,21 @@
       }
     }
 
+    if (reclaim.romItems.length > 0) {
+      let validCount = 0, scrapCount = 0;
+      for (const e of reclaim.romItems) {
+        if (!e.ready) continue;
+        if (findReclaimBayForKind(e.kind) !== null) validCount++;
+        else if (e.kind === 'and0' || e.kind === 'xor0' || e.kind === '0') scrapCount++;
+      }
+      if (validCount > 0 || scrapCount > 0) {
+        jobCatalog.set('rom:0', {
+          key: 'rom:0', src: 'rom', tile: null, pile: null,
+          pos: reclaim.romPos, available: validCount, scrapCount,
+        });
+      }
+    }
+
     // Track reserved capacity per source across all currently leased jobs
     const reservedCap = new Map();
     const reserveSource = (key, cap) => reservedCap.set(key, (reservedCap.get(key) || 0) + cap);
@@ -8119,7 +8509,7 @@
         const job = mn.job;
         const targetPos = job
           ? job.pos
-          : { x: bonusIsland.cx - 14 + (idx % 6) * 4.6, z: bonusIsland.cz + 14.5 + Math.floor(idx / 6) * 2.4 };
+          : { x: bonusIsland.cx - 14 + (idx % 6) * 4.6, z: bonusIsland.cz + 24.5 + Math.floor(idx / 6) * 2.4 };
         const d = dist2D(mn.pos, targetPos);
         const stopR = job ? 1.65 : 0.8;
         if (d > stopR) {
@@ -8136,6 +8526,15 @@
               const e = job.tile.divertItems.splice(pIdx, 1)[0];
               if (e && e.mesh) scene.remove(e.mesh);
               pickedKind = e ? e.kind : null;
+            }
+          } else if (job.src === 'rom' && reclaim.romItems.length > 0) {
+            let pIdx = reclaim.romItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (pIdx < 0) pIdx = reclaim.romItems.findIndex((e) => e.ready && (e.kind === 'and0' || e.kind === 'xor0' || e.kind === '0'));
+            if (pIdx >= 0) {
+              const e = reclaim.romItems.splice(pIdx, 1)[0];
+              if (e && e.mesh) scene.remove(e.mesh);
+              pickedKind = e ? e.kind : null;
+              if (reclaim.romLabel) reclaim.romLabel.tNode.textContent = `ROM SORT PAD (${reclaim.romItems.length})`;
             }
           } else if (job.src === 'clog' && job.pile && job.pile.items) {
             let pIdx = job.pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
@@ -8197,7 +8596,7 @@
         const job = fk.job;
         const targetPos = job
           ? job.pos
-          : { x: bonusIsland.cx + 12 - (idx % 4) * 5.2, z: bonusIsland.cz - 15.0 - Math.floor(idx / 4) * 3.2 };
+          : { x: bonusIsland.cx + 12 - (idx % 4) * 5.2, z: bonusIsland.cz - 24.5 - Math.floor(idx / 4) * 3.0 };
         const d = dist2D(fk.pos, targetPos);
         const stopR = job ? 2.3 : 1.0;
         if (d > stopR) {
@@ -8206,7 +8605,25 @@
           fk.pos.z += Math.cos(ang) * 11.4 * dt;
           fk.rotY = lerpAng(fk.rotY, ang, dt * 8);
         } else if (job) {
-          if (job.src === 'clog' && job.pile && job.pile.items) {
+          if (job.src === 'rom' && reclaim.romItems.length > 0) {
+            const firstIdx = reclaim.romItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (firstIdx >= 0) {
+              const bay = findReclaimBayForKind(reclaim.romItems[firstIdx].kind);
+              const wantNum = bay.num;
+              for (let g = 0; g < 3; g++) {
+                const pIdx = reclaim.romItems.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (pIdx < 0) break;
+                const e = reclaim.romItems.splice(pIdx, 1)[0];
+                if (e && e.mesh) scene.remove(e.mesh);
+                const cm = createBitMesh(e.kind);
+                scene.add(cm);
+                fk.carry.push({ kind: e.kind, mesh: cm });
+              }
+              if (reclaim.romLabel) reclaim.romLabel.tNode.textContent = `ROM SORT PAD (${reclaim.romItems.length})`;
+              fk.targetBay = bay; fk.toFunnel = false;
+              sfxPickup(fk.carry.length, fk.pos);
+            }
+          } else if (job.src === 'clog' && job.pile && job.pile.items) {
             const firstIdx = job.pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
             if (firstIdx >= 0) {
               const bay = findReclaimBayForKind(job.pile.items[firstIdx].kind);
@@ -8291,7 +8708,7 @@
         const orbitAng = nowMs * 0.0005 + idx * ((Math.PI * 2) / Math.max(1, reclaim.drones.length));
         const targetPos = job
           ? job.pos
-          : { x: bonusIsland.cx + Math.cos(orbitAng) * 14.5, z: bonusIsland.cz + Math.sin(orbitAng) * 9.5 };
+          : { x: bonusIsland.cx + Math.cos(orbitAng) * 19.5, z: bonusIsland.cz + Math.sin(orbitAng) * 18.5 };
         const d = dist2D(dr.pos, targetPos);
         const stopR = job ? 1.85 : 1.0;
         if (d > stopR) {
@@ -8301,7 +8718,25 @@
           dr.pos.z += Math.cos(ang) * spd * dt;
           dr.rotY = lerpAng(dr.rotY, ang, dt * 9);
         } else if (job) {
-          if (job.src === 'clog' && job.pile && job.pile.items) {
+          if (job.src === 'rom' && reclaim.romItems.length > 0) {
+            const firstIdx = reclaim.romItems.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
+            if (firstIdx >= 0) {
+              const bay = findReclaimBayForKind(reclaim.romItems[firstIdx].kind);
+              const wantNum = bay.num;
+              for (let g = 0; g < 2; g++) {
+                const pIdx = reclaim.romItems.findIndex((e) => e.ready && BIT_DEF[e.kind].num === wantNum && e.kind !== 'and0' && e.kind !== 'xor0');
+                if (pIdx < 0) break;
+                const e = reclaim.romItems.splice(pIdx, 1)[0];
+                if (e && e.mesh) scene.remove(e.mesh);
+                const cm = createBitMesh(e.kind);
+                scene.add(cm);
+                dr.carry.push({ kind: e.kind, mesh: cm });
+              }
+              if (reclaim.romLabel) reclaim.romLabel.tNode.textContent = `ROM SORT PAD (${reclaim.romItems.length})`;
+              dr.targetBay = bay; dr.toFunnel = false;
+              sfxPickup(dr.carry.length, dr.pos);
+            }
+          } else if (job.src === 'clog' && job.pile && job.pile.items) {
             const firstIdx = job.pile.items.findIndex((e) => e.ready && findReclaimBayForKind(e.kind) !== null);
             if (firstIdx >= 0) {
               const bay = findReclaimBayForKind(job.pile.items[firstIdx].kind);
@@ -8383,6 +8818,96 @@
      Wire format matches server/bits_crush_srv/bpn_proto.go & web/bpn_proto.js
      ========================================================================= */
   const BPN1_STORAGE_KEY = 'burnout_bit_factory_bpn_v1';
+  const YARD_MAP_STORAGE_KEY = 'burnout_bit_factory_yard_v1';
+  let yardMapLoaded = false;
+
+  function saveSortingYardMap() {
+    if (!yardMapLoaded) return;
+    try {
+      const ground = [];
+      for (const t of reclaim.gridTiles.values()) {
+        const rec = { c: t.col, r: t.row, t: t.type, d: t.dir };
+        if (t.rule) rec.rule = { op: t.rule.op, param: t.rule.param };
+        ground.push(rec);
+      }
+      const upper = [];
+      for (const t of reclaim.upperTiles.values()) {
+        upper.push({ c: t.col, r: t.row, t: t.type, d: t.dir });
+      }
+      const payload = {
+        v: 2,
+        cols: GRID_COLS,
+        rows: GRID_ROWS,
+        spineRow: SPINE_ROW,
+        ground,
+        upper,
+        minions: reclaim.minions.length,
+        forklifts: reclaim.forklifts.length,
+        drones: reclaim.drones.length,
+        zerosBinned: reclaim.zerosBinned,
+      };
+      localStorage.setItem(YARD_MAP_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) { /* ignore storage quota errors */ }
+  }
+
+  function loadSortingYardMap() {
+    try {
+      const raw = localStorage.getItem(YARD_MAP_STORAGE_KEY);
+      if (!raw) { yardMapLoaded = true; return false; }
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.ground)) { yardMapLoaded = true; return false; }
+
+      // Clear starter tiles before restoring saved layout
+      Array.from(reclaim.upperTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'upper');
+      });
+      Array.from(reclaim.gridTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'ground');
+      });
+
+      const rowOffset = (typeof data.spineRow === 'number') ? (SPINE_ROW - data.spineRow) : 0;
+      for (const rec of data.ground) {
+        const c = Number(rec.c);
+        const r = Number(rec.r) + rowOffset;
+        if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS || isFixedGridCell(c, r)) continue;
+        placeGridTile(c, r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
+      }
+      if (Array.isArray(data.upper)) {
+        for (const rec of data.upper) {
+          const c = Number(rec.c);
+          const r = Number(rec.r) + rowOffset;
+          if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS || isFixedGridCell(c, r)) continue;
+          placeGridTile(c, r, rec.t, Number(rec.d) || 0, null, false);
+        }
+      }
+
+      // Restore hired workers (silently, no double-charging)
+      const wantMinions = Math.min(MAX_YARD_MINIONS, Math.max(0, Number(data.minions) || 0));
+      while (reclaim.minions.length < wantMinions) hireReclaimMinion(true);
+      while (reclaim.minions.length > wantMinions) removeReclaimMinion(true);
+      const wantForklifts = Math.min(MAX_YARD_FORKLIFTS, Math.max(0, Number(data.forklifts) || 0));
+      while (reclaim.forklifts.length < wantForklifts) hireReclaimForklift(true);
+      while (reclaim.forklifts.length > wantForklifts) removeReclaimForklift(true);
+      const wantDrones = Math.min(MAX_YARD_DRONES, Math.max(0, Number(data.drones) || 0));
+      while (reclaim.drones.length < wantDrones) hireReclaimDrone(true);
+      while (reclaim.drones.length > wantDrones) removeReclaimDrone(true);
+
+      if (typeof data.zerosBinned === 'number' && data.zerosBinned > 0) {
+        reclaim.zerosBinned = data.zerosBinned;
+        if (reclaim.spoilLabel) {
+          reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+        }
+      }
+      checkReclaimPass();
+      yardMapLoaded = true;
+      return true;
+    } catch (_) {
+      yardMapLoaded = true;
+      return false;
+    }
+  }
   const BPN1_GAME_BIT_FACTORY = 16;
   const BPN1_OP_FACTORY_STATE = 0x16;
   const BPN1_FLAG_TAGGED = 0x01;
@@ -8488,6 +9013,7 @@
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
       localStorage.setItem(BPN1_STORAGE_KEY, btoa(bin));
     } catch (_) { /* ignore storage quota errors */ }
+    saveSortingYardMap();
   }
 
   function loadGameStateBPN1() {
@@ -8620,6 +9146,7 @@
   }
 
   window.addEventListener('beforeunload', saveGameStateBPN1);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGameStateBPN1(); });
 
   function debugBonusLevel(opts = {}) {
     const res = debugLevelUp(10, opts);
@@ -8634,7 +9161,7 @@
     teleport: debugTeleportToIsland,
     giveCash: debugGiveCash,
     saveNow: () => { saveGameStateBPN1(); return 'Saved BPN1 binary state to localStorage'; },
-    clearSave: () => { localStorage.removeItem(BPN1_STORAGE_KEY); return 'Cleared BPN1 save (reload to start fresh)'; },
+    clearSave: () => { localStorage.removeItem(BPN1_STORAGE_KEY); localStorage.removeItem(YARD_MAP_STORAGE_KEY); return 'Cleared BPN1 & Sorting Yard map save (reload to start fresh)'; },
     boardMech: () => { if (mech.unlocked) { boardMech(); return 'Boarded MK-IV Mech'; } return 'Unlock LVL 8 Mech first (or run maxLevel())'; },
     boardTitan: () => { if (titan.unlocked) { boardTitan(); return 'Boarded Super Mega Titan'; } return 'Unlock LVL 9 Titan first (or run maxLevel())'; },
     boardStacker: () => { if (stacker.unlocked) { boardStacker(); return 'Boarded Container Reach-Stacker'; } return 'Unlock LVL 9 Stacker first (or run maxLevel())'; },
@@ -8647,7 +9174,556 @@
   window.giveCash = debugGiveCash;
   window.teleport = debugTeleportToIsland;
 
+  /* =========================================================================
+     CO-OP FACTORY MULTIPLAYER & LOBBY (Sky Strike Update Model — Zero Competition!)
+     Connects to /ws/lobby, renders remote teammates in 3D across all islands,
+     and syncs Sorting Yard belts, bridges, bitwise gates, workers, ROM & progress!
+     ========================================================================= */
+  const COOP_SERVER_KEY = 'burnout_server_url_v1';
+  const COOP_NAME_KEY = 'burnout_coop_name_v1';
+  const PEER_PALETTES = [
+    { body: 0xf43f5e, trim: 0x9f1239, eye: 0xfef08a, ant: 0xfb7185 },
+    { body: 0xa855f7, trim: 0x6b21a8, eye: 0x67e8f9, ant: 0xc084fc },
+    { body: 0xf59e0b, trim: 0xb45309, eye: 0xffffff, ant: 0xfde047 },
+    { body: 0x22c55e, trim: 0x15803d, eye: 0xfef08a, ant: 0x86efac },
+    { body: 0xec4899, trim: 0x9d174d, eye: 0x67e8f9, ant: 0xf9a8d4 },
+    { body: 0x06b6d4, trim: 0x155e75, eye: 0xfef08a, ant: 0x67e8f9 },
+  ];
+
+  const coop = {
+    ws: null,
+    connected: false,
+    playerId: '',
+    room: null,
+    active: false,
+    isHost: false,
+    peers: new Map(), // peerId -> { id, name, char, label, pos, targetPos, rotY, targetRotY, island, carryMesh, carryKind, lastSeen }
+    poseTimer: 0,
+    pulseTimer: 0,
+  };
+
+  const btnCoop = document.getElementById('btn-coop');
+  const coopBackdrop = document.getElementById('coop-backdrop');
+  const btnCloseCoop = document.getElementById('btn-close-coop');
+  const coopDotEl = document.getElementById('coop-dot');
+  const coopServerIn = document.getElementById('coop-server-url');
+  const btnCoopConnect = document.getElementById('btn-coop-connect');
+  const coopNameIn = document.getElementById('coop-player-name');
+  const coopMsgEl = document.getElementById('coop-msg');
+  const coopSetupView = document.getElementById('coop-setup-view');
+  const coopRoomView = document.getElementById('coop-room-view');
+  const btnCoopCreate = document.getElementById('btn-coop-create');
+  const coopJoinCodeIn = document.getElementById('coop-join-code');
+  const btnCoopJoin = document.getElementById('btn-coop-join');
+  const btnCoopRefresh = document.getElementById('btn-coop-refresh');
+  const coopRoomsList = document.getElementById('coop-rooms-list');
+  const coopRoomCodeEl = document.getElementById('coop-room-code');
+  const btnCoopCopy = document.getElementById('btn-coop-copy');
+  const btnCoopStart = document.getElementById('btn-coop-start');
+  const btnCoopLeave = document.getElementById('btn-coop-leave');
+  const coopPlayersList = document.getElementById('coop-players-list');
+
+  function getCoopServerBase() {
+    try {
+      const saved = localStorage.getItem(COOP_SERVER_KEY);
+      if (saved) return saved.replace(/\/+$/, '');
+    } catch (_) {}
+    if (location.protocol === 'http:' || location.protocol === 'https:') {
+      if (location.hostname !== 'localhost' && location.hostname !== '127.0.0.1' && !location.hostname.endsWith('github.io')) {
+        return location.origin;
+      }
+    }
+    return 'https://bitcrush.dingbat.app';
+  }
+
+  function toCoopWsUrl(httpBase) {
+    const b = (httpBase || '').trim().replace(/\/+$/, '');
+    if (!b) return '';
+    if (b.startsWith('ws://') || b.startsWith('wss://')) return `${b}/ws/lobby`;
+    if (b.startsWith('https://')) return `wss://${b.slice(8)}/ws/lobby`;
+    if (b.startsWith('http://')) return `ws://${b.slice(7)}/ws/lobby`;
+    return `wss://${b}/ws/lobby`;
+  }
+
+  function setCoopMsg(txt, isErr = false) {
+    if (!coopMsgEl) return;
+    coopMsgEl.textContent = txt;
+    coopMsgEl.classList.toggle('is-err', isErr);
+  }
+
+  function sendCoopRaw(obj) {
+    if (coop.ws && coop.ws.readyState === WebSocket.OPEN) {
+      coop.ws.send(JSON.stringify(obj));
+      return true;
+    }
+    return false;
+  }
+
+  function coopSend(payload) {
+    if (!coop.room || !coop.connected) return;
+    // Use sky_sync envelope with game='bit_factory' so it works on both live & updated Go lobby servers!
+    sendCoopRaw({ type: 'sky_sync', game: 'bit_factory', ...payload });
+  }
+
+  function coopBroadcastWorkers() {
+    coopSend({
+      kind: 'worker_sync',
+      minions: reclaim.minions.length,
+      forklifts: reclaim.forklifts.length,
+      drones: reclaim.drones.length,
+    });
+  }
+
+  function buildCoopSnapshot() {
+    const ground = [];
+    for (const t of reclaim.gridTiles.values()) {
+      const rec = { c: t.col, r: t.row, t: t.type, d: t.dir };
+      if (t.rule) rec.rule = { op: t.rule.op, param: t.rule.param };
+      ground.push(rec);
+    }
+    const upper = [];
+    for (const t of reclaim.upperTiles.values()) {
+      upper.push({ c: t.col, r: t.row, t: t.type, d: t.dir });
+    }
+    return {
+      kind: 'snapshot',
+      ground,
+      upper,
+      minions: reclaim.minions.length,
+      forklifts: reclaim.forklifts.length,
+      drones: reclaim.drones.length,
+      zerosBinned: reclaim.zerosBinned,
+      flowElapsed: reclaim.flowElapsed,
+    };
+  }
+
+  function applyCoopSnapshot(snap) {
+    if (!snap || !Array.isArray(snap.ground)) return;
+    Array.from(reclaim.upperTiles.keys()).forEach((k) => {
+      const [c, r] = k.split(',').map(Number);
+      removeGridTile(c, r, 'upper');
+    });
+    Array.from(reclaim.gridTiles.keys()).forEach((k) => {
+      const [c, r] = k.split(',').map(Number);
+      removeGridTile(c, r, 'ground');
+    });
+    for (const rec of snap.ground) {
+      if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
+      placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
+    }
+    if (Array.isArray(snap.upper)) {
+      for (const rec of snap.upper) {
+        if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
+        placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, null, false);
+      }
+    }
+    applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
+    if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
+    if (typeof snap.flowElapsed === 'number') reclaim.flowElapsed = snap.flowElapsed;
+    saveSortingYardMap();
+    renderBuilderUI();
+    checkReclaimPass();
+  }
+
+  function applyWorkerCounts(mCnt, fCnt, dCnt) {
+    const wm = Math.min(MAX_YARD_MINIONS, Math.max(0, Number(mCnt) || 0));
+    const wf = Math.min(MAX_YARD_FORKLIFTS, Math.max(0, Number(fCnt) || 0));
+    const wd = Math.min(MAX_YARD_DRONES, Math.max(0, Number(dCnt) || 0));
+    while (reclaim.minions.length < wm) hireReclaimMinion(true);
+    while (reclaim.minions.length > wm) removeReclaimMinion(true);
+    while (reclaim.forklifts.length < wf) hireReclaimForklift(true);
+    while (reclaim.forklifts.length > wf) removeReclaimForklift(true);
+    while (reclaim.drones.length < wd) hireReclaimDrone(true);
+    while (reclaim.drones.length > wd) removeReclaimDrone(true);
+    renderBuilderUI();
+  }
+
+  function ensurePeerAvatar(peerId, name) {
+    let p = coop.peers.get(peerId);
+    if (p) {
+      if (name && p.name !== name) {
+        p.name = name;
+        if (p.label) p.label.tNode.textContent = `🤝 ${name}`;
+      }
+      return p;
+    }
+    const pal = PEER_PALETTES[coop.peers.size % PEER_PALETTES.length];
+    const ch = createRobot({ bodyColor: pal.body, trimColor: pal.trim, eyeColor: pal.eye, antennaColor: pal.ant, scale: 1.05 });
+    ch.root.position.set(bonusIsland.cx, 0, bonusIsland.cz + 6);
+    scene.add(ch.root);
+    const lbl = createWorldLabel(new THREE.Vector3(bonusIsland.cx, 3.0, bonusIsland.cz + 6), `🤝 ${name || 'Builder'}`, 'Co-Op Teammate', 'portal');
+    p = {
+      id: peerId,
+      name: name || 'Builder',
+      char: ch,
+      label: lbl,
+      pos: new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz + 6),
+      targetPos: new THREE.Vector3(bonusIsland.cx, 0, bonusIsland.cz + 6),
+      rotY: 0,
+      targetRotY: 0,
+      island: 9,
+      carryMesh: null,
+      carryKind: null,
+      lastSeen: performance.now(),
+    };
+    coop.peers.set(peerId, p);
+    return p;
+  }
+
+  function removePeerAvatar(peerId) {
+    const p = coop.peers.get(peerId);
+    if (!p) return;
+    if (p.carryMesh) scene.remove(p.carryMesh);
+    if (p.char && p.char.root) scene.remove(p.char.root);
+    if (p.label && p.label.el) p.label.el.remove();
+    const wIdx = worldLabels.indexOf(p.label);
+    if (wIdx >= 0) worldLabels.splice(wIdx, 1);
+    coop.peers.delete(peerId);
+  }
+
+  function clearAllPeers() {
+    Array.from(coop.peers.keys()).forEach(removePeerAvatar);
+  }
+
+  function updateCoopHudBadge() {
+    if (!btnCoop) return;
+    if (coop.room) {
+      const cnt = (coop.room.players || []).length;
+      btnCoop.textContent = `🤝 ${coop.room.code} · ${cnt}`;
+      btnCoop.classList.add('online');
+    } else {
+      btnCoop.textContent = '🤝 Co-Op';
+      btnCoop.classList.remove('online');
+    }
+  }
+
+  function renderCoopRooms(rooms) {
+    if (!coopRoomsList) return;
+    coopRoomsList.replaceChildren();
+    const list = (rooms || []).filter((r) => r.rules === 'coop' || r.mode === 6);
+    if (list.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'insp-hint';
+      empty.textContent = 'No open Co-Op Factory rooms yet — click Create Co-Op Factory to host one!';
+      coopRoomsList.appendChild(empty);
+      return;
+    }
+    list.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'coop-list-item';
+      const info = document.createElement('span');
+      info.textContent = `🏭 ${r.code} · Host: ${r.host_name} (${r.player_count}/8)`;
+      const jBtn = document.createElement('button');
+      jBtn.type = 'button'; jBtn.className = 'hud-btn accent';
+      jBtn.textContent = 'Join';
+      jBtn.addEventListener('click', () => {
+        const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+        try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+        sendCoopRaw({ type: 'join', code: r.code, name: nm });
+      });
+      row.appendChild(info); row.appendChild(jBtn);
+      coopRoomsList.appendChild(row);
+    });
+  }
+
+  function renderCoopView() {
+    updateCoopHudBadge();
+    if (!coopSetupView || !coopRoomView) return;
+    if (!coop.room) {
+      coopSetupView.hidden = false;
+      coopRoomView.hidden = true;
+      return;
+    }
+    coopSetupView.hidden = true;
+    coopRoomView.hidden = false;
+    if (coopRoomCodeEl) coopRoomCodeEl.textContent = coop.room.code || '----';
+    const me = (coop.room.players || []).find((pl) => pl.id === coop.playerId);
+    coop.isHost = !!(me && me.host);
+    if (btnCoopStart) {
+      btnCoopStart.hidden = !(coop.isHost && coop.room.status !== 'playing');
+    }
+    if (coopPlayersList) {
+      coopPlayersList.replaceChildren();
+      (coop.room.players || []).forEach((pl) => {
+        const row = document.createElement('div');
+        row.className = 'coop-list-item';
+        const peer = coop.peers.get(pl.id);
+        const locIdx = pl.id === coop.playerId ? state.curIslandId : (peer ? peer.island : 9);
+        const locName = ISLANDS[locIdx] ? ISLANDS[locIdx].name : 'FACTORY';
+        const left = document.createElement('span');
+        left.textContent = `${pl.host ? '👑 ' : '🤖 '}${pl.name}${pl.id === coop.playerId ? ' (You)' : ''}`;
+        const right = document.createElement('span');
+        right.textContent = locName;
+        row.appendChild(left); row.appendChild(right);
+        coopPlayersList.appendChild(row);
+      });
+    }
+  }
+
+  function handleFactorySync(msg) {
+    if (!msg || msg.game !== 'bit_factory') return;
+    const fromId = msg.from_id || '';
+    const fromName = msg.from_name || 'Teammate';
+    switch (msg.kind) {
+      case 'pose': {
+        if (!fromId) return;
+        const p = ensurePeerAvatar(fromId, fromName);
+        p.targetPos.set(Number(msg.x) || 0, 0, Number(msg.z) || 0);
+        p.targetRotY = Number(msg.rotY) || 0;
+        p.island = Number(msg.island) || 0;
+        p.lastSeen = performance.now();
+        if (p.label) {
+          p.label.sNode.textContent = msg.building ? '🏗️ Building...' : (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op');
+        }
+        const wantCarry = msg.carryTop || null;
+        if (wantCarry !== p.carryKind) {
+          if (p.carryMesh) { scene.remove(p.carryMesh); p.carryMesh = null; }
+          p.carryKind = wantCarry;
+          if (wantCarry && BIT_DEF[wantCarry]) {
+            p.carryMesh = createBitMesh(wantCarry);
+            scene.add(p.carryMesh);
+          }
+        }
+        break;
+      }
+      case 'tile_place': {
+        if (msg.col < 0 || msg.col >= GRID_COLS || msg.row < 0 || msg.row >= GRID_ROWS || isFixedGridCell(msg.col, msg.row)) return;
+        placeGridTile(msg.col, msg.row, msg.type, Number(msg.dir) || 0, msg.rule || null, false);
+        saveSortingYardMap();
+        break;
+      }
+      case 'tile_remove': {
+        removeGridTile(msg.col, msg.row, msg.layer || 'auto');
+        saveSortingYardMap();
+        break;
+      }
+      case 'tile_update': {
+        const k = gridKey(msg.col, msg.row);
+        const map = msg.layer === 'upper' ? reclaim.upperTiles : reclaim.gridTiles;
+        const t = map.get(k);
+        if (t) {
+          if (msg.type && msg.type !== t.type) {
+            t.type = msg.type;
+            scene.remove(t.group);
+            const ng = buildTileGeometryGroup(t.type, false, true);
+            ng.position.copy(t.pos);
+            scene.add(ng);
+            t.group = ng;
+          }
+          t.dir = Number(msg.dir) || 0;
+          t.group.rotation.y = DIRS[t.dir].rotY;
+          if (msg.rule) t.rule = { op: msg.rule.op, param: msg.rule.param };
+          if (t.label) {
+            t_lbl(t);
+            if (t.rule) t.label.sNode.textContent = formatGateRule(t.rule);
+          }
+          saveSortingYardMap();
+        }
+        break;
+      }
+      case 'yard_clear': {
+        Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
+        Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
+        saveSortingYardMap();
+        break;
+      }
+      case 'worker_sync': {
+        applyWorkerCounts(msg.minions, msg.forklifts, msg.drones);
+        saveSortingYardMap();
+        break;
+      }
+      case 'rom_push': {
+        if (msg.itemKind && BIT_DEF[msg.itemKind]) pushToRomPad(msg.itemKind, reclaim.romPos);
+        break;
+      }
+      case 'snapshot_req': {
+        if (coop.isHost) coopSend(buildCoopSnapshot());
+        break;
+      }
+      case 'snapshot': {
+        if (!coop.isHost) applyCoopSnapshot(msg);
+        break;
+      }
+    }
+  }
+
+  function connectCoopLobby(explicitUrl) {
+    const base = (explicitUrl != null ? explicitUrl : (coopServerIn ? coopServerIn.value : '')).trim().replace(/\/+$/, '') || getCoopServerBase();
+    try { localStorage.setItem(COOP_SERVER_KEY, base); } catch (_) {}
+    if (coopServerIn) coopServerIn.value = base;
+    if (coop.ws) { try { coop.ws.close(); } catch (_) {} coop.ws = null; }
+    const wsUrl = toCoopWsUrl(base);
+    setCoopMsg(`Connecting to ${wsUrl}…`);
+    if (coopDotEl) coopDotEl.textContent = '⚪';
+
+    const ws = new WebSocket(wsUrl);
+    coop.ws = ws;
+    ws.addEventListener('open', () => {
+      coop.connected = true;
+      if (coopDotEl) coopDotEl.textContent = '🟢';
+      setCoopMsg('Connected! Create a Co-Op Factory or join a 4-letter code.');
+      sendCoopRaw({ type: 'list_rooms' });
+    });
+    ws.addEventListener('close', () => {
+      if (coop.ws === ws) coop.ws = null;
+      coop.connected = false;
+      coop.room = null;
+      coop.active = false;
+      clearAllPeers();
+      if (coopDotEl) coopDotEl.textContent = '⚪';
+      renderCoopView();
+      setCoopMsg('Disconnected from lobby server.', true);
+    });
+    ws.addEventListener('error', () => {
+      setCoopMsg(`Could not reach ${wsUrl}.`, true);
+    });
+    ws.addEventListener('message', (e) => {
+      let msg;
+      try { msg = JSON.parse(e.data); } catch (_) { return; }
+      switch (msg.type) {
+        case 'welcome':
+          coop.playerId = msg.player_id || '';
+          if (coopNameIn && !coopNameIn.value && msg.username) coopNameIn.value = msg.username;
+          renderCoopRooms(msg.rooms || []);
+          renderCoopView();
+          break;
+        case 'rooms_list':
+          renderCoopRooms(msg.rooms || []);
+          break;
+        case 'room_state': {
+          const prevPlayers = coop.room ? (coop.room.players || []).map((p) => p.id) : [];
+          coop.room = msg.room || null;
+          coop.active = !!(coop.room && (coop.room.status === 'playing' || coop.room.mode === 6));
+          // Clean up avatars of departed teammates
+          const curIds = new Set((coop.room ? coop.room.players : []).map((p) => p.id));
+          Array.from(coop.peers.keys()).forEach((id) => { if (!curIds.has(id)) removePeerAvatar(id); });
+          renderCoopView();
+          if (coop.room) {
+            setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
+            if (!coop.isHost && prevPlayers.length === 0) {
+              coopSend({ kind: 'snapshot_req' });
+            } else if (coop.isHost && coop.room.players.length > prevPlayers.length) {
+              coopSend(buildCoopSnapshot());
+            }
+          }
+          break;
+        }
+        case 'match_start':
+          coop.room = msg.room || coop.room;
+          coop.active = true;
+          renderCoopView();
+          if (coopBackdrop) coopBackdrop.classList.remove('open');
+          if (coop.isHost) coopSend(buildCoopSnapshot());
+          else coopSend({ kind: 'snapshot_req' });
+          spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), '🤝 CO-OP FACTORY LIVE!', '#34d399');
+          break;
+        case 'left':
+          coop.room = null;
+          coop.active = false;
+          clearAllPeers();
+          renderCoopRooms(msg.rooms || []);
+          renderCoopView();
+          setCoopMsg('Left Co-Op room.');
+          break;
+        case 'error':
+          setCoopMsg(msg.message || 'Lobby error', true);
+          break;
+        case 'sky_sync':
+        case 'factory_sync':
+          handleFactorySync(msg);
+          break;
+      }
+    });
+  }
+
+  function updateCoopMultiplayer(dt) {
+    if (!coop.room || !coop.connected) return;
+    coop.poseTimer += dt;
+    if (coop.poseTimer >= 0.08) {
+      coop.poseTimer = 0;
+      const topCarry = player.stack.length > 0 ? player.stack[player.stack.length - 1].kind : null;
+      coopSend({
+        kind: 'pose',
+        x: Math.round(player.pos.x * 100) / 100,
+        z: Math.round(player.pos.z * 100) / 100,
+        rotY: Math.round(player.char.root.rotation.y * 100) / 100,
+        island: state.curIslandId,
+        carryTop: topCarry,
+        carryCount: player.stack.length,
+        building: buildMode.active,
+      });
+    }
+    // Smoothly interpolate all remote teammates' 3D robot avatars
+    const alpha = Math.min(1, dt * 12);
+    for (const p of coop.peers.values()) {
+      p.pos.lerp(p.targetPos, alpha);
+      let diff = ((p.targetRotY - p.rotY + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      p.rotY += diff * alpha;
+      p.char.root.position.copy(p.pos);
+      p.char.root.rotation.y = p.rotY;
+      if (p.label) p.label.pos.set(p.pos.x, 3.0, p.pos.z);
+      if (p.carryMesh) {
+        p.carryMesh.position.set(p.pos.x + Math.sin(p.rotY) * 0.7, 1.6, p.pos.z + Math.cos(p.rotY) * 0.7);
+        p.carryMesh.rotation.y = p.rotY;
+      }
+    }
+  }
+
+  // Wire Co-Op Modal UI Controls
+  if (coopServerIn) coopServerIn.value = getCoopServerBase();
+  if (coopNameIn) {
+    try { coopNameIn.value = localStorage.getItem(COOP_NAME_KEY) || ''; } catch (_) {}
+  }
+  if (btnCoop && coopBackdrop) {
+    btnCoop.addEventListener('click', () => {
+      coopBackdrop.classList.add('open');
+      if (!coop.connected) connectCoopLobby();
+      else sendCoopRaw({ type: 'list_rooms' });
+    });
+  }
+  if (btnCloseCoop && coopBackdrop) {
+    btnCloseCoop.addEventListener('click', () => coopBackdrop.classList.remove('open'));
+  }
+  if (coopBackdrop) {
+    coopBackdrop.addEventListener('click', (e) => { if (e.target === coopBackdrop) coopBackdrop.classList.remove('open'); });
+  }
+  if (btnCoopConnect) btnCoopConnect.addEventListener('click', () => connectCoopLobby());
+  if (btnCoopRefresh) btnCoopRefresh.addEventListener('click', () => sendCoopRaw({ type: 'list_rooms' }));
+  if (btnCoopCreate) {
+    btnCoopCreate.addEventListener('click', () => {
+      if (!coop.connected) { connectCoopLobby(); return; }
+      const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+      try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+      sendCoopRaw({ type: 'create', mode: 6, rules: 'coop', name: nm });
+    });
+  }
+  if (btnCoopJoin) {
+    btnCoopJoin.addEventListener('click', () => {
+      if (!coop.connected) { connectCoopLobby(); return; }
+      const code = (coopJoinCodeIn && coopJoinCodeIn.value.trim().toUpperCase()) || '';
+      if (!code) { setCoopMsg('Enter a 4-letter room code to join.', true); return; }
+      const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+      try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+      sendCoopRaw({ type: 'join', code, name: nm });
+    });
+  }
+  if (btnCoopStart) {
+    btnCoopStart.addEventListener('click', () => {
+      sendCoopRaw({ type: 'start' });
+      if (coopBackdrop) coopBackdrop.classList.remove('open');
+    });
+  }
+  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => sendCoopRaw({ type: 'leave' }));
+  if (btnCoopCopy) {
+    btnCoopCopy.addEventListener('click', () => {
+      if (coop.room && coop.room.code && navigator.clipboard) {
+        navigator.clipboard.writeText(coop.room.code).then(() => setCoopMsg(`Copied room code: ${coop.room.code}`)).catch(() => {});
+      }
+    });
+  }
+
   loadGameStateBPN1();
+  loadSortingYardMap();
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();
