@@ -9909,6 +9909,9 @@
   const btnCoopStart = document.getElementById('btn-coop-start');
   const btnCoopLeave = document.getElementById('btn-coop-leave');
   const coopPlayersList = document.getElementById('coop-players-list');
+  const btnCoopSave = document.getElementById('btn-coop-save');
+  const coopSavedList = document.getElementById('coop-saved-list');
+  const btnCoopSavedRefresh = document.getElementById('btn-coop-saved-refresh');
 
   function getCoopServerBase() {
     try {
@@ -10860,6 +10863,7 @@
   if (btnCoop && coopBackdrop) {
     btnCoop.addEventListener('click', () => {
       coopBackdrop.classList.add('open');
+      loadSavedServerRoomsList();
       if (!coop.connected) connectCoopLobby();
       else sendCoopRaw({ type: 'list_rooms' });
     });
@@ -10905,6 +10909,94 @@
       if (coopBackdrop) coopBackdrop.classList.remove('open');
     });
   }
+  
+  async function saveServerRoomState() {
+    const code = getActiveCoopRoomCode();
+    if (!code) {
+      setCoopMsg('Join or create a Co-Op room before saving to server.', true);
+      return;
+    }
+    if (btnCoopSave) btnCoopSave.disabled = true;
+    try {
+      const base = (coopServerIn ? coopServerIn.value : '').trim().replace(/\/+$/, '') || getCoopServerBase();
+      const snap = buildCoopSnapshot();
+      const yb = buildYardBlocksPayload();
+      snap.spoil = yb.spoil;
+      snap.clogs = yb.clogs;
+      const res = await fetch(`${base}/api/factory/room/${encodeURIComponent(code)}/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(snap),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (typeof data.rev === 'number') coop.serverRev = Math.max(coop.serverRev, data.rev);
+      saveCoopRoomState(true);
+      setCoopMsg(`💾 Saved ${code} (rev ${data.rev || coop.serverRev}, ${data.tile_count || 0} tiles) to server!`);
+      spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), `💾 SAVED ${code} (rev ${data.rev || coop.serverRev})`, '#38bdf8');
+      loadSavedServerRoomsList();
+    } catch (err) {
+      setCoopMsg(`Save failed: ${err && err.message ? err.message : 'network error'}`, true);
+    } finally {
+      if (btnCoopSave) btnCoopSave.disabled = false;
+    }
+  }
+
+  async function loadSavedServerRoomsList() {
+    if (!coopSavedList) return;
+    coopSavedList.replaceChildren();
+    const loading = document.createElement('div');
+    loading.className = 'coop-empty';
+    loading.textContent = 'Loading saved server states…';
+    coopSavedList.appendChild(loading);
+    try {
+      const base = (coopServerIn ? coopServerIn.value : '').trim().replace(/\/+$/, '') || getCoopServerBase();
+      const res = await fetch(`${base}/api/factory/rooms`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      coopSavedList.replaceChildren();
+      if (rooms.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'coop-empty';
+        empty.textContent = 'No saved server states yet.';
+        coopSavedList.appendChild(empty);
+        return;
+      }
+      rooms.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'coop-item';
+        const info = document.createElement('div');
+        const b = document.createElement('strong');
+        b.textContent = `${r.code}`;
+        const meta = document.createElement('span');
+        const ago = r.updated_at ? `${Math.max(1, Math.round((Date.now() / 1000 - r.updated_at) / 60))}m ago` : '';
+        meta.textContent = ` · rev ${r.rev} · ${r.tile_count} tiles · $${Number(r.cash || 0).toLocaleString()}${ago ? ' · ' + ago : ''}`;
+        info.append(b, meta);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hud-btn accent';
+        btn.textContent = 'Load';
+        btn.addEventListener('click', () => {
+          const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+          try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+          window.location.href = `bit_factory.html?v=20261231.459&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
+        });
+        row.append(info, btn);
+        coopSavedList.appendChild(row);
+      });
+    } catch (_) {
+      coopSavedList.replaceChildren();
+      const errEl = document.createElement('div');
+      errEl.className = 'coop-empty';
+      errEl.textContent = 'Could not load saved server states.';
+      coopSavedList.appendChild(errEl);
+    }
+  }
+
+  if (btnCoopSave) btnCoopSave.addEventListener('click', saveServerRoomState);
+  if (btnCoopSavedRefresh) btnCoopSavedRefresh.addEventListener('click', loadSavedServerRoomsList);
   if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => { coop.manualLeave = true; coop.lastRoomCode = ''; coop.pendingEdits = []; sendCoopRaw({ type: 'leave' }); });
   if (btnCoopCopy) {
     btnCoopCopy.addEventListener('click', () => {

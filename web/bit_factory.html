@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.458">
-  <script defer src="lib/three.min.js?v=20261231.458"></script>
-  <script defer src="bit_factory.js?v=20261231.458"></script>
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.459">
+  <script defer src="lib/three.min.js?v=20261231.459"></script>
+  <script defer src="bit_factory.js?v=20261231.459"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -19,7 +19,7 @@
     <div id="hud-chrome">
       <div id="hud-top">
         <div class="hud-group">
-          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261231.458">← Games</a>
+          <a class="hud-btn" id="btn-back-games" href="games.html?v=20261231.459">← Games</a>
           <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
@@ -145,6 +145,11 @@
             <button id="btn-coop-refresh" class="hud-btn" type="button">↻ Refresh</button>
           </div>
           <div id="coop-rooms-list" class="coop-list"></div>
+          <div class="coop-section-head">
+            <span>SAVED SERVER STATES</span>
+            <button id="btn-coop-saved-refresh" class="hud-btn" type="button">↻ Refresh</button>
+          </div>
+          <div id="coop-saved-list" class="coop-list"></div>
         </div>
 
         <div id="coop-room-view" hidden>
@@ -154,6 +159,7 @@
               <div id="coop-room-code" class="coop-room-code">----</div>
             </div>
             <div class="coop-room-actions">
+              <button id="btn-coop-save" class="hud-btn accent" type="button">💾 Save</button>
               <button id="btn-coop-copy" class="hud-btn" type="button">📋 Copy</button>
               <button id="btn-coop-start" class="hud-btn shop-btn" type="button">▶ Start Co-Op</button>
               <button id="btn-coop-leave" class="hud-btn" type="button">Leave</button>

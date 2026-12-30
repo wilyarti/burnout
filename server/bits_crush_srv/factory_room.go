@@ -758,3 +758,203 @@ func (h *LobbyHub) HandleGetFactoryRoom(w http.ResponseWriter, r *http.Request) 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(snap)
 }
+
+
+type factoryRoomSummary struct {
+	Code      string `json:"code"`
+	Rev       uint64 `json:"rev"`
+	TileCount int    `json:"tile_count"`
+	Cash      int64  `json:"cash"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// ListFactoryRooms returns saved Bit Factory rooms from MySQL ordered by most recently updated.
+func (s *Store) ListFactoryRooms(limit int) ([]factoryRoomSummary, error) {
+	if s == nil || s.db == nil {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 50 {
+		limit = 25
+	}
+	rows, err := s.db.Query(
+		`SELECT room_code, rev, payload_json, updated_at FROM factory_rooms ORDER BY updated_at DESC LIMIT ?`,
+		limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]factoryRoomSummary, 0)
+	for rows.Next() {
+		var code, raw string
+		var rev uint64
+		var upd int64
+		if err := rows.Scan(&code, &rev, &raw, &upd); err != nil {
+			return nil, err
+		}
+		var rs factoryRoomState
+		_ = json.Unmarshal([]byte(raw), &rs)
+		out = append(out, factoryRoomSummary{
+			Code:      code,
+			Rev:       rev,
+			TileCount: len(rs.Ground) + len(rs.Upper),
+			Cash:      int64(rs.Cash),
+			UpdatedAt: upd,
+		})
+	}
+	return out, rows.Err()
+}
+
+// HandleListFactoryRooms serves GET /api/factory/rooms.
+func (h *LobbyHub) HandleListFactoryRooms(w http.ResponseWriter, r *http.Request) {
+	var out []factoryRoomSummary
+	if h.store != nil {
+		var err error
+		out, err = h.store.ListFactoryRooms(30)
+		if err != nil {
+			log.Printf("list factory rooms failed: %v", err)
+			http.Error(w, `{"error":"db error"}`, http.StatusInternalServerError)
+			return
+		}
+	}
+	if out == nil {
+		out = []factoryRoomSummary{}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{"rooms": out})
+}
+
+// HandleSaveFactoryRoom serves POST /api/factory/room/{code}/save.
+// Immediately writes the authoritative room state to MySQL and returns the saved revision.
+func (h *LobbyHub) HandleSaveFactoryRoom(w http.ResponseWriter, r *http.Request) {
+	code := strings.ToUpper(strings.TrimSpace(r.PathValue("code")))
+	if code == "" || len(code) > 16 {
+		http.Error(w, `{"error":"invalid room code"}`, http.StatusBadRequest)
+		return
+	}
+	var body map[string]any
+	if r.Body != nil {
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&body)
+	}
+
+	h.mu.Lock()
+	rs := h.getOrLoadFactoryRoomLocked(code)
+	if body != nil {
+		if _, hasG := body["ground"]; hasG {
+			newG := make(map[string]factoryRoomTile)
+			decodeTileList(body["ground"], newG)
+			rs.Ground = newG
+		}
+		if _, hasU := body["upper"]; hasU {
+			newU := make(map[string]factoryRoomTile)
+			decodeTileList(body["upper"], newU)
+			rs.Upper = newU
+		}
+		if v, ok := jsonFloat(body, "cash"); ok && v >= 0 {
+			rs.Cash = v
+		}
+		if v, ok := jsonFloat(body, "totalEarned"); ok && v > rs.TotalEarned {
+			rs.TotalEarned = v
+		}
+		if v, ok := jsonInt(body, "minions"); ok {
+			rs.Minions = v
+		}
+		if v, ok := jsonInt(body, "forklifts"); ok {
+			rs.Forklifts = v
+		}
+		if v, ok := jsonInt(body, "drones"); ok {
+			rs.Drones = v
+		}
+		if arr, ok := body["spoil"].([]any); ok {
+			spoil := make([]factoryYardBlock, 0, len(arr))
+			for _, it := range arr {
+				if len(spoil) >= 180 {
+					break
+				}
+				m, ok := it.(map[string]any)
+				if !ok {
+					continue
+				}
+				k, _ := m["k"].(string)
+				x, okX := jsonFloat(m, "x")
+				y, okY := jsonFloat(m, "y")
+				z, okZ := jsonFloat(m, "z")
+				if k != "" && okX && okY && okZ {
+					spoil = append(spoil, factoryYardBlock{K: k, X: x, Y: y, Z: z})
+				}
+			}
+			rs.Spoil = spoil
+		}
+		if cm, ok := body["clogs"].(map[string]any); ok {
+			clogs := make(map[string][]string, len(cm))
+			for key, rawList := range cm {
+				arr, ok := rawList.([]any)
+				if !ok {
+					continue
+				}
+				items := make([]string, 0, len(arr))
+				for _, x := range arr {
+					if s, ok := x.(string); ok && s != "" {
+						items = append(items, s)
+					}
+					if len(items) >= 64 {
+						break
+					}
+				}
+				if len(items) > 0 {
+					clogs[key] = items
+				}
+			}
+			rs.Clogs = clogs
+		}
+		if pads, ok := body["pads"].([]any); ok {
+			rs.Pads = pads
+		}
+		if isls, ok := body["islands"].([]any); ok {
+			rs.Islands = isls
+		}
+		if disc, ok := body["discovered"].([]any); ok {
+			out := make([]string, 0, len(disc))
+			for _, x := range disc {
+				if s, ok := x.(string); ok {
+					out = append(out, s)
+				}
+			}
+			rs.Discovered = out
+		}
+	}
+	rs.Rev++
+	rev := rs.Rev
+	rs.dirty = false
+	if rs.saveTimer != nil {
+		rs.saveTimer.Stop()
+		rs.saveTimer = nil
+	}
+	blob, err := json.Marshal(rs)
+	st := h.store
+	liveRoom := h.rooms[code]
+	snap := rs.toSnapshotMsg()
+	h.mu.Unlock()
+
+	if err != nil {
+		http.Error(w, `{"error":"encode failed"}`, http.StatusInternalServerError)
+		return
+	}
+	if st != nil {
+		if err := st.SaveFactoryRoom(code, string(blob), rev); err != nil {
+			log.Printf("explicit save factory room %s failed: %v", code, err)
+			http.Error(w, `{"error":"save failed"}`, http.StatusInternalServerError)
+			return
+		}
+	}
+	if liveRoom != nil {
+		h.broadcastRoom(liveRoom, snap)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"ok":         true,
+		"code":       code,
+		"rev":        rev,
+		"tile_count": len(rs.Ground) + len(rs.Upper),
+	})
+}

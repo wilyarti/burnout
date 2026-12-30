@@ -159,7 +159,9 @@ func main() {
 	lobby := NewLobbyHub(srv.auth)
 	lobby.SetStore(srv.store)
 	mux.HandleFunc("GET /ws/lobby", lobby.HandleWS)
+	mux.HandleFunc("GET /api/factory/rooms", lobby.HandleListFactoryRooms)
 	mux.HandleFunc("GET /api/factory/room/{code}", lobby.HandleGetFactoryRoom)
+	mux.HandleFunc("POST /api/factory/room/{code}/save", lobby.HandleSaveFactoryRoom)
 
 	bpnUDP := NewBpnUDPServer(lobby, srv.auth)
 	lobby.SetUDPServer(bpnUDP)
