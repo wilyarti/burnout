@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net/http"
 	"strings"
@@ -74,6 +75,21 @@ func newFactoryRoomState(code string) *factoryRoomState {
 	}
 }
 
+
+func (rs *factoryRoomState) stateHash() string {
+	h := fnv.New64a()
+	_, _ = fmt.Fprintf(h, "r:%d|g:%d|u:%d|m:%d|c:%d|s:%d|cl:%d|p:%d",
+		rs.Rev, len(rs.Ground), len(rs.Upper), len(rs.Machines), int64(rs.Cash),
+		len(rs.Spoil), len(rs.Clogs), len(rs.Pads))
+	for _, ms := range rs.Machines {
+		if ms == nil {
+			continue
+		}
+		_, _ = fmt.Fprintf(h, "|%s:%d:%s:%s:%d", ms.ID, len(ms.InQueue), ms.SlotA, ms.SlotB, len(ms.Out))
+	}
+	return fmt.Sprintf("%016x", h.Sum64())
+}
+
 func (rs *factoryRoomState) toSnapshotMsg() map[string]any {
 	ground := make([]factoryRoomTile, 0, len(rs.Ground))
 	for _, t := range rs.Ground {
@@ -90,6 +106,7 @@ func (rs *factoryRoomState) toSnapshotMsg() map[string]any {
 		"authoritative": true,
 		"code":          rs.Code,
 		"rev":           rs.Rev,
+		"hash":          rs.stateHash(),
 		"cash":          rs.Cash,
 		"totalEarned":   rs.TotalEarned,
 		"pads":          rs.Pads,
@@ -327,6 +344,22 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 	}
 
 	switch kind {
+	case "state_ping":
+		clientRevF, _ := jsonFloat(msg, "clientRev")
+		clientRev := uint64(clientRevF)
+		clientHash, _ := msg["clientHash"].(string)
+		srvHash := rs.stateHash()
+		if clientRev == rs.Rev && (clientHash == "" || clientHash == srvHash) {
+			h.mu.Unlock()
+			return true, rs.Rev
+		}
+		diff := rs.toSnapshotMsg()
+		diff["kind"] = "state_diff"
+		rev = rs.Rev
+		h.mu.Unlock()
+		sender.sendJSON(diff)
+		return true, rev
+
 	case "snapshot_req":
 		snap := rs.toSnapshotMsg()
 		rev = rs.Rev

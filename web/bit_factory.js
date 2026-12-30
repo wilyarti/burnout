@@ -6491,6 +6491,7 @@
         continue;
       }
 
+      if (!m.unlocked || (m.group && !m.group.visible)) continue;
       if (m.inPos) {
         if (canDrop && actor.stack.length > 0 && m.inQueue.length < 24 && dist2D(actor.pos, m.inPos) < 1.45 + reachBonus) {
           const popped = popFromStack(actor, filterFn);
@@ -9411,6 +9412,8 @@
   }
 
   function saveCoopRoomState(immediate = false) {
+    // Co-Op persistence now lives on the Go server (MySQL factory_rooms), not browser localStorage.
+    if (coop && coop.isCoopSession) return;
     if (!coop || !coop.isCoopSession || !coopRoomHydrated) return;
     const code = getActiveCoopRoomCode();
     if (!code) return;
@@ -9897,6 +9900,8 @@
     reconnectDelay: 1200,
     manualLeave: false,
     serverRev: 0,
+    serverHash: '',
+    pingTimer: 0,
   };
 
   const btnCoop = document.getElementById('btn-coop');
@@ -10180,6 +10185,11 @@
 
   function tickYardBlocksCoopSync(dt) {
     if (!coop.room || !coop.connected) return;
+    coop.pingTimer += dt;
+    if (coop.pingTimer >= 3.0) {
+      coop.pingTimer = 0;
+      coopSend({ kind: 'state_ping', clientRev: coop.serverRev || 0, clientHash: coop.serverHash || '' });
+    }
     yardBlocksSyncTimer += dt;
     if (yardBlocksSyncTimer < 0.25) return;
     yardBlocksSyncTimer = 0;
@@ -10593,7 +10603,9 @@
         }
         break;
       }
+      case 'state_diff':
       case 'snapshot': {
+        if (typeof msg.hash === 'string' && msg.hash) coop.serverHash = msg.hash;
         const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
         const msgTiles = (Array.isArray(msg.ground) ? msg.ground.length : 0) + (Array.isArray(msg.upper) ? msg.upper.length : 0);
         if (msg.authoritative) {
@@ -11041,10 +11053,20 @@
       if (joinRoomCode) {
         coop.pendingRoomCode = joinRoomCode;
         coop.lastRoomCode = joinRoomCode;
-        const restored = loadCoopRoomState(joinRoomCode);
-        if (restored) {
-          setCoopMsg(`Restored saved group progress for room ${joinRoomCode}.`);
-        }
+        coopRoomHydrated = true;
+        // Single source of truth: hydrate Co-Op rooms directly from Go server (never stale browser localStorage!)
+        const base = getCoopServerBase();
+        fetch(`${base}/api/factory/room/${encodeURIComponent(joinRoomCode)}`, { credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((snap) => {
+            if (snap && snap.authoritative) {
+              if (typeof snap.rev === 'number') coop.serverRev = snap.rev;
+              if (typeof snap.hash === 'string') coop.serverHash = snap.hash;
+              applyCoopSnapshot(snap);
+              setCoopMsg(`Synced ${joinRoomCode} from server (rev ${snap.rev || 1}).`);
+            }
+          })
+          .catch(() => {});
       } else {
         coopRoomHydrated = true;
       }
