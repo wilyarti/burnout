@@ -7,8 +7,8 @@ const LOCAL_KEY = 'burnout_times_blitz_v1';
 const LANES = 5;
 const FIELD_W = 540;
 const FIELD_H = 320;
-const DANGER_Y = 266;
-const CPU_Y = 292;
+const DANGER_Y = 284;
+const CPU_Y = 310;
 
 const PRIOR_ALPHA = 1.2;
 const PRIOR_BETA = 1.8;
