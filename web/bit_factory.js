@@ -9792,11 +9792,9 @@
     }
     applyWorkerCounts(MAX_YARD_MINIONS, MAX_YARD_FORKLIFTS, MAX_YARD_DRONES);
     saveSortingYardMap();
-    if (coop.room) {
+    if (coop.room || coop.isCoopSession) {
       coopSend({ kind: 'yard_clear' });
-      for (const rec of ground) {
-        coopSend({ kind: 'tile_place', col: rec.c, row: rec.r, type: rec.t, dir: rec.d, rule: rec.rule || null });
-      }
+      coopSend(buildCoopSnapshot());
       coopBroadcastWorkers();
     }
     renderBuilderUI();
