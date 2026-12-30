@@ -6047,10 +6047,20 @@
   function pushOutputTray(arr, kind, originPos, trayPos, arcH = 1.65) {
     const mesh = createBitMesh(kind);
     const idx = arr.length;
-    const target = new THREE.Vector3(trayPos.x + ((idx % 2) - 0.5) * 0.78, 0.36 + Math.floor(idx / 2) * 0.5, trayPos.z);
+    const layer = Math.floor(idx / 4);
+    const r = Math.min(0.72, 0.18 + (idx % 4) * 0.17 + Math.random() * 0.18);
+    const ang = idx * 2.39996 + (Math.random() - 0.5) * 0.45;
+    const target = new THREE.Vector3(trayPos.x + Math.cos(ang) * r, 0.32 + layer * 0.46 + (Math.random() - 0.5) * 0.06, trayPos.z + Math.sin(ang) * r);
+    const rx = (Math.random() - 0.5) * 0.22;
+    const ry = Math.random() * Math.PI * 2;
+    const rz = (Math.random() - 0.5) * 0.22;
     const entry = { kind, mesh, ready: false };
     arr.push(entry);
-    launchFlyItem(mesh, originPos, target, 0.28, arcH, () => { mesh.position.copy(target); entry.ready = true; });
+    launchFlyItem(mesh, originPos, target, 0.28, arcH, () => {
+      mesh.position.copy(target);
+      mesh.rotation.set(rx, ry, rz);
+      entry.ready = true;
+    });
   }
 
   function takeOutputTray(arr, actor, maxCount = 1, filterFn = null) {
@@ -10151,10 +10161,14 @@
             if (!BIT_DEF[kind]) return;
             const mesh = createBitMesh(kind);
             const sc = BIT_DEF[kind].scale || 1;
-            const ox = ((idx % 3) - 1) * 0.55;
-            const oz = ((Math.floor(idx / 3) % 3) - 1) * 0.55;
-            const oy = 0.28 * sc + Math.floor(idx / 9) * 0.52 * sc;
-            mesh.position.set(pile.pos.x + ox, oy, pile.pos.z + oz);
+            const h = Math.sin((idx + 1) * 19.13 + (pile.pos.x + pile.pos.z) * 41.7) * 29311.73;
+            const frac = h - Math.floor(h);
+            const layer = Math.floor(idx / 6);
+            const r = Math.min(1.15, (0.22 + (idx % 6) * 0.15 + frac * 0.24) * (1 - Math.min(0.4, layer * 0.08)));
+            const ang = idx * 2.39996 + (frac - 0.5) * 0.9;
+            const oy = 0.26 * sc + layer * 0.42 * sc;
+            mesh.position.set(pile.pos.x + Math.cos(ang) * r, oy, pile.pos.z + Math.sin(ang) * r);
+            mesh.rotation.set((frac - 0.5) * 0.34, ang, (0.5 - frac) * 0.34);
             scene.add(mesh);
             pile.items.push({ kind, mesh, ready: true });
           });
@@ -10200,12 +10214,19 @@
           if (!BIT_DEF[kind]) return;
           const mesh = createBitMesh(kind);
           const sc = BIT_DEF[kind].scale || 1;
-          const ox = (idx % 2 === 0 ? -0.34 : 0.34);
-          const oz = (Math.floor(idx / 2) % 2 === 0 ? -0.28 : 0.28);
-          const oy = 0.28 * sc + Math.floor(idx / 4) * 0.56 * sc;
-          mesh.position.set(m.outPos.x + ox, oy, m.outPos.z + oz);
+          const h = Math.sin((idx + 1) * 12.9898 + (m.pos.x + m.pos.z) * 78.233) * 43758.5453;
+          const frac = h - Math.floor(h);
+          const layer = Math.floor(idx / 4);
+          const r = Math.max(0.08, Math.min(0.76, (0.20 + (idx % 4) * 0.16 + frac * 0.18) * (1 - Math.min(0.45, layer * 0.08))));
+          const ang = idx * 2.39996 + (frac - 0.5) * 0.7;
+          mesh.position.set(
+            m.outPos.x + Math.cos(ang) * r,
+            0.28 * sc + layer * 0.44 * sc,
+            m.outPos.z + Math.sin(ang) * r
+          );
+          mesh.rotation.set((frac - 0.5) * 0.26, ang, (0.5 - frac) * 0.24);
           scene.add(mesh);
-          m.outItems.push({ kind, mesh });
+          m.outItems.push({ kind, mesh, ready: true });
         });
       }
     }
@@ -10541,10 +10562,9 @@
       case 'machine_take_ok': {
         if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
         if (msg.itemKind && BIT_DEF[msg.itemKind]) {
-          const mesh = createBitMesh(msg.itemKind);
-          scene.add(mesh);
-          player.stack.push({ kind: msg.itemKind, mesh });
-          if (typeof updatePlayerStackVisuals === 'function') updatePlayerStackVisuals();
+          const m = machines.find((x) => x.id === msg.id);
+          const fromPos = m && m.outPos ? new THREE.Vector3(m.outPos.x, 0.7, m.outPos.z) : new THREE.Vector3(player.pos.x, 1.0, player.pos.z);
+          addToStack(player, msg.itemKind, fromPos);
           sfxPickup();
           updateHUD();
         }
