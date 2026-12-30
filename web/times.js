@@ -7,8 +7,8 @@ const LOCAL_KEY = 'burnout_times_blitz_v1';
 const LANES = 5;
 const FIELD_W = 540;
 const FIELD_H = 320;
-const DANGER_Y = 266;
-const CPU_Y = 292;
+const DANGER_Y = 284;
+const CPU_Y = 310;
 
 const PRIOR_ALPHA = 1.2;
 const PRIOR_BETA = 1.8;
@@ -171,18 +171,36 @@ function saveLocalBayes(st) {
   try { localStorage.setItem(LOCAL_KEY, JSON.stringify(st)); } catch {}
 }
 
+// Empirical difficulty-weighted prior so Thompson Sampling skips trivial facts (x1, x2, x5, x10, 11x1..9)
+// and immediately drills genuinely hard ones (7x8, 6x8, 8x9, 7x9, 12x7..12, extended).
+function factPrior(a, b) {
+  let lo = a, hi = b;
+  if (lo > hi) { const t = lo; lo = hi; hi = t; }
+  if (lo === 1 || lo === 10 || hi === 10) return { alpha: 6.5, beta: 0.7, p_know: 0.90 };
+  if ((lo === 2 && hi <= 12) || (hi === 11 && lo <= 9) || (lo === 11 && hi <= 9)) return { alpha: 5.2, beta: 0.9, p_know: 0.85 };
+  if ((lo === 5 && hi <= 12) || (hi === 5 && lo <= 12) || (a === b && lo <= 5)) return { alpha: 4.2, beta: 1.1, p_know: 0.79 };
+  if (hi <= 5) return { alpha: 3.6, beta: 1.2, p_know: 0.75 };
+  if ((lo >= 6 && lo <= 9 && hi >= 6 && hi <= 9) || (hi === 12 && lo >= 6)) return { alpha: 0.9, beta: 2.3, p_know: 0.28 };
+  if (hi >= 13) return { alpha: 0.9, beta: 2.2, p_know: 0.29 };
+  return { alpha: 1.6, beta: 1.6, p_know: 0.50 };
+}
+
 function ensureFact(st, a, b) {
   const k = fkey(a, b);
   let f = st.facts[k];
   if (!f) {
-    f = { a, b, alpha: PRIOR_ALPHA, beta: PRIOR_BETA, p_know: BKT_PRIOR, rt_ema_ms: 0, fast_ms: 0, attempts: 0, correct: 0, streak: 0, last_ts: 0 };
+    const pr = factPrior(a, b);
+    f = { a, b, alpha: pr.alpha, beta: pr.beta, p_know: pr.p_know, rt_ema_ms: 0, fast_ms: 0, attempts: 0, correct: 0, streak: 0, last_ts: 0 };
     st.facts[k] = f;
   }
   return f;
 }
 
-function effectiveMastery(f, nowSec) {
-  if (!f || !f.attempts) return 0.35;
+function effectiveMastery(f, nowSec, a = 0, b = 0) {
+  if (!f || !f.attempts) {
+    const pr = f ? { alpha: f.alpha, beta: f.beta } : (a && b ? factPrior(a, b) : { alpha: PRIOR_ALPHA, beta: PRIOR_BETA });
+    return pr.alpha / (pr.alpha + pr.beta);
+  }
   const betaMean = f.alpha / (f.alpha + f.beta);
   let raw = 0.55 * betaMean + 0.45 * (f.p_know || BKT_PRIOR);
   const slowCap = (f.a > 12 || f.b > 12) ? 4600 : 3200;
@@ -286,7 +304,7 @@ function summarizeStageLocal(st, stageIdx) {
   let seen = 0, mastered = 0, sum = 0;
   for (const [a, b] of sp.pairs) {
     const f = st.facts[fkey(a, b)];
-    const m = effectiveMastery(f, now);
+    const m = effectiveMastery(f, now, a, b);
     sum += m;
     if (f && f.attempts > 0) {
       seen++;
@@ -303,7 +321,7 @@ function getWeakSpotsLocal(st, stageIdx, limit = 8) {
   const now = Math.floor(Date.now() / 1000);
   const list = sp.pairs.map(([a, b]) => {
     const f = st.facts[fkey(a, b)];
-    const m = effectiveMastery(f, now);
+    const m = effectiveMastery(f, now, a, b);
     const rt = f ? Math.round(f.rt_ema_ms || 0) : 0;
     const att = f ? (f.attempts || 0) : 0;
     let weak = 1 - m;
@@ -474,11 +492,11 @@ function isMobileTouch() {
 }
 
 const FLOW_BANDS = [
-  // tier 1..4: upThresh (promote), downThresh (demote), upNeed (votes), downNeed (votes)
-  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.68, down: 0.00, upNeed: 3, downNeed: 99, maxPkt: 1, maxPktMob: 1, minVy: 9.2,  maxVy: 12.0, minSpawn: 3400, maxSpawn: 4200, maxB: 6 },
-  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.78, down: 0.42, upNeed: 3, downNeed: 2,  maxPkt: 2, maxPktMob: 2, minVy: 12.2, maxVy: 16.2, minSpawn: 2800, maxSpawn: 3450, maxB: 9 },
-  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.86, down: 0.50, upNeed: 4, downNeed: 2,  maxPkt: 3, maxPktMob: 3, minVy: 16.2, maxVy: 21.5, minSpawn: 2200, maxSpawn: 2750, maxB: 20 },
-  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.58, upNeed: 99, downNeed: 2, maxPkt: 4, maxPktMob: 3, minVy: 21.5, maxVy: 29.5, minSpawn: 1650, maxSpawn: 2150, maxB: 20 },
+  // tier 1..4: higher starting density (more problems/min) with steady fall speed & slow climbs
+  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.72, down: 0.00, upNeed: 5, downNeed: 99, maxPkt: 3, maxPktMob: 2, minVy: 12.2, maxVy: 14.8, minSpawn: 1950, maxSpawn: 2350, maxB: 8 },
+  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.82, down: 0.44, upNeed: 5, downNeed: 2,  maxPkt: 3, maxPktMob: 2, minVy: 14.8, maxVy: 18.2, minSpawn: 1700, maxSpawn: 2100, maxB: 12 },
+  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.90, down: 0.52, upNeed: 6, downNeed: 2,  maxPkt: 4, maxPktMob: 3, minVy: 18.2, maxVy: 22.8, minSpawn: 1450, maxSpawn: 1850, maxB: 20 },
+  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.60, upNeed: 99, downNeed: 2, maxPkt: 5, maxPktMob: 3, minVy: 22.8, maxVy: 29.5, minSpawn: 1200, maxSpawn: 1600, maxB: 20 },
 ];
 
 // Asymmetric EMA + Schmitt-Trigger dead-band controller updated on every hit / miss / breach
@@ -489,12 +507,12 @@ function updateFlowController(correct, rtMs, isExtended) {
   const evidence = correct ? (0.45 + 0.55 * rtScore) : Math.max(0.0, 0.12 * rtScore);
 
   // Asymmetric smoothing: climb cautiously (0.20), ease off faster when rusty/struggling (0.34)
-  const alpha = evidence >= flowEma ? 0.20 : 0.34;
+  const alpha = evidence >= flowEma ? 0.11 : 0.34;
   flowEma = Math.max(0.04, Math.min(0.99, (1 - alpha) * flowEma + alpha * evidence));
 
   const band = FLOW_BANDS[flowTier - 1];
   const nowMs = performance.now();
-  const dwellOk = (nowMs - lastTierChangeMs) >= 3500;
+  const dwellOk = (nowMs - lastTierChangeMs) >= 6500;
 
   if (flowEma >= band.up) {
     upVotes++;
@@ -575,7 +593,7 @@ function getWaveProfile() {
 
   // Keep W1 strictly 1-at-a-time for the first 5 kills or until flowEma clears 0.52
   let maxOnScreen = mobile ? band.maxPktMob : band.maxPkt;
-  if (flowTier === 1 && kills >= 5 && flowEma >= 0.52) maxOnScreen = 2;
+  // Keep full W1 density from the start
 
   const pct = Math.round(flowEma * 100);
   const tag = flowStatus === 'easing' ? `⬇ ${band.label} ${pct}%` : `${band.label} ${pct}%`;
@@ -620,8 +638,9 @@ function pickNextFact() {
     const f = bayes.facts[k];
     // Progressive micro-band inside stage: warm up on smaller multipliers first unless it's a known weak spot
     if (b > prof.maxB && !(f && f.attempts > 0 && effectiveMastery(f, now) < 0.72)) continue;
-    const alpha = f ? f.alpha : PRIOR_ALPHA;
-    const beta = f ? f.beta : PRIOR_BETA;
+    const pr = factPrior(a, b);
+    const alpha = f ? f.alpha : pr.alpha;
+    const beta = f ? f.beta : pr.beta;
     let draw = sampleBeta(alpha, beta);
 
     // Slow-recall penalty: slow facts get pulled down so they keep getting drilled
@@ -976,18 +995,18 @@ function startRun() {
   rtCount = 0;
   runStartMs = performance.now();
   rushLeftMs = 60000;
-  spawnTimerMs = 1800;
+  spawnTimerMs = 950;
   nextBossAt = 10;
   reliefMs = 0;
   snapStreak = 0;
   lastWave = 1;
-  flowEma = 0.42;
+  flowEma = 0.48;
   flowTier = 1;
   upVotes = 0;
   downVotes = 0;
   lastTierChangeMs = performance.now();
-  paceVy = isMobileTouch() ? 8.8 : 10.2;
-  paceSpawnMs = isMobileTouch() ? 4200 : 3800;
+  paceVy = isMobileTouch() ? 10.6 : 12.2;
+  paceSpawnMs = isMobileTouch() ? 2600 : 2200;
   flowStatus = '';
   inputBuf = '';
   packets = [];
@@ -1090,12 +1109,12 @@ function update(dt) {
   const waveProf = getWaveProfile();
   if (waveProf.targetVy != null) {
     // Asymmetric slew-rate limiter: ramp up gently, ease down faster
-    const slewUp = 1.15 * (dt / 1000);
+    const slewUp = 0.55 * (dt / 1000);
     const slewDn = 3.20 * (dt / 1000);
     if (waveProf.targetVy > paceVy) paceVy = Math.min(waveProf.targetVy, paceVy + slewUp);
     else paceVy = Math.max(waveProf.targetVy, paceVy - slewDn);
 
-    const spUp = 260 * (dt / 1000);
+    const spUp = 120 * (dt / 1000);
     const spDn = 620 * (dt / 1000);
     if (waveProf.targetSpawn < paceSpawnMs) paceSpawnMs = Math.max(waveProf.targetSpawn, paceSpawnMs - spUp);
     else paceSpawnMs = Math.min(waveProf.targetSpawn, paceSpawnMs + spDn);
@@ -1396,6 +1415,7 @@ function renderStageGrid() {
 
 function renderWeakStrip() {
   const box = $('tb-weak-chips');
+  if (!box) return;
   box.replaceChildren();
   const weaks = getWeakSpotsLocal(bayes, activeStage, 5).filter((w) => w.attempts > 0);
   if (!weaks.length) {
@@ -1430,7 +1450,7 @@ function renderHeatmap() {
     tr.append(h('th', '', String(r)));
     for (const c of cols) {
       const f = bayes.facts[fkey(r, c)];
-      const m = effectiveMastery(f, now);
+      const m = effectiveMastery(f, now, r, c);
       const pct = Math.round(m * 100);
       let cls = 'is-unseen';
       if (f && f.attempts > 0) {
