@@ -467,59 +467,60 @@ function isMobileTouch() {
 function getWaveProfile() {
   const mobile = isMobileTouch();
   const stageMastery = summarizeStageLocal(bayes, activeStage).mastery_pct;
-  // Blend run kills + existing Bayesian mastery so returning players ramp faster while fresh stages warm in gently
-  const progress = kills + Math.floor(stageMastery / 25);
-  const snapBoost = Math.min(6, snapStreak * 1.1);
+  // Don't give a head-start from the 35% unseen prior; only ramp slightly faster once actually >55% mastered
+  const masteryBoost = stageMastery >= 55 ? Math.floor((stageMastery - 50) / 15) : 0;
+  const progress = kills + masteryBoost;
+  const snapBoost = Math.min(4.0, snapStreak * 0.65);
 
   if (gameMode === 'sniper') {
     return {
       wave: 1,
       label: '🎯 SNIPER',
       cls: '',
-      maxOnScreen: mobile ? 2 : 3,
-      baseVy: (mobile ? 12 : 15) + Math.min(8, kills * 0.25),
-      spawnMs: Math.max(1500, (mobile ? 2800 : 2400) - kills * 20),
+      maxOnScreen: kills < 5 ? 1 : 2,
+      baseVy: (mobile ? 9.5 : 11.5) + Math.min(5.5, kills * 0.14),
+      spawnMs: Math.max(2200, (mobile ? 3600 : 3200) - kills * 20),
       maxB: 20,
     };
   }
 
   let wave = 1, label = 'W1 · WARM', cls = '';
-  let maxOnScreen = 2, baseVy = 14, spawnMs = 3100, maxB = 6;
+  let maxOnScreen = 1, baseVy = 10, spawnMs = 3800, maxB = 5;
 
-  if (progress < 4) {
+  if (progress < 8) {
     wave = 1; label = 'W1 · WARM'; cls = '';
-    maxOnScreen = mobile ? 2 : 2;
-    baseVy = 13 + progress * 0.9;
-    spawnMs = 3100 - progress * 120;
-    maxB = activeStage >= 6 ? 8 : 6;
-  } else if (progress < 10) {
+    maxOnScreen = progress < 5 ? 1 : 2;
+    baseVy = 9.5 + progress * 0.30;
+    spawnMs = 3800 - progress * 75;
+    maxB = activeStage >= 6 ? 8 : (progress < 4 ? 5 : 7);
+  } else if (progress < 18) {
     wave = 2; label = 'W2 · FLOW'; cls = '';
-    maxOnScreen = mobile ? 2 : 3;
-    baseVy = 16.5 + (progress - 4) * 0.85;
-    spawnMs = 2600 - (progress - 4) * 95;
+    maxOnScreen = 2;
+    baseVy = 12.2 + (progress - 8) * 0.34;
+    spawnMs = 3300 - (progress - 8) * 55;
     maxB = activeStage >= 6 ? 12 : 9;
-  } else if (progress < 20) {
+  } else if (progress < 32) {
     wave = 3; label = 'W3 · HEAT'; cls = 'is-heat';
-    maxOnScreen = mobile ? 3 : 4;
-    baseVy = 21.5 + (progress - 10) * 0.65;
-    spawnMs = 2050 - (progress - 10) * 45;
+    maxOnScreen = 3;
+    baseVy = 16.0 + (progress - 18) * 0.32;
+    spawnMs = 2700 - (progress - 18) * 38;
     maxB = 20;
   } else {
     wave = 4; label = 'W4 · OVERCLOCK'; cls = 'is-over';
-    maxOnScreen = mobile ? 4 : 5;
-    baseVy = Math.min(37, 28 + (progress - 20) * 0.45);
-    spawnMs = Math.max(1000, 1550 - (progress - 20) * 20);
+    maxOnScreen = mobile ? 3 : 4;
+    baseVy = Math.min(29, 21 + (progress - 32) * 0.30);
+    spawnMs = Math.max(1650, 2150 - (progress - 32) * 18);
     maxB = 20;
   }
 
-  baseVy += snapBoost * (mobile ? 0.55 : 0.85);
+  baseVy += snapBoost * (mobile ? 0.45 : 0.65);
   if (mobile) {
-    baseVy *= 0.82;
-    spawnMs += 360;
+    baseVy *= 0.85;
+    spawnMs += 400;
   }
   if (activeStage >= 6) {
     baseVy *= 0.88;
-    spawnMs += 220;
+    spawnMs += 300;
   }
   return { wave, label, cls, maxOnScreen, baseVy, spawnMs, maxB };
 }
@@ -860,9 +861,9 @@ function handleBreach(idx) {
   combo = 0;
   comboTimer = 0;
   snapStreak = 0;
-  reliefMs = 3500;
-  spawnTimerMs = Math.max(spawnTimerMs, 1400);
-  for (const op of packets) op.y = Math.max(10, op.y - 28);
+  reliefMs = 4500;
+  spawnTimerMs = Math.max(spawnTimerMs, 2000);
+  for (const op of packets) op.y = Math.max(10, op.y - 45);
   shakeMs = 260;
   audio.breach();
   burstParticles(p.x, DANGER_Y, '#FF3B6B', 22);
@@ -1008,7 +1009,7 @@ function update(dt) {
   }
 
   if (reliefMs > 0) reliefMs = Math.max(0, reliefMs - dt);
-  const timeScale = hyperMs > 0 ? 0.45 : (reliefMs > 0 ? 0.70 : 1.0);
+  const timeScale = hyperMs > 0 ? 0.45 : (reliefMs > 0 ? 0.60 : 1.0);
   spawnTimerMs -= dt;
   const spawnInterval = getWaveProfile().spawnMs;
   if (spawnTimerMs <= 0) {
