@@ -10113,7 +10113,7 @@
         const mesh = createBitMesh(rec.k);
         mesh.position.set(rec.x, rec.y, rec.z);
         scene.add(mesh);
-        reclaim.spoilItems.push({ kind: rec.k, mesh, ready: true, vx: 0, vy: 0, vz: 0 });
+        reclaim.spoilItems.push({ kind: rec.k, mesh, pos: new THREE.Vector3(rec.x, rec.y, rec.z), vel: new THREE.Vector3(0, 0, 0), mass: blockPhysicsMass(rec.k), settled: true, sleepT: 0, ready: true });
       }
       if (reclaim.spoilLabel) {
         reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
