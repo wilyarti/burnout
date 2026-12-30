@@ -382,7 +382,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			}
 			h.mu.Lock()
 			minPlayers := 2
-			if currentRoom.Mode == 6 && currentRoom.Rules == "coop" {
+			if currentRoom.Mode == 7 && currentRoom.Rules == "coop" {
 				minPlayers = 1
 			}
 			if len(currentRoom.Players) < minPlayers {
@@ -491,7 +491,7 @@ func (h *LobbyHub) HandleWS(w http.ResponseWriter, r *http.Request) {
 			}
 
 		case "sky_sync", "factory_sync":
-			if currentRoom == nil || (currentRoom.Status != "playing" && currentRoom.Mode != 6) {
+			if currentRoom == nil || (currentRoom.Status != "playing" && currentRoom.Mode != 7) {
 				continue
 			}
 			msg["from_id"] = player.ID
@@ -672,7 +672,7 @@ func (h *LobbyHub) joinRoom(code string, p *LobbyPlayer) (*Room, string) {
 	if room == nil {
 		return nil, "Room not found: " + code
 	}
-	if room.Status != "waiting" && !(room.Mode == 6 && room.Rules == "coop") {
+	if room.Status != "waiting" && !(room.Mode == 7 && room.Rules == "coop") {
 		return nil, "Match already in progress"
 	}
 	if len(room.Players) >= 8 {
@@ -703,7 +703,7 @@ func (h *LobbyHub) leaveRoom(room *Room, p *LobbyPlayer) {
 	var matchOverStandings []*LobbyPlayer
 	winnerID := ""
 	winnerName := ""
-	if room.Status == "playing" && !(room.Mode == 6 && room.Rules == "coop") {
+	if room.Status == "playing" && !(room.Mode == 7 && room.Rules == "coop") {
 		aliveCount := 0
 		for _, m := range room.Players {
 			if m.Alive && !m.Finished {
@@ -774,7 +774,7 @@ func (h *LobbyHub) listWaitingRooms() []RoomSummary {
 	defer h.mu.Unlock()
 	out := make([]RoomSummary, 0, len(h.rooms))
 	for _, r := range h.rooms {
-		isDropInCoop := r.Mode == 6 && r.Rules == "coop" && len(r.Players) < 8
+		isDropInCoop := r.Mode == 7 && r.Rules == "coop" && len(r.Players) < 8
 		if (r.Status != "waiting" && !isDropInCoop) || len(r.Players) == 0 {
 			continue
 		}

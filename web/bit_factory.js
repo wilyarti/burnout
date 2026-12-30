@@ -9400,7 +9400,7 @@
   function renderCoopRooms(rooms) {
     if (!coopRoomsList) return;
     coopRoomsList.replaceChildren();
-    const list = (rooms || []).filter((r) => r.rules === 'coop' || r.mode === 6);
+    const list = (rooms || []).filter((r) => r.rules === 'coop' || r.mode === 7);
     if (list.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'insp-hint';
@@ -9563,6 +9563,12 @@
       if (coopDotEl) coopDotEl.textContent = '🟢';
       setCoopMsg('Connected! Create a Co-Op Factory or join a 4-letter code.');
       sendCoopRaw({ type: 'list_rooms' });
+      if (coop.pendingRoomCode) {
+        const code = coop.pendingRoomCode;
+        const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+        coop.pendingRoomCode = '';
+        sendCoopRaw({ type: 'join', code, name: nm });
+      }
     });
     ws.addEventListener('close', () => {
       if (coop.ws === ws) coop.ws = null;
@@ -9593,7 +9599,7 @@
         case 'room_state': {
           const prevPlayers = coop.room ? (coop.room.players || []).map((p) => p.id) : [];
           coop.room = msg.room || null;
-          coop.active = !!(coop.room && (coop.room.status === 'playing' || coop.room.mode === 6));
+          coop.active = !!(coop.room && (coop.room.status === 'playing' || coop.room.mode === 7));
           // Clean up avatars of departed teammates
           const curIds = new Set((coop.room ? coop.room.players : []).map((p) => p.id));
           Array.from(coop.peers.keys()).forEach((id) => { if (!curIds.has(id)) removePeerAvatar(id); });
@@ -9694,7 +9700,7 @@
       if (!coop.connected) { connectCoopLobby(); return; }
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-      sendCoopRaw({ type: 'create', mode: 6, rules: 'coop', name: nm });
+      sendCoopRaw({ type: 'create', mode: 7, rules: 'coop', name: nm });
     });
   }
   if (btnCoopJoin) {
@@ -9724,6 +9730,21 @@
 
   loadGameStateBPN1();
   loadSortingYardMap();
+
+  // Auto-join Co-Op Factory room when launched from main Online Lobby (?room=CODE&name=NAME)
+  try {
+    const qp = new URLSearchParams(window.location.search);
+    const joinRoomCode = (qp.get('room') || '').trim().toUpperCase();
+    const joinName = (qp.get('name') || '').trim();
+    if (joinName && coopNameIn) {
+      coopNameIn.value = joinName;
+      localStorage.setItem(COOP_NAME_KEY, joinName);
+    }
+    if (joinRoomCode) {
+      coop.pendingRoomCode = joinRoomCode;
+      connectCoopLobby();
+    }
+  } catch (_) {}
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();
