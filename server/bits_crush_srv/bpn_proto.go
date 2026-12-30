@@ -57,6 +57,8 @@ const (
 	BpnOpSkyWorld     uint8 = 0x31
 	BpnOpSkyShot      uint8 = 0x32
 	BpnOpSkyBrevity   uint8 = 0x33
+	BpnOpFactoryPose  uint8 = 0x40
+	BpnOpFactoryDelta uint8 = 0x41
 )
 
 var (

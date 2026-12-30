@@ -27,12 +27,14 @@ type factoryYardBlock struct {
 }
 
 type factoryMachineState struct {
-	ID      string   `json:"id"`
-	Type    string   `json:"type"`
-	InQueue []string `json:"inQueue,omitempty"`
-	SlotA   string   `json:"slotA,omitempty"`
-	SlotB   string   `json:"slotB,omitempty"`
-	Out     []string `json:"out,omitempty"`
+	ID        string   `json:"id"`
+	Type      string   `json:"type"`
+	Rev       uint64   `json:"rev,omitempty"`
+	InQueue   []string `json:"inQueue,omitempty"`
+	SlotA     string   `json:"slotA,omitempty"`
+	SlotB     string   `json:"slotB,omitempty"`
+	Out       []string `json:"out,omitempty"`
+	ProcTimer float64  `json:"-"`
 }
 
 type factoryRoomState struct {
@@ -53,8 +55,13 @@ type factoryRoomState struct {
 	Pads        []any                      `json:"pads,omitempty"`
 	Islands     []any                      `json:"islands,omitempty"`
 	Discovered  []string                   `json:"discovered,omitempty"`
-	dirty       bool                       `json:"-"`
-	saveTimer   *time.Timer                `json:"-"`
+	WorldRev    uint64                        `json:"worldRev,omitempty"`
+	Players     map[string]*factoryPlayerPose `json:"-"`
+	playerSeq   uint64                        `json:"-"`
+	clientSync  map[string]*factoryClientSync `json:"-"`
+	simRunning  bool                          `json:"-"`
+	dirty       bool                          `json:"-"`
+	saveTimer   *time.Timer                   `json:"-"`
 }
 
 func isFactoryUpperTile(t string) bool {
@@ -67,11 +74,14 @@ func factoryTileKey(col, row int) string {
 
 func newFactoryRoomState(code string) *factoryRoomState {
 	return &factoryRoomState{
-		Code:   strings.ToUpper(strings.TrimSpace(code)),
-		Rev:    1,
-		Ground:   make(map[string]factoryRoomTile),
-		Upper:    make(map[string]factoryRoomTile),
-		Machines: make(map[string]*factoryMachineState),
+		Code:       strings.ToUpper(strings.TrimSpace(code)),
+		Rev:        1,
+		WorldRev:   1,
+		Ground:     make(map[string]factoryRoomTile),
+		Upper:      make(map[string]factoryRoomTile),
+		Machines:   make(map[string]*factoryMachineState),
+		Players:    make(map[string]*factoryPlayerPose),
+		clientSync: make(map[string]*factoryClientSync),
 	}
 }
 
@@ -189,6 +199,20 @@ func (h *LobbyHub) getOrLoadFactoryRoomLocked(code string) *factoryRoomState {
 				}
 				if rs.Machines == nil {
 					rs.Machines = make(map[string]*factoryMachineState)
+				}
+				if rs.Players == nil {
+					rs.Players = make(map[string]*factoryPlayerPose)
+				}
+				if rs.clientSync == nil {
+					rs.clientSync = make(map[string]*factoryClientSync)
+				}
+				if rs.WorldRev == 0 {
+					rs.WorldRev = rs.Rev
+				}
+				for _, ms := range rs.Machines {
+					if ms != nil && ms.Rev == 0 {
+						ms.Rev = rs.Rev
+					}
 				}
 				rs.Code = code
 				if rev > rs.Rev {
@@ -416,6 +440,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			rs.Discovered = out
 		}
 		rs.Rev++
+		rs.WorldRev = rs.Rev
 		rev = rs.Rev
 		h.scheduleFactorySaveLocked(rs)
 		snap := rs.toSnapshotMsg()
@@ -444,6 +469,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				rs.Ground[factoryTileKey(c, r)] = tile
 			}
 			rs.Rev++
+			rs.WorldRev = rs.Rev
 			rev = rs.Rev
 			h.scheduleFactorySaveLocked(rs)
 		}
@@ -466,6 +492,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				delete(rs.Ground, k)
 			}
 			rs.Rev++
+			rs.WorldRev = rs.Rev
 			rev = rs.Rev
 			h.scheduleFactorySaveLocked(rs)
 		}
@@ -511,6 +538,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		rs.Ground = make(map[string]factoryRoomTile)
 		rs.Upper = make(map[string]factoryRoomTile)
 		rs.Rev++
+		rs.WorldRev = rs.Rev
 		rev = rs.Rev
 		h.scheduleFactorySaveLocked(rs)
 		h.mu.Unlock()
@@ -541,7 +569,9 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			}
 		}
 		rs.Rev++
+		ms.Rev = rs.Rev
 		rev = rs.Rev
+		h.ensureFactorySimLocked(room.Code, rs)
 		h.scheduleFactorySaveLocked(rs)
 		outMsg := ms.snapshotMsg(rev)
 		h.mu.Unlock()
@@ -625,7 +655,9 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		}
 		ms.Out = append(ms.Out, produced)
 		rs.Rev++
+		ms.Rev = rs.Rev
 		rev = rs.Rev
+		h.ensureFactorySimLocked(room.Code, rs)
 		h.scheduleFactorySaveLocked(rs)
 		outMsg := ms.snapshotMsg(rev)
 		h.mu.Unlock()
@@ -663,7 +695,9 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		taken := ms.Out[takeIdx]
 		ms.Out = append(ms.Out[:takeIdx], ms.Out[takeIdx+1:]...)
 		rs.Rev++
+		ms.Rev = rs.Rev
 		rev = rs.Rev
+		h.ensureFactorySimLocked(room.Code, rs)
 		h.scheduleFactorySaveLocked(rs)
 		outMsg := ms.snapshotMsg(rev)
 		h.mu.Unlock()
@@ -724,6 +758,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			rs.Clogs = clogs
 		}
 		rs.Rev++
+		rs.WorldRev = rs.Rev
 		rev = rs.Rev
 		h.scheduleFactorySaveLocked(rs)
 		outMsg := map[string]any{
@@ -771,6 +806,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				})
 			}
 			rs.Rev++
+			rs.WorldRev = rs.Rev
 			rev = rs.Rev
 			h.scheduleFactorySaveLocked(rs)
 		}
@@ -820,6 +856,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				})
 			}
 			rs.Rev++
+			rs.WorldRev = rs.Rev
 			rev = rs.Rev
 			h.scheduleFactorySaveLocked(rs)
 		}
@@ -837,6 +874,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			rs.Drones = v
 		}
 		rs.Rev++
+		rs.WorldRev = rs.Rev
 		rev = rs.Rev
 		h.scheduleFactorySaveLocked(rs)
 		h.mu.Unlock()
@@ -852,6 +890,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				rs.TotalEarned += d
 			}
 			rs.Rev++
+			rs.WorldRev = rs.Rev
 			rev = rs.Rev
 			h.scheduleFactorySaveLocked(rs)
 		}
@@ -1044,6 +1083,7 @@ func (h *LobbyHub) HandleSaveFactoryRoom(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	rs.Rev++
+	rs.WorldRev = rs.Rev
 	rev := rs.Rev
 	rs.dirty = false
 	if rs.saveTimer != nil {
