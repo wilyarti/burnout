@@ -7749,6 +7749,7 @@
       updateReclaimYard(dt);
     }
     if (typeof updateMemoryWarehouse === 'function') updateMemoryWarehouse(dt);
+    tickYardBlocksCoopSync(dt);
     updateCoopMultiplayer(dt);
     autoSaveTimer += dt;
     if (autoSaveTimer >= 8.0) {
@@ -9908,6 +9909,9 @@
   const btnCoopStart = document.getElementById('btn-coop-start');
   const btnCoopLeave = document.getElementById('btn-coop-leave');
   const coopPlayersList = document.getElementById('coop-players-list');
+  const btnCoopSave = document.getElementById('btn-coop-save');
+  const coopSavedList = document.getElementById('coop-saved-list');
+  const btnCoopSavedRefresh = document.getElementById('btn-coop-saved-refresh');
 
   function getCoopServerBase() {
     try {
@@ -10072,6 +10076,108 @@
   }
 
 
+
+  let yardBlocksSyncTimer = 0;
+  let yardBlocksLastSig = '';
+
+  function buildYardBlocksPayload() {
+    const spoil = [];
+    for (let i = 0; i < reclaim.spoilItems.length && i < 180; i++) {
+      const it = reclaim.spoilItems[i];
+      if (!it || !it.mesh) continue;
+      spoil.push({
+        k: it.kind,
+        x: Math.round(it.mesh.position.x * 100) / 100,
+        y: Math.round(it.mesh.position.y * 100) / 100,
+        z: Math.round(it.mesh.position.z * 100) / 100,
+      });
+    }
+    const clogs = {};
+    for (const [k, pile] of reclaim.clogPiles.entries()) {
+      if (pile && Array.isArray(pile.items) && pile.items.length > 0) {
+        clogs[k] = pile.items.slice(0, 64).map((x) => x.kind);
+      }
+    }
+    return { spoil, clogs };
+  }
+
+  function applyServerYardBlocks(spoil, clogs) {
+    if (Array.isArray(spoil)) {
+      while (reclaim.spoilItems.length > 0) {
+        const old = reclaim.spoilItems.pop();
+        if (old && old.mesh) scene.remove(old.mesh);
+      }
+      for (let i = 0; i < spoil.length && i < 180; i++) {
+        const rec = spoil[i];
+        if (!rec || !BIT_DEF[rec.k]) continue;
+        const mesh = createBitMesh(rec.k);
+        mesh.position.set(rec.x, rec.y, rec.z);
+        scene.add(mesh);
+        reclaim.spoilItems.push({ kind: rec.k, mesh, ready: true, vx: 0, vy: 0, vz: 0 });
+      }
+      if (reclaim.spoilLabel) {
+        reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+      }
+    }
+    if (clogs && typeof clogs === 'object') {
+      const wantKeys = new Set(Object.keys(clogs));
+      for (const [k, pile] of Array.from(reclaim.clogPiles.entries())) {
+        if (!wantKeys.has(k)) {
+          while (pile.items.length) {
+            const it = pile.items.pop();
+            if (it && it.mesh) scene.remove(it.mesh);
+          }
+          if (pile.label && pile.label.el) pile.label.el.remove();
+          reclaim.clogPiles.delete(k);
+        }
+      }
+      for (const [k, list] of Object.entries(clogs)) {
+        if (!Array.isArray(list) || list.length === 0) continue;
+        const [col, row] = k.split(',').map(Number);
+        let pile = reclaim.clogPiles.get(k);
+        if (!pile) {
+          const pos = cellWorldPos(col, row);
+          const lbl = createWorldLabel(new THREE.Vector3(pos.x, 2.2, pos.z), `CLOG PILE (${list.length})`, 'Spilled! Connect belt or scoop!', '', '#ef4444');
+          pile = { col, row, pos, items: [], label: lbl };
+          reclaim.clogPiles.set(k, pile);
+        }
+        const same = pile.items.length === list.length && pile.items.every((it, i) => it.kind === list[i]);
+        if (!same) {
+          while (pile.items.length) {
+            const old = pile.items.pop();
+            if (old && old.mesh) scene.remove(old.mesh);
+          }
+          list.forEach((kind, idx) => {
+            if (!BIT_DEF[kind]) return;
+            const mesh = createBitMesh(kind);
+            const sc = BIT_DEF[kind].scale || 1;
+            const ox = ((idx % 3) - 1) * 0.55;
+            const oz = ((Math.floor(idx / 3) % 3) - 1) * 0.55;
+            const oy = 0.28 * sc + Math.floor(idx / 9) * 0.52 * sc;
+            mesh.position.set(pile.pos.x + ox, oy, pile.pos.z + oz);
+            scene.add(mesh);
+            pile.items.push({ kind, mesh, ready: true });
+          });
+          if (pile.label) pile.label.tNode.textContent = `CLOG PILE (${pile.items.length})`;
+        }
+      }
+    }
+  }
+
+  function tickYardBlocksCoopSync(dt) {
+    if (!coop.room || !coop.connected) return;
+    yardBlocksSyncTimer += dt;
+    if (yardBlocksSyncTimer < 0.25) return;
+    yardBlocksSyncTimer = 0;
+    const isPushing = (reclaim.dozer && reclaim.dozer.piloted) || (reclaim.loader && reclaim.loader.piloted);
+    if (!coop.isHost && !isPushing) return;
+    const payload = buildYardBlocksPayload();
+    const sig = `${payload.spoil.length}:${payload.spoil.slice(0, 6).map((b) => `${b.x},${b.z}`).join('|')}:${Object.keys(payload.clogs).length}`;
+    if (sig === yardBlocksLastSig) return;
+    yardBlocksLastSig = sig;
+    coopSend({ kind: 'yard_blocks_sync', ...payload });
+  }
+
   function applyServerMachineState(ms) {
     if (!ms || !ms.id) return;
     const m = machines.find((x) => x.id === ms.id);
@@ -10182,6 +10288,9 @@
     }
     if (snap.machines && typeof snap.machines === 'object') {
       Object.values(snap.machines).forEach((ms) => applyServerMachineState(ms));
+    }
+    if (Array.isArray(snap.spoil) || (snap.clogs && typeof snap.clogs === 'object')) {
+      applyServerYardBlocks(snap.spoil, snap.clogs);
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
     if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
@@ -10417,6 +10526,11 @@
         Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
         Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
         saveSortingYardMap();
+        break;
+      }
+      case 'yard_blocks_state': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
+        applyServerYardBlocks(msg.spoil, msg.clogs);
         break;
       }
       case 'machine_state': {
@@ -10749,6 +10863,7 @@
   if (btnCoop && coopBackdrop) {
     btnCoop.addEventListener('click', () => {
       coopBackdrop.classList.add('open');
+      loadSavedServerRoomsList();
       if (!coop.connected) connectCoopLobby();
       else sendCoopRaw({ type: 'list_rooms' });
     });
@@ -10794,6 +10909,94 @@
       if (coopBackdrop) coopBackdrop.classList.remove('open');
     });
   }
+  
+  async function saveServerRoomState() {
+    const code = getActiveCoopRoomCode();
+    if (!code) {
+      setCoopMsg('Join or create a Co-Op room before saving to server.', true);
+      return;
+    }
+    if (btnCoopSave) btnCoopSave.disabled = true;
+    try {
+      const base = (coopServerIn ? coopServerIn.value : '').trim().replace(/\/+$/, '') || getCoopServerBase();
+      const snap = buildCoopSnapshot();
+      const yb = buildYardBlocksPayload();
+      snap.spoil = yb.spoil;
+      snap.clogs = yb.clogs;
+      const res = await fetch(`${base}/api/factory/room/${encodeURIComponent(code)}/save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify(snap),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (typeof data.rev === 'number') coop.serverRev = Math.max(coop.serverRev, data.rev);
+      saveCoopRoomState(true);
+      setCoopMsg(`💾 Saved ${code} (rev ${data.rev || coop.serverRev}, ${data.tile_count || 0} tiles) to server!`);
+      spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), `💾 SAVED ${code} (rev ${data.rev || coop.serverRev})`, '#38bdf8');
+      loadSavedServerRoomsList();
+    } catch (err) {
+      setCoopMsg(`Save failed: ${err && err.message ? err.message : 'network error'}`, true);
+    } finally {
+      if (btnCoopSave) btnCoopSave.disabled = false;
+    }
+  }
+
+  async function loadSavedServerRoomsList() {
+    if (!coopSavedList) return;
+    coopSavedList.replaceChildren();
+    const loading = document.createElement('div');
+    loading.className = 'coop-empty';
+    loading.textContent = 'Loading saved server states…';
+    coopSavedList.appendChild(loading);
+    try {
+      const base = (coopServerIn ? coopServerIn.value : '').trim().replace(/\/+$/, '') || getCoopServerBase();
+      const res = await fetch(`${base}/api/factory/rooms`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const rooms = Array.isArray(data.rooms) ? data.rooms : [];
+      coopSavedList.replaceChildren();
+      if (rooms.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'coop-empty';
+        empty.textContent = 'No saved server states yet.';
+        coopSavedList.appendChild(empty);
+        return;
+      }
+      rooms.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'coop-item';
+        const info = document.createElement('div');
+        const b = document.createElement('strong');
+        b.textContent = `${r.code}`;
+        const meta = document.createElement('span');
+        const ago = r.updated_at ? `${Math.max(1, Math.round((Date.now() / 1000 - r.updated_at) / 60))}m ago` : '';
+        meta.textContent = ` · rev ${r.rev} · ${r.tile_count} tiles · $${Number(r.cash || 0).toLocaleString()}${ago ? ' · ' + ago : ''}`;
+        info.append(b, meta);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'hud-btn accent';
+        btn.textContent = 'Load';
+        btn.addEventListener('click', () => {
+          const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+          try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+          window.location.href = `bit_factory.html?v=20261231.459&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
+        });
+        row.append(info, btn);
+        coopSavedList.appendChild(row);
+      });
+    } catch (_) {
+      coopSavedList.replaceChildren();
+      const errEl = document.createElement('div');
+      errEl.className = 'coop-empty';
+      errEl.textContent = 'Could not load saved server states.';
+      coopSavedList.appendChild(errEl);
+    }
+  }
+
+  if (btnCoopSave) btnCoopSave.addEventListener('click', saveServerRoomState);
+  if (btnCoopSavedRefresh) btnCoopSavedRefresh.addEventListener('click', loadSavedServerRoomsList);
   if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => { coop.manualLeave = true; coop.lastRoomCode = ''; coop.pendingEdits = []; sendCoopRaw({ type: 'leave' }); });
   if (btnCoopCopy) {
     btnCoopCopy.addEventListener('click', () => {
