@@ -7749,6 +7749,7 @@
       updateReclaimYard(dt);
     }
     if (typeof updateMemoryWarehouse === 'function') updateMemoryWarehouse(dt);
+    tickYardBlocksCoopSync(dt);
     updateCoopMultiplayer(dt);
     autoSaveTimer += dt;
     if (autoSaveTimer >= 8.0) {
@@ -10072,6 +10073,108 @@
   }
 
 
+
+  let yardBlocksSyncTimer = 0;
+  let yardBlocksLastSig = '';
+
+  function buildYardBlocksPayload() {
+    const spoil = [];
+    for (let i = 0; i < reclaim.spoilItems.length && i < 180; i++) {
+      const it = reclaim.spoilItems[i];
+      if (!it || !it.mesh) continue;
+      spoil.push({
+        k: it.kind,
+        x: Math.round(it.mesh.position.x * 100) / 100,
+        y: Math.round(it.mesh.position.y * 100) / 100,
+        z: Math.round(it.mesh.position.z * 100) / 100,
+      });
+    }
+    const clogs = {};
+    for (const [k, pile] of reclaim.clogPiles.entries()) {
+      if (pile && Array.isArray(pile.items) && pile.items.length > 0) {
+        clogs[k] = pile.items.slice(0, 64).map((x) => x.kind);
+      }
+    }
+    return { spoil, clogs };
+  }
+
+  function applyServerYardBlocks(spoil, clogs) {
+    if (Array.isArray(spoil)) {
+      while (reclaim.spoilItems.length > 0) {
+        const old = reclaim.spoilItems.pop();
+        if (old && old.mesh) scene.remove(old.mesh);
+      }
+      for (let i = 0; i < spoil.length && i < 180; i++) {
+        const rec = spoil[i];
+        if (!rec || !BIT_DEF[rec.k]) continue;
+        const mesh = createBitMesh(rec.k);
+        mesh.position.set(rec.x, rec.y, rec.z);
+        scene.add(mesh);
+        reclaim.spoilItems.push({ kind: rec.k, mesh, ready: true, vx: 0, vy: 0, vz: 0 });
+      }
+      if (reclaim.spoilLabel) {
+        reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+      }
+    }
+    if (clogs && typeof clogs === 'object') {
+      const wantKeys = new Set(Object.keys(clogs));
+      for (const [k, pile] of Array.from(reclaim.clogPiles.entries())) {
+        if (!wantKeys.has(k)) {
+          while (pile.items.length) {
+            const it = pile.items.pop();
+            if (it && it.mesh) scene.remove(it.mesh);
+          }
+          if (pile.label && pile.label.el) pile.label.el.remove();
+          reclaim.clogPiles.delete(k);
+        }
+      }
+      for (const [k, list] of Object.entries(clogs)) {
+        if (!Array.isArray(list) || list.length === 0) continue;
+        const [col, row] = k.split(',').map(Number);
+        let pile = reclaim.clogPiles.get(k);
+        if (!pile) {
+          const pos = cellWorldPos(col, row);
+          const lbl = createWorldLabel(new THREE.Vector3(pos.x, 2.2, pos.z), `CLOG PILE (${list.length})`, 'Spilled! Connect belt or scoop!', '', '#ef4444');
+          pile = { col, row, pos, items: [], label: lbl };
+          reclaim.clogPiles.set(k, pile);
+        }
+        const same = pile.items.length === list.length && pile.items.every((it, i) => it.kind === list[i]);
+        if (!same) {
+          while (pile.items.length) {
+            const old = pile.items.pop();
+            if (old && old.mesh) scene.remove(old.mesh);
+          }
+          list.forEach((kind, idx) => {
+            if (!BIT_DEF[kind]) return;
+            const mesh = createBitMesh(kind);
+            const sc = BIT_DEF[kind].scale || 1;
+            const ox = ((idx % 3) - 1) * 0.55;
+            const oz = ((Math.floor(idx / 3) % 3) - 1) * 0.55;
+            const oy = 0.28 * sc + Math.floor(idx / 9) * 0.52 * sc;
+            mesh.position.set(pile.pos.x + ox, oy, pile.pos.z + oz);
+            scene.add(mesh);
+            pile.items.push({ kind, mesh, ready: true });
+          });
+          if (pile.label) pile.label.tNode.textContent = `CLOG PILE (${pile.items.length})`;
+        }
+      }
+    }
+  }
+
+  function tickYardBlocksCoopSync(dt) {
+    if (!coop.room || !coop.connected) return;
+    yardBlocksSyncTimer += dt;
+    if (yardBlocksSyncTimer < 0.25) return;
+    yardBlocksSyncTimer = 0;
+    const isPushing = (reclaim.dozer && reclaim.dozer.piloted) || (reclaim.loader && reclaim.loader.piloted);
+    if (!coop.isHost && !isPushing) return;
+    const payload = buildYardBlocksPayload();
+    const sig = `${payload.spoil.length}:${payload.spoil.slice(0, 6).map((b) => `${b.x},${b.z}`).join('|')}:${Object.keys(payload.clogs).length}`;
+    if (sig === yardBlocksLastSig) return;
+    yardBlocksLastSig = sig;
+    coopSend({ kind: 'yard_blocks_sync', ...payload });
+  }
+
   function applyServerMachineState(ms) {
     if (!ms || !ms.id) return;
     const m = machines.find((x) => x.id === ms.id);
@@ -10182,6 +10285,9 @@
     }
     if (snap.machines && typeof snap.machines === 'object') {
       Object.values(snap.machines).forEach((ms) => applyServerMachineState(ms));
+    }
+    if (Array.isArray(snap.spoil) || (snap.clogs && typeof snap.clogs === 'object')) {
+      applyServerYardBlocks(snap.spoil, snap.clogs);
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
     if (typeof snap.zerosBinned === 'number') reclaim.zerosBinned = Math.max(reclaim.zerosBinned, snap.zerosBinned);
@@ -10417,6 +10523,11 @@
         Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
         Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
         saveSortingYardMap();
+        break;
+      }
+      case 'yard_blocks_state': {
+        if (typeof msg.rev === 'number') coop.serverRev = Math.max(coop.serverRev, msg.rev);
+        applyServerYardBlocks(msg.spoil, msg.clogs);
         break;
       }
       case 'machine_state': {

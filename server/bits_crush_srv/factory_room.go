@@ -18,6 +18,13 @@ type factoryRoomTile struct {
 	Rule map[string]any `json:"rule,omitempty"`
 }
 
+type factoryYardBlock struct {
+	K string  `json:"k"`
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	Z float64 `json:"z"`
+}
+
 type factoryMachineState struct {
 	ID      string   `json:"id"`
 	Type    string   `json:"type"`
@@ -35,6 +42,8 @@ type factoryRoomState struct {
 	Ground      map[string]factoryRoomTile      `json:"ground"`
 	Upper       map[string]factoryRoomTile      `json:"upper"`
 	Machines    map[string]*factoryMachineState `json:"machines,omitempty"`
+	Spoil       []factoryYardBlock              `json:"spoil,omitempty"`
+	Clogs       map[string][]string             `json:"clogs,omitempty"`
 	Minions     int                        `json:"minions"`
 	Forklifts   int                        `json:"forklifts"`
 	Drones      int                        `json:"drones"`
@@ -89,6 +98,8 @@ func (rs *factoryRoomState) toSnapshotMsg() map[string]any {
 		"ground":        ground,
 		"upper":         upper,
 		"machines":      rs.Machines,
+		"spoil":         rs.Spoil,
+		"clogs":         rs.Clogs,
 		"minions":       rs.Minions,
 		"forklifts":     rs.Forklifts,
 		"drones":        rs.Drones,
@@ -634,6 +645,65 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			"reqId":         reqID,
 		})
 		h.broadcastRoom(room, outMsg)
+		return true, rev
+
+	case "yard_blocks_sync":
+		if arr, ok := msg["spoil"].([]any); ok {
+			out := make([]factoryYardBlock, 0, len(arr))
+			for _, it := range arr {
+				if len(out) >= 180 {
+					break
+				}
+				m, ok := it.(map[string]any)
+				if !ok {
+					continue
+				}
+				k, _ := m["k"].(string)
+				x, okX := jsonFloat(m, "x")
+				y, okY := jsonFloat(m, "y")
+				z, okZ := jsonFloat(m, "z")
+				if k != "" && okX && okY && okZ {
+					out = append(out, factoryYardBlock{K: k, X: x, Y: y, Z: z})
+				}
+			}
+			rs.Spoil = out
+		}
+		if cm, ok := msg["clogs"].(map[string]any); ok {
+			clogs := make(map[string][]string, len(cm))
+			for key, rawList := range cm {
+				arr, ok := rawList.([]any)
+				if !ok {
+					continue
+				}
+				items := make([]string, 0, len(arr))
+				for _, x := range arr {
+					if s, ok := x.(string); ok && s != "" {
+						items = append(items, s)
+					}
+					if len(items) >= 64 {
+						break
+					}
+				}
+				if len(items) > 0 {
+					clogs[key] = items
+				}
+			}
+			rs.Clogs = clogs
+		}
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		outMsg := map[string]any{
+			"type":          "sky_sync",
+			"game":          "bit_factory",
+			"kind":          "yard_blocks_state",
+			"authoritative": true,
+			"rev":           rev,
+			"spoil":         rs.Spoil,
+			"clogs":         rs.Clogs,
+		}
+		h.mu.Unlock()
+		h.broadcastOthers(room, sender.ID, outMsg)
 		return true, rev
 
 	case "worker_sync":
