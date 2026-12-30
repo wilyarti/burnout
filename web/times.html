@@ -13,10 +13,10 @@
 <link rel="icon" href="data:,">
 <script src="theme-init.js?v=20261224.281"></script>
 <link rel="stylesheet" href="bits_rush.css?v=20261224.281">
-<link rel="stylesheet" href="times.css?v=20261230.439">
+<link rel="stylesheet" href="times.css?v=20261230.440">
 <link rel="stylesheet" href="themes.css?v=20261224.281">
 <script type="module" src="theme_switcher.js?v=20261224.281"></script>
-<script type="module" src="times.js?v=20261230.439"></script>
+<script type="module" src="times.js?v=20261230.440"></script>
 <script type="module" src="auth_badge.js?v=20261229.344"></script>
 </head>
 <body>
@@ -104,18 +104,21 @@
     </div>
   </main>
 
-  <!-- Live Answer Buffer Bar + Tactical EMP Pulse -->
-  <section class="bb-regbar" aria-label="Answer buffer and tactical actions">
-    <div class="bb-reg-readout">
-      <span class="bb-reg-tag">ANS</span>
-      <strong id="tb-ans-val" class="bb-reg-val">_</strong>
-      <span id="tb-wave-pill" class="tb-wave-pill">W1 · WARM</span>
-      <span id="tb-weak-tag" class="tb-weak-tag">AUTO-LOCK</span>
-      <span id="tb-ans-hint" class="bb-reg-sum">Type digits — auto-fires on match!</span>
+  <!-- Big Answer Encoder Bar + Consolidated Controls -->
+  <section class="bb-regbar tb-encoder-bar" aria-label="Answer encoder and tactical actions">
+    <div class="tb-encoder-left">
+      <strong id="tb-ans-val" class="tb-ans-big" aria-live="polite">_</strong>
+      <div class="tb-encoder-meta">
+        <span id="tb-wave-pill" class="tb-wave-pill">W1 · WARM</span>
+        <span id="tb-weak-tag" class="tb-weak-tag">READY</span>
+      </div>
     </div>
-    <div class="bb-reg-btns">
+    <div class="bb-reg-btns tb-encoder-acts">
       <button id="tb-emp-btn" class="bb-btn bb-btn-emp" type="button" title="Space: Vaporize lowest threat + pushback">⚡ EMP <span id="tb-emp-cnt">1</span></button>
       <button id="tb-clr-btn" class="bb-btn bb-btn-soft" type="button" title="Backspace / C: Clear input">CLR</button>
+      <button id="tb-target-btn" class="bb-pill bb-pill-sm" type="button" title="Auto-fire on any falling equation or lock lowest">🎯 Any</button>
+      <button id="tb-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
+      <button id="tb-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
     </div>
   </section>
 
@@ -137,18 +140,7 @@
     </div>
   </section>
 
-  <!-- Compact Bottom Toolbar -->
-  <footer class="bb-footbar">
-    <div id="tb-weak-strip" class="tb-weak-strip" aria-label="Top Bayesian weak spots">
-      <span class="tb-weak-lbl">🧠 Weak spots:</span>
-      <span id="tb-weak-chips" class="tb-weak-chips">Play to calibrate…</span>
-    </div>
-    <div class="bb-foot-right">
-      <button id="tb-target-btn" class="bb-pill bb-pill-sm" type="button" title="Auto-fire on any falling equation or lock lowest">🎯 Any</button>
-      <button id="tb-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
-      <button id="tb-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
-    </div>
-  </footer>
+
 </div>
 
 <!-- Bayesian Mastery Heatmap Modal -->

@@ -1396,6 +1396,7 @@ function renderStageGrid() {
 
 function renderWeakStrip() {
   const box = $('tb-weak-chips');
+  if (!box) return;
   box.replaceChildren();
   const weaks = getWeakSpotsLocal(bayes, activeStage, 5).filter((w) => w.attempts > 0);
   if (!weaks.length) {
