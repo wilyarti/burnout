@@ -1,0 +1,467 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+	"time"
+)
+
+type factoryRoomTile struct {
+	C    int            `json:"c"`
+	R    int            `json:"r"`
+	T    string         `json:"t"`
+	D    int            `json:"d"`
+	Rule map[string]any `json:"rule,omitempty"`
+}
+
+type factoryRoomState struct {
+	Code        string                     `json:"code"`
+	Rev         uint64                     `json:"rev"`
+	Cash        float64                    `json:"cash"`
+	TotalEarned float64                    `json:"totalEarned"`
+	Ground      map[string]factoryRoomTile `json:"ground"`
+	Upper       map[string]factoryRoomTile `json:"upper"`
+	Minions     int                        `json:"minions"`
+	Forklifts   int                        `json:"forklifts"`
+	Drones      int                        `json:"drones"`
+	ZerosBinned int                        `json:"zerosBinned"`
+	FlowElapsed float64                    `json:"flowElapsed"`
+	Pads        []any                      `json:"pads,omitempty"`
+	Islands     []any                      `json:"islands,omitempty"`
+	Discovered  []string                   `json:"discovered,omitempty"`
+	dirty       bool                       `json:"-"`
+	saveTimer   *time.Timer                `json:"-"`
+}
+
+func isFactoryUpperTile(t string) bool {
+	return t == "bridge" || t == "bridge_l" || t == "bridge_r"
+}
+
+func factoryTileKey(col, row int) string {
+	return fmt.Sprintf("%d,%d", col, row)
+}
+
+func newFactoryRoomState(code string) *factoryRoomState {
+	return &factoryRoomState{
+		Code:   strings.ToUpper(strings.TrimSpace(code)),
+		Rev:    1,
+		Ground: make(map[string]factoryRoomTile),
+		Upper:  make(map[string]factoryRoomTile),
+	}
+}
+
+func (rs *factoryRoomState) toSnapshotMsg() map[string]any {
+	ground := make([]factoryRoomTile, 0, len(rs.Ground))
+	for _, t := range rs.Ground {
+		ground = append(ground, t)
+	}
+	upper := make([]factoryRoomTile, 0, len(rs.Upper))
+	for _, t := range rs.Upper {
+		upper = append(upper, t)
+	}
+	return map[string]any{
+		"type":          "sky_sync",
+		"game":          "bit_factory",
+		"kind":          "snapshot",
+		"authoritative": true,
+		"code":          rs.Code,
+		"rev":           rs.Rev,
+		"cash":          rs.Cash,
+		"totalEarned":   rs.TotalEarned,
+		"pads":          rs.Pads,
+		"islands":       rs.Islands,
+		"discovered":    rs.Discovered,
+		"ground":        ground,
+		"upper":         upper,
+		"minions":       rs.Minions,
+		"forklifts":     rs.Forklifts,
+		"drones":        rs.Drones,
+		"zerosBinned":   rs.ZerosBinned,
+		"flowElapsed":   rs.FlowElapsed,
+	}
+}
+
+// GetFactoryRoom loads a persisted Bit Factory room snapshot from MySQL.
+func (s *Store) GetFactoryRoom(code string) (string, uint64, bool, error) {
+	if s == nil || s.db == nil {
+		return "", 0, false, nil
+	}
+	var payload string
+	var rev uint64
+	err := s.db.QueryRow(
+		`SELECT payload_json, rev FROM factory_rooms WHERE room_code = ?`,
+		strings.ToUpper(strings.TrimSpace(code)),
+	).Scan(&payload, &rev)
+	if err == sql.ErrNoRows {
+		return "", 0, false, nil
+	}
+	if err != nil {
+		return "", 0, false, err
+	}
+	return payload, rev, true, nil
+}
+
+// SaveFactoryRoom upserts the authoritative Bit Factory room snapshot in MySQL.
+func (s *Store) SaveFactoryRoom(code string, payloadJSON string, rev uint64) error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	_, err := s.db.Exec(
+		`INSERT INTO factory_rooms (room_code, rev, payload_json, updated_at)
+		 VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE rev = VALUES(rev), payload_json = VALUES(payload_json), updated_at = VALUES(updated_at)`,
+		strings.ToUpper(strings.TrimSpace(code)),
+		rev,
+		payloadJSON,
+		time.Now().Unix(),
+	)
+	return err
+}
+
+func (h *LobbyHub) getOrLoadFactoryRoomLocked(code string) *factoryRoomState {
+	code = strings.ToUpper(strings.TrimSpace(code))
+	if code == "" {
+		return nil
+	}
+	if h.factoryRooms == nil {
+		h.factoryRooms = make(map[string]*factoryRoomState)
+	}
+	if rs, ok := h.factoryRooms[code]; ok {
+		return rs
+	}
+	rs := newFactoryRoomState(code)
+	if h.store != nil {
+		if raw, rev, ok, err := h.store.GetFactoryRoom(code); err != nil {
+			log.Printf("factory room load %s failed: %v", code, err)
+		} else if ok && raw != "" {
+			if err := json.Unmarshal([]byte(raw), rs); err != nil {
+				log.Printf("factory room decode %s failed: %v", code, err)
+			} else {
+				if rs.Ground == nil {
+					rs.Ground = make(map[string]factoryRoomTile)
+				}
+				if rs.Upper == nil {
+					rs.Upper = make(map[string]factoryRoomTile)
+				}
+				rs.Code = code
+				if rev > rs.Rev {
+					rs.Rev = rev
+				}
+			}
+		}
+	}
+	h.factoryRooms[code] = rs
+	return rs
+}
+
+func (h *LobbyHub) scheduleFactorySaveLocked(rs *factoryRoomState) {
+	if h.store == nil || rs == nil {
+		return
+	}
+	rs.dirty = true
+	if rs.saveTimer != nil {
+		return
+	}
+	code := rs.Code
+	rs.saveTimer = time.AfterFunc(400*time.Millisecond, func() {
+		h.mu.Lock()
+		cur, ok := h.factoryRooms[code]
+		if !ok || !cur.dirty {
+			if ok {
+				cur.saveTimer = nil
+			}
+			h.mu.Unlock()
+			return
+		}
+		cur.dirty = false
+		cur.saveTimer = nil
+		rev := cur.Rev
+		blob, err := json.Marshal(cur)
+		st := h.store
+		h.mu.Unlock()
+		if err != nil {
+			log.Printf("factory room encode %s failed: %v", code, err)
+			return
+		}
+		if err := st.SaveFactoryRoom(code, string(blob), rev); err != nil {
+			log.Printf("factory room save %s failed: %v", code, err)
+		}
+	})
+}
+
+func jsonInt(m map[string]any, key string) (int, bool) {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case float64:
+		return int(n), true
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	default:
+		return 0, false
+	}
+}
+
+func jsonFloat(m map[string]any, key string) (float64, bool) {
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	default:
+		return 0, false
+	}
+}
+
+func decodeTileList(raw any, dst map[string]factoryRoomTile) {
+	arr, ok := raw.([]any)
+	if !ok {
+		return
+	}
+	for _, item := range arr {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		c, okC := jsonInt(m, "c")
+		r, okR := jsonInt(m, "r")
+		t, _ := m["t"].(string)
+		d, _ := jsonInt(m, "d")
+		if !okC || !okR || t == "" {
+			continue
+		}
+		tile := factoryRoomTile{C: c, R: r, T: t, D: d}
+		if rm, ok := m["rule"].(map[string]any); ok {
+			tile.Rule = rm
+		}
+		dst[factoryTileKey(c, r)] = tile
+	}
+}
+
+// handleFactorySync applies authoritative room mutations under h.mu.Lock()
+// and returns (handled, rev). When handled is true, lobby.go skips relaying
+// duplicate client-to-client snapshot_req / snapshot messages.
+func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[string]any) (handled bool, rev uint64) {
+	game, _ := msg["game"].(string)
+	if game != "bit_factory" || room == nil {
+		return false, 0
+	}
+	kind, _ := msg["kind"].(string)
+
+	h.mu.Lock()
+	rs := h.getOrLoadFactoryRoomLocked(room.Code)
+	if rs == nil {
+		h.mu.Unlock()
+		return false, 0
+	}
+
+	switch kind {
+	case "snapshot_req":
+		snap := rs.toSnapshotMsg()
+		rev = rs.Rev
+		h.mu.Unlock()
+		sender.sendJSON(snap)
+		return true, rev
+
+	case "snapshot":
+		// Only allow a client snapshot to seed the server if the server has zero tiles yet,
+		// so a stale or empty browser tab can never overwrite the authoritative server build.
+		if len(rs.Ground)+len(rs.Upper) > 0 {
+			snap := rs.toSnapshotMsg()
+			rev = rs.Rev
+			h.mu.Unlock()
+			sender.sendJSON(snap)
+			return true, rev
+		}
+		decodeTileList(msg["ground"], rs.Ground)
+		decodeTileList(msg["upper"], rs.Upper)
+		if v, ok := jsonFloat(msg, "cash"); ok && v >= 0 {
+			rs.Cash = v
+		}
+		if v, ok := jsonFloat(msg, "totalEarned"); ok && v > rs.TotalEarned {
+			rs.TotalEarned = v
+		}
+		if v, ok := jsonInt(msg, "minions"); ok {
+			rs.Minions = v
+		}
+		if v, ok := jsonInt(msg, "forklifts"); ok {
+			rs.Forklifts = v
+		}
+		if v, ok := jsonInt(msg, "drones"); ok {
+			rs.Drones = v
+		}
+		if v, ok := jsonInt(msg, "zerosBinned"); ok {
+			rs.ZerosBinned = v
+		}
+		if v, ok := jsonFloat(msg, "flowElapsed"); ok {
+			rs.FlowElapsed = v
+		}
+		if pads, ok := msg["pads"].([]any); ok {
+			rs.Pads = pads
+		}
+		if isls, ok := msg["islands"].([]any); ok {
+			rs.Islands = isls
+		}
+		if disc, ok := msg["discovered"].([]any); ok {
+			out := make([]string, 0, len(disc))
+			for _, x := range disc {
+				if s, ok := x.(string); ok {
+					out = append(out, s)
+				}
+			}
+			rs.Discovered = out
+		}
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		snap := rs.toSnapshotMsg()
+		h.mu.Unlock()
+		h.broadcastRoom(room, snap)
+		return true, rev
+
+	case "tile_place":
+		c, okC := jsonInt(msg, "col")
+		r, okR := jsonInt(msg, "row")
+		t, _ := msg["type"].(string)
+		d, _ := jsonInt(msg, "dir")
+		if okC && okR && t != "" {
+			tile := factoryRoomTile{C: c, R: r, T: t, D: d}
+			if rm, ok := msg["rule"].(map[string]any); ok {
+				tile.Rule = rm
+			}
+			if isFactoryUpperTile(t) {
+				rs.Upper[factoryTileKey(c, r)] = tile
+			} else {
+				rs.Ground[factoryTileKey(c, r)] = tile
+			}
+			rs.Rev++
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
+	case "tile_remove":
+		c, okC := jsonInt(msg, "col")
+		r, okR := jsonInt(msg, "row")
+		layer, _ := msg["layer"].(string)
+		if okC && okR {
+			k := factoryTileKey(c, r)
+			if layer == "upper" {
+				delete(rs.Upper, k)
+			} else if layer == "ground" {
+				delete(rs.Ground, k)
+			} else if _, ok := rs.Upper[k]; ok {
+				delete(rs.Upper, k)
+			} else {
+				delete(rs.Ground, k)
+			}
+			rs.Rev++
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
+	case "tile_update":
+		c, okC := jsonInt(msg, "col")
+		r, okR := jsonInt(msg, "row")
+		layer, _ := msg["layer"].(string)
+		if okC && okR {
+			k := factoryTileKey(c, r)
+			target := rs.Ground
+			if layer == "upper" {
+				target = rs.Upper
+			}
+			if tile, ok := target[k]; ok {
+				if nt, ok := msg["type"].(string); ok && nt != "" {
+					tile.T = nt
+				}
+				if d, ok := jsonInt(msg, "dir"); ok {
+					tile.D = d
+				}
+				if rm, ok := msg["rule"].(map[string]any); ok {
+					tile.Rule = rm
+				}
+				target[k] = tile
+				rs.Rev++
+				rev = rs.Rev
+				h.scheduleFactorySaveLocked(rs)
+			}
+		}
+		h.mu.Unlock()
+		return false, rev
+
+	case "yard_clear":
+		rs.Ground = make(map[string]factoryRoomTile)
+		rs.Upper = make(map[string]factoryRoomTile)
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		h.mu.Unlock()
+		return false, rev
+
+	case "worker_sync":
+		if v, ok := jsonInt(msg, "minions"); ok {
+			rs.Minions = v
+		}
+		if v, ok := jsonInt(msg, "forklifts"); ok {
+			rs.Forklifts = v
+		}
+		if v, ok := jsonInt(msg, "drones"); ok {
+			rs.Drones = v
+		}
+		rs.Rev++
+		rev = rs.Rev
+		h.scheduleFactorySaveLocked(rs)
+		h.mu.Unlock()
+		return false, rev
+
+	case "cash_delta":
+		if d, ok := jsonFloat(msg, "delta"); ok && d != 0 {
+			rs.Cash += d
+			if rs.Cash < 0 {
+				rs.Cash = 0
+			}
+			if d > 0 {
+				rs.TotalEarned += d
+			}
+			rs.Rev++
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
+	default:
+		h.mu.Unlock()
+		return false, 0
+	}
+}
+
+// HandleGetFactoryRoom serves GET /api/factory/room/{code} for inspection or initial HTTP hydration.
+func (h *LobbyHub) HandleGetFactoryRoom(w http.ResponseWriter, r *http.Request) {
+	code := strings.ToUpper(strings.TrimSpace(r.PathValue("code")))
+	if code == "" {
+		http.Error(w, `{"error":"missing room code"}`, http.StatusBadRequest)
+		return
+	}
+	h.mu.Lock()
+	rs := h.getOrLoadFactoryRoomLocked(code)
+	snap := rs.toSnapshotMsg()
+	h.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(snap)
+}
