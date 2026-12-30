@@ -1041,6 +1041,21 @@ function endRun(reason) {
   else if (acc >= 80 && kills >= 8) rank = 'A';
   else if (acc >= 65) rank = 'B';
 
+  if (serverAuthed && score > 0) {
+    const boardKey = gameMode === 'rush' ? 'rush' : 'blitz';
+    fetch('/api/scores', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        game_id: 'times_blitz',
+        board_key: boardKey,
+        score,
+        meta: { stage: activeStage, max_combo: maxCombo, kills, snaps, bosses: bossesCleared, acc, avg_ms: avgMs, rank },
+      }),
+    }).catch(() => {});
+  }
+
   $('tb-ov-badge').textContent = reason;
   $('tb-ov-title').textContent = `RUN COMPLETE · RANK ${rank}`;
   const stSum = summarizeStageLocal(bayes, activeStage);

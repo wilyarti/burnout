@@ -10,6 +10,8 @@ const DEFAULT_BOARDS = [
   { key: 'bits_crush|shift',      label: '⚙️ Shift Crush',        href: 'bits_crush.html' },
   { key: 'bits_crush|echo_cw',    label: '🔊 Echo CW',            href: 'bits_crush.html' },
   { key: 'bits_blitz|blitz',      label: '⚡ Bits Blitz',         href: 'bits.html' },
+  { key: 'times_blitz|blitz',     label: '✖ Times Blitz',         href: 'times.html' },
+  { key: 'times_blitz|rush',      label: '⏱ Times 60s Rush',      href: 'times.html' },
   { key: 'bubble_crush|stages',   label: '🫧 Bubble Crush',       href: 'bubbles.html' },
   { key: 'chains|stages',         label: '🔗 Chains',             href: 'chains.html' },
   { key: 'bridge|puzzles',        label: '🌉 Bridge',             href: 'bridge.html' },
