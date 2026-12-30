@@ -1,0 +1,188 @@
+<!doctype html>
+<!-- BURNOUT: TIMES BLITZ — Bayesian Adaptive Times-Table Arcade Game.
+     Built on the bits.html Synthwave Speed-Arcade template with server-stored Bayesian weights.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en" data-theme="synthwave">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#0D0B21">
+<title>BURNOUT · TIMES BLITZ ✖</title>
+<link rel="icon" href="data:,">
+<script src="theme-init.js?v=20261224.281"></script>
+<link rel="stylesheet" href="bits_rush.css?v=20261224.281">
+<link rel="stylesheet" href="times.css?v=20261230.435">
+<link rel="stylesheet" href="themes.css?v=20261224.281">
+<script type="module" src="theme_switcher.js?v=20261224.281"></script>
+<script type="module" src="times.js?v=20261230.435"></script>
+<script type="module" src="auth_badge.js?v=20261229.344"></script>
+</head>
+<body>
+<div class="bb-app">
+  <header class="bb-topbar">
+    <a class="bb-pill bb-back" href="games.html?v=20261230.435">← Games</a>
+    <div class="bb-brand">
+      <span class="bb-logo">✖ TIMES BLITZ</span>
+      <span id="tb-best-pill" class="bb-best-pill" title="Best Score">🏆 0</span>
+      <span id="tb-sync-pill" class="tb-sync-pill" title="Server Bayesian weight sync status">☁ Local</span>
+    </div>
+    <div class="bb-top-actions">
+      <button id="tb-theme-btn" class="bb-pill" type="button" data-theme-cycle title="Cycle theme: Nuklear · Synthwave · Pastel">⚡ Synthwave</button>
+      <button id="tb-heatmap-btn" class="bb-pill bb-pill-accent" type="button" title="Inspect Bayesian Mastery Heatmap &amp; Weak Spots">🧠 Heatmap</button>
+      <button id="tb-stage-btn" class="bb-pill" type="button" title="Switch Stage">S1 · 1–2×</button>
+      <button id="tb-sound-btn" class="bb-pill" type="button" aria-pressed="true" aria-label="Toggle sound">🔊</button>
+    </div>
+  </header>
+
+  <!-- Compact 3-Card Arcade HUD -->
+  <section class="bb-hud" aria-label="Game status">
+    <div id="tb-hud-life" class="bb-hud-card bb-hud-life">
+      <span id="tb-life-lbl" class="bb-hud-lbl">SHIELDS</span>
+      <div id="tb-life-val" class="bb-life-val" aria-live="polite">🛡️🛡️🛡️</div>
+    </div>
+    <div id="tb-hud-combo" class="bb-hud-card bb-hud-combo">
+      <div class="bb-combo-top">
+        <span id="tb-combo-val" class="bb-combo-val">1×</span>
+        <span id="tb-ppm-val" class="bb-ppm-val">0 FPM</span>
+      </div>
+      <div class="bb-combo-track" aria-label="Speed combo decay">
+        <div id="tb-combo-fill" class="bb-combo-fill"></div>
+      </div>
+    </div>
+    <div class="bb-hud-card bb-hud-score">
+      <span id="tb-tier-lbl" class="bb-hud-lbl">S1 · 1–2× · 0%</span>
+      <strong id="tb-score-val" class="bb-score-val">0</strong>
+    </div>
+  </section>
+
+  <!-- Hyperclock Overdrive Meter (Bullet-Time + 2x Score + Chain Lightning at 100%) -->
+  <div id="tb-hyper-wrap" class="bb-hyper-wrap" aria-label="Hyperclock Overdrive meter">
+    <div id="tb-hyper-fill" class="bb-hyper-fill"></div>
+    <span id="tb-hyper-lbl" class="bb-hyper-lbl">⚡ HYPERCLOCK · 0%</span>
+  </div>
+
+  <!-- Main Falling-Equations Arcade Canvas -->
+  <main id="tb-stage" class="bb-stage">
+    <canvas id="tb-canvas" class="bb-canvas" width="540" height="320" aria-label="Times Blitz arcade arena"></canvas>
+    <div id="tb-overlay" class="bb-overlay" role="dialog" aria-modal="true" aria-labelledby="tb-ov-title">
+      <div class="bb-ov-card tb-ov-card">
+        <div id="tb-ov-badge" class="bb-ov-badge">BAYESIAN ADAPTIVE ARCADE</div>
+        <h1 id="tb-ov-title" class="bb-ov-title">✖ TIMES BLITZ</h1>
+        <p id="tb-ov-desc" class="bb-ov-desc">Type answers to vaporize falling products before they breach! Server-side Bayesian weights hunt down your slow &amp; shaky facts automatically.</p>
+
+        <div id="tb-ov-stats" class="bb-ov-stats" hidden>
+          <div class="bb-stat-box"><span class="bb-stat-k">SCORE</span><strong id="tb-st-score" class="bb-stat-v">0</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">RANK</span><strong id="tb-st-rank" class="bb-stat-v bb-rank">S</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">MAX COMBO</span><strong id="tb-st-combo" class="bb-stat-v">0×</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">AVG SPEED</span><strong id="tb-st-fast" class="bb-stat-v">—</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">ACCURACY</span><strong id="tb-st-acc" class="bb-stat-v">0%</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">BOSS / SNAP</span><strong id="tb-st-extra" class="bb-stat-v">0 / 0</strong></div>
+        </div>
+
+        <!-- Stage Selector (Stages 1-5 Classic + Stages 6-7 Extended) -->
+        <div class="tb-stage-head">
+          <span class="tb-stage-title">SELECT STAGE</span>
+          <label class="tb-free-lbl"><input id="tb-free-chk" type="checkbox" checked> Free Select</label>
+        </div>
+        <div id="tb-stage-grid" class="tb-stage-grid" role="group" aria-label="Select times table stage"></div>
+
+        <!-- Game Mode Selector -->
+        <div class="bb-ov-modes" role="group" aria-label="Select game mode">
+          <button id="tb-pick-blitz" class="bb-mode-chip is-on" type="button"><b>⚡ Blitz</b><small>3 Shields · Bosses</small></button>
+          <button id="tb-pick-rush" class="bb-mode-chip" type="button"><b>⏱ 60s Rush</b><small>Speed Sprint</small></button>
+          <button id="tb-pick-sniper" class="bb-mode-chip" type="button"><b>🎯 Sniper</b><small>Weak-Spot Drill</small></button>
+        </div>
+
+        <div class="bb-ov-actions">
+          <button id="tb-play-btn" class="bb-btn bb-btn-neon" type="button">▶ LAUNCH BLITZ</button>
+          <button id="tb-ov-heat-btn" class="bb-btn bb-btn-soft" type="button">🧠 Weak Spots</button>
+        </div>
+        <p class="bb-ov-keys">Desktop: type digits <b>0–9</b> (auto-fires on match!) · <b>Space</b> EMP · <b>Backspace</b> Clear · <b>H</b> Heatmap</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Live Answer Buffer Bar + Tactical EMP Pulse -->
+  <section class="bb-regbar" aria-label="Answer buffer and tactical actions">
+    <div class="bb-reg-readout">
+      <span class="bb-reg-tag">ANS</span>
+      <strong id="tb-ans-val" class="bb-reg-val">_</strong>
+      <span id="tb-weak-tag" class="tb-weak-tag">AUTO-LOCK</span>
+      <span id="tb-ans-hint" class="bb-reg-sum">Type digits — auto-fires on match!</span>
+    </div>
+    <div class="bb-reg-btns">
+      <button id="tb-emp-btn" class="bb-btn bb-btn-emp" type="button" title="Space: Vaporize lowest threat + pushback">⚡ EMP <span id="tb-emp-cnt">1</span></button>
+      <button id="tb-clr-btn" class="bb-btn bb-btn-soft" type="button" title="Backspace / C: Clear input">CLR</button>
+    </div>
+  </section>
+
+  <!-- Neon Arcade 0-9 Keypad Deck -->
+  <section id="tb-pad-deck" class="bb-deck tb-pad-deck" aria-label="Numeric answer keypad">
+    <div id="tb-pad-grid" class="tb-pad-grid">
+      <button class="tb-key" type="button" data-digit="1">1</button>
+      <button class="tb-key" type="button" data-digit="2">2</button>
+      <button class="tb-key" type="button" data-digit="3">3</button>
+      <button class="tb-key" type="button" data-digit="4">4</button>
+      <button class="tb-key" type="button" data-digit="5">5</button>
+      <button class="tb-key tb-key-act" type="button" data-act="back">⌫</button>
+      <button class="tb-key" type="button" data-digit="6">6</button>
+      <button class="tb-key" type="button" data-digit="7">7</button>
+      <button class="tb-key" type="button" data-digit="8">8</button>
+      <button class="tb-key" type="button" data-digit="9">9</button>
+      <button class="tb-key" type="button" data-digit="0">0</button>
+      <button class="tb-key tb-key-fire" type="button" data-act="fire">FIRE</button>
+    </div>
+  </section>
+
+  <!-- Compact Bottom Toolbar -->
+  <footer class="bb-footbar">
+    <div id="tb-weak-strip" class="tb-weak-strip" aria-label="Top Bayesian weak spots">
+      <span class="tb-weak-lbl">🧠 Weak spots:</span>
+      <span id="tb-weak-chips" class="tb-weak-chips">Play to calibrate…</span>
+    </div>
+    <div class="bb-foot-right">
+      <button id="tb-target-btn" class="bb-pill bb-pill-sm" type="button" title="Auto-fire on any falling equation or lock lowest">🎯 Any</button>
+      <button id="tb-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
+      <button id="tb-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
+    </div>
+  </footer>
+</div>
+
+<!-- Bayesian Mastery Heatmap Modal -->
+<div id="tb-modal" class="tb-modal" hidden role="dialog" aria-modal="true" aria-labelledby="tb-modal-title">
+  <div class="tb-modal-card">
+    <div class="tb-modal-head">
+      <div>
+        <h2 id="tb-modal-title" class="tb-modal-title">🧠 Bayesian Mastery Heatmap</h2>
+        <p id="tb-modal-sub" class="tb-modal-sub">Live Beta + BKT posterior weighted by response speed &amp; server-synced.</p>
+      </div>
+      <button id="tb-modal-close" class="bb-pill" type="button">✕ Close</button>
+    </div>
+
+    <div class="tb-modal-tabs">
+      <button id="tb-tab-12" class="bb-pill bb-pill-accent" type="button">1–12× Classic Grid</button>
+      <button id="tb-tab-20" class="bb-pill" type="button">13–20× Extended Grid</button>
+      <span id="tb-cell-inspect" class="tb-cell-inspect">Hover or tap any cell to inspect</span>
+    </div>
+
+    <div id="tb-heat-wrap" class="tb-heat-wrap"></div>
+
+    <div class="tb-modal-foot">
+      <div class="tb-legend">
+        <span class="tb-leg"><i class="tb-dot is-unseen"></i>Unseen</span>
+        <span class="tb-leg"><i class="tb-dot is-weak"></i>Weak (&lt;50%)</span>
+        <span class="tb-leg"><i class="tb-dot is-mid"></i>Shaky / Slow</span>
+        <span class="tb-leg"><i class="tb-dot is-good"></i>Strong</span>
+        <span class="tb-leg"><i class="tb-dot is-master"></i>Mastered (85%+)</span>
+      </div>
+      <div class="tb-modal-acts">
+        <button id="tb-drill-weak-btn" class="bb-btn bb-btn-neon" type="button">🎯 Drill Weak Spots Now</button>
+        <button id="tb-reset-bayes-btn" class="bb-btn bb-btn-soft" type="button">↺ Reset Weights</button>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

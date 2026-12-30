@@ -123,6 +123,12 @@ func main() {
 	// Admin-only user progression, decoded Bayesian weights & Skill Tree inspector
 	mux.HandleFunc("GET /api/admin/users", srv.handleAdminListUsers)
 	mux.HandleFunc("GET /api/admin/users/{id}/overview", srv.handleAdminUserOverview)
+	mux.HandleFunc("GET /api/admin/times/{id}", srv.handleAdminGetTimes)
+
+	// Bayesian Times Table Drill (server-stored Beta + BKT + latency weights)
+	mux.HandleFunc("GET /api/times/state", srv.handleGetTimesState)
+	mux.HandleFunc("POST /api/times/attempt", srv.handlePostTimesAttempt)
+	mux.HandleFunc("POST /api/times/reset", srv.handleResetTimesState)
 
 	// Generic multi-game leaderboards
 	mux.HandleFunc("POST /api/scores", srv.handlePostScore)
