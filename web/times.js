@@ -354,6 +354,9 @@ let runStartMs = 0;
 let rushLeftMs = 60000;
 let spawnTimerMs = 0;
 let nextBossAt = 10;
+let reliefMs = 0;
+let snapStreak = 0;
+let lastWave = 1;
 
 let inputBuf = '';
 let packets = [];       // falling equation packets
@@ -456,7 +459,72 @@ function recordAttempt(a, b, correct, rtMs, emp = false, bossClear = false) {
   renderWeakStrip();
 }
 
-// ---------- Bayesian Packet Selection (Thompson Sampling + Remediation) ----------
+// ---------- Progressive Wave & Device-Aware Pacing ----------
+function isMobileTouch() {
+  return window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
+}
+
+function getWaveProfile() {
+  const mobile = isMobileTouch();
+  const stageMastery = summarizeStageLocal(bayes, activeStage).mastery_pct;
+  // Blend run kills + existing Bayesian mastery so returning players ramp faster while fresh stages warm in gently
+  const progress = kills + Math.floor(stageMastery / 25);
+  const snapBoost = Math.min(6, snapStreak * 1.1);
+
+  if (gameMode === 'sniper') {
+    return {
+      wave: 1,
+      label: '🎯 SNIPER',
+      cls: '',
+      maxOnScreen: mobile ? 2 : 3,
+      baseVy: (mobile ? 12 : 15) + Math.min(8, kills * 0.25),
+      spawnMs: Math.max(1500, (mobile ? 2800 : 2400) - kills * 20),
+      maxB: 20,
+    };
+  }
+
+  let wave = 1, label = 'W1 · WARM', cls = '';
+  let maxOnScreen = 2, baseVy = 14, spawnMs = 3100, maxB = 6;
+
+  if (progress < 4) {
+    wave = 1; label = 'W1 · WARM'; cls = '';
+    maxOnScreen = mobile ? 2 : 2;
+    baseVy = 13 + progress * 0.9;
+    spawnMs = 3100 - progress * 120;
+    maxB = activeStage >= 6 ? 8 : 6;
+  } else if (progress < 10) {
+    wave = 2; label = 'W2 · FLOW'; cls = '';
+    maxOnScreen = mobile ? 2 : 3;
+    baseVy = 16.5 + (progress - 4) * 0.85;
+    spawnMs = 2600 - (progress - 4) * 95;
+    maxB = activeStage >= 6 ? 12 : 9;
+  } else if (progress < 20) {
+    wave = 3; label = 'W3 · HEAT'; cls = 'is-heat';
+    maxOnScreen = mobile ? 3 : 4;
+    baseVy = 21.5 + (progress - 10) * 0.65;
+    spawnMs = 2050 - (progress - 10) * 45;
+    maxB = 20;
+  } else {
+    wave = 4; label = 'W4 · OVERCLOCK'; cls = 'is-over';
+    maxOnScreen = mobile ? 4 : 5;
+    baseVy = Math.min(37, 28 + (progress - 20) * 0.45);
+    spawnMs = Math.max(1000, 1550 - (progress - 20) * 20);
+    maxB = 20;
+  }
+
+  baseVy += snapBoost * (mobile ? 0.55 : 0.85);
+  if (mobile) {
+    baseVy *= 0.82;
+    spawnMs += 360;
+  }
+  if (activeStage >= 6) {
+    baseVy *= 0.88;
+    spawnMs += 220;
+  }
+  return { wave, label, cls, maxOnScreen, baseVy, spawnMs, maxB };
+}
+
+// ---------- Bayesian Packet Selection (Thompson Sampling + Progressive Bands + Remediation) ----------
 function pickNextFact() {
   // 1. Check remediation queue first (recently missed facts come back in 2-3 spawns)
   for (let i = 0; i < remediation.length; i++) {
@@ -476,10 +544,13 @@ function pickNextFact() {
   let best = null;
   let bestScore = Infinity;
 
+  const prof = getWaveProfile();
   for (const [a, b] of sp.pairs) {
     const k = fkey(a, b);
     if (onScreen.has(k)) continue;
     const f = bayes.facts[k];
+    // Progressive micro-band inside stage: warm up on smaller multipliers first unless it's a known weak spot
+    if (b > prof.maxB && !(f && f.attempts > 0 && effectiveMastery(f, now) < 0.72)) continue;
     const alpha = f ? f.alpha : PRIOR_ALPHA;
     const beta = f ? f.beta : PRIOR_BETA;
     let draw = sampleBeta(alpha, beta);
@@ -514,8 +585,8 @@ function pickNextFact() {
 }
 
 function spawnPacket() {
-  const maxOnScreen = gameMode === 'sniper' ? 3 : (activeStage >= 6 ? 4 : 5);
-  if (packets.length >= maxOnScreen) return;
+  const prof = getWaveProfile();
+  if (packets.length >= prof.maxOnScreen) return;
   // Don't spawn regular packets on top of an active Boss
   if (packets.some((p) => p.boss)) return;
 
@@ -554,8 +625,8 @@ function spawnPacket() {
   const lane = freeLanes.length ? freeLanes[Math.floor(Math.random() * freeLanes.length)] : Math.floor(Math.random() * LANES);
   const laneW = FIELD_W / LANES;
 
-  const baseVy = gameMode === 'sniper' ? 20 : (24 + Math.min(24, kills * 0.45));
-  const speedMult = pick.kind === 'speed' ? 1.28 : (activeStage >= 6 ? 0.86 : 1.0);
+  const baseVy = prof.baseVy;
+  const speedMult = pick.kind === 'speed' ? 1.22 : (pick.kind === 'retry' ? 0.90 : 1.0);
 
   packets.push({
     id: Math.random(),
@@ -649,7 +720,14 @@ function destroyPacket(idx, viaLightning = false) {
 
   const snapLimit = (p.a > 12 || p.b > 12) ? 2600 : 1600;
   const isSnap = rtMs <= snapLimit;
-  if (isSnap) snaps++;
+  if (isSnap) { snaps++; snapStreak++; } else { snapStreak = Math.max(0, snapStreak - 1); }
+  const curWave = getWaveProfile();
+  if (curWave.wave > lastWave) {
+    lastWave = curWave.wave;
+    flashBanner = { text: curWave.label, sub: 'SPEED & POOL EXPANDED!', color: '#18E6FF', ttl: 1300 };
+  }
+  // Zero dead air: if you cleared the board, bring the next packet in briskly
+  if (packets.length === 0) spawnTimerMs = Math.min(spawnTimerMs, 340);
 
   const mult = Math.min(12, Math.max(1, combo));
   const weakBonus = (p.kind === 'weak' || p.kind === 'retry') ? 2 : 1;
@@ -781,6 +859,10 @@ function handleBreach(idx) {
   misses++;
   combo = 0;
   comboTimer = 0;
+  snapStreak = 0;
+  reliefMs = 3500;
+  spawnTimerMs = Math.max(spawnTimerMs, 1400);
+  for (const op of packets) op.y = Math.max(10, op.y - 28);
   shakeMs = 260;
   audio.breach();
   burstParticles(p.x, DANGER_Y, '#FF3B6B', 22);
@@ -825,8 +907,11 @@ function startRun() {
   rtCount = 0;
   runStartMs = performance.now();
   rushLeftMs = 60000;
-  spawnTimerMs = 250;
+  spawnTimerMs = 1800;
   nextBossAt = 10;
+  reliefMs = 0;
+  snapStreak = 0;
+  lastWave = 1;
   inputBuf = '';
   packets = [];
   remediation = [];
@@ -922,9 +1007,10 @@ function update(dt) {
     hyperPct = Math.round((hyperMs / 7000) * 100);
   }
 
-  const timeScale = hyperMs > 0 ? 0.45 : 1.0;
+  if (reliefMs > 0) reliefMs = Math.max(0, reliefMs - dt);
+  const timeScale = hyperMs > 0 ? 0.45 : (reliefMs > 0 ? 0.70 : 1.0);
   spawnTimerMs -= dt;
-  const spawnInterval = Math.max(900, (gameMode === 'sniper' ? 2300 : 2100) - kills * 18);
+  const spawnInterval = getWaveProfile().spawnMs;
   if (spawnTimerMs <= 0) {
     spawnPacket();
     spawnTimerMs = spawnInterval;
@@ -1182,6 +1268,12 @@ function updateHud() {
     ? `⚡ OVERDRIVE ACTIVE · ${(hyperMs / 1000).toFixed(1)}s`
     : `⚡ HYPERCLOCK · ${hyperPct}%`;
   $('tb-emp-cnt').textContent = String(empCount);
+  const wp = $('tb-wave-pill');
+  if (wp) {
+    const prof = getWaveProfile();
+    wp.textContent = reliefMs > 0 ? '🛡 RECOVERY' : prof.label;
+    wp.className = 'tb-wave-pill' + (prof.cls ? ' ' + prof.cls : '');
+  }
 }
 
 function renderStageGrid() {
