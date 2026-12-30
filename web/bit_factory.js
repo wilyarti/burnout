@@ -2732,7 +2732,26 @@
     player.char.root.visible = true;
     player.pos.set(reclaim.loader.pos.x + 2.6, 0, reclaim.loader.pos.z);
     player.char.root.position.copy(player.pos);
-    if (btnEjectMech) btnEjectMech.classList.remove('visible');
+    const eb = document.getElementById('btn-eject-mech');
+    if (eb) { eb.textContent = 'EJECT MECH [E]'; eb.classList.remove('active'); }
+    const ab = document.getElementById('btn-vehicle-action');
+    if (ab) ab.classList.remove('active');
+    sfxMuxClick();
+    updateHUD();
+  }
+
+  function ejectYardDozer() {
+    if (!reclaim.dozer || !reclaim.dozer.piloted) return;
+    reclaim.dozer.piloted = false;
+    reclaim.dozer.ejectCooldown = 1.6;
+    reclaim.dozer.loadResist = 0;
+    player.char.root.visible = true;
+    player.pos.set(reclaim.dozer.pos.x - 2.8, 0, reclaim.dozer.pos.z);
+    player.char.root.position.copy(player.pos);
+    const eb = document.getElementById('btn-eject-mech');
+    if (eb) { eb.textContent = 'EJECT MECH [E]'; eb.classList.remove('active'); }
+    const ab = document.getElementById('btn-vehicle-action');
+    if (ab) ab.classList.remove('active');
     sfxMuxClick();
     updateHUD();
   }
@@ -2741,6 +2760,7 @@
     if (titan.piloted) ejectTitan();
     else if (stacker.piloted) ejectStacker();
     else if (reclaim.loader && reclaim.loader.piloted) ejectYardLoader();
+    else if (reclaim.dozer && reclaim.dozer.piloted) ejectYardDozer();
     else if (mech.piloted) ejectMech();
   }
 
@@ -3703,6 +3723,7 @@
     romItems:    [],    // Blocks dumped onto the ROM Sort Pad for Robots/Forklifts/Drones to sort!
     romLabel:    null,
     loader:      null,  // Driveable Yard Wheel Loader (clears Dump Bin / Clogs -> Hopper or ROM Pad!)
+    dozer:       null,  // Driveable Yard Bulldozer (pushes & spreads heavy/light blocks out of Zero Bin!)
     pileItems: [],
     funnelQueue: [],
     lineItems: [],      // Blocks moving cell-by-cell on the 2D conveyor grid!
@@ -4246,26 +4267,37 @@
       'mech'
     );
 
-    // Enlarged Zero Bin & Unsorted Dump Bunker at West end of Row 2 (large enough to hold a real 3D physics pile!)
+    // Enlarged Drive-In Zero Bin & Unsorted Dump Bunker (open South steel ramp for Loader & Bulldozer!)
     const pitGroup = new THREE.Group();
     const pitFloor = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.24, 9.0), new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 0.95 }));
     pitFloor.position.y = 0.12;
     const wallMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48, metalness: 0.35 });
     const wallN = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.35, 0.45), wallMat);
     wallN.position.set(0, 0.68, -4.5); wallN.castShadow = true;
-    const wallS = wallN.clone(); wallS.position.z = 4.5;
+    // Open South drive-in entrance (5.8-wide doorway flanked by short wing walls + sloped steel ramp!)
+    const wallSL = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.35, 0.45), wallMat);
+    wallSL.position.set(-3.95, 0.68, 4.5); wallSL.castShadow = true;
+    const wallSR = wallSL.clone(); wallSR.position.x = 3.95;
+    const rampMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, metalness: 0.45 });
+    const pitRamp = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.16, 2.2), rampMat);
+    pitRamp.position.set(0, 0.08, 5.4);
+    pitRamp.rotation.x = 0.11;
+    const curbMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4, metalness: 0.35 });
+    const curbL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 2.2), curbMat);
+    curbL.position.set(-2.95, 0.16, 5.4);
+    const curbR = curbL.clone(); curbR.position.x = 2.95;
     const wallW = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.35, 9.4), wallMat);
     wallW.position.set(-4.7, 0.68, 0); wallW.castShadow = true;
-    // Low East lip so the Row 2 conveyor belt dumps cleanly over the rim into the bunker!
-    const wallE = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.52, 9.4), wallMat);
-    wallE.position.set(4.7, 0.26, 0);
-    pitGroup.add(pitFloor, wallN, wallS, wallW, wallE);
+    // Low East lip so the Row 2 conveyor belt dumps cleanly over the rim into the bunker (and Dozer can push over!)
+    const wallE = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 9.4), wallMat);
+    wallE.position.set(4.7, 0.21, 0);
+    pitGroup.add(pitFloor, wallN, wallSL, wallSR, pitRamp, curbL, curbR, wallW, wallE);
     pitGroup.position.set(reclaim.spoilBounds.cx, 0, reclaim.spoilBounds.cz);
     scene.add(pitGroup);
     reclaim.spoilLabel = createWorldLabel(
       new THREE.Vector3(reclaim.spoilBounds.cx, 4.2, reclaim.spoilBounds.cz - 4.6),
       'ZERO BIN & DUMP BUNKER (0 binned · 0 unsorted)',
-      'Zeros belong here! Non-zeros pile up & return via Crane!',
+      'Drive Loader or Dozer in via South Ramp! [SPACE] Scoop / Shove',
       'portal'
     );
 
@@ -4371,35 +4403,114 @@
         w.position.set(wx, wy, wz);
         lg.add(w);
       });
-      // Front lift arms + wide scoop bucket
-      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 1.7), dMat);
-      armL.position.set(-0.78, 1.05, 1.35);
-      lg.add(armL);
-      const armR = armL.clone(); armR.position.x = 0.78; lg.add(armR);
-      const bucket = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.95, 1.25), bMat);
-      bucket.position.set(0, 0.95, 2.25);
-      lg.add(bucket);
+      // Animated hydraulic lift arms + wide scoop bucket pivot
+      const bucketPivot = new THREE.Group();
+      bucketPivot.position.set(0, 1.05, 0.75);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, 1.65), dMat);
+      armL.position.set(-0.78, 0, 0.65);
+      bucketPivot.add(armL);
+      const armR = armL.clone(); armR.position.x = 0.78; bucketPivot.add(armR);
+      const bucket = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.95, 1.35), bMat);
+      bucket.position.set(0, -0.08, 1.55);
+      bucketPivot.add(bucket);
+      const lip = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.14, 0.35), yMat);
+      lip.position.set(0, -0.48, 2.22);
+      bucketPivot.add(lip);
+      lg.add(bucketPivot);
 
-      const parkPos = new THREE.Vector3(reclaim.spoilBounds.cx + 1.5, 0, reclaim.spoilBounds.cz + 6.8);
+      const parkPos = new THREE.Vector3(reclaim.spoilBounds.cx + 2.4, 0, reclaim.spoilBounds.cz + 8.4);
       lg.position.copy(parkPos);
       scene.add(lg);
       const lLbl = createWorldLabel(
         new THREE.Vector3(parkPos.x, 3.6, parkPos.z),
-        '🚜 WHEEL LOADER (0/8)',
-        'Walk up to drive! Scoop Dump Bin -> Hopper or ROM',
+        '🚜 WHEEL LOADER (0/12)',
+        'Drive into Zero Bin to auto-scoop · [SPACE] Power Scoop / Dump',
         'mech'
       );
       reclaim.loader = {
         root: lg,
+        bucketPivot,
         pos: parkPos.clone(),
-        rotY: Math.PI * 0.5,
+        rotY: Math.PI,
         piloted: false,
         ejectCooldown: 0,
         scoopCooldown: 0,
         dumpCooldown: 0,
+        scoopAnim: 0,
+        dumpAnim: 0,
         carry: [],
-        cap: 8,
+        cap: 12,
         label: lLbl,
+      };
+    }
+
+    // DRIVEABLE YARD BULLDOZER (plows, pushes & spreads heavy/light blocks out of the Zero Bin across the yard!)
+    {
+      const dg = new THREE.Group();
+      const catMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.38, metalness: 0.32 });
+      const trkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, metalness: 0.45 });
+      const bldMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.42, metalness: 0.72 });
+      const hazMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.4, metalness: 0.3 });
+      // Twin heavy crawler tracks
+      const trkL = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.88, 3.2), trkMat);
+      trkL.position.set(-1.18, 0.44, -0.15);
+      dg.add(trkL);
+      const trkR = trkL.clone(); trkR.position.x = 1.18; dg.add(trkR);
+      // Heavy engine hood + chassis
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.12, 2.7), catMat);
+      hull.position.set(0, 1.05, -0.15);
+      dg.add(hull);
+      // Exhaust stack
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1.1, 8), trkMat);
+      stack.position.set(0.55, 2.0, 0.45);
+      dg.add(stack);
+      // ROPS roll-cage cab
+      const cabRoof = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.18, 1.55), catMat);
+      cabRoof.position.set(0, 2.62, -0.65);
+      dg.add(cabRoof);
+      const postGeo = new THREE.BoxGeometry(0.14, 1.12, 0.14);
+      [[-0.76, 2.02, -1.32], [0.76, 2.02, -1.32], [-0.76, 2.02, 0.02], [0.76, 2.02, 0.02]].forEach(([px, py, pz]) => {
+        const p = new THREE.Mesh(postGeo, trkMat);
+        p.position.set(px, py, pz);
+        dg.add(p);
+      });
+      // Twin push arms + wide curved steel bulldozer blade
+      const bladeGroup = new THREE.Group();
+      bladeGroup.position.set(0, 0, 0);
+      const pushL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 1.6), trkMat);
+      pushL.position.set(-1.12, 0.55, 1.45);
+      bladeGroup.add(pushL);
+      const pushR = pushL.clone(); pushR.position.x = 1.12; bladeGroup.add(pushR);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.25, 0.34), bldMat);
+      blade.position.set(0, 0.72, 2.25);
+      blade.rotation.x = -0.18;
+      bladeGroup.add(blade);
+      const tipL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.22, 0.55), hazMat);
+      tipL.position.set(-2.05, 0.72, 2.38);
+      bladeGroup.add(tipL);
+      const tipR = tipL.clone(); tipR.position.x = 2.05; bladeGroup.add(tipR);
+      dg.add(bladeGroup);
+
+      const dozerPark = new THREE.Vector3(reclaim.spoilBounds.cx - 2.6, 0, reclaim.spoilBounds.cz + 8.4);
+      dg.position.copy(dozerPark);
+      scene.add(dg);
+      const dLbl = createWorldLabel(
+        new THREE.Vector3(dozerPark.x, 3.6, dozerPark.z),
+        '🚧 BULLDOZER',
+        'Walk up to drive! Push & spread blocks out of Zero Bin · [SPACE] Shove',
+        'mech'
+      );
+      reclaim.dozer = {
+        root: dg,
+        bladeGroup,
+        pos: dozerPark.clone(),
+        rotY: Math.PI,
+        piloted: false,
+        ejectCooldown: 0,
+        shoveCooldown: 0,
+        shoveAnim: 0,
+        loadResist: 0,
+        label: dLbl,
       };
     }
 
@@ -5419,7 +5530,7 @@
 
     const isl = currentIsland();
     stageBadgeEl.textContent = isl.badge;
-    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : (reclaim.loader && reclaim.loader.piloted) ? `${isl.name} [LOADER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
+    stageNameEl.textContent = titan.piloted ? `${isl.name} [TITAN]` : stacker.piloted ? `${isl.name} [STACKER]` : (reclaim.loader && reclaim.loader.piloted) ? `${isl.name} [LOADER]` : (reclaim.dozer && reclaim.dozer.piloted) ? `${isl.name} [DOZER]` : mech.piloted ? `${isl.name} [MECH]` : isl.name;
     if (btnYardShop) btnYardShop.hidden = !ISLANDS[9].unlocked;
     const m = globalMult();
     multValEl.textContent = `×${m % 1 === 0 ? m.toFixed(1) : m.toFixed(2)}`;
@@ -5541,6 +5652,8 @@
   stageBackdrop.addEventListener('click', (e) => { if (e.target === stageBackdrop) stageBackdrop.classList.remove('open'); });
 
   document.getElementById('btn-eject-mech').addEventListener('click', () => { ensureAudio(); ejectActiveVehicle(); });
+  const btnVehAct = document.getElementById('btn-vehicle-action');
+  if (btnVehAct) btnVehAct.addEventListener('click', () => { ensureAudio(); triggerYardVehicleAction(); });
 
   const btnMute = document.getElementById('btn-mute');
   btnMute.addEventListener('click', () => {
@@ -5555,7 +5668,11 @@
   window.addEventListener('keydown', (e) => {
     keys[e.code] = true;
     ensureAudio();
-    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted || (reclaim.loader && reclaim.loader.piloted))) ejectActiveVehicle();
+    if (e.code === 'KeyE' && (mech.piloted || titan.piloted || stacker.piloted || (reclaim.loader && reclaim.loader.piloted) || (reclaim.dozer && reclaim.dozer.piloted))) ejectActiveVehicle();
+    if (e.code === 'Space' && !buildMode.active && ((reclaim.loader && reclaim.loader.piloted) || (reclaim.dozer && reclaim.dozer.piloted))) {
+      e.preventDefault();
+      triggerYardVehicleAction();
+    }
     if (e.code === 'KeyV' && buildMode.active && btnInspectTool) btnInspectTool.click();
     if (e.code === 'KeyR' && buildMode.active && btnRotateTool) btnRotateTool.click();
     if (e.code === 'KeyF' && buildMode.active) {
@@ -5779,6 +5896,8 @@
     if (stacker.piloted) return 1.38;
     if (titan.piloted) return 1.05;
     if (mech.piloted) return 1.12;
+    if (reclaim.dozer && reclaim.dozer.piloted) return Math.max(0.36, 0.94 - (reclaim.dozer.loadResist || 0) * 0.58);
+    if (reclaim.loader && reclaim.loader.piloted) return Math.max(0.74, 1.14 - reclaim.loader.carry.length * 0.024);
     let heavy = 0;
     for (const it of player.stack) {
       const w = BIT_DEF[it.kind].weight || 1;
@@ -6112,16 +6231,36 @@
         }
       }
 
-      // Driveable Wheel Loader boarding (walk up to cab!)
+      // Driveable Wheel Loader & Bulldozer boarding (walk up to cab!)
       const ld = reclaim.loader;
+      const dz = reclaim.dozer;
+      const inAnyVeh = mech.piloted || titan.piloted || stacker.piloted || (ld && ld.piloted) || (dz && dz.piloted);
       if (ld) {
         ld.ejectCooldown = Math.max(0, ld.ejectCooldown - dt);
-        if (!ld.piloted && !mech.piloted && !titan.piloted && !stacker.piloted && !buildMode.active && ld.ejectCooldown <= 0 && dist2D(actor.pos, ld.pos) < 2.6) {
+        if (!inAnyVeh && !buildMode.active && ld.ejectCooldown <= 0 && dist2D(actor.pos, ld.pos) < 2.6) {
           ld.piloted = true;
           player.char.root.visible = false;
-          if (btnEjectMech) { btnEjectMech.textContent = 'EJECT LOADER [E]'; btnEjectMech.classList.add('visible'); }
+          const eb = document.getElementById('btn-eject-mech');
+          if (eb) { eb.textContent = 'EJECT LOADER [E]'; eb.classList.add('active'); }
+          const ab = document.getElementById('btn-vehicle-action');
+          if (ab) { ab.textContent = `🚜 SCOOP BUCKET (${ld.carry.length}/${ld.cap}) [SPACE]`; ab.classList.add('active'); }
           sfxUnlock();
-          spawnFloatText(new THREE.Vector3(ld.pos.x, 3.6, ld.pos.z), '🚜 WHEEL LOADER BOARDED! [E] TO EXIT', '#facc15');
+          spawnFloatText(new THREE.Vector3(ld.pos.x, 3.6, ld.pos.z), '🚜 WHEEL LOADER BOARDED! [SPACE] SCOOP · [E] EXIT', '#facc15');
+          updateHUD();
+        }
+      }
+      if (dz) {
+        dz.ejectCooldown = Math.max(0, dz.ejectCooldown - dt);
+        const stillFree = !(ld && ld.piloted) && !inAnyVeh;
+        if (stillFree && !buildMode.active && dz.ejectCooldown <= 0 && dist2D(actor.pos, dz.pos) < 2.6) {
+          dz.piloted = true;
+          player.char.root.visible = false;
+          const eb = document.getElementById('btn-eject-mech');
+          if (eb) { eb.textContent = 'EJECT DOZER [E]'; eb.classList.add('active'); }
+          const ab = document.getElementById('btn-vehicle-action');
+          if (ab) { ab.textContent = '🚧 BLADE SHOVE [SPACE]'; ab.classList.add('active'); }
+          sfxUnlock();
+          spawnFloatText(new THREE.Vector3(dz.pos.x, 3.6, dz.pos.z), '🚧 BULLDOZER BOARDED! [SPACE] SHOVE · [E] EXIT', '#facc15');
           updateHUD();
         }
       }
@@ -7701,11 +7840,14 @@
     startP.y = Math.max(startP.y, 1.35);
     spoilMesh.position.copy(startP);
     scene.add(spoilMesh);
+    const spMass = blockPhysicsMass(kind);
     const spEntry = {
       kind,
+      mass: spMass,
+      escaped: false,
       mesh: spoilMesh,
       pos: startP,
-      vel: new THREE.Vector3(-4.2 - Math.random() * 2.8, 2.2 + Math.random() * 1.4, (Math.random() - 0.5) * 4.4),
+      vel: new THREE.Vector3((-3.6 - Math.random() * 2.4) / Math.pow(spMass, 0.25), 2.1 + Math.random() * 1.2, (Math.random() - 0.5) * 4.0),
       rot: new THREE.Vector3(Math.random() * 0.4, Math.random() * Math.PI * 2, Math.random() * 0.4),
       angVel: new THREE.Vector3((Math.random() - 0.5) * 5.0, (Math.random() - 0.5) * 4.0, (Math.random() - 0.5) * 5.0),
       settled: false,
@@ -7722,14 +7864,47 @@
     if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
   }
 
-  function wakeSpoilBlocksNear(px, pz, py) {
+  function blockPhysicsMass(kind) {
+    const def = BIT_DEF[kind];
+    const n = Math.max(1, (def && def.num) || 1);
+    // Higher numbers are physically heavier and harder to push: 1 -> 1.0, 8 -> 3.16, 64 -> 5.32, 255 -> 6.76, 1024 -> 8.20
+    return 1.0 + Math.log2(n) * 0.72;
+  }
+
+  function wakeSpoilBlocksNear(px, pz, py, radius = 2.0) {
     for (const b of reclaim.spoilItems) {
       if (!b.settled) continue;
-      if (Math.abs(b.pos.x - px) < 1.8 && Math.abs(b.pos.z - pz) < 1.8 && b.pos.y >= py - 0.3) {
+      if (Math.abs(b.pos.x - px) < radius && Math.abs(b.pos.z - pz) < radius && b.pos.y >= py - 0.5) {
         b.settled = false;
         b.sleepT = 0;
       }
     }
+  }
+
+  function spawnLooseYardBlock(kind, pos, vel) {
+    const mesh = createBitMesh(kind);
+    mesh.position.copy(pos);
+    scene.add(mesh);
+    const spEntry = {
+      kind,
+      mass: blockPhysicsMass(kind),
+      escaped: true,
+      mesh,
+      pos: pos.clone(),
+      vel: vel ? vel.clone() : new THREE.Vector3((Math.random() - 0.5) * 3.0, 1.4, (Math.random() - 0.5) * 3.0),
+      rot: new THREE.Vector3(Math.random() * 0.4, Math.random() * Math.PI * 2, Math.random() * 0.4),
+      angVel: new THREE.Vector3((Math.random() - 0.5) * 4.5, (Math.random() - 0.5) * 4.0, (Math.random() - 0.5) * 4.5),
+      settled: false,
+      sleepT: 0,
+      age: 0.6,
+      ready: true,
+    };
+    reclaim.spoilItems.push(spEntry);
+    if (reclaim.spoilItems.length > 180) {
+      const oldest = reclaim.spoilItems.shift();
+      if (oldest && oldest.mesh) scene.remove(oldest.mesh);
+    }
+    return spEntry;
   }
 
   function updateSpoilPitPhysics(dt) {
@@ -7739,13 +7914,21 @@
     const stepDt = Math.min(dt, 0.04);
     const minDist = 0.88;
     const minDistSq = minDist * minDist;
+    const minX = sb.cx - sb.halfX, maxX = sb.cx + sb.halfX;
+    const minZ = sb.cz - sb.halfZ, maxZ = sb.cz + sb.halfZ;
+    const yardMinX = bonusIsland.cx - bonusIsland.w * 0.5 + 1.8;
+    const yardMaxX = bonusIsland.cx + bonusIsland.w * 0.5 - 1.8;
+    const yardMinZ = bonusIsland.cz - bonusIsland.d * 0.5 + 1.8;
+    const yardMaxZ = bonusIsland.cz + bonusIsland.d * 0.5 - 1.8;
 
-    for (let i = 0; i < items.length; i++) {
+    for (let i = items.length - 1; i >= 0; i--) {
       const a = items[i];
+      if (!a.mass) a.mass = blockPhysicsMass(a.kind);
       a.age += stepDt;
       if (a.age > 0.55) a.ready = true;
       if (a.settled) continue;
 
+      const invA = 1.0 / a.mass;
       // Gravity + integration
       a.vel.y -= 22.0 * stepDt;
       a.pos.x += a.vel.x * stepDt;
@@ -7757,32 +7940,76 @@
       a.rot.z += a.angVel.z * stepDt;
 
       let supported = false;
-      // Floor collision
+      // Floor collision with mass-scaled friction (heavy numbers grip harder & stop sooner; light numbers skid further!)
       if (a.pos.y <= sb.floorY) {
         a.pos.y = sb.floorY;
-        if (a.vel.y < -1.2) a.vel.y = -a.vel.y * 0.16;
+        if (a.vel.y < -1.2) a.vel.y = -a.vel.y * 0.14;
         else a.vel.y = 0;
-        a.vel.x *= 0.80;
-        a.vel.z *= 0.80;
-        a.angVel.multiplyScalar(0.72);
-        // Settle slightly flatter on floor
-        a.rot.x *= 0.85;
-        a.rot.z *= 0.85;
+        const floorDrag = Math.max(0.68, 0.90 - (a.mass - 1.0) * 0.028);
+        a.vel.x *= floorDrag;
+        a.vel.z *= floorDrag;
+        a.angVel.multiplyScalar(0.74);
+        a.rot.x *= 0.84;
+        a.rot.z *= 0.84;
         supported = true;
       }
 
-      // Bunker containment walls (blocks stay neatly inside the enlarged pit!)
-      const minX = sb.cx - sb.halfX, maxX = sb.cx + sb.halfX;
-      const minZ = sb.cz - sb.halfZ, maxZ = sb.cz + sb.halfZ;
-      if (a.pos.x < minX) { a.pos.x = minX; a.vel.x = Math.abs(a.vel.x) * 0.25; }
-      else if (a.pos.x > maxX && a.age > 0.28) { a.pos.x = maxX; a.vel.x = -Math.abs(a.vel.x) * 0.25; }
-      if (a.pos.z < minZ) { a.pos.z = minZ; a.vel.z = Math.abs(a.vel.z) * 0.25; }
-      else if (a.pos.z > maxZ) { a.pos.z = maxZ; a.vel.z = -Math.abs(a.vel.z) * 0.25; }
+      // Bunker walls: North, West, and South corner wing walls contain blocks; South ramp doorway (|x-cx| < 2.95) is WIDE OPEN!
+      if (!a.escaped) {
+        if (a.pos.x < minX) { a.pos.x = minX; a.vel.x = Math.abs(a.vel.x) * 0.22; }
+        else if (a.pos.x > maxX && a.age > 0.28) {
+          // Low East lip: strong push can shove blocks over onto the yard floor!
+          if (a.vel.x > 4.2 || a.pos.y > sb.floorY + 0.35) {
+            a.escaped = true;
+          } else {
+            a.pos.x = maxX; a.vel.x = -Math.abs(a.vel.x) * 0.22;
+          }
+        }
+        if (a.pos.z < minZ) { a.pos.z = minZ; a.vel.z = Math.abs(a.vel.z) * 0.22; }
+        else if (a.pos.z > maxZ) {
+          if (Math.abs(a.pos.x - sb.cx) <= 2.95) {
+            // Rolled or pushed cleanly out the open South drive-in ramp!
+            if (a.pos.z > maxZ + 0.2) a.escaped = true;
+          } else {
+            a.pos.z = maxZ; a.vel.z = -Math.abs(a.vel.z) * 0.22;
+          }
+        }
+      } else {
+        // Free on Sorting Yard floor! Keep within Sorting Yard island boundaries
+        if (a.pos.x < yardMinX) { a.pos.x = yardMinX; a.vel.x = Math.abs(a.vel.x) * 0.25; }
+        else if (a.pos.x > yardMaxX) { a.pos.x = yardMaxX; a.vel.x = -Math.abs(a.vel.x) * 0.25; }
+        if (a.pos.z < yardMinZ) { a.pos.z = yardMinZ; a.vel.z = Math.abs(a.vel.z) * 0.25; }
+        else if (a.pos.z > yardMaxZ) { a.pos.z = yardMaxZ; a.vel.z = -Math.abs(a.vel.z) * 0.25; }
 
-      // Block-on-block rigid stacking + angle-of-repose avalanche tumbling!
+        // If bulldozed onto a ground conveyor belt cell, smoothly feed it onto the conveyor!
+        if (a.pos.y <= sb.floorY + 0.45 && Math.hypot(a.vel.x, a.vel.z) > 0.35) {
+          const gc = Math.round((a.pos.x - GRID_X0) / GRID_CELL);
+          const gr = Math.round((a.pos.z - GRID_Z0) / GRID_CELL);
+          if (gc >= 1 && gc < GRID_COLS - 1 && gr >= 0 && gr < GRID_ROWS) {
+            const tile = reclaim.gridTiles.get(gridKey(gc, gr));
+            if (tile && tile.type !== 'ramp_up' && tile.type !== 'ramp_dn') {
+              const occupied = reclaim.lineItems.some((li) => !li.elevated && li.col === gc && li.row === gr);
+              if (!occupied) {
+                const wp = cellWorldPos(gc, gr);
+                const bm = createBitMesh(a.kind);
+                bm.position.set(wp.x, 0.72, wp.z);
+                scene.add(bm);
+                reclaim.lineItems.push({ kind: a.kind, col: gc, row: gr, prevCol: gc, prevRow: gr, elevated: false, t: 0.4, mesh: bm });
+                if (a.mesh) scene.remove(a.mesh);
+                items.splice(i, 1);
+                if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+                continue;
+              }
+            }
+          }
+        }
+      }
+
+      // Mass-weighted rigid-body collisions, push-chain propagation & angle-of-repose lumping/spreading!
       for (let j = 0; j < items.length; j++) {
         if (i === j) continue;
         const b = items[j];
+        if (!b.mass) b.mass = blockPhysicsMass(b.kind);
         const dx = a.pos.x - b.pos.x;
         const dy = a.pos.y - b.pos.y;
         const dz = a.pos.z - b.pos.z;
@@ -7791,44 +8018,76 @@
         const dist = Math.sqrt(dSq);
         const overlap = minDist - dist;
         const nx = dx / dist, ny = dy / dist, nz = dz / dist;
+        const invB = 1.0 / b.mass;
+        const invSum = invA + invB;
 
-        // Separate blocks
+        const rvx = a.vel.x - b.vel.x;
+        const rvy = a.vel.y - b.vel.y;
+        const rvz = a.vel.z - b.vel.z;
+        const vn = rvx * nx + rvy * ny + rvz * nz;
+
+        // Wake resting blocks when struck by moving blocks so pushes cascade realistically through a pile!
+        if (b.settled && vn < -0.35) {
+          b.settled = false;
+          b.sleepT = 0;
+        }
+
+        // Mass-weighted position separation (heavy blocks barely budge when hit by light blocks!)
         if (b.settled) {
           a.pos.x += nx * overlap;
           a.pos.y += ny * overlap;
           a.pos.z += nz * overlap;
         } else {
-          a.pos.x += nx * overlap * 0.55;
-          a.pos.y += ny * overlap * 0.55;
-          a.pos.z += nz * overlap * 0.55;
-          b.pos.x -= nx * overlap * 0.45;
-          b.pos.y -= ny * overlap * 0.45;
-          b.pos.z -= nz * overlap * 0.45;
+          const shareA = invA / invSum;
+          const shareB = invB / invSum;
+          a.pos.x += nx * overlap * shareA;
+          a.pos.y += ny * overlap * shareA;
+          a.pos.z += nz * overlap * shareA;
+          b.pos.x -= nx * overlap * shareB;
+          b.pos.y -= ny * overlap * shareB;
+          b.pos.z -= nz * overlap * shareB;
         }
 
-        // Landing on top of another block: support + natural downhill slide/tumble if off-center!
+        // Landing on top of another block: support + mass-dependent avalanche lumping & base spreading!
         if (ny > 0.28) {
           supported = true;
           if (a.vel.y < 0) a.vel.y *= -0.10;
           const hDist = Math.hypot(dx, dz);
-          if (hDist > 0.16 && hDist < 0.85) {
-            // Slide down the mound slope so blocks naturally form a wide conical pile!
-            const slide = 6.2 * stepDt;
-            a.vel.x += (dx / hDist) * slide;
-            a.vel.z += (dz / hDist) * slide;
-            a.angVel.x += (dz / hDist) * 2.2 * stepDt;
-            a.angVel.z -= (dx / hDist) * 2.2 * stepDt;
+          if (hDist > 0.14 && hDist < 0.86) {
+            // Light blocks slide off and spread wide; heavy numbers form steeper stubborn lumps!
+            const slideA = (6.8 / Math.sqrt(a.mass)) * stepDt;
+            const sNx = dx / hDist, sNz = dz / hDist;
+            a.vel.x += sNx * slideA;
+            a.vel.z += sNz * slideA;
+            a.angVel.x += sNz * 2.2 * stepDt;
+            a.angVel.z -= sNx * 2.2 * stepDt;
+            // Subtle outward base spread reaction on supporting block if lighter
+            if (!b.settled) {
+              const reactB = (2.2 * (a.mass / (a.mass + b.mass)) / Math.sqrt(b.mass)) * stepDt;
+              b.vel.x -= sNx * reactB;
+              b.vel.z -= sNz * reactB;
+            }
           } else {
             a.vel.x *= 0.84;
             a.vel.z *= 0.84;
             a.angVel.multiplyScalar(0.76);
           }
-        } else {
-          // Lateral push
-          const vn = a.vel.x * nx + a.vel.y * ny + a.vel.z * nz;
-          if (vn < 0) {
-            a.vel.x -= 1.15 * vn * nx;
-            a.vel.z -= 1.15 * vn * nz;
+        } else if (vn < 0) {
+          // Mass-weighted lateral momentum transfer + slight lateral fanning so piles spread out when pushed!
+          const restitution = 0.20;
+          const jImp = -(1 + restitution) * vn / invSum;
+          a.vel.x += jImp * invA * nx;
+          a.vel.z += jImp * invA * nz;
+          if (!b.settled) {
+            b.vel.x -= jImp * invB * nx;
+            b.vel.z -= jImp * invB * nz;
+            // Gentle tangential scatter when plowing into a lump
+            const tx = -nz, tz = nx;
+            const sideSign = ((i + j) % 2 === 0) ? 1 : -1;
+            const fan = Math.min(2.2, Math.abs(vn) * 0.24) * invB * sideSign;
+            b.vel.x += tx * fan;
+            b.vel.z += tz * fan;
+            b.angVel.y += sideSign * 1.4 * invB;
           }
         }
       }
@@ -7838,7 +8097,7 @@
       a.mesh.rotation.set(a.rot.x, a.rot.y, a.rot.z);
 
       const speed = Math.hypot(a.vel.x, a.vel.y, a.vel.z);
-      if (supported && speed < 0.26) {
+      if (supported && speed < 0.24) {
         a.sleepT += stepDt;
         if (a.sleepT >= 0.35) {
           a.settled = true;
@@ -7951,6 +8210,139 @@
       if (other.col === col && other.row === row && (other.stalled || other.progress < 0.42)) return true;
     }
     return false;
+  }
+
+  function triggerYardVehicleAction() {
+    // 1. Wheel Loader: Power Dump (if near Hopper/ROM with cargo) OR Power Scoop (up to 4 nearby blocks at once!)
+    const ld = reclaim.loader;
+    if (ld && ld.piloted) {
+      const bx = ld.pos.x + Math.sin(ld.rotY) * 2.3;
+      const bz = ld.pos.z + Math.cos(ld.rotY) * 2.3;
+      const bucketPt = { x: bx, z: bz };
+      const nearHopper = dist2D(ld.pos, reclaim.funnelPos) < 5.6 || dist2D(bucketPt, reclaim.funnelPos) < 5.2;
+      const nearRom = dist2D(ld.pos, reclaim.romPos) < 5.2 || dist2D(bucketPt, reclaim.romPos) < 4.8;
+      if (ld.carry.length > 0 && (nearHopper || nearRom)) {
+        let dumped = 0;
+        while (ld.carry.length > 0 && dumped < 6) {
+          const item = ld.carry.pop();
+          if (item.mesh) scene.remove(item.mesh);
+          if (nearHopper) {
+            reclaim.funnelQueue.push(item.kind);
+          } else {
+            pushToRomPad(item.kind, new THREE.Vector3(bx, 1.4, bz));
+            coopSend({ kind: 'rom_push', itemKind: item.kind });
+          }
+          dumped++;
+        }
+        ld.dumpAnim = 1.0;
+        ld.dumpCooldown = 0.22;
+        sfxDrop(nearHopper ? reclaim.funnelPos : reclaim.romPos);
+        spawnFloatText(new THREE.Vector3(bx, 3.0, bz), `⬇️ DUMPED ${dumped} BLOCK${dumped > 1 ? 'S' : ''}!`, '#38bdf8');
+        return;
+      }
+      // Power Scoop!
+      ld.scoopAnim = 1.0;
+      let scooped = 0;
+      while (ld.carry.length < ld.cap && scooped < 4) {
+        // Prefer closest spoil/yard block within 6.2 units of bucket
+        let bestIdx = -1, bestD = 6.2;
+        for (let si = 0; si < reclaim.spoilItems.length; si++) {
+          const it = reclaim.spoilItems[si];
+          const d = Math.hypot(it.pos.x - bx, it.pos.z - bz);
+          if (d < bestD) { bestD = d; bestIdx = si; }
+        }
+        if (bestIdx >= 0) {
+          const picked = reclaim.spoilItems.splice(bestIdx, 1)[0];
+          if (picked.mesh) scene.remove(picked.mesh);
+          wakeSpoilBlocksNear(picked.pos.x, picked.pos.z, picked.pos.y, 2.8);
+          const cm = createBitMesh(picked.kind);
+          scene.add(cm);
+          ld.carry.push({ kind: picked.kind, mesh: cm });
+          scooped++;
+          continue;
+        }
+        // Fallback: scoop from any nearby Clog Pile within 5.2 units
+        let gotClog = false;
+        for (const pile of reclaim.clogPiles.values()) {
+          if (pile.items.length > 0 && (dist2D(bucketPt, pile.pos) < 5.2 || dist2D(ld.pos, pile.pos) < 4.8)) {
+            const popped = popFromClogPile(pile);
+            if (popped) {
+              const cm = createBitMesh(popped.kind);
+              scene.add(cm);
+              ld.carry.push({ kind: popped.kind, mesh: cm });
+              scooped++;
+              gotClog = true;
+              break;
+            }
+          }
+        }
+        if (!gotClog) break;
+      }
+      if (scooped > 0) {
+        ld.scoopCooldown = 0.2;
+        if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+        sfxPickup(ld.carry.length, ld.pos);
+        spawnFloatText(new THREE.Vector3(bx, 3.0, bz), `🚜 SCOOPED +${scooped} (${ld.carry.length}/${ld.cap})`, '#facc15');
+      } else if (ld.carry.length >= ld.cap) {
+        spawnFloatText(new THREE.Vector3(bx, 3.0, bz), 'BUCKET FULL! DRIVE TO HOPPER OR ROM PAD', '#fb923c');
+      } else {
+        sfxMuxClick();
+        spawnFloatText(new THREE.Vector3(bx, 2.8, bz), 'DRIVE CLOSER TO ZERO BIN OR PILE TO SCOOP', '#94a3b8');
+      }
+      return;
+    }
+
+    // 2. Bulldozer: Hydraulic Blade Shove! Blasts & fans out blocks in front of the blade (higher numbers resist more!)
+    const dz = reclaim.dozer;
+    if (dz && dz.piloted) {
+      if (dz.shoveCooldown > 0) return;
+      dz.shoveCooldown = 0.42;
+      dz.shoveAnim = 1.0;
+      const fx = Math.sin(dz.rotY), fz = Math.cos(dz.rotY);
+      const rx = Math.cos(dz.rotY), rz = -Math.sin(dz.rotY);
+      let shoved = 0;
+      for (let si = 0; si < reclaim.spoilItems.length; si++) {
+        const b = reclaim.spoilItems[si];
+        const dx = b.pos.x - dz.pos.x;
+        const dzp = b.pos.z - dz.pos.z;
+        const fwd = dx * fx + dzp * fz;
+        const lat = dx * rx + dzp * rz;
+        if (fwd > 0.2 && fwd < 6.4 && Math.abs(lat) < 3.4) {
+          if (!b.mass) b.mass = blockPhysicsMass(b.kind);
+          b.settled = false;
+          b.sleepT = 0;
+          b.ready = true;
+          const ps = 1.0 / Math.pow(b.mass, 0.80);
+          const latSign = lat >= 0 ? 1 : -1;
+          const spread = (2.8 + Math.abs(lat) * 1.35) * ps * latSign;
+          b.vel.x += (fx * 15.5 * ps) + rx * spread;
+          b.vel.z += (fz * 15.5 * ps) + rz * spread;
+          b.vel.y = Math.max(b.vel.y, (2.2 + Math.random() * 1.5) * ps);
+          b.angVel.set((Math.random() - 0.5) * 6 * ps, latSign * 5 * ps, (Math.random() - 0.5) * 6 * ps);
+          shoved++;
+        }
+      }
+      // Also burst up to 5 blocks from any Clog Pile right in front of the blade
+      const bladePt = { x: dz.pos.x + fx * 2.5, z: dz.pos.z + fz * 2.5 };
+      for (const pile of reclaim.clogPiles.values()) {
+        if (pile.items.length > 0 && dist2D(bladePt, pile.pos) < 4.5) {
+          for (let k = 0; k < 5 && pile.items.length > 0; k++) {
+            const popped = popFromClogPile(pile);
+            if (!popped) break;
+            const ps = 1.0 / Math.pow(blockPhysicsMass(popped.kind), 0.80);
+            const side = (Math.random() - 0.5) * 6.0;
+            spawnLooseYardBlock(
+              popped.kind,
+              new THREE.Vector3(pile.pos.x + fx * 0.9, 1.0, pile.pos.z + fz * 0.9),
+              new THREE.Vector3((fx * 12.0 + rx * side) * ps, 2.8 * ps, (fz * 12.0 + rz * side) * ps)
+            );
+            shoved++;
+          }
+        }
+      }
+      sfxDrop(new THREE.Vector3(bladePt.x, 1.0, bladePt.z));
+      spawnFloatText(new THREE.Vector3(bladePt.x, 3.1, bladePt.z), shoved > 0 ? `🚧 SHOVED ${shoved} BLOCK${shoved > 1 ? 'S' : ''}!` : '🚧 BLADE SHOVE!', '#facc15');
+    }
   }
 
   function updateReclaimYard(dt) {
@@ -8214,82 +8606,199 @@
     // 2b. Real 3D rigid-body pile physics inside the Dump Bunker
     updateSpoilPitPhysics(dt);
 
-    // 2c. Driveable Yard Wheel Loader: follows player controls when piloted, scoops Dump Bin/Clogs -> loads Hopper OR dumps onto ROM Sort Pad!
+    // 2c. Driveable Yard Wheel Loader: drive onto Zero Bin / yard blocks / Clogs to auto-scoop, OR press [SPACE] / HUD button for Power Scoop / Dump!
     if (reclaim.loader) {
       const ld = reclaim.loader;
       ld.scoopCooldown = Math.max(0, ld.scoopCooldown - dt);
       ld.dumpCooldown = Math.max(0, ld.dumpCooldown - dt);
+      ld.scoopAnim = Math.max(0, ld.scoopAnim - dt * 3.4);
+      ld.dumpAnim = Math.max(0, ld.dumpAnim - dt * 3.4);
       if (ld.piloted) {
         ld.pos.set(player.pos.x, 0, player.pos.z);
         ld.rotY = player.char.root.rotation.y;
-        // Auto-scoop unsorted blocks from Dump Bunker!
-        if (ld.scoopCooldown <= 0 && ld.carry.length < ld.cap && dist2D(ld.pos, reclaim.spoilBounds) < 5.4 && reclaim.spoilItems.length > 0) {
-          let bestIdx = -1, bestY = -1;
+        const bx = ld.pos.x + Math.sin(ld.rotY) * 2.3;
+        const bz = ld.pos.z + Math.cos(ld.rotY) * 2.3;
+        const bucketPt = { x: bx, z: bz };
+
+        // Auto-scoop any Zero Bin or spread-out yard block near the front bucket!
+        if (ld.scoopCooldown <= 0 && ld.carry.length < ld.cap && reclaim.spoilItems.length > 0) {
+          let bestIdx = -1, bestD = 3.8;
           for (let si = 0; si < reclaim.spoilItems.length; si++) {
-            if (reclaim.spoilItems[si].ready && reclaim.spoilItems[si].pos.y > bestY) { bestY = reclaim.spoilItems[si].pos.y; bestIdx = si; }
+            const it = reclaim.spoilItems[si];
+            if (!it.ready) continue;
+            const d = Math.hypot(it.pos.x - bx, it.pos.z - bz);
+            if (d < bestD) { bestD = d; bestIdx = si; }
           }
           if (bestIdx >= 0) {
             const picked = reclaim.spoilItems.splice(bestIdx, 1)[0];
             if (picked.mesh) scene.remove(picked.mesh);
-            wakeSpoilBlocksNear(picked.pos.x, picked.pos.z, picked.pos.y);
+            wakeSpoilBlocksNear(picked.pos.x, picked.pos.z, picked.pos.y, 2.2);
             const cm = createBitMesh(picked.kind);
             scene.add(cm);
             ld.carry.push({ kind: picked.kind, mesh: cm });
-            ld.scoopCooldown = 0.14;
+            ld.scoopCooldown = 0.13;
+            ld.scoopAnim = 0.85;
             if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
             sfxPickup(ld.carry.length, ld.pos);
           }
         }
-        // Also scoop from any Clog Pile you drive over!
+        // Also auto-scoop from any Clog Pile you drive into!
         if (ld.scoopCooldown <= 0 && ld.carry.length < ld.cap && reclaim.clogPiles.size > 0) {
           for (const pile of reclaim.clogPiles.values()) {
-            if (pile.items.length > 0 && dist2D(ld.pos, pile.pos) < 3.6) {
+            if (pile.items.length > 0 && (dist2D(bucketPt, pile.pos) < 3.6 || dist2D(ld.pos, pile.pos) < 3.4)) {
               const popped = popFromClogPile(pile);
               if (popped) {
                 const cm = createBitMesh(popped.kind);
                 scene.add(cm);
                 ld.carry.push({ kind: popped.kind, mesh: cm });
-                ld.scoopCooldown = 0.14;
+                ld.scoopCooldown = 0.13;
+                ld.scoopAnim = 0.85;
                 sfxPickup(ld.carry.length, ld.pos);
                 break;
               }
             }
           }
         }
-        // Dump into Auto-Feed Hopper!
-        if (ld.dumpCooldown <= 0 && ld.carry.length > 0 && dist2D(ld.pos, reclaim.funnelPos) < 4.8) {
+        // Auto-dump into Auto-Feed Hopper!
+        const nearHopper = dist2D(ld.pos, reclaim.funnelPos) < 5.0 || dist2D(bucketPt, reclaim.funnelPos) < 4.5;
+        const nearRom = dist2D(ld.pos, reclaim.romPos) < 4.6 || dist2D(bucketPt, reclaim.romPos) < 4.2;
+        if (ld.dumpCooldown <= 0 && ld.carry.length > 0 && nearHopper) {
           const item = ld.carry.pop();
           if (item.mesh) scene.remove(item.mesh);
           reclaim.funnelQueue.push(item.kind);
-          ld.dumpCooldown = 0.12;
+          ld.dumpCooldown = 0.11;
+          ld.dumpAnim = 0.85;
           sfxDrop(reclaim.funnelPos);
         }
-        // Dump onto ROM Sort Pad (so Robots, Forklifts & Drones sort them!)
-        if (ld.dumpCooldown <= 0 && ld.carry.length > 0 && dist2D(ld.pos, reclaim.romPos) < 4.4) {
+        // Auto-dump onto ROM Sort Pad (so Robots, Forklifts & Drones sort them!)
+        if (ld.dumpCooldown <= 0 && ld.carry.length > 0 && nearRom) {
           const item = ld.carry.pop();
           if (item.mesh) scene.remove(item.mesh);
-          pushToRomPad(item.kind, new THREE.Vector3(ld.pos.x, 1.4, ld.pos.z));
-          ld.dumpCooldown = 0.12;
+          pushToRomPad(item.kind, new THREE.Vector3(bx, 1.4, bz));
+          ld.dumpCooldown = 0.11;
+          ld.dumpAnim = 0.85;
           sfxDrop(reclaim.romPos);
           coopSend({ kind: 'rom_push', itemKind: item.kind });
+        }
+        const ab = document.getElementById('btn-vehicle-action');
+        if (ab && ab.classList.contains('active')) {
+          ab.textContent = (ld.carry.length > 0 && (nearHopper || nearRom))
+            ? `⬇️ DUMP BUCKET (${ld.carry.length}/${ld.cap}) [SPACE]`
+            : `🚜 SCOOP BUCKET (${ld.carry.length}/${ld.cap}) [SPACE]`;
         }
       }
       ld.root.position.copy(ld.pos);
       ld.root.rotation.y = ld.rotY;
+      // Animate hydraulic bucket arms (dips down to scoop, lifts up when carrying, tilts forward on dump)
+      if (ld.bucketPivot) {
+        const carryLift = ld.carry.length > 0 ? -0.18 : 0.04;
+        const scoopDip = ld.scoopAnim * 0.36;
+        const dumpTilt = ld.dumpAnim * 0.45;
+        ld.bucketPivot.rotation.x = carryLift + scoopDip + dumpTilt;
+      }
+      const liftY = 1.15 + (ld.carry.length > 0 ? 0.25 : 0) - ld.scoopAnim * 0.28;
       ld.carry.forEach((it, idx) => {
-        const fx = Math.sin(ld.rotY) * 2.25;
-        const fz = Math.cos(ld.rotY) * 2.25;
-        const sx = Math.cos(ld.rotY) * ((idx % 2 === 0 ? -0.45 : 0.45));
-        const sz = -Math.sin(ld.rotY) * ((idx % 2 === 0 ? -0.45 : 0.45));
-        it.mesh.position.set(ld.pos.x + fx + sx, 1.2 + Math.floor(idx / 2) * 0.56, ld.pos.z + fz + sz);
+        const fx = Math.sin(ld.rotY) * 2.3;
+        const fz = Math.cos(ld.rotY) * 2.3;
+        const sx = Math.cos(ld.rotY) * ((idx % 3 - 1) * 0.52);
+        const sz = -Math.sin(ld.rotY) * ((idx % 3 - 1) * 0.52);
+        it.mesh.position.set(ld.pos.x + fx + sx, liftY + Math.floor(idx / 3) * 0.54, ld.pos.z + fz + sz);
         it.mesh.rotation.y = ld.rotY;
       });
       if (ld.label) {
         ld.label.pos.set(ld.pos.x, 3.6, ld.pos.z);
         ld.label.tNode.textContent = `🚜 WHEEL LOADER (${ld.carry.length}/${ld.cap})`;
         ld.label.sNode.textContent = ld.piloted
-          ? 'Drive to Hopper or ROM Pad to dump · [E] Exit'
-          : 'Walk up to drive! Scoop Dump Bin -> Hopper or ROM';
+          ? '[SPACE] Scoop/Dump · Drive into Zero Bin, Hopper or ROM · [E] Exit'
+          : 'Walk up to drive! Scoop Zero Bin -> Hopper or ROM';
+      }
+    }
+
+    // 2d. Driveable Yard Bulldozer: plows, pushes & spreads heavy/light blocks out of the Zero Bin across the yard!
+    if (reclaim.dozer) {
+      const dz = reclaim.dozer;
+      dz.shoveCooldown = Math.max(0, dz.shoveCooldown - dt);
+      dz.shoveAnim = Math.max(0, dz.shoveAnim - dt * 4.0);
+      let pushedMass = 0;
+      if (dz.piloted) {
+        const prevX = dz.pos.x, prevZ = dz.pos.z;
+        dz.pos.set(player.pos.x, 0, player.pos.z);
+        dz.rotY = player.char.root.rotation.y;
+        const moveDist = Math.hypot(dz.pos.x - prevX, dz.pos.z - prevZ);
+        const fx = Math.sin(dz.rotY), fz = Math.cos(dz.rotY);
+        const rx = Math.cos(dz.rotY), rz = -Math.sin(dz.rotY);
+        const speedMag = dt > 0.001 ? Math.min(18, moveDist / dt) : 0;
+
+        // Continuously plow & fan out any spoil/yard blocks in front of the 4.2-wide steel blade!
+        if (speedMag > 0.35 || dz.shoveAnim > 0.1) {
+          const baseForce = Math.max(speedMag * 1.45, dz.shoveAnim * 16.0);
+          for (let si = 0; si < reclaim.spoilItems.length; si++) {
+            const b = reclaim.spoilItems[si];
+            const dx = b.pos.x - dz.pos.x;
+            const dzp = b.pos.z - dz.pos.z;
+            const fwd = dx * fx + dzp * fz;
+            const lat = dx * rx + dzp * rz;
+            if (fwd > 0.4 && fwd < 3.45 && Math.abs(lat) < 2.45) {
+              if (!b.mass) b.mass = blockPhysicsMass(b.kind);
+              b.settled = false;
+              b.sleepT = 0;
+              b.ready = true;
+              pushedMass += b.mass;
+              // Higher number blocks have higher mass and resist pushing!
+              const pushScale = 1.0 / Math.pow(b.mass, 0.85);
+              const fwdImpulse = baseForce * pushScale;
+              const latSign = lat >= 0 ? 1 : -1;
+              const spreadImpulse = (1.6 + Math.abs(lat) * 0.9) * pushScale * latSign;
+              b.vel.x += (fx * fwdImpulse + rx * spreadImpulse) * Math.min(1, dt * 10.0);
+              b.vel.z += (fz * fwdImpulse + rz * spreadImpulse) * Math.min(1, dt * 10.0);
+              b.vel.y = Math.max(b.vel.y, (0.8 + Math.random() * 1.1) * pushScale);
+              b.angVel.y += latSign * 2.5 * pushScale;
+              // Physically clear the blade face so blocks never clip inside the dozer
+              if (fwd < 2.55) {
+                const pushOut = (2.55 - fwd) * Math.min(1, 0.45 + 0.55 * pushScale);
+                b.pos.x += fx * pushOut;
+                b.pos.z += fz * pushOut;
+              }
+            }
+          }
+          // Also burst Clog Piles the Bulldozer drives through into spreadable physical yard blocks!
+          if (reclaim.clogPiles.size > 0) {
+            const bladePt = { x: dz.pos.x + fx * 2.25, z: dz.pos.z + fz * 2.25 };
+            for (const pile of reclaim.clogPiles.values()) {
+              if (pile.items.length > 0 && dist2D(bladePt, pile.pos) < 2.8) {
+                const popped = popFromClogPile(pile);
+                if (popped) {
+                  const m = blockPhysicsMass(popped.kind);
+                  const ps = 1.0 / Math.pow(m, 0.85);
+                  const side = (Math.random() - 0.5) * 4.5;
+                  spawnLooseYardBlock(
+                    popped.kind,
+                    new THREE.Vector3(pile.pos.x + fx * 0.8, 0.85, pile.pos.z + fz * 0.8),
+                    new THREE.Vector3((fx * 8.5 + rx * side) * ps, 2.0 * ps, (fz * 8.5 + rz * side) * ps)
+                  );
+                }
+              }
+            }
+          }
+        }
+        // Engine bog-down feedback when plowing heavy 255 / 1024 lumps!
+        const targetResist = Math.min(1.0, pushedMass / 28.0);
+        dz.loadResist += (targetResist - dz.loadResist) * Math.min(1, dt * 7.5);
+      } else {
+        dz.loadResist = 0;
+      }
+      dz.root.position.copy(dz.pos);
+      dz.root.rotation.y = dz.rotY;
+      if (dz.bladeGroup) {
+        dz.bladeGroup.position.z = dz.shoveAnim * 0.72;
+        dz.bladeGroup.position.y = -dz.shoveAnim * 0.12;
+      }
+      if (dz.label) {
+        dz.label.pos.set(dz.pos.x, 3.6, dz.pos.z);
+        dz.label.tNode.textContent = dz.piloted && dz.loadResist > 0.35 ? '🚧 BULLDOZER (HEAVY LOAD!)' : '🚧 BULLDOZER';
+        dz.label.sNode.textContent = dz.piloted
+          ? '[SPACE] Blade Shove · Push & spread blocks out of Zero Bin · [E] Exit'
+          : 'Walk up to drive! Push & spread blocks out of Zero Bin';
       }
     }
 
