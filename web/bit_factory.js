@@ -4433,6 +4433,8 @@
         pos: parkPos.clone(),
         rotY: Math.PI,
         piloted: false,
+        remotePilotId: '',
+        remotePilotName: '',
         ejectCooldown: 0,
         scoopCooldown: 0,
         dumpCooldown: 0,
@@ -4506,6 +4508,8 @@
         pos: dozerPark.clone(),
         rotY: Math.PI,
         piloted: false,
+        remotePilotId: '',
+        remotePilotName: '',
         ejectCooldown: 0,
         shoveCooldown: 0,
         shoveAnim: 0,
@@ -6240,7 +6244,7 @@
       const inAnyVeh = mech.piloted || titan.piloted || stacker.piloted || (ld && ld.piloted) || (dz && dz.piloted);
       if (ld) {
         ld.ejectCooldown = Math.max(0, ld.ejectCooldown - dt);
-        if (!inAnyVeh && !buildMode.active && ld.ejectCooldown <= 0 && dist2D(actor.pos, ld.pos) < 2.6) {
+        if (!inAnyVeh && !ld.remotePilotId && !buildMode.active && ld.ejectCooldown <= 0 && dist2D(actor.pos, ld.pos) < 2.6) {
           ld.piloted = true;
           player.char.root.visible = false;
           const eb = document.getElementById('btn-eject-mech');
@@ -6255,7 +6259,7 @@
       if (dz) {
         dz.ejectCooldown = Math.max(0, dz.ejectCooldown - dt);
         const stillFree = !(ld && ld.piloted) && !inAnyVeh;
-        if (stillFree && !buildMode.active && dz.ejectCooldown <= 0 && dist2D(actor.pos, dz.pos) < 2.6) {
+        if (stillFree && !dz.remotePilotId && !buildMode.active && dz.ejectCooldown <= 0 && dist2D(actor.pos, dz.pos) < 2.6) {
           dz.piloted = true;
           player.char.root.visible = false;
           const eb = document.getElementById('btn-eject-mech');
@@ -8244,6 +8248,7 @@
         ld.dumpAnim = 1.0;
         ld.dumpCooldown = 0.22;
         sfxDrop(nearHopper ? reclaim.funnelPos : reclaim.romPos);
+        coopSend({ kind: 'veh_anim', veh: 'loader', anim: 'dump' });
         spawnFloatText(new THREE.Vector3(bx, 3.0, bz), `⬇️ DUMPED ${dumped} BLOCK${dumped > 1 ? 'S' : ''}!`, '#38bdf8');
         return;
       }
@@ -8289,6 +8294,7 @@
         ld.scoopCooldown = 0.2;
         if (reclaim.spoilLabel) reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
         sfxPickup(ld.carry.length, ld.pos);
+        coopSend({ kind: 'veh_anim', veh: 'loader', anim: 'scoop' });
         spawnFloatText(new THREE.Vector3(bx, 3.0, bz), `🚜 SCOOPED +${scooped} (${ld.carry.length}/${ld.cap})`, '#facc15');
       } else if (ld.carry.length >= ld.cap) {
         spawnFloatText(new THREE.Vector3(bx, 3.0, bz), 'BUCKET FULL! DRIVE TO HOPPER OR ROM PAD', '#fb923c');
@@ -8348,6 +8354,7 @@
         }
       }
       sfxDrop(new THREE.Vector3(bladePt.x, 1.0, bladePt.z));
+      coopSend({ kind: 'veh_anim', veh: 'dozer', anim: 'shove' });
       spawnFloatText(new THREE.Vector3(bladePt.x, 3.1, bladePt.z), shoved > 0 ? `🚧 SHOVED ${shoved} BLOCK${shoved > 1 ? 'S' : ''}!` : '🚧 BLADE SHOVE!', '#facc15');
     }
   }
@@ -8716,10 +8723,12 @@
       });
       if (ld.label) {
         ld.label.pos.set(ld.pos.x, 3.6, ld.pos.z);
-        ld.label.tNode.textContent = `🚜 WHEEL LOADER (${ld.carry.length}/${ld.cap})`;
+        ld.label.tNode.textContent = ld.remotePilotName
+          ? `🚜 LOADER · ${ld.remotePilotName}`
+          : `🚜 WHEEL LOADER (${ld.carry.length}/${ld.cap})`;
         ld.label.sNode.textContent = ld.piloted
           ? '[SPACE] Scoop/Dump · Drive into Zero Bin, Hopper or ROM · [E] Exit'
-          : 'Walk up to drive! Scoop Zero Bin -> Hopper or ROM';
+          : (ld.remotePilotName ? 'Driven by Co-Op teammate' : 'Walk up to drive! Scoop Zero Bin -> Hopper or ROM');
       }
     }
 
@@ -8804,10 +8813,12 @@
       }
       if (dz.label) {
         dz.label.pos.set(dz.pos.x, 3.6, dz.pos.z);
-        dz.label.tNode.textContent = dz.piloted && dz.loadResist > 0.35 ? '🚧 BULLDOZER (HEAVY LOAD!)' : '🚧 BULLDOZER';
+        dz.label.tNode.textContent = dz.remotePilotName
+          ? `🚧 DOZER · ${dz.remotePilotName}`
+          : (dz.piloted && dz.loadResist > 0.35 ? '🚧 BULLDOZER (HEAVY LOAD!)' : '🚧 BULLDOZER');
         dz.label.sNode.textContent = dz.piloted
           ? '[SPACE] Blade Shove · Push & spread blocks out of Zero Bin · [E] Exit'
-          : 'Walk up to drive! Push & spread blocks out of Zero Bin';
+          : (dz.remotePilotName ? 'Driven by Co-Op teammate' : 'Walk up to drive! Push & spread blocks out of Zero Bin');
       }
     }
 
@@ -9953,6 +9964,7 @@
       carryKind: null,
       lastSeen: performance.now(),
       hasPose: false,
+      veh: '',
     };
     coop.peers.set(peerId, p);
     return p;
@@ -10072,9 +10084,10 @@
         p.vz = Number(msg.vz) || 0;
         p.targetRotY = Number(msg.rotY) || 0;
         p.island = Number(msg.island) || 0;
+        p.veh = typeof msg.veh === 'string' ? msg.veh : '';
         p.lastSeen = performance.now();
         if (p.label) {
-          const vTag = msg.veh === 'loader' ? '🚜 Loader' : msg.veh === 'dozer' ? '🚧 Dozer' : msg.veh === 'mech' ? '🤖 Mech' : '';
+          const vTag = p.veh === 'loader' ? '🚜 Driving Loader' : p.veh === 'dozer' ? '🚧 Driving Dozer' : p.veh === 'mech' ? '🤖 Driving Mech' : '';
           p.label.sNode.textContent = msg.building ? '🏗️ Building...' : (vTag || (ISLANDS[p.island] ? ISLANDS[p.island].name : 'Co-Op'));
         }
         const wantCarry = msg.carryTop || null;
@@ -10178,6 +10191,15 @@
         const dock = shipDocks.find((d) => d.islandId === msg.islandId);
         if (dock && msg.itemKind && BIT_DEF[msg.itemKind]) {
           deliverToDock(dock, msg.itemKind, true);
+        }
+        break;
+      }
+      case 'veh_anim': {
+        if (msg.veh === 'loader' && reclaim.loader && !reclaim.loader.piloted) {
+          if (msg.anim === 'scoop') reclaim.loader.scoopAnim = 1.0;
+          else if (msg.anim === 'dump') reclaim.loader.dumpAnim = 1.0;
+        } else if (msg.veh === 'dozer' && reclaim.dozer && !reclaim.dozer.piloted) {
+          if (msg.anim === 'shove') reclaim.dozer.shoveAnim = 1.0;
         }
         break;
       }
@@ -10312,9 +10334,11 @@
         veh,
       });
     }
-    // Dead-reckoning + 22/s exponential interpolation + live limb walk animation!
+    // Dead-reckoning + 22/s exponential interpolation + live limb walk animation + remote Loader/Dozer 3D vehicle sync!
     const now = performance.now();
     const alpha = 1 - Math.exp(-dt * 22);
+    let loaderDriver = null;
+    let dozerDriver = null;
     for (const p of coop.peers.values()) {
       if (now - p.lastSeen < 160) {
         p.targetPos.x += p.vx * dt;
@@ -10324,16 +10348,51 @@
       p.pos.lerp(p.targetPos, alpha);
       let diff = ((p.targetRotY - p.rotY + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       p.rotY += diff * alpha;
+      const drivingYardVeh = p.veh === 'loader' || p.veh === 'dozer';
+      p.char.root.visible = !drivingYardVeh;
       p.char.root.position.copy(p.pos);
       p.char.root.rotation.y = p.rotY;
-      const stepDist = Math.hypot(p.pos.x - prevX, p.pos.z - prevZ);
-      const isMoving = stepDist > 0.008 || Math.hypot(p.vx, p.vz) > 0.5;
-      if (isMoving) p.walkCycle += dt * 14;
-      animateRobot(p.char, isMoving, p.walkCycle, dt, 1.05, false);
-      if (p.label) p.label.pos.set(p.pos.x, 3.0, p.pos.z);
+      if (!drivingYardVeh) {
+        const stepDist = Math.hypot(p.pos.x - prevX, p.pos.z - prevZ);
+        const isMoving = stepDist > 0.008 || Math.hypot(p.vx, p.vz) > 0.5;
+        if (isMoving) p.walkCycle += dt * 14;
+        animateRobot(p.char, isMoving, p.walkCycle, dt, 1.05, false);
+      } else if (p.veh === 'loader') {
+        loaderDriver = p;
+      } else if (p.veh === 'dozer') {
+        dozerDriver = p;
+      }
+      if (p.label) p.label.pos.set(p.pos.x, drivingYardVeh ? 4.4 : 3.0, p.pos.z);
       if (p.carryMesh) {
+        p.carryMesh.visible = !drivingYardVeh;
         p.carryMesh.position.set(p.pos.x + Math.sin(p.rotY) * 0.7, 1.6, p.pos.z + Math.cos(p.rotY) * 0.7);
         p.carryMesh.rotation.y = p.rotY;
+      }
+    }
+    if (reclaim.loader && !reclaim.loader.piloted) {
+      if (loaderDriver) {
+        reclaim.loader.remotePilotId = loaderDriver.id;
+        reclaim.loader.remotePilotName = loaderDriver.name;
+        reclaim.loader.pos.copy(loaderDriver.pos);
+        reclaim.loader.rotY = loaderDriver.rotY;
+        reclaim.loader.root.position.copy(loaderDriver.pos);
+        reclaim.loader.root.rotation.y = loaderDriver.rotY;
+      } else {
+        reclaim.loader.remotePilotId = '';
+        reclaim.loader.remotePilotName = '';
+      }
+    }
+    if (reclaim.dozer && !reclaim.dozer.piloted) {
+      if (dozerDriver) {
+        reclaim.dozer.remotePilotId = dozerDriver.id;
+        reclaim.dozer.remotePilotName = dozerDriver.name;
+        reclaim.dozer.pos.copy(dozerDriver.pos);
+        reclaim.dozer.rotY = dozerDriver.rotY;
+        reclaim.dozer.root.position.copy(dozerDriver.pos);
+        reclaim.dozer.root.rotation.y = dozerDriver.rotY;
+      } else {
+        reclaim.dozer.remotePilotId = '';
+        reclaim.dozer.remotePilotName = '';
       }
     }
   }
