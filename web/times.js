@@ -357,6 +357,15 @@ let nextBossAt = 10;
 let reliefMs = 0;
 let snapStreak = 0;
 let lastWave = 1;
+// Closed-loop Schmitt-Trigger Hysteresis Flow Controller
+let flowEma = 0.42;          // smoothed player flow score in [0, 1]
+let flowTier = 1;            // 1=WARM, 2=FLOW, 3=HEAT, 4=OVERCLOCK
+let upVotes = 0;             // consecutive above-upper-band samples
+let downVotes = 0;           // consecutive below-lower-band samples
+let lastTierChangeMs = 0;    // dwell-time cooldown timestamp
+let paceVy = 10.0;           // rate-limited continuous fall speed (px/s)
+let paceSpawnMs = 3800;      // rate-limited continuous spawn interval (ms)
+let flowStatus = '';         // '' | 'easing' | 'push'
 
 let inputBuf = '';
 let packets = [];       // falling equation packets
@@ -464,65 +473,124 @@ function isMobileTouch() {
   return window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 768;
 }
 
+const FLOW_BANDS = [
+  // tier 1..4: upThresh (promote), downThresh (demote), upNeed (votes), downNeed (votes)
+  { tier: 1, label: 'W1 · WARM',      cls: '',        up: 0.68, down: 0.00, upNeed: 3, downNeed: 99, maxPkt: 1, maxPktMob: 1, minVy: 9.2,  maxVy: 12.0, minSpawn: 3400, maxSpawn: 4200, maxB: 6 },
+  { tier: 2, label: 'W2 · FLOW',      cls: '',        up: 0.78, down: 0.42, upNeed: 3, downNeed: 2,  maxPkt: 2, maxPktMob: 2, minVy: 12.2, maxVy: 16.2, minSpawn: 2800, maxSpawn: 3450, maxB: 9 },
+  { tier: 3, label: 'W3 · HEAT',      cls: 'is-heat', up: 0.86, down: 0.50, upNeed: 4, downNeed: 2,  maxPkt: 3, maxPktMob: 3, minVy: 16.2, maxVy: 21.5, minSpawn: 2200, maxSpawn: 2750, maxB: 20 },
+  { tier: 4, label: 'W4 · OVERCLOCK', cls: 'is-over', up: 1.01, down: 0.58, upNeed: 99, downNeed: 2, maxPkt: 4, maxPktMob: 3, minVy: 21.5, maxVy: 29.5, minSpawn: 1650, maxSpawn: 2150, maxB: 20 },
+];
+
+// Asymmetric EMA + Schmitt-Trigger dead-band controller updated on every hit / miss / breach
+function updateFlowController(correct, rtMs, isExtended) {
+  const snapMs = isExtended ? 2500 : 1550;
+  const slowMs = isExtended ? 7500 : 5800;
+  const rtScore = Math.max(0.05, Math.min(1.0, 1.0 - (rtMs - snapMs) / Math.max(1000, slowMs - snapMs)));
+  const evidence = correct ? (0.45 + 0.55 * rtScore) : Math.max(0.0, 0.12 * rtScore);
+
+  // Asymmetric smoothing: climb cautiously (0.20), ease off faster when rusty/struggling (0.34)
+  const alpha = evidence >= flowEma ? 0.20 : 0.34;
+  flowEma = Math.max(0.04, Math.min(0.99, (1 - alpha) * flowEma + alpha * evidence));
+
+  const band = FLOW_BANDS[flowTier - 1];
+  const nowMs = performance.now();
+  const dwellOk = (nowMs - lastTierChangeMs) >= 3500;
+
+  if (flowEma >= band.up) {
+    upVotes++;
+    downVotes = 0;
+  } else if (flowEma <= band.down) {
+    downVotes++;
+    upVotes = 0;
+  } else {
+    // Inside dead-band: decay opposite votes smoothly (zero chatter)
+    upVotes = Math.max(0, upVotes - 1);
+    downVotes = Math.max(0, downVotes - 1);
+  }
+
+  flowStatus = '';
+  if (dwellOk && flowTier < 4 && upVotes >= band.upNeed) {
+    flowTier++;
+    upVotes = 0;
+    downVotes = 0;
+    lastTierChangeMs = nowMs;
+    lastWave = flowTier;
+    flowStatus = 'push';
+    flashBanner = {
+      text: FLOW_BANDS[flowTier - 1].label,
+      sub: `FLOW ${Math.round(flowEma * 100)}% · RAMPING UP`,
+      color: '#18E6FF',
+      ttl: 1200,
+    };
+  } else if (dwellOk && flowTier > 1 && downVotes >= band.downNeed) {
+    flowTier--;
+    upVotes = 0;
+    downVotes = 0;
+    lastTierChangeMs = nowMs;
+    lastWave = flowTier;
+    flowStatus = 'easing';
+    flashBanner = {
+      text: `⬇ ${FLOW_BANDS[flowTier - 1].label}`,
+      sub: `FLOW ${Math.round(flowEma * 100)}% · EASING PACE`,
+      color: '#5EFF5A',
+      ttl: 1200,
+    };
+  } else if (!correct && flowTier > 1) {
+    flowStatus = 'easing';
+  }
+}
+
 function getWaveProfile() {
   const mobile = isMobileTouch();
-  const stageMastery = summarizeStageLocal(bayes, activeStage).mastery_pct;
-  // Don't give a head-start from the 35% unseen prior; only ramp slightly faster once actually >55% mastered
-  const masteryBoost = stageMastery >= 55 ? Math.floor((stageMastery - 50) / 15) : 0;
-  const progress = kills + masteryBoost;
-  const snapBoost = Math.min(4.0, snapStreak * 0.65);
+  const band = FLOW_BANDS[flowTier - 1];
 
   if (gameMode === 'sniper') {
+    const t = Math.max(0, Math.min(1, flowEma));
+    const vy = (mobile ? 8.8 : 10.5) + t * (mobile ? 4.0 : 5.5);
+    const sp = (mobile ? 3800 : 3400) - t * 900;
     return {
       wave: 1,
-      label: '🎯 SNIPER',
+      label: `🎯 SNIPER ${Math.round(flowEma * 100)}%`,
       cls: '',
-      maxOnScreen: kills < 5 ? 1 : 2,
-      baseVy: (mobile ? 9.5 : 11.5) + Math.min(5.5, kills * 0.14),
-      spawnMs: Math.max(2200, (mobile ? 3600 : 3200) - kills * 20),
+      maxOnScreen: (kills < 5 || flowEma < 0.55) ? 1 : 2,
+      baseVy: vy,
+      spawnMs: sp,
       maxB: 20,
     };
   }
 
-  let wave = 1, label = 'W1 · WARM', cls = '';
-  let maxOnScreen = 1, baseVy = 10, spawnMs = 3800, maxB = 5;
+  // Smooth continuous target inside the active hysteresis tier
+  const t = Math.max(0, Math.min(1, (flowEma - Math.max(0.2, band.down)) / Math.max(0.25, Math.min(0.95, band.up) - Math.max(0.2, band.down))));
+  let targetVy = band.minVy + t * (band.maxVy - band.minVy);
+  let targetSpawn = band.maxSpawn - t * (band.maxSpawn - band.minSpawn);
 
-  if (progress < 8) {
-    wave = 1; label = 'W1 · WARM'; cls = '';
-    maxOnScreen = progress < 5 ? 1 : 2;
-    baseVy = 9.5 + progress * 0.30;
-    spawnMs = 3800 - progress * 75;
-    maxB = activeStage >= 6 ? 8 : (progress < 4 ? 5 : 7);
-  } else if (progress < 18) {
-    wave = 2; label = 'W2 · FLOW'; cls = '';
-    maxOnScreen = 2;
-    baseVy = 12.2 + (progress - 8) * 0.34;
-    spawnMs = 3300 - (progress - 8) * 55;
-    maxB = activeStage >= 6 ? 12 : 9;
-  } else if (progress < 32) {
-    wave = 3; label = 'W3 · HEAT'; cls = 'is-heat';
-    maxOnScreen = 3;
-    baseVy = 16.0 + (progress - 18) * 0.32;
-    spawnMs = 2700 - (progress - 18) * 38;
-    maxB = 20;
-  } else {
-    wave = 4; label = 'W4 · OVERCLOCK'; cls = 'is-over';
-    maxOnScreen = mobile ? 3 : 4;
-    baseVy = Math.min(29, 21 + (progress - 32) * 0.30);
-    spawnMs = Math.max(1650, 2150 - (progress - 32) * 18);
-    maxB = 20;
-  }
-
-  baseVy += snapBoost * (mobile ? 0.45 : 0.65);
   if (mobile) {
-    baseVy *= 0.85;
-    spawnMs += 400;
+    targetVy *= 0.85;
+    targetSpawn += 400;
   }
   if (activeStage >= 6) {
-    baseVy *= 0.88;
-    spawnMs += 300;
+    targetVy *= 0.88;
+    targetSpawn += 300;
   }
-  return { wave, label, cls, maxOnScreen, baseVy, spawnMs, maxB };
+
+  // Keep W1 strictly 1-at-a-time for the first 5 kills or until flowEma clears 0.52
+  let maxOnScreen = mobile ? band.maxPktMob : band.maxPkt;
+  if (flowTier === 1 && kills >= 5 && flowEma >= 0.52) maxOnScreen = 2;
+
+  const pct = Math.round(flowEma * 100);
+  const tag = flowStatus === 'easing' ? `⬇ ${band.label} ${pct}%` : `${band.label} ${pct}%`;
+
+  return {
+    wave: band.tier,
+    label: tag,
+    cls: band.cls,
+    maxOnScreen,
+    baseVy: paceVy || targetVy,
+    spawnMs: paceSpawnMs || targetSpawn,
+    targetVy,
+    targetSpawn,
+    maxB: activeStage >= 6 && band.maxB < 12 ? 8 : band.maxB,
+  };
 }
 
 // ---------- Bayesian Packet Selection (Thompson Sampling + Progressive Bands + Remediation) ----------
@@ -722,11 +790,7 @@ function destroyPacket(idx, viaLightning = false) {
   const snapLimit = (p.a > 12 || p.b > 12) ? 2600 : 1600;
   const isSnap = rtMs <= snapLimit;
   if (isSnap) { snaps++; snapStreak++; } else { snapStreak = Math.max(0, snapStreak - 1); }
-  const curWave = getWaveProfile();
-  if (curWave.wave > lastWave) {
-    lastWave = curWave.wave;
-    flashBanner = { text: curWave.label, sub: 'SPEED & POOL EXPANDED!', color: '#18E6FF', ttl: 1300 };
-  }
+  updateFlowController(true, rtMs, p.a > 12 || p.b > 12);
   // Zero dead air: if you cleared the board, bring the next packet in briskly
   if (packets.length === 0) spawnTimerMs = Math.min(spawnTimerMs, 340);
 
@@ -823,7 +887,9 @@ function checkAutoFire(manualSubmit = false) {
       audio.miss();
       setAnsTag('✗ MISS', 'is-miss');
       addFloater(p.x, p.y - 12, '✗', '#FF3B6B');
-      recordAttempt(p.a, p.b, false, Math.max(400, performance.now() - p.spawnMs), false, false);
+      const mRt = Math.max(400, performance.now() - p.spawnMs);
+      updateFlowController(false, mRt, p.a > 12 || p.b > 12);
+      recordAttempt(p.a, p.b, false, mRt, false, false);
       remediation.push({ a: p.a, b: p.b, delay: 2 });
     } else if (inputBuf.length >= maxLen) {
       audio.miss();
@@ -875,7 +941,9 @@ function handleBreach(idx) {
     color: '#FF3B6B',
     ttl: 1700,
   };
-  recordAttempt(p.a, p.b, false, Math.max(3500, performance.now() - p.spawnMs), false, false);
+  const bRt = Math.max(3500, performance.now() - p.spawnMs);
+  updateFlowController(false, bRt, p.a > 12 || p.b > 12);
+  recordAttempt(p.a, p.b, false, bRt, false, false);
   remediation.push({ a: p.a, b: p.b, delay: 2 });
 
   if (gameMode === 'blitz') {
@@ -913,6 +981,14 @@ function startRun() {
   reliefMs = 0;
   snapStreak = 0;
   lastWave = 1;
+  flowEma = 0.42;
+  flowTier = 1;
+  upVotes = 0;
+  downVotes = 0;
+  lastTierChangeMs = performance.now();
+  paceVy = isMobileTouch() ? 8.8 : 10.2;
+  paceSpawnMs = isMobileTouch() ? 4200 : 3800;
+  flowStatus = '';
   inputBuf = '';
   packets = [];
   remediation = [];
@@ -1011,7 +1087,20 @@ function update(dt) {
   if (reliefMs > 0) reliefMs = Math.max(0, reliefMs - dt);
   const timeScale = hyperMs > 0 ? 0.45 : (reliefMs > 0 ? 0.60 : 1.0);
   spawnTimerMs -= dt;
-  const spawnInterval = getWaveProfile().spawnMs;
+  const waveProf = getWaveProfile();
+  if (waveProf.targetVy != null) {
+    // Asymmetric slew-rate limiter: ramp up gently, ease down faster
+    const slewUp = 1.15 * (dt / 1000);
+    const slewDn = 3.20 * (dt / 1000);
+    if (waveProf.targetVy > paceVy) paceVy = Math.min(waveProf.targetVy, paceVy + slewUp);
+    else paceVy = Math.max(waveProf.targetVy, paceVy - slewDn);
+
+    const spUp = 260 * (dt / 1000);
+    const spDn = 620 * (dt / 1000);
+    if (waveProf.targetSpawn < paceSpawnMs) paceSpawnMs = Math.max(waveProf.targetSpawn, paceSpawnMs - spUp);
+    else paceSpawnMs = Math.min(waveProf.targetSpawn, paceSpawnMs + spDn);
+  }
+  const spawnInterval = waveProf.spawnMs;
   if (spawnTimerMs <= 0) {
     spawnPacket();
     spawnTimerMs = spawnInterval;
