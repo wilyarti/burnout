@@ -9684,7 +9684,54 @@
     return res;
   }
 
+  function solveSortingYard() {
+    const ground = [
+      // Central Spine (Row 4, East -> West): filters 1024 -> 1; only 0 reaches the Zero Bin at (0, 4)
+      { c: 9, r: 4, t: 'tdivert_r', d: 0, rule: { op: 'shr_bit', param: 10 } },
+      { c: 8, r: 4, t: 'tdivert_r', d: 0, rule: { op: 'and_all', param: 255 } },
+      { c: 7, r: 4, t: 'tdivert',   d: 0, rule: { op: 'and_any', param: 160 } },
+      { c: 6, r: 4, t: 'tdivert_r', d: 0, rule: { op: 'shr_bit', param: 6 } },
+      { c: 5, r: 4, t: 'tdivert',   d: 0, rule: { op: 'shr_bit', param: 3 } },
+      { c: 4, r: 4, t: 'tdivert_r', d: 0, rule: { op: 'shr_bit', param: 4 } },
+      { c: 3, r: 4, t: 'tdivert',   d: 0, rule: { op: 'shr_bit', param: 1 } },
+      { c: 2, r: 4, t: 'tdivert_r', d: 0, rule: { op: 'shr_bit', param: 2 } },
+      { c: 1, r: 4, t: 'tdivert',   d: 0, rule: { op: 'shr_bit', param: 0 } },
+      // North branches -> Row 1 Rings (1024, 255, 64, 16, 4)
+      { c: 9, r: 3, t: 'straight', d: 3 }, { c: 9, r: 2, t: 'straight', d: 3 },
+      { c: 8, r: 3, t: 'straight', d: 3 }, { c: 8, r: 2, t: 'corner', d: 3 }, { c: 7, r: 2, t: 'corner_r', d: 0 },
+      { c: 6, r: 3, t: 'straight', d: 3 }, { c: 6, r: 2, t: 'corner', d: 3 }, { c: 5, r: 2, t: 'corner_r', d: 0 },
+      { c: 4, r: 3, t: 'straight', d: 3 }, { c: 4, r: 2, t: 'corner', d: 3 }, { c: 3, r: 2, t: 'corner_r', d: 0 },
+      { c: 2, r: 3, t: 'straight', d: 3 }, { c: 2, r: 2, t: 'corner', d: 3 }, { c: 1, r: 2, t: 'corner_r', d: 0 },
+      // South branches -> Row 7 Rings (128, 32, 8, 2, 1)
+      { c: 7, r: 5, t: 'tdivert', d: 1, rule: { op: 'shr_bit', param: 7 } },
+      { c: 8, r: 5, t: 'straight', d: 2 }, { c: 9, r: 5, t: 'corner_r', d: 2 }, { c: 9, r: 6, t: 'straight', d: 1 },
+      { c: 7, r: 6, t: 'straight', d: 1 },
+      { c: 5, r: 5, t: 'straight', d: 1 }, { c: 5, r: 6, t: 'straight', d: 1 },
+      { c: 3, r: 5, t: 'straight', d: 1 }, { c: 3, r: 6, t: 'straight', d: 1 },
+      { c: 1, r: 5, t: 'straight', d: 1 }, { c: 1, r: 6, t: 'straight', d: 1 },
+    ];
+    Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
+    Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
+    for (const rec of ground) {
+      placeGridTile(rec.c, rec.r, rec.t, rec.d, rec.rule || null, false);
+    }
+    applyWorkerCounts(MAX_YARD_MINIONS, MAX_YARD_FORKLIFTS, MAX_YARD_DRONES);
+    saveSortingYardMap();
+    if (coop.room) {
+      coopSend({ kind: 'yard_clear' });
+      for (const rec of ground) {
+        coopSend({ kind: 'tile_place', col: rec.c, row: rec.r, type: rec.t, dir: rec.d, rule: rec.rule || null });
+      }
+      coopBroadcastWorkers();
+    }
+    renderBuilderUI();
+    updateBuildGhost();
+    sfxUnlock();
+    return 'Built complete 10-ring Bitwise Sorting Yard (zero crossings, zero leaks)!';
+  }
+
   window.bitFactoryDebug = {
+    solveSortingYard,
     maxLevel: debugMaxLevel,
     bonusLevel: debugBonusLevel,
     levelUp: debugLevelUp,
@@ -9703,6 +9750,7 @@
   window.levelUp = debugLevelUp;
   window.giveCash = debugGiveCash;
   window.teleport = debugTeleportToIsland;
+  window.solveSortingYard = solveSortingYard;
 
   /* =========================================================================
      CO-OP FACTORY MULTIPLAYER & LOBBY (Sky Strike Update Model — Zero Competition!)
