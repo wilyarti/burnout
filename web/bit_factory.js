@@ -9783,6 +9783,11 @@
     lastPx: null,
     lastPz: null,
     pulseTimer: 0,
+    pendingEdits: [],
+    lastRoomCode: '',
+    reconnectTimer: null,
+    reconnectDelay: 1200,
+    manualLeave: false,
   };
 
   const btnCoop = document.getElementById('btn-coop');
@@ -9842,10 +9847,72 @@
     return false;
   }
 
+  function isCoopTileEdit(payload) {
+    if (!payload) return false;
+    return payload.kind === 'tile_place' || payload.kind === 'tile_remove' || payload.kind === 'tile_update' || payload.kind === 'yard_clear';
+  }
+
+  function queueCoopEdit(payload) {
+    if (!isCoopTileEdit(payload)) return;
+    if (payload.kind === 'yard_clear') {
+      coop.pendingEdits = [payload];
+      return;
+    }
+    if (coop.pendingEdits.length >= 500) coop.pendingEdits.shift();
+    coop.pendingEdits.push(payload);
+  }
+
+  function flushPendingCoopEdits() {
+    if (!coop.room || !coop.connected || coop.pendingEdits.length === 0) return;
+    const queued = coop.pendingEdits.splice(0, coop.pendingEdits.length);
+    for (const payload of queued) {
+      sendCoopRaw({ type: 'sky_sync', game: 'bit_factory', ...payload });
+    }
+  }
+
+  function applyLocalTileEdit(msg) {
+    if (!msg) return;
+    if (msg.kind === 'yard_clear') {
+      Array.from(reclaim.upperTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'upper'); });
+      Array.from(reclaim.gridTiles.keys()).forEach((k) => { const [c, r] = k.split(',').map(Number); removeGridTile(c, r, 'ground'); });
+    } else if (msg.kind === 'tile_place') {
+      if (msg.col < 0 || msg.col >= GRID_COLS || msg.row < 0 || msg.row >= GRID_ROWS || isFixedGridCell(msg.col, msg.row)) return;
+      placeGridTile(msg.col, msg.row, msg.type, Number(msg.dir) || 0, msg.rule || null, false);
+    } else if (msg.kind === 'tile_remove') {
+      removeGridTile(msg.col, msg.row, msg.layer || 'auto');
+    } else if (msg.kind === 'tile_update') {
+      const k = gridKey(msg.col, msg.row);
+      const map = msg.layer === 'upper' ? reclaim.upperTiles : reclaim.gridTiles;
+      const t = map.get(k);
+      if (t) {
+        if (msg.type && msg.type !== t.type) {
+          t.type = msg.type;
+          scene.remove(t.group);
+          const ng = buildTileGeometryGroup(t.type, false, true);
+          ng.position.copy(t.pos);
+          scene.add(ng);
+          t.group = ng;
+        }
+        t.dir = Number(msg.dir) || 0;
+        t.group.rotation.y = DIRS[t.dir].rotY;
+        if (msg.rule) t.rule = { op: msg.rule.op, param: msg.rule.param };
+        if (t.label) {
+          t_lbl(t);
+          if (t.rule) t.label.sNode.textContent = formatGateRule(t.rule);
+        }
+      }
+    }
+  }
+
   function coopSend(payload) {
-    if (!coop.room || !coop.connected) return;
+    if (!coop.room || !coop.connected) {
+      if (coop.isCoopSession && isCoopTileEdit(payload)) queueCoopEdit(payload);
+      return;
+    }
     // Use sky_sync envelope with game='bit_factory' so it works on both live & updated Go lobby servers!
-    sendCoopRaw({ type: 'sky_sync', game: 'bit_factory', ...payload });
+    if (!sendCoopRaw({ type: 'sky_sync', game: 'bit_factory', ...payload })) {
+      if (coop.isCoopSession && isCoopTileEdit(payload)) queueCoopEdit(payload);
+    }
   }
 
   function coopBroadcastWorkers() {
@@ -9936,25 +10003,33 @@
     if (Array.isArray(snap.discovered)) {
       snap.discovered.forEach((id) => state.discovered.add(id));
     }
-    // 2. Hydrate shared Sorting Yard layout & workers
+    // 2. Hydrate shared Sorting Yard layout & workers (replaying any unsynced local edits on top!)
     if (Array.isArray(snap.ground)) {
-      Array.from(reclaim.upperTiles.keys()).forEach((k) => {
-        const [c, r] = k.split(',').map(Number);
-        removeGridTile(c, r, 'upper');
-      });
-      Array.from(reclaim.gridTiles.keys()).forEach((k) => {
-        const [c, r] = k.split(',').map(Number);
-        removeGridTile(c, r, 'ground');
-      });
-      for (const rec of snap.ground) {
-        if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
-        placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
-      }
-      if (Array.isArray(snap.upper)) {
-        for (const rec of snap.upper) {
+      const hasLocalEdits = coop.pendingEdits.length > 0;
+      const keepEmptyHost = hasLocalEdits && snap.ground.length === 0 && (!Array.isArray(snap.upper) || snap.upper.length === 0);
+      if (!keepEmptyHost) {
+        Array.from(reclaim.upperTiles.keys()).forEach((k) => {
+          const [c, r] = k.split(',').map(Number);
+          removeGridTile(c, r, 'upper');
+        });
+        Array.from(reclaim.gridTiles.keys()).forEach((k) => {
+          const [c, r] = k.split(',').map(Number);
+          removeGridTile(c, r, 'ground');
+        });
+        for (const rec of snap.ground) {
           if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
-          placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, null, false);
+          placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
         }
+        if (Array.isArray(snap.upper)) {
+          for (const rec of snap.upper) {
+            if (rec.c < 0 || rec.c >= GRID_COLS || rec.r < 0 || rec.r >= GRID_ROWS || isFixedGridCell(rec.c, rec.r)) continue;
+            placeGridTile(rec.c, rec.r, rec.t, Number(rec.d) || 0, null, false);
+          }
+        }
+      }
+      if (hasLocalEdits) {
+        for (const ed of coop.pendingEdits) applyLocalTileEdit(ed);
+        flushPendingCoopEdits();
       }
     }
     applyWorkerCounts(snap.minions, snap.forklifts, snap.drones);
@@ -10263,10 +10338,13 @@
     setCoopMsg(`Connecting to ${wsUrl}…`);
     if (coopDotEl) coopDotEl.textContent = '⚪';
 
+    if (coop.reconnectTimer) { clearTimeout(coop.reconnectTimer); coop.reconnectTimer = null; }
+    coop.manualLeave = false;
     const ws = new WebSocket(wsUrl);
     coop.ws = ws;
     ws.addEventListener('open', () => {
       coop.connected = true;
+      coop.reconnectDelay = 1200;
       if (coopDotEl) coopDotEl.textContent = '🟢';
       setCoopMsg('Connected! Create a Co-Op Factory or join a 4-letter code.');
       sendCoopRaw({ type: 'list_rooms' });
@@ -10282,14 +10360,27 @@
       }
     });
     ws.addEventListener('close', () => {
-      if (coop.ws === ws) coop.ws = null;
+      if (coop.ws !== ws) return;
+      coop.ws = null;
       coop.connected = false;
+      if (coop.room && coop.room.code) coop.lastRoomCode = coop.room.code;
       coop.room = null;
       coop.active = false;
       clearAllPeers();
       if (coopDotEl) coopDotEl.textContent = '⚪';
       renderCoopView();
-      setCoopMsg('Disconnected from lobby server.', true);
+      if (coop.isCoopSession && !coop.manualLeave) {
+        if (coop.lastRoomCode && !coop.pendingRoomCode) coop.pendingRoomCode = coop.lastRoomCode;
+        const wait = coop.reconnectDelay;
+        coop.reconnectDelay = Math.min(10000, Math.round(coop.reconnectDelay * 1.8));
+        setCoopMsg(`Connection lost — reconnecting in ${(wait / 1000).toFixed(1)}s… (${coop.pendingEdits.length} queued edits safe)`, true);
+        coop.reconnectTimer = setTimeout(() => {
+          coop.reconnectTimer = null;
+          connectCoopLobby(base);
+        }, wait);
+      } else {
+        setCoopMsg('Disconnected from lobby server.', true);
+      }
     });
     ws.addEventListener('error', () => {
       setCoopMsg(`Could not reach ${wsUrl}.`, true);
@@ -10316,6 +10407,8 @@
           Array.from(coop.peers.keys()).forEach((id) => { if (!curIds.has(id)) removePeerAvatar(id); });
           renderCoopView();
           if (coop.room) {
+            coop.lastRoomCode = coop.room.code || coop.lastRoomCode;
+            flushPendingCoopEdits();
             setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
             if (!coop.isHost && prevPlayers.length === 0) {
               coopSend({ kind: 'snapshot_req' });
@@ -10330,6 +10423,7 @@
           coop.active = true;
           renderCoopView();
           if (coopBackdrop) coopBackdrop.classList.remove('open');
+          flushPendingCoopEdits();
           if (coop.isHost) coopSend(buildCoopSnapshot());
           else coopSend({ kind: 'snapshot_req' });
           spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), '🤝 CO-OP FACTORY LIVE!', '#34d399');
@@ -10498,7 +10592,7 @@
       if (coopBackdrop) coopBackdrop.classList.remove('open');
     });
   }
-  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => sendCoopRaw({ type: 'leave' }));
+  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => { coop.manualLeave = true; coop.lastRoomCode = ''; coop.pendingEdits = []; sendCoopRaw({ type: 'leave' }); });
   if (btnCoopCopy) {
     btnCoopCopy.addEventListener('click', () => {
       if (coop.room && coop.room.code && navigator.clipboard) {
