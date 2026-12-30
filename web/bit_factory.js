@@ -4103,13 +4103,16 @@
       spawnFloatText(new THREE.Vector3(sx, 3.0, sz), 'WORKING ROBOT DEPLOYED!', '#34d399');
       updateHUD();
       renderBuilderUI();
+      saveSortingYardMap();
     }
   }
 
-  function hireReclaimForklift() {
+  function hireReclaimForklift(free = false) {
     const def = MODULE_SHOP_DEFS.find((d) => d.type === 'yard_forklift');
-    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
-    state.cash -= def.cost;
+    if (!free) {
+      if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+      state.cash -= def.cost;
+    }
     const idx = reclaim.forklifts.length;
     const sx = bonusIsland.cx + 2 + (idx % 4) * 3.4;
     const sz = bonusIsland.cz - 24.5;
@@ -4117,16 +4120,21 @@
     model.root.position.set(sx, 0, sz);
     scene.add(model.root);
     reclaim.forklifts.push({ model, pos: new THREE.Vector3(sx, 0, sz), rotY: 0, carry: [], targetBay: null, toFunnel: false });
-    sfxUnlock();
-    spawnFloatText(new THREE.Vector3(sx, 3.6, sz), 'YARD FORKLIFT DEPLOYED!', '#facc15');
-    updateHUD();
-    renderBuilderUI();
+    if (!free) {
+      sfxUnlock();
+      spawnFloatText(new THREE.Vector3(sx, 3.6, sz), 'YARD FORKLIFT DEPLOYED!', '#facc15');
+      updateHUD();
+      renderBuilderUI();
+      saveSortingYardMap();
+    }
   }
 
-  function hireReclaimDrone() {
+  function hireReclaimDrone(free = false) {
     const def = MODULE_SHOP_DEFS.find((d) => d.type === 'yard_drone');
-    if (!def || state.cash < def.cost) { sfxGateZero(); return; }
-    state.cash -= def.cost;
+    if (!free) {
+      if (!def || state.cash < def.cost) { sfxGateZero(); return; }
+      state.cash -= def.cost;
+    }
     const idx = reclaim.drones.length;
     const sx = bonusIsland.cx - 8 + (idx % 4) * 4.2;
     const sz = bonusIsland.cz - 24.5;
@@ -4134,10 +4142,13 @@
     model.root.position.set(sx, 4.5, sz);
     scene.add(model.root);
     reclaim.drones.push({ model, pos: new THREE.Vector3(sx, 4.5, sz), rotY: 0, carry: [], targetBay: null, toFunnel: false });
-    sfxUnlock();
-    spawnFloatText(new THREE.Vector3(sx, 5.8, sz), 'SORTING DRONE DEPLOYED!', '#38bdf8');
-    updateHUD();
-    renderBuilderUI();
+    if (!free) {
+      sfxUnlock();
+      spawnFloatText(new THREE.Vector3(sx, 5.8, sz), 'SORTING DRONE DEPLOYED!', '#38bdf8');
+      updateHUD();
+      renderBuilderUI();
+      saveSortingYardMap();
+    }
   }
 
   // Build Bitwise Sorting Yard 3D structures: Auto-Feed Supply Hopper (10,2), Zero Bin (0,2), Full-Span Grab-Arm Crane, 10 Two-Sided Rings (Row 0 & Row 4)
@@ -4473,6 +4484,7 @@
         }
         sfxMuxClick();
         updateBuildGhost();
+        saveSortingYardMap();
       }
       return;
     }
@@ -4554,6 +4566,7 @@
         renderInspector();
       }
       updateBuildGhost();
+      saveSortingYardMap();
     }
   }
 
@@ -4614,6 +4627,7 @@
         else tile.rule.param = 1;
         if (tile.label) tile.label.sNode.textContent = formatGateRule(tile.rule);
         renderInspector();
+        saveSortingYardMap();
       });
       f1.appendChild(l1); f1.appendChild(selOp);
       builderInspectorEl.appendChild(f1);
@@ -4652,6 +4666,7 @@
         tile.rule.param = Number(selP.value);
         if (tile.label) tile.label.sNode.textContent = formatGateRule(tile.rule);
         renderInspector();
+        saveSortingYardMap();
       });
       f2.appendChild(l2); f2.appendChild(selP);
       builderInspectorEl.appendChild(f2);
@@ -4837,6 +4852,7 @@
           t.group.rotation.y = DIRS[t.dir].rotY;
           if (t.label) t_lbl(t);
           renderInspector();
+          saveSortingYardMap();
         }
       }
       sfxMuxClick();
@@ -4869,6 +4885,7 @@
         const [c, r] = k.split(',').map(Number);
         removeGridTile(c, r, 'ground');
       });
+      saveSortingYardMap();
       buildMode.inspectedCell = null;
       sfxMuxClick();
       renderBuilderUI();
@@ -5489,6 +5506,7 @@
             updateRotateBtn();
             renderInspector();
             sfxMuxClick(tile.pos);
+            saveSortingYardMap();
           }
         }
         buildMode.hoverCell = cell;
@@ -8427,6 +8445,93 @@
      Wire format matches server/bits_crush_srv/bpn_proto.go & web/bpn_proto.js
      ========================================================================= */
   const BPN1_STORAGE_KEY = 'burnout_bit_factory_bpn_v1';
+  const YARD_MAP_STORAGE_KEY = 'burnout_bit_factory_yard_v1';
+  let yardMapLoaded = false;
+
+  function saveSortingYardMap() {
+    if (!yardMapLoaded) return;
+    try {
+      const ground = [];
+      for (const t of reclaim.gridTiles.values()) {
+        const rec = { c: t.col, r: t.row, t: t.type, d: t.dir };
+        if (t.rule) rec.rule = { op: t.rule.op, param: t.rule.param };
+        ground.push(rec);
+      }
+      const upper = [];
+      for (const t of reclaim.upperTiles.values()) {
+        upper.push({ c: t.col, r: t.row, t: t.type, d: t.dir });
+      }
+      const payload = {
+        v: 2,
+        cols: GRID_COLS,
+        rows: GRID_ROWS,
+        spineRow: SPINE_ROW,
+        ground,
+        upper,
+        minions: reclaim.minions.length,
+        forklifts: reclaim.forklifts.length,
+        drones: reclaim.drones.length,
+        zerosBinned: reclaim.zerosBinned,
+      };
+      localStorage.setItem(YARD_MAP_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) { /* ignore storage quota errors */ }
+  }
+
+  function loadSortingYardMap() {
+    try {
+      const raw = localStorage.getItem(YARD_MAP_STORAGE_KEY);
+      if (!raw) { yardMapLoaded = true; return false; }
+      const data = JSON.parse(raw);
+      if (!data || !Array.isArray(data.ground)) { yardMapLoaded = true; return false; }
+
+      // Clear starter tiles before restoring saved layout
+      Array.from(reclaim.upperTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'upper');
+      });
+      Array.from(reclaim.gridTiles.keys()).forEach((k) => {
+        const [c, r] = k.split(',').map(Number);
+        removeGridTile(c, r, 'ground');
+      });
+
+      const rowOffset = (typeof data.spineRow === 'number') ? (SPINE_ROW - data.spineRow) : 0;
+      for (const rec of data.ground) {
+        const c = Number(rec.c);
+        const r = Number(rec.r) + rowOffset;
+        if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS || isFixedGridCell(c, r)) continue;
+        placeGridTile(c, r, rec.t, Number(rec.d) || 0, rec.rule || null, false);
+      }
+      if (Array.isArray(data.upper)) {
+        for (const rec of data.upper) {
+          const c = Number(rec.c);
+          const r = Number(rec.r) + rowOffset;
+          if (c < 0 || c >= GRID_COLS || r < 0 || r >= GRID_ROWS || isFixedGridCell(c, r)) continue;
+          placeGridTile(c, r, rec.t, Number(rec.d) || 0, null, false);
+        }
+      }
+
+      // Restore hired workers (silently, no double-charging)
+      const wantMinions = Math.min(20, Math.max(0, Number(data.minions) || 0));
+      while (reclaim.minions.length < wantMinions) hireReclaimMinion(true);
+      const wantForklifts = Math.min(12, Math.max(0, Number(data.forklifts) || 0));
+      while (reclaim.forklifts.length < wantForklifts) hireReclaimForklift(true);
+      const wantDrones = Math.min(12, Math.max(0, Number(data.drones) || 0));
+      while (reclaim.drones.length < wantDrones) hireReclaimDrone(true);
+
+      if (typeof data.zerosBinned === 'number' && data.zerosBinned > 0) {
+        reclaim.zerosBinned = data.zerosBinned;
+        if (reclaim.spoilLabel) {
+          reclaim.spoilLabel.tNode.textContent = `ZERO BIN & DUMP BUNKER (${reclaim.zerosBinned} binned · ${reclaim.spoilItems.length} unsorted)`;
+        }
+      }
+      checkReclaimPass();
+      yardMapLoaded = true;
+      return true;
+    } catch (_) {
+      yardMapLoaded = true;
+      return false;
+    }
+  }
   const BPN1_GAME_BIT_FACTORY = 16;
   const BPN1_OP_FACTORY_STATE = 0x16;
   const BPN1_FLAG_TAGGED = 0x01;
@@ -8532,6 +8637,7 @@
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
       localStorage.setItem(BPN1_STORAGE_KEY, btoa(bin));
     } catch (_) { /* ignore storage quota errors */ }
+    saveSortingYardMap();
   }
 
   function loadGameStateBPN1() {
@@ -8664,6 +8770,7 @@
   }
 
   window.addEventListener('beforeunload', saveGameStateBPN1);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) saveGameStateBPN1(); });
 
   function debugBonusLevel(opts = {}) {
     const res = debugLevelUp(10, opts);
@@ -8678,7 +8785,7 @@
     teleport: debugTeleportToIsland,
     giveCash: debugGiveCash,
     saveNow: () => { saveGameStateBPN1(); return 'Saved BPN1 binary state to localStorage'; },
-    clearSave: () => { localStorage.removeItem(BPN1_STORAGE_KEY); return 'Cleared BPN1 save (reload to start fresh)'; },
+    clearSave: () => { localStorage.removeItem(BPN1_STORAGE_KEY); localStorage.removeItem(YARD_MAP_STORAGE_KEY); return 'Cleared BPN1 & Sorting Yard map save (reload to start fresh)'; },
     boardMech: () => { if (mech.unlocked) { boardMech(); return 'Boarded MK-IV Mech'; } return 'Unlock LVL 8 Mech first (or run maxLevel())'; },
     boardTitan: () => { if (titan.unlocked) { boardTitan(); return 'Boarded Super Mega Titan'; } return 'Unlock LVL 9 Titan first (or run maxLevel())'; },
     boardStacker: () => { if (stacker.unlocked) { boardStacker(); return 'Boarded Container Reach-Stacker'; } return 'Unlock LVL 9 Stacker first (or run maxLevel())'; },
@@ -8692,6 +8799,7 @@
   window.teleport = debugTeleportToIsland;
 
   loadGameStateBPN1();
+  loadSortingYardMap();
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();
