@@ -481,7 +481,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 				ms.SlotB = itemKind
 			}
 		default:
-			if len(ms.InQueue) < 6 {
+			if len(ms.InQueue) < 24 {
 				ms.InQueue = append(ms.InQueue, itemKind)
 			}
 		}
@@ -502,7 +502,7 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			return true, rs.Rev
 		}
 		ms := rs.ensureMachineLocked(id, mtype)
-		if len(ms.Out) >= 8 {
+		if len(ms.Out) >= 24 {
 			h.mu.Unlock()
 			return true, rs.Rev
 		}

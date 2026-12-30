@@ -3014,7 +3014,7 @@
       sourceMachineId: cfg.sourceMachineId || null,
       targetMachineId: cfg.targetMachineId || null,
       altTargetMachineId: cfg.altTargetMachineId || null,
-      outItems: [], maxOut: isSimd ? 8 : 6, procTimer: 0,
+      outItems: [], maxOut: isSimd ? 24 : 16, procTimer: 0,
       inAColor: inACol, inBColor: inBCol, outColor: outCol,
       inAKind: cfg.inAKind || cfg.inKind || null,
       inBKind: cfg.inBKind || cfg.inAKind || cfg.inKind || null,
@@ -6311,7 +6311,7 @@
         if (!isPlayer) {
           if (sp.islandId !== actor.islandId) continue;
           const dockWants = botWantList.includes(sp.kind);
-          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type, m)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null)));
+          const machineNeeds = botMachines.some((m) => machineInputFilter(m.type, m)({ kind: sp.kind }) && (m.inPos ? m.inQueue.length < 16 : (m.slotA === null || m.slotB === null)));
           if (!dockWants && !machineNeeds) continue;
         }
         if (dist2D(actor.pos, { x: sp.pos.x + 1.15, z: sp.pos.z }) < 1.7 + reachBonus && sp.items.length > 0) {
@@ -6482,7 +6482,7 @@
       }
 
       if (m.inPos) {
-        if (canDrop && actor.stack.length > 0 && m.inQueue.length < 6 && dist2D(actor.pos, m.inPos) < 1.45 + reachBonus) {
+        if (canDrop && actor.stack.length > 0 && m.inQueue.length < 24 && dist2D(actor.pos, m.inPos) < 1.45 + reachBonus) {
           const popped = popFromStack(actor, filterFn);
           if (popped) {
             const fly = createBitMesh(popped.kind);
@@ -6588,7 +6588,7 @@
      FLEET AI (MINIONS, FORKLIFTS, DRONES), CONVEYORS & GANTRY CRANES
      ========================================================================= */
   function machineHasOpenSlot(m) {
-    return m.inPos ? m.inQueue.length < 4 : (m.slotA === null || m.slotB === null);
+    return m.inPos ? m.inQueue.length < 16 : (m.slotA === null || m.slotB === null);
   }
 
   function pickBotTarget(b) {
@@ -6610,7 +6610,7 @@
     for (const m of localMachines) {
       const f = machineInputFilter(m.type, m);
       if (b.stack.some(f)) {
-        if (m.inPos && m.inQueue.length < 4) return m.inPos;
+        if (m.inPos && m.inQueue.length < 16) return m.inPos;
         if (!m.inPos && m.slotA === null) return m.inAPos;
         if (!m.inPos && m.slotB === null) return m.inBPos;
       }
@@ -6799,7 +6799,7 @@
           scene.remove(it.mesh);
           c.items.splice(i, 1);
           if (dstM) {
-            if (dstM.inPos && dstM.inQueue.length < 6) {
+            if (dstM.inPos && dstM.inQueue.length < 24) {
               dstM.inQueue.push(it.kind);
             } else if (!dstM.inPos) {
               if (dstM.slotA === null) { dstM.slotA = it.kind; dstM.labelA.sNode.textContent = `Loaded: ${BIT_DEF[it.kind].label}`; }
@@ -7048,7 +7048,7 @@
                 else if (alt.slotB === null) { alt.slotB = pkgKind; alt.labelB.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`; }
               });
               spawnFloatText(new THREE.Vector3(m.pos.x, 2.7, m.pos.z), `FLUNG ${BIT_DEF[pkgKind].label} → MUX!`, '#fde047');
-            } else if (tgt && tgt.inQueue.length < 6) {
+            } else if (tgt && tgt.inQueue.length < 24) {
               const fly = createBitMesh(pkgKind);
               const isLoop = m.type === 'loop';
               launchFlyItem(fly, launchFrom, new THREE.Vector3(tgt.pos.x, 1.4, tgt.pos.z), isLoop ? 0.8 : 0.65, isLoop ? 6.8 : 5.8, () => {
@@ -7571,7 +7571,7 @@
             m.beaconGlow.sprite.scale.set(bs, bs, 1);
           }
           const hasReadyTarget = m.outItems.some((o) => o.ready && activeC.accept.includes(o.kind));
-          setPadHighlight(m.inPad, m.inQueue.length < 3);
+          setPadHighlight(m.inPad, m.inQueue.length < 16);
           setPadHighlight(m.inAPad, m.slotA === null);
           setPadHighlight(m.inBPad, m.slotB === null);
           setPadHighlight(m.simdFeedPad, m.simdLanes.some((x) => x === null));
