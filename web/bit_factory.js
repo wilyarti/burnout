@@ -338,20 +338,70 @@
   ];
 
 
+  // Procedural Orbital Sky-Decks: LVL 14 -> LVL 64 (Full RV32I RISC-V Architecture Progression)
+  const ORBITAL_SECTORS = [
+    { min: 14, max: 19, tag: 'Bitwise ALU Sector',      floor: '#0d2233', grid: 'rgba(6, 182, 212, 0.24)',   rim: 0x06b6d4,
+      names: ['BITMASK BAY', 'SHIFT FOUNDRY', 'XOR ARENA', 'MASKING RELAY', 'IMMEDIATE ALU', 'BARREL SHIFTER'] },
+    { min: 20, max: 26, tag: 'Two\'s Complement Core',  floor: '#0d2820', grid: 'rgba(16, 185, 129, 0.24)',  rim: 0x10b981,
+      names: ['SIGNED ADDER', 'TWOS COMPLEMENT', 'NEGATION MILL', 'ARITH SHIFT LAB', 'MUL-BY-SHIFT', 'SUBTRACTOR BUS', 'SIGN-EXTEND DECK'] },
+    { min: 27, max: 33, tag: 'Load/Store Memory Bus',   floor: '#101d3b', grid: 'rgba(59, 130, 246, 0.25)',  rim: 0x3b82f6,
+      names: ['WORD ALIGNER', 'PAGE OFFSET BAY', 'STRUCT STRIDE', 'BYTE LANE MUX', 'ARRAY INDEXER', 'DMA BUFFER', 'LOAD-STORE UNIT'] },
+    { min: 34, max: 40, tag: 'Branch & Control Flow',   floor: '#2b1e0d', grid: 'rgba(245, 158, 11, 0.25)',  rim: 0xf59e0b,
+      names: ['ZERO GUARD', 'BRANCH PREDICTOR', 'SLT COMPARATOR', 'BOUNDS CLAMPER', 'TRAP FILTER', 'LOOP CONTROLLER', 'BRANCH TARGET'] },
+    { min: 41, max: 48, tag: 'Stack & RISC-V ABI',      floor: '#2d1226', grid: 'rgba(236, 72, 153, 0.24)',  rim: 0xec4899,
+      names: ['STACK PROLOGUE', 'RA SAVE BAY', 'FRAME ALLOCATOR', 'ABI ARG ROUTER', 'CALLEE-SAVE RIG', 'NESTED CALL HUB', 'EPILOGUE DOCK', 'ABI CONFORMANCE'] },
+    { min: 49, max: 56, tag: 'RV32I Bit-Hack Engine',   floor: '#211338', grid: 'rgba(168, 85, 247, 0.25)',  rim: 0xa855f7,
+      names: ['LOW-BIT CLEAR', 'ISOLATE LSB', 'POWER-OF-2 TEST', 'NIBBLE PACKER', 'HASH MIXER', 'BITFIELD INSERT', 'PARITY FOLDER', 'SWAR ENGINE'] },
+    { min: 57, max: 64, tag: 'RV32I Kernel & Pipeline', floor: '#2a161b', grid: 'rgba(251, 191, 36, 0.26)',  rim: 0xfbbf24,
+      names: ['PTE ASSEMBLER', 'MMIO CSR BANK', 'TRAP VECTOR', 'PIPELINE HAZARD', 'SUPERSCALAR ALU', 'MMU TLB CORE', 'HYPERVISOR RING', 'SINGULARITY RISC-V CORE'] },
+  ];
+
+  for (let id = 14; id <= 64; id++) {
+    const sec = ORBITAL_SECTORS.find((s) => id >= s.min && id <= s.max) || ORBITAL_SECTORS[ORBITAL_SECTORS.length - 1];
+    const nameIdx = Math.max(0, Math.min(sec.names.length - 1, id - sec.min));
+    const step = id - 13;
+    const altY = 20 + step * 3;
+    const cx = -172 - step * 58;
+    const nProg = id - 1;
+    const mult = Math.round((14 + step * 2.5 + step * step * 0.18) * 10) / 10;
+    const kbQty = Math.min(180, Math.round(24 + step * 3 + Math.min(step, 20) * 1.5));
+    const byteQty = Math.min(220, Math.round(30 + step * 3.5));
+    const basePay = Math.round(35000 + step * step * 4200);
+    ISLANDS.push({
+      id,
+      badge: `LVL ${id}`,
+      name: sec.names[nameIdx],
+      tierTag: `${sec.tag} (Y+${altY}m)`,
+      cx, cz: 8, y: altY, w: 40, d: 30, mult,
+      floorHex: sec.floor,
+      gridHex: sec.grid,
+      rimHex: sec.rim,
+      desc: `${id} · ${sec.names[nameIdx]} (${sec.tag} · Y+${altY}m) · Assemble RV32I machines & master LVL ${id - 1} to unlock!`,
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['kb'],   qty: kbQty,   pay: basePay,                   title: `RV32I L${id}: Ship ${kbQty}× 1KB`,  hint: `Assemble the RV32I machines on LVL ${id} and ship 1KB blocks!`, short: '1KB (1024)' },
+        { accept: ['byte'], qty: byteQty, pay: Math.round(basePay * 0.72), title: `BUS FLUSH L${id}: Ship ${byteQty}× 255`, hint: `Keep the LVL ${id} pipeline fed with 255 Bytes!`, short: '255 Byte' },
+      ],
+      postAccept: ['kb', 'byte'],
+    });
+  }
+
   function levelProgressionNumber(islandId) {
-    if (islandId >= 11) return islandId - 1; // 11->10, 12->11, 13->12
+    if (islandId >= 11) return islandId - 1; // 11->10, ..., 64->63
     return Math.max(1, (islandId || 0) + 1);
   }
   function levelN2Scale(islandId) {
     const n = levelProgressionNumber(islandId);
-    return n <= 1 ? 1 : Math.round(n * n * 0.5 * 10) / 10;
+    if (n <= 1) return 1;
+    // Steep n^2 difficulty curve across all 64 levels
+    return Math.round(n * n * 0.75 * 10) / 10;
   }
-  // Apply n^2 contract quantity scaling on every level >= 2
+  // Apply n^2 contract quantity scaling on ground & early sky levels (2..13)
   ISLANDS.forEach((isl) => {
-    if (isl.disabled) return;
+    if (isl.disabled || isl.id >= 14) return;
     const n = levelProgressionNumber(isl.id);
     if (n <= 1 || !Array.isArray(isl.contracts)) return;
-    const qMult = 1 + (n - 1) * (n - 1) * 0.25;
+    const qMult = Math.min(18, 1 + (n - 1) * (n - 1) * 0.45);
     isl.contracts.forEach((c) => {
       c.qty = Math.max(c.qty, Math.round(c.qty * qMult));
     });
@@ -766,6 +816,7 @@
       g.add(bar);
     });
 
+    if (isl.id >= 14 && !isl.unlocked) g.visible = false;
     scene.add(g);
     isl.group = g;
     if (isl.unlocked) {
@@ -901,6 +952,17 @@
     5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
     11: skyRamp1to11, 12: skyRamp11to12, 13: skyRamp12to13,
   };
+  for (let id = 14; id <= 64; id++) {
+    const prev = ISLANDS[id - 1];
+    const cur = ISLANDS[id];
+    const x1 = prev.cx - prev.w * 0.5;
+    const x2 = cur.cx + cur.w * 0.5;
+    BRIDGE_BY_ISLAND[id] = createSkyRampObject({
+      x1, y1: prev.y, z1: 8,
+      x2, y2: cur.y,  z2: 8,
+      colorHex: cur.rimHex, open: false,
+    });
+  }
 
   function openBridgeAndIsland(bridgeObj, islandId, silent = false) {
     if (bridgeObj) {
@@ -922,6 +984,7 @@
     const isl = ISLANDS[islandId];
     if (isl) {
       isl.unlocked = true;
+      if (isl.group) isl.group.visible = true;
       const baseY = isl.y || 0;
       if (!isl._walkRectAdded) {
         isl._walkRectAdded = true;
@@ -3389,7 +3452,7 @@
     },
   });
   addPad({
-    id: 'bridge12', islandId: 0, title: 'BRIDGE TO LVL 2 →', x: 9.0, z: 0, radius: 1.65, cost: 380, visible: true, isBridge: true, requiresMastery: 0,
+    id: 'bridge12', islandId: 0, title: 'BRIDGE TO LVL 2 →', x: 9.0, z: 0, radius: 1.65, cost: 750, visible: true, isBridge: true, requiresMastery: 0,
     onUnlock: () => {
       openBridgeAndIsland(bridge1to2, 1);
       spawnFloatText(new THREE.Vector3(14, 2.6, 0), 'BRIDGE 1 OPEN! CONVEYOR MILL!', '#fb923c');
@@ -3434,7 +3497,7 @@
     srcType: 'machine', srcId: 'adder2', dstType: 'machine', dstId: 'shift2', filterKinds: ['num2'],
   });
   addPad({
-    id: 'bridge23', islandId: 1, title: 'BRIDGE TO LVL 3 →', x: 41.0, z: 0, radius: 1.65, cost: 1100, visible: true, isBridge: true, requiresMastery: 1,
+    id: 'bridge23', islandId: 1, title: 'BRIDGE TO LVL 3 →', x: 41.0, z: 0, radius: 1.65, cost: 2200, visible: true, isBridge: true, requiresMastery: 1,
     onUnlock: () => {
       openBridgeAndIsland(bridge2to3, 2);
       spawnFloatText(new THREE.Vector3(46, 2.6, 0), 'BRIDGE 2 OPEN! LABOURER YARD!', '#2dd4bf');
@@ -3473,7 +3536,7 @@
     title: 'HIRE LABOURER MINION', bodyColor: 0x10b981, trimColor: 0x047857, eyeColor: 0xa7f3d0, antColor: 0xfacc15,
   });
   addPad({
-    id: 'bridge34', islandId: 2, title: 'BRIDGE TO LVL 4 →', x: 77.0, z: 0, radius: 1.65, cost: 2600, visible: true, isBridge: true, requiresMastery: 2,
+    id: 'bridge34', islandId: 2, title: 'BRIDGE TO LVL 4 →', x: 77.0, z: 0, radius: 1.65, cost: 5200, visible: true, isBridge: true, requiresMastery: 2,
     onUnlock: () => {
       openBridgeAndIsland(bridge3to4, 3);
       spawnFloatText(new THREE.Vector3(80, 2.6, 0), 'BRIDGE 3 OPEN! FORKLIFT DEPOT!', '#facc15');
@@ -13327,6 +13390,55 @@
     id: 'drone13b', islandId: 13, ox: -4, oz: 11, cost: 75000, visible: true,
     vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE B', cap: 12, speed: 14.5,
   });
+  addPad({
+    id: 'skyramp13to14', islandId: 13, title: '← SKY-RAMP TO LVL 14 (RV32I)',
+    x: ISLANDS[13].cx - 19, z: 8, radius: 1.85, cost: 220000, visible: true,
+    isBridge: true, requiresMastery: 13, requiresRobotLv: 6, ringColor: ISLANDS[14].rimHex,
+    onUnlock() {
+      openBridgeAndIsland(BRIDGE_BY_ISLAND[14], 14);
+      spawnFloatText(new THREE.Vector3(ISLANDS[13].cx - 19, 23, 8), '⚡ LVL 14 RV32I SECTOR UNLOCKED!', '#22d3ee');
+    },
+  });
+
+  // Procedural Orbital Sky-Decks: LVL 14 through LVL 64
+  for (let id = 14; id <= 64; id++) {
+    const isl = ISLANDS[id];
+    const step = id - 13;
+    const mBaseCost = Math.round(75000 + step * step * 2600);
+    const botCost = Math.round(68000 + step * step * 2100);
+    const rampCost = Math.round(240000 + step * step * 6800);
+    addSpawner(id, -14, -8, 'num64', 10, Math.max(0.32, 0.65 - step * 0.005), `L${id} 64-Bus`);
+    addSpawner(id, -14,  8, 'byte',  10, Math.max(0.38, 0.78 - step * 0.006), `L${id} 255-Byte`);
+    addShipDock(id, 13, -9, id % 2 === 0 ? 'plane' : 'heli');
+    addMachine({
+      id: `mux${id}`, islandId: id, type: 'mux', ox: -3, oz: -4, cost: mBaseCost, visible: true,
+      title: `L${id} RV32I ALU`, sub: '64 + 64 → 255 Byte', padTitle: `BUILD L${id} ALU`,
+      inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'RS1 (64)', inBLbl: 'RS2 (64)',
+      inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
+    });
+    addMachine({
+      id: `kb${id}`, islandId: id, type: 'kb', ox: 6, oz: 6, cost: Math.round(mBaseCost * 1.45), visible: true,
+      title: `L${id} RV32I CORE`, sub: '255 + 255 → 1KB', padTitle: `BUILD L${id} CORE`,
+      inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'A0 (255)', inBLbl: 'A1 (255)',
+      inAColor: 0xfde047, inBColor: 0xfde047, outColor: isl.rimHex,
+    });
+    addBotHire({
+      id: `drone${id}`, islandId: id, ox: -4, oz: 10, cost: botCost, visible: true,
+      vehicle: 'drone', role: 'all', title: `HIRE L${id} DRONE`, cap: Math.min(24, 10 + Math.floor(step / 4)), speed: Math.min(22, 13.5 + step * 0.14),
+    });
+    if (id < 64) {
+      const nextIsl = ISLANDS[id + 1];
+      addPad({
+        id: `skyramp${id}to${id + 1}`, islandId: id, title: `← SKY-RAMP TO LVL ${id + 1}`,
+        x: isl.cx - 17, z: 8, radius: 1.85, cost: rampCost, visible: true,
+        isBridge: true, requiresMastery: id, ringColor: nextIsl.rimHex,
+        onUnlock() {
+          openBridgeAndIsland(BRIDGE_BY_ISLAND[id + 1], id + 1);
+          spawnFloatText(new THREE.Vector3(isl.cx - 17, isl.y + 3, 8), `🚀 LVL ${id + 1} ${nextIsl.name} UNLOCKED!`, '#fde047');
+        },
+      });
+    }
+  }
   refreshDockLabels();
 
   /* =========================================================================
@@ -13976,12 +14088,146 @@
     FLT64_2:  { text: 'AND R2, R0, R1 ; CMP #64',  desc: 'Require 64+64',   isFilter: true, run: (st) => { if (!(st.r0 === 64 && st.r1 === 64)) st.rejected = true; } },
     FLT255_2: { text: 'AND R2, R0, R1 ; CMP #255', desc: 'Require 255+255', isFilter: true, run: (st) => { if (!(st.r0 === 255 && st.r1 === 255)) st.rejected = true; } },
     FLT32_64: { text: 'CMP R0,#32 ; CMP R1,#64',   desc: 'Require 32+64',   isFilter: true, run: (st) => { if (!(st.r0 === 32 && st.r1 === 64)) st.rejected = true; } },
+    // === Full RV32I RISC-V Instruction Set (LVL 14 -> LVL 64) ===
+    RV_ADD:       { text: 'ADD a0, a0, a1',      desc: 'a0 = a0 + a1',                   run: (st) => { st.r0 = (st.r0 + (st.r1 || 0)) | 0; } },
+    RV_SUB:       { text: 'SUB a0, a0, a1',      desc: 'a0 = a0 - a1',                   run: (st) => { st.r0 = (st.r0 - (st.r1 || 0)) | 0; } },
+    RV_AND:       { text: 'AND a0, a0, a1',      desc: 'a0 = a0 & a1',                   run: (st) => { st.r0 = (st.r0 & (st.r1 || 0)) | 0; } },
+    RV_OR:        { text: 'OR a0, a0, a1',       desc: 'a0 = a0 | a1',                   run: (st) => { st.r0 = (st.r0 | (st.r1 || 0)) | 0; } },
+    RV_XOR:       { text: 'XOR a0, a0, a1',      desc: 'a0 = a0 ^ a1',                   run: (st) => { st.r0 = (st.r0 ^ (st.r1 || 0)) | 0; } },
+    RV_ADDI1:     { text: 'ADDI a0, a0, 1',      desc: 'a0 = a0 + 1',                    run: (st) => { st.r0 = (st.r0 + 1) | 0; } },
+    RV_ADDI_M1:   { text: 'ADDI a0, a0, -1',     desc: 'a0 = a0 - 1',                    run: (st) => { st.r0 = (st.r0 - 1) | 0; } },
+    RV_ADDI4:     { text: 'ADDI a0, a0, 4',      desc: 'a0 = a0 + 4 (word offset)',      run: (st) => { st.r0 = (st.r0 + 4) | 0; } },
+    RV_ADDI8:     { text: 'ADDI a0, a0, 8',      desc: 'a0 = a0 + 8 (struct field)',     run: (st) => { st.r0 = (st.r0 + 8) | 0; } },
+    RV_ADDI_M16:  { text: 'ADDI sp, sp, -16',    desc: 'Allocate 16B stack frame',       run: (st) => { st.sp = (st.sp - 16) | 0; } },
+    RV_ADDI_P16:  { text: 'ADDI sp, sp, 16',     desc: 'Restore 16B stack frame',        run: (st) => { st.sp = (st.sp + 16) | 0; } },
+    RV_SLLI1:     { text: 'SLLI a0, a0, 1',      desc: 'a0 = a0 << 1 (×2)',              run: (st) => { st.r0 = (st.r0 << 1) | 0; } },
+    RV_SLLI2:     { text: 'SLLI a0, a0, 2',      desc: 'a0 = a0 << 2 (×4)',              run: (st) => { st.r0 = (st.r0 << 2) | 0; } },
+    RV_SLLI3:     { text: 'SLLI a0, a0, 3',      desc: 'a0 = a0 << 3 (×8)',              run: (st) => { st.r0 = (st.r0 << 3) | 0; } },
+    RV_SLLI4:     { text: 'SLLI a0, a0, 4',      desc: 'a0 = a0 << 4 (×16)',             run: (st) => { st.r0 = (st.r0 << 4) | 0; } },
+    RV_SLLI10:    { text: 'SLLI a0, a0, 10',     desc: 'a0 = a0 << 10 (PTE VPN shift)',  run: (st) => { st.r0 = (st.r0 << 10) | 0; } },
+    RV_SRLI1:     { text: 'SRLI a0, a0, 1',      desc: 'a0 = a0 >>> 1 (unsigned ÷2)',    run: (st) => { st.r0 = (st.r0 >>> 1); } },
+    RV_SRLI2:     { text: 'SRLI a0, a0, 2',      desc: 'a0 = a0 >>> 2 (unsigned ÷4)',    run: (st) => { st.r0 = (st.r0 >>> 2); } },
+    RV_SRLI4:     { text: 'SRLI a0, a0, 4',      desc: 'a0 = a0 >>> 4 (high nibble)',    run: (st) => { st.r0 = (st.r0 >>> 4); } },
+    RV_SRLI8:     { text: 'SRLI a0, a0, 8',      desc: 'a0 = a0 >>> 8 (high byte)',      run: (st) => { st.r0 = (st.r0 >>> 8); } },
+    RV_SRAI1:     { text: 'SRAI a0, a0, 1',      desc: 'a0 = a0 >> 1 (signed ÷2)',       run: (st) => { st.r0 = (st.r0 >> 1); } },
+    RV_ANDI_0F:   { text: 'ANDI a0, a0, 0x0F',   desc: 'Mask low 4-bit nibble',          run: (st) => { st.r0 = (st.r0 & 0x0F); } },
+    RV_ANDI_FF:   { text: 'ANDI a0, a0, 0xFF',   desc: 'Mask low 8-bit byte',            run: (st) => { st.r0 = (st.r0 & 0xFF); } },
+    RV_ANDI_N4:   { text: 'ANDI a0, a0, -4',     desc: 'Align down to 4B word boundary', run: (st) => { st.r0 = (st.r0 & -4); } },
+    RV_ANDI_1:    { text: 'ANDI a0, a0, 1',      desc: 'Extract LSB (parity/odd bit)',   run: (st) => { st.r0 = (st.r0 & 1); } },
+    RV_ORI_1:     { text: 'ORI a0, a0, 1',       desc: 'Set bit 0 (Valid / Odd flag)',   run: (st) => { st.r0 = (st.r0 | 1); } },
+    RV_ORI_7:     { text: 'ORI a0, a0, 0x07',    desc: 'Set R|W|V PTE flags (0b111)',    run: (st) => { st.r0 = (st.r0 | 0x07); } },
+    RV_XORI_NOT:  { text: 'XORI a0, a0, -1',     desc: 'Bitwise NOT (~a0)',              run: (st) => { st.r0 = (~st.r0) | 0; } },
+    RV_XORI_0F:   { text: 'XORI a0, a0, 0x0F',   desc: 'Flip low 4 bits',                run: (st) => { st.r0 = (st.r0 ^ 0x0F); } },
+    RV_XORI_1:    { text: 'XORI a0, a0, 1',      desc: 'Toggle bit 0',                   run: (st) => { st.r0 = (st.r0 ^ 1); } },
+    RV_SLT:       { text: 'SLT a0, a0, a1',      desc: 'a0 = (a0 < a1) ? 1 : 0',         run: (st) => { st.r0 = (st.r0 < (st.r1 || 0)) ? 1 : 0; } },
+    RV_SAVE_T0:   { text: 'MV t0, a0',           desc: 'Copy a0 into temp t0',           run: (st) => { st.t0 = st.r0; } },
+    RV_ADD_T0:    { text: 'ADD a0, a0, t0',      desc: 'a0 = a0 + t0',                   run: (st) => { st.r0 = (st.r0 + st.t0) | 0; } },
+    RV_SUB_T0:    { text: 'SUB a0, a0, t0',      desc: 'a0 = a0 - t0',                   run: (st) => { st.r0 = (st.r0 - st.t0) | 0; } },
+    RV_AND_T0:    { text: 'AND a0, a0, t0',      desc: 'a0 = a0 & t0',                   run: (st) => { st.r0 = (st.r0 & st.t0) | 0; } },
+    RV_XOR_T0:    { text: 'XOR a0, a0, t0',      desc: 'a0 = a0 ^ t0',                   run: (st) => { st.r0 = (st.r0 ^ st.t0) | 0; } },
+    RV_OR_T0:     { text: 'OR a0, a0, t0',       desc: 'a0 = a0 | t0',                   run: (st) => { st.r0 = (st.r0 | st.t0) | 0; } },
+    RV_SLLI2_A1:  { text: 'SLLI a1, a1, 2',      desc: 'a1 = a1 << 2 (idx × 4)',         run: (st) => { st.r1 = ((st.r1 || 0) << 2) | 0; } },
+    RV_ANDI_A1_F: { text: 'ANDI a1, a1, 0x0F',   desc: 'Mask a1 low nibble',             run: (st) => { st.r1 = ((st.r1 || 0) & 0x0F); } },
+    RV_SW_RA:     { text: 'SW ra, 12(sp)',       desc: 'Save return addr on stack',      run: (st) => { st.savedRa = (st.sp < 1024); } },
+    RV_LW_RA:     { text: 'LW ra, 12(sp)',       desc: 'Restore return addr from stack', run: (st) => { if (!st.savedRa || st.sp !== 1008) st.rejected = true; else st.restoredRa = true; } },
+    RV_RET_CHK:   { text: 'RET (verify sp==0)',  desc: 'Return; reject if sp leaked!',   run: (st) => { if (st.sp !== 1024 || !st.restoredRa) st.rejected = true; else st.returned = true; } },
+    RV_BEQ_Z_REJ: { text: 'BEQ a0, x0, REJECT',  desc: 'Reject if a0 == 0',              isFilter: true, run: (st) => { if (st.r0 === 0) st.rejected = true; } },
+    RV_BLT_Z_REJ: { text: 'BLT a0, x0, REJECT',  desc: 'Reject if a0 < 0',               isFilter: true, run: (st) => { if (st.r0 < 0) st.rejected = true; } },
+    RV_BNE_AL_REJ:{ text: 'ANDI t1,a0,3 ; BNEZ REJ', desc: 'Reject unaligned addr',      isFilter: true, run: (st) => { if ((st.r0 & 3) !== 0) st.rejected = true; } },
+    RV_BGE_16_REJ:{ text: 'BGE a0, 16, REJECT',  desc: 'Reject if a0 >= 16 (OOB)',       isFilter: true, run: (st) => { if (st.r0 >= 16) st.rejected = true; } },
   };
+
+  // Full 51-level RV32I RISC-V Assembly Curriculum (LVL 14 -> LVL 64)
+  const RV32I_PUZZLES = [
+    // Sector 1: Bitwise ALU (LVL 14-19)
+    { goal: 'RV32I Bitmask: Extract the low 4-bit nibble of a0.', rules: 'ANDI a0, a0, 0x0F keeps bits 0..3 and clears bits 4..31.', inputs: ['A'], asmPalette: ['RV_ANDI_0F', 'RV_ANDI_FF', 'RV_ORI_1', 'RV_SRLI4'], rows: [{ a: 0x2A, want: 0x0A, label: '0x2A → 0x0A' }, { a: 0xF3, want: 0x03, label: '0xF3 → 0x03' }, { a: 0x10, want: 0x00, label: '0x10 → 0x00' }] },
+    { goal: 'RV32I Shift: Multiply a0 by 4 using a single left shift.', rules: 'SLLI a0, a0, 2 shifts left by 2 bits (×4).', inputs: ['A'], asmPalette: ['RV_SLLI1', 'RV_SLLI2', 'RV_SLLI3', 'RV_SRLI2'], rows: [{ a: 3, want: 12, label: '3 → 12' }, { a: 7, want: 28, label: '7 → 28' }, { a: 16, want: 64, label: '16 → 64' }] },
+    { goal: 'RV32I Flag Set: Force bit 0 (Valid flag) to 1 without changing other bits.', rules: 'ORI a0, a0, 1 sets bit 0 while preserving all upper bits.', inputs: ['A'], asmPalette: ['RV_ORI_1', 'RV_XORI_1', 'RV_ADDI1', 'RV_ANDI_1'], rows: [{ a: 4, want: 5, label: '4 → 5' }, { a: 5, want: 5, label: '5 → 5' }, { a: 0, want: 1, label: '0 → 1' }] },
+    { goal: 'RV32I High Nibble: Shift down by 4 bits then mask to 4 bits.', rules: 'SRLI a0, a0, 4 moves bits 7..4 into 3..0; ANDI 0x0F isolates them.', inputs: ['A'], asmPalette: ['RV_SRLI4', 'RV_ANDI_0F', 'RV_SLLI4', 'RV_ANDI_FF'], rows: [{ a: 0xB7, want: 0x0B, label: '0xB7 → 11' }, { a: 0x15F, want: 0x05, label: '0x15F → 5' }, { a: 0x42, want: 0x04, label: '0x42 → 4' }] },
+    { goal: 'RV32I Bit Flip: Invert the low 4 bits of a0, then add 1.', rules: 'XORI a0, a0, 0x0F flips bits 0..3; ADDI adds 1.', inputs: ['A'], asmPalette: ['RV_XORI_0F', 'RV_ADDI1', 'RV_ANDI_0F', 'RV_XORI_1'], rows: [{ a: 0x0A, want: 6, label: '0x0A → 6' }, { a: 0x00, want: 16, label: '0x00 → 16' }, { a: 0x0F, want: 1, label: '0x0F → 1' }] },
+    { goal: 'RV32I Combine: Mask a0 to low byte (0xFF), then XOR with a1.', rules: 'ANDI a0, a0, 0xFF clears upper bytes before XOR a0, a0, a1.', inputs: ['A', 'B'], asmPalette: ['RV_ANDI_FF', 'RV_XOR', 'RV_OR', 'RV_AND'], rows: [{ a: 0x1FF, b: 0x0F, want: 0xF0, label: '0x1FF ^ 0x0F' }, { a: 0x205, b: 0x05, want: 0, label: '0x205 ^ 0x05' }] },
+
+    // Sector 2: Two's Complement & Arithmetic (LVL 20-26)
+    { goal: 'Two\'s Complement Negate: Compute -a0 using only RV32I bitwise + ADDI.', rules: 'In Two\'s Complement, -x = (~x) + 1 = XORI a0, a0, -1 then ADDI a0, a0, 1.', inputs: ['A'], asmPalette: ['RV_XORI_NOT', 'RV_ADDI1', 'RV_ADDI_M1', 'RV_XORI_1'], rows: [{ a: 5, want: -5, label: '5 → -5' }, { a: -12, want: 12, label: '-12 → 12' }, { a: 0, want: 0, label: '0 → 0' }] },
+    { goal: 'RV32I Signed Halve: Divide signed a0 by 2 preserving the sign bit.', rules: 'SRAI shifts right arithmetically (sign-extending negative numbers).', inputs: ['A'], asmPalette: ['RV_SRAI1', 'RV_SRLI1', 'RV_SLLI1', 'RV_ADDI_M1'], rows: [{ a: -8, want: -4, label: '-8 → -4' }, { a: 14, want: 7, label: '14 → 7' }, { a: -2, want: -1, label: '-2 → -1' }] },
+    { goal: 'Shift-Add Multiply ×3: Compute a0 × 3 without a MUL instruction!', rules: 'Save a0 in t0 (MV t0, a0), shift a0 << 1 (×2), then ADD a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SLLI1', 'RV_ADD_T0', 'RV_SLLI2', 'RV_SUB_T0'], rows: [{ a: 5, want: 15, label: '5 × 3 = 15' }, { a: 12, want: 36, label: '12 × 3 = 36' }, { a: 0, want: 0, label: '0 × 3 = 0' }] },
+    { goal: 'Shift-Add Multiply ×5: Compute a0 × 5 using shift + add.', rules: 'MV t0, a0; SLLI a0, a0, 2 (×4); ADD a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SLLI2', 'RV_ADD_T0', 'RV_SLLI1', 'RV_SLLI3'], rows: [{ a: 4, want: 20, label: '4 × 5 = 20' }, { a: 9, want: 45, label: '9 × 5 = 45' }, { a: 11, want: 55, label: '11 × 5 = 55' }] },
+    { goal: 'Shift-Sub Multiply ×7: Compute a0 × 7 as (a0 << 3) - a0.', rules: 'MV t0, a0; SLLI a0, a0, 3 (×8); SUB a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SLLI3', 'RV_SUB_T0', 'RV_ADD_T0', 'RV_SLLI2'], rows: [{ a: 3, want: 21, label: '3 × 7 = 21' }, { a: 6, want: 42, label: '6 × 7 = 42' }, { a: 10, want: 70, label: '10 × 7 = 70' }] },
+    { goal: 'Difference Doubled: Compute (a0 - a1) × 2.', rules: 'SUB a0, a0, a1 then SLLI a0, a0, 1.', inputs: ['A', 'B'], asmPalette: ['RV_SUB', 'RV_ADD', 'RV_SLLI1', 'RV_SLLI2'], rows: [{ a: 10, b: 3, want: 14, label: '(10 - 3) × 2' }, { a: 4, b: 9, want: -10, label: '(4 - 9) × 2' }] },
+    { goal: 'Signed Average: Compute (a0 + a1) / 2 using signed arithmetic shift.', rules: 'ADD a0, a0, a1 then SRAI a0, a0, 1.', inputs: ['A', 'B'], asmPalette: ['RV_ADD', 'RV_SUB', 'RV_SRAI1', 'RV_SRLI1'], rows: [{ a: 10, b: 6, want: 8, label: 'avg(10, 6)' }, { a: -10, b: -2, want: -6, label: 'avg(-10, -2)' }] },
+
+    // Sector 3: Load/Store & Memory Alignment (LVL 27-33)
+    { goal: '4-Byte Word Align: Round address a0 down to a 4-byte boundary.', rules: 'ANDI a0, a0, -4 clears the bottom 2 address bits (0b...1100).', inputs: ['A'], asmPalette: ['RV_ANDI_N4', 'RV_ADDI4', 'RV_SRLI2', 'RV_ANDI_0F'], rows: [{ a: 0x1003, want: 0x1000, label: '0x1003 → 0x1000' }, { a: 0x2007, want: 0x2004, label: '0x2007 → 0x2004' }, { a: 0x4000, want: 0x4000, label: '0x4000 → 0x4000' }] },
+    { goal: 'Align-Up Word: Round address a0 UP to the next 4-byte boundary.', rules: 'ADDI a0, a0, 4 advances to the next word, then ANDI a0, a0, -4 aligns it cleanly.', inputs: ['A'], asmPalette: ['RV_ADDI4', 'RV_ANDI_N4', 'RV_ADDI1', 'RV_SLLI2'], rows: [{ a: 0x1000, want: 0x1004, label: '0x1000 → 0x1004' }, { a: 0x1002, want: 0x1004, label: '0x1002 → 0x1004' }, { a: 0x1005, want: 0x1008, label: '0x1005 → 0x1008' }] },
+    { goal: '32-Bit Array Address: Compute &arr[idx] = base(a0) + idx(a1) × 4.', rules: 'SLLI a1, a1, 2 scales the index by sizeof(uint32_t)=4, then ADD a0, a0, a1.', inputs: ['A', 'B'], asmPalette: ['RV_SLLI2_A1', 'RV_ADD', 'RV_SLLI2', 'RV_ADDI4'], rows: [{ a: 0x1000, b: 3, want: 0x100C, label: '0x1000 + [3]' }, { a: 0x2000, b: 5, want: 0x2014, label: '0x2000 + [5]' }] },
+    { goal: 'Struct Field Address: Compute &arr[idx].field2 = base(a0) + idx(a1)*4 + 8.', rules: 'Scale a1 << 2, add to a0, then add struct offset 8 (ADDI a0, a0, 8).', inputs: ['A', 'B'], asmPalette: ['RV_SLLI2_A1', 'RV_ADD', 'RV_ADDI8', 'RV_ADDI4'], rows: [{ a: 0x1000, b: 2, want: 0x1010, label: '0x1000+[2]+8' }, { a: 0x2000, b: 1, want: 0x200C, label: '0x2000+[1]+8' }] },
+    { goal: 'Byte Lane 1 Extract: Extract bits 15..8 from a 32-bit word.', rules: 'SRLI a0, a0, 8 then ANDI a0, a0, 0xFF.', inputs: ['A'], asmPalette: ['RV_SRLI8', 'RV_ANDI_FF', 'RV_SRLI4', 'RV_ANDI_0F'], rows: [{ a: 0x123456, want: 0x34, label: '0x123456 → 0x34' }, { a: 0x00AB99, want: 0xAB, label: '0x00AB99 → 0xAB' }] },
+    { goal: 'Aligned Stride: Align base a0 to 4B, then add idx(a1)*4.', rules: 'ANDI a0, a0, -4; SLLI a1, a1, 2; ADD a0, a0, a1.', inputs: ['A', 'B'], asmPalette: ['RV_ANDI_N4', 'RV_SLLI2_A1', 'RV_ADD', 'RV_ADDI4'], rows: [{ a: 0x1003, b: 2, want: 0x1008, label: 'align(1003)+[2]' }, { a: 0x2001, b: 4, want: 0x2010, label: 'align(2001)+[4]' }] },
+    { goal: 'DMA Word Count: Convert byte size a0 to 32-bit words, plus 1 header word.', rules: 'SRLI a0, a0, 2 (÷4) then ADDI a0, a0, 1.', inputs: ['A'], asmPalette: ['RV_SRLI2', 'RV_ADDI1', 'RV_SLLI2', 'RV_ANDI_N4'], rows: [{ a: 64, want: 17, label: '64B → 17 words' }, { a: 16, want: 5, label: '16B → 5 words' }] },
+
+    // Sector 4: Branches & Control Flow (LVL 34-40)
+    { goal: 'Null Pointer Guard: Reject a0 == 0, otherwise add field offset +4.', rules: 'BEQ a0, x0, REJECT traps null pointers before dereferencing +4.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_ADDI4', 'RV_ADDI8', 'RV_BLT_Z_REJ'], rows: [{ a: 0x1000, want: 0x1004, label: '0x1000 → +4' }, { a: 0, want: REJECT_VAL, label: 'NULL (0)', isJunk: true }] },
+    { goal: 'Non-Negative Guard: Reject a0 < 0, otherwise double a0 (<<1).', rules: 'BLT a0, x0, REJECT catches negative values before SLLI a0, a0, 1.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BLT_Z_REJ', 'RV_SLLI1', 'RV_BEQ_Z_REJ', 'RV_SRAI1'], rows: [{ a: 7, want: 14, label: '7 → 14' }, { a: -3, want: REJECT_VAL, label: '-3 (NEG)', isJunk: true }] },
+    { goal: 'Alignment Trap: Reject unaligned addresses (a0 & 3 != 0), else add +8.', rules: 'ANDI t1,a0,3 ; BNEZ REJ enforces strict 4-byte hardware alignment.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BNE_AL_REJ', 'RV_ADDI8', 'RV_ADDI4', 'RV_ANDI_N4'], rows: [{ a: 0x4004, want: 0x400C, label: '0x4004 → +8' }, { a: 0x4002, want: REJECT_VAL, label: '0x4002 (UNALIGN)', isJunk: true }] },
+    { goal: 'Array Bounds Check: Reject a0 < 0 OR a0 >= 16, else scale by ×4.', rules: 'Chain BLT a0, x0, REJECT + BGE a0, 16, REJECT before SLLI a0, a0, 2.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BLT_Z_REJ', 'RV_BGE_16_REJ', 'RV_SLLI2', 'RV_SLLI1'], rows: [{ a: 5, want: 20, label: 'idx 5 → 20' }, { a: -1, want: REJECT_VAL, label: 'idx -1 (OOB)', isJunk: true }, { a: 16, want: REJECT_VAL, label: 'idx 16 (OOB)', isJunk: true }] },
+    { goal: 'Less-Than Predicate: Output 1 if a0 < a1, else 0, then flip bit 0 (a0 >= a1).', rules: 'SLT a0, a0, a1 gives (a0 < a1); XORI a0, a0, 1 inverts it to (a0 >= a1)!', inputs: ['A', 'B'], asmPalette: ['RV_SLT', 'RV_XORI_1', 'RV_SUB', 'RV_ORI_1'], rows: [{ a: 3, b: 8, want: 0, label: '3 >= 8 → 0' }, { a: 8, b: 3, want: 1, label: '8 >= 3 → 1' }, { a: 5, b: 5, want: 1, label: '5 >= 5 → 1' }] },
+    { goal: 'Safe Pointer + Align: Reject NULL (0) AND unaligned addr, then +4.', rules: 'Chain BEQ a0, x0, REJECT + alignment check + ADDI a0, a0, 4.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_BNE_AL_REJ', 'RV_ADDI4', 'RV_ADDI8'], rows: [{ a: 0x2000, want: 0x2004, label: '0x2000 → +4' }, { a: 0, want: REJECT_VAL, label: 'NULL (0)', isJunk: true }, { a: 0x2001, want: REJECT_VAL, label: '0x2001 (UNALIGN)', isJunk: true }] },
+    { goal: 'Guarded ×3 Kernel: Reject a0 <= 0 (0 or neg), then compute a0 × 3.', rules: 'BEQ zero + BLT neg guards, then MV t0, a0; SLLI 1; ADD t0.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_BLT_Z_REJ', 'RV_SAVE_T0', 'RV_SLLI1', 'RV_ADD_T0'], rows: [{ a: 6, want: 18, label: '6 → 18' }, { a: 0, want: REJECT_VAL, label: '0 (ZERO)', isJunk: true }, { a: -4, want: REJECT_VAL, label: '-4 (NEG)', isJunk: true }] },
+
+    // Sector 5: Stack Frames & RISC-V ABI (LVL 41-48)
+    { requiresAbiFrame: true, goal: 'RISC-V Function Prologue/Epilogue: Allocate 16B stack, save ra, a0+1, restore ra, free stack, RET.', rules: 'ABI requires balanced sp (-16 then +16) and SW/LW ra before RET.', inputs: ['A'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_ADDI1', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 10, want: 11, label: 'call(10) → 11' }, { a: 99, want: 100, label: 'call(99) → 100' }] },
+    { requiresAbiFrame: true, goal: 'ABI Doubler Frame: Proper 16B stack frame around SLLI a0, a0, 1.', rules: 'ADDI sp,-16 → SW ra → SLLI a0,a0,1 → LW ra → ADDI sp,16 → RET.', inputs: ['A'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_SLLI1', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 7, want: 14, label: 'call(7) → 14' }, { a: 21, want: 42, label: 'call(21) → 42' }] },
+    { requiresAbiFrame: true, goal: 'ABI Add Function: Proper 16B stack frame returning a0 + a1.', rules: 'Allocate frame, save ra, ADD a0, a0, a1, restore ra, free frame, RET.', inputs: ['A', 'B'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_ADD', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 12, b: 30, want: 42, label: 'add(12, 30)' }, { a: 7, b: -2, want: 5, label: 'add(7, -2)' }] },
+    { requiresAbiFrame: true, goal: 'ABI Sub Function: Proper 16B stack frame returning a0 - a1.', rules: 'Allocate frame, save ra, SUB a0, a0, a1, restore ra, free frame, RET.', inputs: ['A', 'B'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_SUB', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 50, b: 8, want: 42, label: 'sub(50, 8)' }, { a: 3, b: 10, want: -7, label: 'sub(3, 10)' }] },
+    { requiresAbiFrame: true, goal: 'ABI Word-Align Helper: Proper 16B stack frame returning (a0 & -4).', rules: 'Save ra on 16B stack frame, ANDI a0, a0, -4, restore ra & sp, RET.', inputs: ['A'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_ANDI_N4', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 0x107, want: 0x104, label: 'align(0x107)' }, { a: 0x20B, want: 0x208, label: 'align(0x20B)' }] },
+    { requiresAbiFrame: true, goal: 'ABI Byte Masker: Proper 16B stack frame returning (a0 & 0xFF).', rules: 'Full RISC-V ABI frame wrapping ANDI a0, a0, 0xFF.', inputs: ['A'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_ANDI_FF', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 0x3A5, want: 0xA5, label: 'byte(0x3A5)' }, { a: 0x100, want: 0x00, label: 'byte(0x100)' }] },
+    { requiresAbiFrame: true, goal: 'ABI XOR Cipher: Proper 16B stack frame returning (a0 ^ a1).', rules: 'Full RISC-V ABI frame wrapping XOR a0, a0, a1.', inputs: ['A', 'B'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_XOR', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 0xF0, b: 0x3C, want: 0xCC, label: '0xF0 ^ 0x3C' }, { a: 0x55, b: 0x55, want: 0, label: '0x55 ^ 0x55' }] },
+    { requiresAbiFrame: true, goal: 'ABI Comparator: Proper 16B stack frame returning (a0 < a1).', rules: 'Full RISC-V ABI frame wrapping SLT a0, a0, a1.', inputs: ['A', 'B'], asmPalette: ['RV_ADDI_M16', 'RV_SW_RA', 'RV_SLT', 'RV_LW_RA', 'RV_ADDI_P16', 'RV_RET_CHK'], rows: [{ a: 4, b: 9, want: 1, label: '4 < 9 → 1' }, { a: 9, b: 4, want: 0, label: '9 < 4 → 0' }] },
+
+    // Sector 6: Multi-Step RV32I Bit-Hacks (LVL 49-56)
+    { goal: 'Brian Kernighan Clear LSB: Compute a0 & (a0 - 1) to clear lowest 1-bit!', rules: 'MV t0, a0; ADDI a0, a0, -1; AND a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_ADDI_M1', 'RV_AND_T0', 'RV_OR_T0', 'RV_ADDI1'], rows: [{ a: 0b10110, want: 0b10100, label: '22 → 20' }, { a: 16, want: 0, label: '16 → 0 (pow2!)' }, { a: 12, want: 8, label: '12 → 8' }] },
+    { goal: 'Isolate Lowest Set Bit: Compute a0 & (-a0) in pure RV32I!', rules: 'MV t0, a0; XORI a0, a0, -1; ADDI a0, a0, 1 (now -a0); AND a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_XORI_NOT', 'RV_ADDI1', 'RV_AND_T0', 'RV_OR_T0'], rows: [{ a: 0b10110, want: 2, label: '22 → 2' }, { a: 12, want: 4, label: '12 → 4' }, { a: 24, want: 8, label: '24 → 8' }] },
+    { goal: 'Smear Lowest Bit: Compute a0 | (a0 - 1) to set all trailing zeros to 1.', rules: 'MV t0, a0; ADDI a0, a0, -1; OR a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_ADDI_M1', 'RV_OR_T0', 'RV_AND_T0', 'RV_XOR_T0'], rows: [{ a: 8, want: 15, label: '8 → 15' }, { a: 12, want: 15, label: '12 → 15' }, { a: 6, want: 7, label: '6 → 7' }] },
+    { goal: 'Pack Two Nibbles: Pack (a0 << 4) | (a1 & 0x0F) into one byte.', rules: 'SLLI a0, a0, 4; ANDI a1, a1, 0x0F; OR a0, a0, a1.', inputs: ['A', 'B'], asmPalette: ['RV_SLLI4', 'RV_ANDI_A1_F', 'RV_OR', 'RV_AND', 'RV_SRLI4'], rows: [{ a: 0xA, b: 0x15, want: 0xA5, label: '0xA | 0x5 → 0xA5' }, { a: 0x3, b: 0xFF, want: 0x3F, label: '0x3 | 0xF → 0x3F' }] },
+    { goal: 'Xorshift Hash Mix: Compute a0 ^ (a0 >>> 2) to diffuse high bits.', rules: 'MV t0, a0; SRLI a0, a0, 2; XOR a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SRLI2', 'RV_XOR_T0', 'RV_SLLI2', 'RV_OR_T0'], rows: [{ a: 16, want: 20, label: '16 ^ 4 = 20' }, { a: 12, want: 15, label: '12 ^ 3 = 15' }, { a: 32, want: 40, label: '32 ^ 8 = 40' }] },
+    { goal: 'Gray Code Encoder: Compute Binary → Gray Code = a0 ^ (a0 >>> 1)!', rules: 'MV t0, a0; SRLI a0, a0, 1; XOR a0, a0, t0.', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SRLI1', 'RV_XOR_T0', 'RV_SLLI1', 'RV_AND_T0'], rows: [{ a: 3, want: 2, label: 'bin 3 → gray 2' }, { a: 4, want: 6, label: 'bin 4 → gray 6' }, { a: 7, want: 4, label: 'bin 7 → gray 4' }] },
+    { goal: '4-Bit Parity Fold: Fold a 4-bit nibble into a single parity bit (bit 0).', rules: 'Fold >>2 with XOR, then fold >>1 with XOR, then ANDI 1!', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SRLI2', 'RV_XOR_T0', 'RV_SRLI1', 'RV_ANDI_1'], rows: [{ a: 0b1011, want: 1, label: '0b1011 (3 ones)' }, { a: 0b1100, want: 0, label: '0b1100 (2 ones)' }, { a: 0b1111, want: 0, label: '0b1111 (4 ones)' }] },
+    { goal: 'Guarded Power-of-2 Clear: Reject 0, then clear lowest set bit a0 & (a0-1).', rules: 'BEQ a0, x0, REJECT; MV t0, a0; ADDI a0, a0, -1; AND a0, a0, t0.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_SAVE_T0', 'RV_ADDI_M1', 'RV_AND_T0', 'RV_OR_T0'], rows: [{ a: 16, want: 0, label: '16 → 0 (pow2)' }, { a: 10, want: 8, label: '10 → 8' }, { a: 0, want: REJECT_VAL, label: '0 (INVALID)', isJunk: true }] },
+
+    // Sector 7: RV32I Kernel & Pipeline Mastery (LVL 57-64)
+    { goal: 'Sv32 Page Table Entry: Build PTE = (PPN << 10) | 0x07 (R|W|V).', rules: 'Reject PPN==0, shift PPN left by 10 (SLLI 10), then ORI 0x07!', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_SLLI10', 'RV_ORI_7', 'RV_ORI_1', 'RV_SLLI4'], rows: [{ a: 1, want: 1031, label: 'PPN 1 → PTE 1031' }, { a: 4, want: 4103, label: 'PPN 4 → PTE 4103' }, { a: 0, want: REJECT_VAL, label: 'PPN 0 (NULL)', isJunk: true }] },
+    { goal: 'MMIO CSR RMW: Mask low byte (0xFF), set R|W|V flags (0x07), then toggle bit 0.', rules: 'ANDI 0xFF → ORI 0x07 → XORI 1 leaves R|W set and V cleared (0x06)!', inputs: ['A'], asmPalette: ['RV_ANDI_FF', 'RV_ORI_7', 'RV_XORI_1', 'RV_ORI_1', 'RV_ANDI_0F'], rows: [{ a: 0x120, want: 0x26, label: '0x120 → 0x26' }, { a: 0x301, want: 0x06, label: '0x301 → 0x06' }] },
+    { goal: 'mtvec Trap Vector: Reject NULL, align a0 to 4B, and set Vectored Mode (bit 0 = 1).', rules: 'BEQ zero REJ → ANDI -4 → ORI 1 sets RISC-V vectored trap mode!', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_ANDI_N4', 'RV_ORI_1', 'RV_ORI_7', 'RV_ADDI4'], rows: [{ a: 0x8003, want: 0x8001, label: '0x8003 → vec 0x8001' }, { a: 0x4004, want: 0x4005, label: '0x4004 → vec 0x4005' }, { a: 0, want: REJECT_VAL, label: 'NULL (0)', isJunk: true }] },
+    { goal: 'Multiply ×10 Kernel: Compute a0 × 10 = ((a0 << 2) + a0) << 1.', rules: 'MV t0, a0; SLLI 2 (×4); ADD t0 (×5); SLLI 1 (×10).', inputs: ['A'], asmPalette: ['RV_SAVE_T0', 'RV_SLLI2', 'RV_ADD_T0', 'RV_SLLI1', 'RV_SLLI3'], rows: [{ a: 3, want: 30, label: '3 × 10 = 30' }, { a: 7, want: 70, label: '7 × 10 = 70' }, { a: 12, want: 120, label: '12 × 10 = 120' }] },
+    { goal: 'Guarded ×6 Kernel: Reject a0 < 0, compute a0 × 6 = ((a0 << 1) + a0) << 1.', rules: 'BLT neg REJ; MV t0, a0; SLLI 1; ADD t0; SLLI 1.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BLT_Z_REJ', 'RV_SAVE_T0', 'RV_SLLI1', 'RV_ADD_T0', 'RV_SLLI2'], rows: [{ a: 4, want: 24, label: '4 × 6 = 24' }, { a: 9, want: 54, label: '9 × 6 = 54' }, { a: -2, want: REJECT_VAL, label: '-2 (NEG)', isJunk: true }] },
+    { goal: 'TLB Tag Hash: Reject 0, extract low byte, mix a0 ^ (a0 >>> 2), set Valid bit.', rules: 'BEQ zero REJ; ANDI 0xFF; MV t0, a0; SRLI 2; XOR t0; ORI 1.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_ANDI_FF', 'RV_SAVE_T0', 'RV_SRLI2', 'RV_XOR_T0', 'RV_ORI_1'], rows: [{ a: 0x110, want: 21, label: '0x110 → 21' }, { a: 0x220, want: 41, label: '0x220 → 41' }, { a: 0, want: REJECT_VAL, label: '0 (INVALID)', isJunk: true }] },
+    { goal: 'Hypervisor Syscall Dispatch: Reject OOB (<0 or >=16), scale ×4, add offset +8, and set Valid bit 0.', rules: 'BLT neg REJ; BGE 16 REJ; SLLI 2; ADDI 8; ORI 1.', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BLT_Z_REJ', 'RV_BGE_16_REJ', 'RV_SLLI2', 'RV_ADDI8', 'RV_ORI_1'], rows: [{ a: 2, want: 17, label: 'sys 2 → 17' }, { a: 5, want: 29, label: 'sys 5 → 29' }, { a: -1, want: REJECT_VAL, label: '-1 (OOB)', isJunk: true }, { a: 16, want: REJECT_VAL, label: '16 (OOB)', isJunk: true }] },
+    { goal: 'LVL 64 SINGULARITY KERNEL: Reject 0 and negative inputs, then compute a0 × 10 using shift-add!', rules: 'Final Exam! BEQ 0 REJ; BLT 0 REJ; MV t0, a0; SLLI 2; ADD t0; SLLI 1 — exact 6-instruction RV32I kernel!', inputs: ['A'], needsFilter: true, asmPalette: ['RV_BEQ_Z_REJ', 'RV_BLT_Z_REJ', 'RV_SAVE_T0', 'RV_SLLI2', 'RV_ADD_T0', 'RV_SLLI1'], rows: [{ a: 6, want: 60, label: '6 → 60' }, { a: 15, want: 150, label: '15 → 150' }, { a: 0, want: REJECT_VAL, label: '0 (ZERO)', isJunk: true }, { a: -5, want: REJECT_VAL, label: '-5 (NEG)', isJunk: true }] },
+  ];
 
   function getMachineRepairSpec(m) {
     const id = m ? m.id : '';
     const type = m ? m.type : 'not';
     const islId = m ? (m.islandId || 0) : 0;
+
+    // LVL 14 -> LVL 64: Progressive Full RV32I RISC-V Assembly Challenges
+    if (islId >= 14) {
+      const idx = Math.max(0, Math.min(RV32I_PUZZLES.length - 1, islId - 14));
+      const p = RV32I_PUZZLES[idx];
+      return {
+        goal: p.goal,
+        rules: p.rules,
+        inputs: p.inputs,
+        palette: [],
+        allowAsm: true,
+        defaultMode: 'asm',
+        asmOnly: true,
+        asmPalette: p.asmPalette,
+        needsFilter: !!p.needsFilter,
+        requiresAbiFrame: !!p.requiresAbiFrame,
+        rows: p.rows,
+      };
+    }
 
     // LVL 1 & LVL 2 NOT gates
     if (type === 'not') {
@@ -14250,7 +14496,7 @@
     if (!spec) return null;
     if (repairMode === 'asm') {
       if (repairAsmLines.length === 0) return null;
-      const st = { r0: row.a, r1: row.b, rejected: false, hasFilter: false };
+      const st = { r0: row.a, r1: row.b, t0: 0, sp: 1024, savedRa: false, restoredRa: false, returned: false, rejected: false, hasFilter: false };
       for (const k of repairAsmLines) {
         const def = ASM_DEFS[k];
         if (!def) continue;
@@ -14259,6 +14505,7 @@
         if (st.rejected) return REJECT_VAL;
         if (st.r0 === JAM_VAL) return JAM_VAL;
       }
+      if (spec.requiresAbiFrame && !st.returned) return JAM_VAL;
       if (row.isJunk && !st.hasFilter) return JAM_VAL;
       return st.r0;
     }
@@ -14714,7 +14961,7 @@
     }
     if (repairPromptEl) repairPromptEl.textContent = `Goal: ${spec.goal}`;
     if (repairRulesEl) repairRulesEl.textContent = spec.rules || '';
-    if (repairModeBarEl) repairModeBarEl.hidden = !spec.allowAsm;
+    if (repairModeBarEl) repairModeBarEl.hidden = !spec.allowAsm || !!spec.asmOnly;
 
     // Build Gate/Chip Palette
     if (repairPaletteEl) {
@@ -14743,7 +14990,7 @@
         btn.textContent = `+ ${def.text}`;
         btn.title = def.desc;
         btn.addEventListener('click', () => {
-          if (repairAsmLines.length < 4) {
+          if (repairAsmLines.length < 6) {
             repairAsmLines.push(k);
             renderRepairWorkbench();
           }
@@ -14752,7 +14999,7 @@
       });
     }
 
-    setRepairMode('gate');
+    setRepairMode(spec.defaultMode === 'asm' ? 'asm' : 'gate');
     repairBackdrop.classList.add('open');
   }
 
