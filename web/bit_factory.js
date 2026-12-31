@@ -11957,7 +11957,6 @@
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();
-  if (typeof updatePersonalBankHUD === 'function') updatePersonalBankHUD();
   updateGoal();
   if (animId) cancelAnimationFrame(animId);
   lastTime = performance.now();
@@ -12616,6 +12615,7 @@
     if (equipSharedCashEl) equipSharedCashEl.textContent = `$${Math.floor(state.cash).toLocaleString()}`;
     if (equipPiggyCashEl) equipPiggyCashEl.textContent = `$${Math.floor(personalBank.piggy).toLocaleString()}`;
   }
+  updatePersonalBankHUD();
 
   function addPersonalPiggy(amount, source = 'mole') {
     const v = Math.max(0, Math.round(Number(amount) || 0));
