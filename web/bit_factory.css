@@ -1196,3 +1196,112 @@ html, body {
 }
 .equip-stat-badge.hot { background: rgba(249, 115, 22, 0.25); color: #fdba74; }
 .equip-stat-badge.err { background: rgba(239, 68, 68, 0.28); color: #fca5a5; }
+
+/* ===== Emergency Meeting, Drone Penalty & Over-the-Top Level-Up Banner ===== */
+.meeting-btn {
+  border-color: rgba(248, 113, 113, 0.72);
+  background: rgba(153, 27, 27, 0.58);
+  color: #fee2e2;
+}
+.meeting-btn.alert {
+  animation: meetingPulse 0.9s infinite alternate;
+}
+@keyframes meetingPulse {
+  from { box-shadow: 0 0 6px rgba(239, 68, 68, 0.4); border-color: #ef4444; }
+  to   { box-shadow: 0 0 22px rgba(244, 63, 94, 0.95); border-color: #fda4af; }
+}
+.meeting-card { max-width: 540px; width: 92vw; }
+.meeting-timer {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.35);
+  border: 1px solid #f87171;
+  color: #fecaca;
+  font-weight: 900;
+  font-size: 13px;
+}
+.meeting-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.meeting-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 13px;
+}
+.meeting-verdict {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(127, 29, 29, 0.55);
+  border: 1px solid #fb7185;
+  color: #fff1f2;
+  font-weight: 800;
+  font-size: 13px;
+  text-align: center;
+}
+.meeting-verdict[hidden] { display: none; }
+.drone-penalty-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 16px;
+  border-radius: 12px;
+  background: rgba(124, 45, 18, 0.94);
+  border: 2px solid #f97316;
+  color: #ffedd5;
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 0 28px rgba(249, 115, 22, 0.6);
+}
+.drone-penalty-bar[hidden] { display: none; }
+.levelup-banner {
+  position: fixed;
+  left: 50%;
+  top: 22%;
+  transform: translateX(-50%);
+  z-index: 60;
+  pointer-events: none;
+  padding: 16px 34px;
+  border-radius: 18px;
+  text-align: center;
+  background: linear-gradient(135deg, rgba(120, 53, 15, 0.94), rgba(161, 98, 7, 0.94), rgba(126, 34, 206, 0.92));
+  border: 3px solid #fde047;
+  box-shadow: 0 0 48px rgba(250, 204, 21, 0.85), 0 0 90px rgba(168, 85, 247, 0.65);
+  animation: lvlPop 0.45s ease-out;
+}
+.levelup-banner[hidden] { display: none; }
+@keyframes lvlPop {
+  0%   { transform: translateX(-50%) scale(0.45); opacity: 0; }
+  70%  { transform: translateX(-50%) scale(1.08); opacity: 1; }
+  100% { transform: translateX(-50%) scale(1.0); opacity: 1; }
+}
+.levelup-title {
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: #fef08a;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+}
+.levelup-sub {
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #f0abfc;
+}
