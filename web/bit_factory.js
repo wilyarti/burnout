@@ -5718,6 +5718,30 @@
       state.shipped[kind] = (state.shipped[kind] || 0) + 1;
       recordShippedCargo(kind, false);
       addCash(BIT_DEF[kind].value, popPos, false, fromRemote);
+      const veh = dock.model && dock.model.vehicle;
+      if (veh && veh.state === 'docked') {
+        const ci = veh.cargoMeshes.length;
+        const col = ci % veh.cols;
+        const row = Math.floor(ci / veh.cols) % veh.rows;
+        const layer = Math.floor(ci / (veh.cols * veh.rows));
+        const cm = createBitMesh(kind);
+        cm.scale.multiplyScalar(0.75);
+        cm.position.set(
+          veh.bayBase.x + (col - (veh.cols - 1) / 2) * veh.slotStep,
+          veh.bayBase.y + layer * 0.62,
+          veh.bayBase.z + (row - (veh.rows - 1) / 2) * veh.slotStep
+        );
+        veh.cargoBay.add(cm);
+        veh.cargoMeshes.push(cm);
+        const fullCap = Math.max(4, Math.min(10, (veh.cols || 2) * (veh.rows || 2) * 2));
+        if (veh.cargoMeshes.length >= fullCap) {
+          veh.state = 'departing';
+          veh.animT = 0;
+          sfxLaunch(dock.pos);
+          spawnFloatText(new THREE.Vector3(dock.pos.x, (dock.pos.y || 0) + 3.6, dock.pos.z + 3.5), `${VEHICLE_LABELS[dock.vehicleType] || 'CARGO'} DEPARTING!`, '#38bdf8');
+          refreshDockLabels();
+        }
+      }
       refreshSkillPadLabels();
     } else {
       recordShippedCargo(kind, true);
@@ -10781,6 +10805,9 @@
 
   function applyCoopSnapshot(snap, fromLocalSave = false) {
     if (!snap) return;
+    if (!fromLocalSave && typeof hydrateServerGuiltAndPenalty === 'function') {
+      hydrateServerGuiltAndPenalty(snap);
+    }
     // 1. Hydrate shared Co-Op account (cash, islands, contracts, unlocked pads, discovered rules)
     if (Array.isArray(snap.islands)) {
       for (const si of snap.islands) {
@@ -11211,6 +11238,10 @@
       }
       case 'meeting_vote': {
         if (typeof recordMeetingVote === 'function') recordMeetingVote(msg.voterId || fromId, msg.targetId);
+        break;
+      }
+      case 'meeting_verdict': {
+        if (typeof handleRemoteMeetingVerdict === 'function') handleRemoteMeetingVerdict(msg);
         break;
       }
       case 'machine_repair': {
@@ -12675,11 +12706,13 @@
     const pay = mole.contract.payout;
     const corp = mole.contract.corp;
     setMachineMalfunction(m, true, 'sabotage');
+    if (typeof setLocalMoleGuilt === 'function') setLocalMoleGuilt(true);
     addPersonalPiggy(pay, 'mole');
     sfxGateZero(m.pos);
     spawnFloatText(new THREE.Vector3(player.pos.x, 3.4, player.pos.z), `🕵️ SABOTAGED! ${corp} wired 🐷 +$${pay.toLocaleString()} to your Piggy Bank!`, '#f472b6');
     if (coop.room && coop.connected) {
-      coopSend({ kind: 'machine_sabotage', id: m.id, mtype: m.type });
+      const pName = typeof getLocalPlayerKey === 'function' ? getLocalPlayerKey() : 'builder';
+      coopSend({ kind: 'machine_sabotage', id: m.id, mtype: m.type, playerName: pName });
     }
     mole.contract = null;
     mole.offerTimer = 35;
@@ -13420,9 +13453,70 @@
     }
   }
 
-  function startDronePenalty(debtAmount = 1500) {
+  const DRONE_PENALTY_STORAGE_KEY = 'bit_factory_drone_penalty_v1';
+  const MOLE_GUILT_STORAGE_KEY = 'bit_factory_mole_guilt_v1';
+  let lastDroneServerSyncMs = 0;
+
+  function getLocalPlayerKey() {
+    return ((coopNameIn && coopNameIn.value) || 'builder').trim().toLowerCase() || 'builder';
+  }
+
+  function setLocalMoleGuilt(isGuilty) {
+    mole.guiltySinceMeeting = !!isGuilty;
+    try {
+      if (mole.guiltySinceMeeting) localStorage.setItem(MOLE_GUILT_STORAGE_KEY, '1');
+      else localStorage.removeItem(MOLE_GUILT_STORAGE_KEY);
+    } catch (_) {}
+  }
+
+  try {
+    mole.guiltySinceMeeting = localStorage.getItem(MOLE_GUILT_STORAGE_KEY) === '1';
+  } catch (_) {
+    mole.guiltySinceMeeting = false;
+  }
+
+  function saveDronePenalty(forceServer = false) {
+    const payload = dronePenalty.active
+      ? {
+          active: true,
+          debt: Math.max(0, Math.round(dronePenalty.debt || 0)),
+          trips: dronePenalty.trips | 0,
+          minTrips: dronePenalty.minTrips || 4,
+          minTimeLeft: Math.max(0, Math.ceil(dronePenalty.minTimeLeft || 0)),
+          islandId: state.curIslandId | 0,
+        }
+      : { active: false };
+    try {
+      if (!payload.active) localStorage.removeItem(DRONE_PENALTY_STORAGE_KEY);
+      else localStorage.setItem(DRONE_PENALTY_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+    if (coop.room && coop.connected) {
+      const now = performance.now();
+      if (forceServer || !payload.active || now - lastDroneServerSyncMs >= 2500) {
+        lastDroneServerSyncMs = now;
+        coopSend({ kind: 'drone_penalty_sync', playerName: getLocalPlayerKey(), ...payload });
+      }
+    }
+  }
+
+  function hydrateServerGuiltAndPenalty(snap) {
+    if (!snap) return;
+    const myKey = getLocalPlayerKey();
+    if (snap.guiltyPlayers && typeof snap.guiltyPlayers === 'object') {
+      setLocalMoleGuilt(!!snap.guiltyPlayers[myKey]);
+    }
+    if (snap.dronePenalties && snap.dronePenalties[myKey] && snap.dronePenalties[myKey].active) {
+      const sp = snap.dronePenalties[myKey];
+      if (!dronePenalty.active) {
+        setTimeout(() => startDronePenalty(sp.debt || 1500, sp), 250);
+      }
+    }
+  }
+
+  function startDronePenalty(debtAmount = 1500, restoreOpts = null) {
     ensureDronePenaltyMeshes();
-    const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+    const targetIslId = restoreOpts && typeof restoreOpts.islandId === 'number' ? restoreOpts.islandId : state.curIslandId;
+    const curIsl = (ISLANDS[targetIslId] && ISLANDS[targetIslId].unlocked) ? ISLANDS[targetIslId] : (ISLANDS[state.curIslandId] || ISLANDS[0]);
     const sp = spawners.find((s) => s.islandId === curIsl.id) || spawners[0];
     const dk = shipDocks.find((d) => d.islandId === curIsl.id) || shipDocks[0];
     const baseY = curIsl.y || 0;
@@ -13430,10 +13524,10 @@
     dronePenalty.posB.set(dk ? dk.dropPos.x : curIsl.cx + 6, baseY, dk ? dk.dropPos.z : curIsl.cz);
     dronePenalty.t = 0.5;
     dronePenalty.carrying = false;
-    dronePenalty.trips = 0;
-    dronePenalty.minTrips = 4;
-    dronePenalty.minTimeLeft = 30;
-    dronePenalty.debt = Math.max(1200, Math.round(debtAmount));
+    dronePenalty.trips = restoreOpts ? Math.max(0, restoreOpts.trips | 0) : 0;
+    dronePenalty.minTrips = restoreOpts ? Math.max(1, restoreOpts.minTrips || 4) : 4;
+    dronePenalty.minTimeLeft = restoreOpts ? Math.max(0, Number(restoreOpts.minTimeLeft) || 0) : 30;
+    dronePenalty.debt = restoreOpts ? Math.max(0, Math.round(restoreOpts.debt || 0)) : Math.max(1200, Math.round(debtAmount));
     dronePenalty.active = true;
     if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
     player.char.root.visible = false;
@@ -13448,8 +13542,14 @@
     if (dronePenalty.padA) { dronePenalty.padA.position.set(dronePenalty.posA.x, baseY + 0.12, dronePenalty.posA.z); dronePenalty.padA.visible = true; }
     if (dronePenalty.padB) { dronePenalty.padB.position.set(dronePenalty.posB.x, baseY + 0.12, dronePenalty.posB.z); dronePenalty.padB.visible = true; }
     player.pos.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, baseY + 1.05, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
+    state.curIslandId = curIsl.id;
     updateDronePenaltyHUD();
-    spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 2.4, player.pos.z), '⛓️ DRONE DUTY! Shuttle crates ORANGE → CYAN until debt is paid!', '#f97316');
+    saveDronePenalty(true);
+    spawnFloatText(
+      new THREE.Vector3(player.pos.x, player.pos.y + 2.4, player.pos.z),
+      restoreOpts ? '⛓️ DRONE DUTY RESUMED! Nice try reloading!' : '⛓️ DRONE DUTY! Shuttle crates ORANGE → CYAN until debt is paid!',
+      '#f97316'
+    );
   }
 
   function releaseDronePenalty(reason = 'Debt paid!') {
@@ -13457,6 +13557,9 @@
     dronePenalty.active = false;
     dronePenalty.carrying = false;
     dronePenalty.debt = 0;
+    dronePenalty.minTimeLeft = 0;
+    setLocalMoleGuilt(false);
+    saveDronePenalty(true);
     player.char.root.visible = true;
     player.pos.y = getGroundHeight(player.pos.x, player.pos.z);
     if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
@@ -13472,6 +13575,7 @@
   function creditDronePenaltyWork(amount) {
     if (!dronePenalty.active) return;
     dronePenalty.debt = Math.max(0, dronePenalty.debt - amount);
+    saveDronePenalty();
     updateDronePenaltyHUD();
     if (dronePenalty.debt <= 0 && dronePenalty.minTimeLeft <= 0 && dronePenalty.trips >= dronePenalty.minTrips) {
       releaseDronePenalty('Completed Drone Duty sentence!');
@@ -13599,22 +13703,23 @@
     if (!tie && topId !== 'SKIP' && topC > 0) {
       const suspect = getMeetingSuspects().find((s) => s.id === topId);
       const sName = suspect ? suspect.name : topId;
-      if (topId === myId && personalBank.sabotages > 0) {
-        msg = `🚨 MOLE BUSTED! ${sName} was caught and sentenced to DRONE PENALTY ($1,500 debt)!`;
+      if (topId === myId && mole.guiltySinceMeeting) {
+        msg = `🚨 MOLE BUSTED! ${sName} was caught red-handed — sentenced to DRONE DUTY ($1,500 debt, 30s min)!`;
+        if (coop.room && coop.connected) {
+          coopSend({ kind: 'meeting_verdict', targetId: myId, targetName: sName, guilty: true });
+        }
         setTimeout(() => {
           if (meetingBackdrop) meetingBackdrop.classList.remove('open');
           meetingState.open = false;
           startDronePenalty(1500);
         }, 1600);
       } else if (topId === myId) {
-        msg = `⛓️ ${sName} was voted out — sentenced to DRONE PENALTY ($900 debt)!`;
-        setTimeout(() => {
-          if (meetingBackdrop) meetingBackdrop.classList.remove('open');
-          meetingState.open = false;
-          startDronePenalty(900);
-        }, 1600);
+        msg = `✓ NOT GUILTY! ${sName} has clean hands — ACQUITTED! False accusers fined 🐷 $400!`;
+        if (coop.room && coop.connected) {
+          coopSend({ kind: 'meeting_verdict', targetId: myId, targetName: sName, guilty: false });
+        }
       } else {
-        msg = `🚨 ${sName} was voted out and put on Drone Duty!`;
+        msg = `⚖️ ${sName} received the most votes — verifying guilt...`;
       }
     }
     if (meetingVerdictEl) {
@@ -13622,6 +13727,37 @@
       meetingVerdictEl.hidden = false;
     }
     renderMeetingModal();
+  }
+
+  function handleRemoteMeetingVerdict(msg) {
+    if (!msg) return;
+    const myId = coop.playerId || 'local';
+    const sName = msg.targetName || 'Teammate';
+    if (msg.guilty) {
+      if (meetingVerdictEl) {
+        meetingVerdictEl.textContent = `🚨 MOLE BUSTED! ${sName} was guilty and sentenced to DRONE DUTY!`;
+        meetingVerdictEl.hidden = false;
+      }
+    } else {
+      let text = `✓ NOT GUILTY! ${sName} was acquitted!`;
+      if (meetingState.votes[myId] === msg.targetId && msg.targetId !== myId) {
+        const fine = Math.min(personalBank.piggy, 400);
+        if (fine > 0) {
+          personalBank.piggy -= fine;
+          state.cash += fine;
+          savePersonalBank();
+          updatePersonalBankHUD();
+          updateHUD();
+        }
+        text += ` ⚖️ False accusation fine: -🐷 $${fine.toLocaleString()}!`;
+        sfxGateZero();
+        spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.0, player.pos.z), `⚖️ FALSE ACCUSATION FINE! -🐷 $${fine}`, '#f87171');
+      }
+      if (meetingVerdictEl) {
+        meetingVerdictEl.textContent = text;
+        meetingVerdictEl.hidden = false;
+      }
+    }
   }
 
   function updateClicheAndMeeting(dt) {
@@ -13644,7 +13780,7 @@
       if (dronePenalty.minTimeLeft > 0) {
         const prevSec = Math.ceil(dronePenalty.minTimeLeft);
         dronePenalty.minTimeLeft = Math.max(0, dronePenalty.minTimeLeft - dt);
-        if (Math.ceil(dronePenalty.minTimeLeft) !== prevSec) updateDronePenaltyHUD();
+        if (Math.ceil(dronePenalty.minTimeLeft) !== prevSec) { saveDronePenalty(); updateDronePenaltyHUD(); }
       }
       if (dronePenalty.debt <= 0 && dronePenalty.minTimeLeft <= 0 && dronePenalty.trips >= dronePenalty.minTrips) {
         releaseDronePenalty('Completed Drone Duty sentence!');
@@ -13680,105 +13816,736 @@
   }
 
   /* =========================================================================
-     BASIC GATE LOGIC REPAIR + SWEET-SPOT LOGIC DRIFT HEARTBEAT
-     (Fast 3-6s single-click gate puzzles; tiered by island; anti-fatigue grace)
+     GATES-TRAINER & ASSEMBLER MACHINE REPAIR WORKBENCH + LOGIC DRIFT
+     (Per-machine schematic wiring, block ops table, filter gating, & ASM mode)
      ========================================================================= */
   const btnRepairFault = document.getElementById('btn-repair-fault');
   const repairBackdrop = document.getElementById('repair-backdrop');
   const repairTitleEl = document.getElementById('repair-title');
+  const repairPassBadgeEl = document.getElementById('repair-pass-badge');
+  const btnRepairUndo = document.getElementById('btn-repair-undo');
+  const btnRepairClear = document.getElementById('btn-repair-clear');
   const btnCloseRepair = document.getElementById('btn-close-repair');
+  const repairModeBarEl = document.getElementById('repair-mode-bar');
+  const btnRepairModeGate = document.getElementById('btn-repair-mode-gate');
+  const btnRepairModeAsm = document.getElementById('btn-repair-mode-asm');
   const repairPromptEl = document.getElementById('repair-prompt');
-  const repairCircuitEl = document.getElementById('repair-circuit');
-  const repairChoicesEl = document.getElementById('repair-choices');
+  const repairRulesEl = document.getElementById('repair-rules');
+  const repairSchematicWrap = document.getElementById('repair-schematic-wrap');
+  const repairSvgEl = document.getElementById('repair-svg');
+  const repairPaletteEl = document.getElementById('repair-palette');
+  const repairAsmWrap = document.getElementById('repair-asm-wrap');
+  const repairAsmProgEl = document.getElementById('repair-asm-prog');
+  const repairAsmPaletteEl = document.getElementById('repair-asm-palette');
+  const repairOpsBodyEl = document.getElementById('repair-ops-body');
   const repairFeedbackEl = document.getElementById('repair-feedback');
 
-  const LOGIC_GATES = {
-    NOT:  { arity: 1, fn: (a) => (a ? 0 : 1),             rule: 'NOT flips the bit: 0 → 1, 1 → 0.' },
-    AND:  { arity: 2, fn: (a, b) => (a && b ? 1 : 0),     rule: 'AND outputs 1 only when BOTH A and B are 1.' },
-    OR:   { arity: 2, fn: (a, b) => (a || b ? 1 : 0),     rule: 'OR outputs 1 when A, B, or both are 1.' },
-    XOR:  { arity: 2, fn: (a, b) => (a !== b ? 1 : 0),    rule: 'XOR outputs 1 when A and B are DIFFERENT.' },
-    NAND: { arity: 2, fn: (a, b) => (!(a && b) ? 1 : 0),  rule: 'NAND is inverted AND: 0 only when both inputs are 1.' },
-    NOR:  { arity: 2, fn: (a, b) => (!(a || b) ? 1 : 0),  rule: 'NOR is inverted OR: 1 only when both inputs are 0.' },
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const REJECT_VAL = '__REJECT__';
+  const JAM_VAL = '__JAM__';
+
+  function fmtBlockVal(v) {
+    if (v === REJECT_VAL) return 'REJECT';
+    if (v === JAM_VAL) return '💥 JAM';
+    if (v === null || v === undefined) return '—';
+    if (v === 1024) return '1KB (1024)';
+    if (v === 4096) return '4096 SIMD';
+    return String(v);
+  }
+
+  // Chip definitions for the schematic workbench
+  const CHIP_DEFS = {
+    NOT:       { label: 'NOT',        arity: 1, isFilter: false, eval: (a) => (a === 0 ? 1 : 0) },
+    AND:       { label: 'AND',        arity: 2, isFilter: false, eval: (a, b) => (a === 1 && b === 1 ? 1 : 0) },
+    XOR:       { label: 'XOR',        arity: 2, isFilter: false, eval: (a, b) => ((a === 1) !== (b === 1) ? 1 : 0) },
+    OR:        { label: 'OR',         arity: 2, isFilter: false, eval: (a, b) => (a === 1 || b === 1 ? 1 : 0) },
+    ADDER2:    { label: 'ADD (1+1→2)',arity: 2, isFilter: false, eval: (a, b) => (a === 1 && b === 1 ? 2 : 0) },
+    SHL1:      { label: 'SHL <<1',    arity: 1, isFilter: false, eval: (a) => (typeof a === 'number' ? a * 2 : a) },
+    SHL2:      { label: 'SHL <<2',    arity: 1, isFilter: false, eval: (a) => (typeof a === 'number' ? a * 4 : a) },
+    SHL3:      { label: 'SHL <<3',    arity: 1, isFilter: false, eval: (a) => (typeof a === 'number' ? a * 8 : a) },
+    PACK255:   { label: 'PACK 255',   arity: 2, isFilter: false, eval: (a, b) => (a === 64 && b === 64 ? 255 : (a === 64 && b === undefined ? 255 : JAM_VAL)) },
+    PACK255_1: { label: 'PACK 255',   arity: 1, isFilter: false, eval: (a) => (a === 64 ? 255 : JAM_VAL) },
+    PACK1KB:   { label: 'PACK 1KB',   arity: 2, isFilter: false, eval: (a, b) => ((a === 255 && b === 255) || (a === 32 && b === 64) ? 1024 : JAM_VAL) },
+    SIMD4096:  { label: 'SIMD ×64',   arity: 1, isFilter: false, eval: (a) => (a === 64 ? 4096 : JAM_VAL) },
+    FLT16:     { label: 'FILTER ==16', arity: 1, isFilter: true, accept: (a) => a === 16 },
+    FLT32:     { label: 'FILTER ==32', arity: 1, isFilter: true, accept: (a) => a === 32 },
+    FLT64:     { label: 'FILTER ==64', arity: 1, isFilter: true, accept: (a) => a === 64 },
+    FLT255:    { label: 'FILTER ==255',arity: 1, isFilter: true, accept: (a) => a === 255 },
+    FLT64_2:   { label: 'FILTER 64+64',arity: 2, isFilter: true, accept: (a, b) => a === 64 && b === 64 },
+    FLT255_2:  { label: 'FILTER 255+255', arity: 2, isFilter: true, accept: (a, b) => a === 255 && b === 255 },
+    FLT32_64:  { label: 'FILTER 32+64',arity: 2, isFilter: true, accept: (a, b) => a === 32 && b === 64 },
   };
 
+  // Assembler instruction definitions (for LVL 3+ machines supporting Gates OR Assembler)
+  const ASM_DEFS = {
+    LSL1:     { text: 'LSL R0, R0, #1',      desc: 'Shift left ×2',          run: (st) => { st.r0 = st.r0 * 2; } },
+    LSL2:     { text: 'LSL R0, R0, #2',      desc: 'Shift left ×4',          run: (st) => { st.r0 = st.r0 * 4; } },
+    LSL3:     { text: 'LSL R0, R0, #3',      desc: 'Shift left ×8',          run: (st) => { st.r0 = st.r0 * 8; } },
+    ADD_R0R1: { text: 'ADD R0, R0, R1',      desc: 'Add R0 + R1',            run: (st) => { st.r0 = (st.r0 === 1 && st.r1 === 1) ? 2 : 0; } },
+    PACK255:  { text: 'PACK255 R0, R0, R1',  desc: 'Pack 64+64 → 255',       run: (st) => { st.r0 = (st.r0 === 64 && (st.r1 === 64 || st.r1 === undefined)) ? 255 : JAM_VAL; } },
+    PACK1KB:  { text: 'PACK1KB R0, R0, R1',  desc: 'Forge → 1024 (1KB)',     run: (st) => { st.r0 = ((st.r0 === 255 && st.r1 === 255) || (st.r0 === 32 && st.r1 === 64)) ? 1024 : JAM_VAL; } },
+    VSHL6:    { text: 'VSHL.U32 V0, V0, #6', desc: '4-Lane SIMD 64 → 4096',  run: (st) => { st.r0 = (st.r0 === 64) ? 4096 : JAM_VAL; } },
+    FLT16:    { text: 'CMP R0, #16 ; BNE REJECT',  desc: 'Reject non-16',   isFilter: true, run: (st) => { if (st.r0 !== 16) st.rejected = true; } },
+    FLT32:    { text: 'CMP R0, #32 ; BNE REJECT',  desc: 'Reject non-32',   isFilter: true, run: (st) => { if (st.r0 !== 32) st.rejected = true; } },
+    FLT64:    { text: 'CMP R0, #64 ; BNE REJECT',  desc: 'Reject non-64',   isFilter: true, run: (st) => { if (st.r0 !== 64) st.rejected = true; } },
+    FLT64_2:  { text: 'AND R2, R0, R1 ; CMP #64',  desc: 'Require 64+64',   isFilter: true, run: (st) => { if (!(st.r0 === 64 && st.r1 === 64)) st.rejected = true; } },
+    FLT255_2: { text: 'AND R2, R0, R1 ; CMP #255', desc: 'Require 255+255', isFilter: true, run: (st) => { if (!(st.r0 === 255 && st.r1 === 255)) st.rejected = true; } },
+    FLT32_64: { text: 'CMP R0,#32 ; CMP R1,#64',   desc: 'Require 32+64',   isFilter: true, run: (st) => { if (!(st.r0 === 32 && st.r1 === 64)) st.rejected = true; } },
+  };
+
+  function getMachineRepairSpec(m) {
+    const id = m ? m.id : '';
+    const type = m ? m.type : 'not';
+    const islId = m ? (m.islandId || 0) : 0;
+
+    // LVL 1 & LVL 2 NOT gates
+    if (type === 'not') {
+      return {
+        goal: 'Wire in a NOT gate to invert incoming 0 blocks into 1 blocks.',
+        rules: 'NOT flips the bit: 0 → 1, 1 → 0.',
+        inputs: ['A'],
+        palette: ['NOT', 'AND', 'OR', 'XOR'],
+        allowAsm: false,
+        rows: [
+          { a: 0, want: 1, label: '0 (Raw)' },
+          { a: 1, want: 0, label: '1' },
+        ],
+      };
+    }
+    // LVL 1 AND PRESS
+    if (type === 'and') {
+      return {
+        goal: 'Wire in an AND gate so Yellow 1 outputs only when BOTH inputs are 1.',
+        rules: 'AND = 1 only when A=1 and B=1.',
+        inputs: ['A', 'B'],
+        palette: ['AND', 'OR', 'XOR', 'NOT'],
+        allowAsm: false,
+        rows: [
+          { a: 0, b: 0, want: 0, label: '0 + 0' },
+          { a: 0, b: 1, want: 0, label: '0 + 1' },
+          { a: 1, b: 0, want: 0, label: '1 + 0' },
+          { a: 1, b: 1, want: 1, label: '1 + 1 (Yellow 1)' },
+        ],
+      };
+    }
+    // LVL 1 XOR FORGE
+    if (type === 'xor') {
+      return {
+        goal: 'Wire in an XOR gate so Violet 1 outputs when A and B differ (1 + 0).',
+        rules: 'XOR = 1 when inputs are different.',
+        inputs: ['A', 'B'],
+        palette: ['XOR', 'AND', 'OR', 'NOT'],
+        allowAsm: false,
+        rows: [
+          { a: 0, b: 0, want: 0, label: '0 + 0' },
+          { a: 0, b: 1, want: 1, label: '0 + 1 (Violet 1)' },
+          { a: 1, b: 0, want: 1, label: '1 + 0 (Violet 1)' },
+          { a: 1, b: 1, want: 0, label: '1 + 1' },
+        ],
+      };
+    }
+    // LVL 2 BINARY ADDER (1 + 1 -> 2, 0s waste)
+    if (type === 'adder') {
+      return {
+        goal: 'Wire in ADD (or AND → SHL <<1) so 1 + 1 produces 2 while 0s waste.',
+        rules: 'Either wire ADD directly, or chain AND (1+1→1) into SHL <<1 (1→2)!',
+        inputs: ['A', 'B'],
+        palette: ['AND', 'SHL1', 'ADDER2', 'XOR'],
+        allowAsm: false,
+        rows: [
+          { a: 0, b: 0, want: 0, label: '0 + 0 (waste)' },
+          { a: 1, b: 0, want: 0, label: '1 + 0 (waste)' },
+          { a: 0, b: 1, want: 0, label: '0 + 1 (waste)' },
+          { a: 1, b: 1, want: 2, label: '1 + 1 → 2' },
+        ],
+      };
+    }
+    // LVL 2 SHIFTER (x2)
+    if (id === 'shift2') {
+      return {
+        goal: 'Wire in a Bit-Shifter (SHL <<1) to double 2 → 4.',
+        rules: 'SHL <<1 shifts bits left by 1 (multiplies by 2).',
+        inputs: ['A'],
+        palette: ['SHL1', 'SHL2', 'NOT'],
+        allowAsm: false,
+        rows: [
+          { a: 1, want: 2, label: '1 → 2' },
+          { a: 2, want: 4, label: '2 → 4' },
+          { a: 4, want: 8, label: '4 → 8' },
+        ],
+      };
+    }
+    // LVL 3 SHIFTER A (4->8) & SHIFTER B (8->16)
+    if (id === 'shift3a' || id === 'shift3b') {
+      const inV = id === 'shift3a' ? 4 : 8;
+      return {
+        goal: `Wire SHL <<1 (or use Assembler LSL R0, R0, #1) to shift ${inV} → ${inV * 2}.`,
+        rules: 'Solve with Gate Schematic OR switch to ⚙️ Assembler Instructions.',
+        inputs: ['A'],
+        palette: ['SHL1', 'SHL2', 'NOT'],
+        allowAsm: true,
+        asmPalette: ['LSL1', 'LSL2', 'LSL3'],
+        rows: [
+          { a: inV / 2, want: inV, label: `${inV / 2} → ${inV}` },
+          { a: inV, want: inV * 2, label: `${inV} → ${inV * 2}` },
+        ],
+      };
+    }
+    // LVL 3 ARC CATAPULT (Filter 16 -> Dock)
+    if (type === 'catapult') {
+      return {
+        goal: 'Wire FILTER ==16 so the Catapult flings Cyan 16 blocks and rejects wrong blocks.',
+        rules: 'Without a FILTER gate, wrong blocks jam the launcher!',
+        inputs: ['A'],
+        palette: ['FLT16', 'FLT32', 'SHL1'],
+        allowAsm: true,
+        asmPalette: ['FLT16', 'FLT32', 'LSL1'],
+        needsFilter: true,
+        rows: [
+          { a: 16, want: 16, label: '16 (Cyan)' },
+          { a: 4,  want: REJECT_VAL, label: '4 (WRONG BLOCK)', isJunk: true },
+        ],
+      };
+    }
+    // LVL 4 BUS SHIFTER (8 -> 16 -> 32) & LVL 5 TURBO SHIFTER (16 -> 32 -> 64)
+    if (id === 'shift4' || id === 'shift5') {
+      const inV = id === 'shift4' ? 8 : 16;
+      return {
+        goal: `Chain 2× SHL <<1 (or SHL <<2 / Assembler LSL #2) to shift ${inV} → ${inV * 2} → ${inV * 4}.`,
+        rules: 'Two left-shifts (<<1 then <<1) equal <<2 (×4).',
+        inputs: ['A'],
+        palette: ['SHL1', 'SHL2', 'SHL3'],
+        allowAsm: true,
+        asmPalette: ['LSL1', 'LSL2', 'LSL3'],
+        rows: [
+          { a: inV, want: inV * 4, label: `${inV} → ${inV * 4}` },
+          { a: inV / 2, want: inV * 2, label: `${inV / 2} → ${inV * 2}` },
+        ],
+      };
+    }
+    // LVL 4 2:1 MULTIPLEXER (16 -> 128) with Filter
+    if (id === 'mux4') {
+      return {
+        goal: 'Wire FILTER ==16 → SHL <<3 (or Assembler) to route 16 → 128 and block junk!',
+        rules: 'Large machines need a FILTER gate first so wrong blocks do not jam the bus.',
+        inputs: ['A'],
+        palette: ['FLT16', 'SHL3', 'SHL2', 'SHL1'],
+        allowAsm: true,
+        asmPalette: ['FLT16', 'LSL3', 'LSL2', 'LSL1'],
+        needsFilter: true,
+        rows: [
+          { a: 16, want: 128, label: '16 → 128' },
+          { a: 0,  want: REJECT_VAL, label: '0 (JUNK BLOCK)', isJunk: true },
+        ],
+      };
+    }
+    // LVL 5 ARC LOOP FEEDER & LVL 11 SKY SHIFTER (32 -> 64) with Filter
+    if (type === 'loop' || id === 'shift11') {
+      return {
+        goal: 'Wire FILTER ==32 → SHL <<1 (or Assembler) to shift 32 → 64 and reject bad blocks.',
+        rules: 'Filter out non-32 blocks before shifting left ×2.',
+        inputs: ['A'],
+        palette: ['FLT32', 'FLT64', 'SHL1', 'SHL2'],
+        allowAsm: true,
+        asmPalette: ['FLT32', 'FLT64', 'LSL1', 'LSL2'],
+        needsFilter: true,
+        rows: [
+          { a: 32, want: 64, label: '32 → 64' },
+          { a: 0,  want: REJECT_VAL, label: '0 (JUNK BLOCK)', isJunk: true },
+        ],
+      };
+    }
+    // LVL 7 VECTOR BYTE MUX (64 -> 255, single-lane) with Filter
+    if (id === 'mux7') {
+      return {
+        goal: 'Wire FILTER ==64 → PACK 255 (or Assembler) so only Red 64 packs into Rainbow 255.',
+        rules: 'Without FILTER ==64, wrong blocks slip in and jam the packer!',
+        inputs: ['A'],
+        palette: ['FLT64', 'FLT32', 'PACK255_1', 'SHL1'],
+        allowAsm: true,
+        asmPalette: ['FLT64', 'FLT32', 'PACK255', 'LSL1'],
+        needsFilter: true,
+        rows: [
+          { a: 64, want: 255, label: '64 → 255 Byte' },
+          { a: 16, want: REJECT_VAL, label: '16 (WRONG BLOCK)', isJunk: true },
+        ],
+      };
+    }
+    // LVL 8 4-LANE SIMD MUX (4x 64 -> 4096) with Filter
+    if (type === 'simd') {
+      return {
+        goal: 'Wire FILTER ==64 → SIMD ×64 (or Assembler VSHL #6) to pack 4×64 → 4096!',
+        rules: 'Filter non-64 blocks first, then apply the 4-lane SIMD vector shift.',
+        inputs: ['A'],
+        palette: ['FLT64', 'FLT255', 'SIMD4096', 'SHL3'],
+        allowAsm: true,
+        asmPalette: ['FLT64', 'VSHL6', 'LSL3', 'PACK255'],
+        needsFilter: true,
+        rows: [
+          { a: 64, want: 4096, label: '4× 64 → 4096' },
+          { a: 0,  want: REJECT_VAL, label: '0 (JUNK BLOCK)', isJunk: true },
+        ],
+      };
+    }
+    // LVL 8 1024 FORGE (32 + 64 -> 1024) with Filter
+    if (id === 'kb8') {
+      return {
+        goal: 'Wire FILTER 32+64 → PACK 1KB (or Assembler) to forge 32 + 64 → 1024.',
+        rules: 'Require exact 32 + 64 inputs so stray blocks do not break the forge.',
+        inputs: ['A', 'B'],
+        palette: ['FLT32_64', 'FLT255_2', 'PACK1KB', 'PACK255'],
+        allowAsm: true,
+        asmPalette: ['FLT32_64', 'PACK1KB', 'PACK255'],
+        needsFilter: true,
+        rows: [
+          { a: 32, b: 64, want: 1024, label: '32 + 64 → 1KB' },
+          { a: 0,  b: 64, want: REJECT_VAL, label: '0 + 64 (JUNK)', isJunk: true },
+        ],
+      };
+    }
+    // LVL 6, 7, 11, 12, 13 KB FORGES (255 + 255 -> 1024) with Filter
+    if (type === 'kb') {
+      return {
+        goal: 'Wire FILTER 255+255 → PACK 1KB (or Assembler) to forge 255 + 255 → 1KB.',
+        rules: 'Missing input filter lets wrong blocks jam the 1KB Forge!',
+        inputs: ['A', 'B'],
+        palette: ['FLT255_2', 'FLT64_2', 'PACK1KB', 'PACK255'],
+        allowAsm: true,
+        asmPalette: ['FLT255_2', 'FLT64_2', 'PACK1KB', 'PACK255'],
+        needsFilter: true,
+        rows: [
+          { a: 255, b: 255, want: 1024, label: '255 + 255 → 1KB' },
+          { a: 64,  b: 255, want: REJECT_VAL, label: '64 + 255 (WRONG)', isJunk: true },
+        ],
+      };
+    }
+    // Default / MUX BYTE PACKERS (mux5, mux6, mux11, mux12, mux13: 64 + 64 -> 255) with Filter
+    return {
+      goal: 'Wire FILTER 64+64 → PACK 255 (or Assembler) to pack 64 + 64 → 255 Byte.',
+      rules: 'Wire FILTER 64+64 first so wrong blocks are rejected instead of breaking the packer!',
+      inputs: ['A', 'B'],
+      palette: ['FLT64_2', 'FLT255_2', 'PACK255', 'PACK1KB'],
+      allowAsm: true,
+      asmPalette: ['FLT64_2', 'PACK255', 'PACK1KB', 'LSL1'],
+      needsFilter: true,
+      rows: [
+        { a: 64, b: 64, want: 255, label: '64 + 64 → 255' },
+        { a: 0,  b: 64, want: REJECT_VAL, label: '0 + 64 (JUNK)', isJunk: true },
+      ],
+    };
+  }
+
   let activeRepairMachine = null;
-  let activeRepairPuzzle = null;
+  let activeRepairSpec = null;
+  let repairMode = 'gate'; // 'gate' | 'asm'
+  let repairNodes = [];    // [{ id, kind, x, y, inA, inB }]
+  let repairOutSrc = null; // 'A' | 'B' | node.id | null
+  let repairAsmLines = []; // array of asm keys
+  let repairSelectedRow = 0;
+  let repairSolvedLock = false;
+  let repairDragNode = null;
+  let repairDragOff = { x: 0, y: 0 };
+  let repairWireFrom = null; // source id ('A', 'B', or node.id)
+  let repairWireCur = null;  // { x, y }
+  let repairNextId = 1;
+
   let nearFaultMachine = null;
   let logicStreak = 0;
   let logicDriftClock = 0;
-  let logicGraceTimer = 28; // calm opening window before first drift check
+  let logicGraceTimer = 28;
 
   function isLogicFault(m) {
     if (!m || !m.unlocked || !m.malfunction) return false;
     if (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift') return true;
-    // Safety net: if a machine is stuck 'clog' with fewer than 4 output blocks, allow Logic Repair to clear it
     return (m.outItems ? m.outItems.length : 0) < 4;
   }
 
-  function makeLogicNode(text, cls) {
-    const el = document.createElement('div');
-    el.className = 'repair-node' + (cls ? ' ' + cls : '');
-    el.textContent = text;
+  function evalSchematicForRow(row) {
+    const spec = activeRepairSpec;
+    if (!spec) return null;
+    if (repairMode === 'asm') {
+      if (repairAsmLines.length === 0) return null;
+      const st = { r0: row.a, r1: row.b, rejected: false, hasFilter: false };
+      for (const k of repairAsmLines) {
+        const def = ASM_DEFS[k];
+        if (!def) continue;
+        if (def.isFilter) st.hasFilter = true;
+        def.run(st);
+        if (st.rejected) return REJECT_VAL;
+        if (st.r0 === JAM_VAL) return JAM_VAL;
+      }
+      if (row.isJunk && !st.hasFilter) return JAM_VAL;
+      return st.r0;
+    }
+
+    if (!repairOutSrc) return null;
+    const nodeMap = new Map(repairNodes.map((n) => [n.id, n]));
+    const memo = new Map();
+    const visiting = new Set();
+
+    function evalSrc(srcId) {
+      if (!srcId) return null;
+      if (srcId === 'A') return row.a;
+      if (srcId === 'B') return row.b;
+      if (memo.has(srcId)) return memo.get(srcId);
+      if (visiting.has(srcId)) return null;
+      const node = nodeMap.get(srcId);
+      if (!node) return null;
+      visiting.add(srcId);
+      const def = CHIP_DEFS[node.kind];
+      let val = null;
+      if (def) {
+        const va = evalSrc(node.inA);
+        const vb = def.arity === 2 ? evalSrc(node.inB) : undefined;
+        if (va === REJECT_VAL || vb === REJECT_VAL) {
+          val = REJECT_VAL;
+        } else if (va === JAM_VAL || vb === JAM_VAL) {
+          val = JAM_VAL;
+        } else if (va === null || (def.arity === 2 && vb === null)) {
+          val = null;
+        } else if (def.isFilter) {
+          val = def.accept(va, vb) ? va : REJECT_VAL;
+        } else {
+          // For 2-input op fed by a 2-input filter on inA, pass original row.b if inB is 'B'
+          val = def.arity === 2 ? def.eval(va, vb) : def.eval(va);
+        }
+      }
+      visiting.delete(srcId);
+      memo.set(srcId, val);
+      return val;
+    }
+
+    const res = evalSrc(repairOutSrc);
+    // Check if junk row slipped past without a filter chip
+    const hasFilterChip = repairNodes.some((n) => CHIP_DEFS[n.kind] && CHIP_DEFS[n.kind].isFilter);
+    if (row.isJunk && res !== null && res !== REJECT_VAL && !hasFilterChip) {
+      return JAM_VAL;
+    }
+    return res;
+  }
+
+  function getPinPos(kind, id) {
+    const spec = activeRepairSpec;
+    const twoIn = spec && spec.inputs.length === 2;
+    if (kind === 'src') {
+      if (id === 'A') return { x: 112, y: twoIn ? 66 : 108 };
+      if (id === 'B') return { x: 112, y: 152 };
+      const n = repairNodes.find((x) => x.id === id);
+      if (n) return { x: n.x + 116, y: n.y + 24 };
+    }
+    if (kind === 'dst') {
+      if (id === 'OUT') return { x: 558, y: 108 };
+      const [nid, port] = id.split(':');
+      const n = repairNodes.find((x) => x.id === nid);
+      if (n) {
+        const def = CHIP_DEFS[n.kind];
+        if (def && def.arity === 2) {
+          return { x: n.x, y: port === 'B' ? n.y + 34 : n.y + 14 };
+        }
+        return { x: n.x, y: n.y + 24 };
+      }
+    }
+    return { x: 340, y: 108 };
+  }
+
+  function svgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
     return el;
   }
 
-  function makeLogicArrow(text = '→') {
-    const el = document.createElement('span');
-    el.className = 'repair-arrow';
-    el.textContent = text;
-    return el;
+  function drawOrthWire(x1, y1, x2, y2, color) {
+    const midX = Math.round((x1 + x2) * 0.5);
+    return svgEl('path', {
+      d: `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2} ${y2}`,
+      fill: 'none',
+      stroke: color,
+      'stroke-width': 2.5,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+    });
   }
 
-  function generateLogicPuzzle(islandId) {
-    const tier = islandId >= 11 ? 3 : islandId >= 4 ? 2 : 1;
-    const a = Math.random() < 0.5 ? 0 : 1;
-    const b = Math.random() < 0.5 ? 0 : 1;
+  function renderRepairWorkbench() {
+    const spec = activeRepairSpec;
+    if (!spec) return;
+    const rows = spec.rows;
+    const selRow = rows[Math.min(repairSelectedRow, rows.length - 1)] || rows[0];
 
-    // Tier 3 (Sky-Decks): 35% chance of quick 2-gate cascade (A GATE B -> NOT -> ?)
-    if (tier === 3 && Math.random() < 0.35) {
-      const g1Pool = ['AND', 'OR', 'XOR'];
-      const g1 = g1Pool[Math.floor(Math.random() * g1Pool.length)];
-      const mid = LOGIC_GATES[g1].fn(a, b);
-      const ans = LOGIC_GATES.NOT.fn(mid);
-      return {
-        mode: 'cascade',
-        a, b, g1, ans,
-        prompt: 'Compute the final output bit after the 2-gate cascade:',
-        hint: `${a} ${g1} ${b} = ${mid}, then NOT ${mid} = ${ans}.`,
-      };
+    // Evaluate all rows
+    let passCount = 0;
+    let sawJunkJam = false;
+    const evals = rows.map((r) => {
+      const got = evalSchematicForRow(r);
+      const ok = (got === r.want);
+      if (ok) passCount++;
+      if (r.isJunk && got === JAM_VAL) sawJunkJam = true;
+      return { r, got, ok };
+    });
+
+    if (repairPassBadgeEl) {
+      const nCount = repairMode === 'asm' ? `${repairAsmLines.length} instr` : `${repairNodes.length} chips`;
+      repairPassBadgeEl.textContent = `${nCount} · ${passCount}/${rows.length} PASS`;
+      repairPassBadgeEl.classList.toggle('is-pass', passCount === rows.length && rows.length > 0);
     }
 
-    // Tier 2+: 45% chance of Mode B (Plug in a valid replacement gate chip)
-    if (tier >= 2 && Math.random() < 0.45) {
-      const chipChoices = ['AND', 'OR', 'XOR', 'NAND'];
-      const picked = chipChoices[Math.floor(Math.random() * chipChoices.length)];
-      const target = LOGIC_GATES[picked].fn(a, b);
-      return {
-        mode: 'chip',
-        a, b, target,
-        choices: chipChoices,
-        prompt: `Plug in a gate chip that turns A=${a}, B=${b} into OUT=${target}:`,
-      };
+    // Render Block Operations Table
+    if (repairOpsBodyEl) {
+      repairOpsBodyEl.replaceChildren();
+      evals.forEach(({ r, got, ok }, idx) => {
+        const tr = document.createElement('tr');
+        if (idx === repairSelectedRow) tr.classList.add('is-selected');
+        tr.addEventListener('click', () => {
+          repairSelectedRow = idx;
+          renderRepairWorkbench();
+        });
+        const tdIn = document.createElement('td');
+        tdIn.textContent = r.label || (spec.inputs.length === 2 ? `${r.a} + ${r.b}` : String(r.a));
+        const tdWant = document.createElement('td');
+        tdWant.textContent = fmtBlockVal(r.want);
+        const tdGot = document.createElement('td');
+        tdGot.textContent = fmtBlockVal(got);
+        tdGot.className = ok ? 'is-pass' : (got !== null ? 'is-fail' : '');
+        const tdRow = document.createElement('td');
+        tdRow.textContent = ok ? '✓' : '✗';
+        tdRow.className = ok ? 'is-pass' : 'is-fail';
+        tr.append(tdIn, tdWant, tdGot, tdRow);
+        repairOpsBodyEl.appendChild(tr);
+      });
     }
 
-    // Mode A: Compute single gate output bit (0 or 1)
-    const pool = tier === 1 ? ['NOT', 'AND', 'OR'] : ['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR'];
-    const gate = pool[Math.floor(Math.random() * pool.length)];
-    const def = LOGIC_GATES[gate];
-    const ans = def.arity === 1 ? def.fn(a) : def.fn(a, b);
+    // Render Assembler program view if in ASM mode
+    if (repairMode === 'asm' && repairAsmProgEl) {
+      repairAsmProgEl.replaceChildren();
+      if (repairAsmLines.length === 0) {
+        const emp = document.createElement('div');
+        emp.className = 'repair-asm-empty';
+        emp.textContent = '; Click instruction pills below to assemble the repair routine...';
+        repairAsmProgEl.appendChild(emp);
+      } else {
+        repairAsmLines.forEach((k, idx) => {
+          const def = ASM_DEFS[k];
+          const line = document.createElement('div');
+          line.className = 'repair-asm-line';
+          const code = document.createElement('span');
+          code.textContent = `${idx + 1}. ${def ? def.text : k}`;
+          const rm = document.createElement('button');
+          rm.type = 'button';
+          rm.className = 'hud-btn';
+          rm.textContent = '×';
+          rm.addEventListener('click', () => {
+            repairAsmLines.splice(idx, 1);
+            renderRepairWorkbench();
+          });
+          line.append(code, rm);
+          repairAsmProgEl.appendChild(line);
+        });
+      }
+    }
+
+    // Render SVG Schematic
+    if (repairMode === 'gate' && repairSvgEl) {
+      repairSvgEl.replaceChildren();
+      const twoIn = spec.inputs.length === 2;
+      const selOut = evalSchematicForRow(selRow);
+      const selOk = (selOut === selRow.want);
+
+      // Wires first
+      repairNodes.forEach((n) => {
+        const def = CHIP_DEFS[n.kind];
+        if (n.inA) {
+          const p1 = getPinPos('src', n.inA);
+          const p2 = getPinPos('dst', `${n.id}:A`);
+          repairSvgEl.appendChild(drawOrthWire(p1.x, p1.y, p2.x, p2.y, '#22c55e'));
+        }
+        if (def && def.arity === 2 && n.inB) {
+          const p1 = getPinPos('src', n.inB);
+          const p2 = getPinPos('dst', `${n.id}:B`);
+          repairSvgEl.appendChild(drawOrthWire(p1.x, p1.y, p2.x, p2.y, '#22c55e'));
+        }
+      });
+      if (repairOutSrc) {
+        const p1 = getPinPos('src', repairOutSrc);
+        const p2 = getPinPos('dst', 'OUT');
+        const col = selOut === JAM_VAL ? '#ef4444' : selOut === REJECT_VAL ? '#38bdf8' : '#22c55e';
+        repairSvgEl.appendChild(drawOrthWire(p1.x, p1.y, p2.x, p2.y, col));
+      }
+      if (repairWireFrom && repairWireCur) {
+        const p1 = getPinPos('src', repairWireFrom);
+        repairSvgEl.appendChild(drawOrthWire(p1.x, p1.y, repairWireCur.x, repairWireCur.y, '#facc15'));
+      }
+
+      // Input pin boxes (A, optional B)
+      const drawInputBox = (label, val, yTop) => {
+        const g = svgEl('g');
+        const stroke = selRow.isJunk ? '#f97316' : '#22c55e';
+        g.appendChild(svgEl('rect', { x: 24, y: yTop, width: 88, height: 48, rx: 6, fill: '#0f1d2e', stroke, 'stroke-width': 2 }));
+        const t1 = svgEl('text', { x: 34, y: yTop + 19, fill: '#94a3b8', 'font-size': 12, 'font-family': 'monospace', 'font-weight': 'bold' });
+        t1.textContent = label;
+        const t2 = svgEl('text', { x: 34, y: yTop + 39, fill: '#f8fafc', 'font-size': 15, 'font-family': 'monospace', 'font-weight': 'bold' });
+        t2.textContent = fmtBlockVal(val);
+        const pin = svgEl('circle', { cx: 112, cy: yTop + 24, r: 6, fill: stroke, stroke: '#0f172a', 'stroke-width': 2, cursor: 'crosshair' });
+        pin.addEventListener('pointerdown', (ev) => {
+          ev.stopPropagation();
+          repairWireFrom = label;
+          repairWireCur = getPinPos('src', label);
+          renderRepairWorkbench();
+        });
+        g.append(t1, t2, pin);
+        repairSvgEl.appendChild(g);
+      };
+      drawInputBox('A', selRow.a, twoIn ? 42 : 84);
+      if (twoIn) drawInputBox('B', selRow.b, 128);
+
+      // Output pin box
+      const outG = svgEl('g');
+      const outStroke = selOk ? '#22c55e' : (selOut === JAM_VAL ? '#ef4444' : '#64748b');
+      outG.appendChild(svgEl('rect', { x: 558, y: 84, width: 102, height: 48, rx: 6, fill: '#0f1d2e', stroke: outStroke, 'stroke-width': 2 }));
+      const ot1 = svgEl('text', { x: 568, y: 103, fill: '#94a3b8', 'font-size': 11, 'font-family': 'monospace', 'font-weight': 'bold' });
+      ot1.textContent = `Out (${passCount}/${rows.length})`;
+      const ot2 = svgEl('text', { x: 568, y: 123, fill: selOk ? '#4ade80' : (selOut === JAM_VAL ? '#f87171' : '#e2e8f0'), 'font-size': 14, 'font-family': 'monospace', 'font-weight': 'bold' });
+      ot2.textContent = fmtBlockVal(selOut);
+      const outPin = svgEl('circle', { cx: 558, cy: 108, r: 6, fill: outStroke, stroke: '#0f172a', 'stroke-width': 2 });
+      outPin.addEventListener('pointerup', (ev) => {
+        if (repairWireFrom) {
+          ev.stopPropagation();
+          repairOutSrc = repairWireFrom;
+          repairWireFrom = null;
+          repairWireCur = null;
+          renderRepairWorkbench();
+        }
+      });
+      outG.append(ot1, ot2, outPin);
+      repairSvgEl.appendChild(outG);
+
+      // Placed Gate / Filter / Packer Chips
+      repairNodes.forEach((n) => {
+        const def = CHIP_DEFS[n.kind] || { label: n.kind, arity: 1, isFilter: false };
+        const g = svgEl('g', { cursor: 'grab' });
+        const stroke = def.isFilter ? '#38bdf8' : '#a855f7';
+        const fill = def.isFilter ? '#0c2338' : '#1e1633';
+        g.appendChild(svgEl('rect', { x: n.x, y: n.y, width: 116, height: 48, rx: 10, fill, stroke, 'stroke-width': 2.2 }));
+        const lbl = svgEl('text', { x: n.x + 58, y: n.y + 29, fill: '#f8fafc', 'font-size': 12.5, 'font-family': 'monospace', 'font-weight': 'bold', 'text-anchor': 'middle' });
+        lbl.textContent = def.label;
+        g.appendChild(lbl);
+
+        // Input pin(s)
+        const addInPin = (port, py) => {
+          const p = svgEl('circle', { cx: n.x, cy: py, r: 5.5, fill: '#1e293b', stroke: '#cbd5e1', 'stroke-width': 2 });
+          p.addEventListener('pointerup', (ev) => {
+            if (repairWireFrom && repairWireFrom !== n.id) {
+              ev.stopPropagation();
+              if (port === 'B') n.inB = repairWireFrom;
+              else n.inA = repairWireFrom;
+              repairWireFrom = null;
+              repairWireCur = null;
+              renderRepairWorkbench();
+            }
+          });
+          g.appendChild(p);
+        };
+        if (def.arity === 2) {
+          addInPin('A', n.y + 14);
+          addInPin('B', n.y + 34);
+        } else {
+          addInPin('A', n.y + 24);
+        }
+
+        // Output pin
+        const op = svgEl('circle', { cx: n.x + 116, cy: n.y + 24, r: 5.5, fill: '#22c55e', stroke: '#0f172a', 'stroke-width': 2, cursor: 'crosshair' });
+        op.addEventListener('pointerdown', (ev) => {
+          ev.stopPropagation();
+          repairWireFrom = n.id;
+          repairWireCur = getPinPos('src', n.id);
+          renderRepairWorkbench();
+        });
+        g.appendChild(op);
+
+        // Drag chip to move
+        g.addEventListener('pointerdown', (ev) => {
+          if (ev.target === op) return;
+          const pt = repairSvgPoint(ev);
+          repairDragNode = n;
+          repairDragOff = { x: pt.x - n.x, y: pt.y - n.y };
+        });
+        // Double-click to remove chip
+        g.addEventListener('dblclick', () => {
+          removeRepairNode(n.id);
+        });
+        repairSvgEl.appendChild(g);
+      });
+    }
+
+    // Feedback & auto-complete when all Block Operations pass!
+    if (repairFeedbackEl) {
+      if (passCount === rows.length && rows.length > 0) {
+        repairFeedbackEl.textContent = '✓ ALL BLOCK OPERATIONS PASS — RESTORING MACHINE...';
+        repairFeedbackEl.className = 'repair-feedback is-ok';
+        repairFeedbackEl.hidden = false;
+        if (!repairSolvedLock) {
+          repairSolvedLock = true;
+          setTimeout(() => {
+            if (activeRepairMachine) completeLogicRepair(activeRepairMachine);
+          }, 420);
+        }
+      } else if (sawJunkJam) {
+        repairFeedbackEl.textContent = '💥 Wrong block accepted & jammed the machine! Wire a blue FILTER gate in front to reject bad blocks.';
+        repairFeedbackEl.className = 'repair-feedback';
+        repairFeedbackEl.hidden = false;
+      } else {
+        repairFeedbackEl.hidden = true;
+      }
+    }
+  }
+
+  function repairSvgPoint(ev) {
+    const rect = repairSvgEl.getBoundingClientRect();
     return {
-      mode: 'bit',
-      gate, arity: def.arity, a, b, ans,
-      prompt: def.arity === 1
-        ? `What is the output bit of ${gate} with input A=${a}?`
-        : `What is the output bit of ${gate} with A=${a} and B=${b}?`,
-      hint: def.rule,
+      x: ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 680,
+      y: ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 215,
     };
+  }
+
+  function addRepairChip(kind) {
+    const def = CHIP_DEFS[kind];
+    if (!def || !activeRepairSpec) return;
+    if (repairNodes.length >= 4) return;
+    const prev = repairNodes[repairNodes.length - 1] || null;
+    const twoIn = activeRepairSpec.inputs.length === 2;
+    const xPos = prev ? Math.min(410, prev.x + 150) : 200;
+    const node = {
+      id: `n${repairNextId++}`,
+      kind,
+      x: xPos,
+      y: 84,
+      inA: prev ? prev.id : 'A',
+      inB: def.arity === 2 ? (twoIn ? 'B' : 'A') : null,
+    };
+    repairNodes.push(node);
+    repairOutSrc = node.id;
+    renderRepairWorkbench();
+  }
+
+  function removeRepairNode(id) {
+    const idx = repairNodes.findIndex((n) => n.id === id);
+    if (idx < 0) return;
+    repairNodes.splice(idx, 1);
+    repairNodes.forEach((n) => {
+      if (n.inA === id) n.inA = 'A';
+      if (n.inB === id) n.inB = 'B';
+    });
+    if (repairOutSrc === id) {
+      repairOutSrc = repairNodes.length ? repairNodes[repairNodes.length - 1].id : null;
+    }
+    renderRepairWorkbench();
   }
 
   function closeLogicRepairModal() {
     activeRepairMachine = null;
-    activeRepairPuzzle = null;
+    activeRepairSpec = null;
+    repairSolvedLock = false;
+    repairDragNode = null;
+    repairWireFrom = null;
     if (repairBackdrop) repairBackdrop.classList.remove('open');
   }
 
@@ -13787,7 +14554,7 @@
     setMachineMalfunction(m, false);
     sfxGateOk(m.pos);
     logicStreak += 1;
-    logicGraceTimer = 35; // 35s fatigue-free production flow before next drift check
+    logicGraceTimer = 35;
     logicDriftClock = 0;
 
     const repairLv = (personalBank && personalBank.robot) ? (personalBank.robot.repair || 0) : 0;
@@ -13803,8 +14570,8 @@
       `✓ CIRCUIT FIXED! (+🐷 $${tip.toLocaleString()} · Streak ×${logicStreak})`,
       '#34d399'
     );
-    if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') {
-      releaseDronePenalty('Repaired a malfunctioning machine via Logic Repair!');
+    if (dronePenalty && dronePenalty.active && dronePenalty.minTimeLeft <= 0 && typeof releaseDronePenalty === 'function') {
+      releaseDronePenalty('Repaired a malfunctioning machine!');
     }
     if (coop.room && coop.connected) {
       coopSend({ kind: 'machine_repair', id: m.id, mtype: m.type });
@@ -13812,95 +14579,124 @@
     closeLogicRepairModal();
   }
 
+  function setRepairMode(mode) {
+    repairMode = mode;
+    if (repairSchematicWrap) repairSchematicWrap.hidden = (mode !== 'gate');
+    if (repairAsmWrap) repairAsmWrap.hidden = (mode !== 'asm');
+    if (btnRepairModeGate) btnRepairModeGate.classList.toggle('accent', mode === 'gate');
+    if (btnRepairModeAsm) btnRepairModeAsm.classList.toggle('accent', mode === 'asm');
+    renderRepairWorkbench();
+  }
+
   function openLogicRepairModal(m) {
     if (!m || !isLogicFault(m) || !repairBackdrop) return;
     activeRepairMachine = m;
-    activeRepairPuzzle = generateLogicPuzzle(m.islandId || 0);
-    const p = activeRepairPuzzle;
+    activeRepairSpec = getMachineRepairSpec(m);
+    repairNodes = [];
+    repairOutSrc = null;
+    repairAsmLines = [];
+    repairSelectedRow = 0;
+    repairSolvedLock = false;
+    repairMode = 'gate';
 
+    const spec = activeRepairSpec;
     if (repairTitleEl) {
+      const mName = (m.label && m.label.tNode && m.label.tNode.textContent) || m.title || m.id.toUpperCase();
       const reasonTag = m.malfunctionReason === 'sabotage'
-        ? '🕵️ SABOTAGE REPAIR'
+        ? '🕵️ SABOTAGE'
         : m.malfunctionReason === 'overheat'
-          ? '🔥 THERMAL LOGIC REPAIR'
-          : '⚡ LOGIC DRIFT CALIBRATION';
-      repairTitleEl.textContent = `${reasonTag} · ${m.title || 'MACHINE'}`;
+          ? '🔥 OVERHEAT'
+          : '⚡ LOGIC FAULT';
+      repairTitleEl.textContent = `${reasonTag} · ${mName}`;
     }
-    if (repairPromptEl) repairPromptEl.textContent = p.prompt;
-    if (repairFeedbackEl) {
-      repairFeedbackEl.hidden = true;
-      repairFeedbackEl.textContent = '';
-    }
+    if (repairPromptEl) repairPromptEl.textContent = `Goal: ${spec.goal}`;
+    if (repairRulesEl) repairRulesEl.textContent = spec.rules || '';
+    if (repairModeBarEl) repairModeBarEl.hidden = !spec.allowAsm;
 
-    if (repairCircuitEl) {
-      repairCircuitEl.textContent = '';
-      if (p.mode === 'bit') {
-        repairCircuitEl.appendChild(makeLogicNode(`A = ${p.a}`, p.a ? 'is-on' : 'is-off'));
-        if (p.arity === 2) {
-          repairCircuitEl.appendChild(makeLogicNode(`B = ${p.b}`, p.b ? 'is-on' : 'is-off'));
-        }
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode(p.gate, 'is-gate'));
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode('OUT = ?', 'is-target'));
-      } else if (p.mode === 'chip') {
-        repairCircuitEl.appendChild(makeLogicNode(`A = ${p.a}`, p.a ? 'is-on' : 'is-off'));
-        repairCircuitEl.appendChild(makeLogicNode(`B = ${p.b}`, p.b ? 'is-on' : 'is-off'));
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode('[ ? CHIP ]', 'is-target'));
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode(`OUT = ${p.target}`, p.target ? 'is-on' : 'is-off'));
-      } else if (p.mode === 'cascade') {
-        repairCircuitEl.appendChild(makeLogicNode(`A = ${p.a}`, p.a ? 'is-on' : 'is-off'));
-        repairCircuitEl.appendChild(makeLogicNode(`B = ${p.b}`, p.b ? 'is-on' : 'is-off'));
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode(p.g1, 'is-gate'));
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode('NOT', 'is-gate'));
-        repairCircuitEl.appendChild(makeLogicArrow('→'));
-        repairCircuitEl.appendChild(makeLogicNode('OUT = ?', 'is-target'));
-      }
-    }
-
-    if (repairChoicesEl) {
-      repairChoicesEl.textContent = '';
-      const opts = p.mode === 'chip' ? p.choices : ['0', '1'];
-      opts.forEach((opt) => {
+    // Build Gate/Chip Palette
+    if (repairPaletteEl) {
+      repairPaletteEl.replaceChildren();
+      spec.palette.forEach((k) => {
+        const def = CHIP_DEFS[k];
+        if (!def) return;
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'repair-choice-btn';
-        btn.textContent = p.mode === 'chip' ? `${opt} GATE` : `OUTPUT ${opt}`;
-        btn.addEventListener('click', () => {
-          let ok = false;
-          let errHint = '';
-          if (p.mode === 'chip') {
-            const out = LOGIC_GATES[opt].fn(p.a, p.b);
-            ok = (out === p.target);
-            if (!ok) errHint = `⚡ Short circuit! ${p.a} ${opt} ${p.b} gives ${out}, but we need ${p.target}. ${LOGIC_GATES[opt].rule}`;
-          } else {
-            ok = (Number(opt) === p.ans);
-            if (!ok) errHint = `⚡ Short circuit! ${p.hint}`;
-          }
-          if (ok) {
-            completeLogicRepair(activeRepairMachine);
-          } else {
-            logicStreak = 0;
-            sfxGateZero(activeRepairMachine ? activeRepairMachine.pos : null);
-            if (repairFeedbackEl) {
-              repairFeedbackEl.textContent = errHint;
-              repairFeedbackEl.hidden = false;
-            }
-          }
-        });
-        repairChoicesEl.appendChild(btn);
+        btn.className = 'repair-chip-btn' + (def.isFilter ? ' is-filter' : '');
+        btn.textContent = `+ ${def.label}`;
+        btn.addEventListener('click', () => addRepairChip(k));
+        repairPaletteEl.appendChild(btn);
       });
     }
 
+    // Build Assembler Palette (if allowed)
+    if (repairAsmPaletteEl) {
+      repairAsmPaletteEl.replaceChildren();
+      (spec.asmPalette || []).forEach((k) => {
+        const def = ASM_DEFS[k];
+        if (!def) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'repair-chip-btn ' + (def.isFilter ? 'is-filter' : 'is-asm');
+        btn.textContent = `+ ${def.text}`;
+        btn.title = def.desc;
+        btn.addEventListener('click', () => {
+          if (repairAsmLines.length < 4) {
+            repairAsmLines.push(k);
+            renderRepairWorkbench();
+          }
+        });
+        repairAsmPaletteEl.appendChild(btn);
+      });
+    }
+
+    setRepairMode('gate');
     repairBackdrop.classList.add('open');
   }
 
+  if (repairSvgEl) {
+    repairSvgEl.addEventListener('pointermove', (ev) => {
+      if (repairDragNode) {
+        const pt = repairSvgPoint(ev);
+        repairDragNode.x = Math.max(132, Math.min(430, Math.round(pt.x - repairDragOff.x)));
+        repairDragNode.y = Math.max(16, Math.min(155, Math.round(pt.y - repairDragOff.y)));
+        renderRepairWorkbench();
+      } else if (repairWireFrom) {
+        repairWireCur = repairSvgPoint(ev);
+        renderRepairWorkbench();
+      }
+    });
+    window.addEventListener('pointerup', () => {
+      if (repairDragNode) repairDragNode = null;
+      if (repairWireFrom) {
+        repairWireFrom = null;
+        repairWireCur = null;
+        renderRepairWorkbench();
+      }
+    });
+  }
+
+  if (btnRepairModeGate) btnRepairModeGate.addEventListener('click', () => setRepairMode('gate'));
+  if (btnRepairModeAsm) btnRepairModeAsm.addEventListener('click', () => setRepairMode('asm'));
+  if (btnRepairUndo) {
+    btnRepairUndo.addEventListener('click', () => {
+      if (repairMode === 'asm') {
+        repairAsmLines.pop();
+        renderRepairWorkbench();
+      } else if (repairNodes.length > 0) {
+        removeRepairNode(repairNodes[repairNodes.length - 1].id);
+      }
+    });
+  }
+  if (btnRepairClear) {
+    btnRepairClear.addEventListener('click', () => {
+      repairNodes = [];
+      repairOutSrc = null;
+      repairAsmLines = [];
+      renderRepairWorkbench();
+    });
+  }
+
   function updateLogicRepairAndDrift(dt) {
-    // 1. Proximity prompt for [R] Logic Repair button
     let best = null;
     let bestD = 3.85;
     if (player && player.pos && !buildMode.active) {
@@ -13920,12 +14716,11 @@
       btnRepairFault.hidden = !best || modalOpen;
       if (best && !modalOpen) {
         btnRepairFault.textContent = best.malfunctionReason === 'drift'
-          ? '⚡ CALIBRATE LOGIC [R]'
-          : '🔧 LOGIC REPAIR [R]';
+          ? '⚡ CALIBRATE CIRCUIT [R]'
+          : '🔧 CIRCUIT REPAIR [R]';
       }
     }
 
-    // 2. Sweet-spot continuous-input Logic Drift heartbeat (never spams; pauses in modals)
     const anyModalOpen = !!(
       (repairBackdrop && repairBackdrop.classList.contains('open')) ||
       (equipBackdrop && equipBackdrop.classList.contains('open')) ||
@@ -13938,14 +14733,12 @@
       return;
     }
 
-    // Only run drift on the player's current island, and only if no logic fault is already active there
-    const curIsl = typeof state !== 'undefined' ? state.currentIsland : 0;
+    const curIsl = typeof state !== 'undefined' ? state.curIslandId : 0;
     const islandMachines = machines.filter((m) => m.unlocked && m.islandId === curIsl && m.type !== 'catapult' && m.type !== 'loop');
     if (islandMachines.length === 0) return;
     if (islandMachines.some((m) => isLogicFault(m))) return;
 
-    // Interval tightens slightly on higher levels (62s on early islands -> ~42s on Sky-Decks)
-    const targetInterval = Math.max(42, 62 - curIsl * 1.6);
+    const targetInterval = Math.max(42, 62 - (curIsl || 0) * 1.6);
     logicDriftClock += dt;
     if (logicDriftClock >= targetInterval) {
       logicDriftClock = 0;
@@ -13955,7 +14748,7 @@
         sfxGateZero(pick.pos);
         spawnFloatText(
           new THREE.Vector3(pick.pos.x, (pick.pos.y || 0) + 3.0, pick.pos.z),
-          '⚡ LOGIC DRIFT — Press [R] to recalibrate!',
+          '⚡ LOGIC FAULT — Press [R] to rewire!',
           '#38bdf8'
         );
       }
@@ -13979,7 +14772,6 @@
       openLogicRepairModal(nearFaultMachine);
     }
   });
-
 
   /* =========================================================================
      CONTINUOUS PRODUCTION ECONOMY & MACHINE FAULT DOWNTIME DRAIN
@@ -14019,8 +14811,8 @@
         faultedCount++;
         faultedByIsland.add(m.islandId);
         if (!firstFaulted) firstFaulted = m;
-        const baseDrain = 18 + (m.islandId || 0) * 24;
-        const reasonMult = m.malfunctionReason === 'sabotage' ? 1.35 : 1.0;
+        const baseDrain = 75 + (m.islandId || 0) * 95;
+        const reasonMult = m.malfunctionReason === 'sabotage' ? 1.5 : 1.0;
         faultDrainPerSec += baseDrain * reasonMult;
       }
     }
@@ -14072,8 +14864,8 @@
         const nextCash = Math.max(floor, state.cash + delta);
         if (nextCash !== state.cash) {
           state.cash = nextCash;
-          if (typeof cashValEl !== 'undefined' && cashValEl) {
-            cashValEl.textContent = Math.floor(state.cash).toLocaleString();
+          if (typeof cashEl !== 'undefined' && cashEl) {
+            cashEl.textContent = Math.floor(state.cash).toLocaleString();
           }
         }
       }
@@ -14115,5 +14907,17 @@
       }
     }
   }
+
+
+  // Restore persisted Drone Duty sentence across page reloads
+  try {
+    const rawDp = localStorage.getItem(DRONE_PENALTY_STORAGE_KEY);
+    if (rawDp) {
+      const savedDp = JSON.parse(rawDp);
+      if (savedDp && savedDp.active) {
+        setTimeout(() => startDronePenalty(savedDp.debt || 1200, savedDp), 350);
+      }
+    }
+  } catch (_) {}
 
 })();

@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.481">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.485">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.481"></script>
+  <script defer src="bit_factory.js?v=20261231.485"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -247,16 +247,48 @@
       </div>
     </div>
 
-    <!-- Basic Gate Logic Circuit Repair Modal -->
+    <!-- Interactive Gates-Trainer & Assembler Machine Repair Workbench -->
     <div id="repair-backdrop" class="modal-overlay">
       <div class="modal-card repair-card">
         <div class="modal-head">
-          <h2 id="repair-title">🔧 LOGIC GATE REPAIR</h2>
-          <button id="btn-close-repair" class="hud-btn" type="button">Cancel</button>
+          <h2 id="repair-title">🔧 CIRCUIT REPAIR WORKBENCH</h2>
+          <div class="repair-head-tools">
+            <span id="repair-pass-badge" class="repair-pass-badge">0/0 PASS</span>
+            <button id="btn-repair-undo" class="hud-btn" type="button">Undo</button>
+            <button id="btn-repair-clear" class="hud-btn" type="button">Clear</button>
+            <button id="btn-close-repair" class="hud-btn" type="button">Close</button>
+          </div>
+        </div>
+        <div id="repair-mode-bar" class="repair-mode-bar" hidden>
+          <button id="btn-repair-mode-gate" class="hud-btn accent" type="button">🔌 Gate / Chip Schematic</button>
+          <button id="btn-repair-mode-asm" class="hud-btn" type="button">⚙️ Assembler Instructions</button>
         </div>
         <div id="repair-prompt" class="repair-prompt"></div>
-        <div id="repair-circuit" class="repair-circuit"></div>
-        <div id="repair-choices" class="repair-choices"></div>
+        <div id="repair-rules" class="repair-rules"></div>
+
+        <div id="repair-schematic-wrap" class="repair-schematic-wrap">
+          <svg id="repair-svg" class="repair-svg" viewBox="0 0 680 215" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="repair-svg-hint">Click a chip below to wire it in · Drag chips to move · Drag pin → pin to rewire · Double-click chip to delete</div>
+          <div id="repair-palette" class="repair-palette"></div>
+        </div>
+
+        <div id="repair-asm-wrap" class="repair-asm-wrap" hidden>
+          <div id="repair-asm-prog" class="repair-asm-prog"></div>
+          <div id="repair-asm-palette" class="repair-palette"></div>
+        </div>
+
+        <div class="repair-ops-head">BLOCK OPERATIONS (TAP ANY ROW TO TEST ON SCHEMATIC)</div>
+        <table class="repair-ops-table">
+          <thead>
+            <tr>
+              <th>Input Block(s)</th>
+              <th>Want (Output)</th>
+              <th>Yours</th>
+              <th>Row</th>
+            </tr>
+          </thead>
+          <tbody id="repair-ops-body"></tbody>
+        </table>
         <div id="repair-feedback" class="repair-feedback" hidden></div>
       </div>
     </div>
