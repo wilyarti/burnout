@@ -7169,7 +7169,14 @@
             const sc = 1.0 + pulse * 0.14;
             m.malfunctionRing.scale.set(sc, sc, 1);
           }
-          // Basic Gate Logic Repair required for Overheat, Logic Drift & Mole Sabotage faults
+          // Auto-clear genuine output clog once conveyors/bots/player drain output pad
+          if (m.malfunctionReason === 'clog' && !(coop.room && coop.connected) && m.outItems.length <= Math.max(0, effMaxOut - 4)) {
+            setMachineMalfunction(m, false);
+            sfxGateOk(m.pos);
+            spawnFloatText(new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 2.8, m.pos.z), '✓ CLOG CLEARED!', '#34d399');
+            return;
+          }
+          // Basic Gate Logic Repair required for Overheat, Logic Drift, Mole Sabotage, or empty-pad Co-Op faults
           m.clogWarnT = (m.clogWarnT || 0) + dt;
           if (m.clogWarnT >= 4.2) {
             m.clogWarnT = 0;
@@ -7692,18 +7699,23 @@
       buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz * panSpd * dt));
     }
     const moving = !buildMode.active && !mech.boarding && !titan.boarding && mag > 0.05;
-    if (moving && dronePenalty && dronePenalty.active) {
-      const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
-      const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
+    if (dronePenalty && dronePenalty.active) {
       const rdx = dronePenalty.posB.x - dronePenalty.posA.x;
       const rdz = dronePenalty.posB.z - dronePenalty.posA.z;
       const rlen = Math.max(1, Math.hypot(rdx, rdz));
-      const proj = (wx * (rdx / rlen) + wz * (rdz / rlen));
-      dronePenalty.t = Math.max(0, Math.min(1, dronePenalty.t + (proj * 9.5 * dt) / rlen));
+      if (moving) {
+        const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
+        const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
+        let proj = (wx * (rdx / rlen) + wz * (rdz / rlen));
+        // Fallback so A/D or W/S always smoothly drives the rail even if perpendicular
+        if (Math.abs(proj) < 0.18) proj = (Math.abs(ix) >= Math.abs(iy) ? ix : -iy) * 0.85;
+        dronePenalty.t = Math.max(0, Math.min(1, dronePenalty.t + (proj * 10.5 * dt) / rlen));
+        player.rotY = Math.atan2(rdx * (proj >= 0 ? 1 : -1), rdz * (proj >= 0 ? 1 : -1));
+      }
       player.pos.x = dronePenalty.posA.x + rdx * dronePenalty.t;
       player.pos.z = dronePenalty.posA.z + rdz * dronePenalty.t;
-      player.pos.y = getGroundHeight(player.pos.x, player.pos.z) + 0.9;
-      player.rotY = Math.atan2(rdx * (proj >= 0 ? 1 : -1), rdz * (proj >= 0 ? 1 : -1));
+      player.pos.y = getGroundHeight(player.pos.x, player.pos.z) + 1.05;
+      if (typeof stepDronePenaltyShuttle === 'function') stepDronePenaltyShuttle();
     } else if (moving) {
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
@@ -10713,13 +10725,26 @@
     m.slotB = ms.slotB || null;
     if (typeof ms.clogged === 'boolean') {
       const wasClogged = !!m.malfunction;
-      setMachineMalfunction(m, ms.clogged);
-      if (ms.clogged && !wasClogged) {
-        sfxGateZero(m.pos);
-        spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '⚠ CLOGGED! CLEAR OUTPUT MANUALLY!', '#ef4444');
-      } else if (!ms.clogged && wasClogged) {
-        sfxGateOk(m.pos);
-        spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '✓ CLOG CLEARED!', '#34d399');
+      const outLen = Array.isArray(ms.out) ? ms.out.length : 0;
+      const reason = (ms.clogged && outLen < 4) ? 'sabotage' : 'clog';
+      if (ms.clogged) {
+        if (!wasClogged || m.malfunctionReason !== reason) {
+          setMachineMalfunction(m, true, reason);
+        }
+        if (!wasClogged) {
+          sfxGateZero(m.pos);
+          spawnFloatText(
+            new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 2.9, m.pos.z),
+            reason === 'sabotage' ? '🕵️ FAULTED — Press [R] for Logic Repair!' : '⚠ CLOGGED! Pick up 4 blocks or press [R]!',
+            '#ef4444'
+          );
+        }
+      } else {
+        if (wasClogged) {
+          setMachineMalfunction(m, false);
+          sfxGateOk(m.pos);
+          spawnFloatText(new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 2.8, m.pos.z), '✓ MACHINE RESTORED!', '#34d399');
+        }
       }
     }
     if (m.labelA && m.labelA.sNode) m.labelA.sNode.textContent = m.slotA && BIT_DEF[m.slotA] ? `Loaded: ${BIT_DEF[m.slotA].label}` : 'Empty';
@@ -13285,11 +13310,16 @@
   var dronePenalty = {
     active: false,
     debt: 0,
+    carrying: false,
+    trips: 0,
     t: 0.5,
     posA: new THREE.Vector3(0, 0, 0),
     posB: new THREE.Vector3(0, 0, 0),
     droneGroup: null,
+    crateMesh: null,
     railLine: null,
+    padA: null,
+    padB: null,
   };
   const dronePenaltyBarEl = document.getElementById('drone-penalty-bar');
   const dronePenaltyTextEl = document.getElementById('drone-penalty-text');
@@ -13303,6 +13333,14 @@
         new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.55, roughness: 0.35 })
       );
       dg.add(body);
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.58, 0.75),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.65, roughness: 0.3 })
+      );
+      crate.position.set(0, -0.58, 0);
+      crate.visible = false;
+      dg.add(crate);
+      dronePenalty.crateMesh = crate;
       const rotorMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
       dg.userData.rotors = [];
       [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]].forEach(([rx, rz]) => {
@@ -13317,10 +13355,24 @@
     }
     if (!dronePenalty.railLine) {
       const rMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.75 });
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(1, 0.12, 0.35), rMat);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1, 0.14, 0.38), rMat);
       rail.visible = false;
       scene.add(rail);
       dronePenalty.railLine = rail;
+    }
+    if (!dronePenalty.padA) {
+      const mkBeacon = (hex) => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.95, 1.4, 24),
+          new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.visible = false;
+        scene.add(ring);
+        return ring;
+      };
+      dronePenalty.padA = mkBeacon(0xf97316); // Orange LOAD station
+      dronePenalty.padB = mkBeacon(0x38bdf8); // Cyan UNLOAD station
     }
   }
 
@@ -13328,11 +13380,34 @@
     if (!dronePenaltyBarEl || !dronePenaltyTextEl) return;
     dronePenaltyBarEl.hidden = !dronePenalty.active;
     if (dronePenalty.active) {
-      dronePenaltyTextEl.textContent = `⛓️ DRONE PENALTY: Shuttle back & forth to work off $${dronePenalty.debt.toLocaleString()} debt OR clear a jam!`;
+      const stepTxt = dronePenalty.carrying
+        ? '📦 CARRYING CRATE — Shuttle to CYAN UNLOAD pad (-$300 debt)!'
+        : '⛓️ EMPTY — Shuttle to ORANGE LOAD pad to pick up penalty crate!';
+      dronePenaltyTextEl.textContent = `DRONE DUTY ($${dronePenalty.debt.toLocaleString()} left) · ${stepTxt}`;
       if (btnDronePay) {
-        btnDronePay.textContent = `💸 Pay Debt (🐷 $${dronePenalty.debt.toLocaleString()})`;
+        btnDronePay.textContent = `💸 Pay Fine (🐷 $${dronePenalty.debt.toLocaleString()})`;
         btnDronePay.disabled = personalBank.piggy < dronePenalty.debt;
       }
+    }
+  }
+
+  function stepDronePenaltyShuttle() {
+    if (!dronePenalty.active) return;
+    if (!dronePenalty.carrying && dronePenalty.t <= 0.08) {
+      dronePenalty.carrying = true;
+      if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = true;
+      sfxPick();
+      spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), '📦 LOADED! Shuttle to CYAN UNLOAD pad!', '#facc15');
+      updateDronePenaltyHUD();
+    } else if (dronePenalty.carrying && dronePenalty.t >= 0.92) {
+      dronePenalty.carrying = false;
+      dronePenalty.trips += 1;
+      if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
+      state.cash += 150;
+      updateHUD();
+      sfxCoin(3);
+      spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 1.8, player.pos.z), '✓ UNLOADED! -$300 Debt (+$150 Shared Bank)', '#34d399');
+      creditDronePenaltyWork(300);
     }
   }
 
@@ -13341,33 +13416,43 @@
     const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
     const sp = spawners.find((s) => s.islandId === curIsl.id) || spawners[0];
     const dk = shipDocks.find((d) => d.islandId === curIsl.id) || shipDocks[0];
-    dronePenalty.posA.set(sp ? sp.trayPos.x : curIsl.cx - 6, curIsl.y || 0, sp ? sp.trayPos.z : curIsl.cz);
-    dronePenalty.posB.set(dk ? dk.dropPos.x : curIsl.cx + 6, curIsl.y || 0, dk ? dk.dropPos.z : curIsl.cz);
+    const baseY = curIsl.y || 0;
+    dronePenalty.posA.set(sp ? sp.trayPos.x : curIsl.cx - 6, baseY, sp ? sp.trayPos.z : curIsl.cz);
+    dronePenalty.posB.set(dk ? dk.dropPos.x : curIsl.cx + 6, baseY, dk ? dk.dropPos.z : curIsl.cz);
     dronePenalty.t = 0.5;
+    dronePenalty.carrying = false;
+    dronePenalty.trips = 0;
     dronePenalty.debt = Math.max(600, Math.round(debtAmount));
     dronePenalty.active = true;
+    if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
     player.char.root.visible = false;
     dronePenalty.droneGroup.visible = true;
     const dx = dronePenalty.posB.x - dronePenalty.posA.x;
     const dz = dronePenalty.posB.z - dronePenalty.posA.z;
     const len = Math.max(1, Math.hypot(dx, dz));
     dronePenalty.railLine.scale.set(len, 1, 1);
-    dronePenalty.railLine.position.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, (curIsl.y || 0) + 0.08, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
+    dronePenalty.railLine.position.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, baseY + 0.08, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
     dronePenalty.railLine.rotation.y = Math.atan2(-dz, dx);
     dronePenalty.railLine.visible = true;
-    player.pos.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, (curIsl.y || 0) + 0.9, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
+    if (dronePenalty.padA) { dronePenalty.padA.position.set(dronePenalty.posA.x, baseY + 0.12, dronePenalty.posA.z); dronePenalty.padA.visible = true; }
+    if (dronePenalty.padB) { dronePenalty.padB.position.set(dronePenalty.posB.x, baseY + 0.12, dronePenalty.posB.z); dronePenalty.padB.visible = true; }
+    player.pos.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, baseY + 1.05, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
     updateDronePenaltyHUD();
-    spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 2.6, player.pos.z), '⛓️ SENTENCED TO DRONE DUTY! Shuttle cargo or clear a jam!', '#f97316');
+    spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 2.4, player.pos.z), '⛓️ DRONE DUTY! Shuttle crates ORANGE → CYAN until debt is paid!', '#f97316');
   }
 
   function releaseDronePenalty(reason = 'Debt paid!') {
     if (!dronePenalty.active) return;
     dronePenalty.active = false;
+    dronePenalty.carrying = false;
     dronePenalty.debt = 0;
     player.char.root.visible = true;
     player.pos.y = getGroundHeight(player.pos.x, player.pos.z);
+    if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
     if (dronePenalty.droneGroup) dronePenalty.droneGroup.visible = false;
     if (dronePenalty.railLine) dronePenalty.railLine.visible = false;
+    if (dronePenalty.padA) dronePenalty.padA.visible = false;
+    if (dronePenalty.padB) dronePenalty.padB.visible = false;
     updateDronePenaltyHUD();
     sfxUnlock();
     spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.2, player.pos.z), `✓ PAROLE GRANTED! (${reason})`, '#34d399');
@@ -13600,7 +13685,10 @@
   let logicGraceTimer = 28; // calm opening window before first drift check
 
   function isLogicFault(m) {
-    return !!(m && m.unlocked && m.malfunction && (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift'));
+    if (!m || !m.unlocked || !m.malfunction) return false;
+    if (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift') return true;
+    // Safety net: if a machine is stuck 'clog' with fewer than 4 output blocks, allow Logic Repair to clear it
+    return (m.outItems ? m.outItems.length : 0) < 4;
   }
 
   function makeLogicNode(text, cls) {
