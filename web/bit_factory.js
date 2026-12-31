@@ -2524,7 +2524,7 @@
   function activeCapacity() {
     if (titan.piloted) return 24;
     if (stacker.piloted) return 1;
-    const pBonus = (typeof personalBank !== 'undefined' && personalBank.robot) ? (personalBank.robot.stack * 2) : 0;
+    const pBonus = (personalBank && personalBank.robot) ? (personalBank.robot.stack * 2) : 0;
     return mech.piloted ? Math.max(16, (state.capacity + pBonus) * 3) : (state.capacity + pBonus);
   }
 
@@ -6150,7 +6150,7 @@
     const cap = isPlayer ? activeCapacity() : actor.capacity;
     const isMech = isPlayer && (mech.piloted || titan.piloted || stacker.piloted);
     const grabBatch = (isPlayer && titan.piloted) ? 4 : (isPlayer && stacker.piloted) ? 1 : isMech ? 4 : actor.vehicle === 'forklift' ? 2 : 1;
-    const pMag = (isPlayer && typeof personalBank !== 'undefined' && personalBank.robot) ? (personalBank.robot.magnet * 0.35) : 0;
+    const pMag = (isPlayer && personalBank && personalBank.robot) ? (personalBank.robot.magnet * 0.35) : 0;
     const reachBonus = ((isPlayer && (titan.piloted || stacker.piloted)) ? 2.1 : isMech ? 0.65 : 0) + pMag;
 
     if (isPlayer) {
@@ -7005,7 +7005,7 @@
           // Stand-to-repair for Overheat & Mole Sabotage malfunctions
           if (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage') {
             if (player && player.pos && dist2D(player.pos, m.pos) < 3.2) {
-              const repMult = (typeof personalBank !== 'undefined' && personalBank.robot) ? (1 + personalBank.robot.repair * 0.35) : 1;
+              const repMult = (personalBank && personalBank.robot) ? (1 + personalBank.robot.repair * 0.35) : 1;
               m.repairProg = (m.repairProg || 0) + (dt * repMult) / 2.2;
               if (m.label && m.label.sNode) {
                 m.label.sNode.textContent = `🔧 REPAIRING... ${Math.min(100, Math.round(m.repairProg * 100))}%`;
@@ -7547,7 +7547,7 @@
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
-      const pSpdMult = (typeof personalBank !== 'undefined' && personalBank.robot) ? (1 + personalBank.robot.speed * 0.10) : 1;
+      const pSpdMult = (personalBank && personalBank.robot) ? (1 + personalBank.robot.speed * 0.10) : 1;
       const moveSpeed = state.speed * footCarrySpeedMult() * pSpdMult;
       const prevX = player.pos.x, prevZ = player.pos.z;
       const tryX = prevX + wx * moveSpeed * dt;
@@ -12271,7 +12271,7 @@
   const PERSONAL_BANK_KEY = 'bit_factory_personal_bank_v1';
   const EQUIP_STORAGE_KEY = 'bit_factory_equip_v1';
 
-  const personalBank = {
+  var personalBank = {
     piggy: 0,
     totalEarned: 0,
     sabotages: 0,
@@ -12322,7 +12322,7 @@
   }
 
   // Machine Equipment Upgrade Tree, Overclocking & Hardware Mods
-  const equipByMachine = {};
+  var equipByMachine = {};
   try {
     const rawEq = localStorage.getItem(EQUIP_STORAGE_KEY);
     if (rawEq) {
@@ -12383,13 +12383,14 @@
   }
   function getGoldContactsBonus() {
     let n = 0;
+    if (!equipByMachine) return 0;
     Object.values(equipByMachine).forEach((e) => { if (e && e.mods && e.mods.goldContacts) n += 1; });
     return Math.min(1.6, n * 0.08);
   }
 
   // Among Us–style Rival Corporate Mole System
   const RIVAL_CORPS = ['NullCorp', 'BitBuster Inc.', 'GlitchWorks', 'Silicon Syndicate', 'ByteBandits'];
-  const mole = {
+  var mole = {
     contract: null, // { corp, machineId, machineName, islandName, payout }
     offerTimer: 18,
     nearTarget: null,
