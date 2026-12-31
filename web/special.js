@@ -954,13 +954,33 @@ export function createSpecial({ C, ex, root, sfx, onCheck, onGateChange }) {
       if (gates.length >= GATE_MAX) return;
       wireWarn = '';
       pendingPin = null;
-      // Place new gate in a neat staggered grid inside the workspace
+      // Place new gate in a clean left-to-right tree layout and auto-wire first 3 gates:
+      // 1st: A + B, 2nd: B + Cin, 3rd: Gate 1 + Gate 2 -> Cout/Out
       const idx = gates.length;
-      const col = Math.floor(idx / 3);
-      const row = idx % 3;
-      const nx = Math.min(0.88, 0.22 + col * 0.34);
-      const ny = [0.22, 0.72, 0.47][row];
-      gates.push({ kind, in1: 0, in2: kind === 4 ? 0 : (nInputs >= 2 ? 1 : 0), nx, ny });
+      const presetPos = [
+        [0.22, 0.22],
+        [0.22, 0.72],
+        [0.56, 0.47],
+        [0.56, 0.20],
+        [0.56, 0.74],
+        [0.84, 0.47],
+        [0.84, 0.20],
+        [0.84, 0.74],
+      ];
+      const [nx, ny] = presetPos[idx] || [
+        Math.min(0.88, 0.22 + Math.floor(idx / 3) * 0.34),
+        [0.22, 0.72, 0.47][idx % 3],
+      ];
+      let in1 = 0;
+      let in2 = kind === 4 ? 0 : (nInputs >= 2 ? 1 : 0);
+      if (idx === 1 && nInputs >= 3) {
+        in1 = 1;
+        in2 = kind === 4 ? 1 : 2;
+      } else if (idx === 2) {
+        in1 = 3;
+        in2 = kind === 4 ? 3 : 4;
+      }
+      gates.push({ kind, in1, in2, nx, ny });
       const newW = 2 + gates.length;
       if (nOutputs === 1) {
         if (!sumPicked) outSum = newW;
