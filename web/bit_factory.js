@@ -13312,6 +13312,8 @@
     debt: 0,
     carrying: false,
     trips: 0,
+    minTrips: 4,
+    minTimeLeft: 0,
     t: 0.5,
     posA: new THREE.Vector3(0, 0, 0),
     posB: new THREE.Vector3(0, 0, 0),
@@ -13380,13 +13382,20 @@
     if (!dronePenaltyBarEl || !dronePenaltyTextEl) return;
     dronePenaltyBarEl.hidden = !dronePenalty.active;
     if (dronePenalty.active) {
+      const sec = Math.ceil(dronePenalty.minTimeLeft || 0);
       const stepTxt = dronePenalty.carrying
-        ? '📦 CARRYING CRATE — Shuttle to CYAN UNLOAD pad (-$300 debt)!'
-        : '⛓️ EMPTY — Shuttle to ORANGE LOAD pad to pick up penalty crate!';
-      dronePenaltyTextEl.textContent = `DRONE DUTY ($${dronePenalty.debt.toLocaleString()} left) · ${stepTxt}`;
+        ? '📦 CARRYING CRATE → Fly to CYAN UNLOAD pad!'
+        : '⛓️ EMPTY → Fly to ORANGE LOAD pad!';
+      const timerTag = sec > 0 ? ` · ⏳ ${sec}s min` : '';
+      dronePenaltyTextEl.textContent = `DRONE DUTY (${dronePenalty.trips}/${dronePenalty.minTrips} cycles${timerTag} · $${dronePenalty.debt.toLocaleString()} debt) · ${stepTxt}`;
       if (btnDronePay) {
-        btnDronePay.textContent = `💸 Pay Fine (🐷 $${dronePenalty.debt.toLocaleString()})`;
-        btnDronePay.disabled = personalBank.piggy < dronePenalty.debt;
+        if (sec > 0) {
+          btnDronePay.textContent = `⏳ Locked (${sec}s)`;
+          btnDronePay.disabled = true;
+        } else {
+          btnDronePay.textContent = `💸 Pay Fine (🐷 $${dronePenalty.debt.toLocaleString()})`;
+          btnDronePay.disabled = personalBank.piggy < dronePenalty.debt;
+        }
       }
     }
   }
@@ -13422,7 +13431,9 @@
     dronePenalty.t = 0.5;
     dronePenalty.carrying = false;
     dronePenalty.trips = 0;
-    dronePenalty.debt = Math.max(600, Math.round(debtAmount));
+    dronePenalty.minTrips = 4;
+    dronePenalty.minTimeLeft = 30;
+    dronePenalty.debt = Math.max(1200, Math.round(debtAmount));
     dronePenalty.active = true;
     if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
     player.char.root.visible = false;
@@ -13462,12 +13473,14 @@
     if (!dronePenalty.active) return;
     dronePenalty.debt = Math.max(0, dronePenalty.debt - amount);
     updateDronePenaltyHUD();
-    if (dronePenalty.debt <= 0) releaseDronePenalty('Worked off full debt!');
+    if (dronePenalty.debt <= 0 && dronePenalty.minTimeLeft <= 0 && dronePenalty.trips >= dronePenalty.minTrips) {
+      releaseDronePenalty('Completed Drone Duty sentence!');
+    }
   }
 
   if (btnDronePay) {
     btnDronePay.addEventListener('click', () => {
-      if (!dronePenalty.active || personalBank.piggy < dronePenalty.debt) return;
+      if (!dronePenalty.active || dronePenalty.minTimeLeft > 0 || personalBank.piggy < dronePenalty.debt) return;
       const paid = dronePenalty.debt;
       personalBank.piggy -= paid;
       state.cash += paid;
@@ -13626,11 +13639,21 @@
       shockwaveRing.material.opacity = Math.max(0, 1 - shockwaveT);
       if (shockwaveT >= 1) { shockwaveT = 0; shockwaveRing.visible = false; }
     }
-    // Animate Drone Penalty hover & rotors
-    if (dronePenalty.active && dronePenalty.droneGroup) {
-      dronePenalty.droneGroup.position.set(player.pos.x, player.pos.y + Math.sin(performance.now() * 0.008) * 0.15, player.pos.z);
-      dronePenalty.droneGroup.rotation.y = player.rotY;
-      dronePenalty.droneGroup.userData.rotors.forEach((r) => { r.rotation.y += dt * 28; });
+    // Animate Drone Penalty hover, rotors & minimum 30s sentence countdown
+    if (dronePenalty.active) {
+      if (dronePenalty.minTimeLeft > 0) {
+        const prevSec = Math.ceil(dronePenalty.minTimeLeft);
+        dronePenalty.minTimeLeft = Math.max(0, dronePenalty.minTimeLeft - dt);
+        if (Math.ceil(dronePenalty.minTimeLeft) !== prevSec) updateDronePenaltyHUD();
+      }
+      if (dronePenalty.debt <= 0 && dronePenalty.minTimeLeft <= 0 && dronePenalty.trips >= dronePenalty.minTrips) {
+        releaseDronePenalty('Completed Drone Duty sentence!');
+      }
+      if (dronePenalty.droneGroup) {
+        dronePenalty.droneGroup.position.set(player.pos.x, player.pos.y + Math.sin(performance.now() * 0.008) * 0.15, player.pos.z);
+        dronePenalty.droneGroup.rotation.y = player.rotY;
+        dronePenalty.droneGroup.userData.rotors.forEach((r) => { r.rotation.y += dt * 28; });
+      }
     }
     // Pulse Meeting button when any machine is sabotaged
     if (btnMeeting) {
@@ -13768,13 +13791,16 @@
     logicDriftClock = 0;
 
     const repairLv = (personalBank && personalBank.robot) ? (personalBank.robot.repair || 0) : 0;
-    const tip = 300 + repairLv * 75 + Math.min(logicStreak, 8) * 40;
+    const basePay = 650 + ((m.islandId || 0) + 1) * 480;
+    const repairMult = 1 + repairLv * 0.25;
+    const streakBonus = Math.min(logicStreak, 8) * 80;
+    const tip = Math.round(basePay * repairMult) + streakBonus;
     if (typeof addPersonalPiggy === 'function') {
       addPersonalPiggy(tip, 'repair');
     }
     spawnFloatText(
       new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 3.0, m.pos.z),
-      `✓ CIRCUIT FIXED! (+🐷 $${tip} · Streak ×${logicStreak})`,
+      `✓ CIRCUIT FIXED! (+🐷 $${tip.toLocaleString()} · Streak ×${logicStreak})`,
       '#34d399'
     );
     if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') {
