@@ -1448,3 +1448,164 @@ html, body {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.04); }
 }
+
+/* ===== Gates-Trainer-Style Circuit & Assembler Repair Workbench ===== */
+.repair-card {
+  max-width: 760px;
+  width: 95vw;
+  max-height: 92vh;
+  overflow-y: auto;
+}
+.repair-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.repair-pass-badge {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 900;
+  font-family: monospace;
+  background: rgba(30, 41, 59, 0.9);
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+}
+.repair-pass-badge.is-pass {
+  background: rgba(20, 83, 45, 0.72);
+  border-color: #22c55e;
+  color: #bbf7d0;
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+}
+.repair-mode-bar {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.repair-mode-bar[hidden] { display: none; }
+.repair-rules {
+  margin-top: 5px;
+  font-size: 12px;
+  color: #94a3b8;
+  line-height: 1.35;
+}
+.repair-schematic-wrap { margin-top: 10px; }
+.repair-schematic-wrap[hidden] { display: none; }
+.repair-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: #0a101d;
+  border: 1.5px solid rgba(148, 163, 184, 0.28);
+  border-radius: 10px;
+  user-select: none;
+  touch-action: none;
+}
+.repair-svg-hint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: #94a3b8;
+  text-align: center;
+}
+.repair-palette {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+.repair-chip-btn {
+  padding: 10px 10px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(192, 132, 252, 0.65);
+  background: linear-gradient(135deg, #9333ea, #a855f7);
+  color: #fff;
+  font-weight: 900;
+  font-size: 12.5px;
+  cursor: pointer;
+  letter-spacing: 0.03em;
+  transition: transform 0.1s ease, filter 0.12s ease;
+}
+.repair-chip-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+.repair-chip-btn.is-filter {
+  background: linear-gradient(135deg, #0284c7, #0ea5e9);
+  border-color: rgba(125, 211, 252, 0.75);
+}
+.repair-chip-btn.is-asm {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  border-color: rgba(165, 180, 252, 0.75);
+  font-family: monospace;
+  font-size: 12px;
+}
+.repair-asm-wrap { margin-top: 10px; }
+.repair-asm-wrap[hidden] { display: none; }
+.repair-asm-prog {
+  min-height: 82px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #0a101d;
+  border: 1.5px solid rgba(99, 102, 241, 0.4);
+  font-family: monospace;
+  font-size: 13px;
+  color: #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.repair-asm-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(129, 140, 248, 0.45);
+  color: #c7d2fe;
+}
+.repair-asm-empty {
+  color: #64748b;
+  font-style: italic;
+}
+.repair-ops-head {
+  margin-top: 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+.repair-ops-table {
+  width: 100%;
+  margin-top: 5px;
+  border-collapse: collapse;
+  font-family: monospace;
+  font-size: 12.5px;
+  background: #0f172a;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+.repair-ops-table th {
+  text-align: left;
+  padding: 7px 10px;
+  background: rgba(30, 41, 59, 0.9);
+  color: #94a3b8;
+  font-size: 11.5px;
+}
+.repair-ops-table td {
+  padding: 7px 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
+}
+.repair-ops-table tr { cursor: pointer; }
+.repair-ops-table tbody tr:hover { background: rgba(56, 189, 248, 0.1); }
+.repair-ops-table tbody tr.is-selected {
+  background: rgba(30, 58, 138, 0.42);
+  outline: 1.5px solid #38bdf8;
+}
+.repair-ops-table td.is-pass { color: #4ade80; font-weight: 900; }
+.repair-ops-table td.is-fail { color: #f87171; font-weight: 900; }
+.repair-feedback.is-ok {
+  color: #86efac;
+  border-color: rgba(34, 197, 94, 0.55);
+  background: rgba(20, 83, 45, 0.45);
+}
