@@ -10805,6 +10805,9 @@
 
   function applyCoopSnapshot(snap, fromLocalSave = false) {
     if (!snap) return;
+    if (!fromLocalSave && typeof hydrateServerGuiltAndPenalty === 'function') {
+      hydrateServerGuiltAndPenalty(snap);
+    }
     // 1. Hydrate shared Co-Op account (cash, islands, contracts, unlocked pads, discovered rules)
     if (Array.isArray(snap.islands)) {
       for (const si of snap.islands) {
@@ -11235,6 +11238,10 @@
       }
       case 'meeting_vote': {
         if (typeof recordMeetingVote === 'function') recordMeetingVote(msg.voterId || fromId, msg.targetId);
+        break;
+      }
+      case 'meeting_verdict': {
+        if (typeof handleRemoteMeetingVerdict === 'function') handleRemoteMeetingVerdict(msg);
         break;
       }
       case 'machine_repair': {
@@ -12699,11 +12706,13 @@
     const pay = mole.contract.payout;
     const corp = mole.contract.corp;
     setMachineMalfunction(m, true, 'sabotage');
+    if (typeof setLocalMoleGuilt === 'function') setLocalMoleGuilt(true);
     addPersonalPiggy(pay, 'mole');
     sfxGateZero(m.pos);
     spawnFloatText(new THREE.Vector3(player.pos.x, 3.4, player.pos.z), `🕵️ SABOTAGED! ${corp} wired 🐷 +$${pay.toLocaleString()} to your Piggy Bank!`, '#f472b6');
     if (coop.room && coop.connected) {
-      coopSend({ kind: 'machine_sabotage', id: m.id, mtype: m.type });
+      const pName = typeof getLocalPlayerKey === 'function' ? getLocalPlayerKey() : 'builder';
+      coopSend({ kind: 'machine_sabotage', id: m.id, mtype: m.type, playerName: pName });
     }
     mole.contract = null;
     mole.offerTimer = 35;
@@ -13445,22 +13454,63 @@
   }
 
   const DRONE_PENALTY_STORAGE_KEY = 'bit_factory_drone_penalty_v1';
+  const MOLE_GUILT_STORAGE_KEY = 'bit_factory_mole_guilt_v1';
+  let lastDroneServerSyncMs = 0;
 
-  function saveDronePenalty() {
+  function getLocalPlayerKey() {
+    return ((coopNameIn && coopNameIn.value) || 'builder').trim().toLowerCase() || 'builder';
+  }
+
+  function setLocalMoleGuilt(isGuilty) {
+    mole.guiltySinceMeeting = !!isGuilty;
     try {
-      if (!dronePenalty.active) {
-        localStorage.removeItem(DRONE_PENALTY_STORAGE_KEY);
-        return;
-      }
-      localStorage.setItem(DRONE_PENALTY_STORAGE_KEY, JSON.stringify({
-        active: true,
-        debt: Math.max(0, Math.round(dronePenalty.debt || 0)),
-        trips: dronePenalty.trips | 0,
-        minTrips: dronePenalty.minTrips || 4,
-        minTimeLeft: Math.max(0, Math.ceil(dronePenalty.minTimeLeft || 0)),
-        islandId: state.curIslandId | 0,
-      }));
+      if (mole.guiltySinceMeeting) localStorage.setItem(MOLE_GUILT_STORAGE_KEY, '1');
+      else localStorage.removeItem(MOLE_GUILT_STORAGE_KEY);
     } catch (_) {}
+  }
+
+  try {
+    mole.guiltySinceMeeting = localStorage.getItem(MOLE_GUILT_STORAGE_KEY) === '1';
+  } catch (_) {
+    mole.guiltySinceMeeting = false;
+  }
+
+  function saveDronePenalty(forceServer = false) {
+    const payload = dronePenalty.active
+      ? {
+          active: true,
+          debt: Math.max(0, Math.round(dronePenalty.debt || 0)),
+          trips: dronePenalty.trips | 0,
+          minTrips: dronePenalty.minTrips || 4,
+          minTimeLeft: Math.max(0, Math.ceil(dronePenalty.minTimeLeft || 0)),
+          islandId: state.curIslandId | 0,
+        }
+      : { active: false };
+    try {
+      if (!payload.active) localStorage.removeItem(DRONE_PENALTY_STORAGE_KEY);
+      else localStorage.setItem(DRONE_PENALTY_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_) {}
+    if (coop.room && coop.connected) {
+      const now = performance.now();
+      if (forceServer || !payload.active || now - lastDroneServerSyncMs >= 2500) {
+        lastDroneServerSyncMs = now;
+        coopSend({ kind: 'drone_penalty_sync', playerName: getLocalPlayerKey(), ...payload });
+      }
+    }
+  }
+
+  function hydrateServerGuiltAndPenalty(snap) {
+    if (!snap) return;
+    const myKey = getLocalPlayerKey();
+    if (snap.guiltyPlayers && typeof snap.guiltyPlayers === 'object') {
+      setLocalMoleGuilt(!!snap.guiltyPlayers[myKey]);
+    }
+    if (snap.dronePenalties && snap.dronePenalties[myKey] && snap.dronePenalties[myKey].active) {
+      const sp = snap.dronePenalties[myKey];
+      if (!dronePenalty.active) {
+        setTimeout(() => startDronePenalty(sp.debt || 1500, sp), 250);
+      }
+    }
   }
 
   function startDronePenalty(debtAmount = 1500, restoreOpts = null) {
@@ -13494,7 +13544,7 @@
     player.pos.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, baseY + 1.05, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
     state.curIslandId = curIsl.id;
     updateDronePenaltyHUD();
-    saveDronePenalty();
+    saveDronePenalty(true);
     spawnFloatText(
       new THREE.Vector3(player.pos.x, player.pos.y + 2.4, player.pos.z),
       restoreOpts ? '⛓️ DRONE DUTY RESUMED! Nice try reloading!' : '⛓️ DRONE DUTY! Shuttle crates ORANGE → CYAN until debt is paid!',
@@ -13508,7 +13558,8 @@
     dronePenalty.carrying = false;
     dronePenalty.debt = 0;
     dronePenalty.minTimeLeft = 0;
-    saveDronePenalty();
+    setLocalMoleGuilt(false);
+    saveDronePenalty(true);
     player.char.root.visible = true;
     player.pos.y = getGroundHeight(player.pos.x, player.pos.z);
     if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
@@ -13652,22 +13703,23 @@
     if (!tie && topId !== 'SKIP' && topC > 0) {
       const suspect = getMeetingSuspects().find((s) => s.id === topId);
       const sName = suspect ? suspect.name : topId;
-      if (topId === myId && personalBank.sabotages > 0) {
-        msg = `🚨 MOLE BUSTED! ${sName} was caught and sentenced to DRONE PENALTY ($1,500 debt)!`;
+      if (topId === myId && mole.guiltySinceMeeting) {
+        msg = `🚨 MOLE BUSTED! ${sName} was caught red-handed — sentenced to DRONE DUTY ($1,500 debt, 30s min)!`;
+        if (coop.room && coop.connected) {
+          coopSend({ kind: 'meeting_verdict', targetId: myId, targetName: sName, guilty: true });
+        }
         setTimeout(() => {
           if (meetingBackdrop) meetingBackdrop.classList.remove('open');
           meetingState.open = false;
           startDronePenalty(1500);
         }, 1600);
       } else if (topId === myId) {
-        msg = `⛓️ ${sName} was voted out — sentenced to DRONE PENALTY ($900 debt)!`;
-        setTimeout(() => {
-          if (meetingBackdrop) meetingBackdrop.classList.remove('open');
-          meetingState.open = false;
-          startDronePenalty(900);
-        }, 1600);
+        msg = `✓ NOT GUILTY! ${sName} has clean hands — ACQUITTED! False accusers fined 🐷 $400!`;
+        if (coop.room && coop.connected) {
+          coopSend({ kind: 'meeting_verdict', targetId: myId, targetName: sName, guilty: false });
+        }
       } else {
-        msg = `🚨 ${sName} was voted out and put on Drone Duty!`;
+        msg = `⚖️ ${sName} received the most votes — verifying guilt...`;
       }
     }
     if (meetingVerdictEl) {
@@ -13675,6 +13727,37 @@
       meetingVerdictEl.hidden = false;
     }
     renderMeetingModal();
+  }
+
+  function handleRemoteMeetingVerdict(msg) {
+    if (!msg) return;
+    const myId = coop.playerId || 'local';
+    const sName = msg.targetName || 'Teammate';
+    if (msg.guilty) {
+      if (meetingVerdictEl) {
+        meetingVerdictEl.textContent = `🚨 MOLE BUSTED! ${sName} was guilty and sentenced to DRONE DUTY!`;
+        meetingVerdictEl.hidden = false;
+      }
+    } else {
+      let text = `✓ NOT GUILTY! ${sName} was acquitted!`;
+      if (meetingState.votes[myId] === msg.targetId && msg.targetId !== myId) {
+        const fine = Math.min(personalBank.piggy, 400);
+        if (fine > 0) {
+          personalBank.piggy -= fine;
+          state.cash += fine;
+          savePersonalBank();
+          updatePersonalBankHUD();
+          updateHUD();
+        }
+        text += ` ⚖️ False accusation fine: -🐷 $${fine.toLocaleString()}!`;
+        sfxGateZero();
+        spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.0, player.pos.z), `⚖️ FALSE ACCUSATION FINE! -🐷 $${fine}`, '#f87171');
+      }
+      if (meetingVerdictEl) {
+        meetingVerdictEl.textContent = text;
+        meetingVerdictEl.hidden = false;
+      }
+    }
   }
 
   function updateClicheAndMeeting(dt) {

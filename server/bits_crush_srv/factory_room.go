@@ -26,6 +26,15 @@ type factoryYardBlock struct {
 	Z float64 `json:"z"`
 }
 
+type factoryDronePenalty struct {
+	Active      bool `json:"active"`
+	Debt        int  `json:"debt"`
+	Trips       int  `json:"trips"`
+	MinTrips    int  `json:"minTrips"`
+	MinTimeLeft int  `json:"minTimeLeft"`
+	IslandID    int  `json:"islandId"`
+}
+
 type factoryMachineState struct {
 	ID        string   `json:"id"`
 	Type      string   `json:"type"`
@@ -56,8 +65,10 @@ type factoryRoomState struct {
 	FlowElapsed float64                    `json:"flowElapsed"`
 	Pads        []any                      `json:"pads,omitempty"`
 	Islands     []any                      `json:"islands,omitempty"`
-	Discovered  []string                   `json:"discovered,omitempty"`
-	WorldRev    uint64                        `json:"worldRev,omitempty"`
+	Discovered     []string                       `json:"discovered,omitempty"`
+	GuiltyPlayers  map[string]bool                `json:"guiltyPlayers,omitempty"`
+	DronePenalties map[string]*factoryDronePenalty `json:"dronePenalties,omitempty"`
+	WorldRev       uint64                         `json:"worldRev,omitempty"`
 	Players     map[string]*factoryPlayerPose `json:"-"`
 	playerSeq   uint64                        `json:"-"`
 	clientSync  map[string]*factoryClientSync `json:"-"`
@@ -132,8 +143,10 @@ func (rs *factoryRoomState) toSnapshotMsg() map[string]any {
 		"minions":       rs.Minions,
 		"forklifts":     rs.Forklifts,
 		"drones":        rs.Drones,
-		"zerosBinned":   rs.ZerosBinned,
-		"flowElapsed":   rs.FlowElapsed,
+		"zerosBinned":    rs.ZerosBinned,
+		"flowElapsed":    rs.FlowElapsed,
+		"guiltyPlayers":  rs.GuiltyPlayers,
+		"dronePenalties": rs.DronePenalties,
 	}
 }
 
@@ -917,8 +930,53 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 			}
 			ms.Clogged = (kind == "machine_sabotage")
 			ms.ClogTimer = 0
+			if kind == "machine_sabotage" {
+				pname, _ := msg["playerName"].(string)
+				pname = strings.ToLower(strings.TrimSpace(pname))
+				if pname != "" {
+					if rs.GuiltyPlayers == nil {
+						rs.GuiltyPlayers = make(map[string]bool)
+					}
+					rs.GuiltyPlayers[pname] = true
+				}
+			}
 			rs.Rev++
 			ms.Rev = rs.Rev
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
+	case "drone_penalty_sync":
+		pname, _ := msg["playerName"].(string)
+		pname = strings.ToLower(strings.TrimSpace(pname))
+		if pname != "" {
+			active, _ := msg["active"].(bool)
+			if rs.DronePenalties == nil {
+				rs.DronePenalties = make(map[string]*factoryDronePenalty)
+			}
+			if active {
+				debt, _ := msg["debt"].(float64)
+				trips, _ := msg["trips"].(float64)
+				minTrips, _ := msg["minTrips"].(float64)
+				minTime, _ := msg["minTimeLeft"].(float64)
+				islID, _ := msg["islandId"].(float64)
+				rs.DronePenalties[pname] = &factoryDronePenalty{
+					Active:      true,
+					Debt:        int(debt),
+					Trips:       int(trips),
+					MinTrips:    int(minTrips),
+					MinTimeLeft: int(minTime),
+					IslandID:    int(islID),
+				}
+			} else {
+				delete(rs.DronePenalties, pname)
+				if rs.GuiltyPlayers != nil {
+					delete(rs.GuiltyPlayers, pname)
+				}
+			}
+			rs.Rev++
 			rev = rs.Rev
 			h.scheduleFactorySaveLocked(rs)
 		}
