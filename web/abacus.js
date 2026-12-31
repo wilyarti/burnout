@@ -396,14 +396,25 @@ function generateSequence(stage) {
 
 // ---------------- Build 1:4 Jusan Abacus DOM ----------------
 function updateBeadLift() {
+  const beam = el.frame.querySelector('.ab-beam');
+  const sampleRod = el.frame.querySelector('.ab-rod');
+  const sampleHeaven = el.frame.querySelector('.ab-heaven');
+  const sampleHBead = el.frame.querySelector('.ab-heaven .ab-bead');
   const sampleEarth = el.frame.querySelector('.ab-earth');
-  const sampleBead = el.frame.querySelector('.ab-earth .ab-bead');
-  if (!sampleEarth || !sampleBead) return;
-  const earthH = sampleEarth.getBoundingClientRect().height;
-  const beadH = sampleBead.getBoundingClientRect().height;
-  // 4 stacked beads + 3 gaps of 3px + top/bottom clearance inside .ab-earth
-  const travel = Math.max(18, Math.floor(earthH - (beadH * 4 + 9) - 22));
-  el.frame.style.setProperty('--ab-lift', `${travel}px`);
+  const sampleEBead = el.frame.querySelector('.ab-earth .ab-bead');
+  if (!beam || !sampleRod || !sampleHeaven || !sampleHBead || !sampleEarth || !sampleEBead) return;
+
+  // Measure un-transformed layout offsets relative to the frame so active beads never cross the bus rail
+  const beamTop = beam.offsetTop;
+  const beamBottom = beamTop + beam.offsetHeight;
+
+  const hBeadBottom = sampleRod.offsetTop + sampleHeaven.offsetTop + sampleHBead.offsetTop + sampleHBead.offsetHeight;
+  const drop = Math.max(0, Math.floor(beamTop - hBeadBottom - 3));
+  el.frame.style.setProperty('--ab-drop', `${drop}px`);
+
+  const eBeadTop = sampleRod.offsetTop + sampleEarth.offsetTop + sampleEBead.offsetTop;
+  const lift = Math.max(0, Math.floor(eBeadTop - beamBottom - 4));
+  el.frame.style.setProperty('--ab-lift', `${lift}px`);
 }
 
 function buildAbacusFrame(rodCount) {
@@ -707,7 +718,7 @@ function renderChainStrip() {
 }
 
 function generateEndlessDelta(running, count) {
-  const maxTotal = Math.pow(10, state.rodCount) - 1;
+  const maxTotal = 999999;
   let lo = 1;
   let hi = 9;
   if (count >= 40) { lo = 12; hi = 249; }
@@ -727,10 +738,21 @@ function generateEndlessDelta(running, count) {
   return randInt(Math.min(lo, maxAdd), maxAdd);
 }
 
+function ensureEndlessRods(neededVal) {
+  const maxNow = Math.pow(10, state.rodCount) - 1;
+  if (neededVal > maxNow && state.rodCount < 6) {
+    const curVal = rodValue();
+    const nextRods = Math.min(6, state.rodCount + 1);
+    buildAbacusFrame(nextRods);
+    setRodsFromValue(curVal);
+  }
+}
+
 function nextEndlessStep() {
   const delta = generateEndlessDelta(state.lastConfirmedVal, state.endlessCount);
   state.currentDelta = delta;
   state.targetVal = state.lastConfirmedVal + delta;
+  ensureEndlessRods(state.targetVal);
   state.showingHint = false;
   state.stepStartedAt = performance.now();
   el.promptVal.classList.remove('is-flash');
@@ -812,7 +834,7 @@ function checkBeadMatch() {
     state.cleared = state.endlessCount;
     state.lastConfirmedVal = cur;
     state.endlessHistory.push(state.currentDelta);
-    if (state.endlessHistory.length > 6) state.endlessHistory.shift();
+    if (state.endlessHistory.length > 4) state.endlessHistory.shift();
 
     let bossCleared = false;
     let bonusPts = stepPts;
@@ -960,7 +982,7 @@ function startRun() {
   ensureAudio();
   clearTimeout(state.flashTimer);
   const st = STAGES[state.stageIdx];
-  const rodsToBuild = state.mode === 'endless' ? 6 : st.rods;
+  const rodsToBuild = state.mode === 'endless' ? 3 : st.rods;
   buildAbacusFrame(rodsToBuild);
   el.stageBtn.textContent = state.mode === 'endless' ? '♾ Endless' : `${st.code} · ${st.name}`;
   el.tierLbl.textContent = state.mode === 'endless' ? '♾ ENDLESS TALLY' : st.tier;
@@ -1177,7 +1199,7 @@ function spawnDroneForDelta(delta, isBoss = false) {
 
   arena.drone = {
     x: laneX,
-    y: isBoss ? 46 : 36,
+    y: isBoss ? 62 : 54,
     label,
     delta,
     isBoss,
@@ -1641,7 +1663,7 @@ window.addEventListener('resize', () => requestAnimationFrame(() => { updateBead
 el.soundBtn.textContent = state.soundOn ? '🔊' : '🔇';
 el.soundBtn.setAttribute('aria-pressed', state.soundOn ? 'true' : 'false');
 renderStageGrid();
-buildAbacusFrame(state.mode === 'endless' ? 6 : STAGES[0].rods);
+buildAbacusFrame(state.mode === 'endless' ? 3 : STAGES[0].rods);
 updateModeUI();
 updateHUD();
 resizeArena();
