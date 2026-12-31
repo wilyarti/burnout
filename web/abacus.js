@@ -16,7 +16,7 @@ const STAGES = [
   { id: 5, code: 'S6', name: '3-Digit Anzan',    sub: 'Speed visualization',    rods: 5, steps: 5, kind: 'threedig',  maxVal: 499, flashMs: 740,  tier: 'S6 · 3-DIGIT' },
 ];
 
-const ROD_LABELS = ['10,000s', '1,000s', '100s', '10s', '1s'];
+const ROD_LABELS = ['100,000s', '10,000s', '1,000s', '100s', '10s', '1s'];
 
 const el = {
   bestPill: $('ab-best-pill'),
@@ -52,6 +52,7 @@ const el = {
   stExtra: $('ab-st-extra'),
   stageGrid: $('ab-stage-grid'),
   pickBeads: $('ab-pick-beads'),
+  pickEndless: $('ab-pick-endless'),
   pickAnzan: $('ab-pick-anzan'),
   pickZen: $('ab-pick-zen'),
   playBtn: $('ab-play-btn'),
@@ -61,6 +62,7 @@ const el = {
   statusTag: $('ab-status-tag'),
   hintBtn: $('ab-hint-btn'),
   clrBtn: $('ab-clr-btn'),
+  finishBtn: $('ab-finish-btn'),
   pauseBtn: $('ab-pause-btn'),
   restartBtn: $('ab-restart-btn'),
   padDeck: $('ab-pad-deck'),
@@ -71,7 +73,7 @@ const el = {
 
 const state = {
   stageIdx: 0,
-  mode: 'beads', // 'beads' | 'anzan' | 'zen'
+  mode: 'beads', // 'beads' | 'endless' | 'anzan' | 'zen'
   running: false,
   paused: false,
   soundOn: localStorage.getItem(SOUND_KEY) !== '0',
@@ -81,6 +83,7 @@ const state = {
   rodCount: 3,
   rods: [0, 0, 0],
   rodEls: [],
+  cursorRod: 2,
 
   // Run telemetry
   score: 0,
@@ -95,10 +98,14 @@ const state = {
   totalStepMs: 0,
   stepStartedAt: 0,
 
-  // Active sequence
+  // Active sequence & Endless Tally stream
   seq: [],        // Array of signed integers (deltas)
   stepIdx: 0,
-  targetVal: 0,   // Running total expected after current step (Beads) or full sum (Anzan)
+  targetVal: 0,   // Running total expected after current step (Beads/Endless) or full sum (Anzan)
+  lastConfirmedVal: 0,
+  currentDelta: 0,
+  endlessHistory: [],
+  endlessCount: 0,
   showingHint: false,
 
   // Flash Anzan input
@@ -237,13 +244,13 @@ function getDigitFormula(curDigit, delta) {
 }
 
 function getCurrentHintText() {
-  const delta = state.seq[state.stepIdx];
-  if (delta === undefined) return '';
+  const delta = state.mode === 'endless' ? state.currentDelta : state.seq[state.stepIdx];
+  if (delta === undefined || delta === 0) return '';
   if (Math.abs(delta) < 10) {
     const units = state.rods[state.rods.length - 1];
     return getDigitFormula(units, delta);
   }
-  return `Target ${state.targetVal} (${delta >= 0 ? '+' : ''}${delta} col-by-col left→right)`;
+  return `Target ${state.targetVal.toLocaleString()} (${delta >= 0 ? '+' : ''}${delta} col-by-col left→right)`;
 }
 
 function randInt(lo, hi) {
@@ -371,6 +378,8 @@ function buildAbacusFrame(rodCount) {
   state.rodCount = rodCount;
   state.rods = new Array(rodCount).fill(0);
   state.rodEls = [];
+  state.cursorRod = rodCount - 1;
+  el.frame.classList.toggle('is-wide', rodCount >= 6);
   el.frame.replaceChildren();
 
   const beam = document.createElement('div');
@@ -462,6 +471,7 @@ function renderBeads() {
     const ref = state.rodEls[r];
     if (!ref) continue;
 
+    ref.rod.classList.toggle('is-cursor', state.mode !== 'anzan' && r === state.cursorRod);
     ref.hBead.classList.toggle('is-active', hOn);
     ref.colVal.textContent = String(val);
 
@@ -494,6 +504,7 @@ function renderBeads() {
 
 function toggleHeaven(r) {
   if (!state.running || state.paused || state.mode === 'anzan') return;
+  state.cursorRod = r;
   const val = state.rods[r];
   state.rods[r] = val >= 5 ? val - 5 : val + 5;
   playClack(true);
@@ -503,6 +514,7 @@ function toggleHeaven(r) {
 
 function toggleEarth(r, idx) {
   if (!state.running || state.paused || state.mode === 'anzan') return;
+  state.cursorRod = r;
   const val = state.rods[r];
   const h = val >= 5 ? 5 : 0;
   const curE = val % 5;
@@ -511,6 +523,49 @@ function toggleEarth(r, idx) {
   playClack(false);
   renderBeads();
   checkBeadMatch();
+}
+
+function nudgeEarth(r, dir) {
+  if (!state.running || state.paused || state.mode === 'anzan') return;
+  const val = state.rods[r];
+  const h = val >= 5 ? 5 : 0;
+  const curE = val % 5;
+  const nextE = Math.max(0, Math.min(4, curE + dir));
+  if (nextE === curE) return;
+  state.rods[r] = h + nextE;
+  playClack(false);
+  renderBeads();
+  checkBeadMatch();
+}
+
+function setEarthCount(r, count) {
+  if (!state.running || state.paused || state.mode === 'anzan') return;
+  const h = state.rods[r] >= 5 ? 5 : 0;
+  const nextE = Math.max(0, Math.min(4, count));
+  if (state.rods[r] === h + nextE) return;
+  state.rods[r] = h + nextE;
+  playClack(false);
+  renderBeads();
+  checkBeadMatch();
+}
+
+function zeroRod(r) {
+  if (!state.running || state.paused || state.mode === 'anzan') return;
+  if (state.rods[r] === 0) return;
+  state.rods[r] = 0;
+  playClack(true);
+  renderBeads();
+  checkBeadMatch();
+}
+
+function moveCursor(dir) {
+  if (!state.running || state.paused || state.mode === 'anzan') return;
+  const next = Math.max(0, Math.min(state.rodCount - 1, state.cursorRod + dir));
+  if (next !== state.cursorRod) {
+    state.cursorRod = next;
+    playTone(320 + (state.rodCount - 1 - next) * 45, 0.025, 'sine', 0.04);
+    renderBeads();
+  }
 }
 
 // ---------------- UI Rendering Helpers ----------------
@@ -539,14 +594,21 @@ function renderStageGrid() {
 
 function updateModeUI() {
   el.pickBeads.classList.toggle('is-on', state.mode === 'beads');
+  el.pickEndless.classList.toggle('is-on', state.mode === 'endless');
   el.pickAnzan.classList.toggle('is-on', state.mode === 'anzan');
   el.pickZen.classList.toggle('is-on', state.mode === 'zen');
+  el.finishBtn.hidden = !(state.mode === 'endless' && state.running);
 
   if (state.mode === 'anzan') {
     el.modePill.textContent = '⚡ ANZAN';
     el.padDeck.hidden = false;
     el.hintBtn.disabled = true;
     el.clrBtn.textContent = 'CLR';
+  } else if (state.mode === 'endless') {
+    el.modePill.textContent = '♾ ENDLESS';
+    el.padDeck.hidden = true;
+    el.hintBtn.disabled = false;
+    el.clrBtn.textContent = 'UNDO';
   } else if (state.mode === 'zen') {
     el.modePill.textContent = '☁ FREE';
     el.padDeck.hidden = true;
@@ -564,12 +626,15 @@ function updateHUD() {
   el.bestPill.textContent = `🏆 ${state.bestScore.toLocaleString()}`;
   el.scoreVal.textContent = state.score.toLocaleString();
   el.comboVal.textContent = `${state.combo}×`;
-  el.ppmVal.textContent = `${state.cleared} CLEAR`;
+  el.ppmVal.textContent = state.mode === 'endless' ? `${state.endlessCount} TALLY` : `${state.cleared} CLEAR`;
   el.comboFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.comboTimer)).toFixed(3)})`;
   el.hyperFill.style.transform = `scaleX(${Math.max(0, Math.min(1, state.hyper / 100)).toFixed(3)})`;
   el.hyperLbl.textContent = state.hyper >= 100 ? '⚡ HYPERCLOCK · 2× ACTIVE' : `⚡ HYPERCLOCK · ${Math.round(state.hyper)}%`;
 
-  if (state.mode === 'zen') {
+  if (state.mode === 'endless') {
+    el.lifeLbl.textContent = 'STREAM';
+    el.lifeVal.textContent = '♾ TALLY';
+  } else if (state.mode === 'zen') {
     el.lifeLbl.textContent = 'MODE';
     el.lifeVal.textContent = '☁ FREE';
   } else {
@@ -581,6 +646,20 @@ function updateHUD() {
 function renderChainStrip() {
   el.chainStrip.replaceChildren();
   if (state.mode === 'anzan' && state.anzanPhase === 'flash') return;
+  if (state.mode === 'endless') {
+    state.endlessHistory.forEach((n) => {
+      const chip = document.createElement('span');
+      chip.className = 'ab-chain-chip is-done';
+      chip.textContent = `${n >= 0 ? '+' : '−'}${Math.abs(n)}`;
+      el.chainStrip.appendChild(chip);
+    });
+    const curChip = document.createElement('span');
+    curChip.className = 'ab-chain-chip is-now';
+    const d = state.currentDelta;
+    curChip.textContent = `${state.endlessCount === 0 && d >= 0 ? '' : (d >= 0 ? '+' : '−')}${Math.abs(d)}`;
+    el.chainStrip.appendChild(curChip);
+    return;
+  }
   state.seq.forEach((n, idx) => {
     const chip = document.createElement('span');
     chip.className = 'ab-chain-chip';
@@ -591,6 +670,38 @@ function renderChainStrip() {
       : `${idx > 0 && n >= 0 ? '+' : ''}${n}`;
     el.chainStrip.appendChild(chip);
   });
+}
+
+function generateEndlessDelta(running, count) {
+  const maxTotal = Math.pow(10, state.rodCount) - 1;
+  let lo = 1;
+  let hi = 9;
+  if (count >= 40) { lo = 12; hi = 249; }
+  else if (count >= 20) { lo = 9; hi = 79; }
+  else if (count >= 8) { lo = 3; hi = 29; }
+
+  const allowSub = count > 0 && running >= lo + 2;
+  const wantSub = allowSub && (running > maxTotal * 0.75 || Math.random() < 0.38);
+  if (wantSub) {
+    const maxSub = Math.min(hi, running);
+    return -randInt(Math.min(lo, maxSub), maxSub);
+  }
+  const maxAdd = Math.min(hi, maxTotal - running);
+  if (maxAdd < 1) {
+    return -randInt(1, Math.min(hi, running));
+  }
+  return randInt(Math.min(lo, maxAdd), maxAdd);
+}
+
+function nextEndlessStep() {
+  const delta = generateEndlessDelta(state.lastConfirmedVal, state.endlessCount);
+  state.currentDelta = delta;
+  state.targetVal = state.lastConfirmedVal + delta;
+  state.showingHint = false;
+  state.stepStartedAt = performance.now();
+  el.promptVal.classList.remove('is-flash');
+  el.frame.classList.remove('is-dimmed');
+  showBeadPrompt();
 }
 
 // ---------------- Game Loop & Mechanics ----------------
@@ -616,6 +727,18 @@ function startNewSequence() {
 }
 
 function showBeadPrompt() {
+  if (state.mode === 'endless') {
+    const delta = state.currentDelta;
+    el.promptBadge.textContent = `TALLY #${state.endlessCount + 1}`;
+    el.promptVal.classList.toggle('is-sub', delta < 0);
+    const sign = state.endlessCount === 0 && delta >= 0 ? '' : (delta >= 0 ? '+ ' : '− ');
+    el.promptVal.textContent = `${sign}${Math.abs(delta)}`;
+    el.statusTag.textContent = state.showingHint ? 'HINT ON' : 'TALLY';
+    el.ruleHint.textContent = state.showingHint ? getCurrentHintText() : '';
+    renderChainStrip();
+    renderBeads();
+    return;
+  }
   const delta = state.seq[state.stepIdx];
   el.promptBadge.textContent = `STEP ${state.stepIdx + 1}/${state.seq.length}`;
   el.promptVal.classList.toggle('is-sub', delta < 0);
@@ -645,6 +768,23 @@ function checkBeadMatch() {
   if (state.combo > state.maxCombo) state.maxCombo = state.combo;
   state.comboTimer = 1;
   state.hyper = Math.min(100, state.hyper + (elapsed < 2200 ? 14 : 8));
+
+  if (state.mode === 'endless') {
+    state.endlessCount += 1;
+    state.cleared = state.endlessCount;
+    state.lastConfirmedVal = cur;
+    state.endlessHistory.push(state.currentDelta);
+    if (state.endlessHistory.length > 6) state.endlessHistory.shift();
+    if (state.endlessCount % 10 === 0) {
+      state.score += 250 * state.combo;
+      playClear();
+    } else {
+      playSuccess(state.hyper >= 100);
+    }
+    nextEndlessStep();
+    updateHUD();
+    return;
+  }
 
   state.stepIdx += 1;
   state.showingHint = state.mode === 'zen';
@@ -765,9 +905,10 @@ function startRun() {
   ensureAudio();
   clearTimeout(state.flashTimer);
   const st = STAGES[state.stageIdx];
-  buildAbacusFrame(st.rods);
-  el.stageBtn.textContent = `${st.code} · ${st.name}`;
-  el.tierLbl.textContent = st.tier;
+  const rodsToBuild = state.mode === 'endless' ? 6 : st.rods;
+  buildAbacusFrame(rodsToBuild);
+  el.stageBtn.textContent = state.mode === 'endless' ? '♾ Endless' : `${st.code} · ${st.name}`;
+  el.tierLbl.textContent = state.mode === 'endless' ? '♾ ENDLESS TALLY' : st.tier;
 
   state.running = true;
   state.paused = false;
@@ -781,11 +922,20 @@ function startRun() {
   state.attempts = 0;
   state.hits = 0;
   state.totalStepMs = 0;
+  state.lastConfirmedVal = 0;
+  state.currentDelta = 0;
+  state.endlessHistory = [];
+  state.endlessCount = 0;
 
   el.overlay.hidden = true;
   updateModeUI();
   updateHUD();
-  startNewSequence();
+  if (state.mode === 'endless') {
+    setRodsFromValue(0);
+    nextEndlessStep();
+  } else {
+    startNewSequence();
+  }
 
   clearInterval(state.comboTick);
   state.comboTick = setInterval(() => {
@@ -840,7 +990,12 @@ function endRun() {
   const avgSec = state.hits > 0 ? `${(state.totalStepMs / state.hits / 1000).toFixed(1)}s` : '—';
   const rank = state.score >= 8000 ? 'S+' : state.score >= 4500 ? 'S' : state.score >= 2200 ? 'A' : state.score >= 900 ? 'B' : 'C';
 
-  el.ovBadge.textContent = state.mode === 'anzan' ? 'FLASH ANZAN COMPLETE' : 'JUSAN RUN COMPLETE';
+  el.finishBtn.hidden = true;
+  el.ovBadge.textContent = state.mode === 'anzan'
+    ? 'FLASH ANZAN COMPLETE'
+    : state.mode === 'endless'
+      ? `ENDLESS TALLY · FINAL ${state.lastConfirmedVal.toLocaleString()}`
+      : 'JUSAN RUN COMPLETE';
   el.ovTitle.textContent = '🧮 RUN FINISHED';
   el.ovDesc.textContent = 'Pick another stage or mode to push your bead speed and mental visualization.';
   el.stScore.textContent = state.score.toLocaleString();
@@ -875,8 +1030,10 @@ el.stageBtn.addEventListener('click', openOverlay);
 el.restartBtn.addEventListener('click', startRun);
 
 el.pickBeads.addEventListener('click', () => { state.mode = 'beads'; updateModeUI(); });
+el.pickEndless.addEventListener('click', () => { state.mode = 'endless'; updateModeUI(); });
 el.pickAnzan.addEventListener('click', () => { state.mode = 'anzan'; updateModeUI(); });
 el.pickZen.addEventListener('click', () => { state.mode = 'zen'; updateModeUI(); });
+el.finishBtn.addEventListener('click', () => { if (state.running && state.mode === 'endless') endRun(); });
 
 el.soundBtn.addEventListener('click', () => {
   state.soundOn = !state.soundOn;
@@ -898,7 +1055,7 @@ el.clrBtn.addEventListener('click', () => {
     return;
   }
   playClack(true);
-  setRodsFromValue(0);
+  setRodsFromValue(state.mode === 'endless' ? state.lastConfirmedVal : 0);
 });
 
 el.pauseBtn.addEventListener('click', () => {
@@ -947,6 +1104,43 @@ window.addEventListener('keydown', (e) => {
   if (k === 'h' && state.mode !== 'anzan') {
     el.hintBtn.click();
     return;
+  }
+  if (state.mode !== 'anzan' && !state.paused) {
+    if (e.key === 'ArrowLeft' || k === 'a') {
+      e.preventDefault();
+      moveCursor(-1);
+      return;
+    }
+    if (e.key === 'ArrowRight' || k === 'd') {
+      e.preventDefault();
+      moveCursor(1);
+      return;
+    }
+    if (e.key === 'ArrowUp' || k === 'w') {
+      e.preventDefault();
+      nudgeEarth(state.cursorRod, 1);
+      return;
+    }
+    if (e.key === 'ArrowDown' || k === 's') {
+      e.preventDefault();
+      nudgeEarth(state.cursorRod, -1);
+      return;
+    }
+    if (e.key === ' ' || e.key === '5' || k === 'f') {
+      e.preventDefault();
+      toggleHeaven(state.cursorRod);
+      return;
+    }
+    if (e.key >= '1' && e.key <= '4') {
+      e.preventDefault();
+      setEarthCount(state.cursorRod, Number(e.key));
+      return;
+    }
+    if (e.key === '0' || k === 'z' || e.key === 'Backspace') {
+      e.preventDefault();
+      zeroRod(state.cursorRod);
+      return;
+    }
   }
   if (state.mode === 'anzan' && state.anzanPhase === 'answer') {
     if (/^[0-9]$/.test(e.key) && state.anzanInput.length < 5) {

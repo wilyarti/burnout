@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BURNOUT: JUSAN BLITZ — Korean-Style Abacus (주산) & Flash Anzan Trainer.
+<!-- BURNOUT: JUSAN BLITZ — Korean-Style Abacus (주산), Endless Tally & Flash Anzan Trainer.
      Built on the times.html Synthwave Speed-Arcade template. Strict CSP, zero inline styles.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="synthwave">
@@ -14,10 +14,10 @@
 <script src="theme-init.js?v=20261224.281"></script>
 <link rel="stylesheet" href="bits_rush.css?v=20261224.281">
 <link rel="stylesheet" href="times.css?v=20261230.446">
-<link rel="stylesheet" href="abacus.css?v=20261230.447">
+<link rel="stylesheet" href="abacus.css?v=20261231.487">
 <link rel="stylesheet" href="themes.css?v=20261224.281">
 <script type="module" src="theme_switcher.js?v=20261224.281"></script>
-<script type="module" src="abacus.js?v=20261230.447"></script>
+<script type="module" src="abacus.js?v=20261231.487"></script>
 <script type="module" src="auth_badge.js?v=20261229.344"></script>
 </head>
 <body>
@@ -85,7 +85,7 @@
       <div class="bb-ov-card tb-ov-card">
         <div id="ab-ov-badge" class="bb-ov-badge">KOREAN-STYLE 1:4 ABACUS</div>
         <h1 id="ab-ov-title" class="bb-ov-title">🧮 JUSAN BLITZ</h1>
-        <p id="ab-ov-desc" class="bb-ov-desc">Slide the 1-heaven (5) and 4-earth (1) beads to build numbers, master 5-Friends &amp; 10-Friends carries, and train Flash Anzan mental speed.</p>
+        <p id="ab-ov-desc" class="bb-ov-desc">Slide the 1-heaven (5) and 4-earth (1) beads with touch or arrow keys to build numbers, run an Endless Tally stream, or train Flash Anzan.</p>
 
         <div id="ab-ov-stats" class="bb-ov-stats" hidden>
           <div class="bb-stat-box"><span class="bb-stat-k">SCORE</span><strong id="ab-st-score" class="bb-stat-v">0</strong></div>
@@ -102,8 +102,9 @@
         </div>
         <div id="ab-stage-grid" class="tb-stage-grid ab-stage-grid" role="group" aria-label="Select Jusan stage"></div>
 
-        <div class="bb-ov-modes" role="group" aria-label="Select game mode">
+        <div class="bb-ov-modes ab-ov-modes" role="group" aria-label="Select game mode">
           <button id="ab-pick-beads" class="bb-mode-chip is-on" type="button"><b>🧮 Bead Build</b><small>Slide the Jusan</small></button>
+          <button id="ab-pick-endless" class="bb-mode-chip" type="button"><b>♾ Endless Tally</b><small>Never-Ending Stream</small></button>
           <button id="ab-pick-anzan" class="bb-mode-chip" type="button"><b>⚡ Flash Anzan</b><small>Mental Visualization</small></button>
           <button id="ab-pick-zen" class="bb-mode-chip" type="button"><b>☁ Free Practice</b><small>No Timer · Hints</small></button>
         </div>
@@ -112,7 +113,7 @@
           <button id="ab-play-btn" class="bb-btn bb-btn-neon" type="button">▶ LAUNCH JUSAN</button>
           <button id="ab-ov-guide-btn" class="bb-btn bb-btn-soft" type="button">📖 Friends Guide</button>
         </div>
-        <p class="bb-ov-keys">Click/tap any bead to slide · <b>C</b> Clear Abacus · <b>H</b> Show Move Hint · <b>0–9</b> in Flash Anzan</p>
+        <p class="bb-ov-keys"><b>←/→</b> Rod · <b>↑/↓</b> Earth ±1 · <b>Space/5</b> Heaven ±5 · <b>C</b> Undo/Clear · <b>H</b> Hint · Tap any bead</p>
       </div>
     </div>
   </main>
@@ -128,7 +129,8 @@
     </div>
     <div class="bb-reg-btns tb-encoder-acts">
       <button id="ab-hint-btn" class="bb-btn bb-btn-emp" type="button" title="H: Show Korean Jusan bead formula hint">💡 HINT</button>
-      <button id="ab-clr-btn" class="bb-btn bb-btn-soft" type="button" title="C: Zero out all beads">CLR</button>
+      <button id="ab-clr-btn" class="bb-btn bb-btn-soft" type="button" title="C: Zero out all beads (or Undo step in Endless Tally)">CLR</button>
+      <button id="ab-finish-btn" class="bb-btn bb-btn-soft" type="button" hidden title="Finish Endless Tally and bank score">🏁 END</button>
       <button id="ab-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
       <button id="ab-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
     </div>
@@ -192,6 +194,15 @@
           <li><b>+8</b> = +3 − 5 + 10 &nbsp;|&nbsp; <b>−8</b> = −10 + 5 − 3</li>
           <li><b>+7</b> = +2 − 5 + 10 &nbsp;|&nbsp; <b>−7</b> = −10 + 5 − 2</li>
           <li><b>+6</b> = +1 − 5 + 10 &nbsp;|&nbsp; <b>−6</b> = −10 + 5 − 1</li>
+        </ul>
+      </div>
+      <div class="ab-guide-box ab-guide-wide">
+        <h3>Keyboard &amp; D-Pad Combos</h3>
+        <p>Play full Jusan speed runs without touching the mouse:</p>
+        <ul>
+          <li><b>← / →</b> (or <b>A / D</b>): Move active rod cursor left / right</li>
+          <li><b>↑ / ↓</b> (or <b>W / S</b>): Slide Earth bead +1 up / −1 down</li>
+          <li><b>Space</b> / <b>5</b> / <b>F</b>: Flip Heaven bead (±5) &nbsp;|&nbsp; <b>1–4</b>: Set Earth beads directly &nbsp;|&nbsp; <b>0 / Z</b>: Zero active rod</li>
         </ul>
       </div>
     </div>
