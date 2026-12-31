@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.479">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.480">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.479"></script>
+  <script defer src="bit_factory.js?v=20261231.480"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -21,6 +21,7 @@
         <div class="hud-group">
           <a class="hud-btn" id="btn-back-games" href="games.html?v=20261231.463">← Games</a>
           <div class="pill pill-cash" title="Shared Factory Bank"><span>$</span><span id="cash-val">15</span></div>
+          <div id="flow-pill" class="pill pill-flow" title="Continuous Production vs Machine Fault Drain">⚡ $0/s</div>
           <button id="btn-piggy-bank" class="pill pill-piggy" type="button" title="Personal Piggy Bank (Yours alone — spend on Robot Level-Ups!)"><span>🐷 $</span><span id="piggy-val">0</span></button>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">

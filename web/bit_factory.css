@@ -1419,3 +1419,32 @@ html, body {
   color: #fecaca;
 }
 .repair-feedback[hidden] { display: none; }
+
+.pill-flow {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1.5px solid rgba(148, 163, 184, 0.45);
+  color: #cbd5e1;
+  font-weight: 800;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.pill-flow.is-gain {
+  border-color: rgba(52, 211, 153, 0.75);
+  color: #34d399;
+  box-shadow: 0 0 12px rgba(16, 185, 129, 0.25);
+}
+.pill-flow.is-idle {
+  border-color: rgba(251, 191, 36, 0.75);
+  color: #fbbf24;
+}
+.pill-flow.is-loss {
+  border-color: rgba(239, 68, 68, 0.9);
+  color: #fca5a5;
+  background: rgba(127, 29, 29, 0.78);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.45);
+  animation: pulseLoss 1.1s ease-in-out infinite;
+}
+@keyframes pulseLoss {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}

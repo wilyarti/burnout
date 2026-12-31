@@ -13644,6 +13644,7 @@
       if (meetingState.timeLeft <= 0) resolveEmergencyMeeting();
     }
     updateLogicRepairAndDrift(dt);
+    updateContinuousEconomy(dt);
   }
 
   if (btnMeeting) btnMeeting.addEventListener('click', () => openEmergencyMeeting((coopNameIn && coopNameIn.value.trim()) || 'Builder'));
@@ -13952,5 +13953,141 @@
       openLogicRepairModal(nearFaultMachine);
     }
   });
+
+
+  /* =========================================================================
+     CONTINUOUS PRODUCTION ECONOMY & MACHINE FAULT DOWNTIME DRAIN
+     (Running machines earn +$/s; broken/clogged/sabotaged machines drain -$/s)
+     ========================================================================= */
+  const flowPillEl = document.getElementById('flow-pill');
+  let econCashFrac = 0;
+  let econHudTimer = 0;
+  let econWarnTimer = 0;
+  let econIdleTimer = 0;
+  let econLastShipCount = 0;
+
+  function updateContinuousEconomy(dt) {
+    // Pause drain while player is actively inside a modal
+    const anyModalOpen = !!(
+      (repairBackdrop && repairBackdrop.classList.contains('open')) ||
+      (equipBackdrop && equipBackdrop.classList.contains('open')) ||
+      (meetingBackdrop && meetingBackdrop.classList.contains('open'))
+    );
+    if (anyModalOpen) return;
+
+    const faultedByIsland = new Set();
+    let builtCount = 0;
+    let faultedCount = 0;
+    let activeCount = 0;
+    let faultDrainPerSec = 0;
+    let prodGainPerSec = 0;
+    let firstFaulted = null;
+
+    for (let i = 0; i < machines.length; i++) {
+      const m = machines[i];
+      if (!m || !m.unlocked || m.type === 'catapult' || m.type === 'loop') continue;
+      const isl = ISLANDS[m.islandId];
+      if (!isl || !isl.unlocked) continue;
+      builtCount++;
+      if (m.malfunction) {
+        faultedCount++;
+        faultedByIsland.add(m.islandId);
+        if (!firstFaulted) firstFaulted = m;
+        const baseDrain = 18 + (m.islandId || 0) * 24;
+        const reasonMult = m.malfunctionReason === 'sabotage' ? 1.35 : 1.0;
+        faultDrainPerSec += baseDrain * reasonMult;
+      }
+    }
+
+    for (let i = 0; i < machines.length; i++) {
+      const m = machines[i];
+      if (!m || !m.unlocked || m.malfunction || m.type === 'catapult' || m.type === 'loop') continue;
+      const isl = ISLANDS[m.islandId];
+      if (!isl || !isl.unlocked) continue;
+      const hasWork = (m.procTimer && m.procTimer > 0) ||
+        (m.inQueue && m.inQueue.length > 0) ||
+        m.slotA !== null || m.slotB !== null ||
+        (m.outItems && m.outItems.length > 0);
+      if (hasWork) {
+        activeCount++;
+        // If any machine on this island is faulted, that island's production dividend is halted
+        if (!faultedByIsland.has(m.islandId)) {
+          const spdMult = (typeof getMachineSpeedMult === 'function') ? getMachineSpeedMult(m) : 1.0;
+          prodGainPerSec += (4 + (m.islandId || 0) * 6) * Math.min(2.2, spdMult);
+        }
+      }
+    }
+
+    const totalShippedNow = state && state.shippedByKind
+      ? Object.values(state.shippedByKind).reduce((a, b) => a + (b || 0), 0)
+      : 0;
+    if (activeCount > 0 || totalShippedNow !== econLastShipCount) {
+      econLastShipCount = totalShippedNow;
+      econIdleTimer = 0;
+    } else if (builtCount >= 3) {
+      econIdleTimer += dt;
+    }
+
+    let idleDrainPerSec = 0;
+    if (builtCount >= 3 && activeCount === 0 && faultedCount === 0 && econIdleTimer >= 22 && state.cash > 200) {
+      idleDrainPerSec = builtCount * 4;
+    }
+
+    const netPerSec = prodGainPerSec - faultDrainPerSec - idleDrainPerSec;
+
+    // Apply cash flow (in Co-Op, only host or solo mutates shared cash to prevent double-draining)
+    const canMutateCash = !(coop.room && coop.connected) || coop.isHost;
+    if (canMutateCash && netPerSec !== 0) {
+      econCashFrac += netPerSec * dt;
+      if (Math.abs(econCashFrac) >= 1) {
+        const delta = Math.trunc(econCashFrac);
+        econCashFrac -= delta;
+        const floor = (builtCount === 0) ? 15 : 0;
+        const nextCash = Math.max(floor, state.cash + delta);
+        if (nextCash !== state.cash) {
+          state.cash = nextCash;
+          if (typeof cashValEl !== 'undefined' && cashValEl) {
+            cashValEl.textContent = Math.floor(state.cash).toLocaleString();
+          }
+        }
+      }
+    }
+
+    // Periodic floating loss warning on faulted machines
+    if (faultedCount > 0 && state.cash > 0) {
+      econWarnTimer += dt;
+      if (econWarnTimer >= 4.5 && firstFaulted) {
+        econWarnTimer = 0;
+        const loss5s = Math.round(faultDrainPerSec * 4.5);
+        spawnFloatText(
+          new THREE.Vector3(firstFaulted.pos.x, (firstFaulted.pos.y || 0) + 3.4, firstFaulted.pos.z),
+          `💸 -$${loss5s.toLocaleString()} DOWNTIME LOSS! Fix [R]`,
+          '#f87171'
+        );
+      }
+    } else {
+      econWarnTimer = 0;
+    }
+
+    // Refresh HUD flow pill every 0.25s
+    econHudTimer += dt;
+    if (econHudTimer >= 0.25 && flowPillEl) {
+      econHudTimer = 0;
+      const rounded = Math.round(netPerSec);
+      flowPillEl.classList.remove('is-gain', 'is-loss', 'is-idle');
+      if (faultedCount > 0 && rounded < 0) {
+        flowPillEl.classList.add('is-loss');
+        flowPillEl.textContent = `⚠ -$${Math.abs(rounded).toLocaleString()}/s · ${faultedCount} FAULT`;
+      } else if (idleDrainPerSec > 0) {
+        flowPillEl.classList.add('is-idle');
+        flowPillEl.textContent = `⏸ -$${Math.round(idleDrainPerSec).toLocaleString()}/s · IDLE`;
+      } else if (rounded > 0) {
+        flowPillEl.classList.add('is-gain');
+        flowPillEl.textContent = `⚡ +$${rounded.toLocaleString()}/s`;
+      } else {
+        flowPillEl.textContent = '⚡ $0/s';
+      }
+    }
+  }
 
 })();
