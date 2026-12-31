@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.474">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.476">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.475"></script>
+  <script defer src="bit_factory.js?v=20261231.476"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -30,6 +30,7 @@
           </button>
         </div>
         <div class="hud-group">
+          <button id="btn-meeting" class="hud-btn meeting-btn" type="button" title="Call Emergency Meeting to catch &amp; punish the Mole">🚨 Meeting</button>
           <button id="btn-equip" class="hud-btn equip-btn" type="button" title="Machine Upgrade Tree, Overclocking, Mods &amp; Mole Ops">🔧 Equipment</button>
           <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
           <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🏗️ BUILD MODE</button>
@@ -66,6 +67,14 @@
       <button id="btn-mole-banner-open" class="hud-btn mole-open-btn" type="button">Open Ops</button>
     </div>
     <button id="btn-mole-sabotage" class="mole-action-btn" type="button" hidden>🕵️ SABOTAGE [X]</button>
+    <div id="drone-penalty-bar" class="drone-penalty-bar" hidden>
+      <span id="drone-penalty-text">⛓️ DRONE PENALTY — Shuttle back &amp; forth to work off debt!</span>
+      <button id="btn-drone-pay" class="hud-btn shop-btn" type="button">💸 Pay Debt (🐷)</button>
+    </div>
+    <div id="levelup-banner" class="levelup-banner" hidden>
+      <div id="levelup-title" class="levelup-title">⚡ ULTRA LEVEL UP! ⚡</div>
+      <div id="levelup-sub" class="levelup-sub">ASCENDED QUANTUM OVERLORD</div>
+    </div>
 
     <div id="factory-minimap-wrap" title="Click any unlocked island to jump there · Red glow = clogged machine">
       <div id="minimap-head">
@@ -215,6 +224,23 @@
         </div>
         <div id="panel-equip-mole" class="equip-panel" hidden>
           <div id="equip-mole-body" class="equip-detail"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Among Us Emergency Meeting & Mole Vote Modal -->
+    <div id="meeting-backdrop" class="modal-overlay">
+      <div class="modal-card meeting-card">
+        <div class="modal-head">
+          <h2>🚨 EMERGENCY FACTORY MEETING</h2>
+          <span id="meeting-timer" class="meeting-timer">25s</span>
+        </div>
+        <div id="meeting-clues" class="equip-box is-err"></div>
+        <div id="meeting-verdict" class="meeting-verdict" hidden></div>
+        <div id="meeting-suspects" class="meeting-list"></div>
+        <div class="equip-action-row">
+          <button id="btn-meeting-skip" class="hud-btn" type="button">⏭️ Skip Vote</button>
+          <button id="btn-close-meeting" class="hud-btn accent" type="button">Close</button>
         </div>
       </div>
     </div>

@@ -299,6 +299,42 @@
       ],
       postAccept: ['kb', 'byte', 'vec4'],
     },
+    {
+      id: 11, badge: 'LVL 11', name: 'SKY PIPELINE', tierTag: 'Elevated Sky-Deck (Y+12m)',
+      cx: -58, cz: 8, y: 12, w: 40, d: 28, mult: 9.0,
+      floorHex: '#14253e', gridHex: 'rgba(56, 189, 248, 0.24)', rimHex: 0x38bdf8,
+      desc: '11 · SKY PIPELINE (HIGHER LEVEL +12m!) · Climb the glowing West Sky-Ramp from LVL 1! Pack 32→64→255 Bytes & 1KB high above the factory.',
+      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['byte'], qty: 4, pay: 3600, title: 'SKY PIPE: Ship 4× 255 Bytes', hint: 'Shift 32→64 & pack 64+64 → Rainbow 255!', short: '255 Byte' },
+        { accept: ['kb'],   qty: 3, pay: 6200, title: 'SKY DECODE: Forge 3× 1KB',    hint: 'Combine 255+255 → 1KB on the Sky-Deck!', short: '1KB (1024)' },
+      ],
+      postAccept: ['byte', 'kb', 'num64'],
+    },
+    {
+      id: 12, badge: 'LVL 12', name: 'L2 CACHE TOWER', tierTag: 'Upper Sky-Deck (Y+16m)',
+      cx: -114, cz: 8, y: 16, w: 40, d: 30, mult: 11.0,
+      floorHex: '#26193d', gridHex: 'rgba(168, 85, 247, 0.24)', rimHex: 0xa855f7,
+      desc: '12 · L2 CACHE TOWER (HIGHER LEVEL +16m!) · Climb the Violet Sky-Ramp from LVL 11! High-altitude Cache Packer & L2 KB Assembler.',
+      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['kb'],   qty: 6, pay: 7800, title: 'L2 FILL: Ship 6× 1KB (1024)',  hint: 'Forge 255+255 → 1KB in the L2 Cache Tower!', short: '1KB (1024)' },
+        { accept: ['byte'], qty: 8, pay: 4400, title: 'CACHE FLUSH: Ship 8× 255',     hint: 'Pack 64+64 → Rainbow 255 at high altitude!', short: '255 Byte' },
+      ],
+      postAccept: ['kb', 'byte'],
+    },
+    {
+      id: 13, badge: 'LVL 13', name: 'QUANTUM SPIRE', tierTag: 'Apex Sky-Spire (Y+20m)',
+      cx: -172, cz: 8, y: 20, w: 44, d: 34, mult: 14.0,
+      floorHex: '#162a28', gridHex: 'rgba(251, 191, 36, 0.25)', rimHex: 0xfbbf24,
+      desc: '13 · QUANTUM SPIRE (APEX LEVEL +20m!) · Climb the Gold Sky-Ramp from LVL 12! Dual Quantum KB Forges & Apex Drone Fleet.',
+      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['kb'],   qty: 10, pay: 12500, title: 'QUANTUM BUS: Ship 10× 1KB',   hint: 'Run Dual Quantum KB Forges at +20m altitude!', short: '1KB (1024)' },
+        { accept: ['byte'], qty: 12, pay: 6500,  title: 'APEX OVERDRIVE: Ship 12× 255', hint: 'Pack 64+64 → 255 for the Quantum Spire!', short: '255 Byte' },
+      ],
+      postAccept: ['kb', 'byte'],
+    },
   ];
 
   function getActiveContract(islandId) {
@@ -576,14 +612,31 @@
      BUILD ALL 8 ISLANDS + 7 BUILDABLE BRIDGES
      ========================================================================= */
   const walkRects = [];
-  function addWalkRect(minX, maxX, minZ, maxZ) {
-    walkRects.push({ minX, maxX, minZ, maxZ });
+  function addWalkRect(minX, maxX, minZ, maxZ, y0 = 0, y1 = 0, axis = '') {
+    walkRects.push({ minX, maxX, minZ, maxZ, y0, y1, axis });
   }
   function isPointWalkable(x, z) {
     for (const r of walkRects) {
       if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return true;
     }
     return false;
+  }
+  function getGroundHeight(x, z) {
+    let bestY = null;
+    for (const r of walkRects) {
+      if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
+        let y = r.y0 || 0;
+        if (r.axis === 'x' && r.maxX > r.minX) {
+          const t = Math.max(0, Math.min(1, (x - r.minX) / (r.maxX - r.minX)));
+          y = r.y0 + (r.y1 - r.y0) * t;
+        } else if (r.axis === 'z' && r.maxZ > r.minZ) {
+          const t = Math.max(0, Math.min(1, (z - r.minZ) / (r.maxZ - r.minZ)));
+          y = r.y0 + (r.y1 - r.y0) * t;
+        }
+        if (bestY === null || y > bestY) bestY = y;
+      }
+    }
+    return bestY !== null ? bestY : 0;
   }
 
   // Smooth circle-vs-circle bump/slide obstacle avoidance around machines, spawners, and dock piers
@@ -653,8 +706,24 @@
   }
 
   ISLANDS.forEach((isl) => {
+    const baseY = isl.y || 0;
     const g = new THREE.Group();
-    g.position.set(isl.cx, 0, isl.cz);
+    g.position.set(isl.cx, baseY, isl.cz);
+    if (baseY > 0) {
+      const pylonH = baseY + 4;
+      const pylonMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.45 });
+      const collarMat = new THREE.MeshStandardMaterial({ color: isl.rimHex, emissive: isl.rimHex, emissiveIntensity: 0.75, roughness: 0.3 });
+      const px = isl.w * 0.42, pz = isl.d * 0.40;
+      [[-px, -pz], [px, -pz], [-px, pz], [px, pz]].forEach(([cx, cz]) => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.15, pylonH, 10), pylonMat);
+        col.position.set(cx, -1.4 - pylonH * 0.5, cz);
+        g.add(col);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.08, 0.14, 8, 18), collarMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(cx, -2.6, cz);
+        g.add(ring);
+      });
+    }
 
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(isl.w, 1.4, isl.d),
@@ -679,7 +748,7 @@
     scene.add(g);
     isl.group = g;
     if (isl.unlocked) {
-      addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+      addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7, baseY, baseY);
     }
   });
 
@@ -741,6 +810,57 @@
   const bridge6to7 = createBridgeObject({ x1: 42,  z1: -36, x2: 36,  z2: -36, colorHex: 0x10b981 });
   const bridge7to8 = createBridgeObject({ x1: -2,  z1: -36, x2: -8,  z2: -36, colorHex: 0xfacc15 });
   const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0xf59e0b });
+
+  function createSkyRampObject({ x1, y1, z1, x2, y2, z2, colorHex }) {
+    const g = new THREE.Group();
+    const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
+    const horizLen = Math.hypot(dx, dz);
+    const fullLen = Math.hypot(horizLen, dy);
+    const midX = (x1 + x2) * 0.5, midY = (y1 + y2) * 0.5, midZ = (z1 + z2) * 0.5;
+    const rampW = 4.8;
+
+    const pivot = new THREE.Group();
+    pivot.position.set(midX, midY - 0.14, midZ);
+    const yaw = Math.atan2(-dz, dx);
+    const pitch = Math.atan2(dy, horizLen);
+    pivot.rotation.y = yaw;
+    pivot.rotation.z = pitch;
+
+    const deckMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.35 });
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(fullLen + 0.6, 0.32, rampW), deckMat);
+    slab.receiveShadow = true;
+    pivot.add(slab);
+
+    const railMat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 0.75, roughness: 0.25 });
+    const r1 = new THREE.Mesh(new THREE.BoxGeometry(fullLen + 0.6, 0.42, 0.22), railMat);
+    r1.position.set(0, 0.34, -rampW * 0.5 + 0.12);
+    const r2 = r1.clone();
+    r2.position.z = rampW * 0.5 - 0.12;
+    pivot.add(r1, r2);
+
+    // Glowing guide chevrons along the ramp deck
+    const steps = Math.max(4, Math.floor(fullLen / 3.2));
+    for (let i = 0; i < steps; i++) {
+      const fx = -fullLen * 0.42 + (fullLen * 0.84) * (i / Math.max(1, steps - 1));
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.05, rampW * 0.56), railMat);
+      strip.position.set(fx, 0.18, 0);
+      pivot.add(strip);
+    }
+    g.add(pivot);
+    scene.add(g);
+
+    const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+    const yAtMinX = x1 <= x2 ? y1 : y2;
+    const yAtMaxX = x1 <= x2 ? y2 : y1;
+    addWalkRect(minX - 1.2, maxX + 1.2, z1 - 2.2, z1 + 2.2, yAtMinX, yAtMaxX, 'x');
+    return g;
+  }
+
+  // Three glowing inclined Sky-Ramps climbing to the Higher Levels (Y=12m -> Y=16m -> Y=20m)
+  createSkyRampObject({ x1: -11, y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8 });
+  createSkyRampObject({ x1: -78, y1: 12, z1: 8, x2: -94,  y2: 16, z2: 8, colorHex: 0xa855f7 });
+  createSkyRampObject({ x1: -134, y1: 16, z1: 8, x2: -150, y2: 20, z2: 8, colorHex: 0xfbbf24 });
+
 
   const BRIDGE_BY_ISLAND = {
     1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
@@ -1333,9 +1453,9 @@
     return tex;
   }
 
-  function createFloorPad(x, z, radius, colorHex, ringHex, badgeKind = null) {
+  function createFloorPad(x, z, radius, colorHex, ringHex, badgeKind = null, baseY = 0) {
     const g = new THREE.Group();
-    g.position.set(x, 0.02, z);
+    g.position.set(x, baseY + 0.02, z);
     const base = new THREE.Mesh(
       new THREE.CylinderGeometry(radius, radius, 0.06, 28),
       new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7, transparent: true, opacity: badgeKind ? 0.28 : 0.5 })
@@ -1381,9 +1501,9 @@
     return { group: g, base, ring, ringMat, decalMat, pulseRing, pulseMat, glowSpr, glowSprMat, radius };
   }
 
-  function createProgressRing(x, z, radius, colorHex = 0xfacc15) {
+  function createProgressRing(x, z, radius, colorHex = 0xfacc15, baseY = 0) {
     const g = new THREE.Group();
-    g.position.set(x, 0.07, z);
+    g.position.set(x, baseY + 0.07, z);
     const bg = new THREE.Mesh(
       new THREE.RingGeometry(radius - 0.22, radius, 32),
       new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
@@ -2802,23 +2922,26 @@
 
   function addSpawner(islandId, ox, oz, kind, maxItems = 6, baseInterval = 0.95, subText = '') {
     const isl = ISLANDS[islandId];
+    const baseY = isl.y || 0;
     const x = isl.cx + ox, z = isl.cz + oz;
     const def = BIT_DEF[kind];
     const sp = {
       islandId, kind,
-      pos: new THREE.Vector3(x, 0, z),
-      trayPos: new THREE.Vector3(x + 1.15, 0.35, z),
+      pos: new THREE.Vector3(x, baseY, z),
+      trayPos: new THREE.Vector3(x + 1.15, baseY + 0.35, z),
       items: [], maxItems, timer: 0, baseInterval,
     };
     spawners.push(sp);
-    createSpawnerModel(x, z, kind);
-    createFloorPad(x + 1.15, z, 1.5, 0x1e293b, def.color, kind);
-    createWorldLabel(new THREE.Vector3(x, 1.8, z), `RAW ${def.label}`, subText || `${def.sub} input`, '', def.color);
+    const spMod = createSpawnerModel(x, z, kind);
+    if (spMod && spMod.position) spMod.position.y = baseY;
+    else if (spMod && spMod.group) spMod.group.position.y = baseY;
+    createFloorPad(x + 1.15, z, 1.5, 0x1e293b, def.color, kind, baseY);
+    createWorldLabel(new THREE.Vector3(x, baseY + 1.8, z), `RAW ${def.label}`, subText || `${def.sub} input`, '', def.color);
 
     const initCount = baseInterval >= 3.0 ? 1 : Math.min(3, maxItems);
     for (let k = 0; k < initCount; k++) {
       const mesh = createBitMesh(kind);
-      mesh.position.set(sp.trayPos.x + ((k % 2) - 0.5) * 0.72, 0.34 + Math.floor(k / 2) * 0.48, sp.trayPos.z);
+      mesh.position.set(sp.trayPos.x + ((k % 2) - 0.5) * 0.72, baseY + 0.34 + Math.floor(k / 2) * 0.48, sp.trayPos.z);
       scene.add(mesh);
       sp.items.push({ kind, mesh, ready: true });
     }
@@ -2832,15 +2955,18 @@
 
   function addShipDock(islandId, ox, oz, vehicleType = 'van') {
     const isl = ISLANDS[islandId];
+    const baseY = isl.y || 0;
     const x = isl.cx + ox, z = isl.cz + oz;
-    const lbl = createWorldLabel(new THREE.Vector3(x, 2.55, z - 1.0), 'CPU ORDER', 'Loading...', 'portal');
+    const lbl = createWorldLabel(new THREE.Vector3(x, baseY + 2.55, z - 1.0), 'CPU ORDER', 'Loading...', 'portal');
     const model = createShipDockModel(x, z, vehicleType);
-    const pad = createFloorPad(x, z - 0.8, 2.0, 0x0f766e, 0x34d399);
+    if (model && model.group) model.group.position.y = baseY;
+    const pad = createFloorPad(x, z - 0.8, 2.0, 0x0f766e, 0x34d399, null, baseY);
     const fillRing = createVehicleFillRing(x, z + 2.0);
+    if (fillRing && fillRing.sprite) fillRing.sprite.position.y = baseY + 5.5;
     shipDocks.push({
       islandId, vehicleType,
-      pos: new THREE.Vector3(x, 0, z),
-      dropPos: new THREE.Vector3(x, 0, z - 0.8),
+      pos: new THREE.Vector3(x, baseY, z),
+      dropPos: new THREE.Vector3(x, baseY, z - 0.8),
       label: lbl, model, pad, fillRing,
     });
   }
@@ -2956,9 +3082,10 @@
   }
 
   function addPad(cfg) {
+    const baseY = (ISLANDS[cfg.islandId] && ISLANDS[cfg.islandId].y) || 0;
     const pad = {
       id: cfg.id, islandId: cfg.islandId, title: cfg.title,
-      pos: new THREE.Vector3(cfg.x, 0, cfg.z),
+      pos: new THREE.Vector3(cfg.x, baseY, cfg.z),
       radius: cfg.radius || 1.55,
       cost: cfg.cost, paid: 0, done: false,
       repeatable: !!cfg.repeatable, visible: !!cfg.visible,
@@ -2969,10 +3096,10 @@
     const colBg = cfg.isMech ? 0x7f1d1d : cfg.isBridge ? 0x064e3b : 0x0f172a;
     const colRing = cfg.ringColor || (cfg.isMech ? 0xfacc15 : cfg.isBridge ? 0x34d399 : 0xfacc15);
     const lblCls = cfg.isMech ? 'mech' : cfg.isBridge ? 'portal' : 'locked';
-    pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, colBg, colRing);
-    pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, colRing);
+    pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, colBg, colRing, null, baseY);
+    pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, colRing, baseY);
     pad.label = createWorldLabel(
-      new THREE.Vector3(cfg.x, 0.95, cfg.z),
+      new THREE.Vector3(cfg.x, baseY + 0.95, cfg.z),
       cfg.title,
       pad.requiresMastery !== null
         ? `Complete LVL ${pad.requiresMastery + 1} Orders`
@@ -3000,6 +3127,7 @@
 
   function addMachine(cfg) {
     const isl = ISLANDS[cfg.islandId];
+    const baseY = isl.y || 0;
     const x = isl.cx + cfg.ox, z = isl.cz + cfg.oz;
     const isDual = cfg.type === 'and' || cfg.type === 'xor' || cfg.type === 'adder' || cfg.type === 'mux' || cfg.type === 'kb';
     const isSimd = cfg.type === 'simd';
@@ -3016,15 +3144,16 @@
     else if (isSimd) model = createSimdMuxModel(x, z);
     else model = createGateMachineModel(x, z, inACol, outCol, isDual, inBCol);
 
+    if (model && model.group) model.group.position.y = baseY;
     const m = {
       id: cfg.id, islandId: cfg.islandId, type: cfg.type, unlocked: false,
-      pos: new THREE.Vector3(x, 0, z),
-      inPos: (isDual || isSimd) ? null : new THREE.Vector3(x - 1.8, 0, z),
-      inAPos: isDual ? new THREE.Vector3(x - 1.45, 0, z + 2.0) : null,
-      inBPos: isDual ? new THREE.Vector3(x + 1.45, 0, z + 2.0) : null,
-      selPos: cfg.type === 'mux' ? new THREE.Vector3(x, 0, z + 3.45) : null,
-      simdFeedPos: isSimd ? new THREE.Vector3(x, 0, z + 3.2) : null,
-      outPos: isSimd ? new THREE.Vector3(x, 0, z - 3.2) : isDual ? new THREE.Vector3(x + 2.8, 0, z) : new THREE.Vector3(x + 1.9, 0, z),
+      pos: new THREE.Vector3(x, baseY, z),
+      inPos: (isDual || isSimd) ? null : new THREE.Vector3(x - 1.8, baseY, z),
+      inAPos: isDual ? new THREE.Vector3(x - 1.45, baseY, z + 2.0) : null,
+      inBPos: isDual ? new THREE.Vector3(x + 1.45, baseY, z + 2.0) : null,
+      selPos: cfg.type === 'mux' ? new THREE.Vector3(x, baseY, z + 3.45) : null,
+      simdFeedPos: isSimd ? new THREE.Vector3(x, baseY, z + 3.2) : null,
+      outPos: isSimd ? new THREE.Vector3(x, baseY, z - 3.2) : isDual ? new THREE.Vector3(x + 2.8, baseY, z) : new THREE.Vector3(x + 1.9, baseY, z),
       inQueue: [], slotA: null, slotB: null,
       simdLanes: [null, null, null, null],
       muxSel: 0, selCooldown: 0,
@@ -3040,11 +3169,11 @@
       inPad: null, inAPad: null, inBPad: null, outPad: null, simdFeedPad: null,
       beaconGlow: null,
       model,
-      label: createWorldLabel(new THREE.Vector3(x, isSimd ? 3.8 : 2.55, z), cfg.title, cfg.sub, isSimd ? 'mech' : '', outCol),
-      labelA: isDual ? createWorldLabel(new THREE.Vector3(x - 1.45, 0.9, z + 2.0), cfg.inALbl || 'LOAD', 'Empty', '', inACol) : null,
-      labelB: isDual ? createWorldLabel(new THREE.Vector3(x + 1.45, 0.9, z + 2.0), cfg.inBLbl || 'LOAD', 'Empty', '', inBCol) : null,
-      labelSel: cfg.type === 'mux' ? createWorldLabel(new THREE.Vector3(x, 0.9, z + 3.45), 'SEL = 0', 'Step to flip lane', 'portal') : null,
-      labelSimdFeed: isSimd ? createWorldLabel(new THREE.Vector3(x, 1.1, z + 3.2), 'LOAD 4× 64', 'Requires MK-IV Suit', 'mech') : null,
+      label: createWorldLabel(new THREE.Vector3(x, baseY + (isSimd ? 3.8 : 2.55), z), cfg.title, cfg.sub, isSimd ? 'mech' : '', outCol),
+      labelA: isDual ? createWorldLabel(new THREE.Vector3(x - 1.45, baseY + 0.9, z + 2.0), cfg.inALbl || 'LOAD', 'Empty', '', inACol) : null,
+      labelB: isDual ? createWorldLabel(new THREE.Vector3(x + 1.45, baseY + 0.9, z + 2.0), cfg.inBLbl || 'LOAD', 'Empty', '', inBCol) : null,
+      labelSel: cfg.type === 'mux' ? createWorldLabel(new THREE.Vector3(x, baseY + 0.9, z + 3.45), 'SEL = 0', 'Step to flip lane', 'portal') : null,
+      labelSimdFeed: isSimd ? createWorldLabel(new THREE.Vector3(x, baseY + 1.1, z + 3.2), 'LOAD 4× 64', 'Requires MK-IV Suit', 'mech') : null,
     };
     // Soft additive guidance beacon over the machine (pulses brightly when current order needs this machine!)
     const beaconMat = new THREE.SpriteMaterial({
@@ -3052,7 +3181,7 @@
     });
     const beacon = new THREE.Sprite(beaconMat);
     beacon.scale.set(isSimd ? 7.5 : 4.2, isSimd ? 7.5 : 4.2, 1);
-    beacon.position.set(x, isSimd ? 2.4 : 1.7, z);
+    beacon.position.set(x, baseY + (isSimd ? 2.4 : 1.7), z);
     scene.add(beacon);
     m.beaconGlow = { sprite: beacon, mat: beaconMat, baseScale: isSimd ? 7.5 : 4.2 };
 
@@ -3074,17 +3203,17 @@
           m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.85, 0x0f172a, 0xf43f5e, m.outKind || 'vec4');
           m.labelSimdFeed.visible = true;
         } else if (isDual) {
-          m.inAPad = createFloorPad(m.inAPos.x, m.inAPos.z, 1.08, 0x1e293b, inACol, m.inAKind);
-          m.inBPad = createFloorPad(m.inBPos.x, m.inBPos.z, 1.08, 0x1e293b, inBCol, m.inBKind);
-          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.18, 0x0f172a, outCol, m.outKind);
+          m.inAPad = createFloorPad(m.inAPos.x, m.inAPos.z, 1.08, 0x1e293b, inACol, m.inAKind, baseY);
+          m.inBPad = createFloorPad(m.inBPos.x, m.inBPos.z, 1.08, 0x1e293b, inBCol, m.inBKind, baseY);
+          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.18, 0x0f172a, outCol, m.outKind, baseY);
           m.labelA.visible = m.labelB.visible = true;
           if (m.selPos) {
-            createFloorPad(m.selPos.x, m.selPos.z, 1.05, 0x064e3b, 0x34d399);
+            createFloorPad(m.selPos.x, m.selPos.z, 1.05, 0x064e3b, 0x34d399, null, baseY);
             m.labelSel.visible = true;
           }
         } else if (!isCatapult) {
-          m.inPad = createFloorPad(m.inPos.x, m.inPos.z, 1.1, 0x1e293b, inACol, m.inAKind);
-          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.12, 0x0f172a, outCol, m.outKind);
+          m.inPad = createFloorPad(m.inPos.x, m.inPos.z, 1.1, 0x1e293b, inACol, m.inAKind, baseY);
+          m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.12, 0x0f172a, outCol, m.outKind, baseY);
         } else {
           m.inPad = createFloorPad(m.inPos.x, m.inPos.z, 1.05, 0x1e293b, inACol, m.inAKind);
         }
@@ -3105,9 +3234,10 @@
     else if (cfg.vehicle === 'drone') char = createDroneModel();
     else char = createRobot({ bodyColor: cfg.bodyColor, trimColor: cfg.trimColor, eyeColor: cfg.eyeColor, antennaColor: cfg.antColor, scale: 0.88, hat: true });
 
+    const baseY = isl.y || 0;
     const b = {
       id: cfg.id, islandId: cfg.islandId, role: cfg.role, vehicle: cfg.vehicle || 'minion', active: false,
-      char, pos: new THREE.Vector3(x, 0, z), rotY: 0, walkCycle: 0, stack: [],
+      char, pos: new THREE.Vector3(x, baseY, z), rotY: 0, walkCycle: 0, stack: [],
       capacity: cfg.cap || (cfg.vehicle === 'forklift' ? 6 : cfg.vehicle === 'drone' ? 5 : 4),
       speed: cfg.speed || (cfg.vehicle === 'drone' ? 9.5 : cfg.vehicle === 'forklift' ? 7.8 : 6.4),
       cooldown: 0,
@@ -5434,6 +5564,7 @@
     if (!fromRemote && coop.room) coopSend({ kind: 'cash_delta', delta: earned });
     sfxCoin(state.comboCount, worldPos);
     spawnFloatText(worldPos, `+$${earned.toLocaleString()}`, comboMult > 1.15 ? '#fb923c' : '#fde047');
+    if (!fromRemote && dronePenalty && dronePenalty.active && typeof creditDronePenaltyWork === 'function') creditDronePenaltyWork(300);
     updateHUD();
   }
 
@@ -5996,14 +6127,14 @@
     if (actor.vehicle === 'forklift') {
       const fwdX = actor.pos.x + Math.sin(actor.rotY) * 1.25;
       const fwdZ = actor.pos.z + Math.cos(actor.rotY) * 1.25;
-      return new THREE.Vector3(fwdX, 0.5 + yAcc, fwdZ);
+      return new THREE.Vector3(fwdX, (actor.pos.y || 0) + 0.5 + yAcc, fwdZ);
     }
     if (actor.vehicle === 'drone') {
-      return new THREE.Vector3(actor.pos.x, 1.35 + (idx % 2) * 0.52, actor.pos.z);
+      return new THREE.Vector3(actor.pos.x, (actor.pos.y || 0) + 1.35 + (idx % 2) * 0.52, actor.pos.z);
     }
     const backX = actor.pos.x - Math.sin(actor.rotY) * 0.74;
     const backZ = actor.pos.z - Math.cos(actor.rotY) * 0.74;
-    return new THREE.Vector3(backX, 1.08 + yAcc, backZ);
+    return new THREE.Vector3(backX, (actor.pos.y || 0) + 1.08 + yAcc, backZ);
   }
 
   function addToStack(actor, kind, fromWorldPos) {
@@ -6051,7 +6182,7 @@
     const baseBackX = actor.pos.x - Math.sin(actor.rotY) * 0.68;
     const baseBackZ = actor.pos.z - Math.cos(actor.rotY) * 0.68;
     let prevX = baseBackX, prevZ = baseBackZ;
-    let yAcc = 1.08;
+    let yAcc = (actor.pos.y || 0) + 1.08;
     const n = actor.stack.length;
     for (let i = 0; i < n; i++) {
       const it = actor.stack[i];
@@ -6078,7 +6209,8 @@
     const layer = Math.floor(idx / 4);
     const r = Math.min(0.72, 0.18 + (idx % 4) * 0.17 + Math.random() * 0.18);
     const ang = idx * 2.39996 + (Math.random() - 0.5) * 0.45;
-    const target = new THREE.Vector3(trayPos.x + Math.cos(ang) * r, 0.32 + layer * 0.46 + (Math.random() - 0.5) * 0.06, trayPos.z + Math.sin(ang) * r);
+    const baseY = Math.max(0, (trayPos.y || 0) - 0.35);
+    const target = new THREE.Vector3(trayPos.x + Math.cos(ang) * r, baseY + 0.32 + layer * 0.46 + (Math.random() - 0.5) * 0.06, trayPos.z + Math.sin(ang) * r);
     const rx = (Math.random() - 0.5) * 0.22;
     const ry = Math.random() * Math.PI * 2;
     const rz = (Math.random() - 0.5) * 0.22;
@@ -6569,6 +6701,7 @@
                 setMachineMalfunction(m, false);
                 sfxGateOk(m.pos);
                 spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '✓ CLOG CLEARED!', '#34d399');
+                if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') releaseDronePenalty('Cleared a factory jam!');
               }
             } else actor.cooldown = 0.18;
           }
@@ -6953,7 +7086,7 @@
         sp.timer += dt;
         if (sp.timer >= sp.baseInterval) {
           sp.timer = 0;
-          pushOutputTray(sp.items, sp.kind, new THREE.Vector3(sp.pos.x - 0.5, 1.3, sp.pos.z - 0.5), sp.trayPos);
+          pushOutputTray(sp.items, sp.kind, new THREE.Vector3(sp.pos.x - 0.5, (sp.pos.y || 0) + 1.3, sp.pos.z - 0.5), sp.trayPos);
         }
       }
     });
@@ -7018,6 +7151,7 @@
                   addPersonalPiggy(250, 'repair');
                 }
                 spawnFloatText(new THREE.Vector3(m.pos.x, 3.0, m.pos.z), '✓ REPAIRED! (+🐷 $250 Personal Tip)', '#34d399');
+                if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') releaseDronePenalty('Repaired a malfunctioning machine!');
                 if (coop.room && coop.connected) {
                   coopSend({ kind: 'machine_repair', id: m.id, mtype: m.type });
                 }
@@ -7317,7 +7451,7 @@
           new THREE.MeshBasicMaterial({ color: ringHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
         );
         ring.rotation.x = -Math.PI / 2;
-        ring.position.set(m.pos.x, 0.08, m.pos.z);
+        ring.position.set(m.pos.x, (m.pos.y || 0) + 0.08, m.pos.z);
         scene.add(ring);
         m.malfunctionRing = ring;
       } else {
@@ -7357,6 +7491,7 @@
 
   if (minimapCanvas) {
     minimapCanvas.addEventListener('click', (ev) => {
+      if (dronePenalty && dronePenalty.active) return;
       const rect = minimapCanvas.getBoundingClientRect();
       const sx = (ev.clientX - rect.left) * (minimapCanvas.width / Math.max(1, rect.width));
       const sy = (ev.clientY - rect.top) * (minimapCanvas.height / Math.max(1, rect.height));
@@ -7364,7 +7499,7 @@
         if (sx >= hit.x && sx <= hit.x + hit.w && sy >= hit.y && sy <= hit.y + hit.h) {
           const isl = ISLANDS[hit.id];
           if (isl && isl.unlocked) {
-            player.pos.set(isl.cx, 0, isl.cz);
+            player.pos.set(isl.cx, isl.y || 0, isl.cz);
             state.curIslandId = isl.id;
             updateHUD();
             updateGoal();
@@ -7543,7 +7678,19 @@
       buildMode.camTarget.z = Math.max(bonusIsland.cz - 30, Math.min(bonusIsland.cz + 30, buildMode.camTarget.z + wz * panSpd * dt));
     }
     const moving = !buildMode.active && !mech.boarding && !titan.boarding && mag > 0.05;
-    if (moving) {
+    if (moving && dronePenalty && dronePenalty.active) {
+      const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
+      const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
+      const rdx = dronePenalty.posB.x - dronePenalty.posA.x;
+      const rdz = dronePenalty.posB.z - dronePenalty.posA.z;
+      const rlen = Math.max(1, Math.hypot(rdx, rdz));
+      const proj = (wx * (rdx / rlen) + wz * (rdz / rlen));
+      dronePenalty.t = Math.max(0, Math.min(1, dronePenalty.t + (proj * 9.5 * dt) / rlen));
+      player.pos.x = dronePenalty.posA.x + rdx * dronePenalty.t;
+      player.pos.z = dronePenalty.posA.z + rdz * dronePenalty.t;
+      player.pos.y = getGroundHeight(player.pos.x, player.pos.z) + 0.9;
+      player.rotY = Math.atan2(rdx * (proj >= 0 ? 1 : -1), rdz * (proj >= 0 ? 1 : -1));
+    } else if (moving) {
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
@@ -7575,6 +7722,7 @@
       while (diff < -Math.PI) diff += Math.PI * 2;
       player.rotY += diff * Math.min(1, dt * (lockedToLvl9 ? 7.5 : mech.piloted ? 10 : 15));
       player.walkCycle += dt * (titan.piloted ? 6.8 : mech.piloted ? 9.5 : 14);
+      player.pos.y = getGroundHeight(player.pos.x, player.pos.z);
     }
 
     let nearestId = state.curIslandId;
@@ -7769,20 +7917,23 @@
 
     const camFocusX = buildMode.active ? buildMode.camTarget.x : player.pos.x;
     const camFocusZ = buildMode.active ? buildMode.camTarget.z : player.pos.z;
+    const camFocusY = buildMode.active ? 0 : (player.pos.y || 0);
     const desiredCamX = camFocusX + camOffset.x;
+    const desiredCamY = camFocusY + camOffset.y;
     const desiredCamZ = camFocusZ + camOffset.z;
     camera.position.x += (desiredCamX - camera.position.x) * Math.min(1, dt * 6.0);
+    camera.position.y += (desiredCamY - camera.position.y) * Math.min(1, dt * 6.0);
     camera.position.z += (desiredCamZ - camera.position.z) * Math.min(1, dt * 6.0);
-    camera.lookAt(camera.position.x - camOffset.x, 0, camera.position.z - camOffset.z);
+    camera.lookAt(camera.position.x - camOffset.x, camera.position.y - camOffset.y, camera.position.z - camOffset.z);
 
-
-    dirLight.position.set(player.pos.x + 18, 36, player.pos.z + 16);
-    dirLight.target.position.set(player.pos.x, 0, player.pos.z);
+    dirLight.position.set(player.pos.x + 18, (player.pos.y || 0) + 36, player.pos.z + 16);
+    dirLight.target.position.set(player.pos.x, player.pos.y || 0, player.pos.z);
 
     if (!mech.boarding) handleInteractions(player, true, dt);
     updateWobbleStack(player, dt);
     updateMachines(dt);
     if (typeof updateMoleSystem === 'function') updateMoleSystem(dt);
+    if (typeof updateClicheAndMeeting === 'function') updateClicheAndMeeting(dt);
     updateConveyors(dt);
     updateGantryCranes(dt);
     updateBots(dt);
@@ -10115,7 +10266,7 @@
       if (reclaimFlags & 2) { reclaim.craneUnlocked = true; if (reclaim.craneGroup) reclaim.craneGroup.visible = true; }
 
       const isl = ISLANDS[state.curIslandId];
-      player.pos.set(isl.cx, 0, isl.cz + 3);
+      player.pos.set(isl.cx, isl.y || 0, isl.cz + 3);
       player.char.root.position.copy(player.pos);
       return true;
     } catch (_) {
@@ -11014,6 +11165,14 @@
         }
         break;
       }
+      case 'meeting_start': {
+        if (typeof openEmergencyMeeting === 'function') openEmergencyMeeting(msg.caller || fromName, msg.clues || '', true);
+        break;
+      }
+      case 'meeting_vote': {
+        if (typeof recordMeetingVote === 'function') recordMeetingVote(msg.voterId || fromId, msg.targetId);
+        break;
+      }
       case 'machine_repair': {
         const m = machines.find((x) => x.id === msg.id);
         if (m) {
@@ -11409,6 +11568,7 @@
       }
       const prevX = p.pos.x, prevZ = p.pos.z;
       p.pos.lerp(p.targetPos, alpha);
+      p.pos.y = getGroundHeight(p.pos.x, p.pos.z);
       let diff = ((p.targetRotY - p.rotY + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
       p.rotY += diff * alpha;
       const drivingYardVeh = p.veh === 'loader' || p.veh === 'dozer';
@@ -12744,7 +12904,7 @@
         updatePersonalBankHUD();
         updateHUD();
         sfxUnlock();
-        spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `${ru.name} LV ${lv + 1}!`, '#f472b6');
+        if (typeof triggerClicheLevelUp === 'function') triggerClicheLevelUp(ru.name, lv + 1);
         renderEquipRobotTab();
       });
       act.appendChild(btn);
@@ -12797,7 +12957,7 @@
       jumpBtn.addEventListener('click', () => {
         const isl = ISLANDS[mole.contract.islandId];
         if (isl && isl.unlocked) {
-          player.pos.set(isl.cx, 0, isl.cz);
+          player.pos.set(isl.cx, isl.y || 0, isl.cz);
           state.curIslandId = isl.id;
           updateHUD();
           updateGoal();
@@ -12849,5 +13009,475 @@
   if (tabEquipRobot) tabEquipRobot.addEventListener('click', () => setEquipTab('robot'));
   if (tabEquipMole) tabEquipMole.addEventListener('click', () => setEquipTab('mole'));
   updatePersonalBankHUD();
+
+  /* =========================================================================
+     ELEVATED SKY-DECK LEVELS (LVL 11 Y+12m, LVL 12 Y+16m, LVL 13 Y+20m)
+     ========================================================================= */
+  // LVL 11: SKY PIPELINE (Y = +12m)
+  addSpawner(11, -14, -7, 'num32', 8, 0.72, 'Sky 32 · Fast');
+  addSpawner(11, -14,  7, 'num64', 8, 0.85, 'Sky 64 · Fast');
+  addShipDock(11, 14, -8, 'heli');
+  addMachine({
+    id: 'shift11', islandId: 11, type: 'shift', ox: -5, oz: -6, cost: 2200, visible: true,
+    title: 'SKY SHIFTER', sub: '32 → Crimson 64', padTitle: 'BUILD SKY SHIFTER',
+    inKind: 'num32', outKind: 'num64', inColor: 0x84cc16, outColor: 0xef4444,
+  });
+  addMachine({
+    id: 'mux11', islandId: 11, type: 'mux', ox: 2, oz: 5, cost: 3400, visible: true,
+    title: 'SKY BYTE PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD SKY PACKER',
+    inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
+    inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
+  });
+  addMachine({
+    id: 'kb11', islandId: 11, type: 'kb', ox: 10, oz: 5, cost: 5200, visible: true,
+    title: 'SKY KB FORGE', sub: '255 + 255 → 1KB', padTitle: 'BUILD SKY KB FORGE',
+    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
+    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0x22d3ee,
+  });
+  addBotHire({
+    id: 'drone11', islandId: 11, ox: -2, oz: -9, cost: 3800, visible: true,
+    vehicle: 'drone', role: 'all', title: 'HIRE SKY DRONE', cap: 8, speed: 12.0,
+  });
+
+  // LVL 12: L2 CACHE TOWER (Y = +16m)
+  addSpawner(12, -14, -8, 'num64', 10, 0.65, 'L2 64 · Turbo');
+  addSpawner(12, -14,  8, 'byte',  8,  0.95, 'L2 255 Byte');
+  addShipDock(12, 13, -9, 'plane');
+  addMachine({
+    id: 'mux12', islandId: 12, type: 'mux', ox: -3, oz: -4, cost: 4800, visible: true,
+    title: 'CACHE PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD CACHE PACKER',
+    inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
+    inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
+  });
+  addMachine({
+    id: 'kb12', islandId: 12, type: 'kb', ox: 6, oz: 6, cost: 7200, visible: true,
+    title: 'L2 KB ASSEMBLER', sub: '255 + 255 → 1KB', padTitle: 'BUILD L2 KB ASSEMBLER',
+    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
+    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0xa855f7,
+  });
+  addBotHire({
+    id: 'drone12', islandId: 12, ox: -4, oz: 10, cost: 5800, visible: true,
+    vehicle: 'drone', role: 'all', title: 'HIRE L2 DRONE', cap: 10, speed: 13.0,
+  });
+  addBotHire({
+    id: 'fork12', islandId: 12, ox: 3, oz: -10, cost: 6400, visible: true,
+    vehicle: 'forklift', role: 'all', title: 'HIRE L2 FORKLIFT', cap: 10, speed: 10.5,
+  });
+
+  // LVL 13: QUANTUM SPIRE (Y = +20m)
+  addSpawner(13, -16, -9, 'byte',  10, 0.75, 'Quantum 255');
+  addSpawner(13, -16,  9, 'byte',  10, 0.75, 'Quantum 255');
+  addSpawner(13, -16,  0, 'num64', 10, 0.60, 'Quantum 64');
+  addShipDock(13, 15, -10, 'plane');
+  addMachine({
+    id: 'mux13', islandId: 13, type: 'mux', ox: -4, oz: 0, cost: 6500, visible: true,
+    title: 'APEX PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD APEX PACKER',
+    inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
+    inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
+  });
+  addMachine({
+    id: 'kb13a', islandId: 13, type: 'kb', ox: 6, oz: -7, cost: 9500, visible: true,
+    title: 'QUANTUM KB FORGE A', sub: '255 + 255 → 1KB', padTitle: 'BUILD QUANTUM FORGE A',
+    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
+    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0xfbbf24,
+  });
+  addMachine({
+    id: 'kb13b', islandId: 13, type: 'kb', ox: 6, oz: 8, cost: 9500, visible: true,
+    title: 'QUANTUM KB FORGE B', sub: '255 + 255 → 1KB', padTitle: 'BUILD QUANTUM FORGE B',
+    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
+    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0x38bdf8,
+  });
+  addBotHire({
+    id: 'drone13a', islandId: 13, ox: -4, oz: -11, cost: 8000, visible: true,
+    vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE A', cap: 12, speed: 14.5,
+  });
+  addBotHire({
+    id: 'drone13b', islandId: 13, ox: -4, oz: 11, cost: 8000, visible: true,
+    vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE B', cap: 12, speed: 14.5,
+  });
+  refreshDockLabels();
+
+  /* =========================================================================
+     CLICHÉ OVER-THE-TOP CHARACTER LEVEL-UPS (HALO, CAPE, PAULDRONS, AURA, CROWN)
+     ========================================================================= */
+  const CLICHE_TITLES = [
+    'INTERN BOT', 'APPRENTICE COG', 'TURBO WRENCHLORD', 'NEON CYBER-KNIGHT',
+    'HYPER-OVERCLOCKED WARLORD', 'SUPER SAIYAN SILICON', 'GALACTIC BYTE EMPEROR',
+    'ASCENDED QUANTUM GOD-EMPEROR',
+  ];
+  const levelupBannerEl = document.getElementById('levelup-banner');
+  const levelupTitleEl = document.getElementById('levelup-title');
+  const levelupSubEl = document.getElementById('levelup-sub');
+  let levelupHideTimer = null;
+
+  const clicheGroup = new THREE.Group();
+  player.char.root.add(clicheGroup);
+  const goldGlowMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 0.9, metalness: 0.7, roughness: 0.2 });
+  const plasmaCapeMat = new THREE.MeshStandardMaterial({ color: 0xec4899, emissive: 0xd946ef, emissiveIntensity: 0.8, side: THREE.DoubleSide, roughness: 0.3 });
+  const auraRingMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+
+  const clicheHalo = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.06, 8, 24), goldGlowMat);
+  clicheHalo.rotation.x = Math.PI / 2;
+  clicheHalo.position.set(0, 2.35, 0);
+  clicheGroup.add(clicheHalo);
+
+  const clicheCape = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 1.35), plasmaCapeMat);
+  clicheCape.position.set(0, 1.05, -0.58);
+  clicheCape.rotation.x = 0.28;
+  clicheGroup.add(clicheCape);
+
+  const clichePauldrons = new THREE.Group();
+  [-0.68, 0.68].forEach((sx) => {
+    const p = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.62, 6), goldGlowMat);
+    p.position.set(sx, 1.55, 0);
+    p.rotation.z = sx < 0 ? 0.55 : -0.55;
+    clichePauldrons.add(p);
+  });
+  clicheGroup.add(clichePauldrons);
+
+  const clicheAura = new THREE.Group();
+  const aura1 = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.05, 8, 28), auraRingMat);
+  const aura2 = new THREE.Mesh(new THREE.TorusGeometry(1.22, 0.04, 8, 28), goldGlowMat);
+  aura1.position.y = 1.1; aura2.position.y = 1.1;
+  clicheAura.add(aura1, aura2);
+  clicheGroup.add(clicheAura);
+
+  const clicheCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.26, 0.34, 6), goldGlowMat);
+  clicheCrown.position.set(0, 2.08, 0);
+  clicheGroup.add(clicheCrown);
+
+  const shockwaveRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.6, 1.1, 32),
+    new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0, side: THREE.DoubleSide })
+  );
+  shockwaveRing.rotation.x = -Math.PI / 2;
+  shockwaveRing.visible = false;
+  scene.add(shockwaveRing);
+  let shockwaveT = 0;
+
+  function getRobotTotalLevel() {
+    if (!personalBank || !personalBank.robot) return 1;
+    return 1 + Object.values(personalBank.robot).reduce((a, b) => a + b, 0);
+  }
+
+  function applyRobotClicheVisuals() {
+    const lv = getRobotTotalLevel();
+    clicheHalo.visible = lv >= 2;
+    clicheCape.visible = lv >= 4;
+    clichePauldrons.visible = lv >= 7;
+    clicheAura.visible = lv >= 10;
+    clicheCrown.visible = lv >= 14;
+  }
+  applyRobotClicheVisuals();
+
+  function triggerClicheLevelUp(upgName, newUpgLv) {
+    applyRobotClicheVisuals();
+    const totalLv = getRobotTotalLevel();
+    const titleIdx = Math.min(CLICHE_TITLES.length - 1, Math.floor((totalLv - 1) / 2));
+    const clicheTitle = CLICHE_TITLES[titleIdx];
+    if (levelupBannerEl && levelupTitleEl && levelupSubEl) {
+      levelupTitleEl.textContent = `⚡ ULTRA LEVEL UP! LVL ${totalLv} ⚡`;
+      levelupSubEl.textContent = `${clicheTitle} · ${upgName} LV ${newUpgLv}!`;
+      levelupBannerEl.hidden = false;
+      if (levelupHideTimer) clearTimeout(levelupHideTimer);
+      levelupHideTimer = setTimeout(() => { levelupBannerEl.hidden = true; }, 2900);
+    }
+    shockwaveT = 0.001;
+    shockwaveRing.visible = true;
+    shockwaveRing.position.set(player.pos.x, (player.pos.y || 0) + 0.15, player.pos.z);
+    sfxUnlock();
+    setTimeout(() => sfxGateOk(player.pos), 140);
+    spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.6, player.pos.z), `★ ${clicheTitle} (LVL ${totalLv}) ★`, '#fde047');
+  }
+
+  /* =========================================================================
+     AMONG US EMERGENCY MEETING + DRONE PENAL LABOR PUNISHMENT
+     ========================================================================= */
+  var dronePenalty = {
+    active: false,
+    debt: 0,
+    t: 0.5,
+    posA: new THREE.Vector3(0, 0, 0),
+    posB: new THREE.Vector3(0, 0, 0),
+    droneGroup: null,
+    railLine: null,
+  };
+  const dronePenaltyBarEl = document.getElementById('drone-penalty-bar');
+  const dronePenaltyTextEl = document.getElementById('drone-penalty-text');
+  const btnDronePay = document.getElementById('btn-drone-pay');
+
+  function ensureDronePenaltyMeshes() {
+    if (!dronePenalty.droneGroup) {
+      const dg = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.45, 1.4),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 0.55, roughness: 0.35 })
+      );
+      dg.add(body);
+      const rotorMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+      dg.userData.rotors = [];
+      [[-0.85, -0.85], [0.85, -0.85], [-0.85, 0.85], [0.85, 0.85]].forEach(([rx, rz]) => {
+        const rot = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.14), rotorMat);
+        rot.position.set(rx, 0.32, rz);
+        dg.add(rot);
+        dg.userData.rotors.push(rot);
+      });
+      dg.visible = false;
+      scene.add(dg);
+      dronePenalty.droneGroup = dg;
+    }
+    if (!dronePenalty.railLine) {
+      const rMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.75 });
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1, 0.12, 0.35), rMat);
+      rail.visible = false;
+      scene.add(rail);
+      dronePenalty.railLine = rail;
+    }
+  }
+
+  function updateDronePenaltyHUD() {
+    if (!dronePenaltyBarEl || !dronePenaltyTextEl) return;
+    dronePenaltyBarEl.hidden = !dronePenalty.active;
+    if (dronePenalty.active) {
+      dronePenaltyTextEl.textContent = `⛓️ DRONE PENALTY: Shuttle back & forth to work off $${dronePenalty.debt.toLocaleString()} debt OR clear a jam!`;
+      if (btnDronePay) {
+        btnDronePay.textContent = `💸 Pay Debt (🐷 $${dronePenalty.debt.toLocaleString()})`;
+        btnDronePay.disabled = personalBank.piggy < dronePenalty.debt;
+      }
+    }
+  }
+
+  function startDronePenalty(debtAmount = 1500) {
+    ensureDronePenaltyMeshes();
+    const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+    const sp = spawners.find((s) => s.islandId === curIsl.id) || spawners[0];
+    const dk = shipDocks.find((d) => d.islandId === curIsl.id) || shipDocks[0];
+    dronePenalty.posA.set(sp ? sp.trayPos.x : curIsl.cx - 6, curIsl.y || 0, sp ? sp.trayPos.z : curIsl.cz);
+    dronePenalty.posB.set(dk ? dk.dropPos.x : curIsl.cx + 6, curIsl.y || 0, dk ? dk.dropPos.z : curIsl.cz);
+    dronePenalty.t = 0.5;
+    dronePenalty.debt = Math.max(600, Math.round(debtAmount));
+    dronePenalty.active = true;
+    player.char.root.visible = false;
+    dronePenalty.droneGroup.visible = true;
+    const dx = dronePenalty.posB.x - dronePenalty.posA.x;
+    const dz = dronePenalty.posB.z - dronePenalty.posA.z;
+    const len = Math.max(1, Math.hypot(dx, dz));
+    dronePenalty.railLine.scale.set(len, 1, 1);
+    dronePenalty.railLine.position.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, (curIsl.y || 0) + 0.08, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
+    dronePenalty.railLine.rotation.y = Math.atan2(-dz, dx);
+    dronePenalty.railLine.visible = true;
+    player.pos.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, (curIsl.y || 0) + 0.9, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
+    updateDronePenaltyHUD();
+    spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 2.6, player.pos.z), '⛓️ SENTENCED TO DRONE DUTY! Shuttle cargo or clear a jam!', '#f97316');
+  }
+
+  function releaseDronePenalty(reason = 'Debt paid!') {
+    if (!dronePenalty.active) return;
+    dronePenalty.active = false;
+    dronePenalty.debt = 0;
+    player.char.root.visible = true;
+    player.pos.y = getGroundHeight(player.pos.x, player.pos.z);
+    if (dronePenalty.droneGroup) dronePenalty.droneGroup.visible = false;
+    if (dronePenalty.railLine) dronePenalty.railLine.visible = false;
+    updateDronePenaltyHUD();
+    sfxUnlock();
+    spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.2, player.pos.z), `✓ PAROLE GRANTED! (${reason})`, '#34d399');
+  }
+
+  function creditDronePenaltyWork(amount) {
+    if (!dronePenalty.active) return;
+    dronePenalty.debt = Math.max(0, dronePenalty.debt - amount);
+    updateDronePenaltyHUD();
+    if (dronePenalty.debt <= 0) releaseDronePenalty('Worked off full debt!');
+  }
+
+  if (btnDronePay) {
+    btnDronePay.addEventListener('click', () => {
+      if (!dronePenalty.active || personalBank.piggy < dronePenalty.debt) return;
+      const paid = dronePenalty.debt;
+      personalBank.piggy -= paid;
+      state.cash += paid;
+      savePersonalBank();
+      updatePersonalBankHUD();
+      updateHUD();
+      releaseDronePenalty(`Paid 🐷 $${paid.toLocaleString()} fine to Shared Bank!`);
+    });
+  }
+
+  // Emergency Meeting & Voting Modal
+  const btnMeeting = document.getElementById('btn-meeting');
+  const meetingBackdrop = document.getElementById('meeting-backdrop');
+  const meetingTimerEl = document.getElementById('meeting-timer');
+  const meetingCluesEl = document.getElementById('meeting-clues');
+  const meetingVerdictEl = document.getElementById('meeting-verdict');
+  const meetingSuspectsEl = document.getElementById('meeting-suspects');
+  const btnMeetingSkip = document.getElementById('btn-meeting-skip');
+  const btnCloseMeeting = document.getElementById('btn-close-meeting');
+
+  const meetingState = {
+    open: false,
+    timeLeft: 0,
+    votes: {}, // voterId -> targetId ('SKIP' or playerId)
+    myVoted: false,
+    resolved: false,
+  };
+
+  function getMeetingSuspects() {
+    if (coop.room && Array.isArray(coop.room.players) && coop.room.players.length > 0) {
+      return coop.room.players.map((pl) => ({ id: pl.id, name: pl.name + (pl.id === coop.playerId ? ' (You)' : '') }));
+    }
+    return [
+      { id: 'local', name: 'You (Builder)' },
+      { id: 'bot_sparky', name: 'Bot Sparky (Suspicious)' },
+      { id: 'bot_clank', name: 'Bot Clank' },
+    ];
+  }
+
+  function renderMeetingModal() {
+    if (!meetingSuspectsEl || !meetingCluesEl) return;
+    const broken = machines.filter((m) => m.unlocked && m.malfunction);
+    meetingCluesEl.textContent = broken.length > 0
+      ? `🔍 CLUES: ${broken.map((m) => `${(m.label && m.label.tNode && m.label.tNode.textContent) || m.id} (${ISLANDS[m.islandId] ? ISLANDS[m.islandId].name : ''}: ${m.malfunctionReason || 'fault'})`).join(' · ')}`
+      : '🔍 No active sabotage right now — vote if you caught someone acting sus, or Skip.';
+
+    const tally = {};
+    Object.values(meetingState.votes).forEach((tid) => { tally[tid] = (tally[tid] || 0) + 1; });
+
+    meetingSuspectsEl.replaceChildren();
+    getMeetingSuspects().forEach((s) => {
+      const row = document.createElement('div');
+      row.className = 'meeting-row';
+      const lbl = document.createElement('span');
+      lbl.textContent = `🤖 ${s.name}${tally[s.id] ? ` — 🗳️ ${tally[s.id]} vote${tally[s.id] > 1 ? 's' : ''}` : ''}`;
+      const vBtn = document.createElement('button');
+      vBtn.type = 'button';
+      vBtn.className = 'hud-btn accent';
+      vBtn.disabled = meetingState.myVoted || meetingState.resolved;
+      vBtn.textContent = 'Vote Suspect';
+      vBtn.addEventListener('click', () => castMeetingVote(s.id));
+      row.append(lbl, vBtn);
+      meetingSuspectsEl.appendChild(row);
+    });
+    if (btnMeetingSkip) btnMeetingSkip.disabled = meetingState.myVoted || meetingState.resolved;
+  }
+
+  function openEmergencyMeeting(callerName = 'Builder', clues = '', fromRemote = false) {
+    if (meetingState.open) return;
+    meetingState.open = true;
+    meetingState.timeLeft = 22;
+    meetingState.votes = {};
+    meetingState.myVoted = false;
+    meetingState.resolved = false;
+    if (meetingVerdictEl) { meetingVerdictEl.hidden = true; meetingVerdictEl.textContent = ''; }
+    if (meetingBackdrop) meetingBackdrop.classList.add('open');
+    renderMeetingModal();
+    sfxFoghorn();
+    if (!fromRemote && coop.room && coop.connected) {
+      coopSend({ kind: 'meeting_start', caller: callerName, clues });
+    }
+  }
+
+  function recordMeetingVote(voterId, targetId) {
+    if (!meetingState.open || meetingState.resolved) return;
+    meetingState.votes[voterId] = targetId;
+    renderMeetingModal();
+    const totalVoters = (coop.room && Array.isArray(coop.room.players) && coop.room.players.length > 0) ? coop.room.players.length : 1;
+    if (Object.keys(meetingState.votes).length >= totalVoters) {
+      resolveEmergencyMeeting();
+    }
+  }
+
+  function castMeetingVote(targetId) {
+    if (meetingState.myVoted || meetingState.resolved) return;
+    meetingState.myVoted = true;
+    const myId = coop.playerId || 'local';
+    if (coop.room && coop.connected) {
+      coopSend({ kind: 'meeting_vote', voterId: myId, targetId });
+    }
+    recordMeetingVote(myId, targetId);
+  }
+
+  function resolveEmergencyMeeting() {
+    if (meetingState.resolved) return;
+    meetingState.resolved = true;
+    const counts = {};
+    Object.values(meetingState.votes).forEach((t) => { counts[t] = (counts[t] || 0) + 1; });
+    let topId = 'SKIP', topC = 0, tie = false;
+    Object.entries(counts).forEach(([id, c]) => {
+      if (c > topC) { topId = id; topC = c; tie = false; }
+      else if (c === topC) { tie = true; }
+    });
+    const myId = coop.playerId || 'local';
+    let msg = '⏭️ Vote skipped / tied — nobody sentenced to Drone Duty.';
+    if (!tie && topId !== 'SKIP' && topC > 0) {
+      const suspect = getMeetingSuspects().find((s) => s.id === topId);
+      const sName = suspect ? suspect.name : topId;
+      if (topId === myId && personalBank.sabotages > 0) {
+        msg = `🚨 MOLE BUSTED! ${sName} was caught and sentenced to DRONE PENALTY ($1,500 debt)!`;
+        setTimeout(() => {
+          if (meetingBackdrop) meetingBackdrop.classList.remove('open');
+          meetingState.open = false;
+          startDronePenalty(1500);
+        }, 1600);
+      } else if (topId === myId) {
+        msg = `⛓️ ${sName} was voted out — sentenced to DRONE PENALTY ($900 debt)!`;
+        setTimeout(() => {
+          if (meetingBackdrop) meetingBackdrop.classList.remove('open');
+          meetingState.open = false;
+          startDronePenalty(900);
+        }, 1600);
+      } else {
+        msg = `🚨 ${sName} was voted out and put on Drone Duty!`;
+      }
+    }
+    if (meetingVerdictEl) {
+      meetingVerdictEl.textContent = msg;
+      meetingVerdictEl.hidden = false;
+    }
+    renderMeetingModal();
+  }
+
+  function updateClicheAndMeeting(dt) {
+    // Animate cliché over-the-top robot cosmetics
+    if (clicheHalo.visible) clicheHalo.rotation.z += dt * 2.5;
+    if (clicheCape.visible) clicheCape.rotation.x = 0.25 + Math.sin(performance.now() * 0.01) * 0.14;
+    if (clicheAura.visible) {
+      aura1.rotation.x += dt * 2.2; aura1.rotation.y += dt * 1.8;
+      aura2.rotation.y -= dt * 2.6; aura2.rotation.z += dt * 1.5;
+    }
+    if (shockwaveT > 0) {
+      shockwaveT += dt * 2.2;
+      const sc = 1 + shockwaveT * 7.5;
+      shockwaveRing.scale.set(sc, sc, 1);
+      shockwaveRing.material.opacity = Math.max(0, 1 - shockwaveT);
+      if (shockwaveT >= 1) { shockwaveT = 0; shockwaveRing.visible = false; }
+    }
+    // Animate Drone Penalty hover & rotors
+    if (dronePenalty.active && dronePenalty.droneGroup) {
+      dronePenalty.droneGroup.position.set(player.pos.x, player.pos.y + Math.sin(performance.now() * 0.008) * 0.15, player.pos.z);
+      dronePenalty.droneGroup.rotation.y = player.rotY;
+      dronePenalty.droneGroup.userData.rotors.forEach((r) => { r.rotation.y += dt * 28; });
+    }
+    // Pulse Meeting button when any machine is sabotaged
+    if (btnMeeting) {
+      const hasSab = machines.some((m) => m.unlocked && m.malfunction && m.malfunctionReason === 'sabotage');
+      btnMeeting.classList.toggle('alert', hasSab);
+    }
+    // Countdown Emergency Meeting timer
+    if (meetingState.open && !meetingState.resolved) {
+      meetingState.timeLeft -= dt;
+      if (meetingTimerEl) meetingTimerEl.textContent = `${Math.max(0, Math.ceil(meetingState.timeLeft))}s`;
+      if (meetingState.timeLeft <= 0) resolveEmergencyMeeting();
+    }
+  }
+
+  if (btnMeeting) btnMeeting.addEventListener('click', () => openEmergencyMeeting((coopNameIn && coopNameIn.value.trim()) || 'Builder'));
+  if (btnMeetingSkip) btnMeetingSkip.addEventListener('click', () => castMeetingVote('SKIP'));
+  if (btnCloseMeeting && meetingBackdrop) {
+    btnCloseMeeting.addEventListener('click', () => {
+      meetingBackdrop.classList.remove('open');
+      meetingState.open = false;
+    });
+  }
 
 })();
