@@ -7330,12 +7330,11 @@
       minZ = Math.min(minZ, isl.cz - isl.d * 0.5);
       maxZ = Math.max(maxZ, isl.cz + isl.d * 0.5);
     }
-    const pad = 10;
-    const scale = Math.min((W - pad * 2) / Math.max(1, maxX - minX), (H - pad * 2) / Math.max(1, maxZ - minZ));
-    const offX = (W - (maxX - minX) * scale) * 0.5;
-    const offY = (H - (maxZ - minZ) * scale) * 0.5;
-    const toX = (wx) => offX + (wx - minX) * scale;
-    const toY = (wz) => offY + (wz - minZ) * scale;
+    const padX = 10, padY = 8;
+    const scaleX = (W - padX * 2) / Math.max(1, maxX - minX);
+    const scaleY = (H - padY * 2) / Math.max(1, maxZ - minZ);
+    const toX = (wx) => padX + (wx - minX) * scaleX;
+    const toY = (wz) => padY + (wz - minZ) * scaleY;
 
     minimapCtx.clearRect(0, 0, W, H);
     const now = performance.now();
@@ -7360,8 +7359,8 @@
     for (const b of bridges) {
       if (!b || !b.open || !b.walkRect) continue;
       const bx = toX(b.walkRect.minX), by = toY(b.walkRect.minZ);
-      const bw = Math.max(2, (b.walkRect.maxX - b.walkRect.minX) * scale);
-      const bh = Math.max(2, (b.walkRect.maxZ - b.walkRect.minZ) * scale);
+      const bw = Math.max(2, (b.walkRect.maxX - b.walkRect.minX) * scaleX);
+      const bh = Math.max(2, (b.walkRect.maxZ - b.walkRect.minZ) * scaleY);
       minimapCtx.fillRect(bx, by, bw, bh);
     }
 
@@ -7370,8 +7369,8 @@
     for (const isl of ISLANDS) {
       const ix = toX(isl.cx - isl.w * 0.5);
       const iy = toY(isl.cz - isl.d * 0.5);
-      const iw = Math.max(6, isl.w * scale);
-      const ih = Math.max(6, isl.d * scale);
+      const iw = Math.max(10, isl.w * scaleX);
+      const ih = Math.max(8, isl.d * scaleY);
       minimapIslandRects.push({ id: isl.id, x: ix, y: iy, w: iw, h: ih });
       const hasErr = (errByIsland.get(isl.id) || 0) > 0;
       minimapCtx.save();
