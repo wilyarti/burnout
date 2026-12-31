@@ -5718,6 +5718,30 @@
       state.shipped[kind] = (state.shipped[kind] || 0) + 1;
       recordShippedCargo(kind, false);
       addCash(BIT_DEF[kind].value, popPos, false, fromRemote);
+      const veh = dock.model && dock.model.vehicle;
+      if (veh && veh.state === 'docked') {
+        const ci = veh.cargoMeshes.length;
+        const col = ci % veh.cols;
+        const row = Math.floor(ci / veh.cols) % veh.rows;
+        const layer = Math.floor(ci / (veh.cols * veh.rows));
+        const cm = createBitMesh(kind);
+        cm.scale.multiplyScalar(0.75);
+        cm.position.set(
+          veh.bayBase.x + (col - (veh.cols - 1) / 2) * veh.slotStep,
+          veh.bayBase.y + layer * 0.62,
+          veh.bayBase.z + (row - (veh.rows - 1) / 2) * veh.slotStep
+        );
+        veh.cargoBay.add(cm);
+        veh.cargoMeshes.push(cm);
+        const fullCap = Math.max(4, Math.min(10, (veh.cols || 2) * (veh.rows || 2) * 2));
+        if (veh.cargoMeshes.length >= fullCap) {
+          veh.state = 'departing';
+          veh.animT = 0;
+          sfxLaunch(dock.pos);
+          spawnFloatText(new THREE.Vector3(dock.pos.x, (dock.pos.y || 0) + 3.6, dock.pos.z + 3.5), `${VEHICLE_LABELS[dock.vehicleType] || 'CARGO'} DEPARTING!`, '#38bdf8');
+          refreshDockLabels();
+        }
+      }
       refreshSkillPadLabels();
     } else {
       recordShippedCargo(kind, true);
@@ -14019,8 +14043,8 @@
         faultedCount++;
         faultedByIsland.add(m.islandId);
         if (!firstFaulted) firstFaulted = m;
-        const baseDrain = 18 + (m.islandId || 0) * 24;
-        const reasonMult = m.malfunctionReason === 'sabotage' ? 1.35 : 1.0;
+        const baseDrain = 75 + (m.islandId || 0) * 95;
+        const reasonMult = m.malfunctionReason === 'sabotage' ? 1.5 : 1.0;
         faultDrainPerSec += baseDrain * reasonMult;
       }
     }
@@ -14072,8 +14096,8 @@
         const nextCash = Math.max(floor, state.cash + delta);
         if (nextCash !== state.cash) {
           state.cash = nextCash;
-          if (typeof cashValEl !== 'undefined' && cashValEl) {
-            cashValEl.textContent = Math.floor(state.cash).toLocaleString();
+          if (typeof cashEl !== 'undefined' && cashEl) {
+            cashEl.textContent = Math.floor(state.cash).toLocaleString();
           }
         }
       }
