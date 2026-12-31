@@ -5,7 +5,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  height: clamp(320px, 52dvh, 520px);
+  height: clamp(460px, 68dvh, 660px);
   min-height: 0;
   max-height: none;
   padding: 10px 12px 12px;
@@ -14,7 +14,7 @@
 
 @media (hover: hover) and (pointer: fine) and (min-width: 769px) {
   #ab-stage.ab-stage {
-    height: clamp(460px, 66vh, 720px);
+    height: clamp(540px, 72vh, 760px);
   }
 }
 
@@ -406,4 +406,61 @@
   .ab-bead {
     height: clamp(20px, 6.2dvh, 30px);
   }
+}
+
+/* Live Synthwave Arcade Battle Arena above the Abacus */
+.ab-arena-wrap {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 170px;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid rgba(24, 230, 255, 0.28);
+  background: radial-gradient(ellipse at 50% 100%, rgba(176, 92, 255, 0.22) 0%, rgba(9, 7, 26, 0.96) 72%);
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.65);
+}
+
+.ab-arena {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ab-arena-hud {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.ab-arena-hud .ab-prompt-main {
+  background: rgba(10, 8, 28, 0.72);
+  border: 1px solid rgba(140, 165, 255, 0.24);
+  border-radius: 999px;
+  padding: 2px 12px;
+  backdrop-filter: blur(4px);
+}
+
+.ab-arena-hud .ab-prompt-val {
+  font-size: clamp(18px, 2.8vw, 26px);
+}
+
+.ab-frame-wrap {
+  flex: 0 0 auto;
+  height: clamp(220px, 34dvh, 290px);
+}
+
+.ab-frame {
+  height: 100%;
+}
+
+.ab-bead {
+  height: clamp(24px, 4.4vh, 34px);
 }
