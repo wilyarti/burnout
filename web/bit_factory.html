@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.472">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.474">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.472"></script>
+  <script defer src="bit_factory.js?v=20261231.474"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -20,7 +20,8 @@
       <div id="hud-top">
         <div class="hud-group">
           <a class="hud-btn" id="btn-back-games" href="games.html?v=20261231.463">← Games</a>
-          <div class="pill pill-cash"><span>$</span><span id="cash-val">15</span></div>
+          <div class="pill pill-cash" title="Shared Factory Bank"><span>$</span><span id="cash-val">15</span></div>
+          <button id="btn-piggy-bank" class="pill pill-piggy" type="button" title="Personal Piggy Bank (Yours alone — spend on Robot Level-Ups!)"><span>🐷 $</span><span id="piggy-val">0</span></button>
           <div class="pill pill-stack"><span>STACK</span><span id="stack-val">0 / 6</span></div>
           <button id="btn-stages" class="pill pill-level" type="button">
             <span id="stage-badge">LVL 1</span>
@@ -29,6 +30,7 @@
           </button>
         </div>
         <div class="hud-group">
+          <button id="btn-equip" class="hud-btn equip-btn" type="button" title="Machine Upgrade Tree, Overclocking, Mods &amp; Mole Ops">🔧 Equipment</button>
           <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
           <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🏗️ BUILD MODE</button>
           <button id="trophy-pill" class="hud-btn trophy-btn" type="button" hidden>🏆 MASTER</button>
@@ -59,6 +61,11 @@
     </div>
 
     <div id="hint-pill">Drag anywhere or use WASD to run</div>
+    <div id="mole-banner" class="mole-banner" hidden>
+      <span id="mole-banner-text">🕵️ Covert Offer Available</span>
+      <button id="btn-mole-banner-open" class="hud-btn mole-open-btn" type="button">Open Ops</button>
+    </div>
+    <button id="btn-mole-sabotage" class="mole-action-btn" type="button" hidden>🕵️ SABOTAGE [X]</button>
 
     <div id="factory-minimap-wrap" title="Click any unlocked island to jump there · Red glow = clogged machine">
       <div id="minimap-head">
@@ -178,6 +185,36 @@
           </div>
           <div class="coop-section-head"><span>TEAMMATES IN FACTORY</span></div>
           <div id="coop-players-list" class="coop-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Equipment Upgrade Tree, Personal Piggy Bank & Mole Ops Modal -->
+    <div id="equip-backdrop" class="modal-overlay">
+      <div class="modal-card equip-card">
+        <div class="modal-head">
+          <h2>🔧 Factory Equipment &amp; Mole Ops</h2>
+          <button id="btn-close-equip" class="hud-btn" type="button">Close</button>
+        </div>
+        <div class="equip-banks">
+          <div class="equip-bank-pill shared"><span>🏭 Shared Factory Bank</span><strong id="equip-shared-cash">$0</strong></div>
+          <div class="equip-bank-pill personal"><span>🐷 Personal Piggy Bank</span><strong id="equip-piggy-cash">$0</strong></div>
+        </div>
+        <div class="equip-tabs">
+          <button id="tab-equip-tree" class="equip-tab active" type="button">🌳 Upgrade Tree</button>
+          <button id="tab-equip-robot" class="equip-tab" type="button">🐷 Robot Level-Up</button>
+          <button id="tab-equip-mole" class="equip-tab" type="button">🕵️ Mole Ops</button>
+        </div>
+        <div id="panel-equip-tree" class="equip-panel">
+          <div id="equip-machine-chips" class="equip-chips"></div>
+          <div id="equip-machine-detail" class="equip-detail"></div>
+        </div>
+        <div id="panel-equip-robot" class="equip-panel" hidden>
+          <div id="equip-robot-head" class="equip-sub-banner"></div>
+          <div id="equip-robot-list" class="equip-grid"></div>
+        </div>
+        <div id="panel-equip-mole" class="equip-panel" hidden>
+          <div id="equip-mole-body" class="equip-detail"></div>
         </div>
       </div>
     </div>

@@ -2524,7 +2524,8 @@
   function activeCapacity() {
     if (titan.piloted) return 24;
     if (stacker.piloted) return 1;
-    return mech.piloted ? Math.max(16, state.capacity * 3) : state.capacity;
+    const pBonus = (typeof personalBank !== 'undefined' && personalBank.robot) ? (personalBank.robot.stack * 2) : 0;
+    return mech.piloted ? Math.max(16, (state.capacity + pBonus) * 3) : (state.capacity + pBonus);
   }
 
   function boardMech() {
@@ -3159,17 +3160,17 @@
   });
 
   const UPGRADE_TIERS = [
-    { cost: 65,   reqShip: { kinds: ['not1'], qty: 2, label: '1* (!0)' } },
-    { cost: 170,  reqShip: { kinds: ['and1'], qty: 3, label: '1& (1&1)' } },
-    { cost: 480,  reqShip: { kinds: ['num4'], qty: 3, label: '4 (100₂)' } },
-    { cost: 1450, reqShip: { kinds: ['mux0', 'mux1'], qty: 3, label: 'MUX M0/M1' } },
-    { cost: 4800, reqShip: { kinds: ['byte'], qty: 3, label: '255 (0xFF)' } },
-    { cost: 9500, reqShip: { kinds: ['vec4'], qty: 2, label: 'VEC4 (SIMD)' } },
+    { cost: 65,   reqShip: { kinds: ['not1'], qty: 2, label: 'Mint 1 (NOT Gate)' } },
+    { cost: 170,  reqShip: { kinds: ['and1'], qty: 3, label: 'Yellow 1 (AND Press)' } },
+    { cost: 480,  reqShip: { kinds: ['num4'], qty: 3, label: 'Pink 4 (Shifter)' } },
+    { cost: 1450, reqShip: { kinds: ['mux0', 'mux1'], qty: 3, label: 'Sky/Rose 128 (MUX)' } },
+    { cost: 4800, reqShip: { kinds: ['byte'], qty: 3, label: 'Rainbow 255 Byte' } },
+    { cost: 9500, reqShip: { kinds: ['vec4'], qty: 2, label: 'Prismatic 4096 (SIMD)' } },
   ];
   const SPAWNER_TIERS = [
-    { cost: 120,  reqShip: { kinds: ['xor1'], qty: 2, label: '1^ (1^0)' } },
-    { cost: 420,  reqShip: { kinds: ['num8'], qty: 3, label: '8 (1000₂)' } },
-    { cost: 1600, reqShip: { kinds: ['byte'], qty: 2, label: '255 (0xFF)' } },
+    { cost: 120,  reqShip: { kinds: ['xor1'], qty: 2, label: 'Violet 1 (XOR Forge)' } },
+    { cost: 420,  reqShip: { kinds: ['num8'], qty: 3, label: 'Purple 8 (Shifter)' } },
+    { cost: 1600, reqShip: { kinds: ['byte'], qty: 2, label: 'Rainbow 255 Byte' } },
   ];
 
   addPad({
@@ -5420,7 +5421,8 @@
     state.comboCount = Math.min(8, state.comboCount + 1);
     state.comboTimer = 2.2;
     const comboMult = 1 + (state.comboCount >= 3 ? (state.comboCount - 2) * 0.08 : 0);
-    const earned = Math.max(1, Math.round(rawAmount * globalMult() * comboMult));
+    const goldMult = (typeof getGoldContactsBonus === 'function') ? (1 + getGoldContactsBonus()) : 1;
+    const earned = Math.max(1, Math.round(rawAmount * globalMult() * comboMult * goldMult));
     const nearPlayer = worldPos && player && player.pos && dist2D(worldPos, player.pos) < 26;
     if (nearPlayer && cashBundles.length < 36) {
       spawnCashPileBundle(worldPos, earned);
@@ -6148,7 +6150,8 @@
     const cap = isPlayer ? activeCapacity() : actor.capacity;
     const isMech = isPlayer && (mech.piloted || titan.piloted || stacker.piloted);
     const grabBatch = (isPlayer && titan.piloted) ? 4 : (isPlayer && stacker.piloted) ? 1 : isMech ? 4 : actor.vehicle === 'forklift' ? 2 : 1;
-    const reachBonus = (isPlayer && (titan.piloted || stacker.piloted)) ? 2.1 : isMech ? 0.65 : 0;
+    const pMag = (isPlayer && typeof personalBank !== 'undefined' && personalBank.robot) ? (personalBank.robot.magnet * 0.35) : 0;
+    const reachBonus = ((isPlayer && (titan.piloted || stacker.piloted)) ? 2.1 : isMech ? 0.65 : 0) + pMag;
 
     if (isPlayer) {
       actor.pickupCooldown = Math.max(0, actor.pickupCooldown - dt);
@@ -6959,19 +6962,34 @@
       if (!m.unlocked) return;
       animatePopIn(m.model, dt);
 
-      // Clog / Malfunction detection & red pulsing 3D warning ring (won't clear until player removes blocks manually!)
+      // Equipment Upgrade Tree, Overclocking, Thermal Wear & Intuitive Malfunctions
+      const effMaxOut = (typeof getMachineMaxOut === 'function') ? getMachineMaxOut(m) : m.maxOut;
+      const effSpeedMult = (typeof getMachineSpeedMult === 'function') ? getMachineSpeedMult(m) : 1.0;
+      const effDt = dt * effSpeedMult;
       if (m.type !== 'catapult' && m.type !== 'loop') {
         const hasWait = m.inPos
           ? (m.inQueue && m.inQueue.length > 0)
           : (m.type === 'mux' && m.id === 'mux4' ? (m.slotA !== null || m.slotB !== null) : (m.slotA !== null && m.slotB !== null));
         if (!m.malfunction) {
+          // Overclocking thermal wear check while actively running
+          const eq = (typeof getMachineEquip === 'function') ? getMachineEquip(m) : null;
+          if (eq && eq.ocMode > 0 && hasWait) {
+            const heatRate = [0, 0.007, 0.020, 0.050][eq.ocMode] * (eq.mods.cooler ? 0.25 : 1.0);
+            if (Math.random() < heatRate * dt) {
+              setMachineMalfunction(m, true, 'overheat');
+              sfxGateZero(m.pos);
+              spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '🔥 OVERHEATED! Stand here to cool & repair!', '#f97316');
+              return;
+            }
+          }
           if (!(coop.room && coop.connected)) {
-            if (m.outItems.length >= m.maxOut && hasWait) {
+            const clogLimit = (typeof getMachineClogTime === 'function') ? getMachineClogTime(m) : 4.0;
+            if (m.outItems.length >= effMaxOut && hasWait) {
               m.clogTimer = (m.clogTimer || 0) + dt;
-              if (m.clogTimer >= 4.0) {
-                setMachineMalfunction(m, true);
+              if (m.clogTimer >= clogLimit) {
+                setMachineMalfunction(m, true, 'clog');
                 sfxGateZero(m.pos);
-                spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '⚠ CLOGGED! CLEAR OUTPUT MANUALLY!', '#ef4444');
+                spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '⚠ OUTPUT FULL! Pick up 4 blocks to unclog!', '#ef4444');
               }
             } else {
               m.clogTimer = 0;
@@ -6984,12 +7002,41 @@
             const sc = 1.0 + pulse * 0.14;
             m.malfunctionRing.scale.set(sc, sc, 1);
           }
-          m.clogWarnT = (m.clogWarnT || 0) + dt;
-          if (m.clogWarnT >= 3.2) {
-            m.clogWarnT = 0;
-            spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '⚠ CLOGGED — REMOVE BLOCKS!', '#ef4444');
+          // Stand-to-repair for Overheat & Mole Sabotage malfunctions
+          if (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage') {
+            if (player && player.pos && dist2D(player.pos, m.pos) < 3.2) {
+              const repMult = (typeof personalBank !== 'undefined' && personalBank.robot) ? (1 + personalBank.robot.repair * 0.35) : 1;
+              m.repairProg = (m.repairProg || 0) + (dt * repMult) / 2.2;
+              if (m.label && m.label.sNode) {
+                m.label.sNode.textContent = `🔧 REPAIRING... ${Math.min(100, Math.round(m.repairProg * 100))}%`;
+              }
+              if (m.repairProg >= 1) {
+                m.repairProg = 0;
+                setMachineMalfunction(m, false);
+                sfxGateOk(m.pos);
+                if (typeof addPersonalPiggy === 'function') {
+                  addPersonalPiggy(250, 'repair');
+                }
+                spawnFloatText(new THREE.Vector3(m.pos.x, 3.0, m.pos.z), '✓ REPAIRED! (+🐷 $250 Personal Tip)', '#34d399');
+                if (coop.room && coop.connected) {
+                  coopSend({ kind: 'machine_repair', id: m.id, mtype: m.type });
+                }
+              }
+            } else if (m.repairProg > 0) {
+              m.repairProg = Math.max(0, m.repairProg - dt * 0.25);
+            }
           }
-          return; // Halted until cleared manually
+          m.clogWarnT = (m.clogWarnT || 0) + dt;
+          if (m.clogWarnT >= 3.6) {
+            m.clogWarnT = 0;
+            const warnTxt = m.malfunctionReason === 'sabotage'
+              ? '🕵️ SABOTAGED — Stand here 2s to repair!'
+              : m.malfunctionReason === 'overheat'
+                ? '🔥 OVERHEATED — Stand here 2s to cool!'
+                : '⚠ OUTPUT FULL — Pick up 4 blocks to unclog!';
+            spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), warnTxt, m.malfunctionReason === 'overheat' ? '#f97316' : '#ef4444');
+          }
+          return; // Halted until cleared/repaired
         }
       }
 
@@ -7007,8 +7054,8 @@
         m.model.rail1.material.color.setHex(m.muxSel === 1 ? m.model.inBColor : 0x475569);
       }
 
-      if (m.type === 'not' && m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
+      if (m.type === 'not' && m.inQueue.length > 0 && m.outItems.length < effMaxOut) {
+        m.procTimer += effDt;
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 10) * 0.22;
         if (m.procTimer >= 0.45) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
@@ -7021,8 +7068,8 @@
           sfxGateOk(m.pos);
           recordRule(b === 0 ? 'NOT_0' : 'NOT_1', new THREE.Vector3(m.pos.x, 2.3, m.pos.z), `NOT ${b} → ${b ? 0 : 1}`, '#34d399');
         }
-      } else if (m.type === 'and' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
+      } else if (m.type === 'and' && m.slotA !== null && m.slotB !== null && m.outItems.length < effMaxOut) {
+        m.procTimer += effDt;
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
@@ -7040,8 +7087,8 @@
           if (LOGIC_RULES.some((r) => r.id === rk)) recordRule(rk, new THREE.Vector3(m.pos.x, 2.4, m.pos.z), msg, res ? '#fde047' : '#f87171');
           else spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), msg, '#f87171');
         }
-      } else if (m.type === 'xor' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
+      } else if (m.type === 'xor' && m.slotA !== null && m.slotB !== null && m.outItems.length < effMaxOut) {
+        m.procTimer += effDt;
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
@@ -7057,8 +7104,8 @@
           const msg = res ? `${a} ^ ${b} = 1! (DIFFERENT!)` : `${a} ^ ${b} = 0 (SAME = 0!)`;
           recordRule(a !== b ? 'XOR_01' : 'XOR_11', new THREE.Vector3(m.pos.x, 2.4, m.pos.z), msg, res ? '#e9d5ff' : '#f87171');
         }
-      } else if (m.type === 'adder' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
+      } else if (m.type === 'adder' && m.slotA !== null && m.slotB !== null && m.outItems.length < effMaxOut) {
+        m.procTimer += effDt;
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 9) * 0.28;
         if (m.procTimer >= 0.5) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
@@ -7074,8 +7121,8 @@
           else { sfxGateZero(m.pos); spawnFloatText(new THREE.Vector3(m.pos.x, 2.4, m.pos.z), `${a} + ${b} = ${sum}`, '#cbd5e1'); }
         }
       } else if (m.type === 'shift') {
-        if (m.inQueue.length > 0 && m.outItems.length < m.maxOut) {
-          m.procTimer += dt;
+        if (m.inQueue.length > 0 && m.outItems.length < effMaxOut) {
+          m.procTimer += effDt;
           if (m.model.drum) m.model.drum.rotation.x += dt * 13;
           if (m.procTimer >= 0.48) {
             m.procTimer = 0;
@@ -7100,7 +7147,7 @@
           m.model.drum.rotation.x += dt * 0.9;
         }
       } else if (m.type === 'catapult' || m.type === 'loop') {
-        m.procTimer += dt;
+        m.procTimer += effDt;
         if (m.procTimer >= 0.78) {
           let pkgKind = null;
           const launchFrom = new THREE.Vector3(m.pos.x, 1.9, m.pos.z);
@@ -7163,8 +7210,8 @@
         const isBytePacker = m.outKind === 'byte';
         if (isBytePacker) {
           // Byte Packer MUX (LVL 5-7) requires BOTH High (A) and Low (B) lanes loaded with 64+!
-          if (m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-            m.procTimer += dt;
+          if (m.slotA !== null && m.slotB !== null && m.outItems.length < effMaxOut) {
+            m.procTimer += effDt;
             if (m.procTimer >= 0.54) {
               m.procTimer = 0;
               if (coop.room && coop.connected) return;
@@ -7185,8 +7232,8 @@
         } else {
           // 2:1 Lane-Select MUX (LVL 4): requires 16+ on the SELECTED lane (SEL=0 -> D0, SEL=1 -> D1)!
           const chosen = m.muxSel === 0 ? m.slotA : m.slotB;
-          if (chosen !== null && m.outItems.length < m.maxOut) {
-            m.procTimer += dt;
+          if (chosen !== null && m.outItems.length < effMaxOut) {
+            m.procTimer += effDt;
             if (m.procTimer >= 0.54) {
               m.procTimer = 0;
               if (coop.room && coop.connected) return;
@@ -7208,8 +7255,8 @@
             }
           }
         }
-      } else if (m.type === 'kb' && m.slotA !== null && m.slotB !== null && m.outItems.length < m.maxOut) {
-        m.procTimer += dt;
+      } else if (m.type === 'kb' && m.slotA !== null && m.slotB !== null && m.outItems.length < effMaxOut) {
+        m.procTimer += effDt;
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
         if (m.procTimer >= 0.6) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
@@ -7232,8 +7279,8 @@
         }
       } else if (m.type === 'simd') {
         const allLoaded = m.simdLanes.every((x) => x !== null);
-        if (allLoaded && m.outItems.length < m.maxOut) {
-          m.procTimer += dt;
+        if (allLoaded && m.outItems.length < effMaxOut) {
+          m.procTimer += effDt;
           m.model.lanePistons.forEach((p, idx) => {
             p.position.y = 1.95 - Math.sin(m.procTimer * 14 + idx * 0.4) * 0.35;
           });
@@ -7257,28 +7304,41 @@
   let lastTime = performance.now();
   let animId = null;
 
-  function setMachineMalfunction(m, isClogged) {
+  function setMachineMalfunction(m, isFault, reason = 'clog') {
     if (!m) return;
-    m.malfunction = !!isClogged;
+    m.malfunction = !!isFault;
     if (m.malfunction) {
+      m.malfunctionReason = reason || 'clog';
+      m.repairProg = 0;
+      const ringHex = m.malfunctionReason === 'overheat' ? 0xf97316 : m.malfunctionReason === 'sabotage' ? 0xe11d48 : 0xef4444;
       if (!m.malfunctionRing) {
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(1.35, 1.75, 28),
-          new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+          new THREE.MeshBasicMaterial({ color: ringHex, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
         );
         ring.rotation.x = -Math.PI / 2;
         ring.position.set(m.pos.x, 0.08, m.pos.z);
         scene.add(ring);
         m.malfunctionRing = ring;
+      } else {
+        m.malfunctionRing.material.color.setHex(ringHex);
       }
       m.malfunctionRing.visible = true;
       if (m.label && m.label.sNode) {
         if (m._origSubLabel == null) m._origSubLabel = m.label.sNode.textContent;
-        m.label.sNode.textContent = '⚠ CLOGGED — CLEAR MANUALLY!';
+        m.label.sNode.textContent = m.malfunctionReason === 'sabotage'
+          ? '🕵️ SABOTAGED — Stand here 2s to repair!'
+          : m.malfunctionReason === 'overheat'
+            ? '🔥 OVERHEATED — Stand here 2s to cool!'
+            : '⚠ OUTPUT FULL — Pick up 4 blocks to unclog!';
       }
-      if (m.label && m.label.el) m.label.el.style.borderColor = '#ef4444';
+      if (m.label && m.label.el) {
+        m.label.el.style.borderColor = m.malfunctionReason === 'overheat' ? '#f97316' : '#ef4444';
+      }
     } else {
       m.clogTimer = 0;
+      m.repairProg = 0;
+      m.malfunctionReason = '';
       if (m.malfunctionRing) m.malfunctionRing.visible = false;
       if (m.label && m.label.sNode && m._origSubLabel != null) {
         m.label.sNode.textContent = m._origSubLabel;
@@ -7487,7 +7547,8 @@
       if (!state.hasMoved) { state.hasMoved = true; hintPillEl.classList.add('hidden'); }
       const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
       const wx = (nx + ny) * 0.7071, wz = (ny - nx) * 0.7071;
-      const moveSpeed = state.speed * footCarrySpeedMult();
+      const pSpdMult = (typeof personalBank !== 'undefined' && personalBank.robot) ? (1 + personalBank.robot.speed * 0.10) : 1;
+      const moveSpeed = state.speed * footCarrySpeedMult() * pSpdMult;
       const prevX = player.pos.x, prevZ = player.pos.z;
       const tryX = prevX + wx * moveSpeed * dt;
       const tryZ = prevZ + wz * moveSpeed * dt;
@@ -7721,6 +7782,7 @@
     if (!mech.boarding) handleInteractions(player, true, dt);
     updateWobbleStack(player, dt);
     updateMachines(dt);
+    if (typeof updateMoleSystem === 'function') updateMoleSystem(dt);
     updateConveyors(dt);
     updateGantryCranes(dt);
     updateBots(dt);
@@ -10943,6 +11005,23 @@
         }
         break;
       }
+      case 'machine_sabotage': {
+        const m = machines.find((x) => x.id === msg.id);
+        if (m && m.unlocked) {
+          setMachineMalfunction(m, true, 'sabotage');
+          sfxGateZero(m.pos);
+          spawnFloatText(new THREE.Vector3(player.pos.x, 3.4, player.pos.z), '⚠ A MACHINE WAS SABOTAGED! Check Factory Map!', '#f43f5e');
+        }
+        break;
+      }
+      case 'machine_repair': {
+        const m = machines.find((x) => x.id === msg.id);
+        if (m) {
+          setMachineMalfunction(m, false);
+          sfxGateOk(m.pos);
+        }
+        break;
+      }
       case 'veh_anim': {
         if (msg.veh === 'loader' && reclaim.loader && !reclaim.loader.piloted) {
           if (msg.anim === 'scoop') reclaim.loader.scoopAnim = 1.0;
@@ -12186,4 +12265,588 @@
   initMemoryWarehouse();
 
   animId = requestAnimationFrame(tick);
+  /* =========================================================================
+     PERSONAL PIGGY BANK, MACHINE UPGRADE TREE, OVERCLOCKING, MODS & MOLE OPS
+     ========================================================================= */
+  const PERSONAL_BANK_KEY = 'bit_factory_personal_bank_v1';
+  const EQUIP_STORAGE_KEY = 'bit_factory_equip_v1';
+
+  const personalBank = {
+    piggy: 0,
+    totalEarned: 0,
+    sabotages: 0,
+    repairs: 0,
+    robot: { speed: 0, stack: 0, repair: 0, magnet: 0, stealth: 0 },
+  };
+  try {
+    const rawPB = localStorage.getItem(PERSONAL_BANK_KEY);
+    if (rawPB) {
+      const d = JSON.parse(rawPB);
+      if (d && typeof d === 'object') {
+        personalBank.piggy = Math.max(0, Number(d.piggy) || 0);
+        personalBank.totalEarned = Math.max(0, Number(d.totalEarned) || 0);
+        personalBank.sabotages = Math.max(0, Number(d.sabotages) || 0);
+        personalBank.repairs = Math.max(0, Number(d.repairs) || 0);
+        if (d.robot && typeof d.robot === 'object') {
+          Object.keys(personalBank.robot).forEach((k) => {
+            personalBank.robot[k] = Math.max(0, Math.min(10, Number(d.robot[k]) || 0));
+          });
+        }
+      }
+    }
+  } catch (_) {}
+
+  function savePersonalBank() {
+    try { localStorage.setItem(PERSONAL_BANK_KEY, JSON.stringify(personalBank)); } catch (_) {}
+  }
+
+  const piggyValEl = document.getElementById('piggy-val');
+  const equipSharedCashEl = document.getElementById('equip-shared-cash');
+  const equipPiggyCashEl = document.getElementById('equip-piggy-cash');
+
+  function updatePersonalBankHUD() {
+    if (piggyValEl) piggyValEl.textContent = Math.floor(personalBank.piggy).toLocaleString();
+    if (equipSharedCashEl) equipSharedCashEl.textContent = `$${Math.floor(state.cash).toLocaleString()}`;
+    if (equipPiggyCashEl) equipPiggyCashEl.textContent = `$${Math.floor(personalBank.piggy).toLocaleString()}`;
+  }
+
+  function addPersonalPiggy(amount, source = 'mole') {
+    const v = Math.max(0, Math.round(Number(amount) || 0));
+    if (v <= 0) return;
+    personalBank.piggy += v;
+    personalBank.totalEarned += v;
+    if (source === 'mole') personalBank.sabotages += 1;
+    else if (source === 'repair') personalBank.repairs += 1;
+    savePersonalBank();
+    updatePersonalBankHUD();
+  }
+
+  // Machine Equipment Upgrade Tree, Overclocking & Hardware Mods
+  const equipByMachine = {};
+  try {
+    const rawEq = localStorage.getItem(EQUIP_STORAGE_KEY);
+    if (rawEq) {
+      const parsed = JSON.parse(rawEq);
+      if (parsed && typeof parsed === 'object') Object.assign(equipByMachine, parsed);
+    }
+  } catch (_) {}
+
+  function saveEquipState() {
+    try { localStorage.setItem(EQUIP_STORAGE_KEY, JSON.stringify(equipByMachine)); } catch (_) {}
+  }
+
+  function getMachineEquip(m) {
+    const id = typeof m === 'string' ? m : (m && m.id);
+    if (!id) return { speedLv: 0, capLv: 0, ocMode: 0, mods: { cooler: false, autoPurge: false, goldContacts: false, tamperProof: false } };
+    if (!equipByMachine[id]) {
+      equipByMachine[id] = { speedLv: 0, capLv: 0, ocMode: 0, mods: { cooler: false, autoPurge: false, goldContacts: false, tamperProof: false } };
+    }
+    const e = equipByMachine[id];
+    if (!e.mods) e.mods = { cooler: false, autoPurge: false, goldContacts: false, tamperProof: false };
+    return e;
+  }
+
+  const OC_MODES = [
+    { label: '1.0× Safe',     mult: 1.0, risk: '0% heat' },
+    { label: '1.5× Turbo',    mult: 1.5, risk: 'Low heat' },
+    { label: '2.0× Extreme',  mult: 2.0, risk: 'Med heat' },
+    { label: '3.0× Meltdown', mult: 3.0, risk: 'High heat!' },
+  ];
+  const SPEED_TREE_NAMES = ['Stock Motor', 'Dual Feeder (+30%)', 'Turbo Actuator (+60%)', 'Hyper-Pipeline (+90%)'];
+  const CAP_TREE_NAMES   = ['Stock Tray', 'Extended Tray (+6 cap)', 'Anti-Clog Vibrator (+12 cap)', 'Auto-Clear Valve (+18 cap)'];
+  const MOD_DEFS = [
+    { key: 'cooler',       name: '❄️ Liquid N2 Cooler',     cost: 650,  desc: 'Cuts overclock overheat risk by 75%.' },
+    { key: 'autoPurge',    name: '🧲 Auto-Purge Filter',    cost: 800,  desc: 'Adds +8s extra buffer before output tray clogs.' },
+    { key: 'goldContacts', name: '💎 Gold-Plated Contacts', cost: 1200, desc: '+8% shared cash value on every shipped block.' },
+    { key: 'tamperProof',  name: '🛡️ Tamper-Proof Casing',  cost: 950,  desc: 'Blocks rival corporate Mole sabotage on this machine.' },
+  ];
+  const ROBOT_UPGRADES = [
+    { key: 'speed',   name: '🚀 Servo Boots',   base: 400, desc: '+10% personal movement speed per level.' },
+    { key: 'stack',   name: '📦 Mag-Spine',     base: 500, desc: '+2 personal carry stack slots per level.' },
+    { key: 'repair',  name: '🔧 Master Wrench', base: 350, desc: '+35% faster malfunction & sabotage repair speed.' },
+    { key: 'magnet',  name: '🧲 Vacuum Coil',   base: 450, desc: '+0.35m wider personal pickup & deposit reach.' },
+    { key: 'stealth', name: '🕵️ Ghost Cloak',   base: 600, desc: '+25% bigger personal Mole sabotage payouts.' },
+  ];
+
+  function getMachineSpeedMult(m) {
+    const eq = getMachineEquip(m);
+    const oc = OC_MODES[eq.ocMode] ? OC_MODES[eq.ocMode].mult : 1.0;
+    return (1 + eq.speedLv * 0.30) * oc;
+  }
+  function getMachineMaxOut(m) {
+    const eq = getMachineEquip(m);
+    return (m.maxOut || 16) + eq.capLv * 6;
+  }
+  function getMachineClogTime(m) {
+    const eq = getMachineEquip(m);
+    return 4.0 * (1 + eq.capLv * 0.45) + (eq.mods.autoPurge ? 8.0 : 0);
+  }
+  function getGoldContactsBonus() {
+    let n = 0;
+    Object.values(equipByMachine).forEach((e) => { if (e && e.mods && e.mods.goldContacts) n += 1; });
+    return Math.min(1.6, n * 0.08);
+  }
+
+  // Among Us–style Rival Corporate Mole System
+  const RIVAL_CORPS = ['NullCorp', 'BitBuster Inc.', 'GlitchWorks', 'Silicon Syndicate', 'ByteBandits'];
+  const mole = {
+    contract: null, // { corp, machineId, machineName, islandName, payout }
+    offerTimer: 18,
+    nearTarget: null,
+  };
+
+  const moleBannerEl = document.getElementById('mole-banner');
+  const moleBannerTextEl = document.getElementById('mole-banner-text');
+  const btnMoleBannerOpen = document.getElementById('btn-mole-banner-open');
+  const btnMoleSabotage = document.getElementById('btn-mole-sabotage');
+
+  function rollMoleContract(forceNotify = true) {
+    const candidates = machines.filter((m) => m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && !m.malfunction);
+    if (candidates.length === 0) {
+      mole.contract = null;
+      if (moleBannerEl) moleBannerEl.hidden = true;
+      return null;
+    }
+    const pick = candidates[Math.floor(Math.random() * candidates.length)];
+    const isl = ISLANDS[pick.islandId];
+    const corp = RIVAL_CORPS[Math.floor(Math.random() * RIVAL_CORPS.length)];
+    const basePay = 650 + (pick.islandId + 1) * 480;
+    const stealthMult = 1 + personalBank.robot.stealth * 0.25;
+    const payout = Math.round(basePay * stealthMult);
+    const mName = (pick.label && pick.label.tNode && pick.label.tNode.textContent) || pick.id.toUpperCase();
+    mole.contract = {
+      corp,
+      machineId: pick.id,
+      machineName: mName,
+      islandId: pick.islandId,
+      islandName: isl ? `${isl.badge} ${isl.name}` : 'FACTORY',
+      payout,
+    };
+    if (moleBannerEl && moleBannerTextEl) {
+      moleBannerTextEl.textContent = `🕵️ ${corp} Offer: Sabotage ${mName} (${mole.contract.islandName}) → 🐷 $${payout.toLocaleString()}`;
+      moleBannerEl.hidden = false;
+    }
+    if (forceNotify) {
+      spawnFloatText(new THREE.Vector3(player.pos.x, 3.3, player.pos.z), `🕵️ COVERT BOUNTY: ${corp} offers 🐷 $${payout.toLocaleString()}!`, '#fb7185');
+    }
+    return mole.contract;
+  }
+
+  function executeMoleSabotage() {
+    if (!mole.contract) return;
+    const m = machines.find((x) => x.id === mole.contract.machineId);
+    if (!m || !m.unlocked) { rollMoleContract(false); return; }
+    if (dist2D(player.pos, m.pos) > 4.6) {
+      spawnFloatText(new THREE.Vector3(player.pos.x, 2.5, player.pos.z), 'Move closer to target machine to sabotage!', '#fb7185');
+      return;
+    }
+    const eq = getMachineEquip(m);
+    if (eq.mods.tamperProof) {
+      sfxGateZero(m.pos);
+      spawnFloatText(new THREE.Vector3(m.pos.x, 3.0, m.pos.z), '🛡️ TAMPER-PROOF CASING BLOCKED SABOTAGE!', '#38bdf8');
+      return;
+    }
+    const pay = mole.contract.payout;
+    const corp = mole.contract.corp;
+    setMachineMalfunction(m, true, 'sabotage');
+    addPersonalPiggy(pay, 'mole');
+    sfxGateZero(m.pos);
+    spawnFloatText(new THREE.Vector3(player.pos.x, 3.4, player.pos.z), `🕵️ SABOTAGED! ${corp} wired 🐷 +$${pay.toLocaleString()} to your Piggy Bank!`, '#f472b6');
+    if (coop.room && coop.connected) {
+      coopSend({ kind: 'machine_sabotage', id: m.id, mtype: m.type });
+    }
+    mole.contract = null;
+    mole.offerTimer = 35;
+    if (moleBannerEl) moleBannerEl.hidden = true;
+    if (btnMoleSabotage) btnMoleSabotage.hidden = true;
+    if (equipBackdrop && equipBackdrop.classList.contains('open')) renderEquipModal();
+  }
+
+  function updateMoleSystem(dt) {
+    if (!mole.contract) {
+      mole.offerTimer -= dt;
+      if (mole.offerTimer <= 0) {
+        mole.offerTimer = 45;
+        rollMoleContract(true);
+      }
+      if (btnMoleSabotage) btnMoleSabotage.hidden = true;
+      return;
+    }
+    const target = machines.find((x) => x.id === mole.contract.machineId);
+    if (!target || !target.unlocked || target.malfunction) {
+      mole.contract = null;
+      mole.offerTimer = 18;
+      if (moleBannerEl) moleBannerEl.hidden = true;
+      if (btnMoleSabotage) btnMoleSabotage.hidden = true;
+      return;
+    }
+    const near = player && player.pos && dist2D(player.pos, target.pos) <= 4.4;
+    if (btnMoleSabotage) {
+      btnMoleSabotage.hidden = !near;
+      if (near) {
+        btnMoleSabotage.textContent = `🕵️ SABOTAGE ${mole.contract.machineName} [X] (+🐷 $${mole.contract.payout.toLocaleString()})`;
+      }
+    }
+  }
+
+  if (btnMoleSabotage) btnMoleSabotage.addEventListener('click', executeMoleSabotage);
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'x' || e.key === 'X') && !e.repeat && mole.contract && btnMoleSabotage && !btnMoleSabotage.hidden) {
+      executeMoleSabotage();
+    }
+  });
+
+  // Equipment, Personal Piggy Bank & Mole Ops Modal UI (100% CSP-compliant DOM creation)
+  const equipBackdrop = document.getElementById('equip-backdrop');
+  const btnEquip = document.getElementById('btn-equip');
+  const btnPiggyBank = document.getElementById('btn-piggy-bank');
+  const btnCloseEquip = document.getElementById('btn-close-equip');
+  const tabEquipTree = document.getElementById('tab-equip-tree');
+  const tabEquipRobot = document.getElementById('tab-equip-robot');
+  const tabEquipMole = document.getElementById('tab-equip-mole');
+  const panelEquipTree = document.getElementById('panel-equip-tree');
+  const panelEquipRobot = document.getElementById('panel-equip-robot');
+  const panelEquipMole = document.getElementById('panel-equip-mole');
+  const equipMachineChips = document.getElementById('equip-machine-chips');
+  const equipMachineDetail = document.getElementById('equip-machine-detail');
+  const equipRobotHead = document.getElementById('equip-robot-head');
+  const equipRobotList = document.getElementById('equip-robot-list');
+  const equipMoleBody = document.getElementById('equip-mole-body');
+
+  let activeEquipTab = 'tree';
+  let selectedEquipMachineId = '';
+
+  function setEquipTab(tab) {
+    activeEquipTab = tab;
+    if (tabEquipTree) tabEquipTree.classList.toggle('active', tab === 'tree');
+    if (tabEquipRobot) tabEquipRobot.classList.toggle('active', tab === 'robot');
+    if (tabEquipMole) tabEquipMole.classList.toggle('active', tab === 'mole');
+    if (panelEquipTree) panelEquipTree.hidden = tab !== 'tree';
+    if (panelEquipRobot) panelEquipRobot.hidden = tab !== 'robot';
+    if (panelEquipMole) panelEquipMole.hidden = tab !== 'mole';
+    renderEquipModal();
+  }
+
+  function renderEquipModal() {
+    updatePersonalBankHUD();
+    if (activeEquipTab === 'tree') renderEquipTreeTab();
+    else if (activeEquipTab === 'robot') renderEquipRobotTab();
+    else renderEquipMoleTab();
+  }
+
+  function renderEquipTreeTab() {
+    if (!equipMachineChips || !equipMachineDetail) return;
+    equipMachineChips.replaceChildren();
+    equipMachineDetail.replaceChildren();
+    const list = machines.filter((m) => m.unlocked && m.type !== 'catapult' && m.type !== 'loop');
+    if (list.length === 0) {
+      const box = document.createElement('div');
+      box.className = 'equip-box';
+      box.textContent = 'Unlock your first factory machine (like NOT Gate on LVL 1) to open its Upgrade Tree, Overclocking, and Hardware Mods!';
+      equipMachineDetail.appendChild(box);
+      return;
+    }
+    if (!list.some((m) => m.id === selectedEquipMachineId)) {
+      const near = list.find((m) => m.islandId === state.curIslandId) || list[0];
+      selectedEquipMachineId = near.id;
+    }
+    list.forEach((m) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'equip-chip' + (m.id === selectedEquipMachineId ? ' active' : '') + (m.malfunction ? ' is-err' : '');
+      const title = (m.label && m.label.tNode && m.label.tNode.textContent) || m.id.toUpperCase();
+      chip.textContent = `${m.malfunction ? '⚠ ' : ''}${title}`;
+      chip.addEventListener('click', () => {
+        selectedEquipMachineId = m.id;
+        renderEquipTreeTab();
+      });
+      equipMachineChips.appendChild(chip);
+    });
+
+    const m = list.find((x) => x.id === selectedEquipMachineId) || list[0];
+    const eq = getMachineEquip(m);
+    const title = (m.label && m.label.tNode && m.label.tNode.textContent) || m.id.toUpperCase();
+    const isl = ISLANDS[m.islandId];
+
+    // 1. Live Status & Malfunction card
+    const stBox = document.createElement('div');
+    stBox.className = 'equip-box' + (m.malfunction ? ' is-err' : '');
+    const stHead = document.createElement('div');
+    stHead.className = 'equip-box-head';
+    const stTitle = document.createElement('span');
+    stTitle.textContent = `${title} · ${isl ? isl.badge + ' ' + isl.name : ''}`;
+    const stBadge = document.createElement('span');
+    stBadge.className = 'equip-stat-badge' + (m.malfunction ? ' err' : eq.ocMode >= 2 ? ' hot' : '');
+    stBadge.textContent = m.malfunction
+      ? (m.malfunctionReason === 'sabotage' ? '🕵️ SABOTAGED' : m.malfunctionReason === 'overheat' ? '🔥 OVERHEATED' : '⚠ CLOGGED')
+      : `⚡ ${getMachineSpeedMult(m).toFixed(2)}× Speed · Cap ${getMachineMaxOut(m)}`;
+    stHead.append(stTitle, stBadge);
+    const stSub = document.createElement('div');
+    stSub.className = 'equip-box-sub';
+    stSub.textContent = m.malfunction
+      ? (m.malfunctionReason === 'clog'
+        ? 'Output tray is full! Walk over and pick up 4 blocks manually to unclog.'
+        : 'Machine is down! Walk over and stand next to it for 2s to repair (earns +🐷 $250 Personal Tip).')
+      : `Clog delay: ${getMachineClogTime(m).toFixed(1)}s · Overclock: ${OC_MODES[eq.ocMode].label}`;
+    stBox.append(stHead, stSub);
+    equipMachineDetail.appendChild(stBox);
+
+    // 2. Two-Branch Upgrade Tree (Throughput + Buffer/Reliability)
+    const treeRow = document.createElement('div');
+    treeRow.className = 'equip-tree-row';
+
+    const makeBranchCard = (name, curLv, namesArr, baseCost, field) => {
+      const card = document.createElement('div');
+      card.className = 'equip-box';
+      const head = document.createElement('div');
+      head.className = 'equip-box-head';
+      const t = document.createElement('span');
+      t.textContent = name;
+      const b = document.createElement('span');
+      b.className = 'equip-stat-badge';
+      b.textContent = `Tier ${curLv}/3`;
+      head.append(t, b);
+      const sub = document.createElement('div');
+      sub.className = 'equip-box-sub';
+      sub.textContent = curLv < 3 ? `Current: ${namesArr[curLv]} → Next: ${namesArr[curLv + 1]}` : `MAXED: ${namesArr[3]}`;
+      const act = document.createElement('div');
+      act.className = 'equip-action-row';
+      const cost = Math.round(baseCost * Math.pow(2.1, curLv) * (1 + m.islandId * 0.35));
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hud-btn accent';
+      btn.disabled = curLv >= 3 || state.cash < cost;
+      btn.textContent = curLv >= 3 ? '✓ MAXED' : `Upgrade ($${cost.toLocaleString()})`;
+      btn.addEventListener('click', () => {
+        if (eq[field] >= 3 || state.cash < cost) return;
+        state.cash -= cost;
+        eq[field] += 1;
+        saveEquipState();
+        updateHUD();
+        sfxUnlock();
+        renderEquipTreeTab();
+      });
+      act.appendChild(btn);
+      card.append(head, sub, act);
+      return card;
+    };
+
+    treeRow.append(
+      makeBranchCard('🌳 Throughput Tree', eq.speedLv, SPEED_TREE_NAMES, 350, 'speedLv'),
+      makeBranchCard('🌳 Buffer & Reliability', eq.capLv, CAP_TREE_NAMES, 300, 'capLv')
+    );
+    equipMachineDetail.appendChild(treeRow);
+
+    // 3. Overclocking Controller
+    const ocBox = document.createElement('div');
+    ocBox.className = 'equip-box';
+    const ocHead = document.createElement('div');
+    ocHead.className = 'equip-box-head';
+    ocHead.textContent = '⚡ Overclocking Voltage';
+    const ocSub = document.createElement('div');
+    ocSub.className = 'equip-box-sub';
+    ocSub.textContent = 'Push speed up to 3.0×! Higher voltage adds thermal overheat malfunction risk unless cooled.';
+    const ocRow = document.createElement('div');
+    ocRow.className = 'equip-oc-row';
+    OC_MODES.forEach((om, idx) => {
+      const ob = document.createElement('button');
+      ob.type = 'button';
+      ob.className = 'equip-oc-btn' + (eq.ocMode === idx ? ' active' : '');
+      ob.textContent = `${om.label} (${om.risk})`;
+      ob.addEventListener('click', () => {
+        eq.ocMode = idx;
+        saveEquipState();
+        sfxMuxClick();
+        renderEquipTreeTab();
+      });
+      ocRow.appendChild(ob);
+    });
+    ocBox.append(ocHead, ocSub, ocRow);
+    equipMachineDetail.appendChild(ocBox);
+
+    // 4. Hardware Modifications
+    const modBox = document.createElement('div');
+    modBox.className = 'equip-box';
+    const modHead = document.createElement('div');
+    modHead.className = 'equip-box-head';
+    modHead.textContent = '🔩 Hardware Modifications (Shared Bank)';
+    const modGrid = document.createElement('div');
+    modGrid.className = 'equip-grid';
+    MOD_DEFS.forEach((md) => {
+      const owned = !!eq.mods[md.key];
+      const cost = Math.round(md.cost * (1 + m.islandId * 0.3));
+      const mc = document.createElement('div');
+      mc.className = 'equip-box';
+      const mh = document.createElement('div');
+      mh.className = 'equip-box-head';
+      mh.textContent = md.name;
+      const ms = document.createElement('div');
+      ms.className = 'equip-box-sub';
+      ms.textContent = md.desc;
+      const ma = document.createElement('div');
+      ma.className = 'equip-action-row';
+      const mb = document.createElement('button');
+      mb.type = 'button';
+      mb.className = 'hud-btn ' + (owned ? '' : 'shop-btn');
+      mb.disabled = owned || state.cash < cost;
+      mb.textContent = owned ? '✓ Installed' : `Install ($${cost.toLocaleString()})`;
+      mb.addEventListener('click', () => {
+        if (eq.mods[md.key] || state.cash < cost) return;
+        state.cash -= cost;
+        eq.mods[md.key] = true;
+        saveEquipState();
+        updateHUD();
+        sfxUnlock();
+        renderEquipTreeTab();
+      });
+      ma.appendChild(mb);
+      mc.append(mh, ms, ma);
+      modGrid.appendChild(mc);
+    });
+    modBox.append(modHead, modGrid);
+    equipMachineDetail.appendChild(modBox);
+  }
+
+  function renderEquipRobotTab() {
+    if (!equipRobotHead || !equipRobotList) return;
+    const totalLv = 1 + Object.values(personalBank.robot).reduce((a, b) => a + b, 0);
+    equipRobotHead.textContent = `🤖 YOUR ROBOT: LEVEL ${totalLv} · Personal Piggy Bank: 🐷 $${Math.floor(personalBank.piggy).toLocaleString()} (Separate from Shared Factory Bank — stays with you across Solo & Co-Op!)`;
+    equipRobotList.replaceChildren();
+    ROBOT_UPGRADES.forEach((ru) => {
+      const lv = personalBank.robot[ru.key] || 0;
+      const cost = Math.round(ru.base * Math.pow(1.65, lv));
+      const card = document.createElement('div');
+      card.className = 'equip-box';
+      const head = document.createElement('div');
+      head.className = 'equip-box-head';
+      const nm = document.createElement('span');
+      nm.textContent = ru.name;
+      const bd = document.createElement('span');
+      bd.className = 'equip-stat-badge';
+      bd.textContent = `Lv ${lv}/10`;
+      head.append(nm, bd);
+      const sub = document.createElement('div');
+      sub.className = 'equip-box-sub';
+      sub.textContent = ru.desc;
+      const act = document.createElement('div');
+      act.className = 'equip-action-row';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'hud-btn accent';
+      btn.disabled = lv >= 10 || personalBank.piggy < cost;
+      btn.textContent = lv >= 10 ? '✓ MAXED' : `Level Up (🐷 $${cost.toLocaleString()})`;
+      btn.addEventListener('click', () => {
+        if (lv >= 10 || personalBank.piggy < cost) return;
+        personalBank.piggy -= cost;
+        personalBank.robot[ru.key] = lv + 1;
+        savePersonalBank();
+        updatePersonalBankHUD();
+        updateHUD();
+        sfxUnlock();
+        spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), `${ru.name} LV ${lv + 1}!`, '#f472b6');
+        renderEquipRobotTab();
+      });
+      act.appendChild(btn);
+      card.append(head, sub, act);
+      equipRobotList.appendChild(card);
+    });
+  }
+
+  function renderEquipMoleTab() {
+    if (!equipMoleBody) return;
+    equipMoleBody.replaceChildren();
+
+    const intro = document.createElement('div');
+    intro.className = 'equip-box';
+    const ih = document.createElement('div');
+    ih.className = 'equip-box-head';
+    ih.textContent = '🕵️ Covert Corporate Mole Operations';
+    const isub = document.createElement('div');
+    isub.className = 'equip-box-sub';
+    isub.textContent = 'Rival tech companies secretly pay YOU directly into your Personal Piggy Bank (🐷) to sabotage factory machines. Teammates see the machine go red on the Factory Map, but never know who did it!';
+    intro.append(ih, isub);
+    equipMoleBody.appendChild(intro);
+
+    const cBox = document.createElement('div');
+    cBox.className = 'equip-box' + (mole.contract ? ' is-err' : '');
+    const ch = document.createElement('div');
+    ch.className = 'equip-box-head';
+    ch.textContent = mole.contract ? `🎯 Active Bounty: ${mole.contract.corp}` : '📡 No Active Bounty';
+    const csub = document.createElement('div');
+    csub.className = 'equip-box-sub';
+    csub.textContent = mole.contract
+      ? `Target: ${mole.contract.machineName} (${mole.contract.islandName}) · Personal Payout: 🐷 $${mole.contract.payout.toLocaleString()}. Walk up to the machine and press [X] or click SABOTAGE!`
+      : 'Click below to contact a rival corporation for a covert sabotage payout.';
+    const cAct = document.createElement('div');
+    cAct.className = 'equip-action-row';
+    const rollBtn = document.createElement('button');
+    rollBtn.type = 'button';
+    rollBtn.className = 'hud-btn shop-btn';
+    rollBtn.textContent = mole.contract ? '↻ New Target Contract' : '🕵️ Get Covert Contract';
+    rollBtn.addEventListener('click', () => {
+      rollMoleContract(true);
+      renderEquipMoleTab();
+    });
+    cAct.appendChild(rollBtn);
+    if (mole.contract) {
+      const jumpBtn = document.createElement('button');
+      jumpBtn.type = 'button';
+      jumpBtn.className = 'hud-btn accent';
+      jumpBtn.textContent = `Jump to ${mole.contract.islandName}`;
+      jumpBtn.addEventListener('click', () => {
+        const isl = ISLANDS[mole.contract.islandId];
+        if (isl && isl.unlocked) {
+          player.pos.set(isl.cx, 0, isl.cz);
+          state.curIslandId = isl.id;
+          updateHUD();
+          updateGoal();
+          if (equipBackdrop) equipBackdrop.classList.remove('open');
+        }
+      });
+      cAct.appendChild(jumpBtn);
+    }
+    cBox.append(ch, csub, cAct);
+    equipMoleBody.appendChild(cBox);
+
+    const statsBox = document.createElement('div');
+    statsBox.className = 'equip-box';
+    const sh = document.createElement('div');
+    sh.className = 'equip-box-head';
+    sh.textContent = '📊 Your Mole Dossier';
+    const ssub = document.createElement('div');
+    ssub.className = 'equip-box-sub';
+    ssub.textContent = `Covert Sabotages: ${personalBank.sabotages} · Honest Repairs: ${personalBank.repairs} · Lifetime Personal Earnings: 🐷 $${Math.floor(personalBank.totalEarned).toLocaleString()}`;
+    statsBox.append(sh, ssub);
+    equipMoleBody.appendChild(statsBox);
+  }
+
+  if (btnEquip && equipBackdrop) {
+    btnEquip.addEventListener('click', () => {
+      equipBackdrop.classList.add('open');
+      setEquipTab('tree');
+    });
+  }
+  if (btnPiggyBank && equipBackdrop) {
+    btnPiggyBank.addEventListener('click', () => {
+      equipBackdrop.classList.add('open');
+      setEquipTab('robot');
+    });
+  }
+  if (btnMoleBannerOpen && equipBackdrop) {
+    btnMoleBannerOpen.addEventListener('click', () => {
+      equipBackdrop.classList.add('open');
+      setEquipTab('mole');
+    });
+  }
+  if (btnCloseEquip && equipBackdrop) {
+    btnCloseEquip.addEventListener('click', () => equipBackdrop.classList.remove('open'));
+  }
+  if (equipBackdrop) {
+    equipBackdrop.addEventListener('click', (e) => { if (e.target === equipBackdrop) equipBackdrop.classList.remove('open'); });
+  }
+  if (tabEquipTree) tabEquipTree.addEventListener('click', () => setEquipTab('tree'));
+  if (tabEquipRobot) tabEquipRobot.addEventListener('click', () => setEquipTab('robot'));
+  if (tabEquipMole) tabEquipMole.addEventListener('click', () => setEquipTab('mole'));
+  updatePersonalBankHUD();
+
 })();
