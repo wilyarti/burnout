@@ -789,6 +789,7 @@ html, body {
 }
 .coop-card { max-width: 520px; width: 92vw; }
 .coop-row { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+.coop-full-btn { width: 100%; }
 .coop-input {
   flex: 1;
   min-width: 0;

@@ -696,7 +696,33 @@ func (h *LobbyHub) joinRoom(code string, p *LobbyPlayer) (*Room, string) {
 	defer h.mu.Unlock()
 	room := h.rooms[code]
 	if room == nil {
-		return nil, "Room not found: " + code
+		// Auto-revive a previously saved Bit Factory Co-Op room from memory or MySQL
+		canRevive := false
+		if h.factoryRooms != nil {
+			if _, ok := h.factoryRooms[code]; ok {
+				canRevive = true
+			}
+		}
+		if !canRevive && h.store != nil {
+			if _, _, ok, err := h.store.GetFactoryRoom(code); err == nil && ok {
+				canRevive = true
+			}
+		}
+		if !canRevive {
+			return nil, "Room not found: " + code
+		}
+		p.Host = true
+		p.Ready = true
+		room = &Room{
+			Code:    code,
+			Mode:    7,
+			Rules:   "coop",
+			Status:  "playing",
+			Players: []*LobbyPlayer{p},
+		}
+		h.rooms[code] = room
+		h.getOrLoadFactoryRoomLocked(code)
+		return room, ""
 	}
 	if room.Status != "waiting" && !(room.Mode == 7 && room.Rules == "coop") {
 		return nil, "Match already in progress"

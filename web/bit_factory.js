@@ -10188,6 +10188,7 @@
   const coopSetupView = document.getElementById('coop-setup-view');
   const coopRoomView = document.getElementById('coop-room-view');
   const btnCoopCreate = document.getElementById('btn-coop-create');
+  const btnCoopCreateSave = document.getElementById('btn-coop-create-save');
   const coopJoinCodeIn = document.getElementById('coop-join-code');
   const btnCoopJoin = document.getElementById('btn-coop-join');
   const btnCoopRefresh = document.getElementById('btn-coop-refresh');
@@ -11224,17 +11225,42 @@
             if (coop.room.code && window.history && window.history.replaceState) {
               try {
                 const u = new URL(window.location.href);
-                if (u.searchParams.get('room') !== coop.room.code || u.searchParams.has('create_coop')) {
+                if (u.searchParams.get('room') !== coop.room.code || u.searchParams.has('create_coop') || u.searchParams.has('from_save')) {
                   u.searchParams.delete('create_coop');
+                  u.searchParams.delete('from_save');
                   u.searchParams.set('room', coop.room.code);
                   window.history.replaceState(null, '', u.toString());
                 }
               } catch (_) {}
             }
             flushPendingCoopEdits();
-            setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
-            if (prevPlayers.length === 0) {
-              coopSend({ kind: 'snapshot_req' });
+            if (coop.pendingSeedSnapshot && coop.room.code) {
+              const seedSnap = coop.pendingSeedSnapshot;
+              coop.pendingSeedSnapshot = null;
+              const code = coop.room.code;
+              const base = (coopServerIn ? coopServerIn.value : '').trim().replace(/\/+$/, '') || getCoopServerBase();
+              setCoopMsg(`Uploading solo save into Co-Op Room ${code}…`);
+              fetch(`${base}/api/factory/room/${encodeURIComponent(code)}/save`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify(seedSnap),
+              })
+                .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+                .then((data) => {
+                  if (typeof data.rev === 'number') coop.serverRev = Math.max(coop.serverRev, data.rev);
+                  setCoopMsg(`💾 Co-Op Room ${code} seeded from your Solo Save (rev ${data.rev || 1}) — share code ${code}!`);
+                  spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), `💾 CO-OP ${code} SEEDED FROM SAVE!`, '#34d399');
+                  loadSavedServerRoomsList();
+                })
+                .catch((err) => {
+                  setCoopMsg(`Room ${code} created, but seeding save failed: ${err && err.message ? err.message : 'network error'}`, true);
+                });
+            } else {
+              setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
+              if (prevPlayers.length === 0) {
+                coopSend({ kind: 'snapshot_req' });
+              }
             }
           }
           break;
@@ -11384,6 +11410,13 @@
       window.location.href = `bit_factory.html?create_coop=1&name=${encodeURIComponent(nm)}`;
     });
   }
+  if (btnCoopCreateSave) {
+    btnCoopCreateSave.addEventListener('click', () => {
+      const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
+      try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
+      window.location.href = `bit_factory.html?create_coop=1&from_save=1&name=${encodeURIComponent(nm)}`;
+    });
+  }
   if (btnCoopJoin) {
     btnCoopJoin.addEventListener('click', () => {
       const code = (coopJoinCodeIn && coopJoinCodeIn.value.trim().toUpperCase()) || '';
@@ -11457,7 +11490,7 @@
       }
       rooms.forEach((r) => {
         const row = document.createElement('div');
-        row.className = 'coop-item';
+        row.className = 'coop-list-item';
         const info = document.createElement('div');
         const b = document.createElement('strong');
         b.textContent = `${r.code}`;
@@ -11468,7 +11501,7 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'hud-btn accent';
-        btn.textContent = 'Load';
+        btn.textContent = '▶ Host Co-Op';
         btn.addEventListener('click', () => {
           const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
           try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
@@ -11508,6 +11541,7 @@
     const qp = new URLSearchParams(window.location.search);
     const joinRoomCode = (qp.get('room') || '').trim().toUpperCase();
     const createCoop = qp.get('create_coop') === '1';
+    const fromSave = qp.get('from_save') === '1';
     const joinName = (qp.get('name') || '').trim();
     if (joinName && coopNameIn) {
       coopNameIn.value = joinName;
@@ -11534,6 +11568,15 @@
           .catch(() => {});
       } else {
         coopRoomHydrated = true;
+        if (createCoop && fromSave) {
+          loadGameStateBPN1();
+          loadSortingYardMap();
+          const seedSnap = buildCoopSnapshot();
+          const seedYb = buildYardBlocksPayload();
+          seedSnap.spoil = seedYb.spoil;
+          seedSnap.clogs = seedYb.clogs;
+          coop.pendingSeedSnapshot = seedSnap;
+        }
       }
       if (createCoop) coop.pendingCreateCoop = true;
       connectCoopLobby();
