@@ -40,8 +40,9 @@
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
+    if (!Number.isFinite(freq) || freq <= 0) return;
     osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+    if (slideTo && Number.isFinite(slideTo) && slideTo > 0) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
     gain.gain.setValueAtTime(Math.max(0.002, vol * atten), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain);
@@ -50,7 +51,7 @@
     osc.stop(now + dur + 0.02);
   }
 
-  function sfxPickup(n, worldPos = null) { const b = 360 + Math.min(n, 18) * 30; playTone(b, 0.08, 'triangle', 0.1, b * 1.24, worldPos); }
+  function sfxPickup(n = 1, worldPos = null) { const b = 360 + Math.min(Number(n) || 0, 18) * 30; playTone(b, 0.08, 'triangle', 0.1, b * 1.24, worldPos); }
   function sfxDrop(worldPos = null) { playTone(300, 0.075, 'sine', 0.09, 210, worldPos); }
   function sfxCoin(c = 1, worldPos = null) {
     const nowMs = performance.now();
@@ -741,19 +742,34 @@
   const bridge7to8 = createBridgeObject({ x1: -2,  z1: -36, x2: -8,  z2: -36, colorHex: 0xfacc15 });
   const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0xf59e0b });
 
-  function openBridgeAndIsland(bridgeObj, islandId) {
-    bridgeObj.open = true;
-    bridgeObj.opening = true;
-    bridgeObj.elapsed = 0;
-    addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+  const BRIDGE_BY_ISLAND = {
+    1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
+    5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
+  };
+
+  function openBridgeAndIsland(bridgeObj, islandId, silent = false) {
+    if (bridgeObj) {
+      if (!bridgeObj.open) {
+        bridgeObj.open = true;
+        bridgeObj.opening = true;
+        bridgeObj.elapsed = 0;
+      }
+      if (!bridgeObj._walkRectAdded) {
+        bridgeObj._walkRectAdded = true;
+        addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+      }
+    }
 
     const isl = ISLANDS[islandId];
-    if (!isl.unlocked) {
+    if (isl) {
       isl.unlocked = true;
-      addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+      if (!isl._walkRectAdded) {
+        isl._walkRectAdded = true;
+        addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+      }
     }
     state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, islandId);
-    sfxBridgeOpen();
+    if (!silent) sfxBridgeOpen();
   }
 
   /* =========================================================================
@@ -10261,7 +10277,16 @@
       for (const si of snap.islands) {
         const isl = ISLANDS[si.id];
         if (!isl) continue;
-        if (si.unlocked) isl.unlocked = true;
+        if (si.unlocked) {
+          if (BRIDGE_BY_ISLAND[si.id]) openBridgeAndIsland(BRIDGE_BY_ISLAND[si.id], si.id, true);
+          else {
+            isl.unlocked = true;
+            if (!isl._walkRectAdded) {
+              isl._walkRectAdded = true;
+              addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+            }
+          }
+        }
         if (si.mastered) isl.mastered = true;
         if (typeof si.ci === 'number') {
           if (si.ci > isl.contractIdx) {
@@ -10461,11 +10486,7 @@
       jBtn.addEventListener('click', () => {
         const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
         try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-        if (!coop.isCoopSession) {
-          window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
-          return;
-        }
-        sendCoopRaw({ type: 'join', code: r.code, name: nm });
+        window.location.href = `bit_factory.html?room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
       });
       row.appendChild(info); row.appendChild(jBtn);
       coopRoomsList.appendChild(row);
@@ -10603,7 +10624,7 @@
           const m = machines.find((x) => x.id === msg.id);
           const fromPos = m && m.outPos ? new THREE.Vector3(m.outPos.x, 0.7, m.outPos.z) : new THREE.Vector3(player.pos.x, 1.0, player.pos.z);
           addToStack(player, msg.itemKind, fromPos);
-          sfxPickup();
+          sfxPickup(player.stack.length, fromPos);
           updateHUD();
         }
         break;
@@ -10618,35 +10639,14 @@
         break;
       }
       case 'snapshot_req': {
-        const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
-        if (coop.isHost) {
-          coopSend(buildCoopSnapshot());
-        } else if (myTiles > 0) {
-          // Fallback: if the host joined late or has an empty yard, a builder with tracks answers after a brief jitter.
-          setTimeout(() => {
-            if (coop.room && coop.connected && (reclaim.gridTiles.size + reclaim.upperTiles.size) > 0) {
-              coopSend(buildCoopSnapshot());
-            }
-          }, 250 + Math.floor(Math.random() * 250));
-        }
+        // Go server answers snapshot_req authoritatively — clients never push local snapshots over the server
         break;
       }
       case 'state_diff':
       case 'snapshot': {
         if (typeof msg.hash === 'string' && msg.hash) coop.serverHash = msg.hash;
-        const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
-        const msgTiles = (Array.isArray(msg.ground) ? msg.ground.length : 0) + (Array.isArray(msg.upper) ? msg.upper.length : 0);
         if (msg.authoritative) {
           if (typeof msg.rev === 'number') coop.serverRev = msg.rev;
-          if (msgTiles === 0 && myTiles > 0) {
-            // Server has no build yet — seed it once from this builder's local room build!
-            coopSend(buildCoopSnapshot());
-          } else {
-            applyCoopSnapshot(msg);
-          }
-          break;
-        }
-        if (!coop.isHost || (myTiles === 0 && msgTiles > 0)) {
           applyCoopSnapshot(msg);
         }
         break;
@@ -10963,19 +10963,21 @@
           renderCoopView();
           if (coop.room) {
             coop.lastRoomCode = coop.room.code || coop.lastRoomCode;
+            // Keep URL pinned to ?room=CODE so host refresh rejoins the same server room instead of creating a new one
+            if (coop.room.code && window.history && window.history.replaceState) {
+              try {
+                const u = new URL(window.location.href);
+                if (u.searchParams.get('room') !== coop.room.code || u.searchParams.has('create_coop')) {
+                  u.searchParams.delete('create_coop');
+                  u.searchParams.set('room', coop.room.code);
+                  window.history.replaceState(null, '', u.toString());
+                }
+              } catch (_) {}
+            }
             flushPendingCoopEdits();
             setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
-            if (!coop.isHost && prevPlayers.length === 0) {
+            if (prevPlayers.length === 0) {
               coopSend({ kind: 'snapshot_req' });
-              setTimeout(() => {
-                if (coop.room && coop.connected && (reclaim.gridTiles.size + reclaim.upperTiles.size) === 0) {
-                  coopSend({ kind: 'snapshot_req' });
-                }
-              }, 1500);
-            } else if (coop.isHost && coop.room.players.length > prevPlayers.length) {
-              coopSend(buildCoopSnapshot());
-            } else if (!coop.isHost && coop.room.players.length > prevPlayers.length && (reclaim.gridTiles.size + reclaim.upperTiles.size) > 0) {
-              coopSend(buildCoopSnapshot());
             }
           }
           break;
@@ -10986,8 +10988,7 @@
           renderCoopView();
           if (coopBackdrop) coopBackdrop.classList.remove('open');
           flushPendingCoopEdits();
-          if (coop.isHost) coopSend(buildCoopSnapshot());
-          else coopSend({ kind: 'snapshot_req' });
+          coopSend({ kind: 'snapshot_req' });
           spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), '🤝 CO-OP FACTORY LIVE!', '#34d399');
           break;
         case 'left':
@@ -11122,13 +11123,8 @@
     btnCoopCreate.addEventListener('click', () => {
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-      // Start every new Co-Op game from fresh $0 shared progress without touching solo save!
-      if (!coop.isCoopSession) {
-        window.location.href = `bit_factory.html?v=20261229.432&create_coop=1&name=${encodeURIComponent(nm)}`;
-        return;
-      }
-      if (!coop.connected) { connectCoopLobby(); return; }
-      sendCoopRaw({ type: 'create', mode: 7, rules: 'coop', name: nm });
+      // Always reload cleanly into a fresh Co-Op room so solo or previous-room state can never bleed in
+      window.location.href = `bit_factory.html?create_coop=1&name=${encodeURIComponent(nm)}`;
     });
   }
   if (btnCoopJoin) {
@@ -11137,12 +11133,8 @@
       if (!code) { setCoopMsg('Enter a 4-letter room code to join.', true); return; }
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-      if (!coop.isCoopSession) {
-        window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(code)}&name=${encodeURIComponent(nm)}`;
-        return;
-      }
-      if (!coop.connected) { connectCoopLobby(); return; }
-      sendCoopRaw({ type: 'join', code, name: nm });
+      // Always reload cleanly into the target Co-Op room hydrated strictly from the Go server
+      window.location.href = `bit_factory.html?room=${encodeURIComponent(code)}&name=${encodeURIComponent(nm)}`;
     });
   }
   if (btnCoopStart) {
@@ -11223,7 +11215,7 @@
         btn.addEventListener('click', () => {
           const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
           try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-          window.location.href = `bit_factory.html?v=20261231.459&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
+          window.location.href = `bit_factory.html?room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
         });
         row.append(info, btn);
         coopSavedList.appendChild(row);
@@ -11239,7 +11231,13 @@
 
   if (btnCoopSave) btnCoopSave.addEventListener('click', saveServerRoomState);
   if (btnCoopSavedRefresh) btnCoopSavedRefresh.addEventListener('click', loadSavedServerRoomsList);
-  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => { coop.manualLeave = true; coop.lastRoomCode = ''; coop.pendingEdits = []; sendCoopRaw({ type: 'leave' }); });
+  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => {
+    coop.manualLeave = true;
+    coop.lastRoomCode = '';
+    coop.pendingEdits = [];
+    sendCoopRaw({ type: 'leave' });
+    setTimeout(() => { window.location.href = 'bit_factory.html'; }, 80);
+  });
   if (btnCoopCopy) {
     btnCoopCopy.addEventListener('click', () => {
       if (coop.room && coop.room.code && navigator.clipboard) {
