@@ -262,10 +262,41 @@ func (h *LobbyHub) ensureFactorySimLocked(code string, rs *factoryRoomState) {
 	go h.runFactoryRoomLoop(code)
 }
 
-func factoryMachineProcessLocked(ms *factoryMachineState, dt float64) bool {
-	if ms == nil || len(ms.Out) >= 24 {
+func factoryMachineHasWaitingInput(ms *factoryMachineState) bool {
+	switch ms.Type {
+	case "not", "shift", "shifter":
+		return len(ms.InQueue) > 0
+	case "mux":
+		if ms.ID == "mux4" {
+			return ms.SlotA != "" || ms.SlotB != ""
+		}
+		return ms.SlotA != "" && ms.SlotB != ""
+	case "and", "xor", "adder", "kb":
+		return ms.SlotA != "" && ms.SlotB != ""
+	default:
 		return false
 	}
+}
+
+func factoryMachineProcessLocked(ms *factoryMachineState, dt float64) bool {
+	if ms == nil {
+		return false
+	}
+	if ms.Clogged {
+		return false
+	}
+	if len(ms.Out) >= 24 {
+		if factoryMachineHasWaitingInput(ms) {
+			ms.ClogTimer += dt
+			if ms.ClogTimer >= 4.0 {
+				ms.Clogged = true
+				ms.ClogTimer = 0
+				return true
+			}
+		}
+		return false
+	}
+	ms.ClogTimer = 0
 	switch ms.Type {
 	case "not":
 		if len(ms.InQueue) == 0 {
@@ -445,6 +476,11 @@ func encodeFactoryDeltaLocked(rs *factoryRoomState, cs *factoryClientSync, sendP
 		for _, ms := range dirty {
 			putBpnStr(&buf, ms.ID)
 			putBpnStr(&buf, ms.Type)
+			if ms.Clogged {
+				buf.WriteByte(1)
+			} else {
+				buf.WriteByte(0)
+			}
 			putBpnStr(&buf, ms.SlotA)
 			putBpnStr(&buf, ms.SlotB)
 			inN := len(ms.InQueue)
