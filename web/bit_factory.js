@@ -303,8 +303,8 @@
       id: 11, badge: 'LVL 11', name: 'SKY PIPELINE', tierTag: 'Elevated Sky-Deck (Y+12m)',
       cx: -58, cz: 8, y: 12, w: 40, d: 28, mult: 9.0,
       floorHex: '#14253e', gridHex: 'rgba(56, 189, 248, 0.24)', rimHex: 0x38bdf8,
-      desc: '11 · SKY PIPELINE (HIGHER LEVEL +12m!) · Climb the glowing West Sky-Ramp from LVL 1! Pack 32→64→255 Bytes & 1KB high above the factory.',
-      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      desc: '11 · SKY PIPELINE (HIGHER LEVEL +12m!) · Master LVL 4 + Robot Lv.2 to unlock the West Sky-Ramp from LVL 1!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
         { accept: ['byte'], qty: 12, pay: 6400,  title: 'SKY PIPE: Ship 12× 255 Bytes', hint: 'Shift 32→64 & pack 64+64 → Rainbow 255!', short: '255 Byte' },
         { accept: ['kb'],   qty: 10, pay: 11500, title: 'SKY DECODE: Forge 10× 1KB',    hint: 'Combine 255+255 → 1KB on the Sky-Deck!', short: '1KB (1024)' },
@@ -871,14 +871,14 @@
   }
 
   // Three glowing inclined Sky-Ramps climbing to the Higher Levels (Y=12m -> Y=16m -> Y=20m)
-  const skyRamp1to11  = createSkyRampObject({ x1: -11,  y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8, open: true });
+  const skyRamp1to11  = createSkyRampObject({ x1: -11,  y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8, open: false });
   const skyRamp11to12 = createSkyRampObject({ x1: -78,  y1: 12, z1: 8, x2: -94,  y2: 16, z2: 8, colorHex: 0xa855f7, open: false });
   const skyRamp12to13 = createSkyRampObject({ x1: -134, y1: 16, z1: 8, x2: -150, y2: 20, z2: 8, colorHex: 0xfbbf24, open: false });
 
   const BRIDGE_BY_ISLAND = {
     1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
     5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
-    12: skyRamp11to12, 13: skyRamp12to13,
+    11: skyRamp1to11, 12: skyRamp11to12, 13: skyRamp12to13,
   };
 
   function openBridgeAndIsland(bridgeObj, islandId, silent = false) {
@@ -12576,8 +12576,33 @@
   const btnMoleBannerOpen = document.getElementById('btn-mole-banner-open');
   const btnMoleSabotage = document.getElementById('btn-mole-sabotage');
 
+  function getMoleUnlockStatus() {
+    const reqLevels = 4;
+    const reqMachines = 6;
+    const unlockedLevels = ISLANDS.filter((isl) => isl.id <= 8 && isl.unlocked).length;
+    const builtMachines = machines.filter((m) =>
+      m.unlocked && ISLANDS[m.islandId] && ISLANDS[m.islandId].unlocked && m.type !== 'catapult' && m.type !== 'loop'
+    ).length;
+    return {
+      unlocked: unlockedLevels >= reqLevels && builtMachines >= reqMachines,
+      unlockedLevels,
+      reqLevels,
+      builtMachines,
+      reqMachines,
+    };
+  }
+
   function rollMoleContract(forceNotify = true) {
-    const candidates = machines.filter((m) => m.unlocked && m.type !== 'catapult' && m.type !== 'loop' && !m.malfunction);
+    const status = getMoleUnlockStatus();
+    if (!status.unlocked) {
+      mole.contract = null;
+      if (moleBannerEl) moleBannerEl.hidden = true;
+      if (btnMoleSabotage) btnMoleSabotage.hidden = true;
+      return null;
+    }
+    const candidates = machines.filter((m) =>
+      m.unlocked && ISLANDS[m.islandId] && ISLANDS[m.islandId].unlocked && m.type !== 'catapult' && m.type !== 'loop' && !m.malfunction
+    );
     if (candidates.length === 0) {
       mole.contract = null;
       if (moleBannerEl) moleBannerEl.hidden = true;
@@ -12639,6 +12664,12 @@
   }
 
   function updateMoleSystem(dt) {
+    if (!getMoleUnlockStatus().unlocked) {
+      if (mole.contract) mole.contract = null;
+      if (moleBannerEl) moleBannerEl.hidden = true;
+      if (btnMoleSabotage) btnMoleSabotage.hidden = true;
+      return;
+    }
     if (!mole.contract) {
       mole.offerTimer -= dt;
       if (mole.offerTimer <= 0) {
@@ -12649,7 +12680,8 @@
       return;
     }
     const target = machines.find((x) => x.id === mole.contract.machineId);
-    if (!target || !target.unlocked || target.malfunction) {
+    const targetIsl = target ? ISLANDS[target.islandId] : null;
+    if (!target || !target.unlocked || !targetIsl || !targetIsl.unlocked || target.malfunction) {
       mole.contract = null;
       mole.offerTimer = 18;
       if (moleBannerEl) moleBannerEl.hidden = true;
@@ -12943,46 +12975,59 @@
     intro.append(ih, isub);
     equipMoleBody.appendChild(intro);
 
+    const moleStatus = getMoleUnlockStatus();
     const cBox = document.createElement('div');
-    cBox.className = 'equip-box' + (mole.contract ? ' is-err' : '');
-    const ch = document.createElement('div');
-    ch.className = 'equip-box-head';
-    ch.textContent = mole.contract ? `🎯 Active Bounty: ${mole.contract.corp}` : '📡 No Active Bounty';
-    const csub = document.createElement('div');
-    csub.className = 'equip-box-sub';
-    csub.textContent = mole.contract
-      ? `Target: ${mole.contract.machineName} (${mole.contract.islandName}) · Personal Payout: 🐷 $${mole.contract.payout.toLocaleString()}. Walk up to the machine and press [X] or click SABOTAGE!`
-      : 'Click below to contact a rival corporation for a covert sabotage payout.';
-    const cAct = document.createElement('div');
-    cAct.className = 'equip-action-row';
-    const rollBtn = document.createElement('button');
-    rollBtn.type = 'button';
-    rollBtn.className = 'hud-btn shop-btn';
-    rollBtn.textContent = mole.contract ? '↻ New Target Contract' : '🕵️ Get Covert Contract';
-    rollBtn.addEventListener('click', () => {
-      rollMoleContract(true);
-      renderEquipMoleTab();
-    });
-    cAct.appendChild(rollBtn);
-    if (mole.contract) {
-      const jumpBtn = document.createElement('button');
-      jumpBtn.type = 'button';
-      jumpBtn.className = 'hud-btn accent';
-      jumpBtn.textContent = `Jump to ${mole.contract.islandName}`;
-      jumpBtn.addEventListener('click', () => {
-        const isl = ISLANDS[mole.contract.islandId];
-        if (isl && isl.unlocked) {
-          player.pos.set(isl.cx, isl.y || 0, isl.cz);
-          state.curIslandId = isl.id;
-          updateHUD();
-          updateGoal();
-          if (equipBackdrop) equipBackdrop.classList.remove('open');
-        }
+    if (!moleStatus.unlocked) {
+      cBox.className = 'equip-box';
+      const ch = document.createElement('div');
+      ch.className = 'equip-box-head';
+      ch.textContent = '🔒 Mole Ops Locked — Factory Too Small to Sneak Around';
+      const csub = document.createElement('div');
+      csub.className = 'equip-box-sub';
+      csub.textContent = `Rival corporations only hire moles once the factory is big enough to avoid instant suspicion. Progress: ${moleStatus.unlockedLevels}/${moleStatus.reqLevels} main levels unlocked · ${moleStatus.builtMachines}/${moleStatus.reqMachines} machines built.`;
+      cBox.append(ch, csub);
+      equipMoleBody.appendChild(cBox);
+    } else {
+      cBox.className = 'equip-box' + (mole.contract ? ' is-err' : '');
+      const ch = document.createElement('div');
+      ch.className = 'equip-box-head';
+      ch.textContent = mole.contract ? `🎯 Active Bounty: ${mole.contract.corp}` : '📡 No Active Bounty';
+      const csub = document.createElement('div');
+      csub.className = 'equip-box-sub';
+      csub.textContent = mole.contract
+        ? `Target: ${mole.contract.machineName} (${mole.contract.islandName}) · Personal Payout: 🐷 $${mole.contract.payout.toLocaleString()}. Walk up to the machine and press [X] or click SABOTAGE!`
+        : 'Click below to contact a rival corporation for a covert sabotage payout.';
+      const cAct = document.createElement('div');
+      cAct.className = 'equip-action-row';
+      const rollBtn = document.createElement('button');
+      rollBtn.type = 'button';
+      rollBtn.className = 'hud-btn shop-btn';
+      rollBtn.textContent = mole.contract ? '↻ New Target Contract' : '🕵️ Get Covert Contract';
+      rollBtn.addEventListener('click', () => {
+        rollMoleContract(true);
+        renderEquipMoleTab();
       });
-      cAct.appendChild(jumpBtn);
+      cAct.appendChild(rollBtn);
+      if (mole.contract) {
+        const jumpBtn = document.createElement('button');
+        jumpBtn.type = 'button';
+        jumpBtn.className = 'hud-btn accent';
+        jumpBtn.textContent = `Jump to ${mole.contract.islandName}`;
+        jumpBtn.addEventListener('click', () => {
+          const isl = ISLANDS[mole.contract.islandId];
+          if (isl && isl.unlocked) {
+            player.pos.set(isl.cx, isl.y || 0, isl.cz);
+            state.curIslandId = isl.id;
+            updateHUD();
+            updateGoal();
+            if (equipBackdrop) equipBackdrop.classList.remove('open');
+          }
+        });
+        cAct.appendChild(jumpBtn);
+      }
+      cBox.append(ch, csub, cAct);
+      equipMoleBody.appendChild(cBox);
     }
-    cBox.append(ch, csub, cAct);
-    equipMoleBody.appendChild(cBox);
 
     const statsBox = document.createElement('div');
     statsBox.className = 'equip-box';
@@ -13028,6 +13073,17 @@
   /* =========================================================================
      ELEVATED SKY-DECK LEVELS (LVL 11 Y+12m, LVL 12 Y+16m, LVL 13 Y+20m)
      ========================================================================= */
+  // West Sky-Ramp Pad on LVL 1 -> LVL 11 (requires LVL 4 mastery + Robot Lv.2)
+  addPad({
+    id: 'skyramp1to11', islandId: 0, title: '← SKY-RAMP TO LVL 11',
+    x: -9.2, z: 4.0, radius: 1.65, cost: 25000, visible: true,
+    isBridge: true, requiresMastery: 3, requiresRobotLv: 2, ringColor: 0x38bdf8,
+    onUnlock() {
+      openBridgeAndIsland(skyRamp1to11, 11);
+      spawnFloatText(new THREE.Vector3(-9.2, 3.0, 4.0), '🚀 LVL 11 SKY PIPELINE UNLOCKED!', '#38bdf8');
+    },
+  });
+
   // LVL 11: SKY PIPELINE (Y = +12m)
   addSpawner(11, -14, -7, 'num32', 8, 0.72, 'Sky 32 · Fast');
   addSpawner(11, -14,  7, 'num64', 8, 0.85, 'Sky 64 · Fast');
@@ -13055,8 +13111,8 @@
   });
   addPad({
     id: 'skyramp11to12', islandId: 11, title: '← SKY-RAMP TO LVL 12',
-    x: ISLANDS[11].cx - 17, z: 8, radius: 1.85, cost: 45000, visible: true,
-    isBridge: true, requiresMastery: 11, requiresRobotLv: 3, ringColor: 0xa855f7,
+    x: ISLANDS[11].cx - 17, z: 8, radius: 1.85, cost: 65000, visible: true,
+    isBridge: true, requiresMastery: 11, requiresRobotLv: 4, ringColor: 0xa855f7,
     onUnlock() {
       openBridgeAndIsland(skyRamp11to12, 12);
       spawnFloatText(new THREE.Vector3(ISLANDS[11].cx - 17, 15, 8), '🚀 LVL 12 L2 CACHE TOWER UNLOCKED!', '#c084fc');
@@ -13089,8 +13145,8 @@
   });
   addPad({
     id: 'skyramp12to13', islandId: 12, title: '← SKY-RAMP TO LVL 13',
-    x: ISLANDS[12].cx - 17, z: 8, radius: 1.85, cost: 120000, visible: true,
-    isBridge: true, requiresMastery: 12, requiresRobotLv: 5, ringColor: 0xfbbf24,
+    x: ISLANDS[12].cx - 17, z: 8, radius: 1.85, cost: 150000, visible: true,
+    isBridge: true, requiresMastery: 12, requiresRobotLv: 6, ringColor: 0xfbbf24,
     onUnlock() {
       openBridgeAndIsland(skyRamp12to13, 13);
       spawnFloatText(new THREE.Vector3(ISLANDS[12].cx - 17, 19, 8), '👑 LVL 13 QUANTUM SPIRE UNLOCKED!', '#fde047');
