@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.476">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.477">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.476"></script>
+  <script defer src="bit_factory.js?v=20261231.477"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -67,6 +67,7 @@
       <button id="btn-mole-banner-open" class="hud-btn mole-open-btn" type="button">Open Ops</button>
     </div>
     <button id="btn-mole-sabotage" class="mole-action-btn" type="button" hidden>🕵️ SABOTAGE [X]</button>
+    <button id="btn-repair-fault" class="repair-action-btn" type="button" hidden>🔧 LOGIC REPAIR [R]</button>
     <div id="drone-penalty-bar" class="drone-penalty-bar" hidden>
       <span id="drone-penalty-text">⛓️ DRONE PENALTY — Shuttle back &amp; forth to work off debt!</span>
       <button id="btn-drone-pay" class="hud-btn shop-btn" type="button">💸 Pay Debt (🐷)</button>
@@ -242,6 +243,20 @@
           <button id="btn-meeting-skip" class="hud-btn" type="button">⏭️ Skip Vote</button>
           <button id="btn-close-meeting" class="hud-btn accent" type="button">Close</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Basic Gate Logic Circuit Repair Modal -->
+    <div id="repair-backdrop" class="modal-overlay">
+      <div class="modal-card repair-card">
+        <div class="modal-head">
+          <h2 id="repair-title">🔧 LOGIC GATE REPAIR</h2>
+          <button id="btn-close-repair" class="hud-btn" type="button">Cancel</button>
+        </div>
+        <div id="repair-prompt" class="repair-prompt"></div>
+        <div id="repair-circuit" class="repair-circuit"></div>
+        <div id="repair-choices" class="repair-choices"></div>
+        <div id="repair-feedback" class="repair-feedback" hidden></div>
       </div>
     </div>
 
