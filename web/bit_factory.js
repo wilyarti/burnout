@@ -6747,7 +6747,7 @@
           } else if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
             if (isPlayer) {
               actor.pickupCooldown = 0.12;
-              if (m.malfunction && m.outItems.length <= Math.max(0, m.maxOut - 4)) {
+              if (m.malfunction && m.malfunctionReason === 'clog' && m.outItems.length <= Math.max(0, m.maxOut - 4)) {
                 setMachineMalfunction(m, false);
                 sfxGateOk(m.pos);
                 spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '✓ CLOG CLEARED!', '#34d399');
@@ -10764,7 +10764,10 @@
           );
         }
       } else {
-        if (wasClogged) {
+        const lockedLocal = (m._localFaultLockUntil && performance.now() < m._localFaultLockUntil)
+          || m.malfunctionReason === 'drift'
+          || m.malfunctionReason === 'overheat';
+        if (wasClogged && !lockedLocal) {
           setMachineMalfunction(m, false);
           sfxGateOk(m.pos);
           spawnFloatText(new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 2.8, m.pos.z), '✓ MACHINE RESTORED!', '#34d399');
@@ -12635,7 +12638,7 @@
   function getMoleUnlockStatus() {
     const reqLevels = 4;
     const reqMachines = 6;
-    const unlockedLevels = ISLANDS.filter((isl) => isl.id <= 8 && isl.unlocked).length;
+    const unlockedLevels = ISLANDS.filter((isl) => isl.id !== 9 && isl.id !== 10 && isl.unlocked).length;
     const builtMachines = machines.filter((m) =>
       m.unlocked && ISLANDS[m.islandId] && ISLANDS[m.islandId].unlocked && m.type !== 'catapult' && m.type !== 'loop'
     ).length;
@@ -12684,7 +12687,7 @@
       moleBannerEl.hidden = false;
     }
     if (forceNotify) {
-      spawnFloatText(new THREE.Vector3(player.pos.x, 3.3, player.pos.z), `🕵️ COVERT BOUNTY: ${corp} offers 🐷 $${payout.toLocaleString()}!`, '#fb7185');
+      spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.3, player.pos.z), `🕵️ COVERT BOUNTY: ${corp} offers 🐷 $${payout.toLocaleString()}!`, '#fb7185');
     }
     return mole.contract;
   }
@@ -12705,11 +12708,12 @@
     }
     const pay = mole.contract.payout;
     const corp = mole.contract.corp;
+    m._localFaultLockUntil = performance.now() + 3500;
     setMachineMalfunction(m, true, 'sabotage');
     if (typeof setLocalMoleGuilt === 'function') setLocalMoleGuilt(true);
     addPersonalPiggy(pay, 'mole');
     sfxGateZero(m.pos);
-    spawnFloatText(new THREE.Vector3(player.pos.x, 3.4, player.pos.z), `🕵️ SABOTAGED! ${corp} wired 🐷 +$${pay.toLocaleString()} to your Piggy Bank!`, '#f472b6');
+    spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 3.4, player.pos.z), `🕵️ SABOTAGED! ${corp} wired 🐷 +$${pay.toLocaleString()} to your Piggy Bank!`, '#f472b6');
     if (coop.room && coop.connected) {
       const pName = typeof getLocalPlayerKey === 'function' ? getLocalPlayerKey() : 'builder';
       coopSend({ kind: 'machine_sabotage', id: m.id, mtype: m.type, playerName: pName });
@@ -14551,6 +14555,7 @@
 
   function completeLogicRepair(m) {
     if (!m) return;
+    m._localFaultLockUntil = 0;
     setMachineMalfunction(m, false);
     sfxGateOk(m.pos);
     logicStreak += 1;
