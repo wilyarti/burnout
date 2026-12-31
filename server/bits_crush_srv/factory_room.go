@@ -30,11 +30,13 @@ type factoryMachineState struct {
 	ID        string   `json:"id"`
 	Type      string   `json:"type"`
 	Rev       uint64   `json:"rev,omitempty"`
+	Clogged   bool     `json:"clogged,omitempty"`
 	InQueue   []string `json:"inQueue,omitempty"`
 	SlotA     string   `json:"slotA,omitempty"`
 	SlotB     string   `json:"slotB,omitempty"`
 	Out       []string `json:"out,omitempty"`
 	ProcTimer float64  `json:"-"`
+	ClogTimer float64  `json:"-"`
 }
 
 type factoryRoomState struct {
@@ -694,6 +696,10 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		}
 		taken := ms.Out[takeIdx]
 		ms.Out = append(ms.Out[:takeIdx], ms.Out[takeIdx+1:]...)
+		if ms.Clogged && len(ms.Out) <= 20 {
+			ms.Clogged = false
+			ms.ClogTimer = 0
+		}
 		rs.Rev++
 		ms.Rev = rs.Rev
 		rev = rs.Rev

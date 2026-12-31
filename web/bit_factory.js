@@ -6550,6 +6550,7 @@
       }
 
       if (m.type !== 'catapult' && m.type !== 'loop') {
+        if (!isPlayer && m.malfunction) continue;
         if (canPick && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 1.6 + reachBonus) {
           const outFilter = isPlayer
             ? null
@@ -6559,7 +6560,14 @@
             coopSend({ kind: 'machine_take', id: m.id, itemKind: topItem.kind, reqId: String(Date.now()) });
             actor.pickupCooldown = 0.18;
           } else if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length), outFilter)) {
-            if (isPlayer) actor.pickupCooldown = 0.12; else actor.cooldown = 0.18;
+            if (isPlayer) {
+              actor.pickupCooldown = 0.12;
+              if (m.malfunction && m.outItems.length <= Math.max(0, m.maxOut - 4)) {
+                setMachineMalfunction(m, false);
+                sfxGateOk(m.pos);
+                spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '✓ CLOG CLEARED!', '#34d399');
+              }
+            } else actor.cooldown = 0.18;
           }
         }
       }
@@ -6839,8 +6847,13 @@
             if (dstM.inPos && dstM.inQueue.length < 24) {
               dstM.inQueue.push(it.kind);
             } else if (!dstM.inPos) {
-              if (dstM.slotA === null) { dstM.slotA = it.kind; dstM.labelA.sNode.textContent = `Loaded: ${BIT_DEF[it.kind].label}`; }
-              else if (dstM.slotB === null) { dstM.slotB = it.kind; dstM.labelB.sNode.textContent = `Loaded: ${BIT_DEF[it.kind].label}`; }
+              if (dstM.slotA === null) {
+                dstM.slotA = it.kind; dstM.labelA.sNode.textContent = `Loaded: ${BIT_DEF[it.kind].label}`;
+                if (coop.room && coop.connected && coop.isHost) coopSend({ kind: 'machine_load', id: dstM.id, mtype: dstM.type, slot: 'a', itemKind: it.kind });
+              } else if (dstM.slotB === null) {
+                dstM.slotB = it.kind; dstM.labelB.sNode.textContent = `Loaded: ${BIT_DEF[it.kind].label}`;
+                if (coop.room && coop.connected && coop.isHost) coopSend({ kind: 'machine_load', id: dstM.id, mtype: dstM.type, slot: 'b', itemKind: it.kind });
+              }
             }
           }
         } else {
@@ -6878,8 +6891,13 @@
         if (Math.abs(dx) > 0.25) {
           cr.curX += Math.sign(dx) * Math.min(Math.abs(dx), 8.5 * dt);
         } else if (dstM.slotA === null || dstM.slotB === null) {
-          if (dstM.slotA === null) { dstM.slotA = cr.carrying; dstM.labelA.sNode.textContent = `Loaded: ${BIT_DEF[cr.carrying].label}`; }
-          else { dstM.slotB = cr.carrying; dstM.labelB.sNode.textContent = `Loaded: ${BIT_DEF[cr.carrying].label}`; }
+          if (dstM.slotA === null) {
+            dstM.slotA = cr.carrying; dstM.labelA.sNode.textContent = `Loaded: ${BIT_DEF[cr.carrying].label}`;
+            if (coop.room && coop.connected && coop.isHost) coopSend({ kind: 'machine_load', id: dstM.id, mtype: dstM.type, slot: 'a', itemKind: cr.carrying });
+          } else {
+            dstM.slotB = cr.carrying; dstM.labelB.sNode.textContent = `Loaded: ${BIT_DEF[cr.carrying].label}`;
+            if (coop.room && coop.connected && coop.isHost) coopSend({ kind: 'machine_load', id: dstM.id, mtype: dstM.type, slot: 'b', itemKind: cr.carrying });
+          }
           scene.remove(cr.carryMesh);
           cr.carrying = null;
           cr.carryMesh = null;
@@ -6940,6 +6958,40 @@
     machines.forEach((m) => {
       if (!m.unlocked) return;
       animatePopIn(m.model, dt);
+
+      // Clog / Malfunction detection & red pulsing 3D warning ring (won't clear until player removes blocks manually!)
+      if (m.type !== 'catapult' && m.type !== 'loop') {
+        const hasWait = m.inPos
+          ? (m.inQueue && m.inQueue.length > 0)
+          : (m.type === 'mux' && m.id === 'mux4' ? (m.slotA !== null || m.slotB !== null) : (m.slotA !== null && m.slotB !== null));
+        if (!m.malfunction) {
+          if (!(coop.room && coop.connected)) {
+            if (m.outItems.length >= m.maxOut && hasWait) {
+              m.clogTimer = (m.clogTimer || 0) + dt;
+              if (m.clogTimer >= 4.0) {
+                setMachineMalfunction(m, true);
+                sfxGateZero(m.pos);
+                spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '⚠ CLOGGED! CLEAR OUTPUT MANUALLY!', '#ef4444');
+              }
+            } else {
+              m.clogTimer = 0;
+            }
+          }
+        } else {
+          if (m.malfunctionRing) {
+            const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.009);
+            m.malfunctionRing.material.opacity = 0.35 + pulse * 0.55;
+            const sc = 1.0 + pulse * 0.14;
+            m.malfunctionRing.scale.set(sc, sc, 1);
+          }
+          m.clogWarnT = (m.clogWarnT || 0) + dt;
+          if (m.clogWarnT >= 3.2) {
+            m.clogWarnT = 0;
+            spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '⚠ CLOGGED — REMOVE BLOCKS!', '#ef4444');
+          }
+          return; // Halted until cleared manually
+        }
+      }
 
       if ((m.type === 'catapult' || m.type === 'loop') && m.model.armPivot) {
         m.model.kick = Math.max(0, m.model.kick - dt * 3.8);
@@ -7078,8 +7130,13 @@
               const fly = createBitMesh(pkgKind);
               launchFlyItem(fly, launchFrom, new THREE.Vector3(dest.x, 1.0, dest.z), 0.72, 6.2, () => {
                 scene.remove(fly);
-                if (useA && alt.slotA === null) { alt.slotA = pkgKind; alt.labelA.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`; }
-                else if (alt.slotB === null) { alt.slotB = pkgKind; alt.labelB.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`; }
+                if (useA && alt.slotA === null) {
+                  alt.slotA = pkgKind; alt.labelA.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`;
+                  if (coop.room && coop.connected && coop.isHost) coopSend({ kind: 'machine_load', id: alt.id, mtype: alt.type, slot: 'a', itemKind: pkgKind });
+                } else if (alt.slotB === null) {
+                  alt.slotB = pkgKind; alt.labelB.sNode.textContent = `Loaded: ${BIT_DEF[pkgKind].label}`;
+                  if (coop.room && coop.connected && coop.isHost) coopSend({ kind: 'machine_load', id: alt.id, mtype: alt.type, slot: 'b', itemKind: pkgKind });
+                }
               });
               spawnFloatText(new THREE.Vector3(m.pos.x, 2.7, m.pos.z), `FLUNG ${BIT_DEF[pkgKind].label} → MUX!`, '#fde047');
             } else if (tgt && tgt.inQueue.length < 24) {
@@ -7110,6 +7167,7 @@
             m.procTimer += dt;
             if (m.procTimer >= 0.54) {
               m.procTimer = 0;
+              if (coop.room && coop.connected) return;
               const a = m.slotA, b = m.slotB;
               m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
               if (BIT_DEF[a].num >= 64 && BIT_DEF[b].num >= 64) {
@@ -7131,6 +7189,7 @@
             m.procTimer += dt;
             if (m.procTimer >= 0.54) {
               m.procTimer = 0;
+              if (coop.room && coop.connected) return;
               const valNum = BIT_DEF[chosen].num;
               if (m.muxSel === 0) { m.slotA = null; m.labelA.sNode.textContent = 'Empty'; }
               else { m.slotB = null; m.labelB.sNode.textContent = 'Empty'; }
@@ -7154,6 +7213,7 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
         if (m.procTimer >= 0.6) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) return;
           const a = m.slotA, b = m.slotB;
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const wantsMixed32_64 = m.inAKind === 'num32' && m.inBKind === 'num64';
@@ -7196,6 +7256,191 @@
      ========================================================================= */
   let lastTime = performance.now();
   let animId = null;
+
+  function setMachineMalfunction(m, isClogged) {
+    if (!m) return;
+    m.malfunction = !!isClogged;
+    if (m.malfunction) {
+      if (!m.malfunctionRing) {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.35, 1.75, 28),
+          new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(m.pos.x, 0.08, m.pos.z);
+        scene.add(ring);
+        m.malfunctionRing = ring;
+      }
+      m.malfunctionRing.visible = true;
+      if (m.label && m.label.sNode) {
+        if (m._origSubLabel == null) m._origSubLabel = m.label.sNode.textContent;
+        m.label.sNode.textContent = '⚠ CLOGGED — CLEAR MANUALLY!';
+      }
+      if (m.label && m.label.el) m.label.el.style.borderColor = '#ef4444';
+    } else {
+      m.clogTimer = 0;
+      if (m.malfunctionRing) m.malfunctionRing.visible = false;
+      if (m.label && m.label.sNode && m._origSubLabel != null) {
+        m.label.sNode.textContent = m._origSubLabel;
+      }
+      if (m.label && m.label.el) m.label.el.style.borderColor = '';
+    }
+  }
+
+  // Bottom Factory Mini-Map with pulsing red glow for clogged/malfunctioning machines
+  const minimapWrapEl = document.getElementById('factory-minimap-wrap');
+  const minimapErrBadge = document.getElementById('minimap-err-badge');
+  const minimapCanvas = document.getElementById('factory-minimap');
+  const minimapCtx = minimapCanvas ? minimapCanvas.getContext('2d') : null;
+  let minimapTimer = 0;
+  let minimapIslandRects = [];
+
+  if (minimapCanvas) {
+    minimapCanvas.addEventListener('click', (ev) => {
+      const rect = minimapCanvas.getBoundingClientRect();
+      const sx = (ev.clientX - rect.left) * (minimapCanvas.width / Math.max(1, rect.width));
+      const sy = (ev.clientY - rect.top) * (minimapCanvas.height / Math.max(1, rect.height));
+      for (const hit of minimapIslandRects) {
+        if (sx >= hit.x && sx <= hit.x + hit.w && sy >= hit.y && sy <= hit.y + hit.h) {
+          const isl = ISLANDS[hit.id];
+          if (isl && isl.unlocked) {
+            player.pos.set(isl.cx, 0, isl.cz);
+            state.curIslandId = isl.id;
+            updateHUD();
+            updateGoal();
+            sfxPickup(2);
+          }
+          break;
+        }
+      }
+    });
+  }
+
+  function renderFactoryMinimap(dt) {
+    if (!minimapCtx || !minimapCanvas) return;
+    minimapTimer += dt;
+    if (minimapTimer < 0.07) return;
+    minimapTimer = 0;
+
+    const W = minimapCanvas.width, H = minimapCanvas.height;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const isl of ISLANDS) {
+      minX = Math.min(minX, isl.cx - isl.w * 0.5);
+      maxX = Math.max(maxX, isl.cx + isl.w * 0.5);
+      minZ = Math.min(minZ, isl.cz - isl.d * 0.5);
+      maxZ = Math.max(maxZ, isl.cz + isl.d * 0.5);
+    }
+    const pad = 10;
+    const scale = Math.min((W - pad * 2) / Math.max(1, maxX - minX), (H - pad * 2) / Math.max(1, maxZ - minZ));
+    const offX = (W - (maxX - minX) * scale) * 0.5;
+    const offY = (H - (maxZ - minZ) * scale) * 0.5;
+    const toX = (wx) => offX + (wx - minX) * scale;
+    const toY = (wz) => offY + (wz - minZ) * scale;
+
+    minimapCtx.clearRect(0, 0, W, H);
+    const now = performance.now();
+    const pulse = 0.5 + 0.5 * Math.sin(now * 0.0085);
+
+    const errByIsland = new Map();
+    let totalErr = 0;
+    for (const m of machines) {
+      if (m.unlocked && m.malfunction) {
+        totalErr++;
+        errByIsland.set(m.islandId, (errByIsland.get(m.islandId) || 0) + 1);
+      }
+    }
+    if (minimapWrapEl) minimapWrapEl.classList.toggle('has-error', totalErr > 0);
+    if (minimapErrBadge) {
+      minimapErrBadge.hidden = totalErr === 0;
+      if (totalErr > 0) minimapErrBadge.textContent = `⚠ ${totalErr} CLOGGED`;
+    }
+
+    // Draw bridges
+    minimapCtx.fillStyle = 'rgba(100, 116, 139, 0.5)';
+    for (const b of bridges) {
+      if (!b || !b.open || !b.walkRect) continue;
+      const bx = toX(b.walkRect.minX), by = toY(b.walkRect.minZ);
+      const bw = Math.max(2, (b.walkRect.maxX - b.walkRect.minX) * scale);
+      const bh = Math.max(2, (b.walkRect.maxZ - b.walkRect.minZ) * scale);
+      minimapCtx.fillRect(bx, by, bw, bh);
+    }
+
+    // Draw islands
+    minimapIslandRects = [];
+    for (const isl of ISLANDS) {
+      const ix = toX(isl.cx - isl.w * 0.5);
+      const iy = toY(isl.cz - isl.d * 0.5);
+      const iw = Math.max(6, isl.w * scale);
+      const ih = Math.max(6, isl.d * scale);
+      minimapIslandRects.push({ id: isl.id, x: ix, y: iy, w: iw, h: ih });
+      const hasErr = (errByIsland.get(isl.id) || 0) > 0;
+      minimapCtx.save();
+      if (hasErr) {
+        minimapCtx.shadowColor = 'rgba(239, 68, 68, 0.95)';
+        minimapCtx.shadowBlur = 8 + pulse * 10;
+      }
+      minimapCtx.fillStyle = !isl.unlocked
+        ? 'rgba(30, 41, 59, 0.45)'
+        : hasErr
+          ? `rgba(127, 29, 29, ${0.55 + pulse * 0.25})`
+          : (state.curIslandId === isl.id ? 'rgba(56, 189, 248, 0.28)' : 'rgba(51, 65, 85, 0.78)');
+      minimapCtx.strokeStyle = hasErr
+        ? '#ef4444'
+        : !isl.unlocked
+          ? 'rgba(71, 85, 105, 0.4)'
+          : (state.curIslandId === isl.id ? '#38bdf8' : 'rgba(148, 163, 184, 0.55)');
+      minimapCtx.lineWidth = hasErr ? 1.8 : 1;
+      minimapCtx.fillRect(ix, iy, iw, ih);
+      minimapCtx.strokeRect(ix, iy, iw, ih);
+      minimapCtx.restore();
+
+      minimapCtx.fillStyle = isl.unlocked ? '#e2e8f0' : '#64748b';
+      minimapCtx.font = 'bold 8px sans-serif';
+      minimapCtx.textAlign = 'center';
+      minimapCtx.fillText(isl.id === 9 ? 'Y' : isl.id === 10 ? 'M' : String(isl.id + 1), ix + iw * 0.5, iy + ih * 0.5 + 3);
+    }
+
+    // Draw machines (glowing red dots for clogged errors, soft cyan for healthy)
+    for (const m of machines) {
+      if (!m.unlocked) continue;
+      const mx = toX(m.pos.x), my = toY(m.pos.z);
+      if (m.malfunction) {
+        minimapCtx.save();
+        minimapCtx.shadowColor = '#ef4444';
+        minimapCtx.shadowBlur = 10 + pulse * 10;
+        minimapCtx.fillStyle = `rgba(239, 68, 68, ${0.32 + pulse * 0.35})`;
+        minimapCtx.beginPath();
+        minimapCtx.arc(mx, my, 4.5 + pulse * 3.0, 0, Math.PI * 2);
+        minimapCtx.fill();
+        minimapCtx.fillStyle = '#ff4444';
+        minimapCtx.beginPath();
+        minimapCtx.arc(mx, my, 2.8, 0, Math.PI * 2);
+        minimapCtx.fill();
+        minimapCtx.restore();
+      } else {
+        minimapCtx.fillStyle = '#2dd4bf';
+        minimapCtx.fillRect(mx - 1.5, my - 1.5, 3, 3);
+      }
+    }
+
+    // Draw Co-Op teammates
+    for (const p of coop.peers.values()) {
+      minimapCtx.fillStyle = '#f43f5e';
+      minimapCtx.beginPath();
+      minimapCtx.arc(toX(p.pos.x), toY(p.pos.z), 2.8, 0, Math.PI * 2);
+      minimapCtx.fill();
+    }
+
+    // Draw local player
+    minimapCtx.save();
+    minimapCtx.shadowColor = '#fde047';
+    minimapCtx.shadowBlur = 6;
+    minimapCtx.fillStyle = '#fde047';
+    minimapCtx.beginPath();
+    minimapCtx.arc(toX(player.pos.x), toY(player.pos.z), 3.3, 0, Math.PI * 2);
+    minimapCtx.fill();
+    minimapCtx.restore();
+  }
 
   function tick(now) {
     animId = requestAnimationFrame(tick);
@@ -7785,6 +8030,7 @@
     if (typeof updateMemoryWarehouse === 'function') updateMemoryWarehouse(dt);
     tickYardBlocksCoopSync(dt);
     updateCoopMultiplayer(dt);
+    renderFactoryMinimap(dt);
     autoSaveTimer += dt;
     if (autoSaveTimer >= 8.0) {
       autoSaveTimer = 0;
@@ -10238,6 +10484,17 @@
     else m.inQueue = [];
     m.slotA = ms.slotA || null;
     m.slotB = ms.slotB || null;
+    if (typeof ms.clogged === 'boolean') {
+      const wasClogged = !!m.malfunction;
+      setMachineMalfunction(m, ms.clogged);
+      if (ms.clogged && !wasClogged) {
+        sfxGateZero(m.pos);
+        spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '⚠ CLOGGED! CLEAR OUTPUT MANUALLY!', '#ef4444');
+      } else if (!ms.clogged && wasClogged) {
+        sfxGateOk(m.pos);
+        spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), '✓ CLOG CLEARED!', '#34d399');
+      }
+    }
     if (m.labelA && m.labelA.sNode) m.labelA.sNode.textContent = m.slotA && BIT_DEF[m.slotA] ? `Loaded: ${BIT_DEF[m.slotA].label}` : 'Empty';
     if (m.labelB && m.labelB.sNode) m.labelB.sNode.textContent = m.slotB && BIT_DEF[m.slotB] ? `Loaded: ${BIT_DEF[m.slotB].label}` : 'Empty';
     if (Array.isArray(m.outItems)) {
@@ -10855,6 +11112,7 @@
       for (let i = 0; i < mCount && o < payloadEnd; i++) {
         const id = readStr();
         const type = readStr();
+        const clogged = o < payloadEnd ? frame[o++] !== 0 : false;
         const slotA = readStr();
         const slotB = readStr();
         const inN = o < payloadEnd ? frame[o++] : 0;
@@ -10863,7 +11121,7 @@
         const outN = o < payloadEnd ? frame[o++] : 0;
         const out = [];
         for (let k = 0; k < outN; k++) out.push(readStr());
-        if (id) applyServerMachineState({ id, type, slotA, slotB, inQueue, out });
+        if (id) applyServerMachineState({ id, type, clogged, slotA, slotB, inQueue, out });
       }
     }
 
