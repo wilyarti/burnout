@@ -16,7 +16,7 @@ const STAGES = [
   { id: 5, code: 'S6', name: '3-Digit Anzan',    sub: 'Speed visualization',    rods: 5, steps: 5, kind: 'threedig',  maxVal: 499, flashMs: 740,  tier: 'S6 · 3-DIGIT' },
 ];
 
-const ROD_LABELS = ['100,000s', '10,000s', '1,000s', '100s', '10s', '1s'];
+const ROD_LABELS = ['100K', '10K', '1K', '100', '10', '1'];
 
 const el = {
   bestPill: $('ab-best-pill'),
@@ -1080,9 +1080,9 @@ function openOverlay() {
   clearTimeout(state.flashTimer);
   clearInterval(state.comboTick);
   el.ovStats.hidden = true;
-  el.ovBadge.textContent = 'KOREAN-STYLE 1:4 ABACUS';
-  el.ovTitle.textContent = '🧮 JUSAN BLITZ';
-  el.playBtn.textContent = '▶ LAUNCH JUSAN';
+  el.ovBadge.textContent = 'NEON 5+4 BUS ENCODER';
+  el.ovTitle.textContent = '⚡ NEON ENCODER';
+  el.playBtn.textContent = '▶ LAUNCH ENCODER';
   el.overlay.hidden = false;
 }
 
