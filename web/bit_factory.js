@@ -40,8 +40,9 @@
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = type;
+    if (!Number.isFinite(freq) || freq <= 0) return;
     osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+    if (slideTo && Number.isFinite(slideTo) && slideTo > 0) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
     gain.gain.setValueAtTime(Math.max(0.002, vol * atten), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
     osc.connect(gain);
@@ -50,7 +51,7 @@
     osc.stop(now + dur + 0.02);
   }
 
-  function sfxPickup(n, worldPos = null) { const b = 360 + Math.min(n, 18) * 30; playTone(b, 0.08, 'triangle', 0.1, b * 1.24, worldPos); }
+  function sfxPickup(n = 1, worldPos = null) { const b = 360 + Math.min(Number(n) || 0, 18) * 30; playTone(b, 0.08, 'triangle', 0.1, b * 1.24, worldPos); }
   function sfxDrop(worldPos = null) { playTone(300, 0.075, 'sine', 0.09, 210, worldPos); }
   function sfxCoin(c = 1, worldPos = null) {
     const nowMs = performance.now();
@@ -741,19 +742,34 @@
   const bridge7to8 = createBridgeObject({ x1: -2,  z1: -36, x2: -8,  z2: -36, colorHex: 0xfacc15 });
   const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0xf59e0b });
 
-  function openBridgeAndIsland(bridgeObj, islandId) {
-    bridgeObj.open = true;
-    bridgeObj.opening = true;
-    bridgeObj.elapsed = 0;
-    addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+  const BRIDGE_BY_ISLAND = {
+    1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
+    5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
+  };
+
+  function openBridgeAndIsland(bridgeObj, islandId, silent = false) {
+    if (bridgeObj) {
+      if (!bridgeObj.open) {
+        bridgeObj.open = true;
+        bridgeObj.opening = true;
+        bridgeObj.elapsed = 0;
+      }
+      if (!bridgeObj._walkRectAdded) {
+        bridgeObj._walkRectAdded = true;
+        addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+      }
+    }
 
     const isl = ISLANDS[islandId];
-    if (!isl.unlocked) {
+    if (isl) {
       isl.unlocked = true;
-      addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+      if (!isl._walkRectAdded) {
+        isl._walkRectAdded = true;
+        addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+      }
     }
     state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, islandId);
-    sfxBridgeOpen();
+    if (!silent) sfxBridgeOpen();
   }
 
   /* =========================================================================
@@ -10261,7 +10277,16 @@
       for (const si of snap.islands) {
         const isl = ISLANDS[si.id];
         if (!isl) continue;
-        if (si.unlocked) isl.unlocked = true;
+        if (si.unlocked) {
+          if (BRIDGE_BY_ISLAND[si.id]) openBridgeAndIsland(BRIDGE_BY_ISLAND[si.id], si.id, true);
+          else {
+            isl.unlocked = true;
+            if (!isl._walkRectAdded) {
+              isl._walkRectAdded = true;
+              addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+            }
+          }
+        }
         if (si.mastered) isl.mastered = true;
         if (typeof si.ci === 'number') {
           if (si.ci > isl.contractIdx) {
@@ -10603,7 +10628,7 @@
           const m = machines.find((x) => x.id === msg.id);
           const fromPos = m && m.outPos ? new THREE.Vector3(m.outPos.x, 0.7, m.outPos.z) : new THREE.Vector3(player.pos.x, 1.0, player.pos.z);
           addToStack(player, msg.itemKind, fromPos);
-          sfxPickup();
+          sfxPickup(player.stack.length, fromPos);
           updateHUD();
         }
         break;
