@@ -3268,7 +3268,7 @@
         }
         m.label.visible = true;
         if (cfg.reveal) cfg.reveal.forEach(showPadById);
-        const needsAssembly = !isCatapult && m.type !== 'loop' && !window._hydratingFactorySnap;
+        const needsAssembly = !isCatapult && m.type !== 'loop' && !!window._bitFactoryReady && !window._hydratingFactorySnap;
         if (needsAssembly && typeof setMachineMalfunction === 'function') {
           m._localFaultLockUntil = performance.now() + 60000;
           setMachineMalfunction(m, true, 'assembly');
@@ -10243,6 +10243,10 @@
   }
 
   function loadGameStateBPN1() {
+    window._hydratingFactorySnap = true;
+    try { return _loadGameStateBPN1Inner(); } finally { window._hydratingFactorySnap = false; }
+  }
+  function _loadGameStateBPN1Inner() {
     try {
       const b64 = localStorage.getItem(BPN1_STORAGE_KEY);
       if (!b64) return false;
@@ -14681,6 +14685,7 @@
 
   var activeUpgradeCallback = null;
   function openLogicRepairModal(m, opts = null) {
+    if (!window._bitFactoryReady) return;
     const isUpgradeAsm = !!(opts && opts.isUpgrade);
     if (!m || (!isUpgradeAsm && !isLogicFault(m)) || !repairBackdrop) return;
     activeUpgradeCallback = (opts && typeof opts.onComplete === 'function') ? opts.onComplete : null;
@@ -15020,4 +15025,6 @@
     }
   } catch (_) {}
 
+
+  window._bitFactoryReady = true;
 })();
