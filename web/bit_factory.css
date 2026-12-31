@@ -1305,3 +1305,117 @@ html, body {
   letter-spacing: 0.14em;
   color: #f0abfc;
 }
+
+/* ===== Basic Gate Logic Circuit Repair Modal ===== */
+.repair-action-btn {
+  position: fixed;
+  left: 50%;
+  bottom: 122px;
+  transform: translateX(-50%);
+  z-index: 43;
+  padding: 11px 22px;
+  border-radius: 12px;
+  border: 2px solid #38bdf8;
+  background: linear-gradient(135deg, #0369a1, #0284c7);
+  color: #f0f9ff;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(56, 189, 248, 0.55);
+}
+.repair-action-btn[hidden] { display: none; }
+.repair-card { max-width: 480px; width: 92vw; }
+.repair-prompt {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.repair-circuit {
+  margin-top: 12px;
+  padding: 14px 12px;
+  border-radius: 12px;
+  background: #0b1220;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 8px;
+  font-family: monospace;
+}
+.repair-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(30, 41, 59, 0.9);
+  border: 2px solid #475569;
+  min-width: 68px;
+}
+.repair-node.is-on {
+  border-color: #22c55e;
+  background: rgba(20, 83, 45, 0.6);
+  color: #bbf7d0;
+}
+.repair-node.is-off {
+  border-color: #38bdf8;
+  background: rgba(12, 74, 110, 0.5);
+  color: #bae6fd;
+}
+.repair-node.is-gate {
+  border-color: #facc15;
+  background: rgba(113, 63, 18, 0.55);
+  color: #fef08a;
+  font-size: 15px;
+  font-weight: 900;
+}
+.repair-node.is-target {
+  border-color: #f472b6;
+  background: rgba(131, 24, 67, 0.55);
+  color: #fbcfe8;
+}
+.repair-arrow {
+  font-size: 18px;
+  font-weight: 900;
+  color: #94a3b8;
+}
+.repair-choices {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.repair-choice-btn {
+  padding: 12px 10px;
+  border-radius: 10px;
+  border: 2px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.9);
+  color: #f8fafc;
+  font-size: 14px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.repair-choice-btn:hover {
+  border-color: #fde047;
+  background: rgba(30, 41, 59, 0.95);
+}
+.repair-feedback {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  background: rgba(127, 29, 29, 0.55);
+  border: 1px solid #f87171;
+  color: #fecaca;
+}
+.repair-feedback[hidden] { display: none; }
