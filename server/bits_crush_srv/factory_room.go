@@ -903,6 +903,28 @@ func (h *LobbyHub) handleFactorySync(room *Room, sender *LobbyPlayer, msg map[st
 		h.mu.Unlock()
 		return false, rev
 
+	case "machine_sabotage", "machine_repair":
+		id, _ := msg["id"].(string)
+		if id != "" {
+			if rs.Machines == nil {
+				rs.Machines = make(map[string]*factoryMachineState)
+			}
+			ms := rs.Machines[id]
+			if ms == nil {
+				mtype, _ := msg["mtype"].(string)
+				ms = &factoryMachineState{ID: id, Type: mtype}
+				rs.Machines[id] = ms
+			}
+			ms.Clogged = (kind == "machine_sabotage")
+			ms.ClogTimer = 0
+			rs.Rev++
+			ms.Rev = rs.Rev
+			rev = rs.Rev
+			h.scheduleFactorySaveLocked(rs)
+		}
+		h.mu.Unlock()
+		return false, rev
+
 	default:
 		h.mu.Unlock()
 		return false, 0

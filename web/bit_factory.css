@@ -978,3 +978,221 @@ html, body {
   #factory-minimap-wrap { bottom: 10px; right: 10px; padding: 4px 6px 5px; }
   #factory-minimap { width: 184px; height: 92px; }
 }
+
+/* ===== Personal Piggy Bank, Equipment Upgrade Tree & Mole Ops ===== */
+.pill-piggy {
+  border-color: rgba(244, 114, 182, 0.72);
+  background: rgba(131, 24, 67, 0.62);
+  color: #fbcfe8;
+  cursor: pointer;
+}
+.pill-piggy:hover { background: rgba(157, 23, 77, 0.8); }
+.equip-btn {
+  border-color: rgba(251, 191, 36, 0.6);
+  background: rgba(120, 53, 15, 0.52);
+  color: #fef3c7;
+}
+.equip-btn:hover { background: rgba(146, 64, 14, 0.75); }
+.mole-banner {
+  position: fixed;
+  left: 50%;
+  top: 108px;
+  transform: translateX(-50%);
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(76, 5, 25, 0.9);
+  border: 1px solid rgba(244, 63, 94, 0.75);
+  color: #fecdd3;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+.mole-banner[hidden] { display: none; }
+.mole-open-btn {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-color: rgba(251, 113, 133, 0.8);
+  background: rgba(190, 18, 60, 0.7);
+  color: #fff1f2;
+}
+.mole-action-btn {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 42;
+  padding: 11px 22px;
+  border-radius: 12px;
+  border: 2px solid #fb7185;
+  background: linear-gradient(135deg, #9f1239, #be123c);
+  color: #fff1f2;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 0 22px rgba(244, 63, 94, 0.55);
+}
+.mole-action-btn[hidden] { display: none; }
+.equip-card { max-width: 660px; width: 94vw; max-height: 86vh; overflow-y: auto; }
+.equip-banks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+.equip-bank-pill {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  background: rgba(15, 23, 42, 0.78);
+}
+.equip-bank-pill.shared strong { color: #fde047; font-size: 14px; }
+.equip-bank-pill.personal {
+  border-color: rgba(244, 114, 182, 0.5);
+  background: rgba(80, 7, 36, 0.55);
+}
+.equip-bank-pill.personal strong { color: #f9a8d4; font-size: 14px; }
+.equip-tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 10px;
+}
+.equip-tab {
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.7);
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.equip-tab.active {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.5);
+  color: #f8fafc;
+}
+.equip-panel { margin-top: 10px; }
+.equip-panel[hidden] { display: none; }
+.equip-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.equip-chip {
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(15, 23, 42, 0.8);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.equip-chip.active {
+  border-color: #38bdf8;
+  background: rgba(14, 116, 144, 0.65);
+  color: #ffffff;
+}
+.equip-chip.is-err {
+  border-color: #ef4444;
+  color: #fecaca;
+}
+.equip-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.equip-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+}
+.equip-box.is-err {
+  border-color: rgba(239, 68, 68, 0.75);
+  background: rgba(69, 10, 10, 0.5);
+}
+.equip-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+}
+.equip-box-sub {
+  font-size: 11px;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+.equip-tree-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.equip-oc-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.equip-oc-btn {
+  padding: 7px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  background: rgba(30, 41, 59, 0.8);
+  color: #cbd5e1;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.equip-oc-btn.active {
+  border-color: #f97316;
+  background: rgba(194, 65, 12, 0.72);
+  color: #fff7ed;
+}
+.equip-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.equip-sub-banner {
+  padding: 9px 11px;
+  border-radius: 9px;
+  margin-bottom: 8px;
+  background: rgba(80, 7, 36, 0.45);
+  border: 1px solid rgba(244, 114, 182, 0.45);
+  color: #fbcfe8;
+  font-size: 12px;
+  font-weight: 700;
+}
+.equip-action-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.equip-stat-badge {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+.equip-stat-badge.hot { background: rgba(249, 115, 22, 0.25); color: #fdba74; }
+.equip-stat-badge.err { background: rgba(239, 68, 68, 0.28); color: #fca5a5; }
