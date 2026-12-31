@@ -13444,9 +13444,29 @@
     }
   }
 
-  function startDronePenalty(debtAmount = 1500) {
+  const DRONE_PENALTY_STORAGE_KEY = 'bit_factory_drone_penalty_v1';
+
+  function saveDronePenalty() {
+    try {
+      if (!dronePenalty.active) {
+        localStorage.removeItem(DRONE_PENALTY_STORAGE_KEY);
+        return;
+      }
+      localStorage.setItem(DRONE_PENALTY_STORAGE_KEY, JSON.stringify({
+        active: true,
+        debt: Math.max(0, Math.round(dronePenalty.debt || 0)),
+        trips: dronePenalty.trips | 0,
+        minTrips: dronePenalty.minTrips || 4,
+        minTimeLeft: Math.max(0, Math.ceil(dronePenalty.minTimeLeft || 0)),
+        islandId: state.curIslandId | 0,
+      }));
+    } catch (_) {}
+  }
+
+  function startDronePenalty(debtAmount = 1500, restoreOpts = null) {
     ensureDronePenaltyMeshes();
-    const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+    const targetIslId = restoreOpts && typeof restoreOpts.islandId === 'number' ? restoreOpts.islandId : state.curIslandId;
+    const curIsl = (ISLANDS[targetIslId] && ISLANDS[targetIslId].unlocked) ? ISLANDS[targetIslId] : (ISLANDS[state.curIslandId] || ISLANDS[0]);
     const sp = spawners.find((s) => s.islandId === curIsl.id) || spawners[0];
     const dk = shipDocks.find((d) => d.islandId === curIsl.id) || shipDocks[0];
     const baseY = curIsl.y || 0;
@@ -13454,10 +13474,10 @@
     dronePenalty.posB.set(dk ? dk.dropPos.x : curIsl.cx + 6, baseY, dk ? dk.dropPos.z : curIsl.cz);
     dronePenalty.t = 0.5;
     dronePenalty.carrying = false;
-    dronePenalty.trips = 0;
-    dronePenalty.minTrips = 4;
-    dronePenalty.minTimeLeft = 30;
-    dronePenalty.debt = Math.max(1200, Math.round(debtAmount));
+    dronePenalty.trips = restoreOpts ? Math.max(0, restoreOpts.trips | 0) : 0;
+    dronePenalty.minTrips = restoreOpts ? Math.max(1, restoreOpts.minTrips || 4) : 4;
+    dronePenalty.minTimeLeft = restoreOpts ? Math.max(0, Number(restoreOpts.minTimeLeft) || 0) : 30;
+    dronePenalty.debt = restoreOpts ? Math.max(0, Math.round(restoreOpts.debt || 0)) : Math.max(1200, Math.round(debtAmount));
     dronePenalty.active = true;
     if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
     player.char.root.visible = false;
@@ -13472,8 +13492,14 @@
     if (dronePenalty.padA) { dronePenalty.padA.position.set(dronePenalty.posA.x, baseY + 0.12, dronePenalty.posA.z); dronePenalty.padA.visible = true; }
     if (dronePenalty.padB) { dronePenalty.padB.position.set(dronePenalty.posB.x, baseY + 0.12, dronePenalty.posB.z); dronePenalty.padB.visible = true; }
     player.pos.set((dronePenalty.posA.x + dronePenalty.posB.x) * 0.5, baseY + 1.05, (dronePenalty.posA.z + dronePenalty.posB.z) * 0.5);
+    state.curIslandId = curIsl.id;
     updateDronePenaltyHUD();
-    spawnFloatText(new THREE.Vector3(player.pos.x, player.pos.y + 2.4, player.pos.z), '⛓️ DRONE DUTY! Shuttle crates ORANGE → CYAN until debt is paid!', '#f97316');
+    saveDronePenalty();
+    spawnFloatText(
+      new THREE.Vector3(player.pos.x, player.pos.y + 2.4, player.pos.z),
+      restoreOpts ? '⛓️ DRONE DUTY RESUMED! Nice try reloading!' : '⛓️ DRONE DUTY! Shuttle crates ORANGE → CYAN until debt is paid!',
+      '#f97316'
+    );
   }
 
   function releaseDronePenalty(reason = 'Debt paid!') {
@@ -13481,6 +13507,8 @@
     dronePenalty.active = false;
     dronePenalty.carrying = false;
     dronePenalty.debt = 0;
+    dronePenalty.minTimeLeft = 0;
+    saveDronePenalty();
     player.char.root.visible = true;
     player.pos.y = getGroundHeight(player.pos.x, player.pos.z);
     if (dronePenalty.crateMesh) dronePenalty.crateMesh.visible = false;
@@ -13496,6 +13524,7 @@
   function creditDronePenaltyWork(amount) {
     if (!dronePenalty.active) return;
     dronePenalty.debt = Math.max(0, dronePenalty.debt - amount);
+    saveDronePenalty();
     updateDronePenaltyHUD();
     if (dronePenalty.debt <= 0 && dronePenalty.minTimeLeft <= 0 && dronePenalty.trips >= dronePenalty.minTrips) {
       releaseDronePenalty('Completed Drone Duty sentence!');
@@ -13668,7 +13697,7 @@
       if (dronePenalty.minTimeLeft > 0) {
         const prevSec = Math.ceil(dronePenalty.minTimeLeft);
         dronePenalty.minTimeLeft = Math.max(0, dronePenalty.minTimeLeft - dt);
-        if (Math.ceil(dronePenalty.minTimeLeft) !== prevSec) updateDronePenaltyHUD();
+        if (Math.ceil(dronePenalty.minTimeLeft) !== prevSec) { saveDronePenalty(); updateDronePenaltyHUD(); }
       }
       if (dronePenalty.debt <= 0 && dronePenalty.minTimeLeft <= 0 && dronePenalty.trips >= dronePenalty.minTrips) {
         releaseDronePenalty('Completed Drone Duty sentence!');
@@ -14795,5 +14824,17 @@
       }
     }
   }
+
+
+  // Restore persisted Drone Duty sentence across page reloads
+  try {
+    const rawDp = localStorage.getItem(DRONE_PENALTY_STORAGE_KEY);
+    if (rawDp) {
+      const savedDp = JSON.parse(rawDp);
+      if (savedDp && savedDp.active) {
+        setTimeout(() => startDronePenalty(savedDp.debt || 1200, savedDp), 350);
+      }
+    }
+  } catch (_) {}
 
 })();
