@@ -10486,11 +10486,7 @@
       jBtn.addEventListener('click', () => {
         const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
         try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-        if (!coop.isCoopSession) {
-          window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
-          return;
-        }
-        sendCoopRaw({ type: 'join', code: r.code, name: nm });
+        window.location.href = `bit_factory.html?room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
       });
       row.appendChild(info); row.appendChild(jBtn);
       coopRoomsList.appendChild(row);
@@ -10643,35 +10639,14 @@
         break;
       }
       case 'snapshot_req': {
-        const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
-        if (coop.isHost) {
-          coopSend(buildCoopSnapshot());
-        } else if (myTiles > 0) {
-          // Fallback: if the host joined late or has an empty yard, a builder with tracks answers after a brief jitter.
-          setTimeout(() => {
-            if (coop.room && coop.connected && (reclaim.gridTiles.size + reclaim.upperTiles.size) > 0) {
-              coopSend(buildCoopSnapshot());
-            }
-          }, 250 + Math.floor(Math.random() * 250));
-        }
+        // Go server answers snapshot_req authoritatively — clients never push local snapshots over the server
         break;
       }
       case 'state_diff':
       case 'snapshot': {
         if (typeof msg.hash === 'string' && msg.hash) coop.serverHash = msg.hash;
-        const myTiles = reclaim.gridTiles.size + reclaim.upperTiles.size;
-        const msgTiles = (Array.isArray(msg.ground) ? msg.ground.length : 0) + (Array.isArray(msg.upper) ? msg.upper.length : 0);
         if (msg.authoritative) {
           if (typeof msg.rev === 'number') coop.serverRev = msg.rev;
-          if (msgTiles === 0 && myTiles > 0) {
-            // Server has no build yet — seed it once from this builder's local room build!
-            coopSend(buildCoopSnapshot());
-          } else {
-            applyCoopSnapshot(msg);
-          }
-          break;
-        }
-        if (!coop.isHost || (myTiles === 0 && msgTiles > 0)) {
           applyCoopSnapshot(msg);
         }
         break;
@@ -10988,19 +10963,21 @@
           renderCoopView();
           if (coop.room) {
             coop.lastRoomCode = coop.room.code || coop.lastRoomCode;
+            // Keep URL pinned to ?room=CODE so host refresh rejoins the same server room instead of creating a new one
+            if (coop.room.code && window.history && window.history.replaceState) {
+              try {
+                const u = new URL(window.location.href);
+                if (u.searchParams.get('room') !== coop.room.code || u.searchParams.has('create_coop')) {
+                  u.searchParams.delete('create_coop');
+                  u.searchParams.set('room', coop.room.code);
+                  window.history.replaceState(null, '', u.toString());
+                }
+              } catch (_) {}
+            }
             flushPendingCoopEdits();
             setCoopMsg(`In Co-Op Room ${coop.room.code} (${coop.room.players.length}/8 builders) — share the code!`);
-            if (!coop.isHost && prevPlayers.length === 0) {
+            if (prevPlayers.length === 0) {
               coopSend({ kind: 'snapshot_req' });
-              setTimeout(() => {
-                if (coop.room && coop.connected && (reclaim.gridTiles.size + reclaim.upperTiles.size) === 0) {
-                  coopSend({ kind: 'snapshot_req' });
-                }
-              }, 1500);
-            } else if (coop.isHost && coop.room.players.length > prevPlayers.length) {
-              coopSend(buildCoopSnapshot());
-            } else if (!coop.isHost && coop.room.players.length > prevPlayers.length && (reclaim.gridTiles.size + reclaim.upperTiles.size) > 0) {
-              coopSend(buildCoopSnapshot());
             }
           }
           break;
@@ -11011,8 +10988,7 @@
           renderCoopView();
           if (coopBackdrop) coopBackdrop.classList.remove('open');
           flushPendingCoopEdits();
-          if (coop.isHost) coopSend(buildCoopSnapshot());
-          else coopSend({ kind: 'snapshot_req' });
+          coopSend({ kind: 'snapshot_req' });
           spawnFloatText(new THREE.Vector3(player.pos.x, 3.8, player.pos.z), '🤝 CO-OP FACTORY LIVE!', '#34d399');
           break;
         case 'left':
@@ -11147,13 +11123,8 @@
     btnCoopCreate.addEventListener('click', () => {
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-      // Start every new Co-Op game from fresh $0 shared progress without touching solo save!
-      if (!coop.isCoopSession) {
-        window.location.href = `bit_factory.html?v=20261229.432&create_coop=1&name=${encodeURIComponent(nm)}`;
-        return;
-      }
-      if (!coop.connected) { connectCoopLobby(); return; }
-      sendCoopRaw({ type: 'create', mode: 7, rules: 'coop', name: nm });
+      // Always reload cleanly into a fresh Co-Op room so solo or previous-room state can never bleed in
+      window.location.href = `bit_factory.html?create_coop=1&name=${encodeURIComponent(nm)}`;
     });
   }
   if (btnCoopJoin) {
@@ -11162,12 +11133,8 @@
       if (!code) { setCoopMsg('Enter a 4-letter room code to join.', true); return; }
       const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
       try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-      if (!coop.isCoopSession) {
-        window.location.href = `bit_factory.html?v=20261229.432&room=${encodeURIComponent(code)}&name=${encodeURIComponent(nm)}`;
-        return;
-      }
-      if (!coop.connected) { connectCoopLobby(); return; }
-      sendCoopRaw({ type: 'join', code, name: nm });
+      // Always reload cleanly into the target Co-Op room hydrated strictly from the Go server
+      window.location.href = `bit_factory.html?room=${encodeURIComponent(code)}&name=${encodeURIComponent(nm)}`;
     });
   }
   if (btnCoopStart) {
@@ -11248,7 +11215,7 @@
         btn.addEventListener('click', () => {
           const nm = (coopNameIn && coopNameIn.value.trim()) || 'Builder';
           try { localStorage.setItem(COOP_NAME_KEY, nm); } catch (_) {}
-          window.location.href = `bit_factory.html?v=20261231.459&room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
+          window.location.href = `bit_factory.html?room=${encodeURIComponent(r.code)}&name=${encodeURIComponent(nm)}`;
         });
         row.append(info, btn);
         coopSavedList.appendChild(row);
@@ -11264,7 +11231,13 @@
 
   if (btnCoopSave) btnCoopSave.addEventListener('click', saveServerRoomState);
   if (btnCoopSavedRefresh) btnCoopSavedRefresh.addEventListener('click', loadSavedServerRoomsList);
-  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => { coop.manualLeave = true; coop.lastRoomCode = ''; coop.pendingEdits = []; sendCoopRaw({ type: 'leave' }); });
+  if (btnCoopLeave) btnCoopLeave.addEventListener('click', () => {
+    coop.manualLeave = true;
+    coop.lastRoomCode = '';
+    coop.pendingEdits = [];
+    sendCoopRaw({ type: 'leave' });
+    setTimeout(() => { window.location.href = 'bit_factory.html'; }, 80);
+  });
   if (btnCoopCopy) {
     btnCoopCopy.addEventListener('click', () => {
       if (coop.room && coop.room.code && navigator.clipboard) {
