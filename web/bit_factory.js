@@ -306,8 +306,8 @@
       desc: '11 · SKY PIPELINE (HIGHER LEVEL +12m!) · Climb the glowing West Sky-Ramp from LVL 1! Pack 32→64→255 Bytes & 1KB high above the factory.',
       unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['byte'], qty: 4, pay: 3600, title: 'SKY PIPE: Ship 4× 255 Bytes', hint: 'Shift 32→64 & pack 64+64 → Rainbow 255!', short: '255 Byte' },
-        { accept: ['kb'],   qty: 3, pay: 6200, title: 'SKY DECODE: Forge 3× 1KB',    hint: 'Combine 255+255 → 1KB on the Sky-Deck!', short: '1KB (1024)' },
+        { accept: ['byte'], qty: 12, pay: 6400,  title: 'SKY PIPE: Ship 12× 255 Bytes', hint: 'Shift 32→64 & pack 64+64 → Rainbow 255!', short: '255 Byte' },
+        { accept: ['kb'],   qty: 10, pay: 11500, title: 'SKY DECODE: Forge 10× 1KB',    hint: 'Combine 255+255 → 1KB on the Sky-Deck!', short: '1KB (1024)' },
       ],
       postAccept: ['byte', 'kb', 'num64'],
     },
@@ -315,11 +315,11 @@
       id: 12, badge: 'LVL 12', name: 'L2 CACHE TOWER', tierTag: 'Upper Sky-Deck (Y+16m)',
       cx: -114, cz: 8, y: 16, w: 40, d: 30, mult: 11.0,
       floorHex: '#26193d', gridHex: 'rgba(168, 85, 247, 0.24)', rimHex: 0xa855f7,
-      desc: '12 · L2 CACHE TOWER (HIGHER LEVEL +16m!) · Climb the Violet Sky-Ramp from LVL 11! High-altitude Cache Packer & L2 KB Assembler.',
-      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      desc: '12 · L2 CACHE TOWER (HIGHER LEVEL +16m!) · Master LVL 11 + Robot Lv.3 to unlock the Violet Sky-Ramp!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['kb'],   qty: 6, pay: 7800, title: 'L2 FILL: Ship 6× 1KB (1024)',  hint: 'Forge 255+255 → 1KB in the L2 Cache Tower!', short: '1KB (1024)' },
-        { accept: ['byte'], qty: 8, pay: 4400, title: 'CACHE FLUSH: Ship 8× 255',     hint: 'Pack 64+64 → Rainbow 255 at high altitude!', short: '255 Byte' },
+        { accept: ['kb'],   qty: 16, pay: 18500, title: 'L2 FILL: Ship 16× 1KB (1024)',  hint: 'Forge 255+255 → 1KB in the L2 Cache Tower!', short: '1KB (1024)' },
+        { accept: ['byte'], qty: 20, pay: 12000, title: 'CACHE FLUSH: Ship 20× 255',     hint: 'Pack 64+64 → Rainbow 255 at high altitude!', short: '255 Byte' },
       ],
       postAccept: ['kb', 'byte'],
     },
@@ -327,11 +327,11 @@
       id: 13, badge: 'LVL 13', name: 'QUANTUM SPIRE', tierTag: 'Apex Sky-Spire (Y+20m)',
       cx: -172, cz: 8, y: 20, w: 44, d: 34, mult: 14.0,
       floorHex: '#162a28', gridHex: 'rgba(251, 191, 36, 0.25)', rimHex: 0xfbbf24,
-      desc: '13 · QUANTUM SPIRE (APEX LEVEL +20m!) · Climb the Gold Sky-Ramp from LVL 12! Dual Quantum KB Forges & Apex Drone Fleet.',
-      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      desc: '13 · QUANTUM SPIRE (APEX LEVEL +20m!) · Master LVL 12 + Robot Lv.5 to unlock the Gold Sky-Ramp!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['kb'],   qty: 10, pay: 12500, title: 'QUANTUM BUS: Ship 10× 1KB',   hint: 'Run Dual Quantum KB Forges at +20m altitude!', short: '1KB (1024)' },
-        { accept: ['byte'], qty: 12, pay: 6500,  title: 'APEX OVERDRIVE: Ship 12× 255', hint: 'Pack 64+64 → 255 for the Quantum Spire!', short: '255 Byte' },
+        { accept: ['kb'],   qty: 28, pay: 34000, title: 'QUANTUM BUS: Ship 28× 1KB',   hint: 'Run Dual Quantum KB Forges at +20m altitude!', short: '1KB (1024)' },
+        { accept: ['byte'], qty: 32, pay: 22000, title: 'APEX OVERDRIVE: Ship 32× 255', hint: 'Pack 64+64 → 255 for the Quantum Spire!', short: '255 Byte' },
       ],
       postAccept: ['kb', 'byte'],
     },
@@ -811,7 +811,7 @@
   const bridge7to8 = createBridgeObject({ x1: -2,  z1: -36, x2: -8,  z2: -36, colorHex: 0xfacc15 });
   const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0xf59e0b });
 
-  function createSkyRampObject({ x1, y1, z1, x2, y2, z2, colorHex }) {
+  function createSkyRampObject({ x1, y1, z1, x2, y2, z2, colorHex, open = true }) {
     const g = new THREE.Group();
     const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
     const horizLen = Math.hypot(dx, dz);
@@ -847,45 +847,64 @@
       pivot.add(strip);
     }
     g.add(pivot);
+    g.visible = !!open;
     scene.add(g);
 
     const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
     const yAtMinX = x1 <= x2 ? y1 : y2;
     const yAtMaxX = x1 <= x2 ? y2 : y1;
-    addWalkRect(minX - 1.2, maxX + 1.2, z1 - 2.2, z1 + 2.2, yAtMinX, yAtMaxX, 'x');
-    return g;
+    const rampObj = {
+      group: g,
+      open: !!open,
+      _walkRectAdded: false,
+      unlock() {
+        this.open = true;
+        g.visible = true;
+        if (!this._walkRectAdded) {
+          this._walkRectAdded = true;
+          addWalkRect(minX - 1.2, maxX + 1.2, z1 - 2.2, z1 + 2.2, yAtMinX, yAtMaxX, 'x');
+        }
+      },
+    };
+    if (open) rampObj.unlock();
+    return rampObj;
   }
 
   // Three glowing inclined Sky-Ramps climbing to the Higher Levels (Y=12m -> Y=16m -> Y=20m)
-  createSkyRampObject({ x1: -11, y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8 });
-  createSkyRampObject({ x1: -78, y1: 12, z1: 8, x2: -94,  y2: 16, z2: 8, colorHex: 0xa855f7 });
-  createSkyRampObject({ x1: -134, y1: 16, z1: 8, x2: -150, y2: 20, z2: 8, colorHex: 0xfbbf24 });
-
+  const skyRamp1to11  = createSkyRampObject({ x1: -11,  y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8, open: true });
+  const skyRamp11to12 = createSkyRampObject({ x1: -78,  y1: 12, z1: 8, x2: -94,  y2: 16, z2: 8, colorHex: 0xa855f7, open: false });
+  const skyRamp12to13 = createSkyRampObject({ x1: -134, y1: 16, z1: 8, x2: -150, y2: 20, z2: 8, colorHex: 0xfbbf24, open: false });
 
   const BRIDGE_BY_ISLAND = {
     1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
     5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
+    12: skyRamp11to12, 13: skyRamp12to13,
   };
 
   function openBridgeAndIsland(bridgeObj, islandId, silent = false) {
     if (bridgeObj) {
-      if (!bridgeObj.open) {
-        bridgeObj.open = true;
-        bridgeObj.opening = true;
-        bridgeObj.elapsed = 0;
-      }
-      if (!bridgeObj._walkRectAdded) {
-        bridgeObj._walkRectAdded = true;
-        addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+      if (typeof bridgeObj.unlock === 'function') {
+        bridgeObj.unlock();
+      } else {
+        if (!bridgeObj.open) {
+          bridgeObj.open = true;
+          bridgeObj.opening = true;
+          bridgeObj.elapsed = 0;
+        }
+        if (!bridgeObj._walkRectAdded) {
+          bridgeObj._walkRectAdded = true;
+          addWalkRect(bridgeObj.walkRect.minX, bridgeObj.walkRect.maxX, bridgeObj.walkRect.minZ, bridgeObj.walkRect.maxZ);
+        }
       }
     }
 
     const isl = ISLANDS[islandId];
     if (isl) {
       isl.unlocked = true;
+      const baseY = isl.y || 0;
       if (!isl._walkRectAdded) {
         isl._walkRectAdded = true;
-        addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+        addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7, baseY, baseY);
       }
     }
     state.maxUnlockedIsland = Math.max(state.maxUnlockedIsland, islandId);
@@ -3090,6 +3109,7 @@
       cost: cfg.cost, paid: 0, done: false,
       repeatable: !!cfg.repeatable, visible: !!cfg.visible,
       requiresMastery: cfg.requiresMastery !== undefined ? cfg.requiresMastery : null,
+      requiresRobotLv: cfg.requiresRobotLv || 0,
       reqShip: cfg.reqShip || null,
       onUnlock: cfg.onUnlock,
     };
@@ -3098,14 +3118,20 @@
     const lblCls = cfg.isMech ? 'mech' : cfg.isBridge ? 'portal' : 'locked';
     pad.floor = createFloorPad(cfg.x, cfg.z, pad.radius, colBg, colRing, null, baseY);
     pad.ring = createProgressRing(cfg.x, cfg.z, pad.radius, colRing, baseY);
+    const masteryBadge = pad.requiresMastery !== null
+      ? ((ISLANDS[pad.requiresMastery] && ISLANDS[pad.requiresMastery].badge) || `LVL ${pad.requiresMastery + 1}`)
+      : '';
+    const lockSub = pad.requiresMastery !== null
+      ? (pad.requiresRobotLv > 0 ? `Complete ${masteryBadge} + Robot Lv.${pad.requiresRobotLv}` : `Complete ${masteryBadge} Orders`)
+      : pad.requiresRobotLv > 0
+        ? `$${cfg.cost.toLocaleString()} · Robot Lv.${pad.requiresRobotLv}+`
+        : pad.reqShip
+          ? `$${cfg.cost.toLocaleString()} · Ship ${pad.reqShip.qty}× ${pad.reqShip.label}`
+          : `$${cfg.cost.toLocaleString()}`;
     pad.label = createWorldLabel(
       new THREE.Vector3(cfg.x, baseY + 0.95, cfg.z),
       cfg.title,
-      pad.requiresMastery !== null
-        ? `Complete LVL ${pad.requiresMastery + 1} Orders`
-        : pad.reqShip
-          ? `$${cfg.cost.toLocaleString()} · Ship ${pad.reqShip.qty}× ${pad.reqShip.label}`
-          : `$${cfg.cost.toLocaleString()}`,
+      lockSub,
       lblCls,
       cfg.ringColor || null
     );
@@ -6728,7 +6754,15 @@
               actor.warnCooldown = 1.6;
               sfxGateZero();
               const c = getActiveContract(pad.requiresMastery);
-              spawnFloatText(new THREE.Vector3(pad.pos.x, 2.2, pad.pos.z), `FINISH ORDERS FIRST: ${c ? c.short : ''}`, '#f87171');
+              spawnFloatText(new THREE.Vector3(pad.pos.x, (pad.pos.y || 0) + 2.2, pad.pos.z), `FINISH ORDERS FIRST: ${c ? c.short : ''}`, '#f87171');
+            }
+            break;
+          }
+          if (pad.requiresRobotLv && typeof getRobotTotalLevel === 'function' && getRobotTotalLevel() < pad.requiresRobotLv) {
+            if (actor.warnCooldown <= 0) {
+              actor.warnCooldown = 1.8;
+              sfxGateZero();
+              spawnFloatText(new THREE.Vector3(pad.pos.x, (pad.pos.y || 0) + 2.2, pad.pos.z), `LEVEL UP ROBOT TO LV.${pad.requiresRobotLv} FIRST! (Use 🐷 Piggy Bank)`, '#facc15');
             }
             break;
           }
@@ -7111,7 +7145,7 @@
             if (Math.random() < heatRate * dt) {
               setMachineMalfunction(m, true, 'overheat');
               sfxGateZero(m.pos);
-              spawnFloatText(new THREE.Vector3(m.pos.x, 2.9, m.pos.z), '🔥 OVERHEATED! Stand here to cool & repair!', '#f97316');
+              spawnFloatText(new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 2.9, m.pos.z), '🔥 OVERHEATED! Press [R] for Logic Repair!', '#f97316');
               return;
             }
           }
@@ -7135,40 +7169,18 @@
             const sc = 1.0 + pulse * 0.14;
             m.malfunctionRing.scale.set(sc, sc, 1);
           }
-          // Stand-to-repair for Overheat & Mole Sabotage malfunctions
-          if (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage') {
-            if (player && player.pos && dist2D(player.pos, m.pos) < 3.2) {
-              const repMult = (personalBank && personalBank.robot) ? (1 + personalBank.robot.repair * 0.35) : 1;
-              m.repairProg = (m.repairProg || 0) + (dt * repMult) / 2.2;
-              if (m.label && m.label.sNode) {
-                m.label.sNode.textContent = `🔧 REPAIRING... ${Math.min(100, Math.round(m.repairProg * 100))}%`;
-              }
-              if (m.repairProg >= 1) {
-                m.repairProg = 0;
-                setMachineMalfunction(m, false);
-                sfxGateOk(m.pos);
-                if (typeof addPersonalPiggy === 'function') {
-                  addPersonalPiggy(250, 'repair');
-                }
-                spawnFloatText(new THREE.Vector3(m.pos.x, 3.0, m.pos.z), '✓ REPAIRED! (+🐷 $250 Personal Tip)', '#34d399');
-                if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') releaseDronePenalty('Repaired a malfunctioning machine!');
-                if (coop.room && coop.connected) {
-                  coopSend({ kind: 'machine_repair', id: m.id, mtype: m.type });
-                }
-              }
-            } else if (m.repairProg > 0) {
-              m.repairProg = Math.max(0, m.repairProg - dt * 0.25);
-            }
-          }
+          // Basic Gate Logic Repair required for Overheat, Logic Drift & Mole Sabotage faults
           m.clogWarnT = (m.clogWarnT || 0) + dt;
-          if (m.clogWarnT >= 3.6) {
+          if (m.clogWarnT >= 4.2) {
             m.clogWarnT = 0;
             const warnTxt = m.malfunctionReason === 'sabotage'
-              ? '🕵️ SABOTAGED — Stand here 2s to repair!'
+              ? '🕵️ SABOTAGED — Press [R] for Logic Repair!'
               : m.malfunctionReason === 'overheat'
-                ? '🔥 OVERHEATED — Stand here 2s to cool!'
-                : '⚠ OUTPUT FULL — Pick up 4 blocks to unclog!';
-            spawnFloatText(new THREE.Vector3(m.pos.x, 2.8, m.pos.z), warnTxt, m.malfunctionReason === 'overheat' ? '#f97316' : '#ef4444');
+                ? '🔥 OVERHEATED — Press [R] for Logic Repair!'
+                : m.malfunctionReason === 'drift'
+                  ? '⚡ LOGIC DRIFT — Press [R] to recalibrate!'
+                  : '⚠ OUTPUT FULL — Pick up 4 blocks to unclog!';
+            spawnFloatText(new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 2.8, m.pos.z), warnTxt, m.malfunctionReason === 'drift' ? '#38bdf8' : m.malfunctionReason === 'overheat' ? '#f97316' : '#ef4444');
           }
           return; // Halted until cleared/repaired
         }
@@ -7444,7 +7456,7 @@
     if (m.malfunction) {
       m.malfunctionReason = reason || 'clog';
       m.repairProg = 0;
-      const ringHex = m.malfunctionReason === 'overheat' ? 0xf97316 : m.malfunctionReason === 'sabotage' ? 0xe11d48 : 0xef4444;
+      const ringHex = m.malfunctionReason === 'drift' ? 0x38bdf8 : m.malfunctionReason === 'overheat' ? 0xf97316 : m.malfunctionReason === 'sabotage' ? 0xe11d48 : 0xef4444;
       if (!m.malfunctionRing) {
         const ring = new THREE.Mesh(
           new THREE.RingGeometry(1.35, 1.75, 28),
@@ -7461,13 +7473,15 @@
       if (m.label && m.label.sNode) {
         if (m._origSubLabel == null) m._origSubLabel = m.label.sNode.textContent;
         m.label.sNode.textContent = m.malfunctionReason === 'sabotage'
-          ? '🕵️ SABOTAGED — Stand here 2s to repair!'
+          ? '🕵️ SABOTAGED — Press [R] Logic Repair!'
           : m.malfunctionReason === 'overheat'
-            ? '🔥 OVERHEATED — Stand here 2s to cool!'
-            : '⚠ OUTPUT FULL — Pick up 4 blocks to unclog!';
+            ? '🔥 OVERHEATED — Press [R] Logic Repair!'
+            : m.malfunctionReason === 'drift'
+              ? '⚡ LOGIC DRIFT — Press [R] to recalibrate!'
+              : '⚠ OUTPUT FULL — Pick up 4 blocks to unclog!';
       }
       if (m.label && m.label.el) {
-        m.label.el.style.borderColor = m.malfunctionReason === 'overheat' ? '#f97316' : '#ef4444';
+        m.label.el.style.borderColor = m.malfunctionReason === 'drift' ? '#38bdf8' : m.malfunctionReason === 'overheat' ? '#f97316' : '#ef4444';
       }
     } else {
       m.clogTimer = 0;
@@ -10753,7 +10767,8 @@
             isl.unlocked = true;
             if (!isl._walkRectAdded) {
               isl._walkRectAdded = true;
-              addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+              const baseY = isl.y || 0;
+              addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7, baseY, baseY);
             }
           }
         }
@@ -13018,25 +13033,34 @@
   addSpawner(11, -14,  7, 'num64', 8, 0.85, 'Sky 64 · Fast');
   addShipDock(11, 14, -8, 'heli');
   addMachine({
-    id: 'shift11', islandId: 11, type: 'shift', ox: -5, oz: -6, cost: 2200, visible: true,
+    id: 'shift11', islandId: 11, type: 'shift', ox: -5, oz: -6, cost: 12000, visible: true,
     title: 'SKY SHIFTER', sub: '32 → Crimson 64', padTitle: 'BUILD SKY SHIFTER',
     inKind: 'num32', outKind: 'num64', inColor: 0x84cc16, outColor: 0xef4444,
   });
   addMachine({
-    id: 'mux11', islandId: 11, type: 'mux', ox: 2, oz: 5, cost: 3400, visible: true,
+    id: 'mux11', islandId: 11, type: 'mux', ox: 2, oz: 5, cost: 18500, visible: true,
     title: 'SKY BYTE PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD SKY PACKER',
     inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
     inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
   });
   addMachine({
-    id: 'kb11', islandId: 11, type: 'kb', ox: 10, oz: 5, cost: 5200, visible: true,
+    id: 'kb11', islandId: 11, type: 'kb', ox: 10, oz: 5, cost: 28000, visible: true,
     title: 'SKY KB FORGE', sub: '255 + 255 → 1KB', padTitle: 'BUILD SKY KB FORGE',
     inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
     inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0x22d3ee,
   });
   addBotHire({
-    id: 'drone11', islandId: 11, ox: -2, oz: -9, cost: 3800, visible: true,
+    id: 'drone11', islandId: 11, ox: -2, oz: -9, cost: 22000, visible: true,
     vehicle: 'drone', role: 'all', title: 'HIRE SKY DRONE', cap: 8, speed: 12.0,
+  });
+  addPad({
+    id: 'skyramp11to12', islandId: 11, title: '← SKY-RAMP TO LVL 12',
+    x: ISLANDS[11].cx - 17, z: 8, radius: 1.85, cost: 45000, visible: true,
+    isBridge: true, requiresMastery: 11, requiresRobotLv: 3, ringColor: 0xa855f7,
+    onUnlock() {
+      openBridgeAndIsland(skyRamp11to12, 12);
+      spawnFloatText(new THREE.Vector3(ISLANDS[11].cx - 17, 15, 8), '🚀 LVL 12 L2 CACHE TOWER UNLOCKED!', '#c084fc');
+    },
   });
 
   // LVL 12: L2 CACHE TOWER (Y = +16m)
@@ -13044,24 +13068,33 @@
   addSpawner(12, -14,  8, 'byte',  8,  0.95, 'L2 255 Byte');
   addShipDock(12, 13, -9, 'plane');
   addMachine({
-    id: 'mux12', islandId: 12, type: 'mux', ox: -3, oz: -4, cost: 4800, visible: true,
+    id: 'mux12', islandId: 12, type: 'mux', ox: -3, oz: -4, cost: 28000, visible: true,
     title: 'CACHE PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD CACHE PACKER',
     inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
     inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
   });
   addMachine({
-    id: 'kb12', islandId: 12, type: 'kb', ox: 6, oz: 6, cost: 7200, visible: true,
+    id: 'kb12', islandId: 12, type: 'kb', ox: 6, oz: 6, cost: 46000, visible: true,
     title: 'L2 KB ASSEMBLER', sub: '255 + 255 → 1KB', padTitle: 'BUILD L2 KB ASSEMBLER',
     inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
     inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0xa855f7,
   });
   addBotHire({
-    id: 'drone12', islandId: 12, ox: -4, oz: 10, cost: 5800, visible: true,
+    id: 'drone12', islandId: 12, ox: -4, oz: 10, cost: 36000, visible: true,
     vehicle: 'drone', role: 'all', title: 'HIRE L2 DRONE', cap: 10, speed: 13.0,
   });
   addBotHire({
-    id: 'fork12', islandId: 12, ox: 3, oz: -10, cost: 6400, visible: true,
+    id: 'fork12', islandId: 12, ox: 3, oz: -10, cost: 42000, visible: true,
     vehicle: 'forklift', role: 'all', title: 'HIRE L2 FORKLIFT', cap: 10, speed: 10.5,
+  });
+  addPad({
+    id: 'skyramp12to13', islandId: 12, title: '← SKY-RAMP TO LVL 13',
+    x: ISLANDS[12].cx - 17, z: 8, radius: 1.85, cost: 120000, visible: true,
+    isBridge: true, requiresMastery: 12, requiresRobotLv: 5, ringColor: 0xfbbf24,
+    onUnlock() {
+      openBridgeAndIsland(skyRamp12to13, 13);
+      spawnFloatText(new THREE.Vector3(ISLANDS[12].cx - 17, 19, 8), '👑 LVL 13 QUANTUM SPIRE UNLOCKED!', '#fde047');
+    },
   });
 
   // LVL 13: QUANTUM SPIRE (Y = +20m)
@@ -13070,29 +13103,29 @@
   addSpawner(13, -16,  0, 'num64', 10, 0.60, 'Quantum 64');
   addShipDock(13, 15, -10, 'plane');
   addMachine({
-    id: 'mux13', islandId: 13, type: 'mux', ox: -4, oz: 0, cost: 6500, visible: true,
+    id: 'mux13', islandId: 13, type: 'mux', ox: -4, oz: 0, cost: 55000, visible: true,
     title: 'APEX PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD APEX PACKER',
     inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
     inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
   });
   addMachine({
-    id: 'kb13a', islandId: 13, type: 'kb', ox: 6, oz: -7, cost: 9500, visible: true,
+    id: 'kb13a', islandId: 13, type: 'kb', ox: 6, oz: -7, cost: 85000, visible: true,
     title: 'QUANTUM KB FORGE A', sub: '255 + 255 → 1KB', padTitle: 'BUILD QUANTUM FORGE A',
     inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
     inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0xfbbf24,
   });
   addMachine({
-    id: 'kb13b', islandId: 13, type: 'kb', ox: 6, oz: 8, cost: 9500, visible: true,
+    id: 'kb13b', islandId: 13, type: 'kb', ox: 6, oz: 8, cost: 95000, visible: true,
     title: 'QUANTUM KB FORGE B', sub: '255 + 255 → 1KB', padTitle: 'BUILD QUANTUM FORGE B',
     inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
     inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0x38bdf8,
   });
   addBotHire({
-    id: 'drone13a', islandId: 13, ox: -4, oz: -11, cost: 8000, visible: true,
+    id: 'drone13a', islandId: 13, ox: -4, oz: -11, cost: 68000, visible: true,
     vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE A', cap: 12, speed: 14.5,
   });
   addBotHire({
-    id: 'drone13b', islandId: 13, ox: -4, oz: 11, cost: 8000, visible: true,
+    id: 'drone13b', islandId: 13, ox: -4, oz: 11, cost: 75000, visible: true,
     vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE B', cap: 12, speed: 14.5,
   });
   refreshDockLabels();
@@ -13469,6 +13502,7 @@
       if (meetingTimerEl) meetingTimerEl.textContent = `${Math.max(0, Math.ceil(meetingState.timeLeft))}s`;
       if (meetingState.timeLeft <= 0) resolveEmergencyMeeting();
     }
+    updateLogicRepairAndDrift(dt);
   }
 
   if (btnMeeting) btnMeeting.addEventListener('click', () => openEmergencyMeeting((coopNameIn && coopNameIn.value.trim()) || 'Builder'));
@@ -13479,5 +13513,300 @@
       meetingState.open = false;
     });
   }
+
+  /* =========================================================================
+     BASIC GATE LOGIC REPAIR + SWEET-SPOT LOGIC DRIFT HEARTBEAT
+     (Fast 3-6s single-click gate puzzles; tiered by island; anti-fatigue grace)
+     ========================================================================= */
+  const btnRepairFault = document.getElementById('btn-repair-fault');
+  const repairBackdrop = document.getElementById('repair-backdrop');
+  const repairTitleEl = document.getElementById('repair-title');
+  const btnCloseRepair = document.getElementById('btn-close-repair');
+  const repairPromptEl = document.getElementById('repair-prompt');
+  const repairCircuitEl = document.getElementById('repair-circuit');
+  const repairChoicesEl = document.getElementById('repair-choices');
+  const repairFeedbackEl = document.getElementById('repair-feedback');
+
+  const LOGIC_GATES = {
+    NOT:  { arity: 1, fn: (a) => (a ? 0 : 1),             rule: 'NOT flips the bit: 0 → 1, 1 → 0.' },
+    AND:  { arity: 2, fn: (a, b) => (a && b ? 1 : 0),     rule: 'AND outputs 1 only when BOTH A and B are 1.' },
+    OR:   { arity: 2, fn: (a, b) => (a || b ? 1 : 0),     rule: 'OR outputs 1 when A, B, or both are 1.' },
+    XOR:  { arity: 2, fn: (a, b) => (a !== b ? 1 : 0),    rule: 'XOR outputs 1 when A and B are DIFFERENT.' },
+    NAND: { arity: 2, fn: (a, b) => (!(a && b) ? 1 : 0),  rule: 'NAND is inverted AND: 0 only when both inputs are 1.' },
+    NOR:  { arity: 2, fn: (a, b) => (!(a || b) ? 1 : 0),  rule: 'NOR is inverted OR: 1 only when both inputs are 0.' },
+  };
+
+  let activeRepairMachine = null;
+  let activeRepairPuzzle = null;
+  let nearFaultMachine = null;
+  let logicStreak = 0;
+  let logicDriftClock = 0;
+  let logicGraceTimer = 28; // calm opening window before first drift check
+
+  function isLogicFault(m) {
+    return !!(m && m.unlocked && m.malfunction && (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift'));
+  }
+
+  function makeLogicNode(text, cls) {
+    const el = document.createElement('div');
+    el.className = 'repair-node' + (cls ? ' ' + cls : '');
+    el.textContent = text;
+    return el;
+  }
+
+  function makeLogicArrow(text = '→') {
+    const el = document.createElement('span');
+    el.className = 'repair-arrow';
+    el.textContent = text;
+    return el;
+  }
+
+  function generateLogicPuzzle(islandId) {
+    const tier = islandId >= 11 ? 3 : islandId >= 4 ? 2 : 1;
+    const a = Math.random() < 0.5 ? 0 : 1;
+    const b = Math.random() < 0.5 ? 0 : 1;
+
+    // Tier 3 (Sky-Decks): 35% chance of quick 2-gate cascade (A GATE B -> NOT -> ?)
+    if (tier === 3 && Math.random() < 0.35) {
+      const g1Pool = ['AND', 'OR', 'XOR'];
+      const g1 = g1Pool[Math.floor(Math.random() * g1Pool.length)];
+      const mid = LOGIC_GATES[g1].fn(a, b);
+      const ans = LOGIC_GATES.NOT.fn(mid);
+      return {
+        mode: 'cascade',
+        a, b, g1, ans,
+        prompt: 'Compute the final output bit after the 2-gate cascade:',
+        hint: `${a} ${g1} ${b} = ${mid}, then NOT ${mid} = ${ans}.`,
+      };
+    }
+
+    // Tier 2+: 45% chance of Mode B (Plug in a valid replacement gate chip)
+    if (tier >= 2 && Math.random() < 0.45) {
+      const chipChoices = ['AND', 'OR', 'XOR', 'NAND'];
+      const picked = chipChoices[Math.floor(Math.random() * chipChoices.length)];
+      const target = LOGIC_GATES[picked].fn(a, b);
+      return {
+        mode: 'chip',
+        a, b, target,
+        choices: chipChoices,
+        prompt: `Plug in a gate chip that turns A=${a}, B=${b} into OUT=${target}:`,
+      };
+    }
+
+    // Mode A: Compute single gate output bit (0 or 1)
+    const pool = tier === 1 ? ['NOT', 'AND', 'OR'] : ['NOT', 'AND', 'OR', 'XOR', 'NAND', 'NOR'];
+    const gate = pool[Math.floor(Math.random() * pool.length)];
+    const def = LOGIC_GATES[gate];
+    const ans = def.arity === 1 ? def.fn(a) : def.fn(a, b);
+    return {
+      mode: 'bit',
+      gate, arity: def.arity, a, b, ans,
+      prompt: def.arity === 1
+        ? `What is the output bit of ${gate} with input A=${a}?`
+        : `What is the output bit of ${gate} with A=${a} and B=${b}?`,
+      hint: def.rule,
+    };
+  }
+
+  function closeLogicRepairModal() {
+    activeRepairMachine = null;
+    activeRepairPuzzle = null;
+    if (repairBackdrop) repairBackdrop.classList.remove('open');
+  }
+
+  function completeLogicRepair(m) {
+    if (!m) return;
+    setMachineMalfunction(m, false);
+    sfxGateOk(m.pos);
+    logicStreak += 1;
+    logicGraceTimer = 35; // 35s fatigue-free production flow before next drift check
+    logicDriftClock = 0;
+
+    const repairLv = (personalBank && personalBank.robot) ? (personalBank.robot.repair || 0) : 0;
+    const tip = 300 + repairLv * 75 + Math.min(logicStreak, 8) * 40;
+    if (typeof addPersonalPiggy === 'function') {
+      addPersonalPiggy(tip, 'repair');
+    }
+    spawnFloatText(
+      new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 3.0, m.pos.z),
+      `✓ CIRCUIT FIXED! (+🐷 $${tip} · Streak ×${logicStreak})`,
+      '#34d399'
+    );
+    if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') {
+      releaseDronePenalty('Repaired a malfunctioning machine via Logic Repair!');
+    }
+    if (coop.room && coop.connected) {
+      coopSend({ kind: 'machine_repair', id: m.id, mtype: m.type });
+    }
+    closeLogicRepairModal();
+  }
+
+  function openLogicRepairModal(m) {
+    if (!m || !isLogicFault(m) || !repairBackdrop) return;
+    activeRepairMachine = m;
+    activeRepairPuzzle = generateLogicPuzzle(m.islandId || 0);
+    const p = activeRepairPuzzle;
+
+    if (repairTitleEl) {
+      const reasonTag = m.malfunctionReason === 'sabotage'
+        ? '🕵️ SABOTAGE REPAIR'
+        : m.malfunctionReason === 'overheat'
+          ? '🔥 THERMAL LOGIC REPAIR'
+          : '⚡ LOGIC DRIFT CALIBRATION';
+      repairTitleEl.textContent = `${reasonTag} · ${m.title || 'MACHINE'}`;
+    }
+    if (repairPromptEl) repairPromptEl.textContent = p.prompt;
+    if (repairFeedbackEl) {
+      repairFeedbackEl.hidden = true;
+      repairFeedbackEl.textContent = '';
+    }
+
+    if (repairCircuitEl) {
+      repairCircuitEl.textContent = '';
+      if (p.mode === 'bit') {
+        repairCircuitEl.appendChild(makeLogicNode(`A = ${p.a}`, p.a ? 'is-on' : 'is-off'));
+        if (p.arity === 2) {
+          repairCircuitEl.appendChild(makeLogicNode(`B = ${p.b}`, p.b ? 'is-on' : 'is-off'));
+        }
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode(p.gate, 'is-gate'));
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode('OUT = ?', 'is-target'));
+      } else if (p.mode === 'chip') {
+        repairCircuitEl.appendChild(makeLogicNode(`A = ${p.a}`, p.a ? 'is-on' : 'is-off'));
+        repairCircuitEl.appendChild(makeLogicNode(`B = ${p.b}`, p.b ? 'is-on' : 'is-off'));
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode('[ ? CHIP ]', 'is-target'));
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode(`OUT = ${p.target}`, p.target ? 'is-on' : 'is-off'));
+      } else if (p.mode === 'cascade') {
+        repairCircuitEl.appendChild(makeLogicNode(`A = ${p.a}`, p.a ? 'is-on' : 'is-off'));
+        repairCircuitEl.appendChild(makeLogicNode(`B = ${p.b}`, p.b ? 'is-on' : 'is-off'));
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode(p.g1, 'is-gate'));
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode('NOT', 'is-gate'));
+        repairCircuitEl.appendChild(makeLogicArrow('→'));
+        repairCircuitEl.appendChild(makeLogicNode('OUT = ?', 'is-target'));
+      }
+    }
+
+    if (repairChoicesEl) {
+      repairChoicesEl.textContent = '';
+      const opts = p.mode === 'chip' ? p.choices : ['0', '1'];
+      opts.forEach((opt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'repair-choice-btn';
+        btn.textContent = p.mode === 'chip' ? `${opt} GATE` : `OUTPUT ${opt}`;
+        btn.addEventListener('click', () => {
+          let ok = false;
+          let errHint = '';
+          if (p.mode === 'chip') {
+            const out = LOGIC_GATES[opt].fn(p.a, p.b);
+            ok = (out === p.target);
+            if (!ok) errHint = `⚡ Short circuit! ${p.a} ${opt} ${p.b} gives ${out}, but we need ${p.target}. ${LOGIC_GATES[opt].rule}`;
+          } else {
+            ok = (Number(opt) === p.ans);
+            if (!ok) errHint = `⚡ Short circuit! ${p.hint}`;
+          }
+          if (ok) {
+            completeLogicRepair(activeRepairMachine);
+          } else {
+            logicStreak = 0;
+            sfxGateZero(activeRepairMachine ? activeRepairMachine.pos : null);
+            if (repairFeedbackEl) {
+              repairFeedbackEl.textContent = errHint;
+              repairFeedbackEl.hidden = false;
+            }
+          }
+        });
+        repairChoicesEl.appendChild(btn);
+      });
+    }
+
+    repairBackdrop.classList.add('open');
+  }
+
+  function updateLogicRepairAndDrift(dt) {
+    // 1. Proximity prompt for [R] Logic Repair button
+    let best = null;
+    let bestD = 3.85;
+    if (player && player.pos && !buildMode.active) {
+      for (let i = 0; i < machines.length; i++) {
+        const m = machines[i];
+        if (!isLogicFault(m)) continue;
+        const d = dist2D(player.pos, m.pos);
+        if (d < bestD && Math.abs((player.pos.y || 0) - (m.pos.y || 0)) < 3.5) {
+          bestD = d;
+          best = m;
+        }
+      }
+    }
+    nearFaultMachine = best;
+    if (btnRepairFault) {
+      const modalOpen = !!(repairBackdrop && repairBackdrop.classList.contains('open'));
+      btnRepairFault.hidden = !best || modalOpen;
+      if (best && !modalOpen) {
+        btnRepairFault.textContent = best.malfunctionReason === 'drift'
+          ? '⚡ CALIBRATE LOGIC [R]'
+          : '🔧 LOGIC REPAIR [R]';
+      }
+    }
+
+    // 2. Sweet-spot continuous-input Logic Drift heartbeat (never spams; pauses in modals)
+    const anyModalOpen = !!(
+      (repairBackdrop && repairBackdrop.classList.contains('open')) ||
+      (equipBackdrop && equipBackdrop.classList.contains('open')) ||
+      (meetingBackdrop && meetingBackdrop.classList.contains('open'))
+    );
+    if (anyModalOpen || buildMode.active) return;
+
+    if (logicGraceTimer > 0) {
+      logicGraceTimer = Math.max(0, logicGraceTimer - dt);
+      return;
+    }
+
+    // Only run drift on the player's current island, and only if no logic fault is already active there
+    const curIsl = typeof state !== 'undefined' ? state.currentIsland : 0;
+    const islandMachines = machines.filter((m) => m.unlocked && m.islandId === curIsl && m.type !== 'catapult' && m.type !== 'loop');
+    if (islandMachines.length === 0) return;
+    if (islandMachines.some((m) => isLogicFault(m))) return;
+
+    // Interval tightens slightly on higher levels (62s on early islands -> ~42s on Sky-Decks)
+    const targetInterval = Math.max(42, 62 - curIsl * 1.6);
+    logicDriftClock += dt;
+    if (logicDriftClock >= targetInterval) {
+      logicDriftClock = 0;
+      const pick = islandMachines[Math.floor(Math.random() * islandMachines.length)];
+      if (pick && !pick.malfunction) {
+        setMachineMalfunction(pick, true, 'drift');
+        sfxGateZero(pick.pos);
+        spawnFloatText(
+          new THREE.Vector3(pick.pos.x, (pick.pos.y || 0) + 3.0, pick.pos.z),
+          '⚡ LOGIC DRIFT — Press [R] to recalibrate!',
+          '#38bdf8'
+        );
+      }
+    }
+  }
+
+  if (btnRepairFault) {
+    btnRepairFault.addEventListener('click', () => {
+      if (nearFaultMachine) openLogicRepairModal(nearFaultMachine);
+    });
+  }
+  if (btnCloseRepair) {
+    btnCloseRepair.addEventListener('click', closeLogicRepairModal);
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && repairBackdrop && repairBackdrop.classList.contains('open')) {
+      closeLogicRepairModal();
+      return;
+    }
+    if ((e.key === 'r' || e.key === 'R') && !e.repeat && !buildMode.active && nearFaultMachine && !(repairBackdrop && repairBackdrop.classList.contains('open'))) {
+      openLogicRepairModal(nearFaultMachine);
+    }
+  });
 
 })();
