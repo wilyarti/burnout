@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- BURNOUT: JUSAN BLITZ — Korean-Style Abacus (주산), Endless Tally & Flash Anzan Trainer.
+<!-- BURNOUT: JUSAN BLITZ — Synthwave Abacus Shooter, Endless Tally & Flash Anzan Arcade.
      Built on the times.html Synthwave Speed-Arcade template. Strict CSP, zero inline styles.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en" data-theme="synthwave">
@@ -14,16 +14,16 @@
 <script src="theme-init.js?v=20261224.281"></script>
 <link rel="stylesheet" href="bits_rush.css?v=20261224.281">
 <link rel="stylesheet" href="times.css?v=20261230.446">
-<link rel="stylesheet" href="abacus.css?v=20261231.487">
+<link rel="stylesheet" href="abacus.css?v=20261231.488">
 <link rel="stylesheet" href="themes.css?v=20261224.281">
 <script type="module" src="theme_switcher.js?v=20261224.281"></script>
-<script type="module" src="abacus.js?v=20261231.487"></script>
+<script type="module" src="abacus.js?v=20261231.488"></script>
 <script type="module" src="auth_badge.js?v=20261229.344"></script>
 </head>
 <body>
 <div class="bb-app">
   <header class="bb-topbar">
-    <a class="bb-pill bb-back" href="games.html?v=20261230.447">← Games</a>
+    <a class="bb-pill bb-back" href="games.html?v=20261231.488">← Games</a>
     <div class="bb-brand">
       <span class="bb-logo">🧮 JUSAN BLITZ</span>
       <span id="ab-best-pill" class="bb-best-pill" title="Best Score">🏆 0</span>
@@ -64,15 +64,19 @@
     <span id="ab-hyper-lbl" class="bb-hyper-lbl">⚡ HYPERCLOCK · 0%</span>
   </div>
 
-  <!-- Main Stage: Prompt Header + Interactive Korean Jusan Abacus (1 Heaven : 4 Earth Beads) -->
+  <!-- Main Stage: Live Synthwave Battle Canvas + Interactive Korean Jusan Abacus -->
   <main id="ab-stage" class="bb-stage ab-stage">
-    <div class="ab-prompt-bar">
-      <div class="ab-prompt-main">
-        <span id="ab-prompt-badge" class="ab-prompt-badge">STEP 1/1</span>
-        <strong id="ab-prompt-val" class="ab-prompt-val">Press Launch to begin</strong>
-        <span id="ab-rule-hint" class="ab-rule-hint"></span>
+    <!-- Live 60fps Arcade Arena (Falling Drones, Bosses, Lasers & Explosions) -->
+    <div id="ab-arena-wrap" class="ab-arena-wrap">
+      <canvas id="ab-arena" class="ab-arena" width="760" height="260" aria-label="Jusan Blitz arcade arena"></canvas>
+      <div class="ab-arena-hud">
+        <div class="ab-prompt-main">
+          <span id="ab-prompt-badge" class="ab-prompt-badge">STEP 1/1</span>
+          <strong id="ab-prompt-val" class="ab-prompt-val">Press Launch</strong>
+          <span id="ab-rule-hint" class="ab-rule-hint"></span>
+        </div>
+        <div id="ab-chain-strip" class="ab-chain-strip" aria-label="Sequence progress"></div>
       </div>
-      <div id="ab-chain-strip" class="ab-chain-strip" aria-label="Sequence progress"></div>
     </div>
 
     <!-- Interactive 1:4 Jusan Abacus Frame (populated by abacus.js) -->
@@ -83,9 +87,9 @@
     <!-- Overlay (Intro / Stage Picker / Run Complete) -->
     <div id="ab-overlay" class="bb-overlay" role="dialog" aria-modal="true" aria-labelledby="ab-ov-title">
       <div class="bb-ov-card tb-ov-card">
-        <div id="ab-ov-badge" class="bb-ov-badge">KOREAN-STYLE 1:4 ABACUS</div>
+        <div id="ab-ov-badge" class="bb-ov-badge">SYNTHWAVE ABACUS SHOOTER</div>
         <h1 id="ab-ov-title" class="bb-ov-title">🧮 JUSAN BLITZ</h1>
-        <p id="ab-ov-desc" class="bb-ov-desc">Slide the 1-heaven (5) and 4-earth (1) beads with touch or arrow keys to build numbers, run an Endless Tally stream, or train Flash Anzan.</p>
+        <p id="ab-ov-desc" class="bb-ov-desc">Blast incoming number drones &amp; bosses before they hit your shields! Slide the 1:4 abacus beads with arrow keys or touch to fire your railgun.</p>
 
         <div id="ab-ov-stats" class="bb-ov-stats" hidden>
           <div class="bb-stat-box"><span class="bb-stat-k">SCORE</span><strong id="ab-st-score" class="bb-stat-v">0</strong></div>
@@ -93,7 +97,7 @@
           <div class="bb-stat-box"><span class="bb-stat-k">MAX COMBO</span><strong id="ab-st-combo" class="bb-stat-v">0×</strong></div>
           <div class="bb-stat-box"><span class="bb-stat-k">AVG SPEED</span><strong id="ab-st-fast" class="bb-stat-v">—</strong></div>
           <div class="bb-stat-box"><span class="bb-stat-k">ACCURACY</span><strong id="ab-st-acc" class="bb-stat-v">0%</strong></div>
-          <div class="bb-stat-box"><span class="bb-stat-k">CLEARED</span><strong id="ab-st-extra" class="bb-stat-v">0</strong></div>
+          <div class="bb-stat-box"><span class="bb-stat-k">BLASTED</span><strong id="ab-st-extra" class="bb-stat-v">0</strong></div>
         </div>
 
         <div class="tb-stage-head">
@@ -103,17 +107,17 @@
         <div id="ab-stage-grid" class="tb-stage-grid ab-stage-grid" role="group" aria-label="Select Jusan stage"></div>
 
         <div class="bb-ov-modes ab-ov-modes" role="group" aria-label="Select game mode">
-          <button id="ab-pick-beads" class="bb-mode-chip is-on" type="button"><b>🧮 Bead Build</b><small>Slide the Jusan</small></button>
-          <button id="ab-pick-endless" class="bb-mode-chip" type="button"><b>♾ Endless Tally</b><small>Never-Ending Stream</small></button>
-          <button id="ab-pick-anzan" class="bb-mode-chip" type="button"><b>⚡ Flash Anzan</b><small>Mental Visualization</small></button>
-          <button id="ab-pick-zen" class="bb-mode-chip" type="button"><b>☁ Free Practice</b><small>No Timer · Hints</small></button>
+          <button id="ab-pick-endless" class="bb-mode-chip is-on" type="button"><b>♾ Endless Tally</b><small>Drones + Bosses</small></button>
+          <button id="ab-pick-beads" class="bb-mode-chip" type="button"><b>🧮 Bead Build</b><small>Stage Drills</small></button>
+          <button id="ab-pick-anzan" class="bb-mode-chip" type="button"><b>⚡ Flash Anzan</b><small>Mental Speed</small></button>
+          <button id="ab-pick-zen" class="bb-mode-chip" type="button"><b>☁ Free Practice</b><small>No Shields Lost</small></button>
         </div>
 
         <div class="bb-ov-actions">
           <button id="ab-play-btn" class="bb-btn bb-btn-neon" type="button">▶ LAUNCH JUSAN</button>
           <button id="ab-ov-guide-btn" class="bb-btn bb-btn-soft" type="button">📖 Friends Guide</button>
         </div>
-        <p class="bb-ov-keys"><b>←/→</b> Rod · <b>↑/↓</b> Earth ±1 · <b>Space/5</b> Heaven ±5 · <b>C</b> Undo/Clear · <b>H</b> Hint · Tap any bead</p>
+        <p class="bb-ov-keys"><b>←/→</b> Rod · <b>↑/↓</b> Earth ±1 · <b>Space/5</b> Heaven ±5 · <b>C</b> Undo/Clear · <b>H</b> Hint/Slow · Tap beads</p>
       </div>
     </div>
   </main>
@@ -123,13 +127,13 @@
     <div class="tb-encoder-left">
       <strong id="ab-val-big" class="tb-ans-big" aria-live="polite">0</strong>
       <div class="tb-encoder-meta">
-        <span id="ab-mode-pill" class="tb-wave-pill">🧮 BEADS</span>
+        <span id="ab-mode-pill" class="tb-wave-pill">♾ ENDLESS</span>
         <span id="ab-status-tag" class="tb-weak-tag">READY</span>
       </div>
     </div>
     <div class="bb-reg-btns tb-encoder-acts">
-      <button id="ab-hint-btn" class="bb-btn bb-btn-emp" type="button" title="H: Show Korean Jusan bead formula hint">💡 HINT</button>
-      <button id="ab-clr-btn" class="bb-btn bb-btn-soft" type="button" title="C: Zero out all beads (or Undo step in Endless Tally)">CLR</button>
+      <button id="ab-hint-btn" class="bb-btn bb-btn-emp" type="button" title="H: Show Korean Jusan bead formula hint &amp; slow drone">💡 HINT</button>
+      <button id="ab-clr-btn" class="bb-btn bb-btn-soft" type="button" title="C: Zero out all beads (or Undo step in Endless Tally)">UNDO</button>
       <button id="ab-finish-btn" class="bb-btn bb-btn-soft" type="button" hidden title="Finish Endless Tally and bank score">🏁 END</button>
       <button id="ab-pause-btn" class="bb-pill bb-pill-sm" type="button" title="P: Pause">⏸</button>
       <button id="ab-restart-btn" class="bb-pill bb-pill-sm" type="button" title="Restart run">↻</button>
@@ -198,7 +202,7 @@
       </div>
       <div class="ab-guide-box ab-guide-wide">
         <h3>Keyboard &amp; D-Pad Combos</h3>
-        <p>Play full Jusan speed runs without touching the mouse:</p>
+        <p>Blast drones without touching the mouse:</p>
         <ul>
           <li><b>← / →</b> (or <b>A / D</b>): Move active rod cursor left / right</li>
           <li><b>↑ / ↓</b> (or <b>W / S</b>): Slide Earth bead +1 up / −1 down</li>
