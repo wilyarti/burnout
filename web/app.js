@@ -17,7 +17,7 @@ import { createSfx } from './sfx.js?v=20261215.23';
 import { createLockin } from './lockin.js?v=20261215.23';
 import { createWorld, createPlatformer } from './world.js?v=20261221.213';
 import { createMiniGames } from './minigames.js?v=20261225.298';
-import { createSpecial, renderExtraDebug, PK_CODE, PK_GATES } from './special.js?v=20261229.348';
+import { createSpecial, renderExtraDebug, PK_CODE, PK_GATES } from './special.js?v=20261231.473';
 import { buildLevelLeaderboardNode, buildFullLeaderboardNodes } from './leaderboard.js?v=20261215.23';
 import {
   earnSharedBytes, recordMastery, mountSharedStatusPill, reportCloudGameResult, reportAsmPuzzleSolved,
