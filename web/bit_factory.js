@@ -7110,6 +7110,7 @@
             m.procTimer += dt;
             if (m.procTimer >= 0.54) {
               m.procTimer = 0;
+              if (coop.room && coop.connected) return;
               const a = m.slotA, b = m.slotB;
               m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
               if (BIT_DEF[a].num >= 64 && BIT_DEF[b].num >= 64) {
@@ -7131,6 +7132,7 @@
             m.procTimer += dt;
             if (m.procTimer >= 0.54) {
               m.procTimer = 0;
+              if (coop.room && coop.connected) return;
               const valNum = BIT_DEF[chosen].num;
               if (m.muxSel === 0) { m.slotA = null; m.labelA.sNode.textContent = 'Empty'; }
               else { m.slotB = null; m.labelB.sNode.textContent = 'Empty'; }
@@ -7154,6 +7156,7 @@
         m.model.piston.position.y = 1.82 - Math.sin(m.procTimer * 8) * 0.3;
         if (m.procTimer >= 0.6) {
           m.procTimer = 0; m.model.piston.position.y = 1.82;
+          if (coop.room && coop.connected) return;
           const a = m.slotA, b = m.slotB;
           m.slotA = m.slotB = null; m.labelA.sNode.textContent = 'Empty'; m.labelB.sNode.textContent = 'Empty';
           const wantsMixed32_64 = m.inAKind === 'num32' && m.inBKind === 'num64';

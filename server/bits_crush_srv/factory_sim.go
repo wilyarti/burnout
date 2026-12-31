@@ -127,8 +127,118 @@ func (h *LobbyHub) handleFactoryBinary(room *Room, sender *LobbyPlayer, raw []by
 		}
 		return true
 
+	case "mux":
+		if ms.ID == "mux4" {
+			// 2:1 Lane-Select MUX (LVL 4)
+			if ms.SlotA == "" && ms.SlotB == "" {
+				ms.ProcTimer = 0
+				return false
+			}
+			ms.ProcTimer += dt
+			if ms.ProcTimer < 0.54 {
+				return false
+			}
+			ms.ProcTimer = 0
+			if ms.SlotA != "" {
+				chosen := ms.SlotA
+				ms.SlotA = ""
+				if bitNumFromKind(chosen) < 16 {
+					ms.Out = append(ms.Out, chosen)
+				} else {
+					ms.Out = append(ms.Out, "mux0")
+				}
+				return true
+			}
+			chosen := ms.SlotB
+			ms.SlotB = ""
+			if bitNumFromKind(chosen) < 16 {
+				ms.Out = append(ms.Out, chosen)
+			} else {
+				ms.Out = append(ms.Out, "mux1")
+			}
+			return true
+		}
+		// Byte Packer MUX (LVL 5-7: mux5, mux6, mux7): 64 + 64 -> byte (255)
+		if ms.SlotA == "" || ms.SlotB == "" {
+			ms.ProcTimer = 0
+			return false
+		}
+		ms.ProcTimer += dt
+		if ms.ProcTimer < 0.54 {
+			return false
+		}
+		ms.ProcTimer = 0
+		a, b := ms.SlotA, ms.SlotB
+		ms.SlotA = ""
+		ms.SlotB = ""
+		if bitNumFromKind(a) >= 64 && bitNumFromKind(b) >= 64 {
+			ms.Out = append(ms.Out, "byte")
+		} else if bitNumFromKind(a) < 64 {
+			ms.Out = append(ms.Out, a)
+		} else {
+			ms.Out = append(ms.Out, b)
+		}
+		return true
+
+	case "kb":
+		if ms.SlotA == "" || ms.SlotB == "" {
+			ms.ProcTimer = 0
+			return false
+		}
+		ms.ProcTimer += dt
+		if ms.ProcTimer < 0.60 {
+			return false
+		}
+		ms.ProcTimer = 0
+		a, b := ms.SlotA, ms.SlotB
+		ms.SlotA = ""
+		ms.SlotB = ""
+		valid := false
+		if ms.ID == "kb8" {
+			valid = (a == "num32" && b == "num64") || (a == "num64" && b == "num32")
+		} else {
+			valid = a == "byte" && b == "byte"
+		}
+		if valid {
+			ms.Out = append(ms.Out, "kb")
+		} else {
+			ms.Out = append(ms.Out, a)
+		}
+		return true
+
 	default:
 		return false
+	}
+}
+
+func bitNumFromKind(k string) int {
+	switch k {
+	case "0", "not0", "and0", "xor0":
+		return 0
+	case "1", "not1", "and1", "xor1":
+		return 1
+	case "num2":
+		return 2
+	case "num4":
+		return 4
+	case "num8":
+		return 8
+	case "num16":
+		return 16
+	case "num32":
+		return 32
+	case "num64":
+		return 64
+	case "mux0", "mux1":
+		return 128
+	case "byte":
+		return 255
+	case "kb":
+		return 1024
+	case "vec4":
+		return 4096
+	default:
+		return 0
 	}
 }
 
