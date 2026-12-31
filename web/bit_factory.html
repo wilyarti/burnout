@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.470">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.472">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.471"></script>
+  <script defer src="bit_factory.js?v=20261231.472"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -147,6 +147,9 @@
             <button id="btn-coop-create" class="hud-btn shop-btn" type="button">➕ Create Co-Op Factory</button>
             <input id="coop-join-code" class="coop-input coop-code-in" type="text" maxlength="6" placeholder="CODE" />
             <button id="btn-coop-join" class="hud-btn accent" type="button">Join</button>
+          </div>
+          <div class="coop-row">
+            <button id="btn-coop-create-save" class="hud-btn accent coop-full-btn" type="button">💾 Create Co-Op from Solo Save</button>
           </div>
           <div class="coop-section-head">
             <span>OPEN CO-OP ROOMS</span>
