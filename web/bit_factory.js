@@ -278,22 +278,22 @@
       postAccept: ['container', 'vec4', 'kb'],
     },
     {
-      id: 9, badge: 'SORT YARD', name: 'BITWISE SORTING YARD', tierTag: 'Continuous Shift & AND/OR/NOT Sort',
-      cx: 0, cz: 52, w: 72, d: 64, mult: 6.0,
+      id: 9, badge: 'SORT YARD', name: 'BITWISE SORTING YARD', tierTag: 'Integrated into Machine Assembly',
+      cx: 0, cz: 52, w: 72, d: 64, mult: 6.0, disabled: true,
       floorHex: '#132a2e', gridHex: 'rgba(45, 212, 191, 0.22)', rimHex: 0x2dd4bf,
-      desc: 'SORTING YARD (OPEN FROM LVL 1!) · Walk South from Level 1! Build bitwise shift (>>, <<) and AND/OR/NOT diverter rules to sort continuous cargo into both sides (1024 → 1) while routing 0 into the Zero Bin!',
-      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      desc: 'Integrated directly into per-level machine assembly & upgrades.',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
         { accept: ['kb'], qty: 10, pay: 25000, title: 'SORTING YARD: Sort All 10 Rings + Bin Zeros', hint: 'Use >> / << / AND / NOT diverters to route 1024→1 into Rings & 0 into the Zero Bin!', short: '10 Rings + Zero Bin' },
       ],
       postAccept: ['0', '1', 'num2', 'num4', 'num8', 'num16', 'num32', 'num64', 'mux0', 'byte', 'kb'],
     },
     {
-      id: 10, badge: 'LVL 10', name: 'MEMORY WAREHOUSE', tierTag: '32 Bays × 16 Stories · Electric Forklift',
-      cx: 0, cz: 132, w: 120, d: 68, mult: 8.0,
+      id: 10, badge: 'LVL 10', name: 'MEMORY WAREHOUSE', tierTag: 'Removed Standalone Yard',
+      cx: 0, cz: 132, w: 120, d: 68, mult: 8.0, disabled: true,
       floorHex: '#152033', gridHex: 'rgba(56, 189, 248, 0.22)', rimHex: 0x38bdf8,
-      desc: 'WAREHOUSE (OPEN FROM LVL 1!) · Walk South past Sorting Yard! Stand inside the Electric Reach Forklift to load & unload pallets across 32 bays × 16 stories (512 memory addresses 0x000–0x1FF).',
-      unlocked: true, mastered: false, contractIdx: 0, contractProg: 0,
+      desc: 'Removed standalone stacking yard.',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
         { accept: ['kb'], qty: 16, pay: 42000, title: 'MEMORY RACK: Load/Unload 16 Pallets', hint: 'Board the Electric Forklift, pick up at Receiving Dock, lift mast (Q/Z) & match 0x address!', short: '16 Address Jobs' },
       ],
@@ -336,6 +336,26 @@
       postAccept: ['kb', 'byte'],
     },
   ];
+
+
+  function levelProgressionNumber(islandId) {
+    if (islandId >= 11) return islandId - 1; // 11->10, 12->11, 13->12
+    return Math.max(1, (islandId || 0) + 1);
+  }
+  function levelN2Scale(islandId) {
+    const n = levelProgressionNumber(islandId);
+    return n <= 1 ? 1 : Math.round(n * n * 0.5 * 10) / 10;
+  }
+  // Apply n^2 contract quantity scaling on every level >= 2
+  ISLANDS.forEach((isl) => {
+    if (isl.disabled) return;
+    const n = levelProgressionNumber(isl.id);
+    if (n <= 1 || !Array.isArray(isl.contracts)) return;
+    const qMult = 1 + (n - 1) * (n - 1) * 0.25;
+    isl.contracts.forEach((c) => {
+      c.qty = Math.max(c.qty, Math.round(c.qty * qMult));
+    });
+  });
 
   function getActiveContract(islandId) {
     const isl = ISLANDS[islandId];
@@ -706,6 +726,7 @@
   }
 
   ISLANDS.forEach((isl) => {
+    if (isl.disabled) return;
     const baseY = isl.y || 0;
     const g = new THREE.Group();
     g.position.set(isl.cx, baseY, isl.cz);
@@ -3101,6 +3122,8 @@
   }
 
   function addPad(cfg) {
+    if (ISLANDS[cfg.islandId] && ISLANDS[cfg.islandId].disabled) return null;
+    if (cfg.islandId > 0 && cfg.cost > 0 && !cfg._n2Scaled) { cfg.cost = Math.round(cfg.cost * levelN2Scale(cfg.islandId)); cfg._n2Scaled = true; }
     const baseY = (ISLANDS[cfg.islandId] && ISLANDS[cfg.islandId].y) || 0;
     const pad = {
       id: cfg.id, islandId: cfg.islandId, title: cfg.title,
@@ -3245,7 +3268,17 @@
         }
         m.label.visible = true;
         if (cfg.reveal) cfg.reveal.forEach(showPadById);
-        spawnFloatText(new THREE.Vector3(x, 2.5, z), `${cfg.title} ONLINE!`, hexStr(outCol));
+        const needsAssembly = !isCatapult && m.type !== 'loop' && !window._hydratingFactorySnap;
+        if (needsAssembly && typeof setMachineMalfunction === 'function') {
+          m._localFaultLockUntil = performance.now() + 60000;
+          setMachineMalfunction(m, true, 'assembly');
+          spawnFloatText(new THREE.Vector3(x, baseY + 2.6, z), `🔧 ASSEMBLE ${cfg.title} TO ACTIVATE!`, '#38bdf8');
+          if (typeof openLogicRepairModal === 'function') {
+            setTimeout(() => { if (m.malfunction && m.malfunctionReason === 'assembly') openLogicRepairModal(m); }, 260);
+          }
+        } else {
+          spawnFloatText(new THREE.Vector3(x, baseY + 2.5, z), `${cfg.title} ONLINE!`, hexStr(outCol));
+        }
         updateGoal();
       },
     });
@@ -3824,17 +3857,7 @@
      Pure Bitwise Shift (>>, <<) & AND/OR/NOT Diverters Only!
      ========================================================================= */
   const bonusIsland = ISLANDS[9];
-  const bonusBridge = createBridgeObject({ x1: 0, z1: 10, x2: 0, z2: 20, colorHex: 0x2dd4bf });
-  bonusBridge.open = true;
-  bonusBridge.opening = false;
-  bonusBridge.planks.forEach((p) => { p.group.visible = true; p.group.scale.setScalar(1); p.t = 1; });
-  addWalkRect(bonusBridge.walkRect.minX, bonusBridge.walkRect.maxX, bonusBridge.walkRect.minZ, bonusBridge.walkRect.maxZ);
-  createWorldLabel(
-    new THREE.Vector3(0, 2.35, 9.2),
-    '↓ SORTING YARD BRIDGE (OPEN)',
-    'Walk South from LVL 1 to Build & Sort!',
-    'portal'
-  );
+  const bonusBridge = { open: false, opening: false, planks: [], walkRect: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 } };
   const reclaimBays = [];
 
   const MODULE_SHOP_DEFS = [
@@ -5458,20 +5481,42 @@
     return g;
   }
 
+  function clampToNearestIsland(x, z, baseY = 0) {
+    let best = null;
+    let bestD = Infinity;
+    for (const isl of ISLANDS) {
+      if (isl.disabled || !isl.unlocked) continue;
+      if (Math.abs((isl.y || 0) - baseY) > 4.0) continue;
+      const d = Math.hypot(x - isl.cx, z - isl.cz);
+      if (d < bestD) { bestD = d; best = isl; }
+    }
+    if (!best) return { x, z, y: baseY };
+    const pad = 1.6;
+    return {
+      x: Math.max(best.cx - best.w * 0.5 + pad, Math.min(best.cx + best.w * 0.5 - pad, x)),
+      z: Math.max(best.cz - best.d * 0.5 + pad, Math.min(best.cz + best.d * 0.5 - pad, z)),
+      y: best.y || 0,
+    };
+  }
+
   function spawnCashPileBundle(originPos, amount) {
-    // Stack neatly in a 3x3 physical green cash pile beside the dock
-    const pileBaseX = originPos.x + 2.85;
-    const pileBaseZ = originPos.z - 1.1;
-    const nearbyCount = cashBundles.filter((b) => !b.vacuuming && Math.hypot(b.pos.x - pileBaseX, b.pos.z - pileBaseZ) < 2.8).length;
+    // Stack neatly in a 3x3 physical green cash pile clamped inside the owning island & matching its Y elevation
+    const rawY = originPos.y || 0;
+    const clampedBase = clampToNearestIsland(originPos.x + 2.4, originPos.z - 1.0, rawY);
+    const pileBaseX = clampedBase.x;
+    const pileBaseZ = clampedBase.z;
+    const baseY = clampedBase.y;
+    const nearbyCount = cashBundles.filter((b) => !b.vacuuming && Math.abs((b.pos.y || 0) - baseY) < 3.0 && Math.hypot(b.pos.x - pileBaseX, b.pos.z - pileBaseZ) < 2.8).length;
     const col = nearbyCount % 3;
     const row = Math.floor(nearbyCount / 3) % 3;
     const layer = Math.floor(nearbyCount / 9);
-    const tx = pileBaseX + (col - 1) * 0.76;
-    const tz = pileBaseZ + (row - 1) * 0.46;
-    const ty = 0.14 + layer * 0.22;
+    const clampedCell = clampToNearestIsland(pileBaseX + (col - 1) * 0.72, pileBaseZ + (row - 1) * 0.44, baseY);
+    const tx = clampedCell.x;
+    const tz = clampedCell.z;
+    const ty = baseY + 0.14 + layer * 0.22;
 
     const mesh = createCashBundleMesh();
-    mesh.position.copy(originPos);
+    mesh.position.set(originPos.x, baseY + 0.5, originPos.z);
     scene.add(mesh);
     const entry = {
       mesh,
@@ -5484,7 +5529,7 @@
       vacStart: new THREE.Vector3(),
     };
     cashBundles.push(entry);
-    launchFlyItem(mesh, new THREE.Vector3(originPos.x, 1.1, originPos.z), new THREE.Vector3(tx, ty, tz), 0.24, 1.5, () => {
+    launchFlyItem(mesh, new THREE.Vector3(originPos.x, baseY + 1.1, originPos.z), new THREE.Vector3(tx, ty, tz), 0.24, 1.5, () => {
       mesh.position.set(tx, ty, tz);
       mesh.rotation.set(0, (Math.random() - 0.5) * 0.14, 0);
       entry.ready = true;
@@ -6577,7 +6622,7 @@
               if (isContractMatch) dock.inFlight += 1;
               const fly = createBitMesh(popped.kind);
               const kindCopy = popped.kind;
-              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(dock.pos.x, 0.75, dock.pos.z), 0.22, 1.85, () => {
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(dock.pos.x, (dock.pos.y || 0) + 0.75, dock.pos.z), 0.22, 1.85, () => {
                 scene.remove(fly);
                 if (isContractMatch) dock.inFlight = Math.max(0, (dock.inFlight || 1) - 1);
                 deliverToDock(dock, kindCopy);
@@ -6708,7 +6753,7 @@
           const popped = popFromStack(actor, filterFn);
           if (popped) {
             const fly = createBitMesh(popped.kind);
-            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); if (coop.room && coop.connected) { coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'q', itemKind: popped.kind }); } else { m.inQueue.push(popped.kind); } });
+            launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 1.2, m.pos.z), 0.2, 1.4, () => { scene.remove(fly); if (coop.room && coop.connected) { coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'q', itemKind: popped.kind }); } else { m.inQueue.push(popped.kind); } });
             if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.14; } else actor.cooldown = 0.2;
           }
         }
@@ -6719,7 +6764,7 @@
             if (popped) {
               m.slotA = popped.kind; m.labelA.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`; if (coop.room && coop.connected) coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'a', itemKind: popped.kind });
               const fly = createBitMesh(popped.kind);
-              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, 0.85, m.inAPos.z), 0.19, 1.25, () => scene.remove(fly));
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inAPos.x, (m.inAPos.y || 0) + 0.85, m.inAPos.z), 0.19, 1.25, () => scene.remove(fly));
               if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
             }
           } else if (m.slotB === null && dist2D(actor.pos, m.inBPos) < 1.35 + reachBonus) {
@@ -6727,7 +6772,7 @@
             if (popped) {
               m.slotB = popped.kind; m.labelB.sNode.textContent = `Loaded: ${BIT_DEF[popped.kind].label}`; if (coop.room && coop.connected) coopSend({ kind: 'machine_load', id: m.id, mtype: m.type, slot: 'b', itemKind: popped.kind });
               const fly = createBitMesh(popped.kind);
-              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, 0.85, m.inBPos.z), 0.19, 1.25, () => scene.remove(fly));
+              launchFlyItem(fly, getStackSlotWorld(actor, actor.stack.length), new THREE.Vector3(m.inBPos.x, (m.inBPos.y || 0) + 0.85, m.inBPos.z), 0.19, 1.25, () => scene.remove(fly));
               if (isPlayer) { sfxDrop(); actor.dropCooldown = 0.18; } else actor.cooldown = 0.22;
             }
           }
@@ -6804,13 +6849,13 @@
 
             const bill = createCashBundleMesh();
             bill.scale.setScalar(0.85);
-            launchFlyItem(bill, new THREE.Vector3(actor.pos.x, isMech ? 2.4 : 1.35, actor.pos.z), new THREE.Vector3(pad.pos.x, 0.22, pad.pos.z), 0.19, 1.75, () => scene.remove(bill));
+            launchFlyItem(bill, new THREE.Vector3(actor.pos.x, (actor.pos.y || 0) + (isMech ? 2.4 : 1.35), actor.pos.z), new THREE.Vector3(pad.pos.x, (pad.pos.y || 0) + 0.22, pad.pos.z), 0.19, 1.75, () => scene.remove(bill));
 
             const justDone = pad.paid >= pad.cost;
             if (justDone) {
               sfxUnlock();
               if (!pad.repeatable) { pad.done = true; setPadVisibility(pad, false); }
-              pad.onUnlock();
+              window._hydratingFactorySnap = true; try { pad.onUnlock(); } finally { window._hydratingFactorySnap = false; }
               spawnBuildBurst(pad.pos);
             }
             if (coop.room) {
@@ -8172,9 +8217,10 @@
         b.vacT += dt / 0.22;
         const p = Math.min(1, b.vacT);
         const e = p * p;
+        const py = (player.pos.y || 0) + 1.4;
         b.mesh.position.set(
           b.vacStart.x + (player.pos.x - b.vacStart.x) * e,
-          b.vacStart.y + (1.4 - b.vacStart.y) * e + Math.sin(p * Math.PI) * 1.15,
+          b.vacStart.y + (py - b.vacStart.y) * e + Math.sin(p * Math.PI) * 1.15,
           b.vacStart.z + (player.pos.z - b.vacStart.z) * e
         );
         b.mesh.rotation.y += dt * 14;
@@ -8183,8 +8229,9 @@
           cashBundles.splice(i, 1);
           state.cash += b.value;
           state.totalEarned += b.value;
+          if (coop.room) coopSend({ kind: 'cash_delta', delta: b.value });
           sfxCoin(Math.min(8, state.comboCount + 1), player.pos);
-          spawnFloatText(new THREE.Vector3(player.pos.x, 2.3, player.pos.z), `+$${b.value.toLocaleString()}`, '#4ade80');
+          spawnFloatText(new THREE.Vector3(player.pos.x, (player.pos.y || 0) + 2.3, player.pos.z), `+$${b.value.toLocaleString()}`, '#4ade80');
           updateHUD();
         }
       }
@@ -10654,6 +10701,7 @@
   }
 
   function applyServerYardBlocks(spoil, clogs) {
+    if (ISLANDS[9] && ISLANDS[9].disabled) return;
     if (Array.isArray(spoil)) {
       while (reclaim.spoilItems.length > 0) {
         const old = reclaim.spoilItems.pop();
@@ -10765,6 +10813,7 @@
         }
       } else {
         const lockedLocal = (m._localFaultLockUntil && performance.now() < m._localFaultLockUntil)
+          || m.malfunctionReason === 'assembly'
           || m.malfunctionReason === 'drift'
           || m.malfunctionReason === 'overheat';
         if (wasClogged && !lockedLocal) {
@@ -10951,9 +11000,9 @@
     }
     const pal = PEER_PALETTES[coop.peers.size % PEER_PALETTES.length];
     const ch = createRobot({ bodyColor: pal.body, trimColor: pal.trim, eyeColor: pal.eye, antennaColor: pal.ant, scale: 1.05 });
-    ch.root.position.set(bonusIsland.cx, 0, bonusIsland.cz + 6);
+    ch.root.position.set(ISLANDS[0].cx, 0, ISLANDS[0].cz + 2);
     scene.add(ch.root);
-    const lbl = createWorldLabel(new THREE.Vector3(bonusIsland.cx, 3.0, bonusIsland.cz + 6), `🤝 ${name || 'Builder'}`, 'Co-Op Teammate', 'portal');
+    const lbl = createWorldLabel(new THREE.Vector3(ISLANDS[0].cx, 3.0, ISLANDS[0].cz + 2), `🤝 ${name || 'Builder'}`, 'Co-Op Teammate', 'portal');
     p = {
       id: peerId,
       name: name || 'Builder',
@@ -11883,12 +11932,13 @@
         coopRoomHydrated = true;
         if (createCoop && fromSave) {
           loadGameStateBPN1();
-          loadSortingYardMap();
           const seedSnap = buildCoopSnapshot();
-          const seedYb = buildYardBlocksPayload();
-          seedSnap.spoil = seedYb.spoil;
-          seedSnap.clogs = seedYb.clogs;
           coop.pendingSeedSnapshot = seedSnap;
+        } else {
+          // Fresh Multiplayer New Game: always start shared bank balance at $0 (never solo save!)
+          state.cash = 0;
+          state.totalEarned = 0;
+          coop.isFreshNewGame = true;
         }
       }
       if (createCoop) coop.pendingCreateCoop = true;
@@ -11903,6 +11953,7 @@
   refreshDockLabels();
   refreshSkillPadLabels();
   updateHUD();
+  if (typeof updatePersonalBankHUD === 'function') updatePersonalBankHUD();
   updateGoal();
   if (animId) cancelAnimationFrame(animId);
   lastTime = performance.now();
@@ -11925,11 +11976,7 @@
   const WH_RECV_POS = new THREE.Vector3(-52.0, 0, WH_AISLE_Z);
   const WH_SHIP_POS = new THREE.Vector3(52.0, 0, WH_AISLE_Z);
 
-  const whBridge = createBridgeObject({ x1: 0, z1: 84, x2: 0, z2: 98, colorHex: 0x38bdf8 });
-  whBridge.open = true;
-  whBridge.opening = false;
-  whBridge.planks.forEach((p) => { p.group.visible = true; p.group.scale.setScalar(1); p.t = 1; });
-  addWalkRect(whBridge.walkRect.minX, whBridge.walkRect.maxX, whBridge.walkRect.minZ, whBridge.walkRect.maxZ);
+  const whBridge = { open: false, opening: false, planks: [], walkRect: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 } };
 
   function whFmtAddr(bay, story) {
     const addr = ((bay & 0x1F) << 4) | (story & 0x0F);
@@ -12415,6 +12462,21 @@
     whPickNextJob();
   }
 
+
+  // Cleanly hide all static 3D meshes & labels in removed Sorting Yard (ISLANDS[9]) and Memory Warehouse (ISLANDS[10])
+  if (ISLANDS[9].disabled && ISLANDS[10].disabled) {
+    scene.children.forEach((obj) => {
+      if (obj && obj.position && obj.position.z > 18) obj.visible = false;
+    });
+    for (let i = worldLabels.length - 1; i >= 0; i--) {
+      const wl = worldLabels[i];
+      if (wl && wl.worldPos && wl.worldPos.z > 18) {
+        if (wl.el) wl.el.remove();
+        worldLabels.splice(i, 1);
+      }
+    }
+  }
+
   function updateMemoryWarehouse(dt) {
     const fl = wh.forklift;
     if (!fl) return;
@@ -12504,6 +12566,13 @@
      ========================================================================= */
   const PERSONAL_BANK_KEY = 'bit_factory_personal_bank_v1';
   const EQUIP_STORAGE_KEY = 'bit_factory_equip_v1';
+  function getScopedKey(base) {
+    if (coop && coop.isCoopSession) {
+      const code = (coop.room && coop.room.code) || coop.pendingRoomCode || coop.lastRoomCode || '';
+      return code ? `${base}_room_${code}` : `${base}_coop_pending`;
+    }
+    return base;
+  }
 
   var personalBank = {
     piggy: 0,
@@ -12513,7 +12582,7 @@
     robot: { speed: 0, stack: 0, repair: 0, magnet: 0, stealth: 0 },
   };
   try {
-    const rawPB = localStorage.getItem(PERSONAL_BANK_KEY);
+    const rawPB = (coop && coop.isFreshNewGame) ? null : localStorage.getItem(getScopedKey(PERSONAL_BANK_KEY));
     if (rawPB) {
       const d = JSON.parse(rawPB);
       if (d && typeof d === 'object') {
@@ -12531,7 +12600,7 @@
   } catch (_) {}
 
   function savePersonalBank() {
-    try { localStorage.setItem(PERSONAL_BANK_KEY, JSON.stringify(personalBank)); } catch (_) {}
+    try { localStorage.setItem(getScopedKey(PERSONAL_BANK_KEY), JSON.stringify(personalBank)); } catch (_) {}
   }
 
   const piggyValEl = document.getElementById('piggy-val');
@@ -12558,7 +12627,7 @@
   // Machine Equipment Upgrade Tree, Overclocking & Hardware Mods
   var equipByMachine = {};
   try {
-    const rawEq = localStorage.getItem(EQUIP_STORAGE_KEY);
+    const rawEq = (coop && coop.isFreshNewGame) ? null : localStorage.getItem(getScopedKey(EQUIP_STORAGE_KEY));
     if (rawEq) {
       const parsed = JSON.parse(rawEq);
       if (parsed && typeof parsed === 'object') Object.assign(equipByMachine, parsed);
@@ -12566,7 +12635,7 @@
   } catch (_) {}
 
   function saveEquipState() {
-    try { localStorage.setItem(EQUIP_STORAGE_KEY, JSON.stringify(equipByMachine)); } catch (_) {}
+    try { localStorage.setItem(getScopedKey(EQUIP_STORAGE_KEY), JSON.stringify(equipByMachine)); } catch (_) {}
   }
 
   function getMachineEquip(m) {
@@ -12881,20 +12950,28 @@
       sub.textContent = curLv < 3 ? `Current: ${namesArr[curLv]} → Next: ${namesArr[curLv + 1]}` : `MAXED: ${namesArr[3]}`;
       const act = document.createElement('div');
       act.className = 'equip-action-row';
-      const cost = Math.round(baseCost * Math.pow(2.1, curLv) * (1 + m.islandId * 0.35));
+      const cost = Math.round(baseCost * Math.pow(2.4, curLv) * levelN2Scale(m.islandId));
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'hud-btn accent';
       btn.disabled = curLv >= 3 || state.cash < cost;
-      btn.textContent = curLv >= 3 ? '✓ MAXED' : `Upgrade ($${cost.toLocaleString()})`;
+      btn.textContent = curLv >= 3 ? '✓ MAXED' : `🔧 Assemble Upgrade ($${cost.toLocaleString()})`;
       btn.addEventListener('click', () => {
         if (eq[field] >= 3 || state.cash < cost) return;
-        state.cash -= cost;
-        eq[field] += 1;
-        saveEquipState();
-        updateHUD();
-        sfxUnlock();
-        renderEquipTreeTab();
+        if (equipBackdrop) equipBackdrop.classList.remove('open');
+        openLogicRepairModal(m, {
+          isUpgrade: true,
+          onComplete: () => {
+            if (eq[field] >= 3 || state.cash < cost) return;
+            state.cash -= cost;
+            if (coop.room) coopSend({ kind: 'cash_delta', delta: -cost });
+            eq[field] += 1;
+            saveEquipState();
+            updateHUD();
+            sfxUnlock();
+            spawnFloatText(new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 3.0, m.pos.z), `⬆️ ${name} Tier ${eq[field]} ASSEMBLED!`, '#38bdf8');
+          },
+        });
       });
       act.appendChild(btn);
       card.append(head, sub, act);
@@ -14160,7 +14237,7 @@
 
   function isLogicFault(m) {
     if (!m || !m.unlocked || !m.malfunction) return false;
-    if (m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift') return true;
+    if (m.malfunctionReason === 'assembly' || m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift') return true;
     return (m.outItems ? m.outItems.length : 0) < 4;
   }
 
@@ -14545,6 +14622,7 @@
   }
 
   function closeLogicRepairModal() {
+    activeUpgradeCallback = null;
     activeRepairMachine = null;
     activeRepairSpec = null;
     repairSolvedLock = false;
@@ -14555,6 +14633,14 @@
 
   function completeLogicRepair(m) {
     if (!m) return;
+    if (typeof activeUpgradeCallback === 'function') {
+      const cb = activeUpgradeCallback;
+      activeUpgradeCallback = null;
+      cb();
+      closeLogicRepairModal();
+      return;
+    }
+    const wasAssembly = m.malfunctionReason === 'assembly';
     m._localFaultLockUntil = 0;
     setMachineMalfunction(m, false);
     sfxGateOk(m.pos);
@@ -14572,7 +14658,7 @@
     }
     spawnFloatText(
       new THREE.Vector3(m.pos.x, (m.pos.y || 0) + 3.0, m.pos.z),
-      `✓ CIRCUIT FIXED! (+🐷 $${tip.toLocaleString()} · Streak ×${logicStreak})`,
+      wasAssembly ? `✓ MACHINE ASSEMBLED & ONLINE! (+🐷 $${tip.toLocaleString()})` : `✓ CIRCUIT FIXED! (+🐷 $${tip.toLocaleString()} · Streak ×${logicStreak})`,
       '#34d399'
     );
     if (dronePenalty && dronePenalty.active && dronePenalty.minTimeLeft <= 0 && typeof releaseDronePenalty === 'function') {
@@ -14593,8 +14679,11 @@
     renderRepairWorkbench();
   }
 
-  function openLogicRepairModal(m) {
-    if (!m || !isLogicFault(m) || !repairBackdrop) return;
+  var activeUpgradeCallback = null;
+  function openLogicRepairModal(m, opts = null) {
+    const isUpgradeAsm = !!(opts && opts.isUpgrade);
+    if (!m || (!isUpgradeAsm && !isLogicFault(m)) || !repairBackdrop) return;
+    activeUpgradeCallback = (opts && typeof opts.onComplete === 'function') ? opts.onComplete : null;
     activeRepairMachine = m;
     activeRepairSpec = getMachineRepairSpec(m);
     repairNodes = [];
@@ -14607,11 +14696,15 @@
     const spec = activeRepairSpec;
     if (repairTitleEl) {
       const mName = (m.label && m.label.tNode && m.label.tNode.textContent) || m.title || m.id.toUpperCase();
-      const reasonTag = m.malfunctionReason === 'sabotage'
-        ? '🕵️ SABOTAGE'
-        : m.malfunctionReason === 'overheat'
-          ? '🔥 OVERHEAT'
-          : '⚡ LOGIC FAULT';
+      const reasonTag = isUpgradeAsm
+        ? '⬆️ UPGRADE ASSEMBLY'
+        : m.malfunctionReason === 'assembly'
+          ? '🔧 MACHINE ASSEMBLY'
+          : m.malfunctionReason === 'sabotage'
+            ? '🕵️ SABOTAGE'
+            : m.malfunctionReason === 'overheat'
+              ? '🔥 OVERHEAT'
+              : '⚡ LOGIC FAULT';
       repairTitleEl.textContent = `${reasonTag} · ${mName}`;
     }
     if (repairPromptEl) repairPromptEl.textContent = `Goal: ${spec.goal}`;
@@ -14720,9 +14813,11 @@
       const modalOpen = !!(repairBackdrop && repairBackdrop.classList.contains('open'));
       btnRepairFault.hidden = !best || modalOpen;
       if (best && !modalOpen) {
-        btnRepairFault.textContent = best.malfunctionReason === 'drift'
-          ? '⚡ CALIBRATE CIRCUIT [R]'
-          : '🔧 CIRCUIT REPAIR [R]';
+        btnRepairFault.textContent = best.malfunctionReason === 'assembly'
+          ? '🔧 ASSEMBLE MACHINE [R]'
+          : best.malfunctionReason === 'drift'
+            ? '⚡ CALIBRATE CIRCUIT [R]'
+            : '🔧 CIRCUIT REPAIR [R]';
       }
     }
 
