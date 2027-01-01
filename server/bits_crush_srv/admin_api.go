@@ -367,20 +367,57 @@ func (s *Store) ListAdminUsers() ([]AdminUserSummary, error) {
 		rows.Close()
 	}
 
-	// 5. Also include any users who only have user_saves
-	if rows, err := s.db.Query(`SELECT user_id, MAX(updated_at) FROM user_saves GROUP BY user_id LIMIT 500`); err == nil {
-		for rows.Next() {
-			var uid uint32
-			var upd int64
-			if err := rows.Scan(&uid, &upd); err == nil {
-				u := ensure(uid)
-				if u != nil && upd > u.LastActiveAt {
-					u.LastActiveAt = upd
+	// 5. Also include users & fallback usernames from scores, leaderboard, wifi_minutes, wifi_purchases
+	applyNamed := func(query string) {
+		if rows, err := s.db.Query(query); err == nil {
+			for rows.Next() {
+				var uid uint32
+				var uname sqlNullOrStr
+				var ts int64
+				if err := rows.Scan(&uid, &uname, &ts); err == nil {
+					u := ensure(uid)
+					if u != nil {
+						name := strings.TrimSpace(uname.String)
+						if name != "" && strings.HasPrefix(u.Username, "user_") {
+							u.Username = name
+						}
+						if ts > u.LastActiveAt {
+							u.LastActiveAt = ts
+						}
+					}
 				}
 			}
+			rows.Close()
 		}
-		rows.Close()
 	}
+	applyNamed(`SELECT user_id, MAX(NULLIF(username, '')), MAX(created_at) FROM scores GROUP BY user_id`)
+	applyNamed(`SELECT user_id, MAX(NULLIF(player_name, '')), MAX(created_at) FROM leaderboard WHERE user_id > 0 GROUP BY user_id`)
+	applyNamed(`SELECT user_id, NULLIF(username, ''), updated_at FROM wifi_minutes`)
+	applyNamed(`SELECT user_id, MAX(NULLIF(username, '')), MAX(created_at) FROM wifi_purchases GROUP BY user_id`)
+
+	// 6. Include any remaining users who only have rows in user_saves, times_bayes, user_economy, game_stats, puzzle_progress, active_play_sessions, or code_snapshots
+	applyIDOnly := func(query string) {
+		if rows, err := s.db.Query(query); err == nil {
+			for rows.Next() {
+				var uid uint32
+				var upd int64
+				if err := rows.Scan(&uid, &upd); err == nil {
+					u := ensure(uid)
+					if u != nil && upd > u.LastActiveAt {
+						u.LastActiveAt = upd
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
+	applyIDOnly(`SELECT user_id, MAX(updated_at) FROM user_saves GROUP BY user_id LIMIT 500`)
+	applyIDOnly(`SELECT user_id, updated_at FROM times_bayes LIMIT 500`)
+	applyIDOnly(`SELECT user_id, updated_at FROM user_economy LIMIT 500`)
+	applyIDOnly(`SELECT user_id, MAX(last_played_at) FROM game_stats GROUP BY user_id LIMIT 500`)
+	applyIDOnly(`SELECT user_id, MAX(updated_at) FROM puzzle_progress GROUP BY user_id LIMIT 500`)
+	applyIDOnly(`SELECT user_id, last_seen_at FROM active_play_sessions LIMIT 500`)
+	applyIDOnly(`SELECT user_id, MAX(created_at) FROM code_snapshots GROUP BY user_id LIMIT 500`)
 
 	out := make([]AdminUserSummary, 0, len(byUser))
 	for _, u := range byUser {
@@ -425,8 +462,24 @@ func (s *Store) BuildAdminUserOverview(userID uint32) (*AdminUserOverview, error
 	)
 	if err == nil {
 		ov.Profile = &p
-		if p.Username != "" {
-			ov.Username = p.Username
+		if strings.TrimSpace(p.Username) != "" {
+			ov.Username = strings.TrimSpace(p.Username)
+		}
+	}
+	if strings.HasPrefix(ov.Username, "user_") {
+		var fb sqlNullOrStr
+		_ = s.db.QueryRow(
+			`SELECT COALESCE(
+				(SELECT gs.username FROM game_sessions gs WHERE gs.user_id = ? AND gs.username <> '' ORDER BY gs.id DESC LIMIT 1),
+				(SELECT sc.username FROM scores sc WHERE sc.user_id = ? AND sc.username <> '' ORDER BY sc.id DESC LIMIT 1),
+				(SELECT lb.player_name FROM leaderboard lb WHERE lb.user_id = ? AND lb.player_name <> '' ORDER BY lb.id DESC LIMIT 1),
+				(SELECT wm.username FROM wifi_minutes wm WHERE wm.user_id = ? AND wm.username <> '' LIMIT 1),
+				(SELECT wp.username FROM wifi_purchases wp WHERE wp.user_id = ? AND wp.username <> '' ORDER BY wp.id DESC LIMIT 1)
+			)`,
+			userID, userID, userID, userID, userID,
+		).Scan(&fb)
+		if name := strings.TrimSpace(fb.String); name != "" {
+			ov.Username = name
 		}
 	}
 
@@ -673,6 +726,21 @@ func (n *sqlNullOrStr) Scan(value any) error {
 		n.String, n.Valid = "", false
 	}
 	return nil
+}
+
+// TouchUsername persists a verified ch-authd (user_id, username) mapping in player_profiles
+// so Admin Insights always displays real usernames even before the user logs a full session.
+func (s *Store) TouchUsername(userID uint32, username string) {
+	name := strings.TrimSpace(username)
+	if s == nil || s.db == nil || userID == 0 || name == "" {
+		return
+	}
+	_, _ = s.db.Exec(
+		`INSERT INTO player_profiles (user_id, username, updated_at)
+		 VALUES (?, ?, ?)
+		 ON DUPLICATE KEY UPDATE username = IF(VALUES(username) <> '', VALUES(username), username)`,
+		userID, name, time.Now().Unix(),
+	)
 }
 
 // --- HTTP Handlers ---
