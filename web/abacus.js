@@ -221,6 +221,11 @@ function rodValue() {
 
 function setRodsFromValue(val) {
   const safe = Math.max(0, Math.floor(val));
+  const maxNow = Math.pow(10, state.rodCount) - 1;
+  if (safe > maxNow && state.rodCount < 6) {
+    const needed = Math.min(6, String(safe).length);
+    if (needed > state.rodCount) buildAbacusFrame(needed);
+  }
   let rem = safe;
   for (let i = state.rods.length - 1; i >= 0; i--) {
     state.rods[i] = rem % 10;
@@ -326,13 +331,16 @@ function generateSequence(stage) {
   const seq = [];
   let running = 0;
 
+  const maxBoard = Math.pow(10, stage.rods) - 1;
+
   if (stage.kind === 'twodigit') {
-    const first = randInt(12, 85);
+    const first = randInt(12, Math.min(85, maxBoard));
     seq.push(first);
     running = first;
     for (let i = 1; i < stage.steps; i++) {
-      const canSub = running > 20 && Math.random() < 0.42;
-      const d = canSub ? -randInt(11, Math.min(49, running - 5)) : randInt(11, 59);
+      const maxAdd = Math.min(59, maxBoard - running);
+      const canSub = running > 20 && (maxAdd < 11 || Math.random() < 0.42);
+      const d = canSub ? -randInt(11, Math.min(49, running - 5)) : randInt(Math.min(11, maxAdd), Math.max(1, maxAdd));
       seq.push(d);
       running += d;
     }
@@ -340,12 +348,13 @@ function generateSequence(stage) {
   }
 
   if (stage.kind === 'threedig') {
-    const first = randInt(105, 420);
+    const first = randInt(105, Math.min(420, maxBoard));
     seq.push(first);
     running = first;
     for (let i = 1; i < stage.steps; i++) {
-      const canSub = running > 140 && Math.random() < 0.35;
-      const d = canSub ? -randInt(25, Math.min(180, running - 20)) : randInt(35, 290);
+      const maxAdd = Math.min(290, maxBoard - running);
+      const canSub = running > 140 && (maxAdd < 35 || Math.random() < 0.35);
+      const d = canSub ? -randInt(25, Math.min(180, running - 20)) : randInt(Math.min(35, maxAdd), Math.max(1, maxAdd));
       seq.push(d);
       running += d;
     }
@@ -382,7 +391,9 @@ function generateSequence(stage) {
         }
       }
       if (candidates.length === 0) {
-        for (let d = 1; d <= 9; d++) candidates.push(d);
+        for (let d = -9; d <= 9; d++) {
+          if (d !== 0 && running + d >= 0 && running + d <= maxBoard) candidates.push(d);
+        }
       }
     }
 
@@ -777,6 +788,7 @@ function startNewSequence() {
 
   // Zero abacus for a fresh sequence
   setRodsFromValue(0);
+  state.lastConfirmedVal = 0;
   state.targetVal = state.seq[0];
   state.stepStartedAt = performance.now();
   showBeadPrompt();
@@ -787,7 +799,7 @@ function showBeadPrompt() {
     const delta = state.currentDelta;
     el.promptBadge.textContent = `TALLY #${state.endlessCount + 1}`;
     el.promptVal.classList.toggle('is-sub', delta < 0);
-    const sign = state.endlessCount === 0 && delta >= 0 ? '' : (delta >= 0 ? '+ ' : '− ');
+    const sign = (state.endlessCount === 0 || state.lastConfirmedVal === 0) && delta >= 0 ? '' : (delta >= 0 ? '+ ' : '− ');
     el.promptVal.textContent = `${sign}${Math.abs(delta)}`;
     el.statusTag.textContent = state.showingHint ? 'HINT ON' : 'TALLY';
     el.ruleHint.textContent = state.showingHint ? getCurrentHintText() : '';
@@ -881,6 +893,7 @@ function checkBeadMatch() {
     return;
   }
 
+  state.lastConfirmedVal = cur;
   fireLaserAtDrone(stepPts, elapsed < 1800, false);
   playSuccess(state.hyper >= 100);
   state.targetVal += state.seq[state.stepIdx];
@@ -1259,12 +1272,13 @@ function handleDroneBreach() {
   state.comboTimer = 0;
   state.hyper = Math.max(0, state.hyper - 30);
   state.attempts += 1;
-  spawnArenaFloat(bx, by - 18, `SHIELD HIT! (${state.targetVal})`, '#FF5E8A', 17);
+  spawnArenaFloat(bx, by - 18, `SHIELD HIT! BOARD ZEROED (was ${state.targetVal})`, '#FF5E8A', 16);
 
-  // Auto-snap abacus to target so the tally never desyncs
-  setRodsFromValue(state.targetVal);
+  // Zero out the abacus and recompute fresh sums from 0 so the board is always cleanly computable
+  setRodsFromValue(0);
+  state.lastConfirmedVal = 0;
   if (state.mode === 'endless') {
-    state.lastConfirmedVal = state.targetVal;
+    state.endlessHistory = [];
   }
   updateHUD();
 
@@ -1276,14 +1290,7 @@ function handleDroneBreach() {
   if (state.mode === 'endless') {
     nextEndlessStep();
   } else {
-    state.stepIdx += 1;
-    if (state.stepIdx >= state.seq.length) {
-      startNewSequence();
-    } else {
-      state.targetVal += state.seq[state.stepIdx];
-      state.stepStartedAt = performance.now();
-      showBeadPrompt();
-    }
+    startNewSequence();
   }
 }
 
@@ -1557,7 +1564,27 @@ el.clrBtn.addEventListener('click', () => {
     return;
   }
   playClack(true);
-  setRodsFromValue(state.mode === 'endless' ? state.lastConfirmedVal : 0);
+  if (!state.running) {
+    setRodsFromValue(0);
+    return;
+  }
+  const cur = rodValue();
+  if (cur !== state.lastConfirmedVal) {
+    // 1st Clear: restore exact pre-step board setup so the current sum is immediately computable
+    setRodsFromValue(state.lastConfirmedVal);
+    el.statusTag.textContent = 'RESTORED';
+  } else {
+    // 2nd Clear (or already at baseline): zero board to 0 and recompute fresh sums from 0
+    setRodsFromValue(0);
+    state.lastConfirmedVal = 0;
+    if (state.mode === 'endless') {
+      state.endlessHistory = [];
+      nextEndlessStep();
+    } else {
+      startNewSequence();
+    }
+    el.statusTag.textContent = 'ZEROED';
+  }
 });
 
 el.pauseBtn.addEventListener('click', () => {
