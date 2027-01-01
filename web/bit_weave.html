@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <link rel="icon" href="data:," />
+  <title>BIT WEAVE — Organic Gate Loom</title>
+  <link rel="stylesheet" href="bit_weave.css?v=20261231.509" />
+  <script type="module" src="bit_weave.js?v=20261231.509"></script>
+</head>
+<body>
+  <div class="bw-shell">
+    <header class="bw-top">
+      <div class="bw-top-left">
+        <a class="bw-btn" href="games.html?v=20261231.509">← Games</a>
+        <div class="bw-title-block">
+          <h1>🧬 BIT WEAVE</h1>
+          <span id="bw-level-badge" class="bw-badge">LVL 1/10 · Cross &amp; Flip (2-Bit)</span>
+        </div>
+      </div>
+
+      <div class="bw-top-stats">
+        <div class="bw-pill bw-pill-pass"><span>TESTS</span><strong id="bw-pass-stat">0 / 4</strong></div>
+        <div class="bw-pill bw-pill-gates"><span>GATES</span><strong id="bw-gate-count">0</strong></div>
+        <div class="bw-pill bw-pill-wires"><span>WIRES</span><strong id="bw-wire-count">0</strong></div>
+        <div class="bw-pill bw-pill-score"><span>SCORE</span><strong id="bw-score">0</strong></div>
+      </div>
+
+      <div class="bw-top-acts">
+        <button id="bw-btn-levels" class="bw-btn" type="button">🗺 Levels</button>
+        <button id="bw-btn-undo" class="bw-btn" type="button" title="Undo last action [Ctrl+Z]">↶ Undo</button>
+        <button id="bw-btn-clear" class="bw-btn" type="button" title="Clear board [R]">↺ Clear</button>
+        <button id="bw-btn-mute" class="bw-btn" type="button" title="Toggle audio">🔊</button>
+        <button id="bw-btn-help" class="bw-btn" type="button">?</button>
+      </div>
+    </header>
+
+    <div class="bw-subbar">
+      <div class="bw-goal-wrap">
+        <span id="bw-goal-text" class="bw-goal-text">Wire the left inputs to the right outputs through any organic mash of gates!</span>
+        <span id="bw-cycle-warn" class="bw-cycle-warn" hidden>⚠ Feedback Loop Detected</span>
+      </div>
+      <div id="bw-tests-strip" class="bw-tests-strip" role="tablist" aria-label="Test Cases"></div>
+      <span id="bw-trophy-pill" class="bw-trophy-pill">🏆 0/10 Cleared</span>
+    </div>
+
+    <main class="bw-stage-wrap">
+      <canvas id="bw-canvas"></canvas>
+      <div id="bw-toast" class="bw-toast" hidden></div>
+
+      <!-- Win Modal -->
+      <div id="bw-win-modal" class="bw-modal" hidden>
+        <div class="bw-modal-card">
+          <div id="bw-win-kicker" class="bw-kicker">ALL TEST CASES PASSED</div>
+          <h2 id="bw-win-title">🧬 Contraption Converged!</h2>
+          <p id="bw-win-desc" class="bw-modal-desc"></p>
+          <div class="bw-win-metrics">
+            <div class="bw-metric"><span>BUILD STYLE</span><strong id="bw-win-style">—</strong></div>
+            <div class="bw-metric"><span>GATES USED</span><strong id="bw-win-gates">0</strong></div>
+            <div class="bw-metric"><span>WIRES</span><strong id="bw-win-wires">0</strong></div>
+          </div>
+          <div class="bw-modal-acts">
+            <button id="bw-btn-next" class="bw-btn bw-btn-accent" type="button">Next Level →</button>
+            <button id="bw-btn-replay" class="bw-btn" type="button">Keep Tinkering</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Levels Modal -->
+      <div id="bw-levels-modal" class="bw-modal" hidden>
+        <div class="bw-modal-card bw-modal-wide">
+          <div class="bw-modal-head">
+            <h2>🗺 Bit Weave Looms (2-Bit → 8-Bit + Endless)</h2>
+            <button id="bw-btn-close-levels" class="bw-btn" type="button">Close</button>
+          </div>
+          <div id="bw-level-grid" class="bw-level-grid"></div>
+          <div class="bw-modal-acts">
+            <button id="bw-btn-endless" class="bw-btn bw-btn-accent" type="button">∞ Endless 8-Bit Forge</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help Modal -->
+      <div id="bw-help-modal" class="bw-modal" hidden>
+        <div class="bw-modal-card">
+          <div class="bw-modal-head">
+            <h2>🧬 How to Play BIT WEAVE</h2>
+            <button id="bw-btn-close-help" class="bw-btn" type="button">Close</button>
+          </div>
+          <ul class="bw-help-list">
+            <li><strong>Organic Circuit Mashing:</strong> Merge the <strong>Input Bits</strong> on the left into the <strong>Target Outputs</strong> on the right using any messy, creative, ramshackle tangle of logic gates you want. There is no single "right" circuit — if it passes every test case, you win!</li>
+            <li><strong>Spawn &amp; Drag Gates:</strong> Click a gate in the bottom dock (or press keys <code>1–8</code>) to drop it onto the loom. Drag any gate anywhere to untangle or reorganize your web.</li>
+            <li><strong>Wire Anything:</strong> Drag from any <strong>output dot</strong> (right side of an <code>IN</code> pin or gate) to any <strong>input dot</strong> (left side of a gate or <code>OUT</code> pin), or click two dots in a row. One output can branch into unlimited wires!</li>
+            <li><strong>Snip &amp; Delete:</strong> Click any wire to snip it. Right-click a gate (or click its <code>×</code> button / press <code>Del</code>) to remove it.</li>
+            <li><strong>Debug Live:</strong> Click any <strong>Test Case pill</strong> (<code>T1</code>, <code>T2</code>…) in the top bar to see live <code>0</code>/<code>1</code> electricity flowing for that exact case, or click any <code>IN</code> pin directly to poke bits manually.</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+
+    <footer class="bw-dock">
+      <div id="bw-palette" class="bw-palette" role="toolbar" aria-label="Logic Gate Palette"></div>
+    </footer>
+  </div>
+</body>
+</html>

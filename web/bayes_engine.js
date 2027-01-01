@@ -8,7 +8,7 @@ import {
   bpnEncodeFrame, bpnDecodeFrame, bpnCrc32,
   bpnEncodeBayesWeights, bpnDecodeBayesWeights,
   bpnEncodeGameComplete,
-} from './bpn_proto.js?v=20261231.507';
+} from './bpn_proto.js?v=20261231.509';
 import { saveKey } from './storage.js?v=20261217.120';
 
 export const BAYES_STORAGE_KEY = 'burnout_bayes_v1';
@@ -263,6 +263,20 @@ export const GAME_ENDPOINTS = Object.freeze({
     capstoneName: '🍄 Physarum Go-Logic Sovereign',
     capstonePerk: 'Unlocks Bioluminescent Hex Crown & Shortest-Path Badge',
     href: 'hex_slime.html',
+  },
+  bit_weave: {
+    id: 'bit_weave',
+    bpnId: BPN_GAME.BIT_WEAVE,
+    prefix: 'WEAV',
+    title: 'Bit Weave · Organic Gate Loom',
+    short: 'Bit Weave',
+    stages: 10,
+    targetLevel: 10,
+    endpointDesc: 'Clear all 10/10 Bit Weave organic gate circuits (2-bit through 8-bit).',
+    capstoneSkill: 'cap_bit_weave',
+    capstoneName: '🧬 Organic Gate Weaver',
+    capstonePerk: 'Unlocks Ramshackle Loom Seal & 8-Bit Circuit Mastery Badge',
+    href: 'bit_weave.html',
   },
 });
 
