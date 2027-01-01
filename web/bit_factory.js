@@ -16485,5 +16485,128 @@
     window.bitFactoryDebug.characters = () => PLAYABLE_CHARACTERS.map((c) => c.id);
   }
 
+
+  // =========================================================================
+  // SENTRY IN-GAME BUG REPORTER INTEGRATION (State Dump + Live WebGL Capture)
+  // =========================================================================
+  if (window.BitCrushSentry) {
+    window.BitCrushSentry.init({
+      game: 'bit_factory',
+      release: 'bit_factory@20261231.503',
+    });
+
+    window.BitCrushSentry.registerStateProvider(() => {
+      const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+      const openModalEl = document.querySelector('.modal-overlay.open');
+      const activeModal = openModalEl ? openModalEl.id : null;
+      const repairTitleEl = document.getElementById('repair-title');
+      const brokenMachines = [];
+      const currentMachines = [];
+      (machines || []).forEach((m) => {
+        if (!m) return;
+        const isFault = Boolean(m.broken || m.sabotaged || m.faulted);
+        if (isFault) {
+          brokenMachines.push({
+            id: m.id,
+            name: m.name || m.label || m.kind || 'machine',
+            islandId: m.islandId,
+            kind: m.kind,
+          });
+        }
+        if (m.islandId === state.curIslandId) {
+          currentMachines.push({
+            id: m.id,
+            name: m.name || m.label || m.kind || 'machine',
+            kind: m.kind,
+            broken: isFault,
+            progress: typeof m.progress === 'number' ? Number(m.progress.toFixed(2)) : undefined,
+          });
+        }
+      });
+
+      const sectorSummary = (typeof MEMORY_SECTORS !== 'undefined' && Array.isArray(MEMORY_SECTORS))
+        ? MEMORY_SECTORS.map((s) => ({
+            id: s.id,
+            name: s.name,
+            down: Boolean(s.isDown),
+            faultIsland: s.faultIslandId != null ? s.faultIslandId : null,
+            widgetsBuilt: s.widgetsBuilt || 0,
+          }))
+        : [];
+
+      const curSectorObj = sectorSummary.find((s) => {
+        const rawSec = (typeof MEMORY_SECTORS !== 'undefined') ? MEMORY_SECTORS.find((x) => x.id === s.id) : null;
+        return rawSec && Array.isArray(rawSec.islands) && rawSec.islands.includes(state.curIslandId);
+      });
+
+      return {
+        currentLevel: state.curIslandId,
+        currentLevelName: curIsl ? curIsl.name : 'unknown',
+        currentSector: curSectorObj ? curSectorObj.id : '0x00',
+        cash: Math.round(state.cash || 0),
+        piggyBank: typeof personalBank !== 'undefined' && personalBank ? Math.round(personalBank.cash || 0) : 0,
+        character: activeCharacterId,
+        inMech: Boolean(player && player.inMech),
+        carryingCount: player && Array.isArray(player.carrying) ? player.carrying.length : 0,
+        playerPos: player ? {
+          x: Number((player.x || 0).toFixed(2)),
+          z: Number((player.z || 0).toFixed(2)),
+        } : null,
+        activeModal,
+        repairModalTitle: (activeModal === 'repair-backdrop' && repairTitleEl) ? repairTitleEl.textContent : null,
+        brokenMachinesCount: brokenMachines.length,
+        brokenMachines: brokenMachines.slice(0, 20),
+        currentLevelMachines: currentMachines.slice(0, 25),
+        slopTree: typeof slopState !== 'undefined' ? {
+          level: slopState.level,
+          xp: slopState.xp,
+          branches: slopState.branches,
+          enchants: slopState.enchants,
+          todIdx: slopState.todIdx,
+        } : null,
+        sectors: sectorSummary,
+        storageKeysCount: (() => { try { return localStorage.length; } catch (_) { return -1; } })(),
+      };
+    });
+
+    window.BitCrushSentry.registerScreenshotProvider(() => {
+      try {
+        // Render fresh WebGL frame synchronously before readback (avoids blank canvas)
+        renderer.render(scene, camera);
+        const src = renderer.domElement;
+        if (!src || !src.width || !src.height) return null;
+        const maxW = 1280;
+        const scale = Math.min(1, maxW / src.width);
+        const w = Math.max(1, Math.round(src.width * scale));
+        const h = Math.max(1, Math.round(src.height * scale));
+        const off = document.createElement('canvas');
+        off.width = w;
+        off.height = h;
+        const ctx = off.getContext('2d');
+        ctx.drawImage(src, 0, 0, w, h);
+
+        // Stamp crisp telemetry bar at bottom of screenshot for quick triage
+        const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+        const openModalEl = document.querySelector('.modal-overlay.open');
+        const barH = 30;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.84)';
+        ctx.fillRect(0, h - barH, w, barH);
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 13px monospace';
+        const stamp = `BIT FACTORY | LVL ${state.curIslandId} (${curIsl ? curIsl.name : '?'}) | $${Math.round(state.cash || 0).toLocaleString()} | Hero: ${activeCharacterId} | Modal: ${openModalEl ? openModalEl.id : 'none'} | ${new Date().toISOString()}`;
+        ctx.fillText(stamp.slice(0, 150), 10, h - 10);
+
+        const dataUrl = off.toDataURL('image/jpeg', 0.8);
+        return { dataUrl, mime: 'image/jpeg', filename: 'screenshot.jpg' };
+      } catch (_) {
+        return null;
+      }
+    });
+
+    if (window.bitFactoryDebug) {
+      window.bitFactoryDebug.reportBug = (msg, opts) => window.reportBug(msg, opts);
+    }
+  }
+
     window._bitFactoryReady = true;
 })();

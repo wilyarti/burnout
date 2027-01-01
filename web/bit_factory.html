@@ -6,9 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.502">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.503">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.502"></script>
+  <script defer src="sentry_reporter.js?v=20261231.503"></script>
+  <script defer src="bit_factory.js?v=20261231.503"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -44,6 +45,7 @@
           <button id="btn-log" class="hud-btn accent" type="button">Codex <span id="log-count">0/18</span></button>
           <button id="btn-mute" class="hud-btn" type="button">SFX</button>
           <button id="btn-reset" class="hud-btn" type="button" title="Reset current level progress &amp; clear jammed bits (keeps money &amp; history)">Reset Lvl</button>
+          <button id="btn-report-bug" class="hud-btn bug-btn" type="button" title="Report a Bug to Sentry with Live Screenshot &amp; Game State [F9]">🐛 Bug</button>
           <button id="btn-wipe-save" class="hud-btn wipe-btn" type="button" title="Delete all money, piggy bank, equipment, levels &amp; history">Wipe Save</button>
         </div>
       </div>
@@ -343,6 +345,36 @@
         <div id="slop-wesnoth-body" class="slop-body"></div>
         <div id="slop-enchant-body" class="slop-body" hidden></div>
         <div id="slop-chars-body" class="slop-body" hidden></div>
+      </div>
+    </div>
+
+
+    <!-- In-Game Sentry Bug Reporter Modal (F9 or 🐛 Bug button) -->
+    <div id="sentry-bug-backdrop" class="modal-overlay">
+      <div class="modal-card sentry-bug-card">
+        <div class="modal-head">
+          <h2>🐛 Report Issue to Sentry</h2>
+          <button id="btn-close-sentry-bug" class="hud-btn" type="button">Close</button>
+        </div>
+        <div class="sentry-bug-body">
+          <img id="sentry-shot-preview" class="sentry-shot-preview" alt="Captured game screenshot" hidden />
+          <div id="sentry-shot-note" class="sentry-shot-note">Capturing live screenshot &amp; game state...</div>
+          <label class="sentry-field-label" for="sentry-bug-cat">Category</label>
+          <select id="sentry-bug-cat" class="sentry-input">
+            <option value="visual_ui">Visual / UI Overlap</option>
+            <option value="machine_puzzle">Machine / Puzzle Logic</option>
+            <option value="gameplay_softlock">Gameplay / Softlock</option>
+            <option value="crash_error">Crash / Console Error</option>
+            <option value="feature_other">Feature / Other</option>
+          </select>
+          <label class="sentry-field-label" for="sentry-bug-desc">What went wrong?</label>
+          <textarea id="sentry-bug-desc" class="sentry-input" rows="3" placeholder="e.g. Machine stuck on L43, UI clipped, character glitch..."></textarea>
+          <div class="sentry-bug-actions">
+            <button id="btn-sentry-send" class="hud-btn bug-btn" type="button">🚀 Send Issue to Sentry</button>
+            <span class="sentry-kbd-hint">Tip: Press F9 anytime or run reportBug("...") in console</span>
+          </div>
+          <div id="sentry-bug-status" class="sentry-bug-status"></div>
+        </div>
       </div>
     </div>
 
