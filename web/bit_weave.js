@@ -242,9 +242,10 @@ function getLayout() {
   const usableH = Math.max(140, state.height - padTop - padBot);
 
   const inCx = padX;
-  const outCx = state.width - padX;
+  const outTgtCx = state.width - padX;
+  const outCurCx = outTgtCx - lightR * 2.15;
   const inPortX = inCx + lightR + 6;
-  const outPortX = outCx - lightR - 6;
+  const outPortX = outCurCx - lightR - 6;
 
   const midStart = inPortX + (compact ? 14 : 26);
   const midEnd = outPortX - (compact ? 14 : 26);
@@ -264,7 +265,7 @@ function getLayout() {
   const outStep = usableH / nOut;
   for (let i = 0; i < nOut; i++) {
     const cy = padTop + outStep * (i + 0.5);
-    outPins.push({ idx: i, cx: outCx, cy, r: lightR, portX: outPortX, portY: cy });
+    outPins.push({ idx: i, cx: outTgtCx, curCx: outCurCx, cy, r: lightR, portX: outPortX, portY: cy });
   }
 
   return { inPins, outPins, midStart, midEnd, topPad: padTop, spanX, spanY, lightR };
@@ -1119,48 +1120,51 @@ function render(now) {
     drawPortDot(p.portX, p.portY, val === 1, isPortHighlighted('src', 'in', p.idx));
   }
 
-  // 3. Right Rail: Pure Target Output Lights (Zero text!)
+  // 3. Right Rail: Side-by-side [Your Live Light] + [Target Light] capsule (Zero text!)
   for (const p of lay.outPins) {
     const cur = state.liveOutVals[p.idx];
     const tgt = lvl.targetBits[p.idx];
     const matched = cur !== null && cur === tgt;
+    const mismatch = cur !== null && cur !== tgt;
+    const rSmall = p.r * 0.78;
 
+    // Stem from port to your live light
     ctx.strokeStyle = cur === 1 ? sigHi : sigLo;
     ctx.lineWidth = cur === 1 ? 2.4 : 1.6;
     ctx.beginPath();
     ctx.moveTo(p.portX, p.portY);
-    ctx.lineTo(p.cx - p.r, p.cy);
+    ctx.lineTo(p.curCx - rSmall, p.cy);
     ctx.stroke();
 
+    // Capsule housing wrapping [Your Light | Target Light]
+    const capPad = 4;
+    const capX = p.curCx - rSmall - capPad;
+    const capY = p.cy - rSmall - capPad;
+    const capW = (p.cx + rSmall + capPad) - capX;
+    const capH = (rSmall + capPad) * 2;
+    const capR = capH / 2;
     ctx.save();
-    if (tgt === 1) {
-      const aura = ctx.createRadialGradient(p.cx, p.cy, p.r * 0.7, p.cx, p.cy, p.r * 2.1);
-      aura.addColorStop(0, matched ? 'rgba(74, 222, 128, 0.55)' : 'rgba(250, 204, 21, 0.45)');
-      aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = aura;
-      ctx.beginPath();
-      ctx.arc(p.cx, p.cy, p.r * 2.1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    const lit = cur === 1;
-    drawLightOrb(p.cx, p.cy, p.r * 0.84, lit, '#4ade80', 'rgba(74, 222, 128, 0.5)');
-
     ctx.beginPath();
-    ctx.arc(p.cx, p.cy, p.r + 3.5, 0, Math.PI * 2);
-    ctx.strokeStyle = matched ? '#4ade80' : (tgt === 1 ? '#facc15' : '#475569');
-    ctx.lineWidth = matched ? 2.6 : (tgt === 1 ? 2.6 : 1.6);
-    if (!matched && cur === null) ctx.setLineDash([4, 3]);
+    ctx.moveTo(capX + capR, capY);
+    ctx.arcTo(capX + capW, capY, capX + capW, capY + capH, capR);
+    ctx.arcTo(capX + capW, capY + capH, capX, capY + capH, capR);
+    ctx.arcTo(capX, capY + capH, capX, capY, capR);
+    ctx.arcTo(capX, capY, capX + capW, capY, capR);
+    ctx.closePath();
+    ctx.fillStyle = matched
+      ? 'rgba(34, 197, 94, 0.16)'
+      : (mismatch ? 'rgba(248, 113, 113, 0.16)' : 'rgba(15, 23, 42, 0.75)');
+    ctx.fill();
+    ctx.strokeStyle = matched ? '#4ade80' : (mismatch ? '#f87171' : '#334155');
+    ctx.lineWidth = matched || mismatch ? 2 : 1.3;
     ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (tgt === 1 && !lit) {
-      ctx.fillStyle = '#facc15';
-      ctx.beginPath();
-      ctx.arc(p.cx, p.cy, Math.max(3, p.r * 0.28), 0, Math.PI * 2);
-      ctx.fill();
-    }
     ctx.restore();
+
+    // Left orb in capsule = YOUR live wire signal (bright green = 1, dark = 0)
+    drawLightOrb(p.curCx, p.cy, rSmall * 0.9, cur === 1, '#4ade80', 'rgba(74, 222, 128, 0.45)');
+
+    // Right orb in capsule = TARGET light (bright gold = wants ON, dark = wants OFF)
+    drawLightOrb(p.cx, p.cy, rSmall * 0.9, tgt === 1, '#facc15', 'rgba(250, 204, 21, 0.50)');
 
     drawPortDot(p.portX, p.portY, cur === 1, isPortHighlighted('dst', 'out', p.idx));
   }
