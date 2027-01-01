@@ -6776,7 +6776,13 @@
 
       if (m.type === 'simd') {
         if (isPlayer && dist2D(actor.pos, m.simdFeedPos) < 2.35 + reachBonus) {
-          if (!mech.piloted) {
+          if (m.malfunction) {
+            if (actor.warnCooldown <= 0) {
+              actor.warnCooldown = 1.6;
+              sfxGateZero();
+              spawnFloatText(new THREE.Vector3(m.pos.x, 3.2, m.pos.z), 'SIMD JAMMED! Press [R] to clear or grab output!', '#f87171');
+            }
+          } else if (!mech.piloted) {
             if (actor.warnCooldown <= 0) {
               actor.warnCooldown = 1.6;
               sfxGateZero();
@@ -6802,9 +6808,22 @@
             }
           }
         }
-        if (canPick && !(isPlayer && stacker.piloted) && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 2.1 + reachBonus) {
-          if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
-            if (isPlayer) actor.pickupCooldown = 0.16; else actor.cooldown = 0.18;
+        if (canPick && !(isPlayer && stacker.piloted) && stackWeight(actor) < cap && m.outItems.length > 0 && dist2D(actor.pos, m.outPos) < 2.35 + reachBonus) {
+          if (isPlayer && coop.room && coop.connected && m.outItems.length > 0) {
+            const topItem = m.outItems[m.outItems.length - 1];
+            coopSend({ kind: 'machine_take', id: m.id, itemKind: topItem.kind, reqId: String(Date.now()) });
+            actor.pickupCooldown = 0.18;
+          } else if (takeOutputTray(m.outItems, actor, Math.min(grabBatch, cap - actor.stack.length))) {
+            if (isPlayer) {
+              actor.pickupCooldown = 0.16;
+              const effMax = (typeof getMachineMaxOut === 'function') ? getMachineMaxOut(m) : m.maxOut;
+              if (m.malfunction && m.malfunctionReason === 'clog' && m.outItems.length <= Math.max(0, effMax - 4)) {
+                setMachineMalfunction(m, false);
+                sfxGateOk(m.pos);
+                spawnFloatText(new THREE.Vector3(m.pos.x, 3.0, m.pos.z), '✓ SIMD CLOG CLEARED!', '#34d399');
+                if (dronePenalty && dronePenalty.active && typeof releaseDronePenalty === 'function') releaseDronePenalty('Cleared a factory jam!');
+              }
+            } else actor.cooldown = 0.18;
           }
         }
         continue;
@@ -7268,7 +7287,9 @@
       if (m.type !== 'catapult' && m.type !== 'loop') {
         const hasWait = m.inPos
           ? (m.inQueue && m.inQueue.length > 0)
-          : (m.type === 'mux' && m.id === 'mux4' ? (m.slotA !== null || m.slotB !== null) : (m.slotA !== null && m.slotB !== null));
+          : (m.type === 'simd'
+            ? (Array.isArray(m.simdLanes) && m.simdLanes.every((x) => x !== null))
+            : (m.type === 'mux' && m.id === 'mux4' ? (m.slotA !== null || m.slotB !== null) : (m.slotA !== null && m.slotB !== null)));
         if (!m.malfunction) {
           // Overclocking thermal wear check while actively running
           const eq = (typeof getMachineEquip === 'function') ? getMachineEquip(m) : null;
@@ -14487,6 +14508,7 @@
 
   function isLogicFault(m) {
     if (!m || !m.unlocked || !m.malfunction) return false;
+    if (m.type === 'simd') return true;
     if (m.malfunctionReason === 'assembly' || m.malfunctionReason === 'overheat' || m.malfunctionReason === 'sabotage' || m.malfunctionReason === 'drift') return true;
     return (m.outItems ? m.outItems.length : 0) < 4;
   }
@@ -14892,7 +14914,17 @@
       return;
     }
     const wasAssembly = m.malfunctionReason === 'assembly';
+    const wasClog = m.malfunctionReason === 'clog';
     m._localFaultLockUntil = 0;
+    // If clearing a clog/jam via Logic Repair (e.g. SIMD), vent overflow blocks so it doesn't immediately re-jam
+    if (wasClog && Array.isArray(m.outItems)) {
+      const effMax = (typeof getMachineMaxOut === 'function') ? getMachineMaxOut(m) : (m.maxOut || 16);
+      const targetLen = Math.max(0, effMax - 4);
+      while (m.outItems.length > targetLen) {
+        const rem = m.outItems.pop();
+        if (rem && rem.mesh) scene.remove(rem.mesh);
+      }
+    }
     setMachineMalfunction(m, false);
     sfxGateOk(m.pos);
     logicStreak += 1;
@@ -15053,8 +15085,9 @@
       for (let i = 0; i < machines.length; i++) {
         const m = machines[i];
         if (!isLogicFault(m)) continue;
+        const maxRange = m.type === 'simd' ? 5.6 : 3.85;
         const d = dist2D(player.pos, m.pos);
-        if (d < bestD && Math.abs((player.pos.y || 0) - (m.pos.y || 0)) < 3.5) {
+        if (d < maxRange && d < bestD + (m.type === 'simd' ? 2.0 : 0) && Math.abs((player.pos.y || 0) - (m.pos.y || 0)) < 3.5) {
           bestD = d;
           best = m;
         }
