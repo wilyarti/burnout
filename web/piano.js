@@ -1,8 +1,11 @@
 /* BURNOUT: PIANO HERO — Realistic Guitar-Hero Style Piano & Sight-Reading Trainer.
-   - 2-Octave Realistic Keybed (C4..C6, MIDI 60..84) aligned 1:1 under falling note highway
-   - Live Treble Staff Notation (shows upcoming notes so you learn to read real music)
-   - Wait Mode (pauses on strike bar until played) + Guitar Hero Rhythm Mode (tempo/combo)
-   - Kawai CL25R ready: Live Mic Pitch Detection (YIN autocorrelation) + Web MIDI + Touch/QWERTY
+   - Compact single-row top bar + collapsible settings drawer for maximum mobile highway space
+   - 4 Key Guide Modes:
+       1. 'abc'     : Note names (C4, D4, E4...) on keys & falling bars
+       2. 'fingers' : Finger numbers (1=Thumb .. 5=Pinky) color-coded on keys & falling bars
+       3. 'hands'   : Realistic semi-transparent right hand hovering on keys + active finger pressing down
+       4. 'off'     : Pure sight-reading off the treble staff
+   - Kawai CL25R ready: Live Mic Pitch Detection (YIN) + Web MIDI + Touch/QWERTY
    Strict CSP compliant (zero innerHTML, zero inline styles).
    Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
 
@@ -11,20 +14,24 @@
 
   const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const WHITE_SEMITONES = new Set([0, 2, 4, 5, 7, 9, 11]);
-  const MIN_MIDI = 60; // C4 (Middle C)
-  const MAX_MIDI = 84; // C6
+  const WHITE_LIST = [60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84]; // C4..C6
+  const MIN_MIDI = 60;
+  const MAX_MIDI = 84;
 
-  // QWERTY mapping (C4..E5)
+  const FINGER_COLORS = {
+    1: '#fbbf24', // Thumb - Gold
+    2: '#38bdf8', // Index - Sky
+    3: '#4ade80', // Middle - Emerald
+    4: '#c084fc', // Ring - Violet
+    5: '#fb7185', // Pinky - Rose
+  };
+
   const QWERTY_MAP = {
     KeyA: 60, KeyW: 61, KeyS: 62, KeyE: 63, KeyD: 64,
     KeyF: 65, KeyT: 66, KeyG: 67, KeyY: 68, KeyH: 69,
     KeyU: 70, KeyJ: 71, KeyK: 72, KeyO: 73, KeyL: 74,
     KeyP: 75, Semicolon: 76,
   };
-  const MIDI_TO_QWERTY = {};
-  Object.entries(QWERTY_MAP).forEach(([code, m]) => {
-    MIDI_TO_QWERTY[m] = code.replace('Key', '').replace('Semicolon', ';');
-  });
 
   function midiToName(midi) {
     const n = NOTE_NAMES[((midi % 12) + 12) % 12];
@@ -40,7 +47,6 @@
     return !WHITE_SEMITONES.has(((midi % 12) + 12) % 12);
   }
 
-  // Convert MIDI to diatonic staff step relative to C4 (Middle C = 0, D4 = 1, E4 = 2, ...)
   const SEMI_TO_DIATONIC = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
   function midiToStaffStep(midi) {
     const oct = Math.floor(midi / 12) - 1;
@@ -48,7 +54,17 @@
     return (oct - 4) * 7 + SEMI_TO_DIATONIC[semi];
   }
 
-  // Song Setlist: [noteName, beats] (or ['R', beats] for rest)
+  // Nearest white-key index (0..14) for hand-position math
+  function midiToWhiteIdx(midi) {
+    let best = 0;
+    let bestD = 99;
+    for (let i = 0; i < WHITE_LIST.length; i++) {
+      const d = Math.abs(WHITE_LIST[i] - midi);
+      if (d < bestD) { bestD = d; best = i; }
+    }
+    return best;
+  }
+
   function parseNote(str) {
     const m = /^([A-G])(#?)(\d)$/.exec(str);
     if (!m) return null;
@@ -56,34 +72,59 @@
     return (Number(m[3]) + 1) * 12 + base;
   }
 
+  // Assign natural right-hand piano fingering (1..5) and anchor white-key index (thumb position)
   function buildTrack(bpm, seq) {
     const secPerBeat = 60 / bpm;
-    let t = 2.0; // 2s lead-in so first note glides down the highway cleanly
+    let t = 1.9;
     const notes = [];
-    for (const [sym, beats] of seq) {
+    let anchorW = 0; // Thumb starts on C4 (white index 0)
+
+    for (const entry of seq) {
+      const sym = entry[0];
+      const beats = entry[1];
+      const explicitFinger = entry[2] || null;
       const dur = beats * secPerBeat;
       if (sym !== 'R') {
         const midi = parseNote(sym);
         if (midi !== null) {
-          notes.push({ midi, time: t, dur: Math.max(0.18, dur * 0.88), state: 'pending' });
+          const wIdx = midiToWhiteIdx(midi);
+          let finger = explicitFinger;
+          if (!finger) {
+            // Shift 5-finger hand position smoothly if note falls outside [anchorW .. anchorW+4]
+            if (wIdx < anchorW) anchorW = Math.max(0, wIdx);
+            else if (wIdx > anchorW + 4) anchorW = Math.min(WHITE_LIST.length - 5, wIdx - 4);
+            finger = Math.max(1, Math.min(5, (wIdx - anchorW) + 1));
+          } else {
+            // Keep thumb anchor aligned with explicit fingering
+            anchorW = Math.max(0, Math.min(WHITE_LIST.length - 5, wIdx - (finger - 1)));
+          }
+          notes.push({
+            midi,
+            time: t,
+            dur: Math.max(0.18, dur * 0.88),
+            finger,
+            anchorW,
+            state: 'pending',
+          });
         }
       }
       t += dur;
     }
-    return { bpm, duration: t + 1.5, notes };
+    return { bpm, duration: t + 1.4, notes };
   }
 
+  // Songs: [note, beats, optionalExplicitRightHandFinger(1-5)]
   const SONGS = [
     {
       id: 'hot_cross',
       title: '1. Hot Cross Buns (3 Notes)',
       bpm: 96,
       seq: [
-        ['E4', 1], ['D4', 1], ['C4', 2],
-        ['E4', 1], ['D4', 1], ['C4', 2],
-        ['C4', 0.5], ['C4', 0.5], ['C4', 0.5], ['C4', 0.5],
-        ['D4', 0.5], ['D4', 0.5], ['D4', 0.5], ['D4', 0.5],
-        ['E4', 1], ['D4', 1], ['C4', 2],
+        ['E4', 1, 3], ['D4', 1, 2], ['C4', 2, 1],
+        ['E4', 1, 3], ['D4', 1, 2], ['C4', 2, 1],
+        ['C4', 0.5, 1], ['C4', 0.5, 1], ['C4', 0.5, 1], ['C4', 0.5, 1],
+        ['D4', 0.5, 2], ['D4', 0.5, 2], ['D4', 0.5, 2], ['D4', 0.5, 2],
+        ['E4', 1, 3], ['D4', 1, 2], ['C4', 2, 1],
       ],
     },
     {
@@ -91,14 +132,14 @@
       title: '2. Mary Had a Little Lamb',
       bpm: 108,
       seq: [
-        ['E4', 1], ['D4', 1], ['C4', 1], ['D4', 1],
-        ['E4', 1], ['E4', 1], ['E4', 2],
-        ['D4', 1], ['D4', 1], ['D4', 2],
-        ['E4', 1], ['G4', 1], ['G4', 2],
-        ['E4', 1], ['D4', 1], ['C4', 1], ['D4', 1],
-        ['E4', 1], ['E4', 1], ['E4', 1], ['E4', 1],
-        ['D4', 1], ['D4', 1], ['E4', 1], ['D4', 1],
-        ['C4', 4],
+        ['E4', 1, 3], ['D4', 1, 2], ['C4', 1, 1], ['D4', 1, 2],
+        ['E4', 1, 3], ['E4', 1, 3], ['E4', 2, 3],
+        ['D4', 1, 2], ['D4', 1, 2], ['D4', 2, 2],
+        ['E4', 1, 3], ['G4', 1, 5], ['G4', 2, 5],
+        ['E4', 1, 3], ['D4', 1, 2], ['C4', 1, 1], ['D4', 1, 2],
+        ['E4', 1, 3], ['E4', 1, 3], ['E4', 1, 3], ['E4', 1, 3],
+        ['D4', 1, 2], ['D4', 1, 2], ['E4', 1, 3], ['D4', 1, 2],
+        ['C4', 4, 1],
       ],
     },
     {
@@ -106,12 +147,12 @@
       title: '3. Twinkle Twinkle Little Star',
       bpm: 104,
       seq: [
-        ['C4', 1], ['C4', 1], ['G4', 1], ['G4', 1], ['A4', 1], ['A4', 1], ['G4', 2],
-        ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['D4', 1], ['D4', 1], ['C4', 2],
-        ['G4', 1], ['G4', 1], ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['D4', 2],
-        ['G4', 1], ['G4', 1], ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['D4', 2],
-        ['C4', 1], ['C4', 1], ['G4', 1], ['G4', 1], ['A4', 1], ['A4', 1], ['G4', 2],
-        ['F4', 1], ['F4', 1], ['E4', 1], ['E4', 1], ['D4', 1], ['D4', 1], ['C4', 2],
+        ['C4', 1, 1], ['C4', 1, 1], ['G4', 1, 4], ['G4', 1, 4], ['A4', 1, 5], ['A4', 1, 5], ['G4', 2, 4],
+        ['F4', 1, 3], ['F4', 1, 3], ['E4', 1, 2], ['E4', 1, 2], ['D4', 1, 2], ['D4', 1, 2], ['C4', 2, 1],
+        ['G4', 1, 5], ['G4', 1, 5], ['F4', 1, 4], ['F4', 1, 4], ['E4', 1, 3], ['E4', 1, 3], ['D4', 2, 2],
+        ['G4', 1, 5], ['G4', 1, 5], ['F4', 1, 4], ['F4', 1, 4], ['E4', 1, 3], ['E4', 1, 3], ['D4', 2, 2],
+        ['C4', 1, 1], ['C4', 1, 1], ['G4', 1, 4], ['G4', 1, 4], ['A4', 1, 5], ['A4', 1, 5], ['G4', 2, 4],
+        ['F4', 1, 3], ['F4', 1, 3], ['E4', 1, 2], ['E4', 1, 2], ['D4', 1, 2], ['D4', 1, 2], ['C4', 2, 1],
       ],
     },
     {
@@ -119,14 +160,14 @@
       title: '4. Ode to Joy (Beethoven)',
       bpm: 112,
       seq: [
-        ['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1],
-        ['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1],
-        ['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1],
-        ['E4', 1.5], ['D4', 0.5], ['D4', 2],
-        ['E4', 1], ['E4', 1], ['F4', 1], ['G4', 1],
-        ['G4', 1], ['F4', 1], ['E4', 1], ['D4', 1],
-        ['C4', 1], ['C4', 1], ['D4', 1], ['E4', 1],
-        ['D4', 1.5], ['C4', 0.5], ['C4', 2],
+        ['E4', 1, 3], ['E4', 1, 3], ['F4', 1, 4], ['G4', 1, 5],
+        ['G4', 1, 5], ['F4', 1, 4], ['E4', 1, 3], ['D4', 1, 2],
+        ['C4', 1, 1], ['C4', 1, 1], ['D4', 1, 2], ['E4', 1, 3],
+        ['E4', 1.5, 3], ['D4', 0.5, 2], ['D4', 2, 2],
+        ['E4', 1, 3], ['E4', 1, 3], ['F4', 1, 4], ['G4', 1, 5],
+        ['G4', 1, 5], ['F4', 1, 4], ['E4', 1, 3], ['D4', 1, 2],
+        ['C4', 1, 1], ['C4', 1, 1], ['D4', 1, 2], ['E4', 1, 3],
+        ['D4', 1.5, 2], ['C4', 0.5, 1], ['C4', 2, 1],
       ],
     },
     {
@@ -134,12 +175,12 @@
       title: '5. Jingle Bells (Chorus)',
       bpm: 116,
       seq: [
-        ['E4', 1], ['E4', 1], ['E4', 2],
-        ['E4', 1], ['E4', 1], ['E4', 2],
-        ['E4', 1], ['G4', 1], ['C4', 1.5], ['D4', 0.5], ['E4', 4],
-        ['F4', 1], ['F4', 1], ['F4', 1.5], ['F4', 0.5],
-        ['F4', 1], ['E4', 1], ['E4', 1], ['E4', 0.5], ['E4', 0.5],
-        ['E4', 1], ['D4', 1], ['D4', 1], ['E4', 1], ['D4', 2], ['G4', 2],
+        ['E4', 1, 3], ['E4', 1, 3], ['E4', 2, 3],
+        ['E4', 1, 3], ['E4', 1, 3], ['E4', 2, 3],
+        ['E4', 1, 3], ['G4', 1, 5], ['C4', 1.5, 1], ['D4', 0.5, 2], ['E4', 4, 3],
+        ['F4', 1, 4], ['F4', 1, 4], ['F4', 1.5, 4], ['F4', 0.5, 4],
+        ['F4', 1, 4], ['E4', 1, 3], ['E4', 1, 3], ['E4', 0.5, 3], ['E4', 0.5, 3],
+        ['E4', 1, 3], ['D4', 1, 2], ['D4', 1, 2], ['E4', 1, 3], ['D4', 2, 2], ['G4', 2, 5],
       ],
     },
     {
@@ -147,10 +188,10 @@
       title: '6. Happy Birthday',
       bpm: 100,
       seq: [
-        ['G4', 0.75], ['G4', 0.25], ['A4', 1], ['G4', 1], ['C5', 1], ['B4', 2],
-        ['G4', 0.75], ['G4', 0.25], ['A4', 1], ['G4', 1], ['D5', 1], ['C5', 2],
-        ['G4', 0.75], ['G4', 0.25], ['G5', 1], ['E5', 1], ['C5', 1], ['B4', 1], ['A4', 2],
-        ['F5', 0.75], ['F5', 0.25], ['E5', 1], ['C5', 1], ['D5', 1], ['C5', 2],
+        ['G4', 0.75, 1], ['G4', 0.25, 1], ['A4', 1, 2], ['G4', 1, 1], ['C5', 1, 4], ['B4', 2, 3],
+        ['G4', 0.75, 1], ['G4', 0.25, 1], ['A4', 1, 2], ['G4', 1, 1], ['D5', 1, 5], ['C5', 2, 4],
+        ['G4', 0.75, 1], ['G4', 0.25, 1], ['G5', 1, 5], ['E5', 1, 4], ['C5', 1, 3], ['B4', 1, 2], ['A4', 2, 1],
+        ['F5', 0.75, 5], ['F5', 0.25, 5], ['E5', 1, 4], ['C5', 1, 2], ['D5', 1, 3], ['C5', 2, 2],
       ],
     },
     {
@@ -158,22 +199,22 @@
       title: '7. Für Elise (Intro · Black Keys)',
       bpm: 108,
       seq: [
-        ['E5', 0.5], ['D#5', 0.5], ['E5', 0.5], ['D#5', 0.5], ['E5', 0.5], ['B4', 0.5], ['D5', 0.5], ['C5', 0.5], ['A4', 1.5],
-        ['C4', 0.5], ['E4', 0.5], ['A4', 0.5], ['B4', 1.5],
-        ['E4', 0.5], ['G#4', 0.5], ['B4', 0.5], ['C5', 1.5],
-        ['E4', 0.5], ['E5', 0.5], ['D#5', 0.5], ['E5', 0.5], ['D#5', 0.5], ['E5', 0.5], ['B4', 0.5], ['D5', 0.5], ['C5', 0.5], ['A4', 2],
+        ['E5', 0.5, 5], ['D#5', 0.5, 4], ['E5', 0.5, 5], ['D#5', 0.5, 4], ['E5', 0.5, 5], ['B4', 0.5, 2], ['D5', 0.5, 4], ['C5', 0.5, 3], ['A4', 1.5, 1],
+        ['C4', 0.5, 1], ['E4', 0.5, 2], ['A4', 0.5, 4], ['B4', 1.5, 5],
+        ['E4', 0.5, 1], ['G#4', 0.5, 3], ['B4', 0.5, 4], ['C5', 1.5, 5],
+        ['E4', 0.5, 1], ['E5', 0.5, 5], ['D#5', 0.5, 4], ['E5', 0.5, 5], ['D#5', 0.5, 4], ['E5', 0.5, 5], ['B4', 0.5, 2], ['D5', 0.5, 4], ['C5', 0.5, 3], ['A4', 2, 1],
       ],
     },
     {
       id: 'sight_drill',
-      title: '8. Sight-Read Drill (C4–C5)',
+      title: '8. Sight-Read Drill (C4–G4)',
       bpm: 92,
       isDrill: true,
       seq: [],
     },
   ];
 
-  // Warm Acoustic Piano Web Audio Synthesizer (for touch/QWERTY/preview)
+  // Acoustic Piano Synth
   let audioCtx = null;
   function ensureAudio() {
     if (!audioCtx) {
@@ -200,7 +241,6 @@
     filter.frequency.setValueAtTime(Math.min(5500, freq * 7.5), now);
     filter.frequency.exponentialRampToValueAtTime(Math.max(600, freq * 2.1), now + 0.65);
 
-    // Fundamental + warm 2nd & 3rd piano harmonics
     [
       { type: 'triangle', mult: 1, gain: 0.75 },
       { type: 'sine', mult: 2, gain: 0.25 },
@@ -223,13 +263,20 @@
 
   // DOM References
   const songSelect = document.getElementById('ph-song-select');
+  const guideBtn = document.getElementById('ph-guide-btn');
+  const micBtn = document.getElementById('ph-mic-btn');
+  const playBtn = document.getElementById('ph-play-btn');
+  const menuBtn = document.getElementById('ph-menu-btn');
+  const drawerEl = document.getElementById('ph-drawer');
+  const drawerCloseBtn = document.getElementById('ph-drawer-close');
   const modeBtn = document.getElementById('ph-mode-btn');
   const tempoBtn = document.getElementById('ph-tempo-btn');
-  const labelsBtn = document.getElementById('ph-labels-btn');
-  const micBtn = document.getElementById('ph-mic-btn');
-  const midiBtn = document.getElementById('ph-midi-btn');
-  const playBtn = document.getElementById('ph-play-btn');
   const restartBtn = document.getElementById('ph-restart-btn');
+  const midiBtn = document.getElementById('ph-midi-btn');
+  const gAbcBtn = document.getElementById('ph-g-abc');
+  const gFingersBtn = document.getElementById('ph-g-fingers');
+  const gHandsBtn = document.getElementById('ph-g-hands');
+  const gOffBtn = document.getElementById('ph-g-off');
   const scoreValEl = document.getElementById('ph-score-val');
   const streakValEl = document.getElementById('ph-streak-val');
   const accValEl = document.getElementById('ph-acc-val');
@@ -242,27 +289,32 @@
   const ovStartBtn = document.getElementById('ph-ov-start');
   const highwayCanvas = document.getElementById('ph-highway-canvas');
   const staffCanvas = document.getElementById('ph-staff-canvas');
+  const handCanvas = document.getElementById('ph-hand-canvas');
   const keyboardEl = document.getElementById('ph-keyboard');
   const hCtx = highwayCanvas.getContext('2d');
   const sCtx = staffCanvas.getContext('2d');
+  const handCtx = handCanvas.getContext('2d');
 
   // State
   const TEMPOS = [0.5, 0.75, 1.0, 1.25];
+  const GUIDE_MODES = ['hands', 'fingers', 'abc', 'off'];
   let tempoIdx = 2;
-  let waitMode = true; // true = Wait-for-Note Learn Mode; false = Guitar Hero Rhythm Mode
-  let showLabels = true;
+  let waitMode = true;
+  let guideMode = 'hands'; // 'hands' | 'fingers' | 'abc' | 'off'
   let playing = false;
   let songTime = 0;
   let track = null;
-  let curSong = SONGS[1]; // Default: Mary Had a Little Lamb
+  let curSong = SONGS[1]; // Mary Had a Little Lamb
   let score = 0;
   let streak = 0;
   let hits = 0;
   let misses = 0;
   let judgeTimer = 0;
   let particles = [];
+  let smoothAnchorW = 0; // Smoothly interpolated hand thumb anchor
   const keyEls = new Map();
-  const keyRects = new Map(); // midi -> { x, w, isBlack }
+  const keyFingerEls = new Map();
+  const keyRects = new Map();
   const activeKeys = new Set();
 
   // Populate Song Select
@@ -274,37 +326,51 @@
     songSelect.appendChild(opt);
   });
 
-  // Build Realistic 2-Octave Keyboard (C4..C6 = 15 white keys, 10 black keys)
+  function setGuideMode(mode) {
+    guideMode = mode;
+    const labelMap = {
+      hands: '🖐️ Hands',
+      fingers: '1–5 Fingers',
+      abc: 'ABC',
+      off: 'Staff Only',
+    };
+    guideBtn.textContent = labelMap[mode] || 'ABC';
+    guideBtn.classList.toggle('ph-btn-gold', mode === 'hands' || mode === 'fingers');
+    gAbcBtn.classList.toggle('is-on', mode === 'abc');
+    gFingersBtn.classList.toggle('is-on', mode === 'fingers');
+    gHandsBtn.classList.toggle('is-on', mode === 'hands');
+    gOffBtn.classList.toggle('is-on', mode === 'off');
+    keyboardEl.classList.toggle('hide-abc', mode === 'off' || mode === 'fingers');
+    updateKeyFingerBadges();
+  }
+
+  // Build Realistic 2-Octave Keyboard (C4..C6)
   function buildKeyboard() {
     keyboardEl.replaceChildren();
     keyEls.clear();
-    const whiteMidis = [];
-    for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
-      if (!isBlackKey(m)) whiteMidis.push(m);
-    }
-    const whiteCount = whiteMidis.length; // 15
+    keyFingerEls.clear();
+    const whiteCount = WHITE_LIST.length; // 15
 
-    // White keys
-    whiteMidis.forEach((m) => {
+    WHITE_LIST.forEach((m) => {
       const btn = document.createElement('div');
       btn.className = 'ph-key-white';
       btn.dataset.midi = String(m);
+
+      const fBadge = document.createElement('span');
+      fBadge.className = 'ph-key-finger';
+      btn.appendChild(fBadge);
+      keyFingerEls.set(m, fBadge);
+
       const lbl = document.createElement('span');
       lbl.className = 'ph-key-lbl';
       lbl.textContent = midiToName(m);
       btn.appendChild(lbl);
-      if (MIDI_TO_QWERTY[m]) {
-        const sub = document.createElement('span');
-        sub.className = 'ph-key-sub';
-        sub.textContent = MIDI_TO_QWERTY[m];
-        btn.appendChild(sub);
-      }
+
       bindKeyPointer(btn, m);
       keyboardEl.appendChild(btn);
       keyEls.set(m, btn);
     });
 
-    // Black keys positioned cleanly between white keys
     let wIdx = 0;
     for (let m = MIN_MIDI; m <= MAX_MIDI; m++) {
       if (!isBlackKey(m)) {
@@ -317,10 +383,17 @@
         const leftPct = (wIdx * 100) / whiteCount - wPct / 2;
         btn.style.left = `${leftPct.toFixed(3)}%`;
         btn.style.width = `${wPct.toFixed(3)}%`;
+
+        const fBadge = document.createElement('span');
+        fBadge.className = 'ph-key-finger';
+        btn.appendChild(fBadge);
+        keyFingerEls.set(m, fBadge);
+
         const lbl = document.createElement('span');
         lbl.className = 'ph-key-lbl';
         lbl.textContent = NOTE_NAMES[m % 12];
         btn.appendChild(lbl);
+
         bindKeyPointer(btn, m);
         keyboardEl.appendChild(btn);
         keyEls.set(m, btn);
@@ -347,35 +420,42 @@
       keyRects.set(midi, {
         x: r.left - kbRect.left,
         w: r.width,
+        h: r.height,
         isBlack: isBlackKey(midi),
       });
     });
   }
 
   function resizeCanvases() {
-    const wrap = highwayCanvas.parentElement;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+    const wrap = highwayCanvas.parentElement;
     highwayCanvas.width = Math.max(300, Math.round(wrap.clientWidth * dpr));
     highwayCanvas.height = Math.max(150, Math.round(wrap.clientHeight * dpr));
     hCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     const sWrap = staffCanvas.parentElement;
-    staffCanvas.width = Math.max(260, Math.round((sWrap.clientWidth - 16) * dpr));
-    staffCanvas.height = Math.max(70, Math.round(staffCanvas.clientHeight * dpr));
+    staffCanvas.width = Math.max(260, Math.round((sWrap.clientWidth - 12) * dpr));
+    staffCanvas.height = Math.max(58, Math.round(staffCanvas.clientHeight * dpr));
     sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const kWrap = handCanvas.parentElement;
+    handCanvas.width = Math.max(300, Math.round(kWrap.clientWidth * dpr));
+    handCanvas.height = Math.max(100, Math.round(kWrap.clientHeight * dpr));
+    handCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     measureKeyRects();
   }
 
   function generateDrillSeq() {
-    const pool = ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5'];
+    const pool = [['C4', 1], ['D4', 2], ['E4', 3], ['F4', 4], ['G4', 5]];
     const seq = [];
     let prev = 'C4';
     for (let i = 0; i < 32; i++) {
       let pick = pool[Math.floor(Math.random() * pool.length)];
-      if (pick === prev) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
-      seq.push([pick, 1.25]);
-      prev = pick;
+      if (pick[0] === prev) pick = pool[(pool.indexOf(pick) + 1) % pool.length];
+      seq.push([pick[0], 1.25, pick[1]]);
+      prev = pick[0];
     }
     return seq;
   }
@@ -384,6 +464,7 @@
     curSong = song;
     const seq = song.isDrill ? generateDrillSeq() : song.seq;
     track = buildTrack(song.bpm, seq);
+    smoothAnchorW = track.notes.length ? track.notes[0].anchorW : 0;
     songTime = 0;
     score = 0;
     streak = 0;
@@ -391,14 +472,50 @@
     misses = 0;
     particles = [];
     playing = false;
-    playBtn.textContent = '▶ Play';
+    playBtn.textContent = '▶';
     updateStatsHUD();
+    updateKeyFingerBadges();
     if (showStartOverlay) {
       ovTitleEl.textContent = song.title.replace(/^\d+\.\s*/, '');
       ovSubEl.textContent = waitMode
-        ? 'Wait Mode is ON: notes glide down and wait on the gold strike bar until you play the matching key on your Kawai CL25R (via Mic or MIDI).'
-        : 'Guitar Hero Mode: hit each note on-beat as it reaches the gold strike bar to build your streak multiplier!';
+        ? 'Wait Mode: notes pause on the gold bar until you play them on your Kawai CL25R. Use 🖐️ Hands or 1–5 Fingers to see exact finger placement.'
+        : 'Guitar Hero Rhythm Mode: hit each note on-beat to build your streak multiplier!';
       overlayEl.hidden = false;
+    }
+  }
+
+  // Update 1-5 finger number badges directly on the piano keys
+  function updateKeyFingerBadges() {
+    const showFingersOnKeys = (guideMode === 'fingers');
+    const nextPending = track ? track.notes.find((n) => n.state === 'pending') : null;
+    const anchorW = nextPending ? nextPending.anchorW : 0;
+
+    keyFingerEls.forEach((badge) => {
+      badge.className = 'ph-key-finger';
+      badge.textContent = '';
+    });
+
+    if (!showFingersOnKeys) return;
+
+    // Show fingers 1..5 across the current 5-finger hand position
+    for (let f = 1; f <= 5; f++) {
+      const wi = anchorW + (f - 1);
+      if (wi >= 0 && wi < WHITE_LIST.length) {
+        const midi = WHITE_LIST[wi];
+        const badge = keyFingerEls.get(midi);
+        if (badge) {
+          badge.textContent = String(f);
+          badge.classList.add('is-visible', `ph-f${f}`);
+        }
+      }
+    }
+    // If the next target note is a black key (or stretch), put its exact finger number on that key too
+    if (nextPending) {
+      const badge = keyFingerEls.get(nextPending.midi);
+      if (badge) {
+        badge.textContent = String(nextPending.finger);
+        badge.classList.add('is-visible', `ph-f${nextPending.finger}`);
+      }
     }
   }
 
@@ -451,10 +568,8 @@
     if (el) el.classList.remove('is-pressed');
   }
 
-  // Handle note press from Mic, Web MIDI, Touch, or QWERTY
   function triggerNoteInput(midi, source) {
     if (midi < MIN_MIDI || midi > MAX_MIDI) {
-      // Fold out-of-range octave gently onto C4..C5 for beginners if using mic
       if (source === 'mic') {
         while (midi < MIN_MIDI) midi += 12;
         while (midi > MAX_MIDI) midi -= 12;
@@ -466,18 +581,13 @@
     activeKeys.add(midi);
     const el = keyEls.get(midi);
     if (el) el.classList.add('is-pressed');
-    if (source !== 'mic') {
-      playPianoTone(midi, 0.75);
-    }
+    if (source !== 'mic') playPianoTone(midi, 0.75);
 
     if (!playing || !track) return;
-
-    // Find earliest pending note matching this MIDI within hit window
     const nextPending = track.notes.find((n) => n.state === 'pending');
     if (!nextPending) return;
 
     if (waitMode) {
-      // In Wait Mode, accept the note once it's within 0.55s of the strike bar (or paused at 0)
       const dt = nextPending.time - songTime;
       if (nextPending.midi === midi && dt <= 0.55) {
         nextPending.state = 'hit';
@@ -489,9 +599,9 @@
         spawnHitSparks(midi, '#fbbf24');
         showJudge(Math.abs(dt) < 0.14 ? 'PERFECT' : 'GOOD', Math.abs(dt) < 0.14 ? 'is-perfect' : 'is-good');
         updateStatsHUD();
+        updateKeyFingerBadges();
       }
     } else {
-      // Guitar Hero Rhythm Mode: check any pending note within +/- 0.30s
       const match = track.notes.find((n) => n.state === 'pending' && n.midi === midi && Math.abs(n.time - songTime) <= 0.32);
       if (match) {
         const err = Math.abs(match.time - songTime);
@@ -505,12 +615,13 @@
         spawnHitSparks(midi, err <= 0.11 ? '#fbbf24' : '#4ade80');
         showJudge(err <= 0.11 ? 'PERFECT' : 'GOOD', err <= 0.11 ? 'is-perfect' : 'is-good');
         updateStatsHUD();
+        updateKeyFingerBadges();
       }
     }
   }
 
   /* =========================================================================
-     MICROPHONE PITCH DETECTION (YIN / Autocorrelation tuned for Kawai CL25R)
+     MICROPHONE PITCH DETECTION (YIN autocorrelation tuned for Kawai CL25R)
      ========================================================================= */
   let micActive = false;
   let micStream = null;
@@ -527,7 +638,7 @@
       if (micStream) micStream.getTracks().forEach((t) => t.stop());
       micStream = null;
       micAnalyser = null;
-      micBtn.textContent = '🎙️ Mic: OFF';
+      micBtn.textContent = '🎙️';
       micBtn.classList.remove('is-live');
       return;
     }
@@ -535,11 +646,7 @@
     try {
       const ctx = ensureAudio();
       micStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
       });
       const src = ctx.createMediaStreamSource(micStream);
       micAnalyser = ctx.createAnalyser();
@@ -547,14 +654,13 @@
       src.connect(micAnalyser);
       micBuf = new Float32Array(micAnalyser.fftSize);
       micActive = true;
-      micBtn.textContent = '🎙️ Mic: ON';
+      micBtn.textContent = '🎙️ ON';
       micBtn.classList.add('is-live');
     } catch (_err) {
       showJudge('MIC BLOCKED', 'is-miss');
     }
   }
 
-  // YIN-style difference function pitch detector (accurate on real piano harmonics)
   function detectPitch(buf, sampleRate) {
     const n = buf.length;
     let rms = 0;
@@ -563,8 +669,8 @@
     if (rms < 0.015) return -1;
 
     const half = n >> 1;
-    const minLag = Math.floor(sampleRate / 1200); // ~D6
-    const maxLag = Math.min(half - 1, Math.floor(sampleRate / 120)); // ~B2
+    const minLag = Math.floor(sampleRate / 1200);
+    const maxLag = Math.min(half - 1, Math.floor(sampleRate / 120));
     const diff = new Float32Array(maxLag + 1);
 
     for (let tau = minLag; tau <= maxLag; tau++) {
@@ -576,7 +682,6 @@
       diff[tau] = sum;
     }
 
-    // Cumulative mean normalized difference
     let running = 0;
     let bestTau = -1;
     let bestVal = 1;
@@ -603,12 +708,8 @@
     const freq = detectPitch(micBuf, audioCtx.sampleRate);
     if (freq > 0) {
       const midi = Math.round(69 + 12 * Math.log2(freq / 440));
-      if (midi === micStableMidi) {
-        micStableCount++;
-      } else {
-        micStableMidi = midi;
-        micStableCount = 1;
-      }
+      if (midi === micStableMidi) micStableCount++;
+      else { micStableMidi = midi; micStableCount = 1; }
       if (micStableCount >= 2) {
         const now = performance.now();
         if (midi !== micLastMidi || now - micLastTriggerMs > 280) {
@@ -625,7 +726,7 @@
   }
 
   /* =========================================================================
-     WEB MIDI SUPPORT (for 5-pin MIDI-to-USB cable on Kawai CL25R)
+     WEB MIDI SUPPORT
      ========================================================================= */
   async function connectMIDI() {
     if (!navigator.requestMIDIAccess) {
@@ -635,20 +736,16 @@
     try {
       const access = await navigator.requestMIDIAccess();
       let count = 0;
-      const bindInput = (inp) => {
+      access.inputs.forEach((inp) => {
         count++;
         inp.onmidimessage = (msg) => {
           const [status, note, vel] = msg.data;
           const cmd = status & 0xf0;
-          if (cmd === 0x90 && vel > 0) {
-            triggerNoteInput(note, 'midi');
-          } else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) {
-            releaseKeyVisual(note);
-          }
+          if (cmd === 0x90 && vel > 0) triggerNoteInput(note, 'midi');
+          else if (cmd === 0x80 || (cmd === 0x90 && vel === 0)) releaseKeyVisual(note);
         };
-      };
-      access.inputs.forEach(bindInput);
-      midiBtn.textContent = count > 0 ? `🔌 MIDI (${count})` : '🔌 MIDI: 0';
+      });
+      midiBtn.textContent = count > 0 ? `🔌 MIDI Connected (${count})` : '🔌 No MIDI Found';
       midiBtn.classList.toggle('is-on', count > 0);
     } catch (_err) {
       showJudge('MIDI DENIED', 'is-miss');
@@ -656,9 +753,20 @@
   }
 
   /* =========================================================================
-     RENDERING: REALISTIC GUITAR-HERO HIGHWAY & TREBLE SHEET MUSIC STAFF
+     RENDERING: HIGHWAY, TREBLE STAFF & REALISTIC HAND POSITION OVERLAY
      ========================================================================= */
   const LOOKAHEAD_SEC = 2.6;
+
+  function roundRect(ctx, x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
 
   function drawHighway() {
     const wrap = highwayCanvas.parentElement;
@@ -666,7 +774,6 @@
     const H = wrap.clientHeight;
     hCtx.clearRect(0, 0, W, H);
 
-    // Dark rosewood/ebony highway lanes aligned with the actual piano keys
     keyRects.forEach((kr) => {
       if (!kr.isBlack) {
         hCtx.fillStyle = 'rgba(255, 248, 235, 0.025)';
@@ -683,13 +790,11 @@
       }
     });
 
-    // Subtle beat grid lines scrolling down
     if (track) {
       const secPerBeat = 60 / track.bpm;
       const firstBeat = Math.floor(songTime / secPerBeat);
       for (let b = firstBeat; b < firstBeat + 12; b++) {
-        const bt = b * secPerBeat;
-        const dt = bt - songTime;
+        const dt = b * secPerBeat - songTime;
         if (dt < 0 || dt > LOOKAHEAD_SEC) continue;
         const y = H - (dt / LOOKAHEAD_SEC) * H;
         hCtx.strokeStyle = b % 4 === 0 ? 'rgba(212, 166, 86, 0.22)' : 'rgba(255, 255, 255, 0.06)';
@@ -701,7 +806,6 @@
       }
     }
 
-    // Gold Guitar-Hero Strike Bar right above the piano keys
     const strikeY = H - 8;
     const barGrad = hCtx.createLinearGradient(0, strikeY - 6, 0, H);
     barGrad.addColorStop(0, 'rgba(212, 166, 86, 0)');
@@ -710,7 +814,6 @@
     hCtx.fillStyle = barGrad;
     hCtx.fillRect(0, strikeY - 6, W, 14);
 
-    // Highlight target key on keyboard
     keyEls.forEach((el) => el.classList.remove('is-target'));
     const nextPending = track ? track.notes.find((n) => n.state === 'pending') : null;
     if (nextPending && nextPending.time - songTime <= 1.2) {
@@ -718,7 +821,6 @@
       if (tel) tel.classList.add('is-target');
     }
 
-    // Falling Note Bars
     if (track) {
       for (const n of track.notes) {
         if (n.state === 'hit') continue;
@@ -733,12 +835,17 @@
         const pad = kr.isBlack ? 1 : 3;
         const bx = kr.x + pad;
         const bw = Math.max(10, kr.w - pad * 2);
-
         const isNext = n === nextPending;
+
         const grad = hCtx.createLinearGradient(bx, topY, bx, botY);
         if (n.state === 'missed') {
           grad.addColorStop(0, '#7f1d1d');
           grad.addColorStop(1, '#ef4444');
+        } else if (guideMode === 'fingers') {
+          const fc = FINGER_COLORS[n.finger] || '#d4a656';
+          grad.addColorStop(0, isNext ? '#ffffff' : fc);
+          grad.addColorStop(0.28, fc);
+          grad.addColorStop(1, '#3b2416');
         } else if (kr.isBlack) {
           grad.addColorStop(0, isNext ? '#fbbf24' : '#d97706');
           grad.addColorStop(1, isNext ? '#f59e0b' : '#92400e');
@@ -755,18 +862,20 @@
         hCtx.fill();
         hCtx.stroke();
 
-        if (showLabels && barH >= 20) {
+        if (guideMode !== 'off' && barH >= 20) {
+          const txt = (guideMode === 'fingers' || guideMode === 'hands')
+            ? String(n.finger)
+            : NOTE_NAMES[n.midi % 12];
           hCtx.fillStyle = '#18110e';
-          hCtx.font = `800 ${kr.isBlack ? 10 : 12}px -apple-system, sans-serif`;
+          hCtx.font = `900 ${kr.isBlack ? 10 : 12}px -apple-system, sans-serif`;
           hCtx.textAlign = 'center';
           hCtx.textBaseline = 'middle';
-          hCtx.fillText(NOTE_NAMES[n.midi % 12], bx + bw / 2, botY - Math.min(13, barH / 2));
+          hCtx.fillText(txt, bx + bw / 2, botY - Math.min(13, barH / 2));
         }
         hCtx.restore();
       }
     }
 
-    // Hit Spark Particles
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       hCtx.globalAlpha = Math.max(0, p.life / p.maxLife);
@@ -778,64 +887,49 @@
     hCtx.globalAlpha = 1;
   }
 
-  function roundRect(ctx, x, y, w, h, r) {
-    const rad = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + rad, y);
-    ctx.arcTo(x + w, y, x + w, y + h, rad);
-    ctx.arcTo(x + w, y + h, x, y + h, rad);
-    ctx.arcTo(x, y + h, x, y, rad);
-    ctx.arcTo(x, y, x + w, y, rad);
-    ctx.closePath();
-  }
-
-  // Live Real Sheet Music Treble Staff (C4 ledger line up to C6)
   function drawStaff() {
     const W = staffCanvas.clientWidth;
     const H = staffCanvas.clientHeight;
     sCtx.clearRect(0, 0, W, H);
 
-    const lineGap = Math.max(9, Math.min(12, H * 0.125));
-    const bottomLineY = H * 0.68; // E4 = step 2
+    const lineGap = Math.max(7.5, Math.min(10.5, H * 0.135));
+    const bottomLineY = H * 0.68;
 
-    // 5 Staff Lines (E4, G4, B4, D5, F5 -> steps 2, 4, 6, 8, 10)
     sCtx.strokeStyle = '#3b2b22';
-    sCtx.lineWidth = 1.2;
+    sCtx.lineWidth = 1.1;
     for (let i = 0; i < 5; i++) {
       const y = bottomLineY - i * lineGap;
       sCtx.beginPath();
-      sCtx.moveTo(14, y);
-      sCtx.lineTo(W - 14, y);
+      sCtx.moveTo(10, y);
+      sCtx.lineTo(W - 10, y);
       sCtx.stroke();
     }
 
-    // Treble Clef glyph
     sCtx.fillStyle = '#241812';
-    sCtx.font = `400 ${Math.round(lineGap * 4.9)}px Georgia, serif`;
+    sCtx.font = `400 ${Math.round(lineGap * 4.8)}px Georgia, serif`;
     sCtx.textBaseline = 'middle';
     sCtx.textAlign = 'left';
-    sCtx.fillText('𝄞', 16, bottomLineY - lineGap * 1.9);
+    sCtx.fillText('𝄞', 12, bottomLineY - lineGap * 1.9);
 
     if (!track) return;
     const upcoming = track.notes.filter((n) => n.state === 'pending').slice(0, 8);
-    const startX = 68;
-    const stepX = Math.max(36, (W - startX - 24) / 8);
+    const startX = 58;
+    const stepX = Math.max(32, (W - startX - 18) / 8);
 
     upcoming.forEach((n, idx) => {
       const x = startX + idx * stepX;
-      const step = midiToStaffStep(n.midi); // E4=2, C4=0
+      const step = midiToStaffStep(n.midi);
       const y = bottomLineY - (step - 2) * (lineGap / 2);
       const isNext = idx === 0;
 
-      // Ledger lines (Middle C = step 0, A5 = step 12, C6 = step 14)
       sCtx.strokeStyle = '#3b2b22';
-      sCtx.lineWidth = 1.3;
+      sCtx.lineWidth = 1.2;
       if (step <= 0) {
         for (let s = 0; s >= step; s -= 2) {
           const ly = bottomLineY - (s - 2) * (lineGap / 2);
           sCtx.beginPath();
-          sCtx.moveTo(x - 11, ly);
-          sCtx.lineTo(x + 11, ly);
+          sCtx.moveTo(x - 9, ly);
+          sCtx.lineTo(x + 9, ly);
           sCtx.stroke();
         }
       }
@@ -843,21 +937,19 @@
         for (let s = 12; s <= step; s += 2) {
           const ly = bottomLineY - (s - 2) * (lineGap / 2);
           sCtx.beginPath();
-          sCtx.moveTo(x - 11, ly);
-          sCtx.lineTo(x + 11, ly);
+          sCtx.moveTo(x - 9, ly);
+          sCtx.lineTo(x + 9, ly);
           sCtx.stroke();
         }
       }
 
-      // Sharp accidental (#)
       if (isBlackKey(n.midi)) {
         sCtx.fillStyle = isNext ? '#b45309' : '#241812';
-        sCtx.font = `700 ${Math.round(lineGap * 1.5)}px Georgia, serif`;
+        sCtx.font = `700 ${Math.round(lineGap * 1.45)}px Georgia, serif`;
         sCtx.textAlign = 'right';
-        sCtx.fillText('♯', x - 8, y + 1);
+        sCtx.fillText('♯', x - 7, y + 1);
       }
 
-      // Note head
       sCtx.save();
       sCtx.translate(x, y);
       sCtx.rotate(-0.28);
@@ -867,32 +959,129 @@
       sCtx.fill();
       sCtx.restore();
 
-      // Note stem
       sCtx.strokeStyle = isNext ? '#b45309' : '#1c1410';
-      sCtx.lineWidth = 1.6;
+      sCtx.lineWidth = 1.5;
       const stemUp = step < 6;
       sCtx.beginPath();
       if (stemUp) {
         sCtx.moveTo(x + lineGap * 0.5, y);
-        sCtx.lineTo(x + lineGap * 0.5, y - lineGap * 2.6);
+        sCtx.lineTo(x + lineGap * 0.5, y - lineGap * 2.5);
       } else {
         sCtx.moveTo(x - lineGap * 0.5, y);
-        sCtx.lineTo(x - lineGap * 0.5, y + lineGap * 2.6);
+        sCtx.lineTo(x - lineGap * 0.5, y + lineGap * 2.5);
       }
       sCtx.stroke();
 
-      // Optional letter hint beneath the active note
-      if (showLabels && isNext) {
+      if (guideMode !== 'off' && isNext) {
         sCtx.fillStyle = '#92400e';
-        sCtx.font = '800 11px -apple-system, sans-serif';
+        sCtx.font = '800 10px -apple-system, sans-serif';
         sCtx.textAlign = 'center';
-        sCtx.fillText(midiToName(n.midi), x, H - 8);
+        const hint = guideMode === 'fingers' ? `F${n.finger} · ${midiToName(n.midi)}` : midiToName(n.midi);
+        sCtx.fillText(hint, x, H - 6);
       }
     });
   }
 
+  // Realistic Translucent Right-Hand Overlay directly over the Piano Keys
+  function drawHandOverlay(dt) {
+    const W = handCanvas.clientWidth;
+    const H = handCanvas.clientHeight;
+    handCtx.clearRect(0, 0, W, H);
+    if (guideMode !== 'hands' || keyRects.size === 0) return;
+
+    const nextPending = track ? track.notes.find((n) => n.state === 'pending') : null;
+    const targetAnchor = nextPending ? nextPending.anchorW : 0;
+    smoothAnchorW += (targetAnchor - smoothAnchorW) * Math.min(1, dt * 10);
+
+    const activeFinger = (nextPending && nextPending.time - songTime <= 1.25) ? nextPending.finger : 0;
+    const activeMidi = nextPending ? nextPending.midi : null;
+
+    // Compute exact screen X for each of the 5 fingers (1=Thumb .. 5=Pinky)
+    const c4Rect = keyRects.get(60);
+    if (!c4Rect) return;
+    const whiteW = c4Rect.w;
+
+    const fingerTargets = [];
+    // Natural fingertip heights (relative to keybed height H)
+    const restYFrac = { 1: 0.78, 2: 0.52, 3: 0.44, 4: 0.48, 5: 0.62 };
+    const fingerWidthFrac = { 1: 0.62, 2: 0.54, 3: 0.54, 4: 0.50, 5: 0.44 };
+
+    for (let f = 1; f <= 5; f++) {
+      let fx;
+      let fy = H * restYFrac[f];
+      const isAct = (f === activeFinger);
+
+      if (isAct && activeMidi !== null && keyRects.has(activeMidi)) {
+        const kr = keyRects.get(activeMidi);
+        fx = kr.x + kr.w / 2;
+        fy = kr.isBlack ? H * 0.42 : H * (f === 1 ? 0.76 : 0.66);
+      } else {
+        const wi = smoothAnchorW + (f - 1);
+        fx = (wi + 0.5) * whiteW;
+      }
+      fingerTargets.push({ f, x: fx, y: fy, isAct, r: Math.max(7, whiteW * fingerWidthFrac[f] * 0.5) });
+    }
+
+    // Palm center sits cleanly below the fingertips (overlapping lower keybed edge)
+    const palmX = (fingerTargets[0].x + fingerTargets[4].x) * 0.52;
+    const palmY = H * 1.06;
+    const palmW = Math.max(whiteW * 3.6, fingerTargets[4].x - fingerTargets[0].x + whiteW * 0.8);
+    const palmH = H * 0.48;
+
+    handCtx.save();
+
+    // Draw translucent realistic palm/back-of-hand silhouette
+    const palmGrad = handCtx.createRadialGradient(palmX, palmY - palmH * 0.35, 8, palmX, palmY, palmW * 0.65);
+    palmGrad.addColorStop(0, 'rgba(244, 211, 180, 0.52)');
+    palmGrad.addColorStop(1, 'rgba(180, 128, 92, 0.38)');
+    handCtx.fillStyle = palmGrad;
+    handCtx.strokeStyle = 'rgba(255, 232, 208, 0.55)';
+    handCtx.lineWidth = 1.5;
+    handCtx.beginPath();
+    handCtx.ellipse(palmX, palmY, palmW * 0.46, palmH * 0.55, 0, Math.PI, Math.PI * 2);
+    handCtx.closePath();
+    handCtx.fill();
+    handCtx.stroke();
+
+    // Draw each finger from knuckle on the palm up to its target key
+    fingerTargets.forEach((ft, idx) => {
+      const knuckleX = palmX + (idx - 2) * (palmW * 0.19);
+      const knuckleY = palmY - palmH * (idx === 0 ? 0.12 : 0.44);
+
+      handCtx.save();
+      handCtx.lineCap = 'round';
+      handCtx.lineWidth = ft.r * 2;
+      handCtx.strokeStyle = ft.isAct
+        ? 'rgba(251, 191, 36, 0.78)'
+        : 'rgba(235, 196, 162, 0.48)';
+      handCtx.beginPath();
+      handCtx.moveTo(knuckleX, knuckleY);
+      handCtx.quadraticCurveTo((knuckleX + ft.x) * 0.5, (knuckleY + ft.y) * 0.48, ft.x, ft.y);
+      handCtx.stroke();
+
+      // Subtle finger outline
+      handCtx.lineWidth = 1.3;
+      handCtx.strokeStyle = ft.isAct ? '#fef3c7' : 'rgba(255, 236, 216, 0.42)';
+      handCtx.beginPath();
+      handCtx.arc(ft.x, ft.y, ft.r, 0, Math.PI * 2);
+      handCtx.fillStyle = ft.isAct ? FINGER_COLORS[ft.f] : 'rgba(245, 212, 182, 0.72)';
+      handCtx.fill();
+      handCtx.stroke();
+
+      // Finger number (1..5) right on the fingertip
+      handCtx.fillStyle = '#18110e';
+      handCtx.font = `900 ${Math.max(10, Math.round(ft.r * 1.25))}px -apple-system, sans-serif`;
+      handCtx.textAlign = 'center';
+      handCtx.textBaseline = 'middle';
+      handCtx.fillText(String(ft.f), ft.x, ft.y + 0.5);
+      handCtx.restore();
+    });
+
+    handCtx.restore();
+  }
+
   /* =========================================================================
-     MAIN 60 FPS GAME LOOP
+     MAIN 60 FPS LOOP
      ========================================================================= */
   let lastTs = performance.now();
   function tick(ts) {
@@ -921,37 +1110,42 @@
 
       if (waitMode) {
         if (nextPending && songTime + rawDt * speed >= nextPending.time) {
-          songTime = nextPending.time; // Pause smoothly right on the gold strike bar!
+          songTime = nextPending.time;
         } else {
           songTime += rawDt * speed;
         }
       } else {
         songTime += rawDt * speed;
+        let missedAny = false;
         for (const n of track.notes) {
           if (n.state === 'pending' && songTime - n.time > 0.32) {
             n.state = 'missed';
             misses++;
             streak = 0;
+            missedAny = true;
             showJudge('MISS', 'is-miss');
-            updateStatsHUD();
           }
+        }
+        if (missedAny) {
+          updateStatsHUD();
+          updateKeyFingerBadges();
         }
       }
 
-      // Song Complete!
       if (!track.notes.some((n) => n.state === 'pending') && songTime >= track.duration - 0.8) {
         playing = false;
-        playBtn.textContent = '▶ Play';
+        playBtn.textContent = '▶';
         const total = hits + misses;
         const pct = total ? Math.round((hits / total) * 100) : 100;
         ovTitleEl.textContent = `🎉 Song Complete · ${pct}%`;
-        ovSubEl.textContent = `Score: ${score.toLocaleString()} · Hits: ${hits}/${total}. Try turning ABC: OFF to read straight off the treble staff, or switch to Guitar Hero Rhythm Mode!`;
+        ovSubEl.textContent = `Score: ${score.toLocaleString()} · Hits: ${hits}/${total}. Try Staff Only mode or Guitar Hero Rhythm Mode next!`;
         overlayEl.hidden = false;
       }
     }
 
     drawHighway();
     drawStaff();
+    drawHandOverlay(rawDt);
     requestAnimationFrame(tick);
   }
 
@@ -960,6 +1154,19 @@
     const found = SONGS.find((s) => s.id === songSelect.value) || SONGS[0];
     loadSong(found, true);
   });
+
+  guideBtn.addEventListener('click', () => {
+    const idx = (GUIDE_MODES.indexOf(guideMode) + 1) % GUIDE_MODES.length;
+    setGuideMode(GUIDE_MODES[idx]);
+  });
+
+  gAbcBtn.addEventListener('click', () => setGuideMode('abc'));
+  gFingersBtn.addEventListener('click', () => setGuideMode('fingers'));
+  gHandsBtn.addEventListener('click', () => setGuideMode('hands'));
+  gOffBtn.addEventListener('click', () => setGuideMode('off'));
+
+  menuBtn.addEventListener('click', () => { drawerEl.hidden = !drawerEl.hidden; });
+  drawerCloseBtn.addEventListener('click', () => { drawerEl.hidden = true; });
 
   modeBtn.addEventListener('click', () => {
     waitMode = !waitMode;
@@ -972,30 +1179,24 @@
     tempoBtn.textContent = `${Math.round(TEMPOS[tempoIdx] * 100)}% Tempo`;
   });
 
-  labelsBtn.addEventListener('click', () => {
-    showLabels = !showLabels;
-    labelsBtn.textContent = showLabels ? 'ABC: ON' : 'ABC: OFF';
-    labelsBtn.classList.toggle('is-on', showLabels);
-    keyboardEl.classList.toggle('hide-labels', !showLabels);
-  });
-
   micBtn.addEventListener('click', () => toggleMic(false));
   midiBtn.addEventListener('click', () => connectMIDI());
 
   function startPlaying() {
     ensureAudio();
     overlayEl.hidden = true;
+    drawerEl.hidden = true;
     if (!track || !track.notes.some((n) => n.state === 'pending')) {
       loadSong(curSong, false);
     }
     playing = true;
-    playBtn.textContent = '⏸ Pause';
+    playBtn.textContent = '⏸';
   }
 
   playBtn.addEventListener('click', () => {
     if (playing) {
       playing = false;
-      playBtn.textContent = '▶ Play';
+      playBtn.textContent = '▶';
     } else {
       startPlaying();
     }
@@ -1035,6 +1236,7 @@
 
   buildKeyboard();
   resizeCanvases();
+  setGuideMode('hands');
   loadSong(curSong, true);
   requestAnimationFrame(tick);
 })();
