@@ -2,7 +2,7 @@
    SLIME HEX — Wesnoth Hexes × Physarum Shortest-Path Slime × Logic Gates × Go
    Strict CSP compliant (zero innerHTML, zero inline styles).
    ============================================================================ */
-import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.507';
+import { recordLevelUnlock, markGameCompleted, getGameCompletion } from './bayes_engine.js?v=20261231.508';
 
 const $ = (id) => document.getElementById(id);
 const STORAGE_KEY = 'burnout_hex_slime_cleared_v1';
@@ -475,12 +475,8 @@ function triggerLevelWin() {
   if (!state.endlessMode) {
     state.clearedLevels.add(state.activeLevel.id);
     saveCleared(state.clearedLevels);
-    recordLevelUnlock('hex_slime', state.activeLevel.id + 1, {
-      stage: state.activeLevel.id + 1,
-      label: state.activeLevel.name,
-      score: state.score,
-    });
-    if (state.clearedLevels.size >= LEVELS.length && !getCompletion('hex_slime')) {
+    recordLevelUnlock('hex_slime', state.activeLevel.id + 1, state.activeLevel.name);
+    if (state.clearedLevels.size >= LEVELS.length && !getGameCompletion('hex_slime')) {
       const rec = markGameCompleted('hex_slime', {
         score: state.score,
         stage: LEVELS.length,
@@ -527,7 +523,7 @@ function updateTopHUD() {
   $('sh-path-len').textContent = `${activeLen} / ${state.activeLevel.par}`;
   $('sh-score').textContent = state.score.toLocaleString();
 
-  const comp = getCompletion('hex_slime');
+  const comp = getGameCompletion('hex_slime');
   $('sh-trophy-pill').textContent = comp
     ? `🏆 MASTERED 10/10 · ${comp.code}`
     : `🏆 ${state.clearedLevels.size}/${LEVELS.length} Cleared`;

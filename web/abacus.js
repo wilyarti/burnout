@@ -1,4 +1,4 @@
-import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.507';
+import { recordLevelUnlock, markGameCompleted, getGameCompletion } from './bayes_engine.js?v=20261231.508';
 /* BURNOUT: JUSAN BLITZ — Korean-Style 1:4 Abacus (주산) & Flash Anzan Trainer.
  * Strict CSP: zero innerHTML, zero inline styles (uses CSS custom prop via setProperty only for bead travel).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
@@ -646,7 +646,7 @@ function moveCursor(dir) {
 // ---------------- UI Rendering Helpers ----------------
 function updateAbacusBadgeUI() {
   if (!state.clearedStages) state.clearedStages = loadClearedStages();
-  const comp = getCompletion('abacus');
+  const comp = getGameCompletion('abacus');
   const cnt = state.clearedStages.size;
   if (el.ovBadge) {
     if (comp) {
@@ -674,7 +674,7 @@ function checkAbacusStageProgress() {
   if (!wasCleared) {
     spawnArenaFloat(arena.w * 0.5, arena.h * 0.32, `✅ ${st.code} PASSED! (${state.clearedStages.size}/${STAGES.length})`, '#5EFF5A', 20);
   }
-  if (state.clearedStages.size >= STAGES.length && !getCompletion('abacus')) {
+  if (state.clearedStages.size >= STAGES.length && !getGameCompletion('abacus')) {
     const rec = markGameCompleted('abacus', {
       score: Math.max(state.score, state.bestScore),
       stage: STAGES.length,

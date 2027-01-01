@@ -1,4 +1,4 @@
-import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.507';
+import { recordLevelUnlock, markGameCompleted, getGameCompletion } from './bayes_engine.js?v=20261231.508';
 // BURNOUT: TIMES BLITZ — Bayesian Adaptive Times-Table Speed Arcade.
 // Strict CSP compliant (zero innerHTML, zero inline style attributes in HTML).
 // Syncs Beta + BKT + latency weights with Go server (/api/times/state, /api/times/attempt).
@@ -393,7 +393,7 @@ function checkTimesCompletion(silent = false) {
       }
     }
   }
-  const existing = getCompletion('times');
+  const existing = getGameCompletion('times');
   if (clearedCount >= STAGES.length && !existing) {
     const rec = markGameCompleted('times', {
       score: Math.max(score, bayes.best_score || 0),
@@ -420,7 +420,7 @@ function checkTimesCompletion(silent = false) {
 }
 
 function updateTimesBadgeUI(clearedCount) {
-  const comp = getCompletion('times');
+  const comp = getGameCompletion('times');
   const badge = $('tb-ov-badge');
   if (badge) {
     if (comp) {
