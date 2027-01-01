@@ -125,6 +125,17 @@ html, body {
 .hud-btn:active { transform: scale(0.95); }
 .hud-btn.accent { border-color: rgba(168, 85, 247, 0.65); color: #e9d5ff; }
 .hud-btn.muted-off { opacity: 0.6; }
+.hud-btn.wipe-btn {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(127, 29, 29, 0.85);
+  color: #fecaca;
+}
+.hud-btn.wipe-btn:hover {
+  background: rgba(185, 28, 28, 0.95);
+  border-color: #f87171;
+  color: #fff;
+}
+
 
 /* Color-coded per-block quota tracker bar */
 #quota-row {

@@ -3309,7 +3309,13 @@
       cost: cfg.cost, visible: cfg.visible, isMech: isSimd, ringColor: outCol,
       onUnlock: () => {
         m.unlocked = true;
-        m.model.group.visible = true; m.model.popTime = 0.001;
+        m.model.group.visible = true;
+        if (window._hydratingFactorySnap) {
+          m.model.popTime = 1;
+          m.model.group.scale.setScalar(1);
+        } else {
+          m.model.popTime = 0.001;
+        }
         if (isSimd) {
           m.simdFeedPad = createFloorPad(m.simdFeedPos.x, m.simdFeedPos.z, 2.25, 0x7f1d1d, 0xfacc15, m.inAKind || 'num64');
           m.outPad = createFloorPad(m.outPos.x, m.outPos.z, 1.85, 0x0f172a, 0xf43f5e, m.outKind || 'vec4');
@@ -5997,7 +6003,104 @@
     btnMute.classList.toggle('muted-off', muted);
     if (!muted) ensureAudio();
   });
-  document.getElementById('btn-reset').addEventListener('click', () => window.location.reload());
+  function resetCurrentLevel() {
+    const curId = state.curIslandId;
+    const isl = ISLANDS[curId];
+    if (!isl) return;
+    const ok = window.confirm(
+      `Reset progress on LVL ${curId + 1} (${isl.name})?\n\nThis resets this level's contracts and clears loose/jammed bits while keeping your money, machines, and other levels.`
+    );
+    if (!ok) return;
+
+    // Reset contracts & mastery on current level only
+    isl.contractIdx = 0;
+    isl.contractProg = 0;
+    isl.mastered = false;
+
+    // Clear player's carried stack
+    while (player.stack.length) {
+      const it = player.stack.pop();
+      if (it && it.mesh) scene.remove(it.mesh);
+    }
+
+    // Clear spawner trays on current level
+    spawners.forEach((sp) => {
+      if (sp.islandId !== curId) return;
+      while (sp.items.length) {
+        const it = sp.items.pop();
+        if (it && it.mesh) scene.remove(it.mesh);
+      }
+      sp.timer = 0;
+    });
+
+    // Clear machine queues/slots/trays/malfunctions on current level & guarantee meshes visible
+    machines.forEach((m) => {
+      if (m.islandId !== curId) return;
+      if (m.unlocked && m.model && m.model.group) {
+        m.model.group.visible = true;
+        m.model.popTime = 1;
+        m.model.group.scale.setScalar(1);
+      }
+      while (m.outItems.length) {
+        const it = m.outItems.pop();
+        if (it && it.mesh) scene.remove(it.mesh);
+      }
+      m.inQueue.length = 0;
+      m.slotA = null;
+      m.slotB = null;
+      if (Array.isArray(m.simdLanes)) m.simdLanes.fill(null);
+      m.procTimer = 0;
+      m.clogTimer = 0;
+      if (m.labelA) m.labelA.sNode.textContent = 'Empty';
+      if (m.labelB) m.labelB.sNode.textContent = 'Empty';
+      if (m.malfunction && typeof setMachineMalfunction === 'function') {
+        setMachineMalfunction(m, false);
+      }
+    });
+
+    // Clear bots' carried stacks on current level
+    bots.forEach((b) => {
+      if (b.islandId !== curId) return;
+      while (b.stack.length) {
+        const it = b.stack.pop();
+        if (it && it.mesh) scene.remove(it.mesh);
+      }
+    });
+
+    player.pos.set(isl.cx, isl.y || 0, isl.cz + 3);
+    player.char.root.position.copy(player.pos);
+    refreshDockLabels();
+    updateHUD();
+    updateGoal();
+    saveGameStateBPN1();
+    spawnFloatText(new THREE.Vector3(isl.cx, (isl.y || 0) + 2.6, isl.cz + 2), `LVL ${curId + 1} PROGRESS RESET!`, '#38bdf8');
+  }
+
+  function wipeAllSaveData() {
+    const ok = window.confirm(
+      'WIPE ALL SAVE DATA?\n\nThis permanently deletes ALL money, piggy bank, equipment, levels, codex history, and sorting yard layout, and restarts from LVL 1.'
+    );
+    if (!ok) return;
+    skipSaveOnUnload = true;
+    try {
+      const toRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k === BPN1_STORAGE_KEY || k === YARD_MAP_STORAGE_KEY ||
+            k.startsWith('bit_factory_') || k.startsWith('bpn1_') ||
+            k.startsWith('bf_')) {
+          toRemove.push(k);
+        }
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
+    } catch (_) {}
+    window.location.reload();
+  }
+
+  document.getElementById('btn-reset').addEventListener('click', resetCurrentLevel);
+  const btnWipeSave = document.getElementById('btn-wipe-save');
+  if (btnWipeSave) btnWipeSave.addEventListener('click', wipeAllSaveData);
 
   const keys = {};
   window.addEventListener('keydown', (e) => {
@@ -7238,7 +7341,7 @@
      ========================================================================= */
   function animatePopIn(modelObj, dt) {
     if (modelObj.popTime > 0 && modelObj.popTime < 1) {
-      modelObj.popTime = Math.min(1, modelObj.popTime + dt * 3.0);
+      modelObj.popTime = Math.max(0.001, Math.min(1, modelObj.popTime + Math.max(0, dt) * 3.0));
       const t = modelObj.popTime;
       const s = t < 0.7 ? (t / 0.7) * 1.16 : 1.16 - ((t - 0.7) / 0.3) * 0.16;
       modelObj.group.scale.setScalar(s);
@@ -7812,7 +7915,7 @@
 
   function tick(now) {
     animId = requestAnimationFrame(tick);
-    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    const dt = Math.max(0.001, Math.min(0.05, (now - lastTime) / 1000));
     lastTime = now;
 
     if (state.comboTimer > 0) {
@@ -10315,7 +10418,9 @@
     return frame;
   }
 
+  let skipSaveOnUnload = false;
   function saveGameStateBPN1() {
+    if (skipSaveOnUnload) return;
     if (coop && coop.isCoopSession) { saveCoopRoomState(); return; }
     try {
       const bytes = encodeBPN1FactoryState();

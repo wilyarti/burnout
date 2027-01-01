@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.495">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.500">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.495"></script>
+  <script defer src="bit_factory.js?v=20261231.500"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -40,7 +40,8 @@
           <button id="btn-eject-mech" class="hud-btn mech-btn" type="button">EJECT MECH [E]</button>
           <button id="btn-log" class="hud-btn accent" type="button">Codex <span id="log-count">0/18</span></button>
           <button id="btn-mute" class="hud-btn" type="button">SFX</button>
-          <button id="btn-reset" class="hud-btn" type="button">Reset</button>
+          <button id="btn-reset" class="hud-btn" type="button" title="Reset current level progress &amp; clear jammed bits (keeps money &amp; history)">Reset Lvl</button>
+          <button id="btn-wipe-save" class="hud-btn wipe-btn" type="button" title="Delete all money, piggy bank, equipment, levels &amp; history">Wipe Save</button>
         </div>
       </div>
 
