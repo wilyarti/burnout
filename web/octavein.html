@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <link rel="icon" href="data:," />
+  <title>OCTAVEIN — 1024-Bit Octagonal Venation Loom</title>
+  <link rel="stylesheet" href="octavein.css?v=20261231.513" />
+  <script type="module" src="octavein.js?v=20261231.513"></script>
+</head>
+<body>
+  <div class="ov-shell">
+    <header class="ov-top">
+      <div class="ov-top-left">
+        <a class="ov-btn" href="games.html?v=20261231.513">← Games</a>
+        <div class="ov-title-block">
+          <h1>🌿 OCTAVEIN</h1>
+          <span id="ov-level-badge" class="ov-badge">LVL 1/10 · 32-Bit Invert</span>
+        </div>
+      </div>
+
+      <div class="ov-top-stats">
+        <div class="ov-pill ov-pill-bits"><span>BUS</span><strong id="ov-bus-bits">32-BIT</strong></div>
+        <div class="ov-pill ov-pill-match"><span>MATCH</span><strong id="ov-match-pct">0%</strong></div>
+        <div class="ov-pill ov-pill-gates"><span>GATES</span><strong id="ov-gate-count">0</strong></div>
+        <div class="ov-pill ov-pill-score"><span>SCORE</span><strong id="ov-score">0</strong></div>
+      </div>
+
+      <div class="ov-top-acts">
+        <button id="ov-btn-levels" class="ov-btn" type="button">🗺 Levels</button>
+        <button id="ov-btn-clear" class="ov-btn" type="button" title="Clear all gates [R]">↺ Clear</button>
+        <button id="ov-btn-mute" class="ov-btn" type="button" title="Toggle audio">🔊</button>
+        <button id="ov-btn-help" class="ov-btn" type="button">?</button>
+      </div>
+    </header>
+
+    <div class="ov-subbar">
+      <span id="ov-goal-text" class="ov-goal-text">Drop gates onto octagons — living veins sprout automatically along the lowest-resistance 8-way paths!</span>
+      <div class="ov-inspect">
+        <div class="ov-mini-wrap">
+          <span class="ov-mini-lbl">LIVE</span>
+          <canvas id="ov-prev-live" class="ov-mini-cv" width="32" height="32"></canvas>
+        </div>
+        <div class="ov-mini-wrap">
+          <span class="ov-mini-lbl">TARGET</span>
+          <canvas id="ov-prev-tgt" class="ov-mini-cv" width="32" height="32"></canvas>
+        </div>
+        <span id="ov-trophy-pill" class="ov-trophy-pill">🏆 0/10</span>
+      </div>
+    </div>
+
+    <main class="ov-stage-wrap">
+      <canvas id="ov-canvas"></canvas>
+      <div id="ov-toast" class="ov-toast" hidden></div>
+
+      <!-- Win Modal -->
+      <div id="ov-win-modal" class="ov-modal" hidden>
+        <div class="ov-modal-card">
+          <div id="ov-win-kicker" class="ov-kicker">VENATION CONVERGED</div>
+          <h2 id="ov-win-title">🌿 100% Bit-Match!</h2>
+          <p id="ov-win-desc" class="ov-modal-desc"></p>
+          <div class="ov-win-metrics">
+            <div class="ov-metric"><span>RESOLUTION</span><strong id="ov-win-res">32-BIT</strong></div>
+            <div class="ov-metric"><span>GATES USED</span><strong id="ov-win-gates">0</strong></div>
+            <div class="ov-metric"><span>VEIN FLOW</span><strong id="ov-win-flow">0%</strong></div>
+          </div>
+          <div class="ov-modal-acts">
+            <button id="ov-btn-next" class="ov-btn ov-btn-accent" type="button">Next Level →</button>
+            <button id="ov-btn-replay" class="ov-btn" type="button">Keep Exploring</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Levels Modal -->
+      <div id="ov-levels-modal" class="ov-modal" hidden>
+        <div class="ov-modal-card ov-modal-wide">
+          <div class="ov-modal-head">
+            <h2>🗺 Octavein Sectors (32-Bit → 1024-Bit + Endless)</h2>
+            <button id="ov-btn-close-levels" class="ov-btn" type="button">Close</button>
+          </div>
+          <div id="ov-level-grid" class="ov-level-grid"></div>
+          <div class="ov-modal-acts">
+            <button id="ov-btn-endless" class="ov-btn ov-btn-accent" type="button">∞ Endless 1024-Bit Forge</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help Modal -->
+      <div id="ov-help-modal" class="ov-modal" hidden>
+        <div class="ov-modal-card">
+          <div class="ov-modal-head">
+            <h2>🌿 How to Play OCTAVEIN</h2>
+            <button id="ov-btn-close-help" class="ov-btn" type="button">Close</button>
+          </div>
+          <ul class="ov-help-list">
+            <li><strong>Gates Trigger Venation:</strong> Never draw wires by hand! Drop a gate on any open octagon and it emits an <strong>auxin pull</strong> — living 8-way veins automatically sprout from the nearest upstream Sources/Gates along the shortest low-resistance path and prune dead branches via Tero's <em>Physarum</em> flow ODE.</li>
+            <li><strong>32-Bit → 1024-Bit Glyphs:</strong> Every bus carries 32 to 1,024 bits in parallel, rendered as a live glowing bitmap inside each octagon (and zoomed in at the top right). Popcount (lit bits) drives <strong>Murray's Law</strong> vein thickness!</li>
+            <li><strong>Octagonal Terrain:</strong> <strong>Copper</strong> octagons (amber glow) conduct fast and pull veins toward them; <strong>Silicon</strong> bogs (violet) resist flow; <strong>Basalt</strong> rocks block veins. Corner diamonds act as natural diagonal crossover bridges.</li>
+            <li><strong>Controls:</strong> Tap/click an octagon to place the active gate · Right-click (or use <code>Erase</code>) to remove · Keys <code>1–8</code> pick tool · <code>R</code> clears.</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+
+    <footer class="ov-dock">
+      <div id="ov-palette" class="ov-palette" role="toolbar" aria-label="Gate Venation Palette"></div>
+    </footer>
+  </div>
+</body>
+</html>
