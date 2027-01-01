@@ -418,6 +418,7 @@ export function getAllCompletions() {
   return loadCompletions();
 }
 
+export const getCompletion = getGameCompletion;
 export function getGameCompletion(gameId) {
   const comp = loadCompletions();
   return comp[gameId] || null;
