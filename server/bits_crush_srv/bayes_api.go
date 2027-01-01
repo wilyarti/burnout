@@ -45,6 +45,7 @@ var bpnGameIDToName = map[uint8]string{
 	BpnGameAbacus:      "abacus",
 	BpnGameHexSlime:    "hex_slime",
 	BpnGameBitWeave:    "bit_weave",
+	BpnGameOctavein:    "octavein",
 }
 
 func defaultBayesWeights() BpnBayesWeights {

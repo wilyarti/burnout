@@ -8,7 +8,7 @@ import {
   bpnEncodeFrame, bpnDecodeFrame, bpnCrc32,
   bpnEncodeBayesWeights, bpnDecodeBayesWeights,
   bpnEncodeGameComplete,
-} from './bpn_proto.js?v=20261231.509';
+} from './bpn_proto.js?v=20261231.513';
 import { saveKey } from './storage.js?v=20261217.120';
 
 export const BAYES_STORAGE_KEY = 'burnout_bayes_v1';
@@ -277,6 +277,20 @@ export const GAME_ENDPOINTS = Object.freeze({
     capstoneName: '🧬 Organic Gate Weaver',
     capstonePerk: 'Unlocks Ramshackle Loom Seal & 8-Bit Circuit Mastery Badge',
     href: 'bit_weave.html',
+  },
+  octavein: {
+    id: 'octavein',
+    bpnId: BPN_GAME.OCTAVEIN,
+    prefix: 'OCTA',
+    title: 'Octavein · 1024-Bit Octagonal Venation',
+    short: 'Octavein',
+    stages: 10,
+    targetLevel: 10,
+    endpointDesc: 'Clear all 10/10 Octavein octagonal venation sectors (32-bit through 1024-bit).',
+    capstoneSkill: 'cap_octavein',
+    capstoneName: '🌿 1024-Bit Venation Sovereign',
+    capstonePerk: 'Unlocks Truncated-Octagon Seal & Murray-Law Mastery Badge',
+    href: 'octavein.html',
   },
 });
 

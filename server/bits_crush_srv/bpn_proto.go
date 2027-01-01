@@ -47,6 +47,7 @@ const (
 	BpnGameAbacus      uint8 = 18
 	BpnGameHexSlime    uint8 = 19
 	BpnGameBitWeave    uint8 = 20
+	BpnGameOctavein    uint8 = 21
 
 	BpnOpPing         uint8 = 0x01
 	BpnOpPong         uint8 = 0x02
