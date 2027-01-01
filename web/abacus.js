@@ -1,3 +1,4 @@
+import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.506';
 /* BURNOUT: JUSAN BLITZ — Korean-Style 1:4 Abacus (주산) & Flash Anzan Trainer.
  * Strict CSP: zero innerHTML, zero inline styles (uses CSS custom prop via setProperty only for bead travel).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */
@@ -6,6 +7,19 @@ const $ = (id) => document.getElementById(id);
 
 const BEST_KEY = 'burnout_jusan_best_v1';
 const SOUND_KEY = 'burnout_jusan_sound_v1';
+const STAGES_KEY = 'burnout_jusan_stages_v1';
+const STAGE_PASS_CLEARS = 3;
+
+function loadClearedStages() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(STAGES_KEY) || '[]');
+    if (Array.isArray(arr)) return new Set(arr.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < STAGES.length));
+  } catch (_) {}
+  return new Set();
+}
+function saveClearedStages(set) {
+  try { localStorage.setItem(STAGES_KEY, JSON.stringify([...set].sort((a, b) => a - b))); } catch (_) {}
+}
 
 const STAGES = [
   { id: 0, code: 'S1', name: 'Beads (1–9)',      sub: 'Direct 1:4 slides',      rods: 3, steps: 4, kind: 'direct',    maxVal: 9,   flashMs: 1150, tier: 'S1 · DIRECT' },
@@ -95,6 +109,8 @@ const state = {
   comboTimer: 0,
   hyper: 0,
   cleared: 0,
+  clearedStages: null,
+  stagePassedThisRun: false,
   attempts: 0,
   hits: 0,
   totalStepMs: 0,
@@ -628,16 +644,61 @@ function moveCursor(dir) {
 }
 
 // ---------------- UI Rendering Helpers ----------------
+function updateAbacusBadgeUI() {
+  if (!state.clearedStages) state.clearedStages = loadClearedStages();
+  const comp = getCompletion('abacus');
+  const cnt = state.clearedStages.size;
+  if (el.ovBadge) {
+    if (comp) {
+      el.ovBadge.textContent = `🏆 JUSAN MASTER 6/6 · ${comp.code}`;
+    } else {
+      el.ovBadge.textContent = `🏆 ${cnt}/${STAGES.length} STAGES PASSED (Clear ${STAGE_PASS_CLEARS} chains each)`;
+    }
+  }
+}
+
+function checkAbacusStageProgress() {
+  if (!state.clearedStages) state.clearedStages = loadClearedStages();
+  if (state.mode === 'endless') return;
+  if (state.cleared < STAGE_PASS_CLEARS || state.stagePassedThisRun) return;
+  state.stagePassedThisRun = true;
+  const st = STAGES[state.stageIdx];
+  const wasCleared = state.clearedStages.has(st.id);
+  state.clearedStages.add(st.id);
+  saveClearedStages(state.clearedStages);
+  recordLevelUnlock('abacus', st.id + 1, {
+    stage: st.id + 1,
+    label: `${st.code} ${st.name}`,
+    score: state.score,
+  });
+  if (!wasCleared) {
+    spawnArenaFloat(arena.w * 0.5, arena.h * 0.32, `✅ ${st.code} PASSED! (${state.clearedStages.size}/${STAGES.length})`, '#5EFF5A', 20);
+  }
+  if (state.clearedStages.size >= STAGES.length && !getCompletion('abacus')) {
+    const rec = markGameCompleted('abacus', {
+      score: Math.max(state.score, state.bestScore),
+      stage: STAGES.length,
+      level: STAGES.length,
+      meta: { cleared_stages: STAGES.length, mode: state.mode },
+    });
+    spawnArenaFloat(arena.w * 0.5, arena.h * 0.22, `🏆 JUSAN GRANDMASTER! ${rec?.code || ''}`, '#FFE44D', 20);
+  }
+  renderStageGrid();
+  updateAbacusBadgeUI();
+}
+
 function renderStageGrid() {
+  if (!state.clearedStages) state.clearedStages = loadClearedStages();
   el.stageGrid.replaceChildren();
   STAGES.forEach((st, idx) => {
+    const isDone = state.clearedStages.has(st.id);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `tb-stage-btn${idx === state.stageIdx ? ' is-on' : ''}`;
+    btn.className = `tb-stage-btn${idx === state.stageIdx ? ' is-on' : ''}${isDone ? ' is-cleared' : ''}`;
     const b = document.createElement('b');
-    b.textContent = `${st.code} · ${st.name}`;
+    b.textContent = `${isDone ? '✅ ' : ''}${st.code} · ${st.name}`;
     const sm = document.createElement('small');
-    sm.textContent = st.sub;
+    sm.textContent = isDone ? `${st.sub} · Passed` : st.sub;
     btn.appendChild(b);
     btn.appendChild(sm);
     btn.addEventListener('click', () => {
@@ -877,6 +938,7 @@ function checkBeadMatch() {
 
   if (state.stepIdx >= state.seq.length) {
     state.cleared += 1;
+    checkAbacusStageProgress();
     const clearBonus = 200 * state.combo;
     state.score += clearBonus;
     fireLaserAtDrone(stepPts + clearBonus, elapsed < 1800, true);
@@ -953,6 +1015,7 @@ function submitAnzan() {
   if (guess === state.targetVal) {
     state.hits += 1;
     state.cleared += 1;
+    checkAbacusStageProgress();
     const pts = (250 + (elapsed < 2800 ? 100 : 0)) * state.combo * (state.hyper >= 100 ? 2 : 1);
     state.score += pts;
     state.combo = Math.min(12, state.combo + 1);
@@ -1009,6 +1072,7 @@ function startRun() {
   state.comboTimer = 0;
   state.hyper = 0;
   state.cleared = 0;
+  state.stagePassedThisRun = false;
   state.attempts = 0;
   state.hits = 0;
   state.totalStepMs = 0;
@@ -1690,6 +1754,7 @@ window.addEventListener('resize', () => requestAnimationFrame(() => { updateBead
 el.soundBtn.textContent = state.soundOn ? '🔊' : '🔇';
 el.soundBtn.setAttribute('aria-pressed', state.soundOn ? 'true' : 'false');
 renderStageGrid();
+updateAbacusBadgeUI();
 buildAbacusFrame(state.mode === 'endless' ? 3 : STAGES[0].rods);
 updateModeUI();
 updateHUD();

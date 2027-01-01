@@ -43,6 +43,8 @@ const (
 	BpnGameSystemsC    uint8 = 14
 	BpnGameMorseTX     uint8 = 15
 	BpnGameBitFactory  uint8 = 16
+	BpnGameTimes       uint8 = 17
+	BpnGameAbacus      uint8 = 18
 
 	BpnOpPing         uint8 = 0x01
 	BpnOpPong         uint8 = 0x02

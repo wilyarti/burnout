@@ -8,7 +8,7 @@ import {
   bpnEncodeFrame, bpnDecodeFrame, bpnCrc32,
   bpnEncodeBayesWeights, bpnDecodeBayesWeights,
   bpnEncodeGameComplete,
-} from './bpn_proto.js?v=20261226.300';
+} from './bpn_proto.js?v=20261231.506';
 import { saveKey } from './storage.js?v=20261217.120';
 
 export const BAYES_STORAGE_KEY = 'burnout_bayes_v1';
@@ -221,6 +221,34 @@ export const GAME_ENDPOINTS = Object.freeze({
     capstoneName: '🛠️ Bare-Metal Bench Verifier',
     capstonePerk: 'Unlocks Cycle-Exact Subroutine Benchmark Crest',
     href: 'asm_bench.html',
+  },
+  times: {
+    id: 'times',
+    bpnId: BPN_GAME.TIMES,
+    prefix: 'TIMB',
+    title: 'Times Blitz · 20×20 Bayesian Tables',
+    short: 'Times Blitz',
+    stages: 7,
+    targetLevel: 7,
+    endpointDesc: 'Clear all 7/7 Stages (1–2× through 13–20× Overclock mastery).',
+    capstoneSkill: 'cap_times',
+    capstoneName: '✖ 20×20 Multiplication Grandmaster',
+    capstonePerk: 'Unlocks Bayesian Mental Math Crown & 20×20 Mastery Badge',
+    href: 'times.html',
+  },
+  abacus: {
+    id: 'abacus',
+    bpnId: BPN_GAME.ABACUS,
+    prefix: 'JUSN',
+    title: 'Jusan Blitz · 1:4 Korean Abacus',
+    short: 'Jusan Abacus',
+    stages: 6,
+    targetLevel: 6,
+    endpointDesc: 'Pass all 6/6 Stages (S1 Direct through S6 3-Digit Anzan, 3+ clears each).',
+    capstoneSkill: 'cap_abacus',
+    capstoneName: '🧮 Korean Jusan Grandmaster',
+    capstonePerk: 'Unlocks Golden Soroban Seal & Flash Anzan Mastery Badge',
+    href: 'abacus.html',
   },
 });
 
