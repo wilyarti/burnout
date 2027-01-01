@@ -208,6 +208,8 @@ function loadLevel(idx, isEndless = false) {
   state.activeLevel = lvl;
   state.biomass = lvl.biomass;
   state.captures = 0;
+  if (state.winPulseTimer) { clearTimeout(state.winPulseTimer); state.winPulseTimer = null; }
+  if (state.winModalTimer) { clearTimeout(state.winModalTimer); state.winModalTimer = null; }
   state.won = false;
   state.rotTimer = 0;
   state.pulseTimer = 0;
@@ -524,8 +526,19 @@ function triggerLevelWin() {
   $('sh-btn-next').textContent = state.endlessMode
     ? `Endless #${state.endlessRound + 1} →`
     : (state.levelIdx + 1 < LEVELS.length ? 'Next Level →' : '∞ Play Endless →');
-  $('sh-win-modal').hidden = false;
   updateTopHUD();
+  showToast('✓ All Target Sinks locked in! Watching pulses…');
+  const wonLevel = state.activeLevel;
+  if (state.winPulseTimer) clearTimeout(state.winPulseTimer);
+  if (state.winModalTimer) clearTimeout(state.winModalTimer);
+  state.winPulseTimer = setTimeout(() => {
+    if (state.won && state.activeLevel === wonLevel) emitSlimePulse();
+  }, 1100);
+  state.winModalTimer = setTimeout(() => {
+    if (state.won && state.activeLevel === wonLevel) {
+      $('sh-win-modal').hidden = false;
+    }
+  }, 2400);
 }
 
 function calcTerritory() {
