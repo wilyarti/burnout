@@ -273,6 +273,7 @@
   const tempoBtn = document.getElementById('ph-tempo-btn');
   const restartBtn = document.getElementById('ph-restart-btn');
   const midiBtn = document.getElementById('ph-midi-btn');
+  const sensBtn = document.getElementById('ph-sens-btn');
   const gAbcBtn = document.getElementById('ph-g-abc');
   const gFingersBtn = document.getElementById('ph-g-fingers');
   const gHandsBtn = document.getElementById('ph-g-hands');
@@ -621,16 +622,27 @@
   }
 
   /* =========================================================================
-     MICROPHONE PITCH DETECTION (YIN autocorrelation tuned for Kawai CL25R)
+     HIGH-SENSITIVITY FFT HARMONIC + ONSET PITCH DETECTOR (Kawai CL25R)
+     - 8192-pt FFT (~5.8 Hz/bin) with 3-harmonic weighting (f0 + 2*f0 + 3*f0)
+     - Works at quiet room volume AND handles overlapping/ringing piano notes
+     - Detects repeated notes (e.g. E-E-E) via per-note spectral onset spikes
      ========================================================================= */
   let micActive = false;
   let micStream = null;
   let micAnalyser = null;
-  let micBuf = null;
-  let micLastMidi = -1;
-  let micLastTriggerMs = 0;
-  let micStableMidi = -1;
-  let micStableCount = 0;
+  let micFreqBuf = null;
+  const MIC_MIN = 48; // C3
+  const MIC_MAX = 84; // C6
+  const micPrevScore = new Float32Array(128);
+  const micLastHitMs = new Float64Array(128);
+  let micNoiseFloor = 0.002;
+  // Sensitivity presets (dB threshold above silence): High (quiet piano), Med, Low (noisy room)
+  const SENS_LEVELS = [
+    { label: 'Sens: High', dbFloor: -74, minScore: 0.018, onsetRatio: 1.55 },
+    { label: 'Sens: Med',  dbFloor: -66, minScore: 0.038, onsetRatio: 1.75 },
+    { label: 'Sens: Low',  dbFloor: -58, minScore: 0.075, onsetRatio: 2.0 },
+  ];
+  let sensIdx = 0; // Default: High sensitivity so Kawai doesn't need to be loud!
 
   async function toggleMic(forceOn = false) {
     if (micActive && !forceOn) {
@@ -646,13 +658,24 @@
     try {
       const ctx = ensureAudio();
       micStream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: true, // Let mobile mic boost quiet piano cleanly
+        },
       });
       const src = ctx.createMediaStreamSource(micStream);
+      // High-pass filter at 95 Hz to strip room rumble / AC hum without touching piano keys
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 95;
       micAnalyser = ctx.createAnalyser();
-      micAnalyser.fftSize = 2048;
-      src.connect(micAnalyser);
-      micBuf = new Float32Array(micAnalyser.fftSize);
+      micAnalyser.fftSize = 8192;
+      micAnalyser.smoothingTimeConstant = 0.25;
+      src.connect(hp);
+      hp.connect(micAnalyser);
+      micFreqBuf = new Float32Array(micAnalyser.frequencyBinCount);
+      micPrevScore.fill(0);
       micActive = true;
       micBtn.textContent = '🎙️ ON';
       micBtn.classList.add('is-live');
@@ -661,67 +684,93 @@
     }
   }
 
-  function detectPitch(buf, sampleRate) {
-    const n = buf.length;
-    let rms = 0;
-    for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
-    rms = Math.sqrt(rms / n);
-    if (rms < 0.015) return -1;
-
-    const half = n >> 1;
-    const minLag = Math.floor(sampleRate / 1200);
-    const maxLag = Math.min(half - 1, Math.floor(sampleRate / 120));
-    const diff = new Float32Array(maxLag + 1);
-
-    for (let tau = minLag; tau <= maxLag; tau++) {
-      let sum = 0;
-      for (let i = 0; i < half; i++) {
-        const d = buf[i] - buf[i + tau];
-        sum += d * d;
-      }
-      diff[tau] = sum;
+  function peakLinearAround(freqBuf, freq, binHz, dbFloor) {
+    const center = freq / binHz;
+    const lo = Math.max(1, Math.floor(center - Math.max(1, center * 0.022)));
+    const hi = Math.min(freqBuf.length - 1, Math.ceil(center + Math.max(1, center * 0.022)));
+    let maxDb = -140;
+    for (let b = lo; b <= hi; b++) {
+      if (freqBuf[b] > maxDb) maxDb = freqBuf[b];
     }
-
-    let running = 0;
-    let bestTau = -1;
-    let bestVal = 1;
-    for (let tau = minLag; tau <= maxLag; tau++) {
-      running += diff[tau];
-      const cmnd = running > 0 ? (diff[tau] * (tau - minLag + 1)) / running : 1;
-      if (cmnd < 0.14) {
-        while (tau + 1 <= maxLag && diff[tau + 1] < diff[tau]) tau++;
-        bestTau = tau;
-        break;
-      }
-      if (cmnd < bestVal) {
-        bestVal = cmnd;
-        bestTau = tau;
-      }
-    }
-    if (bestTau <= 0 || bestVal > 0.22) return -1;
-    return sampleRate / bestTau;
+    if (maxDb <= dbFloor) return 0;
+    // Convert dB above floor into clean linear magnitude (0..1+)
+    return Math.pow(10, (maxDb - dbFloor) / 28) - 1;
   }
 
   function pollMic() {
-    if (!micActive || !micAnalyser || !audioCtx) return;
-    micAnalyser.getFloatTimeDomainData(micBuf);
-    const freq = detectPitch(micBuf, audioCtx.sampleRate);
-    if (freq > 0) {
-      const midi = Math.round(69 + 12 * Math.log2(freq / 440));
-      if (midi === micStableMidi) micStableCount++;
-      else { micStableMidi = midi; micStableCount = 1; }
-      if (micStableCount >= 2) {
-        const now = performance.now();
-        if (midi !== micLastMidi || now - micLastTriggerMs > 280) {
-          micLastMidi = midi;
-          micLastTriggerMs = now;
-          triggerNoteInput(midi, 'mic');
-          setTimeout(() => releaseKeyVisual(midi), 220);
+    if (!micActive || !micAnalyser || !audioCtx || !micFreqBuf) return;
+    micAnalyser.getFloatFrequencyData(micFreqBuf);
+    const binHz = audioCtx.sampleRate / micAnalyser.fftSize;
+    const sens = SENS_LEVELS[sensIdx];
+    const now = performance.now();
+
+    let bestMidi = -1;
+    let bestOnsetMidi = -1;
+    let bestScore = 0;
+    let bestOnset = 0;
+    let avgEnergy = 0;
+    const scores = new Float32Array(128);
+
+    for (let m = MIC_MIN; m <= MIC_MAX; m++) {
+      const f0 = midiToFreq(m);
+      const h1 = peakLinearAround(micFreqBuf, f0, binHz, sens.dbFloor);
+      const h2 = peakLinearAround(micFreqBuf, f0 * 2, binHz, sens.dbFloor);
+      const h3 = peakLinearAround(micFreqBuf, f0 * 3, binHz, sens.dbFloor);
+      // Require fundamental presence (prevents sub-octave/octave false triggers)
+      // plus 2nd & 3rd harmonics which make Kawai E4/G4 lock on reliably
+      const sc = h1 > 0.005 ? (h1 * 1.0 + h2 * 0.65 + h3 * 0.35) : 0;
+      scores[m] = sc;
+      avgEnergy += sc;
+    }
+    avgEnergy /= (MIC_MAX - MIC_MIN + 1);
+    micNoiseFloor = micNoiseFloor * 0.94 + avgEnergy * 0.06;
+    const thresh = Math.max(sens.minScore, micNoiseFloor * 3.2);
+
+    // Suppress octave-below ghosting (if m+12 is strong, penalize m slightly)
+    for (let m = MIC_MIN; m <= MIC_MAX; m++) {
+      let sc = scores[m];
+      if (m + 12 <= MIC_MAX && scores[m + 12] > sc * 1.15) sc *= 0.45;
+      if (m - 12 >= MIC_MIN && scores[m - 12] > sc * 1.8) sc *= 0.55;
+
+      const prev = micPrevScore[m];
+      const delta = sc - prev;
+      // Exponential envelope follower (fast attack detection, smooth decay)
+      micPrevScore[m] = prev * 0.72 + sc * 0.28;
+
+      if (sc > thresh) {
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestMidi = m;
+        }
+        // Sharp onset spike (catches newly pressed notes even while previous note rings!)
+        if (delta > thresh * 0.42 && sc > prev * sens.onsetRatio && delta > bestOnset) {
+          bestOnset = delta;
+          bestOnsetMidi = m;
         }
       }
-    } else {
-      micStableCount = 0;
-      micLastMidi = -1;
+    }
+
+    // In Wait Mode, also check if the exact expected note had a clean onset (handles ringing sustain!)
+    let chosenMidi = bestOnsetMidi > 0 ? bestOnsetMidi : -1;
+    if (chosenMidi < 0 && playing && track && waitMode) {
+      const nextPending = track.notes.find((n) => n.state === 'pending');
+      if (nextPending && nextPending.time - songTime <= 0.55) {
+        const tm = nextPending.midi;
+        const sc = scores[tm];
+        if (sc > thresh * 0.85 && sc > micPrevScore[tm] * 1.18) {
+          chosenMidi = tm;
+        }
+      }
+    }
+    // Fallback to strongest steady note if silence just ended
+    if (chosenMidi < 0 && bestMidi > 0 && bestScore > thresh * 1.4 && (now - micLastHitMs[bestMidi] > 420)) {
+      chosenMidi = bestMidi;
+    }
+
+    if (chosenMidi > 0 && now - micLastHitMs[chosenMidi] > 180) {
+      micLastHitMs[chosenMidi] = now;
+      triggerNoteInput(chosenMidi, 'mic');
+      setTimeout(() => releaseKeyVisual(chosenMidi), 220);
     }
   }
 
@@ -1181,6 +1230,10 @@
 
   micBtn.addEventListener('click', () => toggleMic(false));
   midiBtn.addEventListener('click', () => connectMIDI());
+  if (sensBtn) sensBtn.addEventListener('click', () => {
+    sensIdx = (sensIdx + 1) % SENS_LEVELS.length;
+    sensBtn.textContent = SENS_LEVELS[sensIdx].label;
+  });
 
   function startPlaying() {
     ensureAudio();
