@@ -1212,7 +1212,7 @@
     root.scale.setScalar(scale);
     scene.add(root);
 
-    return { root, kind: 'robot', torsoGroup, headGroup, eyeL, eyeR, antOrb, armL, armR, legL, legR, blinkTimer: 1.5 + Math.random() * 2.5 };
+    return { root, kind: 'robot', torsoGroup, headGroup, torso, chestPlate, coreLight, headShell, earMat, visor, eyeMat, eyeL, eyeR, antStem, antOrb, armL, armR, armMat, handMat, legL, legR, legMat, footMat, blinkTimer: 1.5 + Math.random() * 2.5 };
   }
 
   function createForkliftModel() {
@@ -15949,12 +15949,14 @@
     const mageRes  = [1.0, 1.18, 1.43, 2.00, 3.30][mageTier] || 1.0;
     const dwarfCash= [1.0, 1.25, 1.65, 2.30, 3.60][dwarfTier] || 1.0;
 
+    const ch = (typeof getActiveCharacterDef === 'function') ? getActiveCharacterDef() : null;
+    const cp = (ch && ch.perk) ? ch.perk : {};
     return {
-      speedMult:   loySpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * todLoy,
-      faultResist: mageRes  * (1 + (slopState.enchants.unbreaking || 0) * 0.12),
-      cashMult:    dwarfCash* (1 + (slopState.enchants.fortune    || 0) * 0.15) * todDwarf,
-      xpMult:      mageXp   * (1 + (slopState.enchants.looting    || 0) * 0.16) * todMage,
-      walkMult:    1 + (slopState.enchants.swift || 0) * 0.06,
+      speedMult:   loySpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * todLoy * (cp.speedMult || 1),
+      faultResist: mageRes  * (1 + (slopState.enchants.unbreaking || 0) * 0.12) * (cp.faultResist || 1),
+      cashMult:    dwarfCash* (1 + (slopState.enchants.fortune    || 0) * 0.15) * todDwarf * (cp.cashMult || 1),
+      xpMult:      mageXp   * (1 + (slopState.enchants.looting    || 0) * 0.16) * todMage * (cp.xpMult || 1),
+      walkMult:    (1 + (slopState.enchants.swift || 0) * 0.06) * (cp.walkMult || 1),
     };
   }
 
@@ -16136,14 +16138,337 @@
   if (slopBackdrop) {
     slopBackdrop.addEventListener('click', (e) => { if (e.target === slopBackdrop) slopBackdrop.classList.remove('open'); });
   }
-  if (tabSlopWesnoth && tabSlopEnchant) {
-    tabSlopWesnoth.addEventListener('click', () => {
-      slopWesnothBody.hidden = false; slopEnchantBody.hidden = true;
-      tabSlopWesnoth.classList.add('accent'); tabSlopEnchant.classList.remove('accent');
+  // =========================================================================
+  // PLAYABLE 3D CHARACTER SELECTOR (Persisted in localStorage)
+  // =========================================================================
+  const CHAR_STORAGE_KEY = 'bit_factory_character_v1';
+  const PLAYABLE_CHARACTERS = [
+    {
+      id: 'bot',
+      name: '🤖 Classic Bit-Bot',
+      tag: 'Factory Standard',
+      desc: 'The original cobalt-and-cyan Bit Factory worker bot with glowing visor and antenna.',
+      perkLabel: 'Balanced Baseline (×1.00 all stats)',
+      perk: {},
+      colors: { body: 0x3b82f6, trim: 0x1d4ed8, head: 0xf8fafc, visor: 0x0f172a, eye: 0x38bdf8, ant: 0xfacc15, arm: 0xe2e8f0, hand: 0x1d4ed8, leg: 0x1e293b, foot: 0x1d4ed8 },
+      showAnt: true, showVisor: true,
+    },
+    {
+      id: 'steve',
+      name: '⛏️ Minecraft Steve-Slop',
+      tag: 'Voxel Miner',
+      desc: 'Cyan tunic, denim legs, blocky hair cap, and a 3D Diamond Pickaxe strapped to the right hand.',
+      perkLabel: '+8% Slop XP Orbs',
+      perk: { xpMult: 1.08 },
+      colors: { body: 0x06b6d4, trim: 0x0891b2, head: 0xe0ac69, visor: 0x1e293b, eye: 0x60a5fa, ant: 0x22d3ee, arm: 0xe0ac69, hand: 0xc68642, leg: 0x1d4ed8, foot: 0x475569 },
+      showAnt: false, showVisor: false,
+    },
+    {
+      id: 'wesnoth',
+      name: '🛡️ Wesnoth Halberdier',
+      tag: 'Loyalist Vanguard',
+      desc: 'Polished steel plate, crested crimson-plume helm, gold-rimmed kite shield, and long polearm halberd.',
+      perkLabel: '+6% Movement Speed',
+      perk: { walkMult: 1.06 },
+      colors: { body: 0xcbd5e1, trim: 0xb91c1c, head: 0x94a3b8, visor: 0x0f172a, eye: 0xfef08a, ant: 0xef4444, arm: 0x94a3b8, hand: 0x64748b, leg: 0x475569, foot: 0x334155 },
+      showAnt: false, showVisor: true,
+    },
+    {
+      id: 'mage',
+      name: '🧙 Alduin-Slop Arch-Mage',
+      tag: 'Arcane Scholar',
+      desc: 'Deep violet wizard robes, gold trim, tall pointy hat, and a glowing cyan arcane crystal staff.',
+      perkLabel: '+10% Fault Resistance',
+      perk: { faultResist: 1.10 },
+      colors: { body: 0x6d28d9, trim: 0xf59e0b, head: 0x1e1b4b, visor: 0x090d16, eye: 0x22d3ee, ant: 0x22d3ee, arm: 0x5b21b6, hand: 0xf59e0b, leg: 0x312e81, foot: 0x4c1d95 },
+      showAnt: false, showVisor: true,
+    },
+    {
+      id: 'dwarf',
+      name: '🪓 Dwarvish Runemaster',
+      tag: 'Knalgan Smith',
+      desc: 'Bronze-iron armor, horned Viking helm, glorious ginger beard, and a glowing cyan rune battle-axe.',
+      perkLabel: '+8% Widget & Shipping Cash',
+      perk: { cashMult: 1.08 },
+      colors: { body: 0x78716c, trim: 0xd97706, head: 0xfdba74, visor: 0x292524, eye: 0x38bdf8, ant: 0xf59e0b, arm: 0x57534e, hand: 0xb45309, leg: 0x44403c, foot: 0x292524 },
+      showAnt: false, showVisor: false,
+    },
+    {
+      id: 'creeper',
+      name: '💥 Netherite Creeper-Golem',
+      tag: 'Enchanted Slop',
+      desc: 'Obsidian-netherite chassis with enchanted purple glint and a blocky lime Creeper face.',
+      perkLabel: '+5% Machine Speed',
+      perk: { speedMult: 1.05 },
+      colors: { body: 0x27272a, trim: 0xa855f7, head: 0x22c55e, visor: 0x052e16, eye: 0x052e16, ant: 0xc084fc, arm: 0x3f3f46, hand: 0xa855f7, leg: 0x18181b, foot: 0x581c87 },
+      showAnt: false, showVisor: false,
+    },
+  ];
+
+  let activeCharacterId = 'bot';
+  try {
+    const savedChar = localStorage.getItem(CHAR_STORAGE_KEY);
+    if (savedChar && PLAYABLE_CHARACTERS.some((c) => c.id === savedChar)) {
+      activeCharacterId = savedChar;
+    }
+  } catch (_) {}
+
+  function getActiveCharacterDef() {
+    return PLAYABLE_CHARACTERS.find((c) => c.id === activeCharacterId) || PLAYABLE_CHARACTERS[0];
+  }
+
+  function clearGroupChildren(grp) {
+    while (grp.children.length > 0) {
+      const child = grp.children[0];
+      grp.remove(child);
+    }
+  }
+
+  function applyPlayerCharacter(charId, persist) {
+    const def = PLAYABLE_CHARACTERS.find((c) => c.id === charId) || PLAYABLE_CHARACTERS[0];
+    activeCharacterId = def.id;
+    if (persist && !skipSaveOnUnload) {
+      try { localStorage.setItem(CHAR_STORAGE_KEY, def.id); } catch (_) {}
+    }
+    const r = player && player.char;
+    if (!r || !r.torsoGroup || !r.headGroup) return;
+
+    const c = def.colors;
+    if (r.torso) r.torso.material.color.setHex(c.body);
+    if (r.chestPlate) r.chestPlate.material.color.setHex(c.trim);
+    if (r.coreLight) { r.coreLight.material.color.setHex(c.eye); r.coreLight.material.emissive.setHex(c.eye); }
+    if (r.headShell) r.headShell.material.color.setHex(c.head);
+    if (r.earMat) r.earMat.color.setHex(c.body);
+    if (r.visor) { r.visor.material.color.setHex(c.visor); r.visor.visible = def.showVisor !== false; }
+    if (r.eyeMat) {
+      r.eyeMat.color.setHex(c.eye);
+      r.eyeMat.emissive.setHex(c.eye);
+      r.eyeMat.emissiveIntensity = def.id === 'creeper' ? 0.0 : 1.0;
+    }
+    if (r.antStem) r.antStem.visible = def.showAnt !== false;
+    if (r.antOrb) {
+      r.antOrb.visible = def.showAnt !== false;
+      r.antOrb.material.color.setHex(c.ant);
+      r.antOrb.material.emissive.setHex(c.ant);
+    }
+    if (r.armMat) r.armMat.color.setHex(c.arm);
+    if (r.handMat) r.handMat.color.setHex(c.hand);
+    if (r.legMat) r.legMat.color.setHex(c.leg);
+    if (r.footMat) r.footMat.color.setHex(c.foot);
+
+    // Ensure dedicated cosmetic attachment groups exist
+    if (!r._charHeadCosm) {
+      r._charHeadCosm = new THREE.Group();
+      r.headGroup.add(r._charHeadCosm);
+    }
+    if (!r._charArmLCosm) {
+      r._charArmLCosm = new THREE.Group();
+      r.armL.add(r._charArmLCosm);
+    }
+    if (!r._charArmRCosm) {
+      r._charArmRCosm = new THREE.Group();
+      r.armR.add(r._charArmRCosm);
+    }
+    clearGroupChildren(r._charHeadCosm);
+    clearGroupChildren(r._charArmLCosm);
+    clearGroupChildren(r._charArmRCosm);
+
+    if (def.id === 'steve') {
+      // Blocky brown hair cap
+      const hair = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.34, 0.92),
+        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 })
+      );
+      hair.position.set(0, 0.3, -0.02);
+      r._charHeadCosm.add(hair);
+      // Diamond Pickaxe in right hand
+      const pick = new THREE.Group();
+      pick.position.set(0.06, -0.42, 0.22);
+      pick.rotation.set(0.4, 0, -0.15);
+      const handle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.95, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 })
+      );
+      handle.position.y = 0.28;
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.66, 0.14, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.2 })
+      );
+      head.position.y = 0.72;
+      pick.add(handle, head);
+      r._charArmRCosm.add(pick);
+    } else if (def.id === 'wesnoth') {
+      // Crested knight helm + crimson plume
+      const crest = new THREE.Mesh(
+        new THREE.BoxGeometry(0.14, 0.38, 0.72),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+      );
+      crest.position.set(0, 0.5, -0.04);
+      r._charHeadCosm.add(crest);
+      // Kite shield on left arm
+      const shield = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.68, 0.52),
+        new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.35, roughness: 0.35 })
+      );
+      shield.position.set(-0.16, -0.24, 0.12);
+      const rim = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.12, 0.56),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 })
+      );
+      rim.position.set(-0.16, -0.04, 0.12);
+      r._charArmLCosm.add(shield, rim);
+      // Long Halberd on right arm
+      const pole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 1.85, 8),
+        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 })
+      );
+      pole.position.set(0.08, 0.15, 0.2);
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.05, 0.44, 0.28),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 })
+      );
+      blade.position.set(0.08, 0.96, 0.3);
+      r._charArmRCosm.add(pole, blade);
+    } else if (def.id === 'mage') {
+      // Pointy Wizard Hat + gold band
+      const brim = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.76, 0.78, 0.07, 16),
+        new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55 })
+      );
+      brim.position.set(0, 0.34, 0);
+      const cone = new THREE.Mesh(
+        new THREE.ConeGeometry(0.46, 0.98, 14),
+        new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.5 })
+      );
+      cone.position.set(0, 0.84, -0.04);
+      cone.rotation.x = -0.14;
+      const band = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.48, 0.1, 14),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.25 })
+      );
+      band.position.set(0, 0.41, 0);
+      r._charHeadCosm.add(brim, cone, band);
+      // Glowing Arcane Staff
+      const staff = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.04, 1.75, 8),
+        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 })
+      );
+      staff.position.set(0.08, 0.12, 0.22);
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.18, 0),
+        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.2 })
+      );
+      orb.position.set(0.08, 1.06, 0.22);
+      r._charArmRCosm.add(staff, orb);
+    } else if (def.id === 'dwarf') {
+      // Horned Steel Helm + Ginger Beard
+      const helm = new THREE.Mesh(
+        new THREE.SphereGeometry(0.49, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.28 })
+      );
+      helm.position.set(0, 0.14, 0);
+      const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+      const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 8), hornMat);
+      hornL.position.set(-0.5, 0.34, 0); hornL.rotation.z = 0.85;
+      const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 8), hornMat);
+      hornR.position.set(0.5, 0.34, 0); hornR.rotation.z = -0.85;
+      const beard = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.44, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 })
+      );
+      beard.position.set(0, -0.34, 0.36);
+      r._charHeadCosm.add(helm, hornL, hornR, beard);
+      // Glowing Rune Battle-Axe
+      const haft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 1.35, 8),
+        new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.6 })
+      );
+      haft.position.set(0.08, 0.02, 0.22);
+      const axeHead = new THREE.Mesh(
+        new THREE.BoxGeometry(0.08, 0.46, 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, metalness: 0.7, roughness: 0.2 })
+      );
+      axeHead.position.set(0.08, 0.56, 0.22);
+      r._charArmRCosm.add(haft, axeHead);
+    } else if (def.id === 'creeper') {
+      // Blocky lime Creeper head shell + classic pixel frown
+      const boxHead = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 0.88, 0.92),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 })
+      );
+      const mouthMat = new THREE.MeshBasicMaterial({ color: 0x052e16 });
+      const mouthTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.05), mouthMat);
+      mouthTop.position.set(0, -0.1, 0.47);
+      const mouthBot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.05), mouthMat);
+      mouthBot.position.set(0, -0.22, 0.47);
+      r._charHeadCosm.add(boxHead, mouthTop, mouthBot);
+    }
+  }
+
+  const tabSlopChars = document.getElementById('tab-slop-chars');
+  const slopCharsBody = document.getElementById('slop-chars-body');
+  const btnCharPick = document.getElementById('btn-char-pick');
+
+  function renderSlopCharsTab() {
+    if (!slopCharsBody) return;
+    slopCharsBody.replaceChildren();
+    PLAYABLE_CHARACTERS.forEach((ch) => {
+      const isSel = ch.id === activeCharacterId;
+      const card = document.createElement('div');
+      card.className = 'slop-char-card' + (isSel ? ' is-selected' : '');
+
+      const head = document.createElement('div');
+      head.className = 'slop-char-head';
+      const nm = document.createElement('span');
+      nm.textContent = ch.name;
+      const badge = document.createElement('span');
+      badge.className = 'slop-char-badge';
+      badge.textContent = isSel ? '✓ EQUIPPED' : ch.tag;
+      head.append(nm, badge);
+
+      const desc = document.createElement('div');
+      desc.className = 'slop-char-desc';
+      desc.textContent = ch.desc;
+
+      const perk = document.createElement('div');
+      perk.className = 'slop-char-perk';
+      perk.textContent = `Slop Passive: ${ch.perkLabel}`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isSel ? 'hud-btn shop-btn' : 'hud-btn accent';
+      btn.textContent = isSel ? '✓ Active Character' : `Equip ${ch.name}`;
+      btn.disabled = isSel;
+      btn.addEventListener('click', () => {
+        applyPlayerCharacter(ch.id, true);
+        sfxUnlock();
+        renderSlopTreeModal();
+        renderSlopCharsTab();
+      });
+
+      card.append(head, desc, perk, btn);
+      slopCharsBody.appendChild(card);
     });
-    tabSlopEnchant.addEventListener('click', () => {
-      slopWesnothBody.hidden = true; slopEnchantBody.hidden = false;
-      tabSlopEnchant.classList.add('accent'); tabSlopWesnoth.classList.remove('accent');
+  }
+
+  function setSlopTab(which) {
+    if (slopWesnothBody) slopWesnothBody.hidden = (which !== 'wesnoth');
+    if (slopEnchantBody) slopEnchantBody.hidden = (which !== 'enchant');
+    if (slopCharsBody) slopCharsBody.hidden = (which !== 'chars');
+    if (tabSlopWesnoth) tabSlopWesnoth.classList.toggle('accent', which === 'wesnoth');
+    if (tabSlopEnchant) tabSlopEnchant.classList.toggle('accent', which === 'enchant');
+    if (tabSlopChars) tabSlopChars.classList.toggle('accent', which === 'chars');
+    if (which === 'chars') renderSlopCharsTab();
+  }
+
+  if (tabSlopWesnoth) tabSlopWesnoth.addEventListener('click', () => setSlopTab('wesnoth'));
+  if (tabSlopEnchant) tabSlopEnchant.addEventListener('click', () => setSlopTab('enchant'));
+  if (tabSlopChars) tabSlopChars.addEventListener('click', () => setSlopTab('chars'));
+  if (btnCharPick && slopBackdrop) {
+    btnCharPick.addEventListener('click', () => {
+      renderSlopTreeModal();
+      setSlopTab('chars');
+      slopBackdrop.classList.add('open');
     });
   }
   if (btnMineCobble) {
@@ -16151,6 +16476,13 @@
       addSlopXp(1, 'Mine Cobble-Bit');
       sfxPickup(1);
     });
+  }
+
+  // Apply persisted 3D character on startup & expose in debug handle
+  applyPlayerCharacter(activeCharacterId, false);
+  if (window.bitFactoryDebug) {
+    window.bitFactoryDebug.setCharacter = (id) => { applyPlayerCharacter(id, true); return activeCharacterId; };
+    window.bitFactoryDebug.characters = () => PLAYABLE_CHARACTERS.map((c) => c.id);
   }
 
     window._bitFactoryReady = true;
