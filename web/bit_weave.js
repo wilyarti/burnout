@@ -1,115 +1,83 @@
 /* ============================================================================
-   BIT WEAVE — Organic Bitwise Gate Loom (2-Bit → 8-Bit Ramshackle Circuits)
-   ANSI/IEEE Logic Gate Symbols (matching index.html) + Glowing Light I/O Rails
+   BIT WEAVE — Organic Bitwise Gate Loom (4-Wire → 8-Wire Single Live Board)
+   Pure glowing/dull light rails + ANSI/IEEE gates + auto-connect on spawn
    ============================================================================ */
 
 import { recordLevelUnlock, markGameCompleted, getGameCompletion } from './bayes_engine.js?v=20261231.509';
 
-const STORAGE_KEY = 'burnout_bit_weave_cleared_v1';
+const STORAGE_KEY = 'burnout_bit_weave_cleared_v2';
 const $ = (id) => document.getElementById(id);
 
 const GATE_DEFS = [
-  { type: 'AND',  key: '1', sym: '&',   label: 'AND',  sub: 'a & b',     inputs: 2, fn: (a, b) => (a & b) & 1 },
-  { type: 'OR',   key: '2', sym: '|',   label: 'OR',   sub: 'a | b',     inputs: 2, fn: (a, b) => (a | b) & 1 },
-  { type: 'XOR',  key: '3', sym: '^',   label: 'XOR',  sub: 'a ^ b',     inputs: 2, fn: (a, b) => (a ^ b) & 1 },
-  { type: 'NOT',  key: '4', sym: '~',   label: 'NOT',  sub: '!a',        inputs: 1, fn: (a) => (a ^ 1) & 1 },
-  { type: 'NAND', key: '5', sym: '!&',  label: 'NAND', sub: '!(a & b)',  inputs: 2, fn: (a, b) => ((a & b) ^ 1) & 1 },
-  { type: 'NOR',  key: '6', sym: '!|',  label: 'NOR',  sub: '!(a | b)',  inputs: 2, fn: (a, b) => ((a | b) ^ 1) & 1 },
-  { type: 'XNOR', key: '7', sym: '=',   label: 'XNOR', sub: 'a == b',    inputs: 2, fn: (a, b) => ((a ^ b) ^ 1) & 1 },
-  { type: 'MUX',  key: '8', sym: 'MUX', label: 'MUX',  sub: 'S ? B : A', inputs: 3, fn: (a, b, s) => (s ? b : a) & 1 },
+  { type: 'AND',  key: '1', label: 'AND',  sub: 'a & b',     inputs: 2, fn: (a, b) => (a & b) & 1 },
+  { type: 'OR',   key: '2', label: 'OR',   sub: 'a | b',     inputs: 2, fn: (a, b) => (a | b) & 1 },
+  { type: 'XOR',  key: '3', label: 'XOR',  sub: 'a ^ b',     inputs: 2, fn: (a, b) => (a ^ b) & 1 },
+  { type: 'NOT',  key: '4', label: 'NOT',  sub: '!a',        inputs: 1, fn: (a) => (a ^ 1) & 1 },
+  { type: 'NAND', key: '5', label: 'NAND', sub: '!(a & b)',  inputs: 2, fn: (a, b) => ((a & b) ^ 1) & 1 },
+  { type: 'NOR',  key: '6', label: 'NOR',  sub: '!(a | b)',  inputs: 2, fn: (a, b) => ((a | b) ^ 1) & 1 },
+  { type: 'XNOR', key: '7', label: 'XNOR', sub: 'a == b',    inputs: 2, fn: (a, b) => ((a ^ b) ^ 1) & 1 },
+  { type: 'MUX',  key: '8', label: 'MUX',  sub: 'S ? B : A', inputs: 3, fn: (a, b, s) => (s ? b : a) & 1 },
 ];
 
+const ALL_GATES = GATE_DEFS.map((g) => g.type);
 const GATE_MAP = new Map(GATE_DEFS.map((g) => [g.type, g]));
 
-function allBitCombos(n) {
-  const out = [];
-  const total = 1 << n;
-  for (let m = 0; m < total; m++) {
-    const bits = [];
-    for (let i = 0; i < n; i++) bits.push((m >> i) & 1);
-    out.push(bits);
-  }
-  return out;
-}
-
-function fromMasks(n, masks) {
-  return masks.map((m) => {
-    const bits = [];
-    for (let i = 0; i < n; i++) bits.push((m >> i) & 1);
-    return bits;
-  });
-}
-
-// 10 Progressive Levels: 2-bit -> 3-bit -> 4-bit -> 6-bit -> 8-bit
+// 10 Single-Board Levels: 4-Wire -> 5-Wire -> 6-Wire -> 8-Wire
 const LEVELS = [
   {
-    id: 0, name: 'Cross & Flip', bitsTag: '2-Bit', nIn: 2, nOut: 2, par: 1,
-    goal: 'Match the glowing target lights on the right across all 4 cases.',
-    cases: allBitCombos(2),
-    targetFn: (b) => [b[1] ^ 1, b[0]],
+    id: 0, name: '4-Wire First Weave', bitsTag: '4-Wire',
+    inBits: [1, 0, 1, 0], targetBits: [0, 1, 0, 1], par: 4, allowed: ALL_GATES,
+    goal: 'Use all 4 left lights and drive each right light from its own gate.',
   },
   {
-    id: 1, name: 'Half Adder', bitsTag: '2-Bit', nIn: 2, nOut: 2, par: 2,
-    goal: '2-Bit Half Adder: top = Sum (XOR), bottom = Carry (AND).',
-    cases: allBitCombos(2),
-    targetFn: (b) => [b[0] ^ b[1], b[0] & b[1]],
+    id: 1, name: '4-Wire No-NOT', bitsTag: '4-Wire',
+    inBits: [1, 1, 0, 0], targetBits: [0, 0, 1, 1], par: 4,
+    allowed: ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'XNOR', 'MUX'],
+    goal: 'NOT is offline! Invert & weave the 4 lights with 2-input gates.',
   },
   {
-    id: 2, name: 'Majority & Parity', bitsTag: '3-Bit', nIn: 3, nOut: 2, par: 5,
-    goal: 'Top light = Majority (2+ glowing inputs), bottom = Odd Parity.',
-    cases: allBitCombos(3),
-    targetFn: (b) => [(b[0] + b[1] + b[2]) >= 2 ? 1 : 0, b[0] ^ b[1] ^ b[2]],
+    id: 2, name: '4-Wire Spark from Dark', bitsTag: '4-Wire',
+    inBits: [0, 0, 0, 0], targetBits: [1, 0, 1, 0], par: 4,
+    allowed: ['AND', 'OR', 'XOR', 'NAND', 'NOR'],
+    goal: 'All 4 inputs start dark — conjure glowing outputs with NAND/NOR/XOR!',
   },
   {
-    id: 3, name: 'Selector & Bus', bitsTag: '3-Bit', nIn: 3, nOut: 3, par: 3,
-    goal: 'Bottom input selects top two (MUX), middle = OR, bottom = AND.',
-    cases: allBitCombos(3),
-    targetFn: (b) => [b[2] ? b[1] : b[0], b[0] | b[1], b[0] & b[1]],
+    id: 3, name: '5-Wire Signal Sculpt', bitsTag: '5-Wire',
+    inBits: [1, 0, 0, 0, 1], targetBits: [0, 1, 1, 1, 0], par: 5, allowed: ALL_GATES,
+    goal: '5 live wires: sculpt the two outer sparks into a glowing middle cluster.',
   },
   {
-    id: 4, name: 'Nibble Twist', bitsTag: '4-Bit', nIn: 4, nOut: 4, par: 2,
-    goal: '4-Bit twist: mash gates until all 8 test patterns light up green.',
-    cases: fromMasks(4, [0b0000, 0b0001, 0b0010, 0b0101, 0b1010, 0b1100, 0b1110, 0b1111]),
-    targetFn: (b) => [b[3] ^ b[2], b[0], b[1], b[2] ^ 1],
+    id: 4, name: '6-Wire Hex Loom', bitsTag: '6-Wire',
+    inBits: [1, 0, 1, 1, 0, 0], targetBits: [0, 1, 0, 1, 1, 1], par: 6, allowed: ALL_GATES,
+    goal: '6 wires: mash any organic gate tangle to match all 6 target lights.',
   },
   {
-    id: 5, name: '4-Bit Gray Code', bitsTag: '4-Bit', nIn: 4, nOut: 4, par: 3,
-    goal: '4-Bit Gray Code: each lower light XORs adjacent inputs; bottom passes through.',
-    cases: fromMasks(4, [0b0000, 0b0001, 0b0011, 0b0100, 0b0110, 0b1001, 0b1011, 0b1111]),
-    targetFn: (b) => [b[1] ^ b[0], b[2] ^ b[1], b[3] ^ b[2], b[3]],
+    id: 5, name: '6-Wire NAND-XOR Mash', bitsTag: '6-Wire',
+    inBits: [1, 1, 1, 0, 0, 0], targetBits: [1, 0, 1, 0, 1, 0], par: 6,
+    allowed: ['AND', 'XOR', 'NAND', 'NOR', 'MUX'],
+    goal: '6 wires with a tight toolbox: split top/bottom into alternating glow.',
   },
   {
-    id: 6, name: '4-Bit Incrementer (+1)', bitsTag: '4-Bit', nIn: 4, nOut: 4, par: 6,
-    goal: 'Add +1 to the 4-bit input pattern (wrapping 15 → 0).',
-    cases: fromMasks(4, [0b0000, 0b0001, 0b0011, 0b0101, 0b0111, 0b1010, 0b1101, 0b1111]),
-    targetFn: (b) => {
-      const v = ((b[0] | (b[1] << 1) | (b[2] << 2) | (b[3] << 3)) + 1) & 0xF;
-      return [v & 1, (v >> 1) & 1, (v >> 2) & 1, (v >> 3) & 1];
-    },
+    id: 6, name: '8-Wire First Byte', bitsTag: '8-Wire',
+    inBits: [1, 0, 1, 0, 1, 0, 1, 0], targetBits: [0, 1, 0, 1, 0, 1, 0, 1], par: 8, allowed: ALL_GATES,
+    goal: 'Full 8-wire byte! Flip the entire alternating wave across all 8 lanes.',
   },
   {
-    id: 7, name: 'Dual 3-Bit Mixer', bitsTag: '6-Bit', nIn: 6, nOut: 6, par: 6,
-    goal: 'Mix top 3 lights with bottom 3 lights: top 3 outputs = XOR, bottom 3 = AND.',
-    cases: fromMasks(6, [0b000000, 0b001101, 0b101011, 0b111000, 0b010110, 0b110111, 0b100101, 0b111111]),
-    targetFn: (b) => [b[0] ^ b[3], b[1] ^ b[4], b[2] ^ b[5], b[0] & b[3], b[1] & b[4], b[2] & b[5]],
+    id: 7, name: '8-Wire Sparse Spark', bitsTag: '8-Wire',
+    inBits: [1, 0, 0, 0, 0, 0, 0, 1], targetBits: [0, 1, 1, 0, 1, 1, 1, 0], par: 8, allowed: ALL_GATES,
+    goal: 'Only the top & bottom wires glow — spread them into 5 lit targets.',
   },
   {
-    id: 8, name: '8-Bit Nibble Scrambler', bitsTag: '8-Bit', nIn: 8, nOut: 8, par: 5,
-    goal: 'Full 8-bit loom: XOR halves into top 4, pass 0–2 into 4–6, invert 3 into 7.',
-    cases: fromMasks(8, [0x00, 0x0F, 0xF0, 0xAA, 0x55, 0x3C, 0xC9, 0xFF]),
-    targetFn: (b) => [
-      b[0] ^ b[4], b[1] ^ b[5], b[2] ^ b[6], b[3] ^ b[7],
-      b[0], b[1], b[2], b[3] ^ 1,
-    ],
+    id: 8, name: '8-Wire Dark Matter', bitsTag: '8-Wire',
+    inBits: [0, 0, 0, 1, 1, 0, 0, 0], targetBits: [1, 1, 0, 0, 0, 0, 1, 1], par: 8,
+    allowed: ['AND', 'OR', 'XOR', 'NAND', 'NOR', 'XNOR', 'MUX'],
+    goal: 'No NOT gate: push the center glow outward to the top & bottom pairs.',
   },
   {
-    id: 9, name: '8-Bit Byte Weaver (Boss)', bitsTag: '8-Bit', nIn: 8, nOut: 8, par: 7,
-    goal: 'Grand Finale: Full 8-Bit Gray Code weave across all 8 test vectors!',
-    cases: fromMasks(8, [0x00, 0x01, 0x55, 0xAA, 0x33, 0xCC, 0x8F, 0xFF]),
-    targetFn: (b) => [
-      b[1] ^ b[0], b[2] ^ b[1], b[3] ^ b[2], b[4] ^ b[3],
-      b[5] ^ b[4], b[6] ^ b[5], b[7] ^ b[6], b[7],
-    ],
+    id: 9, name: '8-Wire Grand Loom', bitsTag: '8-Wire',
+    inBits: [1, 1, 0, 1, 0, 0, 1, 0], targetBits: [1, 0, 1, 1, 0, 1, 0, 1], par: 8,
+    allowed: ['AND', 'XOR', 'NAND', 'NOR', 'MUX'],
+    goal: 'Grand Finale: 8 wires, curated gates, pure ramshackle mastery!',
   },
 ];
 
@@ -119,44 +87,30 @@ function generateEndlessLevel(round) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  const ops = [
-    (a, b) => a ^ b,
-    (a, b) => a & b,
-    (a, b) => a | b,
-    (a, b) => (a ^ b) ^ 1,
-  ];
-  const rules = [];
-  let par = 0;
+  const inBits = [];
+  const targetBits = [];
+  let diff = 0;
   for (let i = 0; i < 8; i++) {
-    const r = rand();
-    if (r < 0.22) {
-      const src = Math.floor(rand() * 8);
-      rules.push((b) => b[src] ^ 1);
-      par += 1;
-    } else if (r < 0.35) {
-      const src = (i + 1 + Math.floor(rand() * 7)) % 8;
-      rules.push((b) => b[src]);
-    } else {
-      const a = Math.floor(rand() * 8);
-      let bIdx = Math.floor(rand() * 8);
-      if (bIdx === a) bIdx = (a + 1) % 8;
-      const fn = ops[Math.floor(rand() * ops.length)];
-      rules.push((b) => fn(b[a], b[bIdx]));
-      par += 1;
-    }
+    const a = rand() < 0.5 ? 0 : 1;
+    const b = rand() < 0.5 ? 0 : 1;
+    inBits.push(a);
+    targetBits.push(b);
+    if (a !== b) diff++;
   }
-  const masks = [0x00, 0xFF, 0xAA, 0x55];
-  for (let k = 0; k < 4; k++) masks.push(Math.floor(rand() * 256));
+  if (diff < 3) {
+    targetBits[0] ^= 1;
+    targetBits[3] ^= 1;
+    targetBits[6] ^= 1;
+  }
   return {
     id: 100 + round,
-    name: `Endless 8-Bit #${round}`,
-    bitsTag: '8-Bit',
-    nIn: 8,
-    nOut: 8,
-    par: Math.max(4, par),
-    goal: 'Procedural 8-Bit Forge: match every glowing target light across all 8 test cases.',
-    cases: fromMasks(8, masks),
-    targetFn: (b) => rules.map((fn) => fn(b)),
+    name: `Endless 8-Wire #${round}`,
+    bitsTag: '8-Wire',
+    inBits,
+    targetBits,
+    par: 8,
+    allowed: ALL_GATES,
+    goal: 'Procedural 8-Wire Forge: weave all 8 inputs into 8 matching gated outputs.',
   };
 }
 
@@ -172,18 +126,15 @@ const state = {
   muted: false,
 
   nextGateId: 1,
-  gates: [], // { id, type, nx, ny, val } — normalized (0..1) like special.js!
+  gates: [], // { id, type, nx, ny, val }
   wires: [], // { id, from: { kind:'in'|'gate', idx|id }, to: { kind:'out'|'gate', idx|id, port } }
   nextWireId: 1,
   undoStack: [],
 
-  activeCaseIdx: 0,
-  manualMode: false,
-  manualInputs: [],
-  caseResults: [],
-  liveInVals: [],
   liveOutVals: [],
   liveGateVals: new Map(),
+  usedInputs: new Set(),
+  duplicateOutGate: false,
   hasCycle: false,
 
   width: 640,
@@ -197,7 +148,7 @@ const state = {
   hoverGateId: null,
   hoverDeleteGateId: null,
   selectedGateId: null,
-  drag: null, // { mode:'gate', id, offX, offY } | { mode:'wire', fromPort, startX, startY, x, y, moved }
+  drag: null,
   pendingWire: null,
   lastGateTapTs: 0,
   lastGateTapId: -1,
@@ -267,25 +218,27 @@ function doUndo() {
   state.pendingWire = null;
   state.selectedGateId = null;
   playTone(300, 0.06, 'sine', 0.05);
-  evaluateAll(false);
+  evaluateCircuit(false);
 }
 
-// ---------- Layout & Geometry (Responsive Mobile + Desktop) ----------
+// ---------- Layout & Geometry ----------
 function getGateDims(type) {
   const compact = state.width < 520;
   const def = GATE_MAP.get(type);
   const w = compact ? 58 : 66;
-  const h = def && def.inputs === 3 ? (compact ? 48 : 54) : (compact ? 38 : 42);
+  const h = def && def.inputs === 3 ? (compact ? 46 : 52) : (compact ? 36 : 42);
   return { w, h };
 }
 
 function getLayout() {
   const lvl = state.activeLevel;
+  const nIn = lvl.inBits.length;
+  const nOut = lvl.targetBits.length;
   const compact = state.width < 520;
-  const lightR = lvl.nIn >= 8 ? (compact ? 11 : 14) : (compact ? 15 : 18);
-  const padX = compact ? 24 : 36;
-  const padTop = compact ? 26 : 30;
-  const padBot = compact ? 24 : 28;
+  const lightR = nIn >= 8 ? (compact ? 11 : 14) : (nIn >= 6 ? (compact ? 13 : 16) : (compact ? 15 : 18));
+  const padX = compact ? 22 : 36;
+  const padTop = compact ? 20 : 26;
+  const padBot = compact ? 20 : 26;
   const usableH = Math.max(140, state.height - padTop - padBot);
 
   const inCx = padX;
@@ -293,23 +246,23 @@ function getLayout() {
   const inPortX = inCx + lightR + 6;
   const outPortX = outCx - lightR - 6;
 
-  const midStart = inPortX + (compact ? 16 : 26);
-  const midEnd = outPortX - (compact ? 16 : 26);
+  const midStart = inPortX + (compact ? 14 : 26);
+  const midEnd = outPortX - (compact ? 14 : 26);
   const gateW = compact ? 58 : 66;
-  const gateH = compact ? 42 : 46;
+  const gateH = compact ? 40 : 44;
   const spanX = Math.max(20, midEnd - midStart - gateW);
   const spanY = Math.max(20, usableH - gateH);
 
   const inPins = [];
-  const inStep = usableH / lvl.nIn;
-  for (let i = 0; i < lvl.nIn; i++) {
+  const inStep = usableH / nIn;
+  for (let i = 0; i < nIn; i++) {
     const cy = padTop + inStep * (i + 0.5);
     inPins.push({ idx: i, cx: inCx, cy, r: lightR, portX: inPortX, portY: cy });
   }
 
   const outPins = [];
-  const outStep = usableH / lvl.nOut;
-  for (let i = 0; i < lvl.nOut; i++) {
+  const outStep = usableH / nOut;
+  for (let i = 0; i < nOut; i++) {
     const cy = padTop + outStep * (i + 0.5);
     outPins.push({ idx: i, cx: outCx, cy, r: lightR, portX: outPortX, portY: cy });
   }
@@ -375,7 +328,7 @@ function getAllPorts(lay = getLayout()) {
   return ports;
 }
 
-// ---------- ANSI/IEEE Logic Gate Symbol Renderer (from index.html / special.js) ----------
+// ---------- ANSI/IEEE Logic Gate Symbol Renderer (exact index.html / special.js look) ----------
 function drawGateSymbol(type, x, y, w, hh, fill, stroke) {
   const cy = y + hh / 2;
   ctx.save();
@@ -418,7 +371,6 @@ function drawGateSymbol(type, x, y, w, hh, fill, stroke) {
     ctx.fill();
     ctx.stroke();
   } else {
-    // OR / NOR / XOR / XNOR
     const isXor = type === 'XOR' || type === 'XNOR';
     const ox = isXor ? x + 6 : x;
     const gw = isXor ? bw - 6 : bw;
@@ -448,13 +400,19 @@ function drawGateSymbol(type, x, y, w, hh, fill, stroke) {
   ctx.restore();
 }
 
-// ---------- Circuit Simulation ----------
-function simulateOnce(inBits) {
+// ---------- Single-Board Live Evaluation ----------
+function evaluateCircuit(allowWin = true) {
+  const lvl = state.activeLevel;
+  const inBits = lvl.inBits;
+  const targetBits = lvl.targetBits;
+
   const gateVals = new Map();
   for (const g of state.gates) gateVals.set(g.id, 0);
 
   const incoming = new Map();
+  const usedInputs = new Set();
   for (const w of state.wires) {
+    if (w.from.kind === 'in' && w.to.kind === 'gate') usedInputs.add(w.from.idx);
     const k = w.to.kind === 'out' ? `out:${w.to.idx}` : `gate:${w.to.id}:${w.to.port}`;
     incoming.set(k, w.from);
   }
@@ -487,54 +445,45 @@ function simulateOnce(inBits) {
     }
   }
 
-  const hasCycle = changed && state.gates.length > 0;
+  state.hasCycle = changed && state.gates.length > 0;
+  state.usedInputs = usedInputs;
+  state.liveGateVals = gateVals;
+  for (const g of state.gates) g.val = gateVals.get(g.id) || 0;
 
   const outVals = [];
-  for (let i = 0; i < state.activeLevel.nOut; i++) {
+  const outGateIds = new Set();
+  let duplicateOutGate = false;
+  let matchedCount = 0;
+
+  for (let i = 0; i < targetBits.length; i++) {
     const src = incoming.get(`out:${i}`);
-    outVals.push(src ? readSrc(src) : null);
-  }
-
-  return { gateVals, outVals, hasCycle };
-}
-
-function evaluateAll(allowWin = true) {
-  const lvl = state.activeLevel;
-  let anyCycle = false;
-  const results = [];
-
-  for (const cBits of lvl.cases) {
-    const sim = simulateOnce(cBits);
-    if (sim.hasCycle) anyCycle = true;
-    const target = lvl.targetFn(cBits);
-    let pass = true;
-    for (let i = 0; i < lvl.nOut; i++) {
-      if (sim.outVals[i] === null || sim.outVals[i] !== target[i]) {
-        pass = false;
-        break;
-      }
+    if (!src) {
+      outVals.push(null);
+      continue;
     }
-    results.push({ pass, outVals: sim.outVals, targetVals: target, inVals: cBits });
+    const v = readSrc(src);
+    outVals.push(v);
+    if (src.kind === 'gate') {
+      if (outGateIds.has(src.id)) duplicateOutGate = true;
+      outGateIds.add(src.id);
+    }
+    if (v === targetBits[i]) matchedCount++;
   }
 
-  state.caseResults = results;
-  state.hasCycle = anyCycle;
+  state.liveOutVals = outVals;
+  state.duplicateOutGate = duplicateOutGate;
 
-  const displayIn = state.manualMode
-    ? state.manualInputs
-    : lvl.cases[Math.min(state.activeCaseIdx, lvl.cases.length - 1)];
-  const liveSim = simulateOnce(displayIn);
-  state.liveInVals = [...displayIn];
-  state.liveOutVals = liveSim.outVals;
-  state.liveGateVals = liveSim.gateVals;
-  for (const g of state.gates) {
-    g.val = liveSim.gateVals.get(g.id) || 0;
-  }
+  updateHUD(matchedCount);
 
-  updateHUD();
-
-  const passCount = results.filter((r) => r.pass).length;
-  if (allowWin && !state.won && !anyCycle && passCount === results.length && results.length > 0) {
+  if (allowWin && !state.won && !state.hasCycle && matchedCount === targetBits.length) {
+    if (usedInputs.size < inBits.length) {
+      showToast(`Wire all ${inBits.length} left lights into your gates (${usedInputs.size}/${inBits.length} used)`);
+      return;
+    }
+    if (duplicateOutGate) {
+      showToast('Each right light needs its own gate (no single-gate spam)');
+      return;
+    }
     triggerWin();
   }
 }
@@ -546,11 +495,11 @@ function triggerWin() {
   const nWires = state.wires.length;
 
   let styleRank = '⚡ Minimalist Architect';
-  if (nGates > lvl.par + 7) styleRank = '🍝 Glorious Ramshackle';
-  else if (nGates > lvl.par + 3) styleRank = '🧬 Organic Weaver';
+  if (nGates > lvl.par + 6) styleRank = '🍝 Glorious Ramshackle';
+  else if (nGates > lvl.par + 2) styleRank = '🧬 Organic Weaver';
   else if (nGates > lvl.par) styleRank = '🔧 Pragmatic Tinkerer';
 
-  const bonus = 500 + lvl.nOut * 120 + Math.max(0, (lvl.par + 4 - nGates) * 40);
+  const bonus = 500 + lvl.targetBits.length * 100 + Math.max(0, (lvl.par + 4 - nGates) * 35);
   state.score += bonus;
 
   const { outPins } = getLayout();
@@ -576,26 +525,25 @@ function triggerWin() {
   }
 
   $('bw-win-kicker').textContent = state.endlessMode
-    ? `ENDLESS ROUND #${state.endlessRound} CLEARED`
+    ? `ENDLESS #${state.endlessRound} CLEARED`
     : `LEVEL ${lvl.id + 1}/${LEVELS.length} CLEARED`;
-  $('bw-win-title').textContent = `🧬 ${lvl.name} — All ${lvl.cases.length} Tests Green!`;
-  $('bw-win-desc').textContent = `Your ${nGates}-gate organic contraption passed every light pattern (+${bonus} pts).${badgeLine}`;
+  $('bw-win-title').textContent = `🧬 ${lvl.name} — All ${lvl.targetBits.length} Lights Matched!`;
+  $('bw-win-desc').textContent = `Your ${nGates}-gate organic contraption nailed the pattern (+${bonus} pts).${badgeLine}`;
   $('bw-win-style').textContent = styleRank;
   $('bw-win-gates').textContent = `${nGates} (par ${lvl.par})`;
   $('bw-win-wires').textContent = String(nWires);
   $('bw-btn-next').textContent = state.endlessMode
     ? `Endless #${state.endlessRound + 1} →`
-    : (lvl.id + 1 < LEVELS.length ? 'Next Level →' : '∞ Enter Endless 8-Bit');
+    : (lvl.id + 1 < LEVELS.length ? 'Next Level →' : '∞ Enter Endless 8-Wire');
 
-  updateHUD();
+  updateHUD(lvl.targetBits.length);
   $('bw-win-modal').hidden = false;
 }
 
 // ---------- HUD & Modals ----------
-function updateHUD() {
+function updateHUD(matchedCount = 0) {
   const lvl = state.activeLevel;
-  const passCount = state.caseResults.filter((r) => r.pass).length;
-  $('bw-pass-stat').textContent = `${passCount} / ${lvl.cases.length}`;
+  $('bw-pass-stat').textContent = `${matchedCount} / ${lvl.targetBits.length}`;
   $('bw-gate-count').textContent = String(state.gates.length);
   $('bw-wire-count').textContent = String(state.wires.length);
   $('bw-score').textContent = String(state.score);
@@ -605,29 +553,16 @@ function updateHUD() {
   $('bw-trophy-pill').textContent = comp
     ? `🏆 ${state.clearedLevels.size}/${LEVELS.length} · ${comp.code}`
     : `🏆 ${state.clearedLevels.size}/${LEVELS.length}`;
+}
 
-  const strip = $('bw-tests-strip');
-  strip.textContent = '';
-  state.caseResults.forEach((res, idx) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = `bw-test-pill ${res.pass ? 'pass' : 'fail'}${!state.manualMode && state.activeCaseIdx === idx ? ' active' : ''}`;
-    btn.textContent = `T${idx + 1} ${res.pass ? '✓' : '✗'}`;
-    btn.addEventListener('click', () => {
-      state.manualMode = false;
-      state.activeCaseIdx = idx;
-      playTone(460, 0.05, 'sine', 0.05);
-      evaluateAll(false);
-    });
-    strip.appendChild(btn);
+function updatePaletteAvailability() {
+  const allowed = new Set(state.activeLevel.allowed || ALL_GATES);
+  const btns = $('bw-palette').querySelectorAll('.bw-gate-btn');
+  btns.forEach((b) => {
+    const ok = allowed.has(b.dataset.type);
+    b.disabled = !ok;
+    b.classList.toggle('is-locked', !ok);
   });
-
-  if (state.manualMode) {
-    const poke = document.createElement('span');
-    poke.className = 'bw-test-pill active';
-    poke.textContent = 'POKE';
-    strip.appendChild(poke);
-  }
 }
 
 function loadLevel(idx, isEndless = false) {
@@ -644,18 +579,16 @@ function loadLevel(idx, isEndless = false) {
   state.drag = null;
   state.selectedGateId = null;
   state.won = false;
-  state.activeCaseIdx = 0;
-  state.manualMode = false;
-  state.manualInputs = new Array(lvl.nIn).fill(0);
 
   $('bw-level-badge').textContent = isEndless
     ? `∞ ${lvl.name}`
-    : `LVL ${lvl.id + 1}/${LEVELS.length} · ${lvl.name} (${lvl.bitsTag})`;
+    : `LVL ${lvl.id + 1}/${LEVELS.length} · ${lvl.name}`;
   $('bw-goal-text').textContent = lvl.goal;
   $('bw-win-modal').hidden = true;
   $('bw-levels-modal').hidden = true;
 
-  evaluateAll(false);
+  updatePaletteAvailability();
+  evaluateCircuit(false);
 }
 
 function openLevelsModal() {
@@ -680,7 +613,7 @@ function openLevelsModal() {
 
     const meta = document.createElement('div');
     meta.className = 'bw-lvl-meta';
-    meta.textContent = `${lvl.nIn} in → ${lvl.nOut} out · ${lvl.cases.length} tests`;
+    meta.textContent = `${lvl.inBits.length} lights → ${lvl.targetBits.length} lights`;
 
     btn.append(top, nm, meta);
     btn.addEventListener('click', () => loadLevel(lvl.id, false));
@@ -689,7 +622,7 @@ function openLevelsModal() {
   $('bw-levels-modal').hidden = false;
 }
 
-// ---------- Gate Spawn + Auto-Connect (just like index.html / special.js!) ----------
+// ---------- Gate Spawn + Auto-Connect ----------
 function setWireDirect(fromRef, toRef) {
   state.wires = state.wires.filter((w) => {
     if (toRef.kind === 'out') return !(w.to.kind === 'out' && w.to.idx === toRef.idx);
@@ -701,58 +634,58 @@ function setWireDirect(fromRef, toRef) {
 function spawnGate(type) {
   const def = GATE_MAP.get(type);
   if (!def) return;
+  if (state.activeLevel.allowed && !state.activeLevel.allowed.includes(type)) {
+    showToast(`${type} is locked on this level`);
+    return;
+  }
   pushUndo();
 
   const lvl = state.activeLevel;
+  const nIn = lvl.inBits.length;
+  const nOut = lvl.targetBits.length;
   const idx = state.gates.length;
 
-  // Clean left-to-right tree placement (matching special.js presetPos)
-  const presetPos = [
-    [0.20, 0.20],
-    [0.20, 0.74],
-    [0.54, 0.47],
-    [0.54, 0.18],
-    [0.54, 0.76],
-    [0.84, 0.47],
-    [0.84, 0.18],
-    [0.84, 0.76],
-  ];
-  const [nx, ny] = presetPos[idx] || [
-    Math.min(0.88, 0.18 + ((Math.floor(idx / 4) * 0.26) % 0.72)),
-    [0.14, 0.38, 0.62, 0.86][idx % 4],
-  ];
+  // Distribute cleanly across vertical lanes matching the wires
+  const lane = idx % nOut;
+  const col = Math.floor(idx / nOut);
+  const nx = Math.min(0.88, 0.24 + col * 0.30 + (lane % 2) * 0.10);
+  const ny = nOut <= 1 ? 0.5 : (lane + 0.5) / nOut;
 
   const gate = { id: state.nextGateId++, type, nx, ny, val: 0 };
   const prevGates = [...state.gates];
   state.gates.push(gate);
   state.selectedGateId = gate.id;
 
-  // Auto-connect inputs like index.html's gates module:
-  // Early gates pull from input lights; later gates chain from previous gates!
-  const nIn = lvl.nIn;
-  const pickAutoSources = () => {
-    if (prevGates.length >= 2 && idx >= Math.min(2, Math.ceil(nIn / 2))) {
-      // Chain from the two most recent gates
-      const gA = prevGates[prevGates.length - 2];
-      const gB = prevGates[prevGates.length - 1];
-      if (def.inputs === 1) return [{ kind: 'gate', id: gB.id }];
-      if (def.inputs === 2) return [{ kind: 'gate', id: gA.id }, { kind: 'gate', id: gB.id }];
-      return [{ kind: 'gate', id: gA.id }, { kind: 'gate', id: gB.id }, { kind: 'in', idx: nIn - 1 }];
+  // Auto-connect inputs: prioritize unwired input lights first, then cascade from existing gates!
+  const wiredIns = new Set(state.wires.filter((w) => w.from.kind === 'in').map((w) => w.from.idx));
+  const pickInput = (fallbackIdx) => {
+    for (let i = 0; i < nIn; i++) {
+      if (!wiredIns.has(i)) {
+        wiredIns.add(i);
+        return { kind: 'in', idx: i };
+      }
     }
-    const base = (idx * 2) % nIn;
-    if (def.inputs === 1) return [{ kind: 'in', idx: idx % nIn }];
-    if (def.inputs === 2) return [{ kind: 'in', idx: base }, { kind: 'in', idx: (base + 1) % nIn }];
-    return [{ kind: 'in', idx: 0 }, { kind: 'in', idx: Math.min(1, nIn - 1) }, { kind: 'in', idx: Math.min(2, nIn - 1) }];
+    return { kind: 'in', idx: fallbackIdx % nIn };
   };
 
-  const srcs = pickAutoSources();
-  srcs.forEach((srcRef, pIdx) => {
-    setWireDirect(srcRef, { kind: 'gate', id: gate.id, port: pIdx });
-  });
+  if (def.inputs === 1) {
+    setWireDirect(pickInput(idx), { kind: 'gate', id: gate.id, port: 0 });
+  } else if (def.inputs === 2) {
+    const s0 = pickInput(idx);
+    const s1 = (prevGates.length > 0 && idx >= nIn)
+      ? { kind: 'gate', id: prevGates[prevGates.length - 1].id }
+      : pickInput(idx + 1);
+    setWireDirect(s0, { kind: 'gate', id: gate.id, port: 0 });
+    setWireDirect(s1, { kind: 'gate', id: gate.id, port: 1 });
+  } else {
+    setWireDirect(pickInput(idx), { kind: 'gate', id: gate.id, port: 0 });
+    setWireDirect(pickInput(idx + 1), { kind: 'gate', id: gate.id, port: 1 });
+    setWireDirect(pickInput(idx + 2), { kind: 'gate', id: gate.id, port: 2 });
+  }
 
-  // Auto-connect output to the first unwired Output Light on the right!
+  // Auto-connect output to the first unwired output light!
   const wiredOuts = new Set(state.wires.filter((w) => w.to.kind === 'out').map((w) => w.to.idx));
-  for (let oi = 0; oi < lvl.nOut; oi++) {
+  for (let oi = 0; oi < nOut; oi++) {
     if (!wiredOuts.has(oi)) {
       setWireDirect({ kind: 'gate', id: gate.id }, { kind: 'out', idx: oi });
       break;
@@ -762,7 +695,7 @@ function spawnGate(type) {
   const gr = getGateRect(gate);
   spawnSparks(gr.x + gr.w / 2, gr.cy, '#4ade80', 10);
   playTone(440, 0.06, 'triangle', 0.07);
-  evaluateAll(true);
+  evaluateCircuit(true);
 }
 
 function deleteGate(gateId) {
@@ -779,10 +712,15 @@ function deleteGate(gateId) {
   if (state.selectedGateId === gateId) state.selectedGateId = null;
   spawnSparks(gr.x + gr.w / 2, gr.cy, '#f87171', 10);
   playTone(220, 0.07, 'sawtooth', 0.05);
-  evaluateAll(false);
+  evaluateCircuit(false);
 }
 
 function connectPorts(srcPort, dstPort) {
+  if (srcPort.kind === 'in' && dstPort.kind === 'out') {
+    showToast('Route through at least one gate!');
+    playTone(180, 0.09, 'sawtooth', 0.06);
+    return;
+  }
   if (srcPort.kind === 'gate' && dstPort.kind === 'gate' && srcPort.id === dstPort.id) {
     showToast('Cannot wire a gate directly to itself');
     return;
@@ -798,7 +736,7 @@ function connectPorts(srcPort, dstPort) {
   setWireDirect(fromRef, toRef);
   spawnSparks(dstPort.x, dstPort.y, '#4ade80', 9);
   playTone(580, 0.07, 'triangle', 0.08);
-  evaluateAll(true);
+  evaluateCircuit(true);
 }
 
 function deleteWire(wireId) {
@@ -807,7 +745,7 @@ function deleteWire(wireId) {
   pushUndo();
   state.wires.splice(idx, 1);
   playTone(260, 0.06, 'sine', 0.06);
-  evaluateAll(false);
+  evaluateCircuit(false);
 }
 
 function spawnSparks(x, y, color, count = 10) {
@@ -846,14 +784,6 @@ function hitTestGate(x, y) {
     }
   }
   return null;
-}
-
-function hitTestInLight(x, y) {
-  const { inPins } = getLayout();
-  for (const p of inPins) {
-    if (Math.hypot(x - p.cx, y - p.cy) <= p.r + 8) return p.idx;
-  }
-  return -1;
 }
 
 function wireBezierPts(p0, p1) {
@@ -895,7 +825,7 @@ function hitTestWire(x, y) {
   return bestId;
 }
 
-// ---------- Pointer & Keyboard Events (PointerCapture for effortless mobile dragging!) ----------
+// ---------- Pointer & Keyboard Events ----------
 function getCanvasPos(e) {
   const rect = canvas.getBoundingClientRect();
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
@@ -907,14 +837,12 @@ function onPointerDown(e) {
   state.mouseX = x;
   state.mouseY = y;
 
-  // 1. Delete '×' badge on hovered/selected gate
   const hitG = hitTestGate(x, y);
   if (hitG && hitG.onDelete && (state.hoverGateId === hitG.gate.id || state.selectedGateId === hitG.gate.id)) {
     deleteGate(hitG.gate.id);
     return;
   }
 
-  // 2. Ports (drag-to-wire OR tap-to-wire)
   const port = hitTestPort(x, y, 20);
   if (port) {
     if (state.pendingWire && state.pendingWire.role !== port.role) {
@@ -931,7 +859,6 @@ function onPointerDown(e) {
     return;
   }
 
-  // 3. Gate body (smooth drag OR double-tap to delete)
   if (hitG) {
     const now = performance.now();
     if (state.lastGateTapId === hitG.gate.id && (now - state.lastGateTapTs) < 340) {
@@ -944,7 +871,6 @@ function onPointerDown(e) {
     state.pendingWire = null;
     state.selectedGateId = hitG.gate.id;
 
-    // Bring gate to top z-order
     const idx = state.gates.indexOf(hitG.gate);
     if (idx !== -1) {
       state.gates.splice(idx, 1);
@@ -957,21 +883,6 @@ function onPointerDown(e) {
     return;
   }
 
-  // 4. Input light orb on left rail (tap to poke 0/1)
-  const inIdx = hitTestInLight(x, y);
-  if (inIdx !== -1) {
-    state.pendingWire = null;
-    if (!state.manualMode) {
-      state.manualMode = true;
-      state.manualInputs = [...state.liveInVals];
-    }
-    state.manualInputs[inIdx] ^= 1;
-    playTone(state.manualInputs[inIdx] ? 640 : 360, 0.05, 'triangle', 0.06);
-    evaluateAll(false);
-    return;
-  }
-
-  // 5. Cancel pending wire or snip wire
   if (state.pendingWire) {
     state.pendingWire = null;
     return;
@@ -1019,9 +930,8 @@ function onPointerMove(e) {
   state.hoverWireId = (!state.hoverPort && !hitG && !state.pendingWire) ? hitTestWire(x, y) : null;
 
   if (state.hoverPort) canvas.style.cursor = 'crosshair';
-  else if (state.hoverDeleteGateId) canvas.style.cursor = 'pointer';
+  else if (state.hoverDeleteGateId || state.hoverWireId) canvas.style.cursor = 'pointer';
   else if (state.hoverGateId) canvas.style.cursor = 'grab';
-  else if (state.hoverWireId || hitTestInLight(x, y) !== -1) canvas.style.cursor = 'pointer';
   else canvas.style.cursor = 'default';
 }
 
@@ -1043,7 +953,6 @@ function onPointerUp(e) {
       return;
     }
     if (!drag.moved) {
-      // Tap-to-connect toggle
       state.pendingWire = (state.pendingWire && samePort(state.pendingWire, drag.fromPort))
         ? null
         : drag.fromPort;
@@ -1057,10 +966,7 @@ function onContextMenu(e) {
   state.pendingWire = null;
 
   const hitG = hitTestGate(x, y);
-  if (hitG) {
-    deleteGate(hitG.gate.id);
-    return;
-  }
+  if (hitG) { deleteGate(hitG.gate.id); return; }
   const wId = hitTestWire(x, y);
   if (wId !== null) deleteWire(wId);
 }
@@ -1070,7 +976,7 @@ function samePort(a, b) {
   return a.role === b.role && a.kind === b.kind && a.idx === b.idx && a.id === b.id && a.port === b.port;
 }
 
-// ---------- Rendering (Exact index.html Gate Aesthetics + Pure Light Orbs) ----------
+// ---------- Rendering ----------
 function drawLightOrb(cx, cy, r, isLit, colorHex, glowRgba) {
   ctx.save();
   if (isLit) {
@@ -1083,7 +989,6 @@ function drawLightOrb(cx, cy, r, isLit, colorHex, glowRgba) {
     ctx.fill();
   }
 
-  // Lamp body
   const orb = ctx.createRadialGradient(cx - r * 0.28, cy - r * 0.28, r * 0.1, cx, cy, r);
   if (isLit) {
     orb.addColorStop(0, '#ecfdf5');
@@ -1109,7 +1014,6 @@ function render(now) {
   state.animTime = now * 0.001;
   ctx.clearRect(0, 0, state.width, state.height);
 
-  // Clean schematic dot grid (matching special.js)
   ctx.fillStyle = '#1b2333';
   for (let gx = 16; gx < state.width; gx += 20) {
     for (let gy = 16; gy < state.height; gy += 20) {
@@ -1118,19 +1022,20 @@ function render(now) {
   }
 
   const lay = getLayout();
+  const lvl = state.activeLevel;
   const sigHi = '#4ade80';
   const sigLo = '#64748b';
   const gateBg = '#1b2436';
   const gateBd = '#475569';
   const accent = '#38bdf8';
 
-  // 1. Wires (smooth organic Bezier cables, glowing green on 1, slate on 0)
+  // 1. Wires
   for (const w of state.wires) {
     const p0 = getPortCoords(w.from, 'src', lay);
     const p1 = getPortCoords(w.to, 'dst', lay);
     if (!p0 || !p1) continue;
     const val = w.from.kind === 'in'
-      ? (state.liveInVals[w.from.idx] ? 1 : 0)
+      ? (lvl.inBits[w.from.idx] ? 1 : 0)
       : (state.liveGateVals.get(w.from.id) ? 1 : 0);
     const hovered = state.hoverWireId === w.id;
     const b = wireBezierPts(p0, p1);
@@ -1169,7 +1074,7 @@ function render(now) {
     ctx.restore();
   }
 
-  // Active drag/pending wire preview
+  // Active wire preview
   const activeFrom = state.drag?.mode === 'wire' ? state.drag.fromPort : state.pendingWire;
   if (activeFrom) {
     const endPt = state.snapPort
@@ -1189,10 +1094,10 @@ function render(now) {
     ctx.restore();
   }
 
-  // 2. Left Rail: Pure Input Lights (Glowing = 1, Dull = 0, zero text!)
+  // 2. Left Rail: Pure Input Lights (Glowing = 1, Dull = 0)
   for (const p of lay.inPins) {
-    const val = state.liveInVals[p.idx] ? 1 : 0;
-    // Short stem from light to port
+    const val = lvl.inBits[p.idx] ? 1 : 0;
+    const used = state.usedInputs.has(p.idx);
     ctx.strokeStyle = val ? sigHi : sigLo;
     ctx.lineWidth = val ? 2.4 : 1.6;
     ctx.beginPath();
@@ -1201,20 +1106,25 @@ function render(now) {
     ctx.stroke();
 
     drawLightOrb(p.cx, p.cy, p.r, val === 1, '#4ade80', 'rgba(74, 222, 128, 0.52)');
+    if (!used) {
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(p.cx, p.cy, p.r + 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     drawPortDot(p.portX, p.portY, val === 1, isPortHighlighted('src', 'in', p.idx));
   }
 
   // 3. Right Rail: Pure Target Output Lights (Zero text!)
-  // Outer ring = target state (glowing amber/cyan halo if target wants 1, dark ring if target wants 0)
-  // Inner orb = live incoming signal (glowing green if 1, dull if 0)
-  // Outer status arc = bright emerald when matched, soft red pulse when mismatched
-  const targetVals = state.activeLevel.targetFn(state.liveInVals);
   for (const p of lay.outPins) {
     const cur = state.liveOutVals[p.idx];
-    const tgt = targetVals[p.idx];
+    const tgt = lvl.targetBits[p.idx];
     const matched = cur !== null && cur === tgt;
 
-    // Short stem from port to light
     ctx.strokeStyle = cur === 1 ? sigHi : sigLo;
     ctx.lineWidth = cur === 1 ? 2.4 : 1.6;
     ctx.beginPath();
@@ -1222,7 +1132,6 @@ function render(now) {
     ctx.lineTo(p.cx - p.r, p.cy);
     ctx.stroke();
 
-    // Target outer ring (shows whether this output WANTS to be lit or dull)
     ctx.save();
     if (tgt === 1) {
       const aura = ctx.createRadialGradient(p.cx, p.cy, p.r * 0.7, p.cx, p.cy, p.r * 2.1);
@@ -1234,22 +1143,17 @@ function render(now) {
       ctx.fill();
     }
 
-    // Inner bulb shows target brightness when matched, or live signal
     const lit = cur === 1;
     drawLightOrb(p.cx, p.cy, p.r * 0.84, lit, '#4ade80', 'rgba(74, 222, 128, 0.5)');
 
-    // Target ring around bulb: bright gold/green when target=1, dark slate when target=0
     ctx.beginPath();
     ctx.arc(p.cx, p.cy, p.r + 3.5, 0, Math.PI * 2);
-    ctx.strokeStyle = matched
-      ? '#4ade80'
-      : (tgt === 1 ? '#facc15' : '#475569');
+    ctx.strokeStyle = matched ? '#4ade80' : (tgt === 1 ? '#facc15' : '#475569');
     ctx.lineWidth = matched ? 2.6 : (tgt === 1 ? 2.6 : 1.6);
     if (!matched && cur === null) ctx.setLineDash([4, 3]);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Small target core dot if target=1 and currently unlit so you can tell at a glance it WANTS glow
     if (tgt === 1 && !lit) {
       ctx.fillStyle = '#facc15';
       ctx.beginPath();
@@ -1261,7 +1165,7 @@ function render(now) {
     drawPortDot(p.portX, p.portY, cur === 1, isPortHighlighted('dst', 'out', p.idx));
   }
 
-  // 4. ANSI/IEEE Logic Gate Symbols (exact index.html look!)
+  // 4. ANSI/IEEE Logic Gate Symbols
   for (const g of state.gates) {
     const gr = getGateRect(g, lay);
     const bit = g.val === 1;
@@ -1272,7 +1176,6 @@ function render(now) {
 
     drawGateSymbol(g.type, gr.x, gr.y, gr.w, gr.h, fill, stroke);
 
-    // Crisp gate label inside symbol (just like special.js)
     ctx.fillStyle = '#e2e8f0';
     ctx.font = '700 11px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
@@ -1285,7 +1188,6 @@ function render(now) {
       : (isXor ? gr.x + gr.w * 0.52 : (hasBub ? gr.x + gr.w * 0.40 : gr.x + gr.w * 0.46));
     ctx.fillText(g.type, textCx, gr.cy);
 
-    // Delete '×' badge on hover/select
     if (isHover || isDragging) {
       ctx.save();
       ctx.fillStyle = '#f87171';
@@ -1300,7 +1202,6 @@ function render(now) {
       ctx.restore();
     }
 
-    // Ports on gate
     for (const inp of gr.inputs) {
       drawPortDot(inp.x, inp.y, false, isPortHighlighted('dst', 'gate', g.id, inp.port));
     }
@@ -1413,7 +1314,7 @@ function init() {
     state.pendingWire = null;
     state.selectedGateId = null;
     playTone(220, 0.08, 'sine', 0.06);
-    evaluateAll(false);
+    evaluateCircuit(false);
   });
   $('bw-btn-mute').addEventListener('click', () => {
     state.muted = !state.muted;

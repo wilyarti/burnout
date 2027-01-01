@@ -506,3 +506,5 @@ html, body {
   .bw-palette { gap: 5px; }
   .bw-gate-btn { min-width: 68px; padding: 6px 8px; }
 }
+
+.bw-gate-btn.is-locked { opacity: 0.3; cursor: not-allowed; pointer-events: none; }
