@@ -35,6 +35,7 @@ export const BPN_GAME = Object.freeze({
   TIMES: 17,
   ABACUS: 18,
   HEX_SLIME: 19,
+  BIT_WEAVE: 20,
 });
 
 export const BPN_OP = Object.freeze({
