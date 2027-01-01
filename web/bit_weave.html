@@ -6,22 +6,22 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
   <link rel="icon" href="data:," />
   <title>BIT WEAVE — Organic Gate Loom</title>
-  <link rel="stylesheet" href="bit_weave.css?v=20261231.510" />
-  <script type="module" src="bit_weave.js?v=20261231.510"></script>
+  <link rel="stylesheet" href="bit_weave.css?v=20261231.511" />
+  <script type="module" src="bit_weave.js?v=20261231.511"></script>
 </head>
 <body>
   <div class="bw-shell">
     <header class="bw-top">
       <div class="bw-top-left">
-        <a class="bw-btn" href="games.html?v=20261231.510">← Games</a>
+        <a class="bw-btn" href="games.html?v=20261231.511">← Games</a>
         <div class="bw-title-block">
           <h1>🧬 BIT WEAVE</h1>
-          <span id="bw-level-badge" class="bw-badge">LVL 1/10 · Cross &amp; Flip (2-Bit)</span>
+          <span id="bw-level-badge" class="bw-badge">LVL 1/10 · 4-Wire First Weave</span>
         </div>
       </div>
 
       <div class="bw-top-stats">
-        <div class="bw-pill bw-pill-pass"><span>TESTS</span><strong id="bw-pass-stat">0 / 4</strong></div>
+        <div class="bw-pill bw-pill-pass"><span>LIGHTS</span><strong id="bw-pass-stat">0 / 4</strong></div>
         <div class="bw-pill bw-pill-gates"><span>GATES</span><strong id="bw-gate-count">0</strong></div>
         <div class="bw-pill bw-pill-wires"><span>WIRES</span><strong id="bw-wire-count">0</strong></div>
         <div class="bw-pill bw-pill-score"><span>SCORE</span><strong id="bw-score">0</strong></div>
@@ -38,11 +38,10 @@
 
     <div class="bw-subbar">
       <div class="bw-goal-wrap">
-        <span id="bw-goal-text" class="bw-goal-text">Wire the left inputs to the right outputs through any organic mash of gates!</span>
-        <span id="bw-cycle-warn" class="bw-cycle-warn" hidden>⚠ Feedback Loop Detected</span>
+        <span id="bw-goal-text" class="bw-goal-text">Mash gates in the middle so the right lights match their target glow!</span>
+        <span id="bw-cycle-warn" class="bw-cycle-warn" hidden>⚠ Feedback Loop</span>
       </div>
-      <div id="bw-tests-strip" class="bw-tests-strip" role="tablist" aria-label="Test Cases"></div>
-      <span id="bw-trophy-pill" class="bw-trophy-pill">🏆 0/10 Cleared</span>
+      <span id="bw-trophy-pill" class="bw-trophy-pill">🏆 0/10</span>
     </div>
 
     <main class="bw-stage-wrap">
@@ -52,8 +51,8 @@
       <!-- Win Modal -->
       <div id="bw-win-modal" class="bw-modal" hidden>
         <div class="bw-modal-card">
-          <div id="bw-win-kicker" class="bw-kicker">ALL TEST CASES PASSED</div>
-          <h2 id="bw-win-title">🧬 Contraption Converged!</h2>
+          <div id="bw-win-kicker" class="bw-kicker">ALL LIGHTS MATCHED</div>
+          <h2 id="bw-win-title">🧬 Loom Converged!</h2>
           <p id="bw-win-desc" class="bw-modal-desc"></p>
           <div class="bw-win-metrics">
             <div class="bw-metric"><span>BUILD STYLE</span><strong id="bw-win-style">—</strong></div>
@@ -71,12 +70,12 @@
       <div id="bw-levels-modal" class="bw-modal" hidden>
         <div class="bw-modal-card bw-modal-wide">
           <div class="bw-modal-head">
-            <h2>🗺 Bit Weave Looms (2-Bit → 8-Bit + Endless)</h2>
+            <h2>🗺 Bit Weave Looms (4-Wire → 8-Wire + Endless)</h2>
             <button id="bw-btn-close-levels" class="bw-btn" type="button">Close</button>
           </div>
           <div id="bw-level-grid" class="bw-level-grid"></div>
           <div class="bw-modal-acts">
-            <button id="bw-btn-endless" class="bw-btn bw-btn-accent" type="button">∞ Endless 8-Bit Forge</button>
+            <button id="bw-btn-endless" class="bw-btn bw-btn-accent" type="button">∞ Endless 8-Wire Forge</button>
           </div>
         </div>
       </div>
@@ -89,11 +88,9 @@
             <button id="bw-btn-close-help" class="bw-btn" type="button">Close</button>
           </div>
           <ul class="bw-help-list">
-            <li><strong>Organic Circuit Mashing:</strong> Merge the <strong>Input Bits</strong> on the left into the <strong>Target Outputs</strong> on the right using any messy, creative, ramshackle tangle of logic gates you want. There is no single "right" circuit — if it passes every test case, you win!</li>
-            <li><strong>Spawn &amp; Drag Gates:</strong> Click a gate in the bottom dock (or press keys <code>1–8</code>) to drop it onto the loom. Drag any gate anywhere to untangle or reorganize your web.</li>
-            <li><strong>Wire Anything:</strong> Drag from any <strong>output dot</strong> (right side of an <code>IN</code> pin or gate) to any <strong>input dot</strong> (left side of a gate or <code>OUT</code> pin), or click two dots in a row. One output can branch into unlimited wires!</li>
-            <li><strong>Snip &amp; Delete:</strong> Click any wire to snip it. Right-click a gate (or click its <code>×</code> button / press <code>Del</code>) to remove it.</li>
-            <li><strong>Debug Live:</strong> Click any <strong>Test Case pill</strong> (<code>T1</code>, <code>T2</code>…) in the top bar to see live <code>0</code>/<code>1</code> electricity flowing for that exact case, or click any <code>IN</code> pin directly to poke bits manually.</li>
+            <li><strong>Pure Live Lights:</strong> Left lights are your live inputs (<strong>glowing = 1</strong>, <strong>dull = 0</strong>). Right lights are your targets (<strong>gold halo = needs glow</strong>, <strong>dark ring = needs off</strong>, <strong>green ring = matched</strong>).</li>
+            <li><strong>Organic Gate Mashing:</strong> Tap any gate below to spawn &amp; auto-connect it. Drag gates anywhere, drag pin → pin to rewire, click a wire to snip it, or double-tap a gate to delete it.</li>
+            <li><strong>Two Simple Rules:</strong> Wire <strong>every left light</strong> into your gate web, and feed <strong>each right light from its own gate</strong> (no straight input→output bypass or single-gate spam). Any ramshackle solution that lights up all targets wins!</li>
           </ul>
         </div>
       </div>
