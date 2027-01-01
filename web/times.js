@@ -1,4 +1,4 @@
-import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.506';
+import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.507';
 // BURNOUT: TIMES BLITZ — Bayesian Adaptive Times-Table Speed Arcade.
 // Strict CSP compliant (zero innerHTML, zero inline style attributes in HTML).
 // Syncs Beta + BKT + latency weights with Go server (/api/times/state, /api/times/attempt).

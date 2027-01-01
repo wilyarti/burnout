@@ -8,7 +8,7 @@ import {
   bpnEncodeFrame, bpnDecodeFrame, bpnCrc32,
   bpnEncodeBayesWeights, bpnDecodeBayesWeights,
   bpnEncodeGameComplete,
-} from './bpn_proto.js?v=20261231.506';
+} from './bpn_proto.js?v=20261231.507';
 import { saveKey } from './storage.js?v=20261217.120';
 
 export const BAYES_STORAGE_KEY = 'burnout_bayes_v1';
@@ -249,6 +249,20 @@ export const GAME_ENDPOINTS = Object.freeze({
     capstoneName: '🧮 Korean Jusan Grandmaster',
     capstonePerk: 'Unlocks Golden Soroban Seal & Flash Anzan Mastery Badge',
     href: 'abacus.html',
+  },
+  hex_slime: {
+    id: 'hex_slime',
+    bpnId: BPN_GAME.HEX_SLIME,
+    prefix: 'SLIM',
+    title: 'Slime Hex · Physarum Logic Territory',
+    short: 'Slime Hex',
+    stages: 10,
+    targetLevel: 10,
+    endpointDesc: 'Clear all 10/10 Wesnoth-Hex Slime Logic Territory levels.',
+    capstoneSkill: 'cap_hex_slime',
+    capstoneName: '🍄 Physarum Go-Logic Sovereign',
+    capstonePerk: 'Unlocks Bioluminescent Hex Crown & Shortest-Path Badge',
+    href: 'hex_slime.html',
   },
 });
 

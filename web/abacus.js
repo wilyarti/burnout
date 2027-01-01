@@ -1,4 +1,4 @@
-import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.506';
+import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.507';
 /* BURNOUT: JUSAN BLITZ — Korean-Style 1:4 Abacus (주산) & Flash Anzan Trainer.
  * Strict CSP: zero innerHTML, zero inline styles (uses CSS custom prop via setProperty only for bead travel).
  * Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause */

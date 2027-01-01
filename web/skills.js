@@ -5,7 +5,7 @@ import { loadCore } from './core.js?v=20261215.23';
 import {
   GAME_ENDPOINTS, getAllCompletions, getAllLevelUnlocks,
   getMorseLetterStats, getCrossGameDifficulty, pullServerBayesWeights,
-} from './bayes_engine.js?v=20261231.506';
+} from './bayes_engine.js?v=20261231.507';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SEEN_KEY = 'burnout_skills_seen_v1';
