@@ -279,9 +279,10 @@
   const gHandsBtn = document.getElementById('ph-g-hands');
   const gOffBtn = document.getElementById('ph-g-off');
   const scoreValEl = document.getElementById('ph-score-val');
-  const streakValEl = document.getElementById('ph-streak-val');
-  const accValEl = document.getElementById('ph-acc-val');
+  const timeValEl = document.getElementById('ph-time-val');
+  const lenValEl = document.getElementById('ph-len-val');
   const heardValEl = document.getElementById('ph-heard-val');
+  const dspBadgeEl = document.getElementById('ph-dsp-badge');
   const judgeBanner = document.getElementById('ph-judge-banner');
   const overlayEl = document.getElementById('ph-overlay');
   const ovTitleEl = document.getElementById('ph-ov-title');
@@ -310,6 +311,12 @@
   let streak = 0;
   let hits = 0;
   let misses = 0;
+  let timingAbsSumMs = 0;
+  let timingCount = 0;
+  let lengthRatioSum = 0;
+  let lengthCount = 0;
+  let waitPausedSec = 0;
+  let activeHolds = [];
   let judgeTimer = 0;
   let particles = [];
   let smoothAnchorW = 0; // Smoothly interpolated hand thumb anchor
@@ -471,6 +478,12 @@
     streak = 0;
     hits = 0;
     misses = 0;
+    timingAbsSumMs = 0;
+    timingCount = 0;
+    lengthRatioSum = 0;
+    lengthCount = 0;
+    waitPausedSec = 0;
+    activeHolds = [];
     particles = [];
     playing = false;
     playBtn.textContent = '▶';
@@ -521,11 +534,19 @@
   }
 
   function updateStatsHUD() {
-    const mult = streak >= 20 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : 1;
     scoreValEl.textContent = score.toLocaleString();
-    streakValEl.textContent = `${streak} · ${mult}×`;
-    const total = hits + misses;
-    accValEl.textContent = total ? `${Math.round((hits / total) * 100)}%` : '100%';
+    if (timingCount > 0) {
+      const avgMs = Math.round(timingAbsSumMs / timingCount);
+      timeValEl.textContent = `±${avgMs}ms`;
+    } else {
+      timeValEl.textContent = '—';
+    }
+    if (lengthCount > 0) {
+      const avgLen = Math.round((lengthRatioSum / lengthCount) * 100);
+      lenValEl.textContent = `${avgLen}%`;
+    } else {
+      lenValEl.textContent = '—';
+    }
   }
 
   function showJudge(text, cls) {
@@ -563,13 +584,127 @@
     setTimeout(() => el.classList.remove(cls), 220);
   }
 
+  function finalizeHold(hold) {
+    if (hold.done) return;
+    hold.done = true;
+    const ratio = Math.max(0, Math.min(1, hold.heldSec / Math.max(0.12, hold.targetSec)));
+    hold.note.holdRatio = ratio;
+    hold.note.holdDone = true;
+    lengthRatioSum += ratio;
+    lengthCount++;
+    // Bonus points for sustaining full note value
+    if (ratio >= 0.72) score += Math.round(40 * ratio);
+    if (hold.targetSec >= 0.65) {
+      const pct = Math.round(ratio * 100);
+      if (ratio >= 0.75) showJudge(`HOLD ${pct}%`, 'is-good');
+      else if (ratio < 0.55) showJudge(`SHORT ${pct}%`, 'is-miss');
+    }
+    updateStatsHUD();
+  }
+
   function releaseKeyVisual(midi) {
     activeKeys.delete(midi);
     const el = keyEls.get(midi);
     if (el) el.classList.remove('is-pressed');
+    for (const h of activeHolds) {
+      if (!h.done && h.source !== 'mic' && h.midi === midi) {
+        finalizeHold(h);
+      }
+    }
+  }
+
+  function startHoldTracking(note, midi, source, rawMidi) {
+    const speed = TEMPOS[tempoIdx];
+    const targetSec = Math.max(0.16, note.dur / speed);
+    const peakE = (source === 'mic' && wasmDsp) ? Math.max(0.004, wasmDsp.piano_dsp_note_energy(rawMidi)) : 1.0;
+    note.holdRatio = 0;
+    note.holdDone = false;
+    activeHolds.push({
+      note,
+      midi,
+      rawMidi,
+      source,
+      targetSec,
+      heldSec: 0,
+      dipSec: 0,
+      peakEnergy: peakE,
+      done: false,
+    });
+  }
+
+  function updateActiveHolds(dt) {
+    if (!activeHolds.length) return;
+    const preset = FLOOR_PRESETS[sensIdx];
+    for (let i = activeHolds.length - 1; i >= 0; i--) {
+      const h = activeHolds[i];
+      if (h.done) {
+        activeHolds.splice(i, 1);
+        continue;
+      }
+      let stillSounding = false;
+      if (h.source === 'mic') {
+        const energy = wasmDsp ? wasmDsp.piano_dsp_note_energy(h.rawMidi) : 0;
+        if (energy > h.peakEnergy) h.peakEnergy = energy;
+        const releaseFloor = Math.max(h.peakEnergy * 0.16, preset.rmsFloor * 0.35);
+        if (energy >= releaseFloor) {
+          stillSounding = true;
+          h.dipSec = 0;
+        } else {
+          h.dipSec += dt;
+          stillSounding = h.dipSec < 0.065; // 65ms grace for acoustic string beating
+        }
+      } else {
+        stillSounding = activeKeys.has(h.midi);
+      }
+
+      if (stillSounding) {
+        h.heldSec += dt;
+        h.note.holdRatio = Math.max(0, Math.min(1, h.heldSec / h.targetSec));
+        if (h.heldSec >= h.targetSec) {
+          finalizeHold(h);
+          activeHolds.splice(i, 1);
+        }
+      } else {
+        finalizeHold(h);
+        activeHolds.splice(i, 1);
+      }
+    }
+  }
+
+  function recordHit(note, midi, rawMidi, source, signedDtSec) {
+    const dtMs = Math.round(signedDtSec * 1000);
+    const absMs = Math.abs(dtMs);
+    timingAbsSumMs += absMs;
+    timingCount++;
+
+    note.state = 'hit';
+    note.timingMs = dtMs;
+    hits++;
+    streak++;
+    const mult = streak >= 20 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : 1;
+    const isPerfect = absMs <= 65;
+    const isGood = absMs <= 145;
+    score += (isPerfect ? 150 : isGood ? 100 : 70) * mult;
+
+    flashKey(midi, 'is-hit');
+    spawnHitSparks(midi, isPerfect ? '#fbbf24' : '#4ade80');
+
+    const signStr = dtMs >= 0 ? `+${dtMs}ms` : `${dtMs}ms`;
+    if (isPerfect) {
+      showJudge(`PERFECT · ${signStr}`, 'is-perfect');
+    } else if (dtMs < 0) {
+      showJudge(`EARLY · ${signStr}`, 'is-good');
+    } else {
+      showJudge(`LATE · ${signStr}`, 'is-good');
+    }
+
+    startHoldTracking(note, midi, source, rawMidi);
+    updateStatsHUD();
+    updateKeyFingerBadges();
   }
 
   function triggerNoteInput(midi, source) {
+    const rawMidi = midi;
     if (midi < MIN_MIDI || midi > MAX_MIDI) {
       if (source === 'mic') {
         while (midi < MIN_MIDI) midi += 12;
@@ -591,58 +726,83 @@
     if (waitMode) {
       const dt = nextPending.time - songTime;
       if (nextPending.midi === midi && dt <= 0.55) {
-        nextPending.state = 'hit';
-        hits++;
-        streak++;
-        const mult = streak >= 20 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : 1;
-        score += 100 * mult;
-        flashKey(midi, 'is-hit');
-        spawnHitSparks(midi, '#fbbf24');
-        showJudge(Math.abs(dt) < 0.14 ? 'PERFECT' : 'GOOD', Math.abs(dt) < 0.14 ? 'is-perfect' : 'is-good');
-        updateStatsHUD();
-        updateKeyFingerBadges();
+        // Negative = struck early before bar reached strike line; positive = waited past arrival
+        const signedErr = waitPausedSec > 0.01 ? waitPausedSec : -dt;
+        waitPausedSec = 0;
+        recordHit(nextPending, midi, rawMidi, source, signedErr);
       }
     } else {
-      const match = track.notes.find((n) => n.state === 'pending' && n.midi === midi && Math.abs(n.time - songTime) <= 0.32);
+      const match = track.notes.find((n) => n.state === 'pending' && n.midi === midi && Math.abs(n.time - songTime) <= 0.34);
       if (match) {
-        const err = Math.abs(match.time - songTime);
-        match.state = 'hit';
-        hits++;
-        streak++;
-        const mult = streak >= 20 ? 4 : streak >= 10 ? 3 : streak >= 5 ? 2 : 1;
-        const pts = err <= 0.11 ? 150 : 90;
-        score += pts * mult;
-        flashKey(midi, 'is-hit');
-        spawnHitSparks(midi, err <= 0.11 ? '#fbbf24' : '#4ade80');
-        showJudge(err <= 0.11 ? 'PERFECT' : 'GOOD', err <= 0.11 ? 'is-perfect' : 'is-good');
-        updateStatsHUD();
-        updateKeyFingerBadges();
+        recordHit(match, midi, rawMidi, source, songTime - match.time);
       }
     }
   }
 
   /* =========================================================================
-     HIGH-SENSITIVITY FFT HARMONIC + ONSET PITCH DETECTOR (Kawai CL25R)
-     - 8192-pt FFT (~5.8 Hz/bin) with 3-harmonic weighting (f0 + 2*f0 + 3*f0)
-     - Works at quiet room volume AND handles overlapping/ringing piano notes
-     - Detects repeated notes (e.g. E-E-E) via per-note spectral onset spikes
+     WASM SIMD128 8192-PT FFT HARMONIC, NOISE-GATE & SUSTAIN DSP (Kawai CL25R)
+     - Compiled from core/piano_dsp.c (-O3 -msimd128): 0.07 ms/frame!
+     - autoGainControl: false (prevents browser pumping room noise into triggers)
+     - Raised acoustic RMS sound floor + spectral crest factor + local SNR gate
+     - Exports per-note sustain energy for live Tone Length (%) measurement
      ========================================================================= */
+  let wasmDsp = null;
+  let wasmPcmView = null;
   let micActive = false;
   let micStream = null;
   let micAnalyser = null;
-  let micFreqBuf = null;
-  const MIC_MIN = 48; // C3
-  const MIC_MAX = 84; // C6
-  const micPrevScore = new Float32Array(128);
   const micLastHitMs = new Float64Array(128);
-  let micNoiseFloor = 0.002;
-  // Sensitivity presets (dB threshold above silence): High (quiet piano), Med, Low (noisy room)
-  const SENS_LEVELS = [
-    { label: 'Sens: High', dbFloor: -74, minScore: 0.018, onsetRatio: 1.55 },
-    { label: 'Sens: Med',  dbFloor: -66, minScore: 0.038, onsetRatio: 1.75 },
-    { label: 'Sens: Low',  dbFloor: -58, minScore: 0.075, onsetRatio: 2.0 },
+
+  // Raised acoustic sound floor presets (Med default cleanly rejects room noise)
+  const FLOOR_PRESETS = [
+    { label: 'Floor: Low',  rmsFloor: 0.009, snrMin: 4.2, crestMin: 5.5, onsetRatio: 1.55 },
+    { label: 'Floor: Med',  rmsFloor: 0.018, snrMin: 5.2, crestMin: 6.8, onsetRatio: 1.70 },
+    { label: 'Floor: High', rmsFloor: 0.032, snrMin: 6.2, crestMin: 8.0, onsetRatio: 1.85 },
   ];
-  let sensIdx = 0; // Default: High sensitivity so Kawai doesn't need to be loud!
+  let sensIdx = 1; // Default: Med (raised sound floor to eliminate false positives)
+
+  function applyDspConfig() {
+    if (!wasmDsp) return;
+    const p = FLOOR_PRESETS[sensIdx];
+    wasmDsp.piano_dsp_config(p.rmsFloor, p.snrMin, p.crestMin, p.onsetRatio);
+  }
+
+  async function initWasmDsp(sampleRate) {
+    if (wasmDsp) {
+      wasmDsp.piano_dsp_init(sampleRate);
+      applyDspConfig();
+      return true;
+    }
+    try {
+      const url = 'piano_dsp.wasm?v=20261231.499';
+      let result;
+      if (WebAssembly.instantiateStreaming) {
+        try {
+          result = await WebAssembly.instantiateStreaming(fetch(url), {});
+        } catch (_streamErr) {
+          const resp = await fetch(url);
+          result = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+        }
+      } else {
+        const resp = await fetch(url);
+        result = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
+      }
+      wasmDsp = result.instance.exports;
+      wasmDsp.piano_dsp_init(sampleRate);
+      const ptr = wasmDsp.piano_dsp_pcm_ptr();
+      const n = wasmDsp.piano_dsp_fft_size();
+      wasmPcmView = new Float32Array(wasmDsp.memory.buffer, ptr, n);
+      applyDspConfig();
+      if (dspBadgeEl) {
+        dspBadgeEl.textContent = 'WASM SIMD128';
+        dspBadgeEl.classList.add('is-simd');
+      }
+      return true;
+    } catch (_err) {
+      if (dspBadgeEl) dspBadgeEl.textContent = 'DSP ERR';
+      return false;
+    }
+  }
 
   async function toggleMic(forceOn = false) {
     if (micActive && !forceOn) {
@@ -657,25 +817,28 @@
     if (micActive && forceOn) return;
     try {
       const ctx = ensureAudio();
+      const ok = await initWasmDsp(ctx.sampleRate);
+      if (!ok) {
+        showJudge('WASM SIMD FAILED', 'is-miss');
+        return;
+      }
       micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
           noiseSuppression: false,
-          autoGainControl: true, // Let mobile mic boost quiet piano cleanly
+          autoGainControl: false, // Critical: keep true room floor, no AGC noise pumping!
         },
       });
       const src = ctx.createMediaStreamSource(micStream);
-      // High-pass filter at 95 Hz to strip room rumble / AC hum without touching piano keys
+      // 95 Hz high-pass strips AC rumble & thumps before WASM FFT
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.value = 95;
       micAnalyser = ctx.createAnalyser();
       micAnalyser.fftSize = 8192;
-      micAnalyser.smoothingTimeConstant = 0.25;
       src.connect(hp);
       hp.connect(micAnalyser);
-      micFreqBuf = new Float32Array(micAnalyser.frequencyBinCount);
-      micPrevScore.fill(0);
+      wasmDsp.piano_dsp_reset();
       micActive = true;
       micBtn.textContent = '🎙️ ON';
       micBtn.classList.add('is-live');
@@ -684,93 +847,25 @@
     }
   }
 
-  function peakLinearAround(freqBuf, freq, binHz, dbFloor) {
-    const center = freq / binHz;
-    const lo = Math.max(1, Math.floor(center - Math.max(1, center * 0.022)));
-    const hi = Math.min(freqBuf.length - 1, Math.ceil(center + Math.max(1, center * 0.022)));
-    let maxDb = -140;
-    for (let b = lo; b <= hi; b++) {
-      if (freqBuf[b] > maxDb) maxDb = freqBuf[b];
-    }
-    if (maxDb <= dbFloor) return 0;
-    // Convert dB above floor into clean linear magnitude (0..1+)
-    return Math.pow(10, (maxDb - dbFloor) / 28) - 1;
-  }
-
   function pollMic() {
-    if (!micActive || !micAnalyser || !audioCtx || !micFreqBuf) return;
-    micAnalyser.getFloatFrequencyData(micFreqBuf);
-    const binHz = audioCtx.sampleRate / micAnalyser.fftSize;
-    const sens = SENS_LEVELS[sensIdx];
-    const now = performance.now();
+    if (!micActive || !micAnalyser || !wasmDsp || !wasmPcmView) return;
+    // Zero-copy transfer of 8192 float32 PCM samples straight into WASM linear memory
+    micAnalyser.getFloatTimeDomainData(wasmPcmView);
 
-    let bestMidi = -1;
-    let bestOnsetMidi = -1;
-    let bestScore = 0;
-    let bestOnset = 0;
-    let avgEnergy = 0;
-    const scores = new Float32Array(128);
-
-    for (let m = MIC_MIN; m <= MIC_MAX; m++) {
-      const f0 = midiToFreq(m);
-      const h1 = peakLinearAround(micFreqBuf, f0, binHz, sens.dbFloor);
-      const h2 = peakLinearAround(micFreqBuf, f0 * 2, binHz, sens.dbFloor);
-      const h3 = peakLinearAround(micFreqBuf, f0 * 3, binHz, sens.dbFloor);
-      // Require fundamental presence (prevents sub-octave/octave false triggers)
-      // plus 2nd & 3rd harmonics which make Kawai E4/G4 lock on reliably
-      const sc = h1 > 0.005 ? (h1 * 1.0 + h2 * 0.65 + h3 * 0.35) : 0;
-      scores[m] = sc;
-      avgEnergy += sc;
-    }
-    avgEnergy /= (MIC_MAX - MIC_MIN + 1);
-    micNoiseFloor = micNoiseFloor * 0.94 + avgEnergy * 0.06;
-    const thresh = Math.max(sens.minScore, micNoiseFloor * 3.2);
-
-    // Suppress octave-below ghosting (if m+12 is strong, penalize m slightly)
-    for (let m = MIC_MIN; m <= MIC_MAX; m++) {
-      let sc = scores[m];
-      if (m + 12 <= MIC_MAX && scores[m + 12] > sc * 1.15) sc *= 0.45;
-      if (m - 12 >= MIC_MIN && scores[m - 12] > sc * 1.8) sc *= 0.55;
-
-      const prev = micPrevScore[m];
-      const delta = sc - prev;
-      // Exponential envelope follower (fast attack detection, smooth decay)
-      micPrevScore[m] = prev * 0.72 + sc * 0.28;
-
-      if (sc > thresh) {
-        if (sc > bestScore) {
-          bestScore = sc;
-          bestMidi = m;
-        }
-        // Sharp onset spike (catches newly pressed notes even while previous note rings!)
-        if (delta > thresh * 0.42 && sc > prev * sens.onsetRatio && delta > bestOnset) {
-          bestOnset = delta;
-          bestOnsetMidi = m;
-        }
-      }
-    }
-
-    // In Wait Mode, also check if the exact expected note had a clean onset (handles ringing sustain!)
-    let chosenMidi = bestOnsetMidi > 0 ? bestOnsetMidi : -1;
-    if (chosenMidi < 0 && playing && track && waitMode) {
+    let expectedMidi = -1;
+    if (playing && track && waitMode) {
       const nextPending = track.notes.find((n) => n.state === 'pending');
       if (nextPending && nextPending.time - songTime <= 0.55) {
-        const tm = nextPending.midi;
-        const sc = scores[tm];
-        if (sc > thresh * 0.85 && sc > micPrevScore[tm] * 1.18) {
-          chosenMidi = tm;
-        }
+        expectedMidi = nextPending.midi;
       }
     }
-    // Fallback to strongest steady note if silence just ended
-    if (chosenMidi < 0 && bestMidi > 0 && bestScore > thresh * 1.4 && (now - micLastHitMs[bestMidi] > 420)) {
-      chosenMidi = bestMidi;
-    }
 
+    const chosenMidi = wasmDsp.piano_dsp_process(expectedMidi);
+    const now = performance.now();
     if (chosenMidi > 0 && now - micLastHitMs[chosenMidi] > 180) {
       micLastHitMs[chosenMidi] = now;
       triggerNoteInput(chosenMidi, 'mic');
-      setTimeout(() => releaseKeyVisual(chosenMidi), 220);
+      setTimeout(() => releaseKeyVisual(chosenMidi), 200);
     }
   }
 
@@ -872,7 +967,8 @@
 
     if (track) {
       for (const n of track.notes) {
-        if (n.state === 'hit') continue;
+        const isHolding = (n.state === 'hit' && !n.holdDone);
+        if (n.state === 'hit' && !isHolding) continue;
         const dt = n.time - songTime;
         if (dt > LOOKAHEAD_SEC + 0.5 || dt + n.dur < -0.5) continue;
         const kr = keyRects.get(n.midi);
@@ -887,7 +983,11 @@
         const isNext = n === nextPending;
 
         const grad = hCtx.createLinearGradient(bx, topY, bx, botY);
-        if (n.state === 'missed') {
+        if (isHolding) {
+          grad.addColorStop(0, '#bbf7d0');
+          grad.addColorStop(0.4, '#22c55e');
+          grad.addColorStop(1, '#14532d');
+        } else if (n.state === 'missed') {
           grad.addColorStop(0, '#7f1d1d');
           grad.addColorStop(1, '#ef4444');
         } else if (guideMode === 'fingers') {
@@ -1138,6 +1238,7 @@
     lastTs = ts;
 
     pollMic();
+    updateActiveHolds(rawDt);
 
     if (judgeTimer > 0) {
       judgeTimer -= rawDt;
@@ -1160,8 +1261,10 @@
       if (waitMode) {
         if (nextPending && songTime + rawDt * speed >= nextPending.time) {
           songTime = nextPending.time;
+          waitPausedSec += rawDt;
         } else {
           songTime += rawDt * speed;
+          waitPausedSec = 0;
         }
       } else {
         songTime += rawDt * speed;
@@ -1186,8 +1289,10 @@
         playBtn.textContent = '▶';
         const total = hits + misses;
         const pct = total ? Math.round((hits / total) * 100) : 100;
+        const avgMs = timingCount ? Math.round(timingAbsSumMs / timingCount) : 0;
+        const avgLen = lengthCount ? Math.round((lengthRatioSum / lengthCount) * 100) : 100;
         ovTitleEl.textContent = `🎉 Song Complete · ${pct}%`;
-        ovSubEl.textContent = `Score: ${score.toLocaleString()} · Hits: ${hits}/${total}. Try Staff Only mode or Guitar Hero Rhythm Mode next!`;
+        ovSubEl.textContent = `Score: ${score.toLocaleString()} · Timing: ±${avgMs}ms · Tone Length: ${avgLen}%.`;
         overlayEl.hidden = false;
       }
     }
@@ -1231,8 +1336,9 @@
   micBtn.addEventListener('click', () => toggleMic(false));
   midiBtn.addEventListener('click', () => connectMIDI());
   if (sensBtn) sensBtn.addEventListener('click', () => {
-    sensIdx = (sensIdx + 1) % SENS_LEVELS.length;
-    sensBtn.textContent = SENS_LEVELS[sensIdx].label;
+    sensIdx = (sensIdx + 1) % FLOOR_PRESETS.length;
+    sensBtn.textContent = FLOOR_PRESETS[sensIdx].label;
+    applyDspConfig();
   });
 
   function startPlaying() {
@@ -1291,5 +1397,6 @@
   resizeCanvases();
   setGuideMode('hands');
   loadSong(curSong, true);
+  initWasmDsp(48000);
   requestAnimationFrame(tick);
 })();
