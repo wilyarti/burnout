@@ -14,14 +14,16 @@ const HEX_DIRS = [
 ];
 
 const TOOLS = [
-  { id: 'wire',  sym: '〰', name: 'Slime Wire', cost: 1, key: '1', color: '#facc15', desc: 'Conducts signal & claims hex' },
-  { id: 'add',   sym: '+',  name: 'ADD Gate',   cost: 2, key: '2', color: '#38bdf8', desc: 'Sums all incoming signals' },
-  { id: 'shl',   sym: '«1', name: 'SHL ×2',     cost: 2, key: '3', color: '#c084fc', desc: 'Doubles strongest input (<<1)' },
-  { id: 'xor',   sym: '^',  name: 'XOR Gate',   cost: 2, key: '4', color: '#fb923c', desc: 'Bitwise XOR of inputs' },
-  { id: 'and',   sym: '&',  name: 'AND Gate',   cost: 2, key: '5', color: '#34d399', desc: 'Bitwise AND of inputs' },
-  { id: 'not',   sym: '~',  name: 'NOT 4b',     cost: 2, key: '6', color: '#f472b6', desc: 'Inverts 4-bit nibble (~x & 15)' },
-  { id: 'erase', sym: '✕',  name: 'Erase',      cost: 0, key: '7', color: '#94a3b8', desc: 'Remove gate & refund biomass' },
+  { id: 'wire',  sym: '〰', name: 'Slime Wire', cost: 1, key: '1', color: '#facc15', desc: 'Single-stream wire (won\'t merge streams)' },
+  { id: 'add',   sym: '+',  name: 'ADD Gate',   cost: 2, key: '2', color: '#38bdf8', desc: 'Junction (2+ streams): sum inputs' },
+  { id: 'shl',   sym: '«1', name: 'SHL ×2',     cost: 2, key: '3', color: '#c084fc', desc: 'Inline bitwise: shift left (×2)' },
+  { id: 'xor',   sym: '^',  name: 'XOR Gate',   cost: 2, key: '4', color: '#fb923c', desc: 'Junction (2+ streams): bitwise XOR' },
+  { id: 'and',   sym: '&',  name: 'AND Gate',   cost: 2, key: '5', color: '#34d399', desc: 'Junction (2+ streams): bitwise AND' },
+  { id: 'or',    sym: '|',  name: 'OR Gate',    cost: 2, key: '6', color: '#818cf8', desc: 'Junction (2+ streams): bitwise OR' },
+  { id: 'not',   sym: '~',  name: 'NOT 4b',     cost: 2, key: '7', color: '#f472b6', desc: 'Inline bitwise: invert 4-bit (~x & 15)' },
+  { id: 'erase', sym: '✕',  name: 'Erase',      cost: 0, key: '8', color: '#94a3b8', desc: 'Remove gate & refund biomass' },
 ];
+const JUNCTION_GATES = new Set(['add', 'xor', 'and', 'or']);
 
 // 10 Hand-Crafted Wesnoth-Hex Levels (radius 3 or 4)
 const LEVELS = [
@@ -271,7 +273,10 @@ function recomputeNetwork(checkWin = true) {
     c.dist = Infinity;
     c.parents = [];
     c.onShortest = false;
+    c.needsJunction = false;
+    c.streamClash = false;
     c.outVal = c.kind === 'source' ? c.val : null;
+    c.streamId = c.kind === 'source' ? `src:${c.q},${c.r}` : null;
   }
 
   // Multi-source BFS shortest path through conductive slime/gates/sinks
@@ -306,34 +311,52 @@ function recomputeNetwork(checkWin = true) {
 
   for (const c of ordered) {
     // Inputs come from strictly upstream neighbors (dist < c.dist) that have a valid outVal
-    const inputs = getNeighbors(c)
-      .filter((nb) => nb.dist < c.dist && nb.outVal !== null)
-      .map((nb) => nb.outVal);
-    if (inputs.length === 0) continue;
+    const upNeighbors = getNeighbors(c).filter((nb) => nb.dist < c.dist && nb.outVal !== null);
+    if (upNeighbors.length === 0) continue;
+    const inputs = upNeighbors.map((nb) => nb.outVal);
+    const distinctStreams = new Set(upNeighbors.map((nb) => nb.streamId).filter(Boolean));
 
     if (c.kind === 'sink') {
       // Sink sums all upstream feeds arriving directly at it
       c.outVal = inputs.reduce((acc, v) => acc + v, 0);
     } else if (c.kind === 'slime') {
-      switch (c.gate) {
-        case 'add':
-          c.outVal = inputs.reduce((acc, v) => acc + v, 0);
-          break;
-        case 'shl':
-          c.outVal = Math.max(...inputs) << 1;
-          break;
-        case 'xor':
-          c.outVal = inputs.reduce((acc, v) => acc ^ v, 0);
-          break;
-        case 'and':
-          c.outVal = inputs.reduce((acc, v) => acc & v, inputs[0]);
-          break;
-        case 'not':
-          c.outVal = (~inputs[0]) & 0xF;
-          break;
-        default: // 'wire'
-          c.outVal = inputs.length === 1 ? inputs[0] : Math.max(...inputs);
-          break;
+      if (JUNCTION_GATES.has(c.gate)) {
+        // Binary gates (ADD, XOR, AND, OR) only fire as 3-point junctions (2+ upstream inputs)
+        if (inputs.length < 2) {
+          c.needsJunction = true;
+          c.outVal = null;
+          continue;
+        }
+        if (c.gate === 'add') c.outVal = inputs.reduce((acc, v) => acc + v, 0);
+        else if (c.gate === 'xor') c.outVal = inputs.reduce((acc, v) => acc ^ v, 0);
+        else if (c.gate === 'and') c.outVal = inputs.reduce((acc, v) => acc & v, inputs[0]);
+        else if (c.gate === 'or') c.outVal = inputs.reduce((acc, v) => acc | v, 0);
+        c.streamId = `gate:${c.q},${c.r}`;
+      } else if (c.gate === 'shl') {
+        if (distinctStreams.size > 1) {
+          c.streamClash = true;
+          c.outVal = null;
+          continue;
+        }
+        c.outVal = inputs[0] << 1;
+        c.streamId = `gate:${c.q},${c.r}`;
+      } else if (c.gate === 'not') {
+        if (distinctStreams.size > 1) {
+          c.streamClash = true;
+          c.outVal = null;
+          continue;
+        }
+        c.outVal = (~inputs[0]) & 0xF;
+        c.streamId = `gate:${c.q},${c.r}`;
+      } else {
+        // Plain 'wire': will NOT merge different streams without a junction gate!
+        if (distinctStreams.size > 1) {
+          c.streamClash = true;
+          c.outVal = null;
+          continue;
+        }
+        c.outVal = inputs[0];
+        c.streamId = upNeighbors[0].streamId;
       }
     }
   }
@@ -438,6 +461,11 @@ function stepCrimsonRot() {
   spawnParticles(pt.x, pt.y, '#f43f5e', 8);
   checkGoCaptures();
   recomputeNetwork(true);
+  if (c.needsJunction) {
+    showToast(`${toolDef.name} needs 2+ incoming streams (junction only)!`);
+  } else if (c.streamClash) {
+    showToast('Streams won\'t merge on a wire — place +, ^, &, or | here!');
+  }
 }
 
 function emitSlimePulse() {
@@ -673,20 +701,27 @@ function render(now) {
       ctx.lineWidth = matched ? 3.2 : 2.4;
       ctx.stroke();
     } else if (c.kind === 'slime') {
-      const alpha = 0.22 + 0.32 * c.veinStrength;
-      ctx.fillStyle = `rgba(202, 138, 4, ${alpha})`;
+      const alpha = c.streamClash || c.needsJunction ? 0.14 : (0.22 + 0.32 * c.veinStrength);
+      ctx.fillStyle = c.streamClash
+        ? 'rgba(244, 63, 94, 0.22)'
+        : (c.needsJunction ? 'rgba(245, 158, 11, 0.18)' : `rgba(202, 138, 4, ${alpha})`);
       ctx.fill();
-      ctx.strokeStyle = c.onShortest ? '#fde047' : 'rgba(250, 204, 21, 0.55)';
-      ctx.lineWidth = c.onShortest ? 2.6 : 1.5;
+      if (c.streamClash || c.needsJunction) ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = c.streamClash
+        ? '#fb7185'
+        : (c.needsJunction ? '#fbbf24' : (c.onShortest ? '#fde047' : 'rgba(250, 204, 21, 0.55)'));
+      ctx.lineWidth = c.onShortest ? 2.6 : 1.6;
       ctx.stroke();
+      ctx.setLineDash([]);
     }
   }
 
   // 2. Draw organic Physarum slime veins connecting conductive neighbors
   for (const c of state.cells.values()) {
-    if (!isConductive(c)) continue;
+    if (!isConductive(c) || c.streamClash) continue;
     const a = hexToPixel(c.q, c.r);
     for (const p of c.parents) {
+      if (p.outVal === null) continue;
       const b = hexToPixel(p.q, p.r);
       const isMain = c.onShortest && p.onShortest;
       ctx.beginPath();
@@ -746,6 +781,14 @@ function render(now) {
         ctx.fillStyle = '#ffffff';
         ctx.font = `900 ${Math.round(s * 0.3)}px monospace`;
         ctx.fillText(String(c.outVal), x, y + s * 0.34);
+      } else if (c.needsJunction) {
+        ctx.fillStyle = '#fbbf24';
+        ctx.font = `800 ${Math.round(s * 0.22)}px monospace`;
+        ctx.fillText('2-in', x, y + s * 0.36);
+      } else if (c.streamClash) {
+        ctx.fillStyle = '#fb7185';
+        ctx.font = `800 ${Math.round(s * 0.22)}px monospace`;
+        ctx.fillText('gate!', x, y + s * 0.36);
       }
     } else if (c.kind === 'rot') {
       ctx.fillStyle = '#fecdd3';
