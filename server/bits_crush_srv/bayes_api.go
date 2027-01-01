@@ -40,6 +40,10 @@ var bpnGameIDToName = map[uint8]string{
 	BpnGameQuickFox:    "quick_fox",
 	BpnGameSystemsC:    "systems_c",
 	BpnGameMorseTX:     "morse_tx",
+	BpnGameBitFactory:  "bit_factory",
+	BpnGameTimes:       "times",
+	BpnGameAbacus:      "abacus",
+	BpnGameHexSlime:    "hex_slime",
 }
 
 func defaultBayesWeights() BpnBayesWeights {

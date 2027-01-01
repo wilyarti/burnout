@@ -1,3 +1,4 @@
+import { recordLevelUnlock, markGameCompleted, getCompletion } from './bayes_engine.js?v=20261231.507';
 // BURNOUT: TIMES BLITZ — Bayesian Adaptive Times-Table Speed Arcade.
 // Strict CSP compliant (zero innerHTML, zero inline style attributes in HTML).
 // Syncs Beta + BKT + latency weights with Go server (/api/times/state, /api/times/attempt).
@@ -349,7 +350,86 @@ let heatmapTab = 12;    // 12 | 20
 // Live arcade run state
 let running = false;
 let paused = false;
+let pauseStartedAt = 0;
 let rafId = 0;
+
+function setPaused(nextPaused) {
+  const np = !!nextPaused;
+  if (np === paused) return;
+  if (np) {
+    paused = true;
+    pauseStartedAt = performance.now();
+  } else {
+    paused = false;
+    const now = performance.now();
+    if (pauseStartedAt > 0) {
+      const pausedDur = Math.max(0, now - pauseStartedAt);
+      runStartMs += pausedDur;
+      for (const pk of packets) pk.spawnMs += pausedDur;
+      pauseStartedAt = 0;
+    }
+    lastFrameTs = now;
+  }
+  const pb = $('tb-pause-btn');
+  if (pb) pb.textContent = paused ? '▶' : '⏸';
+}
+
+const timesClearedReported = new Set();
+let timesVictoryShown = false;
+
+function checkTimesCompletion(silent = false) {
+  let clearedCount = 0;
+  for (const sp of STAGES) {
+    const sum = summarizeStageLocal(bayes, sp.stage);
+    if (sum.cleared) {
+      clearedCount++;
+      if (!timesClearedReported.has(sp.stage)) {
+        timesClearedReported.add(sp.stage);
+        recordLevelUnlock('times', sp.stage, {
+          stage: sp.stage,
+          label: `S${sp.stage} ${sp.name}`,
+          score: Math.max(score, bayes.best_score || 0),
+        });
+      }
+    }
+  }
+  const existing = getCompletion('times');
+  if (clearedCount >= STAGES.length && !existing) {
+    const rec = markGameCompleted('times', {
+      score: Math.max(score, bayes.best_score || 0),
+      stage: STAGES.length,
+      level: STAGES.length,
+      meta: {
+        total_attempts: bayes.total_attempts || 0,
+        best_combo: Math.max(maxCombo, bayes.best_combo || 0),
+      },
+      silent,
+    });
+    if (!silent && !timesVictoryShown) {
+      timesVictoryShown = true;
+      audio.unlock();
+      flashBanner = {
+        text: '🏆 TIMES BLITZ MASTERED! (7/7)',
+        sub: rec?.code ? `BADGE UNLOCKED · ${rec.code}` : 'ALL 7 STAGES CLEARED!',
+        color: '#FFE44D',
+        ttl: 3600,
+      };
+    }
+  }
+  updateTimesBadgeUI(clearedCount);
+}
+
+function updateTimesBadgeUI(clearedCount) {
+  const comp = getCompletion('times');
+  const badge = $('tb-ov-badge');
+  if (badge) {
+    if (comp) {
+      badge.textContent = `🏆 MASTERED 7/7 · ${comp.code}`;
+    } else if (typeof clearedCount === 'number') {
+      badge.textContent = `🏆 ${clearedCount}/${STAGES.length} STAGES CLEARED`;
+    }
+  }
+}
 let lastFrameTs = 0;
 let hitStopMs = 0;
 let shakeMs = 0;
@@ -415,6 +495,7 @@ async function pullServerState() {
       bayes = data.state;
       if (!bayes.facts) bayes.facts = {};
       saveLocalBayes(bayes);
+      checkTimesCompletion(false);
       setSyncPill('☁ Server Synced', 'is-synced');
     } else {
       setSyncPill('💾 Local (Sign in to sync)');
@@ -473,6 +554,7 @@ function recordAttempt(a, b, correct, rtMs, emp = false, bossClear = false) {
   if (score > (bayes.best_score || 0)) bayes.best_score = score;
   if (maxCombo > (bayes.best_combo || 0)) bayes.best_combo = maxCombo;
   saveLocalBayes(bayes);
+  checkTimesCompletion(false);
 
   if (serverAuthed) {
     pendingQueue.push({ a, b, correct, rt_ms: Math.round(rtMs), emp });
@@ -1491,7 +1573,7 @@ function renderHeatmap() {
 }
 
 function openHeatmap() {
-  if (running) paused = true;
+  if (running) setPaused(true);
   heatmapTab = activeStage >= 6 ? 20 : 12;
   $('tb-tab-12').className = 'bb-pill' + (heatmapTab === 12 ? ' bb-pill-accent' : '');
   $('tb-tab-20').className = 'bb-pill' + (heatmapTab === 20 ? ' bb-pill-accent' : '');
@@ -1501,10 +1583,7 @@ function openHeatmap() {
 
 function closeHeatmap() {
   $('tb-modal').hidden = true;
-  if (running) {
-    paused = false;
-    lastFrameTs = performance.now();
-  }
+  if (running) setPaused(false);
 }
 
 // ---------- Wire Controls & Keyboard ----------
@@ -1567,7 +1646,7 @@ $('tb-free-chk').addEventListener('change', (e) => {
   renderStageGrid();
 });
 $('tb-stage-btn').addEventListener('click', () => {
-  if (running) paused = true;
+  if (running) setPaused(true);
   $('tb-ov-stats').hidden = true;
   $('tb-ov-badge').textContent = 'SELECT STAGE';
   $('tb-ov-title').textContent = '✖ TIMES BLITZ';
@@ -1587,9 +1666,7 @@ $('tb-target-btn').addEventListener('click', () => {
 });
 $('tb-pause-btn').addEventListener('click', () => {
   if (!running) return;
-  paused = !paused;
-  $('tb-pause-btn').textContent = paused ? '▶' : '⏸';
-  if (!paused) lastFrameTs = performance.now();
+  setPaused(!paused);
 });
 $('tb-restart-btn').addEventListener('click', startRun);
 
@@ -1632,15 +1709,14 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     triggerEMP();
   } else if (e.key === 'p' || e.key === 'P') {
-    paused = !paused;
-    $('tb-pause-btn').textContent = paused ? '▶' : '⏸';
-    if (!paused) lastFrameTs = performance.now();
+    if (running) setPaused(!paused);
   }
 });
 
 // Init
 renderStageGrid();
 renderWeakStrip();
+checkTimesCompletion(true);
 updateBestPill();
 updateHud();
 draw(0);

@@ -213,6 +213,9 @@ func (s *Server) handleAuthMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"authenticated": false, "user": nil})
 		return
 	}
+	if s.store != nil {
+		s.store.TouchUsername(u.ID, u.Username)
+	}
 	out := *u
 	out.IsAdmin = isAdminUser(u)
 	writeJSON(w, http.StatusOK, map[string]any{"authenticated": true, "user": out})
@@ -267,6 +270,9 @@ func (s *Server) handleAuthRegister(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if s.store != nil && loginResp.User.ID > 0 {
+		s.store.TouchUsername(loginResp.User.ID, loginResp.User.Username)
+	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"ok":            true,
 		"authenticated": loginResp.Token != "",
@@ -316,6 +322,9 @@ func (s *Server) handleAuthLogin(w http.ResponseWriter, r *http.Request) {
 		if u, err := s.auth.VerifyToken(r.Context(), loginResp.Token); err == nil && u != nil {
 			loginResp.User = *u
 		}
+	}
+	if s.store != nil && loginResp.User.ID > 0 {
+		s.store.TouchUsername(loginResp.User.ID, loginResp.User.Username)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":            true,

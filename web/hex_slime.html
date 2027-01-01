@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <link rel="icon" href="data:," />
+  <title>SLIME HEX — Wesnoth × Physarum Logic Territory</title>
+  <link rel="stylesheet" href="hex_slime.css?v=20261231.507" />
+  <script type="module" src="hex_slime.js?v=20261231.507"></script>
+</head>
+<body>
+  <div class="sh-shell">
+    <header class="sh-top">
+      <div class="sh-top-left">
+        <a class="sh-btn" href="games.html?v=20261231.507">← Games</a>
+        <div class="sh-title-block">
+          <h1>🍄 SLIME HEX</h1>
+          <span id="sh-level-badge" class="sh-badge">LVL 1/10 · First Tendril</span>
+        </div>
+      </div>
+      <div class="sh-top-stats">
+        <div class="sh-pill sh-pill-gold"><span>SLIME</span><strong id="sh-slime-pct">0%</strong></div>
+        <div class="sh-pill sh-pill-red"><span>ROT</span><strong id="sh-rot-pct">0%</strong></div>
+        <div class="sh-pill sh-pill-bio"><span>BIOMASS</span><strong id="sh-biomass">12</strong></div>
+        <div class="sh-pill sh-pill-path"><span>PATH</span><strong id="sh-path-len">0 / 6</strong></div>
+        <div class="sh-pill sh-pill-score"><span>SCORE</span><strong id="sh-score">0</strong></div>
+      </div>
+      <div class="sh-top-acts">
+        <button id="sh-btn-levels" class="sh-btn" type="button">🗺 Levels</button>
+        <button id="sh-btn-pulse" class="sh-btn sh-btn-gold" type="button" title="Send a Physarum shortest-path pulse [Space]">⚡ Pulse</button>
+        <button id="sh-btn-reset" class="sh-btn" type="button" title="Reset current level [R]">↺ Reset</button>
+        <button id="sh-btn-help" class="sh-btn" type="button">?</button>
+      </div>
+    </header>
+
+    <div class="sh-goal-bar">
+      <span id="sh-goal-text" class="sh-goal-text">Connect Sources to Target Sinks using Logic Gates &amp; Go-style captures!</span>
+      <span id="sh-trophy-pill" class="sh-trophy-pill">🏆 0/10 Cleared</span>
+    </div>
+
+    <main class="sh-board-wrap">
+      <canvas id="sh-canvas"></canvas>
+      <div id="sh-toast" class="sh-toast" hidden></div>
+
+      <!-- Level Win Overlay -->
+      <div id="sh-win-modal" class="sh-modal" hidden>
+        <div class="sh-modal-card">
+          <div id="sh-win-kicker" class="sh-kicker">LEVEL CLEARED</div>
+          <h2 id="sh-win-title">🍄 Network Converged!</h2>
+          <p id="sh-win-desc" class="sh-modal-desc"></p>
+          <div class="sh-win-metrics">
+            <div class="sh-metric"><span>PATH EFFICIENCY</span><strong id="sh-win-path">—</strong></div>
+            <div class="sh-metric"><span>GO CAPTURES</span><strong id="sh-win-caps">0</strong></div>
+            <div class="sh-metric"><span>TERRITORY</span><strong id="sh-win-terr">0%</strong></div>
+          </div>
+          <div class="sh-modal-acts">
+            <button id="sh-btn-next" class="sh-btn sh-btn-gold" type="button">Next Level →</button>
+            <button id="sh-btn-replay" class="sh-btn" type="button">Replay</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Level Select Modal -->
+      <div id="sh-levels-modal" class="sh-modal" hidden>
+        <div class="sh-modal-card sh-modal-wide">
+          <div class="sh-modal-head">
+            <h2>🗺 Hex Territory Sectors (10 Levels + Endless)</h2>
+            <button id="sh-btn-close-levels" class="sh-btn" type="button">Close</button>
+          </div>
+          <div id="sh-level-grid" class="sh-level-grid"></div>
+          <div class="sh-modal-acts">
+            <button id="sh-btn-endless" class="sh-btn sh-btn-gold" type="button">∞ Endless Procedural Hex</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help Modal -->
+      <div id="sh-help-modal" class="sh-modal" hidden>
+        <div class="sh-modal-card">
+          <div class="sh-modal-head">
+            <h2>🍄 How to Play SLIME HEX</h2>
+            <button id="sh-btn-close-help" class="sh-btn" type="button">Close</button>
+          </div>
+          <ul class="sh-help-list">
+            <li><strong>Wesnoth Hexes + Logic Gates:</strong> Click hexes to grow golden slime conduits and logic gates (<code>WIRE</code>, <code>ADD +</code>, <code>SHL &lt;&lt;1</code>, <code>XOR ^</code>, <code>AND &amp;</code>, <code>NOT ~</code>) from glowing <strong>Sources</strong> to <strong>Target Sinks</strong>.</li>
+            <li><strong>Physarum Shortest Path:</strong> Signals flow along the shortest connected slime routes. Keep your active path under par for bonus points; dead-end branches dim while active veins thicken and pulse.</li>
+            <li><strong>Go-Style Territory Takeover:</strong> Rival <strong>Crimson Rot</strong> spreads on empty hexes. Completely surround any Crimson Rot cluster (leave it 0 empty neighbors) to <strong>CAPTURE</strong> and flip the whole cluster into your Golden Slime!</li>
+            <li><strong>Controls:</strong> Click to place · Right-click to erase · Keys <code>1–7</code> pick tool · <code>Space</code> pulses slime · <code>R</code> resets level.</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+
+    <footer class="sh-dock">
+      <div id="sh-tools" class="sh-tools" role="toolbar" aria-label="Logic Gate Palette"></div>
+    </footer>
+  </div>
+</body>
+</html>

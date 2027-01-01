@@ -3,7 +3,7 @@
 // Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause
 
 import { loadCore } from './core.js?v=20261215.23';
-import { GAME_ENDPOINTS } from './bayes_engine.js?v=20261226.302';
+import { GAME_ENDPOINTS } from './bayes_engine.js?v=20261231.507';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const KIND_LABEL = ['Core', 'Instruction', 'Level', 'Hardware', 'Power-up', 'Breakage', 'Capstone'];
