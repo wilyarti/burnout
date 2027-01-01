@@ -270,10 +270,10 @@
       id: 8, badge: 'LVL 9', name: 'TITAN CONTAINER TERMINAL', tierTag: 'Super Mega Titan & 40ft Sea Containers',
       cx: -86, cz: -36, w: 60, d: 52, mult: 5.0,
       floorHex: '#182436', gridHex: 'rgba(250, 204, 21, 0.2)', rimHex: 0xf59e0b,
-      desc: '9 · Super Mega Titan Terminal: Pilot the colossal Titan Mech & Container Reach-Stacker (too massive to leave!) to forge & crane-load 32 giant 10× rectangular sea containers!',
+      desc: '9 · Super Mega Titan Terminal: Pilot the colossal Titan Mech & Container Reach-Stacker (too massive to leave!) to forge & crane-load 16 giant 10× rectangular sea containers!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['container'], qty: 32, pay: 18500, title: 'MEGA SHIP: Load 32 Giant Containers', hint: 'Forge 10× rectangular containers & drop at the Ship-to-Shore Crane!', short: '40FT Container' },
+        { accept: ['container'], qty: 16, pay: 24000, title: 'MEGA SHIP: Load 16 Giant Containers', hint: 'Forge 10× rectangular containers & drop at the Ship-to-Shore Crane!', short: '40FT Container' },
       ],
       postAccept: ['container', 'vec4', 'kb'],
     },
@@ -395,8 +395,8 @@
     const cz = memPos.cz;
     const nProg = id - 1;
     const mult = Math.round((14 + step * 2.5 + step * step * 0.18) * 10) / 10;
-    const kbQty = Math.min(180, Math.round(24 + step * 3 + Math.min(step, 20) * 1.5));
-    const byteQty = Math.min(220, Math.round(30 + step * 3.5));
+    const kbQty = Math.min(48, Math.round(10 + step * 0.75));
+    const byteQty = Math.min(60, Math.round(12 + step * 0.9));
     const basePay = Math.round(35000 + step * step * 4200);
     ISLANDS.push({
       id,
@@ -437,16 +437,7 @@
     isl.memAddrHex = '0x' + idx.toString(16).toUpperCase().padStart(2, '0');
   });
 
-  // Apply n^2 contract quantity scaling on ground & early sky levels (2..13)
-  ISLANDS.forEach((isl) => {
-    if (isl.disabled || isl.id >= 14) return;
-    const n = levelProgressionNumber(isl.id);
-    if (n <= 1 || !Array.isArray(isl.contracts)) return;
-    const qMult = Math.min(18, 1 + (n - 1) * (n - 1) * 0.45);
-    isl.contracts.forEach((c) => {
-      c.qty = Math.max(c.qty, Math.round(c.qty * qMult));
-    });
-  });
+  // Keep hand-tuned contract quantities on ground & early sky levels (no runaway 18x multiplier)
 
   function getActiveContract(islandId) {
     const isl = ISLANDS[islandId];
@@ -16492,7 +16483,7 @@
   if (window.BitCrushSentry) {
     window.BitCrushSentry.init({
       game: 'bit_factory',
-      release: 'bit_factory@20261231.503',
+      release: 'bit_factory@20261231.504',
     });
 
     window.BitCrushSentry.registerStateProvider(() => {
