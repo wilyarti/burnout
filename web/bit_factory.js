@@ -300,7 +300,7 @@
       postAccept: ['kb', 'byte', 'vec4'],
     },
     {
-      id: 11, badge: 'LVL 11', name: 'SKY PIPELINE', tierTag: 'Elevated Sky-Deck (Y+12m)',
+      id: 11, badge: 'LVL 11', name: 'SKY PIPELINE', tierTag: 'Sector 0x01 · Part 2/8 (Y+12m)',
       cx: -58, cz: 8, y: 12, w: 40, d: 28, mult: 9.0,
       floorHex: '#14253e', gridHex: 'rgba(56, 189, 248, 0.24)', rimHex: 0x38bdf8,
       desc: '11 · SKY PIPELINE (HIGHER LEVEL +12m!) · Master LVL 4 + Robot Lv.2 to unlock the West Sky-Ramp from LVL 1!',
@@ -313,7 +313,7 @@
     },
     {
       id: 12, badge: 'LVL 12', name: 'L2 CACHE TOWER', tierTag: 'Upper Sky-Deck (Y+16m)',
-      cx: -114, cz: 8, y: 16, w: 40, d: 30, mult: 11.0,
+      cx: -110, cz: 8, y: 14, w: 40, d: 30, mult: 11.0,
       floorHex: '#26193d', gridHex: 'rgba(168, 85, 247, 0.24)', rimHex: 0xa855f7,
       desc: '12 · L2 CACHE TOWER (HIGHER LEVEL +16m!) · Master LVL 11 + Robot Lv.3 to unlock the Violet Sky-Ramp!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
@@ -325,7 +325,7 @@
     },
     {
       id: 13, badge: 'LVL 13', name: 'QUANTUM SPIRE', tierTag: 'Apex Sky-Spire (Y+20m)',
-      cx: -172, cz: 8, y: 20, w: 44, d: 34, mult: 14.0,
+      cx: -162, cz: 8, y: 16, w: 40, d: 30, mult: 14.0,
       floorHex: '#162a28', gridHex: 'rgba(251, 191, 36, 0.25)', rimHex: 0xfbbf24,
       desc: '13 · QUANTUM SPIRE (APEX LEVEL +20m!) · Master LVL 12 + Robot Lv.5 to unlock the Gold Sky-Ramp!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
@@ -356,12 +356,43 @@
       names: ['PTE ASSEMBLER', 'MMIO CSR BANK', 'TRAP VECTOR', 'PIPELINE HAZARD', 'SUPERSCALAR ALU', 'MMU TLB CORE', 'HYPERVISOR RING', 'SINGULARITY RISC-V CORE'] },
   ];
 
-  for (let id = 14; id <= 64; id++) {
+  // Contiguous 8-Sector × 8-Part Memory Bank Layout (64 active levels, NOT a straight arrow!)
+  function computeContiguousMemoryPos(id) {
+    // Sector 1 (parts 1..7 on sky bank): ids 11..17 form a 4x2 serpentine memory block
+    if (id >= 14 && id <= 17) {
+      const coords = {
+        14: { cx: -214, cz:   8, y: 18 },
+        15: { cx: -214, cz: -36, y: 18 },
+        16: { cx: -162, cz: -36, y: 18 },
+        17: { cx: -110, cz: -36, y: 18 },
+      };
+      return coords[id];
+    }
+    // Sectors 2..7 (ids 18..65 = 48 levels = 6 contiguous 4x2 RAM banks in a 3x2 memory-die grid)
+    const offset = id - 18; // 0..47
+    const secIdx = Math.floor(offset / 8); // 0..5 -> Sectors 2..7
+    const part = offset % 8; // 0..7
+    const bankRow = Math.floor(secIdx / 3); // 0..1
+    const bankCol = secIdx % 3; // 0..2
+    const originX = 95 - bankCol * 235;
+    const originZ = -105 - bankRow * 112;
+    const r = Math.floor(part / 4); // 0..1
+    const c = (r === 0) ? (part % 4) : (3 - (part % 4)); // serpentine 0->1->2->3->3->2->1->0
+    return {
+      cx: originX - c * 50,
+      cz: originZ - r * 40,
+      y: 22 + secIdx * 4,
+    };
+  }
+
+  for (let id = 14; id <= 65; id++) {
     const sec = ORBITAL_SECTORS.find((s) => id >= s.min && id <= s.max) || ORBITAL_SECTORS[ORBITAL_SECTORS.length - 1];
     const nameIdx = Math.max(0, Math.min(sec.names.length - 1, id - sec.min));
     const step = id - 13;
-    const altY = 20 + step * 3;
-    const cx = -172 - step * 58;
+    const memPos = computeContiguousMemoryPos(id);
+    const altY = memPos.y;
+    const cx = memPos.cx;
+    const cz = memPos.cz;
     const nProg = id - 1;
     const mult = Math.round((14 + step * 2.5 + step * step * 0.18) * 10) / 10;
     const kbQty = Math.min(180, Math.round(24 + step * 3 + Math.min(step, 20) * 1.5));
@@ -370,9 +401,9 @@
     ISLANDS.push({
       id,
       badge: `LVL ${id}`,
-      name: sec.names[nameIdx],
+      name: id === 65 ? 'OMNISLOP CORE 0x3F' : sec.names[nameIdx],
       tierTag: `${sec.tag} (Y+${altY}m)`,
-      cx, cz: 8, y: altY, w: 40, d: 30, mult,
+      cx, cz, y: altY, w: 40, d: 30, mult,
       floorHex: sec.floor,
       gridHex: sec.grid,
       rimHex: sec.rim,
@@ -396,6 +427,16 @@
     // Steep n^2 difficulty curve across all 64 levels
     return Math.round(n * n * 0.75 * 10) / 10;
   }
+  // Tag all 64 active levels into 8 Contiguous Memory Sectors (8 parts each)
+  const ACTIVE_LEVEL_IDS = [];
+  ISLANDS.forEach((isl) => { if (!isl.disabled) ACTIVE_LEVEL_IDS.push(isl.id); });
+  ACTIVE_LEVEL_IDS.forEach((id, idx) => {
+    const isl = ISLANDS[id];
+    isl.sectorId = Math.min(7, Math.floor(idx / 8));
+    isl.partIdx = idx % 8;
+    isl.memAddrHex = '0x' + idx.toString(16).toUpperCase().padStart(2, '0');
+  });
+
   // Apply n^2 contract quantity scaling on ground & early sky levels (2..13)
   ISLANDS.forEach((isl) => {
     if (isl.disabled || isl.id >= 14) return;
@@ -944,22 +985,42 @@
 
   // Three glowing inclined Sky-Ramps climbing to the Higher Levels (Y=12m -> Y=16m -> Y=20m)
   const skyRamp1to11  = createSkyRampObject({ x1: -11,  y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8, open: false });
-  const skyRamp11to12 = createSkyRampObject({ x1: -78,  y1: 12, z1: 8, x2: -94,  y2: 16, z2: 8, colorHex: 0xa855f7, open: false });
-  const skyRamp12to13 = createSkyRampObject({ x1: -134, y1: 16, z1: 8, x2: -150, y2: 20, z2: 8, colorHex: 0xfbbf24, open: false });
+  function computeRampEndpoints(prev, cur) {
+    const dx = cur.cx - prev.cx;
+    const dz = cur.cz - prev.cz;
+    if (Math.abs(dx) >= Math.abs(dz)) {
+      const sgn = dx >= 0 ? 1 : -1;
+      return {
+        x1: prev.cx + sgn * (prev.w * 0.5), z1: prev.cz,
+        x2: cur.cx  - sgn * (cur.w  * 0.5), z2: cur.cz,
+        padX: prev.cx + sgn * (prev.w * 0.5 - 3.0), padZ: prev.cz,
+      };
+    }
+    const sgn = dz >= 0 ? 1 : -1;
+    return {
+      x1: prev.cx, z1: prev.cz + sgn * (prev.d * 0.5),
+      x2: cur.cx,  z2: cur.cz  - sgn * (cur.d  * 0.5),
+      padX: prev.cx, padZ: prev.cz + sgn * (prev.d * 0.5 - 3.0),
+    };
+  }
+
+  const r11_12 = computeRampEndpoints(ISLANDS[11], ISLANDS[12]);
+  const r12_13 = computeRampEndpoints(ISLANDS[12], ISLANDS[13]);
+  const skyRamp11to12 = createSkyRampObject({ x1: r11_12.x1, y1: ISLANDS[11].y, z1: r11_12.z1, x2: r11_12.x2, y2: ISLANDS[12].y, z2: r11_12.z2, colorHex: 0xa855f7, open: false });
+  const skyRamp12to13 = createSkyRampObject({ x1: r12_13.x1, y1: ISLANDS[12].y, z1: r12_13.z1, x2: r12_13.x2, y2: ISLANDS[13].y, z2: r12_13.z2, colorHex: 0xfbbf24, open: false });
 
   const BRIDGE_BY_ISLAND = {
     1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
     5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
     11: skyRamp1to11, 12: skyRamp11to12, 13: skyRamp12to13,
   };
-  for (let id = 14; id <= 64; id++) {
+  for (let id = 14; id <= 65; id++) {
     const prev = ISLANDS[id - 1];
     const cur = ISLANDS[id];
-    const x1 = prev.cx - prev.w * 0.5;
-    const x2 = cur.cx + cur.w * 0.5;
+    const ep = computeRampEndpoints(prev, cur);
     BRIDGE_BY_ISLAND[id] = createSkyRampObject({
-      x1, y1: prev.y, z1: 8,
-      x2, y2: cur.y,  z2: 8,
+      x1: ep.x1, y1: prev.y, z1: ep.z1,
+      x2: ep.x2, y2: cur.y,  z2: ep.z2,
       colorHex: cur.rimHex, open: false,
     });
   }
@@ -7379,9 +7440,18 @@
       }
     });
 
+    if (typeof updateSectorHealthAndWidgets === 'function') updateSectorHealthAndWidgets(dt);
     machines.forEach((m) => {
       if (!m.unlocked) return;
       animatePopIn(m.model, dt);
+      // Sector-Wide Cascade Failure: if ANY machine in this 8-part sector failed, the WHOLE sector goes down!
+      if (typeof isSectorDownForIsland === 'function' && isSectorDownForIsland(m.islandId)) {
+        if (m.malfunction && m.malfunctionRing) {
+          const pulse = 0.55 + 0.45 * Math.sin(performance.now() * 0.011);
+          m.malfunctionRing.material.opacity = pulse;
+        }
+        return;
+      }
 
       // Equipment Upgrade Tree, Overclocking, Thermal Wear & Intuitive Malfunctions
       const effMaxOut = (typeof getMachineMaxOut === 'function') ? getMachineMaxOut(m) : m.maxOut;
@@ -7910,6 +7980,9 @@
     minimapCtx.beginPath();
     minimapCtx.arc(toX(player.pos.x), toY(player.pos.z), 3.3, 0, Math.PI * 2);
     minimapCtx.fill();
+    if (typeof drawMinimapSectors === 'function') {
+      drawMinimapSectors(minimapCtx, minX, maxX, minZ, maxZ, W, H);
+    }
     minimapCtx.restore();
   }
 
@@ -12867,7 +12940,8 @@
   function getMachineSpeedMult(m) {
     const eq = getMachineEquip(m);
     const oc = OC_MODES[eq.ocMode] ? OC_MODES[eq.ocMode].mult : 1.0;
-    return (1 + eq.speedLv * 0.30) * oc;
+    const slopMult = (typeof getSlopBonuses === 'function') ? getSlopBonuses().speedMult : 1.0;
+    return (1 + eq.speedLv * 0.30) * oc * slopMult;
   }
   function getMachineMaxOut(m) {
     const eq = getMachineEquip(m);
@@ -12875,7 +12949,8 @@
   }
   function getMachineClogTime(m) {
     const eq = getMachineEquip(m);
-    return 4.0 * (1 + eq.capLv * 0.45) + (eq.mods.autoPurge ? 8.0 : 0);
+    const slopResist = (typeof getSlopBonuses === 'function') ? getSlopBonuses().faultResist : 1.0;
+    return (4.0 * (1 + eq.capLv * 0.45) + (eq.mods.autoPurge ? 8.0 : 0)) * slopResist;
   }
   function getGoldContactsBonus() {
     let n = 0;
@@ -13526,8 +13601,8 @@
     },
   });
 
-  // Procedural Orbital Sky-Decks: LVL 14 through LVL 64
-  for (let id = 14; id <= 64; id++) {
+  // Procedural Orbital Sky-Decks: LVL 14 through LVL 65 (completes 8x8 = 64 active levels)
+  for (let id = 14; id <= 65; id++) {
     const isl = ISLANDS[id];
     const step = id - 13;
     const mBaseCost = Math.round(75000 + step * step * 2600);
@@ -13552,15 +13627,16 @@
       id: `drone${id}`, islandId: id, ox: -4, oz: 10, cost: botCost, visible: true,
       vehicle: 'drone', role: 'all', title: `HIRE L${id} DRONE`, cap: Math.min(24, 10 + Math.floor(step / 4)), speed: Math.min(22, 13.5 + step * 0.14),
     });
-    if (id < 64) {
+    if (id < 65) {
       const nextIsl = ISLANDS[id + 1];
+      const ep = computeRampEndpoints(isl, nextIsl);
       addPad({
-        id: `skyramp${id}to${id + 1}`, islandId: id, title: `← SKY-RAMP TO LVL ${id + 1}`,
-        x: isl.cx - 17, z: 8, radius: 1.85, cost: rampCost, visible: true,
+        id: `skyramp${id}to${id + 1}`, islandId: id, title: `SKY-RAMP → ${nextIsl.memAddrHex || ('LVL ' + (id + 1))}`,
+        x: ep.padX, z: ep.padZ, radius: 1.85, cost: rampCost, visible: true,
         isBridge: true, requiresMastery: id, ringColor: nextIsl.rimHex,
         onUnlock() {
           openBridgeAndIsland(BRIDGE_BY_ISLAND[id + 1], id + 1);
-          spawnFloatText(new THREE.Vector3(isl.cx - 17, isl.y + 3, 8), `🚀 LVL ${id + 1} ${nextIsl.name} UNLOCKED!`, '#fde047');
+          spawnFloatText(new THREE.Vector3(ep.padX, isl.y + 3, ep.padZ), `🚀 ${nextIsl.memAddrHex} ${nextIsl.name} UNLOCKED!`, '#fde047');
         },
       });
     }
@@ -15411,5 +15487,671 @@
   } catch (_) {}
 
 
-  window._bitFactoryReady = true;
+
+  /* =========================================================================
+     CONTIGUOUS 8x8 MEMORY SECTORS, 8-PART SECTOR WIDGETS, CASCADE BLACKOUTS
+     & MINECRAFT x BATTLE FOR WESNOTH GRINDY SLOP SKILL TREE
+     ========================================================================= */
+  const SLOP_TREE_KEY = 'bit_factory_slop_tree_v1';
+  const SECTOR_WIDGET_KEY = 'bit_factory_sector_widgets_v1';
+
+  const MEMORY_SECTORS = [
+    { id: 0, hex: '0x00', range: '0x00–0x07', name: 'KERNEL SLOP RAM',      color: 0x38bdf8, css: '#38bdf8', widget: 'SLOP-CORE 9000™',           payout: 1200,
+      parts: ['Bit Shims', 'Carry Springs', 'Shifted Gears', 'ALU Paste', 'Mux Duct-Tape', 'Bus Grease', 'SIMD Slurry', 'Mech Bolts'] },
+    { id: 1, hex: '0x01', range: '0x08–0x0F', name: 'L1 CACHE TOASTER',     color: 0xa855f7, css: '#a855f7', widget: 'QUANTUM TOASTER MK-II',     payout: 18500,
+      parts: ['Titan Rivets', 'Sky Coils', 'Cache Crumbs', 'Quantum Toast', 'Mask Plates', 'Shift Flanges', 'XOR Sparks', 'Relay Glue'] },
+    { id: 2, hex: '0x02', range: '0x10–0x17', name: 'SIGNED POTATO BANK',   color: 0x10b981, css: '#10b981', widget: 'OVERCLOCKED POTATO ARRAY',  payout: 64000,
+      parts: ['Imm Spuds', 'Barrel Peels', 'Signed Starch', 'Twos Gravy', 'Negation Salt', 'Arith Butter', 'Shift Chives', 'Sub Foil'] },
+    { id: 3, hex: '0x03', range: '0x18–0x1F', name: 'DMA WAFFLE BUS',       color: 0x3b82f6, css: '#3b82f6', widget: 'HYPER-DMA WAFFLE IRON',     payout: 185000,
+      parts: ['Sign Syrup', 'Word Batter', 'Page Grids', 'Stride Butter', 'Byte Berries', 'Index Crunch', 'DMA Lid', 'Load-Store Plug'] },
+    { id: 4, hex: '0x04', range: '0x20–0x27', name: 'BRANCH LEAF BLOWER',   color: 0xf59e0b, css: '#f59e0b', widget: 'CACHE-COHERENT LEAF BLOWER', payout: 490000,
+      parts: ['Zero Nozzle', 'Predict Fan', 'SLT Intake', 'Clamp Filter', 'Trap Muffler', 'Loop Trigger', 'Target Hose', 'Stack Strap'] },
+    { id: 5, hex: '0x05', range: '0x28–0x2F', name: 'ABI SLOP COMPILER',    color: 0xec4899, css: '#ec4899', widget: 'NEURAL SLOP COMPILER',      payout: 1250000,
+      parts: ['RA Hinges', 'Frame Screws', 'ABI Gasket', 'Callee Tube', 'Nested Coil', 'Epilogue Cap', 'Conform Tape', 'Low-Bit Wax'] },
+    { id: 6, hex: '0x06', range: '0x30–0x37', name: 'BIT-HACK BLENDER',     color: 0xc084fc, css: '#c084fc', widget: 'KERNEL PANIC BLENDER',      payout: 3400000,
+      parts: ['LSB Blade', 'Pow2 Pitcher', 'Nibble Motor', 'Hash Lid', 'Bitfield Seal', 'Parity Knob', 'SWAR Fuse', 'PTE Cord'] },
+    { id: 7, hex: '0x07', range: '0x38–0x3F', name: 'HYPERVISOR SINGULARITY', color: 0xfbbf24, css: '#fbbf24', widget: 'THE OMNISLOP SINGULARITY', payout: 9500000,
+      parts: ['MMIO Crystal', 'Trap Crown', 'Hazard Fin', 'Scalar Core', 'TLB Prism', 'Hyper Ring', 'RISC-V Halo', 'Omnislop Orb'] },
+  ];
+
+  // Map each sector's 8 islands
+  MEMORY_SECTORS.forEach((sec) => {
+    sec.islandIds = ISLANDS.filter((isl) => !isl.disabled && isl.sectorId === sec.id).map((isl) => isl.id);
+    sec.endIslandId = sec.islandIds[sec.islandIds.length - 1];
+    sec.widgetsBuilt = 0;
+    sec.progress = 0;
+    sec.down = false;
+    sec.faultMachine = null;
+    sec.faultIslandId = -1;
+    sec.wasDown = false;
+  });
+
+  // Load persisted widget counts
+  try {
+    const rawW = localStorage.getItem(SECTOR_WIDGET_KEY);
+    if (rawW) {
+      const arr = JSON.parse(rawW);
+      if (Array.isArray(arr)) MEMORY_SECTORS.forEach((s, i) => { s.widgetsBuilt = Number(arr[i]) || 0; });
+    }
+  } catch (_) {}
+
+  function saveSectorWidgets() {
+    if (skipSaveOnUnload) return;
+    try { localStorage.setItem(SECTOR_WIDGET_KEY, JSON.stringify(MEMORY_SECTORS.map((s) => s.widgetsBuilt))); } catch (_) {}
+  }
+
+  // Build 3D Contiguous Memory Region Perimeter Frames + End-of-Sector Rotating Mega-Widget Pedestals
+  const sectorFrames = [];
+  const sectorPedestals = [];
+  MEMORY_SECTORS.forEach((sec) => {
+    const isls = sec.islandIds.map((id) => ISLANDS[id]).filter(Boolean);
+    if (!isls.length) return;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, avgY = 0;
+    isls.forEach((isl) => {
+      minX = Math.min(minX, isl.cx - isl.w * 0.5 - 3.5);
+      maxX = Math.max(maxX, isl.cx + isl.w * 0.5 + 3.5);
+      minZ = Math.min(minZ, isl.cz - isl.d * 0.5 - 3.5);
+      maxZ = Math.max(maxZ, isl.cz + isl.d * 0.5 + 3.5);
+      avgY += (isl.y || 0);
+    });
+    avgY = Math.round(avgY / isls.length) - 0.6;
+    sec.bounds = { minX, maxX, minZ, maxZ };
+
+    // Neon Contiguous Memory Region Perimeter Frame
+    const frameGroup = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color: sec.color, transparent: true, opacity: 0.55 });
+    const bw = maxX - minX, bd = maxZ - minZ;
+    const cx = (minX + maxX) * 0.5, cz = (minZ + maxZ) * 0.5;
+    const barN = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.45, 0.9), mat); barN.position.set(cx, avgY, minZ);
+    const barS = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.45, 0.9), mat); barS.position.set(cx, avgY, maxZ);
+    const barW = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, bd), mat); barW.position.set(minX, avgY, cz);
+    const barE = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, bd), mat); barE.position.set(maxX, avgY, cz);
+    frameGroup.add(barN, barS, barW, barE);
+    scene.add(frameGroup);
+    sectorFrames.push({ sec, group: frameGroup, mat });
+
+    // End-of-Sector Composite Mega-Widget Pedestal on Part 8/8
+    const endIsl = ISLANDS[sec.endIslandId];
+    if (endIsl) {
+      const px = endIsl.cx + endIsl.w * 0.5 - 5.2;
+      const pz = endIsl.cz + endIsl.d * 0.5 - 4.8;
+      const py = endIsl.y || 0;
+      const pg = new THREE.Group();
+      pg.position.set(px, py, pz);
+      const base = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.3, 2.7, 0.7, 8),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.65 })
+      );
+      base.position.y = 0.35;
+      const spinner = new THREE.Group();
+      spinner.position.y = 2.6;
+      const core = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.95, 0),
+        new THREE.MeshStandardMaterial({ color: sec.color, emissive: sec.color, emissiveIntensity: 0.65, roughness: 0.2 })
+      );
+      spinner.add(core);
+      const partOrbs = [];
+      for (let p = 0; p < 8; p++) {
+        const ang = (p / 8) * Math.PI * 2;
+        const orb = new THREE.Mesh(
+          new THREE.BoxGeometry(0.42, 0.42, 0.42),
+          new THREE.MeshStandardMaterial({ color: sec.color, emissive: sec.color, emissiveIntensity: 0.45 })
+        );
+        orb.position.set(Math.cos(ang) * 1.65, Math.sin(ang * 2) * 0.35, Math.sin(ang) * 1.65);
+        spinner.add(orb);
+        partOrbs.push(orb);
+      }
+      pg.add(base, spinner);
+      scene.add(pg);
+      const lbl = createWorldLabel(
+        new THREE.Vector3(px, py + 4.4, pz),
+        `★ ${sec.hex} ${sec.widget}`,
+        `Built: ${sec.widgetsBuilt} · 8-Part Sector Showcase`,
+        'portal', sec.color
+      );
+      sectorPedestals.push({ sec, group: pg, spinner, core, partOrbs, lbl });
+    }
+  });
+
+  function isSectorDownForIsland(islandId) {
+    const isl = ISLANDS[islandId];
+    if (!isl || isl.sectorId == null) return false;
+    const sec = MEMORY_SECTORS[isl.sectorId];
+    return !!(sec && sec.down);
+  }
+
+  const btnSectorMap = document.getElementById('btn-sector-map');
+  const sectorDownBanner = document.getElementById('sector-down-banner');
+  const sectorDownText = document.getElementById('sector-down-text');
+  const btnSectorJumpFault = document.getElementById('btn-sector-jump-fault');
+  const sectorBackdrop = document.getElementById('sector-backdrop');
+  const btnCloseSector = document.getElementById('btn-close-sector');
+  const sectorGridEl = document.getElementById('sector-grid');
+  let activeFaultJumpIsland = -1;
+  let activeFaultJumpPos = null;
+  let sectorHudTick = 0;
+
+  function updateSectorHealthAndWidgets(dt) {
+    // 1. Scan all unlocked machines: ANY fault takes the ENTIRE 8-part sector DOWN!
+    MEMORY_SECTORS.forEach((sec) => {
+      sec.wasDown = sec.down;
+      sec.down = false;
+      sec.faultMachine = null;
+      sec.faultIslandId = -1;
+    });
+
+    for (let i = 0; i < machines.length; i++) {
+      const m = machines[i];
+      if (!m.unlocked || !m.malfunction) continue;
+      const isl = ISLANDS[m.islandId];
+      if (!isl || isl.sectorId == null) continue;
+      const sec = MEMORY_SECTORS[isl.sectorId];
+      if (sec && !sec.down) {
+        sec.down = true;
+        sec.faultMachine = m;
+        sec.faultIslandId = m.islandId;
+      }
+    }
+
+    const bonuses = getSlopBonuses();
+    let firstDownSec = null;
+
+    // 2. Update 3D perimeter frames, end-of-sector widget pedestals, and widget assembly
+    MEMORY_SECTORS.forEach((sec, idx) => {
+      if (sec.down && !firstDownSec) firstDownSec = sec;
+      if (sec.wasDown && !sec.down) {
+        addSlopXp(35, `Restored Sector ${sec.hex}`);
+        const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+        spawnFloatText(new THREE.Vector3(curIsl.cx, (curIsl.y || 0) + 3.2, curIsl.cz), `✅ SECTOR ${sec.hex} RESTORED! ALL 8 PARTS ONLINE!`, '#4ade80');
+      } else if (!sec.wasDown && sec.down) {
+        const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+        spawnFloatText(new THREE.Vector3(curIsl.cx, (curIsl.y || 0) + 3.4, curIsl.cz), `🚨 SECTOR ${sec.hex} SEGFAULT! ALL 8 PARTS DOWN!`, '#ef4444');
+      }
+
+      const fr = sectorFrames[idx];
+      if (fr) {
+        if (sec.down) {
+          const pulse = 0.45 + 0.5 * Math.abs(Math.sin(performance.now() * 0.009));
+          fr.mat.color.setHex(0xef4444);
+          fr.mat.opacity = pulse;
+        } else {
+          fr.mat.color.setHex(sec.color);
+          fr.mat.opacity = 0.42;
+        }
+      }
+
+      const ped = sectorPedestals[idx];
+      if (ped) {
+        ped.spinner.rotation.y += dt * (sec.down ? 0.15 : 1.45);
+        ped.core.material.color.setHex(sec.down ? 0xef4444 : sec.color);
+        ped.core.material.emissive.setHex(sec.down ? 0xef4444 : sec.color);
+      }
+
+      // Assemble Sector Mega-Widget from active unlocked parts (halted when sector is DOWN!)
+      if (!sec.down) {
+        let unlockedParts = 0;
+        sec.islandIds.forEach((id) => { if (ISLANDS[id] && ISLANDS[id].unlocked) unlockedParts++; });
+        if (unlockedParts > 0) {
+          const rate = (unlockedParts / 8) * 0.075 * bonuses.speedMult;
+          sec.progress += dt * rate;
+          if (sec.progress >= 1.0) {
+            sec.progress -= 1.0;
+            sec.widgetsBuilt++;
+            const pay = Math.round(sec.payout * (unlockedParts / 8) * bonuses.cashMult);
+            state.cash += pay;
+            state.totalEarned += pay;
+            addSlopXp(Math.round(12 + unlockedParts * 4), `${sec.widget}`);
+            saveSectorWidgets();
+            if (ped && ped.lbl) {
+              ped.lbl.sNode.textContent = `Built: ${sec.widgetsBuilt.toLocaleString()} · ${unlockedParts}/8 Parts (+$${pay.toLocaleString()})`;
+            }
+          }
+        }
+      } else if (ped && ped.lbl) {
+        ped.lbl.sNode.textContent = `💀 SECTOR DOWN! Fix LVL ${sec.faultIslandId + 1} to resume!`;
+      }
+    });
+
+    // 3. Refresh HUD Sector button & Blackout Alarm Banner (throttled)
+    sectorHudTick += dt;
+    if (sectorHudTick >= 0.2) {
+      sectorHudTick = 0;
+      const curIsl = ISLANDS[state.curIslandId];
+      const curSec = (curIsl && curIsl.sectorId != null) ? MEMORY_SECTORS[curIsl.sectorId] : MEMORY_SECTORS[0];
+      if (btnSectorMap && curSec) {
+        if (firstDownSec) {
+          btnSectorMap.textContent = `🚨 SEC ${firstDownSec.hex} DOWN`;
+          btnSectorMap.classList.add('is-down');
+        } else {
+          btnSectorMap.textContent = `🧠 ${curSec.hex} · ${curSec.widgetsBuilt}📦`;
+          btnSectorMap.classList.remove('is-down');
+        }
+      }
+      if (sectorDownBanner && sectorDownText) {
+        if (firstDownSec && firstDownSec.faultMachine) {
+          const fm = firstDownSec.faultMachine;
+          const fIsl = ISLANDS[firstDownSec.faultIslandId];
+          sectorDownBanner.hidden = false;
+          sectorDownText.textContent = `🚨 SECTOR ${firstDownSec.hex} (${firstDownSec.name}) SEGFAULT! ${fm.id.toUpperCase()} failed on ${fIsl ? fIsl.badge : 'LVL'} — ALL 8 PARTS OFFLINE!`;
+          activeFaultJumpIsland = firstDownSec.faultIslandId;
+          activeFaultJumpPos = fm.pos;
+        } else {
+          sectorDownBanner.hidden = true;
+          activeFaultJumpIsland = -1;
+          activeFaultJumpPos = null;
+        }
+      }
+      tickSlopTod(0.2);
+    }
+  }
+
+  function drawMinimapSectors(ctx, minX, maxX, minZ, maxZ, W, H) {
+    const pad = 10;
+    const spanX = Math.max(1, maxX - minX);
+    const spanZ = Math.max(1, maxZ - minZ);
+    const sc = Math.min((W - pad * 2) / spanX, (H - pad * 2) / spanZ);
+    const ox = (W - spanX * sc) * 0.5;
+    const oy = (H - spanZ * sc) * 0.5;
+    MEMORY_SECTORS.forEach((sec) => {
+      if (!sec.bounds) return;
+      const x = ox + (sec.bounds.minX - minX) * sc;
+      const y = oy + (sec.bounds.minZ - minZ) * sc;
+      const w = (sec.bounds.maxX - sec.bounds.minX) * sc;
+      const h = (sec.bounds.maxZ - sec.bounds.minZ) * sc;
+      ctx.strokeStyle = sec.down ? '#ef4444' : sec.css;
+      ctx.lineWidth = sec.down ? 2.2 : 1.1;
+      ctx.strokeRect(x, y, w, h);
+      if (sec.down) {
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.fillRect(x, y, w, h);
+      }
+      ctx.fillStyle = sec.down ? '#fecaca' : '#e2e8f0';
+      ctx.font = 'bold 8px sans-serif';
+      ctx.fillText(sec.hex, x + 2, y + 8);
+    });
+  }
+
+  function renderSectorModal() {
+    if (!sectorGridEl) return;
+    sectorGridEl.replaceChildren();
+    MEMORY_SECTORS.forEach((sec) => {
+      const card = document.createElement('div');
+      card.className = 'sector-card' + (sec.down ? ' is-down' : '');
+
+      const head = document.createElement('div');
+      head.className = 'sector-card-head';
+      const title = document.createElement('span');
+      title.textContent = `SECTOR ${sec.hex} [${sec.range}] · ${sec.name}`;
+      const pill = document.createElement('span');
+      pill.className = 'sector-status-pill' + (sec.down ? ' is-down' : '');
+      pill.textContent = sec.down ? '💀 SEGFAULT DOWN' : '● ONLINE';
+      head.append(title, pill);
+
+      const wRow = document.createElement('div');
+      wRow.className = 'sector-widget-row';
+      const wName = document.createElement('span');
+      wName.textContent = `End Widget (Part 8/8): ${sec.widget}`;
+      const wCnt = document.createElement('span');
+      wCnt.textContent = `Built: ${sec.widgetsBuilt.toLocaleString()} (${Math.round(sec.progress * 100)}%)`;
+      wRow.append(wName, wCnt);
+
+      const pGrid = document.createElement('div');
+      pGrid.className = 'sector-parts-grid';
+      sec.islandIds.forEach((id, pIdx) => {
+        const isl = ISLANDS[id];
+        if (!isl) return;
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        const isFault = sec.down && sec.faultIslandId === id;
+        chip.className = 'sector-part-chip' + (isFault ? ' is-fault' : isl.mastered ? ' is-done' : isl.unlocked ? ' is-open' : '');
+        const pName = sec.parts[pIdx] || `Part ${pIdx + 1}`;
+        chip.textContent = `${isl.memAddrHex} ${pName}`;
+        chip.title = `${isl.badge} ${isl.name} — ${pName}${isFault ? ' [MACHINE FAULT!]' : isl.unlocked ? ' (Click to teleport)' : ' (Locked)'}`;
+        chip.addEventListener('click', () => {
+          if (!isl.unlocked) return;
+          player.pos.set(isl.cx, isl.y || 0, isl.cz + 3);
+          state.curIslandId = isl.id;
+          updateHUD();
+          updateGoal();
+          if (sectorBackdrop) sectorBackdrop.classList.remove('open');
+        });
+        pGrid.appendChild(chip);
+      });
+
+      card.append(head, wRow, pGrid);
+      sectorGridEl.appendChild(card);
+    });
+  }
+
+  if (btnSectorMap && sectorBackdrop) {
+    btnSectorMap.addEventListener('click', () => {
+      renderSectorModal();
+      sectorBackdrop.classList.add('open');
+    });
+  }
+  if (btnCloseSector && sectorBackdrop) {
+    btnCloseSector.addEventListener('click', () => sectorBackdrop.classList.remove('open'));
+  }
+  if (sectorBackdrop) {
+    sectorBackdrop.addEventListener('click', (e) => { if (e.target === sectorBackdrop) sectorBackdrop.classList.remove('open'); });
+  }
+  if (btnSectorJumpFault) {
+    btnSectorJumpFault.addEventListener('click', () => {
+      if (activeFaultJumpIsland >= 0 && ISLANDS[activeFaultJumpIsland]) {
+        const isl = ISLANDS[activeFaultJumpIsland];
+        const px = activeFaultJumpPos ? activeFaultJumpPos.x : isl.cx;
+        const pz = activeFaultJumpPos ? activeFaultJumpPos.z + 2.4 : isl.cz;
+        player.pos.set(px, isl.y || 0, pz);
+        state.curIslandId = isl.id;
+        updateHUD();
+        updateGoal();
+      }
+    });
+  }
+
+  // =========================================================================
+  // MINECRAFT x BATTLE FOR WESNOTH GRINDY SLOP SKILL TREE
+  // =========================================================================
+  const WESNOTH_TOD = [
+    { name: '🌅 DAWN',         align: 'Neutral', desc: 'Neutral +10%' },
+    { name: '☀️ MORNING',      align: 'Lawful',  desc: 'Lawful +15% · Chaotic -10%' },
+    { name: '🌤️ AFTERNOON',    align: 'Lawful',  desc: 'Lawful +15% · Chaotic -10%' },
+    { name: '🌇 DUSK',         align: 'Neutral', desc: 'Neutral +10%' },
+    { name: '🌙 FIRST WATCH',  align: 'Chaotic', desc: 'Chaotic +15% · Lawful -10%' },
+    { name: '🌑 SECOND WATCH', align: 'Chaotic', desc: 'Chaotic +15% · Lawful -10%' },
+  ];
+
+  const WESNOTH_BRANCHES = [
+    {
+      id: 'loyalist', name: '🛡️ Loyalist Redstone Guard (Lawful)', align: 'Lawful',
+      tiers: [
+        { name: 'Bit Peasant',            mcTier: 'Wood',      reqLv: 1,  cost: 0,       bonus: 'Base Speed ×1.00' },
+        { name: 'Redstone Spearman',      mcTier: 'Stone',     reqLv: 3,  cost: 2500,    bonus: '+15% Machine Speed' },
+        { name: 'Iron Piston Pikeman',    mcTier: 'Iron',      reqLv: 8,  cost: 35000,   bonus: '+35% Machine Speed' },
+        { name: 'Diamond Halberdier',     mcTier: 'Diamond',   reqLv: 16, cost: 450000,  bonus: '+70% Machine Speed' },
+        { name: 'Netherite Grand Marshal',mcTier: 'Netherite', reqLv: 28, cost: 6500000, bonus: '+140% Machine Speed' },
+      ],
+    },
+    {
+      id: 'mage', name: '🔮 Alduin-Slop Enchanters (Neutral)', align: 'Neutral',
+      tiers: [
+        { name: 'Apprentice Scribe',      mcTier: 'Wood',      reqLv: 1,  cost: 0,       bonus: 'Base XP ×1.00' },
+        { name: 'Lapis Mage',             mcTier: 'Stone',     reqLv: 4,  cost: 4000,    bonus: '+25% XP & -15% Faults' },
+        { name: 'Redstone Arch-Mage',     mcTier: 'Iron',      reqLv: 10, cost: 55000,   bonus: '+60% XP & -30% Faults' },
+        { name: 'Great Enchanter',        mcTier: 'Diamond',   reqLv: 19, cost: 720000,  bonus: '+110% XP & -50% Faults' },
+        { name: 'Bedrock Elder Mage',     mcTier: 'Bedrock',   reqLv: 32, cost: 9800000, bonus: '+200% XP & -70% Faults' },
+      ],
+    },
+    {
+      id: 'dwarf', name: '⛏️ Dwarvish Cobble Miners (Chaotic)', align: 'Chaotic',
+      tiers: [
+        { name: 'Cobble Miner',           mcTier: 'Wood',      reqLv: 1,  cost: 0,       bonus: 'Base Cash ×1.00' },
+        { name: 'Dwarvish Thunderguard',  mcTier: 'Stone',     reqLv: 5,  cost: 6000,    bonus: '+25% Widget & Ship Cash' },
+        { name: 'Obsidian Steelclad',     mcTier: 'Iron',      reqLv: 12, cost: 85000,   bonus: '+65% Widget & Ship Cash' },
+        { name: 'Netherite Runemaster',   mcTier: 'Diamond',   reqLv: 22, cost: 1100000, bonus: '+130% Widget & Ship Cash' },
+        { name: 'Slop-Lord Titan',        mcTier: 'Bedrock',   reqLv: 36, cost: 15000000,bonus: '+260% Widget & Ship Cash' },
+      ],
+    },
+  ];
+
+  const MC_ENCHANTS = [
+    { id: 'efficiency', name: '⚡ Efficiency',  max: 10, baseLv: 2, baseCost: 1200, desc: '+10% machine processing speed per rank.' },
+    { id: 'unbreaking', name: '🛡️ Unbreaking',  max: 10, baseLv: 2, baseCost: 1500, desc: '+12% clog & sector-blackout resistance per rank.' },
+    { id: 'fortune',    name: '💎 Fortune',     max: 10, baseLv: 3, baseCost: 2200, desc: '+15% Sector Widget & shipping cash per rank.' },
+    { id: 'mending',    name: '✨ Mending',     max: 10, baseLv: 3, baseCost: 1800, desc: '+18% repair speed & repair bonus per rank.' },
+    { id: 'looting',    name: '🟢 Looting XP',  max: 10, baseLv: 2, baseCost: 1400, desc: '+16% Slop XP Orbs from every action per rank.' },
+    { id: 'swift',      name: '🥾 Swift Sneak', max: 10, baseLv: 4, baseCost: 2500, desc: '+6% movement speed per rank (applied live).' },
+  ];
+
+  const slopState = {
+    xp: 0,
+    level: 1,
+    todIdx: 1,
+    todTimer: 0,
+    branches: { loyalist: 0, mage: 0, dwarf: 0 },
+    enchants: { efficiency: 0, unbreaking: 0, fortune: 0, mending: 0, looting: 0, swift: 0 },
+  };
+
+  try {
+    const rawS = localStorage.getItem(SLOP_TREE_KEY);
+    if (rawS) {
+      const parsed = JSON.parse(rawS);
+      if (parsed) {
+        slopState.xp = Number(parsed.xp) || 0;
+        slopState.level = Math.max(1, Number(parsed.level) || 1);
+        if (parsed.branches) Object.assign(slopState.branches, parsed.branches);
+        if (parsed.enchants) Object.assign(slopState.enchants, parsed.enchants);
+      }
+    }
+  } catch (_) {}
+
+  function saveSlopState() {
+    if (skipSaveOnUnload) return;
+    try { localStorage.setItem(SLOP_TREE_KEY, JSON.stringify(slopState)); } catch (_) {}
+  }
+
+  // Deliberately steep Minecraft x Wesnoth exponential XP grind curve
+  function xpForSlopLevel(lv) {
+    return Math.round(80 * Math.pow(Math.max(1, lv), 2.45));
+  }
+
+  function getSlopBonuses() {
+    const tod = WESNOTH_TOD[slopState.todIdx] || WESNOTH_TOD[1];
+    const loyTier = slopState.branches.loyalist || 0;
+    const mageTier = slopState.branches.mage || 0;
+    const dwarfTier = slopState.branches.dwarf || 0;
+    const todLoy = tod.align === 'Lawful' ? 1.15 : tod.align === 'Chaotic' ? 0.90 : 1.0;
+    const todDwarf = tod.align === 'Chaotic' ? 1.15 : tod.align === 'Lawful' ? 0.90 : 1.0;
+    const todMage = tod.align === 'Neutral' ? 1.10 : 1.0;
+
+    const loySpeed = [1.0, 1.15, 1.35, 1.70, 2.40][loyTier] || 1.0;
+    const mageXp   = [1.0, 1.25, 1.60, 2.10, 3.00][mageTier] || 1.0;
+    const mageRes  = [1.0, 1.18, 1.43, 2.00, 3.30][mageTier] || 1.0;
+    const dwarfCash= [1.0, 1.25, 1.65, 2.30, 3.60][dwarfTier] || 1.0;
+
+    return {
+      speedMult:   loySpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * todLoy,
+      faultResist: mageRes  * (1 + (slopState.enchants.unbreaking || 0) * 0.12),
+      cashMult:    dwarfCash* (1 + (slopState.enchants.fortune    || 0) * 0.15) * todDwarf,
+      xpMult:      mageXp   * (1 + (slopState.enchants.looting    || 0) * 0.16) * todMage,
+      walkMult:    1 + (slopState.enchants.swift || 0) * 0.06,
+    };
+  }
+
+  function addSlopXp(baseAmt, _reason) {
+    const gain = Math.max(1, Math.round(baseAmt * getSlopBonuses().xpMult));
+    slopState.xp += gain;
+    let leveled = false;
+    while (slopState.xp >= xpForSlopLevel(slopState.level)) {
+      slopState.xp -= xpForSlopLevel(slopState.level);
+      slopState.level++;
+      leveled = true;
+    }
+    if (leveled) {
+      sfxUnlock();
+      const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
+      spawnFloatText(new THREE.Vector3(curIsl.cx, (curIsl.y || 0) + 3.6, curIsl.cz), `⚔️ SLOP LEVEL UP! LVL ${slopState.level}!`, '#84cc16');
+    }
+    saveSlopState();
+    if (slopBackdrop && slopBackdrop.classList.contains('open')) renderSlopTreeModal();
+  }
+
+  function tickSlopTod(dt) {
+    slopState.todTimer += dt;
+    if (slopState.todTimer >= 45) {
+      slopState.todTimer = 0;
+      slopState.todIdx = (slopState.todIdx + 1) % WESNOTH_TOD.length;
+      if (slopBackdrop && slopBackdrop.classList.contains('open')) renderSlopTreeModal();
+    }
+  }
+
+  const btnSlopTree = document.getElementById('btn-slop-tree');
+  const slopBackdrop = document.getElementById('slop-tree-backdrop');
+  const btnCloseSlop = document.getElementById('btn-close-slop');
+  const slopTodBadge = document.getElementById('slop-tod-badge');
+  const slopUnitTitle = document.getElementById('slop-unit-title');
+  const slopXpNums = document.getElementById('slop-xp-nums');
+  const mcXpBarFill = document.getElementById('mc-xp-bar-fill');
+  const btnMineCobble = document.getElementById('btn-mine-cobble');
+  const slopBonusesSummary = document.getElementById('slop-bonuses-summary');
+  const tabSlopWesnoth = document.getElementById('tab-slop-wesnoth');
+  const tabSlopEnchant = document.getElementById('tab-slop-enchant');
+  const slopWesnothBody = document.getElementById('slop-wesnoth-body');
+  const slopEnchantBody = document.getElementById('slop-enchant-body');
+
+  function getHighestUnitTitle() {
+    let bestTier = 0;
+    let bestObj = WESNOTH_BRANCHES[0].tiers[0];
+    WESNOTH_BRANCHES.forEach((b) => {
+      const t = slopState.branches[b.id] || 0;
+      if (t >= bestTier) { bestTier = t; bestObj = b.tiers[t]; }
+    });
+    return `Lv.${slopState.level} ${bestObj.name} [${bestObj.mcTier} Tier]`;
+  }
+
+  function renderSlopTreeModal() {
+    const tod = WESNOTH_TOD[slopState.todIdx] || WESNOTH_TOD[1];
+    const req = xpForSlopLevel(slopState.level);
+    const pct = Math.min(100, Math.round((slopState.xp / Math.max(1, req)) * 100));
+    const b = getSlopBonuses();
+    if (slopTodBadge) slopTodBadge.textContent = `${tod.name} (${tod.desc})`;
+    if (slopUnitTitle) slopUnitTitle.textContent = getHighestUnitTitle();
+    if (slopXpNums) slopXpNums.textContent = `XP: ${slopState.xp.toLocaleString()} / ${req.toLocaleString()} · Level ${slopState.level}`;
+    if (mcXpBarFill) mcXpBarFill.style.width = `${pct}%`;
+    if (slopBonusesSummary) {
+      slopBonusesSummary.textContent = `Speed ×${b.speedMult.toFixed(2)} · Cash ×${b.cashMult.toFixed(2)} · Fault Resist ×${b.faultResist.toFixed(2)} · XP ×${b.xpMult.toFixed(2)}`;
+    }
+
+    if (slopWesnothBody) {
+      slopWesnothBody.replaceChildren();
+      WESNOTH_BRANCHES.forEach((br) => {
+        const col = document.createElement('div');
+        col.className = 'wesnoth-branch';
+        const h = document.createElement('div');
+        h.className = 'wesnoth-branch-head';
+        h.textContent = br.name;
+        col.appendChild(h);
+
+        const ownedTier = slopState.branches[br.id] || 0;
+        br.tiers.forEach((tier, tIdx) => {
+          const node = document.createElement('div');
+          const isOwned = tIdx <= ownedTier;
+          const isNext = tIdx === ownedTier + 1;
+          node.className = 'wesnoth-hex-node' + (isOwned ? ' is-owned' : isNext ? ' is-next' : '');
+
+          const top = document.createElement('div');
+          top.className = 'wesnoth-node-top';
+          const nm = document.createElement('span');
+          nm.textContent = `⬡ ${tier.name} [${tier.mcTier}]`;
+          const tag = document.createElement('span');
+          tag.textContent = isOwned ? '✓ ACTIVE' : `Req Lv.${tier.reqLv}`;
+          top.append(nm, tag);
+
+          const sub = document.createElement('div');
+          sub.className = 'wesnoth-node-sub';
+          sub.textContent = tier.bonus;
+
+          node.append(top, sub);
+          if (isNext) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'hud-btn shop-btn';
+            const canAfford = slopState.level >= tier.reqLv && state.cash >= tier.cost;
+            btn.textContent = canAfford
+              ? `⚔️ Advance ($${tier.cost.toLocaleString()})`
+              : `Need Lv.${tier.reqLv} & $${tier.cost.toLocaleString()}`;
+            btn.disabled = !canAfford;
+            btn.addEventListener('click', () => {
+              if (slopState.level < tier.reqLv || state.cash < tier.cost) return;
+              state.cash -= tier.cost;
+              slopState.branches[br.id] = tIdx;
+              saveSlopState();
+              updateHUD();
+              sfxUnlock();
+              renderSlopTreeModal();
+            });
+            node.appendChild(btn);
+          }
+          col.appendChild(node);
+        });
+        slopWesnothBody.appendChild(col);
+      });
+    }
+
+    if (slopEnchantBody) {
+      slopEnchantBody.replaceChildren();
+      MC_ENCHANTS.forEach((en) => {
+        const rank = slopState.enchants[en.id] || 0;
+        const card = document.createElement('div');
+        card.className = 'mc-ench-card';
+        const title = document.createElement('div');
+        title.className = 'mc-ench-title';
+        title.textContent = `${en.name} ${rank > 0 ? ['I','II','III','IV','V','VI','VII','VIII','IX','X'][rank - 1] : '0'} / X`;
+        const desc = document.createElement('div');
+        desc.className = 'mc-ench-desc';
+        desc.textContent = en.desc;
+        card.append(title, desc);
+
+        if (rank < en.max) {
+          const reqLv = en.baseLv + rank * 3;
+          const cost = Math.round(en.baseCost * Math.pow(3.2, rank));
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hud-btn accent';
+          const ok = slopState.level >= reqLv && state.cash >= cost;
+          btn.textContent = ok
+            ? `📖 Enchant Rank ${rank + 1} ($${cost.toLocaleString()})`
+            : `Need Lv.${reqLv} & $${cost.toLocaleString()}`;
+          btn.disabled = !ok;
+          btn.addEventListener('click', () => {
+            if (slopState.level < reqLv || state.cash < cost) return;
+            state.cash -= cost;
+            slopState.enchants[en.id] = rank + 1;
+            saveSlopState();
+            updateHUD();
+            sfxUnlock();
+            renderSlopTreeModal();
+          });
+          card.appendChild(btn);
+        } else {
+          const maxed = document.createElement('div');
+          maxed.className = 'wesnoth-node-sub';
+          maxed.textContent = '★ MAX NETHERITE RANK X';
+          card.appendChild(maxed);
+        }
+        slopEnchantBody.appendChild(card);
+      });
+    }
+  }
+
+  if (btnSlopTree && slopBackdrop) {
+    btnSlopTree.addEventListener('click', () => {
+      renderSlopTreeModal();
+      slopBackdrop.classList.add('open');
+    });
+  }
+  if (btnCloseSlop && slopBackdrop) {
+    btnCloseSlop.addEventListener('click', () => slopBackdrop.classList.remove('open'));
+  }
+  if (slopBackdrop) {
+    slopBackdrop.addEventListener('click', (e) => { if (e.target === slopBackdrop) slopBackdrop.classList.remove('open'); });
+  }
+  if (tabSlopWesnoth && tabSlopEnchant) {
+    tabSlopWesnoth.addEventListener('click', () => {
+      slopWesnothBody.hidden = false; slopEnchantBody.hidden = true;
+      tabSlopWesnoth.classList.add('accent'); tabSlopEnchant.classList.remove('accent');
+    });
+    tabSlopEnchant.addEventListener('click', () => {
+      slopWesnothBody.hidden = true; slopEnchantBody.hidden = false;
+      tabSlopEnchant.classList.add('accent'); tabSlopWesnoth.classList.remove('accent');
+    });
+  }
+  if (btnMineCobble) {
+    btnMineCobble.addEventListener('click', () => {
+      addSlopXp(1, 'Mine Cobble-Bit');
+      sfxPickup(1);
+    });
+  }
+
+    window._bitFactoryReady = true;
 })();

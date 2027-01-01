@@ -6,9 +6,9 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.500">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.501">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
-  <script defer src="bit_factory.js?v=20261231.500"></script>
+  <script defer src="bit_factory.js?v=20261231.501"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -33,6 +33,8 @@
         <div class="hud-group">
           <button id="btn-meeting" class="hud-btn meeting-btn" type="button" title="Call Emergency Meeting to catch &amp; punish the Mole">🚨 Meeting</button>
           <button id="btn-equip" class="hud-btn equip-btn" type="button" title="Machine Upgrade Tree, Overclocking, Mods &amp; Mole Ops">🔧 Equipment</button>
+          <button id="btn-sector-map" class="hud-btn sector-btn" type="button" title="8 Contiguous Memory Sectors (8 Parts Each) &amp; Sector Widgets">🧠 Sec 0x00</button>
+          <button id="btn-slop-tree" class="hud-btn slop-btn" type="button" title="Minecraft × Battle for Wesnoth Grindy Skill Tree">⚔️ Slop Tree</button>
           <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
           <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🏗️ BUILD MODE</button>
           <button id="trophy-pill" class="hud-btn trophy-btn" type="button" hidden>🏆 MASTER</button>
@@ -61,6 +63,11 @@
         </div>
         <div id="combo-pill">FEVER ×1.0</div>
       </div>
+    </div>
+
+    <div id="sector-down-banner" class="sector-down-banner" hidden>
+      <span id="sector-down-text">🚨 SECTOR 0x00 SEGFAULT! Machine failed — all 8 parts offline!</span>
+      <button id="btn-sector-jump-fault" class="hud-btn wipe-btn" type="button">⚡ Jump &amp; Fix</button>
     </div>
 
     <div id="hint-pill">Drag anywhere or use WASD to run</div>
@@ -291,6 +298,48 @@
           <tbody id="repair-ops-body"></tbody>
         </table>
         <div id="repair-feedback" class="repair-feedback" hidden></div>
+      </div>
+    </div>
+
+    <!-- Contiguous Memory Sectors & 8-Part Sector Widgets Modal -->
+    <div id="sector-backdrop" class="modal-overlay">
+      <div class="modal-card sector-modal-card">
+        <div class="modal-head">
+          <h2>🧠 Contiguous Memory Sectors (8 × 8 = 64 Parts)</h2>
+          <button id="btn-close-sector" class="hud-btn" type="button">Close</button>
+        </div>
+        <p class="modal-sub">Every Sector is an 8-part contiguous RAM block assembling one ridiculous Mega-Widget at Part 8/8. If ANY single machine fails, the ENTIRE 8-part sector crashes into SEGFAULT until repaired!</p>
+        <div id="sector-grid" class="sector-grid"></div>
+      </div>
+    </div>
+
+    <!-- Minecraft x Battle for Wesnoth Grindy Skill Tree Modal -->
+    <div id="slop-tree-backdrop" class="modal-overlay">
+      <div class="modal-card slop-modal-card">
+        <div class="modal-head">
+          <h2>⚔️ Minecraft × Wesnoth Slop Skill Tree</h2>
+          <div class="slop-head-actions">
+            <span id="slop-tod-badge" class="slop-tod-badge">☀ MORNING (Lawful +15%)</span>
+            <button id="btn-close-slop" class="hud-btn" type="button">Close</button>
+          </div>
+        </div>
+        <div class="slop-xp-panel">
+          <div class="slop-xp-row">
+            <span id="slop-unit-title" class="slop-unit-title">Lv.0 Bit Peasant [Wood Tier]</span>
+            <span id="slop-xp-nums" class="slop-xp-nums">XP: 0 / 80 · Level 1</span>
+          </div>
+          <div class="mc-xp-bar-bg"><div id="mc-xp-bar-fill" class="mc-xp-bar-fill"></div></div>
+          <div class="slop-xp-actions">
+            <button id="btn-mine-cobble" class="hud-btn slop-mine-btn" type="button">⛏️ Mine Cobble-Bit (+1 XP)</button>
+            <span id="slop-bonuses-summary" class="slop-bonuses-summary">Speed ×1.00 · Cash ×1.00 · Faults ×1.00 · XP ×1.00</span>
+          </div>
+        </div>
+        <div class="slop-tabs">
+          <button id="tab-slop-wesnoth" class="hud-btn accent" type="button">🛡️ Wesnoth Unit Tree</button>
+          <button id="tab-slop-enchant" class="hud-btn" type="button">📖 Minecraft Enchanting Table</button>
+        </div>
+        <div id="slop-wesnoth-body" class="slop-body"></div>
+        <div id="slop-enchant-body" class="slop-body" hidden></div>
       </div>
     </div>
 
