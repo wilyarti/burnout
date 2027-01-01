@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- BURNOUT: PIANO HERO — Realistic Guitar-Hero Style Falling-Note Piano & Sight-Reading Trainer.
-     Supports Kawai CL25R via live Microphone pitch detection, Web MIDI, and Touch/QWERTY.
-     Includes ABC Notes, 1-5 Finger Numbers, and Realistic Hand Position Overlay modes.
+     Supports Kawai CL25R via WASM SIMD128 FFT Mic Pitch/Sustain DSP, Web MIDI, and Touch/QWERTY.
+     Measures Tone Timing (ms) & Tone Length (sustain %), with ABC, 1-5 Fingers & Hand Overlay modes.
      Strict CSP, zero inline styles.
      Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
 <html lang="en">
@@ -9,18 +9,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#16110e">
 <title>BURNOUT · PIANO HERO 🎹</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="piano.css?v=20261231.498">
-<script type="module" src="piano.js?v=20261231.498"></script>
+<link rel="stylesheet" href="piano.css?v=20261231.499">
+<script type="module" src="piano.js?v=20261231.499"></script>
 </head>
 <body>
 <div class="ph-app">
   <!-- Ultra-Compact Single-Row Top Bar -->
   <header class="ph-topbar">
-    <a class="ph-btn ph-icon-btn" href="games.html?v=20261231.498" title="Back to Games" aria-label="Back to Games">←</a>
+    <a class="ph-btn ph-icon-btn" href="games.html?v=20261231.499" title="Back to Games" aria-label="Back to Games">←</a>
     <select id="ph-song-select" class="ph-select" aria-label="Select song"></select>
     <button id="ph-guide-btn" class="ph-btn ph-btn-gold" type="button" title="Cycle key guide: ABC Notes · 1-5 Fingers · Hand Overlay · Pure Staff">🖐️ Hands</button>
     <button id="ph-mic-btn" class="ph-btn ph-btn-mic" type="button" title="Listen to your Kawai piano through the microphone">🎙️</button>
@@ -46,9 +46,10 @@
       </div>
     </div>
     <div class="ph-drawer-row">
-      <span class="ph-drawer-lbl">INPUT</span>
-      <button id="ph-sens-btn" class="ph-btn is-on" type="button" title="Adjust microphone sensitivity">Sens: High</button>
-      <button id="ph-midi-btn" class="ph-btn" type="button">🔌 Connect MIDI</button>
+      <span class="ph-drawer-lbl">AUDIO DSP</span>
+      <button id="ph-sens-btn" class="ph-btn is-on" type="button" title="Raise or lower the acoustic noise floor gate">Floor: Med</button>
+      <button id="ph-midi-btn" class="ph-btn" type="button">🔌 MIDI</button>
+      <span id="ph-dsp-badge" class="ph-dsp-badge">WASM SIMD</span>
       <button id="ph-drawer-close" class="ph-btn ph-btn-primary" type="button">Done</button>
     </div>
   </div>
@@ -60,8 +61,8 @@
     </div>
     <div class="ph-stats-strip">
       <span class="ph-chip">SCORE <strong id="ph-score-val">0</strong></span>
-      <span class="ph-chip">STREAK <strong id="ph-streak-val" class="ph-gold">0 · 1×</strong></span>
-      <span class="ph-chip">ACC <strong id="ph-acc-val">100%</strong></span>
+      <span class="ph-chip">TIME <strong id="ph-time-val" class="ph-gold">—</strong></span>
+      <span class="ph-chip">LEN <strong id="ph-len-val" class="ph-len">—</strong></span>
       <span class="ph-chip">HEARD <strong id="ph-heard-val" class="ph-heard">—</strong></span>
     </div>
   </section>
@@ -79,7 +80,7 @@
             <button id="ph-ov-mic-start" class="ph-btn ph-btn-gold ph-btn-lg" type="button">🎙️ Enable Mic &amp; Play</button>
             <button id="ph-ov-start" class="ph-btn ph-btn-primary ph-btn-lg" type="button">▶ Play (Keys / MIDI)</button>
           </div>
-          <p class="ph-ov-hint">QWERTY: A S D F G H J K · W E T Y U · Space: Pause</p>
+          <p class="ph-ov-hint">WASM SIMD128 FFT · Measures Tone Timing (ms) &amp; Tone Length (%)</p>
         </div>
       </div>
     </div>

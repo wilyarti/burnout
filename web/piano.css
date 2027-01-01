@@ -209,6 +209,26 @@ html, body {
 .ph-gold { color: var(--brass) !important; }
 .ph-heard { color: #38bdf8 !important; }
 
+.ph-len { color: #4ade80 !important; }
+
+.ph-dsp-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+
+.ph-dsp-badge.is-simd {
+  background: rgba(74, 222, 128, 0.15);
+  border-color: rgba(74, 222, 128, 0.5);
+  color: #86efac;
+}
+
+
 /* Main Stage: Maximized Highway + Realistic Keyboard + Hand Overlay */
 .ph-stage {
   flex: 1;
