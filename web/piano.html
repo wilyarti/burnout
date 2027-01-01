@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- BURNOUT: PIANO HERO — Realistic Guitar-Hero Style Falling-Note Piano & Sight-Reading Trainer.
+     Supports Kawai CL25R via live Microphone pitch detection, Web MIDI, and Touch/QWERTY.
+     Strict CSP, zero inline styles.
+     Copyright (c) 2026 Zero Ultra Pty Ltd. SPDX-License-Identifier: BSD-2-Clause -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#16110e">
+<title>BURNOUT · PIANO HERO 🎹</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="piano.css?v=20261231.496">
+<script type="module" src="piano.js?v=20261231.496"></script>
+</head>
+<body>
+<div class="ph-app">
+  <header class="ph-topbar">
+    <div class="ph-top-left">
+      <a class="ph-btn ph-back" href="games.html?v=20261231.496">← Games</a>
+      <span class="ph-brand">🎹 PIANO HERO</span>
+    </div>
+    <div class="ph-controls">
+      <select id="ph-song-select" class="ph-select" aria-label="Select song"></select>
+      <button id="ph-mode-btn" class="ph-btn ph-btn-gold" type="button" title="Toggle Wait-for-Note Learn Mode vs Guitar Hero Rhythm Mode">🎓 Wait Mode</button>
+      <button id="ph-tempo-btn" class="ph-btn" type="button" title="Adjust playback speed">100% Tempo</button>
+      <button id="ph-labels-btn" class="ph-btn is-on" type="button" title="Show or hide note names to practice pure sheet-music reading">ABC: ON</button>
+      <button id="ph-mic-btn" class="ph-btn ph-btn-mic" type="button" title="Listen to your Kawai piano through the microphone">🎙️ Mic: OFF</button>
+      <button id="ph-midi-btn" class="ph-btn" type="button" title="Connect USB/5-pin MIDI piano">🔌 MIDI</button>
+      <button id="ph-play-btn" class="ph-btn ph-btn-primary" type="button">▶ Play</button>
+      <button id="ph-restart-btn" class="ph-btn" type="button" title="Restart song">↺</button>
+    </div>
+  </header>
+
+  <!-- Live Sheet Music Treble Staff + Performance Telemetry -->
+  <section class="ph-hud" aria-label="Sheet music and score">
+    <div class="ph-staff-card">
+      <canvas id="ph-staff-canvas" class="ph-staff-canvas" width="520" height="106" aria-label="Live treble staff notation"></canvas>
+    </div>
+    <div class="ph-stats-card">
+      <div class="ph-stat">
+        <span class="ph-stat-lbl">SCORE</span>
+        <strong id="ph-score-val" class="ph-stat-val">0</strong>
+      </div>
+      <div class="ph-stat">
+        <span class="ph-stat-lbl">STREAK</span>
+        <strong id="ph-streak-val" class="ph-stat-val ph-gold">0 · 1×</strong>
+      </div>
+      <div class="ph-stat">
+        <span class="ph-stat-lbl">ACCURACY</span>
+        <strong id="ph-acc-val" class="ph-stat-val">100%</strong>
+      </div>
+      <div class="ph-stat">
+        <span class="ph-stat-lbl">HEARD</span>
+        <strong id="ph-heard-val" class="ph-stat-val ph-heard">—</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- Guitar-Hero Falling Note Highway + Realistic Piano Keybed -->
+  <main class="ph-stage">
+    <div class="ph-highway-wrap">
+      <canvas id="ph-highway-canvas" class="ph-highway-canvas" aria-label="Falling piano notes highway"></canvas>
+      <div id="ph-judge-banner" class="ph-judge-banner" aria-live="polite"></div>
+      <div id="ph-overlay" class="ph-overlay">
+        <div class="ph-overlay-card">
+          <h1 id="ph-ov-title">Mary Had a Little Lamb</h1>
+          <p id="ph-ov-sub">Prop your device on your Kawai CL25R music stand, tap <strong>🎙️ Mic: ON</strong> (or plug in MIDI), and play each note as it lands on the gold strike bar.</p>
+          <div class="ph-ov-actions">
+            <button id="ph-ov-mic-start" class="ph-btn ph-btn-gold ph-btn-lg" type="button">🎙️ Enable Mic &amp; Play</button>
+            <button id="ph-ov-start" class="ph-btn ph-btn-primary ph-btn-lg" type="button">▶ Play (Keys / MIDI)</button>
+          </div>
+          <p class="ph-ov-hint">QWERTY: A S D F G H J K (C4–C5 white) · W E T Y U (black keys) · Space: Pause</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Realistic Mahogany Fallboard Felt Strip & 2-Octave Weighted Piano Keybed (C4–C6) -->
+    <div class="ph-felt-strip" aria-hidden="true"></div>
+    <div id="ph-keyboard" class="ph-keyboard" role="group" aria-label="Interactive piano keyboard C4 to C6"></div>
+  </main>
+</div>
+</body>
+</html>
