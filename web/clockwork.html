@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'" />
+  <link rel="icon" href="data:," />
+  <title>CLOCKWORK — Free-Floating Pulse Machines</title>
+  <link rel="stylesheet" href="clockwork.css?v=20261231.515" />
+  <script type="module" src="clockwork.js?v=20261231.515"></script>
+</head>
+<body>
+  <div class="cw-shell">
+    <header class="cw-top">
+      <div class="cw-top-left">
+        <a class="cw-btn" href="games.html?v=20261231.515">← Games</a>
+        <div class="cw-title-block">
+          <h1>⏱️ CLOCKWORK</h1>
+          <span id="cw-level-badge" class="cw-badge">LVL 1/8 · Clock Divider (÷2)</span>
+        </div>
+      </div>
+
+      <div class="cw-clock-bar">
+        <button id="cw-btn-play" class="cw-btn cw-btn-accent" type="button" title="Run / Pause Clock [Space]">▶ Run</button>
+        <button id="cw-btn-step" class="cw-btn" type="button" title="Advance 1 clock tick [S]">⏭ +1 Tick</button>
+        <button id="cw-btn-speed" class="cw-btn" type="button" title="Clock frequency">2 Hz</button>
+        <button id="cw-btn-reset-clk" class="cw-btn" type="button" title="Reset clock & memory to t=0">↺ t=0</button>
+        <div class="cw-pill cw-pill-tick"><span>TICK</span><strong id="cw-tick-val">0 / 8</strong></div>
+        <div class="cw-pill cw-pill-match"><span>SYNC</span><strong id="cw-match-val">0%</strong></div>
+      </div>
+
+      <div class="cw-top-acts">
+        <button id="cw-btn-levels" class="cw-btn" type="button">🗺 Machines</button>
+        <button id="cw-btn-undo" class="cw-btn" type="button" title="Undo [Ctrl+Z]">↶</button>
+        <button id="cw-btn-clear" class="cw-btn" type="button" title="Clear board [R]">Clear</button>
+        <button id="cw-btn-mute" class="cw-btn" type="button">🔊</button>
+        <button id="cw-btn-help" class="cw-btn" type="button">?</button>
+      </div>
+    </header>
+
+    <div class="cw-subbar">
+      <span id="cw-goal-text" class="cw-goal-text">Wire free-floating gates + DFF (1-tick memory) to build real clocked machines!</span>
+      <span id="cw-cycle-warn" class="cw-cycle-warn" hidden>⚠ Loop needs a DFF!</span>
+      <span id="cw-trophy-pill" class="cw-trophy-pill">🏆 0/8</span>
+    </div>
+
+    <!-- Live Pulse-Train Waveform Strip (Your Output Dots vs Target Dots across 8 ticks) -->
+    <div id="cw-wave-bar" class="cw-wave-bar"></div>
+
+    <main class="cw-stage-wrap">
+      <canvas id="cw-canvas"></canvas>
+      <div id="cw-toast" class="cw-toast" hidden></div>
+
+      <!-- Win Modal -->
+      <div id="cw-win-modal" class="cw-modal" hidden>
+        <div class="cw-modal-card">
+          <div id="cw-win-kicker" class="cw-kicker">MACHINE VERIFIED</div>
+          <h2 id="cw-win-title">⏱️ Pulse Train Locked!</h2>
+          <p id="cw-win-desc" class="cw-modal-desc"></p>
+          <div class="cw-win-metrics">
+            <div class="cw-metric"><span>CATEGORY</span><strong id="cw-win-cat">Clock</strong></div>
+            <div class="cw-metric"><span>GATES</span><strong id="cw-win-gates">0</strong></div>
+            <div class="cw-metric"><span>DFF MEMORY</span><strong id="cw-win-dffs">0</strong></div>
+          </div>
+          <div class="cw-modal-acts">
+            <button id="cw-btn-next" class="cw-btn cw-btn-accent" type="button">Next Machine →</button>
+            <button id="cw-btn-replay" class="cw-btn" type="button">Keep Tinkering</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Machine Select Modal -->
+      <div id="cw-levels-modal" class="cw-modal" hidden>
+        <div class="cw-modal-card cw-modal-wide">
+          <div class="cw-modal-head">
+            <h2>🗺 Clockwork Machines (Clocks · Locks · Counters · Adders · Encrypters)</h2>
+            <button id="cw-btn-close-levels" class="cw-btn" type="button">Close</button>
+          </div>
+          <div id="cw-level-grid" class="cw-level-grid"></div>
+          <div class="cw-modal-acts">
+            <button id="cw-btn-sandbox" class="cw-btn cw-btn-accent" type="button">🧪 Free Pulse Sandbox</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help Modal -->
+      <div id="cw-help-modal" class="cw-modal" hidden>
+        <div class="cw-modal-card">
+          <div class="cw-modal-head">
+            <h2>⏱️ How to Play CLOCKWORK</h2>
+            <button id="cw-btn-close-help" class="cw-btn" type="button">Close</button>
+          </div>
+          <ul class="cw-help-list">
+            <li><strong>Free-Floating Gates + Clock:</strong> Tap any gate below to spawn &amp; auto-connect it. Drag gates freely anywhere, drag pin → pin (or tap → tap) to wire, click a wire to snip, double-tap a gate to delete.</li>
+            <li><strong><code>DFF</code> (1-Tick Memory / Flip-Flop):</strong> The secret ingredient for real machines! A <code>DFF</code> holds its stored bit (<code>0</code> at <code>t=0</code>) and updates to its input on every clock tick — allowing safe <strong>feedback loops</strong> for clocks, locks, counters, serial adders, and stream encrypters!</li>
+            <li><strong>Live Waveform Strip:</strong> The top strip shows the 8-tick pulse train (green = <code>1</code>, dark = <code>0</code>) comparing <strong>YOUR</strong> output vs. the <strong>TARGET</strong>. Hit <code>▶ Run</code> or <code>⏭ +1 Tick</code> to watch pulses ripple through your machine in real time.</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+
+    <footer class="cw-dock">
+      <div id="cw-palette" class="cw-palette" role="toolbar" aria-label="Sequential Gate Palette"></div>
+    </footer>
+  </div>
+</body>
+</html>

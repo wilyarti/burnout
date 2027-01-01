@@ -8,7 +8,7 @@ import {
   bpnEncodeFrame, bpnDecodeFrame, bpnCrc32,
   bpnEncodeBayesWeights, bpnDecodeBayesWeights,
   bpnEncodeGameComplete,
-} from './bpn_proto.js?v=20261231.513';
+} from './bpn_proto.js?v=20261231.515';
 import { saveKey } from './storage.js?v=20261217.120';
 
 export const BAYES_STORAGE_KEY = 'burnout_bayes_v1';
@@ -291,6 +291,20 @@ export const GAME_ENDPOINTS = Object.freeze({
     capstoneName: '🌿 1024-Bit Venation Sovereign',
     capstonePerk: 'Unlocks Truncated-Octagon Seal & Murray-Law Mastery Badge',
     href: 'octavein.html',
+  },
+  clockwork: {
+    id: 'clockwork',
+    bpnId: BPN_GAME.CLOCKWORK,
+    prefix: 'CLWK',
+    title: 'Clockwork · Free-Floating Sequential Machines',
+    short: 'Clockwork',
+    stages: 8,
+    targetLevel: 8,
+    endpointDesc: 'Build all 8/8 Clockwork sequential machines (clocks, locks, counters, serial adder & CBC XOR encrypter).',
+    capstoneSkill: 'cap_clockwork',
+    capstoneName: '⏱️ Sequential Machine Architect',
+    capstonePerk: 'Unlocks D-Flip-Flop Master Seal & Pulse-Clock Mastery Badge',
+    href: 'clockwork.html',
   },
 });
 
