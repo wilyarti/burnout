@@ -493,3 +493,16 @@ html, body {
 .bw-gate-btn[data-type="NOR"] .bw-gate-sym { color: #f472b6; }
 .bw-gate-btn[data-type="XNOR"] .bw-gate-sym { color: #34d399; }
 .bw-gate-btn[data-type="MUX"] .bw-gate-sym { color: #fb923c; }
+
+@media (max-width: 680px) {
+  .bw-top { padding: 6px 8px; gap: 6px; }
+  .bw-title-block h1 { font-size: 0.92rem; }
+  .bw-badge { font-size: 0.68rem; padding: 2px 7px; }
+  .bw-pill { padding: 3px 7px; font-size: 0.68rem; }
+  .bw-btn { padding: 5px 8px; font-size: 0.74rem; }
+  .bw-subbar { padding: 5px 8px; gap: 6px; }
+  .bw-goal-text { font-size: 0.74rem; }
+  .bw-dock { padding: 6px 8px; }
+  .bw-palette { gap: 5px; }
+  .bw-gate-btn { min-width: 68px; padding: 6px 8px; }
+}
