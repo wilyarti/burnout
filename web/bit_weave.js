@@ -538,7 +538,13 @@ function triggerWin() {
     : (lvl.id + 1 < LEVELS.length ? 'Next Level →' : '∞ Enter Endless 8-Wire');
 
   updateHUD(lvl.targetBits.length);
-  $('bw-win-modal').hidden = false;
+  showToast('✓ All lights matched! Watching live circuit…', 2100);
+  if (state.winModalTimer) clearTimeout(state.winModalTimer);
+  state.winModalTimer = setTimeout(() => {
+    if (state.won && state.activeLevel === lvl) {
+      $('bw-win-modal').hidden = false;
+    }
+  }, 2200);
 }
 
 // ---------- HUD & Modals ----------
@@ -579,6 +585,7 @@ function loadLevel(idx, isEndless = false) {
   state.pendingWire = null;
   state.drag = null;
   state.selectedGateId = null;
+  if (state.winModalTimer) { clearTimeout(state.winModalTimer); state.winModalTimer = null; }
   state.won = false;
 
   $('bw-level-badge').textContent = isEndless

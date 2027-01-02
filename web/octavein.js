@@ -598,7 +598,13 @@ function triggerWin(gateCount) {
     : (lvl.id + 1 < LEVELS.length ? 'Next Level →' : '∞ Enter Endless 1024-Bit');
 
   updateHUD();
-  $('ov-win-modal').hidden = false;
+  showToast('✓ Venation converged! Watching flow…', 2400);
+  if (state.winModalTimer) clearTimeout(state.winModalTimer);
+  state.winModalTimer = setTimeout(() => {
+    if (state.won && state.activeLevel === lvl) {
+      $('ov-win-modal').hidden = false;
+    }
+  }, 2500);
 }
 
 // ---------- HUD & Mini Bitmap Inspector ----------
@@ -644,6 +650,7 @@ function loadLevel(idx, isEndless = false) {
     : LEVELS[Math.max(0, Math.min(LEVELS.length - 1, idx))];
   state.levelIdx = isEndless ? state.levelIdx : lvl.id;
   state.activeLevel = lvl;
+  if (state.winModalTimer) { clearTimeout(state.winModalTimer); state.winModalTimer = null; }
   state.won = false;
   state.cells.clear();
   state.veinEdges.clear();
