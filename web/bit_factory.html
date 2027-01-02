@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.524">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.525">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
   <script defer src="sentry_reporter.js?v=20261231.520"></script>
-  <script defer src="bit_factory.js?v=20261231.524"></script>
+  <script defer src="bit_factory.js?v=20261231.525"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -79,6 +79,26 @@
           <button id="btn-mole-banner-open" class="hud-btn mole-open-btn" type="button">Open Ops</button>
         </div>
       </div>
+    </div>
+
+    <!-- In-World Farming & Civilization HUD Bar (visible on Agrarian Era Lv 9-16) -->
+    <div id="agr-farm-hud" class="agr-farm-hud" hidden>
+      <div class="agr-hud-top-row">
+        <span id="agr-hud-weather" class="agr-hud-pill weather">☀️ Sunlit Dry</span>
+        <span id="agr-hud-stamina" class="agr-hud-pill stamina">⚡ Stamina 100/100</span>
+        <span id="agr-hud-seeds" class="agr-hud-pill seeds">🌱 Seeds: 12</span>
+        <span id="agr-hud-compost" class="agr-hud-pill compost">💩 Compost: 3</span>
+        <span id="agr-hud-pop" class="agr-hud-pill pop">👥 Pop: 2 · 🧪 0</span>
+      </div>
+      <div class="agr-hud-tools-row">
+        <button id="agr-tool-smart" class="agr-tool-btn active" type="button" title="[1] Smart Tool — auto-picks Plow / Plant / Water / Harvest">1 🧺 Smart</button>
+        <button id="agr-tool-plow" class="agr-tool-btn" type="button" title="[2] Plow — till wild grass into soil">2 🪓 Plow</button>
+        <button id="agr-tool-plant" class="agr-tool-btn" type="button" title="[3] Plant — sow crop seeds">3 🌱 Plant</button>
+        <button id="agr-tool-water" class="agr-tool-btn" type="button" title="[4] Water — hydrate soil for full growth">4 💧 Water</button>
+        <button id="agr-tool-compost" class="agr-tool-btn" type="button" title="[5] Compost — enrich soil (+60% yield)">5 💩 Compost</button>
+        <button id="btn-agr-action" class="agr-action-btn" type="button">🚜 FARM ACTION [SPACE]</button>
+      </div>
+      <div id="agr-tile-prompt" class="agr-tile-prompt">Walk onto any plot to Plow → Plant → Water → Harvest (or stand by your Hut to rest!)</div>
     </div>
 
     <div id="hint-pill">Drag anywhere or use WASD to run</div>
@@ -447,7 +467,7 @@
     <div id="agrarian-backdrop" class="modal-overlay">
       <div class="modal-card agrarian-modal-card">
         <div class="modal-head">
-          <h2>🌾 Prehistoric Agrarian Era (Lv 9–16)</h2>
+          <h2>🌾 Prehistoric Agrarian Civilization (Lv 9–16)</h2>
           <div class="slop-head-actions">
             <span id="agr-route-badge" class="slop-tod-badge">⚙️ Tech Route</span>
             <button id="btn-agr-switch-hero" class="hud-btn char-btn" type="button">🎭 Switch Class</button>
@@ -455,26 +475,54 @@
           </div>
         </div>
         <div class="agr-summary-bar">
-          <div class="agr-stat"><span class="agr-stat-lbl">ACTIVE PLOW / BEAST</span><strong id="agr-stat-plow">Human Plow (Lv 1)</strong></div>
-          <div class="agr-stat"><span class="agr-stat-lbl">ANIMAL HUSBANDRY</span><strong id="agr-stat-herd">None Yet</strong></div>
-          <div class="agr-stat"><span class="agr-stat-lbl">GROWTH SPEED</span><strong id="agr-stat-speed">×1.0</strong></div>
-          <div class="agr-stat"><span class="agr-stat-lbl">PASSIVE FARM $/s</span><strong id="agr-stat-income">$0/s</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">POPULATION &amp; SCIENCE</span><strong id="agr-stat-pop">👥 2 Pop · 🧪 0 Sci</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">ACTIVE PLOW / BEAST</span><strong id="agr-stat-plow">Human Plow (T1/7)</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">WEATHER &amp; MARKET</span><strong id="agr-stat-weather">☀️ Sunlit Dry (1.0×)</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">HUSBANDRY &amp; COMPOST</span><strong id="agr-stat-income">$0/s · 💩 3</strong></div>
         </div>
         <div class="slop-tabs">
-          <button id="tab-agr-plow" class="hud-btn accent" type="button">🚜 Plow / Beast Route</button>
-          <button id="tab-agr-herd" class="hud-btn" type="button">🦕 Animal Husbandry</button>
-          <button id="tab-agr-villages" class="hud-btn" type="button">🛖 Huts &amp; 8 Crops (Lv 9–16)</button>
+          <button id="tab-agr-civ" class="hud-btn accent" type="button">🏛️ Civ &amp; Granary</button>
+          <button id="tab-agr-tech" class="hud-btn" type="button">🔬 Tech Tree</button>
+          <button id="tab-agr-plow" class="hud-btn" type="button">🚜 Plow / Beast Route</button>
+          <button id="tab-agr-herd" class="hud-btn" type="button">🦕 Husbandry</button>
+          <button id="tab-agr-villages" class="hud-btn" type="button">🛖 8 Villages</button>
         </div>
-        <div id="agr-plow-body" class="agr-tab-body">
+        <div id="agr-civ-body" class="agr-tab-body">
+          <div class="agr-civ-grid">
+            <div class="agr-panel">
+              <div class="agr-panel-title">👥 Villager Workforce (Assign Roles)</div>
+              <p id="agr-pop-desc" class="agr-tier-desc">Feed harvested crops to grow your Population! Assigned villagers till, plant, water, herd beasts, and research Techs.</p>
+              <div id="agr-roles-list" class="agr-roles-list"></div>
+              <div class="agr-panel-actions">
+                <button id="btn-agr-buy-seeds" class="hud-btn" type="button">🌱 Buy 10 Seeds ($2,500)</button>
+                <button id="btn-agr-feed-pop" class="hud-btn accent" type="button">🍲 Feed Village → +1 Pop</button>
+              </div>
+            </div>
+            <div class="agr-panel">
+              <div class="agr-panel-title">🧺 Village Granary &amp; Crop Market</div>
+              <p id="agr-market-desc" class="agr-tier-desc">Sell stored crops for cash (watch for 🌤️ Golden Harvest +40% prices!) or eat a crop to restore Stamina.</p>
+              <div id="agr-granary-list" class="agr-granary-list"></div>
+              <div class="agr-panel-actions">
+                <button id="btn-agr-eat-crop" class="hud-btn" type="button">🍎 Eat Crop (+45 Stamina)</button>
+                <button id="btn-agr-sell-all" class="hud-btn accent" type="button">💰 Sell All Crops</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="agr-tech-body" class="agr-tab-body" hidden>
+          <p class="modal-sub">Assign 🔬 Elders to generate Science (🧪) and harvest crops to unlock game-changing Agrarian Civilization technologies!</p>
+          <div id="agr-tech-grid" class="agr-tier-grid"></div>
+        </div>
+        <div id="agr-plow-body" class="agr-tab-body" hidden>
           <p id="agr-route-hint" class="modal-sub">Your Hero Class determines your late-tier agrarian power: Tech tractors &amp; combines, Cro-Magnon dinosaurs, or High Fantasy trolls &amp; rock giants!</p>
           <div id="agr-plow-grid" class="agr-tier-grid"></div>
         </div>
         <div id="agr-herd-body" class="agr-tab-body" hidden>
-          <p id="agr-herd-hint" class="modal-sub">Raise class-specific livestock, dinosaurs, or fantasy beasts for passive cash/sec and fertilizer that speeds up every crop cycle!</p>
+          <p id="agr-herd-hint" class="modal-sub">Raise class-specific livestock, dinosaurs, or fantasy beasts for passive cash/sec, soil compost, and faster crop growth!</p>
           <div id="agr-herd-grid" class="agr-tier-grid"></div>
         </div>
         <div id="agr-villages-body" class="agr-tab-body" hidden>
-          <p class="modal-sub">Upgrade thatched huts &amp; prehistoric crop machines across all 8 Tropical Jungle &amp; Savanna levels (fast 4.5s–8s base cycles — walk through ripe plots for +50% manual bonus!).</p>
+          <p class="modal-sub">Upgrade thatched huts &amp; prehistoric crop machines across all 8 Tropical Jungle &amp; Savanna levels.</p>
           <div id="agr-village-grid" class="agr-village-grid"></div>
         </div>
       </div>

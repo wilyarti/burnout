@@ -17713,23 +17713,39 @@
 
 
   /* =========================================================================
-     AGRARIAN PREHISTORIC ERA (LVL 9-16)
-     Tropical Jungle & Golden Savanna · 8 Fast Crops · Huts · Plow/Dino/Troll
-     Routes & Class-Specific Animal Husbandry
+     AGRARIAN PREHISTORIC ERA (LVL 9-16) — STARDEW × CIVILIZATION ENGINE
+     Real 5-Stage Soil/Crop Lifecycle (Fallow -> Tilled -> Planted -> Watered
+     -> Fertilized -> Ripe), Stamina & Hut Rest, Granary & Market, Population
+     Workforce Roles, 6-Tech Civ Tree, Dynamic Weather & 3 Class Beast Routes
      ========================================================================= */
-  const AGRARIAN_SAVE_KEY = 'bit_factory_agrarian_v1';
+  const AGRARIAN_SAVE_KEY = 'bit_factory_agrarian_v2';
 
   const AGRARIAN_CROPS = {
-    carrots:        { id: 'carrots',        name: 'Carrots',        icon: '🥕', islandId: 11, lvl: 9,  growSec: 4.5, baseVal: 1400,  color: 0xf97316, leaf: 0x22c55e, shape: 'carrot',  machine: 'Wooden Root-Digger' },
-    potatoes:       { id: 'potatoes',       name: 'Potatoes',       icon: '🥔', islandId: 12, lvl: 10, growSec: 5.0, baseVal: 2200,  color: 0xd97706, leaf: 0x65a30d, shape: 'spud',    machine: 'Flint Spud-Tiller' },
-    wheat:          { id: 'wheat',          name: 'Wheat',          icon: '🌾', islandId: 13, lvl: 11, growSec: 5.5, baseVal: 3400,  color: 0xfacc15, leaf: 0xa16207, shape: 'wheat',   machine: 'Stone Grain-Thresher' },
-    sweet_potatoes: { id: 'sweet_potatoes', name: 'Sweet Potatoes', icon: '🍠', islandId: 14, lvl: 12, growSec: 6.0, baseVal: 5200,  color: 0xc2410c, leaf: 0x16a34a, shape: 'yam',     machine: 'Bamboo Ridge-Shaker' },
-    taro:           { id: 'taro',           name: 'Taro',           icon: '🌿', islandId: 15, lvl: 13, growSec: 6.5, baseVal: 7800,  color: 0x14b8a6, leaf: 0x15803d, shape: 'taro',    machine: 'Lagoon Paddle-Wheel' },
-    corn:           { id: 'corn',           name: 'Corn',           icon: '🌽', islandId: 16, lvl: 14, growSec: 7.0, baseVal: 11500, color: 0xfde047, leaf: 0x4d7c0f, shape: 'corn',    machine: 'Timber Husk-Crusher' },
-    maize:          { id: 'maize',          name: 'Maize',          icon: '🌾', islandId: 17, lvl: 15, growSec: 7.5, baseVal: 16500, color: 0xea580c, leaf: 0xca8a04, shape: 'maize',   machine: 'Sun-Stone Maize Mill' },
-    beans:          { id: 'beans',          name: 'Beans',          icon: '🫘', islandId: 18, lvl: 16, growSec: 8.0, baseVal: 24000, color: 0x10b981, leaf: 0x059669, shape: 'beans',   machine: 'Primeval Vine-Reel' },
+    carrots:        { id: 'carrots',        name: 'Carrots',        icon: '🥕', islandId: 11, lvl: 9,  growSec: 9.0,  baseVal: 1800,  color: 0xf97316, leaf: 0x22c55e, shape: 'carrot',  machine: 'Wooden Root-Digger' },
+    potatoes:       { id: 'potatoes',       name: 'Potatoes',       icon: '🥔', islandId: 12, lvl: 10, growSec: 10.0, baseVal: 2800,  color: 0xd97706, leaf: 0x65a30d, shape: 'spud',    machine: 'Flint Spud-Tiller' },
+    wheat:          { id: 'wheat',          name: 'Wheat',          icon: '🌾', islandId: 13, lvl: 11, growSec: 11.0, baseVal: 4200,  color: 0xfacc15, leaf: 0xa16207, shape: 'wheat',   machine: 'Stone Grain-Thresher' },
+    sweet_potatoes: { id: 'sweet_potatoes', name: 'Sweet Potatoes', icon: '🍠', islandId: 14, lvl: 12, growSec: 12.0, baseVal: 6400,  color: 0xc2410c, leaf: 0x16a34a, shape: 'yam',     machine: 'Bamboo Ridge-Shaker' },
+    taro:           { id: 'taro',           name: 'Taro',           icon: '🌿', islandId: 15, lvl: 13, growSec: 13.0, baseVal: 9500,  color: 0x14b8a6, leaf: 0x15803d, shape: 'taro',    machine: 'Lagoon Paddle-Wheel' },
+    corn:           { id: 'corn',           name: 'Corn',           icon: '🌽', islandId: 16, lvl: 14, growSec: 14.0, baseVal: 14000, color: 0xfde047, leaf: 0x4d7c0f, shape: 'corn',    machine: 'Timber Husk-Crusher' },
+    maize:          { id: 'maize',          name: 'Maize',          icon: '🌾', islandId: 17, lvl: 15, growSec: 15.0, baseVal: 20500, color: 0xea580c, leaf: 0xca8a04, shape: 'maize',   machine: 'Sun-Stone Maize Mill' },
+    beans:          { id: 'beans',          name: 'Beans',          icon: '🫘', islandId: 18, lvl: 16, growSec: 16.0, baseVal: 30000, color: 0x10b981, leaf: 0x059669, shape: 'beans',   machine: 'Primeval Vine-Reel' },
   };
   const AGRARIAN_CROP_LIST = Object.values(AGRARIAN_CROPS);
+
+  const AGRARIAN_TECHS = [
+    { id: 'irrigation',  name: 'Bamboo Irrigation',   icon: '🌊', sciCost: 8,   desc: 'Bamboo channels automatically hydrate dry planted plots every cycle.' },
+    { id: 'rotation',    name: 'Crop Rotation',       icon: '🌱', sciCost: 16,  desc: '+40% crop harvest value & +1 extra seed returned per harvest.' },
+    { id: 'terracing',   name: 'Terraced Clearing',   icon: '🔥', sciCost: 26,  desc: 'Your farming tool hits multiple nearby plots in an AoE sweep!' },
+    { id: 'granary',     name: 'Clay Granary',        icon: '🏺', sciCost: 40,  desc: '+35% Market sell prices & lowers Food cost to grow Population.' },
+    { id: 'wheel',       name: 'Prehistoric Wheel',   icon: '🛞', sciCost: 60,  desc: 'Villager Farmers, Irrigators & Beasts work 2× faster across all 8 villages.' },
+    { id: 'calendar',    name: 'Megalithic Calendar', icon: '🗿', sciCost: 90,  desc: 'Boosts Golden Harvest Market to +100% & extends Monsoon Rain!' },
+  ];
+
+  const AGRARIAN_WEATHERS = [
+    { id: 'sunlit',  label: '☀️ Sunlit Dry',     marketMult: 1.0, growMult: 1.0,  autoWater: false, dur: 42 },
+    { id: 'monsoon', label: '🌧️ Monsoon Rain',   marketMult: 1.0, growMult: 1.35, autoWater: true,  dur: 34 },
+    { id: 'harvest', label: '🌤️ Golden Harvest', marketMult: 1.4, growMult: 1.15, autoWater: false, dur: 38 },
+  ];
 
   // 3 Class-Specific Plow / Beast / Tech Upgrade Routes
   const AGRARIAN_ROUTES = {
@@ -17739,20 +17755,20 @@
       badge: '⚙️ Tech Route',
       hint: 'Robot & Magic classes evolve from Human Plow → Livestock → Steam & Diesel Tractors → Combine Harvester!',
       tiers: [
-        { id: 'human_plow',     name: 'Human Plow',       icon: '🧑‍🌾', cost: 0,       speed: 1.0, yield: 1.0,  autoSec: 0,   color: 0x94a3b8, kind: 'plow',     desc: 'Hand-carved wooden plow. Walk through ripe plots to harvest!' },
-        { id: 'donkey_mule',    name: 'Donkey / Mule',    icon: '🫏', cost: 18000,   speed: 1.4, yield: 1.5,  autoSec: 2.8, color: 0x78716c, kind: 'quad',     desc: 'Stubborn pack mule unlocks auto-harvesting across your villages.' },
-        { id: 'oxen',           name: 'Oxen Team',        icon: '🐂', cost: 48000,   speed: 1.9, yield: 2.2,  autoSec: 2.1, color: 0x92400e, kind: 'quad',     desc: 'Heavy horned oxen carve deep jungle furrows fast.' },
-        { id: 'draft_horse',    name: 'Draft Horse',      icon: '🐎', cost: 110000,  speed: 2.6, yield: 3.2,  autoSec: 1.5, color: 0xb45309, kind: 'quad',     desc: 'Swift savanna draft stallion doubles field turnaround.' },
-        { id: 'steam_tractor',  name: 'Steam Tractor',    icon: '🚂', cost: 260000,  speed: 3.6, yield: 4.8,  autoSec: 1.0, color: 0x475569, kind: 'tractor',  desc: 'Iron boiler puffs clouds of steam across tropical fields.' },
-        { id: 'diesel_tractor', name: 'Diesel Tractor',   icon: '🚜', cost: 620000,  speed: 5.0, yield: 7.2,  autoSec: 0.7, color: 0x16a34a, kind: 'tractor',  desc: 'High-torque turbocharged diesel rig tears through every crop.' },
-        { id: 'combine',        name: 'Combine Harvester',icon: '⚙️', cost: 1450000, speed: 7.5, yield: 12.0, autoSec: 0.4, color: 0xeab308, kind: 'combine',  desc: 'Apex rotary combine reaps & threshes entire villages nonstop!' },
+        { id: 'human_plow',     name: 'Human Plow',       icon: '🧑‍🌾', cost: 0,       speed: 1.0, yield: 1.0,  aoe: 1, workSec: 0,   color: 0x94a3b8, kind: 'plow',    desc: 'Hand-carved wooden plow. Plow, Plant, Water & Harvest tiles with [SPACE]!' },
+        { id: 'donkey_mule',    name: 'Donkey / Mule',    icon: '🫏', cost: 18000,   speed: 1.3, yield: 1.4,  aoe: 1, workSec: 5.0, color: 0x78716c, kind: 'quad',    desc: 'Pack mule helps tend plots & cuts Stamina drain by 20%.' },
+        { id: 'oxen',           name: 'Oxen Team',        icon: '🐂', cost: 48000,   speed: 1.7, yield: 2.0,  aoe: 2, workSec: 3.8, color: 0x92400e, kind: 'quad',    desc: 'Heavy horned oxen unlock 2-plot AoE plowing & faster tending.' },
+        { id: 'draft_horse',    name: 'Draft Horse',      icon: '🐎', cost: 110000,  speed: 2.2, yield: 2.9,  aoe: 2, workSec: 2.8, color: 0xb45309, kind: 'quad',    desc: 'Swift savanna draft stallion doubles field turnaround.' },
+        { id: 'steam_tractor',  name: 'Steam Tractor',    icon: '🚂', cost: 260000,  speed: 3.0, yield: 4.2,  aoe: 3, workSec: 2.0, color: 0x475569, kind: 'tractor', desc: 'Iron boiler sweeps 3 plots at once & auto-tends across villages.' },
+        { id: 'diesel_tractor', name: 'Diesel Tractor',   icon: '🚜', cost: 620000,  speed: 4.2, yield: 6.4,  aoe: 4, workSec: 1.3, color: 0x16a34a, kind: 'tractor', desc: 'Turbo diesel rig plows, waters & harvests 4 plots in one pass.' },
+        { id: 'combine',        name: 'Combine Harvester',icon: '⚙️', cost: 1450000, speed: 6.0, yield: 10.5, aoe: 6, workSec: 0.8, color: 0xeab308, kind: 'combine', desc: 'Apex rotary combine sweeps entire 6-plot villages in a single action!' },
       ],
       husbandry: [
-        { id: 'h_fowl',   name: 'Jungle Fowl Coop',    icon: '🐓', cost: 15000,  income: 420,   fertBonus: 0.15, desc: 'Scratching tropical hens boost early crop soil.' },
-        { id: 'h_goat',   name: 'Savanna Goat Pen',    icon: '🐐', cost: 45000,  income: 1250,  fertBonus: 0.30, desc: 'Hardy grazing goats supply milk & rich compost.' },
-        { id: 'h_cow',    name: 'Dairy Cow Barn',      icon: '🐄', cost: 125000, income: 3400,  fertBonus: 0.50, desc: 'Thatched dairy barn outputs steady milk revenue & fertilizer.' },
-        { id: 'h_ranch',  name: 'Draft Stock Ranch',   icon: '🐴', cost: 340000, income: 9200,  fertBonus: 0.80, desc: 'Breeds tireless farm stock for massive village output.' },
-        { id: 'h_biobarn',name: 'Automated Bio-Barn',  icon: '🏭', cost: 880000, income: 24000, fertBonus: 1.25, desc: 'Solar-fed livestock habitat supercharges all 8 crop cycles.' },
+        { id: 'h_fowl',   name: 'Jungle Fowl Coop',    icon: '🐓', cost: 15000,  income: 420,   compostSec: 14, fertBonus: 0.15, desc: 'Tropical hens produce steady coin & soil compost.' },
+        { id: 'h_goat',   name: 'Savanna Goat Pen',    icon: '🐐', cost: 45000,  income: 1250,  compostSec: 10, fertBonus: 0.30, desc: 'Grazing goats supply milk & rich manure for plots.' },
+        { id: 'h_cow',    name: 'Dairy Cow Barn',      icon: '🐄', cost: 125000, income: 3400,  compostSec: 7,  fertBonus: 0.50, desc: 'Thatched dairy barn outputs big cash & fast compost.' },
+        { id: 'h_ranch',  name: 'Draft Stock Ranch',   icon: '🐴', cost: 340000, income: 9200,  compostSec: 5,  fertBonus: 0.80, desc: 'Breeds tireless farm stock for massive village output.' },
+        { id: 'h_biobarn',name: 'Automated Bio-Barn',  icon: '🏭', cost: 880000, income: 24000, compostSec: 3,  fertBonus: 1.25, desc: 'Solar-fed livestock habitat floods your granaries with compost.' },
       ],
     },
     cromag: {
@@ -17761,20 +17777,20 @@
       badge: '🦖 Cro-Magnon Route',
       hint: 'Cro-Magnon tames prehistoric giants: Human Plow → Livestock → Triceratops → T-Rex → Brontosaurus!',
       tiers: [
-        { id: 'human_plow',   name: 'Human Plow',    icon: '🦴', cost: 0,       speed: 1.0, yield: 1.0,  autoSec: 0,   color: 0x94a3b8, kind: 'plow',   desc: 'Bone-tipped wooden plow. Walk through ripe plots to harvest!' },
-        { id: 'donkey_mule',  name: 'Donkey / Mule', icon: '🫏', cost: 18000,   speed: 1.4, yield: 1.5,  autoSec: 2.8, color: 0x78716c, kind: 'quad',   desc: 'Tamed pack mule starts auto-harvesting your jungle crops.' },
-        { id: 'oxen',         name: 'Oxen Team',     icon: '🐂', cost: 48000,   speed: 1.9, yield: 2.2,  autoSec: 2.1, color: 0x92400e, kind: 'quad',   desc: 'Aurochs oxen yoke cuts deep prehistoric trenches.' },
-        { id: 'draft_horse',  name: 'Draft Horse',   icon: '🐎', cost: 110000,  speed: 2.6, yield: 3.2,  autoSec: 1.5, color: 0xb45309, kind: 'quad',   desc: 'Steppe draft steed races across savanna crop rows.' },
-        { id: 'triceratops',  name: 'Triceratops',   icon: '🦕', cost: 260000,  speed: 3.7, yield: 5.0,  autoSec: 1.0, color: 0x15803d, kind: 'trike',  desc: 'Three-horned frill bulldozes boulders & plows whole terraces!' },
-        { id: 'trex',         name: 'T-Rex',         icon: '🦖', cost: 620000,  speed: 5.2, yield: 7.6,  autoSec: 0.65,color: 0xb91c1c, kind: 'trex',   desc: 'Apex tyrant lizard guards fields & hauls titanic harvest loads.' },
-        { id: 'brontosaurus', name: 'Brontosaurus',  icon: '🦕', cost: 1450000, speed: 7.8, yield: 12.5, autoSec: 0.38,color: 0x0d9488, kind: 'bronto', desc: 'Colossal long-neck shakes canopy crops & harvests entire valleys!' },
+        { id: 'human_plow',   name: 'Human Plow',    icon: '🦴', cost: 0,       speed: 1.0, yield: 1.0,  aoe: 1, workSec: 0,   color: 0x94a3b8, kind: 'plow',   desc: 'Bone-tipped wooden plow. Plow, Plant, Water & Harvest tiles with [SPACE]!' },
+        { id: 'donkey_mule',  name: 'Donkey / Mule', icon: '🫏', cost: 18000,   speed: 1.3, yield: 1.4,  aoe: 1, workSec: 5.0, color: 0x78716c, kind: 'quad',   desc: 'Tamed pack mule helps tend plots & cuts Stamina drain.' },
+        { id: 'oxen',         name: 'Oxen Team',     icon: '🐂', cost: 48000,   speed: 1.7, yield: 2.0,  aoe: 2, workSec: 3.8, color: 0x92400e, kind: 'quad',   desc: 'Aurochs oxen yoke cuts 2-plot AoE trenches.' },
+        { id: 'draft_horse',  name: 'Draft Horse',   icon: '🐎', cost: 110000,  speed: 2.2, yield: 2.9,  aoe: 2, workSec: 2.8, color: 0xb45309, kind: 'quad',   desc: 'Steppe draft steed races across savanna crop rows.' },
+        { id: 'triceratops',  name: 'Triceratops',   icon: '🦕', cost: 260000,  speed: 3.1, yield: 4.5,  aoe: 3, workSec: 1.9, color: 0x15803d, kind: 'trike',  desc: 'Three-horned frill bulldozes 3 plots at once!' },
+        { id: 'trex',         name: 'T-Rex',         icon: '🦖', cost: 620000,  speed: 4.4, yield: 6.8,  aoe: 4, workSec: 1.2, color: 0xb91c1c, kind: 'trex',   desc: 'Apex tyrant lizard guards fields & sweeps 4 plots in a roar.' },
+        { id: 'brontosaurus', name: 'Brontosaurus',  icon: '🦕', cost: 1450000, speed: 6.4, yield: 11.2, aoe: 6, workSec: 0.75,color: 0x0d9488, kind: 'bronto', desc: 'Colossal long-neck shakes canopy crops & tends entire villages!' },
       ],
       husbandry: [
-        { id: 'h_compy',  name: 'Compy Hatchery',     icon: '🥚', cost: 15000,  income: 450,   fertBonus: 0.16, desc: 'Chirping mini-dinos eat pests & fertilize warm jungle beds.' },
-        { id: 'h_raptor', name: 'Raptor Flock Pen',   icon: '🦖', cost: 45000,  income: 1350,  fertBonus: 0.32, desc: 'Swift pack-hunters herd wild savanna stock for big coin.' },
-        { id: 'h_stego',  name: 'Stegosaurus Corral', icon: '🦕', cost: 125000, income: 3600,  fertBonus: 0.55, desc: 'Spiked herbivores churn rich prehistoric compost nonstop.' },
-        { id: 'h_ankylo', name: 'Ankylosaurus Yard',  icon: '🛡️', cost: 340000, income: 9800,  fertBonus: 0.85, desc: 'Club-tailed tanks crush limestone into mineral-rich soil.' },
-        { id: 'h_titano', name: 'Titanosaur Herd',    icon: '🌋', cost: 880000, income: 25500, fertBonus: 1.35, desc: 'Thunder-lizard sanctuary floods all 8 islands with primeval yield.' },
+        { id: 'h_compy',  name: 'Compy Hatchery',     icon: '🥚', cost: 15000,  income: 450,   compostSec: 13, fertBonus: 0.16, desc: 'Chirping mini-dinos eat pests & produce jungle compost.' },
+        { id: 'h_raptor', name: 'Raptor Flock Pen',   icon: '🦖', cost: 45000,  income: 1350,  compostSec: 9,  fertBonus: 0.32, desc: 'Swift pack-hunters herd wild stock for coin & compost.' },
+        { id: 'h_stego',  name: 'Stegosaurus Corral', icon: '🦕', cost: 125000, income: 3600,  compostSec: 6.5,fertBonus: 0.55, desc: 'Spiked herbivores churn rich prehistoric compost nonstop.' },
+        { id: 'h_ankylo', name: 'Ankylosaurus Yard',  icon: '🛡️', cost: 340000, income: 9800,  compostSec: 4.5,fertBonus: 0.85, desc: 'Club-tailed tanks crush limestone into mineral-rich soil.' },
+        { id: 'h_titano', name: 'Titanosaur Herd',    icon: '🌋', cost: 880000, income: 25500, compostSec: 2.8,fertBonus: 1.35, desc: 'Thunder-lizard sanctuary floods all 8 islands with fertility.' },
       ],
     },
     fantasy: {
@@ -17783,20 +17799,20 @@
       badge: '🧌 Elf / Orc Route',
       hint: 'High Fantasy Elves & Orcs command giant kin: Human Plow → Livestock → Cave Troll → Mountain Troll → Rock Giant!',
       tiers: [
-        { id: 'human_plow',     name: 'Human Plow',     icon: '⚔️', cost: 0,       speed: 1.0, yield: 1.0,  autoSec: 0,   color: 0x94a3b8, kind: 'plow',   desc: 'Runed timber plow. Walk over ripe plots to harvest!' },
-        { id: 'donkey_mule',    name: 'Donkey / Mule',  icon: '🫏', cost: 18000,   speed: 1.4, yield: 1.5,  autoSec: 2.8, color: 0x78716c, kind: 'quad',   desc: 'Sturdy mule starts auto-harvesting across your villages.' },
-        { id: 'oxen',           name: 'Oxen Team',      icon: '🐂', cost: 48000,   speed: 1.9, yield: 2.2,  autoSec: 2.1, color: 0x92400e, kind: 'quad',   desc: 'Iron-yoked oxen plow twice as fast through savanna clay.' },
-        { id: 'draft_horse',    name: 'Draft Horse',    icon: '🐎', cost: 110000,  speed: 2.6, yield: 3.2,  autoSec: 1.5, color: 0xb45309, kind: 'quad',   desc: 'Elven-shod war-draft steed accelerates every cycle.' },
-        { id: 'cave_troll',     name: 'Cave Troll',     icon: '🧌', cost: 260000,  speed: 3.7, yield: 5.0,  autoSec: 1.0, color: 0x4d7c0f, kind: 'troll',  desc: 'Hulking moss-skinned Cave Troll rips stumps & hauls giant plows!' },
-        { id: 'mountain_troll', name: 'Mountain Troll', icon: '🏔️', cost: 620000,  speed: 5.2, yield: 7.6,  autoSec: 0.65,color: 0x64748b, kind: 'troll',  desc: 'Granite-shouldered Mountain Troll reaps whole fields in one sweep.' },
-        { id: 'rock_giant',     name: 'Rock Giant',     icon: '🗿', cost: 1450000, speed: 7.8, yield: 12.5, autoSec: 0.38,color: 0xa8a29e, kind: 'giant',  desc: 'Living monolithic Rock Giant turns entire islands into golden harvest!' },
+        { id: 'human_plow',     name: 'Human Plow',     icon: '⚔️', cost: 0,       speed: 1.0, yield: 1.0,  aoe: 1, workSec: 0,   color: 0x94a3b8, kind: 'plow',   desc: 'Runed timber plow. Plow, Plant, Water & Harvest tiles with [SPACE]!' },
+        { id: 'donkey_mule',    name: 'Donkey / Mule',  icon: '🫏', cost: 18000,   speed: 1.3, yield: 1.4,  aoe: 1, workSec: 5.0, color: 0x78716c, kind: 'quad',   desc: 'Sturdy mule helps tend plots & cuts Stamina drain.' },
+        { id: 'oxen',           name: 'Oxen Team',      icon: '🐂', cost: 48000,   speed: 1.7, yield: 2.0,  aoe: 2, workSec: 3.8, color: 0x92400e, kind: 'quad',   desc: 'Iron-yoked oxen plow 2 plots at once through savanna clay.' },
+        { id: 'draft_horse',    name: 'Draft Horse',    icon: '🐎', cost: 110000,  speed: 2.2, yield: 2.9,  aoe: 2, workSec: 2.8, color: 0xb45309, kind: 'quad',   desc: 'Elven-shod war-draft steed accelerates every cycle.' },
+        { id: 'cave_troll',     name: 'Cave Troll',     icon: '🧌', cost: 260000,  speed: 3.1, yield: 4.5,  aoe: 3, workSec: 1.9, color: 0x4d7c0f, kind: 'troll',  desc: 'Hulking moss-skinned Cave Troll rips stumps & sweeps 3 plots!' },
+        { id: 'mountain_troll', name: 'Mountain Troll', icon: '🏔️', cost: 620000,  speed: 4.4, yield: 6.8,  aoe: 4, workSec: 1.2, color: 0x64748b, kind: 'troll',  desc: 'Granite-shouldered Mountain Troll works 4 plots in one swing.' },
+        { id: 'rock_giant',     name: 'Rock Giant',     icon: '🗿', cost: 1450000, speed: 6.4, yield: 11.2, aoe: 6, workSec: 0.75,color: 0xa8a29e, kind: 'giant',  desc: 'Living monolithic Rock Giant turns entire 6-plot villages into harvest!' },
       ],
       husbandry: [
-        { id: 'h_boar',   name: 'Forest Boar Pen',         icon: '🐗', cost: 15000,  income: 450,   fertBonus: 0.16, desc: 'Tusked jungle boars root truffles & aerate soil.' },
-        { id: 'h_wolf',   name: 'Dire-Wolf Kennel',        icon: '🐺', cost: 45000,  income: 1350,  fertBonus: 0.32, desc: 'Pack guardians protect herds & speed village logistics.' },
-        { id: 'h_ram',    name: 'War-Ram Fold',            icon: '🐏', cost: 125000, income: 3600,  fertBonus: 0.55, desc: 'Horned highland rams yield wool, meat & prime fertilizer.' },
-        { id: 'h_drake',  name: 'Cave-Drake Roost',        icon: '🐉', cost: 340000, income: 9800,  fertBonus: 0.85, desc: 'Warm volcanic ash from drake roosts supercharges tropical crops.' },
-        { id: 'h_behe',   name: 'Stone-Behemoth Sanctuary',icon: '🗿', cost: 880000, income: 25500, fertBonus: 1.35, desc: 'Ancient earth-kin bless every village with unstoppable fertility.' },
+        { id: 'h_boar',   name: 'Forest Boar Pen',         icon: '🐗', cost: 15000,  income: 450,   compostSec: 13, fertBonus: 0.16, desc: 'Tusked jungle boars root truffles & aerate soil.' },
+        { id: 'h_wolf',   name: 'Dire-Wolf Kennel',        icon: '🐺', cost: 45000,  income: 1350,  compostSec: 9,  fertBonus: 0.32, desc: 'Pack guardians protect herds & speed village logistics.' },
+        { id: 'h_ram',    name: 'War-Ram Fold',            icon: '🐏', cost: 125000, income: 3600,  compostSec: 6.5,fertBonus: 0.55, desc: 'Horned highland rams yield wool, meat & rich compost.' },
+        { id: 'h_drake',  name: 'Cave-Drake Roost',        icon: '🐉', cost: 340000, income: 9800,  compostSec: 4.5,fertBonus: 0.85, desc: 'Warm volcanic ash from drake roosts supercharges crops.' },
+        { id: 'h_behe',   name: 'Stone-Behemoth Sanctuary',icon: '🗿', cost: 880000, income: 25500, compostSec: 2.8,fertBonus: 1.35, desc: 'Ancient earth-kin bless every village with unstoppable fertility.' },
       ],
     },
   };
@@ -17812,13 +17828,29 @@
     herdTier: -1,
     hutLevels: {},
     cropHarvested: {},
-    autoTimer: 0,
+    granary: {},
+    seeds: 18,
+    compost: 4,
+    stamina: 100,
+    maxStamina: 100,
+    pop: 2,
+    roles: { farmers: 1, irrigators: 0, herders: 0, elders: 1 },
+    science: 0,
+    techs: {},
+    weatherIdx: 0,
+    weatherTimer: 0,
+    selectedTool: 'smart', // smart | plow | plant | water | compost
+    workerTimer: 0,
+    beastTimer: 0,
+    compostTimer: 0,
+    scienceAccum: 0,
     incomeAccum: 0,
-    activeTab: 'plow',
+    activeTab: 'civ',
   };
   AGRARIAN_CROP_LIST.forEach((c) => {
     agrarianState.hutLevels[c.islandId] = 1;
     agrarianState.cropHarvested[c.id] = 0;
+    agrarianState.granary[c.id] = 0;
   });
 
   function loadAgrarianState() {
@@ -17828,6 +17860,17 @@
       const d = JSON.parse(raw);
       if (typeof d.plowTier === 'number') agrarianState.plowTier = Math.max(0, Math.min(6, d.plowTier));
       if (typeof d.herdTier === 'number') agrarianState.herdTier = Math.max(-1, Math.min(4, d.herdTier));
+      if (typeof d.seeds === 'number') agrarianState.seeds = Math.max(0, d.seeds);
+      if (typeof d.compost === 'number') agrarianState.compost = Math.max(0, d.compost);
+      if (typeof d.pop === 'number') agrarianState.pop = Math.max(1, d.pop);
+      if (typeof d.science === 'number') agrarianState.science = Math.max(0, d.science);
+      if (d.roles && typeof d.roles === 'object') {
+        agrarianState.roles.farmers = Math.max(0, Number(d.roles.farmers) || 0);
+        agrarianState.roles.irrigators = Math.max(0, Number(d.roles.irrigators) || 0);
+        agrarianState.roles.herders = Math.max(0, Number(d.roles.herders) || 0);
+        agrarianState.roles.elders = Math.max(0, Number(d.roles.elders) || 0);
+      }
+      if (d.techs && typeof d.techs === 'object') agrarianState.techs = d.techs;
       if (d.hutLevels && typeof d.hutLevels === 'object') {
         AGRARIAN_CROP_LIST.forEach((c) => {
           const lv = Number(d.hutLevels[c.islandId]);
@@ -17835,9 +17878,10 @@
         });
       }
       if (d.cropHarvested && typeof d.cropHarvested === 'object') {
-        AGRARIAN_CROP_LIST.forEach((c) => {
-          agrarianState.cropHarvested[c.id] = Math.max(0, Number(d.cropHarvested[c.id]) || 0);
-        });
+        AGRARIAN_CROP_LIST.forEach((c) => { agrarianState.cropHarvested[c.id] = Math.max(0, Number(d.cropHarvested[c.id]) || 0); });
+      }
+      if (d.granary && typeof d.granary === 'object') {
+        AGRARIAN_CROP_LIST.forEach((c) => { agrarianState.granary[c.id] = Math.max(0, Number(d.granary[c.id]) || 0); });
       }
     } catch (_) {}
   }
@@ -17850,17 +17894,38 @@
         herdTier: agrarianState.herdTier,
         hutLevels: agrarianState.hutLevels,
         cropHarvested: agrarianState.cropHarvested,
+        granary: agrarianState.granary,
+        seeds: agrarianState.seeds,
+        compost: agrarianState.compost,
+        pop: agrarianState.pop,
+        roles: agrarianState.roles,
+        science: agrarianState.science,
+        techs: agrarianState.techs,
       }));
     } catch (_) {}
   }
   loadAgrarianState();
+
+  function getAgrarianWeather() {
+    return AGRARIAN_WEATHERS[agrarianState.weatherIdx % AGRARIAN_WEATHERS.length];
+  }
+
+  function getAgrarianMarketMult() {
+    const w = getAgrarianWeather();
+    let m = w.marketMult;
+    if (w.id === 'harvest' && agrarianState.techs.calendar) m = 2.0;
+    if (agrarianState.techs.granary) m *= 1.35;
+    if (agrarianState.techs.rotation) m *= 1.40;
+    return m;
+  }
 
   function getAgrarianGrowthMult(islandId) {
     const route = getActiveAgrarianRoute();
     const plow = route.tiers[agrarianState.plowTier] || route.tiers[0];
     const herd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
     const hutLv = agrarianState.hutLevels[islandId] || 1;
-    return plow.speed * (1 + (herd ? herd.fertBonus : 0)) * (1 + (hutLv - 1) * 0.25);
+    const w = getAgrarianWeather();
+    return plow.speed * (1 + (herd ? herd.fertBonus : 0)) * (1 + (hutLv - 1) * 0.25) * w.growMult;
   }
 
   function getAgrarianPassiveIncomePerSec() {
@@ -17868,7 +17933,22 @@
     if (unlockedAgr === 0 || agrarianState.herdTier < 0) return 0;
     const route = getActiveAgrarianRoute();
     const herd = route.husbandry[agrarianState.herdTier];
-    return Math.round(herd.income * (1 + (unlockedAgr - 1) * 0.22));
+    const herderMult = 1 + (agrarianState.roles.herders || 0) * 0.35;
+    return Math.round(herd.income * (1 + (unlockedAgr - 1) * 0.22) * herderMult);
+  }
+
+  function getAssignedPop() {
+    const r = agrarianState.roles;
+    return (r.farmers || 0) + (r.irrigators || 0) + (r.herders || 0) + (r.elders || 0);
+  }
+
+  function getTotalGranaryCrops() {
+    return AGRARIAN_CROP_LIST.reduce((acc, c) => acc + (agrarianState.granary[c.id] || 0), 0);
+  }
+
+  function getPopFoodCost() {
+    const base = Math.round(4 + agrarianState.pop * 2.5);
+    return agrarianState.techs.granary ? Math.max(2, Math.round(base * 0.65)) : base;
   }
 
   function buildAgrarianBeastMesh(tier) {
@@ -18048,16 +18128,12 @@
 
     const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 3.1, 0.45, 10), stoneMat);
     plinth.position.y = 0.22; plinth.visible = false; g.add(plinth);
-
     const wall = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.45, 2.4, 10), wallMat);
     wall.position.y = 1.25; wall.castShadow = true; g.add(wall);
-
     const roof = new THREE.Mesh(new THREE.ConeGeometry(3.25, 2.5, 10), thatchMat);
     roof.position.y = 3.55; roof.castShadow = true; g.add(roof);
-
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 0.35), doorMat);
     door.position.set(0, 0.85, 2.25); g.add(door);
-
     const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), doorMat);
     lantern.position.set(0, 4.95, 0); lantern.visible = false; g.add(lantern);
 
@@ -18067,8 +18143,31 @@
   var agrarianReady = false;
   const agrarianVillages = [];
 
+  function syncPlotVisuals(plot) {
+    // 5-stage visual state: fallow | tilled | growing | ripe
+    plot.weedGroup.visible = (plot.stage === 'fallow');
+    plot.cluster.visible = (plot.stage === 'growing' || plot.stage === 'ripe');
+    plot.readyRing.visible = (plot.stage === 'ripe');
+    plot.waterRing.visible = (plot.stage === 'growing' && !plot.watered);
+    plot.fertGlow.visible = !!plot.fertilized;
+
+    if (plot.stage === 'fallow') {
+      plot.bedMat.color.setHex(0x4b5320); // wild grassy earth
+    } else if (plot.watered) {
+      plot.bedMat.color.setHex(0x231208); // rich dark wet loam
+    } else {
+      plot.bedMat.color.setHex(0x6b4423); // dry furrowed dirt
+    }
+
+    if (plot.stage === 'growing') {
+      plot.cluster.scale.set(1, 0.16 + plot.prog * 0.84, 1);
+      plot.matCrop.emissiveIntensity = 0.08;
+    } else if (plot.stage === 'ripe') {
+      plot.cluster.scale.set(1, 1.08, 1);
+    }
+  }
+
   function buildAgrarianEraWorld() {
-    const soilMat = new THREE.MeshStandardMaterial({ color: 0x3f2314, roughness: 0.95 });
     const borderMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 });
     const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
     const fernMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
@@ -18107,7 +18206,7 @@
       const hutLbl = createWorldLabel(
         new THREE.Vector3(isl.cx + 10.5, 5.4, isl.cz - 9.5),
         `🛖 ${cropDef.machine} (Lv.${hutLv})`,
-        `Hut Boost ×${(1 + (hutLv - 1) * 0.25).toFixed(2)} · Click 🌾 Agrarian`,
+        'Stand near Hut to Rest (+Stamina) · 🌾 Agrarian',
         'machine'
       );
 
@@ -18142,36 +18241,69 @@
         const plotG = new THREE.Group();
         plotG.position.set(ox, 0, oz);
 
-        const bed = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 3.0), soilMat);
+        const bedMat = new THREE.MeshStandardMaterial({ color: 0x4b5320, roughness: 0.95 });
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 3.0), bedMat);
         bed.position.y = 0.14; bed.receiveShadow = true; plotG.add(bed);
 
         const rim = new THREE.Mesh(new THREE.BoxGeometry(4.85, 0.18, 3.25), borderMat);
         rim.position.y = 0.09; plotG.add(rim);
 
+        // Wild savanna/jungle grass tufts shown when FALLOW
+        const weedGroup = new THREE.Group();
+        [[-1.2, -0.5], [0.2, 0.4], [1.3, -0.3], [-0.5, 0.6]].forEach(([wx, wz]) => {
+          const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 5), fernMat);
+          tuft.position.set(wx, 0.55, wz); weedGroup.add(tuft);
+        });
+        plotG.add(weedGroup);
+
         const cluster = buildCropClusterMesh(cropDef);
         cluster.group.position.y = 0.28;
-        cluster.group.scale.set(1, 0.15, 1);
         plotG.add(cluster.group);
 
         const readyRing = new THREE.Mesh(
           new THREE.RingGeometry(1.75, 2.05, 24),
-          new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+          new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.88, side: THREE.DoubleSide })
         );
-        readyRing.rotation.x = -Math.PI / 2;
-        readyRing.position.y = 0.32;
-        readyRing.visible = false;
+        readyRing.rotation.x = -Math.PI / 2; readyRing.position.y = 0.32;
         plotG.add(readyRing);
 
+        // Blue ring when planted & DRY (needs watering!)
+        const waterRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.55, 1.75, 20),
+          new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.72, side: THREE.DoubleSide })
+        );
+        waterRing.rotation.x = -Math.PI / 2; waterRing.position.y = 0.31;
+        plotG.add(waterRing);
+
+        // Golden corner sparkle when FERTILIZED
+        const fertGlow = new THREE.Mesh(
+          new THREE.BoxGeometry(4.4, 0.06, 2.8),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.22 })
+        );
+        fertGlow.position.y = 0.29;
+        plotG.add(fertGlow);
+
         g.add(plotG);
-        plots.push({
+        // Start with 2 plots already growing (1 dry, 1 watered), 2 tilled, 2 fallow so player sees all mechanics right away!
+        const initStage = pi < 2 ? 'growing' : (pi < 4 ? 'tilled' : 'fallow');
+        const plotObj = {
           worldX: isl.cx + ox,
           worldZ: isl.cz + oz,
-          prog: (pi * 0.16) % 1,
-          ripe: false,
+          stage: initStage,
+          prog: pi === 0 ? 0.55 : (pi === 1 ? 0.25 : 0),
+          watered: pi === 0,
+          waterTimer: pi === 0 ? 12 : 0,
+          fertilized: false,
+          bedMat,
+          weedGroup,
           cluster: cluster.group,
           matCrop: cluster.matCrop,
           readyRing,
-        });
+          waterRing,
+          fertGlow,
+        };
+        syncPlotVisuals(plotObj);
+        plots.push(plotObj);
       });
 
       if (cropDef.islandId < 18) {
@@ -18200,6 +18332,8 @@
         islandId: isl.id,
         cropDef,
         hut,
+        hutX: isl.cx + 10.5,
+        hutZ: isl.cz - 9.5,
         hutLbl,
         penGroup,
         beastHolder,
@@ -18220,10 +18354,9 @@
     const herd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
     agrarianVillages.forEach((v) => {
       while (v.beastHolder.children.length > 0) v.beastHolder.remove(v.beastHolder.children[0]);
-      const mesh = buildAgrarianBeastMesh(tier);
-      v.beastHolder.add(mesh);
+      v.beastHolder.add(buildAgrarianBeastMesh(tier));
       if (v.penLbl && v.penLbl.tNode && v.penLbl.sNode) {
-        v.penLbl.tNode.textContent = `${tier.icon} ${tier.name.toUpperCase()}`;
+        v.penLbl.tNode.textContent = `${tier.icon} ${tier.name.toUpperCase()} (AoE ${tier.aoe})`;
         v.penLbl.sNode.textContent = herd ? `${herd.icon} ${herd.name} (+$${herd.income.toLocaleString()}/s)` : `${route.badge} · Upgrade in 🌾 Agrarian`;
       }
       const hutLv = agrarianState.hutLevels[v.islandId] || 1;
@@ -18232,34 +18365,36 @@
       v.hut.lantern.visible = hutLv >= 3;
       if (v.hutLbl && v.hutLbl.tNode && v.hutLbl.sNode) {
         v.hutLbl.tNode.textContent = `🛖 ${v.cropDef.machine} (Lv.${hutLv})`;
-        v.hutLbl.sNode.textContent = `Speed ×${getAgrarianGrowthMult(v.islandId).toFixed(1)} · ${v.cropDef.icon} ${v.cropDef.name}`;
+        v.hutLbl.sNode.textContent = `Rest near Hut (+Stamina) · ${v.cropDef.icon} ${v.cropDef.name}`;
       }
     });
     if (agrBackdrop && agrBackdrop.classList.contains('open')) renderAgrarianModal();
   }
 
-  function harvestAgrarianPlot(village, plot, isManual) {
+  function completeHarvestOnPlot(village, plot, isManual) {
     const isl = ISLANDS[village.islandId];
     const crop = village.cropDef;
     const route = getActiveAgrarianRoute();
     const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
     const hutLv = agrarianState.hutLevels[village.islandId] || 1;
+    const fertMult = plot.fertilized ? 1.6 : 1.0;
 
-    plot.ripe = false;
+    plot.stage = 'tilled'; // soil stays tilled, ready to replant!
     plot.prog = 0;
-    plot.readyRing.visible = false;
-    plot.cluster.scale.set(1, 0.12, 1);
-    plot.matCrop.emissiveIntensity = 0.08;
+    plot.fertilized = false;
+    syncPlotVisuals(plot);
 
-    const manualMult = isManual ? 1.5 : 1.0;
-    const earned = Math.round(crop.baseVal * tier.yield * (1 + (hutLv - 1) * 0.45) * manualMult);
-    state.cash += earned;
-    state.totalEarned += earned;
-    agrarianState.cropHarvested[crop.id] = (agrarianState.cropHarvested[crop.id] || 0) + 1;
+    const qtyYield = Math.max(1, Math.round(tier.yield * (1 + (hutLv - 1) * 0.35) * fertMult * (isManual ? 1.25 : 1.0)));
+    const seedGain = agrarianState.techs.rotation ? 3 : 2;
+    agrarianState.granary[crop.id] = (agrarianState.granary[crop.id] || 0) + qtyYield;
+    agrarianState.cropHarvested[crop.id] = (agrarianState.cropHarvested[crop.id] || 0) + qtyYield;
+    agrarianState.seeds += seedGain;
+    agrarianState.science += 1;
 
+    // Advance island harvest contract
     if (isl && !isl.mastered && isl.contracts && isl.contracts[isl.contractIdx]) {
       const c = isl.contracts[isl.contractIdx];
-      isl.contractProg += 1;
+      isl.contractProg += qtyYield;
       if (isl.contractProg >= c.qty) {
         state.cash += c.pay;
         state.totalEarned += c.pay;
@@ -18275,20 +18410,216 @@
 
     if (isManual) {
       sfxUnlock();
-      spawnFloatText(new THREE.Vector3(plot.worldX, 2.6, plot.worldZ), `${crop.icon} +$${earned.toLocaleString()} (MANUAL +50%!)`, '#4ade80');
+      spawnFloatText(new THREE.Vector3(plot.worldX, 2.7, plot.worldZ), `${crop.icon} +${qtyYield} to Granary · +${seedGain}🌱 · +1🧪`, '#4ade80');
     } else if (state.curIslandId === village.islandId) {
-      spawnFloatText(new THREE.Vector3(plot.worldX, 2.2, plot.worldZ), `${tier.icon} ${crop.icon} +$${earned.toLocaleString()}`, '#fde047');
+      spawnFloatText(new THREE.Vector3(plot.worldX, 2.2, plot.worldZ), `🧑‍🌾 ${crop.icon} +${qtyYield} Harvested`, '#fde047');
     }
     updateHUD();
     updateGoal();
     saveAgrarianState();
   }
 
+  function applyFarmActionToPlot(village, plot, action, isManual) {
+    if (action === 'plow' && plot.stage === 'fallow') {
+      plot.stage = 'tilled';
+      plot.watered = getAgrarianWeather().autoWater;
+      plot.waterTimer = plot.watered ? 18 : 0;
+      syncPlotVisuals(plot);
+      if (isManual) spawnFloatText(new THREE.Vector3(plot.worldX, 2.3, plot.worldZ), '🪓 PLOWED!', '#fbbf24');
+      return true;
+    }
+    if (action === 'plant' && plot.stage === 'tilled') {
+      if (agrarianState.seeds <= 0) {
+        if (isManual) spawnFloatText(new THREE.Vector3(plot.worldX, 2.4, plot.worldZ), '❌ Out of Seeds! Buy in 🌾 Agrarian', '#f87171');
+        return false;
+      }
+      agrarianState.seeds -= 1;
+      plot.stage = 'growing';
+      plot.prog = 0.02;
+      if (getAgrarianWeather().autoWater) { plot.watered = true; plot.waterTimer = 18; }
+      syncPlotVisuals(plot);
+      if (isManual) spawnFloatText(new THREE.Vector3(plot.worldX, 2.3, plot.worldZ), `🌱 PLANTED ${village.cropDef.icon}!`, '#4ade80');
+      return true;
+    }
+    if (action === 'water' && (plot.stage === 'growing' || plot.stage === 'tilled') && !plot.watered) {
+      plot.watered = true;
+      plot.waterTimer = 18;
+      syncPlotVisuals(plot);
+      if (isManual) spawnFloatText(new THREE.Vector3(plot.worldX, 2.3, plot.worldZ), '💧 WATERED!', '#38bdf8');
+      return true;
+    }
+    if (action === 'compost' && (plot.stage === 'tilled' || plot.stage === 'growing') && !plot.fertilized) {
+      if (agrarianState.compost <= 0) {
+        if (isManual) spawnFloatText(new THREE.Vector3(plot.worldX, 2.4, plot.worldZ), '❌ No Compost! Build Husbandry Pen', '#f87171');
+        return false;
+      }
+      agrarianState.compost -= 1;
+      plot.fertilized = true;
+      syncPlotVisuals(plot);
+      if (isManual) spawnFloatText(new THREE.Vector3(plot.worldX, 2.3, plot.worldZ), '💩 RICH SOIL (+60% Yield)!', '#fde047');
+      return true;
+    }
+    if (action === 'harvest' && plot.stage === 'ripe') {
+      completeHarvestOnPlot(village, plot, isManual);
+      return true;
+    }
+    return false;
+  }
+
+  function smartActionForPlot(plot) {
+    if (plot.stage === 'ripe') return 'harvest';
+    if (plot.stage === 'fallow') return 'plow';
+    if (plot.stage === 'tilled') return 'plant';
+    if (plot.stage === 'growing' && !plot.watered) return 'water';
+    if (plot.stage === 'growing' && !plot.fertilized && agrarianState.compost > 0) return 'compost';
+    return null;
+  }
+
+  function getNearestAgrarianContext() {
+    const v = agrarianVillages.find((x) => x.islandId === state.curIslandId);
+    if (!v) return null;
+    const dHut = Math.hypot(player.pos.x - v.hutX, player.pos.z - v.hutZ);
+    let bestPlot = null, bestDist = 4.6;
+    v.plots.forEach((p) => {
+      const d = Math.hypot(player.pos.x - p.worldX, player.pos.z - p.worldZ);
+      if (d < bestDist) { bestDist = d; bestPlot = p; }
+    });
+    return { village: v, plot: bestPlot, nearHut: dHut < 5.5 };
+  }
+
+  function triggerPlayerFarmAction() {
+    const ctx = getNearestAgrarianContext();
+    if (!ctx) return;
+
+    if (ctx.nearHut && !ctx.plot) {
+      agrarianState.stamina = agrarianState.maxStamina;
+      sfxUnlock();
+      spawnFloatText(new THREE.Vector3(player.pos.x, 3.0, player.pos.z), '🛖 RESTED AT HUT! ⚡ Stamina Full', '#38bdf8');
+      return;
+    }
+    if (!ctx.plot) {
+      spawnFloatText(new THREE.Vector3(player.pos.x, 2.5, player.pos.z), 'Walk onto a crop plot to farm!', '#fde047');
+      return;
+    }
+
+    const action = agrarianState.selectedTool === 'smart'
+      ? smartActionForPlot(ctx.plot)
+      : (ctx.plot.stage === 'ripe' ? 'harvest' : agrarianState.selectedTool);
+
+    if (!action) {
+      spawnFloatText(new THREE.Vector3(ctx.plot.worldX, 2.3, ctx.plot.worldZ), `⏳ Growing ${Math.round(ctx.plot.prog * 100)}% (Watered)`, '#86efac');
+      return;
+    }
+
+    const staminaCost = Math.max(2, 6 - agrarianState.plowTier);
+    if (action !== 'harvest' && agrarianState.stamina < staminaCost) {
+      spawnFloatText(new THREE.Vector3(player.pos.x, 2.8, player.pos.z), '😮‍💨 Low Stamina! Stand near Hut or Eat Crop!', '#f87171');
+      return;
+    }
+
+    const route = getActiveAgrarianRoute();
+    const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
+    const maxTargets = Math.min(6, tier.aoe + (agrarianState.techs.terracing ? 2 : 0));
+
+    // Sort village plots by distance to player for AoE sweeps!
+    const sorted = ctx.village.plots
+      .map((p) => ({ p, d: Math.hypot(p.worldX - ctx.plot.worldX, p.worldZ - ctx.plot.worldZ) }))
+      .sort((a, b) => a.d - b.d);
+
+    let hits = 0;
+    for (let i = 0; i < sorted.length && hits < maxTargets; i++) {
+      const targetPlot = sorted[i].p;
+      const act = (i === 0) ? action : (agrarianState.selectedTool === 'smart' ? smartActionForPlot(targetPlot) : action);
+      if (act && applyFarmActionToPlot(ctx.village, targetPlot, act, true)) {
+        hits++;
+      }
+    }
+    if (hits > 0) {
+      if (action !== 'harvest') agrarianState.stamina = Math.max(0, agrarianState.stamina - staminaCost);
+      sfxScrap(player.pos);
+      saveAgrarianState();
+    }
+  }
+
+  function runVillagerAndBeastWork(workCount) {
+    let left = workCount;
+    for (let vi = 0; vi < agrarianVillages.length && left > 0; vi++) {
+      const v = agrarianVillages[vi];
+      const isl = ISLANDS[v.islandId];
+      if (!isl || !isl.unlocked) continue;
+      for (let pi = 0; pi < v.plots.length && left > 0; pi++) {
+        const p = v.plots[pi];
+        const act = smartActionForPlot(p);
+        if (act && act !== 'compost') {
+          if (applyFarmActionToPlot(v, p, act, false)) left--;
+        }
+      }
+    }
+  }
+
+  // DOM refs for in-world Farming HUD
+  const agrFarmHud = document.getElementById('agr-farm-hud');
+  const agrHudWeather = document.getElementById('agr-hud-weather');
+  const agrHudStamina = document.getElementById('agr-hud-stamina');
+  const agrHudSeeds = document.getElementById('agr-hud-seeds');
+  const agrHudCompost = document.getElementById('agr-hud-compost');
+  const agrHudPop = document.getElementById('agr-hud-pop');
+  const agrTilePrompt = document.getElementById('agr-tile-prompt');
+  const btnAgrAction = document.getElementById('btn-agr-action');
+  const agrToolBtns = {
+    smart: document.getElementById('agr-tool-smart'),
+    plow: document.getElementById('agr-tool-plow'),
+    plant: document.getElementById('agr-tool-plant'),
+    water: document.getElementById('agr-tool-water'),
+    compost: document.getElementById('agr-tool-compost'),
+  };
+
+  function setAgrarianTool(toolId) {
+    agrarianState.selectedTool = toolId;
+    Object.keys(agrToolBtns).forEach((k) => {
+      if (agrToolBtns[k]) agrToolBtns[k].classList.toggle('active', k === toolId);
+    });
+  }
+  Object.keys(agrToolBtns).forEach((k) => {
+    if (agrToolBtns[k]) agrToolBtns[k].addEventListener('click', () => setAgrarianTool(k));
+  });
+  if (btnAgrAction) btnAgrAction.addEventListener('click', triggerPlayerFarmAction);
+
+  window.addEventListener('keydown', (e) => {
+    const cur = ISLANDS[state.curIslandId];
+    if (!cur || !cur.isAgrarian) return;
+    if (document.querySelector('.modal-overlay.open')) return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      triggerPlayerFarmAction();
+    } else if (e.key === '1') setAgrarianTool('smart');
+    else if (e.key === '2') setAgrarianTool('plow');
+    else if (e.key === '3') setAgrarianTool('plant');
+    else if (e.key === '4') setAgrarianTool('water');
+    else if (e.key === '5') setAgrarianTool('compost');
+  });
+
   function updateAgrarianEra(dt) {
     if (!agrarianReady || agrarianVillages.length === 0) return;
     const route = getActiveAgrarianRoute();
     const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
+    const herd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
+    const wheelMult = agrarianState.techs.wheel ? 2.0 : 1.0;
 
+    // 1. Dynamic Tropical Weather Cycle
+    const curWeather = getAgrarianWeather();
+    const wDur = (curWeather.id === 'monsoon' && agrarianState.techs.calendar) ? curWeather.dur * 1.45 : curWeather.dur;
+    agrarianState.weatherTimer += dt;
+    if (agrarianState.weatherTimer >= wDur) {
+      agrarianState.weatherTimer = 0;
+      agrarianState.weatherIdx = (agrarianState.weatherIdx + 1) % AGRARIAN_WEATHERS.length;
+      const nw = getAgrarianWeather();
+      if (ISLANDS[state.curIslandId] && ISLANDS[state.curIslandId].isAgrarian) {
+        spawnFloatText(new THREE.Vector3(player.pos.x, 3.5, player.pos.z), `WEATHER SHIFT: ${nw.label}!`, '#38bdf8');
+      }
+    }
+
+    // 2. Passive Husbandry Income, Compost Production & Elder Science Generation
     const incPerSec = getAgrarianPassiveIncomePerSec();
     if (incPerSec > 0) {
       agrarianState.incomeAccum += incPerSec * dt;
@@ -18299,17 +18630,46 @@
         state.totalEarned += whole;
       }
     }
-
-    let doAutoHarvest = false;
-    if (tier.autoSec > 0) {
-      agrarianState.autoTimer += dt;
-      if (agrarianState.autoTimer >= tier.autoSec) {
-        agrarianState.autoTimer = 0;
-        doAutoHarvest = true;
+    if (herd) {
+      agrarianState.compostTimer += dt * (1 + (agrarianState.roles.herders || 0) * 0.45);
+      if (agrarianState.compostTimer >= herd.compostSec) {
+        agrarianState.compostTimer = 0;
+        agrarianState.compost = Math.min(99, agrarianState.compost + 1);
+      }
+    }
+    const elders = agrarianState.roles.elders || 0;
+    if (elders > 0) {
+      agrarianState.scienceAccum += dt * elders * 0.22 * wheelMult;
+      if (agrarianState.scienceAccum >= 1) {
+        const sWhole = Math.floor(agrarianState.scienceAccum);
+        agrarianState.scienceAccum -= sWhole;
+        agrarianState.science += sWhole;
       }
     }
 
+    // 3. Villager Workforce (Farmers + Irrigators) & Plow/Beast Auto-Work
+    const farmers = agrarianState.roles.farmers || 0;
+    if (farmers > 0) {
+      agrarianState.workerTimer += dt * wheelMult;
+      const interval = Math.max(1.1, 4.5 / farmers);
+      if (agrarianState.workerTimer >= interval) {
+        agrarianState.workerTimer = 0;
+        runVillagerAndBeastWork(1);
+      }
+    }
+    if (tier.workSec > 0) {
+      agrarianState.beastTimer += dt * wheelMult;
+      if (agrarianState.beastTimer >= tier.workSec) {
+        agrarianState.beastTimer = 0;
+        runVillagerAndBeastWork(Math.max(1, Math.floor(tier.aoe / 2)));
+      }
+    }
+
+    // 4. Update all 3D Plots across unlocked Agrarian villages
+    const irrigators = agrarianState.roles.irrigators || 0;
+    const autoWaterAll = curWeather.autoWater || agrarianState.techs.irrigation || irrigators >= 2;
     const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+
     agrarianVillages.forEach((v) => {
       const isl = ISLANDS[v.islandId];
       if (!isl || !isl.unlocked) return;
@@ -18318,78 +18678,243 @@
       v.beastHolder.position.y = Math.abs(Math.sin(v.bobPhase)) * 0.22;
       v.beastHolder.rotation.y = Math.sin(v.bobPhase * 0.5) * 0.55;
 
-      const speedMult = getAgrarianGrowthMult(v.islandId);
-      const step = (dt / v.cropDef.growSec) * speedMult;
-      let autoUsedOnVillage = false;
-
+      const baseSpeed = getAgrarianGrowthMult(v.islandId);
       v.plots.forEach((plot) => {
-        if (!plot.ripe) {
-          plot.prog = Math.min(1, plot.prog + step);
-          plot.cluster.scale.set(1, 0.14 + plot.prog * 0.92, 1);
-          if (plot.prog >= 1) {
-            plot.ripe = true;
-            plot.readyRing.visible = true;
-          }
+        if (autoWaterAll && (plot.stage === 'growing' || plot.stage === 'tilled') && !plot.watered) {
+          plot.watered = true;
+          plot.waterTimer = 18;
+          syncPlotVisuals(plot);
         }
-        if (plot.ripe) {
+        if (plot.stage === 'growing') {
+          if (plot.watered && !curWeather.autoWater) {
+            plot.waterTimer -= dt;
+            if (plot.waterTimer <= 0) {
+              plot.watered = false;
+              syncPlotVisuals(plot);
+            }
+          }
+          const moistureMult = plot.watered ? 1.0 : 0.25;
+          const fertSpeed = plot.fertilized ? 1.35 : 1.0;
+          plot.prog = Math.min(1, plot.prog + (dt / v.cropDef.growSec) * baseSpeed * moistureMult * fertSpeed);
+          plot.cluster.scale.set(1, 0.16 + plot.prog * 0.84, 1);
+          if (plot.prog >= 1) {
+            plot.stage = 'ripe';
+            syncPlotVisuals(plot);
+          }
+        } else if (plot.stage === 'ripe') {
           plot.matCrop.emissiveIntensity = 0.35 + pulse * 0.55;
           plot.readyRing.scale.setScalar(0.95 + pulse * 0.1);
-
-          const dx = player.pos.x - plot.worldX;
-          const dz = player.pos.z - plot.worldZ;
-          if (dx * dx + dz * dz < 6.8) {
-            harvestAgrarianPlot(v, plot, true);
-          } else if (doAutoHarvest && !autoUsedOnVillage) {
-            autoUsedOnVillage = true;
-            harvestAgrarianPlot(v, plot, false);
-          }
         }
       });
     });
+
+    // 5. Update In-World Farming HUD Bar + Hut Hearth Stamina Regen
+    const curIsl = ISLANDS[state.curIslandId];
+    const onAgrarian = !!(curIsl && curIsl.isAgrarian);
+    if (agrFarmHud) agrFarmHud.hidden = !onAgrarian;
+    if (onAgrarian) {
+      const ctx = getNearestAgrarianContext();
+      if (ctx && ctx.nearHut) {
+        agrarianState.stamina = Math.min(agrarianState.maxStamina, agrarianState.stamina + dt * 24);
+      } else {
+        agrarianState.stamina = Math.min(agrarianState.maxStamina, agrarianState.stamina + dt * 2.5);
+      }
+      if (agrHudWeather) agrHudWeather.textContent = curWeather.label;
+      if (agrHudStamina) agrHudStamina.textContent = `⚡ Stamina ${Math.round(agrarianState.stamina)}/${agrarianState.maxStamina}`;
+      if (agrHudSeeds) agrHudSeeds.textContent = `🌱 Seeds: ${agrarianState.seeds}`;
+      if (agrHudCompost) agrHudCompost.textContent = `💩 Compost: ${agrarianState.compost}`;
+      if (agrHudPop) agrHudPop.textContent = `👥 Pop: ${agrarianState.pop} · 🧪 ${Math.floor(agrarianState.science)}`;
+
+      if (ctx && ctx.plot) {
+        const p = ctx.plot;
+        const c = ctx.village.cropDef;
+        if (p.stage === 'fallow') {
+          if (btnAgrAction) btnAgrAction.textContent = '🪓 PLOW PLOT [SPACE]';
+          if (agrTilePrompt) agrTilePrompt.textContent = 'Wild Earth · Press [SPACE] to till soil into a farm bed';
+        } else if (p.stage === 'tilled') {
+          if (btnAgrAction) btnAgrAction.textContent = `🌱 PLANT ${c.name.toUpperCase()} [SPACE]`;
+          if (agrTilePrompt) agrTilePrompt.textContent = `Tilled Soil · Press [SPACE] to sow ${c.icon} ${c.name} (1 Seed)`;
+        } else if (p.stage === 'growing' && !p.watered) {
+          if (btnAgrAction) btnAgrAction.textContent = '💧 WATER SOIL [SPACE]';
+          if (agrTilePrompt) agrTilePrompt.textContent = `DRY (${Math.round(p.prog * 100)}%) · Growing slowly! Press [SPACE] to Water`;
+        } else if (p.stage === 'growing') {
+          if (btnAgrAction) btnAgrAction.textContent = agrarianState.compost > 0 && !p.fertilized ? '💩 FERTILIZE [SPACE]' : `⏳ GROWING ${Math.round(p.prog * 100)}%`;
+          if (agrTilePrompt) agrTilePrompt.textContent = `Watered ${c.icon} (${Math.round(p.prog * 100)}%)` + (p.fertilized ? ' · ✨ Fertilized (+60% Yield)' : '');
+        } else if (p.stage === 'ripe') {
+          if (btnAgrAction) btnAgrAction.textContent = `🌾 HARVEST ${c.name.toUpperCase()} [SPACE]`;
+          if (agrTilePrompt) agrTilePrompt.textContent = `RIPE ${c.icon} ${c.name}! Press [SPACE] to harvest into your Granary`;
+        }
+      } else if (ctx && ctx.nearHut) {
+        if (btnAgrAction) btnAgrAction.textContent = '🛖 REST AT HUT [SPACE]';
+        if (agrTilePrompt) agrTilePrompt.textContent = 'Warm Hearth · Resting restores Stamina rapidly!';
+      } else {
+        if (btnAgrAction) btnAgrAction.textContent = '🚜 FARM ACTION [SPACE]';
+        if (agrTilePrompt) agrTilePrompt.textContent = 'Step onto any plot to Plow → Plant → Water → Harvest · Keys [1-5] switch tools';
+      }
+    }
   }
 
+  // Modal UI Wiring (5 Tabs: Civ & Granary, Tech Tree, Plow/Beast Route, Husbandry, 8 Villages)
   const btnAgrarian = document.getElementById('btn-agrarian');
   const agrBackdrop = document.getElementById('agrarian-backdrop');
   const btnCloseAgrarian = document.getElementById('btn-close-agrarian');
   const btnAgrSwitchHero = document.getElementById('btn-agr-switch-hero');
-  const tabAgrPlow = document.getElementById('tab-agr-plow');
-  const tabAgrHerd = document.getElementById('tab-agr-herd');
-  const tabAgrVillages = document.getElementById('tab-agr-villages');
-  const agrPlowBody = document.getElementById('agr-plow-body');
-  const agrHerdBody = document.getElementById('agr-herd-body');
-  const agrVillagesBody = document.getElementById('agr-villages-body');
+  const agrTabMap = {
+    civ:      { btn: document.getElementById('tab-agr-civ'),      body: document.getElementById('agr-civ-body') },
+    tech:     { btn: document.getElementById('tab-agr-tech'),     body: document.getElementById('agr-tech-body') },
+    plow:     { btn: document.getElementById('tab-agr-plow'),     body: document.getElementById('agr-plow-body') },
+    herd:     { btn: document.getElementById('tab-agr-herd'),     body: document.getElementById('agr-herd-body') },
+    villages: { btn: document.getElementById('tab-agr-villages'), body: document.getElementById('agr-villages-body') },
+  };
 
   function setAgrarianTab(tab) {
     agrarianState.activeTab = tab;
-    if (agrPlowBody) agrPlowBody.hidden = tab !== 'plow';
-    if (agrHerdBody) agrHerdBody.hidden = tab !== 'herd';
-    if (agrVillagesBody) agrVillagesBody.hidden = tab !== 'villages';
-    if (tabAgrPlow) tabAgrPlow.classList.toggle('accent', tab === 'plow');
-    if (tabAgrHerd) tabAgrHerd.classList.toggle('accent', tab === 'herd');
-    if (tabAgrVillages) tabAgrVillages.classList.toggle('accent', tab === 'villages');
+    Object.keys(agrTabMap).forEach((k) => {
+      if (agrTabMap[k].body) agrTabMap[k].body.hidden = (k !== tab);
+      if (agrTabMap[k].btn) agrTabMap[k].btn.classList.toggle('accent', k === tab);
+    });
     renderAgrarianModal();
   }
+  Object.keys(agrTabMap).forEach((k) => {
+    if (agrTabMap[k].btn) agrTabMap[k].btn.addEventListener('click', () => setAgrarianTab(k));
+  });
 
   function renderAgrarianModal() {
     if (!agrBackdrop) return;
     const route = getActiveAgrarianRoute();
     const curPlow = route.tiers[agrarianState.plowTier] || route.tiers[0];
-    const curHerd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
+    const w = getAgrarianWeather();
+    const mMult = getAgrarianMarketMult();
 
     const badgeEl = document.getElementById('agr-route-badge');
     const hintEl = document.getElementById('agr-route-hint');
+    const statPop = document.getElementById('agr-stat-pop');
     const statPlow = document.getElementById('agr-stat-plow');
-    const statHerd = document.getElementById('agr-stat-herd');
-    const statSpeed = document.getElementById('agr-stat-speed');
+    const statWeather = document.getElementById('agr-stat-weather');
     const statInc = document.getElementById('agr-stat-income');
 
     if (badgeEl) badgeEl.textContent = route.badge;
     if (hintEl) hintEl.textContent = route.hint;
-    if (statPlow) statPlow.textContent = `${curPlow.icon} ${curPlow.name} (T${agrarianState.plowTier + 1}/7)`;
-    if (statHerd) statHerd.textContent = curHerd ? `${curHerd.icon} ${curHerd.name}` : 'None Yet';
-    if (statSpeed) statSpeed.textContent = `×${getAgrarianGrowthMult(11).toFixed(1)}`;
-    if (statInc) statInc.textContent = `$${getAgrarianPassiveIncomePerSec().toLocaleString()}/s`;
+    if (statPop) statPop.textContent = `👥 ${agrarianState.pop} Pop · 🧪 ${Math.floor(agrarianState.science)} Sci`;
+    if (statPlow) statPlow.textContent = `${curPlow.icon} ${curPlow.name} (AoE ${curPlow.aoe})`;
+    if (statWeather) statWeather.textContent = `${w.label} (${mMult.toFixed(2)}×)`;
+    if (statInc) statInc.textContent = `$${getAgrarianPassiveIncomePerSec().toLocaleString()}/s · 💩 ${agrarianState.compost}`;
 
+    // Tab 1: Civ & Granary
+    const rolesEl = document.getElementById('agr-roles-list');
+    const idlePop = Math.max(0, agrarianState.pop - getAssignedPop());
+    const popDesc = document.getElementById('agr-pop-desc');
+    if (popDesc) popDesc.textContent = `Idle Villagers: ${idlePop} / ${agrarianState.pop} · Assign workers to automate farming, irrigation, herding & science!`;
+    if (rolesEl) {
+      rolesEl.replaceChildren();
+      [
+        { key: 'farmers',    label: '🧑‍🌾 Farmers',    desc: 'Till, plant & harvest plots' },
+        { key: 'irrigators', label: '💧 Irrigators', desc: '2+ keeps all plots watered' },
+        { key: 'herders',    label: '🦕 Herders',    desc: '+35% Husbandry & Compost' },
+        { key: 'elders',     label: '🔬 Elders',     desc: 'Generate 🧪 Science' },
+      ].forEach((role) => {
+        const row = document.createElement('div'); row.className = 'agr-role-row';
+        const info = document.createElement('div');
+        const strong = document.createElement('strong'); strong.textContent = `${role.label}: ${agrarianState.roles[role.key] || 0}`;
+        const small = document.createElement('div'); small.className = 'agr-tier-desc'; small.textContent = role.desc;
+        info.append(strong, small);
+
+        const ctrls = document.createElement('div'); ctrls.className = 'agr-role-ctrls';
+        const btnMin = document.createElement('button'); btnMin.type = 'button'; btnMin.className = 'agr-mini-btn'; btnMin.textContent = '−';
+        btnMin.disabled = (agrarianState.roles[role.key] || 0) <= 0;
+        btnMin.addEventListener('click', () => {
+          agrarianState.roles[role.key] = Math.max(0, (agrarianState.roles[role.key] || 0) - 1);
+          saveAgrarianState(); renderAgrarianModal();
+        });
+        const btnPlus = document.createElement('button'); btnPlus.type = 'button'; btnPlus.className = 'agr-mini-btn'; btnPlus.textContent = '+';
+        btnPlus.disabled = idlePop <= 0;
+        btnPlus.addEventListener('click', () => {
+          if (agrarianState.pop - getAssignedPop() <= 0) return;
+          agrarianState.roles[role.key] = (agrarianState.roles[role.key] || 0) + 1;
+          saveAgrarianState(); renderAgrarianModal();
+        });
+        ctrls.append(btnMin, btnPlus);
+        row.append(info, ctrls);
+        rolesEl.appendChild(row);
+      });
+    }
+
+    const btnFeed = document.getElementById('btn-agr-feed-pop');
+    const foodCost = getPopFoodCost();
+    const totalFood = getTotalGranaryCrops();
+    if (btnFeed) {
+      btnFeed.textContent = `🍲 Feed (${foodCost} Crops) → +1 Pop`;
+      btnFeed.disabled = totalFood < foodCost;
+    }
+
+    const granEl = document.getElementById('agr-granary-list');
+    let totalSellVal = 0;
+    if (granEl) {
+      granEl.replaceChildren();
+      AGRARIAN_CROP_LIST.forEach((c) => {
+        const qty = agrarianState.granary[c.id] || 0;
+        const unitPrice = Math.round(c.baseVal * mMult);
+        totalSellVal += qty * unitPrice;
+        if (qty <= 0 && !(ISLANDS[c.islandId] && ISLANDS[c.islandId].unlocked)) return;
+        const row = document.createElement('div'); row.className = 'agr-granary-row';
+        const left = document.createElement('span');
+        left.textContent = `${c.icon} ${c.name}: ${qty} ($${unitPrice.toLocaleString()} ea)`;
+        const btnSell = document.createElement('button'); btnSell.type = 'button'; btnSell.className = 'agr-mini-btn';
+        btnSell.textContent = qty > 0 ? `Sell $${(qty * unitPrice).toLocaleString()}` : 'Empty';
+        btnSell.disabled = qty <= 0;
+        btnSell.addEventListener('click', () => {
+          const curQty = agrarianState.granary[c.id] || 0;
+          if (curQty <= 0) return;
+          const earn = curQty * Math.round(c.baseVal * getAgrarianMarketMult());
+          agrarianState.granary[c.id] = 0;
+          state.cash += earn; state.totalEarned += earn;
+          sfxUnlock(); saveAgrarianState(); updateHUD(); renderAgrarianModal();
+        });
+        row.append(left, btnSell);
+        granEl.appendChild(row);
+      });
+    }
+    const btnSellAll = document.getElementById('btn-agr-sell-all');
+    if (btnSellAll) {
+      btnSellAll.textContent = `💰 Sell All ($${totalSellVal.toLocaleString()})`;
+      btnSellAll.disabled = totalSellVal <= 0;
+    }
+    const btnEat = document.getElementById('btn-agr-eat-crop');
+    if (btnEat) btnEat.disabled = totalFood <= 0;
+
+    // Tab 2: Civilization Tech Tree
+    const techGrid = document.getElementById('agr-tech-grid');
+    if (techGrid) {
+      techGrid.replaceChildren();
+      AGRARIAN_TECHS.forEach((t) => {
+        const owned = !!agrarianState.techs[t.id];
+        const card = document.createElement('div');
+        card.className = 'agr-tier-card' + (owned ? ' is-owned' : (agrarianState.science >= t.sciCost ? ' is-next' : ''));
+        const head = document.createElement('div'); head.className = 'agr-tier-head';
+        const title = document.createElement('span'); title.className = 'agr-tier-title'; title.textContent = `${t.icon} ${t.name}`;
+        const badge = document.createElement('span'); badge.className = 'agr-tier-badge'; badge.textContent = owned ? '✓ RESEARCHED' : `🧪 ${t.sciCost} Sci`;
+        head.append(title, badge);
+        const desc = document.createElement('div'); desc.className = 'agr-tier-desc'; desc.textContent = t.desc;
+        card.append(head, desc);
+        if (!owned) {
+          const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hud-btn accent';
+          btn.textContent = `🔬 Research (🧪 ${t.sciCost})`;
+          btn.disabled = agrarianState.science < t.sciCost;
+          btn.addEventListener('click', () => {
+            if (agrarianState.science < t.sciCost) return;
+            agrarianState.science -= t.sciCost;
+            agrarianState.techs[t.id] = true;
+            sfxBridgeOpen();
+            saveAgrarianState();
+            renderAgrarianModal();
+          });
+          card.appendChild(btn);
+        }
+        techGrid.appendChild(card);
+      });
+    }
+
+    // Tab 3: Plow / Beast Route
     const plowGrid = document.getElementById('agr-plow-grid');
     if (plowGrid) {
       plowGrid.replaceChildren();
@@ -18398,36 +18923,22 @@
         const isNext = idx === agrarianState.plowTier + 1;
         const card = document.createElement('div');
         card.className = 'agr-tier-card' + (owned ? ' is-owned' : '') + (isNext ? ' is-next' : '');
-
         const head = document.createElement('div'); head.className = 'agr-tier-head';
-        const title = document.createElement('span'); title.className = 'agr-tier-title';
-        title.textContent = `${t.icon} ${t.name}`;
-        const badge = document.createElement('span'); badge.className = 'agr-tier-badge';
-        badge.textContent = owned ? '✓ OWNED' : `Tier ${idx + 1}`;
+        const title = document.createElement('span'); title.className = 'agr-tier-title'; title.textContent = `${t.icon} ${t.name}`;
+        const badge = document.createElement('span'); badge.className = 'agr-tier-badge'; badge.textContent = owned ? '✓ OWNED' : `Tier ${idx + 1}`;
         head.append(title, badge);
-
-        const desc = document.createElement('div'); desc.className = 'agr-tier-desc';
-        desc.textContent = t.desc;
-
+        const desc = document.createElement('div'); desc.className = 'agr-tier-desc'; desc.textContent = t.desc;
         const stats = document.createElement('div'); stats.className = 'agr-tier-stats';
-        stats.textContent = `Grow ×${t.speed.toFixed(1)} · Yield ×${t.yield.toFixed(1)}` + (t.autoSec > 0 ? ` · Auto ${t.autoSec}s` : ' · Manual');
-
+        stats.textContent = `AoE ${t.aoe} Plots · Grow ×${t.speed.toFixed(1)} · Yield ×${t.yield.toFixed(1)}`;
         card.append(head, desc, stats);
         if (isNext) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'hud-btn accent';
+          const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hud-btn accent';
           btn.textContent = `⬆️ Upgrade ($${t.cost.toLocaleString()})`;
           btn.disabled = state.cash < t.cost;
           btn.addEventListener('click', () => {
             if (state.cash < t.cost) return;
-            state.cash -= t.cost;
-            agrarianState.plowTier = idx;
-            sfxBridgeOpen();
-            saveAgrarianState();
-            refreshAgrarianClassVisuals();
-            updateHUD();
-            renderAgrarianModal();
+            state.cash -= t.cost; agrarianState.plowTier = idx;
+            sfxBridgeOpen(); saveAgrarianState(); refreshAgrarianClassVisuals(); updateHUD(); renderAgrarianModal();
           });
           card.appendChild(btn);
         }
@@ -18435,6 +18946,7 @@
       });
     }
 
+    // Tab 4: Animal Husbandry
     const herdGrid = document.getElementById('agr-herd-grid');
     if (herdGrid) {
       herdGrid.replaceChildren();
@@ -18443,36 +18955,22 @@
         const isNext = idx === agrarianState.herdTier + 1;
         const card = document.createElement('div');
         card.className = 'agr-tier-card' + (owned ? ' is-owned' : '') + (isNext ? ' is-next' : '');
-
         const head = document.createElement('div'); head.className = 'agr-tier-head';
-        const title = document.createElement('span'); title.className = 'agr-tier-title';
-        title.textContent = `${h.icon} ${h.name}`;
-        const badge = document.createElement('span'); badge.className = 'agr-tier-badge';
-        badge.textContent = owned ? '✓ ACTIVE' : `Pen ${idx + 1}`;
+        const title = document.createElement('span'); title.className = 'agr-tier-title'; title.textContent = `${h.icon} ${h.name}`;
+        const badge = document.createElement('span'); badge.className = 'agr-tier-badge'; badge.textContent = owned ? '✓ ACTIVE' : `Pen ${idx + 1}`;
         head.append(title, badge);
-
-        const desc = document.createElement('div'); desc.className = 'agr-tier-desc';
-        desc.textContent = h.desc;
-
+        const desc = document.createElement('div'); desc.className = 'agr-tier-desc'; desc.textContent = h.desc;
         const stats = document.createElement('div'); stats.className = 'agr-tier-stats';
-        stats.textContent = `+$${h.income.toLocaleString()}/s · +${Math.round(h.fertBonus * 100)}% Crop Speed`;
-
+        stats.textContent = `+$${h.income.toLocaleString()}/s · 💩 1/${h.compostSec}s · +${Math.round(h.fertBonus * 100)}% Grow`;
         card.append(head, desc, stats);
         if (isNext) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'hud-btn accent';
+          const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'hud-btn accent';
           btn.textContent = `🏡 Build Pen ($${h.cost.toLocaleString()})`;
           btn.disabled = state.cash < h.cost;
           btn.addEventListener('click', () => {
             if (state.cash < h.cost) return;
-            state.cash -= h.cost;
-            agrarianState.herdTier = idx;
-            sfxBridgeOpen();
-            saveAgrarianState();
-            refreshAgrarianClassVisuals();
-            updateHUD();
-            renderAgrarianModal();
+            state.cash -= h.cost; agrarianState.herdTier = idx;
+            sfxBridgeOpen(); saveAgrarianState(); refreshAgrarianClassVisuals(); updateHUD(); renderAgrarianModal();
           });
           card.appendChild(btn);
         }
@@ -18480,61 +18978,46 @@
       });
     }
 
+    // Tab 5: 8 Villages & Huts
     const vGrid = document.getElementById('agr-village-grid');
     if (vGrid) {
       vGrid.replaceChildren();
       AGRARIAN_CROP_LIST.forEach((c) => {
         const isl = ISLANDS[c.islandId];
+        const vObj = agrarianVillages.find((x) => x.islandId === c.islandId);
         const unlocked = !!(isl && isl.unlocked);
         const hutLv = agrarianState.hutLevels[c.islandId] || 1;
         const upgCost = Math.round(c.baseVal * 8 * Math.pow(2.1, hutLv - 1));
-        const effSec = Math.max(0.5, c.growSec / getAgrarianGrowthMult(c.islandId));
+        const ripeCount = vObj ? vObj.plots.filter((p) => p.stage === 'ripe').length : 0;
+        const dryCount = vObj ? vObj.plots.filter((p) => p.stage === 'growing' && !p.watered).length : 0;
 
         const card = document.createElement('div');
         card.className = 'agr-village-card ' + (unlocked ? 'is-unlocked' : 'is-locked');
-
         const head = document.createElement('div'); head.className = 'agr-tier-head';
-        const title = document.createElement('span'); title.className = 'agr-tier-title';
-        title.textContent = `${c.icon} LVL ${c.lvl} · ${c.name}`;
+        const title = document.createElement('span'); title.className = 'agr-tier-title'; title.textContent = `${c.icon} LVL ${c.lvl} · ${c.name}`;
         const badge = document.createElement('span'); badge.className = 'agr-tier-badge';
-        badge.textContent = unlocked ? (isl.mastered ? '★ MASTERED' : 'OPEN') : '🔒 LOCKED';
+        badge.textContent = unlocked ? (isl.mastered ? '★ MASTERED' : `${ripeCount} Ripe · ${dryCount} Dry`) : '🔒 LOCKED';
         head.append(title, badge);
-
         const desc = document.createElement('div'); desc.className = 'agr-tier-desc';
-        desc.textContent = `🛖 ${c.machine} (Lv.${hutLv}/5) · Cycle: ${effSec.toFixed(1)}s · Harvested: ${agrarianState.cropHarvested[c.id] || 0}`;
-
+        desc.textContent = `🛖 ${c.machine} (Lv.${hutLv}/5) · Stored: ${agrarianState.granary[c.id] || 0}`;
         const acts = document.createElement('div'); acts.className = 'agr-village-acts';
         if (unlocked) {
-          const btnJump = document.createElement('button');
-          btnJump.type = 'button'; btnJump.className = 'hud-btn';
-          btnJump.textContent = '🧭 Jump';
+          const btnJump = document.createElement('button'); btnJump.type = 'button'; btnJump.className = 'hud-btn'; btnJump.textContent = '🧭 Jump';
           btnJump.addEventListener('click', () => {
             if (mech.active) ejectActiveVehicle();
-            player.pos.set(isl.cx, 0, isl.cz + 3);
-            player.char.root.position.copy(player.pos);
-            state.curIslandId = isl.id;
-            agrBackdrop.classList.remove('open');
-            updateHUD(); updateGoal();
+            player.pos.set(isl.cx, 0, isl.cz + 3); player.char.root.position.copy(player.pos);
+            state.curIslandId = isl.id; agrBackdrop.classList.remove('open'); updateHUD(); updateGoal();
           });
           acts.appendChild(btnJump);
-
-          const btnUpg = document.createElement('button');
-          btnUpg.type = 'button'; btnUpg.className = 'hud-btn accent';
-          if (hutLv >= 5) {
-            btnUpg.textContent = '✓ Hut Max';
-            btnUpg.disabled = true;
-          } else {
+          const btnUpg = document.createElement('button'); btnUpg.type = 'button'; btnUpg.className = 'hud-btn accent';
+          if (hutLv >= 5) { btnUpg.textContent = '✓ Hut Max'; btnUpg.disabled = true; }
+          else {
             btnUpg.textContent = `🛖 Lv.${hutLv + 1} ($${upgCost.toLocaleString()})`;
             btnUpg.disabled = state.cash < upgCost;
             btnUpg.addEventListener('click', () => {
               if (state.cash < upgCost) return;
-              state.cash -= upgCost;
-              agrarianState.hutLevels[c.islandId] = hutLv + 1;
-              sfxBridgeOpen();
-              saveAgrarianState();
-              refreshAgrarianClassVisuals();
-              updateHUD();
-              renderAgrarianModal();
+              state.cash -= upgCost; agrarianState.hutLevels[c.islandId] = hutLv + 1;
+              sfxBridgeOpen(); saveAgrarianState(); refreshAgrarianClassVisuals(); updateHUD(); renderAgrarianModal();
             });
           }
           acts.appendChild(btnUpg);
@@ -18545,11 +19028,61 @@
     }
   }
 
-  if (btnAgrarian && agrBackdrop) {
-    btnAgrarian.addEventListener('click', () => {
-      agrBackdrop.classList.add('open');
-      renderAgrarianModal();
+  // Civ & Granary Action Buttons
+  const btnBuySeeds = document.getElementById('btn-agr-buy-seeds');
+  if (btnBuySeeds) {
+    btnBuySeeds.addEventListener('click', () => {
+      if (state.cash < 2500) return;
+      state.cash -= 2500; agrarianState.seeds += 10;
+      sfxUnlock(); saveAgrarianState(); updateHUD(); renderAgrarianModal();
     });
+  }
+  const btnFeedPop = document.getElementById('btn-agr-feed-pop');
+  if (btnFeedPop) {
+    btnFeedPop.addEventListener('click', () => {
+      let need = getPopFoodCost();
+      if (getTotalGranaryCrops() < need) return;
+      for (const c of AGRARIAN_CROP_LIST) {
+        const take = Math.min(need, agrarianState.granary[c.id] || 0);
+        agrarianState.granary[c.id] = (agrarianState.granary[c.id] || 0) - take;
+        need -= take;
+        if (need <= 0) break;
+      }
+      agrarianState.pop += 1;
+      sfxBridgeOpen(); saveAgrarianState(); renderAgrarianModal();
+    });
+  }
+  const btnEatCrop = document.getElementById('btn-agr-eat-crop');
+  if (btnEatCrop) {
+    btnEatCrop.addEventListener('click', () => {
+      for (const c of AGRARIAN_CROP_LIST) {
+        if ((agrarianState.granary[c.id] || 0) > 0) {
+          agrarianState.granary[c.id] -= 1;
+          agrarianState.stamina = Math.min(agrarianState.maxStamina, agrarianState.stamina + 45);
+          sfxUnlock(); saveAgrarianState(); renderAgrarianModal();
+          break;
+        }
+      }
+    });
+  }
+  const btnSellAll = document.getElementById('btn-agr-sell-all');
+  if (btnSellAll) {
+    btnSellAll.addEventListener('click', () => {
+      const mMult = getAgrarianMarketMult();
+      let earned = 0;
+      AGRARIAN_CROP_LIST.forEach((c) => {
+        const q = agrarianState.granary[c.id] || 0;
+        if (q > 0) { earned += q * Math.round(c.baseVal * mMult); agrarianState.granary[c.id] = 0; }
+      });
+      if (earned > 0) {
+        state.cash += earned; state.totalEarned += earned;
+        sfxBridgeOpen(); saveAgrarianState(); updateHUD(); renderAgrarianModal();
+      }
+    });
+  }
+
+  if (btnAgrarian && agrBackdrop) {
+    btnAgrarian.addEventListener('click', () => { agrBackdrop.classList.add('open'); renderAgrarianModal(); });
   }
   if (btnCloseAgrarian && agrBackdrop) {
     btnCloseAgrarian.addEventListener('click', () => agrBackdrop.classList.remove('open'));
@@ -18564,9 +19097,6 @@
       if (cp) cp.click();
     });
   }
-  if (tabAgrPlow) tabAgrPlow.addEventListener('click', () => setAgrarianTab('plow'));
-  if (tabAgrHerd) tabAgrHerd.addEventListener('click', () => setAgrarianTab('herd'));
-  if (tabAgrVillages) tabAgrVillages.addEventListener('click', () => setAgrarianTab('villages'));
 
   buildAgrarianEraWorld();
 
