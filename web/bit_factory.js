@@ -136,13 +136,22 @@
     'byte':  { label: '255',  sub: 'BYTE',    color: 0xfde047, hex: '#fde047', stripes: BUB_COLS,                          text: '#0f172a', value: 2100, emissive: 0xeab308, glow: 1.25, num: 255,  scale: 1.66, weight: 3 },
     'kb':    { label: '1024', sub: 'KILO',    color: 0x22d3ee, hex: '#22d3ee', stripes: ['#8BDFFA', '#E5D367', '#99F2E0', '#A1B5F2'], text: '#082f49', value: 4200, emissive: 0x06b6d4, glow: 1.35, num: 1024, scale: 1.80, weight: 4 },
     'vec4':      { label: '4096', sub: 'SIMD',  color: 0xf43f5e, hex: '#f43f5e', stripes: ['#F9AEA2', '#E5D367', '#99F2E0', '#E4A0BF'], text: '#4c0519', value: 6200,  emissive: 0xe11d48, glow: 1.5,  num: 4096,  scale: 2.05, weight: 6, mechOnly: true },
-    'container': { label: '32K',  sub: '40FT',  color: 0xf59e0b, hex: '#f59e0b', stripes: ['#f59e0b', '#fbbf24', '#38bdf8', '#f97316'], text: '#0f172a', value: 18500, emissive: 0xd97706, glow: 1.65, num: 32768, scale: 1.0,  weight: 12, isContainer: true, titanOnly: true },
+    'container':           { label: '32K',  sub: '40FT',   color: 0xf59e0b, hex: '#f59e0b', stripes: ['#f59e0b', '#fbbf24', '#38bdf8', '#f97316'], text: '#0f172a', value: 18500, emissive: 0xd97706, glow: 1.65, num: 32768, scale: 1.0,  weight: 12, isContainer: true, titanOnly: true },
+    'crop_carrots':        { label: '🥕',   sub: 'CARROT', color: 0xf97316, hex: '#f97316', stripes: ['#f97316', '#22c55e', '#fb923c'],            text: '#0f172a', value: 1400,  emissive: 0xea580c, glow: 0.75, num: 1,     scale: 1.0,  weight: 1 },
+    'crop_potatoes':       { label: '🥔',   sub: 'SPUD',   color: 0xd97706, hex: '#d97706', stripes: ['#d97706', '#eab308', '#84cc16'],            text: '#0f172a', value: 2200,  emissive: 0xb45309, glow: 0.75, num: 2,     scale: 1.0,  weight: 1 },
+    'crop_wheat':          { label: '🌾',   sub: 'WHEAT',  color: 0xfacc15, hex: '#facc15', stripes: ['#facc15', '#f59e0b', '#fde047'],            text: '#0f172a', value: 3400,  emissive: 0xca8a04, glow: 0.80, num: 3,     scale: 1.0,  weight: 1 },
+    'crop_sweet_potatoes': { label: '🍠',   sub: 'YAM',    color: 0xc2410c, hex: '#c2410c', stripes: ['#c2410c', '#f97316', '#16a34a'],            text: '#0f172a', value: 5200,  emissive: 0x9a3412, glow: 0.80, num: 4,     scale: 1.0,  weight: 1 },
+    'crop_taro':           { label: '🌿',   sub: 'TARO',   color: 0x14b8a6, hex: '#14b8a6', stripes: ['#14b8a6', '#22c55e', '#2dd4bf'],            text: '#0f172a', value: 7800,  emissive: 0x0d9488, glow: 0.85, num: 5,     scale: 1.0,  weight: 1 },
+    'crop_corn':           { label: '🌽',   sub: 'CORN',   color: 0xfde047, hex: '#fde047', stripes: ['#fde047', '#84cc16', '#facc15'],            text: '#0f172a', value: 11500, emissive: 0xeab308, glow: 0.85, num: 6,     scale: 1.0,  weight: 1 },
+    'crop_maize':          { label: '🌾',   sub: 'MAIZE',  color: 0xea580c, hex: '#ea580c', stripes: ['#ea580c', '#facc15', '#d97706'],            text: '#0f172a', value: 16500, emissive: 0xc2410c, glow: 0.90, num: 7,     scale: 1.0,  weight: 1 },
+    'crop_beans':          { label: '🫘',   sub: 'BEANS',  color: 0x10b981, hex: '#10b981', stripes: ['#10b981', '#34d399', '#059669'],            text: '#0f172a', value: 24000, emissive: 0x059669, glow: 0.95, num: 8,     scale: 1.0,  weight: 1 },
   };
 
   function hexStr(n) { return '#' + n.toString(16).padStart(6, '0'); }
   function stripesGradientCSS(kind) {
-    const cols = BIT_DEF[kind].stripes;
-    if (!cols || cols.length <= 1) return BIT_DEF[kind].hex;
+    const d = BIT_DEF[kind] || BIT_DEF['1'];
+    const cols = d.stripes;
+    if (!cols || cols.length <= 1) return d.hex;
     const w = 100 / cols.length;
     return 'linear-gradient(90deg,' + cols.map((c, i) => `${c} ${(i * w).toFixed(1)}% ${((i + 1) * w).toFixed(1)}%`).join(',') + ')';
   }
@@ -5508,7 +5517,7 @@
       const isDone = isl.mastered || idx < isl.contractIdx;
       const isActive = !isl.mastered && idx === isl.contractIdx;
       const primaryKind = c.accept[0];
-      const def = BIT_DEF[primaryKind];
+      const def = BIT_DEF[primaryKind] || BIT_DEF['1'];
 
       const chip = document.createElement('div');
       chip.className = 'quota-chip' + (isDone ? ' done' : isActive ? ' active' : ' upcoming');
