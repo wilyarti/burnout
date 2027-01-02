@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.504">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.517">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
   <script defer src="sentry_reporter.js?v=20261231.504"></script>
-  <script defer src="bit_factory.js?v=20261231.504"></script>
+  <script defer src="bit_factory.js?v=20261231.517"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -36,7 +36,8 @@
           <button id="btn-equip" class="hud-btn equip-btn" type="button" title="Machine Upgrade Tree, Overclocking, Mods &amp; Mole Ops">🔧 Equipment</button>
           <button id="btn-sector-map" class="hud-btn sector-btn" type="button" title="8 Contiguous Memory Sectors (8 Parts Each) &amp; Sector Widgets">🧠 Sec 0x00</button>
           <button id="btn-slop-tree" class="hud-btn slop-btn" type="button" title="Minecraft × Battle for Wesnoth Grindy Skill Tree">⚔️ Slop Tree</button>
-          <button id="btn-char-pick" class="hud-btn char-btn" type="button" title="Choose Playable 3D Character">🎭 Hero</button>
+          <button id="btn-char-pick" class="hud-btn char-btn" type="button" title="3D Hero Class Showcase &amp; Customizer">🎭 Hero</button>
+          <button id="btn-salvage-yard" class="hud-btn salvage-btn" type="button" title="Lv 9+ Salvage Yard: Rip apart junk &amp; build mechatronics machines">🔩 Salvage</button>
           <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
           <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🏗️ BUILD MODE</button>
           <button id="trophy-pill" class="hud-btn trophy-btn" type="button" hidden>🏆 MASTER</button>
@@ -374,6 +375,63 @@
             <span class="sentry-kbd-hint">Tip: Press F9 anytime or run reportBug("...") in console</span>
           </div>
           <div id="sentry-bug-status" class="sentry-bug-status"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Lv 9+ Salvage Yard & Mechatronics Machine Bench Modal -->
+    <div id="salvage-backdrop" class="modal-overlay">
+      <div class="modal-card salvage-modal-card">
+        <div class="modal-head">
+          <h2>🔩 Lv 9+ Salvage Yard &amp; Mechatronics Bench</h2>
+          <div class="slop-head-actions">
+            <span id="salvage-bonus-pill" class="slop-tod-badge">0/6 Machines Deployed</span>
+            <button id="btn-close-salvage" class="hud-btn" type="button">Close</button>
+          </div>
+        </div>
+        <div class="salvage-inv-wrap">
+          <div class="salvage-inv-title">📦 Salvaged Parts Inventory</div>
+          <div id="salvage-inv-strip" class="salvage-inv-strip"></div>
+        </div>
+        <div class="slop-tabs">
+          <button id="tab-salvage-yard" class="hud-btn accent" type="button">🏚️ Junkyard Teardown</button>
+          <button id="tab-salvage-bench" class="hud-btn" type="button">⚙️ Mechatronics Bench (Lv 9–14)</button>
+        </div>
+        <div id="salvage-yard-body" class="salvage-body">
+          <div class="salvage-yard-bar">
+            <span class="salvage-hint">Click scrap wrecks to rip out Photodiodes, Lasers, Motors, Air Rams, Latches, Flaps &amp; the Flux-Bungler 9000!</span>
+            <div class="salvage-yard-btns">
+              <button id="btn-salvage-strip-all" class="hud-btn accent" type="button">⚡ Rip All Wrecks</button>
+              <button id="btn-salvage-restock" class="hud-btn" type="button">🚛 Fresh Scrap Truck</button>
+            </div>
+          </div>
+          <div id="salvage-wreck-grid" class="salvage-wreck-grid"></div>
+        </div>
+        <div id="salvage-bench-body" class="salvage-body" hidden>
+          <div class="salvage-bench-layout">
+            <div class="salvage-bp-col">
+              <div class="salvage-subhead">Machine Blueprints (Lv 9–14)</div>
+              <div id="salvage-bp-list" class="salvage-bp-list"></div>
+            </div>
+            <div class="salvage-work-col">
+              <div class="salvage-sim-head">
+                <div>
+                  <div id="salvage-bp-title" class="salvage-bp-title">Lv 9 · Scrap Belt Runner</div>
+                  <div id="salvage-bp-desc" class="salvage-bp-desc">Wire PSU + DC Motor + Pulleys/Conveyor to haul scrap blocks.</div>
+                </div>
+                <span id="salvage-bp-perk" class="salvage-bp-perk">+10% Speed · +$250</span>
+              </div>
+              <canvas id="salvage-sim-canvas" width="540" height="210"></canvas>
+              <div class="salvage-slots-head">
+                <span>Required Salvaged Parts (click to install)</span>
+                <div class="salvage-slot-acts">
+                  <button id="btn-salvage-autoslot" class="hud-btn" type="button">🔧 Auto-Slot</button>
+                  <button id="btn-salvage-deploy" class="hud-btn accent" type="button" disabled>⚡ Power On &amp; Deploy</button>
+                </div>
+              </div>
+              <div id="salvage-slot-grid" class="salvage-slot-grid"></div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

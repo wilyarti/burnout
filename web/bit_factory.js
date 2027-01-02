@@ -15942,11 +15942,12 @@
 
     const ch = (typeof getActiveCharacterDef === 'function') ? getActiveCharacterDef() : null;
     const cp = (ch && ch.perk) ? ch.perk : {};
+    const sb = (typeof getSalvageBonuses === 'function') ? getSalvageBonuses() : { speedMult: 1, cashMult: 1, xpMult: 1 };
     return {
-      speedMult:   loySpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * todLoy * (cp.speedMult || 1),
+      speedMult:   loySpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * todLoy * (cp.speedMult || 1) * (sb.speedMult || 1),
       faultResist: mageRes  * (1 + (slopState.enchants.unbreaking || 0) * 0.12) * (cp.faultResist || 1),
-      cashMult:    dwarfCash* (1 + (slopState.enchants.fortune    || 0) * 0.15) * todDwarf * (cp.cashMult || 1),
-      xpMult:      mageXp   * (1 + (slopState.enchants.looting    || 0) * 0.16) * todMage * (cp.xpMult || 1),
+      cashMult:    dwarfCash* (1 + (slopState.enchants.fortune    || 0) * 0.15) * todDwarf * (cp.cashMult || 1) * (sb.cashMult || 1),
+      xpMult:      mageXp   * (1 + (slopState.enchants.looting    || 0) * 0.16) * todMage * (cp.xpMult || 1) * (sb.xpMult || 1),
       walkMult:    (1 + (slopState.enchants.swift || 0) * 0.06) * (cp.walkMult || 1),
     };
   }
@@ -16130,79 +16131,126 @@
     slopBackdrop.addEventListener('click', (e) => { if (e.target === slopBackdrop) slopBackdrop.classList.remove('open'); });
   }
   // =========================================================================
-  // PLAYABLE 3D CHARACTER SELECTOR (Persisted in localStorage)
+  // PLAYABLE 3D CHARACTER CLASS SHOWCASE & CUSTOMIZER (Persisted in localStorage)
   // =========================================================================
   const CHAR_STORAGE_KEY = 'bit_factory_character_v1';
+  const CHAR_CUSTOM_KEY = 'bit_factory_char_custom_v1';
   const PLAYABLE_CHARACTERS = [
     {
       id: 'bot',
       name: '🤖 Classic Bit-Bot',
-      tag: 'Factory Standard',
+      tag: 'Original',
       desc: 'The original cobalt-and-cyan Bit Factory worker bot with glowing visor and antenna.',
       perkLabel: 'Balanced Baseline (×1.00 all stats)',
       perk: {},
       colors: { body: 0x3b82f6, trim: 0x1d4ed8, head: 0xf8fafc, visor: 0x0f172a, eye: 0x38bdf8, ant: 0xfacc15, arm: 0xe2e8f0, hand: 0x1d4ed8, leg: 0x1e293b, foot: 0x1d4ed8 },
       showAnt: true, showVisor: true,
+      defaults: { headgear: 'antenna', rightHand: 'none', leftHand: 'none', aura: 'none', scale: '1.0' },
     },
     {
       id: 'steve',
       name: '⛏️ Minecraft Steve-Slop',
-      tag: 'Voxel Miner',
+      tag: 'Minecraft',
       desc: 'Cyan tunic, denim legs, blocky hair cap, and a 3D Diamond Pickaxe strapped to the right hand.',
       perkLabel: '+8% Slop XP Orbs',
       perk: { xpMult: 1.08 },
       colors: { body: 0x06b6d4, trim: 0x0891b2, head: 0xe0ac69, visor: 0x1e293b, eye: 0x60a5fa, ant: 0x22d3ee, arm: 0xe0ac69, hand: 0xc68642, leg: 0x1d4ed8, foot: 0x475569 },
       showAnt: false, showVisor: false,
-    },
-    {
-      id: 'wesnoth',
-      name: '🛡️ Wesnoth Halberdier',
-      tag: 'Loyalist Vanguard',
-      desc: 'Polished steel plate, crested crimson-plume helm, gold-rimmed kite shield, and long polearm halberd.',
-      perkLabel: '+6% Movement Speed',
-      perk: { walkMult: 1.06 },
-      colors: { body: 0xcbd5e1, trim: 0xb91c1c, head: 0x94a3b8, visor: 0x0f172a, eye: 0xfef08a, ant: 0xef4444, arm: 0x94a3b8, hand: 0x64748b, leg: 0x475569, foot: 0x334155 },
-      showAnt: false, showVisor: true,
+      defaults: { headgear: 'steve_hair', rightHand: 'pickaxe', leftHand: 'none', aura: 'none', scale: '1.0' },
     },
     {
       id: 'mage',
       name: '🧙 Alduin-Slop Arch-Mage',
-      tag: 'Arcane Scholar',
+      tag: 'Wizard',
       desc: 'Deep violet wizard robes, gold trim, tall pointy hat, and a glowing cyan arcane crystal staff.',
       perkLabel: '+10% Fault Resistance',
       perk: { faultResist: 1.10 },
       colors: { body: 0x6d28d9, trim: 0xf59e0b, head: 0x1e1b4b, visor: 0x090d16, eye: 0x22d3ee, ant: 0x22d3ee, arm: 0x5b21b6, hand: 0xf59e0b, leg: 0x312e81, foot: 0x4c1d95 },
       showAnt: false, showVisor: true,
+      defaults: { headgear: 'wizard_hat', rightHand: 'staff', leftHand: 'none', aura: 'cyan', scale: '1.0' },
+    },
+    {
+      id: 'wesnoth',
+      name: '🛡️ Wesnoth Halberdier',
+      tag: 'Loyalist',
+      desc: 'Polished steel plate, crested crimson-plume helm, gold-rimmed kite shield, and long polearm halberd.',
+      perkLabel: '+6% Movement Speed',
+      perk: { walkMult: 1.06 },
+      colors: { body: 0xcbd5e1, trim: 0xb91c1c, head: 0x94a3b8, visor: 0x0f172a, eye: 0xfef08a, ant: 0xef4444, arm: 0x94a3b8, hand: 0x64748b, leg: 0x475569, foot: 0x334155 },
+      showAnt: false, showVisor: true,
+      defaults: { headgear: 'knight_crest', rightHand: 'halberd', leftHand: 'shield', aura: 'none', scale: '1.0' },
     },
     {
       id: 'dwarf',
       name: '🪓 Dwarvish Runemaster',
-      tag: 'Knalgan Smith',
+      tag: 'Knalgan',
       desc: 'Bronze-iron armor, horned Viking helm, glorious ginger beard, and a glowing cyan rune battle-axe.',
       perkLabel: '+8% Widget & Shipping Cash',
       perk: { cashMult: 1.08 },
       colors: { body: 0x78716c, trim: 0xd97706, head: 0xfdba74, visor: 0x292524, eye: 0x38bdf8, ant: 0xf59e0b, arm: 0x57534e, hand: 0xb45309, leg: 0x44403c, foot: 0x292524 },
       showAnt: false, showVisor: false,
+      defaults: { headgear: 'viking_helm', rightHand: 'axe', leftHand: 'none', aura: 'gold', scale: '0.92' },
     },
     {
       id: 'creeper',
       name: '💥 Netherite Creeper-Golem',
-      tag: 'Enchanted Slop',
+      tag: 'Creeper',
       desc: 'Obsidian-netherite chassis with enchanted purple glint and a blocky lime Creeper face.',
       perkLabel: '+5% Machine Speed',
       perk: { speedMult: 1.05 },
       colors: { body: 0x27272a, trim: 0xa855f7, head: 0x22c55e, visor: 0x052e16, eye: 0x052e16, ant: 0xc084fc, arm: 0x3f3f46, hand: 0xa855f7, leg: 0x18181b, foot: 0x581c87 },
       showAnt: false, showVisor: false,
+      defaults: { headgear: 'creeper_head', rightHand: 'none', leftHand: 'none', aura: 'lime', scale: '1.05' },
     },
   ];
 
+  const AURA_COLORS = { none: null, cyan: 0x22d3ee, magenta: 0xf472b6, lime: 0x4ade80, gold: 0xfacc15 };
+
+  function hexNumToCss(n) {
+    return '#' + (Number(n) & 0xffffff).toString(16).padStart(6, '0');
+  }
+  function cssHexToNum(s, fallback) {
+    if (typeof s !== 'string') return fallback;
+    const m = /^#([0-9a-f]{6})$/i.exec(s.trim());
+    return m ? parseInt(m[1], 16) : fallback;
+  }
+
   let activeCharacterId = 'bot';
+  let previewCharacterId = 'bot';
+  let charCustomMap = {};
   try {
     const savedChar = localStorage.getItem(CHAR_STORAGE_KEY);
     if (savedChar && PLAYABLE_CHARACTERS.some((c) => c.id === savedChar)) {
       activeCharacterId = savedChar;
+      previewCharacterId = savedChar;
+    }
+    const rawCustom = localStorage.getItem(CHAR_CUSTOM_KEY);
+    if (rawCustom) {
+      const parsed = JSON.parse(rawCustom);
+      if (parsed && typeof parsed === 'object') charCustomMap = parsed;
     }
   } catch (_) {}
+
+  function saveCharCustomMap() {
+    if (skipSaveOnUnload) return;
+    try { localStorage.setItem(CHAR_CUSTOM_KEY, JSON.stringify(charCustomMap)); } catch (_) {}
+  }
+
+  function getCharCustom(charId) {
+    const def = PLAYABLE_CHARACTERS.find((c) => c.id === charId) || PLAYABLE_CHARACTERS[0];
+    const saved = charCustomMap[def.id] || {};
+    return {
+      body: saved.body || hexNumToCss(def.colors.body),
+      trim: saved.trim || hexNumToCss(def.colors.trim),
+      head: saved.head || hexNumToCss(def.colors.head),
+      eye: saved.eye || hexNumToCss(def.colors.eye),
+      headgear: saved.headgear || def.defaults.headgear,
+      rightHand: saved.rightHand || def.defaults.rightHand,
+      leftHand: saved.leftHand || def.defaults.leftHand,
+      aura: saved.aura || def.defaults.aura,
+      scale: saved.scale || def.defaults.scale,
+    };
+  }
 
   function getActiveCharacterDef() {
     return PLAYABLE_CHARACTERS.find((c) => c.id === activeCharacterId) || PLAYABLE_CHARACTERS[0];
@@ -16210,149 +16258,84 @@
 
   function clearGroupChildren(grp) {
     while (grp.children.length > 0) {
-      const child = grp.children[0];
-      grp.remove(child);
+      grp.remove(grp.children[0]);
     }
   }
 
-  function applyPlayerCharacter(charId, persist) {
-    const def = PLAYABLE_CHARACTERS.find((c) => c.id === charId) || PLAYABLE_CHARACTERS[0];
-    activeCharacterId = def.id;
-    if (persist && !skipSaveOnUnload) {
-      try { localStorage.setItem(CHAR_STORAGE_KEY, def.id); } catch (_) {}
-    }
-    const r = player && player.char;
+  function applyCharacterRig(r, def, custom) {
     if (!r || !r.torsoGroup || !r.headGroup) return;
-
     const c = def.colors;
-    if (r.torso) r.torso.material.color.setHex(c.body);
-    if (r.chestPlate) r.chestPlate.material.color.setHex(c.trim);
-    if (r.coreLight) { r.coreLight.material.color.setHex(c.eye); r.coreLight.material.emissive.setHex(c.eye); }
-    if (r.headShell) r.headShell.material.color.setHex(c.head);
-    if (r.earMat) r.earMat.color.setHex(c.body);
+    const bodyHex = cssHexToNum(custom.body, c.body);
+    const trimHex = cssHexToNum(custom.trim, c.trim);
+    const headHex = cssHexToNum(custom.head, c.head);
+    const eyeHex  = cssHexToNum(custom.eye,  c.eye);
+
+    if (r.torso) r.torso.material.color.setHex(bodyHex);
+    if (r.chestPlate) r.chestPlate.material.color.setHex(trimHex);
+    if (r.coreLight) { r.coreLight.material.color.setHex(eyeHex); r.coreLight.material.emissive.setHex(eyeHex); }
+    if (r.headShell) r.headShell.material.color.setHex(headHex);
+    if (r.earMat) r.earMat.color.setHex(bodyHex);
     if (r.visor) { r.visor.material.color.setHex(c.visor); r.visor.visible = def.showVisor !== false; }
     if (r.eyeMat) {
-      r.eyeMat.color.setHex(c.eye);
-      r.eyeMat.emissive.setHex(c.eye);
-      r.eyeMat.emissiveIntensity = def.id === 'creeper' ? 0.0 : 1.0;
+      r.eyeMat.color.setHex(eyeHex);
+      r.eyeMat.emissive.setHex(eyeHex);
+      r.eyeMat.emissiveIntensity = (custom.headgear === 'creeper_head') ? 0.0 : 1.0;
     }
-    if (r.antStem) r.antStem.visible = def.showAnt !== false;
+    const showAnt = custom.headgear === 'antenna';
+    if (r.antStem) r.antStem.visible = showAnt;
     if (r.antOrb) {
-      r.antOrb.visible = def.showAnt !== false;
-      r.antOrb.material.color.setHex(c.ant);
-      r.antOrb.material.emissive.setHex(c.ant);
+      r.antOrb.visible = showAnt;
+      r.antOrb.material.color.setHex(eyeHex);
+      r.antOrb.material.emissive.setHex(eyeHex);
     }
     if (r.armMat) r.armMat.color.setHex(c.arm);
-    if (r.handMat) r.handMat.color.setHex(c.hand);
+    if (r.handMat) r.handMat.color.setHex(trimHex);
     if (r.legMat) r.legMat.color.setHex(c.leg);
-    if (r.footMat) r.footMat.color.setHex(c.foot);
+    if (r.footMat) r.footMat.color.setHex(trimHex);
 
-    // Ensure dedicated cosmetic attachment groups exist
-    if (!r._charHeadCosm) {
-      r._charHeadCosm = new THREE.Group();
-      r.headGroup.add(r._charHeadCosm);
-    }
-    if (!r._charArmLCosm) {
-      r._charArmLCosm = new THREE.Group();
-      r.armL.add(r._charArmLCosm);
-    }
-    if (!r._charArmRCosm) {
-      r._charArmRCosm = new THREE.Group();
-      r.armR.add(r._charArmRCosm);
-    }
+    if (!r._charHeadCosm) { r._charHeadCosm = new THREE.Group(); r.headGroup.add(r._charHeadCosm); }
+    if (!r._charArmLCosm) { r._charArmLCosm = new THREE.Group(); r.armL.add(r._charArmLCosm); }
+    if (!r._charArmRCosm) { r._charArmRCosm = new THREE.Group(); r.armR.add(r._charArmRCosm); }
+    if (!r._charAuraCosm) { r._charAuraCosm = new THREE.Group(); r.root.add(r._charAuraCosm); }
     clearGroupChildren(r._charHeadCosm);
     clearGroupChildren(r._charArmLCosm);
     clearGroupChildren(r._charArmRCosm);
+    clearGroupChildren(r._charAuraCosm);
 
-    if (def.id === 'steve') {
-      // Blocky brown hair cap
+    // Headgear
+    if (custom.headgear === 'steve_hair') {
       const hair = new THREE.Mesh(
         new THREE.BoxGeometry(0.96, 0.34, 0.92),
         new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 })
       );
       hair.position.set(0, 0.3, -0.02);
       r._charHeadCosm.add(hair);
-      // Diamond Pickaxe in right hand
-      const pick = new THREE.Group();
-      pick.position.set(0.06, -0.42, 0.22);
-      pick.rotation.set(0.4, 0, -0.15);
-      const handle = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.95, 0.08),
-        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 })
-      );
-      handle.position.y = 0.28;
-      const head = new THREE.Mesh(
-        new THREE.BoxGeometry(0.66, 0.14, 0.1),
-        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.2 })
-      );
-      head.position.y = 0.72;
-      pick.add(handle, head);
-      r._charArmRCosm.add(pick);
-    } else if (def.id === 'wesnoth') {
-      // Crested knight helm + crimson plume
+    } else if (custom.headgear === 'knight_crest') {
       const crest = new THREE.Mesh(
         new THREE.BoxGeometry(0.14, 0.38, 0.72),
-        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 })
+        new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.45 })
       );
       crest.position.set(0, 0.5, -0.04);
       r._charHeadCosm.add(crest);
-      // Kite shield on left arm
-      const shield = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.68, 0.52),
-        new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.35, roughness: 0.35 })
-      );
-      shield.position.set(-0.16, -0.24, 0.12);
-      const rim = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.12, 0.56),
-        new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 })
-      );
-      rim.position.set(-0.16, -0.04, 0.12);
-      r._charArmLCosm.add(shield, rim);
-      // Long Halberd on right arm
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, 1.85, 8),
-        new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 })
-      );
-      pole.position.set(0.08, 0.15, 0.2);
-      const blade = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.44, 0.28),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 })
-      );
-      blade.position.set(0.08, 0.96, 0.3);
-      r._charArmRCosm.add(pole, blade);
-    } else if (def.id === 'mage') {
-      // Pointy Wizard Hat + gold band
+    } else if (custom.headgear === 'wizard_hat') {
       const brim = new THREE.Mesh(
         new THREE.CylinderGeometry(0.76, 0.78, 0.07, 16),
-        new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55 })
+        new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.55 })
       );
       brim.position.set(0, 0.34, 0);
       const cone = new THREE.Mesh(
         new THREE.ConeGeometry(0.46, 0.98, 14),
-        new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.5 })
+        new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.5 })
       );
       cone.position.set(0, 0.84, -0.04);
       cone.rotation.x = -0.14;
       const band = new THREE.Mesh(
         new THREE.CylinderGeometry(0.46, 0.48, 0.1, 14),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.6, roughness: 0.25 })
+        new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.6, roughness: 0.25 })
       );
       band.position.set(0, 0.41, 0);
       r._charHeadCosm.add(brim, cone, band);
-      // Glowing Arcane Staff
-      const staff = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.045, 0.04, 1.75, 8),
-        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 })
-      );
-      staff.position.set(0.08, 0.12, 0.22);
-      const orb = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.18, 0),
-        new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.2 })
-      );
-      orb.position.set(0.08, 1.06, 0.22);
-      r._charArmRCosm.add(staff, orb);
-    } else if (def.id === 'dwarf') {
-      // Horned Steel Helm + Ginger Beard
+    } else if (custom.headgear === 'viking_helm') {
       const helm = new THREE.Mesh(
         new THREE.SphereGeometry(0.49, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
         new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.28 })
@@ -16365,27 +16348,14 @@
       hornR.position.set(0.5, 0.34, 0); hornR.rotation.z = -0.85;
       const beard = new THREE.Mesh(
         new THREE.BoxGeometry(0.62, 0.44, 0.24),
-        new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.8 })
+        new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.8 })
       );
       beard.position.set(0, -0.34, 0.36);
       r._charHeadCosm.add(helm, hornL, hornR, beard);
-      // Glowing Rune Battle-Axe
-      const haft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.05, 0.05, 1.35, 8),
-        new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.6 })
-      );
-      haft.position.set(0.08, 0.02, 0.22);
-      const axeHead = new THREE.Mesh(
-        new THREE.BoxGeometry(0.08, 0.46, 0.52),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.65, metalness: 0.7, roughness: 0.2 })
-      );
-      axeHead.position.set(0.08, 0.56, 0.22);
-      r._charArmRCosm.add(haft, axeHead);
-    } else if (def.id === 'creeper') {
-      // Blocky lime Creeper head shell + classic pixel frown
+    } else if (custom.headgear === 'creeper_head') {
       const boxHead = new THREE.Mesh(
         new THREE.BoxGeometry(0.92, 0.88, 0.92),
-        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65 })
+        new THREE.MeshStandardMaterial({ color: headHex, roughness: 0.65 })
       );
       const mouthMat = new THREE.MeshBasicMaterial({ color: 0x052e16 });
       const mouthTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.05), mouthMat);
@@ -16394,52 +16364,421 @@
       mouthBot.position.set(0, -0.22, 0.47);
       r._charHeadCosm.add(boxHead, mouthTop, mouthBot);
     }
+
+    // Right-hand tool
+    if (custom.rightHand === 'pickaxe') {
+      const pick = new THREE.Group();
+      pick.position.set(0.06, -0.42, 0.22);
+      pick.rotation.set(0.4, 0, -0.15);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
+      handle.position.y = 0.28;
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.1), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.2 }));
+      head.position.y = 0.72;
+      pick.add(handle, head);
+      r._charArmRCosm.add(pick);
+    } else if (custom.rightHand === 'staff') {
+      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 1.75, 8), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 }));
+      staff.position.set(0.08, 0.12, 0.22);
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 1.2 }));
+      orb.position.set(0.08, 1.06, 0.22);
+      r._charArmRCosm.add(staff, orb);
+    } else if (custom.rightHand === 'halberd') {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.85, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 }));
+      pole.position.set(0.08, 0.15, 0.2);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.28), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 }));
+      blade.position.set(0.08, 0.96, 0.3);
+      r._charArmRCosm.add(pole, blade);
+    } else if (custom.rightHand === 'axe') {
+      const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.35, 8), new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.6 }));
+      haft.position.set(0.08, 0.02, 0.22);
+      const axeHead = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.52), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.2 }));
+      axeHead.position.set(0.08, 0.56, 0.22);
+      r._charArmRCosm.add(haft, axeHead);
+    } else if (custom.rightHand === 'wrench') {
+      const wHandle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.92, 0.09), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 }));
+      wHandle.position.set(0.08, 0.06, 0.24);
+      const wJaw = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 8, 12, Math.PI * 1.45), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.25 }));
+      wJaw.position.set(0.08, 0.55, 0.24);
+      r._charArmRCosm.add(wHandle, wJaw);
+    }
+
+    // Left-hand gear
+    if (custom.leftHand === 'shield') {
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 0.52), new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.35, roughness: 0.35 }));
+      shield.position.set(-0.16, -0.24, 0.12);
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.56), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 }));
+      rim.position.set(-0.16, -0.04, 0.12);
+      r._charArmLCosm.add(shield, rim);
+    } else if (custom.leftHand === 'torch') {
+      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.08), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
+      stick.position.set(-0.08, -0.1, 0.22);
+      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4 }));
+      flame.position.set(-0.08, 0.26, 0.22);
+      r._charArmLCosm.add(stick, flame);
+    }
+
+    // Neon aura ring at feet
+    const auraHex = AURA_COLORS[custom.aura];
+    if (auraHex) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.74, 0.045, 8, 28),
+        new THREE.MeshBasicMaterial({ color: auraHex, transparent: true, opacity: 0.88 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.08;
+      r._charAuraCosm.add(ring);
+    }
+
+    const sc = Math.max(0.8, Math.min(1.25, parseFloat(custom.scale) || 1.0));
+    r.root.scale.setScalar(sc);
+  }
+
+  function applyPlayerCharacter(charId, persist) {
+    const def = PLAYABLE_CHARACTERS.find((c) => c.id === charId) || PLAYABLE_CHARACTERS[0];
+    activeCharacterId = def.id;
+    if (persist && !skipSaveOnUnload) {
+      try { localStorage.setItem(CHAR_STORAGE_KEY, def.id); } catch (_) {}
+    }
+    const r = player && player.char;
+    if (r) applyCharacterRig(r, def, getCharCustom(def.id));
+  }
+
+  // Dedicated 3D Turntable Viewer for the Character Class Showcase
+  const charPreview = {
+    renderer: null, scene: null, camera: null, rig: null, pedestal: null,
+    rafId: 0, rotY: 0.35, dragging: false, lastX: 0,
+  };
+
+  function ensureCharPreview3D(canvasEl) {
+    if (!canvasEl || typeof THREE === 'undefined') return;
+    if (!charPreview.renderer) {
+      charPreview.renderer = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, alpha: true });
+      charPreview.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      charPreview.renderer.setSize(canvasEl.clientWidth || 260, 230, false);
+
+      charPreview.scene = new THREE.Scene();
+      charPreview.camera = new THREE.PerspectiveCamera(36, (canvasEl.clientWidth || 260) / 230, 0.1, 30);
+      charPreview.camera.position.set(0, 1.55, 4.15);
+      charPreview.camera.lookAt(0, 1.05, 0);
+
+      charPreview.scene.add(new THREE.AmbientLight(0xffffff, 0.85));
+      const key = new THREE.DirectionalLight(0xffffff, 1.15);
+      key.position.set(3, 5, 4);
+      charPreview.scene.add(key);
+      const rim = new THREE.DirectionalLight(0x38bdf8, 0.75);
+      rim.position.set(-3, 2, -3);
+      charPreview.scene.add(rim);
+
+      const ped = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.95, 1.1, 0.16, 28),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.6, roughness: 0.3 })
+      );
+      ped.position.y = -0.08;
+      const pedRing = new THREE.Mesh(
+        new THREE.TorusGeometry(0.98, 0.03, 8, 32),
+        new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+      );
+      pedRing.rotation.x = Math.PI / 2;
+      pedRing.position.y = 0.01;
+      charPreview.scene.add(ped, pedRing);
+      charPreview.pedestal = pedRing;
+
+      charPreview.rig = createRobot({ scale: 1.0 });
+      charPreview.scene.add(charPreview.rig.root);
+
+      canvasEl.addEventListener('pointerdown', (e) => {
+        charPreview.dragging = true;
+        charPreview.lastX = e.clientX;
+        canvasEl.setPointerCapture(e.pointerId);
+      });
+      canvasEl.addEventListener('pointermove', (e) => {
+        if (!charPreview.dragging) return;
+        const dx = e.clientX - charPreview.lastX;
+        charPreview.lastX = e.clientX;
+        charPreview.rotY += dx * 0.015;
+      });
+      canvasEl.addEventListener('pointerup', () => { charPreview.dragging = false; });
+      canvasEl.addEventListener('pointercancel', () => { charPreview.dragging = false; });
+    } else if (charPreview.renderer.domElement !== canvasEl) {
+      // Canvas was recreated — rebind by moving existing canvas into slot
+      canvasEl.replaceWith(charPreview.renderer.domElement);
+    }
+
+    const w = charPreview.renderer.domElement.clientWidth || 260;
+    charPreview.renderer.setSize(w, 230, false);
+    charPreview.camera.aspect = w / 230;
+    charPreview.camera.updateProjectionMatrix();
+
+    updateCharPreviewRig();
+    if (!charPreview.rafId) {
+      const loop = () => {
+        const isOpen = slopBackdrop && slopBackdrop.classList.contains('open') && slopCharsBody && !slopCharsBody.hidden;
+        if (!isOpen) {
+          charPreview.rafId = 0;
+          return;
+        }
+        if (!charPreview.dragging) charPreview.rotY += 0.012;
+        if (charPreview.rig) {
+          charPreview.rig.root.rotation.y = charPreview.rotY;
+          charPreview.rig.root.position.y = Math.sin(performance.now() * 0.003) * 0.04;
+        }
+        charPreview.renderer.render(charPreview.scene, charPreview.camera);
+        charPreview.rafId = requestAnimationFrame(loop);
+      };
+      charPreview.rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  function updateCharPreviewRig() {
+    if (!charPreview.rig) return;
+    const def = PLAYABLE_CHARACTERS.find((c) => c.id === previewCharacterId) || PLAYABLE_CHARACTERS[0];
+    const custom = getCharCustom(def.id);
+    applyCharacterRig(charPreview.rig, def, custom);
+    if (charPreview.pedestal) {
+      charPreview.pedestal.material.color.setHex(cssHexToNum(custom.eye, def.colors.eye));
+    }
   }
 
   const tabSlopChars = document.getElementById('tab-slop-chars');
   const slopCharsBody = document.getElementById('slop-chars-body');
   const btnCharPick = document.getElementById('btn-char-pick');
 
+  function makeSelectField(labelText, value, options, onChange) {
+    const wrap = document.createElement('label');
+    wrap.className = 'char-select-item';
+    wrap.textContent = labelText;
+    const sel = document.createElement('select');
+    sel.className = 'char-select-el';
+    options.forEach(([val, txt]) => {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = txt;
+      if (val === value) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', () => onChange(sel.value));
+    wrap.appendChild(sel);
+    return wrap;
+  }
+
+  function makeColorField(labelText, value, onChange) {
+    const wrap = document.createElement('label');
+    wrap.className = 'char-color-item';
+    wrap.textContent = labelText;
+    const inp = document.createElement('input');
+    inp.type = 'color';
+    inp.className = 'char-color-input';
+    inp.value = value;
+    inp.addEventListener('input', () => onChange(inp.value));
+    wrap.appendChild(inp);
+    return wrap;
+  }
+
   function renderSlopCharsTab() {
     if (!slopCharsBody) return;
-    slopCharsBody.replaceChildren();
-    PLAYABLE_CHARACTERS.forEach((ch) => {
-      const isSel = ch.id === activeCharacterId;
-      const card = document.createElement('div');
-      card.className = 'slop-char-card' + (isSel ? ' is-selected' : '');
+    const def = PLAYABLE_CHARACTERS.find((c) => c.id === previewCharacterId) || PLAYABLE_CHARACTERS[0];
+    const custom = getCharCustom(def.id);
+    const isEquipped = def.id === activeCharacterId;
 
-      const head = document.createElement('div');
-      head.className = 'slop-char-head';
+    const updateCustomField = (key, val) => {
+      charCustomMap[def.id] = Object.assign({}, getCharCustom(def.id), { [key]: val });
+      saveCharCustomMap();
+      updateCharPreviewRig();
+      if (activeCharacterId === def.id) applyPlayerCharacter(def.id, false);
+    };
+
+    slopCharsBody.replaceChildren();
+
+    // Top Stage + Customizer
+    const stageWrap = document.createElement('div');
+    stageWrap.className = 'char-stage-wrap';
+
+    const left = document.createElement('div');
+    left.className = 'char-stage-left';
+
+    const canvasSlot = charPreview.renderer ? charPreview.renderer.domElement : document.createElement('canvas');
+    canvasSlot.id = 'char-preview-canvas';
+    left.appendChild(canvasSlot);
+
+    const nav = document.createElement('div');
+    nav.className = 'char-stage-nav';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'hud-btn';
+    prevBtn.textContent = '◀';
+    prevBtn.addEventListener('click', () => {
+      const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === previewCharacterId);
+      previewCharacterId = PLAYABLE_CHARACTERS[(idx - 1 + PLAYABLE_CHARACTERS.length) % PLAYABLE_CHARACTERS.length].id;
+      renderSlopCharsTab();
+    });
+    const titleEl = document.createElement('div');
+    titleEl.className = 'char-stage-title';
+    titleEl.textContent = def.name;
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'hud-btn';
+    nextBtn.textContent = '▶';
+    nextBtn.addEventListener('click', () => {
+      const idx = PLAYABLE_CHARACTERS.findIndex((c) => c.id === previewCharacterId);
+      previewCharacterId = PLAYABLE_CHARACTERS[(idx + 1) % PLAYABLE_CHARACTERS.length].id;
+      renderSlopCharsTab();
+    });
+    nav.append(prevBtn, titleEl, nextBtn);
+
+    const descEl = document.createElement('div');
+    descEl.className = 'char-stage-meta';
+    descEl.textContent = `${def.desc} (Drag 3D hero to spin)`;
+
+    const perkEl = document.createElement('div');
+    perkEl.className = 'char-stage-perk';
+    perkEl.textContent = `Class Perk: ${def.perkLabel}`;
+
+    const equipBtn = document.createElement('button');
+    equipBtn.type = 'button';
+    equipBtn.className = isEquipped ? 'hud-btn shop-btn char-stage-equip' : 'hud-btn accent char-stage-equip';
+    equipBtn.textContent = isEquipped ? '✓ Equipped Active Hero' : `Equip ${def.tag} Class`;
+    equipBtn.disabled = isEquipped;
+    equipBtn.addEventListener('click', () => {
+      applyPlayerCharacter(def.id, true);
+      sfxUnlock();
+      renderSlopTreeModal();
+      renderSlopCharsTab();
+    });
+
+    left.append(nav, descEl, perkEl, equipBtn);
+
+    // Right: Customizer Panel
+    const right = document.createElement('div');
+    right.className = 'char-custom-panel';
+
+    const rHead = document.createElement('div');
+    rHead.className = 'char-custom-head';
+    const rH3 = document.createElement('h3');
+    rH3.textContent = `🎨 Customize ${def.tag} Look`;
+    const rActs = document.createElement('div');
+    rActs.className = 'char-custom-acts';
+
+    const randBtn = document.createElement('button');
+    randBtn.type = 'button';
+    randBtn.className = 'hud-btn';
+    randBtn.textContent = '🎲 Randomize';
+    randBtn.addEventListener('click', () => {
+      const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+      const randHex = () => '#' + Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0');
+      charCustomMap[def.id] = {
+        body: randHex(),
+        trim: randHex(),
+        head: randHex(),
+        eye: pick(['#22d3ee', '#f472b6', '#4ade80', '#facc15', '#a855f7', '#fb7185']),
+        headgear: pick(['antenna', 'steve_hair', 'wizard_hat', 'knight_crest', 'viking_helm', 'creeper_head', 'none']),
+        rightHand: pick(['pickaxe', 'staff', 'halberd', 'axe', 'wrench', 'none']),
+        leftHand: pick(['shield', 'torch', 'none']),
+        aura: pick(['none', 'cyan', 'magenta', 'lime', 'gold']),
+        scale: pick(['0.88', '1.0', '1.15']),
+      };
+      saveCharCustomMap();
+      if (activeCharacterId === def.id) applyPlayerCharacter(def.id, false);
+      sfxPickup(2);
+      renderSlopCharsTab();
+    });
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'hud-btn';
+    resetBtn.textContent = '↺ Defaults';
+    resetBtn.addEventListener('click', () => {
+      delete charCustomMap[def.id];
+      saveCharCustomMap();
+      if (activeCharacterId === def.id) applyPlayerCharacter(def.id, false);
+      sfxDrop();
+      renderSlopCharsTab();
+    });
+    rActs.append(randBtn, resetBtn);
+    rHead.append(rH3, rActs);
+
+    const colorRow = document.createElement('div');
+    colorRow.className = 'char-color-row';
+    colorRow.append(
+      makeColorField('Body', custom.body, (v) => updateCustomField('body', v)),
+      makeColorField('Trim', custom.trim, (v) => updateCustomField('trim', v)),
+      makeColorField('Head', custom.head, (v) => updateCustomField('head', v)),
+      makeColorField('Glow', custom.eye, (v) => updateCustomField('eye', v))
+    );
+
+    const selGrid = document.createElement('div');
+    selGrid.className = 'char-select-grid';
+    selGrid.append(
+      makeSelectField('Headgear', custom.headgear, [
+        ['antenna', '📡 Bot Antenna'],
+        ['steve_hair', '🟫 Voxel Hair'],
+        ['wizard_hat', '🧙 Wizard Hat'],
+        ['knight_crest', '🛡️ Knight Crest'],
+        ['viking_helm', '🪓 Viking Helm + Beard'],
+        ['creeper_head', '💥 Creeper Head'],
+        ['none', '— None'],
+      ], (v) => updateCustomField('headgear', v)),
+      makeSelectField('Right Hand', custom.rightHand, [
+        ['none', '— Empty'],
+        ['pickaxe', '⛏️ Diamond Pickaxe'],
+        ['staff', '🪄 Arcane Staff'],
+        ['halberd', '⚔️ Halberd'],
+        ['axe', '🪓 Rune Battle-Axe'],
+        ['wrench', '🔧 Salvage Wrench'],
+      ], (v) => updateCustomField('rightHand', v)),
+      makeSelectField('Left Hand', custom.leftHand, [
+        ['none', '— Empty'],
+        ['shield', '🛡️ Kite Shield'],
+        ['torch', '🔥 Neon Torch'],
+      ], (v) => updateCustomField('leftHand', v)),
+      makeSelectField('Neon Foot Aura', custom.aura, [
+        ['none', '— Off'],
+        ['cyan', '💠 Neon Cyan'],
+        ['magenta', '🩷 Neon Magenta'],
+        ['lime', '💚 Neon Lime'],
+        ['gold', '✨ Neon Gold'],
+      ], (v) => updateCustomField('aura', v)),
+      makeSelectField('Hero Size', custom.scale, [
+        ['0.88', 'Compact (0.88×)'],
+        ['1.0', 'Standard (1.00×)'],
+        ['1.15', 'Chonky (1.15×)'],
+      ], (v) => updateCustomField('scale', v))
+    );
+
+    right.append(rHead, colorRow, selGrid);
+    stageWrap.append(left, right);
+    slopCharsBody.appendChild(stageWrap);
+
+    // Bottom Visual Class Display Strip
+    const grid = document.createElement('div');
+    grid.className = 'char-class-grid';
+    PLAYABLE_CHARACTERS.forEach((ch) => {
+      const tile = document.createElement('button');
+      tile.type = 'button';
+      tile.className = 'char-class-tile'
+        + (ch.id === previewCharacterId ? ' is-viewing' : '')
+        + (ch.id === activeCharacterId ? ' is-equipped' : '');
+      const top = document.createElement('div');
+      top.className = 'char-tile-top';
       const nm = document.createElement('span');
       nm.textContent = ch.name;
-      const badge = document.createElement('span');
-      badge.className = 'slop-char-badge';
-      badge.textContent = isSel ? '✓ EQUIPPED' : ch.tag;
-      head.append(nm, badge);
-
-      const desc = document.createElement('div');
-      desc.className = 'slop-char-desc';
-      desc.textContent = ch.desc;
-
-      const perk = document.createElement('div');
-      perk.className = 'slop-char-perk';
-      perk.textContent = `Slop Passive: ${ch.perkLabel}`;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = isSel ? 'hud-btn shop-btn' : 'hud-btn accent';
-      btn.textContent = isSel ? '✓ Active Character' : `Equip ${ch.name}`;
-      btn.disabled = isSel;
-      btn.addEventListener('click', () => {
-        applyPlayerCharacter(ch.id, true);
-        sfxUnlock();
-        renderSlopTreeModal();
+      const tg = document.createElement('span');
+      tg.className = 'char-tile-tag';
+      tg.textContent = ch.id === activeCharacterId ? '✓ ACTIVE' : ch.tag;
+      top.append(nm, tg);
+      const pk = document.createElement('div');
+      pk.className = 'char-tile-perk';
+      pk.textContent = ch.perkLabel;
+      tile.append(top, pk);
+      tile.addEventListener('click', () => {
+        previewCharacterId = ch.id;
+        sfxPickup(1);
         renderSlopCharsTab();
       });
-
-      card.append(head, desc, perk, btn);
-      slopCharsBody.appendChild(card);
+      grid.appendChild(tile);
     });
+    slopCharsBody.appendChild(grid);
+
+    ensureCharPreview3D(canvasSlot);
   }
 
   function setSlopTab(which) {
@@ -16457,9 +16796,11 @@
   if (tabSlopChars) tabSlopChars.addEventListener('click', () => setSlopTab('chars'));
   if (btnCharPick && slopBackdrop) {
     btnCharPick.addEventListener('click', () => {
+      previewCharacterId = activeCharacterId;
       renderSlopTreeModal();
       setSlopTab('chars');
       slopBackdrop.classList.add('open');
+      renderSlopCharsTab();
     });
   }
   if (btnMineCobble) {
@@ -16474,6 +16815,543 @@
   if (window.bitFactoryDebug) {
     window.bitFactoryDebug.setCharacter = (id) => { applyPlayerCharacter(id, true); return activeCharacterId; };
     window.bitFactoryDebug.characters = () => PLAYABLE_CHARACTERS.map((c) => c.id);
+  }
+
+  // =========================================================================
+  // LV 9+ SALVAGE YARD & MECHATRONICS MACHINE BENCH (Persisted in localStorage)
+  // =========================================================================
+  const SALVAGE_STORAGE_KEY = 'bit_factory_salvage_v1';
+  const SALVAGE_PARTS = {
+    psu:         { id: 'psu',         name: '⚡ Power Supply',     cat: 'Electronics' },
+    wires:       { id: 'wires',       name: '🧵 Power/Sig Wires',  cat: 'Electronics' },
+    logic:       { id: 'logic',       name: '🧠 Logic Circuit',    cat: 'Electronics' },
+    photodiode:  { id: 'photodiode',  name: '👁️ Photodiode',       cat: 'Sensor' },
+    laser:       { id: 'laser',       name: '🔴 Laser Diode',      cat: 'Sensor' },
+    limit:       { id: 'limit',       name: '🔘 Limit Switch',     cat: 'Sensor' },
+    conveyor:    { id: 'conveyor',    name: '🎞️ Pulleys/Conveyor', cat: 'Drive' },
+    dc_motor:    { id: 'dc_motor',    name: '⚙️ DC Motor',         cat: 'Drive' },
+    motor_3ph:   { id: 'motor_3ph',   name: '🌀 3-Phase DC Motor', cat: 'Drive' },
+    motor_enc:   { id: 'motor_enc',   name: '🎯 Encoded Motor',    cat: 'Drive' },
+    air_ram:     { id: 'air_ram',     name: '💨 Air Ram',          cat: 'Actuator' },
+    latch:       { id: 'latch',       name: '🔒 Latch',            cat: 'Actuator' },
+    flap:        { id: 'flap',        name: '🚪 Swing Door/Flap',  cat: 'Actuator' },
+    bungler:     { id: 'bungler',     name: '💥 Flux-Bungler 9000', cat: 'Block Changer' },
+  };
+
+  const SALVAGE_WRECK_TEMPLATES = [
+    { id: 'arcade',  name: '🕹️ Dead Arcade Cabinet',   hp: 3, drops: ['psu', 'wires', 'logic', 'photodiode'] },
+    { id: 'mule',    name: '🚜 Rusted Conveyor Mule',  hp: 3, drops: ['dc_motor', 'conveyor', 'limit', 'wires'] },
+    { id: 'printer', name: '🖨️ Fried Laser Printer',   hp: 4, drops: ['laser', 'photodiode', 'motor_enc', 'latch'] },
+    { id: 'press',   name: '🦾 Pneumatic Press Wreck', hp: 4, drops: ['air_ram', 'flap', 'limit', 'psu'] },
+    { id: 'shred',   name: '🌀 3-Phase Factory Shred', hp: 4, drops: ['motor_3ph', 'psu', 'conveyor', 'logic'] },
+    { id: 'bungle',  name: '☢️ Cursed Bungler Hulk',   hp: 5, drops: ['bungler', 'laser', 'air_ram', 'latch'] },
+  ];
+
+  const SALVAGE_BLUEPRINTS = [
+    {
+      id: 'lv9_belt', level: 9, name: 'Lv 9 · Scrap Belt Runner',
+      desc: 'Wire PSU + Wires + DC Motor + Pulleys/Conveyor to haul scrap blocks automatically.',
+      parts: ['psu', 'wires', 'dc_motor', 'conveyor'],
+      cashReward: 250, xpReward: 25,
+      perkLabel: '+10% Speed · +$250', perk: { speedMult: 1.10 },
+    },
+    {
+      id: 'lv10_kicker', level: 10, name: 'Lv 10 · Pneumatic Auto-Kicker',
+      desc: 'Block hits Limit Switch → trips Latch → fires Air Ram through the Swing Door/Flap.',
+      parts: ['psu', 'wires', 'conveyor', 'limit', 'air_ram', 'latch', 'flap'],
+      cashReward: 450, xpReward: 45,
+      perkLabel: '+12% Cash · +$450', perk: { cashMult: 1.12 },
+    },
+    {
+      id: 'lv11_laser', level: 11, name: 'Lv 11 · Laser Beam-Break Gate',
+      desc: 'Laser Diode fires into Photodiode across the belt; Logic Circuit opens Swing Flap on match.',
+      parts: ['psu', 'wires', 'laser', 'photodiode', 'logic', 'flap'],
+      cashReward: 700, xpReward: 70,
+      perkLabel: '+15% Slop XP · +$700', perk: { xpMult: 1.15 },
+    },
+    {
+      id: 'lv12_bungler', level: 12, name: 'Lv 12 · Flux-Bungler 9000 Line',
+      desc: 'Hold block with Latch, slam the Flux-Bungler 9000 to mutate bits, release on Limit Switch.',
+      parts: ['psu', 'wires', 'conveyor', 'latch', 'bungler', 'limit'],
+      cashReward: 1100, xpReward: 110,
+      perkLabel: '+18% Cash · +$1,100', perk: { cashMult: 1.18 },
+    },
+    {
+      id: 'lv13_3phase', level: 13, name: 'Lv 13 · 3-Phase Heavy Crusher',
+      desc: 'Logic Circuit clocks A/B/C phases into the 3-Phase DC Motor to overdrive the Flux-Bungler.',
+      parts: ['psu', 'wires', 'motor_3ph', 'logic', 'conveyor', 'bungler'],
+      cashReward: 1600, xpReward: 160,
+      perkLabel: '+20% Speed · +$1,600', perk: { speedMult: 1.20 },
+    },
+    {
+      id: 'lv14_cnc', level: 14, name: 'Lv 14 · Encoded CNC Mega-Sorter',
+      desc: 'Segmented (Encoded) Motor ticks into Logic Counter + Laser + Air Ram + Flux-Bungler 9000.',
+      parts: ['psu', 'wires', 'motor_enc', 'laser', 'photodiode', 'air_ram', 'logic', 'bungler'],
+      cashReward: 2500, xpReward: 260,
+      perkLabel: '+25% All · +$2,500', perk: { speedMult: 1.15, cashMult: 1.25, xpMult: 1.20 },
+    },
+  ];
+
+  const salvageState = {
+    inv: {},
+    installed: {},
+    deployed: {},
+    selectedBp: 'lv9_belt',
+    wrecks: [],
+    simRaf: 0,
+    simT: 0,
+  };
+
+  function restockWrecks() {
+    salvageState.wrecks = SALVAGE_WRECK_TEMPLATES.map((t) => ({
+      id: t.id, name: t.name, maxHp: t.hp, hp: t.hp, drops: t.drops.slice(),
+    }));
+  }
+  restockWrecks();
+
+  try {
+    const rawSav = localStorage.getItem(SALVAGE_STORAGE_KEY);
+    if (rawSav) {
+      const p = JSON.parse(rawSav);
+      if (p && typeof p === 'object') {
+        if (p.inv) salvageState.inv = p.inv;
+        if (p.installed) salvageState.installed = p.installed;
+        if (p.deployed) salvageState.deployed = p.deployed;
+        if (p.selectedBp) salvageState.selectedBp = p.selectedBp;
+      }
+    }
+  } catch (_) {}
+
+  function saveSalvageState() {
+    if (skipSaveOnUnload) return;
+    try {
+      localStorage.setItem(SALVAGE_STORAGE_KEY, JSON.stringify({
+        inv: salvageState.inv,
+        installed: salvageState.installed,
+        deployed: salvageState.deployed,
+        selectedBp: salvageState.selectedBp,
+      }));
+    } catch (_) {}
+  }
+
+  function getSalvageBonuses() {
+    let speedMult = 1, cashMult = 1, xpMult = 1;
+    SALVAGE_BLUEPRINTS.forEach((bp) => {
+      if (salvageState.deployed[bp.id] && bp.perk) {
+        if (bp.perk.speedMult) speedMult *= bp.perk.speedMult;
+        if (bp.perk.cashMult) cashMult *= bp.perk.cashMult;
+        if (bp.perk.xpMult) xpMult *= bp.perk.xpMult;
+      }
+    });
+    return { speedMult, cashMult, xpMult };
+  }
+
+  const salvageBackdrop = document.getElementById('salvage-backdrop');
+  const btnSalvageYard = document.getElementById('btn-salvage-yard');
+  const btnCloseSalvage = document.getElementById('btn-close-salvage');
+  const tabSalvageYard = document.getElementById('tab-salvage-yard');
+  const tabSalvageBench = document.getElementById('tab-salvage-bench');
+  const salvageYardBody = document.getElementById('salvage-yard-body');
+  const salvageBenchBody = document.getElementById('salvage-bench-body');
+  const salvageInvStrip = document.getElementById('salvage-inv-strip');
+  const salvageWreckGrid = document.getElementById('salvage-wreck-grid');
+  const salvageBpList = document.getElementById('salvage-bp-list');
+  const salvageSlotGrid = document.getElementById('salvage-slot-grid');
+  const salvageBonusPill = document.getElementById('salvage-bonus-pill');
+  const salvageSimCanvas = document.getElementById('salvage-sim-canvas');
+  const btnSalvageStripAll = document.getElementById('btn-salvage-strip-all');
+  const btnSalvageRestock = document.getElementById('btn-salvage-restock');
+  const btnSalvageAutoSlot = document.getElementById('btn-salvage-autoslot');
+  const btnSalvageDeploy = document.getElementById('btn-salvage-deploy');
+
+  function getActiveBp() {
+    return SALVAGE_BLUEPRINTS.find((b) => b.id === salvageState.selectedBp) || SALVAGE_BLUEPRINTS[0];
+  }
+
+  function renderSalvageInv() {
+    if (!salvageInvStrip) return;
+    salvageInvStrip.replaceChildren();
+    Object.values(SALVAGE_PARTS).forEach((pt) => {
+      const qty = salvageState.inv[pt.id] || 0;
+      const chip = document.createElement('span');
+      chip.className = 'salvage-part-chip' + (qty > 0 ? ' has-stock' : '');
+      chip.textContent = `${pt.name} ×${qty}`;
+      salvageInvStrip.appendChild(chip);
+    });
+    const depCount = SALVAGE_BLUEPRINTS.filter((b) => salvageState.deployed[b.id]).length;
+    if (salvageBonusPill) salvageBonusPill.textContent = `${depCount}/${SALVAGE_BLUEPRINTS.length} Machines Deployed`;
+  }
+
+  function stripWreck(w) {
+    if (w.hp <= 0) return;
+    w.hp = 0;
+    w.drops.forEach((pid) => {
+      salvageState.inv[pid] = (salvageState.inv[pid] || 0) + 1;
+    });
+    addSlopXp(4, 'Salvage Wreck');
+    saveSalvageState();
+  }
+
+  function renderSalvageWrecks() {
+    if (!salvageWreckGrid) return;
+    salvageWreckGrid.replaceChildren();
+    salvageState.wrecks.forEach((w) => {
+      const card = document.createElement('div');
+      card.className = 'salvage-wreck-card' + (w.hp <= 0 ? ' is-stripped' : '');
+      const head = document.createElement('div');
+      head.className = 'salvage-wreck-head';
+      const nm = document.createElement('span');
+      nm.textContent = w.name;
+      const hp = document.createElement('span');
+      hp.className = 'salvage-wreck-hp';
+      hp.textContent = w.hp > 0 ? `🔩 ${w.hp}/${w.maxHp} bolts` : '✓ STRIPPED';
+      head.append(nm, hp);
+
+      const drops = document.createElement('div');
+      drops.className = 'salvage-wreck-drops';
+      drops.textContent = 'Yields: ' + w.drops.map((id) => SALVAGE_PARTS[id].name).join(' · ');
+
+      card.append(head, drops);
+      if (w.hp > 0) {
+        card.addEventListener('click', () => {
+          w.hp -= 1;
+          sfxPickup(w.maxHp - w.hp + 1);
+          if (w.hp <= 0) {
+            w.drops.forEach((pid) => { salvageState.inv[pid] = (salvageState.inv[pid] || 0) + 1; });
+            addSlopXp(4, 'Salvage Wreck');
+            sfxUnlock();
+            saveSalvageState();
+          }
+          renderSalvageInv();
+          renderSalvageWrecks();
+          renderSalvageBench();
+        });
+      }
+      salvageWreckGrid.appendChild(card);
+    });
+  }
+
+  function renderSalvageBench() {
+    const bp = getActiveBp();
+    const inst = salvageState.installed[bp.id] || {};
+    const isDep = Boolean(salvageState.deployed[bp.id]);
+
+    if (salvageBpList) {
+      salvageBpList.replaceChildren();
+      SALVAGE_BLUEPRINTS.forEach((b) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'salvage-bp-btn'
+          + (b.id === bp.id ? ' is-active' : '')
+          + (salvageState.deployed[b.id] ? ' is-deployed' : '');
+        const st = document.createElement('strong');
+        st.textContent = (salvageState.deployed[b.id] ? '✓ ' : '') + b.name;
+        const sp = document.createElement('span');
+        sp.textContent = `${b.parts.length} parts · ${b.perkLabel}`;
+        btn.append(st, sp);
+        btn.addEventListener('click', () => {
+          salvageState.selectedBp = b.id;
+          saveSalvageState();
+          renderSalvageBench();
+        });
+        salvageBpList.appendChild(btn);
+      });
+    }
+
+    const tEl = document.getElementById('salvage-bp-title');
+    const dEl = document.getElementById('salvage-bp-desc');
+    const pEl = document.getElementById('salvage-bp-perk');
+    if (tEl) tEl.textContent = bp.name;
+    if (dEl) dEl.textContent = bp.desc;
+    if (pEl) pEl.textContent = isDep ? `✓ LIVE · ${bp.perkLabel}` : bp.perkLabel;
+
+    let installedCount = 0;
+    if (salvageSlotGrid) {
+      salvageSlotGrid.replaceChildren();
+      bp.parts.forEach((pid) => {
+        const pt = SALVAGE_PARTS[pid];
+        const ok = isDep || Boolean(inst[pid]);
+        if (ok) installedCount++;
+        const stock = salvageState.inv[pid] || 0;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'salvage-slot-btn' + (ok ? ' is-installed' : (stock <= 0 ? ' is-missing' : ''));
+        const nm = document.createElement('span');
+        nm.textContent = (ok ? '✓ ' : '+ ') + pt.name;
+        const sub = document.createElement('span');
+        sub.className = 'salvage-slot-sub';
+        sub.textContent = ok ? `${pt.cat} · Wired` : (stock > 0 ? `Click to slot (${stock} in bag)` : 'Strip junk to find');
+        btn.append(nm, sub);
+        if (!ok && stock > 0) {
+          btn.addEventListener('click', () => {
+            salvageState.inv[pid] = Math.max(0, (salvageState.inv[pid] || 0) - 1);
+            if (!salvageState.installed[bp.id]) salvageState.installed[bp.id] = {};
+            salvageState.installed[bp.id][pid] = true;
+            sfxPickup(3);
+            saveSalvageState();
+            renderSalvageInv();
+            renderSalvageBench();
+          });
+        }
+        salvageSlotGrid.appendChild(btn);
+      });
+    }
+
+    if (btnSalvageDeploy) {
+      const ready = !isDep && installedCount === bp.parts.length;
+      btnSalvageDeploy.disabled = !ready;
+      btnSalvageDeploy.textContent = isDep ? '✓ Deployed in Factory' : '⚡ Power On & Deploy';
+    }
+  }
+
+  function drawSalvageSim() {
+    if (!salvageSimCanvas) return;
+    const isOpen = salvageBackdrop && salvageBackdrop.classList.contains('open') && salvageBenchBody && !salvageBenchBody.hidden;
+    if (!isOpen) {
+      salvageState.simRaf = 0;
+      return;
+    }
+    const ctx = salvageSimCanvas.getContext('2d');
+    const W = salvageSimCanvas.width;
+    const H = salvageSimCanvas.height;
+    salvageState.simT += 0.025;
+    const t = salvageState.simT;
+    const bp = getActiveBp();
+    const isDep = Boolean(salvageState.deployed[bp.id]);
+    const inst = salvageState.installed[bp.id] || {};
+    const has = (pid) => isDep || Boolean(inst[pid]);
+
+    ctx.fillStyle = '#060b16';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle workbench grid
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    const powered = has('psu') && has('wires');
+    const beltOn = powered && (has('conveyor') || has('dc_motor') || has('motor_3ph') || has('motor_enc'));
+
+    // PSU + Power Wire rail
+    ctx.fillStyle = has('psu') ? '#b45309' : '#1e293b';
+    ctx.fillRect(14, 14, 74, 34);
+    ctx.strokeStyle = has('psu') ? '#fbbf24' : '#475569';
+    ctx.strokeRect(14, 14, 74, 34);
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = 'bold 10px monospace';
+    ctx.fillText('⚡ PSU 24V', 22, 35);
+
+    if (has('wires')) {
+      ctx.strokeStyle = powered ? '#f59e0b' : '#64748b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(88, 31);
+      ctx.lineTo(W - 24, 31);
+      ctx.stroke();
+    }
+
+    // Logic Circuit box
+    if (bp.parts.includes('logic')) {
+      const on = has('logic') && powered;
+      ctx.fillStyle = on ? '#1e1b4b' : '#1e293b';
+      ctx.fillRect(110, 14, 108, 34);
+      ctx.strokeStyle = on ? '#38bdf8' : '#475569';
+      ctx.strokeRect(110, 14, 108, 34);
+      ctx.fillStyle = on ? '#bae6fd' : '#64748b';
+      ctx.fillText(on ? `🧠 LOGIC ${(Math.floor(t * 2) % 8).toString(2).padStart(3, '0')}` : '🧠 LOGIC (OFF)', 117, 35);
+    }
+
+    // Pulleys & Conveyor belt
+    const beltY = 148;
+    ctx.fillStyle = has('conveyor') ? '#1e293b' : '#0f172a';
+    ctx.fillRect(36, beltY, W - 72, 20);
+    ctx.strokeStyle = beltOn ? '#38bdf8' : '#475569';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(36, beltY, W - 72, 20);
+
+    // Pulleys
+    [46, W - 46].forEach((px) => {
+      ctx.save();
+      ctx.translate(px, beltY + 10);
+      if (beltOn) ctx.rotate(t * (has('motor_3ph') ? 4.5 : 2.5));
+      ctx.fillStyle = '#334155';
+      ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = beltOn ? '#38bdf8' : '#64748b';
+      ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke();
+      ctx.restore();
+    });
+
+    // Motor badge
+    const motorType = bp.parts.includes('motor_enc') ? 'motor_enc' : (bp.parts.includes('motor_3ph') ? 'motor_3ph' : 'dc_motor');
+    const motorOn = has(motorType) && powered;
+    ctx.fillStyle = motorOn ? '#0f766e' : '#1e293b';
+    ctx.fillRect(22, 174, 155, 24);
+    ctx.strokeStyle = motorOn ? '#2dd4bf' : '#475569';
+    ctx.strokeRect(22, 174, 155, 24);
+    ctx.fillStyle = '#f0fdfa';
+    const mLbl = motorType === 'motor_enc' ? `🎯 ENCODED T:${Math.floor(t * 10) % 64}` : (motorType === 'motor_3ph' ? `🌀 3-PHASE Φ${(Math.floor(t * 6) % 3) + 1}` : '⚙️ DC MOTOR');
+    ctx.fillText(motorOn ? mLbl : `${mLbl} (OFF)`, 30, 190);
+
+    // Moving block on conveyor
+    const bx = beltOn ? (56 + ((t * (has('motor_3ph') ? 95 : 62)) % (W - 130))) : 120;
+    const beamHit = Math.abs(bx - 190) < 22;
+    const bungled = has('bungler') && powered && bx > 280;
+    const limitHit = Math.abs(bx - 395) < 22;
+
+    // Laser Diode + Photodiode beam
+    if (bp.parts.includes('laser') || bp.parts.includes('photodiode')) {
+      const lOn = has('laser') && powered;
+      const pOn = has('photodiode') && powered;
+      ctx.fillStyle = lOn ? '#dc2626' : '#334155';
+      ctx.fillRect(182, 56, 16, 16);
+      ctx.fillStyle = pOn ? (beamHit ? '#4ade80' : '#0284c7') : '#334155';
+      ctx.fillRect(182, 174, 16, 16);
+      if (lOn) {
+        ctx.strokeStyle = beamHit ? 'rgba(248, 113, 113, 0.35)' : '#ef4444';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(190, 72); ctx.lineTo(190, beamHit ? 124 : 174); ctx.stroke();
+      }
+      ctx.fillStyle = '#fca5a5';
+      ctx.fillText(beamHit ? '👁️ BEAM=1' : '🔴 LASER', 162, 52);
+    }
+
+    // Flux-Bungler 9000 (Block Changer!)
+    if (bp.parts.includes('bungler')) {
+      const bOn = has('bungler') && powered;
+      const stampY = (bOn && Math.abs(bx - 285) < 28) ? 102 : 76;
+      ctx.fillStyle = bOn ? '#6d28d9' : '#1e293b';
+      ctx.fillRect(256, stampY, 64, 34);
+      ctx.strokeStyle = bOn ? '#f472b6' : '#475569';
+      ctx.strokeRect(256, stampY, 64, 34);
+      ctx.fillStyle = '#fae8ff';
+      ctx.fillText('BUNGLER', 264, stampY + 21);
+    }
+
+    // Latch + Limit Switch + Air Ram + Swing Flap
+    if (bp.parts.includes('limit')) {
+      ctx.fillStyle = (has('limit') && limitHit) ? '#22d3ee' : '#475569';
+      ctx.fillRect(390, 128, 12, 18);
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillText('🔘 LIM', 378, 122);
+    }
+    if (bp.parts.includes('air_ram')) {
+      const fire = has('air_ram') && powered && (limitHit || bx > 380);
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(425, 58, 22, 34);
+      ctx.fillStyle = fire ? '#38bdf8' : '#94a3b8';
+      ctx.fillRect(432, 92, 8, fire ? 44 : 14);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillText('💨 RAM', 418, 52);
+    }
+    if (bp.parts.includes('flap') || bp.parts.includes('latch')) {
+      const open = (has('flap') || has('latch')) && powered && bx > 360;
+      ctx.save();
+      ctx.translate(465, beltY);
+      ctx.rotate(open ? -0.55 : 0);
+      ctx.fillStyle = open ? '#4ade80' : '#f59e0b';
+      ctx.fillRect(0, -6, 38, 8);
+      ctx.restore();
+      ctx.fillStyle = '#fde68a';
+      ctx.fillText(open ? '🚪 FLAP OPEN' : '🔒 LATCH', 442, 186);
+    }
+
+    // Draw the block itself
+    ctx.fillStyle = bungled ? '#c026d3' : '#22c55e';
+    ctx.fillRect(bx - 14, beltY - 26, 28, 24);
+    ctx.strokeStyle = bungled ? '#f5d0fe' : '#bbf7d0';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bx - 14, beltY - 26, 28, 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(bungled ? 'FF' : '01', bx - 7, beltY - 10);
+
+    salvageState.simRaf = requestAnimationFrame(drawSalvageSim);
+  }
+
+  function setSalvageTab(which) {
+    if (salvageYardBody) salvageYardBody.hidden = (which !== 'yard');
+    if (salvageBenchBody) salvageBenchBody.hidden = (which !== 'bench');
+    if (tabSalvageYard) tabSalvageYard.classList.toggle('accent', which === 'yard');
+    if (tabSalvageBench) tabSalvageBench.classList.toggle('accent', which === 'bench');
+    if (which === 'bench') {
+      renderSalvageBench();
+      if (!salvageState.simRaf) salvageState.simRaf = requestAnimationFrame(drawSalvageSim);
+    }
+  }
+
+  if (btnSalvageYard && salvageBackdrop) {
+    btnSalvageYard.addEventListener('click', () => {
+      renderSalvageInv();
+      renderSalvageWrecks();
+      renderSalvageBench();
+      salvageBackdrop.classList.add('open');
+      if (salvageBenchBody && !salvageBenchBody.hidden && !salvageState.simRaf) {
+        salvageState.simRaf = requestAnimationFrame(drawSalvageSim);
+      }
+    });
+  }
+  if (btnCloseSalvage && salvageBackdrop) {
+    btnCloseSalvage.addEventListener('click', () => salvageBackdrop.classList.remove('open'));
+  }
+  if (salvageBackdrop) {
+    salvageBackdrop.addEventListener('click', (e) => { if (e.target === salvageBackdrop) salvageBackdrop.classList.remove('open'); });
+  }
+  if (tabSalvageYard) tabSalvageYard.addEventListener('click', () => setSalvageTab('yard'));
+  if (tabSalvageBench) tabSalvageBench.addEventListener('click', () => setSalvageTab('bench'));
+  if (btnSalvageStripAll) {
+    btnSalvageStripAll.addEventListener('click', () => {
+      let any = false;
+      salvageState.wrecks.forEach((w) => { if (w.hp > 0) { stripWreck(w); any = true; } });
+      if (any) sfxUnlock();
+      renderSalvageInv();
+      renderSalvageWrecks();
+      renderSalvageBench();
+    });
+  }
+  if (btnSalvageRestock) {
+    btnSalvageRestock.addEventListener('click', () => {
+      restockWrecks();
+      sfxPickup(2);
+      renderSalvageWrecks();
+    });
+  }
+  if (btnSalvageAutoSlot) {
+    btnSalvageAutoSlot.addEventListener('click', () => {
+      const bp = getActiveBp();
+      if (salvageState.deployed[bp.id]) return;
+      if (!salvageState.installed[bp.id]) salvageState.installed[bp.id] = {};
+      let slotted = 0;
+      bp.parts.forEach((pid) => {
+        if (!salvageState.installed[bp.id][pid] && (salvageState.inv[pid] || 0) > 0) {
+          salvageState.inv[pid] -= 1;
+          salvageState.installed[bp.id][pid] = true;
+          slotted++;
+        }
+      });
+      if (slotted > 0) {
+        sfxPickup(4);
+        saveSalvageState();
+        renderSalvageInv();
+        renderSalvageBench();
+      }
+    });
+  }
+  if (btnSalvageDeploy) {
+    btnSalvageDeploy.addEventListener('click', () => {
+      const bp = getActiveBp();
+      if (salvageState.deployed[bp.id]) return;
+      const inst = salvageState.installed[bp.id] || {};
+      if (!bp.parts.every((pid) => inst[pid])) return;
+      salvageState.deployed[bp.id] = true;
+      state.money = (state.money || 0) + bp.cashReward;
+      addSlopXp(bp.xpReward, bp.name);
+      sfxUnlock();
+      saveSalvageState();
+      if (typeof updateHUD === 'function') updateHUD();
+      renderSalvageInv();
+      renderSalvageBench();
+      renderSlopTreeModal();
+    });
   }
 
 
