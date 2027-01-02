@@ -954,9 +954,13 @@
     g.visible = !!open;
     scene.add(g);
 
+    const isXAxis = Math.abs(x2 - x1) >= Math.abs(z2 - z1);
     const minX = Math.min(x1, x2), maxX = Math.max(x1, x2);
+    const minZ = Math.min(z1, z2), maxZ = Math.max(z1, z2);
     const yAtMinX = x1 <= x2 ? y1 : y2;
     const yAtMaxX = x1 <= x2 ? y2 : y1;
+    const yAtMinZ = z1 <= z2 ? y1 : y2;
+    const yAtMaxZ = z1 <= z2 ? y2 : y1;
     const rampObj = {
       group: g,
       open: !!open,
@@ -966,7 +970,11 @@
         g.visible = true;
         if (!this._walkRectAdded) {
           this._walkRectAdded = true;
-          addWalkRect(minX - 1.2, maxX + 1.2, z1 - 2.2, z1 + 2.2, yAtMinX, yAtMaxX, 'x');
+          if (isXAxis) {
+            addWalkRect(minX - 1.6, maxX + 1.6, z1 - 2.5, z1 + 2.5, yAtMinX, yAtMaxX, 'x');
+          } else {
+            addWalkRect(x1 - 2.5, x1 + 2.5, minZ - 1.6, maxZ + 1.6, yAtMinZ, yAtMaxZ, 'z');
+          }
         }
       },
     };
@@ -8437,8 +8445,9 @@
     renderer.render(scene, camera);
 
     const vw = window.innerWidth, vh = window.innerHeight;
+    const curPlayerY = (player && player.pos && Number.isFinite(player.pos.y)) ? player.pos.y : 0;
     for (const lbl of worldLabels) {
-      if (!lbl.visible) { lbl.el.style.display = 'none'; continue; }
+      if (!lbl.visible || Math.abs((lbl.pos.y || 0) - curPlayerY) > 8.5) { lbl.el.style.display = 'none'; continue; }
       const sc = projectToScreen(lbl.pos);
       // Keep world labels cleanly out of the top HUD safe-zone and viewport edges
       if (sc.x < 36 || sc.x > vw - 36 || sc.y < 106 || sc.y > vh - 26) {
