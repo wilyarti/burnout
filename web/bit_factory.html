@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.521">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.522">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
   <script defer src="sentry_reporter.js?v=20261231.520"></script>
-  <script defer src="bit_factory.js?v=20261231.521"></script>
+  <script defer src="bit_factory.js?v=20261231.522"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -38,6 +38,7 @@
           <button id="btn-slop-tree" class="hud-btn slop-btn" type="button" title="4-Class Skill Trees: High Fantasy, Magic, Robots &amp; Cro-Magnon">⚔️ Skill Trees</button>
           <button id="btn-char-pick" class="hud-btn char-btn" type="button" title="3D Hero Class Showcase &amp; Customizer">🎭 Hero</button>
           <button id="btn-salvage-yard" class="hud-btn salvage-btn" type="button" title="Lv 9+ Salvage Yard: Rip apart junk &amp; build mechatronics machines">🔩 Salvage</button>
+          <button id="btn-agrarian" class="hud-btn agrarian-btn" type="button" title="Lv 9–16 Prehistoric Agrarian Era: Huts, 8 Crops, Plow/Dino/Troll Routes &amp; Husbandry">🌾 Agrarian</button>
           <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
           <button id="btn-yard-shop" class="hud-btn shop-btn" type="button" hidden>🏗️ BUILD MODE</button>
           <button id="trophy-pill" class="hud-btn trophy-btn" type="button" hidden>🏆 MASTER</button>
@@ -442,14 +443,51 @@
       </div>
     </div>
 
+    <!-- Lv 9-16 Prehistoric Agrarian Era Modal -->
+    <div id="agrarian-backdrop" class="modal-overlay">
+      <div class="modal-card agrarian-modal-card">
+        <div class="modal-head">
+          <h2>🌾 Prehistoric Agrarian Era (Lv 9–16)</h2>
+          <div class="slop-head-actions">
+            <span id="agr-route-badge" class="slop-tod-badge">⚙️ Tech Route</span>
+            <button id="btn-agr-switch-hero" class="hud-btn char-btn" type="button">🎭 Switch Class</button>
+            <button id="btn-close-agrarian" class="hud-btn" type="button">Close</button>
+          </div>
+        </div>
+        <div class="agr-summary-bar">
+          <div class="agr-stat"><span class="agr-stat-lbl">ACTIVE PLOW / BEAST</span><strong id="agr-stat-plow">Human Plow (Lv 1)</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">ANIMAL HUSBANDRY</span><strong id="agr-stat-herd">None Yet</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">GROWTH SPEED</span><strong id="agr-stat-speed">×1.0</strong></div>
+          <div class="agr-stat"><span class="agr-stat-lbl">PASSIVE FARM $/s</span><strong id="agr-stat-income">$0/s</strong></div>
+        </div>
+        <div class="slop-tabs">
+          <button id="tab-agr-plow" class="hud-btn accent" type="button">🚜 Plow / Beast Route</button>
+          <button id="tab-agr-herd" class="hud-btn" type="button">🦕 Animal Husbandry</button>
+          <button id="tab-agr-villages" class="hud-btn" type="button">🛖 Huts &amp; 8 Crops (Lv 9–16)</button>
+        </div>
+        <div id="agr-plow-body" class="agr-tab-body">
+          <p id="agr-route-hint" class="modal-sub">Your Hero Class determines your late-tier agrarian power: Tech tractors &amp; combines, Cro-Magnon dinosaurs, or High Fantasy trolls &amp; rock giants!</p>
+          <div id="agr-plow-grid" class="agr-tier-grid"></div>
+        </div>
+        <div id="agr-herd-body" class="agr-tab-body" hidden>
+          <p id="agr-herd-hint" class="modal-sub">Raise class-specific livestock, dinosaurs, or fantasy beasts for passive cash/sec and fertilizer that speeds up every crop cycle!</p>
+          <div id="agr-herd-grid" class="agr-tier-grid"></div>
+        </div>
+        <div id="agr-villages-body" class="agr-tab-body" hidden>
+          <p class="modal-sub">Upgrade thatched huts &amp; prehistoric crop machines across all 8 Tropical Jungle &amp; Savanna levels (fast 4.5s–8s base cycles — walk through ripe plots for +50% manual bonus!).</p>
+          <div id="agr-village-grid" class="agr-village-grid"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- Stage Select Modal -->
     <div id="stage-backdrop" class="modal-overlay">
       <div class="modal-card">
         <div class="modal-head">
-          <h2>8 Factory Fields &amp; Bridges</h2>
+          <h2>16 Levels · Factory (1–8) &amp; Agrarian Era (9–16)</h2>
           <button id="btn-close-stages" class="hud-btn" type="button">Close</button>
         </div>
-        <p class="modal-sub">Master each field's color-coded block quotas and fund its bridge to unlock the next automation tier — from manual hauling all the way to the MK-IV SIMD Mech Suit on Field 8.</p>
+        <p class="modal-sub">Master Levels 1–8 (Logic Gates → MK-IV SIMD Mech Suit), then cross into Levels 9–16: the Prehistoric Tropical Jungle &amp; Savanna Agrarian Era with 8 fast-growing crops, huts, class-specific plows/dinosaurs/trolls, and animal husbandry!</p>
         <div id="stage-list" class="stage-list"></div>
       </div>
     </div>
