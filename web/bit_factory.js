@@ -268,7 +268,7 @@
     },
     {
       id: 8, badge: 'LVL 9', name: 'TITAN CONTAINER TERMINAL', tierTag: 'Super Mega Titan & 40ft Sea Containers',
-      cx: -86, cz: -36, w: 60, d: 52, mult: 5.0,
+      cx: -86, cz: -36, w: 60, d: 52, mult: 5.0, disabled: true,
       floorHex: '#182436', gridHex: 'rgba(250, 204, 21, 0.2)', rimHex: 0xf59e0b,
       desc: '9 · Super Mega Titan Terminal: Pilot the colossal Titan Mech & Container Reach-Stacker (too massive to leave!) to forge & crane-load 16 giant 10× rectangular sea containers!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
@@ -299,126 +299,102 @@
       ],
       postAccept: ['kb', 'byte', 'vec4'],
     },
+    // =========================================================================
+    // AGRARIAN PREHISTORIC ERA (LEVELS 9-16) — Tropical Jungle & Golden Savanna
+    // 8 Fast-Cycle Crops, Thatched Huts, Prehistoric Machines & Class Beasts!
+    // =========================================================================
     {
-      id: 11, badge: 'LVL 11', name: 'SKY PIPELINE', tierTag: 'Sector 0x01 · Part 2/8 (Y+12m)',
-      cx: -58, cz: 8, y: 12, w: 40, d: 28, mult: 9.0,
-      floorHex: '#14253e', gridHex: 'rgba(56, 189, 248, 0.24)', rimHex: 0x38bdf8,
-      desc: '11 · SKY PIPELINE (HIGHER LEVEL +12m!) · Master LVL 4 + Robot Lv.2 to unlock the West Sky-Ramp from LVL 1!',
+      id: 11, badge: 'LVL 9', name: 'CARROT THATCH VILLAGE', tierTag: 'Agrarian · Carrots (Tropical Jungle)',
+      cx: -75, cz: -36, y: 0, w: 38, d: 34, mult: 5.2, isAgrarian: true, cropId: 'carrots', biome: 'jungle',
+      floorHex: '#1c3d28', gridHex: 'rgba(74, 222, 128, 0.16)', rimHex: 0x22c55e,
+      desc: '9 · Tropical Jungle Clearing · Grow snappy 4.5s Carrots, upgrade thatched huts, and train your Plow/Beast!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['byte'], qty: 12, pay: 6400,  title: 'SKY PIPE: Ship 12× 255 Bytes', hint: 'Shift 32→64 & pack 64+64 → Rainbow 255!', short: '255 Byte' },
-        { accept: ['kb'],   qty: 10, pay: 11500, title: 'SKY DECODE: Forge 10× 1KB',    hint: 'Combine 255+255 → 1KB on the Sky-Deck!', short: '1KB (1024)' },
+        { accept: ['crop_carrots'], qty: 10, pay: 14000, title: 'HARVEST: 10× Carrots', hint: 'Walk over glowing ripe Carrot beds (or upgrade Plow for auto-harvest)!', short: '🥕 Carrots' },
       ],
-      postAccept: ['byte', 'kb', 'num64'],
+      postAccept: ['crop_carrots'],
     },
     {
-      id: 12, badge: 'LVL 12', name: 'L2 CACHE TOWER', tierTag: 'Upper Sky-Deck (Y+16m)',
-      cx: -110, cz: 8, y: 14, w: 40, d: 30, mult: 11.0,
-      floorHex: '#26193d', gridHex: 'rgba(168, 85, 247, 0.24)', rimHex: 0xa855f7,
-      desc: '12 · L2 CACHE TOWER (HIGHER LEVEL +16m!) · Master LVL 11 + Robot Lv.3 to unlock the Violet Sky-Ramp!',
+      id: 12, badge: 'LVL 10', name: 'SPUD SAVANNA CAMP', tierTag: 'Agrarian · Potatoes (Golden Savanna)',
+      cx: -121, cz: -36, y: 0, w: 38, d: 34, mult: 6.4, isAgrarian: true, cropId: 'potatoes', biome: 'savanna',
+      floorHex: '#3b3319', gridHex: 'rgba(250, 204, 21, 0.16)', rimHex: 0xeab308,
+      desc: '10 · Sun-Baked Savanna Camp · Dig golden Potatoes in 5.0s cycles and expand your Animal Husbandry!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['kb'],   qty: 16, pay: 18500, title: 'L2 FILL: Ship 16× 1KB (1024)',  hint: 'Forge 255+255 → 1KB in the L2 Cache Tower!', short: '1KB (1024)' },
-        { accept: ['byte'], qty: 20, pay: 12000, title: 'CACHE FLUSH: Ship 20× 255',     hint: 'Pack 64+64 → Rainbow 255 at high altitude!', short: '255 Byte' },
+        { accept: ['crop_potatoes'], qty: 14, pay: 22000, title: 'HARVEST: 14× Potatoes', hint: 'Harvest ripe Savanna Potato mounds to unlock Sun-Wheat Steppe!', short: '🥔 Potatoes' },
       ],
-      postAccept: ['kb', 'byte'],
+      postAccept: ['crop_potatoes'],
     },
     {
-      id: 13, badge: 'LVL 13', name: 'QUANTUM SPIRE', tierTag: 'Apex Sky-Spire (Y+20m)',
-      cx: -162, cz: 8, y: 16, w: 40, d: 30, mult: 14.0,
-      floorHex: '#162a28', gridHex: 'rgba(251, 191, 36, 0.25)', rimHex: 0xfbbf24,
-      desc: '13 · QUANTUM SPIRE (APEX LEVEL +20m!) · Master LVL 12 + Robot Lv.5 to unlock the Gold Sky-Ramp!',
+      id: 13, badge: 'LVL 11', name: 'SUN-WHEAT STEPPE', tierTag: 'Agrarian · Wheat (Amber Savanna)',
+      cx: -167, cz: -36, y: 0, w: 38, d: 34, mult: 7.8, isAgrarian: true, cropId: 'wheat', biome: 'savanna',
+      floorHex: '#423117', gridHex: 'rgba(245, 158, 11, 0.17)', rimHex: 0xf59e0b,
+      desc: '11 · Prehistoric Amber Steppe · Reap golden Wheat fields (5.5s cycles) with Oxen, Draft Horses & huts!',
       unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
       contracts: [
-        { accept: ['kb'],   qty: 28, pay: 34000, title: 'QUANTUM BUS: Ship 28× 1KB',   hint: 'Run Dual Quantum KB Forges at +20m altitude!', short: '1KB (1024)' },
-        { accept: ['byte'], qty: 32, pay: 22000, title: 'APEX OVERDRIVE: Ship 32× 255', hint: 'Pack 64+64 → 255 for the Quantum Spire!', short: '255 Byte' },
+        { accept: ['crop_wheat'], qty: 18, pay: 34000, title: 'HARVEST: 18× Wheat', hint: 'Reap glowing Wheat plots and upgrade your class Plow/Beast!', short: '🌾 Wheat' },
       ],
-      postAccept: ['kb', 'byte'],
+      postAccept: ['crop_wheat'],
+    },
+    {
+      id: 14, badge: 'LVL 12', name: 'YAM JUNGLE TERRACE', tierTag: 'Agrarian · Sweet Potatoes (Subtropical)',
+      cx: -213, cz: -36, y: 0, w: 38, d: 34, mult: 9.5, isAgrarian: true, cropId: 'sweet_potatoes', biome: 'jungle',
+      floorHex: '#3a231c', gridHex: 'rgba(249, 115, 22, 0.17)', rimHex: 0xf97316,
+      desc: '12 · Red-Earth Subtropical Terrace · Pull Sweet Potatoes (6.0s cycles) under giant prehistoric palms!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['crop_sweet_potatoes'], qty: 22, pay: 52000, title: 'HARVEST: 22× Sweet Potatoes', hint: 'Harvest Sweet Potato ridges & push north to Taro Lagoon!', short: '🍠 Sweet Potatoes' },
+      ],
+      postAccept: ['crop_sweet_potatoes'],
+    },
+    {
+      id: 15, badge: 'LVL 13', name: 'TARO LAGOON MARSH', tierTag: 'Agrarian · Taro (Tropical Marsh)',
+      cx: -213, cz: -78, y: 0, w: 38, d: 34, mult: 11.5, isAgrarian: true, cropId: 'taro', biome: 'jungle',
+      floorHex: '#153b35', gridHex: 'rgba(20, 184, 166, 0.18)', rimHex: 0x14b8a6,
+      desc: '13 · Misty Tropical Taro Marsh · Unleash Steam Tractors, Triceratops, or Cave Trolls on lush Taro beds!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['crop_taro'], qty: 26, pay: 78000, title: 'HARVEST: 26× Taro', hint: 'Harvest broad-leaf Taro patches & upgrade Animal Husbandry!', short: '🌿 Taro' },
+      ],
+      postAccept: ['crop_taro'],
+    },
+    {
+      id: 16, badge: 'LVL 14', name: 'GOLDEN CORN CANOPY', tierTag: 'Agrarian · Corn (Rainforest)',
+      cx: -167, cz: -78, y: 0, w: 38, d: 34, mult: 14.0, isAgrarian: true, cropId: 'corn', biome: 'jungle',
+      floorHex: '#263b1a', gridHex: 'rgba(132, 204, 22, 0.18)', rimHex: 0x84cc16,
+      desc: '14 · Sunlit Rainforest Corn Canopy · Diesel Tractors, T-Rexes & Mountain Trolls tear through tall Corn!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['crop_corn'], qty: 30, pay: 115000, title: 'HARVEST: 30× Corn', hint: 'Reap towering Golden Corn stalks & upgrade your village hut!', short: '🌽 Corn' },
+      ],
+      postAccept: ['crop_corn'],
+    },
+    {
+      id: 17, badge: 'LVL 15', name: 'ANCIENT MAIZE MESA', tierTag: 'Agrarian · Maize (Prehistoric Savanna)',
+      cx: -121, cz: -78, y: 0, w: 38, d: 34, mult: 17.5, isAgrarian: true, cropId: 'maize', biome: 'savanna',
+      floorHex: '#3f2a1d', gridHex: 'rgba(217, 119, 6, 0.18)', rimHex: 0xd97706,
+      desc: '15 · Prehistoric Savanna Mesa · Cultivate rainbow Ancient Maize with apex beasts & prehistoric harvesters!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['crop_maize'], qty: 36, pay: 165000, title: 'HARVEST: 36× Maize', hint: 'Harvest Ancient Maize rows to unlock the final Primeval Bean Grove!', short: '🌾 Maize' },
+      ],
+      postAccept: ['crop_maize'],
+    },
+    {
+      id: 18, badge: 'LVL 16', name: 'PRIMEVAL BEAN GROVE', tierTag: 'Agrarian Apex · Beans (Emerald Canopy)',
+      cx: -75, cz: -78, y: 0, w: 38, d: 34, mult: 22.0, isAgrarian: true, cropId: 'beans', biome: 'jungle',
+      floorHex: '#193824', gridHex: 'rgba(16, 185, 129, 0.20)', rimHex: 0x10b981,
+      desc: '16 · Apex Primeval Canopy · Combine Harvesters, Brontosauruses & Rock Giants crown your Agrarian Empire!',
+      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
+      contracts: [
+        { accept: ['crop_beans'], qty: 42, pay: 240000, title: 'APEX HARVEST: 42× Beans', hint: 'Harvest Primeval Bean trellises to master all 16 levels!', short: '🫘 Beans' },
+      ],
+      postAccept: ['crop_beans'],
     },
   ];
-
-
-  // Procedural Orbital Sky-Decks: LVL 14 -> LVL 64 (Full RV32I RISC-V Architecture Progression)
-  const ORBITAL_SECTORS = [
-    { min: 14, max: 19, tag: 'Bitwise ALU Sector',      floor: '#0d2233', grid: 'rgba(6, 182, 212, 0.24)',   rim: 0x06b6d4,
-      names: ['BITMASK BAY', 'SHIFT FOUNDRY', 'XOR ARENA', 'MASKING RELAY', 'IMMEDIATE ALU', 'BARREL SHIFTER'] },
-    { min: 20, max: 26, tag: 'Two\'s Complement Core',  floor: '#0d2820', grid: 'rgba(16, 185, 129, 0.24)',  rim: 0x10b981,
-      names: ['SIGNED ADDER', 'TWOS COMPLEMENT', 'NEGATION MILL', 'ARITH SHIFT LAB', 'MUL-BY-SHIFT', 'SUBTRACTOR BUS', 'SIGN-EXTEND DECK'] },
-    { min: 27, max: 33, tag: 'Load/Store Memory Bus',   floor: '#101d3b', grid: 'rgba(59, 130, 246, 0.25)',  rim: 0x3b82f6,
-      names: ['WORD ALIGNER', 'PAGE OFFSET BAY', 'STRUCT STRIDE', 'BYTE LANE MUX', 'ARRAY INDEXER', 'DMA BUFFER', 'LOAD-STORE UNIT'] },
-    { min: 34, max: 40, tag: 'Branch & Control Flow',   floor: '#2b1e0d', grid: 'rgba(245, 158, 11, 0.25)',  rim: 0xf59e0b,
-      names: ['ZERO GUARD', 'BRANCH PREDICTOR', 'SLT COMPARATOR', 'BOUNDS CLAMPER', 'TRAP FILTER', 'LOOP CONTROLLER', 'BRANCH TARGET'] },
-    { min: 41, max: 48, tag: 'Stack & RISC-V ABI',      floor: '#2d1226', grid: 'rgba(236, 72, 153, 0.24)',  rim: 0xec4899,
-      names: ['STACK PROLOGUE', 'RA SAVE BAY', 'FRAME ALLOCATOR', 'ABI ARG ROUTER', 'CALLEE-SAVE RIG', 'NESTED CALL HUB', 'EPILOGUE DOCK', 'ABI CONFORMANCE'] },
-    { min: 49, max: 56, tag: 'RV32I Bit-Hack Engine',   floor: '#211338', grid: 'rgba(168, 85, 247, 0.25)',  rim: 0xa855f7,
-      names: ['LOW-BIT CLEAR', 'ISOLATE LSB', 'POWER-OF-2 TEST', 'NIBBLE PACKER', 'HASH MIXER', 'BITFIELD INSERT', 'PARITY FOLDER', 'SWAR ENGINE'] },
-    { min: 57, max: 64, tag: 'RV32I Kernel & Pipeline', floor: '#2a161b', grid: 'rgba(251, 191, 36, 0.26)',  rim: 0xfbbf24,
-      names: ['PTE ASSEMBLER', 'MMIO CSR BANK', 'TRAP VECTOR', 'PIPELINE HAZARD', 'SUPERSCALAR ALU', 'MMU TLB CORE', 'HYPERVISOR RING', 'SINGULARITY RISC-V CORE'] },
-  ];
-
-  // Contiguous 8-Sector × 8-Part Memory Bank Layout (64 active levels, NOT a straight arrow!)
-  function computeContiguousMemoryPos(id) {
-    // Sector 1 (parts 1..7 on sky bank): ids 11..17 form a 4x2 serpentine memory block
-    if (id >= 14 && id <= 17) {
-      const coords = {
-        14: { cx: -214, cz:   8, y: 18 },
-        15: { cx: -214, cz: -36, y: 18 },
-        16: { cx: -162, cz: -36, y: 18 },
-        17: { cx: -110, cz: -36, y: 18 },
-      };
-      return coords[id];
-    }
-    // Sectors 2..7 (ids 18..65 = 48 levels = 6 contiguous 4x2 RAM banks in a 3x2 memory-die grid)
-    const offset = id - 18; // 0..47
-    const secIdx = Math.floor(offset / 8); // 0..5 -> Sectors 2..7
-    const part = offset % 8; // 0..7
-    const bankRow = Math.floor(secIdx / 3); // 0..1
-    const bankCol = secIdx % 3; // 0..2
-    const originX = 95 - bankCol * 235;
-    const originZ = -105 - bankRow * 112;
-    const r = Math.floor(part / 4); // 0..1
-    const c = (r === 0) ? (part % 4) : (3 - (part % 4)); // serpentine 0->1->2->3->3->2->1->0
-    return {
-      cx: originX - c * 50,
-      cz: originZ - r * 40,
-      y: 22 + secIdx * 4,
-    };
-  }
-
-  for (let id = 14; id <= 65; id++) {
-    const sec = ORBITAL_SECTORS.find((s) => id >= s.min && id <= s.max) || ORBITAL_SECTORS[ORBITAL_SECTORS.length - 1];
-    const nameIdx = Math.max(0, Math.min(sec.names.length - 1, id - sec.min));
-    const step = id - 13;
-    const memPos = computeContiguousMemoryPos(id);
-    const altY = memPos.y;
-    const cx = memPos.cx;
-    const cz = memPos.cz;
-    const nProg = id - 1;
-    const mult = Math.round((14 + step * 2.5 + step * step * 0.18) * 10) / 10;
-    const kbQty = Math.min(48, Math.round(10 + step * 0.75));
-    const byteQty = Math.min(60, Math.round(12 + step * 0.9));
-    const basePay = Math.round(35000 + step * step * 4200);
-    ISLANDS.push({
-      id,
-      badge: `LVL ${id}`,
-      name: id === 65 ? 'OMNISLOP CORE 0x3F' : sec.names[nameIdx],
-      tierTag: `${sec.tag} (Y+${altY}m)`,
-      cx, cz, y: altY, w: 40, d: 30, mult,
-      floorHex: sec.floor,
-      gridHex: sec.grid,
-      rimHex: sec.rim,
-      desc: `${id} · ${sec.names[nameIdx]} (${sec.tag} · Y+${altY}m) · Assemble RV32I machines & master LVL ${id - 1} to unlock!`,
-      unlocked: false, mastered: false, contractIdx: 0, contractProg: 0,
-      contracts: [
-        { accept: ['kb'],   qty: kbQty,   pay: basePay,                   title: `RV32I L${id}: Ship ${kbQty}× 1KB`,  hint: `Assemble the RV32I machines on LVL ${id} and ship 1KB blocks!`, short: '1KB (1024)' },
-        { accept: ['byte'], qty: byteQty, pay: Math.round(basePay * 0.72), title: `BUS FLUSH L${id}: Ship ${byteQty}× 255`, hint: `Keep the LVL ${id} pipeline fed with 255 Bytes!`, short: '255 Byte' },
-      ],
-      postAccept: ['kb', 'byte'],
-    });
-  }
 
   function levelProgressionNumber(islandId) {
-    if (islandId >= 11) return islandId - 1; // 11->10, ..., 64->63
+    if (islandId >= 11) return islandId - 2; // 11->9, 12->10, ..., 18->16
     return Math.max(1, (islandId || 0) + 1);
   }
   function levelN2Scale(islandId) {
@@ -848,7 +824,7 @@
       g.add(bar);
     });
 
-    if (isl.id >= 14 && !isl.unlocked) g.visible = false;
+    if (isl.disabled || (isl.id >= 11 && !isl.unlocked)) g.visible = false;
     scene.add(g);
     isl.group = g;
     if (isl.unlocked) {
@@ -913,7 +889,7 @@
   const bridge5to6 = createBridgeObject({ x1: 84,  z1: -36, x2: 78,  z2: -36, colorHex: 0xec4899 });
   const bridge6to7 = createBridgeObject({ x1: 42,  z1: -36, x2: 36,  z2: -36, colorHex: 0x10b981 });
   const bridge7to8 = createBridgeObject({ x1: -2,  z1: -36, x2: -8,  z2: -36, colorHex: 0xfacc15 });
-  const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0xf59e0b });
+  const bridge8to9 = createBridgeObject({ x1: -48, z1: -36, x2: -56, z2: -36, colorHex: 0x22c55e });
 
   function createSkyRampObject({ x1, y1, z1, x2, y2, z2, colorHex, open = true }) {
     const g = new THREE.Group();
@@ -982,47 +958,21 @@
     return rampObj;
   }
 
-  // Three glowing inclined Sky-Ramps climbing to the Higher Levels (Y=12m -> Y=16m -> Y=20m)
-  const skyRamp1to11  = createSkyRampObject({ x1: -11,  y1: 0,  z1: 4, x2: -38,  y2: 12, z2: 4, colorHex: 0x38bdf8, open: false });
-  function computeRampEndpoints(prev, cur) {
-    const dx = cur.cx - prev.cx;
-    const dz = cur.cz - prev.cz;
-    if (Math.abs(dx) >= Math.abs(dz)) {
-      const sgn = dx >= 0 ? 1 : -1;
-      return {
-        x1: prev.cx + sgn * (prev.w * 0.5), z1: prev.cz,
-        x2: cur.cx  - sgn * (cur.w  * 0.5), z2: cur.cz,
-        padX: prev.cx + sgn * (prev.w * 0.5 - 3.0), padZ: prev.cz,
-      };
-    }
-    const sgn = dz >= 0 ? 1 : -1;
-    return {
-      x1: prev.cx, z1: prev.cz + sgn * (prev.d * 0.5),
-      x2: cur.cx,  z2: cur.cz  - sgn * (cur.d  * 0.5),
-      padX: prev.cx, padZ: prev.cz + sgn * (prev.d * 0.5 - 3.0),
-    };
-  }
-
-  const r11_12 = computeRampEndpoints(ISLANDS[11], ISLANDS[12]);
-  const r12_13 = computeRampEndpoints(ISLANDS[12], ISLANDS[13]);
-  const skyRamp11to12 = createSkyRampObject({ x1: r11_12.x1, y1: ISLANDS[11].y, z1: r11_12.z1, x2: r11_12.x2, y2: ISLANDS[12].y, z2: r11_12.z2, colorHex: 0xa855f7, open: false });
-  const skyRamp12to13 = createSkyRampObject({ x1: r12_13.x1, y1: ISLANDS[12].y, z1: r12_13.z1, x2: r12_13.x2, y2: ISLANDS[13].y, z2: r12_13.z2, colorHex: 0xfbbf24, open: false });
+  // Ground-level Tropical Timber & Bamboo Bridges for Agrarian Prehistoric Era (LVL 9 -> LVL 16)
+  const agrBridge11to12 = createBridgeObject({ x1: -94,  z1: -36, x2: -102, z2: -36, colorHex: 0xeab308 });
+  const agrBridge12to13 = createBridgeObject({ x1: -140, z1: -36, x2: -148, z2: -36, colorHex: 0xf59e0b });
+  const agrBridge13to14 = createBridgeObject({ x1: -186, z1: -36, x2: -194, z2: -36, colorHex: 0xf97316 });
+  const agrBridge14to15 = createBridgeObject({ x1: -213, z1: -53, x2: -213, z2: -61, colorHex: 0x14b8a6 });
+  const agrBridge15to16 = createBridgeObject({ x1: -194, z1: -78, x2: -186, z2: -78, colorHex: 0x84cc16 });
+  const agrBridge16to17 = createBridgeObject({ x1: -148, z1: -78, x2: -140, z2: -78, colorHex: 0xd97706 });
+  const agrBridge17to18 = createBridgeObject({ x1: -102, z1: -78, x2: -94,  z2: -78, colorHex: 0x10b981 });
 
   const BRIDGE_BY_ISLAND = {
     1: bridge1to2, 2: bridge2to3, 3: bridge3to4, 4: bridge4to5,
-    5: bridge5to6, 6: bridge6to7, 7: bridge7to8, 8: bridge8to9,
-    11: skyRamp1to11, 12: skyRamp11to12, 13: skyRamp12to13,
+    5: bridge5to6, 6: bridge6to7, 7: bridge7to8,
+    11: bridge8to9, 12: agrBridge11to12, 13: agrBridge12to13, 14: agrBridge13to14,
+    15: agrBridge14to15, 16: agrBridge15to16, 17: agrBridge16to17, 18: agrBridge17to18,
   };
-  for (let id = 14; id <= 65; id++) {
-    const prev = ISLANDS[id - 1];
-    const cur = ISLANDS[id];
-    const ep = computeRampEndpoints(prev, cur);
-    BRIDGE_BY_ISLAND[id] = createSkyRampObject({
-      x1: ep.x1, y1: prev.y, z1: ep.z1,
-      x2: ep.x2, y2: cur.y,  z2: ep.z2,
-      colorHex: cur.rimHex, open: false,
-    });
-  }
 
   function openBridgeAndIsland(bridgeObj, islandId, silent = false) {
     if (bridgeObj) {
@@ -3885,17 +3835,18 @@
     },
   });
 
-  // Bridge from LVL 8 -> LVL 9 (TITAN CONTAINER TERMINAL)
+  // Bridge from LVL 8 -> LVL 9 (AGRARIAN PREHISTORIC ERA — CARROT THATCH VILLAGE)
   addPad({
-    id: 'bridge89', islandId: 7, title: '← BRIDGE TO LVL 9 (TITAN)', x: -45.5, z: -36, radius: 1.85, cost: 75000, visible: true, isBridge: true, requiresMastery: 7,
+    id: 'bridge89', islandId: 7, title: '← BRIDGE TO LVL 9 (AGRARIAN)', x: -45.5, z: -36, radius: 1.85, cost: 45000, visible: true, isBridge: true, requiresMastery: 7, ringColor: 0x22c55e,
     onUnlock: () => {
-      openBridgeAndIsland(bridge8to9, 8);
-      spawnFloatText(new THREE.Vector3(-52, 3.2, -36), 'BRIDGE 8 OPEN! TITAN CONTAINER TERMINAL!', '#f59e0b');
+      openBridgeAndIsland(bridge8to9, 11);
+      spawnFloatText(new THREE.Vector3(-52, 3.2, -36), '🌾 LVL 9 AGRARIAN ERA UNLOCKED! CARROT THATCH VILLAGE!', '#4ade80');
       updateHUD(); updateGoal(); refreshDockLabels();
     },
   });
 
-  // --- FIELD 9: TITAN CONTAINER TERMINAL (Super Mega Titan + Giant 40ft Sea Containers + Fixed STS Crane) at (-86, -36) ---
+  // --- LEGACY FIELD 9: TITAN CONTAINER TERMINAL (disabled — replaced by Agrarian Era LVL 9-16) ---
+  if (!titanIsland.disabled) {
   addSpawner(8, -22.0, -12.0, 'kb', 8, 1.0, '1024 Core · Fast');
   addSpawner(8, -22.0,  2.0,  'vec4', 4, 3.2, '4096 SIMD · Scarce!');
 
@@ -3978,6 +3929,7 @@
       'mech'
     );
   }
+  } // end !titanIsland.disabled
 
   /* =========================================================================
      BITWISE SORTING YARD (PLAYABLE FROM LVL 1 VIA SOUTH BRIDGE!)
@@ -5960,24 +5912,19 @@
       goalTextEl.textContent = `${c.title} (${isl.contractProg}/${c.qty}) — ${c.hint}`;
       return;
     }
-    if (isl.id < 8 && !ISLANDS[isl.id + 1].unlocked) {
-      const nextIsl = ISLANDS[isl.id + 1];
+    const activeIdx = ACTIVE_LEVEL_IDS.indexOf(isl.id);
+    const nextActiveId = (activeIdx >= 0 && activeIdx + 1 < ACTIVE_LEVEL_IDS.length) ? ACTIVE_LEVEL_IDS[activeIdx + 1] : -1;
+    if (nextActiveId >= 0 && ISLANDS[nextActiveId] && !ISLANDS[nextActiveId].unlocked) {
+      const nextIsl = ISLANDS[nextActiveId];
       const brPad = unlockPads.find((u) => u.requiresMastery === isl.id);
       const rem = brPad ? Math.max(0, brPad.cost - brPad.paid) : 0;
       goalTextEl.textContent = `${isl.badge} Mastered! Fund Bridge ($${rem.toLocaleString()}) → ${nextIsl.badge} ${nextIsl.name} (${nextIsl.tierTag})!`;
     } else if (isl.id === 7 && !mech.unlocked) {
-      goalTextEl.textContent = 'Build the redesigned MK-IV SIMD Mech Suit ($24,000) to pilot it!';
-    } else if (isl.id === 7 && !state.laydownComplete) {
-      const filled = laydownBays.filter((b) => b.items.length >= b.qty).length;
-      goalTextEl.textContent = `FINAL GOAL: Fill Laydown Yard Bays 0 → 1024 (${filled}/${laydownBays.length} bays full)!`;
-    } else if (isl.id === 8 && !ISLANDS[8].mastered) {
-      const loaded = stsCrane ? stsCrane.loadedCount : 0;
-      goalTextEl.textContent = `TITAN TERMINAL: Titan feeds Mega Press → Hyster 32 loads 40FT containers to STS Crane (${loaded}/32)!`;
-    } else if (isl.id === 9 && !state.bonusComplete) {
-      const activeRings = reclaimBays.filter((b) => b.sortedCount >= RING_PASS_TARGET).length;
-      goalTextEl.textContent = `SORTING YARD: Sort All 10 Rings (${activeRings}/${reclaimBays.length}) + Zero Bin (${reclaim.zerosBinned}/${RING_PASS_TARGET}) using >> / << / AND / NOT!`;
+      goalTextEl.textContent = 'Build the MK-IV SIMD Mech Suit ($24,000) to pilot it!';
+    } else if (isl.isAgrarian) {
+      goalTextEl.textContent = `🌾 ${isl.badge} ${isl.name} Mastered! Upgrade Huts, Plow/Beast & Husbandry in 🌾 Agrarian or cross to the next village!`;
     } else {
-      goalTextEl.textContent = '★ BIT FACTORY GRANDMASTER! ALL 10 LEVELS & RECLAIM YARD COMPLETE! ★';
+      goalTextEl.textContent = '★ BIT FACTORY & AGRARIAN GRANDMASTER! ALL 16 LEVELS COMPLETE! ★';
     }
   }
 
@@ -8597,6 +8544,7 @@
       updateReclaimYard(dt);
     }
     if (typeof updateMemoryWarehouse === 'function') updateMemoryWarehouse(dt);
+    if (typeof updateAgrarianEra === 'function') updateAgrarianEra(dt);
     tickYardBlocksCoopSync(dt);
     updateCoopMultiplayer(dt);
     renderFactoryMinimap(dt);
@@ -8651,33 +8599,32 @@
     }
   }
 
-  function debugTeleportToIsland(levelNum = ISLANDS.length) {
-    const idx = Math.max(0, Math.min(ISLANDS.length - 1, Math.floor(Number(levelNum) || ISLANDS.length) - 1));
+  function debugTeleportToIsland(levelNum = ACTIVE_LEVEL_IDS.length) {
+    const posIdx = Math.max(0, Math.min(ACTIVE_LEVEL_IDS.length - 1, Math.floor(Number(levelNum) || ACTIVE_LEVEL_IDS.length) - 1));
+    const idx = ACTIVE_LEVEL_IDS[posIdx];
     if (mech.active || titan.active || stacker.active) ejectActiveVehicle();
     const isl = ISLANDS[idx];
-    const spawnX = idx === 8 ? isl.cx + 6 : isl.cx;
-    const spawnZ = idx === 8 ? isl.cz + 8 : isl.cz + 2;
-    player.pos.set(spawnX, 0, spawnZ);
+    player.pos.set(isl.cx, isl.y || 0, isl.cz + 2);
     player.char.root.position.copy(player.pos);
     state.curIslandId = idx;
     updateHUD();
     updateGoal();
-    return `Teleported to LVL ${idx + 1}: ${isl.name}`;
+    return `Teleported to ${isl.badge}: ${isl.name}`;
   }
 
-  function debugLevelUp(targetLevel = ISLANDS.length, opts = {}) {
-    const lvl = Math.max(1, Math.min(ISLANDS.length, Math.floor(Number(targetLevel) || ISLANDS.length)));
-    const targetIdx = lvl - 1;
+  function debugLevelUp(targetLevel = ACTIVE_LEVEL_IDS.length, opts = {}) {
+    const lvl = Math.max(1, Math.min(ACTIVE_LEVEL_IDS.length, Math.floor(Number(targetLevel) || ACTIVE_LEVEL_IDS.length)));
+    const targetIdx = ACTIVE_LEVEL_IDS[lvl - 1];
     const cashFloor = opts.cash !== undefined ? Number(opts.cash) : 10000000;
     if (mech.active || titan.active || stacker.active) ejectActiveVehicle();
 
-    for (let i = 0; i <= targetIdx; i++) {
-      const isl = ISLANDS[i];
+    for (let k = 0; k < lvl; k++) {
+      const id = ACTIVE_LEVEL_IDS[k];
+      const isl = ISLANDS[id];
       if (!isl.unlocked) {
-        isl.unlocked = true;
-        addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
+        openBridgeAndIsland(BRIDGE_BY_ISLAND[id], id, true);
       }
-      if (i < targetIdx) {
+      if (k < lvl - 1) {
         isl.mastered = true;
         isl.contractIdx = isl.contracts.length;
         isl.contractProg = 0;
@@ -10533,7 +10480,9 @@
       state.gameCompleted = !!(flags & 2);
       state.bonusComplete = !!(flags & 4);
       state.curIslandId = Math.min(ISLANDS.length - 1, frame[o++]);
+      if (ISLANDS[state.curIslandId] && ISLANDS[state.curIslandId].disabled) state.curIslandId = 7;
       state.maxUnlockedIsland = Math.min(ISLANDS.length - 1, frame[o++]);
+      if (ISLANDS[state.maxUnlockedIsland] && ISLANDS[state.maxUnlockedIsland].disabled) state.maxUnlockedIsland = 7;
       state.cash = dv.getFloat64(o, true); o += 8;
       state.totalEarned = dv.getFloat64(o, true); o += 8;
       state.overclockBonus = dv.getFloat32(o, true); o += 4;
@@ -10554,8 +10503,12 @@
           ISLANDS[i].mastered = !!(f & 2);
           ISLANDS[i].contractIdx = ci;
           ISLANDS[i].contractProg = cp;
-          if (ISLANDS[i].unlocked && i > 0) {
+          if (ISLANDS[i].disabled) {
+            ISLANDS[i].unlocked = false;
+            ISLANDS[i].mastered = false;
+          } else if (ISLANDS[i].unlocked && i > 0) {
             const isl = ISLANDS[i];
+            if (isl.group) isl.group.visible = true;
             addWalkRect(isl.cx - isl.w / 2 + 0.7, isl.cx + isl.w / 2 - 0.7, isl.cz - isl.d / 2 + 0.7, isl.cz + isl.d / 2 - 0.7);
           }
         }
@@ -13477,171 +13430,8 @@
   if (tabEquipMole) tabEquipMole.addEventListener('click', () => setEquipTab('mole'));
   updatePersonalBankHUD();
 
-  /* =========================================================================
-     ELEVATED SKY-DECK LEVELS (LVL 11 Y+12m, LVL 12 Y+16m, LVL 13 Y+20m)
-     ========================================================================= */
-  // West Sky-Ramp Pad on LVL 1 -> LVL 11 (requires LVL 4 mastery + Robot Lv.2)
-  addPad({
-    id: 'skyramp1to11', islandId: 0, title: '← SKY-RAMP TO LVL 11',
-    x: -9.2, z: 4.0, radius: 1.65, cost: 25000, visible: true,
-    isBridge: true, requiresMastery: 3, requiresRobotLv: 2, ringColor: 0x38bdf8,
-    onUnlock() {
-      openBridgeAndIsland(skyRamp1to11, 11);
-      spawnFloatText(new THREE.Vector3(-9.2, 3.0, 4.0), '🚀 LVL 11 SKY PIPELINE UNLOCKED!', '#38bdf8');
-    },
-  });
-
-  // LVL 11: SKY PIPELINE (Y = +12m)
-  addSpawner(11, -14, -7, 'num32', 8, 0.72, 'Sky 32 · Fast');
-  addSpawner(11, -14,  7, 'num64', 8, 0.85, 'Sky 64 · Fast');
-  addShipDock(11, 14, -8, 'heli');
-  addMachine({
-    id: 'shift11', islandId: 11, type: 'shift', ox: -5, oz: -6, cost: 12000, visible: true,
-    title: 'SKY SHIFTER', sub: '32 → Crimson 64', padTitle: 'BUILD SKY SHIFTER',
-    inKind: 'num32', outKind: 'num64', inColor: 0x84cc16, outColor: 0xef4444,
-  });
-  addMachine({
-    id: 'mux11', islandId: 11, type: 'mux', ox: 2, oz: 5, cost: 18500, visible: true,
-    title: 'SKY BYTE PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD SKY PACKER',
-    inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
-    inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
-  });
-  addMachine({
-    id: 'kb11', islandId: 11, type: 'kb', ox: 10, oz: 5, cost: 28000, visible: true,
-    title: 'SKY KB FORGE', sub: '255 + 255 → 1KB', padTitle: 'BUILD SKY KB FORGE',
-    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
-    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0x22d3ee,
-  });
-  addBotHire({
-    id: 'drone11', islandId: 11, ox: -2, oz: -9, cost: 22000, visible: true,
-    vehicle: 'drone', role: 'all', title: 'HIRE SKY DRONE', cap: 8, speed: 12.0,
-  });
-  addPad({
-    id: 'skyramp11to12', islandId: 11, title: '← SKY-RAMP TO LVL 12',
-    x: ISLANDS[11].cx - 17, z: 8, radius: 1.85, cost: 65000, visible: true,
-    isBridge: true, requiresMastery: 11, requiresRobotLv: 4, ringColor: 0xa855f7,
-    onUnlock() {
-      openBridgeAndIsland(skyRamp11to12, 12);
-      spawnFloatText(new THREE.Vector3(ISLANDS[11].cx - 17, 15, 8), '🚀 LVL 12 L2 CACHE TOWER UNLOCKED!', '#c084fc');
-    },
-  });
-
-  // LVL 12: L2 CACHE TOWER (Y = +16m)
-  addSpawner(12, -14, -8, 'num64', 10, 0.65, 'L2 64 · Turbo');
-  addSpawner(12, -14,  8, 'byte',  8,  0.95, 'L2 255 Byte');
-  addShipDock(12, 13, -9, 'plane');
-  addMachine({
-    id: 'mux12', islandId: 12, type: 'mux', ox: -3, oz: -4, cost: 28000, visible: true,
-    title: 'CACHE PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD CACHE PACKER',
-    inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
-    inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
-  });
-  addMachine({
-    id: 'kb12', islandId: 12, type: 'kb', ox: 6, oz: 6, cost: 46000, visible: true,
-    title: 'L2 KB ASSEMBLER', sub: '255 + 255 → 1KB', padTitle: 'BUILD L2 KB ASSEMBLER',
-    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
-    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0xa855f7,
-  });
-  addBotHire({
-    id: 'drone12', islandId: 12, ox: -4, oz: 10, cost: 36000, visible: true,
-    vehicle: 'drone', role: 'all', title: 'HIRE L2 DRONE', cap: 10, speed: 13.0,
-  });
-  addBotHire({
-    id: 'fork12', islandId: 12, ox: 3, oz: -10, cost: 42000, visible: true,
-    vehicle: 'forklift', role: 'all', title: 'HIRE L2 FORKLIFT', cap: 10, speed: 10.5,
-  });
-  addPad({
-    id: 'skyramp12to13', islandId: 12, title: '← SKY-RAMP TO LVL 13',
-    x: ISLANDS[12].cx - 17, z: 8, radius: 1.85, cost: 150000, visible: true,
-    isBridge: true, requiresMastery: 12, requiresRobotLv: 6, ringColor: 0xfbbf24,
-    onUnlock() {
-      openBridgeAndIsland(skyRamp12to13, 13);
-      spawnFloatText(new THREE.Vector3(ISLANDS[12].cx - 17, 19, 8), '👑 LVL 13 QUANTUM SPIRE UNLOCKED!', '#fde047');
-    },
-  });
-
-  // LVL 13: QUANTUM SPIRE (Y = +20m)
-  addSpawner(13, -16, -9, 'byte',  10, 0.75, 'Quantum 255');
-  addSpawner(13, -16,  9, 'byte',  10, 0.75, 'Quantum 255');
-  addSpawner(13, -16,  0, 'num64', 10, 0.60, 'Quantum 64');
-  addShipDock(13, 15, -10, 'plane');
-  addMachine({
-    id: 'mux13', islandId: 13, type: 'mux', ox: -4, oz: 0, cost: 55000, visible: true,
-    title: 'APEX PACKER', sub: '64 + 64 → 255 Byte', padTitle: 'BUILD APEX PACKER',
-    inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'HIGH 64', inBLbl: 'LOW 64',
-    inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
-  });
-  addMachine({
-    id: 'kb13a', islandId: 13, type: 'kb', ox: 6, oz: -7, cost: 85000, visible: true,
-    title: 'QUANTUM KB FORGE A', sub: '255 + 255 → 1KB', padTitle: 'BUILD QUANTUM FORGE A',
-    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
-    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0xfbbf24,
-  });
-  addMachine({
-    id: 'kb13b', islandId: 13, type: 'kb', ox: 6, oz: 8, cost: 95000, visible: true,
-    title: 'QUANTUM KB FORGE B', sub: '255 + 255 → 1KB', padTitle: 'BUILD QUANTUM FORGE B',
-    inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'BYTE A', inBLbl: 'BYTE B',
-    inAColor: 0xfde047, inBColor: 0xfde047, outColor: 0x38bdf8,
-  });
-  addBotHire({
-    id: 'drone13a', islandId: 13, ox: -4, oz: -11, cost: 68000, visible: true,
-    vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE A', cap: 12, speed: 14.5,
-  });
-  addBotHire({
-    id: 'drone13b', islandId: 13, ox: -4, oz: 11, cost: 75000, visible: true,
-    vehicle: 'drone', role: 'all', title: 'HIRE APEX DRONE B', cap: 12, speed: 14.5,
-  });
-  addPad({
-    id: 'skyramp13to14', islandId: 13, title: '← SKY-RAMP TO LVL 14 (RV32I)',
-    x: ISLANDS[13].cx - 19, z: 8, radius: 1.85, cost: 220000, visible: true,
-    isBridge: true, requiresMastery: 13, requiresRobotLv: 6, ringColor: ISLANDS[14].rimHex,
-    onUnlock() {
-      openBridgeAndIsland(BRIDGE_BY_ISLAND[14], 14);
-      spawnFloatText(new THREE.Vector3(ISLANDS[13].cx - 19, 23, 8), '⚡ LVL 14 RV32I SECTOR UNLOCKED!', '#22d3ee');
-    },
-  });
-
-  // Procedural Orbital Sky-Decks: LVL 14 through LVL 65 (completes 8x8 = 64 active levels)
-  for (let id = 14; id <= 65; id++) {
-    const isl = ISLANDS[id];
-    const step = id - 13;
-    const mBaseCost = Math.round(75000 + step * step * 2600);
-    const botCost = Math.round(68000 + step * step * 2100);
-    const rampCost = Math.round(240000 + step * step * 6800);
-    addSpawner(id, -14, -8, 'num64', 10, Math.max(0.32, 0.65 - step * 0.005), `L${id} 64-Bus`);
-    addSpawner(id, -14,  8, 'byte',  10, Math.max(0.38, 0.78 - step * 0.006), `L${id} 255-Byte`);
-    addShipDock(id, 13, -9, id % 2 === 0 ? 'plane' : 'heli');
-    addMachine({
-      id: `mux${id}`, islandId: id, type: 'mux', ox: -3, oz: -4, cost: mBaseCost, visible: true,
-      title: `L${id} RV32I ALU`, sub: '64 + 64 → 255 Byte', padTitle: `BUILD L${id} ALU`,
-      inAKind: 'num64', inBKind: 'num64', outKind: 'byte', inALbl: 'RS1 (64)', inBLbl: 'RS2 (64)',
-      inAColor: 0xef4444, inBColor: 0xef4444, outColor: 0xfde047,
-    });
-    addMachine({
-      id: `kb${id}`, islandId: id, type: 'kb', ox: 6, oz: 6, cost: Math.round(mBaseCost * 1.45), visible: true,
-      title: `L${id} RV32I CORE`, sub: '255 + 255 → 1KB', padTitle: `BUILD L${id} CORE`,
-      inAKind: 'byte', inBKind: 'byte', outKind: 'kb', inALbl: 'A0 (255)', inBLbl: 'A1 (255)',
-      inAColor: 0xfde047, inBColor: 0xfde047, outColor: isl.rimHex,
-    });
-    addBotHire({
-      id: `drone${id}`, islandId: id, ox: -4, oz: 10, cost: botCost, visible: true,
-      vehicle: 'drone', role: 'all', title: `HIRE L${id} DRONE`, cap: Math.min(24, 10 + Math.floor(step / 4)), speed: Math.min(22, 13.5 + step * 0.14),
-    });
-    if (id < 65) {
-      const nextIsl = ISLANDS[id + 1];
-      const ep = computeRampEndpoints(isl, nextIsl);
-      addPad({
-        id: `skyramp${id}to${id + 1}`, islandId: id, title: `SKY-RAMP → ${nextIsl.memAddrHex || ('LVL ' + (id + 1))}`,
-        x: ep.padX, z: ep.padZ, radius: 1.85, cost: rampCost, visible: true,
-        isBridge: true, requiresMastery: id, ringColor: nextIsl.rimHex,
-        onUnlock() {
-          openBridgeAndIsland(BRIDGE_BY_ISLAND[id + 1], id + 1);
-          spawnFloatText(new THREE.Vector3(ep.padX, isl.y + 3, ep.padZ), `🚀 ${nextIsl.memAddrHex} ${nextIsl.name} UNLOCKED!`, '#fde047');
-        },
-      });
-    }
-  }
-  refreshDockLabels();
+  // Legacy Elevated Sky-Deck Levels (11-65) removed — replaced by Agrarian Prehistoric Era (LVL 9-16)
+    refreshDockLabels();
 
   /* =========================================================================
      CLICHÉ OVER-THE-TOP CHARACTER LEVEL-UPS (HALO, CAPE, PAULDRONS, AURA, CROWN)
@@ -15496,22 +15286,10 @@
   const SECTOR_WIDGET_KEY = 'bit_factory_sector_widgets_v1';
 
   const MEMORY_SECTORS = [
-    { id: 0, hex: '0x00', range: '0x00–0x07', name: 'KERNEL SLOP RAM',      color: 0x38bdf8, css: '#38bdf8', widget: 'SLOP-CORE 9000™',           payout: 1200,
+    { id: 0, hex: '0x00', range: 'LVL 1–8',  name: 'FACTORY ERA (BITS → MECH)',   color: 0x38bdf8, css: '#38bdf8', widget: 'SLOP-CORE 9000™',           payout: 1200,
       parts: ['Bit Shims', 'Carry Springs', 'Shifted Gears', 'ALU Paste', 'Mux Duct-Tape', 'Bus Grease', 'SIMD Slurry', 'Mech Bolts'] },
-    { id: 1, hex: '0x01', range: '0x08–0x0F', name: 'L1 CACHE TOASTER',     color: 0xa855f7, css: '#a855f7', widget: 'QUANTUM TOASTER MK-II',     payout: 18500,
-      parts: ['Titan Rivets', 'Sky Coils', 'Cache Crumbs', 'Quantum Toast', 'Mask Plates', 'Shift Flanges', 'XOR Sparks', 'Relay Glue'] },
-    { id: 2, hex: '0x02', range: '0x10–0x17', name: 'SIGNED POTATO BANK',   color: 0x10b981, css: '#10b981', widget: 'OVERCLOCKED POTATO ARRAY',  payout: 64000,
-      parts: ['Imm Spuds', 'Barrel Peels', 'Signed Starch', 'Twos Gravy', 'Negation Salt', 'Arith Butter', 'Shift Chives', 'Sub Foil'] },
-    { id: 3, hex: '0x03', range: '0x18–0x1F', name: 'DMA WAFFLE BUS',       color: 0x3b82f6, css: '#3b82f6', widget: 'HYPER-DMA WAFFLE IRON',     payout: 185000,
-      parts: ['Sign Syrup', 'Word Batter', 'Page Grids', 'Stride Butter', 'Byte Berries', 'Index Crunch', 'DMA Lid', 'Load-Store Plug'] },
-    { id: 4, hex: '0x04', range: '0x20–0x27', name: 'BRANCH LEAF BLOWER',   color: 0xf59e0b, css: '#f59e0b', widget: 'CACHE-COHERENT LEAF BLOWER', payout: 490000,
-      parts: ['Zero Nozzle', 'Predict Fan', 'SLT Intake', 'Clamp Filter', 'Trap Muffler', 'Loop Trigger', 'Target Hose', 'Stack Strap'] },
-    { id: 5, hex: '0x05', range: '0x28–0x2F', name: 'ABI SLOP COMPILER',    color: 0xec4899, css: '#ec4899', widget: 'NEURAL SLOP COMPILER',      payout: 1250000,
-      parts: ['RA Hinges', 'Frame Screws', 'ABI Gasket', 'Callee Tube', 'Nested Coil', 'Epilogue Cap', 'Conform Tape', 'Low-Bit Wax'] },
-    { id: 6, hex: '0x06', range: '0x30–0x37', name: 'BIT-HACK BLENDER',     color: 0xc084fc, css: '#c084fc', widget: 'KERNEL PANIC BLENDER',      payout: 3400000,
-      parts: ['LSB Blade', 'Pow2 Pitcher', 'Nibble Motor', 'Hash Lid', 'Bitfield Seal', 'Parity Knob', 'SWAR Fuse', 'PTE Cord'] },
-    { id: 7, hex: '0x07', range: '0x38–0x3F', name: 'HYPERVISOR SINGULARITY', color: 0xfbbf24, css: '#fbbf24', widget: 'THE OMNISLOP SINGULARITY', payout: 9500000,
-      parts: ['MMIO Crystal', 'Trap Crown', 'Hazard Fin', 'Scalar Core', 'TLB Prism', 'Hyper Ring', 'RISC-V Halo', 'Omnislop Orb'] },
+    { id: 1, hex: '0x01', range: 'LVL 9–16', name: 'AGRARIAN PREHISTORIC ERA',    color: 0x22c55e, css: '#22c55e', widget: 'PRIMEVAL HARVEST TOTEM',    payout: 28000,
+      parts: ['Carrot Loom', 'Savanna Spud', 'Amber Sheaf', 'Jungle Yam', 'Lagoon Taro', 'Canopy Corn', 'Mesa Maize', 'Primeval Bean'] },
   ];
 
   // Map each sector's 8 islands
@@ -16882,6 +16660,7 @@
     }
     const r = player && player.char;
     if (r) applyCharacterRig(r, def, getCharCustom(def.id));
+    if (typeof refreshAgrarianClassVisuals === 'function') refreshAgrarianClassVisuals();
   }
 
   // Dedicated 3D Turntable Viewer for the Hero Class Showcase
@@ -17920,6 +17699,862 @@
       window.bitFactoryDebug.reportBug = (msg, opts) => window.reportBug(msg, opts);
     }
   }
+
+
+  /* =========================================================================
+     AGRARIAN PREHISTORIC ERA (LVL 9-16)
+     Tropical Jungle & Golden Savanna · 8 Fast Crops · Huts · Plow/Dino/Troll
+     Routes & Class-Specific Animal Husbandry
+     ========================================================================= */
+  const AGRARIAN_SAVE_KEY = 'bit_factory_agrarian_v1';
+
+  const AGRARIAN_CROPS = {
+    carrots:        { id: 'carrots',        name: 'Carrots',        icon: '🥕', islandId: 11, lvl: 9,  growSec: 4.5, baseVal: 1400,  color: 0xf97316, leaf: 0x22c55e, shape: 'carrot',  machine: 'Wooden Root-Digger' },
+    potatoes:       { id: 'potatoes',       name: 'Potatoes',       icon: '🥔', islandId: 12, lvl: 10, growSec: 5.0, baseVal: 2200,  color: 0xd97706, leaf: 0x65a30d, shape: 'spud',    machine: 'Flint Spud-Tiller' },
+    wheat:          { id: 'wheat',          name: 'Wheat',          icon: '🌾', islandId: 13, lvl: 11, growSec: 5.5, baseVal: 3400,  color: 0xfacc15, leaf: 0xa16207, shape: 'wheat',   machine: 'Stone Grain-Thresher' },
+    sweet_potatoes: { id: 'sweet_potatoes', name: 'Sweet Potatoes', icon: '🍠', islandId: 14, lvl: 12, growSec: 6.0, baseVal: 5200,  color: 0xc2410c, leaf: 0x16a34a, shape: 'yam',     machine: 'Bamboo Ridge-Shaker' },
+    taro:           { id: 'taro',           name: 'Taro',           icon: '🌿', islandId: 15, lvl: 13, growSec: 6.5, baseVal: 7800,  color: 0x14b8a6, leaf: 0x15803d, shape: 'taro',    machine: 'Lagoon Paddle-Wheel' },
+    corn:           { id: 'corn',           name: 'Corn',           icon: '🌽', islandId: 16, lvl: 14, growSec: 7.0, baseVal: 11500, color: 0xfde047, leaf: 0x4d7c0f, shape: 'corn',    machine: 'Timber Husk-Crusher' },
+    maize:          { id: 'maize',          name: 'Maize',          icon: '🌾', islandId: 17, lvl: 15, growSec: 7.5, baseVal: 16500, color: 0xea580c, leaf: 0xca8a04, shape: 'maize',   machine: 'Sun-Stone Maize Mill' },
+    beans:          { id: 'beans',          name: 'Beans',          icon: '🫘', islandId: 18, lvl: 16, growSec: 8.0, baseVal: 24000, color: 0x10b981, leaf: 0x059669, shape: 'beans',   machine: 'Primeval Vine-Reel' },
+  };
+  const AGRARIAN_CROP_LIST = Object.values(AGRARIAN_CROPS);
+
+  // 3 Class-Specific Plow / Beast / Tech Upgrade Routes
+  const AGRARIAN_ROUTES = {
+    tech: {
+      id: 'tech',
+      label: '⚙️ Normal Tech Route (Robot / Magic)',
+      badge: '⚙️ Tech Route',
+      hint: 'Robot & Magic classes evolve from Human Plow → Livestock → Steam & Diesel Tractors → Combine Harvester!',
+      tiers: [
+        { id: 'human_plow',     name: 'Human Plow',       icon: '🧑‍🌾', cost: 0,       speed: 1.0, yield: 1.0,  autoSec: 0,   color: 0x94a3b8, kind: 'plow',     desc: 'Hand-carved wooden plow. Walk through ripe plots to harvest!' },
+        { id: 'donkey_mule',    name: 'Donkey / Mule',    icon: '🫏', cost: 18000,   speed: 1.4, yield: 1.5,  autoSec: 2.8, color: 0x78716c, kind: 'quad',     desc: 'Stubborn pack mule unlocks auto-harvesting across your villages.' },
+        { id: 'oxen',           name: 'Oxen Team',        icon: '🐂', cost: 48000,   speed: 1.9, yield: 2.2,  autoSec: 2.1, color: 0x92400e, kind: 'quad',     desc: 'Heavy horned oxen carve deep jungle furrows fast.' },
+        { id: 'draft_horse',    name: 'Draft Horse',      icon: '🐎', cost: 110000,  speed: 2.6, yield: 3.2,  autoSec: 1.5, color: 0xb45309, kind: 'quad',     desc: 'Swift savanna draft stallion doubles field turnaround.' },
+        { id: 'steam_tractor',  name: 'Steam Tractor',    icon: '🚂', cost: 260000,  speed: 3.6, yield: 4.8,  autoSec: 1.0, color: 0x475569, kind: 'tractor',  desc: 'Iron boiler puffs clouds of steam across tropical fields.' },
+        { id: 'diesel_tractor', name: 'Diesel Tractor',   icon: '🚜', cost: 620000,  speed: 5.0, yield: 7.2,  autoSec: 0.7, color: 0x16a34a, kind: 'tractor',  desc: 'High-torque turbocharged diesel rig tears through every crop.' },
+        { id: 'combine',        name: 'Combine Harvester',icon: '⚙️', cost: 1450000, speed: 7.5, yield: 12.0, autoSec: 0.4, color: 0xeab308, kind: 'combine',  desc: 'Apex rotary combine reaps & threshes entire villages nonstop!' },
+      ],
+      husbandry: [
+        { id: 'h_fowl',   name: 'Jungle Fowl Coop',    icon: '🐓', cost: 15000,  income: 420,   fertBonus: 0.15, desc: 'Scratching tropical hens boost early crop soil.' },
+        { id: 'h_goat',   name: 'Savanna Goat Pen',    icon: '🐐', cost: 45000,  income: 1250,  fertBonus: 0.30, desc: 'Hardy grazing goats supply milk & rich compost.' },
+        { id: 'h_cow',    name: 'Dairy Cow Barn',      icon: '🐄', cost: 125000, income: 3400,  fertBonus: 0.50, desc: 'Thatched dairy barn outputs steady milk revenue & fertilizer.' },
+        { id: 'h_ranch',  name: 'Draft Stock Ranch',   icon: '🐴', cost: 340000, income: 9200,  fertBonus: 0.80, desc: 'Breeds tireless farm stock for massive village output.' },
+        { id: 'h_biobarn',name: 'Automated Bio-Barn',  icon: '🏭', cost: 880000, income: 24000, fertBonus: 1.25, desc: 'Solar-fed livestock habitat supercharges all 8 crop cycles.' },
+      ],
+    },
+    cromag: {
+      id: 'cromag',
+      label: '🦴 Cro-Magnon Dinosaur Route',
+      badge: '🦖 Cro-Magnon Route',
+      hint: 'Cro-Magnon tames prehistoric giants: Human Plow → Livestock → Triceratops → T-Rex → Brontosaurus!',
+      tiers: [
+        { id: 'human_plow',   name: 'Human Plow',    icon: '🦴', cost: 0,       speed: 1.0, yield: 1.0,  autoSec: 0,   color: 0x94a3b8, kind: 'plow',   desc: 'Bone-tipped wooden plow. Walk through ripe plots to harvest!' },
+        { id: 'donkey_mule',  name: 'Donkey / Mule', icon: '🫏', cost: 18000,   speed: 1.4, yield: 1.5,  autoSec: 2.8, color: 0x78716c, kind: 'quad',   desc: 'Tamed pack mule starts auto-harvesting your jungle crops.' },
+        { id: 'oxen',         name: 'Oxen Team',     icon: '🐂', cost: 48000,   speed: 1.9, yield: 2.2,  autoSec: 2.1, color: 0x92400e, kind: 'quad',   desc: 'Aurochs oxen yoke cuts deep prehistoric trenches.' },
+        { id: 'draft_horse',  name: 'Draft Horse',   icon: '🐎', cost: 110000,  speed: 2.6, yield: 3.2,  autoSec: 1.5, color: 0xb45309, kind: 'quad',   desc: 'Steppe draft steed races across savanna crop rows.' },
+        { id: 'triceratops',  name: 'Triceratops',   icon: '🦕', cost: 260000,  speed: 3.7, yield: 5.0,  autoSec: 1.0, color: 0x15803d, kind: 'trike',  desc: 'Three-horned frill bulldozes boulders & plows whole terraces!' },
+        { id: 'trex',         name: 'T-Rex',         icon: '🦖', cost: 620000,  speed: 5.2, yield: 7.6,  autoSec: 0.65,color: 0xb91c1c, kind: 'trex',   desc: 'Apex tyrant lizard guards fields & hauls titanic harvest loads.' },
+        { id: 'brontosaurus', name: 'Brontosaurus',  icon: '🦕', cost: 1450000, speed: 7.8, yield: 12.5, autoSec: 0.38,color: 0x0d9488, kind: 'bronto', desc: 'Colossal long-neck shakes canopy crops & harvests entire valleys!' },
+      ],
+      husbandry: [
+        { id: 'h_compy',  name: 'Compy Hatchery',     icon: '🥚', cost: 15000,  income: 450,   fertBonus: 0.16, desc: 'Chirping mini-dinos eat pests & fertilize warm jungle beds.' },
+        { id: 'h_raptor', name: 'Raptor Flock Pen',   icon: '🦖', cost: 45000,  income: 1350,  fertBonus: 0.32, desc: 'Swift pack-hunters herd wild savanna stock for big coin.' },
+        { id: 'h_stego',  name: 'Stegosaurus Corral', icon: '🦕', cost: 125000, income: 3600,  fertBonus: 0.55, desc: 'Spiked herbivores churn rich prehistoric compost nonstop.' },
+        { id: 'h_ankylo', name: 'Ankylosaurus Yard',  icon: '🛡️', cost: 340000, income: 9800,  fertBonus: 0.85, desc: 'Club-tailed tanks crush limestone into mineral-rich soil.' },
+        { id: 'h_titano', name: 'Titanosaur Herd',    icon: '🌋', cost: 880000, income: 25500, fertBonus: 1.35, desc: 'Thunder-lizard sanctuary floods all 8 islands with primeval yield.' },
+      ],
+    },
+    fantasy: {
+      id: 'fantasy',
+      label: '🧌 High Fantasy Elf / Orc Route',
+      badge: '🧌 Elf / Orc Route',
+      hint: 'High Fantasy Elves & Orcs command giant kin: Human Plow → Livestock → Cave Troll → Mountain Troll → Rock Giant!',
+      tiers: [
+        { id: 'human_plow',     name: 'Human Plow',     icon: '⚔️', cost: 0,       speed: 1.0, yield: 1.0,  autoSec: 0,   color: 0x94a3b8, kind: 'plow',   desc: 'Runed timber plow. Walk over ripe plots to harvest!' },
+        { id: 'donkey_mule',    name: 'Donkey / Mule',  icon: '🫏', cost: 18000,   speed: 1.4, yield: 1.5,  autoSec: 2.8, color: 0x78716c, kind: 'quad',   desc: 'Sturdy mule starts auto-harvesting across your villages.' },
+        { id: 'oxen',           name: 'Oxen Team',      icon: '🐂', cost: 48000,   speed: 1.9, yield: 2.2,  autoSec: 2.1, color: 0x92400e, kind: 'quad',   desc: 'Iron-yoked oxen plow twice as fast through savanna clay.' },
+        { id: 'draft_horse',    name: 'Draft Horse',    icon: '🐎', cost: 110000,  speed: 2.6, yield: 3.2,  autoSec: 1.5, color: 0xb45309, kind: 'quad',   desc: 'Elven-shod war-draft steed accelerates every cycle.' },
+        { id: 'cave_troll',     name: 'Cave Troll',     icon: '🧌', cost: 260000,  speed: 3.7, yield: 5.0,  autoSec: 1.0, color: 0x4d7c0f, kind: 'troll',  desc: 'Hulking moss-skinned Cave Troll rips stumps & hauls giant plows!' },
+        { id: 'mountain_troll', name: 'Mountain Troll', icon: '🏔️', cost: 620000,  speed: 5.2, yield: 7.6,  autoSec: 0.65,color: 0x64748b, kind: 'troll',  desc: 'Granite-shouldered Mountain Troll reaps whole fields in one sweep.' },
+        { id: 'rock_giant',     name: 'Rock Giant',     icon: '🗿', cost: 1450000, speed: 7.8, yield: 12.5, autoSec: 0.38,color: 0xa8a29e, kind: 'giant',  desc: 'Living monolithic Rock Giant turns entire islands into golden harvest!' },
+      ],
+      husbandry: [
+        { id: 'h_boar',   name: 'Forest Boar Pen',         icon: '🐗', cost: 15000,  income: 450,   fertBonus: 0.16, desc: 'Tusked jungle boars root truffles & aerate soil.' },
+        { id: 'h_wolf',   name: 'Dire-Wolf Kennel',        icon: '🐺', cost: 45000,  income: 1350,  fertBonus: 0.32, desc: 'Pack guardians protect herds & speed village logistics.' },
+        { id: 'h_ram',    name: 'War-Ram Fold',            icon: '🐏', cost: 125000, income: 3600,  fertBonus: 0.55, desc: 'Horned highland rams yield wool, meat & prime fertilizer.' },
+        { id: 'h_drake',  name: 'Cave-Drake Roost',        icon: '🐉', cost: 340000, income: 9800,  fertBonus: 0.85, desc: 'Warm volcanic ash from drake roosts supercharges tropical crops.' },
+        { id: 'h_behe',   name: 'Stone-Behemoth Sanctuary',icon: '🗿', cost: 880000, income: 25500, fertBonus: 1.35, desc: 'Ancient earth-kin bless every village with unstoppable fertility.' },
+      ],
+    },
+  };
+
+  function getActiveAgrarianRoute() {
+    if (activeCharacterId === 'cromag') return AGRARIAN_ROUTES.cromag;
+    if (activeCharacterId === 'elf' || activeCharacterId === 'troll') return AGRARIAN_ROUTES.fantasy;
+    return AGRARIAN_ROUTES.tech;
+  }
+
+  const agrarianState = {
+    plowTier: 0,
+    herdTier: -1,
+    hutLevels: {},
+    cropHarvested: {},
+    autoTimer: 0,
+    incomeAccum: 0,
+    activeTab: 'plow',
+  };
+  AGRARIAN_CROP_LIST.forEach((c) => {
+    agrarianState.hutLevels[c.islandId] = 1;
+    agrarianState.cropHarvested[c.id] = 0;
+  });
+
+  function loadAgrarianState() {
+    try {
+      const raw = localStorage.getItem(AGRARIAN_SAVE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (typeof d.plowTier === 'number') agrarianState.plowTier = Math.max(0, Math.min(6, d.plowTier));
+      if (typeof d.herdTier === 'number') agrarianState.herdTier = Math.max(-1, Math.min(4, d.herdTier));
+      if (d.hutLevels && typeof d.hutLevels === 'object') {
+        AGRARIAN_CROP_LIST.forEach((c) => {
+          const lv = Number(d.hutLevels[c.islandId]);
+          if (lv >= 1 && lv <= 5) agrarianState.hutLevels[c.islandId] = lv;
+        });
+      }
+      if (d.cropHarvested && typeof d.cropHarvested === 'object') {
+        AGRARIAN_CROP_LIST.forEach((c) => {
+          agrarianState.cropHarvested[c.id] = Math.max(0, Number(d.cropHarvested[c.id]) || 0);
+        });
+      }
+    } catch (_) {}
+  }
+
+  function saveAgrarianState() {
+    if (skipSaveOnUnload) return;
+    try {
+      localStorage.setItem(AGRARIAN_SAVE_KEY, JSON.stringify({
+        plowTier: agrarianState.plowTier,
+        herdTier: agrarianState.herdTier,
+        hutLevels: agrarianState.hutLevels,
+        cropHarvested: agrarianState.cropHarvested,
+      }));
+    } catch (_) {}
+  }
+  loadAgrarianState();
+
+  function getAgrarianGrowthMult(islandId) {
+    const route = getActiveAgrarianRoute();
+    const plow = route.tiers[agrarianState.plowTier] || route.tiers[0];
+    const herd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
+    const hutLv = agrarianState.hutLevels[islandId] || 1;
+    return plow.speed * (1 + (herd ? herd.fertBonus : 0)) * (1 + (hutLv - 1) * 0.25);
+  }
+
+  function getAgrarianPassiveIncomePerSec() {
+    const unlockedAgr = AGRARIAN_CROP_LIST.filter((c) => ISLANDS[c.islandId] && ISLANDS[c.islandId].unlocked).length;
+    if (unlockedAgr === 0 || agrarianState.herdTier < 0) return 0;
+    const route = getActiveAgrarianRoute();
+    const herd = route.husbandry[agrarianState.herdTier];
+    return Math.round(herd.income * (1 + (unlockedAgr - 1) * 0.22));
+  }
+
+  function buildAgrarianBeastMesh(tier) {
+    const g = new THREE.Group();
+    const matMain = new THREE.MeshStandardMaterial({ color: tier.color, roughness: 0.65, metalness: tier.kind === 'tractor' || tier.kind === 'combine' ? 0.45 : 0.1 });
+    const matDark = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.75 });
+    const matAccent = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xca8a04, emissiveIntensity: 0.3, roughness: 0.4 });
+    const matWood = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+
+    if (tier.kind === 'plow') {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.22, 0.22), matWood);
+      beam.position.set(0, 0.6, 0); g.add(beam);
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.9, 4), matMain);
+      blade.rotation.z = Math.PI * 0.75; blade.position.set(-0.6, 0.35, 0); g.add(blade);
+      const hL = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.12, 0.12), matWood);
+      hL.position.set(0.9, 0.85, 0.32); hL.rotation.z = 0.35; g.add(hL);
+      const hR = hL.clone(); hR.position.z = -0.32; g.add(hR);
+    } else if (tier.kind === 'quad') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.95), matMain);
+      body.position.set(0, 1.05, 0); body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.65, 0.65), matMain);
+      head.position.set(1.15, 1.45, 0); g.add(head);
+      [[-0.65, 0.32], [-0.65, -0.32], [0.65, 0.32], [0.65, -0.32]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.85, 8), matDark);
+        leg.position.set(lx, 0.42, lz); g.add(leg);
+      });
+      if (tier.id === 'oxen') {
+        [-0.36, 0.36].forEach((hz) => {
+          const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 6), matAccent);
+          horn.position.set(1.25, 1.85, hz); horn.rotation.x = hz > 0 ? 0.5 : -0.5; g.add(horn);
+        });
+      }
+    } else if (tier.kind === 'tractor' || tier.kind === 'combine') {
+      const isComb = tier.kind === 'combine';
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(isComb ? 3.2 : 2.3, 1.15, isComb ? 1.85 : 1.35), matMain);
+      chassis.position.set(0, 1.05, 0); chassis.castShadow = true; g.add(chassis);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, isComb ? 1.4 : 1.1), matDark);
+      cab.position.set(isComb ? 0.6 : -0.45, 2.05, 0); g.add(cab);
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 1.1, 8), matDark);
+      stack.position.set(0.75, 2.05, 0.38); g.add(stack);
+      [[-0.75, 0.85, 0.55], [-0.75, -0.85, 0.55], [0.75, 0.85, 0.38], [0.75, -0.85, 0.38]].forEach(([wx, wz, wr]) => {
+        const w = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, 0.34, 12), matDark);
+        w.rotation.x = Math.PI / 2; w.position.set(wx, wr, wz * (isComb ? 1.2 : 1)); g.add(w);
+      });
+      if (isComb) {
+        const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 2.5, 10), matAccent);
+        reel.rotation.x = Math.PI / 2; reel.position.set(2.0, 0.65, 0); g.add(reel);
+      }
+    } else if (tier.kind === 'trike') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.45, 1.45), matMain);
+      body.position.set(0, 1.25, 0); body.castShadow = true; g.add(body);
+      const frill = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.22, 10), matAccent);
+      frill.rotation.z = Math.PI / 2; frill.position.set(1.3, 1.85, 0); g.add(frill);
+      const snout = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.75, 0.85), matMain);
+      snout.position.set(1.85, 1.45, 0); g.add(snout);
+      [-0.35, 0.35].forEach((hz) => {
+        const h = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.9, 6), matAccent);
+        h.rotation.z = -Math.PI / 2.2; h.position.set(2.05, 1.9, hz); g.add(h);
+      });
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.8, 7), matMain);
+      tail.rotation.z = Math.PI / 2; tail.position.set(-2.0, 1.1, 0); g.add(tail);
+    } else if (tier.kind === 'trex') {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 1.3), matMain);
+      body.position.set(0, 1.9, 0); body.rotation.z = 0.25; body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.95, 0.95), matMain);
+      head.position.set(1.45, 2.85, 0); g.add(head);
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.32, 0.82), matAccent);
+      jaw.position.set(1.5, 2.25, 0); g.add(jaw);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.5, 7), matMain);
+      tail.rotation.z = Math.PI / 2.2; tail.position.set(-2.0, 1.55, 0); g.add(tail);
+      [-0.45, 0.45].forEach((lz) => {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.45, 0.42), matDark);
+        leg.position.set(0, 0.72, lz); g.add(leg);
+      });
+    } else if (tier.kind === 'bronto') {
+      const body = new THREE.Mesh(new THREE.SphereGeometry(1.55, 12, 10), matMain);
+      body.scale.set(1.35, 0.95, 0.95); body.position.set(0, 1.75, 0); body.castShadow = true; g.add(body);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.58, 3.6, 10), matMain);
+      neck.position.set(1.75, 3.45, 0); neck.rotation.z = -0.32; g.add(neck);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.52, 10, 8), matAccent);
+      head.position.set(2.45, 5.05, 0); g.add(head);
+      const tail = new THREE.Mesh(new THREE.ConeGeometry(0.55, 3.2, 8), matMain);
+      tail.rotation.z = Math.PI / 2.1; tail.position.set(-2.8, 1.45, 0); g.add(tail);
+      [[-0.95, 0.65], [-0.95, -0.65], [0.95, 0.65], [0.95, -0.65]].forEach(([lx, lz]) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 1.5, 8), matDark);
+        leg.position.set(lx, 0.75, lz); g.add(leg);
+      });
+    } else {
+      const isGiant = tier.kind === 'giant';
+      const sc = isGiant ? 1.35 : 1.05;
+      const torso = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 * sc, 0), matMain);
+      torso.position.set(0, 1.9 * sc, 0); torso.castShadow = true; g.add(torso);
+      const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.6 * sc, 0), matMain);
+      head.position.set(0, 3.15 * sc, 0.25); g.add(head);
+      [-0.22, 0.22].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11 * sc, 6, 6), matAccent);
+        eye.position.set(ex * sc, 3.2 * sc, 0.75 * sc); g.add(eye);
+      });
+      [-1.25, 1.25].forEach((ax) => {
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55 * sc, 1.75 * sc, 0.55 * sc), matMain);
+        arm.position.set(ax * sc, 1.65 * sc, 0.2); g.add(arm);
+      });
+      const club = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * sc, 0.14 * sc, 2.2 * sc, 7), matWood);
+      club.position.set(1.55 * sc, 1.25 * sc, 0.85); club.rotation.x = 0.6; g.add(club);
+    }
+    return g;
+  }
+
+  function buildCropClusterMesh(cropDef) {
+    const g = new THREE.Group();
+    const matCrop = new THREE.MeshStandardMaterial({ color: cropDef.color, emissive: cropDef.color, emissiveIntensity: 0.08, roughness: 0.55 });
+    const matLeaf = new THREE.MeshStandardMaterial({ color: cropDef.leaf, roughness: 0.7 });
+
+    const offsets = [[-1.1, -0.5], [0, -0.5], [1.1, -0.5], [-1.1, 0.5], [0, 0.5], [1.1, 0.5]];
+    offsets.forEach(([ox, oz]) => {
+      const unit = new THREE.Group();
+      unit.position.set(ox, 0, oz);
+      if (cropDef.shape === 'carrot' || cropDef.shape === 'yam') {
+        const root = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.55, 7), matCrop);
+        root.rotation.x = Math.PI; root.position.y = 0.25; unit.add(root);
+        const top = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.65, 6), matLeaf);
+        top.position.y = 0.72; unit.add(top);
+      } else if (cropDef.shape === 'spud') {
+        const sp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), matCrop);
+        sp.scale.set(1.25, 0.8, 0.95); sp.position.y = 0.22; unit.add(sp);
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), matLeaf);
+        bush.position.y = 0.62; unit.add(bush);
+      } else if (cropDef.shape === 'wheat' || cropDef.shape === 'corn' || cropDef.shape === 'maize') {
+        const h = cropDef.shape === 'wheat' ? 1.15 : 1.55;
+        const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, h, 6), matLeaf);
+        stalk.position.y = h * 0.5; unit.add(stalk);
+        const ear = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.52, 7), matCrop);
+        ear.position.set(0.12, h * 0.78, 0); ear.rotation.z = -0.25; unit.add(ear);
+      } else if (cropDef.shape === 'taro') {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.75, 6), matLeaf);
+        stem.position.y = 0.38; unit.add(stem);
+        const leaf = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.12, 0.12, 6), matCrop);
+        leaf.position.y = 0.82; leaf.rotation.x = 0.28; unit.add(leaf);
+      } else {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.55, 6), matLeaf);
+        pole.position.y = 0.78; unit.add(pole);
+        for (let k = 0; k < 3; k++) {
+          const pod = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 6), matCrop);
+          pod.position.set(Math.cos(k * 2.1) * 0.22, 0.45 + k * 0.38, Math.sin(k * 2.1) * 0.22);
+          unit.add(pod);
+        }
+      }
+      g.add(unit);
+    });
+    return { group: g, matCrop };
+  }
+
+  function buildPalmTree(isSavanna) {
+    const g = new THREE.Group();
+    const trunkMat = new THREE.MeshStandardMaterial({ color: isSavanna ? 0x6b4423 : 0x78350f, roughness: 0.9 });
+    const frondMat = new THREE.MeshStandardMaterial({ color: isSavanna ? 0x65a30d : 0x16a34a, roughness: 0.72 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 4.4, 7), trunkMat);
+    trunk.position.y = 2.2; trunk.rotation.z = 0.1; trunk.castShadow = true; g.add(trunk);
+    const frondCount = isSavanna ? 5 : 7;
+    for (let i = 0; i < frondCount; i++) {
+      const ang = (i / frondCount) * Math.PI * 2;
+      const frond = new THREE.Mesh(new THREE.BoxGeometry(isSavanna ? 2.4 : 2.1, 0.12, 0.72), frondMat);
+      frond.position.set(Math.cos(ang) * 1.15, 4.35, Math.sin(ang) * 1.15);
+      frond.rotation.y = -ang;
+      frond.rotation.z = isSavanna ? -0.06 : -0.32;
+      g.add(frond);
+    }
+    return g;
+  }
+
+  function buildThatchedHut() {
+    const g = new THREE.Group();
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.88 });
+    const thatchMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.92 });
+    const doorMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.75, roughness: 0.35 });
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
+
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.85, 3.1, 0.45, 10), stoneMat);
+    plinth.position.y = 0.22; plinth.visible = false; g.add(plinth);
+
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.45, 2.4, 10), wallMat);
+    wall.position.y = 1.25; wall.castShadow = true; g.add(wall);
+
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.25, 2.5, 10), thatchMat);
+    roof.position.y = 3.55; roof.castShadow = true; g.add(roof);
+
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.45, 0.35), doorMat);
+    door.position.set(0, 0.85, 2.25); g.add(door);
+
+    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.32, 8, 8), doorMat);
+    lantern.position.set(0, 4.95, 0); lantern.visible = false; g.add(lantern);
+
+    return { group: g, plinth, lantern };
+  }
+
+  const agrarianVillages = [];
+
+  function buildAgrarianEraWorld() {
+    const soilMat = new THREE.MeshStandardMaterial({ color: 0x3f2314, roughness: 0.95 });
+    const borderMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.88 });
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.92 });
+    const fernMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
+
+    AGRARIAN_CROP_LIST.forEach((cropDef, idx) => {
+      const isl = ISLANDS[cropDef.islandId];
+      if (!isl || !isl.group) return;
+      const g = isl.group;
+      const isSav = isl.biome === 'savanna';
+
+      [[-15.5, -13.5], [15.5, -13.5], [-15.5, 13.5], [15.5, 13.5]].forEach(([px, pz], ci) => {
+        const palm = buildPalmTree(isSav);
+        palm.position.set(px, 0, pz);
+        palm.rotation.y = ci * 1.4 + idx * 0.7;
+        palm.scale.setScalar(0.88 + (ci % 2) * 0.18);
+        g.add(palm);
+
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), rockMat);
+        rock.position.set(px + (px < 0 ? 2.4 : -2.4), 0.55, pz + (pz < 0 ? 1.2 : -1.2));
+        rock.scale.set(1.2, 0.75, 1.0);
+        g.add(rock);
+
+        const fern = new THREE.Mesh(new THREE.ConeGeometry(1.05, 0.75, 6), fernMat);
+        fern.position.set(px + (px < 0 ? 1.2 : -1.2), 0.38, pz + (pz < 0 ? 2.4 : -2.4));
+        g.add(fern);
+      });
+
+      const hut = buildThatchedHut();
+      hut.group.position.set(10.5, 0, -9.5);
+      g.add(hut.group);
+      const hutLv = agrarianState.hutLevels[isl.id] || 1;
+      hut.group.scale.setScalar(1 + (hutLv - 1) * 0.1);
+      hut.plinth.visible = hutLv >= 2;
+      hut.lantern.visible = hutLv >= 3;
+
+      const hutLbl = createWorldLabel(
+        new THREE.Vector3(isl.cx + 10.5, 5.4, isl.cz - 9.5),
+        `🛖 ${cropDef.machine} (Lv.${hutLv})`,
+        `Hut Boost ×${(1 + (hutLv - 1) * 0.25).toFixed(2)} · Click 🌾 Agrarian`,
+        'machine'
+      );
+
+      const penX = 10.5, penZ = 8.5;
+      const penGroup = new THREE.Group();
+      penGroup.position.set(penX, 0, penZ);
+      [
+        [8.4, 0.22, 0.22, 0, 0.85, -3.6], [8.4, 0.22, 0.22, 0, 0.85, 3.6],
+        [0.22, 0.22, 7.4, -4.1, 0.85, 0], [0.22, 0.22, 7.4, 4.1, 0.85, 0],
+      ].forEach(([w, h, d, fx, fy, fz]) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), borderMat);
+        rail.position.set(fx, fy, fz); penGroup.add(rail);
+      });
+      const beastHolder = new THREE.Group();
+      penGroup.add(beastHolder);
+      g.add(penGroup);
+
+      const penLbl = createWorldLabel(
+        new THREE.Vector3(isl.cx + penX, 4.2, isl.cz + penZ),
+        '🚜 PLOW & BEAST PEN',
+        'Scales with your Hero Class!',
+        'portal'
+      );
+
+      const plots = [];
+      const plotCoords = [
+        [-9.5, -7.5], [-2.5, -7.5],
+        [-9.5,  0.0], [-2.5,  0.0],
+        [-9.5,  7.5], [-2.5,  7.5],
+      ];
+      plotCoords.forEach(([ox, oz], pi) => {
+        const plotG = new THREE.Group();
+        plotG.position.set(ox, 0, oz);
+
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.28, 3.0), soilMat);
+        bed.position.y = 0.14; bed.receiveShadow = true; plotG.add(bed);
+
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(4.85, 0.18, 3.25), borderMat);
+        rim.position.y = 0.09; plotG.add(rim);
+
+        const cluster = buildCropClusterMesh(cropDef);
+        cluster.group.position.y = 0.28;
+        cluster.group.scale.set(1, 0.15, 1);
+        plotG.add(cluster.group);
+
+        const readyRing = new THREE.Mesh(
+          new THREE.RingGeometry(1.75, 2.05, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85, side: THREE.DoubleSide })
+        );
+        readyRing.rotation.x = -Math.PI / 2;
+        readyRing.position.y = 0.32;
+        readyRing.visible = false;
+        plotG.add(readyRing);
+
+        g.add(plotG);
+        plots.push({
+          worldX: isl.cx + ox,
+          worldZ: isl.cz + oz,
+          prog: (pi * 0.16) % 1,
+          ripe: false,
+          cluster: cluster.group,
+          matCrop: cluster.matCrop,
+          readyRing,
+        });
+      });
+
+      if (cropDef.islandId < 18) {
+        const nextId = cropDef.islandId + 1;
+        const nextIsl = ISLANDS[nextId];
+        let bx = isl.cx - 16.5, bz = isl.cz, arrow = '←';
+        if (cropDef.islandId === 14) { bx = isl.cx; bz = isl.cz - 14.5; arrow = '↑'; }
+        else if (cropDef.islandId >= 15) { bx = isl.cx + 16.5; bz = isl.cz; arrow = '→'; }
+        const bridgeCost = Math.round(28000 * Math.pow(1.65, idx));
+        addPad({
+          id: `agrBridge${cropDef.islandId}to${nextId}`,
+          islandId: cropDef.islandId,
+          title: `${arrow} BRIDGE TO ${nextIsl.badge} (${nextIsl.name})`,
+          x: bx, z: bz, radius: 1.85, cost: bridgeCost, visible: true,
+          isBridge: true, requiresMastery: cropDef.islandId, ringColor: nextIsl.rimHex,
+          onUnlock: () => {
+            openBridgeAndIsland(BRIDGE_BY_ISLAND[nextId], nextId);
+            spawnFloatText(new THREE.Vector3(bx, 3.2, bz), `🌾 ${nextIsl.badge} ${nextIsl.name} UNLOCKED!`, '#4ade80');
+            updateHUD(); updateGoal();
+            if (typeof renderAgrarianModal === 'function') renderAgrarianModal();
+          },
+        });
+      }
+
+      agrarianVillages.push({
+        islandId: isl.id,
+        cropDef,
+        hut,
+        hutLbl,
+        penGroup,
+        beastHolder,
+        penLbl,
+        plots,
+        bobPhase: idx * 0.9,
+      });
+    });
+
+    refreshAgrarianClassVisuals();
+  }
+
+  function refreshAgrarianClassVisuals() {
+    const route = getActiveAgrarianRoute();
+    const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
+    const herd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
+    agrarianVillages.forEach((v) => {
+      while (v.beastHolder.children.length > 0) v.beastHolder.remove(v.beastHolder.children[0]);
+      const mesh = buildAgrarianBeastMesh(tier);
+      v.beastHolder.add(mesh);
+      if (v.penLbl && v.penLbl.tNode && v.penLbl.sNode) {
+        v.penLbl.tNode.textContent = `${tier.icon} ${tier.name.toUpperCase()}`;
+        v.penLbl.sNode.textContent = herd ? `${herd.icon} ${herd.name} (+$${herd.income.toLocaleString()}/s)` : `${route.badge} · Upgrade in 🌾 Agrarian`;
+      }
+      const hutLv = agrarianState.hutLevels[v.islandId] || 1;
+      v.hut.group.scale.setScalar(1 + (hutLv - 1) * 0.1);
+      v.hut.plinth.visible = hutLv >= 2;
+      v.hut.lantern.visible = hutLv >= 3;
+      if (v.hutLbl && v.hutLbl.tNode && v.hutLbl.sNode) {
+        v.hutLbl.tNode.textContent = `🛖 ${v.cropDef.machine} (Lv.${hutLv})`;
+        v.hutLbl.sNode.textContent = `Speed ×${getAgrarianGrowthMult(v.islandId).toFixed(1)} · ${v.cropDef.icon} ${v.cropDef.name}`;
+      }
+    });
+    if (agrBackdrop && agrBackdrop.classList.contains('open')) renderAgrarianModal();
+  }
+
+  function harvestAgrarianPlot(village, plot, isManual) {
+    const isl = ISLANDS[village.islandId];
+    const crop = village.cropDef;
+    const route = getActiveAgrarianRoute();
+    const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
+    const hutLv = agrarianState.hutLevels[village.islandId] || 1;
+
+    plot.ripe = false;
+    plot.prog = 0;
+    plot.readyRing.visible = false;
+    plot.cluster.scale.set(1, 0.12, 1);
+    plot.matCrop.emissiveIntensity = 0.08;
+
+    const manualMult = isManual ? 1.5 : 1.0;
+    const earned = Math.round(crop.baseVal * tier.yield * (1 + (hutLv - 1) * 0.45) * manualMult);
+    state.cash += earned;
+    state.totalEarned += earned;
+    agrarianState.cropHarvested[crop.id] = (agrarianState.cropHarvested[crop.id] || 0) + 1;
+
+    if (isl && !isl.mastered && isl.contracts && isl.contracts[isl.contractIdx]) {
+      const c = isl.contracts[isl.contractIdx];
+      isl.contractProg += 1;
+      if (isl.contractProg >= c.qty) {
+        state.cash += c.pay;
+        state.totalEarned += c.pay;
+        isl.contractIdx += 1;
+        isl.contractProg = 0;
+        if (isl.contractIdx >= isl.contracts.length) {
+          isl.mastered = true;
+          sfxBridgeOpen();
+          spawnFloatText(new THREE.Vector3(isl.cx, 4.0, isl.cz), `🏆 ${isl.badge} ${isl.name} MASTERED! +$${c.pay.toLocaleString()}`, '#fde047');
+        }
+      }
+    }
+
+    if (isManual) {
+      sfxUnlock();
+      spawnFloatText(new THREE.Vector3(plot.worldX, 2.6, plot.worldZ), `${crop.icon} +$${earned.toLocaleString()} (MANUAL +50%!)`, '#4ade80');
+    } else if (state.curIslandId === village.islandId) {
+      spawnFloatText(new THREE.Vector3(plot.worldX, 2.2, plot.worldZ), `${tier.icon} ${crop.icon} +$${earned.toLocaleString()}`, '#fde047');
+    }
+    updateHUD();
+    updateGoal();
+    saveAgrarianState();
+  }
+
+  function updateAgrarianEra(dt) {
+    if (agrarianVillages.length === 0) return;
+    const route = getActiveAgrarianRoute();
+    const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
+
+    const incPerSec = getAgrarianPassiveIncomePerSec();
+    if (incPerSec > 0) {
+      agrarianState.incomeAccum += incPerSec * dt;
+      if (agrarianState.incomeAccum >= 1) {
+        const whole = Math.floor(agrarianState.incomeAccum);
+        agrarianState.incomeAccum -= whole;
+        state.cash += whole;
+        state.totalEarned += whole;
+      }
+    }
+
+    let doAutoHarvest = false;
+    if (tier.autoSec > 0) {
+      agrarianState.autoTimer += dt;
+      if (agrarianState.autoTimer >= tier.autoSec) {
+        agrarianState.autoTimer = 0;
+        doAutoHarvest = true;
+      }
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.007);
+    agrarianVillages.forEach((v) => {
+      const isl = ISLANDS[v.islandId];
+      if (!isl || !isl.unlocked) return;
+
+      v.bobPhase += dt * (1.8 + agrarianState.plowTier * 0.25);
+      v.beastHolder.position.y = Math.abs(Math.sin(v.bobPhase)) * 0.22;
+      v.beastHolder.rotation.y = Math.sin(v.bobPhase * 0.5) * 0.55;
+
+      const speedMult = getAgrarianGrowthMult(v.islandId);
+      const step = (dt / v.cropDef.growSec) * speedMult;
+      let autoUsedOnVillage = false;
+
+      v.plots.forEach((plot) => {
+        if (!plot.ripe) {
+          plot.prog = Math.min(1, plot.prog + step);
+          plot.cluster.scale.set(1, 0.14 + plot.prog * 0.92, 1);
+          if (plot.prog >= 1) {
+            plot.ripe = true;
+            plot.readyRing.visible = true;
+          }
+        }
+        if (plot.ripe) {
+          plot.matCrop.emissiveIntensity = 0.35 + pulse * 0.55;
+          plot.readyRing.scale.setScalar(0.95 + pulse * 0.1);
+
+          const dx = player.pos.x - plot.worldX;
+          const dz = player.pos.z - plot.worldZ;
+          if (dx * dx + dz * dz < 6.8) {
+            harvestAgrarianPlot(v, plot, true);
+          } else if (doAutoHarvest && !autoUsedOnVillage) {
+            autoUsedOnVillage = true;
+            harvestAgrarianPlot(v, plot, false);
+          }
+        }
+      });
+    });
+  }
+
+  const btnAgrarian = document.getElementById('btn-agrarian');
+  const agrBackdrop = document.getElementById('agrarian-backdrop');
+  const btnCloseAgrarian = document.getElementById('btn-close-agrarian');
+  const btnAgrSwitchHero = document.getElementById('btn-agr-switch-hero');
+  const tabAgrPlow = document.getElementById('tab-agr-plow');
+  const tabAgrHerd = document.getElementById('tab-agr-herd');
+  const tabAgrVillages = document.getElementById('tab-agr-villages');
+  const agrPlowBody = document.getElementById('agr-plow-body');
+  const agrHerdBody = document.getElementById('agr-herd-body');
+  const agrVillagesBody = document.getElementById('agr-villages-body');
+
+  function setAgrarianTab(tab) {
+    agrarianState.activeTab = tab;
+    if (agrPlowBody) agrPlowBody.hidden = tab !== 'plow';
+    if (agrHerdBody) agrHerdBody.hidden = tab !== 'herd';
+    if (agrVillagesBody) agrVillagesBody.hidden = tab !== 'villages';
+    if (tabAgrPlow) tabAgrPlow.classList.toggle('accent', tab === 'plow');
+    if (tabAgrHerd) tabAgrHerd.classList.toggle('accent', tab === 'herd');
+    if (tabAgrVillages) tabAgrVillages.classList.toggle('accent', tab === 'villages');
+    renderAgrarianModal();
+  }
+
+  function renderAgrarianModal() {
+    if (!agrBackdrop) return;
+    const route = getActiveAgrarianRoute();
+    const curPlow = route.tiers[agrarianState.plowTier] || route.tiers[0];
+    const curHerd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
+
+    const badgeEl = document.getElementById('agr-route-badge');
+    const hintEl = document.getElementById('agr-route-hint');
+    const statPlow = document.getElementById('agr-stat-plow');
+    const statHerd = document.getElementById('agr-stat-herd');
+    const statSpeed = document.getElementById('agr-stat-speed');
+    const statInc = document.getElementById('agr-stat-income');
+
+    if (badgeEl) badgeEl.textContent = route.badge;
+    if (hintEl) hintEl.textContent = route.hint;
+    if (statPlow) statPlow.textContent = `${curPlow.icon} ${curPlow.name} (T${agrarianState.plowTier + 1}/7)`;
+    if (statHerd) statHerd.textContent = curHerd ? `${curHerd.icon} ${curHerd.name}` : 'None Yet';
+    if (statSpeed) statSpeed.textContent = `×${getAgrarianGrowthMult(11).toFixed(1)}`;
+    if (statInc) statInc.textContent = `$${getAgrarianPassiveIncomePerSec().toLocaleString()}/s`;
+
+    const plowGrid = document.getElementById('agr-plow-grid');
+    if (plowGrid) {
+      plowGrid.replaceChildren();
+      route.tiers.forEach((t, idx) => {
+        const owned = idx <= agrarianState.plowTier;
+        const isNext = idx === agrarianState.plowTier + 1;
+        const card = document.createElement('div');
+        card.className = 'agr-tier-card' + (owned ? ' is-owned' : '') + (isNext ? ' is-next' : '');
+
+        const head = document.createElement('div'); head.className = 'agr-tier-head';
+        const title = document.createElement('span'); title.className = 'agr-tier-title';
+        title.textContent = `${t.icon} ${t.name}`;
+        const badge = document.createElement('span'); badge.className = 'agr-tier-badge';
+        badge.textContent = owned ? '✓ OWNED' : `Tier ${idx + 1}`;
+        head.append(title, badge);
+
+        const desc = document.createElement('div'); desc.className = 'agr-tier-desc';
+        desc.textContent = t.desc;
+
+        const stats = document.createElement('div'); stats.className = 'agr-tier-stats';
+        stats.textContent = `Grow ×${t.speed.toFixed(1)} · Yield ×${t.yield.toFixed(1)}` + (t.autoSec > 0 ? ` · Auto ${t.autoSec}s` : ' · Manual');
+
+        card.append(head, desc, stats);
+        if (isNext) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hud-btn accent';
+          btn.textContent = `⬆️ Upgrade ($${t.cost.toLocaleString()})`;
+          btn.disabled = state.cash < t.cost;
+          btn.addEventListener('click', () => {
+            if (state.cash < t.cost) return;
+            state.cash -= t.cost;
+            agrarianState.plowTier = idx;
+            sfxBridgeOpen();
+            saveAgrarianState();
+            refreshAgrarianClassVisuals();
+            updateHUD();
+            renderAgrarianModal();
+          });
+          card.appendChild(btn);
+        }
+        plowGrid.appendChild(card);
+      });
+    }
+
+    const herdGrid = document.getElementById('agr-herd-grid');
+    if (herdGrid) {
+      herdGrid.replaceChildren();
+      route.husbandry.forEach((h, idx) => {
+        const owned = idx <= agrarianState.herdTier;
+        const isNext = idx === agrarianState.herdTier + 1;
+        const card = document.createElement('div');
+        card.className = 'agr-tier-card' + (owned ? ' is-owned' : '') + (isNext ? ' is-next' : '');
+
+        const head = document.createElement('div'); head.className = 'agr-tier-head';
+        const title = document.createElement('span'); title.className = 'agr-tier-title';
+        title.textContent = `${h.icon} ${h.name}`;
+        const badge = document.createElement('span'); badge.className = 'agr-tier-badge';
+        badge.textContent = owned ? '✓ ACTIVE' : `Pen ${idx + 1}`;
+        head.append(title, badge);
+
+        const desc = document.createElement('div'); desc.className = 'agr-tier-desc';
+        desc.textContent = h.desc;
+
+        const stats = document.createElement('div'); stats.className = 'agr-tier-stats';
+        stats.textContent = `+$${h.income.toLocaleString()}/s · +${Math.round(h.fertBonus * 100)}% Crop Speed`;
+
+        card.append(head, desc, stats);
+        if (isNext) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hud-btn accent';
+          btn.textContent = `🏡 Build Pen ($${h.cost.toLocaleString()})`;
+          btn.disabled = state.cash < h.cost;
+          btn.addEventListener('click', () => {
+            if (state.cash < h.cost) return;
+            state.cash -= h.cost;
+            agrarianState.herdTier = idx;
+            sfxBridgeOpen();
+            saveAgrarianState();
+            refreshAgrarianClassVisuals();
+            updateHUD();
+            renderAgrarianModal();
+          });
+          card.appendChild(btn);
+        }
+        herdGrid.appendChild(card);
+      });
+    }
+
+    const vGrid = document.getElementById('agr-village-grid');
+    if (vGrid) {
+      vGrid.replaceChildren();
+      AGRARIAN_CROP_LIST.forEach((c) => {
+        const isl = ISLANDS[c.islandId];
+        const unlocked = !!(isl && isl.unlocked);
+        const hutLv = agrarianState.hutLevels[c.islandId] || 1;
+        const upgCost = Math.round(c.baseVal * 8 * Math.pow(2.1, hutLv - 1));
+        const effSec = Math.max(0.5, c.growSec / getAgrarianGrowthMult(c.islandId));
+
+        const card = document.createElement('div');
+        card.className = 'agr-village-card ' + (unlocked ? 'is-unlocked' : 'is-locked');
+
+        const head = document.createElement('div'); head.className = 'agr-tier-head';
+        const title = document.createElement('span'); title.className = 'agr-tier-title';
+        title.textContent = `${c.icon} LVL ${c.lvl} · ${c.name}`;
+        const badge = document.createElement('span'); badge.className = 'agr-tier-badge';
+        badge.textContent = unlocked ? (isl.mastered ? '★ MASTERED' : 'OPEN') : '🔒 LOCKED';
+        head.append(title, badge);
+
+        const desc = document.createElement('div'); desc.className = 'agr-tier-desc';
+        desc.textContent = `🛖 ${c.machine} (Lv.${hutLv}/5) · Cycle: ${effSec.toFixed(1)}s · Harvested: ${agrarianState.cropHarvested[c.id] || 0}`;
+
+        const acts = document.createElement('div'); acts.className = 'agr-village-acts';
+        if (unlocked) {
+          const btnJump = document.createElement('button');
+          btnJump.type = 'button'; btnJump.className = 'hud-btn';
+          btnJump.textContent = '🧭 Jump';
+          btnJump.addEventListener('click', () => {
+            if (mech.active) ejectActiveVehicle();
+            player.pos.set(isl.cx, 0, isl.cz + 3);
+            player.char.root.position.copy(player.pos);
+            state.curIslandId = isl.id;
+            agrBackdrop.classList.remove('open');
+            updateHUD(); updateGoal();
+          });
+          acts.appendChild(btnJump);
+
+          const btnUpg = document.createElement('button');
+          btnUpg.type = 'button'; btnUpg.className = 'hud-btn accent';
+          if (hutLv >= 5) {
+            btnUpg.textContent = '✓ Hut Max';
+            btnUpg.disabled = true;
+          } else {
+            btnUpg.textContent = `🛖 Lv.${hutLv + 1} ($${upgCost.toLocaleString()})`;
+            btnUpg.disabled = state.cash < upgCost;
+            btnUpg.addEventListener('click', () => {
+              if (state.cash < upgCost) return;
+              state.cash -= upgCost;
+              agrarianState.hutLevels[c.islandId] = hutLv + 1;
+              sfxBridgeOpen();
+              saveAgrarianState();
+              refreshAgrarianClassVisuals();
+              updateHUD();
+              renderAgrarianModal();
+            });
+          }
+          acts.appendChild(btnUpg);
+        }
+        card.append(head, desc, acts);
+        vGrid.appendChild(card);
+      });
+    }
+  }
+
+  if (btnAgrarian && agrBackdrop) {
+    btnAgrarian.addEventListener('click', () => {
+      agrBackdrop.classList.add('open');
+      renderAgrarianModal();
+    });
+  }
+  if (btnCloseAgrarian && agrBackdrop) {
+    btnCloseAgrarian.addEventListener('click', () => agrBackdrop.classList.remove('open'));
+  }
+  if (agrBackdrop) {
+    agrBackdrop.addEventListener('click', (e) => { if (e.target === agrBackdrop) agrBackdrop.classList.remove('open'); });
+  }
+  if (btnAgrSwitchHero && agrBackdrop) {
+    btnAgrSwitchHero.addEventListener('click', () => {
+      agrBackdrop.classList.remove('open');
+      const cp = document.getElementById('btn-char-pick');
+      if (cp) cp.click();
+    });
+  }
+  if (tabAgrPlow) tabAgrPlow.addEventListener('click', () => setAgrarianTab('plow'));
+  if (tabAgrHerd) tabAgrHerd.addEventListener('click', () => setAgrarianTab('herd'));
+  if (tabAgrVillages) tabAgrVillages.addEventListener('click', () => setAgrarianTab('villages'));
+
+  buildAgrarianEraWorld();
 
     window._bitFactoryReady = true;
 })();
