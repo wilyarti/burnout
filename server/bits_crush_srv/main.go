@@ -78,6 +78,7 @@ func main() {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/health", srv.handleHealth)
+	mux.HandleFunc("POST /api/sentry-tunnel", srv.handleSentryTunnel)
 
 	// ch-authd BFF authentication (zero duplicate accounts; uses radio.dingbat.app's C authd)
 	mux.HandleFunc("POST /api/auth/register", srv.handleAuthRegister)
