@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.518">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.521">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
   <script defer src="sentry_reporter.js?v=20261231.520"></script>
-  <script defer src="bit_factory.js?v=20261231.519"></script>
+  <script defer src="bit_factory.js?v=20261231.521"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -67,18 +67,20 @@
         </div>
         <div id="combo-pill">FEVER ×1.0</div>
       </div>
-    </div>
 
-    <div id="sector-down-banner" class="sector-down-banner" hidden>
-      <span id="sector-down-text">🚨 SECTOR 0x00 SEGFAULT! Machine failed — all 8 parts offline!</span>
-      <button id="btn-sector-jump-fault" class="hud-btn wipe-btn" type="button">⚡ Jump &amp; Fix</button>
+      <div id="hud-alerts" class="hud-alerts">
+        <div id="sector-down-banner" class="sector-down-banner" hidden>
+          <span id="sector-down-text">🚨 SECTOR 0x00 SEGFAULT! Machine failed — all 8 parts offline!</span>
+          <button id="btn-sector-jump-fault" class="hud-btn wipe-btn" type="button">⚡ Jump &amp; Fix</button>
+        </div>
+        <div id="mole-banner" class="mole-banner" hidden>
+          <span id="mole-banner-text">🕵️ Covert Offer Available</span>
+          <button id="btn-mole-banner-open" class="hud-btn mole-open-btn" type="button">Open Ops</button>
+        </div>
+      </div>
     </div>
 
     <div id="hint-pill">Drag anywhere or use WASD to run</div>
-    <div id="mole-banner" class="mole-banner" hidden>
-      <span id="mole-banner-text">🕵️ Covert Offer Available</span>
-      <button id="btn-mole-banner-open" class="hud-btn mole-open-btn" type="button">Open Ops</button>
-    </div>
     <button id="btn-mole-sabotage" class="mole-action-btn" type="button" hidden>🕵️ SABOTAGE [X]</button>
     <button id="btn-repair-fault" class="repair-action-btn" type="button" hidden>🔧 LOGIC REPAIR [R]</button>
     <div id="drone-penalty-bar" class="drone-penalty-bar" hidden>
