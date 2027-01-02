@@ -17156,7 +17156,9 @@
     } catch (_) {}
   }
 
+  var salvageReady = true;
   function getSalvageBonuses() {
+    if (!salvageReady) return { speedMult: 1, cashMult: 1, xpMult: 1 };
     let speedMult = 1, cashMult = 1, xpMult = 1;
     SALVAGE_BLUEPRINTS.forEach((bp) => {
       if (salvageState.deployed[bp.id] && bp.perk) {
@@ -18053,6 +18055,7 @@
     return { group: g, plinth, lantern };
   }
 
+  var agrarianReady = false;
   const agrarianVillages = [];
 
   function buildAgrarianEraWorld() {
@@ -18197,10 +18200,12 @@
       });
     });
 
+    agrarianReady = true;
     refreshAgrarianClassVisuals();
   }
 
   function refreshAgrarianClassVisuals() {
+    if (!agrarianReady) return;
     const route = getActiveAgrarianRoute();
     const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
     const herd = agrarianState.herdTier >= 0 ? route.husbandry[agrarianState.herdTier] : null;
@@ -18271,7 +18276,7 @@
   }
 
   function updateAgrarianEra(dt) {
-    if (agrarianVillages.length === 0) return;
+    if (!agrarianReady || agrarianVillages.length === 0) return;
     const route = getActiveAgrarianRoute();
     const tier = route.tiers[agrarianState.plowTier] || route.tiers[0];
 
