@@ -1622,7 +1622,7 @@ html, body {
 }
 
 /* =========================================================================
-   CONTIGUOUS MEMORY SECTORS (8x8), BLACKOUT ALARM & MINECRAFT x WESNOTH SLOP TREE
+   CONTIGUOUS MEMORY SECTORS (8x8), BLACKOUT ALARM & 4-CLASS SKILL TREES
    ========================================================================= */
 .hud-btn.sector-btn {
   border-color: rgba(56, 189, 248, 0.7);
@@ -1741,7 +1741,7 @@ html, body {
 .sector-part-chip.is-done { color: #bbf7d0; border-color: rgba(34, 197, 94, 0.65); background: rgba(6, 78, 59, 0.85); }
 .sector-part-chip.is-fault { color: #fff; border-color: #f87171; background: rgba(185, 28, 28, 0.95); }
 
-/* Minecraft x Battle for Wesnoth Slop Skill Tree */
+/* 4-Class Skill Trees */
 .slop-modal-card {
   max-width: 860px;
   width: 96vw;
@@ -1789,10 +1789,10 @@ html, body {
 .slop-xp-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .slop-mine-btn { border-color: #a8a29e; background: #292524; color: #e7e5e4; }
 .slop-bonuses-summary { font-size: 11px; color: #cbd5e1; font-weight: 700; }
-.slop-tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+.slop-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .slop-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(245px, 1fr)); gap: 10px; }
 .slop-body[hidden] { display: none; }
-.wesnoth-branch {
+.skill-branch {
   background: rgba(24, 24, 27, 0.9);
   border: 1.5px solid rgba(148, 163, 184, 0.3);
   border-radius: 10px;
@@ -1801,8 +1801,8 @@ html, body {
   flex-direction: column;
   gap: 6px;
 }
-.wesnoth-branch-head { font-size: 12.5px; font-weight: 900; color: #fde68a; }
-.wesnoth-hex-node {
+.skill-branch-head { font-size: 12.5px; font-weight: 900; color: #fde68a; }
+.skill-hex-node {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -1811,16 +1811,16 @@ html, body {
   background: rgba(30, 41, 59, 0.78);
   border: 1.5px solid rgba(100, 116, 139, 0.4);
 }
-.wesnoth-hex-node.is-owned {
+.skill-hex-node.is-owned {
   background: rgba(20, 83, 45, 0.75);
   border-color: #4ade80;
 }
-.wesnoth-hex-node.is-next {
+.skill-hex-node.is-next {
   border-color: #fbbf24;
   background: rgba(66, 32, 6, 0.75);
 }
-.wesnoth-node-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: #f8fafc; }
-.wesnoth-node-sub { font-size: 10.5px; color: #cbd5e1; }
+.skill-node-top { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; color: #f8fafc; }
+.skill-node-sub { font-size: 10.5px; color: #cbd5e1; }
 .mc-ench-card {
   background: rgba(30, 20, 56, 0.9);
   border: 1.5px solid rgba(168, 85, 247, 0.5);
@@ -2366,3 +2366,50 @@ html, body {
   .salvage-wreck-grid { grid-template-columns: repeat(2, 1fr); }
   .salvage-bench-layout { grid-template-columns: 1fr; }
 }
+
+/* === Fixed 3D Hero Studio Layout (no grid overlap) === */
+.slop-modal-card {
+  max-width: 960px;
+  width: 96vw;
+}
+.slop-chars-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.slop-chars-layout[hidden] {
+  display: none;
+}
+.char-stage-wrap {
+  display: grid;
+  grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  width: 100%;
+  margin-bottom: 0;
+}
+.char-custom-head {
+  flex-wrap: wrap;
+}
+.char-class-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+.skill-tree-banner {
+  grid-column: 1 / -1;
+  background: rgba(30, 41, 59, 0.85);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.skill-tree-banner strong { color: #fde68a; }
