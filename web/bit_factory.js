@@ -15481,7 +15481,7 @@
 
   /* =========================================================================
      CONTIGUOUS 8x8 MEMORY SECTORS, 8-PART SECTOR WIDGETS, CASCADE BLACKOUTS
-     & MINECRAFT x BATTLE FOR WESNOTH GRINDY SLOP SKILL TREE
+     & 4-CLASS SKILL TREES (HIGH FANTASY, MAGIC, ROBOTS, CRO-MAGNON)
      ========================================================================= */
   const SLOP_TREE_KEY = 'bit_factory_slop_tree_v1';
   const SECTOR_WIDGET_KEY = 'bit_factory_sector_widgets_v1';
@@ -15841,57 +15841,171 @@
   }
 
   // =========================================================================
-  // MINECRAFT x BATTLE FOR WESNOTH GRINDY SLOP SKILL TREE
+  // 4-CLASS SKILL TREES: HIGH FANTASY, MAGIC, ROBOTS & CRO-MAGNON
   // =========================================================================
-  const WESNOTH_TOD = [
-    { name: '🌅 DAWN',         align: 'Neutral', desc: 'Neutral +10%' },
-    { name: '☀️ MORNING',      align: 'Lawful',  desc: 'Lawful +15% · Chaotic -10%' },
-    { name: '🌤️ AFTERNOON',    align: 'Lawful',  desc: 'Lawful +15% · Chaotic -10%' },
-    { name: '🌇 DUSK',         align: 'Neutral', desc: 'Neutral +10%' },
-    { name: '🌙 FIRST WATCH',  align: 'Chaotic', desc: 'Chaotic +15% · Lawful -10%' },
-    { name: '🌑 SECOND WATCH', align: 'Chaotic', desc: 'Chaotic +15% · Lawful -10%' },
+  const SHIFT_CYCLE = [
+    { name: '🌅 DAWN SHIFT',       focus: 'fantasy', desc: 'High Fantasy Fault-Fix +15%' },
+    { name: '☀️ MORNING SHIFT',    focus: 'robot',   desc: 'Robot Mechatronics +15%' },
+    { name: '🌤️ AFTERNOON SHIFT',  focus: 'cromag',  desc: 'Cro-Magnon Tools +15%' },
+    { name: '🌇 DUSK SHIFT',       focus: 'magic',   desc: 'Wizard Compilers +15%' },
+    { name: '🌙 NIGHT SHIFT',      focus: 'magic',   desc: 'Wizard Compilers +15%' },
+    { name: '🌑 GRAVEYARD SHIFT',  focus: 'fantasy', desc: 'High Fantasy Fault-Fix +15%' },
   ];
 
-  const WESNOTH_BRANCHES = [
-    {
-      id: 'loyalist', name: '🛡️ Loyalist Redstone Guard (Lawful)', align: 'Lawful',
-      tiers: [
-        { name: 'Bit Peasant',            mcTier: 'Wood',      reqLv: 1,  cost: 0,       bonus: 'Base Speed ×1.00' },
-        { name: 'Redstone Spearman',      mcTier: 'Stone',     reqLv: 3,  cost: 2500,    bonus: '+15% Machine Speed' },
-        { name: 'Iron Piston Pikeman',    mcTier: 'Iron',      reqLv: 8,  cost: 35000,   bonus: '+35% Machine Speed' },
-        { name: 'Diamond Halberdier',     mcTier: 'Diamond',   reqLv: 16, cost: 450000,  bonus: '+70% Machine Speed' },
-        { name: 'Netherite Grand Marshal',mcTier: 'Netherite', reqLv: 28, cost: 6500000, bonus: '+140% Machine Speed' },
+  const SKILL_TREES = {
+    fantasy: {
+      id: 'fantasy',
+      title: '🧝 High Fantasy Tree — Logic Fault Specialists',
+      subtitle: 'Elves, Orcs, Trolls & Dwarves excel at hunting down and fixing logic faults & sector blackouts.',
+      branches: [
+        {
+          id: 'elves', name: '🧝 High-Elf Circuit Wardens',
+          tiers: [
+            { name: 'Elven Spark-Scout',     rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Fault Resist ×1.00' },
+            { name: 'Silver-Gate Ranger',    rank: 'Tier II',  reqLv: 3,  cost: 2400,    bonus: '+20% Logic Fault Resist' },
+            { name: 'Starlight Debugger',    rank: 'Tier III', reqLv: 8,  cost: 32000,   bonus: '+45% Logic Fault Resist' },
+            { name: 'High-Elf Logic Lord',   rank: 'Tier IV',  reqLv: 16, cost: 420000,  bonus: '+85% Logic Fault Resist' },
+            { name: 'Immortal Fault-Seer',   rank: 'Tier V',   reqLv: 28, cost: 6000000, bonus: '+160% Logic Fault Resist' },
+          ],
+        },
+        {
+          id: 'orcs', name: '🧌 Orc & Troll Wire-Breakers',
+          tiers: [
+            { name: 'Goblin Fuse-Sniffer',   rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Surge Shield ×1.00' },
+            { name: 'Orc Iron-Patcher',      rank: 'Tier II',  reqLv: 4,  cost: 3500,    bonus: '+18% Fault Resist & +8% Speed' },
+            { name: 'Bridge-Troll Grounder', rank: 'Tier III', reqLv: 10, cost: 48000,   bonus: '+40% Fault Resist & +18% Speed' },
+            { name: 'War-Troll Breaker',     rank: 'Tier IV',  reqLv: 18, cost: 620000,  bonus: '+75% Fault Resist & +32% Speed' },
+            { name: 'Mountain-King Bulwark', rank: 'Tier V',   reqLv: 30, cost: 8200000, bonus: '+140% Fault Resist & +55% Speed' },
+          ],
+        },
+        {
+          id: 'dwarves', name: '🪓 Deep-Mountain Dwarves',
+          tiers: [
+            { name: 'Delve Wire-Tinker',     rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Forge Cash ×1.00' },
+            { name: 'Bronze-Rune Smith',     rank: 'Tier II',  reqLv: 5,  cost: 5200,    bonus: '+15% Fault Resist & +20% Cash' },
+            { name: 'Anvil Gatekeeper',      rank: 'Tier III', reqLv: 12, cost: 72000,   bonus: '+35% Fault Resist & +50% Cash' },
+            { name: 'Mithril Forgemaster',   rank: 'Tier IV',  reqLv: 22, cost: 920000,  bonus: '+65% Fault Resist & +95% Cash' },
+            { name: 'Runelord Architect',    rank: 'Tier V',   reqLv: 34, cost: 12000000,bonus: '+120% Fault Resist & +180% Cash' },
+          ],
+        },
       ],
     },
-    {
-      id: 'mage', name: '🔮 Alduin-Slop Enchanters (Neutral)', align: 'Neutral',
-      tiers: [
-        { name: 'Apprentice Scribe',      mcTier: 'Wood',      reqLv: 1,  cost: 0,       bonus: 'Base XP ×1.00' },
-        { name: 'Lapis Mage',             mcTier: 'Stone',     reqLv: 4,  cost: 4000,    bonus: '+25% XP & -15% Faults' },
-        { name: 'Redstone Arch-Mage',     mcTier: 'Iron',      reqLv: 10, cost: 55000,   bonus: '+60% XP & -30% Faults' },
-        { name: 'Great Enchanter',        mcTier: 'Diamond',   reqLv: 19, cost: 720000,  bonus: '+110% XP & -50% Faults' },
-        { name: 'Bedrock Elder Mage',     mcTier: 'Bedrock',   reqLv: 32, cost: 9800000, bonus: '+200% XP & -70% Faults' },
+    magic: {
+      id: 'magic',
+      title: '🧙 Magic Tree — Software & Compiler Wizards',
+      subtitle: 'Wizards, Rune Scribes & Arcane Compilers turbocharge software XP, optimization passes & code mastery.',
+      branches: [
+        {
+          id: 'compilers', name: '📜 Compiler Wizards',
+          tiers: [
+            { name: 'Hedge Byte-Scribe',     rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Compiler XP ×1.00' },
+            { name: 'Bytecode Mage',         rank: 'Tier II',  reqLv: 3,  cost: 2800,    bonus: '+25% Software & Compiler XP' },
+            { name: 'Optimizer Sage',        rank: 'Tier III', reqLv: 9,  cost: 42000,   bonus: '+65% Software & Compiler XP' },
+            { name: 'Arch-Wizard of IR',     rank: 'Tier IV',  reqLv: 18, cost: 580000,  bonus: '+120% Software & Compiler XP' },
+            { name: 'Grand Astral Compiler', rank: 'Tier V',   reqLv: 30, cost: 8500000, bonus: '+220% Software & Compiler XP' },
+          ],
+        },
+        {
+          id: 'kernel_mages', name: '🔮 Kernel Enchanters',
+          tiers: [
+            { name: 'Rune Novice',           rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Kernel Sync ×1.00' },
+            { name: 'Pointer Sorcerer',      rank: 'Tier II',  reqLv: 5,  cost: 4800,    bonus: '+20% XP & +12% Speed' },
+            { name: 'Stack Alchemist',       rank: 'Tier III', reqLv: 11, cost: 68000,   bonus: '+50% XP & +28% Speed' },
+            { name: 'Void-Pointer Warlock',  rank: 'Tier IV',  reqLv: 20, cost: 840000,  bonus: '+95% XP & +55% Speed' },
+            { name: 'Arcane OS Sovereign',   rank: 'Tier V',   reqLv: 32, cost: 11500000,bonus: '+175% XP & +110% Speed' },
+          ],
+        },
+      ],
+      spells: [
+        { id: 'efficiency', name: '⚡ JIT Overclock',     max: 10, baseLv: 2, baseCost: 1200, desc: '+10% machine & pipeline speed per rank.' },
+        { id: 'unbreaking', name: '🛡️ Bounds Check Ward', max: 10, baseLv: 2, baseCost: 1500, desc: '+12% fault & blackout resistance per rank.' },
+        { id: 'fortune',    name: '💎 Zero-Copy Cache',   max: 10, baseLv: 3, baseCost: 2200, desc: '+15% widget & shipping cash per rank.' },
+        { id: 'mending',    name: '✨ Hot-Patch Spell',   max: 10, baseLv: 3, baseCost: 1800, desc: '+18% repair bonus per rank.' },
+        { id: 'looting',    name: '🟢 Tail-Call Mastery', max: 10, baseLv: 2, baseCost: 1400, desc: '+16% XP from every factory action per rank.' },
+        { id: 'swift',      name: '🥾 Branch Predictor',  max: 10, baseLv: 4, baseCost: 2500, desc: '+6% hero movement speed per rank.' },
       ],
     },
-    {
-      id: 'dwarf', name: '⛏️ Dwarvish Cobble Miners (Chaotic)', align: 'Chaotic',
-      tiers: [
-        { name: 'Cobble Miner',           mcTier: 'Wood',      reqLv: 1,  cost: 0,       bonus: 'Base Cash ×1.00' },
-        { name: 'Dwarvish Thunderguard',  mcTier: 'Stone',     reqLv: 5,  cost: 6000,    bonus: '+25% Widget & Ship Cash' },
-        { name: 'Obsidian Steelclad',     mcTier: 'Iron',      reqLv: 12, cost: 85000,   bonus: '+65% Widget & Ship Cash' },
-        { name: 'Netherite Runemaster',   mcTier: 'Diamond',   reqLv: 22, cost: 1100000, bonus: '+130% Widget & Ship Cash' },
-        { name: 'Slop-Lord Titan',        mcTier: 'Bedrock',   reqLv: 36, cost: 15000000,bonus: '+260% Widget & Ship Cash' },
+    robot: {
+      id: 'robot',
+      title: '🤖 Robot Tree — Mechatronics Engineers',
+      subtitle: 'Tracked compactors, dome-droids & blocky voxel-bots dominate motors, conveyors, lasers & air rams.',
+      branches: [
+        {
+          id: 'compactor', name: '📦 Compactor Track-Bots',
+          tiers: [
+            { name: 'Scrap Cube-Bot',        rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Mechatronics ×1.00' },
+            { name: 'Treaded Hauler',        rank: 'Tier II',  reqLv: 3,  cost: 2500,    bonus: '+18% Machine & Belt Speed' },
+            { name: 'Hydraulic Compactor',   rank: 'Tier III', reqLv: 8,  cost: 36000,   bonus: '+42% Machine & Belt Speed' },
+            { name: 'Heavy Track-Unit',      rank: 'Tier IV',  reqLv: 16, cost: 460000,  bonus: '+80% Machine & Belt Speed' },
+            { name: 'Orbital Salvage Titan', rank: 'Tier V',   reqLv: 28, cost: 6800000, bonus: '+150% Machine & Belt Speed' },
+          ],
+        },
+        {
+          id: 'astromech', name: '🛸 Astromech Dome-Droids',
+          tiers: [
+            { name: 'Beep-Boop Utility',     rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Servo Sync ×1.00' },
+            { name: 'Dome Repair-Droid',     rank: 'Tier II',  reqLv: 4,  cost: 3800,    bonus: '+14% Speed & +15% Fault Resist' },
+            { name: 'Servo Astromech',       rank: 'Tier III', reqLv: 10, cost: 52000,   bonus: '+34% Speed & +35% Fault Resist' },
+            { name: '3-Phase Gyro-Droid',    rank: 'Tier IV',  reqLv: 19, cost: 680000,  bonus: '+68% Speed & +65% Fault Resist' },
+            { name: 'Encoded Apex Droid',    rank: 'Tier V',   reqLv: 31, cost: 9200000, bonus: '+130% Speed & +120% Fault Resist' },
+          ],
+        },
+        {
+          id: 'voxelbot', name: '🧱 Blocky Voxel-Bots',
+          tiers: [
+            { name: 'Cube-Frame Worker',     rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Assembly ×1.00' },
+            { name: 'Block-Builder Bot',     rank: 'Tier II',  reqLv: 5,  cost: 5000,    bonus: '+15% Speed & +20% Cash' },
+            { name: 'Modular Piston-Unit',   rank: 'Tier III', reqLv: 12, cost: 75000,   bonus: '+36% Speed & +50% Cash' },
+            { name: 'Diamond-Core Chassis',  rank: 'Tier IV',  reqLv: 21, cost: 960000,  bonus: '+70% Speed & +95% Cash' },
+            { name: 'Quantum Mecha-Frame',   rank: 'Tier V',   reqLv: 34, cost: 13500000,bonus: '+135% Speed & +180% Cash' },
+          ],
+        },
       ],
     },
-  ];
+    cromag: {
+      id: 'cromag',
+      title: '🦴 Cro-Magnon Tree — Primal Tool Masters',
+      subtitle: 'Flint knappers, bone smiths & hearth pioneers master hand tools, heavy hauling & raw resource yield.',
+      branches: [
+        {
+          id: 'knapper', name: '🪨 Flint & Chisel Knappers',
+          tiers: [
+            { name: 'Flint Chipper',         rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Tool Yield ×1.00' },
+            { name: 'Bone-Needle Maker',     rank: 'Tier II',  reqLv: 3,  cost: 2400,    bonus: '+25% Cash & +5% Walk Speed' },
+            { name: 'Obsidian Carver',       rank: 'Tier III', reqLv: 9,  cost: 38000,   bonus: '+60% Cash & +10% Walk Speed' },
+            { name: 'Master Tool-Knapper',   rank: 'Tier IV',  reqLv: 17, cost: 520000,  bonus: '+115% Cash & +16% Walk Speed' },
+            { name: 'Apex Primal Artisan',   rank: 'Tier V',   reqLv: 29, cost: 7600000, bonus: '+210% Cash & +24% Walk Speed' },
+          ],
+        },
+        {
+          id: 'mammoth', name: '🔨 Mammoth-Bone Smiths',
+          tiers: [
+            { name: 'Club Swinger',          rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Lever Force ×1.00' },
+            { name: 'Stone-Axe Tinker',      rank: 'Tier II',  reqLv: 5,  cost: 4600,    bonus: '+20% Cash & +12% Machine Speed' },
+            { name: 'Antler-Lever Engineer', rank: 'Tier III', reqLv: 11, cost: 64000,   bonus: '+50% Cash & +28% Machine Speed' },
+            { name: 'Mammoth-Rib Crane',     rank: 'Tier IV',  reqLv: 20, cost: 820000,  bonus: '+95% Cash & +55% Machine Speed' },
+            { name: 'Paleolithic Forgemaster',rank:'Tier V',   reqLv: 33, cost: 11800000,bonus: '+180% Cash & +105% Machine Speed' },
+          ],
+        },
+        {
+          id: 'hearth', name: '🔥 Hearth-Fire Pioneers',
+          tiers: [
+            { name: 'Spark Striker',         rank: 'Tier I',   reqLv: 1,  cost: 0,       bonus: 'Base Craft XP ×1.00' },
+            { name: 'Ember Keeper',          rank: 'Tier II',  reqLv: 4,  cost: 3600,    bonus: '+18% XP & +6% Walk Speed' },
+            { name: 'Kiln-Clay Smelter',     rank: 'Tier III', reqLv: 10, cost: 50000,   bonus: '+45% XP & +12% Walk Speed' },
+            { name: 'Bronze-Age Trailblazer',rank: 'Tier IV',  reqLv: 19, cost: 660000,  bonus: '+88% XP & +18% Walk Speed' },
+            { name: 'Dawn-of-Tools Legend',  rank: 'Tier V',   reqLv: 32, cost: 9400000, bonus: '+165% XP & +25% Walk Speed' },
+          ],
+        },
+      ],
+    },
+  };
 
-  const MC_ENCHANTS = [
-    { id: 'efficiency', name: '⚡ Efficiency',  max: 10, baseLv: 2, baseCost: 1200, desc: '+10% machine processing speed per rank.' },
-    { id: 'unbreaking', name: '🛡️ Unbreaking',  max: 10, baseLv: 2, baseCost: 1500, desc: '+12% clog & sector-blackout resistance per rank.' },
-    { id: 'fortune',    name: '💎 Fortune',     max: 10, baseLv: 3, baseCost: 2200, desc: '+15% Sector Widget & shipping cash per rank.' },
-    { id: 'mending',    name: '✨ Mending',     max: 10, baseLv: 3, baseCost: 1800, desc: '+18% repair speed & repair bonus per rank.' },
-    { id: 'looting',    name: '🟢 Looting XP',  max: 10, baseLv: 2, baseCost: 1400, desc: '+16% Slop XP Orbs from every action per rank.' },
-    { id: 'swift',      name: '🥾 Swift Sneak', max: 10, baseLv: 4, baseCost: 2500, desc: '+6% movement speed per rank (applied live).' },
+  const ALL_SKILL_BRANCHES = [
+    ...SKILL_TREES.fantasy.branches,
+    ...SKILL_TREES.magic.branches,
+    ...SKILL_TREES.robot.branches,
+    ...SKILL_TREES.cromag.branches,
   ];
 
   const slopState = {
@@ -15899,7 +16013,12 @@
     level: 1,
     todIdx: 1,
     todTimer: 0,
-    branches: { loyalist: 0, mage: 0, dwarf: 0 },
+    branches: {
+      elves: 0, orcs: 0, dwarves: 0,
+      compilers: 0, kernel_mages: 0,
+      compactor: 0, astromech: 0, voxelbot: 0,
+      knapper: 0, mammoth: 0, hearth: 0,
+    },
     enchants: { efficiency: 0, unbreaking: 0, fortune: 0, mending: 0, looting: 0, swift: 0 },
   };
 
@@ -15910,7 +16029,13 @@
       if (parsed) {
         slopState.xp = Number(parsed.xp) || 0;
         slopState.level = Math.max(1, Number(parsed.level) || 1);
-        if (parsed.branches) Object.assign(slopState.branches, parsed.branches);
+        if (parsed.branches) {
+          // Migrate legacy branch keys cleanly if present
+          if (parsed.branches.loyalist && !parsed.branches.compactor) parsed.branches.compactor = parsed.branches.loyalist;
+          if (parsed.branches.mage && !parsed.branches.compilers) parsed.branches.compilers = parsed.branches.mage;
+          if (parsed.branches.dwarf && !parsed.branches.dwarves) parsed.branches.dwarves = parsed.branches.dwarf;
+          Object.assign(slopState.branches, parsed.branches);
+        }
         if (parsed.enchants) Object.assign(slopState.enchants, parsed.enchants);
       }
     }
@@ -15921,34 +16046,57 @@
     try { localStorage.setItem(SLOP_TREE_KEY, JSON.stringify(slopState)); } catch (_) {}
   }
 
-  // Deliberately steep Minecraft x Wesnoth exponential XP grind curve
   function xpForSlopLevel(lv) {
     return Math.round(80 * Math.pow(Math.max(1, lv), 2.45));
   }
 
   function getSlopBonuses() {
-    const tod = WESNOTH_TOD[slopState.todIdx] || WESNOTH_TOD[1];
-    const loyTier = slopState.branches.loyalist || 0;
-    const mageTier = slopState.branches.mage || 0;
-    const dwarfTier = slopState.branches.dwarf || 0;
-    const todLoy = tod.align === 'Lawful' ? 1.15 : tod.align === 'Chaotic' ? 0.90 : 1.0;
-    const todDwarf = tod.align === 'Chaotic' ? 1.15 : tod.align === 'Lawful' ? 0.90 : 1.0;
-    const todMage = tod.align === 'Neutral' ? 1.10 : 1.0;
+    const tod = SHIFT_CYCLE[slopState.todIdx] || SHIFT_CYCLE[1];
+    const b = slopState.branches;
+    const tVal = (arr, k) => arr[b[k] || 0] || 1.0;
 
-    const loySpeed = [1.0, 1.15, 1.35, 1.70, 2.40][loyTier] || 1.0;
-    const mageXp   = [1.0, 1.25, 1.60, 2.10, 3.00][mageTier] || 1.0;
-    const mageRes  = [1.0, 1.18, 1.43, 2.00, 3.30][mageTier] || 1.0;
-    const dwarfCash= [1.0, 1.25, 1.65, 2.30, 3.60][dwarfTier] || 1.0;
+    // 1. High Fantasy -> Fault Resist
+    const fantasyRes = tVal([1, 1.20, 1.45, 1.85, 2.60], 'elves')
+      * tVal([1, 1.18, 1.40, 1.75, 2.40], 'orcs')
+      * tVal([1, 1.15, 1.35, 1.65, 2.20], 'dwarves')
+      * (tod.focus === 'fantasy' ? 1.15 : 1.0);
+
+    // 2. Magic (Wizards) -> Software & Compilers (XP + spell boosts)
+    const magicXp = tVal([1, 1.25, 1.65, 2.20, 3.20], 'compilers')
+      * tVal([1, 1.20, 1.50, 1.95, 2.75], 'kernel_mages')
+      * (tod.focus === 'magic' ? 1.15 : 1.0);
+
+    // 3. Robots -> Mechatronics (Machine & Belt Speed)
+    const robotSpeed = tVal([1, 1.18, 1.42, 1.80, 2.50], 'compactor')
+      * tVal([1, 1.14, 1.34, 1.68, 2.30], 'astromech')
+      * tVal([1, 1.15, 1.36, 1.70, 2.35], 'voxelbot')
+      * (tod.focus === 'robot' ? 1.15 : 1.0);
+
+    // 4. Cro-Magnon -> Tool Mastery (Cash + Walk Speed)
+    const cromagCash = tVal([1, 1.25, 1.60, 2.15, 3.10], 'knapper')
+      * tVal([1, 1.20, 1.50, 1.95, 2.80], 'mammoth')
+      * (tod.focus === 'cromag' ? 1.15 : 1.0);
+    const cromagWalk = tVal([1, 1.05, 1.10, 1.16, 1.24], 'knapper')
+      * tVal([1, 1.06, 1.12, 1.18, 1.25], 'hearth');
+
+    // Cross-branch secondary perks
+    const extraSpeed = tVal([1, 1.08, 1.18, 1.32, 1.55], 'orcs')
+      * tVal([1, 1.12, 1.28, 1.55, 2.10], 'kernel_mages')
+      * tVal([1, 1.12, 1.28, 1.55, 2.05], 'mammoth');
+    const extraCash = tVal([1, 1.20, 1.50, 1.95, 2.80], 'dwarves')
+      * tVal([1, 1.20, 1.50, 1.95, 2.80], 'voxelbot');
+    const extraRes = tVal([1, 1.15, 1.35, 1.65, 2.20], 'astromech');
+    const extraXp = tVal([1, 1.18, 1.45, 1.88, 2.65], 'hearth');
 
     const ch = (typeof getActiveCharacterDef === 'function') ? getActiveCharacterDef() : null;
     const cp = (ch && ch.perk) ? ch.perk : {};
     const sb = (typeof getSalvageBonuses === 'function') ? getSalvageBonuses() : { speedMult: 1, cashMult: 1, xpMult: 1 };
     return {
-      speedMult:   loySpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * todLoy * (cp.speedMult || 1) * (sb.speedMult || 1),
-      faultResist: mageRes  * (1 + (slopState.enchants.unbreaking || 0) * 0.12) * (cp.faultResist || 1),
-      cashMult:    dwarfCash* (1 + (slopState.enchants.fortune    || 0) * 0.15) * todDwarf * (cp.cashMult || 1) * (sb.cashMult || 1),
-      xpMult:      mageXp   * (1 + (slopState.enchants.looting    || 0) * 0.16) * todMage * (cp.xpMult || 1) * (sb.xpMult || 1),
-      walkMult:    (1 + (slopState.enchants.swift || 0) * 0.06) * (cp.walkMult || 1),
+      speedMult:   robotSpeed * extraSpeed * (1 + (slopState.enchants.efficiency || 0) * 0.10) * (cp.speedMult || 1) * (sb.speedMult || 1),
+      faultResist: fantasyRes * extraRes * (1 + (slopState.enchants.unbreaking || 0) * 0.12) * (cp.faultResist || 1),
+      cashMult:    cromagCash * extraCash * (1 + (slopState.enchants.fortune || 0) * 0.15) * (cp.cashMult || 1) * (sb.cashMult || 1),
+      xpMult:      magicXp * extraXp * (1 + (slopState.enchants.looting || 0) * 0.16) * (cp.xpMult || 1) * (sb.xpMult || 1),
+      walkMult:    cromagWalk * (1 + (slopState.enchants.swift || 0) * 0.06) * (cp.walkMult || 1),
     };
   }
 
@@ -15964,7 +16112,7 @@
     if (leveled) {
       sfxUnlock();
       const curIsl = ISLANDS[state.curIslandId] || ISLANDS[0];
-      spawnFloatText(new THREE.Vector3(curIsl.cx, (curIsl.y || 0) + 3.6, curIsl.cz), `⚔️ SLOP LEVEL UP! LVL ${slopState.level}!`, '#84cc16');
+      spawnFloatText(new THREE.Vector3(curIsl.cx, (curIsl.y || 0) + 3.6, curIsl.cz), `⚔️ SKILL LEVEL UP! LVL ${slopState.level}!`, '#84cc16');
     }
     saveSlopState();
     if (slopBackdrop && slopBackdrop.classList.contains('open')) renderSlopTreeModal();
@@ -15974,7 +16122,7 @@
     slopState.todTimer += dt;
     if (slopState.todTimer >= 45) {
       slopState.todTimer = 0;
-      slopState.todIdx = (slopState.todIdx + 1) % WESNOTH_TOD.length;
+      slopState.todIdx = (slopState.todIdx + 1) % SHIFT_CYCLE.length;
       if (slopBackdrop && slopBackdrop.classList.contains('open')) renderSlopTreeModal();
     }
   }
@@ -15988,93 +16136,97 @@
   const mcXpBarFill = document.getElementById('mc-xp-bar-fill');
   const btnMineCobble = document.getElementById('btn-mine-cobble');
   const slopBonusesSummary = document.getElementById('slop-bonuses-summary');
-  const tabSlopWesnoth = document.getElementById('tab-slop-wesnoth');
-  const tabSlopEnchant = document.getElementById('tab-slop-enchant');
-  const slopWesnothBody = document.getElementById('slop-wesnoth-body');
-  const slopEnchantBody = document.getElementById('slop-enchant-body');
+
+  const tabTreeFantasy = document.getElementById('tab-tree-fantasy');
+  const tabTreeMagic   = document.getElementById('tab-tree-magic');
+  const tabTreeRobot   = document.getElementById('tab-tree-robot');
+  const tabTreeCromag  = document.getElementById('tab-tree-cromag');
+  const tabSlopChars   = document.getElementById('tab-slop-chars');
+
+  const bodyFantasy = document.getElementById('slop-fantasy-body');
+  const bodyMagic   = document.getElementById('slop-magic-body');
+  const bodyRobot   = document.getElementById('slop-robot-body');
+  const bodyCromag  = document.getElementById('slop-cromag-body');
+  const slopCharsBody = document.getElementById('slop-chars-body');
 
   function getHighestUnitTitle() {
     let bestTier = 0;
-    let bestObj = WESNOTH_BRANCHES[0].tiers[0];
-    WESNOTH_BRANCHES.forEach((b) => {
+    let bestObj = ALL_SKILL_BRANCHES[0].tiers[0];
+    ALL_SKILL_BRANCHES.forEach((b) => {
       const t = slopState.branches[b.id] || 0;
       if (t >= bestTier) { bestTier = t; bestObj = b.tiers[t]; }
     });
-    return `Lv.${slopState.level} ${bestObj.name} [${bestObj.mcTier} Tier]`;
+    return `Lv.${slopState.level} ${bestObj.name} [${bestObj.rank}]`;
   }
 
-  function renderSlopTreeModal() {
-    const tod = WESNOTH_TOD[slopState.todIdx] || WESNOTH_TOD[1];
-    const req = xpForSlopLevel(slopState.level);
-    const pct = Math.min(100, Math.round((slopState.xp / Math.max(1, req)) * 100));
-    const b = getSlopBonuses();
-    if (slopTodBadge) slopTodBadge.textContent = `${tod.name} (${tod.desc})`;
-    if (slopUnitTitle) slopUnitTitle.textContent = getHighestUnitTitle();
-    if (slopXpNums) slopXpNums.textContent = `XP: ${slopState.xp.toLocaleString()} / ${req.toLocaleString()} · Level ${slopState.level}`;
-    if (mcXpBarFill) mcXpBarFill.style.width = `${pct}%`;
-    if (slopBonusesSummary) {
-      slopBonusesSummary.textContent = `Speed ×${b.speedMult.toFixed(2)} · Cash ×${b.cashMult.toFixed(2)} · Fault Resist ×${b.faultResist.toFixed(2)} · XP ×${b.xpMult.toFixed(2)}`;
-    }
+  function renderTreeInto(container, treeDef) {
+    if (!container || !treeDef) return;
+    container.replaceChildren();
 
-    if (slopWesnothBody) {
-      slopWesnothBody.replaceChildren();
-      WESNOTH_BRANCHES.forEach((br) => {
-        const col = document.createElement('div');
-        col.className = 'wesnoth-branch';
-        const h = document.createElement('div');
-        h.className = 'wesnoth-branch-head';
-        h.textContent = br.name;
-        col.appendChild(h);
+    const banner = document.createElement('div');
+    banner.className = 'skill-tree-banner';
+    const bTitle = document.createElement('strong');
+    bTitle.textContent = treeDef.title;
+    const bSub = document.createElement('span');
+    bSub.textContent = treeDef.subtitle;
+    banner.append(bTitle, bSub);
+    container.appendChild(banner);
 
-        const ownedTier = slopState.branches[br.id] || 0;
-        br.tiers.forEach((tier, tIdx) => {
-          const node = document.createElement('div');
-          const isOwned = tIdx <= ownedTier;
-          const isNext = tIdx === ownedTier + 1;
-          node.className = 'wesnoth-hex-node' + (isOwned ? ' is-owned' : isNext ? ' is-next' : '');
+    treeDef.branches.forEach((br) => {
+      const col = document.createElement('div');
+      col.className = 'skill-branch';
+      const h = document.createElement('div');
+      h.className = 'skill-branch-head';
+      h.textContent = br.name;
+      col.appendChild(h);
 
-          const top = document.createElement('div');
-          top.className = 'wesnoth-node-top';
-          const nm = document.createElement('span');
-          nm.textContent = `⬡ ${tier.name} [${tier.mcTier}]`;
-          const tag = document.createElement('span');
-          tag.textContent = isOwned ? '✓ ACTIVE' : `Req Lv.${tier.reqLv}`;
-          top.append(nm, tag);
+      const ownedTier = slopState.branches[br.id] || 0;
+      br.tiers.forEach((tier, tIdx) => {
+        const node = document.createElement('div');
+        const isOwned = tIdx <= ownedTier;
+        const isNext = tIdx === ownedTier + 1;
+        node.className = 'skill-hex-node' + (isOwned ? ' is-owned' : isNext ? ' is-next' : '');
 
-          const sub = document.createElement('div');
-          sub.className = 'wesnoth-node-sub';
-          sub.textContent = tier.bonus;
+        const top = document.createElement('div');
+        top.className = 'skill-node-top';
+        const nm = document.createElement('span');
+        nm.textContent = `⬡ ${tier.name} [${tier.rank}]`;
+        const tag = document.createElement('span');
+        tag.textContent = isOwned ? '✓ ACTIVE' : `Req Lv.${tier.reqLv}`;
+        top.append(nm, tag);
 
-          node.append(top, sub);
-          if (isNext) {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'hud-btn shop-btn';
-            const canAfford = slopState.level >= tier.reqLv && state.cash >= tier.cost;
-            btn.textContent = canAfford
-              ? `⚔️ Advance ($${tier.cost.toLocaleString()})`
-              : `Need Lv.${tier.reqLv} & $${tier.cost.toLocaleString()}`;
-            btn.disabled = !canAfford;
-            btn.addEventListener('click', () => {
-              if (slopState.level < tier.reqLv || state.cash < tier.cost) return;
-              state.cash -= tier.cost;
-              slopState.branches[br.id] = tIdx;
-              saveSlopState();
-              updateHUD();
-              sfxUnlock();
-              renderSlopTreeModal();
-            });
-            node.appendChild(btn);
-          }
-          col.appendChild(node);
-        });
-        slopWesnothBody.appendChild(col);
+        const sub = document.createElement('div');
+        sub.className = 'skill-node-sub';
+        sub.textContent = tier.bonus;
+
+        node.append(top, sub);
+        if (isNext) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hud-btn shop-btn';
+          const canAfford = slopState.level >= tier.reqLv && state.cash >= tier.cost;
+          btn.textContent = canAfford
+            ? `⚔️ Advance ($${tier.cost.toLocaleString()})`
+            : `Need Lv.${tier.reqLv} & $${tier.cost.toLocaleString()}`;
+          btn.disabled = !canAfford;
+          btn.addEventListener('click', () => {
+            if (slopState.level < tier.reqLv || state.cash < tier.cost) return;
+            state.cash -= tier.cost;
+            slopState.branches[br.id] = tIdx;
+            saveSlopState();
+            updateHUD();
+            sfxUnlock();
+            renderSlopTreeModal();
+          });
+          node.appendChild(btn);
+        }
+        col.appendChild(node);
       });
-    }
+      container.appendChild(col);
+    });
 
-    if (slopEnchantBody) {
-      slopEnchantBody.replaceChildren();
-      MC_ENCHANTS.forEach((en) => {
+    if (treeDef.spells) {
+      treeDef.spells.forEach((en) => {
         const rank = slopState.enchants[en.id] || 0;
         const card = document.createElement('div');
         card.className = 'mc-ench-card';
@@ -16094,7 +16246,7 @@
           btn.className = 'hud-btn accent';
           const ok = slopState.level >= reqLv && state.cash >= cost;
           btn.textContent = ok
-            ? `📖 Enchant Rank ${rank + 1} ($${cost.toLocaleString()})`
+            ? `✨ Cast Rank ${rank + 1} ($${cost.toLocaleString()})`
             : `Need Lv.${reqLv} & $${cost.toLocaleString()}`;
           btn.disabled = !ok;
           btn.addEventListener('click', () => {
@@ -16109,13 +16261,31 @@
           card.appendChild(btn);
         } else {
           const maxed = document.createElement('div');
-          maxed.className = 'wesnoth-node-sub';
-          maxed.textContent = '★ MAX NETHERITE RANK X';
+          maxed.className = 'skill-node-sub';
+          maxed.textContent = '★ MAX ARCANE RANK X';
           card.appendChild(maxed);
         }
-        slopEnchantBody.appendChild(card);
+        container.appendChild(card);
       });
     }
+  }
+
+  function renderSlopTreeModal() {
+    const tod = SHIFT_CYCLE[slopState.todIdx] || SHIFT_CYCLE[1];
+    const req = xpForSlopLevel(slopState.level);
+    const pct = Math.min(100, Math.round((slopState.xp / Math.max(1, req)) * 100));
+    const b = getSlopBonuses();
+    if (slopTodBadge) slopTodBadge.textContent = `${tod.name} (${tod.desc})`;
+    if (slopUnitTitle) slopUnitTitle.textContent = getHighestUnitTitle();
+    if (slopXpNums) slopXpNums.textContent = `XP: ${slopState.xp.toLocaleString()} / ${req.toLocaleString()} · Level ${slopState.level}`;
+    if (mcXpBarFill) mcXpBarFill.style.width = `${pct}%`;
+    if (slopBonusesSummary) {
+      slopBonusesSummary.textContent = `Speed ×${b.speedMult.toFixed(2)} · Cash ×${b.cashMult.toFixed(2)} · Fault Resist ×${b.faultResist.toFixed(2)} · XP ×${b.xpMult.toFixed(2)}`;
+    }
+    renderTreeInto(bodyFantasy, SKILL_TREES.fantasy);
+    renderTreeInto(bodyMagic,   SKILL_TREES.magic);
+    renderTreeInto(bodyRobot,   SKILL_TREES.robot);
+    renderTreeInto(bodyCromag,  SKILL_TREES.cromag);
   }
 
   if (btnSlopTree && slopBackdrop) {
@@ -16130,77 +16300,91 @@
   if (slopBackdrop) {
     slopBackdrop.addEventListener('click', (e) => { if (e.target === slopBackdrop) slopBackdrop.classList.remove('open'); });
   }
+
   // =========================================================================
-  // PLAYABLE 3D CHARACTER CLASS SHOWCASE & CUSTOMIZER (Persisted in localStorage)
+  // PLAYABLE 3D HERO CLASS SHOWCASE & CUSTOMIZER (Persisted in localStorage)
   // =========================================================================
   const CHAR_STORAGE_KEY = 'bit_factory_character_v1';
   const CHAR_CUSTOM_KEY = 'bit_factory_char_custom_v1';
+  const LEGACY_CHAR_ALIAS = { steve: 'voxel', wesnoth: 'elf', dwarf: 'troll', creeper: 'bot' };
+
   const PLAYABLE_CHARACTERS = [
     {
       id: 'bot',
       name: '🤖 Classic Bit-Bot',
-      tag: 'Original',
-      desc: 'The original cobalt-and-cyan Bit Factory worker bot with glowing visor and antenna.',
-      perkLabel: 'Balanced Baseline (×1.00 all stats)',
-      perk: {},
+      tag: 'Robot · Mechatronics',
+      desc: 'Original cobalt-and-cyan factory worker bot with glowing visor, antenna & servo joints.',
+      perkLabel: '+5% Mechatronics Speed',
+      perk: { speedMult: 1.05 },
       colors: { body: 0x3b82f6, trim: 0x1d4ed8, head: 0xf8fafc, visor: 0x0f172a, eye: 0x38bdf8, ant: 0xfacc15, arm: 0xe2e8f0, hand: 0x1d4ed8, leg: 0x1e293b, foot: 0x1d4ed8 },
-      showAnt: true, showVisor: true,
-      defaults: { headgear: 'antenna', rightHand: 'none', leftHand: 'none', aura: 'none', scale: '1.0' },
+      showVisor: true,
+      defaults: { headgear: 'antenna', rightHand: 'wrench', leftHand: 'none', aura: 'none', scale: '1.0' },
     },
     {
-      id: 'steve',
-      name: '⛏️ Minecraft Steve-Slop',
-      tag: 'Minecraft',
-      desc: 'Cyan tunic, denim legs, blocky hair cap, and a 3D Diamond Pickaxe strapped to the right hand.',
-      perkLabel: '+8% Slop XP Orbs',
-      perk: { xpMult: 1.08 },
+      id: 'voxel',
+      name: '🧱 Voxel Block-Bot',
+      tag: 'Robot · Mechatronics',
+      desc: 'Chunky cubic builder-bot with blocky chassis, cyan crystal pickaxe & heavy piston arms.',
+      perkLabel: '+8% Mechatronics & XP',
+      perk: { speedMult: 1.04, xpMult: 1.06 },
       colors: { body: 0x06b6d4, trim: 0x0891b2, head: 0xe0ac69, visor: 0x1e293b, eye: 0x60a5fa, ant: 0x22d3ee, arm: 0xe0ac69, hand: 0xc68642, leg: 0x1d4ed8, foot: 0x475569 },
-      showAnt: false, showVisor: false,
-      defaults: { headgear: 'steve_hair', rightHand: 'pickaxe', leftHand: 'none', aura: 'none', scale: '1.0' },
+      showVisor: false,
+      defaults: { headgear: 'block_cap', rightHand: 'pickaxe', leftHand: 'none', aura: 'none', scale: '1.0' },
+    },
+    {
+      id: 'dome',
+      name: '🛸 Astromech Dome-Droid',
+      tag: 'Robot · Mechatronics',
+      desc: 'Sleek white-and-cobalt utility dome-droid built for encoders, 3-phase motors & laser sensors.',
+      perkLabel: '+8% Machine Speed',
+      perk: { speedMult: 1.08 },
+      colors: { body: 0xf1f5f9, trim: 0x2563eb, head: 0xe2e8f0, visor: 0x0f172a, eye: 0x38bdf8, ant: 0xef4444, arm: 0xcbd5e1, hand: 0x2563eb, leg: 0x94a3b8, foot: 0x1e3a8a },
+      showVisor: true,
+      defaults: { headgear: 'dome_radar', rightHand: 'wrench', leftHand: 'torch', aura: 'cyan', scale: '0.92' },
+    },
+    {
+      id: 'elf',
+      name: '🧝 High-Elf Sentinel',
+      tag: 'High Fantasy · Faults',
+      desc: 'Silver-and-emerald plate armor, crested helm, gold-rimmed kite shield & long glaive.',
+      perkLabel: '+12% Logic Fault Resist',
+      perk: { faultResist: 1.12, walkMult: 1.04 },
+      colors: { body: 0xcbd5e1, trim: 0x059669, head: 0xfde68a, visor: 0x0f172a, eye: 0x34d399, ant: 0x10b981, arm: 0x94a3b8, hand: 0x047857, leg: 0x475569, foot: 0x065f46 },
+      showVisor: true,
+      defaults: { headgear: 'knight_crest', rightHand: 'halberd', leftHand: 'shield', aura: 'lime', scale: '1.0' },
+    },
+    {
+      id: 'troll',
+      name: '🧌 Iron-Tusk Orc-Smith',
+      tag: 'High Fantasy · Faults',
+      desc: 'Bronze-iron armor, horned battle helm, braided beard & a glowing cyan rune battle-axe.',
+      perkLabel: '+10% Fault Resist & +6% Cash',
+      perk: { faultResist: 1.10, cashMult: 1.06 },
+      colors: { body: 0x78716c, trim: 0xd97706, head: 0x86efac, visor: 0x292524, eye: 0x38bdf8, ant: 0xf59e0b, arm: 0x57534e, hand: 0xb45309, leg: 0x44403c, foot: 0x292524 },
+      showVisor: false,
+      defaults: { headgear: 'viking_helm', rightHand: 'axe', leftHand: 'none', aura: 'gold', scale: '1.10' },
     },
     {
       id: 'mage',
-      name: '🧙 Alduin-Slop Arch-Mage',
-      tag: 'Wizard',
-      desc: 'Deep violet wizard robes, gold trim, tall pointy hat, and a glowing cyan arcane crystal staff.',
-      perkLabel: '+10% Fault Resistance',
-      perk: { faultResist: 1.10 },
+      name: '🧙 Arcane Compiler-Wizard',
+      tag: 'Magic · Compilers',
+      desc: 'Deep violet robes, gold trim, tall pointy wizard hat & a glowing cyan compiler crystal staff.',
+      perkLabel: '+12% Software & Compiler XP',
+      perk: { xpMult: 1.12 },
       colors: { body: 0x6d28d9, trim: 0xf59e0b, head: 0x1e1b4b, visor: 0x090d16, eye: 0x22d3ee, ant: 0x22d3ee, arm: 0x5b21b6, hand: 0xf59e0b, leg: 0x312e81, foot: 0x4c1d95 },
-      showAnt: false, showVisor: true,
-      defaults: { headgear: 'wizard_hat', rightHand: 'staff', leftHand: 'none', aura: 'cyan', scale: '1.0' },
+      showVisor: true,
+      defaults: { headgear: 'wizard_hat', rightHand: 'staff', leftHand: 'none', aura: 'magenta', scale: '1.0' },
     },
     {
-      id: 'wesnoth',
-      name: '🛡️ Wesnoth Halberdier',
-      tag: 'Loyalist',
-      desc: 'Polished steel plate, crested crimson-plume helm, gold-rimmed kite shield, and long polearm halberd.',
-      perkLabel: '+6% Movement Speed',
-      perk: { walkMult: 1.06 },
-      colors: { body: 0xcbd5e1, trim: 0xb91c1c, head: 0x94a3b8, visor: 0x0f172a, eye: 0xfef08a, ant: 0xef4444, arm: 0x94a3b8, hand: 0x64748b, leg: 0x475569, foot: 0x334155 },
-      showAnt: false, showVisor: true,
-      defaults: { headgear: 'knight_crest', rightHand: 'halberd', leftHand: 'shield', aura: 'none', scale: '1.0' },
-    },
-    {
-      id: 'dwarf',
-      name: '🪓 Dwarvish Runemaster',
-      tag: 'Knalgan',
-      desc: 'Bronze-iron armor, horned Viking helm, glorious ginger beard, and a glowing cyan rune battle-axe.',
-      perkLabel: '+8% Widget & Shipping Cash',
-      perk: { cashMult: 1.08 },
-      colors: { body: 0x78716c, trim: 0xd97706, head: 0xfdba74, visor: 0x292524, eye: 0x38bdf8, ant: 0xf59e0b, arm: 0x57534e, hand: 0xb45309, leg: 0x44403c, foot: 0x292524 },
-      showAnt: false, showVisor: false,
-      defaults: { headgear: 'viking_helm', rightHand: 'axe', leftHand: 'none', aura: 'gold', scale: '0.92' },
-    },
-    {
-      id: 'creeper',
-      name: '💥 Netherite Creeper-Golem',
-      tag: 'Creeper',
-      desc: 'Obsidian-netherite chassis with enchanted purple glint and a blocky lime Creeper face.',
-      perkLabel: '+5% Machine Speed',
-      perk: { speedMult: 1.05 },
-      colors: { body: 0x27272a, trim: 0xa855f7, head: 0x22c55e, visor: 0x052e16, eye: 0x052e16, ant: 0xc084fc, arm: 0x3f3f46, hand: 0xa855f7, leg: 0x18181b, foot: 0x581c87 },
-      showAnt: false, showVisor: false,
-      defaults: { headgear: 'creeper_head', rightHand: 'none', leftHand: 'none', aura: 'lime', scale: '1.05' },
+      id: 'cromag',
+      name: '🦴 Cro-Magnon Toolmaker',
+      tag: 'Cro-Magnon · Tools',
+      desc: 'Mammoth-fur tunic, bone-crest brow, heavy flint stone-hammer & crackling hearth-fire torch.',
+      perkLabel: '+10% Tool Cash & +8% Walk',
+      perk: { cashMult: 1.10, walkMult: 1.08 },
+      colors: { body: 0x92400e, trim: 0xd97706, head: 0xfdba74, visor: 0x451a03, eye: 0xfbbf24, ant: 0xf97316, arm: 0xd97706, hand: 0x78350f, leg: 0x78350f, foot: 0x451a03 },
+      showVisor: false,
+      defaults: { headgear: 'bone_crest', rightHand: 'hammer', leftHand: 'torch', aura: 'gold', scale: '1.05' },
     },
   ];
 
@@ -16219,7 +16403,8 @@
   let previewCharacterId = 'bot';
   let charCustomMap = {};
   try {
-    const savedChar = localStorage.getItem(CHAR_STORAGE_KEY);
+    let savedChar = localStorage.getItem(CHAR_STORAGE_KEY);
+    if (savedChar && LEGACY_CHAR_ALIAS[savedChar]) savedChar = LEGACY_CHAR_ALIAS[savedChar];
     if (savedChar && PLAYABLE_CHARACTERS.some((c) => c.id === savedChar)) {
       activeCharacterId = savedChar;
       previewCharacterId = savedChar;
@@ -16279,7 +16464,7 @@
     if (r.eyeMat) {
       r.eyeMat.color.setHex(eyeHex);
       r.eyeMat.emissive.setHex(eyeHex);
-      r.eyeMat.emissiveIntensity = (custom.headgear === 'creeper_head') ? 0.0 : 1.0;
+      r.eyeMat.emissiveIntensity = 1.0;
     }
     const showAnt = custom.headgear === 'antenna';
     if (r.antStem) r.antStem.visible = showAnt;
@@ -16303,13 +16488,26 @@
     clearGroupChildren(r._charAuraCosm);
 
     // Headgear
-    if (custom.headgear === 'steve_hair') {
+    if (custom.headgear === 'block_cap') {
       const hair = new THREE.Mesh(
         new THREE.BoxGeometry(0.96, 0.34, 0.92),
         new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 })
       );
       hair.position.set(0, 0.3, -0.02);
       r._charHeadCosm.add(hair);
+    } else if (custom.headgear === 'dome_radar') {
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.50, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.5, roughness: 0.25 })
+      );
+      dome.position.set(0, 0.12, 0);
+      const dish = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.05, 0.12, 12),
+        new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6 })
+      );
+      dish.position.set(0.24, 0.56, 0.06);
+      dish.rotation.z = -0.45;
+      r._charHeadCosm.add(dome, dish);
     } else if (custom.headgear === 'knight_crest') {
       const crest = new THREE.Mesh(
         new THREE.BoxGeometry(0.14, 0.38, 0.72),
@@ -16352,17 +16550,19 @@
       );
       beard.position.set(0, -0.34, 0.36);
       r._charHeadCosm.add(helm, hornL, hornR, beard);
-    } else if (custom.headgear === 'creeper_head') {
-      const boxHead = new THREE.Mesh(
-        new THREE.BoxGeometry(0.92, 0.88, 0.92),
-        new THREE.MeshStandardMaterial({ color: headHex, roughness: 0.65 })
+    } else if (custom.headgear === 'bone_crest') {
+      const mane = new THREE.Mesh(
+        new THREE.BoxGeometry(0.96, 0.42, 0.90),
+        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 })
       );
-      const mouthMat = new THREE.MeshBasicMaterial({ color: 0x052e16 });
-      const mouthTop = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.05), mouthMat);
-      mouthTop.position.set(0, -0.1, 0.47);
-      const mouthBot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.05), mouthMat);
-      mouthBot.position.set(0, -0.22, 0.47);
-      r._charHeadCosm.add(boxHead, mouthTop, mouthBot);
+      mane.position.set(0, 0.28, -0.06);
+      const bone = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.06, 0.06, 0.72, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
+      );
+      bone.rotation.z = Math.PI / 2;
+      bone.position.set(0, 0.42, 0.28);
+      r._charHeadCosm.add(mane, bone);
     }
 
     // Right-hand tool
@@ -16400,6 +16600,12 @@
       const wJaw = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 8, 12, Math.PI * 1.45), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.25 }));
       wJaw.position.set(0.08, 0.55, 0.24);
       r._charArmRCosm.add(wHandle, wJaw);
+    } else if (custom.rightHand === 'hammer') {
+      const hStick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
+      hStick.position.set(0.08, 0.08, 0.24);
+      const stone = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.44), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }));
+      stone.position.set(0.08, 0.58, 0.24);
+      r._charArmRCosm.add(hStick, stone);
     }
 
     // Left-hand gear
@@ -16434,7 +16640,8 @@
   }
 
   function applyPlayerCharacter(charId, persist) {
-    const def = PLAYABLE_CHARACTERS.find((c) => c.id === charId) || PLAYABLE_CHARACTERS[0];
+    const mapped = LEGACY_CHAR_ALIAS[charId] || charId;
+    const def = PLAYABLE_CHARACTERS.find((c) => c.id === mapped) || PLAYABLE_CHARACTERS[0];
     activeCharacterId = def.id;
     if (persist && !skipSaveOnUnload) {
       try { localStorage.setItem(CHAR_STORAGE_KEY, def.id); } catch (_) {}
@@ -16443,7 +16650,7 @@
     if (r) applyCharacterRig(r, def, getCharCustom(def.id));
   }
 
-  // Dedicated 3D Turntable Viewer for the Character Class Showcase
+  // Dedicated 3D Turntable Viewer for the Hero Class Showcase
   const charPreview = {
     renderer: null, scene: null, camera: null, rig: null, pedestal: null,
     rafId: 0, rotY: 0.35, dragging: false, lastX: 0,
@@ -16500,7 +16707,6 @@
       canvasEl.addEventListener('pointerup', () => { charPreview.dragging = false; });
       canvasEl.addEventListener('pointercancel', () => { charPreview.dragging = false; });
     } else if (charPreview.renderer.domElement !== canvasEl) {
-      // Canvas was recreated — rebind by moving existing canvas into slot
       canvasEl.replaceWith(charPreview.renderer.domElement);
     }
 
@@ -16539,8 +16745,6 @@
     }
   }
 
-  const tabSlopChars = document.getElementById('tab-slop-chars');
-  const slopCharsBody = document.getElementById('slop-chars-body');
   const btnCharPick = document.getElementById('btn-char-pick');
 
   function makeSelectField(labelText, value, options, onChange) {
@@ -16589,7 +16793,6 @@
 
     slopCharsBody.replaceChildren();
 
-    // Top Stage + Customizer
     const stageWrap = document.createElement('div');
     stageWrap.className = 'char-stage-wrap';
 
@@ -16636,7 +16839,7 @@
     const equipBtn = document.createElement('button');
     equipBtn.type = 'button';
     equipBtn.className = isEquipped ? 'hud-btn shop-btn char-stage-equip' : 'hud-btn accent char-stage-equip';
-    equipBtn.textContent = isEquipped ? '✓ Equipped Active Hero' : `Equip ${def.tag} Class`;
+    equipBtn.textContent = isEquipped ? '✓ Equipped Active Hero' : `Equip ${def.name}`;
     equipBtn.disabled = isEquipped;
     equipBtn.addEventListener('click', () => {
       applyPlayerCharacter(def.id, true);
@@ -16647,14 +16850,13 @@
 
     left.append(nav, descEl, perkEl, equipBtn);
 
-    // Right: Customizer Panel
     const right = document.createElement('div');
     right.className = 'char-custom-panel';
 
     const rHead = document.createElement('div');
     rHead.className = 'char-custom-head';
     const rH3 = document.createElement('h3');
-    rH3.textContent = `🎨 Customize ${def.tag} Look`;
+    rH3.textContent = `🎨 Customize ${def.name}`;
     const rActs = document.createElement('div');
     rActs.className = 'char-custom-acts';
 
@@ -16670,8 +16872,8 @@
         trim: randHex(),
         head: randHex(),
         eye: pick(['#22d3ee', '#f472b6', '#4ade80', '#facc15', '#a855f7', '#fb7185']),
-        headgear: pick(['antenna', 'steve_hair', 'wizard_hat', 'knight_crest', 'viking_helm', 'creeper_head', 'none']),
-        rightHand: pick(['pickaxe', 'staff', 'halberd', 'axe', 'wrench', 'none']),
+        headgear: pick(['antenna', 'block_cap', 'dome_radar', 'wizard_hat', 'knight_crest', 'viking_helm', 'bone_crest', 'none']),
+        rightHand: pick(['pickaxe', 'staff', 'halberd', 'axe', 'wrench', 'hammer', 'none']),
         leftHand: pick(['shield', 'torch', 'none']),
         aura: pick(['none', 'cyan', 'magenta', 'lime', 'gold']),
         scale: pick(['0.88', '1.0', '1.15']),
@@ -16710,25 +16912,27 @@
     selGrid.append(
       makeSelectField('Headgear', custom.headgear, [
         ['antenna', '📡 Bot Antenna'],
-        ['steve_hair', '🟫 Voxel Hair'],
+        ['block_cap', '🧱 Voxel Cap'],
+        ['dome_radar', '🛸 Astromech Dome'],
         ['wizard_hat', '🧙 Wizard Hat'],
-        ['knight_crest', '🛡️ Knight Crest'],
-        ['viking_helm', '🪓 Viking Helm + Beard'],
-        ['creeper_head', '💥 Creeper Head'],
+        ['knight_crest', '🧝 Elven Crest'],
+        ['viking_helm', '🧌 Horned Helm + Beard'],
+        ['bone_crest', '🦴 Cro-Magnon Bone Crest'],
         ['none', '— None'],
       ], (v) => updateCustomField('headgear', v)),
       makeSelectField('Right Hand', custom.rightHand, [
         ['none', '— Empty'],
-        ['pickaxe', '⛏️ Diamond Pickaxe'],
-        ['staff', '🪄 Arcane Staff'],
-        ['halberd', '⚔️ Halberd'],
-        ['axe', '🪓 Rune Battle-Axe'],
         ['wrench', '🔧 Salvage Wrench'],
+        ['pickaxe', '⛏️ Crystal Pickaxe'],
+        ['staff', '🪄 Compiler Staff'],
+        ['halberd', '⚔️ Elven Glaive'],
+        ['axe', '🪓 Rune Battle-Axe'],
+        ['hammer', '🔨 Flint Stone-Hammer'],
       ], (v) => updateCustomField('rightHand', v)),
       makeSelectField('Left Hand', custom.leftHand, [
         ['none', '— Empty'],
         ['shield', '🛡️ Kite Shield'],
-        ['torch', '🔥 Neon Torch'],
+        ['torch', '🔥 Hearth Torch'],
       ], (v) => updateCustomField('leftHand', v)),
       makeSelectField('Neon Foot Aura', custom.aura, [
         ['none', '— Off'],
@@ -16748,7 +16952,6 @@
     stageWrap.append(left, right);
     slopCharsBody.appendChild(stageWrap);
 
-    // Bottom Visual Class Display Strip
     const grid = document.createElement('div');
     grid.className = 'char-class-grid';
     PLAYABLE_CHARACTERS.forEach((ch) => {
@@ -16782,18 +16985,25 @@
   }
 
   function setSlopTab(which) {
-    if (slopWesnothBody) slopWesnothBody.hidden = (which !== 'wesnoth');
-    if (slopEnchantBody) slopEnchantBody.hidden = (which !== 'enchant');
-    if (slopCharsBody) slopCharsBody.hidden = (which !== 'chars');
-    if (tabSlopWesnoth) tabSlopWesnoth.classList.toggle('accent', which === 'wesnoth');
-    if (tabSlopEnchant) tabSlopEnchant.classList.toggle('accent', which === 'enchant');
-    if (tabSlopChars) tabSlopChars.classList.toggle('accent', which === 'chars');
+    const map = {
+      fantasy: [tabTreeFantasy, bodyFantasy],
+      magic:   [tabTreeMagic,   bodyMagic],
+      robot:   [tabTreeRobot,   bodyRobot],
+      cromag:  [tabTreeCromag,  bodyCromag],
+      chars:   [tabSlopChars,   slopCharsBody],
+    };
+    Object.entries(map).forEach(([k, [tabEl, bodyEl]]) => {
+      if (bodyEl) bodyEl.hidden = (k !== which);
+      if (tabEl) tabEl.classList.toggle('accent', k === which);
+    });
     if (which === 'chars') renderSlopCharsTab();
   }
 
-  if (tabSlopWesnoth) tabSlopWesnoth.addEventListener('click', () => setSlopTab('wesnoth'));
-  if (tabSlopEnchant) tabSlopEnchant.addEventListener('click', () => setSlopTab('enchant'));
-  if (tabSlopChars) tabSlopChars.addEventListener('click', () => setSlopTab('chars'));
+  if (tabTreeFantasy) tabTreeFantasy.addEventListener('click', () => setSlopTab('fantasy'));
+  if (tabTreeMagic)   tabTreeMagic.addEventListener('click', () => setSlopTab('magic'));
+  if (tabTreeRobot)   tabTreeRobot.addEventListener('click', () => setSlopTab('robot'));
+  if (tabTreeCromag)  tabTreeCromag.addEventListener('click', () => setSlopTab('cromag'));
+  if (tabSlopChars)   tabSlopChars.addEventListener('click', () => setSlopTab('chars'));
   if (btnCharPick && slopBackdrop) {
     btnCharPick.addEventListener('click', () => {
       previewCharacterId = activeCharacterId;
@@ -16805,12 +17015,11 @@
   }
   if (btnMineCobble) {
     btnMineCobble.addEventListener('click', () => {
-      addSlopXp(1, 'Mine Cobble-Bit');
+      addSlopXp(1, 'Hammer Scrap-Bit');
       sfxPickup(1);
     });
   }
 
-  // Apply persisted 3D character on startup & expose in debug handle
   applyPlayerCharacter(activeCharacterId, false);
   if (window.bitFactoryDebug) {
     window.bitFactoryDebug.setCharacter = (id) => { applyPlayerCharacter(id, true); return activeCharacterId; };
@@ -17343,7 +17552,8 @@
       const inst = salvageState.installed[bp.id] || {};
       if (!bp.parts.every((pid) => inst[pid])) return;
       salvageState.deployed[bp.id] = true;
-      state.money = (state.money || 0) + bp.cashReward;
+      state.cash = (state.cash || 0) + bp.cashReward;
+      state.totalEarned = (state.totalEarned || 0) + bp.cashReward;
       addSlopXp(bp.xpReward, bp.name);
       sfxUnlock();
       saveSalvageState();

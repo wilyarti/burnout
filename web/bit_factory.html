@@ -6,10 +6,10 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: http: wss: ws:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="data:,">
   <title>BIT FACTORY — Arcade Logic Idle</title>
-  <link rel="stylesheet" href="bit_factory.css?v=20261231.517">
+  <link rel="stylesheet" href="bit_factory.css?v=20261231.518">
   <script defer src="lib/three.min.js?v=20261231.463"></script>
   <script defer src="sentry_reporter.js?v=20261231.504"></script>
-  <script defer src="bit_factory.js?v=20261231.517"></script>
+  <script defer src="bit_factory.js?v=20261231.518"></script>
 </head>
 <body>
   <div id="game-wrap">
@@ -35,7 +35,7 @@
           <button id="btn-meeting" class="hud-btn meeting-btn" type="button" title="Call Emergency Meeting to catch &amp; punish the Mole">🚨 Meeting</button>
           <button id="btn-equip" class="hud-btn equip-btn" type="button" title="Machine Upgrade Tree, Overclocking, Mods &amp; Mole Ops">🔧 Equipment</button>
           <button id="btn-sector-map" class="hud-btn sector-btn" type="button" title="8 Contiguous Memory Sectors (8 Parts Each) &amp; Sector Widgets">🧠 Sec 0x00</button>
-          <button id="btn-slop-tree" class="hud-btn slop-btn" type="button" title="Minecraft × Battle for Wesnoth Grindy Skill Tree">⚔️ Slop Tree</button>
+          <button id="btn-slop-tree" class="hud-btn slop-btn" type="button" title="4-Class Skill Trees: High Fantasy, Magic, Robots &amp; Cro-Magnon">⚔️ Skill Trees</button>
           <button id="btn-char-pick" class="hud-btn char-btn" type="button" title="3D Hero Class Showcase &amp; Customizer">🎭 Hero</button>
           <button id="btn-salvage-yard" class="hud-btn salvage-btn" type="button" title="Lv 9+ Salvage Yard: Rip apart junk &amp; build mechatronics machines">🔩 Salvage</button>
           <button id="btn-coop" class="hud-btn coop-btn" type="button" title="Co-Op Factory Multiplayer Lobby">🤝 Co-Op</button>
@@ -317,35 +317,39 @@
       </div>
     </div>
 
-    <!-- Minecraft x Battle for Wesnoth Grindy Skill Tree Modal -->
+    <!-- 4-Class Skill Tree & 3D Hero Customizer Modal -->
     <div id="slop-tree-backdrop" class="modal-overlay">
       <div class="modal-card slop-modal-card">
         <div class="modal-head">
-          <h2>⚔️ Minecraft × Wesnoth Slop Skill Tree</h2>
+          <h2>⚔️ Class Skill Trees &amp; 3D Hero Studio</h2>
           <div class="slop-head-actions">
-            <span id="slop-tod-badge" class="slop-tod-badge">☀ MORNING (Lawful +15%)</span>
+            <span id="slop-tod-badge" class="slop-tod-badge">☀ DAY SHIFT (All +10%)</span>
             <button id="btn-close-slop" class="hud-btn" type="button">Close</button>
           </div>
         </div>
         <div class="slop-xp-panel">
           <div class="slop-xp-row">
-            <span id="slop-unit-title" class="slop-unit-title">Lv.0 Bit Peasant [Wood Tier]</span>
+            <span id="slop-unit-title" class="slop-unit-title">Lv.1 Factory Tinker [Tier I]</span>
             <span id="slop-xp-nums" class="slop-xp-nums">XP: 0 / 80 · Level 1</span>
           </div>
           <div class="mc-xp-bar-bg"><div id="mc-xp-bar-fill" class="mc-xp-bar-fill"></div></div>
           <div class="slop-xp-actions">
-            <button id="btn-mine-cobble" class="hud-btn slop-mine-btn" type="button">⛏️ Mine Cobble-Bit (+1 XP)</button>
-            <span id="slop-bonuses-summary" class="slop-bonuses-summary">Speed ×1.00 · Cash ×1.00 · Faults ×1.00 · XP ×1.00</span>
+            <button id="btn-mine-cobble" class="hud-btn slop-mine-btn" type="button">🔨 Hammer Scrap-Bit (+1 XP)</button>
+            <span id="slop-bonuses-summary" class="slop-bonuses-summary">Speed ×1.00 · Cash ×1.00 · Fault Resist ×1.00 · XP ×1.00</span>
           </div>
         </div>
         <div class="slop-tabs">
-          <button id="tab-slop-wesnoth" class="hud-btn accent" type="button">🛡️ Wesnoth Unit Tree</button>
-          <button id="tab-slop-enchant" class="hud-btn" type="button">📖 Minecraft Enchanting Table</button>
-          <button id="tab-slop-chars" class="hud-btn" type="button">🎭 Characters</button>
+          <button id="tab-tree-fantasy" class="hud-btn accent" type="button">🧝 High Fantasy (Faults)</button>
+          <button id="tab-tree-magic" class="hud-btn" type="button">🧙 Magic (Compilers)</button>
+          <button id="tab-tree-robot" class="hud-btn" type="button">🤖 Robots (Mechatronics)</button>
+          <button id="tab-tree-cromag" class="hud-btn" type="button">🦴 Cro-Magnon (Tools)</button>
+          <button id="tab-slop-chars" class="hud-btn" type="button">🎭 3D Heroes</button>
         </div>
-        <div id="slop-wesnoth-body" class="slop-body"></div>
-        <div id="slop-enchant-body" class="slop-body" hidden></div>
-        <div id="slop-chars-body" class="slop-body" hidden></div>
+        <div id="slop-fantasy-body" class="slop-body"></div>
+        <div id="slop-magic-body" class="slop-body" hidden></div>
+        <div id="slop-robot-body" class="slop-body" hidden></div>
+        <div id="slop-cromag-body" class="slop-body" hidden></div>
+        <div id="slop-chars-body" class="slop-chars-layout" hidden></div>
       </div>
     </div>
 
