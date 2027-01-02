@@ -275,19 +275,37 @@
 
     const parsed = parseDsn(cfg.dsn);
     const body = buildEnvelopeBytes(eventPayload, attachments);
+    const tunnelUrl = cfg.tunnelUrl || '/api/sentry-tunnel';
 
-    try {
-      const resp = await fetch(parsed.envelopeUrl, {
+    async function sendTo(url, mode) {
+      return fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
         body,
-        mode: 'cors',
+        mode,
         keepalive: body.length < 60000,
       });
+    }
+
+    try {
+      let resp = null;
+      let via = 'tunnel';
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        try {
+          resp = await sendTo(tunnelUrl, 'same-origin');
+        } catch (_) {
+          resp = null;
+        }
+      }
+      if (!resp || resp.status === 404 || resp.status === 405) {
+        via = 'direct';
+        resp = await sendTo(parsed.envelopeUrl, 'cors');
+      }
       const ok = resp.ok || resp.status === 200;
-      addBreadcrumb('sentry', `Reported issue ${eventId} (HTTP ${resp.status})`, { title, ok });
+      addBreadcrumb('sentry', `Reported issue ${eventId} via ${via} (HTTP ${resp.status})`, { title, ok, via });
       return {
         ok,
+        via,
         status: resp.status,
         eventId,
         issueSearchUrl: `${PROJECT_ISSUES_URL}?query=${encodeURIComponent(eventId)}`,
