@@ -16346,7 +16346,7 @@
       id: 'elf',
       name: '🧝 High-Elf Sentinel',
       tag: 'High Fantasy · Faults',
-      desc: 'Silver-and-emerald plate armor, crested helm, gold-rimmed kite shield & long glaive.',
+      desc: 'Pointed elf ears, silver winged circlet, flowing emerald cape, kite shield & elven glaive.',
       perkLabel: '+12% Logic Fault Resist',
       perk: { faultResist: 1.12, walkMult: 1.04 },
       colors: { body: 0xcbd5e1, trim: 0x059669, head: 0xfde68a, visor: 0x0f172a, eye: 0x34d399, ant: 0x10b981, arm: 0x94a3b8, hand: 0x047857, leg: 0x475569, foot: 0x065f46 },
@@ -16357,7 +16357,7 @@
       id: 'troll',
       name: '🧌 Iron-Tusk Orc-Smith',
       tag: 'High Fantasy · Faults',
-      desc: 'Bronze-iron armor, horned battle helm, braided beard & a glowing cyan rune battle-axe.',
+      desc: 'Heavy orcish jaw with ivory tusks, pointed ears, spiked iron pauldrons & rune battle-axe.',
       perkLabel: '+10% Fault Resist & +6% Cash',
       perk: { faultResist: 1.10, cashMult: 1.06 },
       colors: { body: 0x78716c, trim: 0xd97706, head: 0x86efac, visor: 0x292524, eye: 0x38bdf8, ant: 0xf59e0b, arm: 0x57534e, hand: 0xb45309, leg: 0x44403c, foot: 0x292524 },
@@ -16379,7 +16379,7 @@
       id: 'cromag',
       name: '🦴 Cro-Magnon Toolmaker',
       tag: 'Cro-Magnon · Tools',
-      desc: 'Mammoth-fur tunic, bone-crest brow, heavy flint stone-hammer & crackling hearth-fire torch.',
+      desc: 'Shaggy mammoth-fur pelt, bone topknot, drags a massive flint club & carries a hearth torch.',
       perkLabel: '+10% Tool Cash & +8% Walk',
       perk: { cashMult: 1.10, walkMult: 1.08 },
       colors: { body: 0x92400e, trim: 0xd97706, head: 0xfdba74, visor: 0x451a03, eye: 0xfbbf24, ant: 0xf97316, arm: 0xd97706, hand: 0x78350f, leg: 0x78350f, foot: 0x451a03 },
@@ -16478,149 +16478,374 @@
     if (r.legMat) r.legMat.color.setHex(c.leg);
     if (r.footMat) r.footMat.color.setHex(trimHex);
 
-    if (!r._charHeadCosm) { r._charHeadCosm = new THREE.Group(); r.headGroup.add(r._charHeadCosm); }
-    if (!r._charArmLCosm) { r._charArmLCosm = new THREE.Group(); r.armL.add(r._charArmLCosm); }
-    if (!r._charArmRCosm) { r._charArmRCosm = new THREE.Group(); r.armR.add(r._charArmRCosm); }
-    if (!r._charAuraCosm) { r._charAuraCosm = new THREE.Group(); r.root.add(r._charAuraCosm); }
+    if (!r._charHeadCosm)  { r._charHeadCosm  = new THREE.Group(); r.headGroup.add(r._charHeadCosm); }
+    if (!r._charTorsoCosm) { r._charTorsoCosm = new THREE.Group(); r.torsoGroup.add(r._charTorsoCosm); }
+    if (!r._charArmLCosm)  { r._charArmLCosm  = new THREE.Group(); r.armL.add(r._charArmLCosm); }
+    if (!r._charArmRCosm)  { r._charArmRCosm  = new THREE.Group(); r.armR.add(r._charArmRCosm); }
+    if (!r._charAuraCosm)  { r._charAuraCosm  = new THREE.Group(); r.root.add(r._charAuraCosm); }
     clearGroupChildren(r._charHeadCosm);
+    clearGroupChildren(r._charTorsoCosm);
     clearGroupChildren(r._charArmLCosm);
     clearGroupChildren(r._charArmRCosm);
     clearGroupChildren(r._charAuraCosm);
 
-    // Headgear
+    // =========================================================================
+    // 1. RICH CLASS SILHOUETTE & TORSO ARMOR / CAPES / ROBES / PELTS
+    // =========================================================================
+    if (def.id === 'bot') {
+      // Chamfered armored shoulder guards + twin chest status rings
+      const padGeo = new THREE.OctahedronGeometry(0.22, 1);
+      const padMat = new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.45, roughness: 0.25 });
+      const pL = new THREE.Mesh(padGeo, padMat); pL.scale.set(1.1, 0.75, 1.15); pL.position.set(-0.54, 0.26, 0);
+      const pR = pL.clone(); pR.position.x = 0.54;
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.15, 0.025, 8, 16),
+        new THREE.MeshBasicMaterial({ color: eyeHex })
+      );
+      ring.position.set(0, 0.06, 0.49);
+      r._charTorsoCosm.add(pL, pR, ring);
+    } else if (def.id === 'voxel') {
+      // Chunky cubic voxel armor shell, square shoulder blocks & twin pack thrusters
+      const vMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.65 });
+      const tMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.5 });
+      const boxTorso = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.78, 0.62), vMat);
+      const shL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.30, 0.38), tMat); shL.position.set(-0.54, 0.22, 0);
+      const shR = shL.clone(); shR.position.x = 0.54;
+      const belt = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.14, 0.66), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+      belt.position.y = -0.32;
+      r._charTorsoCosm.add(boxTorso, shL, shR, belt);
+    } else if (def.id === 'dome') {
+      // Astromech ribbed utility rings + cobalt side booster pods
+      const bandMat = new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.5, roughness: 0.25 });
+      const r1 = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.04, 8, 22), bandMat); r1.rotation.x = Math.PI / 2; r1.position.y = 0.22;
+      const r2 = r1.clone(); r2.position.y = -0.18;
+      const podGeo = new THREE.CylinderGeometry(0.11, 0.13, 0.56, 10);
+      const podL = new THREE.Mesh(podGeo, bandMat); podL.position.set(-0.52, -0.04, -0.14);
+      const podR = podL.clone(); podR.position.x = 0.52;
+      const jetMat = new THREE.MeshBasicMaterial({ color: eyeHex });
+      const jL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 8), jetMat); jL.rotation.x = Math.PI; jL.position.set(-0.52, -0.38, -0.14);
+      const jR = jL.clone(); jR.position.x = 0.52;
+      r._charTorsoCosm.add(r1, r2, podL, podR, jL, jR);
+    } else if (def.id === 'elf') {
+      // Sculpted silver-emerald winged pauldrons + flowing emerald cape + waist sash
+      const silMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.78, roughness: 0.22 });
+      const emMat  = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.45 });
+      const pL = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 6), silMat);
+      pL.position.set(-0.56, 0.26, 0); pL.rotation.z = 0.65;
+      const pR = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.42, 6), silMat);
+      pR.position.set(0.56, 0.26, 0); pR.rotation.z = -0.65;
+      const cape = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.15, 0.08), emMat);
+      cape.position.set(0, -0.22, -0.44); cape.rotation.x = 0.18;
+      const clasp = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.11, 0),
+        new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.9 })
+      );
+      clasp.position.set(0, 0.28, 0.46);
+      r._charTorsoCosm.add(pL, pR, cape, clasp);
+    } else if (def.id === 'troll') {
+      // Orcish heavy spiked iron pauldrons + leather war-strap + studded iron belt
+      const ironMat  = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.75, roughness: 0.35 });
+      const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2 });
+      const pL = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65), ironMat);
+      pL.position.set(-0.56, 0.24, 0); pL.rotation.z = 0.45;
+      const spL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 6), spikeMat);
+      spL.position.set(-0.68, 0.46, 0); spL.rotation.z = 0.55;
+      const pR = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.65), ironMat);
+      pR.position.set(0.56, 0.24, 0); pR.rotation.z = -0.45;
+      const spR = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.26, 6), spikeMat);
+      spR.position.set(0.68, 0.46, 0); spR.rotation.z = -0.55;
+      const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.52, 0.16, 12), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.8 }));
+      belt.position.y = -0.30;
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.12), new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.6, roughness: 0.3 }));
+      buckle.position.set(0, -0.30, 0.48);
+      r._charTorsoCosm.add(pL, spL, pR, spR, belt, buckle);
+    } else if (def.id === 'mage') {
+      // Flared arcane robe skirt + gold-trimmed shoulder mantle
+      const robeMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.55 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.65, roughness: 0.25 });
+      const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.68, 0.72, 16), robeMat);
+      skirt.position.y = -0.42;
+      const hem = new THREE.Mesh(new THREE.TorusGeometry(0.67, 0.035, 8, 22), goldMat);
+      hem.rotation.x = Math.PI / 2; hem.position.y = -0.76;
+      const mantle = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.62, 0.24, 14), robeMat);
+      mantle.position.y = 0.28;
+      const collar = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.04, 8, 18), goldMat);
+      collar.rotation.x = Math.PI / 2; collar.position.y = 0.38;
+      r._charTorsoCosm.add(skirt, hem, mantle, collar);
+    } else if (def.id === 'cromag') {
+      // Shaggy mammoth-fur pelt across shoulders + bone-fang waist belt
+      const furMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.95 });
+      const pelt = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.58, 0.52, 9), furMat);
+      pelt.position.set(0, 0.08, 0);
+      const furShL = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), furMat); furShL.position.set(-0.52, 0.26, 0);
+      const furShR = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), furMat); furShR.position.set(0.52, 0.26, 0);
+      const fangMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
+      for (let i = -1; i <= 1; i++) {
+        const fang = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 6), fangMat);
+        fang.rotation.x = Math.PI;
+        fang.position.set(i * 0.14, -0.26, 0.50);
+        r._charTorsoCosm.add(fang);
+      }
+      r._charTorsoCosm.add(pelt, furShL, furShR);
+    }
+
+    // =========================================================================
+    // 2. HEADGEAR & FACIAL FEATURES (Elf Ears, Orc Tusks, Wizard Hat, etc.)
+    // =========================================================================
     if (custom.headgear === 'block_cap') {
       const hair = new THREE.Mesh(
         new THREE.BoxGeometry(0.96, 0.34, 0.92),
         new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 })
       );
       hair.position.set(0, 0.3, -0.02);
-      r._charHeadCosm.add(hair);
+      const gog = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.22, 0.16),
+        new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.55, roughness: 0.2 })
+      );
+      gog.position.set(0, 0.04, 0.42);
+      r._charHeadCosm.add(hair, gog);
     } else if (custom.headgear === 'dome_radar') {
       const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(0.50, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
-        new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.5, roughness: 0.25 })
+        new THREE.SphereGeometry(0.50, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.55, roughness: 0.22 })
       );
       dome.position.set(0, 0.12, 0);
+      const lens = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.12, 12),
+        new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 1.1 })
+      );
+      lens.rotation.x = Math.PI / 2; lens.position.set(0, 0.22, 0.46);
       const dish = new THREE.Mesh(
         new THREE.CylinderGeometry(0.18, 0.05, 0.12, 12),
-        new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6 })
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.6, roughness: 0.25 })
       );
-      dish.position.set(0.24, 0.56, 0.06);
-      dish.rotation.z = -0.45;
-      r._charHeadCosm.add(dome, dish);
+      dish.position.set(0.26, 0.56, 0.04); dish.rotation.z = -0.45;
+      r._charHeadCosm.add(dome, lens, dish);
     } else if (custom.headgear === 'knight_crest') {
-      const crest = new THREE.Mesh(
-        new THREE.BoxGeometry(0.14, 0.38, 0.72),
-        new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.45 })
+      // HIGH ELF: Long swept-back pointed elf ears + winged silver circlet + emerald gem + golden hair locks!
+      const earMat = new THREE.MeshStandardMaterial({ color: headHex, roughness: 0.35 });
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.44, 7), earMat);
+      earL.position.set(-0.56, 0.06, -0.06); earL.rotation.set(-0.22, 0, 1.18);
+      const earR = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.44, 7), earMat);
+      earR.position.set(0.56, 0.06, -0.06); earR.rotation.set(-0.22, 0, -1.18);
+
+      const silMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.82, roughness: 0.18 });
+      const circlet = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.032, 8, 24), silMat);
+      circlet.rotation.x = Math.PI / 2; circlet.position.set(0, 0.22, 0);
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.095, 0),
+        new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 1.1 })
       );
-      crest.position.set(0, 0.5, -0.04);
-      r._charHeadCosm.add(crest);
+      gem.position.set(0, 0.24, 0.48);
+
+      // Graceful curved elven crown wings on left/right of circlet
+      const wingL = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), silMat);
+      wingL.position.set(-0.34, 0.34, 0.24); wingL.rotation.set(-0.35, 0, 0.65);
+      const wingR = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), silMat);
+      wingR.position.set(0.34, 0.34, 0.24); wingR.rotation.set(-0.35, 0, -0.65);
+
+      // Flowing golden hair locks framing back & sides
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.45 });
+      const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.72, 0.24), hairMat);
+      hairBack.position.set(0, -0.06, -0.38);
+      const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.47, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.48), hairMat);
+      hairTop.position.set(0, 0.12, -0.02);
+      r._charHeadCosm.add(earL, earR, circlet, gem, wingL, wingR, hairBack, hairTop);
     } else if (custom.headgear === 'wizard_hat') {
-      const brim = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.76, 0.78, 0.07, 16),
-        new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.55 })
-      );
+      // Curved 2-segment pointy wizard hat + gold buckle band + flowing silver beard
+      const hatMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.52 });
+      const goldMat = new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.65, roughness: 0.25 });
+      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.80, 0.84, 0.06, 18), hatMat);
       brim.position.set(0, 0.34, 0);
-      const cone = new THREE.Mesh(
-        new THREE.ConeGeometry(0.46, 0.98, 14),
-        new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.5 })
-      );
-      cone.position.set(0, 0.84, -0.04);
-      cone.rotation.x = -0.14;
-      const band = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.46, 0.48, 0.1, 14),
-        new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.6, roughness: 0.25 })
-      );
-      band.position.set(0, 0.41, 0);
-      r._charHeadCosm.add(brim, cone, band);
+      const cone1 = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.46, 0.58, 14), hatMat);
+      cone1.position.set(0, 0.64, -0.02); cone1.rotation.x = -0.10;
+      const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.56, 14), hatMat);
+      cone2.position.set(0.06, 1.12, -0.16); cone2.rotation.set(-0.42, 0, -0.18);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.48, 0.10, 14), goldMat);
+      band.position.set(0, 0.40, 0);
+      const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.08), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.9 }));
+      buckle.position.set(0, 0.40, 0.46);
+      const beard = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.58, 8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 }));
+      beard.rotation.x = Math.PI; beard.position.set(0, -0.44, 0.34);
+      r._charHeadCosm.add(brim, cone1, cone2, band, buckle, beard);
     } else if (custom.headgear === 'viking_helm') {
+      // IRON-TUSK ORC: Heavy brow ridge, muscular jaw, TWO CURVED IVORY TUSKS, pointed orc ears, iron war-helm!
+      const skinMat = new THREE.MeshStandardMaterial({ color: headHex, roughness: 0.6 });
+      const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.28, 0.42), skinMat);
+      jaw.position.set(0, -0.26, 0.24);
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.28), skinMat);
+      brow.position.set(0, 0.16, 0.36);
+
+      // Two curved ivory lower tusks jutting upward from jaw
+      const tuskMat = new THREE.MeshStandardMaterial({ color: 0xfef9c3, roughness: 0.3 });
+      const tuskL = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.30, 8), tuskMat);
+      tuskL.position.set(-0.20, -0.10, 0.48); tuskL.rotation.set(0.22, 0, 0.24);
+      const tuskR = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.30, 8), tuskMat);
+      tuskR.position.set(0.20, -0.10, 0.48); tuskR.rotation.set(0.22, 0, -0.24);
+
+      // Pointed orc ears sticking sideways
+      const earL = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.36, 6), skinMat);
+      earL.position.set(-0.56, 0.02, 0); earL.rotation.z = 1.38;
+      const earR = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.36, 6), skinMat);
+      earR.position.set(0.56, 0.02, 0); earR.rotation.z = -1.38;
+
+      // Iron war-cap with bronze horns
       const helm = new THREE.Mesh(
-        new THREE.SphereGeometry(0.49, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-        new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.75, roughness: 0.28 })
+        new THREE.SphereGeometry(0.50, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.48),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.78, roughness: 0.3 })
       );
-      helm.position.set(0, 0.14, 0);
-      const hornMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4 });
-      const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 8), hornMat);
-      hornL.position.set(-0.5, 0.34, 0); hornL.rotation.z = 0.85;
-      const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 8), hornMat);
-      hornR.position.set(0.5, 0.34, 0); hornR.rotation.z = -0.85;
-      const beard = new THREE.Mesh(
-        new THREE.BoxGeometry(0.62, 0.44, 0.24),
-        new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.8 })
-      );
-      beard.position.set(0, -0.34, 0.36);
-      r._charHeadCosm.add(helm, hornL, hornR, beard);
+      helm.position.set(0, 0.16, 0);
+      const hornL = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.40, 8), tuskMat);
+      hornL.position.set(-0.46, 0.38, 0.04); hornL.rotation.z = 0.78;
+      const hornR = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.40, 8), tuskMat);
+      hornR.position.set(0.46, 0.38, 0.04); hornR.rotation.z = -0.78;
+      r._charHeadCosm.add(jaw, brow, tuskL, tuskR, earL, earR, helm, hornL, hornR);
     } else if (custom.headgear === 'bone_crest') {
-      const mane = new THREE.Mesh(
-        new THREE.BoxGeometry(0.96, 0.42, 0.90),
-        new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.9 })
-      );
-      mane.position.set(0, 0.28, -0.06);
-      const bone = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.06, 0.06, 0.72, 8),
-        new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.5 })
-      );
-      bone.rotation.z = Math.PI / 2;
-      bone.position.set(0, 0.42, 0.28);
-      r._charHeadCosm.add(mane, bone);
+      // CRO-MAGNON: Heavy primal brow ridge, shaggy dark mane, bone pin in topknot & wild beard
+      const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b1d0a, roughness: 0.95 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: headHex, roughness: 0.7 });
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.24), skinMat);
+      brow.position.set(0, 0.14, 0.36);
+      const mane = new THREE.Mesh(new THREE.DodecahedronGeometry(0.52, 0), hairMat);
+      mane.scale.set(1.05, 0.78, 1.05); mane.position.set(0, 0.24, -0.08);
+      const beard = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), hairMat);
+      beard.scale.set(1.2, 0.9, 0.7); beard.position.set(0, -0.32, 0.32);
+      const boneMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 });
+      const bone = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.78, 8), boneMat);
+      bone.rotation.z = Math.PI / 2; bone.position.set(0, 0.44, 0.12);
+      const bKnobL = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), boneMat); bKnobL.position.set(-0.39, 0.44, 0.12);
+      const bKnobR = bKnobL.clone(); bKnobR.position.x = 0.39;
+      r._charHeadCosm.add(brow, mane, beard, bone, bKnobL, bKnobR);
     }
 
-    // Right-hand tool
-    if (custom.rightHand === 'pickaxe') {
-      const pick = new THREE.Group();
-      pick.position.set(0.06, -0.42, 0.22);
-      pick.rotation.set(0.4, 0, -0.15);
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.95, 0.08), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
-      handle.position.y = 0.28;
-      const head = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.14, 0.1), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.2 }));
-      head.position.y = 0.72;
-      pick.add(handle, head);
-      r._charArmRCosm.add(pick);
-    } else if (custom.rightHand === 'staff') {
-      const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 1.75, 8), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 }));
-      staff.position.set(0.08, 0.12, 0.22);
-      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 1.2 }));
-      orb.position.set(0.08, 1.06, 0.22);
-      r._charArmRCosm.add(staff, orb);
-    } else if (custom.rightHand === 'halberd') {
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.85, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.6 }));
-      pole.position.set(0.08, 0.15, 0.2);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.28), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 }));
-      blade.position.set(0.08, 0.96, 0.3);
-      r._charArmRCosm.add(pole, blade);
-    } else if (custom.rightHand === 'axe') {
-      const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.35, 8), new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.6 }));
-      haft.position.set(0.08, 0.02, 0.22);
-      const axeHead = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.52), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6, metalness: 0.7, roughness: 0.2 }));
-      axeHead.position.set(0.08, 0.56, 0.22);
-      r._charArmRCosm.add(haft, axeHead);
-    } else if (custom.rightHand === 'wrench') {
-      const wHandle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.92, 0.09), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.8, roughness: 0.25 }));
-      wHandle.position.set(0.08, 0.06, 0.24);
-      const wJaw = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.05, 8, 12, Math.PI * 1.45), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.7, roughness: 0.25 }));
-      wJaw.position.set(0.08, 0.55, 0.24);
-      r._charArmRCosm.add(wHandle, wJaw);
-    } else if (custom.rightHand === 'hammer') {
-      const hStick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
-      hStick.position.set(0.08, 0.08, 0.24);
-      const stone = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.26, 0.44), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }));
-      stone.position.set(0.08, 0.58, 0.24);
-      r._charArmRCosm.add(hStick, stone);
+    // =========================================================================
+    // 3. RIGHT-HAND TOOLS — ANCHORED DIRECTLY INSIDE RIGHT HAND (0, -0.44, 0.04)
+    // =========================================================================
+    if (custom.rightHand && custom.rightHand !== 'none') {
+      const grip = new THREE.Group();
+      grip.position.set(0, -0.44, 0.04); // Exact center of right hand sphere!
+
+      if (custom.rightHand === 'pickaxe') {
+        grip.rotation.set(0.55, 0, -0.10);
+        const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.05, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
+        handle.position.y = 0.32;
+        const head = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.12), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.55, metalness: 0.45, roughness: 0.2 }));
+        head.position.y = 0.80;
+        const tipL = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), head.material); tipL.position.set(-0.42, 0.76, 0); tipL.rotation.z = 1.85;
+        const tipR = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 6), head.material); tipR.position.set(0.42, 0.76, 0); tipR.rotation.z = -1.85;
+        grip.add(handle, head, tipL, tipR);
+      } else if (custom.rightHand === 'staff') {
+        // WIZARD STAFF WITH REAL MULTI-LAYERED NEON BLOOM + POINT LIGHT!
+        grip.rotation.set(0.20, 0, -0.05);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.048, 1.90, 10), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.7 }));
+        shaft.position.y = 0.52;
+        // Ornate gold cradle around crystal tip
+        const cradle = new THREE.Mesh(new THREE.TorusGeometry(0.20, 0.032, 8, 16), new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.75, roughness: 0.2 }));
+        cradle.position.y = 1.54;
+        // White-hot inner core
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        core.position.y = 1.54;
+        // Glowing neon outer crystal
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.24, 0),
+          new THREE.MeshBasicMaterial({ color: eyeHex, transparent: true, opacity: 0.82, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        crystal.position.y = 1.54;
+        // Soft inner + outer neon bloom halos
+        const bloom1 = new THREE.Mesh(
+          new THREE.SphereGeometry(0.38, 14, 12),
+          new THREE.MeshBasicMaterial({ color: eyeHex, transparent: true, opacity: 0.34, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        bloom1.position.y = 1.54;
+        const bloom2 = new THREE.Mesh(
+          new THREE.SphereGeometry(0.60, 14, 12),
+          new THREE.MeshBasicMaterial({ color: eyeHex, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        bloom2.position.y = 1.54;
+        // Real point light so the neon tip illuminates the wizard!
+        const staffLight = new THREE.PointLight(eyeHex, 2.2, 4.8);
+        staffLight.position.y = 1.54;
+        grip.add(shaft, cradle, core, crystal, bloom1, bloom2, staffLight);
+      } else if (custom.rightHand === 'halberd') {
+        // SLEEK ELVEN GLAIVE — gripped cleanly in hand (zero floating!)
+        grip.rotation.set(0.24, 0, -0.04);
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 1.95, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.55 }));
+        pole.position.y = 0.50;
+        const guard = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.18, 6), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.75, roughness: 0.25 }));
+        guard.position.y = 1.38;
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.58, 4), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.88, roughness: 0.15 }));
+        blade.scale.set(0.35, 1.0, 1.35); blade.position.set(0, 1.68, 0.04);
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), new THREE.MeshBasicMaterial({ color: eyeHex }));
+        gem.position.set(0, 1.44, 0.06);
+        grip.add(pole, guard, blade, gem);
+      } else if (custom.rightHand === 'axe') {
+        // ORC RUNE BATTLE-AXE — gripped cleanly in hand (zero floating!)
+        grip.rotation.set(0.45, 0, -0.08);
+        const haft = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.052, 1.45, 8), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.75 }));
+        haft.position.y = 0.42;
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.8, roughness: 0.25 }));
+        collar.position.y = 1.02;
+        const bladeMat = new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.2 });
+        const bladeF = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.46, 0.34), bladeMat); bladeF.position.set(0, 1.02, 0.20);
+        const bladeB = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.24), bladeMat); bladeB.position.set(0, 1.02, -0.16);
+        grip.add(haft, collar, bladeF, bladeB);
+      } else if (custom.rightHand === 'wrench') {
+        grip.rotation.set(0.55, 0, -0.08);
+        const wHandle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.86, 0.07), new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.82, roughness: 0.25 }));
+        wHandle.position.y = 0.30;
+        const wJaw = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.048, 8, 12, Math.PI * 1.45), new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.72, roughness: 0.25 }));
+        wJaw.position.y = 0.76;
+        grip.add(wHandle, wJaw);
+      } else if (custom.rightHand === 'hammer') {
+        // CRO-MAGNON DRAGGING FLINT CLUB — angled downward & backward so it drags behind his hand!
+        grip.rotation.set(1.28, 0.08, -0.16);
+        const clubShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.22, 9), new THREE.MeshStandardMaterial({ color: 0x5c2e0e, roughness: 0.92 }));
+        clubShaft.position.y = -0.46; // Extends DOWN/BACK from hand toward ground!
+        const clubKnob = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.92 }));
+        clubKnob.scale.set(1.05, 1.25, 1.05); clubKnob.position.y = -1.04;
+        // Flint spikes embedded in the dragging club head
+        const flintMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.55 });
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2;
+          const sp = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.20, 5), flintMat);
+          sp.position.set(Math.cos(ang) * 0.20, -1.04, Math.sin(ang) * 0.20);
+          sp.rotation.set(Math.sin(ang) * 1.4, 0, -Math.cos(ang) * 1.4);
+          grip.add(sp);
+        }
+        grip.add(clubShaft, clubKnob);
+      }
+
+      r._charArmRCosm.add(grip);
     }
 
-    // Left-hand gear
+    // =========================================================================
+    // 4. LEFT-HAND GEAR — ANCHORED DIRECTLY TO LEFT HAND / FOREARM
+    // =========================================================================
     if (custom.leftHand === 'shield') {
-      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.68, 0.52), new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.35, roughness: 0.35 }));
-      shield.position.set(-0.16, -0.24, 0.12);
-      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.56), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.6, roughness: 0.25 }));
-      rim.position.set(-0.16, -0.04, 0.12);
-      r._charArmLCosm.add(shield, rim);
+      const shGrp = new THREE.Group();
+      shGrp.position.set(-0.14, -0.30, 0.06);
+      const shield = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.72, 0.54), new THREE.MeshStandardMaterial({ color: trimHex, metalness: 0.35, roughness: 0.35 }));
+      const rim = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.58), new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 }));
+      rim.position.y = 0.14;
+      const boss = new THREE.Mesh(new THREE.OctahedronGeometry(0.10, 0), new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.75 }));
+      boss.position.set(-0.06, 0, 0);
+      shGrp.add(shield, rim, boss);
+      r._charArmLCosm.add(shGrp);
     } else if (custom.leftHand === 'torch') {
-      const stick = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.62, 0.08), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.8 }));
-      stick.position.set(-0.08, -0.1, 0.22);
-      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.4 }));
-      flame.position.set(-0.08, 0.26, 0.22);
-      r._charArmLCosm.add(stick, flame);
+      const tGrp = new THREE.Group();
+      tGrp.position.set(0, -0.44, 0.04); // Exact center of left hand sphere!
+      tGrp.rotation.set(0.42, 0, 0.10);
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.038, 0.72, 8), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 }));
+      stick.position.y = 0.26;
+      const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      flame.position.y = 0.66;
+      const glow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 12, 10),
+        new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.36, blending: THREE.AdditiveBlending, depthWrite: false })
+      );
+      glow.position.y = 0.66;
+      tGrp.add(stick, flame, glow);
+      r._charArmLCosm.add(tGrp);
     }
 
     // Neon aura ring at feet
@@ -16915,8 +17140,8 @@
         ['block_cap', '🧱 Voxel Cap'],
         ['dome_radar', '🛸 Astromech Dome'],
         ['wizard_hat', '🧙 Wizard Hat'],
-        ['knight_crest', '🧝 Elven Crest'],
-        ['viking_helm', '🧌 Horned Helm + Beard'],
+        ['knight_crest', '🧝 Elven Circlet & Ears'],
+        ['viking_helm', '🧌 Orc Tusks & War-Helm'],
         ['bone_crest', '🦴 Cro-Magnon Bone Crest'],
         ['none', '— None'],
       ], (v) => updateCustomField('headgear', v)),
@@ -16927,7 +17152,7 @@
         ['staff', '🪄 Compiler Staff'],
         ['halberd', '⚔️ Elven Glaive'],
         ['axe', '🪓 Rune Battle-Axe'],
-        ['hammer', '🔨 Flint Stone-Hammer'],
+        ['hammer', '🦴 Dragging Flint Club'],
       ], (v) => updateCustomField('rightHand', v)),
       makeSelectField('Left Hand', custom.leftHand, [
         ['none', '— Empty'],
